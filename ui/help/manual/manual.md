@@ -3566,7 +3566,7 @@ Then make the drawing:
 
 On the sheet:
 
-- Drag a view, a dimension or a text to move it. Projected views stay in line with the view they come from.
+- Drag a view, a dimension or a text to move it. Projected views stay in line with the view they come from. To let one leave that line, right-click it and choose **Break Alignment**.
 - Double-click something to change it. Right-click it for more.
 - **Delete** removes what is selected, together with the views made from it. **Esc** goes one step back.
 - The wheel zooms, the middle button moves the sheet, and a double click with the middle button fits it.
@@ -3639,11 +3639,35 @@ Cuts the model along a line and shows the inside, with hatching on the cut faces
 2. Click where the cutting line starts and where it ends. It snaps to the centers of holes and to a level or upright line.
 3. Click where the section view goes. The side you choose sets the direction of the arrows.
 
+The cutting line can have bends, so that one section goes through holes that are not in line. After the second click, keep clicking on the view. A click away from the view places the section. To place it close to the view, first right-click and choose **Continue**, or press Enter. **Esc** takes the last bend back.
+
+For a half section, end the line in the middle of the part and add a last click at a right angle to it, outside the part. That half is cut, and the other half shows the outside.
+
+Stretches of the line on a slant are drawn as they are seen from the side, so they look shorter than they are.
+
 #### Detail {#detailViewButton icon=detail-view}
 
 Enlarges a round part of a view.
 
 Click the middle of the part and then how large the circle is. Then click where the detail goes. Double-click the detail to change its scale.
+
+For a frame with corners, right-click before the first click and choose **Rectangle**. The second click is then a corner. **Shape** in the panel of the detail changes it later.
+
+#### Overlay View {#overlayViewButton icon=overlay-view}
+
+Shows moving parts in another position too, in thin lines with dashes and dots. This tells how far an arm swings or a slide travels.
+
+1. Click a base, projected or auxiliary view.
+2. In **Position**, choose a joint of the assembly, an exploded view or a parameter.
+3. Enter the angle, distance or value of the other position. The sheet shows it at once.
+
+Use the command again to add more positions to the same view. The model itself stays as it is. To remove them, double-click the view and clear **Show the other positions of the parts**.
+
+#### Draft View {#draftViewButton icon=draft-view}
+
+Makes an empty view with its own scale, for something that has no model, such as a clip or a wiring sketch.
+
+Choose the scale, then draw inside the dashed frame with [Line](#sheetLineButton), [Rectangle](#sheetRectangleButton), [Circle](#sheetCircleButton) or [Arc](#sheetArcButton). What you draw there moves with the view, and dimensions measure it at the scale of the view.
 
 #### Break {#breakViewButton icon=break-view}
 
@@ -3702,6 +3726,17 @@ Double-click a dimension to add text, a tolerance or more decimals, or to mark i
 - **Gaps where its lines cross other dimensions** interrupts the thin lines there.
 
 Sizes in an isometric view are not true, so it takes no dimensions.
+
+#### Automatic Center Lines {#autoCentersButton icon=auto-centers}
+
+Chooses which center marks and center lines the views draw by themselves. It changes the selected view, or all straight views when none is selected.
+
+- **Circles seen from the front** get a center mark.
+- **Round faces seen from the side** get a center line.
+- **Rounded corners** get a center mark too.
+- **Circles through holes at even distances** joins the holes of a bolt circle.
+
+**Smallest radius** and **Largest radius** leave out what is smaller or larger.
 
 #### Baseline Dimensions {#baselineDimensionButton icon=baseline-dimension}
 

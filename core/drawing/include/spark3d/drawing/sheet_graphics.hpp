@@ -17,7 +17,8 @@ enum class Pen { Outline,
                  Center,
                  Thin, // Dimensions, notes and hatching
                  Cut,  // Ends of a cutting line
-                 Frame };
+                 Frame,
+                 Phantom }; // Another position of a moving part
 
 struct PenStyle {
     const char* name;            // Layer in a DXF file

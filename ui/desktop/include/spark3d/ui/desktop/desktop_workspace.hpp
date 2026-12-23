@@ -1121,6 +1121,18 @@ private:
     void MarkInDrawingBrowser();
     void ShowDrawingBrowserMenu(const QPoint& at);
     void ShowDrawingMenu(const QPoint& at);
+    /// While a section or a detail view is being made.
+    void ShowDrawingToolMenu(const QPoint& at);
+    /// A view without a model, to draw in.
+    void OnDraftView();
+    struct OverlayChoice;
+    /// What an overlay can move in the model with this drawing::Source.
+    [[nodiscard]] std::vector<OverlayChoice> OverlayChoices(int source = 0) const;
+    /// Works out other positions of the parts of the document in the session. Empty when nothing in it can move.
+    [[nodiscard]] drawing::Poser PoserFor(int source) const;
+    void OnOverlayView(int id);
+    void OnAutoCenters();
+    void OnFreeView(int id, bool isFree);
     void OnBaseView();
     void OnEditDrawingItem(int id);
     /// Runs a panel about the sheet that is shown. The sheet shows what `change` does while the panel is open, and

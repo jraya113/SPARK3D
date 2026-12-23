@@ -239,6 +239,7 @@ void DrawingCanvas::PlaceProgress() {
 void DrawingCanvas::ResetTool() {
     toolView_ = 0;
     sourceView_ = 0;
+    isLineDone_ = false;
     clicks_.clear();
     picked_.clear();
     hoveredAnchor_.reset();
@@ -249,9 +250,15 @@ void DrawingCanvas::SetTool(Tool tool) {
     ResetTool();
     tool_ = tool;
     const View* chosen = drawing::FindView(CurrentSheet(), selected_);
-    if (chosen && ((chosen->flat.empty() && (tool == Tool::Projected || tool == Tool::Section)) || tool == Tool::Break ||
-                   (CutsView(tool) && WhyNotCut(tool, *chosen).isEmpty()))) {
+    if (chosen && (CutsView(tool) ? WhyNotCut(tool, *chosen).isEmpty()
+                                  : (tool == Tool::Projected || tool == Tool::Section || tool == Tool::Break) && WhyNotFrom(*chosen).isEmpty())) {
         toolView_ = chosen->id;
+    }
+    if (tool == Tool::Overlay && chosen && WhyNotFrom(*chosen).isEmpty()) {
+        tool_ = Tool::Select;
+        emit ToolChanged();
+        emit OverlayWanted(chosen->id);
+        return;
     }
     if (tool != Tool::Select) {
         selected_ = 0;
@@ -278,6 +285,7 @@ void DrawingCanvas::Cancel() {
     }
     if (clicks_.size() > 1 || ((tool_ == Tool::Section || tool_ == Tool::Break || tool_ == Tool::HoleTable || CutsView(tool_)) && !clicks_.empty())) {
         clicks_.pop_back();
+        isLineDone_ = false;
         sourceView_ = 0;
         preview_.reset();
     } else if (picked_.size() > 1) {
@@ -307,12 +315,16 @@ void DrawingCanvas::Prompt() {
     case Tool::Section:
         text = toolView_ == 0 ? tr("Click the view to cut.")
                : started == 0 ? tr("Click where the cutting line starts.")
-               : started == 1 ? tr("Click where the cutting line ends.")
-                              : tr("Click where the section view goes.");
+               : started == 1 ? tr("Click where the cutting line ends or bends.")
+               : isLineDone_  ? tr("Click where the section view goes.")
+                              : tr("Click where the section view goes. Clicks on this view give the line more bends.");
+        break;
+    case Tool::Overlay:
+        text = tr("Click the view that should show the parts in another position too.");
         break;
     case Tool::Detail:
-        text = started == 0   ? tr("Click the middle of what to enlarge.")
-               : started == 1 ? tr("Click how large the circle is.")
+        text = started == 0   ? (byTouch_ ? tr("Click the middle of what to enlarge.") : tr("Click the middle of what to enlarge. Right-click for a circle or a rectangle."))
+               : started == 1 ? (rectangularDetails_ ? tr("Click a corner of the rectangle.") : tr("Click how large the circle is."))
                               : tr("Click where the detail view goes.");
         break;
     case Tool::Dimension:
@@ -411,6 +423,56 @@ void DrawingCanvas::Prompt() {
     }
 }
 
+QString DrawingCanvas::WhyNotFrom(const View& view) const {
+    const bool usesSides = tool_ == Tool::Projected || tool_ == Tool::Auxiliary || tool_ == Tool::Section;
+    const bool usesModel = usesSides || tool_ == Tool::Detail || tool_ == Tool::Break || tool_ == Tool::HoleTable || tool_ == Tool::Overlay;
+    if (view.kind == ViewKind::Draft && usesModel) {
+        return tr("A draft view shows no model. Use another view.");
+    }
+    if (tool_ == Tool::Overlay && (view.kind == ViewKind::Section || view.kind == ViewKind::Detail || !view.flat.empty())) {
+        return tr("Only base, projected and auxiliary views can show another position.");
+    }
+    if (view.pictorial && tool_ != Tool::Leader && tool_ != Tool::Detail && tool_ != Tool::Overlay) {
+        return tr("Use a straight view for this, not an isometric one.");
+    }
+    if (!view.flat.empty() && usesSides) {
+        return tr("A flat pattern has no other sides. Use a view of the folded part.");
+    }
+    return {};
+}
+
+bool DrawingCanvas::GoesOnCutting(const Vec2& at) const {
+    const View* view = ToolView();
+    if (!view || clicks_.size() < 2) {
+        return true;
+    }
+    if (isLineDone_) {
+        return false;
+    }
+    constexpr double kAround = 15.0; // mm. The line ends a little outside the part.
+    const auto geometry = GeometryOf(*view);
+    const Vec2 low = drawing::ToSheet(*view, geometry->low);
+    const Vec2 high = drawing::ToSheet(*view, geometry->high);
+    return at.u > low.u - kAround && at.v > low.v - kAround && at.u < high.u + kAround && at.v < high.v + kAround;
+}
+
+bool DrawingCanvas::FinishCuttingLine() {
+    if (!CanFinishCuttingLine()) {
+        return false;
+    }
+    isLineDone_ = true;
+    Prompt();
+    UpdatePreview(cursor_);
+    return true;
+}
+
+void DrawingCanvas::SetRectangularDetails(bool on) {
+    rectangularDetails_ = on;
+    if (tool_ == Tool::Detail) {
+        SetTool(Tool::Detail);
+    }
+}
+
 const View* DrawingCanvas::ToolView() const {
     return drawing::FindView(CurrentSheet(), toolView_);
 }
@@ -493,19 +555,20 @@ Vec2 DrawingCanvas::SnapCut(const View& view, const Vec2& at) const {
     const auto geometry = GeometryOf(view);
     const double reach = Reach() / view.scale;
     Vec2 out = drawing::FromSheet(view, at);
+    // A line that is nearly level or upright becomes exactly so.
+    std::optional<double> level;
+    std::optional<double> upright;
     if (!clicks_.empty()) {
-        // A line that is nearly level or upright becomes exactly so.
-        const Vec2 way = Minus(out, clicks_.front());
+        const Vec2 way = Minus(out, clicks_.back());
         const double lean = std::tan(4.0 * std::numbers::pi / 180.0);
-        if (std::abs(way.v) < lean * std::abs(way.u)) {
-            return {out.u, clicks_.front().v};
-        }
-        if (std::abs(way.u) < lean * std::abs(way.v)) {
-            return {clicks_.front().u, out.v};
+        if (std::abs(way.v) < std::max(lean * std::abs(way.u), 0.5 * reach) && std::abs(way.u) > std::abs(way.v)) {
+            level = clicks_.back().v;
+        } else if (std::abs(way.u) < std::max(lean * std::abs(way.v), 0.5 * reach)) {
+            upright = clicks_.back().u;
         }
     }
     const auto anchor = drawing::PickAnchor(*geometry, out, reach, view.hiddenLines);
-    if (anchor && anchor->kind != AnchorKind::Whole) {
+    if (anchor && anchor->kind != AnchorKind::Whole && !level && !upright) {
         return anchor->last;
     }
     // In line with the middle of a hole or of the whole view, so that a cut goes through it.
@@ -526,7 +589,7 @@ Vec2 DrawingCanvas::SnapCut(const View& view, const Vec2& at) const {
         lineUp(mark.at);
     }
     lineUp(geometry->Center());
-    return out;
+    return {upright.value_or(out.u), level.value_or(out.v)};
 }
 
 bool DrawingCanvas::Build(Drawing& drawing, const Vec2& at) const {
@@ -569,12 +632,18 @@ bool DrawingCanvas::Build(Drawing& drawing, const Vec2& at) const {
         if (clicks_.size() < 2) {
             return false;
         }
-        view.kind = tool_ == Tool::Section ? ViewKind::Section : ViewKind::Auxiliary;
-        view.direction = Across(clicks_[0], clicks_[1], drawing::FromSheet(*parent, at));
         if (tool_ == Tool::Section) {
-            view.cutFrom = clicks_[0];
-            view.cutTo = clicks_[1];
+            auto line = clicks_;
+            view.kind = ViewKind::Section;
+            view.direction = drawing::AcrossCut(line, drawing::FromSheet(*parent, at));
+            const double side = drawing.projection == drawing::Projection::ThirdAngle ? 1.0 : -1.0;
+            drawing::OpenTowards(line, {side * view.direction.u, side * view.direction.v});
+            view.cutFrom = line.front();
+            view.cutTo = line.back();
+            view.cutBends.assign(line.begin() + 1, line.end() - 1);
         } else {
+            view.kind = ViewKind::Auxiliary;
+            view.direction = Across(clicks_[0], clicks_[1], drawing::FromSheet(*parent, at));
             view.hiddenLines = parent->hiddenLines;
         }
         break;
@@ -587,6 +656,9 @@ bool DrawingCanvas::Build(Drawing& drawing, const Vec2& at) const {
         view.scale = drawing::DetailScale(parent->scale);
         view.detailCenter = clicks_[0];
         view.detailRadius = Length(Minus(clicks_[1], clicks_[0]));
+        if (rectangularDetails_) {
+            view.detailHalf = Vec2{std::abs(clicks_[1].u - clicks_[0].u), std::abs(clicks_[1].v - clicks_[0].v)};
+        }
         view.hiddenLines = parent->hiddenLines;
         break;
     default:
@@ -649,6 +721,10 @@ void DrawingCanvas::ClickSymbol(const Vec2& at) {
     const auto anchor = view ? AnchorAt(*view, at) : std::nullopt;
     if (!anchor) {
         emit Message(tr("There is no edge here."));
+        return;
+    }
+    if (tool_ == Tool::Balloon && view->kind == ViewKind::Draft) {
+        emit Message(tr("A draft view shows no parts to number."));
         return;
     }
     toolView_ = view->id;
@@ -941,7 +1017,7 @@ bool DrawingCanvas::FinishTool() {
         PlaceCenter();
         return true;
     }
-    return FinishCut();
+    return FinishCuttingLine() || FinishCut();
 }
 
 void DrawingCanvas::Click(const Vec2& at) {
@@ -1001,12 +1077,15 @@ void DrawingCanvas::Click(const Vec2& at) {
             emit Message(CurrentSheet().views.empty() ? tr("Add a base view first.") : tr("There is no view here."));
             return;
         }
-        if (view->pictorial && tool_ != Tool::Leader && tool_ != Tool::Detail) {
-            emit Message(tr("Use a straight view for this, not an isometric one."));
+        if (const QString why = WhyNotFrom(*view); !why.isEmpty()) {
+            emit Message(why);
             return;
         }
-        if (!view->flat.empty() && (tool_ == Tool::Projected || tool_ == Tool::Auxiliary || tool_ == Tool::Section)) {
-            emit Message(tr("A flat pattern has no other sides. Use a view of the folded part."));
+        if (tool_ == Tool::Overlay) {
+            const int id = view->id;
+            SetTool(Tool::Select);
+            SelectItem(id);
+            emit OverlayWanted(id);
             return;
         }
         if (tool_ == Tool::HoleTable && GeometryOf(*view)->holes.empty()) {
@@ -1036,12 +1115,19 @@ void DrawingCanvas::Click(const Vec2& at) {
         }
         break;
     case Tool::Section:
-        if (clicks_.size() < 2) {
+        if (GoesOnCutting(at)) {
             const Vec2 next = SnapCut(*view, at);
-            if (!clicks_.empty() && Length(Minus(next, clicks_.front())) * view->scale < 1.0) {
+            if (!clicks_.empty() && Length(Minus(next, clicks_.back())) * view->scale < 1.0) {
+                return;
+            }
+            if (!clicks_.empty() && !drawing::MayCutTo(clicks_, next)) {
+                emit Message(tr("The cutting line cannot turn back. Click further along it."));
                 return;
             }
             clicks_.push_back(next);
+            if (clicks_.size() > 2) {
+                SetPreview(std::nullopt);
+            }
             Prompt();
             Redraw();
             return;
@@ -1065,8 +1151,11 @@ void DrawingCanvas::Click(const Vec2& at) {
                 if (const auto anchor = AnchorAt(*view, at)) {
                     next = anchor->last;
                 }
-            } else if (!clicks_.empty() && Length(Minus(next, clicks_.front())) * view->scale < 1.0) {
-                return;
+            } else if (!clicks_.empty()) {
+                const Vec2 way = Minus(next, clicks_.front());
+                if ((rectangularDetails_ ? std::min(std::abs(way.u), std::abs(way.v)) : Length(way)) * view->scale < 1.0) {
+                    return;
+                }
             }
             toolView_ = view->id;
             clicks_.push_back(next);
@@ -1084,6 +1173,12 @@ void DrawingCanvas::Click(const Vec2& at) {
 void DrawingCanvas::UpdatePreview(const Vec2& at) {
     if (tool_ == Tool::Select || tool_ == Tool::Break || CutsView(tool_) || (toolView_ == 0 && !SketchOf(tool_))) {
         return; // A view that gets shorter under the cursor would be hard to click on.
+    }
+    if (tool_ == Tool::Section && GoesOnCutting(at)) {
+        if (preview_) {
+            SetPreview(std::nullopt);
+        }
+        return;
     }
     Drawing next = editor_.Get();
     bool built = false;
@@ -1207,6 +1302,10 @@ void DrawingCanvas::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() == Qt::RightButton) {
+        if (CanFinishCuttingLine() || tool_ == Tool::Detail) {
+            emit ToolMenuRequested(event->globalPosition().toPoint());
+            return;
+        }
         if (tool_ != Tool::Select) {
             SetTool(Tool::Select);
             return;
@@ -1565,15 +1664,39 @@ void DrawingCanvas::Paint(QPainter& painter) {
     }
 
     const View* view = ToolView();
-    if (view && (tool_ == Tool::Section || tool_ == Tool::Detail || tool_ == Tool::Leader) && clicks_.size() == 1) {
+    if (tool_ == Tool::Section && view && !clicks_.empty() && !preview_) {
+        QPolygonF line;
+        for (const auto& p : clicks_) {
+            line << ToScreen(drawing::ToSheet(*view, p));
+        }
+        if (GoesOnCutting(cursor_)) {
+            line << ToScreen(drawing::ToSheet(*view, SnapCut(*view, cursor_)));
+        }
+        painter.setPen(QPen(chosen, 1.5, Qt::DashLine));
+        painter.drawPolyline(line);
+    }
+    for (const auto& draft : CurrentSheet().views) {
+        const auto geometry = draft.kind == ViewKind::Draft ? GeometryOf(draft) : nullptr;
+        if (geometry && geometry->edges.empty()) { // Only on the screen, to show where to draw
+            const QRectF place = QRectF(ToScreen(drawing::ToSheet(draft, geometry->low)), ToScreen(drawing::ToSheet(draft, geometry->high))).normalized();
+            painter.setPen(QPen(QColor(0x5b, 0x64, 0x70), 1.0, Qt::DashLine));
+            painter.drawRect(place);
+            painter.drawText(place.adjusted(6, 6, -6, -6), static_cast<int>(Qt::AlignCenter) | static_cast<int>(Qt::TextWordWrap), tr("Draw here with Line, Rectangle, Circle or Arc."));
+        }
+    }
+    if (view && (tool_ == Tool::Detail || tool_ == Tool::Leader) && clicks_.size() == 1) {
         const QPointF first = ToScreen(drawing::ToSheet(*view, clicks_[0]));
         painter.setPen(QPen(chosen, 1.5, Qt::DashLine));
         if (tool_ == Tool::Detail) {
             const QPointF way = ToScreen(cursor_) - first;
             const double radius = std::hypot(way.x(), way.y());
-            painter.drawEllipse(first, radius, radius);
+            if (rectangularDetails_) {
+                painter.drawRect(QRectF(first - way, first + way).normalized());
+            } else {
+                painter.drawEllipse(first, radius, radius);
+            }
         } else {
-            painter.drawLine(first, ToScreen(tool_ == Tool::Section ? drawing::ToSheet(*view, SnapCut(*view, cursor_)) : cursor_));
+            painter.drawLine(first, ToScreen(cursor_));
         }
     }
     if (tool_ == Tool::Break && view && !clicks_.empty()) { // Marks what is left out.
@@ -1588,7 +1711,7 @@ void DrawingCanvas::Paint(QPainter& painter) {
         tint.setAlpha(50);
         painter.fillRect(part.normalized(), tint);
     }
-    if (tool_ == Tool::Section && view && clicks_.size() < 2) {
+    if (tool_ == Tool::Section && view && GoesOnCutting(cursor_)) {
         painter.setPen(QPen(chosen, 1.5));
         painter.drawRect(QRectF(ToScreen(drawing::ToSheet(*view, SnapCut(*view, cursor_))) - QPointF(4, 4), QSizeF(8, 8)));
     }

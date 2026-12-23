@@ -41,6 +41,9 @@ QString DrawingCanvas::WhyNotCut(Tool tool, const View& view) const {
     if (view.kind == ViewKind::Detail) {
         return tr("A detail shows its own part already. Use the view that it was made from.");
     }
+    if (view.kind == ViewKind::Draft) {
+        return tr("A draft view shows no model. Use another view.");
+    }
     if (tool == Tool::Crop) {
         return {};
     }
@@ -132,7 +135,7 @@ void DrawingCanvas::ClickCut(const Vec2& at) {
         const View* source = drawing::FindView(CurrentSheet(), sourceView_);
         if (!source) {
             source = ViewNear(at);
-            if (!source || source->id == toolView_ || source->pictorial || !source->flat.empty()) {
+            if (!source || source->id == toolView_ || !drawing::HasSides(*source)) {
                 emit Message(!source                        ? tr("There is no view here.")
                              : source->id == toolView_ ? tr("Draw the line in another view, one that sees the slice from its edge.")
                                                             : tr("Draw the line in a straight view of the whole part."));

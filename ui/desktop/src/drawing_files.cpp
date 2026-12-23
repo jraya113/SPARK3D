@@ -198,6 +198,7 @@ void DesktopWorkspace::TakeDrawnModel(int id, DrawnModel& into, double unit) {
     }
     drawing::SetSource(id, into.info);
     into.arrangements = DrawingArrangements();
+    into.overlays = OverlayChoices();
     into.shown = presentation_ ? presentation_->shown : 0;
     into.kind = presentation_ ? DrawnModel::Kind::Presentation : IsAssembly() ? DrawnModel::Kind::Assembly : DrawnModel::Kind::Part;
     into.bodies.clear();

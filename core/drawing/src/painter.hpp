@@ -85,6 +85,10 @@ void DrawSize(Painter& paint, const Dimension& dimension, double value, const st
 void DrawText(Painter& paint, const std::string& text, double height, const Vec2& at, const std::optional<Vec2>& tip);
 /// Draws a center mark or center line that the user placed.
 void DrawCenter(const View& view, const ViewGeometry& geometry, const CenterItem& item, SheetGraphics& out);
+/// Draws the center marks and center lines that the view has by itself.
+void DrawCenters(const View& view, const ViewGeometry& geometry, SheetGraphics& out);
+/// The lines of a sketch through these points. Empty for clouds and revision marks.
+[[nodiscard]] std::vector<Curve> CurvesOf(SketchKind kind, const std::vector<Vec2>& points);
 /// `view` is the one that the sketch belongs to, or null.
 void DrawSketch(const View* view, const SheetSketch& sketch, SheetGraphics& out);
 /// Writes at each bend of a flat pattern how it is folded, or its number in a bend table.

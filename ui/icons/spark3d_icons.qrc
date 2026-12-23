@@ -592,6 +592,9 @@
         <file>svg/break-out-view.svg</file>
         <file>svg/slice-view.svg</file>
         <file>svg/crop-view.svg</file>
+        <file>svg/overlay-view.svg</file>
+        <file>svg/draft-view.svg</file>
+        <file>svg/auto-centers.svg</file>
         <file>svg/hole-note.svg</file>
         <file>svg/chamfer-note.svg</file>
         <file>svg/bend-length-angle.svg</file>

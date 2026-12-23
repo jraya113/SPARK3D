@@ -118,12 +118,12 @@ bool DesktopWorkspace::RunDrawingPanel(ParameterDialog& panel, const QString& st
 
 std::vector<int> DesktopWorkspace::ViewsToChange(bool pictorial) const {
     const auto& sheet = drawingCanvas_->CurrentSheet();
-    if (const auto* view = drawing::FindView(sheet, drawingCanvas_->Selected()); view && (pictorial || !view->pictorial)) {
+    if (const auto* view = drawing::FindView(sheet, drawingCanvas_->Selected()); view && view->kind != drawing::ViewKind::Draft && (pictorial || !view->pictorial)) {
         return {view->id};
     }
     std::vector<int> all;
     for (const auto& view : sheet.views) {
-        if (pictorial || !view.pictorial) {
+        if (view.kind != drawing::ViewKind::Draft && (pictorial || !view.pictorial)) {
             all.push_back(view.id);
         }
     }

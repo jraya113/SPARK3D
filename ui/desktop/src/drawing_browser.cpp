@@ -42,6 +42,7 @@ QString NameOf(const View& view, int number) {
     case ViewKind::Detail: return DesktopWorkspace::tr("View %1: Detail %2").arg(number).arg(letter);
     case ViewKind::Auxiliary: return DesktopWorkspace::tr("View %1: Auxiliary").arg(number);
     case ViewKind::Projected: return view.pictorial ? DesktopWorkspace::tr("View %1: Isometric").arg(number) : DesktopWorkspace::tr("View %1: Projected").arg(number);
+    case ViewKind::Draft: return letter.isEmpty() ? DesktopWorkspace::tr("View %1: Draft").arg(number) : letter;
     case ViewKind::Base: break;
     }
     return letter.isEmpty() ? DesktopWorkspace::tr("View %1: Base").arg(number) : letter;
@@ -56,6 +57,7 @@ QString IconOf(const View& view) {
     case ViewKind::Detail: return QStringLiteral("detail-view");
     case ViewKind::Auxiliary: return QStringLiteral("auxiliary-view");
     case ViewKind::Projected: return QStringLiteral("projected-view");
+    case ViewKind::Draft: return QStringLiteral("draft-view");
     case ViewKind::Base: break;
     }
     return QStringLiteral("base-views");
