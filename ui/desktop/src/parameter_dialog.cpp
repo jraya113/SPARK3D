@@ -253,6 +253,10 @@ ValueBox* ParameterDialog::AddNumber(
         spin->setSuffix(suffix);
     }
     connect(spin, &QDoubleSpinBox::valueChanged, this, &ParameterDialog::ValueChanged);
+    if (auto* workspace = qobject_cast<DesktopWorkspace*>(parent()); workspace && (isLength || suffix == QStringLiteral("°"))) {
+        spin->OfferMeasure();
+        connect(spin, &ValueBox::MeasureWanted, workspace, [this, workspace, spin]() { workspace->MeasureInto(*this, *spin); });
+    }
     Form()->addRow(label, spin);
     return spin;
 }
@@ -495,7 +499,7 @@ bool ParameterDialog::IsComplete() const {
 }
 
 QString ParameterDialog::Prompt() const {
-    if (active_ && active_->shown && active_->items.empty()) {
+    if (active_ && active_->shown && (active_->items.empty() || borrowed_)) {
         return active_->request;
     }
     for (const auto& field : fields_) {
@@ -550,7 +554,29 @@ void ParameterDialog::ShowField(PickField& field) {
     field.button->style()->polish(field.button);
 }
 
+void ParameterDialog::Borrow(PickField field, std::function<void(const std::vector<viewport::SelectionInfo>&)> taken) {
+    if (!borrowed_) {
+        before_ = active_;
+    }
+    borrowed_ = std::make_unique<PickField>(std::move(field));
+    taken_ = std::move(taken);
+    active_ = borrowed_.get();
+    for (const auto& other : fields_) {
+        other->button->setChecked(false);
+    }
+}
+
+void ParameterDialog::GiveBack() {
+    if (borrowed_) {
+        Activate(before_);
+        if (!active_) {
+            emit PickingEnded();
+        }
+    }
+}
+
 void ParameterDialog::Activate(PickField* field) {
+    borrowed_.reset();
     active_ = field;
     for (const auto& other : fields_) {
         other->button->setChecked(other.get() == field);
@@ -578,6 +604,12 @@ void ParameterDialog::TakeSelection(const std::vector<viewport::SelectionInfo>& 
         return;
     }
     active_->items = std::move(taken);
+    if (borrowed_) {
+        const auto tell = taken_; // It may give the field back.
+        const auto now = active_->items;
+        tell(now);
+        return;
+    }
     ShowField(*active_);
     UpdateButtons();
     if (!active_->many && !active_->items.empty()) {

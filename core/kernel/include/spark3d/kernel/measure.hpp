@@ -7,15 +7,16 @@
 
 namespace spark3d::kernel {
 
-/// A body, or one of its faces or edges.
+/// A body, or one of its faces, edges or corner points.
 struct MeasuredItem {
     enum class Kind { Body,
                       Face,
-                      Edge };
+                      Edge,
+                      Vertex };
 
     Shape body;
     Kind kind = Kind::Body;
-    int index = -1; // Of the face or edge
+    int index = -1; // Of the face, edge or corner point
 };
 
 /// The size of one item. Only what makes sense for the item has a value.
@@ -27,6 +28,7 @@ struct ItemSize {
     std::optional<double> radius;     // Of a round edge or face
     std::optional<double> arcDegrees; // Of a round edge that is no full circle
     std::optional<BoundingBox> box;   // Of a body
+    std::optional<Vec3> position;     // Of a corner point
 };
 
 /// How two items lie to each other.

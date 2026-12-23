@@ -141,6 +141,8 @@
         <file>svg/finish-sketch.svg</file>
         <file>svg/edit-form.svg</file>
         <file>svg/find-features.svg</file>
+        <file>svg/select-more.svg</file>
+        <file>svg/select-other.svg</file>
         <file>svg/form.svg</file>
         <file>svg/fit.svg</file>
         <file>svg/flat-pattern.svg</file>
@@ -376,6 +378,8 @@
         <file>svg/slot.svg</file>
         <file>svg/small/edit-form.svg</file>
         <file>svg/small/find-features.svg</file>
+        <file>svg/small/select-more.svg</file>
+        <file>svg/small/select-other.svg</file>
         <file>svg/small/form.svg</file>
         <file>svg/small/about.svg</file>
         <file>svg/small/assembly.svg</file>

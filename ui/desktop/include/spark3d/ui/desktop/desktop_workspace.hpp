@@ -82,6 +82,7 @@ struct RenderSettings;
 class ViewCubeWidget;
 class MarkingMenuWidget;
 class ParameterDialog;
+class ValueBox;
 class SketchCanvas;
 struct PickField;
 struct RibbonItem;
@@ -287,6 +288,37 @@ private:
     bool RunPanelCommand(const QString& id);
     /// Says beside the pointer what to pick next, when something is missing. `at` is in the view.
     void ShowPickHint(const QPoint& at);
+
+    // Selecting. See selecting.cpp.
+    QComboBox* MakeFilterChoice(QWidget* parent);
+    /// Clicks select every face of a feature.
+    [[nodiscard]] bool SelectsFeatures() const;
+    [[nodiscard]] viewport::SelectionFilter ChosenFilter() const;
+    /// Puts all faces of their features in the place of single faces.
+    [[nodiscard]] std::vector<viewport::SelectionInfo> WithWholeFeatures(const std::vector<viewport::SelectionInfo>& items) const;
+    /// Says whether a drag that starts on a body moves it. Otherwise it opens a window to select with.
+    void UpdateBodyDrags();
+    /// Selects exactly these items, or adds them to the selection.
+    void SelectItems(const std::vector<viewport::SelectionInfo>& items);
+    void SelectAlso(const std::vector<viewport::SelectionInfo>& items);
+    /// What an item is called in a list, such as "Face of Extrusion 1, 20 mm²".
+    [[nodiscard]] QString ItemName(const viewport::SelectionInfo& item) const;
+    /// Lists everything under a point of the 3D view.
+    void ShowSelectOther(const QPoint& inView, const QPoint& globalPos);
+    /// Offers that list when the pointer rests on several items.
+    void WaitForPause(const QPoint& inView);
+    void StopPause();
+    void OfferSelectOther();
+    void OnItemActivated(const viewport::SelectionInfo& item);
+    /// Fills a menu with the rules that fit what is selected.
+    void FillSelectMenu(QMenu& menu);
+    void OnSelectMore();
+    void OnSelectBodies();
+    void SelectRegion();
+    /// Runs a command that also works while a panel is open.
+    bool RunSelectCommand(const std::string& id);
+    /// Lets the user click what a number of the panel is to be as long as.
+    void MeasureInto(ParameterDialog& panel, ValueBox& box);
     void HidePickHint();
     /// Says the same in the status bar.
     void ShowPrompt();
@@ -355,6 +387,10 @@ private:
 
     void ShowSelection(const viewport::SelectionInfo& selection);
     [[nodiscard]] QString SelectionText() const;
+    /// How many of each kind are selected, for a selection of several kinds or on several bodies.
+    [[nodiscard]] QString MixedSelectionText() const;
+    /// What a field of a panel takes from the selection.
+    [[nodiscard]] QString PickText() const;
     /// The selected faces or edges on the body that was picked last.
     [[nodiscard]] std::vector<std::string> SelectedIds() const;
     /// The feature that made the selected face or edge and that has values to edit.
@@ -675,6 +711,8 @@ private:
     // The planes and axes of the origin, and the work planes
     void SelectDatum(const std::string& id);
     void OnDatumPicked(const std::string& id, bool inView);
+    /// Selects the row of a feature that is selected in the 3D view.
+    void MarkFeature(const std::string& id);
     void MarkInBrowser(const std::string& datum);
     [[nodiscard]] std::optional<document::Datum> SelectedPlane() const;
     void ShowDatums(const std::vector<std::string>& ids, bool shown);
@@ -822,6 +860,7 @@ protected:
 
 private:
     friend class FeatureForm; // The panels of the feature commands
+    friend class ParameterDialog;
     friend class Simulation;  // The Simulate tab
     friend class Aircraft;    // The Aircraft tab
     friend class VoiceControl; // Spoken commands
@@ -960,7 +999,15 @@ private:
     int recoveryCounter_ = 0;
     std::string rocketSetupToShow_; // On its way to the rocket panel
     QLabel* titleLabel_ = nullptr;
-    QComboBox* filterChoice_ = nullptr; // Entries in the order of SelectionFilter
+    QComboBox* filterChoice_ = nullptr; // The data of an entry is its SelectionFilter.
+    std::vector<viewport::SelectionInfo> wholeFeatures_; // What the filter "Features" has selected
+    std::string selectedFeature_;                        // The feature of the last one of them
+    QMenu* otherMenu_ = nullptr;
+    QMenu* moreMenu_ = nullptr;
+    QToolButton* otherButton_ = nullptr; // Offers otherMenu_ beside the pointer
+    QTimer* pauseTimer_ = nullptr;
+    QPoint restedAt_;                // In the 3D view
+    std::optional<QPoint> menuAt_;   // Where in the 3D view the marking menu was opened
     QComboBox* materialCombo_ = nullptr;
     QComboBox* appearanceCombo_ = nullptr;
     materials::Material activeMaterial_;

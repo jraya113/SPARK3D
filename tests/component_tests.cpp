@@ -3,6 +3,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/related_parts.hpp"
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
@@ -279,6 +280,44 @@ TEST_F(ComponentTest, CopiesAreNotMovedOrHeldThemselves) {
     EXPECT_NE(session.AddFeature(hold).error.find("copy in a pattern"), std::string::npos);
     EXPECT_FALSE(session.DragComponent(copy, {}));
     EXPECT_EQ(session.ListFeatures().size(), 3u);
+}
+
+TEST_F(ComponentTest, PartsAreFoundBySizePositionAndRelationship) {
+    using Ids = std::vector<std::string>;
+    const auto plate = SavePlate();
+    DocumentSession same;
+    AddBox(same, 20, 10, 30);
+    Save(same, folder / "parts" / "copy.spark3d");
+    DocumentSession session;
+    const auto add = [&](const fs::path& path, Vec3 at) { return session.AddFeature(Component(path, at)).affectedBodyIds.at(0); };
+    const auto first = add(plate, {});
+    const auto touching = add(plate, {30, 0, 0});
+    const auto far = add(folder / "parts" / "copy.spark3d", {100, 0, 0}); // 40 mm away from the second one
+    const auto cube = AddBox(session, 12, 12, 12, {0, 0, 200});
+
+    EXPECT_EQ(spark3d::document::SamePartBodies(session, first), (Ids{first, touching}));
+    EXPECT_EQ(spark3d::document::SamePartBodies(session, cube), Ids{cube});
+    EXPECT_EQ(spark3d::document::SameShapeBodies(session, first), (Ids{first, touching, far}));
+    EXPECT_EQ(spark3d::document::SameVolumeBodies(session, far), (Ids{first, touching, far}));
+
+    EXPECT_EQ(spark3d::document::BodiesBySize(session, 0, 12), Ids{cube});
+    EXPECT_EQ(spark3d::document::BodiesBySize(session, 20, 30), (Ids{first, touching, far}));
+    EXPECT_EQ(spark3d::document::BodiesNear(session, first, 0), Ids{touching});
+    EXPECT_EQ(spark3d::document::BodiesNear(session, first, 70), (Ids{touching, far}));
+    EXPECT_TRUE(spark3d::document::BodiesNear(session, first, -1).empty());
+
+    EXPECT_TRUE(spark3d::document::JoinedBodies(session, far).empty());
+    FeatureNode hold;
+    hold.type = FeatureType::Constraint;
+    hold.parameters = {{param::kKind, 0}};
+    hold.targetBodyId = first;
+    hold.targetFaceId = session.ListFaces(first)[0].id;
+    hold.toolBodyId = far;
+    hold.toolFaceId = session.ListFaces(far)[0].id;
+    const auto held = session.AddFeature(hold);
+    ASSERT_TRUE(held.ok) << held.error;
+    EXPECT_EQ(spark3d::document::JoinedBodies(session, far), Ids{first});
+    EXPECT_EQ(spark3d::document::JoinedBodies(session, first), Ids{far});
 }
 
 TEST_F(ComponentTest, AnotherPartTakesTheSamePlace) {

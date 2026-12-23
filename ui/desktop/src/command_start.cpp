@@ -152,6 +152,10 @@ void DesktopWorkspace::ShowPanelMenu(const QPoint& at) {
             }
         }
     }
+    list.push_back({QStringLiteral("select.other"), tr("Select Other..."), {}});
+    if (panel->ActiveField() && panel->ActiveField()->many) {
+        list.push_back({QStringLiteral("select.more"), tr("Select More..."), {}});
+    }
     list.push_back({QStringLiteral("view.previous"), tr("Previous View"), {}});
     list.push_back({QStringLiteral("view.iso"), tr("Home View"), {}});
     markingMenu_->ShowEntries(at, around, list);

@@ -301,11 +301,13 @@ void DesktopWorkspace::RefreshFromDocument() {
     if (exploded_.on) {
         ShowExploded();
     }
+    UpdateBodyDrags();
     ShowBodyLooks();
     ShowHiddenBodies();
     ShowCenterOfMass();
     rocketPanel_->Refresh();
-    if (selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
+    if (selection_.kind == viewport::SelectionKind::Sketch ? !session_.GetFeature(selection_.bodyId)
+        : selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
         OnSelectionChanged({}); // The selected body is gone.
     }
 
@@ -546,6 +548,18 @@ void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
     }
 }
 
+void DesktopWorkspace::MarkFeature(const std::string& id) {
+    selectedFeature_ = id;
+    const QSignalBlocker quiet(modelBrowser_);
+    for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
+        if (!id.empty() && (*it)->data(0, kRoleFeatureId).toString().toStdString() == id) {
+            modelBrowser_->setCurrentItem(*it);
+            emit StatusMessage((*it)->text(0));
+            return;
+        }
+    }
+}
+
 void DesktopWorkspace::MarkInBrowser(const std::string& datum) {
     const QSignalBlocker quiet(modelBrowser_);
     for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
@@ -692,7 +706,7 @@ void DesktopWorkspace::DropInBrowser(const QPoint& at) {
 
 QString DesktopWorkspace::FocusedFeature() const {
     const auto* item = modelBrowser_->hasFocus() ? modelBrowser_->currentItem() : nullptr;
-    return item ? item->data(0, kRoleFeatureId).toString() : QString();
+    return item ? item->data(0, kRoleFeatureId).toString() : QString::fromStdString(selectedFeature_);
 }
 
 int DesktopWorkspace::FocusedAnnotation() const {

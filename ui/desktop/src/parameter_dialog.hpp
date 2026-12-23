@@ -131,6 +131,13 @@ public:
     /// Puts what is selected in the model into the active field.
     void TakeSelection(const std::vector<viewport::SelectionInfo>& items);
 
+    /// Lets a field that is not in the panel take the selection for a while, such as to measure.
+    /// `taken` gets everything it holds, after each pick.
+    void Borrow(PickField field, std::function<void(const std::vector<viewport::SelectionInfo>&)> taken);
+    [[nodiscard]] bool IsBorrowed() const { return borrowed_ != nullptr; }
+    /// Ends that. The field that was active before takes the selection again.
+    void GiveBack();
+
     /// Shows or hides the line of an input. A hidden pick field may stay empty.
     void SetShown(QWidget* input, bool shown);
     /// Shows a line of text above the buttons, or nothing.
@@ -173,6 +180,8 @@ signals:
     void ValueChanged();
     /// Another pick field takes the selection now, and shows its items in the model.
     void FieldActivated();
+    /// Nothing is borrowed any more, and no field of the panel takes the selection.
+    void PickingEnded();
 
 public slots:
     void accept() override;
@@ -211,6 +220,9 @@ private:
     std::vector<std::unique_ptr<PickField>> fields_;
     std::vector<IconRow> iconRows_;
     PickField* active_ = nullptr;
+    std::unique_ptr<PickField> borrowed_;
+    std::function<void(const std::vector<viewport::SelectionInfo>&)> taken_; // With what it holds
+    PickField* before_ = nullptr;                                             // Was active before
     ValueBox::Evaluator evaluator_;
     document::LengthUnit unit_; // Of the document, for lengths
     std::function<QString()> check_;

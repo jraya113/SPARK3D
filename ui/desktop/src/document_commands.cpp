@@ -117,16 +117,12 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     qat->addSeparator();
     addCommand("homeViewButton", "home-view", "view.iso");
 
-    filterChoice_ = new QComboBox(qat);
-    filterChoice_->setObjectName(QStringLiteral("selectionFilter"));
-    filterChoice_->addItems({tr("Faces and Edges"), tr("Faces"), tr("Edges"), tr("Bodies")});
-    filterChoice_->setToolTip(tr("What a click in the 3D view selects"));
-    connect(filterChoice_, &QComboBox::currentIndexChanged, this, [this](int index) {
-        if (viewport_) {
-            viewport_->SetSelectionFilter(static_cast<viewport::SelectionFilter>(index));
-        }
-    });
-    qat->addWidget(filterChoice_);
+    qat->addWidget(MakeFilterChoice(qat));
+    auto* moreButton = addButton("selectMoreButton", "select-more", tr("Select more items that belong with the selected ones"));
+    moreButton->setPopupMode(QToolButton::InstantPopup);
+    auto* moreMenu = new QMenu(moreButton);
+    connect(moreMenu, &QMenu::aboutToShow, this, [this, moreMenu]() { FillSelectMenu(*moreMenu); });
+    moreButton->setMenu(moreMenu);
     qat->addSeparator();
 
     // Coupled, so that Appearance only offers finishes that the selected Material can have
@@ -245,6 +241,10 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
         help_->OpenManualHere(); // Leaves an open command panel alone.
         return;
     }
+    if (id == "select.other" || id == "select.more") {
+        RunSelectCommand(id); // Leaves an open command panel alone.
+        return;
+    }
     if (id == "help.about") {
         help::OpenAbout();
         return;
@@ -311,6 +311,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.align", &DesktopWorkspace::OnConstrain},
         {"rocket.flight", &DesktopWorkspace::OnRocketFlight},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
+        {"select.bodies", &DesktopWorkspace::OnSelectBodies},
         {"tools.section", &DesktopWorkspace::OnSectionView},
     };
     if (id == "ui.toggle_mode") {
@@ -363,7 +364,8 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     if ((id == "edit.undo" || id == "edit.redo") && UndoSimulation(id == "edit.redo")) {
         return;
     }
-    if (id.starts_with("model.") || id.starts_with("asm.") || id.starts_with("tools.") || id == "sketch.on_face") {
+    if (id.starts_with("model.") || id.starts_with("asm.") || id.starts_with("tools.") || id == "select.bodies" ||
+        id == "sketch.on_face") {
         LeaveDrawing();
     }
     if (id.starts_with("model.") || id.starts_with("asm.") || id == "sketch.on_face") {

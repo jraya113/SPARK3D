@@ -4,12 +4,14 @@
 #include "annotation_layer.hpp"
 #include "datum_layer.hpp"
 #include "handle_layer.hpp"
+#include "screen_select.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepMesh_IncrementalMeshFactory.hxx>
@@ -23,7 +25,10 @@
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
+#include <Poly_Polygon3D.hxx>
+#include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
+#include <Precision.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
@@ -76,7 +81,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <locale>
+#include <memory>
 #include <numbers>
 #include <sstream>
 #include <string>
@@ -131,6 +138,42 @@ void EnsureMesher() {
     }
 }
 
+using Point = std::array<double, 3>;
+
+Point ToPoint(const gp_Pnt& p) {
+    return {p.X(), p.Y(), p.Z()};
+}
+
+/// A box around points.
+struct Box {
+    Point low{};
+    Point high{};
+    bool empty = true;
+
+    void Add(const Point& p) {
+        for (std::size_t i = 0; i < 3; ++i) {
+            low[i] = empty ? p[i] : std::min(low[i], p[i]);
+            high[i] = empty ? p[i] : std::max(high[i], p[i]);
+        }
+        empty = false;
+    }
+};
+
+/// What a face or an edge is drawn with. Without points it is not drawn.
+struct PickPart {
+    std::vector<Point> points;
+    std::vector<std::array<int, 3>> triangles; // Of a face. An edge is the line through its points.
+    Box box;
+};
+
+/// The triangles and lines of a body, for what the picker of OCCT cannot do: selecting with a window
+/// and through the model.
+struct PickShapes {
+    std::vector<PickPart> faces; // In the order of the faces of the body
+    std::vector<PickPart> edges;
+    Box box;
+};
+
 struct BodyRenderEntry {
     kernel::Shape source; // Kept alive so a new shape can never reuse its address
     TopoDS_Shape occtShape;
@@ -143,6 +186,9 @@ struct BodyRenderEntry {
     vtkSmartPointer<vtkActor> cutActor; // The cut surface of a section, or null
     ShapeIndexedMap faceMap;
     ShapeIndexedMap edgeMap;
+    ShapeIndexedMap vertexMap;
+    std::vector<Point> corners;               // Of `vertexMap`, where the body itself is
+    std::shared_ptr<const PickShapes> shapes; // Made when they are first needed
     std::vector<document::FaceRef> faceRefs;
     std::vector<document::EdgeRef> edgeRefs;
     bool hasOverlay = false;
@@ -195,6 +241,158 @@ MeshHit CastRayAtMesh(const TopoDS_Shape& mesh, const gp_Lin& ray, double from, 
     }
     hit.startsInside = crossings % 2 != 0;
     return hit;
+}
+
+/// The triangles that a face is drawn with.
+PickPart PartOfFace(const TopoDS_Face& face) {
+    PickPart part;
+    TopLoc_Location place;
+    const auto mesh = BRep_Tool::Triangulation(face, place);
+    if (mesh.IsNull()) {
+        return part;
+    }
+    part.points.reserve(static_cast<std::size_t>(mesh->NbNodes()));
+    for (int i = 1; i <= mesh->NbNodes(); ++i) {
+        part.points.push_back(ToPoint(mesh->Node(i).Transformed(place)));
+        part.box.Add(part.points.back());
+    }
+    part.triangles.reserve(static_cast<std::size_t>(mesh->NbTriangles()));
+    for (int i = 1; i <= mesh->NbTriangles(); ++i) {
+        std::array<int, 3> corners{};
+        mesh->Triangle(i).Get(corners[0], corners[1], corners[2]);
+        part.triangles.push_back({corners[0] - 1, corners[1] - 1, corners[2] - 1});
+    }
+    return part;
+}
+
+/// The line that an edge is drawn with.
+PickPart PartOfEdge(const TopoDS_Edge& edge) {
+    PickPart part;
+    const auto add = [&part](const gp_Pnt& p) {
+        part.points.push_back(ToPoint(p));
+        part.box.Add(part.points.back());
+    };
+    opencascade::handle<Poly_PolygonOnTriangulation> line;
+    opencascade::handle<Poly_Triangulation> mesh;
+    TopLoc_Location place;
+    BRep_Tool::PolygonOnTriangulation(edge, line, mesh, place);
+    if (!line.IsNull() && !mesh.IsNull()) {
+        for (int i = 1; i <= line->NbNodes(); ++i) {
+            add(mesh->Node(line->Node(i)).Transformed(place));
+        }
+        return part;
+    }
+    if (const auto own = BRep_Tool::Polygon3D(edge, place); !own.IsNull()) {
+        for (int i = 1; i <= own->NbNodes(); ++i) {
+            add(own->Nodes().Value(i).Transformed(place));
+        }
+        return part;
+    }
+    try {
+        // An edge of no face has no line yet.
+        const BRepAdaptor_Curve curve(edge);
+        const double from = curve.FirstParameter();
+        const double to = curve.LastParameter();
+        constexpr int kSteps = 24;
+        for (int i = 0; i <= kSteps && !Precision::IsInfinite(from) && !Precision::IsInfinite(to); ++i) {
+            add(curve.Value(from + (to - from) * i / kSteps));
+        }
+    } catch (const Standard_Failure&) {
+        part = {};
+    }
+    return part;
+}
+
+std::shared_ptr<const PickShapes> MakePickShapes(const ShapeIndexedMap& faceMap, const ShapeIndexedMap& edgeMap) {
+    auto shapes = std::make_shared<PickShapes>();
+    // The seam of a cylinder is an edge of the shape, but no edge that is drawn.
+    std::unordered_set<int> seams;
+    for (int i = 1; i <= faceMap.Extent(); ++i) {
+        const TopoDS_Face face = TopoDS::Face(faceMap.FindKey(i));
+        shapes->faces.push_back(PartOfFace(face));
+        for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+            if (BRep_Tool::IsClosed(TopoDS::Edge(it.Current()), face)) {
+                seams.insert(edgeMap.FindIndex(it.Current()));
+            }
+        }
+    }
+    for (int i = 1; i <= edgeMap.Extent(); ++i) {
+        const TopoDS_Edge edge = TopoDS::Edge(edgeMap.FindKey(i));
+        const bool drawn = !BRep_Tool::Degenerated(edge) && !seams.contains(i);
+        shapes->edges.push_back(drawn ? PartOfEdge(edge) : PickPart{});
+    }
+    for (const auto* parts : {&shapes->faces, &shapes->edges}) {
+        for (const PickPart& part : *parts) {
+            if (!part.box.empty) {
+                shapes->box.Add(part.box.low);
+                shapes->box.Add(part.box.high);
+            }
+        }
+    }
+    return shapes;
+}
+
+/// True when a line meets the box within `reach` of its start.
+bool MeetsBox(const Box& box, const gp_Lin& ray, double reach) {
+    if (box.empty) {
+        return false;
+    }
+    const Point start = ToPoint(ray.Location());
+    const Point along{ray.Direction().X(), ray.Direction().Y(), ray.Direction().Z()};
+    double from = 0.0;
+    double to = reach;
+    for (std::size_t i = 0; i < 3; ++i) {
+        const double margin = 1.0e-7 * (1.0 + box.high[i] - box.low[i]);
+        const double low = box.low[i] - margin - start[i];
+        const double high = box.high[i] + margin - start[i];
+        if (std::abs(along[i]) < 1.0e-12) {
+            if (low > 0.0 || high < 0.0) {
+                return false;
+            }
+            continue;
+        }
+        from = std::max(from, std::min(low / along[i], high / along[i]));
+        to = std::min(to, std::max(low / along[i], high / along[i]));
+    }
+    return from <= to;
+}
+
+/// How far from its start a line first meets the triangles of a face, at a place that `counts`.
+/// Negative when it does not.
+template <typename Counts>
+double NearestHit(const PickPart& part, const gp_Lin& ray, double reach, const Counts& counts) {
+    double nearest = -1.0;
+    if (!MeetsBox(part.box, ray, reach)) {
+        return nearest;
+    }
+    const gp_XYZ start = ray.Location().XYZ();
+    const gp_XYZ along = ray.Direction().XYZ();
+    const auto point = [&part](int corner) {
+        const Point& p = part.points[static_cast<std::size_t>(corner)];
+        return gp_XYZ(p[0], p[1], p[2]);
+    };
+    for (const auto& triangle : part.triangles) {
+        const gp_XYZ a = point(triangle[0]);
+        const gp_XYZ ab = point(triangle[1]) - a;
+        const gp_XYZ ac = point(triangle[2]) - a;
+        const gp_XYZ across = along.Crossed(ac);
+        const double facing = ab.Dot(across);
+        if (facing == 0.0) {
+            continue;
+        }
+        const gp_XYZ offset = start - a;
+        const double u = offset.Dot(across) / facing;
+        const gp_XYZ turned = offset.Crossed(ab);
+        const double v = along.Dot(turned) / facing;
+        const double distance = ac.Dot(turned) / facing;
+        if (u < 0.0 || v < 0.0 || u + v > 1.0 || distance < 0.0 || distance > reach) {
+            continue;
+        }
+        if ((nearest < 0.0 || distance < nearest) && counts(distance)) {
+            nearest = distance;
+        }
+    }
+    return nearest;
 }
 
 struct LineActor {
@@ -258,6 +456,7 @@ struct ModelScene::Impl {
     std::unique_ptr<AnnotationLayer> annotations;
     std::unique_ptr<DatumLayer> datums;
     double pickRadius = 2.0;
+    std::vector<select::Seen> scratch; // The points of one face or edge on their way to the screen
     vtkSmartPointer<vtkActor> painting; // Null without one
     std::vector<drawing::ModelAnnotation> annotated; // What the layer shows without a stand-in
     std::optional<StandIn> standIn;
@@ -295,6 +494,7 @@ struct ModelScene::Impl {
         // edge would show through the ones in front of it.
         mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-1.0, -4.0);
         mapper->SetRelativeCoincidentTopologyLineOffsetParameters(-3.0, -3.0);
+        mapper->SetRelativeCoincidentTopologyPointOffsetParameter(-3.0);
         mapper->ScalarVisibilityOff();
 
         actor = vtkSmartPointer<vtkActor>::New();
@@ -621,6 +821,10 @@ struct ModelScene::Impl {
         entry.ivtkShape->SetId(nextShapeId++);
         TopExp::MapShapes(occt, TopAbs_FACE, entry.faceMap);
         TopExp::MapShapes(occt, TopAbs_EDGE, entry.edgeMap);
+        TopExp::MapShapes(occt, TopAbs_VERTEX, entry.vertexMap);
+        for (int i = 1; i <= entry.vertexMap.Extent(); ++i) {
+            entry.corners.push_back(ToPoint(BRep_Tool::Pnt(TopoDS::Vertex(entry.vertexMap.FindKey(i)))));
+        }
         entry.faceRefs = body.faces;
         entry.edgeRefs = body.edges;
 
@@ -716,12 +920,19 @@ struct ModelScene::Impl {
         if (item.kind == SelectionKind::Area) {
             return AreaFace(item) != nullptr;
         }
+        if (item.kind == SelectionKind::Sketch) {
+            return DrawnSketch(item.bodyId) != nullptr;
+        }
         const auto it = bodies.find(item.bodyId);
         if (it == bodies.end()) {
             return false;
         }
         if (item.kind == SelectionKind::Body) {
             return true;
+        }
+        if (item.kind == SelectionKind::Vertex) {
+            // Nothing says which corner of the new shape it is.
+            return !bodyRebuilt && item.occtIndex >= 0 && item.occtIndex < it->second.vertexMap.Extent();
         }
         if (item.subId.empty()) {
             return !bodyRebuilt;
@@ -801,6 +1012,9 @@ struct ModelScene::Impl {
         if (item.kind == SelectionKind::Edge && item.occtIndex >= 0 && item.occtIndex < entry.edgeMap.Extent()) {
             return entry.edgeMap.FindKey(item.occtIndex + 1);
         }
+        if (item.kind == SelectionKind::Vertex && item.occtIndex >= 0 && item.occtIndex < entry.vertexMap.Extent()) {
+            return entry.vertexMap.FindKey(item.occtIndex + 1);
+        }
         return item.kind == SelectionKind::Body ? entry.occtShape : TopoDS_Shape();
     }
 
@@ -810,6 +1024,13 @@ struct ModelScene::Impl {
         vtkNew<vtkAppendPolyData> all;
         bool any = false;
         for (const auto& item : shownItems) {
+            if (item.kind == SelectionKind::Vertex || item.kind == SelectionKind::Sketch) {
+                if (const auto own = OwnPicture(item)) {
+                    all->AddInputData(own);
+                    any = true;
+                }
+                continue;
+            }
             const TopoDS_Shape shape = ShapeOf(item);
             if (shape.IsNull() || IsHidden(item.bodyId)) {
                 continue;
@@ -846,7 +1067,8 @@ struct ModelScene::Impl {
         const auto has = [&shownItems](SelectionKind kind) {
             return std::any_of(shownItems.begin(), shownItems.end(), [kind](const auto& item) { return item.kind == kind; });
         };
-        look->SetLineWidth(has(SelectionKind::Edge) ? 5.0F : 2.5F);
+        look->SetLineWidth(has(SelectionKind::Edge) || has(SelectionKind::Sketch) ? 5.0F : 2.5F);
+        look->SetPointSize(static_cast<float>(std::min(4.5 * pickRadius, 18.0))); // A corner is a square of this many pixels.
         if (has(SelectionKind::Face) || has(SelectionKind::Area)) {
             look->SetRepresentationToSurface();
             look->SetOpacity(0.55 * strength);
@@ -864,6 +1086,569 @@ struct ModelScene::Impl {
     void UpdateHover() {
         const bool selected = std::find(items.begin(), items.end(), hover) != items.end();
         ShowHighlight(hoverActor, hoverMapper, selected ? std::vector<SelectionInfo>{} : std::vector{hover}, 0.55);
+    }
+
+    /// The sketch with this ID when it is drawn, or null.
+    [[nodiscard]] const SketchGeometry* DrawnSketch(const std::string& id) const {
+        if (standIn || id == openSketch) {
+            return nullptr;
+        }
+        const auto it = std::find_if(sketches.begin(), sketches.end(), [&id](const auto& sketch) { return sketch.id == id; });
+        return it == sketches.end() ? nullptr : &*it;
+    }
+
+    /// Takes the sketches that are no longer drawn out of the selection. True when there was one.
+    bool DropLostSketches() {
+        const auto isSketch = [](const SelectionInfo& item) { return item.kind == SelectionKind::Sketch; };
+        const bool hadAny = isSketch(hover) || std::any_of(items.begin(), items.end(), isSketch);
+        auto kept = items;
+        std::erase_if(kept, [&](const SelectionInfo& item) { return isSketch(item) && !DrawnSketch(item.bodyId); });
+        const bool changed = kept.size() != items.size();
+        if (changed) {
+            Select(std::move(kept));
+        }
+        if (hadAny) {
+            if (isSketch(hover) && !DrawnSketch(hover.bodyId)) {
+                hover = {};
+            }
+            UpdateHighlightForSelection(); // Their lines may have moved.
+            UpdateHover();
+        }
+        return changed;
+    }
+
+    /// Where a body is drawn when that is not its own place, or null.
+    [[nodiscard]] const gp_Trsf* ShiftOf(const std::string& bodyId) const {
+        const auto moved = shifted.find(bodyId);
+        return moved == shifted.end() ? nullptr : &moved->second;
+    }
+
+    [[nodiscard]] static Point Moved(const Point& p, const gp_Trsf* move) {
+        return move ? ToPoint(gp_Pnt(p[0], p[1], p[2]).Transformed(*move)) : p;
+    }
+
+    /// Where a corner point of a body is drawn.
+    [[nodiscard]] std::optional<Point> CornerPoint(const SelectionInfo& item) const {
+        const auto it = bodies.find(item.bodyId);
+        if (item.kind != SelectionKind::Vertex || it == bodies.end() || item.occtIndex < 0 ||
+            static_cast<std::size_t>(item.occtIndex) >= it->second.corners.size()) {
+            return std::nullopt;
+        }
+        return Moved(it->second.corners[static_cast<std::size_t>(item.occtIndex)], ShiftOf(item.bodyId));
+    }
+
+    /// The picture of a selected corner or sketch, which have no shape of OCCT. Null when it is not drawn.
+    [[nodiscard]] vtkSmartPointer<vtkPolyData> OwnPicture(const SelectionInfo& item) const {
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> cells;
+        auto data = vtkSmartPointer<vtkPolyData>::New();
+        data->SetPoints(points);
+        if (item.kind == SelectionKind::Vertex) {
+            const auto at = CornerPoint(item);
+            if (!at || IsHidden(item.bodyId)) {
+                return nullptr;
+            }
+            cells->InsertNextCell(1);
+            cells->InsertCellPoint(points->InsertNextPoint(at->data()));
+            data->SetVerts(cells);
+            return data;
+        }
+        const SketchGeometry* sketch = DrawnSketch(item.bodyId);
+        if (!sketch) {
+            return nullptr;
+        }
+        for (const auto& line : sketch->lines) {
+            cells->InsertNextCell(static_cast<int>(line.size()));
+            for (const auto& p : line) {
+                cells->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
+            }
+        }
+        data->SetLines(cells);
+        return data;
+    }
+
+    [[nodiscard]] const PickShapes& ShapesOf(BodyRenderEntry& entry) const {
+        if (!entry.shapes) {
+            entry.shapes = MakePickShapes(entry.faceMap, entry.edgeMap);
+        }
+        return *entry.shapes;
+    }
+
+    /// The bodies that are drawn, in alphabetical order.
+    [[nodiscard]] std::vector<std::string> ShownBodies() const {
+        std::vector<std::string> ids;
+        for (const auto& [bodyId, entry] : bodies) {
+            if (!IsHidden(bodyId)) {
+                ids.push_back(bodyId);
+            }
+        }
+        std::sort(ids.begin(), ids.end());
+        return ids;
+    }
+
+    /// How the camera brings the model to the screen now.
+    [[nodiscard]] select::View CurrentView() const {
+        select::View view;
+        vtkCamera* camera = renderer->GetActiveCamera();
+        vtkMatrix4x4* matrix = camera->GetCompositeProjectionTransformMatrix(renderer->GetTiledAspectRatio(), -1.0, 1.0);
+        for (int row = 0; row < 4; ++row) {
+            for (int column = 0; column < 4; ++column) {
+                view.toClip[static_cast<std::size_t>(4 * row + column)] = matrix->GetElement(row, column);
+            }
+        }
+        const double* part = renderer->GetViewport(); // Of the window
+        vtkRenderWindow* window = renderer->GetRenderWindow();
+        const int* size = window ? window->GetSize() : renderer->GetSize();
+        const double width = window ? size[0] : size[0] / std::max(part[2] - part[0], 1.0e-9);
+        const double height = window ? size[1] : size[1] / std::max(part[3] - part[1], 1.0e-9);
+        view.halfWidth = 0.5 * width * (part[2] - part[0]);
+        view.halfHeight = 0.5 * height * (part[3] - part[1]);
+        view.left = width * part[0];
+        view.bottom = height * part[1];
+        view.perspective = camera->GetParallelProjection() == 0;
+        camera->GetPosition(view.eye.data());
+        camera->GetDirectionOfProjection(view.forward.data());
+        if (section) {
+            view.cut = true;
+            cutPlane->GetOrigin(view.cutOrigin.data());
+            cutPlane->GetNormal(view.cutNormal.data());
+        }
+        return view;
+    }
+
+    /// Where a box is in the window, when its corners are enough to tell.
+    [[nodiscard]] static std::optional<select::Fit> FitOfBox(const Box& box, const gp_Trsf* move, const select::View& view,
+                                                             const select::Window& window) {
+        using select::Fit;
+        if (box.empty) {
+            return Fit::Gone;
+        }
+        bool allBehind = true;
+        bool allCut = true;
+        bool allDrawn = true;
+        select::Window around{};
+        for (int corner = 0; corner < 8; ++corner) {
+            const Point at{(corner & 1) != 0 ? box.high[0] : box.low[0], (corner & 2) != 0 ? box.high[1] : box.low[1],
+                           (corner & 4) != 0 ? box.high[2] : box.low[2]};
+            const select::Seen seen = view.See(Moved(at, move));
+            allBehind = allBehind && seen.front < 0.0;
+            allCut = allCut && seen.side < 0.0;
+            allDrawn = allDrawn && seen.front >= 0.0 && seen.side >= 0.0;
+            if (!allDrawn) {
+                continue;
+            }
+            const select::ScreenPoint p = view.OnScreen(seen);
+            around = corner == 0 ? select::Window{p.x, p.y, p.x, p.y}
+                                 : select::Window{std::min(around.x0, p.x), std::min(around.y0, p.y), std::max(around.x1, p.x),
+                                                  std::max(around.y1, p.y)};
+        }
+        if (allBehind || allCut) {
+            return Fit::Gone;
+        }
+        if (!allDrawn) {
+            return std::nullopt;
+        }
+        if (around.x0 >= window.x0 && around.x1 <= window.x1 && around.y0 >= window.y0 && around.y1 <= window.y1) {
+            return Fit::In;
+        }
+        if (around.x1 < window.x0 || around.x0 > window.x1 || around.y1 < window.y0 || around.y0 > window.y1) {
+            return Fit::Out;
+        }
+        return std::nullopt;
+    }
+
+    /// Where the triangles of a face or the line of an edge are in the window. See select::FitOf.
+    [[nodiscard]] select::Fit FitOfPart(const PickPart& part, const gp_Trsf* move, const select::View& view,
+                                        const select::Window& window, bool touching) {
+        using select::Fit;
+        if (const auto quick = FitOfBox(part.box, move, view, window)) {
+            return *quick;
+        }
+        scratch.clear();
+        for (const Point& p : part.points) {
+            scratch.push_back(view.See(Moved(p, move)));
+        }
+        bool any = false;
+        // True when the answer is clear.
+        const auto decides = [&](const select::Seen* corners, int count) {
+            const Fit fit = select::FitOf(corners, count, view, window, touching);
+            any = any || fit == Fit::In;
+            return fit == (touching ? Fit::In : Fit::Out);
+        };
+        const Fit decided = touching ? Fit::In : Fit::Out;
+        for (const auto& triangle : part.triangles) {
+            const std::array<select::Seen, 3> corners{scratch[static_cast<std::size_t>(triangle[0])],
+                                                      scratch[static_cast<std::size_t>(triangle[1])],
+                                                      scratch[static_cast<std::size_t>(triangle[2])]};
+            if (decides(corners.data(), 3)) {
+                return decided;
+            }
+        }
+        for (std::size_t i = 0; part.triangles.empty() && i + 1 < scratch.size(); ++i) {
+            if (decides(&scratch[i], 2)) {
+                return decided;
+            }
+        }
+        if (part.triangles.empty() && scratch.size() == 1 && decides(scratch.data(), 1)) {
+            return decided;
+        }
+        return any ? Fit::In : touching ? Fit::Out : Fit::Gone;
+    }
+
+    /// The same for all parts together, such as the faces of a body.
+    [[nodiscard]] select::Fit FitOfParts(const std::vector<PickPart>& parts, const gp_Trsf* move, const select::View& view,
+                                         const select::Window& window, bool touching) {
+        using select::Fit;
+        bool any = false;
+        for (const PickPart& part : parts) {
+            if (part.points.empty()) {
+                continue;
+            }
+            const Fit fit = FitOfPart(part, move, view, window, touching);
+            if (fit == (touching ? Fit::In : Fit::Out)) {
+                return fit;
+            }
+            any = any || fit == Fit::In;
+        }
+        return any ? Fit::In : touching ? Fit::Out : Fit::Gone;
+    }
+
+    [[nodiscard]] static std::vector<PickPart> PartsOf(const SketchGeometry& sketch) {
+        std::vector<PickPart> parts;
+        for (const auto& line : sketch.lines) {
+            PickPart part;
+            for (const auto& p : line) {
+                part.points.push_back({p.x, p.y, p.z});
+                part.box.Add(part.points.back());
+            }
+            parts.push_back(std::move(part));
+        }
+        return parts;
+    }
+
+    /// What `wanted` asks for.
+    struct Wanted {
+        bool faces = false;
+        bool edges = false;
+        bool bodies = false;
+        bool corners = false;
+        bool sketches = false;
+        bool chosenAreas = false;
+    };
+
+    /// `underPoint` is false for a window, which gives no corners unless they alone are asked for.
+    [[nodiscard]] static Wanted WantedBy(SelectionFilter wanted, bool underPoint) {
+        const bool everything = wanted == SelectionFilter::Everything;
+        Wanted out;
+        out.faces = everything || wanted == SelectionFilter::FacesAndEdges || wanted == SelectionFilter::Faces ||
+                    wanted == SelectionFilter::AreasAndFaces;
+        out.edges = everything || wanted == SelectionFilter::FacesAndEdges || wanted == SelectionFilter::Edges;
+        out.bodies = wanted == SelectionFilter::Bodies;
+        out.corners = wanted == SelectionFilter::Vertices || (everything && underPoint);
+        out.sketches = everything || wanted == SelectionFilter::Sketches;
+        out.chosenAreas = wanted == SelectionFilter::Areas || wanted == SelectionFilter::AreasAndFaces;
+        return out;
+    }
+
+    [[nodiscard]] static SelectionInfo BodyItem(const std::string& bodyId) {
+        return {SelectionKind::Body, bodyId, {}, -1, bodyId};
+    }
+
+    /// What a window on the screen selects. See ModelScene::ItemsInWindow.
+    std::vector<SelectionInfo> InWindow(const select::Window& window, bool touching, SelectionFilter wanted) {
+        using select::Fit;
+        const Wanted want = WantedBy(wanted, false);
+        renderer->ResetCameraClippingRange(); // As before every picture, or the near plane may be an old one.
+        const select::View view = CurrentView();
+        select::View uncut = view; // The section plane cuts only bodies.
+        uncut.cut = false;
+        std::vector<SelectionInfo> result;
+        for (const std::string& bodyId : ShownBodies()) {
+            BodyRenderEntry& entry = bodies.at(bodyId);
+            const gp_Trsf* move = ShiftOf(bodyId);
+            for (std::size_t i = 0; want.corners && i < entry.corners.size(); ++i) {
+                const select::Seen seen = view.See(Moved(entry.corners[i], move));
+                if (select::FitOf(&seen, 1, view, window, touching) == Fit::In) {
+                    result.push_back(VertexItem(bodyId, static_cast<int>(i)));
+                }
+            }
+            if (!want.faces && !want.edges && !want.bodies) {
+                continue;
+            }
+            const PickShapes& shapes = ShapesOf(entry);
+            // Most bodies are completely inside or outside, and then their parts are too.
+            const auto whole = FitOfBox(shapes.box, move, view, window);
+            if (whole && *whole != Fit::In) {
+                continue;
+            }
+            if (want.bodies) {
+                const bool hasFaces = std::any_of(shapes.faces.begin(), shapes.faces.end(), [](const PickPart& part) { return !part.points.empty(); });
+                if (whole || FitOfParts(hasFaces ? shapes.faces : shapes.edges, move, view, window, touching) == Fit::In) {
+                    result.push_back(BodyItem(bodyId));
+                }
+                continue;
+            }
+            const auto collect = [&](const std::vector<PickPart>& parts, bool isFace) {
+                for (std::size_t i = 0; i < parts.size(); ++i) {
+                    if (!parts[i].points.empty() && (whole || FitOfPart(parts[i], move, view, window, touching) == Fit::In)) {
+                        result.push_back(ItemOf(bodyId, entry, static_cast<int>(i), isFace));
+                    }
+                }
+            };
+            if (want.faces) {
+                collect(shapes.faces, true);
+            }
+            if (want.edges) {
+                collect(shapes.edges, false);
+            }
+        }
+        for (std::size_t i = 0; want.chosenAreas && i < areas.size(); ++i) {
+            if (areaFaces[i].IsNull()) {
+                continue;
+            }
+            const PickPart part = PartOfFace(areaFaces[i]);
+            if (!part.points.empty() && FitOfPart(part, nullptr, uncut, window, touching) == Fit::In) {
+                result.push_back(AreaItem(areas[i].sketchId, areas[i].index));
+            }
+        }
+        for (const auto& sketch : sketches) {
+            if (want.sketches && DrawnSketch(sketch.id) && FitOfParts(PartsOf(sketch), nullptr, uncut, window, touching) == Fit::In) {
+                result.push_back(SketchItem(sketch.id));
+            }
+        }
+        return result;
+    }
+
+    [[nodiscard]] gp_Pnt WorldAt(double x, double y, double z) const {
+        renderer->SetDisplayPoint(x, y, z);
+        renderer->DisplayToWorld();
+        std::array<double, 4> at{};
+        renderer->GetWorldPoint(at.data());
+        return gp_Pnt(at[0] / at[3], at[1] / at[3], at[2] / at[3]);
+    }
+
+    /// How far beside the lines of a sketch or an edge a point of the screen is, and how deep they are there.
+    [[nodiscard]] std::optional<select::Beside> BesidePart(const PickPart& part, const gp_Trsf* move, const select::View& view,
+                                                           double x, double y) {
+        scratch.clear();
+        for (const Point& p : part.points) {
+            scratch.push_back(view.See(Moved(p, move)));
+        }
+        std::optional<select::Beside> best;
+        for (std::size_t i = 0; i + 1 < scratch.size(); ++i) {
+            const auto beside = select::BesideLine(scratch[i], scratch[i + 1], view, x, y);
+            if (beside && (!best || beside->distance < best->distance)) {
+                best = beside;
+            }
+        }
+        return best;
+    }
+
+    [[nodiscard]] std::optional<select::Beside> BesideSketch(const SketchGeometry& sketch, const select::View& view, double x, double y) {
+        std::optional<select::Beside> best;
+        for (const PickPart& part : PartsOf(sketch)) {
+            const auto beside = BesidePart(part, nullptr, view, x, y);
+            if (beside && (!best || beside->distance < best->distance)) {
+                best = beside;
+            }
+        }
+        return best;
+    }
+
+    // How far beside a corner or a line a pick may land, in framebuffer pixels. They are small targets.
+    [[nodiscard]] double CornerReach() const { return 2.0 * pickRadius + 2.0; }
+    [[nodiscard]] double LineReach() const { return pickRadius + 1.0; }
+    [[nodiscard]] double SketchReach() const { return pickRadius + 2.0; }
+
+    /// Everything under a point of the screen. See ModelScene::ItemsUnder.
+    std::vector<SelectionInfo> Under(double x, double y, SelectionFilter wanted) {
+        const Wanted want = WantedBy(wanted, true);
+        renderer->ResetCameraClippingRange();
+        const select::View view = CurrentView();
+        select::View uncut = view;
+        uncut.cut = false;
+        const gp_Pnt nearPoint = WorldAt(x, y, 0.0);
+        const gp_Pnt farPoint = WorldAt(x, y, 1.0);
+        const double reach = nearPoint.Distance(farPoint);
+        if (reach <= 0.0) {
+            return {};
+        }
+        const gp_Lin ray(nearPoint, gp_Dir(gp_Vec(nearPoint, farPoint)));
+        const auto place = [&ray](double distance) { return ToPoint(ray.Location().Translated(gp_Vec(ray.Direction()) * distance)); };
+        const auto isKept = [&](double distance) { return !IsCutAway(place(distance)); };
+        std::vector<select::Found> found;
+        for (const std::string& bodyId : ShownBodies()) {
+            BodyRenderEntry& entry = bodies.at(bodyId);
+            const gp_Trsf* move = ShiftOf(bodyId);
+            for (std::size_t i = 0; want.corners && i < entry.corners.size(); ++i) {
+                const select::Seen seen = view.See(Moved(entry.corners[i], move));
+                if (seen.front < 0.0 || seen.side < 0.0) {
+                    continue;
+                }
+                const select::ScreenPoint at = view.OnScreen(seen);
+                if (std::hypot(at.x - x, at.y - y) <= CornerReach()) {
+                    found.push_back({VertexItem(bodyId, static_cast<int>(i)), seen.depth, 0});
+                }
+            }
+            if (!want.faces && !want.edges && !want.bodies) {
+                continue;
+            }
+            const PickShapes& shapes = ShapesOf(entry);
+            for (std::size_t i = 0; want.edges && i < shapes.edges.size(); ++i) {
+                const auto beside = BesidePart(shapes.edges[i], move, view, x, y);
+                if (beside && beside->distance <= LineReach()) {
+                    found.push_back({ItemOf(bodyId, entry, static_cast<int>(i), false), beside->depth, 1});
+                }
+            }
+            if (!want.faces && !want.bodies) {
+                continue;
+            }
+            // A body that is drawn elsewhere meets the line where its own place would meet it moved back.
+            const gp_Lin own = move ? ray.Transformed(move->Inverted()) : ray;
+            double nearest = -1.0;
+            for (std::size_t i = 0; i < shapes.faces.size(); ++i) {
+                const double distance = NearestHit(shapes.faces[i], own, reach, isKept);
+                if (distance < 0.0) {
+                    continue;
+                }
+                nearest = nearest < 0.0 ? distance : std::min(nearest, distance);
+                if (want.faces) {
+                    found.push_back({ItemOf(bodyId, entry, static_cast<int>(i), true), view.See(place(distance)).depth, 3});
+                }
+            }
+            if (want.bodies && nearest >= 0.0) {
+                found.push_back({BodyItem(bodyId), view.See(place(nearest)).depth, 3});
+            }
+        }
+        for (std::size_t i = 0; want.chosenAreas && i < areas.size(); ++i) {
+            if (areaFaces[i].IsNull()) {
+                continue;
+            }
+            const double distance = NearestHit(PartOfFace(areaFaces[i]), ray, reach, [](double) { return true; });
+            if (distance >= 0.0) {
+                found.push_back({AreaItem(areas[i].sketchId, areas[i].index), view.See(place(distance)).depth, 3});
+            }
+        }
+        for (const auto& sketch : sketches) {
+            const auto beside = want.sketches && DrawnSketch(sketch.id) ? BesideSketch(sketch, uncut, x, y) : std::nullopt;
+            if (beside && beside->distance <= SketchReach()) {
+                found.push_back({SketchItem(sketch.id), beside->depth, 2});
+            }
+        }
+        // A face that is seen at an angle meets the line of sight a little nearer than its own edge
+        // beside that line. The edge still belongs in front of it, and so does a corner of an edge.
+        const auto isPartOf = [this](const select::Found& part, const select::Found& whole) {
+            if (part.item.bodyId != whole.item.bodyId) {
+                return false;
+            }
+            const TopoDS_Shape large = ShapeOf(whole.item);
+            const TopoDS_Shape small = ShapeOf(part.item);
+            for (TopExp_Explorer it(large, small.IsNull() ? TopAbs_SHAPE : small.ShapeType()); !small.IsNull() && it.More(); it.Next()) {
+                if (it.Current().IsSame(small)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        constexpr double kBeside = 0.05; // Of the distance to the eye
+        for (const int size : {1, 0}) {
+            for (auto& part : found) {
+                if (part.size != size) {
+                    continue;
+                }
+                double depth = part.depth;
+                for (const auto& whole : found) {
+                    const bool larger = whole.item.kind == SelectionKind::Face || (size == 0 && whole.item.kind == SelectionKind::Edge);
+                    if (larger && whole.depth < depth && part.depth - whole.depth <= kBeside * std::abs(whole.depth) && isPartOf(part, whole)) {
+                        depth = whole.depth;
+                    }
+                }
+                part.depth = depth;
+            }
+        }
+        select::SortByDepth(found);
+        std::vector<SelectionInfo> result;
+        for (auto& one : found) {
+            result.push_back(std::move(one.item));
+        }
+        return result;
+    }
+
+    /// True when a face hides something that is this deep at a point of the screen. `corner` is a
+    /// corner at that point, which its own faces do not hide.
+    bool IsBehindFace(double x, double y, double depth, const SelectionInfo* corner) {
+        if (displayMode == DisplayMode::Wireframe) {
+            return false;
+        }
+        const RayHit hit = PickFace(x, y);
+        if (!hit.any) {
+            return false;
+        }
+        if (corner && hit.item.kind == SelectionKind::Face && hit.item.bodyId == corner->bodyId) {
+            const TopoDS_Shape own = ShapeOf(*corner);
+            for (TopExp_Explorer it(ShapeOf(hit.item), TopAbs_VERTEX); it.More(); it.Next()) {
+                if (it.Current().IsSame(own)) {
+                    return false;
+                }
+            }
+        }
+        constexpr double kSlack = 0.002; // As for edges
+        return depth - hit.depth > kSlack * std::abs(hit.depth);
+    }
+
+    /// The corner point of a body that is nearest to a point of the screen and can be seen, or nothing.
+    SelectionInfo PickCorner(double x, double y) {
+        struct Candidate {
+            SelectionInfo item;
+            double beside = 0.0;
+            select::Seen seen;
+        };
+        const select::View view = CurrentView();
+        std::vector<Candidate> candidates;
+        for (const std::string& bodyId : ShownBodies()) {
+            const BodyRenderEntry& entry = bodies.at(bodyId);
+            const gp_Trsf* move = ShiftOf(bodyId);
+            for (std::size_t i = 0; i < entry.corners.size(); ++i) {
+                const select::Seen seen = view.See(Moved(entry.corners[i], move));
+                if (seen.front < 0.0 || seen.side < 0.0) {
+                    continue;
+                }
+                const select::ScreenPoint at = view.OnScreen(seen);
+                if (const double beside = std::hypot(at.x - x, at.y - y); beside <= CornerReach()) {
+                    candidates.push_back({VertexItem(bodyId, static_cast<int>(i)), beside, seen});
+                }
+            }
+        }
+        std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+            return a.beside != b.beside ? a.beside < b.beside : a.seen.depth < b.seen.depth;
+        });
+        for (const Candidate& candidate : candidates) {
+            const select::ScreenPoint at = view.OnScreen(candidate.seen);
+            if (!IsBehindFace(at.x, at.y, candidate.seen.depth, &candidate.item)) {
+                return candidate.item;
+            }
+        }
+        return {};
+    }
+
+    /// The sketch whose lines are nearest to a point of the screen and not behind a body, or nothing.
+    SelectionInfo PickSketch(double x, double y) {
+        select::View view = CurrentView();
+        view.cut = false;
+        std::vector<std::pair<select::Beside, std::string>> candidates;
+        for (const auto& sketch : sketches) {
+            const auto beside = DrawnSketch(sketch.id) ? BesideSketch(sketch, view, x, y) : std::nullopt;
+            if (beside && beside->distance <= SketchReach()) {
+                candidates.emplace_back(*beside, sketch.id);
+            }
+        }
+        std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) { return a.first.distance < b.first.distance; });
+        for (const auto& [beside, id] : candidates) {
+            if (bodies.empty() || !IsBehindFace(x, y, beside.depth, nullptr)) {
+                return SketchItem(id);
+            }
+        }
+        return {};
     }
 
     /// What a line of sight meets first behind the section plane.
@@ -1129,13 +1914,23 @@ SelectionInfo AreaItem(const std::string& sketchId, int index) {
     return {SelectionKind::Area, sketchId, std::to_string(index), index, sketchId};
 }
 
+SelectionInfo VertexItem(const std::string& bodyId, int index) {
+    const std::string name = "vertex/" + std::to_string(index);
+    return {SelectionKind::Vertex, bodyId, name, index, name};
+}
+
+SelectionInfo SketchItem(const std::string& sketchId) {
+    return {SelectionKind::Sketch, sketchId, {}, -1, sketchId};
+}
+
 std::vector<SelectionInfo> Toggled(std::vector<SelectionInfo> items, const SelectionInfo& item) {
     if (const auto it = std::find(items.begin(), items.end(), item); it != items.end()) {
         items.erase(it);
         return items;
     }
     std::erase_if(items, [&](const auto& other) {
-        return other.kind != item.kind || (item.kind != SelectionKind::Body && other.bodyId != item.bodyId);
+        const bool anyBody = item.kind == SelectionKind::Body || item.kind == SelectionKind::Sketch;
+        return other.kind != item.kind || (!anyBody && other.bodyId != item.bodyId);
     });
     items.push_back(item);
     return items;
@@ -1271,12 +2066,13 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     return result;
 }
 
-void ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
+bool ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
     if (impl_->sketches == sketches) {
-        return;
+        return false;
     }
     impl_->sketches = sketches;
     impl_->DrawSketches();
+    return impl_->DropLostSketches();
 }
 
 void ModelScene::SetAreas(const std::vector<AreaGeometry>& areas) {
@@ -1296,6 +2092,8 @@ void ModelScene::SetOpenSketch(const std::string& id) {
     if (impl_->openSketch != id) {
         impl_->openSketch = id;
         impl_->DrawSketches();
+        impl_->UpdateHighlightForSelection(); // An open sketch has no outline.
+        impl_->UpdateHover();
     }
 }
 
@@ -1360,7 +2158,7 @@ bool ModelScene::IsDatumDrawn(const std::string& id) const {
 }
 
 std::string ModelScene::PickDatum(double x, double y, const SelectionInfo& item) {
-    if (item.kind == SelectionKind::Edge) {
+    if (item.kind == SelectionKind::Edge || item.kind == SelectionKind::Vertex || item.kind == SelectionKind::Sketch) {
         return {}; // An axis often runs along one.
     }
     const auto hit = impl_->datums->Pick(x, y, 2.0 * impl_->pickRadius);
@@ -1628,23 +2426,53 @@ SelectionInfo ModelScene::Pick(double x, double y, SelectionFilter filter) {
         }
         filter = SelectionFilter::Faces;
     }
-    if (impl_->bodies.empty()) {
-        return {};
-    }
     impl_->shapePicker->SetRenderer(impl_->renderer);
+    const bool everything = filter == SelectionFilter::Everything;
+    if (filter == SelectionFilter::Sketches) {
+        return impl_->PickSketch(x, y);
+    }
+    // The smaller target wins: a corner over the edges that end in it.
+    if (everything || filter == SelectionFilter::Vertices) {
+        const SelectionInfo corner = impl_->PickCorner(x, y);
+        if (corner.kind != SelectionKind::None || !everything) {
+            return corner;
+        }
+    }
     // An edge wins over the faces beside it, because it is the smaller target.
-    if (filter == SelectionFilter::FacesAndEdges || filter == SelectionFilter::Edges) {
+    if (!impl_->bodies.empty() && (everything || filter == SelectionFilter::FacesAndEdges || filter == SelectionFilter::Edges)) {
         const SelectionInfo edge = impl_->PickKind(x, y, false);
         const bool seen = edge.kind != SelectionKind::None && !impl_->IsCovered(edge, x, y);
         if (seen || filter == SelectionFilter::Edges) {
             return seen ? edge : SelectionInfo{};
         }
     }
+    if (everything) {
+        if (const SelectionInfo sketch = impl_->PickSketch(x, y); sketch.kind != SelectionKind::None) {
+            return sketch;
+        }
+    }
+    if (impl_->bodies.empty()) {
+        return {};
+    }
     SelectionInfo face = impl_->PickFace(x, y).item;
     if (filter == SelectionFilter::Bodies && face.kind != SelectionKind::None) {
         return {SelectionKind::Body, face.bodyId, {}, -1, face.bodyId};
     }
     return face;
+}
+
+std::vector<SelectionInfo> ModelScene::ItemsUnder(double x, double y, SelectionFilter filter) {
+    return impl_->Under(x, y, filter);
+}
+
+std::vector<SelectionInfo> ModelScene::ItemsInWindow(double x0, double y0, double x1, double y1, bool touching,
+                                                     SelectionFilter filter) {
+    return impl_->InWindow({std::min(x0, x1), std::min(y0, y1), std::max(x0, x1), std::max(y0, y1)}, touching, filter);
+}
+
+std::optional<kernel::Vec3> ModelScene::VertexPoint(const SelectionInfo& item) const {
+    const auto at = impl_->CornerPoint(item);
+    return at ? std::optional(kernel::Vec3{(*at)[0], (*at)[1], (*at)[2]}) : std::nullopt;
 }
 
 void ModelScene::SetSelection(const SelectionInfo& selection) {
@@ -1682,6 +2510,10 @@ bool ModelScene::SetHover(const SelectionInfo& item) {
     impl_->hover = item;
     impl_->UpdateHover();
     return true;
+}
+
+const SelectionInfo& ModelScene::Hover() const noexcept {
+    return impl_->hover;
 }
 
 const SelectionInfo& ModelScene::Selection() const noexcept {

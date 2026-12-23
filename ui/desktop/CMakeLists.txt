@@ -38,6 +38,7 @@ add_library(spark3d_ui_desktop STATIC
     src/harness_sheets.hpp
     src/wiring_dialog.cpp
     src/feature_commands.cpp
+    src/selecting.cpp
     src/feature_form.cpp
     src/feature_form.hpp
     src/cut_list_dialog.cpp

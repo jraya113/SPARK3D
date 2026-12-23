@@ -231,11 +231,16 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
         ShowSketchCanvas(true);
     }
     PositionOverlays();
+    if (!ParameterDialog::Current() && !choosingPlane_) {
+        ResetPicking();
+    }
 
     connect(viewport_, &viewport::ViewportWidget::SelectionChanged,
             this, &DesktopWorkspace::OnSelectionChanged, Qt::UniqueConnection);
     disconnect(viewport_, &viewport::ViewportWidget::DatumPicked, this, nullptr);
     connect(viewport_, &viewport::ViewportWidget::DatumPicked, this, [this](const std::string& id) { OnDatumPicked(id, true); });
+    connect(viewport_, &viewport::ViewportWidget::ItemActivated,
+            this, &DesktopWorkspace::OnItemActivated, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::CameraChanged,
             this, &DesktopWorkspace::OnCameraChanged, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,

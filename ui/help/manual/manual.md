@@ -111,18 +111,56 @@ The buttons under the view cube do the same with the left mouse button. Press **
 
 ### Select {#select}
 
-- **One item:** point at a face or an edge until it is outlined, then click it.
+- **One item:** point at a face, an edge, a corner point or a sketch until it is outlined, then click it. Planes and axes are clicked the same way.
 - **Several items:** hold **Ctrl** or **Shift** and click. Click a selected item again to remove it.
+- **Everything in a window:** press the left button beside the model and drag. Drag to the right to select what lies completely inside the window. Drag to the left to select everything the window touches.
+- **Something that lies behind:** use [Select Other](#selectOtherButton).
+- **What belongs together:** use [Select More](#selectMoreButton).
 - **A whole body:** click it in the model browser, or set the selection filter to **Bodies**.
 - **Nothing:** press **Esc**, or click an empty part of the 3D view.
 
-A small toolbar with fitting commands appears next to the selection.
+A small toolbar with fitting commands appears next to the selection. Double-click a face to edit the feature that made it, or a sketch to edit the sketch. In an assembly, double-click a part to open it.
 
 #### Selection filter {#selectionFilter icon=select}
 
-Chooses what a click in the 3D view selects: faces and edges, only faces, only edges, or whole bodies.
+Chooses what a click or a window in the 3D view selects, such as only edges, corner points, sketches or whole bodies.
 
-Use it when the item you want lies behind or next to something else.
+- **Everything** takes the smallest item under the pointer: a corner point, then an edge, a sketch, a face.
+- **Features** selects all faces of a feature at once and marks it in the model browser. **Delete** then deletes the feature.
+
+An open command panel uses its own filter, for what it asks for.
+
+#### Select Other {#selectOtherButton select.other icon=select-other}
+
+Lists everything that lies under the pointer, from front to back, also what is hidden behind the model.
+
+1. Keep the pointer still over the model for a second and click the button that appears beside it. Or right-click and choose **Select Other**.
+2. Move along the list. The 3D view outlines each item.
+3. Click the one you want.
+
+#### Select More {#selectMoreButton select.more icon=select-more}
+
+Selects what belongs with the selected items, such as all edges that go on from an edge without a corner.
+
+Select an item and click the button at the top of the window, or right-click and choose **Select More**. It also works while a command panel asks for several items.
+
+| Selected | What can be added |
+| --- | --- |
+| Faces | Tangent faces, the whole pocket, hole or boss, the neighbors, faces of the same size, all faces of the feature |
+| Several faces of a body | The region around the face selected last, up to the other ones |
+| Edges | Tangent edges, the loop on either side, edges of the same size |
+| Bodies | Bodies of the same shape or volume |
+| Parts of an assembly | Every place of the same part, and the parts that constraints or joints hold to it |
+
+Round faces and edges have the same size when their radius is the same. A hole and a pin of the same radius are kept apart.
+
+#### Select Bodies {#select.bodies icon=select-body}
+
+Selects bodies, or the parts of an assembly, by their size, position or relationship.
+
+1. Click **Select More** at the top of the window and choose **By Size, Position or Relationship**.
+2. Choose the rule in **Select**. **By size** uses the longest side of each body. The other rules start from a body that you click. A distance of 0 finds the bodies that touch it.
+3. The panel says how many bodies fit. Click **OK** to select them.
 
 ### Use a command panel {#panel}
 
@@ -1366,9 +1404,12 @@ Shows the size of the selected faces, edges and bodies. With two items, it also 
 
 1. Start the command. On the desktop it is in the **Inspect** tab. In Tablet mode it is at the bottom of the screen.
 2. Select one or more items. A line in the 3D view shows the shortest distance between two items.
-3. Close the panel to stop.
+3. Click **Add to Total** to add the first value to a running total, and go on with the next item. **Clear Total** starts again, and **Copy** puts the values on the clipboard.
+4. Close the panel to stop.
 
-The distance is the shortest one between the two items. Measuring does not change the model.
+The distance is the shortest one between the two items. Corner points can be measured too. Measuring does not change the model.
+
+**Use a measured value in a command:** right-click a length or an angle in a command panel and choose **Measure**. Click an edge to use its length, or two items to use the distance between them. For round edges and holes, the value is the diameter, or the radius if the panel asks for one. **Esc** goes back to the panel.
 
 #### Mass Properties {#massPropertiesButton icon=mass-properties}
 

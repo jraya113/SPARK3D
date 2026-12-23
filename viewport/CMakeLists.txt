@@ -83,6 +83,8 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/exploded_view.cpp
         src/model_scene.cpp
         src/render_image.cpp
+        src/screen_select.cpp
+        src/screen_select.hpp
         src/section_cut.cpp
         src/study_scene.cpp
     )

@@ -647,6 +647,8 @@ QString TabletBridge::SelectionKindString() const {
     case SelectionKind::Edge: return QStringLiteral("edge");
     case SelectionKind::Body: return QStringLiteral("body");
     case SelectionKind::Area:
+    case SelectionKind::Vertex:
+    case SelectionKind::Sketch:
     case SelectionKind::None: break;
     }
     return QStringLiteral("none");
@@ -673,6 +675,8 @@ QString TabletBridge::SelectionLabel() const {
         }
         return count == 1 ? tr("Body") : tr("%1 bodies").arg(count);
     case SelectionKind::Area:
+    case SelectionKind::Vertex:
+    case SelectionKind::Sketch:
     case SelectionKind::None: break;
     }
     return {};
@@ -786,6 +790,8 @@ QVariantList TabletBridge::Actions() const {
         own("tablet.hide", tr("Hide"), "hide");
         break;
     case SelectionKind::Area:
+    case SelectionKind::Vertex:
+    case SelectionKind::Sketch:
     case SelectionKind::None:
         break;
     }
@@ -1960,8 +1966,8 @@ void TabletBridge::UpdateMeasurement() {
 
 QVariantMap TabletBridge::MeasureState() const {
     QVariantList rows;
-    for (const auto& [label, value] : measurement_.rows) {
-        rows << QVariantMap{{QStringLiteral("label"), label}, {QStringLiteral("value"), value}};
+    for (const auto& row : measurement_.rows) {
+        rows << QVariantMap{{QStringLiteral("label"), row.label}, {QStringLiteral("value"), row.value}};
     }
     return {{QStringLiteral("on"), measuring_},
             {QStringLiteral("hint"), items_.empty()       ? tr("Tap a face or an edge. Tap twice for a body.")
