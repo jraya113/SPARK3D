@@ -87,6 +87,8 @@ struct Part {
     std::string number;
     std::string name;
     std::string material;
+    int count = 0;      // 0 when it is the number of bodies
+    std::string item{}; // Its number, when that is not its place in the list
 };
 
 /// A cable as a drawing shows it: laid flat, in mm of the model.

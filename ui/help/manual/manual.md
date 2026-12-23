@@ -2234,6 +2234,18 @@ Lists the parts of the document, how many of each there are, and their mass.
 
 - **Structured** shows each assembly with its parts below it. The quantity is the number in one assembly.
 - **Parts only** leaves the assemblies out and counts every single part.
+- **Model data** lists everything that is placed, also what the other two leave out.
+
+Double-click a cell to change it. Item, Part Number, BOM Structure, Description, Revision and your own columns can be changed. What you type is saved in this assembly and does not change the files of the parts. Clear a cell to get the value from the file back.
+
+**BOM Structure** says how a part counts:
+
+- **Normal** is the usual one.
+- **Phantom** takes an assembly out of the list and puts its parts in its place.
+- **Reference** leaves the part out of the list and out of the total mass. Use it for a part that is only there to look at. **Model data** still shows it.
+- **Purchased** and **Inseparable** count an assembly as one part in **Parts only**.
+
+Click a heading to sort by it, and **Renumber** to give the rows the numbers 1, 2, 3 in that order. **Add Column** adds a column of your own, such as Supplier or Cost.
 
 Placed parts from the same file share a line, and an opposite hand has its own. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
 

@@ -1,5 +1,6 @@
 #include "painter.hpp"
 
+#include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 
 #include <algorithm>
@@ -181,7 +182,7 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         cells.header = {"ITEM", "QTY", "PART NO.", "NAME", "MATERIAL"};
         for (std::size_t i = 0; i < info.parts.size(); ++i) {
             const auto& part = info.parts[i];
-            cells.rows.push_back({std::to_string(i + 1), std::to_string(part.bodies.size()), part.number, part.name, part.material});
+            cells.rows.push_back({ItemOf(info.parts, i), std::to_string(part.count > 0 ? part.count : static_cast<int>(part.bodies.size())), part.number, part.name, part.material});
         }
         break;
     case TableKind::Revisions:

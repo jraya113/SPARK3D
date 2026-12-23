@@ -1,4 +1,5 @@
 #include "desktop_test_fixture.hpp"
+#include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 
@@ -260,6 +261,35 @@ TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
     ASSERT_TRUE(file.open(QIODevice::ReadOnly));
     const QByteArray text = file.readAll();
     EXPECT_TRUE(text.contains("\"1\",\"2\",\"block\",\"block\"")) << text.toStdString();
+}
+
+TEST_F(DesktopComponentTest, TheBillOfMaterialsCanBeChanged) {
+    Place(SaveBlock("block", 10));
+    Place(SaveBlock("plate", 20), {{"y", 100}});
+    ClickAndUse(QStringLiteral("bomButton"), [&](QDialog& dialog) {
+        auto* table = dialog.findChild<QTreeWidget*>(QStringLiteral("bomTable"));
+        ASSERT_EQ(table->topLevelItemCount(), 2);
+        const auto type = [&](int row, int column, const QString& text) {
+            table->topLevelItem(row)->setText(column, text);
+            QCoreApplication::processEvents();
+        };
+        type(1, 0, QStringLiteral("1")); // The plate comes first, and the block takes the next free number.
+        EXPECT_EQ(table->topLevelItem(0)->text(3), QStringLiteral("plate"));
+        EXPECT_EQ(table->topLevelItem(1)->text(0), QStringLiteral("2"));
+        type(0, 9, QStringLiteral("Base"));
+        type(0, 2, QStringLiteral("P-100"));
+        EXPECT_EQ(table->topLevelItem(0)->text(9), QStringLiteral("Base"));
+        type(1, 8, QStringLiteral("Reference"));
+        EXPECT_EQ(table->topLevelItemCount(), 1);
+        EXPECT_TRUE(dialog.findChild<QLabel*>(QStringLiteral("bomTotal"))->text().contains(table->topLevelItem(0)->text(7)));
+        dialog.findChild<QComboBox*>(QStringLiteral("bomView"))->setCurrentIndex(2);
+        EXPECT_EQ(table->topLevelItemCount(), 2); // Where the reference can be taken back
+        dialog.reject();
+    });
+    const auto settings = spark3d::document::ReadBomSettings(session);
+    EXPECT_EQ(settings.parts.size(), 2U);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(spark3d::document::ReadBomSettings(session).parts.size(), 1U);
 }
 
 TEST_F(DesktopComponentTest, PartsWeighWhatTheMaterialInTheirFileWeighs) {

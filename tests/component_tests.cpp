@@ -1,5 +1,6 @@
 #include "spark3d/assembly/contact.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/component_copy.hpp"
 #include "spark3d/document/constraint_items.hpp"
@@ -392,6 +393,62 @@ TEST_F(ComponentTest, TheBillOfMaterialsCountsRepeats) {
     EXPECT_EQ(parts[1].name, "plate");
     EXPECT_EQ(parts[1].count, 5);
     EXPECT_NEAR(spark3d::document::TotalMassKg(parts), spark3d::document::TotalMassKg(lines), 1e-12);
+}
+
+TEST_F(ComponentTest, TheBillOfMaterialsFollowsItsSettings) {
+    using namespace spark3d::document;
+    const auto plate = SavePlate(); // 30 x 20 x 10
+    DocumentSession stack;
+    ASSERT_TRUE(stack.AddFeature(Component(plate)).ok);
+    ASSERT_TRUE(stack.AddFeature(Component(plate, {0, 0, 10})).ok);
+    const auto stackPath = folder / "stack.spark3d";
+    Save(stack, stackPath);
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Component(stackPath)).ok);
+    ASSERT_TRUE(session.AddFeature(Component(stackPath, {100, 0, 0})).ok);
+    ASSERT_TRUE(session.AddFeature(Component(plate, {200, 0, 0})).ok);
+    AddBox(session, 1, 1, 1, {0, 500, 0});
+    const auto lines = BillOfMaterials(session, "", "Plain", [](const std::string&, const auto*) { return 1000.0; });
+    ASSERT_EQ(lines.size(), 3U);
+
+    BomSettings settings;
+    auto rows = BomRows(lines, settings, BomView::Structured);
+    ASSERT_EQ(rows.size(), 3U);
+    EXPECT_EQ(rows[0].children.at(0).item, "1.1");
+    EXPECT_EQ(rows[2].item, "3");
+    EXPECT_NEAR(TotalMassKg(rows), TotalMassKg(lines), 1e-12);
+
+    // The user gives the small box number 1. The others take what is free, and the rows follow.
+    settings.items[rows[2].path] = "1";
+    rows = BomRows(lines, settings, BomView::Structured);
+    EXPECT_EQ(rows[0].line.file, "");
+    EXPECT_EQ(rows[1].item, "2");
+    EXPECT_EQ(rows[1].line.name, "stack");
+
+    settings.SetStructure(lines[2], BomStructure::Reference);
+    settings.SetStructure(lines[0], BomStructure::Phantom);
+    rows = BomRows(lines, settings, BomView::Structured); // Two plates from each stack, and the single one
+    ASSERT_EQ(rows.size(), 1U);
+    EXPECT_EQ(rows[0].line.name, "plate");
+    EXPECT_EQ(rows[0].line.count, 5);
+
+    settings.SetStructure(lines[0], BomStructure::Purchased);
+    rows = BomRows(lines, settings, BomView::PartsOnly);
+    ASSERT_EQ(rows.size(), 2U);
+    EXPECT_EQ(rows[0].line.name, "stack");
+    EXPECT_EQ(rows[0].line.count, 2);
+    EXPECT_NEAR(rows[0].line.massKg, 0.012, 1e-9);
+    EXPECT_EQ(rows[1].line.count, 1);
+
+    settings.columns = {"Supplier"};
+    settings.SetCell(lines[1], "Supplier", "Any");
+    settings.SetCell(lines[1], kDescriptionCell, "Base plate");
+    ASSERT_TRUE(StoreBomSettings(session, settings).ok);
+    EXPECT_EQ(ReadBomSettings(session), settings);
+    EXPECT_EQ(ReadBomSettings(session).Cell(lines[1], "Supplier"), "Any");
+    settings.SetCell(lines[1], "Supplier", "");
+    settings.SetCell(lines[1], kDescriptionCell, "");
+    EXPECT_FALSE(settings.parts.contains(BomKey(lines[1])));
 }
 
 TEST_F(ComponentTest, AMissingPartDoesNotKeepTheAssemblyFromOpening) {
