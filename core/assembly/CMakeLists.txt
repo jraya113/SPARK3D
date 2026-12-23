@@ -18,6 +18,7 @@ add_library(spark3d_assembly STATIC
     src/contact.cpp
     src/datum.cpp
     src/link_motion.hpp
+    src/line_through.cpp
     src/outline.cpp
     src/explode.cpp
 )

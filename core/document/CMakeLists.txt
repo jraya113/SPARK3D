@@ -23,6 +23,7 @@ add_library(spark3d_document STATIC
     src/configuration_table.cpp
     src/design_rules.cpp
     src/document_session.cpp
+    src/fastener_stack.cpp
     src/feature_operations.cpp
     src/feature_params.cpp
     src/cut_list.cpp

@@ -429,6 +429,7 @@ private:
     /// Puts the values that a joint has now into its free motions.
     void ShowPosition(document::FeatureNode& joint) const;
     void OnAnalyzeInterference();
+    void OnFastenerStacks();
     void OnShowBom();
     void OnShowCutList();
     [[nodiscard]] std::vector<document::BomLine> PartLines() const;

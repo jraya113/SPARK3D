@@ -4,6 +4,7 @@ add_executable(spark3d_core_tests
     component_tests.cpp
     body_to_part_tests.cpp
     derive_tests.cpp
+    fastener_stack_tests.cpp
     constraint_solver_tests.cpp
     document_file_tests.cpp
     feature_history_tests.cpp

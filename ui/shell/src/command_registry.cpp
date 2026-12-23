@@ -182,6 +182,7 @@ void CommandRegistry::RegisterDefaults() {
         {"asm.contact_set", "Contact Set", "contact-set", "", false, false, InRibbonOnly},
         {"asm.joint_origin", "Joint Origin", "joint-origin", "", false, false, InRibbonOnly},
         {"asm.copy_with_joints", "Copy with Joints", "copy-with-joints", "", false, false, InRibbonOnly},
+        {"asm.fastener_stack", "Fastener Stacks", "fastener-stack", "", false, false, InRibbonOnly},
         {"asm.create", "Create Part in Place", "create-part", "", false, false, InRibbonOnly},
         {"asm.edit_in_place", "Edit in Place", "edit-in-place", "", false, false, InRibbonOnly},
         {"asm.surroundings", "Show Assembly", "show-assembly", "", false, false, InRibbonOnly},

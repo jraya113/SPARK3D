@@ -1601,6 +1601,25 @@ While the parts are apart, you can select their faces, but not their edges.
 
 Lists which bodies overlap or touch.
 
+#### Fastener Stacks {#fastenerStackButton asm.fastener_stack icon=fastener-stack}
+
+Checks each screw that was placed from the Content Center: its length, its washers and nut, and the holes around it.
+
+Each row is one screw:
+
+- **Grip** is the thickness that it holds together, with the washers.
+- **Thread** is how much of its thread is in the nut or in the threaded hole.
+- **Sticks Out** is how much comes out of the nut.
+- **Result** says what is wrong. **OK** means that nothing was found.
+
+Click a row to see that screw in the model. **Better Length** shows the shortest usual length that fits, where it differs. Select one or more rows and choose **Use Better Length** to change those screws. Copies that a pattern or mirror made change with them.
+
+A screw with a nut should stick out by at least one thread. A new length leaves two. In a threaded hole, the thread should hold over at least the diameter of the screw. That is right for steel. Aluminum and plastic need more.
+
+Model the holes at their real size: a threaded hole as it is drilled, or as wide as the screw, and a hole that the screw passes through a little wider.
+
+Not checked are screws inside subassemblies, Bolted Joints, shoulder screws, lag screws and eye bolts.
+
 #### Bill of Materials {#bomButton icon=bill-of-materials}
 
 Lists the parts of the document, how many of each there are, and their mass.

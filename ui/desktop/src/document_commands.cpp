@@ -291,6 +291,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.contact_set", &DesktopWorkspace::OnContactSet},
         {"asm.joint_origin", &DesktopWorkspace::OnJointOrigin},
         {"asm.copy_with_joints", &DesktopWorkspace::OnCopyWithJoints},
+        {"asm.fastener_stack", &DesktopWorkspace::OnFastenerStacks},
         {"asm.create", &DesktopWorkspace::OnCreateComponent},
         {"asm.edit_in_place", &DesktopWorkspace::OnEditInPlace},
         {"asm.surroundings", &DesktopWorkspace::OnToggleSurroundings},
