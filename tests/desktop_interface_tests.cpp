@@ -117,7 +117,7 @@ TEST_F(DesktopInterfaceTest, RibbonFoldsInsteadOfCuttingButtonsOff) {
     auto* last = workspace.findChild<QToolButton*>(QStringLiteral("trimButton"));
     // Windows may give the new size a moment later.
     const auto shows = [&]() { return QTest::qWaitFor([&]() { return last->isVisible(); }, 3000); };
-    constexpr int kRoomy = 3000; // Enough for every panel, whatever font the system has
+    constexpr int kRoomy = 6000; // Enough for every panel, also with the wide font of a Windows server
     workspace.resize(kRoomy, 800);
     EXPECT_TRUE(shows()) << page->sizeHint().width() << " needed, " << page->width() << " there";
     EXPECT_EQ(cutOff(), 0);
