@@ -42,7 +42,7 @@ struct Lattice {
 
 /// The faces that some settings look at. Without triangles, they mean the whole surface.
 struct LatticeFaces {
-    Triangles near;    // Of LatticeSpread::NearFaces
+    Triangles nearby;    // Of LatticeSpread::NearFaces
     Triangles covered; // Those that get the skin
 };
 

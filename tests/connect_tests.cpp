@@ -213,7 +213,7 @@ TEST(ConnectFacesTest, MakesSoundSolidsBetweenAllKindsOfFaces) {
     for (int number = 0; number < 22; ++number) {
         const int count = 2 + number % 4;
         const bool isLevel = number % 6 == 3; // A plate needs faces that lie in one plane.
-        const double far = dice(45.0, 80.0);
+        const double distant = dice(45.0, 80.0);
         std::vector<Vec3> places;
         std::vector<FaceToConnect> faces;
         while (static_cast<int>(places.size()) < count) {
@@ -227,14 +227,14 @@ TEST(ConnectFacesTest, MakesSoundSolidsBetweenAllKindsOfFaces) {
             }
         }
         for (const auto& way : places) {
-            const double distance = far * dice(0.8, 1.2);
+            const double distance = distant * dice(0.8, 1.2);
             faces.push_back(RandomFace(dice, {way.x * distance, way.y * distance, way.z * distance}, {-way.x, -way.y, -way.z}, isLevel));
             ASSERT_GE(faces.back().face, 0);
         }
         std::vector<Shape> avoid;
         if (number % 5 < 2) { // In the middle, where the arms would like to be
-            const double size = far * dice(0.15, 0.3);
-            const Vec3 middle = count == 2 ? Vec3{0.5 * far * (places[0].x + places[1].x), 0.5 * far * (places[0].y + places[1].y), 0.5 * far * (places[0].z + places[1].z)}
+            const double size = distant * dice(0.15, 0.3);
+            const Vec3 middle = count == 2 ? Vec3{0.5 * distant * (places[0].x + places[1].x), 0.5 * distant * (places[0].y + places[1].y), 0.5 * distant * (places[0].z + places[1].z)}
                                            : Vec3{dice(-4.0, 4.0), dice(-4.0, 4.0), isLevel ? 0.0 : dice(-4.0, 4.0)};
             avoid.push_back(number % 2 == 0 ? Box(size, size, size, Plus(middle, {size, size, size}, -0.5))
                                             : KernelAdapter::MakeCylinder(0.5 * size, 1.4 * size, {Plus(middle, {0, 0, 1}, -0.7 * size), {0, 0, 1}}).value);

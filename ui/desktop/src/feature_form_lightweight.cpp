@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <iterator>
 #include <set>
 #include <string>
 #include <utility>
@@ -50,8 +51,8 @@ void FeatureForm::Lattice() {
     share->setToolTip(Tr("How much of the space is material, from 0 to 1. A solid body is 1"));
     auto* spread = Choice(param::kSpread, "spread", Tr("Changes:"), {Tr("The same everywhere"), Tr("From one end to the other"), Tr("Near faces")},
                           static_cast<int>(Spread::Even));
-    auto* near = Pick("nearFaces", Tr("At these faces:"), Tr("Select faces, or none for the whole surface"), {Kind::Face}, true, true);
-    Fill(near, Kind::Face, start_.targetBodyId, nearIds);
+    auto* nearby = Pick("nearFaces", Tr("At these faces:"), Tr("Select faces, or none for the whole surface"), {Kind::Face}, true, true);
+    Fill(nearby, Kind::Face, start_.targetBodyId, nearIds);
     auto* share2 = Number(param::kShare2, "share2", Tr("Share at the end:"), Unit::Ratio, 0.6, 0.02, 0.95);
     auto* axis = Choice(param::kAxis2, "axis", Tr("Along:"), {Tr("X"), Tr("Y"), Tr("Z")}, static_cast<int>(document::StandardAxis::Z));
     auto* flipped = Check(param::kFlipped, "flipped", Tr("The other way"));
@@ -88,7 +89,7 @@ void FeatureForm::Lattice() {
         if (!place->isChecked()) {
             drop({param::kOffsetU, param::kOffsetV, param::kOffset, param::kAxis, param::kTurnDeg});
         }
-        f.targetFaceIds = near->shown ? near->Ids(Kind::Face) : std::vector<std::string>();
+        f.targetFaceIds = nearby->shown ? nearby->Ids(Kind::Face) : std::vector<std::string>();
         const auto without = open->shown ? open->Ids(Kind::Face) : std::vector<std::string>();
         f.targetFaceIds.insert(f.targetFaceIds.end(), without.begin(), without.end());
         f.parameters[param::kOpenFaces] = static_cast<double>(without.size());
@@ -99,7 +100,7 @@ void FeatureForm::Lattice() {
         const auto change = static_cast<Spread>(spread->currentIndex());
         panel_.SetShown(length, uneven->isChecked());
         panel_.SetShown(height, uneven->isChecked());
-        panel_.SetShown(near->button, change == Spread::NearFaces && !isMesh);
+        panel_.SetShown(nearby->button, change == Spread::NearFaces && !isMesh);
         panel_.SetShown(share2, change != Spread::Even);
         panel_.SetShown(axis, change == Spread::Along);
         panel_.SetShown(flipped, change == Spread::Along);
@@ -124,7 +125,7 @@ void FeatureForm::Lattice() {
         note->setText(text);
     });
     problemOfInputs_ = [=, this]() {
-        for (const auto* field : {near, open}) {
+        for (const auto* field : {nearby, open}) {
             if (field->shown && std::any_of(field->items.begin(), field->items.end(), [&](const auto& item) { return item.bodyId != body->BodyId(); })) {
                 return Tr("Select faces of the body that gets the lattice");
             }

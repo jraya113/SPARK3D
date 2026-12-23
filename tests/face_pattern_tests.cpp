@@ -40,10 +40,10 @@ TEST(FacePatternTest, HolesGrowAcrossAPlate) {
     const auto spots = PlanFacePattern(plate, top, s);
     ASSERT_TRUE(spots) << spots.error;
     EXPECT_GT(spots.value.size(), 180u);
-    const auto [small, large] = std::minmax_element(spots.value.begin(), spots.value.end(), [](const auto& a, const auto& b) { return a.size < b.size; });
-    EXPECT_NEAR(small->size, 2.0, 0.15);
+    const auto [smaller, large] = std::minmax_element(spots.value.begin(), spots.value.end(), [](const auto& a, const auto& b) { return a.size < b.size; });
+    EXPECT_NEAR(smaller->size, 2.0, 0.15);
     EXPECT_NEAR(large->size, 4.0, 0.15);
-    EXPECT_GT(std::hypot(small->at.x - large->at.x, small->at.y - large->at.y), 55.0);
+    EXPECT_GT(std::hypot(smaller->at.x - large->at.x, smaller->at.y - large->at.y), 55.0);
     double removed = 0.0;
     for (const auto& spot : spots.value) {
         removed += std::numbers::pi / 4.0 * spot.size * spot.size * 4.0;

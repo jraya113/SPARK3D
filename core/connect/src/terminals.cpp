@@ -102,9 +102,9 @@ void SetOutline(Terminal& t, const std::vector<Vec2>& outline, const Vec2& middl
     const auto place = [&](double radius, double angle) {
         return t.center + t.xDir * (radius * std::cos(angle)) + yDir * (radius * std::sin(angle));
     };
-    const auto far = Measure(outline, middle, turn, kDirections);
+    const auto distant = Measure(outline, middle, turn, kDirections);
     for (int i = 0; i < kDirections; ++i) {
-        t.outline.push_back(place(far[static_cast<std::size_t>(i)] * kWithin, turn + 2.0 * kPi * i / kDirections));
+        t.outline.push_back(place(distant[static_cast<std::size_t>(i)] * kWithin, turn + 2.0 * kPi * i / kDirections));
     }
 }
 
@@ -234,8 +234,8 @@ kernel::Result<Terminal> MakeTerminal(const FaceToConnect& which, const Vec3& to
             t.corners[i] = t.center + (t.xDir * outline[i].u + yDir * outline[i].v) * kWithin;
         }
     } else {
-        const auto far = Measure(outline, {}, 0.25 * kPi, 4);
-        const double most = *std::min_element(far.begin(), far.end()) * kWithin;
+        const auto distant = Measure(outline, {}, 0.25 * kPi, 4);
+        const double most = *std::min_element(distant.begin(), distant.end()) * kWithin;
         for (std::size_t i = 0; i < 4; ++i) {
             const double angle = kPi * (0.25 + 0.5 * static_cast<double>(i));
             t.corners[i] = t.center + t.xDir * (most * std::cos(angle)) + yDir * (most * std::sin(angle));

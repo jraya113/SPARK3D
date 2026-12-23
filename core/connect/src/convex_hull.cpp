@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <set>
 #include <utility>
@@ -18,7 +19,7 @@ Triangles ConvexHull(const std::vector<Vec3>& points) {
         low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
         high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
     }
-    const double near = Length(high - low) * 1.0e-7;
+    const double nearby = Length(high - low) * 1.0e-7;
 
     // Four points that span a space
     const auto farthest = [&](const auto& measure) {
@@ -33,7 +34,7 @@ Triangles ConvexHull(const std::vector<Vec3>& points) {
     const std::uint32_t c = farthest([&](const Vec3& p) { return Length(Across(p - points[a], line)); });
     const Vec3 normal = Unit(Cross(line, points[c] - points[a]));
     const std::uint32_t d = farthest([&](const Vec3& p) { return std::abs(Dot(p - points[a], normal)); });
-    if (std::abs(Dot(points[d] - points[a], normal)) <= near || Length(Across(points[c] - points[a], line)) <= near) {
+    if (std::abs(Dot(points[d] - points[a], normal)) <= nearby || Length(Across(points[c] - points[a], line)) <= nearby) {
         return {};
     }
 
@@ -50,7 +51,7 @@ Triangles ConvexHull(const std::vector<Vec3>& points) {
         std::vector<Triangle> kept;
         std::set<std::pair<std::uint32_t, std::uint32_t>> rim;
         for (const auto& t : hull) {
-            if (height(t, points[i]) <= near) {
+            if (height(t, points[i]) <= nearby) {
                 kept.push_back(t);
                 continue;
             }

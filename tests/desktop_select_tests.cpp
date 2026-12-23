@@ -10,6 +10,10 @@
 
 #include <vtkGenericOpenGLRenderWindow.h>
 
+#include <algorithm>
+#include <cmath>
+#include <map>
+
 namespace {
 
 using spark3d::ui::desktop::ValueBox;

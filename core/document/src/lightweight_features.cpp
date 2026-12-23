@@ -62,11 +62,11 @@ Outcome FillBody(const FeatureNode& f, const FeatureContext& context) {
 
     meshedit::LatticeFaces parts;
     if (lattice.value.spread == meshedit::LatticeSpread::NearFaces && !faces.empty()) {
-        auto near = MeshOfFaces(*body.shape, faces);
-        if (!near) {
-            return Fail(near.error);
+        auto nearby = MeshOfFaces(*body.shape, faces);
+        if (!nearby) {
+            return Fail(nearby.error);
         }
-        parts.near = std::move(near.value);
+        parts.nearby = std::move(nearby.value);
     }
     if (lattice.value.skin > 0.0 && !openFaces.empty()) {
         std::vector<int> covered;

@@ -136,7 +136,7 @@ Out FillWithLattice(const Triangles& mesh, const Lattice& s, const LatticeFaces&
     const auto fieldOf = [&](const Triangles& chosen) {
         return std::make_unique<DistanceField>(chosen.corners.empty() ? mesh : chosen);
     };
-    const auto near = s.spread == LatticeSpread::NearFaces ? fieldOf(faces.near) : nullptr;
+    const auto nearby = s.spread == LatticeSpread::NearFaces ? fieldOf(faces.nearby) : nullptr;
     const auto covered = s.skin > 0.0 ? fieldOf(faces.covered) : nullptr;
 
     // Positive in the material, about in mm.
@@ -145,8 +145,8 @@ Out FillWithLattice(const Triangles& mesh, const Lattice& s, const LatticeFaces&
         double share = s.solidity;
         if (s.spread == LatticeSpread::Along) {
             share += (s.endSolidity - s.solidity) * std::clamp((Dot(p, along) - start) / reach, 0.0, 1.0);
-        } else if (near) {
-            const double away = std::min(near->NearestTo(p, s.blend).distance, s.blend) / s.blend;
+        } else if (nearby) {
+            const double away = std::min(nearby->NearestTo(p, s.blend).distance, s.blend) / s.blend;
             share = s.endSolidity + (s.solidity - s.endSolidity) * away;
         }
         double value = (cells.LevelFor(share) - cells.At(p)) * cells.Scale();

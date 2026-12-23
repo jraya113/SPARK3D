@@ -37,7 +37,7 @@ using Triangle = std::array<Vec3, 3>;
 /// are made. Looking for the shared ones afterwards would take most of the time.
 class Sides {
 public:
-    explicit Sides(double near) : near_(near) {}
+    explicit Sides(double nearby) : near_(nearby) {}
 
     TopoDS_Wire Ring(const Corners& corners) {
         BRepBuilderAPI_MakeWire ring;
@@ -99,9 +99,9 @@ TopoDS_Shape LatticeTube(const Stations& stations, double bar, double thick) {
         Corners ring;
         for (const auto& p : outer[s]) {
             const Vec3 from = p - stations.frames[s].at;
-            const double far = std::max(Length(from), 1.0e-12);
-            size = std::max(size, far);
-            ring.push_back(stations.frames[s].at + from * std::max(0.4, 1.0 - thick * std::numbers::sqrt2 / far));
+            const double distant = std::max(Length(from), 1.0e-12);
+            size = std::max(size, distant);
+            ring.push_back(stations.frames[s].at + from * std::max(0.4, 1.0 - thick * std::numbers::sqrt2 / distant));
         }
         inner.push_back(std::move(ring));
     }

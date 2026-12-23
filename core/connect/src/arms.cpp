@@ -71,15 +71,15 @@ std::vector<Vec2> RoundFoot(const Terminal& t, const Frame& f) {
     const double step = 2.0 * kPi / kRingPoints;
     std::vector<Vec2> ring;
     for (int k = 0; k < kRingPoints; ++k) {
-        const double far = Reach(border, step * k);
-        ring.push_back({(far > 0.0 ? far : t.reach) * std::cos(step * k), (far > 0.0 ? far : t.reach) * std::sin(step * k)});
+        const double distant = Reach(border, step * k);
+        ring.push_back({(distant > 0.0 ? distant : t.reach) * std::cos(step * k), (distant > 0.0 ? distant : t.reach) * std::sin(step * k)});
     }
     std::vector<char> taken(kRingPoints, 0);
     for (const auto& corner : SeenFrom(f, t.sharp)) {
-        const double angle = AngleOf(corner), far = std::hypot(corner.u, corner.v);
+        const double angle = AngleOf(corner), distant = std::hypot(corner.u, corner.v);
         const auto k = static_cast<std::size_t>(std::lround(angle / step)) % kRingPoints;
         const double seen = Reach(border, angle);
-        if (taken[k] == 0 && (seen == 0.0 || far <= seen * (1.0 + 1.0e-6))) {
+        if (taken[k] == 0 && (seen == 0.0 || distant <= seen * (1.0 + 1.0e-6))) {
             ring[k] = corner;
             taken[k] = 1;
         }
@@ -124,8 +124,8 @@ std::vector<Vec2> FlatFoot(const Terminal& t, const Frame& f) {
         const auto corners = Rectangle(1.0, wide);
         double scale = 1.0e100;
         for (const auto& corner : corners) {
-            const double far = Reach(border, std::atan2(corner.v, corner.u));
-            scale = std::min(scale, (far > 0.0 ? far : t.reach) / std::hypot(corner.u, corner.v));
+            const double distant = Reach(border, std::atan2(corner.v, corner.u));
+            scale = std::min(scale, (distant > 0.0 ? distant : t.reach) / std::hypot(corner.u, corner.v));
         }
         if (scale * scale * wide > most * (1.0 + 1.0e-9)) {
             most = scale * scale * wide;
@@ -247,7 +247,7 @@ Stations StationsOf(const Arm& arm, Section section, const std::vector<double>& 
         }
         auto foot = FlatFoot(t, f);
         for (auto& p : foot) {
-            const double far = std::max(std::hypot(p.u, p.v), 1.0e-12), part = std::max(0.3, 1.0 - inset * std::numbers::sqrt2 / far);
+            const double distant = std::max(std::hypot(p.u, p.v), 1.0e-12), part = std::max(0.3, 1.0 - inset * std::numbers::sqrt2 / distant);
             p = {p.u * part, p.v * part};
         }
         return foot;

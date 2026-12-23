@@ -269,7 +269,7 @@ struct HubSize {
     double trim = 0.0;
     double radius = 0.0;
 };
-HubSize SizeOfHub(const std::vector<Vec3>& into, double wide, double far, double growth) {
+HubSize SizeOfHub(const std::vector<Vec3>& into, double wide, double distant, double growth) {
     double least = kPi;
     for (std::size_t i = 0; i < into.size(); ++i) {
         for (std::size_t j = i + 1; j < into.size(); ++j) {
@@ -279,10 +279,10 @@ HubSize SizeOfHub(const std::vector<Vec3>& into, double wide, double far, double
     constexpr double kCover = 1.06, kMost = 2.3;
     HubSize size;
     size.trim = std::max(wide / std::tan(std::max(0.5 * least, 0.05)), 0.4 * wide);
-    size.radius = kCover * std::hypot(size.trim, far);
-    if (size.radius > kMost * far) { // The arms run into each other outside of it then.
-        size.radius = kMost * far;
-        size.trim = std::sqrt(size.radius * size.radius / (kCover * kCover) - far * far);
+    size.radius = kCover * std::hypot(size.trim, distant);
+    if (size.radius > kMost * distant) { // The arms run into each other outside of it then.
+        size.radius = kMost * distant;
+        size.trim = std::sqrt(size.radius * size.radius / (kCover * kCover) - distant * distant);
     }
     size.radius *= growth;
     return size;
@@ -521,11 +521,11 @@ Result<Plan> MakePlan(const std::vector<FaceToConnect>& faces, const std::vector
         plan.arms.push_back(std::move(arm));
     };
     // What a hub has to hide of an arm
-    double wide = plan.radius, far = plan.radius;
+    double wide = plan.radius, distant = plan.radius;
     if (style == ConnectStyle::FlatArms) {
-        wide = far = std::hypot(0.62, 1.25) * plan.radius;
+        wide = distant = std::hypot(0.62, 1.25) * plan.radius;
     } else if (style == ConnectStyle::Frame) {
-        wide = far = 0.7 * std::numbers::sqrt2 * plan.girderRadius;
+        wide = distant = 0.7 * std::numbers::sqrt2 * plan.girderRadius;
     }
     /// Shortens the last line of some corners by `trim`, but leaves most of it.
     const auto trimmed = [](std::vector<Vec3> corners, double trim, double most) {
@@ -585,7 +585,7 @@ Result<Plan> MakePlan(const std::vector<FaceToConnect>& faces, const std::vector
                 continue;
             }
             into[i].push_back(terminals[i].out);
-            const HubSize size = SizeOfHub(into[i], wide, far, variant.hub);
+            const HubSize size = SizeOfHub(into[i], wide, distant, variant.hub);
             hasHub[i] = 1;
             trims[i] = size.trim;
             plan.hubs.push_back({starts[i], size.radius, false});
@@ -654,9 +654,9 @@ Result<Plan> MakePlan(const std::vector<FaceToConnect>& faces, const std::vector
         }
     }
     if (isLevel) { // Only the wide side counts between flat arms that lie in one plane.
-        wide = far = 1.25 * plan.radius;
+        wide = distant = 1.25 * plan.radius;
     }
-    const HubSize size = SizeOfHub(into, wide, far, variant.hub);
+    const HubSize size = SizeOfHub(into, wide, distant, variant.hub);
     plan.hubs.push_back({exact, size.radius, isLevel});
     for (std::size_t i = 0; i < count; ++i) {
         const bool isShort = lines[i].size() == 2;

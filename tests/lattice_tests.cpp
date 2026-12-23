@@ -93,8 +93,8 @@ TEST_F(LatticeTest, MaterialGathersAtChosenFaces) {
     s.endSolidity = 0.7;
     s.blend = 10.0;
     LatticeFaces faces;
-    faces.near = Cube(30.0);
-    faces.near.corners = {{0, 2, 1}, {1, 2, 3}}; // The bottom
+    faces.nearby = Cube(30.0);
+    faces.nearby.corners = {{0, 2, 1}, {1, 2, 3}}; // The bottom
     const auto made = FillWithLattice(Cube(30.0), s, faces);
     ASSERT_TRUE(made) << made.error;
     EXPECT_NEAR(VolumeOf(made.value, 10.0, 1.0e9) / 18000.0, 0.15, 0.02);
