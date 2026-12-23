@@ -4,6 +4,7 @@
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/curve_equation.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -1384,6 +1385,23 @@ struct DocumentSession::Impl : DocumentSnapshot {
             moved = moved || c.value != value.value;
             c.value = value.value;
         }
+        for (const auto& curve : f.sketch->curves) {
+            if (curve.equation.Empty()) {
+                continue;
+            }
+            const auto places = PlacesOf(curve.equation, globalParams);
+            if (!places) {
+                return places.error;
+            }
+            const auto before = GeometryOf(sketch, curve).points;
+            const bool isSame = before.size() == places.value.size() &&
+                                std::equal(before.begin(), before.end(), places.value.begin(),
+                                           [](const auto& a, const auto& b) { return a.u == b.u && a.v == b.v; });
+            if (!isSame) {
+                SetCurvePlaces(sketch, curve.id, places.value);
+                moved = true;
+            }
+        }
         if (moved) {
             if (!solveSketch) {
                 return "This build cannot change the dimensions of a sketch";
@@ -1669,6 +1687,24 @@ struct DocumentSession::Impl : DocumentSnapshot {
             return ruled;
         }
         return changed ? RebuildWithSuppressed() : CommandResult::Success("Parameters");
+    }
+
+    /// Calls `visit` with the equation of every sketch curve that has one.
+    template <typename Visit>
+    void ForEachEquation(const Visit& visit) {
+        for (auto& f : features) {
+            if (!f.sketch || std::all_of(f.sketch->curves.begin(), f.sketch->curves.end(),
+                                         [](const auto& c) { return c.equation.Empty(); })) {
+                continue;
+            }
+            SketchData sketch = *f.sketch;
+            for (auto& c : sketch.curves) {
+                if (!c.equation.Empty()) {
+                    visit(f, c.equation);
+                }
+            }
+            f.sketch = std::make_shared<const SketchData>(std::move(sketch));
+        }
     }
 
     /// Calls `visit` with every formula of a feature or a sketch dimension.
@@ -2401,6 +2437,11 @@ CommandResult DocumentSession::RemoveGlobalParameter(std::string_view name) {
                     error = NameOf(f) + " uses it";
                 }
             });
+            impl_->ForEachEquation([&](const FeatureNode& f, const CurveEquation& equation) {
+                if (error.empty() && !PlacesOf(equation, impl_->globalParams)) {
+                    error = NameOf(f) + " uses it";
+                }
+            });
         }
         return error.empty() ? CommandResult::Success("RemoveGlobalParameter")
                              : CommandResult::Failure("RemoveGlobalParameter", "'" + std::string(name) +
@@ -2440,6 +2481,14 @@ CommandResult DocumentSession::RenameGlobalParameter(std::string_view name, std:
         }
         impl_->ForEachFormula([&](const FeatureNode&, std::string& formula) {
             formula = RenameInFormula(formula, name, newName);
+        });
+        impl_->ForEachEquation([&](const FeatureNode&, CurveEquation& equation) {
+            equation.from = RenameInFormula(equation.from, name, newName);
+            equation.to = RenameInFormula(equation.to, name, newName);
+            if (name != VariableOf(equation)) { // There, the running value hides the parameter.
+                equation.first = RenameInFormula(equation.first, name, newName);
+                equation.second = RenameInFormula(equation.second, name, newName);
+            }
         });
         return impl_->ParametersChanged();
     });
@@ -2522,6 +2571,10 @@ CommandResult DocumentSession::SetAnimation(Animation animation) {
 
 kernel::Result<double> DocumentSession::EvaluateFormula(std::string_view formula) const {
     return impl_->globalParams.Evaluate(formula);
+}
+
+kernel::Result<std::vector<kernel::Vec2>> DocumentSession::EvaluateCurve(const CurveEquation& equation) const {
+    return PlacesOf(equation, impl_->globalParams);
 }
 
 void DocumentSession::SetSketchSolver(SketchSolveFunction solver) {

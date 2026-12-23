@@ -352,6 +352,8 @@
         <file>svg/spacemouse.svg</file>
         <file>svg/sphere.svg</file>
         <file>svg/spline.svg</file>
+        <file>svg/spline-control.svg</file>
+        <file>svg/equation-curve.svg</file>
         <file>svg/spring.svg</file>
         <file>svg/split-body.svg</file>
         <file>svg/split.svg</file>

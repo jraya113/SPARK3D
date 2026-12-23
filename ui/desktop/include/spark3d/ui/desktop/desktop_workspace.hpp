@@ -573,6 +573,8 @@ private:
     /// For number fields that take formulas with the parameters of the document.
     [[nodiscard]] std::function<std::optional<double>(const QString&)> FormulaEvaluator() const;
     void OnSketchOffset();
+    /// Asks for the formulas of a new curve, or of this one.
+    void OnSketchEquation(int curveId);
     void OnSketchMove(bool copyByDefault);
     void OnSketchRotate();
     void OnSketchPatternRectangular();

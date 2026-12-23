@@ -89,6 +89,36 @@ kernel::ProfileCurve GeometryOf(const SketchData& sketch, const SketchCurve& cur
     return out;
 }
 
+void SetCurvePlaces(SketchData& sketch, int curve, const std::vector<kernel::Vec2>& places) {
+    const auto found = std::find_if(sketch.curves.begin(), sketch.curves.end(), [&](const auto& c) { return c.id == curve; });
+    if (found == sketch.curves.end() || places.size() < 2 || found->points.size() < 2) {
+        return;
+    }
+    auto& ids = found->points;
+    while (ids.size() > places.size()) {
+        const int gone = ids[ids.size() - 2];
+        ids.erase(ids.end() - 2);
+        std::erase_if(sketch.points, [&](const auto& p) { return p.id == gone; });
+    }
+    while (ids.size() < places.size()) {
+        sketch.points.push_back({sketch.nextId, {}, found->fixed});
+        ids.insert(ids.end() - 1, sketch.nextId++);
+    }
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        std::find_if(sketch.points.begin(), sketch.points.end(), [&](const auto& p) { return p.id == ids[i]; })->at = places[i];
+    }
+}
+
+std::vector<int> HiddenPointsOf(const SketchData& sketch) {
+    std::vector<int> out;
+    for (const auto& curve : sketch.curves) {
+        if (!curve.equation.Empty() && curve.points.size() > 2) {
+            out.insert(out.end(), curve.points.begin() + 1, curve.points.end() - 1);
+        }
+    }
+    return out;
+}
+
 std::vector<kernel::ProfileCurve> OutlinesOf(const SketchData& sketch, const SketchText& text) {
     std::vector<kernel::ProfileCurve> out = text.outlines;
     const auto* anchor = FindPoint(sketch, text.anchor);
@@ -125,6 +155,7 @@ bool IsClosedProfile(const SketchData& sketch) {
         switch (curve.kind) {
         case kernel::SketchCurveKind::Line:
         case kernel::SketchCurveKind::Spline:
+        case kernel::SketchCurveKind::ControlSpline:
             add(curve.points.front());
             add(curve.points.back());
             break;
@@ -186,6 +217,7 @@ std::string CheckSketch(const SketchData& sketch) {
         case kernel::SketchCurveKind::Line: complete = count == 2; break;
         case kernel::SketchCurveKind::Circle: complete = count == 1 && curve.radius > 0.0; break;
         case kernel::SketchCurveKind::Arc: complete = count == 3; break;
+        case kernel::SketchCurveKind::ControlSpline:
         case kernel::SketchCurveKind::Spline: complete = count >= 2; break;
         case kernel::SketchCurveKind::Ellipse: complete = count == 2 && curve.radius > 0.0; break;
         }

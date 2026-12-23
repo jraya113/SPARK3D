@@ -53,6 +53,7 @@ public:
         SlotCenterArc,
         Polygon,
         Spline,
+        ControlSpline,
         Point,
         Text,
         Project,
@@ -163,6 +164,7 @@ signals:
     /// The user clicked where a new text goes. `place` puts its anchor there, within an edit.
     void TextPlaced(const std::function<int()>& place);
     void TextActivated(int textId);
+    void EquationActivated(int curveId);
     void MenuRequested(const QPoint& globalPosition);
 
 protected:
@@ -206,6 +208,7 @@ private:
     [[nodiscard]] std::vector<kernel::Vec2> WholeAxis(const document::SketchCurve& axis) const;
     [[nodiscard]] bool IsAxisEnd(int point) const;
     [[nodiscard]] static std::optional<sketch::Shape> ShapeOf(Tool tool);
+    [[nodiscard]] bool IsSplineTool() const { return tool_ == Tool::Spline || tool_ == Tool::ControlSpline; }
     /// The end of a line from the first click, straightened when it is nearly level or upright.
     [[nodiscard]] Snap Straightened(const Snap& end) const;
     [[nodiscard]] const document::SketchText* TextAt(const QPointF& screen) const;
@@ -217,6 +220,10 @@ private:
     /// Where the next click of the shape goes, with the sizes that are typed.
     [[nodiscard]] Snap Aim(const QPointF& screen) const;
     void TakeClick(const QPointF& screen);
+    /// The shape of the tool, or the arc that is dragged out of the end of a line.
+    [[nodiscard]] std::optional<sketch::Shape> CurrentShape() const;
+    /// Starts an arc when the Line tool is dragged away from the end of a line or an arc.
+    void TryArcDrag();
     void EndShape();
     [[nodiscard]] QString Prompt() const;
     [[nodiscard]] std::vector<sketch::ShapeSize> NextSizes(const kernel::Vec2& at) const;
@@ -303,6 +310,7 @@ private:
     int draggedPoint_ = 0;
     bool dragging_ = false;
     bool drawingByDrag_ = false;
+    bool arcDrag_ = false;
 };
 
 } // namespace spark3d::ui::desktop

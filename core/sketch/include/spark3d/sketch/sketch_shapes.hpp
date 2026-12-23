@@ -31,6 +31,9 @@ enum class Shape {
     Polygon,              // Center, a corner, or the middle of a side when it is circumscribed
 };
 
+/// Which way a line or an arc goes on beyond its end at this point, as a vector of length one.
+[[nodiscard]] std::optional<kernel::Vec2> DirectionBeyond(const document::SketchData& sketch, int point);
+
 /// How many clicks draw it.
 [[nodiscard]] std::size_t ClicksOf(Shape shape);
 
@@ -38,6 +41,7 @@ struct ShapeOptions {
     int sides = 6;
     bool circumscribed = false; // The circle touches the sides of the polygon, not its corners.
     bool construction = false;
+    bool square = false;     // For ArcTangent: the arc leaves at a right angle instead of going straight on.
     bool centerline = false; // For lines. The other shapes become construction lines.
 };
 

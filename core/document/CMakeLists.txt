@@ -15,6 +15,7 @@ add_library(spark3d_document STATIC
     src/assembly_model.cpp
     src/bill_of_materials.cpp
     src/component.cpp
+    src/curve_equation.cpp
     src/document_file.cpp
     src/configuration_table.cpp
     src/design_rules.cpp

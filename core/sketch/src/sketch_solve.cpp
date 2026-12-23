@@ -46,6 +46,7 @@ public:
                     solver_.AddArc2D(plane_, Point(c, 0), Point(c, 1), Point(c, 2), c.construction);
                 break;
             case SketchCurveKind::Spline:
+            case SketchCurveKind::ControlSpline:
             case SketchCurveKind::Ellipse:
                 break; // Only its points are solved for.
             }
@@ -252,6 +253,7 @@ bool HasVanished(const SketchData& sketch, const SketchCurve& c) {
     case SketchCurveKind::Circle: return !(c.radius > kMinSize);
     case SketchCurveKind::Arc: return !(Distance(p[0], p[1]) > kMinSize && Distance(p[1], p[2]) > kMinSize);
     case SketchCurveKind::Ellipse: return !(Distance(p[0], p[1]) > kMinSize && c.radius > kMinSize);
+    case SketchCurveKind::ControlSpline:
     case SketchCurveKind::Spline: break;
     }
     return false;
