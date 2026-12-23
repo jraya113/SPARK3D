@@ -367,6 +367,35 @@ print("end")
     EXPECT_NEAR(rises[1] - rises[0], 0.02, 0.0005);
 }
 
+/// While a thread gives a lock back in order to wait, it still works, and others may wait for that lock.
+TEST_F(RaspberryPiSimulationTest, CircuitWaitsForAThreadThatGivesALockBack) {
+    const auto result = Simulate({Pi({{11, "LED"}}), Two("R1", "1k", "LED", "GND")}, R"(
+import threading
+class SlowLock:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.acquire = self.lock.acquire
+    def release(self):
+        sum(range(5000000))
+        self.lock.release()
+    def __enter__(self):
+        return self.acquire()
+    def __exit__(self, *_):
+        self.release()
+condition = threading.Condition(SlowLock())
+def other():
+    with condition:
+        condition.notify()
+with condition:
+    threading.Thread(target=other).start()
+    condition.wait()
+print("both")
+)",
+                                 0.02);
+    EXPECT_EQ(Notes(result), "");
+    EXPECT_EQ(result.serial.at("J1"), "both\n");
+}
+
 TEST_F(RaspberryPiSimulationTest, ProgramStartsAgainAfterThePowerWasGone) {
     const auto result = Simulate({Pi({{2, "SUPPLY"}, {11, "LED"}}), Two("SW1", "SW_SPST", "+5V", "SUPPLY"), Two("SW2", "SW_SPST", "+5V", "SUPPLY"), Two("R2", "10", "SUPPLY", "GND"), Two("R1", "1k", "LED", "GND")},
                                  "import time\nprint('start')\ntime.sleep(1)\n", 0.12, {{"SW1", 1.0, 0.01, 0.04}, {"SW2", 1.0, 0.07, 0.11}});
