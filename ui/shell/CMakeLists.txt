@@ -71,6 +71,10 @@ if(ANDROID)
     )
     # The Android tools always add debug data, which would make the app a gigabyte.
     target_link_options(spark3d_app PRIVATE $<$<CONFIG:Release>:-Wl,--strip-debug,--gc-sections>)
+    # TEMPORARY, for the branch claude/android-start-diagnosis only.
+    target_sources(spark3d_app PRIVATE src/start_diagnosis.cpp src/start_diagnosis.hpp)
+    target_compile_definitions(spark3d_app PRIVATE SPARK3D_START_DIAGNOSIS=1)
+    target_link_libraries(spark3d_app PRIVATE log)
     if(TARGET spark3d::sketch)
         get_target_property(_spark3d_libslvs spark3d_libslvs_imported IMPORTED_LOCATION)
         set_target_properties(spark3d_app PROPERTIES QT_ANDROID_EXTRA_LIBS "${_spark3d_libslvs}")

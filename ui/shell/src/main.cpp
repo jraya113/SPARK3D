@@ -6,6 +6,13 @@
 #include "spark3d/ui/phone/phone_window.hpp"
 #endif
 
+#ifdef SPARK3D_START_DIAGNOSIS
+#include "start_diagnosis.hpp"
+#define DIAG(call) spark3d::ui::shell::diagnosis::call
+#else
+#define DIAG(call) static_cast<void>(0)
+#endif
+
 #include <QApplication>
 #include <QDesktopServices>
 #include <QFileInfo>
@@ -61,6 +68,7 @@ void KeepWide() {
 } // namespace
 
 int main(int argc, char* argv[]) {
+    DIAG(Begin());
     // CRITICAL on Windows: QQuickWidget defaults to D3D11, which is incompatible with
     // QOpenGLWidget / QVTKOpenGLNativeWidget and causes a SOLID BLACK 3D viewport!
     // Force Qt Quick's RHI scene graph onto OpenGL on ALL platforms.
@@ -84,6 +92,8 @@ int main(int argc, char* argv[]) {
 #endif
 
     QApplication app(argc, argv);
+    DIAG(Step("application made"));
+    DIAG(WatchEventLoop());
     app.setApplicationName(QStringLiteral("SPARK3D"));
     app.setWindowIcon(spark3d::ui::icons::AppIcon());
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));
@@ -120,8 +130,10 @@ int main(int argc, char* argv[]) {
 #endif
 
     spark3d::ui::shell::SparkShellWindow window;
+    DIAG(Step("window made"));
 #ifdef Q_OS_ANDROID
     KeepWide();
+    DIAG(Step("asked for a wide screen"));
     QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
 #endif
 #ifdef Q_OS_IOS
@@ -138,7 +150,9 @@ int main(int argc, char* argv[]) {
         window.show();
     }
 #else
+    DIAG(StarveMainThread());
     window.show();
+    DIAG(Step("show() returned"));
 #endif
 
     if (!selfTest) {
