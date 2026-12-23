@@ -31,8 +31,9 @@ QString Number(double value) {
     return text == QStringLiteral("-0") ? QStringLiteral("0") : text;
 }
 
-/// Reads a plain number, also with a decimal comma.
-std::optional<double> PlainNumber(QString text) {
+} // namespace
+
+std::optional<double> SketchCanvas::PlainNumber(QString text) {
     bool isNumber = false;
     text = text.trimmed();
     for (const auto& unit : {QStringLiteral("mm"), QString(QChar(0x00B0))}) {
@@ -43,8 +44,6 @@ std::optional<double> PlainNumber(QString text) {
     const double value = text.replace(QLatin1Char(','), QLatin1Char('.')).toDouble(&isNumber);
     return isNumber && std::isfinite(value) ? std::optional(value) : std::nullopt;
 }
-
-} // namespace
 
 std::optional<Shape> SketchCanvas::ShapeOf(Tool tool) {
     switch (tool) {

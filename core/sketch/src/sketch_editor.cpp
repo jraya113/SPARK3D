@@ -61,6 +61,9 @@ bool Survives(const SketchConstraint& c, const SketchTransform& t) {
     case SketchConstraintKind::Horizontal:
     case SketchConstraintKind::Vertical:
         return !turned;
+    case SketchConstraintKind::HorizontalDistance:
+    case SketchConstraintKind::VerticalDistance:
+        return !turned && !scaled;
     case SketchConstraintKind::Distance:
     case SketchConstraintKind::PointLineDistance:
     case SketchConstraintKind::Diameter:
@@ -423,6 +426,8 @@ EditError SketchEditor::ConstrainSelection(SketchConstraintKind kind, const Sket
         });
     case SketchConstraintKind::PointOnCurve:
     case SketchConstraintKind::Distance:
+    case SketchConstraintKind::HorizontalDistance:
+    case SketchConstraintKind::VerticalDistance:
     case SketchConstraintKind::PointLineDistance:
     case SketchConstraintKind::Angle:
     case SketchConstraintKind::Diameter:
@@ -460,10 +465,19 @@ EditError SketchEditor::MakeCollinear(const SketchSelection& selection) {
 
 std::optional<SketchEditor::Dimension> SketchEditor::DimensionOf(const SketchSelection& selection) const {
     std::vector<const SketchCurve*> curves;
+    std::vector<int> points = selection.points;
+    const bool isPair = selection.points.size() + selection.curves.size() == 2;
     for (const int id : selection.curves) {
-        curves.push_back(document::FindCurve(data_, id));
+        const auto* curve = document::FindCurve(data_, id);
+        if (isPair && IsRound(*curve)) {
+            points.push_back(curve->points[0]); // Distances to a circle are measured from its center.
+        } else {
+            curves.push_back(curve);
+        }
     }
-    const auto& points = selection.points;
+    if (points.size() == 2 && points[0] == points[1]) {
+        return std::nullopt;
+    }
     const auto at = [&](int id) { return document::FindPoint(data_, id)->at; };
     if (points.empty() && curves.size() == 1 && IsRound(*curves[0])) {
         const auto shape = Geometry(curves[0]->id);
@@ -496,7 +510,7 @@ std::optional<SketchEditor::Dimension> SketchEditor::DimensionOf(const SketchSel
         const int a = curves[0]->id;
         const int b = curves[1]->id;
         const double straight = MeasuredAngle(data_, a, b, false);
-        if (straight < 0.01 || straight > 179.99) {
+        if (straight < 0.5 || straight > 179.5) { // Meant to be parallel
             return toLine(curves[0]->points[0], b);
         }
         // Measure the corner itself when the lines meet, and the smaller angle otherwise.
@@ -518,6 +532,9 @@ EditError SketchEditor::SetDimension(int constraintId, double value, const std::
     return Edit([&]() -> EditError {
         for (auto& c : data_.constraints) {
             if (c.id == constraintId) {
+                if (c.driven) {
+                    return "This dimension is driven: the other constraints set its size";
+                }
                 c.value = value;
                 c.formula = formula;
                 return {};
@@ -525,6 +542,50 @@ EditError SketchEditor::SetDimension(int constraintId, double value, const std::
         }
         return "This dimension no longer exists";
     });
+}
+
+int SketchEditor::AddDimension(SketchConstraint dimension) {
+    const int id = data_.nextId; // Constrain gives it this one.
+    if (Constrain(dimension).empty()) {
+        return id;
+    }
+    dimension.driven = true;
+    dimension.formula.clear();
+    return Constrain(dimension).empty() ? id : 0;
+}
+
+EditError SketchEditor::ToggleDriven(const std::vector<int>& constraints) {
+    return Edit([&]() -> EditError {
+        bool found = false;
+        for (auto& c : data_.constraints) {
+            if (!Contains(constraints, c.id) || !document::IsDimension(c.kind)) {
+                continue;
+            }
+            found = true;
+            c.driven = !c.driven;
+            c.formula.clear();
+            SketchData trial = data_;
+            if (!c.driven && SolveSketch(trial).status != SolveStatus::Okay) {
+                return "The other constraints already set this size";
+            }
+        }
+        return found ? EditError() : "Select a dimension first";
+    });
+}
+
+void SketchEditor::PlaceDimension(int constraintId, const Vec2& place) {
+    for (auto& c : data_.constraints) {
+        if (c.id == constraintId) {
+            if (!moving_) {
+                undo_.push_back(data_);
+                redo_.clear();
+                moving_ = true;
+            }
+            c.placed = true;
+            c.place = place;
+            return;
+        }
+    }
 }
 
 // --- Changes ---
@@ -589,6 +650,21 @@ EditError SketchEditor::ToggleConstruction(const std::vector<int>& curves) {
         for (const int id : curves) {
             auto& c = CurveRef(id);
             c.construction = !c.construction;
+            c.centerline = false;
+        }
+        return {};
+    });
+}
+
+EditError SketchEditor::ToggleCenterline(const std::vector<int>& curves) {
+    return Edit([&]() -> EditError {
+        for (const int id : curves) {
+            auto& c = CurveRef(id);
+            if (!IsLine(c)) {
+                return "Only a line can be a centerline";
+            }
+            c.centerline = !c.centerline;
+            c.construction = c.centerline || c.fixed;
         }
         return {};
     });

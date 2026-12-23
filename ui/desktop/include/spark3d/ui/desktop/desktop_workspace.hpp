@@ -562,7 +562,7 @@ private:
     void OnSketchDimension();
     /// Puts a constraint on the selection, or asks for what it needs.
     void OnSketchConstraint(const std::string& id);
-    void OnSketchPicked(bool beside);
+    void OnSketchPicked();
     /// Asks for the size of what is selected. False when it has none.
     bool AskDimension();
     void OnEditDimension(int constraintId);

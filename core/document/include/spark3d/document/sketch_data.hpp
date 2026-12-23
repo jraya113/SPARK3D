@@ -24,6 +24,7 @@ struct SketchCurve {
     bool fixed = false;
     std::string sourceBodyId; // The edge that a projected curve follows
     std::string sourceEdgeId;
+    bool centerline = false; // A construction line that is meant as an axis
 };
 
 enum class SketchConstraintKind {
@@ -43,6 +44,8 @@ enum class SketchConstraintKind {
     Diameter,          // 1 circle or arc
     Midpoint,          // 1 point, 1 line
     Fixed,             // 1 point that stays where it is, or 1 circle that keeps its size
+    HorizontalDistance, // 2 points, along the first axis of the sketch
+    VerticalDistance,   // 2 points, along the second axis of the sketch
 };
 
 struct SketchConstraint {
@@ -50,10 +53,16 @@ struct SketchConstraint {
     SketchConstraintKind kind = SketchConstraintKind::Coincident;
     std::vector<int> points;
     std::vector<int> curves;
-    double value = 0.0;   // Distance, PointLineDistance, Angle and Diameter
+    double value = 0.0;   // Of the kinds that IsDimension names
     bool flipped = false; // Angle: measured against the reversed direction of the first line
     std::string formula{}; // When not empty, the document computes `value` from it
+    bool driven = false;   // Only shows a size, and does not hold the geometry
+    bool placed = false;   // Shown at `place` instead of where it shows by itself
+    kernel::Vec2 place{};  // From the middle of what it measures
 };
+
+/// Whether the constraint sets a size.
+[[nodiscard]] bool IsDimension(SketchConstraintKind kind);
 
 /// Text as part of a profile. The outlines are saved with it, so that it looks the same on a
 /// computer without its font.

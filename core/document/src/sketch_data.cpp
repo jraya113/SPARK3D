@@ -28,6 +28,8 @@ bool HasRightInputs(const SketchConstraint& c) {
     switch (c.kind) {
     case SketchConstraintKind::Coincident:
     case SketchConstraintKind::Distance:
+    case SketchConstraintKind::HorizontalDistance:
+    case SketchConstraintKind::VerticalDistance:
         return is({2, 0});
     case SketchConstraintKind::PointOnCurve:
     case SketchConstraintKind::PointLineDistance:
@@ -54,6 +56,18 @@ bool HasRightInputs(const SketchConstraint& c) {
 }
 
 } // namespace
+
+bool IsDimension(SketchConstraintKind kind) {
+    switch (kind) {
+    case SketchConstraintKind::Distance:
+    case SketchConstraintKind::PointLineDistance:
+    case SketchConstraintKind::Angle:
+    case SketchConstraintKind::Diameter:
+    case SketchConstraintKind::HorizontalDistance:
+    case SketchConstraintKind::VerticalDistance: return true;
+    default: return false;
+    }
+}
 
 const SketchPoint* FindPoint(const SketchData& sketch, int id) {
     return Find(sketch.points, id);

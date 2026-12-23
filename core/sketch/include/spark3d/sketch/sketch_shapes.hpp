@@ -38,6 +38,7 @@ struct ShapeOptions {
     int sides = 6;
     bool circumscribed = false; // The circle touches the sides of the polygon, not its corners.
     bool construction = false;
+    bool centerline = false; // For lines. The other shapes become construction lines.
 };
 
 /// A size that the next click sets, and that can be typed instead.

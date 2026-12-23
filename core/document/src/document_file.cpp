@@ -157,6 +157,8 @@ constexpr std::array kConstraintKinds{
     NamedValue{SketchConstraintKind::Diameter, "Diameter"},
     NamedValue{SketchConstraintKind::Midpoint, "Midpoint"},
     NamedValue{SketchConstraintKind::Fixed, "Fixed"},
+    NamedValue{SketchConstraintKind::HorizontalDistance, "HorizontalDistance"},
+    NamedValue{SketchConstraintKind::VerticalDistance, "VerticalDistance"},
 };
 
 template <typename Table, typename Enum>
@@ -212,6 +214,9 @@ json ToJson(const SketchData& sketch) {
                                {"fixed", c.fixed},
                                {"sourceBody", c.sourceBodyId},
                                {"sourceEdge", c.sourceEdgeId}});
+        if (c.centerline) {
+            j["curves"].back()["centerline"] = true;
+        }
     }
     j["constraints"] = json::array();
     for (const auto& c : sketch.constraints) {
@@ -223,6 +228,12 @@ json ToJson(const SketchData& sketch) {
                                     {"flipped", c.flipped}});
         if (!c.formula.empty()) {
             j["constraints"].back()["formula"] = c.formula;
+        }
+        if (c.driven) {
+            j["constraints"].back()["driven"] = true;
+        }
+        if (c.placed) {
+            j["constraints"].back()["place"] = json::array({Finite(c.place.u), Finite(c.place.v)});
         }
     }
     for (const auto& t : sketch.texts) {
@@ -278,14 +289,20 @@ SketchData SketchFrom(const json& j) {
         sketch.curves.push_back({c.at("id").get<int>(), ValueOf(kCurveKinds, c.at("kind").get<std::string>()),
                                  c.at("points").get<std::vector<int>>(), c.at("radius").get<double>(),
                                  c.at("construction").get<bool>(), c.at("fixed").get<bool>(),
-                                 c.at("sourceBody").get<std::string>(), c.at("sourceEdge").get<std::string>()});
+                                 c.at("sourceBody").get<std::string>(), c.at("sourceEdge").get<std::string>(),
+                                 c.value("centerline", false)});
     }
     for (const auto& c : j.at("constraints")) {
         sketch.constraints.push_back({c.at("id").get<int>(),
                                       ValueOf(kConstraintKinds, c.at("kind").get<std::string>()),
                                       c.at("points").get<std::vector<int>>(),
                                       c.at("curves").get<std::vector<int>>(), c.at("value").get<double>(),
-                                      c.at("flipped").get<bool>(), c.value("formula", std::string())});
+                                      c.at("flipped").get<bool>(), c.value("formula", std::string()),
+                                      c.value("driven", false)});
+        if (c.contains("place")) {
+            sketch.constraints.back().placed = true;
+            sketch.constraints.back().place = {c.at("place").at(0).get<double>(), c.at("place").at(1).get<double>()};
+        }
     }
     for (const auto& t : j.value("texts", json::array())) {
         SketchText text{t.at("id").get<int>(), t.at("anchor").get<int>(), t.at("text").get<std::string>(),

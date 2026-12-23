@@ -491,9 +491,15 @@ Uses an edge of the model, an axis or the center point in the sketch. The edges 
 
 The sketch follows when that edge changes.
 
-#### Construct {#sketch.construction icon=construction-line}
+#### Construction {#sketch.construction icon=construction-line}
 
 Turns the selected curves into dashed helper lines, or draws new ones that way. Helper lines are not part of the profile.
+
+#### Centerline {#sketch.centerline icon=centerline}
+
+Turns the selected lines into centerlines, or draws new ones that way.
+
+A centerline is not part of the profile, and [Revolve](#revolveButton) uses it as the axis.
 
 ### Change a sketch {#sketch-change}
 
@@ -573,9 +579,19 @@ The status bar shows **Sketch DOF**, the number of ways the sketch can still mov
 
 #### Dimension {#sketch.dimension icon=dimension}
 
-Sets a size. Click what to measure, click beside it, and type the size. To measure between two things, click both.
+Sets a size. Click what to measure, click where the size goes, type it and press **Enter**.
+
+In Tablet mode, select what to measure first. To measure between two things, click both first. **Esc** keeps the size as it is.
+
+For a slanted line or two points, the place you click decides what is measured: above or below gives the width, beside gives the height, and elsewhere gives the straight length. Drag a size to move it.
 
 You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
+
+#### Driven Dimension {#sketch.driven icon=driven-dimension}
+
+Makes the selected dimensions only show a size, in brackets, or adds new ones that way. They follow the sketch and do not hold it.
+
+A dimension becomes driven by itself when the other constraints already set its size.
 
 #### Coincident {#sketch.coincident icon=coincident}
 
@@ -2972,6 +2988,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | Delete | Delete the selection |
 | Tab, Enter | While drawing: go to the next size, use the typed sizes |
 | Esc | Stop the tool, then clear the selection |
+| Ctrl+Enter | Finish the sketch |
 
 ## Solve common problems {#problems}
 
