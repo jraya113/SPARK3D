@@ -1,0 +1,219 @@
+#include "pdm_session.hpp"
+
+#include "spark3d/services/pdm/vault_server.hpp"
+
+#include <QProcess>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+namespace spark3d::ui::desktop {
+
+using namespace services::pdm;
+
+namespace {
+
+QString Text(const std::filesystem::path& path) {
+    return QString::fromStdU16String(path.u16string());
+}
+
+/// Runs the server program until it ends.
+void RunProgram(const LocalPdmServer& server, const QStringList& arguments, const std::string& input) {
+    QProcess process;
+    process.setStandardOutputFile(QProcess::nullDevice());
+    process.start(Text(server.program), QStringList{QStringLiteral("--vault"), Text(server.vault)} + arguments);
+    if (!process.waitForStarted()) {
+        throw VaultError("The PDM server is missing. Install SPARK3D again. " + process.errorString().toStdString());
+    }
+    process.write(QByteArray::fromStdString(input));
+    process.closeWriteChannel();
+    if (!process.waitForFinished(-1) || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        const QString reason = QString::fromUtf8(process.readAllStandardError()).trimmed().section(QLatin1Char('\n'), -1);
+        throw VaultError(reason.isEmpty() ? "The PDM server stopped with an error." : reason.toStdString());
+    }
+}
+
+} // namespace
+
+ServerAddress LocalPdmServer::Address() const {
+    return {QStringLiteral("127.0.0.1"), port, FingerprintOf(vault)};
+}
+
+void LocalPdmServer::Create(const std::string& name, const std::string& user, const std::string& password) const {
+    RunProgram(*this, {QStringLiteral("--create"), QString::fromStdString(name), QStringLiteral("--administrator"), QString::fromStdString(user)},
+               password + "\n");
+}
+
+void LocalPdmServer::BackUp(const std::filesystem::path& folder) const {
+    RunProgram(*this, {QStringLiteral("--backup"), Text(folder)}, {});
+}
+
+void LocalPdmServer::Start() const {
+    const auto answers = [this]() {
+        try {
+            const QString shown = VaultClient::AskFingerprint(Address());
+            if (shown != FingerprintOf(vault)) {
+                throw VaultError("Another PDM server uses the port " + std::to_string(port) + " of this computer. Stop it, or connect to it.");
+            }
+            return true;
+        } catch (const VaultError& error) {
+            if (error.What() == VaultError::Kind::Connection) {
+                return false;
+            }
+            throw;
+        }
+    };
+    if (!Vault::IsVault(vault)) {
+        throw VaultError("The vault of this computer is no longer in " + Text(vault).toStdString() + ".");
+    }
+    if (answers()) {
+        return;
+    }
+    QProcess process;
+    process.setProgram(Text(program));
+    QStringList arguments{QStringLiteral("--vault"), Text(vault), QStringLiteral("--port"), QString::number(port)};
+    // For one computer, it goes when nobody needs it. Others would find it missing.
+    if (network) {
+        arguments << QStringLiteral("--network");
+    } else {
+        arguments << QStringLiteral("--stop-when-idle") << QStringLiteral("10");
+    }
+    process.setArguments(arguments);
+    process.setStandardInputFile(QProcess::nullDevice());
+    process.setStandardOutputFile(QProcess::nullDevice());
+    process.setStandardErrorFile(QProcess::nullDevice());
+#ifdef Q_OS_WIN
+    process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* with) {
+        with->flags = (with->flags & ~static_cast<unsigned long>(CREATE_NEW_CONSOLE)) | CREATE_NO_WINDOW;
+    });
+#endif
+    if (!process.startDetached()) {
+        throw VaultError("The PDM server could not be started. Install SPARK3D again.");
+    }
+    for (int i = 0; i < 100; ++i) {
+        if (answers()) {
+            return;
+        }
+        QThread::msleep(100);
+    }
+    throw VaultError("The PDM server of this computer does not answer. Another program may use its port, " + std::to_string(port) + ".");
+}
+
+void PdmSession::Access::Open(const Login& with) {
+    Close();
+    login = with;
+    if (login.local) {
+        login.local->Start();
+        login.address = login.local->Address();
+    }
+    {
+        const std::lock_guard lock(guard);
+        client = std::make_unique<VaultClient>(login.address);
+    }
+    try {
+        vault = client->Connect();
+        client->SignIn(login.user, login.password);
+        if (const auto problem = NameProblem(vault.name)) { // It becomes a folder here
+            throw VaultError("The vault has a name that cannot be used on this computer. " + *problem);
+        }
+        const std::u8string name(vault.name.begin(), vault.name.end());
+        files = std::make_unique<Workspace>(*client, vault, login.folder / name, login.computer);
+    } catch (const VaultError&) {
+        const std::lock_guard lock(guard);
+        client.reset();
+        throw;
+    }
+}
+
+void PdmSession::Access::Close() {
+    if (client) {
+        try {
+            client->SignOut();
+        } catch (const VaultError&) {
+            // It ends by itself.
+        }
+    }
+    files.reset();
+    const std::lock_guard lock(guard);
+    client.reset();
+}
+
+PdmSession::PdmSession(QObject* parent) : QObject(parent), worker_(new QObject) {
+    worker_->moveToThread(&thread_);
+    // The network belongs to the thread, so it ends there.
+    connect(&thread_, &QThread::finished, &thread_, [this]() {
+        access_.files.reset();
+        access_.client.reset();
+        delete worker_;
+    }, Qt::DirectConnection);
+    thread_.setObjectName(QStringLiteral("PDM"));
+    thread_.start();
+}
+
+PdmSession::~PdmSession() {
+    jobs_.clear();
+    Cancel();
+    thread_.quit();
+    thread_.wait();
+}
+
+void PdmSession::Cancel() {
+    const std::lock_guard lock(access_.guard);
+    if (access_.client) {
+        access_.client->Cancel();
+    }
+}
+
+bool PdmSession::Repair(const Problem& error) {
+    auto& client = *access_.client;
+    const auto& login = access_.login;
+    if (error.What() == Problem::Kind::SignIn) {
+        client.SignIn(login.user, login.password);
+        return true;
+    }
+    if (error.What() == Problem::Kind::Connection && login.local) {
+        login.local->Start();
+        client.SignIn(login.user, login.password);
+        return true;
+    }
+    return false;
+}
+
+void PdmSession::Next() {
+    if (running_ || jobs_.empty()) {
+        return;
+    }
+    const Job job = std::move(jobs_.front());
+    jobs_.pop_front();
+    running_ = true;
+    runningTitle_ = job.title;
+    emit BusyChanged();
+    QMetaObject::invokeMethod(worker_, [this, run = job.run]() {
+        auto after = run();
+        QMetaObject::invokeMethod(this, [this, after = std::move(after)]() {
+            running_ = false;
+            runningTitle_.clear();
+            after(); // May add the next job
+            emit BusyChanged();
+            Next();
+        }, Qt::QueuedConnection);
+    }, Qt::QueuedConnection);
+}
+
+QString PdmSession::Busy() const {
+    if (!runningTitle_.isEmpty()) {
+        return runningTitle_;
+    }
+    for (const auto& job : jobs_) {
+        if (!job.title.isEmpty()) {
+            return job.title;
+        }
+    }
+    return {};
+}
+
+} // namespace spark3d::ui::desktop

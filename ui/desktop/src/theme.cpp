@@ -203,13 +203,14 @@ QString WorkspaceStyle(const Theme& theme) {
             border-radius: 3px; padding: 7px 12px; font-size: 12px;
         }
 
-        QWidget#homePage { background: @surface; }
+        QWidget#homePage, QWidget#pdmPage { background: @surface; }
         QLabel#homeHeading { font-size: 15px; font-weight: 600; }
         QWidget#homePage QToolButton {
             background: @field; color: @text; border: 1px solid @border; border-radius: 3px;
             padding: 12px; font-size: 12px;
         }
         QWidget#homePage QToolButton:hover { background: @hover; border-color: @accent; }
+        QWidget#pdmPage QTreeWidget { background: @field; border: 1px solid @border; }
         QWidget#homePage QListWidget { background: @field; color: @text; border: 1px solid @border; font-size: 12px; }
         QWidget#homePage QListWidget::item { padding: 6px; }
         QWidget#homePage QListWidget::item:hover { background: @hover; }

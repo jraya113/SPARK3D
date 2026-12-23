@@ -203,6 +203,8 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
                 ribbon_->setCurrentIndex(drawingTabIndex_);
             } else if (ribbon_->widget(renderTabIndex_)->isAncestorOf(match->second)) {
                 ribbon_->setCurrentIndex(renderTabIndex_);
+            } else if (pdmTabIndex_ >= 0 && ribbon_->widget(pdmTabIndex_)->isAncestorOf(match->second)) {
+                ribbon_->setCurrentIndex(pdmTabIndex_);
             } else {
                 LeaveDrawing();
             }
@@ -247,6 +249,9 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     if (drawingShown_ && (id == "view.fit_all" || id == "view.iso")) {
         drawingCanvas_->FitAll();
         return;
+    }
+    if (pdmShown_ && id.starts_with("view.")) {
+        return; // The model is not to be seen.
     }
     if (renderShown_ && id.starts_with("view.")) {
         if (id == "view.fit_all") {

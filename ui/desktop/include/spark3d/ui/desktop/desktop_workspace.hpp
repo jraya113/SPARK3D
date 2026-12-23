@@ -75,6 +75,7 @@ namespace spark3d::ui::desktop {
 class AssistantConnection;
 class VoiceControl;
 class DrawingCanvas;
+class PdmPage;
 class RecoveryStore;
 struct RecoveredDocument;
 class RenderPage;
@@ -220,6 +221,13 @@ private:
     void BuildSheetMetalTab();
     void BuildDrawingTab();
     void BuildRenderTab();
+    void BuildPdmTab();
+    void MakePdmPage();
+    void ShowPdm(bool show);
+    void RunPdm(int command); // A PdmCommand
+    void UpdatePdmButtons();
+    /// Asks before a save changes a copy from a vault that is not checked out.
+    [[nodiscard]] bool MayWriteTo(const QString& file);
     void BuildInspectTab();
     void BuildAnnotateTab();
     void BuildManageTab();
@@ -482,6 +490,12 @@ private:
     void SetDocumentAside();
     void TakeDocument(const std::shared_ptr<OpenDocument>& next);
     void ShowTakenDocument();
+    /// Runs `action` while another open document is held, and then shows the present one again.
+    bool WithDocument(const std::shared_ptr<OpenDocument>& document, const std::function<bool()>& action);
+    void UpdateParts();      // Of the shown document, if it is an assembly
+    void UpdatePartsOfAll(); // Of those set aside when they are shown again
+    [[nodiscard]] std::vector<QString> OpenFiles(bool onlyModified) const;
+    void MoveOpenFile(const QString& from, const QString& to);
     bool ShowDocument(const std::shared_ptr<OpenDocument>& next);
     /// Runs `open`, which replaces the document, in a new tab. When that fails, the document that was
     /// shown before comes back.
@@ -891,6 +905,10 @@ private:
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;
     bool renderShown_ = false;
+    PdmPage* pdmPage_ = nullptr; // Created when the PDM tab is first opened
+    int pdmTabIndex_ = -1;
+    bool pdmShown_ = false;
+    std::vector<std::pair<QToolButton*, int>> pdmButtons_; // With their PdmCommand
     std::shared_ptr<const RenderSettings> render_; // Of the document. Never null
     std::shared_ptr<const RenderSettings> savedRender_;
 
@@ -908,7 +926,7 @@ private:
     QToolBar* documentTabs_ = nullptr;
     std::vector<std::shared_ptr<OpenDocument>> documents_; // In the order of their tabs
     std::shared_ptr<OpenDocument> shown_;                  // The one that the members of this class hold
-    bool isReplaceable_ = true;                            // Started empty or as a sample
+    bool isReplaceable_ = true;                            // The empty document of the start, which nobody asked for
     QString recoveryKey_;
     int recoveryCounter_ = 0;
     std::string rocketSetupToShow_; // On its way to the rocket panel

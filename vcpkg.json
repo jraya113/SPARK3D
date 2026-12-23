@@ -90,6 +90,14 @@
       "name": "openxlsx",
       "platform": "!(android | ios)"
     },
+    {
+      "name": "openssl",
+      "platform": "!(android | ios)"
+    },
+    {
+      "name": "sqlite3",
+      "platform": "!(android | ios)"
+    },
     "libharu",
     {
       "name": "libdxfrw",
