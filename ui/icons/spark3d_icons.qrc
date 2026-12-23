@@ -376,6 +376,8 @@
         <file>svg/pdm-restore.svg</file>
         <file>svg/pdm-roll-back.svg</file>
         <file>svg/pdm-server-info.svg</file>
+        <file>svg/pdm-share-view.svg</file>
+        <file>svg/pdm-shared-views.svg</file>
         <file>svg/pdm-to-review.svg</file>
         <file>svg/pdm-to-work.svg</file>
         <file>svg/pdm-undo-check-out.svg</file>

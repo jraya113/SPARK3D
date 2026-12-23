@@ -87,6 +87,14 @@ public:
     void SetPassword(const std::string& name, const std::string& old, const std::string& password);
     void StopServer();
 
+    SharedView ShareView(const std::string& name, const std::string& content, int days);
+    std::vector<SharedView> SharedViews();
+    void DeleteSharedView(Id view);
+    void DeleteViewComment(Id comment);
+
+    std::vector<ShapeInfo> Shapes(const std::vector<std::string>& endings);
+    void StoreShapes(const std::map<std::string, std::string>& shapes);
+
     /// Which of these contents the server does not have yet.
     std::vector<std::string> Missing(const std::vector<std::string>& contents);
     void Upload(const std::filesystem::path& file, const std::string& hash, const Progress& progress = {});

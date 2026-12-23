@@ -4538,6 +4538,14 @@ Shows the address and fingerprint of the server, and where your copies are.
 
 You can also change your password and disconnect here. For a vault on this computer, you can back it up and stop its server.
 
+#### Share View {#pdmShareViewButton icon=pdm-share-view}
+
+Makes a link that shows the open model in a web browser, as the 3D view shows it now. Others can turn it, hide parts, draw on it and write comments, without SPARK3D and without a password. The link works for everyone who reaches your PDM server.
+
+#### Shared Views {#pdmSharedViewsButton icon=pdm-shared-views}
+
+Lists the views that are shared, with their links and comments. **Delete** ends sharing at once.
+
 #### Add This Document {#pdmAddDocumentButton icon=pdm-add-document}
 
 Puts the open document into the vault, with all parts that it uses. A presentation takes its model along.

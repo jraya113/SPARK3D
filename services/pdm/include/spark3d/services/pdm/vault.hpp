@@ -3,7 +3,9 @@
 #include "spark3d/services/pdm/vault_types.hpp"
 
 #include <filesystem>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -88,6 +90,26 @@ public:
     /// Opens released files for changes under the next revision letter.
     void Revise(const User& by, const std::vector<Id>& files, const std::string& comment);
     [[nodiscard]] static bool MayMove(State from, State to, Role role);
+
+    // --- Views that open in a web browser ---
+    /// Shares contents that were uploaded before. `days` 0 keeps the view until it is deleted.
+    SharedView ShareView(const User& by, const std::string& name, const std::string& content, int days);
+    /// All that can still be opened, newest first. The comments come without what was drawn.
+    [[nodiscard]] std::vector<SharedView> SharedViews() const;
+    /// Only the one who shared it, or an administrator.
+    void DeleteSharedView(const User& by, Id view);
+    void DeleteViewComment(const User& by, Id comment);
+    /// The view that a link leads to. Nothing when it was deleted or its time is over.
+    [[nodiscard]] std::optional<SharedView> FindSharedView(const std::string& token) const;
+    [[nodiscard]] std::filesystem::path SharedViewPath(const std::string& token) const;
+    /// The name, the text and the mark come from a stranger. Throws when they are too long.
+    void AddViewComment(const std::string& token, const ViewComment& comment);
+
+    // --- Shapes, to find similar ones ---
+    /// The files whose names end in one of these, such as ".spark3d".
+    [[nodiscard]] std::vector<ShapeInfo> Shapes(const std::vector<std::string>& endings) const;
+    /// Keeps the descriptions of shapes, by the contents that they are of.
+    void StoreShapes(const User& by, const std::map<std::string, std::string>& shapes);
 
     // --- Contents, named by their SHA-256 ---
     [[nodiscard]] bool HasContent(const std::string& hash) const;

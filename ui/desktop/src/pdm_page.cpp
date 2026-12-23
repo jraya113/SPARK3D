@@ -2,11 +2,13 @@
 
 #include "file_path.hpp"
 #include "pdm_dialogs.hpp"
+#include "pdm_views.hpp"
 #include "settings.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 
 #include <QBoxLayout>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -26,6 +28,7 @@
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QTabWidget>
+#include <QTemporaryFile>
 #include <QTableWidget>
 #include <QTimer>
 #include <QTreeWidget>
@@ -846,6 +849,8 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::Move: return MayEdit() && one && !deleted;
     case PdmCommand::Delete: return MayEdit() && (any || folder_ != 0) && !deleted;
     case PdmCommand::Restore: return MayEdit() && one && deleted;
+    case PdmCommand::ShareView: return MayEdit();
+    case PdmCommand::SharedViews: return true;
     case PdmCommand::RollBack: return MayEdit() && one && !deleted && inState(State::InWork);
     }
     return false;
@@ -941,7 +946,43 @@ void PdmPage::Do(PdmCommand command) {
              tr("Restored %1.").arg(Q(Selected().front()->file.path)));
         break;
     case PdmCommand::RollBack: PickVersion(true); break;
+    case PdmCommand::ShareView: ShareView(); break;
+    case PdmCommand::SharedViews: ShowViews(0); break;
     }
+}
+
+void PdmPage::ShareView() {
+    QString problem;
+    const QByteArray view = host_.makeView(problem);
+    if (view.isEmpty()) {
+        emit Refused(problem);
+        return;
+    }
+    PdmShareDialog dialog(host_.viewName(), login_.local && !login_.local->network, this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    session_.Run<SharedView>(
+        tr("Sharing the view"),
+        [view, name = dialog.Name().toStdString(), days = dialog.Days()](PdmSession::Access& access) {
+            QTemporaryFile file;
+            if (!file.open() || file.write(view) != view.size() || !file.flush()) {
+                throw VaultError("The view cannot be written. " + file.errorString().toStdString());
+            }
+            const std::string content = QCryptographicHash::hash(view, QCryptographicHash::Sha256).toHex().toStdString();
+            access.client->Upload(ToPath(file.fileName()), content);
+            return access.client->ShareView(name, content, days);
+        },
+        [this](const SharedView& shared) {
+            Tell(tr("Shared the view %1. Copy its link and send it to others.").arg(Q(shared.name)));
+            ShowViews(shared.id);
+        },
+        [this](const Problem& failed) { Fail(failed); });
+}
+
+void PdmPage::ShowViews(Id select) {
+    PdmViewsDialog dialog(session_, login_, select, this);
+    dialog.exec();
 }
 
 void PdmPage::Send(const QString& title, std::function<void(PdmSession::Access&)> work, const QString& done) {

@@ -338,7 +338,7 @@ void DesktopWorkspace::OnSimulateCircuit() {
     } else {
         setup = electronics::SuggestSetup(device);
         if (saved) { // The board may have changed since then.
-            setup = electronics::UseSavedSetup({.device = device, .setup = setup}, saved.value);
+            setup = electronics::UseSavedSetup({.device = device, .setup = setup, .notes = {}}, saved.value);
         }
     }
     CircuitDialog dialog(device, setup, std::move(program), this, system ? system->notes : std::vector<std::string>());

@@ -300,6 +300,10 @@ if(TARGET spark3d::pdm)
         src/pdm_page.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
+    src/pdm_views.cpp
+    src/pdm_views.hpp
+    src/shared_view.cpp
+    src/shared_view.hpp
         src/ribbon_pdm_tab.cpp
     )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)

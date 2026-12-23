@@ -23,7 +23,8 @@ enum class PdmCommand {
     AddFiles, AddDocument, NewFolder,
     GetLatest, GetVersion, CheckOut, CheckIn, UndoCheckOut, Open, Place,
     ToInWork, ToReview, Release, Obsolete, NewRevision,
-    Refresh, Rename, Move, Delete, Restore, RollBack
+    Refresh, Rename, Move, Delete, Restore, RollBack,
+    ShareView, SharedViews
 };
 
 /// What the page needs from the window around it.
@@ -39,6 +40,8 @@ struct PdmHost {
     std::function<void(const QString& from, const QString& file)> reload;
     std::function<void()> updateParts; // Of the open assemblies
     std::function<void(const QString& from, const QString& to)> moved;
+    std::function<QString()> viewName;                    // What a view of the open model could be called
+    std::function<QByteArray(QString& problem)> makeView; // For the web browser. Empty with a problem
 };
 
 /// The page of the PDM tab: the folders and files of the vault, and what is known about one file.
@@ -117,6 +120,8 @@ private:
     void Took(const services::pdm::Workspace::Fetched& fetched, const QString& done, bool dropChanges);
     void AddFiles(const std::vector<std::filesystem::path>& files, const QString& document);
     void CheckIn();
+    void ShareView();
+    void ShowViews(Id select);
     void ChangeState(services::pdm::State state);
     void PickVersion(bool rollBack);
     void Rename();
