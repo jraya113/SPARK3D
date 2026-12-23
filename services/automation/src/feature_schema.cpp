@@ -101,7 +101,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::MoldCooling, "Bores for cooling water in one piece of a mold. axis is the way the mold opens, and flipped is for the piece above the part. count bores run along axis2, behind the part, or the lines of sketch say where they go", "body sketch"},
     TypeText{FeatureType::EjectorPins, "Pins through the core of a mold that push the part out, with their holes. diameter is a standard one: 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20 or 25. The points of sketch say where they go, or count pins find places with the cavity half as toolBody", "body toolBody sketch"},
     TypeText{FeatureType::MoldBase, "The plates, guide pillars, return pins and screws around the core, which is body, and the cavity, which is toolBody. reference is the EjectorPins feature, or none. axis is the way the mold opens. The guides stand beside the halves along width. A width of 0 takes the smallest common size that fits", "body toolBody reference"},
-    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references. A joint with asBuilt has a face only on toolBody and joins the parts where they are. RigidGroup and ContactSet take toolBodies", "references body face toolBody toolFace toolBodies"},
+    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references. A joint with asBuilt has a face only on toolBody and joins the parts where they are. RigidGroup and ContactSet take toolBodies. Symmetry takes its middle plane in faces. A plane, axis or point of the assembly, such as origin/xy or the ID of a work feature, goes in face or toolFace without a body. One of a part is body_1/datum/origin/xy", "references body face faces toolBody toolFace toolBodies"},
     TypeText{FeatureType::SheetMetalContour, "Bends an open sketch of lines and arcs into a sheet", "sketch"},
     TypeText{FeatureType::SheetMetalFold, "Bends a flat piece of a sheet along a line in a sketch", "body face sketch"},
     TypeText{FeatureType::SheetMetalRip, "Cuts a wall of a sheet open along a line in a sketch", "body face sketch"},
@@ -231,7 +231,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::WorkPoint: return {"Coordinates", "OnEdge", "EdgesMeet", "CircleCenter", "LineAndPlane"};
         case FeatureType::Constraint:
             return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball",
-                    "Gear", "Rack", "Screw", "Cam", "Slot", "RigidGroup", "ContactSet"};
+                    "Gear", "Rack", "Screw", "Cam", "Slot", "RigidGroup", "ContactSet", "Symmetry"};
         case FeatureType::GearPair: return {"Cylindrical", "Internal", "Rack", "Bevel", "Worm"};
         case FeatureType::Spring: return {"Compression", "Extension", "Torsion", "Disc"};
         case FeatureType::Bearing: return {"Ball60", "Ball62", "Ball63", "Roller2", "Roller3", "Thrust511"};

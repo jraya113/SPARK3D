@@ -11,6 +11,7 @@
 #include "rocket_panel.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/constraint_items.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
@@ -359,7 +360,7 @@ void DesktopWorkspace::RefreshFromDocument() {
     UpdateDocumentTitle();
     RefreshDrawing();
     RefreshRender();
-    if (exploded_.on) {
+    if (exploded_.on || (viewport_ && viewport_->ShowsExplodedView())) {
         ShowExploded();
     }
     UpdateBodyDrags();
@@ -687,6 +688,26 @@ void DesktopWorkspace::RefreshBrowser() {
     const auto addBelowPart = [&](QTreeWidgetItem* item, const document::FeatureNode& f) {
         item->setData(0, kRoleGroup, QStringLiteral("part/") + QString::fromStdString(f.id));
         if (f.component) {
+            // Constraints and joints hold on to these too.
+            auto* own = add(item, tr("Origin"), QStringLiteral("origin"));
+            own->setData(0, kRoleGroup, QStringLiteral("partOrigin/") + QString::fromStdString(f.id));
+            const auto addDatum = [&](const QString& name, const QString& icon, const std::string& id) {
+                auto* row = add(own, name, icon);
+                row->setData(0, kRolePartDatum, QString::fromStdString(document::PartDatumId(f.outputBodyId, id)));
+                row->setToolTip(0, tr("Click it while Constrain, Joint or Assemble asks for a place"));
+            };
+            for (const auto& datum : datums) {
+                if (const auto row = originRows.find(datum.id); row != originRows.end()) {
+                    addDatum(row->second.first, QString::fromLatin1(row->second.second), datum.id);
+                }
+            }
+            for (const auto& each : f.component->workFeatures) {
+                addDatum(QString::fromStdString(each.name),
+                         each.kind == document::DatumKind::Plane  ? QStringLiteral("work-plane")
+                         : each.kind == document::DatumKind::Axis ? QStringLiteral("work-axis")
+                                                                  : QStringLiteral("work-point"),
+                         each.id);
+            }
             addChildren(item, *f.component);
         }
         for (const auto& relation : features) {
@@ -791,6 +812,10 @@ void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
         if (!ParameterDialog::Current()) {
             SelectAnnotation(annotation);
         }
+        return;
+    }
+    if (const auto datum = item ? item->data(0, kRolePartDatum).toString() + item->data(0, kRoleDatum).toString() : QString();
+        !datum.isEmpty() && TakeDatum(datum.toStdString())) {
         return;
     }
     const QString body = item ? item->data(0, kRoleBodyId).toString() : QString();

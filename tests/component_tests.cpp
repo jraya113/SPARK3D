@@ -2,6 +2,7 @@
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/component_copy.hpp"
+#include "spark3d/document/constraint_items.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -752,6 +753,141 @@ TEST_F(ConstraintTest, HoldOnToBodiesOfTheAssembly) {
     // The table grows, and the plate goes up with it.
     ASSERT_TRUE(session.SetParameter("feat_3", param::kDz, 25.0).ok);
     EXPECT_NEAR(Second().min.z, -75.0, 1e-5);
+}
+
+TEST_F(ComponentTest, HoldOnToPlanesOfTheAssemblyAndOfParts) {
+    using spark3d::document::ConstraintKind;
+    DocumentSession part;
+    AddBox(part, 30, 20, 10);
+    FeatureNode plane;
+    plane.type = FeatureType::WorkPlane;
+    plane.name = "Middle";
+    plane.parameters = {{param::kPlane, 0}, {param::kOffset, 15}};
+    const auto added = part.AddFeature(plane);
+    ASSERT_TRUE(added.ok) << added.error;
+    const std::string middle = part.ListFeatures().back().id;
+    const auto path = folder / "parts" / "plate.spark3d";
+    Save(part, path);
+
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Component(path, {40, 50, 60})).ok);
+    FeatureNode flush;
+    flush.type = FeatureType::Constraint;
+    flush.parameters = {{param::kKind, static_cast<double>(ConstraintKind::Flush)}, {param::kOffset, 0}};
+    flush.toolFaceId = "origin/yz";
+    flush.targetBodyId = "body_1";
+    flush.targetFaceId = spark3d::document::PartDatumId("body_1", middle);
+    ASSERT_TRUE(session.AddFeature(flush).ok);
+    EXPECT_NEAR(session.GetBodyBoundingBox("body_1").value.min.x, -15.0, 1e-3);
+
+    // A work plane of the assembly takes the part along when it moves.
+    plane.parameters = {{param::kPlane, 2}, {param::kOffset, 25}};
+    ASSERT_TRUE(session.AddFeature(plane).ok);
+    auto own = session.ListFeatures().back();
+    flush.toolFaceId = own.id;
+    flush.targetFaceId = spark3d::document::PartDatumId("body_1", "origin/xy");
+    ASSERT_TRUE(session.AddFeature(flush).ok);
+    EXPECT_NEAR(session.GetBodyBoundingBox("body_1").value.min.z, 25.0, 1e-3);
+    own.parameters[param::kOffset] = 5;
+    const auto moved = session.UpdateFeature(own);
+    ASSERT_TRUE(moved.ok) << moved.error;
+    EXPECT_NEAR(session.GetBodyBoundingBox("body_1").value.min.z, 5.0, 1e-3);
+    EXPECT_FALSE(session.RemoveFeature(own.id).ok); // The constraint needs it.
+
+    Save(session, folder / "assembly.spark3d");
+    DocumentSession again;
+    Open(again, folder / "assembly.spark3d");
+    EXPECT_NEAR(again.GetBodyBoundingBox("body_1").value.min.x, -15.0, 1e-3);
+    EXPECT_TRUE(again.ListFeatures().back().error.empty());
+}
+
+TEST_F(ComponentTest, CornersAndMiddlesOfEdgesAreHeld) {
+    using namespace spark3d::document;
+    const auto plate = SavePlate();
+    DocumentSession session;
+    auto fixed = Component(plate);
+    fixed.parameters[param::kGrounded] = 1.0;
+    ASSERT_TRUE(session.AddFeature(fixed).ok);
+    ASSERT_TRUE(session.AddFeature(Component(plate, {100, 0, 0})).ok);
+    // The edge along X at the front of the top face, and the same one of the other part.
+    const auto edgeOf = [&](const std::string& body, double x) {
+        for (const auto& e : session.ListEdges(body)) {
+            if (std::abs(e.info.midpoint.x - x) < 1e-6 && std::abs(e.info.midpoint.y) < 1e-6 && std::abs(e.info.midpoint.z - 10) < 1e-6) {
+                return e;
+            }
+        }
+        return EdgeRef{};
+    };
+    const auto first = edgeOf("body_1", 15);
+    const auto second = edgeOf("body_2", 115);
+    ASSERT_FALSE(first.id.empty() || second.id.empty());
+    FeatureNode mate;
+    mate.type = FeatureType::Constraint;
+    mate.parameters = {{param::kKind, static_cast<double>(ConstraintKind::Mate)}};
+    mate.toolBodyId = "body_1";
+    mate.toolFaceId = PointOnItem(first.id, first.id, EdgePoint::Middle);
+    mate.targetBodyId = "body_2";
+    mate.targetFaceId = PointOnItem(second.id, second.id, second.info.start.x < 110 ? EdgePoint::Start : EdgePoint::End);
+    ASSERT_TRUE(session.AddFeature(mate).ok);
+    const auto held = FindHeldItem(session, mate.targetBodyId, mate.targetFaceId, false);
+    ASSERT_TRUE(held) << held.error;
+    EXPECT_NEAR(std::abs(held.value.point.x - session.GetBodyBoundingBox("body_1").value.min.x), 15.0, 1e-3);
+
+    // A joint there looks the way of the face.
+    std::string top;
+    for (const auto& face : session.ListFaces("body_1")) {
+        top = face.info.normal.z > 0.99 ? face.id : top;
+    }
+    const auto joint = FindHeldItem(session, "body_1", PointOnItem(top, first.id, EdgePoint::Middle), true);
+    ASSERT_TRUE(joint) << joint.error;
+    EXPECT_NEAR(joint.value.direction.z, 1.0, 1e-9);
+    EXPECT_NEAR(std::abs(joint.value.xDir.x), 1.0, 1e-9);
+    EXPECT_FALSE(FindHeldItem(session, "body_1", PointOnItem(top, first.id, EdgePoint::Center), true));
+}
+
+TEST_F(ComponentTest, SymmetryNeedsAPlaneInTheMiddle) {
+    using spark3d::document::ConstraintKind;
+    const auto plate = SavePlate();
+    DocumentSession session;
+    auto fixed = Component(plate, {10, 0, 0});
+    fixed.parameters[param::kGrounded] = 1.0;
+    ASSERT_TRUE(session.AddFeature(fixed).ok);
+    ASSERT_TRUE(session.AddFeature(Component(plate, {-100, 0, 0})).ok);
+    const auto face = [&](const std::string& body, double x) {
+        for (const auto& f : session.ListFaces(body)) {
+            if (f.info.normal.x * x > 0.99) {
+                return f.id;
+            }
+        }
+        return std::string();
+    };
+    FeatureNode symmetry;
+    symmetry.type = FeatureType::Constraint;
+    symmetry.parameters = {{param::kKind, static_cast<double>(ConstraintKind::Symmetry)}};
+    symmetry.toolBodyId = "body_1";
+    symmetry.toolFaceId = face("body_1", -1);
+    symmetry.targetBodyId = "body_2";
+    symmetry.targetFaceId = face("body_2", 1);
+    EXPECT_FALSE(session.AddFeature(symmetry).ok);
+    symmetry.targetFaceIds = {"origin/yz"};
+    const auto added = session.AddFeature(symmetry);
+    ASSERT_TRUE(added.ok) << added.error;
+    EXPECT_NEAR(session.GetBodyBoundingBox("body_2").value.max.x, -10.0, 1e-3);
+}
+
+TEST_F(ComponentTest, TheLikelyConstraintIsSuggested) {
+    using spark3d::document::ConstraintKind;
+    using spark3d::document::SuggestConstraint;
+    using Held = spark3d::assembly::Datum;
+    const Held up{Held::Form::Plane, {}, {0, 0, 1}, {1, 0, 0}, 0};
+    const Held down{Held::Form::Plane, {}, {0, 0, -1}, {1, 0, 0}, 0};
+    const Held pin{Held::Form::Axis, {}, {0, 0, 1}, {1, 0, 0}, 4};
+    const Held rim{Held::Form::Circle, {}, {0, 0, 1}, {1, 0, 0}, 0};
+    EXPECT_EQ(SuggestConstraint(up, down), ConstraintKind::Mate);
+    EXPECT_EQ(SuggestConstraint(up, up), ConstraintKind::Flush);
+    EXPECT_EQ(SuggestConstraint(pin, pin), ConstraintKind::Mate);
+    EXPECT_EQ(SuggestConstraint(pin, up), ConstraintKind::Tangent);
+    EXPECT_EQ(SuggestConstraint(rim, rim), ConstraintKind::Insert);
 }
 
 TEST_F(ConstraintTest, JointsAreDraggedDrivenAndLimited) {

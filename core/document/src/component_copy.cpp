@@ -1,5 +1,6 @@
 #include "spark3d/document/component_copy.hpp"
 
+#include "spark3d/document/constraint_items.hpp"
 #include "spark3d/document/feature_params.hpp"
 
 #include <algorithm>
@@ -135,6 +136,11 @@ std::vector<FeatureNode> CopyWithConstraints(const DocumentState& state, const s
                 copy.toolFaceId = first.itemId;
                 copy.targetBodyId = second.bodyId;
                 copy.targetFaceId = second.itemId;
+                for (auto& id : copy.targetFaceIds) { // The middle of a symmetry
+                    if (const std::string body = BodyOfItem(id); isCopied(body)) {
+                        id = moved({body, id}).itemId;
+                    }
+                }
             }
             add(std::move(copy));
         }

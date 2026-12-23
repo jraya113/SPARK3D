@@ -369,7 +369,7 @@ bool DesktopWorkspace::LeaveDocument() {
     if (auto* panel = ParameterDialog::Current()) {
         panel->reject();
     }
-    sectionTool_->Finish();
+    FinishTools();
     session_.EndFeatureEdit(); // The command that opened the panel only goes on after this.
     return OnFinishSketch();
 }
@@ -581,7 +581,7 @@ void DesktopWorkspace::OnCloseDocument() {
     if (inSketch_) {
         ExitSketchMode();
     }
-    sectionTool_->Finish();
+    FinishTools();
     ForgetRecovery();
     if (documents_.size() == 1) {
         ClearDocument(tr("Part%1"));

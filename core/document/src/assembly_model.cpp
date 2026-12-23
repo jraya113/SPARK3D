@@ -1,9 +1,11 @@
 #include "assembly_model.hpp"
 
+#include "held_item.hpp"
 #include "joint_origin.hpp"
 #include "spark3d/assembly/contact.hpp"
 #include "spark3d/assembly/outline.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/constraint_items.hpp"
 #include "spark3d/document/feature_params.hpp"
 
 #include <algorithm>
@@ -93,7 +95,7 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
             links.push_back(&f); // They need the numbers of the joints.
             continue;
         }
-        if (kind < 0 || kind > static_cast<int>(ConstraintKind::ContactSet)) {
+        if (kind < 0 || kind > static_cast<int>(ConstraintKind::Symmetry)) {
             constraints_.push_back({f.id, false, "This version of SPARK3D does not know this type of constraint", std::nullopt});
             continue;
         }
@@ -156,7 +158,7 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
             part = static_cast<int>(index);
             const auto& source = parts_[index].source;
             const BodyView body = source ? BodyView{} : findBody(bodyId);
-            if (!source && !body.shape) {
+            if (!source && !body.shape && !bodyId.empty()) {
                 out.error = "Body not found: '" + bodyId + "'";
                 return;
             }
@@ -171,20 +173,20 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
                 }
                 return;
             }
-            const auto item = find(itemId);
-            if (!item) {
-                out.error = item.error;
-                return;
-            }
-            const auto& [shape, isEdge, number] = item.value;
             if (isFirst && guides) {
+                const auto item = find(WithoutPoint(itemId));
+                if (!item) {
+                    out.error = item.error;
+                    return;
+                }
+                const auto& [shape, isEdge, number] = item.value;
                 const auto outline = known == ConstraintKind::Slot ? assembly::SlotAt(*shape, isEdge, number)
                                                                    : assembly::OutlineAt(*shape, isEdge, number);
                 c.outline = outline.value;
                 out.error = outline.error;
                 return;
             }
-            const auto found = DatumOf(item);
+            const auto found = HeldItem(features, findBody, source.get(), bodyId, itemId, assembly::IsJoint(known) && known != ConstraintKind::Ball);
             if (found) {
                 datum = found.value;
             } else {
@@ -217,6 +219,14 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
             }
         } else if (out.error.empty()) {
             side(f.targetBodyId, f.targetFaceId, c.b, c.second, false);
+        }
+        if (out.error.empty() && known == ConstraintKind::Symmetry) {
+            const std::string middle = f.targetFaceIds.empty() ? std::string() : f.targetFaceIds.front();
+            if (middle.empty()) {
+                out.error = "Select the plane in the middle";
+            } else {
+                side(BodyOfItem(middle), middle, c.c, c.third, false);
+            }
         }
         if (out.error.empty() && c.a == c.b) {
             out.error = "Select two different parts";
@@ -275,14 +285,20 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
 
 bool AssemblyModel::NeedsBodies(const std::vector<FeatureNode>& features) {
     const auto modeled = [&](const std::string& bodyId) {
-        return std::none_of(features.begin(), features.end(),
-                            [&](const auto& f) { return IsComponent(f) && f.outputBodyId == bodyId; });
+        return !bodyId.empty() && std::none_of(features.begin(), features.end(), [&](const auto& f) {
+            return IsComponent(f) && f.outputBodyId == bodyId;
+        });
+    };
+    const auto onModel = [&](const std::string& bodyId, const std::string& itemId) {
+        return bodyId.empty() ? ItemNeedsBodies(features, itemId) : modeled(bodyId);
     };
     return std::any_of(features.begin(), features.end(), [&](const auto& f) {
         return f.type == FeatureType::Constraint && IsUsable(f) &&
                !IsLinkOfJoints(f) &&
                (IsSetOfParts(f) ? std::any_of(f.toolBodyIds.begin(), f.toolBodyIds.end(), modeled)
-                                : modeled(f.toolBodyId) || modeled(f.targetBodyId));
+                                : onModel(f.toolBodyId, f.toolFaceId) || onModel(f.targetBodyId, f.targetFaceId) ||
+                                      std::any_of(f.targetFaceIds.begin(), f.targetFaceIds.end(),
+                                                  [&](const auto& id) { return onModel(BodyOfItem(id), id); }));
     });
 }
 

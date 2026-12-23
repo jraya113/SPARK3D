@@ -397,8 +397,9 @@ TEST_F(DesktopBrowserTest, RelationshipsAreListedBelowTheirParts) {
     ASSERT_NE(Row("Relationships (1)"), nullptr);
     auto* first = Row("block:1");
     ASSERT_NE(first, nullptr);
-    ASSERT_EQ(first->childCount(), 1);
-    EXPECT_EQ(first->child(0)->text(0), QStringLiteral("Mate1 (block:2)"));
+    ASSERT_EQ(first->childCount(), 2);
+    EXPECT_EQ(first->child(0)->text(0), QStringLiteral("Origin"));
+    EXPECT_EQ(first->child(1)->text(0), QStringLiteral("Mate1 (block:2)"));
     modes->setCurrentIndex(1);
     EXPECT_EQ(Row("Relationships (1)"), nullptr);
     EXPECT_NE(Row("Mate1"), nullptr);

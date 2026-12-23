@@ -92,6 +92,11 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
             part.sources.push_back(f.component);
         }
     }
+    for (const auto& datum : ListDatums(session)) {
+        if (!datum.id.starts_with("origin/")) {
+            part.workFeatures.push_back({datum.id, datum.name, datum.kind, datum.place});
+        }
+    }
     for (const auto& p : session.ListGlobalParameters()) {
         part.parameters[p.name] = p.value;
     }
@@ -371,6 +376,13 @@ kernel::Plane3 PlaceFromAngles(const kernel::Vec3& origin, const kernel::Vec3& a
     return {origin,
             {cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx},
             {cz * cy, sz * cy, -sy}};
+}
+
+kernel::Vec3 PointIn(const kernel::Plane3& place, const kernel::Vec3& point) {
+    const auto& [o, z, x] = place;
+    const kernel::Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+    return {o.x + point.x * x.x + point.y * y.x + point.z * z.x, o.y + point.x * x.y + point.y * y.y + point.z * z.y,
+            o.z + point.x * x.z + point.y * y.z + point.z * z.z};
 }
 
 kernel::Plane3 MotionBetween(const kernel::Plane3& from, const kernel::Plane3& to) {

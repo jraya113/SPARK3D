@@ -727,7 +727,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
                                                   : IsSetOfParts(f) ? f.toolBodyIds
                                                                     : std::vector{f.toolBodyId, f.targetBodyId};
             for (const auto& id : held) {
-                if (!findTargetBody(id)) {
+                if (!id.empty() && !findTargetBody(id)) { // A plane of the assembly has no body.
                     return CommandResult::Failure(f.name, "Body not found: '" + id + "'");
                 }
             }

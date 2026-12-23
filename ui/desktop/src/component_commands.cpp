@@ -16,6 +16,7 @@
 #include <QMessageBox>
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <utility>
 
@@ -66,6 +67,10 @@ void DesktopWorkspace::OnPlaceComponent() {
     const bool first = std::none_of(features.begin(), features.end(),
                                     [](const auto& other) { return other.type == FeatureType::Component; });
     f.parameters[document::param::kGrounded] = first ? 1.0 : 0.0;
+    if (viewport_ && !OnTablet()) {
+        HangOnPointer(f);
+        return;
+    }
     if (const auto bounds = kernel::KernelAdapter::ComputeBoundingBox(part->shape)) {
         f.plane.origin = FreeSpot(-bounds.value.min.x);
     }
@@ -84,13 +89,17 @@ void DesktopWorkspace::OnPlaceComponent() {
 }
 
 void DesktopWorkspace::OnUpdateComponents() {
+    const bool wereLoose = !std::exchange(loose_, {}).empty();
+    if (wereLoose) {
+        ShowExploded();
+    }
     const auto before = session_.ContentId();
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     const auto result = session_.ReloadComponents(components_);
     QGuiApplication::restoreOverrideCursor();
     if (result.ok && session_.ContentId() == before) {
         ClearError();
-        emit StatusMessage(tr("All parts are up to date."));
+        emit StatusMessage(wereLoose ? tr("The parts are back where their relationships hold them.") : tr("All parts are up to date."));
         return;
     }
     if (Report(result, tr("Took over the changed parts.")) && !result.failedFeatureIds.empty()) {
@@ -222,7 +231,7 @@ QStringList DesktopWorkspace::MissingComponents() const {
 std::array<QDoubleSpinBox*, 6> FeatureForm::Placement() {
     const auto& at = start_.plane.origin;
     const auto turned = document::AnglesOf(start_.plane);
-    const std::array<QDoubleSpinBox*, 6> boxes{
+    const std::array<ValueBox*, 6> boxes{
         panel_.AddLength(QStringLiteral("x"), Tr("X:"), at.x, -kReach, kReach),
         panel_.AddLength(QStringLiteral("y"), Tr("Y:"), at.y, -kReach, kReach),
         panel_.AddLength(QStringLiteral("z"), Tr("Z:"), at.z, -kReach, kReach),
@@ -247,7 +256,40 @@ std::array<QDoubleSpinBox*, 6> FeatureForm::Placement() {
     });
     Check(document::param::kGrounded, "grounded", Tr("Grounded"))
         ->setToolTip(Tr("Keeps the part at this place. Other parts are moved to fit it"));
-    return boxes;
+    if (OnDesktop()) {
+        PlacementArrows(boxes);
+    }
+    std::array<QDoubleSpinBox*, 6> out{};
+    std::copy(boxes.begin(), boxes.end(), out.begin());
+    return out;
+}
+
+void FeatureForm::PlacementArrows(const std::array<ValueBox*, 6>& boxes) {
+    if (inSteps_) {
+        const bool inches = panel_.Unit() == document::LengthUnit::Inch;
+        lengthStep_ = panel_.AddLength(QStringLiteral("lengthStep"), Tr("Step:"), inches ? 0.25 * 25.4 : 5.0, 0.0, kReach);
+        angleStep_ = panel_.AddAngle(QStringLiteral("angleStep"), Tr("Turn by:"), 15.0, 0.0, 180.0);
+    }
+    const auto bounds = start_.component ? start_.component->bounds : kernel::BoundingBox{};
+    const kernel::Vec3 middle{0.5 * (bounds.min.x + bounds.max.x), 0.5 * (bounds.min.y + bounds.max.y), 0.5 * (bounds.min.z + bounds.max.z)};
+    const double reach = 0.6 * std::max({bounds.SizeX(), bounds.SizeY(), bounds.SizeZ(), 10.0});
+    // The part is seen around its middle, so that is where the arrows are.
+    const auto place = [boxes](bool moved) {
+        const auto value = [&](std::size_t i) { return boxes[i]->value(); };
+        return document::PlaceFromAngles(moved ? kernel::Vec3{value(0), value(1), value(2)} : kernel::Vec3{}, {value(3), value(4), value(5)});
+    };
+    ArrowsAlongAxes({boxes[0], boxes[1], boxes[2]}, [place, middle]() { return std::optional(document::PointIn(place(false), middle)); });
+    constexpr std::array<const char*, 3> kTurns{"turnX", "turnY", "turnZ"};
+    for (std::size_t i = 0; i < kTurns.size(); ++i) {
+        AddArrow(kTurns[i], boxes[3 + i], [=]() {
+            // The turns around the axes that come later also turn this one.
+            const auto later = document::PlaceFromAngles({}, {0.0, i < 1 ? boxes[4]->value() : 0.0, i < 2 ? boxes[5]->value() : 0.0});
+            const auto axis = document::PointIn(later, {i == 0 ? 1.0 : 0.0, i == 1 ? 1.0 : 0.0, i == 2 ? 1.0 : 0.0});
+            const auto arm = document::PointIn(later, {i == 1 ? 0.0 : i == 2 ? reach : 0.0, i == 0 ? reach : 0.0, i == 1 ? reach : 0.0});
+            const auto at = document::PointIn(place(true), middle);
+            return AroundAxis({at, axis}, {at.x + arm.x, at.y + arm.y, at.z + arm.z}, boxes[3 + i]->value());
+        });
+    }
 }
 
 } // namespace spark3d::ui::desktop

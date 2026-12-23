@@ -289,6 +289,7 @@ void DesktopWorkspace::ShowViewLook() {
 // --- Section views ---
 
 void DesktopWorkspace::BuildSectionTool() {
+    BuildPartTools();
     sectionTool_ = new SectionTool(session_, viewportHost_);
     connect(sectionTool_, &SectionTool::Message, this, &DesktopWorkspace::StatusMessage);
     connect(sectionTool_, &SectionTool::PlaneWanted, this, [this](const QString& request) {
