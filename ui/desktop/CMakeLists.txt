@@ -112,6 +112,7 @@ add_library(spark3d_ui_desktop STATIC
     src/picked_file.hpp
     src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
+    src/input_form_window.cpp
     src/rules_window.cpp
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/project_properties.hpp"
 
 #include <functional>
 #include <string>
@@ -23,6 +24,7 @@ struct BomLine {
     double ownMassKg = 0.0;
     std::string partNumber{};    // What the file of the part says, see ProjectProperties
     std::string configuration{}; // Of the part in the file, when it has several
+    PropertyTexts properties{};  // Of the file of the part
 };
 
 /// In kg/m³. `part` is the placed part that has the material, or null for a body of the document.

@@ -40,6 +40,8 @@ void DesktopWorkspace::BuildManageTab() {
              {tr("Automation"),
               {MakeLargeButton(this, {QStringLiteral("rulesButton"), tr("Rules"), QStringLiteral("rules"),
                                       [this]() { OnShowRules(); }, tr("Set parameters and switch features by your own rules")}),
+               MakeLargeButton(this, {QStringLiteral("formsButton"), tr("Forms"), QStringLiteral("forms"),
+                                      [this]() { OnShowForms(); }, tr("Windows with the values that matter, for people who only use the part")}),
 #ifdef SPARK3D_HAS_SCRIPTING
                MakeLargeButton(this, {QStringLiteral("scriptsButton"), tr("Scripts"), QStringLiteral("script"),
                                       [this]() { OnShowScripts(); }, tr("Build and change the part with your own scripts")}),

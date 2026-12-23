@@ -145,6 +145,10 @@ struct DocumentInfo {
     DimensionStandard standard = DimensionStandard::Asme; // Comes from the drawing
     std::string tolerances{};                             // The general tolerance of the model, as TitleBlock has it
     std::vector<HarnessSheet> harnesses{};
+    /// The properties of the document by their names in capital letters, such as "PART NUMBER". A title block can
+    /// have each of them in angle brackets, and the title, the number, the author and the revision come from here
+    /// unless the drawing has its own.
+    std::map<std::string, std::string> properties{};
     std::map<int, SourceInfo> sources{}; // Of a drawing in a file of its own. Its parts and density are here
 };
 

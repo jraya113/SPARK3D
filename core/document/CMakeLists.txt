@@ -67,6 +67,8 @@ add_library(spark3d_document STATIC
     src/parameter_table.cpp
     src/presentation_file.cpp
     src/sheet_file.cpp
+    src/input_form.cpp
+    src/parameter_notes.cpp
     src/project_properties.cpp
 )
 add_library(spark3d::document ALIAS spark3d_document)

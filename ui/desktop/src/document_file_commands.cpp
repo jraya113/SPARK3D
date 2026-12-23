@@ -320,7 +320,11 @@ void DesktopWorkspace::OnOpen() {
 }
 
 bool DesktopWorkspace::OpenFile(const QString& file) {
-    return ReadDocument(file, nullptr);
+    if (!ReadDocument(file, nullptr)) {
+        return false;
+    }
+    OpenFormsOfDocument();
+    return true;
 }
 
 bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument* recovered) {

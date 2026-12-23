@@ -72,14 +72,18 @@ ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentIn
         const Sheet& sheet = drawing.sheets[index];
         const auto either = [](const std::string& typed, const std::string& usual) { return typed.empty() ? usual : typed; };
         const auto isCounted = [](const Sheet& each) { return each.isCounted; };
+        const auto property = [&](const std::string& key) {
+            const auto it = info.properties.find(key);
+            return it == info.properties.end() ? std::string() : it->second;
+        };
         if (name == "TITLE") {
-            return either(block.title, info.title);
+            return either(block.title, either(property("TITLE"), info.title));
         }
         if (name == "NUMBER") {
-            return either(block.number, info.title);
+            return either(block.number, either(property("PART NUMBER"), info.title));
         }
         if (name == "AUTHOR") {
-            return block.author;
+            return either(block.author, property("DESIGNER"));
         }
         if (name == "MATERIAL") {
             return info.material;
@@ -92,7 +96,7 @@ ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentIn
             return !isScaled ? std::string("-") : ScaleText(MainScale(sheet));
         }
         if (name == "REVISION") {
-            return RevisionOf(drawing, sheet);
+            return either(RevisionOf(drawing, sheet), property("REVISION"));
         }
         if (name == "SHEET") {
             const auto end = drawing.sheets.begin() + static_cast<std::ptrdiff_t>(index) + 1;
@@ -112,8 +116,9 @@ ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentIn
             if (name == "TOLERANCES") {
                 return either(block.tolerances, info.tolerances);
             }
+            return property(name);
         }
-        return it == block.more.end() ? std::string() : it->second;
+        return it->second;
     };
 }
 
