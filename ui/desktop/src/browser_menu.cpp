@@ -93,7 +93,7 @@ bool DesktopWorkspace::ChangeBrowserNotes(const std::function<void(document::Bro
 }
 
 void DesktopWorkspace::RenameBody(const std::string& body, const QString& name) {
-    const QString usual = QString::fromStdString(document::BodyName({}, body));
+    const QString usual = UsualNameOf(body);
     ChangeBrowserNotes([&](auto& notes) {
         if (name.isEmpty() || name == usual) {
             notes.bodyNames.erase(body); // Back to the usual name

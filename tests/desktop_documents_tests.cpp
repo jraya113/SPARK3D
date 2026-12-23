@@ -289,24 +289,85 @@ TEST_F(DesktopDocumentsTest, AnImportFromHomeGetsItsOwnTab) {
     EXPECT_NEAR(session.ListBodies().front().volume, 125.0, 1e-6);
 }
 
-TEST_F(DesktopDocumentsTest, AnImportBesideAPartAsksWhereToPutIt) {
+TEST_F(DesktopDocumentsTest, EveryImportGetsANewTab) {
     AddBox(10, 20, 30);
     Export(QStringLiteral("exportStepButton"), QStringLiteral("bracket.step"));
     const QString file = folder.filePath(QStringLiteral("bracket.step"));
-    Answer(QMessageBox::Cancel);
-    PickFile(file);
-    Run("file.import");
-    EXPECT_EQ(session.ListBodies().size(), 1U);
-    PickToAdd(file);
-    Run("file.import");
-    EXPECT_EQ(session.ListBodies().size(), 2U) << Error();
-    EXPECT_EQ(Tabs().size(), 1);
-    Run("edit.undo");
-    Answer(QMessageBox::Yes);
+    AddBox(5, 5, 5);
     PickFile(file);
     Run("file.import");
     EXPECT_EQ(Tabs(), (QStringList{"Part1 *", "bracket <"})) << Error();
     EXPECT_EQ(session.ListBodies().size(), 1U);
+    PickFile(file);
+    Click(QStringLiteral("importButton")); // Also beside an import that is open
+    EXPECT_EQ(Tabs(), (QStringList{"Part1 *", "bracket", "bracket <"})) << Error();
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+
+    Run("file.new"); // An empty part that was asked for stays, too.
+    PickFile(file);
+    Run("file.import");
+    EXPECT_EQ(Tabs().size(), 5) << Error();
+    ClickTab(QStringLiteral("Part1 *"));
+    EXPECT_EQ(session.ListBodies().size(), 2U);
+
+    // From a sheet, the model shows and not its empty sheet.
+    for (auto* ribbon : workspace.findChildren<QTabWidget*>()) {
+        for (int i = 0; i < ribbon->count(); ++i) {
+            if (ribbon->tabText(i) == QStringLiteral("Annotate")) {
+                ribbon->setCurrentIndex(i);
+            }
+        }
+    }
+    const auto* canvas = workspace.findChild<QWidget*>(QStringLiteral("drawingCanvas"));
+    ASSERT_NE(canvas, nullptr);
+    ASSERT_FALSE(canvas->parentWidget()->isHidden());
+    PickFile(file);
+    Run("file.import");
+    EXPECT_EQ(Tabs().size(), 6) << Error();
+    EXPECT_TRUE(canvas->parentWidget()->isHidden());
+}
+
+TEST_F(DesktopDocumentsTest, PartsOfAFileAreAddedOnlyWhenAskedFor) {
+    AddBox(10, 20, 30);
+    Export(QStringLiteral("exportStepButton"), QStringLiteral("bracket.step"));
+    ImportHere(folder.filePath(QStringLiteral("bracket.step")));
+    EXPECT_EQ(session.ListBodies().size(), 2U) << Error();
+    EXPECT_EQ(Tabs().size(), 1);
+    Run("edit.undo");
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+
+    workspace.findChild<QToolButton*>(QStringLiteral("homeTab"))->click();
+    Run("file.import_here");
+    EXPECT_NE(Error().find("not on show"), std::string::npos) << Error();
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+}
+
+TEST_F(DesktopDocumentsTest, TheCrossIsInsideItsTab) {
+    workspace.resize(1200, 800);
+    workspace.show();
+    AddBox(10, 20, 30);
+    const QString name = QStringLiteral("a housing with a name that is a good deal longer than any tab should ever be.step");
+    Export(QStringLiteral("exportStepButton"), name);
+    PickFile(folder.filePath(name));
+    Run("file.import");
+    QCoreApplication::processEvents();
+    const auto crosses = workspace.findChildren<QToolButton*>(QStringLiteral("closeDocumentTab"));
+    ASSERT_EQ(crosses.size(), 2);
+    for (const auto* cross : crosses) {
+        const auto* tab = qobject_cast<QToolButton*>(cross->parentWidget());
+        ASSERT_NE(tab, nullptr);
+        EXPECT_TRUE(cross->isVisible());
+        EXPECT_TRUE(tab->rect().contains(cross->geometry()));
+        const int text = tab->fontMetrics().horizontalAdvance(tab->text());
+        EXPECT_GE(cross->x(), 14 + text) << "the cross covers the name " << tab->text().toStdString();
+        EXPECT_LT(tab->width(), 330);
+    }
+    const auto* shown = workspace.findChild<QToolButton*>(QStringLiteral("documentTab"));
+    EXPECT_TRUE(shown->toolTip().contains(QStringLiteral("longer than any tab"))) << shown->text().toStdString();
+
+    crosses.front()->click(); // Of the tab that is not on show. It has changes.
+    Answer(QMessageBox::Discard);
+    QTRY_COMPARE(workspace.findChildren<QToolButton*>(QStringLiteral("closeDocumentTab")).size(), 1);
 }
 
 TEST_F(DesktopDocumentsTest, UndoAtHomeLeavesTheHiddenDocumentAlone) {

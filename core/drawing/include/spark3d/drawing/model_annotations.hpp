@@ -63,4 +63,9 @@ struct ModelAnnotation {
     DimensionStandard standard = DimensionStandard::Asme;
 };
 
+/// The same plane with its directions turned around, so that a text along `right` is neither mirrored nor
+/// upside down for someone who looks from the side of `eye` with `up` on top. Close to the limit it
+/// stays as it was `before`, so that a text does not flicker while the view turns.
+[[nodiscard]] Frame ReadableFrame(const Frame& frame, const Vec3& eye, const Vec3& up, const Frame& before);
+
 } // namespace spark3d::drawing

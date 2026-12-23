@@ -172,6 +172,12 @@ void ValueBox::SetFormula(const QString& formula) {
     }
 }
 
+void ValueBox::SetNumber(double number) {
+    formula_.clear();
+    lineEdit()->setText(textFromValue(number) + suffix());
+    setValue(number);
+}
+
 QValidator::State ValueBox::validate(QString& text, int&) const {
     const auto value = Evaluate(Typed(text));
     return value && std::isfinite(*value) && *value >= minimum() - 1.0e-9 && *value <= maximum() + 1.0e-9

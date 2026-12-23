@@ -6,6 +6,7 @@
 #include "kicad_test_board.hpp"
 #include "sketch_model_fixture.hpp"
 
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/linked_file.hpp"
@@ -414,6 +415,14 @@ TEST_F(DesktopElectronicsTest, PowerOfTheComponentsWarmsTheBoard) {
     if (const auto to = qEnvironmentVariable("SPARK3D_SCREENSHOTS"); !to.isEmpty()) {
         workspace.grab().save(to + QStringLiteral("/board_heat.png"));
     }
+
+    // The parts carry the names from the board until the user gives them others.
+    const std::string part = session.ListBodies().back().id;
+    EXPECT_EQ(workspace.NameOfPart(part), QStringLiteral("R1 (100)"));
+    auto notes = spark3d::document::ReadBrowserNotes(session);
+    notes.bodyNames[part] = "Heater";
+    ASSERT_TRUE(spark3d::document::StoreBrowserNotes(session, notes));
+    EXPECT_EQ(workspace.NameOfPart(part), QStringLiteral("Heater"));
 }
 
 TEST_F(DesktopElectronicsTest, SwitchIsPressedAndTheDisplayShowsIt) {
@@ -910,8 +919,7 @@ TEST_F(DesktopElectronicsTest, KicadBoardOpensAsADevice) {
     ClickAndUse(QStringLiteral("deviceContentsButton"), [](QDialog& dialog) { dialog.reject(); });
 
     AddBox(5, 5, 5, {100, 0, 0});
-    PickToAdd(board);
-    Click(QStringLiteral("importButton"));
+    ImportHere(board);
     EXPECT_EQ(session.ListBodies().size(), 3u);
     EXPECT_NE(Error().find("Imported the shape"), std::string::npos) << Error();
 }

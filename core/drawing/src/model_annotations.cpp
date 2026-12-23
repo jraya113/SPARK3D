@@ -133,6 +133,24 @@ bool Draw(Painter& paint, const View& view, const ModelAnnotation& annotation) {
 
 } // namespace
 
+Frame ReadableFrame(const Frame& frame, const Vec3& eye, const Vec3& up, const Frame& before) {
+    constexpr double kUndecided = 0.05;
+    const Vec3 toEye = Unit(eye);
+    const Vec3 toRight = Unit(Cross(up, toEye));
+    const Vec3 top = Cross(toEye, toRight);
+    const double facing = Dot(TowardViewer(frame), toEye);
+    const bool wasBehind = Dot(TowardViewer(before), TowardViewer(frame)) < 0.0;
+    const bool isBehind = std::abs(facing) < kUndecided ? wasBehind : facing < 0.0;
+    Frame out{isBehind ? Mul(frame.right, -1.0) : frame.right, frame.up};
+    // A text that runs up the screen is read from the right, as on a drawing.
+    const double reads = Dot(out.right, toRight) + 0.5 * Dot(out.right, top);
+    const bool stays = std::abs(reads) < kUndecided && isBehind == wasBehind;
+    if (stays ? Dot(before.up, frame.up) < 0.0 : reads < 0.0) {
+        out = {Mul(out.right, -1.0), Mul(out.up, -1.0)};
+    }
+    return out;
+}
+
 SheetGraphics DrawAnnotation(const ModelAnnotation& annotation) {
     SheetGraphics out;
     View plane;

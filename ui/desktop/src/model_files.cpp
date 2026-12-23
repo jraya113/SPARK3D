@@ -345,43 +345,23 @@ QString DesktopWorkspace::LeftOutAnnotations(int count) {
     return tr("%n annotation(s) of the file were left out, because SPARK3D cannot tell what they are about.", nullptr, count);
 }
 
-std::optional<bool> DesktopWorkspace::OpensInOwnTab(const QString& name) {
+void DesktopWorkspace::OnImport() {
     if (byTouch_) {
-        return false; // A tablet has no tabs.
+        OnImportHere(); // A tablet has no tabs.
+        return;
     }
-    if (atHome_ || presentation_ || drawingFile_) {
-        return true; // No model is on show that the parts could be added to.
+    const QString file = QFileDialog::getOpenFileName(this, tr("Import"), QString(), OpenFilter(false));
+    if (!file.isEmpty() && OpenInTab(file)) {
+        LeaveDrawing(); // Shows the model, not its empty sheet
     }
-    if (session_.ListFeatures().empty()) {
-        return false;
-    }
-    QMessageBox ask(QMessageBox::Question, tr("Import"), tr("Open %1 in a tab of its own, or add it to %2?").arg(name, documentName_),
-                    QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, this);
-    ask.setInformativeText(tr("Parts that are added can lie on top of the ones that are there."));
-    ask.button(QMessageBox::Yes)->setText(tr("Open in New Tab"));
-    ask.button(QMessageBox::No)->setText(tr("Add to %1").arg(QString(documentName_).replace(QLatin1Char('&'), QLatin1String("&&"))));
-    for (auto* button : ask.buttons()) {
-        button->setIcon({}); // Those for yes and no do not fit.
-    }
-    ask.setDefaultButton(QMessageBox::Yes);
-    const int answer = ask.exec();
-    return answer == QMessageBox::Cancel ? std::nullopt : std::optional(answer == QMessageBox::Yes);
 }
 
-void DesktopWorkspace::OnImport() {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Import"), QString(), OpenFilter(false));
+void DesktopWorkspace::OnImportHere() {
+    const QString file = QFileDialog::getOpenFileName(this, tr("Import into This Document"), QString(), OpenFilter(false));
     if (file.isEmpty()) {
         return;
     }
     const QString name = QFileInfo(file).fileName();
-    const auto inOwnTab = OpensInOwnTab(name);
-    if (!inOwnTab) {
-        return;
-    }
-    if (*inOwnTab) {
-        OpenInTab(file);
-        return;
-    }
     const auto parts = ImportFile(PickedFile(file).ReadablePath());
     if (parts && parts.value.features.empty()) {
         return;
