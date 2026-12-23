@@ -7,6 +7,9 @@
 #include "spark3d/kernel/helical_features.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#ifdef SPARK3D_DWG_PROGRAM
+#include "spark3d/process/dwg_converter.hpp"
+#endif
 
 #include <gtest/gtest.h>
 
@@ -14,6 +17,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <numbers>
@@ -805,6 +809,57 @@ TEST(DrawingFile, WritesDxf) {
     EXPECT_NE(text.find("0.5 \xD7 45%%d"), std::string::npos) << "In the ANSI_1252 code page";
     EXPECT_FALSE(ExportDxf(sheet, TempFile("missing") / "folder" / "plate.dxf").ok);
 }
+
+#ifdef SPARK3D_DWG_PROGRAM
+TEST(DrawingFile, WritesDwg) {
+    const Model model({Body("body", Plate())});
+    Drawing drawing = FullDrawing(model);
+    drawing.sheets[0].notes.push_back({9999, 0, {30.0, 30.0}, "Gr\u00F6\u00DFe \"A\" 5 \u03A9 C:\\new", 3.5, {}});
+    const auto sheet = Compose(drawing, 0, model, {"Plate", "Steel", "2026-01-02"});
+    const auto path = TempFile("plate.dwg");
+    std::ofstream(path) << "an older file, which is replaced";
+    const auto written = ExportDwg(sheet, path, SPARK3D_DWG_PROGRAM);
+    ASSERT_TRUE(written.ok) << written.error;
+    std::ostringstream content;
+    content << std::ifstream(path, std::ios::binary).rdbuf();
+    const std::string text = content.str();
+    EXPECT_TRUE(text.starts_with("AC1015")) << "AutoCAD 2000";
+    EXPECT_GT(text.size(), 5000U);
+    EXPECT_FALSE(ExportDwg(sheet, TempFile("missing") / "folder" / "plate.dwg", SPARK3D_DWG_PROGRAM).ok);
+    EXPECT_FALSE(ExportDwg(sheet, path, "no-such-program").ok);
+
+#ifdef SPARK3D_DWG2DXF_EXECUTABLE
+    // libdxfrw is another program than the one that wrote the file.
+    const auto back = TempFile("plate-back.dxf");
+    ASSERT_EQ(spark3d::process::RunDwg2Dxf(SPARK3D_DWG2DXF_EXECUTABLE, path, back, std::chrono::seconds(30)), "");
+    ASSERT_TRUE(ExportDxf(sheet, TempFile("plate-direct.dxf")).ok);
+    const auto count = [](const std::filesystem::path& file, const std::string& entity) {
+        std::ifstream in(file);
+        std::string code;
+        std::string value;
+        int found = 0;
+        while (std::getline(in, code) && std::getline(in, value)) {
+            while (!value.empty() && value.back() == '\r') {
+                value.pop_back();
+            }
+            found += std::atoi(code.c_str()) == 0 && value == entity ? 1 : 0;
+        }
+        return found;
+    };
+    for (const char* entity : {"LINE", "CIRCLE", "ARC", "SOLID", "TEXT"}) {
+        EXPECT_EQ(count(back, entity), count(TempFile("plate-direct.dxf"), entity)) << entity;
+    }
+    EXPECT_GT(count(back, "LINE"), 10);
+    content.str({});
+    content << std::ifstream(back).rdbuf();
+    const std::string read = content.str();
+    EXPECT_NE(read.find("VISIBLE"), std::string::npos) << "A layer";
+    EXPECT_NE(read.find("0.5 \u00D7 45%%d"), std::string::npos) << "libdxfrw writes UTF-8";
+    EXPECT_NE(read.find("Gr\u00F6\u00DFe \"A\" 5 "), std::string::npos);
+    EXPECT_NE(read.find("C:\\new"), std::string::npos);
+#endif
+}
+#endif
 
 // --- Broken views, symbols and tables ---
 

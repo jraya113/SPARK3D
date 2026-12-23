@@ -1,12 +1,14 @@
 #include "spark3d/kernel/measure.hpp"
 
 #include "mass_properties.hpp"
+#include "occt_helpers.hpp"
 #include "shape_impl.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRep_Tool.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
@@ -16,6 +18,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Cone.hxx>
@@ -53,6 +56,11 @@ Result<Shape> ShapeOf(const MeasuredItem& item) {
         return KernelAdapter::GetFaceSubShape(item.body, item.index);
     case MeasuredItem::Kind::Edge:
         return KernelAdapter::GetEdgeSubShape(item.body, item.index);
+    case MeasuredItem::Kind::Vertex: {
+        const auto corners = SubShapes(UnwrapShape(item.body), TopAbs_VERTEX);
+        return item.index >= 0 && item.index < corners.Extent() ? Result<Shape>::Success(WrapShape(corners.FindKey(item.index + 1)))
+                                                                : Result<Shape>::Failure("The corner point no longer exists");
+    }
     case MeasuredItem::Kind::Body:
         break;
     }
@@ -70,6 +78,8 @@ Frame FrameOf(const MeasuredItem& item, const TopoDS_Shape& shape) {
             out.direction = curve.Circle().Axis().Direction();
             out.isPlane = true;
         }
+    } else if (item.kind == MeasuredItem::Kind::Vertex) {
+        out.center = BRep_Tool::Pnt(TopoDS::Vertex(shape));
     } else if (item.kind == MeasuredItem::Kind::Face) {
         const BRepAdaptor_Surface surface(TopoDS::Face(shape));
         switch (surface.GetType()) {
@@ -225,6 +235,11 @@ Result<ItemSize> MeasureSize(const MeasuredItem& item) {
                     out.arcDegrees = turned;
                 }
             }
+            break;
+        }
+        case MeasuredItem::Kind::Vertex: {
+            const gp_Pnt at = BRep_Tool::Pnt(TopoDS::Vertex(shape));
+            out.position = Vec3{at.X(), at.Y(), at.Z()};
             break;
         }
         }

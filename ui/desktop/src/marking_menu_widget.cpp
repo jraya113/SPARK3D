@@ -56,6 +56,8 @@ void MarkingMenuWidget::ShowAt(
         list_.push_back({QStringLiteral("edit.repeat"), repeatLabel});
     }
     if (workbench != shell::WorkbenchContext::ActiveSketch) {
+        list_.push_back({QStringLiteral("select.other"), tr("Select Other...")});
+        list_.push_back({QStringLiteral("select.more"), tr("Select More...")});
         list_.push_back({QStringLiteral("view.previous"), tr("Previous View")});
         if (std::find(sectorCommandIds_.begin(), sectorCommandIds_.end(), "view.iso") == sectorCommandIds_.end()) {
             list_.push_back({QStringLiteral("view.iso"), tr("Home View")});

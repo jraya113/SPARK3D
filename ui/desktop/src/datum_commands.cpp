@@ -70,6 +70,7 @@ void DesktopWorkspace::ChoosePlane(bool on) {
         if (on) {
             viewport_->SetNavigationTool(viewport::NavigationTool::None);
             viewport_->SetSelectionFilter(viewport::SelectionFilter::Faces);
+            viewport_->SetWindowSelect(false);
             viewport_->setFocus(); // For Esc
         } else {
             ResetPicking();

@@ -49,6 +49,7 @@ void DesktopWorkspace::ShowExploded() {
     }
     exploded_.on = exploded_.on && session_.ListBodies().size() > 1;
     viewport_->SetExplodedView(exploded_.on ? ExplodedShifts() : std::vector<viewport::BodyShift>{}, exploded_.trails);
+    UpdateBodyDrags();
 }
 
 std::vector<viewport::BodyShift> DesktopWorkspace::ExplodedShifts() const {
@@ -95,7 +96,9 @@ void DesktopWorkspace::OnExplodedView() {
         Refuse(tr("Add at least 2 parts first."));
         return;
     }
-    if (AskExploded()) {
+    const bool accepted = AskExploded();
+    UpdateBodyDrags(); // The panel is closed now.
+    if (accepted) {
         UpdateDocumentTitle();
         emit StatusMessage(tr("Drag a part to move it along an axis. Choose Exploded View again to put the parts together."));
     }

@@ -174,7 +174,7 @@ TEST_F(DesktopSketchTest, TheButtonAsksForAPlaneInTheView) {
     Click(QStringLiteral("startSketchButton"));
     Run("edit.undo");
     EXPECT_FALSE(view->IsDatumDrawn("origin/xz"));
-    EXPECT_EQ(view->CurrentSelectionFilter(), spark3d::viewport::SelectionFilter::FacesAndEdges);
+    EXPECT_EQ(view->CurrentSelectionFilter(), spark3d::viewport::SelectionFilter::Everything);
     Run("edit.redo");
 
     Click(QStringLiteral("startSketchButton"));

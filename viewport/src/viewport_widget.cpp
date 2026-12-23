@@ -17,8 +17,11 @@
 #include <vtkSmartPointer.h>
 
 #include <QEasingCurve>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QOpenGLContext>
+#include <QPainter>
+#include <QPen>
 #include <QPoint>
 #include <QRubberBand>
 #include <QShowEvent>
@@ -33,6 +36,42 @@
 #include <vector>
 
 namespace spark3d::viewport {
+
+namespace {
+
+/// The window that a drag of the mouse selects with. A solid blue frame takes what is inside it,
+/// and a dashed green one also what it touches.
+class SelectionBox : public QWidget {
+public:
+    explicit SelectionBox(QWidget* parent)
+        : QWidget(parent) {
+        setObjectName(QStringLiteral("selectionWindow"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        SetTouching(false);
+        hide();
+    }
+
+    void SetTouching(bool on) {
+        if (property("touching") != QVariant(on)) {
+            setProperty("touching", on); // Tests read it.
+            update();
+        }
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        const bool touching = property("touching").toBool();
+        const QColor frame = touching ? QColor(38, 150, 70) : QColor(0, 110, 210);
+        QColor fill = touching ? QColor(120, 220, 140) : QColor(120, 185, 255);
+        fill.setAlpha(60);
+        QPainter painter(this);
+        painter.fillRect(rect(), fill);
+        painter.setPen(QPen(frame, 1.0, touching ? Qt::DashLine : Qt::SolidLine));
+        painter.drawRect(rect().adjusted(0, 0, -1, -1));
+    }
+};
+
+} // namespace
 
 struct ViewportWidget::Impl {
     vtkSmartPointer<vtkGenericOpenGLRenderWindow> renderWindow;
@@ -56,6 +95,11 @@ struct ViewportWidget::Impl {
     QPointF hoverPos;
     QTimer* hoverTimer = nullptr;
     QRubberBand* zoomBox = nullptr;
+    SelectionBox* selectBox = nullptr; // Created with the first window
+    bool windowSelect = true;
+    bool windowing = false; // The user drags a window to select with
+    bool bodiesDraggable = false;
+    bool preselected = false; // The outline is the one of Preselect, not of the pointer
     bool clicksAdd = false;
     bool clicksAddAnything = false;
     bool reverseZoom = false;
@@ -128,6 +172,9 @@ ViewportWidget::ViewportWidget(QWidget* parent)
     impl_->hoverTimer->setSingleShot(true);
     impl_->hoverTimer->setInterval(20); // Picking on every mouse event would lag on large models.
     connect(impl_->hoverTimer, &QTimer::timeout, this, [this]() {
+        if (impl_->preselected) {
+            return;
+        }
         UpdatePickRadius();
         const QPointF at = ToFramebuffer(impl_->hoverPos);
         if (impl_->sectionPlane) {
@@ -158,7 +205,7 @@ ViewportWidget::~ViewportWidget() = default;
 void ViewportWidget::SyncDocument(const document::ICommandSession& session) {
     const bool hadCamera = impl_->scene->HasCamera();
     const SceneSyncResult result = impl_->scene->Sync(CaptureBodies(session));
-    impl_->scene->SetSketches(CaptureSketches(session));
+    const bool lostSketch = impl_->scene->SetSketches(CaptureSketches(session));
     impl_->scene->SetAnnotations(CaptureAnnotations(session));
     impl_->scene->SetDatums(document::ListDatums(session));
 
@@ -169,7 +216,7 @@ void ViewportWidget::SyncDocument(const document::ICommandSession& session) {
     if (hadCamera != impl_->scene->HasCamera()) {
         emit CameraChanged(CaptureCameraState());
     }
-    if (result.selectionChanged) {
+    if (result.selectionChanged || lostSketch) {
         emit SelectionChanged(impl_->scene->Selection());
     }
 }
@@ -390,11 +437,7 @@ void ViewportWidget::UpdatePickRadius() {
     impl_->scene->SetPickRadius(impl_->pickRadius * devicePixelRatioF());
 }
 
-SelectionInfo ViewportWidget::ItemAt(double x, double y, SelectionFilter filter) {
-    if (height() <= 0) {
-        return SelectionInfo{};
-    }
-
+void ViewportWidget::PrepareToPick() {
     // VTK uses bottom-left pixel origin in framebuffer pixels (handle HiDPI scaling).
     const double dpr = devicePixelRatioF();
     const int fbW = static_cast<int>(std::lround(width() * dpr));
@@ -404,8 +447,108 @@ SelectionInfo ViewportWidget::ItemAt(double x, double y, SelectionFilter filter)
         impl_->renderWindow->SetSize(fbW, fbH);
     }
     UpdatePickRadius();
+}
+
+SelectionInfo ViewportWidget::ItemAt(double x, double y, SelectionFilter filter) {
+    if (height() <= 0) {
+        return SelectionInfo{};
+    }
+    PrepareToPick();
     const QPointF at = ToFramebuffer({x, y});
     return impl_->scene->Pick(at.x(), at.y(), filter);
+}
+
+std::vector<SelectionInfo> ViewportWidget::ItemsUnder(double x, double y, SelectionFilter filter) {
+    if (height() <= 0) {
+        return {};
+    }
+    PrepareToPick();
+    const QPointF at = ToFramebuffer({x, y});
+    return impl_->scene->ItemsUnder(at.x(), at.y(), filter);
+}
+
+std::optional<kernel::Vec3> ViewportWidget::VertexPoint(const SelectionInfo& item) const {
+    return impl_->scene->VertexPoint(item);
+}
+
+void ViewportWidget::Preselect(const SelectionInfo& item) {
+    impl_->hoverTimer->stop();
+    impl_->preselected = item.kind != SelectionKind::None;
+    const bool other = impl_->scene->SetDatumHover({});
+    if (impl_->scene->SetHover(item) || other) {
+        RefreshView();
+    }
+}
+
+const SelectionInfo& ViewportWidget::OutlinedItem() const noexcept {
+    return impl_->scene->Hover();
+}
+
+void ViewportWidget::SetWindowSelect(bool on) {
+    impl_->windowSelect = on;
+    if (!on) {
+        CancelWindow();
+    }
+}
+
+bool ViewportWidget::WindowSelect() const noexcept {
+    return impl_->windowSelect;
+}
+
+void ViewportWidget::SetBodiesDraggable(bool on) {
+    impl_->bodiesDraggable = on;
+}
+
+bool ViewportWidget::BodiesDraggable() const noexcept {
+    return impl_->bodiesDraggable;
+}
+
+bool ViewportWidget::IsSelectingWithWindow() const noexcept {
+    return impl_->windowing;
+}
+
+void ViewportWidget::ShowWindow(const QPointF& to) {
+    if (!impl_->selectBox) {
+        impl_->selectBox = new SelectionBox(this);
+    }
+    if (!impl_->selectBox->isVisible()) {
+        Preselect({}); // What was under the mouse at the start is not chosen.
+    }
+    impl_->selectBox->SetTouching(to.x() < impl_->pressPos.x());
+    impl_->selectBox->setGeometry(QRectF(impl_->pressPos, to).normalized().toRect());
+    impl_->selectBox->show();
+    impl_->selectBox->raise();
+}
+
+void ViewportWidget::CancelWindow() {
+    impl_->windowing = false;
+    if (impl_->selectBox) {
+        impl_->selectBox->hide();
+    }
+}
+
+void ViewportWidget::SelectInWindow(const QPointF& to, bool add) {
+    CancelWindow();
+    if ((to.toPoint() - impl_->pressPos).manhattanLength() < 5) {
+        return; // Back where it began: the user thought better of it.
+    }
+    PrepareToPick();
+    const QPointF from = ToFramebuffer(impl_->pressPos);
+    const QPointF at = ToFramebuffer(to);
+    const bool touching = to.x() < impl_->pressPos.x();
+    std::vector<SelectionInfo> picked =
+        impl_->scene->ItemsInWindow(from.x(), from.y(), at.x(), at.y(), touching, impl_->scene->CurrentSelectionFilter());
+    if (add) {
+        // What is selected already stays selected.
+        std::vector<SelectionInfo> all = impl_->scene->SelectedItems();
+        for (auto& item : picked) {
+            if (std::find(all.begin(), all.end(), item) == all.end()) {
+                all.push_back(std::move(item));
+            }
+        }
+        picked = std::move(all);
+    }
+    SetSelectedItems(picked);
 }
 
 void ViewportWidget::ClickItem(const SelectionInfo& item) {
@@ -604,8 +747,11 @@ void ViewportWidget::SetStyle(SceneStyle style) {
 }
 
 void ViewportWidget::SetObjectVisibility(const ObjectVisibility& kinds) {
-    impl_->scene->SetObjectVisibility(kinds);
+    const bool lostSketch = impl_->scene->SetObjectVisibility(kinds);
     RefreshView();
+    if (lostSketch) {
+        emit SelectionChanged(impl_->scene->Selection());
+    }
 }
 
 const ObjectVisibility& ViewportWidget::CurrentObjectVisibility() const noexcept {
@@ -822,6 +968,8 @@ void ViewportWidget::SetMouseStyle(MouseStyle style) {
         interactor->SetInteractorStyle(style == MouseStyle::Orbit ? impl_->orbitStyle.Get() : nullptr);
     }
     if (style != MouseStyle::Cad) {
+        CancelWindow();
+        impl_->preselected = false;
         SetNavigationTool(NavigationTool::None);
         impl_->hoverTimer->stop();
         const bool other = impl_->scene->SetDatumHover({});
@@ -1049,10 +1197,13 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
         QVTKOpenGLNativeWidget::mouseMoveEvent(event);
         return;
     }
+    impl_->preselected = false;
     if (impl_->sectionGrip != SectionGrip::None) {
         DragSection(event->position(), false);
     } else if (impl_->dragging != NavigationTool::None) {
         Drag(impl_->dragging, event->position());
+    } else if (impl_->windowing) {
+        ShowWindow(event->position());
     } else if (IsDraggingHandle()) {
         DragHandle(event->position(), false);
     } else if (impl_->annotation != 0) {
@@ -1064,9 +1215,14 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
         if (!impl_->pressedBody && (event->pos() - impl_->pressPos).manhattanLength() >= 5) {
             impl_->hasPress = false;
             const QPointF from = ToFramebuffer(impl_->pressPos);
-            impl_->pressedBody = impl_->scene->BodyPointAt(from.x(), from.y());
+            if (impl_->bodiesDraggable) {
+                impl_->pressedBody = impl_->scene->BodyPointAt(from.x(), from.y());
+            }
             if (impl_->pressedBody) {
                 emit BodyDragStarted(impl_->pressedBody->first, impl_->pressedBody->second);
+            } else if (impl_->windowSelect) {
+                impl_->windowing = true; // Nothing else wants this drag.
+                ShowWindow(event->position());
             }
         }
         DragBody(event->position());
@@ -1097,6 +1253,14 @@ void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
     }
     if (event->button() == Qt::LeftButton && IsDraggingHandle()) {
         DragHandle(event->position(), true);
+        event->accept();
+        return;
+    }
+    if (event->button() == Qt::LeftButton && impl_->windowing) {
+        const bool add = impl_->clicksAdd || (event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier));
+        SelectInWindow(event->position(), add);
+        impl_->dragging = NavigationTool::None;
+        impl_->hasPress = false;
         event->accept();
         return;
     }
@@ -1154,6 +1318,20 @@ void ViewportWidget::mouseDoubleClickEvent(QMouseEvent* event) {
         emit AnnotationActivated(id);
         event->accept();
     } else {
+        if (event->button() == Qt::LeftButton && impl_->tool == NavigationTool::None && !impl_->clicksAdd) {
+            const QPointF at = ToFramebuffer(event->position());
+            const bool onArrow = !impl_->scene->Handles().Pick(at.x(), at.y()).empty();
+            const SelectionInfo item = onArrow ? SelectionInfo{} : ItemAt(event->position().x(), event->position().y(), CurrentSelectionFilter());
+            const auto& selected = impl_->scene->SelectedItems();
+            // The first click has selected the item, so this one must neither pick it again nor take it out.
+            if (item.kind != SelectionKind::None && std::find(selected.begin(), selected.end(), item) != selected.end()) {
+                impl_->pressPos = event->pos();
+                impl_->hasPress = false;
+                emit ItemActivated(item);
+                event->accept();
+                return;
+            }
+        }
         mousePressEvent(event); // Two quick clicks are two clicks.
     }
 }
@@ -1184,11 +1362,33 @@ void ViewportWidget::wheelEvent(QWheelEvent* event) {
 
 void ViewportWidget::leaveEvent(QEvent* event) {
     impl_->hoverTimer->stop();
-    const bool other = impl_->scene->SetDatumHover({});
-    if (impl_->scene->SetHover({}) || other) {
-        RefreshView();
+    // A list beside the view that outlines its items takes the pointer out of the view.
+    if (!impl_->preselected) {
+        const bool other = impl_->scene->SetDatumHover({});
+        if (impl_->scene->SetHover({}) || other) {
+            RefreshView();
+        }
     }
     QVTKOpenGLNativeWidget::leaveEvent(event);
+}
+
+void ViewportWidget::keyPressEvent(QKeyEvent* event) {
+    if (event->key() == Qt::Key_Escape && impl_->windowing) {
+        CancelWindow();
+        event->accept();
+        return;
+    }
+    QVTKOpenGLNativeWidget::keyPressEvent(event);
+}
+
+bool ViewportWidget::event(QEvent* event) {
+    // Esc ends the window, and not the command that a shortcut of the main window would end.
+    if (event->type() == QEvent::ShortcutOverride && impl_->windowing &&
+        static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+        event->accept();
+        return true;
+    }
+    return QVTKOpenGLNativeWidget::event(event);
 }
 
 } // namespace spark3d::viewport

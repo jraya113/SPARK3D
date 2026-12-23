@@ -30,11 +30,20 @@ public:
     /// Shows a plain number again.
     void ShowAsNumber(const QString& suffix);
 
+    [[nodiscard]] bool IsLength() const { return unit_.has_value(); }
+    /// Adds "Measure" to the right-click menu.
+    void OfferMeasure() { offersMeasure_ = true; }
+
     QValidator::State validate(QString& text, int& position) const override;
     double valueFromText(const QString& text) const override;
     QString textFromValue(double value) const override;
 
+signals:
+    /// The user wants to click what this number is to be as long as.
+    void MeasureWanted();
+
 protected:
+    void contextMenuEvent(QContextMenuEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
     void showEvent(QShowEvent* event) override;
@@ -52,6 +61,7 @@ private:
     [[nodiscard]] std::optional<double> EvaluateLength(const QString& typed) const;
 
     Evaluator evaluator_;
+    bool offersMeasure_ = false;
     std::optional<document::LengthUnit> unit_; // Of a length
     mutable QString formula_; // Set while Qt turns the text into a value
 };

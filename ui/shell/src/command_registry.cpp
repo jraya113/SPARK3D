@@ -140,6 +140,9 @@ void CommandRegistry::RegisterDefaults() {
         {"surface.ruled", "Ruled Surface", "ruled-surface", "", false, false, InRibbonOnly},
         {"surface.replace_face", "Replace Face", "replace-face", "", false, false, InRibbonOnly},
         {"tools.measure", "Measure", "measure", "M", false, false, InRibbonOnly},
+        {"select.other", "Select Other", "select-other", "", false, false, InRibbonOnly},
+        {"select.more", "Select More", "select-more", "", false, false, InRibbonOnly},
+        {"select.bodies", "Select Bodies", "select-body", "", false, false, InRibbonOnly},
 
         // Generated parts
         {"design.bolts", "Bolted Joint", "bolted-joint", "", false, false, InRibbonOnly},

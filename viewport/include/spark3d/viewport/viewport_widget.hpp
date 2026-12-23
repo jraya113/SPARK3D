@@ -19,6 +19,8 @@
 #include <string>
 #include <vector>
 
+class QEvent;
+class QKeyEvent;
 class QMouseEvent;
 class QWheelEvent;
 
@@ -118,6 +120,16 @@ public:
     SelectionInfo PickAtPixel(int x, int y);
     /// What is at a point given in widget pixels, without selecting it.
     [[nodiscard]] SelectionInfo ItemAt(double x, double y, SelectionFilter filter);
+    /// Everything under a point given in widget pixels, through the whole model and the nearest
+    /// first, for a list to choose from. See ModelScene::ItemsUnder.
+    [[nodiscard]] std::vector<SelectionInfo> ItemsUnder(double x, double y, SelectionFilter filter);
+    /// Where a corner point of a body is drawn. See ModelScene::VertexPoint.
+    [[nodiscard]] std::optional<kernel::Vec3> VertexPoint(const SelectionInfo& item) const;
+    /// Outlines an item as if the pointer were on it. The outline stays until the mouse moves in the
+    /// view or this is called with no item.
+    void Preselect(const SelectionInfo& item);
+    /// The item that is outlined, under the pointer or by Preselect.
+    [[nodiscard]] const SelectionInfo& OutlinedItem() const noexcept;
     /// How far beside an edge a pick may land, in widget pixels. Fingers need more than a mouse.
     void SetPickRadius(double pixels);
     /// Does what a click on this item does: selects it, or adds it while clicks add.
@@ -136,6 +148,17 @@ public:
     /// While this is on, every click adds to the selection, as if Ctrl were held. With `anything`,
     /// the items may be of different kinds and bodies.
     void SetClicksAdd(bool on, bool anything = false);
+    /// Whether dragging the left button over the view selects with a window, in MouseStyle::Cad. To
+    /// the right it takes what is inside the window, and to the left also what the window touches.
+    /// Without Ctrl or Shift it replaces the selection. It is on at first. Off when one item is asked for.
+    void SetWindowSelect(bool on);
+    [[nodiscard]] bool WindowSelect() const noexcept;
+    /// Whether a drag of the left button that starts on a body moves that body, with the signals
+    /// below, in place of a window. It is off at first. An assembly turns it on.
+    void SetBodiesDraggable(bool on);
+    [[nodiscard]] bool BodiesDraggable() const noexcept;
+    /// True while the user drags a window to select with. Esc ends it.
+    [[nodiscard]] bool IsSelectingWithWindow() const noexcept;
 
     // --- Mouse ---
     void SetMouseStyle(MouseStyle style);
@@ -236,6 +259,8 @@ signals:
     /// The user drags it by this distance since the mouse was pressed. `done` when they let go.
     void AnnotationDragged(int id, const spark3d::kernel::Vec3& by, bool done);
     void SelectionChanged(const spark3d::viewport::SelectionInfo& selection);
+    /// A double-click on an item, whose first click has selected it. Not while clicks add to the selection.
+    void ItemActivated(const spark3d::viewport::SelectionInfo& item);
     /// A click picked a plane, axis or point of the origin or a work plane. The other selection is
     /// empty then.
     void DatumPicked(const std::string& id);
@@ -257,8 +282,8 @@ signals:
     /// The user drags an arrow. `pixel` is the size of a pixel there, in the unit of `value`.
     void HandleDragged(const std::string& id, double value, double pixel, bool done);
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);
-    /// The left button drags a body, in MouseStyle::Cad: first where it was grabbed, then where the
-    /// pointer is, as far from the eye as that point.
+    /// The left button drags a body, in MouseStyle::Cad and with SetBodiesDraggable: first where it was
+    /// grabbed, then where the pointer is, as far from the eye as that point.
     void BodyDragStarted(const std::string& bodyId, const spark3d::kernel::Vec3& grabbed);
     void BodyDragged(const spark3d::kernel::Vec3& to);
     void BodyDragFinished();
@@ -271,12 +296,18 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void leaveEvent(QEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    bool event(QEvent* event) override;
 
 private:
     /// Moves the camera with a mouse drag from the last position to `to`.
     void Drag(NavigationTool tool, const QPointF& to);
     void DragBody(const QPointF& to);
     void PickUnderPointer(const QPointF& at, bool add);
+    void ShowWindow(const QPointF& to);
+    void SelectInWindow(const QPointF& to, bool add);
+    void CancelWindow();
+    void PrepareToPick();
     void EndTurn();
     void ShowCamera(const CameraState& state);
     void UpdatePickRadius();

@@ -134,10 +134,13 @@ void DesktopWorkspace::BuildDrawingTab() {
                command("titleBlockButton", tr("Title Block"), "title-block", tr("Puts your own title block on the sheets, from a DXF file"),
                        [this]() { OnTitleBlock(); })});
     auto* pdf = MakeLargeButton(this, command("exportDrawingButton", tr("Export\nPDF"), "export-pdf",
-                                              tr("Writes all sheets to a PDF file"), [this]() { OnExportDrawing(false); }));
+                                              tr("Writes all sheets to a PDF file"), [this]() { OnExportDrawing(DrawingFormat::Pdf); }));
     auto* dxf = MakeLargeButton(this, command("exportDrawingDxfButton", tr("Export\nDXF"), "export-drawing-dxf",
                                               tr("Writes this sheet to a DXF file for other CAD programs"),
-                                              [this]() { OnExportDrawing(true); }));
+                                              [this]() { OnExportDrawing(DrawingFormat::Dxf); }));
+    auto* dwg = MakeLargeButton(this, command("exportDrawingDwgButton", tr("Export\nDWG"), "export-drawing-dwg",
+                                              tr("Writes this sheet to a DWG file for AutoCAD and similar programs"),
+                                              [this]() { OnExportDrawing(DrawingFormat::Dwg); }));
     auto* print = MakeLargeButton(this, command("printDrawingsButton", tr("Print\nDrawings"), "print-drawings",
                                                 tr("Prints the drawings of several documents at once"), [this]() { OnPrintDrawings(); }));
     // Two tabs, as in Inventor. The second one is there while the sheet is shown.
@@ -145,7 +148,7 @@ void DesktopWorkspace::BuildDrawingTab() {
                                                                {tr("Modify"), {changes}, true},
                                                                {tr("Sketch"), {lines, moreLines}},
                                                                {tr("Sheets"), {newSheet, sheets, templates}},
-                                                               {tr("Export"), {pdf, dxf, print}}}),
+                                                               {tr("Export"), {pdf, dxf, dwg, print}}}),
                                        tr("Drawing"));
     sheetAnnotateTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Dimension"), {dimension, dimensionSets, quickDimensions}, true},
                                                                      {tr("Text"), {text, leader}, true},

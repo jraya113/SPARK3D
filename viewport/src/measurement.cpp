@@ -27,6 +27,9 @@ std::optional<kernel::MeasuredItem> ItemOf(const document::ICommandSession& sess
     if (item.kind == SelectionKind::Body) {
         return kernel::MeasuredItem{shape.value, Kind::Body, -1};
     }
+    if (item.kind == SelectionKind::Vertex) {
+        return kernel::MeasuredItem{shape.value, Kind::Vertex, item.occtIndex};
+    }
     const bool face = item.kind == SelectionKind::Face;
     const auto index = face ? session.ResolveFaceIndex(item.bodyId, item.subId)
                             : session.ResolveEdgeIndex(item.bodyId, item.subId);
@@ -69,6 +72,48 @@ QString SizeText(const std::array<double, 3>& mm, document::LengthUnit unit, int
         .arg(number(mm[0]), number(mm[1]), number(mm[2]), QLatin1String(document::SymbolOf(unit)));
 }
 
+QString QuantityText(Measurement::Quantity quantity, double number, document::LengthUnit unit) {
+    switch (quantity) {
+    case Measurement::Quantity::Length: return LengthText(number, unit);
+    case Measurement::Quantity::Area: return AreaText(number, unit);
+    case Measurement::Quantity::Volume: return VolumeText(number, unit);
+    case Measurement::Quantity::Angle: return Angle(number);
+    case Measurement::Quantity::None: break;
+    }
+    return {};
+}
+
+std::optional<double> ValueOf(const document::ICommandSession& session, const std::vector<SelectionInfo>& items, ValueKind kind) {
+    if (items.empty() || items.size() > 2) {
+        return std::nullopt;
+    }
+    const auto first = ItemOf(session, items.front());
+    const auto second = ItemOf(session, items.back());
+    if (!first || !second) {
+        return std::nullopt;
+    }
+    if (items.size() == 2) {
+        const auto between = kernel::MeasureSeparation(*first, *second);
+        if (!between) {
+            return std::nullopt;
+        }
+        // The holes or axes are what a drawing measures between, not their nearest walls.
+        return kind == ValueKind::Angle ? between.value.angleDegrees
+                                        : std::optional(between.value.centerDistance.value_or(between.value.distance));
+    }
+    const auto size = kernel::MeasureSize(*first);
+    if (!size) {
+        return std::nullopt;
+    }
+    if (kind == ValueKind::Angle) {
+        return size.value.arcDegrees;
+    }
+    if (size.value.radius) {
+        return kind == ValueKind::Radius ? *size.value.radius : 2.0 * *size.value.radius;
+    }
+    return size.value.length;
+}
+
 Measurement Measure(const document::ICommandSession& session, const std::vector<SelectionInfo>& items) {
     Measurement out;
     const auto unit = document::UnitOf(session);
@@ -81,7 +126,11 @@ Measurement Measure(const document::ICommandSession& session, const std::vector<
         }
         measured.push_back(std::move(*found));
     }
+    using Quantity = Measurement::Quantity;
     const auto add = [&out](const char* label, QString value) { out.rows.push_back({Tr(label), std::move(value)}); };
+    const auto addNumber = [&](const char* label, Quantity quantity, double number) {
+        out.rows.push_back({Tr(label), QuantityText(quantity, number, unit), quantity, number});
+    };
     if (measured.size() == 1) {
         const auto size = kernel::MeasureSize(measured.front());
         if (!size) {
@@ -89,15 +138,19 @@ Measurement Measure(const document::ICommandSession& session, const std::vector<
             return out;
         }
         const auto& s = size.value;
-        if (s.length) add(QT_TRANSLATE_NOOP("Measurement", "Length"), LengthText(*s.length, unit));
+        if (s.length) addNumber(QT_TRANSLATE_NOOP("Measurement", "Length"), Quantity::Length, *s.length);
         if (s.radius) {
-            add(QT_TRANSLATE_NOOP("Measurement", "Radius"), LengthText(*s.radius, unit));
-            add(QT_TRANSLATE_NOOP("Measurement", "Diameter"), LengthText(2.0 * *s.radius, unit));
+            addNumber(QT_TRANSLATE_NOOP("Measurement", "Radius"), Quantity::Length, *s.radius);
+            addNumber(QT_TRANSLATE_NOOP("Measurement", "Diameter"), Quantity::Length, 2.0 * *s.radius);
         }
-        if (s.arcDegrees) add(QT_TRANSLATE_NOOP("Measurement", "Arc angle"), Angle(*s.arcDegrees));
-        if (s.area) add(QT_TRANSLATE_NOOP("Measurement", "Area"), AreaText(*s.area, unit));
-        if (s.perimeter) add(QT_TRANSLATE_NOOP("Measurement", "Perimeter"), LengthText(*s.perimeter, unit));
-        if (s.volume) add(QT_TRANSLATE_NOOP("Measurement", "Volume"), VolumeText(*s.volume, unit));
+        if (s.arcDegrees) addNumber(QT_TRANSLATE_NOOP("Measurement", "Arc angle"), Quantity::Angle, *s.arcDegrees);
+        if (s.area) addNumber(QT_TRANSLATE_NOOP("Measurement", "Area"), Quantity::Area, *s.area);
+        if (s.perimeter) addNumber(QT_TRANSLATE_NOOP("Measurement", "Perimeter"), Quantity::Length, *s.perimeter);
+        if (s.volume) addNumber(QT_TRANSLATE_NOOP("Measurement", "Volume"), Quantity::Volume, *s.volume);
+        if (s.position) {
+            add(QT_TRANSLATE_NOOP("Measurement", "X, Y, Z"),
+                SizeText({s.position->x, s.position->y, s.position->z}, unit).replace(QStringLiteral(" ×"), QStringLiteral(",")));
+        }
         if (s.box) {
             add(QT_TRANSLATE_NOOP("Measurement", "Size"),
                 SizeText({s.box->SizeX(), s.box->SizeY(), s.box->SizeZ()}, unit));
@@ -109,9 +162,11 @@ Measurement Measure(const document::ICommandSession& session, const std::vector<
             return out;
         }
         const auto& [distance, from, to, angle, centers] = between.value;
-        add(QT_TRANSLATE_NOOP("Measurement", "Distance"), LengthText(distance, unit));
-        if (centers) add(QT_TRANSLATE_NOOP("Measurement", "Between centers"), LengthText(*centers, unit));
-        if (angle) add(QT_TRANSLATE_NOOP("Measurement", "Angle"), Angle(*angle));
+        addNumber(QT_TRANSLATE_NOOP("Measurement", "Distance"), Quantity::Length, distance);
+        if (centers && std::abs(*centers - distance) > 1.0e-6) {
+            addNumber(QT_TRANSLATE_NOOP("Measurement", "Between centers"), Quantity::Length, *centers);
+        }
+        if (angle) addNumber(QT_TRANSLATE_NOOP("Measurement", "Angle"), Quantity::Angle, *angle);
         if (distance > 1.0e-6) {
             add(QT_TRANSLATE_NOOP("Measurement", "Along X, Y, Z"),
                 SizeText({std::abs(to.x - from.x), std::abs(to.y - from.y), std::abs(to.z - from.z)}, unit)

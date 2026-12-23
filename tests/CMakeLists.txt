@@ -22,6 +22,7 @@ add_executable(spark3d_core_tests
     body_features_tests.cpp
     compare_tests.cpp
     measure_tests.cpp
+    related_items_tests.cpp
     motion_solver_tests.cpp
     configuration_tests.cpp
     design_rules_tests.cpp
@@ -317,6 +318,14 @@ if(TARGET spark3d::drawing)
             GTest::gtest
             GTest::gtest_main
     )
+    if(TARGET spark3d_dwg_program)
+        add_dependencies(spark3d_drawing_tests spark3d_dwg_program)
+        target_compile_definitions(spark3d_drawing_tests PRIVATE SPARK3D_DWG_PROGRAM="$<TARGET_FILE:spark3d_dwg_program>")
+        target_link_libraries(spark3d_drawing_tests PRIVATE spark3d::process)
+        if(SPARK3D_DWG2DXF_EXECUTABLE)
+            target_compile_definitions(spark3d_drawing_tests PRIVATE SPARK3D_DWG2DXF_EXECUTABLE="${SPARK3D_DWG2DXF_EXECUTABLE}")
+        endif()
+    endif()
     gtest_discover_tests(spark3d_drawing_tests DISCOVERY_TIMEOUT 60)
 endif()
 
@@ -527,6 +536,7 @@ if(TARGET spark3d::scene)
     add_executable(spark3d_model_scene_tests
         actor_cut_tests.cpp
         camera_tests.cpp
+        model_scene_select_tests.cpp
         model_scene_tests.cpp
         render_image_tests.cpp
     )
@@ -720,6 +730,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_units_tests.cpp
         desktop_workspace_tests.cpp
         picked_file_tests.cpp
+        viewport_select_tests.cpp
     )
     target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
         SPARK3D_ROCKET_DATA="${PROJECT_SOURCE_DIR}/ui/desktop/data"
@@ -742,7 +753,7 @@ if(TARGET spark3d::ui_desktop)
     # keeps to itself.
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_sketch_tests.cpp)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_select_tests.cpp desktop_sketch_tests.cpp)
     endif()
     if(TARGET spark3d::pdm)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_tests.cpp)
@@ -771,6 +782,10 @@ if(TARGET spark3d::ui_desktop)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_SIMULATION=1)
         # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
         set(_desktop_environment ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains")
+    endif()
+    if(TARGET spark3d_dwg_program)
+        add_dependencies(spark3d_desktop_workspace_tests spark3d_dwg_program)
+        target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_DWG_PROGRAM="$<TARGET_FILE:spark3d_dwg_program>")
     endif()
     if(TARGET spark3d_circuit_program)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_circuit_program)

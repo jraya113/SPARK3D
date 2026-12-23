@@ -53,6 +53,10 @@ struct AreaGeometry {
 
 /// The item that stands for an area.
 [[nodiscard]] SelectionInfo AreaItem(const std::string& sketchId, int index);
+/// The item that stands for a corner point of a body. `index` counts the corners of the body from 0.
+[[nodiscard]] SelectionInfo VertexItem(const std::string& bodyId, int index);
+/// The item that stands for a finished sketch.
+[[nodiscard]] SelectionInfo SketchItem(const std::string& sketchId);
 
 /// Every sketch that no solid was made from yet. Construction lines are left out.
 [[nodiscard]] std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& session);
@@ -113,8 +117,9 @@ public:
     /// their actors, material and simulation colors. The first bodies are framed isometrically.
     SceneSyncResult Sync(const std::vector<BodyGeometry>& bodies);
 
-    /// Draws these sketches in place of the earlier ones. They cannot be picked.
-    void SetSketches(const std::vector<SketchGeometry>& sketches);
+    /// Draws these sketches in place of the earlier ones. SelectionFilter::Sketches and Everything pick
+    /// them. True when a selected sketch is no longer drawn, which takes it out of the selection.
+    bool SetSketches(const std::vector<SketchGeometry>& sketches);
     /// Shades these areas, so that they can be picked with SelectionFilter::Areas. Empty takes them away.
     void SetAreas(const std::vector<AreaGeometry>& areas);
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
@@ -213,6 +218,19 @@ public:
     [[nodiscard]] SelectionInfo Pick(double x, double y, SelectionFilter filter);
     /// How far beside an edge a pick may land, in framebuffer pixels. Fingers need more than a mouse.
     void SetPickRadius(double pixels);
+    /// Everything under such a point through the whole model, the nearest first and every item once.
+    /// With Faces these are all faces that the line of sight meets, also the ones at the back, and
+    /// with Bodies every body once. At the same depth the smaller target comes first: a corner, then
+    /// an edge, then a line of a sketch, then a face.
+    [[nodiscard]] std::vector<SelectionInfo> ItemsUnder(double x, double y, SelectionFilter filter);
+    /// What a window on the screen selects, through the whole model. Without `touching`, the items that
+    /// are drawn completely inside the rectangle. With it, also the ones that the rectangle touches or
+    /// that it lies inside. FacesAndEdges and Everything give faces and edges, and Everything sketches
+    /// as well. The corners of the rectangle are in framebuffer pixels from the bottom left.
+    [[nodiscard]] std::vector<SelectionInfo> ItemsInWindow(double x0, double y0, double x1, double y1, bool touching,
+                                                           SelectionFilter filter);
+    /// Where a corner point of a body is drawn. Nothing when the item is not a corner of a body.
+    [[nodiscard]] std::optional<kernel::Vec3> VertexPoint(const SelectionInfo& item) const;
 
     void SetSelection(const SelectionInfo& selection);
     /// Adds an item to the selection, or takes it out when it is selected already. The item
@@ -227,13 +245,15 @@ public:
 
     /// Outlines the item that a click would select. False when it was outlined already.
     bool SetHover(const SelectionInfo& item);
+    [[nodiscard]] const SelectionInfo& Hover() const noexcept;
     [[nodiscard]] const SelectionInfo& Selection() const noexcept;
 
     void SetDisplayMode(DisplayMode mode);
     [[nodiscard]] DisplayMode CurrentDisplayMode() const noexcept;
 
     /// Leaves whole kinds of things out of the picture. What is set for each one of them stays as it is.
-    void SetObjectVisibility(const ObjectVisibility& kinds);
+    /// Returns true when selected sketches are no longer drawn, and so no longer selected.
+    bool SetObjectVisibility(const ObjectVisibility& kinds);
     [[nodiscard]] const ObjectVisibility& CurrentObjectVisibility() const noexcept;
 
     void SetGroundAndShadows(const GroundAndShadows& wanted);

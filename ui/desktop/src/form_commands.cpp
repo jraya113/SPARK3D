@@ -227,6 +227,7 @@ void FeatureForm::EditForm() {
         z->setValue(before.z + point.z - grabbed.z);
         dragging_ = false;
     };
+    workspace_.UpdateBodyDrags();
 
     OnRead([=](FeatureNode& f) {
         freeform::CageEdit edit;

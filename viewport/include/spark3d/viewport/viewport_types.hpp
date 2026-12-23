@@ -37,6 +37,8 @@ enum class SelectionKind {
     Face,
     Edge,
     Area, // Of a sketch. `bodyId` is the ID of the sketch, and `occtIndex` the number of the area
+    Vertex, // A corner point of a body. `occtIndex` counts the corners of the body, and `subId` is "vertex/<index>"
+    Sketch, // A finished sketch that is drawn in the 3D view. `bodyId` is the ID of its feature
 };
 
 /// A surface to draw over a body. It has a color for every triangle or for every point, or stripes.
@@ -87,6 +89,9 @@ enum class SelectionFilter {
     Bodies,
     Areas, // Those of ModelScene::SetAreas, also through the model
     AreasAndFaces,
+    Vertices,   // Corner points of bodies
+    Sketches,   // Finished sketches, by their lines
+    Everything, // The smallest target wins: a corner, then an edge, then a line of a sketch, then a face
 };
 
 /// What dragging with the left mouse button does in MouseStyle::Cad.

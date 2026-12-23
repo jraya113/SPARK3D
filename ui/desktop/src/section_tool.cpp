@@ -118,6 +118,7 @@ void SectionTool::Start(Kind kind, const std::optional<Plane3>& chosen) {
     first_.reset();
     base_.reset();
     viewport_->SetSectionView(std::nullopt); // All faces can be picked.
+    viewport_->SetWindowSelect(false);
     if (chosen) {
         TakePlane(*chosen);
     } else {
@@ -257,9 +258,12 @@ void SectionTool::Cancel() {
 }
 
 void SectionTool::Stop() {
-    running_ = false;
+    const bool wasRunning = std::exchange(running_, false);
     dragStart_.reset();
     if (viewport_) {
+        if (wasRunning) {
+            viewport_->SetWindowSelect(true);
+        }
         viewport_->SetSectionHandle(std::nullopt);
     }
     ShowTools();
