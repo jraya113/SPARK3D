@@ -1707,7 +1707,9 @@ void ModelScene::FitAll() {
 
 std::optional<kernel::BoundingBox> ModelScene::VisibleBox() const {
     std::array<double, 6> box{};
+    impl_->datums->SetCounted(false); // The planes and axes of the origin are not part of the model.
     impl_->renderer->ComputeVisiblePropBounds(box.data());
+    impl_->datums->SetCounted(true);
     if (box[0] > box[1]) {
         return std::nullopt;
     }
