@@ -1,0 +1,114 @@
+#pragma once
+
+#include "spark3d/services/pdm/vault_types.hpp"
+
+#include <QString>
+
+#include <atomic>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <nlohmann/json_fwd.hpp>
+
+class QNetworkReply;
+
+namespace spark3d::services::pdm {
+
+struct ServerAddress {
+    QString host = QStringLiteral("localhost");
+    int port = 47820;
+    /// Of the certificate that the server must show, as in Fingerprint().
+    QString fingerprint;
+};
+
+/// Reads "server", "server:port" or "[address]:port". Nothing when it is none of these.
+[[nodiscard]] std::optional<ServerAddress> ParseAddress(const QString& text);
+[[nodiscard]] QString ToText(const ServerAddress& address);
+
+/// The connection to a PDM server. Every call waits for the answer, so it belongs on a thread of its
+/// own, and must always be used from the same one. Throws VaultError.
+class VaultClient {
+public:
+    struct About {
+        std::string name;
+        std::string id;
+        std::string version; // Of the server
+    };
+    struct User {
+        std::string name;
+        Role role = Role::Viewer;
+    };
+    /// How much of a transfer is done.
+    using Progress = std::function<void(std::int64_t done, std::int64_t all)>;
+
+    explicit VaultClient(ServerAddress address);
+    ~VaultClient();
+    VaultClient(const VaultClient&) = delete;
+    VaultClient& operator=(const VaultClient&) = delete;
+
+    /// The fingerprint that a server shows, for the user to compare. Sends nothing to it.
+    [[nodiscard]] static QString AskFingerprint(const ServerAddress& address);
+
+    About Connect();
+    User SignIn(const std::string& name, const std::string& password);
+    void SignOut();
+    [[nodiscard]] const User& Me() const noexcept { return user_; }
+    [[nodiscard]] const ServerAddress& Address() const noexcept { return address_; }
+
+    std::vector<FolderInfo> Folders();
+    std::vector<FileInfo> FilesIn(Id folder);
+    std::vector<FileInfo> Files(const std::vector<Id>& files);
+    std::vector<FileInfo> FilesAt(const std::vector<std::string>& paths);
+    std::vector<FileInfo> Search(const std::string& text);
+    std::vector<FileInfo> CheckedOutFiles();
+    std::vector<FileInfo> DeletedFiles();
+    FileDetails Details(Id file);
+    Id LastChange();
+    std::vector<FetchItem> FetchList(const std::vector<Id>& files, int version = 0);
+
+    Id AddFolder(Id parent, const std::string& name);
+    void RenameFolder(Id folder, const std::string& name);
+    void DeleteFolder(Id folder);
+    void RenameFile(Id file, const std::string& name);
+    void MoveFile(Id file, Id folder);
+    void DeleteFiles(const std::vector<Id>& files);
+    void RestoreFile(Id file);
+
+    void CheckOut(const std::vector<Id>& files, const std::string& computer);
+    void UndoCheckOut(const std::vector<Id>& files);
+    std::vector<Id> CommitFiles(const Commit& commit);
+    void RollBack(Id file, int version, const std::string& comment);
+    void SetState(const std::vector<Id>& files, State state, const std::string& comment);
+    void Revise(const std::vector<Id>& files, const std::string& comment);
+
+    std::vector<UserInfo> Users();
+    void AddUser(const UserInfo& user, const std::string& password);
+    void ChangeUser(const UserInfo& user);
+    void SetPassword(const std::string& name, const std::string& old, const std::string& password);
+    void StopServer();
+
+    /// Which of these contents the server does not have yet.
+    std::vector<std::string> Missing(const std::vector<std::string>& contents);
+    void Upload(const std::filesystem::path& file, const std::string& hash, const Progress& progress = {});
+    /// Writes the contents to `file`, and leaves nothing there when they do not arrive whole.
+    void Download(const std::string& hash, const std::filesystem::path& file, const Progress& progress = {});
+
+    /// Ends the call that is waiting, from any thread.
+    void Cancel() noexcept { cancelled_ = true; }
+    /// Allows calls again after Cancel.
+    void Resume() noexcept { cancelled_ = false; }
+
+private:
+    nlohmann::json Call(const char* command, const nlohmann::json& request);
+    void Wait(QNetworkReply& reply);
+    void Check(QNetworkReply& reply, const std::string& body);
+
+    struct Network;
+    ServerAddress address_;
+    std::unique_ptr<Network> network_;
+    std::string token_;
+    User user_;
+    std::atomic<bool> cancelled_{false};
+};
+
+} // namespace spark3d::services::pdm

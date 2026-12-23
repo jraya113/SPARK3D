@@ -20,6 +20,7 @@ class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
 class QPushButton;
+class QScrollArea;
 class QVBoxLayout;
 
 namespace spark3d::document {
@@ -40,6 +41,20 @@ struct FinLoad {
 
 /// The angle between the fin and the air that this load is for, in degrees.
 inline constexpr double kFinLoadAngle = 5.0;
+
+/// The wind for a study of the air around a rocket.
+struct RocketWind {
+    std::string rocketId; ///< Its nose cone feature
+    std::string name;
+    std::string noseBodyId;
+    double speed = 0.0;     ///< In m/s
+    double density = 0.0;   ///< Of the air at the launch site, in kg/m3
+    double viscosity = 0.0; ///< In Pa s
+    double drag = 0.0;      ///< By the quick estimate, in newton
+};
+
+/// Faster air is squeezed together, which such a study leaves out.
+inline constexpr double kFastestStudyWind = 80.0;
 
 /// Stability and expected flight of the document's rocket, kept up to date while it is designed.
 /// Also holds the motor and the launch site, which are saved with the document.
@@ -63,8 +78,15 @@ public:
     /// The load on a set of fins. Asks which one when there are several. Nothing when the user
     /// cancels, or without fins or a flight.
     [[nodiscard]] std::optional<FinLoad> ChooseFin();
+    /// The wind at its highest speed, but no more than `kFastestStudyWind`. Nothing while the rocket
+    /// has a problem.
+    [[nodiscard]] std::optional<RocketWind> StudyWind() const;
     /// Opens the window that flies the rocket many times.
     void ShowLandingMap();
+
+    /// Shows everything in a command panel until the user closes it, as the tablet needs it. What
+    /// belongs to the desktop is left out: playing a flight and preparing a study.
+    void RunInCommandPanel();
 
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     /// The last flight, as long as nothing has changed since.
@@ -81,11 +103,13 @@ signals:
     void SetupChanged();
     void PlayRequested();
     void StrengthRequested();
+    void AirflowRequested();
     /// The last flight no longer belongs to the rocket.
     void FlightOutdated();
 
 private:
     void ChooseMotor();
+    void LookUpMotorOnline();
     void TakeMotor(std::optional<rocketry::Motor> motor);
     [[nodiscard]] std::vector<std::string> BodiesOf(const std::function<bool(std::size_t)>& wanted) const;
     /// Nothing while the document has no rocket.
@@ -137,6 +161,7 @@ private:
     QPushButton* play_ = nullptr;
     QPushButton* map_ = nullptr;
     QPushButton* strength_ = nullptr;
+    QPushButton* airflow_ = nullptr;
     QLabel* flown_ = nullptr;
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     std::optional<rocketry::RocketFlight> flight_;
@@ -145,6 +170,8 @@ private:
     QLabel* notes_ = nullptr;
     QLabel* stagesLabel_ = nullptr;
     std::map<std::string, QLabel*> values_;
+    QScrollArea* scroll_ = nullptr;
+    bool inCommandPanel_ = false;
 };
 
 } // namespace spark3d::ui::desktop

@@ -124,7 +124,7 @@ shell::HostSheetState DesktopWorkspace::SheetState() const {
 void DesktopWorkspace::OnSheet(shell::SheetAction action) {
     ParameterDialog::RunCommand(this, [this, action]() {
         if (action == shell::SheetAction::Open) {
-            OnNewDrawing();
+            OpenDrawing();
             return;
         }
         if (!drawingShown_) {

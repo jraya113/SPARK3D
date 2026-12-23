@@ -48,6 +48,8 @@ struct FlatPattern {
     std::vector<FlatBend> bends;
     double lengthMm = 0.0; // Along X
     double widthMm = 0.0;  // Along Y
+    /// Where the flat sheet lies in the model when the face that the unfolding begins with stays in place.
+    kernel::Plane3 place{};
     double thicknessMm = 0.0;
     double areaMm2 = 0.0;
 };

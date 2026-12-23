@@ -435,7 +435,11 @@ double TextWidth(std::string_view text, double height, bool bold) {
 }
 
 double MainScale(const Sheet& sheet) {
-    return sheet.views.empty() ? 1.0 : sheet.views.front().scale;
+    if (sheet.views.empty()) { // A sheet for a cable has none.
+        const auto cable = std::find_if(sheet.tables.begin(), sheet.tables.end(), [](const Table& t) { return t.kind == TableKind::Harness; });
+        return cable == sheet.tables.end() ? 1.0 : cable->scale;
+    }
+    return sheet.views.front().scale;
 }
 
 SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& model, const DocumentInfo& info) {

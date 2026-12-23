@@ -23,6 +23,9 @@ struct ResultStep {
     double value = 0.0; // Frequency in Hz, or the factor by which the loads can grow
     std::vector<kernel::Vec3> displacement; // mm. Vibration and buckling have no real size
     std::vector<Stress> stress;
+    // Of a printed part: how much of the strength is used along the layers and between them. 1 breaks
+    std::vector<double> use;
+    std::vector<double> layerUse;
     std::vector<kernel::Vec3> force;        // N, at the nodes
     std::vector<double> temperature;        // Celsius
     std::vector<kernel::Vec3> heatFlux;     // W/m2
@@ -44,7 +47,8 @@ enum class Quantity {
     DisplacementX,
     DisplacementY,
     DisplacementZ,
-    Safety, // Yield strength divided by the von Mises stress, at most kMaxSafety
+    Safety,    // Yield strength divided by the von Mises stress, at most kMaxSafety
+    LayerLoad, // Of a printed part: how much of the strength between the layers is used
     Temperature,
     HeatFlux,
     FlowSpeed,
@@ -67,18 +71,28 @@ struct SpotTemperature {
     double celsius = 0.0; // The highest in the spot
 };
 
+/// What happens to a part on the print bed.
+struct WarpResult {
+    double lift = 0.0;          // mm, by how much the side that was on the bed is not flat
+    double strongestPull = 0.0; // MPa, with which the part pulls on the bed. At most the grip of the bed
+    double loose = 0.0;         // The share of that side that comes off the bed during the print
+};
+
 struct StudyResult {
     Study study; // As it was when it was solved
     meshing::VolumeMesh mesh;
     std::vector<ResultStep> steps;
     std::vector<Reaction> reactions;
     std::vector<SpotTemperature> spots; // In the order of the loads
+    std::vector<InfillLoad> infill;     // Of a printed part with infill, in a stress study
     kernel::Vec3 appliedForce;
     double massKg = 0.0;
     double seconds = 0.0;
     std::vector<std::string> warnings;
     /// Flow studies only. They have one step without values, and `mesh` is empty.
     std::optional<FlowResult> flow;
+    /// Warping studies only. Their first step is the finished part, and the second one still has it on the bed.
+    std::optional<WarpResult> warp;
 };
 
 /// What the results of this step can show, the most useful one first.

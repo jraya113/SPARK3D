@@ -1,4 +1,5 @@
 #include "drawing_canvas.hpp"
+#include "openrocket_test_design.hpp"
 #include "render_canvas.hpp"
 #include "render_page.hpp"
 #include "spark3d/document/length_unit.hpp"
@@ -21,15 +22,18 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMessageBox>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QQuickWindow>
+#include <QScrollArea>
 #include <QSettings>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -765,6 +769,77 @@ TEST_F(TabletControlsTest, MenuRunsADesktopCommand) {
     Click("Sweep");
     EXPECT_TRUE(sawDialog);
     EXPECT_EQ(session_.ListBodies().size(), 2u) << Toast();
+}
+
+TEST_F(TabletControlsTest, OpensAnOpenRocketDesignAndFliesIt) {
+    QTemporaryDir folder;
+    const auto write = [&folder](const QString& name, const QByteArray& text) {
+        QFile file(folder.filePath(name));
+        EXPECT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write(text);
+        return file.fileName();
+    };
+    const auto pick = [](const QString& path) {
+        QTimer::singleShot(0, [path]() {
+            auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(dialog, nullptr);
+            dialog->selectFile(path);
+            static_cast<QDialog*>(dialog)->accept();
+        });
+    };
+    ASSERT_TRUE(desktop_->OpenFile(write("design.ork", QByteArray::fromStdString(std::string(test::kOpenRocketDesign)))));
+    delete desktop_->findChild<QMessageBox*>("rocketDifferences");
+    QTest::qWait(50);
+
+    const auto shown = [this](const char* name) {
+        const auto* label = workspace_->findChild<QLabel*>(QLatin1String(name));
+        return label ? label->text() : QString();
+    };
+    const QString motor = write("one.eng", "; made for this test\nT10 18 70 3-5-7 0.012 0.024 Test\n 0.1 14\n 0.5 6\n 1.8 5\n 1.9 0\n");
+    bool closed = false;
+    for (int opening = 0; opening < 2; ++opening) { // The panel gives its content back each time.
+        closed = false;
+        QTimer watch; // A busy computer can take long to show the panel.
+        QObject::connect(&watch, &QTimer::timeout, workspace_.get(), [&]() {
+            auto* panel = workspace_->findChild<QDialog*>("commandPanel");
+            if (!panel || !panel->isVisible()) {
+                return;
+            }
+            watch.stop();
+            const auto* height = panel->findChild<QLabel*>("rocketHeight");
+            ASSERT_NE(height, nullptr);
+            EXPECT_TRUE(height->isVisibleTo(panel));
+            if (opening == 0) {
+                pick(motor);
+                panel->findChild<QPushButton*>("readMotorButton")->click();
+            }
+            EXPECT_GT(shown("rocketHeight").section(' ', 0, 0).toDouble(), 5.0) << shown("rocketNotes").toStdString();
+            const auto* remove = panel->findChild<QPushButton*>("removeMotorButton");
+            const auto* scroll = panel->findChild<QScrollArea*>("panelScroll");
+            EXPECT_LE(remove->mapTo(scroll, QPoint(remove->width(), 0)).x(), scroll->viewport()->width()); // Not cut off
+            for (const char* name : {"finStrengthButton", "rocketAirflowButton", "playRocketButton", "cancelButton"}) {
+                EXPECT_FALSE(panel->findChild<QPushButton*>(name)->isVisibleTo(panel)) << name;
+            }
+            auto* fly = panel->findChild<QPushButton*>("flyRocketButton");
+            if (fly->isVisibleTo(panel)) { // Not in a build without the flight engine
+                fly->click();
+                EXPECT_TRUE(shown("rocketFlown").contains("Highest point")) << shown("rocketFlown").toStdString();
+                EXPECT_FALSE(panel->findChild<QPushButton*>("playRocketButton")->isVisibleTo(panel));
+            }
+            closed = true;
+            panel->accept();
+        });
+        Click("More");
+        EXPECT_TRUE(Shows("Rocket Flight"));
+        Click("More"); // Closes it again; the entry may lie below the edge of the list.
+        watch.start(50);
+        Bridge()->run("rocketFlightButton");
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return closed; }, 30000));
+        QTest::qWait(250); // Until the panel has given its content back
+    }
+    EXPECT_NE(desktop_->findChild<QLabel*>("rocketHeight"), nullptr);
+    EXPECT_FALSE(desktop_->findChild<QPushButton*>("finStrengthButton")->isHidden());
+    EXPECT_TRUE(desktop_->IsModified()); // The motor belongs to the document.
 }
 
 TEST_F(TabletControlsTest, FindsTheFeaturesOfAnImport) {

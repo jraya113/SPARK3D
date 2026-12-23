@@ -51,6 +51,10 @@ public:
     /// rockets on the axis, without their effect on each other.
     [[nodiscard]] NormalForce Normal(double mach, double tilt = 0.0) const;
 
+    /// The same for each body piece and each set of fins at a small tilt, from the front of the body
+    /// on. Fins that point unevenly count with their mean.
+    [[nodiscard]] std::vector<NormalForce> NormalParts(double mach) const;
+
     /// How strongly the air resists turning about a point `around` from the nose tip, in square
     /// meters. A rocket that turns at `rate` (radians per second) in air that passes at `speed`
     /// feels the moment -q * ReferenceArea() * TurnDamping() * rate / speed. Fins that

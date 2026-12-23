@@ -22,6 +22,13 @@ public:
         constexpr int kDefaultPixels = 24;
         const int wanted = std::max(requestedSize.width(), requestedSize.height());
         const int pixels = wanted > 0 ? wanted : kDefaultPixels;
+        if (id == QLatin1String("logo")) {
+            const QImage logo = icons::RenderLogo(requestedSize.height() > 0 ? requestedSize.height() : 64);
+            if (size) {
+                *size = logo.size();
+            }
+            return logo;
+        }
         QImage image = icons::RenderIcon(id.section(QLatin1Char('/'), 1),
                                          icons::ThemeFromName(id.section(QLatin1Char('/'), 0, 0)), pixels);
         if (image.isNull()) {

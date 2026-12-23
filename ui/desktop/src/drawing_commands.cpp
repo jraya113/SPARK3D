@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
+#include "harness_sheets.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "sheet_painter.hpp"
@@ -207,7 +208,7 @@ void DesktopWorkspace::PlaceDrawingCanvas() {
 }
 
 void DesktopWorkspace::LeaveDrawing() {
-    if (drawingShown_ || renderShown_) {
+    if (drawingShown_ || renderShown_ || pdmShown_) {
         SelectRibbonTabByName(tr("3D Model"));
     }
 }
@@ -280,6 +281,7 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     }
     info.density = activeMaterialDensityKgM3_;
     info.unit = document::MillimetersIn(Unit());
+    info.harnesses = HarnessSheetsOf(session_);
     return info;
 }
 
@@ -424,6 +426,8 @@ void DesktopWorkspace::OnEditDrawingItem(int id) {
         } else if (const auto* table = drawing::FindTable(sheet, id)) {
             if (table->kind == drawing::TableKind::Revisions) {
                 OnRevisionTable();
+            } else if (table->kind == drawing::TableKind::Harness) {
+                EditHarnessScale(id);
             } else {
                 emit StatusMessage(tr("This table follows the model. Drag it to move it."));
             }
@@ -644,6 +648,80 @@ void DesktopWorkspace::OnWeldTable() {
         return;
     }
     AddModelTable(drawing::TableKind::Welds, tr("Weld Table"));
+}
+
+void DesktopWorkspace::OnHarnessSheet() {
+    const auto info = DrawingInfo();
+    if (info.harnesses.empty()) {
+        Refuse(tr("The model has no cable. Make one with Design > Harness first."));
+        return;
+    }
+    ribbon_->setCurrentIndex(drawingTabIndex_);
+    ShowDrawing(true);
+    ParameterDialog panel(tr("Harness Drawing"), this);
+    QStringList names;
+    for (const auto& harness : info.harnesses) {
+        names << QString::fromStdString(harness.name);
+    }
+    auto* cable = panel.AddChoice(QStringLiteral("harness"), tr("Cable:"), names);
+    auto* board = panel.AddCheck(QStringLiteral("board"), tr("Cable laid flat"), true);
+    auto* wires = panel.AddCheck(QStringLiteral("wires"), tr("Wire list"), true);
+    auto* pins = panel.AddCheck(QStringLiteral("pins"), tr("Connector table"), true);
+    auto* scale = AddScale(panel, tr("Automatic"));
+    const auto chosen = [&]() -> const drawing::HarnessSheet& { return info.harnesses[static_cast<std::size_t>(std::max(0, cable->currentIndex()))]; };
+    std::vector<int> added;
+    const auto change = [&](Drawing& drawing, Sheet& sheet) {
+        std::vector<drawing::TableKind> kinds;
+        if (board->isChecked()) {
+            kinds.push_back(drawing::TableKind::Harness);
+        }
+        if (wires->isChecked()) {
+            kinds.push_back(drawing::TableKind::HarnessWires);
+        }
+        if (pins->isChecked()) {
+            kinds.push_back(drawing::TableKind::HarnessPins);
+        }
+        added = drawing::PlaceHarness(drawing, sheet, info, chosen().id, kinds, ScaleOf(scale).value_or(0.0));
+    };
+    const auto update = [&]() {
+        panel.SetShown(cable, names.size() > 1);
+        panel.SetShown(scale, board->isChecked());
+        panel.SetMessage(board->isChecked() && !chosen().problem.empty() ? QString::fromStdString(chosen().problem) + QLatin1Char('.') : QString());
+        Drawing preview = drawing_.Get();
+        change(preview, preview.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())]);
+        drawingCanvas_->SetPreview(std::move(preview));
+    };
+    panel.SetCheck([&]() {
+        if (!board->isChecked() && !wires->isChecked() && !pins->isChecked()) {
+            return tr("Choose at least one part of the drawing.");
+        }
+        return board->isChecked() && !ScaleOf(scale) && scale->currentText() != scale->itemText(0) ? ScaleHelp() : QString();
+    });
+    connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
+    update();
+    const bool accepted = panel.Run();
+    drawingCanvas_->SetPreview(std::nullopt);
+    if (accepted) {
+        drawingCanvas_->Edit(tr("Harness Drawing"), change);
+        if (!added.empty()) {
+            drawingCanvas_->SelectItem(added.front());
+        }
+        emit StatusMessage(tr("The drawing follows the cable. Drag its parts to move them."));
+    }
+}
+
+void DesktopWorkspace::EditHarnessScale(int id) {
+    ParameterDialog panel(tr("Harness Drawing"), this);
+    auto* scale = AddScale(panel, QString());
+    scale->setCurrentText(QString::fromStdString(drawing::ScaleText(drawing::FindTable(drawingCanvas_->CurrentSheet(), id)->scale)));
+    panel.SetCheck([&]() { return ScaleOf(scale) ? QString() : ScaleHelp(); });
+    if (panel.Run()) {
+        drawingCanvas_->Edit(tr("Harness Drawing"), [&](Drawing&, Sheet& sheet) {
+            if (auto* table = drawing::FindTable(sheet, id)) {
+                table->scale = ScaleOf(scale).value_or(table->scale);
+            }
+        });
+    }
 }
 
 void DesktopWorkspace::AddModelTable(drawing::TableKind kind, const QString& title) {

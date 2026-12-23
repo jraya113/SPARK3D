@@ -28,7 +28,7 @@ You can also use SPARK3D without installing it: unpack the whole zip file into a
 
 **On an iPad:** it needs iPadOS 17 or newer. The app file is not signed, so a program such as Sideloadly has to sign it with your Apple account while it installs the app. With a free account, this has to be repeated every 7 days.
 
-On a computer, SPARK3D opens with a sample block of 100 × 60 × 40 mm that you can practice on. It is not counted as unsaved work.
+SPARK3D opens with an empty part. To practice, add a block with **Box** in the **3D Model** tab.
 
 ### Make your first part {#first-part}
 
@@ -53,7 +53,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ## The window {#window}
 
-![The desktop window with the sample block: ribbon at the top, model browser at the left, 3D view in the center, and the view cube with the navigation buttons at the right.](images/desktop-window.png)
+![The desktop window with a block: ribbon at the top, model browser at the left, 3D view in the center, and the view cube with the navigation buttons at the right.](images/desktop-window.png)
 
 | Area | What it is for |
 | --- | --- |
@@ -88,6 +88,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists |
 | [Render](#render) | Make photorealistic pictures |
 | [Presentation](#presentation) | Make assembly instructions and videos |
+| [PDM](#pdm) | Keep every version of your models in a vault, alone or with a team |
 
 The **File** button opens, saves, imports and exports. See [Files](#files).
 
@@ -353,9 +354,29 @@ The most useful ones are also under [Keyboard shortcuts](#shortcuts).
 
 #### SpaceMouse {#spaceMouseButton icon=spacemouse}
 
-Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each axis, and whether it may turn the view.
+Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each movement, what zooms, and its buttons.
 
-On Windows, a SpaceMouse turns, pans and zooms the view while SPARK3D is the active window. The dialog also lists what each button does. The settings return to their defaults when you restart SPARK3D.
+On Windows, a SpaceMouse moves the view while SPARK3D is the active window. The model follows the cap as if you held it in your hand:
+
+- Push the cap right or left, or pull it up and press it down, to move the model the same way.
+- Push the cap away from you to zoom out, and pull it towards you to zoom in.
+- Tilt or twist the cap to turn the model the same way. It turns around its middle while you can see all of it, and otherwise around what is in the middle of the view.
+
+On a drawing sheet, the cap moves and zooms the sheet.
+
+The windows are laid out like those of 3Dconnexion. The picture of the cap moves with yours. Changes work at once, and SPARK3D remembers them when you select **Close**.
+
+- **Speed** sets how fast everything moves.
+- **Advanced Settings** turns moving and rotation on or off, chooses what zooms, and has a speed for each of the six movements. If a movement goes the wrong way, select **Reverse** beside it. **Dominant** follows only the strongest movement at a time. In **Fly Mode** the cap moves the camera instead of the model.
+- **Buttons** chooses the command of each button. Select a command, then type a part of the name of another one.
+
+**Test Device** opens a window to check the SpaceMouse:
+
+- A picture of the cap moves the way you move yours, and a part beside it moves with your settings.
+- A bar for each movement shows its strength, and the lowest and highest value it has reached. A good device gets near -350 and 350.
+- Each button lights up while you press it, and keeps a colored frame afterwards.
+
+While this window is open, the SpaceMouse does not move your model and its buttons run no commands. **Start Again** clears the results.
 
 ## Sketching {#sketching}
 
@@ -371,12 +392,14 @@ When the window is not wide enough, the constraints and Construct are in the **C
 
 ### Start and finish a sketch {#sketch-start}
 
-#### Start 2D Sketch {#startSketchButton sketchTabStartButton mini.sketch.on_face sketch.on_face tablet.sketch sketch:0 sketch:1 sketch:2 icon=sketch}
+#### Start 2D Sketch {#startSketchButton sketchTabStartButton sheetSketchButton mini.sketch.on_face sketch.on_face tablet.sketch sketch:0 sketch:1 sketch:2 icon=sketch}
 
 Opens a flat drawing on a face or on a plane, and turns the view to look straight at it. Other commands turn it into a solid.
 
-- **On a face:** select a flat face first.
-- **On a plane:** select nothing, start the command, and choose the YZ, XZ or XY plane or one of your work planes.
+- **Select first:** click a flat face of the part, a plane in the 3D view, or a plane in the model browser. Then start the command. The sketch opens there.
+- **Start first:** with nothing selected, all planes appear in the 3D view. Click a flat face or a plane, there or in the model browser. **Esc** cancels.
+
+You can also right-click a plane in the model browser and choose **New Sketch**.
 
 #### Edit Sketch {#tablet.edit_sketch icon=edit-sketch}
 
@@ -386,15 +409,32 @@ In Desktop mode, double-click the sketch in the model browser. A sketch that a s
 
 #### Finish Sketch {#sketch.finish icon=finish-sketch}
 
-Keeps the sketch and goes back to the model. The view turns back to where it was, unless you turned it while the sketch was open.
+Keeps the sketch and goes back to the tab that you started it from, such as Sheet Metal.
 
-**Esc** first stops the tool, then clears the selection, and then finishes the sketch.
+The view turns back to where it was, unless you turned it while the sketch was open.
+
+**Esc** stops the tool and then clears the selection. It does not finish the sketch.
 
 #### Cancel Sketch {#sketch.cancel icon=cancel-sketch}
 
 Closes the sketch without keeping your changes to it.
 
+### Origin planes and axes {#origin}
+
+Every part has the X axis (red), the Y axis (green), the Z axis (blue), the YZ, XZ and XY planes, and the center point where they meet. They are listed in the model browser under **Origin**. Work planes are in the list of features.
+
+- **Show or hide one:** right-click it and choose **Visibility**. Hidden ones have a gray name.
+- **Show or hide several:** right-click **Origin** and choose **Show Planes**, **Hide Planes**, **Show All** or **Hide All**.
+
+At first the axes, the center point and work planes are visible, and the three origin planes are hidden. The choice is saved with the document. Selecting a hidden one shows it until you select something else.
+
 ### Draw {#sketch-draw}
+
+In Desktop mode, one button holds all kinds of a shape. Its picture draws the kind you used last. Click the name below it to choose another one.
+
+**Type exact sizes:** while you draw, the sizes show beside the pointer. Type a number or a formula for the marked size, press **Tab** for the next one, and press **Enter** or click. Each size you typed becomes a dimension of the sketch. Before the first click, the sizes are X and Y, the distances from the center point.
+
+**Snap to places:** the pointer snaps to points, to the middle of lines, to curves, to the axes and to the center point. What you draw there stays attached.
 
 #### Line {#sketch.line icon=line}
 
@@ -402,17 +442,7 @@ Draws straight lines. Click the start, then each next corner.
 
 Press **Esc** to stop. Lines that are nearly level or upright snap straight.
 
-#### Circle {#sketch.circle icon=circle}
-
-Draws a circle. Click the center, then a point on the circle.
-
-#### Arc {#sketch.arc icon=arc}
-
-Draws an arc around a center. Click the center, the start and the end.
-
-#### Rect {#sketch.rect icon=rectangle}
-
-Draws a rectangle. Click two opposite corners.
+**Draw an arc without leaving the tool:** press the mouse button on the end of a line and drag. Drag along the line for an arc that continues it smoothly, or to the side for one that leaves at a right angle. Let go where the arc ends. Lines go on from there.
 
 #### Spline {#sketch.spline icon=spline}
 
@@ -420,21 +450,99 @@ Draws a smooth curve through the points you click. Double-click the last point.
 
 Click the first point again to close the curve.
 
-#### 3-Point Arc {#sketch.arc3 icon=arc-3-point}
+#### Control Point Spline {#sketch.spline_control icon=spline-control}
 
-Draws an arc through three points. Click the start, the end, and a point between them.
+Draws a smooth curve that the points you click pull towards them. Double-click the last point.
+
+The curve starts at the first point and ends at the last one. A dotted line joins the points while the sketch is open. Drag a point to change the form.
+
+#### Equation Curve {#sketch.equation icon=equation-curve}
+
+Draws a curve from formulas. Double-click the curve to change them.
+
+Choose how the curve is given:
+
+- **x(t) and y(t):** the place for each value of t, in mm.
+- **Radius and angle:** the distance from the center point in mm and the angle in degrees, for spirals and cams.
+- **y(x):** the height for each x.
+
+Then enter where t or x starts and ends. The formulas may use the parameters of the part, and the curve follows when a parameter changes. **sin** and **cos** take radians, so a full turn is 2 * pi.
+
+The curve stays where its formulas put it. A copy of it is a normal spline that can be moved.
+
+#### Center Point Circle {#sketch.circle icon=circle}
+
+Draws a circle. Click the center, then a point on the circle.
+
+#### Two Point Circle {#sketch.circle_two_point icon=circle-two-point}
+
+Draws a circle between two points. Click both ends of its diameter.
+
+#### Three Point Circle {#sketch.circle_three_point icon=circle-three-point}
+
+Draws the circle that goes through the three points you click.
+
+#### Tangent Circle {#sketch.circle_tangent icon=circle-tangent}
+
+Draws a circle that touches three lines. Click the lines.
 
 #### Ellipse {#sketch.ellipse icon=ellipse}
 
 Draws an ellipse. Click the center, the end of one axis, and a point for the other width.
 
-#### Polygon {#sketch.polygon icon=polygon}
+#### Three Point Arc {#sketch.arc3 icon=arc-3-point}
 
-Draws a shape with equal sides. Type the number of sides, then click the center and a corner.
+Draws an arc through three points. Click the start, the end, and a point between them.
 
-#### Slot {#sketch.slot icon=slot}
+#### Tangent Arc {#sketch.arc_tangent icon=arc-tangent}
+
+Continues a line or an arc smoothly. Click its end, then where the new arc ends.
+
+#### Center Point Arc {#sketch.arc icon=arc}
+
+Draws an arc around a center. Click the center, the start and the end.
+
+#### Two Point Rectangle {#sketch.rect icon=rectangle}
+
+Draws a rectangle. Click two opposite corners.
+
+#### Three Point Rectangle {#sketch.rect_three_point icon=rectangle-three-point}
+
+Draws a rectangle at any angle. Click both ends of one side, then a point on the opposite side.
+
+#### Two Point Center Rectangle {#sketch.rect_center icon=rectangle-center}
+
+Draws a rectangle around its center. Click the center, then a corner.
+
+#### Three Point Center Rectangle {#sketch.rect_center_three_point icon=rectangle-center-three-point}
+
+Draws a rectangle around its center at any angle. Click the center, the middle of one side, then a point on the side next to it.
+
+#### Center to Center Slot {#sketch.slot icon=slot}
 
 Draws a long hole with round ends. Click the centers of both ends, then a point on the side.
+
+#### Overall Slot {#sketch.slot_overall icon=slot-overall}
+
+Draws a slot by its full length. Click both outer ends, then a point on the side.
+
+#### Center Point Slot {#sketch.slot_center icon=slot-center}
+
+Draws a slot around its middle. Click the middle, the center of one end, then a point on the side.
+
+#### Three Point Arc Slot {#sketch.slot_arc_three_point icon=slot-arc-three-point}
+
+Draws a bent slot along an arc. Click the centers of both ends, a point on the arc between them, then a point on the side.
+
+#### Center Point Arc Slot {#sketch.slot_arc_center icon=slot-arc-center}
+
+Draws a bent slot around a center. Click the center of the arc, the centers of both ends, then a point on the side.
+
+#### Polygon {#sketch.polygon icon=polygon}
+
+Draws a shape with 3 to 120 equal sides. Type the number of sides, then click the center and a corner.
+
+Choose **circumscribed** to click the middle of a side instead of a corner.
 
 #### Point {#sketch.point icon=sketch-point}
 
@@ -450,13 +558,35 @@ Double-click the text to change it. Use [Emboss](#embossButton) to raise or engr
 
 #### Project Geometry {#sketch.project icon=project-edge}
 
-Uses an edge of the model in the sketch. The edges that you can click turn grey.
+Uses an edge of the model, an axis or the center point in the sketch. The edges that you can click turn grey.
 
 The sketch follows when that edge changes.
 
-#### Construct {#sketch.construction icon=construction-line}
+#### Insert Picture {#sketch.insert_picture icon=insert-picture}
+
+Puts a photo or a scan under the sketch, so that you can trace it. Choose the file, then its width and place.
+
+The picture stands on a construction line, its lower edge. Drag that line to move or turn the picture. To set its exact width, give that line a size with [Dimension](#sketch.dimension). Double-click the lower edge to change how strongly the picture shows. Delete the line to remove the picture.
+
+The picture is saved in the document, without the place and camera details that photos often hold. It shows only while the sketch is open.
+
+#### Insert Drawing {#sketch.insert_drawing icon=insert-drawing}
+
+Adds the lines and curves of a DXF or SVG file to the sketch. Choose the file, its units, the layers and the place.
+
+Ends that meet are joined, so closed outlines can be extruded straight away. Lines, polylines, circles, arcs, ellipses, splines and points are read. Text, dimensions and hatches are left out, and a message says how many.
+
+A drawing with more than 800 circles and arcs is fixed in place, because it is too large to move.
+
+#### Construction {#sketch.construction icon=construction-line}
 
 Turns the selected curves into dashed helper lines, or draws new ones that way. Helper lines are not part of the profile.
+
+#### Centerline {#sketch.centerline icon=centerline}
+
+Turns the selected lines into centerlines, or draws new ones that way.
+
+A centerline is not part of the profile, and [Revolve](#revolveButton) uses it as the axis.
 
 ### Change a sketch {#sketch-change}
 
@@ -528,55 +658,99 @@ Removes the selected curves, points or constraints from the sketch.
 
 In Desktop mode, press **Delete**.
 
+#### Slice Graphics {#sketch.slice icon=sketch-slice}
+
+Leaves out the part of the model that lies in front of the sketch, so that you can see into it. Press **F7**, and again to show it.
+
+Only the view changes, not the model. Finishing the sketch shows everything again.
+
+#### Show Open Ends {#sketch.open_ends icon=open-ends}
+
+Puts a red ring around every place where the outline is not closed. Click it again to take the rings away.
+
+An outline must be closed before it can become a solid. A ring goes away as soon as the end meets another curve.
+
 ### Sizes and constraints {#sketch-constrain}
 
-Constraints keep a relation true while you change the sketch. Select the items first, then click the constraint.
+Constraints keep a relation true while you change the sketch. In Desktop mode, click the constraint and then the items, or select the items first. After the first way, the constraint stays on for the next items until you press **Esc**. In Tablet mode, select the items first.
 
-The status bar shows **Sketch DOF**, the number of ways the sketch can still move. Curves are blue while something can move and dark when everything is fixed. You can extrude a sketch either way. To fix a sketch in place, attach it to projected edges, because points do not lock to the origin.
+The status bar shows **Sketch DOF**, the number of ways the sketch can still move. Curves are blue while something can move and dark when everything is fixed. You can extrude a sketch either way. To hold a sketch in place, attach it to the center point, the axes or projected edges, or use [Fix](#sketch.fix).
 
 #### Dimension {#sketch.dimension icon=dimension}
 
-Sets the size of the selection. Select what to measure, then type the size.
+Sets a size. Click what to measure, click where the size goes, type it and press **Enter**.
 
-You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
+In Tablet mode, select what to measure first. To measure between two things, click both first. **Esc** keeps the size as it is.
+
+For a slanted line or two points, the place you click decides what is measured: above or below gives the width, beside gives the height, and elsewhere gives the straight length. Drag a size to move it.
+
+You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. A circle gets its diameter and an arc its radius. From a [centerline](#sketch.centerline), the size is the diameter of the turned part. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
+
+#### Driven Dimension {#sketch.driven icon=driven-dimension}
+
+Makes the selected dimensions only show a size, in brackets, or adds new ones that way. They follow the sketch and do not hold it.
+
+A dimension becomes driven by itself when the other constraints already set its size.
+
+#### Show Constraints {#sketch.show_constraints icon=constraints-show}
+
+Shows the small signs of the constraints in the sketch. Press **F8**.
+
+Click a sign and press **Delete** to remove its constraint.
+
+#### Hide Constraints {#sketch.hide_constraints icon=constraints-hide}
+
+Hides the signs of the constraints, so that a full sketch is easier to read. Press **F9**. The constraints still hold.
 
 #### Coincident {#sketch.coincident icon=coincident}
 
-Joins two points, or puts a point on a curve. Select both first.
+Joins two points, or puts a point on a curve.
 
-#### Parallel {#sketch.parallel icon=parallel}
+#### Collinear {#sketch.collinear icon=collinear}
 
-Makes two lines run in the same direction. Select both lines first.
-
-#### Perpendicular {#sketch.perp icon=perpendicular}
-
-Makes two lines meet at a right angle. Select both lines first.
-
-#### Tangent {#sketch.tangent icon=tangent}
-
-Makes a circle or arc touch a line or another circle or arc smoothly. Select both first.
+Puts two or more lines on one straight line.
 
 #### Concentric {#sketch.concentric icon=concentric}
 
-Gives two circles or arcs the same center. Select both first.
+Gives two circles or arcs the same center.
 
-#### Equal {#sketch.equal icon=equal}
+#### Fix {#sketch.fix icon=fix-point}
 
-Gives two lines the same length, or two circles or arcs the same radius. Select both first.
+Keeps a point or curve where it is.
+
+#### Parallel {#sketch.parallel icon=parallel}
+
+Makes two lines run in the same direction.
+
+#### Perpendicular {#sketch.perp icon=perpendicular}
+
+Makes two lines meet at a right angle.
 
 #### Horizontal {#sketch.horiz icon=horizontal}
 
-Makes lines level, or puts two points at the same height. Select one or more lines, or two points.
+Makes a line level, or puts two points at the same height.
 
 #### Vertical {#sketch.vert icon=vertical}
 
-Makes lines upright, or puts two points above each other. Select one or more lines, or two points.
+Makes a line upright, or puts two points above each other.
+
+#### Tangent {#sketch.tangent icon=tangent}
+
+Makes a circle or arc touch a line or another circle or arc smoothly.
 
 #### Symmetric {#sketch.symmetric icon=symmetric}
 
 Keeps two items at the same distance on both sides of a line.
 
-Select two points, two lines or two circles, then the line between them.
+Click two points, two lines or two circles, then the line between them.
+
+#### Equal {#sketch.equal icon=equal}
+
+Gives two lines the same length, or two circles or arcs the same radius.
+
+#### Midpoint {#sketch.midpoint icon=sketch-midpoint}
+
+Puts a point in the middle of a line. Click the point, then the line.
 
 ## 3D Model tab {#modeling}
 
@@ -761,7 +935,7 @@ Whatever the command can't explain stays as a fixed shape at the start of the hi
 
 ### Work planes, axes and points {#work-features}
 
-Work features are references for other commands. They appear in the model browser and are not drawn in the 3D view.
+Work features are references for other commands. They appear in the model browser. Work planes are also drawn in the 3D view, and [Visibility](#origin) hides them.
 
 #### Work Plane {#workPlaneButton model.work_plane icon=work-plane}
 
@@ -889,7 +1063,7 @@ This tab holds what steers the whole document: its parameters and versions, its 
 Shows and takes lengths in millimeters or inches. The model keeps its size.
 
 1. Click **Document Units**, or the unit at the bottom right of the window.
-2. Choose **Millimeters** or **Inches**. Check **Also for new documents** to start with this unit from now on.
+2. Choose **Millimeters** or **Inches**. Check **Also for new documents** to have this unit offered first from now on.
 
 The unit is saved with the document. Panels, sketch dimensions, drawings, sizes on the model and **Measure** all follow it.
 
@@ -1578,13 +1752,27 @@ A bent tube also shows its **Bends**, in the order in which a bending machine ta
 
 #### Pipe {#pipeButton design.pipe icon=pipe}
 
-Runs a bent tube, or welded pipes with elbows and flanges, along the lines of sketches or the edges of a body.
+Runs a bent tube, welded pipes with their fittings, or a hose along the lines of sketches or the edges of a body.
 
 1. Draw the middle of the pipe as lines and arcs in one or more sketches. Lines that meet at their ends form one run.
-2. Choose the **Kind**. A bent tube is one body with the **Bend radius** you give. A welded pipe has a body for each straight pipe, elbow and flange, in the sizes of EN 10220 or ASME schedule 40.
-3. Turn on **Flanges** to close the open ends of a welded pipe with flanges for 16 bar.
+2. Choose the **Kind**. A bent tube is one body with the **Bend radius** you give. A welded pipe has a body for each straight pipe and fitting, in the sizes of EN 10220 or ASME schedule 40. For a hose, see below.
+3. For a welded pipe, choose what goes on its **Open ends**: flanges for 16 bar, caps, or reducers to a smaller size. Pipes of ASME schedule 40 have no flanges yet.
 
 Corners are rounded by themselves, so draw them sharp. A line that ends on the side of another one makes a branch.
+
+A welded pipe has more settings:
+
+- **Size of branches** gives the branches a smaller size than the pipe that they leave.
+- **Tees** puts a tee, or a cross, where a branch leaves at a right angle. Without it, for slanted branches, and for sizes that have no tee, the branch is welded to the side of the pipe.
+- **Short elbows** bend tighter. There are none below DN 25 or 1 inch.
+
+**Slope of level pipes** makes a line drain by itself. Draw the line level and set how much it falls, such as 1 %. All level pipes then fall toward the end of the main line, or toward its start with **Drains to the start**. Between two parts, both ends keep their height, so the way needs an upright part that can take up the difference. Elbows into upright pipes then bend a little more or less than 90 degrees, and the Cut List shows the angle. The pipe also meets a part at that small slant.
+
+A **Hose** runs smoothly from one place to another, or through the corners of a sketch.
+
+- **Bend radius** is the tightest that the hose may bend, from its data sheet. SPARK3D takes the shortest way that respects it, and refuses a way that is tighter.
+- **Length** sets how long the hose is, with its ends. What it has to spare hangs down. SPARK3D does not calculate how the weight or the pressure moves the hose.
+- **Straight ends** is the length for the fittings. With 0 it is 1.5 times the diameter. **Crimped sleeves** puts a sleeve around each end.
 
 To connect two parts, set **Along** to **From one part to another** and select where the pipe starts and ends under **Places**: the round edge of an opening, or a flat face. The pipe leaves each place straight and finds a way with few bends.
 
@@ -1604,11 +1792,19 @@ Runs a bundle of wires along the lines of sketches or the edges of a body, and g
 3. Set the **Thickness of the sleeve** and the **Extra length** that each wire needs for its connectors.
 4. Choose an end in **Show end** and its **Connector**: one row, two rows or round. **Distance of the contacts** is for all of them.
 
+**Wires and Pins** says more exactly what goes where:
+
+1. In the upper table, give each connector a name and its pins, such as `1-6, GND`. You can also set the end where it sits, its type and the part number of the real connector.
+2. In the lower table, choose the connector and the pin at both ends of each wire, its copper (`0.75` in mm² or `18 AWG`), color and signal. **Add Wire** takes the next free pins.
+3. Or choose **Load Wire List** and pick a spreadsheet (.xlsx or .csv). Its first row names the columns: Wire, From, From pin, To, To pin, Size, Color and Signal. Without columns for the pins, write the ends as `J1.3`. Connectors that are new in the list take the free ends of the route, so check where they are.
+
+**Save Wire List** writes the same table, with the length of each wire. The line below the tables names what is wrong, and pins with more than one wire. The table then takes the place of the settings for the wires in the panel. For a drawing of the cable, use [Harness](#harnessSheetButton) on the Drawing tab.
+
 A cable can also run from one part to another and follow them, in the same way as a [pipe](#pipeButton). The places you select are then the first ends in the list.
 
 The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire, and the connectors.
 
-A connector gets a place for each wire that ends there. It is a plain body with about the size of a real plug, not the model of a certain product. Its front is at the end of the route, so the cable needs a straight part of about 14 mm there for contacts at 2.54 mm.
+A connector gets a place for each wire that ends there, or for each of its pins. It is a plain body with about the size of a real plug, not the model of a certain product. Its front is at the end of the route, so the cable needs a straight part of about 14 mm there for contacts at 2.54 mm.
 
 #### Mold {#moldButton design.mold icon=mold}
 
@@ -1619,9 +1815,47 @@ Makes the two halves of a mold around a part: the cavity and the core.
 3. Give the size of the block as distances from the part, and the **Shrinkage** of the plastic. The mold is made larger by that much.
 4. Openings in the side of the part need slides, which leave sideways before the mold opens. Select the flat side faces with such openings under **Slides**. Each face gives one slide, which is wider than its openings by the amount you set.
 5. For the runner, draw straight lines where the two halves meet, before you use Mold, and choose that sketch in **Runner along**. A line that ends on the part gets a gate there. One end has to be away from the part: the sprue goes there, out through the cavity.
-6. Use **Show opened by** to see into the halves. The slides move out as well.
+6. For several parts in one mold, set **Parts beside each other** and **Rows of parts**, up to 64 in all, and the distances between them. The first one is where your part is, and the runner has to reach them all. **Turn every second one around** lets slides or gates lie on the outer sides. This needs a flat parting line.
+7. Use **Show opened by** to see into the halves. The slides move out as well.
 
-The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Cooling and ejector pins are not made. Draw them with the usual commands.
+The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Then add [Cooling](#moldCoolingButton), [Ejector Pins](#ejectorPinsButton) and a [Mold Base](#moldBaseButton).
+
+#### Cooling {#moldCoolingButton design.mold_cooling icon=mold-cooling}
+
+Drills channels for cooling water into the cavity or the core of a mold.
+
+1. Select the piece. For a piece that [Mold](#moldButton) made, SPARK3D knows on which side the part lies. Otherwise set the direction in which the mold opens, and turn on **The part is on the lower side** for the piece above the part.
+2. Set the number of bores, their direction, their diameter and the **Steel to the part**. They run straight through the piece behind the part, spread over its width. Where the sprue or an ejector pin is in the way, a bore moves aside.
+3. For another way, draw the bores as straight lines in a sketch inside the piece, and choose **Lines of a sketch**. Each line has to reach the outside at one end. Lines that meet inside form one channel.
+4. **Thread for fittings** widens the open ends to the hole that is tapped for a pipe thread.
+
+Use the command once for each piece, or again for a second set of bores. It is geometry only: SPARK3D doesn't compute how fast the part cools. Plugs, baffles and hoses are not made.
+
+#### Ejector Pins {#ejectorPinsButton design.ejector_pins icon=ejector-pins}
+
+Adds the pins that push the part off the core, and their holes.
+
+1. Add the cooling first, so that the pins keep clear of it.
+2. Select the core. The cavity half is filled in for a mold that [Mold](#moldButton) made.
+3. Set the number and the diameter of the pins. The number is for the whole mold, and parts of the same size share it evenly. The pins go to level places under the part, as far apart as they can be. To choose the places yourself, draw them as points in a sketch across the way the mold opens, and choose **Points of a sketch**.
+4. **Length behind the core** is how far the pins stand out to the plate that moves them, with the head.
+
+The pins have the diameters and heads of ISO 6751. Their ends follow the surface of the core. The hole fits closely at the part and is wider below that. Each body has the length of its pin in the name, so that you can order the next longer one and shorten it.
+
+#### Mold Base {#moldBaseButton design.mold_base icon=mold-base}
+
+Adds the plates, guides and screws that hold a mold in the machine.
+
+The base has clamping plates, plates around both halves, a support plate, spacer blocks, ejector plates, guide pillars with bushes, return pins, screws and a locating ring. The name of each plate has its size, for ordering.
+
+1. Finish the two halves first, with their cooling and ejector pins. The base needs a flat parting line and halves with the same outline, which [Mold](#moldButton) makes. It can't hold slides.
+2. Select the core. The cavity half and the ejector pins are filled in.
+3. Choose the **Size**. **Smallest that fits** also keeps the guides and screws clear of the cooling. The guides stand on the two sides across the width. **Guides on the other two sides** turns the base.
+4. Set the thickness of the plates. With ejector pins, their length sets the stroke. If they are too short, SPARK3D says how long they have to be: set that as **Length behind the core** in Ejector Pins.
+
+Holes for the cooling fittings, the sprue and the pins are added. One guide pillar stands 3 mm farther in, so that the mold only closes one way.
+
+The plate sizes are common ones that makers of mold bases list. The thickness of the plates, the guides, and the places of the screws differ from maker to maker. SPARK3D works them out itself, so compare them with the catalog before you order. The screws that hold the cavity and the core in their plates are not added, because only you know where the steel has room for them. Use [Bolted Joint](#boltedJointButton) for those.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 
@@ -1738,18 +1972,21 @@ It isn't drawn in the model. A parachute also needs its diameter when open, whic
 
 Opens a panel with the weight, the stability and the expected flight. It follows every change of the rocket.
 
-**Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
+**Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Look Up Online** searches ThrustCurve.org, which knows most motors. Type a motor such as `C6` or a class such as `H`, and the maker if you like, then pick a motor. Only what you type is sent. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
 
 A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first. Side boosters are in the same list. All motors of a group are equal. They light with the stage that carries them, or later if you enter a delay.
 
 - **Stability:** how far the pressure point lies behind the balance point, in body diameters. Aim for 1 to 2. Below 0 the rocket tumbles.
 - **Fins flutter at:** the speed at which the weakest fins start to swing by themselves and break. The panel warns above 80 % of it. Thicker, shorter or stiffer fins stand more. It is an estimate from a NASA report for fins that are glued on firmly.
+- **Body tubes hold:** the force along the tube at which the most loaded one buckles or is crushed, and how much of its strength the flight uses. The panel counts the thrust, the drag, the weight in front and the bending when the air comes 5° from the side, and warns above 67 %. It is an estimate from a NASA report for dry tubes without holes. It leaves out the jerk of the parachute and the landing.
 - **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
 - **Best ejection delay:** the seconds from burnout to the highest point.
 - **Height:** an estimate for a straight flight without wind.
 - **Stages:** when and how high each stage drops off, and the stability of what is left. The same goes for side boosters. What drops off is not followed to the ground.
 
 **Check Fin Strength** prepares a stress study of one fin in the Simulate tab. The fin is held at its root and pushed from the side by the air at the highest speed, which comes at an angle of 5°, as in a strong gust. Press **Simulate** to see how far it bends and how close the stress comes to the strength. Wood is taken as equally stiff in all directions, with the grain along the height of the fin. If the material has no known stiffness, choose one first.
+
+**Detailed Airflow** prepares a study of the air around the whole rocket in the Simulate tab, to check the quick estimate of its drag. It needs OpenFOAM and takes some minutes. The study uses the highest speed of the flight, but no more than 80 m/s, because it leaves out that faster air is squeezed together. The tubes count as closed, and launch lugs are left out. The result opens as a cut through the axis of the rocket, and the list in the ribbon also shows the pressure on its walls. The browser shows the drag beside **Results**, and the wind has the quick estimate in its name. The study follows the rocket when you change it. Press **Simulate** again then.
 
 **Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
 
@@ -1762,6 +1999,8 @@ The methods follow OpenRocket. The results are estimates and haven't been compar
 ## Sheet Metal tab {#sheet-metal}
 
 Start with a face, a contour flange or a solid that you convert. Fold its edges with flanges and hems, then unfold it. Holes and cutouts can come before or after a fold, and they stay in the flat pattern.
+
+[Start 2D Sketch](#startSketchButton) on this tab opens a sketch, and **Finish Sketch** brings you back here.
 
 ![A sheet with one flange bent up at its end, and the Sheet Metal tab above it.](images/sheet-metal.png)
 
@@ -1864,9 +2103,17 @@ Do not add another flange across an unfolded bend, and do not move the body befo
 
 #### Flat Pattern {#flatPatternButton icon=flat-pattern}
 
-Unfolds a sheet metal part and shows its size, its outline and a table of its bends.
+Unfolds a sheet metal part in the 3D view, and shows its size and a table of its bends.
 
-Dashed lines are bends that go up, lines with dots are bends that go down. Select a row of the table to see that bend in the drawing. The thin line around a hole is the wide end of a countersink.
+The part opens step by step, then the view turns to look at the flat sheet from above.
+
+- The sheet stays flat while the panel is open. You can turn it, move it and zoom in as usual.
+- Drag the slider to fold and unfold the part as far as you like.
+- The lines in the middle of the bends have one color for bends that go up and another for bends that go down. Select a row of the table to see that bend stronger, with its K-factor, bend allowance and bend deduction.
+- **Export DXF…** saves the flat sheet for a cutting machine.
+- **Fold Back** folds the part again and closes the panel. **Esc** does the same at once.
+
+The part itself does not change. Other bodies are hidden until you fold it back.
 
 It works on every body that is a sheet of one thickness with plain bends, also an imported one. For a part that was not made as sheet metal, SPARK3D uses a K-factor of 0.44.
 
@@ -1906,6 +2153,7 @@ Starts a study of one body. Choose what to find out:
 - **Heat**: The temperatures after they have settled.
 - **Heat and stress**: The temperatures, and the stress that they cause together with the loads.
 - **Flow**: The speed and pressure of a gas or a liquid that flows steadily around the body or through it. This needs OpenFOAM, see below.
+- **Warping in 3D printing**: How a printed part bends when its layers cool, and the stress that stays in it. Loads and supports are not needed. See [3D Printing](#studyPrintingButton).
 
 SPARK3D comes with the program for all studies but the ones of flows. For those, install the free program OpenFOAM once:
 
@@ -1939,6 +2187,51 @@ Some values are not known for every material. Those fields stay open, so that yo
 The strength of materials that break before they yield, such as glass and gray cast iron, is their tensile strength.
 
 The values are typical ones. The real strength depends on the exact alloy and its treatment. Wood, timber and composites are calculated as equally stiff in all directions, with the stiffness along the grain, so check them with care.
+
+#### 3D Printing {#studyPrintingButton icon=study-printing}
+
+Says how the body is 3D printed, so that the study counts with its layers, its infill and its walls.
+
+A printed part is weaker between its layers than along them, and most of its inside is air. Studies of stress, vibration and buckling take this into account:
+
+1. Choose a plastic with **Study Material**. The ones for this have names that begin with 3D Printed. Type the values that SPARK3D does not know from the data sheet of the filament.
+2. Click **3D Printing** and choose which way is **Upward** while the part is printed.
+3. **Between the layers** says how much of the stiffness and the strength is left there. SPARK3D has measured values for PLA, PLA+, ABS and polycarbonate. For another plastic, print a few bars standing and lying, break them, and type how the two compare.
+4. Enter the **Infill** and its pattern, the **Wall thickness** and the thickness of **Top and bottom** as in your slicer. The wall thickness is the number of walls times the width of a line. The infill angle counts from the X axis.
+
+The stress is the one in the plastic itself, in the most loaded wall of the infill. **Load between layers** in the list of results shows how close the layers are to coming apart: at 100 %, they do. The safety factor takes the worse of the two.
+
+The results are estimates. The printer, the temperature, the speed and the brand of the filament change the real strength. The infill counts as an even material, which is within about 20 % of its real stiffness, and within about 35 % of the stress in it. Thin infill walls can also fold before they break, mostly below 15 % infill, and the study does not check that. Studies with heat take the part as solid plastic.
+
+**Warping.** Hot plastic shrinks as it cools. Each new layer pulls on the ones below, so the corners of a part lift. To see by how much, start a study of the kind **Warping in 3D printing**, choose the plastic, and set the temperatures in **3D Printing**:
+
+- **Plastic sets at**: Below this temperature, the plastic is stiff and pulls. For most plastics, it is the glass transition in the data sheet. SPARK3D fills in common values for PLA, PETG, ABS, ASA, HIPS, nylon and polycarbonate.
+- **Print bed** and **Air around the part**: In a closed printer, the air gets warm, which is the best help against warping.
+- **Bed lets go at**: How hard the part has to pull before it comes off the bed. **Never** holds it to the end. PLA on glass held about 0.4 MPa with a bed of 60 °C and more than 3 MPa at 70 °C in a test where strands were pushed off sideways.
+
+**Simulate** prints the part slice by slice in the calculation and then takes it off the bed. The message says how far the bottom is from flat. The list of shapes beside the results switches between the part **Off the print bed** and **Still on the print bed**, where the load between the layers is highest. If the part comes off the bed while it is printed, a message says so.
+
+These are rough estimates. For 18 plates of ABS that were measured in a study, 12 came out between half and twice the real warping, and thin plates of 1.5 mm came out too high. So compare shapes, directions and temperatures with it, and do not rely on the exact number. The pull at the edge of the bed also rises with smaller elements.
+
+#### Best Direction {#printDirectionButton icon=print-direction}
+
+Compares the ways to lay the body on the print bed, and finds the one in which the layers hold best.
+
+Simulate the study first. The list has every direction in which a flat face of the body lies on the bed, the strongest first, with the load between the layers and the height of the print. The numbers come from the stress of the last results, so click **Simulate** again after you choose one. The list does not count supports, which overhangs need while the part is printed.
+
+#### Reinforce {#reinforceButton icon=print-reinforce}
+
+Adds infill where it helps most, and walls, until the printed part is strong enough.
+
+Enter the safety factor that the part should have and how dense the infill may get. SPARK3D solves the study, tries denser infill and one more line of wall, keeps the one that gains more for its weight, and goes on until the part is strong enough. The study then has the new walls and the denser regions, and the message says how much more the part weighs.
+
+Thicker walls often help more than infill, above all when the part bends. Clear **Make the walls thicker where that helps more** to change the infill only. At the edge of a fixed face, the calculated stress has no limit, so the most loaded 0.5 % of the places does not count. To remove the denser regions, open **3D Printing** and clear **Keep the denser infill where the load is high**.
+
+#### Save for Slicer {#slicerFileButton icon=print-slicer}
+
+Saves the body as a 3MF file for a slicer, with its infill, its denser regions and its walls.
+
+Choose PrusaSlicer, OrcaSlicer or Bambu Studio, or Cura. The part lies on the bed as you set it in **3D Printing**. Open the file in the slicer, choose your printer and filament there, and look at the infill in the preview before you print. Bambu Studio can leave out the settings of files from other programs. If the preview shows the same infill everywhere, use OrcaSlicer.
 
 #### Fixed {#fixedSupportButton icon=support-fixed}
 
@@ -2072,11 +2365,13 @@ If something is missing, such as a support that stops the body from sliding away
 
 Switches between the results and the model with its loads.
 
-The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
+The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration or which moment of a print is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
 
 For a flow, the lists choose the speed or the pressure, and where it is shown: as **Flow lines** that follow the fluid, on the **Walls**, or on a **Cut** through the fluid. The slider moves the cut.
 
 Flows are steady and at most about 100 m/s fast in a gas. Behind a blunt body, a real flow often swings back and forth, and SPARK3D then shows a message. Drag and pressure loss are usually off by some percent, and more in narrow or short passages, so use them to compare shapes.
+
+Around a body in the wind, SPARK3D makes the elements smaller by itself at thin edges, such as those of fins, and behind the body. Behind blunt edges and a flat tail the drag still comes out too high, and falls with smaller elements, which take longer. In trials, model rockets with fins came out a tenth to a third above the quick estimate of the Rocket tab, most with thick fins.
 
 #### Animate {#animateButton icon=results-animate}
 
@@ -2104,7 +2399,7 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 ## Electronics tab {#electronics}
 
-An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer.
+An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer. A PLC can be made without KiCad, with [New PLC](#newPlcButton).
 
 #### Open Board {#openKicadBoardButton icon=circuit-board}
 
@@ -2117,6 +2412,16 @@ Makes a 3D device from a KiCad board, with the board and every component as a bo
 The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import** adds only the shape of a board to the document that is open.
 
 SPARK3D does not follow later changes in KiCad. Open the board again to get them.
+
+#### New PLC {#newPlcButton icon=plc}
+
+Makes a programmable logic controller (PLC) as a new document: a housing for a mounting rail with two rows of terminals. It is of no maker.
+
+1. Enter how many inputs and outputs it has. The digital ones are for 24 V, the analog ones for 0 to 10 V.
+2. Click **OK**, and save the document.
+3. Choose its program in [Simulate Circuit](#simulateCircuitButton), or place it in an assembly first and connect it with [Wiring](#wiringButton).
+
+X1 has the supply (24V and GND) and the inputs, X2 has the outputs.
 
 #### Device Contents {#deviceContentsButton icon=device-contents}
 
@@ -2154,7 +2459,7 @@ A servo turns to the angle that the length of its pulses asks for. The current i
 - Text displays with an HD44780 or a compatible chip, on wires or behind an I2C adapter with "I2C" and "LCD" in its value. The size comes from the value, such as `LCD2004`.
 - OLED displays with an SSD1306 or SH1106 on I2C, with 128 × 64 or 128 × 32 dots.
 
-Text and OLED displays need a microcontroller with a program. I2C works on the I2C pins of the chip. The usual addresses are 0x27 for text and 0x3C for OLED, and another one can be in the value, such as `LCD1602 I2C 0x3F`. Characters that a program draws itself appear as ▒.
+Text and OLED displays need an AVR chip or a Raspberry Pi computer with a program. I2C works on the I2C pins of the chip. The usual addresses are 0x27 for text and 0x3C for OLED, and another one can be in the value, such as `LCD1602 I2C 0x3F`. Characters that a program draws itself appear as ▒.
 
 **Programs of microcontrollers:** a board with one of these microcontrollers can run its real program in the simulation:
 
@@ -2163,10 +2468,13 @@ Text and OLED displays need a microcontroller with a program. I2C works on the I
 | AVR, such as an ATmega328P or ATtiny85, and the Arduino Uno, Nano, Mini and Mega | Pins, PWM, analog inputs, serial port, displays | Nothing else |
 | STM32 F0, F1, F4, F7 and G0, and boards such as the Blue Pill and Black Pill | Pins, PWM, analog inputs, serial ports | Renode |
 | nRF52840 and FE310 | Pins and serial ports | Renode |
+| ESP32, ESP32-S3, ESP32-C3 and ESP32-C6, and boards with them such as the ESP32 DevKit | Pins, PWM, analog inputs, the two analog outputs of the first ESP32, serial port and USB serial | Nothing else |
+| Raspberry Pi Pico and Pico W, and other boards with an RP2040 | Pins, PWM, PIO, analog inputs, serial ports and USB serial, the LED on the Pico | Node.js |
+| Raspberry Pi computers with a 40-pin connector, such as the Pi 3, 4, 5 and Zero | Pins, PWM, displays, analog converters, serial output of a program in Python | Python |
 
-Chips with Wi-Fi such as the ESP32, and the RP2040 of the Raspberry Pi Pico, can't run a program.
+The Raspberry Pi Pico 2 and the ESP32-S2, C2, H2 and P4 can't run a program.
 
-1. Make the compiled program, a `.hex` or `.elf` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name. STM32CubeIDE and PlatformIO put an `.elf` file into the folder of the build.
+1. Make the compiled program, a `.hex`, `.elf`, `.uf2` or `.bin` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name. STM32CubeIDE and PlatformIO put an `.elf` file into the folder of the build. For a Pico, take the `.uf2` file that you would copy to it. For an ESP32, see below.
 2. Click **Choose…** beside the chip and choose the file.
 3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
 4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
@@ -2180,6 +2488,73 @@ The digital pins, PWM, analog inputs and pull-up resistors of the chip act on th
 
 These simulations are slow: a hundredth of a second of the circuit takes some seconds. The clock beside the chip must be the one that the program sets, for example 72 MHz for most programs of a Blue Pill. SPARK3D and the chip exchange the state of their pins up to 10,000 times in one simulation and never more often than every 5 microseconds, so shorter pulses are lost. Simulate a shorter time to see fast signals better. Conversions of analog values with DMA or interrupts don't work on the F1, F4 and F7.
 
+**Node.js** is a free program that SPARK3D uses for the RP2040, the chip of the Raspberry Pi Pico. When it is missing, click **Download Node.js** in the window and install it, version 18 or later. If you unpacked it instead, click **Choose Folder…**.
+
+These simulations are much faster than those with Renode, and the pins are exchanged up to 50,000 times and never more often than every 2 microseconds. The clock of the chip is the one that the program sets. Some things are different from a real Pico:
+
+- Only the first of the two cores is simulated. SPARK3D says so when the program starts the second one.
+- The LED, Wi-Fi and Bluetooth of a Pico W hang on another chip, which is not simulated.
+- Text that the program sends over USB in its first hundredths of a second is lost, as with a real one, because the computer has not opened the connection yet. A serial port on pins shows it.
+- MicroPython and CircuitPython programs can't be loaded, only compiled ones.
+
+**For an ESP32**, take the `.bin` file whose name ends in `.merged.bin`, which the Arduino IDE makes with **Sketch > Export Compiled Binary**. The `.bin` file of the program itself, such as `firmware.bin` of PlatformIO, works too while the files of the bootloader and the partitions stay where the build put them. These simulations are about as fast as those of a Pico. Some things are different from a real ESP32:
+
+- Wi-Fi and Bluetooth are not simulated. A program that waits for a connection keeps waiting.
+- The signals of I2C, SPI, addressable LEDs and additional serial ports don't reach the pins, so displays and sensors on them don't work.
+- The S3, C3 and C6 always run at their highest clock. If the program sets a lower one, short waits that count clock cycles end too early.
+- Boards whose pins have other names than `GPIO4`, `IO4` or `D4` of the chip, such as the XIAO and Nano ESP32, are not recognized.
+- If BOOT (GPIO0, or GPIO9 on the C3 and C6) is low at the start, the chip waits for a new program, as a real one does. SPARK3D says so.
+
+**For a Raspberry Pi computer**, choose a program in Python, a `.py` file. A component is recognized by its value, such as `Raspberry Pi 5`, and its 40 pins, as KiCad's library has it. The program is not simulated: it really runs on your computer, with simulated pins and a simulated clock.
+
+1. Install [Python](https://www.python.org/downloads/), version 3.9 or later. SPARK3D says so when it is missing. If your program uses GPIO Zero, also enter `py -m pip install gpiozero` in a terminal, or `python3 -m pip install gpiozero` on Linux.
+2. Choose the program. Read it with **Show Program…** if it is not your own, because it can do what any other program on your computer can, such as change files.
+3. Turn on **Allow this program**. SPARK3D remembers this for exactly this text, on this computer only. Without it, the simulation does not start.
+
+Programs can use GPIO Zero, RPi.GPIO, spidev, smbus, smbus2 and serial. A Raspberry Pi has no analog inputs, so programs often read an MCP3008. That chip and the MCP3004, MCP3204 and MCP3208 work on the SPI pins GPIO9, GPIO10 and GPIO11, with GPIO8 or GPIO7 at CS. Text and OLED displays work too. Some things are different from a real Raspberry Pi:
+
+- Only the time that the program waits passes in the circuit, because the speed of the computer is not simulated. A program that calculates for more than 3 seconds without a pause gets out of step, and SPARK3D says so.
+- The program starts at once when the power comes on. A real one takes many seconds to start Linux.
+- Linux itself, the camera, the screen, sound, and the libraries pigpio, lgpio and Blinka are not there. Other sensors on I2C don't answer.
+- The network and the files that the program uses are those of your computer.
+- A program can only be one file. Packages from the internet must be installed in the same Python.
+
+**Programs of PLCs:** a PLC from [New PLC](#newPlcButton), or a component of a board with "PLC" in its value and terminals such as `24V`, `GND`, `I0.0` and `Q0.0`, runs a program in Structured Text, one of the languages of the standard IEC 61131-3. Nothing else has to be installed to run it. The free [OpenPLC Editor](https://github.com/Autonomy-Logic/openplc-editor) also draws ladder diagrams and function blocks, and turns them into Structured Text:
+
+1. Give the inputs and outputs of the program their places, as in the table. Build the project in the OpenPLC Editor. It writes the file `program.st` into a folder inside `build` in the folder of the project. You can also write an `.st` file in any text editor.
+2. Click **Choose…** beside the PLC and choose the file. A mistake in the program is shown with its line.
+3. Enter a time of some seconds, set the switches, and click **Simulate**.
+
+| Terminal | Place in the program | Meaning |
+|---|---|---|
+| `I0.0` or `DI0` | `%IX0.0` | Input: on above 15 V, off below 5 V, and as before in between |
+| `Q0.0` or `DO0` | `%QX0.0` | Output: connects the 24 V supply, up to 0.5 A |
+| `AI0` | `%IW0` | Analog input: 0 to 10 V is 0 to 65535 |
+| `AQ0` or `AO0` | `%QW0` | Analog output: 0 to 65535 is 0 to 10 V |
+
+This program switches a lamp on half a second after a button is pressed:
+
+```
+PROGRAM Main
+VAR
+  Button AT %IX0.0 : BOOL;
+  Lamp AT %QX0.0 : BOOL;
+  Wait : TON;
+END_VAR
+  Wait(IN := Button, PT := T#500ms);
+  Lamp := Wait.Q;
+END_PROGRAM
+
+CONFIGURATION Config
+  RESOURCE Controller ON PLC
+    TASK Main_Task(INTERVAL := T#20ms, PRIORITY := 1);
+    PROGRAM Main_Run WITH Main_Task : Main;
+  END_RESOURCE
+END_CONFIGURATION
+```
+
+SPARK3D runs each task at its interval, with the standard timers, counters and functions. The time that a real PLC needs for its calculations is not simulated. Classes, methods, references, tasks that start with an event, and communication such as Modbus are not supported. Project files of Siemens, Allen-Bradley and other makers can't be opened: write the program again in the OpenPLC Editor, or export its Structured Text and adapt it. Test a program on the real machine with all its safety devices before you rely on it.
+
 **How warm the board gets:** after a simulation, click **Board Heat…** to make a heat study of the board. It has a [Heat Spot](#heatSpotLoadButton) below each component, with the average power that the component turned into heat.
 
 1. Enter the temperature of the air, how well it cools, and how much copper the board has. About 10 W/(m²K) is right for still air, and 25 to 50 for a small fan.
@@ -2188,7 +2563,7 @@ These simulations are slow: a hundredth of a second of the circuit takes some se
 
 The heat of a chip is what the other parts leave of the power from the supplies. If there are several such chips, SPARK3D shares that heat equally among them and says so. All heat goes into the board, and the components themselves are not cooled by the air, so the real board is usually a little cooler. The inside of a component is hotter than the board below it: its data sheet says by how much for each watt. The copper is spread evenly over the board, so wide copper areas below a hot part cool better than shown. Holes of up to 2 mm are left out, which [Mesh Settings](#meshSettingsButton) can change. The heat of motors is left out, and so are devices in an assembly. Simulate a time that is typical for the device, because the study uses the average power and shows the temperatures after they have settled.
 
-The ground, the voltages, the switches, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
+The ground, the voltages, the switches, the time and the programs are saved in the document. Anyone who gets the document also gets the programs, those in Python as readable text.
 
 #### Wiring {#wiringButton icon=wiring}
 
@@ -2423,6 +2798,16 @@ Lists the welds of the model with their type, size, length, process and weight.
 
 It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
 
+#### Harness {#harnessSheetButton icon=harness-drawing}
+
+Draws a cable laid flat, as on the board where it is made, with its wire list and connector table.
+
+1. Make the cable with [Harness](#harnessButton) on the Design tab.
+2. Choose the cable, the parts of the drawing that you want and the scale. **Automatic** takes the largest scale that leaves room for the tables.
+3. Drag each part to where it should go. Double-click the cable to change its scale.
+
+The longest way through the cable lies level. All lengths are to scale, but the angles of the branches are not those of the model. The number above each piece is its length, and below it are its thickness and how many wires run in it. A cable that forms a ring can't be laid flat, but its tables still work. The drawing follows the model.
+
 #### Hole Table {#holeTableButton icon=hole-table}
 
 Lists the place, diameter and depth of the round holes in a view.
@@ -2640,6 +3025,188 @@ Saves the assembly instructions as a web page.
 
 Saves the assembly instructions as a PDF file.
 
+## PDM tab {#pdm}
+
+PDM stands for product data management. A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
+
+![The PDM tab. The folders of the vault are at the left, the files in the middle, and the versions of the selected file below them.](images/pdm-tab.png)
+
+The vault is on a **server**: this computer, or another one in your network. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
+
+**How it works from day to day:**
+
+1. Select a file and click [Check Out](#pdmCheckOutButton). It is now reserved for you, and others see your name beside it.
+2. Click [Open](#pdmOpenButton), change the model and save it as usual, as often as you like.
+3. Click [Check In](#pdmCheckInButton) and write what is new. The vault now has one more version, and others can change the file again.
+
+If you save a copy that is not checked out, SPARK3D offers to check it out first.
+
+**Below the list of files** you find the properties of the selected file, all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties.
+
+### Set up a vault {#pdm-set-up}
+
+1. Click [Connect](#pdmConnectButton), then **Set Up a Server on This Computer**.
+2. Give the vault a name, and choose your user name and a password.
+3. Turn on **Let other computers in the network connect** if others will use it too.
+4. Click **Set Up**. You are now connected, as the administrator.
+
+**For others to join:** add them with [Users](#pdmUsersButton). They click **Connect** on their computer and enter the address that you see under [Server Info](#pdmServerInfoButton). At the first visit, SPARK3D shows them the fingerprint of the server. They should compare it with yours, to be sure that they reach the right computer. The connection is always encrypted.
+
+A server for you alone starts by itself and stops when it has not been used for 10 minutes. A server for others runs until the computer is turned off, and starts again when you connect. To have it always running, let the computer start this program when it starts. It is in the folder of SPARK3D:
+
+`spark3d-pdm-server --vault "folder of the vault" --network`
+
+It uses port 47820. The firewall has to let it through. Use it inside your own network or a VPN, not open on the internet.
+
+**Back it up:** choose **Back Up** under [Server Info](#pdmServerInfoButton), and keep the backup on another disk. It is a complete vault, which the program above can serve too. Backing up works while others use the vault.
+
+**A lost password:** an administrator sets a new one under [Users](#pdmUsersButton). If the administrator lost theirs, run `spark3d-pdm-server --vault "folder of the vault" --reset-password name` on the computer with the vault.
+
+### Versions and revisions {#pdm-states}
+
+A **version** is a number that goes up with each check-in. A **revision** is a letter that goes up with each release: A, B, C and so on. The letters I, O, Q, S, X and Z are left out, as on drawings.
+
+| State | What it means |
+| --- | --- |
+| In Work | The file can be checked out and changed |
+| In Review | It is locked while someone looks at it |
+| Released | It is approved and locked. [New Revision](#pdmNewRevisionButton) opens it again under the next letter |
+| Obsolete | It should no longer be used |
+
+An assembly can only be released when its parts are released, or together with them.
+
+Each user has one of four roles: view and get files, change files, change and release files, or do everything.
+
+#### Connect {#pdmConnectButton icon=pdm-connect}
+
+Opens a vault on this computer or on a server, or sets up a new one.
+
+See [Set up a vault](#pdm-set-up). SPARK3D remembers the server and your user name, and asks for the password each time.
+
+#### Users {#pdmUsersButton icon=pdm-users}
+
+Adds people to the vault, and sets what each of them may do.
+
+Only administrators can use it. Turn off **Can sign in** for someone who has left: their name stays in the history.
+
+#### Server Info {#pdmServerInfoButton icon=pdm-server-info}
+
+Shows the address and fingerprint of the server, and where your copies are.
+
+You can also change your password and disconnect here. For a vault on this computer, you can back it up and stop its server.
+
+#### Add This Document {#pdmAddDocumentButton icon=pdm-add-document}
+
+Puts the open document into the vault, with all parts that it uses. A presentation takes its model along.
+
+Choose the folder of the vault at the left first. A list shows every file that will be added. From then on you work on the copy, and the file that you started from stays where it was, unchanged.
+
+#### Add Files {#pdmAddFilesButton icon=pdm-add-files}
+
+Puts files from this computer into the vault, with all parts that they use.
+
+Any kind of file can be added, such as a PDF or a STEP file. SPARK3D only knows the parts of its own documents.
+
+#### New Folder {#pdmNewFolderButton icon=pdm-new-folder}
+
+Makes a folder inside the folder that is selected at the left.
+
+#### Check Out {#pdmCheckOutButton icon=pdm-check-out}
+
+Reserves files for you and gets their newest version, so that you can change them.
+
+Others can still open the last version, but not change it. Files that are not checked out are read-only on your computer.
+
+#### Check In {#pdmCheckInButton icon=pdm-check-in}
+
+Stores your changes as a new version, and lets others change the files again.
+
+The open document is saved first. Other parts of an assembly that you have checked out are listed too, and you can leave them out. Turn on **Keep the files checked out** to store a version and go on working.
+
+#### Undo Check-Out {#pdmUndoCheckOutButton icon=pdm-undo-check-out}
+
+Gives files back without a new version. Your changes since the check-out are lost.
+
+An administrator can also do this for files that someone else has checked out.
+
+#### Get Latest {#pdmGetLatestButton icon=pdm-get-latest}
+
+Brings the newest version of files to this computer, with all the parts they use.
+
+Files that you changed on this computer stay as they are.
+
+#### Get Version {#pdmGetVersionButton icon=pdm-get-version}
+
+Brings an older version of a file to this computer, with its parts as they were then.
+
+The vault does not change. **Get Latest** brings the newest version back.
+
+#### Open {#pdmOpenButton icon=pdm-open}
+
+Gets the newest version of the file and opens it. You can also double-click the file.
+
+For a file that SPARK3D cannot read, its folder opens instead.
+
+#### Place in Assembly {#pdmPlaceButton icon=pdm-place}
+
+Places the selected part into the open document, like Place Component.
+
+#### Release {#pdmReleaseButton icon=pdm-release}
+
+Approves files for production and locks them.
+
+This needs the right to release files. See [Versions and revisions](#pdm-states).
+
+#### New Revision {#pdmNewRevisionButton icon=pdm-new-revision}
+
+Opens released files for changes again, under the next revision letter.
+
+The released version stays in the vault.
+
+#### Send to Review {#pdmToReviewButton icon=pdm-to-review}
+
+Locks files while someone checks them before the release.
+
+#### Back to Work {#pdmToWorkButton icon=pdm-to-work}
+
+Ends the review without a release, so that the files can be changed.
+
+#### Make Obsolete {#pdmObsoleteButton icon=pdm-obsolete}
+
+Marks files that should no longer be used. They stay in the vault.
+
+#### Rename {#pdmRenameButton icon=pdm-rename}
+
+Renames the selected file, or the folder at the left when no file is selected.
+
+A file that an assembly uses keeps its name, because the assembly finds it by its name.
+
+#### Move {#pdmMoveButton icon=pdm-move}
+
+Moves a file to another folder of the vault.
+
+Assemblies, and files that an assembly uses, stay where they are, because they find each other by their folders.
+
+#### Refresh {#pdmRefreshButton icon=pdm-refresh}
+
+Reads the vault again. SPARK3D also does this by itself when someone changes something.
+
+#### Delete {#pdmDeleteButton icon=pdm-delete}
+
+Deletes the selected files, or the empty folder at the left when no file is selected.
+
+Nothing is lost: all versions stay under **Deleted Files**, and [Restore](#pdmRestoreButton) brings them back.
+
+#### Restore {#pdmRestoreButton icon=pdm-restore}
+
+Brings a deleted file back. Select it under Deleted Files first.
+
+#### Roll Back {#pdmRollBackButton icon=pdm-roll-back}
+
+Makes a new version that is the same as an older one.
+
+The versions in between stay in the vault.
+
 ## Files {#files}
 
 SPARK3D documents end in `.spark3d`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. [Several documents](#documentTab) can be open at once.
@@ -2656,23 +3223,25 @@ Holds the commands that start, open, save and export a document.
 
 Starts a new part or assembly, or makes a drawing or presentation of the current model.
 
-SPARK3D asks about unsaved changes before it starts a new part or assembly.
+A small window asks for **Metric** or **Inch** dimensions first. It starts with your last choice.
 
 #### New Part {#newPartAction menu.newPart homeNewPart icon=new-part}
 
 Starts an empty document in the **3D Model** tab.
 
-SPARK3D asks about unsaved changes first.
+Choose **Metric (millimeters)** or **Inch** in the window that opens. You can change it later with [Document Units](#unitsButton).
 
 #### New Assembly {#newAssemblyAction menu.newAssembly homeNewAssembly icon=new-assembly}
 
 Starts an empty document in the **Assemble** tab.
 
-SPARK3D asks about unsaved changes first.
+Choose **Metric (millimeters)** or **Inch** in the window that opens. Parts keep their size, whichever unit they were made in.
 
 #### New Drawing {#newDrawingAction menu.newDrawing icon=new-drawing}
 
 Opens the **Drawing** tab with a sheet for the current model.
+
+The dimensions use the unit of the model, metric or inch, and change with it. Without a model, a window asks for the unit. An inch document starts with an ANSI B sheet, and a metric one with A3.
 
 #### New Presentation {#newPresentationAction menu.newPresentation icon=new-presentation}
 
@@ -2696,7 +3265,7 @@ Saves the document under a new name or in another folder.
 
 Every open document has a tab at the bottom of the window. Click one to go on with it.
 
-- **New** and **Open** use a new tab. Only an empty document is replaced.
+- **New** and **Open** use a new tab. What is open stays open.
 - A document keeps its undo steps, its view and its simulation results while you work on another one.
 - **Ctrl+Page Down** and **Ctrl+Page Up** show the next and the previous document.
 - **Open Part** shows a part of an assembly in its own tab. **Return** goes back to the assembly and takes over the changed part.
@@ -2802,7 +3371,9 @@ The tools work as in Desktop mode.
 
 - The [Simulate tab](#simulate).
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
-- [Rocket Flight](#rocketFlightButton), and **Fly** in the [Aircraft tab](#aircraft). Making rockets, and making and analyzing aircraft, works in Tablet mode.
+- The [PDM tab](#pdm).
+- **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
+- **Show in 3D**, **Check Fin Strength** and **Detailed Airflow** in [Rocket Flight](#rocketFlightButton). The rest of it is in the **More** menu of Tablet mode.
 
 On a Windows tablet or a laptop, tap **Desktop** to use them.
 
@@ -3030,7 +3601,9 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | D | Dimension |
 | X, O | Trim, Offset |
 | Delete | Delete the selection |
-| Esc | Stop the tool, clear the selection, then finish the sketch |
+| Tab, Enter | While drawing: go to the next size, use the typed sizes |
+| Esc | Stop the tool, then clear the selection |
+| Ctrl+Enter | Finish the sketch |
 
 ## Solve common problems {#problems}
 
@@ -3062,8 +3635,8 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 
 - Leave out single copies of a pattern.
 - Use only one region of a sketch. Extrude takes the whole sketch.
-- Split a face, or draw a curve from an equation.
-- Show work planes, axes and points in the 3D view.
+- Split a face.
+- Show work axes and work points in the 3D view.
 - Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Add center lines by hand, or put a shaded view on a drawing.
@@ -3073,3 +3646,4 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Simulate in Tablet mode, on Android or on an iPad.
 - Change a model on a phone.
 - Undo a change after you open or start another document.
+- Use a PDM vault on a tablet or phone, rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.

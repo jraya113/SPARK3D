@@ -3,10 +3,12 @@
 #include "spark3d/io/step_annotation.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/kernel/sketch_profile.hpp"
 
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -97,9 +99,25 @@ struct Sketch2DSegment {
     std::string layer;
 };
 
+/// A circle, arc, ellipse or spline of a drawing file.
+struct Sketch2DCurve {
+    kernel::ProfileCurve curve;
+    std::string layer;
+};
+
+struct Sketch2DPoint {
+    kernel::Vec2 at{};
+    std::string layer;
+};
+
+/// What a 2D drawing file holds, in the units of the file.
 struct Sketch2DData {
     std::vector<Sketch2DSegment> segments;
     std::vector<Polyline2D> polylines;
+    std::vector<Sketch2DCurve> curves;
+    std::vector<Sketch2DPoint> points;
+    double millimetersPerUnit = 0.0;    // 0 when the file does not say
+    std::map<std::string, int> skipped; // How many of what else is in the file, such as TEXT
 };
 
 struct ExportOptions {
