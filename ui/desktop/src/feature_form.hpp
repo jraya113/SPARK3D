@@ -102,8 +102,9 @@ private:
     [[nodiscard]] std::optional<kernel::Vec3> MiddleOfBody(const PickField* body) const;
     /// Shows a choice as icons, except on the tablet.
     void AsIcons(QComboBox* choice, const QStringList& icons);
+    /// `lift` is how far in front of the sketch the extrusion starts.
     void ExtrudeArrows(QComboBox* sketch, const PickField* areas, QComboBox* side, QComboBox* result,
-                       ValueBox* distance, ValueBox* second);
+                       ValueBox* distance, ValueBox* second, const std::function<double()>& lift);
     [[nodiscard]] std::optional<kernel::FaceInfo> InfoOf(const PickField* face) const;
     void PlaceArrows();
     void DragArrow(const std::string& id, double value, double pixel, bool done);
@@ -135,6 +136,8 @@ private:
     void Emboss();
     void Hole();
     void EdgeRound(bool chamfer);
+    void Draft();
+    void Align();
     void Shell();
     void Thread();
     void Combine();
