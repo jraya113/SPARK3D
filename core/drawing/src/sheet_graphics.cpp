@@ -68,6 +68,17 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
         paint.Text(geometry.error, view.at, kTextHeight, Align::Center);
         return;
     }
+    if (geometry.pending) {
+        out.pending = true;
+        const Vec2 low = ToSheet(view, geometry.low);
+        const Vec2 high = ToSheet(view, geometry.high);
+        const Vec2 corners[] = {low, {high.u, low.v}, high, {low.u, high.v}};
+        for (std::size_t i = 0; i < 4; ++i) {
+            paint.Line(Pen::Hidden, corners[i], corners[(i + 1) % 4]);
+        }
+        paint.Text("Drawing this view...", {0.5 * (low.u + high.u), 0.5 * (low.v + high.v)}, kTextHeight, Align::Center);
+        return;
+    }
     for (const auto& face : geometry.cuts) {
         for (const auto& [from, to] : Hatch(geometry, face, kHatchSpacing / view.scale)) {
             for (const auto& piece : WithoutBreaks(view, Line(from, to))) {
@@ -461,10 +472,11 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
         }
     }
     for (const auto& dimension : sheet.dimensions) {
-        if (const View* view = FindView(sheet, dimension.view)) {
+        const View* view = FindView(sheet, dimension.view);
+        if (const auto geometry = view ? model.Geometry(sheet, *view) : nullptr; geometry && !geometry->pending) {
             auto shown = dimension;
             shown.unit = info.unit;
-            DrawDimension(*view, *model.Geometry(sheet, *view), shown, out);
+            DrawDimension(*view, *geometry, shown, out);
         }
     }
     for (const auto& note : sheet.notes) {

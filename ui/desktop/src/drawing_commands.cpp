@@ -15,16 +15,19 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDate>
+#include <QEventLoop>
 #include <QFileDialog>
 #include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPlainTextEdit>
+#include <QProgressDialog>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -78,6 +81,25 @@ QString ScaleHelp() {
 /// The middle of a view, for ChangeInPlace.
 drawing::CenterOf Centers(const drawing::Model& model) {
     return [&model](const Sheet& sheet, const View& view) { return model.Geometry(sheet, view)->Center(); };
+}
+
+/// Shows a window until no view is being worked out. False when the user cancels.
+bool WaitForViews(const drawing::Model& model, QWidget* parent) {
+    QProgressDialog progress(DesktopWorkspace::tr("Drawing the views…"), DesktopWorkspace::tr("Cancel"), 0, 0, parent);
+    progress.setObjectName(QStringLiteral("drawingViewsProgress"));
+    progress.setWindowTitle(DesktopWorkspace::tr("Export"));
+    progress.setWindowModality(Qt::WindowModal); // Keeps the document unchanged meanwhile.
+    QEventLoop loop;
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, &loop, [&]() {
+        if (progress.wasCanceled() || model.Waiting() == 0) {
+            loop.quit();
+        }
+    });
+    poll.start(50);
+    progress.show();
+    loop.exec();
+    return !progress.wasCanceled();
 }
 
 } // namespace
@@ -215,7 +237,9 @@ std::shared_ptr<const drawing::Model> DesktopWorkspace::DrawingModel() {
         }
         bodies.push_back(std::move(part));
     }
-    drawingModel_ = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations());
+    auto model = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations());
+    model->WorkInBackground(); // Large models take a while, and the window must not freeze meanwhile.
+    drawingModel_ = std::move(model);
     drawingModelId_ = session_.ContentId();
     return drawingModel_;
 }
@@ -339,6 +363,7 @@ void DesktopWorkspace::OnBaseView() {
         drawingCanvas_->SetPreview(built ? std::optional(std::move(next)) : std::nullopt);
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, preview);
+    connect(drawingCanvas_, &DrawingCanvas::ViewFinished, &panel, preview); // The scale follows from the size of the views.
     panel.SetCheck([&]() {
         Drawing next = drawing_.Get();
         const auto built = build(next);
@@ -851,30 +876,44 @@ void DesktopWorkspace::OnExportDrawing(bool dxf) {
         return;
     }
     const auto model = DrawingModel();
-    Drawing shown = drawing_.Get();
-    const bool isEmpty = std::all_of(shown.sheets.begin(), shown.sheets.end(), [](const Sheet& sheet) { return sheet.views.empty(); });
-    if (isEmpty) { // Nobody has made a drawing yet, so make a simple one.
-        Sheet& sheet = shown.sheets.front();
-        if (const auto made = drawing::AddStandardViews(shown, sheet, *model); !made) {
-            Refuse(QString::fromStdString(made.error));
-            return;
-        }
-        for (auto& dimension : drawing::OverallDimensions(sheet.views.front(), *model->Geometry(sheet, sheet.views.front()))) {
-            drawing::AddDimension(shown, sheet, std::move(dimension));
-        }
-    }
-    const std::size_t first = dxf && !isEmpty && drawingCanvas_ ? static_cast<std::size_t>(std::clamp(
-                                                                      drawingCanvas_->SheetIndex(), 0, static_cast<int>(shown.sheets.size()) - 1))
-                                                                : 0;
-    const std::size_t last = dxf ? first + 1 : shown.sheets.size();
+    const auto& kept = drawing_.Get().sheets;
+    const bool isEmpty = std::all_of(kept.begin(), kept.end(), [](const Sheet& sheet) { return sheet.views.empty(); });
     std::vector<drawing::SheetGraphics> sheets;
     std::size_t lost = 0;
     std::string error;
-    for (std::size_t i = first; i < last; ++i) {
-        sheets.push_back(drawing::Compose(shown, i, *model, DrawingInfo()));
-        lost += sheets.back().lost.size();
-        if (error.empty() && !sheets.back().errors.empty()) {
-            error = sheets.back().errors.front();
+    // The file needs finished views. The first round finds out which ones, so the next one has them.
+    for (bool isFinished = false; !isFinished;) {
+        model->Continue();
+        Drawing shown = drawing_.Get();
+        sheets.clear();
+        lost = 0;
+        error.clear();
+        if (isEmpty) { // Nobody has made a drawing yet, so make a simple one.
+            Sheet& sheet = shown.sheets.front();
+            if (const auto made = drawing::AddStandardViews(shown, sheet, *model); !made) {
+                Refuse(QString::fromStdString(made.error));
+                return;
+            }
+            for (auto& dimension : drawing::OverallDimensions(sheet.views.front(), *model->Geometry(sheet, sheet.views.front()))) {
+                drawing::AddDimension(shown, sheet, std::move(dimension));
+            }
+        }
+        const std::size_t first = dxf && !isEmpty && drawingCanvas_ ? static_cast<std::size_t>(std::clamp(
+                                                                          drawingCanvas_->SheetIndex(), 0, static_cast<int>(shown.sheets.size()) - 1))
+                                                                    : 0;
+        const std::size_t last = dxf ? first + 1 : shown.sheets.size();
+        isFinished = true;
+        for (std::size_t i = first; i < last; ++i) {
+            sheets.push_back(drawing::Compose(shown, i, *model, DrawingInfo()));
+            isFinished = isFinished && !sheets.back().pending;
+            lost += sheets.back().lost.size();
+            if (error.empty() && !sheets.back().errors.empty()) {
+                error = sheets.back().errors.front();
+            }
+        }
+        if (!isFinished && !WaitForViews(*model, this)) {
+            Refuse(tr("Cancelled. No file was written."));
+            return;
         }
     }
     const auto written = WritePickedFile(file, [&](const std::filesystem::path& path) {
