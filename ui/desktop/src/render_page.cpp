@@ -91,6 +91,7 @@ QFormLayout* MakeForm(QWidget* page) {
 
 QLabel* MakeNote(QWidget* parent, const QString& text) {
     auto* note = new QLabel(text, parent);
+    note->setTextFormat(Qt::RichText); // For the links
     note->setWordWrap(true);
     note->setOpenExternalLinks(true);
     return note;

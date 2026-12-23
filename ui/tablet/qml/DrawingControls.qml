@@ -117,6 +117,7 @@ Item {
             IconButton { icon: "redo"; helpId: "edit.redo"; text: qsTr("Redo"); height: 46; width: 50; usable: controls.sheet.canRedo; onClicked: tabletBridge.redo() }
             IconButton { icon: "fit"; helpId: "view.fit_all"; text: qsTr("Fit"); height: 46; width: 50; onClicked: tabletBridge.fitAll() }
             Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 width: 110
                 horizontalAlignment: Text.AlignHCenter

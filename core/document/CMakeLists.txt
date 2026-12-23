@@ -45,6 +45,7 @@ add_library(spark3d_document STATIC
     src/hole_place.cpp
     src/imported_body.cpp
     src/length_unit.cpp
+    src/linked_file.cpp
     src/wire_list.cpp
     src/mold_features.cpp
     src/plastic_features.cpp

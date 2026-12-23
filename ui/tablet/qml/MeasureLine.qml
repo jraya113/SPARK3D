@@ -41,6 +41,7 @@ Item {
         color: "#ffffff"
         border.color: measure.tint
         Text {
+            textFormat: Text.PlainText
             id: length
             anchors.centerIn: parent
             text: measure.place.text

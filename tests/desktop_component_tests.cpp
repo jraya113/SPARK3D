@@ -1,6 +1,7 @@
 #include "desktop_test_fixture.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/package/package.hpp"
 
 #include <QMouseEvent>
 #include <QTreeWidget>
@@ -46,6 +47,45 @@ protected:
         });
     }
 };
+
+TEST_F(DesktopComponentTest, PartsOnAnotherComputerAreAskedAboutOnce) {
+    using namespace spark3d;
+    DocumentSession assembly;
+    FeatureNode placed;
+    placed.type = FeatureType::Component;
+    placed.componentFile = "//server/parts/block.spark3d";
+    placed.component = std::make_shared<const document::ComponentPart>();
+    auto state = assembly.ExportState();
+    placed.id = "feature_1";
+    placed.outputBodyId = "body_1";
+    placed.name = "block:1";
+    state.features = {placed, placed};
+    state.features[1].id = "feature_2";
+    state.features[1].outputBodyId = "body_2";
+    const auto text = document::SerializeDocument(state);
+    ASSERT_TRUE(text.ok) << text.error;
+    const package::Entry entry{std::string(package::kDocumentEntry), text.value};
+    const QString file = folder.filePath(QStringLiteral("press.spark3d"));
+    QFile out(file);
+    ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+    out.write(QByteArray::fromStdString(package::Write({&entry, 1}).value()));
+    out.close();
+    static_cast<void>(SaveBlock("block", 10)); // Beside the assembly
+
+    QString question;
+    QTimer::singleShot(0, [&question]() {
+        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        ASSERT_NE(box, nullptr);
+        question = box->text();
+        box->button(QMessageBox::No)->click();
+    });
+    ASSERT_TRUE(workspace.OpenFile(file)) << Error();
+    EXPECT_TRUE(question.contains(QStringLiteral("\"server\""))) << question.toStdString();
+    ASSERT_EQ(session.ListFeatures().size(), 2u);
+    EXPECT_EQ(session.ListFeatures()[1].componentFile, document::ComponentFileName(folder.filePath(QStringLiteral("block.spark3d")).toStdString()));
+    EXPECT_EQ(session.ListBodies().size(), 2u) << Error();
+    ASSERT_TRUE(workspace.OpenFile(file)) << "and nothing is asked again: " << Error();
+}
 
 TEST_F(DesktopComponentTest, PartsArePlacedFromTheirFiles) {
     const QString block = SaveBlock("block", 10);

@@ -6,10 +6,13 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/document/related_parts.hpp"
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/package/linked_file.hpp"
+#include "spark3d/package/package.hpp"
 
 #include <cmath>
 #include <gtest/gtest.h>
@@ -416,6 +419,66 @@ TEST_F(ComponentTest, AMissingPartDoesNotKeepTheAssemblyFromOpening) {
     DocumentSession again;
     Open(again, folder / "assembly.spark3d");
     EXPECT_EQ(again.ListBodies().size(), 2u);
+}
+
+TEST(LinkedFileTest, KnowsNamesOfOtherComputers) {
+    using spark3d::package::ServerOf;
+    for (const char* name : {R"(\\Server\parts\plate.spark3d)", "//server/parts/plate.spark3d", R"(/\server\plate.spark3d)", R"(\\?\UNC\server\parts\plate.spark3d)",
+                             "//./unc/SERVER/plate.spark3d", R"(\??\UNC\server\plate.spark3d)"}) {
+        EXPECT_EQ(ServerOf(name), "server") << name;
+    }
+    for (const char* name : {"//", R"(\\.\pipe\name)", R"(\\?\GLOBALROOT\Device\Mup\server\plate.spark3d)", "///server/plate.spark3d"}) {
+        EXPECT_EQ(ServerOf(name), "?") << name;
+    }
+    for (const char* name : {"", "plate.spark3d", "../parts/plate.spark3d", "C:/parts/plate.spark3d", R"(C:\parts\plate.spark3d)", "/parts/plate.spark3d",
+                             R"(\\?\C:\parts\plate.spark3d)", "parts//plate.spark3d"}) {
+        EXPECT_EQ(ServerOf(name), "") << name;
+    }
+}
+
+TEST_F(ComponentTest, FilesOnAnotherComputerNeedAYes) {
+    using spark3d::document::LinkedFile;
+    const auto assembly = folder / "assembly.spark3d";
+    const std::string far = "//server/parts/plate.spark3d";
+    std::vector<std::string> asked;
+    const auto answer = [&asked](bool isAllowed) {
+        spark3d::document::SetServerQuestion([&asked, isAllowed](const std::string& server) {
+            asked.push_back(server);
+            return isAllowed;
+        });
+    };
+    EXPECT_EQ(LinkedFile(assembly, far), ComponentFileName(folder / "plate.spark3d")) << "nobody can be asked";
+    answer(false);
+    EXPECT_EQ(LinkedFile(assembly, far), ComponentFileName(folder / "plate.spark3d"));
+    EXPECT_EQ(asked, std::vector<std::string>{"server"});
+    answer(true);
+    EXPECT_EQ(LinkedFile(assembly, far), ComponentFileName(fs::path(far)));
+    EXPECT_EQ(asked.size(), 2u);
+    EXPECT_EQ(LinkedFile(assembly, R"(\\.\pipe\plate.spark3d)"), ComponentFileName(folder / "plate.spark3d"));
+    EXPECT_EQ(LinkedFile(assembly, "parts/plate.spark3d"), ComponentFileName(folder / "parts" / "plate.spark3d"));
+    EXPECT_EQ(asked.size(), 2u) << "only another computer is asked about";
+#ifdef _WIN32
+    EXPECT_EQ(LinkedFile("//server/assemblies/a.spark3d", far), far);
+    EXPECT_EQ(asked.size(), 2u) << "the document is on the same computer";
+#endif
+    spark3d::document::SetServerQuestion({});
+
+    // The same for a document that is opened.
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Component(SavePlate())).ok);
+    auto state = session.ExportState();
+    const auto text = spark3d::document::SerializeDocument(state);
+    ASSERT_TRUE(text.ok) << text.error;
+    auto changed = text.value;
+    const auto file = state.features.at(0).componentFile;
+    const auto at = changed.find(file);
+    ASSERT_NE(at, std::string::npos);
+    changed.replace(at, file.size(), far);
+    const spark3d::package::Entry entry{std::string(spark3d::package::kDocumentEntry), changed};
+    std::ofstream(assembly, std::ios::binary) << spark3d::package::Write({&entry, 1}).value();
+    const auto opened = spark3d::document::LoadDocument(assembly);
+    ASSERT_TRUE(opened.ok) << opened.error;
+    EXPECT_EQ(opened.value.features.at(0).componentFile, ComponentFileName(folder / "plate.spark3d"));
 }
 
 TEST_F(ComponentTest, AssembliesGoIntoAssemblies) {

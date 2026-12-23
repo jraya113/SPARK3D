@@ -3,6 +3,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/presentation_file.hpp"
 #include "spark3d/document/sheet_file.hpp"
+#include "spark3d/package/package.hpp"
 #include "spark3d/services/pdm/vault_client.hpp"
 #include "spark3d/services/pdm/vault_server.hpp"
 #include "spark3d/services/pdm/workspace.hpp"
@@ -428,6 +429,27 @@ TEST_F(ServerTest, AUserWhoIsTurnedOffIsOutAtOnce) {
     EXPECT_REFUSED(ed.client.AddFolder(0, "New"), "needs the role Editor");
     admin.ChangeUser({"Ed", Role::Viewer, false});
     EXPECT_REFUSED(ed.client.Folders(), "can no longer sign in");
+}
+
+TEST_F(ServerTest, ANewPasswordNeedsTheOldOneHoweverTheNameIsWritten) {
+    auto ed = Join("Ed");
+    auto other = Join("Ed");
+    for (const char* name : {"Ed", "ED", "ed"}) {
+        EXPECT_REFUSED(ed.client.SetPassword(name, "a guess", "another password"), "old password is wrong");
+    }
+    ed.client.SetPassword("ED", "password of Ed", "another password");
+    EXPECT_NO_THROW(static_cast<void>(ed.client.Folders()));
+    EXPECT_REFUSED(other.client.Folders(), "Sign in");
+}
+
+TEST_F(ServerTest, AFileOnAnotherComputerIsNotAskedFor) {
+    using namespace spark3d;
+    auto ed = Join("Ed");
+    const std::string text = R"({"features":[{"component":"//server/parts/bolt.spark3d"}]})";
+    const package::Entry entry{std::string(package::kDocumentEntry), text};
+    const fs::path file = ToPath(folder.filePath(QStringLiteral("pump.spark3d")));
+    Write(file, package::Write({&entry, 1}).value());
+    EXPECT_REFUSED(ed.files->PlanAdd({file}, {}), "on another computer (server)");
 }
 
 TEST_F(ServerTest, StrangeRequestsDoNoHarm) {

@@ -8,6 +8,7 @@
 #include "render_settings.hpp"
 #include "ribbon_builder.hpp"
 #include "section_tool.hpp"
+#include "server_question.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -48,6 +49,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowTabbedDocks);
     setContextMenuPolicy(Qt::NoContextMenu); // Otherwise a right-click offers to hide the ribbon.
 
+    AskAboutServers();
     BuildDocumentWindows();
     viewportHost_->installEventFilter(this);
     viewportLayout_ = new QVBoxLayout(viewportHost_);

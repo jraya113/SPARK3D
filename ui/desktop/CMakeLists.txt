@@ -16,6 +16,7 @@ add_library(spark3d_ui_desktop STATIC
     src/circuit_screen.cpp
     src/circuit_screen.hpp
     src/component_commands.cpp
+    src/server_question.cpp
     src/derive_commands.cpp
     src/edit_in_place.cpp
     src/joint_forms.cpp

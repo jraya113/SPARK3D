@@ -318,6 +318,7 @@ Item {
         onChosen: function(command) { tabletBridge.run(command) }
         onClosed: tabletBridge.finishEdit()
         Text {
+            textFormat: Text.PlainText
             visible: text.length > 0
             leftPadding: 8
             bottomPadding: 6
@@ -417,6 +418,7 @@ Item {
         color: "#e61c2430"
         Behavior on opacity { NumberAnimation { duration: 160 } }
         Text {
+            textFormat: Text.PlainText
             id: message
             anchors.centerIn: parent
             width: Math.min(implicitWidth, root.width - 84)
