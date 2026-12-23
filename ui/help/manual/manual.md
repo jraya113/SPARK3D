@@ -3002,6 +3002,12 @@ Saves the sheet as a DXF file for other CAD programs, in millimeters.
 
 Lines, circles and texts stay what they are. Dimensions become lines and texts. With several sheets, it saves the one that is shown. Pictures and the colors of shaded views are left out.
 
+#### Export Drawing as DWG {#exportDrawingDwgButton icon=export-drawing-dwg}
+
+Saves the sheet as a DWG file for AutoCAD and similar programs, in millimeters.
+
+The file has the same content as a DXF file: lines, circles and texts stay what they are, and dimensions become lines and texts. It is a DWG file of AutoCAD 2000, which newer versions open too. With several sheets, it saves the one that is shown. DWG files can be written on Windows and Linux.
+
 #### Print Drawings {#printDrawingsButton icon=print-drawings}
 
 Prints the drawings of several documents at once, on a printer or as PDF files.
@@ -3777,8 +3783,8 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Show work axes and work points in the 3D view.
 - Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
-- Save a drawing as a DWG file. Save it as DXF instead, which the same programs open.
-- Keep the pictures and shaded faces of a drawing in a DXF file.
+- Save a drawing as a DWG file on Android or an iPad. Save it as DXF there.
+- Keep the pictures and shaded faces of a drawing in a DXF or DWG file.
 - Model the threads of bolts and screws.
 - Simulate several bodies that touch each other, or large bending.
 - Calculate flows that change over time, or gases faster than about 100 m/s.

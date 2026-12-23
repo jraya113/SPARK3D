@@ -134,10 +134,13 @@ void DesktopWorkspace::BuildDrawingTab() {
                command("titleBlockButton", tr("Title Block"), "title-block", tr("Puts your own title block on the sheets, from a DXF file"),
                        [this]() { OnTitleBlock(); })});
     auto* pdf = MakeLargeButton(this, command("exportDrawingButton", tr("Export\nPDF"), "export-pdf",
-                                              tr("Writes all sheets to a PDF file"), [this]() { OnExportDrawing(false); }));
+                                              tr("Writes all sheets to a PDF file"), [this]() { OnExportDrawing(DrawingFormat::Pdf); }));
     auto* dxf = MakeLargeButton(this, command("exportDrawingDxfButton", tr("Export\nDXF"), "export-drawing-dxf",
                                               tr("Writes this sheet to a DXF file for other CAD programs"),
-                                              [this]() { OnExportDrawing(true); }));
+                                              [this]() { OnExportDrawing(DrawingFormat::Dxf); }));
+    auto* dwg = MakeLargeButton(this, command("exportDrawingDwgButton", tr("Export\nDWG"), "export-drawing-dwg",
+                                              tr("Writes this sheet to a DWG file for AutoCAD and similar programs"),
+                                              [this]() { OnExportDrawing(DrawingFormat::Dwg); }));
     auto* print = MakeLargeButton(this, command("printDrawingsButton", tr("Print\nDrawings"), "print-drawings",
                                                 tr("Prints the drawings of several documents at once"), [this]() { OnPrintDrawings(); }));
     drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews, changes}, true},
@@ -147,7 +150,7 @@ void DesktopWorkspace::BuildDrawingTab() {
                                                                {tr("Tables"), {tables, moreTables}},
                                                                {tr("Revisions"), {revisions}},
                                                                {tr("Sheets"), {sheets, templates}},
-                                                               {tr("Export"), {pdf, dxf, print}}}),
+                                                               {tr("Export"), {pdf, dxf, dwg, print}}}),
                                        tr("Drawing"));
     for (auto* button : ribbon_->widget(drawingTabIndex_)->findChildren<QToolButton*>()) {
         if (ToolButtons().contains(button->objectName())) {

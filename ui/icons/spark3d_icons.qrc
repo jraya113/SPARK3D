@@ -119,6 +119,7 @@
         <file>svg/end-of-part.svg</file>
         <file>svg/equal.svg</file>
         <file>svg/explode.svg</file>
+        <file>svg/export-drawing-dwg.svg</file>
         <file>svg/export-drawing-dxf.svg</file>
         <file>svg/export-dxf.svg</file>
         <file>svg/export-html.svg</file>

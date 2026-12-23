@@ -144,6 +144,7 @@ public:
     /// How the document shows lengths and takes them when they are typed.
     [[nodiscard]] document::LengthUnit Unit() const;
     /// The program that simulates circuits, when it is not beside the app.
+    void SetDwgProgram(std::filesystem::path program) { dwgProgram_ = std::move(program); }
     void SetCircuitProgram(std::filesystem::path program) { circuitProgram_ = std::move(program); }
     /// The folder with the aircraft to start from, and the program that calculates the airflow. Without
     /// a call, both are looked for beside the app.
@@ -852,7 +853,10 @@ private:
     void OnNewSheet();
     void OnDeleteSheet();
     void OnSheetSetup();
-    void OnExportDrawing(bool dxf);
+    enum class DrawingFormat { Pdf,
+                               Dxf,
+                               Dwg };
+    void OnExportDrawing(DrawingFormat format);
     void OnOpenTemplate();
     void OnSaveTemplate();
     void OnTitleBlock();
@@ -969,6 +973,7 @@ private:
     std::string wiring_; // Wires between the devices of an assembly, or nothing
     std::string savedWiring_;
     std::filesystem::path circuitProgram_; // Empty: beside the app
+    std::filesystem::path dwgProgram_;     // Empty: beside the app
     Aircraft* aircraft_ = nullptr;         // Null in builds without JSBSim
     std::string aircraftData_;             // The text of a design.json when the document is an aircraft
     std::string savedAircraftData_;

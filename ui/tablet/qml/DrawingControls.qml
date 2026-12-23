@@ -69,7 +69,8 @@ Item {
             { id: "openTemplateButton", label: qsTr("Template"), icon: "open-template" },
             { id: "saveTemplateButton", label: qsTr("Save templ."), icon: "save-template" },
             { id: "exportDrawingButton", label: qsTr("PDF"), icon: "export-pdf" },
-            { id: "exportDrawingDxfButton", label: qsTr("DXF"), icon: "export-drawing-dxf" }
+            { id: "exportDrawingDxfButton", label: qsTr("DXF"), icon: "export-drawing-dxf" },
+            { id: "exportDrawingDwgButton", label: qsTr("DWG"), icon: "export-drawing-dwg" }
         ]
     }
 

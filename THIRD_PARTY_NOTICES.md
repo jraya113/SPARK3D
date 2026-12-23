@@ -71,6 +71,7 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | Start programs of the ESP32 chips (esp-rom-elfs), unchanged, which come with SPARK3D. Copyright Espressif Systems | Apache-2.0 | https://github.com/espressif/esp-rom-elfs |
 | CalculiX CrunchiX (`ccx`) | GPL-2.0-or-later | https://github.com/Dhondtguido/CalculiX |
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
+| LibreDWG (`libredwg`), in the program `spark3d-dwg` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/LibreDWG/libredwg |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |
 | KiCad (`kicad-cli`), installed by the user | GPL-3.0-or-later | https://www.kicad.org |
 | flow5, in the program `spark3d-aerodynamics` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/techwinder/flow5 |
