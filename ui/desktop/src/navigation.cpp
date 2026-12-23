@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "section_tool.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
@@ -216,6 +217,8 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
             viewport_->SetNavigationTool(NavigationTool::None);
         } else if (panel) {
             panel->reject();
+        } else if (sectionTool_->IsRunning()) {
+            sectionTool_->Cancel();
         } else if (choosingPlane_) {
             ChoosePlane(false);
         } else {
@@ -225,6 +228,10 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
     }
     if (pressed && !inSketch_ && panel && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
         panel->accept();
+        return true;
+    }
+    if (pressed && !inSketch_ && sectionTool_->IsRunning() && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+        sectionTool_->Continue();
         return true;
     }
     if (event->modifiers() != Qt::NoModifier) {
@@ -263,7 +270,8 @@ bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
         const auto* mouse = static_cast<const QMouseEvent*>(event);
         miniToolbar_->hide();
         if (mouse->button() == Qt::RightButton) {
-            ShowMarkingMenu(mouse->globalPosition().toPoint());
+            const QPoint at = mouse->globalPosition().toPoint();
+            sectionTool_->IsRunning() ? sectionTool_->ShowMenu(at) : ShowMarkingMenu(at);
             return true;
         }
         pickedByMouse_ = mouse->button() == Qt::LeftButton;
@@ -315,7 +323,7 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
     selectedDatum_.clear();
     if (choosingPlane_ && selection.kind == SelectionKind::Face) {
         pickedByMouse_ = false;
-        SketchOnChosenPlane();
+        UseChosenPlane();
     }
     if (auto* panel = ParameterDialog::Current()) {
         if (!showingPicks_) {
@@ -323,7 +331,7 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
         }
         panel->RefreshPicks();
         miniToolbar_->hide();
-    } else if (std::exchange(pickedByMouse_, false)) {
+    } else if (std::exchange(pickedByMouse_, false) && !sectionTool_->IsRunning()) {
         ShowMiniToolbar();
     } else {
         miniToolbar_->hide();

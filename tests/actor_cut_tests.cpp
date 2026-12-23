@@ -34,3 +34,20 @@ TEST(ActorCutTest, CutsOnceAndAsksForTheSamePrecisionInBothShaders) {
     spark3d::viewport::CutActor(actor, nullptr);
     EXPECT_TRUE(!mapper->GetClippingPlanes() || mapper->GetClippingPlanes()->GetNumberOfItems() == 0);
 }
+
+TEST(ActorCutTest, KeepsWhatIsOnTheRightSideOfEitherPlane) {
+    vtkNew<vtkActor> actor;
+    vtkNew<vtkPolyDataMapper> mapper;
+    actor->SetMapper(mapper);
+    vtkNew<vtkPlane> first;
+    vtkNew<vtkPlane> second;
+    auto* shaders = actor->GetShaderProperty();
+    spark3d::viewport::CutActor(actor, {{first, second}, false});
+    EXPECT_EQ(mapper->GetClippingPlanes()->GetNumberOfItems(), 2);
+    const int before = shaders->GetNumberOfShaderReplacements();
+    spark3d::viewport::CutActor(actor, {{first, second}, true});
+    EXPECT_EQ(mapper->GetClippingPlanes()->GetNumberOfItems(), 2);
+    EXPECT_EQ(shaders->GetNumberOfShaderReplacements(), before + 1);
+    spark3d::viewport::CutActor(actor, {{first, second}, false});
+    EXPECT_EQ(shaders->GetNumberOfShaderReplacements(), before);
+}

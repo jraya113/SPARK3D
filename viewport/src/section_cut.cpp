@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace spark3d::viewport {
 
@@ -79,6 +80,39 @@ std::optional<SectionCut> CutBelow(const document::ICommandSession& session, con
         std::abs(n.x) * box.value.SizeX() + std::abs(n.y) * box.value.SizeY() + std::abs(n.z) * box.value.SizeZ();
     cut.offset = -std::round(0.25 * deep * 10.0) / 10.0;
     return cut;
+}
+
+kernel::Plane3 MovedAlong(const kernel::Plane3& plane, double mm) {
+    kernel::Plane3 moved = plane;
+    moved.origin = {plane.origin.x + mm * plane.normal.x, plane.origin.y + mm * plane.normal.y, plane.origin.z + mm * plane.normal.z};
+    return moved;
+}
+
+kernel::Plane3 TurnedAbout(const kernel::Plane3& plane, SectionGrip knob, double degrees) {
+    const auto& [o, n, x] = plane;
+    const kernel::Vec3 y{n.y * x.z - n.z * x.y, n.z * x.x - n.x * x.z, n.x * x.y - n.y * x.x};
+    const double angle = degrees * std::numbers::pi / 180.0;
+    const auto mix = [angle](const kernel::Vec3& a, const kernel::Vec3& b) { // Turns a towards b
+        const double c = std::cos(angle);
+        const double s = std::sin(angle);
+        return kernel::Vec3{c * a.x + s * b.x, c * a.y + s * b.y, c * a.z + s * b.z};
+    };
+    kernel::Plane3 turned = plane;
+    if (knob == SectionGrip::TurnAlong) {
+        turned.normal = mix(n, {-y.x, -y.y, -y.z});
+    } else if (knob == SectionGrip::TurnAcross) {
+        turned.normal = mix(n, x);
+        turned.xDir = mix(x, {-n.x, -n.y, -n.z});
+    }
+    return turned;
+}
+
+kernel::Plane3 CenteredAt(const kernel::Plane3& plane, const kernel::Vec3& point) {
+    const auto& [o, n, x] = plane;
+    const double away = (point.x - o.x) * n.x + (point.y - o.y) * n.y + (point.z - o.z) * n.z;
+    kernel::Plane3 centered = plane;
+    centered.origin = {point.x - away * n.x, point.y - away * n.y, point.z - away * n.z};
+    return centered;
 }
 
 } // namespace spark3d::viewport

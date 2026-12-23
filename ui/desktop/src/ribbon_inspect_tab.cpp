@@ -85,69 +85,6 @@ void DesktopWorkspace::OnMeasure() {
     ResetPicking();
 }
 
-void DesktopWorkspace::OnSectionView() {
-    if (!viewport_) {
-        return;
-    }
-    if (viewport_->Section()) {
-        viewport_->SetSection(std::nullopt);
-        emit StatusMessage(tr("The model is shown whole again."));
-        return;
-    }
-    if (!RequireBodies()) {
-        return;
-    }
-    using viewport::SectionCut;
-    using viewport::SelectionKind;
-    constexpr double kReach = 100000.0;
-    ParameterDialog panel(tr("Section View"), this);
-    const auto offered = viewport::CutBelow(session_, selection_);
-    PickField wanted;
-    wanted.request = tr("Select a flat face");
-    wanted.kinds = {SelectionKind::Face};
-    auto* face = panel.AddPickField(QStringLiteral("face"), tr("Face:"), wanted);
-    auto* plane = panel.AddChoice(QStringLiteral("plane"), tr("Plane:"),
-                                  {tr("Side (YZ)"), tr("Front (XZ)"), tr("Top (XY)"), tr("Flat face")});
-    auto cut = offered.value_or(viewport::MiddleCut(session_, SectionCut::Base::Front));
-    plane->setCurrentIndex(static_cast<int>(cut.base));
-    auto* offset = panel.AddLength(QStringLiteral("offset"), tr("Position:"), cut.offset, -kReach, kReach);
-    auto* flipped = panel.AddCheck(QStringLiteral("flipped"), tr("Show the other half"), false);
-    if (offered) {
-        panel.SetItems(face, {selection_});
-    }
-    const auto show = [&]() {
-        const auto base = static_cast<SectionCut::Base>(plane->currentIndex());
-        const bool onFace = base == SectionCut::Base::Face;
-        panel.SetShown(face->button, onFace);
-        const auto below = onFace && !face->items.empty() ? viewport::CutBelow(session_, face->items.back()) : std::nullopt;
-        if (onFace && !below) {
-            viewport_->SetSection(std::nullopt);
-            panel.SetMessage(face->items.empty() ? QString() : tr("This face is not flat."));
-            cut.base = base;
-            return;
-        }
-        panel.SetMessage({});
-        const bool moved = onFace && (cut.base != base || cut.face.origin.x != below->face.origin.x ||
-                                      cut.face.origin.y != below->face.origin.y || cut.face.origin.z != below->face.origin.z);
-        if (moved || cut.base != base) {
-            cut = onFace ? *below : viewport::MiddleCut(session_, base);
-            const QSignalBlocker quiet(offset);
-            offset->setValue(cut.offset);
-        }
-        cut.offset = offset->value();
-        cut.flipped = flipped->isChecked();
-        viewport_->SetSection(cut.Plane());
-    };
-    panel.SetCheck([this]() { return viewport_->Section() ? QString() : tr("Select a flat face"); });
-    connect(&panel, &ParameterDialog::ValueChanged, plane, show);
-    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
-    show();
-    if (!panel.Run()) {
-        viewport_->SetSection(std::nullopt);
-    }
-    ResetPicking();
-}
-
 void DesktopWorkspace::OnValidate() {
     std::string error;
     if (session_.ValidateAll(&error)) {

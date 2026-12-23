@@ -27,10 +27,12 @@ struct PictureOptions {
     bool perspective = false;               // For `view`. Without it, parallel edges stay parallel
     std::optional<CameraState> camera;      // In place of `view`
     std::optional<kernel::Plane3> section;  // See ModelScene::SetSection
+    std::optional<SectionView> sectionView; // In place of `section`
     std::vector<std::string> hiddenBodies;
     std::vector<BodyShift> exploded;        // See ModelScene::SetExplodedView
     std::vector<SelectionInfo> highlighted; // Drawn as if they were selected
     DisplayMode displayMode = DisplayMode::ShadedWithEdges;
+    GroundAndShadows groundAndShadows;
     std::string appearance;                 // See ModelScene::ApplyAppearance
     std::array<double, 3> top{0.74, 0.79, 0.86};    // The background, from 0 to 1 for red, green and
     std::array<double, 3> bottom{0.74, 0.79, 0.86}; // blue. A face that the light hits head-on is white

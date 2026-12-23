@@ -1,6 +1,7 @@
 // Selects, shows and hides the planes and axes that a model is built on, and asks for the plane of a
 // new sketch.
 #include "parameter_dialog.hpp"
+#include "section_tool.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QLabel>
@@ -35,7 +36,7 @@ void DesktopWorkspace::SelectDatum(const std::string& id) {
 void DesktopWorkspace::OnDatumPicked(const std::string& id, bool inView) {
     selectedDatum_ = id;
     if (choosingPlane_) {
-        SketchOnChosenPlane();
+        UseChosenPlane();
         return;
     }
     if (inView) {
@@ -54,9 +55,10 @@ void DesktopWorkspace::ChoosePlane(bool on) {
     }
     choosingPlane_ = on;
     if (!planeHint_) {
-        planeHint_ = new QLabel(tr("Click a flat face or a plane to sketch on it. Esc cancels."), viewportHost_);
+        planeHint_ = new QLabel(viewportHost_);
         planeHint_->setObjectName(QStringLiteral("planeHint"));
     }
+    planeHint_->setText(tr("Click a flat face or a plane to sketch on it. Esc cancels."));
     planeHint_->setVisible(on);
     PositionOverlays();
     if (viewport_) {
@@ -72,10 +74,19 @@ void DesktopWorkspace::ChoosePlane(bool on) {
     emit StatusMessage(on ? planeHint_->text() : tr("Ready"));
 }
 
-void DesktopWorkspace::SketchOnChosenPlane() {
+void DesktopWorkspace::AskForPlane(const QString& request) {
+    ChoosePlane(true);
+    planeHint_->setText(request);
+    PositionOverlays();
+    emit StatusMessage(request);
+}
+
+void DesktopWorkspace::UseChosenPlane() {
     // The view or the tree that reports the click must return first.
     QMetaObject::invokeMethod(this, [this]() {
-        if (choosingPlane_ && !ParameterDialog::Current()) {
+        if (choosingPlane_ && sectionTool_->IsRunning()) {
+            CutAtChosenPlane();
+        } else if (choosingPlane_ && !ParameterDialog::Current()) {
             OnStartFaceSketch();
         }
     }, Qt::QueuedConnection);

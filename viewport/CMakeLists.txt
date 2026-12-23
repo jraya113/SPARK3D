@@ -78,10 +78,25 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         include/spark3d/viewport/study_scene.hpp
         src/camera_math.cpp
         src/exploded_view.cpp
+        src/face_actor.cpp
+        src/face_actor.hpp
+        src/ground_layer.cpp
+        src/ground_layer.hpp
+        src/line_layer.cpp
+        src/line_layer.hpp
         src/model_scene.cpp
+        src/overlay_prop.cpp
+        src/overlay_prop.hpp
         src/render_image.cpp
         src/section_cut.cpp
+        src/section_handle.cpp
+        src/section_handle.hpp
+        src/shadow_maps.cpp
+        src/shadow_maps.hpp
         src/study_scene.cpp
+        src/triangle_pixels.hpp
+        src/view_styles.cpp
+        src/view_styles.hpp
     )
     add_library(spark3d::scene ALIAS spark3d_scene)
 

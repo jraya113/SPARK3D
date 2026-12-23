@@ -248,6 +248,21 @@
         <file>svg/script.svg</file>
         <file>svg/search.svg</file>
         <file>svg/section-view.svg</file>
+        <file>svg/ground-plane.svg</file>
+        <file>svg/object-visibility.svg</file>
+        <file>svg/reflections.svg</file>
+        <file>svg/section-end.svg</file>
+        <file>svg/section-quarter.svg</file>
+        <file>svg/section-three-quarter.svg</file>
+        <file>svg/shadows.svg</file>
+        <file>svg/style-monochrome.svg</file>
+        <file>svg/style-realistic.svg</file>
+        <file>svg/style-shaded-hidden.svg</file>
+        <file>svg/style-sketch.svg</file>
+        <file>svg/style-technical.svg</file>
+        <file>svg/style-watercolor.svg</file>
+        <file>svg/style-wireframe-hidden.svg</file>
+        <file>svg/style-wireframe-visible.svg</file>
         <file>svg/select-body.svg</file>
         <file>svg/select-edge.svg</file>
         <file>svg/select-face.svg</file>

@@ -81,6 +81,7 @@ struct PickField;
 struct RibbonItem;
 class FeatureForm;
 class Aircraft;
+class SectionTool;
 class Simulation;
 class FlightPlayer;
 class RocketPanel;
@@ -466,7 +467,19 @@ private:
     void OnFindFeatures();
     void OnEditForm();
     void OnMeasure();
-    void OnSectionView();
+    void BuildSectionTool();
+    /// Cuts the view open at the selected face or plane. With neither, the user picks one.
+    void StartSection(viewport::SectionView::Kind kind);
+
+    // How the 3D view looks. SPARK3D remembers the style, the ground and the shadows.
+    [[nodiscard]] QWidget* MakeStyleButton();
+    [[nodiscard]] QWidget* MakeShadowButtons();
+    [[nodiscard]] QWidget* MakeVisibilityButton();
+    void SetVisualStyle(viewport::DisplayMode mode);
+    void SetGroundAndShadows(const viewport::GroundAndShadows& wanted);
+    void SetObjectVisibility(const viewport::ObjectVisibility& kinds);
+    /// Gives all of this to the 3D view and to the buttons.
+    void ShowViewLook();
     void OnValidate();
     void OnCheckDraft();
     void OnCheckThickness();
@@ -526,7 +539,10 @@ private:
     void OnStartFaceSketch();
     /// Asks for the plane of a new sketch, or stops asking.
     void ChoosePlane(bool on);
-    void SketchOnChosenPlane();
+    /// Shows the planes and `request`, and lets clicks pick a flat face or a plane.
+    void AskForPlane(const QString& request);
+    void UseChosenPlane();
+    void CutAtChosenPlane();
 
     // The planes and axes of the origin, and the work planes
     void SelectDatum(const std::string& id);
@@ -734,6 +750,11 @@ private:
     std::string selectedDatum_;
     bool choosingPlane_ = false; // For a new sketch
     QLabel* planeHint_ = nullptr;
+
+    SectionTool* sectionTool_ = nullptr;
+    viewport::DisplayMode visualStyle_ = viewport::DisplayMode::ShadedWithEdges;
+    viewport::GroundAndShadows groundAndShadows_;
+    viewport::ObjectVisibility objectVisibility_;
 
     Simulation* simulation_ = nullptr; // Null in builds that cannot simulate
     std::string unusedSimulation_;     // Kept for saving in such builds

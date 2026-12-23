@@ -11,6 +11,7 @@
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMenu>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QToolButton>
@@ -66,13 +67,6 @@ void DesktopWorkspace::BuildManageTab() {
 
 void DesktopWorkspace::BuildViewTab() {
     const auto large = [this](const RibbonItem& item) -> QWidget* { return MakeLargeButton(this, item); };
-    const auto display = [this](viewport::DisplayMode mode) {
-        return [this, mode]() {
-            if (viewport_) {
-                viewport_->SetDisplayMode(mode);
-            }
-        };
-    };
     const auto projection = [this](Projection kind) { return [this, kind]() { SetProjection(kind); }; };
     auto* projections = MakeSmallButtons(
         this, {{QStringLiteral("orthographicButton"), tr("Orthographic"), QStringLiteral("orthographic"),
@@ -117,17 +111,27 @@ void DesktopWorkspace::BuildViewTab() {
     reverseButton->setCheckable(true);
     reverseButton->setChecked(Settings().value(QStringLiteral("reverseZoom"), false).toBool());
 
+    auto* section = MakeLargeButton(this, CommandItem("sectionButton", tr("Section\nView"), "tools.section",
+                                                      tr("Cuts the picture of the model open at a plane. The arrow has quarter sections")));
+    section->setPopupMode(QToolButton::MenuButtonPopup);
+    auto* sectionMenu = new QMenu(section);
+    for (const char* id : {"tools.section", "tools.quarter_section", "tools.three_quarter_section", "tools.end_section"}) {
+        const QString command = QString::fromLatin1(id);
+        auto* action = sectionMenu->addAction(CommandLabel(command), this, [this, command]() { ExecuteRegistryCommand(command); });
+        action->setObjectName(command);
+        SetThemedIcon(action, QString::fromStdString(shell::CommandRegistry::Instance().FindById(id)->iconName));
+    }
+    section->setMenu(sectionMenu);
+
     ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
-            {{tr("Appearance"),
-              {MakeSmallButtons(
-                   this, {{QStringLiteral("shadedEdgesButton"), tr("Shaded with Edges"), QStringLiteral("shaded-edges"), display(viewport::DisplayMode::ShadedWithEdges), {}},
-                          {QStringLiteral("shadedButton"), tr("Shaded"), QStringLiteral("shaded"), display(viewport::DisplayMode::Shaded), {}},
-                          {QStringLiteral("wireframeButton"), tr("Wireframe"), QStringLiteral("wireframe"), display(viewport::DisplayMode::Wireframe), {}}}),
+            {{tr("Visibility"), {MakeVisibilityButton()}},
+             {tr("Appearance"),
+              {MakeStyleButton(),
+               MakeShadowButtons(),
                projections,
-               large(CommandItem("sectionButton", tr("Section\nView"), "tools.section",
-                                 tr("Cuts the picture of the model open at a plane. Again shows it whole"))),
+               section,
                large({QStringLiteral("appearanceButton"), tr("Appearance"), QStringLiteral("appearance"),
                       [this]() { OnShowAppearanceStudio(); }, tr("Finish of the bodies")})}},
              {tr("Navigate"),
@@ -144,6 +148,7 @@ void DesktopWorkspace::BuildViewTab() {
              {tr("Options"), {reverse}}}),
         tr("View"));
     UpdateViewButtons();
+    ShowViewLook();
 }
 
 void DesktopWorkspace::OnShowAppearanceStudio() {
