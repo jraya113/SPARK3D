@@ -249,7 +249,8 @@ TEST(ImpactTest, ASpeedBeyondReasonEndsWithAMessage) {
     r.study.supports.push_back(support);
     const auto out = RunStudy(r);
     ASSERT_FALSE(out);
-    EXPECT_NE(out.error.find("did not stay stable"), std::string::npos) << out.error;
+    // Both happen within a step or two, and the rounding of the compiler decides which comes first.
+    EXPECT_TRUE(out.error.find("did not stay stable") != std::string::npos || out.error.find("crushed so much") != std::string::npos) << out.error;
 }
 
 TEST(ImpactTest, AWideGapForContactsStaysQuick) {
