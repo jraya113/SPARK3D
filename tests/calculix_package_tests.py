@@ -56,14 +56,17 @@ class CalculixPackageTest(unittest.TestCase):
         rules = (ROOT / "cmake" / "InstallApp.cmake").read_text(encoding="utf-8")
         windows = MANIFEST["platforms"]["windows-x64"]
         folder = f'toolchains/{windows["expectedSubdir"]}/{Path(windows["archiveName"]).stem}'
+        self.assertEqual(windows["archiveName"], MANIFEST["windowsBuild"]["archiveName"])
         self.assertIn(folder, rules, "the version in InstallApp.cmake is not the one in tools-manifest.json")
         self.assertIn('DESTINATION "toolchains/calculix"', rules)
         self.assertIn("calculix-ccx", (ROOT / "scripts" / "make_installer.py").read_text(encoding="utf-8"))
 
     def test_every_source_file_has_an_address_and_a_checksum(self):
-        files = list(source.sources(MANIFEST["platforms"]["windows-x64"]))
+        files = list(source.sources(MANIFEST))
         names = [name for name, _, _ in files]
-        self.assertIn(f'src/downloads/ccx_{MANIFEST["version"].removesuffix(".0")}.src.tar.bz2', names)
+        self.assertIn(f'ccx_{MANIFEST["version"].removesuffix(".0")}.src.tar.bz2', names)
+        for name in source.RECIPE:
+            self.assertTrue((ROOT / name).is_file(), name)
         self.assertEqual(len(names), len(set(names)))
         for name, url, checksum in files:
             with self.subTest(name=name):

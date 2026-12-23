@@ -239,6 +239,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Docker solver worker**: The experimental solver service in `/services/cloud` and its client are gone, together with their Python packages. Nothing in the app used them. Simulations will run on your own computer instead.
 
 ### Changed
+- **CalculiX for Windows built by this project**: The `ccx.exe` in the Windows download is version 2.24 as before, now built from unchanged sources with the recipe in `packaging/calculix`. It has arpack-ng instead of ARPACK 96, whose license was not clear, no Cephes functions, and is one file without DLLs. Very large models no longer write outside of a table in SPOOLES.
 - **Experimental parts**: The README now says that meshing, solvers, MCP, AI, voice, automation and cloud are not used by the app yet, and that the Wispr Flow provider is a placeholder. Earlier entries below describe them as finished features.
 - **Releases**: Release files are built and tested the same way as every change, contain the libraries they need, and are only made when all tests pass. The Windows file does not contain Microsoft's Visual C++ runtime. The README says where to get it. The app, the MCP server and the Android app now share one version number.
 - **License**: SPARK3D is licensed under GPL-3.0. `THIRD_PARTY_NOTICES.md` lists the open source software it uses.
