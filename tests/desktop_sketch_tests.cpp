@@ -369,11 +369,17 @@ TEST_F(DesktopSketchTest, AConstraintTakesTheLinesThatAreClickedAfterIt) {
     Click(QStringLiteral("sketch.horiz"));
     ClickCurve(0);
     EXPECT_NEAR(std::sin(Direction(1)), 0.0, 1.0e-9) << Error();
+    // Two new lines, because the ones above may have become too short to click between their ends.
+    DrawLine({-30, -25}, {-5, -20});
+    DrawLine({5, -25}, {30, -12});
     Click(QStringLiteral("sketch.collinear"));
-    ClickCurve(0);
-    ClickCurve(1);
-    const auto first = Ends(0);
-    EXPECT_NEAR(first[0].v, Ends(1)[0].v, 1.0e-9) << Error();
+    ClickCurve(2);
+    ClickCurve(3);
+    const auto first = Ends(2);
+    const Vec2 along{first[1].u - first[0].u, first[1].v - first[0].v};
+    for (const auto& end : Ends(3)) {
+        EXPECT_NEAR((end.u - first[0].u) * along.v - (end.v - first[0].v) * along.u, 0.0, 1.0e-6) << Error();
+    }
 }
 
 TEST_F(DesktopSketchTest, ADimensionTakesWhatIsClickedAfterIt) {
