@@ -159,6 +159,7 @@ enum class FeatureType {
     Sketch3D, // Curves in space. The parameter "kind" is a SpaceSource
     BlendSurface,   // From targetEdgeIds to toolEdgeIds on toolBodyId, which can be the same body
     MatchSurface,   // Bends the face at the first of targetEdgeIds to the first of toolEdgeIds on toolBodyId
+    Decal,          // A picture on the first of targetFaceIds, which may reach onto the others. It changes no shape
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -222,6 +223,13 @@ inline constexpr int kSketchAxisU = 0;
 inline constexpr int kSketchAxisV = -1;
 
 struct ComponentPart; // In component.hpp
+
+/// A picture that belongs to the document.
+struct PictureFile {
+    std::string name{}; // Of the file that it came from, without its folder
+    std::string data{}; // The bytes of a PNG or JPEG file
+    double aspect = 1.0; // Height by width
+};
 
 struct FeatureNode {
     std::string id;
@@ -288,6 +296,8 @@ struct FeatureNode {
     std::vector<kernel::Plane3> frames{};
     /// What the user wrote about a Finish, such as "RAL 9005, matte".
     std::string text{};
+    /// Of a Decal. Shared, so that undo steps do not copy it.
+    std::shared_ptr<const PictureFile> picture{};
 };
 
 /// True for a feature that takes its contents from another file and follows it.

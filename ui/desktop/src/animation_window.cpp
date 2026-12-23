@@ -75,6 +75,13 @@ void DesktopWorkspace::OnShowAnimation() {
     if (session_.ListBodies().size() > 1) {
         targets.push_back({Kind::ExplodeView, {}, tr("Exploded view"), 0.0, 100.0, tr(" %")});
     }
+    for (const auto& body : session_.ListBodies()) {
+        const QString name = NameOfPart(body.id);
+        const double size = std::max({body.bounds.SizeX(), body.bounds.SizeY(), body.bounds.SizeZ()});
+        targets.push_back({Kind::MovePart, body.id, tr("Move %1").arg(name), 0.0, std::max(1.0, std::round(size)), tr(" mm")});
+        targets.push_back({Kind::TurnPart, body.id, tr("Turn %1").arg(name), 0.0, 90.0, tr("°")});
+        targets.push_back({Kind::ShowPart, body.id, tr("Show or hide %1").arg(name), 100.0, 0.0, tr(" %")});
+    }
     for (const auto& p : session_.ListGlobalParameters()) {
         targets.push_back({Kind::Parameter, p.name, tr("Parameter %1").arg(QString::fromStdString(p.name)), p.value,
                            p.value == 0.0 ? 10.0 : p.value * 1.5, {}});
@@ -155,12 +162,15 @@ void DesktopWorkspace::OnShowAnimation() {
     controls->addWidget(loop);
     layout->addLayout(controls);
 
-    enum Column { What, From, To, Start, End, Gentle, ColumnCount };
+    enum Column { What, From, To, Start, End, Gentle, Axis, ColumnCount };
     auto* table = new QTableWidget(0, ColumnCount, &dialog);
     table->setObjectName(QStringLiteral("animationTable"));
-    table->setHorizontalHeaderLabels({tr("What changes"), tr("From"), tr("To"), tr("Starts at"), tr("Ends at"), tr("Gentle")});
+    table->setHorizontalHeaderLabels({tr("What changes"), tr("From"), tr("To"), tr("Starts at"), tr("Ends at"), tr("Gentle"), tr("Axis")});
     table->horizontalHeaderItem(Gentle)->setToolTip(tr("Starts and stops slowly"));
+    table->horizontalHeaderItem(Axis)->setToolTip(tr("Along which a part moves, or around which it turns"));
     table->horizontalHeader()->setSectionResizeMode(What, QHeaderView::Stretch);
+    table->horizontalHeader()->moveSection(Axis, From);
+    table->setColumnWidth(Axis, 60);
     table->verticalHeader()->hide();
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -285,11 +295,21 @@ void DesktopWorkspace::OnShowAnimation() {
                 animation.actions[index].smooth = on;
                 update();
             });
-            connect(what, &QComboBox::currentIndexChanged, &dialog, [&, index, from, to](int chosen) {
+            auto* axis = new QComboBox(table);
+            axis->addItems({QStringLiteral("X"), QStringLiteral("Y"), QStringLiteral("Z")});
+            axis->setCurrentIndex(std::clamp(action.axis, 0, 2));
+            axis->setEnabled(document::HasAxis(action.kind));
+            table->setCellWidget(row, Axis, axis);
+            connect(axis, &QComboBox::currentIndexChanged, &dialog, [&animation, &update, index](int chosen) {
+                animation.actions[index].axis = chosen;
+                update();
+            });
+            connect(what, &QComboBox::currentIndexChanged, &dialog, [&, index, from, to, axis](int chosen) {
                 const auto& target = targets[static_cast<std::size_t>(chosen)];
                 auto& changed = animation.actions[index];
                 changed.kind = target.kind;
                 changed.target = target.id;
+                axis->setEnabled(document::HasAxis(target.kind));
                 changed.from = target.now;
                 changed.to = target.then;
                 for (const auto& [box, value] : {std::pair{from, target.now}, std::pair{to, target.then}}) {
@@ -370,14 +390,14 @@ void DesktopWorkspace::OnShowAnimation() {
         progress.setWindowModality(Qt::WindowModal);
         progress.setAutoReset(false);
         const auto saved = WritePickedFile(file, [&](const std::filesystem::path& path) {
-            const QString problem = player.Save(QString::fromStdU16String(path.u16string()), pixels.width(), pixels.height(), kFramesPerSecond, [&](int done, int all) {
+            const QString trouble = player.Save(QString::fromStdU16String(path.u16string()), pixels.width(), pixels.height(), kFramesPerSecond, [&](int done, int all) {
                 progress.setMaximum(all);
                 progress.setValue(done); // This also lets the window answer.
                 return !progress.wasCanceled();
             });
             // Nothing was written after a cancel either, so there is nothing to copy to the picked file.
-            return problem.isEmpty() && !progress.wasCanceled() ? kernel::Result<bool>::Success(true)
-                                                                : kernel::Result<bool>::Failure(problem.toStdString());
+            return trouble.isEmpty() && !progress.wasCanceled() ? kernel::Result<bool>::Success(true)
+                                                                : kernel::Result<bool>::Failure(trouble.toStdString());
         });
         const QString wrong = QString::fromStdString(saved.error);
         const bool canceled = progress.wasCanceled();

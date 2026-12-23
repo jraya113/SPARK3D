@@ -7,6 +7,9 @@
 #include <QMarginsF>
 #include <QWidget>
 
+#include <optional>
+#include <vector>
+
 namespace spark3d::ui::desktop {
 
 /// Shows the picture that is being made, and moves its camera.
@@ -46,7 +49,26 @@ public:
     /// Lies over the picture and marks what is selected.
     void ShowMark(const QImage& mark);
 
+    /// A lamp as it is drawn over the picture.
+    struct LampMark {
+        kernel::Vec3 position;
+        kernel::Vec3 target;
+        QColor color;
+        bool spot = false;
+        bool on = true;
+        bool selected = false;
+    };
+    /// Lamps can be selected and dragged. An empty list hides them.
+    void ShowLamps(std::vector<LampMark> lamps);
+    /// Where a point of the model is on the canvas. Empty for one behind the camera.
+    [[nodiscard]] std::optional<QPointF> PlaceOf(const kernel::Vec3& point) const;
+
 signals:
+    /// A lamp was clicked or is about to be dragged. The number counts from 0.
+    void LampPicked(int lamp);
+    void LampDragged(int lamp, const spark3d::kernel::Vec3& position);
+    /// The target of a lamp is dragged to this place of the picture, or to `aside` where there is nothing.
+    void LampAimed(int lamp, double x, double y, const spark3d::kernel::Vec3& aside);
     void CameraChanged();
     /// A click on the picture. `x` and `y` run from 0 to 1, from the top left.
     void Clicked(double x, double y);
@@ -63,6 +85,14 @@ protected:
 
 private:
     void Paint(QPainter& painter);
+    void PaintLamps(QPainter& painter) const;
+    struct Grip {
+        int lamp = -1;
+        bool target = false;
+    };
+    [[nodiscard]] Grip GripAt(const QPointF& at) const;
+    /// The point that a drag to `at` makes of `point`, at the same distance from the camera.
+    [[nodiscard]] kernel::Vec3 Dragged(const kernel::Vec3& point, const QPointF& at) const;
 
     viewport::CameraState camera_;
     double aspect_ = 0.0;
@@ -73,6 +103,9 @@ private:
     QPointF pressedAt_;
     QPointF lastAt_;
     bool dragged_ = false;
+    std::vector<LampMark> lamps_;
+    Grip grip_;
+    QPointF gripOffset_; // From the pointer to the middle of what it drags
 };
 
 } // namespace spark3d::ui::desktop

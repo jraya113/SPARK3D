@@ -81,6 +81,7 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         include/spark3d/viewport/study_scene.hpp
         src/camera_math.cpp
         src/exploded_view.cpp
+        src/decal_actor.cpp
         src/face_actor.cpp
         src/face_actor.hpp
         src/ground_layer.cpp

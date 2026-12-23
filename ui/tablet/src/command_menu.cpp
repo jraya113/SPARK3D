@@ -57,6 +57,7 @@ constexpr Place kPlaces[] = {
     {"unwrapButton", "unwrap", "More"},
     {"markButton", "mark", "More"},
     {"finishButton", "finish", "More"},
+    {"decalButton", "decal", "More"},
     {"scaleBodyButton", "scale", "Transform", QT_TRANSLATE_NOOP("TabletMenu", "Scale by Factor")},
     {"pathPatternButton", "pattern-path", "Transform", QT_TRANSLATE_NOOP("TabletMenu", "Pattern Along Path")},
     {"sketchPatternButton", "pattern-sketch", "Transform", QT_TRANSLATE_NOOP("TabletMenu", "Pattern at Points")},

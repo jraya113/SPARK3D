@@ -1865,7 +1865,8 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::BendPart:
     case FeatureType::Unwrap:
     case FeatureType::Mark:
-    case FeatureType::Finish: return EvaluatePartCommand(f, context);
+    case FeatureType::Finish:
+    case FeatureType::Decal: return EvaluatePartCommand(f, context);
     case FeatureType::Sketch3D: return EvaluateSpaceSketch(f, context);
     case FeatureType::MoveBody: return MoveWholeBody(f, context);
     case FeatureType::ScaleBody: return ScaleBody(f, context);

@@ -177,6 +177,7 @@ private:
     void Unwrap();
     void Mark();
     void Finish();
+    void Decal();
     void Shell();
     void Thread();
     void Combine();

@@ -159,6 +159,7 @@ bool FeatureForm::AddInputs() {
     case Type::Unwrap: Unwrap(); return true;
     case Type::Mark: Mark(); return true;
     case Type::Finish: Finish(); return true;
+    case Type::Decal: Decal(); return true;
     case Type::Sketch3D: SpaceSketchInputs(); return true;
     case Type::Rib:
         TargetFace(Tr("Select the flat face the rib stands on"));

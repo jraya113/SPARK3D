@@ -1,5 +1,6 @@
 // Puts drawing files and pictures into the open sketch.
 #include "parameter_dialog.hpp"
+#include "picture_file.hpp"
 #include "sketch_canvas.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -8,14 +9,11 @@
 #include "spark3d/io/io_pipeline.hpp"
 #endif
 
-#include <QBuffer>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
-#include <QImage>
-#include <QImageReader>
 #include <QLabel>
 #include <QListWidget>
 
@@ -37,33 +35,6 @@ using kernel::Vec2;
 
 constexpr double kReach = 100000.0; // How far from the center point something may lie, in mm
 
-
-/// The picture as a small file. It is written anew, so the place and the camera that a photo names
-/// do not get into the document.
-std::shared_ptr<const std::string> DataOf(const QImage& picture) {
-    constexpr int kMostPixels = 4000; // Along the longer side
-    const bool seeThrough = picture.hasAlphaChannel();
-    QImage image = picture.convertToFormat(seeThrough ? QImage::Format_RGBA8888 : QImage::Format_RGB888);
-    if (std::max(image.width(), image.height()) > kMostPixels) {
-        image = image.scaled(kMostPixels, kMostPixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    }
-    const QImage bare = QImage(image.constBits(), image.width(), image.height(), image.bytesPerLine(), image.format()).copy();
-    QByteArray png;
-    QBuffer pngFile(&png);
-    pngFile.open(QIODevice::WriteOnly);
-    if (!bare.save(&pngFile, "PNG")) {
-        return nullptr;
-    }
-    if (constexpr qsizetype kLarge = 1'000'000; !seeThrough && png.size() > kLarge) { // Photos are much smaller as JPEG.
-        QByteArray jpeg;
-        QBuffer jpegFile(&jpeg);
-        jpegFile.open(QIODevice::WriteOnly);
-        if (bare.save(&jpegFile, "JPEG", 88) && jpeg.size() < png.size()) {
-            return std::make_shared<const std::string>(jpeg.toStdString());
-        }
-    }
-    return std::make_shared<const std::string>(png.toStdString());
-}
 
 #if defined(SPARK3D_HAS_ANIMATION)
 
@@ -331,14 +302,7 @@ bool DesktopWorkspace::InsertPoints(const QString& path) {
 }
 
 void DesktopWorkspace::OnInsertPicture() {
-    QStringList endings;
-    for (const auto& format : QImageReader::supportedImageFormats()) {
-        if (format != "svg" && format != "svgz" && format != "pdf") {
-            endings << QStringLiteral("*.") + QString::fromLatin1(format);
-        }
-    }
-    const QString file = QFileDialog::getOpenFileName(this, tr("Insert Picture"), QFileInfo(documentPath_).path(),
-                                                      tr("Pictures (%1)").arg(endings.join(QLatin1Char(' '))));
+    const QString file = AskForPicture(this, tr("Insert Picture"), QFileInfo(documentPath_).path());
     if (!file.isEmpty()) {
         InsertPicture(file);
     }
@@ -349,21 +313,16 @@ bool DesktopWorkspace::InsertPicture(const QString& path) {
         Refuse(tr("Open a sketch first."));
         return false;
     }
-    QImageReader reader(path);
-    reader.setAutoTransform(true); // Photos may be stored on their side.
-    const QImage picture = reader.read();
-    if (picture.isNull()) {
-        Refuse(tr("This picture cannot be read: %1").arg(reader.errorString()));
+    QString problem;
+    const auto picture = ReadPictureFile(path, problem);
+    if (!picture) {
+        Refuse(problem);
         return false;
     }
     document::SketchImage image;
-    image.name = QFileInfo(path).fileName().toStdString();
-    image.aspect = static_cast<double>(picture.height()) / picture.width();
-    image.data = DataOf(picture);
-    if (!image.data) {
-        Refuse(tr("This picture cannot be stored."));
-        return false;
-    }
+    image.name = picture->name;
+    image.aspect = picture->aspect;
+    image.data = std::shared_ptr<const std::string>(picture, &picture->data);
     ParameterDialog dlg(tr("Insert Picture"), this);
     const auto* width = dlg.AddLength(QStringLiteral("width"), tr("Width:"), 100.0, 0.01, kReach);
     const auto* u = dlg.AddLength(QStringLiteral("x"), tr("Lower left corner, X:"), 0.0, -kReach, kReach);

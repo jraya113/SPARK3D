@@ -21,6 +21,7 @@ namespace {
 
 constexpr int kMostPictureWidth = 2048;
 constexpr int kMostPhotoWidth = 4096;
+constexpr double kFarthest = 1.0e7;
 
 /// The path as seen from the folder of `document`. Empty when it lies somewhere else.
 QString Beside(const QString& document, const QString& file) {
@@ -84,6 +85,16 @@ std::shared_ptr<const render::Image> ReadPicture(const QString& file, bool isCol
     return image;
 }
 
+QJsonArray PlaceText(const kernel::Vec3& place) { return {place.x, place.y, place.z}; }
+kernel::Vec3 PlaceIn(const QJsonObject& from, const char* name) {
+    const QJsonArray numbers = from.value(QLatin1String(name)).toArray();
+    const auto at = [&numbers](int i) {
+        const double value = numbers.at(i).toDouble();
+        return std::isfinite(value) ? std::clamp(value, -kFarthest, kFarthest) : 0.0;
+    };
+    return {at(0), at(1), at(2)};
+}
+
 bool HasAny(const QString& name, std::initializer_list<const char*> words) {
     return std::any_of(words.begin(), words.end(), [&name](const char* word) { return name.contains(QLatin1String(word)); });
 }
@@ -138,6 +149,19 @@ std::string ToText(const RenderSettings& s, const QString& document, QStringList
     out[QLatin1String("brightness")] = s.brightness;
     out[QLatin1String("sunHeight")] = s.sunHeight;
     out[QLatin1String("lightsFollowCamera")] = s.lightsFollowCamera;
+    QJsonArray lamps;
+    for (const auto& lamp : s.lamps) {
+        lamps.append(QJsonObject{{QStringLiteral("position"), PlaceText(lamp.position)},
+                                 {QStringLiteral("target"), PlaceText(lamp.target)},
+                                 {QStringLiteral("color"), lamp.color.name()},
+                                 {QStringLiteral("brightness"), lamp.brightness},
+                                 {QStringLiteral("size"), lamp.size},
+                                 {QStringLiteral("beam"), lamp.beam},
+                                 {QStringLiteral("on"), lamp.on}});
+    }
+    if (!lamps.isEmpty()) {
+        out[QLatin1String("lamps")] = lamps;
+    }
     out[QLatin1String("ground")] = static_cast<int>(s.ground);
     out[QLatin1String("groundMaterial")] = QString::fromStdString(s.groundMaterial);
     out[QLatin1String("backdrop")] = static_cast<int>(s.backdrop);
@@ -190,12 +214,27 @@ std::optional<RenderSettings> FromText(const std::string& text, const QString& d
         }
     }
     const RenderSettings usual;
-    s.lighting = ChoiceIn(in, "lighting", usual.lighting, render::Lighting::Photo);
+    s.lighting = ChoiceIn(in, "lighting", usual.lighting, render::Lighting::Dark);
     s.photo = FromBeside(document, in.value(QLatin1String("photo")).toString());
     s.lightTurn = NumberIn(in, "lightTurn", 0.0, -180.0, 180.0);
     s.brightness = NumberIn(in, "brightness", 0.0, -5.0, 5.0);
     s.sunHeight = NumberIn(in, "sunHeight", usual.sunHeight, 2.0, 90.0);
     s.lightsFollowCamera = in.value(QLatin1String("lightsFollowCamera")).toBool(true);
+    for (const auto& value : in.value(QLatin1String("lamps")).toArray()) {
+        if (s.lamps.size() >= kMostLamps) {
+            break;
+        }
+        const QJsonObject entry = value.toObject();
+        RenderLamp lamp;
+        lamp.position = PlaceIn(entry, "position");
+        lamp.target = PlaceIn(entry, "target");
+        lamp.color = ColorIn(entry, "color", lamp.color);
+        lamp.brightness = NumberIn(entry, "brightness", 0.0, -5.0, 5.0);
+        lamp.size = NumberIn(entry, "size", lamp.size, 0.1, 10000.0);
+        lamp.beam = NumberIn(entry, "beam", 0.0, 0.0, 170.0);
+        lamp.on = entry.value(QLatin1String("on")).toBool(true);
+        s.lamps.push_back(lamp);
+    }
     s.ground = ChoiceIn(in, "ground", usual.ground, render::Ground::Surface);
     if (const auto id = in.value(QLatin1String("groundMaterial")).toString().toStdString(); render::FindMaterial(id)) {
         s.groundMaterial = id;
@@ -309,6 +348,12 @@ kernel::Result<render::Material> LoadMaterialFolder(const QString& folder) {
                                 : QObject::tr("%1 has no picture with \"color\" or \"diff\" in its name").arg(QFileInfo(folder).fileName()).toStdString());
     }
     return Out::Success(std::move(m));
+}
+
+render::Lamp ToLamp(const RenderLamp& lamp) {
+    const auto to = [](const kernel::Vec3& p) { return render::Vec3f{static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)}; };
+    return {to(lamp.position), to(lamp.target), ToLinear(lamp.color), static_cast<float>(std::exp2(lamp.brightness)),
+            static_cast<float>(0.5 * lamp.size), static_cast<float>(lamp.beam)};
 }
 
 render::Camera ToCamera(const viewport::CameraState& state) {

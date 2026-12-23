@@ -102,4 +102,10 @@ struct Frame {
     return {r * std::cos(phi), r * std::sin(phi), std::sqrt(std::max(0.0F, 1.0F - u[0]))};
 }
 
+/// Prefers the way that is more likely to find this light (power heuristic).
+[[nodiscard]] constexpr float Balance(float a, float b) {
+    const float square = a * a;
+    return square / (square + b * b);
+}
+
 } // namespace spark3d::render

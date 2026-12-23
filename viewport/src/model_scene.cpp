@@ -3,6 +3,7 @@
 #include "actor_cut.hpp"
 #include "annotation_layer.hpp"
 #include "datum_layer.hpp"
+#include "decal_actor.hpp"
 #include "face_actor.hpp"
 #include "ground_layer.hpp"
 #include "line_layer.hpp"
@@ -205,6 +206,11 @@ struct BodyRenderEntry {
     vtkSmartPointer<vtkActor> edgeActor;
     vtkSmartPointer<vtkActor> cutActor; // The cut surface of a section, or null
     vtkSmartPointer<vtkActor> cutBorder; // The lines around it, or null
+    std::vector<DecalLook> decals;       // Pictures on its faces, as drawn
+    std::vector<vtkSmartPointer<vtkActor>> decalActors;
+    std::vector<double> decalOpacities; // Of each actor, on a solid body
+    double opacity = 1.0;               // Of the material
+    bool faded = false;
     ShapeIndexedMap faceMap;
     ShapeIndexedMap edgeMap;
     ShapeIndexedMap vertexMap;
@@ -861,6 +867,9 @@ struct ModelScene::Impl {
         shapePicker->RemoveSelectableActor(entry.shadedActor);
         renderer->RemoveActor(entry.shadedActor);
         renderer->RemoveActor(entry.edgeActor);
+        for (const auto& actor : entry.decalActors) {
+            renderer->RemoveActor(actor);
+        }
         RemoveCut(entry);
     }
 
@@ -920,6 +929,9 @@ struct ModelScene::Impl {
         const Cut cut = CurrentCut();
         CutActor(entry.shadedActor, cut);
         CutActor(entry.edgeActor, cut);
+        for (const auto& actor : entry.decalActors) {
+            CutActor(actor, cut);
+        }
         layersChanged = true;
         if (cut.planes.empty()) {
             return;
@@ -1094,9 +1106,75 @@ struct ModelScene::Impl {
         mapper->ScalarVisibilityOn();
     }
 
+    /// Lays the pictures of the body onto its faces.
+    void DrawDecals(const std::string& id, BodyRenderEntry& entry) {
+        const auto own = looks.find(id);
+        const auto wanted = own == looks.end() ? std::vector<DecalLook>{} : own->second.decals;
+        if (entry.decals == wanted) {
+            return;
+        }
+        for (const auto& actor : entry.decalActors) {
+            renderer->RemoveActor(actor);
+        }
+        entry.decalActors.clear();
+        entry.decalOpacities.clear();
+        entry.decals = wanted;
+        entry.shadedMapper->Update();
+        vtkPolyData* mesh = entry.shadedMapper->GetInput();
+        const auto* parts = vtkArrayDownCast<vtkIdTypeArray>(mesh->GetCellData()->GetArray(IVtkVTK_ShapeData::ARRNAME_SUBSHAPE_IDS()));
+        for (const auto& decal : parts ? wanted : std::vector<DecalLook>{}) {
+            std::unordered_set<vtkIdType> below;
+            for (const int face : decal.faces) {
+                if (face >= 0 && face < entry.faceMap.Extent()) {
+                    below.insert(entry.ivtkShape->GetSubShapeId(entry.faceMap.FindKey(face + 1)));
+                }
+            }
+            const auto actor = MakeDecalActor(mesh, [&](vtkIdType cell) { return below.contains(parts->GetValue(cell)); }, decal,
+                                              static_cast<int>(entry.decalActors.size()));
+            if (actor) {
+                actor->SetUserMatrix(entry.shadedActor->GetUserMatrix());
+                CutActor(actor, CurrentCut());
+                renderer->AddActor(actor);
+                entry.decalActors.push_back(actor);
+                entry.decalOpacities.push_back(decal.opacity);
+            }
+        }
+        ShowDecals(id, entry);
+    }
+
+    /// They are there when the faces have their own look.
+    void ShowDecals(const std::string& id, const BodyRenderEntry& entry) const {
+        const FaceLook look = PartsOf(displayMode).faces;
+        const bool shown = (look == FaceLook::Plain || look == FaceLook::Realistic) && entry.shadedActor->GetVisibility() != 0 && !entry.hasOverlay &&
+                           std::find(ghosts.begin(), ghosts.end(), id) == ghosts.end();
+        for (const auto& actor : entry.decalActors) {
+            actor->SetVisibility(shown ? 1 : 0);
+        }
+    }
+
     void ApplyCurrentAppearance(const std::string& id, BodyRenderEntry& entry) {
         ApplyLook(id, entry);
+        entry.opacity = entry.shadedActor->GetProperty()->GetOpacity();
         PaintFaces(id, entry);
+        DrawDecals(id, entry);
+        Fade(id, entry);
+    }
+
+    /// Makes a body see-through whose look asks for it.
+    void Fade(const std::string& id, BodyRenderEntry& entry) const {
+        const auto own = looks.find(id);
+        const double share = own == looks.end() ? 1.0 : std::clamp(own->second.opacity, 0.0, 1.0);
+        if (share >= 1.0 && !entry.faded) {
+            return;
+        }
+        entry.faded = share < 1.0;
+        entry.shadedActor->GetProperty()->SetOpacity(entry.opacity * share);
+        if (entry.edgeActor) {
+            entry.edgeActor->GetProperty()->SetOpacity(share);
+        }
+        for (std::size_t i = 0; i < entry.decalActors.size(); ++i) {
+            entry.decalActors[i]->GetProperty()->SetOpacity(entry.decalOpacities[i] * share);
+        }
     }
 
     void ApplyLook(const std::string& id, BodyRenderEntry& entry) {
@@ -1106,7 +1184,7 @@ struct ModelScene::Impl {
         const auto* preset = appearance;
         if (own != looks.end()) {
             const auto& wanted = own->second.preset;
-            const bool onlyFaces = !colored && wanted.empty() && !own->second.faces.empty();
+            const bool onlyFaces = !colored && wanted.empty() && (!own->second.faces.empty() || !own->second.decals.empty() || own->second.opacity < 1.0);
             preset = onlyFaces ? appearance : colored || wanted.empty() || wanted == "default" ? nullptr : FindMaterialPreset(wanted);
         }
         const FaceLook look = PartsOf(displayMode).faces;
@@ -1205,6 +1283,7 @@ struct ModelScene::Impl {
         IVtkTools_ShapeObject::SetShapeSource(entry.dataSource, entry.edgeActor);
 
         ApplyDisplayMode(body.id, entry);
+        Fade(body.id, entry);
         renderer->AddActor(entry.shadedActor);
         renderer->AddActor(entry.edgeActor);
         CutBody(entry);
@@ -1230,7 +1309,7 @@ struct ModelScene::Impl {
         if (hadPreview) {
             UpdateHighlightForSelection();
         }
-        for (const auto& id : ghosts) {
+        for (const auto& id : std::exchange(ghosts, {})) {
             if (const auto it = bodies.find(id); it != bodies.end()) {
                 it->second.edgeActor->GetProperty()->SetOpacity(1.0);
                 it->second.shadedMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(1.0, 1.0);
@@ -1238,7 +1317,6 @@ struct ModelScene::Impl {
                 ApplyDisplayMode(id, it->second);
             }
         }
-        ghosts.clear();
         layersChanged = true;
     }
 
@@ -1250,6 +1328,7 @@ struct ModelScene::Impl {
             it->second.shadedMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(1.5, 8.0);
             ShowCut(it->second, false);
             ghosts.push_back(id);
+            ShowDecals(id, it->second);
             layersChanged = true;
         }
     }
@@ -1295,6 +1374,11 @@ struct ModelScene::Impl {
     }
 
     void ApplyDisplayMode(const std::string& bodyId, BodyRenderEntry& entry) {
+        ApplyVisibility(bodyId, entry);
+        ShowDecals(bodyId, entry);
+    }
+
+    void ApplyVisibility(const std::string& bodyId, BodyRenderEntry& entry) {
         if (IsHidden(bodyId)) {
             entry.shadedActor->VisibilityOff();
             entry.edgeActor->VisibilityOff();
@@ -2873,6 +2957,9 @@ void ModelScene::SetBodyShifts(const std::vector<BodyShift>& wanted) {
                     actor->SetUserMatrix(matrix);
                 }
             }
+            for (const auto& actor : it->second.decalActors) {
+                actor->SetUserMatrix(matrix);
+            }
         }
     };
     if (shifts.empty() && impl_->shifted.empty()) {
@@ -3337,6 +3424,7 @@ vtkScalarsToColors* ModelScene::ShowOverlay(
     entry.shadedMapper->SetScalarRange(range);
     entry.shadedMapper->ScalarVisibilityOn();
     entry.hasOverlay = true;
+    impl_->ShowDecals(bodyId, entry);
     return entry.shadedMapper->GetLookupTable();
 }
 
@@ -3345,6 +3433,7 @@ void ModelScene::ClearOverlay() {
         entry.shadedMapper->ScalarVisibilityOff();
         entry.hasOverlay = false;
         impl_->PaintFaces(id, entry);
+        impl_->ShowDecals(id, entry);
     }
 }
 

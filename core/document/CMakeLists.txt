@@ -39,6 +39,7 @@ add_library(spark3d_document STATIC
     src/file_bytes.hpp
     src/feature_params.cpp
     src/finishes.cpp
+    src/decals.cpp
     src/edge_rounds.cpp
     src/part_commands.cpp
     src/cut_list.cpp

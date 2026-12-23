@@ -246,6 +246,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Unwrap: return "unwrap";
     case FeatureType::Mark: return "mark";
     case FeatureType::Finish: return "finish";
+    case FeatureType::Decal: return "decal";
     case FeatureType::Sketch3D: return document::IconOfSpaceSketch(feature);
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";

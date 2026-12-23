@@ -145,6 +145,9 @@ Environment::Environment(const Scene& scene)
       turn_(scene.lightTurn),
       strength_(scene.lightStrength),
       sunHeight_(scene.sunHeight) {
+    if (lighting_ == Lighting::Dark) {
+        return;
+    }
     if (lighting_ == Lighting::Photo) {
         map_ = *photo_;
     } else {
@@ -245,6 +248,9 @@ Vec3f Environment::DirectionAt(float u, float v) const {
 }
 
 Vec3f Environment::Light(const Vec3f& direction) const {
+    if (map_.IsEmpty()) {
+        return {};
+    }
     const auto place = PlaceOf(direction);
     const float x = place[0] * static_cast<float>(map_.width) - 0.5F;
     const float y = std::clamp(place[1] * static_cast<float>(map_.height) - 0.5F, 0.0F, static_cast<float>(map_.height - 1));
@@ -259,6 +265,9 @@ Vec3f Environment::Light(const Vec3f& direction) const {
 }
 
 Environment::Sample Environment::Pick(const std::array<float, 2>& u) const {
+    if (map_.IsEmpty()) {
+        return {};
+    }
     const auto width = static_cast<std::size_t>(map_.width);
     const auto find = [](const float* sums, std::size_t count, float value, float& inside) {
         const float* above = std::upper_bound(sums, sums + count + 1, value);
@@ -281,6 +290,9 @@ Environment::Sample Environment::Pick(const std::array<float, 2>& u) const {
 }
 
 float Environment::Density(const Vec3f& direction) const {
+    if (map_.IsEmpty()) {
+        return 0.0F;
+    }
     const auto place = PlaceOf(direction);
     const auto width = static_cast<std::size_t>(map_.width);
     const auto x = std::min(width - 1, static_cast<std::size_t>(place[0] * static_cast<float>(map_.width)));
