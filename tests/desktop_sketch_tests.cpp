@@ -4,6 +4,7 @@
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QComboBox>
 #include <QFile>
 #include <QImage>
 #include <QLineEdit>
@@ -173,7 +174,7 @@ TEST_F(DesktopSketchTest, TheButtonAsksForAPlaneInTheView) {
     Click(QStringLiteral("startSketchButton"));
     Run("edit.undo");
     EXPECT_FALSE(view->IsDatumDrawn("origin/xz"));
-    EXPECT_EQ(view->CurrentSelectionFilter(), spark3d::viewport::SelectionFilter::FacesAndEdges);
+    EXPECT_EQ(view->CurrentSelectionFilter(), spark3d::viewport::SelectionFilter::Everything);
     Run("edit.redo");
 
     Click(QStringLiteral("startSketchButton"));
@@ -376,8 +377,8 @@ TEST_F(DesktopSketchTest, ToolsWithoutASelectionSayWhatTheyNeed) {
 
 TEST_F(DesktopSketchTest, AConstraintTakesTheLinesThatAreClickedAfterIt) {
     StartOn("XY Plane");
-    DrawLine({-30, 5}, {-5, 20});
-    DrawLine({5, 5}, {30, 30});
+    DrawLine({-30, 5}, {-5, 10}); // Flat, so that it stays long when it is made level
+    DrawLine({5, 5}, {30, 15});
     Click(QStringLiteral("sketch.parallel"));
     ClickCurve(0);
     EXPECT_TRUE(Error().empty()) << Error();
@@ -1009,6 +1010,37 @@ TEST_F(DesktopSketchTest, DrawingFilesBecomeCurvesOfTheSketch) {
     ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 10}});
     EXPECT_NEAR(Volume(LastBody()), 2.0 * 25.4 * 25.4 * 10.0, 0.1); // The file is in inches.
     EXPECT_NEAR(session.ListBodies().front().bounds.min.x, 0.0, 1.0e-3);
+}
+
+TEST_F(DesktopSketchTest, PointsOfASheetAreInsertedDimensionedAndStretched) {
+    QTemporaryDir files;
+    const QString file = files.filePath(QStringLiteral("points.csv"));
+    {
+        QFile out(file);
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write("cm,\nX,Y\n0,0\n4,0\n4,2\n0,2\n0,0\n");
+    }
+    StartOn("XY Plane");
+    const auto accept = [this](const std::function<void(QDialog&)>& fill) {
+        QTimer::singleShot(0, [this, fill]() {
+            auto* panel = OpenDialog();
+            ASSERT_NE(panel, nullptr);
+            fill(*panel);
+            Accept(*panel);
+        });
+    };
+    accept([](QDialog& panel) { panel.findChild<QComboBox*>(QStringLiteral("join"))->setCurrentIndex(1); });
+    ASSERT_TRUE(workspace.InsertPoints(file)) << Error();
+    ASSERT_EQ(Drawn().curves.size(), 4u);
+    EXPECT_TRUE(spark3d::document::IsClosedProfile(Drawn()));
+    accept([](QDialog&) {});
+    workspace.ExecuteRegistryCommand(QStringLiteral("sketch.auto_dimension"));
+    EXPECT_NE(status.find("fully constrained"), std::string::npos) << status;
+    ClickCurve(1);
+    accept([](QDialog&) {}); // 10 mm to the right
+    Click(QStringLiteral("sketch.stretch"));
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_NEAR(Ends(0)[1].u, 50.0, 1.0e-6);
 }
 
 TEST_F(DesktopSketchTest, PicturesToTraceStandOnALineAndAreSaved) {

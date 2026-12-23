@@ -5,6 +5,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
+#include <QToolButton>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
@@ -136,8 +137,26 @@ void DesktopWorkspace::OnBodyMaterial() {
 
 void DesktopWorkspace::ShowBodyLooks() {
     std::vector<viewport::BodyLook> looks;
-    for (const auto& [body, name] : document::BodyMaterials(session_)) {
-        looks.push_back({body, AppearancesFor(MaterialNamed(name)).front().id.toStdString()});
+    if (partColors_) {
+        looks = PartColors();
+    } else {
+        for (const auto& [body, name] : document::BodyMaterials(session_)) {
+            looks.push_back({body, AppearancesFor(MaterialNamed(name)).front().id.toStdString()});
+        }
+        const auto features = session_.ListFeatures();
+        for (const auto& body : session_.ListBodies()) {
+            const auto* placed = document::ComponentOfBody(features, body.id).component;
+            if (!placed || !placed->component || !placed->component->hasVersionLook) {
+                continue;
+            }
+            const auto& properties = placed->component->properties;
+            const auto finish = properties.find(document::kAppearanceColumn);
+            looks.push_back({body.id, finish != properties.end() ? finish->second
+                                                                 : AppearancesFor(MaterialOfBody(body.id)).front().id.toStdString()});
+        }
+    }
+    if (auto* button = findChild<QToolButton*>(QStringLiteral("partColorsButton"))) {
+        button->setChecked(partColors_);
     }
     if (viewport_ && looks != bodyLooks_) {
         viewport_->SetBodyLooks(looks);

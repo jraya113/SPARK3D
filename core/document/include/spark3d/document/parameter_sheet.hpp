@@ -37,6 +37,12 @@ struct SheetCells {
 /// Reads an Excel (.xlsx) or CSV file. Of an Excel file it takes the sheet "Parameters", or the first one.
 [[nodiscard]] kernel::Result<std::vector<ParameterInput>> ReadParameterSheet(const std::filesystem::path& file);
 
+/// The points of a sheet in millimeters: X in the first column and Y in the second, or where a
+/// heading says. The unit can stand in the first cell.
+[[nodiscard]] kernel::Result<std::vector<kernel::Vec2>> PointsFromSheet(const SheetCells& cells);
+/// Reads the points of an Excel (.xlsx) or CSV file. Of an Excel file it takes the sheet "Points", or the first one.
+[[nodiscard]] kernel::Result<std::vector<kernel::Vec2>> ReadPointSheet(const std::filesystem::path& file);
+
 /// Writes an Excel (.xlsx) or CSV file that ReadParameterSheet reads back. It contains nobody's name.
 [[nodiscard]] kernel::Result<bool> WriteParameterSheet(
     const std::vector<GlobalParameter>& parameters, const std::filesystem::path& file);

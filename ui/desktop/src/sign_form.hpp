@@ -21,6 +21,6 @@ struct SignForm {
 /// The name of what a sign is.
 [[nodiscard]] QString SignTitle(const drawing::Sign& sign);
 /// Adds the inputs to a panel, which must outlive the form.
-[[nodiscard]] SignForm AddSignFields(ParameterDialog& panel, const drawing::Sign& sign);
+[[nodiscard]] SignForm AddSignFields(ParameterDialog& panel, const drawing::Sign& sign, drawing::DimensionStandard standard);
 
 } // namespace spark3d::ui::desktop

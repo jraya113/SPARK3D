@@ -106,6 +106,10 @@
         "dwg2dxf"
       ]
     },
+    {
+      "name": "libredwg",
+      "platform": "!(android | ios)"
+    },
     "exprtk",
     "nlohmann-json",
     "zlib",

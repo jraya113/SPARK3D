@@ -32,6 +32,8 @@ public:
     CommandResult ReloadComponents(ComponentLibrary& library) override;
     CommandResult ReplaceComponents(const std::vector<std::string>& featureIds,
                                     const std::shared_ptr<const ComponentPart>& part) override;
+    CommandResult PutComponentForBody(std::string_view bodyId, const std::vector<std::string>& movedFeatureIds,
+                                      const FeatureNode& component) override;
     CommandResult SetComponentPlaces(const std::vector<ComponentPlace>& places) override;
     [[nodiscard]] kernel::Result<std::shared_ptr<ComponentDrag>> DragComponent(
         std::string_view bodyId, const kernel::Vec3& grabbed) const override;
@@ -97,6 +99,7 @@ public:
 
     [[nodiscard]] std::string Record(std::string_view name) const override;
     CommandResult SetRecord(std::string_view name, std::string text) override;
+    void AllowOnlyRecord(std::string_view name) override;
     [[nodiscard]] Animation GetAnimation() const override;
     CommandResult SetAnimation(Animation animation) override;
     [[nodiscard]] std::unique_ptr<ICommandSession> Copy() const override;

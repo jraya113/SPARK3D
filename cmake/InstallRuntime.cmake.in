@@ -12,7 +12,8 @@ set(_qt "@SPARK3D_QT_PREFIX@")
 # Only the plugin types the app can use. The others drag in databases and developer tools.
 set(_plugins "")
 foreach(_type IN ITEMS platforms platforminputcontexts platformthemes xcbglintegrations
-        egldeviceintegrations imageformats iconengines styles tls networkinformation multimedia)
+        egldeviceintegrations imageformats iconengines styles tls networkinformation multimedia
+        printsupport)
     file(GLOB _found "${_qt}/@SPARK3D_QT_PLUGINS@/${_type}/*@CMAKE_SHARED_LIBRARY_SUFFIX@")
     if(_found)
         file(INSTALL ${_found} DESTINATION "${_prefix}/@SPARK3D_QT_PLUGINS@/${_type}")
@@ -31,7 +32,7 @@ file(GLOB_RECURSE _qml "${_qt}/@SPARK3D_QT_QML@/*@CMAKE_SHARED_LIBRARY_SUFFIX@")
 set(_msvc_runtime "^([Mm][Ss][Vv][Cc][Pp]|[Vv][Cc][Rr][Uu][Nn][Tt][Ii][Mm][Ee]|[Cc][Oo][Nn][Cc][Rr][Tt]|[Vv][Cc][Oo][Mm][Pp]|[Vv][Cc][Aa][Mm][Pp]|[Mm][Ff][Cc])[0-9]+.*\\.[Dd][Ll][Ll]$")
 
 file(GET_RUNTIME_DEPENDENCIES
-    EXECUTABLES "$<TARGET_FILE:spark3d_app>" @SPARK3D_CIRCUIT_PROGRAM@ @SPARK3D_AERODYNAMICS_PROGRAM@ @SPARK3D_PDM_SERVER_PROGRAM@
+    EXECUTABLES "$<TARGET_FILE:spark3d_app>" @SPARK3D_CIRCUIT_PROGRAM@ @SPARK3D_AERODYNAMICS_PROGRAM@ @SPARK3D_DWG_PROGRAM@ @SPARK3D_PDM_SERVER_PROGRAM@
     MODULES ${_plugins} ${_qml} @SPARK3D_DENOISER_PART@
     DIRECTORIES
         "$<TARGET_FILE_DIR:spark3d_app>"

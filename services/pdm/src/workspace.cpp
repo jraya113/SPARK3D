@@ -108,6 +108,11 @@ std::optional<std::string> PathFrom(const std::string& model, const std::string&
     return Utf8(whole);
 }
 
+std::optional<std::string> PresentationText(const std::string& bytes) {
+    const auto package = package::Reader::Open(bytes);
+    return package ? package->Read(package::kPresentationEntry) : std::nullopt;
+}
+
 bool IsInside(const fs::path& path, const fs::path& folder) {
     const fs::path relative = path.lexically_relative(folder);
     return !relative.empty() && *relative.begin() != fs::path("..");
@@ -117,7 +122,9 @@ bool IsInside(const fs::path& path, const fs::path& folder) {
 
 ModelFacts ReadFacts(const fs::path& path) {
     ModelFacts facts;
-    if (KeyOf(Utf8(path.extension())) != ".spark3d") {
+    const std::string ending = KeyOf(Utf8(path.extension()));
+    const bool isPresentation = ending == ".spark3dshow";
+    if (!isPresentation && ending != ".spark3d") {
         return facts;
     }
     QFile file(Name(path));
@@ -125,12 +132,16 @@ ModelFacts ReadFacts(const fs::path& path) {
         throw VaultError(Utf8(path) + " cannot be read. " + file.errorString().toStdString());
     }
     std::string error;
-    const auto text = package::DocumentText(file.readAll().toStdString(), error);
+    const std::string bytes = file.readAll().toStdString();
+    const auto text = isPresentation ? PresentationText(bytes) : package::DocumentText(bytes, error);
     const json document = text ? json::parse(*text, nullptr, false) : json();
     if (!document.is_object()) {
         throw VaultError(Utf8(path) + " is damaged. Save it again before you put it into the vault.");
     }
     std::set<std::string> uses;
+    if (const std::string model = TextIn(document, "model"); isPresentation && !model.empty()) {
+        uses.insert(model);
+    }
     if (const auto features = document.find("features"); features != document.end() && features->is_array()) {
         for (const auto& feature : *features) {
             const std::string part = TextIn(feature, "component");

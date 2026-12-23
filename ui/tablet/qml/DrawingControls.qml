@@ -5,52 +5,97 @@ Item {
     id: controls
     readonly property var sheet: tabletBridge.sheet
 
-    ToolGrid {
-        anchors.left: parent.left
-        anchors.leftMargin: Theme.gap
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: 26
-        caption: qsTr("Add")
+    ToolMenu {
         tool: controls.sheet.tool === "" ? "tablet.drawing_select" : controls.sheet.tool
-        tools: [
+        groups: [
             { id: "tablet.drawing_select", label: qsTr("Select"), icon: "select" },
-            { id: "baseViewsButton", label: qsTr("Base View"), icon: "base-views" },
-            { id: "projectedViewButton", label: qsTr("Projected"), icon: "projected-view" },
-            { id: "auxiliaryViewButton", label: qsTr("Auxiliary"), icon: "auxiliary-view" },
-            { id: "drawingSectionButton", label: qsTr("Section"), icon: "drawing-section" },
-            { id: "detailViewButton", label: qsTr("Detail"), icon: "detail-view" },
-            { id: "breakViewButton", label: qsTr("Break"), icon: "break-view" },
-            { id: "drawingDimensionButton", label: qsTr("Dimension"), icon: "drawing-dimension" },
-            { id: "drawingTextButton", label: qsTr("Text"), icon: "drawing-text" },
-            { id: "leaderTextButton", label: qsTr("Leader"), icon: "leader-text" },
-            { id: "surfaceTextureButton", label: qsTr("Surface"), icon: "surface-texture" },
-            { id: "geometricToleranceButton", label: qsTr("Tolerance"), icon: "geometric-tolerance" },
-            { id: "datumButton", label: qsTr("Datum"), icon: "datum" },
-            { id: "weldSymbolButton", label: qsTr("Weld"), icon: "weld-symbol" },
-            { id: "balloonButton", label: qsTr("Balloon"), icon: "balloon" },
-            { id: "holeTableButton", label: qsTr("Hole Table"), icon: "hole-table" }
+            { label: qsTr("Views"), icon: "base-views", tools: [
+                { id: "baseViewsButton", label: qsTr("Base View"), icon: "base-views" },
+                { id: "projectedViewButton", label: qsTr("Projected"), icon: "projected-view" },
+                { id: "auxiliaryViewButton", label: qsTr("Auxiliary"), icon: "auxiliary-view" },
+                { id: "drawingSectionButton", label: qsTr("Section"), icon: "drawing-section" },
+                { id: "detailViewButton", label: qsTr("Detail"), icon: "detail-view" },
+                { id: "breakViewButton", label: qsTr("Break"), icon: "break-view" },
+                { id: "flatViewButton", label: qsTr("Flat"), icon: "flat-pattern-view" }
+            ] },
+            { label: qsTr("Dimensions"), icon: "drawing-dimension", tools: [
+                { id: "drawingDimensionButton", label: qsTr("Dimension"), icon: "drawing-dimension" },
+                { id: "autoDimensionButton", label: qsTr("Automatic"), icon: "auto-dimension" },
+                { id: "baselineDimensionButton", label: qsTr("Baseline"), icon: "baseline-dimension" },
+                { id: "chainDimensionButton", label: qsTr("Chain"), icon: "chain-dimension" },
+                { id: "ordinateDimensionButton", label: qsTr("Ordinate"), icon: "ordinate-dimension" },
+                { id: "arrangeDimensionsButton", label: qsTr("Arrange"), icon: "arrange-dimensions" }
+            ] },
+            { label: qsTr("Geometry"), icon: "center-mark", tools: [
+                { id: "centerMarkButton", label: qsTr("Center"), icon: "center-mark" },
+                { id: "centerLineButton", label: qsTr("Center Line"), icon: "center-line" },
+                { id: "holeCircleButton", label: qsTr("Hole Circle"), icon: "hole-circle" },
+                { id: "sheetLineButton", label: qsTr("Line"), icon: "sheet-line" },
+                { id: "sheetRectangleButton", label: qsTr("Rectangle"), icon: "sheet-rectangle" },
+                { id: "sheetCircleButton", label: qsTr("Circle"), icon: "sheet-circle" },
+                { id: "sheetArcButton", label: qsTr("Arc"), icon: "sheet-arc" }
+            ] },
+            { label: qsTr("Notes"), icon: "drawing-text", tools: [
+                { id: "drawingTextButton", label: qsTr("Text"), icon: "drawing-text" },
+                { id: "leaderTextButton", label: qsTr("Leader"), icon: "leader-text" }
+            ] },
+            { label: qsTr("Symbols"), icon: "surface-texture", tools: [
+                { id: "surfaceTextureButton", label: qsTr("Surface"), icon: "surface-texture" },
+                { id: "geometricToleranceButton", label: qsTr("Tolerance"), icon: "geometric-tolerance" },
+                { id: "datumButton", label: qsTr("Datum"), icon: "datum" },
+                { id: "weldSymbolButton", label: qsTr("Weld"), icon: "weld-symbol" }
+            ] },
+            { label: qsTr("Balloons"), icon: "balloon", tools: [
+                { id: "balloonButton", label: qsTr("Balloon"), icon: "balloon" },
+                { id: "autoBalloonButton", label: qsTr("Auto Balloon"), icon: "auto-balloon" },
+                { id: "alignBalloonsButton", label: qsTr("Align"), icon: "align-balloons" }
+            ] },
+            { label: qsTr("Tables"), icon: "custom-table", tools: [
+                { id: "partsListButton", label: qsTr("Parts List"), icon: "parts-list" },
+                { id: "holeTableButton", label: qsTr("Hole Table"), icon: "hole-table" },
+                { id: "bendTableButton", label: qsTr("Bends"), icon: "bend-table" },
+                { id: "customTableButton", label: qsTr("Table"), icon: "custom-table" }
+            ] },
+            { label: qsTr("Revisions"), icon: "revision-table", tools: [
+                { id: "revisionTableButton", label: qsTr("Revisions"), icon: "revision-table" },
+                { id: "revisionCloudButton", label: qsTr("Cloud"), icon: "revision-cloud" },
+                { id: "revisionMarkButton", label: qsTr("Mark"), icon: "revision-mark" }
+            ] },
+            { id: "insertPictureButton", label: qsTr("Image"), icon: "sheet-picture" }
         ]
     }
-    ToolGrid {
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.gap
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: 26
-        caption: qsTr("Sheet")
-        hasSelection: controls.sheet.hasSelection
-        tools: [
-            { id: "tablet.drawing_edit", label: qsTr("Edit"), icon: "edit-feature", needsSelection: true },
-            { id: "tablet.drawing_delete", label: qsTr("Delete"), icon: "delete", needsSelection: true },
-            { id: "partsListButton", label: qsTr("Parts List"), icon: "parts-list" },
-            { id: "revisionTableButton", label: qsTr("Revisions"), icon: "revision-table" },
-            { id: "sheetSetupButton", label: qsTr("Setup"), icon: "sheet-setup" },
-            { id: "newSheetButton", label: qsTr("New Sheet"), icon: "new-sheet" },
-            { id: "titleBlockButton", label: qsTr("Title Block"), icon: "title-block" },
-            { id: "openTemplateButton", label: qsTr("Template"), icon: "open-template" },
-            { id: "saveTemplateButton", label: qsTr("Save templ."), icon: "save-template" },
-            { id: "exportDrawingButton", label: qsTr("PDF"), icon: "export-pdf" },
-            { id: "exportDrawingDxfButton", label: qsTr("DXF"), icon: "export-drawing-dxf" }
+    ToolMenu {
+        atRight: true
+        groups: [
+            { id: "sheetSetupButton", label: qsTr("Properties"), icon: "sheet-setup" },
+            { label: qsTr("Sheets"), icon: "new-sheet", tools: [
+                { id: "newSheetButton", label: qsTr("New Sheet"), icon: "new-sheet" },
+                { id: "titleBlockButton", label: qsTr("Title Block"), icon: "title-block" },
+                { id: "openTemplateButton", label: qsTr("Template"), icon: "open-template" },
+                { id: "saveTemplateButton", label: qsTr("Save templ."), icon: "save-template" }
+            ] },
+            { label: qsTr("Export"), icon: "export-pdf", tools: [
+                { id: "exportDrawingButton", label: qsTr("PDF"), icon: "export-pdf" },
+                { id: "exportDrawingDxfButton", label: qsTr("DXF"), icon: "export-drawing-dxf" },
+                { id: "exportDrawingDwgButton", label: qsTr("DWG"), icon: "export-drawing-dwg" }
+            ] }
         ]
+    }
+
+    // What can be done with the selected thing
+    Panel {
+        visible: controls.sheet.hasSelection
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.gap + (controls.sheet.sheets.length > 1 ? 62 : 0)
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: choices.implicitWidth + 12
+        height: 64
+        Row {
+            id: choices
+            anchors.centerIn: parent
+            IconButton { width: 68; text: qsTr("Edit"); icon: "edit-feature"; helpId: "tablet.drawing_edit"; onClicked: tabletBridge.run("tablet.drawing_edit") }
+            IconButton { width: 68; text: qsTr("Delete"); icon: "delete"; helpId: "tablet.drawing_delete"; onClicked: tabletBridge.run("tablet.drawing_delete") }
+        }
     }
 
     Panel {

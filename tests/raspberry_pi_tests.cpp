@@ -329,6 +329,7 @@ TEST_F(RaspberryPiSimulationTest, MistakesAreNamedWithTheirLine) {
 }
 
 TEST_F(RaspberryPiSimulationTest, ProgramsWithThreadsKeepTheTime) {
+    const auto started = std::chrono::steady_clock::now();
     const auto result = Simulate({Pi({{11, "LED"}}), Two("R1", "1k", "LED", "GND")}, R"(
 import asyncio, queue, threading, time
 import RPi.GPIO as GPIO
@@ -357,11 +358,42 @@ while time.monotonic() < end:
 print("end")
 )",
                                  0.12);
+    // It takes a minute when asyncio waits for the real time. On Windows it has another way to wait.
+    EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(40));
     EXPECT_EQ(Notes(result), "");
     EXPECT_EQ(result.serial.at("J1"), "a\nb\nend\n");
     const auto rises = Rises(result, "LED");
     ASSERT_EQ(rises.size(), 2u);
     EXPECT_NEAR(rises[1] - rises[0], 0.02, 0.0005);
+}
+
+/// While a thread gives a lock back in order to wait, it still works, and others may wait for that lock.
+TEST_F(RaspberryPiSimulationTest, CircuitWaitsForAThreadThatGivesALockBack) {
+    const auto result = Simulate({Pi({{11, "LED"}}), Two("R1", "1k", "LED", "GND")}, R"(
+import threading
+class SlowLock:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.acquire = self.lock.acquire
+    def release(self):
+        sum(range(5000000))
+        self.lock.release()
+    def __enter__(self):
+        return self.acquire()
+    def __exit__(self, *_):
+        self.release()
+condition = threading.Condition(SlowLock())
+def other():
+    with condition:
+        condition.notify()
+with condition:
+    threading.Thread(target=other).start()
+    condition.wait()
+print("both")
+)",
+                                 0.02);
+    EXPECT_EQ(Notes(result), "");
+    EXPECT_EQ(result.serial.at("J1"), "both\n");
 }
 
 TEST_F(RaspberryPiSimulationTest, ProgramStartsAgainAfterThePowerWasGone) {

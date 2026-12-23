@@ -4,6 +4,7 @@
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/sketch/sketch_solver.hpp"
 
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -80,6 +81,10 @@ public:
     /// Every edge of every body as seen in this plane, without adding any to the sketch.
     [[nodiscard]] std::vector<ProjectedEdge2D> ProjectModel(const document::ICommandSession& session) const;
 
+    /// The edges of a shape that is no body of the document. A sketch that takes one over keeps it at its place,
+    /// because it has no body and no edge to follow.
+    [[nodiscard]] std::vector<ProjectedEdge2D> ProjectShape(const kernel::Shape& shape) const;
+
     /// Re-resolves the parent face plane via TNaming and re-projects all associative
     /// edge references after an upstream parametric rebuild or push/pull edit.
     [[nodiscard]] bool UpdateFromSession(
@@ -147,6 +152,12 @@ private:
     bool ProjectCurve(
         const document::ICommandSession& session,
         const document::EdgeRef& source,
+        ProjectedEdge2D& edge) const;
+    /// `body` gives the shape that has the edge, for curves that need points.
+    bool ProjectCurve(
+        const std::function<kernel::Result<kernel::Shape>()>& body,
+        const kernel::EdgeInfo& info,
+        int index,
         ProjectedEdge2D& edge) const;
     bool RecomputeProjectedEdge(
         const document::ICommandSession& session,

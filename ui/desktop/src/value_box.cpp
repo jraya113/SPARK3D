@@ -1,6 +1,10 @@
 #include "value_box.hpp"
 
+#include "spark3d/ui/desktop/cad_icons.hpp"
+
+#include <QContextMenuEvent>
 #include <QLineEdit>
+#include <QMenu>
 
 #include <cmath>
 #include <utility>
@@ -28,6 +32,21 @@ void ValueBox::PlaceText() {
     text.setLeft(kTextMargin);
     text.setRight(width() - 1 - kTextMargin);
     lineEdit()->setGeometry(text);
+}
+
+void ValueBox::contextMenuEvent(QContextMenuEvent* event) {
+    if (!offersMeasure_) {
+        QDoubleSpinBox::contextMenuEvent(event);
+        return;
+    }
+    auto* menu = lineEdit()->createStandardContextMenu();
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    auto* measure = new QAction(MakeCadIcon(QStringLiteral("measure"), 16), tr("Measure"), menu);
+    connect(measure, &QAction::triggered, this, &ValueBox::MeasureWanted);
+    auto* first = menu->actions().value(0);
+    menu->insertAction(first, measure);
+    menu->insertSeparator(first);
+    menu->popup(event->globalPos());
 }
 
 void ValueBox::resizeEvent(QResizeEvent* event) {

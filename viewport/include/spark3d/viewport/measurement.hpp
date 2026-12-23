@@ -15,9 +15,16 @@ namespace spark3d::viewport {
 
 /// What the Measure command says about one or two selected items.
 struct Measurement {
+    enum class Quantity { None,
+                          Length,
+                          Area,
+                          Volume,
+                          Angle };
     struct Row {
         QString label;
         QString value; // With its unit
+        Quantity quantity = Quantity::None;
+        double number = 0.0; // In mm or degrees
     };
     std::vector<Row> rows;
     std::optional<kernel::Separation> separation; // Of two items
@@ -25,6 +32,17 @@ struct Measurement {
 };
 
 [[nodiscard]] Measurement Measure(const document::ICommandSession& session, const std::vector<SelectionInfo>& items);
+
+/// A sum of measured values in the unit of the document.
+[[nodiscard]] QString QuantityText(Measurement::Quantity quantity, double number, document::LengthUnit unit);
+
+/// What a number of a command can take over from the model.
+enum class ValueKind { Length,
+                       Radius,
+                       Angle };
+/// The value that one or two items have for such a number: the length of an edge, the diameter or
+/// radius of a round one, or the distance or angle between two items. Empty when they have none.
+[[nodiscard]] std::optional<double> ValueOf(const document::ICommandSession& session, const std::vector<SelectionInfo>& items, ValueKind kind);
 
 /// The size of one item in a few words, such as "R 5 mm" or "42.5 mm". Empty when it has none.
 [[nodiscard]] QString ShortSize(const document::ICommandSession& session, const SelectionInfo& item);

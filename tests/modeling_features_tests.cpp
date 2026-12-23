@@ -1,3 +1,4 @@
+#include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <map>
 #include <numbers>
 #include <string>
@@ -467,3 +469,101 @@ TEST_F(ModelingFeaturesTest, OnlyFeaturesThatNothingNeedsCanBeRemoved) {
 }
 
 } // namespace
+
+TEST_F(ModelingFeaturesTest, TappedHoleIsDrilledForItsThread) {
+    const auto box = AddBox(40, 40, 20);
+    auto hole = On(Feature(FeatureType::Hole, {{"diameter", 8}, {"depth", 15}, {"tapped", 1}, {"pitch", 1.25}, {"threadDepth", 12}}),
+                   box, Face(box, up));
+    Add(hole);
+    const double drilled = 32000.0 - kPi * 3.375 * 3.375 * 15.0; // 6.75 mm drill
+    EXPECT_NEAR(Volume(box), drilled, 1.0e-3);
+
+    ASSERT_TRUE(session.SetParameter("feat_2", "modeled", 1).ok);
+    const double groove = drilled - Volume(box);
+    EXPECT_GT(groove, 0.35 * kPi * (16.0 - 3.375 * 3.375) * 12.0);
+    EXPECT_LT(groove, 0.75 * kPi * (16.0 - 3.375 * 3.375) * 12.0);
+    EXPECT_TRUE(session.ValidateBody(box).isValid);
+
+    hole.parameters["threadDepth"] = 16;
+    hole.parameters["offsetU"] = 12;
+    ExpectRefused(hole, "deeper than the hole");
+    hole.parameters["pitch"] = 5;
+    ExpectRefused(hole, "pitch does not fit");
+}
+
+TEST_F(ModelingFeaturesTest, AThreadGoesThroughBothWallsOfAGap) {
+    const auto box = AddBox(40, 40, 30);
+    // A slot that is open at three sides leaves two plates that hang together at the back.
+    auto cut = Feature(FeatureType::Boolean);
+    cut.targetBodyId = box;
+    cut.toolBodyId = AddBox(35, 40, 10, {0, 0, 10});
+    cut.booleanOp = spark3d::kernel::BooleanOp::Cut;
+    const auto frame = Add(cut);
+    const double before = Volume(frame);
+    std::string top; // The bottom of the slot points up too.
+    for (const auto& face : session.ListFaces(frame)) {
+        if (face.info.normal.z > 0.999 && face.info.centroid.z > 25.0) {
+            top = face.id;
+        }
+    }
+    Add(On(Feature(FeatureType::Hole, {{"diameter", 6}, {"throughAll", 1}, {"tapped", 1}, {"pitch", 1}, {"modeled", 1}}),
+           frame, top));
+    const double one = (before - Volume(frame)) / 20.0; // Per mm of both walls
+    EXPECT_GT(one, kPi * 2.5 * 2.5 * 1.1);
+    EXPECT_LT(one, kPi * 9.0);
+}
+
+TEST_F(ModelingFeaturesTest, PatternsLeaveOutChosenCopies) {
+    const auto plate = AddBox(100, 60, 5);
+    Add(On(Feature(FeatureType::Hole, {{"diameter", 4}, {"throughAll", 1}}), plate, Face(plate, up)));
+    auto pattern = On(Feature(FeatureType::PatternRectangular, {{"countX", 3}, {"countY", 2}, {"spacingX", 15}, {"spacingY", 20}}), plate);
+    pattern.referenceFeatureIds = {"feat_2"};
+    pattern.skippedCopies = {PatternCopy(1), PatternCopy(2, 1)};
+    Add(pattern);
+    const double hole = kPi * 4.0 * 5.0;
+    EXPECT_NEAR(Volume(plate), 30000.0 - 4.0 * hole, 1.0e-3); // Of six
+    ASSERT_TRUE(session.SetParameter("feat_3", "countX", 4).ok);
+    EXPECT_NEAR(Volume(plate), 30000.0 - 6.0 * hole, 1.0e-3); // Of eight, without the same two
+
+    const auto path = std::filesystem::temp_directory_path() / "spark3d_skipped_copies.spark3d";
+    ASSERT_TRUE(SaveDocument(session.ExportState(), path));
+    const auto loaded = LoadDocument(path);
+    std::filesystem::remove(path);
+    ASSERT_TRUE(loaded) << loaded.error;
+    EXPECT_EQ(loaded.value.features.back().skippedCopies, pattern.skippedCopies);
+
+    auto round = On(Feature(FeatureType::PatternCircular, {{"count", 3}}), plate);
+    round.referenceFeatureIds = {"feat_2"};
+    round.skippedCopies = {1, 2};
+    ExpectRefused(round, "Every copy is left out");
+}
+
+TEST_F(ModelingFeaturesTest, FacesAreSplitAndStaySplit) {
+    const auto box = AddBox(40, 30, 20);
+    const auto countUp = [&]() {
+        int count = 0;
+        for (const auto& face : session.ListFaces(box)) {
+            count += face.info.normal.z > 0.999 && std::abs(face.info.centroid.z - 20.0) < 1.0e-6 ? 1 : 0;
+        }
+        return count;
+    };
+    const auto corner = session.GetBodyBoundingBox(box).value.min;
+    auto split = On(Feature(FeatureType::SplitFace, {{"plane", 0}, {"offset", corner.x + 15.0}}), box);
+    split.targetFaceIds = {Face(box, up)};
+    const auto front = Face(box, {0, -1, 0});
+    Add(split);
+    EXPECT_NEAR(Volume(box), 24000.0, 1.0e-6);
+    EXPECT_EQ(session.ListFaces(box).size(), 7u); // Only the chosen face is divided
+    EXPECT_EQ(countUp(), 2);
+    EXPECT_TRUE(session.ValidateBody(box).isValid);
+    EXPECT_EQ(Face(box, {0, -1, 0}), front);
+
+    // Moving another face joins what it makes with its neighbors, but not the two halves.
+    Add(On(Feature(FeatureType::PushPullFace, {{"offset", 5}}), box, front));
+    EXPECT_NEAR(Volume(box), 28000.0, 1.0e-6);
+    EXPECT_GE(countUp(), 2);
+
+    split.parameters["offset"] = 1000;
+    split.targetFaceIds = {Face(box, up)};
+    ExpectRefused(split, "does not divide");
+}

@@ -2,9 +2,12 @@
 
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "section_tool.hpp"
+#include "spark3d/document/related_parts.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
+#include <QTimer>
 #include <QComboBox>
 #include <QCursor>
 #include <QDropEvent>
@@ -77,7 +80,8 @@ void DesktopWorkspace::BuildMiniToolbar() {
     };
     const Entry entries[] = {
         {SelectionKind::Face, "sketch.on_face", "sketch", tr("Create Sketch (S)")},
-        {SelectionKind::Face, "model.extrude", "extrude", tr("Move this face (E)")},
+        {SelectionKind::Face, "model.extrude", "extrude", tr("Extrude (E)")},
+        {SelectionKind::Face, "model.offset_face", "offset-face", tr("Move this face (O)")},
         {SelectionKind::Face, "model.hole", "hole", tr("Hole (H)")},
         {SelectionKind::Edge, "model.fillet", "fillet", tr("Fillet (F)")},
         {SelectionKind::Edge, "model.chamfer", "chamfer", tr("Chamfer (Ctrl+Shift+K)")},
@@ -102,12 +106,16 @@ void DesktopWorkspace::BuildMiniToolbar() {
 
 void DesktopWorkspace::ShowMiniToolbar() {
     const bool onPlane = selection_.kind == SelectionKind::None && SelectedPlane();
-    if (selection_.kind != SelectionKind::Face && selection_.kind != SelectionKind::Edge && !onPlane) {
+    const bool onSketch = selection_.kind == SelectionKind::Sketch;
+    if (selection_.kind != SelectionKind::Face && selection_.kind != SelectionKind::Edge && !onPlane && !onSketch) {
         miniToolbar_->hide();
         return;
     }
     for (const auto& [kind, button] : miniButtons_) {
-        button->setVisible(onPlane ? button->objectName() == QLatin1String("mini.sketch.on_face") : kind == selection_.kind || (kind == SelectionKind::None && !FeatureOfSelection().isEmpty()));
+        const bool edits = kind == SelectionKind::None && !FeatureOfSelection().isEmpty();
+        button->setVisible(onPlane    ? button->objectName() == QLatin1String("mini.sketch.on_face")
+                           : onSketch ? edits || button->objectName() == QLatin1String("mini.model.extrude")
+                                      : kind == selection_.kind || edits);
     }
     miniToolbar_->adjustSize();
     const QPoint at = viewportHost_->mapFromGlobal(QCursor::pos()) + QPoint(18, 18);
@@ -118,20 +126,10 @@ void DesktopWorkspace::ShowMiniToolbar() {
 }
 
 QString DesktopWorkspace::FeatureOfSelection() const {
-    std::string id;
-    if (selection_.kind == SelectionKind::Face) {
-        for (const auto& face : session_.ListFaces(selection_.bodyId)) {
-            if (face.id == selection_.subId) {
-                id = face.sourceFeatureId;
-            }
-        }
-    } else if (selection_.kind == SelectionKind::Edge) {
-        for (const auto& edge : session_.ListEdges(selection_.bodyId)) {
-            if (edge.id == selection_.subId) {
-                id = edge.sourceFeatureId;
-            }
-        }
+    if (selection_.kind == SelectionKind::Sketch) {
+        return QString::fromStdString(selection_.bodyId);
     }
+    const std::string id = document::MakerOf(session_, selection_.bodyId, selection_.subId);
     const auto feature = session_.GetFeature(id);
     return feature && !feature->parameters.empty() ? QString::fromStdString(id) : QString();
 }
@@ -152,7 +150,7 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
         FaceSketch();
         return true;
     }
-    if (!viewport_) {
+    if (RunVisibilityCommand(id) || !viewport_) {
         return true;
     }
     if (const auto tool = kTools.find(id); tool != kTools.end()) {
@@ -190,6 +188,13 @@ void DesktopWorkspace::UpdateNavigationButtons(NavigationTool tool) {
 
 void DesktopWorkspace::ShowMarkingMenu(const QPoint& at) {
     miniToolbar_->hide();
+    HidePickHint();
+    StopPause();
+    menuAt_ = viewport_ ? std::optional(viewport_->mapFromGlobal(at)) : std::nullopt;
+    if (ParameterDialog::Current()) {
+        ShowPanelMenu(at);
+        return;
+    }
     auto context = shell::SelectionContext::None;
     if (selection_.kind == SelectionKind::Face) {
         context = shell::SelectionContext::PlanarFace;
@@ -210,13 +215,21 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
         return false;
     }
     auto* panel = ParameterDialog::Current();
+    if (event->key() == Qt::Key_Escape && viewport_->IsSelectingWithWindow()) {
+        return false; // The view closes the window that is being dragged.
+    }
     // An open sketch has its own use for Esc and Enter.
     if (pressed && !inSketch_ && event->key() == Qt::Key_Escape) {
         if (viewport_->CurrentNavigationTool() != NavigationTool::None) {
             viewport_->SetNavigationTool(NavigationTool::None);
+        } else if (panel && panel->IsBorrowed()) {
+            panel->GiveBack();
         } else if (panel) {
             panel->reject();
+        } else if (sectionTool_->IsRunning()) {
+            sectionTool_->Cancel();
         } else if (choosingPlane_) {
+            ForgetStart();
             ChoosePlane(false);
         } else {
             viewport_->ClearSelection();
@@ -224,7 +237,14 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
         return true;
     }
     if (pressed && !inSketch_ && panel && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
-        panel->accept();
+        panel->IsBorrowed() ? panel->GiveBack() : panel->accept();
+        return true;
+    }
+    if (pressed && !inSketch_ && sectionTool_->IsRunning() && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+        sectionTool_->Continue();
+        return true;
+    }
+    if (pressed && !inSketch_ && panel && typeValue_ && typeValue_(*event)) {
         return true;
     }
     if (event->modifiers() != Qt::NoModifier) {
@@ -262,14 +282,31 @@ bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
     case QEvent::MouseButtonPress: {
         const auto* mouse = static_cast<const QMouseEvent*>(event);
         miniToolbar_->hide();
+        StopPause();
         if (mouse->button() == Qt::RightButton) {
-            ShowMarkingMenu(mouse->globalPosition().toPoint());
+            const QPoint at = mouse->globalPosition().toPoint();
+            sectionTool_->IsRunning() ? sectionTool_->ShowMenu(at) : ShowMarkingMenu(at);
             return true;
         }
         pickedByMouse_ = mouse->button() == Qt::LeftButton;
         break;
     }
-    case QEvent::Wheel: miniToolbar_->hide(); break;
+    case QEvent::MouseMove: {
+        const auto* mouse = static_cast<const QMouseEvent*>(event);
+        mouse->buttons() == Qt::NoButton ? ShowPickHint(viewport_->mapTo(viewportHost_, mouse->position().toPoint())) : HidePickHint();
+        mouse->buttons() == Qt::NoButton ? WaitForPause(mouse->position().toPoint()) : StopPause();
+        break;
+    }
+    case QEvent::Leave:
+        HidePickHint();
+        if (pauseTimer_) {
+            pauseTimer_->stop(); // The pointer may have gone to the button, which stays.
+        }
+        break;
+    case QEvent::Wheel:
+        miniToolbar_->hide();
+        StopPause();
+        break;
     case QEvent::KeyPress:
     case QEvent::KeyRelease:
         if (HandleViewKey(static_cast<const QKeyEvent*>(event), event->type() == QEvent::KeyPress)) {
@@ -307,15 +344,37 @@ void DesktopWorkspace::OnSelectionChanged(const viewport::SelectionInfo& selecti
     if (std::exchange(selectedAnnotation_, 0) != 0 && !ParameterDialog::Current()) {
         RefreshAnnotations();
     }
+    if (showingPicks_) {
+        ShowSelection(selection);
+        return;
+    }
+    if (SelectsFeatures() && viewport_ && (!selectedItems_.empty() || !wholeFeatures_.empty())) {
+        const auto whole = WithWholeFeatures(selectedItems_);
+        wholeFeatures_ = whole;
+        if (whole != selectedItems_) {
+            const bool byMouse = pickedByMouse_;
+            viewport_->SetSelectedItems(whole); // Comes back here with all faces
+            pickedByMouse_ = byMouse && pickedByMouse_;
+            return;
+        }
+    } else {
+        wholeFeatures_.clear();
+    }
     ShowSelection(selection);
+    if (!wholeFeatures_.empty()) {
+        MarkFeature(FeatureOfSelection().toStdString());
+    } else if (selection.kind == SelectionKind::Sketch && !ParameterDialog::Current()) {
+        MarkFeature(selection.bodyId);
+    }
 }
 
 void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
     selection_ = selection;
     selectedDatum_.clear();
+    selectedFeature_.clear();
     if (choosingPlane_ && selection.kind == SelectionKind::Face) {
         pickedByMouse_ = false;
-        SketchOnChosenPlane();
+        UseChosenPlane();
     }
     if (auto* panel = ParameterDialog::Current()) {
         if (!showingPicks_) {
@@ -323,7 +382,11 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
         }
         panel->RefreshPicks();
         miniToolbar_->hide();
-    } else if (std::exchange(pickedByMouse_, false)) {
+        ShowPrompt();
+        return;
+    } else if (std::exchange(pickedByMouse_, false) && !sectionTool_->IsRunning()) {
+        const QSignalBlocker quiet(modelBrowser_);
+        modelBrowser_->setCurrentItem(nullptr); // The row of an earlier choice no longer counts.
         ShowMiniToolbar();
     } else {
         miniToolbar_->hide();
@@ -337,14 +400,58 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
 QString DesktopWorkspace::SelectionText() const {
     const QString body = QString::fromStdString(selection_.bodyId);
     const int count = std::max(1, static_cast<int>(selectedItems_.size()));
+    const bool ofBody = selection_.kind != SelectionKind::Body && selection_.kind != SelectionKind::Area &&
+                        selection_.kind != SelectionKind::Sketch;
+    if (std::any_of(selectedItems_.begin(), selectedItems_.end(), [&](const auto& item) {
+            return item.kind != selection_.kind || (ofBody && item.bodyId != selection_.bodyId);
+        })) {
+        return MixedSelectionText();
+    }
     switch (selection_.kind) {
     case SelectionKind::None: return {};
     case SelectionKind::Body:
         return count == 1 ? body : tr("%1 bodies").arg(count);
     case SelectionKind::Face: return count == 1 ? tr("1 face of %1").arg(body) : tr("%1 faces of %2").arg(count).arg(body);
     case SelectionKind::Edge: return count == 1 ? tr("1 edge of %1").arg(body) : tr("%1 edges of %2").arg(count).arg(body);
+    case SelectionKind::Area: return count == 1 ? tr("1 profile") : tr("%1 profiles").arg(count);
+    case SelectionKind::Vertex: return count == 1 ? tr("1 corner point of %1").arg(body) : tr("%1 corner points").arg(count);
+    case SelectionKind::Sketch: return count == 1 ? ItemName(selection_) : tr("%1 sketches").arg(count);
     }
     return {};
+}
+
+QString DesktopWorkspace::MixedSelectionText() const {
+    const auto count = [this](SelectionKind kind) {
+        return static_cast<int>(std::count_if(selectedItems_.begin(), selectedItems_.end(),
+                                              [kind](const auto& item) { return item.kind == kind; }));
+    };
+    QStringList parts;
+    const auto add = [&parts](int number, const QString& one, const QString& many) {
+        if (number > 0) {
+            parts << (number == 1 ? one : many.arg(number));
+        }
+    };
+    add(count(SelectionKind::Body), tr("1 body"), tr("%1 bodies"));
+    add(count(SelectionKind::Face), tr("1 face"), tr("%1 faces"));
+    add(count(SelectionKind::Edge), tr("1 edge"), tr("%1 edges"));
+    add(count(SelectionKind::Vertex), tr("1 corner point"), tr("%1 corner points"));
+    add(count(SelectionKind::Area), tr("1 profile"), tr("%1 profiles"));
+    add(count(SelectionKind::Sketch), tr("1 sketch"), tr("%1 sketches"));
+    return parts.join(tr(", "));
+}
+
+QString DesktopWorkspace::PickText() const {
+    const bool edges = selection_.kind == SelectionKind::Edge;
+    if (!edges && selection_.kind != SelectionKind::Face) {
+        return SelectionText();
+    }
+    // Only what is on one body counts, because one feature changes one body.
+    const auto count = SelectedIds().size();
+    const QString body = QString::fromStdString(selection_.bodyId);
+    if (count <= 1) {
+        return (edges ? tr("1 edge of %1") : tr("1 face of %1")).arg(body);
+    }
+    return (edges ? tr("%1 edges of %2") : tr("%1 faces of %2")).arg(count).arg(body);
 }
 
 std::vector<std::string> DesktopWorkspace::SelectedIds() const {
@@ -361,11 +468,12 @@ std::vector<std::string> DesktopWorkspace::SelectedIds() const {
 void DesktopWorkspace::AddPick(ParameterDialog& dialog, SelectionKind kind, const QString& label,
                                const QString& request, bool many) {
     dialog.AddPick(label, request,
-                   [this, kind]() { return selection_.kind == kind ? SelectionText() : QString(); });
+                   [this, kind]() { return selection_.kind == kind ? PickText() : QString(); });
     if (!viewport_) {
         return;
     }
     viewport_->SetClicksAdd(many);
+    viewport_->SetWindowSelect(many);
     viewport_->SetAnnotationsPickable(false);
     viewport_->SetSelectionFilter(kind == SelectionKind::Edge   ? viewport::SelectionFilter::Edges
                                   : kind == SelectionKind::Face ? viewport::SelectionFilter::Faces
@@ -376,29 +484,39 @@ void DesktopWorkspace::AddPick(ParameterDialog& dialog, SelectionKind kind, cons
 void DesktopWorkspace::ResetPicking() {
     if (viewport_) {
         viewport_->SetClicksAdd(false);
+        viewport_->SetWindowSelect(!sectionTool_->IsRunning());
         viewport_->SetAnnotationsPickable(true);
-        viewport_->SetSelectionFilter(static_cast<viewport::SelectionFilter>(filterChoice_->currentIndex()));
+        viewport_->SetSelectionFilter(ChosenFilter());
+        UpdateBodyDrags();
     }
 }
 
 void DesktopWorkspace::ShowPickField(const PickField& field) {
     const bool faces = field.Takes(SelectionKind::Face);
     const bool edges = field.Takes(SelectionKind::Edge);
+    const bool areas = field.Takes(SelectionKind::Area);
     const auto items = field.items; // The field follows the selection, which changes now.
     showingPicks_ = true;
     if (viewport_) {
-        viewport_->SetSelectionFilter(faces && edges ? viewport::SelectionFilter::FacesAndEdges
+        const bool corners = field.Takes(SelectionKind::Vertex);
+        viewport_->SetWindowSelect(field.many);
+        viewport_->SetSelectionFilter(corners        ? viewport::SelectionFilter::Everything
+                                      : areas          ? viewport::SelectionFilter::Areas
+                                      : faces && edges ? viewport::SelectionFilter::FacesAndEdges
                                       : faces        ? viewport::SelectionFilter::Faces
                                       : edges        ? viewport::SelectionFilter::Edges
                                                      : viewport::SelectionFilter::Bodies);
         viewport_->SetClicksAdd(field.many, field.mixed);
         viewport_->SetAnnotationsPickable(false);
+        UpdateBodyDrags();
         viewport_->SetSelectedItems(items);
     } else {
         selectedItems_ = items;
         selection_ = items.empty() ? viewport::SelectionInfo{} : items.back();
     }
     showingPicks_ = false;
+    ShowPrompt();
+    QTimer::singleShot(0, this, &DesktopWorkspace::ShowPrompt); // When the panel is about to open
 }
 
 bool DesktopWorkspace::RequireSelection(SelectionKind kind, const QString& request) {
@@ -411,7 +529,7 @@ bool DesktopWorkspace::RequireSelection(SelectionKind kind, const QString& reque
 }
 
 std::optional<std::string> DesktopWorkspace::TargetBody(const QString& request) {
-    if (selection_.kind != SelectionKind::None) {
+    if (selection_.kind != SelectionKind::None && selection_.kind != SelectionKind::Sketch) {
         return selection_.bodyId;
     }
     const auto bodies = session_.ListBodies();

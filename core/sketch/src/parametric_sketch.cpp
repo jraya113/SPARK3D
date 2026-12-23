@@ -122,11 +122,31 @@ std::vector<ProjectedEdge2D> FaceSketch::ProjectModel(const document::ICommandSe
     return out;
 }
 
+std::vector<ProjectedEdge2D> FaceSketch::ProjectShape(const kernel::Shape& shape) const {
+    std::vector<ProjectedEdge2D> out;
+    const auto edges = kernel::KernelAdapter::EnumerateEdges(shape);
+    for (std::size_t i = 0; i < edges.size(); ++i) {
+        ProjectedEdge2D edge;
+        edge.valid = ProjectCurve([&]() { return kernel::Result<kernel::Shape>::Success(shape); }, edges[i], static_cast<int>(i), edge);
+        if (edge.valid) {
+            out.push_back(std::move(edge));
+        }
+    }
+    return out;
+}
+
 bool FaceSketch::ProjectCurve(
     const document::ICommandSession& session,
     const document::EdgeRef& source,
     ProjectedEdge2D& edge) const {
-    const kernel::EdgeInfo& info = source.info;
+    return ProjectCurve([&]() { return session.GetBodyShape(edge.bodyId); }, source.info, source.currentIndex, edge);
+}
+
+bool FaceSketch::ProjectCurve(
+    const std::function<kernel::Result<kernel::Shape>()>& bodyShape,
+    const kernel::EdgeInfo& info,
+    int index,
+    ProjectedEdge2D& edge) const {
     edge.start = ProjectPointToPlane(info.start);
     edge.end = ProjectPointToPlane(info.end);
     edge.center = {};
@@ -151,11 +171,11 @@ bool FaceSketch::ProjectCurve(
         return true;
     }
 
-    const auto body = session.GetBodyShape(edge.bodyId);
+    const auto body = bodyShape();
     if (!body) {
         return false;
     }
-    const auto samples = kernel::KernelAdapter::SampleEdge(body.value, source.currentIndex);
+    const auto samples = kernel::KernelAdapter::SampleEdge(body.value, index);
     if (!samples) {
         return false;
     }

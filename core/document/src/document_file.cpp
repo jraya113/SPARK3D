@@ -1,7 +1,9 @@
 #include "spark3d/document/document_file.hpp"
 
+#include "animation_json.hpp"
 #include "base64.hpp"
 #include "body_record.hpp"
+#include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/library.hpp"
@@ -14,13 +16,11 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
 #include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
-#include <system_error>
 #include <utility>
 
 namespace spark3d::document {
@@ -135,6 +135,10 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::RocketMotorMount, "RocketMotorMount"},
     NamedValue{FeatureType::RocketLug, "RocketLug"},
     NamedValue{FeatureType::RocketLoad, "RocketLoad"},
+    NamedValue{FeatureType::Derive, "Derive"},
+    NamedValue{FeatureType::DerivedParameters, "DerivedParameters"},
+    NamedValue{FeatureType::JointOrigin, "JointOrigin"},
+    NamedValue{FeatureType::SplitFace, "SplitFace"},
 };
 
 constexpr std::array kBooleanOps{
@@ -459,6 +463,9 @@ json ToJson(const FeatureNode& f) {
     if (!f.referenceFeatureIds.empty()) {
         j["references"] = f.referenceFeatureIds;
     }
+    for (const auto& area : f.areas) {
+        j["areas"].push_back({{"inside", {Finite(area.inside.u), Finite(area.inside.v)}}, {"border", area.border}});
+    }
     j["boolean"] = NameOf(kBooleanOps, f.booleanOp);
     j["origin"] = ToJson(f.origin);
     j["direction"] = ToJson(f.direction);
@@ -474,6 +481,9 @@ json ToJson(const FeatureNode& f) {
         j["parameters"][name] = Finite(value);
     }
     j["suppressed"] = f.suppressed;
+    if (!f.skippedCopies.empty()) {
+        j["skippedCopies"] = f.skippedCopies;
+    }
     if (!f.formulas.empty()) {
         j["formulas"] = f.formulas;
     }
@@ -491,6 +501,18 @@ json ToJson(const FeatureNode& f) {
     }
     if (!f.componentFile.empty()) {
         j["component"] = f.componentFile;
+    }
+    if (!f.componentConfiguration.empty()) {
+        j["configuration"] = f.componentConfiguration;
+    }
+    if (!f.sourceId.empty()) {
+        j["source"] = f.sourceId;
+    }
+    if (!f.derivedParameters.empty()) {
+        j["derivedParameters"] = f.derivedParameters;
+    }
+    for (const auto& frame : f.frames) {
+        j["frames"].push_back({ToJson(frame.origin), ToJson(frame.normal), ToJson(frame.xDir)});
     }
     if (f.cage) {
         j["cage"] = ToJson(*f.cage);
@@ -519,6 +541,10 @@ FeatureNode FeatureFrom(const json& j) {
     f.toolFaceId = j.at("toolFace").get<std::string>();
     f.referenceFeatureId = j.at("reference").get<std::string>();
     f.referenceFeatureIds = j.value("references", std::vector<std::string>());
+    for (const auto& area : j.value("areas", json::array())) {
+        const auto& inside = area.at("inside");
+        f.areas.push_back({{inside.at(0).get<double>(), inside.at(1).get<double>()}, area.at("border").get<std::vector<int>>()});
+    }
     f.booleanOp = ValueOf(kBooleanOps, j.at("boolean").get<std::string>());
     f.origin = Vec3From(j.at("origin"));
     f.direction = Vec3From(j.at("direction"));
@@ -529,6 +555,7 @@ FeatureNode FeatureFrom(const json& j) {
     }
     f.parameters = j.at("parameters").get<std::map<std::string, double>>();
     f.suppressed = j.at("suppressed").get<bool>();
+    f.skippedCopies = j.value("skippedCopies", std::vector<int>());
     f.formulas = j.value("formulas", std::map<std::string, std::string>());
     f.suppressedWith = j.value("suppressedWith", std::string());
     f.rolledBack = j.value("rolledBack", false);
@@ -537,6 +564,14 @@ FeatureNode FeatureFrom(const json& j) {
         f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
     }
     f.componentFile = j.value("component", std::string());
+    f.componentConfiguration = j.value("configuration", std::string());
+    f.sourceId = j.value("source", std::string());
+    f.derivedParameters = j.value("derivedParameters", std::map<std::string, std::string>());
+    if (const auto frames = j.find("frames"); frames != j.end()) {
+        for (const auto& frame : *frames) {
+            f.frames.push_back({Vec3From(frame.at(0)), Vec3From(frame.at(1)), Vec3From(frame.at(2))});
+        }
+    }
     if (const auto harness = j.find("harness"); harness != j.end()) {
         f.harness = std::make_shared<const generators::HarnessPlan>(HarnessFrom(*harness));
     }
@@ -547,20 +582,6 @@ FeatureNode FeatureFrom(const json& j) {
         f.sketch = std::make_shared<const SketchData>(SketchFrom(*sketch));
     }
     return f;
-}
-
-kernel::Result<std::string> BytesOf(const std::filesystem::path& path) {
-    using Out = kernel::Result<std::string>;
-    std::ifstream file(path, std::ios::binary);
-    if (!file) {
-        return Out::Failure("Cannot open the file");
-    }
-    std::string bytes;
-    std::string block(std::size_t{1} << 20, '\0');
-    while (file.read(block.data(), static_cast<std::streamsize>(block.size())) || file.gcount() > 0) {
-        bytes.append(block.data(), static_cast<std::size_t>(file.gcount()));
-    }
-    return file.bad() ? Out::Failure("Cannot read the file") : Out::Success(std::move(bytes));
 }
 
 /// Stands for the features as they are in a file. A plain FNV-1a hash: it notices an edit by another
@@ -600,11 +621,17 @@ kernel::Result<json> DocumentToJson(const DocumentState& state) {
             json rows = json::array();
             for (const auto& row : state.configurations.rows) {
                 rows.push_back({{"name", row.name}, {"parameters", row.parameters}, {"suppressed", row.suppressed}});
+                if (!row.properties.empty()) {
+                    rows.back()["properties"] = row.properties;
+                }
             }
             j["configurations"] = {{"parameters", state.configurations.parameters},
                                    {"features", state.configurations.features},
                                    {"active", state.configurations.active},
                                    {"rows", rows}};
+            if (!state.configurations.properties.empty()) {
+                j["configurations"]["properties"] = state.configurations.properties;
+            }
         }
         for (const auto& rule : state.rules) {
             j["rules"].push_back({{"name", rule.name}, {"text", rule.text}, {"enabled", rule.enabled}});
@@ -612,8 +639,8 @@ kernel::Result<json> DocumentToJson(const DocumentState& state) {
         if (!state.records.empty()) {
             j["records"] = state.records;
         }
-        for (const auto& action : state.animation.actions) {
-            j["animation"].push_back({{"kind", static_cast<int>(action.kind)}, {"target", action.target}, {"from", action.from}, {"to", action.to}, {"start", action.start}, {"end", action.end}, {"smooth", action.smooth}});
+        if (!state.animation.actions.empty()) {
+            j["animation"] = AnimationToJson(state.animation);
         }
         j["properties"] = state.properties;
         return Out::Success(std::move(j));
@@ -660,6 +687,7 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
             to.parameters = table->at("parameters").get<std::vector<std::string>>();
             to.features = table->at("features").get<std::vector<std::string>>();
             to.active = table->at("active").get<std::string>();
+            to.properties = table->value("properties", std::vector<std::string>());
             for (const auto& row : table->at("rows")) {
                 auto& read = to.rows.emplace_back();
                 read.name = row.at("name").get<std::string>();
@@ -670,6 +698,10 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
                 }
                 for (const auto& id : to.features) {
                     read.suppressed[id] = suppressed.at(id);
+                }
+                const auto texts = row.value("properties", std::map<std::string, std::string>());
+                for (const auto& name : to.properties) {
+                    read.properties[name] = texts.at(name);
                 }
             }
         }
@@ -683,15 +715,7 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
             state.records = records->get<std::map<std::string, std::string>>();
         }
         if (const auto actions = j.find("animation"); actions != j.end()) {
-            for (const auto& action : *actions) {
-                const int kind = action.at("kind").get<int>();
-                if (kind < 0 || kind > static_cast<int>(AnimationAction::Kind::ExplodeView)) {
-                    continue; // From a newer version
-                }
-                state.animation.actions.push_back({static_cast<AnimationAction::Kind>(kind), action.at("target").get<std::string>(),
-                                                   action.at("from").get<double>(), action.at("to").get<double>(), action.at("start").get<double>(),
-                                                   action.at("end").get<double>(), action.at("smooth").get<bool>()});
-            }
+            state.animation = AnimationFromJson(*actions);
         }
         state.properties = j.at("properties").get<std::map<std::string, std::string>>();
         return Out::Success(std::move(state));
@@ -786,13 +810,7 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : written.features) {
         if (!f.componentFile.empty() && !generators::IsLibraryKey(f.componentFile)) {
-            // Parts next to the assembly can move to another folder or computer together with it.
-            std::error_code failed;
-            const auto relative = std::filesystem::proximate(ComponentPath(f.componentFile), folder, failed);
-            if (!failed) {
-                const auto name = relative.generic_u8string();
-                f.componentFile.assign(name.begin(), name.end());
-            }
+            f.componentFile = NameFrom(folder, f.componentFile);
         }
     }
     const auto j = DocumentToJson(written);
@@ -812,30 +830,12 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
     if (!bytes) {
         return Out::Failure("The document is too large to save");
     }
-    std::filesystem::path temporary = path;
-    temporary += ".tmp";
-    std::error_code ignored;
-    {
-        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-        file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
-        file.close();
-        if (!file) {
-            std::filesystem::remove(temporary, ignored);
-            return Out::Failure("Cannot write to this folder. The document was not saved");
-        }
-    }
-    std::error_code failed;
-    std::filesystem::rename(temporary, path, failed);
-    if (failed) {
-        std::filesystem::remove(temporary, ignored);
-        return Out::Failure("Cannot replace the file. The document was not saved: " + failed.message());
-    }
-    return Out::Success(true);
+    return WriteBytes(path, *bytes, "document");
 }
 
 kernel::Result<std::string> ReadDocumentText(const std::filesystem::path& path) {
     using Out = kernel::Result<std::string>;
-    const auto bytes = BytesOf(path);
+    const auto bytes = ReadBytes(path);
     if (!bytes) {
         return bytes;
     }
@@ -846,7 +846,7 @@ kernel::Result<std::string> ReadDocumentText(const std::filesystem::path& path) 
 
 kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, ComponentLibrary* library) {
     using Out = kernel::Result<DocumentState>;
-    const auto bytes = BytesOf(path);
+    const auto bytes = ReadBytes(path);
     if (!bytes) {
         return Out::Failure(bytes.error);
     }
@@ -866,11 +866,11 @@ kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, Co
     ComponentLibrary own;
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : state.value.features) {
-        if (f.type == FeatureType::Component) {
+        if (!f.componentFile.empty()) {
             if (!generators::IsLibraryKey(f.componentFile)) {
                 f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
             }
-            f.component = (library ? *library : own).Load(f.componentFile);
+            f.component = (library ? *library : own).Load(f);
         }
     }
     return state;

@@ -1,3 +1,4 @@
+#include "section_tool.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
@@ -86,6 +87,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     help_ = help::HelpPopup::Install(this);
     BuildNavigationBar();
     BuildMiniToolbar();
+    BuildSectionTool();
     BuildQuickAccessToolbar();
     BuildRibbon();
     BuildStatusBarAndDocumentTabs();
@@ -134,10 +136,22 @@ void DesktopWorkspace::BuildRibbon() {
     BuildPdmTab();
 #endif
     ribbon_->setCurrentIndex(0);
+    // Opening the Drawing tab for the first time starts a drawing. This comes before the tab changes.
+    connect(ribbon_, &QTabWidget::tabBarClicked, this, [this](int index) {
+        if (index != drawingTabIndex_ || drawingShown_ || !IsDrawingUntouched()) {
+            return;
+        }
+        QTimer::singleShot(0, this, [this, before = ribbon_->currentIndex()]() {
+            if (drawingShown_ && !StartDrawing()) {
+                ribbon_->setCurrentIndex(before);
+            }
+        });
+    });
     connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) {
         ChoosePlane(false);
         // The page that was open goes first, so that two of them never fight over the 3D view.
-        if (index != drawingTabIndex_) {
+        const bool isSheet = index == drawingTabIndex_ || index == sheetAnnotateTabIndex_;
+        if (!isSheet) {
             ShowDrawing(false);
         }
         if (index != simulateTabIndex_) {
@@ -153,7 +167,7 @@ void DesktopWorkspace::BuildRibbon() {
         ShowPdm(index == pdmTabIndex_);
 #endif
         ShowRender(index == renderTabIndex_);
-        ShowDrawing(index == drawingTabIndex_);
+        ShowDrawing(isSheet);
         ShowSimulation(index == simulateTabIndex_);
         ShowAircraft(index == aircraftTabIndex_);
     });
@@ -213,6 +227,7 @@ void DesktopWorkspace::ApplyTheme(bool dark) {
 
 void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_ = vp;
+    shownSurroundings_.reset();
     if (!viewport_) {
         return;
     }
@@ -231,11 +246,18 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
         ShowSketchCanvas(true);
     }
     PositionOverlays();
+    sectionTool_->SetViewport(viewport_);
+    ShowViewLook();
+    if (!ParameterDialog::Current() && !choosingPlane_) {
+        ResetPicking();
+    }
 
     connect(viewport_, &viewport::ViewportWidget::SelectionChanged,
             this, &DesktopWorkspace::OnSelectionChanged, Qt::UniqueConnection);
     disconnect(viewport_, &viewport::ViewportWidget::DatumPicked, this, nullptr);
     connect(viewport_, &viewport::ViewportWidget::DatumPicked, this, [this](const std::string& id) { OnDatumPicked(id, true); });
+    connect(viewport_, &viewport::ViewportWidget::ItemActivated,
+            this, &DesktopWorkspace::OnItemActivated, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::CameraChanged,
             this, &DesktopWorkspace::OnCameraChanged, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,
@@ -266,6 +288,7 @@ void DesktopWorkspace::ReleaseViewport() {
     if (auto* panel = ParameterDialog::Current()) {
         panel->reject();
     }
+    sectionTool_->SetViewport(nullptr);
     ChoosePlane(false);
     ShowSimulation(false);
     ShowAircraft(false);
@@ -296,6 +319,7 @@ void DesktopWorkspace::PositionOverlays() {
         planeHint_->move((width - planeHint_->width()) / 2, kMargin);
         planeHint_->raise();
     }
+    sectionTool_->PlaceToolbar();
     viewCube_->raise();
     navBar_->raise();
 #ifdef SPARK3D_HAS_PDM

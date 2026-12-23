@@ -6,6 +6,7 @@
 #include <cmath>
 #include <functional>
 #include <optional>
+#include <sstream>
 #include <string_view>
 
 namespace spark3d::drawing {
@@ -61,7 +62,9 @@ using ValueOfName = std::function<std::optional<std::string>(const std::string&)
 
 constexpr const char* kProjectionSign = "PROJECTION";
 /// All names with a meaning of their own.
-constexpr std::array kNames{"TITLE", "NUMBER", "AUTHOR", "MATERIAL", "DATE", "SCALE", "REVISION", "SHEET", "SHEETS", kProjectionSign};
+constexpr std::array kNames{"TITLE", "NUMBER", "AUTHOR", "MATERIAL", "DATE", "SCALE", "REVISION", "SHEET", "SHEETS", "UNITS", "STANDARD", "TOLERANCES", kProjectionSign};
+
+constexpr const char* kAsmeName = "ASME Y14.5-2018";
 
 ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentInfo& info) {
     return [&drawing, &info, index](const std::string& name) -> std::optional<std::string> {
@@ -97,6 +100,17 @@ ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentIn
             return std::to_string(drawing.sheets.size());
         }
         const auto it = block.more.find(name);
+        if (it == block.more.end() || it->second.empty()) {
+            if (name == "UNITS") {
+                return info.unit > 1.0 ? "in" : "mm";
+            }
+            if (name == "STANDARD") {
+                return drawing.standard == DimensionStandard::Asme ? kAsmeName : "ISO";
+            }
+            if (name == "TOLERANCES") {
+                return either(block.tolerances, info.tolerances);
+            }
+        }
         return it == block.more.end() ? std::string() : it->second;
     };
 }
@@ -162,7 +176,47 @@ void DrawStandard(Painter& paint, const Vec2& low, const ValueOfName& valueOf, c
     } else {
         paint.Text(std::string("<") + kProjectionSign + ">", {x3 + 3.0, middle - 1.5}, 3.0);
     }
-    paint.Text("mm", {high.u - 4.0, middle - 1.5}, 3.0, Align::Right);
+    paint.Text(WithValues("<UNITS>", valueOf), {high.u - 4.0, y2 - 4.2}, 2.5, Align::Right);
+}
+
+/// What ASME drawings say about their dimensions as a whole, in a box at the left of the standard title
+/// block. On a narrow sheet it is in the upper left corner.
+void DrawGeneralNotes(Painter& paint, const Sheet& sheet, const Vec2& block, bool isInch, const std::string& tolerances) {
+    constexpr double kWidth = 62.0;
+    constexpr double kText = 2.2;
+    constexpr double kStep = 3.6;
+    constexpr std::size_t kMostTolerances = 5;
+    std::vector<std::string> lines{"UNLESS OTHERWISE SPECIFIED:", isInch ? "DIMENSIONS ARE IN INCHES" : "DIMENSIONS ARE IN MILLIMETERS"};
+    std::vector<std::string> values;
+    std::istringstream parts(tolerances);
+    for (std::string part; std::getline(parts, part, ';');) {
+        part.erase(0, part.find_first_not_of(' '));
+        if (!part.empty()) {
+            values.push_back("  " + part);
+        }
+    }
+    if (values.size() > kMostTolerances) { // The last line takes the rest.
+        for (std::size_t i = kMostTolerances; i < values.size(); ++i) {
+            values[kMostTolerances - 1] += ";" + values[i].substr(1);
+        }
+        values.resize(kMostTolerances);
+    }
+    if (!values.empty()) {
+        lines.push_back("TOLERANCES:");
+        lines.insert(lines.end(), values.begin(), values.end());
+    }
+    lines.push_back("DIMENSIONING AND TOLERANCING");
+    lines.push_back(std::string("PER ") + kAsmeName);
+    const bool isNarrow = block.u - kWidth < kFrameMargin;
+    const double left = isNarrow ? kFrameMargin : block.u - kWidth;
+    const double height = isNarrow ? kStep * static_cast<double>(lines.size()) + 2.0 : kStandardHeight;
+    const double top = isNarrow ? sheet.height - kFrameMargin : block.v + kStandardHeight;
+    paint.Box(Pen::Frame, {left, top - height}, {left + kWidth, top});
+    double v = top - 1.0 - kText;
+    for (const auto& line : lines) {
+        paint.Text(Fitted(line, kText, kWidth - 3.0), {left + 1.5, v - 0.4}, kText);
+        v -= kStep;
+    }
 }
 
 /// How far a level text can go before it meets an upright line of its title block.
@@ -241,16 +295,70 @@ std::vector<std::string> ExtraFields(const OwnTitleBlock& block) {
     return out;
 }
 
+namespace {
+
+constexpr double kZoneMargin = 5.0; // From the edge of the paper to the outer line
+
+/// How many zones one side of the paper has: always an even number, so that the middle is a line.
+int ZonesAlong(double length, DimensionStandard standard) {
+    if (standard == DimensionStandard::Iso) {
+        return std::max(2, 2 * static_cast<int>(std::lround(length / 100.0))); // ISO 5457: 50 mm each
+    }
+    return length < 12.5 * 25.4 ? 2 : length < 23.0 * 25.4 ? 4 : 8; // As the sizes A to E of ASME Y14.1 have
+}
+
+/// ASME counts from the lower right corner, where the title block is, and ISO from the upper left one.
+void DrawZones(Painter& paint, const Sheet& sheet, DimensionStandard standard) {
+    static const std::string letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // I and O look like numbers.
+    const bool isIso = standard == DimensionStandard::Iso;
+    const Vec2 high{sheet.width - kZoneMargin, sheet.height - kZoneMargin};
+    paint.Box(Pen::Thin, {kZoneMargin, kZoneMargin}, high);
+    constexpr double kText = 2.5;
+    const double between = 0.5 * (kFrameMargin - kZoneMargin - kText);
+    const int across = ZonesAlong(sheet.width, standard);
+    for (int i = 0; i < across; ++i) {
+        const double from = sheet.width * i / across;
+        const double middle = sheet.width * (i + 0.5) / across;
+        const std::string number = std::to_string(isIso ? i + 1 : across - i);
+        for (const double low : {kZoneMargin, sheet.height - kFrameMargin}) {
+            paint.Text(number, {middle, low + between}, kText, Align::Center);
+            if (i > 0) {
+                paint.Line(Pen::Thin, {from, low}, {from, low + kFrameMargin - kZoneMargin});
+            }
+        }
+    }
+    const int upward = std::min(ZonesAlong(sheet.height, standard), static_cast<int>(letters.size()));
+    for (int i = 0; i < upward; ++i) {
+        const double from = sheet.height * i / upward;
+        const double middle = sheet.height * (i + 0.5) / upward;
+        const std::string letter(1, letters[static_cast<std::size_t>(isIso ? upward - 1 - i : i)]);
+        for (const double low : {kZoneMargin, sheet.width - kFrameMargin}) {
+            paint.Text(letter, {low + 0.5 * (kFrameMargin - kZoneMargin), middle - 0.5 * kText}, kText, Align::Center);
+            if (i > 0) {
+                paint.Line(Pen::Thin, {low, from}, {low + kFrameMargin - kZoneMargin, from});
+            }
+        }
+    }
+}
+
+} // namespace
+
 void DrawTitleBlock(const Drawing& drawing, std::size_t index, const DocumentInfo& info, SheetGraphics& out) {
     const Sheet& sheet = drawing.sheets[index];
     Painter paint(out, 0);
     paint.Box(Pen::Frame, {kFrameMargin, kFrameMargin}, {sheet.width - kFrameMargin, sheet.height - kFrameMargin});
+    if (drawing.zones) {
+        DrawZones(paint, sheet, drawing.standard);
+    }
     const Vec2 low = TitleBlockArea(sheet)[0];
     const auto valueOf = ValuesOf(drawing, index, info);
     if (const auto* own = BlockOf(sheet)) {
         DrawOwn(paint, *own, low, valueOf, drawing.projection);
     } else {
         DrawStandard(paint, low, valueOf, drawing.projection);
+        if (drawing.standard == DimensionStandard::Asme) {
+            DrawGeneralNotes(paint, sheet, low, info.unit > 1.0, valueOf("TOLERANCES").value_or(std::string()));
+        }
     }
 }
 

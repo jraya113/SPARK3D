@@ -31,6 +31,7 @@ struct Stroke {
     int owner = 0;
     Pen pen = Pen::Thin;
     Curve curve;
+    bool extension = false; // From the part to the line of a dimension
 };
 
 struct Label {
@@ -56,8 +57,17 @@ struct Area {
     Vec2 high{};
 };
 
+/// A picture that lies below everything else. It has either pixels or a file.
+struct PictureArea {
+    int owner = 0;
+    Vec2 low{};
+    Vec2 high{};
+    std::shared_ptr<const Raster> pixels;
+    std::shared_ptr<const std::string> file; // PNG or JPEG in base64
+};
+
 /// Everything that is on a sheet, in mm from its lower left corner. The screen, the PDF and the
-/// DXF file all show exactly this.
+/// DXF file all show exactly this, but a DXF file has no pictures.
 struct SheetGraphics {
     double width = 0.0;
     double height = 0.0;
@@ -65,7 +75,9 @@ struct SheetGraphics {
     std::vector<Label> labels;
     std::vector<Fill> fills;
     std::vector<Area> areas;
+    std::vector<PictureArea> pictures;
     std::vector<int> lost;           // Dimensions whose edges are gone, and balloons without a part
+    bool pending = false; // The model is still working out a view of this sheet.
     std::vector<std::string> errors; // Views that could not be drawn
 };
 
@@ -124,6 +136,8 @@ struct DocumentInfo {
     std::vector<Part> parts{};
     double density = 0.0; // Of the welds, in kg/m3. 0 when it is not known
     double unit = 1.0;    // Millimeters in the unit of the dimensions and tables
+    DimensionStandard standard = DimensionStandard::Asme; // Comes from the drawing
+    std::string tolerances{};                             // The general tolerance of the model, as TitleBlock has it
     std::vector<HarnessSheet> harnesses{};
 };
 
@@ -168,7 +182,8 @@ struct HoleRow {
     Vec2 distance{}; // From the origin of the table
     std::string size;
 };
-[[nodiscard]] std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin, double unit = 1.0);
+[[nodiscard]] std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin, double unit = 1.0,
+                                            DimensionStandard standard = DimensionStandard::Asme);
 
 /// The width of a line of text, for a font with the proportions of Helvetica or Arial.
 [[nodiscard]] double TextWidth(std::string_view text, double height, bool bold = false);
@@ -186,9 +201,11 @@ int PlaceView(Drawing& drawing, Sheet& sheet, const Model& model, View view, con
 [[nodiscard]] kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Model& model);
 
 /// The largest usual scale at which a view of this frame fits next to its neighbours.
-[[nodiscard]] double SuggestScale(const Sheet& sheet, const Model& model, const Frame& frame, bool withNeighbours);
+[[nodiscard]] double SuggestScale(const Sheet& sheet, const Model& model, const View& base, bool withNeighbours);
 /// The middle of the part of the sheet that is free for views.
 [[nodiscard]] Vec2 FreeCenter(const Sheet& sheet);
+/// The place nearest to it where `view` does not lie on another view. That middle when there is none.
+[[nodiscard]] Vec2 FreeCenter(const Sheet& sheet, const Model& model, const View& view);
 /// A usual scale of about twice that of the parent, for a detail view.
 [[nodiscard]] double DetailScale(double parentScale);
 

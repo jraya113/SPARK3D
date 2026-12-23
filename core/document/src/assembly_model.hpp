@@ -5,6 +5,7 @@
 #include "spark3d/document/assembly_state.hpp"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -30,6 +31,8 @@ public:
     [[nodiscard]] std::map<std::string, std::string> Errors() const;
     /// How two linked joints stand to each other. Nothing for other constraints.
     [[nodiscard]] std::optional<double> PhaseOf(std::string_view featureId) const;
+    /// Where the parts of new groups and as-built joints were to each other. See FeatureNode::frames.
+    [[nodiscard]] const std::map<std::string, std::vector<kernel::Plane3>>& NewFrames() const { return newFrames_; }
     [[nodiscard]] AssemblyState State() const;
     /// Null when the body is no component or cannot move.
     [[nodiscard]] static std::shared_ptr<ComponentDrag> Drag(std::shared_ptr<AssemblyModel> model,
@@ -41,12 +44,13 @@ private:
         std::string bodyId;
         kernel::Plane3 start{};
         std::shared_ptr<const ComponentPart> source;
+        kernel::Shape shape{}; // In its own coordinates
     };
     struct Constraint {
         std::string featureId;
         bool isJoint = false;
-        std::string error;                // Of the faces, before the solver
-        std::optional<std::size_t> index; // In the solver
+        std::string error{};              // Of the faces, before the solver
+        std::optional<std::size_t> index{}; // In the solver
         std::size_t second = 0;           // The part that was joined to the first one
         kernel::Vec3 axis{};              // In that part. Zero when there is none
         bool isExact = false;             // A bolt or a pin, not just a face
@@ -55,6 +59,8 @@ private:
 
     std::vector<Part> parts_;
     std::vector<Constraint> constraints_;
+    std::map<std::string, std::vector<kernel::Plane3>> newFrames_;
+    std::vector<std::vector<std::size_t>> contactSets_;
     std::unique_ptr<assembly::ConstraintSolver> solver_;
 };
 

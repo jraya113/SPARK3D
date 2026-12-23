@@ -1,8 +1,10 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "handle_layer.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/model_scene.hpp"
+#include "spark3d/viewport/section_cut.hpp"
 #include "spark3d/viewport/study_scene.hpp"
 
 #include <gtest/gtest.h>
@@ -20,6 +22,7 @@
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
 
+#include <array>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -28,6 +31,7 @@
 #include <vector>
 
 using namespace spark3d;
+using viewport::BodyShift;
 using viewport::CaptureBodies;
 using viewport::ModelScene;
 using viewport::SelectionInfo;
@@ -155,6 +159,48 @@ TEST_F(ModelSceneTest, ShowsBodiesWhenNoMesherRegisteredItself) {
     EXPECT_NEAR(actor->GetBounds()[1] - actor->GetBounds()[0], 100.0, 1.0e-6);
 }
 
+TEST_F(ModelSceneTest, SurroundingsAreDrawnButNotPicked) {
+    scene_.Sync(CaptureBodies(session_));
+    const auto count = [this]() { return renderer_->GetViewProps()->GetNumberOfItems(); };
+    const int before = count();
+    document::DocumentSession around;
+    document::FeatureNode box;
+    box.type = document::FeatureType::Box;
+    box.origin = {0.0, 0.0, 200.0};
+    box.parameters = {{"dx", 100.0}, {"dy", 60.0}, {"dz", 40.0}};
+    ASSERT_TRUE(around.AddFeature(box).ok);
+    scene_.SetSurroundings({around.GetBodyShape("body_1").value});
+    EXPECT_EQ(count(), before + 2);
+    auto* props = renderer_->GetViewProps();
+    for (int i = before; i < count(); ++i) {
+        EXPECT_FALSE(vtkProp::SafeDownCast(props->GetItemAsObject(i))->GetPickable());
+    }
+    scene_.SetStandardView(StandardView::Top); // The surroundings lie over the body.
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).bodyId, "body_1");
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_EQ(count(), before + 2) << "they stay when the part changes";
+    scene_.SetSection(kernel::Plane3{{0, 0, 220}, {0, 0, 1}, {1, 0, 0}});
+    EXPECT_EQ(count(), before + 4) << "a section cuts them too, and has a border";
+    scene_.SetSurroundings({});
+    EXPECT_EQ(count(), before);
+}
+
+TEST_F(ModelSceneTest, FramesAreDrawnAsThreeAxes) {
+    scene_.Sync(CaptureBodies(session_));
+    const int before = renderer_->GetViewProps()->GetNumberOfItems();
+    scene_.SetFrames({kernel::Plane3{{1, 2, 3}, {0, 0, 1}, {1, 0, 0}}, kernel::Plane3{}});
+    EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before + 1);
+    auto* axes = vtkActor::SafeDownCast(renderer_->GetViewProps()->GetItemAsObject(before));
+    ASSERT_NE(axes, nullptr);
+    EXPECT_FALSE(axes->GetPickable());
+    EXPECT_NEAR(axes->GetBounds()[0], 0.0, 1e-6);
+    EXPECT_GT(axes->GetBounds()[5], 3.0 + 1.0);
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before + 1);
+    scene_.SetFrames({});
+    EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before);
+}
+
 TEST_F(ModelSceneTest, EditRebuildsOnlyTheChangedBody) {
     AddBox("body_2", 200.0, 50.0);
     scene_.Sync(CaptureBodies(session_));
@@ -219,6 +265,11 @@ TEST_F(ModelSceneTest, OneBodyHasALookOfItsOwn) {
     second->GetProperty()->GetDiffuseColor(color.data());
     EXPECT_EQ(color, (std::array{1.0, 0.5, 0.0}));
     EXPECT_NEAR(second->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
+    scene_.SetDisplayMode(spark3d::viewport::DisplayMode::Realistic); // Keeps the colors of the bodies
+    EXPECT_EQ(second->GetProperty()->GetInterpolation(), VTK_PBR);
+    second->GetProperty()->GetDiffuseColor(color.data());
+    EXPECT_EQ(color, (std::array{1.0, 0.5, 0.0}));
+    scene_.SetDisplayMode(spark3d::viewport::DisplayMode::ShadedWithEdges);
     scene_.SetBodyLooks({});
     EXPECT_EQ(second->GetProperty()->GetInterpolation(), VTK_PBR);
 }
@@ -269,6 +320,21 @@ TEST_F(ModelSceneTest, APreviewGhostsTheBodyAndLeavesItPickable) {
 
     scene_.ClearPreview();
     EXPECT_NEAR(scene_.BodyActor("body_1")->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
+}
+
+TEST_F(ModelSceneTest, AWorkPlaneShowsBeforeItIsMade) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetDatums(document::ListDatums(session_));
+    const int before = renderer_->GetActors()->GetNumberOfItems();
+    document::FeatureNode plane;
+    plane.type = document::FeatureType::WorkPlane;
+    const auto preview = session_.PreviewFeature(plane);
+    ASSERT_TRUE(preview) << preview.error;
+    scene_.ShowPreview(preview.value);
+    EXPECT_TRUE(scene_.IsDatumDrawn("preview"));
+    scene_.ClearPreview();
+    EXPECT_FALSE(scene_.IsDatumDrawn("preview"));
     EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
 }
 
@@ -565,6 +631,58 @@ TEST_F(ModelSceneTest, SectionFillsTheCutAndPicksWhatIsLeft) {
     EXPECT_EQ(scene_.Pick(400.0, 300.0).subId, front.subId);
 }
 
+TEST_F(ModelSceneTest, QuarterSectionsArePickedWhereTheyAreOpen) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Front);
+    viewport::SectionView view;
+    view.kind = viewport::SectionView::Kind::ThreeQuarter;
+    view.first = {{50.0, 30.0, 20.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+    view.second = kernel::Plane3{{50.0, 30.0, 20.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    scene_.SetSectionView(view); // Without the upper right quarter
+    EXPECT_NEAR(scene_.CutArea("body_1"), 60.0 * 20.0 + 60.0 * 50.0, 1.0);
+    EXPECT_EQ(scene_.Pick(450.0, 320.0).kind, SelectionKind::None);
+    EXPECT_EQ(scene_.Pick(350.0, 320.0).kind, SelectionKind::Face);
+    EXPECT_EQ(scene_.Pick(450.0, 280.0).kind, SelectionKind::Face);
+    view.kind = viewport::SectionView::Kind::Quarter;
+    scene_.SetSectionView(view); // Only the lower left one
+    EXPECT_NEAR(scene_.CutArea("body_1"), 60.0 * 20.0 + 60.0 * 50.0, 1.0);
+    EXPECT_EQ(scene_.Pick(350.0, 320.0).kind, SelectionKind::None);
+    EXPECT_EQ(scene_.Pick(450.0, 280.0).kind, SelectionKind::None);
+    EXPECT_EQ(scene_.Pick(350.0, 280.0).kind, SelectionKind::Face);
+}
+
+TEST_F(ModelSceneTest, SectionPlanesMoveAndTurn) {
+    const kernel::Plane3 plane{{50.0, 30.0, 20.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    EXPECT_NEAR(viewport::MovedAlong(plane, 7.0).origin.z, 27.0, 1e-9);
+    const auto along = viewport::TurnedAbout(plane, viewport::SectionGrip::TurnAlong, 90.0);
+    EXPECT_NEAR(std::abs(along.normal.y), 1.0, 1e-9);
+    EXPECT_NEAR(along.xDir.x, 1.0, 1e-9);
+    const auto across = viewport::TurnedAbout(plane, viewport::SectionGrip::TurnAcross, 90.0);
+    EXPECT_NEAR(across.normal.x, 1.0, 1e-9);
+    EXPECT_NEAR(across.xDir.z, -1.0, 1e-9);
+    const auto centered = viewport::CenteredAt(plane, {1.0, 2.0, 3.0});
+    EXPECT_NEAR(centered.origin.x, 1.0, 1e-9);
+    EXPECT_NEAR(centered.origin.y, 2.0, 1e-9);
+    EXPECT_NEAR(centered.origin.z, 20.0, 1e-9);
+
+    // The upright arrow follows the mouse.
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Front);
+    scene_.SetSectionHandle(plane, false);
+    viewport::SectionGrip grip = viewport::SectionGrip::None;
+    int y = 300;
+    for (; y < 600 && grip == viewport::SectionGrip::None; ++y) {
+        grip = scene_.PickSectionHandle(400.0, y);
+    }
+    EXPECT_EQ(grip, viewport::SectionGrip::Move);
+    const auto up = scene_.SectionDrag(plane, grip, {400.0, static_cast<double>(y)}, {400.0, y + 40.0});
+    ASSERT_TRUE(up);
+    EXPECT_GT(*up, 1.0);
+    EXPECT_NEAR(*scene_.SectionDrag(plane, grip, {400.0, static_cast<double>(y)}, {400.0, y - 40.0}), -*up, 0.05 * *up);
+    scene_.SetSectionHandle(std::nullopt, false);
+    EXPECT_EQ(scene_.PickSectionHandle(400.0, y), viewport::SectionGrip::None);
+}
+
 TEST_F(ModelSceneTest, MeshBodyIsPickedAndCutOpen) {
     kernel::Triangles mesh;
     for (int i = 0; i < 8; ++i) {
@@ -795,7 +913,102 @@ TEST_F(ModelSceneTest, AnExplodedViewStaysThroughSyncAndCanBePicked) {
     EXPECT_NEAR(scene_.BodyActor("body_1")->GetBounds()[4], 0.0, 1.0e-6);
 }
 
+TEST_F(ModelSceneTest, AnArrowIsDraggedAlongItsLine) {
+    scene_.Sync(CaptureBodies(session_)); // From 0 to 100, 60 and 40
+    scene_.SetStandardView(StandardView::Front);
+    auto flat = scene_.Camera();
+    flat.parallelProjection = true;
+    scene_.SetCamera(flat);
+    const auto pixel = [this](double x, double y, double z) {
+        renderer_->SetWorldPoint(x, y, z, 1.0);
+        renderer_->WorldToDisplay();
+        const double* at = renderer_->GetDisplayPoint();
+        return std::array{at[0], at[1]};
+    };
+    viewport::Handle height;
+    height.id = "height";
+    height.origin = {50.0, 30.0, 40.0};
+    height.value = 10.0;
+    auto& layer = scene_.Handles();
+    layer.Set({height});
+    layer.Place(1.0);
+    const auto middle = layer.MiddleOf("height");
+    ASSERT_TRUE(middle);
+    EXPECT_GT((*middle)[1], pixel(50, 30, 50)[1]); // It starts at the end of the 10 mm.
+    EXPECT_EQ(layer.Pick((*middle)[0], (*middle)[1]), "height");
+    EXPECT_EQ(layer.Pick((*middle)[0] + 60.0, (*middle)[1]), "");
+    EXPECT_FALSE(layer.Grab((*middle)[0] + 60.0, (*middle)[1]));
+
+    const double step = pixel(50, 30, 57)[1] - pixel(50, 30, 50)[1];
+    ASSERT_TRUE(layer.Grab((*middle)[0], (*middle)[1]));
+    EXPECT_NEAR(layer.DragTo((*middle)[0], (*middle)[1] + step), 17.0, 1.0e-6);
+    height.value = 17.0; // The command moves the arrow while it is dragged.
+    layer.Set({height});
+    EXPECT_NEAR(layer.DragTo((*middle)[0] + 25.0, (*middle)[1] - 3.0 * step), -11.0, 1.0e-6);
+    layer.Release();
+    EXPECT_TRUE(layer.Grabbed().empty());
+    EXPECT_NEAR(layer.PixelSize("height"), 7.0 / step, 1.0e-6);
+}
+
+TEST(DragStepTest, IsARoundNumberAboveTheSizeOfAPixel) {
+    EXPECT_DOUBLE_EQ(viewport::DragStep(0.13), 0.2);
+    EXPECT_DOUBLE_EQ(viewport::DragStep(0.3), 0.5);
+    EXPECT_DOUBLE_EQ(viewport::DragStep(6.0), 10.0);
+}
+
+TEST_F(ModelSceneTest, APreviewShowsWhatIsAddedAndTakenAway) {
+    scene_.Sync(CaptureBodies(session_));
+    document::FeatureNode hole;
+    hole.type = document::FeatureType::Hole;
+    hole.targetBodyId = "body_1";
+    hole.targetFaceId = TopFaceId("body_1");
+    hole.parameters = {{"diameter", 8.0}, {"depth", 12.0}};
+    const auto preview = session_.PreviewFeature(hole);
+    ASSERT_TRUE(preview) << preview.error;
+    ASSERT_EQ(preview.value.changes.size(), 1u);
+    EXPECT_EQ(preview.value.changes[0].op, kernel::BooleanOp::Cut);
+    const int before = renderer_->GetViewProps()->GetNumberOfItems();
+    scene_.ShowPreview(preview.value);
+    const auto redOnes = [this]() {
+        int red = 0;
+        auto* props = renderer_->GetViewProps();
+        props->InitTraversal();
+        while (auto* prop = props->GetNextProp()) {
+            if (auto* actor = vtkActor::SafeDownCast(prop); actor && actor->GetProperty()->GetOpacity() < 0.6) {
+                const double* color = actor->GetProperty()->GetColor();
+                red += color[0] > 0.8 && color[1] < 0.3 ? 1 : 0;
+            }
+        }
+        return red;
+    };
+    EXPECT_EQ(redOnes(), 1);
+    for (const auto mode : {viewport::DisplayMode::Monochrome, viewport::DisplayMode::Wireframe, viewport::DisplayMode::ShadedWithEdges}) {
+        scene_.SetDisplayMode(mode);
+        EXPECT_EQ(redOnes(), 1) << "in every visual style";
+    }
+    scene_.ClearPreview();
+    EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before);
+}
+
 } // namespace
+
+TEST_F(ModelSceneTest, TheLinesOfAnExplodedViewCanBeLeftOut) {
+    scene_.Sync(CaptureBodies(session_));
+    const auto actors = [this]() {
+        int count = 0;
+        auto* all = renderer_->GetActors();
+        all->InitTraversal();
+        while (auto* actor = all->GetNextActor()) {
+            count += actor->GetVisibility();
+        }
+        return count;
+    };
+    const std::vector<BodyShift> up{{"body_1", {{0.0, 0.0, 300.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}}};
+    scene_.SetExplodedView(up, false);
+    const int without = actors();
+    scene_.SetExplodedView(up);
+    EXPECT_EQ(actors(), without + 1);
+}
 
 TEST_F(ModelSceneTest, LeavesOutTheSketchThatIsOpen) {
     const auto lines = [this]() {

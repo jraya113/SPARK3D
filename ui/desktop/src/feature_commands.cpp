@@ -35,6 +35,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.offset_face", {FeatureType::PushPullFace, "Move Face"}},
         {"model.combine", {FeatureType::CombineBodies, "Combine"}},
         {"model.split_body", {FeatureType::SplitBody, "Split"}},
+        {"model.split_face", {FeatureType::SplitFace, "Split Face"}},
         {"model.move_body", {FeatureType::MoveBody, "Move Body"}},
         {"model.scale_body", {FeatureType::ScaleBody, "Scale"}},
         {"model.work_plane", {FeatureType::WorkPlane, "Work Plane"}},
@@ -157,7 +158,11 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
     const bool followsLines = type == FeatureType::Frame || type == FeatureType::Pipe || type == FeatureType::Harness;
     const bool noLines = followsLines && session_.ListBodies().empty();
     if ((NeedsSketch(type) || noLines) && !HasSketch()) {
-        Refuse(tr("Draw a sketch first."));
+        if (!OnTablet() && (type == FeatureType::Coil || type == FeatureType::Emboss)) {
+            StartWithSketch(type == FeatureType::Coil ? "model.coil" : "model.emboss");
+        } else {
+            Refuse(tr("Draw a sketch first."));
+        }
         return;
     }
     FeatureNode made;
@@ -169,6 +174,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         }
         FeatureForm form(*this, panel, start);
         if (!form.Build() || !form.Run()) {
+            emit StatusMessage(tr("Ready"));
             return;
         }
         made = form.Read();
@@ -197,7 +203,7 @@ void DesktopWorkspace::EditFeature(const QString& featureId) {
         if (feature->type == FeatureType::Constraint) {
             ShowPosition(*feature);
         }
-        if (feature->type == FeatureType::Sketch) {
+        if (feature->type == FeatureType::Sketch && !document::IsDerived(*feature)) {
             EditSketch(feature->id);
             return;
         }
@@ -324,6 +330,14 @@ bool DesktopWorkspace::HasSketch() const {
 }
 
 void DesktopWorkspace::OnExtrude() {
+    if (!OnTablet()) {
+        if (HasProfile()) {
+            CreateFeature(FeatureType::ExtrudeSketch, "Extrude");
+        } else {
+            StartWithSketch("model.extrude");
+        }
+        return;
+    }
     // Without a sketch, the command asks for a face to move.
     if (selection_.kind == viewport::SelectionKind::Face || !HasSketch()) {
         CreateFeature(FeatureType::PushPullFace, "Move Face");

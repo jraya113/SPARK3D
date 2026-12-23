@@ -3,10 +3,12 @@
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "theme.hpp"
 
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
+#include <QScreen>
 
 #include <algorithm>
 #include <cmath>
@@ -19,7 +21,7 @@ constexpr int kWidth = 440;
 constexpr int kCenterY = 120;
 constexpr double kDeadZone = 20.0;
 constexpr double kBoxHeight = 30.0;
-constexpr double kListTop = 2.0 * kCenterY + 6.0;
+constexpr double kListGap = 6.0;
 constexpr double kListWidth = 190.0;
 constexpr double kListRow = 26.0;
 constexpr double kIcon = 18.0;
@@ -34,7 +36,7 @@ MarkingMenuWidget::MarkingMenuWidget(QWidget* parent)
 }
 
 QPoint MarkingMenuWidget::Center() const noexcept {
-    return {kWidth / 2, kCenterY};
+    return {kWidth / 2, centerY_};
 }
 
 void MarkingMenuWidget::ShowAt(
@@ -54,15 +56,40 @@ void MarkingMenuWidget::ShowAt(
         list_.push_back({QStringLiteral("edit.repeat"), repeatLabel});
     }
     if (workbench != shell::WorkbenchContext::ActiveSketch) {
+        list_.push_back({QStringLiteral("select.other"), tr("Select Other...")});
+        list_.push_back({QStringLiteral("select.more"), tr("Select More...")});
         list_.push_back({QStringLiteral("view.previous"), tr("Previous View")});
         if (std::find(sectorCommandIds_.begin(), sectorCommandIds_.end(), "view.iso") == sectorCommandIds_.end()) {
             list_.push_back({QStringLiteral("view.iso"), tr("Home View")});
         }
     }
+    Open(globalPos);
+}
+
+void MarkingMenuWidget::ShowEntries(const QPoint& globalPos, const std::array<Entry, 8>& around, const std::vector<Entry>& list) {
+    for (std::size_t i = 0; i < 8; ++i) {
+        sectorCommandIds_[i] = around[i].command.toStdString();
+        sectorLabels_[i] = around[i].label;
+        sectorIcons_[i] = around[i].icon.isEmpty() ? QIcon() : MakeCadIcon(around[i].icon);
+    }
+    list_.clear();
+    for (const auto& entry : list) {
+        list_.push_back({entry.command, entry.label});
+    }
+    Open(globalPos);
+}
+
+void MarkingMenuWidget::Open(const QPoint& globalPos) {
     activeSector_ = -1;
     activeItem_ = -1;
     opening_ = true;
-    setFixedSize(kWidth, static_cast<int>(kListTop + kListRow * static_cast<double>(list_.size()) + 8.0));
+    const int listHeight = static_cast<int>(kListRow * static_cast<double>(list_.size()) + 8.0);
+    const auto* on = QGuiApplication::screenAt(globalPos);
+    const QRect room = on ? on->availableGeometry() : QRect();
+    const bool above = on && globalPos.y() + kCenterY + listHeight > room.bottom() && globalPos.y() - kCenterY - listHeight >= room.top();
+    centerY_ = above ? listHeight + kCenterY : kCenterY;
+    listTop_ = above ? 1.0 : 2.0 * kCenterY + kListGap;
+    setFixedSize(kWidth, 2 * kCenterY + static_cast<int>(kListGap) + listHeight);
     move(globalPos - Center());
     show();
     raise();
@@ -81,13 +108,14 @@ QRectF MarkingMenuWidget::SectorBox(int sector) const {
 }
 
 QRectF MarkingMenuWidget::ListBox(int item) const {
-    return {0.5 * (kWidth - kListWidth), kListTop + kListRow * item, kListWidth, kListRow};
+    return {0.5 * (kWidth - kListWidth), listTop_ + kListRow * item, kListWidth, kListRow};
 }
 
 void MarkingMenuWidget::UpdateActive(const QPoint& localPos) {
     int sector = -1;
     int item = -1;
-    if (!opening_ && localPos.y() >= kListTop) {
+    const bool onList = listTop_ > Center().y() ? localPos.y() >= listTop_ : localPos.y() < listTop_ + kListRow * static_cast<double>(list_.size());
+    if (!opening_ && onList) {
         for (int i = 0; i < static_cast<int>(list_.size()); ++i) {
             if (ListBox(i).contains(localPos)) {
                 item = i;
@@ -95,6 +123,9 @@ void MarkingMenuWidget::UpdateActive(const QPoint& localPos) {
         }
     } else if (const QPoint d = localPos - Center(); std::hypot(d.x(), d.y()) >= kDeadZone) {
         sector = shell::CommandRegistry::SectorIndexForVector(d.x(), d.y());
+        if (sectorCommandIds_[static_cast<std::size_t>(sector)].empty()) {
+            sector = -1;
+        }
     }
     if (sector != activeSector_ || item != activeItem_) {
         activeSector_ = sector;
@@ -121,12 +152,15 @@ void MarkingMenuWidget::paintEvent(QPaintEvent*) {
     }
 
     for (int i = 0; i < 8; ++i) {
+        const auto index = static_cast<std::size_t>(i);
+        if (sectorCommandIds_[index].empty()) {
+            continue;
+        }
         const QRectF box = SectorBox(i);
         const bool active = i == activeSector_;
         p.setPen(QPen(active ? theme.accent : theme.border, active ? 1.6 : 1.0));
         p.setBrush(active ? theme.hover : theme.surface);
         p.drawRoundedRect(box, 4.0, 4.0);
-        const auto index = static_cast<std::size_t>(i);
         sectorIcons_[index].paint(&p, QRectF(box.x() + 7.0, box.center().y() - 0.5 * kIcon, kIcon, kIcon).toRect());
         p.setPen(theme.text);
         p.drawText(box.adjusted(kIcon + 13.0, 0.0, 0.0, 0.0), Qt::AlignVCenter | Qt::AlignLeft, sectorLabels_[index]);

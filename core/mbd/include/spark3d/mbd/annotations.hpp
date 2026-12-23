@@ -33,7 +33,7 @@ struct Size {
     double lower = -0.1;
     std::string fit = "H7";
     int decimals = 2;
-    std::string prefix; // Before the sign of a diameter or radius, such as "4x "
+    std::string prefix; // Before the sign of a diameter or radius, such as "4X "
     std::string suffix;
     bool operator==(const Size&) const = default;
 };
@@ -59,6 +59,8 @@ struct AnnotationSet {
     int nextId = 1;
     double textHeight = 3.5; // In mm of the model
     GeneralTolerance general = GeneralTolerance::None;
+    DecimalTolerances byDecimals{};
+    drawing::DimensionStandard standard = drawing::DimensionStandard::Asme;
     bool shown = true; // In the 3D view. Drawings show them anyway
     std::vector<Annotation> items;
 
@@ -71,7 +73,7 @@ inline constexpr const char* kAnnotationsRecord = "annotations";
 /// An empty text gives an empty set.
 [[nodiscard]] kernel::Result<AnnotationSet> Parse(std::string_view text);
 
-/// The first letter that no datum has. Leaves out I, O and Q, which look like digits.
+/// The first letter that no datum has. Leaves out I, O and Q, which look like digits. AA comes after Z.
 [[nodiscard]] std::string NextDatumLetter(const AnnotationSet& set);
 /// A text height that suits a model of this size.
 [[nodiscard]] double SuggestTextHeight(const kernel::BoundingBox& box);
@@ -96,13 +98,16 @@ void Place(Annotation& annotation, const PartFeatures& part, const Sight& sight,
 /// The size in millimetres or degrees. Nothing when a face is gone or the faces no longer have it.
 [[nodiscard]] std::optional<double> Nominal(const Annotation& annotation, const PartFeatures& part);
 /// What the size may be off, also by the general tolerance. Nothing for exact and reference sizes, for
-/// a fit that does not exist, and without a tolerance.
-[[nodiscard]] std::optional<Limits> LimitsOf(const Size& size, double nominal, GeneralTolerance general);
+/// a fit that does not exist, and without a tolerance. `unit` is that of the part, in mm.
+[[nodiscard]] std::optional<Limits> LimitsOf(const Size& size, double nominal, const AnnotationSet& set, double unit);
+/// The general tolerance as a title block has it, such as "ISO 2768-m" or "X.X ±0.2; X.XX ±0.1".
+[[nodiscard]] std::string GeneralNote(const AnnotationSet& set, double unit);
 
 /// What to draw. A size that is lost becomes a note with a question mark. Leaves out hidden ones
 /// unless `withHidden`.
 [[nodiscard]] std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const PartFeatures& part, bool withHidden = false);
 /// What an annotation says, on one line for a list.
-[[nodiscard]] std::string Describe(const Annotation& annotation, const PartFeatures& part);
+[[nodiscard]] std::string Describe(const Annotation& annotation, const PartFeatures& part,
+                                   drawing::DimensionStandard standard = drawing::DimensionStandard::Asme);
 
 } // namespace spark3d::mbd

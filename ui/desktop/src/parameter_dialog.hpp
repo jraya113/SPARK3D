@@ -12,6 +12,7 @@
 #include <memory>
 #include <vector>
 
+class QButtonGroup;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -91,6 +92,18 @@ public:
     /// A text of several lines.
     QPlainTextEdit* AddLines(const QString& name, const QString& label, const QString& value);
     QComboBox* AddChoice(const QString& name, const QString& label, const QStringList& items);
+    /// Shows the entries of a choice as a row of buttons with these icons, all at once. The choice
+    /// itself is hidden and stays in use. Call it when the choice has all of its entries.
+    void ShowAsIcons(QComboBox* choice, const QStringList& icons);
+    /// Shows or hides one of those buttons.
+    void SetEntryShown(QComboBox* choice, int index, bool shown);
+    [[nodiscard]] bool IsEntryShown(const QComboBox* choice, int index) const;
+    /// The choices that are shown as icons now, from top to bottom.
+    [[nodiscard]] std::vector<QComboBox*> IconChoices() const;
+    /// The text beside a choice, without its colon.
+    [[nodiscard]] QString LabelOf(const QComboBox* choice) const;
+    /// Puts a widget between the title and the inputs.
+    void AddOnTop(QWidget* widget);
     QPushButton* AddButton(const QString& name, const QString& text);
     /// Adds a text that the command fills in, such as a result.
     QLabel* AddNote(const QString& name);
@@ -109,6 +122,8 @@ public:
     void SetItems(PickField* field, std::vector<viewport::SelectionInfo> items);
     /// Every pick that is needed has been made.
     [[nodiscard]] bool IsComplete() const;
+    /// What the user has to do next, such as to pick a face. Empty when nothing is missing.
+    [[nodiscard]] QString Prompt() const;
     /// The field that takes the selection now, or null.
     [[nodiscard]] PickField* ActiveField() const { return active_; }
     /// Lets another field take the selection.
@@ -116,10 +131,18 @@ public:
     /// Puts what is selected in the model into the active field.
     void TakeSelection(const std::vector<viewport::SelectionInfo>& items);
 
+    /// Lets a field that is not in the panel take the selection for a while, such as to measure.
+    /// `taken` gets everything it holds, after each pick.
+    void Borrow(PickField field, std::function<void(const std::vector<viewport::SelectionInfo>&)> taken);
+    [[nodiscard]] bool IsBorrowed() const { return borrowed_ != nullptr; }
+    /// Ends that. The field that was active before takes the selection again.
+    void GiveBack();
+
     /// Shows or hides the line of an input. A hidden pick field may stay empty.
     void SetShown(QWidget* input, bool shown);
     /// Shows a line of text above the buttons, or nothing.
     void SetMessage(const QString& message);
+    [[nodiscard]] QString Message() const;
     /// Asked when the user accepts. The panel stays open and shows the text unless it is empty.
     void SetCheck(std::function<QString()> check) { check_ = std::move(check); }
 
@@ -157,6 +180,8 @@ signals:
     void ValueChanged();
     /// Another pick field takes the selection now, and shows its items in the model.
     void FieldActivated();
+    /// Nothing is borrowed any more, and no field of the panel takes the selection.
+    void PickingEnded();
 
 public slots:
     void accept() override;
@@ -172,6 +197,15 @@ private:
         std::function<QString()> current;
     };
 
+    /// A choice that is shown as icons
+    struct IconRow {
+        QComboBox* choice = nullptr;
+        QWidget* row = nullptr;
+        QButtonGroup* buttons = nullptr;
+        QString label;
+    };
+
+    [[nodiscard]] const IconRow* RowOf(const QWidget* choice) const;
     /// The form of the current section, created on first use.
     QFormLayout* Form();
     void PlaceInHost();
@@ -184,7 +218,11 @@ private:
     Section section_ = Section::Behavior;
     std::vector<Pick> picks_;
     std::vector<std::unique_ptr<PickField>> fields_;
+    std::vector<IconRow> iconRows_;
     PickField* active_ = nullptr;
+    std::unique_ptr<PickField> borrowed_;
+    std::function<void(const std::vector<viewport::SelectionInfo>&)> taken_; // With what it holds
+    PickField* before_ = nullptr;                                             // Was active before
     ValueBox::Evaluator evaluator_;
     document::LengthUnit unit_; // Of the document, for lengths
     std::function<QString()> check_;

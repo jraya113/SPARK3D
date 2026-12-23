@@ -3,6 +3,7 @@
 #include "spark3d/assembly/constraint_types.hpp"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace spark3d::assembly {
@@ -21,6 +22,8 @@ public:
     bool Solve();
 
     [[nodiscard]] const std::vector<RigidPart>& Parts() const { return parts_; }
+    /// Goes back to places that `Parts` gave before.
+    void SetParts(std::vector<RigidPart> parts) { parts_ = std::move(parts); }
     /// Empty when the constraint holds after Solve.
     [[nodiscard]] const std::string& ErrorOf(std::size_t constraint) const { return errors_[constraint]; }
     /// Where a joint is now.

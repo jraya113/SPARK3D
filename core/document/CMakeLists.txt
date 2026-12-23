@@ -12,18 +12,26 @@ set(SPARK3D_OCAF_LIBS
 
 add_library(spark3d_document STATIC
     src/animation.cpp
+    src/animation_json.hpp
     src/assembly_model.cpp
+    src/joint_origin.cpp
     src/base64.cpp
     src/base64.hpp
     src/bill_of_materials.cpp
+    src/related_parts.cpp
     src/body_materials.cpp
+    src/body_to_part.cpp
     src/component.cpp
+    src/component_copy.cpp
     src/curve_equation.cpp
     src/document_file.cpp
     src/configuration_table.cpp
     src/design_rules.cpp
     src/document_session.cpp
+    src/fastener_stack.cpp
     src/feature_operations.cpp
+    src/file_bytes.cpp
+    src/file_bytes.hpp
     src/feature_params.cpp
     src/cut_list.cpp
     src/datums.cpp
@@ -40,11 +48,13 @@ add_library(spark3d_document STATIC
     src/sheet_metal_features.cpp
     src/stored_bodies.cpp
     src/surface_operations.cpp
+    src/work_features.cpp
     src/sketch_data.cpp
     src/openrocket_import.cpp
     src/parameter_sheet.cpp
     src/parameter_sheet_text.hpp
     src/parameter_table.cpp
+    src/presentation_file.cpp
 )
 add_library(spark3d::document ALIAS spark3d_document)
 

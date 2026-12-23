@@ -13,11 +13,13 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDoubleSpinBox>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPointer>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QSpinBox>
@@ -61,6 +63,45 @@ protected:
                          [this](const QString& message) { status = message.toStdString(); });
         QObject::connect(&workspace, &DesktopWorkspace::DocumentTitleChanged, &workspace,
                          [this](const QString& name) { title = name.toStdString(); });
+        // A dialog or panel that nobody answers would block the test, and all tests after it, for ever.
+        auto* watch = new QTimer(&workspace);
+        QObject::connect(watch, &QTimer::timeout, &workspace, [this]() { CloseUnansweredDialog(); });
+        watch->start(100);
+    }
+
+    /// What is open, for the message of a test that fails.
+    static std::string Describe(const QWidget& open) {
+        QString text = QStringLiteral("%1 \"%2\" with the title \"%3\"")
+                           .arg(QString::fromLatin1(open.metaObject()->className()), open.objectName(), open.windowTitle());
+        if (const auto* box = qobject_cast<const QMessageBox*>(&open)) {
+            text += QStringLiteral(" and the text \"%1\"").arg(box->text());
+        } else if (const auto* message = open.findChild<QLabel*>(QStringLiteral("panelMessage")); message && !message->text().isEmpty()) {
+            text += QStringLiteral(" and the message \"%1\"").arg(message->text());
+        }
+        return text.toStdString();
+    }
+
+    /// Fails the test and closes the dialog or panel that has been open for longer than `dialogPatience`.
+    void CloseUnansweredDialog() {
+        QWidget* open = QApplication::activeModalWidget();
+        if (!open) {
+            open = OpenPanel();
+        }
+        if (open != unanswered || !open) {
+            unanswered = open;
+            unansweredFor.start();
+            return;
+        }
+        if (unansweredFor.elapsed() < dialogPatience) {
+            return;
+        }
+        unanswered = nullptr;
+        ADD_FAILURE() << "nobody answered " << Describe(*open) << ", so the test closed it. " << status;
+        if (auto* dialog = qobject_cast<QDialog*>(open)) {
+            dialog->reject();
+        } else {
+            open->close();
+        }
     }
 
     void Click(const QString& buttonName) {
@@ -76,12 +117,20 @@ protected:
 
     /// The command panel or message box that is open now, or nothing.
     QDialog* OpenDialog() {
+        if (auto* panel = OpenPanel()) {
+            return panel;
+        }
+        return qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    }
+
+    /// The command panel that is open now, or nothing.
+    QDialog* OpenPanel() {
         for (auto* panel : workspace.findChildren<QDialog*>(QStringLiteral("commandPanel"))) {
             if (panel->isVisibleTo(&workspace)) {
                 return panel;
             }
         }
-        return qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        return nullptr;
     }
 
     /// Clicks a ribbon button and hands the panel it opens to `use`, which has to close it.
@@ -136,6 +185,28 @@ protected:
         EXPECT_TRUE(result.ok) << result.error;
         workspace.RefreshFromDocument();
         return result.affectedBodyIds.at(0);
+    }
+
+    /// Adds a block of 40 x 40 x 30 beside the model, called "Box1".
+    std::string AddNamedBox() {
+        return AddBody(FeatureType::Box, "Box1", {{"dx", 40}, {"dy", 40}, {"dz", 30}}, 0.0);
+    }
+    /// Adds a cylinder with a radius of 18 and a height of 45 beside the model, called "Cylinder1".
+    std::string AddCylinder() {
+        return AddBody(FeatureType::Cylinder, "Cylinder1", {{"radius", 18}, {"height", 45}}, 18.0);
+    }
+    std::string AddBody(FeatureType type, const char* name, std::map<std::string, double> values, double reach) {
+        FeatureNode f;
+        f.type = type;
+        f.name = name;
+        f.parameters = std::move(values);
+        for (const auto& body : session.ListBodies()) {
+            f.origin.x = std::max(f.origin.x, body.bounds.max.x + 15.0 + reach);
+        }
+        const auto result = session.AddFeature(f);
+        EXPECT_TRUE(result.ok) << result.error;
+        workspace.RefreshFromDocument();
+        return result.ok ? result.affectedBodyIds.at(0) : std::string();
     }
 
     std::string Face(const std::string& body, Vec3 normal) const {
@@ -283,6 +354,9 @@ protected:
     std::string refusal; // Why the last panel did not accept its values
     QTemporaryDir folder;
     const Vec3 up{0, 0, 1};
+    qint64 dialogPatience = 120000; // In milliseconds. No test leaves a dialog open for so long.
+    QPointer<QWidget> unanswered;
+    QElapsedTimer unansweredFor;
 };
 
 } // namespace

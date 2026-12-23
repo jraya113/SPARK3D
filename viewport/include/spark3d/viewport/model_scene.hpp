@@ -18,6 +18,8 @@ class vtkScalarsToColors;
 
 namespace spark3d::viewport {
 
+class HandleLayer;
+
 /// Everything the scene needs to draw and pick one body, copied out of the document.
 /// Shapes are immutable handles, so a copy is cheap and safe to hand to a render thread.
 struct BodyGeometry {
@@ -41,6 +43,20 @@ struct SketchGeometry {
 
     friend bool operator==(const SketchGeometry& a, const SketchGeometry& b);
 };
+
+/// An area of a sketch that a command can use.
+struct AreaGeometry {
+    std::string sketchId;
+    int index = 0; // Among the areas of that sketch
+    kernel::Shape face;
+};
+
+/// The item that stands for an area.
+[[nodiscard]] SelectionInfo AreaItem(const std::string& sketchId, int index);
+/// The item that stands for a corner point of a body. `index` counts the corners of the body from 0.
+[[nodiscard]] SelectionInfo VertexItem(const std::string& bodyId, int index);
+/// The item that stands for a finished sketch.
+[[nodiscard]] SelectionInfo SketchItem(const std::string& sketchId);
 
 /// Every sketch that no solid was made from yet. Construction lines are left out.
 [[nodiscard]] std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& session);
@@ -101,8 +117,11 @@ public:
     /// their actors, material and simulation colors. The first bodies are framed isometrically.
     SceneSyncResult Sync(const std::vector<BodyGeometry>& bodies);
 
-    /// Draws these sketches in place of the earlier ones. They cannot be picked.
-    void SetSketches(const std::vector<SketchGeometry>& sketches);
+    /// Draws these sketches in place of the earlier ones. SelectionFilter::Sketches and Everything pick
+    /// them. True when a selected sketch is no longer drawn, which takes it out of the selection.
+    bool SetSketches(const std::vector<SketchGeometry>& sketches);
+    /// Shades these areas, so that they can be picked with SelectionFilter::Areas. Empty takes them away.
+    void SetAreas(const std::vector<AreaGeometry>& areas);
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
     void SetOpenSketch(const std::string& id);
 
@@ -123,6 +142,7 @@ public:
     void SetChoosingPlane(bool on);
     /// False leaves all of them out, for example while a sketch draws its own axes.
     void SetDatumsVisible(bool on);
+    [[nodiscard]] bool DatumsVisible() const noexcept;
     /// Shows one of them as selected, or none for an empty ID.
     void SelectDatum(const std::string& id);
     [[nodiscard]] const std::string& SelectedDatum() const noexcept;
@@ -133,13 +153,24 @@ public:
     /// Pick has found there. Empty when the model is in the way.
     [[nodiscard]] std::string PickDatum(double x, double y, const SelectionInfo& item);
 
-    /// Draws the result of a command that is not carried out yet. The bodies that it changes or
+    /// The arrows of the command that is open. See Handle.
+    [[nodiscard]] HandleLayer& Handles() noexcept;
+
+    /// Draws the result of a command that is not carried out yet. What it adds is green, what it
+    /// takes away is red, and what it keeps of an overlap is blue. The bodies that it changes or
     /// removes turn into ghosts, which can still be picked, while the new shapes cannot.
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
 
+    /// Draws these shapes faintly around the bodies, in place of the earlier ones, such as the assembly around a
+    /// part. They cannot be picked.
+    void SetSurroundings(const std::vector<kernel::Shape>& shapes);
+    /// Draws three short axes at each place, red, green and blue for X, Y and Z.
+    void SetFrames(const std::vector<kernel::Plane3>& frames);
+
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+    [[nodiscard]] std::vector<std::string> HiddenBodies() const; // In alphabetical order
 
     /// Draws only the edges of the bodies, because something else is drawn in place of this one. An empty ID
     /// brings them back.
@@ -148,8 +179,9 @@ public:
     /// picked there, but not their edges.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);
     /// The same for an exploded view. It stays through Sync, with a line from the place of each body to
-    /// where it is drawn. SetBodyShifts({}) goes back to it. Empty puts the parts together again.
-    void SetExplodedView(const std::vector<BodyShift>& shifts);
+    /// where it is drawn when `trails` is set. SetBodyShifts({}) goes back to it. Empty puts the parts
+    /// together again.
+    void SetExplodedView(const std::vector<BodyShift>& shifts, bool trails = true);
     /// The point of a body under a point given in framebuffer pixels from the bottom left, with the ID
     /// of the body.
     [[nodiscard]] std::optional<std::pair<std::string, kernel::Vec3>> BodyPointAt(double x, double y) const;
@@ -163,6 +195,19 @@ public:
     /// to. The cut surfaces are drawn in a color of their own. This only changes the picture.
     void SetSection(const std::optional<kernel::Plane3>& plane);
     [[nodiscard]] const std::optional<kernel::Plane3>& Section() const noexcept;
+    /// The same with one or two planes. Section() is the first of them.
+    void SetSectionView(const std::optional<SectionView>& view);
+    [[nodiscard]] const std::optional<SectionView>& CurrentSectionView() const noexcept;
+    /// Draws a plane of a section with an arrow to move it, or with two knobs to turn it.
+    void SetSectionHandle(const std::optional<kernel::Plane3>& plane, bool turns);
+    /// The part of the handle under a point given in framebuffer pixels from the bottom left.
+    [[nodiscard]] SectionGrip PickSectionHandle(double x, double y) const;
+    /// Lights up a part of the handle. False when it was lit already.
+    bool SetSectionHandleHover(SectionGrip grip);
+    /// How far a drag between two such points moves the plane along its normal in mm, or turns it in
+    /// degrees. Empty when that cannot be told from this side.
+    [[nodiscard]] std::optional<double> SectionDrag(const kernel::Plane3& start, SectionGrip grip, const std::array<double, 2>& from,
+                                                    const std::array<double, 2>& to) const;
     /// The area of the cut surfaces of a body. Zero without a section through it.
     [[nodiscard]] double CutArea(const std::string& bodyId) const;
 
@@ -173,6 +218,19 @@ public:
     [[nodiscard]] SelectionInfo Pick(double x, double y, SelectionFilter filter);
     /// How far beside an edge a pick may land, in framebuffer pixels. Fingers need more than a mouse.
     void SetPickRadius(double pixels);
+    /// Everything under such a point through the whole model, the nearest first and every item once.
+    /// With Faces these are all faces that the line of sight meets, also the ones at the back, and
+    /// with Bodies every body once. At the same depth the smaller target comes first: a corner, then
+    /// an edge, then a line of a sketch, then a face.
+    [[nodiscard]] std::vector<SelectionInfo> ItemsUnder(double x, double y, SelectionFilter filter);
+    /// What a window on the screen selects, through the whole model. Without `touching`, the items that
+    /// are drawn completely inside the rectangle. With it, also the ones that the rectangle touches or
+    /// that it lies inside. FacesAndEdges and Everything give faces and edges, and Everything sketches
+    /// as well. The corners of the rectangle are in framebuffer pixels from the bottom left.
+    [[nodiscard]] std::vector<SelectionInfo> ItemsInWindow(double x0, double y0, double x1, double y1, bool touching,
+                                                           SelectionFilter filter);
+    /// Where a corner point of a body is drawn. Nothing when the item is not a corner of a body.
+    [[nodiscard]] std::optional<kernel::Vec3> VertexPoint(const SelectionInfo& item) const;
 
     void SetSelection(const SelectionInfo& selection);
     /// Adds an item to the selection, or takes it out when it is selected already. The item
@@ -187,10 +245,19 @@ public:
 
     /// Outlines the item that a click would select. False when it was outlined already.
     bool SetHover(const SelectionInfo& item);
+    [[nodiscard]] const SelectionInfo& Hover() const noexcept;
     [[nodiscard]] const SelectionInfo& Selection() const noexcept;
 
     void SetDisplayMode(DisplayMode mode);
     [[nodiscard]] DisplayMode CurrentDisplayMode() const noexcept;
+
+    /// Leaves whole kinds of things out of the picture. What is set for each one of them stays as it is.
+    /// Returns true when selected sketches are no longer drawn, and so no longer selected.
+    bool SetObjectVisibility(const ObjectVisibility& kinds);
+    [[nodiscard]] const ObjectVisibility& CurrentObjectVisibility() const noexcept;
+
+    void SetGroundAndShadows(const GroundAndShadows& wanted);
+    [[nodiscard]] const GroundAndShadows& CurrentGroundAndShadows() const noexcept;
 
     /// Applies a preset from GetMaterialPresets() to every body, now and in later syncs.
     /// An empty ID or "default" restores the plain appearance. Unknown IDs return false.

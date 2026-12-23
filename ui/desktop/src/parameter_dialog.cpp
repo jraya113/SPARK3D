@@ -1,8 +1,10 @@
 #include "parameter_dialog.hpp"
 
+#include "ribbon_builder.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "theme.hpp"
 
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -70,6 +72,9 @@ QString Describe(const PickField& field) {
     if (field.mixed) {
         const int all = static_cast<int>(field.items.size());
         return all == 1 ? ParameterDialog::tr("1 item") : tr("%1 items", all);
+    }
+    if (const int areas = count(SelectionKind::Area); areas > 0) {
+        return areas == 1 ? ParameterDialog::tr("1 profile") : tr("%1 profiles", areas);
     }
     QStringList parts;
     if (const int bodies = count(SelectionKind::Body); bodies > 0) {
@@ -248,6 +253,10 @@ ValueBox* ParameterDialog::AddNumber(
         spin->setSuffix(suffix);
     }
     connect(spin, &QDoubleSpinBox::valueChanged, this, &ParameterDialog::ValueChanged);
+    if (auto* workspace = qobject_cast<DesktopWorkspace*>(parent()); workspace && (isLength || suffix == QStringLiteral("°"))) {
+        spin->OfferMeasure();
+        connect(spin, &ValueBox::MeasureWanted, workspace, [this, workspace, spin]() { workspace->MeasureInto(*this, *spin); });
+    }
     Form()->addRow(label, spin);
     return spin;
 }
@@ -342,6 +351,91 @@ QComboBox* ParameterDialog::AddChoice(
     return combo;
 }
 
+void ParameterDialog::ShowAsIcons(QComboBox* choice, const QStringList& icons) {
+    constexpr int kIconSize = 22;
+    auto* row = new QWidget(this);
+    auto* line = new QHBoxLayout(row);
+    line->setContentsMargins(0, 0, 0, 0);
+    line->setSpacing(3);
+    auto* buttons = new QButtonGroup(row);
+    for (int i = 0; i < choice->count() && i < icons.size(); ++i) {
+        auto* button = new QToolButton(row);
+        button->setObjectName(QStringLiteral("%1.%2").arg(choice->objectName()).arg(i));
+        button->setProperty("choiceIcon", true);
+        button->setCheckable(true);
+        button->setToolTip(choice->itemText(i));
+        button->setAccessibleName(choice->itemText(i));
+        SetThemedIcon(button, icons[i], kIconSize);
+        buttons->addButton(button, i);
+        line->addWidget(button);
+    }
+    line->addStretch(1);
+    QString label;
+    for (auto* form : forms_) {
+        if (form && form->indexOf(choice) >= 0) {
+            if (auto* text = qobject_cast<QLabel*>(form->labelForField(choice))) {
+                label = text->text();
+                while (label.endsWith(QLatin1Char(':'))) {
+                    label.chop(1);
+                }
+            }
+            delete form->replaceWidget(choice, row);
+        }
+    }
+    choice->hide();
+    row->setVisible(true);
+    const auto show = [buttons](int index) {
+        if (auto* button = buttons->button(index)) {
+            button->setChecked(true);
+        }
+    };
+    show(choice->currentIndex());
+    connect(choice, &QComboBox::currentIndexChanged, row, show);
+    connect(buttons, &QButtonGroup::idClicked, this, [choice](int index) {
+        choice->setCurrentIndex(index);
+        emit choice->activated(index); // As if the user had used the list
+    });
+    iconRows_.push_back({choice, row, buttons, label});
+}
+
+void ParameterDialog::SetEntryShown(QComboBox* choice, int index, bool shown) {
+    if (const auto* row = RowOf(choice)) {
+        if (auto* button = row->buttons->button(index)) {
+            button->setVisible(shown);
+        }
+    }
+}
+
+bool ParameterDialog::IsEntryShown(const QComboBox* choice, int index) const {
+    const auto* row = RowOf(choice);
+    const auto* button = row ? row->buttons->button(index) : nullptr;
+    return button && !button->isHidden();
+}
+
+const ParameterDialog::IconRow* ParameterDialog::RowOf(const QWidget* choice) const {
+    const auto row = std::find_if(iconRows_.begin(), iconRows_.end(), [choice](const auto& r) { return r.choice == choice; });
+    return row == iconRows_.end() ? nullptr : &*row;
+}
+
+std::vector<QComboBox*> ParameterDialog::IconChoices() const {
+    std::vector<QComboBox*> choices;
+    for (const auto& row : iconRows_) {
+        if (!row.row->isHidden()) {
+            choices.push_back(row.choice);
+        }
+    }
+    return choices;
+}
+
+QString ParameterDialog::LabelOf(const QComboBox* choice) const {
+    const auto* row = RowOf(choice);
+    return row ? row->label : QString();
+}
+
+void ParameterDialog::AddOnTop(QWidget* widget) {
+    qobject_cast<QVBoxLayout*>(layout())->insertWidget(1, widget);
+}
+
 QPushButton* ParameterDialog::AddButton(const QString& name, const QString& text) {
     auto* button = new QPushButton(text, this);
     button->setObjectName(name);
@@ -404,6 +498,23 @@ bool ParameterDialog::IsComplete() const {
            });
 }
 
+QString ParameterDialog::Prompt() const {
+    if (active_ && active_->shown && (active_->items.empty() || borrowed_)) {
+        return active_->request;
+    }
+    for (const auto& field : fields_) {
+        if (field->shown && !field->optional && field->items.empty()) {
+            return field->request;
+        }
+    }
+    for (const auto& pick : picks_) {
+        if (pick.current().isEmpty()) {
+            return pick.request;
+        }
+    }
+    return {};
+}
+
 PickField* ParameterDialog::AddPickField(const QString& name, const QString& label, PickField field) {
     const Section before = std::exchange(section_, Section::Input);
     fields_.push_back(std::make_unique<PickField>(std::move(field)));
@@ -443,7 +554,29 @@ void ParameterDialog::ShowField(PickField& field) {
     field.button->style()->polish(field.button);
 }
 
+void ParameterDialog::Borrow(PickField field, std::function<void(const std::vector<viewport::SelectionInfo>&)> taken) {
+    if (!borrowed_) {
+        before_ = active_;
+    }
+    borrowed_ = std::make_unique<PickField>(std::move(field));
+    taken_ = std::move(taken);
+    active_ = borrowed_.get();
+    for (const auto& other : fields_) {
+        other->button->setChecked(false);
+    }
+}
+
+void ParameterDialog::GiveBack() {
+    if (borrowed_) {
+        Activate(before_);
+        if (!active_) {
+            emit PickingEnded();
+        }
+    }
+}
+
 void ParameterDialog::Activate(PickField* field) {
+    borrowed_.reset();
     active_ = field;
     for (const auto& other : fields_) {
         other->button->setChecked(other.get() == field);
@@ -471,6 +604,12 @@ void ParameterDialog::TakeSelection(const std::vector<viewport::SelectionInfo>& 
         return;
     }
     active_->items = std::move(taken);
+    if (borrowed_) {
+        const auto tell = taken_; // It may give the field back.
+        const auto now = active_->items;
+        tell(now);
+        return;
+    }
     ShowField(*active_);
     UpdateButtons();
     if (!active_->many && !active_->items.empty()) {
@@ -485,6 +624,9 @@ void ParameterDialog::TakeSelection(const std::vector<viewport::SelectionInfo>& 
 }
 
 void ParameterDialog::SetShown(QWidget* input, bool shown) {
+    if (const auto* row = RowOf(input)) {
+        input = row->row;
+    }
     for (auto* form : forms_) {
         if (!form || form->indexOf(input) < 0) {
             continue;
@@ -529,6 +671,10 @@ void ParameterDialog::SetMessage(const QString& message) {
     message_->setText(message);
     message_->setVisible(!message.isEmpty());
     QTimer::singleShot(0, this, &ParameterDialog::PlaceInHost);
+}
+
+QString ParameterDialog::Message() const {
+    return message_->text();
 }
 
 bool ParameterDialog::MayAccept() {
@@ -618,6 +764,8 @@ void ParameterDialog::PlaceInHost() {
     const int around = heightOf(layout(), width_) - scroll_->minimumHeight();
     const int inputs = heightOf(scroll_->widget()->layout(), width_ - 2);
     const int room = std::max(kLeastInputs, area.height() - 2 * kMargin - around);
+    // Without the room that a bar takes, a long label may need one line more, and that would bring the bar.
+    scroll_->setVerticalScrollBarPolicy(inputs > room ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
     scroll_->setFixedHeight(std::min(inputs, room));
     resize(width_, around + scroll_->minimumHeight());
     if (!moved_) {

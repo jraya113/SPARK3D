@@ -3,7 +3,9 @@
 #include "spark3d/drawing/sheet_graphics.hpp"
 
 #include <QColor>
+#include <QRectF>
 #include <QString>
+#include <QTransform>
 
 #include <functional>
 #include <vector>
@@ -23,6 +25,10 @@ struct SheetLook {
 
 /// Draws a sheet. The painter works in millimetres from the upper left corner of the paper.
 void PaintSheet(QPainter& painter, const drawing::SheetGraphics& sheet, const SheetLook& look);
+
+/// Puts a sheet on paper of another size, all in mm from the upper left corner of the paper: at its true size in
+/// the middle when the paper is large enough, or else as large as the printer can reach. PaintSheet goes on from there.
+[[nodiscard]] QTransform OnPaper(const drawing::SheetGraphics& sheet, const QRectF& paper, const QRectF& printable);
 
 /// Writes sheets to a PDF file with one page for each.
 [[nodiscard]] kernel::Result<bool> WriteSheetsPdf(const std::vector<drawing::SheetGraphics>& sheets,

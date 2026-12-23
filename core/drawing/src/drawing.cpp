@@ -70,7 +70,18 @@ bool FollowsParent(const View& view) {
 
 } // namespace
 
-std::string NextLetter(const Drawing& drawing) {
+std::string LetterAt(int index, bool forDatum) {
+    // S, X and Z look like other marks beside a section line.
+    const std::string_view letters = forDatum ? "ABCDEFGHJKLMNPRSTUVWXYZ" : "ABCDEFGHJKLMNPRTUVWY";
+    const int count = static_cast<int>(letters.size());
+    std::string out;
+    for (int rest = index; rest >= 0; rest = rest / count - 1) {
+        out.insert(out.begin(), letters[static_cast<std::size_t>(rest % count)]);
+    }
+    return out;
+}
+
+std::string NextLetter(const Drawing& drawing, bool forDatum) {
     std::set<std::string> used;
     for (const auto& sheet : drawing.sheets) {
         for (const auto& view : sheet.views) {
@@ -82,13 +93,10 @@ std::string NextLetter(const Drawing& drawing) {
             }
         }
     }
-    for (int round = 0;; ++round) {
-        // I, O, Q and X look like digits or marks, so drawings leave them out.
-        for (const char c : std::string("ABCDEFGHJKLMNPRSTUVWYZ")) {
-            const std::string name = std::string(1, c) + (round == 0 ? std::string() : std::to_string(round));
-            if (!used.contains(name)) {
-                return name;
-            }
+    for (int i = 0;; ++i) {
+        const std::string name = LetterAt(i, forDatum);
+        if (!used.contains(name)) {
+            return name;
         }
     }
 }
@@ -162,6 +170,19 @@ Vec2 FromSheet(const View& view, const Vec2& at) {
     return view.breaks.empty() ? shown : Vec2{Shifted(view, true, shown.u, true), Shifted(view, false, shown.v, true)};
 }
 
+int ArrangementOf(const Sheet& sheet, const View& view) {
+    const View* base = &view;
+    // A damaged file can have views that are made from each other.
+    for (std::size_t steps = 0; steps < sheet.views.size(); ++steps) {
+        const View* parent = FindView(sheet, base->parent);
+        if (!parent) {
+            break;
+        }
+        base = parent;
+    }
+    return base->arrangement;
+}
+
 std::vector<ViewBreak> BreaksOf(const View& view, bool upright) {
     std::vector<ViewBreak> out;
     for (const auto& part : view.breaks) {
@@ -204,9 +225,16 @@ const Symbol* FindSymbol(const Sheet& sheet, int id) { return FindById(sheet.sym
 Symbol* FindSymbol(Sheet& sheet, int id) { return FindById(sheet.symbols, id); }
 const Table* FindTable(const Sheet& sheet, int id) { return FindById(sheet.tables, id); }
 Table* FindTable(Sheet& sheet, int id) { return FindById(sheet.tables, id); }
+const CenterItem* FindCenter(const Sheet& sheet, int id) { return FindById(sheet.centers, id); }
+CenterItem* FindCenter(Sheet& sheet, int id) { return FindById(sheet.centers, id); }
+const SheetSketch* FindSketch(const Sheet& sheet, int id) { return FindById(sheet.sketches, id); }
+SheetSketch* FindSketch(Sheet& sheet, int id) { return FindById(sheet.sketches, id); }
+const SheetPicture* FindPicture(const Sheet& sheet, int id) { return FindById(sheet.pictures, id); }
+SheetPicture* FindPicture(Sheet& sheet, int id) { return FindById(sheet.pictures, id); }
 
 bool HasItem(const Sheet& sheet, int id) {
-    return FindView(sheet, id) || FindDimension(sheet, id) || FindNote(sheet, id) || FindSymbol(sheet, id) || FindTable(sheet, id);
+    return FindView(sheet, id) || FindDimension(sheet, id) || FindNote(sheet, id) || FindSymbol(sheet, id) || FindTable(sheet, id) ||
+           FindCenter(sheet, id) || FindSketch(sheet, id) || FindPicture(sheet, id);
 }
 
 std::string LastRevision(const Drawing& drawing) {
@@ -223,6 +251,7 @@ std::string LastRevision(const Drawing& drawing) {
 
 Drawing NewDrawing() {
     Drawing drawing;
+    drawing.zones = true;
     AddSheet(drawing);
     return drawing;
 }
@@ -275,7 +304,7 @@ int AddNote(Drawing& drawing, Sheet& sheet, Note note) {
 
 int AddSymbol(Drawing& drawing, Sheet& sheet, Symbol symbol) {
     if (auto* datum = std::get_if<Datum>(&symbol.sign); datum && datum->letter.empty()) {
-        datum->letter = NextLetter(drawing);
+        datum->letter = NextLetter(drawing, true);
     }
     symbol.id = drawing.nextId++;
     sheet.symbols.push_back(std::move(symbol));
@@ -286,6 +315,24 @@ int AddTable(Drawing& drawing, Sheet& sheet, Table table) {
     table.id = drawing.nextId++;
     sheet.tables.push_back(std::move(table));
     return sheet.tables.back().id;
+}
+
+int AddCenter(Drawing& drawing, Sheet& sheet, CenterItem center) {
+    center.id = drawing.nextId++;
+    sheet.centers.push_back(std::move(center));
+    return sheet.centers.back().id;
+}
+
+int AddSketch(Drawing& drawing, Sheet& sheet, SheetSketch sketch) {
+    sketch.id = drawing.nextId++;
+    sheet.sketches.push_back(std::move(sketch));
+    return sheet.sketches.back().id;
+}
+
+int AddPicture(Drawing& drawing, Sheet& sheet, SheetPicture picture) {
+    picture.id = drawing.nextId++;
+    sheet.pictures.push_back(std::move(picture));
+    return sheet.pictures.back().id;
 }
 
 void ResizeSheet(Sheet& sheet, double width, double height) {
@@ -303,8 +350,16 @@ void ResizeSheet(Sheet& sheet, double width, double height) {
     for (auto& table : sheet.tables) {
         table.at = Add(table.at, table.kind == TableKind::Parts       ? Vec2{grown.u, 0.0}
                                  : table.kind == TableKind::Revisions ? grown
-                                 : table.kind == TableKind::Welds || IsOfHarness(table.kind) ? Vec2{0.0, grown.v}
-                                                                      : middle);
+                                 : table.kind == TableKind::Holes     ? middle
+                                                                      : Vec2{0.0, grown.v});
+    }
+    for (auto& sketch : sheet.sketches) {
+        for (auto& p : sketch.points) {
+            p = sketch.view == 0 ? Add(p, middle) : p; // The others go with their view.
+        }
+    }
+    for (auto& picture : sheet.pictures) {
+        picture.at = Add(picture.at, middle);
     }
     sheet.width = width;
     sheet.height = height;
@@ -325,6 +380,9 @@ void Remove(Sheet& sheet, int id) {
     });
     std::erase_if(sheet.symbols, [&](const Symbol& s) { return gone.contains(s.id) || gone.contains(s.view); });
     std::erase_if(sheet.tables, [&](const Table& t) { return gone.contains(t.id) || (t.view != 0 && gone.contains(t.view)); });
+    std::erase_if(sheet.centers, [&](const CenterItem& c) { return gone.contains(c.id) || gone.contains(c.view); });
+    std::erase_if(sheet.sketches, [&](const SheetSketch& s) { return gone.contains(s.id) || (s.view != 0 && gone.contains(s.view)); });
+    std::erase_if(sheet.pictures, [&](const SheetPicture& p) { return gone.contains(p.id); });
 }
 
 void UpdateDependents(const Drawing& drawing, Sheet& sheet) {
@@ -409,6 +467,20 @@ Placement PlacementTowards(const Vec2& parentCenter, const Vec2& to) {
     static constexpr std::array<Vec2, 8> kDirections{
         Vec2{1, 0}, {kHalf, kHalf}, {0, 1}, {-kHalf, kHalf}, {-1, 0}, {-kHalf, -kHalf}, {0, -1}, {kHalf, -kHalf}};
     return {kDirections[static_cast<std::size_t>(eighth)], eighth % 2 == 1};
+}
+
+View ProjectedFrom(const View& parent, const Placement& placement) {
+    View view;
+    view.kind = ViewKind::Projected;
+    view.parent = parent.id;
+    view.scaleOfParent = true;
+    view.scale = parent.scale;
+    view.tangentEdges = parent.tangentEdges;
+    view.shaded = parent.shaded;
+    view.direction = placement.direction;
+    view.pictorial = placement.pictorial;
+    view.hiddenLines = parent.hiddenLines && !placement.pictorial;
+    return view;
 }
 
 } // namespace spark3d::drawing

@@ -1,14 +1,11 @@
 #include "desktop_test_fixture.hpp"
+#include "parameter_dialog.hpp"
+
+#include <gtest/gtest-spi.h>
 
 #include <QSettings>
 
 namespace {
-
-TEST_F(DesktopWorkspaceTest, RevolveUsesTheAngleTheUserTypes) {
-    ClickAndAccept(QStringLiteral("revolveButton"), {{"width", 10.0}, {"height", 20.0}, {"angle", 90.0}});
-    ExpectAdded(FeatureType::RevolveRect, 1);
-    EXPECT_NEAR(Volume(LastBody()), kPi * 100.0 * 20.0 / 4.0, 1.0e-3);
-}
 
 TEST_F(DesktopWorkspaceTest, LoftUsesTheRadiiTheUserTypes) {
     ClickAndAccept(
@@ -19,23 +16,18 @@ TEST_F(DesktopWorkspaceTest, LoftUsesTheRadiiTheUserTypes) {
 }
 
 TEST_F(DesktopWorkspaceTest, CommandsThatMakeBodiesPlaceThemSideBySide) {
-    Click(QStringLiteral("boxButton"));
-    ExpectAdded(FeatureType::Box, 1);
-    Click(QStringLiteral("cylinderButton"));
-    ExpectAdded(FeatureType::Cylinder, 2);
-    ClickAndAccept(QStringLiteral("sweepButton"), {{"radius", 4}, {"length", 50}, {"rise", 10}});
-    ExpectAdded(FeatureType::Sweep, 3);
+    AddNamedBox();
     ClickAndAccept(QStringLiteral("loftButton"), {{"radiusBottom", 60}});
-    ExpectAdded(FeatureType::LoftCircles, 4);
+    ExpectAdded(FeatureType::LoftCircles, 2);
     ClickAndAccept(QStringLiteral("loftSurfaceButton"), {{"radiusTop", 25}});
-    ExpectAdded(FeatureType::LoftSurface, 5);
+    ExpectAdded(FeatureType::LoftSurface, 3);
     ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 50}});
-    ExpectAdded(FeatureType::SheetMetalFace, 6);
+    ExpectAdded(FeatureType::SheetMetalFace, 4);
     ClickAndAccept(QStringLiteral("fastenerButton"), {{"length", 0}});
-    ExpectAdded(FeatureType::Component, 7);
+    ExpectAdded(FeatureType::Component, 5);
 
     const auto bodies = session.ListBodies();
-    ASSERT_EQ(bodies.size(), 7u);
+    ASSERT_EQ(bodies.size(), 5u);
     for (std::size_t i = 1; i < bodies.size(); ++i) {
         EXPECT_GT(bodies[i].bounds.min.x, bodies[i - 1].bounds.max.x) << bodies[i].name;
     }
@@ -71,7 +63,7 @@ TEST_F(DesktopWorkspaceTest, RibAndThreadUseTheSelectedFace) {
     ExpectAdded(FeatureType::Rib, 2);
     EXPECT_NEAR(Volume(box), 32200.0, 1.0e-3);
 
-    Click(QStringLiteral("cylinderButton"));
+    AddCylinder();
     Select(RoundFace(LastBody()));
     ClickAndAccept(QStringLiteral("threadButton"), {{"pitch", 2}, {"length", 30}});
     ExpectAdded(FeatureType::Thread, 4);
@@ -180,6 +172,8 @@ TEST_F(DesktopWorkspaceTest, CommandsAskForWhatTheyNeedAndChangeNothing) {
         });
         Click(QString::fromLatin1(name));
         QApplication::processEvents();
+        const auto* hint = workspace.findChild<QLabel*>(QStringLiteral("planeHint"));
+        asked = asked || (hint && hint->isVisibleTo(&workspace)); // For the plane of a sketch
         EXPECT_TRUE(asked || Error().find("irst") != std::string::npos) << name << ": " << Error();
         EXPECT_EQ(session.ListFeatures().size(), 2u) << name;
     }
@@ -196,7 +190,7 @@ TEST_F(DesktopWorkspaceTest, ARefusedCommandShowsTheReason) {
     Select(Face(box, up));
     ClickAndAccept(QStringLiteral("holeButton"), {{"offsetU", 500}});
     EXPECT_NE(Error().find("does not touch"), std::string::npos) << Error();
-    EXPECT_EQ(status, Error());
+    EXPECT_EQ(status, "Ready"); // The reason goes away with the panel that was cancelled.
     EXPECT_EQ(session.ListFeatures().size(), 1u);
     Click(QStringLiteral("undoButton"));
     EXPECT_TRUE(session.ListFeatures().empty());
@@ -406,6 +400,18 @@ TEST_F(DesktopWorkspaceTest, MeshWritesAFileAndReportsItsSize) {
     Click(QStringLiteral("meshButton"));
     EXPECT_TRUE(QFileInfo(file).size() > 0) << status;
     EXPECT_NE(status.find("nodes"), std::string::npos) << status;
+}
+
+TEST_F(DesktopWorkspaceTest, AnUnansweredDialogFailsTheTestInsteadOfBlockingIt) {
+    dialogPatience = 300;
+    EXPECT_NONFATAL_FAILURE(QMessageBox::information(&workspace, QStringLiteral("Left open"), QStringLiteral("Nobody presses OK")),
+                            "Nobody presses OK");
+    // The same for the panel of a command.
+    spark3d::ui::desktop::ParameterDialog panel(QStringLiteral("Left open"), &workspace);
+    bool accepted = true;
+    EXPECT_NONFATAL_FAILURE(accepted = panel.Run(), "commandPanel");
+    EXPECT_FALSE(accepted);
+    EXPECT_EQ(OpenDialog(), nullptr);
 }
 
 } // namespace

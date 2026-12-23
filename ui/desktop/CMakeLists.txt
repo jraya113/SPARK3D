@@ -16,6 +16,9 @@ add_library(spark3d_ui_desktop STATIC
     src/circuit_screen.cpp
     src/circuit_screen.hpp
     src/component_commands.cpp
+    src/derive_commands.cpp
+    src/edit_in_place.cpp
+    src/joint_forms.cpp
     src/body_material_commands.cpp
     src/bom_commands.cpp
     src/constraint_commands.cpp
@@ -23,7 +26,14 @@ add_library(spark3d_ui_desktop STATIC
     src/document_commands.cpp
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
+    src/drawing_browser.cpp
+    src/drawing_placing.cpp
+    src/new_drawing_dialog.cpp
+    src/new_drawing_dialog.hpp
     src/drawing_commands.cpp
+    src/drawing_panel.hpp
+    src/drawing_item_commands.cpp
+    src/print_drawings.cpp
     src/drawing_template_commands.cpp
     src/sheet_painter.cpp
     src/sheet_painter.hpp
@@ -37,7 +47,9 @@ add_library(spark3d_ui_desktop STATIC
     src/harness_sheets.cpp
     src/harness_sheets.hpp
     src/wiring_dialog.cpp
+    src/fastener_stack_window.cpp
     src/feature_commands.cpp
+    src/selecting.cpp
     src/feature_form.cpp
     src/feature_form.hpp
     src/cut_list_dialog.cpp
@@ -45,7 +57,12 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_generated.cpp
     src/feature_form_routes.cpp
     src/feature_form_rocket.cpp
+    src/feature_form_construction.cpp
     src/feature_form_types.cpp
+    src/feature_form_view.cpp
+    src/panel_presets.cpp
+    src/panel_presets.hpp
+    src/command_start.cpp
     src/form_commands.cpp
     src/flat_pattern_panel.cpp
     src/flat_sheet_view.cpp
@@ -108,7 +125,12 @@ add_library(spark3d_ui_desktop STATIC
     src/sign_form.hpp
     src/surface_commands.cpp
     src/surface_forms.cpp
+    src/body_visibility.cpp
+    src/presentation_commands.cpp
     src/ribbon_view_tab.cpp
+    src/section_tool.cpp
+    src/section_tool.hpp
+    src/view_look_commands.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
     src/spacemouse_axes.hpp
@@ -207,6 +229,12 @@ if(TARGET spark3d::voice AND TARGET spark3d::automation AND TARGET spark3d::sket
         target_sources(spark3d_ui_desktop PRIVATE src/voice_listener.cpp src/voice_listener.hpp)
         target_link_libraries(spark3d_ui_desktop PRIVATE Qt6::Multimedia)
     endif()
+endif()
+
+# Tablets have no printers for Qt to print on, and drawings go to a PDF file there.
+if(TARGET Qt6::PrintSupport AND NOT SPARK3D_MOBILE)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRINTER=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE Qt6::PrintSupport)
 endif()
 
 if(TARGET spark3d::pdm)

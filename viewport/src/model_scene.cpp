@@ -3,12 +3,21 @@
 #include "actor_cut.hpp"
 #include "annotation_layer.hpp"
 #include "datum_layer.hpp"
+#include "face_actor.hpp"
+#include "ground_layer.hpp"
+#include "line_layer.hpp"
+#include "section_handle.hpp"
+#include "shadow_maps.hpp"
+#include "view_styles.hpp"
+#include "handle_layer.hpp"
+#include "screen_select.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepMesh_IncrementalMeshFactory.hxx>
@@ -22,7 +31,10 @@
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
+#include <Poly_Polygon3D.hxx>
+#include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
+#include <Precision.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
@@ -41,14 +53,18 @@
 #include <vtkActor.h>
 #include <vtkActor2D.h>
 #include <vtkAppendPolyData.h>
+#include <vtkBoundingBox.h>
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
 #include <vtkCellData.h>
 #include <vtkCleanPolyData.h>
+#include <vtkClipPolyData.h>
+#include <vtkCommand.h>
 #include <vtkContourTriangulator.h>
 #include <vtkCoordinate.h>
 #include <vtkCutter.h>
 #include <vtkDoubleArray.h>
+#include <vtkFeatureEdges.h>
 #include <vtkFloatArray.h>
 #include <vtkLookupTable.h>
 #include <vtkMapper.h>
@@ -69,16 +85,22 @@
 #include <vtkRenderer.h>
 #include <vtkShaderProperty.h>
 #include <vtkSmartPointer.h>
+#include <vtkTexture.h>
 #include <vtkTranslucentPass.h>
 #include <vtkTriangle.h>
+#include <vtkTriangleFilter.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
+#include <limits>
 #include <locale>
+#include <memory>
 #include <numbers>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -130,22 +152,66 @@ void EnsureMesher() {
     }
 }
 
+using Point = std::array<double, 3>;
+
+Point ToPoint(const gp_Pnt& p) {
+    return {p.X(), p.Y(), p.Z()};
+}
+
+/// A box around points.
+struct Box {
+    Point low{};
+    Point high{};
+    bool empty = true;
+
+    void Add(const Point& p) {
+        for (std::size_t i = 0; i < 3; ++i) {
+            low[i] = empty ? p[i] : std::min(low[i], p[i]);
+            high[i] = empty ? p[i] : std::max(high[i], p[i]);
+        }
+        empty = false;
+    }
+};
+
+/// What a face or an edge is drawn with. Without points it is not drawn.
+struct PickPart {
+    std::vector<Point> points;
+    std::vector<std::array<int, 3>> triangles; // Of a face. An edge is the line through its points.
+    Box box;
+};
+
+/// The triangles and lines of a body, for what the picker of OCCT cannot do: selecting with a window
+/// and through the model.
+struct PickShapes {
+    std::vector<PickPart> faces; // In the order of the faces of the body
+    std::vector<PickPart> edges;
+    Box box;
+};
+
 struct BodyRenderEntry {
     kernel::Shape source; // Kept alive so a new shape can never reuse its address
     TopoDS_Shape occtShape;
     IVtkOCC_Shape::Handle ivtkShape;
     vtkSmartPointer<IVtkTools_ShapeDataSource> dataSource;
     vtkSmartPointer<vtkPolyDataMapper> shadedMapper;
-    vtkSmartPointer<vtkActor> shadedActor;
+    vtkSmartPointer<FaceActor> shadedActor;
     vtkSmartPointer<vtkPolyDataMapper> edgeMapper;
     vtkSmartPointer<vtkActor> edgeActor;
     vtkSmartPointer<vtkActor> cutActor; // The cut surface of a section, or null
+    vtkSmartPointer<vtkActor> cutBorder; // The lines around it, or null
     ShapeIndexedMap faceMap;
     ShapeIndexedMap edgeMap;
+    ShapeIndexedMap vertexMap;
+    std::vector<Point> corners;               // Of `vertexMap`, where the body itself is
+    std::shared_ptr<const PickShapes> shapes; // Made when they are first needed
     std::vector<document::FaceRef> faceRefs;
     std::vector<document::EdgeRef> edgeRefs;
     bool hasOverlay = false;
     bool isMesh = false; // Triangles without surfaces
+    bool isSurface = false; // Without a volume
+    bool isChange = false;  // Material that a preview adds or removes, in a color of its own
+    std::optional<std::array<double, 3>> tint; // Of a new body in a preview
+    std::shared_ptr<const BodyLines> lines; // Made when a visual style needs them
 };
 
 struct MeshHit {
@@ -196,6 +262,158 @@ MeshHit CastRayAtMesh(const TopoDS_Shape& mesh, const gp_Lin& ray, double from, 
     return hit;
 }
 
+/// The triangles that a face is drawn with.
+PickPart PartOfFace(const TopoDS_Face& face) {
+    PickPart part;
+    TopLoc_Location place;
+    const auto mesh = BRep_Tool::Triangulation(face, place);
+    if (mesh.IsNull()) {
+        return part;
+    }
+    part.points.reserve(static_cast<std::size_t>(mesh->NbNodes()));
+    for (int i = 1; i <= mesh->NbNodes(); ++i) {
+        part.points.push_back(ToPoint(mesh->Node(i).Transformed(place)));
+        part.box.Add(part.points.back());
+    }
+    part.triangles.reserve(static_cast<std::size_t>(mesh->NbTriangles()));
+    for (int i = 1; i <= mesh->NbTriangles(); ++i) {
+        std::array<int, 3> corners{};
+        mesh->Triangle(i).Get(corners[0], corners[1], corners[2]);
+        part.triangles.push_back({corners[0] - 1, corners[1] - 1, corners[2] - 1});
+    }
+    return part;
+}
+
+/// The line that an edge is drawn with.
+PickPart PartOfEdge(const TopoDS_Edge& edge) {
+    PickPart part;
+    const auto add = [&part](const gp_Pnt& p) {
+        part.points.push_back(ToPoint(p));
+        part.box.Add(part.points.back());
+    };
+    opencascade::handle<Poly_PolygonOnTriangulation> line;
+    opencascade::handle<Poly_Triangulation> mesh;
+    TopLoc_Location place;
+    BRep_Tool::PolygonOnTriangulation(edge, line, mesh, place);
+    if (!line.IsNull() && !mesh.IsNull()) {
+        for (int i = 1; i <= line->NbNodes(); ++i) {
+            add(mesh->Node(line->Node(i)).Transformed(place));
+        }
+        return part;
+    }
+    if (const auto own = BRep_Tool::Polygon3D(edge, place); !own.IsNull()) {
+        for (int i = 1; i <= own->NbNodes(); ++i) {
+            add(own->Nodes().Value(i).Transformed(place));
+        }
+        return part;
+    }
+    try {
+        // An edge of no face has no line yet.
+        const BRepAdaptor_Curve curve(edge);
+        const double from = curve.FirstParameter();
+        const double to = curve.LastParameter();
+        constexpr int kSteps = 24;
+        for (int i = 0; i <= kSteps && !Precision::IsInfinite(from) && !Precision::IsInfinite(to); ++i) {
+            add(curve.Value(from + (to - from) * i / kSteps));
+        }
+    } catch (const Standard_Failure&) {
+        part = {};
+    }
+    return part;
+}
+
+std::shared_ptr<const PickShapes> MakePickShapes(const ShapeIndexedMap& faceMap, const ShapeIndexedMap& edgeMap) {
+    auto shapes = std::make_shared<PickShapes>();
+    // The seam of a cylinder is an edge of the shape, but no edge that is drawn.
+    std::unordered_set<int> seams;
+    for (int i = 1; i <= faceMap.Extent(); ++i) {
+        const TopoDS_Face face = TopoDS::Face(faceMap.FindKey(i));
+        shapes->faces.push_back(PartOfFace(face));
+        for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+            if (BRep_Tool::IsClosed(TopoDS::Edge(it.Current()), face)) {
+                seams.insert(edgeMap.FindIndex(it.Current()));
+            }
+        }
+    }
+    for (int i = 1; i <= edgeMap.Extent(); ++i) {
+        const TopoDS_Edge edge = TopoDS::Edge(edgeMap.FindKey(i));
+        const bool drawn = !BRep_Tool::Degenerated(edge) && !seams.contains(i);
+        shapes->edges.push_back(drawn ? PartOfEdge(edge) : PickPart{});
+    }
+    for (const auto* parts : {&shapes->faces, &shapes->edges}) {
+        for (const PickPart& part : *parts) {
+            if (!part.box.empty) {
+                shapes->box.Add(part.box.low);
+                shapes->box.Add(part.box.high);
+            }
+        }
+    }
+    return shapes;
+}
+
+/// True when a line meets the box within `reach` of its start.
+bool MeetsBox(const Box& box, const gp_Lin& ray, double reach) {
+    if (box.empty) {
+        return false;
+    }
+    const Point start = ToPoint(ray.Location());
+    const Point along{ray.Direction().X(), ray.Direction().Y(), ray.Direction().Z()};
+    double from = 0.0;
+    double to = reach;
+    for (std::size_t i = 0; i < 3; ++i) {
+        const double margin = 1.0e-7 * (1.0 + box.high[i] - box.low[i]);
+        const double low = box.low[i] - margin - start[i];
+        const double high = box.high[i] + margin - start[i];
+        if (std::abs(along[i]) < 1.0e-12) {
+            if (low > 0.0 || high < 0.0) {
+                return false;
+            }
+            continue;
+        }
+        from = std::max(from, std::min(low / along[i], high / along[i]));
+        to = std::min(to, std::max(low / along[i], high / along[i]));
+    }
+    return from <= to;
+}
+
+/// How far from its start a line first meets the triangles of a face, at a place that `counts`.
+/// Negative when it does not.
+template <typename Counts>
+double NearestHit(const PickPart& part, const gp_Lin& ray, double reach, const Counts& counts) {
+    double nearest = -1.0;
+    if (!MeetsBox(part.box, ray, reach)) {
+        return nearest;
+    }
+    const gp_XYZ start = ray.Location().XYZ();
+    const gp_XYZ along = ray.Direction().XYZ();
+    const auto point = [&part](int corner) {
+        const Point& p = part.points[static_cast<std::size_t>(corner)];
+        return gp_XYZ(p[0], p[1], p[2]);
+    };
+    for (const auto& triangle : part.triangles) {
+        const gp_XYZ a = point(triangle[0]);
+        const gp_XYZ ab = point(triangle[1]) - a;
+        const gp_XYZ ac = point(triangle[2]) - a;
+        const gp_XYZ across = along.Crossed(ac);
+        const double facing = ab.Dot(across);
+        if (facing == 0.0) {
+            continue;
+        }
+        const gp_XYZ offset = start - a;
+        const double u = offset.Dot(across) / facing;
+        const gp_XYZ turned = offset.Crossed(ab);
+        const double v = along.Dot(turned) / facing;
+        const double distance = ac.Dot(turned) / facing;
+        if (u < 0.0 || v < 0.0 || u + v > 1.0 || distance < 0.0 || distance > reach) {
+            continue;
+        }
+        if ((nearest < 0.0 || distance < nearest) && counts(distance)) {
+            nearest = distance;
+        }
+    }
+    return nearest;
+}
+
 struct LineActor {
     vtkSmartPointer<vtkPolyDataMapper> mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
     vtkSmartPointer<vtkActor> actor = vtkSmartPointer<vtkActor>::New();
@@ -223,9 +441,10 @@ struct LineActor {
     }
 };
 
-/// The grid spacing for a model of this size: 1, 10, 100 and so on.
-double GridStep(double modelSize) {
-    return std::pow(10.0, std::floor(std::log10(std::max(modelSize, 1.0) / 2.0)));
+/// The finish of Realistic for bodies without one of their own.
+const PbrMaterialSpec& PlainFinish() {
+    static const PbrMaterialSpec finish{"plain", "Plain", {0.62, 0.67, 0.73}, 0.35, 0.34, 1.0, 0.25, 0.1, {}};
+    return finish;
 }
 
 } // namespace
@@ -239,20 +458,37 @@ struct ModelScene::Impl {
     vtkSmartPointer<vtkPolyDataMapper> hoverMapper;
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
-    std::unordered_set<std::string> hidden;
+    std::unordered_set<std::string> hidden; // Those in `askedToHide`, and surfaces when none are shown
+    std::unordered_set<std::string> askedToHide;
+    ObjectVisibility kinds;
     std::string replaced;
     std::unordered_map<std::string, gp_Trsf> shifted; // Where bodies are drawn, from their own place
     std::vector<BodyShift> exploded;
+    bool showsTrails = true; // Of the exploded view
     LineActor trails; // Of the exploded view
     std::vector<BodyRenderEntry> preview;
+    std::vector<BodyRenderEntry> surroundings;
     std::vector<std::string> ghosts;
+    std::vector<AreaGeometry> areas;
+    std::vector<TopoDS_Face> areaFaces; // As drawn, one for each of `areas`
+    vtkSmartPointer<vtkActor> areaActor;
+    std::unique_ptr<HandleLayer> handles;
 
     std::vector<SketchGeometry> sketches;
     std::string openSketch;
     LineActor sketchLines;
     std::unique_ptr<AnnotationLayer> annotations;
     std::unique_ptr<DatumLayer> datums;
+    std::unique_ptr<LineLayer> bodyLines;
+    std::unique_ptr<GroundLayer> ground;
+    std::unique_ptr<SectionHandle> handle;
+    std::unique_ptr<ShadowMaps> maps;
+    GroundAndShadows shadows;
+    bool layersChanged = true; // The lines and the ground have to follow the bodies
+    vtkSmartPointer<vtkTexture> paper;
+    unsigned long beforeRender = 0;
     double pickRadius = 2.0;
+    std::vector<select::Seen> scratch; // The points of one face or edge on their way to the screen
     vtkSmartPointer<vtkActor> painting; // Null without one
     std::vector<drawing::ModelAnnotation> annotated; // What the layer shows without a stand-in
     std::optional<StandIn> standIn;
@@ -270,8 +506,10 @@ struct ModelScene::Impl {
 
     SelectionInfo selection{};
     std::vector<SelectionInfo> items; // Everything selected. `selection` is the last one.
-    std::optional<kernel::Plane3> section;
-    vtkSmartPointer<vtkPlane> cutPlane = vtkSmartPointer<vtkPlane>::New(); // Its normal points to what stays
+    std::optional<SectionView> section;
+    std::optional<kernel::Plane3> firstPlane; // Of the section
+    // Their normals point to what stays.
+    std::array<vtkSmartPointer<vtkPlane>, 2> cutPlanes{vtkSmartPointer<vtkPlane>::New(), vtkSmartPointer<vtkPlane>::New()};
 
     SelectionInfo hover;
     SelectionFilter filter = SelectionFilter::FacesAndEdges;
@@ -279,6 +517,55 @@ struct ModelScene::Impl {
     const PbrMaterialSpec* appearance = nullptr; // Null for the plain appearance
     std::unordered_map<std::string, BodyLook> looks;
     std::array<vtkSmartPointer<vtkActor2D>, 2> centerMark; // Null without one
+    vtkSmartPointer<vtkActor> frames;                      // The same
+    std::vector<kernel::Plane3> framePlaces;
+    vtkSmartPointer<vtkActor> previewFrame;
+
+    /// Replaces the axes in `actor`.
+    void DrawFrames(vtkSmartPointer<vtkActor>& actor, const std::vector<kernel::Plane3>& places) {
+        if (actor) {
+            renderer->RemoveActor(actor);
+            actor = nullptr;
+        }
+        if (places.empty()) {
+            return;
+        }
+        vtkBoundingBox all;
+        for (const auto& [id, entry] : bodies) {
+            all.AddBounds(entry.shadedActor->GetBounds());
+        }
+        const double length = std::max(0.08 * (all.IsValid() ? all.GetDiagonalLength() : 0.0), 1.0);
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> lines;
+        vtkNew<vtkUnsignedCharArray> colors;
+        colors->SetNumberOfComponents(3);
+        for (const auto& place : places) {
+            const auto& x = place.xDir;
+            const auto& z = place.normal;
+            const kernel::Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+            const auto& o = place.origin;
+            const vtkIdType start = points->InsertNextPoint(o.x, o.y, o.z);
+            for (const auto& [axis, color, factor] : {std::tuple{x, std::array{214, 48, 49}, 1.0}, std::tuple{y, std::array{39, 158, 80}, 1.0},
+                                                      std::tuple{z, std::array{21, 101, 216}, 1.5}}) { // Z is the axis of a joint.
+                const double reach = length * factor;
+                const vtkIdType end = points->InsertNextPoint(o.x + axis.x * reach, o.y + axis.y * reach, o.z + axis.z * reach);
+                lines->InsertNextCell({start, end});
+                colors->InsertNextTuple3(color[0], color[1], color[2]);
+            }
+        }
+        vtkNew<vtkPolyData> data;
+        data->SetPoints(points);
+        data->SetLines(lines);
+        data->GetCellData()->SetScalars(colors);
+        vtkNew<vtkPolyDataMapper> mapper;
+        mapper->SetInputData(data);
+        actor = vtkSmartPointer<vtkActor>::New();
+        actor->SetMapper(mapper);
+        actor->GetProperty()->SetLineWidth(3.0);
+        actor->GetProperty()->LightingOff();
+        actor->PickableOff();
+        renderer->AddActor(actor);
+    }
     IVtk_IdType nextShapeId = 1;
     bool hasCamera = false;
     bool originFramed = false; // Of a scene without bodies
@@ -286,8 +573,11 @@ struct ModelScene::Impl {
     void BuildHighlight(vtkSmartPointer<vtkActor>& actor, vtkSmartPointer<vtkPolyDataMapper>& mapper) {
         mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
         mapper->SetResolveCoincidentTopologyToPolygonOffset();
-        mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-2.0, -2.0);
+        // Together with the global values this leaves out the slope, or a face that is seen from its
+        // edge would show through the ones in front of it.
+        mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-1.0, -4.0);
         mapper->SetRelativeCoincidentTopologyLineOffsetParameters(-3.0, -3.0);
+        mapper->SetRelativeCoincidentTopologyPointOffsetParameter(-3.0);
         mapper->ScalarVisibilityOff();
 
         actor = vtkSmartPointer<vtkActor>::New();
@@ -296,6 +586,89 @@ struct ModelScene::Impl {
         actor->VisibilityOff();
         actor->GetProperty()->SetLighting(false);
         renderer->AddActor(actor);
+    }
+
+    void DrawAreas() {
+        areaFaces.clear();
+        vtkNew<vtkAppendPolyData> all;
+        for (const auto& area : areas) {
+            const TopoDS_Shape face = CopyForDisplay(area.face);
+            areaFaces.push_back(face.IsNull() ? TopoDS_Face() : TopoDS::Face(face));
+            if (face.IsNull()) {
+                continue;
+            }
+            vtkNew<IVtkTools_ShapeDataSource> source;
+            source->SetShape(new IVtkOCC_Shape(face));
+            source->Update();
+            vtkNew<IVtkTools_DisplayModeFilter> shown;
+            shown->SetInputConnection(source->GetOutputPort());
+            shown->SetDisplayMode(DM_Shading);
+            shown->Update();
+            all->AddInputData(shown->GetOutput());
+        }
+        if (areaActor) {
+            renderer->RemoveActor(areaActor);
+            areaActor = nullptr;
+        }
+        if (areas.empty()) {
+            return;
+        }
+        all->Update();
+        vtkNew<vtkPolyDataMapper> mapper;
+        mapper->SetInputData(all->GetOutput());
+        mapper->ScalarVisibilityOff();
+        mapper->SetResolveCoincidentTopologyToPolygonOffset();
+        mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(0.0, -1.0);
+        areaActor = vtkSmartPointer<vtkActor>::New();
+        areaActor->SetMapper(mapper);
+        areaActor->PickableOff();
+        areaActor->GetProperty()->SetLighting(false);
+        areaActor->GetProperty()->SetColor(0.42, 0.62, 0.86);
+        areaActor->GetProperty()->SetOpacity(0.30);
+        renderer->AddActor(areaActor);
+    }
+
+    [[nodiscard]] const TopoDS_Face* AreaFace(const SelectionInfo& item) const {
+        for (std::size_t i = 0; i < areas.size(); ++i) {
+            if (areas[i].sketchId == item.bodyId && areas[i].index == item.occtIndex && !areaFaces[i].IsNull()) {
+                return &areaFaces[i];
+            }
+        }
+        return nullptr;
+    }
+
+    /// The nearest area under a point, and how far it is.
+    std::pair<SelectionInfo, double> PickArea(double x, double y) const {
+        std::pair<SelectionInfo, double> best;
+        const auto toWorld = [&](double z) {
+            renderer->SetDisplayPoint(x, y, z);
+            renderer->DisplayToWorld();
+            std::array<double, 4> at{};
+            renderer->GetWorldPoint(at.data());
+            return gp_Pnt(at[0] / at[3], at[1] / at[3], at[2] / at[3]);
+        };
+        const gp_Pnt from = toWorld(0.0);
+        const gp_Pnt to = toWorld(1.0);
+        double nearest = from.Distance(to);
+        if (nearest <= 0.0) {
+            return best;
+        }
+        const gp_Lin ray(from, gp_Dir(gp_Vec(from, to)));
+        for (std::size_t i = 0; i < areas.size(); ++i) {
+            if (areaFaces[i].IsNull()) {
+                continue;
+            }
+            IntCurvesFace_ShapeIntersector hits;
+            hits.Load(areaFaces[i], 1.0e-7);
+            hits.Perform(ray, 0.0, nearest);
+            for (int hit = 1; hits.IsDone() && hit <= hits.NbPnt(); ++hit) {
+                if (hits.WParameter(hit) < nearest) {
+                    nearest = hits.WParameter(hit);
+                    best = {AreaItem(areas[i].sketchId, areas[i].index), nearest};
+                }
+            }
+        }
+        return best;
     }
 
     void AddLineActors() {
@@ -360,7 +733,7 @@ struct ModelScene::Impl {
             }
         }
         sketchLines.SetLines(lines);
-        sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
+        sketchLines.actor->SetVisibility(lines.empty() || !kinds.sketches ? 0 : 1);
     }
 
     void ShowDatumLayer() {
@@ -437,27 +810,29 @@ struct ModelScene::Impl {
     void RemoveCut(BodyRenderEntry& entry) {
         if (entry.cutActor) {
             renderer->RemoveActor(entry.cutActor);
+            renderer->RemoveActor(entry.cutBorder);
             entry.cutActor = nullptr;
+            entry.cutBorder = nullptr;
         }
     }
 
-    /// Cuts one body open at the section plane, and fills the cut.
-    void CutBody(BodyRenderEntry& entry) {
-        RemoveCut(entry);
-        CutActor(entry.shadedActor, section ? cutPlane.Get() : nullptr);
-        CutActor(entry.edgeActor, section ? cutPlane.Get() : nullptr);
-        if (!section) {
-            return;
+    [[nodiscard]] Cut CurrentCut() const {
+        Cut cut;
+        if (section) {
+            cut.planes.push_back(cutPlanes[0]);
+            if (section->HasTwoPlanes()) {
+                cut.planes.push_back(cutPlanes[1]);
+            }
+            cut.either = section->kind == SectionView::Kind::ThreeQuarter;
         }
-        entry.shadedMapper->GetInputAlgorithm()->Update();
-        vtkNew<vtkPolyData> mesh;
-        mesh->ShallowCopy(entry.shadedMapper->GetInput());
-        if (mesh->GetNumberOfPoints() == 0) {
-            return;
-        }
+        return cut;
+    }
+
+    /// The surface where one plane cuts a mesh, as far as the other plane leaves it there.
+    vtkSmartPointer<vtkPolyData> CutSurface(vtkPolyData* mesh, vtkPlane* plane, vtkPlane* other, bool either) const {
         vtkNew<vtkCutter> outline;
         outline->SetInputData(mesh);
-        outline->SetCutFunction(cutPlane);
+        outline->SetCutFunction(plane);
         outline->GenerateCutScalarsOff();
         // Every face has a mesh of its own, so the pieces of the outline have to be joined.
         vtkNew<vtkCleanPolyData> joined;
@@ -466,6 +841,43 @@ struct ModelScene::Impl {
         joined->SetAbsoluteTolerance(1.0e-6 * std::max(mesh->GetLength(), 1.0));
         vtkNew<vtkContourTriangulator> filled;
         filled->SetInputConnection(joined->GetOutputPort());
+        filled->Update();
+        if (!other || filled->GetOutput()->GetNumberOfCells() == 0) {
+            return filled->GetOutput();
+        }
+        vtkNew<vtkClipPolyData> clipped;
+        clipped->SetInputConnection(filled->GetOutputPort());
+        clipped->SetClipFunction(other);
+        clipped->SetInsideOut(either ? 1 : 0);
+        vtkNew<vtkTriangleFilter> triangles;
+        triangles->SetInputConnection(clipped->GetOutputPort());
+        triangles->PassLinesOff();
+        triangles->PassVertsOff();
+        triangles->Update();
+        return triangles->GetOutput();
+    }
+
+    /// Cuts one body open at the section planes, and fills the cut.
+    void CutBody(BodyRenderEntry& entry) {
+        RemoveCut(entry);
+        const Cut cut = CurrentCut();
+        CutActor(entry.shadedActor, cut);
+        CutActor(entry.edgeActor, cut);
+        layersChanged = true;
+        if (cut.planes.empty()) {
+            return;
+        }
+        entry.shadedMapper->GetInputAlgorithm()->Update();
+        vtkNew<vtkPolyData> mesh;
+        mesh->ShallowCopy(entry.shadedMapper->GetInput());
+        if (mesh->GetNumberOfPoints() == 0) {
+            return;
+        }
+        vtkNew<vtkAppendPolyData> filled;
+        const bool isPair = cut.planes.size() == 2;
+        for (std::size_t i = 0; i < cut.planes.size(); ++i) {
+            filled->AddInputData(CutSurface(mesh, cut.planes[i], isPair ? cut.planes[1 - i] : nullptr, cut.either));
+        }
         filled->Update();
         if (filled->GetOutput()->GetNumberOfCells() == 0) {
             return;
@@ -477,14 +889,96 @@ struct ModelScene::Impl {
         entry.cutActor->SetMapper(mapper);
         entry.cutActor->PickableOff();
         entry.cutActor->UseBoundsOff();
-        entry.cutActor->GetProperty()->SetColor(0.95, 0.70, 0.42);
+        ColorCut(entry);
         entry.cutActor->GetProperty()->SetLighting(false);
         entry.cutActor->SetVisibility(entry.shadedActor->GetVisibility());
         renderer->AddActor(entry.cutActor);
+
+        vtkNew<vtkCleanPolyData> whole;
+        whole->SetInputData(filled->GetOutput());
+        vtkNew<vtkFeatureEdges> border;
+        border->SetInputConnection(whole->GetOutputPort());
+        border->FeatureEdgesOff();
+        border->ManifoldEdgesOff();
+        border->NonManifoldEdgesOff();
+        border->ColoringOff();
+        border->Update();
+        vtkNew<vtkPolyDataMapper> lineMapper;
+        lineMapper->SetInputData(border->GetOutput());
+        lineMapper->ScalarVisibilityOff();
+        lineMapper->SetResolveCoincidentTopologyToPolygonOffset();
+        lineMapper->SetRelativeCoincidentTopologyLineOffsetParameters(-2.0, -2.0);
+        entry.cutBorder = vtkSmartPointer<vtkActor>::New();
+        entry.cutBorder->SetMapper(lineMapper);
+        entry.cutBorder->PickableOff();
+        entry.cutBorder->UseBoundsOff();
+        entry.cutBorder->GetProperty()->SetColor(0.12, 0.16, 0.22);
+        entry.cutBorder->GetProperty()->SetLineWidth(1.25);
+        entry.cutBorder->GetProperty()->SetLighting(false);
+        renderer->AddActor(entry.cutBorder);
+        ShowCut(entry, entry.cutActor->GetVisibility() != 0);
+    }
+
+    void ShowCut(const BodyRenderEntry& entry, bool on) const {
+        if (entry.cutActor) {
+            const StyleParts parts = PartsOf(displayMode);
+            entry.cutActor->SetVisibility(on ? 1 : 0);
+            entry.cutBorder->SetVisibility(on && (parts.edges || parts.outlines) ? 1 : 0);
+        }
+    }
+
+    void ColorCut(const BodyRenderEntry& entry) const {
+        if (entry.cutActor && PartsOf(displayMode).faces == FaceLook::Gray) {
+            entry.cutActor->GetProperty()->SetColor(0.74, 0.74, 0.74);
+        } else if (entry.cutActor) {
+            entry.cutActor->GetProperty()->SetColor(0.95, 0.70, 0.42);
+        }
+    }
+
+    /// Above zero for what stays, below zero for what is cut away.
+    [[nodiscard]] double SideOf(double x, double y, double z) const {
+        if (!section) {
+            return 1.0;
+        }
+        const double first = cutPlanes[0]->EvaluateFunction(x, y, z);
+        if (!section->HasTwoPlanes()) {
+            return first;
+        }
+        const double second = cutPlanes[1]->EvaluateFunction(x, y, z);
+        return section->kind == SectionView::Kind::ThreeQuarter ? std::max(first, second) : std::min(first, second);
     }
 
     [[nodiscard]] bool IsCutAway(const std::array<double, 3>& point) const {
-        return section && cutPlane->EvaluateFunction(point[0], point[1], point[2]) < -1.0e-9;
+        return SideOf(point[0], point[1], point[2]) < -1.0e-9;
+    }
+
+    /// The parts of a line that are not cut away, as distances from its start, from near to far.
+    [[nodiscard]] std::vector<std::pair<double, double>> KeptParts(const gp_Pnt& start, const gp_Pnt& end) const {
+        const double length = start.Distance(end);
+        std::vector<double> ends{0.0};
+        for (std::size_t i = 0; section && i < (section->HasTwoPlanes() ? 2U : 1U); ++i) {
+            const double a = cutPlanes[i]->EvaluateFunction(start.X(), start.Y(), start.Z());
+            const double b = cutPlanes[i]->EvaluateFunction(end.X(), end.Y(), end.Z());
+            if ((a < 0.0) != (b < 0.0)) {
+                ends.push_back(length * a / (a - b));
+            }
+        }
+        ends.push_back(length);
+        std::sort(ends.begin(), ends.end());
+        std::vector<std::pair<double, double>> parts;
+        for (std::size_t i = 0; i + 1 < ends.size(); ++i) {
+            const double t = 0.5 * (ends[i] + ends[i + 1]) / length;
+            if (SideOf(start.X() + t * (end.X() - start.X()), start.Y() + t * (end.Y() - start.Y()),
+                       start.Z() + t * (end.Z() - start.Z())) < 0.0) {
+                continue;
+            }
+            if (!parts.empty() && parts.back().second == ends[i]) {
+                parts.back().second = ends[i + 1];
+            } else {
+                parts.emplace_back(ends[i], ends[i + 1]);
+            }
+        }
+        return parts;
     }
 
     void ApplyCurrentAppearance(const std::string& id, BodyRenderEntry& entry) {
@@ -492,16 +986,25 @@ struct ModelScene::Impl {
         const auto own = looks.find(id);
         const bool colored = own != looks.end() && own->second.color;
         const auto* preset = appearance;
-        if (own != looks.end() && !colored) {
+        if (own != looks.end()) {
             const auto& wanted = own->second.preset;
-            preset = wanted.empty() || wanted == "default" ? nullptr : FindMaterialPreset(wanted);
+            preset = colored || wanted.empty() || wanted == "default" ? nullptr : FindMaterialPreset(wanted);
         }
-        if (preset && !colored) {
-            ApplyPbrMaterial(prop, *preset);
+        const FaceLook look = PartsOf(displayMode).faces;
+        ShadeFaces(entry.shadedActor, look);
+        if (look == FaceLook::Realistic || (look == FaceLook::Plain && preset)) {
+            ApplyPbrMaterial(prop, preset ? *preset : PlainFinish());
+            if (colored) {
+                const auto& [red, green, blue] = *own->second.color;
+                prop->SetColor(red, green, blue);
+            }
             return;
         }
         prop->SetInterpolationToGouraud();
         prop->SetColor(0.76, 0.80, 0.85);
+        if (preset) {
+            prop->SetColor(preset->baseColorRgb[0], preset->baseColorRgb[1], preset->baseColorRgb[2]);
+        }
         prop->SetOpacity(1.0);
         // The light comes from the camera. Together these stay below white, so that a face seen
         // head-on keeps its color and the lines drawn on it stand out.
@@ -509,7 +1012,7 @@ struct ModelScene::Impl {
         prop->SetSpecularPower(28.0);
         prop->SetDiffuse(0.78);
         prop->SetAmbient(0.20);
-        if (style == SceneStyle::Paper) {
+        if (style == SceneStyle::Paper && !preset) {
             // Light bodies on the light background
             prop->SetColor(0.90, 0.92, 0.95);
             prop->SetAmbient(0.60);
@@ -527,10 +1030,15 @@ struct ModelScene::Impl {
         entry.source = body.shape;
         entry.occtShape = occt;
         entry.isMesh = kernel::IsMesh(body.shape);
+        entry.isSurface = !entry.isMesh && !TopExp_Explorer(occt, TopAbs_SOLID).More();
         entry.ivtkShape = new IVtkOCC_Shape(occt);
         entry.ivtkShape->SetId(nextShapeId++);
         TopExp::MapShapes(occt, TopAbs_FACE, entry.faceMap);
         TopExp::MapShapes(occt, TopAbs_EDGE, entry.edgeMap);
+        TopExp::MapShapes(occt, TopAbs_VERTEX, entry.vertexMap);
+        for (int i = 1; i <= entry.vertexMap.Extent(); ++i) {
+            entry.corners.push_back(ToPoint(BRep_Tool::Pnt(TopoDS::Vertex(entry.vertexMap.FindKey(i)))));
+        }
         entry.faceRefs = body.faces;
         entry.edgeRefs = body.edges;
 
@@ -549,7 +1057,7 @@ struct ModelScene::Impl {
         entry.shadedMapper->SetResolveCoincidentTopologyToPolygonOffset();
         entry.shadedMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(1.0, 1.0);
 
-        entry.shadedActor = vtkSmartPointer<vtkActor>::New();
+        entry.shadedActor = vtkSmartPointer<FaceActor>::New();
         entry.shadedActor->SetMapper(entry.shadedMapper);
         ApplyCurrentAppearance(body.id, entry);
         IVtkTools_ShapeObject::SetShapeSource(entry.dataSource, entry.shadedActor);
@@ -590,41 +1098,60 @@ struct ModelScene::Impl {
     }
 
     void ClearPreview() {
+        datums->SetPreview(std::nullopt);
         for (auto& entry : preview) {
             renderer->RemoveActor(entry.shadedActor);
             renderer->RemoveActor(entry.edgeActor);
             RemoveCut(entry);
         }
+        const bool hadPreview = !preview.empty();
         preview.clear();
+        DrawFrames(previewFrame, {});
+        if (hadPreview) {
+            UpdateHighlightForSelection();
+        }
         for (const auto& id : ghosts) {
             if (const auto it = bodies.find(id); it != bodies.end()) {
                 it->second.edgeActor->GetProperty()->SetOpacity(1.0);
+                it->second.shadedMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(1.0, 1.0);
                 ApplyCurrentAppearance(id, it->second);
                 ApplyDisplayMode(id, it->second);
             }
         }
         ghosts.clear();
+        layersChanged = true;
     }
 
     void MakeGhost(const std::string& id) {
         if (const auto it = bodies.find(id); it != bodies.end()) {
             it->second.shadedActor->GetProperty()->SetOpacity(0.18);
             it->second.edgeActor->GetProperty()->SetOpacity(0.35);
-            if (it->second.cutActor) {
-                it->second.cutActor->VisibilityOff();
-            }
+            // Behind the result, whose faces are mostly in the same place
+            it->second.shadedMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(1.5, 8.0);
+            ShowCut(it->second, false);
             ghosts.push_back(id);
+            layersChanged = true;
         }
     }
 
     /// Follows a selected face or edge to its new index. False when it is gone.
     bool Follow(SelectionInfo& item, bool bodyRebuilt) const {
+        if (item.kind == SelectionKind::Area) {
+            return AreaFace(item) != nullptr;
+        }
+        if (item.kind == SelectionKind::Sketch) {
+            return DrawnSketch(item.bodyId) != nullptr;
+        }
         const auto it = bodies.find(item.bodyId);
         if (it == bodies.end()) {
             return false;
         }
         if (item.kind == SelectionKind::Body) {
             return true;
+        }
+        if (item.kind == SelectionKind::Vertex) {
+            // Nothing says which corner of the new shape it is.
+            return !bodyRebuilt && item.occtIndex >= 0 && item.occtIndex < it->second.vertexMap.Extent();
         }
         if (item.subId.empty()) {
             return !bodyRebuilt;
@@ -651,44 +1178,187 @@ struct ModelScene::Impl {
         if (IsHidden(bodyId)) {
             entry.shadedActor->VisibilityOff();
             entry.edgeActor->VisibilityOff();
-            if (entry.cutActor) {
-                entry.cutActor->VisibilityOff();
-            }
+            ShowCut(entry, false);
             return;
         }
-        if (entry.cutActor) {
-            entry.cutActor->VisibilityOn();
-        }
+        ShowCut(entry, true);
         // While a result is shown, the other bodies are outlines too, so that they don't cover it.
         if (!replaced.empty()) {
             entry.shadedActor->VisibilityOff();
             entry.edgeActor->VisibilityOn();
             entry.edgeActor->GetProperty()->SetOpacity(0.35);
-            if (entry.cutActor) {
-                entry.cutActor->VisibilityOff();
-            }
+            ShowCut(entry, false);
             return;
         }
-        switch (displayMode) {
-        case DisplayMode::ShadedWithEdges:
-            entry.shadedActor->VisibilityOn();
-            entry.shadedActor->GetProperty()->SetRepresentationToSurface();
-            entry.edgeActor->VisibilityOn();
-            break;
-        case DisplayMode::Shaded:
-            entry.shadedActor->VisibilityOn();
-            entry.shadedActor->GetProperty()->SetRepresentationToSurface();
-            entry.edgeActor->VisibilityOff();
-            break;
-        case DisplayMode::Wireframe:
-            entry.shadedActor->VisibilityOn();
+        const StyleParts parts = PartsOf(displayMode);
+        // The edges of a mesh say little, so its triangles are drawn when there are no faces.
+        const bool showsTriangles = entry.isMesh && parts.faces == FaceLook::None && parts.hidden == HiddenLines::Solid;
+        entry.shadedActor->VisibilityOn();
+        entry.shadedActor->SetDrawn(parts.faces != FaceLook::None || showsTriangles);
+        if (showsTriangles) {
             entry.shadedActor->GetProperty()->SetRepresentationToWireframe();
-            entry.edgeActor->VisibilityOn();
-            break;
+        } else {
+            entry.shadedActor->GetProperty()->SetRepresentationToSurface();
+        }
+        entry.edgeActor->SetVisibility(parts.edges ? 1 : 0);
+        ColorCut(entry);
+    }
+
+    /// Whether what lies behind a face is in the picture too.
+    [[nodiscard]] bool SeesThrough() const {
+        const StyleParts parts = PartsOf(displayMode);
+        return parts.faces == FaceLook::None && parts.hidden != HiddenLines::None;
+    }
+
+    void UpdateHidden() {
+        hidden = askedToHide;
+        for (const auto& [id, entry] : bodies) {
+            if (entry.isSurface && !kinds.surfaces) {
+                hidden.insert(id);
+            }
+        }
+        for (auto& [id, entry] : bodies) {
+            ApplyDisplayMode(id, entry);
         }
     }
 
+    void UpdateLayers() {
+        const StyleParts parts = PartsOf(displayMode);
+        std::vector<LineLayer::Body> lined;
+        std::vector<vtkSmartPointer<FaceActor>> standing;
+        const auto add = [&](BodyRenderEntry& entry, bool isGhost, bool isPreview) {
+            if (entry.shadedActor->GetVisibility() == 0) {
+                return;
+            }
+            if (!isGhost) {
+                standing.push_back(entry.shadedActor);
+            }
+            if (!parts.outlines) {
+                return;
+            }
+            entry.shadedMapper->Update();
+            if (!entry.lines) {
+                entry.edgeMapper->Update();
+                entry.lines = std::make_shared<const BodyLines>(entry.edgeMapper->GetInput(), entry.shadedMapper->GetInput(), entry.isMesh);
+            }
+            LineLayer::Body body{entry.lines, entry.shadedActor};
+            body.covers = !isGhost;
+            body.opacity = isGhost ? 0.35 : 1.0;
+            if (isPreview) {
+                body.color = {0.02, 0.45, 0.72};
+            }
+            lined.push_back(std::move(body));
+        };
+        for (auto& [id, entry] : bodies) {
+            add(entry, std::find(ghosts.begin(), ghosts.end(), id) != ghosts.end(), false);
+        }
+        for (auto& entry : preview) {
+            if (!entry.isChange) {
+                add(entry, false, true);
+            }
+        }
+        const Cut cut = CurrentCut();
+        bodyLines->SetCut(cut);
+        bodyLines->Set(std::move(lined), parts);
+        const auto isCutAway = [this](const kernel::Vec3& p) { return IsCutAway({p.x, p.y, p.z}); };
+        maps->SetBodies(standing, section ? isCutAway : std::function<bool(const kernel::Vec3&)>());
+        ground->SetBodies(std::move(standing), cut, isCutAway);
+        layersChanged = false;
+    }
+
+    /// The box around the bodies in the picture. Empty without one.
+    [[nodiscard]] std::optional<std::array<double, 6>> ModelBox() const {
+        std::optional<std::array<double, 6>> box;
+        for (const auto& [id, entry] : bodies) {
+            const double* b = IsHidden(id) ? nullptr : entry.shadedActor->GetBounds();
+            if (!b || !vtkMath::AreBoundsInitialized(b)) {
+                continue;
+            }
+            if (!box) {
+                box = {b[0], b[1], b[2], b[3], b[4], b[5]};
+            }
+            for (std::size_t i = 0; i < 6; i += 2) {
+                (*box)[i] = std::min((*box)[i], b[i]);
+                (*box)[i + 1] = std::max((*box)[i + 1], b[i + 1]);
+            }
+        }
+        return box;
+    }
+
+    void BeforeRender() {
+        if (layersChanged) {
+            UpdateLayers();
+        }
+        bodyLines->BeforeRender();
+        handle->BeforeRender();
+        maps->Set(shadows.objectShadows, shadows.ambientShadows);
+        maps->BeforeRender();
+        if (ground->BeforeRender()) {
+            MakeRoomForGround();
+        }
+    }
+
+    /// Lets the camera see the floor as well, which reaches beyond the model. It takes no more depth than
+    /// needed, because lines behind a face shine through when there is a lot of it.
+    void MakeRoomForGround() {
+        vtkCamera* camera = renderer->GetActiveCamera();
+        const auto floor = ground->Box();
+        const double level = floor[4];
+        std::array<double, 3> eye{};
+        std::array<double, 3> forward{};
+        std::array<double, 2> range{};
+        camera->GetPosition(eye.data());
+        camera->GetDirectionOfProjection(forward.data());
+        camera->GetClippingRange(range.data());
+        const auto depthOf = [&](double x, double y, double z) {
+            return (x - eye[0]) * forward[0] + (y - eye[1]) * forward[1] + (z - eye[2]) * forward[2];
+        };
+        double closest = range[0];
+        double farthest = range[1];
+        for (std::size_t i = 0; i < 4; ++i) {
+            farthest = std::max(farthest, depthOf(floor[i % 2], floor[2 + i / 2], level));
+        }
+        const int* size = renderer->GetSize();
+        for (const double x : {0.0, 0.5, 1.0}) {
+            const auto world = [&](double z) {
+                renderer->SetDisplayPoint(x * size[0], 0.0, z);
+                renderer->DisplayToWorld();
+                std::array<double, 4> p{};
+                renderer->GetWorldPoint(p.data());
+                return std::array<double, 3>{p[0] / p[3], p[1] / p[3], p[2] / p[3]};
+            };
+            const auto a = world(0.0);
+            const auto b = world(1.0);
+            if (std::abs(b[2] - a[2]) < 1.0e-9) {
+                continue;
+            }
+            const double t = (level - a[2]) / (b[2] - a[2]);
+            const std::array<double, 3> p{a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), level};
+            const double reach = 0.5 * (floor[1] - floor[0]);
+            const double depth = depthOf(p[0], p[1], p[2]);
+            if (std::hypot(p[0] - 0.5 * (floor[0] + floor[1]), p[1] - 0.5 * (floor[2] + floor[3])) < 1.2 * reach) {
+                closest = std::min(closest, 0.95 * depth);
+            } else if (camera->GetParallelProjection() != 0 || depth > 0.0) {
+                // The border of the floor is in sight.
+                for (int i = 0; i < 24; ++i) {
+                    const double angle = 2.0 * vtkMath::Pi() * i / 24.0;
+                    const double edge = depthOf(0.5 * (floor[0] + floor[1]) + reach * std::cos(angle),
+                                                0.5 * (floor[2] + floor[3]) + reach * std::sin(angle), level);
+                    closest = std::min(closest, camera->GetParallelProjection() != 0 ? edge : std::max(edge, 0.05 * range[0]));
+                }
+            }
+        }
+        if (camera->GetParallelProjection() == 0) {
+            closest = std::max(closest, 1.0e-3 * farthest);
+        }
+        camera->SetClippingRange(closest, farthest);
+    }
+
     TopoDS_Shape ShapeOf(const SelectionInfo& item) const {
+        if (item.kind == SelectionKind::Area) {
+            const TopoDS_Face* face = AreaFace(item);
+            return face ? TopoDS_Shape(*face) : TopoDS_Shape();
+        }
         const auto it = bodies.find(item.bodyId);
         if (it == bodies.end()) {
             return {};
@@ -700,6 +1370,9 @@ struct ModelScene::Impl {
         if (item.kind == SelectionKind::Edge && item.occtIndex >= 0 && item.occtIndex < entry.edgeMap.Extent()) {
             return entry.edgeMap.FindKey(item.occtIndex + 1);
         }
+        if (item.kind == SelectionKind::Vertex && item.occtIndex >= 0 && item.occtIndex < entry.vertexMap.Extent()) {
+            return entry.vertexMap.FindKey(item.occtIndex + 1);
+        }
         return item.kind == SelectionKind::Body ? entry.occtShape : TopoDS_Shape();
     }
 
@@ -709,6 +1382,13 @@ struct ModelScene::Impl {
         vtkNew<vtkAppendPolyData> all;
         bool any = false;
         for (const auto& item : shownItems) {
+            if (item.kind == SelectionKind::Vertex || item.kind == SelectionKind::Sketch) {
+                if (const auto own = OwnPicture(item)) {
+                    all->AddInputData(own);
+                    any = true;
+                }
+                continue;
+            }
             const TopoDS_Shape shape = ShapeOf(item);
             if (shape.IsNull() || IsHidden(item.bodyId)) {
                 continue;
@@ -725,7 +1405,8 @@ struct ModelScene::Impl {
             shown->SetDisplayMode(DM_Wireframe);
             auto types = shown->MeshTypesForMode(DM_Wireframe);
             types.Remove(MT_IsoLine);
-            if (item.kind == SelectionKind::Face) {
+            // A preview stands on the chosen areas, so their outline is enough then.
+            if (item.kind == SelectionKind::Face || (item.kind == SelectionKind::Area && preview.empty())) {
                 types.Add(MT_ShadedFace);
             }
             shown->SetMeshTypesForMode(DM_Wireframe, types);
@@ -744,8 +1425,9 @@ struct ModelScene::Impl {
         const auto has = [&shownItems](SelectionKind kind) {
             return std::any_of(shownItems.begin(), shownItems.end(), [kind](const auto& item) { return item.kind == kind; });
         };
-        look->SetLineWidth(has(SelectionKind::Edge) ? 5.0F : 2.5F);
-        if (has(SelectionKind::Face)) {
+        look->SetLineWidth(has(SelectionKind::Edge) || has(SelectionKind::Sketch) ? 5.0F : 2.5F);
+        look->SetPointSize(static_cast<float>(std::min(4.5 * pickRadius, 18.0))); // A corner is a square of this many pixels.
+        if (has(SelectionKind::Face) || has(SelectionKind::Area)) {
             look->SetRepresentationToSurface();
             look->SetOpacity(0.55 * strength);
         } else {
@@ -764,6 +1446,574 @@ struct ModelScene::Impl {
         ShowHighlight(hoverActor, hoverMapper, selected ? std::vector<SelectionInfo>{} : std::vector{hover}, 0.55);
     }
 
+    /// The sketch with this ID when it is drawn, or null.
+    [[nodiscard]] const SketchGeometry* DrawnSketch(const std::string& id) const {
+        if (standIn || id == openSketch || !kinds.sketches) {
+            return nullptr;
+        }
+        const auto it = std::find_if(sketches.begin(), sketches.end(), [&id](const auto& sketch) { return sketch.id == id; });
+        return it == sketches.end() ? nullptr : &*it;
+    }
+
+    /// Takes the sketches that are no longer drawn out of the selection. True when there was one.
+    bool DropLostSketches() {
+        const auto isSketch = [](const SelectionInfo& item) { return item.kind == SelectionKind::Sketch; };
+        const bool hadAny = isSketch(hover) || std::any_of(items.begin(), items.end(), isSketch);
+        auto kept = items;
+        std::erase_if(kept, [&](const SelectionInfo& item) { return isSketch(item) && !DrawnSketch(item.bodyId); });
+        const bool changed = kept.size() != items.size();
+        if (changed) {
+            Select(std::move(kept));
+        }
+        if (hadAny) {
+            if (isSketch(hover) && !DrawnSketch(hover.bodyId)) {
+                hover = {};
+            }
+            UpdateHighlightForSelection(); // Their lines may have moved.
+            UpdateHover();
+        }
+        return changed;
+    }
+
+    /// Where a body is drawn when that is not its own place, or null.
+    [[nodiscard]] const gp_Trsf* ShiftOf(const std::string& bodyId) const {
+        const auto moved = shifted.find(bodyId);
+        return moved == shifted.end() ? nullptr : &moved->second;
+    }
+
+    [[nodiscard]] static Point Moved(const Point& p, const gp_Trsf* move) {
+        return move ? ToPoint(gp_Pnt(p[0], p[1], p[2]).Transformed(*move)) : p;
+    }
+
+    /// Where a corner point of a body is drawn.
+    [[nodiscard]] std::optional<Point> CornerPoint(const SelectionInfo& item) const {
+        const auto it = bodies.find(item.bodyId);
+        if (item.kind != SelectionKind::Vertex || it == bodies.end() || item.occtIndex < 0 ||
+            static_cast<std::size_t>(item.occtIndex) >= it->second.corners.size()) {
+            return std::nullopt;
+        }
+        return Moved(it->second.corners[static_cast<std::size_t>(item.occtIndex)], ShiftOf(item.bodyId));
+    }
+
+    /// The picture of a selected corner or sketch, which have no shape of OCCT. Null when it is not drawn.
+    [[nodiscard]] vtkSmartPointer<vtkPolyData> OwnPicture(const SelectionInfo& item) const {
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> cells;
+        auto data = vtkSmartPointer<vtkPolyData>::New();
+        data->SetPoints(points);
+        if (item.kind == SelectionKind::Vertex) {
+            const auto at = CornerPoint(item);
+            if (!at || IsHidden(item.bodyId)) {
+                return nullptr;
+            }
+            cells->InsertNextCell(1);
+            cells->InsertCellPoint(points->InsertNextPoint(at->data()));
+            data->SetVerts(cells);
+            return data;
+        }
+        const SketchGeometry* sketch = DrawnSketch(item.bodyId);
+        if (!sketch) {
+            return nullptr;
+        }
+        for (const auto& line : sketch->lines) {
+            cells->InsertNextCell(static_cast<int>(line.size()));
+            for (const auto& p : line) {
+                cells->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
+            }
+        }
+        data->SetLines(cells);
+        return data;
+    }
+
+    [[nodiscard]] const PickShapes& ShapesOf(BodyRenderEntry& entry) const {
+        if (!entry.shapes) {
+            entry.shapes = MakePickShapes(entry.faceMap, entry.edgeMap);
+        }
+        return *entry.shapes;
+    }
+
+    /// The bodies that are drawn, in alphabetical order.
+    [[nodiscard]] std::vector<std::string> ShownBodies() const {
+        std::vector<std::string> ids;
+        for (const auto& [bodyId, entry] : bodies) {
+            if (!IsHidden(bodyId)) {
+                ids.push_back(bodyId);
+            }
+        }
+        std::sort(ids.begin(), ids.end());
+        return ids;
+    }
+
+    /// How the camera brings the model to the screen now.
+    [[nodiscard]] select::View CurrentView() const {
+        select::View view;
+        vtkCamera* camera = renderer->GetActiveCamera();
+        vtkMatrix4x4* matrix = camera->GetCompositeProjectionTransformMatrix(renderer->GetTiledAspectRatio(), -1.0, 1.0);
+        for (int row = 0; row < 4; ++row) {
+            for (int column = 0; column < 4; ++column) {
+                view.toClip[static_cast<std::size_t>(4 * row + column)] = matrix->GetElement(row, column);
+            }
+        }
+        const double* part = renderer->GetViewport(); // Of the window
+        vtkRenderWindow* window = renderer->GetRenderWindow();
+        const int* size = window ? window->GetSize() : renderer->GetSize();
+        const double width = window ? size[0] : size[0] / std::max(part[2] - part[0], 1.0e-9);
+        const double height = window ? size[1] : size[1] / std::max(part[3] - part[1], 1.0e-9);
+        view.halfWidth = 0.5 * width * (part[2] - part[0]);
+        view.halfHeight = 0.5 * height * (part[3] - part[1]);
+        view.left = width * part[0];
+        view.bottom = height * part[1];
+        view.perspective = camera->GetParallelProjection() == 0;
+        camera->GetPosition(view.eye.data());
+        camera->GetDirectionOfProjection(view.forward.data());
+        if (section) {
+            view.cutCount = section->HasTwoPlanes() ? 2 : 1;
+            view.either = section->HasTwoPlanes() && section->kind == SectionView::Kind::ThreeQuarter;
+            for (std::size_t i = 0; i < cutPlanes.size(); ++i) {
+                cutPlanes[i]->GetOrigin(view.cuts[i].origin.data());
+                cutPlanes[i]->GetNormal(view.cuts[i].normal.data());
+            }
+        }
+        return view;
+    }
+
+    /// Where a box is in the window, when its corners are enough to tell.
+    [[nodiscard]] static std::optional<select::Fit> FitOfBox(const Box& box, const gp_Trsf* move, const select::View& view,
+                                                             const select::Window& window) {
+        using select::Fit;
+        if (box.empty) {
+            return Fit::Gone;
+        }
+        bool allBehind = true;
+        std::array<bool, 2> allCut{true, true}; // By each plane
+        std::array<bool, 2> allKept{true, true};
+        bool allInFront = true;
+        select::Window around{};
+        for (int corner = 0; corner < 8; ++corner) {
+            const Point at{(corner & 1) != 0 ? box.high[0] : box.low[0], (corner & 2) != 0 ? box.high[1] : box.low[1],
+                           (corner & 4) != 0 ? box.high[2] : box.low[2]};
+            const select::Seen seen = view.See(Moved(at, move));
+            allBehind = allBehind && seen.front < 0.0;
+            allCut = {allCut[0] && seen.side < 0.0, allCut[1] && seen.side2 < 0.0};
+            allKept = {allKept[0] && seen.side >= 0.0, allKept[1] && seen.side2 >= 0.0};
+            allInFront = allInFront && seen.front >= 0.0;
+            if (!allInFront) {
+                continue;
+            }
+            const select::ScreenPoint p = view.OnScreen(seen);
+            around = corner == 0 ? select::Window{p.x, p.y, p.x, p.y}
+                                 : select::Window{std::min(around.x0, p.x), std::min(around.y0, p.y), std::max(around.x1, p.x),
+                                                  std::max(around.y1, p.y)};
+        }
+        if (allBehind || (view.either ? allCut[0] && allCut[1] : allCut[0] || allCut[1])) {
+            return Fit::Gone;
+        }
+        if (!allInFront || !(view.either ? allKept[0] || allKept[1] : allKept[0] && allKept[1])) {
+            return std::nullopt;
+        }
+        if (around.x0 >= window.x0 && around.x1 <= window.x1 && around.y0 >= window.y0 && around.y1 <= window.y1) {
+            return Fit::In;
+        }
+        if (around.x1 < window.x0 || around.x0 > window.x1 || around.y1 < window.y0 || around.y0 > window.y1) {
+            return Fit::Out;
+        }
+        return std::nullopt;
+    }
+
+    /// Where the triangles of a face or the line of an edge are in the window. See select::FitOf.
+    [[nodiscard]] select::Fit FitOfPart(const PickPart& part, const gp_Trsf* move, const select::View& view,
+                                        const select::Window& window, bool touching) {
+        using select::Fit;
+        if (const auto quick = FitOfBox(part.box, move, view, window)) {
+            return *quick;
+        }
+        scratch.clear();
+        for (const Point& p : part.points) {
+            scratch.push_back(view.See(Moved(p, move)));
+        }
+        bool any = false;
+        // True when the answer is clear.
+        const auto decides = [&](const select::Seen* corners, int count) {
+            const Fit fit = select::FitOf(corners, count, view, window, touching);
+            any = any || fit == Fit::In;
+            return fit == (touching ? Fit::In : Fit::Out);
+        };
+        const Fit decided = touching ? Fit::In : Fit::Out;
+        for (const auto& triangle : part.triangles) {
+            const std::array<select::Seen, 3> corners{scratch[static_cast<std::size_t>(triangle[0])],
+                                                      scratch[static_cast<std::size_t>(triangle[1])],
+                                                      scratch[static_cast<std::size_t>(triangle[2])]};
+            if (decides(corners.data(), 3)) {
+                return decided;
+            }
+        }
+        for (std::size_t i = 0; part.triangles.empty() && i + 1 < scratch.size(); ++i) {
+            if (decides(&scratch[i], 2)) {
+                return decided;
+            }
+        }
+        if (part.triangles.empty() && scratch.size() == 1 && decides(scratch.data(), 1)) {
+            return decided;
+        }
+        return any ? Fit::In : touching ? Fit::Out : Fit::Gone;
+    }
+
+    /// The same for all parts together, such as the faces of a body.
+    [[nodiscard]] select::Fit FitOfParts(const std::vector<PickPart>& parts, const gp_Trsf* move, const select::View& view,
+                                         const select::Window& window, bool touching) {
+        using select::Fit;
+        bool any = false;
+        for (const PickPart& part : parts) {
+            if (part.points.empty()) {
+                continue;
+            }
+            const Fit fit = FitOfPart(part, move, view, window, touching);
+            if (fit == (touching ? Fit::In : Fit::Out)) {
+                return fit;
+            }
+            any = any || fit == Fit::In;
+        }
+        return any ? Fit::In : touching ? Fit::Out : Fit::Gone;
+    }
+
+    [[nodiscard]] static std::vector<PickPart> LinesOf(const SketchGeometry& sketch) {
+        std::vector<PickPart> parts;
+        for (const auto& line : sketch.lines) {
+            PickPart part;
+            for (const auto& p : line) {
+                part.points.push_back({p.x, p.y, p.z});
+                part.box.Add(part.points.back());
+            }
+            parts.push_back(std::move(part));
+        }
+        return parts;
+    }
+
+    /// What `wanted` asks for.
+    struct Wanted {
+        bool faces = false;
+        bool edges = false;
+        bool bodies = false;
+        bool corners = false;
+        bool sketches = false;
+        bool chosenAreas = false;
+    };
+
+    /// `underPoint` is false for a window, which gives no corners unless they alone are asked for.
+    [[nodiscard]] static Wanted WantedBy(SelectionFilter wanted, bool underPoint) {
+        const bool everything = wanted == SelectionFilter::Everything;
+        Wanted out;
+        out.faces = everything || wanted == SelectionFilter::FacesAndEdges || wanted == SelectionFilter::Faces ||
+                    wanted == SelectionFilter::AreasAndFaces;
+        out.edges = everything || wanted == SelectionFilter::FacesAndEdges || wanted == SelectionFilter::Edges;
+        out.bodies = wanted == SelectionFilter::Bodies;
+        out.corners = wanted == SelectionFilter::Vertices || (everything && underPoint);
+        out.sketches = everything || wanted == SelectionFilter::Sketches;
+        out.chosenAreas = wanted == SelectionFilter::Areas || wanted == SelectionFilter::AreasAndFaces;
+        return out;
+    }
+
+    [[nodiscard]] static SelectionInfo BodyItem(const std::string& bodyId) {
+        return {SelectionKind::Body, bodyId, {}, -1, bodyId};
+    }
+
+    /// What a window on the screen selects. See ModelScene::ItemsInWindow.
+    std::vector<SelectionInfo> InWindow(const select::Window& window, bool touching, SelectionFilter wanted) {
+        using select::Fit;
+        const Wanted want = WantedBy(wanted, false);
+        renderer->ResetCameraClippingRange(); // As before every picture, or the near plane may be an old one.
+        const select::View view = CurrentView();
+        select::View uncut = view; // A section cuts only bodies.
+        uncut.cutCount = 0;
+        std::vector<SelectionInfo> result;
+        for (const std::string& bodyId : ShownBodies()) {
+            BodyRenderEntry& entry = bodies.at(bodyId);
+            const gp_Trsf* move = ShiftOf(bodyId);
+            for (std::size_t i = 0; want.corners && i < entry.corners.size(); ++i) {
+                const select::Seen seen = view.See(Moved(entry.corners[i], move));
+                if (select::FitOf(&seen, 1, view, window, touching) == Fit::In) {
+                    result.push_back(VertexItem(bodyId, static_cast<int>(i)));
+                }
+            }
+            if (!want.faces && !want.edges && !want.bodies) {
+                continue;
+            }
+            const PickShapes& shapes = ShapesOf(entry);
+            // Most bodies are completely inside or outside, and then their parts are too.
+            const auto whole = FitOfBox(shapes.box, move, view, window);
+            if (whole && *whole != Fit::In) {
+                continue;
+            }
+            if (want.bodies) {
+                const bool hasFaces = std::any_of(shapes.faces.begin(), shapes.faces.end(), [](const PickPart& part) { return !part.points.empty(); });
+                if (whole || FitOfParts(hasFaces ? shapes.faces : shapes.edges, move, view, window, touching) == Fit::In) {
+                    result.push_back(BodyItem(bodyId));
+                }
+                continue;
+            }
+            const auto collect = [&](const std::vector<PickPart>& parts, bool isFace) {
+                for (std::size_t i = 0; i < parts.size(); ++i) {
+                    if (!parts[i].points.empty() && (whole || FitOfPart(parts[i], move, view, window, touching) == Fit::In)) {
+                        result.push_back(ItemOf(bodyId, entry, static_cast<int>(i), isFace));
+                    }
+                }
+            };
+            if (want.faces) {
+                collect(shapes.faces, true);
+            }
+            if (want.edges) {
+                collect(shapes.edges, false);
+            }
+        }
+        for (std::size_t i = 0; want.chosenAreas && i < areas.size(); ++i) {
+            if (areaFaces[i].IsNull()) {
+                continue;
+            }
+            const PickPart part = PartOfFace(areaFaces[i]);
+            if (!part.points.empty() && FitOfPart(part, nullptr, uncut, window, touching) == Fit::In) {
+                result.push_back(AreaItem(areas[i].sketchId, areas[i].index));
+            }
+        }
+        for (const auto& sketch : sketches) {
+            if (want.sketches && DrawnSketch(sketch.id) && FitOfParts(LinesOf(sketch), nullptr, uncut, window, touching) == Fit::In) {
+                result.push_back(SketchItem(sketch.id));
+            }
+        }
+        return result;
+    }
+
+    [[nodiscard]] gp_Pnt WorldAt(double x, double y, double z) const {
+        renderer->SetDisplayPoint(x, y, z);
+        renderer->DisplayToWorld();
+        std::array<double, 4> at{};
+        renderer->GetWorldPoint(at.data());
+        return gp_Pnt(at[0] / at[3], at[1] / at[3], at[2] / at[3]);
+    }
+
+    /// How far beside the lines of a sketch or an edge a point of the screen is, and how deep they are there.
+    [[nodiscard]] std::optional<select::Beside> BesidePart(const PickPart& part, const gp_Trsf* move, const select::View& view,
+                                                           double x, double y) {
+        scratch.clear();
+        for (const Point& p : part.points) {
+            scratch.push_back(view.See(Moved(p, move)));
+        }
+        std::optional<select::Beside> best;
+        for (std::size_t i = 0; i + 1 < scratch.size(); ++i) {
+            const auto beside = select::BesideLine(scratch[i], scratch[i + 1], view, x, y);
+            if (beside && (!best || beside->distance < best->distance)) {
+                best = beside;
+            }
+        }
+        return best;
+    }
+
+    [[nodiscard]] std::optional<select::Beside> BesideSketch(const SketchGeometry& sketch, const select::View& view, double x, double y) {
+        std::optional<select::Beside> best;
+        for (const PickPart& part : LinesOf(sketch)) {
+            const auto beside = BesidePart(part, nullptr, view, x, y);
+            if (beside && (!best || beside->distance < best->distance)) {
+                best = beside;
+            }
+        }
+        return best;
+    }
+
+    // How far beside a corner or a line a pick may land, in framebuffer pixels. They are small targets.
+    [[nodiscard]] double CornerReach() const { return 2.0 * pickRadius + 2.0; }
+    [[nodiscard]] double LineReach() const { return pickRadius + 1.0; }
+    [[nodiscard]] double SketchReach() const { return pickRadius + 2.0; }
+
+    /// Everything under a point of the screen. See ModelScene::ItemsUnder.
+    std::vector<SelectionInfo> Under(double x, double y, SelectionFilter wanted) {
+        const Wanted want = WantedBy(wanted, true);
+        renderer->ResetCameraClippingRange();
+        const select::View view = CurrentView();
+        select::View uncut = view;
+        uncut.cutCount = 0;
+        const gp_Pnt nearPoint = WorldAt(x, y, 0.0);
+        const gp_Pnt farPoint = WorldAt(x, y, 1.0);
+        const double reach = nearPoint.Distance(farPoint);
+        if (reach <= 0.0) {
+            return {};
+        }
+        const gp_Lin ray(nearPoint, gp_Dir(gp_Vec(nearPoint, farPoint)));
+        const auto place = [&ray](double distance) { return ToPoint(ray.Location().Translated(gp_Vec(ray.Direction()) * distance)); };
+        const auto isKept = [&](double distance) { return !IsCutAway(place(distance)); };
+        std::vector<select::Found> found;
+        for (const std::string& bodyId : ShownBodies()) {
+            BodyRenderEntry& entry = bodies.at(bodyId);
+            const gp_Trsf* move = ShiftOf(bodyId);
+            for (std::size_t i = 0; want.corners && i < entry.corners.size(); ++i) {
+                const select::Seen seen = view.See(Moved(entry.corners[i], move));
+                if (!view.Shows(seen)) {
+                    continue;
+                }
+                const select::ScreenPoint at = view.OnScreen(seen);
+                if (std::hypot(at.x - x, at.y - y) <= CornerReach()) {
+                    found.push_back({VertexItem(bodyId, static_cast<int>(i)), seen.depth, 0});
+                }
+            }
+            if (!want.faces && !want.edges && !want.bodies) {
+                continue;
+            }
+            const PickShapes& shapes = ShapesOf(entry);
+            for (std::size_t i = 0; want.edges && i < shapes.edges.size(); ++i) {
+                const auto beside = BesidePart(shapes.edges[i], move, view, x, y);
+                if (beside && beside->distance <= LineReach()) {
+                    found.push_back({ItemOf(bodyId, entry, static_cast<int>(i), false), beside->depth, 1});
+                }
+            }
+            if (!want.faces && !want.bodies) {
+                continue;
+            }
+            // A body that is drawn elsewhere meets the line where its own place would meet it moved back.
+            const gp_Lin own = move ? ray.Transformed(move->Inverted()) : ray;
+            double nearest = -1.0;
+            for (std::size_t i = 0; i < shapes.faces.size(); ++i) {
+                const double distance = NearestHit(shapes.faces[i], own, reach, isKept);
+                if (distance < 0.0) {
+                    continue;
+                }
+                nearest = nearest < 0.0 ? distance : std::min(nearest, distance);
+                if (want.faces) {
+                    found.push_back({ItemOf(bodyId, entry, static_cast<int>(i), true), view.See(place(distance)).depth, 3});
+                }
+            }
+            if (want.bodies && nearest >= 0.0) {
+                found.push_back({BodyItem(bodyId), view.See(place(nearest)).depth, 3});
+            }
+        }
+        for (std::size_t i = 0; want.chosenAreas && i < areas.size(); ++i) {
+            if (areaFaces[i].IsNull()) {
+                continue;
+            }
+            const double distance = NearestHit(PartOfFace(areaFaces[i]), ray, reach, [](double) { return true; });
+            if (distance >= 0.0) {
+                found.push_back({AreaItem(areas[i].sketchId, areas[i].index), view.See(place(distance)).depth, 3});
+            }
+        }
+        for (const auto& sketch : sketches) {
+            const auto beside = want.sketches && DrawnSketch(sketch.id) ? BesideSketch(sketch, uncut, x, y) : std::nullopt;
+            if (beside && beside->distance <= SketchReach()) {
+                found.push_back({SketchItem(sketch.id), beside->depth, 2});
+            }
+        }
+        // A face that is seen at an angle meets the line of sight a little nearer than its own edge
+        // beside that line. The edge still belongs in front of it, and so does a corner of an edge.
+        const auto isPartOf = [this](const select::Found& part, const select::Found& whole) {
+            if (part.item.bodyId != whole.item.bodyId) {
+                return false;
+            }
+            const TopoDS_Shape large = ShapeOf(whole.item);
+            const TopoDS_Shape small = ShapeOf(part.item);
+            for (TopExp_Explorer it(large, small.IsNull() ? TopAbs_SHAPE : small.ShapeType()); !small.IsNull() && it.More(); it.Next()) {
+                if (it.Current().IsSame(small)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        constexpr double kBeside = 0.05; // Of the distance to the eye
+        for (const int size : {1, 0}) {
+            for (auto& part : found) {
+                if (part.size != size) {
+                    continue;
+                }
+                double depth = part.depth;
+                for (const auto& whole : found) {
+                    const bool larger = whole.item.kind == SelectionKind::Face || (size == 0 && whole.item.kind == SelectionKind::Edge);
+                    if (larger && whole.depth < depth && part.depth - whole.depth <= kBeside * std::abs(whole.depth) && isPartOf(part, whole)) {
+                        depth = whole.depth;
+                    }
+                }
+                part.depth = depth;
+            }
+        }
+        select::SortByDepth(found);
+        std::vector<SelectionInfo> result;
+        for (auto& one : found) {
+            result.push_back(std::move(one.item));
+        }
+        return result;
+    }
+
+    /// True when a face hides something that is this deep at a point of the screen. `corner` is a
+    /// corner at that point, which its own faces do not hide.
+    bool IsBehindFace(double x, double y, double depth, const SelectionInfo* corner) {
+        if (SeesThrough()) {
+            return false;
+        }
+        const RayHit hit = PickFace(x, y);
+        if (!hit.any) {
+            return false;
+        }
+        if (corner && hit.item.kind == SelectionKind::Face && hit.item.bodyId == corner->bodyId) {
+            const TopoDS_Shape own = ShapeOf(*corner);
+            for (TopExp_Explorer it(ShapeOf(hit.item), TopAbs_VERTEX); it.More(); it.Next()) {
+                if (it.Current().IsSame(own)) {
+                    return false;
+                }
+            }
+        }
+        constexpr double kSlack = 0.002; // As for edges
+        return depth - hit.depth > kSlack * std::abs(hit.depth);
+    }
+
+    /// The corner point of a body that is nearest to a point of the screen and can be seen, or nothing.
+    SelectionInfo PickCorner(double x, double y) {
+        struct Candidate {
+            SelectionInfo item;
+            double beside = 0.0;
+            select::Seen seen;
+        };
+        const select::View view = CurrentView();
+        std::vector<Candidate> candidates;
+        for (const std::string& bodyId : ShownBodies()) {
+            const BodyRenderEntry& entry = bodies.at(bodyId);
+            const gp_Trsf* move = ShiftOf(bodyId);
+            for (std::size_t i = 0; i < entry.corners.size(); ++i) {
+                const select::Seen seen = view.See(Moved(entry.corners[i], move));
+                if (!view.Shows(seen)) {
+                    continue;
+                }
+                const select::ScreenPoint at = view.OnScreen(seen);
+                if (const double beside = std::hypot(at.x - x, at.y - y); beside <= CornerReach()) {
+                    candidates.push_back({VertexItem(bodyId, static_cast<int>(i)), beside, seen});
+                }
+            }
+        }
+        std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+            return a.beside != b.beside ? a.beside < b.beside : a.seen.depth < b.seen.depth;
+        });
+        for (const Candidate& candidate : candidates) {
+            const select::ScreenPoint at = view.OnScreen(candidate.seen);
+            if (!IsBehindFace(at.x, at.y, candidate.seen.depth, &candidate.item)) {
+                return candidate.item;
+            }
+        }
+        return {};
+    }
+
+    /// The sketch whose lines are nearest to a point of the screen and not behind a body, or nothing.
+    SelectionInfo PickSketch(double x, double y) {
+        select::View view = CurrentView();
+        view.cutCount = 0;
+        std::vector<std::pair<select::Beside, std::string>> candidates;
+        for (const auto& sketch : sketches) {
+            const auto beside = DrawnSketch(sketch.id) ? BesideSketch(sketch, view, x, y) : std::nullopt;
+            if (beside && beside->distance <= SketchReach()) {
+                candidates.emplace_back(*beside, sketch.id);
+            }
+        }
+        std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) { return a.first.distance < b.first.distance; });
+        for (const auto& [beside, id] : candidates) {
+            if (bodies.empty() || !IsBehindFace(x, y, beside.depth, nullptr)) {
+                return SketchItem(id);
+            }
+        }
+        return {};
+    }
+
     /// What a line of sight meets first behind the section plane.
     struct RayHit {
         SelectionInfo item; // Nothing for a cut surface
@@ -772,34 +2022,9 @@ struct ModelScene::Impl {
         gp_Pnt point;
     };
 
-    RayHit CastRay(double x, double y, bool onlyMeshes) const {
-        const auto toWorld = [&](double z) {
-            renderer->SetDisplayPoint(x, y, z);
-            renderer->DisplayToWorld();
-            std::array<double, 4> at{};
-            renderer->GetWorldPoint(at.data());
-            return gp_Pnt(at[0] / at[3], at[1] / at[3], at[2] / at[3]);
-        };
-        const gp_Pnt nearPoint = toWorld(0.0);
-        const gp_Pnt farPoint = toWorld(1.0);
-        const double reach = nearPoint.Distance(farPoint);
+    /// What a part of a line of sight meets first. It may start on a cut surface.
+    RayHit CastRay(const gp_Lin& ray, double from, double to, bool isCut, bool onlyMeshes) const {
         RayHit best;
-        if (reach <= 0.0) {
-            return best;
-        }
-        const gp_Lin ray(nearPoint, gp_Dir(gp_Vec(nearPoint, farPoint)));
-        const auto side = [this](const gp_Pnt& p) {
-            return section ? cutPlane->EvaluateFunction(p.X(), p.Y(), p.Z()) : 1.0;
-        };
-        // Where the line enters the part of the space that is not cut away, and where it leaves it.
-        const double nearSide = side(nearPoint);
-        const double farSide = side(farPoint);
-        if (nearSide < 0.0 && farSide < 0.0) {
-            return best;
-        }
-        const double crossing = nearSide == farSide ? 0.0 : reach * nearSide / (nearSide - farSide);
-        const double from = nearSide < 0.0 ? crossing : 0.0;
-        const double to = farSide < 0.0 ? crossing : reach;
         double nearest = to;
         const auto place = [&ray](double distance) { return ray.Location().Translated(gp_Vec(ray.Direction()) * distance); };
         for (const auto& [bodyId, entry] : bodies) {
@@ -813,7 +2038,7 @@ struct ModelScene::Impl {
             }
             if (entry.isMesh) {
                 const MeshHit hit = CastRayAtMesh(entry.occtShape, ray.Transformed(back), from, nearest);
-                if (nearSide < 0.0 && entry.cutActor && hit.startsInside) {
+                if (isCut && entry.cutActor && hit.startsInside) {
                     best = {};
                     best.any = true;
                     nearest = from;
@@ -829,7 +2054,7 @@ struct ModelScene::Impl {
             if (onlyMeshes) {
                 continue;
             }
-            if (nearSide < 0.0 && entry.cutActor) {
+            if (isCut && entry.cutActor) {
                 const BRepClass3d_SolidClassifier where(entry.occtShape, place(from).Transformed(back), 1.0e-7);
                 if (where.State() == TopAbs_IN) {
                     best = {};
@@ -852,12 +2077,37 @@ struct ModelScene::Impl {
                 best.item = ItemOf(bodyId, entry, index, true);
             }
         }
+        best.point = place(nearest);
+        return best;
+    }
+
+    RayHit CastRay(double x, double y, bool onlyMeshes) const {
+        const auto toWorld = [&](double z) {
+            renderer->SetDisplayPoint(x, y, z);
+            renderer->DisplayToWorld();
+            std::array<double, 4> at{};
+            renderer->GetWorldPoint(at.data());
+            return gp_Pnt(at[0] / at[3], at[1] / at[3], at[2] / at[3]);
+        };
+        const gp_Pnt nearPoint = toWorld(0.0);
+        const gp_Pnt farPoint = toWorld(1.0);
+        const double reach = nearPoint.Distance(farPoint);
+        RayHit best;
+        if (reach <= 0.0) {
+            return best;
+        }
+        const gp_Lin ray(nearPoint, gp_Dir(gp_Vec(nearPoint, farPoint)));
+        for (const auto& [from, to] : KeptParts(nearPoint, farPoint)) {
+            best = CastRay(ray, from, to, from > 0.0, onlyMeshes);
+            if (best.any) {
+                break;
+            }
+        }
         std::array<double, 3> eye{};
         std::array<double, 3> forward{};
         renderer->GetActiveCamera()->GetPosition(eye.data());
         renderer->GetActiveCamera()->GetDirectionOfProjection(forward.data());
-        const gp_Pnt hit = place(nearest);
-        best.point = hit;
+        const gp_Pnt& hit = best.point;
         best.depth = (hit.X() - eye[0]) * forward[0] + (hit.Y() - eye[1]) * forward[1] + (hit.Z() - eye[2]) * forward[2];
         return best;
     }
@@ -938,7 +2188,7 @@ struct ModelScene::Impl {
 
     /// True for an edge that was just picked but lies behind the face under the same point.
     bool IsCovered(const SelectionInfo& edge, double x, double y) {
-        if (displayMode == DisplayMode::Wireframe) {
+        if (SeesThrough()) {
             return false;
         }
         const double edgeDepth = PickedDepth();
@@ -1023,13 +2273,27 @@ std::vector<drawing::ModelAnnotation> CaptureAnnotations(const document::IComman
     return mbd::Shown(set.value, mbd::PartFeatures(session));
 }
 
+SelectionInfo AreaItem(const std::string& sketchId, int index) {
+    return {SelectionKind::Area, sketchId, std::to_string(index), index, sketchId};
+}
+
+SelectionInfo VertexItem(const std::string& bodyId, int index) {
+    const std::string name = "vertex/" + std::to_string(index);
+    return {SelectionKind::Vertex, bodyId, name, index, name};
+}
+
+SelectionInfo SketchItem(const std::string& sketchId) {
+    return {SelectionKind::Sketch, sketchId, {}, -1, sketchId};
+}
+
 std::vector<SelectionInfo> Toggled(std::vector<SelectionInfo> items, const SelectionInfo& item) {
     if (const auto it = std::find(items.begin(), items.end(), item); it != items.end()) {
         items.erase(it);
         return items;
     }
     std::erase_if(items, [&](const auto& other) {
-        return other.kind != item.kind || (item.kind != SelectionKind::Body && other.bodyId != item.bodyId);
+        const bool anyBody = item.kind == SelectionKind::Body || item.kind == SelectionKind::Sketch;
+        return other.kind != item.kind || (!anyBody && other.bodyId != item.bodyId);
     });
     items.push_back(item);
     return items;
@@ -1089,6 +2353,12 @@ ModelScene::ModelScene(vtkRenderer* renderer)
     impl_->renderer = renderer;
     impl_->annotations = std::make_unique<AnnotationLayer>(renderer);
     impl_->datums = std::make_unique<DatumLayer>(renderer);
+    impl_->bodyLines = std::make_unique<LineLayer>(renderer);
+    impl_->ground = std::make_unique<GroundLayer>(renderer);
+    impl_->handle = std::make_unique<SectionHandle>(renderer);
+    impl_->maps = std::make_unique<ShadowMaps>(renderer);
+    impl_->beforeRender = renderer->AddObserver(vtkCommand::StartEvent, impl_.get(), &Impl::BeforeRender);
+    impl_->handles = std::make_unique<HandleLayer>(renderer);
     impl_->shapePicker = vtkSmartPointer<IVtkTools_ShapePicker>::New();
     impl_->shapePicker->SetRenderer(renderer);
     impl_->shapePicker->SetPixelTolerance(4);
@@ -1097,7 +2367,9 @@ ModelScene::ModelScene(vtkRenderer* renderer)
     impl_->AddLineActors();
 }
 
-ModelScene::~ModelScene() = default;
+ModelScene::~ModelScene() {
+    impl_->renderer->RemoveObserver(impl_->beforeRender);
+}
 
 SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     ClearPreview();
@@ -1142,6 +2414,8 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
         ++result.rebuilt;
     }
 
+    impl_->layersChanged = true;
+    impl_->UpdateHidden();
     impl_->UpdateGrid();
     impl_->UpdateDatumReach();
     if (!impl_->hasCamera && !impl_->bodies.empty()) {
@@ -1161,21 +2435,40 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     result.selectionChanged = impl_->items != selectedBefore;
     SetBodyShifts({}); // Also places the new actors of an exploded view.
     impl_->UpdateHighlightForSelection();
+    if (!impl_->framePlaces.empty()) {
+        impl_->DrawFrames(impl_->frames, impl_->framePlaces); // As long as the model needs it
+    }
     return result;
 }
 
-void ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
+bool ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
     if (impl_->sketches == sketches) {
-        return;
+        return false;
     }
     impl_->sketches = sketches;
     impl_->DrawSketches();
+    return impl_->DropLostSketches();
+}
+
+void ModelScene::SetAreas(const std::vector<AreaGeometry>& areas) {
+    if (areas.empty() && impl_->areas.empty()) {
+        return;
+    }
+    impl_->areas = areas;
+    impl_->DrawAreas();
+    impl_->UpdateHighlightForSelection();
+}
+
+HandleLayer& ModelScene::Handles() noexcept {
+    return *impl_->handles;
 }
 
 void ModelScene::SetOpenSketch(const std::string& id) {
     if (impl_->openSketch != id) {
         impl_->openSketch = id;
         impl_->DrawSketches();
+        impl_->UpdateHighlightForSelection(); // An open sketch has no outline.
+        impl_->UpdateHover();
     }
 }
 
@@ -1195,7 +2488,7 @@ int ModelScene::PickAnnotation(double x, double y) {
     }
     const auto at = impl_->annotations->OnPlane(hit.id, x, y);
     const auto body = impl_->CastRay(x, y, false);
-    if (!at || !body.any || impl_->displayMode == DisplayMode::Wireframe) {
+    if (!at || !body.any || impl_->SeesThrough()) {
         return hit.id;
     }
     std::array<double, 3> eye{};
@@ -1223,6 +2516,10 @@ void ModelScene::SetDatumsVisible(bool on) {
     impl_->ShowDatumLayer();
 }
 
+bool ModelScene::DatumsVisible() const noexcept {
+    return impl_->datumsVisible;
+}
+
 void ModelScene::SelectDatum(const std::string& id) {
     impl_->datums->Select(id);
 }
@@ -1240,7 +2537,7 @@ bool ModelScene::IsDatumDrawn(const std::string& id) const {
 }
 
 std::string ModelScene::PickDatum(double x, double y, const SelectionInfo& item) {
-    if (item.kind == SelectionKind::Edge) {
+    if (item.kind == SelectionKind::Edge || item.kind == SelectionKind::Vertex || item.kind == SelectionKind::Sketch) {
         return {}; // An axis often runs along one.
     }
     const auto hit = impl_->datums->Pick(x, y, 2.0 * impl_->pickRadius);
@@ -1260,24 +2557,104 @@ std::optional<kernel::Vec3> ModelScene::OnAnnotationPlane(int id, double x, doub
 }
 
 void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
+    using kernel::BooleanOp;
     impl_->ClearPreview();
-    for (const auto& body : preview.bodies) {
-        const TopoDS_Shape shape = CopyForDisplay(body.shape);
+    const auto add = [this](const kernel::Shape& source, const std::string& id) -> BodyRenderEntry* {
+        const TopoDS_Shape shape = CopyForDisplay(source);
         if (shape.IsNull()) {
-            continue;
+            return nullptr;
         }
-        impl_->MakeGhost(body.id);
-        auto entry = impl_->BuildEntry({body.id, body.shape, {}, {}, {}}, shape);
+        auto entry = impl_->BuildEntry({id, source, {}, {}, {}}, shape);
         entry.shadedActor->PickableOff();
         entry.edgeActor->PickableOff();
         entry.edgeActor->GetProperty()->SetColor(0.02, 0.45, 0.72);
         impl_->preview.push_back(std::move(entry));
+        return &impl_->preview.back();
+    };
+    for (const auto& body : preview.bodies) {
+        const bool isNew = !impl_->bodies.contains(body.id);
+        impl_->MakeGhost(body.id);
+        if (auto* entry = add(body.shape, body.id); entry && isNew) {
+            entry->tint = {0.93, 0.82, 0.52};
+            entry->shadedActor->GetProperty()->SetColor(entry->tint->data());
+        }
+    }
+    for (const auto& change : preview.changes) {
+        auto* entry = add(change.shape, {});
+        if (!entry) {
+            continue;
+        }
+        const std::array<double, 3> color = change.op == BooleanOp::Fuse  ? std::array{0.20, 0.72, 0.30}
+                                            : change.op == BooleanOp::Cut ? std::array{0.88, 0.20, 0.16}
+                                                                          : std::array{0.16, 0.42, 0.90};
+        // Over the result, whose faces often lie in the same place
+        entry->shadedMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-1.0, -1.0);
+        entry->isChange = true;
+        ShadeFaces(entry->shadedActor, FaceLook::Plain);
+        entry->shadedActor->SetDrawn(true); // In a wireframe too
+        entry->edgeActor->VisibilityOn();
+        vtkProperty* look = entry->shadedActor->GetProperty();
+        look->SetRepresentationToSurface();
+        look->SetInterpolationToGouraud();
+        look->SetColor(color[0], color[1], color[2]);
+        look->SetAmbient(0.35);
+        look->SetDiffuse(0.65);
+        look->SetOpacity(0.45);
+        entry->edgeActor->GetProperty()->SetColor(0.7 * color[0], 0.7 * color[1], 0.7 * color[2]);
+        if (change.op == BooleanOp::Cut) {
+            // In front of the body, which would hide most of it
+            for (auto* mapper : {entry->shadedActor->GetMapper(), entry->edgeActor->GetMapper()}) {
+                mapper->SetResolveCoincidentTopologyToPolygonOffset();
+                mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(0.0, -33000.0);
+                mapper->SetRelativeCoincidentTopologyLineOffsetParameters(0.0, -33000.0);
+            }
+        }
     }
     for (const auto& id : preview.removedBodyIds) {
         impl_->MakeGhost(id);
     }
+    if (preview.jointOrigin) {
+        impl_->DrawFrames(impl_->previewFrame, {*preview.jointOrigin});
+    }
+    if (preview.place) {
+        using document::DatumKind;
+        using document::FeatureType;
+        const auto kind = preview.type == FeatureType::WorkPlane  ? DatumKind::Plane
+                          : preview.type == FeatureType::WorkAxis ? DatumKind::Axis
+                                                                  : DatumKind::Point;
+        impl_->datums->SetPreview(document::Datum{"preview", {}, kind, *preview.place, true});
+    }
+    impl_->layersChanged = true;
+    impl_->UpdateHighlightForSelection();
     if (!impl_->hasCamera && !impl_->preview.empty()) {
         SetStandardView(StandardView::Isometric); // The first body of the document
+    }
+}
+
+void ModelScene::SetFrames(const std::vector<kernel::Plane3>& frames) {
+    impl_->framePlaces = frames;
+    impl_->DrawFrames(impl_->frames, frames);
+}
+
+void ModelScene::SetSurroundings(const std::vector<kernel::Shape>& shapes) {
+    for (auto& entry : impl_->surroundings) {
+        impl_->renderer->RemoveActor(entry.shadedActor);
+        impl_->renderer->RemoveActor(entry.edgeActor);
+        impl_->RemoveCut(entry);
+    }
+    impl_->surroundings.clear();
+    for (const auto& shape : shapes) {
+        const TopoDS_Shape occt = CopyForDisplay(shape);
+        if (occt.IsNull()) {
+            continue;
+        }
+        auto entry = impl_->BuildEntry({{}, shape, {}, {}, {}}, occt);
+        entry.shadedActor->PickableOff();
+        entry.edgeActor->PickableOff();
+        entry.shadedActor->GetProperty()->SetColor(0.72, 0.76, 0.82);
+        entry.shadedActor->GetProperty()->SetOpacity(0.22);
+        entry.edgeActor->GetProperty()->SetOpacity(0.35);
+        impl_->surroundings.push_back(std::move(entry));
     }
 }
 
@@ -1286,11 +2663,16 @@ void ModelScene::ClearPreview() {
 }
 
 void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
-    impl_->hidden = {bodyIds.begin(), bodyIds.end()};
-    for (auto& [id, entry] : impl_->bodies) {
-        impl_->ApplyDisplayMode(id, entry);
-    }
+    impl_->askedToHide = {bodyIds.begin(), bodyIds.end()};
+    impl_->UpdateHidden();
+    impl_->layersChanged = true;
     impl_->UpdateHighlightForSelection();
+}
+
+std::vector<std::string> ModelScene::HiddenBodies() const {
+    std::vector<std::string> ids(impl_->askedToHide.begin(), impl_->askedToHide.end());
+    std::sort(ids.begin(), ids.end());
+    return ids;
 }
 
 void ModelScene::SetReplacedBody(const std::string& bodyId) {
@@ -1298,14 +2680,16 @@ void ModelScene::SetReplacedBody(const std::string& bodyId) {
         return;
     }
     impl_->replaced = bodyId;
+    impl_->layersChanged = true;
     for (auto& [id, entry] : impl_->bodies) {
         entry.edgeActor->GetProperty()->SetOpacity(1.0);
         impl_->ApplyDisplayMode(id, entry);
     }
 }
 
-void ModelScene::SetExplodedView(const std::vector<BodyShift>& shifts) {
+void ModelScene::SetExplodedView(const std::vector<BodyShift>& shifts, bool trails) {
     impl_->exploded = shifts;
+    impl_->showsTrails = trails;
     SetBodyShifts({});
 }
 
@@ -1313,7 +2697,7 @@ void ModelScene::SetBodyShifts(const std::vector<BodyShift>& wanted) {
     const auto& shifts = wanted.empty() ? impl_->exploded : wanted;
     const auto place = [this](const std::string& id, vtkMatrix4x4* matrix) {
         if (const auto it = impl_->bodies.find(id); it != impl_->bodies.end()) {
-            for (vtkActor* actor : {it->second.shadedActor.Get(), it->second.edgeActor.Get(), it->second.cutActor.Get()}) {
+            for (vtkActor* actor : std::initializer_list<vtkActor*>{it->second.shadedActor.Get(), it->second.edgeActor.Get(), it->second.cutActor.Get(), it->second.cutBorder.Get()}) {
                 if (actor) {
                     actor->SetUserMatrix(matrix);
                 }
@@ -1323,6 +2707,7 @@ void ModelScene::SetBodyShifts(const std::vector<BodyShift>& wanted) {
     if (shifts.empty() && impl_->shifted.empty()) {
         return;
     }
+    impl_->layersChanged = true;
     for (const auto& [id, motion] : impl_->shifted) {
         place(id, nullptr);
     }
@@ -1346,7 +2731,7 @@ void ModelScene::SetBodyShifts(const std::vector<BodyShift>& wanted) {
     std::vector<std::vector<kernel::Vec3>> trails;
     for (const auto& shift : impl_->exploded) {
         const auto body = impl_->bodies.find(shift.bodyId);
-        if (body == impl_->bodies.end() || impl_->IsHidden(shift.bodyId)) {
+        if (!impl_->showsTrails || body == impl_->bodies.end() || impl_->IsHidden(shift.bodyId)) {
             continue;
         }
         const auto* box = body->second.shadedActor->GetMapper()->GetBounds(); // Not moved
@@ -1414,25 +2799,106 @@ SceneStyle ModelScene::Style() const noexcept {
 }
 
 void ModelScene::SetSection(const std::optional<kernel::Plane3>& plane) {
-    impl_->section = plane;
-    if (plane) {
-        const auto& [o, n, x] = *plane;
-        impl_->cutPlane->SetOrigin(o.x, o.y, o.z);
-        impl_->cutPlane->SetNormal(-n.x, -n.y, -n.z);
+    SetSectionView(plane ? std::optional(SectionView{SectionView::Kind::Half, *plane}) : std::nullopt);
+}
+
+void ModelScene::SetSectionView(const std::optional<SectionView>& view) {
+    impl_->section = view;
+    impl_->firstPlane = view ? std::optional(view->first) : std::nullopt;
+    const auto place = [](vtkPlane* to, const kernel::Plane3& from) {
+        to->SetOrigin(from.origin.x, from.origin.y, from.origin.z);
+        to->SetNormal(-from.normal.x, -from.normal.y, -from.normal.z);
+    };
+    if (view) {
+        place(impl_->cutPlanes[0], view->first);
+    }
+    if (view && view->HasTwoPlanes()) {
+        place(impl_->cutPlanes[1], *view->second);
     }
     for (auto& [id, entry] : impl_->bodies) {
         impl_->CutBody(entry);
+        impl_->ApplyDisplayMode(id, entry);
     }
-    for (auto& entry : impl_->preview) {
-        impl_->CutBody(entry);
+    for (auto* others : {&impl_->preview, &impl_->surroundings}) {
+        for (auto& entry : *others) {
+            impl_->CutBody(entry);
+        }
     }
-    CutActor(impl_->highlightActor, plane ? impl_->cutPlane.Get() : nullptr);
-    CutActor(impl_->hoverActor, plane ? impl_->cutPlane.Get() : nullptr);
-    impl_->annotations->SetCut(plane ? impl_->cutPlane.Get() : nullptr);
+    const Cut cut = impl_->CurrentCut();
+    CutActor(impl_->highlightActor, cut);
+    CutActor(impl_->hoverActor, cut);
+    impl_->annotations->SetCut(cut);
+    if (impl_->shifted.empty()) {
+        return;
+    }
+    for (auto& [id, entry] : impl_->bodies) {
+        if (entry.cutActor) {
+            entry.cutActor->SetUserMatrix(entry.shadedActor->GetUserMatrix());
+            entry.cutBorder->SetUserMatrix(entry.shadedActor->GetUserMatrix());
+        }
+    }
+}
+
+const std::optional<SectionView>& ModelScene::CurrentSectionView() const noexcept {
+    return impl_->section;
 }
 
 const std::optional<kernel::Plane3>& ModelScene::Section() const noexcept {
-    return impl_->section;
+    return impl_->firstPlane;
+}
+
+void ModelScene::SetSectionHandle(const std::optional<kernel::Plane3>& plane, bool turns) {
+    const auto box = impl_->ModelBox();
+    if (!plane || !box) {
+        impl_->handle->Set(std::nullopt, turns, 0.0);
+        return;
+    }
+    // The handle belongs in the middle of the model, wherever the plane has its origin.
+    const auto& b = *box;
+    const kernel::Vec3 middle{0.5 * (b[0] + b[1]), 0.5 * (b[2] + b[3]), 0.5 * (b[4] + b[5])};
+    kernel::Plane3 placed = *plane;
+    const auto& [o, n, x] = *plane;
+    const double away = (middle.x - o.x) * n.x + (middle.y - o.y) * n.y + (middle.z - o.z) * n.z;
+    placed.origin = {middle.x - away * n.x, middle.y - away * n.y, middle.z - away * n.z};
+    impl_->handle->Set(placed, turns, 1.1 * std::hypot(b[1] - b[0], b[3] - b[2], b[5] - b[4]));
+}
+
+SectionGrip ModelScene::PickSectionHandle(double x, double y) const {
+    return impl_->handle->Pick(x, y, 4.0 * impl_->pickRadius);
+}
+
+bool ModelScene::SetSectionHandleHover(SectionGrip grip) {
+    return impl_->handle->SetHover(grip);
+}
+
+std::optional<double> ModelScene::SectionDrag(const kernel::Plane3& start, SectionGrip grip, const std::array<double, 2>& from,
+                                              const std::array<double, 2>& to) const {
+    return DragOfSection(impl_->renderer, start, grip, from, to);
+}
+
+bool ModelScene::SetObjectVisibility(const ObjectVisibility& kinds) {
+    impl_->kinds = kinds;
+    impl_->UpdateHidden();
+    impl_->layersChanged = true;
+    impl_->DrawSketches();
+    impl_->datums->SetKinds(kinds);
+    impl_->annotations->SetShown(kinds.annotations, kinds.welds);
+    const bool lost = impl_->DropLostSketches();
+    impl_->UpdateHighlightForSelection();
+    return lost;
+}
+
+const ObjectVisibility& ModelScene::CurrentObjectVisibility() const noexcept {
+    return impl_->kinds;
+}
+
+void ModelScene::SetGroundAndShadows(const GroundAndShadows& wanted) {
+    impl_->shadows = wanted;
+    impl_->ground->Set(wanted);
+}
+
+const GroundAndShadows& ModelScene::CurrentGroundAndShadows() const noexcept {
+    return impl_->shadows;
 }
 
 double ModelScene::CutArea(const std::string& bodyId) const {
@@ -1460,23 +2926,60 @@ SelectionInfo ModelScene::Pick(double x, double y) {
 }
 
 SelectionInfo ModelScene::Pick(double x, double y, SelectionFilter filter) {
-    if (impl_->bodies.empty()) {
-        return {};
+    if (filter == SelectionFilter::Areas || filter == SelectionFilter::AreasAndFaces) {
+        const auto [area, away] = impl_->PickArea(x, y);
+        if (area.kind != SelectionKind::None || filter == SelectionFilter::Areas) {
+            return area;
+        }
+        filter = SelectionFilter::Faces;
     }
     impl_->shapePicker->SetRenderer(impl_->renderer);
+    const bool everything = filter == SelectionFilter::Everything;
+    if (filter == SelectionFilter::Sketches) {
+        return impl_->PickSketch(x, y);
+    }
+    // The smaller target wins: a corner over the edges that end in it.
+    if (everything || filter == SelectionFilter::Vertices) {
+        const SelectionInfo corner = impl_->PickCorner(x, y);
+        if (corner.kind != SelectionKind::None || !everything) {
+            return corner;
+        }
+    }
     // An edge wins over the faces beside it, because it is the smaller target.
-    if (filter == SelectionFilter::FacesAndEdges || filter == SelectionFilter::Edges) {
+    if (!impl_->bodies.empty() && (everything || filter == SelectionFilter::FacesAndEdges || filter == SelectionFilter::Edges)) {
         const SelectionInfo edge = impl_->PickKind(x, y, false);
         const bool seen = edge.kind != SelectionKind::None && !impl_->IsCovered(edge, x, y);
         if (seen || filter == SelectionFilter::Edges) {
             return seen ? edge : SelectionInfo{};
         }
     }
+    if (everything) {
+        if (const SelectionInfo sketch = impl_->PickSketch(x, y); sketch.kind != SelectionKind::None) {
+            return sketch;
+        }
+    }
+    if (impl_->bodies.empty()) {
+        return {};
+    }
     SelectionInfo face = impl_->PickFace(x, y).item;
     if (filter == SelectionFilter::Bodies && face.kind != SelectionKind::None) {
         return {SelectionKind::Body, face.bodyId, {}, -1, face.bodyId};
     }
     return face;
+}
+
+std::vector<SelectionInfo> ModelScene::ItemsUnder(double x, double y, SelectionFilter filter) {
+    return impl_->Under(x, y, filter);
+}
+
+std::vector<SelectionInfo> ModelScene::ItemsInWindow(double x0, double y0, double x1, double y1, bool touching,
+                                                     SelectionFilter filter) {
+    return impl_->InWindow({std::min(x0, x1), std::min(y0, y1), std::max(x0, x1), std::max(y0, y1)}, touching, filter);
+}
+
+std::optional<kernel::Vec3> ModelScene::VertexPoint(const SelectionInfo& item) const {
+    const auto at = impl_->CornerPoint(item);
+    return at ? std::optional(kernel::Vec3{(*at)[0], (*at)[1], (*at)[2]}) : std::nullopt;
 }
 
 void ModelScene::SetSelection(const SelectionInfo& selection) {
@@ -1516,14 +3019,45 @@ bool ModelScene::SetHover(const SelectionInfo& item) {
     return true;
 }
 
+const SelectionInfo& ModelScene::Hover() const noexcept {
+    return impl_->hover;
+}
+
 const SelectionInfo& ModelScene::Selection() const noexcept {
     return impl_->selection;
 }
 
 void ModelScene::SetDisplayMode(DisplayMode mode) {
+    if (impl_->displayMode == mode) {
+        return;
+    }
     impl_->displayMode = mode;
     for (auto& [id, entry] : impl_->bodies) {
+        impl_->ApplyCurrentAppearance(id, entry);
         impl_->ApplyDisplayMode(id, entry);
+    }
+    for (auto& entry : impl_->preview) {
+        if (entry.isChange) {
+            continue;
+        }
+        impl_->ApplyCurrentAppearance({}, entry);
+        if (entry.tint) {
+            entry.shadedActor->GetProperty()->SetColor(entry.tint->data());
+        }
+        impl_->ApplyDisplayMode({}, entry);
+    }
+    const auto ghosts = std::exchange(impl_->ghosts, {});
+    for (const auto& id : ghosts) {
+        impl_->MakeGhost(id);
+    }
+    impl_->layersChanged = true;
+    const bool onPaper = PartsOf(mode).paper;
+    if (onPaper && !impl_->paper) {
+        impl_->paper = MakePaper();
+    }
+    if (impl_->paper) {
+        impl_->renderer->SetBackgroundTexture(onPaper ? impl_->paper.Get() : nullptr);
+        impl_->renderer->SetTexturedBackground(onPaper);
     }
 }
 
@@ -1810,6 +3344,7 @@ void ModelScene::SetStandIn(const std::optional<StandIn>& standIn) {
             line.actor->VisibilityOff();
         }
     }
+    own.layersChanged = true;
     own.DrawSketches();
     SetAnnotations(std::vector<drawing::ModelAnnotation>(own.annotated));
     SetHover({});

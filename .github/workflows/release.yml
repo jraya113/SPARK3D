@@ -70,6 +70,16 @@ jobs:
             exit 1
           fi
 
+      # Every version, review builds included, gets a manual that was updated for it.
+      - name: Check that the manual is for this version
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if ! grep -qF "This manual is for SPARK3D $TAG." ui/help/manual/manual.md; then
+            echo "::error::ui/help/manual/manual.md is for another version. Update it for $TAG first"
+            exit 1
+          fi
+
   build:
     name: Build
     needs: tag

@@ -117,6 +117,16 @@ jobs:
           find "$VCPKG_ROOT/buildtrees" -maxdepth 2 -name '*-err.log' -size +0 -newer vcpkg.json -print -exec tail -n 60 {} \;
           find "$VCPKG_ROOT/buildtrees" -maxdepth 2 -name 'install-*-out.log' -exec grep -hE -A12 'error:|FAILED:' {} \; | head -n 200
 
+      # Without these, each run asks Maven for every file, and Maven refuses when many runs do so at once.
+      - name: Restore what Gradle downloads
+        id: gradle
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('tools-manifest.json') }}
+
       - name: Build the app
         env:
           TAG: ${{ inputs.tag }}
@@ -130,6 +140,16 @@ jobs:
           cmake --preset android-arm64-release -DSPARK3D_REVIEW_NUMBER="$review"
           cmake --build "$BUILD_DIR" --target spark3d_app -- -k 0
           cmake --build "$BUILD_DIR" --target spark3d_app_make_apk
+
+      - name: Save what Gradle downloads
+        if: github.ref == 'refs/heads/main' && steps.gradle.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle.outputs.cache-primary-key }}
 
       # Android only installs signed apps, and only updates an app signed with the same key. The key
       # is a PKCS12 file kept in the repository's secrets. Without it, a test key made here is used:

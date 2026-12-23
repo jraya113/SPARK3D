@@ -47,12 +47,13 @@ struct FeatureOutcome {
     bool onlyMoved = false; // The same faces and edges in the same order, at another place
     /// Where the faces and edges of the target body went. Empty when that is not known.
     std::optional<kernel::TopologyHistory> history;
-    std::optional<kernel::Plane3> plane; // Where a sketch lies
+    std::optional<kernel::Plane3> plane; // Where a sketch or a work feature lies
     /// The new target body of a feature that also makes another body, which is then `shape`.
     kernel::Shape changedTarget{};
     /// What the feature did, when it knows that better than a comparison of the bodies would.
     std::vector<ToolStep> steps{};
     /// Copies of the target body, which stays as it is. Their faces and edges have the same order.
+    /// Null for a copy that is left out.
     std::vector<kernel::Shape> copies{};
     /// IDs for the faces and edges of a new body, by index. They follow the ID of the body.
     const std::vector<std::string>* faceIds = nullptr;
@@ -62,9 +63,6 @@ struct FeatureOutcome {
     /// The bends of the target body that lie flat from now on, or null in it for none.
     std::optional<sheetmetal::OpenBendsPtr> openBends{};
 };
-
-/// The axis that the "axisLine" parameter names: an axis or a line of the sketch.
-[[nodiscard]] kernel::Result<kernel::Axis3> SketchAxis(const FeatureNode& f, const FeatureNode& sketch);
 
 /// True for the features evaluated here rather than in DocumentSession itself.
 [[nodiscard]] bool IsShapeOperation(FeatureType type);

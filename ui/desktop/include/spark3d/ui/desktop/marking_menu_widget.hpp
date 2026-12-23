@@ -32,6 +32,16 @@ public:
         shell::WorkbenchContext workbench,
         const QString& repeatLabel = {});
 
+    /// A command of the menu, for one that does not come from the registry. Without a command, its
+    /// place stays empty.
+    struct Entry {
+        QString command;
+        QString label;
+        QString icon;
+    };
+    /// Opens the menu with these commands around the pointer and in the list.
+    void ShowEntries(const QPoint& globalPos, const std::array<Entry, 8>& around, const std::vector<Entry>& list);
+
     /// Returns currently highlighted sector [0..7], or -1 inside the dead-zone center.
     [[nodiscard]] int ActiveSector() const noexcept { return activeSector_; }
     [[nodiscard]] const std::array<std::string, 8>& SectorCommandIds() const noexcept {
@@ -55,6 +65,7 @@ private:
         QString command;
         QString label;
     };
+    void Open(const QPoint& globalPos);
     void UpdateActive(const QPoint& localPos);
     [[nodiscard]] QRectF SectorBox(int sector) const;
     [[nodiscard]] QRectF ListBox(int item) const;
@@ -63,6 +74,8 @@ private:
     std::array<QString, 8> sectorLabels_{};
     std::array<QIcon, 8> sectorIcons_{};
     std::vector<ListItem> list_;
+    int centerY_ = 0;
+    double listTop_ = 0.0; // Below the commands, or above them near the bottom of the screen
     int activeSector_ = -1;
     int activeItem_ = -1;
     bool opening_ = false; // The click that opened the menu is still held down.

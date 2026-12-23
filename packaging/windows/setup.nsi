@@ -91,6 +91,7 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-only"
     !define /redef HELPER_TEXT "SPARK3D is still calculating. Wait until it is done and choose Retry."
     !insertmacro WaitForProgram "${FOLDER}" "spark3d-circuit.exe" MB_RETRYCANCEL "${HELPER_TEXT}" IDCANCEL IDRETRY
     !insertmacro WaitForProgram "${FOLDER}" "spark3d-aerodynamics.exe" MB_RETRYCANCEL "${HELPER_TEXT}" IDCANCEL IDRETRY
+    !insertmacro WaitForProgram "${FOLDER}" "spark3d-dwg.exe" MB_RETRYCANCEL "${HELPER_TEXT}" IDCANCEL IDRETRY
     ; It goes on for a while after SPARK3D is closed, or all the time when other computers use it.
     !insertmacro WaitForProgram "${FOLDER}" "spark3d-pdm-server.exe" MB_YESNO \
         "The server of a SPARK3D vault is running on this computer. Stop it now?$\r$\n$\r$\nThe files in the vault stay. If other computers use this vault, they lose the connection until the server is started again." IDNO IDYES
@@ -134,12 +135,16 @@ Section "SPARK3D" SectionProgram
 
     CreateShortCut "$SMPROGRAMS\SPARK3D.lnk" "$INSTDIR\SPARK3D.exe"
 
-    ; A double-click on a SPARK3D document opens it.
-    WriteRegStr HKCU "${CLASSES}\SPARK3D.Document" "" "SPARK3D Document"
-    WriteRegStr HKCU "${CLASSES}\SPARK3D.Document\DefaultIcon" "" "$INSTDIR\SPARK3D.exe,0"
-    WriteRegStr HKCU "${CLASSES}\SPARK3D.Document\shell\open\command" "" '"$INSTDIR\SPARK3D.exe" "%1"'
-    WriteRegStr HKCU "${CLASSES}\.spark3d" "" "SPARK3D.Document"
-    WriteRegStr HKCU "${CLASSES}\.spark3d\OpenWithProgids" "SPARK3D.Document" ""
+    ; A double-click on a SPARK3D document or presentation opens it.
+    !macro AddFileType EXTENSION CLASS NAME
+        WriteRegStr HKCU "${CLASSES}\${CLASS}" "" "${NAME}"
+        WriteRegStr HKCU "${CLASSES}\${CLASS}\DefaultIcon" "" "$INSTDIR\SPARK3D.exe,0"
+        WriteRegStr HKCU "${CLASSES}\${CLASS}\shell\open\command" "" '"$INSTDIR\SPARK3D.exe" "%1"'
+        WriteRegStr HKCU "${CLASSES}\.${EXTENSION}" "" "${CLASS}"
+        WriteRegStr HKCU "${CLASSES}\.${EXTENSION}\OpenWithProgids" "${CLASS}" ""
+    !macroend
+    !insertmacro AddFileType "spark3d" "SPARK3D.Document" "SPARK3D Document"
+    !insertmacro AddFileType "spark3dshow" "SPARK3D.Presentation" "SPARK3D Presentation"
     ; "Open with" offers SPARK3D for the files of other programs, which keep their own program.
     WriteRegStr HKCU "${CLASSES}\Applications\SPARK3D.exe" "FriendlyAppName" "SPARK3D"
     WriteRegStr HKCU "${CLASSES}\Applications\SPARK3D.exe\shell\open\command" "" '"$INSTDIR\SPARK3D.exe" "%1"'
@@ -147,6 +152,7 @@ Section "SPARK3D" SectionProgram
         WriteRegStr HKCU "${CLASSES}\Applications\SPARK3D.exe\SupportedTypes" ".${EXTENSION}" ""
     !macroend
     !insertmacro OfferFor "spark3d"
+    !insertmacro OfferFor "spark3dshow"
     !insertmacro OfferFor "step"
     !insertmacro OfferFor "stp"
     !insertmacro OfferFor "iges"
@@ -265,15 +271,19 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\SPARK3D.lnk"
     Delete "$DESKTOP\SPARK3D.lnk"
 
-    DeleteRegKey HKCU "${CLASSES}\SPARK3D.Document"
     DeleteRegKey HKCU "${CLASSES}\Applications\SPARK3D.exe"
-    DeleteRegValue HKCU "${CLASSES}\.spark3d\OpenWithProgids" "SPARK3D.Document"
-    ReadRegStr $0 HKCU "${CLASSES}\.spark3d" ""
-    ${If} $0 == "SPARK3D.Document"
-        DeleteRegValue HKCU "${CLASSES}\.spark3d" ""
-    ${EndIf}
-    DeleteRegKey /ifempty HKCU "${CLASSES}\.spark3d\OpenWithProgids"
-    DeleteRegKey /ifempty HKCU "${CLASSES}\.spark3d"
+    !macro RemoveFileType EXTENSION CLASS
+        DeleteRegKey HKCU "${CLASSES}\${CLASS}"
+        DeleteRegValue HKCU "${CLASSES}\.${EXTENSION}\OpenWithProgids" "${CLASS}"
+        ReadRegStr $0 HKCU "${CLASSES}\.${EXTENSION}" ""
+        ${If} $0 == "${CLASS}"
+            DeleteRegValue HKCU "${CLASSES}\.${EXTENSION}" ""
+        ${EndIf}
+        DeleteRegKey /ifempty HKCU "${CLASSES}\.${EXTENSION}\OpenWithProgids"
+        DeleteRegKey /ifempty HKCU "${CLASSES}\.${EXTENSION}"
+    !macroend
+    !insertmacro RemoveFileType "spark3d" "SPARK3D.Document"
+    !insertmacro RemoveFileType "spark3dshow" "SPARK3D.Presentation"
     DeleteRegKey HKCU "${UNINSTALL_KEY}"
     Call un.TellWindows
 SectionEnd

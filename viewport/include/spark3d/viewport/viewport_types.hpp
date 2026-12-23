@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,9 @@ enum class SelectionKind {
     Body,
     Face,
     Edge,
+    Area, // Of a sketch. `bodyId` is the ID of the sketch, and `occtIndex` the number of the area
+    Vertex, // A corner point of a body. `occtIndex` counts the corners of the body, and `subId` is "vertex/<index>"
+    Sketch, // A finished sketch that is drawn in the 3D view. `bodyId` is the ID of its feature
 };
 
 /// A surface to draw over a body. It has a color for every triangle or for every point, or stripes.
@@ -83,6 +87,11 @@ enum class SelectionFilter {
     Faces,
     Edges,
     Bodies,
+    Areas, // Those of ModelScene::SetAreas, also through the model
+    AreasAndFaces,
+    Vertices,   // Corner points of bodies
+    Sketches,   // Finished sketches, by their lines
+    Everything, // The smallest target wins: a corner, then an edge, then a line of a sketch, then a face
 };
 
 /// What dragging with the left mouse button does in MouseStyle::Cad.
@@ -99,10 +108,67 @@ enum class MouseStyle {
     Cad,   // The left button selects, the middle button pans, and orbits with Shift.
 };
 
+/// How the bodies are drawn. The same visual styles as in Autodesk Inventor.
 enum class DisplayMode {
     ShadedWithEdges,
     Shaded,
-    Wireframe,
+    Wireframe, // Every edge in one color, also those behind the body
+    Realistic,
+    ShadedWithHiddenEdges,    // Edges behind the body are dashed
+    WireframeWithHiddenEdges, // The same without faces
+    WireframeVisibleEdges,
+    Monochrome,
+    Watercolor,         // Paint on paper
+    SketchIllustration, // Pencil on paper
+    TechnicalIllustration,
+};
+
+/// Cuts the picture of the model open. This only changes the picture.
+struct SectionView {
+    enum class Kind {
+        Half,         // Cut at the first plane
+        Quarter,      // Only a quarter stays
+        ThreeQuarter, // Only a quarter is left out
+    };
+    Kind kind = Kind::Half;
+    kernel::Plane3 first{}; // The normal points to the side that is cut away
+    std::optional<kernel::Plane3> second{}; // Not for Half
+
+    [[nodiscard]] bool HasTwoPlanes() const noexcept { return kind != Kind::Half && second.has_value(); }
+};
+
+/// What to drag a section plane with.
+enum class SectionGrip {
+    None,
+    Move,
+    TurnAlong,  // Around the X direction of the plane
+    TurnAcross, // Around its Y direction
+};
+
+/// Kinds of things that are left out of the picture, whatever is set for each one of them.
+struct ObjectVisibility {
+    bool originPlanes = true;
+    bool originAxes = true;
+    bool originPoint = true;
+    bool workPlanes = true;
+    bool sketches = true;
+    bool annotations = true; // Sizes, tolerances and notes on the model
+    bool welds = true;       // Weld symbols and their beads
+    bool surfaces = true;    // Bodies without a volume
+
+    friend bool operator==(const ObjectVisibility&, const ObjectVisibility&) = default;
+};
+
+/// The floor below the model and the shadows. None of them show in the wireframe styles, except the
+/// floor itself.
+struct GroundAndShadows {
+    bool ground = false; // A plane with a grid. Out of the picture when seen from below
+    bool reflections = false; // The model mirrored in that plane
+    bool groundShadow = false; // Also without the plane
+    bool objectShadows = false; // That the bodies throw on each other
+    bool ambientShadows = false; // Darker corners and cavities
+
+    friend bool operator==(const GroundAndShadows&, const GroundAndShadows&) = default;
 };
 
 } // namespace spark3d::viewport

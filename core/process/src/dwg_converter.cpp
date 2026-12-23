@@ -4,15 +4,22 @@
 #include "spark3d/process/temporary_folder.hpp"
 
 #include <system_error>
+#include <vector>
 
 namespace spark3d::process {
 
 namespace fs = std::filesystem;
 
-std::string RunDwg2Dxf(const fs::path& program,
-                       const fs::path& input,
-                       const fs::path& output,
-                       std::chrono::milliseconds timeLimit) {
+namespace {
+
+/// `name` is the program on PATH, for an empty `program`. `result` has the extension of the output.
+std::string Convert(const std::string& name,
+                    const fs::path& program,
+                    const fs::path& input,
+                    const fs::path& result,
+                    const std::vector<std::string>& options,
+                    const fs::path& output,
+                    std::chrono::milliseconds timeLimit) {
     std::error_code ec;
     if (!fs::is_regular_file(input, ec)) {
         return "the input file was not found";
@@ -23,28 +30,45 @@ std::string RunDwg2Dxf(const fs::path& program,
     }
     // dwg2dxf tells DWG and DXF apart by the extension.
     const fs::path source = fs::path("input").replace_extension(input.extension());
-    const fs::path result = "output.dxf";
     fs::copy_file(input, folder.Path() / source, ec);
     if (ec) {
         return "the input file could not be read: " + ec.message();
     }
 
     // The program starts in the temporary folder, so a relative path to it must be completed first.
-    fs::path exe = program.empty() ? fs::path("dwg2dxf") : program;
+    fs::path exe = program.empty() ? fs::path(name) : program;
     if (exe.has_parent_path()) {
         exe = fs::absolute(exe, ec);
     }
     // Relative file names keep the names plain even when the temporary folder's own path is not.
-    const int code = RunProcess({PathToUtf8(exe), PathToUtf8(source), "-y", PathToUtf8(result)},
-                                {timeLimit, folder.Path()});
+    std::vector<std::string> command{PathToUtf8(exe), PathToUtf8(source)};
+    command.insert(command.end(), options.begin(), options.end());
+    command.push_back(PathToUtf8(result));
+    const int code = RunProcess(command, {timeLimit, folder.Path()});
     if (code == kTimedOut) {
-        return "dwg2dxf did not finish in time, so the file may be damaged";
+        return name + " did not finish in time, so the file may be damaged";
     }
     if (code != 0 || !fs::exists(folder.Path() / result, ec)) {
-        return "dwg2dxf failed with exit code " + std::to_string(code);
+        return name + " failed with exit code " + std::to_string(code);
     }
     fs::copy_file(folder.Path() / result, output, fs::copy_options::overwrite_existing, ec);
     return ec ? "the output file could not be written: " + ec.message() : std::string();
+}
+
+} // namespace
+
+std::string RunDwg2Dxf(const fs::path& program,
+                       const fs::path& input,
+                       const fs::path& output,
+                       std::chrono::milliseconds timeLimit) {
+    return Convert("dwg2dxf", program, input, "output.dxf", {"-y"}, output, timeLimit);
+}
+
+std::string RunDxf2Dwg(const fs::path& program,
+                       const fs::path& input,
+                       const fs::path& output,
+                       std::chrono::milliseconds timeLimit) {
+    return Convert("spark3d-dwg", program, input, "output.dwg", {}, output, timeLimit);
 }
 
 } // namespace spark3d::process

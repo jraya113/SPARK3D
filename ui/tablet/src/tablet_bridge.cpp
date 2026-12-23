@@ -200,6 +200,9 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::RocketMotorMount: return "motor-mount";
     case FeatureType::RocketLug: return "launch-lug";
     case FeatureType::RocketLoad: return "parachute";
+    case FeatureType::Derive:
+    case FeatureType::DerivedParameters: return "derive";
+    case FeatureType::JointOrigin: return "joint-origin";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
     case FeatureType::Constraint: return "constrain";
@@ -221,6 +224,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::OffsetSurface: return "offset-surface";
     case FeatureType::RuledSurface: return "ruled-surface";
     case FeatureType::ReplaceFace: return "replace-face";
+    case FeatureType::SplitFace: return "split-face";
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";
     case FeatureType::TrimSurface: return "trim-surface";
@@ -646,6 +650,9 @@ QString TabletBridge::SelectionKindString() const {
     case SelectionKind::Face: return QStringLiteral("face");
     case SelectionKind::Edge: return QStringLiteral("edge");
     case SelectionKind::Body: return QStringLiteral("body");
+    case SelectionKind::Area:
+    case SelectionKind::Vertex:
+    case SelectionKind::Sketch:
     case SelectionKind::None: break;
     }
     return QStringLiteral("none");
@@ -671,6 +678,9 @@ QString TabletBridge::SelectionLabel() const {
             }
         }
         return count == 1 ? tr("Body") : tr("%1 bodies").arg(count);
+    case SelectionKind::Area:
+    case SelectionKind::Vertex:
+    case SelectionKind::Sketch:
     case SelectionKind::None: break;
     }
     return {};
@@ -783,6 +793,9 @@ QVariantList TabletBridge::Actions() const {
         own("tablet.isolate", tr("Isolate"), "isolate");
         own("tablet.hide", tr("Hide"), "hide");
         break;
+    case SelectionKind::Area:
+    case SelectionKind::Vertex:
+    case SelectionKind::Sketch:
     case SelectionKind::None:
         break;
     }
@@ -1957,8 +1970,8 @@ void TabletBridge::UpdateMeasurement() {
 
 QVariantMap TabletBridge::MeasureState() const {
     QVariantList rows;
-    for (const auto& [label, value] : measurement_.rows) {
-        rows << QVariantMap{{QStringLiteral("label"), label}, {QStringLiteral("value"), value}};
+    for (const auto& row : measurement_.rows) {
+        rows << QVariantMap{{QStringLiteral("label"), row.label}, {QStringLiteral("value"), row.value}};
     }
     return {{QStringLiteral("on"), measuring_},
             {QStringLiteral("hint"), items_.empty()       ? tr("Tap a face or an edge. Tap twice for a body.")

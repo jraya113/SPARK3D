@@ -18,7 +18,7 @@ SPARK3D documents used to be the text of `document.json` alone, without a ZIP fi
 
 UTF-8 JSON. `format` is `"SPARK3D document"`, and `version` is 1. The version goes up when an older program could misread a new file, and a program must refuse a version that it does not know. A new key that an older program can leave out does not change the version.
 
-- `features` is the history of the model, in order. Each one has a `type`, `parameters`, and the bodies, faces and edges that it works on. An imported body has its shape in `brep`, and a part of an assembly has the path of its file in `component`, relative to this document.
+- `features` is the history of the model, in order. Each one has a `type`, `parameters`, and the bodies, faces and edges that it works on. An imported body has its shape in `brep`, and a part of an assembly has the path of its file in `component`, relative to this document. A solid from a sketch can have `areas`: the closed areas of the sketch that it uses, each with a point `inside` and the numbers of the curves around it in `border`. Without them it uses the whole sketch.
 - `parameters` are the global parameters with their formulas.
 - `boundaryGroups`, `configurations`, `rules`, `records` and `animation` belong to the features with the same names in the user manual.
 - `properties` are settings by name. `material` is the name of the material, and `materialData` is a CSV table with all values of each material that the document uses, so that the document keeps the numbers it was designed with.
@@ -40,3 +40,23 @@ SPARK3D does not store finished bodies in these cases, and builds them when it o
 - Assemblies, because their parts have files of their own that can change. The files of the parts have their finished bodies.
 - Models that are only imported, because the features have the shapes already.
 - Sheet metal that was unfolded and not folded back.
+
+## Presentations
+
+A `.spark3dshow` file shows a part or an assembly that stays in its own `.spark3d` file. It is a ZIP file of the same kind, with one entry, `presentation.json`: UTF-8 JSON, where `format` is `"SPARK3D presentation"` and `version` is 1. The rules for the version are those of `document.json`.
+
+- `model` is the path of the model, relative to the presentation.
+- `views` is a list with at least one view. `shown` is the `id` of the view that it opens with.
+- `properties` are settings by name, with the same meaning as in `document.json`: `drawing`, `render` and `view`.
+
+A view has these values:
+
+- `id` is a number from 1 that no other view has, and `name` is what the user sees.
+- `spacing` is the gap between the parts, in percent of the usual one. 0 keeps the parts together.
+- `moved` has the bodies that were moved by hand, with the way in X, Y and Z from where the spacing puts them.
+- `trails` is true when lines lead from the place of a part to where it is drawn.
+- `hidden` lists the bodies that are not drawn.
+- `camera` is where the view looks from: `position`, `focalPoint`, `viewUp`, `parallelScale` (half the height of the picture, when `parallelProjection` is true) and `viewAngle`. Without a camera, the whole model is shown.
+- `animation` is a list of actions like the one in `document.json`.
+
+The names of the bodies are those of the model. A program must keep the ones that the model does not have, because they can come back.

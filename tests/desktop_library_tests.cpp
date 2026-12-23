@@ -132,6 +132,45 @@ TEST_F(DesktopLibraryTest, SizeLengthAndPlaceCanBeChangedLater) {
     EXPECT_NEAR(session.ListBodies()[0].bounds.min.z, -45.0, 1.0e-3);
 }
 
+TEST_F(DesktopLibraryTest, FastenerStacksFindAndChangeAShortScrew) {
+    Click(QStringLiteral("fastenerStackButton"));
+    EXPECT_NE(Error().find("Content Center"), std::string::npos) << Error();
+    const auto place = [&](const char* type, const QString& size, double length, double z, bool over) {
+        PlaceStandard(type, [&](QDialog& panel) {
+            Choose(panel, "size", size);
+            if (length > 0.0) {
+                Choose(panel, "length", length);
+            }
+            panel.findChild<QCheckBox*>(QStringLiteral("turnOver"))->setChecked(over);
+            Accept(panel, {{"x", 0}, {"y", 0}, {"z", z}});
+        });
+    };
+    place("iso-4017", QStringLiteral("M8"), 20.0, 0.0, false);
+    place("iso-4032", QStringLiteral("M8"), 0.0, -18.0, true);
+    ASSERT_EQ(session.ListFeatures().size(), 2u) << status;
+
+    ClickAndUse(QStringLiteral("fastenerStackButton"), [&](QDialog& dialog) {
+        auto* table = dialog.findChild<QTreeWidget*>(QStringLiteral("fastenerStackTable"));
+        auto* use = dialog.findChild<QPushButton*>(QStringLiteral("fastenerStackUse"));
+        ASSERT_EQ(table->topLevelItemCount(), 1);
+        auto* row = table->topLevelItem(0);
+        EXPECT_EQ(row->text(0), QStringLiteral("Hex head screw ISO 4017 M8 x 20:1"));
+        EXPECT_EQ(row->text(5), QStringLiteral("30 mm"));
+        EXPECT_TRUE(row->text(6).contains(QStringLiteral("Too short by 4.8 mm"))) << row->text(6).toStdString();
+        EXPECT_FALSE(use->isEnabled());
+        row->setSelected(true);
+        EXPECT_TRUE(use->isEnabled());
+        use->click();
+        ASSERT_EQ(table->topLevelItemCount(), 1);
+        EXPECT_EQ(table->topLevelItem(0)->text(0), QStringLiteral("Hex head screw ISO 4017 M8 x 30:1"));
+        EXPECT_FALSE(table->topLevelItem(0)->text(6).contains(QStringLiteral("Too short")));
+        dialog.reject();
+    });
+    EXPECT_NEAR(session.ListBodies()[0].bounds.min.z, -30.0, 1.0e-3);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(session.ListBodies()[0].bounds.min.z, -20.0, 1.0e-3);
+}
+
 TEST_F(DesktopLibraryTest, EveryTypeCanBeChosen) {
     ClickAndUse(QStringLiteral("fastenerButton"), [&](QDialog& panel) {
         auto* units = panel.findChild<QComboBox*>(QStringLiteral("units"));

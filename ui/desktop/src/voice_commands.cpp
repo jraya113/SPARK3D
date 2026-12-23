@@ -451,7 +451,7 @@ VoiceControl::Answer VoiceControl::AddFeature(const std::string& text) {
         if (fields.contains("repeat")) {
             fields.erase("repeat");
             const auto last = std::find_if(features.rbegin(), features.rend(), [](const FeatureNode& f) {
-                return f.type != FeatureType::Sketch && f.type != FeatureType::WorkPlane && !f.suppressed && !f.rolledBack;
+                return f.type != FeatureType::Sketch && !document::IsWorkFeature(f.type) && !f.suppressed && !f.rolledBack;
             });
             // What made the body stands for the whole body.
             if (last != features.rend() && last->outputBodyId.empty() && last->targetBodyId == body) {

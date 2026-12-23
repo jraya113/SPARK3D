@@ -1,6 +1,32 @@
 <RCC>
     <qresource prefix="/spark3d/ui/icons">
         <file>svg/about.svg</file>
+        <file>svg/sweep-parallel.svg</file>
+        <file>svg/sweep-follow-path.svg</file>
+        <file>svg/shell-outside.svg</file>
+        <file>svg/shell-inside.svg</file>
+        <file>svg/output-surface.svg</file>
+        <file>svg/output-new-solid.svg</file>
+        <file>svg/keep-front.svg</file>
+        <file>svg/keep-both.svg</file>
+        <file>svg/keep-back.svg</file>
+        <file>svg/hole-simple.svg</file>
+        <file>svg/hole-countersink.svg</file>
+        <file>svg/hole-counterbore.svg</file>
+        <file>svg/hole-clearance.svg</file>
+        <file>svg/extent-to-next.svg</file>
+        <file>svg/extent-to-face.svg</file>
+        <file>svg/extent-through-all.svg</file>
+        <file>svg/extent-distance.svg</file>
+        <file>svg/emboss-raise.svg</file>
+        <file>svg/emboss-engrave.svg</file>
+        <file>svg/direction-symmetric.svg</file>
+        <file>svg/direction-flipped.svg</file>
+        <file>svg/direction-default.svg</file>
+        <file>svg/direction-asymmetric.svg</file>
+        <file>svg/chamfer-two-distances.svg</file>
+        <file>svg/chamfer-equal.svg</file>
+        <file>svg/chamfer-angle.svg</file>
         <file>svg/add.svg</file>
         <file>svg/aircraft-analyze.svg</file>
         <file>svg/aircraft-data.svg</file>
@@ -90,6 +116,27 @@
         <file>svg/drawing-section.svg</file>
         <file>svg/drawing.svg</file>
         <file>svg/drawing-text.svg</file>
+        <file>svg/print-drawings.svg</file>
+        <file>svg/revision-mark.svg</file>
+        <file>svg/revision-cloud.svg</file>
+        <file>svg/align-balloons.svg</file>
+        <file>svg/auto-balloon.svg</file>
+        <file>svg/sheet-picture.svg</file>
+        <file>svg/sheet-arc.svg</file>
+        <file>svg/sheet-circle.svg</file>
+        <file>svg/sheet-rectangle.svg</file>
+        <file>svg/sheet-line.svg</file>
+        <file>svg/hole-circle.svg</file>
+        <file>svg/center-line.svg</file>
+        <file>svg/center-mark.svg</file>
+        <file>svg/arrange-dimensions.svg</file>
+        <file>svg/auto-dimension.svg</file>
+        <file>svg/ordinate-dimension.svg</file>
+        <file>svg/chain-dimension.svg</file>
+        <file>svg/baseline-dimension.svg</file>
+        <file>svg/custom-table.svg</file>
+        <file>svg/bend-table.svg</file>
+        <file>svg/flat-pattern-view.svg</file>
         <file>svg/edge.svg</file>
         <file>svg/edit-feature.svg</file>
         <file>svg/edit-sketch.svg</file>
@@ -98,6 +145,7 @@
         <file>svg/end-of-part.svg</file>
         <file>svg/equal.svg</file>
         <file>svg/explode.svg</file>
+        <file>svg/export-drawing-dwg.svg</file>
         <file>svg/export-drawing-dxf.svg</file>
         <file>svg/export-dxf.svg</file>
         <file>svg/export-html.svg</file>
@@ -115,6 +163,8 @@
         <file>svg/finish-sketch.svg</file>
         <file>svg/edit-form.svg</file>
         <file>svg/find-features.svg</file>
+        <file>svg/select-more.svg</file>
+        <file>svg/select-other.svg</file>
         <file>svg/form.svg</file>
         <file>svg/fit.svg</file>
         <file>svg/flat-pattern.svg</file>
@@ -138,6 +188,17 @@
         <file>svg/horizontal.svg</file>
         <file>svg/import.svg</file>
         <file>svg/import-model.svg</file>
+        <file>svg/as-built-joint.svg</file>
+        <file>svg/rigid-group.svg</file>
+        <file>svg/contact-set.svg</file>
+        <file>svg/fastener-stack.svg</file>
+        <file>svg/joint-origin.svg</file>
+        <file>svg/copy-with-joints.svg</file>
+        <file>svg/create-part.svg</file>
+        <file>svg/edit-in-place.svg</file>
+        <file>svg/make-part.svg</file>
+        <file>svg/show-assembly.svg</file>
+        <file>svg/derive.svg</file>
         <file>svg/insert-component.svg</file>
         <file>svg/insert.svg</file>
         <file>svg/interference.svg</file>
@@ -186,6 +247,7 @@
         <file>svg/new-part.svg</file>
         <file>svg/new-presentation.svg</file>
         <file>svg/new-study.svg</file>
+        <file>svg/new-view.svg</file>
         <file>svg/new.svg</file>
         <file>svg/new-sheet.svg</file>
         <file>svg/nose-cone.svg</file>
@@ -203,6 +265,7 @@
         <file>svg/configurations.svg</file>
         <file>svg/parameters.svg</file>
         <file>svg/part.svg</file>
+        <file>svg/part-colors.svg</file>
         <file>svg/parts-list.svg</file>
         <file>svg/pdm-add-document.svg</file>
         <file>svg/pdm-add-files.svg</file>
@@ -287,6 +350,7 @@
         <file>svg/rotate.svg</file>
         <file>svg/rules.svg</file>
         <file>svg/save-as.svg</file>
+        <file>svg/save-view.svg</file>
         <file>svg/save.svg</file>
         <file>svg/scale.svg</file>
         <file>svg/animation.svg</file>
@@ -298,6 +362,21 @@
         <file>svg/script.svg</file>
         <file>svg/search.svg</file>
         <file>svg/section-view.svg</file>
+        <file>svg/ground-plane.svg</file>
+        <file>svg/object-visibility.svg</file>
+        <file>svg/reflections.svg</file>
+        <file>svg/section-end.svg</file>
+        <file>svg/section-quarter.svg</file>
+        <file>svg/section-three-quarter.svg</file>
+        <file>svg/shadows.svg</file>
+        <file>svg/style-monochrome.svg</file>
+        <file>svg/style-realistic.svg</file>
+        <file>svg/style-shaded-hidden.svg</file>
+        <file>svg/style-sketch.svg</file>
+        <file>svg/style-technical.svg</file>
+        <file>svg/style-watercolor.svg</file>
+        <file>svg/style-wireframe-hidden.svg</file>
+        <file>svg/style-wireframe-visible.svg</file>
         <file>svg/select-body.svg</file>
         <file>svg/select-edge.svg</file>
         <file>svg/select-face.svg</file>
@@ -349,6 +428,8 @@
         <file>svg/slot.svg</file>
         <file>svg/small/edit-form.svg</file>
         <file>svg/small/find-features.svg</file>
+        <file>svg/small/select-more.svg</file>
+        <file>svg/small/select-other.svg</file>
         <file>svg/small/form.svg</file>
         <file>svg/small/about.svg</file>
         <file>svg/small/assembly.svg</file>
@@ -394,6 +475,9 @@
         <file>svg/spline-control.svg</file>
         <file>svg/equation-curve.svg</file>
         <file>svg/insert-drawing.svg</file>
+        <file>svg/insert-points.svg</file>
+        <file>svg/sketch-auto-dimension.svg</file>
+        <file>svg/sketch-stretch.svg</file>
         <file>svg/sketch-slice.svg</file>
         <file>svg/constraints-show.svg</file>
         <file>svg/constraints-hide.svg</file>
@@ -401,6 +485,7 @@
         <file>svg/insert-picture.svg</file>
         <file>svg/spring.svg</file>
         <file>svg/split-body.svg</file>
+        <file>svg/split-face.svg</file>
         <file>svg/split.svg</file>
         <file>svg/stitch.svg</file>
         <file>svg/storyboard.svg</file>

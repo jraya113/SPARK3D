@@ -100,7 +100,7 @@ kernel::Result<LoadedModel> Show(const DocumentState& state) {
 std::vector<fs::path> PartsIn(const DocumentState& state, const fs::path& folder) {
     std::vector<fs::path> out;
     for (const auto& feature : state.features) {
-        if (feature.type == FeatureType::Component && !generators::IsLibraryKey(feature.componentFile)) {
+        if (!feature.componentFile.empty() && !generators::IsLibraryKey(feature.componentFile)) {
             out.push_back((folder / document::ComponentPath(feature.componentFile)).lexically_normal());
         }
     }

@@ -5,6 +5,7 @@
 #include "picked_file.hpp"
 #include "render_page.hpp"
 #include "ribbon_builder.hpp"
+#include "section_tool.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
@@ -34,6 +35,7 @@
 #include <QVBoxLayout>
 
 #include <map>
+#include <set>
 #include <string>
 
 namespace spark3d::ui::desktop {
@@ -53,6 +55,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("openAction", tr("Open..."), "open", [this]() { OnOpen(); });
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
     add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
+    add("saveAsPresentationAction", tr("Save as Presentation..."), "new-presentation", [this]() { OnSaveAsPresentation(); });
     add("closeAction", tr("Close"), "close-document", [this]() { OnCloseDocument(); });
     add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
     menu->addSeparator();
@@ -117,16 +120,12 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     qat->addSeparator();
     addCommand("homeViewButton", "home-view", "view.iso");
 
-    filterChoice_ = new QComboBox(qat);
-    filterChoice_->setObjectName(QStringLiteral("selectionFilter"));
-    filterChoice_->addItems({tr("Faces and Edges"), tr("Faces"), tr("Edges"), tr("Bodies")});
-    filterChoice_->setToolTip(tr("What a click in the 3D view selects"));
-    connect(filterChoice_, &QComboBox::currentIndexChanged, this, [this](int index) {
-        if (viewport_) {
-            viewport_->SetSelectionFilter(static_cast<viewport::SelectionFilter>(index));
-        }
-    });
-    qat->addWidget(filterChoice_);
+    qat->addWidget(MakeFilterChoice(qat));
+    auto* moreButton = addButton("selectMoreButton", "select-more", tr("Select more items that belong with the selected ones"));
+    moreButton->setPopupMode(QToolButton::InstantPopup);
+    auto* moreMenu = new QMenu(moreButton);
+    connect(moreMenu, &QMenu::aboutToShow, this, [this, moreMenu]() { FillSelectMenu(*moreMenu); });
+    moreButton->setMenu(moreMenu);
     qat->addSeparator();
 
     // Coupled, so that Appearance only offers finishes that the selected Material can have
@@ -201,6 +200,9 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
             const bool forDrawing = ribbon_->widget(drawingTabIndex_)->isAncestorOf(match->second);
             if (forDrawing) {
                 ribbon_->setCurrentIndex(drawingTabIndex_);
+            } else if (ribbon_->widget(sheetAnnotateTabIndex_)->isAncestorOf(match->second)) {
+                ribbon_->setCurrentIndex(drawingTabIndex_); // The other tab comes with the sheet.
+                ribbon_->setCurrentIndex(sheetAnnotateTabIndex_);
             } else if (ribbon_->widget(renderTabIndex_)->isAncestorOf(match->second)) {
                 ribbon_->setCurrentIndex(renderTabIndex_);
             } else if (pdmTabIndex_ >= 0 && ribbon_->widget(pdmTabIndex_)->isAncestorOf(match->second)) {
@@ -237,9 +239,16 @@ QString DesktopWorkspace::CommandTip(const QString& commandId) {
 }
 
 void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
+    if (RunPanelCommand(commandId)) {
+        return;
+    }
     const std::string id = commandId.toStdString();
     if (id == "help.manual") {
         help_->OpenManualHere(); // Leaves an open command panel alone.
+        return;
+    }
+    if (id == "select.other" || id == "select.more") {
+        RunSelectCommand(id); // Leaves an open command panel alone.
         return;
     }
     if (id == "help.about") {
@@ -272,8 +281,14 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
 
 void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     miniToolbar_->hide();
-    if (id != "sketch.on_face") {
+    if (!id.starts_with("tools.") && !id.starts_with("edit.") && !id.starts_with("file.save")) {
+        sectionTool_->Finish();
+    }
+    if (id != "sketch.on_face" && !sectionTool_->IsRunning()) {
         ChoosePlane(false);
+    }
+    if (!inSketch_ || id == "sketch.cancel") {
+        ForgetStart();
     }
     static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
         {"file.new", &DesktopWorkspace::OnNewPart},
@@ -295,6 +310,17 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.find_features", &DesktopWorkspace::OnFindFeatures},
         {"model.edit_form", &DesktopWorkspace::OnEditForm},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
+        {"model.derive", &DesktopWorkspace::OnDerive},
+        {"asm.as_built_joint", &DesktopWorkspace::OnAsBuiltJoint},
+        {"asm.rigid_group", &DesktopWorkspace::OnRigidGroup},
+        {"asm.contact_set", &DesktopWorkspace::OnContactSet},
+        {"asm.joint_origin", &DesktopWorkspace::OnJointOrigin},
+        {"asm.copy_with_joints", &DesktopWorkspace::OnCopyWithJoints},
+        {"asm.fastener_stack", &DesktopWorkspace::OnFastenerStacks},
+        {"asm.create", &DesktopWorkspace::OnCreateComponent},
+        {"asm.edit_in_place", &DesktopWorkspace::OnEditInPlace},
+        {"asm.surroundings", &DesktopWorkspace::OnToggleSurroundings},
+        {"asm.make_part", &DesktopWorkspace::OnMakePart},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
         {"asm.update", &DesktopWorkspace::OnUpdateComponents},
         {"asm.replace", &DesktopWorkspace::OnReplaceComponent},
@@ -305,8 +331,12 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.align", &DesktopWorkspace::OnConstrain},
         {"rocket.flight", &DesktopWorkspace::OnRocketFlight},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
-        {"tools.section", &DesktopWorkspace::OnSectionView},
+        {"select.bodies", &DesktopWorkspace::OnSelectBodies},
     };
+    static const std::map<std::string, viewport::SectionView::Kind> kSections{
+        {"tools.section", viewport::SectionView::Kind::Half},
+        {"tools.quarter_section", viewport::SectionView::Kind::Quarter},
+        {"tools.three_quarter_section", viewport::SectionView::Kind::ThreeQuarter}};
     if (id == "ui.toggle_mode") {
         emit ModeSwitchRequested();
         return;
@@ -326,9 +356,19 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         return;
     }
     ClearError();
+    if (presentation_ && id == "asm.update") {
+        OnUpdatePresentation();
+        return;
+    }
+    static const std::set<std::string> kForPresentations{"asm.explode", "asm.open_part", "asm.return"};
+    if (presentation_ && !kForPresentations.contains(id) &&
+        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id == "file.import")) {
+        Refuse(tr("A presentation cannot change its model. Choose Open Model on the Presentation tab."));
+        return;
+    }
     if (inSketch_) {
         if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
-        if (id == "sketch.finish") { OnFinishSketch(); return; }
+        if (id == "sketch.finish") { FinishAndResume(); return; }
         if (id == "sketch.cancel") { OnCancelSketch(); return; }
         lastCommand_ = QString::fromStdString(id);
         if (RunSketchCommand(id)) { return; }
@@ -357,7 +397,8 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     if ((id == "edit.undo" || id == "edit.redo") && UndoSimulation(id == "edit.redo")) {
         return;
     }
-    if (id.starts_with("model.") || id.starts_with("asm.") || id.starts_with("tools.") || id == "sketch.on_face") {
+    if (id.starts_with("model.") || id.starts_with("asm.") || id.starts_with("tools.") || id == "select.bodies" ||
+        id == "sketch.on_face") {
         LeaveDrawing();
     }
     if (id.starts_with("model.") || id.starts_with("asm.") || id == "sketch.on_face") {
@@ -365,6 +406,14 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         lastCommand_ = QString::fromStdString(id);
     }
     if (RunFeatureCommand(id)) {
+        return;
+    }
+    if (const auto section = kSections.find(id); section != kSections.end()) {
+        StartSection(section->second);
+        return;
+    }
+    if (id == "tools.end_section") {
+        sectionTool_->EndSection();
         return;
     }
     const auto command = kCommands.find(id);
@@ -398,7 +447,9 @@ void DesktopWorkspace::BuildShortcuts() {
                 if (DeleteInSimulation()) {
                     return;
                 }
-                if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
+                if (const int view = FocusedView(); view != 0) {
+                    ParameterDialog::RunCommand(this, [this, view]() { DeleteView(view); });
+                } else if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
                     ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
                 } else if (const int annotation = FocusedAnnotation(); annotation != 0) {
                     ParameterDialog::RunCommand(this, [this, annotation]() { DeleteAnnotation(annotation); });
@@ -442,15 +493,9 @@ void DesktopWorkspace::OnNewDrawing() {
     if (!OnFinishSketch()) {
         return;
     }
-    if (session_.ListFeatures().empty()) { // Otherwise the drawing follows the model.
-        if (!AskForUnit(tr("New Drawing"))) {
-            return;
-        }
-        UseUnitOfNewDocuments();
-        if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty()) {
-            drawing_.Reset(FreshDrawing());
-        }
-        emit DocumentMutated();
+    // A drawing that was started already is shown as it is.
+    if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty() && !StartDrawing()) {
+        return;
     }
     OpenDrawing();
 }
@@ -460,7 +505,9 @@ void DesktopWorkspace::OpenDrawing() {
         return;
     }
     ShowHome(false);
-    SelectRibbonTabByName(tr("Drawing"));
+    if (!drawingShown_) {
+        ribbon_->setCurrentIndex(drawingTabIndex_);
+    }
     emit StatusMessage(Unit() == document::LengthUnit::Inch
                            ? tr("Use Base View to put the model on the sheet. Dimensions are in inches, like the model.")
                            : tr("Use Base View to put the model on the sheet. Dimensions are in millimeters, like the model."));
@@ -470,9 +517,13 @@ void DesktopWorkspace::OnNewPresentation() {
     if (!OnFinishSketch()) {
         return;
     }
-    ShowHome(false);
-    SelectRibbonTabByName(tr("Presentation"));
-    emit StatusMessage(tr("Presentations show the current model."));
+    if (session_.ListBodies().empty() || !homePage_->isHidden()) {
+        const QString model = QFileDialog::getOpenFileName(this, tr("Choose a Part or an Assembly"), QString(), tr("SPARK3D Documents (*.spark3d)"));
+        if (model.isEmpty() || !OpenInTab(model)) {
+            return;
+        }
+    }
+    OnSaveAsPresentation();
 }
 
 void DesktopWorkspace::OnUndo() {

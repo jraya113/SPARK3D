@@ -139,6 +139,37 @@ void SetCurvePlaces(SketchData& sketch, int curve, const std::vector<kernel::Vec
 /// True when the curves of the profile join up, so that they enclose something.
 [[nodiscard]] bool IsClosedProfile(const SketchData& sketch);
 
+/// Names one of the areas that a sketch encloses, so that it is found again after the sketch changed.
+struct AreaRef {
+    kernel::Vec2 inside{}; // Some point within it
+    /// The IDs of the curves and texts around it, sorted. Negative when the area lies on the right of
+    /// the curve, seen along it.
+    std::vector<int> border;
+
+    friend bool operator==(const AreaRef& a, const AreaRef& b) {
+        return a.inside.u == b.inside.u && a.inside.v == b.inside.v && a.border == b.border;
+    }
+};
+
+struct SketchArea {
+    AreaRef ref;
+    kernel::Shape face;
+    double size = 0.0; // In mm²
+    bool filled = false; // Part of the whole profile, and not a hole in it
+};
+
+/// The smallest areas that the profile encloses. They do not overlap.
+[[nodiscard]] kernel::Result<std::vector<SketchArea>> AreasOf(const SketchData& sketch, const kernel::Plane3& plane);
+
+/// The place in `areas` of the one that `ref` names, or -1. The curves around it decide, then the point.
+[[nodiscard]] int FindArea(
+    const std::vector<SketchArea>& areas, const kernel::Plane3& plane, const AreaRef& ref);
+
+/// The faces of the chosen areas. Without any, those of the whole profile, where a loop inside
+/// another one is a hole.
+[[nodiscard]] kernel::Result<kernel::Shape> ProfileFaces(
+    const SketchData& sketch, const kernel::Plane3& plane, const std::vector<AreaRef>& chosen);
+
 /// Points that no curve or text uses, which mark places such as those of holes. Leaves out projected ones.
 [[nodiscard]] std::vector<kernel::Vec2> LoosePointsOf(const SketchData& sketch);
 

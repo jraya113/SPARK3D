@@ -2,6 +2,8 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
+This manual is for SPARK3D v0.8.0-review.7. See [what is new](#whats-new) in this version.
+
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
 Lengths are in millimeters and angles in degrees, unless a field shows another unit. A document can also use [inches](#unitsButton).
@@ -34,22 +36,32 @@ SPARK3D opens with an empty part. To practice, add a block with **Box** in the *
 
 This makes a plate of 60 × 40 × 15 mm with two holes and one rounded corner.
 
-1. Press **Ctrl+N** for a new, empty part.
-2. In the **3D Model** tab, click **Start 2D Sketch**. Keep **XY Plane** and click **OK**.
-3. Click **Rect**, then click two opposite corners. Any size will do. Press **Esc** once to put the tool away.
-4. Click the bottom line of the rectangle, press **D**, type 60 and click **OK**.
-5. Click a side line, press **D**, type 40 and click **OK**. Press **Home** to see the whole sketch.
-6. Click **Circle**. Click a center inside the rectangle, then a point on the circle. Press **Esc** once.
-7. Click the circle, press **D**, type 12 and click **OK**.
-8. Click **Finish Sketch**.
-9. Click **Extrude**. In the panel that opens, set **Distance** to 15 and click **OK**. The circle becomes a hole.
-10. Click an upright edge at a corner of the plate, then **Fillet**. Set **Radius** to 5 and click **OK**.
-11. Click the top face, then **Hole**. Set **Diameter** to 6 and **Extent** to **Through all**. Change the two offsets until the hole in the preview is clear of the first one, then click **OK**.
-12. Press **Ctrl+S**, choose a folder and a name, and save.
+1. Press **Ctrl+N**, keep **Metric (millimeters)** and click **OK**. A new, empty part opens.
+2. In the **3D Model** tab, click **Start 2D Sketch**. The planes appear. Click **XY Plane** in the 3D view, or under **Origin** in the model browser.
+3. Click **Rectangle**, then click the center point, where the red and green lines meet.
+4. Move the pointer up and to the right. Type 60, press **Tab**, type 40 and press **Enter**. Press **Esc** to put the tool away, and **Home** to see the whole sketch.
+5. Click **Circle**. Click a place inside the rectangle, move the pointer a little, type 12 and press **Enter**. Press **Esc**.
+6. Click **Finish Sketch**.
+7. Click **Extrude**. Click the plate beside the circle in the 3D view. Set **Distance A** to 15, or drag the arrow on the plate, and click **OK**. The circle becomes a hole.
+8. Click an upright edge at a corner of the plate, then **Fillet**. Set **Radius** to 5 and click **OK**.
+9. Click the top face, then **Hole**. Set **Diameter** to 6 and **Termination** to **Through All**. Change the two offsets, or drag the arrows, until the hole in the preview is clear of the first one, then click **OK**.
+10. Press **Ctrl+S**, choose a folder and a name, and save.
 
 If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **Extrude1**, **Fillet1** or **Hole1** in the model browser at the left.
 
 ![The finished plate with a large hole, a small hole and one rounded corner. The model browser at the left lists Extrude1, Fillet1 and Hole1.](images/finished-part.png)
+
+### What is new in this version {#whats-new}
+
+These came with v0.8.0-review.7, after v0.8.0-review.6:
+
+- **Commands:** [command panels](#panel) have arrows on the model that you drag, options as icons, and presets. Commands such as [Extrude](#extrudeButton) use the areas of a sketch that you click, and start a sketch when there is none. **Box** and **Cylinder** are drawn on a face or a plane.
+- **Parts:** [Split Face](#splitFaceButton) divides faces, [patterns](#pattern) can leave out single copies, and there are more kinds of [work planes, axes and points](#work-features). [Derive](#deriveButton) takes over bodies, sketches and parameters of another document.
+- **Sketches:** [Auto Dimension](#sketch.auto_dimension) adds the sizes that are missing, [Stretch](#sketch.stretch) moves a part of a sketch, and [Insert Points](#sketch.insert_points) reads points from a spreadsheet.
+- **3D view:** there are eleven [visual styles](#visualStyleButton), a [ground](#groundPlaneButton) with [shadows](#shadowsButton), and [sections](#sectionButton) of a half, a quarter or three quarters. You can [hide](#hideBodyButton) and [isolate](#isolateButton) bodies, and give each part [a color of its own](#partColorsButton).
+- **Assemblies:** make parts [in place](#createPartButton) and [change them there](#editInPlaceButton), choose the version of a part, and use [joint origins](#jointOriginButton), [rigid groups](#rigidGroupButton) and [contact](#contactSetButton). [Fastener Stacks](#fastenerStackButton) checks the length of screws.
+- **Drawings:** a [new drawing](#newDrawingAction) asks for the paper, and [Base View](#baseViewsButton) places the views with the mouse. The sheet is cream and follows [ASME Y14.5 or ISO](#sheetSetupButton). There are [automatic dimensions](#autoDimensionButton), shaded and [unfolded](#flatViewButton) views, and more tables and symbols.
+- **Presentations:** [Save as Presentation](#savePresentationButton) keeps views of a model in a file of its own. Drawings can show [exploded views](#baseViewsButton).
 
 ## The window {#window}
 
@@ -58,15 +70,15 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | Area | What it is for |
 | --- | --- |
 | Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, the material and the appearance |
-| Document name (top center) | A `*` after the name means unsaved changes |
+| Document name (top center) | The document you are working on. A `*` after the name means unsaved changes |
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
 | Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
 | File | New, Open, Save, Export and Parameters |
 | Ribbon | All commands, grouped in [tabs](#tabs). In a narrow window, some groups fold into one button |
-| Model browser (left) | The bodies, the origin planes and the history of features |
+| Model browser (left) | The bodies, the origin planes and the history of features. For a drawing, the sheets and their views |
 | 3D view (center) | Your model, with the view cube and the navigation buttons at the right |
-| Tabs below the 3D view | **Home** shows recent files. The other tab is your document |
-| Status bar (bottom) | What the last command did, or why it was refused |
+| Tabs below the 3D view | **Home** shows recent files. Every [open document](#documentTab) has a tab of its own |
+| Status bar (bottom) | What the last command did, or why it was refused, and the [unit](#unitsButton) at the right |
 
 ### Find the right tab {#tabs}
 
@@ -85,9 +97,9 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | [Simulate](#simulate) | Calculate stress, vibration, heat and flow |
 | [Electronics](#electronics) | Open circuit boards from KiCad and simulate them |
 | [Aircraft](#aircraft) | Design drones and airplanes and fly them |
-| [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists |
+| [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists. While a sheet is shown, it is called **Place Views** |
 | [Render](#render) | Make photorealistic pictures |
-| [Presentation](#presentation) | Make assembly instructions and videos |
+| [Presentation](#presentation) | Make exploded views, assembly instructions and videos |
 | [PDM](#pdm) | Keep every version of your models in a vault, alone or with a team |
 
 The **File** button opens, saves, imports and exports. See [Files](#files).
@@ -111,28 +123,75 @@ The buttons under the view cube do the same with the left mouse button. Press **
 
 ### Select {#select}
 
-- **One item:** point at a face or an edge until it is outlined, then click it.
+- **One item:** point at a face, an edge, a corner point or a sketch until it is outlined, then click it. Planes and axes are clicked the same way.
 - **Several items:** hold **Ctrl** or **Shift** and click. Click a selected item again to remove it.
+- **Everything in a window:** press the left button beside the model and drag. Drag to the right to select what lies completely inside the window. Drag to the left to select everything the window touches.
+- **Something that lies behind:** use [Select Other](#selectOtherButton).
+- **What belongs together:** use [Select More](#selectMoreButton).
 - **A whole body:** click it in the model browser, or set the selection filter to **Bodies**.
 - **Nothing:** press **Esc**, or click an empty part of the 3D view.
 
-A small toolbar with fitting commands appears next to the selection.
+A small toolbar with fitting commands appears next to the selection. Double-click a face to edit the feature that made it, or a sketch to edit the sketch. In an assembly, double-click a part to open it.
 
 #### Selection filter {#selectionFilter icon=select}
 
-Chooses what a click in the 3D view selects: faces and edges, only faces, only edges, or whole bodies.
+Chooses what a click or a window in the 3D view selects, such as only edges, corner points, sketches or whole bodies.
 
-Use it when the item you want lies behind or next to something else.
+- **Everything** takes the smallest item under the pointer: a corner point, then an edge, a sketch, a face.
+- **Features** selects all faces of a feature at once and marks it in the model browser. **Delete** then deletes the feature.
+
+An open command panel uses its own filter, for what it asks for.
+
+#### Select Other {#selectOtherButton select.other icon=select-other}
+
+Lists everything that lies under the pointer, from front to back, also what is hidden behind the model.
+
+1. Keep the pointer still over the model for a second and click the button that appears beside it. Or right-click and choose **Select Other**.
+2. Move along the list. The 3D view outlines each item.
+3. Click the one you want.
+
+#### Select More {#selectMoreButton select.more icon=select-more}
+
+Selects what belongs with the selected items, such as all edges that go on from an edge without a corner.
+
+Select an item and click the button at the top of the window, or right-click and choose **Select More**. It also works while a command panel asks for several items.
+
+| Selected | What can be added |
+| --- | --- |
+| Faces | Tangent faces, the whole pocket, hole or boss, the neighbors, faces of the same size, all faces of the feature |
+| Several faces of a body | The region around the face selected last, up to the other ones |
+| Edges | Tangent edges, the loop on either side, edges of the same size |
+| Bodies | Bodies of the same shape or volume |
+| Parts of an assembly | Every place of the same part, and the parts that constraints or joints hold to it |
+
+Round faces and edges have the same size when their radius is the same. A hole and a pin of the same radius are kept apart.
+
+#### Select Bodies {#select.bodies icon=select-body}
+
+Selects bodies, or the parts of an assembly, by their size, position or relationship.
+
+1. Click **Select More** at the top of the window and choose **By Size, Position or Relationship**.
+2. Choose the rule in **Select**. **By size** uses the longest side of each body. The other rules start from a body that you click. A distance of 0 finds the bodies that touch it.
+3. The panel says how many bodies fit. Click **OK** to select them.
 
 ### Use a command panel {#panel}
 
 Most modeling commands open a panel over the 3D view and show a preview of the result.
 
 1. If the panel asks for a face, edge or body, click it in the 3D view. An item that was selected before is already filled in.
-2. Type the values. A number field also takes a formula, such as `width / 2`.
-3. Click **OK** or press **Enter**. Click **+** instead to apply and start the same command again. **Cancel** or **Esc** closes the panel without a change.
+2. Set the values. Drag an arrow on the model, type in the box beside the arrow, or type in the panel. A number field also takes a formula, such as `width / 2`.
+3. Choose the options by their icons. Point at an icon to read what it does.
+4. Click **OK** or press **Enter**. Click **+** instead to apply and start the same command again. **Cancel** or **Esc** closes the panel without a change.
 
-![The Extrude panel over the 3D view, with fields for the sketch, extent, distance, direction, taper and result. The preview shows the plate.](images/extrude-panel.png)
+![The Extrude panel over the 3D view, with a preset list, the profile, icons for direction, extents and result, and fields for distance and taper. The preview shows the plate, with an arrow and a number box on it.](images/extrude-panel.png)
+
+In the preview, what a command adds to a body is green, what it takes away is red, and what it keeps of an overlap is blue. A new body is yellow.
+
+The status bar and a note at the pointer say what to click next. When nothing is missing, digits that you type go to the box beside the arrow, **Tab** moves to the next arrow, and **Enter** finishes.
+
+Click the right mouse button while a panel is open for **OK**, **Cancel**, **Apply and New** and the options of the command.
+
+Settings that you use often can be kept as a preset. Set the values, click the disk at the top of the panel and type a name. Choose the name from the list the next time. **Last Used** brings back the values from the last time. A preset does not keep what you clicked, nor the result.
 
 You can turn and zoom the view while a panel is open. Drag the panel by its title if it is in the way. If the feature cannot be made, the panel stays open and the reason appears at the bottom of the 3D view.
 
@@ -148,7 +207,7 @@ Click the right mouse button in the 3D view and choose a command. The commands d
 
 Takes back the last change to the model.
 
-SPARK3D keeps the last 100 steps until you open or start another document. While a sketch is open, it takes back the last change to the sketch.
+SPARK3D keeps the last 100 steps of each document until you close it. While a sketch is open, it takes back the last change to the sketch.
 
 #### Redo {#redoButton edit.redo icon=redo}
 
@@ -184,17 +243,77 @@ Each entry has a link to the website of the project and to the text of its licen
 
 ### Appearance of the model
 
-#### Shaded with Edges {#shadedEdgesButton icon=shaded-edges}
+#### Object Visibility {#objectVisibilityButton icon=object-visibility}
 
-Shows the surfaces of the model and draws its edges on top.
+Hides or shows all things of one kind in the 3D view: origin planes, origin axes, the center point, work planes, sketches, surfaces, 3D annotations and welds.
+
+What you have hidden one by one in the model browser stays hidden. **Show All** shows every kind again.
+
+#### Visual Style {#visualStyleButton icon=shaded-edges}
+
+Chooses how the bodies and their edges are drawn. SPARK3D remembers the choice.
+
+#### Realistic {#realisticButton icon=style-realistic}
+
+Shows each material with its shine and the reflections of its surroundings.
 
 #### Shaded {#shadedButton icon=shaded}
 
 Shows the surfaces of the model without lines on the edges.
 
+#### Shaded with Edges {#shadedEdgesButton icon=shaded-edges}
+
+Shows the surfaces of the model and draws its edges on top.
+
+#### Shaded with Hidden Edges {#shadedHiddenEdgesButton icon=style-shaded-hidden}
+
+The same, and edges behind the surfaces show as dashed lines.
+
 #### Wireframe {#wireframeButton icon=wireframe}
 
 Shows only the edges, so that you can see through the model.
+
+#### Wireframe with Hidden Edges {#wireframeHiddenEdgesButton icon=style-wireframe-hidden}
+
+Shows only the edges. Those that a surface would hide are dashed.
+
+#### Wireframe with Visible Edges Only {#wireframeVisibleEdgesButton icon=style-wireframe-visible}
+
+Shows only the edges that no surface hides.
+
+#### Monochrome {#monochromeButton icon=style-monochrome}
+
+Shows the model in shades of gray.
+
+#### Watercolor {#watercolorButton icon=style-watercolor}
+
+Shows the model as if painted with water colors on paper.
+
+#### Sketch Illustration {#sketchIllustrationButton icon=style-sketch}
+
+Shows the model as a pencil drawing.
+
+#### Technical Illustration {#technicalIllustrationButton icon=style-technical}
+
+Shows the model in flat, light colors with a thick outline, as in a printed manual.
+
+#### Shadows {#shadowsButton icon=shadows}
+
+Switches three kinds of shadows on and off. SPARK3D remembers the choice.
+
+| Shadow | Where it falls |
+| --- | --- |
+| Ground Shadows | On the ground below the model |
+| Object Shadows | From one part of the model onto another |
+| Ambient Shadows | In corners and cavities that little light reaches |
+
+#### Ground Plane {#groundPlaneButton icon=ground-plane}
+
+Shows a floor with a grid below the model. You do not see it when you look from below.
+
+#### Reflections {#reflectionsButton icon=reflections}
+
+Mirrors the model in the ground.
 
 #### Orthographic {#orthographicButton icon=orthographic}
 
@@ -213,6 +332,32 @@ Perspective, but without it while you look squarely at a side of the view cube, 
 Chooses the finish of the bodies, such as polished or brushed. Only finishes that fit the material are listed.
 
 It changes how the whole document looks, not its mass. The same list is in the quick access bar.
+
+### Visibility {#view-visibility}
+
+#### Isolate {#isolateButton view.isolate icon=isolate}
+
+Hides every body except the selected ones, so that you can work on a part inside an assembly.
+
+**Show All** brings the others back.
+
+#### Hide {#hideBodyButton view.hide icon=hide}
+
+Hides the selected bodies, so that you can see what is behind them. The shortcut is **Alt+V**.
+
+Hidden bodies stay in the model. Drawings, mass properties, simulations and exported files still have them. In the model browser, they are grey: right-click one and choose **Show** to bring it back alone.
+
+Each document remembers its hidden bodies until you close it. They are not saved in the file.
+
+#### Show All {#showAllButton view.show_all icon=show}
+
+Shows every body that is hidden.
+
+#### Part Colors {#partColorsButton view.part_colors icon=part-colors}
+
+Gives every part a color of its own, so that you can tell the parts of an assembly apart. Choose it again to see the materials.
+
+Copies of the same part share a color. There are ten colors, so they repeat in a larger assembly.
 
 ### Navigate {#view-navigate}
 
@@ -290,15 +435,37 @@ Goes back to the view before the last move, turn or zoom.
 
 Zooms in on a box that you drag with the left mouse button.
 
-#### Section View {#sectionButton tools.section icon=section-view}
+#### Section View {#sectionButton tools.section sectionFlip sectionTurn sectionContinue sectionOk sectionCancel icon=section-view}
 
 Cuts the 3D view open at a plane, so that you can look inside. The model itself stays whole.
 
 1. Start the command. On the desktop it is in the **View** tab. In Tablet mode it is at the bottom of the screen.
-2. Choose the plane, or a flat face.
-3. Move the plane with **Offset** on the desktop, or with the arrow on the model in Tablet mode.
+2. Click a flat face, or a plane in the view or the model browser. You can also select it first.
+3. Drag the arrow to move the section, roll the mouse wheel, or type a distance.
+4. Press **Enter**, or right-click and choose **OK**. **Esc** cancels.
 
-Start the command again to show the whole model.
+| Button in the small toolbar | What it does |
+| --- | --- |
+| Half, Quarter, Three Quarter | Changes the kind of section |
+| Flip Section | Cuts away the other side |
+| Turn | Turns the section with two round handles, or by a typed angle |
+| Continue | Goes on to the second plane of a quarter |
+
+The same commands are in the right-click menu. In Tablet mode, move the plane with the arrow on the model, and start the command again to show the whole model.
+
+#### Quarter Section View {#quarterSection tools.quarter_section icon=section-quarter}
+
+Cuts the 3D view at two planes, so that only a quarter of the model stays.
+
+Set up the first plane as for a half section, press **Enter** to continue, and then set up the second one.
+
+#### Three Quarter Section View {#threeQuarterSection tools.three_quarter_section icon=section-three-quarter}
+
+Cuts a quarter out of the picture of the model. It has the same steps as the quarter section.
+
+#### End Section View {#endSection tools.end_section icon=section-end}
+
+Shows the whole model again.
 
 ### Colors and options
 
@@ -356,7 +523,7 @@ While this window is open, the SpaceMouse does not move your model and its butto
 
 A sketch is a flat drawing that commands such as Extrude, Revolve, Sweep and Loft turn into a solid.
 
-![An open sketch of a rectangle of 60 by 40 mm with a circle of 12 mm. H and V mark level and upright lines, and the status bar shows four degrees of freedom.](images/sketch.png)
+![An open sketch of a rectangle of 60 by 40 mm with a circle of 12 mm. H and V mark level and upright lines, and the status bar shows that two sizes are still open.](images/sketch.png)
 
 The view turns so that you look straight at the sketch, and the model stays in sight behind it. You can turn the view at any time and draw on in the turned view: hold **Shift** and drag with the middle mouse button, or use the view cube. [Look At](#lookAtButton) turns it back. Turn the wheel to zoom, drag with the middle button to pan, and press **Home** to see everything.
 
@@ -407,6 +574,8 @@ At first the axes, the center point and work planes are visible, and the three o
 In Desktop mode, one button holds all kinds of a shape. Its picture draws the kind you used last. Click the name below it to choose another one.
 
 **Type exact sizes:** while you draw, the sizes show beside the pointer. Type a number or a formula for the marked size, press **Tab** for the next one, and press **Enter** or click. Each size you typed becomes a dimension of the sketch. Before the first click, the sizes are X and Y, the distances from the center point.
+
+![A rectangle while it is drawn. Two boxes beside the pointer show the typed width of 60 and height of 40.](images/sketch-sizes.png)
 
 **Snap to places:** the pointer snaps to points, to the middle of lines, to curves, to the axes and to the center point. What you draw there stays attached.
 
@@ -632,6 +801,18 @@ Removes the selected curves, points or constraints from the sketch.
 
 In Desktop mode, press **Delete**.
 
+#### Insert Points {#sketch.insert_points icon=insert-points}
+
+Adds points from an Excel or CSV file, as single points, joined by lines, or as a smooth curve.
+
+Put X in the first column and Y in the second, one point in each row. The unit, such as **mm** or **in**, can stand in the first cell. Without one, the numbers are millimeters. The columns may have the headings **X** and **Y**.
+
+#### Stretch {#sketch.stretch icon=sketch-stretch}
+
+Moves what is selected, and the lines that join it to the rest get longer or shorter.
+
+Drag a box around the part that moves, or click its points. Sizes between the moved part and the rest take their new value.
+
 #### Slice Graphics {#sketch.slice icon=sketch-slice}
 
 Leaves out the part of the model that lies in front of the sketch, so that you can see into it. Press **F7**, and again to show it.
@@ -659,6 +840,12 @@ In Tablet mode, select what to measure first. To measure between two things, cli
 For a slanted line or two points, the place you click decides what is measured: above or below gives the width, beside gives the height, and elsewhere gives the straight length. Drag a size to move it.
 
 You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. A circle gets its diameter and an arc its radius. From a [centerline](#sketch.centerline), the size is the diameter of the turned part. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
+
+#### Auto Dimension {#sketch.auto_dimension icon=sketch-auto-dimension}
+
+Adds the constraints and sizes that a sketch still needs, so that nothing in it can move by accident.
+
+Select curves first to do only those. In the panel, choose whether to add dimensions, constraints, or both. **Place from the center point** also fixes where the sketch lies. The sizes take their present value. Double-click one to change it.
 
 #### Driven Dimension {#sketch.driven icon=driven-dimension}
 
@@ -732,19 +919,23 @@ Commands in the **3D Model** tab create bodies or change them. Every step is add
 
 ### Create solids {#create}
 
-Extrude, Revolve, Sweep and Coil ask for the **Result**: make a new body, join it to a body, cut it from a body, or keep only the overlap with a body.
+Extrude, Revolve, Sweep and Coil ask for the **Result**: make a new solid, join it to a body, cut it from a body, keep only the overlap with a body, or make a surface.
+
+Without a sketch to use, these commands and Emboss start one: click a flat face or a plane, draw the shape, and click **Finish Sketch**. The command then goes on.
+
+Click the closed areas of the sketch that you want to use, one or several. A sketch with a single area is taken without a click.
 
 #### Box {#boxButton add:box icon=box}
 
-Adds a block of 40 × 40 × 30 mm beside the model.
+Draws a block from its center, on a flat face or a plane.
 
-To change its size, double-click it in the model browser.
+Click a flat face or a plane, click the center, and click a corner or type the width and height. Then drag the arrow or type how tall the block is, and click **OK**. On a body, the block joins it.
 
 #### Cylinder {#cylinderButton add:cylinder icon=cylinder}
 
-Adds a cylinder with a radius of 18 mm and a height of 45 mm beside the model.
+Draws a cylinder from its center, on a flat face or a plane.
 
-To change its size, double-click it in the model browser.
+Click a flat face or a plane, click the center, and click a point on the circle or type the diameter. Then drag the arrow or type how tall the cylinder is, and click **OK**. Pull the arrow into a body to drill it.
 
 #### Sphere {#add:sphere icon=sphere}
 
@@ -752,25 +943,24 @@ Adds a ball beside the model. It is in the **Add** menu of Tablet mode.
 
 #### Extrude {#extrudeButton mini.model.extrude model.extrude edit.extrude edit.extrude_sketch icon=extrude}
 
-Pulls a sketch into a solid. With a flat face selected, it moves that face instead.
+Pulls areas of a sketch into a solid. With a flat face selected and no sketch to use, it starts a sketch on that face.
 
-- **Extent:** a distance, through everything, to the next face, or to a face you choose.
-- **Direction:** one way or both ways. If you choose a cut for a sketch on a face, the direction turns into the body for you.
+- **Direction:** out of the sketch plane, into it, half each way, or a distance for each way. Dragging the arrow past the sketch turns it around.
+- **Extents:** a distance, through everything, to the next face, or to a face you choose.
+- **Result:** for a sketch on a face, pulling out joins and pushing in cuts, until you choose a result yourself.
 - **Taper:** a positive angle makes the shape narrower towards its end.
 
-If a face is selected and you want to extrude a sketch, press **Esc** first.
+To move a face instead, use [Direct](#directEditButton).
 
 #### Revolve {#revolveButton model.revolve icon=revolve}
 
-Turns a sketch around one of its axes or lines, up to 360°.
+Turns areas of a sketch around one of its axes or lines, up to 360°.
 
-Without a sketch, it turns a rectangle of the size you type.
+Drag the round arrow or type the angle.
 
 #### Sweep {#sweepButton model.sweep icon=sweep}
 
-Moves a sketch along a path. The path is an open sketch or a chain of edges.
-
-Without a sketch, it makes a round bar along a curved path.
+Moves areas of a sketch along a path. The path is an open sketch or a chain of edges.
 
 #### Loft {#loftButton model.loft icon=loft}
 
@@ -793,6 +983,21 @@ Set the pitch, the number of turns and the taper.
 #### Emboss {#embossButton model.emboss icon=emboss}
 
 Raises or engraves a sketch or text on a flat or round face. It needs a sketch.
+
+#### Derive {#deriveButton model.derive icon=derive}
+
+Takes over bodies, sketches or parameters of another document, and follows them when they change there.
+
+1. Choose the file. If it has a [Table of Sizes](#configurationsButton), choose the version.
+2. Tick what you need under **Bodies**, **Sketches** and **Parameters**, and choose **OK**.
+3. Use it like your own: cut into the body, extrude the sketch, or write the parameter in a formula.
+
+This keeps parts in step that belong together, such as a cover and its housing, or several parts with the same width.
+
+- When the other file has changed, choose [Update Parts](#updateComponentsButton). Opening the document takes over the changes as well.
+- What was derived can only be changed in its own file. Right-click it in the browser and choose **Open Part**.
+- A parameter whose name is taken here gets the name of the file behind its own.
+- Two files cannot derive from each other.
 
 ### Freeform shapes {#freeform}
 
@@ -831,6 +1036,8 @@ Drills a hole into a flat face, or at every point of a sketch.
 
 It makes simple, counterbored and countersunk holes, and clearance holes for metric screws from M1 to M24. A hole on a face starts at the center of the face. Move it with the two offsets in the panel. To drill several holes at once, draw a sketch with points and set **Place** to **At the points of a sketch**.
 
+For a screw thread, choose a standard under **Thread** and then the size. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The thread is only noted on the hole, unless you check **Cut the thread into the solid**. Cut threads make the model slower, so keep them for parts that you 3D print.
+
 #### Fillet {#filletButton mini.model.fillet model.fillet edit.fillet icon=fillet}
 
 Rounds edges. Select one or more edges, or a face to use all its edges.
@@ -865,15 +1072,21 @@ Notes an ISO or ANSI thread on a round face.
 
 Turn on **Cut the thread into the solid** to model it.
 
-#### Direct {#directEditButton model.offset_face edit.offset icon=offset-face}
+#### Direct {#directEditButton model.offset_face mini.model.offset_face edit.offset icon=offset-face}
 
 Moves a flat or round face in or out by a distance.
 
-Select the face, start the command and type the distance. A negative distance pushes the face in.
+Select the face, start the command, and drag the arrow or type the distance. **Move Face** in the small toolbar beside a selected face does the same. A negative distance pushes the face in.
 
 #### Delete Face {#deleteFaceButton model.delete_heal tablet.delete_face icon=delete-face}
 
 Removes the selected faces and closes the gap. Use it to take away a hole or a fillet.
+
+#### Split Face {#splitFaceButton model.split_face icon=split-face}
+
+Divides faces at a plane, a flat face or the lines of a sketch. The body keeps its shape.
+
+Use it to draft or move only a part of a face, or to load only a part of it in a study. A single open line in a sketch is lengthened across the face. Closed shapes cut out their own outline.
 
 ### Change whole bodies {#bodies}
 
@@ -909,19 +1122,37 @@ Whatever the command can't explain stays as a fixed shape at the start of the hi
 
 ### Work planes, axes and points {#work-features}
 
-Work features are references for other commands. They appear in the model browser. Work planes are also drawn in the 3D view, and [Visibility](#origin) hides them.
+Work features are references for other commands. They appear in the model browser and in the 3D view, and [Visibility](#origin) hides them.
 
 #### Work Plane {#workPlaneButton model.work_plane icon=work-plane}
 
 Adds a helper plane that can carry a sketch, a mirror or a split.
 
+**Kind** sets how the plane is placed. The 3D view shows it while the panel is open.
+
+| Kind | What you give |
+| --- | --- |
+| Offset from a plane | A plane of the origin or a flat face, and a distance |
+| At an angle | A straight edge, a plane that it runs along, and an angle |
+| Midway between two planes | A flat face, and a second plane or face. If they are not parallel, the new plane halves the angle between them |
+| Through three points | Three work points, or the center point |
+| Through two edges | Two straight edges of the same body that lie in one plane |
+| Tangent to a round face | A round face, a plane that sets the direction, and an angle to turn it around the face |
+| Across a path | Connected edges, and the distance from their start |
+
+Select an edge or a round face first, and the panel starts with the kind that fits. A plane that was made from edges, points, or two faces stays in place when later features change those. It moves when you change an earlier feature.
+
 #### Work Axis {#workAxisButton model.work_axis icon=work-axis}
 
 Adds a helper axis that can carry a circular pattern.
 
+**Kind** offers an axis of the origin or a round face, a straight edge or the center of a round edge, two work points, and the line where a flat face meets another plane.
+
 #### Work Point {#workPointButton model.work_point icon=work-point}
 
-Adds a helper point as a reference for other commands.
+Adds a helper point for work planes and work axes.
+
+**Kind** offers coordinates, the start, middle or end of an edge, the corner where two edges meet, the center of a round edge, and the place where a straight edge meets a plane. To get a corner, select its two edges and then start the command.
 
 ### Repeat and mirror {#pattern}
 
@@ -930,6 +1161,8 @@ Set **Repeat** to **The whole body**, or to **Chosen features** to repeat only s
 #### Rectangular Pattern {#rectangularPatternButton model.pattern_rect icon=pattern-rect}
 
 Repeats a body or features in rows and columns, along X, Y, Z or an edge.
+
+To leave out single copies, check **Leave out single copies** and clear the ones that you don't need. All patterns have this. The places stay left out when you change the number of copies.
 
 #### Circular Pattern {#circularPatternButton model.pattern_circ icon=pattern-circ}
 
@@ -1088,6 +1321,8 @@ Keeps several versions of a part in one document, such as its sizes. Each row of
 4. Click **Show in the Model** to change the model to the selected row, or double-click the version in the model browser.
 
 - When you change a parameter or suppress a feature that has a column, the change goes into the row that the model shows. Everything without a column is the same in all versions.
+- **Material** and **Appearance** can be columns too, so that one version is made of brass and another one of steel. When you choose another material for the document, it goes into the row that the model shows.
+- In an assembly you choose which version to [place](#placeButton).
 - **Check All** builds every version and shows its size and volume, or why it does not work. **Export All** writes each one to its own STEP, STL, 3MF or SPARK3D file.
 - **Save as Spreadsheet** writes the table to an Excel or CSV file, and **Read Spreadsheet** replaces the table by the one in a file.
 
@@ -1096,7 +1331,7 @@ Keeps several versions of a part in one document, such as its sizes. Each row of
 | Small | 40 | 6 | yes |
 | Large | 80 | width / 8 | no |
 
-In the file, a heading such as `width [in]` gives the unit. An empty cell takes the value that the model has now.
+In the file, a heading such as `width [in]` gives the unit. The headings **Material** and **Appearance** stand for these columns. An empty cell takes the value that the model has now.
 
 #### Rules {#rulesButton icon=rules}
 
@@ -1324,9 +1559,12 @@ Shows the size of the selected faces, edges and bodies. With two items, it also 
 
 1. Start the command. On the desktop it is in the **Inspect** tab. In Tablet mode it is at the bottom of the screen.
 2. Select one or more items. A line in the 3D view shows the shortest distance between two items.
-3. Close the panel to stop.
+3. Click **Add to Total** to add the first value to a running total, and go on with the next item. **Clear Total** starts again, and **Copy** puts the values on the clipboard.
+4. Close the panel to stop.
 
-The distance is the shortest one between the two items. Measuring does not change the model.
+The distance is the shortest one between the two items. Corner points can be measured too. Measuring does not change the model.
+
+**Use a measured value in a command:** right-click a length or an angle in a command panel and choose **Measure**. Click an edge to use its length, or two items to use the distance between them. For round edges and holes, the value is the diameter, or the radius if the panel asks for one. **Esc** goes back to the panel.
 
 #### Mass Properties {#massPropertiesButton icon=mass-properties}
 
@@ -1446,7 +1684,9 @@ It gets the next free letter. I, O and Q are left out. Pick two faces for a datu
 
 Limits the form, the direction or the place of a face, a hole or a shaft.
 
-Choose what it limits, and type the tolerance and up to three datums. **Round zone** is for the axis of a hole or shaft. Write `(M)` or `(L)` after a value for the letter in a circle.
+Choose what it limits, and type the tolerance and up to three datums. **Round zone** is for the axis of a hole or shaft.
+
+Letters in brackets become signs: `(M)` and `(L)` for the most and the least material, `(P)`, `(F)`, `(T)`, `(U)`, and `(ST)` for a statistical tolerance. **Goes** puts the circle for all around or all over at the arrow. **Second row** adds a tighter tolerance below the first: *Composite* shares its sign, and any other choice has its own.
 
 #### Surface Texture on the model {#modelSurfaceButton icon=model-surface}
 
@@ -1488,9 +1728,11 @@ The chain runs along one direction. Angles, bending, and flatness or squareness 
 
 #### Annotation Settings {#annotationSettingsButton icon=annotation-settings}
 
-Sets the general tolerance of the part and the height of the letters.
+Sets the standard, the general tolerance of the part and the height of the letters.
 
-The general tolerance applies to every size without one of its own. The classes f, m, c and v are from ISO 2768-1, and A to D from ISO 13920 for welded parts.
+**Standard** is ASME Y14.5-2018 for new parts, or ISO. It decides how numbers and signs are written and what **Check Annotations** looks for.
+
+The general tolerance applies to every size without one of its own. The classes f, m, c and v are from ISO 2768-1, and A to D from ISO 13920 for welded parts. **By the number of decimals** is usual with ASME: a size written as 5.25 gets the tolerance for X.XX. The title block of the drawing shows these tolerances.
 
 #### Show or Hide Annotations {#showAnnotationsButton icon=annotations-show}
 
@@ -1510,7 +1752,42 @@ Adds a part, or another assembly, that is saved in its own file.
 2. Type where the part goes and how it is turned. The 3D view shows it.
 3. Choose **OK**, or **+** to place the same part again.
 
+When the file has a [Table of Sizes](#configurationsButton), choose the **Version** too. Each copy keeps its own version, and the bill of materials lists the versions apart. To change it later, double-click the part in the browser.
+
 The first part is **Grounded**: it stays where it is, and other parts are moved to fit it. To change a place later, double-click the part in the browser.
+
+#### Create {#createPartButton asm.create icon=create-part}
+
+Makes a new part right in the assembly, where you can see what it has to fit to.
+
+1. Save the assembly once. Its new parts go into the same folder.
+2. Select the flat face that the part starts on, if there is one, and click **Create**.
+3. Type the name of the part, and choose **OK**. The part opens, still empty, with the assembly drawn faintly around it.
+4. Model the part. Then choose [Return](#returnToAssemblyButton).
+
+The XY plane of the part lies on the face or the plane that you chose. The part does not stay on that face when the face moves later: hold it with [Constrain](#constrainButton) if it should.
+
+#### Edit in Place {#editInPlaceButton asm.edit_in_place icon=edit-in-place}
+
+Changes the selected part with the assembly drawn faintly around it.
+
+All tools for parts work as usual, and only the part can be changed. **Return to** at the bottom of the window saves the part and goes back to the assembly, where all copies of the part show the change.
+
+- In a sketch, [Project Geometry](#sketch.project) also takes edges of the assembly. They are copied: they do not follow the other part when it changes.
+- A part with a [Table of Sizes](#configurationsButton) opens in the version that is placed. Your changes go into that version.
+- The faint parts are where they were when you started.
+
+#### Show Assembly {#surroundingsButton asm.surroundings icon=show-assembly}
+
+Shows or hides the assembly around the part that you edit in place.
+
+#### Make Part {#makePartButton asm.make_part icon=make-part}
+
+Turns a body that you modeled in the assembly into a part with a file of its own.
+
+Select the body, click **Make Part** and choose the file. The features of the body move into the part, with the parameters that they use, so the part can still be changed. The assembly keeps one placed part in the same place.
+
+When another body needs the same features, they stay in the assembly, and the part has only the finished solid. SPARK3D says which of the two it did.
 
 #### Update Parts {#updateComponentsButton asm.update icon=update-parts}
 
@@ -1522,11 +1799,15 @@ Opening an assembly always reads the newest parts. When a file is missing, the p
 
 Opens the file of the selected part, so that you can change it.
 
+To see the assembly around the part, use [Edit in Place](#editInPlaceButton) instead.
+
 The part opens in its own [tab](#documentTab). Save the part when it is done, and choose **Return**.
 
 #### Return {#returnToAssemblyButton asm.return icon=return-to-assembly}
 
 Goes back to the assembly that the part was opened from. All its copies there show the saved changes.
+
+After [Edit in Place](#editInPlaceButton) it saves the part first.
 
 #### Replace {#replaceComponentButton asm.replace icon=replace-component}
 
@@ -1638,6 +1919,50 @@ Drag one of the parts with the mouse, or hold its joint at a position, and the o
 - Gears, racks and screws follow the numbers that you enter, not the shape of the teeth or the thread.
 - A cam must be flat, with the same outline all the way through. The follower stays on the cam even where a real one would lift off.
 
+#### As-built Joint {#asBuiltJointButton asm.as_built_joint icon=as-built-joint}
+
+Joins two parts where they are, without moving them. Use it when the parts already lie in the right place, such as in an imported assembly.
+
+1. Choose how the parts can move, as for [Joint](#jointButton).
+2. Click the face or the edge that the joint turns about or slides along.
+3. Click the other part, and choose **OK**.
+
+The present position counts as 0, for **Hold it at a position** and for the limits. When you pick another face later, the joint starts again from where the parts are then.
+
+#### Rigid Group {#rigidGroupButton asm.rigid_group icon=rigid-group}
+
+Keeps two or more parts in their places to each other, so that they move as one.
+
+Select the parts and click **Rigid Group**. With a grounded part or a body that was modeled in the assembly, the whole group stands still.
+
+#### Joint Origin {#jointOriginButton asm.joint_origin icon=joint-origin}
+
+Adds a place for joints where a part has no fitting face or edge, such as the middle between two walls.
+
+1. Click a face or an edge. The origin lies at its middle.
+2. For a place halfway to a second face of the same part, click that one too.
+3. Move or turn it from there, and choose **OK**.
+
+The blue axis is the one that a joint turns about. [Constrain](#constrainButton), [Joint](#jointButton) and [As-built Joint](#asBuiltJointButton) now have a list with the joint origins above the field for the face. An origin that you add in the file of a part comes along wherever the part is placed.
+
+#### Contact Set {#contactSetButton asm.contact_set icon=contact-set}
+
+Lets parts stop when they touch, while you drag them with the mouse.
+
+Select the parts that can hit each other and click **Contact Set**. Parts outside of a set pass through each other. To switch a set off for a while, right-click it in the browser and suppress it.
+
+- The parts stop within about a tenth of a millimeter, or closer for small parts.
+- Parts that are in each other when you start to drag do not stop each other. The status bar says which ones.
+- Contact works for dragging. Joints that are held at a position or run in an [Animation](#animationButton) do not look for it.
+
+#### Copy with Joints {#copyWithJointsButton asm.copy_with_joints icon=copy-with-joints}
+
+Copies the selected parts together with the joints, constraints and groups among them.
+
+1. Select the parts. Hold **Ctrl** to select more than one.
+2. Click **Copy with Joints**. The panel lists what holds the parts to others. For each of these, click a new face or edge, such as the next hole for a bolt, or leave it out.
+3. Set how far the copy moves, and choose **OK**.
+
 #### Exploded View {#explodeButton presentationExplodeButton asm.explode icon=explode}
 
 Draws the parts apart, to show how they go together. The model itself does not change.
@@ -1651,6 +1976,25 @@ While the parts are apart, you can select their faces, but not their edges.
 #### Interference {#interferenceButton icon=interference}
 
 Lists which bodies overlap or touch.
+
+#### Fastener Stacks {#fastenerStackButton asm.fastener_stack icon=fastener-stack}
+
+Checks each screw that was placed from the Content Center: its length, its washers and nut, and the holes around it.
+
+Each row is one screw:
+
+- **Grip** is the thickness that it holds together, with the washers.
+- **Thread** is how much of its thread is in the nut or in the threaded hole.
+- **Sticks Out** is how much comes out of the nut.
+- **Result** says what is wrong. **OK** means that nothing was found.
+
+Click a row to see that screw in the model. **Better Length** shows the shortest usual length that fits, where it differs. Select one or more rows and choose **Use Better Length** to change those screws. Copies that a pattern or mirror made change with them.
+
+A screw with a nut should stick out by at least one thread. A new length leaves two. In a threaded hole, the thread should hold over at least the diameter of the screw. That is right for steel. Aluminum and plastic need more.
+
+Model the holes at their real size: a threaded hole as it is drilled, or as wide as the screw, and a hole that the screw passes through a little wider.
+
+Not checked are screws inside subassemblies, Bolted Joints, shoulder screws, lag screws and eye bolts.
 
 #### Bill of Materials {#bomButton icon=bill-of-materials}
 
@@ -2640,11 +2984,13 @@ The propellers do not turn in the picture. The winged drone Peregrine only hover
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.
 
+While the sheet is shown, the tab is called **Place Views**, and **Annotate** beside it has the dimensions, texts, symbols, tables and balloons.
+
 ![A sheet with three views and an isometric view of the plate, and a title block in the lower right corner.](images/drawing-sheet.png)
 
-To make a drawing:
+The first click on the **Drawing** tab asks for the paper, as [New Drawing](#newDrawingAction) does. Then make the drawing:
 
-1. Click **Base View**, choose the side of the model and click **OK**.
+1. Click **Base View**. Drag the view to its place, and click beside it for each other view you want. Then click **OK**.
 2. Add more views with **Projected View**, **Section** or **Detail**.
 3. Add sizes with **Dimension**, and notes with **Text**.
 4. Double-click the title block to fill it in.
@@ -2657,16 +3003,33 @@ On the sheet:
 - **Delete** removes what is selected, together with the views made from it. **Esc** goes one step back.
 - The wheel zooms, the middle button moves the sheet, and a double click with the middle button fits it.
 - Undo and Redo work on the drawing while the sheet is shown.
+- A view of a large model is a dashed box until it is finished. You can keep working meanwhile. **Cancel** in the bar above the sheet stops the work, and **Continue** takes it up again.
 
 The drawing is saved in the document. A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
+
+The browser at the left lists the sheets with their views and tables, and a view stands below the one that it comes from. Click a view to select it, and double-click it to change it. Double-click a sheet to show it, or right-click it for **Edit Sheet** and **Delete Sheet**.
+
+The paper on the screen is cream. It prints white.
 
 On the tablet, tap **Drawing** in the menu. See [Make a drawing](#tablet-drawing).
 
 #### Base View {#baseViewsButton icon=base-views}
 
-Puts a view of the model on the sheet, seen from the side you choose.
+Puts one view of the model on the sheet. While the panel is open:
 
-On an empty sheet, it also adds the top, side and isometric views. Clear that box for a single view. **Automatic** takes the largest usual scale that fits. You can also type a scale, such as `1:4`.
+- Drag the view to where it belongs.
+- Turn it with the small cube beside it: the four arrows show the next side, the round arrows turn it on the paper, and a click on the cube changes to the isometric view and back. **Orientation** in the panel does the same.
+- Move the mouse beside the view to see what the model looks like from there, and click to add that view. To the left, right, top and bottom are straight views, and in the corners isometric ones. Drag them to adjust their distance. **Backspace** takes the last one back.
+
+**OK**, **Enter** or the right mouse button puts all of them on the sheet, and **Esc** none. To change them later, double-click the base view: the same panel opens. A double click on one of the others changes only that one.
+
+![The Base View panel over a cream sheet with the front, top, side and isometric views of the plate. A small cube marked FRONT is beside the base view.](images/base-view.png)
+
+**Automatic** takes the largest usual scale that leaves room for other views. You can also type a scale, such as `1:4`.
+
+**Shaded** colors the faces. Bodies are gray, or have the colors of [Part Colors](#partColorsButton) while that is on. **Dimensions** adds the sizes as [Automatic Dimensions](#autoDimensionButton) does. A shaded view keeps its colors in a PDF file, but a DXF file only gets the lines.
+
+With two or more bodies, **Parts** can draw them apart, as [Exploded View](#explodeButton) shows them. In a [presentation](#savePresentationButton), it offers the views of the presentation. Views made from this one show the parts the same way, and all of them follow when you move a part or change the spacing. Thin lines lead from where a part belongs to where it is drawn. Annotations of the model are not shown in such a view. To change a view that is on the sheet already, double-click it.
 
 #### Projected View {#projectedViewButton icon=projected-view}
 
@@ -2706,6 +3069,14 @@ Click the view, then where the part to leave out starts and where it ends. Dimen
 
 To show everything again, double-click the view and clear **Leave out what is between the break lines**.
 
+#### Flat Pattern View {#flatViewButton icon=flat-pattern-view}
+
+Shows a sheet metal part unfolded, with its bend lines and a table of its bends.
+
+Choose the part, the scale and what the sheet should show. Each bend gets its direction, angle and inner radius. The view follows the part. It takes dimensions like any other view, and these are sizes of the flat sheet.
+
+It works for parts made in the Sheet Metal tab. A part from another program has to be converted there first.
+
 #### Drawing Dimension {#drawingDimensionButton icon=drawing-dimension}
 
 Writes a size on the sheet. It follows the model when the model changes.
@@ -2714,11 +3085,69 @@ Writes a size on the sheet. It follows the model when the model changes.
 - For a distance, click two points, two parallel edges, or a point and an edge.
 - For an angle, click two edges that are not parallel.
 
-Double-click a dimension to add text, a tolerance or more decimals, or to mark it as exact or for reference. Sizes in an isometric view are not true, so it takes no dimensions.
+Double-click a dimension to add text, a tolerance or more decimals, or to mark it as exact or for reference. The same panel has more ways to measure:
+
+- A circle can show its diameter, its radius or the length of the arc. A radius whose center is far away can have a folded line.
+- A distance to a circle can go to its center, or to its nearest or farthest side.
+- **Gaps where its lines cross other dimensions** interrupts the thin lines there.
+
+Sizes in an isometric view are not true, so it takes no dimensions.
+
+#### Baseline Dimensions {#baselineDimensionButton icon=baseline-dimension}
+
+Measures several places from the same edge, with the dimensions stacked beside each other.
+
+1. Click the edge or point to measure from.
+2. Click the edges, points or holes to measure to. Click one again to take it back.
+3. Click beside the part where the dimensions go. The side decides whether they are level or upright.
+
+#### Chain Dimensions {#chainDimensionButton icon=chain-dimension}
+
+Measures from each place to the next one, all on one line.
+
+Click the edges, points or holes in any order, then click beside the part where the dimensions go.
+
+#### Ordinate Dimensions {#ordinateDimensionButton icon=ordinate-dimension}
+
+Writes only a number at each place: how far it is from the first one.
+
+Click the edge or point that is zero, then the others, and then beside the part. This saves room when a part has many holes.
+
+#### Automatic Dimensions {#autoDimensionButton icon=auto-dimension}
+
+Adds the overall size, the holes, the radii and the places of holes and steps.
+
+It works on the selected view, or on all straight views. Several views do not repeat the same size. Choose how the places are given, or leave them out. The program does not know what the part is for, so check the result, and delete or add what your part needs.
+
+#### Arrange Dimensions {#arrangeDimensionsButton icon=arrange-dimensions}
+
+Puts the dimensions around a view at even distances, the short ones closest to the part.
+
+Numbers that need more room get it. Use it again after you add tolerances. It works on the selected view, or on all views. Dimensions inside a view stay where they are.
+
+#### Center Mark {#centerMarkButton icon=center-mark}
+
+Puts a cross on a circle or an arc. It follows the model.
+
+Views mark round holes by themselves. Use this for arcs and for views where **Center marks and center lines** is off. Select a mark and press **Delete** to remove it.
+
+#### Center Line {#centerLineButton icon=center-line}
+
+Draws a center line midway between two edges, or through two holes or points.
+
+Click both. The line reaches a little beyond the part and follows the model.
+
+#### Hole Circle {#holeCircleButton icon=hole-circle}
+
+Draws the circle on which the middles of several holes lie.
+
+Click at least three holes, then click beside them or press **Enter**. They have to lie on one circle or in a row.
 
 #### Text {#drawingTextButton icon=drawing-text}
 
 Writes a note on the sheet. Click where it goes and type the text.
+
+In an ASME drawing, these become signs: `(CB)` counterbore, `(SF)` spotface, `(CS)` countersink, `(DEEP)` depth, `(SQ)` square, `(CF)` continuous feature and `(ST)` statistical tolerance.
 
 #### Leader Text {#leaderTextButton icon=leader-text}
 
@@ -2736,7 +3165,11 @@ Click the edge of the face and then where the symbol goes. Close to the edge, it
 
 Limits the form, direction or place of a face or a hole, with a frame after ISO 1101 or ASME Y14.5.
 
-Click the edge and then where the frame goes. Choose what it limits, and type the tolerance and up to three datums. Write `(M)` or `(L)` after a value for the letter in a circle.
+Click the edge and then where the frame goes. Choose what it limits, and type the tolerance and up to three datums. Type numbers in the unit of the document.
+
+Letters in brackets become signs: `(M)` and `(L)` for the most and the least material, `(P)`, `(F)`, `(T)`, `(U)`, and `(ST)` for a statistical tolerance. **Goes** puts the circle for all around or all over at the arrow. **Second row** adds a tighter tolerance below the first: *Composite* shares its sign, and any other choice has its own.
+
+Concentricity and symmetry are no longer part of ASME Y14.5, so they are only offered with ISO. Use position, profile or runout instead.
 
 #### Datum {#datumButton icon=datum}
 
@@ -2757,6 +3190,44 @@ With **AWS A2.4**, a sign below the line stands for the side that the arrow poin
 Shows the number that a part has in the parts list.
 
 Click an edge of the part and then where the balloon goes. Press **Esc** when you are done. The numbers follow the list.
+
+#### Automatic Balloons {#autoBalloonButton icon=auto-balloon}
+
+Gives every part that a view shows a balloon, and puts the balloons in lines around the view.
+
+It works on the selected view, or on all views. Parts that already have a balloon on the sheet are left out.
+
+#### Align Balloons {#alignBalloonsButton icon=align-balloons}
+
+Puts the balloons of a view in lines around it, or on one side.
+
+**Numbers** can count the parts in the order of their balloons, clockwise from the upper left. The parts list then has that order too. **In the order of the model** takes this back.
+
+#### Draw a Line {#sheetLineButton icon=sheet-line}
+
+Draws lines on the sheet.
+
+Click each corner. Double-click or press **Enter** to finish, or click the first point to close the shape. A line that starts in a view belongs to it: it snaps to the points of the model and moves with the view. Elsewhere it belongs to the sheet.
+
+Double-click the line to make it thick, dashed or a center line. Drag it to move it, or drag one of its points.
+
+#### Draw a Rectangle {#sheetRectangleButton icon=sheet-rectangle}
+
+Draws a rectangle on the sheet. Click two opposite corners.
+
+#### Draw a Circle {#sheetCircleButton icon=sheet-circle}
+
+Draws a circle on the sheet. Click its middle, then how large it is.
+
+#### Draw an Arc {#sheetArcButton icon=sheet-arc}
+
+Draws an arc on the sheet. Click where it starts, where it ends, and a point on it.
+
+#### Picture on a Sheet {#insertPictureButton icon=sheet-picture}
+
+Puts a picture from a file on the sheet, such as a logo or a photo.
+
+Drag it to move it, and double-click it to change its width. The document keeps a copy of at most 2,000 pixels on each side, without the date, place and names that a camera may have stored in the file. DXF files leave pictures out.
 
 #### Parts List {#partsListButton icon=parts-list}
 
@@ -2790,11 +3261,35 @@ Lists the place, diameter and depth of the round holes in a view.
 
 Holes of the same size have the same letter in the table and in the view. The table follows the model. A thread is listed with the diameter of its hole.
 
+#### Bend Table {#bendTableButton icon=bend-table}
+
+Lists the bends of a flat pattern with their direction, angle, radius and K-factor.
+
+Select the flat pattern first when the sheet has several. The numbers in the table stand at the bends in the view. The table follows the model.
+
+#### Custom Table {#customTableButton icon=custom-table}
+
+Puts a table on the sheet that you fill in yourself.
+
+The first row holds the headings. **Ctrl+V** pastes cells from a spreadsheet, and **Read CSV File** takes a whole table. Double-click the table on the sheet to change it. It can have up to 200 rows and 20 columns.
+
 #### Revision Table {#revisionTableButton icon=revision-table}
 
 Lists what changed in the drawing, and when.
 
 Each click on the button adds a line. To change or remove one, choose it under **Line**. The title block shows the last revision, unless you type another one in **Sheet Setup**.
+
+#### Revision Cloud {#revisionCloudButton icon=revision-cloud}
+
+Draws a cloud around what has changed. Click two opposite corners.
+
+A cloud that starts in a view moves with it. It carries the letter of the last revision. Double-click it to change the letter, or to leave it empty.
+
+#### Revision Mark {#revisionMarkButton icon=revision-mark}
+
+Puts the letter of the revision in a triangle beside a change. Click where it goes.
+
+It takes the last line of the [Revision Table](#revisionTableButton). Double-click it to change the letter.
 
 #### New Sheet {#newSheetButton icon=new-sheet}
 
@@ -2804,7 +3299,20 @@ Right-click a tab to delete its sheet.
 
 #### Sheet Setup {#sheetSetupButton icon=sheet-setup}
 
-Sets the paper size, the projection and the texts of the title block.
+Sets the paper size, landscape or portrait, the projection, the standard for dimensions and the texts of the title block.
+
+**Dimensions** follow ASME Y14.5-2018 in new drawings:
+
+- All numbers are level, and lines have a gap for them.
+- Sizes in inches have no zero before the point, such as .500, and as many decimals as their tolerance. Sizes in millimeters have the zero, such as 0.5, and no zeros at the end.
+- Counterbores, countersinks and depths have their signs, and repeated holes are written as 4X.
+- A box beside the title block says the unit, the tolerances for sizes without one of their own, and the standard.
+
+Choose **ISO** for numbers along the lines and the style of ISO drawings. Drawings from earlier versions stay ISO until you change them.
+
+**Tolerances** is the text for that box. Separate several with a semicolon. While it is empty, the general tolerance from [Annotation Settings](#annotationSettingsButton) is used. If there is none either, the box leaves tolerances out, so fill it in before you send a drawing to a shop.
+
+**Zones along the border** are the letters and numbers that say where something is on the sheet, such as B3. ASME drawings count from the lower right corner, ISO drawings from the upper left one. New drawings have them, and drawings from earlier versions do not until you turn them on.
 
 Third angle projection is usual in North America, first angle in Europe and Asia. It applies to all sheets, and so does the title block.
 
@@ -2844,7 +3352,23 @@ When the drawing is still empty, the file gets the standard views with the overa
 
 Saves the sheet as a DXF file for other CAD programs, in millimeters.
 
-Lines, circles and texts stay what they are. Dimensions become lines and texts. With several sheets, it saves the one that is shown.
+Lines, circles and texts stay what they are. Dimensions become lines and texts. With several sheets, it saves the one that is shown. Pictures and the colors of shaded views are left out.
+
+#### Export Drawing as DWG {#exportDrawingDwgButton icon=export-drawing-dwg}
+
+Saves the sheet as a DWG file for AutoCAD and similar programs, in millimeters.
+
+The file has the same content as a DXF file: lines, circles and texts stay what they are, and dimensions become lines and texts. It is a DWG file of AutoCAD 2000, which newer versions open too. With several sheets, it saves the one that is shown. DWG files can be written on Windows and Linux.
+
+#### Print Drawings {#printDrawingsButton icon=print-drawings}
+
+Prints the drawings of several documents at once, on a printer or as PDF files.
+
+1. Open documents are in the list. **Add Files** adds others without opening them.
+2. Clear the check mark of what you do not want. Drag the lines to change the order.
+3. Choose a PDF file for each document, one PDF file with all of them, or a printer.
+
+A sheet is printed at its true size when the paper is large enough. On smaller paper it is reduced to fit, so its scale is no longer true. A message names the documents that have no drawing or are incomplete.
 
 ## Render tab {#render}
 
@@ -2927,6 +3451,40 @@ A frame around the picture shows what will be on it. **Good** is enough for most
 ## Presentation tab {#presentation}
 
 [Exploded View](#explodeButton) draws the parts apart. It is the same command as in the **Assemble** tab, and [Animation](#animationButton) can show the parts coming together.
+
+A **presentation** is a file of its own that shows a part or an assembly in one or more views. Each view has its own spacing between the parts, hidden parts, camera and animation. The model stays in its own file, and the presentation follows its changes.
+
+#### Save as Presentation {#savePresentationButton saveAsPresentationAction icon=new-presentation}
+
+Saves the model or assembly as a presentation, a `.spark3dshow` file with views of it, and opens that in a tab of its own.
+
+1. Open the part or assembly and save it.
+2. Click **Save as Presentation** here or in the **File** menu, and choose a name.
+3. The presentation starts with the views **Assembled** and **Exploded**. A part with one body gets one view.
+4. Double-click a view in the browser to show it. What you now change with [Exploded View](#explodeButton), by dragging a part, by hiding parts or with [Animation](#animationButton) belongs to that view.
+5. Save the presentation like any other document.
+
+Undo works for all changes to the views. To rename or delete one, right-click it in the browser.
+
+A presentation can have a drawing and render settings of its own. It cannot change the model, so the tabs for modeling are away while it is open. Keep both files in one folder, or move them together: the presentation finds the model from its own place. If it does not, it asks for the model when you open it.
+
+#### Open Model {#openModelButton icon=open-part}
+
+Opens the part or assembly that the presentation shows, in a tab of its own.
+
+#### Update {#updatePresentationButton icon=update-parts}
+
+Reads the model again, after it or one of its parts was changed and saved.
+
+SPARK3D also does this when you come back to the tab of the presentation. The views stay, but the steps before the update can no longer be undone.
+
+#### New View {#newViewButton icon=new-view}
+
+Keeps what you see now as one more view of the presentation: the spacing, the hidden parts and the camera.
+
+#### Save Camera {#saveViewCameraButton icon=save-view}
+
+Lets the view that is shown look from where the camera is now.
 
 This tab also makes assembly instructions with one step for each body. The exported files list the steps in the order in which the bodies were made, not in the order that Storyboard proposes.
 
@@ -3035,7 +3593,7 @@ You can also change your password and disconnect here. For a vault on this compu
 
 #### Add This Document {#pdmAddDocumentButton icon=pdm-add-document}
 
-Puts the open document into the vault, with all parts that it uses.
+Puts the open document into the vault, with all parts that it uses. A presentation takes its model along.
 
 Choose the folder of the vault at the left first. A list shows every file that will be added. From then on you work on the copy, and the file that you started from stays where it was, unchanged.
 
@@ -3177,17 +3735,24 @@ Choose **Metric (millimeters)** or **Inch** in the window that opens. Parts keep
 
 #### New Drawing {#newDrawingAction menu.newDrawing icon=new-drawing}
 
-Opens the **Drawing** tab with a sheet for the current model.
+Opens the **Drawing** tab with an empty sheet for the current model. A window asks for the paper first:
 
-The dimensions use the unit of the model, metric or inch, and change with it. Without a model, a window asks for the unit. An inch document starts with an ANSI B sheet, and a metric one with A3.
+1. Choose metric or inch paper, then a size: A4 to A0, or ANSI A to E.
+2. Choose **Landscape** or **Portrait**.
+3. Choose the standard, which decides about the projection and the style of the dimensions.
+4. Click **Create**.
+
+The size that you chose last is selected the next time. If you have a start template, it comes first as **My template**. [Sheet Setup](#sheetSetupButton) changes all of this later.
+
+The dimensions use the unit of the model, whatever the paper is, and change with it. Without a model, the choice of metric or inch is also the unit of the document.
 
 #### New Presentation {#newPresentationAction menu.newPresentation icon=new-presentation}
 
-Opens the **Presentation** tab, which works with the current model.
+Makes a presentation of the current model, as with [Save as Presentation](#savePresentationButton). Without a model, it asks for one.
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a `.spark3d` document, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+Opens a `.spark3d` document, a `.spark3dshow` presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
 A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 
@@ -3317,11 +3882,12 @@ On a Windows tablet or a laptop, tap **Desktop** to use them.
 
 ### Make a drawing {#tablet-drawing}
 
-1. Tap **Drawing**, then **Base View**, and choose the side of the model.
-2. Choose a tool at the left and tap the sheet. A message says what to tap next.
-3. Tap **PDF** or **DXF** at the right to export, or **Done** to go back to the model.
+1. Tap **Drawing**, and choose the paper the first time.
+2. Tap **Base View**. Drag the view to its place, and tap beside it for each other view you want. Then tap **OK**.
+3. Tap a group at the left, such as **Dimensions**, choose a tool and tap the sheet. A message says what to tap next.
+4. Tap **Export** at the right for a PDF or DXF file, or **Done** to go back to the model.
 
-Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it.
+Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it, or tap it and choose **Edit** or **Delete** at the bottom.
 
 To place something exactly, keep the finger down and move it. The sheet shows the result, and lifting the finger puts it there.
 
@@ -3505,12 +4071,15 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | --- | --- |
 | F1 | Manual |
 | Ctrl+N, Ctrl+O, Ctrl+S | New, Open, Save |
+| Ctrl+W | Close the document |
+| Ctrl+Page Down, Ctrl+Page Up | Next document, previous document |
 | Ctrl+Z, Ctrl+Y | Undo, Redo |
 | Ctrl+Tab | Switch between Desktop and Tablet mode |
 | Home | Zoom All |
 | F6, F5 | Home View, Previous View |
 | Page Up | Look At |
 | Shift+F3 | Zoom Window |
+| Alt+V | Hide the selected bodies |
 | F2, F3, F4 (hold) | Pan, Zoom, Orbit |
 | Esc | Close the tool or panel, then clear the selection |
 
@@ -3538,6 +4107,8 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | P | Project geometry |
 | D | Dimension |
 | X, O | Trim, Offset |
+| F7 | Slice Graphics |
+| F8, F9 | Show Constraints, Hide Constraints |
 | Delete | Delete the selection |
 | Tab, Enter | While drawing: go to the next size, use the typed sizes |
 | Esc | Stop the tool, then clear the selection |
@@ -3548,13 +4119,14 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | What you see | What to do |
 | --- | --- |
 | **OK** in a panel is grey | Fill in the field that still asks for a face, edge, body or value |
-| Extrude moves a face instead of using the sketch | Cancel, press **Esc** to clear the selection, then click Extrude again |
-| “Draw a sketch first” | Finish a sketch, then start the command again. Coil and Emboss always need one |
+| Extrude asks for a plane although there is a sketch | A solid was already made from that sketch. Click the sketch in the model browser, then click Extrude |
+| **OK** in the Extrude panel is grey | Click an area of the sketch in the 3D view. An area needs a closed outline |
+| “Draw a sketch first” | Finish a sketch, then start the command again |
 | “Finish the sketch first” | Click **Finish Sketch** or **Cancel Sketch** |
 | “This contradicts the other constraints” | Delete a dimension or constraint that you no longer need, then try again |
 | “The constraints hold this in place” | Remove a constraint before you move or turn the selection |
 | “The cut does not touch the body” | Choose the other direction in the Extrude panel |
-| “The new shape does not touch the body” | Set **Result** to **New body** |
+| “The new shape does not touch the body” | Set **Result** to **New Solid** |
 | “The hole does not touch the body at this position” | Use smaller offsets from the center of the face |
 | Shell reports an invalid shape | Use a thinner wall, or move the holes apart. Walls must be thinner than half the gap between two holes |
 | A feature has a warning sign | Point at it to see the reason, then double-click it and pick its faces or edges again, or undo the last change |
@@ -3571,17 +4143,14 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 
 ## What SPARK3D cannot do yet {#limits}
 
-- Leave out single copies of a pattern.
-- Use only one region of a sketch. Extrude takes the whole sketch.
-- Split a face.
-- Show work axes and work points in the 3D view.
 - Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
-- Add center lines by hand, or put a shaded view on a drawing.
+- Save a drawing as a DWG file on Android or an iPad. Save it as DXF there.
+- Keep the pictures and shaded faces of a drawing in a DXF or DWG file.
 - Model the threads of bolts and screws.
 - Simulate several bodies that touch each other, or large bending.
 - Calculate flows that change over time, or gases faster than about 100 m/s.
 - Simulate in Tablet mode, on Android or on an iPad.
 - Change a model on a phone.
-- Undo a change after you open or start another document.
+- Undo a change after you close the document.
 - Use a PDM vault on a tablet or phone, rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.

@@ -1,6 +1,5 @@
 #include "annotation_layer.hpp"
 
-#include "actor_cut.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -142,6 +141,7 @@ void AnnotationLayer::Build(const drawing::ModelAnnotation& annotation) {
     };
     Item item;
     item.id = annotation.id;
+    item.isWeld = annotation.weld.has_value();
     item.at = annotation.at;
     item.normal = toward;
 
@@ -241,22 +241,42 @@ void AnnotationLayer::Build(const drawing::ModelAnnotation& annotation) {
     if (annotation.weld && !annotation.weld->beads.empty()) {
         item.weld = WeldActor(annotation.weld->beads);
         renderer_->AddActor(item.weld);
-        Cut(item);
+        CutWeld(item);
     }
     Color(item);
+    Show(item);
     items_.push_back(std::move(item));
 }
 
-void AnnotationLayer::SetCut(vtkPlane* plane) {
-    cut_ = plane;
+void AnnotationLayer::SetCut(const Cut& cut) {
+    cut_ = cut;
     for (const auto& item : items_) {
-        Cut(item);
+        CutWeld(item);
     }
 }
 
-void AnnotationLayer::Cut(const Item& item) const {
+void AnnotationLayer::CutWeld(const Item& item) const {
     if (item.weld) {
         CutActor(item.weld, cut_);
+    }
+}
+
+void AnnotationLayer::SetShown(bool others, bool welds) {
+    othersShown_ = others;
+    weldsShown_ = welds;
+    for (const auto& item : items_) {
+        Show(item);
+    }
+}
+
+void AnnotationLayer::Show(const Item& item) const {
+    const int shown = (item.isWeld ? weldsShown_ : othersShown_) ? 1 : 0;
+    item.actor->SetVisibility(shown);
+    if (item.weld) {
+        item.weld->SetVisibility(shown);
+    }
+    for (const auto& text : item.texts) {
+        text->SetVisibility(shown);
     }
 }
 
@@ -287,6 +307,9 @@ AnnotationLayer::Hit AnnotationLayer::Pick(double x, double y, double reach) con
     Hit best;
     double closest = reach;
     for (const auto& item : items_) {
+        if (!(item.isWeld ? weldsShown_ : othersShown_)) {
+            continue;
+        }
         for (const auto& box : item.boxes) {
             std::array<Vec2, 4> corners{};
             std::transform(box.begin(), box.end(), corners.begin(), [this](const Vec3& p) { return OnScreen(renderer_, p); });

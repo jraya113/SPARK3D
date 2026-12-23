@@ -469,7 +469,7 @@ struct StackModel::Impl {
                 Join(g, from, to, 1.0, AddStep(g, std::move(step)));
                 continue;
             }
-            const auto limits = LimitsOf(*size, *nominal, layer.set.general);
+            const auto limits = LimitsOf(*size, *nominal, layer.set, part.Unit());
             step.open = !limits;
             step.limits = limits.value_or(Limits{});
             Join(g, *a, *b, 1.0, AddStep(g, std::move(step)));
@@ -487,7 +487,7 @@ struct StackModel::Impl {
                 }
                 const Feature* sized = part.Find(item.on[0]);
                 const auto nominal = sized && SameRoundFeature(*sized, feature) ? Nominal(item, part) : std::nullopt;
-                if (const auto limits = nominal ? LimitsOf(*size, *nominal, set.general) : std::nullopt) {
+                if (const auto limits = nominal ? LimitsOf(*size, *nominal, set, part.Unit()) : std::nullopt) {
                     const double twice = size->kind == SizeKind::Radius ? 2.0 : 1.0;
                     return Limits{limits->upper * twice, limits->lower * twice};
                 }
@@ -516,7 +516,7 @@ struct StackModel::Impl {
             if (!tolerance || item.on.size() != 1 || !Locates(*tolerance)) {
                 continue;
             }
-            const auto value = ToleranceValue(tolerance->value);
+            const auto value = ToleranceValue(tolerance->value, part.Unit());
             const auto node = NodeOf(g, item.on[0]);
             if (!value || !node) {
                 continue;

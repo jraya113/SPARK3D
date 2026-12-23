@@ -4,15 +4,20 @@
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/sheetmetal/sheetmetal_types.hpp"
 #include "spark3d/document/rocket_parts.hpp"
+#include "spark3d/document/sketch_data.hpp"
 #include "spark3d/rocketry/parts_catalog.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/viewport/handle.hpp"
 
+#include <QPointer>
 #include <QTimer>
 
 #include <array>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace spark3d::ui::desktop {
@@ -73,6 +78,40 @@ private:
     /// The sketch that is stored as referenceFeatureId.
     QComboBox* Profile(Shape shape = Shape::Closed);
     void AxisLine(QComboBox* sketch);
+    /// The areas of the sketch to use, which the user clicks in the view. A single area needs no
+    /// click. Null on the tablet, where the feature uses the whole sketch.
+    PickField* Areas(QComboBox* sketch);
+    /// A point in the largest area that is used, in space.
+    [[nodiscard]] std::optional<kernel::Vec3> MiddleOfAreas(const QComboBox* sketch, const PickField* areas) const;
+
+    /// Draws an arrow in the view that sets `box` when it is dragged, with a copy of the box beside
+    /// it. `place` tells where it goes, or nothing while it makes no sense. Without `set`, the size of
+    /// the new number goes into the box.
+    void AddArrow(const char* id, ValueBox* box, std::function<std::optional<viewport::Handle>()> place,
+                  std::function<void(double)> set = {});
+    /// An arrow out of the middle of a face. `turn` is -1 for one that goes into the body.
+    void ArrowOnFace(const char* id, ValueBox* box, const PickField* face, double turn = 1.0);
+    /// Arrows along X, Y and Z from a point.
+    void ArrowsAlongAxes(const std::array<ValueBox*, 3>& boxes, const std::function<std::optional<kernel::Vec3>()>& from);
+    /// An arrow away from the body in the middle of the first edge, for its radius or distance.
+    void ArrowAtEdge(const char* id, ValueBox* box, const PickField* edges);
+    /// An arrow that turns around an axis, starting at `from`.
+    [[nodiscard]] static std::optional<viewport::Handle> AroundAxis(const kernel::Axis3& axis, const kernel::Vec3& from, double degrees);
+    /// An arrow at a place on a plane: along its first or second direction for 0 and 1, or down for -1.
+    [[nodiscard]] static viewport::Handle OnPlane(const kernel::Plane3& plane, double u, double v, int along);
+    [[nodiscard]] std::optional<kernel::Vec3> MiddleOfBody(const PickField* body) const;
+    /// Shows a choice as icons, except on the tablet.
+    void AsIcons(QComboBox* choice, const QStringList& icons);
+    void ExtrudeArrows(QComboBox* sketch, const PickField* areas, QComboBox* side, QComboBox* result,
+                       ValueBox* distance, ValueBox* second);
+    [[nodiscard]] std::optional<kernel::FaceInfo> InfoOf(const PickField* face) const;
+    void PlaceArrows();
+    void DragArrow(const std::string& id, double value, double pixel, bool done);
+    /// Starts to type into the box beside the arrow. False when the key does not begin a number.
+    bool TypeValue(const QKeyEvent& key);
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    /// The interface with a mouse, and not the tablet's
+    [[nodiscard]] bool OnDesktop() const;
     /// Returns the choice of what the feature makes. With `surfaces`, its last item is a surface.
     QComboBox* ResultInputs(QComboBox* sketch, QComboBox* side = nullptr, bool surfaces = false);
     [[nodiscard]] bool IsOpenSketch(const QComboBox* sketch) const;
@@ -82,6 +121,10 @@ private:
     QComboBox* PlaneInputs(const QString& label, int fallback, bool sketches = false);
     QComboBox* AxisInputs(const char* name, const QString& label, bool workAxes);
     void DirectionInputs(int which, int fallbackCount);
+    /// Which copies a pattern leaves out. `copies` lists the numbers and names of all copies now.
+    void SkipInputs(std::function<std::vector<std::pair<int, QString>>()> copies);
+    /// The same for a pattern whose copies lie in one row.
+    void SkipInputs(const ValueBox* count);
 
     void Extrude();
     void Revolve();
@@ -96,8 +139,14 @@ private:
     void Thread();
     void Combine();
     void Split();
+    void SplitFaces();
     void WorkPlane();
     void WorkAxis();
+    void WorkPoint();
+    /// Edges of one body, stored as targetEdgeIds.
+    PickField* WorkEdges(const char* name, const QString& label, const QString& request, bool many);
+    /// Lists with the work points and the center point, stored as referenceFeatureIds.
+    std::vector<QComboBox*> WorkPoints(int count);
     void SheetFace();
     void EdgeFold(bool hem);
     /// The face that the sketch was drawn on, until the user picks another one.
@@ -129,6 +178,12 @@ private:
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.
     void StandardPart();
+    /// Name and place of a part that is made in the assembly.
+    void NewPart();
+    /// Which version of its file a part is. Null when the file has only one.
+    QComboBox* Version();
+    /// Something that comes from another file.
+    void Derived();
     /// Where a component lies. Returns the fields of the place and the turns.
     std::array<QDoubleSpinBox*, 6> Placement();
     /// Where a generated part stands. `reach` is about half its size. Returns the field of the face.
@@ -158,6 +213,19 @@ private:
     void FollowMold(PickField* piece, QComboBox* axis, QCheckBox* flipped);
     /// How two components are held together.
     void Hold();
+    /// The parts of a rigid group or a contact set.
+    void PartSet();
+    void JointOrigin();
+    /// A place on a part: a face or an edge, or one of the joint origins when there are any.
+    struct Place {
+        PickField* pick = nullptr;
+        QComboBox* origin = nullptr; // Null without joint origins. Its first entry stands for `pick`
+
+        [[nodiscard]] std::string BodyId() const;
+        [[nodiscard]] std::string ItemId() const;
+    };
+    Place PlaceOnPart(const char* name, const QString& label, const QString& request, const std::string& bodyId,
+                      const std::string& itemId);
     /// How joints are linked, or how a part follows a cam or a slot.
     void Motion();
     /// The form that a freeform body starts with.
@@ -194,6 +262,7 @@ private:
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 
+    [[nodiscard]] bool AddInputs();
     void OnRead(std::function<void(document::FeatureNode&)> write) { writers_.push_back(std::move(write)); }
     /// Runs `update` now and after every change.
     void OnChange(std::function<void()> update);
@@ -218,6 +287,17 @@ private:
     std::function<QString()> problemOfInputs_; // Why Read() could not use the inputs, or nothing
     bool dragging_ = false; // The mouse sets the inputs, so the preview keeps up with it
     bool changed_ = false;
+    struct Arrow {
+        std::string id;
+        ValueBox* box = nullptr;
+        QPointer<ValueBox> beside; // In the view
+        std::function<std::optional<viewport::Handle>()> place;
+        std::function<void(double)> set;
+    };
+    std::vector<Arrow> arrows_;
+    std::string shownArrow_; // The one with its box in the view
+    bool copying_ = false;   // From one box to the other
+    std::map<std::string, std::vector<document::SketchArea>> areas_; // By sketch
     bool updating_ = false;
 };
 
