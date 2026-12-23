@@ -107,6 +107,7 @@ add_executable(spark3d_generator_tests
     mold_slides_tests.cpp
     mold_split_tests.cpp
     harness_plan_tests.cpp
+    pipe_fitting_tests.cpp
     route_tests.cpp
 )
 target_link_libraries(spark3d_generator_tests

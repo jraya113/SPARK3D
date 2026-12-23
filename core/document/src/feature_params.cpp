@@ -345,7 +345,9 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::Pipe: {
         static const Names kNames{param::kKind, param::kSize, param::kOuterDiameter, param::kThickness,
                                   param::kRadius, param::kFlanges, param::kRouteStyle,
-                                  param::kStraightEnd, param::kInsertion};
+                                  param::kStraightEnd, param::kInsertion, param::kPipeEnd, param::kEndSize,
+                                  param::kBranchSize, param::kTees, param::kShortElbows, param::kSlope,
+                                  param::kAxis, param::kFlipped, param::kLength, param::kSleeves};
         return kNames;
     }
     case FeatureType::Harness: {

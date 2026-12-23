@@ -144,6 +144,15 @@ inline constexpr char kNotch[] = "notch"; // Cut off the inner corner, for the w
 
 // Pipes and cable harnesses. `kKind` is the PipeKind of a Pipe, and `kSize` the place in its list.
 inline constexpr char kFlanges[] = "flanges"; // 1 puts flanges on the open ends
+inline constexpr char kPipeEnd[] = "pipeEnd"; // A PipeEnd, when there are no flanges
+inline constexpr char kEndSize[] = "endSize"; // Of the reducers, a place in the list
+inline constexpr char kBranchSize[] = "branchSize"; // 0 is the size of the main pipe, 1 the first in the list
+inline constexpr char kTees[] = "tees";             // 1 puts tees where branches leave
+inline constexpr char kShortElbows[] = "shortElbows";
+/// The level pipes fall this much, in %. `kAxis` points up, and with `kFlipped` everything drains to
+/// the first place, or the start of the main line, instead of the last.
+inline constexpr char kSlope[] = "slope";
+inline constexpr char kSleeves[] = "sleeves"; // 1 crimps sleeves around the ends of a hose. Its `kRadius` is the least
 inline constexpr char kSlack[] = "slack";
 /// Of a route between the places in targetFaceIds, which can lie on different bodies.
 inline constexpr char kRouteStyle[] = "routeStyle";   // A generators::RouteStyle

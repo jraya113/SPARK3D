@@ -150,7 +150,8 @@ enum class RocketLoadKind { Parachute, Electronics, Ballast, Other };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
 enum class TrimKind { ToFace, AroundBody };
 enum class CapShape { Section, Rectangle };
-enum class PipeKind { Tube, En, Asme }; // Bent tube, or welded pipe of a standard
+enum class PipeKind { Tube, En, Asme, Hose }; // Bent tube, welded pipe of a standard, or a hose
+enum class PipeEnd { Open, Caps, Reducers };  // Of a welded pipe without flanges
 enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other

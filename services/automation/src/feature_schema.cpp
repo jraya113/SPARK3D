@@ -183,6 +183,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kGrade) {
         return {"8.8", "10.9", "12.9"};
     }
+    if (parameter == param::kPipeEnd) {
+        return {"Open", "Caps", "Reducers"};
+    }
     if (parameter == param::kFitting) {
         return {"None", "G1/8", "G1/4", "G3/8", "G1/2"};
     }
@@ -223,7 +226,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         }
         case FeatureType::TrimMember: return {"ToFace", "AroundBody"};
         case FeatureType::EndCap: return {"Section", "Rectangle"};
-        case FeatureType::Pipe: return {"Tube", "EN10220", "ASME"};
+        case FeatureType::Pipe: return {"Tube", "EN10220", "ASME", "Hose"};
         case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
         case FeatureType::SheetMetalHem: return {"Single", "Teardrop", "Rolled", "Double"};
@@ -237,7 +240,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 27> kSwitches{param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 30> kSwitches{param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,

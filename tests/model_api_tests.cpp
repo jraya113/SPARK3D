@@ -191,6 +191,15 @@ TEST_F(ModelApiTest, AddsGeneratedPartsAndFrames) {
     EXPECT_NE(Fails("add_feature", {{"type", "Spring"}, {"kind", "Leaf"}}).find("Torsion"), std::string::npos);
 }
 
+TEST_F(ModelApiTest, MakesPipesWithFittings) {
+    Do("add_feature", {{"type", "Sketch"}, {"name", "Way"}, {"plane", "XY"}, {"shapes", {{{"kind", "line"}, {"from", {0, 0}}, {"to", {900, 0}}}, {{"kind", "line"}, {"from", {400, 0}}, {"to", {400, 300}}}}}});
+    Do("add_feature", {{"type", "Pipe"}, {"kind", "EN10220"}, {"size", 5}, {"branchSize", 5}, {"tees", true}, {"pipeEnd", "Caps"}, {"slope", 1}, {"references", {"Way"}}});
+    const auto features = Do("list_features");
+    EXPECT_EQ(features[1].value("pipeEnd", ""), "Caps");
+    EXPECT_TRUE(features[1].value("tees", false));
+    EXPECT_EQ(Do("list_bodies").size(), 7U) << "three pipes, a tee and three caps";
+}
+
 TEST_F(ModelApiTest, MakesAMoldWithCoolingAndPins) {
     Do("add_feature", {{"type", "Box"}, {"dx", 60}, {"dy", 40}, {"dz", 30}});
     const auto cavity = Do("add_feature", {{"type", "MoldSplit"}, {"body", "body_1"}, {"axis", "Z"}, {"countX", 2}, {"columnGap", 30}})["body"].get<std::string>();

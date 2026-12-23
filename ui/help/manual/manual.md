@@ -1516,13 +1516,27 @@ A bent tube also shows its **Bends**, in the order in which a bending machine ta
 
 #### Pipe {#pipeButton design.pipe icon=pipe}
 
-Runs a bent tube, or welded pipes with elbows and flanges, along the lines of sketches or the edges of a body.
+Runs a bent tube, welded pipes with their fittings, or a hose along the lines of sketches or the edges of a body.
 
 1. Draw the middle of the pipe as lines and arcs in one or more sketches. Lines that meet at their ends form one run.
-2. Choose the **Kind**. A bent tube is one body with the **Bend radius** you give. A welded pipe has a body for each straight pipe, elbow and flange, in the sizes of EN 10220 or ASME schedule 40.
-3. Turn on **Flanges** to close the open ends of a welded pipe with flanges for 16 bar.
+2. Choose the **Kind**. A bent tube is one body with the **Bend radius** you give. A welded pipe has a body for each straight pipe and fitting, in the sizes of EN 10220 or ASME schedule 40. For a hose, see below.
+3. For a welded pipe, choose what goes on its **Open ends**: flanges for 16 bar, caps, or reducers to a smaller size. Pipes of ASME schedule 40 have no flanges yet.
 
 Corners are rounded by themselves, so draw them sharp. A line that ends on the side of another one makes a branch.
+
+A welded pipe has more settings:
+
+- **Size of branches** gives the branches a smaller size than the pipe that they leave.
+- **Tees** puts a tee, or a cross, where a branch leaves at a right angle. Without it, for slanted branches, and for sizes that have no tee, the branch is welded to the side of the pipe.
+- **Short elbows** bend tighter. There are none below DN 25 or 1 inch.
+
+**Slope of level pipes** makes a line drain by itself. Draw the line level and set how much it falls, such as 1 %. All level pipes then fall toward the end of the main line, or toward its start with **Drains to the start**. Between two parts, both ends keep their height, so the way needs an upright part that can take up the difference. Elbows into upright pipes then bend a little more or less than 90 degrees, and the Cut List shows the angle. The pipe also meets a part at that small slant.
+
+A **Hose** runs smoothly from one place to another, or through the corners of a sketch.
+
+- **Bend radius** is the tightest that the hose may bend, from its data sheet. SPARK3D takes the shortest way that respects it, and refuses a way that is tighter.
+- **Length** sets how long the hose is, with its ends. What it has to spare hangs down. SPARK3D does not calculate how the weight or the pressure moves the hose.
+- **Straight ends** is the length for the fittings. With 0 it is 1.5 times the diameter. **Crimped sleeves** puts a sleeve around each end.
 
 To connect two parts, set **Along** to **From one part to another** and select where the pipe starts and ends under **Places**: the round edge of an opening, or a flat face. The pipe leaves each place straight and finds a way with few bends.
 
