@@ -101,7 +101,10 @@ void DesktopWorkspace::MarkSaved() {
 
 void DesktopWorkspace::UpdateDocumentTitle() {
     const QString title = documentName_ + (IsModified() ? QStringLiteral(" *") : QString());
-    activeDocTab_->setText(title);
+    constexpr int kWidestName = 260;
+    const QString shortened = activeDocTab_->fontMetrics().elidedText(title, Qt::ElideMiddle, kWidestName);
+    activeDocTab_->setText(shortened);
+    activeDocTab_->setToolTip(shortened == title ? QString() : title);
     // A presentation or a drawing usually has the name of its model.
     activeDocTab_->setToolButtonStyle(presentation_ || drawingFile_ ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonTextOnly);
     activeDocTab_->setIcon(presentation_  ? MakeCadIcon(QStringLiteral("new-presentation"), 16)

@@ -322,10 +322,10 @@ protected:
         });
     }
 
-    /// Picks the file for an import and adds it to the document, which holds something already.
-    void PickToAdd(const QString& path) {
-        Answer(QMessageBox::No);
+    /// Adds the parts of a file to the document on show.
+    void ImportHere(const QString& path) {
         PickFile(path);
+        workspace.ExecuteRegistryCommand(QStringLiteral("file.import_here"));
     }
 
     /// Presses a button in the message box that opens next, then runs `next`.

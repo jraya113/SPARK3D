@@ -909,11 +909,10 @@ private:
     /// The electronic devices among the parts of this assembly, and `wires` with the length and area of their cables.
     [[nodiscard]] std::vector<electronics::PlacedDevice> PlacedDevices() const;
     [[nodiscard]] kernel::Result<std::vector<electronics::Wire>> CurrentWires() const;
-    /// Adds the parts of a file to this document.
+    /// Opens a file of another program in a tab of its own. A tablet adds its parts to the document.
     void OnImport();
-    /// Whether an imported file gets a tab, or its parts are added to the document on show. Asks when both
-    /// make sense. Nothing when the user cancels.
-    [[nodiscard]] std::optional<bool> OpensInOwnTab(const QString& name);
+    /// Adds the parts of a file to the document on show.
+    void OnImportHere();
     void OnMeshToSolid();
     void OnExportModel();
     /// Asks for a file and writes all bodies to it, or only `bodies` when there are any. `ending` allows only that format.

@@ -63,6 +63,8 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
     menu->addSeparator();
     add("importAction", tr("Import..."), "import-model", [this]() { OnImport(); });
+    add("importHereAction", tr("Import into This Document..."), "import-model",
+        [this]() { ExecuteRegistryCommand(QStringLiteral("file.import_here")); });
     add("exportAction", tr("Export..."), "export", [this]() { OnExportModel(); });
     add("exportStlAction", tr("Export STL (3D Print)..."), "export-stl", [this]() { OnExportStl(); });
     add("exportStepAction", tr("Export STEP..."), "export-step", [this]() { OnExportStep(); });
@@ -272,6 +274,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"file.open", &DesktopWorkspace::OnOpen},
         {"file.close", &DesktopWorkspace::OnCloseDocument},
         {"file.import", &DesktopWorkspace::OnImport},
+        {"file.import_here", &DesktopWorkspace::OnImportHere},
         {"file.export", &DesktopWorkspace::OnExportModel},
         {"file.export_step", &DesktopWorkspace::OnExportStep},
         {"file.export_stl", &DesktopWorkspace::OnExportStl},
@@ -356,7 +359,8 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         return;
     }
     ClearError();
-    if (atHome_ && (id == "edit.undo" || id == "edit.redo")) {
+    const bool addsParts = id == "file.import_here" || (byTouch_ && id == "file.import");
+    if (atHome_ && (id == "edit.undo" || id == "edit.redo" || id == "file.import_here")) {
         Refuse(tr("Open the tab of a document first. This would change one that is not on show."));
         return;
     }
@@ -366,11 +370,11 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     }
     static const std::set<std::string> kForPresentations{"asm.explode", "asm.open_part", "asm.return"};
     if (presentation_ && !kForPresentations.contains(id) &&
-        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || (id == "file.import" && !atHome_))) {
+        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || addsParts)) {
         Refuse(tr("A presentation cannot change its model. Choose Open Model on the Presentation tab."));
         return;
     }
-    if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || (id == "file.import" && !atHome_))) {
+    if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || addsParts)) {
         Refuse(tr("A drawing cannot change its models. Right-click a model in the browser and choose Open."));
         return;
     }
