@@ -3,8 +3,12 @@
 #include "spark3d/document/document_types.hpp"
 #include "spark3d/generators/bearings.hpp"
 #include "spark3d/generators/bolts.hpp"
+#include "spark3d/generators/cams.hpp"
+#include "spark3d/generators/drives.hpp"
 #include "spark3d/generators/gears.hpp"
+#include "spark3d/generators/seals.hpp"
 #include "spark3d/generators/shafts.hpp"
+#include "spark3d/generators/splines.hpp"
 #include "spark3d/generators/springs.hpp"
 
 namespace spark3d::document {
@@ -15,5 +19,11 @@ namespace spark3d::document {
 [[nodiscard]] generators::GearSpec GearsOf(const FeatureNode& feature);
 [[nodiscard]] generators::ShaftSpec ShaftOf(const FeatureNode& feature);
 [[nodiscard]] generators::SpringSpec SpringOf(const FeatureNode& feature);
+[[nodiscard]] generators::DriveSpec DriveOf(const FeatureNode& feature);
+[[nodiscard]] generators::CamSpec CamOf(const FeatureNode& feature);
+[[nodiscard]] generators::SplineSpec SplineOf(const FeatureNode& feature);
+
+/// What a BeltDrive makes, in kMake.
+enum class DriveParts { Everything, WithoutBelt, OnlyBelt };
 
 } // namespace spark3d::document

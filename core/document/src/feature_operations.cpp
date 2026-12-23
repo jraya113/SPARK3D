@@ -1888,6 +1888,10 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::JointOrigin: return PlaceForJoints(f, context);
     case FeatureType::Freeform: return MakeForm(f);
     case FeatureType::GearPair:
+    case FeatureType::BeltDrive:
+    case FeatureType::Cam:
+    case FeatureType::SplineCut:
+    case FeatureType::ORing:
     case FeatureType::Shaft:
     case FeatureType::Spring:
     case FeatureType::Bearing:

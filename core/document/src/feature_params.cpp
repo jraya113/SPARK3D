@@ -410,6 +410,31 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
             param::kHubLength2, param::kKeyway2});
         return kNames;
     }
+    case FeatureType::BeltDrive: {
+        static const Names kNames = Placed({
+            param::kKind, param::kSize, param::kDiameter, param::kMatingDiameter, param::kTeeth, param::kTeeth2,
+            param::kDistance, param::kStandard, param::kCount, param::kWidth, param::kFlanges, param::kLinks,
+            param::kMake, param::kBore, param::kHubDiameter, param::kHubLength, param::kKeyway, param::kBore2,
+            param::kHubDiameter2, param::kHubLength2, param::kKeyway2});
+        return kNames;
+    }
+    case FeatureType::Cam: {
+        static const Names kNames = Placed({
+            param::kKind, param::kMethod, param::kRadius, param::kHeight, param::kRiseDeg, param::kHoldDeg,
+            param::kFallDeg, param::kRadius2, param::kOffset2, param::kWidth, param::kLength, param::kDepth,
+            param::kBore, param::kHubDiameter, param::kHubLength, param::kKeyway});
+        return kNames;
+    }
+    case FeatureType::SplineCut: {
+        static const Names kNames{param::kKind, param::kSize, param::kModule, param::kTeeth, param::kLength,
+                                  param::kOffset, param::kClearance, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::ORing: {
+        static const Names kNames{param::kKind, param::kThickness, param::kDiameter, param::kOffset, param::kOffsetU,
+                                  param::kOffsetV, param::kFlipped};
+        return kNames;
+    }
     case FeatureType::Shaft: {
         static const Names kNames = [] {
             Names names{param::kCount, param::kChamfer, param::kFillet, param::kBore, param::kKeys};
@@ -647,6 +672,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::RuleFillet:
     case FeatureType::BendPart:
     case FeatureType::Mark:
+    case FeatureType::SplineCut:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -671,6 +697,9 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::RuledSurface:
     case FeatureType::SplitBody:
     case FeatureType::GearPair:
+    case FeatureType::BeltDrive:
+    case FeatureType::Cam:
+    case FeatureType::ORing:
     case FeatureType::Shaft:
     case FeatureType::Spring:
     case FeatureType::Bearing:

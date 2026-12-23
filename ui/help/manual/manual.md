@@ -2747,6 +2747,30 @@ Adds a standard ball, roller or thrust bearing with a bore from 10 to 100 mm.
 
 The outside follows the standard. The inside is only a likeness, because every maker designs it differently. Take load ratings from the maker's catalog.
 
+#### Belt or Chain {#beltButton design.belt icon=belt-drive}
+
+Makes a V-belt, a toothed belt or a roller chain with the two wheels that it runs on.
+
+Choose the type and size, the diameters or teeth, and the distance between the axes. **Fit a standard length** changes that distance a little, so that a belt you can buy, or a chain with an even number of links, fits. The note shows the distance, the length and how far the small wheel is wrapped. Turn off **Show every link or tooth** when a long chain makes the model slow.
+
+#### Cam {#camButton design.cam icon=cam}
+
+Makes a disc, a sliding plate or a drum with a groove from the motion of its follower.
+
+Set the lift, and over how many degrees the follower rises, stays up and falls. The rest of the turn it stays down. The note shows the largest pressure angle. More than 30° can jam a sliding follower.
+
+#### Spline {#splineButton design.spline icon=spline-shaft}
+
+Cuts the teeth of a splined shaft into a round face, or those of its hub into a hole.
+
+SPARK3D offers the size of ISO 14 that fits the face best. Involute splines take a module and a number of teeth. **Play between the sides** makes the gaps of the hub wider.
+
+#### O-Ring {#oRingButton design.o_ring icon=o-ring}
+
+Cuts the groove for an O-ring into a shaft, a bore or a flat face, and adds the ring.
+
+The size of the groove follows from the thickness of the ring and from whether it slides. Check pressure, temperature and speed in the catalog of the maker.
+
 #### Spring {#springButton design.spring icon=spring}
 
 Makes a compression, extension, torsion or disc spring, and shows its stiffness.

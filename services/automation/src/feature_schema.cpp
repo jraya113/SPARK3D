@@ -150,8 +150,12 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Sketch3D, "Curves in space, for paths, guide rails and patches. Drawn takes its points, lines and splines from space. Helix winds around an axis, a work axis in reference, or the round toolFace. Projected lays the sketch in references on faces of the body, or on all of it. Crossing is where the body meets a plane or toolBody, or where two sketches in references meet when they are extruded", "body faces reference references toolBody toolFace space"},
     TypeText{FeatureType::BlendSurface, "A surface from edges of a body to edges of another one, or of the same one. It goes on from the faces there as smoothly as smoothness and smoothness2 say", "body edges toolBody toolEdges"},
     TypeText{FeatureType::MatchSurface, "Bends the face at an open edge of a surface so that it meets the edge toolEdges of another body smoothly", "body edges toolBody toolEdges"},
+    TypeText{FeatureType::BeltDrive, "Two pulleys with a belt, or two sprockets with a chain, on a face or at the origin point. distance is between the axes, count the belts or strands, and size counts the sizes from 0. V-belts take diameter and matingDiameter, the others teeth and teeth2. standard fits a standard length", "body face at origin"},
+    TypeText{FeatureType::Cam, "A cam, on a face or at the origin point. radius is its base circle, height the lift, radius2 the roller of the follower", "body face at origin"},
+    TypeText{FeatureType::SplineCut, "Cuts the teeth of a spline into the round face of a shaft, or into the wall of a hole. size counts the sizes of ISO 14 from 0. length 0 takes the whole face", "body face"},
+    TypeText{FeatureType::ORing, "Cuts the groove for an O-ring into a round or flat face and adds the ring. diameter is for flat faces, the middle of the groove", "body face at"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::MatchSurface) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ORing) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -309,6 +313,10 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
                     "Gear", "Rack", "Screw", "Cam", "Slot", "RigidGroup", "ContactSet", "Symmetry"};
         case FeatureType::GearPair: return {"Cylindrical", "Internal", "Rack", "Bevel", "Worm"};
         case FeatureType::Spring: return {"Compression", "Extension", "Torsion", "Disc"};
+        case FeatureType::BeltDrive: return {"VBelt", "TimingBelt", "Chain"};
+        case FeatureType::Cam: return {"Disc", "Linear", "Cylinder"};
+        case FeatureType::SplineCut: return {"Parallel", "Involute"};
+        case FeatureType::ORing: return {"Static", "Moving"};
         case FeatureType::Bearing: return {"Ball60", "Ball62", "Ball63", "Roller2", "Roller3", "Thrust511"};
         case FeatureType::BoltedJoint: return {"Hex", "Socket", "Countersunk"};
         case FeatureType::Frame: {

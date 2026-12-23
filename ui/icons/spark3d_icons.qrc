@@ -230,6 +230,10 @@
         <file>svg/flip-direction.svg</file>
         <file>svg/folder.svg</file>
         <file>svg/gear-pair.svg</file>
+        <file>svg/belt-drive.svg</file>
+        <file>svg/cam.svg</file>
+        <file>svg/spline-shaft.svg</file>
+        <file>svg/o-ring.svg</file>
         <file>svg/geometric-tolerance.svg</file>
         <file>svg/heat-convection.svg</file>
         <file>svg/heat-flow.svg</file>

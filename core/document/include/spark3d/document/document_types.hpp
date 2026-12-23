@@ -159,6 +159,10 @@ enum class FeatureType {
     Sketch3D, // Curves in space. The parameter "kind" is a SpaceSource
     BlendSurface,   // From targetEdgeIds to toolEdgeIds on toolBodyId, which can be the same body
     MatchSurface,   // Bends the face at the first of targetEdgeIds to the first of toolEdgeIds on toolBodyId
+    BeltDrive, // Two pulleys with their belts, or two sprockets with their chain
+    Cam,       // A disc, plate or drum that moves a follower
+    SplineCut, // The teeth of a splined shaft on a round face, or those of its hub in a hole
+    ORing,     // A groove on a round or flat face, with its ring as a new body
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

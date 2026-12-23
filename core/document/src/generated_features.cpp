@@ -144,6 +144,233 @@ Outcome Shaft(const FeatureNode& f, const FeatureContext& context) {
     return outcome;
 }
 
+// --- Belts, chains and cams ---
+
+Outcome BeltDrive(const FeatureNode& f, const FeatureContext& context) {
+    using generators::DriveKind;
+    const int kind = GetInt(f, param::kKind, 0);
+    const int made = GetInt(f, param::kMake, 0);
+    if (kind < 0 || kind > static_cast<int>(DriveKind::Chain) || made < 0 || made > static_cast<int>(DriveParts::OnlyBelt)) {
+        return Fail("Unknown kind of drive");
+    }
+    const auto spec = DriveOf(f);
+    const auto facts = generators::DescribeDrive(spec);
+    if (!facts) {
+        return Fail(facts.error);
+    }
+    const auto frame = FrameOf(f, context);
+    const auto parts = static_cast<DriveParts>(made);
+    const bool isChain = spec.kind == DriveKind::Chain;
+    const std::string size = generators::DriveSizes(spec.kind)[static_cast<std::size_t>(spec.size)];
+    const auto wheelName = [&](bool second) {
+        const std::string what = isChain ? "Sprocket " : "Pulley ";
+        return what + size + (spec.kind == DriveKind::VBelt ? " x " + Number(second ? spec.matingDiameter : spec.diameter)
+                                                            : ", " + std::to_string(second ? spec.matingTeeth : spec.teeth) + " teeth");
+    };
+    FeatureOutcome outcome;
+    const auto belt = [&]() { return Stand(generators::MakeBeltOrChain(spec), frame); };
+    const std::string beltName = isChain ? "Chain " + size + ", " + std::to_string(facts.value.pitches) + " links"
+                                         : (spec.kind == DriveKind::VBelt ? "V-belt " : "Toothed belt ") + size + " x " + Number(facts.value.length);
+    if (parts == DriveParts::OnlyBelt) {
+        const auto shape = belt();
+        if (!shape) {
+            return Fail(shape.error);
+        }
+        outcome.shape = shape.value;
+        outcome.bodyName = beltName;
+        return Outcome::Success(std::move(outcome));
+    }
+    for (const bool second : {false, true}) {
+        const auto wheel = Stand(generators::MakeDriveWheel(spec, second, HubOf(f, second)), frame);
+        if (!wheel) {
+            return Fail(wheel.error);
+        }
+        if (second) {
+            outcome.others.push_back({f.outputBodyId + ".mate", wheelName(true), wheel.value, {}});
+        } else {
+            outcome.shape = wheel.value;
+            outcome.bodyName = wheelName(false);
+        }
+    }
+    if (parts == DriveParts::Everything) {
+        const auto shape = belt();
+        if (!shape) {
+            return Fail(shape.error);
+        }
+        outcome.others.push_back({f.outputBodyId + ".belt", beltName, shape.value, {}});
+    }
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome Cam(const FeatureNode& f, const FeatureContext& context) {
+    const int kind = GetInt(f, param::kKind, 0);
+    const int motion = GetInt(f, param::kMethod, 0);
+    if (kind < 0 || kind > static_cast<int>(generators::CamKind::Cylinder) || motion < 0 ||
+        motion > static_cast<int>(generators::CamMotion::Uniform)) {
+        return Fail("Unknown kind of cam");
+    }
+    return Done(Stand(generators::MakeCam(CamOf(f), HubOf(f, false)), FrameOf(f, context)));
+}
+
+// --- Splines and seals on faces ---
+
+/// A round face, seen from the end that the feature starts at.
+struct RoundPlace {
+    BodyView body;
+    Plane3 start{};
+    double radius = 0.0;
+    double length = 0.0;
+    bool isHole = false;
+};
+/// Nothing for a flat face.
+kernel::Result<std::optional<RoundPlace>> RoundPlaceOf(const FeatureNode& f, const FeatureContext& context) {
+    using Out = kernel::Result<std::optional<RoundPlace>>;
+    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, false);
+    if (!target.face) {
+        return Out::Failure(target.error);
+    }
+    if (target.face->info.surfaceType == kernel::FaceSurfaceType::Plane) {
+        return Out::Success(std::nullopt);
+    }
+    const auto face = kernel::DescribeCylinderFace(*target.body.shape, target.face->currentIndex);
+    if (!face) {
+        return Out::Failure("Select a round face, of a shaft or of a hole");
+    }
+    RoundPlace place;
+    place.body = target.body;
+    place.radius = face.value.radius;
+    place.length = face.value.length;
+    place.isHole = kernel::IsHoleWall(*target.body.shape, target.face->currentIndex);
+    Vec3 along = UnitOr(face.value.axis.direction, {0, 0, 1});
+    Vec3 origin = face.value.axis.origin;
+    if (GetInt(f, param::kFlipped, 0) != 0) {
+        origin = origin + along * place.length;
+        along = along * -1.0;
+    }
+    place.start = {origin, along, AnyPerpendicular(along)};
+    return Out::Success(place);
+}
+
+Outcome SplineCut(const FeatureNode& f, const FeatureContext& context) {
+    const int kind = GetInt(f, param::kKind, 0);
+    if (kind < 0 || kind > static_cast<int>(generators::SplineKind::Involute)) {
+        return Fail("Unknown kind of spline");
+    }
+    const auto found = RoundPlaceOf(f, context);
+    if (!found) {
+        return Fail(found.error);
+    }
+    if (!found.value) {
+        return Fail("Select a round face, of a shaft or of a hole");
+    }
+    const auto& place = *found.value;
+    const auto spec = SplineOf(f);
+    const auto facts = generators::DescribeSpline(spec);
+    if (!facts) {
+        return Fail(facts.error);
+    }
+    const double offset = Get(f, param::kOffset, 0.0);
+    const double room = place.length - offset;
+    const double wanted = Get(f, param::kLength, 0.0);
+    if (offset < 0.0 || room <= kTolerance || wanted < 0.0 || wanted > room + kTolerance) {
+        return Fail("The spline is longer than the face, which is " + Number(place.length) + " mm long");
+    }
+    // Beyond an end of the face, so that no skin is left there
+    const double length = wanted > 0.0 ? wanted : room;
+    const double before = place.isHole && offset < kTolerance ? 0.1 : 0.0;
+    const double after = place.isHole && room - length < kTolerance ? 0.1 : 0.0;
+    auto frame = place.start;
+    frame.origin = frame.origin + frame.normal * (offset - before);
+    const double height = length + before + after;
+    kernel::Result<Shape> tool;
+    if (place.isHole) {
+        if (2.0 * place.radius > facts.value.hubInner + 0.02) {
+            return Fail("The hole is too wide. It must be at most " + Number(facts.value.hubInner) + " mm");
+        }
+        tool = generators::MakeSplineHole(spec, height);
+    } else {
+        if (2.0 * place.radius < facts.value.shaftOuter - 0.02) {
+            return Fail("The shaft is too thin. It must be at least " + Number(facts.value.shaftOuter) + " mm");
+        }
+        const auto around = KernelAdapter::MakeCylinder(place.radius + 1.0, height, {{0, 0, 0}, {0, 0, 1}});
+        const auto stays = generators::MakeSplineShaft(spec, height);
+        tool = around && stays ? KernelAdapter::Boolean(around.value, stays.value, kernel::BooleanOp::Cut) : (around ? stays : around);
+    }
+    tool = Stand(tool, Frame::Success(frame));
+    if (!tool) {
+        return Fail(tool.error);
+    }
+    kernel::TopologyHistory history;
+    auto outcome = Done(KernelAdapter::Boolean(*place.body.shape, tool.value, kernel::BooleanOp::Cut, &history));
+    if (outcome) {
+        outcome.value.history = std::move(history);
+    }
+    return outcome;
+}
+
+Outcome SealRing(const FeatureNode& f, const FeatureContext& context) {
+    using generators::SealUse;
+    const auto found = RoundPlaceOf(f, context);
+    if (!found) {
+        return Fail(found.error);
+    }
+    const double thickness = Get(f, param::kThickness, 3.53);
+    const int use = GetInt(f, param::kKind, 0);
+    if (use < 0 || use > static_cast<int>(SealUse::Moving)) {
+        return Fail("Unknown use of an O-ring");
+    }
+    Plane3 frame;
+    double diameter = 0.0;
+    auto how = static_cast<SealUse>(use);
+    bool isHole = false;
+    BodyView body;
+    if (found.value) {
+        const auto& place = *found.value;
+        const auto groove = generators::GrooveFor(thickness, how);
+        if (!groove) {
+            return Fail(groove.error);
+        }
+        const double offset = Get(f, param::kOffset, 0.0);
+        const double at = offset > 0.0 ? offset : 0.5 * place.length;
+        if (at - 0.5 * groove.value.width < 0.2 || at + 0.5 * groove.value.width > place.length - 0.2) {
+            return Fail("The groove is " + Number(groove.value.width) + " mm wide and does not fit there on the face");
+        }
+        frame = place.start;
+        frame.origin = frame.origin + frame.normal * at;
+        diameter = 2.0 * place.radius;
+        isHole = place.isHole;
+        body = place.body;
+    } else {
+        const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
+        if (!target.face) {
+            return Fail(target.error);
+        }
+        frame = PlaneOfFace(target.face->info);
+        frame.origin = PointOnFace(f, frame);
+        diameter = Get(f, param::kDiameter, 40.0);
+        how = SealUse::Flat;
+        body = target.body;
+    }
+    const auto groove = Stand(generators::MakeSealGroove(diameter, thickness, how, isHole), Frame::Success(frame));
+    const auto ring = Stand(generators::MakeSealRing(diameter, thickness, how, isHole), Frame::Success(frame));
+    if (!groove || !ring) {
+        return Fail(groove ? ring.error : groove.error);
+    }
+    kernel::TopologyHistory history;
+    const auto cut = KernelAdapter::Boolean(*body.shape, groove.value, kernel::BooleanOp::Cut, &history);
+    if (!cut) {
+        return Fail(cut.error);
+    }
+    const double inner = generators::RingFor(diameter, thickness, how, isHole);
+    const auto hundredths = std::lround(thickness * 100.0);
+    FeatureOutcome outcome;
+    outcome.shape = ring.value;
+    outcome.bodyName = "O-ring " + Number(inner) + " x " + std::to_string(hundredths / 100) + "." + (hundredths % 100 < 10 ? "0" : "") +
+                       std::to_string(hundredths % 100);
+    outcome.others.push_back({f.targetBodyId, {}, cut.value, std::move(history)});
+    return Outcome::Success(std::move(outcome));
+}
+
 // --- Bolted joints ---
 
 struct BoltPlace {
@@ -434,6 +661,50 @@ generators::SpringSpec SpringOf(const FeatureNode& f) {
     return s;
 }
 
+generators::DriveSpec DriveOf(const FeatureNode& f) {
+    generators::DriveSpec s;
+    s.kind = static_cast<generators::DriveKind>(GetInt(f, param::kKind, 0));
+    s.size = GetInt(f, param::kSize, s.size);
+    s.diameter = Get(f, param::kDiameter, s.diameter);
+    s.matingDiameter = Get(f, param::kMatingDiameter, s.matingDiameter);
+    s.teeth = GetInt(f, param::kTeeth, s.teeth);
+    s.matingTeeth = GetInt(f, param::kTeeth2, s.matingTeeth);
+    s.centerDistance = Get(f, param::kDistance, s.centerDistance);
+    s.standardLength = GetInt(f, param::kStandard, 1) != 0;
+    s.strands = GetInt(f, param::kCount, s.strands);
+    s.width = Get(f, param::kWidth, s.width);
+    s.flanges = GetInt(f, param::kFlanges, 1) != 0;
+    s.simple = GetInt(f, param::kLinks, 1) == 0;
+    return s;
+}
+
+generators::CamSpec CamOf(const FeatureNode& f) {
+    generators::CamSpec s;
+    s.kind = static_cast<generators::CamKind>(GetInt(f, param::kKind, 0));
+    s.motion = static_cast<generators::CamMotion>(GetInt(f, param::kMethod, 0));
+    s.base = Get(f, param::kRadius, s.base);
+    s.lift = Get(f, param::kHeight, s.lift);
+    s.rise = Get(f, param::kRiseDeg, s.rise);
+    s.hold = Get(f, param::kHoldDeg, s.hold);
+    s.fall = Get(f, param::kFallDeg, s.fall);
+    s.roller = Get(f, param::kRadius2, s.roller);
+    s.offset = Get(f, param::kOffset2, s.offset);
+    s.width = Get(f, param::kWidth, s.width);
+    s.length = Get(f, param::kLength, s.length);
+    s.depth = Get(f, param::kDepth, s.depth);
+    return s;
+}
+
+generators::SplineSpec SplineOf(const FeatureNode& f) {
+    generators::SplineSpec s;
+    s.kind = static_cast<generators::SplineKind>(GetInt(f, param::kKind, 0));
+    s.size = GetInt(f, param::kSize, s.size);
+    s.module = Get(f, param::kModule, s.module);
+    s.teeth = GetInt(f, param::kTeeth, s.teeth);
+    s.play = Get(f, param::kClearance, s.play);
+    return s;
+}
+
 Outcome EvaluateGenerated(const FeatureNode& f, const FeatureContext& context) {
     switch (f.type) {
     case FeatureType::GearPair: return GearPair(f, context);
@@ -458,6 +729,10 @@ Outcome EvaluateGenerated(const FeatureNode& f, const FeatureContext& context) {
         return outcome;
     }
     case FeatureType::BoltedJoint: return BoltedJoint(f, context);
+    case FeatureType::BeltDrive: return BeltDrive(f, context);
+    case FeatureType::Cam: return Cam(f, context);
+    case FeatureType::SplineCut: return SplineCut(f, context);
+    case FeatureType::ORing: return SealRing(f, context);
     default: return Fail("Not a generated part");
     }
 }

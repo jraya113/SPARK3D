@@ -248,7 +248,15 @@ private:
     PickField* Stand(double reach);
     /// Of a round face in the field. 0 when it holds none.
     [[nodiscard]] double FaceDiameter(const PickField* face) const;
+    /// The feature as the panel describes it now.
+    [[nodiscard]] document::FeatureNode Now() const;
+    /// The round face in the field is the wall of a hole.
+    [[nodiscard]] bool IsHoleFace(const PickField* face) const;
     void GearPair();
+    void BeltDrive();
+    void Cam();
+    void SplineCut();
+    void SealRing();
     void Shaft();
     void Spring();
     void Bearing();

@@ -124,6 +124,7 @@ gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 add_executable(spark3d_generator_tests
     frame_tests.cpp
     generator_tests.cpp
+    drive_tests.cpp
     library_tests.cpp
     mold_base_tests.cpp
     mold_parts_tests.cpp
