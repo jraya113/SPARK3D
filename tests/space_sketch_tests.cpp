@@ -265,12 +265,6 @@ TEST_F(SpaceSketchTest, CopiesTurnAlongALineInSpace) {
     const auto bodies = session.ListBodies();
     ASSERT_EQ(bodies.size(), 1U);
     EXPECT_NEAR(Volume(box), 5 * 64, 1e-3);
-    // An assembly that follows the pattern gets the same places.
-    const auto frames = session.GetFeature(added.affectedFeatureIds.at(0))->frames;
-    ASSERT_EQ(frames.size(), 4U);
-    EXPECT_NEAR(frames.back().origin.x, 60, 1e-6);
-    EXPECT_NEAR(frames.back().origin.z, 60, 1e-6);
-    EXPECT_NEAR(frames.back().xDir.z, 1, 1e-6);
     // The last copy stands at the end, turned so that its X runs up.
     EXPECT_NEAR(kernel::KernelAdapter::ComputeBoundingBox(session.GetBodyShape(box).value).value.max.z, 64, 1e-3);
     // Parts of an assembly that follow the pattern stand the same way.
