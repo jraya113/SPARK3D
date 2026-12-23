@@ -435,10 +435,7 @@ bool FeatureForm::IsOpenSketch(const QComboBox* sketch) const {
 QComboBox* FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side, bool surfaces) {
     panel_.SetSection(ParameterDialog::Section::Output);
     auto* operation = panel_.AddChoice(QStringLiteral("operation"), Tr("Result:"), {Tr("New Solid: a body of its own")});
-    QStringList names;
-    for (const auto& body : workspace_.session_.ListBodies()) {
-        names << QString::fromStdString(body.id);
-    }
+    const auto bodies = workspace_.session_.ListBodies();
     const auto offerSurface = [this, operation, sketch, surfaces]() {
         if (!surfaces) {
             return;
@@ -466,7 +463,7 @@ QComboBox* FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side, bool su
             }
         });
     };
-    if (names.isEmpty()) {
+    if (bodies.empty()) {
         panel_.SetSection(ParameterDialog::Section::Behavior);
         OnRead([](FeatureNode& f) { f.targetBodyId.clear(); });
         offerSurface();
@@ -474,11 +471,14 @@ QComboBox* FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side, bool su
         return operation;
     }
     operation->addItems({Tr("Join: add to a body"), Tr("Cut: take away from a body"), Tr("Intersect: keep the overlap with a body")});
-    auto* body = panel_.AddChoice(QStringLiteral("body"), Tr("Body:"), names);
+    auto* body = panel_.AddChoice(QStringLiteral("body"), Tr("Body:"), {});
+    for (const auto& each : bodies) {
+        body->addItem(workspace_.NameOfPart(each.id), QString::fromStdString(each.id));
+    }
     panel_.SetSection(ParameterDialog::Section::Behavior);
     if (IsNew()) {
         const auto place = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
-        if (const int on = place ? body->findText(QString::fromStdString(place->targetBodyId)) : -1; on >= 0) {
+        if (const int on = place ? body->findData(QString::fromStdString(place->targetBodyId)) : -1; on >= 0) {
             body->setCurrentIndex(on);
             operation->setCurrentIndex(1); // A sketch on a face usually adds to that body.
         }
@@ -491,7 +491,7 @@ QComboBox* FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side, bool su
             });
         }
     } else if (!start_.targetBodyId.empty()) {
-        body->setCurrentIndex(body->findText(QString::fromStdString(start_.targetBodyId)));
+        body->setCurrentIndex(body->findData(QString::fromStdString(start_.targetBodyId)));
         operation->setCurrentIndex(start_.booleanOp == kernel::BooleanOp::Fuse  ? 1
                                    : start_.booleanOp == kernel::BooleanOp::Cut ? 2
                                                                                 : 3);
@@ -501,7 +501,7 @@ QComboBox* FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side, bool su
     });
     OnRead([operation, body](FeatureNode& f) {
         const int index = operation->currentIndex();
-        f.targetBodyId = index == 0 ? std::string() : body->currentText().toStdString();
+        f.targetBodyId = index == 0 ? std::string() : body->currentData().toString().toStdString();
         f.booleanOp = index == 2   ? kernel::BooleanOp::Cut
                       : index == 3 ? kernel::BooleanOp::Common
                                    : kernel::BooleanOp::Fuse;

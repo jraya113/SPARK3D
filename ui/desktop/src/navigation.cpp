@@ -396,6 +396,7 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
         return;
     } else if (std::exchange(pickedByMouse_, false) && !sectionTool_->IsRunning()) {
         const QSignalBlocker quiet(modelBrowser_);
+        modelBrowser_->clearSelection();
         modelBrowser_->setCurrentItem(nullptr); // The row of an earlier choice no longer counts.
         ShowMiniToolbar();
     } else {
@@ -408,7 +409,7 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
 }
 
 QString DesktopWorkspace::SelectionText() const {
-    const QString body = QString::fromStdString(selection_.bodyId);
+    const QString body = NameOfPart(selection_.bodyId);
     const int count = std::max(1, static_cast<int>(selectedItems_.size()));
     const bool ofBody = selection_.kind != SelectionKind::Body && selection_.kind != SelectionKind::Area &&
                         selection_.kind != SelectionKind::Sketch;
@@ -457,7 +458,7 @@ QString DesktopWorkspace::PickText() const {
     }
     // Only what is on one body counts, because one feature changes one body.
     const auto count = SelectedIds().size();
-    const QString body = QString::fromStdString(selection_.bodyId);
+    const QString body = NameOfPart(selection_.bodyId);
     if (count <= 1) {
         return (edges ? tr("1 edge of %1") : tr("1 face of %1")).arg(body);
     }

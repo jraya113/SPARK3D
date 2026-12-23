@@ -254,28 +254,6 @@ bool DesktopWorkspace::RequirePresentation() {
     return presentation_.has_value();
 }
 
-void DesktopWorkspace::ShowUsableTabs() {
-    const bool all = !presentation_;
-    materialCombo_->setEnabled(all);
-    appearanceCombo_->setEnabled(all);
-    if (viewport_) {
-        viewport_->SetDatumsVisible(all && !inSketch_); // Axes and work planes are for building the model.
-    }
-    const QStringList usable{tr("Presentation"), tr("Drawing"), tr("Render"), tr("Inspect"), tr("View"), tr("PDM")};
-    if (!all && !usable.contains(TabName(ribbon_->currentIndex()))) {
-        SelectRibbonTabByName(tr("Presentation"));
-    }
-    for (int i = 0; i < ribbon_->count(); ++i) {
-        if (i == sheetAnnotateTabIndex_ || (i == modelAnnotateTabIndex_ && drawingShown_)) {
-            continue; // ShowDrawingTabs decides about these.
-        }
-        const bool shows = all || usable.contains(TabName(i));
-        if (ribbon_->isTabVisible(i) != shows) {
-            ribbon_->setTabVisible(i, shows);
-        }
-    }
-}
-
 // --- The views ---
 
 PresentationViews DesktopWorkspace::PresentedViews() const {

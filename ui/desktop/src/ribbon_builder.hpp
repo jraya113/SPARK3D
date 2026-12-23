@@ -5,6 +5,7 @@
 #include <QWidget>
 
 #include <functional>
+#include <utility>
 #include <vector>
 
 class QAction;
@@ -69,6 +70,11 @@ public:
     [[nodiscard]] int FoldedPanels() const;
     /// The panel after all others that the user has filled. One without buttons takes it away.
     void SetOwnPanel(const RibbonGroup& group);
+    /// Before SetOwnPanel is called for the first time.
+    void AddLastPanel(const RibbonGroup& group) { AddPanel(group); }
+    /// Asked before a button of this tab runs its command. False stops it.
+    void SetGuard(std::function<bool()> mayRun) { mayRun_ = std::move(mayRun); }
+    [[nodiscard]] bool MayRun() const { return !mayRun_ || mayRun_(); }
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -90,6 +96,7 @@ private:
 
     QHBoxLayout* row_ = nullptr;
     std::vector<Panel> panels_;
+    std::function<bool()> mayRun_;
     bool hasOwnPanel_ = false; // The last one
 };
 

@@ -64,7 +64,7 @@ void DesktopWorkspace::BuildCatalog() {
         QString id = control->property("command").toString();
         const auto* command = registry.FindById(id.isEmpty() ? control->objectName().toStdString() : id.toStdString());
         id = command ? QString::fromStdString(command->id) : control->objectName();
-        if (id.isEmpty() || id == QLatin1String("ui.toggle_mode")) {
+        if (id.isEmpty() || id == QLatin1String("ui.toggle_mode") || id == QLatin1String(kFinishEnvironment)) {
             return;
         }
         const QString icon = command ? QString::fromStdString(command->iconName) : control->property("iconName").toString();
@@ -118,6 +118,9 @@ void DesktopWorkspace::BuildCatalog() {
 }
 
 bool DesktopWorkspace::WorksHere(const CatalogCommand& command) const {
+    if (atHome_) {
+        return command.id.startsWith(QLatin1String("file.")) || command.id.startsWith(QLatin1String("help."));
+    }
     const bool inModel = !inSketch_ && !drawingShown_ && !renderShown_ && !pdmShown_;
     if (command.id.startsWith(QLatin1String("view.")) && (drawingShown_ || pdmShown_)) {
         return command.id == QLatin1String("view.fit_all");
@@ -333,7 +336,7 @@ void DesktopWorkspace::PressInRibbon(QObject* control, const QString& name) {
         }
     }
     const bool canRun = (action ? action->isEnabled() : button && button->isEnabled()) && ribbon_->isEnabled() &&
-                        (tab < 0 || ribbon_->isTabEnabled(tab));
+                        (tab < 0 || (ribbon_->isTabEnabled(tab) && (!atHome_ || ShowsTab(tab))));
     if (!canRun) {
         Refuse(tr("%1 cannot be used right now.").arg(name));
         return;

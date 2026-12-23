@@ -134,9 +134,11 @@ void DesktopWorkspace::BuildRibbon() {
     BuildDrawingTab();
     BuildRenderTab();
     BuildPresentationTab();
+    BuildEnvironmentsTab();
 #ifdef SPARK3D_HAS_PDM
     BuildPdmTab();
 #endif
+    SortTabs();
     ribbon_->setCurrentIndex(0);
     // Opening the Drawing tab for the first time starts a drawing. This comes before the tab changes.
     connect(ribbon_, &QTabWidget::tabBarClicked, this, [this](int index) {
@@ -151,6 +153,7 @@ void DesktopWorkspace::BuildRibbon() {
     });
     connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) {
         ChoosePlane(false);
+        OpenEnvironment(index);
         // The page that was open goes first, so that two of them never fight over the 3D view.
         const bool isSheet = index == drawingTabIndex_ || index == sheetAnnotateTabIndex_;
         if (!isSheet) {
@@ -344,7 +347,7 @@ void DesktopWorkspace::SelectRibbonTabByName(const QString& tabTitle) {
     }
     for (int i = 0; i < ribbon_->count(); ++i) {
         if (ribbon_->tabText(i).compare(tabTitle, Qt::CaseInsensitive) == 0) {
-            ribbon_->setCurrentIndex(i);
+            GoToTab(i);
             return;
         }
     }
@@ -424,7 +427,9 @@ bool DesktopWorkspace::Report(const document::CommandResult& result, const QStri
 
 bool DesktopWorkspace::Commit(const document::FeatureNode& feature, const QString& success) {
     auto named = feature;
-    named.name = NumberedName(feature.name, session_.ListFeatures());
+    // The names that Autodesk Inventor gives to what these two commands make
+    const std::string& made = feature.name;
+    named.name = NumberedName(made == "Extrude" ? "Extrusion" : made == "Revolve" ? "Revolution" : made, session_.ListFeatures());
     return Report(session_.AddFeature(named), success);
 }
 

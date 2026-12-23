@@ -36,6 +36,9 @@ bool DesktopWorkspace::OnTablet() const {
 
 bool DesktopWorkspace::IsSketchUsed(const std::string& id, const std::string& exceptBy) const {
     const auto features = session_.ListFeatures();
+    if (document::ReadBrowserNotes(session_).sharedSketches.contains(id)) {
+        return false; // Shared, so that more features can use it
+    }
     return std::any_of(features.begin(), features.end(), [&](const auto& f) {
         return f.id != exceptBy && document::IsActive(f) && f.type != FeatureType::Sketch &&
                (f.referenceFeatureId == id ||
@@ -75,6 +78,7 @@ QString DesktopWorkspace::PlanePrompt() const {
 
 void DesktopWorkspace::ForgetStart() {
     resumeCommand_.clear();
+    redefineSketch_.clear();
     firstShape_ = FirstShape::None;
 }
 

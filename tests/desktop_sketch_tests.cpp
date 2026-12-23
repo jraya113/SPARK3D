@@ -691,8 +691,7 @@ TEST_F(DesktopSketchTest, ProjectedEdgesFollowTheModel) {
 TEST_F(DesktopSketchTest, TheModelIsOutOfReachWhileSketching) {
     AddBox(20, 20, 20);
     StartOn("XY Plane");
-    EXPECT_FALSE(workspace.findChild<QToolButton*>(QStringLiteral("boxButton"))->isEnabled());
-    Run("model.shell");
+    Run("tools.measure");
     EXPECT_NE(status.find("Finish the sketch"), std::string::npos) << status;
     EXPECT_FALSE(workspace.findChild<QAction*>(QStringLiteral("model.delete_heal"))->isEnabled());
 
@@ -711,6 +710,26 @@ TEST_F(DesktopSketchTest, TheModelIsOutOfReachWhileSketching) {
     EXPECT_FALSE(workspace.findChild<QToolButton*>(QStringLiteral("sketch.line"))->isEnabled());
     Run("sketch.line");
     EXPECT_NE(status.find("Start a sketch"), std::string::npos) << status;
+}
+
+TEST_F(DesktopSketchTest, ACommandOfTheModelFinishesTheSketchAndUsesIt) {
+    const auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    const auto sketchTabs = [&]() {
+        int count = 0;
+        for (int i = 0; i < ribbon->count(); ++i) {
+            count += ribbon->isTabVisible(i) && ribbon->tabText(i) == QStringLiteral("Sketch") ? 1 : 0;
+        }
+        return count;
+    };
+    EXPECT_EQ(sketchTabs(), 0);
+    StartOn("XY Plane");
+    EXPECT_EQ(sketchTabs(), 1);
+    DrawRect(0, 0, 40, 20);
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 5}});
+    EXPECT_FALSE(Canvas()->isVisible());
+    EXPECT_EQ(sketchTabs(), 0);
+    ASSERT_EQ(session.ListBodies().size(), 1u) << status;
+    EXPECT_NEAR(session.ListBodies()[0].volume, 4000.0, 50.0); // Drawn to the nearest pixel
 }
 
 TEST_F(DesktopSketchTest, AnOpenSketchIsSavedOrAskedAbout) {
@@ -1145,12 +1164,6 @@ TEST_F(DesktopSketchTest, ClosingTheSketchReturnsToTheTabItWasStartedFrom) {
 
     open("3D Model");
     StartOn("XY Plane");
-    Click(QStringLiteral("sketch.finish"));
-    EXPECT_EQ(tab(), "3D Model");
-
-    open("Sketch");
-    Click(QStringLiteral("sketchTabStartButton"));
-    ClickRow("XY Plane");
     Click(QStringLiteral("sketch.finish"));
     EXPECT_EQ(tab(), "3D Model");
 }

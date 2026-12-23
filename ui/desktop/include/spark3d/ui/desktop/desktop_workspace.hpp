@@ -4,6 +4,7 @@
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/body_materials.hpp"
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/datums.hpp"
 #include "spark3d/document/presentation_file.hpp"
@@ -37,6 +38,7 @@
 #include <utility>
 #include <vector>
 
+class QColor;
 class QComboBox;
 class QDockWidget;
 class QFileSystemWatcher;
@@ -134,6 +136,8 @@ public:
     bool OpenInTab(const QString& file);
     /// Offers what a crash left. For the start of the program.
     void OfferRecovery();
+    /// Shows the Home page, unless the user wants to begin with an empty part.
+    void ShowStartPage();
     /// Copies unsaved changes into the recovery folder now, as the timer does every few minutes.
     void SaveForRecovery();
     /// For tests.
@@ -150,6 +154,8 @@ public:
     [[nodiscard]] bool ConfirmDiscardAll();
     [[nodiscard]] bool IsModified() const;
     /// Of the shown document. They are only left out of the 3D view.
+    /// What a body or a part is called in the browser.
+    [[nodiscard]] QString NameOfPart(const std::string& bodyId) const;
     [[nodiscard]] const std::set<std::string>& HiddenBodies() const noexcept { return hiddenBodies_; }
     /// The bodies that do not look like the rest of the document.
     [[nodiscard]] const std::vector<viewport::BodyLook>& BodyLooks() const noexcept { return bodyLooks_; }
@@ -292,11 +298,41 @@ private:
     void BuildHomePage();
     void ShowHome(bool show);
     void AddRecentFile(const QString& file);
+    /// Where the picture of a document for the Home page is kept, on this computer only.
+    [[nodiscard]] static QString PicturePath(const QString& file);
+    [[nodiscard]] static QIcon PictureOf(const QString& file);
+    /// Takes one of what is on the screen.
+    void KeepPicture(const QString& file);
 
     // Model browser
     void BuildModelBrowser();
     void FilterBrowser(const QString& text);
     void ShowBrowserMenu(const QPoint& at);
+    void RefreshBrowser();
+    QToolButton* MakeBrowserFilter(QWidget* parent);
+    void AddBodyActions(QMenu& menu, const std::vector<std::string>& bodies);
+    void AddBodyDetails(QMenu& menu, const std::vector<std::string>& bodies);
+    void AddSketchActions(QMenu& menu, const document::FeatureNode& sketch);
+    void AddPartActions(QMenu& menu, const document::FeatureNode& part);
+    void AddDocumentActions(QMenu& menu);
+    /// Changes names, folders or colors as one step for Undo. True when there was nothing to change.
+    bool ChangeBrowserNotes(const std::function<void(document::BrowserNotes&)>& change, const QString& success);
+    void RenameBody(const std::string& body, const QString& name);
+    void RenameFolder(int folder, const QString& name);
+    /// The feature of this row, or of all selected rows when it is one of them.
+    [[nodiscard]] std::vector<std::string> ChosenFeatures(const QTreeWidgetItem* row) const;
+    /// Into a folder, out of all folders (0) or into a new one (negative).
+    void PutInFolder(const std::vector<std::string>& features, int folder);
+    void ShareSketch(const std::string& sketch, bool shared);
+    void ShowSketch(const std::string& sketch, bool shown);
+    /// Moves a sketch to the face or plane that is clicked next.
+    void RedefineSketch(const std::string& sketch);
+    /// An invalid color brings that of the material back.
+    void ColorBodies(const std::vector<std::string>& bodies, const QColor& color);
+    void ChooseColor(const std::vector<std::string>& bodies);
+    void ShowDocumentProperties();
+    void ShowBodyProperties(const std::string& bodyId);
+    void AddPhysicalPage(QTabWidget* pages, const std::vector<std::string>& bodies) const;
     void EditFeature(const QString& featureId);
     void ToggleSuppressed(const QString& featureId);
     void DeleteFeature(const QString& featureId);
@@ -535,8 +571,6 @@ private:
     void OnCopyWithJoints();
     /// Draws the joint origins of the document and of its parts.
     void ShowJointOrigins();
-    /// What a part is called in the browser.
-    [[nodiscard]] QString NameOfPart(const std::string& bodyId) const;
     void StartBodyDrag(const std::string& bodyId, const kernel::Vec3& grabbed);
     void DragBodyTo(const kernel::Vec3& target);
     void FinishBodyDrag();
@@ -595,8 +629,21 @@ private:
     void DeleteView(int id);
     /// The view that has the keyboard focus in the browser, or 0.
     [[nodiscard]] int FocusedView() const;
-    /// Only shows the tabs that a presentation can use while one is open.
+    /// Only shows the tabs of the ribbon that the open document can use.
     void ShowUsableTabs();
+    void BuildEnvironmentsTab();
+    /// Notes what each tab is for, and gives the environments a button that closes them.
+    void SortTabs();
+    [[nodiscard]] bool ShowsTab(int tab) const;
+    /// What the document has in it comes with an open tab.
+    [[nodiscard]] bool HasContentsFor(int tab) const;
+    /// The one that a document of this kind opens with.
+    [[nodiscard]] int FirstTab() const;
+    void GoToTab(int tab);
+    void OpenEnvironment(int tab);
+    void CloseEnvironment(int tab);
+    /// It was started as one, or has a placed part.
+    [[nodiscard]] bool IsAssembly() const;
     /// The model has a newer file, or one of its parts has.
     [[nodiscard]] QDateTime PresentedFileTime() const;
     void UpdateFromChangedModel();
@@ -612,6 +659,7 @@ private:
     struct OpenDocument;
     void BuildDocumentTabs();
     std::shared_ptr<OpenDocument> AddDocumentTab();
+    void SetShownTabVisible(bool visible);
     void RemoveDocumentTab(const std::shared_ptr<OpenDocument>& document);
     void MarkShownTab();
     /// Exchanges what the workspace holds with what was set aside there.
@@ -686,8 +734,8 @@ private:
     void OnImport();
     void OnMeshToSolid();
     void OnExportModel();
-    /// Asks for a file and writes all bodies to it. `ending` allows only that format.
-    void ExportBodies(const QString& title, const QString& ending = {});
+    /// Asks for a file and writes all bodies to it, or only `bodies` when there are any. `ending` allows only that format.
+    void ExportBodies(const QString& title, const QString& ending = {}, const std::vector<std::string>& bodies = {});
     [[nodiscard]] QString BodiesWithAnotherSize(const document::DocumentState& saved) const;
     void OnExportStl();
     void OnExportStep();
@@ -696,6 +744,7 @@ private:
     void OnNewPart();
     /// Without asking for the unit.
     void StartPart();
+    void OnNewSheetMetal();
     void OnNewAssembly();
     void OnNewDrawing();
     void OpenDrawing();
@@ -912,6 +961,7 @@ private:
     [[nodiscard]] std::vector<AnnotationRow> AnnotationRows();
     bool StoreAnnotations(const mbd::AnnotationSet& set, const QString& success);
     void RefreshAnnotations();
+    void ShowOnModel(std::vector<drawing::ModelAnnotation> annotations, int selected);
     [[nodiscard]] viewport::SelectionInfo ItemOf(const mbd::Reference& reference) const;
     /// Selects it together with the faces or edges that it is about.
     void SelectAnnotation(int id);
@@ -1198,7 +1248,18 @@ private:
     std::shared_ptr<const RenderSettings> savedRender_;
 
     QTabWidget* ribbon_ = nullptr;
+    enum class TabUse { Model, Part, Assembly, Presentation, Sketch, Sheet, Environment, Tools, Always };
+    static constexpr const char* kFinishEnvironment = "finishEnvironmentButton";
+    std::vector<TabUse> tabUses_;    // By the number of the tab
+    std::set<int> openEnvironments_; // Tabs
+    int environmentsTabIndex_ = -1;
+    bool isAssembly_ = false; // Started as one, also while it is still empty
+    int tabBeforeHome_ = -1;
+    bool atHome_ = false;     // The Home page is shown
     QTreeWidget* modelBrowser_ = nullptr;
+    QTabBar* browserMode_ = nullptr; // Assembly or Modeling
+    int browserFilter_ = 0;          // Of RowTrait: what to leave out
+    std::string redefineSketch_;     // Waits for its new plane
     QTreeWidget* drawingBrowser_ = nullptr; // Sheets and views, in place of the model while a sheet is shown
     QDockWidget* browserDock_ = nullptr;
     QDockWidget* rocketDock_ = nullptr;

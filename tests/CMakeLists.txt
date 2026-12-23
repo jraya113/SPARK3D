@@ -29,6 +29,7 @@ add_executable(spark3d_core_tests
     parameter_sheet_tests.cpp
     length_unit_tests.cpp
     body_materials_tests.cpp
+    browser_notes_tests.cpp
     mbd_tests.cpp
     stack_up_tests.cpp
     weld_tests.cpp
@@ -708,6 +709,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
+        desktop_browser_tests.cpp
         desktop_component_tests.cpp
         desktop_derive_tests.cpp
         desktop_in_place_tests.cpp

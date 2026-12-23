@@ -160,6 +160,9 @@ int main(int argc, char* argv[]) {
         QTimer::singleShot(0, &window, [&window, startFile]() { window.OpenUrl(QUrl::fromLocalFile(startFile)); });
     }
 #endif
+    if (startFile.isEmpty() && !selfTest) {
+        window.ShowStartPage();
+    }
 
     if (selfTest) {
         if (startFile.isEmpty()) {

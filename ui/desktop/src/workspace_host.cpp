@@ -31,14 +31,14 @@ void Paint(Canvas& canvas, QPainter& painter, int width, int height) {
 std::vector<shell::HostCommand> DesktopWorkspace::Commands() const {
     std::vector<shell::HostCommand> out;
     for (int i = 0; i < ribbon_->count(); ++i) {
-        if (i == sketchTabIndex_) {
-            continue; // These only work while a sketch is open.
+        if (i == sketchTabIndex_ || i == environmentsTabIndex_) {
+            continue; // These only work while a sketch is open, or only open a tab.
         }
         const QString tab = ribbon_->tabText(i);
         for (const auto* button : ribbon_->widget(i)->findChildren<QToolButton*>()) {
             const QString label = button->text().simplified();
             // The buttons that stand for a folded panel have no name.
-            if (!label.isEmpty() && !button->objectName().isEmpty()) {
+            if (!label.isEmpty() && !button->objectName().isEmpty() && button->objectName() != QLatin1String(kFinishEnvironment)) {
                 out.push_back({button->objectName().toStdString(), label.toStdString(), tab.toStdString()});
             }
         }

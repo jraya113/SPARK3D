@@ -40,6 +40,8 @@ public:
 
     /// Offers what a crash left. Call it once the window is on screen.
     void OfferRecovery();
+    /// What the desktop shows when no file was opened with the program.
+    void ShowStartPage();
 
     /// A block for the self test to look at and pick.
     void AddTestSolid();

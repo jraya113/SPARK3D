@@ -167,6 +167,14 @@ void DesktopWorkspace::PlaceSketch(document::FeatureNode place) {
         Refuse(QString::fromStdString(plane.error));
         return;
     }
+    if (const auto moved = session_.GetFeature(std::exchange(redefineSketch_, {}))) {
+        auto changed = place;
+        changed.id = moved->id;
+        changed.name = moved->name;
+        changed.sketch = moved->sketch;
+        ChangeFeature(changed, tr("Moved %1 to the plane.").arg(QString::fromStdString(moved->name)));
+        return;
+    }
     place.plane = plane.value;
     OpenSketch(place, {});
 }

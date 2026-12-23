@@ -161,8 +161,10 @@ void DesktopWorkspace::EnterSketchMode() {
     tabBeforeSketch_ = ribbon_->currentIndex() == sketchTabIndex_ ? 0 : ribbon_->currentIndex();
     lastCommand_.clear();
     for (int i = 0; i < ribbon_->count(); ++i) {
-        ribbon_->setTabEnabled(i, i == sketchTabIndex_ || ribbon_->tabText(i) == tr("View"));
+        // A command of the model finishes the sketch first. The other pages would hide it.
+        ribbon_->setTabEnabled(i, tabUses_[static_cast<std::size_t>(i)] != TabUse::Environment && i != pdmTabIndex_);
     }
+    ribbon_->setTabVisible(sketchTabIndex_, true);
     ribbon_->setCurrentIndex(sketchTabIndex_);
     ribbon_->tabBar()->setTabTextColor(sketchTabIndex_, CurrentTheme().sketchTab);
     for (auto* action : sketchShortcuts_) {
@@ -191,7 +193,11 @@ void DesktopWorkspace::ExitSketchMode() {
         ribbon_->setTabEnabled(i, true);
     }
     ribbon_->tabBar()->setTabTextColor(sketchTabIndex_, QColor());
-    ribbon_->setCurrentIndex(tabBeforeSketch_);
+    const TabUse open = tabUses_[static_cast<std::size_t>(ribbon_->currentIndex())];
+    if (open == TabUse::Sketch || open == TabUse::Always || open == TabUse::Tools) {
+        GoToTab(tabBeforeSketch_); // From any other tab, a command has finished the sketch and goes on there.
+    }
+    ShowUsableTabs();
     for (auto* action : sketchShortcuts_) {
         action->setEnabled(false);
     }

@@ -53,18 +53,28 @@ PanelState& State() {
     return state;
 }
 
-/// The unit of the document that the panel belongs to.
-document::LengthUnit UnitOf(const QWidget* widget) {
+/// The window that the panel belongs to.
+const DesktopWorkspace* WorkspaceOf(const QWidget* widget) {
     for (; widget; widget = widget->parentWidget()) {
         if (const auto* workspace = qobject_cast<const DesktopWorkspace*>(widget)) {
-            return workspace->Unit();
+            return workspace;
         }
     }
-    return document::LengthUnit::Millimeter;
+    return nullptr;
 }
 
-/// What a field holds, such as "3 edges of body_1".
-QString Describe(const PickField& field) {
+/// The unit of the document that the panel belongs to.
+document::LengthUnit UnitOf(const QWidget* widget) {
+    const auto* workspace = WorkspaceOf(widget);
+    return workspace ? workspace->Unit() : document::LengthUnit::Millimeter;
+}
+
+/// What a field holds, such as "3 edges of Solid1".
+QString Describe(const PickField& field, const QWidget* panel) {
+    const auto nameOf = [panel](const std::string& body) {
+        const auto* workspace = WorkspaceOf(panel);
+        return workspace ? workspace->NameOfPart(body) : QString::fromStdString(body);
+    };
     using viewport::SelectionKind;
     const auto count = [&](SelectionKind kind) {
         return static_cast<int>(std::count_if(field.items.begin(), field.items.end(),
@@ -82,7 +92,7 @@ QString Describe(const PickField& field) {
     if (const int bodies = count(SelectionKind::Body); bodies > 0) {
         QStringList names;
         for (const auto& item : field.items) {
-            names << QString::fromStdString(item.bodyId);
+            names << nameOf(item.bodyId);
         }
         return bodies <= 3 ? names.join(QStringLiteral(", ")) : tr("%1 bodies", bodies);
     }
@@ -93,7 +103,7 @@ QString Describe(const PickField& field) {
         parts << (edges == 1 ? ParameterDialog::tr("1 edge") : tr("%1 edges", edges));
     }
     return ParameterDialog::tr("%1 of %2").arg(parts.join(ParameterDialog::tr(" and ")),
-                                               QString::fromStdString(field.BodyId()));
+                                               nameOf(field.BodyId()));
 }
 
 /// Shortens its text to the room there is, so that a long request does not push fields out of the panel.
@@ -566,7 +576,7 @@ void ParameterDialog::SetItems(PickField* field, std::vector<viewport::Selection
 
 void ParameterDialog::ShowField(PickField& field) {
     const bool empty = field.items.empty();
-    field.button->setText(empty ? field.request : Describe(field));
+    field.button->setText(empty ? field.request : Describe(field, this));
     field.button->setToolTip(field.request);
     field.button->setProperty("missing", empty && !field.optional);
     field.button->style()->unpolish(field.button);
