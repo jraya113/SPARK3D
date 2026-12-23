@@ -32,6 +32,9 @@ QString Tip(const RibbonItem& item) {
 void Connect(QToolButton* button, QWidget* context, const RibbonItem& item) {
     button->setObjectName(item.name);
     button->setToolTip(Tip(item));
+    if (!item.command.isEmpty()) {
+        button->setProperty("command", item.command);
+    }
     QObject::connect(button, &QToolButton::clicked, context, [context, button, run = item.onClick]() {
         // A folded panel closes before its command opens anything.
         if (QWidget* window = button->window(); window->windowType() == Qt::Popup) {
@@ -133,6 +136,9 @@ DropButton::DropButton(QWidget* parent, const QString& text, const std::vector<R
         auto* action = list_->addAction(item.text);
         action->setObjectName(item.name);
         action->setToolTip(Tip(item));
+        if (!item.command.isEmpty()) {
+            action->setProperty("command", item.command);
+        }
         SetThemedIcon(action, item.icon);
         connect(action, &QAction::triggered, this, [this, run, item]() {
             Show(item.name);
@@ -152,7 +158,8 @@ bool DropButton::Show(const QString& name) {
         if (items_[i].name == name) {
             current_ = i;
             setObjectName(name);
-            setToolTip(Tip(items_[i]));
+            const auto* action = list_->findChild<QAction*>(name);
+            setToolTip(action ? action->toolTip() : Tip(items_[i])); // The action has the keys that the user chose.
             SetThemedIcon(this, items_[i].icon, 32);
             return true;
         }
@@ -173,66 +180,89 @@ RibbonPage::RibbonPage(QWidget* parent, const std::vector<RibbonGroup>& groups)
     : QWidget(parent) {
     setObjectName(QStringLiteral("ribbonPage"));
     setAttribute(Qt::WA_StyledBackground);
-    auto* row = new QHBoxLayout(this);
-    row->setContentsMargins(3, 2, 3, 1);
-    row->setSpacing(kSpacing);
+    row_ = new QHBoxLayout(this);
+    row_->setContentsMargins(3, 2, 3, 1);
+    row_->setSpacing(kSpacing);
+    row_->addStretch(1);
     for (const auto& group : groups) {
-        Panel panel;
-        panel.foldsLast = group.foldsLast;
-        panel.slot = new QWidget(this);
-        auto* slotRow = new QHBoxLayout(panel.slot);
-        slotRow->setContentsMargins(0, 0, 0, 0);
-        slotRow->setSpacing(kSpacing);
-
-        panel.content = new QWidget(panel.slot);
-        panel.content->setObjectName(QStringLiteral("ribbonPanel"));
-        auto* column = new QVBoxLayout(panel.content);
-        column->setContentsMargins(3, 0, 3, 0);
-        column->setSpacing(0);
-        auto* buttons = new QHBoxLayout();
-        buttons->setSpacing(1);
-        for (auto* item : group.items) {
-            buttons->addWidget(item);
-        }
-        column->addLayout(buttons, 1);
-        auto* caption = new QLabel(group.caption, panel.content);
-        caption->setObjectName(QStringLiteral("ribbonCaption"));
-        caption->setAlignment(Qt::AlignCenter);
-        column->addWidget(caption);
-        slotRow->addWidget(panel.content);
-
-        // The folded button shows the icon of the first command in the panel.
-        QString icon;
-        for (auto* item : group.items) {
-            auto* first = qobject_cast<QToolButton*>(item);
-            if (!first) {
-                first = item->findChild<QToolButton*>();
-            }
-            if (icon.isEmpty() && first) {
-                icon = first->property(kIconName).toString();
-            }
-        }
-        auto* foldedBox = new QWidget(panel.slot);
-        foldedBox->setObjectName(QStringLiteral("ribbonPanel"));
-        auto* foldedRow = new QHBoxLayout(foldedBox);
-        foldedRow->setContentsMargins(3, 0, 3, 0);
-        panel.folded = MakeLargeButton(foldedBox, group.caption + QStringLiteral("\n▾"), icon);
-        panel.folded->setToolTip(group.caption);
-        foldedRow->addWidget(panel.folded);
-        slotRow->addWidget(foldedBox);
-        foldedBox->hide();
-
-        auto* divider = new QFrame(panel.slot);
-        divider->setObjectName(QStringLiteral("ribbonDivider"));
-        divider->setFixedWidth(1);
-        slotRow->addWidget(divider);
-        row->addWidget(panel.slot);
-
-        const std::size_t index = panels_.size();
-        connect(panel.folded, &QToolButton::clicked, this, [this, index]() { OpenPopup(panels_[index]); });
-        panels_.push_back(panel);
+        AddPanel(group);
     }
-    row->addStretch(1);
+}
+
+void RibbonPage::AddPanel(const RibbonGroup& group) {
+    Panel panel;
+    panel.foldsLast = group.foldsLast;
+    panel.slot = new QWidget(this);
+    auto* slotRow = new QHBoxLayout(panel.slot);
+    slotRow->setContentsMargins(0, 0, 0, 0);
+    slotRow->setSpacing(kSpacing);
+
+    panel.content = new QWidget(panel.slot);
+    panel.content->setObjectName(QStringLiteral("ribbonPanel"));
+    auto* column = new QVBoxLayout(panel.content);
+    column->setContentsMargins(3, 0, 3, 0);
+    column->setSpacing(0);
+    auto* buttons = new QHBoxLayout();
+    buttons->setSpacing(1);
+    for (auto* item : group.items) {
+        buttons->addWidget(item);
+    }
+    column->addLayout(buttons, 1);
+    auto* caption = new QLabel(group.caption, panel.content);
+    caption->setObjectName(QStringLiteral("ribbonCaption"));
+    caption->setAlignment(Qt::AlignCenter);
+    column->addWidget(caption);
+    slotRow->addWidget(panel.content);
+
+    // The folded button shows the icon of the first command in the panel.
+    QString icon;
+    for (auto* item : group.items) {
+        auto* first = qobject_cast<QToolButton*>(item);
+        if (!first) {
+            first = item->findChild<QToolButton*>();
+        }
+        if (icon.isEmpty() && first) {
+            icon = first->property(kIconName).toString();
+        }
+    }
+    auto* foldedBox = new QWidget(panel.slot);
+    foldedBox->setObjectName(QStringLiteral("ribbonPanel"));
+    auto* foldedRow = new QHBoxLayout(foldedBox);
+    foldedRow->setContentsMargins(3, 0, 3, 0);
+    panel.folded = MakeLargeButton(foldedBox, group.caption + QStringLiteral("\n▾"), icon);
+    panel.folded->setToolTip(group.caption);
+    foldedRow->addWidget(panel.folded);
+    slotRow->addWidget(foldedBox);
+    foldedBox->hide();
+
+    auto* divider = new QFrame(panel.slot);
+    divider->setObjectName(QStringLiteral("ribbonDivider"));
+    divider->setFixedWidth(1);
+    slotRow->addWidget(divider);
+    row_->insertWidget(static_cast<int>(panels_.size()), panel.slot);
+
+    const std::size_t index = panels_.size();
+    connect(panel.folded, &QToolButton::clicked, this, [this, index]() { OpenPopup(panels_[index]); });
+    panels_.push_back(panel);
+}
+
+void RibbonPage::SetOwnPanel(const RibbonGroup& group) {
+    if (hasOwnPanel_) {
+        Fold(panels_.back(), false); // Brings the content back from the popup.
+        delete panels_.back().popup;
+        // Not at once, because a button of the panel may be what led here.
+        panels_.back().slot->hide();
+        panels_.back().slot->deleteLater();
+        row_->removeWidget(panels_.back().slot);
+        panels_.pop_back();
+        hasOwnPanel_ = false;
+    }
+    if (!group.items.empty()) {
+        AddPanel(group);
+        hasOwnPanel_ = true;
+    }
+    updateGeometry();
+    Fit();
 }
 
 QSize RibbonPage::minimumSizeHint() const {

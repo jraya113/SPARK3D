@@ -4,6 +4,10 @@
 #include <QPointer>
 #include <QRect>
 #include <QString>
+#include <QStringList>
+
+#include <functional>
+#include <utility>
 
 class QLabel;
 class QTimer;
@@ -21,6 +25,9 @@ public:
     /// From now on, resting the mouse on a widget or menu entry inside `root` shows its topic. The
     /// object name says which topic that is. Everything else keeps its ordinary tooltip.
     static HelpPopup* Install(QWidget* root);
+
+    /// Says which keys the pop-up shows for a topic with these names. Without it, they are those of the registry.
+    void SetShortcuts(std::function<QString(const QStringList& ids)> shortcutOf) { shortcutOf_ = std::move(shortcutOf); }
 
     /// The topic on show, or an empty string.
     [[nodiscard]] QString CurrentTopic() const;
@@ -42,6 +49,7 @@ private:
     void UpdateColors();
 
     QPointer<QWidget> root_;
+    std::function<QString(const QStringList&)> shortcutOf_;
     QLabel* icon_ = nullptr;
     QLabel* title_ = nullptr;
     QLabel* shortcut_ = nullptr;

@@ -14,15 +14,18 @@
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
 #include "spark3d/ui/desktop/view_settings.hpp"
+#include "spark3d/ui/shell/command_registry.hpp"
 #include "spark3d/ui/shell/workspace_host.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QByteArray>
 #include <QDateTime>
 #include <QMainWindow>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -78,6 +81,10 @@ class AssistantConnection;
 class VoiceControl;
 class DrawingCanvas;
 class PdmPage;
+class AliasBox;
+class CommandCatalog;
+struct AppOptions;
+struct CatalogCommand;
 class RecoveryStore;
 struct RecoveredDocument;
 class RenderPage;
@@ -219,6 +226,27 @@ signals:
 private:
     void BuildQuickAccessToolbar();
     void BuildShortcuts();
+    /// Collects every command, with what the user has changed about it.
+    void BuildCatalog();
+    /// Whether the letters of this command mean something with what is open now.
+    [[nodiscard]] bool WorksHere(const CatalogCommand& command) const;
+    QAction* MakeKeyAction(const CatalogCommand& command);
+    /// Takes over the keys, the own panel and the names of keys in tooltips.
+    void ApplyCustomization();
+    void ShowOwnPanel();
+    /// Runs a command of the registry, or presses the button that has this name.
+    void RunCatalogCommand(const QString& id);
+    void PressInRibbon(QObject* control, const QString& name);
+    void RunDelete();
+    void OnCustomize(int page);
+    /// The commands that the user has put around the pointer, if any.
+    [[nodiscard]] std::optional<std::array<QString, 8>> OwnMenu(shell::SelectionContext selection, bool sketch) const;
+    void BuildToolsTab();
+    [[nodiscard]] const AppOptions& Options() const;
+    void OnApplicationOptions();
+    void ApplyOptions(const AppOptions& options);
+    void UseOptions();
+    void OnDocumentSettings();
     void BuildRibbon();
     QMenu* BuildFileMenu(QWidget* parent);
     void BuildPartTab();
@@ -389,7 +417,6 @@ private:
     [[nodiscard]] RibbonItem CommandItem(const char* name, const QString& text, const char* commandId,
                                          const QString& tip = {});
     /// The name of the command with its shortcut.
-    [[nodiscard]] static QString CommandTip(const QString& commandId);
 
     void ShowSelection(const viewport::SelectionInfo& selection);
     [[nodiscard]] QString SelectionText() const;
@@ -726,6 +753,9 @@ private:
     [[nodiscard]] QWidget* MakeShadowButtons();
     [[nodiscard]] QWidget* MakeVisibilityButton();
     void SetVisualStyle(viewport::DisplayMode mode);
+    [[nodiscard]] static QStringList StyleNames();
+    [[nodiscard]] int CurrentStyle() const; // In StyleNames
+    void ChooseStyle(int style);
     void SetGroundAndShadows(const viewport::GroundAndShadows& wanted);
     void SetObjectVisibility(const viewport::ObjectVisibility& kinds);
     /// Gives all of this to the 3D view and to the buttons.
@@ -738,7 +768,6 @@ private:
     /// The body that a check colors, with the selected one filled in.
     PickField* AddCheckedBody(ParameterDialog& panel);
     void RunCheck(ParameterDialog& panel, const std::function<void()>& show);
-    void OnShowShortcuts();
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
     void OnDocumentUnits();
@@ -1217,6 +1246,13 @@ private:
     QString savedAppearanceId_;
     std::vector<QAction*> sketchShortcuts_; // Active only while sketching
     std::vector<QAction*> modelShortcuts_;  // Active only while not sketching
+    std::vector<QAction*> drawingShortcuts_; // Active only while the sheet is shown
+    std::vector<QAction*> aliasActions_;     // One for every letter that a command begins with
+    std::map<QString, QAction*> keyActions_; // By command
+    std::map<QString, std::vector<QPointer<QObject>>> commandControls_; // Buttons and menu entries of each command
+    std::shared_ptr<CommandCatalog> catalog_;
+    AliasBox* aliasBox_ = nullptr;
+    mutable std::shared_ptr<AppOptions> options_; // Read when they are first needed
     QLabel* errorLabel_ = nullptr;
     QTimer* errorTimer_ = nullptr;
     QLabel* bodyCountLabel_ = nullptr;

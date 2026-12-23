@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "app_options.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
@@ -20,7 +21,6 @@ namespace spark3d::ui::desktop {
 namespace {
 
 const QString kRecentFiles = QStringLiteral("recentFiles");
-constexpr int kMostRecentFiles = 12;
 
 } // namespace
 
@@ -125,7 +125,7 @@ void DesktopWorkspace::AddRecentFile(const QString& file) {
     QStringList files = settings.value(kRecentFiles).toStringList();
     files.removeAll(path);
     files.prepend(path);
-    settings.setValue(kRecentFiles, QStringList(files.mid(0, kMostRecentFiles)));
+    settings.setValue(kRecentFiles, QStringList(files.mid(0, Options().recentFiles)));
 }
 
 } // namespace spark3d::ui::desktop

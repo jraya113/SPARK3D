@@ -165,7 +165,7 @@ bool HelpPopup::ShowFor(const QString& name, const QString& note, const QRect& s
     icon_->setPixmap(icons::MakeIcon(topic->icon, icons::DesktopIconTheme())
                          .pixmap(QSize(kIconPixels, kIconPixels), root_->devicePixelRatioF()));
     title_->setText(QStringLiteral("<b>%1</b>").arg(topic->title.toHtmlEscaped()));
-    shortcut_->setText(topic->shortcut.toHtmlEscaped());
+    shortcut_->setText((shortcutOf_ ? shortcutOf_(topic->ids) : topic->shortcut).toHtmlEscaped());
     text_->setText(ToHtml(topic->summary));
     note_->setText(note.toHtmlEscaped());
     note_->setVisible(!note.isEmpty());

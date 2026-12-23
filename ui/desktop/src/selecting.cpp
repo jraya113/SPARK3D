@@ -1,5 +1,6 @@
 // What a click in the 3D view can select, the lists for choosing something that lies behind, and the
 // rules that select what belongs with an item.
+#include "app_options.hpp"
 #include "parameter_dialog.hpp"
 #include "section_tool.hpp"
 #include "spark3d/document/component.hpp"
@@ -35,7 +36,6 @@ using viewport::SelectionKind;
 namespace {
 
 constexpr int kFeatures = -1;       // In the filter list. The 3D view itself knows no features.
-constexpr int kPauseMs = 1000;      // How long the pointer rests before Select Other is offered
 constexpr int kMostListed = 20;     // In the menu of Select Other
 constexpr int kOfferDistance = 60;  // Pixels. The offer goes away when the pointer goes farther.
 
@@ -246,7 +246,6 @@ void DesktopWorkspace::WaitForPause(const QPoint& inView) {
     if (!pauseTimer_) {
         pauseTimer_ = new QTimer(this);
         pauseTimer_->setSingleShot(true);
-        pauseTimer_->setInterval(kPauseMs);
         connect(pauseTimer_, &QTimer::timeout, this, &DesktopWorkspace::OfferSelectOther);
         otherButton_ = new QToolButton(viewportHost_);
         otherButton_->setObjectName(QStringLiteral("selectOtherButton"));
@@ -265,7 +264,9 @@ void DesktopWorkspace::WaitForPause(const QPoint& inView) {
     }
     otherButton_->hide();
     restedAt_ = inView;
-    pauseTimer_->start();
+    if (Options().selectOtherPause > 0) {
+        pauseTimer_->start(Options().selectOtherPause);
+    }
 }
 
 void DesktopWorkspace::StopPause() {

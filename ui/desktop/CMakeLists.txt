@@ -128,6 +128,16 @@ add_library(spark3d_ui_desktop STATIC
     src/body_visibility.cpp
     src/presentation_commands.cpp
     src/ribbon_view_tab.cpp
+    src/alias_box.cpp
+    src/alias_box.hpp
+    src/app_options.cpp
+    src/app_options.hpp
+    src/command_catalog.cpp
+    src/command_catalog.hpp
+    src/command_keys.cpp
+    src/customize_window.cpp
+    src/customize_window.hpp
+    src/options_commands.cpp
     src/section_tool.cpp
     src/section_tool.hpp
     src/view_look_commands.cpp

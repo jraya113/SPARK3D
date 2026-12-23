@@ -269,6 +269,9 @@ void DesktopWorkspace::ShowDrawing(bool show) {
     for (auto* action : modelShortcuts_) {
         action->setEnabled(!show && !inSketch_);
     }
+    for (auto* action : drawingShortcuts_) {
+        action->setEnabled(show);
+    }
     if (show) {
         viewportHost_->setFocusProxy(drawingCanvas_);
         RefreshDrawing();

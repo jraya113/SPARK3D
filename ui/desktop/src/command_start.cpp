@@ -1,5 +1,6 @@
 // Starts a command before there is a sketch for it, tells the user at the pointer what to pick, and
 // shows the menu of an open command panel.
+#include "app_options.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -98,7 +99,7 @@ void DesktopWorkspace::ShowPickHint(const QPoint& at) {
                          : panel                                                                            ? panel->Prompt()
                          : choosingPlane_ ? tr("Click a flat face or a plane")
                                           : QString();
-    if (text.isEmpty()) {
+    if (text.isEmpty() || !Options().pointerNote) {
         HidePickHint();
         return;
     }

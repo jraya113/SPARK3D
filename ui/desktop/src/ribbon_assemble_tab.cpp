@@ -54,7 +54,7 @@ void DesktopWorkspace::BuildAssembleTab() {
              {tr("Relationships"),
               {large({QStringLiteral("constrainButton"), tr("Constrain"), QStringLiteral("constrain"),
                       [this]() { ExecuteRegistryCommand(QStringLiteral("asm.align")); },
-                      tr("Holds two parts together at their faces, axes or edges<br>Shortcut: C")}),
+                      tr("Holds two parts together at their faces, axes or edges"), QStringLiteral("asm.align")}),
                large(CommandItem("jointButton", tr("Joint"), "asm.joint", tr("Connects two parts so that they can still move"))),
                large({QStringLiteral("motionButton"), tr("Motion"), QStringLiteral("motion"),
                       [this]() { OnMotion(); }, tr("Links the motion of parts: gears, racks, screws, cams and slots")}),

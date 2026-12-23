@@ -8,6 +8,7 @@
 #include <vector>
 
 class QAction;
+class QHBoxLayout;
 class QMenu;
 
 namespace spark3d::ui::desktop {
@@ -18,6 +19,7 @@ struct RibbonItem {
     QString icon;
     std::function<void()> onClick;
     QString tip; // What the command does. The name and the shortcut are added to it.
+    QString command{}; // In the command registry, when the button has another name
 };
 
 struct RibbonGroup {
@@ -65,6 +67,8 @@ public:
 
     [[nodiscard]] QSize minimumSizeHint() const override;
     [[nodiscard]] int FoldedPanels() const;
+    /// The panel after all others that the user has filled. One without buttons takes it away.
+    void SetOwnPanel(const RibbonGroup& group);
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -79,11 +83,14 @@ private:
         bool isFolded = false;
         bool foldsLast = false;
     };
+    void AddPanel(const RibbonGroup& group);
     void Fit();
     void Fold(Panel& panel, bool fold);
     void OpenPopup(Panel& panel);
 
+    QHBoxLayout* row_ = nullptr;
     std::vector<Panel> panels_;
+    bool hasOwnPanel_ = false; // The last one
 };
 
 [[nodiscard]] QWidget* MakeRibbonTab(QWidget* parent, const std::vector<RibbonGroup>& groups);
