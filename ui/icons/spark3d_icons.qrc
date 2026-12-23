@@ -133,6 +133,7 @@
         <file>svg/horizontal.svg</file>
         <file>svg/import.svg</file>
         <file>svg/import-model.svg</file>
+        <file>svg/derive.svg</file>
         <file>svg/insert-component.svg</file>
         <file>svg/insert.svg</file>
         <file>svg/interference.svg</file>

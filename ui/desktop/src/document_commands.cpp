@@ -285,6 +285,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.find_features", &DesktopWorkspace::OnFindFeatures},
         {"model.edit_form", &DesktopWorkspace::OnEditForm},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
+        {"model.derive", &DesktopWorkspace::OnDerive},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
         {"asm.update", &DesktopWorkspace::OnUpdateComponents},
         {"asm.replace", &DesktopWorkspace::OnReplaceComponent},

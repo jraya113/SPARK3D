@@ -262,9 +262,14 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
     }
     if (const auto* row = table.Find(table.active)) {
         part.shownConfiguration = row->name;
+        const auto material = row->properties.find(kMaterialColumn);
+        if (material != row->properties.end() && !material->second.empty() && material->second != part.properties[kMaterialColumn]) {
+            part.properties.erase(kAppearanceColumn); // It belongs to the material of the document.
+        }
         for (const auto& [property, text] : row->properties) {
             if (!text.empty()) {
                 part.properties[property] = text;
+                part.hasVersionLook = true;
             }
         }
     }

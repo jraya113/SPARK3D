@@ -294,6 +294,7 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 }
 
 void DesktopWorkspace::RefreshFromDocument() {
+    FollowConfiguration();
     UpdateDocumentTitle();
     RefreshDrawing();
     RefreshRender();
@@ -433,7 +434,13 @@ void DesktopWorkspace::RefreshFromDocument() {
                                        ? tr("%1\n%2\nDouble-click to change its size or place")
                                              .arg(QString::fromStdString(f.component->name), FreedomText(f, motion))
                                        : tr("%1\n%2\nDouble-click to change its place")
-                                             .arg(QString::fromStdString(f.componentFile), FreedomText(f, motion)))
+                                             .arg(f.componentConfiguration.empty()
+                                                      ? QString::fromStdString(f.componentFile)
+                                                      : tr("%1, version %2").arg(QString::fromStdString(f.componentFile),
+                                                                                 QString::fromStdString(f.componentConfiguration)),
+                                                  FreedomText(f, motion)))
+                            : document::IsDerived(f)
+                                ? tr("From %1\nRight-click to open that file").arg(QString::fromStdString(f.componentFile))
                                 : tr("Double-click to edit, drag to move in the history"));
         if (!f.error.empty()) {
             item->setIcon(0, WithWarning(item->icon(0)));
@@ -538,11 +545,13 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     };
     QMenu menu(modelBrowser_);
     if (const auto f = session_.GetFeature(feature.toStdString())) {
-        const bool isSketch = f->type == FeatureType::Sketch;
+        const bool isSketch = f->type == FeatureType::Sketch && !document::IsDerived(*f);
         menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
         if (f->type == FeatureType::Component) {
             menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
             menu.addAction(tr("Replace Part..."), this, run([this]() { OnReplaceComponent(); }));
+        } else if (document::IsDerived(*f)) {
+            menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
         }
         menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
         menu.addSeparator();

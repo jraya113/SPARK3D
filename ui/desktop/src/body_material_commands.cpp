@@ -143,6 +143,17 @@ void DesktopWorkspace::ShowBodyLooks() {
         for (const auto& [body, name] : document::BodyMaterials(session_)) {
             looks.push_back({body, AppearancesFor(MaterialNamed(name)).front().id.toStdString()});
         }
+        const auto features = session_.ListFeatures();
+        for (const auto& body : session_.ListBodies()) {
+            const auto* placed = document::ComponentOfBody(features, body.id).component;
+            if (!placed || !placed->component || !placed->component->hasVersionLook) {
+                continue;
+            }
+            const auto& properties = placed->component->properties;
+            const auto finish = properties.find(document::kAppearanceColumn);
+            looks.push_back({body.id, finish != properties.end() ? finish->second
+                                                                 : AppearancesFor(MaterialOfBody(body.id)).front().id.toStdString()});
+        }
     }
     if (auto* button = findChild<QToolButton*>(QStringLiteral("partColorsButton"))) {
         button->setChecked(partColors_);

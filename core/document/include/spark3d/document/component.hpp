@@ -58,6 +58,7 @@ struct ComponentPart {
     std::string configuration;               // As in FeatureNode::componentConfiguration
     std::string shownConfiguration;          // The one that this is. Empty when the file has none
     std::vector<std::string> configurations; // All that the file has
+    bool hasVersionLook = false;             // Its version says which material or appearance it has
     std::vector<Body> bodies;
     std::vector<Sketch> sketches;
     std::map<std::string, double> parameters;

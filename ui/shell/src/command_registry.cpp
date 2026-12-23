@@ -176,6 +176,7 @@ void CommandRegistry::RegisterDefaults() {
         // Assembly actions
         {"asm.place", "Place Component", "insert-component", "P", false, false,
          [](SelectionContext, WorkbenchContext w) { return w == WorkbenchContext::Assembly; }},
+        {"model.derive", "Derive", "derive", "", false, false, InRibbonOnly},
         {"asm.update", "Update Parts", "update-parts", "", false, false, InRibbonOnly},
         {"asm.replace", "Replace Part", "replace-component", "", false, false, InRibbonOnly},
         {"asm.open_part", "Open Part", "open-part", "", false, false, InRibbonOnly},

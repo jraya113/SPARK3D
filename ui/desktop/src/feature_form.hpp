@@ -129,6 +129,10 @@ private:
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.
     void StandardPart();
+    /// Which version of its file a part is. Null when the file has only one.
+    QComboBox* Version();
+    /// Something that comes from another file.
+    void Derived();
     /// Where a component lies. Returns the fields of the place and the turns.
     std::array<QDoubleSpinBox*, 6> Placement();
     /// Where a generated part stands. `reach` is about half its size. Returns the field of the face.

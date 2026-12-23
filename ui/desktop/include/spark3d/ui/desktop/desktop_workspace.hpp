@@ -374,7 +374,12 @@ private:
     void OnUpdateComponents();
     void OnReplaceComponent();
     /// The part in this file, or null after a message when it cannot be used here.
-    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadPart(const std::string& file);
+    /// `configuration` is as in FeatureNode::componentConfiguration.
+    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadPart(
+        const std::string& file, const std::string& configuration = {}, bool needsBodies = true);
+    void OnDerive();
+    /// The selected body, sketch or parameters that come from another file.
+    [[nodiscard]] std::optional<document::FeatureNode> SelectedDerived() const;
     void OnOpenPart();
     void OnExplodedView();
     /// Draws the parts apart, or together when the exploded view is off.
@@ -536,6 +541,10 @@ private:
     void ShowCenterOfMass();
     /// Gives the document this material, with its usual finish.
     void SetMaterial(const materials::Material& material);
+    /// Takes the material and the finish of the version that the model shows, when they are columns of the table.
+    void FollowConfiguration();
+    /// The user chose another material or finish. Writes it into that version.
+    void KeepMaterialInConfiguration();
     /// Fills the list above the 3D view with the favorites and the material of the document.
     void FillMaterialChoice();
     /// Writes the material and the finish to the document. An own material goes in whole.
@@ -774,7 +783,7 @@ private:
     std::string formDragBody_;
     std::vector<viewport::SelectionInfo> keptSelection_; // What was selected before EditFeature
     QStringList returnTo_;   // The assemblies that a part was opened from, the outer one first
-    std::string placeAgain_; // The part file that "+" in the panel places next
+    std::pair<std::string, std::string> placeAgain_; // The part file that "+" in the panel places next, and its version
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_;                 // Picked last
     std::vector<viewport::SelectionInfo> selectedItems_; // Everything that is selected

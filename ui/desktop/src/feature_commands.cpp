@@ -191,7 +191,7 @@ void DesktopWorkspace::EditFeature(const QString& featureId) {
         if (feature->type == FeatureType::Constraint) {
             ShowPosition(*feature);
         }
-        if (feature->type == FeatureType::Sketch) {
+        if (feature->type == FeatureType::Sketch && !document::IsDerived(*feature)) {
             EditSketch(feature->id);
             return;
         }

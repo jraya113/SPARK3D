@@ -643,6 +643,21 @@ Set the pitch, the number of turns and the taper.
 
 Raises or engraves a sketch or text on a flat or round face. It needs a sketch.
 
+#### Derive {#deriveButton model.derive icon=derive}
+
+Takes over bodies, sketches or parameters of another document, and follows them when they change there.
+
+1. Choose the file. If it has a [Table of Sizes](#configurationsButton), choose the version.
+2. Tick what you need under **Bodies**, **Sketches** and **Parameters**, and choose **OK**.
+3. Use it like your own: cut into the body, extrude the sketch, or write the parameter in a formula.
+
+This keeps parts in step that belong together, such as a cover and its housing, or several parts with the same width.
+
+- When the other file has changed, choose [Update Parts](#updateComponentsButton). Opening the document takes over the changes as well.
+- What was derived can only be changed in its own file. Right-click it in the browser and choose **Open Part**.
+- A parameter whose name is taken here gets the name of the file behind its own.
+- Two files cannot derive from each other.
+
 ### Freeform shapes {#freeform}
 
 A form is a smooth body, such as a grip or a housing with soft curves. It starts as a simple shape, and you pull its faces and edges until it is right. The surface stays smooth by itself. A form is a step in the history like any other, so you can drill, shell, round or combine it afterwards.
@@ -937,6 +952,8 @@ Keeps several versions of a part in one document, such as its sizes. Each row of
 4. Click **Show in the Model** to change the model to the selected row, or double-click the version in the model browser.
 
 - When you change a parameter or suppress a feature that has a column, the change goes into the row that the model shows. Everything without a column is the same in all versions.
+- **Material** and **Appearance** can be columns too, so that one version is made of brass and another one of steel. When you choose another material for the document, it goes into the row that the model shows.
+- In an assembly you choose which version to [place](#placeButton).
 - **Check All** builds every version and shows its size and volume, or why it does not work. **Export All** writes each one to its own STEP, STL, 3MF or SPARK3D file.
 - **Save as Spreadsheet** writes the table to an Excel or CSV file, and **Read Spreadsheet** replaces the table by the one in a file.
 
@@ -945,7 +962,7 @@ Keeps several versions of a part in one document, such as its sizes. Each row of
 | Small | 40 | 6 | yes |
 | Large | 80 | width / 8 | no |
 
-In the file, a heading such as `width [in]` gives the unit. An empty cell takes the value that the model has now.
+In the file, a heading such as `width [in]` gives the unit. The headings **Material** and **Appearance** stand for these columns. An empty cell takes the value that the model has now.
 
 #### Rules {#rulesButton icon=rules}
 
@@ -1358,6 +1375,8 @@ Adds a part, or another assembly, that is saved in its own file.
 1. Choose the file.
 2. Type where the part goes and how it is turned. The 3D view shows it.
 3. Choose **OK**, or **+** to place the same part again.
+
+When the file has a [Table of Sizes](#configurationsButton), choose the **Version** too. Each copy keeps its own version, and the bill of materials lists the versions apart. To change it later, double-click the part in the browser.
 
 The first part is **Grounded**: it stays where it is, and other parts are moved to fit it. To change a place later, double-click the part in the browser.
 
