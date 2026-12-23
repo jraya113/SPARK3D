@@ -598,6 +598,19 @@ private:
     void OnToggleSurroundings();
     void OnMakePart();
     void OnMakeComponents();
+    void OnIMate();
+    void OnConnectIMates();
+    /// Connects the parts whose iMates fit, or only this one. Silent when there is nothing to do for this one.
+    void ConnectIMates(const std::string& bodyId);
+    void OnAdaptSize();
+    struct Adapted {
+        QStringList files; // Those that were changed
+        QString problem;   // Empty when all parts fit
+    };
+    /// Changes the files of the parts whose size follows the assembly.
+    Adapted AdaptParts();
+    /// A face or an edge as the 3D view selects it. Of no kind when it is gone.
+    [[nodiscard]] viewport::SelectionInfo ItemOnBody(const std::string& itemId) const;
     void OnSaveFeature();
     void OnInsertFeature();
     void BuildReturnButton();

@@ -82,6 +82,7 @@ bool FeatureForm::AddInputs() {
     case Type::Cam: Cam(); return true;
     case Type::SplineCut: SplineCut(); return true;
     case Type::ORing: SealRing(); return true;
+    case Type::CutParts: CutParts(); return true;
     case Type::Shaft: Shaft(); return true;
     case Type::Spring: Spring(); return true;
     case Type::Bearing: Bearing(); return true;

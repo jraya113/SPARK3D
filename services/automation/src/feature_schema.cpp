@@ -154,8 +154,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Cam, "A cam, on a face or at the origin point. radius is its base circle, height the lift, radius2 the roller of the follower", "body face at origin"},
     TypeText{FeatureType::SplineCut, "Cuts the teeth of a spline into the round face of a shaft, or into the wall of a hole. size counts the sizes of ISO 14 from 0. length 0 takes the whole face", "body face"},
     TypeText{FeatureType::ORing, "Cuts the groove for an O-ring into a round or flat face and adds the ring. diameter is for flat faces, the middle of the groove", "body face at"},
+    TypeText{FeatureType::CutParts, "Cuts a sketch out of several bodies together, such as welded parts. Placed parts keep their files as they are. distance 0 goes through all", "body toolBodies sketch"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ORing) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::CutParts) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 

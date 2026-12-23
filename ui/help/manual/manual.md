@@ -2492,6 +2492,42 @@ Adds a place for joints where a part has no fitting face or edge, such as the mi
 
 The blue axis is the one that a joint turns about. [Constrain](#constrainButton), [Joint](#jointButton) and [As-built Joint](#asBuiltJointButton) now have a list with the joint origins above the field for the face. An origin that you add in the file of a part comes along wherever the part is placed.
 
+#### iMate {#imateButton asm.imate icon=imate}
+
+Gives a face or an edge of a part a name. In an assembly, parts connect by themselves where these names fit.
+
+1. In the part, click **iMate** and the face or edge that belongs against another part.
+2. Type a name, such as "Seat", and choose the type. It is the same choice as for [Constrain](#constrainButton) and [Joint](#jointButton).
+3. Do the same in the other part, with the same name and type. Save both.
+
+When you place the second part, it moves to its place at once. Distances and angles of both iMates add up. To change or delete an iMate, choose it in the list at the top.
+
+#### Connect iMates {#connectIMatesButton asm.connect_imates icon=imate-connect}
+
+Holds the placed parts together wherever two free iMates have the same name and type.
+
+Use it for parts that were placed before they had iMates. An iMate that already holds something is left alone, and two copies of the same part do not connect to each other.
+
+#### Cut Parts {#cutPartsButton asm.cut_parts icon=cut-parts}
+
+Drills or mills through several parts at once, such as a hole through a frame after welding.
+
+1. Draw a sketch in the assembly, on a face of one of the parts, and click **Cut Parts**.
+2. Click the parts to cut. Others stay whole, even when they are in the way.
+3. Choose the direction and the depth, then **OK**.
+
+The cut belongs to the assembly. The files of the parts and other places where they are used do not change.
+
+#### Adapt Size {#adaptSizeButton asm.adapt_size icon=adapt-size}
+
+Lets a size of a part follow the parts around it, such as a bar that always fits between two walls.
+
+1. In the part, give the size a name under [Parameters](#parametersButton) and save it.
+2. In the assembly, click **Adapt Size** and choose the part and its parameter.
+3. Click two faces of other parts to use their distance, or a round face to use its diameter. **Add to it** leaves a play.
+
+The file of the part changes, so all places where it is used follow. After you move the other parts, [Update Parts](#updateComponentsButton) makes it fit again. A part with a [Table of Sizes](#configurationsButton) cannot adapt.
+
 #### Contact Set {#contactSetButton asm.contact_set icon=contact-set}
 
 Lets parts stop when they touch, while you drag them with the mouse.

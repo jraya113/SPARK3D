@@ -24,6 +24,8 @@ add_library(spark3d_document STATIC
     src/sheet_metal_style.cpp
     src/body_to_part.cpp
     src/linked_parts.cpp
+    src/adaptive_parts.cpp
+    src/imates.cpp
     src/saved_feature.cpp
     src/browser_notes.cpp
     src/component.cpp

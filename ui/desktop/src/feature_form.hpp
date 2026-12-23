@@ -257,6 +257,7 @@ private:
     void Cam();
     void SplineCut();
     void SealRing();
+    void CutParts();
     void Shaft();
     void Spring();
     void Bearing();

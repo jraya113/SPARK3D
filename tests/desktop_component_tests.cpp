@@ -2,6 +2,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QTreeWidget>
 
@@ -490,6 +491,115 @@ TEST_F(DesktopComponentTest, TheExplodedViewIsDraggedAndSaved) {
     EXPECT_NE(saved.value.properties.at("explodedView").find("body_2"), std::string::npos);
     workspace.AttachViewport(nullptr);
     delete view;
+}
+
+TEST_F(DesktopComponentTest, IMatesConnectAPartWhenItIsPlaced) {
+    const auto withMate = [this](const char* name, double height, Vec3 normal) {
+        const QString path = SaveBlock(name, height);
+        ASSERT_TRUE(workspace.OpenFile(path));
+        const auto body = session.ListBodies().front().id;
+        ClickAndUse(QStringLiteral("imateButton"), [&](QDialog& panel) {
+            Select(Face(body, normal));
+            EXPECT_EQ(panel.findChild<QLineEdit*>(QStringLiteral("mateName"))->text(), QStringLiteral("iMate1"));
+            panel.findChild<QLineEdit*>(QStringLiteral("mateName"))->setText(QStringLiteral("Seat"));
+            Accept(panel, {{"offset", 1.5}});
+        });
+        EXPECT_NE(session.Record("imates").find("Seat"), std::string::npos) << status;
+        Run("file.save");
+    };
+    withMate("base", 10, up);
+    withMate("top", 20, {0, 0, -1});
+    // The panel changes and deletes those that are there.
+    ClickAndUse(QStringLiteral("imateButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("which"))->setCurrentIndex(1);
+        EXPECT_EQ(panel.findChild<QLineEdit*>(QStringLiteral("mateName"))->text(), QStringLiteral("Seat"));
+        panel.findChild<QCheckBox*>(QStringLiteral("removed"))->setChecked(true);
+        Accept(panel);
+    });
+    EXPECT_EQ(session.Record("imates"), "");
+    Run("file.new");
+    Place(folder.filePath(QStringLiteral("base.spark3d")));
+    ExpectAdded(FeatureType::Component, 1);
+    Place(folder.filePath(QStringLiteral("top.spark3d")), {{"z", 80}});
+    ASSERT_EQ(session.ListFeatures().size(), 3u) << status;
+    EXPECT_EQ(session.ListFeatures().back().type, FeatureType::Constraint);
+    EXPECT_EQ(status, "Connected by iMates: Seat.");
+    EXPECT_NEAR(session.ListBodies()[1].bounds.min.z, 13.0, 1e-3);
+    ASSERT_TRUE(session.RemoveFeature(session.ListFeatures().back().id).ok);
+    Click(QStringLiteral("connectIMatesButton"));
+    EXPECT_EQ(session.ListFeatures().size(), 3u) << status;
+    Click(QStringLiteral("connectIMatesButton"));
+    EXPECT_EQ(status, "No two parts have free iMates with the same name and type.");
+}
+
+TEST_F(DesktopComponentTest, APartAdaptsToTheOnesAroundIt) {
+    DocumentSession bar;
+    ASSERT_TRUE(bar.SetGlobalParameter("Length", "30").ok);
+    FeatureNode f;
+    f.type = FeatureType::Box;
+    f.parameters = {{"dx", 30}, {"dy", 5}, {"dz", 5}};
+    f.formulas = {{"dx", "Length"}};
+    ASSERT_TRUE(bar.AddFeature(f).ok);
+    const QString path = folder.filePath(QStringLiteral("bar.spark3d"));
+    ASSERT_TRUE(spark3d::document::SaveDocument(bar.ExportState(), path.toStdString()).ok);
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 100}});
+    Click(QStringLiteral("adaptSizeButton"));
+    EXPECT_NE(Error().find("No part here has parameters"), std::string::npos) << Error();
+    Place(path, {{"x", 40}});
+    ClickAndUse(QStringLiteral("adaptSizeButton"), [&](QDialog& panel) {
+        Select(Face("body_1", {1, 0, 0}));
+        Select(Face("body_2", {-1, 0, 0}));
+        EXPECT_NE(panel.findChild<QLabel*>(QStringLiteral("facts"))->text().indexOf(QStringLiteral("60")), -1);
+        Accept(panel, {{"added", -1}});
+    });
+    EXPECT_EQ(status, "Changed bar to fit.") << Error();
+    EXPECT_NEAR(Volume(LastBody()), 59.0 * 25.0, 1e-6);
+
+    auto moved = session.ListFeatures()[1];
+    moved.plane.origin.x = 140;
+    ASSERT_TRUE(session.UpdateFeature(moved).ok);
+    workspace.RefreshFromDocument();
+    QTest::qWait(20); // For another time stamp
+    Click(QStringLiteral("updateComponentsButton"));
+    EXPECT_NEAR(Volume(LastBody()), 99.0 * 25.0, 1e-6) << status << Error();
+}
+
+TEST_F(DesktopComponentTest, CutPartsDrillsThroughSeveralParts) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 0}, {"z", 10}});
+    Click(QStringLiteral("cutPartsButton"));
+    EXPECT_NE(Error().find("Draw a sketch first"), std::string::npos) << Error();
+    FeatureNode sketch;
+    sketch.type = FeatureType::Sketch;
+    sketch.targetBodyId = "body_2";
+    sketch.targetFaceId = Face("body_2", up);
+    spark3d::document::SketchData lines;
+    lines.points = {{1, {20, 15}}};
+    spark3d::document::SketchCurve circle;
+    circle.id = 2;
+    circle.kind = spark3d::kernel::SketchCurveKind::Circle;
+    circle.points = {1};
+    circle.radius = 3.0;
+    lines.curves = {circle};
+    lines.nextId = 3;
+    sketch.sketch = std::make_shared<const spark3d::document::SketchData>(lines);
+    ASSERT_TRUE(session.AddFeature(sketch).ok);
+    workspace.RefreshFromDocument();
+    ClickAndUse(QStringLiteral("cutPartsButton"), [&](QDialog& panel) {
+        panel.findChild<QToolButton*>(QStringLiteral("parts"))->click();
+        Select("body_1");
+        Select("body_2", true);
+        Accept(panel);
+    });
+    const auto made = session.ListFeatures().back();
+    ASSERT_EQ(made.type, FeatureType::CutParts) << status << Error();
+    const double hole = 3.14159265358979 * 9.0 * 10.0;
+    EXPECT_NEAR(Volume("body_1"), 12000.0 - hole, 1e-3);
+    EXPECT_NEAR(Volume("body_2"), 12000.0 - hole, 1e-3);
+    ASSERT_NE(Row(made.name.c_str()), nullptr);
 }
 
 } // namespace

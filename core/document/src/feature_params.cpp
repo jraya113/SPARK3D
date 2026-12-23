@@ -435,6 +435,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kOffsetV, param::kFlipped};
         return kNames;
     }
+    case FeatureType::CutParts: {
+        static const Names kNames{param::kSide, param::kDistance};
+        return kNames;
+    }
     case FeatureType::Shaft: {
         static const Names kNames = [] {
             Names names{param::kCount, param::kChamfer, param::kFillet, param::kBore, param::kKeys};
@@ -673,6 +677,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::BendPart:
     case FeatureType::Mark:
     case FeatureType::SplineCut:
+    case FeatureType::CutParts:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:

@@ -168,6 +168,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Cam: return QStringLiteral("cam");
     case FeatureType::SplineCut: return QStringLiteral("spline-shaft");
     case FeatureType::ORing: return QStringLiteral("o-ring");
+    case FeatureType::CutParts: return QStringLiteral("cut-parts");
     case FeatureType::Shaft: return QStringLiteral("shaft");
     case FeatureType::Spring: return QStringLiteral("spring");
     case FeatureType::Bearing: return QStringLiteral("bearing");

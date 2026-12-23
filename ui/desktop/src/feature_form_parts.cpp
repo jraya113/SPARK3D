@@ -485,4 +485,31 @@ void FeatureForm::Mark() {
     TargetFaces(Tr("Faces:"), Tr("Select the faces to mark"));
 }
 
+void FeatureForm::CutParts() {
+    auto* sketch = Profile();
+    Areas(sketch);
+    auto* parts = panel_.AddPickField(QStringLiteral("parts"), Tr("Parts:"),
+                                      {nullptr, Tr("Select the parts to cut"), {Kind::Body}, true, true, false, true, {}});
+    auto ids = start_.toolBodyIds;
+    if (IsNew()) {
+        ids = workspace_.SelectedBodies();
+    } else {
+        ids.insert(ids.begin(), start_.targetBodyId);
+    }
+    Fill(parts, Kind::Body, {}, ids);
+    auto* side = Choice(param::kSide, "side", Tr("Direction:"),
+                        {Tr("Default: out of the sketch plane"), Tr("Flipped: into the sketch plane"), Tr("Symmetric: half of the distance each way")}, 1);
+    AsIcons(side, {"direction-default", "direction-flipped", "direction-symmetric"});
+    auto* through = panel_.AddCheck(QStringLiteral("throughAll"), Tr("Through all of these parts"), Value(param::kDistance, 0.0) == 0.0);
+    const double depth = Value(param::kDistance, 0.0);
+    auto* distance = panel_.AddLength(QStringLiteral("distance"), Tr("Depth:"), depth > 0.0 ? depth : 10.0, 0.001, kReach);
+    OnChange([=, this]() { panel_.SetShown(distance, !through->isChecked()); });
+    OnRead([=](FeatureNode& f) {
+        auto bodies = parts->Ids(Kind::Body);
+        f.targetBodyId = bodies.empty() ? std::string() : bodies.front();
+        f.toolBodyIds = bodies.empty() ? bodies : std::vector<std::string>(bodies.begin() + 1, bodies.end());
+        f.parameters[param::kDistance] = through->isChecked() ? 0.0 : distance->value();
+    });
+}
+
 } // namespace spark3d::ui::desktop

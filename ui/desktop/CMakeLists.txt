@@ -115,6 +115,7 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
     src/input_form_window.cpp
+    src/assembly_reuse_commands.cpp
     src/make_components.cpp
     src/saved_feature_commands.cpp
     src/rules_window.cpp

@@ -235,6 +235,10 @@
         <file>svg/cam.svg</file>
         <file>svg/spline-shaft.svg</file>
         <file>svg/o-ring.svg</file>
+        <file>svg/imate.svg</file>
+        <file>svg/imate-connect.svg</file>
+        <file>svg/adapt-size.svg</file>
+        <file>svg/cut-parts.svg</file>
         <file>svg/geometric-tolerance.svg</file>
         <file>svg/heat-convection.svg</file>
         <file>svg/heat-flow.svg</file>

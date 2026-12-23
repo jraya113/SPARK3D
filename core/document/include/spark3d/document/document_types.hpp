@@ -163,6 +163,7 @@ enum class FeatureType {
     Cam,       // A disc, plate or drum that moves a follower
     SplineCut, // The teeth of a splined shaft on a round face, or those of its hub in a hole
     ORing,     // A groove on a round or flat face, with its ring as a new body
+    CutParts,  // Cuts a sketch out of targetBodyId and toolBodyIds together, as after welding. Placed parts keep their files
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

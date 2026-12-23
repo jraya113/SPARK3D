@@ -165,6 +165,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Cam, "Cam"},
     NamedValue{FeatureType::SplineCut, "SplineCut"},
     NamedValue{FeatureType::ORing, "ORing"},
+    NamedValue{FeatureType::CutParts, "CutParts"},
 };
 
 constexpr std::array kBooleanOps{

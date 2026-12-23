@@ -67,7 +67,11 @@ void DesktopWorkspace::HangOnPointer(const FeatureNode& component) {
         const bool toOrigin = grounded || (first && Options().groundFirst);
         f.plane = toOrigin ? kernel::Plane3{} : place;
         f.parameters[param::kGrounded] = toOrigin ? 1.0 : 0.0;
-        return Commit(f, tr("Placed %1.").arg(QString::fromStdString(component.component->name)));
+        if (!Commit(f, tr("Placed %1.").arg(QString::fromStdString(component.component->name)))) {
+            return false;
+        }
+        ConnectIMates(session_.ListFeatures().back().outputBodyId);
+        return true;
     });
     QStringList versions;
     for (const auto& version : part.configurations) {

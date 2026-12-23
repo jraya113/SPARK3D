@@ -52,6 +52,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.unwrap", {FeatureType::Unwrap, "Unwrap"}},
         {"model.mark", {FeatureType::Mark, "Mark"}},
         {"model.finish", {FeatureType::Finish, "Finish"}},
+        {"asm.cut_parts", {FeatureType::CutParts, "Cut Parts"}},
         {"model.scale_body", {FeatureType::ScaleBody, "Scale"}},
         {"model.work_plane", {FeatureType::WorkPlane, "Work Plane"}},
         {"model.work_axis", {FeatureType::WorkAxis, "Work Axis"}},
@@ -125,6 +126,7 @@ bool NeedsSketch(FeatureType type) {
     case FeatureType::Grill:
     case FeatureType::BendPart:
     case FeatureType::Mark:
+    case FeatureType::CutParts:
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalFold:
     case FeatureType::SheetMetalRip:
