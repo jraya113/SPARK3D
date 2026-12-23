@@ -1,4 +1,5 @@
 #include "parameter_dialog.hpp"
+#include "ribbon_builder.hpp"
 #include "sketch_canvas.hpp"
 #include "text_outlines.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -19,6 +20,7 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -39,21 +41,43 @@ const std::map<std::string, Tool>& DrawingTools() {
         {"sketch.split", Tool::Split},   {"sketch.arc3", Tool::ArcThrough}, {"sketch.slot", Tool::Slot},
         {"sketch.ellipse", Tool::Ellipse}, {"sketch.point", Tool::Point},   {"sketch.text", Tool::Text},
         {"sketch.polygon", Tool::Polygon}, {"sketch.fillet", Tool::Fillet}, {"sketch.chamfer", Tool::Chamfer},
+        {"sketch.circle_two_point", Tool::CircleTwoPoint},
+        {"sketch.circle_three_point", Tool::CircleThreePoint},
+        {"sketch.circle_tangent", Tool::CircleTangent},
+        {"sketch.arc_tangent", Tool::ArcTangent},
+        {"sketch.rect_three_point", Tool::RectThreePoint},
+        {"sketch.rect_center", Tool::RectCenter},
+        {"sketch.rect_center_three_point", Tool::RectThreePointCenter},
+        {"sketch.slot_overall", Tool::SlotOverall},
+        {"sketch.slot_center", Tool::SlotCenterPoint},
+        {"sketch.slot_arc_three_point", Tool::SlotThreePointArc},
+        {"sketch.slot_arc_center", Tool::SlotCenterArc},
+        {"sketch.dimension", Tool::Dimension},
     };
     return kTools;
 }
 
-const std::map<std::string, SketchConstraintKind>& ConstraintTools() {
-    static const std::map<std::string, SketchConstraintKind> kTools{
-        {"sketch.coincident", SketchConstraintKind::Coincident},
-        {"sketch.parallel", SketchConstraintKind::Parallel},
-        {"sketch.perp", SketchConstraintKind::Perpendicular},
-        {"sketch.tangent", SketchConstraintKind::Tangent},
-        {"sketch.concentric", SketchConstraintKind::Concentric},
-        {"sketch.equal", SketchConstraintKind::Equal},
-        {"sketch.horiz", SketchConstraintKind::Horizontal},
-        {"sketch.vert", SketchConstraintKind::Vertical},
-        {"sketch.symmetric", SketchConstraintKind::Symmetric},
+struct ConstraintTool {
+    std::optional<SketchConstraintKind> kind; // Nothing for lines on one line, which several constraints keep there
+    std::size_t needs;                        // The fewest things to pick
+    const char* request;
+};
+
+const std::map<std::string, ConstraintTool>& ConstraintTools() {
+    using Kind = SketchConstraintKind;
+    static const std::map<std::string, ConstraintTool> kTools{
+        {"sketch.coincident", {Kind::Coincident, 2, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click two points, or a point and a curve.")}},
+        {"sketch.collinear", {std::nullopt, 2, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click two lines.")}},
+        {"sketch.concentric", {Kind::Concentric, 2, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click two circles or arcs.")}},
+        {"sketch.fix", {Kind::Fixed, 1, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click what has to stay where it is.")}},
+        {"sketch.parallel", {Kind::Parallel, 2, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click two lines.")}},
+        {"sketch.perp", {Kind::Perpendicular, 2, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click two lines.")}},
+        {"sketch.horiz", {Kind::Horizontal, 1, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click a line, or two points.")}},
+        {"sketch.vert", {Kind::Vertical, 1, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click a line, or two points.")}},
+        {"sketch.tangent", {Kind::Tangent, 2, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click a circle or an arc, and what it touches.")}},
+        {"sketch.symmetric", {Kind::Symmetric, 3, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click two points, lines or circles, then the line between them.")}},
+        {"sketch.equal", {Kind::Equal, 2, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click two lines, or two circles or arcs.")}},
+        {"sketch.midpoint", {Kind::Midpoint, 2, QT_TRANSLATE_NOOP("DesktopWorkspace", "Click a point, then a line.")}},
     };
     return kTools;
 }
@@ -164,6 +188,8 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
             UpdateSketchDofStatus();
             UpdateDocumentTitle();
         });
+        sketchCanvas_->SetEvaluator(FormulaEvaluator());
+        connect(sketchCanvas_, &SketchCanvas::Picked, this, &DesktopWorkspace::OnSketchPicked);
         connect(sketchCanvas_, &SketchCanvas::ToolChanged, this, &DesktopWorkspace::UpdateSketchButtons);
         connect(sketchCanvas_, &SketchCanvas::Message, this, &DesktopWorkspace::StatusMessage);
         connect(sketchCanvas_, &SketchCanvas::DimensionActivated, this, &DesktopWorkspace::OnEditDimension);
@@ -273,8 +299,8 @@ void DesktopWorkspace::OnSketchEscape() {
         viewport_->SetNavigationTool(viewport::NavigationTool::None);
         return;
     }
-    if (inSketch_ && !sketchCanvas_->CancelTool()) {
-        OnFinishSketch();
+    if (inSketch_) {
+        sketchCanvas_->CancelTool(); // The sketch stays open, as in Inventor.
     }
 }
 
@@ -351,11 +377,19 @@ void DesktopWorkspace::UpdateSketchDofStatus() {
 void DesktopWorkspace::UpdateSketchButtons() {
     const auto& tools = DrawingTools();
     for (auto* button : sketchButtons_) {
+        if (auto* list = dynamic_cast<DropButton*>(button); list && inSketch_) {
+            for (const auto& [command, tool] : tools) {
+                if (tool == sketchCanvas_->CurrentTool() && list->Show(QString::fromStdString(command))) {
+                    list->setProperty("command", QString::fromStdString(command));
+                }
+            }
+        }
         const std::string id = button->property("command").toString().toStdString();
         const auto tool = tools.find(id);
         const bool isOn = inSketch_ && (tool != tools.end()
                                                       ? tool->second == sketchCanvas_->CurrentTool()
-                                                      : id == "sketch.construction" && sketchCanvas_->ConstructionMode());
+                                                      : (id == "sketch.construction" && sketchCanvas_->ConstructionMode()) ||
+                                                            (sketchCanvas_->CurrentTool() == Tool::Constrain && id == constraintTool_));
         button->setChecked(isOn);
     }
     emit SketchStateChanged();
@@ -410,17 +444,13 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
     if (id == "sketch.polygon") { OnSketchPolygon(); return true; }
     if (id == "sketch.fillet") { OnSketchCorner(true); return true; }
     if (id == "sketch.chamfer") { OnSketchCorner(false); return true; }
+    if (id == "sketch.dimension") { OnSketchDimension(); return true; }
     if (const auto tool = DrawingTools().find(id); tool != DrawingTools().end()) {
         sketchCanvas_->SetTool(tool->second);
         sketchCanvas_->setFocus();
         return true;
     }
-    if (const auto constraint = ConstraintTools().find(id); constraint != ConstraintTools().end()) {
-        if (EditedSketch(editor.ConstrainSelection(constraint->second, selection), tr("Added the constraint."))) {
-            sketchCanvas_->ClearSelection();
-        }
-        return true;
-    }
+    if (ConstraintTools().contains(id)) { OnSketchConstraint(id); return true; }
     if (id == "sketch.construction") {
         if (selection.curves.empty()) {
             sketchCanvas_->SetConstructionMode(!sketchCanvas_->ConstructionMode());
@@ -438,7 +468,6 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
         }
         return true;
     }
-    if (id == "sketch.dimension") { OnSketchDimension(); return true; }
     if (id == "sketch.offset") { OnSketchOffset(); return true; }
     if (id == "sketch.move") { OnSketchMove(false); return true; }
     if (id == "sketch.copy") { OnSketchMove(true); return true; }
@@ -463,12 +492,66 @@ bool DesktopWorkspace::RequireSketchSelection() {
     return true;
 }
 
+void DesktopWorkspace::OnSketchConstraint(const std::string& id) {
+    auto& editor = sketchCanvas_->Editor();
+    const auto& tool = ConstraintTools().at(id);
+    const auto selection = sketchCanvas_->Selection();
+    const std::size_t count = selection.points.size() + selection.curves.size();
+    const auto apply = [&]() { return tool.kind ? editor.ConstrainSelection(*tool.kind, selection) : editor.MakeCollinear(selection); };
+    // One point is not enough for a level line, although one line is.
+    const bool isShort = count < tool.needs || (tool.kind != SketchConstraintKind::Fixed && count == 1 && !selection.points.empty());
+    if (!isShort) {
+        if (EditedSketch(apply(), tr("Added the constraint."))) {
+            sketchCanvas_->ClearSelection();
+        } else if (sketchCanvas_->CurrentTool() == Tool::Constrain) {
+            sketchCanvas_->ClearSelection(); // Start over with other picks.
+        }
+        return;
+    }
+    if (sketchCanvas_->CurrentTool() != Tool::Constrain || constraintTool_ != id) {
+        constraintTool_ = id;
+        sketchCanvas_->SetTool(Tool::Constrain);
+        sketchCanvas_->setFocus();
+        emit StatusMessage(tr(tool.request));
+    }
+}
+
+void DesktopWorkspace::OnSketchPicked(bool beside) {
+    ClearError();
+    if (sketchCanvas_->CurrentTool() == Tool::Constrain) {
+        if (!beside) {
+            OnSketchConstraint(constraintTool_);
+        }
+        return;
+    }
+    const auto selection = sketchCanvas_->Selection();
+    const bool isOne = selection.points.size() + selection.curves.size() == 1;
+    if (selection.Empty() || (isOne && !beside)) {
+        if (isOne) {
+            emit StatusMessage(tr("Click beside it for its own size, or click a second thing to measure between them."));
+        }
+        return;
+    }
+    if (!AskDimension()) {
+        Refuse(tr("There is no size between these. Click a line, a circle, an arc, two points, two lines, or a point and a line."));
+    }
+    sketchCanvas_->ClearSelection();
+}
+
 void DesktopWorkspace::OnSketchDimension() {
+    if (sketchCanvas_->Selection().points.empty() && sketchCanvas_->Selection().curves.empty()) {
+        sketchCanvas_->SetTool(Tool::Dimension);
+        sketchCanvas_->setFocus();
+    } else if (!AskDimension()) {
+        Refuse(tr("Select what to measure first: a line, a circle, an arc, two points, two lines, or a point and a line."));
+    }
+}
+
+bool DesktopWorkspace::AskDimension() {
     auto& editor = sketchCanvas_->Editor();
     auto dimension = editor.DimensionOf(sketchCanvas_->Selection());
     if (!dimension) {
-        Refuse(tr("Select what to measure first: a line, a circle, an arc, two points, two lines, or a point and a line."));
-        return;
+        return false;
     }
     const bool isAngle = dimension->constraint.kind == SketchConstraintKind::Angle;
     ParameterDialog dlg(tr("Dimension"), this);
@@ -478,13 +561,14 @@ void DesktopWorkspace::OnSketchDimension() {
         isAngle ? dlg.AddAngle(QStringLiteral("value"), label, dimension->constraint.value, 0.01, 179.99)
                 : dlg.AddLength(QStringLiteral("value"), label, dimension->constraint.value, 0.01, kReach);
     if (!dlg.Run()) {
-        return;
+        return true;
     }
     dimension->constraint.value = value->value();
     dimension->constraint.formula = value->Formula().toStdString();
     if (EditedSketch(editor.Constrain(dimension->constraint), tr("Added the dimension. Double-click it to change it."))) {
         sketchCanvas_->ClearSelection();
     }
+    return true;
 }
 
 void DesktopWorkspace::OnEditDimension(int constraintId) {
@@ -511,9 +595,11 @@ void DesktopWorkspace::OnEditDimension(int constraintId) {
 
 void DesktopWorkspace::OnSketchPolygon() {
     ParameterDialog dlg(tr("Polygon"), this);
-    const auto* sides = dlg.AddCount(QStringLiteral("sides"), tr("Number of sides:"), sketchCanvas_->PolygonSides(), 3, 60);
+    const auto* sides = dlg.AddCount(QStringLiteral("sides"), tr("Number of sides:"), sketchCanvas_->Polygon().sides, 3, 120);
+    auto* fit = dlg.AddChoice(QStringLiteral("fit"), tr("Circle through:"), {tr("The corners (inscribed)"), tr("The middles of the sides (circumscribed)")});
+    fit->setCurrentIndex(sketchCanvas_->Polygon().circumscribed ? 1 : 0);
     if (dlg.Run()) {
-        sketchCanvas_->SetPolygonSides(sides->value());
+        sketchCanvas_->SetPolygon(sides->value(), fit->currentIndex() == 1);
         sketchCanvas_->SetTool(Tool::Polygon);
         sketchCanvas_->setFocus();
     }

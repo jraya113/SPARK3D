@@ -31,6 +31,7 @@ bool HasRightInputs(const SketchConstraint& c) {
         return is({2, 0});
     case SketchConstraintKind::PointOnCurve:
     case SketchConstraintKind::PointLineDistance:
+    case SketchConstraintKind::Midpoint:
         return is({1, 1});
     case SketchConstraintKind::Horizontal:
     case SketchConstraintKind::Vertical:
@@ -46,6 +47,8 @@ bool HasRightInputs(const SketchConstraint& c) {
         return is({2, 1});
     case SketchConstraintKind::Diameter:
         return is({0, 1});
+    case SketchConstraintKind::Fixed:
+        return is({1, 0}) || is({0, 1});
     }
     return false;
 }

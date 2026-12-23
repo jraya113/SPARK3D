@@ -202,6 +202,13 @@ private:
         case SketchConstraintKind::Diameter:
             solver_.AddDiameter(curve(0), c.value, plane_);
             break;
+        case SketchConstraintKind::Midpoint:
+            solver_.AddMidpoint(point(0), curve(0), plane_);
+            break;
+        case SketchConstraintKind::Fixed:
+            c.curves.empty() ? solver_.AddFixedPoint(point(0), plane_)
+                             : solver_.AddDiameter(curve(0), 2.0 * RadiusOf(Curve(c.curves[0])), plane_);
+            break;
         }
     }
 
