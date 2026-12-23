@@ -5,7 +5,6 @@
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
 #include "part_files.hpp"
-#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/linked_parts.hpp"
@@ -61,7 +60,6 @@ void DesktopWorkspace::OnMakeComponents() {
     }
     const QString folder = QFileInfo(documentPath_).absolutePath();
     const auto selected = SelectedBodies();
-    const auto notes = document::ReadBrowserNotes(session_);
 
     std::vector<std::pair<std::string, QString>> wanted; // Bodies and the names of their parts
     document::LinkedPart shared;
@@ -71,7 +69,7 @@ void DesktopWorkspace::OnMakeComponents() {
         auto* bodies = panel.AddList(QStringLiteral("bodies"), tr("Bodies:"), false);
         for (const auto& body : source->bodies) {
             const bool on = selected.empty() || std::find(selected.begin(), selected.end(), body.id) != selected.end();
-            auto* item = AddRow(bodies, body.id, QString::fromStdString(document::BodyName(notes, body.id)), on);
+            auto* item = AddRow(bodies, body.id, NameOfPart(body.id), on);
             item->setFlags(item->flags() | Qt::ItemIsEditable);
         }
         bodies->setToolTip(tr("Double-click a body to give its part another name"));

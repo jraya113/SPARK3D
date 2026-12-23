@@ -169,7 +169,6 @@ QByteArray DesktopWorkspace::ViewToShare(QString& problem) const {
     } else {
         motions = {loose_.begin(), loose_.end()};
     }
-    const auto notes = document::ReadBrowserNotes(session_);
     std::vector<SharedPart> parts;
     for (const auto& body : session_.ListBodies()) {
         if (hiddenBodies_.contains(body.id)) {
@@ -180,7 +179,7 @@ QByteArray DesktopWorkspace::ViewToShare(QString& problem) const {
             continue;
         }
         SharedPart part;
-        part.name = document::BodyName(notes, body.id);
+        part.name = NameOfPart(body.id).toStdString();
         part.shape = shape.value;
         if (const auto motion = motions.find(body.id); motion != motions.end()) {
             part.motion = motion->second;
