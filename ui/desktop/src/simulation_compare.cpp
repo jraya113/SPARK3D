@@ -152,6 +152,9 @@ void Simulation::OnCompare() {
                 }
             } else {
                 for (const auto q : simulation::QuantitiesOf(result, 0)) {
+                    if (result.cooling && q != Quantity::Temperature) {
+                        continue; // The air is only shown in cuts and lines.
+                    }
                     offer(tr(simulation::TitleOf(q)), static_cast<int>(q));
                 }
             }

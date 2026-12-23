@@ -27,7 +27,9 @@
 #include <cmath>
 #include <future>
 #include <set>
+#include <tuple>
 #include <utility>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -40,6 +42,7 @@ namespace {
 constexpr int kRoleStudy = Qt::UserRole + 20; // The study of a row in the browser
 constexpr int kRoleItem = Qt::UserRole + 21;  // The support, load or local size of the study
 constexpr int kItemContacts = -4;              // Rows that stand for no support or load
+constexpr int kItemSurroundings = -5;
 constexpr int kItemFirstPart = -100;           // The material of the second body. The ones after it count down
 constexpr int kFrameMs = 40;
 constexpr int kFlowLines = 60;
@@ -163,7 +166,8 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
         parent, {load(LoadKind::FlowSpeed, "flowSpeedButton", "flow-speed", tr("Sets how fast the fluid comes in or goes out through a hole")),
                  load(LoadKind::FlowVolume, "flowVolumeButton", "flow-volume", tr("Sets how many liters per minute come in or go out through a hole")),
                  load(LoadKind::FlowPressure, "flowPressureButton", "flow-pressure", tr("Sets the pressure at a hole, or leaves it open"))});
-    auto* fluid = MakeLargeButton(parent, command("fluidButton", tr("Fluid"), "flow-fluid", tr("Chooses the gas or liquid that flows"),
+    auto* fan = MakeLargeButton(parent, load(LoadKind::Fan, "fanButton", "cooling-fan", tr("Blows air through a round opening, to cool the parts")));
+    auto* fluid = MakeLargeButton(parent, command("fluidButton", tr("Fluid"), "flow-fluid", tr("Chooses the gas or liquid that flows, or says how warm the air around parts is"),
                                                   [this]() { OnFluid(); }));
 
     auto* meshTools = MakeSmallButtons(
@@ -194,8 +198,17 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     for (auto* box : {quantity_, step_, scale_, flowView_}) {
         resultLayout->addWidget(box);
         connect(box, &QComboBox::activated, this, [this, box]() {
-            // The fluid stands still at the walls, so only the pressure is worth showing there.
-            const int pressure = quantity_->findData(static_cast<int>(simulation::Quantity::FlowPressure));
+            // The fluid stands still at the walls, so only the pressure is worth showing there. Parts have a temperature.
+            const int temperature = quantity_->findData(static_cast<int>(simulation::Quantity::Temperature));
+            const int pressure = temperature >= 0 ? temperature : quantity_->findData(static_cast<int>(simulation::Quantity::FlowPressure));
+            const auto* solved = CurrentResult();
+            if (solved && solved->result.cooling && quantity_->currentIndex() == temperature) { // The one of the air is another quantity.
+                if (box == flowView_ && flowView_->currentIndex() != 1) {
+                    quantity_->setCurrentIndex(quantity_->findData(static_cast<int>(simulation::Quantity::AirTemperature)));
+                } else if (box == quantity_) {
+                    flowView_->setCurrentIndex(1);
+                }
+            }
             if (box == flowView_ && flowView_->currentIndex() == 1) {
                 quantity_->setCurrentIndex(pressure);
             } else if (box == quantity_ && pressure >= 0 && quantity_->currentIndex() != pressure && flowView_->currentIndex() == 1) {
@@ -267,8 +280,8 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
           std::pair{LoadKind::HeatSource, "heatSourceLoadButton"}, std::pair{LoadKind::HeatSpot, "heatSpotLoadButton"},
           std::pair{LoadKind::Wind, "windButton"}, std::pair{LoadKind::Speed, "impactButton"},
           std::pair{LoadKind::FlowSpeed, "flowSpeedButton"}, std::pair{LoadKind::FlowVolume, "flowVolumeButton"},
-          std::pair{LoadKind::FlowPressure, "flowPressureButton"}}) {
-        loadButtons_.emplace_back(kind, find({force, loads1, loads2, impact, heat1, heat2, wind, flows}, name));
+          std::pair{LoadKind::FlowPressure, "flowPressureButton"}, std::pair{LoadKind::Fan, "fanButton"}}) {
+        loadButtons_.emplace_back(kind, find({force, loads1, loads2, impact, heat1, heat2, wind, flows, fan}, name));
     }
     materialButton_ = find({material}, "studyMaterialButton");
     contactsButton_ = find({contacts}, "contactsButton");
@@ -283,7 +296,7 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
             {tr("Supports"), {fixed, otherSupports}, true},
             {tr("Loads"), {force, loads1, loads2, impact}, true},
             {tr("Heat"), {heat1, heat2}},
-            {tr("Flow"), {wind, flows, fluid}},
+            {tr("Flow"), {wind, flows, fan, fluid}},
             {tr("Mesh"), {meshTools}},
             {tr("Solve"), {solve, lighter}, true},
             {tr("Results"), {resultColumn, partColumn_, curve_, display, display2}, true}};
@@ -311,13 +324,14 @@ void Simulation::UpdateRibbon() {
         button->setEnabled(study ? simulation::Accepts(kind, load) : true);
     }
     materialButton_->setEnabled(kind != StudyKind::Flow);
-    contactsButton_->setEnabled(simulation::TakesMoreParts(kind));
+    contactsButton_->setEnabled(simulation::TakesMoreParts(kind) && kind != StudyKind::Cooling);
     printingButton_->setEnabled(simulation::UsesPrinting(kind));
     for (auto* button : printTools_) {
         button->setEnabled(simulation::UsesPrinting(kind) && kind != StudyKind::Warping);
     }
-    localSize_->setEnabled(kind != StudyKind::Flow);
-    fluidButton_->setEnabled(!study || kind == StudyKind::Flow);
+    localSize_->setEnabled(kind != StudyKind::Flow && kind != StudyKind::Cooling);
+    fluidButton_->setEnabled(!study || kind == StudyKind::Flow || kind == StudyKind::Cooling);
+    fluidButton_->setText(kind == StudyKind::Cooling ? tr("Surroundings") : tr("Fluid"));
 
     const auto* solved = CurrentResult();
     const QSignalBlocker quietQuantity(quantity_);
@@ -364,7 +378,14 @@ void Simulation::UpdateRibbon() {
     step_->setVisible(step_->count() > 0);
     partColumn_->setVisible(part_->count() > 0);
     curve_->setVisible(solved && solved->result.impact);
-    const bool flows = solved && solved->result.flow;
+    const bool cools = solved && solved->result.cooling;
+    const bool flows = cools || (solved && solved->result.flow);
+    flowView_->setItemText(1, cools ? tr("Parts") : tr("Walls"));
+    if (cools && (quantity_->currentData().toInt() == static_cast<int>(simulation::Quantity::Temperature)) != (flowView_->currentIndex() == 1)) {
+        const QSignalBlocker quietView(flowView_);
+        flowView_->setCurrentIndex(1);
+        quantity_->setCurrentIndex(quantity_->findData(static_cast<int>(simulation::Quantity::Temperature)));
+    }
     scale_->setVisible(!flows);
     scale_->setEnabled(moves);
     flowView_->setVisible(flows);
@@ -548,7 +569,10 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
         }
         const auto solved = results_.find(study.id);
         const bool isNew = solved != results_.end() && !IsOutOfDate(study.id);
-        if (!study.others.empty()) {
+        if (study.kind == StudyKind::Cooling) {
+            row(top, tr("Air at %1 °C").arg(Text(simulation::NumberText(study.air.celsius))), QStringLiteral("flow-fluid"), study.id, kItemSurroundings);
+        }
+        if (!study.others.empty() && study.kind != StudyKind::Cooling) {
             const auto pair = [this](const std::array<std::string, 2>& bodies) {
                 return tr("%1 and %2").arg(workspace_.NameOfPart(bodies[0]), workspace_.NameOfPart(bodies[1]));
             };
@@ -635,6 +659,8 @@ bool Simulation::OpenBrowserItem(const QTreeWidgetItem* item) {
             ParameterDialog::RunCommand(&workspace_, [this, flows]() { flows ? OnFluid() : OnMaterial(); });
         } else if (part == kItemContacts) {
             ParameterDialog::RunCommand(&workspace_, [this]() { OnContacts(); });
+        } else if (part == kItemSurroundings) {
+            ParameterDialog::RunCommand(&workspace_, [this]() { OnSurroundings(); });
         } else if (part <= kItemFirstPart) {
             ParameterDialog::RunCommand(&workspace_, [this, part]() { OnMaterial(kItemFirstPart + 1 - part); });
         } else if (part == -3) {
@@ -915,15 +941,20 @@ void Simulation::OnSolve() {
     const bool warps = study->kind == StudyKind::Warping;
     const bool hits = study->kind == StudyKind::Impact;
     const bool flows = study->kind == StudyKind::Flow;
-    const QStringList stages{flows ? tr("Dividing the fluid into cells…") : study->others.empty() ? tr("Dividing the body into elements…") : tr("Dividing the bodies into elements…"),
-                             flows ? tr("OpenFOAM is calculating…") : hits ? tr("Following the impact…") : tr("CalculiX is calculating…"), tr("Reading the results…")};
+    const bool cools = study->kind == StudyKind::Cooling;
+    const QStringList stages{cools ? tr("Dividing the parts and the air into cells…") : flows ? tr("Dividing the fluid into cells…") : study->others.empty() ? tr("Dividing the body into elements…") : tr("Dividing the bodies into elements…"),
+                             cools ? tr("Following the air and the heat…") : flows ? tr("OpenFOAM is calculating…") : hits ? tr("Following the impact…") : tr("CalculiX is calculating…"), tr("Reading the results…")};
     auto work = std::async(std::launch::async, [&request]() {
         auto found = simulation::RunStudy(request);
         std::vector<simulation::FlowLine> lines;
         if (found && found.value.flow) {
             lines = simulation::FlowLines(*found.value.flow, simulation::LineStarts(*found.value.flow, kFlowLines));
         }
-        return std::pair(std::move(found), std::move(lines));
+        std::vector<simulation::AirLine> airLines;
+        if (found && found.value.cooling) {
+            airLines = simulation::AirLines(found.value.cooling->air, kFlowLines);
+        }
+        return std::tuple(std::move(found), std::move(lines), std::move(airLines));
     });
     ShowProgress(
         tr("Simulate"), cancelled, [&work]() { return work.wait_for(std::chrono::seconds(0)) == std::future_status::ready; },
@@ -939,12 +970,12 @@ void Simulation::OnSolve() {
             return text;
         },
         hits ? &enough : nullptr);
-    auto [result, lines] = work.get();
+    auto [result, lines, airLines] = work.get();
     if (!result) {
         workspace_.Refuse(result.error.empty() ? tr("The simulation was cancelled.") : tr("%1.").arg(Text(result.error)));
         return;
     }
-    results_[study->id] = {std::move(result.value), ShapesOf(*study), std::move(lines)};
+    results_[study->id] = {std::move(result.value), ShapesOf(*study), std::move(lines), std::move(airLines)};
     {
         const QSignalBlocker quiet(show_);
         show_->setChecked(true);
@@ -964,12 +995,12 @@ void Simulation::OnSolve() {
     workspace_.ClearError();
     Changed();
     const auto& solved = results_[study->id].result;
-    const QString lift = solved.warp ? tr("After the print, the bottom of the part is %1 mm from flat.").arg(QLocale().toString(solved.warp->lift, 'f', 2)) : QString();
+    const QString lift = solved.cooling ? CoolingMessage(*solved.cooling) : solved.warp ? tr("After the print, the bottom of the part is %1 mm from flat.").arg(QLocale().toString(solved.warp->lift, 'f', 2)) : QString();
     if (!solved.warnings.empty()) {
         workspace_.Refuse(tr("%1.").arg(Text(solved.warnings.front())) + (lift.isEmpty() ? QString() : QLatin1Char(' ') + lift));
         return;
     }
-    if (solved.warp) {
+    if (solved.warp || solved.cooling) {
         emit workspace_.StatusMessage(lift);
         return;
     }

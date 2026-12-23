@@ -119,6 +119,7 @@ QString Simulation::IconOf(LoadKind kind) {
     case LoadKind::FlowVolume: return QStringLiteral("flow-volume");
     case LoadKind::FlowPressure: return QStringLiteral("flow-pressure");
     case LoadKind::Speed: return QStringLiteral("load-impact");
+    case LoadKind::Fan: return QStringLiteral("cooling-fan");
     }
     return {};
 }
@@ -302,6 +303,13 @@ void Simulation::ShowSymbols(const Study* study) {
                 add(Shape::Arrow, Plus(at, along, -reach), along, kLoadColor, false, 1.6);
                 break;
             }
+            case LoadKind::Fan: {
+                // A turning arrow in the opening, and the way of the air through it
+                const Vec3 along = Scaled(Unit(load.direction), sign);
+                add(Shape::Turn, load.at, along, kFlowColor, false, std::clamp(load.diameter / size, 0.5, 4.0));
+                add(Shape::Arrow, load.at, along, kFlowColor, true, 1.6);
+                break;
+            }
             case LoadKind::FlowSpeed:
             case LoadKind::FlowVolume:
                 for (const auto& p : places) {
@@ -347,6 +355,9 @@ viewport::ResultSurface Simulation::Surface(const Solved& solved, std::size_t st
     const auto& result = solved.result;
     if (result.flow) {
         return FlowSurface(solved, quantity, flowView_->currentIndex(), 0.01 * cut_->value());
+    }
+    if (result.cooling && quantity != Quantity::Temperature) {
+        return AirSurface(solved, quantity, flowView_->currentIndex(), 0.01 * cut_->value());
     }
     viewport::ResultSurface out;
     out.bodyId = result.study.bodyId;
@@ -626,6 +637,10 @@ std::string Simulation::ReportText() {
                     quantity == Quantity::Temperature) {
                     take(0, quantity, tr(simulation::TitleOf(quantity)));
                 }
+            }
+            if (result.cooling) {
+                picture(AirSurface(solved, Quantity::AirTemperature, 0, 0.5), tr("The way of the air"));
+                picture(AirSurface(solved, Quantity::AirTemperature, 3, 0.5), tr("Temperature of the air in a cut through the middle"));
             }
             if (result.impact) {
                 pictures.push_back({tr("Force over time").toStdString(), CurvePicture(*result.impact)});

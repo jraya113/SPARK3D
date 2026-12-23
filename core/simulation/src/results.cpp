@@ -165,6 +165,7 @@ const char* TitleOf(Quantity quantity) {
     case Quantity::HeatFlux: return "Heat flux";
     case Quantity::FlowSpeed: return "Speed";
     case Quantity::FlowPressure: return "Pressure";
+    case Quantity::AirTemperature: return "Air temperature";
     }
     return "";
 }
@@ -181,7 +182,8 @@ const char* UnitOf(Quantity quantity) {
     case Quantity::Safety: return "";
     case Quantity::Stretch:
     case Quantity::LayerLoad: return "%";
-    case Quantity::Temperature: return "\u00B0C";
+    case Quantity::Temperature:
+    case Quantity::AirTemperature: return "\u00B0C";
     case Quantity::HeatFlux: return "W/m\u00B2";
     case Quantity::FlowSpeed: return "m/s";
     case Quantity::FlowPressure: return "Pa";
@@ -196,6 +198,9 @@ std::vector<Quantity> QuantitiesOf(const StudyResult& result, std::size_t step) 
     }
     if (result.flow) {
         return {Quantity::FlowSpeed, Quantity::FlowPressure};
+    }
+    if (result.cooling) {
+        return {Quantity::Temperature, Quantity::AirTemperature, Quantity::FlowSpeed};
     }
     const auto& s = result.steps[step];
     if (!s.stress.empty()) {
@@ -283,6 +288,7 @@ std::vector<double> ValuesOf(const StudyResult& result, std::size_t step, Quanti
             out = result.flow->pressure;
         }
         break;
+    case Quantity::AirTemperature: break; // Not at nodes. SliceAir and AirLines show it
     }
     return out;
 }

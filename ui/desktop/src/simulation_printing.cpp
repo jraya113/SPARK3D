@@ -168,7 +168,7 @@ void Simulation::OnReinforce() {
         changes << tr("denser infill where it helps most");
     }
     const int id = study->id;
-    results_[id] = {std::move(better.result), {request->shape.Impl()}, {}};
+    results_[id] = {std::move(better.result), {request->shape.Impl()}, {}, {}};
     {
         const QSignalBlocker quiet(show_);
         show_->setChecked(true);

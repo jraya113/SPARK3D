@@ -9,8 +9,10 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QObject>
+#include <QStringList>
 #include <QTimer>
 
+#include <array>
 #include <atomic>
 #include <functional>
 #include <map>
@@ -20,6 +22,7 @@
 #include <vector>
 
 class QComboBox;
+class QDoubleSpinBox;
 class QSlider;
 class QToolButton;
 class QTreeWidgetItem;
@@ -48,6 +51,7 @@ public:
         simulation::StudyResult result;
         std::vector<std::shared_ptr<const kernel::ShapeImpl>> shapes; // Of the bodies when they were solved
         std::vector<simulation::FlowLine> lines;        // Of a flow study
+        std::vector<simulation::AirLine> airLines;      // Of a cooling study
     };
     /// All that belongs to one document.
     struct Content {
@@ -98,6 +102,7 @@ private:
     void OnReinforce();
     void OnSaveForSlicer();
     void OnFluid();
+    void OnSurroundings();
     void OnSupport(simulation::SupportKind kind);
     void OnLoad(simulation::LoadKind kind);
     void OnMeshSettings();
@@ -114,6 +119,10 @@ private:
     bool StudyPanel(Study& study, bool isNew);
     bool SupportPanel(const Study& study, simulation::Support& support, bool isNew);
     bool LoadPanel(const Study& study, simulation::Load& load, bool isNew);
+    /// Around all bodies of a study.
+    [[nodiscard]] std::optional<kernel::BoundingBox> BoxOf(const Study& study) const;
+    /// Puts a fan into a round hole or on a flat wall.
+    void PlaceFan(const viewport::SelectionInfo& item, QDoubleSpinBox& diameter, const std::array<QDoubleSpinBox*, 3>& middle, QComboBox& direction) const;
     bool LocalSizePanel(const Study& study, simulation::LocalSize& size, bool isNew);
     /// A field for faces of the study's bodies, with the ones that are given.
     PickField* AddFaces(ParameterDialog& panel, const Study& study, const std::vector<std::string>& ids, bool isNew, bool isOptional = false);
@@ -168,6 +177,14 @@ private:
     /// `place` says how far a cut lies from one side of the region to the other, from 0 to 1.
     [[nodiscard]] viewport::ResultSurface FlowSurface(const Solved& solved, simulation::Quantity quantity, int view,
                                                      double place) const;
+    /// The air of a cooling study, in the colors of the parts or beside plain ones.
+    [[nodiscard]] viewport::ResultSurface AirSurface(const Solved& solved, simulation::Quantity quantity, int view, double place) const;
+    [[nodiscard]] kernel::BoundingBox AirRegion(const Solved& solved) const;
+    [[nodiscard]] static QString CoolingMessage(const simulation::CoolingResult& cooling);
+    /// The directions along the axes, for the choice of the one that is upward.
+    [[nodiscard]] static QStringList UpwardNames();
+    [[nodiscard]] static int UpwardIndex(const kernel::Vec3& up);
+    [[nodiscard]] static kernel::Vec3 UpwardAt(int index);
     /// The space around the body that the view of a flow shows.
     [[nodiscard]] kernel::BoundingBox FlowRegion(const Solved& solved) const;
     [[nodiscard]] std::vector<kernel::Vec3> MovedPoints(double scale) const;

@@ -63,7 +63,7 @@ void AddMaterial(Page& page, const Study& study, const Material& m, const std::s
             rows.push_back({name, WithUnit(value, unit)});
         }
     };
-    if (study.kind != StudyKind::Heat) {
+    if (study.kind != StudyKind::Heat && study.kind != StudyKind::Cooling) {
         add("Stiffness (Young's modulus)", m.youngMPa, "MPa");
         add("Poisson's ratio", m.poisson, "");
         add("Strength (yield)", m.yieldMPa, "MPa");
@@ -75,14 +75,17 @@ void AddMaterial(Page& page, const Study& study, const Material& m, const std::s
     add("Density", m.densityKgM3, "kg/m\u00B3");
     if (study.kind != StudyKind::Vibration && study.kind != StudyKind::Buckling) {
         add("Thermal conductivity", m.conductivityWmK, "W/(m K)");
-        add("Thermal expansion", m.expansionPerK, "1/K");
+        add("The same through its thickness", m.acrossWmK, "W/(m K)");
+        if (study.kind != StudyKind::Cooling) {
+            add("Thermal expansion", m.expansionPerK, "1/K");
+        }
     }
     page.Table(rows, false);
 }
 
 void AddContacts(Page& page, const StudyResult& result) {
     const auto& study = result.study;
-    if (study.others.empty()) {
+    if (study.others.empty() || study.kind == StudyKind::Cooling) {
         return;
     }
     const auto text = [](ContactKind kind, double friction) {
@@ -186,6 +189,40 @@ void AddFlow(Page& page, const StudyResult& result) {
     }
     page.Text("Reynolds number: " + NumberText(flow.reynolds) + ". The flow was calculated as " +
               (flow.turbulent ? "turbulent, with the k-omega SST model." : "laminar, which means without eddies."));
+}
+
+void AddCooling(Page& page, const StudyResult& result) {
+    const auto& cooling = *result.cooling;
+    const auto& air = result.study.air;
+    const auto celsius = [](double value) { return WithUnit(value, UnitOf(LoadKind::Temperature)); };
+    page.Heading("Temperature of the parts");
+    auto parts = cooling.parts;
+    std::ranges::stable_sort(parts, [](const auto& a, const auto& b) { return a.hottest > b.hottest; });
+    std::vector<std::vector<std::string>> rows{{"Part", "Heat", "Average", "Hottest place", "Limit of " + celsius(air.limit)}};
+    for (const auto& part : parts) {
+        rows.push_back({part.name, WithUnit(part.watts, "W"), celsius(part.average), celsius(part.hottest), part.hottest > air.limit ? "Too hot" : "Kept"});
+    }
+    page.Table(rows, true);
+    if (!result.spots.empty()) {
+        std::vector<std::vector<std::string>> spots{{"Heat", "Size", "Hottest place"}};
+        for (const auto& spot : result.spots) {
+            const auto it = std::ranges::find(result.study.loads, spot.loadId, &Load::id);
+            if (it != result.study.loads.end()) {
+                spots.push_back({it->name, WithUnit(it->magnitude, UnitOf(it->kind)), celsius(spot.celsius)});
+            }
+        }
+        page.Table(spots, true);
+    }
+    page.Heading("Air");
+    page.Table({{"Temperature of the surroundings", celsius(air.celsius)},
+                {"Heat that the air takes along", WithUnit(cooling.carriedAway, "W")},
+                {"Heat that leaves as radiation", WithUnit(cooling.radiated, "W")},
+                {"Fastest air", WithUnit(cooling.fastest, "m/s")},
+                {"Flow", cooling.turbulent ? "With eddies (LVEL model)" : "In calm layers"},
+                {"How well surfaces radiate", WithUnit(100.0 * air.emissivity, "%")}},
+               false);
+    page.Text("Parts that touch pass on heat as if they were one piece. Solder, glue and gaps make real chips somewhat hotter. "
+              "Compared with measurements, such calculations are often 10 to 20 % off in the rise of the temperature.");
 }
 
 void AddSetup(Page& page, const Study& study) {
@@ -300,7 +337,8 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
                 "</title>\n<style>body{font-family:sans-serif;max-width:50em;margin:2em auto;padding:0 1em;color:#222}"
                 "table{border-collapse:collapse}th{background:#eee}img{width:100%;max-width:640px}</style></head><body>\n";
     page.html += "<h1>" + Escaped(study.name) + "</h1>\n";
-    page.Text(result.flow ? "Flow study, solved with " + std::to_string(result.flow->mesh.cellCount) + " cells."
+    page.Text(result.cooling ? "Cooling study of " + std::to_string(result.parts.size()) + (result.parts.size() == 1 ? " body" : " bodies") + ", solved with " + std::to_string(result.cooling->air.Cells()) + " cells."
+              : result.flow ? "Flow study, solved with " + std::to_string(result.flow->mesh.cellCount) + " cells."
                           : std::string(TitleOf(study.kind)) + " study of " + (result.parts.size() > 1 ? std::to_string(result.parts.size()) + " bodies" : std::string("a body")) + " with " + WithUnit(result.massKg, "kg") + ", solved with " +
               std::to_string(result.mesh.elements.size()) + " elements and " + std::to_string(result.mesh.nodes.size()) +
               " nodes.");
@@ -310,13 +348,17 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
     if (study.kind == StudyKind::Stress && study.yields) {
         page.Text("The material can bend for good above its yield strength.");
     }
-    if (!result.flow && study.leftOutHoles > 0.0) {
+    if (!result.flow && !result.cooling && study.leftOutHoles > 0.0) {
         page.Text("Holes of up to " + WithUnit(study.leftOutHoles, "mm") + " were left out.");
     }
     for (const auto& warning : result.warnings) {
         page.html += "<p><b>Warning:</b> " + Escaped(warning) + ".</p>\n";
     }
-    AddResults(page, result);
+    if (result.cooling) {
+        AddCooling(page, result);
+    } else {
+        AddResults(page, result);
+    }
     for (const auto& picture : pictures) {
         page.html += "<p><b>" + Escaped(picture.title) + "</b></p>\n<p><img width=\"520\" alt=\"" + Escaped(picture.title) +
                      "\" src=\"data:image/png;base64," + picture.pngBase64 + "\"></p>\n";
@@ -335,7 +377,7 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
         AddPrinting(page, study);
     }
     AddSetup(page, study);
-    page.Text(std::string("Made with SPARK3D") + (result.impact ? ". " : " and ") + (result.flow ? "OpenFOAM. " : result.impact ? "" : "CalculiX. ") + "A simulation is only as good as its " +
+    page.Text(std::string("Made with SPARK3D") + (result.impact || result.cooling ? ". " : " and ") + (result.flow ? "OpenFOAM. " : result.impact || result.cooling ? "" : "CalculiX. ") + "A simulation is only as good as its " +
               (result.flow ? "conditions and its mesh" : "loads, supports and material") + ". Check "
               "important parts by hand or with a test.");
     page.html += "</body></html>\n";

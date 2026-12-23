@@ -393,6 +393,9 @@ kernel::Result<StudyResult> Solve(const RunRequest& given) {
     if (request.study.kind == StudyKind::Flow) {
         return RunFlow(request);
     }
+    if (request.study.kind == StudyKind::Cooling) {
+        return RunCooling(request);
+    }
     if (request.study.kind != StudyKind::Impact && request.solver.empty() && !SolverIsInstalled()) {
         return Out::Failure("CalculiX, which does the calculation, is not installed");
     }

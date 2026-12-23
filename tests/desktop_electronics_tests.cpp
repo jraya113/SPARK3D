@@ -352,27 +352,31 @@ TEST_F(DesktopElectronicsTest, PowerOfTheComponentsWarmsTheBoard) {
     ASSERT_TRUE(spark3d::document::SaveDocument(state, std::filesystem::path(path.toStdU16String())));
     ASSERT_TRUE(workspace.OpenFile(path)) << Error();
 
-    ClickAndUse(QStringLiteral("simulateCircuitButton"), [this](QDialog& dialog) {
-        auto* heat = dialog.findChild<QPushButton*>(QStringLiteral("boardHeat"));
-        ASSERT_NE(heat, nullptr);
-        EXPECT_FALSE(heat->isEnabled());
-        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
-        start->click();
-        QElapsedTimer waited;
-        for (waited.start(); !start->isEnabled() && waited.elapsed() < 30000;) {
-            QApplication::processEvents(QEventLoop::AllEvents, 20);
-        }
-        ASSERT_TRUE(heat->isEnabled());
-        QTimer::singleShot(0, [this]() {
-            auto* panel = OpenDialog();
-            ASSERT_NE(panel, nullptr);
-            const auto* note = panel->findChild<QLabel*>(QStringLiteral("boardHeatNote"));
-            ASSERT_NE(note, nullptr);
-            EXPECT_TRUE(note->text().contains(QLocale().toString(0.349, 'g', 3))) << note->text().toStdString();
-            panel->accept();
+    const auto addHeat = [this](int cooledBy) {
+        ClickAndUse(QStringLiteral("simulateCircuitButton"), [this, cooledBy](QDialog& dialog) {
+            auto* heat = dialog.findChild<QPushButton*>(QStringLiteral("boardHeat"));
+            ASSERT_NE(heat, nullptr);
+            EXPECT_FALSE(heat->isEnabled());
+            auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+            start->click();
+            QElapsedTimer waited;
+            for (waited.start(); !start->isEnabled() && waited.elapsed() < 30000;) {
+                QApplication::processEvents(QEventLoop::AllEvents, 20);
+            }
+            ASSERT_TRUE(heat->isEnabled());
+            QTimer::singleShot(0, [this, cooledBy]() {
+                auto* panel = OpenDialog();
+                ASSERT_NE(panel, nullptr);
+                const auto* note = panel->findChild<QLabel*>(QStringLiteral("boardHeatNote"));
+                ASSERT_NE(note, nullptr);
+                panel->findChild<QComboBox*>(QStringLiteral("cooledBy"))->setCurrentIndex(cooledBy);
+                EXPECT_TRUE(note->text().contains(QLocale().toString(0.349, 'g', 3))) << note->text().toStdString();
+                panel->accept();
+            });
+            heat->click();
         });
-        heat->click();
-    });
+    };
+    addHeat(2); // A fixed number
     const auto* study = Row("Board Heat");
     ASSERT_NE(study, nullptr) << Error();
     ASSERT_EQ(study->childCount(), 4); // The material, two resistors and the air
@@ -393,6 +397,20 @@ TEST_F(DesktopElectronicsTest, PowerOfTheComponentsWarmsTheBoard) {
     EXPECT_GT(celsius(1), celsius(2));
     EXPECT_GT(celsius(1), 44.0);
     EXPECT_LT(celsius(1), 100.0);
+
+    // The same in moving air, which needs no number for the cooling. R1 is a part of its own, R2 has no shape.
+    addHeat(1);
+    const auto* cooled = Row("Board Heat 2");
+    ASSERT_NE(cooled, nullptr) << Error();
+    EXPECT_NE(Row("Air at 25 °C"), nullptr);
+    EXPECT_NE(Row("Wind"), nullptr);
+    ClickAndAccept(QStringLiteral("meshSettingsButton"), {{"elementSize", 1.5}});
+    Click(QStringLiteral("solveButton"));
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_TRUE(QString::fromStdString(status).contains(QStringLiteral("The hottest part is R1"))) << status;
+    const double warm = QLocale().toDouble(QString::fromStdString(status).section(QStringLiteral(" with "), 1).section(QLatin1Char(' '), 0, 0));
+    EXPECT_GT(warm, 30.0);
+    EXPECT_LT(warm, 80.0);
     if (const auto to = qEnvironmentVariable("SPARK3D_SCREENSHOTS"); !to.isEmpty()) {
         workspace.grab().save(to + QStringLiteral("/board_heat.png"));
     }

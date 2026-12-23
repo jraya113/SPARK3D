@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/meshing/volume_mesh.hpp"
+#include "spark3d/simulation/cooling.hpp"
 #include "spark3d/simulation/flow_results.hpp"
 #include "spark3d/simulation/study.hpp"
 
@@ -55,6 +56,7 @@ enum class Quantity {
     HeatFlux,
     FlowSpeed,
     FlowPressure,
+    AirTemperature,
 };
 inline constexpr double kMaxSafety = 15.0;
 
@@ -87,7 +89,7 @@ struct Reaction {
     kernel::Vec3 force; // N, with which the support holds the part
 };
 
-/// How hot a heat spot gets.
+/// How hot a heat spot gets, or a part with a heat source in a cooling study.
 struct SpotTemperature {
     int loadId = 0;
     double celsius = 0.0; // The highest in the spot
@@ -133,6 +135,8 @@ struct StudyResult {
     std::optional<WarpResult> warp;
     /// Impact studies only. Their first step has the highest stress of all moments, and the others are moments.
     std::optional<ImpactResult> impact;
+    /// Cooling studies only. Their mesh has faces without elements, one for each part.
+    std::optional<CoolingResult> cooling;
 };
 
 /// What the results of this step can show, the most useful one first.
