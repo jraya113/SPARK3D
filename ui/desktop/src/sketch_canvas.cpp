@@ -35,7 +35,6 @@ constexpr double kPointReach = 9.0; // Pixels
 constexpr double kCurveReach = 7.0;
 constexpr double kDragStart = 4.0;
 constexpr double kStraightDegrees = 3.0;
-constexpr double kDimensionGap = 26.0;
 constexpr double kFill = 0.75;       // Of the view, by what is in it after a fit
 constexpr double kEmptyHalf = 45.0;  // Millimetres to each side of the origin in an empty document
 constexpr double kNearest = 0.5;     // Depth in millimetres. Closer points count as behind the camera.
@@ -1058,17 +1057,12 @@ std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
             add(c, LayOut(c).label, SizeText(c), true);
             continue;
         }
-        switch (c.kind) {
-        default: {
-            const int carrier = c.curves.empty() ? -c.points[0] : c.curves[0];
-            const QPointF at = ToScreen(c.curves.empty() || c.kind == SketchConstraintKind::PointOnCurve ||
-                                            c.kind == SketchConstraintKind::Midpoint
-                                            ? point(c.points[0])
-                                            : onCurve(c.curves[0]));
-            add(c, at + QPointF(14.0 + 17.0 * glyphsOn[carrier]++, 13.0), Glyph(c.kind), false);
-            break;
-        }
-        }
+        const int carrier = c.curves.empty() ? -c.points[0] : c.curves[0];
+        const QPointF at = ToScreen(c.curves.empty() || c.kind == SketchConstraintKind::PointOnCurve ||
+                                        c.kind == SketchConstraintKind::Midpoint
+                                        ? point(c.points[0])
+                                        : onCurve(c.curves[0]));
+        add(c, at + QPointF(14.0 + 17.0 * glyphsOn[carrier]++, 13.0), Glyph(c.kind), false);
     }
     return out;
 }
