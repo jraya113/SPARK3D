@@ -1,5 +1,7 @@
 #include "feature_form.hpp"
 
+#include "spark3d/kernel/surface_heal.hpp"
+
 #include <QComboBox>
 #include <QMessageBox>
 #include <QTreeWidget>
@@ -71,6 +73,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.replace_face", {FeatureType::ReplaceFace, "Replace Face"}},
         {"surface.blend", {FeatureType::BlendSurface, "Blend Surface"}},
         {"surface.match", {FeatureType::MatchSurface, "Match Surface"}},
+        {"surface.heal", {FeatureType::HealSurfaces, "Heal Surfaces"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
         {"design.shaft", {FeatureType::Shaft, "Shaft"}},
         {"design.spring", {FeatureType::Spring, "Spring"}},
@@ -147,6 +150,7 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::BoundaryPatch:
     case FeatureType::BlendSurface:
     case FeatureType::StitchSurfaces:
+    case FeatureType::HealSurfaces:
     case FeatureType::ThickenFace:
     case FeatureType::OffsetSurface:
     case FeatureType::RuledSurface:
@@ -249,6 +253,16 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
             const bool closed = session_.ValidateBody(session_.ListFeatures().back().outputBodyId).solidCount > 0;
             emit StatusMessage((closed ? tr("Stitched %1 surfaces into a solid.") : tr("Stitched %1 surfaces into one open surface."))
                                    .arg(made.toolBodyIds.size()));
+        }
+        return;
+    }
+    if (type == FeatureType::HealSurfaces) {
+        if (Commit(made, {})) {
+            const auto shape = session_.GetBodyShape(session_.ListFeatures().back().outputBodyId);
+            const auto faults = shape ? kernel::FindFaults({shape.value}, 0.0) : kernel::Result<std::vector<kernel::Fault>>{};
+            const auto open = std::ranges::count(faults.value, kernel::FaultKind::OpenEdge, &kernel::Fault::kind);
+            emit StatusMessage(open == 0 ? tr("The surfaces are closed. The result is a solid.")
+                                         : tr("Open edges that are left: %1. Try a wider gap, or patch holes.").arg(open));
         }
         return;
     }

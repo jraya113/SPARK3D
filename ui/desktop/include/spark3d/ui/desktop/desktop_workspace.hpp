@@ -900,6 +900,7 @@ private:
     /// Gives all of this to the 3D view and to the buttons.
     void ShowViewLook();
     void OnValidate();
+    void ShowFaults(); // A panel that colors them on the bodies
     void OnCheckDraft();
     void OnCheckThickness();
     void OnShowStripes();
@@ -907,6 +908,10 @@ private:
     void OnCheckSmoothness();
     /// The body that a check colors, with the selected one filled in.
     PickField* AddCheckedBody(ParameterDialog& panel);
+    /// A field for bodies that already has the selected ones, or all.
+    PickField* AddCheckedBodies(ParameterDialog& panel);
+    /// The bodies, and how large the largest one is across.
+    [[nodiscard]] std::pair<std::vector<kernel::Shape>, double> ShapesAndSize(const std::vector<std::string>& ids) const;
     void RunCheck(ParameterDialog& panel, const std::function<void()>& show);
     void OnShowAppearanceStudio();
     void OnShowParameterTable();

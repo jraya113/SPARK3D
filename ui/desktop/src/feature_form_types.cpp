@@ -116,6 +116,7 @@ bool FeatureForm::AddInputs() {
     case Type::ReplaceFace: ReplaceFaces(); return true;
     case Type::BlendSurface: Blend(); return true;
     case Type::MatchSurface: Match(); return true;
+    case Type::HealSurfaces: Heal(); return true;
     case Type::RocketNose: RocketNose(); return true;
     case Type::RocketTube: RocketTube(); return true;
     case Type::RocketTransition: RocketTransition(); return true;

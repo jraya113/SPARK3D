@@ -144,7 +144,9 @@ void DesktopWorkspace::BuildPartTab() {
                small({CommandItem("blendSurfaceButton", tr("Blend"), "surface.blend",
                                   tr("Joins two edges with a smooth surface")),
                       CommandItem("matchSurfaceButton", tr("Match"), "surface.match",
-                                  tr("Bends a surface so that it meets another one smoothly"))})}}}),
+                                  tr("Bends a surface so that it meets another one smoothly")),
+                      CommandItem("healButton", tr("Heal"), "surface.heal",
+                                  tr("Repairs imported surfaces: closes gaps and removes tiny faces"))})}}}),
         tr("3D Model"));
 }
 

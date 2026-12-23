@@ -207,6 +207,7 @@ private:
     void SheetLoft();
     void Patch();
     void Stitch();
+    void Heal();
     void Thicken();
     void OffsetSurfaces();
     void ExtendSurfaceEdges();

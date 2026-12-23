@@ -1,6 +1,8 @@
 // The panels of the surface commands.
 #include "desktop_test_fixture.hpp"
 #include "sketch_model_fixture.hpp"
+#include "spark3d/document/imported_body.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 
 #include <cmath>
 
@@ -30,6 +32,7 @@ protected:
         EXPECT_TRUE(Error().empty()) << Error();
         return LastBody();
     }
+    static QString Facts(const QDialog& panel) { return panel.findChild<QLabel*>(QStringLiteral("facts"))->text(); }
     double Area(const std::string& body) const {
         return KernelAdapter::ComputeSurfaceArea(session.GetBodyShape(body).value).value;
     }
@@ -177,6 +180,40 @@ TEST_F(DesktopSurfaceTest, EdgesAreBlendedAndMatched) {
     ClickAndAccept(QStringLiteral("matchSurfaceButton"), {{"smoothness", 2}});
     ExpectAdded(FeatureType::MatchSurface, 6);
     EXPECT_NEAR(session.GetBodyBoundingBox(high).value.min.x, 0.0, 0.01);
+}
+
+TEST_F(DesktopSurfaceTest, LooseFacesAreHealedToASolid) {
+    AddBox(40, 30, 20);
+    const auto box = LastBody();
+    const auto cube = session.GetBodyShape(box).value;
+    std::vector<FeatureNode> sides;
+    for (const auto& face : KernelAdapter::EnumerateFaces(cube)) {
+        const auto side = KernelAdapter::GetFaceSubShape(cube, face.index).value;
+        const Vec3 apart{face.normal.x * 0.02, face.normal.y * 0.02, face.normal.z * 0.02};
+        sides.push_back(spark3d::document::MakeImportedBody("Side", spark3d::kernel::TranslateShape(side, apart).value).value);
+    }
+    ASSERT_TRUE(session.LoadState({}).ok);
+    for (const auto& side : sides) {
+        ASSERT_TRUE(session.AddFeature(side).ok);
+    }
+    workspace.RefreshFromDocument();
+    ASSERT_EQ(session.ListBodies().size(), 6U);
+    ClickAndUse(QStringLiteral("validateButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(Facts(panel).contains("Open edges: 24")) << Facts(panel).toStdString();
+        panel.accept();
+    });
+    ClickAndUse(QStringLiteral("healButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(Facts(panel).contains("Open edges now: 24")) << Facts(panel).toStdString();
+        Accept(panel, {{"gap", 0.1}});
+    });
+    ASSERT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_EQ(session.ListFeatures().back().type, FeatureType::HealSurfaces);
+    EXPECT_EQ(session.ValidateBody(LastBody()).solidCount, 1);
+    EXPECT_NE(status.find("solid"), std::string::npos) << status;
+    ClickAndUse(QStringLiteral("validateButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(Facts(panel).contains("No faults")) << Facts(panel).toStdString();
+        panel.accept();
+    });
 }
 
 } // namespace

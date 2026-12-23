@@ -204,4 +204,23 @@ TEST_F(SurfaceHistoryTest, BlendsAndMatchesFollowTheirEdges) {
     EXPECT_TRUE(again.Rebuild().ok);
 }
 
+TEST_F(SurfaceHistoryTest, HealingJoinsBodiesAndPatchesHoles) {
+    auto f = Extrude(Sketch(Drawing().Rect({0, 0}, {30, 20}), StandardPlane::XY, 0), ExtrudeExtent::Distance);
+    f.parameters[param::kDistance] = 10;
+    f.parameters[param::kSurface] = 1; // Open above and below
+    const auto walls = BodyOf(Add(f));
+    ASSERT_FALSE(IsSolid(walls));
+    FeatureNode heal;
+    heal.type = FeatureType::HealSurfaces;
+    Fails(heal);
+    heal.toolBodyIds = {walls};
+    heal.parameters = {{param::kGap, 0.1}, {param::kHoleSize, 0.0}};
+    const auto id = Add(heal);
+    EXPECT_FALSE(IsSolid(BodyOf(id)));
+    ASSERT_TRUE(session.SetParameter(id, param::kHoleSize, 40).ok);
+    EXPECT_TRUE(IsSolid(BodyOf(id)));
+    EXPECT_NEAR(kernel::KernelAdapter::ComputeVolume(session.GetBodyShape(BodyOf(id)).value).value, 6000.0, 1.0e-6);
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+}
+
 } // namespace
