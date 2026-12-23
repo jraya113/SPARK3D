@@ -246,9 +246,13 @@ VoiceControl::Answer VoiceControl::StartSketch(const std::string& place) {
         sketch = workspace_.NewFeature(FeatureType::Sketch, "Sketch");
         sketch.parameters[document::param::kPlane] = plane->second;
         where = tr("the %1 plane").arg(QString::fromStdString(place));
+    } else if (place.empty() && workspace_.SelectedPlane()) {
+        sketch = workspace_.NewFeature(FeatureType::Sketch, "Sketch");
+        document::PlaceOnDatum(sketch, workspace_.session_, workspace_.selectedDatum_);
+        where = tr("the selected plane");
     } else if (place.empty()) {
         if (workspace_.selection_.kind != SelectionKind::Face) {
-            return {false, tr("Select a flat face first, or say a plane such as \"XZ plane\".")};
+            return {false, tr("Select a flat face or a plane first, or say one such as \"XZ plane\".")};
         }
         sketch = workspace_.OnSelectedFace(FeatureType::Sketch, "Sketch");
         where = tr("the selected face");

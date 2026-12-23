@@ -182,6 +182,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
 }
 
 void DesktopWorkspace::EditFeature(const QString& featureId) {
+    ChoosePlane(false);
     ParameterDialog::RunCommand(this, [this, featureId]() {
         auto feature = session_.GetFeature(featureId.toStdString());
         if (!feature || inSketch_) {
