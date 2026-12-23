@@ -123,13 +123,13 @@ target_link_libraries(spark3d_document
         spark3d::kernel
         spark3d::generators
         spark3d::assembly
+        spark3d::connect_faces
         spark3d::freeform
         spark3d::meshedit
         spark3d::rocketry
         spark3d::sheetmetal
         spark3d::package
     PRIVATE
-        spark3d::connect
         nlohmann_json::nlohmann_json
         ${SPARK3D_OCAF_LIBS}
 )

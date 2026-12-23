@@ -1139,6 +1139,14 @@ Changes the shape of a form. Double-clicking the form in the model browser does 
 
 **Good to know**: Shell can open a form anywhere while the rest of it has no sharp edge. Later steps that hold on to faces of the form, such as a hole, may need new picks after you add or delete faces.
 
+#### Connect Faces {#connectFacesButton model.connect_faces icon=connect-faces}
+
+Suggests a shape that joins two or more faces, of one body or of several. The faces can be flat, or the outside of round parts.
+
+Select the faces, and the bodies to avoid, such as screws or a motor. Then try the shapes and the amount of material until one fits. The result is a new body. Use **Combine** to join it with the others.
+
+The shapes do not know the loads. Check their strength on the **Simulate** tab.
+
 ### Refine a solid {#modify}
 
 #### Hole {#holeButton mini.model.hole model.hole icon=hole}
@@ -1489,6 +1497,24 @@ Repeats a body or features along a sketch or edges. The start of the path stands
 #### At Points {#sketchPatternButton model.pattern_sketch icon=pattern-sketch}
 
 Repeats a body or features at the points of a sketch. The first point stands for the original.
+
+#### Geometric {#facePatternButton model.face_pattern icon=face-pattern}
+
+Spreads small objects over a flat or curved face, such as a grip, vents or a speaker grille. Their size changes from the start to the end.
+
+- **Result** raises the objects, cuts them into the body, or makes a new body of them, such as for printing in a second color.
+- **Size changes** sets the way: along the rows, from row to row, or from the middle outwards.
+- Objects that would cross the border are left out, unless **Also objects that the border cuts** is on.
+
+A pattern can have up to 3,000 objects.
+
+#### Lattice {#latticeButton model.lattice icon=lattice}
+
+Fills a body with small cells instead of solid material. It gets lighter and keeps its outside shape. The result is a mesh, so do this last.
+
+- **Share of material** is 1 for solid. The panel shows how thick the walls or rods get. Compare it with what your printer can make.
+- **Changes** puts more material at one end of the body, or near faces that you select.
+- **Closed skin** covers the outside. Open at least one face, or powder and resin stay inside.
 
 ### Surfaces {#surfaces}
 

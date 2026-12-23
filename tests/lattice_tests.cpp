@@ -1,4 +1,5 @@
 // Lattices inside of closed meshes.
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/meshedit/lattice.hpp"
 
 #include <gtest/gtest.h>
@@ -147,6 +148,20 @@ TEST_F(LatticeTest, RefusesWhatCannotWork) {
     open.corners.pop_back();
     s.size = {10.0, 10.0, 10.0};
     EXPECT_FALSE(FillWithLattice(open, s));
+}
+
+TEST_F(LatticeTest, StaysAClosedMeshForOtherCommands) {
+    const auto cube = Cube(20.0);
+    for (int cell = 0; cell < kLatticeCells; ++cell) {
+        Lattice lattice;
+        lattice.cell = static_cast<LatticeCell>(cell);
+        lattice.detail = 0.3;
+        lattice.skin = 1.0;
+        const auto made = FillWithLattice(cube, lattice);
+        ASSERT_TRUE(made) << cell << ": " << made.error;
+        const auto check = CheckMesh(spark3d::kernel::JoinCorners(made.value));
+        EXPECT_TRUE(check.Closed()) << cell << " has " << check.badEdges << " bad edges and " << check.openings << " openings";
+    }
 }
 
 } // namespace

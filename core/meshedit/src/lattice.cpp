@@ -103,6 +103,7 @@ Out FillWithLattice(const Triangles& mesh, const Lattice& s, const LatticeFaces&
     const double thin = 2.0 * cells.LevelFor(thinShare) * cells.Scale();
     const double smallest = std::min({s.size.x, s.size.y, s.size.z});
     // Triangles longer than a wall is thick would tear holes into it.
+    const bool isDraft = s.detail < 0.0;
     const double detail = std::clamp(s.detail, 0.0, 1.0);
     double length = std::min(thin * (0.95 - 0.55 * detail), smallest * (0.16 - 0.1 * detail));
     if (s.cell == LatticeCell::Cross || s.cell == LatticeCell::XCell || s.cell == LatticeCell::Octet) {
@@ -151,21 +152,36 @@ Out FillWithLattice(const Triangles& mesh, const Lattice& s, const LatticeFaces&
         double value = (cells.LevelFor(share) - cells.At(p)) * cells.Scale();
         if (covered) {
             const double most = s.skin + 2.0 * length;
-            value = std::max(value, s.skin - std::min(covered->NearestTo(p, most).distance, most));
+            const double wall = s.skin - std::min(covered->NearestTo(p, most).distance, most);
+            // A little round where the lattice meets the skin. A sharp corner there gives triangles that
+            // lie on each other, and other commands would see no closed mesh.
+            const double round = 0.5 * length, part = std::max(round - std::abs(value - wall), 0.0) / round;
+            value = std::max(value, wall) + 0.25 * part * part * round;
         }
         return value;
     };
-    // The fields answer from any thread, as they only read.
-    auto solid = manifold::Manifold::LevelSet(material, manifold::Box({low.x, low.y, low.z}, {high.x, high.y, high.z}), length,
-                                              0.0, length * 1.0e-2, true);
-    if (solid.Status() != manifold::Manifold::Error::NoError) {
-        return Out::Failure("The lattice could not be made");
-    }
-    solid = (solid ^ body.value).Simplify(length * 0.02);
-
-    auto made = FromManifold(solid, "Nothing is left of the body. Enter smaller cells or more material");
-    if (made) {
+    auto made = Out::Failure({});
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        // The fields answer from any thread, as they only read.
+        auto solid = manifold::Manifold::LevelSet(material, manifold::Box({low.x, low.y, low.z}, {high.x, high.y, high.z}), length,
+                                                  0.0, length * 1.0e-2, true);
+        if (solid.Status() != manifold::Manifold::Error::NoError) {
+            return Out::Failure("The lattice could not be made");
+        }
+        solid = solid ^ body.value;
+        if (!isDraft) {
+            solid = solid.Simplify(length * 0.02);
+        }
+        made = FromManifold(solid, "Nothing is left of the body. Enter smaller cells or more material");
+        if (!made) {
+            return made;
+        }
         made.value = WithoutCrumbs(std::move(made.value));
+        // Rarely, two walls touch in a line. Another grid moves them apart.
+        if (isDraft || CheckMesh(kernel::JoinCorners(made.value)).Closed()) {
+            break;
+        }
+        length *= 0.97;
     }
     return made;
 }

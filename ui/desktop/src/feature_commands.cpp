@@ -57,6 +57,9 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.bend_part", {FeatureType::BendPart, "Bend Part"}},
         {"model.unwrap", {FeatureType::Unwrap, "Unwrap"}},
         {"model.mark", {FeatureType::Mark, "Mark"}},
+        {"model.lattice", {FeatureType::Lattice, "Lattice"}},
+        {"model.face_pattern", {FeatureType::FacePattern, "Geometric Pattern"}},
+        {"model.connect_faces", {FeatureType::ConnectFaces, "Connect Faces"}},
         {"model.finish", {FeatureType::Finish, "Finish"}},
         {"asm.cut_parts", {FeatureType::CutParts, "Cut Parts"}},
         {"model.scale_body", {FeatureType::ScaleBody, "Scale"}},
@@ -174,6 +177,7 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::Unwrap:
     case FeatureType::GlueJoint:
     case FeatureType::CompositeLayup:
+    case FeatureType::ConnectFaces:
     case FeatureType::Finish: return true;
     default: return document::BodyEffectOf(type) == document::BodyEffect::Changes;
     }

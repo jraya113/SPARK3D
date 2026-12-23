@@ -37,7 +37,7 @@ struct Lattice {
     Vec3 direction{0.0, 0.0, 1.0};
     double blend = 10.0; // The distance from the faces to where `solidity` starts
     double skin = 0.0;   // A closed wall inside of the surface
-    double detail = 0.5; // From 0 for coarse to 1 for fine
+    double detail = 0.5; // From 0 for coarse to 1 for fine. Below 0 it is a draft for a preview, which may not be closed
 };
 
 /// The faces that some settings look at. Without triangles, they mean the whole surface.

@@ -644,6 +644,33 @@
         <file>svg/mesh-shell.svg</file>
         <file>svg/mesh-smooth.svg</file>
         <file>svg/mesh-texture.svg</file>
+        <file>svg/connect-arms.svg</file>
+        <file>svg/connect-block.svg</file>
+        <file>svg/connect-chain.svg</file>
+        <file>svg/connect-faces.svg</file>
+        <file>svg/connect-flat.svg</file>
+        <file>svg/connect-girder.svg</file>
+        <file>svg/connect-web.svg</file>
+        <file>svg/face-pattern.svg</file>
+        <file>svg/lattice.svg</file>
+        <file>svg/lattice-cross.svg</file>
+        <file>svg/lattice-diamonds.svg</file>
+        <file>svg/lattice-gyroid.svg</file>
+        <file>svg/lattice-honeycomb.svg</file>
+        <file>svg/lattice-octet.svg</file>
+        <file>svg/lattice-schwarz-d.svg</file>
+        <file>svg/lattice-schwarz-p.svg</file>
+        <file>svg/lattice-x.svg</file>
+        <file>svg/layout-honeycomb.svg</file>
+        <file>svg/layout-rings.svg</file>
+        <file>svg/layout-rows.svg</file>
+        <file>svg/layout-spokes.svg</file>
+        <file>svg/layout-triangles.svg</file>
+        <file>svg/object-box.svg</file>
+        <file>svg/object-cone.svg</file>
+        <file>svg/object-cylinder.svg</file>
+        <file>svg/object-dome.svg</file>
+        <file>svg/object-hexagon.svg</file>
         <file>svg/solid-to-mesh.svg</file>
         <file>svg/control-points.svg</file>
         <file>svg/zebra-stripes.svg</file>

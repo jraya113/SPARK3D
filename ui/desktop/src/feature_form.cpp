@@ -114,6 +114,13 @@ void FeatureForm::Changed() {
     PlaceArrows();
     if (previewMs_ < kSlowPreviewMs && !(dragging_ && timer_.isActive())) {
         timer_.start(std::max(kPreviewDelayMs, 2 * previewMs_));
+    } else if (previewMs_ >= kSlowPreviewMs) {
+        // The last one does not fit the inputs any more.
+        if (workspace_.viewport_) {
+            workspace_.viewport_->ClearPreview();
+        }
+        panel_.SetMessage({});
+        emit workspace_.StatusMessage(Tr("This takes a while to calculate. Press OK to see the result."));
     }
 }
 
@@ -131,7 +138,10 @@ void FeatureForm::ShowPreview() {
     }
     QElapsedTimer clock;
     clock.start();
-    const auto feature = Read();
+    auto feature = Read();
+    if (forPreview_) {
+        forPreview_(feature);
+    }
     if (problemOfInputs_) {
         problem_ = problemOfInputs_();
     }
