@@ -68,46 +68,12 @@ Vec2 LowCorner(const Table& table, double width, double height) {
         return {table.at.u - width, table.at.v - height};
     case TableKind::Holes:
     case TableKind::Welds:
+    case TableKind::Harness:
+    case TableKind::HarnessWires:
+    case TableKind::HarnessPins:
         break;
     }
     return {table.at.u, table.at.v - height};
-}
-
-void DrawCells(Painter& paint, const Table& table, const Cells& cells, SheetGraphics& out) {
-    std::vector<double> widths;
-    for (std::size_t column = 0; column < cells.header.size(); ++column) {
-        double width = std::max(10.0, ColumnWidth(cells.header[column], kHeaderText));
-        for (const auto& row : cells.rows) {
-            width = std::max(width, ColumnWidth(row[column], kCellText));
-        }
-        widths.push_back(width);
-    }
-    double width = 0.0;
-    for (const double each : widths) {
-        width += each;
-    }
-    const double height = kRowHeight * static_cast<double>(cells.rows.size() + 1);
-    const Vec2 low = LowCorner(table, width, height);
-    const Vec2 high{low.u + width, low.v + height};
-    out.areas.push_back({table.id, low, high});
-    paint.Box(Pen::Frame, low, high);
-    for (std::size_t row = 0; row <= cells.rows.size(); ++row) {
-        const double top = high.v - kRowHeight * static_cast<double>(row);
-        const double text = row == 0 ? kHeaderText : kCellText;
-        if (row > 0) {
-            paint.Line(row == 1 ? Pen::Frame : Pen::Thin, {low.u, top}, {high.u, top});
-        }
-        double u = low.u;
-        for (std::size_t column = 0; column < widths.size(); ++column) {
-            paint.Text(row == 0 ? cells.header[column] : cells.rows[row - 1][column], {u + 1.5, top - 0.5 * (kRowHeight + text)}, text);
-            u += widths[column];
-        }
-    }
-    double u = low.u;
-    for (std::size_t column = 0; column + 1 < widths.size(); ++column) {
-        u += widths[column];
-        paint.Line(Pen::Thin, {u, low.v}, {u, high.v});
-    }
 }
 
 /// Shows in the view where the holes are measured from.
@@ -123,9 +89,46 @@ void DrawTableOrigin(Painter& paint, const Vec2& at) {
 
 } // namespace
 
+void DrawCells(Painter& paint, const Table& table, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows, SheetGraphics& out) {
+    std::vector<double> widths;
+    for (std::size_t column = 0; column < header.size(); ++column) {
+        double width = std::max(10.0, ColumnWidth(header[column], kHeaderText));
+        for (const auto& row : rows) {
+            width = std::max(width, ColumnWidth(row[column], kCellText));
+        }
+        widths.push_back(width);
+    }
+    double width = 0.0;
+    for (const double each : widths) {
+        width += each;
+    }
+    const double height = kRowHeight * static_cast<double>(rows.size() + 1);
+    const Vec2 low = LowCorner(table, width, height);
+    const Vec2 high{low.u + width, low.v + height};
+    out.areas.push_back({table.id, low, high});
+    paint.Box(Pen::Frame, low, high);
+    for (std::size_t row = 0; row <= rows.size(); ++row) {
+        const double top = high.v - kRowHeight * static_cast<double>(row);
+        const double text = row == 0 ? kHeaderText : kCellText;
+        if (row > 0) {
+            paint.Line(row == 1 ? Pen::Frame : Pen::Thin, {low.u, top}, {high.u, top});
+        }
+        double u = low.u;
+        for (std::size_t column = 0; column < widths.size(); ++column) {
+            paint.Text(row == 0 ? header[column] : rows[row - 1][column], {u + 1.5, top - 0.5 * (kRowHeight + text)}, text);
+            u += widths[column];
+        }
+    }
+    double u = low.u;
+    for (std::size_t column = 0; column + 1 < widths.size(); ++column) {
+        u += widths[column];
+        paint.Line(Pen::Thin, {u, low.v}, {u, high.v});
+    }
+}
+
 Vec2 TablePlace(const Sheet& sheet, TableKind kind) {
     const auto [low, high] = TitleBlockArea(sheet);
-    if (kind == TableKind::Welds) {
+    if (kind == TableKind::Welds || IsOfHarness(kind)) {
         return {kFrameMargin, sheet.height - kFrameMargin};
     }
     return kind == TableKind::Parts ? high : Vec2{high.u, sheet.height - kFrameMargin};
@@ -205,6 +208,11 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         }
         break;
     }
+    case TableKind::Harness:
+    case TableKind::HarnessWires:
+    case TableKind::HarnessPins:
+        DrawHarness(paint, table, info, out);
+        return;
     case TableKind::Holes: {
         cells.header = {"HOLE", "X", "Y", "SIZE"};
         const View* view = FindView(sheet, table.view);
@@ -227,7 +235,7 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         break;
     }
     }
-    DrawCells(paint, table, cells, out);
+    DrawCells(paint, table, cells.header, cells.rows, out);
 }
 
 } // namespace spark3d::drawing

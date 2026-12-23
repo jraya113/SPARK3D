@@ -38,7 +38,7 @@ namespace {
 
 constexpr int kRoleBodyId = Qt::UserRole;
 constexpr int kRoleFeatureId = Qt::UserRole + 1;
-constexpr int kRoleOriginPlane = Qt::UserRole + 2; // Entry in the list of standard planes, plus 1
+constexpr int kRoleDatum = Qt::UserRole + 2;       // ID of a plane, axis or point of the origin, or of a work plane
 constexpr int kRoleGroup = Qt::UserRole + 3;       // Name of a group that remembers being open
 constexpr int kRoleEndOfPart = Qt::UserRole + 4;
 constexpr int kRoleConfiguration = Qt::UserRole + 5; // Its name
@@ -155,6 +155,9 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Pipe: return QStringLiteral("pipe");
     case FeatureType::Harness: return QStringLiteral("harness");
     case FeatureType::MoldSplit: return QStringLiteral("mold");
+    case FeatureType::MoldCooling: return QStringLiteral("mold-cooling");
+    case FeatureType::EjectorPins: return QStringLiteral("ejector-pins");
+    case FeatureType::MoldBase: return QStringLiteral("mold-base");
     case FeatureType::Constraint: {
         const auto kind = feature.parameters.find(document::param::kKind);
         const int value = kind == feature.parameters.end() ? 0 : static_cast<int>(kind->second);
@@ -406,15 +409,27 @@ void DesktopWorkspace::RefreshFromDocument() {
 
     auto* origin = add(root, tr("Origin"), QStringLiteral("origin"));
     origin->setData(0, kRoleGroup, QStringLiteral("origin"));
-    int plane = 0;
-    for (const auto& [name, icon] : {std::pair{tr("YZ Plane"), "plane-yz"}, std::pair{tr("XZ Plane"), "plane-xz"},
-                                     std::pair{tr("XY Plane"), "plane-xy"}}) {
-        add(origin, name, QString::fromLatin1(icon))->setData(0, kRoleOriginPlane, ++plane);
+    const auto datums = document::ListDatums(session_);
+    if (std::none_of(datums.begin(), datums.end(), [this](const auto& d) { return d.id == selectedDatum_; })) {
+        selectedDatum_.clear();
     }
-    for (const auto& name : {tr("X Axis"), tr("Y Axis"), tr("Z Axis")}) {
-        add(origin, name, QStringLiteral("work-axis"));
+    const auto asDatum = [](QTreeWidgetItem* item, const std::string& id, bool shown) {
+        item->setData(0, kRoleDatum, QString::fromStdString(id));
+        if (!shown) {
+            item->setForeground(0, CurrentTheme().faintText);
+            item->setToolTip(0, tr("Hidden. Right-click to show it."));
+        }
+    };
+    const std::map<std::string, std::pair<QString, const char*>> originRows{
+        {"origin/yz", {tr("YZ Plane"), "plane-yz"}}, {"origin/xz", {tr("XZ Plane"), "plane-xz"}},
+        {"origin/xy", {tr("XY Plane"), "plane-xy"}}, {"origin/x", {tr("X Axis"), "work-axis"}},
+        {"origin/y", {tr("Y Axis"), "work-axis"}},   {"origin/z", {tr("Z Axis"), "work-axis"}},
+        {"origin/center", {tr("Center Point"), "work-point"}}};
+    for (const auto& datum : datums) {
+        if (const auto row = originRows.find(datum.id); row != originRows.end()) {
+            asDatum(add(origin, row->second.first, QString::fromLatin1(row->second.second)), datum.id, datum.shown);
+        }
     }
-    add(origin, tr("Center Point"), QStringLiteral("work-point"));
 
     // A sketch moves below the first feature made from it.
     std::map<std::string, std::string> consumedBy;
@@ -449,6 +464,12 @@ void DesktopWorkspace::RefreshFromDocument() {
                             : document::IsDerived(f)
                                 ? tr("From %1\nRight-click to open that file").arg(QString::fromStdString(f.componentFile))
                                 : tr("Double-click to edit, drag to move in the history"));
+        if (f.type == FeatureType::WorkPlane) {
+            const auto datum = std::find_if(datums.begin(), datums.end(), [&](const auto& d) { return d.id == f.id; });
+            if (datum != datums.end()) {
+                asDatum(item, f.id, datum->shown);
+            }
+        }
         if (!f.error.empty()) {
             item->setIcon(0, WithWarning(item->icon(0)));
             item->setForeground(0, CurrentTheme().error);
@@ -535,6 +556,20 @@ void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
         sel.bodyId = body.toStdString();
         sel.label = sel.bodyId;
         Select(sel);
+    } else if (const QString datum = item ? item->data(0, kRoleDatum).toString() : QString();
+               !datum.isEmpty() && !ParameterDialog::Current()) {
+        SelectDatum(datum.toStdString());
+    }
+}
+
+void DesktopWorkspace::MarkInBrowser(const std::string& datum) {
+    const QSignalBlocker quiet(modelBrowser_);
+    for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
+        if ((*it)->data(0, kRoleDatum).toString().toStdString() == datum) {
+            modelBrowser_->setCurrentItem(*it);
+            emit StatusMessage((*it)->text(0));
+            return;
+        }
     }
 }
 
@@ -546,11 +581,40 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     }
 #endif
     const QString feature = item ? item->data(0, kRoleFeatureId).toString() : QString();
-    const int plane = item ? item->data(0, kRoleOriginPlane).toInt() : 0;
+    const std::string datum = item ? item->data(0, kRoleDatum).toString().toStdString() : std::string();
     const auto run = [this](auto command) {
         return [this, command]() { ParameterDialog::RunCommand(this, command); };
     };
     QMenu menu(modelBrowser_);
+    if (!datum.empty()) {
+        const auto datums = document::ListDatums(session_);
+        const auto each = std::find_if(datums.begin(), datums.end(), [&](const auto& d) { return d.id == datum; });
+        if (each != datums.end() && each->kind == document::DatumKind::Plane) {
+            menu.addAction(tr("New Sketch"), this, run([this, datum]() {
+                               SelectDatum(datum);
+                               OnStartFaceSketch();
+                           }));
+        }
+        auto* visible = menu.addAction(tr("Visibility"), this,
+                                       run([this, datum]() { ShowDatums({datum}, !document::IsDatumShown(session_, datum)); }));
+        visible->setCheckable(true);
+        visible->setChecked(document::IsDatumShown(session_, datum));
+        menu.addSeparator();
+    } else if (item && item->data(0, kRoleGroup).toString() == QLatin1String("origin")) {
+        std::vector<std::string> planes;
+        std::vector<std::string> all;
+        for (int i = 0; i < item->childCount(); ++i) {
+            all.push_back(item->child(i)->data(0, kRoleDatum).toString().toStdString());
+            if (document::OriginPlaneOf(all.back()) >= 0) {
+                planes.push_back(all.back());
+            }
+        }
+        menu.addAction(tr("Show Planes"), this, run([this, planes]() { ShowDatums(planes, true); }));
+        menu.addAction(tr("Hide Planes"), this, run([this, planes]() { ShowDatums(planes, false); }));
+        menu.addAction(tr("Show All"), this, run([this, all]() { ShowDatums(all, true); }));
+        menu.addAction(tr("Hide All"), this, run([this, all]() { ShowDatums(all, false); }));
+        menu.addSeparator();
+    }
     if (const auto f = session_.GetFeature(feature.toStdString())) {
         const bool isSketch = f->type == FeatureType::Sketch && !document::IsDerived(*f);
         menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
@@ -604,9 +668,6 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         menu.addAction(tr("Isolate"), this, [this, bodies]() { IsolateBodies(bodies); });
         auto* all = menu.addAction(tr("Show All"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("view.show_all")); });
         all->setEnabled(!hiddenBodies_.empty());
-        menu.addSeparator();
-    } else if (plane > 0) {
-        menu.addAction(tr("New Sketch"), this, run([this, plane]() { StartSketch(plane - 1); }));
         menu.addSeparator();
     }
     menu.addAction(tr("Zoom All"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("view.fit_all")); });

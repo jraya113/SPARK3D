@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/simulation/run_study.hpp"
 #include "theme.hpp"
@@ -22,6 +23,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <future>
 #include <set>
 #include <utility>
@@ -38,6 +40,7 @@ constexpr int kRoleStudy = Qt::UserRole + 20; // The study of a row in the brows
 constexpr int kRoleItem = Qt::UserRole + 21;  // The support, load or local size of the study
 constexpr int kFrameMs = 40;
 constexpr int kFlowLines = 60;
+constexpr int kCutAcrossY = 3;                // In the list of places where a flow is shown
 
 /// The study without what does not change its results.
 simulation::Study WithoutNames(simulation::Study s) {
@@ -105,6 +108,17 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     auto* material = MakeLargeButton(parent, command("studyMaterialButton", tr("Study\nMaterial"), "study-material",
                                                      tr("Says how stiff, strong and heavy the body is, and how it carries heat"),
                                                      [this]() { OnMaterial(); }));
+    auto* printing = MakeLargeButton(parent, command("studyPrintingButton", tr("3D\nPrinting"), "study-printing",
+                                                     tr("Says how the body is 3D printed: which way up, and how it is filled"),
+                                                     [this]() { OnPrinting(); }));
+
+    auto* printTools = MakeSmallButtons(
+        parent, {command("printDirectionButton", tr("Best Direction"), "print-direction", tr("Compares the ways to lay the body on the print bed, and finds the strongest"),
+                         [this]() { OnPrintDirection(); }),
+                 command("reinforceButton", tr("Reinforce"), "print-reinforce", tr("Adds infill and walls until the part is strong enough"),
+                         [this]() { OnReinforce(); }),
+                 command("slicerFileButton", tr("Save for Slicer"), "print-slicer", tr("Saves the body with its infill for PrusaSlicer, OrcaSlicer, Bambu Studio or Cura"),
+                         [this]() { OnSaveForSlicer(); })});
 
     const auto support = [this, command](SupportKind kind, const char* name, const char* icon, const QString& tip) {
         return command(name, tr(simulation::TitleOf(kind)), icon, tip, [this, kind]() { OnSupport(kind); });
@@ -153,7 +167,7 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     auto* resultColumn = new QWidget(parent);
     auto* resultLayout = column(resultColumn);
     quantity_ = choice(resultColumn, "resultChoice", tr("What the colors show"));
-    step_ = choice(resultColumn, "resultStepChoice", tr("Which shape is shown, with its frequency or load factor"));
+    step_ = choice(resultColumn, "resultStepChoice", tr("Which shape or which moment of a print is shown"));
     scale_ = choice(resultColumn, "resultScaleChoice", tr("How much the movement is enlarged"));
     scale_->addItems({tr("Enlarged movement"), tr("Enlarged 3 times more"), tr("Actual movement"), tr("No movement")});
     flowView_ = choice(resultColumn, "flowViewChoice", tr("Where the flow is shown"));
@@ -234,11 +248,14 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
         loadButtons_.emplace_back(kind, find({force, loads1, loads2, heat1, heat2, wind, flows}, name));
     }
     materialButton_ = find({material}, "studyMaterialButton");
+    printingButton_ = find({printing}, "studyPrintingButton");
+    printTools_ = {find({printTools}, "printDirectionButton"), find({printTools}, "reinforceButton"), find({printTools}, "slicerFileButton")};
     fluidButton_ = find({fluid}, "fluidButton");
     localSize_ = find({meshTools}, "localSizeButton");
     UpdateRibbon();
     return {{tr("Study"), {newStudy, studyColumn, studyEdits}, true},
             {tr("Material"), {material}},
+            {tr("3D Printing"), {printing, printTools}},
             {tr("Supports"), {fixed, otherSupports}, true},
             {tr("Loads"), {force, loads1, loads2}, true},
             {tr("Heat"), {heat1, heat2}},
@@ -270,6 +287,10 @@ void Simulation::UpdateRibbon() {
         button->setEnabled(study ? simulation::Accepts(kind, load) : true);
     }
     materialButton_->setEnabled(kind != StudyKind::Flow);
+    printingButton_->setEnabled(simulation::UsesPrinting(kind));
+    for (auto* button : printTools_) {
+        button->setEnabled(simulation::UsesPrinting(kind) && kind != StudyKind::Warping);
+    }
     localSize_->setEnabled(kind != StudyKind::Flow);
     fluidButton_->setEnabled(!study || kind == StudyKind::Flow);
 
@@ -291,6 +312,9 @@ void Simulation::UpdateRibbon() {
             const QString value = Text(simulation::NumberText(result.steps[i].value));
             step_->addItem(result.study.kind == StudyKind::Vibration ? tr("Shape %1: %2 Hz").arg(i + 1).arg(value)
                                                                      : tr("Shape %1: factor %2").arg(i + 1).arg(value));
+        }
+        if (result.warp) {
+            step_->addItems({tr("Off the print bed"), tr("Still on the print bed")});
         }
         step_->setCurrentIndex(std::min(stepBefore, step_->count() - 1));
     }
@@ -457,19 +481,25 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
     const QString gone = tr("A face of this no longer exists. Double-click and pick the faces again.");
     for (const auto& study : book.studies) {
         auto* top = row(root, Text(study.name), QStringLiteral("new-study"), study.id, 0);
-        top->setToolTip(0, tr("%1 study of %2").arg(tr(simulation::TitleOf(study.kind)), Text(study.bodyId)));
+        top->setToolTip(0, tr("%1 study of %2").arg(tr(simulation::TitleOf(study.kind)),
+                                                    study.rocketId.empty() ? Text(study.bodyId) : tr("the whole rocket")));
         if (study.id == book.active) {
             QFont font = top->font(0);
             font.setBold(true);
             top->setFont(0, font);
         }
-        if (!workspace_.session_.GetBodyShape(study.bodyId)) {
+        if (!HasShape(study)) {
             warn(top, tr("The body of this study no longer exists. Right-click and choose Edit Study."));
         }
         if (study.kind == StudyKind::Flow) {
             row(top, Text(study.fluid.name), QStringLiteral("flow-fluid"), study.id, -1);
         } else {
             row(top, study.material.name.empty() ? tr("No material") : Text(study.material.name), QStringLiteral("study-material"), study.id, -1);
+        }
+        if (study.printing.on && simulation::UsesPrinting(study.kind)) {
+            row(top, study.printing.IsSolid() ? tr("3D printed, solid") : (study.printing.denser.IsEmpty() ? tr("3D printed, %1 % infill") : tr("3D printed, %1 % infill and more")).arg(Text(simulation::NumberText(100.0 * study.printing.infill))),
+                QStringLiteral("study-printing"), study.id, -3)
+                ->setToolTip(0, Text(simulation::Describe(study.printing)));
         }
         for (const auto& s : study.supports) {
             auto* item = row(top, Text(s.name), IconOf(s.kind), study.id, s.id);
@@ -503,6 +533,9 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
         if (results_.contains(study.id)) {
             const bool old = IsOutOfDate(study.id);
             auto* item = row(top, old ? tr("Results (out of date)") : tr("Results"), QStringLiteral("results-show"), study.id, -2);
+            if (const auto drag = simulation::DragOf(results_.at(study.id).result); drag && !study.rocketId.empty()) {
+                item->setText(0, tr("%1: %2 N of drag").arg(item->text(0), Text(simulation::NumberText(drag->force))));
+            }
             if (old) {
                 warn(item, tr("The study or the body has changed. Press Simulate again."));
             }
@@ -526,6 +559,8 @@ bool Simulation::OpenBrowserItem(const QTreeWidgetItem* item) {
             const auto* opened = Find(study);
             const bool flows = opened && opened->kind == StudyKind::Flow;
             ParameterDialog::RunCommand(&workspace_, [this, flows]() { flows ? OnFluid() : OnMaterial(); });
+        } else if (part == -3) {
+            ParameterDialog::RunCommand(&workspace_, [this]() { OnPrinting(); });
         } else if (part == -2) {
             show_->setChecked(true);
         }
@@ -577,6 +612,60 @@ bool Simulation::ShowBrowserMenu(const QTreeWidgetItem* item, const QPoint& at) 
     return true;
 }
 
+// --- What a study is about ---
+
+std::vector<std::string> Simulation::RocketBodies(const Study& study) const {
+    std::vector<std::string> bodies;
+    if (study.rocketId.empty()) {
+        return bodies;
+    }
+    const auto features = workspace_.session_.ListFeatures();
+    const auto rockets = document::RocketsOf(features);
+    const auto rocket = std::ranges::find(rockets, study.rocketId, &document::Rocket::noseFeatureId);
+    if (rocket == rockets.end()) {
+        return bodies;
+    }
+    const auto all = workspace_.session_.ListBodies();
+    for (const auto& feature : features) {
+        if (feature.outputBodyId.empty() || std::ranges::find(rocket->featureIds, feature.id) == rocket->featureIds.end()) {
+            continue;
+        }
+        for (const auto& body : all) {
+            if (body.id == feature.outputBodyId || body.id.starts_with(feature.outputBodyId + ".")) {
+                bodies.push_back(body.id);
+            }
+        }
+    }
+    return bodies;
+}
+
+bool Simulation::HasShape(const Study& study) const {
+    return study.rocketId.empty() ? static_cast<bool>(workspace_.session_.GetBodyShape(study.bodyId)) : !RocketBodies(study).empty();
+}
+
+kernel::Result<kernel::Shape> Simulation::ShapeOf(const Study& study) const {
+    if (study.rocketId.empty()) {
+        return workspace_.session_.GetBodyShape(study.bodyId);
+    }
+    std::vector<std::shared_ptr<const kernel::ShapeImpl>> bodies;
+    for (const auto& id : RocketBodies(study)) {
+        if (const auto shape = workspace_.session_.GetBodyShape(id)) {
+            bodies.push_back(shape.value.Impl());
+        }
+    }
+    if (bodies.empty()) {
+        return kernel::Result<kernel::Shape>::Failure("The rocket no longer exists");
+    }
+    if (const auto known = outsides_.find(study.rocketId); known != outsides_.end() && known->second.bodies == bodies) {
+        return known->second.shape;
+    }
+    const auto rockets = document::RocketsOf(workspace_.session_.ListFeatures());
+    const auto rocket = std::ranges::find(rockets, study.rocketId, &document::Rocket::noseFeatureId);
+    auto& made = outsides_[study.rocketId];
+    made = {std::move(bodies), document::OutsideOf(*rocket)};
+    return made.shape;
+}
+
 // --- Solving ---
 
 bool Simulation::IsOutOfDate(int studyId) const {
@@ -585,13 +674,72 @@ bool Simulation::IsOutOfDate(int studyId) const {
     if (it == results_.end() || !study) {
         return true;
     }
-    const auto shape = workspace_.session_.GetBodyShape(study->bodyId);
+    const auto shape = ShapeOf(*study);
     return !shape || shape.value.Impl() != it->second.shape || WithoutNames(*study) != WithoutNames(it->second.result.study);
 }
 
 const Simulation::Solved* Simulation::CurrentResult() const {
     const auto it = results_.find(editor_.Get().active);
     return it == results_.end() || it->second.result.steps.empty() ? nullptr : &it->second;
+}
+
+std::optional<simulation::RunRequest> Simulation::RequestFor(const Study& study) {
+    simulation::RunRequest request;
+    request.study = study;
+    const auto shape = ShapeOf(study);
+    if (!shape) {
+        workspace_.Refuse(HasShape(study) ? tr("%1.").arg(Text(shape.error))
+                                          : tr("The body of this study no longer exists. Choose another one with Edit Study."));
+        return std::nullopt;
+    }
+    if (kernel::IsMesh(shape.value)) {
+        workspace_.Refuse(tr("%1 is a mesh. Convert it to a solid first.").arg(Text(study.bodyId)));
+        return std::nullopt;
+    }
+    request.shape = shape.value;
+    for (const auto& face : workspace_.session_.ListFaces(study.bodyId)) {
+        request.faceIndices[face.id] = face.currentIndex;
+    }
+    // IDs of faces that a later feature split still lead to one of the parts.
+    const auto resolve = [&](const std::vector<std::string>& ids) {
+        for (const auto& id : ids) {
+            if (const auto index = workspace_.session_.ResolveFaceIndex(study.bodyId, id)) {
+                request.faceIndices[id] = *index;
+            }
+        }
+    };
+    for (const auto& s : study.supports) {
+        resolve(s.faceIds);
+    }
+    for (const auto& l : study.loads) {
+        resolve(l.faceIds);
+    }
+    for (const auto& l : study.localSizes) {
+        resolve(l.faceIds);
+    }
+    return request;
+}
+
+void Simulation::ShowProgress(const QString& title, std::atomic<bool>& cancelled, const std::function<bool()>& isDone,
+                              const std::function<QString()>& text) {
+    QProgressDialog progress(text(), tr("Cancel"), 0, 0, &workspace_);
+    progress.setObjectName(QStringLiteral("solveProgress"));
+    progress.setWindowTitle(title);
+    progress.setWindowModality(Qt::WindowModal); // Keeps the document unchanged meanwhile.
+    progress.setMinimumWidth(360);
+    connect(&progress, &QProgressDialog::canceled, this, [&cancelled]() { cancelled = true; });
+    QEventLoop loop;
+    QTimer poll;
+    connect(&poll, &QTimer::timeout, &loop, [&]() {
+        progress.setLabelText(text());
+        if (isDone()) {
+            loop.quit();
+        }
+    });
+    poll.start(50);
+    progress.show();
+    loop.exec();
+    progress.reset();
 }
 
 void Simulation::OnSolve() {
@@ -603,56 +751,26 @@ void Simulation::OnSolve() {
         workspace_.Refuse(tr("%1.").arg(Text(missing)));
         return;
     }
-    simulation::RunRequest request;
-    request.study = *study;
-    const auto shape = workspace_.session_.GetBodyShape(study->bodyId);
-    if (!shape) {
-        workspace_.Refuse(tr("The body of this study no longer exists. Choose another one with Edit Study."));
+    auto prepared = RequestFor(*study);
+    if (!prepared) {
         return;
     }
-    if (kernel::IsMesh(shape.value)) {
-        workspace_.Refuse(tr("%1 is a mesh. Convert it to a solid first.").arg(Text(study->bodyId)));
-        return;
-    }
-    request.shape = shape.value;
-    for (const auto& face : workspace_.session_.ListFaces(study->bodyId)) {
-        request.faceIndices[face.id] = face.currentIndex;
-    }
-    // IDs of faces that a later feature split still lead to one of the parts.
-    const auto resolve = [&](const std::vector<std::string>& ids) {
-        for (const auto& id : ids) {
-            if (const auto index = workspace_.session_.ResolveFaceIndex(study->bodyId, id)) {
-                request.faceIndices[id] = *index;
-            }
-        }
-    };
-    for (const auto& s : study->supports) {
-        resolve(s.faceIds);
-    }
-    for (const auto& l : study->loads) {
-        resolve(l.faceIds);
-    }
-    for (const auto& l : study->localSizes) {
-        resolve(l.faceIds);
-    }
+    auto& request = *prepared;
 
     std::atomic<bool> cancelled = false;
     std::atomic<int> stage = 0;
     std::atomic<int> done = 0; // Rounds of a flow study
     request.cancel = &cancelled;
     request.onStage = [&stage](simulation::RunStage s) { stage = static_cast<int>(s); };
-    request.onIteration = [&done](int now, int) { done = now; };
-    QProgressDialog progress(QString(), tr("Cancel"), 0, 0, &workspace_);
-    progress.setObjectName(QStringLiteral("solveProgress"));
-    progress.setWindowTitle(tr("Simulate"));
-    progress.setWindowModality(Qt::WindowModal); // Keeps the document unchanged meanwhile.
-    progress.setMinimumWidth(360);
-    connect(&progress, &QProgressDialog::canceled, this, [&cancelled]() { cancelled = true; });
+    std::atomic<int> most = 0;
+    request.onIteration = [&done, &most](int now, int all) {
+        most = all;
+        done = now;
+    };
+    const bool warps = study->kind == StudyKind::Warping;
     const bool flows = study->kind == StudyKind::Flow;
     const QStringList stages{flows ? tr("Dividing the fluid into cells…") : tr("Dividing the body into elements…"),
                              flows ? tr("OpenFOAM is calculating…") : tr("CalculiX is calculating…"), tr("Reading the results…")};
-    progress.setLabelText(stages.front());
-
     auto work = std::async(std::launch::async, [&request]() {
         auto found = simulation::RunStudy(request);
         std::vector<simulation::FlowLine> lines;
@@ -661,43 +779,56 @@ void Simulation::OnSolve() {
         }
         return std::pair(std::move(found), std::move(lines));
     });
-    QEventLoop loop;
-    QTimer poll;
-    connect(&poll, &QTimer::timeout, &loop, [&]() {
-        QString text = stages.at(stage);
-        if (stage == static_cast<int>(simulation::RunStage::Solving) && done > 0) {
-            text += QLatin1Char('\n') + tr("Round %1. It stops when the flow no longer changes.").arg(done.load());
-        }
-        progress.setLabelText(text);
-        if (work.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-            loop.quit();
-        }
-    });
-    poll.start(50);
-    progress.show();
-    loop.exec();
+    ShowProgress(
+        tr("Simulate"), cancelled, [&work]() { return work.wait_for(std::chrono::seconds(0)) == std::future_status::ready; },
+        [&]() {
+            QString text = stages.at(stage);
+            if (stage == static_cast<int>(simulation::RunStage::Solving) && done > 0) {
+                text += QLatin1Char('\n') + (warps ? tr("Slice %1 of %2").arg(done.load()).arg(most.load())
+                                                   : tr("Round %1. It stops when the flow no longer changes.").arg(done.load()));
+            }
+            return text;
+        });
     auto [result, lines] = work.get();
-    progress.reset();
     if (!result) {
         workspace_.Refuse(result.error.empty() ? tr("The simulation was cancelled.") : tr("%1.").arg(Text(result.error)));
         return;
     }
-    results_[study->id] = {std::move(result.value), shape.value.Impl(), std::move(lines)};
+    results_[study->id] = {std::move(result.value), request.shape.Impl(), std::move(lines)};
     {
         const QSignalBlocker quiet(show_);
         show_->setChecked(true);
     }
+    const auto nose = study->rocketId.empty() ? kernel::Result<kernel::BoundingBox>::Failure({})
+                                              : workspace_.session_.GetBodyBoundingBox(study->bodyId);
+    if (nose) {
+        // The lines close to a slender rocket would hide it. A cut through its axis shows the air beside
+        // and behind it.
+        const auto region = FlowRegion(results_[study->id]);
+        const double axis = 0.5 * (nose.value.min.y + nose.value.max.y);
+        const QSignalBlocker quietView(flowView_);
+        const QSignalBlocker quietCut(cut_);
+        flowView_->setCurrentIndex(kCutAcrossY);
+        cut_->setValue(static_cast<int>(std::lround(100.0 * (axis - region.min.y) / region.SizeY())));
+    }
     workspace_.ClearError();
     Changed();
     const auto& solved = results_[study->id].result;
+    const QString lift = solved.warp ? tr("After the print, the bottom of the part is %1 mm from flat.").arg(QLocale().toString(solved.warp->lift, 'f', 2)) : QString();
     if (!solved.warnings.empty()) {
-        workspace_.Refuse(tr("%1.").arg(Text(solved.warnings.front())));
+        workspace_.Refuse(tr("%1.").arg(Text(solved.warnings.front())) + (lift.isEmpty() ? QString() : QLatin1Char(' ') + lift));
         return;
     }
+    if (solved.warp) {
+        emit workspace_.StatusMessage(lift);
+        return;
+    }
+    const auto drag = simulation::DragOf(solved);
     emit workspace_.StatusMessage((flows ? tr("Solved %1 with %2 cells in %3 s.") : tr("Solved %1 with %2 elements in %3 s."))
                                       .arg(Text(study->name))
                                       .arg(solved.flow ? solved.flow->mesh.cellCount : solved.mesh.elements.size())
-                                      .arg(Text(simulation::NumberText(solved.seconds))));
+                                      .arg(Text(simulation::NumberText(solved.seconds))) +
+                                  (drag ? QLatin1Char(' ') + tr("The drag is %1 N.").arg(Text(simulation::NumberText(drag->force))) : QString()));
 }
 
 } // namespace spark3d::ui::desktop

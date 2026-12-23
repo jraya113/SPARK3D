@@ -35,6 +35,7 @@
 #include <map>
 #include <numbers>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -64,6 +65,10 @@ protected:
 
     void Click(const QString& buttonName) {
         auto* button = workspace.findChild<QToolButton*>(buttonName);
+        if (auto* listed = workspace.findChild<QAction*>(buttonName); listed && !button) {
+            listed->trigger(); // In the list of a drop-down button
+            return;
+        }
         ASSERT_NE(button, nullptr) << buttonName.toStdString();
         ASSERT_TRUE(button->isEnabled()) << buttonName.toStdString();
         button->click();
@@ -241,7 +246,17 @@ protected:
         });
     }
 
-    void Run(const char* command) { workspace.ExecuteRegistryCommand(QString::fromLatin1(command)); }
+    /// A new part starts with the unit that is offered.
+    void Run(const char* command) {
+        if (std::string_view(command) == "file.new") {
+            QTimer::singleShot(0, &workspace, [this]() {
+                if (auto* ask = workspace.findChild<QDialog*>(QStringLiteral("newDocumentDialog"))) {
+                    ask->accept();
+                }
+            });
+        }
+        workspace.ExecuteRegistryCommand(QString::fromLatin1(command));
+    }
 
     double Volume(const std::string& body) const { return session.GetBodyVolume(body).value; }
     std::string LastBody() const { return session.ListBodies().back().id; }

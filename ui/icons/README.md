@@ -7,6 +7,10 @@ The command icons of the desktop and the tablet. They were drawn for SPARK3D and
 - **Small version**: `svg/small/<name>.svg`, on a 16 px grid, for drawings whose details blur at 16 px. It is used up to 20 px.
 - **Adding one**: Save the file, list it in `spark3d_icons.qrc`, and run `spark3d_icon_tests`.
 
+## Logo
+
+`logo.svg` is the name SPARK3D in gold on royal blue, and `AppIcon()` its D alone. `scripts/make_logo.py` draws both, and the icons in `/packaging`, `/ios` and `/android`. They keep their colors in every theme, so the rules below are not for them.
+
 ## Colors
 
 Use only these colors. Each theme replaces them, and the table in `src/icon_library.cpp` says with what.

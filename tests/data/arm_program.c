@@ -50,6 +50,14 @@ __attribute__((used, noreturn)) void run(void) {
     }
 }
 
+#if defined(RP2040)
+// The chip only starts a program whose first 252 bytes have the check value behind them, which
+// build_arm_programs.sh writes. These here go on with the program itself.
+__attribute__((section(".first"), naked, used)) void begin(void) {
+    __asm__(".syntax unified\n ldr r0, =0x10000100\n ldr r1, =0xE000ED08\n str r0, [r1]\n ldmia r0!, {r1, r2}\n msr msp, r1\n bx r2\n"
+            ".ltorg\n .balign 256");
+}
+#endif
 #if defined(__arm__)
 extern uint32_t stack_top;
 __attribute__((section(".start"), used)) void* const vectors[] = {&stack_top, (void*)run};
@@ -257,6 +265,70 @@ static void put(char c) {
     }
 }
 static int analog(void) { return -1; }
+
+#elif defined(RP2040) // LED GPIO25, BUTTON GPIO14, ECHO GPIO15, analog GPIO27, PWM GPIO16, 125 MHz
+#define PIN(number) R(0x40014004 + 8 * (number))
+#define PAD(number) R(0x4001C004 + 4 * (number))
+#define HALF(address) (*(volatile uint16_t*)(uintptr_t)(address))
+static void start(void) {
+    const uint32_t parts = 1 << 0 | 1 << 5 | 1 << 8 | 1 << 12 | 1 << 14 | 1 << 22;
+    R(0x4000F000) = parts; // Ends their reset
+    while ((R(0x4000C008) & parts) != parts) {
+    }
+    R(0x40024000) = 0xFABAA0; // Crystal, 12 MHz
+    while (!(R(0x40024004) >> 31)) {
+    }
+    R(0x40008030) = 2;
+    R(0x40028000) = 1; // Multiplied by 125, then divided by 6 and 2
+    R(0x40028008) = 125;
+    R(0x4002B004) = 1 << 0 | 1 << 5;
+    while (!(R(0x40028000) >> 31)) {
+    }
+    R(0x4002800C) = 6 << 16 | 2 << 12;
+    R(0x4002B004) = 1 << 3;
+    R(0x4000803C) = 1;
+    R(0x40008048) = 1 << 11; // Clocks of the serial port and of the converter
+    R(0x40008060) = 1 << 11;
+    // A function that the ROM of the chip has: the number of ones
+    typedef uint32_t (*Count)(uint32_t);
+    typedef void* (*Find)(uint16_t*, uint32_t);
+    const Find find = (Find)(uintptr_t)HALF(0x18);
+    const Count count = (Count)find((uint16_t*)(uintptr_t)HALF(0x14), 'P' | '3' << 8);
+    while (count(0xF0F00001) != 9) {
+    }
+    PAD(14) = 0x48; // Pull-up
+    PAD(27) = 0x80;
+    PIN(14) = PIN(15) = PIN(25) = 5;
+    PIN(16) = 4;
+    PIN(0) = 2;
+    R(0xD0000024) = 1 << 15 | 1 << 25;
+    R(0x40034024) = 67;
+    R(0x40034028) = 52;
+    R(0x4003402C) = 0x70;
+    R(0x40034030) = 0x301;
+    R(0x40050004) = 125 << 4; // 1 MHz
+    R(0x40050010) = 199;
+    R(0x4005000C) = 50;
+    R(0x40050000) = 1;
+    systick(125000);
+}
+static void led(int on) { R(on ? 0xD0000014 : 0xD0000018) = 1 << 25; }
+static int button(void) { return R(0xD0000004) >> 14 & 1; }
+static void echo(int on) { R(on ? 0xD0000014 : 0xD0000018) = 1 << 15; }
+static void put(char c) {
+    while (R(0x40034018) & 0x20) {
+    }
+    R(0x40034000) = c;
+}
+static int analog(void) {
+    R(0x4004C000) = 1;
+    while (!(R(0x4004C000) & 0x100)) {
+    }
+    R(0x4004C000) = 1 << 12 | 5; // Channel 1
+    while (!(R(0x4004C000) & 0x100)) {
+    }
+    return R(0x4004C004);
+}
 
 #elif defined(FE310) // LED GPIO_5, BUTTON GPIO_9, ECHO GPIO_10
 static uint32_t next;

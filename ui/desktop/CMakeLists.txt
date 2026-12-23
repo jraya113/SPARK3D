@@ -35,6 +35,10 @@ add_library(spark3d_ui_desktop STATIC
     src/recovery_store.cpp
     src/recovery_store.hpp
     src/electronics_commands.cpp
+    src/harness_dialog.cpp
+    src/harness_dialog.hpp
+    src/harness_sheets.cpp
+    src/harness_sheets.hpp
     src/wiring_dialog.cpp
     src/fastener_stack_window.cpp
     src/feature_commands.cpp
@@ -47,7 +51,8 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_rocket.cpp
     src/feature_form_types.cpp
     src/form_commands.cpp
-    src/flat_pattern_window.cpp
+    src/flat_pattern_panel.cpp
+    src/flat_sheet_view.cpp
     src/sheet_metal_forms.cpp
     src/file_path.hpp
     src/find_features_command.cpp
@@ -66,6 +71,7 @@ add_library(spark3d_ui_desktop STATIC
     src/model_browser.cpp
     src/model_files.cpp
     src/model_files.hpp
+    src/datum_commands.cpp
     src/navigation.cpp
     src/open_documents.cpp
     src/parameter_dialog.cpp
@@ -110,6 +116,18 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_view_tab.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
+    src/spacemouse_axes.hpp
+    src/spacemouse_axis_picture.hpp
+    src/spacemouse_bar.hpp
+    src/spacemouse_buttons.cpp
+    src/spacemouse_buttons.hpp
+    src/spacemouse_cap.hpp
+    src/spacemouse_panel.cpp
+    src/spacemouse_panel.hpp
+    src/spacemouse_settings.cpp
+    src/spacemouse_settings.hpp
+    src/spacemouse_test.cpp
+    src/spacemouse_test.hpp
     src/theme.cpp
     src/theme.hpp
     src/value_box.cpp
@@ -156,6 +174,12 @@ target_link_libraries(spark3d_ui_desktop
         Qt6::Widgets
 )
 
+if(TARGET spark3d::motors)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MOTOR_LOOKUP=1)
+    target_sources(spark3d_ui_desktop PRIVATE src/motor_lookup.cpp src/motor_lookup.hpp)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::motors)
+endif()
+
 if(TARGET spark3d::scripting)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SCRIPTING=1)
     target_sources(spark3d_ui_desktop PRIVATE src/script_window.cpp)
@@ -190,6 +214,20 @@ if(TARGET spark3d::voice AND TARGET spark3d::automation AND TARGET spark3d::sket
     endif()
 endif()
 
+if(TARGET spark3d::pdm)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/pdm_dialogs.cpp
+        src/pdm_dialogs.hpp
+        src/pdm_page.cpp
+        src/pdm_page.hpp
+        src/pdm_session.cpp
+        src/pdm_session.hpp
+        src/ribbon_pdm_tab.cpp
+    )
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)
+endif()
+
 if(TARGET spark3d::io)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_ANIMATION=1)
     target_sources(spark3d_ui_desktop PRIVATE
@@ -209,8 +247,11 @@ endif()
 if(TARGET spark3d::sketch)
     target_sources(spark3d_ui_desktop PRIVATE
         src/sketch_canvas.cpp
+        src/sketch_canvas_dimensions.cpp
+        src/sketch_canvas_shapes.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp
+        src/sketch_insert.cpp
     )
     target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)
@@ -245,6 +286,7 @@ if(TARGET spark3d::simulation_run)
         src/simulation.hpp
         src/simulation_board.cpp
         src/simulation_panels.cpp
+        src/simulation_printing.cpp
         src/simulation_view.cpp
     )
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SIMULATION=1)

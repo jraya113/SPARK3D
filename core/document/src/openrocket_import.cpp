@@ -680,6 +680,9 @@ private:
                 volume += TubeVolume(shoulder.length, outer, solid ? 0.0 : std::max(0.0, outer - s.wallThickness));
             }
         }
+        if (const int material = MaterialOf(n); material >= 0) {
+            v[param::kMaterial] = material; // Its strength counts too.
+        }
         SetWeight(f, Density(n), volume, pieceMass_[index]);
         if (index > 0 && p.stage > pieces_[index - 1].stage) {
             v[param::kNewStage] = 1.0;

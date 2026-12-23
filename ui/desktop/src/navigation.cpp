@@ -101,12 +101,13 @@ void DesktopWorkspace::BuildMiniToolbar() {
 }
 
 void DesktopWorkspace::ShowMiniToolbar() {
-    if (selection_.kind != SelectionKind::Face && selection_.kind != SelectionKind::Edge) {
+    const bool onPlane = selection_.kind == SelectionKind::None && SelectedPlane();
+    if (selection_.kind != SelectionKind::Face && selection_.kind != SelectionKind::Edge && !onPlane) {
         miniToolbar_->hide();
         return;
     }
     for (const auto& [kind, button] : miniButtons_) {
-        button->setVisible(kind == selection_.kind || (kind == SelectionKind::None && !FeatureOfSelection().isEmpty()));
+        button->setVisible(onPlane ? button->objectName() == QLatin1String("mini.sketch.on_face") : kind == selection_.kind || (kind == SelectionKind::None && !FeatureOfSelection().isEmpty()));
     }
     miniToolbar_->adjustSize();
     const QPoint at = viewportHost_->mapFromGlobal(QCursor::pos()) + QPoint(18, 18);
@@ -165,7 +166,9 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
     } else if (id == "view.previous") {
         viewport_->PreviousView();
     } else if (id == "view.look_at") {
-        const auto plane = selection_.kind == SelectionKind::Face
+        const auto datum = SelectedPlane();
+        const auto plane = datum ? kernel::Result<kernel::Plane3>::Success(datum->place)
+                           : selection_.kind == SelectionKind::Face
                                ? session_.GetFacePlane(selection_.bodyId, selection_.subId)
                                : kernel::Result<kernel::Plane3>::Failure("");
         if (!plane) {
@@ -213,6 +216,8 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
             viewport_->SetNavigationTool(NavigationTool::None);
         } else if (panel) {
             panel->reject();
+        } else if (choosingPlane_) {
+            ChoosePlane(false);
         } else {
             viewport_->ClearSelection();
         }
@@ -307,6 +312,11 @@ void DesktopWorkspace::OnSelectionChanged(const viewport::SelectionInfo& selecti
 
 void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
     selection_ = selection;
+    selectedDatum_.clear();
+    if (choosingPlane_ && selection.kind == SelectionKind::Face) {
+        pickedByMouse_ = false;
+        SketchOnChosenPlane();
+    }
     if (auto* panel = ParameterDialog::Current()) {
         if (!showingPicks_) {
             panel->TakeSelection(selectedItems_);
@@ -356,6 +366,7 @@ void DesktopWorkspace::AddPick(ParameterDialog& dialog, SelectionKind kind, cons
         return;
     }
     viewport_->SetClicksAdd(many);
+    viewport_->SetAnnotationsPickable(false);
     viewport_->SetSelectionFilter(kind == SelectionKind::Edge   ? viewport::SelectionFilter::Edges
                                   : kind == SelectionKind::Face ? viewport::SelectionFilter::Faces
                                                                 : viewport::SelectionFilter::Bodies);

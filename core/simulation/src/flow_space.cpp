@@ -8,6 +8,7 @@
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepTools.hxx>
@@ -17,11 +18,14 @@
 #include <GeomLib_IsPlanarSurface.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
+#include <ShapeBuild_ReShape.hxx>
+#include <ShapeUpgrade_ShapeDivideClosed.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS_Shape.hxx>
@@ -72,6 +76,39 @@ Bnd_Box BoxOf(const TopoDS_Shape& shape) {
     return box;
 }
 
+/// A face that goes all the way round and ends in a tip, as on a nose cone, in three parts. Gmsh
+/// cannot put triangles around such a tip: there is room for fewer than three, and they fold over
+/// each other. With three parts, each one has a triangle of its own there.
+TopoDS_Shape SplitAroundTips(const TopoDS_Shape& solid) {
+    try {
+        // Only the faces with a tip. Their neighbours get the same new corners on the rim they share.
+        const opencascade::handle<ShapeBuild_ReShape> changes = new ShapeBuild_ReShape;
+        const ShapeMap faces = FacesOf(solid);
+        bool any = false;
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            bool hasTip = false;
+            for (TopExp_Explorer it(faces.FindKey(i), TopAbs_EDGE); it.More() && !hasTip; it.Next()) {
+                hasTip = BRep_Tool::Degenerated(TopoDS::Edge(it.Current()));
+            }
+            if (hasTip) {
+                ShapeUpgrade_ShapeDivideClosed divide(faces.FindKey(i));
+                divide.SetNbSplitPoints(2);
+                divide.SetContext(changes);
+                any = divide.Perform(false) || any;
+            }
+        }
+        if (!any) {
+            return solid;
+        }
+        const TopoDS_Shape parts = changes->Apply(solid);
+        if (!parts.IsNull() && parts.ShapeType() == TopAbs_SOLID && BRepCheck_Analyzer(parts).IsValid()) {
+            return parts;
+        }
+    } catch (const Standard_Failure&) {
+    }
+    return solid;
+}
+
 Out AroundOrThrow(const TopoDS_Shape& body, const Vec3& wind) {
     // Work with the wind along X, and turn the result back.
     const gp_Pnt origin(0.0, 0.0, 0.0);
@@ -113,6 +150,7 @@ Out AroundOrThrow(const TopoDS_Shape& body, const Vec3& wind) {
     if (outer.IsNull()) {
         return Out::Failure("The space around the body could not be made");
     }
+    outer = SplitAroundTips(outer);
     const ShapeMap faces = FacesOf(outer);
     const double near = 1.0e-4 * reach;
     for (int i = 1; i <= faces.Extent(); ++i) {

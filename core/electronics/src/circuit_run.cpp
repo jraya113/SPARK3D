@@ -1,5 +1,8 @@
 #include "spark3d/electronics/circuit.hpp"
 
+#include "esp32_chips.hpp"
+#include "pi_computer.hpp"
+#include "pico_chip.hpp"
 #include "renode_chips.hpp"
 #include "temporary_folder.hpp"
 
@@ -9,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -36,10 +40,10 @@ constexpr std::size_t kMostPoints = 20000;
 nlohmann::json ToJson(const Controller& c) {
     nlohmann::json pins = nlohmann::json::array();
     for (const auto& p : c.pins) {
-        pins.push_back({{"port", std::string(1, p.port)}, {"bit", p.bit}, {"channel", p.channel}, {"node", p.node}, {"high", p.high}, {"low", p.low}});
+        pins.push_back({{"port", std::string(1, p.port)}, {"bit", p.bit}, {"channel", p.channel}, {"node", p.node}, {"high", p.high}, {"low", p.low}, {"address", p.address}});
     }
     return {{"reference", c.reference}, {"chip", c.chip}, {"hertz", c.hertz}, {"program", c.program}, {"supply", c.supply},
-            {"ground", c.ground}, {"analogReference", c.analogReference}, {"pins", pins}};
+            {"ground", c.ground}, {"analogReference", c.analogReference}, {"enable", c.enable}, {"pins", pins}};
 }
 
 bool WriteText(const fs::path& file, std::string_view text) {
@@ -89,6 +93,92 @@ kernel::Result<nlohmann::json> PrepareRenode(const Controller& c, const fs::path
     return Res::Success({{"program", process::PathToUtf8(real)}, {"folder", process::PathToUtf8(folder)}, {"ports", ports}, {"firstPort", chip->firstPort},
                          {"portDistance", chip->portDistance}, {"interval", c.interval}, {"converter", converter},
                          {"serialPorts", std::ranges::count(chip->serial, ' ') + 1}});
+}
+
+/// Writes the file with which rp2040js simulates the chip of a Pico, and says where everything is.
+kernel::Result<nlohmann::json> PreparePico(const Controller& c, const fs::path& node, const fs::path& parts, const fs::path& folder) {
+    using Res = kernel::Result<nlohmann::json>;
+    const auto image = ReadProgramImage(c.hex);
+    const auto flash = image ? PicoFlash(image.value) : kernel::Result<std::vector<unsigned char>>::Failure(image.error);
+    if (!flash) {
+        return Res::Failure(c.reference + ": " + flash.error);
+    }
+    std::error_code ec;
+    const fs::path script = parts / "pico_chip.mjs";
+    const fs::path library = parts / "rp2040js";
+    if (!fs::is_regular_file(script, ec) || !fs::is_directory(library, ec)) {
+        return Res::Failure("The part that simulates the chip of a Raspberry Pi Pico is missing. Install SPARK3D again");
+    }
+    fs::create_directory(folder, ec);
+    const fs::path file = folder / "program.bin";
+    if (ec || !WriteText(file, {reinterpret_cast<const char*>(flash.value.data()), flash.value.size()})) {
+        return Res::Failure("The program of " + c.reference + " could not be written to the temporary folder");
+    }
+    return Res::Success({{"program", process::PathToUtf8(node)}, {"script", process::PathToUtf8(script)}, {"library", process::PathToUtf8(library)},
+                         {"image", process::PathToUtf8(file)}, {"interval", c.interval}});
+}
+
+/// Writes the content of the flash memory of an ESP32 and says where the parts are that simulate it.
+kernel::Result<nlohmann::json> PrepareEsp32(const Controller& c, const Esp32Chip& chip, const fs::path& parts, const fs::path& folder) {
+    using Res = kernel::Result<nlohmann::json>;
+    const auto image = ReadProgramImage(c.hex);
+    const auto flash = image ? Esp32Flash(chip, image.value) : kernel::Result<std::vector<unsigned char>>::Failure(image.error);
+    if (!flash) {
+        return Res::Failure(c.reference + ": " + flash.error);
+    }
+    std::error_code ec;
+#ifdef _WIN32
+    const fs::path library = parts / "spark3d-esp32.dll";
+#else
+    const fs::path library = parts / "spark3d-esp32.so";
+#endif
+    const fs::path rom = parts / chip.rom;
+    if (!fs::is_regular_file(library, ec) || !fs::is_regular_file(rom, ec)) {
+        return Res::Failure("The part that runs programs of the ESP32 is missing. Install SPARK3D again");
+    }
+    fs::create_directory(folder, ec);
+    const fs::path file = folder / "flash.bin";
+    if (ec || !WriteText(file, {reinterpret_cast<const char*>(flash.value.data()), flash.value.size()})) {
+        return Res::Failure("The program of " + c.reference + " could not be written to the temporary folder");
+    }
+    return Res::Success({{"number", chip.number}, {"bootPin", chip.bootPin}, {"library", process::PathToUtf8(library)}, {"rom", process::PathToUtf8(rom)},
+                         {"image", process::PathToUtf8(file)}, {"interval", c.interval}});
+}
+
+/// Writes the program of a Raspberry Pi and says what runs it, and where.
+kernel::Result<nlohmann::json> PreparePi(const Controller& c, const Circuit& circuit, const fs::path& python, const fs::path& parts, const fs::path& folder) {
+    using Res = kernel::Result<nlohmann::json>;
+    std::error_code ec;
+    const fs::path script = parts / "pi_board.py";
+    if (!fs::is_regular_file(script, ec)) {
+        return Res::Failure("The part that runs programs of a Raspberry Pi is missing. Install SPARK3D again");
+    }
+    nlohmann::json wires = nlohmann::json::array(); // The pins E of displays that are connected with wires
+    for (const auto& display : circuit.displays) {
+        if (display.controller == c.reference && display.address < 0) {
+            wires.push_back(display.pins.at(2).bit);
+        }
+    }
+    std::uint32_t used = 0;
+    for (const auto& pin : c.pins) {
+        used |= 1U << pin.bit;
+    }
+    const nlohmann::json settings{{"name", c.name.empty() ? "program.py" : c.name}, {"revision", c.revision}, {"used", used}, {"wires", wires},
+                                  {"settling", std::llround(std::max(1e-4, 4.0 * c.interval) * 1e9)}};
+    nlohmann::json converters = nlohmann::json::array();
+    for (const auto& a : circuit.converters) {
+        if (a.controller == c.reference) {
+            converters.push_back({{"select", a.select}, {"bits", a.bits}, {"inputs", a.inputs}, {"reference", a.analogReference}, {"ground", a.ground}});
+        }
+    }
+    fs::create_directory(folder, ec);
+    const fs::path source = folder / "program.py";
+    const fs::path file = folder / "settings.json";
+    if (ec || !WriteText(source, c.hex) || !WriteText(file, settings.dump())) {
+        return Res::Failure("The program of " + c.reference + " could not be written to the temporary folder");
+    }
+    return Res::Success({{"program", process::PathToUtf8(python)}, {"script", process::PathToUtf8(script)}, {"source", process::PathToUtf8(source)},
+                         {"settings", process::PathToUtf8(file)}, {"interval", c.interval}, {"converters", converters}});
 }
 
 nlohmann::json ToJson(const ProgramDisplay& d) {
@@ -244,6 +334,7 @@ std::string StateOf(const CircuitPart& part, const std::vector<double>& time, co
         }
         case Shows::Led: return OnOff(Share(time, [&](std::size_t i) { return amps[i] > 2e-4; }), "Lit", "Off");
         case Shows::Buzz: return OnOff(Share(time, [&](std::size_t i) { return volts[i] > 2.0; }), "Sounds", "Silent");
+        case Shows::Terminal: return OnOff(Share(time, [&](std::size_t i) { return volts[i] > 10.0; }), "On", "Off");
         case Shows::Contact:
             return OnOff(shown ? Share(time, [&](std::size_t i) { return (*shown)[i] > 0.5; }) : 0.0, "Pulled in", "Released");
         case Shows::Speed: {
@@ -377,7 +468,7 @@ std::string DigitText(std::string_view content) {
     return out;
 }
 
-kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit& circuit, std::chrono::milliseconds timeLimit, const fs::path& renode) {
+kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit& circuit, std::chrono::milliseconds timeLimit, const SimulatorPlaces& places) {
     using Res = kernel::Result<CircuitResult>;
     std::error_code ec;
     const fs::path executable = fs::absolute(program, ec);
@@ -398,11 +489,52 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
             if (controller.hex.empty()) {
                 continue;
             }
-            const auto found = FindRenode(renode);
+            if (IsLogicController(controller.chip)) {
+                j["plc"] = controller.hex;
+                continue;
+            }
+            const auto own = folder.Path() / ("chip" + std::to_string(content["controllers"].size()));
+            if (const auto* chip = Esp32ChipNamed(controller.chip)) {
+                const auto files = PrepareEsp32(controller, *chip, executable.parent_path() / "esp32", own);
+                if (!files) {
+                    return Res::Failure(files.error);
+                }
+                j["esp32"] = files.value;
+                continue;
+            }
+            if (SimulatorOf(controller.chip) == ChipSimulator::Node) {
+                const auto node = FindNode(places.node);
+                if (node.empty()) {
+                    return Res::Failure(controller.reference + " needs Node.js, a free program with which SPARK3D simulates the chip of a Raspberry Pi Pico. "
+                                                               "Install it from nodejs.org");
+                }
+                const auto files = PreparePico(controller, node, executable.parent_path() / "pico", own);
+                if (!files) {
+                    return Res::Failure(files.error);
+                }
+                j["pico"] = files.value;
+                continue;
+            }
+            if (SimulatorOf(controller.chip) == ChipSimulator::Python) {
+                if (!places.allowsPrograms) {
+                    return Res::Failure("The program of " + controller.reference + " would really run on this computer, and nobody has allowed that yet");
+                }
+                const auto python = FindPython(places.python);
+                if (python.empty()) {
+                    return Res::Failure(controller.reference + " needs Python, a free program that runs the programs of a Raspberry Pi. Install it from python.org");
+                }
+                const auto files = PreparePi(controller, circuit, python, executable.parent_path() / "pi", own);
+                if (!files) {
+                    return Res::Failure(files.error);
+                }
+                j["pi"] = files.value;
+                continue;
+            }
+            const auto found = FindRenode(places.renode);
             if (found.empty()) {
                 return Res::Failure(controller.reference + " needs Renode, a free program that simulates ARM and RISC-V chips. Install it from renode.io");
             }
-            const auto files = PrepareRenode(controller, found, folder.Path() / ("renode" + std::to_string(content["controllers"].size())));
+            const auto files = PrepareRenode(controller, found, own);
             if (!files) {
                 return Res::Failure(files.error);
             }

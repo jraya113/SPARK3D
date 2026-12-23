@@ -10,10 +10,12 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QAction>
+#include <QDir>
 #include <QFileInfo>
 #include <QLabel>
 #include <QShortcut>
 #include <QStyle>
+#include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
 
@@ -29,6 +31,7 @@ struct DesktopWorkspace::OpenDocument {
     QToolButton* close = nullptr;
     std::vector<QAction*> places; // Of both in the toolbar
     bool isModified = false;      // While it is set aside
+    bool hasOldParts = false;     // Files of its parts can have changed since it was set aside
 
     // Exchanged with the members of the workspace that have the same names. Empty while it is shown.
     std::unique_ptr<document::SetAsideDocument> content;
@@ -255,6 +258,9 @@ void DesktopWorkspace::TakeDocument(const std::shared_ptr<OpenDocument>& next) {
 bool DesktopWorkspace::ShowDocument(const std::shared_ptr<OpenDocument>& next) {
     if (next == shown_) {
         ShowHome(false);
+        if (pdmShown_) {
+            LeaveDrawing(); // Shows the model
+        }
         return true;
     }
     if (!LeaveDocument()) {
@@ -264,7 +270,62 @@ bool DesktopWorkspace::ShowDocument(const std::shared_ptr<OpenDocument>& next) {
     SetDocumentAside();
     TakeDocument(next);
     ShowTakenDocument();
+    if (pdmShown_) {
+        LeaveDrawing();
+    }
+    if (std::exchange(next->hasOldParts, false)) {
+        UpdateParts();
+    }
     return true;
+}
+
+bool DesktopWorkspace::WithDocument(const std::shared_ptr<OpenDocument>& document, const std::function<bool()>& action) {
+    if (document == shown_) {
+        return action();
+    }
+    if (!LeaveDocument()) {
+        return false;
+    }
+    const auto before = shown_;
+    const bool atHome = homeTab_->isChecked();
+    SetDocumentAside();
+    TakeDocument(document);
+    const bool done = action();
+    const QString reason = errorLabel_->text();
+    SetDocumentAside();
+    TakeDocument(before);
+    ShowTakenDocument();
+    ShowHome(atHome);
+    if (!done && !reason.isEmpty()) {
+        Refuse(reason);
+    }
+    return done;
+}
+
+void DesktopWorkspace::UpdatePartsOfAll() {
+    for (const auto& document : documents_) {
+        document->hasOldParts = document != shown_;
+    }
+    UpdateParts();
+}
+
+void DesktopWorkspace::UpdateParts() {
+    const auto features = session_.ListFeatures();
+    if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.type == document::FeatureType::Component; })) {
+        OnUpdateComponents();
+    }
+}
+
+std::vector<QString> DesktopWorkspace::OpenFiles(bool onlyModified) const {
+    std::vector<QString> files;
+    for (const auto& document : documents_) {
+        const bool isShown = document == shown_;
+        const QString& path = isShown ? documentPath_ : document->path;
+        if (!path.isEmpty() && (!onlyModified || (isShown ? IsModified() : document->isModified))) {
+            files.push_back(path);
+        }
+    }
+    return files;
 }
 
 void DesktopWorkspace::ShowTakenDocument() {
@@ -290,14 +351,20 @@ bool DesktopWorkspace::InNewTab(const std::function<bool()>& open) {
     if (!LeaveDocument()) {
         return false;
     }
+    const auto show = [this]() {
+        if (pdmShown_) {
+            LeaveDrawing(); // Shows the new document
+        }
+        return true;
+    };
     if (isReplaceable_ && !IsModified() && documentPath_.isEmpty()) {
-        return open(); // Nobody misses an empty document.
+        return open() && show(); // Nobody misses the empty document that the program started with.
     }
     const auto before = shown_;
     SetDocumentAside();
     TakeDocument(AddDocumentTab());
     if (open()) {
-        return true;
+        return show();
     }
     const QString reason = errorLabel_->text();
     const auto failed = shown_;
@@ -322,6 +389,22 @@ std::shared_ptr<DesktopWorkspace::OpenDocument> DesktopWorkspace::DocumentAt(con
     return nullptr;
 }
 
+void DesktopWorkspace::MoveOpenFile(const QString& from, const QString& to) {
+    // The file is no longer at the old place, so DocumentAt cannot find it.
+    for (const auto& document : documents_) {
+        const QString& path = document == shown_ ? documentPath_ : document->path;
+        if (!path.isEmpty() && QDir::cleanPath(path) == QDir::cleanPath(from)) {
+            WithDocument(document, [this, &to]() {
+                documentPath_ = to;
+                documentName_ = QFileInfo(to).completeBaseName();
+                UpdateDocumentTitle();
+                return true;
+            });
+            return;
+        }
+    }
+}
+
 bool DesktopWorkspace::OpenInTab(const QString& file) {
     if (const auto open = byTouch_ ? nullptr : DocumentAt(file)) {
         const bool shown = ShowDocument(open);
@@ -343,6 +426,7 @@ void DesktopWorkspace::OnCloseDocument() {
     ForgetRecovery();
     if (documents_.size() == 1) {
         ClearDocument(tr("Part%1"));
+        isReplaceable_ = true; // The user did not ask for this one.
         ShowHome(true);
         return;
     }

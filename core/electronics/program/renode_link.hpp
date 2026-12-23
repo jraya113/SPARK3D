@@ -1,10 +1,11 @@
 #pragma once
 
+#include "outside_program.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
-#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -12,17 +13,13 @@
 
 /// Runs Renode, which simulates the processor of a chip, and speaks its protocol for outside
 /// control. Every failure is a std::runtime_error.
-///
-/// Renode connects to this program and not the other way around, because the server in Renode
-/// would accept connections from other computers.
 class RenodeLink {
 public:
     using Bytes = std::vector<std::uint8_t>;
 
     /// Starts Renode with a script and waits until it has run and has connected.
     RenodeLink(const std::filesystem::path& program, const std::filesystem::path& script);
-    /// Stops Renode.
-    ~RenodeLink();
+    ~RenodeLink() = default;
     RenodeLink(const RenodeLink&) = delete;
     RenodeLink& operator=(const RenodeLink&) = delete;
 
@@ -47,8 +44,6 @@ public:
     void AnswerFor(std::string_view name, Registers registers);
 
 private:
-    struct Process;
-
     Bytes Ask(int command, const Bytes& data);
     int Find(int command, std::string_view name);
     /// Reads a message and returns true, with its content, when it answers the last question. A question from Renode is answered at once.
@@ -57,9 +52,7 @@ private:
     void Send(std::uint16_t id, int command, int type, const Bytes& data);
     void ReadAll(std::uint8_t* to, std::size_t count);
 
-    std::unique_ptr<Process> process_;
-    std::uintptr_t socket_ = 0;
-    bool isConnected_ = false;
+    OutsideProgram program_{"Renode"};
     std::uint16_t lastId_ = 0;
     int machine_ = 0;
     int bus_ = 0;

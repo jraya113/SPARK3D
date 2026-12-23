@@ -191,6 +191,26 @@ TEST_F(ModelApiTest, AddsGeneratedPartsAndFrames) {
     EXPECT_NE(Fails("add_feature", {{"type", "Spring"}, {"kind", "Leaf"}}).find("Torsion"), std::string::npos);
 }
 
+TEST_F(ModelApiTest, MakesPipesWithFittings) {
+    Do("add_feature", {{"type", "Sketch"}, {"name", "Way"}, {"plane", "XY"}, {"shapes", {{{"kind", "line"}, {"from", {0, 0}}, {"to", {900, 0}}}, {{"kind", "line"}, {"from", {400, 0}}, {"to", {400, 300}}}}}});
+    Do("add_feature", {{"type", "Pipe"}, {"kind", "EN10220"}, {"size", 5}, {"branchSize", 5}, {"tees", true}, {"pipeEnd", "Caps"}, {"slope", 1}, {"references", {"Way"}}});
+    const auto features = Do("list_features");
+    EXPECT_EQ(features[1].value("pipeEnd", ""), "Caps");
+    EXPECT_TRUE(features[1].value("tees", false));
+    EXPECT_EQ(Do("list_bodies").size(), 7U) << "three pipes, a tee and three caps";
+}
+
+TEST_F(ModelApiTest, MakesAMoldWithCoolingAndPins) {
+    Do("add_feature", {{"type", "Box"}, {"dx", 60}, {"dy", 40}, {"dz", 30}});
+    const auto cavity = Do("add_feature", {{"type", "MoldSplit"}, {"body", "body_1"}, {"axis", "Z"}, {"countX", 2}, {"columnGap", 30}})["body"].get<std::string>();
+    Do("add_feature", {{"type", "MoldCooling"}, {"body", cavity + ".core"}, {"axis", "Z"}, {"axis2", "X"}, {"count", 2}, {"fitting", "G1/4"}});
+    Do("add_feature", {{"type", "EjectorPins"}, {"body", cavity + ".core"}, {"toolBody", cavity}, {"axis", "Z"}, {"count", 4}, {"diameter", 6}, {"behind", 90}});
+    EXPECT_EQ(Do("list_bodies").size(), 7U) << "the part, two halves and four pins";
+    const auto pins = Do("list_features").back()["id"].get<std::string>();
+    Do("add_feature", {{"type", "MoldBase"}, {"body", cavity + ".core"}, {"toolBody", cavity}, {"reference", pins}, {"axis", "Z"}});
+    EXPECT_EQ(Do("list_bodies").size(), 41U) << "34 parts of the base";
+}
+
 TEST_F(ModelApiTest, Measures) {
     Do("add_feature", {{"type", "Box"}, {"dx", 10}, {"dy", 20}, {"dz", 30}});
     EXPECT_NEAR(Do("measure", {{"item", "body_1"}})["volume"].get<double>(), 6000.0, 1e-6);
@@ -228,6 +248,22 @@ TEST_F(ModelApiTest, APipeConnectsPlacesOnTwoBodies) {
     EXPECT_NEAR(bounds.min.x, 50.0, 1e-3);
     EXPECT_NEAR(bounds.max.x, 300.0, 1e-3);
     EXPECT_NE(Fails("add_feature", {{"type", "Pipe"}, {"faces", {"right", "left"}}}).find("body"), std::string::npos);
+}
+
+TEST_F(ModelApiTest, AHarnessTakesItsPinsAsAList) {
+    Do("add_feature", {{"type", "Sketch"}, {"name", "Way"}, {"plane", "XY"}, {"shapes", {{{"kind", "line"}, {"from", {0, 0}}, {"to", {300, 0}}}}}});
+    const json wires = {{{"from", "J1"}, {"fromPin", "2"}, {"to", "J2"}, {"toPin", "A"}, {"area", 0.75}, {"color", "red"}}};
+    Do("add_feature", {{"type", "Harness"}, {"name", "Cable"}, {"references", {"Way"}},
+                       {"harness", {{"connectors", {{{"name", "J1"}, {"kind", "twoRows"}, {"pins", "1-4"}}, {{"name", "J2"}}}}, {"wires", wires}}}});
+    const auto plan = Do("list_features")[1]["harness"];
+    EXPECT_EQ(plan["connectors"][0]["pins"].size(), 4U);
+    EXPECT_EQ(plan["connectors"][1]["pins"], json({"A"})) << "those that the wires use";
+    EXPECT_EQ(plan["connectors"][1]["end"], 1);
+    EXPECT_EQ(plan["wires"][0]["name"], "W1");
+    EXPECT_EQ(session.ListBodies()[1].name, "J1 Connector 2 x 2, 2.54 mm");
+    EXPECT_NE(Fails("change_feature", {{"feature", "Cable"}, {"harness", {{"connectors", json::array()}, {"wires", wires}}}}).find("no connector J1"), std::string::npos);
+    Do("change_feature", {{"feature", "Cable"}, {"harness", nullptr}});
+    EXPECT_FALSE(Do("list_features")[1].contains("harness"));
 }
 
 TEST_F(ModelApiTest, ACopyThatWasChangedIsTakenOverInOneStep) {

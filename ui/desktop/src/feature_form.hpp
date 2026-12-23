@@ -155,6 +155,13 @@ private:
     void Pipe();
     void Harness();
     void MoldSplit();
+    void MoldCooling();
+    void EjectorPins();
+    void MoldBase();
+    /// Fills in the cavity when `core` is the core of a mold that was made here.
+    void FindOtherHalf(PickField* core, PickField* cavity);
+    /// The way a piece of a mold faces the part, for `axis` and `flipped`. It follows the mold that the piece is from.
+    void FollowMold(PickField* piece, QComboBox* axis, QCheckBox* flipped);
     /// How two components are held together.
     void Hold();
     /// The parts of a rigid group or a contact set.

@@ -105,6 +105,8 @@ public:
     virtual CommandResult RenameGlobalParameter(std::string_view name, std::string_view newName) = 0;
     [[nodiscard]] virtual std::vector<GlobalParameter> ListGlobalParameters() const = 0;
     [[nodiscard]] virtual kernel::Result<double> EvaluateFormula(std::string_view formula) const = 0;
+    /// Places along a sketch curve that is given by an equation.
+    [[nodiscard]] virtual kernel::Result<std::vector<kernel::Vec2>> EvaluateCurve(const CurveEquation& equation) const = 0;
 
     // --- Configurations: several versions of the part ---
     /// The table is up to date: a change to the model also goes into the row of the active configuration.

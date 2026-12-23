@@ -3,12 +3,14 @@
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/heat.hpp"
 #include "spark3d/simulation/results.hpp"
+#include "spark3d/simulation/run_study.hpp"
 #include "spark3d/simulation/study.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QObject>
 #include <QTimer>
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -87,6 +89,10 @@ private:
     void OnCopyStudy();
     void OnDeleteStudy(int id);
     void OnMaterial();
+    void OnPrinting();
+    void OnPrintDirection();
+    void OnReinforce();
+    void OnSaveForSlicer();
     void OnFluid();
     void OnSupport(simulation::SupportKind kind);
     void OnLoad(simulation::LoadKind kind);
@@ -107,6 +113,12 @@ private:
     void Follow(ParameterDialog& panel, std::function<Study()> current);
     void EndPanel();
 
+    /// Everything that solving the study needs. Says why and returns nothing when it cannot be solved.
+    [[nodiscard]] std::optional<simulation::RunRequest> RequestFor(const Study& study);
+    /// Keeps the window busy until the work in another thread is done.
+    void ShowProgress(const QString& title, std::atomic<bool>& cancelled, const std::function<bool()>& isDone,
+                      const std::function<QString()>& text);
+
     /// The study that is shown. Asks for a new one when there is none.
     [[nodiscard]] std::optional<Study> CurrentStudy();
     /// Replaces the study with the same ID, or adds it, as one undo step.
@@ -115,6 +127,13 @@ private:
     void EditItem(int studyId, int itemId);
     void DeleteItem(int studyId, int itemId);
     [[nodiscard]] const Study* Find(int id) const;
+
+    /// What the study is about: a body, or the closed outside of a whole rocket.
+    [[nodiscard]] kernel::Result<kernel::Shape> ShapeOf(const Study& study) const;
+    /// The same question without making the shape.
+    [[nodiscard]] bool HasShape(const Study& study) const;
+    /// The bodies of the rocket that the study is about. Empty for other studies.
+    [[nodiscard]] std::vector<std::string> RocketBodies(const Study& study) const;
     void Changed();
 
     [[nodiscard]] const Solved* CurrentResult() const;
@@ -142,6 +161,12 @@ private:
     simulation::StudyEditor editor_;
     simulation::StudyBook saved_;
     std::map<int, Solved> results_; // By study ID
+    /// The outside of a rocket, for as long as its bodies stay the same.
+    struct Outside {
+        std::vector<std::shared_ptr<const kernel::ShapeImpl>> bodies;
+        kernel::Result<kernel::Shape> shape;
+    };
+    mutable std::map<std::string, Outside> outsides_; // By rocket ID
     bool open_ = false;
     bool updating_ = false;
 
@@ -152,6 +177,8 @@ private:
     QComboBox* flowView_ = nullptr;
     QSlider* cut_ = nullptr;
     QToolButton* materialButton_ = nullptr;
+    QToolButton* printingButton_ = nullptr;
+    std::vector<QToolButton*> printTools_;
     QToolButton* fluidButton_ = nullptr;
     QToolButton* localSize_ = nullptr;
     QToolButton* show_ = nullptr;

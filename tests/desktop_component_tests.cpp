@@ -483,7 +483,7 @@ TEST_F(DesktopComponentTest, TheExplodedViewIsDraggedAndSaved) {
     const QString file = folder.filePath(QStringLiteral("assembly.spark3d"));
     PickFile(file);
     Run("file.save_as");
-    Click(QStringLiteral("explodeButton"));
+    Click(QStringLiteral("presentationExplodeButton")); // The same view, from the other tab
     EXPECT_EQ(status, "The parts are together again.");
     const auto saved = spark3d::document::LoadDocument(file.toStdString());
     ASSERT_TRUE(saved) << saved.error;

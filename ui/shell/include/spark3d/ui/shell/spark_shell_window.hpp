@@ -41,6 +41,9 @@ public:
     /// Offers what a crash left. Call it once the window is on screen.
     void OfferRecovery();
 
+    /// A block for the self test to look at and pick.
+    void AddTestSolid();
+
 public slots:
     /// A file that another app opens with this one. Asks first when changes are not saved.
     void OpenUrl(const QUrl& url);
@@ -49,7 +52,6 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
-    void SeedTestSolid();
     void SyncAllViews();
 
     document::DocumentSession session_;

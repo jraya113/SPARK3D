@@ -3,6 +3,7 @@
 import importlib.util
 import io
 import os
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -69,6 +70,37 @@ class PackageTest(unittest.TestCase):
                 archive.addfile(entry, io.BytesIO(data))
         self.assertEqual([p[1] for p in check.check_package(path)],
                          ["records the user name of its owner", "holds the path of someone's home folder"])
+
+    def test_reads_debian_packages(self):
+        def part(name, files):
+            data = io.BytesIO()
+            with tarfile.open(fileobj=data, mode="w:xz") as archive:
+                for file, text in files.items():
+                    entry = tarfile.TarInfo(file)
+                    entry.uname, entry.size = "root", len(text)
+                    archive.addfile(entry, io.BytesIO(text))
+            data = data.getvalue()
+            header = f"{name:<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(data):<10}`\n".encode()
+            return header + data + b"\n" * (len(data) % 2)
+
+        path = self.folder / "app.deb"
+        control = part("control.tar.xz", {"control": b"Package: app"})
+        path.write_bytes(b"!<arch>\n" + control + part("data.tar.xz", {"bin/a": LINUX_HOME.encode() + b"/x", "b": b"fine"}))
+        self.assertEqual(list(check.check_package(path)),
+                         [("app.deb/bin/a", "holds the path of someone's home folder")])
+        path.write_bytes(b"!<arch>\n" + control)
+        with self.assertRaises(SystemExit):
+            list(check.check_package(path))
+
+    @unittest.skipUnless(shutil.which("7z"), "needs 7-Zip")
+    def test_reads_installers(self):
+        # 7-Zip goes by the content, so any archive will do.
+        path = self.folder / "app-setup.exe"
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("SPARK3D.exe", "fine")
+            archive.writestr("lib/a.dll", LINUX_HOME + "/x.cpp" + " " * 99)
+        self.assertEqual(list(check.check_package(path)),
+                         [("app-setup.exe/lib/a.dll", "holds the path of someone's home folder")])
 
     def test_private_words_are_found_and_not_repeated(self):
         with mock.patch.dict(os.environ, SPARK3D_PRIVATE_WORDS="Ann\n\nSample Street\n"):

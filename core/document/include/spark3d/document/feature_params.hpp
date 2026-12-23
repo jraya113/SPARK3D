@@ -144,6 +144,15 @@ inline constexpr char kNotch[] = "notch"; // Cut off the inner corner, for the w
 
 // Pipes and cable harnesses. `kKind` is the PipeKind of a Pipe, and `kSize` the place in its list.
 inline constexpr char kFlanges[] = "flanges"; // 1 puts flanges on the open ends
+inline constexpr char kPipeEnd[] = "pipeEnd"; // A PipeEnd, when there are no flanges
+inline constexpr char kEndSize[] = "endSize"; // Of the reducers, a place in the list
+inline constexpr char kBranchSize[] = "branchSize"; // 0 is the size of the main pipe, 1 the first in the list
+inline constexpr char kTees[] = "tees";             // 1 puts tees where branches leave
+inline constexpr char kShortElbows[] = "shortElbows";
+/// The level pipes fall this much, in %. `kAxis` points up, and with `kFlipped` everything drains to
+/// the first place, or the start of the main line, instead of the last.
+inline constexpr char kSlope[] = "slope";
+inline constexpr char kSleeves[] = "sleeves"; // 1 crimps sleeves around the ends of a hose. Its `kRadius` is the least
 inline constexpr char kSlack[] = "slack";
 /// Of a route between the places in targetFaceIds, which can lie on different bodies.
 inline constexpr char kRouteStyle[] = "routeStyle";   // A generators::RouteStyle
@@ -185,6 +194,18 @@ inline constexpr char kRunnerDiameter[] = "runnerDiameter"; // Of the runner alo
 inline constexpr char kGateDiameter[] = "gateDiameter";
 inline constexpr char kGateLength[] = "gateLength";
 inline constexpr char kNozzle[] = "nozzle";
+/// Several cavities: `kCountX` columns and `kCountY` rows of parts.
+inline constexpr char kColumnGap[] = "columnGap";
+inline constexpr char kRowGap[] = "rowGap";
+inline constexpr char kTurned[] = "turned"; // 1 turns every second column around
+/// Bores for cooling. `kAxis` is the way the mold opens, and with `kFlipped` the part lies on its
+/// lower side. `kAxis2` is the way of the bores.
+inline constexpr char kWall[] = "wall";       // Steel between a bore and the part
+inline constexpr char kFitting[] = "fitting"; // A CoolingFitting
+/// Ejector pins. `kAxis` is the way the mold opens, and with `kFlipped` the cavity half opens downwards.
+inline constexpr char kBehind[] = "behind"; // How far they stand out behind the core
+inline constexpr char kGuide[] = "guide";   // Length of the close fit
+inline constexpr char kClearance[] = "clearance";
 inline constexpr char kAsBuilt[] = "asBuilt";   // 1 joins the parts where they are. Only toolBody has a face
 inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
 inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
@@ -216,6 +237,15 @@ inline constexpr char kMotorTubes[] = "motorTubes"; // Equal tubes side by side,
 inline constexpr char kOverhang[] = "overhang"; // How far the motor sticks out of its mount
 inline constexpr char kCanopy[] = "canopy"; // Diameter of an open parachute
 inline constexpr char kDragCoefficient[] = "dragCoefficient";
+
+// Mold bases. A width of 0 takes the smallest common size that fits.
+inline constexpr char kClampPlate[] = "clampPlate";
+inline constexpr char kSupportPlate[] = "supportPlate";
+inline constexpr char kRetainerPlate[] = "retainerPlate";
+inline constexpr char kEjectorPlate[] = "ejectorPlate";
+inline constexpr char kStroke[] = "stroke";
+inline constexpr char kLocatingRing[] = "locatingRing";
+
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.

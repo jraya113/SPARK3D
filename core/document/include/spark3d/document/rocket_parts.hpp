@@ -39,6 +39,10 @@ struct Rocket {
 /// the part that they join. A nose cone that names a body tube starts side boosters instead. Features that take no part in the model now are left out.
 [[nodiscard]] std::vector<Rocket> RocketsOf(const std::vector<FeatureNode>& features);
 
+/// The space that a rocket takes up in the air, as one solid in the model: its closed outside with the
+/// fins and everything beside it. The tubes are filled, and launch lugs are left out.
+[[nodiscard]] kernel::Result<kernel::Shape> OutsideOf(const Rocket& rocket);
+
 [[nodiscard]] bool IsRocketPart(FeatureType type);
 
 /// What keeps a rocket part from joining the parts before it, in plain words. Empty when it fits.

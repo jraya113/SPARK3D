@@ -93,18 +93,18 @@ MassProperties AroundRocket(const SideGroup& side, const MassProperties& one) {
 
 MassProperties SideMass(const SideGroup& side) { return AroundRocket(side, EmptyMass(side.design)); }
 
-MassProperties StageMass(const RocketDesign& design, int stage) {
-    MassProperties total;
+std::vector<PlacedMass> PartsOf(const RocketDesign& design, int stage) {
+    std::vector<PlacedMass> parts;
     double start = 0.0;
     for (const BodySection& s : design.body) {
         if (s.stage == stage) {
-            total.Add(SectionMass(s, start));
+            parts.push_back({start, start + s.length, SectionMass(s, start)});
         }
         start += s.length;
     }
     for (const FinSet& f : design.fins) {
         if (f.stage == stage) {
-            total.Add(FinSetMass(design, f));
+            parts.push_back({f.position, f.position + f.RootChord(), FinSetMass(design, f)});
         }
     }
     for (const LaunchLug& l : design.lugs) {
@@ -117,17 +117,26 @@ MassProperties StageMass(const RocketDesign& design, int stage) {
         const double offset = design.RadiusAt(l.position) + l.outerRadius;
         lug.rollInertia += lug.mass * offset * offset;
         lug.pitchInertia += lug.mass * offset * offset / 2.0;
-        total.Add(lug);
+        parts.push_back({l.position, l.position + l.length, lug});
     }
     for (const MassItem& m : design.masses) {
         if (m.stage == stage) {
-            total.Add(CylinderMass(m.mass, m.position, m.length, m.radius, m.innerRadius));
+            parts.push_back({m.position, m.position + m.length,
+                             CylinderMass(m.mass, m.position, m.length, m.radius, m.innerRadius)});
         }
     }
     for (const SideGroup& s : design.sides) {
         if (s.stage == stage && !s.dropsOff) {
-            total.Add(SideMass(s));
+            parts.push_back({s.position, s.position + s.design.BodyLength(), SideMass(s)});
         }
+    }
+    return parts;
+}
+
+MassProperties StageMass(const RocketDesign& design, int stage) {
+    MassProperties total;
+    for (const PlacedMass& part : PartsOf(design, stage)) {
+        total.Add(part.mass);
     }
     return total;
 }

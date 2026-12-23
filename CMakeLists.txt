@@ -74,6 +74,9 @@ if(NOT SPARK3D_MOBILE)
         find_package(boost_nowide CONFIG ${_spark3d_find_mode})
     endif()
     find_package(OpenXLSX CONFIG ${_spark3d_find_mode})
+    # For the PDM server. Qt uses both of them too.
+    find_package(OpenSSL ${_spark3d_find_mode} COMPONENTS Crypto)
+    find_package(SQLite3 ${_spark3d_find_mode})
 endif()
 # Makes photorealistic pictures faster. Without it, the renderer uses its own code.
 if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -317,6 +320,7 @@ endif()
 if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND AND Qt6_FOUND)
     add_library(spark3d_ui_registry STATIC
         ui/shell/include/spark3d/ui/shell/command_registry.hpp
+        ui/shell/include/spark3d/ui/shell/startup_options.hpp
         ui/shell/include/spark3d/ui/shell/workspace_host.hpp
         ui/shell/src/command_registry.cpp
     )
@@ -354,7 +358,7 @@ if(SPARK3D_REQUIRE_DEPS AND NOT SPARK3D_MOBILE)
         postproc automation mcp voice
     )
     if(SPARK3D_BUILD_UI)
-        list(APPEND _spark3d_expected scripting ai cloud viewport ui_registry ui_desktop ui_tablet)
+        list(APPEND _spark3d_expected scripting ai cloud pdm motors viewport ui_registry ui_desktop ui_tablet)
     endif()
     set(_spark3d_missing "")
     foreach(_component IN LISTS _spark3d_expected)
@@ -384,6 +388,7 @@ message(STATUS "  Gmsh                  : ${gmsh_FOUND}")
 if(NOT ANDROID)
     message(STATUS "  lib3mf                : ${lib3mf_FOUND}")
     message(STATUS "  OpenXLSX              : ${OpenXLSX_FOUND}")
+    message(STATUS "  OpenSSL / SQLite      : ${OpenSSL_FOUND} / ${SQLite3_FOUND}")
     message(STATUS "  JSBSim                : ${JSBSim_FOUND}")
     message(STATUS "  flow5                 : ${flow5_FOUND}")
     message(STATUS "  Embree                : ${embree_FOUND}")

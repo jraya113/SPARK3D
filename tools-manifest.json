@@ -123,6 +123,24 @@
         }
       }
     },
+    "nsis": {
+      "version": "3.13",
+      "description": "NSIS, which makes the Windows installer. A small part of it is in the installer, not in the app",
+      "homepage": "https://nsis.sourceforge.io/",
+      "license": "Zlib",
+      "platforms": {
+        "windows-x64": {
+          "url": "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip",
+          "archiveName": "nsis-3.13.zip",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8"
+          },
+          "expectedSubdir": "nsis/3.13",
+          "verifyFile": "nsis-3.13/makensis.exe"
+        }
+      }
+    },
     "mesa": {
       "version": "26.2.4",
       "upstreamTag": "26.2.4",
@@ -202,6 +220,63 @@
           "sizeBytes": 72753449,
           "expectedSubdir": "renode/1.17.1",
           "verifyFile": "renode_1.17.1-portable/renode"
+        }
+      }
+    },
+    "rp2040js": {
+      "version": "1.4.4",
+      "description": "rp2040js, which simulates the chip of the Raspberry Pi Pico in circuit simulations. Shipped with the app and run by Node.js, which the user installs",
+      "homepage": "https://github.com/wokwi/rp2040js",
+      "license": "MIT",
+      "platforms": {
+        "any": {
+          "url": "https://registry.npmjs.org/rp2040js/-/rp2040js-1.4.4.tgz",
+          "archiveName": "rp2040js-1.4.4.tgz",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "da6786cb2e84a9e8006d611d048f77dc0212b40807e62b5b2f2a861aa2f64b3f"
+          },
+          "sizeBytes": 115486,
+          "expectedSubdir": "rp2040js/1.4.4",
+          "verifyFile": "package/dist/esm/index.js"
+        }
+      }
+    },
+    "esp32sim": {
+      "version": "0.4.0-5f5bc34",
+      "description": "esp32sim, which simulates the ESP32, ESP32-S3, ESP32-C3 and ESP32-C6 in circuit simulations. Source, built into the library spark3d-esp32 with Rust",
+      "homepage": "https://github.com/mikroverk/esp32sim",
+      "license": "MIT",
+      "platforms": {
+        "any": {
+          "url": "https://codeload.github.com/mikroverk/esp32sim/tar.gz/5f5bc3414096baccdae23b1a2337aec0b02520e3",
+          "archiveName": "esp32sim-5f5bc34.tar.gz",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "a0c31e042c26429f67460c119c87506fbad047171eb131a17318202cb80cefae"
+          },
+          "sizeBytes": 30618579,
+          "expectedSubdir": "esp32sim/0.4.0-5f5bc34",
+          "verifyFile": "esp32sim-5f5bc3414096baccdae23b1a2337aec0b02520e3/esp-soc/Cargo.toml"
+        }
+      }
+    },
+    "esp-rom-elfs": {
+      "version": "20241011",
+      "description": "The fixed start programs of the ESP32 chips, which esp32sim needs. Shipped with the app",
+      "homepage": "https://github.com/espressif/esp-rom-elfs",
+      "license": "Apache-2.0",
+      "platforms": {
+        "any": {
+          "url": "https://github.com/espressif/esp-rom-elfs/releases/download/20241011/esp-rom-elfs-20241011.tar.gz",
+          "archiveName": "esp-rom-elfs-20241011.tar.gz",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "921f000164a421c7628fbfee55b173384aafaa51883adc65cd27bf9b0af9e9a9"
+          },
+          "sizeBytes": 3540038,
+          "expectedSubdir": "esp-rom-elfs/20241011",
+          "verifyFile": "esp32_rev300_rom.elf"
         }
       }
     },

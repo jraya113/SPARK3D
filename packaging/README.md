@@ -1,0 +1,17 @@
+# Installers
+
+`scripts/make_installer.py` turns the folder that `cmake --install` fills into an installer. GitHub does this for every version, and also installs, starts and removes the app each time.
+
+| System | Installer | Made with | Where it puts the app |
+| --- | --- | --- | --- |
+| Windows | `SPARK3D-<version>-windows-x64-setup.exe` | NSIS, pinned in `tools-manifest.json` | `%LOCALAPPDATA%\Programs\SPARK3D`, for the current user, without administrator rights |
+| Linux | `SPARK3D-<version>-linux-x64.deb` | `dpkg-deb` | `/opt/spark3d`, for everyone |
+
+- `windows/setup.nsi` is the Windows installer and `windows/SPARK3D.rc.in` gives the program its icon.
+- `linux` holds the menu entry and the file type for Linux.
+- `release-notes.md` is the text of every GitHub release. The release workflow fills in the version and the commit.
+- `scripts/make_logo.py` draws the logo, the app icons and the side picture as SVG files. Change the script, not the files, and then make the pictures below again.
+- `app-icon.ico` is made from `app-icon-small.svg` in the sizes 16, 20, 24, 32, 40 and 48, and from `app-icon.svg` in 64, 128 and 256. The iPad's `icon-1024.png` is made from `ios/app-icon.svg`, Android's `ic_launcher_foreground.png` (432 pixels) from `android-icon.svg`, and `windows/setup-side.bmp` from `windows/setup-side.svg` with 256 colors.
+- `scripts/test_installer.ps1` tests the Windows installer. It installs into the account that runs it, so use a test computer.
+
+Microsoft's Visual C++ runtime is not in the Windows installer, because the GPL may not allow shipping it with the program. The installer downloads it from Microsoft when it is missing.

@@ -6,7 +6,12 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QRadioButton>
 #include <QToolButton>
+#include <QVBoxLayout>
 
 namespace spark3d::ui::desktop {
 
@@ -14,7 +19,7 @@ using document::LengthUnit;
 
 namespace {
 
-constexpr auto kInchesSetting = "newDocumentsInInches";
+constexpr auto kInchesSetting = "newDocumentsInInches"; // Also what was chosen last
 
 } // namespace
 
@@ -40,12 +45,38 @@ void DesktopWorkspace::OnDocumentUnits() {
     }
 }
 
+bool DesktopWorkspace::AskForUnit(const QString& title) {
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("newDocumentDialog"));
+    dialog.setWindowTitle(title);
+    auto* layout = new QVBoxLayout(&dialog);
+    layout->addWidget(new QLabel(tr("Dimensions:"), &dialog));
+    auto* metric = new QRadioButton(tr("Metric (millimeters)"), &dialog);
+    metric->setObjectName(QStringLiteral("metric"));
+    auto* inch = new QRadioButton(tr("Inch"), &dialog);
+    inch->setObjectName(QStringLiteral("inch"));
+    const bool wasInch = Settings().value(QLatin1String(kInchesSetting), false).toBool();
+    (wasInch ? inch : metric)->setChecked(true);
+    layout->addWidget(metric);
+    layout->addWidget(inch);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    if (dialog.exec() != QDialog::Accepted) {
+        return false;
+    }
+    Settings().setValue(QLatin1String(kInchesSetting), inch->isChecked());
+    return true;
+}
+
 void DesktopWorkspace::UseUnitOfNewDocuments() {
-    if (!Settings().value(QLatin1String(kInchesSetting), false).toBool() || !session_.ListFeatures().empty()) {
+    const auto unit = Settings().value(QLatin1String(kInchesSetting), false).toBool() ? LengthUnit::Inch : LengthUnit::Millimeter;
+    if (unit == Unit() || !session_.ListFeatures().empty()) {
         return;
     }
     auto state = session_.ExportState();
-    document::SetUnit(state, LengthUnit::Inch); // Not a step that Undo takes back
+    document::SetUnit(state, unit); // Not a step that Undo takes back
     static_cast<void>(session_.LoadState(state));
 }
 

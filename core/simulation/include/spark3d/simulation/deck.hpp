@@ -2,9 +2,11 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/meshing/volume_mesh.hpp"
+#include "spark3d/simulation/print_mesh.hpp"
 #include "spark3d/simulation/study.hpp"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +39,7 @@ struct Deck {
     kernel::Vec3 totalForce; // N, of all loads
     double totalHeat = 0.0;  // W, of all heat flows and sources
     double massKg = 0.0;
+    std::optional<PrintMesh> printed; // The elements that the input has, when the body is printed
 };
 
 /// Writes the CalculiX input for a study. Units inside: mm, N, MPa, t, s and mW.
