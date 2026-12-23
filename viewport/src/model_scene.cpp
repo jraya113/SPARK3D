@@ -1224,6 +1224,10 @@ void ModelScene::SetDatumsVisible(bool on) {
     impl_->ShowDatumLayer();
 }
 
+bool ModelScene::DatumsVisible() const noexcept {
+    return impl_->datumsVisible;
+}
+
 void ModelScene::SelectDatum(const std::string& id) {
     impl_->datums->Select(id);
 }

@@ -329,8 +329,14 @@ void ViewportWidget::SetChoosingPlane(bool on) {
 }
 
 void ViewportWidget::SetDatumsVisible(bool on) {
-    impl_->scene->SetDatumsVisible(on);
-    RefreshView();
+    if (on != DatumsVisible()) {
+        impl_->scene->SetDatumsVisible(on);
+        RefreshView();
+    }
+}
+
+bool ViewportWidget::DatumsVisible() const noexcept {
+    return impl_->scene->DatumsVisible();
 }
 
 void ViewportWidget::SelectDatum(const std::string& id) {
