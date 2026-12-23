@@ -140,4 +140,19 @@ TEST(FacePatternTest, RefusesWhatCannotWork) {
     EXPECT_FALSE(PlanFacePattern(plate, top, s));
 }
 
+TEST(FacePatternTest, SpacingsBeyondCountingAreRefused) {
+    const auto plate = KernelAdapter::MakeBox(40.0, 40.0, 6.0).value;
+    const int top = FaceLooking(plate, 0, 0, 1);
+    for (const auto layout : {PatternLayout::Rectangular, PatternLayout::Triangular, PatternLayout::Honeycomb, PatternLayout::Rings}) {
+        SCOPED_TRACE(static_cast<int>(layout));
+        for (const double spacing : {1.0e-5, 1.0e-12, 1.0e-300}) {
+            FacePattern s;
+            s.layout = layout;
+            s.spacing = spacing;
+            s.rowSpacing = 5.0;
+            EXPECT_NE(PlanFacePattern(plate, top, s).error.find("larger spacing"), std::string::npos) << spacing;
+        }
+    }
+}
+
 } // namespace

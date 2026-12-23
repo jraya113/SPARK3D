@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
 #include <string>
 
 namespace {
@@ -162,6 +163,27 @@ TEST_F(LatticeTest, StaysAClosedMeshForOtherCommands) {
         const auto check = CheckMesh(spark3d::kernel::JoinCorners(made.value));
         EXPECT_TRUE(check.Closed()) << cell << " has " << check.badEdges << " bad edges and " << check.openings << " openings";
     }
+}
+
+TEST_F(LatticeTest, NumbersBeyondAllMeasureAreRefused) {
+    for (const double huge : {1.0e200, 1.0e308, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        SCOPED_TRACE(huge);
+        for (int cell = 0; cell < kLatticeCells; ++cell) {
+            Lattice s;
+            s.cell = static_cast<LatticeCell>(cell);
+            s.size = {huge, huge, 10.0};
+            EXPECT_FALSE(FillWithLattice(Cube(20.0), s));
+        }
+        Lattice moved;
+        moved.shift.x = huge;
+        EXPECT_FALSE(FillWithLattice(Cube(20.0), moved));
+        Lattice turned;
+        turned.turnDeg.z = huge;
+        EXPECT_FALSE(FillWithLattice(Cube(20.0), turned));
+    }
+    Lattice tiny;
+    tiny.size = {1.0e-200, 1.0e-200, 1.0e-200};
+    EXPECT_FALSE(FillWithLattice(Cube(20.0), tiny));
 }
 
 } // namespace

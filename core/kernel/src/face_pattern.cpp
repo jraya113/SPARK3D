@@ -155,10 +155,11 @@ std::vector<Vec2> Places(const FacePattern& s, double reach, double around) {
         return around > 0.0 && std::abs(std::remainder(s.turnDeg, 180.0)) < 1.0e-6 ? around / std::max(1.0, std::round(around / period)) : period;
     };
     const auto grid = [&](double du, double dv, const std::vector<Vec2>& cell) {
-        const int across = static_cast<int>(reach / du) + 2, up = static_cast<int>(reach / dv) + 2;
-        if (4.0 * across * up * static_cast<double>(cell.size()) > 40.0 * kMostPatternSpots) {
+        // As numbers that cannot overflow first
+        if (!(4.0 * (reach / du + 2.0) * (reach / dv + 2.0) * static_cast<double>(cell.size()) <= 40.0 * kMostPatternSpots)) {
             return;
         }
+        const int across = static_cast<int>(reach / du) + 2, up = static_cast<int>(reach / dv) + 2;
         for (int j = -up; j <= up; ++j) {
             for (const auto& c : cell) {
                 for (int i = -across; i <= across; ++i) {
@@ -181,7 +182,11 @@ std::vector<Vec2> Places(const FacePattern& s, double reach, double around) {
         }
         for (int k = 1; k * rowStep <= reach && out.size() < 40u * kMostPatternSpots; ++k) {
             const double radius = k * rowStep;
-            const int count = rings ? std::max(3, static_cast<int>(2.0 * kPi * radius / s.spacing + 1.0e-6)) : s.spokes;
+            const double inRing = 2.0 * kPi * radius / s.spacing + 1.0e-6;
+            if (rings && !(inRing <= 40.0 * kMostPatternSpots)) {
+                return {};
+            }
+            const int count = rings ? std::max(3, static_cast<int>(inRing)) : s.spokes;
             for (int i = 0; i < count; ++i) {
                 const double angle = 2.0 * kPi * i / count;
                 out.push_back({radius * std::cos(angle), radius * std::sin(angle)});

@@ -1079,8 +1079,12 @@ Result<Shape> ConnectFaces(const std::vector<FaceToConnect>& faces, const std::v
     if (faces.size() < 2) {
         return Out::Failure("Select two or more faces");
     }
-    if (spec.clearance < 0.0) {
-        return Out::Failure("Enter a distance of 0 or more");
+    constexpr std::size_t kMostFaces = 100; // Each one takes some MB while the ways are looked for.
+    if (faces.size() > kMostFaces) {
+        return Out::Failure("Select at most " + std::to_string(kMostFaces) + " faces");
+    }
+    if (!(spec.clearance >= 0.0 && spec.clearance <= 1.0e6)) {
+        return Out::Failure("Enter a distance from 0 to 1000 m");
     }
     // The first proportions look best. The others serve when these give no sound solid.
     constexpr std::size_t kVariants = 4;

@@ -37,9 +37,13 @@ constexpr double kCrumb = 0.02;
 
 std::string ProblemOf(const Lattice& s, double bodySize) {
     const auto isShare = [](double v) { return v >= 0.02 && v <= 0.95; };
-    const double smallest = std::min({s.size.x, s.size.y, s.size.z});
-    if (!(smallest > 0.0)) {
-        return "Enter a size of the cells above 0";
+    const auto isSize = [](double v) { return v > 0.0 && v <= 1.0e6; };
+    if (!isSize(s.size.x) || !isSize(s.size.y) || !isSize(s.size.z)) {
+        return "Enter a size of the cells above 0 and up to 1000 m";
+    }
+    const auto isPlace = [](const Vec3& v) { return Length(v) <= 1.0e9; }; // Not for numbers that are infinite
+    if (!isPlace(s.shift) || !isPlace(s.turnDeg)) {
+        return "Enter smaller numbers to move or turn the cells";
     }
     if (!isShare(s.solidity) || (s.spread != LatticeSpread::Even && !isShare(s.endSolidity))) {
         return "Enter a share of material from 2 to 95 %";
@@ -118,7 +122,7 @@ Out FillWithLattice(const Triangles& mesh, const Lattice& s, const LatticeFaces&
     const Vec3 low = Vec3{box.min.x, box.min.y, box.min.z} - around, high = Vec3{box.max.x, box.max.y, box.max.z} + around;
     const Vec3 size = high - low;
     // Manifold's grid has two points in each cube of this length.
-    if (2.0 * size.x * size.y * size.z / (length * length * length) > kMaxPoints) {
+    if (!(2.0 * size.x * size.y * size.z / (length * length * length) <= kMaxPoints)) {
         return Out::Failure("The cells are too small for this body. Enter larger cells, more material or a coarser surface");
     }
 

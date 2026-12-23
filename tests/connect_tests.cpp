@@ -256,4 +256,15 @@ TEST(ConnectFacesTest, SaysWhenThereIsNoWay) {
     EXPECT_NE(connect::ConnectFaces(faces, {cap}, {}).error.find("no room"), std::string::npos);
 }
 
+TEST(ConnectFacesTest, RefusesTooManyFacesAndEndlessDistances) {
+    const auto first = FaceLooking(Box(10.0, 10.0, 10.0, {0, 0, 0}), {1, 0, 0});
+    const auto second = FaceLooking(Box(10.0, 10.0, 10.0, {50, 0, 0}), {-1, 0, 0});
+    std::vector<FaceToConnect> many(5000, first);
+    many.push_back(second);
+    EXPECT_NE(connect::ConnectFaces(many, {}, {}).error.find("at most"), std::string::npos);
+    ConnectSpec spec;
+    spec.clearance = 1.0e308;
+    EXPECT_FALSE(connect::ConnectFaces({first, second}, {}, spec));
+}
+
 } // namespace
