@@ -70,7 +70,8 @@ void FeatureForm::Lattice() {
     auto* turn = Angle(param::kTurnDeg, "turn", Tr("Turn by:"), 0.0);
     auto* detail = Number(param::kDetail, "detail", Tr("Detail:"), Unit::Ratio, 0.5, 0.0, 1.0);
     detail->setToolTip(Tr("From 0 for a rough mesh to 1 for a fine one, which takes longer"));
-    // A rough mesh is there at once.
+    // A rough mesh is there soon.
+    slowPreviewMs_ = 8000;
     forPreview_ = [](FeatureNode& f) { f.parameters[param::kDetail] = -1.0; };
     auto* note = panel_.AddNote(QStringLiteral("thickness"));
 
@@ -206,6 +207,7 @@ void FeatureForm::FacePattern() {
 
 void FeatureForm::ConnectFaces() {
     using Style = connect::ConnectStyle;
+    slowPreviewMs_ = 20000; // The previews are there to be compared, so they are worth the wait.
     panel_.FitWidth();
     PickField ends;
     ends.request = Tr("Select two or more faces, flat ones or the outside of round parts");

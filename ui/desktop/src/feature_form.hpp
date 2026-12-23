@@ -389,6 +389,7 @@ private:
     PickField before_; // The same, to select it again when the panel closes
     QTimer timer_;
     int previewMs_ = 0; // How long the last preview took
+    int slowPreviewMs_ = 3000; // After a slower one, the result only comes when the user presses OK
     std::function<void(document::FeatureNode&)> forPreview_; // Makes the preview faster than the result
     bool fresh_ = false; // `problem_` belongs to the current inputs
     QString problem_;

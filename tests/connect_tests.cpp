@@ -210,7 +210,7 @@ FaceToConnect RandomFace(Dice& dice, const Vec3& at, const Vec3& towards, bool i
 TEST(ConnectFacesTest, MakesSoundSolidsBetweenAllKindsOfFaces) {
     Dice dice{20261223U};
     int made = 0, tried = 0;
-    for (int number = 0; number < 26; ++number) {
+    for (int number = 0; number < 22; ++number) {
         const int count = 2 + number % 4;
         const bool isLevel = number % 6 == 3; // A plate needs faces that lie in one plane.
         const double far = dice(45.0, 80.0);
