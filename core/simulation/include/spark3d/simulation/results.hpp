@@ -60,6 +60,25 @@ inline constexpr double kMaxSafety = 15.0;
 /// In UTF-8. Empty for the safety factor. The displacements of vibration and buckling have no unit.
 [[nodiscard]] const char* UnitOf(Quantity quantity);
 
+/// The nodes, elements and faces of the mesh that belong to one body of the study.
+struct MeshPart {
+    struct Range {
+        std::size_t begin = 0;
+        std::size_t end = 0; // One past the last
+    };
+    std::string bodyId;
+    Range nodes;
+    Range elements;
+    Range faces;
+};
+
+/// The force that passes from one part to another where they touch.
+struct ContactForce {
+    std::array<std::string, 2> bodyIds;
+    ContactKind kind = ContactKind::Glued;
+    kernel::Vec3 force; // N, with which the second one pushes or pulls the first one
+};
+
 struct Reaction {
     int supportId = 0;
     kernel::Vec3 force; // N, with which the support holds the part
@@ -83,6 +102,8 @@ struct StudyResult {
     meshing::VolumeMesh mesh;
     std::vector<ResultStep> steps;
     std::vector<Reaction> reactions;
+    std::vector<MeshPart> parts;        // More than one only in a study of several parts, in the order of BodiesOf
+    std::vector<ContactForce> contacts; // Of the parts that touch, in a stress study
     std::vector<SpotTemperature> spots; // In the order of the loads
     std::vector<InfillLoad> infill;     // Of a printed part with infill, in a stress study
     kernel::Vec3 appliedForce;

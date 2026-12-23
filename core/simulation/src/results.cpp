@@ -195,7 +195,11 @@ std::vector<Quantity> QuantitiesOf(const StudyResult& result, std::size_t step) 
     const auto& s = result.steps[step];
     if (!s.stress.empty()) {
         out.push_back(Quantity::VonMises);
-        if (result.study.material.yieldMPa > 0.0) {
+        bool known = result.study.material.yieldMPa > 0.0;
+        for (std::size_t part = 1; part < result.parts.size(); ++part) {
+            known = known || MaterialOf(result.study, part).yieldMPa > 0.0;
+        }
+        if (known) {
             out.push_back(Quantity::Safety);
             if (!s.layerUse.empty()) {
                 out.push_back(Quantity::LayerLoad);
@@ -245,9 +249,14 @@ std::vector<double> ValuesOf(const StudyResult& result, std::size_t step, Quanti
             }
             break;
         }
-        collect(s.stress, [yield = result.study.material.yieldMPa](const Stress& v) {
-            return std::min(kMaxSafety, yield / std::max(VonMises(v), 1.0e-30));
-        });
+        for (std::size_t n = 0, part = 0; n < s.stress.size(); ++n) {
+            while (part + 1 < result.parts.size() && n >= result.parts[part].nodes.end) {
+                ++part;
+            }
+            // A part of unknown strength does not say anything about the safety.
+            const double yield = part == 0 ? result.study.material.yieldMPa : MaterialOf(result.study, part).yieldMPa;
+            out.push_back(yield > 0.0 ? std::min(kMaxSafety, yield / std::max(VonMises(s.stress[n]), 1.0e-30)) : kMaxSafety);
+        }
         break;
     case Quantity::Displacement: collect(s.displacement, Length); break;
     case Quantity::DisplacementX: collect(s.displacement, [](const Vec3& v) { return v.x; }); break;

@@ -29,6 +29,8 @@ target_compile_features(spark3d_simulation PUBLIC cxx_std_20)
 # Solving them, where Gmsh and the solvers can run.
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
     add_library(spark3d_simulation_run STATIC
+        src/contact_search.cpp
+        src/contact_search.hpp
         src/deck.cpp
         src/flow_case.cpp
         src/flow_mesh.cpp

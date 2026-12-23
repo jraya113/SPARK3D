@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace spark3d::simulation {
 
@@ -18,7 +19,8 @@ enum class RunStage { Meshing, Solving, Reading };
 struct RunRequest {
     Study study;
     kernel::Shape shape;
-    std::map<std::string, int> faceIndices;  // By face ID
+    std::map<std::string, int> faceIndices;  // By FaceKey, in the body that the face belongs to
+    std::vector<kernel::Shape> others;       // The shapes of Study::others
     std::filesystem::path solver;            // Empty looks beside the application and on PATH
     std::function<void(RunStage)> onStage;   // Called from the thread of the run
     std::function<void(int done, int most)> onIteration; // The same, in a flow study

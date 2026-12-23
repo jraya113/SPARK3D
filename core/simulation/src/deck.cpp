@@ -1,5 +1,6 @@
 #include "spark3d/simulation/deck.hpp"
 
+#include "contact_search.hpp"
 #include "integrate.hpp"
 #include "vec.hpp"
 
@@ -10,6 +11,7 @@
 #include <map>
 #include <numeric>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <utility>
 
@@ -23,28 +25,105 @@ constexpr double kTonPerMm3 = 1.0e-12; // From kg/m3
 constexpr double kMmPerM = 1000.0;
 constexpr double kMilliwatt = 1000.0;  // From W
 constexpr int kTemperatureDof = 11;
+constexpr double kWeakSpring = 1.0e-8;     // Compared with the stiffness of the part
+constexpr double kContactStiffness = 20.0; // Of the surfaces that press on each other, compared with one element
+constexpr double kPullBeforeOpening = 1.0e-7; // Smooths the moment at which a contact opens, compared with Young's modulus
+constexpr double kStickStiffness = 0.1;    // Against sliding before friction gives way, compared with that
 constexpr int kLevels = 10; // Of tetrahedra that lie in the solid walls in part
 
 /// The directions in which a node cannot move freely, at right angles to each other.
 struct Hold {
     std::vector<Vec3> directions;
     std::vector<double> distances;
+    std::vector<std::vector<Deck::Term>> follows; // What is added to the distance: the movement of other nodes
 
-    void Add(const Vec3& along, double distance) {
+    /// False when it is held in this direction already, for example by the next face of a smooth surface.
+    bool Add(const Vec3& along, double distance, std::vector<Deck::Term> terms = {}) {
         Vec3 d = Unit(along);
         for (std::size_t i = 0; i < directions.size(); ++i) {
             const double shared = Dot(d, directions[i]);
             d = Minus(d, Times(directions[i], shared));
             distance -= shared * distances[i];
+            AddTerms(terms, follows[i], -shared);
         }
         const double left = Length(d);
         if (left < 0.05) {
-            return; // Held in this direction already, for example by the next face of a smooth surface.
+            return false;
+        }
+        for (auto& term : terms) {
+            term.factor /= left;
         }
         directions.push_back(Times(d, 1.0 / left));
         distances.push_back(distance / left);
+        follows.push_back(std::move(terms));
+        return true;
+    }
+
+    static void AddTerms(std::vector<Deck::Term>& to, const std::vector<Deck::Term>& from, double factor) {
+        if (factor == 0.0) {
+            return;
+        }
+        for (const auto& term : from) {
+            const auto it = std::find_if(to.begin(), to.end(), [&](const Deck::Term& t) { return t.node == term.node && t.axis == term.axis; });
+            if (it == to.end()) {
+                to.push_back({term.node, term.axis, factor * term.factor});
+            } else {
+                it->factor += factor * term.factor;
+            }
+        }
     }
 };
+
+/// Finds a direction in which a matrix without negative eigenvalues is zero, or nothing.
+std::vector<double> FreeDirection(std::vector<std::vector<double>> a) {
+    const std::size_t n = a.size();
+    std::vector<double> first(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        first[i] = a[i][i];
+    }
+    std::vector<std::size_t> order; // The rows that have been taken away
+    std::vector<bool> done(n, false);
+    while (order.size() < n) {
+        std::size_t best = n;
+        double most = 1.0e-8;
+        for (std::size_t i = 0; i < n; ++i) {
+            const double share = first[i] > 0.0 ? a[i][i] / first[i] : 0.0;
+            if (!done[i] && share > most) {
+                most = share;
+                best = i;
+            }
+        }
+        if (best == n) {
+            break;
+        }
+        done[best] = true;
+        order.push_back(best);
+        for (std::size_t i = 0; i < n; ++i) {
+            if (!done[i] && a[i][best] != 0.0) {
+                const double factor = a[i][best] / a[best][best];
+                for (std::size_t k = 0; k < n; ++k) {
+                    if (!done[k]) {
+                        a[i][k] -= factor * a[best][k];
+                    }
+                }
+            }
+        }
+    }
+    const auto open = std::find(done.begin(), done.end(), false);
+    if (open == done.end()) {
+        return {};
+    }
+    std::vector<double> x(n, 0.0);
+    x[static_cast<std::size_t>(open - done.begin())] = 1.0;
+    for (auto it = order.rbegin(); it != order.rend(); ++it) {
+        double sum = 0.0;
+        for (std::size_t k = 0; k < n; ++k) {
+            sum += k == *it ? 0.0 : a[*it][k] * x[k];
+        }
+        x[*it] = -sum / a[*it][*it];
+    }
+    return x;
+}
 
 Vec3 DirectionOf(const Load& load, const FaceFrame& frame) {
     return Unit(load.along == LoadDirection::Vector ? load.direction : frame.axis);
@@ -150,14 +229,105 @@ std::string FreeMovement(const VolumeMesh& mesh, const std::vector<PrintMesh::We
     return {};
 }
 
+/// The same for several parts, where parts that touch count as fixed to each other. A part that is
+/// left free to slide or lift off must still be stopped by something.
+std::string FreeMovement(const VolumeMesh& mesh, const std::map<int, Hold>& holds, const std::vector<TouchingParts>& touching,
+                         const std::vector<MeshPart>& parts) {
+    int count = 0;
+    const auto pieceOf = PiecesOf(mesh, {}, count);
+    const auto pieces = static_cast<std::size_t>(count);
+    std::vector<Vec3> centers(pieces);
+    std::vector<double> nodes(pieces, 0.0);
+    std::vector<double> reaches(pieces, 0.0);
+    std::vector<std::string> names(pieces);
+    const auto piece = [&pieceOf](std::size_t node) { return static_cast<std::size_t>(pieceOf[node]); };
+    for (const auto& part : parts) {
+        for (std::size_t n = part.nodes.begin; n < part.nodes.end; ++n) {
+            centers[piece(n)] = Plus(centers[piece(n)], mesh.nodes[n]);
+            nodes[piece(n)] += 1.0;
+            names[piece(n)] = part.bodyId;
+        }
+    }
+    for (std::size_t p = 0; p < pieces; ++p) {
+        centers[p] = Times(centers[p], 1.0 / nodes[p]);
+    }
+    for (std::size_t n = 0; n < mesh.nodes.size(); ++n) {
+        reaches[piece(n)] = std::max(reaches[piece(n)], Length(Minus(mesh.nodes[n], centers[piece(n)])));
+    }
+    std::vector<std::vector<double>> held(6 * pieces, std::vector<double>(6 * pieces, 0.0));
+    // How far a node moves in a direction when its piece moves or turns by one
+    using Row = std::vector<std::pair<std::size_t, double>>;
+    const auto take = [&](Row& row, int node, const Vec3& d, double factor) {
+        const auto n = static_cast<std::size_t>(node);
+        const auto p = piece(n);
+        const Vec3 turn = Cross(Times(Minus(mesh.nodes[n], centers[p]), 1.0 / reaches[p]), d);
+        const std::array<double, 6> values{d.x, d.y, d.z, turn.x, turn.y, turn.z};
+        for (std::size_t i = 0; i < 6; ++i) {
+            row.emplace_back(6 * p + i, factor * values[i]);
+        }
+    };
+    const auto add = [&held](const Row& row, double weight) {
+        for (const auto& [i, a] : row) {
+            for (const auto& [k, b] : row) {
+                held[i][k] += weight * a * b;
+            }
+        }
+    };
+    std::vector<bool> supported(pieces, false);
+    for (const auto& [node, hold] : holds) {
+        for (const auto& d : hold.directions) {
+            Row row;
+            take(row, node, d, 1.0);
+            add(row, 1.0 / nodes[piece(static_cast<std::size_t>(node))]);
+            supported[piece(static_cast<std::size_t>(node))] = true;
+        }
+    }
+    for (const auto& pair : touching) {
+        for (const auto& touch : pair.nodes) {
+            for (const Vec3& axis : {Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}}) {
+                Row row;
+                take(row, touch.node, axis, 1.0);
+                for (std::size_t i = 0; i < 6; ++i) {
+                    take(row, (*touch.on)[i], axis, -touch.shape[i]);
+                }
+                add(row, 1.0 / static_cast<double>(pair.nodes.size()));
+            }
+            supported[piece(static_cast<std::size_t>(touch.node))] = true;
+            supported[piece(static_cast<std::size_t>((*touch.on)[0]))] = true;
+        }
+    }
+    for (std::size_t p = 0; p < pieces; ++p) {
+        if (!supported[p]) {
+            return names[p] + " touches no other part and is not held by any support. Move it against another part, make the contact distance larger, or take it out of the study";
+        }
+    }
+    const auto free = FreeDirection(std::move(held));
+    if (free.empty()) {
+        return {};
+    }
+    std::size_t most = 0;
+    for (std::size_t i = 0; i < free.size(); ++i) {
+        most = std::abs(free[i]) > std::abs(free[most]) ? i : most;
+    }
+    const std::size_t p = most / 6;
+    const Vec3 slide{free[6 * p], free[6 * p + 1], free[6 * p + 2]};
+    const Vec3 turn{free[6 * p + 3], free[6 * p + 4], free[6 * p + 5]};
+    return Length(turn) > 0.3 * Length(slide) ? names[p] + " can still turn around " + AxisName(turn) + ". Add a support that stops it"
+                                              : names[p] + " can still slide in " + AxisName(slide) + ". Add a support that stops it";
+}
+
 class Writer {
 public:
-    Writer(const Study& study, const VolumeMesh& mesh, const PrintMesh* printed, const FaceLookup& faceIndex)
+    Writer(const Study& study, const VolumeMesh& mesh, const PrintMesh* printed, const FaceLookup& faceIndex, const std::vector<MeshPart>& parts)
         : study_(study),
           mesh_(mesh),
           print_(printed),
           faceIndex_(faceIndex),
+          parts_(parts),
           nodeHeat_(mesh.nodes.size(), 0.0) {
+        if (parts_.empty()) {
+            parts_.push_back({study.bodyId, {0, mesh.nodes.size()}, {0, mesh.elements.size()}, {0, mesh.faces.size()}});
+        }
         for (auto* stream : {&out_, &boundaries_, &films_}) {
             stream->imbue(std::locale::classic());
             stream->precision(12);
@@ -181,8 +351,14 @@ public:
         if (reason.empty() && mesh_.elements.empty()) {
             reason = "The body has no elements";
         }
+        if (reason.empty() && parts_.size() > 1) {
+            FindContacts();
+        }
         if (reason.empty() && moves_) {
             reason = AddSupports();
+        }
+        if (reason.empty() && parts_.size() > 1) {
+            AddTies();
         }
         if (reason.empty()) {
             reason = AddLoads();
@@ -190,9 +366,9 @@ public:
         if (!reason.empty()) {
             return Out::Failure(reason);
         }
-        double plastic = 0.0;
-        ForEachPlastic([&plastic](const Vec3&, double volume, const auto&, const auto&) { plastic += volume; });
-        deck_.massKg = plastic * study_.material.densityKgM3 * 1.0e-9;
+        ForEachPlastic([&](const Vec3&, double volume, const auto&, const auto&, double density) {
+            deck_.massKg += volume * density * 1.0e-9;
+        });
         for (const auto& f : deck_.nodeLoads) {
             deck_.totalForce = Plus(deck_.totalForce, f);
         }
@@ -208,12 +384,21 @@ private:
         return print_ ? fill_[element] + (1.0 - fill_[element]) * print_->solid[element] : 1.0;
     }
 
-    /// Calls `use` with places that are spread in the plastic, the volume that each stands for, and
-    /// the nodes around it with their shares.
+    [[nodiscard]] std::size_t PartOfElement(std::size_t element) const {
+        std::size_t part = 0;
+        while (part + 1 < parts_.size() && element >= parts_[part].elements.end) {
+            ++part;
+        }
+        return part;
+    }
+
+    /// Calls `use` with places that are spread in the plastic, the volume that each stands for, the
+    /// nodes around it with their shares, and the density there.
     template <typename Use>
     void ForEachPlastic(const Use& use) const {
         ForEachPoint(mesh_, [&](const VolumePoint& p) {
-            use(p.at, p.volume * PlasticIn(static_cast<std::size_t>(p.element - mesh_.elements.data())), *p.element, p.shape);
+            const auto element = static_cast<std::size_t>(p.element - mesh_.elements.data());
+            use(p.at, p.volume * PlasticIn(element), *p.element, p.shape, MaterialOf(study_, PartOfElement(element)).densityKgM3);
         });
         for (const auto& wedge : wedges_) {
             for (const auto& p : PointsOf(mesh_, wedge)) {
@@ -221,7 +406,7 @@ private:
                 for (std::size_t i = 0; i < wedge.size(); ++i) {
                     at = Plus(at, Times(mesh_.nodes[static_cast<std::size_t>(wedge[i])], p.shape[i]));
                 }
-                use(at, p.volume, wedge, p.shape);
+                use(at, p.volume, wedge, p.shape, study_.material.densityKgM3);
             }
         }
     }
@@ -274,7 +459,161 @@ private:
             }
             deck_.supports.push_back(std::move(own));
         }
-        return study_.kind == StudyKind::Vibration ? std::string() : FreeMovement(mesh_, wedges_, holds_);
+        if (study_.kind == StudyKind::Vibration) {
+            return {};
+        }
+        return parts_.size() > 1 ? FreeMovement(mesh_, holds_, touching_, parts_) : FreeMovement(mesh_, wedges_, holds_);
+    }
+
+    // --- Parts that touch ---
+
+    void FindContacts() {
+        bool slides = false;
+        for (auto& pair : FindTouchingParts(mesh_, parts_, study_.contactGap)) {
+            auto contact = ContactBetween(study_, pair.follower, pair.leader);
+            if (contact.kind == ContactKind::None) {
+                continue;
+            }
+            if (contact.kind == ContactKind::Touching && study_.kind != StudyKind::Stress && study_.kind != StudyKind::Heat) {
+                contact.kind = ContactKind::Sliding; // These studies are about small movements, in which contacts stay as they are.
+                slides = true;
+            }
+            deck_.pairs.push_back({pair.follower, pair.leader, contact.kind, contact.kind == ContactKind::Touching && moves_, pair.followerFaces});
+            friction_.push_back(contact.friction);
+            touching_.push_back(std::move(pair));
+        }
+        if (slides) {
+            deck_.warnings.push_back("Parts that can come apart were calculated as sliding, because only stress studies can open a contact");
+        }
+    }
+
+    /// Lets the nodes of one part follow the surface of the other.
+    void AddTies() {
+        for (std::size_t i = 0; i < touching_.size(); ++i) {
+            const auto& pair = deck_.pairs[i];
+            for (const auto& touch : touching_[i].nodes) {
+                if (warm_) {
+                    warmTies_.push_back(&touch);
+                }
+                if (!moves_ || pair.solved) {
+                    continue;
+                }
+                auto& hold = holds_[touch.node];
+                const auto follow = [&](const Vec3& d) {
+                    std::vector<Deck::Term> terms;
+                    const auto v = Values(d);
+                    for (std::size_t n = 0; n < 6; ++n) {
+                        for (int axis = 0; axis < 3; ++axis) {
+                            const double factor = touch.shape[n] * v[static_cast<std::size_t>(axis)];
+                            if (std::abs(factor) > 1.0e-9) {
+                                terms.push_back({(*touch.on)[n], axis, factor});
+                            }
+                        }
+                    }
+                    if (hold.Add(d, 0.0, std::move(terms))) {
+                        deck_.ties.push_back({touch.node, i, hold.directions.back(), hold.follows.back()});
+                    }
+                };
+                if (pair.kind == ContactKind::Sliding) {
+                    follow(touch.normal);
+                } else {
+                    for (const Vec3& axis : {Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}}) {
+                        follow(axis);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Weak springs at the ends of each part that contacts leave free to move. Without them, the
+    /// smallest push along a contact without friction has no answer.
+    void WriteSprings() {
+        std::vector<bool> loose(parts_.size(), false);
+        for (const auto& pair : deck_.pairs) {
+            if (moves_ && pair.kind != ContactKind::Glued) {
+                loose[pair.follower] = loose[pair.leader] = true;
+            }
+        }
+        std::size_t next = mesh_.elements.size() + 1;
+        for (std::size_t p = 0; p < parts_.size(); ++p) {
+            if (!loose[p]) {
+                continue;
+            }
+            const auto& nodes = parts_[p].nodes;
+            std::array<std::size_t, 6> ends{};
+            ends.fill(nodes.begin);
+            for (std::size_t n = nodes.begin; n < nodes.end; ++n) {
+                const auto v = Values(mesh_.nodes[n]);
+                for (std::size_t i = 0; i < 3; ++i) {
+                    ends[2 * i] = v[i] < Values(mesh_.nodes[ends[2 * i]])[i] ? n : ends[2 * i];
+                    ends[2 * i + 1] = v[i] > Values(mesh_.nodes[ends[2 * i + 1]])[i] ? n : ends[2 * i + 1];
+                }
+            }
+            double size = 0.0;
+            for (std::size_t i = 0; i < 3; ++i) {
+                size = std::max(size, Length(Minus(mesh_.nodes[ends[2 * i]], mesh_.nodes[ends[2 * i + 1]])));
+            }
+            const double stiffness = kWeakSpring * MaterialOf(study_, p).youngMPa * size / static_cast<double>(ends.size());
+            for (int axis = 1; axis <= 3; ++axis) {
+                const std::string name = "WEAK" + std::to_string(p + 1) + "X" + std::to_string(axis);
+                out_ << "*ELEMENT, TYPE=SPRING1, ELSET=" << name << '\n';
+                for (const auto n : ends) {
+                    out_ << next++ << ", " << n + 1 << '\n';
+                }
+                out_ << "*SPRING, ELSET=" << name << '\n' << axis << '\n' << std::scientific << stiffness << std::defaultfloat << '\n';
+            }
+        }
+    }
+
+    /// The surfaces that press on each other, for contacts that CalculiX solves. Nodes that press on a
+    /// surface give the same results as surfaces that press on each other, in a tenth of the time.
+    void WriteContacts() {
+        for (std::size_t i = 0; i < touching_.size(); ++i) {
+            if (!deck_.pairs[i].solved) {
+                continue;
+            }
+            const auto& pair = touching_[i];
+            const std::string number = std::to_string(i + 1);
+            const auto surface = [&](const std::string& name, const std::vector<int>& faces) {
+                out_ << "*SURFACE, NAME=" << name << number << ", TYPE=ELEMENT\n";
+                ForEachSide(faces, [&](std::size_t element, std::size_t side) { out_ << element << ", S" << side << '\n'; });
+            };
+            surface("FOLLOW", pair.followerFaces);
+            surface("LEAD", pair.leaderFaces);
+            const double young = std::min(MaterialOf(study_, pair.follower).youngMPa, MaterialOf(study_, pair.leader).youngMPa);
+            const double stiffness = kContactStiffness * young / pair.edge;
+            out_ << "*SURFACE INTERACTION, NAME=PRESS" << number << "\n*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n" << std::scientific
+                 << stiffness << ", " << kPullBeforeOpening * young << '\n';
+            if (friction_[i] > 0.0) {
+                out_ << "*FRICTION\n" << friction_[i] << ", " << kStickStiffness * stiffness << '\n';
+            }
+            out_ << std::defaultfloat << "*CONTACT PAIR, INTERACTION=PRESS" << number << ", TYPE=NODE TO SURFACE\nFOLLOW" << number << ", LEAD"
+                 << number << '\n';
+        }
+    }
+
+    [[nodiscard]] bool SolvesContacts() const {
+        return std::any_of(deck_.pairs.begin(), deck_.pairs.end(), [](const Deck::Pair& p) { return p.solved; });
+    }
+
+    /// The temperature of a node follows that of the surface it touches.
+    void WriteWarmTies() {
+        std::set<int> done;
+        for (const auto* touch : warmTies_) {
+            if (temperatures_.contains(touch->node) || !done.insert(touch->node).second) {
+                continue;
+            }
+            std::vector<std::size_t> used;
+            for (std::size_t n = 0; n < 6; ++n) {
+                if (std::abs(touch->shape[n]) > 1.0e-9) {
+                    used.push_back(n);
+                }
+            }
+            out_ << "*EQUATION\n" << used.size() + 1 << '\n' << touch->node + 1 << ", " << kTemperatureDof << ", 1.0\n";
+            for (const auto n : used) {
+                out_ << (*touch->on)[n] + 1 << ", " << kTemperatureDof << ", " << -touch->shape[n] << '\n';
+            }
+        }
     }
 
     void HoldNode(const Support& support, const FaceFrame& frame, const Vec3& normal, int node) {
@@ -314,7 +653,6 @@ private:
     }
 
     std::string AddLoads() {
-        const Material& m = study_.material;
         for (const auto& load : study_.loads) {
             if (!Accepts(study_.kind, load.kind)) {
                 continue;
@@ -378,13 +716,13 @@ private:
                 break;
             }
             case LoadKind::Gravity:
-                PullBody([&](const Vec3&) { return Times(along, load.magnitude * kMmPerM * m.densityKgM3 * kTonPerMm3); });
+                PullBody([&](const Vec3&, double density) { return Times(along, load.magnitude * kMmPerM * density * kTonPerMm3); });
                 break;
             case LoadKind::Spin: {
                 const double speed = load.magnitude * 2.0 * 3.14159265358979323846 / 60.0;
-                PullBody([&](const Vec3& at) {
+                PullBody([&](const Vec3& at, double density) {
                     const Vec3 r = Minus(at, frame.center);
-                    return Times(Minus(r, Times(along, Dot(r, along))), speed * speed * m.densityKgM3 * kTonPerMm3);
+                    return Times(Minus(r, Times(along, Dot(r, along))), speed * speed * density * kTonPerMm3);
                 });
                 break;
             }
@@ -427,8 +765,20 @@ private:
             case LoadKind::FlowVolume:
             case LoadKind::FlowPressure: break; // Only for flow studies, which have no deck
             case LoadKind::HeatSource: {
-                const double volume = Volume(mesh_);
+                const auto part = std::find_if(parts_.begin(), parts_.end(), [&](const MeshPart& p) { return p.bodyId == load.bodyId; });
+                if (!load.bodyId.empty() && part == parts_.end()) {
+                    return "The part of \"" + load.name + "\" is not in the study. Edit it and choose another one";
+                }
+                const auto inside = [&](const VolumePoint& p) {
+                    const auto e = static_cast<std::size_t>(p.element - mesh_.elements.data());
+                    return load.bodyId.empty() || (e >= part->elements.begin && e < part->elements.end);
+                };
+                double volume = 0.0;
+                ForEachPoint(mesh_, [&](const VolumePoint& p) { volume += inside(p) ? p.volume : 0.0; });
                 ForEachPoint(mesh_, [&](const VolumePoint& p) {
+                    if (!inside(p)) {
+                        return;
+                    }
                     for (std::size_t i = 0; i < 10; ++i) {
                         nodeHeat_[static_cast<std::size_t>((*p.element)[i])] +=
                             p.shape[i] * p.volume * load.magnitude * kMilliwatt / volume;
@@ -454,9 +804,9 @@ private:
     }
 
     /// Adds a force per volume to all nodes.
-    void PullBody(const std::function<Vec3(const Vec3& at)>& force) {
-        ForEachPlastic([&](const Vec3& at, double volume, const auto& nodes, const auto& shape) {
-            const Vec3 f = Times(force(at), volume);
+    void PullBody(const std::function<Vec3(const Vec3& at, double density)>& force) {
+        ForEachPlastic([&](const Vec3& at, double volume, const auto& nodes, const auto& shape, double density) {
+            const Vec3 f = Times(force(at, density), volume);
             for (std::size_t i = 0; i < nodes.size(); ++i) {
                 auto& sum = deck_.nodeLoads[static_cast<std::size_t>(nodes[i])];
                 sum = Plus(sum, Times(f, shape[i]));
@@ -464,7 +814,8 @@ private:
         });
     }
 
-    void AddConvection(const Load& load, const std::vector<int>& faces) {
+    /// Calls `use` with the number of the element behind each triangle of the faces and that of its side.
+    void ForEachSide(const std::vector<int>& faces, const std::function<void(std::size_t element, std::size_t side)>& use) {
         if (sides_.empty()) {
             // The sides of an element in the numbering of CalculiX.
             constexpr std::size_t corners[4][3] = {{0, 1, 2}, {0, 3, 1}, {1, 3, 2}, {2, 3, 0}};
@@ -482,12 +833,17 @@ private:
                 std::array<int, 3> key{t[0], t[1], t[2]};
                 std::sort(key.begin(), key.end());
                 if (const auto it = sides_.find(key); it != sides_.end()) {
-                    // 1 W/(m2 K) is 0.001 mW/(mm2 K).
-                    films_ << it->second.first << ", F" << it->second.second << ", " << load.ambient << ", "
-                           << load.magnitude * 1.0e-3 << '\n';
+                    use(it->second.first, it->second.second);
                 }
             }
         }
+    }
+
+    void AddConvection(const Load& load, const std::vector<int>& faces) {
+        ForEachSide(faces, [&](std::size_t element, std::size_t side) {
+            // 1 W/(m2 K) is 0.001 mW/(mm2 K).
+            films_ << element << ", F" << side << ", " << load.ambient << ", " << load.magnitude * 1.0e-3 << '\n';
+        });
     }
 
     void WriteModel() {
@@ -499,16 +855,22 @@ private:
         if (print_) {
             WritePrinted();
         } else {
-            out_ << "*ELEMENT, TYPE=C3D10, ELSET=EALL\n";
-            for (std::size_t e = 0; e < mesh_.elements.size(); ++e) {
-                WriteElement(e, mesh_.elements[e]);
+            for (std::size_t p = 0; p < parts_.size(); ++p) {
+                const std::string name = "PART" + std::to_string(p + 1);
+                out_ << "*ELEMENT, TYPE=C3D10, ELSET=" << name << '\n';
+                for (std::size_t e = parts_[p].elements.begin; e < parts_[p].elements.end; ++e) {
+                    WriteElement(e, mesh_.elements[e]);
+                }
+                WriteMaterial(name.c_str(), MaterialOf(study_, p), 1.0, nullptr);
+                out_ << "*SOLID SECTION, ELSET=" << name << ", MATERIAL=" << name << '\n';
             }
-            WriteMaterial("PART", 1.0, nullptr);
-            out_ << "*SOLID SECTION, ELSET=EALL, MATERIAL=PART\n";
         }
+        WriteSprings();
         if (moves_) {
             WriteHolds();
         }
+        WriteWarmTies();
+        WriteContacts();
         if (warm_ || Expands()) {
             out_ << "*INITIAL CONDITIONS, TYPE=TEMPERATURE\nNALL, " << study_.freeTemperature << '\n';
         }
@@ -535,7 +897,7 @@ private:
                     mixed[i][j] += solid * (plastic.Solid()[i][j] - mixed[i][j]);
                 }
             }
-            WriteMaterial(name.c_str(), density + (1.0 - density) * solid, &mixed);
+            WriteMaterial(name.c_str(), study_.material, density + (1.0 - density) * solid, &mixed);
             out_ << "*SOLID SECTION, ELSET=" << name << ", MATERIAL=" << name << '\n';
         };
         std::map<std::pair<double, int>, std::vector<std::size_t>> groups; // By density and level
@@ -561,8 +923,7 @@ private:
     }
 
     /// `share` is how much of the space is plastic. Without a stiffness, it is the same in all directions.
-    void WriteMaterial(const char* name, double share, const Stiffness* stiffness) {
-        const Material& m = study_.material;
+    void WriteMaterial(const char* name, const Material& m, double share, const Stiffness* stiffness) {
         out_ << "*MATERIAL, NAME=" << name << '\n';
         if (stiffness) {
             // Pairs of directions in the order that CalculiX reads. It counts XY, XZ, YZ.
@@ -607,6 +968,7 @@ private:
                 const auto v = Values(hold.directions[r]);
                 a[r] = {v[0], v[1], v[2], hold.distances[r]};
             }
+            auto follows = hold.follows;
             std::array<bool, 3> used{};
             std::array<std::size_t, 3> pivots{}; // The coordinate that each row determines
             for (std::size_t r = 0; r < rows; ++r) {
@@ -623,11 +985,15 @@ private:
                     }
                 }
                 std::swap(a[r], a[row]);
+                std::swap(follows[r], follows[row]);
                 used[column] = true;
                 pivots[r] = column;
                 const double pivot = a[r][column];
                 for (auto& value : a[r]) {
                     value /= pivot;
+                }
+                for (auto& term : follows[r]) {
+                    term.factor /= pivot;
                 }
                 for (std::size_t i = 0; i < rows; ++i) {
                     if (i != r) {
@@ -635,6 +1001,7 @@ private:
                         for (std::size_t c = 0; c < 4; ++c) {
                             a[i][c] -= factor * a[r][c];
                         }
+                        Hold::AddTerms(follows[i], follows[r], -factor);
                     }
                 }
             }
@@ -646,14 +1013,18 @@ private:
                         terms.emplace_back(c + 1, a[r][c]);
                     }
                 }
-                if (terms.size() == 1) {
+                const auto& others = follows[r]; // On the other side of the equation
+                if (terms.size() == 1 && others.empty()) {
                     boundaries_ << node + 1 << ", " << terms[0].first << ", " << terms[0].first << ", " << a[r][3] << '\n';
                     continue;
                 }
                 const bool moved = a[r][3] != 0.0;
-                equations << "*EQUATION\n" << terms.size() + (moved ? 1U : 0U) << '\n';
+                equations << "*EQUATION\n" << terms.size() + others.size() + (moved ? 1U : 0U) << '\n';
                 for (const auto& [dof, factor] : terms) {
                     equations << node + 1 << ", " << dof << ", " << factor << '\n';
+                }
+                for (const auto& term : others) {
+                    equations << term.node + 1 << ", " << term.axis + 1 << ", " << -term.factor << '\n';
                 }
                 if (moved) {
                     equations << next << ", 1, -1.0\n";
@@ -680,9 +1051,10 @@ private:
     }
 
     void WriteStep() {
-        out_ << "*STEP\n";
+        const bool steps = SolvesContacts();
+        out_ << (steps ? "*STEP, INC=1000\n" : "*STEP\n");
         switch (study_.kind) {
-        case StudyKind::Stress: out_ << "*STATIC\n"; break;
+        case StudyKind::Stress: out_ << (steps ? "*STATIC\n1.0, 1.0, 1.0e-5, 1.0\n" : "*STATIC\n"); break;
         case StudyKind::Vibration: out_ << "*FREQUENCY\n" << study_.modes << '\n'; break;
         case StudyKind::Buckling: out_ << "*BUCKLE\n" << study_.modes << ", 1.0e-3\n"; break;
         case StudyKind::Heat: out_ << "*HEAT TRANSFER, STEADY STATE\n"; break;
@@ -731,7 +1103,10 @@ private:
         }
         switch (study_.kind) {
         case StudyKind::Stress: // The stress in printed plastic is calculated from the displacements.
-            out_ << "*NODE FILE\nU, RF\n" << (print_ ? "" : "*EL FILE\nS\n");
+            out_ << "*NODE FILE" << (steps ? ", FREQUENCY=1000" : "") << "\nU, RF\n";
+            if (!print_) {
+                out_ << "*EL FILE" << (steps ? ", FREQUENCY=1000" : "") << "\nS\n";
+            }
             break;
         case StudyKind::Vibration: out_ << "*NODE FILE\nU\n"; break;
         case StudyKind::Buckling: out_ << "*NODE FILE\nU\n"; break;
@@ -747,6 +1122,10 @@ private:
     const VolumeMesh& mesh_;
     const PrintMesh* print_; // With `mesh_`, or nothing
     const FaceLookup& faceIndex_;
+    std::vector<MeshPart> parts_;
+    std::vector<TouchingParts> touching_; // In the order of the pairs of the deck
+    std::vector<double> friction_;
+    std::vector<const TouchingNode*> warmTies_;
     Deck deck_;
     std::ostringstream out_;
     std::ostringstream boundaries_;
@@ -851,10 +1230,10 @@ FaceFrame FrameOf(const VolumeMesh& mesh, const std::vector<int>& faces) {
     return frame;
 }
 
-kernel::Result<Deck> BuildDeck(const Study& study, const VolumeMesh& mesh, const FaceLookup& faceIndex) {
+kernel::Result<Deck> BuildDeck(const Study& study, const VolumeMesh& mesh, const FaceLookup& faceIndex, const std::vector<MeshPart>& parts) {
     const Printing& print = study.printing;
     if (!print.on || !UsesPrinting(study.kind) || !MissingInput(study).empty()) {
-        return Writer(study, mesh, nullptr, faceIndex).Build();
+        return Writer(study, mesh, nullptr, faceIndex, parts).Build();
     }
     PrintMesh printed;
     if (print.IsSolid()) {
@@ -868,7 +1247,7 @@ kernel::Result<Deck> BuildDeck(const Study& study, const VolumeMesh& mesh, const
             return std::max(print.topAndBottom * steep, print.wall * std::sqrt(std::max(0.0, 1.0 - steep * steep)));
         });
     }
-    auto deck = Writer(study, printed.mesh, &printed, faceIndex).Build();
+    auto deck = Writer(study, printed.mesh, &printed, faceIndex, {}).Build();
     if (deck) {
         deck.value.printed = std::move(printed);
     }

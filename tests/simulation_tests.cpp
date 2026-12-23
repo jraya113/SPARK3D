@@ -946,4 +946,217 @@ TEST(StressTest, VonMisesAndPrincipalStresses) {
     EXPECT_NEAR(p[2], -10.0, 1e-9);
 }
 
+// --- Several parts ---
+
+struct Part {
+    std::string id;
+    Shape shape;
+};
+
+RunRequest PartsRequest(const Study& given, const std::vector<Part>& parts) {
+    RunRequest r;
+    r.study = given;
+    r.study.bodyId = parts.front().id;
+    r.shape = parts.front().shape;
+    for (std::size_t i = 1; i < parts.size(); ++i) {
+        if (r.study.others.size() < i) {
+            r.study.others.push_back({parts[i].id, given.material});
+        }
+        r.others.push_back(parts[i].shape);
+    }
+    for (const auto& part : parts) {
+        for (const auto& face : KernelAdapter::EnumerateFaces(part.shape)) {
+            r.faceIndices[FaceKey(r.study, part.id, std::to_string(face.index))] = face.index;
+        }
+    }
+    return r;
+}
+
+std::vector<std::string> On(const std::string& body, std::vector<std::string> faces) {
+    for (auto& f : faces) {
+        f = body + "#" + f;
+    }
+    return faces;
+}
+
+Shape BoxAt(double x, double y, double z, double sx, double sy, double sz) {
+    return KernelAdapter::MakeBox(sx, sy, sz, {x, y, z}).value;
+}
+
+double Lowest(const StudyResult& r, Quantity q) {
+    return RangeOf(ValuesOf(r, 0, q)).low.value;
+}
+
+TEST_F(SolveTest, GluedPartsBendLikeOneBeam) {
+    const std::vector<Part> parts{{"a", BoxAt(0, 0, 0, 40, 10, 10)}, {"b", BoxAt(40, 0, 0, 60, 10, 10)}};
+    Study s = NewStudy(StudyKind::Stress, 4.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(parts[0].shape, &Vec3::x, 0.0));
+    Along(AddLoad(s, LoadKind::Force, 100.0, On("b", FlatAt(parts[1].shape, &Vec3::x, 100.0))), {0, 0, -1});
+    const auto r = RunStudy(PartsRequest(s, parts));
+    ASSERT_TRUE(r) << r.error;
+    const double bend = 100.0 * 1.0e6 / (3.0 * 200000.0 * 1.0e4 / 12.0) + 100.0 * 100.0 / (5.0 / 6.0 * 76923.0 * 100.0);
+    EXPECT_NEAR(-Lowest(r.value, Quantity::DisplacementZ), bend, 0.02 * bend);
+    ASSERT_EQ(r.value.parts.size(), 2U);
+    ASSERT_EQ(r.value.reactions.size(), 1U);
+    EXPECT_NEAR(r.value.reactions[0].force.z, 100.0, 0.1);
+    ASSERT_EQ(r.value.contacts.size(), 1U);
+    const auto& c = r.value.contacts[0];
+    EXPECT_NEAR(std::abs(c.force.z), 100.0, 0.1);
+    EXPECT_NEAR(c.force.x, 0.0, 0.1);
+    EXPECT_EQ(c.force.z > 0.0, c.bodyIds[0] == "b"); // The held part pushes the loaded one up.
+    EXPECT_NEAR(r.value.massKg, 0.08, 1.0e-6);
+}
+
+TEST_F(SolveTest, PartsThatSlideBendLikeLooseLeaves) {
+    const std::vector<Part> parts{{"low", BoxAt(0, 0, 0, 100, 10, 5)}, {"top", BoxAt(0, 0, 5, 100, 10, 5)}};
+    Study s = NewStudy(StudyKind::Stress, 3.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(parts[0].shape, &Vec3::x, 0.0));
+    s.supports[0].faceIds.push_back(On("top", FlatAt(parts[1].shape, &Vec3::x, 0.0))[0]);
+    Along(AddLoad(s, LoadKind::Force, 50.0, On("top", FlatAt(parts[1].shape, &Vec3::x, 100.0))), {0, 0, -1});
+    s.others = {{"top", TestSteel()}};
+    const double leaf = 10.0 * 125.0 / 12.0;
+    for (const auto kind : {ContactKind::Sliding, ContactKind::Touching}) {
+        s.contact = kind;
+        const auto r = RunStudy(PartsRequest(s, parts));
+        ASSERT_TRUE(r) << r.error;
+        const double loose = 50.0 * 1.0e6 / (3.0 * 200000.0 * 2.0 * leaf);
+        EXPECT_NEAR(-Lowest(r.value, Quantity::DisplacementZ), loose, 0.04 * loose) << TitleOf(kind);
+        EXPECT_NEAR(r.value.reactions[0].force.z, 50.0, 0.1);
+        ASSERT_EQ(r.value.contacts.size(), 1U);
+        EXPECT_GT(std::abs(r.value.contacts[0].force.z), 15.0); // The lower leaf carries about half.
+    }
+    s.contact = ContactKind::Glued;
+    const auto r = RunStudy(PartsRequest(s, parts));
+    ASSERT_TRUE(r) << r.error;
+    const double solid = 50.0 * 1.0e6 / (3.0 * 200000.0 * 8.0 * leaf);
+    EXPECT_NEAR(-Lowest(r.value, Quantity::DisplacementZ), solid, 0.05 * solid);
+}
+
+TEST_F(SolveTest, PartsThatTouchPressButDoNotPull) {
+    // A beam rests on a block under its free end.
+    const std::vector<Part> parts{{"beam", BoxAt(0, 0, 0, 100, 10, 10)}, {"block", BoxAt(90, 0, -10, 10, 10, 10)}};
+    Study s = NewStudy(StudyKind::Stress, 3.0);
+    s.contact = ContactKind::Touching;
+    AddSupport(s, SupportKind::Fixed, FlatAt(parts[0].shape, &Vec3::x, 0.0));
+    AddSupport(s, SupportKind::Fixed, On("block", FlatAt(parts[1].shape, &Vec3::z, -10.0)));
+    Along(AddLoad(s, LoadKind::Force, 100.0, FlatAt(parts[0].shape, &Vec3::x, 100.0)), {0, 0, -1});
+    const auto down = RunStudy(PartsRequest(s, parts));
+    ASSERT_TRUE(down) << down.error;
+    EXPECT_GT(down.value.reactions[1].force.z, 80.0);
+    EXPECT_NEAR(down.value.reactions[0].force.z + down.value.reactions[1].force.z, 100.0, 0.5);
+    ASSERT_EQ(down.value.contacts.size(), 1U);
+    EXPECT_NEAR(std::abs(down.value.contacts[0].force.z), down.value.reactions[1].force.z, 1.0);
+
+    s.loads[0].direction = {0, 0, 1};
+    const auto up = RunStudy(PartsRequest(s, parts));
+    ASSERT_TRUE(up) << up.error;
+    EXPECT_NEAR(up.value.reactions[1].force.z, 0.0, 0.1);
+    const double bend = 100.0 * 1.0e6 / (3.0 * 200000.0 * 1.0e4 / 12.0);
+    EXPECT_NEAR(Highest(up.value, Quantity::DisplacementZ), bend, 0.03 * bend);
+}
+
+TEST_F(SolveTest, FrictionHoldsAPressedPart) {
+    const std::vector<Part> parts{{"floor", BoxAt(-10, -10, -10, 40, 40, 10)}, {"block", BoxAt(0, 0, 0, 20, 20, 10)}};
+    Study s = NewStudy(StudyKind::Stress, 5.0);
+    s.contact = ContactKind::Touching;
+    s.friction = 0.3;
+    AddSupport(s, SupportKind::Fixed, FlatAt(parts[0].shape, &Vec3::z, -10.0));
+    const auto top = On("block", FlatAt(parts[1].shape, &Vec3::z, 10.0));
+    Along(AddLoad(s, LoadKind::Force, 4000.0, top), {0, 0, -1});
+    Along(AddLoad(s, LoadKind::Force, 800.0, top), {1, 0, 0});
+    const auto r = RunStudy(PartsRequest(s, parts));
+    ASSERT_TRUE(r) << r.error;
+    EXPECT_NEAR(r.value.reactions[0].force.z, 4000.0, 5.0);
+    EXPECT_NEAR(r.value.reactions[0].force.x, -800.0, 5.0);
+    EXPECT_LT(Highest(r.value, Quantity::Displacement), 0.01);
+}
+
+TEST_F(SolveTest, HeatFlowsFromPartToPart) {
+    const std::vector<Part> parts{{"a", BoxAt(0, 0, 0, 40, 10, 10)}, {"b", BoxAt(40, 0, 0, 60, 10, 10)}};
+    Study s = NewStudy(StudyKind::Heat, 5.0);
+    AddLoad(s, LoadKind::Temperature, 0.0, FlatAt(parts[0].shape, &Vec3::x, 0.0));
+    AddLoad(s, LoadKind::HeatFlow, 10.0, On("b", FlatAt(parts[1].shape, &Vec3::x, 100.0)));
+    Material poor = TestSteel();
+    poor.conductivityWmK = 25.0;
+    s.others = {{"b", poor}};
+    const auto r = RunStudy(PartsRequest(s, parts));
+    ASSERT_TRUE(r) << r.error;
+    // Watts times length over conductivity and area
+    EXPECT_NEAR(Highest(r.value, Quantity::Temperature), 10.0 * 0.04 / (50.0 * 1.0e-4) + 10.0 * 0.06 / (25.0 * 1.0e-4), 0.5);
+}
+
+TEST_F(SolveTest, EachPartHasItsOwnStrength) {
+    const std::vector<Part> parts{{"a", BoxAt(0, 0, 0, 40, 10, 10)}, {"b", BoxAt(40, 0, 0, 60, 10, 10)}};
+    Study s = NewStudy(StudyKind::Stress, 5.0);
+    AddSupport(s, SupportKind::Frictionless, FlatAt(parts[0].shape, &Vec3::x, 0.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(parts[0].shape, &Vec3::y, 0.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(parts[0].shape, &Vec3::z, 0.0));
+    AddLoad(s, LoadKind::Force, -5000.0, On("b", FlatAt(parts[1].shape, &Vec3::x, 100.0))); // 50 MPa
+    Material weak = TestSteel();
+    weak.yieldMPa = 100.0;
+    s.others = {{"b", weak}};
+    const auto r = RunStudy(PartsRequest(s, parts));
+    ASSERT_TRUE(r) << r.error;
+    const auto safety = ValuesOf(r.value, 0, Quantity::Safety);
+    EXPECT_NEAR(safety[r.value.parts[0].nodes.begin], 5.0, 0.05);
+    EXPECT_NEAR(safety[r.value.parts[1].nodes.begin], 2.0, 0.02);
+}
+
+TEST_F(SolveTest, SaysWhichPartIsLoose) {
+    const std::vector<Part> parts{{"a", BoxAt(0, 0, 0, 40, 10, 10)}, {"b", BoxAt(41, 0, 0, 60, 10, 10)}};
+    Study s = NewStudy(StudyKind::Stress, 5.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(parts[0].shape, &Vec3::x, 0.0));
+    AddLoad(s, LoadKind::Force, 100.0, On("b", FlatAt(parts[1].shape, &Vec3::x, 101.0)));
+    const auto apart = RunStudy(PartsRequest(s, parts));
+    ASSERT_FALSE(apart);
+    EXPECT_NE(apart.error.find("b touches no other part"), std::string::npos) << apart.error;
+    s.contactGap = 1.0;
+    EXPECT_TRUE(RunStudy(PartsRequest(s, parts)));
+    s.supports[0].kind = SupportKind::Frictionless;
+    const auto slides = RunStudy(PartsRequest(s, parts));
+    ASSERT_FALSE(slides);
+    EXPECT_NE(slides.error.find("can still"), std::string::npos) << slides.error;
+}
+
+TEST_F(SolveTest, GluedPartsVibrateAndBuckleLikeOne) {
+    const std::vector<Part> parts{{"a", BoxAt(0, 0, 0, 40, 10, 10)}, {"b", BoxAt(40, 0, 0, 60, 10, 10)}};
+    const Shape whole = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
+    for (const auto kind : {StudyKind::Vibration, StudyKind::Buckling}) {
+        Study s = NewStudy(kind, 5.0);
+        s.modes = 2;
+        AddSupport(s, SupportKind::Fixed, FlatAt(whole, &Vec3::x, 0.0));
+        AddLoad(s, LoadKind::Force, 1000.0, FlatAt(whole, &Vec3::x, 100.0));
+        SOLVE(one, whole, s);
+        s.supports[0].faceIds = FlatAt(parts[0].shape, &Vec3::x, 0.0);
+        s.loads[0].faceIds = On("b", FlatAt(parts[1].shape, &Vec3::x, 100.0));
+        const auto two = RunStudy(PartsRequest(s, parts));
+        ASSERT_TRUE(two) << two.error;
+        EXPECT_NEAR(two.value.steps[0].value, one.value.steps[0].value, 0.01 * one.value.steps[0].value);
+    }
+}
+
+TEST_F(SolveTest, ShrinkFreePinFillsItsHole) {
+    // A pin that sits in a plate carries a force across it to the plate.
+    const auto plate = KernelAdapter::Boolean(BoxAt(-20, -20, 0, 40, 40, 10), KernelAdapter::MakeCylinder(5.0, 10.0).value, BooleanOp::Cut);
+    ASSERT_TRUE(plate) << plate.error;
+    const std::vector<Part> parts{{"plate", plate.value}, {"pin", KernelAdapter::MakeCylinder(5.0, 30.0).value}};
+    Study s = NewStudy(StudyKind::Stress, 3.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(parts[0].shape, &Vec3::x, -20.0));
+    Along(AddLoad(s, LoadKind::Force, 200.0, On("pin", FlatAt(parts[1].shape, &Vec3::z, 30.0))), {1, 0, 0});
+    double glued = 0.0;
+    for (const auto kind : {ContactKind::Glued, ContactKind::Sliding, ContactKind::Touching}) {
+        s.contact = kind;
+        s.friction = 0.2;
+        const auto r = RunStudy(PartsRequest(s, parts));
+        ASSERT_TRUE(r) << TitleOf(kind) << ": " << r.error;
+        EXPECT_NEAR(r.value.reactions[0].force.x, -200.0, 1.0) << TitleOf(kind);
+        ASSERT_EQ(r.value.contacts.size(), 1U);
+        EXPECT_NEAR(std::abs(r.value.contacts[0].force.x), 200.0, 1.0) << TitleOf(kind);
+        const double moved = Highest(r.value, Quantity::DisplacementX);
+        glued = kind == ContactKind::Glued ? moved : glued;
+        EXPECT_GE(moved, 0.999 * glued) << TitleOf(kind);
+        EXPECT_LT(moved, 4.0 * glued) << TitleOf(kind);
+    }
+}
+
 } // namespace

@@ -47,6 +47,10 @@ constexpr std::array kLoadKinds{
     NamedValue<LoadKind>{LoadKind::HeatSource, "heatSource"}, NamedValue<LoadKind>{LoadKind::Wind, "wind"},
     NamedValue<LoadKind>{LoadKind::FlowSpeed, "flowSpeed"}, NamedValue<LoadKind>{LoadKind::FlowVolume, "flowVolume"},
     NamedValue<LoadKind>{LoadKind::FlowPressure, "flowPressure"}, NamedValue<LoadKind>{LoadKind::HeatSpot, "heatSpot"}};
+constexpr std::array kContactKinds{
+    NamedValue<ContactKind>{ContactKind::Glued, "glued"}, NamedValue<ContactKind>{ContactKind::Sliding, "sliding"},
+    NamedValue<ContactKind>{ContactKind::Touching, "touching"}, NamedValue<ContactKind>{ContactKind::None, "none"}};
+constexpr char kAfterBody = '#'; // Between the body and the face in a FaceKey
 constexpr std::array kDirections{NamedValue<LoadDirection>{LoadDirection::Face, "face"},
                                  NamedValue<LoadDirection>{LoadDirection::Vector, "vector"}};
 
@@ -191,6 +195,9 @@ json Write(const Study& s) {
             loads.back()["at"] = {load.at.x, load.at.y, load.at.z};
             loads.back()["diameter"] = load.diameter;
         }
+        if (!load.bodyId.empty()) {
+            loads.back()["body"] = load.bodyId;
+        }
     }
     json sizes = json::array();
     for (const auto& local : s.localSizes) {
@@ -218,6 +225,21 @@ json Write(const Study& s) {
     }
     if (!s.rocketId.empty()) {
         out["rocket"] = s.rocketId;
+    }
+    if (!s.others.empty()) {
+        json parts = json::array();
+        for (const auto& part : s.others) {
+            parts.push_back({{"body", part.bodyId}, {"material", Write(part.material)}});
+        }
+        json contacts = json::array();
+        for (const auto& c : s.contacts) {
+            contacts.push_back({{"id", c.id}, {"name", c.name}, {"kind", NameOf(kContactKinds, c.kind)}, {"bodies", c.bodyIds}, {"friction", c.friction}});
+        }
+        out["others"] = std::move(parts);
+        out["contacts"] = std::move(contacts);
+        out["contact"] = NameOf(kContactKinds, s.contact);
+        out["friction"] = s.friction;
+        out["contactGap"] = s.contactGap;
     }
     return out;
 }
@@ -266,6 +288,7 @@ Study ReadStudy(const json& j) {
             load.at = {Number(at.at(0)), Number(at.at(1)), Number(at.at(2))};
             load.diameter = Number(entry.at("diameter"));
         }
+        load.bodyId = entry.value("body", std::string());
         s.loads.push_back(std::move(load));
     }
     s.elementSize = std::max(0.0, Number(j.at("elementSize")));
@@ -286,6 +309,23 @@ Study ReadStudy(const json& j) {
         s.fluid = {fluid.at("name").get<std::string>(), Number(fluid.at("density")), Number(fluid.at("viscosity"))};
     }
     s.rocketId = j.value("rocket", std::string());
+    if (j.contains("others")) {
+        for (const auto& entry : j.at("others")) {
+            s.others.push_back({entry.at("body").get<std::string>(), ReadMaterial(entry.at("material"))});
+        }
+        for (const auto& entry : j.at("contacts")) {
+            Contact c;
+            c.id = entry.at("id").get<int>();
+            c.name = entry.at("name").get<std::string>();
+            c.kind = ValueOf(kContactKinds, entry.at("kind"));
+            c.bodyIds = entry.at("bodies").get<std::array<std::string, 2>>();
+            c.friction = std::max(0.0, Number(entry.at("friction")));
+            s.contacts.push_back(std::move(c));
+        }
+        s.contact = ValueOf(kContactKinds, j.at("contact"));
+        s.friction = std::max(0.0, Number(j.at("friction")));
+        s.contactGap = std::max(0.0, Number(j.at("contactGap")));
+    }
     return s;
 }
 
@@ -352,7 +392,7 @@ bool operator==(const Load& a, const Load& b) {
     const auto same = [](const kernel::Vec3& u, const kernel::Vec3& v) { return u.x == v.x && u.y == v.y && u.z == v.z; };
     return a.id == b.id && a.name == b.name && a.kind == b.kind && a.faceIds == b.faceIds && a.magnitude == b.magnitude &&
            a.along == b.along && same(a.direction, b.direction) && a.ambient == b.ambient &&
-           same(a.at, b.at) && a.diameter == b.diameter;
+           same(a.at, b.at) && a.diameter == b.diameter && a.bodyId == b.bodyId;
 }
 
 Material FromLibrary(const materials::Material& known) {
@@ -471,6 +511,16 @@ const char* TitleOf(LoadKind kind) {
     return "";
 }
 
+const char* TitleOf(ContactKind kind) {
+    switch (kind) {
+    case ContactKind::Glued: return "Glued";
+    case ContactKind::Sliding: return "Sliding";
+    case ContactKind::Touching: return "Touching";
+    case ContactKind::None: return "No contact";
+    }
+    return "";
+}
+
 const char* UnitOf(LoadKind kind) {
     switch (kind) {
     case LoadKind::Force:
@@ -548,6 +598,112 @@ std::string Describe(const Load& load) {
     return text;
 }
 
+std::string Describe(const Contact& contact) {
+    std::string text = TitleOf(contact.kind);
+    if (contact.kind == ContactKind::Touching && contact.friction > 0.0) {
+        text += " with a friction of " + NumberText(contact.friction);
+    }
+    return text + " between " + contact.bodyIds[0] + " and " + contact.bodyIds[1];
+}
+
+std::vector<std::string> BodiesOf(const Study& study) {
+    std::vector<std::string> bodies{study.bodyId};
+    if (TakesMoreParts(study.kind)) {
+        for (const auto& part : study.others) {
+            bodies.push_back(part.bodyId);
+        }
+    }
+    return bodies;
+}
+
+const Material& MaterialOf(const Study& study, std::size_t part) {
+    return part == 0 ? study.material : study.others.at(part - 1).material;
+}
+
+std::string FaceKey(const Study& study, std::string_view bodyId, std::string_view faceId) {
+    return bodyId == study.bodyId ? std::string(faceId) : std::string(bodyId) + kAfterBody + std::string(faceId);
+}
+
+FaceOfBody BodyAndFace(const Study& study, std::string_view key) {
+    for (const auto& part : study.others) {
+        const auto length = part.bodyId.size();
+        if (key.size() > length && key.starts_with(part.bodyId) && key[length] == kAfterBody) {
+            return {part.bodyId, std::string(key.substr(length + 1))};
+        }
+    }
+    return {study.bodyId, std::string(key)};
+}
+
+Contact ContactBetween(const Study& study, std::size_t a, std::size_t b) {
+    const auto bodies = BodiesOf(study);
+    const auto& first = bodies.at(a);
+    const auto& second = bodies.at(b);
+    for (const auto& c : study.contacts) {
+        if ((c.bodyIds[0] == first && c.bodyIds[1] == second) || (c.bodyIds[0] == second && c.bodyIds[1] == first)) {
+            return c;
+        }
+    }
+    Contact usual;
+    usual.kind = study.contact;
+    usual.friction = study.friction;
+    usual.bodyIds = {first, second};
+    return usual;
+}
+
+bool TakesMoreParts(StudyKind kind) {
+    return kind != StudyKind::Flow && kind != StudyKind::Warping;
+}
+
+void RemovePart(Study& study, const std::string& bodyId) {
+    const auto drop = [&](std::vector<std::string>& ids) {
+        std::erase_if(ids, [&](const std::string& id) { return BodyAndFace(study, id).bodyId == bodyId; });
+    };
+    if (bodyId == study.bodyId) {
+        return;
+    }
+    for (auto& s : study.supports) {
+        drop(s.faceIds);
+    }
+    for (auto& l : study.loads) {
+        drop(l.faceIds);
+        if (l.bodyId == bodyId) {
+            l.bodyId.clear();
+        }
+    }
+    for (auto& l : study.localSizes) {
+        drop(l.faceIds);
+    }
+    std::erase_if(study.localSizes, [](const LocalSize& l) { return l.faceIds.empty(); });
+    std::erase_if(study.contacts, [&](const Contact& c) { return c.bodyIds[0] == bodyId || c.bodyIds[1] == bodyId; });
+    std::erase_if(study.others, [&](const StudyPart& p) { return p.bodyId == bodyId; });
+}
+
+namespace {
+
+/// What one of the materials lacks for the study.
+std::string MissingInMaterial(const Study& study, const Material& m) {
+    const bool moves = study.kind != StudyKind::Heat;
+    const bool warm = study.kind == StudyKind::Heat || study.kind == StudyKind::HeatStress;
+    if (moves && !(m.youngMPa > 0.0)) {
+        return NotKnown(m, "stiffness (Young's modulus)");
+    }
+    if (moves && !(m.poisson >= 0.0 && m.poisson < 0.5)) {
+        return "Poisson's ratio of the material must be from 0 to less than 0.5";
+    }
+    if (warm && !(m.conductivityWmK > 0.0)) {
+        return NotKnown(m, "thermal conductivity");
+    }
+    if ((study.kind == StudyKind::Vibration || Any(study, {LoadKind::Gravity, LoadKind::Spin})) && !(m.densityKgM3 > 0.0)) {
+        return NotKnown(m, "density");
+    }
+    if ((study.kind == StudyKind::HeatStress || (moves && Any(study, {LoadKind::Warming}))) && m.expansionPerK == 0.0) {
+        return NotKnown(m, "thermal expansion");
+    }
+    return {};
+}
+
+} // namespace
+
 std::string MissingInput(const Study& study) {
     const Material& m = study.material;
     const bool moves = study.kind != StudyKind::Heat;
@@ -579,14 +735,13 @@ std::string MissingInput(const Study& study) {
         }
         return heat.sets > heat.air ? "" : "The plastic must set at a higher temperature than that of the air around the part";
     }
-    if (warm && !(m.conductivityWmK > 0.0)) {
-        return NotKnown(m, "thermal conductivity");
+    if (!study.others.empty() && study.printing.on && UsesPrinting(study.kind)) {
+        return "Studies of several parts take each part as solid. Turn off 3D Printing, or take the other parts out of the study";
     }
-    if ((study.kind == StudyKind::Vibration || Any(study, {LoadKind::Gravity, LoadKind::Spin})) && !(m.densityKgM3 > 0.0)) {
-        return NotKnown(m, "density");
-    }
-    if ((study.kind == StudyKind::HeatStress || (moves && Any(study, {LoadKind::Warming}))) && m.expansionPerK == 0.0) {
-        return NotKnown(m, "thermal expansion");
+    for (std::size_t i = 0; i <= study.others.size(); ++i) {
+        if (auto lacks = MissingInMaterial(study, MaterialOf(study, i)); !lacks.empty()) {
+            return lacks;
+        }
     }
     if (warm && !Any(study, {LoadKind::Temperature, LoadKind::Convection})) {
         return "Give a face a temperature or a convection, so that the heat has somewhere to go";
@@ -639,6 +794,9 @@ kernel::Result<StudyBook> Parse(std::string_view text) {
             }
             for (const auto& l : study.localSizes) {
                 book.nextId = std::max(book.nextId, l.id + 1);
+            }
+            for (const auto& c : study.contacts) {
+                book.nextId = std::max(book.nextId, c.id + 1);
             }
         }
         if (!book.Active()) {
