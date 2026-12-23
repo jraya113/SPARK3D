@@ -262,6 +262,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kPlane, param::kOffset, param::kKeep};
         return kNames;
     }
+    case FeatureType::SplitFace: {
+        static const Names kNames{param::kPlane, param::kOffset};
+        return kNames;
+    }
     case FeatureType::MoveBody: {
         static const Names kNames{param::kDx, param::kDy, param::kDz, param::kAxis, param::kAngleDeg};
         return kNames;
@@ -481,6 +485,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalPunch:
     case FeatureType::ExtendEdges:
     case FeatureType::ReplaceFace:
+    case FeatureType::SplitFace:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:

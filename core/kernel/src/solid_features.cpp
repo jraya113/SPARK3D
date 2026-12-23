@@ -666,6 +666,46 @@ Result<Shape> SideOfCurves(const std::vector<ProfileCurve>& curves, const Plane3
     });
 }
 
+Result<Shape> SheetOfPlane(const Plane3& plane, const Shape& body) {
+    return Guarded("The plane could not be used for a cut", [&]() -> Out {
+        const gp_Pln surface(ToPoint(plane.origin), ToDirection(plane.normal));
+        Bnd_Box box;
+        BRepBndLib::Add(UnwrapShape(body), box);
+        box.Add(surface.Location());
+        const double size = 2.0 * std::sqrt(box.SquareExtent()) + 1.0;
+        return Out::Success(WrapShape(BRepBuilderAPI_MakeFace(surface, -size, size, -size, size).Face()));
+    });
+}
+
+Result<Shape> SheetOfCurves(const std::vector<ProfileCurve>& curves, const Plane3& plane, const Shape& body) {
+    return Guarded("The lines could not be used for a cut", [&]() -> Out {
+        TopoDS_Shape lines;
+        if (const auto open = Lengthen(curves, plane, body)) {
+            lines = open.value.longer;
+        } else {
+            TopoDS_Compound all;
+            BRep_Builder().MakeCompound(all);
+            for (const auto& curve : curves) {
+                if (const TopoDS_Edge edge = MakeCurveEdge(curve, plane); !edge.IsNull()) {
+                    BRep_Builder().Add(all, edge);
+                }
+            }
+            lines = all;
+        }
+        if (SubShapes(lines, TopAbs_EDGE).IsEmpty()) {
+            return Out::Failure("The sketch has no lines to cut with");
+        }
+        Bnd_Box box;
+        BRepBndLib::Add(UnwrapShape(body), box);
+        BRepBndLib::Add(lines, box);
+        const gp_Vec reach = gp_Vec(ToDirection(plane.normal)) * (2.0 * std::sqrt(box.SquareExtent()) + 1.0);
+        gp_Trsf below;
+        below.SetTranslation(-reach);
+        return Out::Success(WrapShape(
+            BRepPrimAPI_MakePrism(BRepBuilderAPI_Transform(lines, below, true).Shape(), reach * 2.0).Shape()));
+    });
+}
+
 Result<std::vector<PathPoint>> PointsAlong(const Shape& path, int count, double spacing) {
     using Points = Result<std::vector<PathPoint>>;
     return Guarded("The path could not be divided", [&]() -> Points {

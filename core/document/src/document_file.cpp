@@ -129,6 +129,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::RocketMotorMount, "RocketMotorMount"},
     NamedValue{FeatureType::RocketLug, "RocketLug"},
     NamedValue{FeatureType::RocketLoad, "RocketLoad"},
+    NamedValue{FeatureType::SplitFace, "SplitFace"},
 };
 
 constexpr std::array kBooleanOps{

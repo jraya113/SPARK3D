@@ -726,6 +726,12 @@ Select the face, start the command and type the distance. A negative distance pu
 
 Removes the selected faces and closes the gap. Use it to take away a hole or a fillet.
 
+#### Split Face {#splitFaceButton model.split_face icon=split-face}
+
+Divides faces at a plane, a flat face or the lines of a sketch. The body keeps its shape.
+
+Use it to draft or move only a part of a face, or to load only a part of it in a study. A single open line in a sketch is lengthened across the face. Closed shapes cut out their own outline.
+
 ### Change whole bodies {#bodies}
 
 #### Combine {#combineButton model.combine icon=union}

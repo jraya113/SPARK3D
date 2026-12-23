@@ -1003,6 +1003,41 @@ Outcome SplitBody(const FeatureNode& f, const FeatureContext& context) {
     return Outcome::Success(std::move(outcome));
 }
 
+Outcome SplitFace(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    std::vector<int> faces;
+    for (const auto& id : f.targetFaceIds) {
+        const auto target = FindTargetFace(context, f.targetBodyId, id, false);
+        if (!target.face) {
+            return Fail(target.error);
+        }
+        faces.push_back(target.face->currentIndex);
+    }
+    if (faces.empty()) {
+        return Fail("Select the faces to split");
+    }
+    kernel::Result<Shape> sheet;
+    if (const auto* sketch = f.toolFaceId.empty() ? SketchOf(f, context) : nullptr) {
+        sheet = kernel::SheetOfCurves(ProfileOf(*sketch->sketch), sketch->plane, *body.shape);
+    } else {
+        auto plane = ToolPlane(f, context, StandardPlane::XY);
+        if (!plane) {
+            return Fail(plane.error);
+        }
+        plane.value.origin = plane.value.origin + plane.value.normal * Get(f, param::kOffset, 0.0);
+        sheet = kernel::SheetOfPlane(plane.value, *body.shape);
+    }
+    if (!sheet) {
+        return Fail(sheet.error);
+    }
+    kernel::TopologyHistory history;
+    const auto divided = KernelAdapter::SplitFaces(*body.shape, faces, sheet.value, &history);
+    return Done(divided, std::move(history));
+}
+
 Outcome MoveWholeBody(const FeatureNode& f, const FeatureContext& context) {
     const BodyView body = context.findBody(f.targetBodyId);
     if (!body.shape) {
@@ -1447,6 +1482,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::RibSketch: return RibSketch(f, context);
     case FeatureType::CombineBodies: return CombineBodies(f, context);
     case FeatureType::SplitBody: return SplitBody(f, context);
+    case FeatureType::SplitFace: return SplitFace(f, context);
     case FeatureType::MoveBody: return MoveWholeBody(f, context);
     case FeatureType::ScaleBody: return ScaleBody(f, context);
     case FeatureType::PatternSketch: return PatternSketch(f, context);

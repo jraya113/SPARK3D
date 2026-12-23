@@ -537,3 +537,33 @@ TEST_F(ModelingFeaturesTest, PatternsLeaveOutChosenCopies) {
     round.skippedCopies = {1, 2};
     ExpectRefused(round, "Every copy is left out");
 }
+
+TEST_F(ModelingFeaturesTest, FacesAreSplitAndStaySplit) {
+    const auto box = AddBox(40, 30, 20);
+    const auto countUp = [&]() {
+        int count = 0;
+        for (const auto& face : session.ListFaces(box)) {
+            count += face.info.normal.z > 0.999 && std::abs(face.info.centroid.z - 20.0) < 1.0e-6 ? 1 : 0;
+        }
+        return count;
+    };
+    const auto corner = session.GetBodyBoundingBox(box).value.min;
+    auto split = On(Feature(FeatureType::SplitFace, {{"plane", 0}, {"offset", corner.x + 15.0}}), box);
+    split.targetFaceIds = {Face(box, up)};
+    const auto front = Face(box, {0, -1, 0});
+    Add(split);
+    EXPECT_NEAR(Volume(box), 24000.0, 1.0e-6);
+    EXPECT_EQ(session.ListFaces(box).size(), 7u); // Only the chosen face is divided
+    EXPECT_EQ(countUp(), 2);
+    EXPECT_TRUE(session.ValidateBody(box).isValid);
+    EXPECT_EQ(Face(box, {0, -1, 0}), front);
+
+    // Moving another face joins what it makes with its neighbors, but not the two halves.
+    Add(On(Feature(FeatureType::PushPullFace, {{"offset", 5}}), box, front));
+    EXPECT_NEAR(Volume(box), 28000.0, 1.0e-6);
+    EXPECT_GE(countUp(), 2);
+
+    split.parameters["offset"] = 1000;
+    split.targetFaceIds = {Face(box, up)};
+    ExpectRefused(split, "does not divide");
+}

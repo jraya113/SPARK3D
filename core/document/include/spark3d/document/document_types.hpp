@@ -114,6 +114,7 @@ enum class FeatureType {
     RocketMotorMount,
     RocketLug,
     RocketLoad, // A parachute or another weight inside. It makes no body
+    SplitFace,  // Divides targetFaceIds at a plane, a flat face or the lines of a sketch
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

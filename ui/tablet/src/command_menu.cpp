@@ -40,6 +40,7 @@ constexpr Place kPlaces[] = {
     {"formButton", "form", "Insert", QT_TRANSLATE_NOOP("TabletMenu", "Freeform")},
     {"editFormButton", "edit-form", "Insert"},
     {"findFeaturesButton", "find-features", "Tools"},
+    {"splitFaceButton", "split-face", "Tools"},
     {"coilButton", "coil", "Tools"},
     {"embossButton", "emboss", "Tools"},
     {"moveBodyButton", "move-body", "Transform", QT_TRANSLATE_NOOP("TabletMenu", "Move by Values")},

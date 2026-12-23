@@ -101,6 +101,7 @@ private:
     void Thread();
     void Combine();
     void Split();
+    void SplitFaces();
     void WorkPlane();
     void WorkAxis();
     void SheetFace();
