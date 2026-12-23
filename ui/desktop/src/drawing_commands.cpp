@@ -273,6 +273,9 @@ void DesktopWorkspace::ShowDrawing(bool show) {
     for (auto* action : modelShortcuts_) {
         action->setEnabled(!show && !inSketch_);
     }
+    for (auto* action : drawingShortcuts_) {
+        action->setEnabled(show);
+    }
     if (show) {
         viewportHost_->setFocusProxy(drawingCanvas_);
         RefreshDrawing();
@@ -303,7 +306,7 @@ void DesktopWorkspace::PlaceDrawingCanvas() {
 
 void DesktopWorkspace::LeaveDrawing() {
     if (drawingShown_ || renderShown_ || pdmShown_) {
-        SelectRibbonTabByName(tr("3D Model"));
+        GoToTab(FirstTab());
     }
 }
 

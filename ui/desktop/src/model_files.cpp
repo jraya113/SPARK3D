@@ -21,6 +21,7 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMessageBox>
+#include <QRegularExpression>
 #include <QSpinBox>
 
 #include <algorithm>
@@ -449,7 +450,7 @@ void DesktopWorkspace::OnMeshToSolid() {
                        (target > 0 ? DescribeSimplified(before, mesh.corners.size()) : QString()) + DescribeGaps(gaps));
 }
 
-void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending) {
+void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending, const std::vector<std::string>& bodies) {
 #ifdef SPARK3D_HAS_PRESENTATION
     if (!RequireBodies()) {
         return;
@@ -478,7 +479,9 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending)
             dialog.selectFile(QFileInfo(chosen.front()).completeBaseName() + QLatin1Char('.') + endings[index]);
         }
     });
-    dialog.selectFile(documentName_ + QLatin1Char('.') + endings.front());
+    static const QRegularExpression kNotInNames(QStringLiteral("[\\\\/:*?\"<>|]")); // A body can have any name.
+    const QString suggested = bodies.size() == 1 ? NameOfPart(bodies.front()).section(QLatin1Char(':'), 0, 0).replace(kNotInNames, QStringLiteral("_")) : documentName_;
+    dialog.selectFile(suggested + QLatin1Char('.') + endings.front());
     if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
         return;
     }
@@ -487,7 +490,7 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending)
     const auto written = [&]() {
         const WaitCursor wait;
         return WritePickedFile(file, [&](const std::filesystem::path& path) {
-            auto result = io::WriteModelFile(AnnotatedAssemblyOf(session_, documentName_.toStdString()), path);
+            auto result = io::WriteModelFile(AnnotatedAssemblyOf(session_, documentName_.toStdString(), bodies), path);
             leftOut = std::move(result.value);
             return result.ok ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(result.error);
         });
@@ -506,10 +509,11 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending)
         return;
     }
     ClearError();
-    emit StatusMessage(tr("Exported %1 bodies to %2.").arg(session_.ListBodies().size()).arg(file));
+    emit StatusMessage(tr("Exported %1 bodies to %2.").arg(bodies.empty() ? session_.ListBodies().size() : bodies.size()).arg(file));
 #else
     static_cast<void>(title);
     static_cast<void>(ending);
+    static_cast<void>(bodies);
     Refuse(tr("This build cannot export files."));
 #endif
 }

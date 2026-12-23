@@ -5,9 +5,11 @@
 #include <QWidget>
 
 #include <functional>
+#include <utility>
 #include <vector>
 
 class QAction;
+class QHBoxLayout;
 class QMenu;
 
 namespace spark3d::ui::desktop {
@@ -18,6 +20,7 @@ struct RibbonItem {
     QString icon;
     std::function<void()> onClick;
     QString tip; // What the command does. The name and the shortcut are added to it.
+    QString command{}; // In the command registry, when the button has another name
 };
 
 struct RibbonGroup {
@@ -65,6 +68,13 @@ public:
 
     [[nodiscard]] QSize minimumSizeHint() const override;
     [[nodiscard]] int FoldedPanels() const;
+    /// The panel after all others that the user has filled. One without buttons takes it away.
+    void SetOwnPanel(const RibbonGroup& group);
+    /// Before SetOwnPanel is called for the first time.
+    void AddLastPanel(const RibbonGroup& group) { AddPanel(group); }
+    /// Asked before a button of this tab runs its command. False stops it.
+    void SetGuard(std::function<bool()> mayRun) { mayRun_ = std::move(mayRun); }
+    [[nodiscard]] bool MayRun() const { return !mayRun_ || mayRun_(); }
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -79,11 +89,15 @@ private:
         bool isFolded = false;
         bool foldsLast = false;
     };
+    void AddPanel(const RibbonGroup& group);
     void Fit();
     void Fold(Panel& panel, bool fold);
     void OpenPopup(Panel& panel);
 
+    QHBoxLayout* row_ = nullptr;
     std::vector<Panel> panels_;
+    std::function<bool()> mayRun_;
+    bool hasOwnPanel_ = false; // The last one
 };
 
 [[nodiscard]] QWidget* MakeRibbonTab(QWidget* parent, const std::vector<RibbonGroup>& groups);

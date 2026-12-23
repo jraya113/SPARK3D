@@ -43,13 +43,17 @@ void MarkingMenuWidget::ShowAt(
     const QPoint& globalPos,
     shell::SelectionContext selection,
     shell::WorkbenchContext workbench,
-    const QString& repeatLabel) {
+    const QString& repeatLabel,
+    const std::array<Entry, 8>* own) {
     const auto& reg = shell::CommandRegistry::Instance();
     sectorCommandIds_ = reg.GetMarkingMenuSectors(selection, workbench);
     for (std::size_t i = 0; i < 8; ++i) {
         const auto* cmd = reg.FindById(sectorCommandIds_[i]);
         sectorLabels_[i] = QString::fromStdString(cmd ? cmd->label : sectorCommandIds_[i]);
         sectorIcons_[i] = cmd ? MakeCadIcon(QString::fromStdString(cmd->iconName)) : QIcon();
+    }
+    if (own) {
+        Surround(*own);
     }
     list_.clear();
     if (!repeatLabel.isEmpty()) {
@@ -67,16 +71,20 @@ void MarkingMenuWidget::ShowAt(
 }
 
 void MarkingMenuWidget::ShowEntries(const QPoint& globalPos, const std::array<Entry, 8>& around, const std::vector<Entry>& list) {
-    for (std::size_t i = 0; i < 8; ++i) {
-        sectorCommandIds_[i] = around[i].command.toStdString();
-        sectorLabels_[i] = around[i].label;
-        sectorIcons_[i] = around[i].icon.isEmpty() ? QIcon() : MakeCadIcon(around[i].icon);
-    }
+    Surround(around);
     list_.clear();
     for (const auto& entry : list) {
         list_.push_back({entry.command, entry.label});
     }
     Open(globalPos);
+}
+
+void MarkingMenuWidget::Surround(const std::array<Entry, 8>& around) {
+    for (std::size_t i = 0; i < 8; ++i) {
+        sectorCommandIds_[i] = around[i].command.toStdString();
+        sectorLabels_[i] = around[i].label;
+        sectorIcons_[i] = around[i].icon.isEmpty() ? QIcon() : MakeCadIcon(around[i].icon);
+    }
 }
 
 void MarkingMenuWidget::Open(const QPoint& globalPos) {

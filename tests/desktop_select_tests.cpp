@@ -112,7 +112,7 @@ TEST_F(DesktopSelectTest, TheStatusCountsEachKind) {
     QObject::connect(&workspace, &spark3d::ui::desktop::DesktopWorkspace::StatusMessage, &workspace,
                      [&said](const QString& text) { said = text; });
     Select(EdgeAt(body, {20, 0, 10}));
-    EXPECT_EQ(said, QStringLiteral("1 edge of %1").arg(QString::fromStdString(body)));
+    EXPECT_EQ(said, QStringLiteral("1 edge of %1").arg(QString::fromStdString(NameOf(body))));
     const auto edge = view->CurrentSelection();
     view->SetSelectedItems({ItemOf(Face(body, {0, 0, 1})), ItemOf(Face(body, {1, 0, 0})), edge});
     EXPECT_EQ(said, QStringLiteral("2 faces, 1 edge"));

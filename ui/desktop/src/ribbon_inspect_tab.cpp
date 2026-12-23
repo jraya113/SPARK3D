@@ -94,7 +94,7 @@ void DesktopWorkspace::OnMeasure() {
         };
         if (field->items.empty()) {
             for (const auto& body : session_.ListBodies()) {
-                lines << QString::fromStdString(body.id);
+                lines << NameOfPart(body.id);
                 add({{SelectionKind::Body, body.id, {}, -1, body.id}});
             }
             main = {};

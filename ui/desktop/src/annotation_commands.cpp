@@ -1,5 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "spark3d/mbd/sketch_sizes.hpp"
+
 #include "annotation_model.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
@@ -217,11 +219,18 @@ bool DesktopWorkspace::StoreAnnotations(const AnnotationSet& set, const QString&
     return Report(session_.SetRecord(mbd::kAnnotationsRecord, mbd::Serialize(set)), success);
 }
 
+/// The annotations, and the sizes of sketches that show theirs.
+void DesktopWorkspace::ShowOnModel(std::vector<drawing::ModelAnnotation> annotations, int selected) {
+    const auto sizes = mbd::SketchSizes(session_);
+    annotations.insert(annotations.end(), sizes.begin(), sizes.end());
+    viewport_->ShowAnnotations(annotations, selected);
+}
+
 /// Shows what the document holds again, after a preview.
 void DesktopWorkspace::RefreshAnnotations() {
     if (viewport_) {
         const auto& model = Annotations();
-        viewport_->ShowAnnotations(model.set.shown ? ShownAnnotations() : std::vector<drawing::ModelAnnotation>{}, selectedAnnotation_);
+        ShowOnModel(model.set.shown ? ShownAnnotations() : std::vector<drawing::ModelAnnotation>{}, selectedAnnotation_);
     }
 }
 
@@ -277,7 +286,7 @@ void DesktopWorkspace::DragAnnotation(int id, const kernel::Vec3& by, bool done)
     if (done) {
         StoreAnnotations(set, tr("Moved the annotation."));
     } else if (viewport_) {
-        viewport_->ShowAnnotations(mbd::Shown(set, Annotations().part), id);
+        ShowOnModel(mbd::Shown(set, Annotations().part), id);
     }
 }
 
@@ -421,7 +430,7 @@ void DesktopWorkspace::EditAnnotation(Annotation item) {
             std::erase_if(shown.items, [&](const auto& each) { return each.id == item.id; });
         }
         if (viewport_) {
-            viewport_->ShowAnnotations(mbd::Shown(shown, part), item.id);
+            ShowOnModel(mbd::Shown(shown, part), item.id);
         }
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
@@ -519,7 +528,7 @@ void DesktopWorkspace::OnAnnotationSettings() {
         read();
         show();
         if (viewport_ && set.shown) {
-            viewport_->ShowAnnotations(mbd::Shown(set, Annotations().part), selectedAnnotation_);
+            ShowOnModel(mbd::Shown(set, Annotations().part), selectedAnnotation_);
         }
     });
     if (panel.Run()) {

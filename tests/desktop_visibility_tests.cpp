@@ -14,7 +14,7 @@ protected:
     QTreeWidgetItem* Row(const std::string& body) {
         auto* tree = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"));
         for (QTreeWidgetItemIterator it(tree); *it; ++it) {
-            if ((*it)->text(0).startsWith(QString::fromStdString(body))) {
+            if ((*it)->data(0, Qt::UserRole).toString().toStdString() == body) {
                 return *it;
             }
         }

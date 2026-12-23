@@ -155,6 +155,12 @@ void DesktopWorkspace::ShowBodyLooks() {
                                                                  : AppearancesFor(MaterialOfBody(body.id)).front().id.toStdString()});
         }
     }
+    if (!partColors_) {
+        for (const auto& [body, color] : document::ReadBrowserNotes(session_).bodyColors) {
+            std::erase_if(looks, [&, id = body](const auto& look) { return look.bodyId == id; });
+            looks.push_back({body, {}, color});
+        }
+    }
     if (auto* button = findChild<QToolButton*>(QStringLiteral("partColorsButton"))) {
         button->setChecked(partColors_);
     }

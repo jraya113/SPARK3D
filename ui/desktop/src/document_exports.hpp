@@ -13,13 +13,13 @@ namespace spark3d::ui::desktop {
 /// Every body of the document as one shape, each at its own place.
 [[nodiscard]] kernel::Result<kernel::Shape> AllBodies(const document::ICommandSession& session);
 
-/// Every body of the document as its own part.
+/// Every body of the document as its own part, or only `bodies` when there are any.
 [[nodiscard]] io::AssemblyDocument AssemblyOf(
-    const document::ICommandSession& session, const std::string& name);
+    const document::ICommandSession& session, const std::string& name, const std::vector<std::string>& bodies = {});
 
 /// The same with the sizes, tolerances and other annotations of the model, for a STEP file.
 [[nodiscard]] io::AssemblyDocument AnnotatedAssemblyOf(
-    const document::ICommandSession& session, const std::string& name);
+    const document::ICommandSession& session, const std::string& name, const std::vector<std::string>& bodies = {});
 
 /// Adds the annotations of a file to those of the document, where the parts of the file have become
 /// `bodies`. Returns how many it had to leave out.

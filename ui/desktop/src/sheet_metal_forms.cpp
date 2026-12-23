@@ -57,18 +57,17 @@ void FeatureForm::SheetFace() {
 
     panel_.SetSection(ParameterDialog::Section::Input);
     auto* result = panel_.AddChoice(QStringLiteral("operation"), Tr("Result:"), {Tr("New sheet"), Tr("Tab on a sheet")});
-    QStringList names;
+    auto* body = panel_.AddChoice(QStringLiteral("body"), Tr("Sheet:"), {});
     for (const auto& item : workspace_.session_.ListBodies()) {
-        names << QString::fromStdString(item.id);
+        body->addItem(workspace_.NameOfPart(item.id), QString::fromStdString(item.id));
     }
-    auto* body = panel_.AddChoice(QStringLiteral("body"), Tr("Sheet:"), names);
     panel_.SetSection(ParameterDialog::Section::Behavior);
     if (!IsNew()) {
         result->setCurrentIndex(start_.targetBodyId.empty() ? 0 : 1);
-        body->setCurrentIndex(std::max(body->findText(QString::fromStdString(start_.targetBodyId)), 0));
+        body->setCurrentIndex(std::max(body->findData(QString::fromStdString(start_.targetBodyId)), 0));
     } else if (const auto sketch = workspace_.session_.GetFeature(idOf()); sketch && !sketch->targetBodyId.empty()) {
         // A sketch on a sheet most likely adds to it.
-        const int on = body->findText(QString::fromStdString(sketch->targetBodyId));
+        const int on = body->findData(QString::fromStdString(sketch->targetBodyId));
         const auto features = workspace_.session_.ListFeatures();
         if (on >= 0 && document::FindSheetMetalRule(features, sketch->targetBodyId)) {
             result->setCurrentIndex(1);
@@ -76,7 +75,7 @@ void FeatureForm::SheetFace() {
         }
     }
     const auto isTab = [=]() { return !idOf().empty() && result->currentIndex() == 1; };
-    OnRead([body, isTab](FeatureNode& f) { f.targetBodyId = isTab() ? body->currentText().toStdString() : std::string(); });
+    OnRead([body, isTab](FeatureNode& f) { f.targetBodyId = isTab() ? body->currentData().toString().toStdString() : std::string(); });
     OnChange([=, this]() {
         const bool isRectangle = idOf().empty();
         panel_.SetShown(width, isRectangle);
