@@ -12,6 +12,11 @@
 #include <QTabWidget>
 #include <QTcpServer>
 
+#include <deque>
+#include <limits>
+#include <utility>
+#include <vector>
+
 namespace {
 
 namespace pdm = spark3d::services::pdm;
@@ -37,18 +42,81 @@ protected:
     QToolButton* Button(const char* name) { return workspace.findChild<QToolButton*>(QString::fromLatin1(name)); }
     QTableWidget* Table(const char* name = "pdmTable") { return workspace.findChild<QTableWidget*>(QString::fromLatin1(name)); }
 
-    /// Hands the dialog that opens next to `use`, however long it takes.
+    /// Hands the dialog that opens next to `use`, however long it takes. Of several that wait, the one that asked first
+    /// and is of its kind gets it, and one that asks while another is used comes before those. Timers of their own
+    /// would give no order on Windows, where a wrong one took the file dialog and nobody answered the dialog after it.
     template <typename Dialog>
-    void Next(std::function<void(Dialog&)> use, int tries = 1500) {
-        QTimer::singleShot(10, &workspace, [this, use, tries]() {
-            auto* dialog = qobject_cast<Dialog*>(QApplication::activeModalWidget());
+    void Next(std::function<void(Dialog&)> use, bool panel = false) {
+        Awaited next{panel, [this, use](QWidget& open) {
+            auto* dialog = qobject_cast<Dialog*>(&open);
             if (!dialog) {
-                ASSERT_GT(tries, 0) << "no dialog opened: " << Error();
-                Next(use, tries - 1);
+                return false;
+            }
+            const QPointer<QDialog> shown = dialog;
+            use(*dialog);
+            if (HasFatalFailure() && shown && shown->isVisible()) {
+                ADD_FAILURE() << "left open: " << Describe(*shown);
+                shown->reject(); // Nothing else would answer it.
+            }
+            return true;
+        }};
+        const bool inside = nextAwaited <= awaited.size();
+        awaited.insert(inside ? awaited.begin() + static_cast<std::ptrdiff_t>(nextAwaited) : awaited.end(), std::move(next));
+        if (inside) {
+            ++nextAwaited;
+        }
+        Poll();
+    }
+    /// The same for the panel of a command, which is not a dialog over the window.
+    void NextPanel(std::function<void(QDialog&)> use) { Next<QDialog>(std::move(use), true); }
+
+    /// Looks again soon. A timer that repeats would stand still while a dialog is in use.
+    void Poll() {
+        if (polling || awaited.empty()) {
+            return;
+        }
+        polling = true;
+        QTimer::singleShot(10, &workspace, [this]() {
+            polling = false;
+            AnswerAwaited();
+        });
+    }
+    void AnswerAwaited() {
+        if (awaited.empty()) {
+            return;
+        }
+        Poll();
+        const std::size_t count = awaited.size();
+        for (std::size_t i = 0; i < count; ++i) {
+            QWidget* open = awaited[i].panel ? OpenPanel() : QApplication::activeModalWidget();
+            if (open && std::find(inUse.begin(), inUse.end(), open) == inUse.end() && Hand(i, *open)) {
                 return;
             }
-            use(*dialog);
-        });
+        }
+        if (++polls > 1500) {
+            const QWidget* open = QApplication::activeModalWidget();
+            ADD_FAILURE() << "the awaited dialog did not open" << (open ? ", but " + Describe(*open) : std::string()) << ": " << Error();
+            awaited.pop_front();
+            polls = 0;
+        }
+    }
+    /// Gives the open dialog to the one that waits at `index`, if it is of its kind.
+    bool Hand(std::size_t index, QWidget& open) {
+        const auto at = awaited.begin() + static_cast<std::ptrdiff_t>(index);
+        const Awaited taker = *at;
+        awaited.erase(at);
+        const int waited = std::exchange(polls, 0);
+        const std::size_t outer = std::exchange(nextAwaited, std::size_t{0});
+        inUse.push_back(&open);
+        const bool taken = taker.use(open);
+        inUse.pop_back();
+        nextAwaited = outer;
+        if (!taken) {
+            // Nothing was asked for meanwhile, so its place is the same.
+            awaited.insert(awaited.begin() + static_cast<std::ptrdiff_t>(index), taker);
+            polls = waited;
+        }
+        return taken;
     }
     void NextText(const QString& text) {
         Next<QInputDialog>([text](QInputDialog& dialog) {
@@ -117,8 +185,18 @@ protected:
     QString Copy(const char* path) const { return folder.filePath(QStringLiteral("copies/Workshop/") + QString::fromUtf8(path)); }
     void Edit() { AddBox(5, 5, 5, {50, 0, 0}); }
 
+    struct Awaited {
+        bool panel = false;
+        std::function<bool(QWidget&)> use; // False when the open dialog is of another kind
+    };
+
     std::unique_ptr<pdm::VaultServer> server;
     pdm::Vault* vault = nullptr;
+    std::deque<Awaited> awaited;
+    std::size_t nextAwaited = std::numeric_limits<std::size_t>::max(); // Where Next() puts a dialog: at the end, unless a dialog is in use
+    std::vector<QWidget*> inUse;
+    int polls = 0; // Of the first awaited dialog
+    bool polling = false;
 };
 
 TEST_F(DesktopPdmTest, OffersOnlyConnectUntilConnected) {
@@ -305,22 +383,19 @@ TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     Settle();
     SelectFile(QStringLiteral("bracket.spark3d"));
     bool placed = false;
-    std::function<void(int)> accept = [&](int tries) {
-        if (auto* dialog = OpenDialog()) {
-            placed = true;
-            dialog->accept();
-        } else if (tries > 0) {
-            QTimer::singleShot(10, &workspace, [&accept, tries]() { accept(tries - 1); });
-        }
-    };
-    QTimer::singleShot(0, &workspace, [&]() { accept(500); });
+    NextPanel([&](QDialog& panel) {
+        panel.accept();
+        ASSERT_FALSE(panel.isVisible()) << Describe(panel);
+        placed = true;
+    });
     Click("pdmPlaceButton");
-    ASSERT_TRUE(QTest::qWaitFor([&]() { return placed && !session.ListBodies().empty(); }, 10000)) << Error();
+    ASSERT_TRUE(QTest::qWaitFor([&]() { return placed && !session.ListBodies().empty(); }, 20000)) << Error();
     Settle();
 
     Next<QFileDialog>([this](QFileDialog& dialog) {
         dialog.selectFile(Copy("frame.spark3d"));
         static_cast<QDialog&>(dialog).accept();
+        ASSERT_FALSE(dialog.isVisible()) << Describe(dialog);
     });
     NextCheckIn(QStringLiteral("Assembly"), false);
     Click("pdmAddDocumentButton");
@@ -329,6 +404,37 @@ TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     SelectFile(QStringLiteral("frame.spark3d"));
     ASSERT_EQ(Table("pdmUses")->rowCount(), 1);
     EXPECT_EQ(Text("pdmUses", 0, 0), "bracket.spark3d");
+}
+
+TEST_F(DesktopPdmTest, AwaitedDialogsAreAnsweredInTheOrderAskedFor) {
+    std::vector<std::string> answered;
+    // The second waits while the file dialog is open, which is a QDialog too.
+    Next<QFileDialog>([&](QFileDialog& dialog) {
+        answered.push_back("file");
+        static_cast<QDialog&>(dialog).reject();
+    });
+    Next<QDialog>([&](QDialog& dialog) {
+        answered.push_back(dialog.objectName().toStdString());
+        // One that is asked for meanwhile comes before the last.
+        Next<QMessageBox>([&](QMessageBox& box) {
+            answered.push_back("box");
+            box.button(QMessageBox::Ok)->click();
+        });
+        QMessageBox::information(&dialog, QStringLiteral("Inside"), QStringLiteral("Opened by the second"));
+        dialog.accept();
+    });
+    Next<QDialog>([&](QDialog& dialog) {
+        answered.push_back(dialog.objectName().toStdString());
+        dialog.accept();
+    });
+    QFileDialog file(&workspace);
+    file.exec();
+    for (const char* name : {"second", "third"}) {
+        QDialog dialog(&workspace);
+        dialog.setObjectName(QString::fromLatin1(name));
+        dialog.exec();
+    }
+    EXPECT_EQ(answered, (std::vector<std::string>{"file", "second", "box", "third"}));
 }
 
 TEST_F(DesktopPdmTest, SetsUpAServerOnThisComputer) {
