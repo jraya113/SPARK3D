@@ -1,6 +1,7 @@
 #include "spark3d/assembly/contact.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/bom_settings.hpp"
+#include "spark3d/document/representations.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/component_copy.hpp"
 #include "spark3d/document/constraint_items.hpp"
@@ -1362,6 +1363,60 @@ TEST_F(ConstraintTest, PartsAreCopiedWithTheirJoints) {
     ASSERT_TRUE(again.ok) << again.error;
     EXPECT_NEAR(session.ListBodies()[3].bounds.max.z, 0.0, 1e-5);
     EXPECT_EQ(session.GetAssemblyState().freedom.at(held[0].id), 0);
+}
+
+TEST_F(ConstraintTest, EveryPositionHasValuesOfItsOwn) {
+    using namespace spark3d::document;
+    const auto mate = Add(Constrain(ConstraintKind::Mate, {0, 0, 1}, {0, 0, -1}));
+    const auto offset = [&](double value) {
+        auto f = *session.GetFeature(mate);
+        f.parameters[param::kOffset] = value;
+        const auto changed = session.UpdateFeature(f);
+        ASSERT_TRUE(changed.ok) << changed.error;
+    };
+    ASSERT_TRUE(AddPosition(session, "Open").ok);
+    offset(25.0);
+    EXPECT_NEAR(Second().min.z, 35.0, 1e-3);
+
+    ASSERT_TRUE(ActivatePosition(session, 0).ok);
+    EXPECT_NEAR(Second().min.z, 10.0, 1e-3);
+    ASSERT_TRUE(session.Undo().ok); // One step
+    EXPECT_NEAR(Second().min.z, 35.0, 1e-3);
+    EXPECT_EQ(ReadRepresentations(session).activePosition, 1);
+    ASSERT_TRUE(session.Redo().ok);
+
+    // The main position changes by itself, and the other one keeps its value.
+    offset(3.0);
+    ASSERT_TRUE(ActivatePosition(session, 1).ok);
+    EXPECT_NEAR(Second().min.z, 35.0, 1e-3);
+    EXPECT_FALSE(RemovePosition(session, 1).ok);
+    ASSERT_TRUE(session.SetSuppressed(mate, true).ok);
+    ASSERT_TRUE(ActivatePosition(session, 0).ok);
+    EXPECT_FALSE(session.GetFeature(mate)->suppressed);
+    EXPECT_NEAR(Second().min.z, 13.0, 1e-3);
+    ASSERT_TRUE(ActivatePosition(session, 1).ok);
+    EXPECT_TRUE(session.GetFeature(mate)->suppressed);
+    ASSERT_TRUE(ActivatePosition(session, 0).ok);
+    ASSERT_TRUE(RemovePosition(session, 1).ok);
+    EXPECT_TRUE(session.Record(kRepresentationsRecord).empty());
+}
+
+TEST_F(ConstraintTest, DesignViewsAreSaved) {
+    using namespace spark3d::document;
+    Representations r;
+    EXPECT_EQ(AddView(r, "Inside"), 1);
+    r.views[0].hiddenBodies = {"body_1"};
+    r.views[0].bodyColors["body_2"] = {1.0, 0.5, 0.0};
+    r.views[0].camera = PresentationCamera{};
+    r.views[0].isLocked = true;
+    EXPECT_EQ(AddView(r, "Second"), 2); // Begins like the active one
+    EXPECT_FALSE(r.views[1].isLocked);
+    EXPECT_EQ(r.views[1].hiddenBodies, r.views[0].hiddenBodies);
+    ASSERT_TRUE(StoreRepresentations(session, r).ok);
+    const auto read = ReadRepresentations(session);
+    EXPECT_EQ(read.views, r.views);
+    ASSERT_NE(read.ActiveView(), nullptr);
+    EXPECT_EQ(read.ActiveView()->name, "Second");
 }
 
 } // namespace

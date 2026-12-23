@@ -47,6 +47,8 @@ void DesktopWorkspace::SetHiddenBodies(std::set<std::string> bodyIds) {
     }
     if (presentation_) {
         StoreShownView(tr("Changed this view."));
+    } else {
+        ChangeActiveView([this](auto& view) { view.hiddenBodies = hiddenBodies_; });
     }
 }
 

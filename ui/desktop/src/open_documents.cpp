@@ -77,6 +77,7 @@ struct DesktopWorkspace::OpenDocument {
     std::vector<materials::Material> materialsInFile;
     bool showsCenterOfMass = false;
     std::set<std::string> hiddenBodies;
+    std::pair<int, std::set<std::string>> takenView;
     std::set<int> openEnvironments;
     bool isAssembly = false;
     bool partColors = false;
@@ -228,6 +229,7 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(materialsInFile_, with.materialsInFile);
     swap(showsCenterOfMass_, with.showsCenterOfMass);
     swap(hiddenBodies_, with.hiddenBodies);
+    swap(takenView_, with.takenView);
     swap(openEnvironments_, with.openEnvironments);
     swap(isAssembly_, with.isAssembly);
     swap(partColors_, with.partColors);

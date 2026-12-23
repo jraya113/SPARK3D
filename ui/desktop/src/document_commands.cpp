@@ -298,6 +298,8 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.make_part", &DesktopWorkspace::OnMakePart},
         {"asm.assemble", &DesktopWorkspace::OnAssemble},
         {"asm.show_relationships", &DesktopWorkspace::OnShowRelations},
+        {"asm.new_view", &DesktopWorkspace::OnNewDesignView},
+        {"asm.new_position", &DesktopWorkspace::OnNewPosition},
         {"asm.show_sick", &DesktopWorkspace::OnShowBrokenRelations},
         {"asm.hide_relationships", &DesktopWorkspace::OnHideRelations},
         {"asm.free_move", &DesktopWorkspace::OnFreeMove},

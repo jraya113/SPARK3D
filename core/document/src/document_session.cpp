@@ -1,3 +1,4 @@
+#include "spark3d/document/representations.hpp"
 #include "spark3d/document/document_session.hpp"
 
 #include "assembly_model.hpp"
@@ -2149,6 +2150,39 @@ CommandResult DocumentSession::KeepDriven(const ConstraintDrive& drive) {
                 component->plane = part.place;
             }
         }
+        return impl_->RebuildAllBodies();
+    });
+}
+
+CommandResult DocumentSession::SetAssemblyValues(const AssemblyValues& values, std::string_view record, std::string text) {
+    return ExecuteTransaction("SetAssemblyValues", [&]() -> CommandResult {
+        for (const auto& [id, own] : values.values) {
+            FeatureNode* f = impl_->FindFeature(id);
+            if (!f) {
+                continue; // It was deleted.
+            }
+            for (const auto& [name, value] : own) {
+                f->parameters[name] = value.number;
+                f->formulas.erase(name);
+                if (!value.formula.empty()) {
+                    f->formulas[name] = value.formula;
+                }
+            }
+            if (auto error = impl_->ApplyFormulas(*f, nullptr); !error.empty()) {
+                return CommandResult::Failure("SetAssemblyValues", std::move(error));
+            }
+        }
+        for (const auto& [id, isSuppressed] : values.suppressed) {
+            if (FeatureNode* f = impl_->FindFeature(id); f && f->suppressedWith.empty()) {
+                f->suppressed = isSuppressed;
+            }
+        }
+        for (const auto& [id, place] : values.places) {
+            if (FeatureNode* f = impl_->FindFeature(id)) {
+                f->plane = place;
+            }
+        }
+        impl_->records.insert_or_assign(std::string(record), std::make_shared<const std::string>(std::move(text)));
         return impl_->RebuildAllBodies();
     });
 }

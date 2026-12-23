@@ -292,6 +292,39 @@ TEST_F(DesktopComponentTest, TheBillOfMaterialsCanBeChanged) {
     EXPECT_EQ(spark3d::document::ReadBomSettings(session).parts.size(), 1U);
 }
 
+TEST_F(DesktopComponentTest, DesignViewsKeepWhatIsHidden) {
+    Place(SaveBlock("block", 10));
+    Place(SaveBlock("plate", 20), {{"y", 100}});
+    const auto rowOf = [&](const QString& text) {
+        const auto found = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))->findItems(text, Qt::MatchExactly | Qt::MatchRecursive);
+        return found.isEmpty() ? nullptr : found.front();
+    };
+    const auto activate = [&](const QString& text) {
+        auto* row = rowOf(text);
+        ASSERT_NE(row, nullptr) << text.toStdString();
+        emit row->treeWidget()->itemDoubleClicked(row, 0);
+        QCoreApplication::processEvents();
+    };
+    workspace.ExecuteRegistryCommand(QStringLiteral("asm.new_view"));
+    ASSERT_NE(rowOf(QStringLiteral("View: View1")), nullptr);
+    Select("body_1");
+    workspace.ExecuteRegistryCommand(QStringLiteral("view.hide"));
+    EXPECT_EQ(workspace.HiddenBodies().size(), 1U);
+    activate(QStringLiteral("Default"));
+    EXPECT_TRUE(workspace.HiddenBodies().empty());
+    activate(QStringLiteral("View1"));
+    EXPECT_EQ(workspace.HiddenBodies().count("body_1"), 1U);
+    ASSERT_TRUE(session.Undo().ok); // Back to the default view
+    ASSERT_TRUE(session.Undo().ok);
+    workspace.RefreshFromDocument();
+    EXPECT_EQ(workspace.HiddenBodies().size(), 1U);
+
+    workspace.ExecuteRegistryCommand(QStringLiteral("asm.new_position"));
+    EXPECT_NE(rowOf(QStringLiteral("Position: Position1")), nullptr);
+    activate(QStringLiteral("Main"));
+    EXPECT_NE(rowOf(QStringLiteral("Position: Main")), nullptr);
+}
+
 TEST_F(DesktopComponentTest, PartsWeighWhatTheMaterialInTheirFileWeighs) {
     const QString block = SaveBlock("block", 10);
     auto state = spark3d::document::LoadDocument(block.toStdString());

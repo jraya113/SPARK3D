@@ -88,7 +88,11 @@ void DesktopWorkspace::BuildAssembleTab() {
              {tr("Manage"),
               {large(CommandItem("updateComponentsButton", tr("Update\nParts"), "asm.update", tr("Takes over changes that were saved in the part files"))),
                large({QStringLiteral("bomButton"), tr("Bill of\nMaterials"), QStringLiteral("bill-of-materials"),
-                      [this]() { OnShowBom(); }, tr("Lists the parts with their number and mass")})}}}),
+                      [this]() { OnShowBom(); }, tr("Lists the parts with their number and mass")}),
+               small({CommandItem("newDesignViewButton", tr("New View"), "asm.new_view",
+                                  tr("Keeps what is visible, its colors and the camera under a name")),
+                      CommandItem("newPositionButton", tr("New Position"), "asm.new_position",
+                                  tr("Keeps another position of the same parts, such as a door that is open"))})}}}),
         tr("Assemble"));
 }
 

@@ -282,11 +282,8 @@ void DesktopWorkspace::OnShowBom() {
                            .arg(document::TotalMassKg(document::BomRows(lines, settings, document::BomView::Structured)), 0, 'f', 4));
     };
     const auto store = [&](const document::BomSettings& changed) {
-        if (const auto result = document::StoreBomSettings(session_, changed); !result.ok) {
-            Refuse(QString::fromStdString(result.error));
-        }
+        Report(document::StoreBomSettings(session_, changed), tr("Changed the bill of materials."));
         show();
-        RefreshDrawing(); // Its parts list and balloons
     };
     connect(view, &QComboBox::currentIndexChanged, &dialog, show);
     connect(tree->header(), &QHeaderView::sortIndicatorChanged, &dialog, show);

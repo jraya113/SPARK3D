@@ -278,6 +278,12 @@ void DesktopWorkspace::BuildModelBrowser() {
             QMetaObject::invokeMethod(this, [this, view]() {
                 ParameterDialog::RunCommand(this, [this, view]() { ShowView(view, true); });
             }, Qt::QueuedConnection);
+        } else if (item->data(0, kRoleDesignView).isValid() || item->data(0, kRolePosition).isValid()) {
+            const bool isView = item->data(0, kRoleDesignView).isValid();
+            const int id = item->data(0, isView ? kRoleDesignView : kRolePosition).toInt();
+            QMetaObject::invokeMethod(this, [this, isView, id]() {
+                ParameterDialog::RunCommand(this, [this, isView, id]() { isView ? ActivateDesignView(id) : ActivatePosition(id); });
+            }, Qt::QueuedConnection);
         } else if (const QString row = item->data(0, kRoleConfiguration).toString(); !row.isEmpty()) {
             // The tree must not be rebuilt while it handles the click.
             QMetaObject::invokeMethod(this, [this, row]() {
@@ -293,6 +299,14 @@ void DesktopWorkspace::BuildModelBrowser() {
         if (const int folder = item->data(0, kRoleFolder).toInt(); folder != 0) {
             QMetaObject::invokeMethod(this, [this, folder, name = item->text(0).trimmed()]() { RenameFolder(folder, name); }, Qt::QueuedConnection);
             return;
+        }
+        for (const int role : {kRoleDesignView, kRolePosition}) {
+            if (item->data(0, role).isValid()) {
+                QMetaObject::invokeMethod(this, [this, role, each = item->data(0, role).toInt(), name = item->text(0).trimmed()]() {
+                    RenameRepresentation(role, each, name);
+                }, Qt::QueuedConnection);
+                return;
+            }
         }
         const std::string id = item->data(0, kRoleFeatureId).toString().toStdString();
         if (const std::string body = item->data(0, kRoleBodyId).toString().toStdString(); id.empty() && !body.empty()) {
@@ -362,6 +376,8 @@ void DesktopWorkspace::RefreshFromDocument() {
     ShowUsableTabs();
     if (presentation_) {
         TakeShownView();
+    } else {
+        TakeDesignView();
     }
     UpdateDocumentTitle();
     RefreshDrawing();
@@ -529,6 +545,10 @@ void DesktopWorkspace::RefreshBrowser() {
                 item->setFont(0, bold);
             }
         }
+    }
+
+    if (!presentation_) {
+        AddRepresentationRows(root);
     }
 
     if (const auto rows = AnnotationRows(); !rows.empty()) {

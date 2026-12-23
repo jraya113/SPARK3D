@@ -5,6 +5,7 @@
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/browser_notes.hpp"
+#include "spark3d/document/representations.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/datums.hpp"
 #include "spark3d/document/presentation_file.hpp"
@@ -815,6 +816,22 @@ private:
     [[nodiscard]] std::vector<std::string> SelectedBodies() const;
     /// Hidden bodies stay in the model, in drawings and in files. A document does not save them.
     void SetHiddenBodies(std::set<std::string> bodyIds);
+    /// Hides what the active design view hides, when that is not what it was.
+    void TakeDesignView();
+    /// Returns false when the active view does not follow, because it is locked or the default one.
+    bool ChangeActiveView(const std::function<void(document::DesignView&)>& change);
+    void ActivateDesignView(int id);
+    void ActivatePosition(int id);
+    void OnNewDesignView();
+    void OnNewPosition();
+    /// `role` is the one that the row in the browser has, such as kRoleDesignView.
+    void NameRepresentation(int role, int id);
+    void RenameRepresentation(int role, int id, const QString& name);
+    void AddRepresentationRows(QTreeWidgetItem* root);
+    /// Returns false when the row has nothing to do with design views and positions.
+    bool AddRepresentationActions(QMenu& menu, const QTreeWidgetItem* item);
+    /// By body, from the document and its active view
+    [[nodiscard]] std::map<std::string, std::array<double, 3>> ShownColors() const;
     void ShowHiddenBodies();
     void HideBodies(const std::vector<std::string>& bodyIds);
     void IsolateBodies(const std::vector<std::string>& bodyIds);
@@ -1359,6 +1376,7 @@ private:
     std::vector<viewport::BodyLook> bodyLooks_;
     bool showsCenterOfMass_ = false;
     std::set<std::string> hiddenBodies_;
+    std::pair<int, std::set<std::string>> takenView_; // The design view that hiddenBodies_ comes from, and what it hid
     bool partColors_ = false;
     QString activeMaterialName_ = QStringLiteral("Generic");
     double activeMaterialDensityKgM3_ = 1000.0;

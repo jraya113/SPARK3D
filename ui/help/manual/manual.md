@@ -2251,6 +2251,30 @@ Placed parts from the same file share a line, and an opposite hand has its own. 
 
 The [parts list](#partsListButton) of a drawing shows the first level of this list, and its balloons have the same numbers.
 
+#### New Design View {#newDesignViewButton asm.new_view icon=save-view}
+
+Keeps what is visible, the colors and the camera under a name, so that you can come back to it.
+
+Views are listed in the browser below **Representations**. Double-click one to show it. **Default** shows every part. While a view is active, parts that you hide and colors that you choose belong to it. Right-click a view for more:
+
+- **Save Camera** lets the view look from where you look now.
+- **Lock** keeps the view as it is, whatever you hide.
+- **Rename** and **Delete** do what they say.
+
+A view changes nothing about the shape or the parts list.
+
+#### New Position {#newPositionButton asm.new_position icon=position}
+
+Keeps another position of the same parts, such as a door that is open or a cylinder that is out.
+
+1. Choose **New Position** and type a name.
+2. Change the values of constraints and joints, suppress some of them, or drag parts.
+3. Double-click **Main** below **Representations > Position** in the browser to go back.
+
+What you change belongs to the active position alone. A constraint that you add belongs to every position. What you change in **Main** also changes in the positions that have no value of their own for it.
+
+The model really is in the active position: Measure, Interference, drawings and exported files show the parts there.
+
 ### Drag parts {#drag-parts}
 
 With no command open, drag a placed part with the left mouse button. It moves as far as its constraints, joints and limits allow, and takes connected parts along. A grounded part stays where it is. The whole drag is one step for **Undo**.

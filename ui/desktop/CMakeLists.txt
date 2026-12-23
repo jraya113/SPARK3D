@@ -146,6 +146,7 @@ add_library(spark3d_ui_desktop STATIC
     src/joint_points.cpp
     src/relation_marks.cpp
     src/relation_commands.cpp
+    src/representation_commands.cpp
     src/drive_command.cpp
     src/move_tool.hpp
     src/numbered_name.hpp
