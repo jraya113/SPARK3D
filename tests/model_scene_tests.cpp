@@ -562,6 +562,10 @@ TEST_F(ModelSceneTest, PaintingIsReplacedAndRemoved) {
     scene_.SetPainting(painting);
     EXPECT_TRUE(scene_.HasPainting());
     painting.stripes = 0;
+    painting.mirrors = viewport::Surroundings::Studio;
+    scene_.SetPainting(painting);
+    EXPECT_TRUE(scene_.HasPainting());
+    painting.mirrors = viewport::Surroundings::None;
     painting.pointColors = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}};
     scene_.SetPainting(painting);
     EXPECT_TRUE(scene_.HasPainting());

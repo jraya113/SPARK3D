@@ -227,6 +227,9 @@ void DropUnusedSources(Drawing& drawing) {
     std::set<int> used;
     for (const auto& sheet : drawing.sheets) {
         for (const auto& view : sheet.views) {
+            if (view.kind == ViewKind::Draft) {
+                continue; // It shows no file.
+            }
             used.insert(SourceOf(sheet, view));
         }
     }
@@ -383,6 +386,63 @@ bool IsUsable(const BreakOut& breakOut) {
     return std::abs(area) > 1.0e-3;
 }
 
+std::vector<Vec2> CutLineOf(const View& view) {
+    std::vector<Vec2> line{view.cutFrom};
+    line.insert(line.end(), view.cutBends.begin(), view.cutBends.end());
+    line.push_back(view.cutTo);
+    return line;
+}
+
+bool IsUnfolded(const View& view) {
+    if (view.kind != ViewKind::Section || !view.cutUnfolds || view.cutBends.empty()) {
+        return false;
+    }
+    const auto line = CutLineOf(view);
+    const Vec2 first = Unit(Sub(line[1], line[0]));
+    for (std::size_t i = 1; i + 1 < line.size(); ++i) {
+        const Vec2 way = Unit(Sub(line[i + 1], line[i]));
+        if (std::abs(Cross(first, way)) > 1.0e-6 && std::abs(Dot(first, way)) > 1.0e-6) {
+            return true;
+        }
+    }
+    return false;
+}
+
+Region DetailRegion(const View& view) {
+    if (view.detailHalf) {
+        return {false, Sub(view.detailCenter, *view.detailHalf), Add(view.detailCenter, *view.detailHalf)};
+    }
+    return {true, view.detailCenter, Add(view.detailCenter, {view.detailRadius, 0.0})};
+}
+
+Vec2 AcrossCut(const std::vector<Vec2>& line, const Vec2& to) {
+    const Vec2 across = Left(Unit(Sub(line[1], line[0])));
+    return Dot(across, Sub(to, line[0])) < 0.0 ? Mul(across, -1.0) : across;
+}
+
+void OpenTowards(std::vector<Vec2>& line, const Vec2& viewer) {
+    if (line.size() < 3) {
+        return;
+    }
+    const Vec2 last = Sub(line.back(), line[line.size() - 2]);
+    if (Dot(Unit(last), viewer) < -1.0 + 1.0e-9) {
+        line.back() = Sub(line[line.size() - 2], last);
+    }
+}
+
+bool MayCutTo(const std::vector<Vec2>& line, const Vec2& next) {
+    if (Distance(line.back(), next) < 1.0e-6) {
+        return false;
+    }
+    if (line.size() < 2) {
+        return true;
+    }
+    const Vec2 along = Unit(Sub(line[1], line[0]));
+    const Vec2 way = Unit(Sub(next, line.back()));
+    const Vec2 before = Unit(Sub(line.back(), line[line.size() - 2]));
+    return Dot(along, way) > -1.0e-9 && Dot(before, way) > -1.0 + 1.0e-9;
+}
+
 const View* FindView(const Sheet& sheet, int id) { return FindById(sheet.views, id); }
 View* FindView(Sheet& sheet, int id) { return FindById(sheet.views, id); }
 const Dimension* FindDimension(const Sheet& sheet, int id) { return FindById(sheet.dimensions, id); }
@@ -402,7 +462,7 @@ SheetPicture* FindPicture(Sheet& sheet, int id) { return FindById(sheet.pictures
 
 bool HasItem(const Sheet& sheet, int id) {
     return FindView(sheet, id) || FindDimension(sheet, id) || FindNote(sheet, id) || FindSymbol(sheet, id) || FindTable(sheet, id) ||
-           FindCenter(sheet, id) || FindSketch(sheet, id) || FindPicture(sheet, id);
+           FindCenter(sheet, id) || FindSketch(sheet, id) || FindPicture(sheet, id) || FindMagnet(sheet, id);
 }
 
 std::string LastRevision(const Drawing& drawing) {
@@ -539,6 +599,10 @@ void ResizeSheet(Sheet& sheet, double width, double height) {
     for (auto& picture : sheet.pictures) {
         picture.at = Add(picture.at, middle);
     }
+    for (auto& line : sheet.magnets) {
+        line.from = Add(line.from, middle);
+        line.to = Add(line.to, middle);
+    }
     sheet.width = width;
     sheet.height = height;
 }
@@ -554,7 +618,7 @@ void Remove(Sheet& sheet, int id) {
     // A list of the model's parts stays while another view shows the same file.
     for (auto& table : sheet.tables) {
         const View* of = FindView(std::as_const(sheet), table.view);
-        if (!of || !gone.contains(of->id) || (table.kind != TableKind::Parts && table.kind != TableKind::Welds)) {
+        if (!of || !gone.contains(of->id) || (table.kind != TableKind::Parts && table.kind != TableKind::Welds && table.kind != TableKind::Versions)) {
             continue;
         }
         const int source = SourceOf(sheet, *of);
@@ -574,6 +638,12 @@ void Remove(Sheet& sheet, int id) {
     std::erase_if(sheet.centers, [&](const CenterItem& c) { return gone.contains(c.id) || gone.contains(c.view); });
     std::erase_if(sheet.sketches, [&](const SheetSketch& s) { return gone.contains(s.id) || (s.view != 0 && gone.contains(s.view)); });
     std::erase_if(sheet.pictures, [&](const SheetPicture& p) { return gone.contains(p.id); });
+    std::erase_if(sheet.magnets, [&](const MagneticLine& m) { return gone.contains(m.id); });
+    for (auto& line : sheet.magnets) {
+        std::erase_if(line.items, [&](int item) { return !HasItem(sheet, item); });
+    }
+    PutOnMagnets(sheet);
+    std::erase_if(sheet.layers, [&](const auto& pair) { return !HasItem(sheet, pair.first); });
 }
 
 void UpdateDependents(const Drawing& drawing, Sheet& sheet) {
@@ -591,8 +661,10 @@ void UpdateDependents(const Drawing& drawing, Sheet& sheet) {
         } else {
             view.frame = Folded(parent->frame, view.direction, drawing.projection, view.pictorial);
             if (!view.pictorial) {
-                const Vec2 offset = Sub(view.at, parent->at);
-                view.at = Add(parent->at, Mul(view.direction, Dot(offset, view.direction)));
+                if (!view.isFree) {
+                    const Vec2 offset = Sub(view.at, parent->at);
+                    view.at = Add(parent->at, Mul(view.direction, Dot(offset, view.direction)));
+                }
                 // A view above or below has the same width, so it leaves out the same stretches.
                 std::erase_if(view.breaks, [](const ViewBreak& part) { return part.ofParent; });
                 for (auto part : parent->breaks) {
@@ -612,7 +684,7 @@ void MoveView(Sheet& sheet, int id, const Vec2& by) {
         return;
     }
     Vec2 step = by;
-    if (FollowsParent(*moved) && !moved->pictorial) {
+    if (FollowsParent(*moved) && !moved->pictorial && !moved->isFree) {
         step = Mul(moved->direction, Dot(by, moved->direction));
     }
     std::set<int> along{id};
@@ -634,6 +706,19 @@ void MoveView(Sheet& sheet, int id, const Vec2& by) {
             symbol.at = Add(symbol.at, step);
         }
     }
+    // A magnetic line goes along when all that sticks to it does.
+    const auto goesAlong = [&](int item) {
+        const auto* note = FindNote(std::as_const(sheet), item);
+        const auto* symbol = FindSymbol(std::as_const(sheet), item);
+        return along.contains(note ? note->view : symbol ? symbol->view : 0);
+    };
+    for (auto& line : sheet.magnets) {
+        if (!line.items.empty() && std::all_of(line.items.begin(), line.items.end(), goesAlong)) {
+            line.from = Add(line.from, step);
+            line.to = Add(line.to, step);
+        }
+    }
+    PutOnMagnets(sheet);
 }
 
 void ChangeInPlace(const Drawing& drawing, Sheet& sheet, const CenterOf& centerOf, const std::function<void()>& change) {
@@ -667,6 +752,7 @@ View ProjectedFrom(const View& parent, const Placement& placement) {
     view.scaleOfParent = true;
     view.scale = parent.scale;
     view.tangentEdges = parent.tangentEdges;
+    view.threads = parent.threads;
     view.shaded = parent.shaded;
     view.direction = placement.direction;
     view.pictorial = placement.pictorial;

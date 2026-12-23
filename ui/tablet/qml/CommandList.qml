@@ -31,6 +31,7 @@ Panel {
                 height: 38
                 visible: list.title.length > 0
                 Text {
+                    textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     x: 8
                     text: list.title
@@ -59,6 +60,7 @@ Panel {
                     required property var modelData
                     width: column.width
                     Text {
+                        textFormat: Text.PlainText
                         visible: group.modelData.title.length > 0 && list.groups.length > 1
                         text: group.modelData.title
                         color: Theme.quiet

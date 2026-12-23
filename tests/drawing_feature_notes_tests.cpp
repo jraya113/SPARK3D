@@ -173,4 +173,62 @@ TEST(DrawingNotes, MeasureChamfers) {
     EXPECT_FALSE(ChamferNoteText(*lines, *upper, *lower, 1.0, DimensionStandard::Asme)) << "Parallel";
 }
 
+TEST(DrawingNotes, BendsAndPunchesOfAFlatPattern) {
+    const auto line = [](Vec2 a, Vec2 b) {
+        Curve curve;
+        curve.points = {a, b};
+        return curve;
+    };
+    const auto circle = [](Vec2 center, double radius) {
+        Curve curve;
+        curve.kind = Curve::Kind::Arc;
+        curve.center = center;
+        curve.radius = radius;
+        curve.sweep = 2.0 * 3.14159265358979323846;
+        curve.points = {{center.u + radius, center.v}, {center.u + radius, center.v}};
+        return curve;
+    };
+    FlatSheet sheet;
+    sheet.body = "sheet";
+    sheet.outline = {line({0, 0}, {80, 0}), line({80, 0}, {80, 40}), line({80, 40}, {0, 40}), line({0, 40}, {0, 0}), circle({15, 10}, 4), circle({15, 30}, 4)};
+    sheet.bends = {{"Flange 1", 90.0, 2.0, true, 0.44, 5.0, {{{40, 0}, {40, 18}}, {{40, 24}, {40, 40}}}}, {"Flange 2", 45.0, 3.0, false, 0.44, 5.0, {{{60, 0}, {60, 40}}}}};
+    sheet.punches = {{"Punch 1", FlatPunch::Kind::Round, 8.0, 5.0, 2.0, true, 4.0, {{15, 10}, {15, 30}}}};
+    const Model model({}, {}, {}, {sheet});
+    Drawing drawing = NewDrawing();
+    View view;
+    view.flat = "sheet";
+    view.at = {200, 150};
+    const int id = AddView(drawing, drawing.sheets[0], view);
+    const auto flat = model.Geometry(drawing.sheets[0], *FindView(drawing.sheets[0], id));
+    ASSERT_TRUE(flat->error.empty()) << flat->error;
+    const auto whole = [&](const char* edge) { return Anchor{"sheet", edge, AnchorKind::Whole, {}}; };
+    constexpr auto kAsme = DimensionStandard::Asme;
+    EXPECT_EQ(BendNoteText(*flat, whole("Flange 1 2/2"), 1.0, kAsme).value_or("none"), "UP 90° R2");
+    EXPECT_EQ(BendNoteText(*flat, whole("Flange 2 1/1"), 25.4, kAsme).value_or("none"), "DOWN 45° R.118");
+    EXPECT_FALSE(BendNoteText(*flat, whole("flat 1/6"), 1.0, kAsme)) << "An outer edge";
+    EXPECT_EQ(PunchNoteText(*flat, whole("flat 5/6"), 1.0, kAsme).value_or("none"), "2X Ø8");
+    EXPECT_FALSE(PunchNoteText(*flat, whole("flat 1/6"), 1.0, kAsme));
+    EXPECT_FALSE(PunchNoteText(*flat, whole("Flange 1 1/2"), 1.0, kAsme));
+
+    Note note;
+    note.view = id;
+    note.text = kMeasuredText;
+    note.at = {250, 200};
+    note.kind = NoteKind::Punch;
+    note.anchors = {whole("flat 6/6")};
+    AddNote(drawing, drawing.sheets[0], note);
+    note.kind = NoteKind::Bend;
+    note.anchors = {whole("Flange 2 1/1")};
+    AddNote(drawing, drawing.sheets[0], note);
+    const auto read = Parse(Serialize(drawing));
+    ASSERT_TRUE(read) << read.error;
+    ASSERT_EQ(read.value.sheets[0].notes.size(), 2U);
+    EXPECT_EQ(read.value.sheets[0].notes[0].kind, NoteKind::Punch);
+    EXPECT_EQ(read.value.sheets[0].notes[1].kind, NoteKind::Bend);
+    EXPECT_EQ(read.value.sheets[0].notes[1].anchors[0].edge, "Flange 2 1/1");
+    // A sheet that lost its bend says so.
+    sheet.bends.pop_back();
+    EXPECT_FALSE(Compose(drawing, 0, Model({}, {}, {}, {sheet}), {}).lost.empty());
+}
+
 } // namespace

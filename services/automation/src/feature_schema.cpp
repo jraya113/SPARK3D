@@ -75,8 +75,8 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Sketch, "A flat sketch on a standard plane, a work plane or a flat face. Draw it with shapes", "body face reference shapes geometry"},
     TypeText{FeatureType::ExtrudeSketch, "Extrudes a sketch. With a body, it joins, cuts or intersects that body. With surface, the lines alone make a body without thickness. A thickness above 0 makes a thin wall along the lines. With start Face, it begins at the flat face in faces", "sketch body operation toolBody toolFace faces"},
     TypeText{FeatureType::RevolveSketch, "Turns a sketch around one of its axes or lines", "sketch body operation"},
-    TypeText{FeatureType::SweepSketch, "Moves a sketch along a path: the sketch in references, or edges of toolBody. With rails 1, the last sketch in references is a guide rail", "sketch references toolBody edges body operation"},
-    TypeText{FeatureType::LoftSketch, "A smooth body through the sketches in references, in order. The field sketch can hold a center line. With rails, that many sketches at the end of references are guide rails. It can begin at the flat face toolFace of toolBody, and end at the flat face named in face, on the first of toolBodies", "references sketch body operation toolBody toolFace toolBodies face"},
+    TypeText{FeatureType::SweepSketch, "Moves a sketch along a path: the sketch in references, or edges of toolBody. With rails 1, the last sketch in references is a guide rail. law changes size and twist along the path: rows of [part of the length from 0 to 1, size, twist in degrees]", "sketch references toolBody edges body operation law"},
+    TypeText{FeatureType::LoftSketch, "A smooth body through the sketches in references, in order. The field sketch can hold a center line. With rails, that many sketches at the end of references are guide rails. It can begin at the flat face toolFace of toolBody, and end at the flat face named in face, on the first of toolBodies. match joins points of the sections: rows with one place for each section, which counts the sides of its outline, so 2.5 is the middle of the third side", "references sketch body operation toolBody toolFace toolBodies face match"},
     TypeText{FeatureType::RibSketch, "A rib from an open line in a sketch up to the body", "sketch body"},
     TypeText{FeatureType::CombineBodies, "Joins, cuts or intersects a body with others", "body toolBodies operation"},
     TypeText{FeatureType::SplitBody, "Cuts a body with a plane, a work plane, a flat face or a sketch line", "body reference toolBody toolFace"},
@@ -147,9 +147,15 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Unwrap, "Lays faces that hang together flat, as a surface", "body faces"},
     TypeText{FeatureType::Mark, "Draws the lines of a sketch on faces, for a laser or a pen. It cuts nothing", "body faces sketch"},
     TypeText{FeatureType::Finish, "Says how a body, or some of its faces, are treated, such as painted. color is 0xRRGGBB as a number, and text describes it. It changes no shape", "body faces text"},
-    TypeText{FeatureType::Sketch3D, "Curves in space, for paths, guide rails and patches. Drawn takes its points, lines and splines from space. Helix winds around an axis, a work axis in reference, or the round toolFace. Projected lays the sketch in references on faces of the body, or on all of it. Crossing is where the body meets a plane or toolBody, or where two sketches in references meet when they are extruded", "body faces reference references toolBody toolFace space"},
+    TypeText{FeatureType::Sketch3D, "Curves in space, for paths, guide rails and patches. Drawn takes its points, lines and splines from space. Helix winds around an axis, a work axis in reference, or the round toolFace. Projected lays the sketch in references on faces of the body, or on all of it. Crossing is where the body meets a plane or toolBody, or where two sketches in references meet when they are extruded. Bridge joins two lines smoothly, each an edge (edges and toolEdges) or a sketch in references, with an empty text for a side that is an edge", "body faces edges reference references toolBody toolFace toolEdges space"},
     TypeText{FeatureType::BlendSurface, "A surface from edges of a body to edges of another one, or of the same one. It goes on from the faces there as smoothly as smoothness and smoothness2 say", "body edges toolBody toolEdges"},
     TypeText{FeatureType::MatchSurface, "Bends the face at an open edge of a surface so that it meets the edge toolEdges of another body smoothly", "body edges toolBody toolEdges"},
+    TypeText{FeatureType::HealSurfaces, "Repairs surfaces, usually imported ones, and joins them: closes gaps, removes tiny edges and narrow faces, and patches holes up to holeSize across", "toolBodies"},
+    TypeText{FeatureType::PatternFollow, "Copies of a placed part at the places of a pattern that another placed part has inside. It cannot be added here", "body toolBody"},
+    TypeText{FeatureType::ControlPoints, "Bends a face softly with a net of points over it. moves lists the points that move, as [row, column, x, y, z] with rows and columns counted from 0", "body face moves"},
+    TypeText{FeatureType::Untrim, "Undoes cuts in a surface: every opening in faces, and the opening or outline that edges belong to. outline 1 gives the faces back their outline, too", "body faces edges"},
+    TypeText{FeatureType::Unstitch, "Takes faces off a body as surfaces of their own. A solid becomes a surface. each 1 separates the faces from each other", "body faces"},
+    TypeText{FeatureType::ReverseNormal, "Turns a surface over, so that its front points the other way", "body"},
     TypeText{FeatureType::BeltDrive, "Two pulleys with a belt, or two sprockets with a chain, on a face or at the origin point. distance is between the axes, count the belts or strands, and size counts the sizes from 0. V-belts take diameter and matingDiameter, the others teeth and teeth2. standard fits a standard length", "body face at origin"},
     TypeText{FeatureType::Cam, "A cam, on a face or at the origin point. radius is its base circle, height the lift, radius2 the roller of the follower", "body face at origin"},
     TypeText{FeatureType::SplineCut, "Cuts the teeth of a spline into the round face of a shaft, or into the wall of a hole. size counts the sizes of ISO 14 from 0. length 0 takes the whole face", "body face"},
@@ -164,6 +170,9 @@ using Names = std::vector<std::string>;
 Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kSmoothness || parameter == param::kSmoothness2) {
         return {"Touching", "Tangent", "Curvature", "Flowing"};
+    }
+    if (parameter == param::kBorders) {
+        return {"Free", "InPlace", "Tangent", "Curvature"};
     }
     if (parameter == param::kPlane) {
         return {"YZ", "XZ", "XY"};
@@ -304,7 +313,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Lip: return {"Lip", "Groove"};
         case FeatureType::Slot: return {"Plain", "Stepped", "TSlot"};
         case FeatureType::Finish: return {"Paint", "PowderCoating", "Anodizing", "Plating", "Galvanizing", "HeatTreatment", "Polishing", "Blasting", "Other"};
-        case FeatureType::Sketch3D: return {"Drawn", "Helix", "Projected", "Crossing"};
+        case FeatureType::Sketch3D: return {"Drawn", "Helix", "Projected", "Crossing", "Bridge"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
         case FeatureType::WorkAxis: return {"Standard", "Edge", "TwoPoints", "TwoPlanes"};
@@ -344,13 +353,63 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 49> kSwitches{param::kSmooth, param::kAllRounds, param::kAllFillets, param::kNearest, param::kOtherSide2, param::kCentered, param::kTaperThread, param::kPartFromEnd, param::kTotal, param::kTotal2, param::kBothSides, param::kBothSides2,
-                                                        param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
-                                                        param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kAsBuilt, param::kSlideLimited, param::kTurnLimited,
-                                                        param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
-                                                        param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
-                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage, param::kStaysOn,
-                                                        param::kChord, param::kScaleToRail, param::kAcrossBends, param::kHollow, param::kOutside, param::kClearAbove};
+    // One in each line and in alphabetical order, so that branches rarely add at the same place.
+    constexpr std::array kSwitches{
+        // clang-format off
+        param::kAcrossBends,
+        param::kAllFillets,
+        param::kAllRounds,
+        param::kAsBuilt,
+        param::kBothSides,
+        param::kBothSides2,
+        param::kCentered,
+        param::kChord,
+        param::kClearAbove,
+        param::kDriven,
+        param::kEach,
+        param::kEngrave,
+        param::kFlanges,
+        param::kFlipped,
+        param::kGrounded,
+        param::kHeadWasher,
+        param::kHollow,
+        param::kKeepTools,
+        param::kKeys,
+        param::kKeyway,
+        param::kKeyway2,
+        param::kLeftHanded,
+        param::kMergeFaces,
+        param::kModeled,
+        param::kNearest,
+        param::kNewStage,
+        param::kNutWasher,
+        param::kOtherSide,
+        param::kOtherSide2,
+        param::kOutline,
+        param::kOutside,
+        param::kParallel,
+        param::kPartFromEnd,
+        param::kRuled,
+        param::kScaleToRail,
+        param::kShortElbows,
+        param::kShorten,
+        param::kSleeves,
+        param::kSlideLimited,
+        param::kSmooth,
+        param::kStaysOn,
+        param::kSurface,
+        param::kSymmetric,
+        param::kTangent,
+        param::kTaperThread,
+        param::kTees,
+        param::kThroughAll,
+        param::kTotal,
+        param::kTotal2,
+        param::kTurnLimited,
+        param::kTurned,
+        param::kWallsToCore,
+        // clang-format on
+    };
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 
@@ -688,6 +747,15 @@ json FeatureToJson(const FeatureNode& f, bool withGeometry) {
             j[name] = Tidy(value);
         }
     }
+    for (const auto& row : f.law) {
+        j["law"].push_back({row.at, row.scale, row.twistDegrees});
+    }
+    if (!f.matchedPlaces.empty()) {
+        j["match"] = f.matchedPlaces;
+    }
+    for (const auto& move : f.pointMoves) {
+        j["moves"].push_back({move.row, move.column, Tidy(move.offset.x), Tidy(move.offset.y), Tidy(move.offset.z)});
+    }
     if (withGeometry && f.sketch) {
         j["geometry"] = json::parse(SerializeSketch(*f.sketch));
     }
@@ -761,6 +829,31 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
             f.targetEdgeIds = TextsIn(value, key);
         } else if (key == "toolEdges") {
             f.toolEdgeIds = TextsIn(value, key);
+        } else if (key == "law" && f.type == FeatureType::SweepSketch) {
+            f.law.clear();
+            for (const auto& row : value) {
+                if (!row.is_array() || row.size() != 3 || !std::all_of(row.begin(), row.end(), [](const auto& n) { return n.is_number(); })) {
+                    throw ApiError("Each row of the law must be [part of the length, size, twist in degrees]");
+                }
+                f.law.push_back({row[0].template get<double>(), row[1].template get<double>(), row[2].template get<double>()});
+            }
+        } else if (key == "match" && f.type == FeatureType::LoftSketch) {
+            f.matchedPlaces.clear();
+            for (const auto& row : value) {
+                if (!row.is_array() || !std::all_of(row.begin(), row.end(), [](const auto& n) { return n.is_number(); })) {
+                    throw ApiError("Each row of match must be a list of numbers, one for each section");
+                }
+                f.matchedPlaces.push_back(row.template get<std::vector<double>>());
+            }
+        } else if (key == "moves" && f.type == FeatureType::ControlPoints) {
+            f.pointMoves.clear();
+            for (const auto& move : value) {
+                if (!move.is_array() || move.size() != 5 || !std::all_of(move.begin(), move.end(), [](const auto& n) { return n.is_number(); })) {
+                    throw ApiError("Each of the moves must be [row, column, x, y, z]");
+                }
+                f.pointMoves.push_back({move[0].template get<int>(), move[1].template get<int>(),
+                                        {move[2].template get<double>(), move[3].template get<double>(), move[4].template get<double>()}});
+            }
         } else if (key == "toolFace") {
             f.toolFaceId = faceOf(f.toolBodyId, TextIn(value, key));
         } else if (key == "toolBodies") {
@@ -774,7 +867,7 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
         } else if (key == "references") {
             f.referenceFeatureIds.clear();
             for (const auto& name : TextsIn(value, key)) {
-                f.referenceFeatureIds.push_back(FindFeature(name, session));
+                f.referenceFeatureIds.push_back(name.empty() ? name : FindFeature(name, session)); // A side of a bridge may have none
             }
         } else if (key == "operation") {
             const auto index = IndexOf(kOperations, TextIn(value, key));

@@ -1,22 +1,9 @@
+# Starts only by hand, so that GitHub is used as little as possible. Changes are built and tested on
+# the developers' own computers before they go into main.
 # Builds the installable Android app. Windows and Linux are built by ci.yml.
 name: Android app
 
 on:
-  pull_request:
-    paths:
-      - "**/CMakeLists.txt"
-      - "**/*.cpp"
-      - "**/*.hpp"
-      - "**/*.qml"
-      - "android/**"
-      - "cmake/**"
-      - "CMakePresets.json"
-      - "scripts/android_phone_check.sh"
-      - "tools-manifest.json"
-      - "vcpkg.json"
-      - ".github/workflows/android.yml"
-  push:
-    branches: [main]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -44,6 +31,7 @@ concurrency:
 jobs:
   apk:
     name: Android app (arm64)
+    if: ${{ !github.event.pull_request.draft }} # See ci.yml
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:

@@ -38,7 +38,7 @@ Outcome Gears(const Values& values) {
                  Out("Force on the bearings", force / std::cos(kAngle), "N"), Out("Speed at the pitch circle", velocity, "m/s"),
                  Out("Bending stress, first gear", root(z1), "MPa"), Out("Bending stress, second gear", root(z2), "MPa"),
                  Safety("Safety of the tooth roots", in["root"] / std::max(root(z1), root(z2)), wanted), Out("Contact stress", contact, "MPa"),
-                 Safety("Safety of the flanks", in["flank"] / contact, 1.0)};
+                 Safety("Safety of the flanks (at least 1)", in["flank"] / contact, 1.0)};
     if (b > 16.0 * m || b < 8.0 * m) {
         a.notes.push_back("The width of gears is usually 8 to 16 times the module.");
     }
@@ -193,7 +193,7 @@ std::vector<Calculator> DriveCalculators() {
                     Number("width", "Width", "mm", 20.0, kLeastLength), Number("power", "Power", "kW", 1.0, 1.0e-9), Number("speed", "Speed, first gear", "rpm", 1000.0, 1.0e-3),
                     Tip(Number("service", "Shock factor", "", 1.25, 1.0, 5.0), "1 for an even load, 1.5 for a rough one, 2 for shocks"), Choice("quality", "Teeth are", {"Cut", "Ground"}),
                     Tip(Number("root", "Allowed bending stress", "MPa", 200.0, 0.1), "About 200 MPa for tempered steel and 350 MPa for hardened steel"),
-                    Tip(Number("flank", "Allowed contact stress", "MPa", 650.0, 0.1), "About 650 MPa for tempered steel and 1400 MPa for hardened steel"), Wanted()},
+                    Tip(Number("flank", "Allowed contact stress", "MPa", 650.0, 0.1), "About 650 MPa for tempered steel and 1400 MPa for hardened steel"), Number("wanted", "Wanted safety of the roots", "", 1.5, 1.0, 100.0)},
                    Gears});
     all.push_back({"bearing", "Bearing Life", "How long a ball or roller bearing lasts, after ISO 281.",
                    "  L10 = (C / P)^3 for balls, (C / P)^(10/3) for rollers, in million turns\n  P = 0.56 Fr + Y Fa when Fa / Fr > e, otherwise Fr\n  P0 = 0.6 Fr + 0.5 Fa, at least Fr",

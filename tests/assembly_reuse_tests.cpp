@@ -184,7 +184,7 @@ TEST_F(AssemblyReuseTest, ACutGoesThroughSeveralPartsAndLeavesTheirFilesAlone) {
     sketch.targetBodyId = b;
     sketch.targetFaceId = Face(session, b, up);
     SketchData lines;
-    lines.points = {{1, 25, 25}};
+    lines.points = {{1, {25, 25}}};
     SketchCurve circle;
     circle.id = 2;
     circle.kind = spark3d::kernel::SketchCurveKind::Circle;

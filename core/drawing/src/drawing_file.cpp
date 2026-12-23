@@ -27,10 +27,31 @@ struct NamedValue {
 };
 
 // These names are in saved files. Add new ones, but never change or reuse an existing one.
+constexpr std::array kOverlayKinds{
+    NamedValue<Overlay::Kind>{Overlay::Kind::Arrangement, "arrangement"}, NamedValue<Overlay::Kind>{Overlay::Kind::Turn, "turn"},
+    NamedValue<Overlay::Kind>{Overlay::Kind::Slide, "slide"}, NamedValue<Overlay::Kind>{Overlay::Kind::Parameter, "parameter"}};
+constexpr std::array kBalloonShapes{
+    NamedValue<BalloonShape>{BalloonShape::Circle, "circle"}, NamedValue<BalloonShape>{BalloonShape::Split, "split"},
+    NamedValue<BalloonShape>{BalloonShape::Hexagon, "hexagon"}, NamedValue<BalloonShape>{BalloonShape::Square, "square"},
+    NamedValue<BalloonShape>{BalloonShape::Plain, "plain"}};
+constexpr std::array kPenNames{
+    NamedValue<Pen>{Pen::Outline, "outline"}, NamedValue<Pen>{Pen::Tangent, "tangent"}, NamedValue<Pen>{Pen::Hidden, "hidden"},
+    NamedValue<Pen>{Pen::Center, "center"}, NamedValue<Pen>{Pen::Thin, "thin"}, NamedValue<Pen>{Pen::Cut, "cut"},
+    NamedValue<Pen>{Pen::Frame, "frame"}, NamedValue<Pen>{Pen::Phantom, "phantom"}, NamedValue<Pen>{Pen::Text, "text"}};
+constexpr std::array kLinePatterns{
+    NamedValue<LinePattern>{LinePattern::Usual, "usual"}, NamedValue<LinePattern>{LinePattern::Solid, "solid"},
+    NamedValue<LinePattern>{LinePattern::Dashed, "dashed"}, NamedValue<LinePattern>{LinePattern::Dotted, "dotted"},
+    NamedValue<LinePattern>{LinePattern::Center, "center"}, NamedValue<LinePattern>{LinePattern::Phantom, "phantom"}};
+constexpr std::array kArrowHeads{
+    NamedValue<ArrowHead>{ArrowHead::Filled, "filled"}, NamedValue<ArrowHead>{ArrowHead::Open, "open"},
+    NamedValue<ArrowHead>{ArrowHead::Dot, "dot"}, NamedValue<ArrowHead>{ArrowHead::Slash, "slash"}};
+constexpr std::array kTextPlaces{
+    NamedValue<TextPlace>{TextPlace::Standard, "standard"}, NamedValue<TextPlace>{TextPlace::Above, "above"}, NamedValue<TextPlace>{TextPlace::InLine, "inLine"}};
 constexpr std::array kViewKinds{
     NamedValue<ViewKind>{ViewKind::Base, "base"}, NamedValue<ViewKind>{ViewKind::Projected, "projected"},
     NamedValue<ViewKind>{ViewKind::Auxiliary, "auxiliary"}, NamedValue<ViewKind>{ViewKind::Section, "section"},
-    NamedValue<ViewKind>{ViewKind::Detail, "detail"}};
+    NamedValue<ViewKind>{ViewKind::Detail, "detail"},
+    NamedValue<ViewKind>{ViewKind::Draft, "draft"}};
 constexpr std::array kAnchorKinds{
     NamedValue<AnchorKind>{AnchorKind::Start, "start"}, NamedValue<AnchorKind>{AnchorKind::End, "end"},
     NamedValue<AnchorKind>{AnchorKind::Middle, "middle"}, NamedValue<AnchorKind>{AnchorKind::Center, "center"},
@@ -113,7 +134,10 @@ constexpr std::array kTableKinds{NamedValue<TableKind>{TableKind::Parts, "parts"
                                  NamedValue<TableKind>{TableKind::HarnessWires, "harnessWires"},
                                  NamedValue<TableKind>{TableKind::HarnessPins, "harnessPins"},
                                  NamedValue<TableKind>{TableKind::Bends, "bends"},
-                                 NamedValue<TableKind>{TableKind::Custom, "custom"}};
+                                 NamedValue<TableKind>{TableKind::Custom, "custom"},
+                                 NamedValue<TableKind>{TableKind::Versions, "versions"}};
+constexpr std::array kNoteKinds{NamedValue<NoteKind>{NoteKind::Hole, "hole"}, NamedValue<NoteKind>{NoteKind::Chamfer, "chamfer"},
+                                NamedValue<NoteKind>{NoteKind::Bend, "bend"}, NamedValue<NoteKind>{NoteKind::Punch, "punch"}};
 
 template <typename Table, typename Enum>
 const char* NameOf(const Table& table, Enum value) {
@@ -145,6 +169,13 @@ double Positive(const json& j) {
     const double value = Number(j);
     if (!(value > 0.0)) {
         throw std::runtime_error("a size is not positive");
+    }
+    return value;
+}
+double NotNegative(const json& j) {
+    const double value = Number(j);
+    if (value < 0.0) {
+        throw std::runtime_error("a size is negative");
     }
     return value;
 }
@@ -227,7 +258,7 @@ json ToJson(const View& v) {
     for (const auto& slice : v.slices) {
         slices.push_back({{"source", slice.source}, {"from", ToJson(slice.from)}, {"to", ToJson(slice.to)}});
     }
-    return {{"breaks", breaks},
+    json out{{"breaks", breaks},
             {"crop", v.crop ? json{{"round", v.crop->round}, {"from", ToJson(v.crop->from)}, {"to", ToJson(v.crop->to)}} : json()},
             {"breakOuts", breakOuts},
             {"slices", slices},
@@ -256,6 +287,29 @@ json ToJson(const View& v) {
             {"bendNotes", v.bendNotes},
             {"arrangement", v.arrangement},
             {"source", v.source}};
+    // Only what is not as usual, so that the file stays small.
+    for (const auto& p : v.cutBends) {
+        out["cutBends"].push_back(ToJson(p));
+    }
+    if (!v.cutUnfolds) {
+        out["cutUnfolds"] = false;
+    }
+    if (!v.threads) {
+        out["threads"] = false;
+    }
+    if (v.detailHalf) {
+        out["detailHalf"] = ToJson(*v.detailHalf);
+    }
+    if (v.isFree) {
+        out["isFree"] = true;
+    }
+    for (const auto& overlay : v.overlays) {
+        out["overlays"].push_back({{"kind", NameOf(kOverlayKinds, overlay.kind)}, {"arrangement", overlay.arrangement}, {"target", overlay.target}, {"value", overlay.value}});
+    }
+    if (const auto& c = v.centers; !(c == CenterOptions{})) {
+        out["centers"] = {{"marks", c.marks}, {"lines", c.lines}, {"arcs", c.arcs}, {"patterns", c.patterns}, {"smallest", c.smallest}, {"largest", c.largest}};
+    }
+    return out;
 }
 
 View ViewFrom(const json& j) {
@@ -282,6 +336,8 @@ View ViewFrom(const json& j) {
     v.shaded = Switch(j, "shaded");
     v.flat = j.value("flat", std::string());
     v.bendNotes = !j.contains("bendNotes") || Switch(j, "bendNotes");
+    v.cutUnfolds = !j.contains("cutUnfolds") || Switch(j, "cutUnfolds");
+    v.threads = !j.contains("threads") || Switch(j, "threads");
     v.arrangement = j.value("arrangement", 0);
     v.source = std::max(0, j.value("source", 0));
     for (const auto& part : ListIn(j, "breaks")) {
@@ -306,6 +362,20 @@ View ViewFrom(const json& j) {
     for (const auto& slice : ListIn(j, "slices")) {
         v.slices.push_back({slice.at("source").get<int>(), Vec2From(slice.at("from")), Vec2From(slice.at("to"))});
     }
+    for (const auto& p : ListIn(j, "cutBends")) {
+        v.cutBends.push_back(Vec2From(p));
+    }
+    if (const auto it = j.find("detailHalf"); it != j.end()) {
+        const Vec2 half = Vec2From(*it);
+        v.detailHalf = Vec2{std::abs(half.u), std::abs(half.v)};
+    }
+    v.isFree = Switch(j, "isFree");
+    for (const auto& overlay : ListIn(j, "overlays")) {
+        v.overlays.push_back({ValueOf(kOverlayKinds, overlay.at("kind")), overlay.at("arrangement").get<int>(), overlay.at("target").get<std::string>(), Number(overlay.at("value"))});
+    }
+    if (const auto it = j.find("centers"); it != j.end()) {
+        v.centers = {it->at("marks").get<bool>(), it->at("lines").get<bool>(), it->at("arcs").get<bool>(), it->at("patterns").get<bool>(), Number(it->at("smallest")), Number(it->at("largest"))};
+    }
     return v;
 }
 
@@ -327,7 +397,7 @@ std::vector<Anchor> AnchorsFrom(const json& j) {
 }
 
 json ToJson(const Dimension& d) {
-    return {{"id", d.id},
+    json j{{"id", d.id},
             {"view", d.view},
             {"kind", NameOf(kDimensionKinds, d.kind)},
             {"anchors", ToJson(d.anchors)},
@@ -342,6 +412,10 @@ json ToJson(const Dimension& d) {
             {"reference", d.reference},
             {"jog", d.jog},
             {"clear", d.clear}};
+    if (d.style != 0) {
+        j["style"] = d.style;
+    }
+    return j;
 }
 
 Dimension DimensionFrom(const json& j) {
@@ -361,6 +435,7 @@ Dimension DimensionFrom(const json& j) {
     d.reference = Switch(j, "reference");
     d.jog = Switch(j, "jog");
     d.clear = Switch(j, "clear");
+    d.style = j.value("style", 0);
     return d;
 }
 
@@ -370,8 +445,11 @@ json ToJson(const Note& n) {
         j["tip"] = ToJson(*n.tip);
     }
     if (n.kind != NoteKind::Text) {
-        j["kind"] = n.kind == NoteKind::Hole ? "hole" : "chamfer";
+        j["kind"] = NameOf(kNoteKinds, n.kind);
         j["anchors"] = ToJson(n.anchors);
+    }
+    if (n.style != 0) {
+        j["style"] = n.style;
     }
     return j;
 }
@@ -382,18 +460,28 @@ Note NoteFrom(const json& j) {
     n.view = j.at("view").get<int>();
     n.at = Vec2From(j.at("at"));
     n.text = j.at("text").get<std::string>();
-    n.height = Positive(j.at("height"));
+    n.height = NotNegative(j.at("height"));
+    n.style = j.value("style", 0);
     if (const auto tip = j.find("tip"); tip != j.end()) {
         n.tip = Vec2From(*tip);
     }
     if (const auto kind = j.find("kind"); kind != j.end()) {
-        n.kind = *kind == "hole" ? NoteKind::Hole : NoteKind::Chamfer;
+        n.kind = ValueOf(kNoteKinds, *kind);
         n.anchors = AnchorsFrom(j.at("anchors"));
     }
     return n;
 }
 
-json ToJson(const Balloon& s) { return {{"kind", "balloon"}, {"body", s.body}}; }
+json ToJson(const Balloon& s) {
+    json j{{"kind", "balloon"}, {"body", s.body}};
+    if (s.shape != BalloonShape::Circle) {
+        j["shape"] = NameOf(kBalloonShapes, s.shape);
+    }
+    return j;
+}
+json ToJson(const OwnSign& s) {
+    return {{"kind", "own"}, {"symbol", s.symbol}, {"scale", s.scale}, {"angle", s.angle}, {"leader", s.hasLeader}, {"values", s.values}};
+}
 json ToJson(const Datum& s) { return {{"kind", "datum"}, {"letter", s.letter}}; }
 json ToJson(const SurfaceTexture& s) {
     return {{"kind", "surface"}, {"process", NameOf(kSurfaceProcesses, s.process)}, {"value", s.value}};
@@ -486,7 +574,15 @@ Sign SignFrom(const json& sign) {
     const auto text = [&sign](const char* name) { return sign.at(name).get<std::string>(); };
     const auto kind = text("kind");
     if (kind == "balloon") {
-        return Balloon{text("body")};
+        const auto shape = sign.find("shape");
+        return Balloon{text("body"), shape == sign.end() ? BalloonShape::Circle : ValueOf(kBalloonShapes, *shape)};
+    }
+    if (kind == "own") {
+        const double scale = Positive(sign.at("scale"));
+        if (scale > 1000.0) {
+            throw std::runtime_error("a symbol is too large");
+        }
+        return OwnSign{sign.at("symbol").get<int>(), scale, Number(sign.at("angle")), sign.at("leader").get<bool>(), sign.at("values").get<std::map<std::string, std::string>>()};
     }
     if (kind == "datum") {
         return Datum{text("letter")};
@@ -546,6 +642,9 @@ json ToJson(const Table& t) {
     if (t.kind == TableKind::Custom) {
         j["cells"] = t.cells;
     }
+    for (const auto& column : t.columns) {
+        j["columns"].push_back({{"key", column.key}, {"title", column.title}});
+    }
     return j;
 }
 
@@ -566,6 +665,9 @@ Table TableFrom(const json& j) {
             std::any_of(t.cells.begin(), t.cells.end(), [&](const auto& row) { return row.size() != t.cells.front().size(); })) {
             throw std::runtime_error("the rows of a table are not equally long");
         }
+    }
+    for (const auto& column : ListIn(j, "columns")) {
+        t.columns.push_back({column.at("key").get<std::string>(), column.at("title").get<std::string>()});
     }
     for (const auto& revision : j.at("revisions")) {
         t.revisions.push_back({revision.at("name").get<std::string>(), revision.at("description").get<std::string>(), revision.at("date").get<std::string>()});
@@ -615,6 +717,100 @@ SheetPicture PictureFrom(const json& j) {
             std::make_shared<const std::string>(j.at("data").get<std::string>())};
 }
 
+json ToJson(const LayerLook& look) {
+    json j = json::object();
+    if (look.color) {
+        j["color"] = {look.color->red, look.color->green, look.color->blue};
+    }
+    if (look.width > 0.0) {
+        j["width"] = look.width;
+    }
+    if (look.pattern != LinePattern::Usual) {
+        j["pattern"] = NameOf(kLinePatterns, look.pattern);
+    }
+    if (!look.isShown) {
+        j["shown"] = false;
+    }
+    return j;
+}
+
+LayerLook LookFrom(const json& j) {
+    LayerLook look;
+    if (const auto color = j.find("color"); color != j.end()) {
+        look.color = Color{color->at(0).get<std::uint8_t>(), color->at(1).get<std::uint8_t>(), color->at(2).get<std::uint8_t>()};
+    }
+    if (const auto width = j.find("width"); width != j.end()) {
+        look.width = std::min(Positive(*width), 10.0);
+    }
+    if (const auto pattern = j.find("pattern"); pattern != j.end()) {
+        look.pattern = ValueOf(kLinePatterns, *pattern);
+    }
+    look.isShown = j.value("shown", true);
+    return look;
+}
+
+json ToJson(const Styles& styles) {
+    json j{{"clearsTexts", styles.clearsTexts}, {"lines", json::object()}, {"layers", json::array()}, {"dimensions", json::array()}, {"texts", json::array()}};
+    for (const auto& [pen, look] : styles.pens) {
+        j["lines"][NameOf(kPenNames, pen)] = ToJson(look);
+    }
+    for (const auto& layer : styles.layers) {
+        j["layers"].push_back({{"id", layer.id}, {"name", layer.name}, {"look", ToJson(layer.look)}});
+    }
+    for (const auto& s : styles.dimensions) {
+        j["dimensions"].push_back({{"id", s.id},
+                                   {"name", s.name},
+                                   {"font", s.font},
+                                   {"height", s.height},
+                                   {"head", NameOf(kArrowHeads, s.head)},
+                                   {"arrow", s.arrow},
+                                   {"gap", s.gap},
+                                   {"overshoot", s.overshoot},
+                                   {"place", NameOf(kTextPlaces, s.place)},
+                                   {"decimals", s.decimals},
+                                   {"otherUnit", s.hasOtherUnit}});
+    }
+    for (const auto& s : styles.texts) {
+        j["texts"].push_back({{"id", s.id}, {"name", s.name}, {"font", s.font}, {"height", s.height}, {"bold", s.isBold}, {"italic", s.isItalic}});
+    }
+    return j;
+}
+
+/// Letters and arrows of a size that fits on a sheet
+double SizeFrom(const json& j) {
+    const double value = Positive(j);
+    if (value > 100.0) {
+        throw std::runtime_error("a style is too large");
+    }
+    return value;
+}
+
+Styles StylesFrom(const json& j) {
+    Styles styles;
+    styles.clearsTexts = j.value("clearsTexts", true);
+    for (const auto& [name, look] : j.at("lines").items()) {
+        styles.pens[ValueOf(kPenNames, json(name))] = LookFrom(look);
+    }
+    for (const auto& each : j.at("layers")) {
+        styles.layers.push_back({each.at("id").get<int>(), each.at("name").get<std::string>(), LookFrom(each.at("look"))});
+    }
+    styles.dimensions.clear();
+    for (const auto& each : j.at("dimensions")) {
+        styles.dimensions.push_back({each.at("id").get<int>(), each.at("name").get<std::string>(), each.at("font").get<std::string>(), SizeFrom(each.at("height")),
+                                     ValueOf(kArrowHeads, each.at("head")), SizeFrom(each.at("arrow")), NotNegative(each.at("gap")), NotNegative(each.at("overshoot")),
+                                     ValueOf(kTextPlaces, each.at("place")), std::clamp(each.at("decimals").get<int>(), 0, 6), each.at("otherUnit").get<bool>()});
+    }
+    styles.texts.clear();
+    for (const auto& each : j.at("texts")) {
+        styles.texts.push_back({each.at("id").get<int>(), each.at("name").get<std::string>(), each.at("font").get<std::string>(), SizeFrom(each.at("height")),
+                                each.at("bold").get<bool>(), each.at("italic").get<bool>()});
+    }
+    if (styles.dimensions.empty() || styles.texts.empty()) {
+        throw std::runtime_error("there is no style");
+    }
+    return styles;
+}
+
 /// IDs must be different, and what depends on a view must come after it.
 void Check(const Drawing& drawing) {
     std::set<int> ids;
@@ -626,12 +822,15 @@ void Check(const Drawing& drawing) {
     if (drawing.sheets.empty()) {
         throw std::runtime_error("there is no sheet");
     }
+    for (const auto& symbol : drawing.symbols) {
+        take(symbol.id);
+    }
     for (const auto& sheet : drawing.sheets) {
         take(sheet.id);
         std::set<int> views;
         for (const auto& view : sheet.views) {
             take(view.id);
-            if ((view.kind == ViewKind::Base) != (view.parent == 0) || (view.parent != 0 && !views.contains(view.parent))) {
+            if ((view.kind == ViewKind::Base || view.kind == ViewKind::Draft) != (view.parent == 0) || (view.parent != 0 && !views.contains(view.parent))) {
                 throw std::runtime_error("a view has no parent");
             }
             views.insert(view.id);
@@ -650,7 +849,7 @@ void Check(const Drawing& drawing) {
         }
         for (const auto& symbol : sheet.symbols) {
             take(symbol.id);
-            if (!views.contains(symbol.view)) {
+            if (!views.contains(symbol.view) && !(symbol.view == 0 && std::holds_alternative<OwnSign>(symbol.sign))) {
                 throw std::runtime_error("a symbol has no view");
             }
         }
@@ -658,7 +857,7 @@ void Check(const Drawing& drawing) {
             take(table.id);
             // Lists of parts and welds name a view when the drawing shows several files.
             const bool ofView = table.kind == TableKind::Holes || table.kind == TableKind::Bends;
-            const bool ofFile = table.kind == TableKind::Parts || table.kind == TableKind::Welds;
+            const bool ofFile = table.kind == TableKind::Parts || table.kind == TableKind::Welds || table.kind == TableKind::Versions;
             if (ofView || (ofFile && table.view != 0) ? !views.contains(table.view) : table.view != 0) {
                 throw std::runtime_error("a table has no view");
             }
@@ -677,6 +876,9 @@ void Check(const Drawing& drawing) {
         }
         for (const auto& picture : sheet.pictures) {
             take(picture.id);
+        }
+        for (const auto& line : sheet.magnets) {
+            take(line.id);
         }
     }
 }
@@ -712,11 +914,17 @@ std::string Serialize(const Drawing& drawing) {
                        {"tolerances", block.tolerances},
                        {"more", block.more}};
     j["partOrder"] = drawing.partOrder;
+    if (drawing.styles != Styles{}) {
+        j["styles"] = ToJson(drawing.styles);
+    }
     if (!drawing.sources.empty()) {
         j["sources"] = json::array();
         for (const auto& source : drawing.sources) {
             j["sources"].push_back({{"id", source.id}, {"file", source.file}});
         }
+    }
+    for (const auto& symbol : drawing.symbols) {
+        j["symbols"].push_back({{"id", symbol.id}, {"name", symbol.name}, {"shape", ToJson(*symbol.shape)}});
     }
     j["sheets"] = json::array();
     for (const auto& sheet : drawing.sheets) {
@@ -765,6 +973,12 @@ std::string Serialize(const Drawing& drawing) {
         if (!sheet.isPrinted) {
             s["printed"] = false;
         }
+        for (const auto& line : sheet.magnets) {
+            s["magnets"].push_back({{"id", line.id}, {"from", ToJson(line.from)}, {"to", ToJson(line.to)}, {"even", line.isEven}, {"items", line.items}});
+        }
+        for (const auto& [item, layer] : sheet.layers) {
+            s["layers"].push_back({item, layer});
+        }
         j["sheets"].push_back(std::move(s));
     }
     // A text that is no valid UTF-8 must not stop the document from being saved.
@@ -794,6 +1008,12 @@ kernel::Result<Drawing> Parse(std::string_view text) {
             drawing.titleBlock.more = more->get<std::map<std::string, std::string>>();
         }
         drawing.partOrder = ListIn(j, "partOrder").get<std::vector<std::string>>();
+        if (const auto styles = j.find("styles"); styles != j.end()) {
+            drawing.styles = StylesFrom(*styles);
+        }
+        for (const auto& symbol : ListIn(j, "symbols")) {
+            drawing.symbols.push_back({symbol.at("id").get<int>(), symbol.at("name").get<std::string>(), std::make_shared<const OwnTitleBlock>(BlockFrom(symbol.at("shape")))});
+        }
         for (const auto& source : ListIn(j, "sources")) {
             const int id = source.at("id").get<int>();
             if (id < 0 || FindSource(drawing, id)) {
@@ -840,6 +1060,12 @@ kernel::Result<Drawing> Parse(std::string_view text) {
             sheet.revision = s.value("revision", std::string());
             sheet.isCounted = s.value("counted", true);
             sheet.isPrinted = s.value("printed", true);
+            for (const auto& line : ListIn(s, "magnets")) {
+                sheet.magnets.push_back({line.at("id").get<int>(), Vec2From(line.at("from")), Vec2From(line.at("to")), line.at("even").get<bool>(), line.at("items").get<std::vector<int>>()});
+            }
+            for (const auto& pair : ListIn(s, "layers")) {
+                sheet.layers[pair.at(0).get<int>()] = pair.at(1).get<int>();
+            }
             drawing.sheets.push_back(std::move(sheet));
         }
         Check(drawing);

@@ -144,13 +144,7 @@ void DesktopWorkspace::DragBodyTo(const kernel::Vec3& target) {
         return;
     }
     dragged_ = drag_->To(target);
-    std::vector<viewport::BodyShift> shifts;
-    for (const auto& part : dragged_) {
-        if (const auto f = session_.GetFeature(part.featureId)) {
-            shifts.push_back({part.bodyId, document::MotionBetween(f->plane, part.place)});
-        }
-    }
-    viewport_->SetBodyShifts(shifts);
+    ShowPlaces(dragged_);
     const auto stopped = drag_->StoppedBy();
     const QString message = stopped ? tr("%1 touches %2.").arg(NameOfPart(stopped->first), NameOfPart(stopped->second)) : QString();
     if (message != stoppedAt_ && !message.isEmpty()) {

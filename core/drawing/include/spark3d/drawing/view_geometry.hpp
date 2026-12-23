@@ -28,7 +28,8 @@ enum class LineClass { Visible,
                        Hidden,
                        Bend,    // Of a flat pattern
                        Trail,   // From where a part belongs to where it is drawn
-                       BreakOut }; // Around a place where the view shows the inside
+                       BreakOut, // Around a place where the view shows the inside
+                       Overlay }; // A moving part in another position
 
 struct DrawnCurve {
     Curve curve;
@@ -63,10 +64,20 @@ struct CenterMark {
     bool hidden = false; // Belongs to hidden lines
 };
 
+/// A circle on which holes of one size lie at even distances.
+struct HoleCircle {
+    Vec2 at{};
+    double radius = 0.0;
+    std::vector<CenterMark> holes{};
+};
+/// The ones that these marks lie on.
+[[nodiscard]] std::vector<HoleCircle> HoleCirclesOf(const std::vector<CenterMark>& marks);
+
 struct CenterLine {
     Vec2 from{};
     Vec2 to{};
     bool hidden = false;
+    double radius = 0.0; // Of the largest round face on it
 };
 
 /// A cut face, as the lines around it.
@@ -96,6 +107,9 @@ struct ModelThread {
     bool unified = false; // ANSI Unified instead of ISO metric
     bool leftHanded = false;
     std::string tolerance{}; // Its class, such as "6H" or "2B", or empty
+    bool fromFarEnd = false; // It starts where the axis of the face points to
+    double depth = 0.0;      // For notes, when it counts from a wider mouth of the hole instead of `length`
+    bool isCut = false;      // The part has its groove, so views do not need its lines
 };
 
 /// The same as a view shows it.
@@ -106,6 +120,17 @@ struct ViewThread {
     double diameter = 0.0;
     double length = 0.0;
     std::string name;
+};
+
+/// A line that stands for a thread, because the part itself stays smooth there. How it is drawn depends on the
+/// standard of the drawing.
+struct ThreadLine {
+    enum class Kind { Side,  // The other diameter of the thread, seen from the side
+                      Round, // The same, seen along the axis
+                      End }; // Where the thread ends
+    Curve curve;
+    Kind kind = Kind::Side;
+    bool hidden = false;
 };
 
 /// A bend of a sheet metal part, for its flat pattern.
@@ -119,12 +144,30 @@ struct FlatBend {
     std::vector<std::pair<Vec2, Vec2>> lines{}; // Its center line, in pieces where a hole interrupts it
 };
 
+/// A punch and where it was used, for a flat pattern.
+struct FlatPunch {
+    enum class Kind { Round,
+                      Rectangle,
+                      Slot,
+                      Dimple,
+                      Outline };
+    std::string id;
+    Kind kind = Kind::Round;
+    double length = 0.0; // The diameter of a round one
+    double width = 0.0;
+    double height = 0.0;
+    bool up = true;     // A dimple rises towards the viewer
+    double reach = 0.0; // From its place to the farthest point of its shape
+    std::vector<Vec2> places{};
+};
+
 /// A sheet metal body, unfolded.
 struct FlatSheet {
     std::string body;
     std::vector<Curve> outline{}; // Holes included
     std::vector<Curve> forms{};   // Where punched shapes begin
     std::vector<FlatBend> bends{};
+    std::vector<FlatPunch> punches{};
 };
 
 /// Colors for the pixels of a rectangle, four bytes each (red, green, blue, opacity), from its upper left corner.
@@ -134,21 +177,40 @@ struct Raster {
     std::vector<std::uint8_t> pixels{};
 };
 
+/// A size of the model that a view can show, see ModelDimension.
+struct ViewSize {
+    std::string id;
+    std::string feature;
+    Dimension text; // Its kind as this view shows it, with its signs. Without anchors
+    bool isCircle = false;
+    std::array<std::pair<Vec2, Vec2>, 2> places{}; // The ends of the lines that it goes between, or the same point twice
+    double radius = 0.0;                          // Of a circle around the first place
+    double start = 0.0;                           // Of an arc, in radians counter-clockwise from the right
+    double sweep = 0.0;
+    Vec2 middle{};
+    Vec2 away{}; // From there to its text
+};
+
 /// What a view shows, in millimetres of the model.
 struct ViewGeometry {
     std::vector<DrawnCurve> curves;
     std::vector<SourceEdge> edges;
     std::vector<CenterMark> marks;
+    std::vector<CenterMark> arcMarks; // Of arcs that are less than half a circle, such as rounded corners
     std::vector<CenterLine> centerLines;
     std::vector<CutFace> cuts;
     std::vector<Hole> holes;
     std::vector<ViewThread> threads;
+    std::vector<ThreadLine> threadLines;
     std::vector<FlatBend> bends; // Of a flat pattern
+    std::vector<FlatPunch> punches;
+    std::vector<ViewSize> sizes; // Of the model, which can become dimensions
     Vec2 low{};
     Vec2 high{};
     std::vector<Region> clips;          // Only what lies in all of these is shown
     std::vector<double> breakOutDepths; // How deep each break-out of the view goes, from the front of the model
     std::string error; // Why there is nothing to see
+    std::string overlayError; // Why an overlay is missing
     /// It is still being worked out. Until then low and high are about right, and the rest is empty.
     bool pending = false;
 
@@ -181,6 +243,15 @@ struct ModelSource {
     std::string error{};                // Why not
 };
 
+/// The bodies of a model with a joint or a parameter at another value.
+using Poser = std::function<kernel::Result<std::vector<ModelBody>>(const Overlay& overlay)>;
+
+/// The ID of the lines that the user draws in a draft view, for dimensions. No body of a document has it.
+inline constexpr const char* kDraftBody = "draft";
+
+/// The body in the anchors of a dimension that shows a size of the model. The edge is the ID of the size.
+inline constexpr const char* kSizeBody = "size";
+
 /// The ID of the bodies that are weld beads. No body of a document has it.
 inline constexpr const char* kWeldBody = "weld";
 
@@ -196,6 +267,11 @@ public:
     ~Model();
     Model(const Model&) = delete;
     Model& operator=(const Model&) = delete;
+
+    /// For overlays that move a joint or change a parameter. It runs on the thread that asks for the view.
+    void SetPoser(Poser poser);
+    /// The sizes that it is made with. Call it before the first view is asked for.
+    void SetDimensions(std::vector<ModelDimension> dimensions);
 
     [[nodiscard]] bool Empty() const;
     /// `source` does not matter in a drawing with one model only.

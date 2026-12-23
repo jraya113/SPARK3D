@@ -99,6 +99,7 @@ TEST_F(DesignRuleTest, SaysWhatIsWrong) {
     expect("width := 50;\ndepth := hight;", "line 2");
     expect("include('Hole7');", "no feature 'Hole7'");
     expect("while (width > 0) { width + 1; }", "does not end");
+    expect("for (var i := 0; i < 900000; i += 1) { for (var k := 0; k < 900000; k += 1) { width; } }", "does not end");
     expect("width := width + 1;", "never agree");
     expect("width := 1 / 0;", "not a number");
     expect("width := -5;", "Block1");

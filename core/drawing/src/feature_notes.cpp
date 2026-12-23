@@ -155,12 +155,61 @@ std::optional<std::string> ChamferNoteText(const ViewGeometry& geometry, const A
            NumberText(std::atan2(rise, length) * 180.0 / kPi, 1) + "°";
 }
 
+std::string BendText(const FlatBend& bend, double unit, DimensionStandard standard) {
+    return (bend.up ? "UP " : "DOWN ") + NumberText(bend.angle, 1) + "° R" + LengthNumber(bend.radius, unit, 2, standard);
+}
+
+std::optional<std::string> BendNoteText(const ViewGeometry& geometry, const Anchor& line, double unit, DimensionStandard standard) {
+    // The pieces of a bend line are called "<bend> 1/2" and so on.
+    const auto space = line.edge.rfind(' ');
+    const auto bend = std::find_if(geometry.bends.begin(), geometry.bends.end(), [&](const FlatBend& each) { return space != std::string::npos && each.id == line.edge.substr(0, space); });
+    return bend == geometry.bends.end() || !geometry.Find(line.body, line.edge) ? std::nullopt : std::optional(BendText(*bend, unit, standard));
+}
+
+std::optional<std::string> PunchNoteText(const ViewGeometry& geometry, const Anchor& anchor, double unit, DimensionStandard standard) {
+    const SourceEdge* edge = geometry.Find(anchor.body, anchor.edge);
+    if (!edge || BendNoteText(geometry, anchor, unit, standard)) {
+        return std::nullopt;
+    }
+    const FlatPunch* best = nullptr;
+    double closest = 1.0e300;
+    for (const auto& punch : geometry.punches) {
+        for (const auto& place : punch.places) {
+            const double far = Distance(edge->middle, place);
+            const bool isInside = std::max({far, Distance(edge->start, place), Distance(edge->end, place)}) < punch.reach + 0.05;
+            if (isInside && far < closest) {
+                closest = far;
+                best = &punch;
+            }
+        }
+    }
+    if (!best) {
+        return std::nullopt;
+    }
+    const bool isAsme = standard == DimensionStandard::Asme;
+    const auto number = [&](double value) { return LengthNumber(value, unit, 2, standard); };
+    const std::string count = best->places.size() > 1 ? std::to_string(best->places.size()) + (isAsme ? "X " : "x ") : std::string();
+    const std::string sides = number(best->length) + (isAsme ? " X " : " x ") + number(best->width);
+    switch (best->kind) {
+    case FlatPunch::Kind::Round: return count + "Ø" + number(best->length);
+    case FlatPunch::Kind::Rectangle: return count + sides;
+    case FlatPunch::Kind::Slot: return count + "SLOT " + sides;
+    case FlatPunch::Kind::Dimple: return count + "DIMPLE Ø" + number(best->length) + (best->up ? " UP " : " DOWN ") + number(best->height);
+    case FlatPunch::Kind::Outline: break;
+    }
+    return count + best->id;
+}
+
 std::optional<std::string> TextOf(const Note& note, const ViewGeometry& geometry, double unit, DimensionStandard standard) {
     std::optional<std::string> measured;
     if (note.kind == NoteKind::Hole && !note.anchors.empty()) {
         measured = HoleNoteText(geometry, note.anchors[0], unit, standard);
     } else if (note.kind == NoteKind::Chamfer && note.anchors.size() > 1) {
         measured = ChamferNoteText(geometry, note.anchors[0], note.anchors[1], unit, standard);
+    } else if (note.kind == NoteKind::Bend && !note.anchors.empty()) {
+        measured = BendNoteText(geometry, note.anchors[0], unit, standard);
+    } else if (note.kind == NoteKind::Punch && !note.anchors.empty()) {
+        measured = PunchNoteText(geometry, note.anchors[0], unit, standard);
     } else if (note.kind == NoteKind::Text) {
         return note.text;
     }

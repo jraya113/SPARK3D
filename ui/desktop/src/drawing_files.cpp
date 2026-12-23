@@ -198,6 +198,7 @@ void DesktopWorkspace::TakeDrawnModel(int id, DrawnModel& into, double unit) {
     }
     drawing::SetSource(id, into.info);
     into.arrangements = DrawingArrangements();
+    into.overlays = OverlayChoices();
     into.shown = presentation_ ? presentation_->shown : 0;
     into.kind = presentation_ ? DrawnModel::Kind::Presentation : IsAssembly() ? DrawnModel::Kind::Assembly : DrawnModel::Kind::Part;
     into.bodies.clear();
@@ -302,7 +303,7 @@ drawing::DocumentInfo DesktopWorkspace::DrawingFileInfo() const {
             info.tolerances = drawn.info.tolerances;
             info.properties = drawn.info.properties;
         }
-        info.sources[id] = {drawn.info.parts, drawn.info.density};
+        info.sources[id] = {drawn.info.parts, drawn.info.density, drawn.info.versions};
         info.harnesses.insert(info.harnesses.end(), drawn.info.harnesses.begin(), drawn.info.harnesses.end());
     }
     return info;

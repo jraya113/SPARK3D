@@ -4,6 +4,7 @@
 
 #include <TopoDS_Shape.hxx>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,7 @@ struct Opened {
     std::vector<TopoDS_Shape> shapes;          // Null where nothing is left
     std::vector<std::vector<TopoDS_Shape>> cuts; // The cut faces of each shape
     std::vector<double> depths;                // Of each break-out, from the front of the bodies
+    std::vector<std::optional<double>> levels; // The same, along the direction to the viewer. Nothing when it opens nothing
 };
 
 /// Takes away what lies in front of the depth of each break-out. `shapes` may hold null shapes.

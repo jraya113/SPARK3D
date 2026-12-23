@@ -387,7 +387,8 @@ kernel::Result<std::vector<BoltPlace>> BoltPlaces(const FeatureNode& f, const Fe
     const Plane3 plane = PlaneOfFace(target.face->info);
     const Vec3 into = plane.normal * -1.0;
     if (f.referenceFeatureId.empty()) {
-        return Out::Success({{PointOnFace(f, plane), into}});
+        const auto at = PlaceHole(f, target.body, plane);
+        return at ? Out::Success({{at.value, into}}) : Out::Failure(at.error);
     }
     const auto* sketch = FindReference(f, context, FeatureType::Sketch);
     if (!sketch) {

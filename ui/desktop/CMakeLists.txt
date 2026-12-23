@@ -16,6 +16,7 @@ add_library(spark3d_ui_desktop STATIC
     src/circuit_screen.cpp
     src/circuit_screen.hpp
     src/component_commands.cpp
+    src/server_question.cpp
     src/derive_commands.cpp
     src/edit_in_place.cpp
     src/joint_forms.cpp
@@ -30,6 +31,10 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_file_models.hpp
     src/drawing_files.cpp
     src/drawing_cut_tools.cpp
+    src/drawing_view_commands.cpp
+    src/drawing_model_sizes.cpp
+    src/drawing_style_commands.cpp
+    src/drawing_symbol_commands.cpp
     src/drawing_placing.cpp
     src/new_drawing_dialog.cpp
     src/new_drawing_dialog.hpp
@@ -92,6 +97,8 @@ add_library(spark3d_ui_desktop STATIC
     src/surface_analysis.cpp
     src/feature_form_mold.cpp
     src/feature_form_plastic.cpp
+    src/feature_form_loft.cpp
+    src/feature_form_points.cpp
     src/feature_form_space.cpp
     src/material_catalog.cpp
     src/material_catalog.hpp
@@ -147,6 +154,8 @@ add_library(spark3d_ui_desktop STATIC
     src/sign_form.hpp
     src/surface_commands.cpp
     src/surface_forms.cpp
+    src/sweep_table.cpp
+    src/sweep_table.hpp
     src/body_visibility.cpp
     src/presentation_commands.cpp
     src/ribbon_view_tab.cpp
@@ -163,8 +172,14 @@ add_library(spark3d_ui_desktop STATIC
     src/move_tool.cpp
     src/assemble_tool.cpp
     src/joint_points.cpp
+    src/relation_marks.cpp
+    src/relation_commands.cpp
+    src/representation_commands.cpp
+    src/simplify_command.cpp
+    src/drive_command.cpp
     src/move_tool.hpp
     src/numbered_name.hpp
+    src/relation_marks.hpp
     src/assemble_tool.hpp
     src/constraint_names.hpp
     src/part_tools.cpp

@@ -10,6 +10,8 @@
 
 namespace spark3d::document {
 
+struct FeatureNode;
+
 // A sketch whose points lie anywhere in space.
 
 /// Keeps a point on an edge of a body. 0 is the start of the edge and 1 its end.
@@ -82,6 +84,11 @@ void Remove(SpaceSketch& sketch, const std::vector<int>& ids);
 
 /// The lines of the sketch without its construction lines, one wire for each that hangs together.
 [[nodiscard]] kernel::Result<kernel::Shape> CurvesOf(const SpaceSketch& sketch);
+
+/// The line of a sketch or 3D sketch as one wire, for sweeps and everything else that follows it.
+[[nodiscard]] kernel::Result<kernel::Shape> PathOf(const FeatureNode& sketch);
+/// The section of a loft that a sketch draws: a flat face or a point, or lines for a surface.
+[[nodiscard]] kernel::Result<kernel::Shape> LoftSectionOf(const FeatureNode& sketch, bool forSurface);
 
 [[nodiscard]] std::string SerializeSpaceSketch(const SpaceSketch& sketch);
 [[nodiscard]] kernel::Result<SpaceSketch> ParseSpaceSketch(std::string_view text);

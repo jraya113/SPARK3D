@@ -38,7 +38,7 @@ protected:
     void WithDialog(const std::function<void(QDialog&)>& use, int tries = 200) {
         QTimer::singleShot(10, [this, use, tries]() {
             auto* dialog = OpenDialog();
-            if ((!dialog || qobject_cast<QFileDialog*>(dialog)) && tries > 0) {
+            if ((!dialog || qobject_cast<QFileDialog*>(dialog) || qobject_cast<QMessageBox*>(dialog)) && tries > 0) {
                 WithDialog(use, tries - 1);
                 return;
             }
@@ -48,7 +48,7 @@ protected:
     }
 
     void Import(const QString& file, const std::map<QString, double>& values) {
-        PickFile(file);
+        session.ListFeatures().empty() ? PickFile(file) : PickToAdd(file);
         WithDialog([this, values](QDialog& dialog) { Accept(dialog, values); });
         Click(QStringLiteral("importButton"));
     }
@@ -218,8 +218,8 @@ TEST_F(DesktopFilesTest, DetailedScanIsSimplifiedToASolid) {
 TEST_F(DesktopFilesTest, CanceledImportChangesNothing) {
     AddBox(5, 5, 5);
     const auto cancel = [](QDialog& dialog) { dialog.reject(); };
+    PickToAdd(BoxStl());
     WithDialog(cancel);
-    PickFile(BoxStl());
     Click(QStringLiteral("importButton"));
     EXPECT_EQ(session.ListFeatures().size(), 1u);
     WithDialog(cancel);
@@ -246,7 +246,7 @@ TEST_F(DesktopFilesTest, EveryFormatIsExportedAndReadAgain) {
         EXPECT_FALSE(Export(QStringLiteral("exportButton"), name).isEmpty());
         EXPECT_TRUE(Error().empty()) << Error();
         const std::size_t before = session.ListBodies().size();
-        PickFile(folder.filePath(name));
+        PickToAdd(folder.filePath(name));
         const std::string kind = ending;
         if (kind != "step" && kind != "igs" && kind != "brep") {
             WithDialog([this](QDialog& dialog) { Accept(dialog); });

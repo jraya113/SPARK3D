@@ -6,6 +6,7 @@
 #include "move_tool.hpp"
 #include "parameter_dialog.hpp"
 #include "place_tool.hpp"
+#include "relation_marks.hpp"
 #include "section_tool.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -13,6 +14,8 @@
 
 #include <algorithm>
 #include <utility>
+
+#include <QTimer>
 
 namespace spark3d::ui::desktop {
 
@@ -46,6 +49,25 @@ void DesktopWorkspace::BuildPartTools() {
         this);
     connect(moveTool_, &MoveTool::Message, this, &DesktopWorkspace::StatusMessage);
     BuildAssembleTool();
+    relationMarks_ = new RelationMarks(
+        [this](const kernel::Vec3& point) -> std::optional<QPointF> {
+            const bool isInView = viewport_ && viewport_->parentWidget() == viewportHost_ && !drawingShown_ && !renderShown_ && !pdmShown_ && !inSketch_;
+            const auto pixel = isInView ? viewport_->PixelOf(point) : std::nullopt;
+            return pixel ? std::optional(QPointF(viewport_->mapTo(viewportHost_, pixel->toPoint()))) : std::nullopt;
+        },
+        viewportHost_);
+    connect(relationMarks_, &RelationMarks::Clicked, this, [this](const QString& id) {
+        if (const auto f = session_.GetFeature(id.toStdString())) {
+            SelectParts({f->toolBodyId, f->targetBodyId});
+            emit StatusMessage(RelationText(*f));
+        }
+    });
+    connect(relationMarks_, &RelationMarks::Activated, this, [this](const QString& id) {
+        QTimer::singleShot(0, this, [this, id]() { EditFeature(id); }); // The sign goes away with the change.
+    });
+    connect(relationMarks_, &RelationMarks::MenuWanted, this, [this](const QString& id, const QPoint& at) {
+        QTimer::singleShot(0, this, [this, id, at]() { ShowRelationMenu(id, at); });
+    });
 }
 
 bool DesktopWorkspace::IsToolRunning() const {

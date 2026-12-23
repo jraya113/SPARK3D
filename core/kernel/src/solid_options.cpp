@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <numbers>
 #include <optional>
 #include <utility>
@@ -83,11 +84,20 @@ bool HasCorner(const TopoDS_Wire& wire) {
 }
 
 /// A line that winds around the path. The frame that it turns in does not spin by itself.
-TopoDS_Wire WindAround(const TopoDS_Wire& path, double twistDegrees) {
+/// `twist` gives the angle in degrees for each part of the length.
+TopoDS_Wire WindAround(const TopoDS_Wire& path, const std::function<double(double)>& twist) {
     const BRepAdaptor_CompCurve curve(path);
     const double first = curve.FirstParameter();
     const double length = GCPnts_AbscissaPoint::Length(curve);
-    const int pieces = std::max(48, static_cast<int>(std::ceil(std::abs(twistDegrees) / 6.0)));
+    double sum = 0.0;
+    constexpr int kLook = 200;
+    double most = 0.0; // The fastest turn decides how close the points must lie.
+    for (int i = 0; i < kLook; ++i) {
+        const double step = std::abs(twist(static_cast<double>(i + 1) / kLook) - twist(static_cast<double>(i) / kLook));
+        sum += step;
+        most = std::max(most, step);
+    }
+    const int pieces = std::clamp(static_cast<int>(std::ceil(std::max(sum, 0.5 * most * kLook) / 6.0)), 48, 12000);
     // Close to the path, where a tight bend cannot fold it over.
     const double radius = std::min(1.0, 0.01 * length);
 
@@ -114,7 +124,7 @@ TopoDS_Wire WindAround(const TopoDS_Wire& path, double twistDegrees) {
             aside = d < 1.0e-24 ? mirrored : mirrored - rest * (2.0 * rest.Dot(mirrored) / d);
             aside = (aside - way * aside.Dot(way)).Normalized();
         }
-        const double angle = twistDegrees * kRadians * i / pieces;
+        const double angle = twist(static_cast<double>(i) / pieces) * kRadians;
         const gp_Vec out = aside * std::cos(angle) + way.Crossed(aside) * std::sin(angle);
         points->SetValue(i + 1, at.Translated(out * radius));
     }
@@ -196,6 +206,23 @@ Handle(Law_Function) ScaleBeside(const TopoDS_Wire& path, const TopoDS_Wire& rai
     Handle(Law_Interpol) law = new Law_Interpol();
     law->Set(scales, false);
     return law;
+}
+
+/// The sizes of a law along the path, which is one edge.
+Handle(Law_Function) ScaleOf(const TopoDS_Wire& path, const SweepLaw& law) {
+    const BRepAdaptor_Curve curve(TopoDS::Edge(SubShapes(path, TopAbs_EDGE).FindKey(1)));
+    const double first = curve.FirstParameter();
+    const double whole = GCPnts_AbscissaPoint::Length(curve, 1.0e-6);
+    constexpr int kPieces = 100;
+    NCollection_Array1<gp_Pnt2d> scales(1, kPieces + 1);
+    for (int i = 0; i <= kPieces; ++i) {
+        const double at = first + (curve.LastParameter() - first) * i / kPieces;
+        const double part = i == 0 ? 0.0 : GCPnts_AbscissaPoint::Length(curve, first, at, 1.0e-6) / whole;
+        scales.SetValue(i + 1, gp_Pnt2d(at, LawAt(law, part).scale));
+    }
+    Handle(Law_Interpol) sizes = new Law_Interpol();
+    sizes->Set(scales, false);
+    return sizes;
 }
 
 struct Guide {
@@ -407,11 +434,32 @@ Result<Shape> SweepFacesWith(const Shape& faces, const Shape& path, const SweepS
             return Out::Failure("The taper must be less than 89 degrees");
         }
         Guide guide;
-        if (twists) {
+        if (const auto& rows = spec.law.points; !rows.empty()) {
+            if (twists || tapers || !spec.rail.IsNull()) {
+                return Out::Failure("A table of size and twist cannot be used with a guide rail, a twist or a taper");
+            }
+            if (auto problem = CheckLaw(rows); !problem.empty()) {
+                return Out::Failure(std::move(problem));
+            }
+            if (isClosed || HasCorner(spine)) {
+                return Out::Failure("A table of size and twist needs a path with two ends and no sharp corners");
+            }
+            spine = OneEdge(spine);
+            if (spine.IsNull()) {
+                return Out::Failure("The path is too uneven for a table of size and twist");
+            }
+            guide.failure = "The profile cannot change this much along this path";
+            if (std::any_of(rows.begin(), rows.end(), [&](const LawPoint& p) { return p.twistDegrees != rows.front().twistDegrees; })) {
+                guide.line = WindAround(spine, [&](double part) { return LawAt(spec.law, part).twistDegrees; });
+            }
+            if (std::any_of(rows.begin(), rows.end(), [](const LawPoint& p) { return p.scale != 1.0; })) {
+                guide.scale = ScaleOf(spine, spec.law);
+            }
+        } else if (twists) {
             if (HasCorner(spine)) {
                 return Out::Failure("A twist needs a path without sharp corners");
             }
-            guide.line = WindAround(spine, spec.twistDegrees);
+            guide.line = WindAround(spine, [&](double part) { return spec.twistDegrees * part; });
             guide.failure = "The profile cannot twist this much along this path";
         } else if (!spec.rail.IsNull()) {
             guide.line = TopoDS::Wire(UnwrapShape(spec.rail));

@@ -64,6 +64,7 @@ target_link_libraries(spark3d_io
         spark3d_compile_options
         spark3d::kernel
     PRIVATE
+        spark3d::package
         spark3d::process
         ${SPARK3D_IO_OCCT_LIBS}
         lib3mf::lib3mf

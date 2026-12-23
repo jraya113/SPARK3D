@@ -5,6 +5,9 @@
 #include "spark3d/document/space_sketch.hpp"
 #include "spark3d/freeform/cage.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/kernel/section_match.hpp"
+#include "spark3d/kernel/surface_points.hpp"
+#include "spark3d/kernel/sweep_law.hpp"
 
 #include <map>
 #include <memory>
@@ -159,6 +162,14 @@ enum class FeatureType {
     Sketch3D, // Curves in space. The parameter "kind" is a SpaceSource
     BlendSurface,   // From targetEdgeIds to toolEdgeIds on toolBodyId, which can be the same body
     MatchSurface,   // Bends the face at the first of targetEdgeIds to the first of toolEdgeIds on toolBodyId
+    HealSurfaces, // Repairs toolBodyIds, usually imported ones, and joins them to one body
+    /// Copies of a placed part, targetBodyId, at the places of a pattern inside of another one. sourceId
+    /// is the ID that the pattern has in the file of toolBodyId.
+    PatternFollow,
+    ControlPoints, // Bends targetFaceId with the points of a net over it. See kernel/surface_points.hpp
+    Untrim,   // Fills openings in a surface, or gives it back its outline
+    Unstitch, // Takes faces off a body as surfaces
+    ReverseNormal,
     BeltDrive, // Two pulleys with their belts, or two sprockets with their chain
     Cam,       // A disc, plate or drum that moves a follower
     SplineCut, // The teeth of a splined shaft on a round face, or those of its hub in a hole
@@ -190,7 +201,7 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 /// Offset starts at a distance from the sketch, Face at the flat face in targetFaceIds, on any body.
-enum class SpaceSource { Drawn, Helix, Projected, Crossing }; // Where the curves of a Sketch3D come from
+enum class SpaceSource { Drawn, Helix, Projected, Crossing, Bridge }; // Where the curves of a Sketch3D come from
 enum class HelixBy { PitchAndTurns, PitchAndHeight, TurnsAndHeight };
 enum class CrossingOf { BodyAndPlane, TwoBodies, TwoSketches }; // Two sketches cross as if both were extruded
 enum class ExtrudeStart { Sketch, Offset, Face };
@@ -255,6 +266,9 @@ struct FeatureNode {
     std::vector<kernel::Vec2> polygon;
     /// The copies that a pattern leaves out, as PatternCopy counts them.
     std::vector<int> skippedCopies;
+    std::vector<kernel::PointMove> pointMoves{}; // Of ControlPoints
+    std::vector<kernel::LawPoint> law{};         // Of SweepSketch: size and twist along the path
+    std::vector<kernel::MatchedPlaces> matchedPlaces{}; // Of LoftSketch: points of the sections that belong together
     std::map<std::string, double> parameters;
     /// Formulas for some of `parameters`, by parameter name. The document keeps the values up to date.
     std::map<std::string, std::string> formulas;
@@ -289,7 +303,8 @@ struct FeatureNode {
     std::map<std::string, std::string> derivedParameters{};
     /// How the parts of a rigid group or an as-built joint were placed when it was made. For a group,
     /// where the others are, seen from the first one. For a joint, where it is on the target body.
-    /// The document fills this in when it is empty.
+    /// The document fills this in when it is empty. For a pattern, where it brings the origin and the
+    /// axes of the model, copy by copy.
     std::vector<kernel::Plane3> frames{};
     /// What the user wrote about a Finish, such as "RAL 9005, matte".
     std::string text{};

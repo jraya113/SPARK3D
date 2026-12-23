@@ -5,6 +5,7 @@
 #include "body_record.hpp"
 #include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -161,6 +162,12 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Sketch3D, "Sketch3D"},
     NamedValue{FeatureType::BlendSurface, "BlendSurface"},
     NamedValue{FeatureType::MatchSurface, "MatchSurface"},
+    NamedValue{FeatureType::HealSurfaces, "HealSurfaces"},
+    NamedValue{FeatureType::PatternFollow, "PatternFollow"},
+    NamedValue{FeatureType::ControlPoints, "ControlPoints"},
+    NamedValue{FeatureType::Untrim, "Untrim"},
+    NamedValue{FeatureType::Unstitch, "Unstitch"},
+    NamedValue{FeatureType::ReverseNormal, "ReverseNormal"},
     NamedValue{FeatureType::BeltDrive, "BeltDrive"},
     NamedValue{FeatureType::Cam, "Cam"},
     NamedValue{FeatureType::SplineCut, "SplineCut"},
@@ -595,6 +602,15 @@ json ToJson(const FeatureNode& f) {
     if (!f.skippedCopies.empty()) {
         j["skippedCopies"] = f.skippedCopies;
     }
+    for (const auto& row : f.law) {
+        j["law"].push_back({{"at", row.at}, {"scale", row.scale}, {"twistDeg", row.twistDegrees}});
+    }
+    if (!f.matchedPlaces.empty()) {
+        j["matchedPlaces"] = f.matchedPlaces;
+    }
+    for (const auto& move : f.pointMoves) {
+        j["pointMoves"].push_back({{"row", move.row}, {"column", move.column}, {"by", ToJson(move.offset)}});
+    }
     if (!f.formulas.empty()) {
         j["formulas"] = f.formulas;
     }
@@ -682,6 +698,17 @@ FeatureNode FeatureFrom(const json& j) {
     f.parameters = j.at("parameters").get<std::map<std::string, double>>();
     f.suppressed = j.at("suppressed").get<bool>();
     f.skippedCopies = j.value("skippedCopies", std::vector<int>());
+    f.matchedPlaces = j.value("matchedPlaces", std::vector<kernel::MatchedPlaces>());
+    if (const auto law = j.find("law"); law != j.end()) {
+        for (const auto& row : *law) {
+            f.law.push_back({row.at("at").get<double>(), row.at("scale").get<double>(), row.at("twistDeg").get<double>()});
+        }
+    }
+    if (const auto moves = j.find("pointMoves"); moves != j.end()) {
+        for (const auto& move : *moves) {
+            f.pointMoves.push_back({move.at("row").get<int>(), move.at("column").get<int>(), Vec3From(move.at("by"))});
+        }
+    }
     f.formulas = j.value("formulas", std::map<std::string, std::string>());
     f.suppressedWith = j.value("suppressedWith", std::string());
     f.rolledBack = j.value("rolledBack", false);
@@ -1027,11 +1054,10 @@ kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, Co
         state.value.finished = ReadBodies(*package, HistoryOf(j), state.value);
     }
     ComponentLibrary own;
-    const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : state.value.features) {
         if (!f.componentFile.empty()) {
             if (!generators::IsLibraryKey(f.componentFile)) {
-                f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
+                f.componentFile = LinkedFile(path, f.componentFile);
             }
             f.component = (library ? *library : own).Load(f);
         }

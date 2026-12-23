@@ -15,17 +15,9 @@ namespace {
 
 constexpr double kCubicMetersPerCubicMillimeter = 1.0e-9;
 
-bool SamePart(const BomLine& a, const BomLine& b) {
-    if (a.file != b.file || a.configuration != b.configuration || a.mirrored != b.mirrored) {
-        return false;
-    }
-    // Modeled bodies are the same part when neither their name nor their size tells them apart.
-    return !a.file.empty() || (a.name == b.name && a.material == b.material && std::abs(a.volume - b.volume) <= 1.0e-6 * a.volume);
-}
-
 /// Adds to the line of the same part, or makes a new line.
 void Add(std::vector<BomLine>& lines, BomLine line) {
-    const auto same = std::find_if(lines.begin(), lines.end(), [&](const auto& other) { return SamePart(other, line); });
+    const auto same = std::find_if(lines.begin(), lines.end(), [&](const auto& other) { return IsSamePart(other, line); });
     if (same == lines.end()) {
         lines.push_back(std::move(line));
         return;
@@ -40,6 +32,8 @@ BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fall
     line.file = part.file;
     line.properties = PropertiesOf(part);
     line.partNumber = TextOf(line.properties, "Part Number");
+    line.description = TextOf(line.properties, "Description");
+    line.revision = TextOf(line.properties, "Revision");
     line.configuration = part.shownConfiguration;
     line.mirrored = mirrored && !generators::IsLibraryKey(part.file); // A mirrored bolt is the same bolt
     line.count = 1;
@@ -90,6 +84,14 @@ void AddParts(std::vector<BomLine>& out, const std::vector<BomLine>& lines, int 
 }
 
 } // namespace
+
+bool IsSamePart(const BomLine& a, const BomLine& b) {
+    if (a.file != b.file || a.configuration != b.configuration || a.mirrored != b.mirrored) {
+        return false;
+    }
+    // Modeled bodies are the same part when neither their name nor their size tells them apart.
+    return !a.file.empty() || (a.name == b.name && a.material == b.material && std::abs(a.volume - b.volume) <= 1.0e-6 * a.volume);
+}
 
 std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::string& material,
                                      const std::string& fallback, const DensityOf& density) {

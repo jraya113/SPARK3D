@@ -156,7 +156,7 @@ TEST_F(DesktopWorkspaceTest, CommandsAskForWhatTheyNeedAndChangeNothing) {
         "extrudeButton", "holeButton", "filletButton", "chamferButton", "shellButton",
         "deleteFaceButton", "draftButton", "threadButton", "ribButton", "rectangularPatternButton",
         "circularPatternButton", "mirrorButton", "sheetFlangeButton", "sheetHemButton", "patchButton",
-        "extendButton", "trimButton", "stitchButton", "thickenButton",
+        "extendButton", "trimButton", "untrimButton", "unstitchButton", "reverseNormalButton", "stitchButton", "thickenButton",
         "offsetSurfaceButton", "ruledSurfaceButton", "replaceFaceButton"};
     AddBox(10, 10, 10);
     AddBox(10, 10, 10, {50, 0, 0}); // With two bodies, a command must not pick one by itself.

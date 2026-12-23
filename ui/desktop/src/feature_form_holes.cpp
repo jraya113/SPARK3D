@@ -95,15 +95,6 @@ void ListClasses(QComboBox* list, bool unified, bool isHole) {
 
 } // namespace
 
-struct FeatureForm::HolePlaceInputs {
-    PickField* face = nullptr;
-    PickField* edges = nullptr;
-    ValueBox* u = nullptr;
-    ValueBox* v = nullptr;
-    std::array<ValueBox*, 2> distances{};
-    std::function<bool()> onFace;
-};
-
 std::vector<kernel::EdgeInfo> FeatureForm::EdgesIn(const PickField* field) const {
     std::vector<kernel::EdgeInfo> found;
     const auto all = field->items.empty() ? std::vector<document::EdgeRef>() : workspace_.session_.ListEdges(field->BodyId());
@@ -252,17 +243,57 @@ void FeatureForm::PlaceByClicks(const HolePlaceInputs& in) {
     AddArrow("offsetV", in.v, offset(in.v, false));
 }
 
-void FeatureForm::Hole() {
-    const bool hadFace = offered_.kind == Kind::Face;
-    auto* place = panel_.AddChoice(QStringLiteral("place"), Tr("Place:"), {Tr("On a face")});
+FeatureForm::HolePlaceInputs FeatureForm::AddHolePlace(const QString& request) {
     HolePlaceInputs at;
-    at.face = TargetFace(Tr("Click where the hole goes on a flat face"));
+    at.face = TargetFace(request);
     at.edges = Pick("edges", Tr("From edges:"), Tr("Click edges for distances, or a round edge for the center"), {Kind::Edge, Kind::Face}, true, true);
     Fill(at.edges, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
     at.distances = {Length(param::kEdgeDistance1, "edgeDistance1", Tr("From the 1st edge:"), 10.0, 0.0),
                     Length(param::kEdgeDistance2, "edgeDistance2", Tr("From the 2nd edge:"), 10.0, 0.0)};
     at.u = Length(param::kOffsetU, "offsetU", Tr("Offset along 1:"), 0.0);
     at.v = Length(param::kOffsetV, "offsetV", Tr("Offset along 2:"), 0.0);
+    return at;
+}
+
+void FeatureForm::ReadHolePlace(const HolePlaceInputs& in, FeatureNode& f) {
+    f.targetEdgeIds = in.onFace() ? in.edges->Ids(Kind::Edge) : std::vector<std::string>();
+    for (std::size_t i = f.targetEdgeIds.size(); i < 2; ++i) {
+        Remove(f, {i == 0 ? param::kEdgeDistance1 : param::kEdgeDistance2});
+    }
+}
+
+std::optional<kernel::Axis3> FeatureForm::HoleAt(const HolePlaceInputs& in) const {
+    if (!in.onFace() || in.face->items.empty()) {
+        return std::nullopt;
+    }
+    const auto plane = workspace_.session_.GetFacePlane(in.face->BodyId(), in.face->FirstId());
+    if (!plane) {
+        return std::nullopt;
+    }
+    std::vector<document::EdgeDistance> edges;
+    for (const auto& edge : EdgesIn(in.edges)) {
+        edges.push_back({edge, in.distances.at(std::min<std::size_t>(edges.size(), 1))->value()});
+    }
+    const Vec3 start = Along(Along(plane.value.origin, plane.value.xDir, in.u->value()), Across(plane.value), in.v->value());
+    const auto at = document::PlaceHole(plane.value, start, edges);
+    return at ? std::optional(kernel::Axis3{at.value, Along({}, plane.value.normal, -1.0)}) : std::nullopt;
+}
+
+void FeatureForm::ShowHolePlace(const HolePlaceInputs& in) {
+    const auto edges = in.onFace() ? EdgesIn(in.edges) : std::vector<kernel::EdgeInfo>();
+    panel_.SetShown(in.face->button, in.onFace());
+    panel_.SetShown(in.edges->button, in.onFace());
+    for (std::size_t i = 0; i < 2; ++i) {
+        panel_.SetShown(in.distances.at(i), i < edges.size() && edges[i].curveType != kernel::EdgeCurveType::Circle);
+    }
+    panel_.SetShown(in.u, in.onFace() && edges.empty());
+    panel_.SetShown(in.v, in.onFace() && edges.empty());
+}
+
+void FeatureForm::Hole() {
+    const bool hadFace = offered_.kind == Kind::Face;
+    auto* place = panel_.AddChoice(QStringLiteral("place"), Tr("Place:"), {Tr("On a face")});
+    HolePlaceInputs at = AddHolePlace(Tr("Click where the hole goes on a flat face"));
     QComboBox* sketch = nullptr;
     PickField* body = nullptr;
     QCheckBox* flipped = nullptr;
@@ -275,15 +306,12 @@ void FeatureForm::Hole() {
         const bool hasPoints = chosen && chosen->sketch && !document::LoosePointsOf(*chosen->sketch).empty();
         place->setCurrentIndex(IsNew() ? (!hadFace && hasPoints ? 1 : 0) : (start_.referenceFeatureId.empty() ? 0 : 1));
     }
+    at.onFace = [place]() { return place->currentIndex() == 0; };
     OnRead([place, sketch, at](FeatureNode& f) {
         const bool onFace = place->currentIndex() == 0;
         f.referenceFeatureId = onFace ? std::string() : sketch->currentData().toString().toStdString();
-        f.targetEdgeIds = onFace ? at.edges->Ids(Kind::Edge) : std::vector<std::string>();
-        for (std::size_t i = f.targetEdgeIds.size(); i < 2; ++i) {
-            Remove(f, {i == 0 ? param::kEdgeDistance1 : param::kEdgeDistance2});
-        }
+        ReadHolePlace(at, f);
     });
-    at.onFace = [place]() { return place->currentIndex() == 0; };
 
     // What the hole is for, and where the head goes
     auto* use = panel_.AddChoice(QStringLiteral("use"), Tr("Hole:"), {Tr("Simple"), Tr("Clearance for a screw"), Tr("Tapped"), Tr("Tapped for a pipe")});
@@ -427,14 +455,7 @@ void FeatureForm::Hole() {
             panel_.SetShown(body->button, !onFace);
             panel_.SetShown(flipped, !onFace);
         }
-        const auto edges = onFace ? EdgesIn(at.edges) : std::vector<kernel::EdgeInfo>();
-        const bool straight = !edges.empty() && edges.front().curveType != kernel::EdgeCurveType::Circle;
-        panel_.SetShown(at.face->button, onFace);
-        panel_.SetShown(at.edges->button, onFace);
-        panel_.SetShown(at.distances[0], straight);
-        panel_.SetShown(at.distances[1], straight && edges.size() > 1);
-        panel_.SetShown(at.u, onFace && edges.empty());
-        panel_.SetShown(at.v, onFace && edges.empty());
+        ShowHolePlace(at);
         panel_.SetShown(depth, extent->currentIndex() == 0);
         panel_.SetShown(tip, extent->currentIndex() == 0);
 

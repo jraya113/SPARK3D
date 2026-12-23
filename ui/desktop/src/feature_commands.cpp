@@ -1,5 +1,7 @@
 #include "feature_form.hpp"
 
+#include "spark3d/kernel/surface_heal.hpp"
+
 #include <QComboBox>
 #include <QMessageBox>
 #include <QTreeWidget>
@@ -59,6 +61,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.work_point", {FeatureType::WorkPoint, "Work Point"}},
         {"model.pattern_rect", {FeatureType::PatternRectangular, "Rectangular Pattern"}},
         {"model.pattern_circ", {FeatureType::PatternCircular, "Circular Pattern"}},
+        {"asm.pattern_follow", {FeatureType::PatternFollow, "Follow Pattern"}},
         {"model.pattern_path", {FeatureType::PatternPath, "Path Pattern"}},
         {"model.pattern_sketch", {FeatureType::PatternSketch, "Sketch Pattern"}},
         {"model.mirror", {FeatureType::Mirror, "Mirror"}},
@@ -67,11 +70,16 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.thicken", {FeatureType::ThickenFace, "Thicken"}},
         {"surface.extend", {FeatureType::ExtendEdges, "Extend Surface"}},
         {"surface.trim", {FeatureType::TrimSurface, "Trim Surface"}},
+        {"surface.untrim", {FeatureType::Untrim, "Untrim"}},
+        {"surface.unstitch", {FeatureType::Unstitch, "Unstitch"}},
+        {"surface.reverse", {FeatureType::ReverseNormal, "Reverse Normal"}},
         {"surface.offset", {FeatureType::OffsetSurface, "Offset Surface"}},
         {"surface.ruled", {FeatureType::RuledSurface, "Ruled Surface"}},
         {"surface.replace_face", {FeatureType::ReplaceFace, "Replace Face"}},
         {"surface.blend", {FeatureType::BlendSurface, "Blend Surface"}},
         {"surface.match", {FeatureType::MatchSurface, "Match Surface"}},
+        {"surface.heal", {FeatureType::HealSurfaces, "Heal Surfaces"}},
+        {"surface.points", {FeatureType::ControlPoints, "Control Points"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
         {"design.belt", {FeatureType::BeltDrive, "Belt or Chain"}},
         {"design.cam", {FeatureType::Cam, "Cam"}},
@@ -153,6 +161,8 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::BoundaryPatch:
     case FeatureType::BlendSurface:
     case FeatureType::StitchSurfaces:
+    case FeatureType::HealSurfaces:
+    case FeatureType::Unstitch:
     case FeatureType::ThickenFace:
     case FeatureType::OffsetSurface:
     case FeatureType::RuledSurface:
@@ -180,6 +190,7 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
         {"sketch.helix", {SpaceSource::Helix, "Helix"}},
         {"sketch.project_surface", {SpaceSource::Projected, "Projected Curve"}},
         {"sketch.crossing", {SpaceSource::Crossing, "Intersection Curve"}},
+        {"sketch.bridge", {SpaceSource::Bridge, "Bridge Curve"}},
     };
     if (const auto space = kSpaceSketches.find(id); space != kSpaceSketches.end()) {
         const auto [source, name] = space->second;
@@ -192,6 +203,10 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
         }
         if (source == SpaceSource::Crossing && session_.ListBodies().empty() && !HasSketch()) {
             Refuse(tr("Add a body, or draw two sketches first."));
+            return true;
+        }
+        if (source == SpaceSource::Bridge && session_.ListBodies().empty() && !HasSketch() && !HasSpaceSketch()) {
+            Refuse(tr("Add a body, or draw the lines to join first."));
             return true;
         }
         CreateFeature(FeatureType::Sketch3D, name, {{document::param::kKind, static_cast<double>(source)}});
@@ -255,6 +270,16 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
             const bool closed = session_.ValidateBody(session_.ListFeatures().back().outputBodyId).solidCount > 0;
             emit StatusMessage((closed ? tr("Stitched %1 surfaces into a solid.") : tr("Stitched %1 surfaces into one open surface."))
                                    .arg(made.toolBodyIds.size()));
+        }
+        return;
+    }
+    if (type == FeatureType::HealSurfaces) {
+        if (Commit(made, {})) {
+            const auto shape = session_.GetBodyShape(session_.ListFeatures().back().outputBodyId);
+            const auto faults = shape ? kernel::FindFaults({shape.value}, 0.0) : kernel::Result<std::vector<kernel::Fault>>{};
+            const auto open = std::ranges::count(faults.value, kernel::FaultKind::OpenEdge, &kernel::Fault::kind);
+            emit StatusMessage(open == 0 ? tr("The surfaces are closed. The result is a solid.")
+                                         : tr("Open edges that are left: %1. Try a wider gap, or patch holes.").arg(open));
         }
         return;
     }

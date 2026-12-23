@@ -519,8 +519,8 @@ void DesktopWorkspace::OnShowConfigurations() {
                             state.properties[property] = value;
                         }
                     }
-                    const auto& columns = state.configurations.properties;
-                    if (!std::all_of(columns.begin(), columns.end(), document::IsLookColumn)) {
+                    const auto& kept = state.configurations.properties;
+                    if (!std::all_of(kept.begin(), kept.end(), document::IsLookColumn)) {
                         auto& record = state.records[std::string(document::kProjectRecord)];
                         record = document::ProjectPropertiesText(
                             document::OfVersion(document::ParseProjectProperties(record), state.configurations));

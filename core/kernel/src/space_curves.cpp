@@ -10,7 +10,6 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
-#include <BRepGProp.hxx>
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_MakeFilling.hxx>
 #include <BRepProj_Projection.hxx>
@@ -18,7 +17,6 @@
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GC_MakeArcOfCircle.hxx>
-#include <GProp_GProps.hxx>
 #include <Geom2d_Line.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAbs_Shape.hxx>
@@ -533,11 +531,19 @@ std::vector<std::vector<Vec3>> SampleEdges(const Shape& curves) {
 }
 
 double LengthOf(const Shape& curves) {
-    GProp_GProps lengths;
-    if (!curves.IsNull()) {
-        BRepGProp::LinearProperties(UnwrapShape(curves), lengths);
+    if (curves.IsNull()) {
+        return 0.0;
     }
-    return lengths.Mass();
+    double length = 0.0;
+    const ShapeMap all = SubShapes(UnwrapShape(curves), TopAbs_EDGE);
+    for (int i = 1; i <= all.Extent(); ++i) {
+        const TopoDS_Edge edge = TopoDS::Edge(all.FindKey(i));
+        if (!BRep_Tool::Degenerated(edge)) {
+            // BRepGProp::LinearProperties takes too few places on a curve that speeds up and slows down.
+            length += GCPnts_AbscissaPoint::Length(BRepAdaptor_Curve(edge), 1.0e-7);
+        }
+    }
+    return length;
 }
 
 Result<Shape> PatchCurve(const Shape& curves) {

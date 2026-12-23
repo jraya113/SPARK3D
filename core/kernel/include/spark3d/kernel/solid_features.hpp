@@ -44,7 +44,7 @@ enum class SweepOrientation {
 /// Joins sections, each a profile with one loop or a point, in the given order. `ruled` makes
 /// straight pieces instead of one smooth body. The loft follows `centerline` unless that is null.
 [[nodiscard]] Result<Shape> LoftSections(
-    const std::vector<Shape>& sections, bool ruled, const Shape& centerline = {});
+    const std::vector<Shape>& sections, bool ruled, const Shape& centerline = {}, bool matched = false);
 
 struct SketchRib {
     std::vector<ProfileCurve> curves; // An open chain

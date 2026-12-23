@@ -1,12 +1,19 @@
 // The panels of the surface commands. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/surface_samples.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
+
+#include "spark3d/kernel/surface_heal.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QLabel>
 #include <QToolButton>
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <tuple>
 
 namespace spark3d::ui::desktop {
@@ -138,6 +145,56 @@ void FeatureForm::Stitch() {
     OnRead([bodies](FeatureNode& f) { f.toolBodyIds = bodies->Ids(Kind::Body); });
 }
 
+void FeatureForm::Heal() {
+    auto* bodies = panel_.AddPickField(QStringLiteral("toolBodies"), Tr("Bodies:"),
+                                       {nullptr, Tr("Select one or more bodies"), {Kind::Body}, true, true, false, true, {}});
+    if (!IsNew()) {
+        Fill(bodies, Kind::Body, {}, start_.toolBodyIds);
+    } else {
+        // The selected ones, or all surfaces
+        std::vector<std::string> chosen;
+        for (const auto& item : offeredItems_) {
+            if (item.kind == Kind::Body) {
+                chosen.push_back(item.bodyId);
+            }
+        }
+        Fill(bodies, Kind::Body, {}, chosen.empty() ? SurfaceBodies() : chosen);
+    }
+    OnRead([bodies](FeatureNode& f) { f.toolBodyIds = bodies->Ids(Kind::Body); });
+    Positive(param::kGap, "gap", Tr("Close gaps up to:"), 0.1)->setToolTip(Tr("Small gaps are closed before wider ones are tried"));
+    auto* smallest = Length(param::kSmallest, "smallest", Tr("Remove details smaller than:"), 0.01, 0.0);
+    smallest->setToolTip(Tr("Edges that are shorter and faces that are narrower go away. 0 keeps them"));
+    Length(param::kHoleSize, "holeSize", Tr("Patch holes up to:"), 0.0, 0.0)
+        ->setToolTip(Tr("The size across the hole. 0 leaves holes open"));
+    Check(param::kMergeFaces, "mergeFaces", Tr("Join faces that go on into each other"));
+    auto* note = panel_.AddNote(QStringLiteral("facts"));
+    struct Checked {
+        std::vector<std::string> ids;
+        double smallest = -1.0;
+    };
+    OnChange([=, this, checked = std::make_shared<Checked>()]() {
+        const auto ids = bodies->Ids(Kind::Body);
+        note->setVisible(!ids.empty());
+        if (ids == checked->ids && smallest->value() == checked->smallest) {
+            return;
+        }
+        *checked = {ids, smallest->value()};
+        std::vector<kernel::Shape> shapes;
+        for (const auto& id : ids) {
+            if (const auto shape = workspace_.session_.GetBodyShape(id)) {
+                shapes.push_back(shape.value);
+            }
+        }
+        const auto faults = kernel::FindFaults(shapes, smallest->value());
+        const auto count = [&](kernel::FaultKind kind) { return std::ranges::count(faults.value, kind, &kernel::Fault::kind); };
+        note->setText(QStringList{Tr("Open edges now: %1").arg(count(kernel::FaultKind::OpenEdge)),
+                                  Tr("Tiny edges: %1").arg(count(kernel::FaultKind::SmallEdge)),
+                                  Tr("Narrow faces: %1").arg(count(kernel::FaultKind::Sliver)),
+                                  Tr("Damaged faces: %1").arg(count(kernel::FaultKind::BadFace))}
+                          .join(QLatin1Char('\n')));
+    });
+}
+
 void FeatureForm::Thicken() {
     SurfaceFaces(Tr("Select one or more faces that touch"));
     Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.5);
@@ -155,6 +212,89 @@ void FeatureForm::OffsetSurfaces() {
 void FeatureForm::ExtendSurfaceEdges() {
     SurfaceEdges(Tr("Select open edges of a surface"));
     Positive(param::kDistance, "distance", Tr("Distance:"), 5.0);
+}
+
+void FeatureForm::UndoTrim() {
+    auto* items = Pick("items", Tr("Restore:"), Tr("Select a face, or an edge of an opening"), {Kind::Edge, Kind::Face}, true);
+    Fill(items, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
+    Fill(items, Kind::Face, start_.targetBodyId, start_.targetFaceIds);
+    if (const auto surfaces = SurfaceBodies(); IsNew() && items->items.empty() && surfaces.size() == 1) {
+        if (const auto faces = workspace_.session_.ListFaces(surfaces.front()); faces.size() == 1) {
+            Fill(items, Kind::Face, surfaces.front(), {faces.front().id});
+        }
+    }
+    auto* outline = Check(param::kOutline, "outline", Tr("Restore the outline of the faces, too"));
+    OnChange([=, this]() { panel_.SetShown(outline, !items->Ids(Kind::Face).empty()); });
+    OnRead([items](FeatureNode& f) {
+        f.targetBodyId = items->BodyId();
+        f.targetEdgeIds = items->Ids(Kind::Edge);
+        f.targetFaceIds = items->Ids(Kind::Face);
+    });
+}
+
+void FeatureForm::TakeApart() {
+    SurfaceFaces(Tr("Select the faces to take off"));
+    Check(param::kEach, "each", Tr("Separate the faces from each other"), IsNew());
+}
+
+namespace {
+
+/// Thin arrows of this length on the back of a surface, spread evenly.
+std::vector<std::vector<kernel::Vec3>> ArrowsOnBack(const kernel::SurfaceSamples& surface, double length) {
+    std::vector<std::vector<kernel::Vec3>> arrows;
+    constexpr std::size_t kArrows = 24;
+    const std::size_t step = std::max<std::size_t>(1, surface.triangles.size() / kArrows);
+    for (std::size_t i = step / 2; i < surface.triangles.size(); i += step) {
+        kernel::Vec3 from;
+        kernel::Vec3 way;
+        for (const auto corner : surface.triangles[i]) {
+            const auto& p = surface.points[corner];
+            const auto& n = surface.normals[corner];
+            from = {from.x + p[0] / 3.0, from.y + p[1] / 3.0, from.z + p[2] / 3.0};
+            way = {way.x - n[0] / 3.0, way.y - n[1] / 3.0, way.z - n[2] / 3.0};
+        }
+        // The head lies in a plane with the arrow, `aside` from it to both sides.
+        const kernel::Vec3 aside = std::abs(way.z) < 0.7 ? kernel::Vec3{way.y, -way.x, 0.0} : kernel::Vec3{0.0, way.z, -way.y};
+        const auto at = [&](double along, double across) {
+            return kernel::Vec3{from.x + length * (along * way.x + across * aside.x), from.y + length * (along * way.y + across * aside.y),
+                                from.z + length * (along * way.z + across * aside.z)};
+        };
+        arrows.push_back({from, at(1.0, 0.0), at(0.75, 0.12), at(1.0, 0.0), at(0.75, -0.12)});
+    }
+    return arrows;
+}
+
+} // namespace
+
+void FeatureForm::TurnOver() {
+    auto* body = TargetBody(Tr("Select a surface"));
+    if (const auto surfaces = SurfaceBodies(); body->items.empty() && surfaces.size() == 1) {
+        Fill(body, Kind::Body, {}, surfaces);
+    }
+    auto* note = panel_.AddNote(QStringLiteral("front"));
+    note->setText(Tr("The arrows point to the new front."));
+    auto* view = workspace_.viewport_;
+    // Takes the arrows away together with the panel
+    const std::shared_ptr<void> arrows(nullptr, [view](void*) {
+        if (view) {
+            view->SetGuides({});
+        }
+    });
+    OnChange([this, body, note, view, arrows]() {
+        const auto shape = workspace_.session_.GetBodyShape(body->BodyId());
+        const auto samples = shape ? kernel::SampleSurface(shape.value) : kernel::Result<kernel::SurfaceSamples>::Failure(shape.error);
+        note->setVisible(samples.ok);
+        if (!view) {
+            return;
+        }
+        viewport::Guides guides;
+        const auto box = shape ? kernel::KernelAdapter::ComputeBoundingBox(shape.value) : kernel::Result<kernel::BoundingBox>::Failure({});
+        if (samples && box) {
+            guides.chosenLines =
+                ArrowsOnBack(samples.value, 0.12 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()));
+        }
+        view->SetGuides(guides);
+    });
 }
 
 void FeatureForm::Ruled() {

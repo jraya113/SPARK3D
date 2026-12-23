@@ -101,6 +101,7 @@ Item {
         border.color: handle.tint
         border.width: 1.5
         Text {
+            textFormat: Text.PlainText
             id: value
             anchors.centerIn: parent
             text: handle.place.text

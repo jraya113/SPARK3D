@@ -1,5 +1,7 @@
 // The inputs of each type of feature. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "feature_form_loft.hpp"
+#include "sweep_table.hpp"
 #include "spark3d/document/plastic_rule.hpp"
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/generators/library.hpp"
@@ -116,11 +118,16 @@ bool FeatureForm::AddInputs() {
     case Type::ThickenFace: Thicken(); return true;
     case Type::OffsetSurface: OffsetSurfaces(); return true;
     case Type::ExtendEdges: ExtendSurfaceEdges(); return true;
+    case Type::Untrim: UndoTrim(); return true;
+    case Type::Unstitch: TakeApart(); return true;
+    case Type::ReverseNormal: TurnOver(); return true;
     case Type::RuledSurface: Ruled(); return true;
     case Type::TrimSurface: Trim(); return true;
     case Type::ReplaceFace: ReplaceFaces(); return true;
     case Type::BlendSurface: Blend(); return true;
     case Type::MatchSurface: Match(); return true;
+    case Type::HealSurfaces: Heal(); return true;
+    case Type::ControlPoints: ControlPoints(); return true;
     case Type::RocketNose: RocketNose(); return true;
     case Type::RocketTube: RocketTube(); return true;
     case Type::RocketTransition: RocketTransition(); return true;
@@ -218,6 +225,66 @@ bool FeatureForm::AddInputs() {
             const std::size_t points = chosen && chosen->sketch ? document::LoosePointsOf(*chosen->sketch).size() : 0;
             std::vector<std::pair<int, QString>> copies;
             for (int i = 1; i < static_cast<int>(points); ++i) {
+                copies.push_back({document::PatternCopy(i), Tr("Copy %1").arg(i)});
+            }
+            return copies;
+        });
+        return true;
+    }
+    case Type::PatternFollow: {
+        TargetBody(Tr("Select the part to repeat"));
+        auto* pattern = panel_.AddChoice(QStringLiteral("pattern"), Tr("Follows:"), {});
+        const auto features = workspace_.session_.ListFeatures();
+        for (const auto& f : features) {
+            if (f.type != Type::Component || !f.component || !document::IsActive(f)) {
+                continue;
+            }
+            for (const auto& each : f.component->patterns) {
+                pattern->addItem(Tr("%1 of %2").arg(QString::fromStdString(each.name), QString::fromStdString(f.name)),
+                                 QStringList{QString::fromStdString(f.outputBodyId), QString::fromStdString(each.id), QString::number(each.places.size())});
+                if (f.outputBodyId == start_.toolBodyId && each.id == start_.sourceId) {
+                    pattern->setCurrentIndex(pattern->count() - 1);
+                }
+            }
+        }
+        if (pattern->count() == 0) {
+            workspace_.Refuse(Tr("No placed part has a pattern inside. Open a part and add one, such as a circular pattern of a hole."));
+            return false;
+        }
+        // A click on the other part takes its pattern. The list is there for parts with more than one.
+        auto* holder = Pick("patternPart", Tr("Pattern in:"), Tr("Click the part whose pattern it follows"), {Kind::Body});
+        const auto partNow = [pattern]() { return pattern->currentData().toStringList().value(0).toStdString(); };
+        if (!IsNew()) {
+            Fill(holder, Kind::Body, {}, {partNow()});
+        }
+        OnChange([this, pattern, holder, partNow]() {
+            if (holder->items.empty() || holder->BodyId() == partNow()) {
+                return;
+            }
+            for (int i = 0; i < pattern->count(); ++i) {
+                if (pattern->itemData(i).toStringList().value(0).toStdString() == holder->BodyId()) {
+                    pattern->setCurrentIndex(i);
+                    return;
+                }
+            }
+            workspace_.Refuse(Tr("%1 has no pattern inside.").arg(workspace_.NameOfPart(holder->BodyId())));
+            holder->items.clear();
+            Fill(holder, Kind::Body, {}, {partNow()});
+        });
+        QObject::connect(pattern, &QComboBox::activated, &panel_, [this, holder, partNow]() {
+            holder->items.clear();
+            Fill(holder, Kind::Body, {}, {partNow()});
+        });
+        OnRead([pattern](FeatureNode& f) {
+            const auto chosen = pattern->currentData().toStringList();
+            f.toolBodyId = chosen.value(0).toStdString();
+            f.sourceId = chosen.value(1).toStdString();
+        });
+        auto* at = Count(param::kCopyNumber, "copyNumber", Tr("The part is at place:"), 1);
+        at->setToolTip(Tr("Place 1 is the first one of the pattern. Change it when the part sits at another one"));
+        SkipInputs([this, pattern]() {
+            std::vector<std::pair<int, QString>> copies;
+            for (int i = 1; i <= pattern->currentData().toStringList().value(2).toInt(); ++i) {
                 copies.push_back({document::PatternCopy(i), Tr("Copy %1").arg(i)});
             }
             return copies;
@@ -418,13 +485,28 @@ void FeatureForm::Sweep() {
     twist->setToolTip(Tr("How far the profile turns from the start of the path to its end"));
     auto* taper = Angle(param::kTaperDeg, "taper", Tr("Taper:"), 0.0, -80.0, 80.0);
     taper->setToolTip(Tr("Positive makes the shape narrower towards its end"));
+    auto* change = panel_.AddChoice(QStringLiteral("sizeAndTwist"), Tr("Size and twist:"), {Tr("Even"), Tr("From a table")});
+    change->setCurrentIndex(start_.law.empty() ? 0 : 1);
+    change->setToolTip(Tr("A table says how large and how far turned the profile is at places along the path"));
+    sweepTable_ = std::make_shared<SweepTable>(panel_, start_.law);
+    auto* table = sweepTable_.get();
+    QObject::connect(table, &SweepTable::Changed, &panel_, [this]() { Changed(); });
+    auto* straight = Check(param::kLawStraight, "lawStraight", Tr("Straight between the rows"));
     auto* result = ResultInputs(sketch, nullptr, true);
+    const auto hasTable = [=]() {
+        const bool isPlain = follows->currentIndex() != 0 || result->currentIndex() == result->count() - 1;
+        return !isPlain && rail->currentIndex() == 0 && change->currentIndex() == 1;
+    };
     OnChange([=, this]() {
         const bool isPlain = follows->currentIndex() != 0 || result->currentIndex() == result->count() - 1;
+        const bool isFree = !isPlain && rail->currentIndex() == 0;
         panel_.SetShown(rail, !isPlain);
         panel_.SetShown(scale, !isPlain && rail->currentIndex() > 0);
-        panel_.SetShown(twist, !isPlain && rail->currentIndex() == 0);
-        panel_.SetShown(taper, !isPlain && rail->currentIndex() == 0);
+        panel_.SetShown(change, isFree);
+        panel_.SetShown(twist, isFree && !hasTable());
+        panel_.SetShown(taper, isFree && !hasTable());
+        table->SetShown(hasTable());
+        panel_.SetShown(straight, hasTable());
     });
     OnRead([=](FeatureNode& f) {
         const bool isPlain = follows->currentIndex() != 0 || result->currentIndex() == result->count() - 1;
@@ -435,10 +517,14 @@ void FeatureForm::Sweep() {
         } else {
             Drop(f, {param::kScaleToRail});
         }
-        if (isPlain || rail->currentIndex() > 0 || twist->value() == 0.0) {
+        f.law = hasTable() ? table->Rows() : std::vector<kernel::LawPoint>();
+        if (f.law.empty()) {
+            Drop(f, {param::kLawStraight});
+        }
+        if (isPlain || hasTable() || rail->currentIndex() > 0 || twist->value() == 0.0) {
             Drop(f, {param::kTwistDeg});
         }
-        if (isPlain || rail->currentIndex() > 0 || taper->value() == 0.0) {
+        if (isPlain || hasTable() || rail->currentIndex() > 0 || taper->value() == 0.0) {
             Drop(f, {param::kTaperDeg});
         }
     });
@@ -608,6 +694,10 @@ void FeatureForm::Loft() {
             Drop(f, {param::kEndWeight});
         }
     });
+    panel_.SetSection(ParameterDialog::Section::Behavior);
+    loftPoints_ = std::make_shared<LoftPoints>(
+        *this, sections, [center]() { return center->currentIndex() <= 0; },
+        [result]() { return result->currentIndex() == result->count() - 1; });
     if (IsNew() && onlyOpen) {
         result->setCurrentIndex(result->count() - 1);
     }

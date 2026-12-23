@@ -41,6 +41,9 @@ kernel::Plane3 InModel(const kernel::Plane3& place, const kernel::Plane3& frame)
 } // namespace
 
 QString DesktopWorkspace::NameOfPart(const std::string& bodyId) const {
+    if (bodyId.empty()) {
+        return tr("the assembly"); // One of its planes, axes or points
+    }
     const auto features = session_.ListFeatures();
     if (const auto placed = document::ComponentOfBody(features, bodyId); placed.component) {
         const QString name = QString::fromStdString(placed.component->name);

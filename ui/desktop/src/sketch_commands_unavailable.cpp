@@ -57,4 +57,8 @@ void DesktopWorkspace::SketchUndo(bool) {}
 void DesktopWorkspace::FitSketch() {}
 void DesktopWorkspace::UpdateSketchButtons() {}
 
+std::string DesktopWorkspace::ResizeSketch(document::FeatureNode&, int, double, const std::string&) {
+    return tr("This build has no sketch solver (libslvs), so it cannot change sketches.").toStdString();
+}
+
 } // namespace spark3d::ui::desktop

@@ -2,11 +2,20 @@
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <STEPCAFControl_Writer.hxx>
+#include <TDocStd_Document.hxx>
+#include <TopLoc_Location.hxx>
 #include <XCAFApp_Application.hxx>
+#include <XCAFDoc_DocumentTool.hxx>
+#include <XCAFDoc_ShapeTool.hxx>
 
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <utility>
 
 namespace {
@@ -48,6 +57,59 @@ AssemblyDocument BoxDocument() {
     AssemblyDocument doc;
     doc.roots.push_back({"Box", KernelAdapter::MakeBox(10.0, 20.0, 30.0).value, {}, false, {}, {}});
     return doc;
+}
+
+/// Writes an assembly whose only part is in a file of its own, and returns the name of that file.
+std::string WriteStepWithExternalPart(const std::string& file) {
+    const auto application = XCAFApp_Application::GetApplication();
+    opencascade::handle<TDocStd_Document> document;
+    application->NewDocument("BinXCAF", document);
+    const auto shapes = XCAFDoc_DocumentTool::ShapeTool(document->Main());
+    const auto assembly = shapes->NewShape();
+    shapes->AddComponent(assembly, shapes->AddShape(BRepPrimAPI_MakeBox(10.0, 20.0, 30.0).Shape(), false), TopLoc_Location());
+    shapes->UpdateAssemblies();
+    STEPCAFControl_Writer writer;
+    EXPECT_TRUE(writer.Transfer(document, STEPControl_AsIs, "part_"));
+    EXPECT_EQ(writer.Write(file.c_str()), IFSelect_RetDone);
+    application->Close(document);
+    for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::current_path())) {
+        if (const auto name = entry.path().filename().string(); name.starts_with("part_")) {
+            return name;
+        }
+    }
+    return {};
+}
+
+void ReplaceIn(const std::string& file, const std::string& from, const std::string& to) {
+    std::ifstream in(file, std::ios::binary);
+    std::string text{std::istreambuf_iterator<char>(in), {}};
+    in.close();
+    ASSERT_NE(text.find(from), std::string::npos);
+    for (std::size_t at = 0; (at = text.find(from, at)) != std::string::npos; at += to.size()) {
+        text.replace(at, from.size(), to);
+    }
+    std::ofstream(file, std::ios::binary) << text;
+}
+
+TEST(XcafTest, StepPartsInOtherFilesAreReadFromThisComputerOnly) {
+    const WorkingFolder folder;
+    const auto part = WriteStepWithExternalPart("assembly.stp");
+    ASSERT_FALSE(part.empty());
+    const auto beside = IoPipeline::ImportStep("assembly.stp");
+    ASSERT_TRUE(beside.ok) << beside.error;
+    EXPECT_FALSE(beside.value.roots.empty());
+
+    // The file names another computer by itself, or through the file of its part.
+    std::filesystem::copy_file("assembly.stp", "far.stp");
+    ReplaceIn("far.stp", part, "//server/parts/" + part);
+    const auto far = IoPipeline::ImportStep("far.stp");
+    EXPECT_FALSE(far.ok);
+    EXPECT_NE(far.error.find("another computer (server)"), std::string::npos) << far.error;
+    std::filesystem::remove(part);
+    std::filesystem::rename("far.stp", part);
+    const auto through = IoPipeline::ImportStep("assembly.stp");
+    EXPECT_FALSE(through.ok);
+    EXPECT_NE(through.error.find("another computer (server)"), std::string::npos) << through.error;
 }
 
 TEST(XcafTest, ImportsExportsAndAssembliesCloseTheirDocuments) {

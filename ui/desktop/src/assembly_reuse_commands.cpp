@@ -223,7 +223,7 @@ void DesktopWorkspace::OnAdaptSize() {
             part->setCurrentIndex(std::max(0, part->findData(QString::fromStdString(chosen->id))));
         }
         auto* parameter = panel.AddChoice(QStringLiteral("parameter"), tr("Its parameter:"), {});
-        auto* measure = panel.AddChoice(QStringLiteral("measure"), tr("Follows:"), {tr("The distance between two places"), tr("The diameter of a round face or edge")});
+        auto* measure = panel.AddChoice(QStringLiteral("measure"), tr("Follows:"), {tr("A distance"), tr("A diameter")});
         PickField wanted;
         wanted.request = tr("Click a face or an edge of another part");
         wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
@@ -262,7 +262,7 @@ void DesktopWorkspace::OnAdaptSize() {
             const auto f = session_.GetFeature(size.componentId);
             const auto now = f && f->component ? f->component->parameters.find(size.parameter) : std::map<std::string, double>::const_iterator{};
             if (!panel.IsComplete() || !f || !f->component || now == f->component->parameters.end()) {
-                note->clear();
+                panel.SetShown(note, false);
                 return;
             }
             const auto will = document::MeasureFor(session_, size);
@@ -270,6 +270,7 @@ void DesktopWorkspace::OnAdaptSize() {
                                      .arg(QString::fromStdString(size.parameter), viewport::LengthText(now->second, panel.Unit()),
                                           viewport::LengthText(will.value, panel.Unit()))
                                : QString::fromStdString(will.error));
+            panel.SetShown(note, true);
         };
         connect(part, &QComboBox::currentIndexChanged, &panel, [&]() {
             listParameters();
