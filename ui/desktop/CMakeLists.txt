@@ -107,6 +107,8 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_view_tab.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
+    src/spacemouse_settings.cpp
+    src/spacemouse_settings.hpp
     src/theme.cpp
     src/theme.hpp
     src/value_box.cpp

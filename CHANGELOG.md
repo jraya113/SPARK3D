@@ -94,6 +94,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **SpaceMouse**: The model follows the cap in all six directions, as in Autodesk Inventor. Twisting and tilting sideways were swapped, and so were lifting and pushing, and the zoom did nothing in the orthographic view. The speed no longer depends on the device or on how fast the model is drawn. The model turns around its middle, or around what is in the middle of the view when you are close. Drawing sheets and the Render tab follow the cap too. The settings are kept after a restart, show live what the device reports, and let you choose what zooms.
 - **Android app and theme changes**: When Android changed its color theme, SPARK3D started again and lost unsaved work, or stayed empty if it was still starting, for example just after the tablet was switched on. It now keeps running.
 - The first STEP file exported after starting the program was written in the older format AP214. It is AP242 now, like all others.
 - **Shell**: Opening a face that runs smoothly into its neighbors, for example beside a fillet, left the body solid without a message. It now makes the hollow, or says why it cannot.

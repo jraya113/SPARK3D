@@ -61,6 +61,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     setCentralWidget(viewportHost_);
 
     BuildViewCube();
+    StartSpaceMouse();
     errorLabel_ = new QLabel(viewportHost_);
     errorLabel_->setObjectName(QStringLiteral("errorLabel"));
     errorLabel_->setWordWrap(true);

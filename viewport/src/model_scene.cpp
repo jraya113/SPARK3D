@@ -1786,6 +1786,15 @@ void ModelScene::FitAll() {
     impl_->hasCamera = true;
 }
 
+std::optional<kernel::BoundingBox> ModelScene::VisibleBox() const {
+    std::array<double, 6> box{};
+    impl_->renderer->ComputeVisiblePropBounds(box.data());
+    if (box[0] > box[1]) {
+        return std::nullopt;
+    }
+    return kernel::BoundingBox{{box[0], box[2], box[4]}, {box[1], box[3], box[5]}};
+}
+
 void ModelScene::OrbitBy(double azimuthDegrees, double elevationDegrees) {
     vtkCamera* cam = impl_->renderer->GetActiveCamera();
     if (!cam) {
