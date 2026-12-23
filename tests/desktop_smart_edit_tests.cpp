@@ -5,6 +5,7 @@
 #include "spark3d/mbd/annotations.hpp"
 
 #include <QListWidget>
+#include <QLocale>
 
 namespace {
 
@@ -132,7 +133,7 @@ TEST_F(DesktopSmartEditTest, VersionsAreComparedWithAFile) {
         wait.stop();
         auto& panel = *OpenPanel();
         const auto summary = [&panel]() { return panel.findChild<QLabel*>(QStringLiteral("summary"))->text(); };
-        EXPECT_TRUE(summary().contains(QStringLiteral("12000"))) << summary().toStdString();
+        EXPECT_TRUE(summary().contains(QLocale().toString(12000))) << summary().toStdString();
         auto* values = panel.findChild<QListWidget*>(QStringLiteral("values"));
         EXPECT_EQ(values->count(), 1);
         EXPECT_TRUE(values->item(0)->text().contains(QStringLiteral("20 \u2192 25"))) << values->item(0)->text().toStdString();
