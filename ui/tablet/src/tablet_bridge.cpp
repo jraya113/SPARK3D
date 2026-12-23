@@ -1,6 +1,7 @@
 #include "spark3d/ui/tablet/tablet_bridge.hpp"
 
 #include "command_menu.hpp"
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/ui/help/about_window.hpp"
@@ -230,6 +231,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::SnapFit: return "snap-fit";
     case FeatureType::Lip: return "lip";
     case FeatureType::Rest: return "rest";
+    case FeatureType::Sketch3D: return document::IconOfSpaceSketch(feature);
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";
     case FeatureType::TrimSurface: return "trim-surface";

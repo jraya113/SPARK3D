@@ -143,6 +143,7 @@ bool FeatureForm::AddInputs() {
     case Type::SnapFit: SnapFit(); return true;
     case Type::Lip: Lip(); return true;
     case Type::Rest: Rest(); return true;
+    case Type::Sketch3D: SpaceSketchInputs(); return true;
     case Type::Rib:
         TargetFace(Tr("Select the flat face the rib stands on"));
         Positive(param::kLength, "length", Tr("Length:"), 30.0);
@@ -201,7 +202,9 @@ bool FeatureForm::AddInputs() {
     }
     case Type::PatternPath: {
         RepeatInputs();
-        Profile(Shape::Open)->setToolTip(Tr("The start of the path stands for the original"));
+        auto* path = SketchChoice("sketch", Tr("Sketch:"), Shape::Open, start_.referenceFeatureId, true);
+        path->setToolTip(Tr("The start of the path stands for the original"));
+        OnRead([path](FeatureNode& f) { f.referenceFeatureId = path->currentData().toString().toStdString(); });
         const auto* count = Count(param::kCount, "count", Tr("Count:"), 6);
         Length(param::kSpacing, "spacing", Tr("Spacing (0 spreads them):"), 0.0, 0.0);
         Check(param::kParallel, "parallel", Tr("Keep the direction of the original"));
@@ -358,7 +361,7 @@ void FeatureForm::Sweep() {
     Areas(sketch);
     const auto hasRail = static_cast<std::size_t>(std::max(0, Whole(param::kRails, 0)));
     const std::string path = start_.referenceFeatureIds.size() <= hasRail ? std::string() : start_.referenceFeatureIds.front();
-    auto* line = SketchChoice("path", Tr("Path:"), Shape::Open, path);
+    auto* line = SketchChoice("path", Tr("Path:"), Shape::Open, path, true);
     line->addItem(Tr("Edges of a body"));
     auto* edges = Pick("pathEdges", Tr("Path edges:"), Tr("Select edges that join end to end"), {Kind::Edge}, true);
     Fill(edges, Kind::Edge, start_.toolBodyId, start_.targetEdgeIds);
@@ -382,6 +385,7 @@ void FeatureForm::Sweep() {
     auto* rail = panel_.AddChoice(QStringLiteral("rail"), Tr("Guide rail:"), {Tr("None")});
     rail->setToolTip(Tr("A line beside the path. The profile turns so that the same side always points to it"));
     workspace_.AddReferences(rail, FeatureType::Sketch);
+    workspace_.AddReferences(rail, FeatureType::Sketch3D);
     if (hasRail > 0 && !start_.referenceFeatureIds.empty()) {
         rail->setCurrentIndex(std::max(0, rail->findData(QString::fromStdString(start_.referenceFeatureIds.back()))));
     }
@@ -428,11 +432,15 @@ void FeatureForm::Loft() {
     std::vector<std::string> used = order;
     std::vector<std::string> lines; // Open sketches that nothing uses
     for (const auto& f : features) {
-        if (f.type != FeatureType::Sketch || !document::IsActive(f) || !f.sketch ||
+        const bool inSpace = f.type == FeatureType::Sketch3D && !f.curves.IsNull();
+        if ((!inSpace && (f.type != FeatureType::Sketch || !f.sketch)) || !document::IsActive(f) ||
             std::find(order.begin(), order.end(), f.id) != order.end()) {
             continue;
         }
         order.push_back(f.id);
+        if (inSpace) {
+            continue; // It may be a rail, so the user says what it is for.
+        }
         const bool isPoint = document::ProfileOf(*f.sketch).empty() && document::LoosePointsOf(*f.sketch).size() == 1;
         const bool isTaken = std::any_of(features.begin(), features.end(), [&](const auto& user) {
             return user.referenceFeatureId == f.id ||
@@ -458,7 +466,8 @@ void FeatureForm::Loft() {
         if (!f) {
             continue;
         }
-        if (f->sketch && !document::ProfileOf(*f->sketch).empty() && !document::IsClosedProfile(*f->sketch)) {
+        const bool isLine = f->sketch && !document::ProfileOf(*f->sketch).empty() && !document::IsClosedProfile(*f->sketch);
+        if (isLine || f->type == FeatureType::Sketch3D) {
             auto* rail = new QListWidgetItem(QString::fromStdString(f->name.empty() ? f->id : f->name));
             rail->setData(Qt::UserRole, QString::fromStdString(id));
             rail->setCheckState(std::find(usedRails.begin(), usedRails.end(), id) != usedRails.end() ? Qt::Checked : Qt::Unchecked);
@@ -489,6 +498,7 @@ void FeatureForm::Loft() {
     });
     auto* center = panel_.AddChoice(QStringLiteral("centerline"), Tr("Centerline:"), {Tr("None")});
     workspace_.AddReferences(center, FeatureType::Sketch);
+    workspace_.AddReferences(center, FeatureType::Sketch3D);
     if (!start_.referenceFeatureId.empty()) {
         center->setCurrentIndex(center->findData(QString::fromStdString(start_.referenceFeatureId)));
     }

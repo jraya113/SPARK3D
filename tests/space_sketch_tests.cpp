@@ -3,6 +3,7 @@
 #include "spark3d/document/space_sketch.hpp"
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/sketch/sketch_editor.hpp"
+#include "spark3d/sketch/space_editor.hpp"
 #include "spark3d/sketch/space_solver.hpp"
 
 namespace {
@@ -265,6 +266,61 @@ TEST_F(SpaceSketchTest, CopiesTurnAlongALineInSpace) {
     EXPECT_NEAR(Volume(box), 5 * 64, 1e-3);
     // The last copy stands at the end, turned so that its X runs up.
     EXPECT_NEAR(kernel::KernelAdapter::ComputeBoundingBox(session.GetBodyShape(box).value).value.max.z, 64, 1e-3);
+}
+
+TEST_F(SpaceSketchTest, TheEditorDrawsPointByPoint) {
+    sketch::SpaceEditor editor;
+    EXPECT_EQ(editor.DrawTo(SpaceCurveKind::Line, {0, 0, 0}), "");
+    EXPECT_TRUE(editor.Sketch().curves.empty());
+    EXPECT_EQ(editor.DrawTo(SpaceCurveKind::Line, {0, 0, 30}), "");
+    EXPECT_EQ(editor.DrawTo(SpaceCurveKind::Line, {25, 1, 31}), "");
+    const int corner = editor.Sketch().curves[0].points[1];
+    EXPECT_TRUE(editor.IsCorner(corner));
+    EXPECT_EQ(editor.SetBend(corner, 5), "");
+    EXPECT_NE(editor.SetBend(editor.LastPoint(), 5), "");
+    const int upright = editor.Sketch().curves[0].id;
+    const int across = editor.Sketch().curves[1].id;
+    EXPECT_EQ(editor.AddConstraint(SpaceRule::Perpendicular, {upright, across}), "");
+    EXPECT_NE(editor.AddConstraint(SpaceRule::Perpendicular, {across, upright}), "") << "It is there already";
+    EXPECT_EQ(editor.AddConstraint(SpaceRule::Length, {upright}), "");
+    EXPECT_EQ(editor.SetSize(editor.Sketch().constraints.back().id, 45), "");
+    EXPECT_NEAR(sketch::MeasuredSize(editor.Sketch(), editor.Sketch().constraints.back()), 45, 1e-6);
+    const auto before = SerializeSpaceSketch(editor.Sketch());
+    EXPECT_NE(editor.AddConstraint(SpaceRule::Parallel, {upright, across}), "");
+    EXPECT_EQ(SerializeSpaceSketch(editor.Sketch()), before);
+    editor.Undo();
+    EXPECT_NEAR(sketch::MeasuredSize(editor.Sketch(), editor.Sketch().constraints.back()), 30, 0.5);
+
+    sketch::SpaceEditor ring;
+    for (const Vec3& p : {Vec3{0, 0, 0}, Vec3{20, 0, 5}, Vec3{20, 20, 0}}) {
+        EXPECT_EQ(ring.DrawTo(SpaceCurveKind::Spline, p), "");
+    }
+    EXPECT_EQ(ring.DrawToPoint(SpaceCurveKind::Spline, 1), "");
+    ASSERT_EQ(ring.Sketch().curves.size(), 1U);
+    EXPECT_EQ(ring.Sketch().curves[0].points.front(), ring.Sketch().curves[0].points.back());
+    EXPECT_EQ(ring.LastPoint(), 0) << "A closed spline is finished";
+}
+
+TEST_F(SpaceSketchTest, ConstraintsMoveNoMoreThanTheyMust) {
+    sketch::SpaceEditor editor;
+    for (const Vec3& p : {Vec3{0, 0, 0}, Vec3{0, 0, 40}, Vec3{30, 0, 40}, Vec3{30, 2, 80}}) {
+        ASSERT_EQ(editor.DrawTo(SpaceCurveKind::Line, p), "");
+    }
+    const auto size = [&](int i) {
+        const auto& ends = editor.Sketch().curves[static_cast<std::size_t>(i)].points;
+        const auto& a = FindPoint(editor.Sketch(), ends[0])->at;
+        const auto& b = FindPoint(editor.Sketch(), ends[1])->at;
+        return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+    };
+    const int first = editor.Sketch().curves[0].id;
+    const int across = editor.Sketch().curves[1].id;
+    const int last = editor.Sketch().curves[2].id;
+    ASSERT_EQ(editor.AddConstraint(SpaceRule::AlongX, {across}), "");
+    EXPECT_DOUBLE_EQ(size(1), 30.0) << "it lies along X already";
+    ASSERT_EQ(editor.AddConstraint(SpaceRule::Parallel, {first, last}), "");
+    EXPECT_NEAR(size(0), 40.0, 0.1);
+    EXPECT_NEAR(size(2), 40.0, 0.1);
+    EXPECT_NEAR(size(1), 30.0, 0.1);
 }
 
 } // namespace

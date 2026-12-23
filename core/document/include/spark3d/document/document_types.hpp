@@ -333,6 +333,7 @@ struct FeaturePreview {
     FeatureType type = FeatureType::Box;
     std::optional<kernel::Plane3> place{}; // Of a work feature. An axis runs along the normal
     std::vector<Change> changes{}; // Empty when that is not known
+    std::vector<std::vector<kernel::Vec3>> lines{}; // Of a Sketch3D
 };
 
 /// What a command does when a later feature can no longer be rebuilt.

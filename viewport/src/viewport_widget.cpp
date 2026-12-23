@@ -108,6 +108,7 @@ struct ViewportWidget::Impl {
     int annotation = 0; // That the mouse holds
     std::optional<kernel::Vec3> annotationFrom;
     bool annotationsPickable = true;
+    bool placeClicks = false; // Of SetPlaceClicks
     bool annotationMoved = false;
     std::optional<kernel::Plane3> sectionPlane; // Of the handle
     kernel::Plane3 sectionFrom{};               // Where it was when the mouse was pressed
@@ -305,6 +306,22 @@ void ViewportWidget::ClearPreview() {
     impl_->scene->ClearPreview();
     RefreshView();
     emit PreviewCleared();
+}
+
+void ViewportWidget::SetGuides(const Guides& guides) {
+    impl_->scene->SetGuides(guides);
+    RefreshView();
+}
+
+void ViewportWidget::SetPlaceClicks(bool on) {
+    impl_->placeClicks = on;
+}
+
+std::optional<kernel::Vec3> ViewportWidget::SurfacePoint(double x, double y) {
+    PrepareToPick();
+    const QPointF at = ToFramebuffer({x, y});
+    const auto hit = impl_->scene->BodyPointAt(at.x(), at.y());
+    return hit ? std::optional(hit->second) : std::nullopt;
 }
 
 void ViewportWidget::SetAreas(const std::vector<AreaGeometry>& areas) {
@@ -1129,6 +1146,10 @@ void ViewportWidget::Drag(NavigationTool tool, const QPointF& to) {
 }
 
 void ViewportWidget::PickUnderPointer(const QPointF& at, bool add) {
+    if (impl_->placeClicks) {
+        emit PlaceClicked(at.x(), at.y());
+        return;
+    }
     if (!add) {
         PickAtPixel(static_cast<int>(at.x()), static_cast<int>(at.y()));
         return;
@@ -1299,7 +1320,7 @@ void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
         impl_->hasPress = false;
         // Treat small movement (< 5 px) as a CAD face/edge pick rather than orbit drag.
         if (isClick) {
-            PickAtPixel(event->pos().x(), event->pos().y());
+            PickUnderPointer(event->position(), false);
         } else {
             emit CameraChanged(CaptureCameraState());
         }

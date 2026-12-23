@@ -103,6 +103,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SnapFit: return QStringLiteral("snap-fit");
     case FeatureType::Lip: return QStringLiteral("lip");
     case FeatureType::Rest: return QStringLiteral("rest");
+    case FeatureType::Sketch3D: return QString::fromLatin1(document::IconOfSpaceSketch(feature));
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");
     case FeatureType::Freeform: return QStringLiteral("form");
@@ -577,14 +578,14 @@ void DesktopWorkspace::RefreshBrowser() {
     // A sketch moves below the first feature made from it.
     std::map<std::string, std::string> consumedBy;
     for (const auto& f : features) {
-        if (f.type == FeatureType::Sketch) {
+        if (document::IsAnySketch(f.type)) {
             continue;
         }
         std::vector<std::string> used = f.referenceFeatureIds;
         used.push_back(f.referenceFeatureId);
         for (const auto& id : used) {
             const auto sketch = std::find_if(features.begin(), features.end(), [&](const auto& s) { return s.id == id; });
-            if (sketch != features.end() && sketch->type == FeatureType::Sketch) {
+            if (sketch != features.end() && document::IsAnySketch(sketch->type)) {
                 consumedBy.emplace(id, f.id);
             }
         }
@@ -595,7 +596,7 @@ void DesktopWorkspace::RefreshBrowser() {
         auto* item = add(parent, QString::fromStdString(f.name.empty() ? f.id : f.name), IconOf(f));
         item->setData(0, kRoleFeatureId, QString::fromStdString(f.id));
         dragging(item, true)->setFlags(item->flags() | Qt::ItemIsEditable);
-        if (f.type == FeatureType::Sketch) {
+        if (document::IsAnySketch(f.type)) {
             trait(item, kRowSketch);
         } else if (document::IsWorkFeature(f.type)) {
             trait(item, kRowWorkFeature);
@@ -624,7 +625,7 @@ void DesktopWorkspace::RefreshBrowser() {
             item->setData(0, kRoleIcon, IconOf(f));
             MarkHiddenBody(item);
         }
-        if (f.type == FeatureType::Sketch && document::IsSketchShown(notes, features, f.id) != !document::IsSketchUsed(features, f.id)) {
+        if (document::IsAnySketch(f.type) && document::IsSketchShown(notes, features, f.id) != !document::IsSketchUsed(features, f.id)) {
             // Someone chose this. Otherwise a sketch hides once a feature uses it.
             item->setToolTip(0, document::IsSketchShown(notes, features, f.id) ? tr("Stays visible. Right-click to change it.")
                                                                               : tr("Hidden. Right-click to show it."));

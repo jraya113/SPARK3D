@@ -81,6 +81,14 @@ struct SelectionInfo {
     friend bool operator==(const SelectionInfo&, const SelectionInfo&) = default;
 };
 
+/// Points and lines that a command draws over the model, such as those of a 3D sketch.
+struct Guides {
+    std::vector<kernel::Vec3> points;
+    std::vector<kernel::Vec3> chosenPoints;
+    std::vector<std::vector<kernel::Vec3>> chosenLines;
+    std::vector<std::vector<kernel::Vec3>> helperLines;
+};
+
 /// What a click or the pointer can pick.
 enum class SelectionFilter {
     FacesAndEdges,

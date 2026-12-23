@@ -68,6 +68,7 @@ FeatureForm::FeatureForm(DesktopWorkspace& workspace, ParameterDialog& panel, Fe
 }
 
 FeatureForm::~FeatureForm() {
+    drawing_.reset();
     if (workspace_.viewport_) {
         workspace_.viewport_->ClearPreview();
         workspace_.viewport_->SetAreas({});
@@ -336,13 +337,20 @@ PickField* FeatureForm::ToolFace(const char* name, const QString& label, const Q
 
 // --- Sketches ---
 
-QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current) {
+QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current,
+                                     bool inSpace) {
     panel_.SetSection(ParameterDialog::Section::Input);
     auto* choice = panel_.AddChoice(QString::fromLatin1(name), label, {});
     panel_.SetSection(ParameterDialog::Section::Behavior);
     workspace_.AddReferences(choice, FeatureType::Sketch);
+    if (inSpace) {
+        workspace_.AddReferences(choice, FeatureType::Sketch3D);
+    }
     const auto fits = [&](const std::string& id) {
         const auto f = workspace_.session_.GetFeature(id);
+        if (f && f->type == FeatureType::Sketch3D) {
+            return !f->curves.IsNull();
+        }
         if (!f || !f->sketch) {
             return false;
         }

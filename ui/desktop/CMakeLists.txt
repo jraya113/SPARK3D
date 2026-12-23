@@ -84,6 +84,7 @@ add_library(spark3d_ui_desktop STATIC
     src/surface_analysis.cpp
     src/feature_form_mold.cpp
     src/feature_form_plastic.cpp
+    src/feature_form_space.cpp
     src/material_catalog.cpp
     src/material_catalog.hpp
     src/material_commands.cpp

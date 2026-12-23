@@ -1132,6 +1132,7 @@ private:
 
     /// True when a finished sketch can be used.
     [[nodiscard]] bool HasSketch() const;
+    [[nodiscard]] bool HasSpaceSketch() const;
     void OnExtrude();
 
 protected:

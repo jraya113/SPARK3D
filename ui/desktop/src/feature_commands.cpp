@@ -143,6 +143,29 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
         CreateFeature(FeatureType::RocketNose, "Side Booster", {{document::param::kCount, 2.0}});
         return true;
     }
+    using document::SpaceSource;
+    static const std::map<std::string, std::pair<SpaceSource, const char*>> kSpaceSketches{
+        {"sketch.space", {SpaceSource::Drawn, "3D Sketch"}},
+        {"sketch.helix", {SpaceSource::Helix, "Helix"}},
+        {"sketch.project_surface", {SpaceSource::Projected, "Projected Curve"}},
+        {"sketch.crossing", {SpaceSource::Crossing, "Intersection Curve"}},
+    };
+    if (const auto space = kSpaceSketches.find(id); space != kSpaceSketches.end()) {
+        const auto [source, name] = space->second;
+        if (source == SpaceSource::Projected && !RequireBodies()) {
+            return true;
+        }
+        if (source == SpaceSource::Projected && !HasSketch() && !HasSpaceSketch()) {
+            Refuse(tr("Draw a sketch first."));
+            return true;
+        }
+        if (source == SpaceSource::Crossing && session_.ListBodies().empty() && !HasSketch()) {
+            Refuse(tr("Add a body, or draw two sketches first."));
+            return true;
+        }
+        CreateFeature(FeatureType::Sketch3D, name, {{document::param::kKind, static_cast<double>(source)}});
+        return true;
+    }
     const auto command = FeatureCommands().find(id);
     if (command == FeatureCommands().end()) {
         return false;
@@ -152,7 +175,8 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
 }
 
 void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const std::map<std::string, double>& values) {
-    if (NeedsBody(type) && !RequireBodies()) {
+    const bool fromLine = HasSpaceSketch() && (type == FeatureType::BoundaryPatch || type == FeatureType::PatternPath);
+    if (NeedsBody(type) && !(fromLine && type == FeatureType::BoundaryPatch) && !RequireBodies()) {
         return;
     }
     const bool isBeside = type == FeatureType::RocketNose && !values.empty();
@@ -162,7 +186,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
     }
     const bool followsLines = type == FeatureType::Frame || type == FeatureType::Pipe || type == FeatureType::Harness;
     const bool noLines = followsLines && session_.ListBodies().empty();
-    if ((NeedsSketch(type) || noLines) && !HasSketch()) {
+    if ((NeedsSketch(type) || noLines) && !HasSketch() && !fromLine) {
         if (!OnTablet() && (type == FeatureType::Coil || type == FeatureType::Emboss)) {
             StartWithSketch(type == FeatureType::Coil ? "model.coil" : "model.emboss");
         } else {
@@ -327,6 +351,12 @@ void DesktopWorkspace::MoveInHistory(const QString& featureId, const QString& be
 }
 
 // --- Commands that depend on what there is ---
+
+bool DesktopWorkspace::HasSpaceSketch() const {
+    const auto features = session_.ListFeatures();
+    return std::any_of(features.begin(), features.end(),
+                       [](const auto& f) { return f.type == FeatureType::Sketch3D && document::IsActive(f); });
+}
 
 bool DesktopWorkspace::HasSketch() const {
     const auto features = session_.ListFeatures();

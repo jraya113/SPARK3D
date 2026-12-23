@@ -43,6 +43,46 @@ double AngleBetween(const SpaceSketch& sketch, int a, int b) {
     return sizes > 0.0 ? std::acos(std::clamp(Dot(first, second) / sizes, -1.0, 1.0)) * 180.0 / std::numbers::pi : 0.0;
 }
 
+/// The constraint holds already.
+bool IsMet(const SpaceSketch& sketch, const SpaceConstraint& c) {
+    constexpr double kTiny = 1.0e-9;
+    const Vec3 a = Along(sketch, c.a);
+    const auto across = [&](const Vec3& b) {
+        return Size({a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}) <= kTiny * Size(a) * Size(b);
+    };
+    switch (c.rule) {
+    case SpaceRule::AlongX: return across({1.0, 0.0, 0.0});
+    case SpaceRule::AlongY: return across({0.0, 1.0, 0.0});
+    case SpaceRule::AlongZ: return across({0.0, 0.0, 1.0});
+    case SpaceRule::Parallel: return across(Along(sketch, c.b));
+    case SpaceRule::Perpendicular: return std::abs(Dot(a, Along(sketch, c.b))) <= kTiny * Size(a) * Size(Along(sketch, c.b));
+    case SpaceRule::EqualLength: return std::abs(Size(a) - Size(Along(sketch, c.b))) <= kTiny;
+    case SpaceRule::Length:
+    case SpaceRule::Angle: return std::abs(MeasuredSize(sketch, c) - c.value) <= kTiny;
+    case SpaceRule::Tangent: return true; // It shapes the spline and moves no point.
+    }
+    return false;
+}
+
+/// The solver looks for the nearest solution, but it also has unknowns of its own that start at
+/// zero, such as how much longer one of two parallel lines is. Large numbers keep those from
+/// changing the lines instead.
+double ScaleFor(const SpaceSketch& sketch) {
+    constexpr double kLeast = 1.0e3;
+    constexpr double kMost = 1.0e6;
+    double shortest = kLeast;
+    double farthest = 1.0;
+    for (const auto& c : sketch.curves) {
+        if (c.kind == document::SpaceCurveKind::Line) {
+            shortest = std::min(shortest, std::max(Size(Along(sketch, c.id)), kShortest));
+        }
+    }
+    for (const auto& p : sketch.points) {
+        farthest = std::max(farthest, Size(p.at));
+    }
+    return std::max(1.0, std::min(kLeast / shortest, kMost / farthest));
+}
+
 } // namespace
 
 double MeasuredSize(const SpaceSketch& sketch, const SpaceConstraint& size) {
@@ -53,9 +93,10 @@ std::string SolveSpaceConstraints(SpaceSketch& sketch, const std::vector<int>& d
     if (auto damage = document::CheckSpaceSketch(sketch); !damage.empty()) {
         return damage;
     }
-    if (std::all_of(sketch.constraints.begin(), sketch.constraints.end(), [](const auto& c) { return c.rule == SpaceRule::Tangent; })) {
-        return {}; // Tangent shapes the spline and moves no point.
+    if (std::all_of(sketch.constraints.begin(), sketch.constraints.end(), [&](const auto& c) { return IsMet(sketch, c); })) {
+        return {};
     }
+    const double scale = ScaleFor(sketch);
     SketchSolver solver;
     solver.AddFixedGeometry(true);
     const auto origin = solver.AddPoint3D(0.0, 0.0, 0.0);
@@ -68,7 +109,7 @@ std::string SolveSpaceConstraints(SpaceSketch& sketch, const std::vector<int>& d
     const auto isHeld = [](const auto& p) { return p.fixed || p.anchor; };
     for (const auto& p : sketch.points) {
         solver.AddFixedGeometry(isHeld(p));
-        points[p.id] = solver.AddPoint3D(p.at.x, p.at.y, p.at.z);
+        points[p.id] = solver.AddPoint3D(p.at.x * scale, p.at.y * scale, p.at.z * scale);
         if (std::find(dragged.begin(), dragged.end(), p.id) != dragged.end()) {
             kept.push_back(points[p.id]);
         }
@@ -84,13 +125,21 @@ std::string SolveSpaceConstraints(SpaceSketch& sketch, const std::vector<int>& d
         switch (c.rule) {
         case SpaceRule::AlongX:
         case SpaceRule::AlongY:
-        case SpaceRule::AlongZ: solver.AddParallel(lines[c.a], axes[static_cast<int>(c.rule)]); break;
+        case SpaceRule::AlongZ: {
+            const auto& ends = document::FindCurve(sketch, c.a)->points;
+            for (int axis = 0; axis < 3; ++axis) {
+                if (axis != static_cast<int>(c.rule)) {
+                    solver.AddProjectedDistance(points[ends[0]], points[ends[1]], axes[axis], 0.0);
+                }
+            }
+            break;
+        }
         case SpaceRule::Parallel: solver.AddParallel(lines[c.a], lines[c.b]); break;
         case SpaceRule::Perpendicular: solver.AddPerpendicular(lines[c.a], lines[c.b]); break;
         case SpaceRule::EqualLength: solver.AddEqualLength(lines[c.a], lines[c.b], 0); break;
         case SpaceRule::Length: {
             const auto& ends = document::FindCurve(sketch, c.a)->points;
-            solver.AddDistance(points[ends[0]], points[ends[1]], c.value);
+            solver.AddDistance(points[ends[0]], points[ends[1]], c.value * scale);
             break;
         }
         case SpaceRule::Angle: {
@@ -115,7 +164,8 @@ std::string SolveSpaceConstraints(SpaceSketch& sketch, const std::vector<int>& d
     SpaceSketch solved = sketch;
     for (auto& p : solved.points) {
         if (!isHeld(p)) {
-            p.at = solver.GetPoint3D(points[p.id]);
+            const Vec3 at = solver.GetPoint3D(points[p.id]);
+            p.at = {at.x / scale, at.y / scale, at.z / scale};
         }
     }
     for (const auto& c : solved.curves) {

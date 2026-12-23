@@ -9,6 +9,7 @@
 #include "spark3d/document/curve_equation.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
@@ -2493,6 +2494,9 @@ kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode
         preview.type = probe.type;
         if (IsWorkFeature(probe.type)) {
             preview.place = probe.plane;
+        }
+        if (probe.type == FeatureType::Sketch3D) {
+            preview.lines = kernel::SampleEdges(probe.curves);
         }
         for (const auto& body : bodies) {
             const BodyRecord* before = impl_->FindBody(body.id);
