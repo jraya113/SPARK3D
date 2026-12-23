@@ -1,0 +1,76 @@
+name: Attach files to the release
+description: >
+  Takes the artifacts of this run that match a name, checks them for personal details, attaches
+  their files to the draft of a release, and deletes the artifacts. The first call for a tag
+  creates the draft. The commit must be checked out in the folder "source".
+
+inputs:
+  tag:
+    description: Release tag
+    required: true
+  ref:
+    description: Commit that the files come from, or refs/tags/... for a tag that exists
+    required: true
+  artifacts:
+    description: Names of the artifacts, as a glob pattern
+    required: true
+  token:
+    description: GitHub token that may write contents and actions
+    required: true
+  private-words:
+    description: Words that must not be in any file
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: ${{ inputs.artifacts }}
+        path: archives
+        merge-multiple: true
+
+    # Nothing is uploaded if one file holds personal details.
+    - name: Check the archives for personal details
+      shell: bash
+      env:
+        SPARK3D_PRIVATE_WORDS: ${{ inputs.private-words }}
+      run: python3 source/scripts/check_personal_info.py package archives/*
+
+    # Without a release for this tag, a draft is created. It stays private until published.
+    # A tag such as v1.2.3-review.1 is marked as a pre-release.
+    - name: Upload
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        TAG: ${{ inputs.tag }}
+        REF: ${{ inputs.ref }}
+      run: |
+        commit="$(git -C source rev-parse HEAD)"
+        sed -e "s/@TAG@/$TAG/g" -e "s/@COMMIT@/$commit/g" source/packaging/release-notes.md > notes.md
+        options=(--draft --title "SPARK3D $TAG" --notes-file notes.md)
+        if [[ "$REF" == refs/tags/* ]]; then options+=(--verify-tag); else options+=(--target "$REF"); fi
+        [[ "$TAG" != *-* ]] || options+=(--prerelease)
+        if ! gh release view "$TAG" > /dev/null 2>&1; then
+          gh release create "$TAG" "${options[@]}"
+        elif [[ "$REF" != refs/tags/* ]]; then
+          # An earlier draft: the tag must end up on the commit that these archives come from.
+          gh release edit "$TAG" --draft --target "$REF" --notes-file notes.md
+        fi
+        gh release upload "$TAG" archives/* --clobber
+
+    # Unlike a draft release, artifacts can be downloaded by anyone signed in to GitHub.
+    - name: Delete the artifacts
+      if: always()
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        ARTIFACTS: ${{ inputs.artifacts }}
+      run: |
+        gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | [.id, .name] | @tsv' |
+          while IFS=$'\t' read -r id name; do
+            # Unquoted on purpose: the name is compared with a pattern.
+            [[ "$name" != $ARTIFACTS ]] || gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"
+          done

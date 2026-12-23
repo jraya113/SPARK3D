@@ -97,58 +97,50 @@ jobs:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
-  # A failed tablet build only leaves its own file out of the release.
+  # A failed Android build only leaves its own file out of the release.
   publish:
-    name: Attach the archives to the release
-    needs: [tag, build, android, ipad]
-    if: ${{ !cancelled() && needs.tag.result == 'success' && needs.build.result == 'success' }}
+    name: Attach the Windows, Linux and Android files
+    needs: [tag, build, android]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
       actions: write # to delete the artifacts
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: ${{ needs.tag.outputs.tag }}
-      REF: ${{ needs.tag.outputs.ref }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: package-*
-          path: archives
-          merge-multiple: true
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.tag.outputs.ref }}
           path: source
           persist-credentials: false
 
-      # Covers the archives of every platform. Nothing is uploaded if one holds personal details.
-      - name: Check the archives for personal details
-        env:
-          SPARK3D_PRIVATE_WORDS: ${{ secrets.SPARK3D_PRIVATE_WORDS }}
-        run: python3 source/scripts/check_personal_info.py package archives/*
+      - uses: ./source/.github/actions/attach-to-release
+        with:
+          tag: ${{ needs.tag.outputs.tag }}
+          ref: ${{ needs.tag.outputs.ref }}
+          artifacts: "package-[!i]*"
+          token: ${{ github.token }}
+          private-words: ${{ secrets.SPARK3D_PRIVATE_WORDS }}
 
-      # Without a release for this tag, a draft is created. It stays private until published.
-      # A tag such as v1.2.3-review.1 is marked as a pre-release.
-      - name: Upload
-        run: |
-          options=(--draft --title "SPARK3D $TAG" --generate-notes)
-          if [[ "$REF" == refs/tags/* ]]; then options+=(--verify-tag); else options+=(--target "$REF"); fi
-          [[ "$TAG" != *-* ]] || options+=(--prerelease)
-          if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" "${options[@]}"
-          elif [[ "$REF" != refs/tags/* ]]; then
-            # An earlier draft: the tag must end up on the commit that these archives come from.
-            gh release edit "$TAG" --draft --target "$REF"
-          fi
-          gh release upload "$TAG" archives/* --clobber
+  # The iPad checks can wait hours for a computer, so the other files don't wait for them.
+  publish-ipad:
+    name: Attach the iPad file
+    needs: [tag, publish, ipad]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.ipad.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write # to delete the artifacts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.tag.outputs.ref }}
+          path: source
+          persist-credentials: false
 
-      # Unlike a draft release, artifacts can be downloaded by anyone signed in to GitHub.
-      - name: Delete the artifacts
-        if: always()
-        run: |
-          gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
-            --jq '.artifacts[] | select(.name | startswith("package-")) | .id' |
-            while read -r id; do gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"; done
+      - uses: ./source/.github/actions/attach-to-release
+        with:
+          tag: ${{ needs.tag.outputs.tag }}
+          ref: ${{ needs.tag.outputs.ref }}
+          artifacts: "package-i*"
+          token: ${{ github.token }}
+          private-words: ${{ secrets.SPARK3D_PRIVATE_WORDS }}
