@@ -21,13 +21,11 @@ TEST_F(DesktopWorkspaceTest, CommandsThatMakeBodiesPlaceThemSideBySide) {
     ExpectAdded(FeatureType::LoftCircles, 2);
     ClickAndAccept(QStringLiteral("loftSurfaceButton"), {{"radiusTop", 25}});
     ExpectAdded(FeatureType::LoftSurface, 3);
-    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 50}});
-    ExpectAdded(FeatureType::SheetMetalFace, 4);
     ClickAndAccept(QStringLiteral("fastenerButton"), {{"length", 0}});
-    ExpectAdded(FeatureType::Component, 5);
+    ExpectAdded(FeatureType::Component, 4);
 
     const auto bodies = session.ListBodies();
-    ASSERT_EQ(bodies.size(), 5u);
+    ASSERT_EQ(bodies.size(), 4u);
     for (std::size_t i = 1; i < bodies.size(); ++i) {
         EXPECT_GT(bodies[i].bounds.min.x, bodies[i - 1].bounds.max.x) << bodies[i].name;
     }
@@ -48,7 +46,7 @@ TEST_F(DesktopWorkspaceTest, FirstFaceOfABodyCanBeUsed) {
     Select(first.id);
     ClickAndAccept(QStringLiteral("draftButton"), {{"angle", 5}});
     ExpectAdded(FeatureType::Draft, 2);
-    EXPECT_EQ(session.ListFeatures().back().targetFaceId, first.id);
+    EXPECT_EQ(session.ListFeatures().back().targetFaceIds, std::vector<std::string>{first.id});
     EXPECT_GT(std::abs(Volume(box) - 32000.0), 1.0);
 
     Select(session.ListFaces(box).front().id);
@@ -112,7 +110,7 @@ TEST_F(DesktopWorkspaceTest, ConstraintsAndJointsMoveABody) {
 }
 
 TEST_F(DesktopWorkspaceTest, SheetMetalBendsAreAddedToTheSheet) {
-    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 50}, {"length", 100}});
+    AddSheet(50, 100);
     const auto sheet = LastBody();
     Select(EdgeAt(sheet, {100, 25, 2}));
     Select(EdgeAt(sheet, {50, 0, 2}), true);
@@ -207,7 +205,7 @@ TEST_F(DesktopWorkspaceTest, StlHoldsEveryBody) {
 
 TEST_F(DesktopWorkspaceTest, FlatPatternFollowsTheSelectedSheet) {
     AddBox(10, 10, 10);
-    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 70}, {"length", 90}});
+    AddSheet(70, 90);
     Select(LastBody());
     const QByteArray plain = Export(QStringLiteral("flatPatternDxfButton"), QStringLiteral("a.dxf"));
     EXPECT_NE(status.find("90.00 × 70.00"), std::string::npos) << status;
@@ -223,7 +221,7 @@ TEST_F(DesktopWorkspaceTest, FlatPatternFollowsTheSelectedSheet) {
 }
 
 TEST_F(DesktopWorkspaceTest, FlatPatternIsRefusedWhenItWouldBeWrong) {
-    ClickAndAccept(QStringLiteral("sheetFaceButton"));
+    AddSheet(80, 120);
     Select(Face(LastBody(), up));
     ClickAndAccept(QStringLiteral("ribButton"));
     Select(LastBody());

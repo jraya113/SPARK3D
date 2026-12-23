@@ -107,14 +107,14 @@ TEST_F(DesktopSpaceMouseTest, MovesTheModelWithTheCapAndStops) {
 }
 
 TEST_F(DesktopSpaceMouseTest, MovesADrawingSheetInsteadOfTheModelBehindIt) {
-    auto* action = workspace.findChild<QAction*>(QStringLiteral("newDrawingAction"));
-    ASSERT_NE(action, nullptr);
+    auto* open = workspace.findChild<QToolButton*>(QStringLiteral("openDrawingButton"));
+    ASSERT_NE(open, nullptr);
     QTimer::singleShot(0, &workspace, [&]() {
         auto* ask = workspace.findChild<QDialog*>(QStringLiteral("newDocumentDialog"));
         ASSERT_NE(ask, nullptr);
         ask->accept();
     });
-    action->trigger();
+    open->click();
     auto* canvas = workspace.findChild<spark3d::ui::desktop::DrawingCanvas*>();
     ASSERT_NE(canvas, nullptr);
     ASSERT_TRUE(canvas->isVisible());

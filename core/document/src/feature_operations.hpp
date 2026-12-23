@@ -77,6 +77,9 @@ struct FeatureOutcome {
 /// where it was drawn when the face around it changes size. Up in the sketch is up in the model.
 [[nodiscard]] kernel::Plane3 SketchPlane(const kernel::Plane3& plane);
 
+/// Where a hole or bolt on a flat face of `body` starts: at the offsets, or where the edges put it.
+[[nodiscard]] kernel::Result<kernel::Vec3> PlaceHole(const FeatureNode& f, const BodyView& body, const kernel::Plane3& face);
+
 /// Center, normal and a fixed in-plane X direction of a planar face.
 [[nodiscard]] kernel::Plane3 PlaneOfFace(const kernel::FaceInfo& face);
 

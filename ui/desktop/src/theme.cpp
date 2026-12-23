@@ -179,6 +179,14 @@ QString WorkspaceStyle(const Theme& theme) {
         QToolBar#documentTabs QToolButton#closeDocumentTab { padding: 4px 6px; color: @faintText; }
         QToolBar#documentTabs QToolButton:hover { background: @hover; }
         QToolBar#documentTabs QToolButton:checked { background: @surface; border-bottom: 2px solid @accent; }
+        QWidget#documentArea { background: @border; }
+        QWidget#windowTitle, QWidget#shownWindowTitle { background: @tabRow; }
+        QWidget#shownWindowTitle { background: @surface; border-top: 2px solid @accent; }
+        QWidget#windowTitle { border-top: 2px solid @tabRow; }
+        QToolButton#windowName, QToolButton#closeWindow {
+            color: @text; background: transparent; border: none; padding: 3px 6px; font-size: 11px; text-align: left;
+        }
+        QToolButton#windowName:hover, QToolButton#closeWindow:hover { background: @hover; }
         QStatusBar { background: @titleBar; color: @text; border-top: 1px solid @border; font-size: 11px; }
         QStatusBar::item { border: none; }
         QStatusBar QLabel { padding: 0 8px; font-size: 11px; }

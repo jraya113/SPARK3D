@@ -170,6 +170,11 @@ void DrawingCanvas::Edit(const QString& name, const std::function<void(Drawing&,
                     drawing::RememberPlaces(*model_->Geometry(sheet, *view), dimension.anchors); // Changes nothing while the view is pending
                 }
             }
+            for (auto& note : sheet.notes) {
+                if (const View* view = drawing::FindView(std::as_const(sheet), note.view); view && !note.anchors.empty()) {
+                    drawing::RememberPlaces(*model_->Geometry(sheet, *view), note.anchors);
+                }
+            }
             for (auto& center : sheet.centers) {
                 if (const View* view = drawing::FindView(std::as_const(sheet), center.view)) {
                     drawing::RememberPlaces(*model_->Geometry(sheet, *view), center.anchors);
@@ -233,6 +238,7 @@ void DrawingCanvas::PlaceProgress() {
 
 void DrawingCanvas::ResetTool() {
     toolView_ = 0;
+    sourceView_ = 0;
     clicks_.clear();
     picked_.clear();
     hoveredAnchor_.reset();
@@ -243,7 +249,8 @@ void DrawingCanvas::SetTool(Tool tool) {
     ResetTool();
     tool_ = tool;
     const View* chosen = drawing::FindView(CurrentSheet(), selected_);
-    if (chosen && ((chosen->flat.empty() && (tool == Tool::Projected || tool == Tool::Section)) || tool == Tool::Break)) {
+    if (chosen && ((chosen->flat.empty() && (tool == Tool::Projected || tool == Tool::Section)) || tool == Tool::Break ||
+                   (CutsView(tool) && WhyNotCut(tool, *chosen).isEmpty()))) {
         toolView_ = chosen->id;
     }
     if (tool != Tool::Select) {
@@ -269,8 +276,9 @@ void DrawingCanvas::Cancel() {
         SetTool(Tool::Select);
         return;
     }
-    if (clicks_.size() > 1 || ((tool_ == Tool::Section || tool_ == Tool::Break || tool_ == Tool::HoleTable) && !clicks_.empty())) {
+    if (clicks_.size() > 1 || ((tool_ == Tool::Section || tool_ == Tool::Break || tool_ == Tool::HoleTable || CutsView(tool_)) && !clicks_.empty())) {
         clicks_.pop_back();
+        sourceView_ = 0;
         preview_.reset();
     } else if (picked_.size() > 1) {
         picked_.pop_back();
@@ -375,6 +383,27 @@ void DrawingCanvas::Prompt() {
         text = toolView_ == 0 ? tr("Click the view with the holes.")
                : started == 0 ? tr("Click the corner to measure the holes from.")
                               : tr("Click where the upper left corner of the table goes.");
+        break;
+    case Tool::BreakOut:
+        text = toolView_ == 0 ? tr("Click the view to open.")
+               : started < 3  ? tr("Click points around what should show its inside.")
+                              : tr("Click more points. Click the first one again or press Enter to finish.");
+        break;
+    case Tool::Slice:
+        text = toolView_ == 0 ? tr("Click the view that should show the slices.")
+               : started == 0 ? tr("In another view, click where the slicing line starts. Press Enter when all lines are drawn.")
+                              : tr("Click where the slicing line ends.");
+        break;
+    case Tool::Crop:
+        text = toolView_ == 0 ? tr("Click the view to crop.") : started == 0 ? tr("Click one corner of what stays.") : tr("Click the opposite corner.");
+        break;
+    case Tool::HoleNote:
+        text = picked_.empty() ? tr("Click the circle of a hole or a thread.") : tr("Click where the note goes.");
+        break;
+    case Tool::ChamferNote:
+        text = picked_.empty()       ? tr("Click the slanted edge of the chamfer.")
+               : picked_.size() == 1 ? tr("Click the edge to measure along.")
+                                     : tr("Click where the note goes.");
         break;
     }
     if (tool_ != Tool::Select || !byTouch_) { // There a message covers part of the sheet.
@@ -848,7 +877,8 @@ std::optional<drawing::SheetSketch> DrawingCanvas::BuildSketch(const Vec2& at) c
     }
     if (sketch.kind == drawing::SketchKind::Cloud || sketch.kind == drawing::SketchKind::Tag) {
         const auto& all = editor_.Get();
-        sketch.text = drawing::LastRevision(all);
+        const Sheet& on = CurrentSheet();
+        sketch.text = on.revision.empty() ? drawing::LastRevision(all) : on.revision;
         if (sketch.text.empty()) {
             sketch.text = all.titleBlock.revision.empty() ? "A" : all.titleBlock.revision;
         }
@@ -911,7 +941,7 @@ bool DrawingCanvas::FinishTool() {
         PlaceCenter();
         return true;
     }
-    return false;
+    return FinishCut();
 }
 
 void DrawingCanvas::Click(const Vec2& at) {
@@ -926,6 +956,15 @@ void DrawingCanvas::Click(const Vec2& at) {
     }
     if (SketchOf(tool_)) {
         ClickSketch(at);
+        UpdatePreview(at);
+        return;
+    }
+    if (CutsView(tool_)) {
+        ClickCut(at);
+        return;
+    }
+    if (MeasuresFeature(tool_)) {
+        ClickFeature(at);
         UpdatePreview(at);
         return;
     }
@@ -1043,7 +1082,7 @@ void DrawingCanvas::Click(const Vec2& at) {
 }
 
 void DrawingCanvas::UpdatePreview(const Vec2& at) {
-    if (tool_ == Tool::Select || tool_ == Tool::Break || (toolView_ == 0 && !SketchOf(tool_))) {
+    if (tool_ == Tool::Select || tool_ == Tool::Break || CutsView(tool_) || (toolView_ == 0 && !SketchOf(tool_))) {
         return; // A view that gets shorter under the cursor would be hard to click on.
     }
     Drawing next = editor_.Get();
@@ -1061,6 +1100,9 @@ void DrawingCanvas::UpdatePreview(const Vec2& at) {
             }
             built = true;
         }
+    } else if (const auto note = BuildFeatureNote(at)) {
+        drawing::AddNote(next, next.sheets[static_cast<std::size_t>(sheet_)], *note);
+        built = true;
     } else if (auto sketch = BuildSketch(at)) {
         drawing::AddSketch(next, next.sheets[static_cast<std::size_t>(sheet_)], std::move(*sketch));
         built = true;
@@ -1256,6 +1298,8 @@ void DrawingCanvas::Move(const QPointF& position) {
         hoveredAnchor_ = view && picked_.size() < 2 ? AnchorAt(*view, cursor_) : std::nullopt;
     } else if (view && (SetOf(tool_) || CenterOf(tool_))) {
         hoveredAnchor_ = AnchorAt(*view, cursor_);
+    } else if (view && MeasuresFeature(tool_) && !BuildFeatureNote(cursor_)) {
+        hoveredAnchor_ = FeatureAt(*view, cursor_);
     }
     UpdatePreview(cursor_);
     Redraw();
@@ -1548,6 +1592,7 @@ void DrawingCanvas::Paint(QPainter& painter) {
         painter.setPen(QPen(chosen, 1.5));
         painter.drawRect(QRectF(ToScreen(drawing::ToSheet(*view, SnapCut(*view, cursor_))) - QPointF(4, 4), QSizeF(8, 8)));
     }
+    PaintCut(painter, chosen);
     const auto showAnchor = [&](const View& on, const Anchor& anchor) {
         const auto geometry = GeometryOf(on);
         const auto place = drawing::Locate(*geometry, anchor);

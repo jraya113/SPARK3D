@@ -4,8 +4,11 @@
 
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "drawing_canvas.hpp"
+#include "drawing_file_models.hpp"
 #include "parameter_dialog.hpp"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QMenu>
 #include <QTabBar>
 #include <QTreeWidget>
@@ -24,9 +27,13 @@ namespace {
 
 constexpr int kRoleSheet = Qt::UserRole + 1;
 constexpr int kRoleItem = Qt::UserRole + 2; // The ID on the sheet
+constexpr int kRoleModel = Qt::UserRole + 3; // The ID of drawing::Source
 
 QString NameOf(const View& view, int number) {
     const QString letter = QString::fromStdString(view.name);
+    if (!letter.isEmpty() && (!view.flat.empty() || view.kind == ViewKind::Auxiliary || view.kind == ViewKind::Projected)) {
+        return letter;
+    }
     if (!view.flat.empty()) {
         return DesktopWorkspace::tr("View %1: Flat Pattern").arg(number);
     }
@@ -37,7 +44,7 @@ QString NameOf(const View& view, int number) {
     case ViewKind::Projected: return view.pictorial ? DesktopWorkspace::tr("View %1: Isometric").arg(number) : DesktopWorkspace::tr("View %1: Projected").arg(number);
     case ViewKind::Base: break;
     }
-    return DesktopWorkspace::tr("View %1: Base").arg(number);
+    return letter.isEmpty() ? DesktopWorkspace::tr("View %1: Base").arg(number) : letter;
 }
 
 QString IconOf(const View& view) {
@@ -136,7 +143,7 @@ void DesktopWorkspace::RefreshDrawingBrowser() {
             }
             return item;
         };
-        auto* row = within(root, QString::fromStdString(sheet.name), QStringLiteral("new-sheet"), 0);
+        auto* row = within(root, sheet.isPrinted ? QString::fromStdString(sheet.name) : tr("%1 (not printed)").arg(QString::fromStdString(sheet.name)), QStringLiteral("new-sheet"), 0);
         row->setData(0, Qt::UserRole, sheet.id);
         if (isShown) {
             QFont bold = drawingBrowser_->font();
@@ -161,6 +168,25 @@ void DesktopWorkspace::RefreshDrawingBrowser() {
         row->setExpanded(known == wasOpen.end() ? isShown : known->second);
     }
     root->setExpanded(true);
+    if (drawingFile_ && !drawing_.Get().sources.empty()) {
+        auto* models = add(root, tr("Models"), QStringLiteral("folder"));
+        for (const auto& source : drawing_.Get().sources) {
+            const QString file = QString::fromStdString(source.file);
+            const auto it = drawingFile_->models.find(source.id);
+            const bool isLost = it == drawingFile_->models.end() || !it->second.error.isEmpty();
+            using Kind = DrawnModel::Kind;
+            const Kind kind = isLost ? Kind::Part : it->second.kind;
+            auto* row = add(models, QFileInfo(file).completeBaseName(),
+                            kind == Kind::Presentation ? QStringLiteral("new-presentation") : kind == Kind::Assembly ? QStringLiteral("assembly") : QStringLiteral("part"));
+            row->setData(0, kRoleModel, source.id);
+            row->setToolTip(0, isLost && it != drawingFile_->models.end() ? it->second.error : QDir::toNativeSeparators(file));
+            if (isLost) {
+                row->setText(0, tr("%1 (missing)").arg(row->text(0)));
+                row->setForeground(0, QColor(200, 60, 50));
+            }
+        }
+        models->setExpanded(true);
+    }
     MarkInDrawingBrowser();
 }
 
@@ -182,6 +208,16 @@ void DesktopWorkspace::ShowDrawingBrowserMenu(const QPoint& at) {
         return [this, command]() { ParameterDialog::RunCommand(this, command); };
     };
     QMenu menu(drawingBrowser_);
+    if (item && item->data(0, kRoleModel).isValid()) {
+        const int id = item->data(0, kRoleModel).toInt();
+        menu.addAction(tr("Open"), this, run([this, id]() {
+                           if (const auto* source = drawing::FindSource(drawing_.Get(), id)) {
+                               OpenInTab(QString::fromStdString(source->file));
+                           }
+                       }));
+        menu.addAction(tr("Replace Model..."), this, run([this, id]() { OnReplaceDrawnModel(id); }));
+        menu.addSeparator();
+    }
     if (item && item->data(0, kRoleSheet).isValid()) {
         const int index = item->data(0, kRoleSheet).toInt();
         const int id = item->data(0, kRoleItem).toInt();
@@ -199,7 +235,7 @@ void DesktopWorkspace::ShowDrawingBrowserMenu(const QPoint& at) {
             menu.addAction(tr("Activate"), this, [this, index]() { sheetTabs_->setCurrentIndex(index); })->setEnabled(index != drawingCanvas_->SheetIndex());
             menu.addAction(tr("Edit Sheet..."), this, run([this, index]() {
                                sheetTabs_->setCurrentIndex(index);
-                               OnSheetSetup();
+                               OnEditSheet();
                            }));
             menu.addAction(tr("Delete Sheet"), this, run([this, index]() {
                                sheetTabs_->setCurrentIndex(index);

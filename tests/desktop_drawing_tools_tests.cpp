@@ -241,7 +241,7 @@ TEST_F(DrawingToolsTest, FlatPatternHasItsBends) {
     Click(QStringLiteral("bendTableButton"));
     EXPECT_NE(Error().find("Flat Pattern"), std::string::npos) << Error();
 
-    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 50}, {"length", 100}, {"thickness", 2}});
+    AddSheet(50, 100);
     const auto sheet = LastBody();
     std::string edge;
     for (const auto& each : session.ListEdges(sheet)) { // Of the upper face, at one end

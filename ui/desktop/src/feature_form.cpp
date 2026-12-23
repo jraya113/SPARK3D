@@ -38,6 +38,7 @@ bool CanRepeat(const FeatureNode& f) {
     case FeatureType::SheetMetalHem:
     case FeatureType::SheetMetalFace:
     case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalCut:
     case FeatureType::SheetMetalPunch:
     case FeatureType::Hole: return !f.targetBodyId.empty();
     case FeatureType::Thread: return f.parameters.contains(param::kModeled) && f.parameters.at(param::kModeled) != 0.0;
@@ -635,7 +636,10 @@ void FeatureForm::DirectionInputs(int which, int fallbackCount) {
         axis->setCurrentIndex(edge->items.empty() ? Whole(axisName, which) : 3);
     }
     Count(first ? param::kCountX : param::kCountY, first ? "countX" : "countY", Tr("Count:"), fallbackCount);
-    Length(first ? param::kSpacingX : param::kSpacingY, first ? "spacingX" : "spacingY", Tr("Spacing:"), 50.0);
+    Length(first ? param::kSpacingX : param::kSpacingY, first ? "spacingX" : "spacingY", Tr("Distance:"), 50.0);
+    AsIcons(Choice(first ? param::kTotal : param::kTotal2, first ? "total" : "total2", Tr("Distance is:"), {Tr("From one copy to the next"), Tr("Over the whole row")}, 0),
+            {"spacing-each", "spacing-total"});
+    Check(first ? param::kBothSides : param::kBothSides2, first ? "bothSides" : "bothSides2", Tr("To both sides of the original"));
     OnChange([this, axis, edge]() { panel_.SetShown(edge->button, axis->currentIndex() == 3); });
     OnRead([axis, edge, axisName, index](FeatureNode& f) {
         f.targetEdgeIds.resize(2);

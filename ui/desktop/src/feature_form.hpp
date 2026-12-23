@@ -97,6 +97,8 @@ private:
     void ArrowsAlongAxes(const std::array<ValueBox*, 3>& boxes, const std::function<std::optional<kernel::Vec3>()>& from);
     /// An arrow away from the body in the middle of the first edge, for its radius or distance.
     void ArrowAtEdge(const char* id, ValueBox* box, const PickField* edges);
+    /// The arrows of a flange or hem: its height, its angle and how much of the edge it takes.
+    void FoldArrows(ValueBox* length, ValueBox* angle, const QCheckBox* upright, ValueBox* width, ValueBox* start, ValueBox* end);
     /// An arrow that turns around an axis, starting at `from`.
     [[nodiscard]] static std::optional<viewport::Handle> AroundAxis(const kernel::Axis3& axis, const kernel::Vec3& from, double degrees);
     /// An arrow at a place on a plane: along its first or second direction for 0 and 1, or down for -1.
@@ -104,8 +106,9 @@ private:
     [[nodiscard]] std::optional<kernel::Vec3> MiddleOfBody(const PickField* body) const;
     /// Shows a choice as icons, except on the tablet.
     void AsIcons(QComboBox* choice, const QStringList& icons);
+    /// `lift` is how far in front of the sketch the extrusion starts.
     void ExtrudeArrows(QComboBox* sketch, const PickField* areas, QComboBox* side, QComboBox* result,
-                       ValueBox* distance, ValueBox* second);
+                       ValueBox* distance, ValueBox* second, const std::function<double()>& lift);
     [[nodiscard]] std::optional<kernel::FaceInfo> InfoOf(const PickField* face) const;
     void PlaceArrows();
     void DragArrow(const std::string& id, double value, double pixel, bool done);
@@ -136,7 +139,35 @@ private:
     void Coil();
     void Emboss();
     void Hole();
+    struct HolePlaceInputs {
+        PickField* face = nullptr;
+        PickField* edges = nullptr;
+        ValueBox* u = nullptr;
+        ValueBox* v = nullptr;
+        std::array<ValueBox*, 2> distances{};
+        std::function<bool()> onFace; // False while something else says where the holes go
+    };
+    /// The fields for a place on a flat face. Set `onFace` before anything else is done with them.
+    [[nodiscard]] HolePlaceInputs AddHolePlace(const QString& request);
+    void ShowHolePlace(const HolePlaceInputs& in);
+    static void ReadHolePlace(const HolePlaceInputs& in, document::FeatureNode& f);
+    /// Where the hole starts, and which way it goes.
+    [[nodiscard]] std::optional<kernel::Axis3> HoleAt(const HolePlaceInputs& in) const;
+    /// Lets clicks on the face and on edges place the hole, with arrows for its distances.
+    void PlaceByClicks(const HolePlaceInputs& in);
+    /// The edges of the model that a field holds.
+    [[nodiscard]] std::vector<kernel::EdgeInfo> EdgesIn(const PickField* field) const;
     void EdgeRound(bool chamfer);
+    void Draft();
+    void Align();
+    void Boss();
+    void SnapFit();
+    void Lip();
+    void Rest();
+    /// Lets a new feature follow a value of the plastic rule, when the document has one.
+    void UseRule(ValueBox* box, const char* parameter, double factor = 1.0);
+    /// A second body, stored as toolBodyId, which may stay empty.
+    PickField* MatingBody(const PickField* body, const QString& label, const QString& request);
     void Shell();
     void Thread();
     void Combine();
@@ -156,11 +187,15 @@ private:
     void SheetContour();
     void SheetFold();
     void SheetRip();
+    void SheetJoin();
+    void SheetCut();
     void SheetCorner();
     void SheetConvert();
     void SheetUnfold();
     void SheetRefold();
     void SheetPunch();
+    void SheetSideFace();
+    void SheetMark();
     void SheetRoll();
     void SheetLoft();
     void Patch();
@@ -176,6 +211,11 @@ private:
     PickField* ToolBody(const char* name, const QString& label, const QString& request);
     PickField* SurfaceFaces(const QString& request);
     PickField* SurfaceEdges(const QString& request);
+    /// Lets a new value follow a parameter of the sheet metal rule, when this sheet does so too. The
+    /// newest sheet counts when `bodyId` is empty.
+    void FollowRule(const std::string& bodyId, std::initializer_list<std::pair<ValueBox*, const char*>> values);
+    /// The same for a new sheet.
+    void NewSheetFollowsRule(std::initializer_list<std::pair<ValueBox*, const char*>> values);
     /// The values of the sheet with this body, or of the newest sheet.
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.

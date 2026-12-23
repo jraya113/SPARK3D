@@ -37,6 +37,11 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.split_body", {FeatureType::SplitBody, "Split"}},
         {"model.split_face", {FeatureType::SplitFace, "Split Face"}},
         {"model.move_body", {FeatureType::MoveBody, "Move Body"}},
+        {"model.align", {FeatureType::AlignBody, "Align"}},
+        {"model.boss", {FeatureType::Boss, "Boss"}},
+        {"model.snap_fit", {FeatureType::SnapFit, "Snap Fit"}},
+        {"model.lip", {FeatureType::Lip, "Lip"}},
+        {"model.rest", {FeatureType::Rest, "Rest"}},
         {"model.scale_body", {FeatureType::ScaleBody, "Scale"}},
         {"model.work_plane", {FeatureType::WorkPlane, "Work Plane"}},
         {"model.work_axis", {FeatureType::WorkAxis, "Work Axis"}},
@@ -71,6 +76,8 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"sheet.hem", {FeatureType::SheetMetalHem, "Hem"}},
         {"sheet.contour", {FeatureType::SheetMetalContour, "Contour Flange"}},
         {"sheet.fold", {FeatureType::SheetMetalFold, "Fold"}},
+        {"sheet.join", {FeatureType::SheetMetalJoin, "Bend"}},
+        {"sheet.cut", {FeatureType::SheetMetalCut, "Sheet Metal Cut"}},
         {"sheet.rip", {FeatureType::SheetMetalRip, "Rip"}},
         {"sheet.corner", {FeatureType::SheetMetalCorner, "Corner"}},
         {"sheet.convert", {FeatureType::SheetMetalConvert, "Convert to Sheet Metal"}},
@@ -81,6 +88,8 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"sheet.unfold", {FeatureType::SheetMetalUnfold, "Unfold"}},
         {"sheet.refold", {FeatureType::SheetMetalRefold, "Refold"}},
         {"sheet.punch", {FeatureType::SheetMetalPunch, "Punch"}},
+        {"sheet.side", {FeatureType::SheetMetalSide, "Front Side"}},
+        {"sheet.mark", {FeatureType::SheetMetalMark, "Forming Line"}},
         {"sheet.roll", {FeatureType::SheetMetalRoll, "Contour Roll"}},
         {"sheet.loft", {FeatureType::SheetMetalLoft, "Lofted Flange"}},
         {"rocket.nose", {FeatureType::RocketNose, "Nose Cone"}},
@@ -101,7 +110,9 @@ bool NeedsSketch(FeatureType type) {
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalFold:
     case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalCut:
     case FeatureType::SheetMetalPunch:
+    case FeatureType::SheetMetalMark:
     case FeatureType::SheetMetalRoll:
     case FeatureType::SheetMetalLoft:
     case FeatureType::PatternPath:
@@ -161,10 +172,20 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
     if ((NeedsSketch(type) || noLines) && !HasSketch()) {
         if (!OnTablet() && (type == FeatureType::Coil || type == FeatureType::Emboss)) {
             StartWithSketch(type == FeatureType::Coil ? "model.coil" : "model.emboss");
+        } else if (!OnTablet() && SheetSketchOf(type)) {
+            StartWithSketch(SheetSketchOf(type)->command);
         } else {
             Refuse(tr("Draw a sketch first."));
         }
         return;
+    }
+    if (const auto wanted = SheetSketchOf(type); wanted && !OnTablet() && !HasSketchFor(*wanted)) {
+        StartWithSketch(wanted->command);
+        return;
+    }
+    if (type == FeatureType::SheetMetalConvert || type == FeatureType::SheetMetalFace || type == FeatureType::SheetMetalContour ||
+        type == FeatureType::SheetMetalRoll || type == FeatureType::SheetMetalLoft) {
+        UseRuleOfNewParts();
     }
     FeatureNode made;
     {

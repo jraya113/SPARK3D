@@ -1,6 +1,7 @@
 #include "section_tool.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "model_files.hpp"
@@ -52,6 +53,12 @@ constexpr const char* kRocketFlight = "rocketFlight";
 constexpr const char* kPresentedModel = "presentationModel";
 constexpr const char* kPresentedView = "presentationView";
 
+struct FileKind {
+    QString ending;
+    QString title;
+    QString filter;
+};
+
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
 }
@@ -93,9 +100,14 @@ void DesktopWorkspace::MarkSaved() {
 void DesktopWorkspace::UpdateDocumentTitle() {
     const QString title = documentName_ + (IsModified() ? QStringLiteral(" *") : QString());
     activeDocTab_->setText(title);
-    // A presentation usually has the name of its model.
-    activeDocTab_->setToolButtonStyle(presentation_ ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonTextOnly);
-    activeDocTab_->setIcon(presentation_ ? MakeCadIcon(QStringLiteral("new-presentation"), 16) : QIcon());
+    // A presentation or a drawing usually has the name of its model.
+    activeDocTab_->setToolButtonStyle(presentation_ || drawingFile_ ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonTextOnly);
+    activeDocTab_->setIcon(presentation_  ? MakeCadIcon(QStringLiteral("new-presentation"), 16)
+                           : drawingFile_ ? MakeCadIcon(QStringLiteral("new-drawing"), 16)
+                                          : QIcon());
+    if (windowTitle_) {
+        windowTitle_->setText(title);
+    }
     titleLabel_->setText(tr("%1  -  SPARK3D").arg(title));
     if (title != documentTitle_) {
         documentTitle_ = title;
@@ -167,6 +179,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     returnTo_.clear();
     surroundings_.reset();
     presentation_.reset();
+    drawingFile_.reset();
     exploded_ = {};
     LeaveExplodedView();
     documentName_ = name.arg(++docCounter_);
@@ -189,13 +202,16 @@ bool DesktopWorkspace::OnSaveAs() {
     if (!OnFinishSketch()) {
         return false;
     }
-    const QString ending = presentation_ ? QStringLiteral("spark3dshow") : QStringLiteral("spark3d");
-    const QString suggestion = documentPath_.isEmpty() ? documentName_ + QLatin1Char('.') + ending : documentPath_;
-    QFileDialog dialog(this, presentation_ ? tr("Save Presentation") : tr("Save Document"), suggestion,
-                       presentation_ ? tr("SPARK3D Presentations (*.spark3dshow)") : DocumentFilter());
+    const FileKind kind = presentation_  ? FileKind{QStringLiteral("spark3dshow"), tr("Save Presentation"), tr("SPARK3D Presentations (*.spark3dshow)")}
+                          : drawingFile_ ? FileKind{kDrawingFileEnding.mid(1), tr("Save Drawing"), tr("SPARK3D Drawings (*.spark3ddraw)")}
+                                         : FileKind{QStringLiteral("spark3d"), tr("Save Document"), DocumentFilter()};
+    // As in Autodesk Inventor, a new drawing gets the folder of its model.
+    const QString folder = drawingFile_ && !drawingFile_->latest.isEmpty() ? QFileInfo(drawingFile_->latest).absolutePath() + QLatin1Char('/') : QString();
+    const QString suggestion = documentPath_.isEmpty() ? folder + documentName_ + QLatin1Char('.') + kind.ending : documentPath_;
+    QFileDialog dialog(this, kind.title, suggestion, kind.filter);
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     // The dialog adds the extension itself, so that it can ask before replacing that very file.
-    dialog.setDefaultSuffix(ending);
+    dialog.setDefaultSuffix(kind.ending);
     dialog.selectFile(suggestion);
     if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
         return false;
@@ -207,7 +223,7 @@ document::DocumentState DesktopWorkspace::WholeState(const QString& file, QStrin
     auto state = session_.ExportState();
     StoreMaterial(state);
     // A document whose drawing was never used stays free of it.
-    if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(FreshDrawing())) {
+    if (const auto text = drawing::Serialize(drawing_.Get()); drawingFile_ || text != drawing::Serialize(FreshDrawing())) {
         state.properties[kDrawing] = text;
     }
     if (auto studies = SaveSimulation(); !studies.empty()) {
@@ -221,6 +237,9 @@ document::DocumentState DesktopWorkspace::WholeState(const QString& file, QStrin
         state.properties[kPresentedView] = std::to_string(presentation_->shown);
     } else if (const QString exploded = exploded_.ToText(); !exploded.isEmpty()) {
         state.properties[kExploded] = exploded.toStdString();
+    }
+    if (drawingFile_) {
+        state.properties[kDrawingFileProperty] = "1";
     }
     if (isAssembly_) {
         state.properties[kAssembly] = "1";
@@ -263,7 +282,8 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
 #endif
     QStringList left;
     const auto saved = WritePickedFile(file, [&](const std::filesystem::path& path) {
-        return presentation_ ? document::SavePresentation(PresentationToSave(file, &left), path)
+        return presentation_  ? document::SavePresentation(PresentationToSave(file, &left), path)
+               : drawingFile_ ? document::SaveSheetFile(DrawingFileToSave(file, &left), path)
                              : document::SaveDocument(WholeState(file, &left), path);
     });
     if (!saved) {
@@ -314,6 +334,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     const bool isRocket = path.endsWith(QStringLiteral(".ork"), Qt::CaseInsensitive);
     const bool isOwn = path.endsWith(QStringLiteral(".spark3d"), Qt::CaseInsensitive);
     const bool isPresentation = path.endsWith(QStringLiteral(".spark3dshow"), Qt::CaseInsensitive);
+    bool isDrawing = path.endsWith(kDrawingFileEnding, Qt::CaseInsensitive);
     std::optional<Presentation> presentation;
     kernel::Result<document::DocumentState> state;
     QString note;
@@ -328,6 +349,9 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         }
         state = std::move(*loaded);
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    } else if (isDrawing) {
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        state = LoadDrawingFile(path);
     } else if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         state = document::LoadDocument(ToPath(path), &components_);
@@ -336,6 +360,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
             presentation->model = QString::fromStdString(kept.at(kPresentedModel));
             presentation->shown = QString::fromStdString(kept.at(kPresentedView)).toInt();
         }
+        isDrawing = recovered && state.value.properties.contains(kDrawingFileProperty);
     } else if (isRocket) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         QFile design(path);
@@ -385,6 +410,10 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         ExitSketchMode();
     }
     presentation_ = std::move(presentation);
+    drawingFile_.reset();
+    if (isDrawing) {
+        BeDrawingFile();
+    }
     if (presentation_) {
         session_.AllowOnlyRecord(document::kPresentationRecord);
         presentation_->modelTime = PresentedFileTime();
@@ -427,7 +456,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     exploded_ = ExplodedView::FromText(property(kExploded));
     LeaveExplodedView();
     isReplaceable_ = false;
-    documentPath_ = isOwn || isPresentation ? place : QString(); // Saving never overwrites an imported file.
+    documentPath_ = isOwn || isPresentation || isDrawing ? place : QString(); // Saving never overwrites an imported file.
     SetSheet({});
     if (const QString sheet = QDir::cleanPath(property(kSheet)); !property(kSheet).isEmpty() && !place.isEmpty()) {
         // Never follows a document to another folder or computer.
@@ -448,6 +477,9 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         UpdateDocumentTitle();
     }
     emit DocumentMutated();
+    if (drawingFile_) {
+        GoToTab(drawingTabIndex_);
+    }
     if (presentation_) {
         TurnToShownView(false);
     } else {
@@ -457,6 +489,9 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         Refuse(tr("Opened %1, but these bodies have another size than when they were saved: %2. "
                   "Check them before you save.")
                    .arg(shownName, changed));
+    } else if (const auto lost = drawingFile_ ? LostDrawnModels() : QStringList(); !lost.isEmpty()) {
+        Refuse(tr("Opened %1 without some of its views. %2. Right-click the model in the browser to choose another file.")
+                   .arg(shownName, lost.join(QStringLiteral(". "))));
     } else if (const auto missing = MissingComponents(); !missing.isEmpty()) {
         Refuse(tr("Opened %1 without some of its parts: %2.").arg(shownName, missing.join(QStringLiteral(", "))));
     } else if (!drawing) {

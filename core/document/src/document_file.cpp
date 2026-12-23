@@ -139,6 +139,15 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::DerivedParameters, "DerivedParameters"},
     NamedValue{FeatureType::JointOrigin, "JointOrigin"},
     NamedValue{FeatureType::SplitFace, "SplitFace"},
+    NamedValue{FeatureType::AlignBody, "AlignBody"},
+    NamedValue{FeatureType::SheetMetalJoin, "SheetMetalJoin"},
+    NamedValue{FeatureType::SheetMetalCut, "SheetMetalCut"},
+    NamedValue{FeatureType::Boss, "Boss"},
+    NamedValue{FeatureType::SnapFit, "SnapFit"},
+    NamedValue{FeatureType::Lip, "Lip"},
+    NamedValue{FeatureType::Rest, "Rest"},
+    NamedValue{FeatureType::SheetMetalSide, "SheetMetalSide"},
+    NamedValue{FeatureType::SheetMetalMark, "SheetMetalMark"},
     NamedValue{FeatureType::PatternFollow, "PatternFollow"},
 };
 

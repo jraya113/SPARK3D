@@ -778,7 +778,9 @@ bool ParameterDialog::Run() {
 void ParameterDialog::PlaceInHost() {
     QRect area = parentWidget()->rect();
     if (const auto* window = qobject_cast<QMainWindow*>(parentWidget()); window && window->centralWidget()) {
-        area = window->centralWidget()->geometry(); // Over the 3D view, not over the ribbon
+        // Over the 3D view, not over the ribbon or the other documents
+        const auto* view = window->findChild<QWidget*>(QStringLiteral("viewArea"));
+        area = view ? QRect(view->mapTo(window, QPoint()), view->size()) : window->centralWidget()->geometry();
     }
     for (std::size_t i = 0; i < forms_.size(); ++i) {
         const auto* form = forms_[i];

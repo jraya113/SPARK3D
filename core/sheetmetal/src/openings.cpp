@@ -270,8 +270,8 @@ kernel::Result<EdgeFold> SheetMetalEngine::CloseCorner(const kernel::Shape& shee
     if (spec.firstFace == spec.secondFace) {
         return Out::Failure("Select two different faces");
     }
-    if (spec.gapMm < 0.0) {
-        return Out::Failure("The gap cannot be negative");
+    if (spec.gapMm < 0.0 || spec.overlap < 0.0 || spec.overlap > 1.0) {
+        return Out::Failure("The gap cannot be negative, and the overlap is from 0 to 100 percent");
     }
     return Guarded("The corner could not be closed", [&] {
         const auto readA = ReadWallEnd(solid, spec.firstFace);
@@ -317,7 +317,8 @@ kernel::Result<EdgeFold> SheetMetalEngine::CloseCorner(const kernel::Shape& shee
             const bool firstOver = spec.kind == CornerKind::FirstOverSecond;
             const WallEnd& over = firstOver ? a : b;
             const WallEnd& under = firstOver ? b : a;
-            const TopoDS_Shape longerOver = Lengthen(over, under.point, under.side, size);
+            const TopoDS_Shape longerOver =
+                Lengthen(over, under.point.Translated(under.side * -((1.0 - spec.overlap) * under.thickness)), under.side, size);
             const TopoDS_Shape longerUnder =
                 Lengthen(under, over.point.Translated(over.side * -(over.thickness + spec.gapMm)), over.side, size);
             longerA = firstOver ? longerOver : longerUnder;

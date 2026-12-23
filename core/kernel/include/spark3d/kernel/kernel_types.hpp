@@ -66,6 +66,16 @@ struct HoleSpec {
     std::string threadSpec; // e.g. "M6x1.0" or "1/4-20 UNC"
     bool modelThread = false;
     double pointAngleDeg = 0.0; // Tip angle of the drill. 0 leaves a flat bottom
+    double taperDepth = 0.0; // Down to here, the hole gets narrower by 1 in 16, for a pipe thread
+};
+
+/// A body with walls.
+struct HollowSpec {
+    std::vector<int> openFaces;
+    double inside = 0.0; // How far the walls go into the body, and how far out of it
+    double outside = 0.0;
+    std::vector<int> otherFaces; // Their walls have another thickness, on the side of the others
+    double otherThickness = 0.0;
 };
 
 struct RibSpec {
@@ -81,6 +91,9 @@ struct DraftSpec {
     Plane3 neutralPlane{};
     Vec3 pullDirection{0.0, 0.0, 1.0};
     double angleDegrees = 3.0;
+    /// When not 0, the parts of the faces behind the neutral plane lean this much the other way, so that
+    /// both sides get smaller away from the plane.
+    double angleBehindDegrees = 0.0;
 };
 
 struct FilletSpec {
@@ -88,6 +101,9 @@ struct FilletSpec {
     double radius = 1.0;
     double endRadius = 0.0; // Where the edge ends. 0 keeps `radius` all along
     bool flipped = false;   // Swaps the two ends
+    double middleRadius = 0.0; // At `middleAt`. 0 goes evenly from one end to the other
+    double middleAt = 0.5;     // Between 0, where the edge starts, and 1
+    bool isChord = false;      // `radius` is the straight width of the rounded face instead
 };
 
 struct ChamferSpec {
@@ -96,6 +112,9 @@ struct ChamferSpec {
     double secondDistance = 0.0; // On the other face. 0 means the same
     double angleDegrees = 0.0;   // When not 0, gives the cut on the other face instead
     bool flipped = false;        // Swaps the two faces
+    double partLength = 0.0;     // Only this much of one straight edge. 0 is all of it
+    double partStart = 0.0;      // Where that begins, from one end of the edge
+    bool partFromEnd = false;    // From the other end
 };
 
 enum class FaceSurfaceType {

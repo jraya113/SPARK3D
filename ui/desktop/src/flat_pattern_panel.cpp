@@ -1,5 +1,6 @@
 // Flat Pattern. The part unfolds in the 3D view and stays flat while the panel
 // is open.
+#include "flat_drawing.hpp"
 #include "flat_sheet_view.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
@@ -75,6 +76,9 @@ void DesktopWorkspace::OnShowFlatPattern() {
                       .arg(viewport::LengthText(sheet.lengthMm, unit, 2), viewport::LengthText(sheet.widthMm, unit, 2),
                            viewport::LengthText(sheet.thicknessMm, unit, 2), viewport::AreaText(sheet.areaMm2, unit, 1)));
 
+    auto* drawing = new FlatDrawing(sheet, &panel);
+    panel.AddWidget(drawing);
+
     constexpr int kSteps = 1000;
     auto* row = new QWidget(&panel);
     auto* rowLayout = new QHBoxLayout(row);
@@ -101,6 +105,8 @@ void DesktopWorkspace::OnShowFlatPattern() {
     details->setMinimumHeight(sheet.bends.empty() ? 0 : 3 * details->fontMetrics().lineSpacing()); // For the values
     if (!motion) {
         panel.SetMessage(QString::fromStdString(motion.error));
+    } else if (sheet.lostMarks > 0) {
+        panel.SetMessage(tr("%n forming line(s) no longer lie on a flat face and are left out.", nullptr, sheet.lostMarks));
     }
 
     std::unique_ptr<FlatSheetView> flat;
@@ -123,13 +129,17 @@ void DesktopWorkspace::OnShowFlatPattern() {
             return;
         }
         const auto& bend = sheet.bends[static_cast<std::size_t>(current)];
-        details->setText(tr("K-factor: %1\nBend allowance: %2\nBend deduction: %3")
-                             .arg(bend.kFactor, 0, 'f', 2)
-                             .arg(viewport::LengthText(bend.bendAllowanceMm, unit), viewport::LengthText(bend.bendDeductionMm, unit)));
+        details->setText(bend.isMark ? tr("A line for forming. It does not change the size of the flat sheet.")
+                                     : tr("K-factor: %1\nBend allowance: %2\nBend deduction: %3")
+                                           .arg(bend.kFactor, 0, 'f', 2)
+                                           .arg(viewport::LengthText(bend.bendAllowanceMm, unit),
+                                                viewport::LengthText(bend.bendDeductionMm, unit)));
+        drawing->Highlight(current);
         if (flat) {
             flat->Highlight(current);
         }
     });
+    connect(drawing, &FlatDrawing::Picked, table, [table](int bend) { table->setCurrentCell(bend, 0); });
     panel.SetOnlyButton(tr("Fold Back"), [&panel, &flat]() {
         if (flat) {
             flat->Fold([&panel]() { panel.accept(); });

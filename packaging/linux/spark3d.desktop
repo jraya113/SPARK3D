@@ -8,5 +8,5 @@ Icon=spark3d
 Terminal=false
 Categories=Graphics;3DGraphics;Engineering;
 Keywords=CAD;CAE;3D;STEP;STL;
-MimeType=application/x-spark3d;application/x-spark3d-presentation;model/step;model/iges;model/stl;model/3mf;model/obj;model/gltf-binary;model/gltf+json;
+MimeType=application/x-spark3d;application/x-spark3d-presentation;application/x-spark3d-drawing;model/step;model/iges;model/stl;model/3mf;model/obj;model/gltf-binary;model/gltf+json;
 StartupWMClass=SPARK3D

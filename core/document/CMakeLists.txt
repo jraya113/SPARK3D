@@ -21,6 +21,7 @@ add_library(spark3d_document STATIC
     src/bill_of_materials.cpp
     src/related_parts.cpp
     src/body_materials.cpp
+    src/sheet_metal_style.cpp
     src/body_to_part.cpp
     src/browser_notes.cpp
     src/bom_settings.cpp
@@ -42,10 +43,13 @@ add_library(spark3d_document STATIC
     src/datums.cpp
     src/frame_features.cpp
     src/generated_features.cpp
+    src/hole_place.cpp
     src/imported_body.cpp
     src/length_unit.cpp
     src/wire_list.cpp
     src/mold_features.cpp
+    src/plastic_features.cpp
+    src/plastic_rule.cpp
     src/rocket_features.cpp
     src/rocket_outside.cpp
     src/route_features.cpp
@@ -60,6 +64,7 @@ add_library(spark3d_document STATIC
     src/parameter_sheet_text.hpp
     src/parameter_table.cpp
     src/presentation_file.cpp
+    src/sheet_file.cpp
     src/project_properties.cpp
 )
 add_library(spark3d::document ALIAS spark3d_document)

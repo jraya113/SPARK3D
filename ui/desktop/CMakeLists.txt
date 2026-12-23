@@ -27,6 +27,9 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
     src/drawing_browser.cpp
+    src/drawing_file_models.hpp
+    src/drawing_files.cpp
+    src/drawing_cut_tools.cpp
     src/drawing_placing.cpp
     src/new_drawing_dialog.cpp
     src/new_drawing_dialog.hpp
@@ -59,6 +62,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_rocket.cpp
     src/feature_form_construction.cpp
     src/feature_form_types.cpp
+    src/feature_form_holes.cpp
     src/feature_form_view.cpp
     src/panel_presets.cpp
     src/panel_presets.hpp
@@ -66,9 +70,14 @@ add_library(spark3d_ui_desktop STATIC
     src/form_commands.cpp
     src/flat_pattern_panel.cpp
     src/flat_sheet_view.cpp
+    src/flat_drawing.cpp
+    src/punch_library.cpp
+    src/sheet_metal_defaults.cpp
     src/sheet_metal_forms.cpp
     src/file_path.hpp
     src/find_features_command.cpp
+    src/document_window.hpp
+    src/document_windows.cpp
     src/home_page.cpp
     src/ribbon_tabs.cpp
     src/browser_menu.cpp
@@ -78,6 +87,7 @@ add_library(spark3d_ui_desktop STATIC
     src/mold_checks.cpp
     src/surface_analysis.cpp
     src/feature_form_mold.cpp
+    src/feature_form_plastic.cpp
     src/material_catalog.cpp
     src/material_catalog.hpp
     src/material_commands.cpp

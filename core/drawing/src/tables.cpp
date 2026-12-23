@@ -2,6 +2,7 @@
 
 #include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
+#include "spark3d/drawing/feature_notes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -29,23 +30,9 @@ struct Cells {
 };
 
 std::string SizeText(const Hole& hole, double unit, DimensionStandard standard) {
-    const auto number = [&](double value) { return LengthNumber(value, unit, 2, standard); };
-    if (standard == DimensionStandard::Asme) { // With the signs for a depth, a counterbore and a countersink
-        std::string text = "Ø" + number(hole.diameter) + (hole.depth > 0.0 ? " \u21a7" + number(hole.depth) : " THRU");
-        if (hole.boreDiameter > 0.0) {
-            text += " \u2334Ø" + number(hole.boreDiameter) + " \u21a7" + number(hole.boreDepth);
-        }
-        if (hole.sinkDiameter > 0.0) {
-            text += " \u2335Ø" + number(hole.sinkDiameter);
-        }
-        return text;
-    }
-    std::string text = "Ø" + number(hole.diameter) + (hole.depth > 0.0 ? " x " + number(hole.depth) + " DEEP" : " THRU");
-    if (hole.boreDiameter > 0.0) {
-        text += ", C'BORE Ø" + number(hole.boreDiameter) + " x " + number(hole.boreDepth);
-    }
-    if (hole.sinkDiameter > 0.0) {
-        text += ", C'SINK Ø" + number(hole.sinkDiameter);
+    std::string text;
+    for (const auto& part : HoleTexts(hole, unit, standard)) {
+        text += (text.empty() ? "" : standard == DimensionStandard::Asme ? " " : ", ") + part;
     }
     return text;
 }
@@ -71,12 +58,12 @@ std::string WeldKindText(WeldKind kind) {
 }
 
 /// Which way a table grows from its fixed corner.
-Vec2 LowCorner(const Table& table, double width, double height) {
+Vec2 LowCorner(const Table& table, double width, double height, BlockCorner corner) {
     switch (table.kind) {
-    case TableKind::Parts:
-        return {table.at.u - width, table.at.v};
+    case TableKind::Parts: // Away from the title block
+        return {IsRight(corner) ? table.at.u - width : table.at.u, IsUpper(corner) ? table.at.v - height : table.at.v};
     case TableKind::Revisions:
-        return {table.at.u - width, table.at.v - height};
+        return {table.at.u - width, IsUpper(corner) ? table.at.v : table.at.v - height};
     case TableKind::Holes:
     case TableKind::Welds:
     case TableKind::Harness:
@@ -102,7 +89,7 @@ void DrawTableOrigin(Painter& paint, const Vec2& at) {
 
 } // namespace
 
-void DrawCells(Painter& paint, const Table& table, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows, SheetGraphics& out) {
+void DrawCells(Painter& paint, const Table& table, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows, SheetGraphics& out, BlockCorner corner) {
     std::vector<double> widths;
     for (std::size_t column = 0; column < header.size(); ++column) {
         double width = std::max(10.0, ColumnWidth(header[column], kHeaderText));
@@ -116,7 +103,7 @@ void DrawCells(Painter& paint, const Table& table, const std::vector<std::string
         width += each;
     }
     const double height = kRowHeight * static_cast<double>(rows.size() + 1);
-    const Vec2 low = LowCorner(table, width, height);
+    const Vec2 low = LowCorner(table, width, height, corner);
     const Vec2 high{low.u + width, low.v + height};
     out.areas.push_back({table.id, low, high});
     paint.Box(Pen::Frame, low, high);
@@ -142,9 +129,12 @@ void DrawCells(Painter& paint, const Table& table, const std::vector<std::string
 Vec2 TablePlace(const Sheet& sheet, TableKind kind) {
     const auto [low, high] = TitleBlockArea(sheet);
     if (kind == TableKind::Welds || kind == TableKind::Bends || kind == TableKind::Custom || IsOfHarness(kind)) {
-        return {kFrameMargin, sheet.height - kFrameMargin};
+        return {kFrameMargin, sheet.corner == BlockCorner::UpperLeft ? low.v : sheet.height - kFrameMargin};
     }
-    return kind == TableKind::Parts ? high : Vec2{high.u, sheet.height - kFrameMargin};
+    if (kind == TableKind::Parts) {
+        return {IsRight(sheet.corner) ? high.u : low.u, IsUpper(sheet.corner) ? low.v : high.v};
+    }
+    return {sheet.width - kFrameMargin, IsUpper(sheet.corner) ? kFrameMargin : sheet.height - kFrameMargin};
 }
 
 std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin, double unit, DimensionStandard standard) {
@@ -259,7 +249,7 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         break;
     }
     }
-    DrawCells(paint, table, cells.header, cells.rows, out);
+    DrawCells(paint, table, cells.header, cells.rows, out, sheet.corner);
 }
 
 } // namespace spark3d::drawing

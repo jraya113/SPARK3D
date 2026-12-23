@@ -125,7 +125,7 @@ void DesktopWorkspace::ShowDocumentProperties() {
 
     Facts general(window.pages, tr("General"));
     general.Add(tr("Name:"), documentName_);
-    general.Add(tr("Kind:"), presentation_ ? tr("Presentation") : IsAssembly() ? tr("Assembly") : tr("Part"), "propertiesKind");
+    general.Add(tr("Kind:"), presentation_ ? tr("Presentation") : drawingFile_ ? tr("Drawing") : IsAssembly() ? tr("Assembly") : tr("Part"), "propertiesKind");
     if (const QFileInfo file(documentPath_); !documentPath_.isEmpty() && file.exists()) {
         general.Add(tr("Folder:"), QDir::toNativeSeparators(file.absolutePath()));
         general.Add(tr("Size on disk:"), QLocale().formattedDataSize(file.size()));
@@ -133,8 +133,10 @@ void DesktopWorkspace::ShowDocumentProperties() {
     } else {
         general.Add(tr("File:"), tr("Not saved yet"));
     }
-    general.Add(tr("Bodies:"), QString::number(bodies.size()));
-    general.Add(tr("Steps:"), QString::number(session_.ListFeatures().size()));
+    if (!drawingFile_) {
+        general.Add(tr("Bodies:"), QString::number(bodies.size()));
+        general.Add(tr("Steps:"), QString::number(session_.ListFeatures().size()));
+    }
 
     const auto before = document::ParseProjectProperties(session_.Record(document::kProjectRecord));
     QLineEdit* number = nullptr;
@@ -142,7 +144,7 @@ void DesktopWorkspace::ShowDocumentProperties() {
     QLineEdit* title = nullptr;
     QLineEdit* description = nullptr;
     QPlainTextEdit* comments = nullptr;
-    if (!presentation_) {
+    if (!presentation_ && !drawingFile_) {
         Facts project(window.pages, tr("Project"));
         number = project.AddField(tr("Part number:"), before.partNumber, "propertiesPartNumber");
         number->setPlaceholderText(documentName_);
@@ -155,7 +157,7 @@ void DesktopWorkspace::ShowDocumentProperties() {
     if (!ids.empty()) {
         AddPhysicalPage(window.pages, ids);
     }
-    if (window.dialog.exec() != QDialog::Accepted || presentation_) {
+    if (window.dialog.exec() != QDialog::Accepted || !number) {
         return;
     }
     const document::ProjectProperties after{number->text().trimmed().toStdString(), revision->text().trimmed().toStdString(),

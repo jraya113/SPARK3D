@@ -682,4 +682,40 @@ TEST_F(DesktopDrawingTest, OwnTitleBlockAsksForItsFields) {
     EXPECT_NE(TheSheet().block, nullptr) << "the old one stays";
 }
 
+TEST_F(DesktopDrawingTest, EditSheetChangesOnlyOneSheet) {
+    AddTopView();
+    Click(QStringLiteral("newSheetButton"));
+    AddTopView();
+    auto* tabs = workspace.findChild<QTabBar*>(QStringLiteral("sheetTabs"));
+    const auto edit = [&](const std::function<void(QDialog&)>& use) { WithPanel([&]() { emit tabs->tabBarDoubleClicked(tabs->currentIndex()); }, use); };
+    edit([&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QLineEdit*>(QStringLiteral("title"))->isVisibleTo(&panel)) << "that belongs to all sheets";
+        EXPECT_TRUE(panel.findChild<QLineEdit*>(QStringLiteral("sheetRevision"))->isVisibleTo(&panel));
+        panel.findChild<QLineEdit*>(QStringLiteral("sheetRevision"))->setText(QStringLiteral("K"));
+        Accept(panel, {{"blockCorner", 3}, {"uncounted", 1}, {"unprinted", 1}});
+    });
+    EXPECT_EQ(TheSheet().corner, spark3d::drawing::BlockCorner::UpperLeft);
+    EXPECT_EQ(TheSheet().revision, "K");
+    EXPECT_FALSE(TheSheet().isCounted);
+    EXPECT_FALSE(TheSheet().isPrinted);
+    tabs->setCurrentIndex(0);
+    EXPECT_EQ(TheSheet().corner, spark3d::drawing::BlockCorner::LowerRight);
+    EXPECT_TRUE(TheSheet().isPrinted);
+    tabs->setCurrentIndex(1);
+    const auto* browser = workspace.findChild<QTreeWidget*>(QStringLiteral("drawingBrowser"));
+    EXPECT_EQ(browser->topLevelItem(0)->child(1)->text(0), QStringLiteral("Sheet 2 (not printed)"));
+
+    // The PDF file and the printer get the first sheet only.
+    const auto pages = [&](const QString& name) { return Export(QStringLiteral("exportDrawingButton"), name).count("/Type /Page\n"); };
+    EXPECT_EQ(pages(QStringLiteral("one.pdf")), 1) << status << Error();
+    edit([&](QDialog& panel) { Accept(panel, {{"unprinted", 0}}); });
+    EXPECT_EQ(pages(QStringLiteral("two.pdf")), 2) << status << Error();
+    edit([&](QDialog& panel) { Accept(panel, {{"unprinted", 1}}); });
+    tabs->setCurrentIndex(0);
+    edit([&](QDialog& panel) { Accept(panel, {{"unprinted", 1}}); });
+    EXPECT_TRUE(Error().empty());
+    Click(QStringLiteral("exportDrawingButton"));
+    EXPECT_FALSE(Error().empty()) << "nothing is left to write";
+}
+
 } // namespace

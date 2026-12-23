@@ -114,6 +114,11 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::CombineBodies: return QStringLiteral("union");
     case FeatureType::SplitBody: return QStringLiteral("split-body");
     case FeatureType::SplitFace: return QStringLiteral("split-face");
+    case FeatureType::AlignBody: return QStringLiteral("align");
+    case FeatureType::Boss: return QStringLiteral("boss");
+    case FeatureType::SnapFit: return QStringLiteral("snap-fit");
+    case FeatureType::Lip: return QStringLiteral("lip");
+    case FeatureType::Rest: return QStringLiteral("rest");
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");
     case FeatureType::Freeform: return QStringLiteral("form");
@@ -130,6 +135,10 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SheetMetalHem: return QStringLiteral("sheet-hem");
     case FeatureType::SheetMetalContour: return QStringLiteral("sheet-contour");
     case FeatureType::SheetMetalFold: return QStringLiteral("sheet-bend");
+    case FeatureType::SheetMetalJoin: return QStringLiteral("sheet-join");
+    case FeatureType::SheetMetalCut: return QStringLiteral("sheet-cut");
+    case FeatureType::SheetMetalSide: return QStringLiteral("sheet-side");
+    case FeatureType::SheetMetalMark: return QStringLiteral("sheet-mark");
     case FeatureType::SheetMetalRip: return QStringLiteral("sheet-rip");
     case FeatureType::SheetMetalCorner: return QStringLiteral("sheet-corner");
     case FeatureType::SheetMetalConvert: return QStringLiteral("sheet-convert");

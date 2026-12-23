@@ -1,5 +1,6 @@
 #include "sketch_model_fixture.hpp"
 #include "spark3d/document/generated_parts.hpp"
+#include "spark3d/generators/hole_sizes.hpp"
 #include "spark3d/generators/keyways.hpp"
 
 #include <algorithm>
@@ -356,6 +357,35 @@ TEST_F(GeneratedPartTest, BoltedJointDrillsBothPlates) {
     }
 }
 
+TEST_F(GeneratedPartTest, EdgesPlaceABolt) {
+    const auto lower = Box(60, 40, 10);
+    const auto upper = Box(60, 40, 12, {0, 0, 10});
+    auto f = Bolts(lower, upper);
+    const auto edgeAt = [&](double x, double y) {
+        for (const auto& edge : session.ListEdges(upper)) {
+            const auto& at = edge.info.midpoint;
+            if (std::abs(at.x - x) + std::abs(at.y - y) + std::abs(at.z - 22.0) < 1.0e-6) {
+                return edge.id;
+            }
+        }
+        return std::string();
+    };
+    f.targetEdgeIds = {edgeAt(0, 20), edgeAt(30, 0)};
+    f.parameters[param::kEdgeDistance1] = 15.0;
+    f.parameters[param::kEdgeDistance2] = 12.0;
+    const auto id = Add(f);
+    const auto middle = [&]() {
+        const auto box = KernelAdapter::ComputeBoundingBox(session.GetBodyShape(session.GetFeature(id)->outputBodyId).value).value;
+        return std::pair(0.5 * (box.min.x + box.max.x), 0.5 * (box.min.y + box.max.y));
+    };
+    EXPECT_NEAR(middle().first, 15.0, 1.0e-3);
+    EXPECT_NEAR(middle().second, 12.0, 1.0e-3);
+    auto made = *session.GetFeature(id);
+    made.parameters[param::kEdgeDistance1] = 25.0;
+    ASSERT_TRUE(session.UpdateFeature(made).ok);
+    EXPECT_NEAR(middle().first, 25.0, 1.0e-3);
+}
+
 TEST_F(GeneratedPartTest, ScrewsGoIntoThreadedHolesAtSketchPoints) {
     const auto lower = Box(80, 40, 30);
     const auto upper = Box(80, 40, 8, {0, 0, 30});
@@ -448,6 +478,29 @@ TEST_F(GeneratedPartTest, SavedPartsComeBack) {
     for (const auto& body : session.ListBodies()) {
         EXPECT_NEAR(VolumeOf(other.GetBodyShape(body.id).value), body.volume, 1.0e-3) << body.name;
     }
+}
+
+TEST(HoleSizes, FollowTheStandards) {
+    using namespace spark3d::generators;
+    EXPECT_DOUBLE_EQ(ClearanceHole(8, HoleFit::Close), 8.4);
+    EXPECT_DOUBLE_EQ(ClearanceHole(7.3, HoleFit::Normal), 0.0);
+    for (const auto& size : BoltSizes()) { // The two tables agree.
+        EXPECT_NEAR(ClearanceHole(size.diameter, HoleFit::Normal), size.clearance, 0.02) << size.diameter;
+        EXPECT_GT(SeatFor(size.diameter, HoleFastener::Socket).diameter, size.socketDiameter) << size.diameter;
+        EXPECT_GT(SeatFor(size.diameter, HoleFastener::Hex).diameter, size.washerOuter) << size.diameter;
+    }
+    EXPECT_DOUBLE_EQ(SeatFor(8, HoleFastener::Socket).diameter, 15.0);
+    EXPECT_DOUBLE_EQ(SeatFor(8, HoleFastener::Countersunk).angleDeg, 90.0);
+
+    const auto& npt = TaperThreads(TaperStandard::Npt);
+    EXPECT_EQ(npt[4].name, "1/2-14 NPT");
+    EXPECT_NEAR(npt[4].diameter / 25.4 + 0.8 / 14, 0.77843, 1.0e-4); // Pitch diameter of ASME B1.20.1
+    EXPECT_NEAR(npt[9].diameter / 25.4 + 0.8 / 11.5, 2.29627, 1.0e-4);
+    TaperStandard standard{};
+    const auto& half = TaperThreads(TaperStandard::Iso7)[4];
+    ASSERT_NE(FindTaperThread(half.diameter, half.pitch, &standard), nullptr);
+    EXPECT_EQ(standard, TaperStandard::Iso7);
+    EXPECT_NEAR(half.diameter, 18.631, 1.0e-3);
 }
 
 } // namespace

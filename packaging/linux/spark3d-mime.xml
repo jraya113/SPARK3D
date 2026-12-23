@@ -10,4 +10,9 @@
     <glob pattern="*.spark3dshow"/>
     <icon name="spark3d"/>
   </mime-type>
+  <mime-type type="application/x-spark3d-drawing">
+    <comment>SPARK3D drawing</comment>
+    <glob pattern="*.spark3ddraw"/>
+    <icon name="spark3d"/>
+  </mime-type>
 </mime-info>

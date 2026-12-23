@@ -155,14 +155,18 @@ PickField* FeatureForm::Areas(QComboBox* sketch) {
             choose(false);
         }
     });
+    auto seen = std::make_shared<std::string>(field->BodyId()); // The sketch of the areas after the last change
     OnChange([=, this]() {
+        const bool clicked = *seen != field->BodyId(); // Otherwise the user chose another sketch in the list.
+        *seen = field->BodyId();
         const int at = field->items.empty() ? -1 : sketch->findData(QString::fromStdString(field->BodyId()));
-        if (at >= 0 && at != sketch->currentIndex()) {
+        if (clicked && at >= 0 && at != sketch->currentIndex()) {
             sketch->setCurrentIndex(at); // The user clicked an area of another sketch.
         }
         const auto* result = panel_.findChild<QComboBox*>(QStringLiteral("operation"));
         const bool isSurface = result && result->currentText() == Tr("New surface");
-        const bool hasAreas = areas_.contains(current()) && !isSurface;
+        const auto known = areas_.find(current());
+        const bool hasAreas = known != areas_.end() && !known->second.empty() && !isSurface; // An open line has none.
         panel_.SetShown(field->button, hasAreas);
         panel_.SetShown(sketch, !hasAreas || sketch->count() > 1);
     });
@@ -329,7 +333,8 @@ void FeatureForm::AsIcons(QComboBox* choice, const QStringList& icons) {
 }
 
 void FeatureForm::ExtrudeArrows(QComboBox* sketch, const PickField* areas, QComboBox* side,
-                                QComboBox* result, ValueBox* distance, ValueBox* second) {
+                                QComboBox* result, ValueBox* distance, ValueBox* second,
+                                const std::function<double()>& lift) {
     using document::ExtrudeSide;
     const auto at = [side](ExtrudeSide wanted) { return side->currentIndex() == static_cast<int>(wanted); };
     // The way that the user goes decides between adding and cutting, until the user says which.
@@ -348,10 +353,13 @@ void FeatureForm::ExtrudeArrows(QComboBox* sketch, const PickField* areas, QComb
         side->setCurrentIndex(static_cast<int>(against ? ExtrudeSide::AgainstNormal : ExtrudeSide::AlongNormal));
         predict();
     };
-    const auto from = [this, sketch, areas]() { return MiddleOfAreas(sketch, areas); };
     const auto normal = [this, sketch]() {
         const auto f = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
         return f ? f->plane.normal : Vec3{0.0, 0.0, 1.0};
+    };
+    const auto from = [this, sketch, areas, normal, lift]() {
+        const auto middle = MiddleOfAreas(sketch, areas);
+        return middle ? std::optional(Along(*middle, normal(), lift())) : std::nullopt;
     };
     AddArrow("distance", distance, [=]() -> std::optional<Handle> {
         const auto start = from();

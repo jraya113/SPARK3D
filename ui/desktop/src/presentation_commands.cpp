@@ -45,6 +45,10 @@ void DesktopWorkspace::OnSaveAsPresentation() {
         OnSaveAs(); // Another one of the same model
         return;
     }
+    if (drawingFile_) {
+        Refuse(tr("Open a part or an assembly first. A presentation cannot show a drawing."));
+        return;
+    }
     if (!OnFinishSketch() || !RequireBodies()) {
         return;
     }
@@ -125,8 +129,8 @@ std::optional<kernel::Result<document::DocumentState>> DesktopWorkspace::LoadPre
     if (!read) {
         return Out::Failure(read.error);
     }
-    QString model = QString::fromStdString(read.value.model);
-    if (!QFileInfo::exists(model)) {
+    std::optional<QString> found;
+    if (const QString model = QString::fromStdString(read.value.model); !QFileInfo::exists(model)) {
         QMessageBox question(QMessageBox::Question, tr("Open"),
                              tr("The model %1 is not where %2 expects it. Do you want to look for it?")
                                  .arg(QFileInfo(model).fileName(), QFileInfo(file).fileName()),
@@ -135,18 +139,26 @@ std::optional<kernel::Result<document::DocumentState>> DesktopWorkspace::LoadPre
         if (question.exec() != QMessageBox::Yes) {
             return std::nullopt;
         }
-        const QString found = QFileDialog::getOpenFileName(this, tr("Find %1").arg(QFileInfo(model).fileName()),
+        found = QFileDialog::getOpenFileName(this, tr("Find %1").arg(QFileInfo(model).fileName()),
                                                            QFileInfo(file).absolutePath(), tr("SPARK3D Documents (*.spark3d)"));
-        if (found.isEmpty()) {
+        if (found->isEmpty()) {
             return std::nullopt;
         }
-        presentation.savedModel = model;
-        model = QString::fromStdString(document::ComponentFileName(ToPath(found)));
-    } else {
-        presentation.savedModel = model;
+        found = QString::fromStdString(document::ComponentFileName(ToPath(*found)));
     }
-    presentation.model = model;
+    return PresentedState(file, presentation, found);
+}
+
+kernel::Result<document::DocumentState> DesktopWorkspace::PresentedState(const QString& file, Presentation& presentation, const std::optional<QString>& moved) {
+    using Out = kernel::Result<document::DocumentState>;
+    auto read = document::LoadPresentation(ToPath(file));
+    if (!read) {
+        return Out::Failure(read.error);
+    }
+    presentation.savedModel = QString::fromStdString(read.value.model);
+    presentation.model = moved.value_or(presentation.savedModel);
     presentation.shown = read.value.shown;
+    const QString& model = presentation.model;
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     auto state = document::LoadDocument(ToPath(model), &components_);
     QGuiApplication::restoreOverrideCursor();

@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -26,7 +27,8 @@ enum class LineClass { Visible,
                        Tangent, // Where faces meet smoothly
                        Hidden,
                        Bend,    // Of a flat pattern
-                       Trail }; // From where a part belongs to where it is drawn
+                       Trail,   // From where a part belongs to where it is drawn
+                       BreakOut }; // Around a place where the view shows the inside
 
 struct DrawnCurve {
     Curve curve;
@@ -81,6 +83,29 @@ struct Hole {
     double boreDiameter = 0.0; // Of a counterbore, or 0
     double boreDepth = 0.0;
     double sinkDiameter = 0.0; // Of a countersink, or 0
+    std::string thread{};      // Its name, or empty
+    double threadDepth = 0.0;  // 0 when it goes all the way
+    int count = 1;             // How many of the same the part has on this side
+};
+
+/// A thread on a round face of a part. The part itself stays smooth.
+struct ModelThread {
+    int face = 0;         // Its index in the shape of the part, from 0
+    double pitch = 1.0;   // mm
+    double length = 0.0;  // Shorter than the face, or 0 when it covers all of it
+    bool unified = false; // ANSI Unified instead of ISO metric
+    bool leftHanded = false;
+    std::string tolerance{}; // Its class, such as "6H" or "2B", or empty
+};
+
+/// The same as a view shows it.
+struct ViewThread {
+    std::string body;
+    Vec2 at{};
+    std::optional<Vec2> along{}; // Nothing when it points at the viewer
+    double diameter = 0.0;
+    double length = 0.0;
+    std::string name;
 };
 
 /// A bend of a sheet metal part, for its flat pattern.
@@ -117,11 +142,12 @@ struct ViewGeometry {
     std::vector<CenterLine> centerLines;
     std::vector<CutFace> cuts;
     std::vector<Hole> holes;
+    std::vector<ViewThread> threads;
     std::vector<FlatBend> bends; // Of a flat pattern
     Vec2 low{};
     Vec2 high{};
-    double clipRadius = 0.0; // Of a detail view, around clipCenter
-    Vec2 clipCenter{};
+    std::vector<Region> clips;          // Only what lies in all of these is shown
+    std::vector<double> breakOutDepths; // How deep each break-out of the view goes, from the front of the model
     std::string error; // Why there is nothing to see
     /// It is still being worked out. Until then low and high are about right, and the rest is empty.
     bool pending = false;
@@ -138,6 +164,7 @@ struct ModelBody {
     kernel::Shape shape;
     std::vector<std::string> edgeIds; // By the index of the edge in the shape
     std::array<double, 3> color{0.72, 0.76, 0.81}; // Red, green and blue from 0 to 1, for shaded views
+    std::vector<ModelThread> threads{};
 };
 
 /// The parts of an assembly drawn apart, or some of them left out.
@@ -146,6 +173,12 @@ struct Arrangement {
     std::map<std::string, Vec3> moved;
     std::set<std::string> hidden;
     bool trails = true;
+};
+
+/// What one of the files of a drawing shows, see Source.
+struct ModelSource {
+    std::shared_ptr<class Model> model; // Null when the file cannot be used
+    std::string error{};                // Why not
 };
 
 /// The ID of the bodies that are weld beads. No body of a document has it.
@@ -158,18 +191,21 @@ public:
     /// Bodies that are meshes are left out.
     explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {},
                    std::vector<Arrangement> arrangements = {}, std::vector<FlatSheet> flats = {});
+    /// For a drawing with several files, by the ID of the source. Each view shows the one that it belongs to.
+    [[nodiscard]] static std::shared_ptr<Model> Of(std::map<int, ModelSource> sources);
     ~Model();
     Model(const Model&) = delete;
     Model& operator=(const Model&) = delete;
 
     [[nodiscard]] bool Empty() const;
-    [[nodiscard]] const std::vector<ModelAnnotation>& Annotations() const;
+    /// `source` does not matter in a drawing with one model only.
+    [[nodiscard]] const std::vector<ModelAnnotation>& Annotations(int source = 0) const;
     /// Never null. `view` must belong to `sheet`, together with the views that it depends on.
     [[nodiscard]] std::shared_ptr<const ViewGeometry> Geometry(const Sheet& sheet, const View& view) const;
     /// The faces of a view as they are lit, between the places on the sheet of the corners `low` and `high`
     /// of its geometry. Null for a flat pattern and for a view that shows nothing.
     [[nodiscard]] std::shared_ptr<const Raster> Shading(const Sheet& sheet, const View& view) const;
-    [[nodiscard]] const std::vector<FlatSheet>& Flats() const;
+    [[nodiscard]] const std::vector<FlatSheet>& Flats(int source = 0) const;
 
     // --- In the background ---
     /// From now on, Geometry waits for a new view only for the time of `patience`. After that it

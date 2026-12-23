@@ -113,7 +113,7 @@ TEST_F(PresentationFileTest, OnlyTheRecordCanChange) {
     ASSERT_TRUE(session.AddFeature(box).ok);
     ASSERT_TRUE(session.LoadState(session.ExportState()).ok);
     session.AllowOnlyRecord(kPresentationRecord);
-    EXPECT_NE(session.AddFeature(box).error.find("Open the model"), std::string::npos);
+    EXPECT_NE(session.AddFeature(box).error.find("Open that file"), std::string::npos);
     EXPECT_FALSE(session.SetRecord("other", "text").ok);
     EXPECT_FALSE(session.BeginFeatureEdit(session.ListFeatures().front().id).ok);
     EXPECT_FALSE(session.SetGlobalParameter("a", "1").ok);

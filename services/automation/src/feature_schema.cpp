@@ -47,10 +47,10 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::OffsetFace, "Moves a face of any shape along its normal", "body face"},
     TypeText{FeatureType::MoveFace, "Shifts a face", "body face"},
     TypeText{FeatureType::RotateFace, "Tilts a face around the axis given by origin and direction", "body face origin direction"},
-    TypeText{FeatureType::Hole, "A drilled hole in a flat face, at the point at or at an offset from the center of the face. With a sketch instead, one hole at each of its loose points", "body face at sketch"},
+    TypeText{FeatureType::Hole, "A drilled hole in a flat face, at the point at or at an offset from the center of the face. With a sketch instead, one hole at each of its loose points. A round edge puts it at the center, and one or two straight edges at edgeDistance1 and edgeDistance2 from them", "body face at sketch edges"},
     TypeText{FeatureType::Thread, "A thread on a round face", "body face"},
     TypeText{FeatureType::Rib, "A rib on a flat face", "body face"},
-    TypeText{FeatureType::Draft, "Leans faces for a mold", "body face faces"},
+    TypeText{FeatureType::Draft, "Leans faces for a mold, from the base of the body, from a plane, or away from a parting plane on both sides", "body face faces reference toolBody toolFace"},
     TypeText{FeatureType::Sweep, "A round bar along a simple path. Prefer SweepSketch", "origin references"},
     TypeText{FeatureType::PatternRectangular, "Copies a body or some features in rows. An edge can give the direction", "body references edges"},
     TypeText{FeatureType::PatternCircular, "Copies a body or some features around an axis, a round face or a work axis", "body references reference toolBody toolFace"},
@@ -62,7 +62,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Mate, "Puts a face of one body on a face of another", "body face toolBody toolFace"},
     TypeText{FeatureType::Joint, "Connects two bodies so that they can move", "body face toolBody toolFace"},
     TypeText{FeatureType::SheetMetalFace, "A flat piece of sheet metal: a rectangle, or the outline of a sketch. With a body, the outline is joined to that sheet", "origin sketch body"},
-    TypeText{FeatureType::SheetMetalFlange, "Bends up a flange on straight edges of a sheet metal body", "body edges"},
+    TypeText{FeatureType::SheetMetalFlange, "Bends up a flange on straight edges of a sheet metal body. It ends at toolFace when heightExtent is ToFace", "body edges toolBody toolFace"},
     TypeText{FeatureType::SheetMetalHem, "Folds over straight edges of a sheet metal body", "body edges"},
     TypeText{FeatureType::BoundaryPatch, "A surface inside a loop of edges", "body edges face"},
     TypeText{FeatureType::LoftSurface, "A surface between two circles", "origin"},
@@ -72,10 +72,10 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::ThickenFace, "Makes a solid from a face, or from faces that hang together", "body face faces"},
     TypeText{FeatureType::ImportedBody, "A body from another program. It cannot be added here", ""},
     TypeText{FeatureType::Sketch, "A flat sketch on a standard plane, a work plane or a flat face. Draw it with shapes", "body face reference shapes geometry"},
-    TypeText{FeatureType::ExtrudeSketch, "Extrudes a sketch. With a body, it joins, cuts or intersects that body. With surface, the lines alone make a body without thickness", "sketch body operation toolBody toolFace"},
+    TypeText{FeatureType::ExtrudeSketch, "Extrudes a sketch. With a body, it joins, cuts or intersects that body. With surface, the lines alone make a body without thickness. A thickness above 0 makes a thin wall along the lines. With start Face, it begins at the flat face in faces", "sketch body operation toolBody toolFace faces"},
     TypeText{FeatureType::RevolveSketch, "Turns a sketch around one of its axes or lines", "sketch body operation"},
-    TypeText{FeatureType::SweepSketch, "Moves a sketch along a path: the sketch in references, or edges of toolBody", "sketch references toolBody edges body operation"},
-    TypeText{FeatureType::LoftSketch, "A smooth body through the sketches in references, in order. The field sketch can hold a center line", "references sketch body operation"},
+    TypeText{FeatureType::SweepSketch, "Moves a sketch along a path: the sketch in references, or edges of toolBody. With rails 1, the last sketch in references is a guide rail", "sketch references toolBody edges body operation"},
+    TypeText{FeatureType::LoftSketch, "A smooth body through the sketches in references, in order. The field sketch can hold a center line. With rails, that many sketches at the end of references are guide rails", "references sketch body operation"},
     TypeText{FeatureType::RibSketch, "A rib from an open line in a sketch up to the body", "sketch body"},
     TypeText{FeatureType::CombineBodies, "Joins, cuts or intersects a body with others", "body toolBodies operation"},
     TypeText{FeatureType::SplitBody, "Cuts a body with a plane, a work plane, a flat face or a sketch line", "body reference toolBody toolFace"},
@@ -109,7 +109,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SheetMetalConvert, "Covers a solid that has flat faces with a folded sheet. The face stays flat, and the edges stay open", "body face edges"},
     TypeText{FeatureType::SheetMetalUnfold, "Lays bends of a sheet flat, so that shapes can be cut across them. The face stays in place. Give round faces of bends in faces, or none for all", "body face faces"},
     TypeText{FeatureType::SheetMetalRefold, "Folds the bends again that SheetMetalUnfold laid flat", "body"},
-    TypeText{FeatureType::SheetMetalPunch, "Punches a hole or a dimple into a flat face of a sheet, at each loose point of a sketch", "body face sketch"},
+    TypeText{FeatureType::SheetMetalPunch, "Punches a hole or a dimple into a flat face of a sheet, at each loose point of a sketch. For kind Outline, geometry holds the closed outline as a sketch does", "body face sketch geometry"},
     TypeText{FeatureType::SheetMetalRoll, "Turns an open sketch of lines and arcs around an axis into a sheet", "sketch"},
     TypeText{FeatureType::SheetMetalLoft, "A folded duct between two closed sketches on parallel planes, given in references", "references"},
     TypeText{FeatureType::Freeform, "A smooth body that a cage of points pulls into shape", "cage"},
@@ -128,6 +128,15 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::DerivedParameters, "Parameters that another file has. They follow that file. It cannot be added here", ""},
     TypeText{FeatureType::JointOrigin, "A place for joints on a face or edge of a body, or halfway to a second face when toolFace is set. dx, dy and dz move it along its axes. A constraint takes it as BODY/FEATURE/origin in place of a face", "body face toolFace"},
     TypeText{FeatureType::SplitFace, "Divides faces of a body at a plane, a work plane, a flat face or the lines of a sketch", "body faces reference toolBody toolFace"},
+    TypeText{FeatureType::AlignBody, "Moves a body so that the center of its face meets the center of toolFace on another body. Flat faces look at each other, or the same way with flipped", "body face toolBody toolFace"},
+    TypeText{FeatureType::SheetMetalJoin, "Joins an edge of a sheet with one of another sheet, or of the same one, by a bend or two. The second edge is toolFace on toolBody, whose sheet becomes part of body. kind is only used for sheets that are parallel", "body edges toolBody toolFace"},
+    TypeText{FeatureType::SheetMetalCut, "Cuts a sketch out of a sheet, from a flat face inwards. With acrossBends it cuts the flat pattern, so that the cut goes over bends", "body face sketch"},
+    TypeText{FeatureType::Boss, "Screw posts at the loose points of a sketch that lies in the parting plane of two shells. The body gets the hole for the screw and the seat for its head, and toolBody the hole for the thread. Without toolBody, kind says which of the two the body gets. Its count is the number of ribs around each post", "body toolBody sketch"},
+    TypeText{FeatureType::SnapFit, "Springy arms on the body at the loose points of a sketch in the parting plane. A Hook snaps into a groove that toolBody gets, and a Loop over a wedge on the wall of toolBody. They face away from the middle of the body, or all along the first axis of the sketch when parallel", "body toolBody sketch"},
+    TypeText{FeatureType::Lip, "A raised strip along edges of a flat rim, with a matching groove in toolBody. Kind Groove sinks the strip into the body instead. With the face of the rim and no edges, it goes around the opening, or along the outside with outside", "body edges face toolBody"},
+    TypeText{FeatureType::Rest, "A flat landing, the closed profile of a sketch, on a wall that is not flat. It grows against the normal of the sketch until it meets the wall, or along it with flipped", "body sketch"},
+    TypeText{FeatureType::SheetMetalSide, "Chooses the side of a sheet that its flat pattern shows. That face stays in place when the sheet is unfolded", "body face"},
+    TypeText{FeatureType::SheetMetalMark, "Shows the lines of a sketch on a flat face as center lines in the flat pattern, for whoever forms the sheet there. The part stays as it is. flipped means down", "body face sketch"},
     TypeText{FeatureType::PatternFollow, "Copies of a placed part at the places of a pattern that another placed part has inside. It cannot be added here", "body toolBody"},
 };
 static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::PatternFollow) + 1, "Describe every kind of feature");
@@ -152,6 +161,15 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         if (parameter == param::kRelief) {
             return {"None", "Rectangular", "Round"};
         }
+        if (parameter == param::kCornerRelief) {
+            return {"None", "Round", "Square"};
+        }
+        if (parameter == param::kHeightFrom) {
+            return {"OuterFaces", "InnerFaces", "BendEnd"};
+        }
+        if (parameter == param::kHeightExtent) {
+            return {"Distance", "ToFace"};
+        }
     }
     if (type == FeatureType::WorkPoint && parameter == param::kPosition) {
         return {"Start", "Middle", "End"};
@@ -165,8 +183,32 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kSide) {
         return {"AlongNormal", "AgainstNormal", "BothSides", "TwoDistances"};
     }
+    if (type == FeatureType::SheetMetalCut && parameter == param::kExtent) {
+        return {"SheetThickness", "Distance", "ThroughAll"};
+    }
+    if (type == FeatureType::SheetMetalJoin && parameter == param::kRelief) {
+        return {"None", "Rectangular", "Round"};
+    }
     if (parameter == param::kExtent) {
         return {"Distance", "ThroughAll", "ToNext", "ToFace"};
+    }
+    if (parameter == param::kWallSide) {
+        return {"Outside", "Inside", "Middle"};
+    }
+    if (parameter == param::kStart) {
+        return {"Sketch", "Offset", "Face"};
+    }
+    if (parameter == param::kMethod) {
+        return {"PitchAndTurns", "TurnsAndHeight", "PitchAndHeight", "Spiral"};
+    }
+    if (parameter == param::kFastener) {
+        return {"SocketHeadCapScrew", "HexBolt", "CountersunkScrew"};
+    }
+    if (parameter == param::kFit) {
+        return {"Close", "Normal", "Loose"};
+    }
+    if (parameter == param::kSeat) {
+        return {"None", "Flat", "Countersunk"};
     }
     if (parameter == param::kKeep) {
         return {"Both", "Front", "Back"};
@@ -217,7 +259,11 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::RocketTransition: return {"Conical", "Ogive", "Ellipsoid", "PowerSeries", "ParabolicSeries", "HaackSeries"};
         case FeatureType::RocketFins: return {"Trapezoid", "Elliptical", "Free"};
         case FeatureType::RocketLoad: return {"Parachute", "Electronics", "Ballast", "Other"};
-        case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
+        case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance", "Spotface"};
+        case FeatureType::Draft: return {"FromBase", "FromPlane", "BothSides"};
+        case FeatureType::Boss: return {"Head", "Thread"};
+        case FeatureType::SnapFit: return {"Hook", "Loop"};
+        case FeatureType::Lip: return {"Lip", "Groove"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
         case FeatureType::WorkAxis: return {"Standard", "Edge", "TwoPoints", "TwoPlanes"};
@@ -242,9 +288,10 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
         case FeatureType::SheetMetalHem: return {"Single", "Teardrop", "Rolled", "Double"};
-        case FeatureType::SheetMetalPunch: return {"Round", "Rectangle", "Slot", "Dimple"};
+        case FeatureType::SheetMetalPunch: return {"Round", "Rectangle", "Slot", "Dimple", "Outline"};
         case FeatureType::RuledSurface: return {"Normal", "Tangent", "AlongAxis"};
         case FeatureType::SheetMetalCorner: return {"Miter", "FirstOverSecond", "SecondOverFirst"};
+        case FeatureType::SheetMetalJoin: return {"RightAngles", "Slanted", "EdgeToEdge", "FullRadius"};
         default: break;
         }
     }
@@ -252,11 +299,13 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 31> kSwitches{param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 43> kSwitches{param::kTaperThread, param::kPartFromEnd, param::kTotal, param::kTotal2, param::kBothSides, param::kBothSides2,
+                                                        param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kAsBuilt, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
-                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage, param::kStaysOn};
+                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage, param::kStaysOn,
+                                                        param::kChord, param::kScaleToRail, param::kAcrossBends, param::kHollow, param::kOutside, param::kClearAbove};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 
@@ -694,7 +743,7 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
             }
         } else if ((key == "shapes" && f.type == FeatureType::Sketch) || (key == "at" && IsKnownParameter(f.type, param::kOffsetU))) {
             continue; // These need the face or the plane, so they come last.
-        } else if (key == "geometry" && f.type == FeatureType::Sketch) {
+        } else if (key == "geometry" && (f.type == FeatureType::Sketch || f.type == FeatureType::SheetMetalPunch)) {
             auto sketch = ParseSketch(value.dump());
             if (!sketch) {
                 throw ApiError(sketch.error);

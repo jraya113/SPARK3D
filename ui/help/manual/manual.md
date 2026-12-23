@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.7. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.8. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -53,15 +53,17 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.7, after v0.8.0-review.6:
+These came with v0.8.0-review.8, after v0.8.0-review.7:
 
-- **Commands:** [command panels](#panel) have arrows on the model that you drag, options as icons, and presets. Commands such as [Extrude](#extrudeButton) use the areas of a sketch that you click, and start a sketch when there is none. **Box** and **Cylinder** are drawn on a face or a plane.
-- **Parts:** [Split Face](#splitFaceButton) divides faces, [patterns](#pattern) can leave out single copies, and there are more kinds of [work planes, axes and points](#work-features). [Derive](#deriveButton) takes over bodies, sketches and parameters of another document.
-- **Sketches:** [Auto Dimension](#sketch.auto_dimension) adds the sizes that are missing, [Stretch](#sketch.stretch) moves a part of a sketch, and [Insert Points](#sketch.insert_points) reads points from a spreadsheet.
-- **3D view:** there are eleven [visual styles](#visualStyleButton), a [ground](#groundPlaneButton) with [shadows](#shadowsButton), and [sections](#sectionButton) of a half, a quarter or three quarters. You can [hide](#hideBodyButton) and [isolate](#isolateButton) bodies, and give each part [a color of its own](#partColorsButton).
-- **Assemblies:** make parts [in place](#createPartButton) and [change them there](#editInPlaceButton), choose the version of a part, and use [joint origins](#jointOriginButton), [rigid groups](#rigidGroupButton) and [contact](#contactSetButton). [Fastener Stacks](#fastenerStackButton) checks the length of screws.
-- **Drawings:** a [new drawing](#newDrawingAction) asks for the paper, and [Base View](#baseViewsButton) places the views with the mouse. The sheet is cream and follows [ASME Y14.5 or ISO](#sheetSetupButton). There are [automatic dimensions](#autoDimensionButton), shaded and [unfolded](#flatViewButton) views, and more tables and symbols.
-- **Presentations:** [Save as Presentation](#savePresentationButton) keeps views of a model in a file of its own. Drawings can show [exploded views](#baseViewsButton).
+- **Home page:** SPARK3D starts with the [Home page](#home), which offers every kind of document and shows recent files as pictures.
+- **Tabs:** the ribbon only has the [tabs that fit](#tabs) what is open. Simulate, Electronics, Aircraft, Rocket, Drawing and Render open from the new [Environments tab](#environments).
+- **Model browser:** [bodies](#browser) are called Solid1 and can be renamed, features can go into [folders](#browser-folders), and right-click menus have more commands. A document keeps its [properties](#properties), such as a part number.
+- **Keys:** [letters start commands](#shortcuts), such as CH for Chamfer, LO for Loft and REC for Rectangle. A box beside the pointer lists the commands that fit. Drawings have letters too. Some old keys changed: Chamfer was Ctrl+Shift+K, and Trim was X.
+- **Your own commands:** [Customize](#customizeButton) changes keys, puts commands in a ribbon panel of your own, and changes the right-click menus.
+- **Settings:** the new [Tools tab](#tools) has [Application Options](#optionsButton) for what you prefer everywhere, and [Document Settings](#documentSettingsButton) for the open document. **Shortcuts** and **SpaceMouse** moved there from the View tab.
+- **Drawing views:** [Break Out](#breakOutButton) shows the inside of a part, [Slice](#sliceViewButton) shows only cut faces, and [Crop](#cropViewButton) leaves out what is outside a frame.
+- **Drawing notes:** [Hole and Thread](#holeNoteButton) and [Chamfer Note](#chamferNoteButton) measure the model and follow its changes.
+- **Android:** the app no longer opens to an empty screen now and then.
 
 ## The window {#window}
 
@@ -69,7 +71,7 @@ These came with v0.8.0-review.7, after v0.8.0-review.6:
 
 | Area | What it is for |
 | --- | --- |
-| Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, the material and the appearance |
+| Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, [Select More](#selectMoreButton), the material and the appearance |
 | Document name (top center) | The document you are working on. A `*` after the name means unsaved changes |
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
 | Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
@@ -95,7 +97,7 @@ To start with an empty part instead, clear **Start with the Home page** in the [
 
 The ribbon only has the tabs that fit what is open:
 
-- A part has **Sheet Metal**, and an assembly has **Assemble**.
+- A part has **Sheet Metal**, an assembly has **Assemble**, and a [presentation](#presentation) has **Presentation**.
 - **Sketch** is there while you draw a sketch.
 - Simulate, Electronics, Aircraft, Rocket, Drawing and Render open from [Environments](#environments). **Finish** at their right end closes them again.
 
@@ -106,16 +108,16 @@ The ribbon only has the tabs that fit what is open:
 | [Sheet Metal](#sheet-metal) | Fold and unfold sheets, and get the flat pattern |
 | [Assemble](#assemblies) | Put saved parts together, connect them and move them |
 | [Design](#design) | Add frames, pipes, gears, shafts, springs, bolted joints and molds |
-| [Rocket](#rockets) | Design a model rocket and calculate its flight |
 | [Inspect](#checks) | Measure, and check walls, draft and surfaces |
 | [Annotate](#annotate) | Write sizes, tolerances and weld symbols on the model |
 | [Tools](#tools) | Set your preferences, keys, own ribbon panel and right-click menus |
 | [Manage](#manage) | Set parameters, materials and versions, write rules and scripts, and work by voice or with an AI program |
 | [View](#view-tab) | Change how the model and the window look |
-| [Environments](#environments) | Open the tabs below, up to Render |
+| [Environments](#environments) | Open Simulate, Electronics, Aircraft, Rocket, Drawing and Render |
 | [Simulate](#simulate) | Calculate stress, vibration, heat and flow |
 | [Electronics](#electronics) | Open circuit boards from KiCad and simulate them |
 | [Aircraft](#aircraft) | Design drones and airplanes and fly them |
+| [Rocket](#rockets) | Design a model rocket and calculate its flight |
 | [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists. While a sheet is shown, it is called **Place Views** |
 | [Render](#render) | Make photorealistic pictures |
 | [Presentation](#presentation) | Make exploded views, assembly instructions and videos |
@@ -492,6 +494,27 @@ Cuts a quarter out of the picture of the model. It has the same steps as the qua
 
 Shows the whole model again.
 
+### Several documents at once
+
+#### Side by Side {#sideBySideButton icon=windows-side-by-side}
+
+Shows all open documents beside each other, for example a part and its drawing. Click it again to show only one.
+
+- You work on the document with the blue line above its name. Click another one to go on there.
+- The others are pictures of how they looked when you left them. A drawing takes over the changes of its parts when you click it.
+- With more than three documents, they stand in rows and columns.
+- The cross beside a name closes that document.
+
+![A part at the left and the drawing that shows it at the right. The blue line above the drawing says that it is the one to work on.](images/side-by-side.png)
+
+The [Home page](#home) and the **PDM** tab use the whole window.
+
+#### Stacked {#stackWindowsButton icon=windows-stacked}
+
+Shows all open documents below each other. Click it again to show only one.
+
+It works like [Side by Side](#sideBySideButton).
+
 ### Colors and options
 
 #### Light {#lightThemeButton icon=light-theme}
@@ -520,7 +543,7 @@ A sketch is a flat drawing that commands such as Extrude, Revolve, Sweep and Lof
 
 The view turns so that you look straight at the sketch, and the model stays in sight behind it. You can turn the view at any time and draw on in the turned view: hold **Shift** and drag with the middle mouse button, or use the view cube. [Look At](#lookAtButton) turns it back. Turn the wheel to zoom, drag with the middle button to pan, and press **Home** to see everything.
 
-While a sketch is open, only the Sketch tab and the View tab are available. A green ring shows that your click will attach to an existing point or curve.
+While a sketch is open, the ribbon has the Sketch tab. A command from another tab, such as **Extrude**, finishes the sketch first and then uses it. A green ring shows that your click will attach to an existing point or curve.
 
 When the window is not wide enough, the constraints and Construct are in the **Constrain** and **Format** buttons.
 
@@ -942,6 +965,8 @@ Pulls areas of a sketch into a solid. With a flat face selected and no sketch to
 - **Extents:** a distance, through everything, to the next face, or to a face you choose.
 - **Result:** for a sketch on a face, pulling out joins and pushing in cuts, until you choose a result yourself.
 - **Taper:** a positive angle makes the shape narrower towards its end.
+- **Start:** at the sketch, at a distance from it, or at a face that is parallel to it, also of another body. The shape follows that face when it moves.
+- **Thin wall along the lines:** makes a wall of even thickness instead of a full body. It goes outside, inside or half to each side, and also along an open line. A thin wall has no taper.
 
 To move a face instead, use [Direct](#directEditButton).
 
@@ -955,15 +980,28 @@ Drag the round arrow or type the angle.
 
 Moves areas of a sketch along a path. The path is an open sketch or a chain of edges.
 
+- **Twist:** turns the profile from the start of the path to its end. More than one full turn is possible.
+- **Taper:** makes the profile narrower towards the end, or wider with a negative angle.
+- **Guide rail:** a second line beside the path. The same side of the profile always points to it. With **Grow with the distance to the rail**, the profile also gets larger where the rail moves away from the path.
+
+A twist or a taper needs a path without sharp corners. A guide rail can't be used together with them, and it must reach from one end of the path to the other.
+
 #### Loft {#loftButton model.loft icon=loft}
 
 Blends two or more sketches into one solid, in the order of the list.
 
-Drag the sketches in the list to change the order. Another sketch can guide the shape as a centerline. Without a sketch, it makes a solid between two circles.
+Drag the sketches in the list to change the order. Another sketch can guide the shape as a centerline.
+
+- **Guide rails:** lines that the sides follow from the first section to the last one. Draw each as an open sketch that touches every section, then tick it in the list. The side between two rails moves along with them.
+- **First section** and **Last section:** choose **At a right angle** to let the sides leave the end straight. **Strength** sets how far this reaches. At a section that is a single point, it makes a rounded tip like a dome.
+
+Guide rails and these ends work for smooth solids, and not together with a centerline. Without a sketch, it makes a solid between two circles.
 
 #### Rib {#ribButton model.rib icon=rib}
 
 Adds a thin supporting wall from an open sketch line.
+
+It grows within the plane of the sketch, or out of it at a right angle. A rib that grows out of the sketch can have a **Draft angle**, which makes it wider away from the sketch, so that a molded part comes out of its mold.
 
 Without a sketch, it adds a straight wall that stands on a flat face.
 
@@ -971,11 +1009,15 @@ Without a sketch, it adds a straight wall that stands on a flat face.
 
 Winds a sketch around an axis, for example for a spring. It needs a sketch.
 
-Set the pitch, the number of turns and the taper.
+Under **Method**, choose which two sizes you know: pitch and turns, turns and height, or pitch and height. The height counts between the middles of the first and the last profile. **Spiral** winds outwards in one plane, by the pitch with every turn.
+
+**Flat at the start** and **Flat at the end** add turns that lie flat, like those of a ground spring. The rise fades out over the transition angle, and then the coil goes on level over the flat angle.
 
 #### Emboss {#embossButton model.emboss icon=emboss}
 
 Raises or engraves a sketch or text on a flat or round face. It needs a sketch.
+
+On a flat face, a **Taper** makes the shape smaller away from the face.
 
 #### Derive {#deriveButton model.derive icon=derive}
 
@@ -1027,31 +1069,47 @@ Changes the shape of a form. Double-clicking the form in the model browser does 
 
 Drills a hole into a flat face, or at every point of a sketch.
 
-It makes simple, counterbored and countersunk holes, and clearance holes for metric screws from M1 to M24. A hole on a face starts at the center of the face. Move it with the two offsets in the panel. To drill several holes at once, draw a sketch with points and set **Place** to **At the points of a sketch**.
+1. Click the place on a flat face. Click again to move the hole.
+2. Click one or two straight edges to give the distances from them, or a round edge to put the hole at its center. Type the distances, or drag their arrows.
+3. Under **Hole**, choose what it is for, and under **Seat**, what the head of the screw needs.
 
-For a screw thread, choose a standard under **Thread** and then the size. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The thread is only noted on the hole, unless you check **Cut the thread into the solid**. Cut threads make the model slower, so keep them for parts that you 3D print.
+The kinds of holes are:
+
+- **Simple:** any diameter.
+- **Clearance for a screw:** choose the fastener, its size and a close, normal or loose fit. The diameter follows ISO 273 or ASME B18.2.8. The seat gets the size that the head needs.
+- **Tapped:** choose the standard, the size and the class. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The thread is only noted on the hole, unless you check **Cut the thread into the solid**. Cut threads make the model slower, so keep them for parts that you 3D print.
+- **Tapped for a pipe:** NPT or Rc threads. The hole gets narrower by 1 in 16. The thread itself is not cut.
+
+The seat is a counterbore, a countersink or a spotface. The depth of a hole with a spotface counts from the bottom of the spotface.
+
+To drill several holes at once, draw a sketch with points and set **Place** to **At the points of a sketch**.
 
 #### Fillet {#filletButton mini.model.fillet model.fillet edit.fillet icon=fillet}
 
 Rounds edges. Select one or more edges, or a face to use all its edges.
 
-The radius can change along the edge.
+- **Radius** gives the same radius everywhere. Tick **Change the radius along the edge** for another one at the end, and **Another radius in between** for a third one at any place of the edge.
+- **Width** keeps the rounded face equally wide where the angle between the two faces changes. The radius then follows from the angle.
 
 #### Chamfer {#chamferButton mini.model.chamfer model.chamfer edit.chamfer icon=chamfer}
 
 Bevels one or more edges.
 
-Set one distance, two distances, or a distance and an angle.
+Set one distance, two distances, or a distance and an angle. With **Only a part of one straight edge**, the chamfer begins at a distance from the end and has a length of its own.
 
 #### Shell {#shellButton model.shell edit.shell icon=shell}
 
 Hollows a body out and leaves the selected faces open.
 
-The walls go inside or outside the shape. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes.
+The walls go inside the shape, outside, or to both sides with a thickness for each. Tick **Another thickness for some faces** to give the walls at some faces a thickness of their own. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes.
 
 #### Draft {#draftButton model.draft icon=draft}
 
-Tilts a flat side face by an angle, so that a molded part comes out of its mold.
+Tilts side faces by an angle, so that a molded part comes out of its mold. Select one or more faces.
+
+- **From the base of the body:** the faces keep their size at the lowest place along the pull direction, and get smaller from there.
+- **From a plane:** the faces keep their size at a plane, a work plane or a flat face, which you can move by an offset.
+- **Both sides of a parting plane:** the body gets smaller on both sides of the plane, for a mold that opens in the middle. The side behind the plane can have an angle of its own.
 
 #### Tilt Face {#edit.tilt_face icon=tilt-face}
 
@@ -1061,7 +1119,9 @@ Drag one of the round arrows, or tap its value and type the angle.
 
 #### Thread {#threadButton model.thread icon=thread}
 
-Notes an ISO or ANSI thread on a round face.
+Notes a standard thread on a round face.
+
+Choose the standard, the size and the class. SPARK3D starts with the size that fits the face: M8 for a hole of 6.8 mm. The thread covers the full length, or a length from one end. **Own values** takes any pitch. Drawings write the size and the class, such as `M8x1.25-6H`.
 
 Turn on **Cut the thread into the solid** to model it.
 
@@ -1097,6 +1157,16 @@ Shifts a body in X, Y and Z, and turns it around an axis.
 
 In Tablet mode, double-tap a body. Drag a straight arrow to shift it, or a round arrow to turn it.
 
+#### Align {#alignButton model.align icon=align}
+
+Moves a body so that one of its faces meets a face of another body, such as a pin in a hole.
+
+1. Select a flat or round face of the body that moves.
+2. Select the face to put it on. That body stays where it is.
+3. Set a **Gap**, a **Turn** around the middle of the face, or **Turn it over**.
+
+The centers of two flat faces come together. Two round faces get the same axis. The body follows when the other face moves later. To hold parts together in an assembly, use [joints](#jointButton) instead.
+
 #### Scale Body {#scaleBodyButton model.scale_body edit.scale_body icon=scale}
 
 Makes a body larger or smaller around a point.
@@ -1112,6 +1182,69 @@ A STEP, IGES or BREP file holds only the finished shape. This command finds its 
 3. Click **OK**. The features take the place of the import in the model browser. Double-click one to change it.
 
 Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Free-form surfaces stay as they are, and patterns and threads are not recognized. Difficult parts take up to a minute.
+
+### Plastic parts {#plastic}
+
+These commands add what the shells of a molded housing need: posts for screws, arms that snap in, a lip along the seam, and flat landings. Most of them shape two bodies in one step, so both halves always fit.
+
+Before you start, hollow the part with [Shell](#shellButton) and cut it in two with [Split Body](#splitBodyButton). The flat face where the halves meet is the parting plane.
+
+#### Boss {#bossButton model.boss icon=boss}
+
+Adds posts for screws inside one or two shells, at the points of a sketch.
+
+1. Draw a sketch in the parting plane, with a point for every screw.
+2. Click **Boss**. Select the body that the screw goes through, and the body that holds the thread.
+3. Select a **Screw**. It fills in the holes and the diameters, which you can change.
+4. Set how the screw head sits, and how much **Material under the head** stays.
+
+- The posts grow from the sketch until they meet the wall. The **Draft angle** makes them wider there.
+- **Centering ring** puts a ring on one post that fits into the other one.
+- **Ribs on each boss** adds small plates that hold the post upright.
+- With one body only, choose whether its posts are for the screw head or for the thread.
+
+The thread hole suits screws that form their own thread in plastic. Check the hole size against the data of the screw you buy.
+
+#### Snap Fit {#snapFitButton model.snap_fit icon=snap-fit}
+
+Adds springy arms to one shell that snap into the other one, at the points of a sketch.
+
+1. Draw a sketch in the parting plane, with a point where the hook side of each arm is. Put it on the wall that the hook goes into.
+2. Click **Snap Fit**. Select the body with the arms, and the body that they snap into.
+3. Choose **Hook and groove**, or **Loop and hook**, where a window in the arm slips over a hook on the wall.
+4. Set the sizes of the arm and the hook.
+
+**Angle that holds** decides if the parts come apart again. At 90 degrees they stay shut. With 45 degrees they open when you pull. A thinner or longer arm bends more easily. SPARK3D does not check if the plastic survives the bending.
+
+#### Lip {#lipButton model.lip icon=lip}
+
+Adds a raised strip along the rim of a shell, and the groove for it in the other shell.
+
+1. Click **Lip** and select the flat rim. The lip goes all the way around its opening. For only a part of it, select edges of the rim instead.
+2. Select the body that lies on the rim. It gets the groove, wider and deeper by the **Clearance of the groove**.
+3. Set the width and the height.
+
+The rim must be flat. Choose **Groove** to sink the strip into the selected body instead.
+
+#### Rest {#restButton model.rest icon=rest}
+
+Adds a flat landing on a wall that is curved or slanted, such as a seat for a button or a circuit board.
+
+1. Draw the outline of the landing in a sketch at the height where it should be.
+2. Click **Rest** and select the body.
+3. Set the **Thickness**. If nothing is found, turn on **The wall is on the other side**.
+
+**Hollow behind** opens the landing from the back, so that the wall has the same thickness everywhere. **Cut away what stands on the landing** clears the part of the wall above it.
+
+#### Plastic Rule {#plasticRuleButton model.plastic_rule icon=plastic-rule}
+
+Sets the wall thickness, the draft angle and the corner radius for a whole plastic part.
+
+Choose a plastic to fill in the usual range of walls and the hole for a screw. Then set your own wall, draft and radius.
+
+New bosses, snap fits, lips, rests, shells and drafts take their sizes from the rule and follow it when you change it. Features that you made before keep their own values. The rule is stored as [parameters](#parametersButton) whose names start with *Plastic*, and formulas can use them.
+
+[Wall Thickness](#wallThicknessButton) and [Draft Analysis](#draftAnalysisButton) start with the limits of the rule, so they show where the part breaks it. The ranges are common guidelines. Ask your molder for the limits of your material.
 
 ### Work planes, axes and points {#work-features}
 
@@ -1155,11 +1288,15 @@ Set **Repeat** to **The whole body**, or to **Chosen features** to repeat only s
 
 Repeats a body or features in rows and columns, along X, Y, Z or an edge.
 
+The distance is that from one copy to the next, or that over the whole row. **To both sides of the original** puts half of the copies on the other side.
+
 To leave out single copies, check **Leave out single copies** and clear the ones that you don't need. All patterns have this. The places stay left out when you change the number of copies.
 
 #### Circular Pattern {#circularPatternButton model.pattern_circ icon=pattern-circ}
 
 Repeats a body or features around X, Y, Z, a work axis or a round face.
+
+The angle is that over all copies, or that from one copy to the next. **To both sides of the original** puts half of the copies on the other side.
 
 #### Mirror {#mirrorButton model.mirror icon=mirror}
 
@@ -1314,7 +1451,9 @@ Opens the [Render tab](#render), which makes pictures that look like photos.
 
 #### Drawing {#openDrawingButton icon=drawing}
 
-Opens the [drawing](#drawings) of this model, or starts one.
+Opens the [drawing](#drawings) inside this document, or starts one.
+
+It shows only this model and is saved with it. For a drawing of several parts, use [New Drawing](#newDrawingAction).
 
 #### Electronics {#openElectronicsButton icon=circuit-board}
 
@@ -1884,6 +2023,8 @@ While this window is open, the SpaceMouse does not move your model and its butto
 
 An assembly is a document that holds parts from other files. A part can be used many times, and every copy follows its file. You can also draw bodies in the assembly itself.
 
+The tab is there in every assembly. To start one, click **Assembly** on the [Home page](#home) or choose **File > New Assembly**.
+
 Save each part as its own document first. Keep the parts in the folder of the assembly, or in folders next to it: then you can move or copy them all together.
 
 #### Place {#placeButton asm.place icon=insert-component}
@@ -2321,8 +2462,8 @@ A part can stand anywhere, or on a face. Select a face before you start: a part 
 
 Adds bolts with nuts and washers, and drills the holes for them through every body in one step.
 
-1. Select the flat face under the bolt heads.
-2. Add the **Other bodies** that the bolts go through.
+1. Click the place for the bolt on the flat face under its head. To measure from edges, click one or two of them and type the distances. Click a round edge to put the bolt in its center.
+2. Check the **Other bodies** that the bolts go through. The bodies below the bolt are filled in for you.
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
 
@@ -2508,6 +2649,8 @@ The stiffness is computed from the usual formulas for spring steel or stainless 
 
 Designs model rockets and high-power hobby rockets that fly on commercial motors. A rocket starts with a **Nose Cone**. Each part after that joins the last one by itself, or the part that you select first. The parts are normal features: double-click one in the model browser to change it, and the parts behind it follow.
 
+Click **Rocket** in the [Environments tab](#environments) to open it.
+
 Every part has a material, which gives its weight. If you have weighed the real part, enter that in **Measured weight**, and it counts instead.
 
 ![A rocket with three fins. The Rocket Flight panel at the right shows its motor, weight, stability, height and landing speed.](images/rocket.png)
@@ -2616,7 +2759,7 @@ The methods follow OpenRocket. The results are estimates and haven't been compar
 
 Start with a face, a contour flange or a solid that you convert. Fold its edges with flanges and hems, then unfold it. Holes and cutouts can come before or after a fold, and they stay in the flat pattern.
 
-[Start 2D Sketch](#startSketchButton) on this tab opens a sketch, and **Finish Sketch** brings you back here.
+Face, Contour Flange, Contour Roll, Lofted Flange, Fold, Rip and Punch need a sketch. Without one, they ask for a face or a plane, open a sketch there, and go on when you click **Finish Sketch**. [Start 2D Sketch](#startSketchButton) on this tab opens one yourself.
 
 ![A sheet with one flange bent up at its end, and the Sheet Metal tab above it.](images/sheet-metal.png)
 
@@ -2624,15 +2767,18 @@ Start with a face, a contour flange or a solid that you convert. Fold its edges 
 
 Makes a flat sheet, the start of a sheet metal part.
 
-**Outline** is a rectangle or a closed sketch. A sketch on a sheet can also add a tab to it, which is as thick as the sheet.
+1. Draw a closed outline, or let the command start the sketch. Closed shapes inside it become openings.
+2. Type the thickness and click **OK**.
 
-Type the thickness, bend radius and K-factor, and the size of a rectangle. Every fold of the part uses this bend radius, unless you type another one for it. The K-factor says where the length of the sheet stays the same in a bend: 0 is the inside, 1 the outside.
+A sketch on a sheet can also add a tab to it, which is as thick as the sheet. **Outline** has a plain rectangle as well.
+
+Every fold of the part uses this bend radius, unless you type another one for it. The K-factor says where the length of the sheet stays the same in a bend: 0 is the inside, 1 the outside.
 
 #### Contour Flange {#sheetContourButton sheet.contour icon=sheet-contour}
 
 Makes a bent sheet from an open sketch that shows it from the side.
 
-Draw one row of lines and arcs. Sharp corners become bends with the bend radius you type. Arcs must touch their lines smoothly. **Sheet lies** says on which side of the sketch the material goes, seen along the first line you drew.
+Draw one row of lines and arcs. Sharp corners become bends with the bend radius you type. Arcs must touch their lines smoothly. **Sheet lies** says on which side of the sketch the material goes, seen along the first line you drew. Drag the arrow to change the width.
 
 #### Flange {#sheetFlangeButton sheet.flange icon=sheet-flange}
 
@@ -2640,11 +2786,14 @@ Bends a wall up along one or more straight edges of a sheet.
 
 Select edges of the sheet, or of another flange. The wall goes to the side of the edge you pick: pick the upper edge to fold up and the lower one to fold down.
 
-- **Height** is measured on the outside, with the bend.
+- **Height** is typed, or dragged with the arrow at the top of the wall. **To** ends the wall at a flat face instead.
+- **Measured from** says where the height starts: where the outer faces of the wall and the sheet would meet, where the inner faces would meet, or at the end of the bend.
+- **Bend angle** can be dragged too. For a wall that leans, the height goes along the wall, or square to the sheet.
 - **Bend** says where the bend lies. *Starts at the edge* adds the bend to the sheet. *Keeps the outer size* puts the outside of the wall where the edge was. *Keeps the inner size* puts its inside there.
 - **Width** can be the whole edge, a part in the middle, or all but an offset at each end.
 - **Relief** is the slot beside a bend that ends before its edge does. It keeps the sheet from tearing.
 - **Corner gap** is left between two walls that meet at a corner. SPARK3D cuts both at an angle there.
+- **Corner relief** cuts a round or square hole where two bends meet at a corner, so that the sheet does not bulge there.
 
 #### Hem {#sheetHemButton sheet.hem icon=sheet-hem}
 
@@ -2687,6 +2836,24 @@ Folds a flat piece of a sheet along the line of a sketch. The size of the flat p
 
 Draw one line across the face. **Line is** says where the line lies in the bend. The part on the left of the line moves, or the other one with **Move the other side**. The line must divide the sheet into two parts, so cut a rip or a slot first where it does not.
 
+#### Bend {#sheetJoinButton sheet.join icon=sheet-join}
+
+Joins two sheets that lie apart, or two edges of one sheet, with a bend.
+
+Select an edge of each. The edges must be parallel, and the sheets equally thick. Two bodies become one, which keeps the name of the first.
+
+- **Sheets at an angle** get one bend where they meet. A sheet that reaches too far is cut back, with a relief where it goes on beside the bend.
+- **Parallel sheets at different heights** get a wall with two bends: at right angles, slanted at 45 degrees, or straight from edge to edge.
+- **Sheets above each other** that end on the same side get two bends, or one round bend with **Full radius**.
+
+#### Cut {#sheetCutButton sheet.cut icon=sheet-cut}
+
+Cuts the areas of a sketch out of a sheet, also across its bends.
+
+Draw a closed outline on a flat face. The cut goes through the thickness of the sheet, a distance you type, or through everything behind the face.
+
+With **Cut across bends**, SPARK3D unfolds the sheet around the selected face, cuts it and folds it again. Draw the outline as it is to look in the flat pattern: a slot that leaves the face goes over the bend and up the wall.
+
 #### Rip {#sheetRipButton sheet.rip icon=sheet-rip}
 
 Cuts a sheet open along the lines and arcs of a sketch, so that it can be unfolded.
@@ -2697,13 +2864,15 @@ Only the wall behind the selected face is cut. A round wall can be cut with stra
 
 Closes the open corner between two walls by lengthening them until they meet.
 
-Select the narrow end face of each wall. The walls can meet at an angle, or one can go over the end of the other. Only the flat part of a wall grows, not its bend.
+Select the narrow end face of each wall. The walls can meet at an angle, or one can go over the end of the other. **Overlap** says how much of the thickness of the other wall is covered: 1 is all of it, and 0 leaves the walls edge to edge. Only the flat part of a wall grows, not its bend.
 
 #### Punch {#sheetPunchButton sheet.punch icon=sheet-punch}
 
 Punches holes or dimples into a flat face, one at each point of a sketch.
 
-Place points with the Point tool in a sketch on the face. The shapes are round, a rectangle, a slot, and a dimple, which raises the sheet and leaves it whole. The length of a rectangle or slot runs along the horizontal axis of the sketch.
+Place points with the Point tool in a sketch on the face. The shapes are round, a rectangle, a slot, and a dimple, which raises the sheet and leaves it whole. The length of a rectangle or slot runs along the horizontal axis of the sketch, and **Turned by** turns it.
+
+For a punch of your own, draw its outline as a closed sketch on any plane and choose **Own shape**. The first point that you place in that sketch is the center of the punch. Without one, the middle of the outline is. **Keep Punch** offers the shape in every part. The part has its own copy, so later changes of the sketch or of the list do not change it.
 
 #### Unfold {#sheetUnfoldButton sheet.unfold icon=sheet-unfold}
 
@@ -2717,6 +2886,20 @@ Folds the bends again that Unfold laid flat, with everything you changed in betw
 
 Do not add another flange across an unfolded bend, and do not move the body before you refold it.
 
+#### Front Side {#sheetSideButton sheet.side icon=sheet-side}
+
+Chooses the side of the sheet that the flat pattern shows. Autodesk Inventor calls it the A-side.
+
+Select a flat face. It stays in place when the part unfolds, and lies on top in the flat pattern and in the DXF file. Bends that go up are then those that fold towards this side. The last one in the history counts.
+
+#### Forming Line {#sheetMarkButton sheet.mark icon=sheet-mark}
+
+Shows the lines of a sketch as center lines in the flat pattern, without a bend in the model.
+
+Use it for bends that a machine makes later, or for lines that guide a bend. Draw straight lines on a flat face, and type the angle and radius that the workshop needs. The lines are in the bend table, in the DXF file and on drawings. Neither the part nor the size of the flat sheet changes.
+
+Draw the lines after the bends of that face. When the face moves or the line leaves the sheet, the Flat Pattern panel says that a line is left out.
+
 #### Flat Pattern {#flatPatternButton icon=flat-pattern}
 
 Unfolds a sheet metal part in the 3D view, and shows its size and a table of its bends.
@@ -2724,8 +2907,8 @@ Unfolds a sheet metal part in the 3D view, and shows its size and a table of its
 The part opens step by step, then the view turns to look at the flat sheet from above.
 
 - The sheet stays flat while the panel is open. You can turn it, move it and zoom in as usual.
-- Drag the slider to fold and unfold the part as far as you like.
-- The lines in the middle of the bends have one color for bends that go up and another for bends that go down. Select a row of the table to see that bend stronger, with its K-factor, bend allowance and bend deduction.
+- Drag the slider to fold and unfold the part as far as you like. The small drawing in the panel stays flat, so you can see the folded part beside it.
+- The lines in the middle of the bends have one color for bends that go up and another for bends that go down. Select a row of the table, or click a line in the drawing, to see that bend stronger, with its K-factor, bend allowance and bend deduction.
 - **Export DXF…** saves the flat sheet for a cutting machine.
 - **Fold Back** folds the part again and closes the panel. **Esc** does the same at once.
 
@@ -2739,11 +2922,27 @@ Saves the flat pattern at full size as a DXF file for a cutting machine.
 
 The file has the layers OUTLINE, BEND_UP, BEND_DOWN and FORM. FORM holds the wide ends of countersinks and the borders of raised shapes.
 
+#### Sheet Metal Defaults {#sheetDefaultsButton icon=sheet-defaults}
+
+Sets the rule of a part: the thickness, bend radius, material and other values that its sheets follow.
+
+1. Choose a rule, such as **Aluminum**, or type your own values. A value can use another one: `SheetThickness * 2` stays twice the thickness.
+2. Click **OK**.
+
+New sheets, flanges and other commands then start with the values of the rule. Change the rule later, and everything that follows it changes too. To let one flange differ, type another number in its panel.
+
+- **Also change the sheets that have own values** lets sheets that you made before follow the rule.
+- **Keep as Own Rule** offers the rule in every part, under the name you typed. **Remove Own Rule** takes it off the list.
+- **Also for new parts** gives the rule to each new part when you start its first sheet.
+- **Material** lists the material of the part and those of the rules. The part gets the chosen one. To use another, give it to the part first.
+
+The values are also in the table of [parameters](#parametersButton), with names that start with `Sheet`. The K-factors of the metals are those of Machinery's Handbook for bends of 90 degrees. Your own tools can need others, so bend a test piece when the size matters. The rule **Default** fits no special metal.
+
 ## Simulate tab {#simulate}
 
 This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer, with CalculiX for bodies and OpenFOAM for flows.
 
-To check a part:
+Click **Simulate** in the [Environments tab](#environments) to open it. To check a part:
 
 1. Click **New Study**, choose the body and what you want to know.
 2. Check the material with **Study Material**.
@@ -3017,6 +3216,8 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer. A PLC can be made without KiCad, with [New PLC](#newPlcButton).
 
+Click **Electronics** in the [Environments tab](#environments) to open it.
+
 #### Open Board {#openKicadBoardButton icon=circuit-board}
 
 Makes a 3D device from a KiCad board, with the board and every component as a body.
@@ -3204,6 +3405,8 @@ Wires are saved in the assembly. They connect the devices that are placed in it 
 
 This tab is for drones and airplanes. You make one from your own dimensions or start from a ready design, change its weights, motor, propeller and battery, see how well it flies, and watch it fly in the 3D view.
 
+Click **Aircraft** in the [Environments tab](#environments) to open it.
+
 The results come from calculations, not from measurements. Check a real aircraft yourself before you build or fly it.
 
 #### New Drone {#newDroneButton icon=aircraft-new-drone}
@@ -3286,7 +3489,9 @@ While the sheet is shown, the tab is called **Place Views**, and **Annotate** be
 
 ![A sheet with three views and an isometric view of the plate, and a title block in the lower right corner.](images/drawing-sheet.png)
 
-The first click on the **Drawing** tab asks for the paper, as [New Drawing](#newDrawingAction) does. Then make the drawing:
+A drawing is a file of its own, which can show several parts and assemblies. [New Drawing](#newDrawingAction) starts one and asks for the paper. A small drawing can also stay inside the document of its part: open it with [Drawing](#openDrawingButton) in the [Environments tab](#environments).
+
+Then make the drawing:
 
 1. Click **Base View**. Drag the view to its place, and click beside it for each other view you want. Then click **OK**.
 2. Add more views with **Projected View**, **Section** or **Detail**.
@@ -3303,9 +3508,21 @@ On the sheet:
 - Undo and Redo work on the drawing while the sheet is shown.
 - A view of a large model is a dashed box until it is finished. You can keep working meanwhile. **Cancel** in the bar above the sheet stops the work, and **Continue** takes it up again.
 
-The drawing is saved in the document. A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
+A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
 
 The browser at the left lists the sheets with their views and tables, and a view stands below the one that it comes from. Click a view to select it, and double-click it to change it. Double-click a sheet to show it, or right-click it for **Edit Sheet** and **Delete Sheet**.
+
+#### Models of a drawing {#drawingBrowser icon=drawing}
+
+A drawing with a file of its own keeps only the paths of its parts and assemblies. The browser lists them under **Models**.
+
+- The drawing follows its models. A change in a part that is open in another tab shows at once, also before you save it.
+- Right-click a model and choose **Open** to change it.
+- A model that was moved or renamed is red. Right-click it and choose **Replace Model** to say where it is. This also puts another part into the drawing in its place.
+- When you move a drawing to another folder, move its models with it.
+- The dimensions use the unit that you chose when you started the drawing.
+
+The ribbon of such a drawing only has the tabs for drawings.
 
 The paper on the screen is cream. It prints white.
 
@@ -3313,7 +3530,9 @@ On the tablet, tap **Drawing** in the menu. See [Make a drawing](#tablet-drawing
 
 #### Base View {#baseViewsButton icon=base-views}
 
-Puts one view of the model on the sheet. While the panel is open:
+Puts one view of a part or an assembly on the sheet. While the panel is open:
+
+- Choose in **File** what to draw. The list has the models of the drawing and the documents that are open, and **Another File** takes one from a folder.
 
 - Drag the view to where it belongs.
 - Turn it with the small cube beside it: the four arrows show the next side, the round arrows turn it on the paper, and a click on the cube changes to the isometric view and back. **Orientation** in the panel does the same.
@@ -3322,6 +3541,8 @@ Puts one view of the model on the sheet. While the panel is open:
 **OK**, **Enter** or the right mouse button puts all of them on the sheet, and **Esc** none. To change them later, double-click the base view: the same panel opens. A double click on one of the others changes only that one.
 
 ![The Base View panel over a cream sheet with the front, top, side and isometric views of the plate. A small cube marked FRONT is beside the base view.](images/base-view.png)
+
+**Name of the view** is what the browser calls it. **Name on the sheet** writes the name above the view, with the scale when it is not the one in the title block.
 
 **Automatic** takes the largest usual scale that leaves room for other views. You can also type a scale, such as `1:4`.
 
@@ -3366,6 +3587,32 @@ Leaves out the middle of a long part, so that the rest is large enough to read.
 Click the view, then where the part to leave out starts and where it ends. Dimensions across the break still show the real size. Views above, below or beside it that share the length are shortened too.
 
 To show everything again, double-click the view and clear **Leave out what is between the break lines**.
+
+#### Break Out {#breakOutButton icon=break-out-view}
+
+Takes a piece off the front of the part, so that the view shows the inside there. The cut faces get hatching.
+
+1. Click the view.
+2. Click points around the piece. Click the first point again, or press Enter, to close the outline.
+3. Choose how deep the cut goes. **To the middle** cuts to the middle of the hole inside the outline, or of the part if there is none. **Distance** is measured from the front of the part.
+
+To change it later, right-click the view and choose **Edit Break-Out**. To remove it, double-click the view and clear **Show the inside at the break-outs**.
+
+#### Slice {#sliceViewButton icon=slice-view}
+
+Shows only the cut faces of the part, without anything behind them. This suits wings, blades and other shapes that change along their length.
+
+1. Click the view that should show the slices, such as a side view.
+2. In another view, click where a cutting line starts and where it ends. Draw as many lines as you need.
+3. Press Enter when all lines are drawn.
+
+Slices take no dimensions. To see the whole part again, double-click the view and clear **Show only the slices**.
+
+#### Crop {#cropViewButton icon=crop-view}
+
+Leaves out everything outside a frame.
+
+Click the view, then two opposite corners of the frame. Dimensions and notes on edges that are left out are hidden, and come back with their edges. To see everything again, double-click the view and clear **Show only what is inside the frame**.
 
 #### Flat Pattern View {#flatViewButton icon=flat-pattern-view}
 
@@ -3452,6 +3699,20 @@ In an ASME drawing, these become signs: `(CB)` counterbore, `(SF)` spotface, `(C
 Writes a note with an arrow. Click what the arrow points at, then where the text goes.
 
 Drag the tip of the arrow or the text to move it. Both move along with the view.
+
+#### Hole and Thread {#holeNoteButton icon=hole-note}
+
+Writes the size of a hole, its depth, its counterbore or countersink, its thread and how many equal holes the view has.
+
+Click the circle of the hole, then where the text goes. The note follows the model. To add words, double-click the note and write around `<NOTE>`, which stands for the measured size.
+
+Threads made with the Thread command are named. Threads that are cut into the solid are not.
+
+#### Chamfer Note {#chamferNoteButton icon=chamfer-note}
+
+Writes the length and the angle of a chamfer, such as `4 X 45°`.
+
+Click the slanted edge, then the edge it makes the angle with, and then where the text goes.
 
 #### Surface Texture {#surfaceTextureButton icon=surface-texture}
 
@@ -3612,6 +3873,13 @@ Choose **ISO** for numbers along the lines and the style of ISO drawings. Drawin
 
 **Zones along the border** are the letters and numbers that say where something is on the sheet, such as B3. ASME drawings count from the lower right corner, ISO drawings from the upper left one. New drawings have them, and drawings from earlier versions do not until you turn them on.
 
+**Edit Sheet** has only what belongs to one sheet. Right-click the sheet in the browser or its tab, or double-click the tab. Sheet Setup has these fields too:
+
+- **Title block** says in which corner the title block stands. The parts list goes with it, and the views stay where they are.
+- **Sheet revision** is for this sheet only. While it is empty, the sheet shows the revision of the drawing.
+- **Leave out of the count** takes the sheet out of the numbers in the title block, such as 2 / 3. The sheet itself shows a dash.
+- **Leave out of prints and PDF files** keeps the sheet in the drawing only. The browser marks it as not printed. It can still be exported as DXF or DWG.
+
 Third angle projection is usual in North America, first angle in Europe and Asia. It applies to all sheets, and so does the title block.
 
 Gray texts come from the document and are used while the field is empty. SPARK3D never fills in **Drawn by**.
@@ -3663,7 +3931,7 @@ The file has the same content as a DXF file: lines, circles and texts stay what 
 Prints the drawings of several documents at once, on a printer or as PDF files.
 
 1. Open documents are in the list. **Add Files** adds others without opening them.
-2. Clear the check mark of what you do not want. Drag the lines to change the order.
+2. Clear the check mark of what you do not want, such as parts without a drawing. Drag the lines to change the order.
 3. Choose a PDF file for each document, one PDF file with all of them, or a printer.
 
 A sheet is printed at its true size when the paper is large enough. On smaller paper it is reduced to fit, so its scale is no longer true. A message names the documents that have no drawing or are incomplete.
@@ -3671,6 +3939,8 @@ A sheet is printed at its true size when the paper is large enough. On smaller p
 ## Render tab {#render}
 
 This tab makes photorealistic pictures of the model. While it is open, the picture takes the place of the 3D view. It is grainy at first and gets clearer by itself. Nothing you change here changes the model.
+
+Click **Render** in the [Environments tab](#environments) to open it.
 
 ![The Render tab with a steel flange on a red base. The materials are listed at the right, and the line below the picture shows how far it is.](images/render-tab.png)
 
@@ -3748,6 +4018,8 @@ A frame around the picture shows what will be on it. **Good** is enough for most
 
 ## Presentation tab {#presentation}
 
+This tab is there while a presentation is open. To make one, see [Save as Presentation](#savePresentationButton).
+
 [Exploded View](#explodeButton) draws the parts apart. It is the same command as in the **Assemble** tab, and [Animation](#animationButton) can show the parts coming together.
 
 A **presentation** is a file of its own that shows a part or an assembly in one or more views. Each view has its own spacing between the parts, hidden parts, camera and animation. The model stays in its own file, and the presentation follows its changes.
@@ -3757,7 +4029,7 @@ A **presentation** is a file of its own that shows a part or an assembly in one 
 Saves the model or assembly as a presentation, a `.spark3dshow` file with views of it, and opens that in a tab of its own.
 
 1. Open the part or assembly and save it.
-2. Click **Save as Presentation** here or in the **File** menu, and choose a name.
+2. Click **Save as Presentation** in the **File** menu, and choose a name.
 3. The presentation starts with the views **Assembled** and **Exploded**. A part with one body gets one view.
 4. Double-click a view in the browser to show it. What you now change with [Exploded View](#explodeButton), by dragging a part, by hiding parts or with [Animation](#animationButton) belongs to that view.
 5. Save the presentation like any other document.
@@ -4015,7 +4287,7 @@ Holds the commands that start, open, save and export a document.
 
 #### New {#newButton file.new icon=new}
 
-Starts a new part or assembly, or makes a drawing or presentation of the current model.
+Starts a new part, assembly or drawing, or makes a presentation of the current model.
 
 A small window asks for **Metric** or **Inch** dimensions first. It starts with your last choice.
 
@@ -4037,7 +4309,7 @@ Choose **Metric (millimeters)** or **Inch** in the window that opens. Parts keep
 
 #### New Drawing {#newDrawingAction menu.newDrawing homeNewDrawing icon=new-drawing}
 
-Opens the **Drawing** tab with an empty sheet for the current model. A window asks for the paper first:
+Starts a drawing in a tab of its own, with an empty sheet. It can show several parts and assemblies. A window asks for the paper first:
 
 1. Choose metric or inch paper, then a size: A4 to A0, or ANSI A to E.
 2. Choose **Landscape** or **Portrait**.
@@ -4046,7 +4318,11 @@ Opens the **Drawing** tab with an empty sheet for the current model. A window as
 
 The size that you chose last is selected the next time. If you have a start template, it comes first as **My template**. [Sheet Setup](#sheetSetupButton) changes all of this later.
 
-The dimensions use the unit of the model, whatever the paper is, and change with it. Without a model, the choice of metric or inch is also the unit of the document.
+Then click [Base View](#baseViewsButton), which starts with the model that was open. A model that has no file yet has to be saved first. The choice of metric or inch is also the unit of the dimensions.
+
+A drawing is saved as a `.spark3ddraw` file. See [Models of a drawing](#drawingBrowser).
+
+In Tablet mode, the drawing stays in the document of its model, and its dimensions use the unit of the model.
 
 #### New Presentation {#newPresentationAction menu.newPresentation homeNewPresentation icon=new-presentation}
 
@@ -4054,7 +4330,9 @@ Makes a presentation of the current model, as with [Save as Presentation](#saveP
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a `.spark3d` document, a `.spark3dshow` presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+Opens a SPARK3D document, drawing or presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+
+Documents end in `.spark3d`, drawings in `.spark3ddraw` and presentations in `.spark3dshow`.
 
 A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 
@@ -4066,12 +4344,19 @@ Saves the document. An open sketch is finished first.
 
 Saves the document under a new name or in another folder.
 
+#### Save Drawing as File {#saveDrawingAsFileAction icon=save-as}
+
+Copies the drawing inside this document into a drawing file of its own.
+
+The new file opens in its own tab, with all sheets, views and dimensions. The drawing inside the document stays as it is. Delete its sheets if you no longer need it.
+
 #### Several Documents {#documentTab otherDocumentTab icon=documents}
 
 Every open document has a tab at the bottom of the window. Click one to go on with it.
 
 - **New** and **Open** use a new tab. What is open stays open.
 - A document keeps its undo steps, its view and its simulation results while you work on another one.
+- **View > Side by Side** shows [all of them at once](#sideBySideButton).
 - **Ctrl+Page Down** and **Ctrl+Page Up** show the next and the previous document.
 - **Open Part** shows a part of an assembly in its own tab. **Return** goes back to the assembly and takes over the changed part.
 
@@ -4126,7 +4411,7 @@ A mesh can be shown, measured as a whole, moved, scaled and exported. Drawings l
 | A CAD program that cannot read STEP | **File > Export** | IGES |
 | A web page or presentation | **File > Export** | glTF |
 | A printed drawing | **Drawing** tab, **Export PDF** | PDF |
-| A drawing for another CAD program | **Drawing** tab, **Export DXF** | DXF |
+| A drawing for another CAD program | **Drawing** tab, **Export DXF** or **Export DWG** | DXF, DWG |
 | A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
 | Assembly instructions | **Presentation** tab, **Export HTML** or **Export PDF** | HTML or PDF |
 | A mesh for simulation | **Simulate** tab, **Export Mesh** | INP for CalculiX, MSH for OpenFOAM |
@@ -4137,7 +4422,7 @@ Exports contain every body in the document, except a flat pattern or a mesh, whi
 
 Tablet mode is a layout for a touchscreen or pen. The model fills the screen, and the tools are in floating panels. Click the button at the top right corner of the desktop window, or press **Ctrl+Tab**. Your model stays the same. Tap **Desktop** to go back.
 
-![Tablet mode with a side face of the plate selected. The tools for a face are listed at the left, and an arrow with a value of 0 mm is on the face.](images/tablet-mode.png)
+![Tablet mode with the top face of the plate selected. The tools for a face are listed at the left, and an arrow with a value of 0 mm is on the face.](images/tablet-mode.png)
 
 ### Move around and select {#tablet-navigate}
 
@@ -4178,6 +4463,7 @@ The tools work as in Desktop mode.
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
 - The [PDM tab](#pdm).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
+- [Selecting](#select) with a window, **Select Other** and **Select More**, and measuring into a value of a command panel.
 - **Show in 3D**, **Check Fin Strength** and **Detailed Airflow** in [Rocket Flight](#rocketFlightButton). The rest of it is in the **More** menu of Tablet mode.
 
 On a Windows tablet or a laptop, tap **Desktop** to use them.
@@ -4187,7 +4473,7 @@ On a Windows tablet or a laptop, tap **Desktop** to use them.
 1. Tap **Drawing**, and choose the paper the first time.
 2. Tap **Base View**. Drag the view to its place, and tap beside it for each other view you want. Then tap **OK**.
 3. Tap a group at the left, such as **Dimensions**, choose a tool and tap the sheet. A message says what to tap next.
-4. Tap **Export** at the right for a PDF or DXF file, or **Done** to go back to the model.
+4. Tap **Export** at the right for a PDF, DXF or DWG file, or **Done** to go back to the model.
 
 Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it, or tap it and choose **Edit** or **Delete** at the bottom.
 
@@ -4443,6 +4729,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | **OK** in a panel is grey | Fill in the field that still asks for a face, edge, body or value |
 | Extrude asks for a plane although there is a sketch | A solid was already made from that sketch. Click the sketch in the model browser, then click Extrude |
 | **OK** in the Extrude panel is grey | Click an area of the sketch in the 3D view. An area needs a closed outline |
+| A tab is missing | The ribbon only has the [tabs that fit](#tabs) the document. Simulate, Electronics, Aircraft, Rocket, Drawing and Render open from [Environments](#environments) |
 | “Draw a sketch first” | Finish a sketch, then start the command again |
 | “Finish the sketch first” | Click **Finish Sketch** or **Cancel Sketch** |
 | “This contradicts the other constraints” | Delete a dimension or constraint that you no longer need, then try again |

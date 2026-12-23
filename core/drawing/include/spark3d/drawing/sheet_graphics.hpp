@@ -130,6 +130,12 @@ struct HarnessSheet {
     std::string problem{}; // Why it cannot be laid flat
 };
 
+/// What one of the files of a drawing knows, see Source.
+struct SourceInfo {
+    std::vector<Part> parts{};
+    double density = 0.0;
+};
+
 /// What the document knows, for the title block and the parts list.
 struct DocumentInfo {
     std::string title;
@@ -141,7 +147,16 @@ struct DocumentInfo {
     DimensionStandard standard = DimensionStandard::Asme; // Comes from the drawing
     std::string tolerances{};                             // The general tolerance of the model, as TitleBlock has it
     std::vector<HarnessSheet> harnesses{};
+    std::map<int, SourceInfo> sources{}; // Of a drawing in a file of its own. Its parts and density are here
 };
+
+/// The same with the parts and the density of one source, or of the first one when `source` is empty.
+/// Nothing changes for a drawing inside a document.
+[[nodiscard]] DocumentInfo InfoOf(DocumentInfo info, std::optional<int> source);
+
+/// Gives all IDs the prefix of the source, so that they differ from those of the other files.
+void SetSource(int source, std::vector<ModelBody>& bodies, std::vector<Arrangement>& arrangements, std::vector<FlatSheet>& flats);
+void SetSource(int source, DocumentInfo& info);
 
 inline constexpr double kTextHeight = 3.5;
 inline constexpr double kFrameMargin = 10.0;
@@ -164,11 +179,13 @@ inline constexpr double kFrameMargin = 10.0;
 [[nodiscard]] const OwnTitleBlock* BlockOf(const Sheet& sheet);
 /// Lower left and upper right corner of the title block.
 [[nodiscard]] std::array<Vec2, 2> TitleBlockArea(const Sheet& sheet);
+/// The same corners of what is left above or below the title block.
+[[nodiscard]] std::array<Vec2, 2> FreeArea(const Sheet& sheet);
 /// The scale that the title block names: that of the first base view, or else of a cable.
 [[nodiscard]] double MainScale(const Sheet& sheet);
 
-/// Where a new table of this kind goes: a parts list above the title block, a revision table in
-/// the upper right corner of the frame.
+/// Where a new table of this kind goes: a parts list at the title block, a revision table in the
+/// upper right corner of the frame, or the lower right one when the title block is at the top.
 [[nodiscard]] Vec2 TablePlace(const Sheet& sheet, TableKind kind);
 
 /// Adds the cable `source` laid flat, its wire list and its connector table to the sheet, as far as they are
