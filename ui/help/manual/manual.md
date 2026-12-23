@@ -1130,7 +1130,7 @@ Rounds edges, or a whole face between two others. Select one or more edges, or a
 
 - **Radius** gives the same radius everywhere. Tick **Change the radius along the edge** for another one at the end, and **Another radius in between** for a third one at any place of the edge.
 - **Width** keeps the rounded face equally wide where the angle between the two faces changes. The radius then follows from the angle.
-- **Smooth curvature (G2)** lets the rounding go on evenly from the faces beside it. Reflections run over it without a step, as on the housing of a phone. It has one radius for all edges.
+- **Smooth curvature (G2)** lets the rounding go on evenly from the faces beside it. Reflections run over it without a step, as on the housing of a phone. It has one radius for all edges. It cannot go around a corner where three selected edges meet.
 - **Add edge set 2** and so on give other edges a radius of their own in the same command.
 - **All rounds** takes every outer edge of the body, and **All fillets** every inner corner. Edges that come later in front of this step are rounded too.
 
