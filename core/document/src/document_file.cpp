@@ -756,11 +756,17 @@ kernel::Result<json> DocumentToJson(const DocumentState& state) {
                 if (!row.properties.empty()) {
                     rows.back()["properties"] = row.properties;
                 }
+                if (!row.versions.empty()) {
+                    rows.back()["versions"] = row.versions;
+                }
             }
             j["configurations"] = {{"parameters", state.configurations.parameters},
                                    {"features", state.configurations.features},
                                    {"active", state.configurations.active},
                                    {"rows", rows}};
+            if (!state.configurations.components.empty()) {
+                j["configurations"]["components"] = state.configurations.components;
+            }
             if (!state.configurations.properties.empty()) {
                 j["configurations"]["properties"] = state.configurations.properties;
             }
@@ -820,6 +826,7 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
             to.features = table->at("features").get<std::vector<std::string>>();
             to.active = table->at("active").get<std::string>();
             to.properties = table->value("properties", std::vector<std::string>());
+            to.components = table->value("components", std::vector<std::string>());
             for (const auto& row : table->at("rows")) {
                 auto& read = to.rows.emplace_back();
                 read.name = row.at("name").get<std::string>();
@@ -834,6 +841,10 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
                 const auto texts = row.value("properties", std::map<std::string, std::string>());
                 for (const auto& name : to.properties) {
                     read.properties[name] = texts.at(name);
+                }
+                const auto versions = row.value("versions", std::map<std::string, std::string>());
+                for (const auto& id : to.components) {
+                    read.versions[id] = versions.at(id);
                 }
             }
         }

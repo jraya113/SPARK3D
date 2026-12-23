@@ -1686,7 +1686,8 @@ Keeps several versions of a part in one document, such as its sizes. Each row of
 
 - When you change a parameter or suppress a feature that has a column, the change goes into the row that the model shows. Everything without a column is the same in all versions.
 - **Material** and **Appearance** can be columns too, so that one version is made of brass and another one of steel. When you choose another material for the document, it goes into the row that the model shows.
-- In an assembly you choose which version to [place](#placeButton).
+- Under **Properties** you give each version its own texts, such as a part number.
+- In an assembly you choose which version to [place](#placeButton). An assembly can have a table too: **Versions of Parts** says which version of each part it takes.
 - **Check All** builds every version and shows its size and volume, or why it does not work. **Export All** writes each one to its own STEP, STL, 3MF or SPARK3D file.
 - **Save as Spreadsheet** writes the table to an Excel or CSV file, and **Read Spreadsheet** replaces the table by the one in a file.
 

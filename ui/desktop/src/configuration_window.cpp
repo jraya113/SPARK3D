@@ -3,6 +3,7 @@
 #include "picked_file.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/project_properties.hpp"
 #include "material_catalog.hpp"
 #include "materials_window.hpp"
 #include "theme.hpp"
@@ -188,6 +189,32 @@ void DesktopWorkspace::OnShowConfigurations() {
         return choice;
     };
 
+    std::function<void(const std::function<void(ConfigurationTable&)>&)> changeLater; // Set below
+    const auto versionChoice = [&](const std::string& row, const std::string& id, const std::string& version) {
+        auto* choice = new QComboBox(table);
+        choice->setObjectName(QStringLiteral("versionOfPart"));
+        const auto feature = session_.GetFeature(id);
+        choice->addItem(tr("As in its file"), QString());
+        if (feature && feature->component) {
+            for (const auto& name : feature->component->configurations) {
+                choice->addItem(QString::fromStdString(name), QString::fromStdString(name));
+            }
+        }
+        const QString shown = QString::fromStdString(version);
+        if (choice->findData(shown) < 0) {
+            choice->addItem(shown, shown);
+        }
+        choice->setCurrentIndex(choice->findData(shown));
+        connect(choice, &QComboBox::activated, &dialog, [&, row, id, choice](int index) {
+            changeLater([row, id, picked = choice->itemData(index).toString().toStdString()](ConfigurationTable& next) {
+                if (auto* found = next.Find(row)) {
+                    found->versions[id] = picked;
+                }
+            });
+        });
+        return choice;
+    };
+
     const auto fill = [&]() {
         const QSignalBlocker quiet(table);
         const int current = table->currentRow();
@@ -201,7 +228,13 @@ void DesktopWorkspace::OnShowConfigurations() {
             headings << (feature ? NameOf(*feature) : QString::fromStdString(id));
         }
         for (const auto& property : now.properties) {
-            headings << (property == document::kMaterialColumn ? tr("Material") : tr("Appearance"));
+            headings << (property == document::kMaterialColumn     ? tr("Material")
+                         : property == document::kAppearanceColumn ? tr("Appearance")
+                                                                   : QString::fromStdString(property));
+        }
+        for (const auto& id : now.components) {
+            const auto feature = session_.GetFeature(id);
+            headings << tr("Version of %1").arg(feature ? NameOf(*feature) : QString::fromStdString(id));
         }
         headings << tr("Result");
         table->clear();
@@ -234,11 +267,19 @@ void DesktopWorkspace::OnShowConfigurations() {
             const auto materialCell = row.properties.find(document::kMaterialColumn);
             const std::string material = materialCell == row.properties.end() || materialCell->second.empty() ? activeMaterial_.name : materialCell->second;
             for (const auto& property : now.properties) {
+                if (!document::IsLookColumn(property)) {
+                    table->setItem(r, c++, new QTableWidgetItem(QString::fromStdString(row.properties.at(property))));
+                    continue;
+                }
                 auto* choice = property == document::kMaterialColumn
                                    ? materialChoice(row.name, material)
                                    : appearanceChoice(row.name, material, row.properties.at(property));
                 table->setItem(r, c, new QTableWidgetItem); // Gives the row its height
                 table->setCellWidget(r, c++, choice);
+            }
+            for (const auto& id : now.components) {
+                table->setItem(r, c, new QTableWidgetItem);
+                table->setCellWidget(r, c++, versionChoice(row.name, id, row.versions.at(id)));
             }
             const auto found = results.find(row.name);
             auto* result = new QTableWidgetItem(found == results.end() ? QString() : found->second.second);
@@ -279,6 +320,13 @@ void DesktopWorkspace::OnShowConfigurations() {
                 // The usual finish of the new material
                 changedRow->properties[document::kAppearanceColumn] = AppearancesFor(MaterialNamed(value)).front().id.toStdString();
             }
+            changed(session_.SetConfigurations(next));
+        }, Qt::QueuedConnection);
+    };
+    changeLater = [&](const std::function<void(ConfigurationTable&)>& change) {
+        QMetaObject::invokeMethod(&dialog, [&, change]() {
+            auto next = session_.Configurations();
+            change(next);
             changed(session_.SetConfigurations(next));
         }, Qt::QueuedConnection);
     };
@@ -328,6 +376,35 @@ void DesktopWorkspace::OnShowConfigurations() {
         };
         addLook(tr("Material"), document::kMaterialColumn, activeMaterial_.name);
         addLook(tr("Appearance"), document::kAppearanceColumn, activeAppearanceId_.toStdString());
+        const auto features = session_.ListFeatures();
+        auto* texts = columnMenu->addMenu(tr("Properties"));
+        const auto addText = [&](const std::string& name) {
+            auto* action = texts->addAction(QString::fromStdString(name));
+            action->setCheckable(true);
+            action->setChecked(Contains(now.properties, name));
+            connect(action, &QAction::triggered, &dialog, [&, name]() {
+                changeLater([name](ConfigurationTable& next) {
+                    if (next.rows.empty()) {
+                        next.rows.push_back({FreeName(next), {}, {}});
+                    }
+                    Toggle(next.properties, name);
+                });
+            });
+        };
+        for (const auto& field : document::kPropertyFields) {
+            addText(field.name);
+        }
+        for (const auto& own : document::ParseProjectProperties(session_.Record(document::kProjectRecord)).own) {
+            addText(own.name);
+        }
+        if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.component && !f.component->configurations.empty(); })) {
+            columnMenu->addSection(tr("Versions of Parts"));
+            for (const auto& f : features) {
+                if (f.component && !f.component->configurations.empty()) {
+                    addColumn(NameOf(f), Contains(now.components, f.id), &ConfigurationTable::components, f.id);
+                }
+            }
+        }
         columnMenu->addSection(tr("Features"));
         for (const auto& f : session_.ListFeatures()) {
             addColumn(NameOf(f), Contains(now.features, f.id), &ConfigurationTable::features, f.id);
@@ -353,6 +430,8 @@ void DesktopWorkspace::OnShowConfigurations() {
                 row->parameters[next.parameters[index]] = text;
             } else if (index - next.parameters.size() < next.features.size()) {
                 row->suppressed[next.features[index - next.parameters.size()]] = !included;
+            } else if (const auto at = index - next.parameters.size() - next.features.size(); at < next.properties.size()) {
+                row->properties[next.properties[at]] = text;
             }
             changed(session_.SetConfigurations(next));
         }, Qt::QueuedConnection);
@@ -436,9 +515,15 @@ void DesktopWorkspace::OnShowConfigurations() {
                 StoreMaterial(state);
                 if (const auto* shown = state.configurations.Find(state.configurations.active)) {
                     for (const auto& [property, value] : shown->properties) {
-                        if (!value.empty()) {
+                        if (!value.empty() && document::IsLookColumn(property)) {
                             state.properties[property] = value;
                         }
+                    }
+                    const auto& columns = state.configurations.properties;
+                    if (!std::all_of(columns.begin(), columns.end(), document::IsLookColumn)) {
+                        auto& record = state.records[std::string(document::kProjectRecord)];
+                        record = document::ProjectPropertiesText(
+                            document::OfVersion(document::ParseProjectProperties(record), state.configurations));
                     }
                 }
                 state.configurations = {};

@@ -387,6 +387,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
     std::string editedFeatureId;              // Empty unless a feature is being edited
     std::optional<DocumentSnapshot> unedited; // The whole document while a feature is being edited
     SketchSolveFunction solveSketch;
+    PartLoader loadPart; // Without one, the files are read each time.
     SpaceSolveFunction solveSpace;
     int ocafRevision = 0;
 
@@ -1600,7 +1601,20 @@ struct DocumentSession::Impl : DocumentSnapshot {
             }
             return gone;
         });
+        std::erase_if(configurations.components, [&](const std::string& id) {
+            const auto* f = FindFeature(id);
+            const bool gone = !f || f->componentFile.empty();
+            for (auto& row : configurations.rows) {
+                if (gone) {
+                    row.versions.erase(id);
+                }
+            }
+            return gone;
+        });
         if (auto* row = configurations.Find(configurations.active)) {
+            for (const auto& id : configurations.components) {
+                row->versions[id] = FindFeature(id)->componentConfiguration;
+            }
             for (const auto& name : configurations.parameters) {
                 row->parameters[name] = *globalParams.GetExpression(name);
             }
@@ -1655,8 +1669,17 @@ struct DocumentSession::Impl : DocumentSnapshot {
             }
         }
         for (const auto& name : table.properties) {
-            if ((name != kMaterialColumn && name != kAppearanceColumn) || !columns.insert("=" + name).second) {
+            if (Trimmed(name).empty() || !columns.insert("=" + ToLower(name)).second) {
                 return "The table cannot have the column '" + name + "'";
+            }
+        }
+        for (const auto& id : table.components) {
+            const auto* feature = FindFeature(id);
+            if (!feature || feature->componentFile.empty()) {
+                return "'" + id + "' is no part from a file";
+            }
+            if (!columns.insert("@" + id).second) {
+                return "The table has two columns for " + NameOf(*feature);
             }
         }
         if (!table.Find(table.active)) {
@@ -1679,6 +1702,10 @@ struct DocumentSession::Impl : DocumentSnapshot {
             for (const auto& name : table.properties) {
                 const auto cell = row.properties.find(name);
                 full.properties[name] = cell == row.properties.end() ? std::string() : cell->second;
+            }
+            for (const auto& id : table.components) {
+                const auto cell = row.versions.find(id);
+                full.versions[id] = cell == row.versions.end() ? FindFeature(id)->componentConfiguration : cell->second;
             }
             // Finds a formula that cannot work now, and not only when the configuration is used.
             ParameterTable trial = globalParams;
@@ -1727,6 +1754,26 @@ struct DocumentSession::Impl : DocumentSnapshot {
             return failed(error);
         }
         bool changed = false;
+        ComponentLibrary own;
+        for (const auto& id : configurations.components) {
+            FeatureNode& f = *FindFeature(id);
+            const auto& version = row->versions.at(id);
+            if (f.componentConfiguration == version) {
+                continue;
+            }
+            auto part = loadPart ? loadPart(f.componentFile, version) : own.Load(f.componentFile, version);
+            if (!part || !IsUsable(*part)) {
+                return failed(part ? part->error : f.componentFile);
+            }
+            f.componentConfiguration = version;
+            f.component = std::move(part);
+            changed = true;
+        }
+        if (changed) {
+            if (error = TakeAllSources(); !error.empty()) {
+                return failed(error);
+            }
+        }
         for (auto& f : features) {
             if (error = ApplyFormulas(f, &changed); !error.empty()) {
                 return failed(error);
@@ -2953,6 +3000,10 @@ kernel::Result<std::vector<kernel::Vec2>> DocumentSession::EvaluateCurve(const C
     return PlacesOf(equation, impl_->globalParams);
 }
 
+void DocumentSession::SetPartLoader(PartLoader loader) {
+    impl_->loadPart = std::move(loader);
+}
+
 void DocumentSession::SetSketchSolver(SketchSolveFunction solver, SpaceSolveFunction spaceSolver) {
     impl_->solveSketch = std::move(solver);
     impl_->solveSpace = std::move(spaceSolver);
@@ -3057,6 +3108,7 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
     }
     auto loaded = std::make_unique<Impl>();
     loaded->solveSketch = impl_->solveSketch;
+    loaded->loadPart = impl_->loadPart;
     loaded->solveSpace = impl_->solveSpace;
     CommandResult result;
     try {
@@ -3141,6 +3193,7 @@ std::unique_ptr<ICommandSession> DocumentSession::Copy() const {
     auto copy = std::make_unique<DocumentSession>();
     copy->impl_->Restore(impl_->unedited ? *impl_->unedited : impl_->Capture());
     copy->impl_->solveSketch = impl_->solveSketch;
+    copy->impl_->loadPart = impl_->loadPart;
     copy->impl_->solveSpace = impl_->solveSpace;
     return copy;
 }
@@ -3163,7 +3216,9 @@ CommandResult DocumentSession::Adopt(std::string_view commandName, const IComman
 void DocumentSession::Reset() {
     auto solver = std::move(impl_->solveSketch);
     auto spaceSolver = std::move(impl_->solveSpace);
+    auto loader = std::move(impl_->loadPart);
     impl_ = std::make_unique<Impl>();
+    impl_->loadPart = std::move(loader);
     impl_->solveSketch = std::move(solver);
     impl_->solveSpace = std::move(spaceSolver);
     impl_->contentId = NextContentId();
@@ -3183,6 +3238,7 @@ std::unique_ptr<SetAsideDocument> DocumentSession::Exchange(std::unique_ptr<SetA
         impl_ = std::make_unique<Impl>();
         impl_->contentId = NextContentId();
     }
+    impl_->loadPart = aside->impl->loadPart;
     impl_->solveSketch = aside->impl->solveSketch;
     impl_->solveSpace = aside->impl->solveSpace;
     return aside;

@@ -1,8 +1,10 @@
 // Several versions of one part in a table.
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/project_properties.hpp"
 
 #include <gtest/gtest.h>
 
@@ -210,4 +212,93 @@ TEST_F(ConfigurationTest, ReadsBackWhatItWrote) {
         EXPECT_EQ(table.value, session.Configurations()) << name;
     }
     std::filesystem::remove_all(folder);
+}
+
+TEST_F(ConfigurationTest, EachVersionHasItsOwnPartNumber) {
+    ProjectProperties all;
+    all.partNumber = "A-1";
+    all.vendor = "Acme";
+    all.description = "=Plate <Width>, <Part Number>";
+    ASSERT_TRUE(StoreProjectProperties(session, all).ok);
+    auto table = Sizes();
+    table.properties = {"Part Number", "Coating"};
+    table.rows[1].properties = {{"Part Number", "A-2"}, {"Coating", "Zinc"}};
+    const auto set = session.SetConfigurations(table);
+    ASSERT_TRUE(set.ok) << set.error;
+    EXPECT_EQ(TextOf(PropertiesOf(session), "Part Number"), "A-1") << "an empty cell takes what the document has";
+    ASSERT_TRUE(session.ActivateConfiguration("Large").ok);
+    EXPECT_EQ(TextOf(PropertiesOf(session), "Description"), "Plate 100, A-2");
+    EXPECT_EQ(TextOf(PropertiesOf(session), "Coating"), "Zinc");
+    EXPECT_EQ(TextOf(PropertiesOf(session), "Vendor"), "Acme");
+
+    const auto file = std::filesystem::temp_directory_path() / "spark3d_family_numbers.spark3d";
+    ASSERT_TRUE(SaveDocument(session.ExportState(), file));
+    ComponentLibrary library;
+    EXPECT_EQ(TextOf(PropertiesOf(*library.Load(ComponentFileName(file), "Small")), "Part Number"), "A-1");
+    const auto large = library.Load(ComponentFileName(file), "Large");
+    EXPECT_EQ(TextOf(PropertiesOf(*large), "Part Number"), "A-2");
+    EXPECT_FALSE(large->hasVersionLook);
+    std::filesystem::remove(file);
+
+    table.properties = {"Coating", "coating"};
+    EXPECT_FALSE(session.SetConfigurations(table).ok);
+}
+
+TEST_F(ConfigurationTest, AnAssemblyIsAFamilyOfItsPartsVersions) {
+    const auto folder = std::filesystem::temp_directory_path() / "spark3d_assembly_family";
+    std::filesystem::create_directories(folder);
+    ASSERT_TRUE(session.SetConfigurations(Sizes()).ok);
+    ASSERT_TRUE(SaveDocument(session.ExportState(), folder / "block.spark3d"));
+
+    ComponentLibrary library;
+    DocumentSession whole;
+    FeatureNode part;
+    part.type = FeatureType::Component;
+    part.name = "block:1";
+    part.componentFile = ComponentFileName(folder / "block.spark3d");
+    part.component = library.Load(part);
+    const auto placed = whole.AddFeature(part);
+    ASSERT_TRUE(placed.ok) << placed.error;
+    const auto id = placed.affectedFeatureIds.at(0);
+    const auto volume = [&]() { return whole.ListBodies().at(0).volume; };
+
+    ConfigurationTable table;
+    table.components = {id};
+    table.rows = {{"Short", {}, {}, {}, {{id, "Small"}}}, {"Long", {}, {}, {}, {{id, "Large"}}}, {"Wrong", {}, {}, {}, {{id, "Huge"}}}};
+    ASSERT_TRUE(whole.SetConfigurations(table).ok);
+    EXPECT_NEAR(volume(), 8000.0 - kHole, 1e-3);
+    ASSERT_TRUE(whole.ActivateConfiguration("Long").ok);
+    EXPECT_NEAR(volume(), 20000.0, 1e-3);
+    EXPECT_FALSE(whole.ActivateConfiguration("Wrong").ok);
+    EXPECT_NEAR(volume(), 20000.0, 1e-3);
+
+    // Another version for the placed part goes into the row that is shown.
+    auto changed = *whole.GetFeature(id);
+    changed.componentConfiguration = "Small";
+    changed.component = library.Load(changed);
+    ASSERT_TRUE(whole.UpdateFeature(changed).ok);
+    EXPECT_EQ(whole.Configurations().Find("Long")->versions.at(id), "Small");
+    ASSERT_TRUE(whole.Undo().ok);
+
+    // The assembly is placed in another one, in either version.
+    ASSERT_TRUE(SaveDocument(whole.ExportState(), folder / "whole.spark3d"));
+    const auto file = ComponentFileName(folder / "whole.spark3d");
+    EXPECT_NEAR(library.Load(file, "Short")->ownVolume + library.Load(file, "Short")->children.at(0).part->ownVolume, 8000.0 - kHole, 1e-3);
+    EXPECT_EQ(library.Load(file)->shownConfiguration, "Long");
+
+    ASSERT_TRUE(whole.RemoveFeature(id).ok);
+    EXPECT_TRUE(whole.Configurations().components.empty());
+    std::filesystem::remove_all(folder);
+}
+
+TEST_F(ConfigurationTest, NumbersAndVersionsAreInTheSheet) {
+    SheetCells cells;
+    cells.rows = {{"Size", "Width", "Property Part Number", "Version Block1"}, {"Small", "40", "A-1", "Thin"}};
+    const auto table = ConfigurationsFromSheet(cells, session.ListFeatures());
+    ASSERT_TRUE(table) << table.error;
+    EXPECT_EQ(table.value.properties, std::vector<std::string>{"Part Number"});
+    EXPECT_EQ(table.value.components, std::vector<std::string>{box});
+    EXPECT_EQ(table.value.rows[0].properties.at("Part Number"), "A-1");
+    EXPECT_EQ(table.value.rows[0].versions.at(box), "Thin");
+    EXPECT_FALSE(session.SetConfigurations(table.value).ok) << "the block comes from no file";
 }

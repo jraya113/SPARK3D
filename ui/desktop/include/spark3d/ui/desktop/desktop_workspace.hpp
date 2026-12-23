@@ -129,6 +129,10 @@ public:
     void AttachViewport(viewport::ViewportWidget* viewport);
     /// Gives the mouse and the background of the shared viewport back to its next owner.
     void ReleaseViewport();
+    /// Reads a part, or takes the one that was read before when its file is still the same.
+    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadedPart(const std::string& file, const std::string& version) {
+        return components_.Load(file, version);
+    }
     /// Shows a form of the document in a window that stays open.
     void OpenForm(const std::string& name);
     /// Those that the user wants to see with the document.
