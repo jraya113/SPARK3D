@@ -2,7 +2,11 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 # The studies of a document. Every build needs them, so that saving keeps them.
 add_library(spark3d_simulation STATIC
+    src/infill_plan.cpp
+    src/printing.cpp
+    src/stiffness.hpp
     src/study.cpp
+    src/vec.hpp
 )
 add_library(spark3d::simulation ALIAS spark3d_simulation)
 
@@ -32,6 +36,12 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/flow_sizes.cpp
         src/flow_space.cpp
         src/integrate.hpp
+        src/optimize_print.cpp
+        src/print_mesh.cpp
+        src/print_warping.cpp
+        src/print_warping.hpp
+        src/recovery.cpp
+        src/recovery.hpp
         src/report.cpp
         src/results.cpp
         src/run_flow.cpp

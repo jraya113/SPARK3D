@@ -553,6 +553,9 @@ std::string Simulation::ReportText() {
             for (std::size_t i = 0; i < result.steps.size() && i < 6; ++i) {
                 take(i, Quantity::Displacement, tr("Shape %1").arg(i + 1));
             }
+        } else if (result.warp) {
+            take(0, Quantity::Displacement, tr("Shape after the print, with the movement enlarged"));
+            take(1, Quantity::LayerLoad, tr("Load between layers, still on the print bed"));
         } else {
             for (const auto quantity : simulation::QuantitiesOf(result, 0)) {
                 if (quantity == Quantity::VonMises || quantity == Quantity::Safety || quantity == Quantity::Displacement ||

@@ -805,6 +805,7 @@ if(TARGET spark3d::meshing)
 endif()
 
 add_executable(spark3d_study_tests
+    printing_tests.cpp
     study_tests.cpp
 )
 target_link_libraries(spark3d_study_tests

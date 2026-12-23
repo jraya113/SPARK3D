@@ -2085,6 +2085,7 @@ Starts a study of one body. Choose what to find out:
 - **Heat**: The temperatures after they have settled.
 - **Heat and stress**: The temperatures, and the stress that they cause together with the loads.
 - **Flow**: The speed and pressure of a gas or a liquid that flows steadily around the body or through it. This needs OpenFOAM, see below.
+- **Warping in 3D printing**: How a printed part bends when its layers cool, and the stress that stays in it. Loads and supports are not needed. See [3D Printing](#studyPrintingButton).
 
 SPARK3D comes with the program for all studies but the ones of flows. For those, install the free program OpenFOAM once:
 
@@ -2118,6 +2119,51 @@ Some values are not known for every material. Those fields stay open, so that yo
 The strength of materials that break before they yield, such as glass and gray cast iron, is their tensile strength.
 
 The values are typical ones. The real strength depends on the exact alloy and its treatment. Wood, timber and composites are calculated as equally stiff in all directions, with the stiffness along the grain, so check them with care.
+
+#### 3D Printing {#studyPrintingButton icon=study-printing}
+
+Says how the body is 3D printed, so that the study counts with its layers, its infill and its walls.
+
+A printed part is weaker between its layers than along them, and most of its inside is air. Studies of stress, vibration and buckling take this into account:
+
+1. Choose a plastic with **Study Material**. The ones for this have names that begin with 3D Printed. Type the values that SPARK3D does not know from the data sheet of the filament.
+2. Click **3D Printing** and choose which way is **Upward** while the part is printed.
+3. **Between the layers** says how much of the stiffness and the strength is left there. SPARK3D has measured values for PLA, PLA+, ABS and polycarbonate. For another plastic, print a few bars standing and lying, break them, and type how the two compare.
+4. Enter the **Infill** and its pattern, the **Wall thickness** and the thickness of **Top and bottom** as in your slicer. The wall thickness is the number of walls times the width of a line. The infill angle counts from the X axis.
+
+The stress is the one in the plastic itself, in the most loaded wall of the infill. **Load between layers** in the list of results shows how close the layers are to coming apart: at 100 %, they do. The safety factor takes the worse of the two.
+
+The results are estimates. The printer, the temperature, the speed and the brand of the filament change the real strength. The infill counts as an even material, which is within about 20 % of its real stiffness, and within about 35 % of the stress in it. Thin infill walls can also fold before they break, mostly below 15 % infill, and the study does not check that. Studies with heat take the part as solid plastic.
+
+**Warping.** Hot plastic shrinks as it cools. Each new layer pulls on the ones below, so the corners of a part lift. To see by how much, start a study of the kind **Warping in 3D printing**, choose the plastic, and set the temperatures in **3D Printing**:
+
+- **Plastic sets at**: Below this temperature, the plastic is stiff and pulls. For most plastics, it is the glass transition in the data sheet. SPARK3D fills in common values for PLA, PETG, ABS, ASA, HIPS, nylon and polycarbonate.
+- **Print bed** and **Air around the part**: In a closed printer, the air gets warm, which is the best help against warping.
+- **Bed lets go at**: How hard the part has to pull before it comes off the bed. **Never** holds it to the end. PLA on glass held about 0.4 MPa with a bed of 60 °C and more than 3 MPa at 70 °C in a test where strands were pushed off sideways.
+
+**Simulate** prints the part slice by slice in the calculation and then takes it off the bed. The message says how far the bottom is from flat. The list of shapes beside the results switches between the part **Off the print bed** and **Still on the print bed**, where the load between the layers is highest. If the part comes off the bed while it is printed, a message says so.
+
+These are rough estimates. For 18 plates of ABS that were measured in a study, 12 came out between half and twice the real warping, and thin plates of 1.5 mm came out too high. So compare shapes, directions and temperatures with it, and do not rely on the exact number. The pull at the edge of the bed also rises with smaller elements.
+
+#### Best Direction {#printDirectionButton icon=print-direction}
+
+Compares the ways to lay the body on the print bed, and finds the one in which the layers hold best.
+
+Simulate the study first. The list has every direction in which a flat face of the body lies on the bed, the strongest first, with the load between the layers and the height of the print. The numbers come from the stress of the last results, so click **Simulate** again after you choose one. The list does not count supports, which overhangs need while the part is printed.
+
+#### Reinforce {#reinforceButton icon=print-reinforce}
+
+Adds infill where it helps most, and walls, until the printed part is strong enough.
+
+Enter the safety factor that the part should have and how dense the infill may get. SPARK3D solves the study, tries denser infill and one more line of wall, keeps the one that gains more for its weight, and goes on until the part is strong enough. The study then has the new walls and the denser regions, and the message says how much more the part weighs.
+
+Thicker walls often help more than infill, above all when the part bends. Clear **Make the walls thicker where that helps more** to change the infill only. At the edge of a fixed face, the calculated stress has no limit, so the most loaded 0.5 % of the places does not count. To remove the denser regions, open **3D Printing** and clear **Keep the denser infill where the load is high**.
+
+#### Save for Slicer {#slicerFileButton icon=print-slicer}
+
+Saves the body as a 3MF file for a slicer, with its infill, its denser regions and its walls.
+
+Choose PrusaSlicer, OrcaSlicer or Bambu Studio, or Cura. The part lies on the bed as you set it in **3D Printing**. Open the file in the slicer, choose your printer and filament there, and look at the infill in the preview before you print. Bambu Studio can leave out the settings of files from other programs. If the preview shows the same infill everywhere, use OrcaSlicer.
 
 #### Fixed {#fixedSupportButton icon=support-fixed}
 
@@ -2251,7 +2297,7 @@ If something is missing, such as a support that stops the body from sliding away
 
 Switches between the results and the model with its loads.
 
-The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
+The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration or which moment of a print is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
 
 For a flow, the lists choose the speed or the pressure, and where it is shown: as **Flow lines** that follow the fluid, on the **Walls**, or on a **Cut** through the fluid. The slider moves the cut.
 

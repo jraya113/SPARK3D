@@ -1,9 +1,12 @@
 #include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/io/slicer_project.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "mesh_parts.hpp"
 #include "text_parsing.hpp"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -12,6 +15,7 @@
 #include <numbers>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -573,5 +577,37 @@ TEST(TextParsingTest, NumbersReadTheSameOnTablets) {
     EXPECT_EQ(ParseDouble("+1"), 1.0);
 }
 #endif
+
+TEST(SlicerProjectTest, EverySlicerGetsThePartAndItsRegions) {
+    using spark3d::io::Slicer;
+    const TempDir dir("spark3d_slicer_project_test");
+    spark3d::io::SlicerProject project;
+    project.name = "Bracket & <lid>";
+    project.body = spark3d::io::SurfaceForPrinting(KernelAdapter::MakeBox(60.0, 20.0, 10.0, {0.0, 0.0, -4.0}).value);
+    ASSERT_EQ(project.body.points.size(), 8U); // The faces share their corners.
+    // The region reaches out of the part on all sides.
+    project.regions.push_back({spark3d::io::SurfaceForPrinting(KernelAdapter::MakeBox(20.0, 30.0, 30.0, {-5.0, -5.0, -14.0}).value), 0.6});
+    for (const auto& [slicer, name, objects] : {std::tuple{Slicer::PrusaSlicer, "prusa.3mf", 1U}, std::tuple{Slicer::OrcaSlicer, "orca.3mf", 2U},
+                                                std::tuple{Slicer::Cura, "cura.3mf", 2U}}) {
+        SCOPED_TRACE(name);
+        const auto written = spark3d::io::WriteSlicerProject(project, slicer, dir.File(name));
+        ASSERT_TRUE(written) << written.error;
+        const auto parts = spark3d::io::Read3mf(dir.File(name));
+        ASSERT_TRUE(parts) << parts.error;
+        ASSERT_EQ(parts.value.size(), objects);
+        EXPECT_EQ(parts.value.front().name, project.name);
+        double low = 1.0e9;
+        double high = -1.0e9;
+        for (const auto& part : parts.value) {
+            for (const auto& p : part.mesh.points) {
+                low = std::min(low, p.z);
+                high = std::max(high, p.z);
+            }
+        }
+        EXPECT_NEAR(low, 0.0, 1.0e-6); // On the bed
+        EXPECT_NEAR(high, 10.0, 1.0e-6);
+    }
+    EXPECT_FALSE(spark3d::io::WriteSlicerProject({}, Slicer::Cura, dir.File("empty.3mf")));
+}
 
 } // namespace
