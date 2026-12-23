@@ -221,8 +221,7 @@ struct Plan {
     double girderRadius = 1.0; // Of a girder at a hub
     mutable std::vector<TopoDS_Shape> girders; // Kept, as they take longest to make and stay when feet change
     bool isTight = false;      // With bodies in the way
-    std::optional<Vec3> flat;  // Across the plane in which the faces lie
-    Vec3 middle{};
+    std::optional<Vec3> flat;  // Across the plane in which the arms lie, as well as there is one
 };
 
 std::vector<Vec3> Reversed(std::vector<Vec3> points) {
@@ -299,7 +298,6 @@ Result<Plan> MakePlan(const std::vector<FaceToConnect>& faces, const std::vector
             return Out::Failure(middle.error);
         }
         middles.push_back(middle.value);
-        plan.middle = plan.middle + middle.value * (1.0 / static_cast<double>(faces.size()));
     }
     for (std::size_t i = 0; i < faces.size(); ++i) {
         Vec3 towards{};
@@ -523,7 +521,6 @@ Result<Plan> MakePlan(const std::vector<FaceToConnect>& faces, const std::vector
         plan.arms.push_back(std::move(arm));
     };
     // What a hub has to hide of an arm
-    const bool isLevelAt = style == ConnectStyle::FlatArms;
     double wide = plan.radius, far = plan.radius;
     if (style == ConnectStyle::FlatArms) {
         wide = far = std::hypot(0.62, 1.25) * plan.radius;
@@ -650,7 +647,7 @@ Result<Plan> MakePlan(const std::vector<FaceToConnect>& faces, const std::vector
         lines.push_back(std::move(line));
     }
     setPlane(lines);
-    bool isLevel = isLevelAt;
+    bool isLevel = style == ConnectStyle::FlatArms;
     for (const auto& line : lines) {
         for (std::size_t i = 0; i + 1 < line.size(); ++i) {
             isLevel = isLevel && std::abs(Dot(Unit(line[i + 1] - line[i]), *plan.flat)) < 0.1;

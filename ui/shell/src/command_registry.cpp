@@ -134,6 +134,7 @@ void CommandRegistry::RegisterDefaults() {
         {"model.unwrap", "Unwrap", "unwrap", "", false, false, InRibbonOnly},
         {"model.mark", "Mark", "mark", "", false, false, InRibbonOnly},
         {"model.finish", "Finish", "finish", "", false, false, InRibbonOnly},
+        {"model.decal", "Decal", "decal", "", false, false, InRibbonOnly},
         {"model.pattern_path", "Pattern Along Path", "pattern-path", "", false, false, InRibbonOnly},
         {"model.pattern_sketch", "Pattern at Sketch Points", "pattern-sketch", "", false, false, InRibbonOnly},
         {"model.draft", "Draft", "draft", "D", false, false, InRibbonOnly},

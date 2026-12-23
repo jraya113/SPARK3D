@@ -1,10 +1,13 @@
 // The panels of Slot, Grill, Rule Fillet, Sculpt, Copy Object, Bend Part, Unwrap, Mark and Finish.
 #include "desktop_test_fixture.hpp"
 #include "sketch_model_fixture.hpp"
+#include "spark3d/document/decals.hpp"
 #include "spark3d/document/finishes.hpp"
 
+#include <QImage>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QTemporaryDir>
 #include <QToolButton>
 
 #include <cmath>
@@ -273,6 +276,52 @@ TEST_F(DesktopPartCommandTest, FinishKeepsItsTextAndColor) {
     });
     EXPECT_EQ(document::FinishesOf(session).at(0).faces.size(), 6U);
     EXPECT_EQ(document::FinishesOf(session).at(0).text, "Zinc");
+}
+
+TEST_F(DesktopPartCommandTest, DecalPutsAPictureOnAFace) {
+    const auto box = AddBox(40, 40, 10);
+    const QTemporaryDir place;
+    const QString file = place.filePath(QStringLiteral("logo.png"));
+    QImage picture(40, 20, QImage::Format_RGBA8888);
+    picture.fill(QColor(200, 30, 30, 128));
+    picture.setText(QStringLiteral("Author"), QStringLiteral("someone"));
+    ASSERT_TRUE(picture.save(file));
+
+    Select(Face(box, up));
+    std::size_t previewed = 0;
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        for (const auto& look : workspace.BodyLooks()) {
+            previewed += look.decals.size();
+        }
+        EXPECT_NEAR(panel->findChild<QDoubleSpinBox*>(QStringLiteral("width"))->value(), 24.0, 1.0e-9) << "Most of the face";
+        Accept(*panel, {{"offsetU", 5.0}, {"opacity", 50.0}});
+    });
+    EXPECT_TRUE(workspace.AddDecal(file)) << status;
+    EXPECT_EQ(previewed, 1U) << "The view shows it while the panel is open";
+    ExpectAdded(FeatureType::Decal, 2);
+    const auto all = document::DecalsOf(session);
+    ASSERT_EQ(all.size(), 1U);
+    EXPECT_EQ(all[0].picture->name, "logo.png");
+    EXPECT_EQ(all[0].picture->data.find("someone"), std::string::npos) << "What the file says about its author stays out";
+    EXPECT_DOUBLE_EQ(all[0].opacity, 0.5);
+    EXPECT_NEAR(all[0].place.height, 12.0, 1.0e-9);
+    ASSERT_EQ(workspace.BodyLooks().size(), 1U);
+    ASSERT_EQ(workspace.BodyLooks()[0].decals.size(), 1U);
+    EXPECT_EQ(workspace.BodyLooks()[0].decals[0].image->width, 40);
+    EXPECT_NEAR(workspace.BodyLooks()[0].decals[0].place.middle.x - all[0].place.middle.x, 0.0, 1.0e-12);
+    ExpectPanelKeepsIt();
+
+    // A cancelled change leaves the picture where it was.
+    EditLast([&](QDialog& panel) {
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("width"))->setValue(10.0);
+        EXPECT_NEAR(workspace.BodyLooks().at(0).decals.at(0).place.width, 10.0, 1.0e-9);
+        panel.reject();
+    });
+    EXPECT_NEAR(workspace.BodyLooks().at(0).decals.at(0).place.width, 24.0, 1.0e-9);
+
+    EXPECT_FALSE(workspace.AddDecal(place.filePath(QStringLiteral("missing.png"))));
 }
 
 TEST_F(DesktopPartCommandTest, FilletHasEdgeSetsAllEdgesAndFullRounds) {

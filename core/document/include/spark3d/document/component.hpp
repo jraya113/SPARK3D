@@ -2,6 +2,7 @@
 
 #include "spark3d/document/datums.hpp"
 #include "spark3d/document/document_types.hpp"
+#include "spark3d/document/decals.hpp"
 #include "spark3d/document/noted_threads.hpp"
 
 #include <filesystem>
@@ -92,6 +93,7 @@ struct ComponentPart {
     std::vector<WorkFeature> workFeatures{};
     std::vector<Pattern> patterns{};
     std::vector<NotedThread> threads{}; // On the faces of `shape`
+    std::vector<Decal> decals{};        // The same
     /// Reads the file. Only a stand-in has it, for a component that is not loaded yet.
     std::function<std::shared_ptr<const ComponentPart>()> read{};
 };

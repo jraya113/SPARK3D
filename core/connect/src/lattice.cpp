@@ -22,8 +22,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
-#include <ctime>
 #include <map>
 #include <numbers>
 #include <utility>
@@ -107,7 +105,6 @@ TopoDS_Shape LatticeTube(const Stations& stations, double bar, double thick) {
         }
         inner.push_back(std::move(ring));
     }
-fprintf(stderr,"lat %g\n",double(clock())/CLOCKS_PER_SEC);
     Sides sides(1.0e-7 * std::max(size, 1.0e-9));
     BRep_Builder builder;
     TopoDS_Shell shell;
@@ -198,10 +195,8 @@ fprintf(stderr,"lat %g\n",double(clock())/CLOCKS_PER_SEC);
     if (!isSound) {
         return {};
     }
-fprintf(stderr,"lat %g\n",double(clock())/CLOCKS_PER_SEC);
     ShapeFix_Shell fix(shell); // Turns the faces so that they all look out of the walls.
     fix.Perform();
-fprintf(stderr,"lat %g\n",double(clock())/CLOCKS_PER_SEC);
     BRepBuilderAPI_MakeSolid make(fix.Shell());
     if (!make.IsDone()) {
         return {};
@@ -212,10 +207,7 @@ fprintf(stderr,"lat %g\n",double(clock())/CLOCKS_PER_SEC);
     if (properties.Mass() < 0.0) {
         solid.Reverse();
     }
-fprintf(stderr,"lat %g\n",double(clock())/CLOCKS_PER_SEC);
-    const bool v = BRepCheck_Analyzer(solid).IsValid();
-fprintf(stderr,"lat %g\n",double(clock())/CLOCKS_PER_SEC);
-    return v ? solid : TopoDS_Shape();
+    return BRepCheck_Analyzer(solid).IsValid() ? solid : TopoDS_Shape();
 }
 
 } // namespace spark3d::connect

@@ -134,6 +134,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Mark: return QStringLiteral("mark");
     case FeatureType::Finish: return QStringLiteral("finish");
     case FeatureType::MeshEdit: return QString::fromLatin1(document::IconOfMeshEdit(feature));
+    case FeatureType::Decal: return QStringLiteral("decal");
     case FeatureType::Sketch3D: return QString::fromLatin1(document::IconOfSpaceSketch(feature));
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");

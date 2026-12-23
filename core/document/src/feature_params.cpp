@@ -192,6 +192,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kThickness, param::kColor};
         return kNames;
     }
+    case FeatureType::Decal: {
+        static const Names kNames{param::kWidth, param::kOffsetU, param::kOffsetV, param::kTurnDeg, param::kFlipped, param::kOpacity};
+        return kNames;
+    }
     case FeatureType::Sketch3D: {
         static const Names kNames{param::kKind, param::kHelixBy, param::kRadius, param::kPitch, param::kTurns,
                                   param::kHeight, param::kTaperDeg, param::kAngleDeg, param::kOffset,
@@ -765,6 +769,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalMark:
     case FeatureType::Finish:
     case FeatureType::GlueJoint:
+    case FeatureType::Decal:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BlendSurface:

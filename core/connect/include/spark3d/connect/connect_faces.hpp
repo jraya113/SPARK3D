@@ -9,12 +9,12 @@ namespace spark3d::connect {
 /// Ways to join faces with material. None of them looks at loads. Saved documents store the number, so
 /// append new ones.
 enum class ConnectStyle {
-    SmoothArms, // Round arms that meet in the middle and widen towards the faces
+    SmoothArms, // Round arms that meet in a ball in the middle and widen towards the faces
     FlatArms,   // The same with flat sides, for milling
     Chain,      // Round arms from face to face, over the shortest way that reaches all
-    Web,        // Thinner arms with a plate between them
+    Web,        // Thinner arms with a plate between them. For faces whose arms lie about in one plane
     Block,      // Everything between the faces
-    Frame,      // A lattice girder of rods from face to face
+    Frame,      // Lattice girders as if cut from plate, on a plate on each face. They meet as the arms do
 };
 inline constexpr int kConnectStyles = 6;
 
@@ -29,8 +29,9 @@ struct ConnectSpec {
     double clearance = 2.0; // Least distance to the bodies to avoid
 };
 
-/// A solid between two or more faces that goes around the bodies in `avoid`. It touches the faces and
-/// takes no space from the bodies that these belong to.
+/// A solid between two or more faces that goes around the bodies in `avoid`. It touches the faces, covers
+/// them without reaching over their edges, and takes no space from the bodies that these belong to. The result
+/// is always a sound solid. Where none can be made, the error says what to change.
 [[nodiscard]] kernel::Result<kernel::Shape> ConnectFaces(const std::vector<FaceToConnect>& faces, const std::vector<kernel::Shape>& avoid,
                                                          const ConnectSpec& spec);
 

@@ -5,12 +5,14 @@
 #include "denoiser.hpp"
 #include "environment.hpp"
 #include "geometry.hpp"
+#include "lamps.hpp"
 #include "smoothing.hpp"
 #include "surface.hpp"
 
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
 #include <random>
 #include <set>
 #include <sstream>
@@ -355,6 +357,121 @@ TEST(RenderPicture, InvisibleFloorShowsOnlyTheShadow) {
     EXPECT_LT(PixelOf(picture, 0.02, 0.02)[3], 60); // Open ground
 }
 
+/// Looks down at the top of a box that a lamp above it lights.
+Scene UnderALamp(const Lamp& lamp) {
+    Material white = *FindMaterial("plastic_white");
+    white.color = {0.5F, 0.5F, 0.5F};
+    white.roughness = 1.0F;
+    white.coat = 0.0F;
+    Scene scene = SceneOf(Box(), white);
+    scene.lighting = Lighting::Dark;
+    scene.lamps.push_back(lamp);
+    return scene;
+}
+Camera FromAbove() {
+    Camera camera;
+    camera.position = {0.0F, -1.0F, 200.0F};
+    camera.target = {0.0F, 0.0F, 20.0F};
+    camera.viewAngle = 7.0F;
+    return camera;
+}
+
+TEST(RenderLamps, AreAsBrightAtTheirTargetAsOtherLight) {
+    Lamp lamp;
+    lamp.position = {0.0F, 0.0F, 100.0F};
+    lamp.target = {0.0F, 0.0F, 20.0F};
+    const int beside = PixelOf(Render(UnderALamp(lamp), FromAbove(), 48), 0.5, 0.5)[1];
+    lamp.position = {0.0F, 0.0F, 400.0F};
+    const int away = PixelOf(Render(UnderALamp(lamp), FromAbove(), 48), 0.5, 0.5)[1];
+    lamp.radius = 60.0F;
+    const int large = PixelOf(Render(UnderALamp(lamp), FromAbove(), 48), 0.5, 0.5)[1];
+    Scene even = UnderALamp({});
+    even.lamps.clear();
+    even.lighting = Lighting::Photo;
+    even.photo = EvenLight(1.0F);
+    const int usual = PixelOf(Render(even, FromAbove(), 48), 0.5, 0.5)[1];
+    EXPECT_GT(usual, 80);
+    EXPECT_NEAR(beside, usual, 6);
+    EXPECT_NEAR(away, usual, 6);
+    EXPECT_NEAR(large, usual, 6);
+}
+
+TEST(RenderLamps, HaveAColorABeamAndAShadow) {
+    Lamp lamp;
+    lamp.position = {5.0F, 0.0F, 100.0F};
+    lamp.target = {5.0F, 0.0F, 20.0F};
+    lamp.color = {1.0F, 0.1F, 0.1F};
+    lamp.beam = 6.0F; // About 8 mm wide on the box
+    Scene scene = UnderALamp(lamp);
+    const Picture spot = Render(scene, FromAbove(), 48);
+    const auto lit = PixelOf(spot, 0.5 + 5.0 / 33.0, 0.5);
+    EXPECT_GT(lit[0], lit[1] + 60);
+    EXPECT_LT(PixelOf(spot, 0.5 - 5.0 / 33.0, 0.5)[0], 5);
+
+    // Something between the lamp and the box keeps the light away. Something behind the lamp does not.
+    scene.lamps[0].beam = 0.0F;
+    scene.objects.push_back({MeshOf("lid", kernel::KernelAdapter::MakeBox(4.0, 4.0, 1.0, {3.0, -2.0, 60.0})), scene.objects[0].material, {}});
+    Camera beside = FromAbove();
+    beside.position = {-150.0F, -1.0F, 120.0F};
+    beside.target = {5.0F, 0.0F, 20.0F};
+    beside.viewAngle = 2.0F;
+    EXPECT_LT(PixelOf(Render(scene, beside, 48), 0.5, 0.5)[0], 40);
+    scene.lamps[0].position.z = 55.0F;
+    EXPECT_GT(PixelOf(Render(scene, beside, 48), 0.5, 0.5)[0], 80);
+}
+
+TEST(RenderLamps, AreReflectedButNotSeen) {
+    Material mirror = *FindMaterial("steel_polished");
+    mirror.roughness = 0.05F;
+    Scene scene = SceneOf(Ball(), mirror);
+    scene.lighting = Lighting::Dark;
+    scene.backdrop = Backdrop::Color;
+    scene.backdropTop = scene.backdropBottom = {0.2F, 0.2F, 0.2F};
+    Lamp lamp;
+    lamp.position = {0.0F, -60.0F, 10.0F}; // Between the camera and the ball
+    lamp.target = {0.0F, 0.0F, 10.0F};
+    lamp.radius = 5.0F;
+    scene.lamps.push_back(lamp);
+    const Picture picture = Render(scene, FromTheFront(), 48);
+    EXPECT_GT(PixelOf(picture, 0.5, 0.5)[1], 240);
+    EXPECT_LT(PixelOf(picture, 0.5, 0.35)[1], 40);
+    EXPECT_NEAR(PixelOf(picture, 0.02, 0.5)[1], PixelOf(picture, 0.98, 0.5)[1], 1);
+}
+
+TEST(RenderLamps, TwoWaysToFindALampGiveTheSameLight) {
+    // The renderer weighs directions towards the lamp against directions of the surface. The
+    // average over both must be the light that falls on the surface.
+    Lamp lamp;
+    lamp.position = {30.0F, 0.0F, 50.0F};
+    lamp.target = {0.0F, 0.0F, 0.0F};
+    lamp.radius = 15.0F;
+    Lamp second = lamp;
+    second.position = {-20.0F, 10.0F, 40.0F};
+    const Lamps lamps({lamp, second});
+    std::mt19937 dice(3);
+    std::uniform_real_distribution<float> any(0.0F, 1.0F);
+    const Vec3f from{};
+    double picked = 0.0;
+    double met = 0.0;
+    constexpr int kTries = 400000;
+    for (int i = 0; i < kTries; ++i) {
+        const auto sample = lamps.Pick(from, any(dice), {any(dice), any(dice)});
+        picked += static_cast<double>(sample.light.y * sample.direction.z / sample.density) / kTries;
+        // All directions of the upper half, each as likely as any other
+        const float z = any(dice);
+        const float around = 6.2831853F * any(dice);
+        const float level = std::sqrt(1.0F - z * z);
+        const Ray ray{from, {level * std::cos(around), level * std::sin(around), z}};
+        met += static_cast<double>(lamps.Along(ray, 1.0e6F, from, 0.0F).y * z) * 6.2831853 / kTries;
+    }
+    double whole = 0.0;
+    for (const auto& light : lamps.OnLevelGround(from)) {
+        whole += static_cast<double>(light.y);
+    }
+    EXPECT_NEAR(picked, whole, 0.01 * whole);
+    EXPECT_NEAR(met, whole, 0.03 * whole);
+}
+
 TEST(RenderPicture, SingleFacesCanHaveTheirOwnMaterial) {
     const auto box = Box();
     Scene scene = SceneOf(box, *FindMaterial("plastic_blue"));
@@ -369,6 +486,41 @@ TEST(RenderPicture, SingleFacesCanHaveTheirOwnMaterial) {
     scene.objects[0].faceMaterials.emplace_back(front->face, *FindMaterial("plastic_red"));
     const auto pixel = PixelOf(Render(scene, FromTheFront()), 0.5, 0.5);
     EXPECT_GT(pixel[0], pixel[2]);
+}
+
+TEST(RenderPicture, ADecalShowsItsPictureOnItsFaceOnly) {
+    Scene scene = SceneOf(Box(), *FindMaterial("plastic_white"));
+    const auto front = PickInPicture(PreparedScene(scene), FromTheFront(), 1.5, 0.5, 0.5);
+    ASSERT_TRUE(front.has_value());
+    auto picture = std::make_shared<Picture>();
+    *picture = {2, 2, {255, 0, 0, 255, 0, 0, 255, 255,     // Red and blue above
+                       0, 255, 0, 255, 255, 255, 255, 0}}; // Green and nothing below
+    Decal decal;
+    decal.picture = picture;
+    decal.faces = {front->face};
+    decal.place.middle = {0.0, -10.0, 10.0};
+    decal.place.normal = {0.0, -1.0, 0.0};
+    decal.place.right = {1.0, 0.0, 0.0};
+    decal.place.up = {0.0, 0.0, 1.0};
+    decal.place.width = 16.0;
+    decal.place.height = 16.0;
+    scene.objects[0].decals = {decal};
+    const auto shown = Render(scene, FromTheFront());
+    const auto strongest = [&](double x, double y) {
+        const auto pixel = PixelOf(shown, x, y);
+        const int least = std::min({pixel[0], pixel[1], pixel[2]});
+        const int most = std::max({pixel[0], pixel[1], pixel[2]});
+        return most - least < 40 ? -1 : pixel[0] == most ? 0 : pixel[1] == most ? 1 : 2;
+    };
+    // The picture is 44 mm high at the face, and 1.5 times as wide.
+    EXPECT_EQ(strongest(0.42, 0.37), 0);
+    EXPECT_EQ(strongest(0.58, 0.37), 2);
+    EXPECT_EQ(strongest(0.42, 0.63), 1);
+    EXPECT_EQ(strongest(0.58, 0.63), -1) << "See-through";
+
+    scene.objects[0].decals[0].faces = {front->face + 1};
+    const auto bare = PixelOf(Render(scene, FromTheFront()), 0.42, 0.37);
+    EXPECT_LT(std::abs(static_cast<int>(bare[0]) - static_cast<int>(bare[2])), 40);
 }
 
 TEST(RenderPicture, GlassLetsTheBackgroundThrough) {

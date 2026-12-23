@@ -19,14 +19,13 @@ namespace spark3d::document {
 [[nodiscard]] generators::GearSpec GearsOf(const FeatureNode& feature);
 [[nodiscard]] generators::ShaftSpec ShaftOf(const FeatureNode& feature);
 [[nodiscard]] generators::SpringSpec SpringOf(const FeatureNode& feature);
+/// From where a spring stands to the face that presses on its other end. Fails unless both are parallel.
+[[nodiscard]] kernel::Result<double> SpringGap(const kernel::Plane3& stand, const kernel::Plane3& end);
 [[nodiscard]] generators::DriveSpec DriveOf(const FeatureNode& feature);
 [[nodiscard]] generators::CamSpec CamOf(const FeatureNode& feature);
 [[nodiscard]] generators::SplineSpec SplineOf(const FeatureNode& feature);
 
 /// What a BeltDrive makes, in kMake.
 enum class DriveParts { Everything, WithoutBelt, OnlyBelt };
-
-/// From where a spring stands to the face that presses on its other end. Fails unless both are parallel.
-[[nodiscard]] kernel::Result<double> SpringGap(const kernel::Plane3& stand, const kernel::Plane3& end);
 
 } // namespace spark3d::document

@@ -201,6 +201,7 @@ private:
     void Finish();
     void GlueJoint();
     void CompositeLayup();
+    void Decal();
     void Shell();
     void Thread();
     void Combine();

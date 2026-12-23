@@ -156,6 +156,7 @@ inline constexpr char kAlong[] = "along"; // Only straight edges along X, Y or Z
 inline constexpr char kCentered[] = "centered"; // 1 puts the line in the middle of the bend
 inline constexpr char kArcLength[] = "arcLength";
 inline constexpr char kColor[] = "color"; // 0xRRGGBB
+inline constexpr char kOpacity[] = "opacity"; // Of a Decal, in percent
 inline constexpr char kRibSketches[] = "ribSketches"; // How many of the sketches of a Grill are for ribs
 inline constexpr char kSparSketches[] = "sparSketches";
 inline constexpr char kIslandSketches[] = "islandSketches";

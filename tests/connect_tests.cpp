@@ -4,13 +4,11 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -58,13 +56,10 @@ void Keep(const std::string& name, const std::vector<Shape>& shapes) {
 /// which is a fault unless `mayFail`.
 bool Check(const std::string& name, const std::vector<FaceToConnect>& faces, const std::vector<Shape>& avoid, const ConnectSpec& spec, bool mayFail = false) {
     SCOPED_TRACE(name + " " + std::to_string(static_cast<int>(spec.style)));
-    const auto begin = std::chrono::steady_clock::now();
     const auto made = connect::ConnectFaces(faces, avoid, spec);
-    std::cout << name << static_cast<int>(spec.style) << " " << std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count() << " s\n";
     if (!made) {
         EXPECT_GT(made.error.size(), 10U);
         EXPECT_TRUE(mayFail) << made.error;
-        if (std::getenv("SPARK3D_KEEP_SHAPES")) { std::cout << "  FAILED " << made.error << "\n"; std::vector<Shape> kept; for (const auto& f : faces) kept.push_back(f.body); kept.insert(kept.end(), avoid.begin(), avoid.end()); Keep(name + std::to_string(static_cast<int>(spec.style)) + "f", kept); }
         return false;
     }
     std::vector<Shape> kept{made.value};
@@ -214,7 +209,6 @@ FaceToConnect RandomFace(Dice& dice, const Vec3& at, const Vec3& towards, bool i
 
 TEST(ConnectFacesTest, MakesSoundSolidsBetweenAllKindsOfFaces) {
     Dice dice{20261223U};
-    const bool isThorough = std::getenv("SPARK3D_CONNECT_ALL_STYLES") != nullptr;
     int made = 0, tried = 0;
     for (int number = 0; number < 26; ++number) {
         const int count = 2 + number % 4;
@@ -245,18 +239,11 @@ TEST(ConnectFacesTest, MakesSoundSolidsBetweenAllKindsOfFaces) {
             avoid.push_back(number % 2 == 0 ? Box(size, size, size, Plus(middle, {size, size, size}, -0.5))
                                             : KernelAdapter::MakeCylinder(0.5 * size, 1.4 * size, {Plus(middle, {0, 0, 1}, -0.7 * size), {0, 0, 1}}).value);
         }
-        const ConnectSpec spec{kAll[number % 6], dice(0.15, 0.85), dice(1.0, 3.0)};
-        if (const char* only = std::getenv("SPARK3D_CONNECT_CASE"); only && std::atoi(only) != number) { continue; }
-        for (const auto style : kAll) {
-            if (const char* only = std::getenv("SPARK3D_CONNECT_STYLE"); only && std::atoi(only) != static_cast<int>(style)) { continue; }
-            if (isThorough || style == spec.style) {
-                ++tried;
-                made += Check("case" + std::to_string(number) + "_", faces, avoid, {style, spec.amount, spec.clearance}, true) ? 1 : 0;
-            }
-        }
+        ++tried;
+        made += Check("case" + std::to_string(number) + "_", faces, avoid, {kAll[number % 6], dice(0.15, 0.85), dice(1.0, 3.0)}, true) ? 1 : 0;
     }
     // A case can be impossible, but that has to be rare.
-    EXPECT_GE(made * 100, tried * (isThorough ? 80 : 95)) << made << " of " << tried;
+    EXPECT_GE(made * 100, tried * 95) << made << " of " << tried;
 }
 
 TEST(ConnectFacesTest, SaysWhenThereIsNoWay) {

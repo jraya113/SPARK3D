@@ -109,6 +109,7 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     }
     std::vector<kernel::Shape> shapes;
     const auto threads = NotedThreads(session);
+    const auto decals = DecalsOf(session);
     for (const auto& body : session.ListBodies()) {
         const auto shape = session.GetBodyShape(body.id);
         if (!shape) {
@@ -141,6 +142,14 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
                 part.threads.push_back(std::move(thread));
             }
         }
+        for (auto decal : decals) {
+            if (decal.bodyId == body.id) {
+                for (int& face : decal.faces) {
+                    face += static_cast<int>(part.faceIds.size());
+                }
+                part.decals.push_back(std::move(decal));
+            }
+        }
         append(part.faceIds, part.bodies.back().faceIds);
         append(part.edgeIds, part.bodies.back().edgeIds);
     }
@@ -161,6 +170,7 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     if (kernel::KernelAdapter::EnumerateFaces(part.shape).size() != part.faceIds.size()) {
         part.faceIds.clear();
         part.threads.clear();
+        part.decals.clear();
     }
     if (kernel::KernelAdapter::EnumerateEdges(part.shape).size() != part.edgeIds.size()) {
         part.edgeIds.clear();
