@@ -21,4 +21,8 @@ namespace spark3d::drawing {
 /// what they are. Dimensions become lines and texts.
 [[nodiscard]] kernel::Result<bool> ExportDxf(const SheetGraphics& sheet, const std::filesystem::path& path);
 
+/// Writes one sheet as a DWG file of AutoCAD 2000, with the same content as the DXF file. `program`
+/// is `spark3d-dwg`, which runs on its own.
+[[nodiscard]] kernel::Result<bool> ExportDwg(const SheetGraphics& sheet, const std::filesystem::path& path, const std::filesystem::path& program);
+
 } // namespace spark3d::drawing

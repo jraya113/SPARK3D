@@ -453,6 +453,19 @@ TEST_F(DesktopDrawingTest, ExportsTheSheets) {
     EXPECT_TRUE(dxf.contains("VISIBLE"));
 }
 
+TEST_F(DesktopDrawingTest, ExportsDwg) {
+    AddTopView();
+    workspace.SetDwgProgram("no-such-program");
+    Click(QStringLiteral("exportDrawingDwgButton"));
+    EXPECT_NE(status.find("DXF"), std::string::npos) << status;
+#ifdef SPARK3D_DWG_PROGRAM
+    workspace.SetDwgProgram(SPARK3D_DWG_PROGRAM);
+    const QByteArray dwg = Export(QStringLiteral("exportDrawingDwgButton"), QStringLiteral("one.dwg"));
+    EXPECT_TRUE(dwg.startsWith("AC1015")) << status;
+    EXPECT_GT(dwg.size(), 5000);
+#endif
+}
+
 TEST_F(DesktopDrawingTest, BreakShortensTheViewAndComesOffAgain) {
     const int top = AddTopView();
     Click(QStringLiteral("breakViewButton"));

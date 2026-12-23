@@ -91,6 +91,16 @@ else()
     install(FILES "${SPARK3D_SPEECH_MODEL}" DESTINATION "${SPARK3D_APP_DIR}/speech")
 endif()
 
+# The program that writes DWG files, which the app starts from its own folder.
+set(SPARK3D_DWG_PROGRAM "")
+if(TARGET spark3d_dwg_program)
+    if(NOT WIN32)
+        set_target_properties(spark3d_dwg_program PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+    endif()
+    install(TARGETS spark3d_dwg_program RUNTIME DESTINATION "${SPARK3D_APP_DIR}")
+    set(SPARK3D_DWG_PROGRAM "$<TARGET_FILE:spark3d_dwg_program>")
+endif()
+
 # The program that calculates the airflow around an airplane, which the app starts from its own folder.
 set(SPARK3D_AERODYNAMICS_PROGRAM "")
 if(TARGET spark3d_aerodynamics_program)
