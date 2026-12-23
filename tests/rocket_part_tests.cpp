@@ -363,6 +363,17 @@ TEST_F(RocketPartTest, FinsKnowTheStiffnessOfTheirMaterial) {
     EXPECT_DOUBLE_EQ(fins().shearModulus, 0.0);
 }
 
+TEST_F(RocketPartTest, TubesKnowTheStrengthOfTheirMaterial) {
+    AddRocket();
+    const auto last = [this] { return document::RocketsOf(session.ListFeatures()).front().design.body.back(); };
+    const std::string glass = Add(FeatureType::RocketTube, tube, {{param::kMaterial, 8}}); // Fiberglass
+    EXPECT_DOUBLE_EQ(last().youngsModulus, 25.0e9);
+    EXPECT_DOUBLE_EQ(last().crushStrength, 425.0e6);
+    Add(FeatureType::RocketTube, glass);
+    EXPECT_DOUBLE_EQ(last().youngsModulus, 2.0e9); // Cardboard
+    EXPECT_DOUBLE_EQ(last().crushStrength, 11.0e6);
+}
+
 TEST_F(RocketPartTest, OutsideIsTheFilledRocketWithItsFins) {
     AddRocket();
     const auto outside = [this]() { return document::OutsideOf(document::RocketsOf(session.ListFeatures()).front()); };

@@ -226,6 +226,27 @@ TEST_F(DesktopRocketTest, ThinFinsAreReportedBeforeTheyBreak) {
     EXPECT_TRUE(Shown("rocketNotes").contains("would flutter and break")) << Shown("rocketNotes").toStdString();
 }
 
+TEST_F(DesktopRocketTest, WeakTubesAreReportedBeforeTheyBuckle) {
+    ClickAndAccept("noseConeButton");
+    ClickAndAccept("bodyTubeButton");
+    ClickAndAccept("rocketFinsButton");
+    ClickAndAccept("motorMountButton");
+    const double normal = Value("rocketTubes");
+    EXPECT_GT(normal, 50.0);
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    EXPECT_TRUE(Shown("rocketTubes").contains("% used")) << Shown("rocketTubes").toStdString();
+    EXPECT_FALSE(Shown("rocketNotes").contains("buckl")) << Shown("rocketNotes").toStdString();
+
+    auto parts = session.ListFeatures();
+    const auto tube = std::ranges::find(parts, spark3d::document::FeatureType::RocketTube, &spark3d::document::FeatureNode::type);
+    ASSERT_NE(tube, parts.end());
+    tube->parameters[spark3d::document::param::kThickness] = 0.03;
+    ASSERT_TRUE(session.UpdateFeature(*tube).ok);
+    workspace.RefreshFromDocument();
+    EXPECT_LT(Value("rocketTubes"), normal);
+    EXPECT_TRUE(Shown("rocketNotes").contains("would buckle")) << Shown("rocketNotes").toStdString();
+}
+
 #ifdef SPARK3D_HAS_SIMULATION
 TEST_F(DesktopRocketTest, FinStrengthBecomesAStudy) {
     BuildRocket();
