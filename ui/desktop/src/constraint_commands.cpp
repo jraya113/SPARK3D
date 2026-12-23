@@ -176,6 +176,10 @@ void DesktopWorkspace::DragBodyTo(const kernel::Vec3& target) {
 
 void DesktopWorkspace::FinishBodyDrag() {
     if (std::exchange(explodedDrag_, std::nullopt)) {
+        if (presentation_) {
+            StoreShownView(tr("Moved the part in this view."));
+            return;
+        }
         UpdateDocumentTitle();
         return;
     }

@@ -9,6 +9,7 @@ add_executable(spark3d_core_tests
     fastener_stack_tests.cpp
     constraint_solver_tests.cpp
     document_file_tests.cpp
+    presentation_file_tests.cpp
     feature_history_tests.cpp
     freeform_tests.cpp
     modeling_features_tests.cpp
@@ -695,6 +696,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_component_tests.cpp
         desktop_derive_tests.cpp
         desktop_in_place_tests.cpp
+        desktop_presentation_tests.cpp
         desktop_documents_tests.cpp
         desktop_visibility_tests.cpp
         desktop_feature_tests.cpp

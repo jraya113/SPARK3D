@@ -83,6 +83,8 @@ Get-Process SPARK3D | Where-Object Path -eq $Exe | Stop-Process -Force
 Assert-That (Wait-Until { -not (& $isOpen) } 30) "SPARK3D is closed again"
 Remove-Item -LiteralPath $document
 
+Assert-That ((Get-ItemProperty "$Classes\.spark3dshow")."(default)" -eq "SPARK3D.Presentation") "presentations open with SPARK3D too"
+
 Write-Host "==> Update"
 $openGL | Remove-Item
 $own = Join-Path $App "my own part.spark3d"
@@ -100,5 +102,6 @@ $left = @(Get-ChildItem $App -Recurse -Force | ForEach-Object Name)
 Assert-That ($left.Count -eq 1 -and $left[0] -eq "my own part.spark3d") "only the file of the user is left (found: $left)"
 Assert-That (-not (Test-Path $Menu)) "the Start menu entry is gone"
 Assert-That (-not (Test-Path "$Classes\.spark3d") -and -not (Test-Path "$Classes\SPARK3D.Document")) "the file type is gone"
+Assert-That (-not (Test-Path "$Classes\.spark3dshow") -and -not (Test-Path "$Classes\SPARK3D.Presentation")) "the file type of presentations is gone"
 Remove-Item $App -Recurse
 Write-Host "The installer works."

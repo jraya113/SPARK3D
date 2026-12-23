@@ -12,6 +12,7 @@ set(SPARK3D_OCAF_LIBS
 
 add_library(spark3d_document STATIC
     src/animation.cpp
+    src/animation_json.hpp
     src/assembly_model.cpp
     src/joint_origin.cpp
     src/base64.cpp
@@ -28,6 +29,8 @@ add_library(spark3d_document STATIC
     src/document_session.cpp
     src/fastener_stack.cpp
     src/feature_operations.cpp
+    src/file_bytes.cpp
+    src/file_bytes.hpp
     src/feature_params.cpp
     src/cut_list.cpp
     src/datums.cpp
@@ -50,6 +53,7 @@ add_library(spark3d_document STATIC
     src/parameter_sheet.cpp
     src/parameter_sheet_text.hpp
     src/parameter_table.cpp
+    src/presentation_file.cpp
 )
 add_library(spark3d::document ALIAS spark3d_document)
 

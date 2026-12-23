@@ -99,6 +99,7 @@ public:
 
     [[nodiscard]] std::string Record(std::string_view name) const override;
     CommandResult SetRecord(std::string_view name, std::string text) override;
+    void AllowOnlyRecord(std::string_view name) override;
     [[nodiscard]] Animation GetAnimation() const override;
     CommandResult SetAnimation(Animation animation) override;
     [[nodiscard]] std::unique_ptr<ICommandSession> Copy() const override;

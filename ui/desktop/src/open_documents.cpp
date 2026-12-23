@@ -37,6 +37,7 @@ struct DesktopWorkspace::OpenDocument {
     std::unique_ptr<document::SetAsideDocument> content;
     ExplodedView exploded;
     QString savedExploded;
+    std::optional<Presentation> presentation;
     bool isRecovered = false;
     bool isReplaceable = true;
     QString recoveryKey;
@@ -124,6 +125,7 @@ std::shared_ptr<DesktopWorkspace::OpenDocument> DesktopWorkspace::AddDocumentTab
     auto document = std::make_shared<OpenDocument>();
     document->recoveryKey = NextRecoveryKey();
     document->tab = new QToolButton(documentTabs_);
+    document->tab->setIconSize(QSize(16, 16));
     document->close = new QToolButton(documentTabs_);
     document->tab->setCheckable(true);
     document->close->setObjectName(QStringLiteral("closeDocumentTab"));
@@ -176,6 +178,7 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     with.content = session_.Exchange(std::move(with.content));
     swap(exploded_, with.exploded);
     swap(savedExploded_, with.savedExploded);
+    swap(presentation_, with.presentation);
     swap(isRecovered_, with.isRecovered);
     swap(isReplaceable_, with.isReplaceable);
     swap(recoveryKey_, with.recoveryKey);
@@ -310,6 +313,10 @@ void DesktopWorkspace::UpdatePartsOfAll() {
 }
 
 void DesktopWorkspace::UpdateParts() {
+    if (presentation_) {
+        UpdateFromChangedModel();
+        return;
+    }
     const auto features = session_.ListFeatures();
     if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.type == document::FeatureType::Component; })) {
         OnUpdateComponents();
@@ -341,6 +348,7 @@ void DesktopWorkspace::ShowTakenDocument() {
     if (!sheetPath_.isEmpty()) {
         UpdateFromChangedSheet(); // It can be another one by now.
     }
+    UpdateFromChangedModel();
 }
 
 bool DesktopWorkspace::InNewTab(const std::function<bool()>& open) {

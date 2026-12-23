@@ -197,6 +197,7 @@
         <file>svg/new-part.svg</file>
         <file>svg/new-presentation.svg</file>
         <file>svg/new-study.svg</file>
+        <file>svg/new-view.svg</file>
         <file>svg/new.svg</file>
         <file>svg/new-sheet.svg</file>
         <file>svg/nose-cone.svg</file>
@@ -299,6 +300,7 @@
         <file>svg/rotate.svg</file>
         <file>svg/rules.svg</file>
         <file>svg/save-as.svg</file>
+        <file>svg/save-view.svg</file>
         <file>svg/save.svg</file>
         <file>svg/scale.svg</file>
         <file>svg/animation.svg</file>
