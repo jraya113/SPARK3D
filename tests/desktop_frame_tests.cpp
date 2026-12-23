@@ -8,7 +8,6 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QTableWidget>
-#include <QTemporaryDir>
 
 namespace {
 
@@ -141,7 +140,6 @@ void InTheDialogAbove(QWidget* panel, const std::function<void(QDialog&)>& use) 
 
 TEST_F(DesktopFrameTest, WiresGetPinsFromAWireList) {
     AddSketch(Drawing().Chain({{0, 0}, {400, 0}, {400, 300}}, false));
-    QTemporaryDir folder;
     QFile list(folder.filePath("list.csv"));
     ASSERT_TRUE(list.open(QIODevice::WriteOnly));
     list.write("Wire,From,From pin,To,To pin,AWG,Color,Signal\nA1,J1,1,X5,3,18,red,+12V\nA2,J1,2,X5,1,18,black,GND\n");
