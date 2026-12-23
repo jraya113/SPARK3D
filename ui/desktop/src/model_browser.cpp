@@ -99,6 +99,10 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SplitBody: return QStringLiteral("split-body");
     case FeatureType::SplitFace: return QStringLiteral("split-face");
     case FeatureType::AlignBody: return QStringLiteral("align");
+    case FeatureType::Boss: return QStringLiteral("boss");
+    case FeatureType::SnapFit: return QStringLiteral("snap-fit");
+    case FeatureType::Lip: return QStringLiteral("lip");
+    case FeatureType::Rest: return QStringLiteral("rest");
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");
     case FeatureType::Freeform: return QStringLiteral("form");

@@ -1,4 +1,5 @@
 #include "sketch_model_fixture.hpp"
+#include "spark3d/document/plastic_rule.hpp"
 
 namespace {
 
@@ -147,7 +148,15 @@ TEST_F(PlasticFeaturesTest, LipsFitIntoGrooves) {
     f.targetEdgeIds.resize(1);
     EXPECT_NE(Fails(f).find("Select the rim"), std::string::npos);
     f.targetFaceId = FaceWhere(lower, [](const auto& face) { return face.normal.z > 0.9 && std::abs(face.centroid.z) < 1e-6; });
-    Add(f);
+    ASSERT_TRUE(session.RemoveFeature(Add(f)).ok);
+
+    // The rim alone is enough for a lip all the way around.
+    f.targetEdgeIds.clear();
+    f.parameters = {{param::kWidth, 1}, {param::kHeight, 1}, {param::kClearance, 0}};
+    const auto around = Add(f);
+    EXPECT_NEAR(Volume(lower), kShell + strip, 1e-3);
+    ASSERT_TRUE(session.SetParameter(around, param::kOutside, 1).ok);
+    EXPECT_NEAR(Volume(lower), kShell + 60 * 40 - 58 * 38, 1e-3);
 }
 
 TEST_F(PlasticFeaturesTest, RestsStandOnRoundWalls) {
@@ -184,6 +193,30 @@ TEST_F(PlasticFeaturesTest, RestsStandOnRoundWalls) {
     const double filled = Volume(body);
     ASSERT_TRUE(session.SetParameter(session.ListFeatures().back().id, param::kHollow, 1).ok);
     EXPECT_GT(Volume(body), filled - 16 * 20 * 4) << "the wall on the far side stays whole";
+}
+
+TEST(PlasticRuleTest, IsKeptAsParameters) {
+    DocumentSession session;
+    EXPECT_FALSE(FindPlasticRule(session.ListGlobalParameters()));
+    PlasticRule rule;
+    rule.wall = 1.6;
+    ASSERT_TRUE(session.SetGlobalParameters(PlasticParameters(rule, std::nullopt)).ok);
+    ASSERT_TRUE(session.SetGlobalParameter(kPlasticRadius, "PlasticWall / 4").ok);
+    auto now = FindPlasticRule(session.ListGlobalParameters());
+    ASSERT_TRUE(now);
+    EXPECT_NEAR(now->radius, 0.4, 1e-9);
+
+    // Only what changed is written, so the formula stays.
+    auto wanted = *now;
+    wanted.wall = 2.4;
+    const auto inputs = PlasticParameters(wanted, now);
+    ASSERT_EQ(inputs.size(), 1U);
+    ASSERT_TRUE(session.SetGlobalParameters(inputs).ok);
+    EXPECT_NEAR(FindPlasticRule(session.ListGlobalParameters())->radius, 0.6, 1e-9);
+    for (const auto& plastic : Plastics()) {
+        EXPECT_LT(plastic.leastWall, plastic.mostWall) << plastic.name;
+        EXPECT_TRUE(plastic.screwHole > 0.6 && plastic.screwHole < 0.95) << plastic.name;
+    }
 }
 
 TEST_F(PlasticFeaturesTest, AreSavedAndOpened) {

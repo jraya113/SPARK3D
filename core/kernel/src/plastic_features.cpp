@@ -8,12 +8,14 @@
 
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepGProp.hxx>
 #include <BRepOffsetAPI_MakeOffset.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
+#include <GProp_GProps.hxx>
 #include <GeomAbs_JoinType.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS_Edge.hxx>
@@ -26,6 +28,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <numbers>
 #include <set>
 #include <utility>
@@ -184,6 +187,36 @@ Slopes SlopesOf(const SnapSpec& spec) {
             spec.retentionDegrees >= 90.0 ? 0.0 : spec.catchDepth / std::tan(spec.retentionDegrees * kRadians)};
 }
 
+/// The edges of the longest opening of a face, or of its outside.
+std::vector<int> LoopOf(const Shape& body, int face, bool outside) {
+    const ShapeMap faces = SubShapes(UnwrapShape(body), TopAbs_FACE);
+    if (face >= faces.Extent()) {
+        return {};
+    }
+    const ShapeMap edges = SubShapes(UnwrapShape(body), TopAbs_EDGE);
+    const ShapeMap loops = SubShapes(faces.FindKey(face + 1), TopAbs_WIRE);
+    const TopoDS_Wire outer = BRepTools::OuterWire(TopoDS::Face(faces.FindKey(face + 1)));
+    double longest = 0.0;
+    std::vector<int> found;
+    for (int i = 1; i <= loops.Extent(); ++i) {
+        if (loops.FindKey(i).IsSame(outer) != outside) {
+            continue;
+        }
+        GProp_GProps lengths;
+        BRepGProp::LinearProperties(loops.FindKey(i), lengths);
+        if (lengths.Mass() <= longest) {
+            continue;
+        }
+        longest = lengths.Mass();
+        found.clear();
+        const ShapeMap around = SubShapes(loops.FindKey(i), TopAbs_EDGE);
+        for (int k = 1; k <= around.Extent(); ++k) {
+            found.push_back(edges.FindIndex(around.FindKey(k)) - 1);
+        }
+    }
+    return found;
+}
+
 /// The part of an arm between the parting plane and its body.
 Out Root(const Frame& frame, const SnapSpec& spec, const Shape& body) {
     const auto root = ExtrudeToNext(Pad(frame, -spec.thickness, 0.0, spec.width, 0.0), Times(frame.along, 1.0), body, false);
@@ -219,16 +252,29 @@ Result<Shape> ApplyChange(const Shape& body, const BodyChange& change, TopologyH
                 auto rounded = KernelAdapter::FilletEdges(made, corners, change.fillet, &rounding);
                 if (!rounded) {
                     // Some corners have no room, such as those of an arm close to a wall. They stay sharp.
+                    // Halves of the list that fit go in at once, which saves most of the attempts.
                     std::vector<int> fitting;
-                    for (const int corner : corners) {
-                        fitting.push_back(corner);
+                    const std::function<void(std::size_t, std::size_t)> addFitting = [&](std::size_t from, std::size_t to) {
+                        const std::size_t before = fitting.size();
+                        for (std::size_t i = from; i < to; ++i) {
+                            fitting.push_back(corners[i]);
+                        }
                         TopologyHistory attempt;
                         if (const auto more = KernelAdapter::FilletEdges(made, fitting, change.fillet, &attempt)) {
                             rounded = more;
                             rounding = attempt;
-                        } else {
-                            fitting.pop_back();
+                            return;
                         }
+                        fitting.resize(before);
+                        if (to - from > 1) {
+                            const std::size_t middle = (from + to) / 2;
+                            addFitting(from, middle);
+                            addFitting(middle, to);
+                        }
+                    };
+                    if (corners.size() > 1) {
+                        addFitting(0, corners.size() / 2);
+                        addFitting(corners.size() / 2, corners.size());
                     }
                 }
                 if (!rounded) {
@@ -443,9 +489,16 @@ Change MakeSnapWedges(const Shape& body, const SnapSpec& spec) {
     });
 }
 
-Result<LipShapes> MakeLip(const Shape& body, const LipSpec& spec) {
+Result<LipShapes> MakeLip(const Shape& body, const LipSpec& given) {
     using Lip = Result<LipShapes>;
     return Guarded("The lip could not be built", [&]() -> Lip {
+        LipSpec spec = given;
+        if (spec.edges.empty() && spec.rim >= 0) {
+            spec.edges = LoopOf(body, spec.rim, spec.outside);
+            if (spec.edges.empty()) {
+                return Lip::Failure("The rim has no opening. Select its edges, or use its outside");
+            }
+        }
         if (spec.width <= 0.0 || spec.height <= 0.0 || spec.clearance < 0.0) {
             return Lip::Failure("The width and the height of the lip must be larger than zero");
         }

@@ -1135,6 +1135,69 @@ A STEP, IGES or BREP file holds only the finished shape. This command finds its 
 
 Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Free-form surfaces stay as they are, and patterns and threads are not recognized. Difficult parts take up to a minute.
 
+### Plastic parts {#plastic}
+
+These commands add what the shells of a molded housing need: posts for screws, arms that snap in, a lip along the seam, and flat landings. Most of them shape two bodies in one step, so both halves always fit.
+
+Before you start, hollow the part with [Shell](#shellButton) and cut it in two with [Split Body](#splitBodyButton). The flat face where the halves meet is the parting plane.
+
+#### Boss {#bossButton model.boss icon=boss}
+
+Adds posts for screws inside one or two shells, at the points of a sketch.
+
+1. Draw a sketch in the parting plane, with a point for every screw.
+2. Click **Boss**. Select the body that the screw goes through, and the body that holds the thread.
+3. Select a **Screw**. It fills in the holes and the diameters, which you can change.
+4. Set how the screw head sits, and how much **Material under the head** stays.
+
+- The posts grow from the sketch until they meet the wall. The **Draft angle** makes them wider there.
+- **Centering ring** puts a ring on one post that fits into the other one.
+- **Ribs on each boss** adds small plates that hold the post upright.
+- With one body only, choose whether its posts are for the screw head or for the thread.
+
+The thread hole suits screws that form their own thread in plastic. Check the hole size against the data of the screw you buy.
+
+#### Snap Fit {#snapFitButton model.snap_fit icon=snap-fit}
+
+Adds springy arms to one shell that snap into the other one, at the points of a sketch.
+
+1. Draw a sketch in the parting plane, with a point where the hook side of each arm is. Put it on the wall that the hook goes into.
+2. Click **Snap Fit**. Select the body with the arms, and the body that they snap into.
+3. Choose **Hook and groove**, or **Loop and hook**, where a window in the arm slips over a hook on the wall.
+4. Set the sizes of the arm and the hook.
+
+**Angle that holds** decides if the parts come apart again. At 90 degrees they stay shut. With 45 degrees they open when you pull. A thinner or longer arm bends more easily. SPARK3D does not check if the plastic survives the bending.
+
+#### Lip {#lipButton model.lip icon=lip}
+
+Adds a raised strip along the rim of a shell, and the groove for it in the other shell.
+
+1. Click **Lip** and select the flat rim. The lip goes all the way around its opening. For only a part of it, select edges of the rim instead.
+2. Select the body that lies on the rim. It gets the groove, wider and deeper by the **Clearance of the groove**.
+3. Set the width and the height.
+
+The rim must be flat. Choose **Groove** to sink the strip into the selected body instead.
+
+#### Rest {#restButton model.rest icon=rest}
+
+Adds a flat landing on a wall that is curved or slanted, such as a seat for a button or a circuit board.
+
+1. Draw the outline of the landing in a sketch at the height where it should be.
+2. Click **Rest** and select the body.
+3. Set the **Thickness**. If nothing is found, turn on **The wall is on the other side**.
+
+**Hollow behind** opens the landing from the back, so that the wall has the same thickness everywhere. **Cut away what stands on the landing** clears the part of the wall above it.
+
+#### Plastic Rule {#plasticRuleButton model.plastic_rule icon=plastic-rule}
+
+Sets the wall thickness, the draft angle and the corner radius for a whole plastic part.
+
+Choose a plastic to fill in the usual range of walls and the hole for a screw. Then set your own wall, draft and radius.
+
+New bosses, snap fits, lips, rests, shells and drafts take their sizes from the rule and follow it when you change it. Features that you made before keep their own values. The rule is stored as [parameters](#parametersButton) whose names start with *Plastic*, and formulas can use them.
+
+[Wall Thickness](#wallThicknessButton) and [Draft Analysis](#draftAnalysisButton) start with the limits of the rule, so they show where the part breaks it. The ranges are common guidelines. Ask your molder for the limits of your material.
+
 ### Work planes, axes and points {#work-features}
 
 Work features are references for other commands. They appear in the model browser and in the 3D view, and [Visibility](#origin) hides them.

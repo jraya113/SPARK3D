@@ -260,6 +260,7 @@ inline constexpr char kReach[] = "reach";     // Of an arm, from the parting pla
 inline constexpr char kLanding[] = "landing"; // The flat top of a hook, which is `kDepth` high
 inline constexpr char kEntryDeg[] = "entryDeg";
 inline constexpr char kHoldDeg[] = "holdDeg"; // 90 never opens by itself
+inline constexpr char kOutside[] = "outside"; // 1 puts a Lip without edges along the outside of its rim
 inline constexpr char kHollow[] = "hollow";
 inline constexpr char kClearAbove[] = "clearAbove"; // 1 takes away what the body has over a Rest
 

@@ -138,6 +138,14 @@ private:
     void EdgeRound(bool chamfer);
     void Draft();
     void Align();
+    void Boss();
+    void SnapFit();
+    void Lip();
+    void Rest();
+    /// Lets a new feature follow a value of the plastic rule, when the document has one.
+    void UseRule(ValueBox* box, const char* parameter, double factor = 1.0);
+    /// A second body, stored as toolBodyId, which may stay empty.
+    PickField* MatingBody(const PickField* body, const QString& label, const QString& request);
     void Shell();
     void Thread();
     void Combine();

@@ -210,6 +210,7 @@ Outcome Lip(const FeatureNode& f, const FeatureContext& context) {
         }
         spec.rim = rim.face->currentIndex;
     }
+    spec.outside = GetInt(f, param::kOutside, 0) != 0;
     spec.width = Get(f, param::kWidth, 1.0);
     spec.height = Get(f, param::kHeight, 1.0);
     spec.draftDegrees = Get(f, param::kTaperDeg, 0.0);

@@ -122,7 +122,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::Lip: {
-        static const Names kNames{param::kKind, param::kWidth, param::kHeight, param::kTaperDeg, param::kClearance};
+        static const Names kNames{param::kKind, param::kOutside, param::kWidth, param::kHeight, param::kTaperDeg, param::kClearance};
         return kNames;
     }
     case FeatureType::Rest: {

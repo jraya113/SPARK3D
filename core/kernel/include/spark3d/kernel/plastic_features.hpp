@@ -80,7 +80,10 @@ struct SnapSpec {
 
 /// A raised or lowered strip along edges of a rim, so that two shells close without a gap.
 struct LipSpec {
-    std::vector<int> edges;  // Of the body with the lip. They form one chain
+    /// Of the body with the lip. They form one chain. Without any, the lip follows the largest opening of
+    /// `rim`, or its outside.
+    std::vector<int> edges;
+    bool outside = false;
     int rim = -1;            // The flat face they lie on. -1 finds it
     double width = 1.0;      // From the edges into the rim
     double height = 1.0;

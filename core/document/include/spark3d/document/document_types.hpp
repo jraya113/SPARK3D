@@ -135,7 +135,7 @@ enum class FeatureType {
     // Plastic parts. Each can shape a second body, toolBodyId, that fits onto the target body.
     Boss,    // Screw posts at the points of a sketch in the parting plane. The screw head is in the target body
     SnapFit, // Springy arms on the target body, at the points of a sketch in the parting plane
-    Lip,     // A raised strip along targetEdgeIds, on the rim targetFaceId or the one that is found
+    Lip,     // A raised strip along targetEdgeIds, or around the opening of the flat rim targetFaceId
     Rest,    // A flat landing, areas of a sketch, on a wall that is not flat
 };
 
