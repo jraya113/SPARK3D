@@ -216,11 +216,11 @@ std::vector<TouchingParts> FindTouchingParts(const VolumeMesh& mesh, const std::
             const auto& leader = parts[order[k]];
             auto& other = surfaces[order[k]];
             const double size = std::min(Length(Minus(own.box.high, own.box.low)), Length(Minus(other.box.high, other.box.low)));
-            const double near = (gap > 0.0 ? gap : std::min(kUsualGap, kGapOfSize * size)) + kChord * std::max(own.edge, other.edge);
-            if (!own.box.Meets(other.box, near)) {
+            const double closeEnough = (gap > 0.0 ? gap : std::min(kUsualGap, kGapOfSize * size)) + kChord * std::max(own.edge, other.edge);
+            if (!own.box.Meets(other.box, closeEnough)) {
                 continue;
             }
-            other.Sort(leader, own.box, near);
+            other.Sort(leader, own.box, closeEnough);
             TouchingParts pair;
             pair.follower = order[i];
             pair.leader = order[k];

@@ -41,10 +41,10 @@ class Blur {
 public:
     Blur(const CellBody& body, double reach) : body_(body) {
         const double cells = reach / body.size;
-        const int far = static_cast<int>(cells);
-        for (int z = -far; z <= far; ++z) {
-            for (int y = -far; y <= far; ++y) {
-                for (int x = -far; x <= far; ++x) {
+        const int reachCells = static_cast<int>(cells);
+        for (int z = -reachCells; z <= reachCells; ++z) {
+            for (int y = -reachCells; y <= reachCells; ++y) {
+                for (int x = -reachCells; x <= reachCells; ++x) {
                     if (const double weight = cells - std::sqrt(static_cast<double>(x * x + y * y + z * z)); weight > 0.0) {
                         near_.push_back({{x, y, z}, weight});
                     }
@@ -90,9 +90,9 @@ private:
             const int y = place / body_.count[0] % body_.count[1];
             const int z = place / body_.count[0] / body_.count[1];
             double sum = 0.0;
-            for (const auto& near : near_) {
-                if (const int other = body_.CellAt(x + near.step[0], y + near.step[1], z + near.step[2]); other >= 0) {
-                    sum += near.weight * values[static_cast<std::size_t>(other)];
+            for (const auto& neighbor : near_) {
+                if (const int other = body_.CellAt(x + neighbor.step[0], y + neighbor.step[1], z + neighbor.step[2]); other >= 0) {
+                    sum += neighbor.weight * values[static_cast<std::size_t>(other)];
                 }
             }
             out[i] = sum;

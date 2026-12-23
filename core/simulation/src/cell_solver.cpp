@@ -578,10 +578,10 @@ bool CellSolver::Solve(const std::vector<double>& stiffness, double tolerance, c
             way[i] = step[i] + keep * way[i];
         }
         Multiply(level, way, out);
-        const double far = now / Product(way, out);
+        const double stepLength = now / Product(way, out);
         for (std::size_t i = 0; i < size; ++i) {
-            moved_[i] += far * way[i];
-            rest[i] -= own[i] > 0.0 ? far * out[i] : 0.0;
+            moved_[i] += stepLength * way[i];
+            rest[i] -= own[i] > 0.0 ? stepLength * out[i] : 0.0;
         }
     }
     std::fill(moved_.begin(), moved_.end(), 0.0);

@@ -122,12 +122,12 @@ double Highest(const StudyResult& r, Quantity q, std::size_t step = 0) {
 }
 
 /// The mean of a quantity over the nodes near a place.
-double MeanNear(const StudyResult& r, Quantity q, const std::function<bool(const Vec3&)>& near) {
+double MeanNear(const StudyResult& r, Quantity q, const std::function<bool(const Vec3&)>& isNear) {
     const auto values = ValuesOf(r, 0, q);
     double sum = 0.0;
     int count = 0;
     for (std::size_t i = 0; i < values.size(); ++i) {
-        if (near(r.mesh.nodes[i])) {
+        if (isNear(r.mesh.nodes[i])) {
             sum += values[i];
             ++count;
         }
@@ -1168,8 +1168,8 @@ TEST_F(SolveTest, AThinBeamBendsFarAsTheExactSolutionSays) {
     AddSupport(s, SupportKind::Fixed, FlatAt(beam, &Vec3::x, 0.0));
     const double stiffness = 200000.0 * 10.0 * 8.0 / 12.0;
     Along(AddLoad(s, LoadKind::Force, stiffness / 1.0e4, FlatAt(beam, &Vec3::x, 100.0)), {0, 0, 1});
-    SOLVE(small, beam, s);
-    EXPECT_NEAR(Highest(small.value, Quantity::DisplacementZ), 100.0 / 3.0, 0.7);
+    SOLVE(smallBending, beam, s);
+    EXPECT_NEAR(Highest(smallBending.value, Quantity::DisplacementZ), 100.0 / 3.0, 0.7);
     s.largeMovement = true;
     SOLVE(large, beam, s);
     // The bending of a beam whose load times its length squared is as large as its stiffness
