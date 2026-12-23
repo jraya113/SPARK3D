@@ -78,6 +78,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/services/motors` | Looks rocket motors up on ThrustCurve.org | Clean interface boundary |
 | `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
 | `/designs` | Aircraft to start from, with their authors and licenses | Unchanged design files and `design.json` only |
+| `/packaging` | Installers for Windows and Linux, and the app icon | Made by `scripts/make_installer.py`; the tools are pinned, never committed |
 | `/external` | Git submodules ONLY for small unaltered libs not in vcpkg | No raw vendored dumps |
 | `/tests` | GoogleTest headless geometry, mesh, and solver regression tests | Automated regression suite |
 
