@@ -65,6 +65,8 @@ find_package(OpenCASCADE CONFIG ${_spark3d_find_mode})
 find_package(VTK CONFIG ${_spark3d_find_mode})
 if(NOT SPARK3D_MOBILE)
     find_package(gmsh CONFIG ${_spark3d_find_mode})
+    # Joins and cuts meshes. Without it, the commands that need it say so.
+    find_package(manifold CONFIG ${_spark3d_find_mode})
     find_package(JSBSim CONFIG ${_spark3d_find_mode})
     find_package(flow5 CONFIG ${_spark3d_find_mode})
     # Reads and writes Excel files. Its package names these libraries but does not look for them.

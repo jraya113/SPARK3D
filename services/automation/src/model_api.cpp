@@ -398,6 +398,7 @@ std::vector<Entry> MakeEntries() {
         {"law", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"description", "For SweepSketch: rows of [part of the length from 0 to 1, size, twist in degrees]"}}},
         {"match", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"description", "For LoftSketch: rows with one place for each section that belong together"}}},
         {"moves", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"description", "For ControlPoints: [row, column, x, y, z] for each point that moves"}}},
+        {"places", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"description", "For MeshEdit: points [x, y, z] on the mesh"}}},
         {"operation", Text("Fuse, Cut or Common with the body")},
         {"shapes", shapes},
         {"harness",

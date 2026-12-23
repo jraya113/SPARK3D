@@ -9,6 +9,7 @@
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/meshedit/mesh_edit.hpp"
 #include "spark3d/package/package.hpp"
 #include "stored_bodies.hpp"
 
@@ -167,6 +168,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::ControlPoints, "ControlPoints"},
     NamedValue{FeatureType::Untrim, "Untrim"},
     NamedValue{FeatureType::Unstitch, "Unstitch"},
+    NamedValue{FeatureType::MeshEdit, "MeshEdit"},
     NamedValue{FeatureType::ReverseNormal, "ReverseNormal"},
 };
 
@@ -620,6 +622,12 @@ json ToJson(const FeatureNode& f) {
     for (const auto& move : f.pointMoves) {
         j["pointMoves"].push_back({{"row", move.row}, {"column", move.column}, {"by", ToJson(move.offset)}});
     }
+    for (const auto& place : f.places) {
+        j["places"].push_back(ToJson(place));
+    }
+    if (f.heights) {
+        j["heights"] = {{"width", f.heights->width}, {"height", f.heights->height}, {"levels", EncodeBase64(f.heights->levels)}};
+    }
     if (!f.formulas.empty()) {
         j["formulas"] = f.formulas;
     }
@@ -717,6 +725,19 @@ FeatureNode FeatureFrom(const json& j) {
         for (const auto& move : *moves) {
             f.pointMoves.push_back({move.at("row").get<int>(), move.at("column").get<int>(), Vec3From(move.at("by"))});
         }
+    }
+    if (const auto places = j.find("places"); places != j.end()) {
+        for (const auto& place : *places) {
+            f.places.push_back(Vec3From(place));
+        }
+    }
+    if (const auto heights = j.find("heights"); heights != j.end()) {
+        auto levels = DecodeBase64(heights->at("levels").get_ref<const std::string&>());
+        meshedit::HeightMap map{heights->at("width").get<int>(), heights->at("height").get<int>(), levels ? std::move(*levels) : std::string()};
+        if (!map.IsValid()) {
+            throw std::runtime_error("The picture of a texture is damaged");
+        }
+        f.heights = std::make_shared<const meshedit::HeightMap>(std::move(map));
     }
     f.formulas = j.value("formulas", std::map<std::string, std::string>());
     f.suppressedWith = j.value("suppressedWith", std::string());

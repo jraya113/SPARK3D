@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Tools for meshes**: Join meshes, cut one out of another, cut them at a plane, hollow, smooth, repair and bridge them, give them even or fewer triangles, or click a flaw to replace it with a smooth patch. Textures raise or sink bumps, hexagons, a knurl or a picture, and their bumps can grow from one end to the other. They stay in the history and can be changed later. A sketch can take the section of a mesh as lines and arcs. Uses the Manifold library.
 - **Real round faces from meshes**: Convert to Solid and mesh imports turn the facets of holes, shafts, cones, balls, rings and rounded edges back into exact round faces with their exact size. Scans and other free shapes keep their facets.
 - **Forms from sketches, and more ways to shape them**: Form extrudes, revolves and sweeps a sketch, or joins several with a loft, as a smooth form whose corners stay sharp. Edit Form divides chosen faces, slides, flattens and straightens, pulls a form to a face, and matches its open edges to another body without a kink. Parts can be frozen, and both halves can be kept alike in every change.
 - **Forms can be joined and closed**: Edit Form bridges two openings or two faces with an arch, fills holes, welds open edges together and merges edges or faces to a point.

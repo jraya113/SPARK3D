@@ -342,6 +342,13 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kGap, param::kSmallest, param::kHoleSize, param::kMergeFaces};
         return kNames;
     }
+    case FeatureType::MeshEdit: {
+        static const Names kNames{param::kKind, param::kPlane, param::kOffset, param::kFlipped, param::kClosed, param::kThickness,
+                                  param::kOutside, param::kDetail, param::kPasses, param::kKeepEdges, param::kLength,
+                                  param::kCount, param::kRadius, param::kKeepTools, param::kPattern, param::kWidth, param::kHeight,
+                                  param::kAngleDeg, param::kDepth, param::kSpacing, param::kShare, param::kShare2};
+        return kNames;
+    }
     case FeatureType::BoundaryPatch: {
         static const Names kNames{param::kTangent};
         return kNames;
@@ -641,6 +648,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::TrimSurface:
     case FeatureType::RibSketch:
     case FeatureType::CombineBodies:
+    case FeatureType::MeshEdit:
     case FeatureType::MoveBody:
     case FeatureType::ScaleBody:
     case FeatureType::PatternSketch:

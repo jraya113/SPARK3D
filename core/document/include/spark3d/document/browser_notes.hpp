@@ -49,6 +49,7 @@ CommandResult StoreBrowserNotes(ICommandSession& session, const BrowserNotes& no
 [[nodiscard]] bool IsAnySketch(FeatureType type);
 /// The icon of a 3D sketch, which depends on where its curves come from.
 [[nodiscard]] const char* IconOfSpaceSketch(const FeatureNode& sketch);
+[[nodiscard]] const char* IconOfMeshEdit(const FeatureNode& edit);
 [[nodiscard]] bool IsSketchUsed(const std::vector<FeatureNode>& features, std::string_view sketch);
 /// A sketch hides once a feature uses it, unless it is shared or someone chose otherwise.
 [[nodiscard]] bool IsSketchShown(const BrowserNotes& notes, const std::vector<FeatureNode>& features, std::string_view sketch);

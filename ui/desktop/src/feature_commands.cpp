@@ -206,6 +206,24 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
         CreateFeature(FeatureType::Sketch3D, name, {{document::param::kKind, static_cast<double>(source)}});
         return true;
     }
+    using document::MeshOperation;
+    static const std::map<std::string, std::pair<MeshOperation, const char*>> kMeshCommands{
+        {"mesh.combine", {MeshOperation::Combine, "Combine Meshes"}},
+        {"mesh.cut", {MeshOperation::Cut, "Cut Mesh"}},
+        {"mesh.shell", {MeshOperation::Shell, "Shell Mesh"}},
+        {"mesh.smooth", {MeshOperation::Smooth, "Smooth Mesh"}},
+        {"mesh.remesh", {MeshOperation::Remesh, "Remesh"}},
+        {"mesh.reduce", {MeshOperation::Reduce, "Reduce Mesh"}},
+        {"mesh.repair", {MeshOperation::Repair, "Repair Mesh"}},
+        {"mesh.fill", {MeshOperation::EraseAndFill, "Erase and Fill"}},
+        {"mesh.bridge", {MeshOperation::Bridge, "Bridge Openings"}},
+        {"mesh.texture", {MeshOperation::Texture, "Mesh Texture"}},
+        {"mesh.from_solid", {MeshOperation::FromSolid, "Convert to Mesh"}},
+    };
+    if (const auto change = kMeshCommands.find(id); change != kMeshCommands.end()) {
+        CreateFeature(FeatureType::MeshEdit, change->second.second, {{document::param::kKind, static_cast<double>(change->second.first)}});
+        return true;
+    }
     const auto command = FeatureCommands().find(id);
     if (command == FeatureCommands().end()) {
         return false;
