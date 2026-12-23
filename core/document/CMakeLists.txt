@@ -15,6 +15,7 @@ add_library(spark3d_document STATIC
     src/animation_json.hpp
     src/assembly_model.cpp
     src/joint_origin.cpp
+    src/constraint_items.cpp
     src/base64.cpp
     src/base64.hpp
     src/bill_of_materials.cpp

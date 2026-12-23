@@ -653,6 +653,7 @@ QString TabletBridge::SelectionKindString() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None: break;
     }
     return QStringLiteral("none");
@@ -681,6 +682,7 @@ QString TabletBridge::SelectionLabel() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None: break;
     }
     return {};
@@ -796,6 +798,7 @@ QVariantList TabletBridge::Actions() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None:
         break;
     }

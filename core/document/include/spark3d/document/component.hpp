@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/datums.hpp"
 #include "spark3d/document/document_types.hpp"
 
 #include <filesystem>
@@ -46,6 +47,14 @@ struct ComponentPart {
         kernel::Plane3 frame{};
     };
 
+    /// A work plane, axis or point that the file has. Constraints can hold on to them.
+    struct WorkFeature {
+        std::string id;
+        std::string name;
+        DatumKind kind = DatumKind::Plane;
+        kernel::Plane3 place{}; // An axis runs along the normal
+    };
+
     std::string file; // As in FeatureNode::componentFile
     std::vector<Origin> jointOrigins{};
     std::string name; // The file name without its extension
@@ -71,6 +80,7 @@ struct ComponentPart {
     std::vector<Sketch> sketches;
     std::map<std::string, double> parameters;
     std::vector<std::shared_ptr<const ComponentPart>> sources; // Files that this one derives something from
+    std::vector<WorkFeature> workFeatures{};
 };
 
 /// True when an assembly can place this part. It may still be empty.

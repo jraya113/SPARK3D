@@ -92,6 +92,11 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
             part.sources.push_back(f.component);
         }
     }
+    for (const auto& datum : ListDatums(session)) {
+        if (!datum.id.starts_with("origin/")) {
+            part.workFeatures.push_back({datum.id, datum.name, datum.kind, datum.place});
+        }
+    }
     for (const auto& p : session.ListGlobalParameters()) {
         part.parameters[p.name] = p.value;
     }

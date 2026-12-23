@@ -6,7 +6,9 @@
 
 #include <QMenu>
 #include <QMouseEvent>
+#include <QTreeWidget>
 
+#include <cmath>
 #include <memory>
 
 namespace {
@@ -191,6 +193,109 @@ TEST_F(DesktopPartToolsTest, AFreePartStaysWhereItIsTurned) {
     EXPECT_NEAR(turned.xDir.y, 1.0, 0.05);
     QTest::keyClick(view.get(), Qt::Key_Escape);
     EXPECT_FALSE(ring->isVisible());
+}
+
+/// Assemble, and a click near the middle of the top of each block
+TEST_F(DesktopPartToolsTest, AssembleHoldsTwoPartsWithTwoClicks) {
+    PlaceHeldPair();
+    ASSERT_TRUE(session.RemoveFeature(session.ListFeatures().back().id).ok);
+    workspace.RefreshFromDocument();
+    view->SyncDocument(session);
+    const QPoint one = Find("body_1") + QPoint(15, 15);
+    const QPoint two = Find("body_2") + QPoint(15, 15);
+    Click(QStringLiteral("assembleButton"));
+    auto* box = workspace.findChild<QWidget*>(QStringLiteral("assembleBox"));
+    ASSERT_NE(box, nullptr);
+    EXPECT_FALSE(box->isVisible());
+    Tap(two);
+    Tap(one);
+    EXPECT_TRUE(box->isVisible());
+    ASSERT_EQ(session.ListFeatures().size(), 3U) << status;
+    EXPECT_EQ(session.ListFeatures().back().name, "Flush1");
+    EXPECT_NEAR(session.ListBodies()[1].bounds.max.z, 10.0, 1e-3);
+
+    box->findChild<QDoubleSpinBox*>(QStringLiteral("assembleOffset"))->setValue(5.0);
+    ASSERT_EQ(session.ListFeatures().size(), 3U) << status; // It is changed, not added again.
+    EXPECT_NEAR(std::abs(session.ListBodies()[1].bounds.max.z - 10.0), 5.0, 1e-3);
+
+    auto* type = box->findChild<QComboBox*>(QStringLiteral("assembleType"));
+    type->setCurrentIndex(type->findData(static_cast<int>(spark3d::document::ConstraintKind::Mate)));
+    emit type->activated(type->currentIndex());
+    ASSERT_EQ(session.ListFeatures().size(), 3U) << status;
+    EXPECT_EQ(session.ListFeatures().back().name, "Mate1");
+
+    QTest::keyClick(view.get(), Qt::Key_Escape); // Takes the open pair back.
+    EXPECT_EQ(session.ListFeatures().size(), 2U);
+    EXPECT_FALSE(box->isVisible());
+
+    Click(QStringLiteral("assembleButton"));
+    Tap(Find("body_2") + QPoint(15, 15));
+    Tap(Find("body_1") + QPoint(15, 15));
+    QTest::keyClick(view.get(), Qt::Key_Return); // Keeps it.
+    EXPECT_EQ(session.ListFeatures().size(), 3U) << status;
+    EXPECT_FALSE(box->isVisible());
+}
+
+TEST_F(DesktopPartToolsTest, AJointTakesTheCornerNearestToTheClick) {
+    PlaceHeldPair();
+    const QPoint corner = Find("body_1") + QPoint(8, 8); // Of the top left
+    ClickAndUse(QStringLiteral("jointButton"), [&](QDialog& panel) {
+        panel.findChild<QToolButton*>(QStringLiteral("first"))->click();
+        Move(view.get(), corner);
+        QTest::qWait(150);
+        auto* mark = workspace.findChild<QWidget*>(QStringLiteral("snapMark"));
+        ASSERT_NE(mark, nullptr);
+        EXPECT_TRUE(mark->isVisible());
+        Tap(corner);
+        const auto* pick = panel.findChild<QToolButton*>(QStringLiteral("first"));
+        EXPECT_TRUE(pick->text().contains(QStringLiteral("Corner"))) << pick->text().toStdString();
+        Move(view.get(), QPoint(2, 2));
+        QTest::qWait(150);
+        EXPECT_FALSE(mark->isVisible());
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopPartToolsTest, SymmetryTakesAPlaneOfTheBrowser) {
+    PlaceHeldPair();
+    ASSERT_TRUE(session.RemoveFeature(session.ListFeatures().back().id).ok);
+    workspace.RefreshFromDocument();
+    view->SyncDocument(session);
+    const auto side = [&](const std::string& body, double x) {
+        for (const auto& face : session.ListFaces(body)) {
+            if (face.info.normal.x * x > 0.99) {
+                return face.id;
+            }
+        }
+        return std::string();
+    };
+    auto* tree = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"));
+    ASSERT_NE(tree, nullptr);
+    const auto row = [&](const QString& name, int which) {
+        const auto found = tree->findItems(name, Qt::MatchExactly | Qt::MatchRecursive);
+        return found.size() > which ? found[which] : nullptr;
+    };
+    ClickAndUse(QStringLiteral("constrainButton"), [&](QDialog& panel) {
+        auto* type = panel.findChild<QComboBox*>(QStringLiteral("type"));
+        auto* middle = panel.findChild<QToolButton*>(QStringLiteral("middle"));
+        ASSERT_NE(middle, nullptr);
+        EXPECT_TRUE(middle->isHidden());
+        type->setCurrentIndex(type->findData(static_cast<int>(spark3d::document::ConstraintKind::Symmetry)));
+        EXPECT_FALSE(middle->isHidden());
+        panel.findChild<QToolButton*>(QStringLiteral("first"))->click();
+        Select(side("body_1", 1.0));
+        panel.findChild<QToolButton*>(QStringLiteral("second"))->click();
+        Select(side("body_2", -1.0));
+        middle->click();
+        ASSERT_NE(row(QStringLiteral("YZ Plane"), 0), nullptr);
+        emit tree->itemClicked(row(QStringLiteral("YZ Plane"), 0), 0);
+        EXPECT_TRUE(middle->text().contains(QStringLiteral("YZ Plane"))) << middle->text().toStdString();
+        Accept(panel);
+    });
+    EXPECT_EQ(Error(), "");
+    ASSERT_EQ(session.ListFeatures().size(), 3U);
+    // The right side of the first block is at x = 40, so the left side of the second one is at -40.
+    EXPECT_NEAR(session.ListBodies()[1].bounds.min.x, -40.0, 1e-3);
 }
 
 TEST_F(DesktopPartToolsTest, GridSnapMovesInSteps) {

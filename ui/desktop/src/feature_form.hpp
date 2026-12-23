@@ -229,7 +229,7 @@ private:
         [[nodiscard]] std::string ItemId() const;
     };
     Place PlaceOnPart(const char* name, const QString& label, const QString& request, const std::string& bodyId,
-                      const std::string& itemId);
+                      const std::string& itemId, PickField::Points points);
     /// How joints are linked, or how a part follows a cam or a slot.
     void Motion();
     /// The form that a freeform body starts with.
@@ -237,8 +237,11 @@ private:
     /// Pulls a freeform body into shape.
     void EditForm();
     /// One of the two places that a constraint holds on to.
+    /// With `points`, it also takes planes, axes and points of the origin and work features.
     PickField* Side(const char* name, const QString& label, const QString& request, const std::string& bodyId,
-                    const std::string& itemId);
+                    const std::string& itemId, PickField::Points points = PickField::Points::None);
+    /// The plane of a symmetry.
+    PickField* PickMiddlePlane();
     /// The lower and the upper end of a motion.
     void Limits(const char* limited, const char* min, const char* max, const QString& label, Unit unit,
                 const std::function<bool()>& applies);

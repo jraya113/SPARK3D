@@ -1,5 +1,7 @@
 #include "feature_form.hpp"
 
+#include "spark3d/document/constraint_items.hpp"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QElapsedTimer>
@@ -263,8 +265,8 @@ void FeatureForm::Fill(PickField* field, Kind kind, const std::string& bodyId, c
     for (const auto& id : ids) {
         viewport::SelectionInfo item{kind, kind == Kind::Body ? id : bodyId, kind == Kind::Body ? std::string() : id, -1, id};
         if (kind != Kind::Body) {
-            const auto index = kind == Kind::Face ? workspace_.session_.ResolveFaceIndex(bodyId, id)
-                                                  : workspace_.session_.ResolveEdgeIndex(bodyId, id);
+            const auto index = kind == Kind::Face ? workspace_.session_.ResolveFaceIndex(bodyId, document::WithoutPoint(id))
+                                                  : workspace_.session_.ResolveEdgeIndex(bodyId, document::WithoutPoint(id));
             if (!index) {
                 continue; // The model has changed. The user can pick another one.
             }

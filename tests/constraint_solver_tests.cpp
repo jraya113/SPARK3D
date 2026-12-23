@@ -71,6 +71,14 @@ TEST(ConstraintSolverTest, MatedFacesMeetAndNothingElseMoves) {
     EXPECT_EQ(again.Parts()[1].place.xDir.y, before.xDir.y);
 }
 
+TEST(ConstraintSolverTest, TheFirstOfTwoFreePartsStays) {
+    ConstraintSolver solver({Block({{0, 0, 3}}), Block({{70, 30, 25}})}, {Make(ConstraintKind::Flush, 1, kTop, 0, kTop)});
+    ASSERT_TRUE(solver.Solve()) << solver.ErrorOf(0);
+    ExpectNear(solver.Parts()[0].place.origin, {0, 0, 3}, 0.0);
+    ExpectNear(solver.Parts()[1].place.origin, {70, 30, 3}, 1e-3);
+    ExpectNear(solver.Parts()[1].place.normal, {0, 0, 1}, 1e-7); // It has not turned.
+}
+
 TEST(ConstraintSolverTest, PartsThatFaceTheWrongWayTurnOver) {
     ConstraintSolver solver({Block({}, true), Block({{0, 0, 60}})}, {Make(ConstraintKind::Mate, 0, kTop, 1, kTop)});
     ASSERT_TRUE(solver.Solve()) << solver.ErrorOf(0);
@@ -126,6 +134,37 @@ TEST(ConstraintSolverTest, AnglesAndTangents) {
     ConstraintSolver wrong({Block({}, true), Block(kAside)}, {Make(ConstraintKind::Tangent, 0, kTop, 1, kTop)});
     EXPECT_FALSE(wrong.Solve());
     EXPECT_NE(wrong.ErrorOf(0).find("cylinder"), std::string::npos);
+}
+
+TEST(ConstraintSolverTest, SymmetryMirrorsInAPlane) {
+    const auto symmetric = [](const Datum& first, const Datum& second) {
+        auto c = Make(ConstraintKind::Symmetry, 0, first, 1, second);
+        c.c = 2;
+        c.third = {Form::Plane, {}, {1, 0, 0}, {0, 1, 0}, 0}; // The YZ plane of the assembly
+        return c;
+    };
+    const Datum left{Form::Plane, {0, 15, 5}, {-1, 0, 0}, {0, 1, 0}, 0};
+    const Plane3 beside{{10, 0, 0}, {0, 0, 1}, {1, 0, 0}};
+    {
+        ConstraintSolver solver({Block(beside, true), Block(kAside), {{}, true, {}}}, {symmetric(left, kRight)});
+        ASSERT_TRUE(solver.Solve()) << solver.ErrorOf(0);
+        const auto& place = solver.Parts()[1].place;
+        EXPECT_NEAR(At(place, kRight.point).x, -10.0, 1e-5);
+        EXPECT_NEAR(place.xDir.x, 1.0, 1e-7); // It looks at the plane, as the other one does.
+        EXPECT_EQ(solver.Freedom()[1], 3);
+    }
+    {
+        ConstraintSolver solver({Block(beside, true), Block(kAside), {{}, true, {}}}, {symmetric(kHole, kHole2)});
+        ASSERT_TRUE(solver.Solve()) << solver.ErrorOf(0);
+        ExpectNear({At(solver.Parts()[1].place, kHole2.point).x, 0, 0}, {-20, 0, 0});
+    }
+    { // Two free parts
+        ConstraintSolver solver({Block(beside), Block({{-90, 0, 0}}), {{}, true, {}}}, {symmetric(left, kRight)});
+        ASSERT_TRUE(solver.Solve()) << solver.ErrorOf(0);
+        EXPECT_NEAR(At(solver.Parts()[0].place, left.point).x, -At(solver.Parts()[1].place, kRight.point).x, 1e-5);
+    }
+    ConstraintSolver mixed({Block(beside, true), Block(kAside), {{}, true, {}}}, {symmetric(left, kHole)});
+    EXPECT_FALSE(mixed.Solve());
 }
 
 TEST(ConstraintSolverTest, EachJointLeavesItsOwnMotion) {

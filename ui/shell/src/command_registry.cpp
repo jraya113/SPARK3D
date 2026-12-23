@@ -228,6 +228,7 @@ void CommandRegistry::RegisterDefaults() {
         {"asm.update", "Update Parts", "update-parts", "", false, false, InRibbonOnly},
         {"asm.replace", "Replace Part", "replace-component", "Ctrl+H", false, false, InRibbonOnly},
         {"asm.open_part", "Open Part", "open-part", "", false, false, InRibbonOnly},
+        {"asm.assemble", "Assemble", "assemble", "", false, false, InRibbonOnly},
         {"asm.free_move", "Free Move", "free-move", "V", false, false, InRibbonOnly},
         {"asm.free_rotate", "Free Rotate", "free-rotate", "G", false, false, InRibbonOnly},
         {"asm.grid_snap", "Grid Snap", "grid-snap", "", false, false, InRibbonOnly},

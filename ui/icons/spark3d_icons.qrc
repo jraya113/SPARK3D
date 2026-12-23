@@ -204,6 +204,7 @@
         <file>svg/show-assembly.svg</file>
         <file>svg/derive.svg</file>
         <file>svg/insert-component.svg</file>
+        <file>svg/assemble.svg</file>
         <file>svg/grid-snap.svg</file>
         <file>svg/free-rotate.svg</file>
         <file>svg/free-move.svg</file>

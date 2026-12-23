@@ -2,6 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "app_options.hpp"
+#include "assemble_tool.hpp"
 #include "move_tool.hpp"
 #include "parameter_dialog.hpp"
 #include "place_tool.hpp"
@@ -44,16 +45,18 @@ void DesktopWorkspace::BuildPartTools() {
          [this](const MoveTool::Motions& motions, bool done) { ShowLoose(motions, done); }, [this]() { return loose_; }},
         this);
     connect(moveTool_, &MoveTool::Message, this, &DesktopWorkspace::StatusMessage);
+    BuildAssembleTool();
 }
 
 bool DesktopWorkspace::IsToolRunning() const {
-    return sectionTool_->IsRunning() || placeTool_->IsRunning() || moveTool_->IsRunning();
+    return sectionTool_->IsRunning() || placeTool_->IsRunning() || moveTool_->IsRunning() || assembleTool_->IsRunning();
 }
 
 void DesktopWorkspace::FinishTools() {
     sectionTool_->Finish();
     placeTool_->Finish();
     moveTool_->Finish();
+    assembleTool_->Finish();
 }
 
 void DesktopWorkspace::HangOnPointer(const FeatureNode& component) {

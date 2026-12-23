@@ -142,7 +142,12 @@ add_library(spark3d_ui_desktop STATIC
     src/customize_window.hpp
     src/options_commands.cpp
     src/move_tool.cpp
+    src/assemble_tool.cpp
+    src/joint_points.cpp
     src/move_tool.hpp
+    src/numbered_name.hpp
+    src/assemble_tool.hpp
+    src/constraint_names.hpp
     src/part_tools.cpp
     src/place_tool.cpp
     src/place_tool.hpp

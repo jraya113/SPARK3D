@@ -108,6 +108,7 @@ struct ViewportWidget::Impl {
     int annotation = 0; // That the mouse holds
     std::optional<kernel::Vec3> annotationFrom;
     bool annotationsPickable = true;
+    bool datumsPickable = false; // Also when annotations are not
     bool annotationMoved = false;
     std::optional<kernel::Plane3> sectionPlane; // Of the handle
     kernel::Plane3 sectionFrom{};               // Where it was when the mouse was pressed
@@ -189,7 +190,7 @@ ViewportWidget::ViewportWidget(QWidget* parent)
         const std::string handle = impl_->scene->Handles().Pick(at.x(), at.y());
         const bool arrow = impl_->scene->Handles().SetHover(handle);
         const SelectionInfo item = handle.empty() ? impl_->scene->Pick(at.x(), at.y()) : SelectionInfo{};
-        const std::string datum = impl_->annotationsPickable && handle.empty() ? impl_->scene->PickDatum(at.x(), at.y(), item) : std::string();
+        const std::string datum = (impl_->annotationsPickable || impl_->datumsPickable) && handle.empty() ? impl_->scene->PickDatum(at.x(), at.y(), item) : std::string();
         const bool other = impl_->scene->SetDatumHover(datum);
         if (impl_->scene->SetHover(datum.empty() ? item : SelectionInfo{}) || other || arrow) {
             RefreshView();
@@ -276,6 +277,11 @@ void ViewportWidget::MoveHanging(const kernel::Plane3& place) {
 kernel::Vec3 ViewportWidget::PointAtDepthOf(const QPointF& at, const kernel::Vec3& depth) const {
     const QPointF pixel = ToFramebuffer(at);
     return impl_->scene->PointAtDepthOf(pixel.x(), pixel.y(), depth);
+}
+
+std::optional<QPointF> ViewportWidget::PixelOf(const kernel::Vec3& point) const {
+    const auto at = ProjectToScreen(CaptureCameraState(), width(), height(), point);
+    return at ? std::optional(QPointF(at->x, at->y)) : std::nullopt;
 }
 
 void ViewportWidget::SetBodyShifts(const std::vector<BodyShift>& shifts) {
@@ -437,7 +443,7 @@ bool ViewportWidget::HasPainting() const noexcept {
 
 SelectionInfo ViewportWidget::PickAtPixel(int x, int y) {
     const SelectionInfo result = ItemAt(x, y, impl_->scene->CurrentSelectionFilter());
-    if (impl_->mouseStyle == MouseStyle::Cad && impl_->annotationsPickable) {
+    if (impl_->mouseStyle == MouseStyle::Cad && (impl_->annotationsPickable || impl_->datumsPickable)) {
         const QPointF at = ToFramebuffer({static_cast<double>(x), static_cast<double>(y)});
         if (const std::string datum = impl_->scene->PickDatum(at.x(), at.y(), result); !datum.empty()) {
             SelectDatum(datum);
@@ -973,6 +979,10 @@ SelectionFilter ViewportWidget::CurrentSelectionFilter() const noexcept {
 
 void ViewportWidget::SetAnnotationsPickable(bool on) {
     impl_->annotationsPickable = on;
+}
+
+void ViewportWidget::SetDatumsPickable(bool on) {
+    impl_->datumsPickable = on;
 }
 
 void ViewportWidget::SetClicksAdd(bool on, bool anything) {

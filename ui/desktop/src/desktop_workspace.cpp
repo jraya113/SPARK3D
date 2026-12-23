@@ -1,9 +1,13 @@
-#include "section_tool.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "assemble_tool.hpp"
+#include "move_tool.hpp"
+#include "numbered_name.hpp"
 #include "parameter_dialog.hpp"
+#include "place_tool.hpp"
 #include "render_settings.hpp"
 #include "ribbon_builder.hpp"
+#include "section_tool.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -12,8 +16,6 @@
 #include "theme.hpp"
 #ifdef SPARK3D_HAS_PDM
 #include "pdm_page.hpp"
-#include "move_tool.hpp"
-#include "place_tool.hpp"
 #endif
 
 #include <QApplication>
@@ -36,20 +38,6 @@ namespace spark3d::ui::desktop {
 namespace {
 
 constexpr int kErrorSeconds = 8;
-
-/// "Extrude" becomes "Extrude1", or the next free number.
-std::string NumberedName(const std::string& name, const std::vector<document::FeatureNode>& features) {
-    if (name.empty()) {
-        return name;
-    }
-    int highest = 0;
-    for (const auto& f : features) {
-        if (f.name.starts_with(name)) {
-            highest = std::max(highest, QString::fromStdString(f.name.substr(name.size())).toInt());
-        }
-    }
-    return name + std::to_string(highest + 1);
-}
 
 } // namespace
 

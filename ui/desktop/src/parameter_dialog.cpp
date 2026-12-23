@@ -88,6 +88,15 @@ QString Describe(const PickField& field, const QWidget* panel) {
     if (const int areas = count(SelectionKind::Area); areas > 0) {
         return areas == 1 ? ParameterDialog::tr("1 profile") : tr("%1 profiles", areas);
     }
+    if (count(SelectionKind::Datum) > 0) {
+        return QString::fromStdString(field.items.back().label);
+    }
+    if (const std::string& id = field.FirstId(); field.items.size() == 1 && id.find('#') != std::string::npos) {
+        return (id.ends_with(":center")   ? ParameterDialog::tr("Center on %1")
+                : id.ends_with(":middle") ? ParameterDialog::tr("Middle of an edge of %1")
+                                          : ParameterDialog::tr("Corner of %1"))
+            .arg(nameOf(field.BodyId()));
+    }
     QStringList parts;
     if (const int bodies = count(SelectionKind::Body); bodies > 0) {
         QStringList names;

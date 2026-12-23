@@ -2026,12 +2026,31 @@ To put a washer under a bolt, place the washer on the hole first, then place the
 
 To change the size, length or place, double-click the part in the browser.
 
+#### Assemble {#assembleButton asm.assemble assembleFlip assembleApply assembleOk assembleCancel icon=assemble}
+
+Holds two parts together with two clicks. SPARK3D picks the constraint that fits, and a small box beside the pointer changes it.
+
+1. Click **Assemble**, then a face, an edge or a corner of a part.
+2. Click the place on the other part. The parts move together at once.
+3. If you need something else, choose another constraint or joint in the box, type a distance or an angle, or turn it round with **Flip**.
+4. Click the next two places, or press Enter to end.
+
+| You click | SPARK3D chooses |
+| --- | --- |
+| Two round edges | Insert |
+| Two flat faces that look the same way | Flush |
+| Two other flat faces | Mate |
+| A flat and a round face | Tangent |
+| Two round faces, straight edges or corners | Mate |
+
+Esc takes back the pair that is still open, and ends. [Undo](#undoButton) takes back the pairs before it, one by one.
+
 #### Constrain {#constrainButton asm.align icon=constrain}
 
 Holds two parts together at their faces, axes or edges, and keeps them so when the parts change.
 
 1. Choose the type.
-2. Click a face or an edge of one part, then of the other. A round face or a round edge stands for its axis.
+2. Click a face or an edge of one part, then of the other. A round face or a round edge stands for its axis. Near a corner, the middle of an edge or the center of a round edge, a green dot appears: click there to hold that point.
 3. Type a distance or an angle if you need one, and choose **OK**.
 
 | Type | What it does |
@@ -2041,6 +2060,10 @@ Holds two parts together at their faces, axes or edges, and keeps them so when t
 | Angle | Keeps an angle between two faces or axes |
 | Tangent | Makes a round face touch another face |
 | Insert | Puts a round edge onto another one, such as a bolt in its hole |
+| Symmetry | Keeps two parts at the same distance from a plane in the middle, one on each side |
+| Transitional | Keeps a round or flat face on the side faces of another part, as a pin that runs along an outline |
+
+You can also use the planes, axes and center of a part, its work features, and those of the assembly. Click them in the browser while the panel asks for a place. Those of a part are in the **Origin** folder below it.
 
 The part that is not grounded moves. Each constraint is a step in the browser: double-click it to change it, or delete it to let go. Point at a part in the browser to see in how many ways it can still move. When a new constraint contradicts the others, SPARK3D says so and leaves it out.
 
@@ -2050,7 +2073,7 @@ In a document without placed parts, Constrain moves one body once. Choose the fa
 
 Connects two parts so that they can still move, such as a hinge or a slide.
 
-Pick a face or an edge of each part, as for [Constrain](#constrainButton).
+Pick a face or an edge of each part, as for [Constrain](#constrainButton). While you point at one, a green dot shows the corner, middle or center where the parts will meet. Move the pointer to choose another one.
 
 | Type | How the parts can move |
 | --- | --- |
