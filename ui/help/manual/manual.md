@@ -59,8 +59,10 @@ These came with v0.8.0-review.7, after v0.8.0-review.6:
 - **Parts:** [Split Face](#splitFaceButton) divides faces, [patterns](#pattern) can leave out single copies, and there are more kinds of [work planes, axes and points](#work-features). [Derive](#deriveButton) takes over bodies, sketches and parameters of another document.
 - **Sketches:** [Auto Dimension](#sketch.auto_dimension) adds the sizes that are missing, [Stretch](#sketch.stretch) moves a part of a sketch, and [Insert Points](#sketch.insert_points) reads points from a spreadsheet.
 - **3D view:** there are eleven [visual styles](#visualStyleButton), a [ground](#groundPlaneButton) with [shadows](#shadowsButton), and [sections](#sectionButton) of a half, a quarter or three quarters. You can [hide](#hideBodyButton) and [isolate](#isolateButton) bodies, and give each part [a color of its own](#partColorsButton).
+- **Selecting:** drag a [window](#select) around items, click corner points and sketches, and pick hidden items with [Select Other](#selectOtherButton). [Select More](#selectMoreButton) adds what belongs together. A double-click on a face opens its feature.
+- **Measuring:** [Measure](#measureButton) keeps a running total, and a right-click on a length or an angle in a panel takes the value from the model.
 - **Assemblies:** make parts [in place](#createPartButton) and [change them there](#editInPlaceButton), choose the version of a part, and use [joint origins](#jointOriginButton), [rigid groups](#rigidGroupButton) and [contact](#contactSetButton). [Fastener Stacks](#fastenerStackButton) checks the length of screws.
-- **Drawings:** a [new drawing](#newDrawingAction) asks for the paper, and [Base View](#baseViewsButton) places the views with the mouse. The sheet is cream and follows [ASME Y14.5 or ISO](#sheetSetupButton). There are [automatic dimensions](#autoDimensionButton), shaded and [unfolded](#flatViewButton) views, and more tables and symbols.
+- **Drawings:** a [new drawing](#newDrawingAction) asks for the paper, and [Base View](#baseViewsButton) places the views with the mouse. The sheet is cream. New drawings follow [ASME Y14.5](#sheetSetupButton), and ISO is a choice. [Export DWG](#exportDrawingDwgButton) saves a sheet for AutoCAD. There are [automatic dimensions](#autoDimensionButton), shaded and [unfolded](#flatViewButton) views, and more tables and symbols.
 - **Presentations:** [Save as Presentation](#savePresentationButton) keeps views of a model in a file of its own. Drawings can show [exploded views](#baseViewsButton).
 
 ## The window {#window}
@@ -69,7 +71,7 @@ These came with v0.8.0-review.7, after v0.8.0-review.6:
 
 | Area | What it is for |
 | --- | --- |
-| Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, the material and the appearance |
+| Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, [Select More](#selectMoreButton), the material and the appearance |
 | Document name (top center) | The document you are working on. A `*` after the name means unsaved changes |
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
 | Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
@@ -3824,7 +3826,7 @@ A mesh can be shown, measured as a whole, moved, scaled and exported. Drawings l
 | A CAD program that cannot read STEP | **File > Export** | IGES |
 | A web page or presentation | **File > Export** | glTF |
 | A printed drawing | **Drawing** tab, **Export PDF** | PDF |
-| A drawing for another CAD program | **Drawing** tab, **Export DXF** | DXF |
+| A drawing for another CAD program | **Drawing** tab, **Export DXF** or **Export DWG** | DXF, DWG |
 | A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
 | Assembly instructions | **Presentation** tab, **Export HTML** or **Export PDF** | HTML or PDF |
 | A mesh for simulation | **Simulate** tab, **Export Mesh** | INP for CalculiX, MSH for OpenFOAM |
@@ -3876,6 +3878,7 @@ The tools work as in Desktop mode.
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
 - The [PDM tab](#pdm).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
+- [Selecting](#select) with a window, **Select Other** and **Select More**, and measuring into a value of a command panel.
 - **Show in 3D**, **Check Fin Strength** and **Detailed Airflow** in [Rocket Flight](#rocketFlightButton). The rest of it is in the **More** menu of Tablet mode.
 
 On a Windows tablet or a laptop, tap **Desktop** to use them.
@@ -3885,7 +3888,7 @@ On a Windows tablet or a laptop, tap **Desktop** to use them.
 1. Tap **Drawing**, and choose the paper the first time.
 2. Tap **Base View**. Drag the view to its place, and tap beside it for each other view you want. Then tap **OK**.
 3. Tap a group at the left, such as **Dimensions**, choose a tool and tap the sheet. A message says what to tap next.
-4. Tap **Export** at the right for a PDF or DXF file, or **Done** to go back to the model.
+4. Tap **Export** at the right for a PDF, DXF or DWG file, or **Done** to go back to the model.
 
 Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it, or tap it and choose **Edit** or **Delete** at the bottom.
 
