@@ -140,7 +140,11 @@ void DesktopWorkspace::BuildPartTab() {
                small({CommandItem("sculptButton", tr("Sculpt"), "model.sculpt",
                                   tr("Fills the space between surfaces, or cuts with them")),
                       CommandItem("unwrapButton", tr("Unwrap"), "model.unwrap",
-                                  tr("Flattens curved faces into a flat surface"))})}}}),
+                                  tr("Flattens curved faces into a flat surface"))}),
+               small({CommandItem("blendSurfaceButton", tr("Blend"), "surface.blend",
+                                  tr("Joins two edges with a smooth surface")),
+                      CommandItem("matchSurfaceButton", tr("Match"), "surface.match",
+                                  tr("Bends a surface so that it meets another one smoothly"))})}}}),
         tr("3D Model"));
 }
 

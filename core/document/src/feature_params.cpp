@@ -312,6 +312,15 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kFlipped, param::kOtherSide};
         return kNames;
     }
+    case FeatureType::BlendSurface: {
+        static const Names kNames{param::kSmoothness, param::kSmoothness2, param::kTension, param::kTension2,
+                                  param::kOtherSide, param::kOtherSide2};
+        return kNames;
+    }
+    case FeatureType::MatchSurface: {
+        static const Names kNames{param::kSmoothness, param::kReachPercent, param::kNearest, param::kOtherSide};
+        return kNames;
+    }
     case FeatureType::BoundaryPatch: {
         static const Names kNames{param::kTangent};
         return kNames;
@@ -623,6 +632,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalCut:
     case FeatureType::ExtendEdges:
     case FeatureType::ReplaceFace:
+    case FeatureType::MatchSurface:
     case FeatureType::SplitFace:
     case FeatureType::AlignBody:
     case FeatureType::Boss:
@@ -649,6 +659,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Finish:
         return BodyEffect::None;
     case FeatureType::Fastener:
+    case FeatureType::BlendSurface:
     case FeatureType::BoundaryPatch:
     case FeatureType::ExtendSurface:
     case FeatureType::StitchSurfaces:

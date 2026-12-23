@@ -4,6 +4,7 @@
 #include "space_sketch_features.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/kernel/space_curves.hpp"
+#include "spark3d/kernel/surface_blend.hpp"
 #include "spark3d/kernel/surface_features.hpp"
 
 #include <algorithm>
@@ -148,6 +149,44 @@ Outcome Replace(const FeatureNode& f, const FeatureContext& context) {
     });
 }
 
+kernel::Smoothness SmoothnessOf(const FeatureNode& f, const char* name) {
+    return static_cast<kernel::Smoothness>(std::clamp(GetInt(f, name, static_cast<int>(kernel::Smoothness::Curvature)), 0, 3));
+}
+
+/// Runs `action(shape, indices)` for the edges on the second body.
+template <typename Action>
+Outcome WithToolEdges(const FeatureNode& f, const FeatureContext& context, const char* missing, const Action& action) {
+    const BodyView body = context.findBody(f.toolBodyId);
+    if (f.toolEdgeIds.empty() || f.toolBodyId.empty()) {
+        return Fail(missing);
+    }
+    if (!body.shape || !body.edges) {
+        return Fail(BodyMissing(f.toolBodyId));
+    }
+    const auto edges = IndicesOf(*body.edges, f.toolEdgeIds, "Edge");
+    return edges ? action(*body.shape, edges.value) : Fail(edges.error);
+}
+
+Outcome Blend(const FeatureNode& f, const FeatureContext& context) {
+    return WithToolEdges(f, context, "Select the edges on the other side", [&](const Shape& other, const std::vector<int>& others) {
+        return OnEdges(f, context, [&](const Shape& body, const std::vector<int>& edges) {
+            return kernel::BlendEdges(
+                {body, edges, SmoothnessOf(f, param::kSmoothness), Get(f, param::kTension, 1.0), IsOn(f, param::kOtherSide)},
+                {other, others, SmoothnessOf(f, param::kSmoothness2), Get(f, param::kTension2, 1.0), IsOn(f, param::kOtherSide2)});
+        });
+    });
+}
+
+Outcome Match(const FeatureNode& f, const FeatureContext& context) {
+    return WithToolEdges(f, context, "Select the edge to match", [&](const Shape& other, const std::vector<int>& others) {
+        return OnEdges(f, context, [&](const Shape& body, const std::vector<int>& edges) {
+            return kernel::MatchEdge(body, edges.front(), other, others.front(),
+                                     {SmoothnessOf(f, param::kSmoothness), Get(f, param::kReachPercent, 100.0) / 100.0,
+                                      IsOn(f, param::kNearest), IsOn(f, param::kOtherSide)});
+        });
+    });
+}
+
 } // namespace
 
 kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const FeatureContext& context) {
@@ -178,6 +217,8 @@ kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const Featu
     case FeatureType::RuledSurface: return Ruled(f, context);
     case FeatureType::TrimSurface: return Trim(f, context);
     case FeatureType::ReplaceFace: return Replace(f, context);
+    case FeatureType::BlendSurface: return Blend(f, context);
+    case FeatureType::MatchSurface: return Match(f, context);
     default: return Fail("Not a surface operation");
     }
 }

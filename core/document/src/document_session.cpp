@@ -1681,6 +1681,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         return std::any_of(f.targetFaceIds.begin(), f.targetFaceIds.end(), isOnHisBody) ||
                isHis(f.referenceFeatureId) || isHis(f.toolFaceId) || isHis(f.targetFaceId) ||
                anyIsHis(f.referenceFeatureIds) || anyIsHis(f.targetEdgeIds) || anyIsHis(f.targetFaceIds) ||
+               anyIsHis(f.toolEdgeIds) ||
                isHisBody(f.targetBodyId) || isHisBody(f.toolBodyId) ||
                std::any_of(f.toolBodyIds.begin(), f.toolBodyIds.end(), isHisBody);
     }
@@ -2314,6 +2315,7 @@ CommandResult DocumentSession::ReplaceFeature(
             rename(f.toolFaceId);
             std::for_each(f.targetFaceIds.begin(), f.targetFaceIds.end(), rename);
             std::for_each(f.targetEdgeIds.begin(), f.targetEdgeIds.end(), rename);
+            std::for_each(f.toolEdgeIds.begin(), f.toolEdgeIds.end(), rename);
             if (f.sketch) {
                 SketchData sketch = *f.sketch;
                 for (auto& curve : sketch.curves) {

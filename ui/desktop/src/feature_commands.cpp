@@ -69,6 +69,8 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.offset", {FeatureType::OffsetSurface, "Offset Surface"}},
         {"surface.ruled", {FeatureType::RuledSurface, "Ruled Surface"}},
         {"surface.replace_face", {FeatureType::ReplaceFace, "Replace Face"}},
+        {"surface.blend", {FeatureType::BlendSurface, "Blend Surface"}},
+        {"surface.match", {FeatureType::MatchSurface, "Match Surface"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
         {"design.shaft", {FeatureType::Shaft, "Shaft"}},
         {"design.spring", {FeatureType::Spring, "Spring"}},
@@ -143,6 +145,7 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::EjectorPins:
     case FeatureType::MoldBase:
     case FeatureType::BoundaryPatch:
+    case FeatureType::BlendSurface:
     case FeatureType::StitchSurfaces:
     case FeatureType::ThickenFace:
     case FeatureType::OffsetSurface:

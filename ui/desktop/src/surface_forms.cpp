@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 namespace spark3d::ui::desktop {
 
@@ -200,6 +201,69 @@ void FeatureForm::ReplaceFaces() {
     if (const auto surfaces = SurfaceBodies(); surface->items.empty() && surfaces.size() == 1) {
         Fill(surface, Kind::Body, {}, surfaces);
     }
+}
+
+QComboBox* FeatureForm::SmoothnessInput(const char* param, const char* name, const QString& label) {
+    auto* choice = Choice(param, name, label,
+                          {Tr("Touching (G0)"), Tr("Tangent (G1)"), Tr("Same curvature (G2)"), Tr("Flowing (G3)")}, 2);
+    choice->setToolTip(Tr("How smoothly it goes on from the face at the edge"));
+    return choice;
+}
+
+void FeatureForm::FillTwoEdges(PickField* first, PickField* second) {
+    const auto isEdge = [](const auto& item) { return item.kind == Kind::Edge; };
+    if (IsNew() && offeredItems_.size() == 2 && std::ranges::all_of(offeredItems_, isEdge)) {
+        const auto items = offeredItems_;
+        panel_.SetItems(first, {items[0]});
+        panel_.SetItems(second, {items[1]});
+    }
+}
+
+void FeatureForm::Blend() {
+    auto* first = Pick("edges", Tr("First edges:"), Tr("Select edges that follow on each other"), {Kind::Edge}, true);
+    Fill(first, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
+    auto* smoothness = SmoothnessInput(param::kSmoothness, "smoothness", Tr("First side:"));
+    auto* tension = Number(param::kTension, "tension", Tr("First tension:"), Unit::Ratio, 1.0, 0.05, 5.0);
+    auto* other = Check(param::kOtherSide, "otherFace", Tr("From the other face at the first edges"));
+    auto* second = Pick("secondEdges", Tr("Second edges:"), Tr("Select the edges on the other side"), {Kind::Edge}, true);
+    Fill(second, Kind::Edge, start_.toolBodyId, start_.toolEdgeIds);
+    auto* smoothness2 = SmoothnessInput(param::kSmoothness2, "smoothness2", Tr("Second side:"));
+    auto* tension2 = Number(param::kTension2, "tension2", Tr("Second tension:"), Unit::Ratio, 1.0, 0.05, 5.0);
+    auto* other2 = Check(param::kOtherSide2, "otherFace2", Tr("From the other face at the second edges"));
+    FillTwoEdges(first, second);
+    OnChange([=, this]() {
+        for (const auto& [choice, pull, face] : {std::tuple{smoothness, tension, other}, std::tuple{smoothness2, tension2, other2}}) {
+            panel_.SetShown(pull, choice->currentIndex() > 0);
+            panel_.SetShown(face, choice->currentIndex() > 0);
+        }
+    });
+    OnRead([first, second](FeatureNode& f) {
+        f.targetBodyId = first->BodyId();
+        f.targetEdgeIds = first->Ids(Kind::Edge);
+        f.toolBodyId = second->BodyId();
+        f.toolEdgeIds = second->Ids(Kind::Edge);
+    });
+}
+
+void FeatureForm::Match() {
+    auto* own = Pick("edges", Tr("Edge to move:"), Tr("Select an open edge of the surface that may change"), {Kind::Edge});
+    Fill(own, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
+    auto* goal = Pick("secondEdges", Tr("Match with:"), Tr("Select the edge that it should meet"), {Kind::Edge});
+    Fill(goal, Kind::Edge, start_.toolBodyId, start_.toolEdgeIds);
+    FillTwoEdges(own, goal);
+    auto* smoothness = SmoothnessInput(param::kSmoothness, "smoothness", Tr("Goes on:"));
+    Number(param::kReachPercent, "reach", Tr("Part that changes (%):"), Unit::Ratio, 100.0, 5.0, 100.0)
+        ->setToolTip(Tr("Counted from the edge. 100 lets all of the face bend, and its far edge stays"));
+    Check(param::kNearest, "nearest", Tr("Keep the length of the edge"))
+        ->setToolTip(Tr("Takes the nearest points of the other edge instead of all of it"));
+    auto* other = Check(param::kOtherSide, "otherFace", Tr("From the other face at the edge"));
+    OnChange([=, this]() { panel_.SetShown(other, smoothness->currentIndex() > 0); });
+    OnRead([own, goal](FeatureNode& f) {
+        f.targetBodyId = own->BodyId();
+        f.targetEdgeIds = own->Ids(Kind::Edge);
+        f.toolBodyId = goal->BodyId();
+        f.toolEdgeIds = goal->Ids(Kind::Edge);
+    });
 }
 
 } // namespace spark3d::ui::desktop

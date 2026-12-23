@@ -157,6 +157,8 @@ enum class FeatureType {
     Mark,       // Draws the lines of a sketch on faces, for a laser or a pen
     Finish,     // Says how faces are treated, or all of a body. It changes no shape
     Sketch3D, // Curves in space. The parameter "kind" is a SpaceSource
+    BlendSurface,   // From targetEdgeIds to toolEdgeIds on toolBodyId, which can be the same body
+    MatchSurface,   // Bends the face at the first of targetEdgeIds to the first of toolEdgeIds on toolBodyId
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -239,6 +241,7 @@ struct FeatureNode {
     std::vector<AreaRef> areas;
     std::vector<std::string> targetEdgeIds; // On targetBodyId, but on toolBodyId for a sweep path
     std::vector<std::string> targetFaceIds;
+    std::vector<std::string> toolEdgeIds; // On toolBodyId
     std::string targetFaceId;
     kernel::BooleanOp booleanOp = kernel::BooleanOp::Fuse;
     kernel::Vec3 origin{};

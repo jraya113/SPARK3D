@@ -1475,6 +1475,39 @@ It leaves the edge at a right angle to the face beside it, straight on from that
 
 Moves a flat face of a solid to a surface and gives it that shape. The surface has to reach past the solid on every side.
 
+#### Blend Surface {#blendSurfaceButton surface.blend icon=blend-surface}
+
+Joins two edges, or two rows of edges, with a surface that goes over into the faces beside them.
+
+1. Click the edges on one side. They have to follow on each other.
+2. Click **Second edges** in the panel, and then the edges on the other side. They can be on the same body or on another one.
+3. Choose for each side how the blend goes on from the face there.
+
+| Side | The blend |
+| --- | --- |
+| Touching (G0) | Starts at the edge, in any direction |
+| Tangent (G1) | Leaves without a sharp edge |
+| Same curvature (G2) | Also bends as much as the face, so reflections have no kink |
+| Flowing (G3) | Also changes its bend as the face does |
+
+- **Tension:** how far the blend keeps to the direction of the face. 1 is normal, less turns sooner.
+- **From the other face:** an edge of a solid has two faces. This takes the second one.
+
+Both sides must be open, or both closed. Edges with a corner between them can only be touched. The blend is a body of its own. [Stitch](#stitchButton) joins it with its neighbors.
+
+#### Match Surface {#matchSurfaceButton surface.match icon=match-surface}
+
+Bends a surface so that one of its edges meets an edge of another surface smoothly.
+
+1. Click the open edge that may move.
+2. Click the edge that it should meet.
+3. Choose how smoothly it goes on. The choices are those of [Blend Surface](#blendSurfaceButton).
+
+- **Part that changes:** 100 lets the whole face bend. Less keeps the part away from the edge as it is. The far edge always stays.
+- **Keep the length of the edge:** goes to the nearest points of the other edge. Without it, the edge becomes as long as the other one.
+
+The face must have four sides and may not be trimmed, or it must be a tube. Other faces that are joined to its sides would come apart, so take it off with [Offset Surface](#offsetSurfaceButton) and a distance of 0 first.
+
 #### Loft Surface {#loftSurfaceButton icon=loft-surface}
 
 Makes a surface between two circles, without a solid.
@@ -1937,6 +1970,24 @@ Turn the view and watch the stripes where two faces meet:
 | Run on without a kink | Go over into each other evenly |
 
 More stripes show smaller faults. The body changes back when you close the panel. It is in the **Inspect** tab, on the desktop only.
+
+#### Edge Smoothness {#smoothnessButton icon=edge-smoothness}
+
+Finds gaps and sharp edges between faces, on one body or between several, and colors every edge by how smooth it is.
+
+| Color | The faces |
+| --- | --- |
+| Red | Have a gap between them |
+| Orange | Only touch (G0) |
+| Yellow | Are tangent (G1), but bend differently |
+| Green | Have the same curvature (G2) |
+| Blue | Flow into each other (G3) |
+
+- **Gap from:** open edges that are further apart than this have a gap. Those more than 0.5 mm apart don't belong together and are left out.
+- **Tangent up to:** a smaller angle between the faces counts as smooth.
+- **Leave out edges sharper than:** edges such as those of a box are meant to be sharp. They are only counted.
+
+[Match Surface](#matchSurfaceButton) repairs edges that are not smooth. It is in the **Inspect** tab, on the desktop only.
 
 #### Curvature {#curvatureButton icon=curvature}
 
@@ -4474,7 +4525,7 @@ The tools work as in Desktop mode.
 ### What is only in Desktop mode {#tablet-differences}
 
 - The [Simulate tab](#simulate).
-- The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
+- The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes, edge smoothness and curvature.
 - The [PDM tab](#pdm).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
 - [Selecting](#select) with a window, **Select Other** and **Select More**, and measuring into a value of a command panel.
