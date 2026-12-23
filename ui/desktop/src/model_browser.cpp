@@ -101,6 +101,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Mirror: return QStringLiteral("mirror");
     case FeatureType::CombineBodies: return QStringLiteral("union");
     case FeatureType::SplitBody: return QStringLiteral("split-body");
+    case FeatureType::SplitFace: return QStringLiteral("split-face");
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");
     case FeatureType::Freeform: return QStringLiteral("form");

@@ -35,6 +35,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.offset_face", {FeatureType::PushPullFace, "Move Face"}},
         {"model.combine", {FeatureType::CombineBodies, "Combine"}},
         {"model.split_body", {FeatureType::SplitBody, "Split"}},
+        {"model.split_face", {FeatureType::SplitFace, "Split Face"}},
         {"model.move_body", {FeatureType::MoveBody, "Move Body"}},
         {"model.scale_body", {FeatureType::ScaleBody, "Scale"}},
         {"model.work_plane", {FeatureType::WorkPlane, "Work Plane"}},

@@ -628,6 +628,16 @@ TEST_F(DesktopFeatureTest, CopiesAreLeftOutInThePanel) {
     EXPECT_EQ(session.ListFeatures().back().skippedCopies, std::vector<int>{spark3d::document::PatternCopy(1, 1)});
 }
 
+TEST_F(DesktopFeatureTest, SplitFaceDividesTheSelectedFace) {
+    const auto box = AddBox(40, 40, 20);
+    const double left = session.GetBodyBoundingBox(box).value.min.x;
+    Select(Face(box, up));
+    ClickAndAccept(QStringLiteral("splitFaceButton"), {{"plane", 0}, {"offset", left + 10.0}});
+    ExpectAdded(FeatureType::SplitFace, 2);
+    EXPECT_EQ(session.ListFaces(box).size(), 7u);
+    EXPECT_NEAR(Volume(box), 32000.0, 1.0e-6);
+}
+
 TEST_F(DesktopFeatureTest, BodiesAreCombinedSplitMovedAndScaled) {
     const auto first = AddBox(10, 10, 10);
     const auto second = AddBox(10, 10, 10, {5, 0, 0});

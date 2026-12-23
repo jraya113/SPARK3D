@@ -130,6 +130,7 @@ enum class FeatureType {
     /// A place for joints on a body: on a face or an edge, or halfway to a second one on the same
     /// body, and moved and turned from there. The document keeps `plane` there.
     JointOrigin,
+    SplitFace,  // Divides targetFaceIds at a plane, a flat face or the lines of a sketch
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

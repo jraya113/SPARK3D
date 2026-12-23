@@ -12,6 +12,8 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepAlgoAPI_Section.hxx>
+#include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -58,6 +60,7 @@
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs_Orientation.hxx>
@@ -300,7 +303,43 @@ public:
         return result;
     }
 
+    /// What became of the edges that divided one flat or round face of the original in two.
+    [[nodiscard]] NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> Dividers() const {
+        NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> dividers;
+        if (out_ == nullptr) {
+            return dividers;
+        }
+        ShapeIndexedMap faceMap;
+        TopExp::MapShapes(original_, TopAbs_FACE, faceMap);
+        const Links neighbours = FacesOfEdges(original_);
+        for (std::size_t i = 0; i < neighbours.size(); ++i) {
+            if (neighbours[i].size() == 2 && LieInOneSurface(TopoDS::Face(faceMap.FindKey(neighbours[i][0] + 1)),
+                                                             TopoDS::Face(faceMap.FindKey(neighbours[i][1] + 1)))) {
+                for (const TopoDS_Shape& image : edges_[i]) {
+                    dividers.Add(image);
+                }
+            }
+        }
+        return dividers;
+    }
+
 private:
+    static bool LieInOneSurface(const TopoDS_Face& one, const TopoDS_Face& other) {
+        constexpr double kAngle = 1.0e-9;
+        const BRepAdaptor_Surface a(one);
+        const BRepAdaptor_Surface b(other);
+        if (a.GetType() != b.GetType()) {
+            return false;
+        }
+        if (a.GetType() == GeomAbs_Plane) {
+            return a.Plane().Axis().Direction().IsParallel(b.Plane().Axis().Direction(), kAngle) &&
+                   a.Plane().Distance(b.Plane().Location()) < Precision::Confusion();
+        }
+        return a.GetType() == GeomAbs_Cylinder &&
+               std::abs(a.Cylinder().Radius() - b.Cylinder().Radius()) < Precision::Confusion() &&
+               a.Cylinder().Axis().IsCoaxial(b.Cylinder().Axis(), kAngle, Precision::Confusion());
+    }
+
     using Images = std::vector<ShapeList>;
     using Links = std::vector<std::vector<int>>;
 
@@ -443,10 +482,12 @@ TopoDS_Shape RunBoolean(
     return algo.Shape();
 }
 
-/// Merges coplanar and co-cylindrical neighbours. Keeps `shape` if the merge fails.
+/// Merges coplanar and co-cylindrical neighbours, but not those that were already divided in the
+/// original. Keeps `shape` if the merge fails.
 TopoDS_Shape UnifyFaces(const TopoDS_Shape& shape, TopologyTracker& tracker) {
     try {
         ShapeUpgrade_UnifySameDomain unify(shape, true, true, false);
+        unify.KeepShapes(tracker.Dividers());
         unify.Build();
         const TopoDS_Shape unified = unify.Shape();
         if (!unified.IsNull() && BRepCheck_Analyzer(unified, true).IsValid()) {
@@ -1781,6 +1822,66 @@ Result<Shape> KernelAdapter::OffsetFace(
         return Result<Shape>::Failure("OffsetFace: unsupported surface type (use planar or cylindrical face)");
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("OffsetFace", ex));
+    }
+}
+
+Result<Shape> KernelAdapter::SplitFaces(
+    const Shape& body,
+    const std::vector<int>& faceIndices,
+    const Shape& tool,
+    TopologyHistory* history) {
+    if (body.IsNull() || tool.IsNull() || faceIndices.empty()) {
+        return Result<Shape>::Failure("Select the faces to split");
+    }
+    try {
+        const TopoDS_Shape& original = UnwrapShape(body);
+        ShapeIndexedMap faces;
+        TopExp::MapShapes(original, TopAbs_FACE, faces);
+        TopoDS_Compound chosen;
+        BRep_Builder().MakeCompound(chosen);
+        for (const int index : faceIndices) {
+            if (index < 0 || index >= faces.Extent()) {
+                return Result<Shape>::Failure("A face to split does not exist");
+            }
+            BRep_Builder().Add(chosen, WorkingCopy(faces.FindKey(index + 1)));
+        }
+        BRepAlgoAPI_Section section(chosen, WorkingCopy(UnwrapShape(tool)), false);
+        section.Build();
+        const char* kMisses = "The cut does not divide the selected faces";
+        ShapeIndexedMap lines;
+        if (section.IsDone()) {
+            TopExp::MapShapes(section.Shape(), TopAbs_EDGE, lines);
+        }
+        if (lines.IsEmpty()) {
+            return Result<Shape>::Failure(kMisses);
+        }
+        TopologyTracker tracker(original, history);
+        ShapeList objects;
+        objects.Append(WorkingCopy(original, &tracker));
+        ShapeList tools;
+        for (int i = 1; i <= lines.Extent(); ++i) {
+            tools.Append(lines.FindKey(i));
+        }
+        BRepAlgoAPI_Splitter splitter;
+        splitter.SetArguments(objects);
+        splitter.SetTools(tools);
+        splitter.Build();
+        if (!splitter.IsDone()) {
+            return Result<Shape>::Failure("The faces could not be split");
+        }
+        ShapeList arguments = objects;
+        for (const TopoDS_Shape& line : tools) {
+            arguments.Append(line);
+        }
+        tracker.Apply(arguments, splitter);
+        ShapeIndexedMap now;
+        TopExp::MapShapes(splitter.Shape(), TopAbs_FACE, now);
+        if (now.Extent() <= faces.Extent()) {
+            return Result<Shape>::Failure(kMisses);
+        }
+        return tracker.Finish(CheckResult("SplitFaces", splitter.Shape()));
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("SplitFaces", ex));
     }
 }
 

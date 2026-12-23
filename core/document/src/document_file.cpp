@@ -138,6 +138,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Derive, "Derive"},
     NamedValue{FeatureType::DerivedParameters, "DerivedParameters"},
     NamedValue{FeatureType::JointOrigin, "JointOrigin"},
+    NamedValue{FeatureType::SplitFace, "SplitFace"},
 };
 
 constexpr std::array kBooleanOps{
