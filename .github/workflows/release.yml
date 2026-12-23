@@ -1,13 +1,11 @@
 # Builds, tests and packages a release, then attaches the archives to its GitHub release.
-# Started by hand, the tag does not have to exist yet: the chosen branch is built, and GitHub creates
-# the tag when someone publishes the draft.
+# Starts only by hand. A tag doesn't start it, because publishing a draft creates one, and its files may
+# come from another computer. The tag does not have to exist yet: the chosen branch is built, and GitHub
+# creates the tag when someone publishes the draft.
 # Nothing is uploaded unless Windows and Linux build and pass every test.
 name: SPARK3D Release Packaging
 
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       tag:
