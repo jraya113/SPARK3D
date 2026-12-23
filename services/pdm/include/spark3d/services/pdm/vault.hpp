@@ -94,9 +94,11 @@ public:
     // --- Views that open in a web browser ---
     /// Shares contents that were uploaded before. `days` 0 keeps the view until it is deleted.
     SharedView ShareView(const User& by, const std::string& name, const std::string& content, int days);
-    /// All that can still be opened, newest first. The comments come without what was drawn.
-    [[nodiscard]] std::vector<SharedView> SharedViews() const;
-    /// Only the one who shared it, or an administrator.
+    /// All that can still be opened, newest first. The comments come without what was drawn. Views whose time is over
+    /// come too, without a token, for those who may delete them.
+    [[nodiscard]] std::vector<SharedView> SharedViews(const User& by) const;
+    /// Removes the view, its comments and its model for good, also when its time is over. Only for the one who shared
+    /// it, or an administrator.
     void DeleteSharedView(const User& by, Id view);
     void DeleteViewComment(const User& by, Id comment);
     /// The view that a link leads to. Nothing when it was deleted or its time is over.
@@ -125,6 +127,9 @@ public:
     void BackUp(const std::filesystem::path& folder) const;
 
 private:
+    /// Removes the models of deleted views, except those that something else still uses.
+    void RemoveUnwanted();
+
     struct Impl;
     std::filesystem::path folder_;
     std::unique_ptr<Impl> impl_;

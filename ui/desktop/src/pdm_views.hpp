@@ -2,9 +2,12 @@
 
 #include "pdm_dialogs.hpp"
 
+#include <QList>
+
 #include <vector>
 
 class QComboBox;
+class QPushButton;
 
 namespace spark3d::ui::desktop {
 
@@ -26,7 +29,7 @@ private:
     QComboBox* days_ = nullptr;
 };
 
-/// The views that are shared now, with their links and what people wrote about them.
+/// The views that are shared now, and the ended ones that the user may delete, with their links and what people wrote about them.
 class PdmViewsDialog final : public PdmDialog {
 public:
     /// `select` is the view to start with.
@@ -47,6 +50,7 @@ private:
     QTableWidget* table_ = nullptr;
     QTableWidget* comments_ = nullptr;
     QLineEdit* link_ = nullptr;
+    QList<QPushButton*> linkButtons_; // Of no use for a view that has ended
     QLabel* state_ = nullptr;
 };
 

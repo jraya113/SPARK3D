@@ -474,7 +474,7 @@ private:
              }},
             {"revise", [&] { return done([&] { vault.Revise(user, files(), text("comment")); }); }},
             {"share-view", [&] { return json(vault.ShareView(user, text("name"), text("content"), request.value("days", 0))); }},
-            {"shared-views", [&] { return json(vault.SharedViews()); }},
+            {"shared-views", [&] { return json(vault.SharedViews(user)); }},
             {"delete-shared-view", [&] { return done([&] { vault.DeleteSharedView(user, number("view")); }); }},
             {"delete-view-comment", [&] { return done([&] { vault.DeleteViewComment(user, number("comment")); }); }},
             {"shapes", [&] { return json(vault.Shapes(request.value("endings", std::vector<std::string>{}))); }},

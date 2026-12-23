@@ -1,3 +1,4 @@
+#include "database.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -359,8 +360,48 @@ TEST_F(VaultTest, AViewIsSharedByItsLink) {
     vault->DeleteSharedView({"Admin", Role::Administrator}, view.id);
     EXPECT_FALSE(vault->FindSharedView(view.token));
     EXPECT_TRUE(vault->HasContent(content)) << "the other view still needs it";
-    vault->DeleteSharedView({"Ed", Role::Editor}, vault->SharedViews().at(0).id);
+    vault->DeleteSharedView({"Ed", Role::Editor}, vault->SharedViews({"Ed", Role::Editor}).at(0).id);
     EXPECT_FALSE(vault->HasContent(content));
+}
+
+TEST_F(VaultTest, AnEndedViewIsDeletedForGood) {
+    const Vault::User ed{"Ed", Role::Editor};
+    const Vault::User otto{"Otto", Role::Editor};
+    const std::string content = Store("the secret pump");
+    const auto view = vault->ShareView(ed, "Pump", content, 1);
+    const auto open = vault->ShareView(ed, "Open", content, 0);
+    vault->AddViewComment(view.token, {0, "Guest", "remarkable-comment", 0, ""});
+    const std::string file = (Folder() / "vault.db").string();
+    Database(file).Run("UPDATE shared_views SET expires = 5 WHERE id = ?", view.id);
+
+    // It opens for nobody, and only those who may delete it see that it is still there.
+    EXPECT_FALSE(vault->FindSharedView(view.token));
+    EXPECT_EQ(vault->SharedViews(otto).size(), 1U);
+    EXPECT_EQ(vault->SharedViews({"Ed", Role::Viewer}).size(), 1U);
+    ASSERT_EQ(vault->SharedViews(ed).size(), 2U);
+    const auto ended = vault->SharedViews(admin).at(1);
+    EXPECT_EQ(ended.name, "Pump");
+    EXPECT_TRUE(ended.token.empty());
+    EXPECT_EQ(ended.comments.size(), 1U);
+
+    EXPECT_REFUSED(vault->DeleteSharedView(otto, view.id), "Only Ed");
+    vault->DeleteSharedView(admin, view.id);
+    EXPECT_EQ(vault->SharedViews(admin).size(), 1U);
+    EXPECT_TRUE(vault->HasContent(content)) << "the open view still needs it";
+    for (const char* end : {"", "-wal"}) {
+        const fs::path part = file + end;
+        EXPECT_TRUE(!fs::exists(part) || Contents(part).find("remarkable-comment") == std::string::npos) << end;
+    }
+
+    // A model that cannot be removed now goes the next time. A folder in its place stands for a file in use.
+    fs::remove(vault->ContentPath(content));
+    fs::create_directories(vault->ContentPath(content) / "in use");
+    vault->DeleteSharedView(ed, open.id);
+    EXPECT_TRUE(fs::exists(vault->ContentPath(content)));
+    fs::remove(vault->ContentPath(content) / "in use");
+    vault.reset();
+    vault = std::make_unique<Vault>(Folder());
+    EXPECT_FALSE(fs::exists(vault->ContentPath(content)));
 }
 
 TEST_F(VaultTest, ShapesBelongToContents) {

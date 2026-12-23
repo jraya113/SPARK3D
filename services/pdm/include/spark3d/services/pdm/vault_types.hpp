@@ -145,7 +145,7 @@ struct SharedView {
     std::int64_t time = 0;
     std::int64_t expires = 0; // 0 means never
     std::int64_t size = 0;
-    std::string token; // The secret part of the link
+    std::string token; // The secret part of the link. Empty when the time of the view is over
     std::vector<ViewComment> comments; // Oldest first
 };
 

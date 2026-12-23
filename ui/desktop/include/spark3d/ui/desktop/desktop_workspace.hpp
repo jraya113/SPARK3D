@@ -634,9 +634,13 @@ private:
     struct Adapted {
         QStringList files; // Those that were changed
         QString problem;   // Empty when all parts fit
+        bool declined = false; // The user wants the other files to stay as they are
     };
-    /// Changes the files of the parts whose size follows the assembly.
-    Adapted AdaptParts();
+    /// Changes the files of the parts whose size follows the assembly. Asks first, except for `agreed`, a file that
+    /// the user has just chosen.
+    Adapted AdaptParts(const std::string& agreed = {});
+    /// Names the files. False when the user does not want them to change.
+    [[nodiscard]] bool MayAdapt(const std::vector<std::string>& files);
     /// A face or an edge as the 3D view selects it. Of no kind when it is gone.
     [[nodiscard]] viewport::SelectionInfo ItemOnBody(const std::string& itemId) const;
     void OnSaveFeature();

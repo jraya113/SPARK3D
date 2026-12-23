@@ -2729,7 +2729,7 @@ Lets a size of a part follow the parts around it, such as a bar that always fits
 2. In the assembly, click **Adapt Size** and choose the part and its parameter.
 3. Click two faces of other parts to use their distance, or a round face to use its diameter. **Add to it** leaves a play.
 
-The file of the part changes, so all places where it is used follow. After you move the other parts, [Update Parts](#updateComponentsButton) makes it fit again. A part with a [Table of Sizes](#configurationsButton) cannot adapt.
+The file of the part changes, so all places where it is used follow. After you move the other parts, [Update Parts](#updateComponentsButton) makes it fit again. It names the files and asks before it changes them. A part with a [Table of Sizes](#configurationsButton) cannot adapt.
 
 #### Contact Set {#contactSetButton asm.contact_set icon=contact-set}
 
@@ -4736,7 +4736,9 @@ Others can turn it, hide parts, draw on it and write comments, without SPARK3D a
 
 #### Shared Views {#pdmSharedViewsButton icon=pdm-shared-views}
 
-Lists the views that are shared, with their links and comments. **Delete** ends sharing at once.
+Lists the views that are shared, with their links and comments. **Delete** ends sharing at once and removes the model and the comments from the server for good.
+
+A view whose time is over can no longer be opened, but it stays on the server until the one who shared it, or an administrator, deletes it here.
 
 #### Add This Document {#pdmAddDocumentButton icon=pdm-add-document}
 
