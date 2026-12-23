@@ -70,6 +70,7 @@ add_library(spark3d_ui_desktop STATIC
     src/file_path.hpp
     src/find_features_command.cpp
     src/home_page.cpp
+    src/ribbon_tabs.cpp
     src/library_commands.cpp
     src/marking_menu_widget.cpp
     src/mold_checks.cpp

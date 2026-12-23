@@ -29,6 +29,16 @@ QString Tip(const RibbonItem& item) {
     return item.tip.isEmpty() ? name : QStringLiteral("<b>%1</b><br>%2").arg(name, item.tip);
 }
 
+/// Whether the tab of the ribbon that the button is on lets it run.
+bool TabAllows(const QWidget* button) {
+    for (const QWidget* above = button; above; above = above->parentWidget()) {
+        if (const auto* page = dynamic_cast<const RibbonPage*>(above)) {
+            return page->MayRun();
+        }
+    }
+    return true;
+}
+
 void Connect(QToolButton* button, QWidget* context, const RibbonItem& item) {
     button->setObjectName(item.name);
     button->setToolTip(Tip(item));
@@ -41,7 +51,11 @@ void Connect(QToolButton* button, QWidget* context, const RibbonItem& item) {
             window->close();
         }
         if (run) { // A button that only switches something has none.
-            ParameterDialog::RunCommand(context, run);
+            ParameterDialog::RunCommand(context, [button, run]() {
+                if (TabAllows(button)) {
+                    run();
+                }
+            });
         }
     });
 }
@@ -126,7 +140,11 @@ DropButton::DropButton(QWidget* parent, const QString& text, const std::vector<R
         if (QWidget* top = window(); top->windowType() == Qt::Popup) {
             top->close(); // A folded panel closes before its command opens anything.
         }
-        ParameterDialog::RunCommand(parent, item.onClick);
+        ParameterDialog::RunCommand(parent, [this, onClick = item.onClick]() {
+            if (TabAllows(this)) {
+                onClick();
+            }
+        });
     };
     for (const auto& item : items_) {
         if (item.name.isEmpty()) {

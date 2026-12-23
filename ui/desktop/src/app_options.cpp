@@ -24,6 +24,7 @@ constexpr auto kListAliases = "options/listAliases";
 constexpr auto kAliasPause = "options/aliasPause";
 constexpr auto kSelectOtherPause = "options/selectOtherPause";
 constexpr auto kPickReach = "options/pickReach";
+constexpr auto kStartAtHome = "options/startAtHome";
 constexpr auto kRecentCount = "options/recentFiles";
 constexpr auto kFaceSketch = "options/faceSketch";
 constexpr auto kShowConstraints = "options/showConstraints";
@@ -110,6 +111,7 @@ AppOptions LoadAppOptions() {
     number(kAliasPause, out.aliasPause, 0, kLongestPause);
     number(kSelectOtherPause, out.selectOtherPause, 0, kLongestPause);
     number(kPickReach, out.pickReach, 1, kLargestReach);
+    flag(kStartAtHome, out.startAtHome);
     number(kRecentCount, out.recentFiles, 0, kMostFiles);
     flag(kCopyUnsaved, out.copyUnsaved);
     number(kCopyMinutes, out.copyMinutes, 1, 60);
@@ -130,6 +132,7 @@ void SaveAppOptions(const AppOptions& options) {
     save(kAliasPause, options.aliasPause);
     save(kSelectOtherPause, options.selectOtherPause);
     save(kPickReach, options.pickReach);
+    save(kStartAtHome, options.startAtHome);
     save(kRecentCount, options.recentFiles);
     save(kCopyUnsaved, options.copyUnsaved);
     save(kCopyMinutes, options.copyMinutes);
@@ -159,6 +162,7 @@ OptionsWindow::OptionsWindow(const AppOptions& options, const QStringList& style
     general.Pause("aliasPause", tr("Start a command whose letters fit after:"), tr("Wait for Enter"), options_.aliasPause);
     general.Pause("selectOtherPause", tr("Offer Select Other after:"), tr("Never"), options_.selectOtherPause);
     general.Number("pickReach", tr("Click this close to select a line:"), tr(" pixels"), options_.pickReach, 1, kLargestReach);
+    general.Check("startAtHome", tr("Start with the Home page"), options_.startAtHome);
     general.Number("recentFiles", tr("Files to remember on the Home page:"), {}, options_.recentFiles, 0, kMostFiles);
 
     Page save(tabs, tr("Save"));

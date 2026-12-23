@@ -105,6 +105,12 @@ void SparkShellWindow::OfferRecovery() {
     desktop_->OfferRecovery();
 }
 
+void SparkShellWindow::ShowStartPage() {
+    if (mode_ == UiMode::Desktop) {
+        desktop_->ShowStartPage();
+    }
+}
+
 void SparkShellWindow::OpenUrl(const QUrl& url) {
     if (QThread::currentThread() != thread()) { // Android delivers it on its own thread.
         QMetaObject::invokeMethod(this, [this, url]() { OpenUrl(url); }, Qt::QueuedConnection);

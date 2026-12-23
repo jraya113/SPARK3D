@@ -178,9 +178,7 @@ QString DesktopWorkspace::TabName(int index) const {
 
 void DesktopWorkspace::ShowDrawingTabs() {
     ribbon_->setTabText(drawingTabIndex_, drawingShown_ ? tr("Place Views") : tr("Drawing"));
-    ribbon_->setTabVisible(sheetAnnotateTabIndex_, drawingShown_);
-    // The one for the 3D model has the same name.
-    ribbon_->setTabVisible(modelAnnotateTabIndex_, !drawingShown_ && !presentation_);
+    ShowUsableTabs();
     modelBrowser_->setVisible(!drawingShown_);
     drawingBrowser_->setVisible(drawingShown_);
 }

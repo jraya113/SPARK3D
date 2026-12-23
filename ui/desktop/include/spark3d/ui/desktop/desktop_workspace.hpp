@@ -134,6 +134,8 @@ public:
     bool OpenInTab(const QString& file);
     /// Offers what a crash left. For the start of the program.
     void OfferRecovery();
+    /// Shows the Home page, unless the user wants to begin with an empty part.
+    void ShowStartPage();
     /// Copies unsaved changes into the recovery folder now, as the timer does every few minutes.
     void SaveForRecovery();
     /// For tests.
@@ -291,6 +293,11 @@ private:
     void BuildHomePage();
     void ShowHome(bool show);
     void AddRecentFile(const QString& file);
+    /// Where the picture of a document for the Home page is kept, on this computer only.
+    [[nodiscard]] static QString PicturePath(const QString& file);
+    [[nodiscard]] static QIcon PictureOf(const QString& file);
+    /// Takes one of what is on the screen.
+    void KeepPicture(const QString& file);
 
     // Model browser
     void BuildModelBrowser();
@@ -594,8 +601,21 @@ private:
     void DeleteView(int id);
     /// The view that has the keyboard focus in the browser, or 0.
     [[nodiscard]] int FocusedView() const;
-    /// Only shows the tabs that a presentation can use while one is open.
+    /// Only shows the tabs of the ribbon that the open document can use.
     void ShowUsableTabs();
+    void BuildEnvironmentsTab();
+    /// Notes what each tab is for, and gives the environments a button that closes them.
+    void SortTabs();
+    [[nodiscard]] bool ShowsTab(int tab) const;
+    /// What the document has in it comes with an open tab.
+    [[nodiscard]] bool HasContentsFor(int tab) const;
+    /// The one that a document of this kind opens with.
+    [[nodiscard]] int FirstTab() const;
+    void GoToTab(int tab);
+    void OpenEnvironment(int tab);
+    void CloseEnvironment(int tab);
+    /// It was started as one, or has a placed part.
+    [[nodiscard]] bool IsAssembly() const;
     /// The model has a newer file, or one of its parts has.
     [[nodiscard]] QDateTime PresentedFileTime() const;
     void UpdateFromChangedModel();
@@ -611,6 +631,7 @@ private:
     struct OpenDocument;
     void BuildDocumentTabs();
     std::shared_ptr<OpenDocument> AddDocumentTab();
+    void SetShownTabVisible(bool visible);
     void RemoveDocumentTab(const std::shared_ptr<OpenDocument>& document);
     void MarkShownTab();
     /// Exchanges what the workspace holds with what was set aside there.
@@ -695,6 +716,7 @@ private:
     void OnNewPart();
     /// Without asking for the unit.
     void StartPart();
+    void OnNewSheetMetal();
     void OnNewAssembly();
     void OnNewDrawing();
     void OpenDrawing();
@@ -1191,6 +1213,14 @@ private:
     std::shared_ptr<const RenderSettings> savedRender_;
 
     QTabWidget* ribbon_ = nullptr;
+    enum class TabUse { Model, Part, Assembly, Presentation, Sketch, Sheet, Environment, Tools, Always };
+    static constexpr const char* kFinishEnvironment = "finishEnvironmentButton";
+    std::vector<TabUse> tabUses_;    // By the number of the tab
+    std::set<int> openEnvironments_; // Tabs
+    int environmentsTabIndex_ = -1;
+    bool isAssembly_ = false; // Started as one, also while it is still empty
+    int tabBeforeHome_ = -1;
+    bool atHome_ = false;     // The Home page is shown
     QTreeWidget* modelBrowser_ = nullptr;
     QTreeWidget* drawingBrowser_ = nullptr; // Sheets and views, in place of the model while a sheet is shown
     QDockWidget* browserDock_ = nullptr;

@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
+#include "model_files.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "render_page.hpp"
@@ -347,8 +348,14 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         lastCommand_ = QString::fromStdString(id);
         if (RunSketchCommand(id)) { return; }
         if (!id.starts_with("file.")) {
-            Refuse(tr("Finish the sketch first."));
-            return;
+            if (OnTablet() || id.starts_with("view.") || id.starts_with("select.") || id.starts_with("tools.")) {
+                Refuse(tr("Finish the sketch first."));
+                return;
+            }
+            // As in Autodesk Inventor, a command of the model finishes the sketch and uses it.
+            if (!OnFinishSketch()) {
+                return;
+            }
         }
     }
     if (renderShown_ && (id == "edit.undo" || id == "edit.redo")) {
@@ -410,15 +417,29 @@ void DesktopWorkspace::StartPart() {
     }
 }
 
+void DesktopWorkspace::OnNewSheetMetal() {
+    if (AskForUnit(tr("New Sheet Metal Part")) && StartNewDocument(tr("Part%1"))) {
+        SelectRibbonTabByName(tr("Sheet Metal"));
+    }
+}
+
 void DesktopWorkspace::OnNewAssembly() {
     if (AskForUnit(tr("New Assembly")) && StartNewDocument(tr("Assembly%1"))) {
-        SelectRibbonTabByName(tr("Assemble"));
+        isAssembly_ = true;
+        RefreshFromDocument();
+        GoToTab(FirstTab());
     }
 }
 
 void DesktopWorkspace::OnNewDrawing() {
     if (!OnFinishSketch()) {
         return;
+    }
+    if (atHome_) {
+        const QString model = QFileDialog::getOpenFileName(this, tr("Choose What to Draw"), QString(), OpenFilter(true));
+        if (model.isEmpty() || !OpenInTab(model)) {
+            return;
+        }
     }
     // A drawing that was started already is shown as it is.
     if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty() && !StartDrawing()) {

@@ -18,6 +18,7 @@ struct AppOptions {
     int selectOtherPause = 1000; // Milliseconds before Select Other is offered. 0 never offers it
     int pickReach = 2;          // Pixels beside a line that still pick it
     int recentFiles = 12;
+    bool startAtHome = true; // The Home page instead of an empty part
     // Save
     bool copyUnsaved = true;
     int copyMinutes = 5;
