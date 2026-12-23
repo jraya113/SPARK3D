@@ -19,6 +19,8 @@ struct CutListRow {
     double volume = 0.0; // Of one of them. 0 for wires, whose weight is not known
     int quantity = 1;
     std::vector<std::string> bodyIds;
+    std::string material; // Of its own, or empty for that of the document
+    double density = 0.0; // In kg/m³. 0 for that of the document
 };
 
 /// Every member, cap and gusset of the frames in the model as it is now, trimmed ends included,
@@ -38,6 +40,7 @@ struct HarnessWireInfo {
 [[nodiscard]] std::vector<HarnessWireInfo> HarnessWires(const ICommandSession& session);
 
 /// The list as a table for a spreadsheet. Texts are in quotes, and numbers use a point.
+/// `densityKgM3` is that of the document.
 [[nodiscard]] std::string CutListCsv(const std::vector<CutListRow>& rows, double densityKgM3);
 
 } // namespace spark3d::document

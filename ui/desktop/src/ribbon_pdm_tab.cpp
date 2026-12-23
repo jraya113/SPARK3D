@@ -103,27 +103,25 @@ void DesktopWorkspace::MakePdmPage() {
             emit StatusMessage(tr("SPARK3D cannot open %1. This is its folder.").arg(QFileInfo(file).fileName()));
             return;
         }
-        if (ConfirmDiscard() && OpenFile(file)) {
-            LeaveDrawing();
-        }
+        OpenInTab(file);
     };
     host.place = [this](const QString& file) {
         LeaveDrawing();
         placeAgain_ = document::ComponentFileName(ToPath(file));
         ParameterDialog::RunCommand(this, [this]() { OnPlaceComponent(); });
     };
-    host.reload = [this](const QString& file) { OpenFile(file); };
-    host.updateParts = [this]() {
-        const auto features = session_.ListFeatures();
-        if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.type == document::FeatureType::Component; })) {
-            OnUpdateComponents();
+    host.openFiles = [this](bool onlyModified) { return OpenFiles(onlyModified); };
+    host.saveFile = [this](const QString& file) {
+        const auto open = DocumentAt(file);
+        return !open || WithDocument(open, [this]() { return !IsModified() || OnSave(); });
+    };
+    host.reload = [this](const QString& from, const QString& file) {
+        if (const auto open = DocumentAt(from)) {
+            WithDocument(open, [this, &file]() { return OpenFile(file); });
         }
     };
-    host.moved = [this](const QString&, const QString& to) {
-        documentPath_ = to;
-        documentName_ = QFileInfo(to).completeBaseName();
-        UpdateDocumentTitle();
-    };
+    host.updateParts = [this]() { UpdatePartsOfAll(); };
+    host.moved = [this](const QString& from, const QString& to) { MoveOpenFile(from, to); };
     pdmPage_ = new PdmPage(std::move(host), viewportHost_);
     connect(pdmPage_, &PdmPage::StateChanged, this, &DesktopWorkspace::UpdatePdmButtons);
     connect(pdmPage_, &PdmPage::Message, this, &DesktopWorkspace::StatusMessage);

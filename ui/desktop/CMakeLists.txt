@@ -16,6 +16,7 @@ add_library(spark3d_ui_desktop STATIC
     src/circuit_screen.cpp
     src/circuit_screen.hpp
     src/component_commands.cpp
+    src/body_material_commands.cpp
     src/bom_commands.cpp
     src/constraint_commands.cpp
     src/explode_commands.cpp
@@ -27,6 +28,9 @@ add_library(spark3d_ui_desktop STATIC
     src/sheet_painter.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
+    src/recovery_commands.cpp
+    src/recovery_store.cpp
+    src/recovery_store.hpp
     src/electronics_commands.cpp
     src/harness_dialog.cpp
     src/harness_dialog.hpp
@@ -65,6 +69,7 @@ add_library(spark3d_ui_desktop STATIC
     src/model_files.hpp
     src/datum_commands.cpp
     src/navigation.cpp
+    src/open_documents.cpp
     src/parameter_dialog.cpp
     src/parameter_sheet_commands.cpp
     src/parameter_table.cpp

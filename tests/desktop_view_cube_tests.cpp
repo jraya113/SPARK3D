@@ -364,7 +364,6 @@ TEST_F(ViewCubeTest, OptionsMoveResizeAndHideTheCube) {
 
 TEST_F(ViewCubeTest, NewDocumentsCanHaveYUp) {
     Set([](ViewOptions& o) { o.yIsUp = true; });
-    Answer(QMessageBox::Discard);
     Run("file.new");
     ExpectUp(view::AxesOf(view::FacingCamera({}, {}, {1, 0.8, 1}, {0, 1, 0})).up);
     ExpectFrom({1, 0.8, 1});

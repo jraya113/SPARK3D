@@ -14,6 +14,7 @@ add_library(spark3d_document STATIC
     src/animation.cpp
     src/assembly_model.cpp
     src/bill_of_materials.cpp
+    src/body_materials.cpp
     src/component.cpp
     src/document_file.cpp
     src/configuration_table.cpp

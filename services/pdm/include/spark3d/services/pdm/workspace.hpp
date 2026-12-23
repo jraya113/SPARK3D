@@ -40,9 +40,8 @@ public:
     Workspace(VaultClient& client, const VaultClient::About& vault, const std::filesystem::path& root, std::string computer);
 
     [[nodiscard]] const std::filesystem::path& Root() const noexcept { return root_; }
-    /// Refuses to replace this file, because it is open with changes that are not saved yet. Empty
-    /// for none.
-    void Protect(const std::filesystem::path& file) { protected_ = file; }
+    /// Refuses to replace these files, because they are open with changes that are not saved yet.
+    void Protect(std::set<std::filesystem::path> files) { protected_ = std::move(files); }
     [[nodiscard]] std::filesystem::path PathOf(const std::string& vaultPath) const;
     [[nodiscard]] LocalState StateOf(const FileInfo& file);
     void SetProgress(Progress progress) { progress_ = std::move(progress); }
@@ -123,7 +122,7 @@ private:
     std::string computer_;
     std::map<Id, Entry> entries_;
     Progress progress_;
-    std::filesystem::path protected_;
+    std::set<std::filesystem::path> protected_;
 };
 
 } // namespace spark3d::services::pdm

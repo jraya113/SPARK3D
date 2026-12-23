@@ -64,6 +64,15 @@ struct BodyShift {
     kernel::Plane3 motion{}; // Where the origin and the axes of the model go
 };
 
+/// How one body looks when it differs from the rest.
+struct BodyLook {
+    std::string bodyId;
+    std::string preset;                          // See ModelScene::ApplyAppearance. Not used with a color
+    std::optional<std::array<double, 3>> color{}; // Red, green and blue from 0 to 1, on the plain appearance
+
+    bool operator==(const BodyLook&) const = default;
+};
+
 /// Blends see-through surfaces directly into the picture. VTK's default collects them in textures
 /// first, which needs more than OpenGL ES 3.0 offers: on an iPad, the first selected face turned
 /// the whole view black. Overlapping see-through surfaces are not sorted.
@@ -186,6 +195,11 @@ public:
     /// Applies a preset from GetMaterialPresets() to every body, now and in later syncs.
     /// An empty ID or "default" restores the plain appearance. Unknown IDs return false.
     bool ApplyAppearance(const std::string& presetId);
+    /// Gives single bodies a look of their own, now and in later syncs. All others have the common one.
+    void SetBodyLooks(const std::vector<BodyLook>& looks);
+
+    /// Marks a point such as the center of mass, over everything else and always with the same size.
+    void SetCenterMark(const std::optional<kernel::Vec3>& at);
 
     /// Colors a body by one value per tessellated point. Returns the color table, or null when
     /// the body is unknown or the number of values does not match.

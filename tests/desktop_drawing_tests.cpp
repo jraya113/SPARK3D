@@ -273,7 +273,6 @@ TEST_F(DesktopDrawingTest, DrawingIsSavedInTheDocument) {
     Drag(At(top, 30, 20), At(top, 50, 20));
     EXPECT_TRUE(workspace.IsModified());
     EXPECT_EQ(title, "plate *");
-    Answer(QMessageBox::Discard);
     Run("file.new");
     OpenTab(QStringLiteral("Drawing"));
     EXPECT_TRUE(TheSheet().views.empty());

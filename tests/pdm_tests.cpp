@@ -513,7 +513,7 @@ TEST_F(ServerTest, CheckingOutStartsFromTheNewestVersion) {
     ASSERT_EQ(otto.State("part.txt"), LocalState::Outdated);
 
     // A file that is open with changes stays, and nothing stays reserved.
-    otto.files->Protect(Root("Otto") / "part.txt");
+    otto.files->Protect({Root("Otto") / "part.txt"});
     EXPECT_REFUSED(otto.files->CheckOut({part}), "is open with changes");
     EXPECT_EQ(otto.At("part.txt").checkedOutBy, "");
     EXPECT_EQ(Contents(Root("Otto") / "part.txt"), "one");

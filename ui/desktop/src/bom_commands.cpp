@@ -58,11 +58,11 @@ QByteArray AsCsv(const QTreeWidget& tree) {
 std::vector<BomLine> DesktopWorkspace::PartLines() const {
     const auto& plain = *materials::Find("Generic");
     return document::BillOfMaterials(
-        session_, activeMaterial_.name, plain.name, [&](const std::string&, const document::ComponentPart* part) {
+        session_, activeMaterial_.name, plain.name, [&](const std::string& name, const document::ComponentPart* part) {
             if (!part) {
-                return activeMaterial_.density;
+                return MaterialNamed(name).density;
             }
-            const auto material = MaterialOf(part->properties); // Can be one that only the file of the part has
+            const auto material = MaterialOf(part->properties, name); // Can be one that only the file of the part has
             return material ? material->density : plain.density;
         });
 }

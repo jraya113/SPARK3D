@@ -56,6 +56,7 @@ void CommandRegistry::RegisterDefaults() {
         // File & session (QAT)
         {"file.new", "New", "new", "Ctrl+N", false, false, AlwaysTrue},
         {"file.open", "Open", "open", "Ctrl+O", false, false, AlwaysTrue},
+        {"file.close", "Close", "close-document", "Ctrl+W", false, false, InRibbonOnly},
         {"file.save", "Save", "save", "Ctrl+S", false, false, AlwaysTrue},
         {"edit.undo", "Undo", "undo", "Ctrl+Z", false, false, AlwaysTrue},
         {"edit.redo", "Redo", "redo", "Ctrl+Y", false, false, AlwaysTrue},

@@ -4,7 +4,9 @@
 
 #include <QWidget>
 
+#include <filesystem>
 #include <optional>
+#include <set>
 #include <vector>
 
 class QLabel;
@@ -29,10 +31,13 @@ struct PdmHost {
     std::function<QString()> documentFile; // Empty when it was never saved
     std::function<bool()> isModified;
     std::function<bool()> save;
-    std::function<void(const QString& file)> open;   // Asks before it drops changes
+    std::function<std::vector<QString>(bool onlyModified)> openFiles; // Of all open documents
+    std::function<bool(const QString& file)> saveFile;                // If it is open and has changes
+    std::function<void(const QString& file)> open;
     std::function<void(const QString& file)> place;  // Into the open assembly
-    std::function<void(const QString& file)> reload; // The open document, dropping its changes
-    std::function<void()> updateParts;               // Of the open assembly
+    /// Reads `file` into the document that was open from `from`, dropping its changes.
+    std::function<void(const QString& from, const QString& file)> reload;
+    std::function<void()> updateParts; // Of the open assemblies
     std::function<void(const QString& from, const QString& to)> moved;
 };
 
@@ -103,8 +108,9 @@ private:
     [[nodiscard]] std::vector<Id> SelectedIds() const;
     [[nodiscard]] QString FolderPath(Id folder) const;
     [[nodiscard]] bool MayEdit() const { return connected_ && me_.role >= services::pdm::Role::Editor; }
-    [[nodiscard]] QString OpenChanges() const; // The open file, when it has unsaved changes
-    [[nodiscard]] bool IsOpenHere(const QString& vaultPath) const;
+    /// The open files that have unsaved changes, without those at these places in the vault.
+    [[nodiscard]] std::set<std::filesystem::path> OpenChanges(const std::set<QString>& except = {}) const;
+    [[nodiscard]] QString HerePath(const std::string& vaultPath) const { return root_ + QLatin1Char('/') + QString::fromStdString(vaultPath); }
     void Send(const QString& title, std::function<void(PdmSession::Access&)> work, const QString& done);
     void Fetch(const QString& title, std::function<services::pdm::Workspace::Fetched(services::pdm::Workspace&)> work, const QString& done,
                std::function<void()> after = {}, bool dropChanges = false);

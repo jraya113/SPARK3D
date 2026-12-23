@@ -94,6 +94,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     BuildHomePage();
     BuildShortcuts();
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
+    BuildRecovery();
     UseUnitOfNewDocuments();
     MarkSaved();
     statusBar()->showMessage(tr("Ready"));
@@ -182,26 +183,7 @@ void DesktopWorkspace::BuildStatusBarAndDocumentTabs() {
     ShowUnit();
     statusBar()->addPermanentWidget(bodyCountLabel_);
 
-    auto* tabs = new QToolBar(tr("Document Tabs"), this);
-    tabs->setObjectName(QStringLiteral("documentTabs"));
-    tabs->setMovable(false);
-    tabs->setFloatable(false);
-    homeTab_ = new QToolButton(tabs);
-    homeTab_->setObjectName(QStringLiteral("homeTab"));
-    homeTab_->setText(tr("Home"));
-    activeDocTab_ = new QToolButton(tabs);
-    activeDocTab_->setObjectName(QStringLiteral("documentTab"));
-    activeDocTab_->setChecked(true);
-    for (auto* tab : {homeTab_, activeDocTab_}) {
-        tab->setCheckable(true);
-        tab->setFocusPolicy(Qt::NoFocus);
-        tabs->addWidget(tab);
-    }
-    activeDocTab_->setChecked(true);
-    connect(homeTab_, &QToolButton::clicked, this, [this]() { ShowHome(true); });
-    connect(activeDocTab_, &QToolButton::clicked, this, [this]() { ShowHome(false); });
-    modelControls_.push_back(homeTab_);
-    addToolBar(Qt::BottomToolBarArea, tabs);
+    BuildDocumentTabs();
 }
 
 void DesktopWorkspace::UpdateBodyCount(int count) {

@@ -167,10 +167,12 @@ public:
     [[nodiscard]] DocumentState ExportState() const override;
     CommandResult LoadState(const DocumentState& state) override;
     void Reset() override;
+    [[nodiscard]] std::unique_ptr<SetAsideDocument> Exchange(std::unique_ptr<SetAsideDocument> next) override;
     [[nodiscard]] std::uint64_t ContentId() const override;
 
 private:
     struct Impl;
+    struct SetAside;
     std::unique_ptr<Impl> impl_;
 };
 

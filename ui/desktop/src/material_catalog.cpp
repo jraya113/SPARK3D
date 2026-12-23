@@ -98,6 +98,12 @@ std::optional<materials::Material> MaterialOf(const std::map<std::string, std::s
     return name == properties.end() ? std::nullopt : FindMaterial(QString::fromStdString(name->second));
 }
 
+std::optional<materials::Material> MaterialOf(const std::map<std::string, std::string>& properties, const std::string& name) {
+    auto named = properties;
+    named[kMaterialKey] = name;
+    return MaterialOf(named);
+}
+
 QString NumberText(double value) {
     const double size = std::abs(value);
     if (size != 0.0 && (size < 1.0e-3 || size >= 1.0e7)) {

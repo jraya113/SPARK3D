@@ -80,12 +80,9 @@ void DesktopWorkspace::BuildElectronicsTab() {
 }
 
 void DesktopWorkspace::OnOpenKicadBoard() {
-    if (!ConfirmDiscard()) {
-        return;
-    }
     const QString file = QFileDialog::getOpenFileName(this, tr("Open Board"), QString(), tr("KiCad Boards (*.kicad_pcb)"));
     if (!file.isEmpty()) {
-        OpenFile(file);
+        OpenInTab(file);
     }
 }
 

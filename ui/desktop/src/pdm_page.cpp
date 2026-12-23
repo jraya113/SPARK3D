@@ -957,15 +957,29 @@ void PdmPage::Send(const QString& title, std::function<void(PdmSession::Access&)
         });
 }
 
-QString PdmPage::OpenChanges() const { return host_.isModified() ? host_.documentFile() : QString(); }
+std::set<std::filesystem::path> PdmPage::OpenChanges(const std::set<QString>& except) const {
+    std::set<std::filesystem::path> changed;
+    for (const auto& file : host_.openFiles(true)) {
+        if (std::ranges::none_of(except, [&](const QString& other) { return QFileInfo(file) == QFileInfo(other); })) {
+            changed.insert(std::filesystem::weakly_canonical(ToPath(file)));
+        }
+    }
+    return changed;
+}
 
 void PdmPage::Fetch(const QString& title, std::function<Workspace::Fetched(Workspace&)> work, const QString& done, std::function<void()> after,
                     bool dropChanges) {
+    std::set<QString> dropped;
+    if (dropChanges) {
+        for (const auto* row : Selected()) {
+            dropped.insert(HerePath(row->file.path));
+        }
+    }
     session_.Run<Workspace::Fetched>(
         title,
-        [this, title, work = std::move(work), open = dropChanges ? QString() : OpenChanges()](PdmSession::Access& access) {
+        [this, title, work = std::move(work), open = OpenChanges(dropped)](PdmSession::Access& access) {
             auto& files = *access.files;
-            files.Protect(open.isEmpty() ? std::filesystem::path() : std::filesystem::weakly_canonical(ToPath(open)));
+            files.Protect(open);
             files.SetProgress([this, title](const std::string& file, int number, int all) {
                 emit session_.Progress(tr("%1: %2 (%3 of %4)").arg(title, Q(file)).arg(number).arg(all));
             });
@@ -985,18 +999,17 @@ void PdmPage::Fetch(const QString& title, std::function<Workspace::Fetched(Works
 }
 
 void PdmPage::Took(const Workspace::Fetched& fetched, const QString& done, bool dropChanges) {
-    QString open = host_.documentFile();
     for (const auto& [from, to] : fetched.moved) {
-        if (!open.isEmpty() && QDir::cleanPath(open) == QDir::cleanPath(Q(from))) {
-            host_.moved(open, Q(to));
-            open = Q(to);
+        host_.moved(Q(from), Q(to));
+    }
+    const auto modified = OpenChanges();
+    for (const auto& open : host_.openFiles(false)) {
+        if (std::ranges::any_of(fetched.changed, [&](const auto& file) { return IsCopyOf(open, file); }) &&
+            (dropChanges || !modified.contains(std::filesystem::weakly_canonical(ToPath(open))))) {
+            host_.reload(open, open);
         }
     }
-    if (std::ranges::any_of(fetched.changed, [&](const auto& file) { return IsCopyOf(open, file); })) {
-        if (dropChanges || !host_.isModified()) {
-            host_.reload(open);
-        }
-    } else if (!fetched.changed.empty()) {
+    if (!fetched.changed.empty()) {
         host_.updateParts();
     }
     if (!fetched.kept.empty()) {
@@ -1009,8 +1022,6 @@ void PdmPage::Took(const Workspace::Fetched& fetched, const QString& done, bool 
         Tell(done);
     }
 }
-
-bool PdmPage::IsOpenHere(const QString& vaultPath) const { return IsCopyOf(host_.documentFile(), ToPath(root_ + QLatin1Char('/') + vaultPath)); }
 
 void PdmPage::AddFiles(const std::vector<std::filesystem::path>& files, const QString& document) {
     using Plan = std::vector<Workspace::NewFile>;
@@ -1039,9 +1050,9 @@ void PdmPage::AddFiles(const std::vector<std::filesystem::path>& files, const QS
                     access.files->Add(plan, comment, keep);
                     return true;
                 },
-                [this, copy, done](bool) {
-                    if (!copy.isEmpty() && !host_.isModified()) {
-                        host_.reload(copy);
+                [this, document, copy, done](bool) {
+                    if (!copy.isEmpty() && !OpenChanges().contains(std::filesystem::weakly_canonical(ToPath(document)))) {
+                        host_.reload(document, copy);
                     }
                     Tell(copy.isEmpty() ? done : done + QLatin1Char(' ') + tr("You now work on the copy in %1.").arg(QDir::toNativeSeparators(copy)));
                     Reload();
@@ -1064,7 +1075,7 @@ void PdmPage::CheckIn() {
         chosen.push_back(row->file);
     }
     for (const auto& file : chosen) {
-        if (IsOpenHere(Q(file.path)) && host_.isModified() && !host_.save()) {
+        if (!host_.saveFile(HerePath(file.path))) {
             return;
         }
     }
@@ -1089,7 +1100,7 @@ void PdmPage::CheckIn() {
                 if (!dialog.IsChosen(static_cast<int>(i))) {
                     continue;
                 }
-                if (IsOpenHere(Q(all[i].path)) && host_.isModified() && !host_.save()) {
+                if (!host_.saveFile(HerePath(all[i].path))) {
                     return;
                 }
                 ids.push_back(all[i].id);
@@ -1256,13 +1267,15 @@ bool PdmPage::CheckOutForSave(Id file) {
     bool worked = false;
     session_.Run<bool>(
         tr("Checking out"),
-        [file](PdmSession::Access& access) {
+        [file, open = OpenChanges()](PdmSession::Access& access) {
+            auto others = open;
             for (const auto& info : access.client->Files({file})) {
+                others.erase(access.files->PathOf(info.path));
                 if (access.files->StateOf(info) == LocalState::Outdated) {
                     throw Problem("The vault has another version of " + info.path + " than the one you changed. Save your changes under another name.");
                 }
             }
-            access.files->Protect({});
+            access.files->Protect(others);
             static_cast<void>(access.files->CheckOut({file}));
             return true;
         },

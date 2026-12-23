@@ -344,6 +344,16 @@ std::string Simulation::Load(const std::string& text) {
     return {};
 }
 
+void Simulation::Exchange(Content& with) {
+    ClearResult();
+    std::swap(editor_, with.editor);
+    std::swap(saved_, with.saved);
+    std::swap(results_, with.results);
+    if (studies_) {
+        UpdateRibbon();
+    }
+}
+
 bool Simulation::IsModified() const {
     auto now = editor_.Get();
     now.active = saved_.active; // Looking at another study is no change.

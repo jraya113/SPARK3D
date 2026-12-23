@@ -180,6 +180,7 @@ QString WorkspaceStyle(const Theme& theme) {
         QToolBar#documentTabs QToolButton {
             color: @text; background: transparent; border: none; padding: 4px 14px; font-size: 11px;
         }
+        QToolBar#documentTabs QToolButton#closeDocumentTab { padding: 4px 6px; color: @faintText; }
         QToolBar#documentTabs QToolButton:hover { background: @hover; }
         QToolBar#documentTabs QToolButton:checked { background: @surface; border-bottom: 2px solid @accent; }
         QStatusBar { background: @titleBar; color: @text; border-top: 1px solid @border; font-size: 11px; }

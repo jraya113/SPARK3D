@@ -49,6 +49,8 @@ public:
 
     void SetDisplayMode(viewport::DisplayMode mode);
     void ApplyAppearancePreset(const std::string& presetId);
+    void SetBodyLooks(const std::vector<viewport::BodyLook>& looks);
+    void SetCenterMark(const std::optional<kernel::Vec3>& at);
     void SetLighting(viewport::LightingPreset preset);
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
 
@@ -90,6 +92,8 @@ private:
     std::vector<std::string> hidden_;
     viewport::DisplayMode displayMode_ = viewport::DisplayMode::ShadedWithEdges;
     std::string appearance_;
+    std::vector<viewport::BodyLook> looks_;
+    std::optional<kernel::Vec3> centerMark_;
     std::optional<viewport::LightingPreset> lighting_;
     std::vector<viewport::SelectionInfo> items_;
     std::optional<kernel::Plane3> section_;

@@ -227,6 +227,60 @@ TEST_F(DesktopPdmTest, NeverReplacesUnsavedChanges) {
     EXPECT_NE(Error().find("another version"), std::string::npos) << Error();
 }
 
+TEST_F(DesktopPdmTest, WorksWithDocumentsInOtherTabs) {
+    const auto toPdm = [this]() {
+        auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+        ribbon->setCurrentIndex(ribbon->count() - 1);
+        Settle();
+    };
+    const auto tab = [this](const QString& text) -> QToolButton* {
+        for (auto* button : workspace.findChildren<QToolButton*>()) {
+            if (button->text().startsWith(text) && button->objectName().endsWith(QStringLiteral("ocumentTab"))) {
+                return button;
+            }
+        }
+        return nullptr;
+    };
+    Connect();
+    AddPart(QStringLiteral("bracket.spark3d"), true);
+    Edit();
+    Run("file.new"); // The changed bracket goes to a tab in the background.
+    AddBox(1, 1, 1);
+    ASSERT_TRUE(tab(QStringLiteral("bracket *"))) << title;
+
+    // Checking in saves it there, and the shown document stays.
+    toPdm();
+    SelectFile(QStringLiteral("bracket.spark3d"));
+    NextCheckIn(QStringLiteral("Added a foot"), true);
+    Click("pdmCheckInButton");
+    Settle();
+    EXPECT_EQ(Error(), "");
+    EXPECT_EQ(Text("pdmTable", 0, 2), "2");
+    EXPECT_FALSE(tab(QStringLiteral("bracket *")));
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+    EXPECT_TRUE(title.ends_with("*")) << title;
+
+    // Its tab leaves the PDM page. Undoing the check-out drops its changes, but not those of the other.
+    ASSERT_TRUE(tab(QStringLiteral("bracket")));
+    tab(QStringLiteral("bracket"))->click();
+    QApplication::processEvents();
+    EXPECT_FALSE(Page().isVisible());
+    EXPECT_EQ(session.ListBodies().size(), 2u);
+    AddBox(2, 2, 2, {90, 0, 0});
+    ASSERT_TRUE(tab(QStringLiteral("Part")));
+    tab(QStringLiteral("Part"))->click();
+    QApplication::processEvents();
+    toPdm();
+    SelectFile(QStringLiteral("bracket.spark3d"));
+    Answer(QMessageBox::Yes);
+    Click("pdmUndoCheckOutButton");
+    Settle();
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+    EXPECT_TRUE(title.ends_with("*")) << title;
+    // The file did not change since the check-in, so the tab may keep its unsaved box or not. It must be there.
+    ASSERT_TRUE(tab(QStringLiteral("bracket")));
+}
+
 TEST_F(DesktopPdmTest, ReleasesAndRevises) {
     Connect();
     AddPart(QStringLiteral("bracket.spark3d"), false);

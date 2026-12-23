@@ -74,7 +74,6 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     manual->setContext(Qt::WidgetWithChildrenShortcut);
     connect(manual, &QShortcut::activated, tablet_->Bridge(), &tablet::TabletBridge::openManual);
 
-    SeedTestSolid();
     // Also needed for a start in tablet mode, whose commands act on the desktop's selection.
     SetMode(UiMode::Desktop);
 #if defined(SPARK3D_DEFAULT_TABLET_MODE)
@@ -84,23 +83,26 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     desktop_->GoHome(false);
 }
 
-void SparkShellWindow::SeedTestSolid() {
-    document::FeatureNode baseBlock;
-    baseBlock.id = "seed_block";
-    baseBlock.name = "Test Solid Block";
-    baseBlock.type = document::FeatureType::Box;
-    baseBlock.outputBodyId = "body_1";
-    baseBlock.parameters = {{"dx", 100.0}, {"dy", 60.0}, {"dz", 40.0}};
-    session_.AddFeature(baseBlock);
-    desktop_->MarkSaved(); // Nothing is lost when the user leaves the sample block behind.
+void SparkShellWindow::AddTestSolid() {
+    document::FeatureNode block;
+    block.name = "Test Solid Block";
+    block.type = document::FeatureType::Box;
+    block.parameters = {{"dx", 100.0}, {"dy", 60.0}, {"dz", 40.0}};
+    session_.AddFeature(block);
+    SyncAllViews();
+    desktop_->GoHome(false);
 }
 
 void SparkShellWindow::closeEvent(QCloseEvent* event) {
-    if (!desktop_->ConfirmDiscard()) {
+    if (!desktop_->ConfirmDiscardAll()) {
         event->ignore();
         return;
     }
     QMainWindow::closeEvent(event);
+}
+
+void SparkShellWindow::OfferRecovery() {
+    desktop_->OfferRecovery();
 }
 
 void SparkShellWindow::OpenUrl(const QUrl& url) {
@@ -108,9 +110,7 @@ void SparkShellWindow::OpenUrl(const QUrl& url) {
         QMetaObject::invokeMethod(this, [this, url]() { OpenUrl(url); }, Qt::QueuedConnection);
         return;
     }
-    if (desktop_->ConfirmDiscard()) {
-        desktop_->OpenFile(url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded));
-    }
+    desktop_->OpenInTab(url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded));
 }
 
 void SparkShellWindow::SyncAllViews() {

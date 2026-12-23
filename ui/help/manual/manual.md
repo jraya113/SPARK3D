@@ -28,7 +28,7 @@ You can also use SPARK3D without installing it: unpack the whole zip file into a
 
 **On an iPad:** it needs iPadOS 17 or newer. The app file is not signed, so a program such as Sideloadly has to sign it with your Apple account while it installs the app. With a free account, this has to be repeated every 7 days.
 
-On a computer, SPARK3D opens with a sample block of 100 × 60 × 40 mm that you can practice on. It is not counted as unsaved work.
+SPARK3D opens with an empty part. To practice, add a block with **Box** in the **3D Model** tab.
 
 ### Make your first part {#first-part}
 
@@ -53,7 +53,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ## The window {#window}
 
-![The desktop window with the sample block: ribbon at the top, model browser at the left, 3D view in the center, and the view cube with the navigation buttons at the right.](images/desktop-window.png)
+![The desktop window with a block: ribbon at the top, model browser at the left, 3D view in the center, and the view cube with the navigation buttons at the right.](images/desktop-window.png)
 
 | Area | What it is for |
 | --- | --- |
@@ -1241,6 +1241,17 @@ A document keeps all values of its material, not only the name. It opens the sam
 
 The values are typical ones for choosing a material and for first calculations. Real strengths depend on the supplier, the heat treatment and the thickness, so check the data sheet of your supplier before you build something that must hold. The source of the values is below the properties.
 
+#### Body Material {#bodyMaterialButton icon=body-material}
+
+Gives single bodies a material of their own. All other bodies have the material of the document.
+
+1. Click **Body Material** in the **Manage** tab and select one or more bodies.
+2. Type a part of the name in **Material** and choose one from the list. The first entry gives the bodies the material of the document again.
+
+The model browser shows the material behind the name of the body, and the 3D view shows the body in its usual finish. Mass properties, the parts list, the cut list and new simulation studies use it.
+
+A placed part has the material of its own file. Open that file to change it.
+
 #### Measure {#measureButton tools.measure icon=measure}
 
 Shows the size of the selected faces, edges and bodies. With two items, it also shows the distance and the angle between them.
@@ -1250,6 +1261,16 @@ Shows the size of the selected faces, edges and bodies. With two items, it also 
 3. Close the panel to stop.
 
 The distance is the shortest one between the two items. Measuring does not change the model.
+
+#### Mass Properties {#massPropertiesButton icon=mass-properties}
+
+Shows the mass, the volume, the surface, the center of mass and the moments of inertia.
+
+1. Click **Mass Properties** in the **Inspect** tab. The panel shows the values of all bodies together.
+2. Select bodies to see only their values.
+3. Check **Keep the center of mass in the view** and click **OK** to keep its sign, a circle with two dark quarters. It follows every change of the model. Open the command again to turn it off.
+
+The mass comes from the [material](#materialsButton) of each body. Moments of inertia are around axes through the center of mass, in the directions of X, Y and Z. The smallest and the largest one do not depend on how the part is turned. Surfaces and meshes that are not closed have no mass.
 
 #### Check Model {#validateButton icon=validate}
 
@@ -1435,7 +1456,7 @@ Opening an assembly always reads the newest parts. When a file is missing, the p
 
 Opens the file of the selected part, so that you can change it.
 
-SPARK3D holds one document at a time, so it asks about unsaved changes of the assembly first. Save the part when it is done, and choose **Return**.
+The part opens in its own [tab](#documentTab). Save the part when it is done, and choose **Return**.
 
 #### Return {#returnToAssemblyButton asm.return icon=return-to-assembly}
 
@@ -2932,7 +2953,7 @@ The versions in between stay in the vault.
 
 ## Files {#files}
 
-SPARK3D documents end in `.spark3d`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. SPARK3D holds one document at a time.
+SPARK3D documents end in `.spark3d`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. [Several documents](#documentTab) can be open at once.
 
 A document also holds the finished bodies. A large part opens faster that way, because SPARK3D does not have to calculate every step of its history again. Assemblies take the bodies from the files of their parts.
 
@@ -2981,6 +3002,37 @@ Saves the document. An open sketch is finished first.
 #### Save As {#saveAsAction file.save_as icon=save-as}
 
 Saves the document under a new name or in another folder.
+
+#### Several Documents {#documentTab otherDocumentTab icon=documents}
+
+Every open document has a tab at the bottom of the window. Click one to go on with it.
+
+- **New** and **Open** use a new tab. What is open stays open.
+- A document keeps its undo steps, its view and its simulation results while you work on another one.
+- **Ctrl+Page Down** and **Ctrl+Page Up** show the next and the previous document.
+- **Open Part** shows a part of an assembly in its own tab. **Return** goes back to the assembly and takes over the changed part.
+
+In Tablet mode, only the document that was shown last is available. New and Open replace it there, after asking about unsaved changes.
+
+#### Close {#file.close closeAction closeDocumentTab icon=close-document}
+
+Closes the document and asks about unsaved changes first.
+
+You can also click the **×** on its tab. When you leave SPARK3D, it asks about every document with unsaved changes.
+
+#### Automatic Saving {#automaticSavingAction icon=automatic-saving}
+
+Keeps copies of unsaved changes, so that a crash or a power cut costs only a few minutes of work.
+
+SPARK3D makes a copy every five minutes while the document has unsaved changes, also of an open sketch. Under **File > Automatic Saving** you choose another time or turn it off. The copy is in a folder of its own on this computer. Your files only change when you save.
+
+When SPARK3D starts after a crash, it shows the documents with unsaved changes:
+
+- **Open** goes on from the copy. Save the document to keep the changes.
+- **Delete** throws the changes away.
+- **Later** asks again at the next start.
+
+A copy waits until an open command panel or window is closed. When you save the document or close SPARK3D, its copy is deleted.
 
 ### Files from other programs {#formats}
 

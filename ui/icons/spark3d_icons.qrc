@@ -18,11 +18,14 @@
         <file>svg/arc-3-point.svg</file>
         <file>svg/arc.svg</file>
         <file>svg/assembly.svg</file>
+        <file>svg/automatic-saving.svg</file>
         <file>svg/auxiliary-view.svg</file>
         <file>svg/balloon.svg</file>
         <file>svg/base-views.svg</file>
         <file>svg/bearing.svg</file>
         <file>svg/bill-of-materials.svg</file>
+        <file>svg/body-material.svg</file>
+        <file>svg/mass-properties.svg</file>
         <file>svg/body-tube.svg</file>
         <file>svg/bolted-joint.svg</file>
         <file>svg/frame.svg</file>
@@ -37,6 +40,7 @@
         <file>svg/mold-cooling.svg</file>
         <file>svg/ejector-pins.svg</file>
         <file>svg/mold-base.svg</file>
+        <file>svg/documents.svg</file>
         <file>svg/draft-analysis.svg</file>
         <file>svg/units.svg</file>
         <file>svg/wall-thickness.svg</file>
@@ -47,6 +51,7 @@
         <file>svg/cancel.svg</file>
         <file>svg/chamfer.svg</file>
         <file>svg/circle.svg</file>
+        <file>svg/close-document.svg</file>
         <file>svg/circuit-board.svg</file>
         <file>svg/clear-selection.svg</file>
         <file>svg/close.svg</file>

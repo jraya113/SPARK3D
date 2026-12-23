@@ -39,12 +39,14 @@
 #include <gp_XYZ.hxx>
 
 #include <vtkActor.h>
+#include <vtkActor2D.h>
 #include <vtkAppendPolyData.h>
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
 #include <vtkCellData.h>
 #include <vtkCleanPolyData.h>
 #include <vtkContourTriangulator.h>
+#include <vtkCoordinate.h>
 #include <vtkCutter.h>
 #include <vtkDoubleArray.h>
 #include <vtkFloatArray.h>
@@ -58,9 +60,12 @@
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
+#include <vtkPolyDataMapper2D.h>
 #include <vtkUnsignedCharArray.h>
 #include <vtkProperty.h>
+#include <vtkProperty2D.h>
 #include <vtkRenderStepsPass.h>
+#include <vtkRenderWindow.h>
 #include <vtkRenderer.h>
 #include <vtkShaderProperty.h>
 #include <vtkSmartPointer.h>
@@ -71,6 +76,7 @@
 #include <array>
 #include <cmath>
 #include <locale>
+#include <numbers>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -271,6 +277,8 @@ struct ModelScene::Impl {
     SelectionFilter filter = SelectionFilter::FacesAndEdges;
     DisplayMode displayMode = DisplayMode::ShadedWithEdges;
     const PbrMaterialSpec* appearance = nullptr; // Null for the plain appearance
+    std::unordered_map<std::string, BodyLook> looks;
+    std::array<vtkSmartPointer<vtkActor2D>, 2> centerMark; // Null without one
     IVtk_IdType nextShapeId = 1;
     bool hasCamera = false;
     bool originFramed = false; // Of a scene without bodies
@@ -479,10 +487,17 @@ struct ModelScene::Impl {
         return section && cutPlane->EvaluateFunction(point[0], point[1], point[2]) < -1.0e-9;
     }
 
-    void ApplyCurrentAppearance(BodyRenderEntry& entry) {
+    void ApplyCurrentAppearance(const std::string& id, BodyRenderEntry& entry) {
         vtkProperty* prop = entry.shadedActor->GetProperty();
-        if (appearance) {
-            ApplyPbrMaterial(prop, *appearance);
+        const auto own = looks.find(id);
+        const bool colored = own != looks.end() && own->second.color;
+        const auto* preset = appearance;
+        if (own != looks.end() && !colored) {
+            const auto& wanted = own->second.preset;
+            preset = wanted.empty() || wanted == "default" ? nullptr : FindMaterialPreset(wanted);
+        }
+        if (preset && !colored) {
+            ApplyPbrMaterial(prop, *preset);
             return;
         }
         prop->SetInterpolationToGouraud();
@@ -500,6 +515,10 @@ struct ModelScene::Impl {
             prop->SetAmbient(0.60);
             prop->SetDiffuse(0.36);
             prop->SetSpecular(0.02);
+        }
+        if (colored) {
+            const auto& [red, green, blue] = *own->second.color;
+            prop->SetColor(red, green, blue);
         }
     }
 
@@ -532,7 +551,7 @@ struct ModelScene::Impl {
 
         entry.shadedActor = vtkSmartPointer<vtkActor>::New();
         entry.shadedActor->SetMapper(entry.shadedMapper);
-        ApplyCurrentAppearance(entry);
+        ApplyCurrentAppearance(body.id, entry);
         IVtkTools_ShapeObject::SetShapeSource(entry.dataSource, entry.shadedActor);
 
         // Crisp topological edge overlay (negative polygon offset to prevent Z-fighting)
@@ -580,7 +599,7 @@ struct ModelScene::Impl {
         for (const auto& id : ghosts) {
             if (const auto it = bodies.find(id); it != bodies.end()) {
                 it->second.edgeActor->GetProperty()->SetOpacity(1.0);
-                ApplyCurrentAppearance(it->second);
+                ApplyCurrentAppearance(id, it->second);
                 ApplyDisplayMode(id, it->second);
             }
         }
@@ -1385,7 +1404,7 @@ void ModelScene::SetStyle(SceneStyle style) {
     impl_->gridLines.actor->SetVisibility(isPaper ? 1 : 0);
     impl_->gridAxes.actor->SetVisibility(isPaper ? 1 : 0);
     for (auto& [id, entry] : impl_->bodies) {
-        impl_->ApplyCurrentAppearance(entry);
+        impl_->ApplyCurrentAppearance(id, entry);
     }
     impl_->UpdateHighlightForSelection();
 }
@@ -1512,6 +1531,62 @@ DisplayMode ModelScene::CurrentDisplayMode() const noexcept {
     return impl_->displayMode;
 }
 
+void ModelScene::SetBodyLooks(const std::vector<BodyLook>& looks) {
+    impl_->looks.clear();
+    for (const auto& look : looks) {
+        impl_->looks[look.bodyId] = look;
+    }
+    for (auto& [id, entry] : impl_->bodies) {
+        impl_->ApplyCurrentAppearance(id, entry);
+    }
+    for (const auto& id : std::vector<std::string>(impl_->ghosts)) {
+        impl_->MakeGhost(id); // It lost its see-through look.
+    }
+}
+
+void ModelScene::SetCenterMark(const std::optional<kernel::Vec3>& at) {
+    for (auto& actor : impl_->centerMark) {
+        if (actor) {
+            impl_->renderer->RemoveViewProp(actor);
+            actor = nullptr;
+        }
+    }
+    if (!at) {
+        return;
+    }
+    // The usual sign: a circle with two dark and two white quarters.
+    // Pixels, more of them on a sharp screen
+    auto* window = impl_->renderer->GetRenderWindow();
+    const double radius = 9.0 * std::max(1.0, window ? window->GetDPI() / 72.0 : 1.0);
+    constexpr int kSteps = 12;      // Of a quarter
+    for (std::size_t dark = 0; dark < 2; ++dark) {
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> sectors;
+        for (int quarter = dark == 1 ? 0 : 1; quarter < 4; quarter += 2) {
+            std::vector<vtkIdType> corners{points->InsertNextPoint(0.0, 0.0, 0.0)};
+            for (int i = 0; i <= kSteps; ++i) {
+                const double angle = 0.5 * std::numbers::pi * (quarter + static_cast<double>(i) / kSteps);
+                corners.push_back(points->InsertNextPoint(radius * std::cos(angle), radius * std::sin(angle), 0.0));
+            }
+            sectors->InsertNextCell(static_cast<vtkIdType>(corners.size()), corners.data());
+        }
+        vtkNew<vtkPolyData> data;
+        data->SetPoints(points);
+        data->SetPolys(sectors);
+        vtkNew<vtkPolyDataMapper2D> mapper;
+        mapper->SetInputData(data);
+        auto actor = vtkSmartPointer<vtkActor2D>::New();
+        actor->SetMapper(mapper);
+        actor->GetPositionCoordinate()->SetCoordinateSystemToWorld();
+        actor->GetPositionCoordinate()->SetValue(at->x, at->y, at->z);
+        const double shade = dark == 1 ? 0.08 : 1.0;
+        actor->GetProperty()->SetColor(shade, shade, shade);
+        actor->PickableOff();
+        impl_->renderer->AddViewProp(actor);
+        impl_->centerMark[dark] = actor;
+    }
+}
+
 bool ModelScene::ApplyAppearance(const std::string& presetId) {
     const PbrMaterialSpec* preset = nullptr;
     if (!presetId.empty() && presetId != "default") {
@@ -1522,7 +1597,7 @@ bool ModelScene::ApplyAppearance(const std::string& presetId) {
     }
     impl_->appearance = preset;
     for (auto& [id, entry] : impl_->bodies) {
-        impl_->ApplyCurrentAppearance(entry);
+        impl_->ApplyCurrentAppearance(id, entry);
     }
     return true;
 }

@@ -371,10 +371,10 @@ Workspace::Fetched Workspace::Take(const std::vector<Id>& files, int version, bo
     }
     for (const auto& item : list) {
         const auto entry = entries_.find(item.file);
-        if (protected_.empty() || entry == entries_.end() || entry->second.checkedOut || PathOf(entry->second.path) != protected_.lexically_normal()) {
+        if (entry == entries_.end() || entry->second.checkedOut || !protected_.contains(PathOf(entry->second.path))) {
             continue;
         }
-        const std::string here = ContentOf(protected_, &entry->second);
+        const std::string here = ContentOf(PathOf(entry->second.path), &entry->second);
         if (here != item.content && (replace || here == entry->second.content)) {
             throw VaultError(item.path + " is open with changes that are not saved, and the vault has another version of it. "
                              "Save your changes under another name first.");
