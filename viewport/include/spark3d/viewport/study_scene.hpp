@@ -82,6 +82,9 @@ public:
     /// The color of the scale and the markers, from 0 to 1.
     void SetTextColor(double r, double g, double b);
 
+    /// Where the color scale begins, and how wide it is with its numbers. As shares of the width of the renderer.
+    void SetScalePlace(double left, double width);
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

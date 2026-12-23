@@ -2,6 +2,7 @@
 
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/simulation/run_study.hpp"
+#include "spark3d/viewport/compare_view.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QSlider>
+#include <QTableWidget>
 #include <QTabWidget>
 
 namespace {
@@ -535,6 +537,32 @@ TEST_F(DesktopSolveTest, ABentBarShowsWhatStaysAfterTheLoad) {
     ASSERT_EQ(Choice("resultStepChoice").count(), 2);
     EXPECT_EQ(Choice("resultStepChoice").itemText(1), "After the load is gone");
     EXPECT_GE(Choice("resultChoice").findText(QStringLiteral("Permanent stretch")), 0);
+}
+
+TEST_F(DesktopSolveTest, TwoStudiesCanBeCompared) {
+    MakeBar();
+    Click(QStringLiteral("solveButton"));
+    Click(QStringLiteral("compareStudiesButton"));
+    EXPECT_NE(Error().find("two studies"), std::string::npos) << Error();
+    Click(QStringLiteral("solveButton")); // Takes the message away.
+
+    Click(QStringLiteral("copyStudyButton"));
+    AddOn(QStringLiteral("forceLoadButton"), Face(body, {1, 0, 0}), {{"magnitude", 100.0}, {"direction", 6}});
+    Click(QStringLiteral("solveButton"));
+    ASSERT_TRUE(Error().empty()) << Error();
+    ClickAndUse(QStringLiteral("compareStudiesButton"), [](QDialog& dialog) {
+        EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("firstStudy"))->currentText(), "Study 1");
+        EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("secondStudy"))->currentText(), "Study 2");
+        auto* view = dynamic_cast<spark3d::viewport::CompareView*>(dialog.findChild<QWidget*>(QStringLiteral("compareView")));
+        ASSERT_NE(view, nullptr);
+        EXPECT_TRUE(view->HasResult(0));
+        EXPECT_TRUE(view->HasResult(1));
+        const auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("compareTable"));
+        const auto rows = table->findItems(QStringLiteral("Largest movement"), Qt::MatchExactly);
+        ASSERT_EQ(rows.size(), 1);
+        EXPECT_EQ(table->item(rows.front()->row(), 3)->text(), "+100.0 %"); // Twice the force
+        dialog.reject();
+    });
 }
 
 TEST_F(DesktopSolveTest, ChangesMakeTheResultOutOfDate) {

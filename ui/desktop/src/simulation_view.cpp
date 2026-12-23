@@ -347,7 +347,7 @@ viewport::ResultSurface Simulation::Surface(const Solved& solved, std::size_t st
     };
     std::size_t first = 0;
     std::size_t end = result.mesh.faces.size();
-    if (const int chosen = part_->currentIndex() - 1; chosen >= 0 && static_cast<std::size_t>(chosen) < result.parts.size()) {
+    if (const int chosen = &solved == CurrentResult() ? part_->currentIndex() - 1 : -1; chosen >= 0 && static_cast<std::size_t>(chosen) < result.parts.size()) {
         first = result.parts[static_cast<std::size_t>(chosen)].faces.begin;
         end = result.parts[static_cast<std::size_t>(chosen)].faces.end;
     }

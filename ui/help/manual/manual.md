@@ -3325,6 +3325,12 @@ Draws the edges of the elements on the result.
 
 Saves the study with its material, loads, supports, results and pictures, as a web page or a PDF file.
 
+#### Compare {#compareStudiesButton icon=study-compare}
+
+Shows the results of two studies side by side, with the same colors for both and a table of their numbers.
+
+Simulate both studies first, for example a study and a changed copy of it. The two views turn together. The last column of the table says by how much the second study differs from the first one.
+
 #### Export Mesh {#meshButton icon=mesh}
 
 Divides a body into small elements and saves them for another simulation program.

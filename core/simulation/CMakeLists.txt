@@ -39,6 +39,7 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/flow_space.cpp
         src/integrate.hpp
         src/optimize_print.cpp
+        src/compare.cpp
         src/print_mesh.cpp
         src/print_warping.cpp
         src/print_warping.hpp

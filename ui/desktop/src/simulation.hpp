@@ -103,6 +103,7 @@ private:
     void OnLocalSize();
     void OnSolve();
     void OnReport();
+    void OnCompare();
 
     /// Asks for the study's name, kind and body. False when the user cancels.
     bool StudyPanel(Study& study, bool isNew);

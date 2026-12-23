@@ -343,6 +343,7 @@ if(TARGET spark3d::simulation_run)
         src/simulation.cpp
         src/simulation.hpp
         src/simulation_board.cpp
+        src/simulation_compare.cpp
         src/simulation_contacts.cpp
         src/simulation_panels.cpp
         src/simulation_printing.cpp

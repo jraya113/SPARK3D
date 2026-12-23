@@ -226,7 +226,9 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     auto* display2 = MakeSmallButtons(
         parent, {{QStringLiteral("meshLinesButton"), tr("Mesh Lines"), QStringLiteral("results-mesh"), {}, tr("Draws the edges of the elements")},
                  command("reportButton", tr("Report"), "study-report", tr("Saves the study and its results as a web page or a PDF file"),
-                         [this]() { OnReport(); })});
+                         [this]() { OnReport(); }),
+                 command("compareStudiesButton", tr("Compare"), "study-compare", tr("Shows the results of two studies side by side"),
+                         [this]() { OnCompare(); })});
     show_ = toggle(display, "showResultsButton", true);
     animate_ = toggle(display, "animateButton", false);
     extremes_ = toggle(display, "extremesButton", true);

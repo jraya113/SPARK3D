@@ -415,6 +415,11 @@ void StudyScene::ShowSymbols(const std::vector<StudySymbol>& symbols, double siz
     impl_->symbols->SetVisibility(!symbols.empty());
 }
 
+void StudyScene::SetScalePlace(double left, double width) {
+    impl_->scale->SetPosition(left, impl_->scale->GetPosition()[1]);
+    impl_->scale->SetPosition2(width, impl_->scale->GetPosition2()[1]);
+}
+
 void StudyScene::SetTextColor(double r, double g, double b) {
     impl_->textColor = {r, g, b};
     impl_->ApplyTextColor();
