@@ -151,8 +151,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::BlendSurface, "A surface from edges of a body to edges of another one, or of the same one. It goes on from the faces there as smoothly as smoothness and smoothness2 say", "body edges toolBody toolEdges"},
     TypeText{FeatureType::MatchSurface, "Bends the face at an open edge of a surface so that it meets the edge toolEdges of another body smoothly", "body edges toolBody toolEdges"},
     TypeText{FeatureType::HealSurfaces, "Repairs surfaces, usually imported ones, and joins them: closes gaps, removes tiny edges and narrow faces, and patches holes up to holeSize across", "toolBodies"},
+    TypeText{FeatureType::ControlPoints, "Bends a face softly with a net of points over it. moves lists the points that move, as [row, column, x, y, z] with rows and columns counted from 0", "body face moves"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::HealSurfaces) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ControlPoints) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -160,6 +161,9 @@ using Names = std::vector<std::string>;
 Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kSmoothness || parameter == param::kSmoothness2) {
         return {"Touching", "Tangent", "Curvature", "Flowing"};
+    }
+    if (parameter == param::kBorders) {
+        return {"Free", "InPlace", "Tangent", "Curvature"};
     }
     if (parameter == param::kPlane) {
         return {"YZ", "XZ", "XY"};
@@ -680,6 +684,9 @@ json FeatureToJson(const FeatureNode& f, bool withGeometry) {
             j[name] = Tidy(value);
         }
     }
+    for (const auto& move : f.pointMoves) {
+        j["moves"].push_back({move.row, move.column, Tidy(move.offset.x), Tidy(move.offset.y), Tidy(move.offset.z)});
+    }
     if (withGeometry && f.sketch) {
         j["geometry"] = json::parse(SerializeSketch(*f.sketch));
     }
@@ -746,6 +753,15 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
             f.targetEdgeIds = TextsIn(value, key);
         } else if (key == "toolEdges") {
             f.toolEdgeIds = TextsIn(value, key);
+        } else if (key == "moves" && f.type == FeatureType::ControlPoints) {
+            f.pointMoves.clear();
+            for (const auto& move : value) {
+                if (!move.is_array() || move.size() != 5 || !std::all_of(move.begin(), move.end(), [](const auto& n) { return n.is_number(); })) {
+                    throw ApiError("Each of the moves must be [row, column, x, y, z]");
+                }
+                f.pointMoves.push_back({move[0].template get<int>(), move[1].template get<int>(),
+                                        {move[2].template get<double>(), move[3].template get<double>(), move[4].template get<double>()}});
+            }
         } else if (key == "toolFace") {
             f.toolFaceId = faceOf(f.toolBodyId, TextIn(value, key));
         } else if (key == "toolBodies") {

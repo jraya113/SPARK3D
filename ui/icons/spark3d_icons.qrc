@@ -587,6 +587,7 @@
         <file>svg/match-surface.svg</file>
         <file>svg/edge-smoothness.svg</file>
         <file>svg/heal-surfaces.svg</file>
+        <file>svg/control-points.svg</file>
         <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>
         <file>svg/zoom.svg</file>

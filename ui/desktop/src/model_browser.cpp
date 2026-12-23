@@ -152,6 +152,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return QStringLiteral("extend-surface");
     case FeatureType::TrimSurface: return QStringLiteral("trim-surface");
+    case FeatureType::ControlPoints: return QStringLiteral("control-points");
     case FeatureType::HealSurfaces: return QStringLiteral("heal-surfaces");
     case FeatureType::StitchSurfaces: return QStringLiteral("stitch");
     case FeatureType::ThickenFace: return QStringLiteral("thicken");

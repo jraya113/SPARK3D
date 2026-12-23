@@ -5,6 +5,7 @@
 #include "spark3d/document/space_sketch.hpp"
 #include "spark3d/freeform/cage.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/kernel/surface_points.hpp"
 
 #include <map>
 #include <memory>
@@ -160,6 +161,7 @@ enum class FeatureType {
     BlendSurface,   // From targetEdgeIds to toolEdgeIds on toolBodyId, which can be the same body
     MatchSurface,   // Bends the face at the first of targetEdgeIds to the first of toolEdgeIds on toolBodyId
     HealSurfaces, // Repairs toolBodyIds, usually imported ones, and joins them to one body
+    ControlPoints, // Bends targetFaceId with the points of a net over it. See kernel/surface_points.hpp
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -251,6 +253,7 @@ struct FeatureNode {
     std::vector<kernel::Vec2> polygon;
     /// The copies that a pattern leaves out, as PatternCopy counts them.
     std::vector<int> skippedCopies;
+    std::vector<kernel::PointMove> pointMoves{}; // Of ControlPoints
     std::map<std::string, double> parameters;
     /// Formulas for some of `parameters`, by parameter name. The document keeps the values up to date.
     std::map<std::string, std::string> formulas;

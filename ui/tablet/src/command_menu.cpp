@@ -147,6 +147,7 @@ constexpr Place kPlaces[] = {
     {"replaceFaceButton", "replace-face", "More"},
     {"blendSurfaceButton", "blend-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Blend Surface")},
     {"matchSurfaceButton", "match-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Match Surface")},
+    {"controlPointsButton", "control-points", "More"},
     {"healButton", "heal-surfaces", "More", QT_TRANSLATE_NOOP("TabletMenu", "Heal Surfaces")},
     {"thickenButton", "thicken", "More"},
     {"meshButton", "mesh", "More"},
