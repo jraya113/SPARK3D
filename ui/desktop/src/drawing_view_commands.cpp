@@ -360,6 +360,12 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
             toggle(tr("Hidden Lines"), &View::hiddenLines);
             toggle(tr("Shaded"), &View::shaded);
             toggle(tr("Edges Between Smooth Faces"), &View::tangentEdges);
+            toggle(tr("Thread Lines"), &View::threads);
+            auto unfolded = *view;
+            unfolded.cutUnfolds = true;
+            if (drawing::IsUnfolded(unfolded)) {
+                toggle(tr("Slanted Parts Turned Flat"), &View::cutUnfolds);
+            }
         }
         if (!view->pictorial) {
             toggle(tr("Center Marks and Lines"), &View::centerMarks);

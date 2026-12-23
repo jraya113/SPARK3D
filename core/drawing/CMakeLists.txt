@@ -20,6 +20,8 @@ add_library(spark3d_drawing STATIC
     src/arrange.cpp
     src/bent_section.cpp
     src/bent_section.hpp
+    src/thread_lines.cpp
+    src/thread_lines.hpp
     src/cut_views.cpp
     src/draft_view.cpp
     src/draft_view.hpp

@@ -14,6 +14,7 @@ add_executable(spark3d_core_tests
     feature_history_tests.cpp
     freeform_tests.cpp
     modeling_features_tests.cpp
+    noted_threads_tests.cpp
     sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
     surface_blend_tests.cpp
@@ -319,6 +320,7 @@ if(TARGET spark3d::drawing)
         drawing_arrange_tests.cpp
         drawing_cut_views_tests.cpp
         drawing_view_kinds_tests.cpp
+    drawing_thread_lines_tests.cpp
         drawing_sources_tests.cpp
         drawing_feature_notes_tests.cpp
         drawing_styles_tests.cpp

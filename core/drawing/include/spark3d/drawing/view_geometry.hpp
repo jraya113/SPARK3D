@@ -107,6 +107,9 @@ struct ModelThread {
     bool unified = false; // ANSI Unified instead of ISO metric
     bool leftHanded = false;
     std::string tolerance{}; // Its class, such as "6H" or "2B", or empty
+    bool fromFarEnd = false; // It starts where the axis of the face points to
+    double depth = 0.0;      // For notes, when it counts from a wider mouth of the hole instead of `length`
+    bool isCut = false;      // The part has its groove, so views do not need its lines
 };
 
 /// The same as a view shows it.
@@ -117,6 +120,17 @@ struct ViewThread {
     double diameter = 0.0;
     double length = 0.0;
     std::string name;
+};
+
+/// A line that stands for a thread, because the part itself stays smooth there. How it is drawn depends on the
+/// standard of the drawing.
+struct ThreadLine {
+    enum class Kind { Side,  // The other diameter of the thread, seen from the side
+                      Round, // The same, seen along the axis
+                      End }; // Where the thread ends
+    Curve curve;
+    Kind kind = Kind::Side;
+    bool hidden = false;
 };
 
 /// A bend of a sheet metal part, for its flat pattern.
@@ -187,6 +201,7 @@ struct ViewGeometry {
     std::vector<CutFace> cuts;
     std::vector<Hole> holes;
     std::vector<ViewThread> threads;
+    std::vector<ThreadLine> threadLines;
     std::vector<FlatBend> bends; // Of a flat pattern
     std::vector<FlatPunch> punches;
     std::vector<ViewSize> sizes; // Of the model, which can become dimensions

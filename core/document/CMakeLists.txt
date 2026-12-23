@@ -25,6 +25,7 @@ add_library(spark3d_document STATIC
     src/body_to_part.cpp
     src/browser_notes.cpp
     src/component.cpp
+    src/noted_threads.cpp
     src/component_copy.cpp
     src/curve_equation.cpp
     src/document_file.cpp

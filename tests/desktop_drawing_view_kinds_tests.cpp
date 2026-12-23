@@ -7,6 +7,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 
+#include <QCheckBox>
 #include <QDialog>
 #include <QMenu>
 
@@ -295,6 +296,61 @@ TEST_F(DrawingViewKindsTest, MenuOfAViewChangesIt) {
     RightClick({2.0, 2.0}, QStringLiteral("Dimension"));
     EXPECT_EQ(Canvas().CurrentTool(), Tool::Dimension);
     EXPECT_TRUE(offered.contains(QStringLiteral("Base View...")));
+}
+
+TEST_F(DrawingViewKindsTest, TappedHolesHaveThreadLines) {
+    const auto body = session.ListBodies().front().id;
+    const auto faces = session.ListFaces(body);
+    const auto highest = std::max_element(faces.begin(), faces.end(), [](const auto& a, const auto& b) { return a.info.centroid.z < b.info.centroid.z; });
+    FeatureNode hole;
+    hole.type = FeatureType::Hole;
+    hole.targetBodyId = body;
+    hole.targetFaceId = highest->id;
+    hole.parameters = {{"diameter", 8.0}, {"depth", 15.0}, {"tapped", 1.0}, {"pitch", 1.25}, {"threadDepth", 12.0}};
+    const auto made = session.AddFeature(hole);
+    ASSERT_TRUE(made.ok) << made.error;
+    workspace.RefreshFromDocument();
+
+    const int top = AddTopView();
+    EXPECT_FALSE(Lines(top).threadLines.empty());
+    EXPECT_TRUE(FindView(TheSheet(), top)->threads);
+    const Vec2 middle = Middle(top);
+    const Vec2 on = At(top, middle.u + 15.0, middle.v + 10.0);
+    RightClick(on, QStringLiteral("Thread Lines"));
+    EXPECT_FALSE(FindView(TheSheet(), top)->threads);
+    EXPECT_FALSE(offered.contains(QStringLiteral("Slanted Parts Turned Flat"))) << "This is no section";
+    WithPanel([&]() { emit Canvas().EditRequested(top); },
+              [&](QDialog& panel) {
+                  auto* threads = panel.findChild<QCheckBox*>(QStringLiteral("threads"));
+                  ASSERT_NE(threads, nullptr);
+                  EXPECT_FALSE(threads->isChecked());
+                  threads->setChecked(true);
+                  Accept(panel, {});
+              });
+    EXPECT_TRUE(FindView(TheSheet(), top)->threads);
+}
+
+TEST_F(DrawingViewKindsTest, SlantedPartOfASectionCanStayAsSeen) {
+    const int top = AddTopView();
+    const Vec2 middle = Middle(top);
+    Canvas().SelectItem(top); // Or else the first click chooses the view.
+    Click(QStringLiteral("drawingSectionButton"));
+    ClickAt(At(top, middle.u - 40, middle.v));
+    ClickAt(At(top, middle.u, middle.v));
+    ClickAt(At(top, middle.u + 40, middle.v + 30));
+    ClickAt(At(top, middle.u, middle.v + 80));
+    ASSERT_EQ(TheSheet().views.size(), 2U) << status;
+    const int section = TheSheet().views.back().id;
+    EXPECT_TRUE(FindView(TheSheet(), section)->cutUnfolds);
+    const auto width = [&]() { return Lines(section).high.u - Lines(section).low.u; };
+    const double flat = width();
+    Edit(section, {{"method", 1}});
+    EXPECT_FALSE(FindView(TheSheet(), section)->cutUnfolds);
+    EXPECT_NEAR(width(), 60.0, 0.1);
+    EXPECT_GT(flat, width() + 2.0);
+    RightClick(At(section, Middle(section).u, Middle(section).v), QStringLiteral("Slanted Parts Turned Flat"));
+    EXPECT_TRUE(FindView(TheSheet(), section)->cutUnfolds);
+    EXPECT_NEAR(width(), flat, 1.0e-6);
 }
 
 } // namespace

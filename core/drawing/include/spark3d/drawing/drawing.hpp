@@ -122,6 +122,7 @@ struct View {
     Vec2 direction{};
     bool hiddenLines = false;
     bool tangentEdges = true;
+    bool threads = true; // Lines that stand for threads
     bool centerMarks = true;
     bool showLabel = false;
     std::string name; // Letter of a section or detail view
@@ -129,6 +130,9 @@ struct View {
     Vec2 cutFrom{};
     Vec2 cutTo{};
     std::vector<Vec2> cutBends{}; // Where the line changes its direction in between
+    /// Stretches of the line on a slant are turned flat, so that the section shows their true size. Otherwise
+    /// they look shorter.
+    bool cutUnfolds = true;
     /// Detail views: the circle in the parent view that is enlarged.
     Vec2 detailCenter{};
     double detailRadius = 0.0;
@@ -153,6 +157,8 @@ struct View {
 [[nodiscard]] inline bool HasSides(const View& view) { return view.flat.empty() && !view.pictorial && view.kind != ViewKind::Draft; }
 /// The cutting line of a section view, with its bends.
 [[nodiscard]] std::vector<Vec2> CutLineOf(const View& view);
+/// Whether a section view turns parts of its line flat, so that not everything in it is where it is in the model.
+[[nodiscard]] bool IsUnfolded(const View& view);
 /// What a detail view shows of its parent.
 [[nodiscard]] Region DetailRegion(const View& view);
 /// Which way a section with this cutting line looks, when its view goes to `to`: a direction on the sheet, square

@@ -644,6 +644,7 @@ bool DrawingCanvas::Build(Drawing& drawing, const Vec2& at) const {
     view.scaleOfParent = true;
     view.scale = parent->scale;
     view.tangentEdges = parent->tangentEdges;
+    view.threads = parent->threads;
     switch (tool_) {
     case Tool::Projected: {
         view = drawing::ProjectedFrom(*parent, drawing::PlacementTowards(drawing::ToSheet(*parent, GeometryOf(*parent)->Center()), at));
