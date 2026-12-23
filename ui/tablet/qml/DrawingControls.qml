@@ -15,6 +15,8 @@ Item {
                 { id: "auxiliaryViewButton", label: qsTr("Auxiliary"), icon: "auxiliary-view" },
                 { id: "drawingSectionButton", label: qsTr("Section"), icon: "drawing-section" },
                 { id: "detailViewButton", label: qsTr("Detail"), icon: "detail-view" },
+                { id: "overlayViewButton", label: qsTr("Overlay"), icon: "overlay-view" },
+                { id: "draftViewButton", label: qsTr("Draft"), icon: "draft-view" },
                 { id: "breakViewButton", label: qsTr("Break"), icon: "break-view" },
                 { id: "breakOutButton", label: qsTr("Break Out"), icon: "break-out-view" },
                 { id: "sliceViewButton", label: qsTr("Slice"), icon: "slice-view" },
@@ -32,6 +34,7 @@ Item {
             { label: qsTr("Geometry"), icon: "center-mark", tools: [
                 { id: "centerMarkButton", label: qsTr("Center"), icon: "center-mark" },
                 { id: "centerLineButton", label: qsTr("Center Line"), icon: "center-line" },
+                { id: "autoCentersButton", label: qsTr("Automatic"), icon: "auto-centers" },
                 { id: "holeCircleButton", label: qsTr("Hole Circle"), icon: "hole-circle" },
                 { id: "sheetLineButton", label: qsTr("Line"), icon: "sheet-line" },
                 { id: "sheetRectangleButton", label: qsTr("Rectangle"), icon: "sheet-rectangle" },

@@ -93,7 +93,7 @@ void PaintSheet(QPainter& painter, const SheetGraphics& sheet, const SheetLook& 
     for (const auto& stroke : sheet.strokes) {
         const auto& style = drawing::StyleOf(stroke.pen);
         const bool isModel = stroke.pen == Pen::Outline || stroke.pen == Pen::Tangent || stroke.pen == Pen::Hidden ||
-                             stroke.pen == Pen::Frame || stroke.owner == 0;
+                             stroke.pen == Pen::Frame || stroke.pen == Pen::Phantom || stroke.owner == 0;
         const double width = std::max(style.width, look.thinnest);
         QPen pen(colorOf(stroke.owner, isModel ? look.lines : look.annotation), width);
         pen.setCapStyle(style.pattern.empty() ? Qt::RoundCap : Qt::FlatCap);

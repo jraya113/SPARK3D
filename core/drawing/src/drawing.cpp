@@ -227,6 +227,9 @@ void DropUnusedSources(Drawing& drawing) {
     std::set<int> used;
     for (const auto& sheet : drawing.sheets) {
         for (const auto& view : sheet.views) {
+            if (view.kind == ViewKind::Draft) {
+                continue; // It shows no file.
+            }
             used.insert(SourceOf(sheet, view));
         }
     }
@@ -381,6 +384,48 @@ bool IsUsable(const BreakOut& breakOut) {
         }
     }
     return std::abs(area) > 1.0e-3;
+}
+
+std::vector<Vec2> CutLineOf(const View& view) {
+    std::vector<Vec2> line{view.cutFrom};
+    line.insert(line.end(), view.cutBends.begin(), view.cutBends.end());
+    line.push_back(view.cutTo);
+    return line;
+}
+
+Region DetailRegion(const View& view) {
+    if (view.detailHalf) {
+        return {false, Sub(view.detailCenter, *view.detailHalf), Add(view.detailCenter, *view.detailHalf)};
+    }
+    return {true, view.detailCenter, Add(view.detailCenter, {view.detailRadius, 0.0})};
+}
+
+Vec2 AcrossCut(const std::vector<Vec2>& line, const Vec2& to) {
+    const Vec2 across = Left(Unit(Sub(line[1], line[0])));
+    return Dot(across, Sub(to, line[0])) < 0.0 ? Mul(across, -1.0) : across;
+}
+
+void OpenTowards(std::vector<Vec2>& line, const Vec2& viewer) {
+    if (line.size() < 3) {
+        return;
+    }
+    const Vec2 last = Sub(line.back(), line[line.size() - 2]);
+    if (Dot(Unit(last), viewer) < -1.0 + 1.0e-9) {
+        line.back() = Sub(line[line.size() - 2], last);
+    }
+}
+
+bool MayCutTo(const std::vector<Vec2>& line, const Vec2& next) {
+    if (Distance(line.back(), next) < 1.0e-6) {
+        return false;
+    }
+    if (line.size() < 2) {
+        return true;
+    }
+    const Vec2 along = Unit(Sub(line[1], line[0]));
+    const Vec2 way = Unit(Sub(next, line.back()));
+    const Vec2 before = Unit(Sub(line.back(), line[line.size() - 2]));
+    return Dot(along, way) > -1.0e-9 && Dot(before, way) > -1.0 + 1.0e-9;
 }
 
 const View* FindView(const Sheet& sheet, int id) { return FindById(sheet.views, id); }
@@ -591,8 +636,10 @@ void UpdateDependents(const Drawing& drawing, Sheet& sheet) {
         } else {
             view.frame = Folded(parent->frame, view.direction, drawing.projection, view.pictorial);
             if (!view.pictorial) {
-                const Vec2 offset = Sub(view.at, parent->at);
-                view.at = Add(parent->at, Mul(view.direction, Dot(offset, view.direction)));
+                if (!view.isFree) {
+                    const Vec2 offset = Sub(view.at, parent->at);
+                    view.at = Add(parent->at, Mul(view.direction, Dot(offset, view.direction)));
+                }
                 // A view above or below has the same width, so it leaves out the same stretches.
                 std::erase_if(view.breaks, [](const ViewBreak& part) { return part.ofParent; });
                 for (auto part : parent->breaks) {
@@ -612,7 +659,7 @@ void MoveView(Sheet& sheet, int id, const Vec2& by) {
         return;
     }
     Vec2 step = by;
-    if (FollowsParent(*moved) && !moved->pictorial) {
+    if (FollowsParent(*moved) && !moved->pictorial && !moved->isFree) {
         step = Mul(moved->direction, Dot(by, moved->direction));
     }
     std::set<int> along{id};

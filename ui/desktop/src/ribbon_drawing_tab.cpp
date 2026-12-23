@@ -48,7 +48,8 @@ const std::map<QString, Tool>& ToolButtons() {
         {QStringLiteral("sliceViewButton"), Tool::Slice},
         {QStringLiteral("cropViewButton"), Tool::Crop},
         {QStringLiteral("holeNoteButton"), Tool::HoleNote},
-        {QStringLiteral("chamferNoteButton"), Tool::ChamferNote}};
+        {QStringLiteral("chamferNoteButton"), Tool::ChamferNote},
+        {QStringLiteral("overlayViewButton"), Tool::Overlay}};
     return tools;
 }
 
@@ -71,6 +72,9 @@ void DesktopWorkspace::BuildDrawingTab() {
         this, {tool("auxiliaryViewButton", tr("Auxiliary"), "auxiliary-view", tr("Looks squarely at a slanted edge")),
                tool("drawingSectionButton", tr("Section"), "drawing-section", tr("Cuts a view along a line and shows the inside")),
                tool("detailViewButton", tr("Detail"), "detail-view", tr("Enlarges a round part of a view"))});
+    auto* otherViews = MakeSmallButtons(
+        this, {tool("overlayViewButton", tr("Overlay"), "overlay-view", tr("Shows moving parts in another position too, in thin lines")),
+               command("draftViewButton", tr("Draft"), "draft-view", tr("Makes an empty view with its own scale, to draw in"), [this]() { OnDraftView(); })});
     auto* changes = MakeSmallButtons(
         this, {tool("breakViewButton", tr("Break"), "break-view", tr("Leaves out the middle of a long part")),
                tool("breakOutButton", tr("Break Out"), "break-out-view", tr("Takes a piece of the part away and shows the inside there")),
@@ -94,6 +98,9 @@ void DesktopWorkspace::BuildDrawingTab() {
         this, {tool("centerMarkButton", tr("Center Mark"), "center-mark", tr("Puts a cross on a circle")),
                tool("centerLineButton", tr("Center Line"), "center-line", tr("Draws the line midway between two edges or through two holes")),
                tool("holeCircleButton", tr("Hole Circle"), "hole-circle", tr("Draws the circle on which several holes lie"))});
+    auto* autoCenters = MakeSmallButtons(
+        this, {command("autoCentersButton", tr("Automatic"), "auto-centers", tr("Chooses which center marks and center lines the views draw by themselves"),
+                       [this]() { OnAutoCenters(); })});
     auto* featureNotes = MakeSmallButtons(
         this, {tool("holeNoteButton", tr("Hole and Thread"), "hole-note", tr("Writes the size, depth and thread of a hole, and how many there are")),
                tool("chamferNoteButton", tr("Chamfer"), "chamfer-note", tr("Writes the length and the angle of a chamfer"))});
@@ -156,7 +163,7 @@ void DesktopWorkspace::BuildDrawingTab() {
     auto* print = MakeLargeButton(this, command("printDrawingsButton", tr("Print\nDrawings"), "print-drawings",
                                                 tr("Prints the drawings of several documents at once"), [this]() { OnPrintDrawings(); }));
     // Two tabs, as in Inventor. The second one is there while the sheet is shown.
-    drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews}, true},
+    drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews, otherViews}, true},
                                                                {tr("Modify"), {changes, moreChanges}, true},
                                                                {tr("Sketch"), {lines, moreLines}},
                                                                {tr("Sheets"), {newSheet, sheets, templates}},
@@ -165,7 +172,7 @@ void DesktopWorkspace::BuildDrawingTab() {
     sheetAnnotateTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Dimension"), {dimension, dimensionSets, quickDimensions}, true},
                                                                      {tr("Feature Notes"), {featureNotes}, true},
                                                                      {tr("Text"), {text, leader}, true},
-                                                                     {tr("Symbols"), {symbols, moreSymbols, centers}},
+                                                                     {tr("Symbols"), {symbols, moreSymbols, centers, autoCenters}},
                                                                      {tr("Table"), {tables, moreTables}},
                                                                      {tr("Balloon"), {balloon, balloons}},
                                                                      {tr("Revision"), {revisions}}}),

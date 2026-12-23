@@ -28,7 +28,8 @@ enum class LineClass { Visible,
                        Hidden,
                        Bend,    // Of a flat pattern
                        Trail,   // From where a part belongs to where it is drawn
-                       BreakOut }; // Around a place where the view shows the inside
+                       BreakOut, // Around a place where the view shows the inside
+                       Overlay }; // A moving part in another position
 
 struct DrawnCurve {
     Curve curve;
@@ -63,10 +64,20 @@ struct CenterMark {
     bool hidden = false; // Belongs to hidden lines
 };
 
+/// A circle on which holes of one size lie at even distances.
+struct HoleCircle {
+    Vec2 at{};
+    double radius = 0.0;
+    std::vector<CenterMark> holes{};
+};
+/// The ones that these marks lie on.
+[[nodiscard]] std::vector<HoleCircle> HoleCirclesOf(const std::vector<CenterMark>& marks);
+
 struct CenterLine {
     Vec2 from{};
     Vec2 to{};
     bool hidden = false;
+    double radius = 0.0; // Of the largest round face on it
 };
 
 /// A cut face, as the lines around it.
@@ -138,6 +149,7 @@ struct ViewGeometry {
     std::vector<DrawnCurve> curves;
     std::vector<SourceEdge> edges;
     std::vector<CenterMark> marks;
+    std::vector<CenterMark> arcMarks; // Of arcs that are less than half a circle, such as rounded corners
     std::vector<CenterLine> centerLines;
     std::vector<CutFace> cuts;
     std::vector<Hole> holes;
@@ -148,6 +160,7 @@ struct ViewGeometry {
     std::vector<Region> clips;          // Only what lies in all of these is shown
     std::vector<double> breakOutDepths; // How deep each break-out of the view goes, from the front of the model
     std::string error; // Why there is nothing to see
+    std::string overlayError; // Why an overlay is missing
     /// It is still being worked out. Until then low and high are about right, and the rest is empty.
     bool pending = false;
 
@@ -180,6 +193,12 @@ struct ModelSource {
     std::string error{};                // Why not
 };
 
+/// The bodies of a model with a joint or a parameter at another value.
+using Poser = std::function<kernel::Result<std::vector<ModelBody>>(const Overlay& overlay)>;
+
+/// The ID of the lines that the user draws in a draft view, for dimensions. No body of a document has it.
+inline constexpr const char* kDraftBody = "draft";
+
 /// The ID of the bodies that are weld beads. No body of a document has it.
 inline constexpr const char* kWeldBody = "weld";
 
@@ -195,6 +214,9 @@ public:
     ~Model();
     Model(const Model&) = delete;
     Model& operator=(const Model&) = delete;
+
+    /// For overlays that move a joint or change a parameter. It runs on the thread that asks for the view.
+    void SetPoser(Poser poser);
 
     [[nodiscard]] bool Empty() const;
     /// `source` does not matter in a drawing with one model only.

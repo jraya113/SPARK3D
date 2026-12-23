@@ -37,7 +37,8 @@ enum class ViewKind { Base,
                       Projected,
                       Auxiliary,
                       Section,
-                      Detail };
+                      Detail,
+                      Draft }; // Only what the user draws in it, without a model
 
 /// A stretch that a view leaves out, so that a long part fits on the sheet. What lies on its two
 /// sides moves together.
@@ -80,6 +81,32 @@ struct Slice {
     Vec2 to{};
 };
 
+/// Other positions of moving parts, drawn over a view in thin lines with dashes and dots.
+struct Overlay {
+    enum class Kind { Arrangement, // The one with the ID `arrangement`
+                      Turn,        // The joint `target` at `value` degrees
+                      Slide,       // The joint `target` at `value` mm
+                      Parameter }; // The parameter `target` with this value
+    Kind kind = Kind::Arrangement;
+    int arrangement = 0;
+    std::string target{};
+    double value = 0.0;
+
+    friend bool operator==(const Overlay&, const Overlay&) = default;
+};
+
+/// Which center marks and center lines a view draws by itself.
+struct CenterOptions {
+    bool marks = true;     // Circles that are seen from the front
+    bool lines = true;     // Round faces that are seen from the side
+    bool arcs = false;     // Rounded corners
+    bool patterns = false; // The circle on which holes of one size lie at even distances
+    double smallest = 0.0; // Radius in mm
+    double largest = 0.0;  // 0 for no limit
+
+    friend bool operator==(const CenterOptions&, const CenterOptions&) = default;
+};
+
 struct View {
     int id = 0;
     ViewKind kind = ViewKind::Base;
@@ -100,9 +127,11 @@ struct View {
     /// Section views: ends of the cutting line, in the coordinates of the parent view.
     Vec2 cutFrom{};
     Vec2 cutTo{};
+    std::vector<Vec2> cutBends{}; // Where the line changes its direction in between
     /// Detail views: the circle in the parent view that is enlarged.
     Vec2 detailCenter{};
     double detailRadius = 0.0;
+    std::optional<Vec2> detailHalf{}; // Half the width and height of a rectangle, instead of the circle
     std::vector<ViewBreak> breaks;
     std::optional<Region> crop{}; // Only this part is shown
     std::vector<BreakOut> breakOuts{};
@@ -114,7 +143,25 @@ struct View {
     bool bendNotes = true; // Direction, angle and radius beside each bend of a flat pattern
     int arrangement = 0;      // Of a base view: how the parts stand, see Arrangement. 0 as they belong together
     int source = 0;           // Of a base view: the file that it shows, see Source. Ask SourceOf
+    bool isFree = false;      // Can be moved out of line with its parent
+    std::vector<Overlay> overlays{};
+    CenterOptions centers{}; // Only counts with `centerMarks`
 };
+
+/// Whether other views can be made from the sides of this one.
+[[nodiscard]] inline bool HasSides(const View& view) { return view.flat.empty() && !view.pictorial && view.kind != ViewKind::Draft; }
+/// The cutting line of a section view, with its bends.
+[[nodiscard]] std::vector<Vec2> CutLineOf(const View& view);
+/// What a detail view shows of its parent.
+[[nodiscard]] Region DetailRegion(const View& view);
+/// Which way a section with this cutting line looks, when its view goes to `to`: a direction on the sheet, square
+/// to the first stretch of the line. All in the coordinates of the parent view.
+[[nodiscard]] Vec2 AcrossCut(const std::vector<Vec2>& line, const Vec2& to);
+/// Turns the last stretch of a half section around, when it leads away from a view in this direction. The viewer
+/// then looks into the quarter that is cut out.
+void OpenTowards(std::vector<Vec2>& line, const Vec2& viewer);
+/// Whether a line can go on to `next`: it never comes back over what it has cut.
+[[nodiscard]] bool MayCutTo(const std::vector<Vec2>& line, const Vec2& next);
 
 /// The part of an edge that a dimension holds on to.
 enum class AnchorKind {

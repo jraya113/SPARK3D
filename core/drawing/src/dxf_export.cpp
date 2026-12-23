@@ -16,7 +16,7 @@ using namespace detail;
 
 namespace {
 
-constexpr std::array kPens{Pen::Outline, Pen::Tangent, Pen::Hidden, Pen::Center, Pen::Thin, Pen::Cut, Pen::Frame};
+constexpr std::array kPens{Pen::Outline, Pen::Tangent, Pen::Hidden, Pen::Center, Pen::Thin, Pen::Cut, Pen::Frame, Pen::Phantom};
 
 /// Writes the pairs of group code and value that a DXF file consists of.
 class DxfWriter {

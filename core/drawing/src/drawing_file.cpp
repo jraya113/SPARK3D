@@ -27,10 +27,14 @@ struct NamedValue {
 };
 
 // These names are in saved files. Add new ones, but never change or reuse an existing one.
+constexpr std::array kOverlayKinds{
+    NamedValue<Overlay::Kind>{Overlay::Kind::Arrangement, "arrangement"}, NamedValue<Overlay::Kind>{Overlay::Kind::Turn, "turn"},
+    NamedValue<Overlay::Kind>{Overlay::Kind::Slide, "slide"}, NamedValue<Overlay::Kind>{Overlay::Kind::Parameter, "parameter"}};
 constexpr std::array kViewKinds{
     NamedValue<ViewKind>{ViewKind::Base, "base"}, NamedValue<ViewKind>{ViewKind::Projected, "projected"},
     NamedValue<ViewKind>{ViewKind::Auxiliary, "auxiliary"}, NamedValue<ViewKind>{ViewKind::Section, "section"},
-    NamedValue<ViewKind>{ViewKind::Detail, "detail"}};
+    NamedValue<ViewKind>{ViewKind::Detail, "detail"},
+    NamedValue<ViewKind>{ViewKind::Draft, "draft"}};
 constexpr std::array kAnchorKinds{
     NamedValue<AnchorKind>{AnchorKind::Start, "start"}, NamedValue<AnchorKind>{AnchorKind::End, "end"},
     NamedValue<AnchorKind>{AnchorKind::Middle, "middle"}, NamedValue<AnchorKind>{AnchorKind::Center, "center"},
@@ -227,7 +231,7 @@ json ToJson(const View& v) {
     for (const auto& slice : v.slices) {
         slices.push_back({{"source", slice.source}, {"from", ToJson(slice.from)}, {"to", ToJson(slice.to)}});
     }
-    return {{"breaks", breaks},
+    json out{{"breaks", breaks},
             {"crop", v.crop ? json{{"round", v.crop->round}, {"from", ToJson(v.crop->from)}, {"to", ToJson(v.crop->to)}} : json()},
             {"breakOuts", breakOuts},
             {"slices", slices},
@@ -256,6 +260,23 @@ json ToJson(const View& v) {
             {"bendNotes", v.bendNotes},
             {"arrangement", v.arrangement},
             {"source", v.source}};
+    // Only what is not as usual, so that the file stays small.
+    for (const auto& p : v.cutBends) {
+        out["cutBends"].push_back(ToJson(p));
+    }
+    if (v.detailHalf) {
+        out["detailHalf"] = ToJson(*v.detailHalf);
+    }
+    if (v.isFree) {
+        out["isFree"] = true;
+    }
+    for (const auto& overlay : v.overlays) {
+        out["overlays"].push_back({{"kind", NameOf(kOverlayKinds, overlay.kind)}, {"arrangement", overlay.arrangement}, {"target", overlay.target}, {"value", overlay.value}});
+    }
+    if (const auto& c = v.centers; !(c == CenterOptions{})) {
+        out["centers"] = {{"marks", c.marks}, {"lines", c.lines}, {"arcs", c.arcs}, {"patterns", c.patterns}, {"smallest", c.smallest}, {"largest", c.largest}};
+    }
+    return out;
 }
 
 View ViewFrom(const json& j) {
@@ -305,6 +326,20 @@ View ViewFrom(const json& j) {
     }
     for (const auto& slice : ListIn(j, "slices")) {
         v.slices.push_back({slice.at("source").get<int>(), Vec2From(slice.at("from")), Vec2From(slice.at("to"))});
+    }
+    for (const auto& p : ListIn(j, "cutBends")) {
+        v.cutBends.push_back(Vec2From(p));
+    }
+    if (const auto it = j.find("detailHalf"); it != j.end()) {
+        const Vec2 half = Vec2From(*it);
+        v.detailHalf = Vec2{std::abs(half.u), std::abs(half.v)};
+    }
+    v.isFree = Switch(j, "isFree");
+    for (const auto& overlay : ListIn(j, "overlays")) {
+        v.overlays.push_back({ValueOf(kOverlayKinds, overlay.at("kind")), overlay.at("arrangement").get<int>(), overlay.at("target").get<std::string>(), Number(overlay.at("value"))});
+    }
+    if (const auto it = j.find("centers"); it != j.end()) {
+        v.centers = {it->at("marks").get<bool>(), it->at("lines").get<bool>(), it->at("arcs").get<bool>(), it->at("patterns").get<bool>(), Number(it->at("smallest")), Number(it->at("largest"))};
     }
     return v;
 }
@@ -631,7 +666,7 @@ void Check(const Drawing& drawing) {
         std::set<int> views;
         for (const auto& view : sheet.views) {
             take(view.id);
-            if ((view.kind == ViewKind::Base) != (view.parent == 0) || (view.parent != 0 && !views.contains(view.parent))) {
+            if ((view.kind == ViewKind::Base || view.kind == ViewKind::Draft) != (view.parent == 0) || (view.parent != 0 && !views.contains(view.parent))) {
                 throw std::runtime_error("a view has no parent");
             }
             views.insert(view.id);

@@ -11,6 +11,7 @@
 #include <cmath>
 #include <limits>
 #include <sstream>
+#include <tuple>
 
 namespace spark3d::drawing {
 
@@ -65,12 +66,25 @@ void DrawBreakLines(Painter& paint, const View& view, const ViewGeometry& geomet
     }
 }
 
+/// The line around what a detail view shows, in that view or in its parent.
+void DrawFence(Painter& paint, const View& on, const View& detail) {
+    const Region region = DetailRegion(detail);
+    if (region.round) {
+        paint.Draw(Pen::Thin, Arc(ToSheet(on, region.from), Distance(region.from, region.to) * on.scale, 0.0, 2.0 * kPi));
+    } else {
+        paint.Box(Pen::Thin, ToSheet(on, region.Low()), ToSheet(on, region.High()));
+    }
+}
+
 void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry, SheetGraphics& out) {
     Painter paint(out, view.id);
     if (!geometry.error.empty()) {
         out.errors.push_back(geometry.error);
         paint.Text(geometry.error, view.at, kTextHeight, Align::Center);
         return;
+    }
+    if (!geometry.overlayError.empty()) {
+        out.errors.push_back(geometry.overlayError);
     }
     if (geometry.pending) {
         out.pending = true;
@@ -91,7 +105,7 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
         }
     }
     // The strongest lines come last, so that they cover the others.
-    for (const auto line : {LineClass::Trail, LineClass::BreakOut, LineClass::Hidden, LineClass::Bend, LineClass::Tangent, LineClass::Visible}) {
+    for (const auto line : {LineClass::Trail, LineClass::BreakOut, LineClass::Hidden, LineClass::Bend, LineClass::Tangent, LineClass::Visible, LineClass::Overlay}) {
         if ((line == LineClass::Hidden && !view.hiddenLines) || (line == LineClass::Tangent && !view.tangentEdges)) {
             continue;
         }
@@ -100,6 +114,7 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
                 const Pen pen = line == LineClass::Hidden    ? Pen::Hidden
                                 : line == LineClass::Bend    ? Pen::Center
                                 : line == LineClass::Tangent ? Pen::Tangent
+                                : line == LineClass::Overlay ? Pen::Phantom
                                 : line == LineClass::Trail || line == LineClass::BreakOut ? Pen::Thin
                                                              : Pen::Outline;
                 for (const auto& piece : WithoutBreaks(view, drawn.curve)) {
@@ -108,30 +123,10 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
             }
         }
     }
-    if (view.centerMarks && !view.pictorial) {
-        constexpr double kPast = 2.5;
-        for (const auto& mark : geometry.marks) {
-            if ((mark.hidden && !view.hiddenLines) || IsLeftOut(view, mark.at)) {
-                continue;
-            }
-            const Vec2 at = ToSheet(view, mark.at);
-            const double reach = mark.radius * view.scale + kPast;
-            paint.Line(Pen::Center, {at.u - reach, at.v}, {at.u + reach, at.v});
-            paint.Line(Pen::Center, {at.u, at.v - reach}, {at.u, at.v + reach});
-        }
-        for (const auto& line : geometry.centerLines) {
-            if ((line.hidden && !view.hiddenLines) || WithoutBreaks(view, Line(line.from, line.to)).empty()) {
-                continue;
-            }
-            const Vec2 from = ToSheet(view, line.from);
-            const Vec2 to = ToSheet(view, line.to);
-            const Vec2 past = Mul(Unit(Sub(to, from)), kPast);
-            paint.Line(Pen::Center, Sub(from, past), Add(to, past));
-        }
-    }
+    DrawCenters(view, geometry, out);
     DrawBreakLines(paint, view, geometry);
     if (view.kind == ViewKind::Detail) {
-        paint.Draw(Pen::Thin, Arc(ToSheet(view, view.detailCenter), view.detailRadius * view.scale, 0.0, 2.0 * kPi));
+        DrawFence(paint, view, view);
     }
 
     if (view.crop && view.kind != ViewKind::Detail) {
@@ -160,31 +155,44 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
 void DrawOrigin(const Drawing& drawing, const View& parent, const View& view, SheetGraphics& out) {
     Painter paint(out, view.id);
     if (view.kind == ViewKind::Detail) {
-        const Vec2 center = ToSheet(parent, view.detailCenter);
-        const double radius = view.detailRadius * parent.scale;
-        paint.Draw(Pen::Thin, Arc(center, radius, 0.0, 2.0 * kPi));
-        const Vec2 beside = Polar(center, radius + 1.5, kPi / 4.0);
+        DrawFence(paint, parent, view);
+        const Vec2 beside = view.detailHalf ? Add(ToSheet(parent, DetailRegion(view).High()), {1.5, 1.5})
+                                            : Polar(ToSheet(parent, view.detailCenter), view.detailRadius * parent.scale + 1.5, kPi / 4.0);
         paint.Text(view.name, beside, 5.0);
         return;
     }
     if (view.kind != ViewKind::Section) {
         return;
     }
-    const Vec2 from = ToSheet(parent, view.cutFrom);
-    const Vec2 to = ToSheet(parent, view.cutTo);
-    const Vec2 along = Unit(Sub(to, from));
+    std::vector<Vec2> line = CutLineOf(view);
+    for (auto& p : line) {
+        p = ToSheet(parent, p);
+    }
     // The arrows show which way the viewer looks.
     const Vec2 look = Mul(view.direction, drawing.projection == Projection::ThirdAngle ? -1.0 : 1.0);
     constexpr double kEnd = 6.0;
     constexpr double kArrowLine = 8.0;
-    paint.Line(Pen::Center, from, to);
-    for (const auto& [end, inward] : {std::pair{from, along}, std::pair{to, Mul(along, -1.0)}}) {
-        paint.Line(Pen::Cut, end, Add(end, Mul(inward, std::min(kEnd, 0.4 * Distance(from, to)))));
-        const Vec2 tail = Sub(end, Mul(look, kArrowLine));
-        paint.Line(Pen::Thin, tail, end);
-        paint.Arrow(end, look, 4.0);
-        const Vec2 letter = Sub(tail, Mul(look, 3.0));
-        paint.Text(view.name, {letter.u, letter.v - 2.5}, 5.0, Align::Center);
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        const Vec2& from = line[i];
+        const Vec2& to = line[i + 1];
+        const Vec2 along = Unit(Sub(to, from));
+        paint.Line(Pen::Center, from, to);
+        // Its ends and bends are thick.
+        for (const auto& [end, inward, isEnd] : {std::tuple{from, along, i == 0}, std::tuple{to, Mul(along, -1.0), i + 2 == line.size()}}) {
+            paint.Line(Pen::Cut, end, Add(end, Mul(inward, std::min(isEnd ? kEnd : 0.5 * kEnd, 0.4 * Distance(from, to)))));
+            if (!isEnd) {
+                continue;
+            }
+            // The open end of a half section has no arrow, because the line leads towards the viewer there.
+            const bool isOpen = std::abs(Cross(along, look)) < 1.0e-6;
+            const Vec2 tail = isOpen ? end : Sub(end, Mul(look, kArrowLine));
+            if (!isOpen) {
+                paint.Line(Pen::Thin, tail, end);
+                paint.Arrow(end, look, 4.0);
+            }
+            const Vec2 letter = Add(tail, isOpen ? Mul(inward, -3.0) : Mul(look, -3.0));
+            paint.Text(view.name, {letter.u, letter.v - 2.5}, 5.0, Align::Center);
+        }
     }
 }
 
@@ -778,7 +786,7 @@ void DrawText(Painter& paint, const std::string& text, double height, const Vec2
 }
 
 const PenStyle& StyleOf(Pen pen) {
-    static const std::array<PenStyle, 7> kStyles{
+    static const std::array<PenStyle, 8> kStyles{
         PenStyle{"VISIBLE", 0.5, {}},
         PenStyle{"TANGENT", 0.25, {}},
         PenStyle{"HIDDEN", 0.25, {3.0, 1.5}},
@@ -786,6 +794,7 @@ const PenStyle& StyleOf(Pen pen) {
         PenStyle{"THIN", 0.18, {}},
         PenStyle{"CUT", 0.7, {}},
         PenStyle{"FRAME", 0.5, {}},
+        PenStyle{"PHANTOM", 0.25, {12.0, 1.5, 1.0, 1.5, 1.0, 1.5}},
     };
     return kStyles[static_cast<std::size_t>(pen)];
 }

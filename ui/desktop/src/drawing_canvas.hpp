@@ -59,7 +59,8 @@ public:
         Slice,
         Crop,
         HoleNote,
-        ChamferNote
+        ChamferNote,
+        Overlay
     };
 
     explicit DrawingCanvas(drawing::DrawingEditor& editor, QWidget* parent = nullptr);
@@ -105,6 +106,13 @@ public:
 
     void SetTool(Tool tool);
     [[nodiscard]] Tool CurrentTool() const { return tool_; }
+    /// The cutting line of a section can have bends, so more clicks on the view add to it. After this the next
+    /// click places the section, wherever it is. False when there is no line that could be finished.
+    bool FinishCuttingLine();
+    [[nodiscard]] bool CanFinishCuttingLine() const { return tool_ == Tool::Section && clicks_.size() > 1 && !isLineDone_; }
+    /// New detail views show a rectangle instead of a circle.
+    void SetRectangularDetails(bool on);
+    [[nodiscard]] bool HasRectangularDetails() const { return rectangularDetails_; }
     /// Goes one step back in the running tool, or ends it, or clears the selection.
     void Cancel();
 
@@ -156,7 +164,11 @@ signals:
     void SymbolPlaced(const drawing::Symbol& symbol);
     /// The user drew around what a view should show the inside of. How deep it goes is still open.
     void BreakOutDrawn(int view, const drawing::BreakOut& breakOut);
+    /// The user clicked the view that should show another position of the parts.
+    void OverlayWanted(int view);
     void MenuRequested(const QPoint& globalPosition);
+    /// The same while a tool runs that has something to choose.
+    void ToolMenuRequested(const QPoint& globalPosition);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -182,6 +194,10 @@ private:
     /// A place for the cutting line, in the coordinates of the view. It snaps to points of the
     /// model, to centers and to a level or upright line.
     [[nodiscard]] kernel::Vec2 SnapCut(const drawing::View& view, const kernel::Vec2& at) const;
+    /// Whether a click here adds a bend to the cutting line, instead of placing the section.
+    [[nodiscard]] bool GoesOnCutting(const kernel::Vec2& at) const;
+    /// Why the tool cannot start in this view, or an empty text.
+    [[nodiscard]] QString WhyNotFrom(const drawing::View& view) const;
 
     [[nodiscard]] const drawing::View* BaseOfPlacing() const;
     [[nodiscard]] QRectF FrameAround(const drawing::View& view) const;
@@ -268,6 +284,8 @@ private:
     std::vector<kernel::Vec2> clicks_; // In the coordinates of the tool's view
     std::vector<drawing::Anchor> picked_;
     std::string pickedBody_; // For a balloon
+    bool isLineDone_ = false; // Of a section
+    bool rectangularDetails_ = false;
     int selected_ = 0;
     int hovered_ = 0;
     std::optional<drawing::Anchor> hoveredAnchor_;

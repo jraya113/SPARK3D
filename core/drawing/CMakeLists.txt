@@ -18,7 +18,11 @@ set(SPARK3D_DRAWING_OCCT_LIBS
 
 add_library(spark3d_drawing STATIC
     src/arrange.cpp
+    src/bent_section.cpp
+    src/bent_section.hpp
     src/cut_views.cpp
+    src/draft_view.cpp
+    src/draft_view.hpp
     src/cut_views.hpp
     src/dimension_sets.cpp
     src/dimension_text.cpp

@@ -298,6 +298,10 @@ void DesktopWorkspace::ShowDrawing(bool show) {
             });
         });
         connect(drawingCanvas_, &DrawingCanvas::MenuRequested, this, &DesktopWorkspace::ShowDrawingMenu);
+        connect(drawingCanvas_, &DrawingCanvas::ToolMenuRequested, this, &DesktopWorkspace::ShowDrawingToolMenu);
+        connect(drawingCanvas_, &DrawingCanvas::OverlayWanted, this, [this](int view) {
+            ParameterDialog::RunCommand(this, [this, view]() { OnOverlayView(view); });
+        });
         connect(drawingCanvas_, &DrawingCanvas::Changed, this, &DesktopWorkspace::SheetStateChanged);
         connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::SheetStateChanged);
         connect(drawingCanvas_, &DrawingCanvas::Redrawn, this, &DesktopWorkspace::SheetRedrawn);
@@ -424,6 +428,7 @@ std::shared_ptr<drawing::Model> DesktopWorkspace::MakeDrawingModel(int source) {
     auto flats = FlatSheets();
     drawing::SetSource(source, bodies, arrangements, flats);
     auto model = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations(), std::move(arrangements), std::move(flats));
+    model->SetPoser(PoserFor(source));
     model->WorkInBackground(); // Large models take a while, and the window must not freeze meanwhile.
     return model;
 }
@@ -535,36 +540,6 @@ void DesktopWorkspace::UpdateSheetTabs() {
     }
     sheetTabs_->setCurrentIndex(drawingCanvas_->SheetIndex());
     RefreshDrawingBrowser();
-}
-
-void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
-    const int id = drawingCanvas_->Selected();
-    QMenu menu;
-    if (id != 0) {
-        menu.addAction(tr("Edit..."), this, [this, id]() { OnEditDrawingItem(id); });
-        menu.addAction(tr("Delete"), this, [this]() { drawingCanvas_->DeleteSelected(); });
-        if (const auto* view = drawing::FindView(drawingCanvas_->CurrentSheet(), id); view && !view->pictorial) {
-            menu.addSeparator();
-            if (view->flat.empty()) {
-                menu.addAction(tr("Projected View"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Projected); });
-                menu.addAction(tr("Section"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Section); });
-            }
-            menu.addAction(tr("Break"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Break); });
-            menu.addAction(tr("Crop"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Crop); });
-            if (view->flat.empty() && view->kind != ViewKind::Detail) {
-                menu.addAction(tr("Break Out"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::BreakOut); });
-                for (std::size_t i = 0; i < view->breakOuts.size(); ++i) {
-                    menu.addAction(view->breakOuts.size() > 1 ? tr("Edit Break-Out %1...").arg(i + 1) : tr("Edit Break-Out..."), this,
-                                   [this, id, i, breakOut = view->breakOuts[i]]() { ParameterDialog::RunCommand(this, [this, id, i, breakOut]() { EditBreakOut(id, i, breakOut); }); });
-                }
-            }
-        }
-    } else {
-        menu.addAction(tr("Fit Sheet"), this, [this]() { drawingCanvas_->FitAll(); });
-        menu.addAction(tr("Edit Sheet..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnEditSheet(); }); });
-        menu.addAction(tr("Sheet Setup..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnSheetSetup(); }); });
-    }
-    menu.exec(at);
 }
 
 // --- Panels ---
@@ -797,7 +772,8 @@ void DesktopWorkspace::OnEditDrawingItem(int id) {
 void DesktopWorkspace::EditDrawingView(int id) {
     const View old = *drawing::FindView(drawingCanvas_->CurrentSheet(), id);
     const auto& model = drawingCanvas_->CurrentModel();
-    const bool hasParent = old.kind != ViewKind::Base;
+    const bool isDraft = old.kind == ViewKind::Draft;
+    const bool hasParent = old.kind != ViewKind::Base && !isDraft;
     const bool isFlat = !old.flat.empty();
     const bool isLettered = old.kind == ViewKind::Section || old.kind == ViewKind::Detail;
 
@@ -806,7 +782,7 @@ void DesktopWorkspace::EditDrawingView(int id) {
     QComboBox* parts = nullptr;
     const int source = drawing::SourceOf(drawingCanvas_->CurrentSheet(), old);
     const auto choices = DrawingArrangements(source);
-    if (!hasParent && !isFlat) {
+    if (!hasParent && !isFlat && !isDraft) {
         parts = AddArrangement(panel, choices, old.arrangement);
         panel.SetShown(parts, old.arrangement != 0 || (choices.size() > 1 && CountOfBodies(source) > 1));
         side = panel.AddChoice(QStringLiteral("orientation"), tr("Orientation:"), SideNames());
@@ -830,15 +806,26 @@ void DesktopWorkspace::EditDrawingView(int id) {
     auto* shaded = panel.AddCheck(QStringLiteral("shaded"), tr("Shaded"), old.shaded);
     auto* bendNotes = panel.AddCheck(QStringLiteral("bendNotes"), tr("Angle and radius at each bend"), old.bendNotes);
     for (auto* ofFolded : {hidden, tangent, annotations, shaded}) {
-        panel.SetShown(ofFolded, !isFlat);
+        panel.SetShown(ofFolded, !isFlat && !isDraft);
     }
+    panel.SetShown(marks, !isDraft);
     panel.SetShown(bendNotes, isFlat);
-    panel.SetShown(annotations, !isFlat && drawing::ArrangementOf(drawingCanvas_->CurrentSheet(), old) == 0);
+    panel.SetShown(annotations, !isFlat && !isDraft && drawing::ArrangementOf(drawingCanvas_->CurrentSheet(), old) == 0);
     const bool hasBreaks = std::any_of(old.breaks.begin(), old.breaks.end(), [](const drawing::ViewBreak& part) { return !part.ofParent; });
     auto* breaks = hasBreaks ? panel.AddCheck(QStringLiteral("breaks"), tr("Leave out what is between the break lines"), true) : nullptr;
     auto* crop = old.crop ? panel.AddCheck(QStringLiteral("crop"), tr("Show only what is inside the frame"), true) : nullptr;
     auto* breakOuts = old.breakOuts.empty() ? nullptr : panel.AddCheck(QStringLiteral("breakOuts"), tr("Show the inside at the break-outs"), true);
     auto* slices = old.slices.empty() ? nullptr : panel.AddCheck(QStringLiteral("slices"), tr("Show only the slices"), true);
+    auto* overlays = old.overlays.empty() ? nullptr : panel.AddCheck(QStringLiteral("overlays"), tr("Show the other positions of the parts"), true);
+    QCheckBox* aligned = nullptr;
+    if (mayFollow && !old.pictorial) {
+        aligned = panel.AddCheck(QStringLiteral("aligned"), tr("In line with its parent"), !old.isFree);
+    }
+    QComboBox* fence = nullptr;
+    if (old.kind == ViewKind::Detail) {
+        fence = panel.AddChoice(QStringLiteral("fence"), tr("Shape:"), {tr("Circle"), tr("Rectangle")});
+        fence->setCurrentIndex(old.detailHalf ? 1 : 0);
+    }
     const auto center = drawing::ToSheet(old, model.Geometry(drawingCanvas_->CurrentSheet(), old)->Center());
     const auto change = [&](Drawing& drawing, Sheet& sheet, bool withNext) {
         drawing::ChangeInPlace(drawing, sheet, Centers(model), [&]() {
@@ -869,6 +856,15 @@ void DesktopWorkspace::EditDrawingView(int id) {
             }
             if (slices && !slices->isChecked()) {
                 view.slices.clear();
+            }
+            if (overlays && !overlays->isChecked()) {
+                view.overlays.clear();
+            }
+            if (aligned) {
+                view.isFree = !aligned->isChecked();
+            }
+            if (fence && (fence->currentIndex() == 1) != view.detailHalf.has_value()) {
+                view.detailHalf = fence->currentIndex() == 1 ? std::optional(kernel::Vec2{view.detailRadius, view.detailRadius}) : std::nullopt;
             }
             if (const auto typed = name->text().trimmed().toStdString(); !typed.empty() || !isLettered) {
                 view.name = typed;

@@ -18,6 +18,12 @@ namespace spark3d::ui::desktop {
 inline constexpr const char* kDrawingFileProperty = "drawingFile";
 inline const QString kDrawingFileEnding = QStringLiteral(".spark3ddraw");
 
+/// Something that an overlay view can move: an exploded view, a joint or a parameter.
+struct DesktopWorkspace::OverlayChoice {
+    QString name;
+    drawing::Overlay now; // With the value in the document
+};
+
 /// A part, an assembly or a presentation, as the drawing shows it.
 struct DesktopWorkspace::DrawnModel {
     enum class Kind { Part,
@@ -30,6 +36,7 @@ struct DesktopWorkspace::DrawnModel {
     drawing::DocumentInfo info;
     std::vector<std::pair<QString, int>> arrangements; // See DrawingArrangements
     int shown = 0;                                     // The arrangement to start with
+    std::vector<OverlayChoice> overlays;
     std::vector<std::pair<std::string, QString>> bodies; // Their IDs in the drawing, and names
     // What it was made from: the content of an open document, or these files.
     QString stamp;

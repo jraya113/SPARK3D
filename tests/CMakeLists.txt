@@ -311,6 +311,7 @@ if(TARGET spark3d::drawing)
         drawing_tests.cpp
         drawing_arrange_tests.cpp
         drawing_cut_views_tests.cpp
+        drawing_view_kinds_tests.cpp
         drawing_sources_tests.cpp
         drawing_feature_notes_tests.cpp
         drawing_template_tests.cpp
@@ -703,6 +704,7 @@ if(TARGET spark3d::ui_desktop)
     add_executable(spark3d_desktop_workspace_tests
         desktop_annotation_tests.cpp
         desktop_drawing_cut_tests.cpp
+        desktop_drawing_view_kinds_tests.cpp
         desktop_drawing_tests.cpp
         desktop_drawing_tools_tests.cpp
         desktop_configuration_tests.cpp
