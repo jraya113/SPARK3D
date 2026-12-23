@@ -258,6 +258,9 @@ void DesktopWorkspace::ShowUsableTabs() {
     const bool all = !presentation_;
     materialCombo_->setEnabled(all);
     appearanceCombo_->setEnabled(all);
+    if (viewport_) {
+        viewport_->SetDatumsVisible(all && !inSketch_); // Axes and work planes are for building the model.
+    }
     const QStringList usable{tr("Presentation"), tr("Drawing"), tr("Render"), tr("Inspect"), tr("View"), tr("PDM")};
     if (!all && !usable.contains(ribbon_->tabText(ribbon_->currentIndex()))) {
         SelectRibbonTabByName(tr("Presentation"));

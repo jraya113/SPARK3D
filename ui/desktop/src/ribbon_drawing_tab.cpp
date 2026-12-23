@@ -74,7 +74,9 @@ void DesktopWorkspace::BuildDrawingTab() {
                        [this]() { OnRevisionTable(); })});
     auto* moreTables = MakeSmallButtons(
         this, {command("weldTableButton", tr("Weld Table"), "weld-table", tr("Lists the welds of the model with their length and weight"),
-                       [this]() { OnWeldTable(); })});
+                       [this]() { OnWeldTable(); }),
+               command("harnessSheetButton", tr("Harness"), "harness-drawing", tr("Lays a cable flat on the sheet, with its wires, connectors and lengths"),
+                       [this]() { OnHarnessSheet(); })});
     auto* sheets = MakeSmallButtons(
         this, {command("newSheetButton", tr("New Sheet"), "new-sheet", tr("Adds an empty sheet to the drawing"),
                        [this]() { OnNewSheet(); }),

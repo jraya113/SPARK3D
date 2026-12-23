@@ -63,10 +63,23 @@ public:
     /// Draws these annotations in place of those of the document, until the next SyncDocument, and
     /// shows one of them as selected.
     void ShowAnnotations(const std::vector<drawing::ModelAnnotation>& annotations, int selected);
-    /// Whether clicks can select and drag annotations. They cannot while a command asks for faces.
+    /// Whether clicks can select and drag annotations, and select planes and axes. They cannot while a
+    /// command asks for faces.
     void SetAnnotationsPickable(bool on);
     /// Which annotation is under a point given in widget pixels. 0 for none.
     [[nodiscard]] int AnnotationAt(double x, double y);
+
+    /// Asks the user for a plane or a flat face: draws every plane, and clicks pick only planes and
+    /// faces. The caller sets the selection filter.
+    void SetChoosingPlane(bool on);
+    /// See ModelScene::SetDatumsVisible.
+    void SetDatumsVisible(bool on);
+    [[nodiscard]] bool DatumsVisible() const noexcept;
+    /// Selects a plane, axis or point of the origin or a work plane, and nothing else. An empty ID
+    /// only takes that selection back.
+    void SelectDatum(const std::string& id);
+    [[nodiscard]] const std::string& SelectedDatum() const noexcept;
+    [[nodiscard]] bool IsDatumDrawn(const std::string& id) const;
 
     /// See ModelScene::SetSection.
     void SetSection(const std::optional<kernel::Plane3>& plane);
@@ -74,6 +87,10 @@ public:
 
     /// See ModelScene::SetPainting.
     void SetPainting(const std::optional<Painting>& painting);
+    /// See ModelScene::SetStandIn.
+    void SetStandIn(const std::optional<StandIn>& standIn);
+    void MoveStandIn(const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals);
+    [[nodiscard]] bool HasStandIn() const noexcept;
     [[nodiscard]] bool HasPainting() const noexcept;
 
     /// Programmatically picks a B-Rep sub-shape at widget pixel coordinates (x, y).
@@ -135,6 +152,10 @@ public:
     void FinishTurn();
     /// This camera, moved so that the whole model fits in the view. Does not change the view.
     [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
+    /// The box around everything that FitAll shows. Empty when there is nothing.
+    [[nodiscard]] std::optional<kernel::BoundingBox> VisibleBox() const;
+    /// The place on the model that is seen in the middle of the view.
+    [[nodiscard]] std::optional<kernel::Vec3> PointInMiddle() const;
     /// The colors behind the model, at the top and at the bottom of the view.
     void SetBackground(const QColor& top, const QColor& bottom);
 
@@ -190,11 +211,16 @@ signals:
     /// The user drags it by this distance since the mouse was pressed. `done` when they let go.
     void AnnotationDragged(int id, const spark3d::kernel::Vec3& by, bool done);
     void SelectionChanged(const spark3d::viewport::SelectionInfo& selection);
+    /// A click picked a plane, axis or point of the origin or a work plane. The other selection is
+    /// empty then.
+    void DatumPicked(const std::string& id);
     void CameraChanged(const spark3d::viewport::CameraState& state);
     /// For views that show the same model. The preview is only valid during the call.
     void PreviewShown(const spark3d::document::FeaturePreview& preview);
     void PreviewCleared();
     void BodiesShifted(const std::vector<spark3d::viewport::BodyShift>& shifts);
+    void StandInShown(const std::optional<spark3d::viewport::StandIn>& standIn);
+    void StandInMoved(const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals);
     void ExplodedViewShown(const std::vector<spark3d::viewport::BodyShift>& shifts);
     void BodyLooksChanged(const std::vector<spark3d::viewport::BodyLook>& looks);
     void CenterMarked(const std::optional<spark3d::kernel::Vec3>& at);

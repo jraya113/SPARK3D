@@ -71,6 +71,7 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
     if (preview_) {
         state->scene->ShowPreview(*preview_);
     }
+    state->scene->SetStandIn(standIn_);
     if (camera_) {
         state->scene->SetCamera(*camera_);
     }
@@ -180,6 +181,20 @@ void QuickVtkViewport::SetExplodedView(const std::vector<viewport::BodyShift>& s
     OnScene([shifts](viewport::ModelScene& scene) { scene.SetExplodedView(shifts); });
     if (opens) {
         FitAll(); // The parts need more room now.
+    }
+}
+
+void QuickVtkViewport::SetStandIn(const std::optional<viewport::StandIn>& standIn) {
+    standIn_ = standIn;
+    OnScene([standIn](viewport::ModelScene& scene) { scene.SetStandIn(standIn); });
+}
+
+void QuickVtkViewport::MoveStandIn(
+    const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals) {
+    if (standIn_) {
+        standIn_->points = points;
+        standIn_->normals = normals;
+        OnScene([points, normals](viewport::ModelScene& scene) { scene.MoveStandIn(points, normals); });
     }
 }
 

@@ -46,13 +46,16 @@ public:
                     solver_.AddArc2D(plane_, Point(c, 0), Point(c, 1), Point(c, 2), c.construction);
                 break;
             case SketchCurveKind::Spline:
+            case SketchCurveKind::ControlSpline:
             case SketchCurveKind::Ellipse:
                 break; // Only its points are solved for.
             }
         }
         solver_.AddFixedGeometry(false);
         for (const auto& c : sketch.constraints) {
-            Add(c);
+            if (!c.driven) {
+                Add(c);
+            }
         }
     }
 
@@ -107,6 +110,20 @@ private:
         } else {
             solver_.AddCoincident(point, curves_.at(curve.id), plane_);
         }
+    }
+
+    /// Keeps the distance of two points along one axis of the sketch, on the side where they are.
+    void AddAlongAxis(const SketchConstraint& c, bool level) {
+        const Vec2 a = At(c.points[0]);
+        const Vec2 b = At(c.points[1]);
+        // A helper line through the first point, across the direction that is measured
+        const EntityId from = points_.at(c.points[0]);
+        const EntityId to = solver_.AddPoint2D(plane_, a.u + (level ? 0.0 : 1.0), a.v + (level ? 1.0 : 0.0));
+        level ? solver_.AddVertical(from, to, plane_) : solver_.AddHorizontal(from, to, plane_);
+        solver_.AddDistance(from, to, 1.0, plane_);
+        const EntityId line = solver_.AddLine2D(plane_, from, to, true);
+        const double side = level ? a.u - b.u : b.v - a.v; // As in Side
+        solver_.AddPointLineDistance(points_.at(c.points[1]), line, side > 0.0 ? -c.value : c.value, plane_);
     }
 
     void AddTangent(const SketchCurve& a, const SketchCurve& b) {
@@ -191,16 +208,34 @@ private:
         case SketchConstraintKind::Distance:
             solver_.AddDistance(point(0), point(1), c.value, plane_);
             break;
+        case SketchConstraintKind::HorizontalDistance:
+        case SketchConstraintKind::VerticalDistance:
+            AddAlongAxis(c, c.kind == SketchConstraintKind::HorizontalDistance);
+            break;
         case SketchConstraintKind::PointLineDistance:
             // Measured by the solver with the opposite sign of Side.
             solver_.AddPointLineDistance(
                 point(0), curve(0), Side(c.points[0], Curve(c.curves[0])) > 0.0 ? -c.value : c.value, plane_);
+            break;
+        case SketchConstraintKind::LineDiameter:
+            solver_.AddPointLineDistance(
+                point(0), curve(0), 0.5 * (Side(c.points[0], Curve(c.curves[0])) > 0.0 ? -c.value : c.value), plane_);
             break;
         case SketchConstraintKind::Angle:
             solver_.AddAngle(curve(0), curve(1), c.value, plane_, c.flipped);
             break;
         case SketchConstraintKind::Diameter:
             solver_.AddDiameter(curve(0), c.value, plane_);
+            break;
+        case SketchConstraintKind::Radius:
+            solver_.AddDiameter(curve(0), 2.0 * c.value, plane_);
+            break;
+        case SketchConstraintKind::Midpoint:
+            solver_.AddMidpoint(point(0), curve(0), plane_);
+            break;
+        case SketchConstraintKind::Fixed:
+            c.curves.empty() ? solver_.AddFixedPoint(point(0), plane_)
+                             : solver_.AddDiameter(curve(0), 2.0 * RadiusOf(Curve(c.curves[0])), plane_);
             break;
         }
     }
@@ -225,6 +260,7 @@ bool HasVanished(const SketchData& sketch, const SketchCurve& c) {
     case SketchCurveKind::Circle: return !(c.radius > kMinSize);
     case SketchCurveKind::Arc: return !(Distance(p[0], p[1]) > kMinSize && Distance(p[1], p[2]) > kMinSize);
     case SketchCurveKind::Ellipse: return !(Distance(p[0], p[1]) > kMinSize && c.radius > kMinSize);
+    case SketchCurveKind::ControlSpline:
     case SketchCurveKind::Spline: break;
     }
     return false;
@@ -260,6 +296,14 @@ SolveResult SolveOnce(SketchData& sketch, const std::vector<int>& dragged, const
     return result;
 }
 
+void MeasureDriven(SketchData& sketch) {
+    for (auto& c : sketch.constraints) {
+        if (c.driven) {
+            c.value = MeasuredSize(sketch, c);
+        }
+    }
+}
+
 } // namespace
 
 SolveResult SolveSketch(SketchData& sketch, const std::vector<int>& dragged) {
@@ -267,11 +311,12 @@ SolveResult SolveSketch(SketchData& sketch, const std::vector<int>& dragged) {
     if (std::all_of(sketch.points.begin(), sketch.points.end(), isFixed) &&
         std::all_of(sketch.curves.begin(), sketch.curves.end(), isFixed)) {
         // Nothing can move, so a constraint can only repeat or contradict what is there.
+        const bool isFree = std::all_of(sketch.constraints.begin(), sketch.constraints.end(), [](const auto& c) { return c.driven; });
         SolveResult result;
         result.dof = 0;
-        result.status = sketch.constraints.empty() ? SolveStatus::Okay : SolveStatus::Inconsistent;
-        result.dofStatus =
-            sketch.constraints.empty() ? DofStatus::FullyConstrained : DofStatus::OverConstrained;
+        result.status = isFree ? SolveStatus::Okay : SolveStatus::Inconsistent;
+        result.dofStatus = isFree ? DofStatus::FullyConstrained : DofStatus::OverConstrained;
+        MeasureDriven(sketch);
         return result;
     }
     // Two lines count as parallel or upright to each other when one of them has no length, and the
@@ -317,6 +362,7 @@ SolveResult SolveSketch(SketchData& sketch, const std::vector<int>& dragged) {
         return best;
     }
     sketch = std::move(shape);
+    MeasureDriven(sketch);
     return best;
 }
 
@@ -331,6 +377,35 @@ double MeasuredAngle(const SketchData& sketch, int lineA, int lineB, bool flippe
         a = {-a.u, -a.v};
     }
     return std::abs(std::atan2(a.u * b.v - a.v * b.u, a.u * b.u + a.v * b.v)) * 180.0 / std::numbers::pi;
+}
+
+double MeasuredSize(const SketchData& sketch, const SketchConstraint& dimension) {
+    const auto at = [&](std::size_t i) { return document::FindPoint(sketch, dimension.points[i])->at; };
+    const auto shape = [&](std::size_t i) {
+        return document::GeometryOf(sketch, *document::FindCurve(sketch, dimension.curves[i]));
+    };
+    switch (dimension.kind) {
+    case SketchConstraintKind::Distance: return Distance(at(0), at(1));
+    case SketchConstraintKind::HorizontalDistance: return std::abs(at(0).u - at(1).u);
+    case SketchConstraintKind::VerticalDistance: return std::abs(at(0).v - at(1).v);
+    case SketchConstraintKind::PointLineDistance:
+    case SketchConstraintKind::LineDiameter: {
+        const auto line = shape(0).points;
+        const Vec2 along{line[1].u - line[0].u, line[1].v - line[0].v};
+        const double across = along.u * (at(0).v - line[0].v) - along.v * (at(0).u - line[0].u);
+        const double gap = std::abs(across) / std::max(Distance(line[0], line[1]), kMinSize);
+        return dimension.kind == SketchConstraintKind::LineDiameter ? 2.0 * gap : gap;
+    }
+    case SketchConstraintKind::Angle:
+        return MeasuredAngle(sketch, dimension.curves[0], dimension.curves[1], dimension.flipped);
+    case SketchConstraintKind::Radius:
+    case SketchConstraintKind::Diameter: {
+        const auto round = shape(0);
+        const double radius = round.kind == SketchCurveKind::Circle ? round.radius : Distance(round.points[0], round.points[1]);
+        return dimension.kind == SketchConstraintKind::Radius ? radius : 2.0 * radius;
+    }
+    default: return dimension.value;
+    }
 }
 
 } // namespace spark3d::sketch

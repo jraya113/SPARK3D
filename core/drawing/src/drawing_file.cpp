@@ -15,8 +15,8 @@ namespace {
 using nlohmann::json;
 
 // 2 added breaks, symbols and tables. 3 added own title blocks. 4 added both sides of a weld, exact
-// and reference sizes, and the annotations of the model.
-constexpr int kVersion = 4;
+// and reference sizes, and the annotations of the model. 5 added cable harnesses.
+constexpr int kVersion = 5;
 
 template <typename Enum>
 struct NamedValue {
@@ -82,7 +82,10 @@ constexpr std::array kWeldStandards{NamedValue<WeldStandard>{WeldStandard::Aws, 
                                     NamedValue<WeldStandard>{WeldStandard::Iso, "iso"}};
 constexpr std::array kTableKinds{NamedValue<TableKind>{TableKind::Parts, "parts"}, NamedValue<TableKind>{TableKind::Holes, "holes"},
                                  NamedValue<TableKind>{TableKind::Revisions, "revisions"},
-                                 NamedValue<TableKind>{TableKind::Welds, "welds"}};
+                                 NamedValue<TableKind>{TableKind::Welds, "welds"},
+                                 NamedValue<TableKind>{TableKind::Harness, "harness"},
+                                 NamedValue<TableKind>{TableKind::HarnessWires, "harnessWires"},
+                                 NamedValue<TableKind>{TableKind::HarnessPins, "harnessPins"}};
 
 template <typename Table, typename Enum>
 const char* NameOf(const Table& table, Enum value) {
@@ -419,7 +422,12 @@ json ToJson(const Table& t) {
     for (const auto& revision : t.revisions) {
         revisions.push_back({{"name", revision.name}, {"description", revision.description}, {"date", revision.date}});
     }
-    return {{"id", t.id}, {"kind", NameOf(kTableKinds, t.kind)}, {"at", ToJson(t.at)}, {"view", t.view}, {"origin", ToJson(t.origin)}, {"revisions", revisions}};
+    json j{{"id", t.id}, {"kind", NameOf(kTableKinds, t.kind)}, {"at", ToJson(t.at)}, {"view", t.view}, {"origin", ToJson(t.origin)}, {"revisions", revisions}};
+    if (IsOfHarness(t.kind)) {
+        j["source"] = t.source;
+        j["scale"] = t.scale;
+    }
+    return j;
 }
 
 Table TableFrom(const json& j) {
@@ -429,6 +437,10 @@ Table TableFrom(const json& j) {
     t.at = Vec2From(j.at("at"));
     t.view = j.at("view").get<int>();
     t.origin = Vec2From(j.at("origin"));
+    if (IsOfHarness(t.kind)) {
+        t.source = j.at("source").get<std::string>();
+        t.scale = Positive(j.at("scale"));
+    }
     for (const auto& revision : j.at("revisions")) {
         t.revisions.push_back({revision.at("name").get<std::string>(), revision.at("description").get<std::string>(), revision.at("date").get<std::string>()});
     }

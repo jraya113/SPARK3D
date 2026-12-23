@@ -1,19 +1,25 @@
 // The inputs of pipes and cable harnesses, and the lines that they and frames follow.
 #include "feature_form.hpp"
+#include "harness_dialog.hpp"
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/routes.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
 #include <QListWidget>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QToolButton>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <initializer_list>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -161,64 +167,99 @@ void FeatureForm::Pipe() {
     using document::PipeKind;
     RouteInputs();
     auto* kind = Choice(param::kKind, "kind", Tr("Kind:"),
-                        {Tr("Bent tube"), Tr("Welded pipe, EN 10220"), Tr("Welded pipe, ASME schedule 40")}, 0);
+                        {Tr("Bent tube"), Tr("Welded pipe, EN 10220"), Tr("Welded pipe, ASME schedule 40"), Tr("Hose")}, 0);
     const auto standard = [kind]() {
         return kind->currentIndex() == static_cast<int>(PipeKind::Asme) ? generators::PipeStandard::AsmeSch40
                                                                         : generators::PipeStandard::En10220;
     };
-    auto* size = panel_.AddChoice(QStringLiteral("size"), Tr("Size:"), {});
-    const auto list = [size, standard]() {
-        const int before = size->currentIndex();
-        size->clear();
-        for (const auto& s : generators::PipeSizes(standard())) {
-            size->addItem(QString::fromStdString(s.name));
-        }
-        size->setCurrentIndex(std::clamp(before, 0, size->count() - 1));
+    const auto isHose = [kind]() { return kind->currentIndex() == static_cast<int>(PipeKind::Hose); };
+    const auto isWelded = [kind, isHose]() { return kind->currentIndex() != static_cast<int>(PipeKind::Tube) && !isHose(); };
+    // Lists with the sizes of the standard. The branches also have an entry in front for the size of the pipe itself.
+    const auto sizes = [this, kind, standard](const char* name, const char* object, const QString& label, int fallback, bool same) {
+        auto* box = panel_.AddChoice(QString::fromLatin1(object), label, {});
+        const auto list = [this, box, standard, same]() {
+            const int before = box->currentIndex();
+            box->clear();
+            if (same) {
+                box->addItem(Tr("Like the pipe"));
+            }
+            for (const auto& s : generators::PipeSizes(standard())) {
+                box->addItem(QString::fromStdString(s.name));
+            }
+            box->setCurrentIndex(std::clamp(before, 0, box->count() - 1));
+        };
+        list();
+        box->setCurrentIndex(std::clamp(Whole(name, fallback), 0, box->count() - 1));
+        connect(kind, &QComboBox::currentIndexChanged, box, list);
+        OnRead([box, name](FeatureNode& f) { f.parameters[name] = std::max(0, box->currentIndex()); });
+        return box;
     };
-    list();
-    size->setCurrentIndex(std::clamp(Whole(param::kSize, 2), 0, size->count() - 1));
-    connect(kind, &QComboBox::currentIndexChanged, size, list);
-    OnRead([size](FeatureNode& f) { f.parameters[param::kSize] = std::max(0, size->currentIndex()); });
+    auto* size = sizes(param::kSize, "size", Tr("Size:"), 2, false);
     auto* outer = Positive(param::kOuterDiameter, "outerDiameter", Tr("Outer diameter:"), 20.0);
     auto* wall = Positive(param::kThickness, "thickness", Tr("Wall thickness:"), 2.0);
     auto* radius = Positive(param::kRadius, "radius", Tr("Bend radius, to the middle:"), 40.0);
-    auto* flanges = Check(param::kFlanges, "flanges", Tr("Flanges at the open ends"));
+    auto* length = Length(param::kLength, "length", Tr("Length of the hose (0 is the shortest):"), 0.0, 0.0);
+    auto* sleeves = Check(param::kSleeves, "sleeves", Tr("Crimped sleeves at the ends"));
+    auto* branch = sizes(param::kBranchSize, "branchSize", Tr("Size of branches:"), 0, true);
+    // Pipes from before there were tees keep their branches as they are.
+    auto* tees = Check(param::kTees, "tees", Tr("Tees where branches leave"), IsNew());
+    auto* shortElbows = Check(param::kShortElbows, "shortElbows", Tr("Short elbows"));
+    auto* ends = panel_.AddChoice(QStringLiteral("flanges"), Tr("Open ends:"), {Tr("Nothing"), Tr("Flanges"), Tr("Caps"), Tr("Reducers")});
+    ends->setCurrentIndex(Whole(param::kFlanges, 0) != 0 ? 1 : std::array{0, 2, 3}.at(static_cast<std::size_t>(std::clamp(Whole(param::kPipeEnd, 0), 0, 2))));
+    OnRead([ends](FeatureNode& f) {
+        f.parameters[param::kFlanges] = ends->currentIndex() == 1 ? 1.0 : 0.0;
+        f.parameters[param::kPipeEnd] = std::max(0, ends->currentIndex() - 1);
+    });
+    auto* reduced = sizes(param::kEndSize, "endSize", Tr("Reduce to:"), 1, false);
+    auto* slope = Number(param::kSlope, "slope", Tr("Slope of level pipes, in %:"), Unit::Ratio, 0.0, 0.0, 50.0);
+    auto* up = AxisInputs("up", Tr("Up is:"), false);
+    auto* flipped = Check(param::kFlipped, "flipped", Tr("Drains to the start"));
     auto* note = panel_.AddNote(QStringLiteral("facts"));
     OnChange([=, this]() {
-        const bool tube = kind->currentIndex() == static_cast<int>(PipeKind::Tube);
-        for (QWidget* box : {static_cast<QWidget*>(outer), static_cast<QWidget*>(wall), static_cast<QWidget*>(radius)}) {
-            panel_.SetShown(box, tube);
+        const bool hose = isHose();
+        const bool welded = isWelded();
+        const auto show = [this](std::initializer_list<QWidget*> boxes, bool shown) {
+            for (QWidget* box : boxes) {
+                panel_.SetShown(box, shown);
+            }
+        };
+        show({outer, wall, radius}, !welded);
+        show({length, sleeves}, hose);
+        show({size, branch, tees, shortElbows, ends}, welded);
+        show({reduced}, welded && ends->currentIndex() == 3);
+        show({slope}, !hose);
+        show({up}, hose ? length->value() > 0.0 : slope->value() > 0.0);
+        show({flipped}, !hose && slope->value() > 0.0);
+        if (hose) { // It finds its own way.
+            show({panel_.findChild<QComboBox*>(QStringLiteral("routeStyle"))}, false);
         }
-        panel_.SetShown(size, !tube);
-        panel_.SetShown(flanges, !tube);
         const FeatureNode f = Read();
         const auto choice = document::PipeOf(f);
-        const auto lines = document::RouteLines(f, workspace_.session_);
-        if (!choice || !lines || lines.value.empty()) {
-            note->clear();
-            return;
-        }
-        const auto runs = generators::DescribePipe(lines.value, choice.value.spec.bendRadius);
-        if (!runs) {
+        const auto facts = document::DescribePipe(f, workspace_.session_);
+        if (!choice || !facts) {
             note->clear(); // The preview says why.
             return;
         }
-        double length = 0.0;
+        double total = 0.0;
         std::size_t bends = 0;
-        for (const auto& run : runs.value) {
-            length += run.length;
+        for (const auto& run : facts.value.runs) {
+            total += run.length;
             bends += run.bends.size();
         }
-        if (tube) {
+        if (hose) {
+            note->setText(Tr("Hose to cut: %1 mm. Its tightest bend has a radius of %2 mm.")
+                              .arg(Tenths(total), facts.value.tightest > 1.0e6 ? Tr("more than 1000") : Tenths(facts.value.tightest)));
+        } else if (!welded) {
             note->setText(Tr("Tube to cut: %1 mm. Pieces: %2, bends: %3. The Cut List describes the bends.")
-                              .arg(Tenths(length))
-                              .arg(runs.value.size())
+                              .arg(Tenths(total))
+                              .arg(facts.value.runs.size())
                               .arg(bends));
         } else {
-            note->setText(Tr("Pipe %1 x %2 mm, %3 mm along the middle. Elbows: %4. Flanges follow EN 1092-1, PN 16.")
+            note->setText(Tr("Pipe %1 x %2 mm, %3 mm along the middle. Elbows: %4. Flanges follow EN 1092-1, PN 16, the other "
+                             "fittings ASME B16.9.")
                               .arg(choice.value.spec.outer)
                               .arg(choice.value.spec.wall)
-                              .arg(Tenths(length))
+                              .arg(Tenths(total))
                               .arg(bends));
         }
     });
@@ -269,12 +310,47 @@ void FeatureForm::Harness() {
             }
         }
     });
+    auto* pins = panel_.AddButton(QStringLiteral("wiresAndPins"), Tr("Wires and Pins..."));
+    pins->setToolTip(Tr("Gives the connectors names and pins, and says which pins each wire connects. Takes wire lists from spreadsheets"));
     auto* note = panel_.AddNote(QStringLiteral("facts"));
+    const auto plan = std::make_shared<std::shared_ptr<const generators::HarnessPlan>>(start_.harness);
+    connect(pins, &QPushButton::clicked, this, [this, plan]() {
+        const auto lines = document::RouteLines(Read(), workspace_.session_);
+        if (!lines) {
+            workspace_.Refuse(QString::fromStdString(lines.error) + QLatin1Char('.'));
+            return;
+        }
+        auto now = Read();
+        QStringList ends;
+        for (const auto& at : generators::HarnessEnds(lines.value)) {
+            ends << Tr("End %1 (%2, %3, %4)").arg(ends.size() + 1).arg(Tenths(at.x), Tenths(at.y), Tenths(at.z));
+        }
+        const auto lengthsOf = [&](const generators::HarnessPlan& wanted) {
+            using Out = kernel::Result<std::vector<double>>;
+            now.harness = std::make_shared<const generators::HarnessPlan>(wanted);
+            const auto harness = generators::DescribeHarness(lines.value, document::HarnessOf(now));
+            return harness ? Out::Success(harness.value.wireLengths) : Out::Failure(harness.error);
+        };
+        HarnessDialog dialog(*plan ? **plan : generators::PlanFor(document::HarnessOf(now), static_cast<int>(ends.size())), ends, lengthsOf,
+                             !*plan, &panel_);
+        if (dialog.exec() == QDialog::Accepted) {
+            *plan = std::make_shared<const generators::HarnessPlan>(dialog.Plan());
+            Changed();
+        }
+    });
     const auto used = [count]() { return std::clamp(static_cast<int>(std::lround(count->value())), 1, param::kMostWires); };
-    OnRead([rows, used](FeatureNode& f) {
+    OnRead([rows, used, plan](FeatureNode& f) {
+        f.harness = *plan;
+        if (*plan) { // It says all of this.
+            f.parameters.erase(param::kCount);
+            f.formulas.erase(param::kCount);
+            for (const char* const name : param::kConnector) {
+                f.parameters.erase(name);
+            }
+        }
         for (int i = 0; i < param::kMostWires; ++i) {
             const auto& row = rows[static_cast<std::size_t>(i)];
-            if (i >= used()) { // Keeps wires that are not used out of the file.
+            if (*plan || i >= used()) { // Keeps wires that are not used out of the file.
                 f.parameters.erase(param::kWireFrom[i]);
                 f.parameters.erase(param::kWireTo[i]);
                 f.parameters.erase(param::kWireArea[i]);
@@ -309,12 +385,18 @@ void FeatureForm::Harness() {
                 end->setItemText(i, ends[i]);
             }
         }
-        panel_.SetShown(end, places > 0);
+        const bool simple = !*plan;
+        panel_.SetShown(count, simple);
+        panel_.SetShown(shown, simple);
+        panel_.SetShown(end, simple && places > 0);
         bool any = false;
         for (int i = 0; i < param::kMostConnectors; ++i) {
             auto* box = connectors[static_cast<std::size_t>(i)];
-            panel_.SetShown(box, places > 0 && i == end->currentIndex());
+            panel_.SetShown(box, simple && places > 0 && i == end->currentIndex());
             any = any || box->currentIndex() > 0;
+        }
+        if (*plan) {
+            any = std::ranges::any_of((*plan)->connectors, [](const auto& c) { return c.kind != generators::ConnectorKind::None; });
         }
         panel_.SetShown(pitch, any);
         if (shown->currentIndex() >= used()) {
@@ -334,12 +416,19 @@ void FeatureForm::Harness() {
                     box->addItems(ends);
                     box->setCurrentIndex(std::clamp(before, 0, std::max(0, static_cast<int>(ends.size()) - 1)));
                 }
-                panel_.SetShown(box, i == shown->currentIndex());
+                panel_.SetShown(box, simple && i == shown->currentIndex());
             }
-            panel_.SetShown(row.area, i == shown->currentIndex());
+            panel_.SetShown(row.area, simple && i == shown->currentIndex());
         }
-        const auto harness = lines ? generators::MakeHarness(lines.value, document::HarnessOf(Read()))
+        const auto harness = lines ? generators::DescribeHarness(lines.value, document::HarnessOf(Read()))
                                    : kernel::Result<generators::Harness>{};
+        if (harness && *plan) {
+            note->setText(Tr("%1 wires and %2 connectors. The bundle is up to %3 mm thick.")
+                              .arg((*plan)->wires.size())
+                              .arg((*plan)->connectors.size())
+                              .arg(Tenths(harness.value.thickest)));
+            return;
+        }
         const auto wire = static_cast<std::size_t>(std::max(0, shown->currentIndex()));
         if (!harness || wire >= harness.value.wireLengths.size()) {
             note->clear(); // The preview says why.

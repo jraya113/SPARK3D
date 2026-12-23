@@ -363,6 +363,41 @@ TEST_F(RocketPartTest, FinsKnowTheStiffnessOfTheirMaterial) {
     EXPECT_DOUBLE_EQ(fins().shearModulus, 0.0);
 }
 
+TEST_F(RocketPartTest, TubesKnowTheStrengthOfTheirMaterial) {
+    AddRocket();
+    const auto last = [this] { return document::RocketsOf(session.ListFeatures()).front().design.body.back(); };
+    const std::string glass = Add(FeatureType::RocketTube, tube, {{param::kMaterial, 8}}); // Fiberglass
+    EXPECT_DOUBLE_EQ(last().youngsModulus, 25.0e9);
+    EXPECT_DOUBLE_EQ(last().crushStrength, 425.0e6);
+    Add(FeatureType::RocketTube, glass);
+    EXPECT_DOUBLE_EQ(last().youngsModulus, 2.0e9); // Cardboard
+    EXPECT_DOUBLE_EQ(last().crushStrength, 11.0e6);
+}
+
+TEST_F(RocketPartTest, OutsideIsTheFilledRocketWithItsFins) {
+    AddRocket();
+    const auto outside = [this]() { return document::OutsideOf(document::RocketsOf(session.ListFeatures()).front()); };
+    const auto alone = outside();
+    ASSERT_TRUE(alone) << alone.error;
+    const auto box = KernelAdapter::ComputeBoundingBox(alone.value).value;
+    EXPECT_NEAR(box.max.z, Bounds(nose).max.z, 0.05);
+    EXPECT_NEAR(box.min.z, -335.0, 0.05); // The tips of the fins
+    EXPECT_NEAR(box.max.x, std::sqrt(12.5 * 12.5 - 1.0) + 35.0, 0.05);
+    // Slices just below the front of the tube and through the fins
+    const double disc = kPi * 12.5 * 12.5;
+    const auto area = [&](const kernel::Shape& shape, double z) { return SlicedVolume(shape, z - 0.05, z + 0.05) / 0.1; };
+    EXPECT_NEAR(area(alone.value, -100.0), disc, 0.5);
+    EXPECT_GT(area(alone.value, -310.0), disc + 3 * 2.0 * 20.0);
+
+    const auto tip = Add(FeatureType::RocketNose, tube,
+                         {{param::kCount, 2.0}, {param::kOffset, 60.0}, {param::kGap, 2.0}, {param::kDiameter, 20.0}, {param::kLength, 40.0}},
+                         "Boosters");
+    Add(FeatureType::RocketTube, tip, {{param::kLength, 110.0}}, "Side tube");
+    const auto more = outside();
+    ASSERT_TRUE(more) << more.error;
+    EXPECT_NEAR(area(more.value, -220.0), disc + 2.0 * kPi * 100.0, 1.0);
+}
+
 TEST_F(RocketPartTest, SideBoostersThatDoNotFitAreRefused) {
     AddRocket();
     const auto refused = [&](const std::string& joins, std::map<std::string, double> values) {

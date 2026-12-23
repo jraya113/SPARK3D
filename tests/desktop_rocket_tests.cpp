@@ -1,9 +1,13 @@
 #include "desktop_test_fixture.hpp"
+#include "motor_site.hpp"
 #include "openrocket_test_design.hpp"
+#include "rocket_panel.hpp"
 #include "spark3d/document/rocket_parts.hpp"
+#include "spark3d/materials/material_library.hpp"
 #include "spark3d/rocketry/motor.hpp"
 #include "spark3d/rocketry/parts_catalog.hpp"
 
+#include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QInputDialog>
 #include <QLineEdit>
@@ -13,6 +17,8 @@
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTimer>
+#include <QTreeWidget>
 
 #include <cmath>
 
@@ -226,6 +232,27 @@ TEST_F(DesktopRocketTest, ThinFinsAreReportedBeforeTheyBreak) {
     EXPECT_TRUE(Shown("rocketNotes").contains("would flutter and break")) << Shown("rocketNotes").toStdString();
 }
 
+TEST_F(DesktopRocketTest, WeakTubesAreReportedBeforeTheyBuckle) {
+    ClickAndAccept("noseConeButton");
+    ClickAndAccept("bodyTubeButton");
+    ClickAndAccept("rocketFinsButton");
+    ClickAndAccept("motorMountButton");
+    const double normal = Value("rocketTubes");
+    EXPECT_GT(normal, 50.0);
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    EXPECT_TRUE(Shown("rocketTubes").contains("% used")) << Shown("rocketTubes").toStdString();
+    EXPECT_FALSE(Shown("rocketNotes").contains("buckl")) << Shown("rocketNotes").toStdString();
+
+    auto parts = session.ListFeatures();
+    const auto tube = std::ranges::find(parts, spark3d::document::FeatureType::RocketTube, &spark3d::document::FeatureNode::type);
+    ASSERT_NE(tube, parts.end());
+    tube->parameters[spark3d::document::param::kThickness] = 0.03;
+    ASSERT_TRUE(session.UpdateFeature(*tube).ok);
+    workspace.RefreshFromDocument();
+    EXPECT_LT(Value("rocketTubes"), normal);
+    EXPECT_TRUE(Shown("rocketNotes").contains("would buckle")) << Shown("rocketNotes").toStdString();
+}
+
 #ifdef SPARK3D_HAS_SIMULATION
 TEST_F(DesktopRocketTest, FinStrengthBecomesAStudy) {
     BuildRocket();
@@ -241,6 +268,48 @@ TEST_F(DesktopRocketTest, FinStrengthBecomesAStudy) {
     EXPECT_NE(status.find("Press Simulate"), std::string::npos) << status;
     EXPECT_EQ(workspace.findChild<QTabWidget*>("InventorRibbon")->tabText(
                   workspace.findChild<QTabWidget*>("InventorRibbon")->currentIndex()), "Simulate");
+}
+
+TEST_F(DesktopRocketTest, DetailedAirflowBecomesAStudyOfTheWholeRocket) {
+    auto* airflow = workspace.findChild<QPushButton*>("rocketAirflowButton");
+    ASSERT_NE(airflow, nullptr);
+    EXPECT_FALSE(airflow->isEnabled());
+    BuildRocket();
+    ASSERT_TRUE(airflow->isEnabled()); // Also without a motor
+    airflow->click();
+    auto* study = Row("Air around Nose Cone1");
+    ASSERT_NE(study, nullptr);
+    EXPECT_EQ(study->toolTip(0), "Flow study of the whole rocket") << study->toolTip(0).toStdString();
+    ASSERT_EQ(study->childCount(), 2);
+    EXPECT_EQ(study->child(0)->text(0), "Air at the launch site");
+    const QString wind = study->child(1)->text(0);
+    EXPECT_TRUE(wind.startsWith("Air at 80 m/s (quick estimate: ")) << wind.toStdString();
+    EXPECT_NE(status.find("Press Simulate"), std::string::npos) << status;
+    EXPECT_EQ(study->foreground(0).style(), Qt::NoBrush); // No warning about a missing body
+}
+
+TEST_F(DesktopRocketTest, DetailedAirflowShowsTheDrag) {
+    if (!spark3d::simulation::FlowSolverIsInstalled()) {
+        GTEST_SKIP() << "OpenFOAM is not installed";
+    }
+    ClickAndAccept("noseConeButton", {{"length", 40.0}});
+    ClickAndAccept("bodyTubeButton", {{"length", 80.0}});
+    workspace.findChild<QPushButton*>("rocketAirflowButton")->click();
+    ClickAndAccept("meshSettingsButton", {{"automaticSize", 0}, {"elementSize", 9.0}}); // Coarse, to be fast
+    Click("solveButton");
+    ASSERT_NE(status.find("The drag is "), std::string::npos) << status;
+    auto* study = Row("Air around Nose Cone1");
+    ASSERT_NE(study, nullptr);
+    const QString results = study->child(study->childCount() - 1)->text(0);
+    const auto number = [](const QString& text, const char* pattern) {
+        return QRegularExpression(QLatin1String(pattern)).match(text).captured(1).toDouble();
+    };
+    const double drag = number(results, "^Results: ([0-9.]+) N of drag$");
+    const double estimate = number(study->child(1)->text(0), "estimate: ([0-9.]+) N");
+    ASSERT_GT(estimate, 0.0);
+    EXPECT_GT(drag, 0.5 * estimate) << results.toStdString();
+    EXPECT_LT(drag, 2.0 * estimate) << results.toStdString();
+    EXPECT_EQ(workspace.findChild<QComboBox*>("flowViewChoice")->currentText(), "Cut across Y");
 }
 
 // A plate held at one edge under an even load bends by p L^4 / (8 E t^3 / 12) at its free edge. A wide plate bends
@@ -259,6 +328,10 @@ TEST_F(DesktopRocketTest, FinStrengthMatchesAHandCalculation) {
     ClickAndAccept("motorMountButton");
     ReadMotor(WriteMotors("one.eng", kTestMotor));
     workspace.findChild<QPushButton*>("finStrengthButton")->click();
+    // The corner stress grows with Poisson's ratio, which the beam formula leaves out. So it is fixed here,
+    // whatever the library has for the material.
+    const int own = static_cast<int>(spark3d::materials::Library().size());
+    ClickAndAccept("studyMaterialButton", {{"studyMaterial", own}, {"poissonRatio", 0.3}});
     Click("solveButton");
     ASSERT_NE(status.find("Solved"), std::string::npos) << status;
     const QString path = folder.filePath("strength.html");
@@ -600,6 +673,50 @@ TEST_F(DesktopRocketListTest, ReadyPartsFillThePanels) {
     });
     ExpectAdded(FeatureType::RocketLoad, 5);
     EXPECT_NEAR(session.ListFeatures().back().parameters.at("canopy"), 609.6, 1e-6);
+}
+
+TEST_F(DesktopRocketTest, AMotorIsLookedUpOnline) {
+    BuildRocket();
+    auto* button = workspace.findChild<QPushButton*>("lookUpMotorButton");
+    if (!button) {
+        GTEST_SKIP() << "Built without the lookup";
+    }
+    spark3d::test::MotorSite site;
+    workspace.findChild<spark3d::ui::desktop::RocketPanel*>()->setProperty("motorLookupAddress", site.Address());
+    int step = 0;
+    int waits = 0;
+    QString note;
+    QTimer timer;
+    QObject::connect(&timer, &QTimer::timeout, [&] {
+        auto* dialog = workspace.findChild<QDialog*>("motorLookup");
+        if (!dialog) {
+            return;
+        }
+        auto* rows = dialog->findChild<QTreeWidget*>("lookupRows");
+        auto* ok = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+        note = dialog->findChild<QLabel*>("lookupNote")->text();
+        if (step == 0) {
+            EXPECT_FALSE(ok->isEnabled());
+            dialog->findChild<QLineEdit*>("lookupText")->setText("c6");
+            dialog->findChild<QPushButton*>("lookupSearch")->click();
+            ++step;
+        } else if (step == 1 && rows->topLevelItemCount() > 0) {
+            EXPECT_EQ(rows->topLevelItemCount(), 2);
+            EXPECT_TRUE(note.contains("Too thick for this rocket: 1")) << note.toStdString();
+            rows->topLevelItem(0)->setSelected(true);
+            EXPECT_TRUE(ok->isEnabled());
+            ok->click();
+            ++step;
+        } else if (++waits > 500) { // Never wait forever
+            dialog->reject();
+        }
+    });
+    timer.start(20);
+    button->click();
+    EXPECT_TRUE(Shown("rocketMotor").contains("C6")) << Shown("rocketMotor").toStdString() << note.toStdString();
+    EXPECT_GT(Value("rocketHeight"), 50.0);
+    EXPECT_EQ(site.requests.size(), 2U);
+    EXPECT_TRUE(workspace.IsModified());
 }
 
 TEST_F(DesktopRocketListTest, OnlyMotorsThatFitAreListed) {

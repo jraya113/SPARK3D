@@ -84,7 +84,8 @@ ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentIn
             return either(block.date, info.date);
         }
         if (name == "SCALE") {
-            return sheet.views.empty() ? std::string("-") : ScaleText(MainScale(sheet));
+            const bool isScaled = !sheet.views.empty() || std::any_of(sheet.tables.begin(), sheet.tables.end(), [](const Table& t) { return t.kind == TableKind::Harness; });
+            return !isScaled ? std::string("-") : ScaleText(MainScale(sheet));
         }
         if (name == "REVISION") {
             return either(block.revision, LastRevision(drawing));

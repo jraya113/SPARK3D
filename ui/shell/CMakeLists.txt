@@ -24,6 +24,7 @@ target_link_libraries(spark3d_app
         spark3d::document
         spark3d::viewport
         spark3d::ui_desktop
+        spark3d::ui_icons
         spark3d::ui_tablet
         Qt6::Core
         Qt6::Gui

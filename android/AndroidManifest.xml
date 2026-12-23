@@ -18,6 +18,7 @@
     <application
         android:name="org.qtproject.qt.android.bindings.QtApplication"
         android:label="SPARK3D"
+        android:icon="@mipmap/ic_launcher"
         android:hardwareAccelerated="true"
         android:allowBackup="true"
         android:supportsRtl="true"

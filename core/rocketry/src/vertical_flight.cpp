@@ -13,6 +13,7 @@ VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
                                       const LaunchConditions& conditions) {
     constexpr double kStep = 0.002;
     constexpr double kMaxTime = 600.0;
+    constexpr int kStepsPerMoment = 5;
     const StagedRocket rocket(design, motors);
 
     VerticalFlight flight;
@@ -41,6 +42,7 @@ VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
     double time = 0.0;
     double height = 0.0;
     double speed = 0.0;
+    int steps = 0;
     while (time < kMaxTime) {
         if (!flight.liftsOff) {
             // The pad holds the rocket up until the thrust is more than its weight.
@@ -52,6 +54,9 @@ VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
                 continue;
             }
             flight.liftsOff = true;
+        }
+        if (steps++ % kStepsPerMoment == 0) {
+            flight.moments.push_back({time, height, speed});
         }
         const double a1 = acceleration(time, height, speed);
         const double v2 = speed + a1 * kStep / 2.0;

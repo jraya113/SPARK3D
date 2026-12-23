@@ -20,6 +20,7 @@ add_library(spark3d_drawing STATIC
     src/drawing_editor.cpp
     src/drawing_file.cpp
     src/dxf_export.cpp
+    src/harness.cpp
     src/model.cpp
     src/model_annotations.cpp
     src/painter.hpp
