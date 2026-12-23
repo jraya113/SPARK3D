@@ -462,6 +462,11 @@
         <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>
         <file>svg/zoom.svg</file>
+        <file>svg/break-out-view.svg</file>
+        <file>svg/slice-view.svg</file>
+        <file>svg/crop-view.svg</file>
+        <file>svg/hole-note.svg</file>
+        <file>svg/chamfer-note.svg</file>
     </qresource>
     <qresource prefix="/spark3d/ui/icons">
         <file>logo.svg</file>

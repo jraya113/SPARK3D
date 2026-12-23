@@ -16,6 +16,9 @@ Item {
                 { id: "drawingSectionButton", label: qsTr("Section"), icon: "drawing-section" },
                 { id: "detailViewButton", label: qsTr("Detail"), icon: "detail-view" },
                 { id: "breakViewButton", label: qsTr("Break"), icon: "break-view" },
+                { id: "breakOutButton", label: qsTr("Break Out"), icon: "break-out-view" },
+                { id: "sliceViewButton", label: qsTr("Slice"), icon: "slice-view" },
+                { id: "cropViewButton", label: qsTr("Crop"), icon: "crop-view" },
                 { id: "flatViewButton", label: qsTr("Flat"), icon: "flat-pattern-view" }
             ] },
             { label: qsTr("Dimensions"), icon: "drawing-dimension", tools: [
@@ -37,7 +40,9 @@ Item {
             ] },
             { label: qsTr("Notes"), icon: "drawing-text", tools: [
                 { id: "drawingTextButton", label: qsTr("Text"), icon: "drawing-text" },
-                { id: "leaderTextButton", label: qsTr("Leader"), icon: "leader-text" }
+                { id: "leaderTextButton", label: qsTr("Leader"), icon: "leader-text" },
+                { id: "holeNoteButton", label: qsTr("Hole Note"), icon: "hole-note" },
+                { id: "chamferNoteButton", label: qsTr("Chamfer"), icon: "chamfer-note" }
             ] },
             { label: qsTr("Symbols"), icon: "surface-texture", tools: [
                 { id: "surfaceTextureButton", label: qsTr("Surface"), icon: "surface-texture" },

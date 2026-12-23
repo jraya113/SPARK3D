@@ -24,6 +24,7 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
     src/drawing_browser.cpp
+    src/drawing_cut_tools.cpp
     src/drawing_placing.cpp
     src/new_drawing_dialog.cpp
     src/new_drawing_dialog.hpp

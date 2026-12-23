@@ -54,7 +54,12 @@ public:
         SheetCircle,
         SheetArc,
         Cloud,
-        RevisionTag
+        RevisionTag,
+        BreakOut,
+        Slice,
+        Crop,
+        HoleNote,
+        ChamferNote
     };
 
     explicit DrawingCanvas(drawing::DrawingEditor& editor, QWidget* parent = nullptr);
@@ -149,6 +154,8 @@ signals:
     void NotePlaced(const drawing::Note& note);
     /// The user clicked where a new sign goes. Its texts are still the usual ones.
     void SymbolPlaced(const drawing::Symbol& symbol);
+    /// The user drew around what a view should show the inside of. How deep it goes is still open.
+    void BreakOutDrawn(int view, const drawing::BreakOut& breakOut);
     void MenuRequested(const QPoint& globalPosition);
 
 protected:
@@ -215,6 +222,21 @@ private:
     /// In the coordinates of the tool's view, or on the sheet. It snaps to points of the model, to the first
     /// point and to level and upright lines.
     [[nodiscard]] kernel::Vec2 SnapSketch(const kernel::Vec2& at) const;
+    // In drawing_cut_tools.cpp
+    [[nodiscard]] static bool CutsView(Tool tool);
+    [[nodiscard]] static bool MeasuresFeature(Tool tool);
+    /// Why the tool cannot change this view, or an empty text.
+    [[nodiscard]] QString WhyNotCut(Tool tool, const drawing::View& view) const;
+    [[nodiscard]] std::optional<drawing::Region> CropTo(const drawing::View& view, const kernel::Vec2& at) const;
+    /// The view here, or else one close by that is not the tool's.
+    [[nodiscard]] const drawing::View* ViewNear(const kernel::Vec2& at) const;
+    void ClickCut(const kernel::Vec2& at);
+    bool FinishCut();
+    void PaintCut(QPainter& painter, const QColor& color) const;
+    /// The whole circle or straight edge that the note tool can measure here.
+    [[nodiscard]] std::optional<drawing::Anchor> FeatureAt(const drawing::View& view, const kernel::Vec2& at) const;
+    [[nodiscard]] std::optional<drawing::Note> BuildFeatureNote(const kernel::Vec2& at) const;
+    void ClickFeature(const kernel::Vec2& at);
     /// Ends what a tool collects, as far as it is complete.
     bool FinishTool();
     /// Where the arrow of an item points, on the sheet.
@@ -242,6 +264,7 @@ private:
 
     Tool tool_ = Tool::Select;
     int toolView_ = 0;
+    int sourceView_ = 0; // Where the line of a slice is drawn
     std::vector<kernel::Vec2> clicks_; // In the coordinates of the tool's view
     std::vector<drawing::Anchor> picked_;
     std::string pickedBody_; // For a balloon

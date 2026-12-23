@@ -303,6 +303,8 @@ if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
         drawing_arrange_tests.cpp
+        drawing_cut_views_tests.cpp
+        drawing_feature_notes_tests.cpp
         drawing_template_tests.cpp
     )
     target_link_libraries(spark3d_drawing_tests
@@ -683,6 +685,7 @@ if(TARGET spark3d::ui_desktop)
     find_package(Qt6 COMPONENTS Network Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
         desktop_annotation_tests.cpp
+        desktop_drawing_cut_tests.cpp
         desktop_drawing_tests.cpp
         desktop_drawing_tools_tests.cpp
         desktop_configuration_tests.cpp
