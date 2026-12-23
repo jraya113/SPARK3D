@@ -5,6 +5,8 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Installers**: Every version comes with an installer for Windows and one for Ubuntu and similar Linux systems. They add SPARK3D to the menu, open `.spark3d` files with a double-click, replace an earlier version and can be uninstalled. The Windows one needs no administrator rights and offers to download Microsoft's Visual C++ runtime if it is missing. SPARK3D also has its own icon on Windows, and no longer opens a text window beside it. The zip and tar.gz files stay.
+- **Opening files from outside**: SPARK3D opens the file that it is started with, for example by a double-click.
 - **iPad app**: The tablet interface runs on iPads with iPadOS 17 or later, and opens, saves and exports through the Files app. GitHub builds an unsigned app, and `ios/README.md` explains how to install it. Meshing is not available on iPad.
 - **Saving and opening**: Save, Save As and Open work with SPARK3D documents (`.spark3d`), which keep the feature history, equations, boundary groups and material. Open also imports STEP, IGES and BREP files. New clears the document, and New, Open and closing the window ask about unsaved changes first. Export STEP is in the File menu.
 - **Smaller documents that open faster**: A saved document now holds its finished bodies, so opening it no longer calculates every step again, and it is packed as a ZIP file. The feature history stays in charge: SPARK3D builds the bodies again when they do not fit to it or are damaged. Older documents still open, but older versions cannot open the new files. `core/package/FILE_FORMAT.md` describes the format.
@@ -39,6 +41,9 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Voice control**: Manage > Voice Control builds the part from spoken commands, such as "Start a sketch on the X-Z plane", "Rectangle 60 by 40" and "Extrude 10 millimeters". The speech model comes with the program and runs on the computer itself, so no sound leaves it. The same commands can be typed.
 - **Building with Claude**: Manage > AI Assistant > Add to Claude connects the Claude desktop app, which can then build and change parts in the open SPARK3D. The connection can turn on when SPARK3D starts.
 - **Animation**: Presentation > Animation turns and zooms the view, changes parameters, moves the joints of an assembly and takes it apart over time. It plays in the window, is kept in the document, and can be saved as an AVI video or as numbered pictures.
+- **Exploded view in presentations**: The Presentation tab has Exploded View too, not only the Assemble tab.
+- **Presentation files**: Save as Presentation saves views of a part or an assembly in a `.spark3dshow` file. Each view has its own distance between the parts, hidden parts, camera and animation. The model stays in its own file, and the presentation follows its changes.
+- **Exploded views on drawings**: A view on a sheet can show the parts of an assembly drawn apart, with thin lines to where they belong, or a view of a presentation. It follows when a part is moved.
 - **Freeform shapes**: 3D Model > Form adds a smooth body from a box, cylinder, sphere, ring or sheet. Edit Form pulls, turns, scales and extrudes its faces and edges, makes edges sharp, and can do the same on the other side. It stays a normal solid that can be drilled, shelled and rounded.
 - **Scripts**: Manage > Scripts builds and changes a part with JavaScript, in one undo step. It has examples, writes the present part as a script, and cannot reach anything but the part.
 - **Rules**: Manage > Rules holds short rules that run after every change. They set parameters, switch features on and off, and refuse values with a message.

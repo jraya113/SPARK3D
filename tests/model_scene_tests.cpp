@@ -27,6 +27,7 @@
 #include <vector>
 
 using namespace spark3d;
+using viewport::BodyShift;
 using viewport::CaptureBodies;
 using viewport::ModelScene;
 using viewport::SelectionInfo;
@@ -705,6 +706,24 @@ TEST_F(ModelSceneTest, AnExplodedViewStaysThroughSyncAndCanBePicked) {
 }
 
 } // namespace
+
+TEST_F(ModelSceneTest, TheLinesOfAnExplodedViewCanBeLeftOut) {
+    scene_.Sync(CaptureBodies(session_));
+    const auto actors = [this]() {
+        int count = 0;
+        auto* all = renderer_->GetActors();
+        all->InitTraversal();
+        while (auto* actor = all->GetNextActor()) {
+            count += actor->GetVisibility();
+        }
+        return count;
+    };
+    const std::vector<BodyShift> up{{"body_1", {{0.0, 0.0, 300.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}}};
+    scene_.SetExplodedView(up, false);
+    const int without = actors();
+    scene_.SetExplodedView(up);
+    EXPECT_EQ(actors(), without + 1);
+}
 
 TEST_F(ModelSceneTest, LeavesOutTheSketchThatIsOpen) {
     const auto lines = [this]() {

@@ -29,6 +29,7 @@ struct PictureOptions {
     std::optional<kernel::Plane3> section;  // See ModelScene::SetSection
     std::vector<std::string> hiddenBodies;
     std::vector<BodyShift> exploded;        // See ModelScene::SetExplodedView
+    bool trails = true;                     // Lines of the exploded view
     std::vector<SelectionInfo> highlighted; // Drawn as if they were selected
     DisplayMode displayMode = DisplayMode::ShadedWithEdges;
     std::string appearance;                 // See ModelScene::ApplyAppearance

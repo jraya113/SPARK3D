@@ -13,6 +13,8 @@ namespace spark3d::ui::desktop {
 
 /// The key of the drawing in the properties of a document
 inline constexpr const char* kDrawingProperty = "drawing";
+/// The key of the exploded view there
+inline constexpr const char* kExplodedProperty = "explodedView";
 
 /// A list of the usual scales in which another one can be typed. `first` comes before them.
 inline QComboBox* AddScale(ParameterDialog& panel, const QString& first) {

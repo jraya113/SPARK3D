@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-spark3d">
+    <comment>SPARK3D document</comment>
+    <glob pattern="*.spark3d"/>
+    <icon name="spark3d"/>
+  </mime-type>
+  <mime-type type="application/x-spark3d-presentation">
+    <comment>SPARK3D presentation</comment>
+    <glob pattern="*.spark3dshow"/>
+    <icon name="spark3d"/>
+  </mime-type>
+</mime-info>

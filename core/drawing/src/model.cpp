@@ -25,6 +25,7 @@
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
@@ -34,6 +35,8 @@
 #include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include <algorithm>
 #include <cmath>
@@ -618,8 +621,62 @@ void FindBounds(ViewGeometry& out) {
     }
 }
 
+/// The way of a part from where it belongs to where it is drawn, in the model.
+struct Trail {
+    Vec3 from{};
+    Vec3 to{};
+};
+
+/// Adds the pieces of the trails that no part covers.
+void AddTrails(const std::vector<Trail>& trails, const std::vector<TopoDS_Shape>& shown, const Frame& frame, ViewGeometry& out) {
+    std::vector<Bnd_Box> boxes(shown.size());
+    for (std::size_t i = 0; i < shown.size(); ++i) {
+        BRepBndLib::Add(shown[i], boxes[i]);
+    }
+    const Vec3 toward = TowardViewer(frame);
+    for (const auto& trail : trails) {
+        if (Distance(Project(frame, trail.from), Project(frame, trail.to)) < kSame) {
+            continue; // Seen from its end
+        }
+        const Vec3 way = Add(trail.to, Mul(trail.from, -1.0));
+        const auto at = [&](double t) { return Add(trail.from, Mul(way, t)); };
+        const auto isSeen = [&](double t) {
+            const Vec3 place = at(t);
+            for (std::size_t i = 0; i < shown.size(); ++i) {
+                if (!boxes[i].IsOut(gp_Lin(Point(place), Direction(toward))) && FirstHit(shown[i], place, toward)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        constexpr int kSteps = 60;
+        double start = 0.0;
+        bool seen = isSeen(0.0);
+        for (int i = 1; i <= kSteps; ++i) {
+            const double t = static_cast<double>(i) / kSteps;
+            const bool next = isSeen(t);
+            double change = t;
+            if (next != seen) {
+                double before = static_cast<double>(i - 1) / kSteps;
+                for (int halving = 0; halving < 12; ++halving) {
+                    const double middle = 0.5 * (before + change);
+                    (isSeen(middle) == seen ? before : change) = middle;
+                }
+            }
+            if (seen && (next != seen || i == kSteps)) {
+                out.curves.push_back({Line(Project(frame, at(start)), Project(frame, at(change))), LineClass::Trail});
+            }
+            if (next != seen) {
+                start = change;
+                seen = next;
+            }
+        }
+    }
+}
+
 /// `faces` gets the shapes that the view shows.
-ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const Cut* cut, std::vector<ShadedShape>& faces) {
+ViewGeometry Compute(const std::vector<Body>& bodies, const std::vector<Trail>& trails, const Frame& frame, const Cut* cut,
+                     std::vector<ShadedShape>& faces) {
     ViewGeometry out;
     try {
         TopoDS_Compound all;
@@ -644,7 +701,7 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const 
             faces.push_back({shape, bodies[i].color});
         }
         if (shown.empty()) {
-            out.error = cut ? "The cutting line does not leave anything to see" : "The model has no body";
+            out.error = cut ? "The cutting line does not leave anything to see" : "There is no body to see";
             return out;
         }
         const opencascade::handle<HLRBRep_Algo> algorithm = new HLRBRep_Algo();
@@ -670,6 +727,10 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const 
         for (const auto& shape : shown) {
             AddCenterLines(shape, frame, drawn, out);
             AddHoles(shape, frame, out);
+        }
+        if (!trails.empty()) {
+            AddTrails(trails, shown, frame, out);
+            FindBounds(out);
         }
     } catch (const Standard_Failure& failure) {
         out = {};
@@ -817,14 +878,52 @@ std::string Key(const Frame& frame, const Cut* cut) {
 struct Model::Impl {
     std::vector<ModelAnnotation> annotations;
     std::vector<Body> bodies;
+    std::vector<Arrangement> arrangements;
     std::map<std::string, std::shared_ptr<const ViewGeometry>> known;
     std::vector<FlatSheet> flats;
     std::map<const ViewGeometry*, std::vector<ShadedShape>> faces; // Of the views in `known`
     std::map<std::string, std::shared_ptr<const Raster>> shaded;
+
+    ViewGeometry Arranged(int id, const Frame& frame, const Cut* cut, std::vector<ShadedShape>& faces) const {
+        if (id == 0) {
+            return Compute(bodies, {}, frame, cut, faces);
+        }
+        const auto it = std::find_if(arrangements.begin(), arrangements.end(), [id](const Arrangement& each) { return each.id == id; });
+        if (it == arrangements.end()) {
+            ViewGeometry lost;
+            lost.error = "The exploded view that this one shows is gone";
+            return lost;
+        }
+        std::vector<Body> placed;
+        std::vector<Trail> trails;
+        for (const auto& body : bodies) {
+            // Weld beads belong to the parts together.
+            if (it->hidden.contains(body.id) || body.id == kWeldBody) {
+                continue;
+            }
+            placed.push_back(body);
+            const auto by = it->moved.find(body.id);
+            if (by == it->moved.end() || std::hypot(by->second.x, by->second.y, by->second.z) < kSame) {
+                continue;
+            }
+            gp_Trsf motion;
+            motion.SetTranslation(gp_Vec(by->second.x, by->second.y, by->second.z));
+            placed.back().shape = body.shape.Moved(TopLoc_Location(motion));
+            if (it->trails) {
+                Bnd_Box box;
+                BRepBndLib::Add(body.shape, box);
+                const Vec3 middle = Mul(Add(From(box.CornerMin()), From(box.CornerMax())), 0.5);
+                trails.push_back({middle, Add(middle, by->second)});
+            }
+        }
+        return Compute(placed, trails, frame, cut, faces);
+    }
 };
 
-Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations, std::vector<FlatSheet> flats)
+Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations, std::vector<Arrangement> arrangements,
+             std::vector<FlatSheet> flats)
     : impl_(std::make_unique<Impl>()) {
+    impl_->arrangements = std::move(arrangements);
     impl_->annotations = std::move(annotations);
     impl_->flats = std::move(flats);
     for (auto& body : bodies) {
@@ -892,13 +991,14 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
             cut = Cut{Add(Mul(parent->frame.right, view.cutFrom.u), Mul(parent->frame.up, view.cutFrom.v)),
                       TowardViewer(view.frame)};
         }
-        key = Key(view.frame, cut ? &*cut : nullptr);
+        key = std::to_string(ArrangementOf(sheet, view)) + ' ' + Key(view.frame, cut ? &*cut : nullptr);
     }
     auto& known = impl_->known[key];
     if (!known) {
         std::vector<ShadedShape> faces;
         known = std::make_shared<const ViewGeometry>(
-            whole ? Clip(*whole, view.detailCenter, view.detailRadius) : Compute(impl_->bodies, view.frame, cut ? &*cut : nullptr, faces));
+            whole ? Clip(*whole, view.detailCenter, view.detailRadius)
+                  : impl_->Arranged(ArrangementOf(sheet, view), view.frame, cut ? &*cut : nullptr, faces));
         impl_->faces[known.get()] = whole ? impl_->faces[whole.get()] : std::move(faces);
     }
     return known;

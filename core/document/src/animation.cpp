@@ -1,5 +1,6 @@
 #include "spark3d/document/animation.hpp"
 
+#include "animation_json.hpp"
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 
@@ -133,6 +134,35 @@ CommandResult ShowAt(ICommandSession& copy, const Animation& animation, double s
         }
     }
     return CommandResult::Success("Animation");
+}
+
+nlohmann::json AnimationToJson(const Animation& animation) {
+    auto actions = nlohmann::json::array();
+    for (const auto& action : animation.actions) {
+        actions.push_back({{"kind", static_cast<int>(action.kind)},
+                           {"target", action.target},
+                           {"from", action.from},
+                           {"to", action.to},
+                           {"start", action.start},
+                           {"end", action.end},
+                           {"smooth", action.smooth}});
+    }
+    return actions;
+}
+
+Animation AnimationFromJson(const nlohmann::json& actions) {
+    Animation animation;
+    for (const auto& action : actions) {
+        const int kind = action.at("kind").get<int>();
+        if (kind < 0 || kind > static_cast<int>(AnimationAction::Kind::ExplodeView)) {
+            continue; // From a newer version
+        }
+        animation.actions.push_back({static_cast<AnimationAction::Kind>(kind), action.at("target").get<std::string>(),
+                                     action.at("from").get<double>(), action.at("to").get<double>(),
+                                     action.at("start").get<double>(), action.at("end").get<double>(),
+                                     action.at("smooth").get<bool>()});
+    }
+    return animation;
 }
 
 } // namespace spark3d::document

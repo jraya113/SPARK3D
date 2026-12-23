@@ -342,7 +342,7 @@ FlatSheet Bracket() {
 }
 
 TEST(DrawingFlatPatterns, ShowBendsWithNotesOrATable) {
-    const Model model({Body("bracket", KernelAdapter::MakeBox(50.0, 40.0, 2.0).value)}, {}, {Bracket()});
+    const Model model({Body("bracket", KernelAdapter::MakeBox(50.0, 40.0, 2.0).value)}, {}, {}, {Bracket()});
     Drawing drawing = NewDrawing();
     Sheet& sheet = drawing.sheets[0];
     View flat;

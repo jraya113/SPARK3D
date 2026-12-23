@@ -1,6 +1,8 @@
 #include "spark3d/document/document_file.hpp"
 
+#include "animation_json.hpp"
 #include "body_record.hpp"
+#include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/library.hpp"
@@ -13,13 +15,11 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
 #include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
-#include <system_error>
 #include <utility>
 
 namespace spark3d::document {
@@ -488,20 +488,6 @@ FeatureNode FeatureFrom(const json& j) {
     return f;
 }
 
-kernel::Result<std::string> BytesOf(const std::filesystem::path& path) {
-    using Out = kernel::Result<std::string>;
-    std::ifstream file(path, std::ios::binary);
-    if (!file) {
-        return Out::Failure("Cannot open the file");
-    }
-    std::string bytes;
-    std::string block(std::size_t{1} << 20, '\0');
-    while (file.read(block.data(), static_cast<std::streamsize>(block.size())) || file.gcount() > 0) {
-        bytes.append(block.data(), static_cast<std::size_t>(file.gcount()));
-    }
-    return file.bad() ? Out::Failure("Cannot read the file") : Out::Success(std::move(bytes));
-}
-
 /// Stands for the features as they are in a file. A plain FNV-1a hash: it notices an edit by another
 /// program, and is no protection against someone who changes both.
 std::string HistoryOf(const json& document) {
@@ -551,8 +537,8 @@ kernel::Result<json> DocumentToJson(const DocumentState& state) {
         if (!state.records.empty()) {
             j["records"] = state.records;
         }
-        for (const auto& action : state.animation.actions) {
-            j["animation"].push_back({{"kind", static_cast<int>(action.kind)}, {"target", action.target}, {"from", action.from}, {"to", action.to}, {"start", action.start}, {"end", action.end}, {"smooth", action.smooth}});
+        if (!state.animation.actions.empty()) {
+            j["animation"] = AnimationToJson(state.animation);
         }
         j["properties"] = state.properties;
         return Out::Success(std::move(j));
@@ -622,15 +608,7 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
             state.records = records->get<std::map<std::string, std::string>>();
         }
         if (const auto actions = j.find("animation"); actions != j.end()) {
-            for (const auto& action : *actions) {
-                const int kind = action.at("kind").get<int>();
-                if (kind < 0 || kind > static_cast<int>(AnimationAction::Kind::ExplodeView)) {
-                    continue; // From a newer version
-                }
-                state.animation.actions.push_back({static_cast<AnimationAction::Kind>(kind), action.at("target").get<std::string>(),
-                                                   action.at("from").get<double>(), action.at("to").get<double>(), action.at("start").get<double>(),
-                                                   action.at("end").get<double>(), action.at("smooth").get<bool>()});
-            }
+            state.animation = AnimationFromJson(*actions);
         }
         state.properties = j.at("properties").get<std::map<std::string, std::string>>();
         return Out::Success(std::move(state));
@@ -725,13 +703,7 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : written.features) {
         if (!f.componentFile.empty() && !generators::IsLibraryKey(f.componentFile)) {
-            // Parts next to the assembly can move to another folder or computer together with it.
-            std::error_code failed;
-            const auto relative = std::filesystem::proximate(ComponentPath(f.componentFile), folder, failed);
-            if (!failed) {
-                const auto name = relative.generic_u8string();
-                f.componentFile.assign(name.begin(), name.end());
-            }
+            f.componentFile = NameFrom(folder, f.componentFile);
         }
     }
     const auto j = DocumentToJson(written);
@@ -751,30 +723,12 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
     if (!bytes) {
         return Out::Failure("The document is too large to save");
     }
-    std::filesystem::path temporary = path;
-    temporary += ".tmp";
-    std::error_code ignored;
-    {
-        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-        file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
-        file.close();
-        if (!file) {
-            std::filesystem::remove(temporary, ignored);
-            return Out::Failure("Cannot write to this folder. The document was not saved");
-        }
-    }
-    std::error_code failed;
-    std::filesystem::rename(temporary, path, failed);
-    if (failed) {
-        std::filesystem::remove(temporary, ignored);
-        return Out::Failure("Cannot replace the file. The document was not saved: " + failed.message());
-    }
-    return Out::Success(true);
+    return WriteBytes(path, *bytes, "document");
 }
 
 kernel::Result<std::string> ReadDocumentText(const std::filesystem::path& path) {
     using Out = kernel::Result<std::string>;
-    const auto bytes = BytesOf(path);
+    const auto bytes = ReadBytes(path);
     if (!bytes) {
         return bytes;
     }
@@ -785,7 +739,7 @@ kernel::Result<std::string> ReadDocumentText(const std::filesystem::path& path) 
 
 kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, ComponentLibrary* library) {
     using Out = kernel::Result<DocumentState>;
-    const auto bytes = BytesOf(path);
+    const auto bytes = ReadBytes(path);
     if (!bytes) {
         return Out::Failure(bytes.error);
     }

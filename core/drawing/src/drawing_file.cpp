@@ -15,8 +15,9 @@ namespace {
 using nlohmann::json;
 
 // 2 added breaks, symbols and tables. 3 added own title blocks. 4 added both sides of a weld, exact
-// and reference sizes, and the annotations of the model. 5 added cable harnesses. 6 added ordinates,
-// arc lengths, centers by hand, flat patterns, shading, sketches, pictures and custom tables.
+// and reference sizes, and the annotations of the model. 5 added cable harnesses, and parts that are
+// drawn apart. 6 added ordinates, arc lengths, centers by hand, flat patterns, shading, sketches,
+// pictures and custom tables.
 constexpr int kVersion = 6;
 
 template <typename Enum>
@@ -227,7 +228,8 @@ json ToJson(const View& v) {
             {"annotations", v.annotations},
             {"shaded", v.shaded},
             {"flat", v.flat},
-            {"bendNotes", v.bendNotes}};
+            {"bendNotes", v.bendNotes},
+            {"arrangement", v.arrangement}};
 }
 
 View ViewFrom(const json& j) {
@@ -254,6 +256,7 @@ View ViewFrom(const json& j) {
     v.shaded = Switch(j, "shaded");
     v.flat = j.value("flat", std::string());
     v.bendNotes = !j.contains("bendNotes") || Switch(j, "bendNotes");
+    v.arrangement = j.value("arrangement", 0);
     for (const auto& part : ListIn(j, "breaks")) {
         v.breaks.push_back({part.at("upright").get<bool>(), Number(part.at("from")), Number(part.at("to")), part.at("ofParent").get<bool>()});
     }

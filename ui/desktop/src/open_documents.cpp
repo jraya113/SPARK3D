@@ -40,6 +40,7 @@ struct DesktopWorkspace::OpenDocument {
     std::unique_ptr<document::SetAsideDocument> content;
     ExplodedView exploded;
     QString savedExploded;
+    std::optional<Presentation> presentation;
     bool isRecovered = false;
     bool isReplaceable = true;
     QString recoveryKey;
@@ -125,6 +126,7 @@ std::shared_ptr<DesktopWorkspace::OpenDocument> DesktopWorkspace::AddDocumentTab
     auto document = std::make_shared<OpenDocument>();
     document->recoveryKey = NextRecoveryKey();
     document->tab = new QToolButton(documentTabs_);
+    document->tab->setIconSize(QSize(16, 16));
     document->close = new QToolButton(documentTabs_);
     document->tab->setCheckable(true);
     document->close->setObjectName(QStringLiteral("closeDocumentTab"));
@@ -177,6 +179,7 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     with.content = session_.Exchange(std::move(with.content));
     swap(exploded_, with.exploded);
     swap(savedExploded_, with.savedExploded);
+    swap(presentation_, with.presentation);
     swap(isRecovered_, with.isRecovered);
     swap(isReplaceable_, with.isReplaceable);
     swap(recoveryKey_, with.recoveryKey);
@@ -225,6 +228,8 @@ void DesktopWorkspace::ExchangeForDrawing(OpenDocument& with) {
     using std::swap;
     with.content = session_.Exchange(std::move(with.content));
     swap(drawing_, with.drawing);
+    swap(exploded_, with.exploded);
+    swap(presentation_, with.presentation);
     swap(activeMaterial_, with.material);
     swap(documentMaterial_, with.documentMaterial);
     swap(materialsInFile_, with.materialsInFile);
@@ -245,6 +250,7 @@ void DesktopWorkspace::WithDocument(OpenDocument& other, const std::function<voi
         std::shared_ptr<const drawing::Model> model;
         std::uint64_t modelId;
         bool hasPartColors;
+        QString exploded;
         std::shared_ptr<AnnotationModel> annotations;
         Exchanged(DesktopWorkspace& owner, OpenDocument& document)
             : workspace(owner),
@@ -252,6 +258,7 @@ void DesktopWorkspace::WithDocument(OpenDocument& other, const std::function<voi
               model(owner.drawingModel_),
               modelId(owner.drawingModelId_),
               hasPartColors(owner.drawingHasPartColors_),
+              exploded(owner.drawingExploded_),
               annotations(owner.annotations_) {
             workspace.ExchangeForDrawing(with);
         }
@@ -260,6 +267,7 @@ void DesktopWorkspace::WithDocument(OpenDocument& other, const std::function<voi
             workspace.drawingModel_ = std::move(model);
             workspace.drawingModelId_ = modelId;
             workspace.drawingHasPartColors_ = hasPartColors;
+            workspace.drawingExploded_ = exploded;
             workspace.annotations_ = std::move(annotations);
         }
         Exchanged(const Exchanged&) = delete;
@@ -300,6 +308,7 @@ QString DesktopWorkspace::WithDocumentIn(const QString& file, const std::functio
         }
         other.drawing.Reset(std::move(drawing.value));
     }
+    other.exploded = ExplodedView::FromText(QString::fromStdString(property(kExplodedProperty)));
     other.documentMaterial = MaterialInside(properties);
     other.materialsInFile = materials::ReadCsv(property(kMaterialDataKey));
     other.material = MaterialOf(properties).value_or(*materials::Find("Generic"));
@@ -375,6 +384,7 @@ void DesktopWorkspace::ShowTakenDocument() {
     if (!sheetPath_.isEmpty()) {
         UpdateFromChangedSheet(); // It can be another one by now.
     }
+    UpdateFromChangedModel();
 }
 
 bool DesktopWorkspace::InNewTab(const std::function<bool()>& open) {

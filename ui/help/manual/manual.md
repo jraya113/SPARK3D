@@ -10,16 +10,19 @@ Lengths are in millimeters and angles in degrees, unless a field shows another u
 
 ## Getting started
 
-### Start the program {#start-program}
+### Install and start the program {#start-program}
 
 **On Windows 10 or 11:**
 
-1. Unpack the whole SPARK3D zip file into a folder. The program needs the files next to it.
-2. Open `SPARK3D.exe` in that folder.
-3. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the free [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for X64, then open SPARK3D again.
-4. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed.
+1. Open the file that ends in `-setup.exe`. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed.
+2. Follow the steps. If the free Visual C++ runtime from Microsoft is missing, choose **Yes** to download and install it.
+3. Start SPARK3D from the Start menu. A double-click on a `.spark3d` file opens it too.
 
-**On Linux:** unpack the `.tar.gz` file and start `bin/SPARK3D`. It needs Ubuntu 24.04 or a system at least as new.
+A newer version replaces the installed one, and your files and settings stay. To remove SPARK3D, open **Settings > Apps > Installed apps** in Windows.
+
+You can also use SPARK3D without installing it: unpack the whole zip file into a folder and open `SPARK3D.exe` there. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for X64.
+
+**On Linux:** it needs Ubuntu 24.04 or a system at least as new. On Ubuntu and systems based on it, open the `.deb` file with the software center, then start SPARK3D from the menu. On others, unpack the `.tar.gz` file and start `bin/SPARK3D`.
 
 **On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
 
@@ -1487,7 +1490,7 @@ Drag one of the parts with the mouse, or hold its joint at a position, and the o
 - Gears, racks and screws follow the numbers that you enter, not the shape of the teeth or the thread.
 - A cam must be flat, with the same outline all the way through. The follower stays on the cam even where a real one would lift off.
 
-#### Exploded View {#explodeButton asm.explode icon=explode}
+#### Exploded View {#explodeButton presentationExplodeButton asm.explode icon=explode}
 
 Draws the parts apart, to show how they go together. The model itself does not change.
 
@@ -2326,6 +2329,8 @@ On an empty sheet, it also adds the top, side and isometric views. Clear that bo
 
 **Shaded** colors the faces. Bodies are gray, or have the colors of [Part Colors](#partColorsButton) while that is on. **Dimensions** adds the sizes as [Automatic Dimensions](#autoDimensionButton) does. A shaded view keeps its colors in a PDF file, but a DXF file only gets the lines.
 
+With two or more bodies, **Parts** can draw them apart, as [Exploded View](#explodeButton) shows them. In a [presentation](#savePresentationButton), it offers the views of the presentation. Views made from this one show the parts the same way, and all of them follow when you move a part or change the spacing. Thin lines lead from where a part belongs to where it is drawn. Annotations of the model are not shown in such a view. To change a view that is on the sheet already, double-click it.
+
 #### Projected View {#projectedViewButton icon=projected-view}
 
 Makes a view of another side of the model, in line with an existing view.
@@ -2720,7 +2725,43 @@ A frame around the picture shows what will be on it. **Good** is enough for most
 
 ## Presentation tab {#presentation}
 
-This tab makes assembly instructions with one step for each body. The exported files list the steps in the order in which the bodies were made, not in the order that Storyboard proposes.
+[Exploded View](#explodeButton) draws the parts apart. It is the same command as in the **Assemble** tab, and [Animation](#animationButton) can show the parts coming together.
+
+A **presentation** is a file of its own that shows a part or an assembly in one or more views. Each view has its own spacing between the parts, hidden parts, camera and animation. The model stays in its own file, and the presentation follows its changes.
+
+#### Save as Presentation {#savePresentationButton saveAsPresentationAction icon=new-presentation}
+
+Saves the model or assembly as a presentation, a `.spark3dshow` file with views of it, and opens that in a tab of its own.
+
+1. Open the part or assembly and save it.
+2. Click **Save as Presentation** here or in the **File** menu, and choose a name.
+3. The presentation starts with the views **Assembled** and **Exploded**. A part with one body gets one view.
+4. Double-click a view in the browser to show it. What you now change with [Exploded View](#explodeButton), by dragging a part, by hiding parts or with [Animation](#animationButton) belongs to that view.
+5. Save the presentation like any other document.
+
+Undo works for all changes to the views. To rename or delete one, right-click it in the browser.
+
+A presentation can have a drawing and render settings of its own. It cannot change the model, so the tabs for modeling are away while it is open. Keep both files in one folder, or move them together: the presentation finds the model from its own place. If it does not, it asks for the model when you open it.
+
+#### Open Model {#openModelButton icon=open-part}
+
+Opens the part or assembly that the presentation shows, in a tab of its own.
+
+#### Update {#updatePresentationButton icon=update-parts}
+
+Reads the model again, after it or one of its parts was changed and saved.
+
+SPARK3D also does this when you come back to the tab of the presentation. The views stay, but the steps before the update can no longer be undone.
+
+#### New View {#newViewButton icon=new-view}
+
+Keeps what you see now as one more view of the presentation: the spacing, the hidden parts and the camera.
+
+#### Save Camera {#saveViewCameraButton icon=save-view}
+
+Lets the view that is shown look from where the camera is now.
+
+This tab also makes assembly instructions with one step for each body. The exported files list the steps in the order in which the bodies were made, not in the order that Storyboard proposes.
 
 #### Storyboard {#storyboardButton icon=storyboard}
 
@@ -2791,11 +2832,11 @@ Opens the **Drawing** tab with a sheet for the current model.
 
 #### New Presentation {#newPresentationAction menu.newPresentation icon=new-presentation}
 
-Opens the **Presentation** tab, which works with the current model.
+Makes a presentation of the current model, as with [Save as Presentation](#savePresentationButton). Without a model, it asks for one.
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a `.spark3d` document, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+Opens a `.spark3d` document, a `.spark3dshow` presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
 A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 

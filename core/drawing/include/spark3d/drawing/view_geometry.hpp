@@ -5,7 +5,9 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -21,7 +23,8 @@ namespace spark3d::drawing {
 enum class LineClass { Visible,
                        Tangent, // Where faces meet smoothly
                        Hidden,
-                       Bend }; // Of a flat pattern
+                       Bend,    // Of a flat pattern
+                       Trail }; // From where a part belongs to where it is drawn
 
 struct DrawnCurve {
     Curve curve;
@@ -133,6 +136,14 @@ struct ModelBody {
     std::array<double, 3> color{0.72, 0.76, 0.81}; // Red, green and blue from 0 to 1, for shaded views
 };
 
+/// The parts of an assembly drawn apart, or some of them left out.
+struct Arrangement {
+    int id = 0; // Not 0
+    std::map<std::string, Vec3> moved;
+    std::set<std::string> hidden;
+    bool trails = true;
+};
+
 /// The ID of the bodies that are weld beads. No body of a document has it.
 inline constexpr const char* kWeldBody = "weld";
 
@@ -141,7 +152,8 @@ inline constexpr const char* kWeldBody = "weld";
 class Model {
 public:
     /// Bodies that are meshes are left out.
-    explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {}, std::vector<FlatSheet> flats = {});
+    explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {},
+                   std::vector<Arrangement> arrangements = {}, std::vector<FlatSheet> flats = {});
     ~Model();
     Model(const Model&) = delete;
     Model& operator=(const Model&) = delete;

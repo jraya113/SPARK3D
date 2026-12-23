@@ -43,6 +43,7 @@ constexpr int kRoleGroup = Qt::UserRole + 3;       // Name of a group that remem
 constexpr int kRoleEndOfPart = Qt::UserRole + 4;
 constexpr int kRoleConfiguration = Qt::UserRole + 5; // Its name
 constexpr int kRoleAnnotation = Qt::UserRole + 6;    // Its ID
+constexpr int kRoleView = Qt::UserRole + 7;          // The ID of a view of a presentation
 
 using document::FeatureType;
 
@@ -240,6 +241,11 @@ void DesktopWorkspace::BuildModelBrowser() {
             EditFeature(feature);
         } else if (const int annotation = item->data(0, kRoleAnnotation).toInt(); annotation != 0) {
             OnAnnotationActivated(annotation);
+        } else if (const int view = item->data(0, kRoleView).toInt(); view != 0) {
+            // The tree must not be rebuilt while it handles the click.
+            QMetaObject::invokeMethod(this, [this, view]() {
+                ParameterDialog::RunCommand(this, [this, view]() { ShowView(view, true); });
+            }, Qt::QueuedConnection);
         } else if (const QString row = item->data(0, kRoleConfiguration).toString(); !row.isEmpty()) {
             // The tree must not be rebuilt while it handles the click.
             QMetaObject::invokeMethod(this, [this, row]() {
@@ -248,6 +254,10 @@ void DesktopWorkspace::BuildModelBrowser() {
         }
     });
     connect(modelBrowser_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item) {
+        if (const int view = item->data(0, kRoleView).toInt(); view != 0) {
+            QMetaObject::invokeMethod(this, [this, view, name = item->text(0).trimmed()]() { RenameView(view, name); }, Qt::QueuedConnection);
+            return;
+        }
         const std::string id = item->data(0, kRoleFeatureId).toString().toStdString();
         const auto feature = session_.GetFeature(id);
         const std::string name = item->text(0).trimmed().toStdString();
@@ -292,6 +302,10 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 }
 
 void DesktopWorkspace::RefreshFromDocument() {
+    ShowUsableTabs();
+    if (presentation_) {
+        TakeShownView();
+    }
     UpdateDocumentTitle();
     RefreshDrawing();
     RefreshRender();
@@ -306,7 +320,7 @@ void DesktopWorkspace::RefreshFromDocument() {
         OnSelectionChanged({}); // The selected body is gone.
     }
 
-    std::map<QString, bool> wasOpen{{QStringLiteral("root"), true}, {QStringLiteral("bodies"), true}};
+    std::map<QString, bool> wasOpen{{QStringLiteral("root"), true}, {QStringLiteral("bodies"), true}, {QStringLiteral("views"), true}};
     for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
         if (const QString group = (*it)->data(0, kRoleGroup).toString(); !group.isEmpty()) {
             wasOpen[group] = (*it)->isExpanded();
@@ -330,8 +344,36 @@ void DesktopWorkspace::RefreshFromDocument() {
     const auto features = session_.ListFeatures();
     const bool isAssembly = std::any_of(features.begin(), features.end(),
                                         [](const auto& f) { return f.type == FeatureType::Component; });
-    root->setIcon(0, MakeCadIcon(isAssembly ? QStringLiteral("assembly") : QStringLiteral("part"), 16));
+    root->setIcon(0, MakeCadIcon(presentation_ ? QStringLiteral("new-presentation") : isAssembly ? QStringLiteral("assembly") : QStringLiteral("part"), 16));
     root->setData(0, kRoleGroup, QStringLiteral("root"));
+    const auto finish = [&]() {
+        for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
+            if (const QString group = (*it)->data(0, kRoleGroup).toString(); !group.isEmpty()) {
+                (*it)->setExpanded(wasOpen[group]);
+            }
+        }
+        if (const auto* search = findChild<QLineEdit*>(QStringLiteral("browserSearch")); !search->text().isEmpty()) {
+            FilterBrowser(search->text());
+        }
+        UpdateBodyCount(static_cast<int>(session_.ListBodies().size()));
+    };
+
+    if (presentation_) {
+        const auto views = PresentedViews();
+        auto* group = add(root, tr("Views (%1)").arg(views.views.size()), QStringLiteral("presentation"));
+        group->setData(0, kRoleGroup, QStringLiteral("views"));
+        for (const auto& view : views.views) {
+            auto* item = add(group, QString::fromStdString(view.name), QStringLiteral("save-view"));
+            item->setData(0, kRoleView, view.id);
+            item->setFlags(item->flags() | Qt::ItemIsEditable);
+            item->setToolTip(0, tr("Double-click to show this view"));
+            if (view.id == presentation_->shown) {
+                QFont bold = modelBrowser_->font();
+                bold.setBold(true);
+                item->setFont(0, bold);
+            }
+        }
+    }
 
     const auto bodies = session_.ListBodies();
     const auto bodyMaterials = document::BodyMaterials(session_);
@@ -394,6 +436,10 @@ void DesktopWorkspace::RefreshFromDocument() {
         }
     }
 
+    if (presentation_) {
+        finish(); // The steps belong to the file of the model.
+        return;
+    }
     auto* origin = add(root, tr("Origin"), QStringLiteral("origin"));
     origin->setData(0, kRoleGroup, QStringLiteral("origin"));
     int plane = 0;
@@ -484,15 +530,7 @@ void DesktopWorkspace::RefreshFromDocument() {
     aircraft_->ModelChanged();
 #endif
 
-    for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
-        if (const QString group = (*it)->data(0, kRoleGroup).toString(); !group.isEmpty()) {
-            (*it)->setExpanded(wasOpen[group]);
-        }
-    }
-    if (const auto* search = findChild<QLineEdit*>(QStringLiteral("browserSearch")); !search->text().isEmpty()) {
-        FilterBrowser(search->text());
-    }
-    UpdateBodyCount(static_cast<int>(bodies.size()));
+    finish();
 }
 
 void DesktopWorkspace::MarkHiddenBody(QTreeWidgetItem* item) const {
@@ -564,6 +602,11 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         menu.addAction(tr("Show in the Model"), this, run([this, row]() { ActivateConfiguration(row); }));
         menu.addAction(tr("Edit Table..."), this, run([this]() { OnShowConfigurations(); }));
         menu.addSeparator();
+    } else if (const int view = item ? item->data(0, kRoleView).toInt() : 0; view != 0) {
+        menu.addAction(tr("Show This View"), this, run([this, view]() { ShowView(view, true); }));
+        menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
+        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, run([this, view]() { DeleteView(view); }));
+        menu.addSeparator();
     } else if (const int annotation = item ? item->data(0, kRoleAnnotation).toInt() : 0; annotation != 0) {
         const auto rows = AnnotationRows();
         const bool isHidden = std::any_of(rows.begin(), rows.end(), [&](const auto& row) { return row.id == annotation && row.hidden; });
@@ -632,6 +675,11 @@ void DesktopWorkspace::DropInBrowser(const QPoint& at) {
 QString DesktopWorkspace::FocusedFeature() const {
     const auto* item = modelBrowser_->hasFocus() ? modelBrowser_->currentItem() : nullptr;
     return item ? item->data(0, kRoleFeatureId).toString() : QString();
+}
+
+int DesktopWorkspace::FocusedView() const {
+    const auto* item = modelBrowser_->hasFocus() ? modelBrowser_->currentItem() : nullptr;
+    return item ? item->data(0, kRoleView).toInt() : 0;
 }
 
 int DesktopWorkspace::FocusedAnnotation() const {

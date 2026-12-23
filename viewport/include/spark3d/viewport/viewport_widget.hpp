@@ -51,7 +51,7 @@ public:
 
     /// See ModelScene::SetBodyShifts.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);
-    void SetExplodedView(const std::vector<BodyShift>& shifts);
+    void SetExplodedView(const std::vector<BodyShift>& shifts, bool trails = true);
     [[nodiscard]] bool ShowsExplodedView() const noexcept;
 
     /// A finger starts to drag at a point of the widget. When one of these bodies is there, it follows

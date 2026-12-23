@@ -78,6 +78,7 @@ struct View {
     /// A base view of the flat pattern of this sheet metal body, instead of the model as it is.
     std::string flat{};
     bool bendNotes = true; // Direction, angle and radius beside each bend of a flat pattern
+    int arrangement = 0;      // Of a base view: how the parts stand, see Arrangement. 0 as they belong together
 };
 
 /// The part of an edge that a dimension holds on to.
@@ -425,6 +426,8 @@ inline constexpr std::array kScales{50.0, 20.0, 10.0, 5.0, 2.0, 1.0, 0.5,
 bool AddBreak(View& view, const Vec2& from, const Vec2& to);
 
 // --- Finding things ---
+/// The arrangement of the base view that a view was made from.
+[[nodiscard]] int ArrangementOf(const Sheet& sheet, const View& view);
 [[nodiscard]] const View* FindView(const Sheet& sheet, int id);
 [[nodiscard]] View* FindView(Sheet& sheet, int id);
 [[nodiscard]] const Dimension* FindDimension(const Sheet& sheet, int id);
