@@ -884,9 +884,9 @@ struct Model::Impl {
     std::map<const ViewGeometry*, std::vector<ShadedShape>> faces; // Of the views in `known`
     std::map<std::string, std::shared_ptr<const Raster>> shaded;
 
-    ViewGeometry Arranged(int id, const Frame& frame, const Cut* cut, std::vector<ShadedShape>& faces) const {
+    ViewGeometry Arranged(int id, const Frame& frame, const Cut* cut, std::vector<ShadedShape>& seen) const {
         if (id == 0) {
-            return Compute(bodies, {}, frame, cut, faces);
+            return Compute(bodies, {}, frame, cut, seen);
         }
         const auto it = std::find_if(arrangements.begin(), arrangements.end(), [id](const Arrangement& each) { return each.id == id; });
         if (it == arrangements.end()) {
@@ -916,7 +916,7 @@ struct Model::Impl {
                 trails.push_back({middle, Add(middle, by->second)});
             }
         }
-        return Compute(placed, trails, frame, cut, faces);
+        return Compute(placed, trails, frame, cut, seen);
     }
 };
 
