@@ -400,7 +400,7 @@ void DesktopWorkspace::EditDrawingSketch(int id) {
     });
 }
 
-void DesktopWorkspace::OnInsertPicture() {
+void DesktopWorkspace::OnInsertSheetPicture() {
     ribbon_->setCurrentIndex(drawingTabIndex_);
     ShowDrawing(true);
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
