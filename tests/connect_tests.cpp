@@ -207,43 +207,67 @@ FaceToConnect RandomFace(Dice& dice, const Vec3& at, const Vec3& towards, bool i
     return FaceLooking(KernelAdapter::Extrude(profile, {-tilted.x, -tilted.y, -tilted.z}, dice(4.0, 10.0)).value, tilted);
 }
 
+struct RandomCase {
+    std::vector<FaceToConnect> faces;
+    std::vector<Shape> avoid;
+    ConnectSpec spec;
+};
+
+/// The next case of a row. The number decides how many faces there are and if a body is in the way.
+RandomCase NextCase(Dice& dice, int number, ConnectStyle style) {
+    RandomCase made;
+    const int count = 2 + number % 4;
+    const bool isLevel = number % 6 == 3; // A plate needs faces that lie in one plane.
+    const double distant = dice(45.0, 80.0);
+    std::vector<Vec3> places;
+    std::vector<FaceToConnect>& faces = made.faces;
+    while (static_cast<int>(places.size()) < count) {
+        const Vec3 way = UnitOf({dice(-1.0, 1.0), dice(-1.0, 1.0), isLevel ? 0.0 : dice(-1.0, 1.0)});
+        bool isApart = true;
+        for (const auto& other : places) { // Wider than 70 degrees apart
+            isApart = isApart && way.x * other.x + way.y * other.y + way.z * other.z < 0.3;
+        }
+        if (isApart || (count > 3 && places.size() > 2)) {
+            places.push_back(way);
+        }
+    }
+    for (const auto& way : places) {
+        const double distance = distant * dice(0.8, 1.2);
+        faces.push_back(RandomFace(dice, {way.x * distance, way.y * distance, way.z * distance}, {-way.x, -way.y, -way.z}, isLevel));
+        EXPECT_GE(faces.back().face, 0);
+    }
+    if (number % 5 < 2) { // In the middle, where the arms would like to be
+        const double size = distant * dice(0.15, 0.3);
+        const Vec3 middle = count == 2 ? Vec3{0.5 * distant * (places[0].x + places[1].x), 0.5 * distant * (places[0].y + places[1].y), 0.5 * distant * (places[0].z + places[1].z)}
+                                       : Vec3{dice(-4.0, 4.0), dice(-4.0, 4.0), isLevel ? 0.0 : dice(-4.0, 4.0)};
+        made.avoid.push_back(number % 2 == 0 ? Box(size, size, size, Plus(middle, {size, size, size}, -0.5))
+                                        : KernelAdapter::MakeCylinder(0.5 * size, 1.4 * size, {Plus(middle, {0, 0, 1}, -0.7 * size), {0, 0, 1}}).value);
+    }
+    made.spec = {style, dice(0.15, 0.85), dice(1.0, 3.0)};
+    return made;
+}
+
 TEST(ConnectFacesTest, MakesSoundSolidsBetweenAllKindsOfFaces) {
     Dice dice{20261223U};
     int made = 0, tried = 0;
     for (int number = 0; number < 22; ++number) {
-        const int count = 2 + number % 4;
-        const bool isLevel = number % 6 == 3; // A plate needs faces that lie in one plane.
-        const double distant = dice(45.0, 80.0);
-        std::vector<Vec3> places;
-        std::vector<FaceToConnect> faces;
-        while (static_cast<int>(places.size()) < count) {
-            const Vec3 way = UnitOf({dice(-1.0, 1.0), dice(-1.0, 1.0), isLevel ? 0.0 : dice(-1.0, 1.0)});
-            bool isApart = true;
-            for (const auto& other : places) { // Wider than 70 degrees apart
-                isApart = isApart && way.x * other.x + way.y * other.y + way.z * other.z < 0.3;
-            }
-            if (isApart || (count > 3 && places.size() > 2)) {
-                places.push_back(way);
-            }
-        }
-        for (const auto& way : places) {
-            const double distance = distant * dice(0.8, 1.2);
-            faces.push_back(RandomFace(dice, {way.x * distance, way.y * distance, way.z * distance}, {-way.x, -way.y, -way.z}, isLevel));
-            ASSERT_GE(faces.back().face, 0);
-        }
-        std::vector<Shape> avoid;
-        if (number % 5 < 2) { // In the middle, where the arms would like to be
-            const double size = distant * dice(0.15, 0.3);
-            const Vec3 middle = count == 2 ? Vec3{0.5 * distant * (places[0].x + places[1].x), 0.5 * distant * (places[0].y + places[1].y), 0.5 * distant * (places[0].z + places[1].z)}
-                                           : Vec3{dice(-4.0, 4.0), dice(-4.0, 4.0), isLevel ? 0.0 : dice(-4.0, 4.0)};
-            avoid.push_back(number % 2 == 0 ? Box(size, size, size, Plus(middle, {size, size, size}, -0.5))
-                                            : KernelAdapter::MakeCylinder(0.5 * size, 1.4 * size, {Plus(middle, {0, 0, 1}, -0.7 * size), {0, 0, 1}}).value);
-        }
+        const auto next = NextCase(dice, number, kAll[number % 6]);
         ++tried;
-        made += Check("case" + std::to_string(number) + "_", faces, avoid, {kAll[number % 6], dice(0.15, 0.85), dice(1.0, 3.0)}, true) ? 1 : 0;
+        made += Check("case" + std::to_string(number) + "_", next.faces, next.avoid, next.spec, true) ? 1 : 0;
     }
     // A case can be impossible, but that has to be rare.
     EXPECT_GE(made * 100, tried * 95) << made << " of " << tried;
+}
+
+// Rounding the corners of these two ran into a null pointer inside of Open CASCADE 8.0.1, each at another place.
+TEST(ConnectFacesTest, SurvivesCornersThatOpenCascadeCannotRound) {
+    Dice dice{3U};
+    for (int number = 0; number <= 15; ++number) {
+        const auto next = NextCase(dice, number, ConnectStyle::Chain);
+        if (number == 7 || number == 15) {
+            Check("corner" + std::to_string(number) + "_", next.faces, next.avoid, next.spec);
+        }
+    }
 }
 
 TEST(ConnectFacesTest, SaysWhenThereIsNoWay) {

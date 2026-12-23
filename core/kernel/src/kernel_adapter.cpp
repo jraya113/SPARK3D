@@ -1,4 +1,5 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/library_faults.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
@@ -18,6 +19,7 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeShape.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
@@ -1074,6 +1076,16 @@ std::vector<RadiusAt> RadiiForChord(const TopoDS_Shape& solid, const TopoDS_Edge
     return radii;
 }
 
+/// Builds a fillet or a chamfer. False when Open CASCADE cannot do it, in whatever way it says so.
+bool CanBuild(BRepBuilderAPI_MakeShape& maker) {
+    try {
+        GuardLibrary([&maker] { maker.Build(); });
+    } catch (const Standard_Failure&) {
+        return false;
+    }
+    return maker.IsDone();
+}
+
 void AddRadii(BRepFilletAPI_MakeFillet& fillet, const TopoDS_Edge& edge, const std::vector<RadiusAt>& radii) {
     if (radii.size() == 1) {
         fillet.Add(radii.front().radius, edge);
@@ -1156,8 +1168,7 @@ Result<Shape> KernelAdapter::FilletEdges(
                 fillet.Add(radius, spec.endRadius, edge);
             }
         }
-        fillet.Build();
-        if (!fillet.IsDone()) {
+        if (!CanBuild(fillet)) {
             return Result<Shape>::Failure(kNoRoom);
         }
         TopologyTracker tracker(UnwrapShape(solid), history);
@@ -1269,8 +1280,7 @@ Result<Shape> KernelAdapter::ChamferEdges(
                 chamfer.Add(distance, spec.secondDistance, edge, face);
             }
         }
-        chamfer.Build();
-        if (!chamfer.IsDone()) {
+        if (!CanBuild(chamfer)) {
             return Result<Shape>::Failure(
                 "ChamferEdges: failed to build chamfer with distance " + std::to_string(distance));
         }
