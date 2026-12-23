@@ -336,6 +336,11 @@ void ViewportWidget::ClearPreview() {
     emit PreviewCleared();
 }
 
+void ViewportWidget::SetPointClouds(const std::vector<PointCloudGeometry>& clouds) {
+    impl_->scene->SetPointClouds(clouds);
+    RefreshView();
+}
+
 void ViewportWidget::SetGuides(const Guides& guides) {
     impl_->scene->SetGuides(guides);
     RefreshView();

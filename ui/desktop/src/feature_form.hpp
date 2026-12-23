@@ -77,7 +77,7 @@ private:
     PickField* TargetFaces(const QString& label, const QString& request);
     PickField* TargetBody(const QString& request);
     /// A face that is stored as toolBodyId and toolFaceId.
-    PickField* ToolFace(const char* name, const QString& label, const QString& request);
+    PickField* ToolFace(const char* name, const QString& label, const QString& request, bool optional = false);
 
     /// With `inSpace`, 3D sketches are offered too.
     QComboBox* SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current, bool inSpace = false);
@@ -170,6 +170,8 @@ private:
     void SnapFit();
     void Lip();
     void Rest();
+    void MoldedPart();
+    void MoldedElement();
     void SpaceSketchInputs();
     void HelixInputs();
     void ProjectedInputs();
@@ -193,6 +195,8 @@ private:
     void Unwrap();
     void Mark();
     void Finish();
+    void GlueJoint();
+    void CompositeLayup();
     void Shell();
     void Thread();
     void Combine();

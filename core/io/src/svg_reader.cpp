@@ -296,33 +296,6 @@ std::optional<std::vector<ProfileCurve>> PathOf(std::string_view text) {
     return out;
 }
 
-/// A sketch leaves out a control point that lies on the one before, which changes the curve. Then a
-/// spline through points of the curve takes its place.
-ProfileCurve Sound(const ProfileCurve& curve) {
-    if (curve.kind != SketchCurveKind::ControlSpline || curve.points.size() != 4) {
-        return curve;
-    }
-    const auto& p = curve.points;
-    bool isSound = true;
-    for (std::size_t i = 1; i < 4; ++i) {
-        isSound = isSound && std::hypot(p[i].u - p[i - 1].u, p[i].v - p[i - 1].v) > 1.0e-6;
-    }
-    if (isSound) {
-        return curve;
-    }
-    ProfileCurve out{SketchCurveKind::Spline, {}, 0.0};
-    constexpr int kPieces = 8;
-    for (int i = 0; i <= kPieces; ++i) {
-        const double t = static_cast<double>(i) / kPieces;
-        const double s = 1.0 - t;
-        const auto mix = [&](double a, double b, double c, double d) {
-            return s * s * s * a + 3.0 * s * s * t * b + 3.0 * s * t * t * c + t * t * t * d;
-        };
-        out.points.push_back({mix(p[0].u, p[1].u, p[2].u, p[3].u), mix(p[0].v, p[1].v, p[2].v, p[3].v)});
-    }
-    return out;
-}
-
 /// A length with its unit in millimetres, or 0 when it has none that is absolute.
 double MillimetersOf(std::string_view text) {
     text = detail::Trim(text);
@@ -437,7 +410,7 @@ kernel::Result<Sketch2DData> IoPipeline::ImportSvg(const std::filesystem::path& 
             return value.value_or(0.0);
         };
         const auto put = [&](const ProfileCurve& curve) {
-            ProfileCurve moved = detail::Moved(Sound(curve), here);
+            ProfileCurve moved = detail::Moved(detail::Sound(curve), here);
             if (moved.kind == SketchCurveKind::Line) {
                 out.segments.push_back({moved.points[0], moved.points[1], "svg"});
             } else {

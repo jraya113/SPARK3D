@@ -1,9 +1,15 @@
 #include "desktop_test_fixture.hpp"
+#include "spark3d/document/point_clouds.hpp"
 #include "spark3d/document/bom_settings.hpp"
+#include "spark3d/document/clearance_settings.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/package/package.hpp"
 
+#include <QLayout>
+#include <QLineEdit>
+#include <QScrollArea>
+#include <QListWidget>
 #include <QMouseEvent>
 #include <QTreeWidget>
 
@@ -275,6 +281,148 @@ TEST_F(DesktopComponentTest, APartIsOpenedFromItsAssemblyAndBack) {
 
     Click(QStringLiteral("returnToAssemblyButton"));
     EXPECT_NE(Error().find("was not opened from"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopComponentTest, AGlueJointShowsItsArea) {
+    const auto lower = AddBox(60, 40, 10);
+    const auto upper = AddBox(60, 40, 10, {30, 0, 10});
+    Select(Face(lower, up));
+    ClickAndUse("glueJointButton", [&](QDialog& panel) {
+        QCoreApplication::processEvents();
+        // The window is not shown, so ask for the height that the inputs would like.
+        auto* inputs = panel.findChild<QScrollArea*>("panelScroll")->widget()->layout();
+        const int before = inputs->totalHeightForWidth(panel.width());
+        panel.findChild<QToolButton*>("otherBody")->click();
+        Select(upper);
+        panel.findChild<QLineEdit*>("text")->setText("Epoxy");
+        panel.findChild<QDoubleSpinBox*>("shearStrength")->setValue(20);
+        const auto facts = panel.findChild<QLabel*>("facts")->text();
+        EXPECT_TRUE(facts.contains("1200")) << facts.toStdString();
+        EXPECT_TRUE(facts.contains("24000")) << facts.toStdString();
+        QCoreApplication::processEvents();
+        EXPECT_GT(inputs->totalHeightForWidth(panel.width()), before + 40) << "the panel grows with the text";
+        Accept(panel, {});
+    });
+    ExpectAdded(FeatureType::GlueJoint, 3);
+    const auto joint = session.ListFeatures().back();
+    EXPECT_EQ(joint.text, "Epoxy");
+    EXPECT_EQ(joint.toolBodyId, upper);
+}
+
+TEST_F(DesktopComponentTest, PairsThatAreTooCloseAreListedAndAccepted) {
+    const QString block = SaveBlock("block", 10); // 10 mm high
+    Place(block);
+    Place(block, {{"x", 0}, {"z", 9}});
+    Place(block, {{"x", 0}, {"z", 19.2}});
+    ClickAndUse(QStringLiteral("interferenceButton"), [&](QDialog& panel) {
+        auto* table = panel.findChild<QTreeWidget*>(QStringLiteral("clearanceTable"));
+        ASSERT_EQ(table->topLevelItemCount(), 1);
+        EXPECT_TRUE(table->topLevelItem(0)->text(2).startsWith(QStringLiteral("Overlap of")));
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("least"))->setValue(0.5);
+        panel.findChild<QPushButton*>(QStringLiteral("clearanceCheck"))->click();
+        ASSERT_EQ(table->topLevelItemCount(), 2);
+        EXPECT_TRUE(table->topLevelItem(1)->text(2).startsWith(QStringLiteral("Gap of 0.2")));
+        table->setCurrentItem(table->topLevelItem(0));
+        panel.findChild<QPushButton*>(QStringLiteral("clearanceIgnore"))->click();
+        EXPECT_EQ(table->topLevelItemCount(), 1);
+        Accept(panel);
+    });
+    const auto settings = spark3d::document::ReadClearanceSettings(session);
+    EXPECT_NEAR(settings.least, 0.5, 1e-9);
+    EXPECT_EQ(settings.ignored.size(), 1U);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(spark3d::document::ReadClearanceSettings(session).ignored.empty());
+}
+
+TEST_F(DesktopComponentTest, APartFindsItsWayOut) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 0}, {"z", 10}});
+    ClickAndUse(QStringLiteral("removalPathButton"), [&](QDialog& panel) {
+        auto* note = panel.findChild<QLabel*>(QStringLiteral("removalNote"));
+        panel.findChild<QPushButton*>(QStringLiteral("removalFind"))->click();
+        EXPECT_EQ(note->text(), QStringLiteral("Select what comes out."));
+        panel.findChild<QToolButton*>(QStringLiteral("parts"))->click();
+        Select("body_2");
+        panel.findChild<QPushButton*>(QStringLiteral("removalFind"))->click();
+        EXPECT_TRUE(note->text().startsWith(QStringLiteral("Comes out in 1 step"))) << note->text().toStdString();
+        EXPECT_TRUE(panel.findChild<QToolButton*>(QStringLiteral("removalPlay"))->isEnabled());
+        Accept(panel);
+    });
+}
+
+TEST_F(DesktopComponentTest, SomePartsOfAnAssemblyAreLoadedLater) {
+    Place(SaveBlock("block", 10));
+    Place(SaveBlock("plate", 20), {{"y", 100}});
+    const auto listed = [](QDialog& panel) { return panel.findChild<QListWidget*>(QStringLiteral("loadedParts")); };
+    ClickAndUse(QStringLiteral("loadPartsButton"), [&](QDialog& panel) {
+        ASSERT_EQ(listed(panel)->count(), 2);
+        listed(panel)->item(1)->setCheckState(Qt::Unchecked);
+        EXPECT_EQ(panel.findChild<QLabel*>(QStringLiteral("loadNote"))->text(), QStringLiteral("1 of 2 parts will be loaded."));
+        Accept(panel);
+    });
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+    const QString file = folder.filePath(QStringLiteral("large.spark3d"));
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), file.toStdString()));
+
+    // It opens with the same choice as before.
+    QTimer::singleShot(0, [&]() {
+        auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(dialog, nullptr);
+        dialog->selectFile(file);
+        WhenPanelOpens([&](QDialog& panel) {
+            EXPECT_EQ(listed(panel)->item(0)->checkState(), Qt::Checked);
+            EXPECT_EQ(listed(panel)->item(1)->checkState(), Qt::Unchecked);
+            panel.findChild<QPushButton*>(QStringLiteral("loadNone"))->click();
+            listed(panel)->item(1)->setCheckState(Qt::Checked);
+            Accept(panel);
+        });
+        static_cast<QDialog*>(dialog)->accept();
+    });
+    workspace.findChild<QAction*>(QStringLiteral("openPartlyAction"))->trigger();
+    ASSERT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_FALSE(session.ListFeatures()[1].notLoaded);
+    EXPECT_TRUE(session.ListFeatures()[0].notLoaded);
+    EXPECT_EQ(Error(), "");
+}
+
+TEST_F(DesktopComponentTest, APointCloudIsAttachedAndHidden) {
+    const QString file = folder.filePath(QStringLiteral("scan.xyz"));
+    {
+        QFile out(file);
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write("0 0 0 255 0 0\n1 0 0 0 255 0\n1 2 0.5 0 0 255\n");
+    }
+    QTimer::singleShot(0, [&]() {
+        auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(dialog, nullptr);
+        dialog->selectFile(file);
+        WhenPanelOpens([&](QDialog& panel) {
+            const auto* note = panel.findChild<QLabel*>(QStringLiteral("cloudNote"));
+            EXPECT_TRUE(note->text().startsWith(QStringLiteral("3 points."))) << note->text().toStdString();
+            EXPECT_TRUE(note->text().contains(QStringLiteral("500 mm"))) << note->text().toStdString();
+            Accept(panel, {{"units", 1}, {"x", 10}});
+        });
+        static_cast<QDialog*>(dialog)->accept();
+    });
+    Click(QStringLiteral("pointCloudButton"));
+    auto clouds = spark3d::document::ReadPointClouds(session);
+    ASSERT_EQ(clouds.size(), 1U) << Error();
+    EXPECT_EQ(clouds[0].unit, 1.0);
+    EXPECT_NEAR(clouds[0].place.origin.x, 10.0, 1e-9);
+    ASSERT_NE(Row("scan"), nullptr);
+
+    // The document names the file from its own folder, whatever that is called.
+    const QString saved = folder.filePath(QStringLiteral("site.spark3d"));
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), saved.toStdString()));
+    const auto text = spark3d::document::ReadDocumentText(saved.toStdString());
+    ASSERT_TRUE(text);
+    EXPECT_EQ(text.value.find(folder.path().toStdString()), std::string::npos);
+    ASSERT_TRUE(QFile::remove(file));
+    ASSERT_TRUE(workspace.OpenFile(saved)) << Error();
+    clouds = spark3d::document::ReadPointClouds(session);
+    ASSERT_EQ(clouds.size(), 1U);
+    EXPECT_EQ(clouds[0].file, spark3d::document::ComponentFileName(file.toStdString()));
 }
 
 TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {

@@ -35,6 +35,16 @@ struct SpringFacts {
     double fullLoad = 0.0;      // N at the solid length, or with a disc pressed flat. 0 when it does not apply
     double fullLoadStress = 0.0; // MPa in the wire then, with the factor of Wahl for its curve
 };
+
+/// A compression or disc spring between two parts.
+struct PressedSpring {
+    SpringSpec spec; // As it is there
+    double force = 0.0; // N
+    bool isLoose = false; // The gap is longer than the spring, which keeps its length
+};
+/// The spring in a gap of this length. Fails when it does not fit even pressed together.
+[[nodiscard]] kernel::Result<PressedSpring> PressInto(const SpringSpec& free, double gap);
+
 /// Fails with the reason when the spring cannot be made.
 [[nodiscard]] kernel::Result<SpringFacts> DescribeSpring(const SpringSpec& spec);
 

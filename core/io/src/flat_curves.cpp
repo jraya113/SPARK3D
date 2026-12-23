@@ -47,4 +47,29 @@ ProfileCurve EllipseArc(const Vec2& center, const Vec2& along, const Vec2& acros
     return out;
 }
 
+ProfileCurve Sound(const ProfileCurve& curve) {
+    if (curve.kind != SketchCurveKind::ControlSpline || curve.points.size() != 4) {
+        return curve;
+    }
+    const auto& p = curve.points;
+    bool isSound = true;
+    for (std::size_t i = 1; i < 4; ++i) {
+        isSound = isSound && std::hypot(p[i].u - p[i - 1].u, p[i].v - p[i - 1].v) > 1.0e-6;
+    }
+    if (isSound) {
+        return curve;
+    }
+    ProfileCurve out{SketchCurveKind::Spline, {}, 0.0};
+    constexpr int kPieces = 8;
+    for (int i = 0; i <= kPieces; ++i) {
+        const double t = static_cast<double>(i) / kPieces;
+        const double s = 1.0 - t;
+        const auto mix = [&](double a, double b, double c, double d) {
+            return s * s * s * a + 3.0 * s * s * t * b + 3.0 * s * t * t * c + t * t * t * d;
+        };
+        out.points.push_back({mix(p[0].u, p[1].u, p[2].u, p[3].u), mix(p[0].v, p[1].v, p[2].v, p[3].v)});
+    }
+    return out;
+}
+
 } // namespace spark3d::io::detail

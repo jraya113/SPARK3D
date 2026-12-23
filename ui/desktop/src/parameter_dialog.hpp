@@ -146,6 +146,8 @@ public:
     void SetShown(QWidget* input, bool shown);
     /// Shows a line of text above the buttons, or nothing.
     void SetMessage(const QString& message);
+    /// Makes room for texts that have changed.
+    void FitSoon();
     [[nodiscard]] QString Message() const;
     /// Asked when the user accepts. The panel stays open and shows the text unless it is empty.
     void SetCheck(std::function<QString()> check) { check_ = std::move(check); }

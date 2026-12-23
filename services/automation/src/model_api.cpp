@@ -408,6 +408,12 @@ std::vector<Entry> MakeEntries() {
            "For a Harness: connectors as {name, end, kind, pins, part}, where end counts the ends of the route from 0, kind is none, oneRow, "
            "twoRows or round, and pins is a list of names or a text such as 1-6; and wires as {name, from, fromPin, to, toPin, area, color, "
            "signal}, where from and to are names of connectors and area is the copper in mm2"}}},
+        {"plies",
+         {{"type", "array"},
+          {"items", {{"type", "object"}}},
+          {"description",
+           "For a CompositeLayup: the layers from the mold outwards, as {material, thickness, angle, boundary}. angle is that of the fibers, and "
+           "boundary counts the sketches in references from 0. Without it, the layer covers all of the faces"}}},
         {"cage",
          {{"type", "object"},
           {"properties", json::object()},
