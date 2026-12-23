@@ -570,6 +570,158 @@ TEST_F(DesktopFeatureTest, SketchesBecomeSweepsLoftsAndCoils) {
     EXPECT_NEAR(Volume(LastBody()), kPi * 2.0 * kPi * 20.0 * 3.0, 6.0);
 }
 
+TEST_F(DesktopFeatureTest, ExtrusionsMakeWallsAndStartElsewhere) {
+    AddSketch("Base", Drawing().Rect({0, 0}, {20, 10}));
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 10}, {"thinWall", 1}, {"thickness", 2}, {"wallSide", 1}, {"start", 1}, {"startOffset", 5}});
+    ExpectAdded(FeatureType::ExtrudeSketch, 2);
+    const auto wall = LastBody();
+    EXPECT_NEAR(Volume(wall), (200.0 - 96.0) * 10.0, 1.0e-3);
+    EXPECT_NEAR(session.GetBodyBoundingBox(wall).value.min.z, 5.0, 1.0e-6);
+    const auto made = session.ListFeatures().back();
+    Edit(made.name, [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QCheckBox*>(QStringLiteral("thinWall"))->isChecked());
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("taper"))->isHidden());
+        Accept(panel, {{"thinWall", 0}, {"start", 0}});
+    });
+    EXPECT_NEAR(Volume(wall), 2000.0, 1.0e-3);
+    const auto plain = session.GetFeature(made.id)->parameters;
+    for (const char* name : {param::kThickness, param::kWallSide, param::kStart, param::kOffset}) {
+        EXPECT_FALSE(plain.contains(name)) << name;
+    }
+
+    // An open line makes a surface, until the user wants a wall.
+    AddSketch("Line", Drawing().Chain({{50, 0}, {80, 0}}, false));
+    ClickAndUse(QStringLiteral("extrudeButton"), [&](QDialog& panel) {
+        auto* sketch = panel.findChild<QComboBox*>(QStringLiteral("sketch"));
+        sketch->setCurrentIndex(sketch->findText(QStringLiteral("Line")));
+        auto* result = panel.findChild<QComboBox*>(QStringLiteral("operation"));
+        EXPECT_EQ(result->currentIndex(), result->count() - 1);
+        panel.findChild<QCheckBox*>(QStringLiteral("thinWall"))->setChecked(true);
+        EXPECT_EQ(result->currentIndex(), 0);
+        panel.findChild<QComboBox*>(QStringLiteral("start"))->setCurrentIndex(2);
+        EXPECT_FALSE(panel.findChild<QPushButton*>(QStringLiteral("okButton"))->isEnabled());
+        Select(Face(wall, up));
+        Accept(panel, {{"distance", 4}, {"thickness", 3}});
+    });
+    ExpectAdded(FeatureType::ExtrudeSketch, 4);
+    EXPECT_NEAR(Volume(LastBody()), 30.0 * 3.0 * 4.0, 1.0e-3);
+    EXPECT_NEAR(session.GetBodyBoundingBox(LastBody()).value.min.z, 10.0, 1.0e-6);
+    Edit(session.ListFeatures().back().name, [&](QDialog& panel) {
+        EXPECT_NE(panel.findChild<QToolButton*>(QStringLiteral("startFace"))->text(), QString());
+        Accept(panel, {{"distance", 8}});
+    });
+    EXPECT_NEAR(Volume(LastBody()), 30.0 * 3.0 * 8.0, 1.0e-3) << status;
+}
+
+TEST_F(DesktopFeatureTest, SweepsTwistAndFollowARail) {
+    AddSketch("Path", Drawing().Chain({{0, 0}, {0, 30}}, false), StandardPlane::XZ);
+    AddSketch("Rail", Drawing().Chain({{5, 0}, {10, 30}}, false), StandardPlane::XZ);
+    AddSketch("Profile", Drawing().Rect({-5, -5}, {5, 5}));
+    const auto choose = [](QDialog& panel, const char* list, const char* name) {
+        auto* choice = panel.findChild<QComboBox*>(QString::fromLatin1(list));
+        ASSERT_GE(choice->findText(QString::fromLatin1(name)), 0) << list;
+        choice->setCurrentIndex(choice->findText(QString::fromLatin1(name)));
+    };
+    ClickAndUse(QStringLiteral("sweepButton"), [&](QDialog& panel) {
+        choose(panel, "path", "Path");
+        Accept(panel, {{"twist", 45}});
+    });
+    ExpectAdded(FeatureType::SweepSketch, 4);
+    const auto made = session.ListFeatures().back();
+    EXPECT_NEAR(session.GetBodyBoundingBox(LastBody()).value.max.x, std::sqrt(50.0), 0.01);
+    Edit(made.name, [&](QDialog& panel) {
+        choose(panel, "rail", "Rail");
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("twist"))->isHidden());
+        Accept(panel, {{"scaleToRail", 1}});
+    });
+    EXPECT_NEAR(Volume(LastBody()), 7000.0, 5.0) << status;
+    EXPECT_EQ(session.GetFeature(made.id)->referenceFeatureIds.size(), 2u);
+    EXPECT_FALSE(session.GetFeature(made.id)->parameters.contains(param::kTwistDeg));
+    Edit(made.name, [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("path"))->currentText(), QStringLiteral("Path"));
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("rail"))->currentText(), QStringLiteral("Rail"));
+        Accept(panel, {{"rail", 0}});
+    });
+    EXPECT_NEAR(Volume(LastBody()), 3000.0, 1.0e-3) << status;
+}
+
+TEST_F(DesktopFeatureTest, LoftsFollowRailsAndEndStraight) {
+    AddSketch("Bottom", Drawing().Rect({-10, -10}, {10, 10}));
+    AddSketch("Top", Drawing().Rect({-10, -10}, {10, 10}), StandardPlane::XY, 30.0);
+    AddSketch("Rail", Drawing().Chain({{10, 0}, {14, 15}, {10, 30}}, false), StandardPlane::XZ);
+    ClickAndUse(QStringLiteral("loftButton"), [&](QDialog& panel) {
+        CheckInList(panel, "rails", "Rail");
+        const auto* sections = panel.findChild<QListWidget*>(QStringLiteral("sections"));
+        const auto rail = sections->findItems(QStringLiteral("Rail"), Qt::MatchExactly);
+        ASSERT_EQ(rail.size(), 1);
+        EXPECT_FALSE(rail.front()->flags().testFlag(Qt::ItemIsEnabled));
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::LoftSketch, 4);
+    const auto made = session.ListFeatures().back();
+    EXPECT_EQ(made.referenceFeatureIds.size(), 3u);
+    const auto bulged = session.GetBodyBoundingBox(LastBody()).value;
+    EXPECT_NEAR(bulged.max.x - bulged.min.x, 24.0, 0.15);
+    Edit(made.name, [&](QDialog& panel) {
+        const auto* rails = panel.findChild<QListWidget*>(QStringLiteral("rails"));
+        ASSERT_EQ(rails->count(), 1);
+        EXPECT_EQ(rails->item(0)->checkState(), Qt::Checked);
+        rails->item(0)->setCheckState(Qt::Unchecked);
+        Accept(panel, {{"startCondition", 1}, {"startWeight", 2}});
+    });
+    const auto now = *session.GetFeature(made.id);
+    EXPECT_EQ(now.referenceFeatureIds.size(), 2u);
+    EXPECT_EQ(now.parameters.at(param::kStartWeight), 2.0);
+    EXPECT_FALSE(now.parameters.contains(param::kEndWeight));
+    EXPECT_NEAR(Volume(LastBody()), 12000.0, 1.0) << "straight sides stay straight";
+}
+
+TEST_F(DesktopFeatureTest, FilletsAndDraftsShowTheirOptions) {
+    const auto box = AddBox(40, 40, 20);
+    Select(EdgeWhere(box, [](const auto& e) { return e.start.z > 19.0 && e.end.z > 19.0 && e.start.y < 1.0 && e.end.y < 1.0; }));
+    ClickAndAccept(QStringLiteral("filletButton"), {{"size", 1}, {"radius", 3.0 * std::sqrt(2.0)}});
+    ExpectAdded(FeatureType::Fillet, 2);
+    EXPECT_NEAR(Volume(box), 32000.0 - (1.0 - kPi / 4.0) * 9.0 * 40.0, 0.05);
+    Edit("Fillet1", [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QCheckBox*>(QStringLiteral("variable"))->isHidden());
+        Accept(panel, {{"size", 0}, {"variable", 1}, {"between", 1}, {"radius", 2}, {"radius2", 2}, {"middleRadius", 4}});
+    });
+    const auto fillet = session.ListFeatures().back();
+    EXPECT_FALSE(fillet.parameters.contains(param::kChord));
+    EXPECT_EQ(fillet.parameters.at(param::kMiddleRadius), 4.0);
+    EXPECT_LT(Volume(box), 32000.0 - (1.0 - kPi / 4.0) * 4.0 * 40.0 - 20.0);
+    session.Undo();
+    session.Undo();
+    workspace.RefreshFromDocument();
+
+    Select(Face(box, {1, 0, 0}));
+    Select(Face(box, {-1, 0, 0}), true);
+    ClickAndAccept(QStringLiteral("draftButton"), {{"kind", 2}, {"offset", 10}, {"angle", 5}});
+    ExpectAdded(FeatureType::Draft, 2);
+    EXPECT_NEAR(Volume(box), 32000.0 - 4.0 * 0.5 * 10.0 * 10.0 * std::tan(5.0 * kPi / 180.0) * 40.0, 1.0e-2);
+    const auto draft = session.ListFeatures().back();
+    Edit(draft.name, [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QComboBox*>(QStringLiteral("axis"))->isHidden());
+        Accept(panel, {{"kind", 0}});
+    });
+    EXPECT_NEAR(Volume(box), 32000.0 - 2.0 * 0.5 * 20.0 * 20.0 * std::tan(5.0 * kPi / 180.0) * 40.0, 1.0e-2) << status;
+    EXPECT_FALSE(session.GetFeature(draft.id)->parameters.contains(param::kOffset));
+}
+
+TEST_F(DesktopFeatureTest, AlignPutsABodyOnAnother) {
+    const auto still = AddBox(20, 20, 10);
+    const auto moving = AddBox(10, 10, 5, {100, 50, 30});
+    Select(Face(moving, {0, 0, -1}));
+    ClickAndUse(QStringLiteral("alignButton"), [&](QDialog& panel) {
+        Select(Face(still, up));
+        Accept(panel, {{"offset", 2}});
+    });
+    ExpectAdded(FeatureType::AlignBody, 3);
+    const auto box = session.GetBodyBoundingBox(moving).value;
+    EXPECT_NEAR(box.min.z, 12.0, 1.0e-6);
+    EXPECT_NEAR(0.5 * (box.min.x + box.max.x), 10.0, 1.0e-6);
+}
+
 TEST_F(DesktopFeatureTest, SketchesDriveHolesRibsAndEmboss) {
     const auto box = AddBox(60, 40, 10);
     AddSketch("Places", Drawing().Mark({10, 10}).Mark({50, 10}).Mark({30, 30}), StandardPlane::XY, 10.0);

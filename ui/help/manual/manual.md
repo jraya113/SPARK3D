@@ -956,6 +956,8 @@ Pulls areas of a sketch into a solid. With a flat face selected and no sketch to
 - **Extents:** a distance, through everything, to the next face, or to a face you choose.
 - **Result:** for a sketch on a face, pulling out joins and pushing in cuts, until you choose a result yourself.
 - **Taper:** a positive angle makes the shape narrower towards its end.
+- **Start:** at the sketch, at a distance from it, or at a face that is parallel to it, also of another body. The shape follows that face when it moves.
+- **Thin wall along the lines:** makes a wall of even thickness instead of a full body. It goes outside, inside or half to each side, and also along an open line. A thin wall has no taper.
 
 To move a face instead, use [Direct](#directEditButton).
 
@@ -969,11 +971,22 @@ Drag the round arrow or type the angle.
 
 Moves areas of a sketch along a path. The path is an open sketch or a chain of edges.
 
+- **Twist:** turns the profile from the start of the path to its end. More than one full turn is possible.
+- **Taper:** makes the profile narrower towards the end, or wider with a negative angle.
+- **Guide rail:** a second line beside the path. The same side of the profile always points to it. With **Grow with the distance to the rail**, the profile also gets larger where the rail moves away from the path.
+
+A twist or a taper needs a path without sharp corners. A guide rail can't be used together with them, and it must reach from one end of the path to the other.
+
 #### Loft {#loftButton model.loft icon=loft}
 
 Blends two or more sketches into one solid, in the order of the list.
 
-Drag the sketches in the list to change the order. Another sketch can guide the shape as a centerline. Without a sketch, it makes a solid between two circles.
+Drag the sketches in the list to change the order. Another sketch can guide the shape as a centerline.
+
+- **Guide rails:** lines that the sides follow from the first section to the last one. Draw each as an open sketch that touches every section, then tick it in the list. The side between two rails moves along with them.
+- **First section** and **Last section:** choose **At a right angle** to let the sides leave the end straight. **Strength** sets how far this reaches. At a section that is a single point, it makes a rounded tip like a dome.
+
+Guide rails and these ends work for smooth solids, and not together with a centerline. Without a sketch, it makes a solid between two circles.
 
 #### Rib {#ribButton model.rib icon=rib}
 
@@ -1049,7 +1062,8 @@ For a screw thread, choose a standard under **Thread** and then the size. SPARK3
 
 Rounds edges. Select one or more edges, or a face to use all its edges.
 
-The radius can change along the edge.
+- **Radius** gives the same radius everywhere. Tick **Change the radius along the edge** for another one at the end, and **Another radius in between** for a third one at any place of the edge.
+- **Width** keeps the rounded face equally wide where the angle between the two faces changes. The radius then follows from the angle.
 
 #### Chamfer {#chamferButton mini.model.chamfer model.chamfer edit.chamfer icon=chamfer}
 
@@ -1065,7 +1079,11 @@ The walls go inside or outside the shape. Walls around two holes must not overla
 
 #### Draft {#draftButton model.draft icon=draft}
 
-Tilts a flat side face by an angle, so that a molded part comes out of its mold.
+Tilts side faces by an angle, so that a molded part comes out of its mold. Select one or more faces.
+
+- **From the base of the body:** the faces keep their size at the lowest place along the pull direction, and get smaller from there.
+- **From a plane:** the faces keep their size at a plane, a work plane or a flat face, which you can move by an offset.
+- **Both sides of a parting plane:** the body gets smaller on both sides of the plane, for a mold that opens in the middle. The side behind the plane can have an angle of its own.
 
 #### Tilt Face {#edit.tilt_face icon=tilt-face}
 
@@ -1110,6 +1128,16 @@ Cuts a body in two at a plane, a flat face, a work plane or a sketch. Keep both 
 Shifts a body in X, Y and Z, and turns it around an axis.
 
 In Tablet mode, double-tap a body. Drag a straight arrow to shift it, or a round arrow to turn it.
+
+#### Align {#alignButton model.align icon=align}
+
+Moves a body so that one of its faces meets a face of another body, such as a pin in a hole.
+
+1. Select a flat or round face of the body that moves.
+2. Select the face to put it on. That body stays where it is.
+3. Set a **Gap**, a **Turn** around the middle of the face, or **Turn it over**.
+
+The centers of two flat faces come together. Two round faces get the same axis. The body follows when the other face moves later. To hold parts together in an assembly, use [joints](#jointButton) instead.
 
 #### Scale Body {#scaleBodyButton model.scale_body edit.scale_body icon=scale}
 

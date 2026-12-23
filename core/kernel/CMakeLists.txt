@@ -20,6 +20,8 @@ add_library(spark3d_kernel STATIC
     src/shape_placement.cpp
     src/sketch_profile.cpp
     src/solid_features.cpp
+    src/solid_loft.cpp
+    src/solid_options.cpp
     src/surface_features.cpp
     src/surface_samples.cpp
     src/tube_sweep.cpp

@@ -225,6 +225,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::RuledSurface: return "ruled-surface";
     case FeatureType::ReplaceFace: return "replace-face";
     case FeatureType::SplitFace: return "split-face";
+    case FeatureType::AlignBody: return "align";
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";
     case FeatureType::TrimSurface: return "trim-surface";
