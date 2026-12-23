@@ -6,6 +6,7 @@
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/datums.hpp"
+#include "spark3d/document/presentation_file.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/wiring.hpp"
@@ -17,6 +18,7 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QMainWindow>
 #include <QString>
 #include <QStringList>
@@ -135,6 +137,10 @@ public:
     /// The same for every open document, before the program ends.
     [[nodiscard]] bool ConfirmDiscardAll();
     [[nodiscard]] bool IsModified() const;
+    /// Of the shown document. They are only left out of the 3D view.
+    [[nodiscard]] const std::set<std::string>& HiddenBodies() const noexcept { return hiddenBodies_; }
+    /// The bodies that do not look like the rest of the document.
+    [[nodiscard]] const std::vector<viewport::BodyLook>& BodyLooks() const noexcept { return bodyLooks_; }
     /// How the document shows lengths and takes them when they are typed.
     [[nodiscard]] document::LengthUnit Unit() const;
     /// The program that simulates circuits, when it is not beside the app.
@@ -394,8 +400,11 @@ private:
     void ShowExploded();
     /// Where the exploded view draws the bodies, also while it is off.
     [[nodiscard]] std::vector<viewport::BodyShift> ExplodedShifts() const;
+    [[nodiscard]] std::vector<viewport::BodyShift> ExplodedShifts(double spacing, const std::map<std::string, kernel::Vec3>& moved) const;
     void LeaveExplodedView();
     void DragExploded(const kernel::Vec3& target);
+    /// The panel of the exploded view. Changes `exploded_`, or puts it back and returns false.
+    bool AskExploded();
     void OnReturnToAssembly();
     /// The component that is selected in the browser or the 3D view, also by one of its copies.
     [[nodiscard]] std::optional<document::FeatureNode> SelectedComponent() const;
@@ -441,6 +450,43 @@ private:
     bool OnSave();
     bool OnSaveAs();
     bool SaveTo(const QString& file);
+    // --- Presentations: views of a model that stays in a file of its own ---
+    /// Saves the model with views of it as a presentation, and shows that in a tab of its own.
+    void OnSaveAsPresentation();
+    void OnOpenPresentedModel();
+    /// Reads the model again.
+    void OnUpdatePresentation();
+    /// Keeps what is seen now as one more view.
+    void OnNewView();
+    /// Lets the shown view look from where the camera is now.
+    void OnSaveViewCamera();
+    /// False, with a message, while no presentation is shown.
+    bool RequirePresentation();
+    [[nodiscard]] document::PresentationViews PresentedViews() const;
+    bool StoreViews(const document::PresentationViews& views, const QString& success);
+    /// Writes what was changed in the 3D view into the shown view.
+    bool StoreShownView(const QString& success);
+    /// The other way round.
+    void TakeShownView();
+    void ShowView(int id, bool animate);
+    void TurnToShownView(bool animate);
+    void RenameView(int id, const QString& name);
+    void DeleteView(int id);
+    /// The view that has the keyboard focus in the browser, or 0.
+    [[nodiscard]] int FocusedView() const;
+    /// Only shows the tabs that a presentation can use while one is open.
+    void ShowUsableTabs();
+    /// The model has a newer file, or one of its parts has.
+    [[nodiscard]] QDateTime PresentedFileTime() const;
+    void UpdateFromChangedModel();
+    struct Presentation;
+    /// Reads a presentation together with its model, and asks for the model when it is gone. The result
+    /// is empty when the user cancels.
+    [[nodiscard]] std::optional<kernel::Result<document::DocumentState>> LoadPresented(const QString& file, Presentation& presentation);
+    [[nodiscard]] document::PresentationFile PresentationToSave(const QString& file, QStringList* left) const;
+    /// The animation of the document, or of the shown view of a presentation.
+    [[nodiscard]] document::Animation CurrentAnimation() const;
+    bool StoreAnimation(const document::Animation& animation);
     // --- Several documents ---
     struct OpenDocument;
     void BuildDocumentTabs();
@@ -449,6 +495,8 @@ private:
     void MarkShownTab();
     /// Exchanges what the workspace holds with what was set aside there.
     void ExchangeDocument(OpenDocument& with);
+    /// The same for what a drawing needs only. A second call brings everything back.
+    void ExchangeForDrawing(OpenDocument& with);
     /// Ends open commands and the sketch. False when the sketch cannot be finished.
     bool LeaveDocument();
     void SetDocumentAside();
@@ -542,6 +590,20 @@ private:
     [[nodiscard]] kernel::Result<document::MassReport> MassOfBodies(const std::vector<std::string>& bodyIds) const;
     /// Draws the bodies with a material of their own in its usual finish.
     void ShowBodyLooks();
+    /// The bodies that the selected items belong to, each one once.
+    [[nodiscard]] std::vector<std::string> SelectedBodies() const;
+    /// Hidden bodies stay in the model, in drawings and in files. A document does not save them.
+    void SetHiddenBodies(std::set<std::string> bodyIds);
+    void ShowHiddenBodies();
+    void HideBodies(const std::vector<std::string>& bodyIds);
+    void IsolateBodies(const std::vector<std::string>& bodyIds);
+    void ShowBody(const std::string& bodyId);
+    /// Draws the row of a hidden body faintly.
+    void MarkHiddenBody(QTreeWidgetItem* item) const;
+    void TogglePartColors();
+    [[nodiscard]] std::vector<viewport::BodyLook> PartColors() const;
+    /// False when `id` is another command.
+    bool RunVisibilityCommand(const std::string& id);
     void ShowCenterOfMass();
     /// Gives the document this material, with its usual finish.
     void SetMaterial(const materials::Material& material);
@@ -736,13 +798,43 @@ private:
     /// Brings the sheet up to date with the model and the document.
     void RefreshDrawing();
     [[nodiscard]] std::shared_ptr<const drawing::Model> DrawingModel();
+    /// How a view on the sheet can show the parts, as names and the IDs of drawing::Arrangement.
+    [[nodiscard]] std::vector<std::pair<QString, int>> DrawingArrangements() const;
     [[nodiscard]] drawing::DocumentInfo DrawingInfo() const;
+    /// The sheet metal parts of the model, unfolded.
+    [[nodiscard]] std::vector<drawing::FlatSheet> FlatSheets() const;
+    /// All sheets of the document that the members hold now.
+    [[nodiscard]] std::vector<drawing::SheetGraphics> ComposeSheets();
+    /// Runs `use` while the members hold another document: an open one, or the one in a file. Nothing on the screen
+    /// changes. Gives the reason when the file cannot be read.
+    void WithDocument(OpenDocument& other, const std::function<void()>& use);
+    /// The documents that are open, with their names. The one that is shown comes first.
+    [[nodiscard]] std::vector<std::pair<QString, std::shared_ptr<OpenDocument>>> OpenDocuments() const;
+    QString WithDocumentIn(const QString& file, const std::function<void()>& use);
     void StartDrawingTool(const QString& button);
     void UpdateDrawingButtons();
     void UpdateSheetTabs();
     void ShowDrawingMenu(const QPoint& at);
     void OnBaseView();
     void OnEditDrawingItem(int id);
+    /// Runs a panel about the sheet that is shown. The sheet shows what `change` does while the panel is open, and
+    /// the change becomes one step when the user accepts. `show` runs first, after every change in the panel.
+    bool RunDrawingPanel(ParameterDialog& panel, const QString& step, const std::function<void(drawing::Drawing&, drawing::Sheet&)>& change,
+                         const std::function<void()>& show = {});
+    /// The straight views that a command works on: the selected one, or else all of them.
+    [[nodiscard]] std::vector<int> ViewsToChange(bool pictorial = false) const;
+    void OnFlatView();
+    void OnBendTable();
+    void OnAutoDimension();
+    void OnArrangeDimensions();
+    void OnAutoBalloon();
+    void OnAlignBalloons();
+    void OnInsertPicture();
+    void EditDrawingPicture(int id);
+    void EditDrawingSketch(int id);
+    /// Asks for the cells of a table. 0 makes a new one.
+    void EditCustomTable(int id);
+    void OnPrintDrawings();
     void EditDrawingView(int id);
     void EditDrawingDimension(int id);
     /// Asks for the text of a note. One without an ID is new.
@@ -793,11 +885,20 @@ private:
         bool on = false;
         double spacing = 100.0;                     // In percent of the usual gap
         std::map<std::string, kernel::Vec3> moved;  // By hand, from where the spacing puts a body
+        bool trails = true;                         // Only a presentation can switch them off
         [[nodiscard]] QString ToText() const;       // Empty when nothing was changed
         static ExplodedView FromText(const QString& text);
     };
     ExplodedView exploded_;
     QString savedExploded_;
+    /// What a presentation has besides the session, which holds its model and, in a record, its views.
+    struct Presentation {
+        QString model; // The file
+        QString savedModel;
+        QDateTime modelTime; // See PresentedFileTime
+        int shown = 0;       // The ID of the view
+    };
+    std::optional<Presentation> presentation_; // Empty for a part or an assembly
     std::shared_ptr<RecoveryStore> recovery_;
     QTimer* recoveryTimer_ = nullptr;
     bool recoveryFailed_ = false;
@@ -876,6 +977,8 @@ private:
     int aircraftTabIndex_ = -1;
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
+    bool drawingHasPartColors_ = false;
+    QString drawingExploded_;          // The exploded view that drawingModel_ shows, see ExplodedView::ToText
     std::uint64_t savedDrawingId_ = 0;
     QWidget* drawingPage_ = nullptr; // Created when the Drawing tab is first opened
     DrawingCanvas* drawingCanvas_ = nullptr;
@@ -921,6 +1024,8 @@ private:
     std::vector<materials::Material> materialsInFile_;    // Those of single bodies, with the values that the file has
     std::vector<viewport::BodyLook> bodyLooks_;
     bool showsCenterOfMass_ = false;
+    std::set<std::string> hiddenBodies_;
+    bool partColors_ = false;
     QString activeMaterialName_ = QStringLiteral("Generic");
     double activeMaterialDensityKgM3_ = 1000.0;
     QString activeAppearanceId_ = QStringLiteral("default");

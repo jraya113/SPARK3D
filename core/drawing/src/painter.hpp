@@ -22,6 +22,12 @@ public:
           owner_(owner) {}
 
     void Draw(Pen pen, Curve curve) { out_.strokes.push_back({owner_, pen, std::move(curve)}); }
+    /// A line from the part to a dimension
+    void Extension(const Vec2& from, const Vec2& to) {
+        if (detail::Distance(from, to) > 1.0e-6) {
+            out_.strokes.push_back({owner_, Pen::Thin, drawing::Line(from, to), true});
+        }
+    }
     void Line(Pen pen, const Vec2& from, const Vec2& to) {
         if (detail::Distance(from, to) > 1.0e-6) {
             Draw(pen, drawing::Line(from, to));
@@ -39,23 +45,22 @@ public:
         const Vec2 side = detail::Mul(detail::Left(way), length / 6.0);
         out_.fills.push_back({owner_, {tip, detail::Add(back, side), detail::Sub(back, side)}});
     }
+    /// Signs that fonts do not have are drawn, see glyphs.hpp.
     void Text(const std::string& text, const Vec2& at, double height, Align align = Align::Left, double angle = 0.0,
-              bool bold = false) {
-        if (!text.empty()) {
-            out_.labels.push_back({owner_, text, at, height, angle, align, bold});
-        }
-    }
+              bool bold = false);
 
     void Shape(std::vector<Vec2> points) { out_.fills.push_back({owner_, std::move(points)}); }
     /// An arrow from a text or sign to `tip`. It leaves from the side of the box that is nearer, with
     /// a short level piece.
-    void Leader(const Vec2& tip, const Vec2& left, const Vec2& right) {
+    /// Returns the bend between the two.
+    Vec2 Leader(const Vec2& tip, const Vec2& left, const Vec2& right) {
         const bool fromLeft = tip.u < 0.5 * (left.u + right.u);
         const Vec2 start = fromLeft ? left : right;
         const Vec2 shoulder{start.u + (fromLeft ? -4.0 : 4.0), start.v};
         Line(Pen::Thin, start, shoulder);
         Line(Pen::Thin, shoulder, tip);
         Arrow(tip, detail::Unit(detail::Sub(tip, shoulder)));
+        return shoulder;
     }
 
 private:
@@ -71,13 +76,25 @@ void DrawTitleBlock(const Drawing& drawing, std::size_t index, const DocumentInf
 /// Draws a sign with its arrow. `info` numbers the parts for balloons.
 void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info, SheetGraphics& out);
 /// Draws a sign other than a balloon. All places are on the sheet.
-void DrawSign(Painter& paint, const Vec2& tip, const Vec2& at, const Sign& sign);
+void DrawSign(Painter& paint, const Vec2& tip, const Vec2& at, const Sign& sign, double unit, DimensionStandard standard);
 /// Draws a dimension between places on the sheet, with its text at `text`.
 void DrawSize(Painter& paint, const Dimension& dimension, double value, const std::vector<AnchorPlace>& places, const Vec2& text);
+/// ASME: half the width and height of the text of a dimension, with the box of an exact size.
+[[nodiscard]] Vec2 HalfOfText(const Dimension& dimension, double value);
 /// `at` is the left end of the first line. The arrow points to `tip`.
 void DrawText(Painter& paint, const std::string& text, double height, const Vec2& at, const std::optional<Vec2>& tip);
+/// Draws a center mark or center line that the user placed.
+void DrawCenter(const View& view, const ViewGeometry& geometry, const CenterItem& item, SheetGraphics& out);
+/// `view` is the one that the sketch belongs to, or null.
+void DrawSketch(const View* view, const SheetSketch& sketch, SheetGraphics& out);
+/// Writes at each bend of a flat pattern how it is folded, or its number in a bend table.
+void DrawBendNotes(const View& view, const ViewGeometry& geometry, const DocumentInfo& info, bool numbers, SheetGraphics& out);
+/// Text never stands on its head: it can be read from below or from the right.
+[[nodiscard]] double Readable(double angle);
+
 /// Draws what is annotated on the model into a view that faces it, for the owner of `paint`.
-void DrawAnnotations(const Model& model, const View& view, SheetGraphics& out);
+/// They follow the standard of the drawing.
+void DrawAnnotations(const Model& model, const View& view, DimensionStandard standard, SheetGraphics& out);
 /// `geometry` is that of the view of a hole table, or null.
 void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info,
                const std::vector<ModelAnnotation>& annotations, SheetGraphics& out);

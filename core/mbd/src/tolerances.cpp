@@ -110,7 +110,8 @@ constexpr std::array<std::array<double, 3>, 4> kWeldedMinutes{{
     {90, 75, 60},
 }};
 
-bool IsWelded(GeneralTolerance value) { return value >= GeneralTolerance::WeldedA; }
+bool IsClass(GeneralTolerance value) { return value != GeneralTolerance::None && value != GeneralTolerance::ByDecimals; }
+bool IsWelded(GeneralTolerance value) { return value >= GeneralTolerance::WeldedA && value <= GeneralTolerance::WeldedD; }
 std::size_t ClassOf(GeneralTolerance value) {
     return static_cast<std::size_t>(value) - static_cast<std::size_t>(IsWelded(value) ? GeneralTolerance::WeldedA : GeneralTolerance::Fine);
 }
@@ -183,18 +184,18 @@ kernel::Result<Limits> FitLimits(std::string_view fit, double size) {
 }
 
 const char* GeneralToleranceKey(GeneralTolerance value) {
-    constexpr std::array kKeys{"none", "fine", "medium", "coarse", "veryCoarse", "weldedA", "weldedB", "weldedC", "weldedD"};
+    constexpr std::array kKeys{"none", "fine", "medium", "coarse", "veryCoarse", "weldedA", "weldedB", "weldedC", "weldedD", "decimals"};
     return kKeys[static_cast<std::size_t>(value)];
 }
 
 const char* GeneralToleranceText(GeneralTolerance value) {
     constexpr std::array kTexts{"", "ISO 2768-f", "ISO 2768-m", "ISO 2768-c", "ISO 2768-v",
-                                "ISO 13920-A", "ISO 13920-B", "ISO 13920-C", "ISO 13920-D"};
+                                "ISO 13920-A", "ISO 13920-B", "ISO 13920-C", "ISO 13920-D", ""};
     return kTexts[static_cast<std::size_t>(value)];
 }
 
 std::optional<double> GeneralLength(GeneralTolerance value, double length) {
-    if (value == GeneralTolerance::None || !(length > 0.0)) {
+    if (!IsClass(value) || !(length > 0.0)) {
         return std::nullopt;
     }
     if (IsWelded(value)) {
@@ -208,7 +209,7 @@ std::optional<double> GeneralLength(GeneralTolerance value, double length) {
 }
 
 std::optional<double> GeneralAngle(GeneralTolerance value, double leg) {
-    if (value == GeneralTolerance::None || !(leg > 0.0)) {
+    if (!IsClass(value) || !(leg > 0.0)) {
         return std::nullopt;
     }
     const auto row = ClassOf(value);

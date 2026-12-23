@@ -24,6 +24,9 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
     src/drawing_commands.cpp
+    src/drawing_panel.hpp
+    src/drawing_item_commands.cpp
+    src/print_drawings.cpp
     src/drawing_template_commands.cpp
     src/sheet_painter.cpp
     src/sheet_painter.hpp
@@ -108,6 +111,8 @@ add_library(spark3d_ui_desktop STATIC
     src/sign_form.hpp
     src/surface_commands.cpp
     src/surface_forms.cpp
+    src/body_visibility.cpp
+    src/presentation_commands.cpp
     src/ribbon_view_tab.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
@@ -221,6 +226,11 @@ if(TARGET spark3d::pdm)
         src/ribbon_pdm_tab.cpp
     )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)
+endif()
+# Tablets have no printers for Qt to print on, and drawings go to a PDF file there.
+if(TARGET Qt6::PrintSupport AND NOT SPARK3D_MOBILE)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRINTER=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE Qt6::PrintSupport)
 endif()
 
 if(TARGET spark3d::io)

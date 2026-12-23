@@ -23,7 +23,7 @@ struct Finding {
 /// Whether it must name a datum.
 [[nodiscard]] bool NeedsDatum(drawing::Characteristic what);
 /// The number in a tolerance such as "0.1(M)". Nothing when there is none.
-[[nodiscard]] std::optional<double> ToleranceValue(const std::string& text);
+[[nodiscard]] std::optional<double> ToleranceValue(const std::string& text, double unit = 1.0);
 /// The letter of a datum such as "B(M)".
 [[nodiscard]] std::string DatumLetter(const std::string& text);
 

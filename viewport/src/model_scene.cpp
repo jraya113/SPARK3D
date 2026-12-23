@@ -243,6 +243,7 @@ struct ModelScene::Impl {
     std::string replaced;
     std::unordered_map<std::string, gp_Trsf> shifted; // Where bodies are drawn, from their own place
     std::vector<BodyShift> exploded;
+    bool showsTrails = true; // Of the exploded view
     LineActor trails; // Of the exploded view
     std::vector<BodyRenderEntry> preview;
     std::vector<std::string> ghosts;
@@ -1293,6 +1294,12 @@ void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
     impl_->UpdateHighlightForSelection();
 }
 
+std::vector<std::string> ModelScene::HiddenBodies() const {
+    std::vector<std::string> ids(impl_->hidden.begin(), impl_->hidden.end());
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
 void ModelScene::SetReplacedBody(const std::string& bodyId) {
     if (impl_->replaced == bodyId) {
         return;
@@ -1304,8 +1311,9 @@ void ModelScene::SetReplacedBody(const std::string& bodyId) {
     }
 }
 
-void ModelScene::SetExplodedView(const std::vector<BodyShift>& shifts) {
+void ModelScene::SetExplodedView(const std::vector<BodyShift>& shifts, bool trails) {
     impl_->exploded = shifts;
+    impl_->showsTrails = trails;
     SetBodyShifts({});
 }
 
@@ -1346,7 +1354,7 @@ void ModelScene::SetBodyShifts(const std::vector<BodyShift>& wanted) {
     std::vector<std::vector<kernel::Vec3>> trails;
     for (const auto& shift : impl_->exploded) {
         const auto body = impl_->bodies.find(shift.bodyId);
-        if (body == impl_->bodies.end() || impl_->IsHidden(shift.bodyId)) {
+        if (!impl_->showsTrails || body == impl_->bodies.end() || impl_->IsHidden(shift.bodyId)) {
             continue;
         }
         const auto* box = body->second.shadedActor->GetMapper()->GetBounds(); // Not moved

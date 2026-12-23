@@ -128,6 +128,7 @@ void FlightPlayer::Play(viewport::ViewportWidget* view, std::vector<std::string>
     flight_ = std::move(flight);
     viewport_->FinishTurn();
     before_ = viewport_->CaptureCameraState();
+    hiddenBefore_ = viewport_->HiddenBodies();
     cameraAt_ = center_;
     shown_ = true;
     FillValues();
@@ -165,7 +166,7 @@ void FlightPlayer::Stop() {
     graph_->Show(nullptr, {});
     if (viewport_) {
         viewport_->SetBodyShifts({});
-        viewport_->SetHiddenBodies({});
+        viewport_->SetHiddenBodies(hiddenBefore_);
         viewport_->ClearResult();
         viewport_->ShowSymbols({}, 1.0);
         viewport_->RestoreCameraState(before_);
@@ -332,7 +333,7 @@ void FlightPlayer::GoTo(double seconds) {
     for (const auto& body : bodies_) {
         shifts.push_back({body, motion});
     }
-    std::vector<std::string> gone;
+    auto gone = hiddenBefore_;
     for (const auto& drop : drops_) {
         if (seconds >= drop.time) {
             gone.insert(gone.end(), drop.bodies.begin(), drop.bodies.end());

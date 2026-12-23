@@ -1,3 +1,4 @@
+#include "glyphs.hpp"
 #include "painter.hpp"
 
 #include <algorithm>
@@ -9,38 +10,6 @@ namespace spark3d::drawing {
 using namespace detail;
 
 namespace {
-
-/// Writes a text in which "(M)" and "(L)" are letters in a circle, and returns its width. Without
-/// a painter it only measures.
-double RichText(Painter* paint, const std::string& text, Vec2 at, double height) {
-    const double start = at.u;
-    std::string plain;
-    const auto flush = [&] {
-        if (paint) {
-            paint->Text(plain, at, height);
-        }
-        at.u += TextWidth(plain, height);
-        plain.clear();
-    };
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const bool isRound = i + 2 < text.size() && text[i] == '(' && text[i + 2] == ')' && (text[i + 1] == 'M' || text[i + 1] == 'L');
-        if (!isRound) {
-            plain += text[i];
-            continue;
-        }
-        flush();
-        const double radius = 0.75 * height;
-        if (paint) {
-            const Vec2 center{at.u + radius + 0.4, at.v + 0.5 * height};
-            paint->Draw(Pen::Thin, Arc(center, radius, 0.0, 2.0 * kPi));
-            paint->Text(text.substr(i + 1, 1), {center.u, center.v - 0.4 * height}, 0.8 * height, Align::Center);
-        }
-        at.u += 2.0 * radius + 0.8;
-        i += 2;
-    }
-    flush();
-    return at.u - start;
-}
 
 /// The sign of what a geometric tolerance limits, about 5 mm large.
 void DrawCharacteristic(Painter& paint, Characteristic what, const Vec2& center) {
@@ -159,25 +128,60 @@ void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const SurfaceTexture&
     }
 }
 
-void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const GeometricTolerance& tolerance) {
+/// How the numbers in a sign are written.
+struct NumberStyle {
+    double unit = 1.0;
+    DimensionStandard standard = DimensionStandard::Asme;
+};
+
+/// A feature control frame. `at` is the middle of the left side of its first row.
+void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const GeometricTolerance& tolerance, const NumberStyle& style) {
     constexpr double kHeight = 7.0;
-    std::vector<std::string> cells{(tolerance.diameter ? "Ø" : "") + tolerance.value};
-    for (const auto& datum : tolerance.datums) {
-        if (!datum.empty()) {
-            cells.push_back(datum);
+    std::vector<ToleranceRow> rows{{tolerance.characteristic, tolerance.diameter, tolerance.value, tolerance.datums}};
+    rows.insert(rows.end(), tolerance.more.begin(), tolerance.more.end());
+    double right = at.u;
+    for (std::size_t i = 0; i < rows.size();) {
+        const std::size_t first = i;
+        // The rows of a composite frame share one sign, and their values stand below each other.
+        std::vector<std::vector<std::string>> cells;
+        do {
+            const auto& row = rows[i];
+            cells.push_back({(row.diameter ? "Ø" : "") + WithSigns(ToleranceNumber(row.value, style.unit, style.standard))});
+            for (const auto& datum : row.datums) {
+                if (!datum.empty()) {
+                    cells.back().push_back(WithSigns(datum));
+                }
+            }
+        } while (++i < rows.size() && !rows[i].characteristic);
+        const double top = at.v + kHeight * (0.5 - static_cast<double>(first));
+        const double bottom = top - kHeight * static_cast<double>(i - first);
+        paint.Box(Pen::Thin, {at.u, bottom}, {at.u + kHeight, top});
+        DrawCharacteristic(paint, *rows[first].characteristic, {at.u + 0.5 * kHeight, 0.5 * (top + bottom)});
+        double valueWidth = kHeight;
+        for (const auto& row : cells) {
+            valueWidth = std::max(valueWidth, TextWidth(row.front(), kTextHeight) + 3.0);
+        }
+        for (std::size_t r = 0; r < cells.size(); ++r) {
+            const double middle = top - kHeight * (static_cast<double>(r) + 0.5);
+            double u = at.u + kHeight;
+            for (std::size_t c = 0; c < cells[r].size(); ++c) {
+                const double width = c == 0 ? valueWidth : std::max(kHeight, TextWidth(cells[r][c], kTextHeight) + 3.0);
+                paint.Box(Pen::Thin, {u, middle - 0.5 * kHeight}, {u + width, middle + 0.5 * kHeight});
+                paint.Text(cells[r][c], {u + 0.5 * width, middle - 0.5 * kTextHeight}, kTextHeight, Align::Center);
+                u += width;
+            }
+            if (first == 0 && r == 0) {
+                right = u;
+            }
         }
     }
-    double u = at.u + kHeight;
-    paint.Box(Pen::Thin, {at.u, at.v - 0.5 * kHeight}, {u, at.v + 0.5 * kHeight});
-    DrawCharacteristic(paint, tolerance.characteristic, {at.u + 0.5 * kHeight, at.v});
-    for (const auto& cell : cells) {
-        const double text = RichText(nullptr, cell, {}, kTextHeight);
-        const double width = std::max(kHeight, text + 3.0);
-        paint.Box(Pen::Thin, {u, at.v - 0.5 * kHeight}, {u + width, at.v + 0.5 * kHeight});
-        RichText(&paint, cell, {u + 0.5 * (width - text), at.v - 0.5 * kTextHeight}, kTextHeight);
-        u += width;
+    const Vec2 bend = paint.Leader(tip, at, {right, at.v});
+    if (tolerance.reach != ToleranceReach::Feature) {
+        paint.Draw(Pen::Thin, Arc(bend, 1.5, 0.0, 2.0 * kPi));
     }
-    paint.Leader(tip, at, {u, at.v});
+    if (tolerance.reach == ToleranceReach::AllOver) {
+        paint.Draw(Pen::Thin, Arc(bend, 2.5, 0.0, 2.0 * kPi));
+    }
 }
 
 /// The sign of a weld on its line, above it (`side` 1) or below it (-1).
@@ -344,9 +348,12 @@ void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const Weld& weld) {
 
 } // namespace
 
-void DrawSign(Painter& paint, const Vec2& tip, const Vec2& at, const Sign& what) {
+void DrawSign(Painter& paint, const Vec2& tip, const Vec2& at, const Sign& what, double unit, DimensionStandard standard) {
     std::visit([&](const auto& sign) {
-        if constexpr (!std::is_same_v<std::decay_t<decltype(sign)>, Balloon>) {
+        using Kind = std::decay_t<decltype(sign)>;
+        if constexpr (std::is_same_v<Kind, GeometricTolerance>) {
+            Draw(paint, tip, at, sign, {unit, standard});
+        } else if constexpr (!std::is_same_v<Kind, Balloon>) {
             Draw(paint, tip, at, sign);
         }
     },
@@ -375,7 +382,7 @@ void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info
         }
         return;
     }
-    DrawSign(paint, tip, symbol.at, symbol.sign);
+    DrawSign(paint, tip, symbol.at, symbol.sign, info.unit, info.standard);
 }
 
 } // namespace spark3d::drawing

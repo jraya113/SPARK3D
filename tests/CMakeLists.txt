@@ -5,6 +5,7 @@ add_executable(spark3d_core_tests
     component_tests.cpp
     constraint_solver_tests.cpp
     document_file_tests.cpp
+    presentation_file_tests.cpp
     feature_history_tests.cpp
     freeform_tests.cpp
     modeling_features_tests.cpp
@@ -301,6 +302,7 @@ gtest_discover_tests(spark3d_material_tests DISCOVERY_TIMEOUT 60)
 if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
+        drawing_arrange_tests.cpp
         drawing_template_tests.cpp
     )
     target_link_libraries(spark3d_drawing_tests
@@ -682,6 +684,7 @@ if(TARGET spark3d::ui_desktop)
     add_executable(spark3d_desktop_workspace_tests
         desktop_annotation_tests.cpp
         desktop_drawing_tests.cpp
+        desktop_drawing_tools_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
         $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>
@@ -689,7 +692,9 @@ if(TARGET spark3d::ui_desktop)
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_component_tests.cpp
+        desktop_presentation_tests.cpp
         desktop_documents_tests.cpp
+        desktop_visibility_tests.cpp
         desktop_feature_tests.cpp
         desktop_frame_tests.cpp
         desktop_generator_tests.cpp

@@ -191,9 +191,9 @@ void ViewportWidget::SetBodyShifts(const std::vector<BodyShift>& shifts) {
     emit BodiesShifted(shifts);
 }
 
-void ViewportWidget::SetExplodedView(const std::vector<BodyShift>& shifts) {
+void ViewportWidget::SetExplodedView(const std::vector<BodyShift>& shifts, bool trails) {
     impl_->exploded = !shifts.empty();
-    impl_->scene->SetExplodedView(shifts);
+    impl_->scene->SetExplodedView(shifts, trails);
     RefreshView();
     emit ExplodedViewShown(shifts);
 }
@@ -489,6 +489,10 @@ void ViewportWidget::PanByPixels(double dx, double dy) {
 void ViewportWidget::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
     impl_->scene->SetHiddenBodies(bodyIds);
     RefreshView();
+}
+
+std::vector<std::string> ViewportWidget::HiddenBodies() const {
+    return impl_->scene->HiddenBodies();
 }
 
 void ViewportWidget::SetStyle(SceneStyle style) {

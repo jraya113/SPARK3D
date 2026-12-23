@@ -32,7 +32,14 @@ bool IsProfile(Characteristic what) {
 bool HasModifier(const std::string& text) {
     return text.find("(M)") != std::string::npos || text.find("(L)") != std::string::npos;
 }
-std::string Number(double value) {
+bool Has(const std::string& text, const char* sign) {
+    return text.find(sign) != std::string::npos;
+}
+/// A length in the unit of the part, or an angle for a unit of 1
+std::string Number(double value, double unit = 1.0) {
+    if (unit > 1.0) {
+        return drawing::NumberText(value / unit, 5);
+    }
     return drawing::NumberText(value, 4);
 }
 
@@ -80,6 +87,11 @@ public:
 private:
     void Add(Level level, std::string text) {
         found_.push_back({level, item_ ? item_->id : 0, std::move(text), item_ ? item_->on : std::vector<Reference>{}});
+    }
+
+    [[nodiscard]] std::string GeneralName() const {
+        const std::string name = GeneralToleranceText(set_.general);
+        return "The general tolerance" + (name.empty() ? std::string() : " " + name);
     }
 
     [[nodiscard]] bool IsLost(const Annotation& item) const {
@@ -135,8 +147,8 @@ private:
         case SizeTolerance::General:
             if (set_.general == GeneralTolerance::None) {
                 Add(Level::Warning, "This size has no tolerance, and the part has no general tolerance.");
-            } else if (!LimitsOf(size, *nominal, set_.general)) {
-                Add(Level::Warning, std::string("The general tolerance ") + GeneralToleranceText(set_.general) + " does not cover a size of " + Number(*nominal) + ".");
+            } else if (!LimitsOf(size, *nominal, set_, part_.Unit())) {
+                Add(Level::Warning, GeneralName() + " does not cover a size of " + drawing::LengthNumber(*nominal, part_.Unit(), size.decimals, set_.standard) + ".");
             }
             break;
         case SizeTolerance::Exact: {
@@ -165,8 +177,10 @@ private:
     }
 
     void CheckDatum(const drawing::Datum& datum) {
-        if (datum.letter == "I" || datum.letter == "O" || datum.letter == "Q") {
+        if (datum.letter.find_first_of("IOQ") != std::string::npos) {
             Add(Level::Warning, "The letters I, O and Q look like digits, so datums do not use them.");
+        } else if (IsAsme() && datum.letter.find_first_not_of("ABCDEFGHJKLMNPRSTUVWXYZ") != std::string::npos) {
+            Add(Level::Warning, "ASME Y14.5 names datums with capital letters only. A letter with a number, such as A1, is a datum target.");
         }
         if (datums_[datum.letter].size() > 1 && datums_[datum.letter].front() != item_) {
             Add(Level::Error, "Datum " + datum.letter + " already names another face.");
@@ -208,10 +222,52 @@ private:
         }
     }
 
+    [[nodiscard]] bool IsAsme() const { return set_.standard == drawing::DimensionStandard::Asme; }
+
+    /// Each row is a tolerance of its own. The rows of a composite frame also have to go together.
     void CheckTolerance(const GeometricTolerance& tolerance) {
+        CheckRow(tolerance);
+        GeometricTolerance above = tolerance;
+        for (const auto& row : tolerance.more) {
+            GeometricTolerance own{row.characteristic.value_or(above.characteristic), row.diameter, row.value, row.datums};
+            if (!row.characteristic) {
+                CheckComposite(above, own);
+            }
+            CheckRow(own, !row.characteristic);
+            above = std::move(own);
+        }
+        const bool around = tolerance.reach != drawing::ToleranceReach::Feature;
+        if (around && !IsProfile(tolerance.characteristic)) {
+            Add(Level::Error, "Only a profile goes all around or all over.");
+        }
+        const auto isDynamic = [](const auto& row) { return Has(row.value, "(DP)"); };
+        if (isDynamic(tolerance) || std::any_of(tolerance.more.begin(), tolerance.more.end(), isDynamic)) {
+            if (!IsProfile(tolerance.characteristic)) {
+                Add(Level::Error, "The triangle for a dynamic zone belongs to a profile.");
+            }
+        }
+    }
+
+    void CheckComposite(const GeometricTolerance& above, const GeometricTolerance& row) {
+        if (row.characteristic != Characteristic::Position && !IsProfile(row.characteristic)) {
+            Add(Level::Error, "Only position and profile have rows with one sign for all of them.");
+        }
+        const auto wide = ToleranceValue(above.value, part_.Unit());
+        const auto narrow = ToleranceValue(row.value, part_.Unit());
+        if (wide && narrow && *narrow >= *wide) {
+            Add(Level::Error, "Each row must allow less than the one above it.");
+        }
+        const bool isStart = row.datums.size() <= above.datums.size() && std::equal(row.datums.begin(), row.datums.end(), above.datums.begin());
+        if (!isStart) {
+            Add(Level::Error, "A lower row repeats the datums of the row above, in the same order, and may leave out the last ones.");
+        }
+    }
+
+    /// `refines` is for a row of a composite frame, which may be without datums.
+    void CheckRow(const GeometricTolerance& tolerance, bool refines = false) {
         const auto what = tolerance.characteristic;
         const Feature* feature = FeatureOf(*item_);
-        const auto value = ToleranceValue(tolerance.value);
+        const auto value = ToleranceValue(tolerance.value, part_.Unit());
         if (!value) {
             Add(Level::Error, "The tolerance needs a number.");
         } else if (*value <= 0.0 && !HasModifier(tolerance.value)) {
@@ -237,11 +293,11 @@ private:
         if (NeedsDatum(what) && tolerance.datums.empty()) {
             Add(Level::Error, "This tolerance needs a datum.");
         }
-        if (what == Characteristic::Position && tolerance.datums.empty()) {
+        if (what == Characteristic::Position && tolerance.datums.empty() && !refines) {
             Add(Level::Warning, "A position without a datum only holds the features of one pattern together.");
         }
         if (what == Characteristic::Concentricity || what == Characteristic::Symmetry) {
-            Add(Level::Hint, "ASME Y14.5-2018 no longer has this tolerance. Position or runout does the same.");
+            Add(IsAsme() ? Level::Warning : Level::Hint, "ASME Y14.5-2018 no longer has this tolerance. Position, runout or a profile does the same.");
         }
         if (!feature || feature->shape == Shape::Other) {
             return;
@@ -265,7 +321,7 @@ private:
             break;
         case Characteristic::Roundness:
             if (!feature.IsRound()) {
-                wrong("Roundness belongs to a round face.");
+                wrong(std::string(IsAsme() ? "Circularity" : "Roundness") + " belongs to a round face.");
             }
             break;
         case Characteristic::Cylindricity:
@@ -360,14 +416,14 @@ private:
                 continue;
             }
             const auto* own = toleranceOf(item);
-            const double value = own ? ToleranceValue(own->value).value_or(0.0) : 0.0;
+            const double value = own ? ToleranceValue(own->value, part_.Unit()).value_or(0.0) : 0.0;
             for (const auto& other : set_.items) {
                 if (&other == &item || IsLost(other) || !IsOn(other, item.on[0])) {
                     continue;
                 }
                 if (const auto* second = toleranceOf(other); own && second) {
-                    const double wider = ToleranceValue(second->value).value_or(0.0);
-                    if (own->characteristic == second->characteristic && own->datums == second->datums && other.id < item.id && item.on.size() == other.on.size()) {
+                    const double wider = ToleranceValue(second->value, part_.Unit()).value_or(0.0);
+                    if (own->characteristic == second->characteristic && own->more == second->more && own->datums == second->datums && other.id < item.id && item.on.size() == other.on.size()) {
                         Add(Level::Error, "This face already has a tolerance of this kind.");
                     }
                     const auto rank = [](Characteristic c) {
@@ -375,7 +431,7 @@ private:
                                                                          : 2;
                     };
                     if (value > 0.0 && wider > 0.0 && rank(own->characteristic) < rank(second->characteristic) && value >= wider) {
-                        Add(Level::Warning, "This allows " + Number(value) + ", but another tolerance on the same face already allows only " + Number(wider) + ".");
+                        Add(Level::Warning, "This allows " + Number(value, part_.Unit()) + ", but another tolerance on the same face already allows only " + Number(wider, part_.Unit()) + ".");
                     }
                 }
                 const auto* size = std::get_if<Size>(&other.content);
@@ -383,12 +439,12 @@ private:
                     continue;
                 }
                 const auto nominal = Nominal(other, part_);
-                const auto limits = nominal ? LimitsOf(*size, *nominal, set_.general) : std::nullopt;
+                const auto limits = nominal ? LimitsOf(*size, *nominal, set_, part_.Unit()) : std::nullopt;
                 const bool isForm = IsFormTolerance(own->characteristic) && !HasModifier(own->value) && !own->diameter;
                 if (isForm && value > 0.0 && limits && size->kind != SizeKind::Angle) {
                     const double room = limits->Width() * (size->kind == SizeKind::Radius ? 2.0 : 1.0);
                     if (value >= room) {
-                        Add(Level::Warning, "This allows " + Number(value) + ", but the size of the same face may only be off by " + Number(room) + " in all.");
+                        Add(Level::Warning, "This allows " + Number(value, part_.Unit()) + ", but the size of the same face may only be off by " + Number(room, part_.Unit()) + " in all.");
                     }
                 }
                 const bool places = own->characteristic == Characteristic::Position;
@@ -424,7 +480,7 @@ private:
         const bool general = set_.general != GeneralTolerance::None;
         const std::string count = open.size() == 1 ? "1 face has" : std::to_string(open.size()) + " faces have";
         found_.push_back({general ? Level::Hint : Level::Warning, 0,
-                          count + " no size, tolerance or datum" + (general ? std::string(". The general tolerance ") + GeneralToleranceText(set_.general) + " applies." : ", and there is no general tolerance."),
+                          count + " no size, tolerance or datum" + (general ? ". " + GeneralName() + " applies." : ", and there is no general tolerance."),
                           std::move(open)});
     }
 
@@ -445,7 +501,7 @@ bool NeedsDatum(Characteristic what) {
     return !IsFormTolerance(what) && !IsProfile(what) && what != Characteristic::Position && (IsOrientation(what) || IsRunout(what) || what == Characteristic::Concentricity || what == Characteristic::Symmetry);
 }
 
-std::optional<double> ToleranceValue(const std::string& text) {
+std::optional<double> ToleranceValue(const std::string& text, double unit) {
     std::string number = text;
     std::replace(number.begin(), number.end(), ',', '.');
     const auto start = number.find_first_of("0123456789.");
@@ -455,7 +511,7 @@ std::optional<double> ToleranceValue(const std::string& text) {
     std::istringstream stream(number.substr(start));
     stream.imbue(std::locale::classic());
     double value = 0.0;
-    return stream >> value ? std::optional(value) : std::nullopt;
+    return stream >> value ? std::optional(value * unit) : std::nullopt;
 }
 
 std::string DatumLetter(const std::string& text) {

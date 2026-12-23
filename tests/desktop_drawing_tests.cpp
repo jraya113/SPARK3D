@@ -1,100 +1,11 @@
-#include "desktop_test_fixture.hpp"
-
-#include "drawing_canvas.hpp"
-#include "spark3d/drawing/drawing_file.hpp"
+#include "desktop_drawing_fixture.hpp"
 
 #include <QFrame>
-#include <QLineEdit>
+
 #include <QPlainTextEdit>
 #include <QTabBar>
-#include <QTabWidget>
 
 namespace {
-
-using spark3d::drawing::DimensionKind;
-using spark3d::drawing::FindView;
-using spark3d::drawing::FromSheet;
-using spark3d::drawing::Projection;
-using spark3d::drawing::Sheet;
-using spark3d::drawing::ToSheet;
-using spark3d::drawing::View;
-using spark3d::drawing::ViewKind;
-using spark3d::kernel::Vec2;
-using spark3d::ui::desktop::DrawingCanvas;
-
-class DesktopDrawingTest : public DesktopWorkspaceTest {
-protected:
-    DesktopDrawingTest() {
-        spark3d::drawing::Model::patience = std::chrono::seconds(60); // Each view is ready when its command ends.
-        workspace.resize(1400, 900);
-        AddBox(60, 40, 20);
-        OpenTab(QStringLiteral("Drawing"));
-    }
-
-    void OpenTab(const QString& name) {
-        auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
-        for (int i = 0; i < ribbon->count(); ++i) {
-            if (ribbon->tabText(i) == name) {
-                ribbon->setCurrentIndex(i);
-                return;
-            }
-        }
-        FAIL() << name.toStdString();
-    }
-
-    DrawingCanvas& Canvas() { return *workspace.findChild<DrawingCanvas*>(QStringLiteral("drawingCanvas")); }
-    const Sheet& TheSheet() { return Canvas().CurrentSheet(); }
-
-    /// A place in the coordinates of a view, on the sheet.
-    Vec2 At(int view, double u, double v) { return ToSheet(*FindView(TheSheet(), view), {u, v}); }
-
-    void Move(const Vec2& at) {
-        QMouseEvent move(QEvent::MouseMove, Canvas().ToScreen(at), Canvas().mapToGlobal(Canvas().ToScreen(at)), Qt::NoButton,
-                         Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(&Canvas(), &move);
-    }
-    void Mouse(QEvent::Type type, const Vec2& at) {
-        const QPointF place = Canvas().ToScreen(at);
-        QMouseEvent event(type, place, Canvas().mapToGlobal(place), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
-                          type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(&Canvas(), &event);
-    }
-    void ClickAt(const Vec2& at) {
-        Move(at);
-        Mouse(QEvent::MouseButtonPress, at);
-        Mouse(QEvent::MouseButtonRelease, at);
-    }
-    void Drag(const Vec2& from, const Vec2& to) {
-        Move(from);
-        Mouse(QEvent::MouseButtonPress, from);
-        Mouse(QEvent::MouseMove, {0.5 * (from.u + to.u), 0.5 * (from.v + to.v)});
-        Mouse(QEvent::MouseMove, to);
-        Mouse(QEvent::MouseButtonRelease, to);
-    }
-    /// Runs `open`, which shows a panel, and hands the panel to `use`.
-    void WithPanel(const std::function<void()>& open, const std::function<void(QDialog&)>& use) {
-        bool seen = false;
-        QTimer::singleShot(0, [&]() {
-            if (auto* panel = OpenDialog()) {
-                seen = true;
-                use(*panel);
-            }
-        });
-        open();
-        EXPECT_TRUE(seen) << status;
-    }
-    void Edit(int id, const std::map<QString, double>& values) {
-        WithPanel([&]() { emit Canvas().EditRequested(id); }, [&](QDialog& panel) { Accept(panel, values); });
-    }
-
-    /// One view from above at 1:1.
-    int AddTopView() {
-        ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 4}, {"otherViews", 0}, {"scale", 6}});
-        EXPECT_EQ(TheSheet().views.size(), 1U) << refusal;
-        EXPECT_DOUBLE_EQ(TheSheet().views.back().scale, 1.0);
-        return TheSheet().views.back().id;
-    }
-};
 
 TEST_F(DesktopDrawingTest, BaseViewAddsTheStandardViews) {
     ClickAndAccept(QStringLiteral("baseViewsButton"));
@@ -122,6 +33,22 @@ TEST_F(DesktopDrawingTest, ViewsAppearWhenTheyAreFinished) {
     button->click(); // Continue
     EXPECT_TRUE(QTest::qWaitFor([&]() { return !Canvas().Graphics().pending; }, 60000));
     EXPECT_TRUE(QTest::qWaitFor([&]() { return progress->isHidden(); }, 60000));
+}
+
+TEST_F(DesktopDrawingTest, AnExplodedViewIsDrawn) {
+    AddBox(60, 40, 20, {0, 0, 20});
+    const auto heightOf = [this](std::size_t view) {
+        const auto geometry = Canvas().CurrentModel().Geometry(TheSheet(), TheSheet().views[view]);
+        EXPECT_TRUE(geometry->error.empty()) << geometry->error;
+        return geometry->high.v - geometry->low.v;
+    };
+    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"arrangement", 1}});
+    ASSERT_EQ(TheSheet().views.size(), 4U) << refusal;
+    EXPECT_GT(heightOf(0), 41.0);
+    EXPECT_GT(heightOf(2), 41.0) << "The side view comes from the first one";
+    Edit(TheSheet().views[0].id, {{"arrangement", 0}});
+    EXPECT_DOUBLE_EQ(heightOf(0), 40.0);
+    EXPECT_DOUBLE_EQ(heightOf(2), 40.0);
 }
 
 TEST_F(DesktopDrawingTest, CancellingBaseViewLeavesTheSheetEmpty) {
@@ -266,6 +193,22 @@ TEST_F(DesktopDrawingTest, SheetSetupChangesPaperProjectionAndTitleBlock) {
     EXPECT_TRUE(TheSheet().views.empty());
     tabs->setCurrentIndex(0);
     EXPECT_EQ(TheSheet().views.size(), 1U);
+}
+
+TEST_F(DesktopDrawingTest, SheetSetupChoosesTheStandardOfTheDimensions) {
+    AddTopView();
+    const auto isShown = [&](const std::string& text) {
+        const auto& labels = Canvas().Graphics().labels;
+        return std::any_of(labels.begin(), labels.end(), [&](const auto& each) { return each.text.find(text) != std::string::npos; });
+    };
+    EXPECT_TRUE(isShown("ASME Y14.5-2018"));
+    ClickAndUse(QStringLiteral("sheetSetupButton"), [&](QDialog& panel) {
+        panel.findChild<QLineEdit*>(QStringLiteral("tolerances"))->setText(QStringLiteral("X.X \u00b10.2; ANGLES \u00b11\u00b0"));
+        Accept(panel, {{"standard", 0}});
+    });
+    EXPECT_TRUE(isShown("X.X \u00b10.2"));
+    ClickAndAccept(QStringLiteral("sheetSetupButton"), {{"standard", 1}});
+    EXPECT_FALSE(isShown("ASME"));
 }
 
 TEST_F(DesktopDrawingTest, ModelCommandsBringTheModelBack) {

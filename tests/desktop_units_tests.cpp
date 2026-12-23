@@ -185,5 +185,5 @@ TEST_F(DesktopUnitsTest, MeasuringFollowsTheUnit) {
 TEST(DrawingUnitsTest, DimensionsAreWrittenInInches) {
     spark3d::drawing::Dimension dimension;
     dimension.unit = 25.4;
-    EXPECT_EQ(spark3d::drawing::DimensionNumber(dimension, 38.1), "1.5");
+    EXPECT_EQ(spark3d::drawing::DimensionText(dimension, 38.1), "1.500");
 }

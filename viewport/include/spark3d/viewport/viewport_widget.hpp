@@ -51,7 +51,7 @@ public:
 
     /// See ModelScene::SetBodyShifts.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);
-    void SetExplodedView(const std::vector<BodyShift>& shifts);
+    void SetExplodedView(const std::vector<BodyShift>& shifts, bool trails = true);
     [[nodiscard]] bool ShowsExplodedView() const noexcept;
 
     /// A finger starts to drag at a point of the widget. When one of these bodies is there, it follows
@@ -168,6 +168,7 @@ public:
     [[nodiscard]] DisplayMode CurrentDisplayMode() const noexcept;
     /// Leaves these bodies out of the picture and out of picking.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+    [[nodiscard]] std::vector<std::string> HiddenBodies() const; // In alphabetical order
     /// SceneStyle::Backdrop brings back the background from before the change.
     void SetStyle(SceneStyle style);
 

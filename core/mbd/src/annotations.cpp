@@ -35,6 +35,8 @@ constexpr std::array kTolerances{
     NamedValue<SizeTolerance>{SizeTolerance::Deviation, "deviation"}, NamedValue<SizeTolerance>{SizeTolerance::Limits, "limits"},
     NamedValue<SizeTolerance>{SizeTolerance::Fit, "fit"}, NamedValue<SizeTolerance>{SizeTolerance::Exact, "exact"},
     NamedValue<SizeTolerance>{SizeTolerance::Reference, "reference"}};
+constexpr std::array kStandards{
+    NamedValue<drawing::DimensionStandard>{drawing::DimensionStandard::Asme, "asme"}, NamedValue<drawing::DimensionStandard>{drawing::DimensionStandard::Iso, "iso"}};
 constexpr int kVersion = 1;
 
 template <typename Table, typename Enum>
@@ -203,7 +205,11 @@ std::string Serialize(const AnnotationSet& set) {
         }
         items.push_back(std::move(j));
     }
-    const json out{{"version", kVersion}, {"nextId", set.nextId}, {"textHeight", set.textHeight}, {"general", GeneralToleranceKey(set.general)}, {"shown", set.shown}, {"items", items}};
+    json out{{"version", kVersion}, {"nextId", set.nextId}, {"textHeight", set.textHeight}, {"general", GeneralToleranceKey(set.general)}, {"shown", set.shown}, {"items", items}};
+    out["standard"] = NameOf(kStandards, set.standard);
+    if (set.byDecimals != DecimalTolerances{}) {
+        out["byDecimals"] = {{"lengths", set.byDecimals.lengths}, {"angle", set.byDecimals.angle}};
+    }
     return out.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 
@@ -230,6 +236,15 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
             throw std::runtime_error("unknown name " + general);
         }
         set.general = *known;
+        // Annotations from before there was a choice keep their look.
+        const auto standard = j.find("standard");
+        set.standard = standard == j.end() ? drawing::DimensionStandard::Iso : ValueOf(kStandards, *standard);
+        if (const auto rows = j.find("byDecimals"); rows != j.end()) {
+            for (std::size_t i = 0; i < set.byDecimals.lengths.size(); ++i) {
+                set.byDecimals.lengths[i] = std::max(0.0, Number(rows->at("lengths").at(i)));
+            }
+            set.byDecimals.angle = std::max(0.0, Number(rows->at("angle")));
+        }
         std::set<int> ids;
         for (const auto& i : j.at("items")) {
             Annotation item;
@@ -275,16 +290,10 @@ std::string NextDatumLetter(const AnnotationSet& set) {
             used.insert(datum->letter);
         }
     }
-    constexpr std::string_view kLetters = "ABCDEFGHJKLMNPRSTUVWXYZ";
-    for (int round = 0;; ++round) { // A to Z, then A1, B1 and so on
-        for (const char letter : kLetters) {
-            std::string name(1, letter);
-            if (round > 0) {
-                name += std::to_string(round);
-            }
-            if (!used.contains(name)) {
-                return name;
-            }
+    for (int i = 0;; ++i) {
+        const std::string name = drawing::LetterAt(i);
+        if (!used.contains(name)) {
+            return name;
         }
     }
 }
@@ -381,10 +390,41 @@ std::optional<double> Nominal(const Annotation& annotation, const PartFeatures& 
     return std::nullopt;
 }
 
-std::optional<Limits> LimitsOf(const Size& size, double nominal, GeneralTolerance general) {
+std::string GeneralNote(const AnnotationSet& set, double unit) {
+    if (set.general != GeneralTolerance::ByDecimals) {
+        return GeneralToleranceText(set.general);
+    }
+    std::string out;
+    const auto add = [&out](const std::string& what, const std::string& value) { out += (out.empty() ? "" : "; ") + what + " \u00b1" + value; };
+    const bool isInch = unit > 1.0;
+    const bool isAsme = set.standard == drawing::DimensionStandard::Asme;
+    for (std::size_t i = 0; i < set.byDecimals.lengths.size(); ++i) {
+        const double value = set.byDecimals.lengths[i];
+        if (value > 0.0) {
+            const std::string digits = i == 0 ? "" : "." + std::string(i, 'X');
+            const std::string text = drawing::NumberText(value / unit, 5);
+            add((isInch && i > 0 ? "" : "X") + digits, isInch && isAsme ? text.substr(text.starts_with("0.") ? 1 : 0) : text);
+        }
+    }
+    if (set.byDecimals.angle > 0.0) {
+        add("ANGLES", drawing::NumberText(set.byDecimals.angle, 3) + "\u00b0");
+    }
+    return out;
+}
+
+std::optional<Limits> LimitsOf(const Size& size, double nominal, const AnnotationSet& set, double unit) {
     switch (size.tolerance) {
     case SizeTolerance::General: {
-        const auto off = size.kind == SizeKind::Angle ? GeneralAngle(general, 10.0) : GeneralLength(general, nominal);
+        const auto general = set.general;
+        auto off = size.kind == SizeKind::Angle ? GeneralAngle(general, 10.0) : GeneralLength(general, nominal);
+        if (general == GeneralTolerance::ByDecimals) {
+            const std::string number = drawing::LengthNumber(nominal, unit, size.decimals, set.standard);
+            const auto point = number.find('.');
+            const std::size_t digits = point == std::string::npos ? 0 : number.size() - point - 1;
+            const auto& lengths = set.byDecimals.lengths;
+            const double value = size.kind == SizeKind::Angle ? set.byDecimals.angle : digits < lengths.size() ? lengths[digits] : 0.0;
+            off = value > 0.0 ? std::optional(value) : std::nullopt;
+        }
         return off ? std::optional(Limits{*off, -*off}) : std::nullopt;
     }
     case SizeTolerance::Symmetric:
@@ -621,6 +661,8 @@ std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const Part
         if (!size) {
             drawing::ModelAnnotation shown{item.id, item.frame, TipOf(item, part), {}, set.textHeight, {}};
             shown.at = Add(shown.tip, item.offset);
+            shown.unit = part.Unit();
+            shown.standard = set.standard;
             if (const auto* sign = std::get_if<drawing::Sign>(&item.content)) {
                 shown.content = *sign;
                 if (const auto* weld = std::get_if<drawing::Weld>(sign); weld && item.on.size() == 2) {
@@ -643,6 +685,7 @@ std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const Part
         auto& drawn = std::get<drawing::ModelSize>(shown.content);
         drawn.value = *nominal;
         auto& text = drawn.text;
+        text.standard = set.standard;
         text.basic = size->tolerance == SizeTolerance::Exact;
         text.reference = size->tolerance == SizeTolerance::Reference;
         text.upper = size->upper;
@@ -658,8 +701,8 @@ std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const Part
             text.tolerance = drawing::ToleranceKind::Limits;
             break;
         case SizeTolerance::Fit:
-            text.suffix += " " + size->fit;
-            if (const auto limits = LimitsOf(*size, *nominal, set.general)) {
+            text.fit = size->fit;
+            if (const auto limits = LimitsOf(*size, *nominal, set, part.Unit())) {
                 text.tolerance = drawing::ToleranceKind::Deviation;
                 text.upper = limits->upper;
                 text.lower = limits->lower;
@@ -674,12 +717,13 @@ std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const Part
     return out;
 }
 
-std::string Describe(const Annotation& annotation, const PartFeatures& part) {
+std::string Describe(const Annotation& annotation, const PartFeatures& part, drawing::DimensionStandard standard) {
     if (const auto* note = std::get_if<Note>(&annotation.content)) {
         return note->text.substr(0, note->text.find('\n'));
     }
     if (std::holds_alternative<Size>(annotation.content)) {
         AnnotationSet one;
+        one.standard = standard;
         one.items.push_back(annotation);
         const auto shown = Shown(one, part, true);
         const auto* size = std::get_if<drawing::ModelSize>(&shown.front().content);
@@ -697,9 +741,16 @@ std::string Describe(const Annotation& annotation, const PartFeatures& part) {
         return texture->value;
     }
     if (const auto* tolerance = std::get_if<drawing::GeometricTolerance>(&sign)) {
-        std::string text = (tolerance->diameter ? "\u00d8" : "") + tolerance->value;
-        for (const auto& datum : tolerance->datums) {
-            text += " | " + datum;
+        const auto rowText = [&](const auto& row) {
+            std::string text = (row.diameter ? "\u00d8" : "") + drawing::ToleranceNumber(row.value, part.Unit(), standard);
+            for (const auto& datum : row.datums) {
+                text += " | " + datum;
+            }
+            return text;
+        };
+        std::string text = rowText(*tolerance);
+        for (const auto& row : tolerance->more) {
+            text += " / " + rowText(row);
         }
         return text;
     }

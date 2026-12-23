@@ -18,6 +18,8 @@ using namespace detail;
 Drawing MakeTemplate(const Drawing& drawing, const Sheet& sheet) {
     Drawing out;
     out.projection = drawing.projection;
+    out.standard = drawing.standard;
+    out.titleBlock.tolerances = drawing.titleBlock.tolerances;
     Sheet empty;
     empty.id = out.nextId++;
     empty.name = "Sheet 1";
@@ -30,10 +32,18 @@ Drawing MakeTemplate(const Drawing& drawing, const Sheet& sheet) {
         }
     }
     for (Table table : sheet.tables) {
-        if (table.kind != TableKind::Holes && !IsOfHarness(table.kind)) { // Those belong to one model.
+        if (table.kind != TableKind::Holes && table.kind != TableKind::Bends && !IsOfHarness(table.kind)) { // Those belong to one model.
             table.revisions.clear();
             AddTable(out, empty, std::move(table));
         }
+    }
+    for (const auto& sketch : sheet.sketches) {
+        if (sketch.view == 0 && sketch.kind != SketchKind::Cloud && sketch.kind != SketchKind::Tag) {
+            AddSketch(out, empty, sketch);
+        }
+    }
+    for (const auto& picture : sheet.pictures) { // Such as the logo of a company
+        AddPicture(out, empty, picture);
     }
     out.sheets.push_back(std::move(empty));
     return out;
@@ -63,6 +73,10 @@ void SetTitleBlock(Drawing& drawing, const std::shared_ptr<const OwnTitleBlock>&
 void UseTemplate(Drawing& drawing, Sheet& sheet, const Drawing& from, const CenterOf& centerOf) {
     const Sheet& model = from.sheets.front();
     SetProjection(drawing, from.projection, centerOf);
+    drawing.standard = from.standard;
+    if (!from.titleBlock.tolerances.empty()) {
+        drawing.titleBlock.tolerances = from.titleBlock.tolerances;
+    }
     ResizeSheet(sheet, model.width, model.height);
     SetTitleBlock(drawing, model.block);
     for (const auto& note : model.notes) {
@@ -72,14 +86,29 @@ void UseTemplate(Drawing& drawing, Sheet& sheet, const Drawing& from, const Cent
         }
     }
     for (const auto& table : model.tables) {
-        if (IsOfHarness(table.kind)) {
+        if (IsOfHarness(table.kind) || table.kind == TableKind::Bends) {
             continue;
         }
-        const auto same = std::find_if(sheet.tables.begin(), sheet.tables.end(), [&](const Table& other) { return other.kind == table.kind; });
+        const auto same = std::find_if(sheet.tables.begin(), sheet.tables.end(), [&](const Table& other) { return other.kind == table.kind && other.cells == table.cells; });
         if (same != sheet.tables.end() && table.kind != TableKind::Holes) {
             same->at = table.at;
         } else if (table.kind != TableKind::Holes) {
             AddTable(drawing, sheet, table);
+        }
+    }
+    const auto close = [](const Vec2& a, const Vec2& b) { return Distance(a, b) < 0.01; };
+    for (const auto& sketch : model.sketches) {
+        const bool isThere = std::any_of(sheet.sketches.begin(), sheet.sketches.end(), [&](const SheetSketch& other) {
+            return other.view == 0 && other.kind == sketch.kind && std::equal(other.points.begin(), other.points.end(), sketch.points.begin(), sketch.points.end(), close);
+        });
+        if (!isThere) {
+            AddSketch(drawing, sheet, sketch);
+        }
+    }
+    for (const auto& picture : model.pictures) {
+        const bool isThere = std::any_of(sheet.pictures.begin(), sheet.pictures.end(), [&](const SheetPicture& other) { return *other.data == *picture.data; });
+        if (!isThere) {
+            AddPicture(drawing, sheet, picture);
         }
     }
 }

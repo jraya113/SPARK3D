@@ -185,6 +185,55 @@ TEST(DrawingViews, SectionBesideTheModelSaysSo) {
     EXPECT_TRUE(!beside.error.empty() || beside.cuts.empty());
 }
 
+TEST(DrawingViews, PartsAreDrawnApart) {
+    const auto low = KernelAdapter::MakeBox(10.0, 10.0, 10.0);
+    const auto high = KernelAdapter::MakeBox(10.0, 10.0, 10.0, {0.0, 0.0, 10.0});
+    Arrangement apart;
+    apart.id = 3;
+    apart.moved = {{"high", {0.0, 0.0, 20.0}}, {"gone", {5.0, 0.0, 0.0}}};
+    Arrangement alone;
+    alone.id = 4;
+    alone.hidden = {"low"};
+    const Model model({Body("low", low.value), Body("high", high.value)}, {}, {apart, alone});
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+
+    const auto show = [&](int arrangement) {
+        View view = BaseView(StandardView::Front);
+        view.arrangement = arrangement;
+        return AddView(drawing, sheet, view);
+    };
+    const int together = show(0);
+    ExpectSize(*model.Geometry(sheet, *FindView(sheet, together)), 10.0, 20.0);
+    const int exploded = show(3);
+    const auto geometry = model.Geometry(sheet, *FindView(sheet, exploded));
+    ExpectSize(*geometry, 10.0, 40.0);
+    EXPECT_NE(geometry->Find("high", "edge0"), nullptr);
+    // The line runs from where the part belongs up to the part, which covers the rest.
+    ASSERT_EQ(CountLines(*geometry, LineClass::Trail), 1);
+    const auto trail = std::find_if(geometry->curves.begin(), geometry->curves.end(), [](const DrawnCurve& c) { return c.line == LineClass::Trail; });
+    EXPECT_NEAR(trail->curve.points.front().v, 15.0, 0.01);
+    EXPECT_NEAR(trail->curve.points.back().v, 30.0, 0.01);
+    // The colors follow the parts.
+    const auto apartColors = model.Shading(sheet, *FindView(sheet, exploded));
+    const auto togetherColors = model.Shading(sheet, *FindView(sheet, together));
+    ASSERT_TRUE(apartColors && togetherColors);
+    EXPECT_NEAR(static_cast<double>(apartColors->height) / togetherColors->height, 2.0, 0.1);
+    ExpectSize(*model.Geometry(sheet, *FindView(sheet, show(4))), 10.0, 10.0);
+
+    // A view made from it shows the parts apart as well, and from above the line is a point.
+    const int side = AddView(drawing, sheet, Child(exploded, ViewKind::Projected, {1.0, 0.0}));
+    ExpectSize(*model.Geometry(sheet, *FindView(sheet, side)), 10.0, 40.0);
+    const int above = AddView(drawing, sheet, Child(exploded, ViewKind::Projected, {0.0, 1.0}));
+    EXPECT_EQ(CountLines(*model.Geometry(sheet, *FindView(sheet, above)), LineClass::Trail), 0);
+
+    EXPECT_FALSE(model.Geometry(sheet, *FindView(sheet, show(9)))->error.empty());
+
+    const auto read = Parse(Serialize(drawing));
+    ASSERT_TRUE(read.ok) << read.error;
+    EXPECT_EQ(FindView(read.value.sheets[0], exploded)->arrangement, 3);
+}
+
 TEST(DrawingViews, DetailShowsOnlyTheCircle) {
     const Model model({Body("body", Plate())});
     Drawing drawing = NewDrawing();
@@ -260,7 +309,7 @@ protected:
         }
         auto made = MakeDimension(TheView(), *geometry, picked, text);
         EXPECT_TRUE(made.ok) << made.error;
-        RememberPlaces(*geometry, made.value);
+        RememberPlaces(*geometry, made.value.anchors);
         return made.value;
     }
 
@@ -306,10 +355,248 @@ TEST_F(DrawingDimensions, WriteTolerances) {
     EXPECT_EQ(DimensionText(d, 20.0), "\u00d820 \u00b10.1");
     d.tolerance = ToleranceKind::Deviation;
     d.lower = -0.05;
+    EXPECT_EQ(DimensionText(d, 20.0), "\u00d820 +0.10/-0.05") << "Both have the same number of digits";
+    d.tolerance = ToleranceKind::Limits;
+    EXPECT_EQ(DimensionText(d, 20.0), "\u00d819.95-20.10") << "On one line, the smaller one comes first";
+    d.lower = 0.0;
+    d.tolerance = ToleranceKind::Deviation;
+    EXPECT_EQ(DimensionText(d, 20.0), "\u00d820 +0.1/0");
+    d.upper = 0.005;
+    d.decimals = 2;
+    EXPECT_EQ(DimensionText(d, 20.0), "\u00d820 +0.005/0") << "Rounding it would change the part";
+    EXPECT_EQ(NumberText(-0.0001, 2), "0");
+}
+
+TEST(DimensionTextIso, KeepsItsOwnRules) {
+    Dimension d;
+    d.standard = DimensionStandard::Iso;
+    d.prefix = "\u00d8";
+    d.tolerance = ToleranceKind::Deviation;
+    d.upper = 0.1;
+    d.lower = -0.05;
     EXPECT_EQ(DimensionText(d, 20.0), "\u00d820 +0.1/-0.05");
     d.tolerance = ToleranceKind::Limits;
     EXPECT_EQ(DimensionText(d, 20.0), "\u00d820.1/19.95");
-    EXPECT_EQ(NumberText(-0.0001, 2), "0");
+    d.tolerance = ToleranceKind::None;
+    d.unit = 25.4;
+    EXPECT_EQ(DimensionText(d, 12.7), "\u00d80.5");
+    d.unit = 1.0;
+    d.fit = "H7";
+    d.tolerance = ToleranceKind::Deviation;
+    d.upper = 0.021;
+    d.lower = 0.0;
+    EXPECT_EQ(DimensionText(d, 20.0), "\u00d820 H7 +0.021/0");
+}
+
+TEST(DimensionTextAsme, InchesHaveNoLeadingZeroAndKeepTheLastOnes) {
+    Dimension d;
+    d.unit = 25.4;
+    d.decimals = 2; // An inch gets one more.
+    EXPECT_EQ(DimensionText(d, 12.7), ".500");
+    EXPECT_EQ(DimensionText(d, 38.1), "1.500");
+    d.tolerance = ToleranceKind::Symmetric;
+    d.upper = 0.005 * 25.4;
+    EXPECT_EQ(DimensionText(d, 12.7), ".500 \u00b1.005");
+    d.tolerance = ToleranceKind::Deviation;
+    d.lower = 0.0;
+    EXPECT_EQ(DimensionText(d, 12.7), ".500 +.005/-.000") << "The zero has all digits and the other sign";
+    d.upper = 0.0;
+    d.lower = -0.0005 * 25.4;
+    EXPECT_EQ(DimensionText(d, 12.7), ".5000 +.0000/-.0005") << "The size has as many digits as its tolerance";
+    d.tolerance = ToleranceKind::Limits;
+    d.upper = 0.002 * 25.4;
+    d.lower = -0.002 * 25.4;
+    EXPECT_EQ(DimensionText(d, 12.7), ".498-.502");
+}
+
+TEST(DimensionTextAsme, MillimetersHaveALeadingZeroAndNoLastOnes) {
+    Dimension d;
+    EXPECT_EQ(DimensionText(d, 0.5), "0.5");
+    EXPECT_EQ(DimensionText(d, 12.0), "12");
+    d.tolerance = ToleranceKind::Symmetric;
+    d.upper = 0.15;
+    EXPECT_EQ(DimensionText(d, 12.0), "12 \u00b10.15");
+    d.tolerance = ToleranceKind::Limits;
+    d.upper = 0.5;
+    d.lower = 0.0;
+    EXPECT_EQ(DimensionText(d, 12.0), "12.0-12.5");
+    // A fit says its limits for information.
+    d.fit = "H7";
+    d.tolerance = ToleranceKind::Deviation;
+    d.upper = 0.021;
+    EXPECT_EQ(DimensionText(d, 20.0), "20 H7 (20.000-20.021)");
+    const auto texts = TextsOf(d, 20.0);
+    EXPECT_EQ(texts.upper, "20.021") << "The larger one is above";
+    EXPECT_EQ(texts.lower, "20.000");
+}
+
+TEST(DimensionTextAsme, TypedTolerancesAreShownInFull) {
+    Dimension d;
+    d.kind = DimensionKind::Horizontal;
+    d.tolerance = ToleranceKind::Symmetric;
+    d.upper = 0.254;
+    EXPECT_EQ(DimensionText(d, 85.0), "85 \u00b10.254");
+    d.unit = 25.4;
+    d.upper = 0.25; // .00984..., which has no end
+    EXPECT_EQ(DimensionText(d, 25.4), "1.000 \u00b1.010");
+}
+
+TEST(DimensionTextAsme, AnglesHaveAsManyDigitsAsTheirTolerance) {
+    Dimension d;
+    d.kind = DimensionKind::Angle;
+    d.suffix = "\u00b0";
+    d.unit = 25.4; // Means nothing for an angle
+    EXPECT_EQ(DimensionText(d, 45.0), "45\u00b0");
+    d.tolerance = ToleranceKind::Symmetric;
+    d.upper = 0.5;
+    EXPECT_EQ(DimensionText(d, 45.0), "45.0\u00b0 \u00b10.5\u00b0");
+}
+
+TEST(DimensionTextAsme, CountsAndReferencesAndTolerancesInFrames) {
+    Dimension d;
+    d.prefix = "4x \u00d8";
+    EXPECT_EQ(DimensionText(d, 6.0), "4X \u00d86");
+    d.reference = true;
+    d.tolerance = ToleranceKind::Symmetric;
+    d.upper = 0.1;
+    EXPECT_EQ(DimensionText(d, 6.0), "(4X \u00d86)");
+    EXPECT_EQ(ToleranceNumber("0.010(M)", 25.4, DimensionStandard::Asme), ".010(M)");
+    EXPECT_EQ(ToleranceNumber("0.010(U)0.002", 25.4, DimensionStandard::Asme), ".010(U).002");
+    EXPECT_EQ(ToleranceNumber(".20(M)", 1.0, DimensionStandard::Asme), "0.2(M)");
+    EXPECT_EQ(ToleranceNumber("0.20", 1.0, DimensionStandard::Iso), "0.20");
+}
+
+TEST(DrawingLetters, GoOnWithTwoLetters) {
+    EXPECT_EQ(LetterAt(0), "A");
+    EXPECT_EQ(LetterAt(8), "J") << "I looks like a digit";
+    EXPECT_EQ(LetterAt(22), "Z");
+    EXPECT_EQ(LetterAt(23), "AA") << "A1 is the name of a datum target";
+    EXPECT_EQ(LetterAt(24), "AB");
+    EXPECT_EQ(LetterAt(19, false), "Y");
+    EXPECT_EQ(LetterAt(20, false), "AA");
+}
+
+/// Whether a stroke of a dimension goes through a text of it.
+bool CrossesText(const SheetGraphics& graphics, int owner) {
+    for (const auto& label : graphics.labels) {
+        const double width = TextWidth(label.text, label.height);
+        for (const auto& stroke : graphics.strokes) {
+            if (label.owner != owner || stroke.owner != owner) {
+                continue;
+            }
+            const auto& points = stroke.curve.points;
+            for (std::size_t p = 0; p + 1 < points.size(); ++p) {
+                for (int i = 0; i <= 200; ++i) {
+                    const double u = points[p].u + (points[p + 1].u - points[p].u) * i / 200.0;
+                    const double v = points[p].v + (points[p + 1].v - points[p].v) * i / 200.0;
+                    if (u > label.at.u && u < label.at.u + width && v > label.at.v && v < label.at.v + label.height) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
+TEST_F(DrawingDimensions, AsmeTextIsLevelInABrokenLine) {
+    const Model model({Body("body", Plate())});
+    auto& sheet = drawing.sheets[0];
+    std::vector<int> ids;
+    for (const spark3d::kernel::Vec2 text : {spark3d::kernel::Vec2{30.0, -15.0}, {58.0, -25.0}, {75.0, -35.0}, {-20.0, -45.0}}) {
+        ids.push_back(AddDimension(drawing, sheet, Make(model, {{30.0, 0.2}}, text)));
+    }
+    ids.push_back(AddDimension(drawing, sheet, Make(model, {{0.2, 30.0}}, {-20.0, 20.0})));   // Upright
+    ids.push_back(AddDimension(drawing, sheet, Make(model, {{28.0, 20.0}}, {40.0, 30.0})));   // Outside of the circle
+    ids.push_back(AddDimension(drawing, sheet, Make(model, {{28.0, 20.0}}, {22.0, 21.0})));   // Inside
+    ids.push_back(AddDimension(drawing, sheet, Make(model, {{0.2, 30.0}, {30.0, 0.2}}, {10.0, 10.0})));
+    for (const auto tolerance : {ToleranceKind::None, ToleranceKind::Symmetric, ToleranceKind::Limits}) {
+        for (auto& d : sheet.dimensions) {
+            d.tolerance = tolerance;
+            d.upper = 0.1;
+            d.lower = -0.1;
+        }
+        const auto graphics = Compose(drawing, 0, model, {});
+        EXPECT_TRUE(graphics.lost.empty());
+        for (const int id : ids) {
+            EXPECT_FALSE(CrossesText(graphics, id)) << id - ids[0];
+            for (const auto& label : graphics.labels) {
+                if (label.owner == id) {
+                    EXPECT_EQ(label.angle, 0.0);
+                    EXPECT_EQ(label.height, kTextHeight) << "A tolerance is as high as its size";
+                }
+            }
+            EXPECT_EQ(std::count_if(graphics.fills.begin(), graphics.fills.end(), [&](const Fill& f) { return f.owner == id; }), id == ids[5] || id == ids[6] ? 1 : 2) << "The number is too wide for the inside of the hole";
+        }
+    }
+    drawing.standard = DimensionStandard::Iso; // Beside the line
+    const auto iso = Compose(drawing, 0, model, {});
+    EXPECT_TRUE(std::any_of(iso.labels.begin(), iso.labels.end(), [&](const Label& l) { return l.owner == ids[4] && l.angle > 1.5; }));
+}
+
+TEST(DrawingStandard, IsKeptAndNamedOnTheSheet) {
+    Drawing drawing = NewDrawing();
+    EXPECT_EQ(drawing.standard, DimensionStandard::Asme);
+    const auto says = [&](const std::string& text, const DocumentInfo& info) {
+        const auto graphics = Compose(drawing, 0, Model({}), info);
+        return std::any_of(graphics.labels.begin(), graphics.labels.end(), [&](const Label& l) { return l.text.find(text) != std::string::npos; });
+    };
+    DocumentInfo info;
+    EXPECT_TRUE(says("ASME Y14.5-2018", info));
+    EXPECT_TRUE(says("DIMENSIONS ARE IN MILLIMETERS", info));
+    EXPECT_FALSE(says("TOLERANCES:", info)) << "Nobody said any";
+    info.unit = 25.4;
+    info.tolerances = ".XX \u00b1.01; .XXX \u00b1.005";
+    EXPECT_TRUE(says("DIMENSIONS ARE IN INCHES", info));
+    EXPECT_TRUE(says(".XXX \u00b1.005", info));
+    drawing.titleBlock.tolerances = "ANGLES \u00b11\u00b0";
+    EXPECT_FALSE(says(".XXX \u00b1.005", info));
+    EXPECT_TRUE(says("ANGLES \u00b11\u00b0", info));
+
+    const auto read = Parse(Serialize(drawing));
+    ASSERT_TRUE(read.ok) << read.error;
+    EXPECT_EQ(read.value.standard, DimensionStandard::Asme);
+    EXPECT_EQ(read.value.titleBlock.tolerances, drawing.titleBlock.tolerances);
+    drawing.standard = DimensionStandard::Iso;
+    EXPECT_EQ(Parse(Serialize(drawing)).value.standard, DimensionStandard::Iso);
+    EXPECT_FALSE(says("ASME", info));
+    // A drawing from before there was a choice keeps its look.
+    std::string text = Serialize(drawing);
+    const std::string own = "\"standard\":\"iso\",";
+    ASSERT_NE(text.find(own), std::string::npos);
+    text.erase(text.find(own), own.size());
+    EXPECT_EQ(Parse(text).value.standard, DimensionStandard::Iso);
+}
+
+TEST(DrawingFrames, HaveRowsModifiersAndCircles) {
+    const Model model({Body("body", Plate())});
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    const int top = AddView(drawing, sheet, BaseView(StandardView::Top));
+    GeometricTolerance frame{Characteristic::Position, true, "0.5(M)", {"A", "B(M)", "C"}};
+    const auto count = [&]() {
+        const auto graphics = Compose(drawing, 0, model, {});
+        const int id = sheet.symbols.back().id;
+        const auto arcs = std::count_if(graphics.strokes.begin(), graphics.strokes.end(), [&](const Stroke& s) { return s.owner == id && s.curve.kind == Curve::Kind::Arc; });
+        const auto labels = std::count_if(graphics.labels.begin(), graphics.labels.end(), [&](const Label& l) { return l.owner == id; });
+        return std::pair{arcs, labels};
+    };
+    AddSymbol(drawing, sheet, {0, top, {10.0, 10.0}, {200.0, 200.0}, frame});
+    const auto plain = count();
+    EXPECT_EQ(plain.first, 3); // Of the position sign and the two letters
+    EXPECT_EQ(plain.second, 6); // Ø0.5, M, A, B, M and C
+    frame.more = {{std::nullopt, true, "0.1(M)", {"A"}}, {Characteristic::Perpendicularity, true, "0.05", {"A"}}};
+    frame.reach = ToleranceReach::AllOver;
+    sheet.symbols.back().sign = frame;
+    const auto full = count();
+    EXPECT_EQ(full.first, plain.first + 1 + 2);  // The composite row has no sign of its own.
+    EXPECT_EQ(full.second, plain.second + 3 + 2);
+
+    const auto read = Parse(Serialize(drawing));
+    ASSERT_TRUE(read.ok) << read.error;
+    const auto& same = std::get<GeometricTolerance>(read.value.sheets[0].symbols[0].sign);
+    EXPECT_EQ(same.more, frame.more);
+    EXPECT_EQ(same.reach, ToleranceReach::AllOver);
 }
 
 TEST_F(DrawingDimensions, AreNotForIsometricViews) {
@@ -589,10 +876,14 @@ TEST(DrawingTables, FindTheHolesThatTheViewerSees) {
     const auto rows = HoleRows(model.Geometry(sheet, *FindView(sheet, top))->holes, {0.0, 0.0});
     ASSERT_EQ(rows.size(), 3U) << "A boss is no hole";
     EXPECT_EQ(rows[0].tag, "A1");
-    EXPECT_EQ(rows[0].size, "Ø6 THRU, C'BORE Ø12 x 5");
+    EXPECT_EQ(rows[0].size, "Ø6 THRU \u2334Ø12 \u21a75");
     EXPECT_NEAR(rows[0].distance.u, 60.0, 1.0e-3);
     EXPECT_NEAR(rows[0].distance.v, 30.0, 1.0e-3);
-    EXPECT_EQ(rows[1].size, "Ø6 x 8 DEEP");
+    EXPECT_EQ(rows[1].size, "Ø6 \u21a78");
+    const auto iso = HoleRows(model.Geometry(sheet, *FindView(sheet, top))->holes, {0.0, 0.0}, 1.0, DimensionStandard::Iso);
+    EXPECT_EQ(iso[0].size, "Ø6 THRU, C'BORE Ø12 x 5");
+    EXPECT_EQ(iso[1].size, "Ø6 x 8 DEEP");
+    EXPECT_EQ(HoleRows(model.Geometry(sheet, *FindView(sheet, top))->holes, {0.0, 0.0}, 25.4)[0].size, "Ø.236 THRU \u2334Ø.472 \u21a7.197");
     EXPECT_EQ(rows[2].tag, "C1");
     EXPECT_EQ(rows[2].size, "Ø16 THRU");
     // From below, the blind hole and the counterbore are out of sight.
@@ -797,7 +1088,11 @@ TEST(DrawingFile, ReadsVersionOne) {
     };
     drop("\"symbols\":[],");
     drop("\"tables\":[],");
-    text.replace(text.find("\"version\":5"), 11, "\"version\":1");
+    drop("\"centers\":[],");
+    drop("\"sketches\":[],");
+    drop("\"pictures\":[],");
+    drop("\"partOrder\":[],");
+    text.replace(text.find("\"version\":6"), 11, "\"version\":1");
     const auto read = Parse(text);
     ASSERT_TRUE(read.ok) << read.error;
     EXPECT_EQ(read.value.sheets.size(), 1U);

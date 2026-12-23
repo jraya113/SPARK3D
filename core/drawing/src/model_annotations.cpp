@@ -1,5 +1,6 @@
 #include "spark3d/drawing/model_annotations.hpp"
 
+#include "glyphs.hpp"
 #include "painter.hpp"
 #include "vec.hpp"
 
@@ -122,9 +123,10 @@ bool Draw(Painter& paint, const View& view, const ModelAnnotation& annotation) {
     const Vec2 wanted = ToSheet(view, Project(view.frame, annotation.at));
     const Vec2 at = Add(tip, Mul(Sub(wanted, tip), std::max(1.0, textScale)));
     if (const auto* sign = std::get_if<Sign>(&annotation.content)) {
-        DrawSign(paint, tip, at, *sign);
+        DrawSign(paint, tip, at, *sign, annotation.unit, annotation.standard);
     } else {
-        DrawText(paint, std::get<std::string>(annotation.content), kTextHeight, at, tip);
+        const auto& text = std::get<std::string>(annotation.content);
+        DrawText(paint, annotation.standard == DimensionStandard::Asme ? WithSigns(text) : text, kTextHeight, at, tip);
     }
     return true;
 }
@@ -189,10 +191,14 @@ bool FacesView(const ModelAnnotation& annotation, const View& view) {
            Dot(TowardViewer(annotation.frame), TowardViewer(view.frame)) > 1.0 - kFlat;
 }
 
-void DrawAnnotations(const Model& model, const View& view, SheetGraphics& out) {
+void DrawAnnotations(const Model& model, const View& view, DimensionStandard standard, SheetGraphics& out) {
     Painter paint(out, view.id);
-    for (const auto& annotation : model.Annotations()) {
+    for (auto annotation : model.Annotations()) {
         if (FacesView(annotation, view)) {
+            annotation.standard = standard;
+            if (auto* size = std::get_if<ModelSize>(&annotation.content)) {
+                size->text.standard = standard;
+            }
             Draw(paint, view, annotation);
         }
     }

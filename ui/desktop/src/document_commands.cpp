@@ -34,6 +34,7 @@
 #include <QVBoxLayout>
 
 #include <map>
+#include <set>
 #include <string>
 
 namespace spark3d::ui::desktop {
@@ -53,6 +54,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("openAction", tr("Open..."), "open", [this]() { OnOpen(); });
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
     add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
+    add("saveAsPresentationAction", tr("Save as Presentation..."), "new-presentation", [this]() { OnSaveAsPresentation(); });
     add("closeAction", tr("Close"), "close-document", [this]() { OnCloseDocument(); });
     add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
     menu->addSeparator();
@@ -326,6 +328,16 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         return;
     }
     ClearError();
+    if (presentation_ && id == "asm.update") {
+        OnUpdatePresentation();
+        return;
+    }
+    static const std::set<std::string> kForPresentations{"asm.explode", "asm.open_part", "asm.return"};
+    if (presentation_ && !kForPresentations.contains(id) &&
+        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id == "file.import")) {
+        Refuse(tr("A presentation cannot change its model. Choose Open Model on the Presentation tab."));
+        return;
+    }
     if (inSketch_) {
         if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
         if (id == "sketch.finish") { OnFinishSketch(); return; }
@@ -398,7 +410,9 @@ void DesktopWorkspace::BuildShortcuts() {
                 if (DeleteInSimulation()) {
                     return;
                 }
-                if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
+                if (const int view = FocusedView(); view != 0) {
+                    ParameterDialog::RunCommand(this, [this, view]() { DeleteView(view); });
+                } else if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
                     ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
                 } else if (const int annotation = FocusedAnnotation(); annotation != 0) {
                     ParameterDialog::RunCommand(this, [this, annotation]() { DeleteAnnotation(annotation); });
@@ -470,9 +484,13 @@ void DesktopWorkspace::OnNewPresentation() {
     if (!OnFinishSketch()) {
         return;
     }
-    ShowHome(false);
-    SelectRibbonTabByName(tr("Presentation"));
-    emit StatusMessage(tr("Presentations show the current model."));
+    if (session_.ListBodies().empty() || !homePage_->isHidden()) {
+        const QString model = QFileDialog::getOpenFileName(this, tr("Choose a Part or an Assembly"), QString(), tr("SPARK3D Documents (*.spark3d)"));
+        if (model.isEmpty() || !OpenInTab(model)) {
+            return;
+        }
+    }
+    OnSaveAsPresentation();
 }
 
 void DesktopWorkspace::OnUndo() {

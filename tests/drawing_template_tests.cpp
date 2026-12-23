@@ -68,6 +68,7 @@ TEST(TitleBlockDxf, TheStandardOneComesBackTheSame) {
 
     // On a sheet it shows the same lines and texts, in the same places.
     Drawing drawing = NewDrawing();
+    drawing.standard = DimensionStandard::Iso; // ASME adds a box beside the standard title block.
     drawing.titleBlock.title = "Cover plate";
     drawing.titleBlock.number = "P-7";
     const DocumentInfo info{"Part1", "Steel", "2026-01-02"};
@@ -169,7 +170,7 @@ TEST(OwnTitleBlock, TheStandardOneIsUsedWhereItDoesNotFit) {
 TEST(DrawingTemplate, KeepsTheSheetButNotWhoMadeIt) {
     Drawing drawing = NewDrawing();
     drawing.projection = Projection::FirstAngle;
-    drawing.titleBlock = {"Title", "1", "Somebody", "B", "2026-01-01", {{"CHECKED", "Somebody"}}};
+    drawing.titleBlock = {"Title", "1", "Somebody", "B", "2026-01-01", {}, {{"CHECKED", "Somebody"}}};
     Sheet& sheet = drawing.sheets[0];
     ResizeSheet(sheet, 594.0, 420.0);
     SetTitleBlock(drawing, Block(kBox + "0\nARC\n10\n100\n20\n35\n40\n5\n50\n350\n51\n10\n"));
