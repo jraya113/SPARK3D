@@ -175,7 +175,10 @@ def main():
     version = version_of(options.tag or f"v{project_version()}-dev")
     folder, output = options.folder.resolve(), options.output.resolve()
     if options.system == "windows":
-        make_windows(folder, output, version, options.runtime, options.makensis)
+        # Windows does not start a program by a relative path with forward slashes.
+        program = Path(options.makensis[0])
+        makensis = [str(program.resolve()) if program.is_file() else options.makensis[0], *options.makensis[1:]]
+        make_windows(folder, output, version, options.runtime, makensis)
     else:
         make_linux(folder, output, version)
     print(f"{output.name}: {output.stat().st_size / 1e6:.0f} MB")
