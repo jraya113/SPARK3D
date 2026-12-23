@@ -80,7 +80,7 @@ constexpr Place kPlaces[] = {
     {"motorMountButton", "motor-mount", "Insert"},
     {"launchLugButton", "launch-lug", "Insert"},
     {"rocketLoadButton", "parachute", "Insert"},
-    {"rocketFlightButton", "rocket-flight", nullptr},
+    {"rocketFlightButton", "rocket-flight", "More"},
     {"constrainButton", "constrain", "More"},
     {"jointButton", "joint", "More"},
     {"motionButton", "motion", "More"},

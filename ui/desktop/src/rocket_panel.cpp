@@ -1,5 +1,6 @@
 #include "rocket_panel.hpp"
 
+#include "parameter_dialog.hpp"
 #include "rocket_lists.hpp"
 #ifdef SPARK3D_HAS_MOTOR_LOOKUP
 #include "motor_lookup.hpp"
@@ -91,15 +92,15 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     setAttribute(Qt::WA_StyledBackground);
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
-    auto* scroll = new QScrollArea(this);
-    scroll->setObjectName(QStringLiteral("rocketScroll"));
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    outer->addWidget(scroll);
-    auto* content = new QWidget(scroll);
+    scroll_ = new QScrollArea(this);
+    scroll_->setObjectName(QStringLiteral("rocketScroll"));
+    scroll_->setWidgetResizable(true);
+    scroll_->setFrameShape(QFrame::NoFrame);
+    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    outer->addWidget(scroll_);
+    auto* content = new QWidget(scroll_);
     content->setObjectName(QStringLiteral("rocketContent"));
-    scroll->setWidget(content);
+    scroll_->setWidget(content);
     auto* column = new QVBoxLayout(content);
     column->setContentsMargins(8, 8, 8, 8);
 
@@ -327,6 +328,33 @@ void RocketPanel::ShowLandingMap() {
 #endif
 }
 
+void RocketPanel::RunInCommandPanel() {
+    ParameterDialog panel(tr("Rocket Flight"), this);
+    panel.OnlyClose();
+    panel.FitWidth();
+    inCommandPanel_ = true;
+    std::vector<QWidget*> left;
+    for (QWidget* button : {static_cast<QWidget*>(strength_), static_cast<QWidget*>(airflow_), static_cast<QWidget*>(play_)}) {
+        if (!button->isHidden()) {
+            button->hide();
+            left.push_back(button);
+        }
+    }
+    auto* content = scroll_->takeWidget(); // The panel scrolls by itself.
+    panel.AddWidget(content);
+    content->show();
+    static_cast<void>(panel.Run());
+    scroll_->setWidget(content); // Before the panel goes, which would take it along
+    content->show();
+    inCommandPanel_ = false;
+    for (auto* button : left) {
+        button->show();
+    }
+#if defined(SPARK3D_HAS_ROCKET_FLIGHT) && defined(SPARK3D_HAS_AIRCRAFT)
+    play_->setVisible(flight_ && flight_->liftsOff && flight_->record.size() > 1);
+#endif
+}
+
 void RocketPanel::FlyInWind() {
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     if (!fly_->isEnabled()) {
@@ -380,7 +408,7 @@ void RocketPanel::FlyInWind() {
     }
     flown_->setText(lines.join(QLatin1Char('\n')));
 #ifdef SPARK3D_HAS_AIRCRAFT // Which brings the player
-    play_->setVisible(flight.liftsOff && flight.record.size() > 1);
+    play_->setVisible(!inCommandPanel_ && flight.liftsOff && flight.record.size() > 1);
 #endif
     emit FlightOutdated(); // The one before
     flight_ = flight;

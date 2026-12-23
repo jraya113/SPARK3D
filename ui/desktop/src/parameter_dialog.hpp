@@ -96,6 +96,10 @@ public:
     QLabel* AddNote(const QString& name);
     /// Adds something that has no name of its own beside it, such as a chart.
     void AddWidget(QWidget* widget);
+    /// For a panel whose changes apply at once: one button to close it, and nothing to cancel.
+    void OnlyClose();
+    /// Makes the panel wider than usual when its inputs need it.
+    void FitWidth() { fitsWidth_ = true; }
     /// Adds a line that shows what is selected in the model. `current` returns its name, or
     /// nothing while the selection does not fit. The user can only accept once it fits.
     void AddPick(const QString& label, const QString& request, std::function<QString()> current);
@@ -186,6 +190,8 @@ private:
     QWidget* header_ = nullptr;
     QScrollArea* scroll_ = nullptr; // Holds the sections
     QPoint dragFrom_;
+    int width_ = 0;
+    bool fitsWidth_ = false;
     bool moved_ = false; // By the user, so it stays there
 };
 
