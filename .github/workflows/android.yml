@@ -1,26 +1,9 @@
-# Builds the installable Android app. Windows and Linux are built by ci.yml. Pull requests only run it
-# when they change what is special to Android. Every release runs it, and before one it can be
-# started by hand.
+# Starts only by hand, so that GitHub is used as little as possible. Changes are built and tested on
+# the developers' own computers before they go into main.
+# Builds the installable Android app. Windows and Linux are built by ci.yml.
 name: Android app
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "android/**"
-      - "cmake/**"
-      - "ui/phone/**"
-      - "CMakePresets.json"
-      - "scripts/android_phone_check.sh"
-      - "tools-manifest.json"
-      - "vcpkg.json"
-      - ".github/workflows/android.yml"
-  push:
-    branches: [main]
-    paths:
-      - "cmake/**"
-      - "tools-manifest.json"
-      - "vcpkg.json"
   workflow_dispatch:
   workflow_call:
     inputs:

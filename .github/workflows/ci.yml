@@ -1,17 +1,8 @@
+# Starts only by hand, so that GitHub is used as little as possible. Changes are built and tested on
+# the developers' own computers before they go into main.
 name: SPARK3D Upgrade-Safety CI
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-  # A pull request is checked before it goes into main, so main only runs again when the packages may
-  # have changed: pull requests start from the packages that main has built.
-  push:
-    branches: [main]
-    paths:
-      - "cmake/**"
-      - "CMakePresets.json"
-      - "tools-manifest.json"
-      - "vcpkg.json"
   workflow_dispatch:
 
 permissions:
