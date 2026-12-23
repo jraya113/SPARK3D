@@ -995,17 +995,23 @@ Guide rails and these ends work for smooth solids, and not together with a cente
 
 Adds a thin supporting wall from an open sketch line.
 
+It grows within the plane of the sketch, or out of it at a right angle. A rib that grows out of the sketch can have a **Draft angle**, which makes it wider away from the sketch, so that a molded part comes out of its mold.
+
 Without a sketch, it adds a straight wall that stands on a flat face.
 
 #### Coil {#coilButton model.coil icon=coil}
 
 Winds a sketch around an axis, for example for a spring. It needs a sketch.
 
-Set the pitch, the number of turns and the taper.
+Under **Method**, choose which two sizes you know: pitch and turns, turns and height, or pitch and height. The height counts between the middles of the first and the last profile. **Spiral** winds outwards in one plane, by the pitch with every turn.
+
+**Flat at the start** and **Flat at the end** add turns that lie flat, like those of a ground spring. The rise fades out over the transition angle, and then the coil goes on level over the flat angle.
 
 #### Emboss {#embossButton model.emboss icon=emboss}
 
 Raises or engraves a sketch or text on a flat or round face. It needs a sketch.
+
+On a flat face, a **Taper** makes the shape smaller away from the face.
 
 #### Derive {#deriveButton model.derive icon=derive}
 
@@ -1057,9 +1063,20 @@ Changes the shape of a form. Double-clicking the form in the model browser does 
 
 Drills a hole into a flat face, or at every point of a sketch.
 
-It makes simple, counterbored and countersunk holes, and clearance holes for metric screws from M1 to M24. A hole on a face starts at the center of the face. Move it with the two offsets in the panel. To drill several holes at once, draw a sketch with points and set **Place** to **At the points of a sketch**.
+1. Click the place on a flat face. Click again to move the hole.
+2. Click one or two straight edges to give the distances from them, or a round edge to put the hole at its center. Type the distances, or drag their arrows.
+3. Under **Hole**, choose what it is for, and under **Seat**, what the head of the screw needs.
 
-For a screw thread, choose a standard under **Thread** and then the size. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The thread is only noted on the hole, unless you check **Cut the thread into the solid**. Cut threads make the model slower, so keep them for parts that you 3D print.
+The kinds of holes are:
+
+- **Simple:** any diameter.
+- **Clearance for a screw:** choose the fastener, its size and a close, normal or loose fit. The diameter follows ISO 273 or ASME B18.2.8. The seat gets the size that the head needs.
+- **Tapped:** choose the standard, the size and the class. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The thread is only noted on the hole, unless you check **Cut the thread into the solid**. Cut threads make the model slower, so keep them for parts that you 3D print.
+- **Tapped for a pipe:** NPT or Rc threads. The hole gets narrower by 1 in 16. The thread itself is not cut.
+
+The seat is a counterbore, a countersink or a spotface. The depth of a hole with a spotface counts from the bottom of the spotface.
+
+To drill several holes at once, draw a sketch with points and set **Place** to **At the points of a sketch**.
 
 #### Fillet {#filletButton mini.model.fillet model.fillet edit.fillet icon=fillet}
 
@@ -1072,13 +1089,13 @@ Rounds edges. Select one or more edges, or a face to use all its edges.
 
 Bevels one or more edges.
 
-Set one distance, two distances, or a distance and an angle.
+Set one distance, two distances, or a distance and an angle. With **Only a part of one straight edge**, the chamfer begins at a distance from the end and has a length of its own.
 
 #### Shell {#shellButton model.shell edit.shell icon=shell}
 
 Hollows a body out and leaves the selected faces open.
 
-The walls go inside or outside the shape. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes.
+The walls go inside the shape, outside, or to both sides with a thickness for each. Tick **Another thickness for some faces** to give the walls at some faces a thickness of their own. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes.
 
 #### Draft {#draftButton model.draft icon=draft}
 
@@ -1096,7 +1113,9 @@ Drag one of the round arrows, or tap its value and type the angle.
 
 #### Thread {#threadButton model.thread icon=thread}
 
-Notes an ISO or ANSI thread on a round face.
+Notes a standard thread on a round face.
+
+Choose the standard, the size and the class. SPARK3D starts with the size that fits the face: M8 for a hole of 6.8 mm. The thread covers the full length, or a length from one end. **Own values** takes any pitch. Drawings write the size and the class, such as `M8x1.25-6H`.
 
 Turn on **Cut the thread into the solid** to model it.
 
@@ -1200,11 +1219,15 @@ Set **Repeat** to **The whole body**, or to **Chosen features** to repeat only s
 
 Repeats a body or features in rows and columns, along X, Y, Z or an edge.
 
+The distance is that from one copy to the next, or that over the whole row. **To both sides of the original** puts half of the copies on the other side.
+
 To leave out single copies, check **Leave out single copies** and clear the ones that you don't need. All patterns have this. The places stay left out when you change the number of copies.
 
 #### Circular Pattern {#circularPatternButton model.pattern_circ icon=pattern-circ}
 
 Repeats a body or features around X, Y, Z, a work axis or a round face.
+
+The angle is that over all copies, or that from one copy to the next. **To both sides of the original** puts half of the copies on the other side.
 
 #### Mirror {#mirrorButton model.mirror icon=mirror}
 

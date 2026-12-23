@@ -5,6 +5,8 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Holes placed by clicks**: A click on a face puts the hole there. Clicks on edges give its distances, with arrows to drag, and a round edge gives the center. Clearance holes follow the fastener, its size and fit, with the right counterbore or countersink. New are spotfaces, NPT and Rc pipe threads, and classes such as 6H and 2B for threads.
+- **More options for part commands**: Shells have walls of different thickness, or to both sides. A chamfer can cover a part of an edge. Patterns fill a total distance and go to both sides. Coils take a height, lie flat at their ends, or wind as a spiral. Embossed shapes can have a taper, and ribs a draft angle.
 - **Drawings in files of their own**: New Drawing makes a `.spark3ddraw` file, which can show several parts and assemblies. Base View chooses what to draw and gives the view a name, which can stand on the sheet. The drawing follows its models, also while they are open in another tab, and a model that was moved can be found again or replaced. Drawings inside a part still work and can be saved as a file.
 - **Tidier command menus on the tablet**: Every command has its own icon and one place. What only concerns the desktop is no longer listed.
 - **Documents side by side**: View > Side by Side and Stacked show all open documents at once, for example a part and its drawing. A click on one goes on there.

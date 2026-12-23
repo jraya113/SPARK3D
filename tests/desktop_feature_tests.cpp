@@ -744,7 +744,7 @@ TEST_F(DesktopFeatureTest, AThreadedHoleIsChosenByItsSize) {
     const auto box = AddBox(40, 40, 20);
     Select(Face(box, up));
     ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
-        panel.findChild<QComboBox*>(QStringLiteral("thread"))->setCurrentIndex(1);
+        panel.findChild<QComboBox*>(QStringLiteral("use"))->setCurrentIndex(2);
         auto* size = panel.findChild<QComboBox*>(QStringLiteral("threadSize"));
         EXPECT_EQ(size->currentText(), QStringLiteral("M6 x 1")); // The nearest to the plain hole
         size->setCurrentText(QStringLiteral("M8 x 1.25"));
@@ -753,15 +753,77 @@ TEST_F(DesktopFeatureTest, AThreadedHoleIsChosenByItsSize) {
     ExpectAdded(FeatureType::Hole, 2);
     EXPECT_NEAR(Volume(box), 32000.0 - kPi * 3.375 * 3.375 * 20.0, 1.0e-3);
 
-    // Editing finds the size again, and "None" makes a plain hole.
+    // Editing finds the size again, and "Simple" makes a plain hole.
     const auto hole = session.ListFeatures().back();
     Edit(hole.name, [&](QDialog& panel) {
         EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("threadSize"))->currentText(), QStringLiteral("M8 x 1.25"));
-        panel.findChild<QComboBox*>(QStringLiteral("thread"))->setCurrentIndex(0);
+        panel.findChild<QComboBox*>(QStringLiteral("use"))->setCurrentIndex(0);
         Accept(panel, {{"diameter", 8}});
     });
     EXPECT_NEAR(Volume(box), 32000.0 - kPi * 16.0 * 20.0, 1.0e-3);
     EXPECT_FALSE(session.GetFeature(hole.id)->parameters.contains("tapped"));
+}
+
+TEST_F(DesktopFeatureTest, EdgesAndScrewsSetAHole) {
+    const auto box = AddBox(60, 40, 20);
+    Select(Face(box, up));
+    ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
+        Select(EdgeAt(box, {30, 0, 20}), true); // The field for edges takes over once there is a face.
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("edgeDistance1"))->value(), 20.0, 1.0e-6);
+        Select(EdgeAt(box, {0, 20, 20}), true);
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("edgeDistance2"))->value(), 30.0, 1.0e-6);
+        panel.findChild<QComboBox*>(QStringLiteral("use"))->setCurrentIndex(1);
+        panel.findChild<QComboBox*>(QStringLiteral("type"))->setCurrentIndex(1);
+        panel.findChild<QComboBox*>(QStringLiteral("screwSize"))->setCurrentText(QStringLiteral("M8"));
+        Accept(panel, {{"extent", 1}, {"edgeDistance1", 12}, {"edgeDistance2", 15}});
+    });
+    ExpectAdded(FeatureType::Hole, 2);
+    // DIN 974-1: 15 mm wide and 8.6 mm deep, over a hole of 9 mm
+    EXPECT_NEAR(Volume(box), 48000.0 - kPi * (56.25 * 8.6 + 20.25 * 11.4), 1.0e-3);
+    const auto corner = session.GetBodyBoundingBox(box).value.min;
+    for (const auto& face : session.ListFaces(box)) {
+        if (face.info.surfaceType == spark3d::kernel::FaceSurfaceType::Cylinder) {
+            EXPECT_NEAR(face.info.centroid.x - corner.x, 15.0, 1.0e-6);
+            EXPECT_NEAR(face.info.centroid.y - corner.y, 12.0, 1.0e-6);
+        }
+    }
+    Edit(session.ListFeatures().back().name, [&](QDialog& panel) { // It finds the screw again.
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("screwSize"))->currentText(), QStringLiteral("M8"));
+        Accept(panel, {{"fit", 0}});
+    });
+    EXPECT_NEAR(Volume(box), 48000.0 - kPi * (56.25 * 8.6 + 17.64 * 11.4), 1.0e-3);
+}
+
+TEST_F(DesktopFeatureTest, AThreadTakesTheSizeOfItsHole) {
+    const auto box = AddBox(40, 40, 20);
+    Select(Face(box, up));
+    ClickAndAccept(QStringLiteral("holeButton"), {{"diameter", 6.8}, {"extent", 1}});
+    Select(RoundFace(box));
+    ClickAndUse(QStringLiteral("threadButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("threadSize"))->currentText(), QStringLiteral("M8 x 1.25"));
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("threadClass"))->currentText(), QStringLiteral("6H"));
+        Accept(panel, {{"thread", 2}});
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("threadClass"))->currentText(), QStringLiteral("2B"));
+    });
+    const auto thread = session.ListFeatures().back();
+    EXPECT_EQ(thread.type, FeatureType::Thread);
+    EXPECT_EQ(thread.parameters.at("standard"), 1.0);
+    EXPECT_FALSE(thread.parameters.contains("length")); // All of the hole
+}
+
+TEST_F(DesktopFeatureTest, AShellGetsAThickerWallInThePanel) {
+    const auto box = AddBox(40, 30, 20);
+    Select(Face(box, up));
+    ClickAndUse(QStringLiteral("shellButton"), [&](QDialog& panel) {
+        panel.findChild<QCheckBox*>(QStringLiteral("unequal"))->setChecked(true);
+        panel.findChild<QToolButton*>(QStringLiteral("otherFaces"))->click();
+        Select(Face(box, {1, 0, 0}));
+        Accept(panel, {{"thickness", 2}, {"otherThickness", 5}});
+    });
+    ExpectAdded(FeatureType::Shell, 2);
+    EXPECT_NEAR(Volume(box), 24000.0 - 33.0 * 26.0 * 18.0, 1.0e-3);
+    Edit(session.ListFeatures().back().name, [&](QDialog& panel) { Accept(panel, {{"unequal", 0}}); });
+    EXPECT_NEAR(Volume(box), 24000.0 - 36.0 * 26.0 * 18.0, 1.0e-3);
 }
 
 TEST_F(DesktopFeatureTest, CopiesAreLeftOutInThePanel) {

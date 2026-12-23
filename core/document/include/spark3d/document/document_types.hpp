@@ -176,6 +176,10 @@ enum class TrimKind { ToFace, AroundBody };
 enum class CapShape { Section, Rectangle };
 enum class PipeKind { Tube, En, Asme, Hose }; // Bent tube, welded pipe of a standard, or a hose
 enum class PipeEnd { Open, Caps, Reducers };  // Of a welded pipe without flanges
+enum class CoilMethod { PitchTurns, TurnsHeight, PitchHeight, Spiral }; // What gives the length of a coil
+/// A kind of hole after those of kernel::HoleType: a flat recess for a head, from whose bottom the
+/// depth of the hole counts.
+inline constexpr int kSpotfaceHole = 4;
 enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other

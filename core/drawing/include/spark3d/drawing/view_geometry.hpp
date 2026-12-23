@@ -95,6 +95,7 @@ struct ModelThread {
     double length = 0.0;  // Shorter than the face, or 0 when it covers all of it
     bool unified = false; // ANSI Unified instead of ISO metric
     bool leftHanded = false;
+    std::string tolerance{}; // Its class, such as "6H" or "2B", or empty
 };
 
 /// The same as a view shows it.

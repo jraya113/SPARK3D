@@ -139,6 +139,11 @@ private:
     void Coil();
     void Emboss();
     void Hole();
+    struct HolePlaceInputs;
+    /// Lets clicks on the face and on edges place the hole, with arrows for its distances.
+    void PlaceByClicks(const HolePlaceInputs& in);
+    /// The edges of the model that a field holds.
+    [[nodiscard]] std::vector<kernel::EdgeInfo> EdgesIn(const PickField* field) const;
     void EdgeRound(bool chamfer);
     void Draft();
     void Align();

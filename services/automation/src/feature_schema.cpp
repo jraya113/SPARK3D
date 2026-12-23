@@ -47,7 +47,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::OffsetFace, "Moves a face of any shape along its normal", "body face"},
     TypeText{FeatureType::MoveFace, "Shifts a face", "body face"},
     TypeText{FeatureType::RotateFace, "Tilts a face around the axis given by origin and direction", "body face origin direction"},
-    TypeText{FeatureType::Hole, "A drilled hole in a flat face, at the point at or at an offset from the center of the face. With a sketch instead, one hole at each of its loose points", "body face at sketch"},
+    TypeText{FeatureType::Hole, "A drilled hole in a flat face, at the point at or at an offset from the center of the face. With a sketch instead, one hole at each of its loose points. A round edge puts it at the center, and one or two straight edges at edgeDistance1 and edgeDistance2 from them", "body face at sketch edges"},
     TypeText{FeatureType::Thread, "A thread on a round face", "body face"},
     TypeText{FeatureType::Rib, "A rib on a flat face", "body face"},
     TypeText{FeatureType::Draft, "Leans faces for a mold, from the base of the body, from a plane, or away from a parting plane on both sides", "body face faces reference toolBody toolFace"},
@@ -191,6 +191,15 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kStart) {
         return {"Sketch", "Offset", "Face"};
     }
+    if (parameter == param::kMethod) {
+        return {"PitchAndTurns", "TurnsAndHeight", "PitchAndHeight", "Spiral"};
+    }
+    if (parameter == param::kFastener) {
+        return {"SocketHeadCapScrew", "HexBolt", "CountersunkScrew"};
+    }
+    if (parameter == param::kFit) {
+        return {"Close", "Normal", "Loose"};
+    }
     if (parameter == param::kKeep) {
         return {"Both", "Front", "Back"};
     }
@@ -240,7 +249,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::RocketTransition: return {"Conical", "Ogive", "Ellipsoid", "PowerSeries", "ParabolicSeries", "HaackSeries"};
         case FeatureType::RocketFins: return {"Trapezoid", "Elliptical", "Free"};
         case FeatureType::RocketLoad: return {"Parachute", "Electronics", "Ballast", "Other"};
-        case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
+        case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance", "Spotface"};
         case FeatureType::Draft: return {"FromBase", "FromPlane", "BothSides"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
@@ -277,7 +286,8 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 34> kSwitches{param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 40> kSwitches{param::kTaperThread, param::kPartFromEnd, param::kTotal, param::kTotal2, param::kBothSides, param::kBothSides2,
+                                                        param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kAsBuilt, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,

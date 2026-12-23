@@ -10,6 +10,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <initializer_list>
 #include <map>
@@ -173,7 +174,10 @@ bool FeatureForm::AddInputs() {
         RepeatInputs();
         AxisInputs("axis", Tr("Around:"), true);
         const auto* count = Count(param::kCount, "count", Tr("Count:"), 6);
-        Angle(param::kAngleDeg, "angle", Tr("Total angle:"), 360.0);
+        Angle(param::kAngleDeg, "angle", Tr("Angle:"), 360.0);
+        AsIcons(Choice(param::kTotal, "total", Tr("Angle is:"), {Tr("From one copy to the next"), Tr("Over all copies")}, 1),
+                {"spacing-each", "spacing-total"});
+        Check(param::kBothSides, "bothSides", Tr("To both sides of the original"));
         SkipInputs(count);
         return true;
     }
@@ -550,18 +554,72 @@ void FeatureForm::Rib() {
     Profile(Shape::Open);
     TargetBody(Tr("Select the body to support"));
     Positive(param::kThickness, "thickness", Tr("Thickness:"), 3.0);
-    Choice(param::kGrow, "grow", Tr("Grows:"), {Tr("Within the sketch plane"), Tr("At a right angle to the sketch")}, 0);
+    auto* grow = Choice(param::kGrow, "grow", Tr("Grows:"), {Tr("Within the sketch plane"), Tr("At a right angle to the sketch")}, 0);
+    AsIcons(grow, {"rib-within", "rib-normal"});
     Check(param::kFlipped, "flipped", Tr("To the other side"));
+    auto* draft = Angle(param::kTaperDeg, "taper", Tr("Draft angle:"), 0.0, 0.0, 45.0);
+    OnChange([=, this]() { panel_.SetShown(draft, grow->currentIndex() == 1); });
+    OnRead([=](FeatureNode& f) {
+        if (grow->currentIndex() == 0) {
+            Drop(f, {param::kTaperDeg});
+        }
+    });
 }
 
 void FeatureForm::Coil() {
     auto* sketch = Profile();
     Areas(sketch);
     AxisLine(sketch);
-    Positive(param::kPitch, "pitch", Tr("Pitch:"), 5.0);
-    Number(param::kTurns, "turns", Tr("Turns:"), Unit::Ratio, 5.0, 0.01, 1000.0);
-    Angle(param::kTaperDeg, "taper", Tr("Taper:"), 0.0, -80.0, 80.0);
+    using document::CoilMethod;
+    auto* method = Choice(param::kMethod, "method", Tr("Method:"), {Tr("Pitch and turns"), Tr("Turns and height"), Tr("Pitch and height"), Tr("Spiral")}, 0);
+    AsIcons(method, {"coil-pitch-turns", "coil-turns-height", "coil-pitch-height", "coil-spiral"});
+    auto* pitch = Length(param::kPitch, "pitch", Tr("Pitch:"), 5.0);
+    auto* turns = Number(param::kTurns, "turns", Tr("Turns:"), Unit::Ratio, 5.0, 0.01, 1000.0);
+    auto* height = Positive(param::kHeight, "height", Tr("Height:"), 25.0);
+    auto* taper = Angle(param::kTaperDeg, "taper", Tr("Taper:"), 0.0, -80.0, 80.0);
     Check(param::kLeftHanded, "leftHanded", Tr("Left-handed"));
+    struct End {
+        QCheckBox* flat;
+        ValueBox* fade;
+        ValueBox* level;
+        const char* fadeName;
+        const char* levelName;
+    };
+    const auto end = [this](const char* name, const QString& label, const char* fadeName, const char* levelName) {
+        const QString object = QString::fromLatin1(name);
+        auto* flat = panel_.AddCheck(object, label, Value(fadeName, 0.0) + Value(levelName, 0.0) > 0.0);
+        const bool stored = flat->isChecked();
+        return End{flat, Angle(fadeName, qPrintable(object + QStringLiteral("Fade")), Tr("Transition angle:"), stored ? 0.0 : 90.0, 0.0, 3600.0),
+                   Angle(levelName, qPrintable(object + QStringLiteral("Flat")), Tr("Flat angle:"), stored ? 0.0 : 90.0, 0.0, 3600.0), fadeName, levelName};
+    };
+    const std::array<End, 2> ends{end("flatStart", Tr("Flat at the start"), param::kStartFade, param::kStartFlat),
+                                  end("flatEnd", Tr("Flat at the end"), param::kEndFade, param::kEndFlat)};
+    OnChange([=, this]() {
+        const auto now = static_cast<CoilMethod>(method->currentIndex());
+        panel_.SetShown(pitch, now != CoilMethod::TurnsHeight);
+        panel_.SetShown(turns, now != CoilMethod::PitchHeight);
+        panel_.SetShown(height, now == CoilMethod::TurnsHeight || now == CoilMethod::PitchHeight);
+        panel_.SetShown(taper, now != CoilMethod::Spiral);
+        for (const auto& each : ends) {
+            panel_.SetShown(each.flat, now != CoilMethod::Spiral);
+            panel_.SetShown(each.fade, now != CoilMethod::Spiral && each.flat->isChecked());
+            panel_.SetShown(each.level, now != CoilMethod::Spiral && each.flat->isChecked());
+        }
+    });
+    OnRead([=](FeatureNode& f) {
+        const auto now = static_cast<CoilMethod>(method->currentIndex());
+        if (now == CoilMethod::PitchTurns || now == CoilMethod::Spiral) {
+            Drop(f, {param::kHeight});
+        }
+        if (now == CoilMethod::Spiral) {
+            Drop(f, {param::kTaperDeg});
+        }
+        for (const auto& each : ends) {
+            if (now == CoilMethod::Spiral || !each.flat->isChecked()) {
+                Drop(f, {each.fadeName, each.levelName});
+            }
+        }
+    });
     ResultInputs(sketch);
 }
 
@@ -571,150 +629,7 @@ void FeatureForm::Emboss() {
     AsIcons(Choice(param::kEngrave, "engrave", Tr("Effect:"), {Tr("Raise from the face"), Tr("Engrave into the face")}, 0),
             {"emboss-raise", "emboss-engrave"});
     Positive(param::kDepth, "depth", Tr("Depth:"), 1.0);
-}
-
-void FeatureForm::Hole() {
-    const bool hadFace = offered_.kind == Kind::Face;
-    auto* place = panel_.AddChoice(QStringLiteral("place"), Tr("Place:"), {Tr("On a face")});
-    auto* face = TargetFace(Tr("Select a flat face"));
-    QComboBox* sketch = nullptr;
-    PickField* body = nullptr;
-    QCheckBox* flipped = nullptr;
-    if (workspace_.HasSketch()) {
-        place->addItem(Tr("At the points of a sketch"));
-        sketch = SketchChoice("sketch", Tr("Sketch:"), Shape::Points, start_.referenceFeatureId);
-        body = TargetBody(Tr("Select a body"));
-        flipped = Check(param::kFlipped, "flipped", Tr("Drill the other way"));
-        const auto chosen = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
-        const bool hasPoints = chosen && chosen->sketch && !document::LoosePointsOf(*chosen->sketch).empty();
-        place->setCurrentIndex(IsNew() ? (!hadFace && hasPoints ? 1 : 0) : (start_.referenceFeatureId.empty() ? 0 : 1));
-    }
-    OnRead([place, sketch](FeatureNode& f) {
-        f.referenceFeatureId = place->currentIndex() == 1 ? sketch->currentData().toString().toStdString() : std::string();
-    });
-    auto* type = Choice(param::kKind, "type", Tr("Type:"),
-                        {Tr("Simple"), Tr("Counterbore"), Tr("Countersink"), Tr("Clearance for a metric screw")}, 0);
-    auto* extent = Choice(param::kThroughAll, "extent", Tr("Termination:"), {Tr("Distance"), Tr("Through All")}, 0);
-    AsIcons(type, {"hole-simple", "hole-counterbore", "hole-countersink", "hole-clearance"});
-    AsIcons(extent, {"extent-distance", "extent-through-all"});
-    using generators::ThreadSeries;
-    constexpr int kOwnThread = 5;
-    auto* thread = panel_.AddChoice(QStringLiteral("thread"), Tr("Thread:"),
-                                    {Tr("None"), Tr("Metric"), Tr("Metric, fine"), Tr("UNC"), Tr("UNF"), Tr("Own values")});
-    auto* size = panel_.AddChoice(QStringLiteral("threadSize"), Tr("Size:"), {});
-    auto* diameter = Positive(param::kDiameter, "diameter", Tr("Diameter:"), 6.0);
-    auto* pitch = Positive(param::kPitch, "pitch", Tr("Pitch:"), 1.0);
-    auto listed = std::make_shared<int>(0); // Whose sizes are in the list
-    const auto listSizes = [size, listed](int series) {
-        if (*listed == series || series < 1 || series >= kOwnThread) {
-            return;
-        }
-        const double before = size->count() > 0 ? size->currentData().toDouble() : 6.0;
-        size->clear();
-        int nearest = 0;
-        const auto& sizes = generators::ThreadSizes(static_cast<ThreadSeries>(series - 1));
-        for (std::size_t i = 0; i < sizes.size(); ++i) {
-            size->addItem(QString::fromStdString(sizes[i].name), sizes[i].diameter);
-            if (std::abs(sizes[i].diameter - before) < std::abs(sizes[static_cast<std::size_t>(nearest)].diameter - before)) {
-                nearest = static_cast<int>(i);
-            }
-        }
-        size->setCurrentIndex(nearest);
-        *listed = series;
-    };
-    if (Whole(param::kTapped, 0) != 0) {
-        ThreadSeries series{};
-        const double nominal = Value(param::kDiameter, 6.0);
-        if (generators::FindThread(nominal, Value(param::kPitch, 1.0), &series)) {
-            thread->setCurrentIndex(static_cast<int>(series) + 1);
-            listSizes(thread->currentIndex());
-            size->setCurrentIndex(size->findData(nominal));
-        } else {
-            thread->setCurrentIndex(kOwnThread);
-        }
-    }
-    auto* threadDepth = Length(param::kThreadDepth, "threadDepth", Tr("Thread depth (0 is the whole hole):"), 0.0, 0.0);
-    auto* modeled = Check(param::kModeled, "modeled", Tr("Cut the thread into the solid"));
-    auto* left = Check(param::kLeftHanded, "leftHanded", Tr("Left-handed"));
-    OnRead([=](FeatureNode& f) {
-        const int series = type->currentIndex() == static_cast<int>(kernel::HoleType::Clearance) ? 0 : thread->currentIndex();
-        if (series == 0) {
-            for (const char* name : {param::kTapped, param::kPitch, param::kThreadDepth, param::kModeled, param::kLeftHanded}) {
-                f.parameters.erase(name);
-                f.formulas.erase(name);
-            }
-            return;
-        }
-        f.parameters[param::kTapped] = 1.0;
-        if (series != kOwnThread) {
-            const auto& chosen = generators::ThreadSizes(static_cast<ThreadSeries>(series - 1))[static_cast<std::size_t>(size->currentIndex())];
-            f.parameters[param::kDiameter] = chosen.diameter;
-            f.parameters[param::kPitch] = chosen.pitch;
-            f.formulas.erase(param::kDiameter);
-            f.formulas.erase(param::kPitch);
-        }
-    });
-    auto* depth = Positive(param::kDepth, "depth", Tr("Depth:"), 12.0);
-    auto* tip = Angle(param::kPointAngleDeg, "pointAngle", Tr("Tip angle (0 is flat):"), IsNew() ? 118.0 : 0.0, 0.0, 179.0);
-    auto* headDiameter = Positive(param::kHeadDiameter, "headDiameter", Tr("Head diameter:"), 12.0);
-    auto* headDepth = Positive(param::kHeadDepth, "headDepth", Tr("Head depth:"), 6.0);
-    auto* headAngle = Angle(param::kHeadAngleDeg, "headAngle", Tr("Head angle:"), 90.0, 20.0, 160.0);
-    auto* u = Length(param::kOffsetU, "offsetU", Tr("Offset along 1:"), 0.0);
-    auto* v = Length(param::kOffsetV, "offsetV", Tr("Offset along 2:"), 0.0);
-    const auto onPlane = [=, this](double du, double dv, int along) -> std::optional<viewport::Handle> {
-        const auto plane = face->items.empty() || !face->shown
-                               ? kernel::Result<kernel::Plane3>::Failure("")
-                               : workspace_.session_.GetFacePlane(face->BodyId(), face->FirstId());
-        return plane ? std::optional(OnPlane(plane.value, du, dv, along)) : std::nullopt;
-    };
-    AddArrow("depth", depth, [=]() {
-        auto handle = onPlane(u->value(), v->value(), -1);
-        if (handle) {
-            handle->value = depth->value();
-        }
-        return handle;
-    });
-    AddArrow("offsetU", u, [=]() {
-        auto handle = onPlane(0.0, v->value(), 0);
-        if (handle) {
-            handle->value = u->value();
-        }
-        return handle;
-    });
-    AddArrow("offsetV", v, [=]() {
-        auto handle = onPlane(u->value(), 0.0, 1);
-        if (handle) {
-            handle->value = v->value();
-        }
-        return handle;
-    });
-    OnChange([=, this]() {
-        const bool onFace = place->currentIndex() == 0;
-        if (sketch) {
-            panel_.SetShown(sketch, !onFace);
-            panel_.SetShown(body->button, !onFace);
-            panel_.SetShown(flipped, !onFace);
-        }
-        panel_.SetShown(face->button, onFace);
-        panel_.SetShown(u, onFace);
-        panel_.SetShown(v, onFace);
-        panel_.SetShown(depth, extent->currentIndex() == 0);
-        panel_.SetShown(tip, extent->currentIndex() == 0);
-        const int kind = type->currentIndex();
-        const bool canThread = kind != static_cast<int>(kernel::HoleType::Clearance);
-        const int series = canThread ? thread->currentIndex() : 0;
-        listSizes(series);
-        panel_.SetShown(thread, canThread);
-        panel_.SetShown(size, series > 0 && series < kOwnThread);
-        panel_.SetShown(diameter, series == 0 || series == kOwnThread);
-        panel_.SetShown(pitch, series == kOwnThread);
-        panel_.SetShown(threadDepth, series > 0);
-        panel_.SetShown(modeled, series > 0);
-        panel_.SetShown(left, series > 0 && modeled->isChecked());
-        panel_.SetShown(headDiameter, kind == 1 || kind == 2);
-        panel_.SetShown(headDepth, kind == 1);
-        panel_.SetShown(headAngle, kind == 2);
-    });
+    Angle(param::kTaperDeg, "taper", Tr("Taper (flat faces only):"), 0.0, -80.0, 80.0);
 }
 
 void FeatureForm::EdgeRound(bool chamfer) {
@@ -767,12 +682,37 @@ void FeatureForm::EdgeRound(bool chamfer) {
     auto* second = Positive(param::kDistance2, "distance2", Tr("2nd distance:"), 4.0);
     auto* angle = Angle(param::kAngleDeg, "angle", Tr("Angle:"), 30.0, 0.1, 89.9);
     auto* flipped = Check(param::kFlipped, "flipped", Tr("Swap the two sides"));
+    auto* part = panel_.AddCheck(QStringLiteral("partial"), Tr("Only a part of one straight edge"), Value(param::kPartLength, 0.0) > 0.0);
+    auto* partStart = Length(param::kPartStart, "partStart", Tr("Begins at:"), 0.0, 0.0);
+    auto* partLength = Positive(param::kPartLength, "partLength", Tr("Length of the chamfer:"), 10.0);
+    auto* fromEnd = Check(param::kPartFromEnd, "partFromEnd", Tr("Measure from the other end"));
+    AddArrow("partLength", partLength, [=, this]() -> std::optional<viewport::Handle> {
+        const auto lines = EdgesIn(edges);
+        if (!part->isChecked() || lines.size() != 1 || lines.front().length <= 0.0) {
+            return std::nullopt;
+        }
+        const auto& line = lines.front();
+        const auto& from = fromEnd->isChecked() ? line.end : line.start;
+        const auto& to = fromEnd->isChecked() ? line.start : line.end;
+        viewport::Handle handle;
+        handle.direction = {(to.x - from.x) / line.length, (to.y - from.y) / line.length, (to.z - from.z) / line.length};
+        const double at = partStart->value();
+        handle.origin = {from.x + handle.direction.x * at, from.y + handle.direction.y * at, from.z + handle.direction.z * at};
+        handle.value = partLength->value();
+        return handle;
+    });
     OnChange([=, this]() {
         panel_.SetShown(second, mode->currentIndex() == 1);
         panel_.SetShown(angle, mode->currentIndex() == 2);
         panel_.SetShown(flipped, mode->currentIndex() > 0);
+        panel_.SetShown(partStart, part->isChecked());
+        panel_.SetShown(partLength, part->isChecked());
+        panel_.SetShown(fromEnd, part->isChecked());
     });
-    OnRead([mode](FeatureNode& f) {
+    OnRead([mode, part](FeatureNode& f) {
+        if (!part->isChecked()) {
+            Drop(f, {param::kPartStart, param::kPartLength, param::kPartFromEnd});
+        }
         const auto drop = [&f](const char* name) {
             f.parameters.erase(name);
             f.formulas.erase(name);
@@ -844,26 +784,45 @@ void FeatureForm::Align() {
 }
 
 void FeatureForm::Shell() {
+    // The faces with a wall of their own are at the end of the same list.
+    const auto others = std::min(start_.targetFaceIds.size(), static_cast<std::size_t>(std::max(0, Whole(param::kOtherWalls, 0))));
+    const std::vector<std::string> ownWalls(start_.targetFaceIds.end() - static_cast<std::ptrdiff_t>(others), start_.targetFaceIds.end());
+    start_.targetFaceIds.resize(start_.targetFaceIds.size() - others);
     const auto* faces = TargetFaces(Tr("Open faces:"), Tr("Select one or more faces to leave open"));
     // The document counts a wall that goes inwards as negative.
     const double stored = Value(param::kThickness, -2.0);
     auto* thickness = panel_.AddLength(QStringLiteral("thickness"), Tr("Wall thickness:"), std::abs(stored), 0.001, kReach);
-    auto* side = panel_.AddChoice(QStringLiteral("side"), Tr("Walls:"), {Tr("Inside the shape"), Tr("Outside the shape")});
-    side->setCurrentIndex(stored < 0.0 ? 0 : 1);
-    AsIcons(side, {"shell-inside", "shell-outside"});
+    auto* side = panel_.AddChoice(QStringLiteral("side"), Tr("Walls:"), {Tr("Inside the shape"), Tr("Outside the shape"), Tr("To both sides")});
+    side->setCurrentIndex(Value(param::kThickness2, 0.0) > 0.0 ? 2 : stored < 0.0 ? 0 : 1);
+    AsIcons(side, {"shell-inside", "shell-outside", "shell-both"});
+    auto* outside = Positive(param::kThickness2, "thickness2", Tr("Thickness outside:"), 2.0);
+    auto* unequal = panel_.AddCheck(QStringLiteral("unequal"), Tr("Another thickness for some faces"), !ownWalls.empty());
+    auto* own = Pick("otherFaces", Tr("Their faces:"), Tr("Select the faces"), {Kind::Face}, true, true);
+    Fill(own, Kind::Face, start_.targetBodyId, ownWalls);
+    auto* otherThickness = Positive(param::kOtherThickness, "otherThickness", Tr("Their thickness:"), 4.0);
+    OnChange([=, this]() {
+        const bool both = side->currentIndex() == 2;
+        const bool differ = !both && unequal->isChecked();
+        panel_.SetShown(outside, both);
+        panel_.SetShown(unequal, !both);
+        panel_.SetShown(own->button, differ);
+        panel_.SetShown(otherThickness, differ);
+    });
     AddArrow("thickness", thickness, [=, this]() -> std::optional<viewport::Handle> {
         const auto info = InfoOf(faces);
         if (!info) {
             return std::nullopt;
         }
         viewport::Handle handle;
-        const double turn = side->currentIndex() == 0 ? -1.0 : 1.0;
+        const double turn = side->currentIndex() != 1 ? -1.0 : 1.0;
         handle.origin = info->centroid;
         handle.direction = {info->normal.x, info->normal.y, info->normal.z};
         handle.value = turn * thickness->value();
         return handle;
     }, [=](double value) {
-        side->setCurrentIndex(value < 0.0 ? 0 : 1);
+        if (side->currentIndex() != 2) {
+            side->setCurrentIndex(value < 0.0 ? 0 : 1);
+        }
         thickness->setValue(std::abs(value));
     });
     if (const auto it = start_.formulas.find(param::kThickness); it != start_.formulas.end()) {
@@ -875,8 +834,17 @@ void FeatureForm::Shell() {
         }
         thickness->SetFormula(formula);
     }
-    OnRead([thickness, side](FeatureNode& f) {
-        const bool inside = side->currentIndex() == 0;
+    OnRead([=](FeatureNode& f) {
+        const bool inside = side->currentIndex() != 1;
+        if (side->currentIndex() != 2) {
+            Drop(f, {param::kThickness2});
+        }
+        const auto ids = own->shown ? own->Ids(Kind::Face) : std::vector<std::string>();
+        f.targetFaceIds.insert(f.targetFaceIds.end(), ids.begin(), ids.end());
+        f.parameters[param::kOtherWalls] = static_cast<double>(ids.size());
+        if (ids.empty()) {
+            Drop(f, {param::kOtherWalls, param::kOtherThickness});
+        }
         f.parameters[param::kThickness] = inside ? -thickness->value() : thickness->value();
         const QString formula = thickness->Formula();
         if (formula.isEmpty()) {
@@ -884,20 +852,6 @@ void FeatureForm::Shell() {
         } else {
             f.formulas[param::kThickness] = (inside ? QStringLiteral("-(%1)").arg(formula) : formula).toStdString();
         }
-    });
-}
-
-void FeatureForm::Thread() {
-    TargetFace(Tr("Select a round face, such as a hole or a shaft"));
-    Choice(param::kStandard, "standard", Tr("Standard:"), {Tr("ISO Metric Profile"), Tr("ANSI Unified Screw Threads")}, 0);
-    Positive(param::kPitch, "pitch", Tr("Pitch:"), 1.25);
-    Positive(param::kLength, "length", Tr("Length:"), 10.0);
-    auto* modeled = Check(param::kModeled, "modeled", Tr("Cut the thread into the solid"));
-    auto* left = Check(param::kLeftHanded, "leftHanded", Tr("Left-handed"));
-    auto* flipped = Check(param::kFlipped, "flipped", Tr("Start at the other end"));
-    OnChange([=, this]() {
-        panel_.SetShown(left, modeled->isChecked());
-        panel_.SetShown(flipped, modeled->isChecked());
     });
 }
 

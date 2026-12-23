@@ -245,6 +245,16 @@ bool IsClosedEdge(const Shape& edge) {
     return !shape.IsNull() && shape.ShapeType() == TopAbs_EDGE && BRep_Tool::IsClosed(shape);
 }
 
+bool IsHoleWall(const Shape& shape, int faceIndex) {
+    const auto face = KernelAdapter::GetFaceSubShape(shape, faceIndex);
+    if (!face) {
+        return false;
+    }
+    const BRepAdaptor_Surface surface(TopoDS::Face(UnwrapShape(face.value)));
+    return surface.GetType() == GeomAbs_Cylinder &&
+           surface.Cylinder().Direct() == (UnwrapShape(face.value).Orientation() == TopAbs_REVERSED);
+}
+
 Result<CylinderFace> DescribeCylinderFace(const Shape& shape, int faceIndex) {
     return Guarded<CylinderFace>("DescribeCylinderFace", [&] {
         const auto face = KernelAdapter::GetFaceSubShape(shape, faceIndex);

@@ -128,6 +128,8 @@ public:
     /// Used by both mouse/touch click handlers and automated smoke tests.
     SelectionInfo PickAtPixel(int x, int y);
     /// What is at a point given in widget pixels, without selecting it.
+    /// Where the last click that selects met a body. It is known when SelectionChanged is emitted.
+    [[nodiscard]] std::optional<kernel::Vec3> ClickedPoint() const;
     [[nodiscard]] SelectionInfo ItemAt(double x, double y, SelectionFilter filter);
     /// Everything under a point given in widget pixels, through the whole model and the nearest
     /// first, for a list to choose from. See ModelScene::ItemsUnder.
@@ -312,6 +314,7 @@ private:
     /// Moves the camera with a mouse drag from the last position to `to`.
     void Drag(NavigationTool tool, const QPointF& to);
     void DragBody(const QPointF& to);
+    void NoteClick(const QPointF& at);
     void PickUnderPointer(const QPointF& at, bool add);
     void ShowWindow(const QPointF& to);
     void SelectInWindow(const QPointF& to, bool add);
