@@ -67,7 +67,7 @@ void DesktopWorkspace::BuildManageTab() {
               }},
              {tr("Import"),
               {MakeLargeButton(this, {QStringLiteral("importButton"), tr("Import"), QStringLiteral("import-model"),
-                                      [this]() { OnImport(); }, tr("Opens a file in a new tab, or adds its parts to this document")}),
+                                      [this]() { OnImport(); }, tr("Opens a file from another program in a new tab")}),
                MakeLargeButton(this, {QStringLiteral("pointCloudButton"), tr("Point\nCloud"), QStringLiteral("point-cloud"),
                                       [this]() { OnAttachPointCloud(); }, tr("Shows the points of a 3D scanner beside the model")})}},
              {tr("Mesh"),

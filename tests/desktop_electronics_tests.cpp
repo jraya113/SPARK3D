@@ -910,8 +910,7 @@ TEST_F(DesktopElectronicsTest, KicadBoardOpensAsADevice) {
     ClickAndUse(QStringLiteral("deviceContentsButton"), [](QDialog& dialog) { dialog.reject(); });
 
     AddBox(5, 5, 5, {100, 0, 0});
-    PickToAdd(board);
-    Click(QStringLiteral("importButton"));
+    ImportHere(board);
     EXPECT_EQ(session.ListBodies().size(), 3u);
     EXPECT_NE(Error().find("Imported the shape"), std::string::npos) << Error();
 }

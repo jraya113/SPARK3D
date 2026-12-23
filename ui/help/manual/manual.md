@@ -2032,15 +2032,21 @@ You can also say several commands at once, such as "Sketch on the top face, circ
 
 #### Import {#importButton importAction file.import icon=import-model}
 
-Brings in a file from another program, in a tab of its own or into this document. See [Files from other programs](#formats) for the formats.
+Opens a file from another program in a new tab. See [Files from other programs](#formats) for the formats.
 
-When the document already holds something, SPARK3D asks: **Open in New Tab** keeps the two apart, and **Add to** puts the parts into the document on show, where they can lie on top of the ones that are there. From the Home page, the file always gets its own tab. Every added part becomes a body, and one undo takes them all out again. A mesh file opens a panel:
+Documents that are open stay as they are. To put the parts into the document on show, use [Import into This Document](#importHereAction). On a tablet, Import adds the parts to the document. A mesh file opens a panel:
 
 - **Import as**: **Solid** makes a body that you can cut, drill and change. **Mesh** keeps the triangles as they are.
 - **Units in the file**: STL, OBJ and PLY files do not say what they are measured in. Choose the unit that gives the size you expect. The size below it follows.
 - **Simplify**: replaces the triangles with fewer and larger ones that follow the same surface. **Triangles to keep** sets how many. This is on when a solid would need more than 20,000 faces, as detailed scans do. Fine detail gets lost, and the file on your disk stays as it is.
 
 A mesh that cannot become a solid is imported as a mesh, with the reason.
+
+#### Import into This Document {#importHereAction file.import_here icon=import-model}
+
+Adds the parts of a file from another program to the document on show. It is in the **File** menu.
+
+Every part becomes a body, and one undo takes them all out again. They keep the place that they have in their file, so they can lie on top of what is there. [Import](#importButton) opens the file in a new tab instead.
 
 #### Convert to Solid {#meshToSolidButton icon=mesh-to-solid}
 
@@ -3875,7 +3881,7 @@ Makes a 3D device from a KiCad board, with the board and every component as a bo
 2. Click **Open Board** and choose the `.kicad_pcb` file.
 3. Save the document. It then holds everything, and can be opened on a computer without KiCad.
 
-The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import** adds only the shape of a board to the document that is open.
+The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import into This Document** adds only the shape of a board to the document that is open.
 
 SPARK3D does not follow later changes in KiCad by itself. [Update Board](#updateBoardButton) brings them in.
 
