@@ -42,6 +42,7 @@ add_library(spark3d_document STATIC
     src/length_unit.cpp
     src/wire_list.cpp
     src/mold_features.cpp
+    src/plastic_features.cpp
     src/rocket_features.cpp
     src/rocket_outside.cpp
     src/route_features.cpp
