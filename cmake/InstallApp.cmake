@@ -91,6 +91,26 @@ else()
     install(FILES "${SPARK3D_SPEECH_MODEL}" DESTINATION "${SPARK3D_APP_DIR}/speech")
 endif()
 
+# CalculiX, which calculates most studies. The app looks for it in this folder. On Linux it comes from
+# the system: the Debian package asks for it.
+if(WIN32)
+    set(_calculix "${CMAKE_SOURCE_DIR}/toolchains/calculix/2.24.0/CalculiX-2.24.0-win-x64")
+    if(EXISTS "${_calculix}/bin/ccx.exe")
+        foreach(_file IN ITEMS ccx.exe libgcc_s_seh-1.dll libgfortran-3.dll libgomp-1.dll libquadmath-0.dll
+                libwinpthread-1.dll pthreadGC2.dll)
+            install(FILES "${_calculix}/bin/${_file}" DESTINATION "toolchains/calculix")
+        endforeach()
+        foreach(_file IN ITEMS ARPACK GCC-GPL-3.0 GCC-RUNTIME GPL-2.0 LAPACK-3.12.1 LGPL-2.1 MINGW-W64
+                MINGW-W64-RUNTIME PTHREADS-WIN32-COPYING SPOOLES)
+            install(FILES "${_calculix}/doc/licenses/${_file}.txt" DESTINATION "licenses/calculix")
+        endforeach()
+        install(FILES "${_calculix}/doc/SOURCE_CODE.md" "${_calculix}/doc/THIRD_PARTY_NOTICES.md"
+            DESTINATION "licenses/calculix")
+    elseif(SPARK3D_REQUIRE_DEPS)
+        message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but CalculiX is missing. Run scripts/setup_tools.ps1 with the tool \"calculix\".")
+    endif()
+endif()
+
 # The program that writes DWG files, which the app starts from its own folder.
 set(SPARK3D_DWG_PROGRAM "")
 if(TARGET spark3d_dwg_program)

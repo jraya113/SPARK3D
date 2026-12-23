@@ -130,15 +130,12 @@ if ($Selected -contains "calculix") {
     $plat = $ccx.platforms."windows-x64"
     $ccxDir = Join-Path $InstallDir $plat.expectedSubdir
     $ccxExe = Get-ChildItem -Path $ccxDir -Recurse -Filter $plat.verifyExe -ErrorAction SilentlyContinue | Select-Object -First 1
-    $ccxOnPath = Get-Command ccx -ErrorAction SilentlyContinue
     Write-Host "==> CalculiX $($ccx.version) (ccx)" -ForegroundColor Yellow
 
     if ($ccxExe) {
         Write-Host "  [OK] Found $($ccxExe.FullName)" -ForegroundColor Green
-    } elseif ($ccxOnPath) {
-        Write-Host "  [OK] Found on PATH: $($ccxOnPath.Source)" -ForegroundColor Green
     } elseif ($VerifyOnly) {
-        Write-Host "  [MISSING] CalculiX $($ccx.version) not found in $ccxDir or PATH" -ForegroundColor Red
+        Write-Host "  [MISSING] CalculiX $($ccx.version) not found in $ccxDir" -ForegroundColor Red
         $Failures++
     } else {
         Ensure-Dir $DownloadsDir

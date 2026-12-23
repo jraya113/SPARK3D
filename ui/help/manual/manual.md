@@ -28,7 +28,7 @@ You can also use SPARK3D without installing it: unpack the whole zip file into a
 
 **On other systems:** this version is only for Windows and Linux. There is no app for Mac, iPhone or iPad, and the Android app is not part of this version.
 
-Some calculations need a free program that you install yourself: [CalculiX](#calculix) for most simulations, OpenFOAM for flows.
+[CalculiX](#calculix), which solves most simulations, comes with SPARK3D on Windows and with the `.deb` file on Ubuntu. Only the simulation of flows needs a program that you install yourself, [OpenFOAM](#newStudyButton).
 
 SPARK3D opens with the [Home page](#home). Click **Part** to start. To practice, add a block with **Box** in the **3D Model** tab.
 
@@ -65,7 +65,7 @@ These came with v0.8.0-review.9, after v0.8.0-review.8:
 - **Reuse:** more in [Parameters](#parametersButton), with **Find Sizes**, more [properties](#properties), [Forms](#formsButton), [Save Feature](#saveFeatureButton) and [Make Components](#makeComponentsButton).
 - **Assemblies:** [Assemble](#assembleButton) with two clicks, [Drive](#driveConstraint), [iMate](#imateButton), [Adapt Size](#adaptSizeButton), [Cut Parts](#cutPartsButton), [positions](#newPositionButton), [Load Parts](#loadPartsButton), [Removal Path](#removalPathButton) and [Simplify](#simplifyButton).
 - **Machine parts:** [Calculators](#calculatorsButton), [Belt or Chain](#beltButton), [Cam](#camButton), [Spline](#splineButton), [O-Ring](#oRingButton) and [Fill Holes](#fillHolesButton).
-- **Simulation:** studies of [parts that touch](#contactsButton), [Impact](#impactButton), [cooling with air](#newStudyButton), [Lighter Shapes](#lighterShapesButton) and [Compare](#compareStudiesButton). Most studies need [CalculiX](#calculix), which you install yourself.
+- **Simulation:** studies of [parts that touch](#contactsButton), [Impact](#impactButton), [cooling with air](#newStudyButton), [Lighter Shapes](#lighterShapesButton) and [Compare](#compareStudiesButton). [CalculiX](#calculix), which solves most studies, is in the Windows download again.
 - **Checks:** [Compare Versions](#compareVersionsButton), [Model Rules](#modelRulesButton), [Cost Estimate](#costButton), [Overhang Analysis](#overhangButton), [Edge Smoothness](#smoothnessButton) and [Find Similar](#findSimilarButton). [Send to 3D Printing](#sendToPrinterButton) opens your slicer.
 - **Drawings:** [files of their own](#newDrawingAction), an [Automatic](#autoDrawingButton) first drawing, [sizes of the model](#retrieveDimensionsButton) on the sheet, [Styles](#drawingStylesButton), [Layers](#drawingLayersButton), [symbols of your own](#ownSymbolButton), and [overlay](#overlayViewButton) and [draft](#draftViewButton) views.
 - **Pictures, boards and sharing:** [lamps](#renderLightingButton) in rendered pictures, moving parts in an [Animation](#animationButton), [Update Board](#updateBoardButton) for changes from KiCad, and [Share View](#pdmShareViewButton) for a link that opens in a web browser.
@@ -3577,7 +3577,7 @@ The values are also in the table of [parameters](#parametersButton), with names 
 
 ## Simulate tab {#simulate}
 
-This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer. Most studies use the free program [CalculiX](#calculix), and flows use OpenFOAM. You install both yourself.
+This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer. Most studies use the free program [CalculiX](#calculix), which comes with SPARK3D. Flows use OpenFOAM, which you install yourself.
 
 Click **Simulate** in the [Environments tab](#environments) to open it. To check a part:
 
@@ -3595,20 +3595,13 @@ Studies are saved in the document. Results are not, so click **Simulate** again 
 
 A simulation is only as good as its loads and supports. Check important parts with a second method or a test. Unless you choose otherwise in [New Study](#newStudyButton), the calculation assumes that the part bends only a little and does not yield. Stresses above the yield strength are then not exact.
 
-### Install CalculiX {#calculix}
+### CalculiX {#calculix}
 
-CalculiX is a free program that solves most studies. It is not in the download of SPARK3D, so install it once.
+CalculiX is a free program that solves most studies. SPARK3D starts it by itself, so you never open it.
 
-**On Windows:**
-
-1. Download [CalculiX 2.24 for Windows](https://raw.githubusercontent.com/calculix/CalculiX-Windows/master/releases/CalculiX-2.24.0-win-x64.zip), a zip file of about 20 MB.
-2. Open the folder that holds `SPARK3D.exe`. After a normal setup, type `%LOCALAPPDATA%\Programs\SPARK3D` into the address bar of the Windows Explorer to get there.
-3. Make a folder with the name `toolchains` in it, and unpack the whole zip file into that.
-4. Click **Simulate** again. SPARK3D finds the program by itself, and a later update of SPARK3D leaves it there.
-
-A folder elsewhere works too when it is in the `PATH` of Windows and holds `ccx.exe`.
-
-**On Ubuntu:** run `sudo apt install calculix-ccx`. On other Linux systems, install the package that has the program `ccx`.
+- **On Windows**, it is part of SPARK3D, in the folder `toolchains`. If it is missing, run the SPARK3D setup again.
+- **On Ubuntu**, the `.deb` file of SPARK3D installs it. With the `.tar.gz` file, run `sudo apt install calculix-ccx`.
+- **On other Linux systems**, install the package that has the program `ccx`.
 
 ### Set up and solve a study
 
@@ -3633,7 +3626,7 @@ A study of stress has two more choices. Both take longer:
 - **Large movements** is for thin parts that bend so far that the load acts on them in another way.
 - **The material can bend for good** follows what happens above the yield strength, and shows what stays after the load is gone.
 
-**Programs to install.** Cooling with air, impacts and [Lighter Shapes](#lighterShapesButton) need no other program. All other studies need [CalculiX](#calculix), and flows need OpenFOAM instead:
+**Programs to install.** Cooling with air, impacts and [Lighter Shapes](#lighterShapesButton) need no other program. All other studies use [CalculiX](#calculix), and flows need OpenFOAM instead. Install OpenFOAM once:
 
 - **Windows**: Download the Windows package from [openfoam.com](https://www.openfoam.com/download/install-binary-windows-mingw.php). Start it as administrator and let it install Microsoft MPI too. Keep the folder that it suggests.
 - **Linux**: Install the package `openfoam` of your distribution.
@@ -5587,7 +5580,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | “Pick a straight edge where the sheet ends” | A fold needs a straight edge between the large face of a sheet and its narrow side. An edge that already has a fold does not work |
 | “Part of the body is not a sheet of the same thickness” | Remove what is not sheet metal, such as a block or a rib, before you unfold the part |
 | “Opening a KiCad board needs KiCad 7 or newer” | Install KiCad from [kicad.org](https://www.kicad.org), then open the board again |
-| “CalculiX, which does the calculation, is not installed” | Install it as described in [Install CalculiX](#calculix) |
+| “CalculiX, which does the calculation, is not installed” | Get it as described in [CalculiX](#calculix) |
 | “OpenFOAM, which calculates flows, is not installed” | Install it as described in [New Study](#newStudyButton) |
 | Simulate says that the body is not held | Add a **Fixed** support, or other supports that stop it from moving and turning in every direction |
 | A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts** |

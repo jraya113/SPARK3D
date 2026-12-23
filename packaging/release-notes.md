@@ -13,7 +13,8 @@
 
 - The manual and the About window are in the app.
 - [CHANGELOG.md](https://github.com/jraya113/SPARK3D/blob/{COMMIT}/CHANGELOG.md) lists what changed.
-- Most simulations need CalculiX, and air and water flow needs OpenFOAM. Neither is in the download. Cooling with air and impacts work without them.
+- Most simulations use CalculiX. It is in the Windows download, and the `.deb` file installs it on Ubuntu. With the `.tar.gz` file, install the package `calculix-ccx` or the program `ccx` yourself. `SPARK3D-{TAG}-calculix-source.tar` holds the source code of the CalculiX for Windows. You don't need it to use SPARK3D.
+- Air and water flow needs OpenFOAM, which is not in the download.
 
 ## License
 
