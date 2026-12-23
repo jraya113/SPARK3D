@@ -650,6 +650,18 @@ Removes the selected curves, points or constraints from the sketch.
 
 In Desktop mode, press **Delete**.
 
+#### Insert Points {#sketch.insert_points icon=insert-points}
+
+Adds points from an Excel or CSV file, as single points, joined by lines, or as a smooth curve.
+
+Put X in the first column and Y in the second, one point in each row. The unit, such as **mm** or **in**, can stand in the first cell. Without one, the numbers are millimeters. The columns may have the headings **X** and **Y**.
+
+#### Stretch {#sketch.stretch icon=sketch-stretch}
+
+Moves what is selected, and the lines that join it to the rest get longer or shorter.
+
+Drag a box around the part that moves, or click its points. Sizes between the moved part and the rest take their new value.
+
 #### Slice Graphics {#sketch.slice icon=sketch-slice}
 
 Leaves out the part of the model that lies in front of the sketch, so that you can see into it. Press **F7**, and again to show it.
@@ -677,6 +689,12 @@ In Tablet mode, select what to measure first. To measure between two things, cli
 For a slanted line or two points, the place you click decides what is measured: above or below gives the width, beside gives the height, and elsewhere gives the straight length. Drag a size to move it.
 
 You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. A circle gets its diameter and an arc its radius. From a [centerline](#sketch.centerline), the size is the diameter of the turned part. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
+
+#### Auto Dimension {#sketch.auto_dimension icon=auto-dimension}
+
+Adds the constraints and sizes that a sketch still needs, so that nothing in it can move by accident.
+
+Select curves first to do only those. In the panel, choose whether to add dimensions, constraints, or both. **Place from the center point** also fixes where the sketch lies. The sizes take their present value. Double-click one to change it.
 
 #### Driven Dimension {#sketch.driven icon=driven-dimension}
 

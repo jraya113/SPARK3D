@@ -128,6 +128,8 @@ public:
     void SetRecoveryFolder(const QString& folder);
     /// Adds the curves of a DXF or SVG file to the open sketch, after asking how.
     bool InsertDrawing(const QString& path);
+    /// Adds the points of an Excel or CSV file to the open sketch, after asking how to join them.
+    bool InsertPoints(const QString& path);
     /// Puts a picture under the open sketch, after asking for its size.
     bool InsertPicture(const QString& path);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
@@ -679,6 +681,9 @@ private:
     void OnInsertDrawing();
     void OnSketchSlice();
     void OnInsertPicture();
+    void OnInsertPoints();
+    void OnSketchStretch();
+    void OnSketchAutoDimension();
     void OnSketchPicture(int imageId);
     void OnSketchMove(bool copyByDefault);
     void OnSketchRotate();

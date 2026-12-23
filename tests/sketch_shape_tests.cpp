@@ -488,6 +488,68 @@ TEST(SketchCurveTest, ArcsHaveARadiusAndTurnedPartsADiameter) {
     EXPECT_EQ(saved.value.constraints.back().kind, SketchConstraintKind::LineDiameter);
 }
 
+TEST(SketchCurveTest, AutoDimensionLeavesNothingFree) {
+    // A plate with a rounded corner, a slanted side, a hole and a curve, as a drawing file brings it
+    const std::vector<kernel::ProfileCurve> curves{
+        {SketchCurveKind::Line, {{5, 3}, {45, 3}}, 0.0},
+        {SketchCurveKind::Line, {{45, 3}, {45, 23}}, 0.0},
+        {SketchCurveKind::Arc, {{35, 23}, {45, 23}, {35, 33}}, 0.0},
+        {SketchCurveKind::Line, {{35, 33}, {15, 28}}, 0.0},
+        {SketchCurveKind::Line, {{15, 28}, {5, 3}}, 0.0},
+        {SketchCurveKind::Circle, {{25, 15}}, 4.0},
+        {SketchCurveKind::Spline, {{60, 0}, {65, 9}, {75, 4}}, 0.0},
+    };
+    SketchEditor editor;
+    ASSERT_EQ(editor.Insert(curves, {}), "");
+    ASSERT_GT(editor.Status().dof, 10);
+    const auto before = editor.Data();
+    int added = 0;
+    ASSERT_EQ(editor.AutoDimension({}, {}, &added), "");
+    EXPECT_EQ(editor.Status().dof, 0);
+    EXPECT_EQ(static_cast<std::size_t>(added), editor.Data().constraints.size());
+    for (const auto& point : before.points) { // Nothing moved.
+        const auto now = document::FindPoint(editor.Data(), point.id)->at;
+        EXPECT_NEAR(now.u, point.at.u, 1.0e-5);
+        EXPECT_NEAR(now.v, point.at.v, 1.0e-5);
+    }
+    const auto count = [&](SketchConstraintKind kind) {
+        return std::count_if(editor.Data().constraints.begin(), editor.Data().constraints.end(), [&](const auto& c) { return c.kind == kind; });
+    };
+    EXPECT_EQ(count(SketchConstraintKind::Tangent), 1);
+    EXPECT_EQ(count(SketchConstraintKind::Diameter), 1);
+    EXPECT_NE(editor.AutoDimension({}, {}), ""); // Nothing is missing now.
+    editor.Undo();
+    EXPECT_TRUE(editor.Data().constraints.empty());
+
+    // Without the place, the sketch can still be moved and only that.
+    ASSERT_EQ(editor.AutoDimension({}, {true, true, false}), "");
+    EXPECT_EQ(editor.Status().dof, 2);
+    editor.Undo();
+    ASSERT_EQ(editor.AutoDimension({{}, {editor.Data().curves[5].id}, {}}, {}), "");
+    EXPECT_EQ(editor.Data().constraints.size(), 3u); // The hole: its size and its place
+}
+
+TEST(SketchCurveTest, StretchingKeepsTheRestInPlace) {
+    SketchEditor editor;
+    ASSERT_EQ(editor.Insert({{SketchCurveKind::Line, {{0, 0}, {40, 0}}, 0.0},
+                             {SketchCurveKind::Line, {{40, 0}, {40, 20}}, 0.0},
+                             {SketchCurveKind::Line, {{40, 20}, {0, 20}}, 0.0},
+                             {SketchCurveKind::Line, {{0, 20}, {0, 0}}, 0.0},
+                             {SketchCurveKind::Circle, {{35, 10}}, 3.0}},
+                            {}),
+              "");
+    ASSERT_EQ(editor.AutoDimension({}, {}), "");
+    const auto curves = editor.Data().curves;
+    ASSERT_EQ(editor.Stretch({{}, {curves[1].id, curves[4].id}, {}}, {15, 0}), "");
+    const auto bottom = document::GeometryOf(editor.Data(), curves[0]).points;
+    EXPECT_NEAR(bottom[0].u, 0.0, 1.0e-6);
+    EXPECT_NEAR(bottom[1].u, 55.0, 1.0e-6);
+    EXPECT_NEAR(document::FindPoint(editor.Data(), curves[4].points[0])->at.u, 50.0, 1.0e-6);
+    EXPECT_EQ(editor.Status().dof, 0);
+    EXPECT_NE(editor.Stretch({{}, {curves[1].id}, {}}, {5, 5}), ""); // The lower side has to stay level.
+    EXPECT_NE(editor.Stretch({}, {5, 0}), "");
+}
+
 TEST(SketchCurveTest, OpenEndsAreFound) {
     SketchEditor editor;
     ASSERT_EQ(editor.Insert({{SketchCurveKind::Line, {{0, 0}, {20, 0}}, 0.0},
