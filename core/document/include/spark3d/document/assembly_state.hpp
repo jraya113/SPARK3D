@@ -4,7 +4,9 @@
 #include "spark3d/document/document_types.hpp"
 
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace spark3d::document {
@@ -39,7 +41,13 @@ public:
 
     /// Brings the point as near to `target` as the constraints let it. Returns every component that
     /// is not where it was when the drag began.
+    /// Parts of a contact set stop when they touch.
     virtual std::vector<ComponentPlace> To(const kernel::Vec3& target) = 0;
+
+    /// The bodies of two parts, one of which stopped the other one in the last step.
+    [[nodiscard]] virtual std::optional<std::pair<std::string, std::string>> StoppedBy() const = 0;
+    /// Parts of a contact set that ran into each other before the drag began. They do not stop each other.
+    [[nodiscard]] virtual std::vector<std::pair<std::string, std::string>> OverlappedBefore() const = 0;
 };
 
 } // namespace spark3d::document

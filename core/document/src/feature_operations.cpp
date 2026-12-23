@@ -1,4 +1,6 @@
 #include "feature_operations.hpp"
+
+#include "joint_origin.hpp"
 #include "feature_support.hpp"
 #include "frame_features.hpp"
 #include "generated_features.hpp"
@@ -1288,6 +1290,20 @@ Outcome WorkFeature(const kernel::Result<T>& resolved) {
     return resolved ? Outcome::Success({}) : Fail(resolved.error);
 }
 
+Outcome PlaceForJoints(const FeatureNode& f, const FeatureContext& context) {
+    const auto body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail("Body not found: '" + f.targetBodyId + "'");
+    }
+    const auto frame = FrameOf(f, [&](const std::string& id) { return FindItem(body, id); });
+    if (!frame) {
+        return Fail(frame.error);
+    }
+    FeatureOutcome out;
+    out.plane = frame.value;
+    return Outcome::Success(std::move(out));
+}
+
 } // namespace
 
 Plane3 PlaneOfFace(const kernel::FaceInfo& face) {
@@ -1386,6 +1402,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Component: return Place(f, context);
     case FeatureType::Derive: return Derive(f);
     case FeatureType::DerivedParameters: return CheckDerivedParameters(f);
+    case FeatureType::JointOrigin: return PlaceForJoints(f, context);
     case FeatureType::Freeform: return MakeForm(f);
     case FeatureType::GearPair:
     case FeatureType::Shaft:

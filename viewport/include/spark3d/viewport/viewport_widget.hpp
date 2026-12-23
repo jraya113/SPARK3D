@@ -51,6 +51,8 @@ public:
 
     /// See ModelScene::SetSurroundings.
     void SetSurroundings(const std::vector<kernel::Shape>& shapes);
+    /// See ModelScene::SetFrames.
+    void SetFrames(const std::vector<kernel::Plane3>& frames);
     /// See ModelScene::SetBodyShifts.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);
     void SetExplodedView(const std::vector<BodyShift>& shifts);

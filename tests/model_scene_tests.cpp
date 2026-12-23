@@ -124,6 +124,22 @@ TEST_F(ModelSceneTest, SurroundingsAreDrawnButNotPicked) {
     EXPECT_EQ(count(), before);
 }
 
+TEST_F(ModelSceneTest, FramesAreDrawnAsThreeAxes) {
+    scene_.Sync(CaptureBodies(session_));
+    const int before = renderer_->GetViewProps()->GetNumberOfItems();
+    scene_.SetFrames({kernel::Plane3{{1, 2, 3}, {0, 0, 1}, {1, 0, 0}}, kernel::Plane3{}});
+    EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before + 1);
+    auto* axes = vtkActor::SafeDownCast(renderer_->GetViewProps()->GetItemAsObject(before));
+    ASSERT_NE(axes, nullptr);
+    EXPECT_FALSE(axes->GetPickable());
+    EXPECT_NEAR(axes->GetBounds()[0], 0.0, 1e-6);
+    EXPECT_GT(axes->GetBounds()[5], 3.0 + 1.0);
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before + 1);
+    scene_.SetFrames({});
+    EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before);
+}
+
 TEST_F(ModelSceneTest, EditRebuildsOnlyTheChangedBody) {
     AddBox("body_2", 200.0, 50.0);
     scene_.Sync(CaptureBodies(session_));

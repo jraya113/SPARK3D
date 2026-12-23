@@ -85,6 +85,9 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
             }
             part.sketches.push_back({f.id, f.name, f.plane, std::make_shared<const SketchData>(std::move(sketch))});
         }
+        if (f.type == FeatureType::JointOrigin && IsActive(f)) {
+            part.jointOrigins.push_back({f.id, f.name, f.plane});
+        }
         if (IsDerived(f) && f.component) {
             part.sources.push_back(f.component);
         }

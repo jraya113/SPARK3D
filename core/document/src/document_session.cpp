@@ -35,6 +35,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <tuple>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -712,8 +713,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
 
         if (f.type == FeatureType::Constraint) {
             // The parts are where it wants them already. A link has joints in place of bodies.
-            for (const auto& id : {f.toolBodyId, f.targetBodyId}) {
-                if (!IsLinkOfJoints(f) && !findTargetBody(id)) {
+            const std::vector<std::string> held = IsLinkOfJoints(f) ? std::vector<std::string>()
+                                                  : IsSetOfParts(f) ? f.toolBodyIds
+                                                                    : std::vector{f.toolBodyId, f.targetBodyId};
+            for (const auto& id : held) {
+                if (!findTargetBody(id)) {
                     return CommandResult::Failure(f.name, "Body not found: '" + id + "'");
                 }
             }
@@ -1128,6 +1132,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (IsLinkOfJoints(f) && IsActive(f) && !f.parameters.contains(param::kAngleDeg) && !constraintErrors.contains(f.id)) {
                 f.parameters[param::kAngleDeg] = model.PhaseOf(f.id).value_or(0.0);
             }
+            if (const auto frames = model.NewFrames().find(f.id); frames != model.NewFrames().end() && !constraintErrors.contains(f.id)) {
+                f.frames = frames->second;
+            }
         }
         const auto moved = model.Moved();
         for (const auto& part : moved) {
@@ -1309,6 +1316,14 @@ struct DocumentSession::Impl : DocumentSnapshot {
         f = Prepared(std::move(f));
         f.rolledBack = current.rolledBack;
         f.error = current.error;
+        const auto joins = [](const FeatureNode& node) {
+            const auto asBuilt = node.parameters.find(param::kAsBuilt);
+            return std::make_tuple(node.toolBodyId, node.toolFaceId, node.targetBodyId, node.toolBodyIds,
+                                   asBuilt != node.parameters.end() && asBuilt->second != 0.0);
+        };
+        if (joins(f) != joins(current)) {
+            f.frames.clear(); // It takes the parts as they are now.
+        }
         return f;
     }
 
@@ -2352,6 +2367,9 @@ kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode
             return Out::Failure(result.error);
         }
         FeaturePreview preview;
+        if (probe.type == FeatureType::JointOrigin) {
+            preview.jointOrigin = probe.plane;
+        }
         for (const auto& body : bodies) {
             const BodyRecord* before = impl_->FindBody(body.id);
             if (!before || before->shape.Impl() != body.shape.Impl()) {

@@ -116,6 +116,9 @@ enum class FeatureType {
     RocketLoad, // A parachute or another weight inside. It makes no body
     Derive,     // A body of another file. It follows that file
     DerivedParameters, // Parameters of another file. They follow that file
+    /// A place for joints on a body: on a face or an edge, or halfway to a second one on the same
+    /// body, and moved and turned from there. The document keeps `plane` there.
+    JointOrigin,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -200,6 +203,10 @@ struct FeatureNode {
     std::string sourceId{};
     /// Of DerivedParameters: the names in this document, with the names in the file.
     std::map<std::string, std::string> derivedParameters{};
+    /// How the parts of a rigid group or an as-built joint were placed when it was made. For a group,
+    /// where the others are, seen from the first one. For a joint, where it is on the target body.
+    /// The document fills this in when it is empty.
+    std::vector<kernel::Plane3> frames{};
 };
 
 /// True for a feature that takes its contents from another file and follows it.
@@ -261,6 +268,7 @@ struct FeaturePreview {
     };
     std::vector<Body> bodies; // New and changed ones
     std::vector<std::string> removedBodyIds;
+    std::optional<kernel::Plane3> jointOrigin{}; // Where a new one would lie
 };
 
 /// What a command does when a later feature can no longer be rebuilt.

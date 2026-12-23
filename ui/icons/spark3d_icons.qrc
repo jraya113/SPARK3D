@@ -133,6 +133,11 @@
         <file>svg/horizontal.svg</file>
         <file>svg/import.svg</file>
         <file>svg/import-model.svg</file>
+        <file>svg/as-built-joint.svg</file>
+        <file>svg/rigid-group.svg</file>
+        <file>svg/contact-set.svg</file>
+        <file>svg/joint-origin.svg</file>
+        <file>svg/copy-with-joints.svg</file>
         <file>svg/create-part.svg</file>
         <file>svg/edit-in-place.svg</file>
         <file>svg/make-part.svg</file>

@@ -412,7 +412,17 @@ private:
     void OnMotion();
     [[nodiscard]] bool HasComponents() const;
     /// Asks for a constraint or a joint between placed parts.
-    void HoldParts(document::ConstraintKind kind);
+    /// `asBuilt` joins the parts where they are.
+    void HoldParts(document::ConstraintKind kind, bool asBuilt = false);
+    void OnAsBuiltJoint();
+    void OnRigidGroup();
+    void OnContactSet();
+    void OnJointOrigin();
+    void OnCopyWithJoints();
+    /// Draws the joint origins of the document and of its parts.
+    void ShowJointOrigins();
+    /// What a part is called in the browser.
+    [[nodiscard]] QString NameOfPart(const std::string& bodyId) const;
     void StartBodyDrag(const std::string& bodyId, const kernel::Vec3& grabbed);
     void DragBodyTo(const kernel::Vec3& target);
     void FinishBodyDrag();
@@ -771,6 +781,8 @@ private:
     std::string lastStandardPart_; // The key of the one that was placed last
     std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
     std::vector<document::ComponentPlace> dragged_;
+    QString stoppedAt_; // What the status bar says about a part that touches another one
+    bool showsJointOrigins_ = false;
     /// The exploded view. A document keeps it, but opens with its parts together.
     struct ExplodedView {
         bool on = false;

@@ -67,7 +67,12 @@ bool FeatureForm::Build() {
     case Type::Gusset: Gusset(); return true;
     case Type::Pipe: Pipe(); return true;
     case Type::Harness: Harness(); return true;
-    case Type::Constraint: assembly::IsMotion(static_cast<document::ConstraintKind>(Whole(param::kKind, 0))) ? Motion() : Hold(); return true;
+    case Type::Constraint: {
+        const auto kind = static_cast<document::ConstraintKind>(Whole(param::kKind, 0));
+        assembly::IsSet(kind) ? PartSet() : assembly::IsMotion(kind) ? Motion() : Hold();
+        return true;
+    }
+    case Type::JointOrigin: JointOrigin(); return true;
     case Type::Freeform: start_.cage ? EditForm() : NewForm(); return true;
     case Type::MoldSplit: MoldSplit(); return true;
     case Type::SheetMetalUnfold: SheetUnfold(); return true;

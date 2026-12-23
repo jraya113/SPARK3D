@@ -1,19 +1,20 @@
 #include "assembly_model.hpp"
 
-#include "spark3d/assembly/datum.hpp"
+#include "joint_origin.hpp"
+#include "spark3d/assembly/contact.hpp"
 #include "spark3d/assembly/outline.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 
 #include <algorithm>
-#include <charconv>
+#include <cmath>
+#include <iterator>
+#include <set>
 #include <utility>
 
 namespace spark3d::document {
 
 namespace {
-
-using DatumResult = kernel::Result<assembly::Datum>;
 
 double Get(const FeatureNode& f, const char* name, double fallback = 0.0) {
     const auto it = f.parameters.find(name);
@@ -24,54 +25,37 @@ bool IsUsable(const FeatureNode& f) { return !f.suppressed && !f.rolledBack; }
 
 bool IsComponent(const FeatureNode& f) { return f.type == FeatureType::Component && IsUsable(f); }
 
-bool IsEdge(std::string_view itemId) { return itemId.find("/edge/") != std::string_view::npos; }
-
-/// A face or an edge, by its number in a shape.
-struct Item {
-    const kernel::Shape* shape = nullptr;
-    bool isEdge = false;
-    int index = -1;
-};
-
-/// The face or edge in the coordinates of the part, which stay the same wherever it is placed.
-kernel::Result<Item> Find(const ComponentPart& part, const std::string& bodyId, const std::string& itemId) {
-    using Out = kernel::Result<Item>;
-    if (part.shape.IsNull()) {
-        return Out::Failure(part.error);
-    }
-    const bool edge = IsEdge(itemId);
-    const std::string prefix = bodyId + (edge ? "/edge/" : "/face/");
-    const std::string own = itemId.starts_with(prefix) ? itemId.substr(prefix.size()) : std::string();
-    const auto& ids = edge ? part.edgeIds : part.faceIds;
-    int index = -1;
-    if (ids.empty()) {
-        const auto [end, failed] = std::from_chars(own.data(), own.data() + own.size(), index);
-        if (failed != std::errc{} || end != own.data() + own.size()) {
-            index = -1;
-        }
-    } else if (const auto found = std::find(ids.begin(), ids.end(), own); found != ids.end()) {
-        index = static_cast<int>(found - ids.begin());
-    }
-    if (index < 0) {
-        return Out::Failure(std::string(edge ? "The edge" : "The face") + " is not in the part '" + part.name +
-                                    "' any more");
-    }
-    return Out::Success({&part.shape, edge, index});
-}
-
-Item Find(const BodyView& body, const std::string& itemId) {
-    const auto find = [&](const auto& refs) {
-        const auto found = std::find_if(refs.begin(), refs.end(), [&](const auto& ref) { return ref.id == itemId; });
-        return found == refs.end() ? -1 : found->currentIndex;
-    };
-    return IsEdge(itemId) ? Item{body.shape, true, find(*body.edges)} : Item{body.shape, false, find(*body.faces)};
-}
-
 std::optional<assembly::Range> RangeOf(const FeatureNode& f, const char* limited, const char* min, const char* max) {
     if (Get(f, limited) == 0.0) {
         return std::nullopt;
     }
     return assembly::Range{Get(f, min), Get(f, max)};
+}
+
+/// The joint origin with this ID, of the assembly or of the part itself. Nothing for a face or an edge.
+std::optional<kernel::Result<kernel::Plane3>> OriginAt(
+    const std::vector<FeatureNode>& features, const ComponentPart* part, const std::string& bodyId, const std::string& itemId,
+    const std::function<kernel::Result<ShapeItem>(const std::string&)>& find) {
+    using Out = kernel::Result<kernel::Plane3>;
+    if (const std::string own = JointOriginId(bodyId, {}, true); itemId.starts_with(own)) {
+        if (part) {
+            for (const auto& origin : part->jointOrigins) {
+                if (own + origin.id == itemId) {
+                    return Out::Success(origin.frame);
+                }
+            }
+        }
+        return Out::Failure("The joint origin is not in the part any more");
+    }
+    if (itemId.find("/face/") != std::string::npos || itemId.find("/edge/") != std::string::npos) {
+        return std::nullopt;
+    }
+    for (const auto& f : features) {
+        if (f.type == FeatureType::JointOrigin && itemId == JointOriginId(bodyId, f.id)) {
+            return IsUsable(f) ? FrameOf(f, find) : Out::Failure("The joint origin '" + f.name + "' is switched off");
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace
@@ -81,7 +65,7 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
     std::vector<assembly::RigidPart> rigid;
     for (const auto& f : features) {
         if (IsComponent(f)) {
-            parts_.push_back({f.id, f.outputBodyId, f.plane, f.component});
+            parts_.push_back({f.id, f.outputBodyId, f.plane, f.component, f.component ? f.component->shape : kernel::Shape{}});
             rigid.push_back({f.plane, Get(f, param::kGrounded) != 0.0,
                              f.component ? f.component->bounds : kernel::BoundingBox{}});
         }
@@ -90,7 +74,8 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
         const auto found =
             std::find_if(parts_.begin(), parts_.end(), [&](const Part& p) { return p.bodyId == bodyId; });
         if (found == parts_.end()) {
-            parts_.push_back({{}, bodyId, {}, nullptr});
+            const BodyView body = findBody(bodyId);
+            parts_.push_back({{}, bodyId, {}, nullptr, body.shape ? *body.shape : kernel::Shape{}});
             rigid.push_back({{}, true, {}});
             return parts_.size() - 1;
         }
@@ -108,6 +93,57 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
             links.push_back(&f); // They need the numbers of the joints.
             continue;
         }
+        if (kind < 0 || kind > static_cast<int>(ConstraintKind::ContactSet)) {
+            constraints_.push_back({f.id, false, "This version of SPARK3D does not know this type of constraint", std::nullopt});
+            continue;
+        }
+        if (assembly::IsSet(known)) {
+            std::vector<std::size_t> members;
+            std::string error;
+            for (const auto& bodyId : f.toolBodyIds) {
+                if (ComponentOfBody(features, bodyId).pattern) {
+                    error = "One of the parts is a copy in a pattern. Use the original part instead";
+                    break;
+                }
+                members.push_back(partOf(bodyId));
+                if (!parts_[members.back()].source && !findBody(bodyId).shape) {
+                    error = "Body not found: '" + bodyId + "'";
+                    break;
+                }
+            }
+            if (error.empty() && members.size() < 2) {
+                error = "Select at least 2 parts";
+            }
+            if (!error.empty() || known == ConstraintKind::ContactSet) {
+                constraints_.push_back({f.id, false, error, std::nullopt});
+                if (error.empty()) {
+                    contactSets_.push_back(members);
+                }
+                continue;
+            }
+            // Every other part is held to the first one, where it was when the group was made.
+            const auto& base = parts_[members.front()];
+            std::vector<kernel::Plane3> frames = f.frames;
+            if (frames.size() + 1 != members.size()) {
+                frames.clear();
+                for (std::size_t i = 1; i < members.size(); ++i) {
+                    frames.push_back(InPlace(base.start, parts_[members[i]].start));
+                }
+                newFrames_[f.id] = frames;
+            }
+            for (std::size_t i = 1; i < members.size(); ++i) {
+                assembly::PartConstraint held;
+                held.kind = ConstraintKind::Rigid;
+                held.a = static_cast<int>(members.front());
+                held.b = static_cast<int>(members[i]);
+                held.first = DatumAt(frames[i - 1]);
+                held.second = DatumAt({{}, {0.0, 0.0, -1.0}, {1.0, 0.0, 0.0}});
+                constraints_.push_back({f.id, false, {}, used.size()});
+                used.push_back(held);
+            }
+            continue;
+        }
+        const bool asBuilt = Get(f, param::kAsBuilt) != 0.0 && assembly::IsJoint(known);
         const bool guides = known == ConstraintKind::Cam || known == ConstraintKind::Slot;
         Constraint out{f.id, false, {}, std::nullopt};
         assembly::PartConstraint c;
@@ -124,7 +160,18 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
                 out.error = "Body not found: '" + bodyId + "'";
                 return;
             }
-            const auto item = source ? Find(*source, bodyId, itemId) : kernel::Result<Item>::Success(Find(body, itemId));
+            const auto find = [&](const std::string& id) { return source ? FindItem(*source, bodyId, id) : FindItem(body, id); };
+            if (const auto origin = OriginAt(features, parts_[index].source.get(), bodyId, itemId, find)) {
+                if (isFirst && guides) {
+                    out.error = "A cam or a slot needs a face or an edge";
+                } else if (*origin) {
+                    datum = DatumAt(origin->value);
+                } else {
+                    out.error = origin->error;
+                }
+                return;
+            }
+            const auto item = find(itemId);
             if (!item) {
                 out.error = item.error;
                 return;
@@ -137,7 +184,7 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
                 out.error = outline.error;
                 return;
             }
-            const auto found = isEdge ? assembly::DatumOfEdge(*shape, number) : assembly::DatumOfFace(*shape, number);
+            const auto found = DatumOf(item);
             if (found) {
                 datum = found.value;
             } else {
@@ -145,11 +192,34 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
             }
         };
         side(f.toolBodyId, f.toolFaceId, c.a, c.first, true);
-        if (out.error.empty()) {
+        if (out.error.empty() && asBuilt) {
+            if (ComponentOfBody(features, f.targetBodyId).pattern) {
+                out.error = "This part is a copy in a pattern. Use the original part instead";
+            }
+            c.b = static_cast<int>(partOf(f.targetBodyId));
+            const bool ball = c.first.form == assembly::Datum::Form::Point;
+            if (!ball) {
+                c.first.form = assembly::Datum::Form::Circle;
+            }
+            if (f.frames.size() == 1) {
+                c.second = DatumAt(f.frames.front());
+            } else {
+                // The second part is right where it is now. The two sides of a joint look at each other.
+                const auto& d = c.first;
+                const auto here = FromPlace(parts_[static_cast<std::size_t>(c.a)].start,
+                                            {d.point, {-d.direction.x, -d.direction.y, -d.direction.z}, d.xDir});
+                const auto there = InPlace(parts_[static_cast<std::size_t>(c.b)].start, here);
+                c.second = DatumAt(there);
+                newFrames_[f.id] = {there};
+            }
+            if (ball) {
+                c.second.form = assembly::Datum::Form::Point;
+            }
+        } else if (out.error.empty()) {
             side(f.targetBodyId, f.targetFaceId, c.b, c.second, false);
         }
-        if (kind < 0 || kind > static_cast<int>(ConstraintKind::Slot)) {
-            out.error = "This version of SPARK3D does not know this type of constraint";
+        if (out.error.empty() && c.a == c.b) {
+            out.error = "Select two different parts";
         }
         if (out.error.empty()) {
             c.kind = known;
@@ -157,6 +227,11 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
             c.angleDeg = Get(f, param::kAngleDeg);
             c.flipped = Get(f, param::kFlipped) != 0.0;
             c.driven = Get(f, param::kDriven) != 0.0;
+            if (asBuilt) { // What the joint does not leave free is already where it belongs.
+                c.offset = assembly::CanSlide(known) ? c.offset : 0.0;
+                c.angleDeg = assembly::CanTurn(known) ? c.angleDeg : 0.0;
+                c.flipped = false;
+            }
             c.slideLimits = RangeOf(f, param::kSlideLimited, param::kSlideMin, param::kSlideMax);
             c.turnLimits = RangeOf(f, param::kTurnLimited, param::kTurnMin, param::kTurnMax);
             out.isJoint = assembly::IsJoint(c.kind);
@@ -205,7 +280,9 @@ bool AssemblyModel::NeedsBodies(const std::vector<FeatureNode>& features) {
     };
     return std::any_of(features.begin(), features.end(), [&](const auto& f) {
         return f.type == FeatureType::Constraint && IsUsable(f) &&
-               !IsLinkOfJoints(f) && (modeled(f.toolBodyId) || modeled(f.targetBodyId));
+               !IsLinkOfJoints(f) &&
+               (IsSetOfParts(f) ? std::any_of(f.toolBodyIds.begin(), f.toolBodyIds.end(), modeled)
+                                : modeled(f.toolBodyId) || modeled(f.targetBodyId));
     });
 }
 
@@ -234,7 +311,7 @@ std::map<std::string, std::string> AssemblyModel::Errors() const {
     for (const auto& c : constraints_) {
         const auto& error = c.index ? solver_->ErrorOf(*c.index) : c.error;
         if (!error.empty()) {
-            out[c.featureId] = error;
+            out.try_emplace(c.featureId, error);
         }
     }
     return out;
@@ -279,17 +356,127 @@ AssemblyState AssemblyModel::State() const {
 class AssemblyModel::Pull final : public ComponentDrag {
 public:
     Pull(std::shared_ptr<AssemblyModel> model, int part, const kernel::Vec3& pointOnPart)
-        : model_(std::move(model)), part_(part), point_(pointOnPart) {}
+        : model_(std::move(model)), part_(part), point_(pointOnPart) {
+        std::map<std::size_t, std::shared_ptr<const assembly::ContactSurface>> surfaces;
+        const auto surfaceOf = [&](std::size_t index) {
+            const auto [found, isNew] = surfaces.try_emplace(index);
+            if (isNew) {
+                found->second = assembly::ContactSurface::Make(model_->parts_[index].shape).value;
+            }
+            return found->second;
+        };
+        std::set<std::pair<std::size_t, std::size_t>> seen;
+        for (const auto& set : model_->contactSets_) {
+            for (auto a = set.begin(); a != set.end(); ++a) {
+                for (auto b = std::next(a); b != set.end(); ++b) {
+                    const auto pair = std::minmax(*a, *b);
+                    if (*a == *b || !seen.insert(pair).second || (Now(*a).fixed && Now(*b).fixed)) {
+                        continue;
+                    }
+                    const Contact contact{pair.first, pair.second, surfaceOf(pair.first), surfaceOf(pair.second)};
+                    if (!contact.a || !contact.b) {
+                        continue;
+                    }
+                    if (Overlap(contact)) {
+                        overlapped_.push_back(BodiesOf(contact));
+                    } else {
+                        contacts_.push_back(contact);
+                        step_ = std::min({step_, 0.4 * contact.a->Thickness(), 0.4 * contact.b->Thickness()});
+                    }
+                }
+            }
+        }
+    }
 
     std::vector<ComponentPlace> To(const kernel::Vec3& target) override {
-        model_->solver_->Drag(part_, point_, target);
+        stoppedBy_.reset();
+        if (contacts_.empty()) {
+            model_->solver_->Drag(part_, point_, target);
+        } else if (const auto hit = MoveTo(target)) {
+            // The rest of the way along the face that was hit
+            const auto at = Point();
+            const auto& n = *hit;
+            const double into = (target.x - at.x) * n.x + (target.y - at.y) * n.y + (target.z - at.z) * n.z;
+            static_cast<void>(MoveTo({target.x - into * n.x, target.y - into * n.y, target.z - into * n.z}));
+        }
         return model_->Moved();
     }
 
+    [[nodiscard]] std::optional<std::pair<std::string, std::string>> StoppedBy() const override { return stoppedBy_; }
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> OverlappedBefore() const override { return overlapped_; }
+
 private:
+    struct Contact {
+        std::size_t first = 0;
+        std::size_t second = 0;
+        std::shared_ptr<const assembly::ContactSurface> a;
+        std::shared_ptr<const assembly::ContactSurface> b;
+    };
+
+    [[nodiscard]] const assembly::RigidPart& Now(std::size_t part) const { return model_->solver_->Parts()[part]; }
+    [[nodiscard]] kernel::Vec3 Point() const {
+        return FromPlace(Now(static_cast<std::size_t>(part_)).place, {point_, {0, 0, 1}, {1, 0, 0}}).origin;
+    }
+    [[nodiscard]] std::optional<kernel::Vec3> Overlap(const Contact& c) const {
+        return assembly::FindOverlap(*c.a, Now(c.first).place, *c.b, Now(c.second).place);
+    }
+    [[nodiscard]] std::pair<std::string, std::string> BodiesOf(const Contact& c) const {
+        return {model_->parts_[c.first].bodyId, model_->parts_[c.second].bodyId};
+    }
+
+    /// Goes there in steps that no part can jump over, and stops at the first contact. Returns the
+    /// normal of the face that was hit.
+    std::optional<kernel::Vec3> MoveTo(const kernel::Vec3& target) {
+        auto& solver = *model_->solver_;
+        const auto from = Point();
+        const auto at = [&](double part) {
+            return kernel::Vec3{from.x + (target.x - from.x) * part, from.y + (target.y - from.y) * part,
+                                from.z + (target.z - from.z) * part};
+        };
+        const double length = std::hypot(target.x - from.x, target.y - from.y, target.z - from.z);
+        const int steps = static_cast<int>(std::clamp(std::ceil(length / std::max(step_, 0.05)), 1.0, 60.0));
+        std::optional<kernel::Vec3> hit;
+        const auto isFree = [&](double part) {
+            solver.Drag(part_, point_, at(part));
+            for (const auto& contact : contacts_) {
+                if (const auto normal = Overlap(contact)) {
+                    hit = normal;
+                    stoppedBy_ = BodiesOf(contact);
+                    return false;
+                }
+            }
+            return true;
+        };
+        for (int i = 1; i <= steps; ++i) {
+            auto last = solver.Parts();
+            double low = static_cast<double>(i - 1) / steps;
+            double high = static_cast<double>(i) / steps;
+            if (isFree(high)) {
+                continue;
+            }
+            for (int half = 0; half < 10; ++half) {
+                solver.SetParts(last);
+                const double middle = 0.5 * (low + high);
+                if (isFree(middle)) {
+                    last = solver.Parts();
+                    low = middle;
+                } else {
+                    high = middle;
+                }
+            }
+            solver.SetParts(std::move(last));
+            return hit;
+        }
+        return std::nullopt;
+    }
+
     std::shared_ptr<AssemblyModel> model_;
     int part_;
     kernel::Vec3 point_;
+    std::vector<Contact> contacts_;
+    double step_ = 1.0e6; // In mm
+    std::optional<std::pair<std::string, std::string>> stoppedBy_;
+    std::vector<std::pair<std::string, std::string>> overlapped_;
 };
 
 std::shared_ptr<ComponentDrag> AssemblyModel::Drag(std::shared_ptr<AssemblyModel> model, std::string_view bodyId,

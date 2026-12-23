@@ -158,6 +158,10 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Constraint: {
         const auto kind = feature.parameters.find(document::param::kKind);
         const int value = kind == feature.parameters.end() ? 0 : static_cast<int>(kind->second);
+        if (document::IsSetOfParts(feature)) {
+            return static_cast<document::ConstraintKind>(value) == document::ConstraintKind::RigidGroup ? QStringLiteral("rigid-group")
+                                                                                                        : QStringLiteral("contact-set");
+        }
         if (assembly::IsMotion(static_cast<document::ConstraintKind>(value))) {
             return QStringLiteral("motion");
         }
@@ -174,6 +178,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::RocketLoad: return QStringLiteral("parachute");
     case FeatureType::Derive:
     case FeatureType::DerivedParameters: return QStringLiteral("derive");
+    case FeatureType::JointOrigin: return QStringLiteral("joint-origin");
     case FeatureType::Component:
         if (const auto item = generators::ReadLibraryKey(feature.componentFile)) {
             const auto* family = generators::FindLibraryFamily(item->family);
@@ -296,6 +301,7 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 void DesktopWorkspace::RefreshFromDocument() {
     FollowConfiguration();
     ShowSurroundings();
+    ShowJointOrigins();
     UpdateDocumentTitle();
     RefreshDrawing();
     RefreshRender();

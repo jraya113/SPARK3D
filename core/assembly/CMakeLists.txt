@@ -5,6 +5,7 @@ set(SPARK3D_ASM_OCCT_LIBS
     TKGeomBase
     TKBRep
     TKTopAlgo
+    TKMesh
     TKCAF
     TKLCAF
     TKCDF
@@ -14,6 +15,7 @@ set(SPARK3D_ASM_OCCT_LIBS
 add_library(spark3d_assembly STATIC
     src/assembly_engine.cpp
     src/constraint_solver.cpp
+    src/contact.cpp
     src/datum.cpp
     src/link_motion.hpp
     src/outline.cpp

@@ -181,6 +181,11 @@ void ViewportWidget::ShowPreview(const document::FeaturePreview& preview) {
     emit PreviewShown(preview);
 }
 
+void ViewportWidget::SetFrames(const std::vector<kernel::Plane3>& frames) {
+    impl_->scene->SetFrames(frames);
+    RefreshView();
+}
+
 void ViewportWidget::SetSurroundings(const std::vector<kernel::Shape>& shapes) {
     impl_->scene->SetSurroundings(shapes);
     RefreshView();

@@ -328,8 +328,107 @@ TEST_F(DesktopComponentTest, TheMouseDragsPartsWithinTheirJoints) {
     EXPECT_EQ(view->CaptureCameraState().position, camera.position); // The view stays.
     Run("edit.undo"); // The whole drag is one step.
     EXPECT_NEAR(session.ListBodies()[1].bounds.min.y, before.y, 1e-9);
+
+    FeatureNode contact;
+    contact.type = FeatureType::Constraint;
+    contact.toolBodyIds = {"body_1", "body_2"};
+    contact.parameters = {{"kind", static_cast<double>(spark3d::document::ConstraintKind::ContactSet)}};
+    ASSERT_TRUE(session.AddFeature(contact).ok);
+    workspace.RefreshFromDocument();
+    drag("body_2", {-600, 0});
+    EXPECT_NEAR(session.ListBodies()[1].bounds.min.x, 40.0, 0.06) << status;
     workspace.AttachViewport(nullptr);
     delete view;
+}
+
+TEST_F(DesktopComponentTest, PartsAreJoinedWhereTheyAre) {
+    Click(QStringLiteral("rigidGroupButton"));
+    EXPECT_NE(Error().find("Place at least 2"), std::string::npos) << Error();
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 60}, {"z", 7}});
+    Place(block, {{"y", 90}});
+    const auto pick = [this](QDialog& panel, const char* field, const std::string& item) {
+        panel.findChild<QToolButton*>(QString::fromLatin1(field))->click();
+        Select(item);
+    };
+    ClickAndUse(QStringLiteral("asBuiltJointButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QWidget*>(QStringLiteral("firstOrigin")), nullptr);
+        pick(panel, "first", Face("body_1", up));
+        pick(panel, "second", "body_2");
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("offset"))->isHidden());
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("flipped"))->isHidden());
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Constraint, 4);
+    EXPECT_EQ(session.ListFeatures().back().name, "Rotational Joint1");
+    EXPECT_NEAR(session.ListBodies()[1].bounds.min.x, 60.0, 1e-6);
+    EXPECT_NEAR(session.ListBodies()[1].bounds.min.z, 7.0, 1e-6);
+    EXPECT_TRUE(Row("block:2")->toolTip(0).contains(QStringLiteral("1 of 6"))) << Row("block:2")->toolTip(0).toStdString();
+
+    Select("body_2");
+    Select("body_3", true);
+    ClickAndAccept(QStringLiteral("rigidGroupButton"));
+    ExpectAdded(FeatureType::Constraint, 5);
+    EXPECT_EQ(session.ListFeatures().back().name, "Rigid Group1");
+    EXPECT_EQ(session.ListFeatures().back().toolBodyIds.size(), 2u);
+    ClickAndAccept(QStringLiteral("contactSetButton"));
+    EXPECT_EQ(session.ListFeatures().back().name, "Contact Set1") << Error();
+}
+
+TEST_F(DesktopComponentTest, AJointHoldsOnToAJointOrigin) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"y", 100}});
+    const auto pick = [this](QDialog& panel, const char* field, const std::string& item) {
+        panel.findChild<QToolButton*>(QString::fromLatin1(field))->click();
+        Select(item);
+    };
+    ClickAndUse(QStringLiteral("jointOriginButton"), [&](QDialog& panel) {
+        pick(panel, "place", Face("body_1", up));
+        Accept(panel, {{"z", 15}});
+    });
+    ExpectAdded(FeatureType::JointOrigin, 3);
+    EXPECT_NEAR(session.ListFeatures().back().plane.origin.z, 25.0, 1e-6);
+    ClickAndUse(QStringLiteral("jointButton"), [&](QDialog& panel) {
+        auto* origin = panel.findChild<QComboBox*>(QStringLiteral("firstOrigin"));
+        ASSERT_NE(origin, nullptr);
+        EXPECT_EQ(origin->itemText(1).toStdString(), "Joint Origin1 on block:1");
+        origin->setCurrentIndex(1);
+        pick(panel, "second", Face("body_2", {0, 0, -1}));
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Constraint, 4);
+    EXPECT_NEAR(session.ListBodies()[1].bounds.min.z, 25.0, 1e-5);
+}
+
+TEST_F(DesktopComponentTest, PartsAreCopiedWithTheirConstraints) {
+    Click(QStringLiteral("copyWithJointsButton"));
+    EXPECT_NE(Error().find("Select the parts"), std::string::npos) << Error();
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"y", 100}});
+    const auto pick = [this](QDialog& panel, const QString& field, const std::string& item) {
+        panel.findChild<QToolButton*>(field)->click();
+        Select(item);
+    };
+    ClickAndUse(QStringLiteral("constrainButton"), [&](QDialog& panel) {
+        pick(panel, QStringLiteral("first"), Face("body_1", up));
+        pick(panel, QStringLiteral("second"), Face("body_2", {0, 0, -1}));
+        Accept(panel);
+    });
+    const auto mate = QString::fromStdString(session.ListFeatures().back().id);
+    Select("body_2");
+    ClickAndUse(QStringLiteral("copyWithJointsButton"), [&](QDialog& panel) {
+        pick(panel, mate, Face("body_1", {0, 0, -1}));
+        Accept(panel, {{"x", 5}});
+    });
+    ASSERT_EQ(session.ListFeatures().size(), 5u) << Error();
+    EXPECT_EQ(session.ListFeatures()[3].name, "block:3");
+    EXPECT_EQ(session.ListFeatures()[4].name, "Mate2");
+    EXPECT_NEAR(session.ListBodies()[2].bounds.max.z, 0.0, 1e-5);
+    Run("edit.undo");
+    EXPECT_EQ(session.ListFeatures().size(), 3u);
 }
 
 TEST_F(DesktopComponentTest, TheExplodedViewIsDraggedAndSaved) {

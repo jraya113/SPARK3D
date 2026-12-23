@@ -371,7 +371,11 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kOffset, param::kAngleDeg, param::kFlipped, param::kDriven,
                                   param::kSlideLimited, param::kSlideMin, param::kSlideMax,
                                   param::kTurnLimited, param::kTurnMin, param::kTurnMax,
-                                  param::kFirstCount, param::kSecondCount, param::kPitch};
+                                  param::kFirstCount, param::kSecondCount, param::kPitch, param::kAsBuilt};
+        return kNames;
+    }
+    case FeatureType::JointOrigin: {
+        static const Names kNames{param::kDx, param::kDy, param::kDz, param::kAngleDeg, param::kFlipped};
         return kNames;
     }
     case FeatureType::RocketNose: {
@@ -438,6 +442,16 @@ bool IsLinkOfJoints(const FeatureNode& feature) {
            assembly::IsLink(static_cast<ConstraintKind>(static_cast<int>(kind->second)));
 }
 
+bool IsSetOfParts(const FeatureNode& feature) {
+    const auto kind = feature.parameters.find(param::kKind);
+    return feature.type == FeatureType::Constraint && kind != feature.parameters.end() &&
+           assembly::IsSet(static_cast<ConstraintKind>(static_cast<int>(kind->second)));
+}
+
+std::string JointOriginId(const std::string& bodyId, const std::string& featureId, bool ofPart) {
+    return ofPart ? bodyId + "/part-origin/" + featureId : bodyId + "/" + featureId + "/origin";
+}
+
 bool IsKnownParameter(FeatureType type, std::string_view name) {
     const auto& names = AllowedParameters(type);
     return std::find(names.begin(), names.end(), name) != names.end();
@@ -488,6 +502,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::WorkPoint:
     case FeatureType::Sketch:
     case FeatureType::Constraint:
+    case FeatureType::JointOrigin:
     case FeatureType::RocketLoad:
     case FeatureType::DerivedParameters:
         return BodyEffect::None;

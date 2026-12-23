@@ -18,6 +18,7 @@ add_library(spark3d_ui_desktop STATIC
     src/component_commands.cpp
     src/derive_commands.cpp
     src/edit_in_place.cpp
+    src/joint_forms.cpp
     src/body_material_commands.cpp
     src/bom_commands.cpp
     src/constraint_commands.cpp

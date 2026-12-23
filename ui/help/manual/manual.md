@@ -1543,6 +1543,50 @@ Drag one of the parts with the mouse, or hold its joint at a position, and the o
 - Gears, racks and screws follow the numbers that you enter, not the shape of the teeth or the thread.
 - A cam must be flat, with the same outline all the way through. The follower stays on the cam even where a real one would lift off.
 
+#### As-built Joint {#asBuiltJointButton asm.as_built_joint icon=as-built-joint}
+
+Joins two parts where they are, without moving them. Use it when the parts already lie in the right place, such as in an imported assembly.
+
+1. Choose how the parts can move, as for [Joint](#jointButton).
+2. Click the face or the edge that the joint turns about or slides along.
+3. Click the other part, and choose **OK**.
+
+The present position counts as 0, for **Hold it at a position** and for the limits. When you pick another face later, the joint starts again from where the parts are then.
+
+#### Rigid Group {#rigidGroupButton asm.rigid_group icon=rigid-group}
+
+Keeps two or more parts in their places to each other, so that they move as one.
+
+Select the parts and click **Rigid Group**. With a grounded part or a body that was modeled in the assembly, the whole group stands still.
+
+#### Joint Origin {#jointOriginButton asm.joint_origin icon=joint-origin}
+
+Adds a place for joints where a part has no fitting face or edge, such as the middle between two walls.
+
+1. Click a face or an edge. The origin lies at its middle.
+2. For a place halfway to a second face of the same part, click that one too.
+3. Move or turn it from there, and choose **OK**.
+
+The blue axis is the one that a joint turns about. [Constrain](#constrainButton), [Joint](#jointButton) and [As-built Joint](#asBuiltJointButton) now have a list with the joint origins above the field for the face. An origin that you add in the file of a part comes along wherever the part is placed.
+
+#### Contact Set {#contactSetButton asm.contact_set icon=contact-set}
+
+Lets parts stop when they touch, while you drag them with the mouse.
+
+Select the parts that can hit each other and click **Contact Set**. Parts outside of a set pass through each other. To switch a set off for a while, right-click it in the browser and suppress it.
+
+- The parts stop within about a tenth of a millimeter, or closer for small parts.
+- Parts that are in each other when you start to drag do not stop each other. The status bar says which ones.
+- Contact works for dragging. Joints that are held at a position or run in an [Animation](#animationButton) do not look for it.
+
+#### Copy with Joints {#copyWithJointsButton asm.copy_with_joints icon=copy-with-joints}
+
+Copies the selected parts together with the joints, constraints and groups among them.
+
+1. Select the parts. Hold **Ctrl** to select more than one.
+2. Click **Copy with Joints**. The panel lists what holds the parts to others. For each of these, click a new face or edge, such as the next hole for a bolt, or leave it out.
+3. Set how far the copy moves, and choose **OK**.
+
 #### Exploded View {#explodeButton asm.explode icon=explode}
 
 Draws the parts apart, to show how they go together. The model itself does not change.

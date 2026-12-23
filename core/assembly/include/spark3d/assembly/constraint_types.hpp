@@ -30,6 +30,9 @@ enum class ConstraintKind {
     Screw, // The turn and the slide of one joint
     Cam,   // A round or flat follower stays on the outline of a part
     Slot,  // A pin stays in a slot with round ends
+    // Sets of parts
+    RigidGroup, // They keep their places to each other
+    ContactSet, // They stop when they touch. Does not hold anything
 };
 
 [[nodiscard]] constexpr bool IsJoint(ConstraintKind kind) { 
@@ -39,7 +42,13 @@ enum class ConstraintKind {
 [[nodiscard]] constexpr bool IsLink(ConstraintKind kind) {
     return kind >= ConstraintKind::Gear && kind <= ConstraintKind::Screw;
 }
-[[nodiscard]] constexpr bool IsMotion(ConstraintKind kind) { return kind >= ConstraintKind::Gear; }
+[[nodiscard]] constexpr bool IsMotion(ConstraintKind kind) {
+    return kind >= ConstraintKind::Gear && kind <= ConstraintKind::Slot;
+}
+/// Has any number of parts, and no faces.
+[[nodiscard]] constexpr bool IsSet(ConstraintKind kind) {
+    return kind == ConstraintKind::RigidGroup || kind == ConstraintKind::ContactSet;
+}
 
 /// The motions that a joint leaves free and that have a value: a turn around its axis and a slide
 /// along it.

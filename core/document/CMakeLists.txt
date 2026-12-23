@@ -13,10 +13,12 @@ set(SPARK3D_OCAF_LIBS
 add_library(spark3d_document STATIC
     src/animation.cpp
     src/assembly_model.cpp
+    src/joint_origin.cpp
     src/bill_of_materials.cpp
     src/body_materials.cpp
     src/body_to_part.cpp
     src/component.cpp
+    src/component_copy.cpp
     src/document_file.cpp
     src/configuration_table.cpp
     src/design_rules.cpp

@@ -131,6 +131,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::RocketLoad, "RocketLoad"},
     NamedValue{FeatureType::Derive, "Derive"},
     NamedValue{FeatureType::DerivedParameters, "DerivedParameters"},
+    NamedValue{FeatureType::JointOrigin, "JointOrigin"},
 };
 
 constexpr std::array kBooleanOps{
@@ -368,6 +369,9 @@ json ToJson(const FeatureNode& f) {
     if (!f.derivedParameters.empty()) {
         j["derivedParameters"] = f.derivedParameters;
     }
+    for (const auto& frame : f.frames) {
+        j["frames"].push_back({ToJson(frame.origin), ToJson(frame.normal), ToJson(frame.xDir)});
+    }
     if (f.cage) {
         j["cage"] = ToJson(*f.cage);
     }
@@ -413,6 +417,11 @@ FeatureNode FeatureFrom(const json& j) {
     f.componentConfiguration = j.value("configuration", std::string());
     f.sourceId = j.value("source", std::string());
     f.derivedParameters = j.value("derivedParameters", std::map<std::string, std::string>());
+    if (const auto frames = j.find("frames"); frames != j.end()) {
+        for (const auto& frame : *frames) {
+            f.frames.push_back({Vec3From(frame.at(0)), Vec3From(frame.at(1)), Vec3From(frame.at(2))});
+        }
+    }
     if (const auto cage = j.find("cage"); cage != j.end()) {
         f.cage = std::make_shared<const freeform::Cage>(CageFrom(*cage));
     }

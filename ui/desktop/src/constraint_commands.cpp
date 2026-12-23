@@ -61,15 +61,24 @@ bool DesktopWorkspace::HasComponents() const {
                        [](const auto& f) { return f.type == FeatureType::Component && document::IsActive(f); });
 }
 
-void DesktopWorkspace::HoldParts(ConstraintKind kind) {
+void DesktopWorkspace::HoldParts(ConstraintKind kind, bool asBuilt) {
     if (session_.ListBodies().size() < 2) {
         Refuse(tr("Place at least 2 parts first."));
         return;
     }
     auto f = NewFeature(FeatureType::Constraint, "");
     f.parameters[param::kKind] = static_cast<double>(kind);
+    if (asBuilt) {
+        f.parameters[param::kAsBuilt] = 1.0;
+    }
     {
-        ParameterDialog panel(assembly::IsMotion(kind) ? tr("Link Motion") : assembly::IsJoint(kind) ? tr("Place Joint") : tr("Place Constraint"), this);
+        ParameterDialog panel(asBuilt                                ? tr("As-built Joint")
+                              : kind == ConstraintKind::RigidGroup ? tr("Rigid Group")
+                              : kind == ConstraintKind::ContactSet ? tr("Contact Set")
+                              : assembly::IsMotion(kind)           ? tr("Link Motion")
+                              : assembly::IsJoint(kind)            ? tr("Place Joint")
+                                                                   : tr("Place Constraint"),
+                              this);
         FeatureForm form(*this, panel, f);
         if (!form.Build() || !form.Run()) {
             return;
@@ -80,7 +89,11 @@ void DesktopWorkspace::HoldParts(ConstraintKind kind) {
         const auto found = std::find_if(kinds.begin(), kinds.end(), [&](const auto& k) { return k.kind == KindOf(f); });
         return found == kinds.end() ? "Constraint" : found->name;
     };
-    f.name = assembly::IsMotion(kind) ? name(kMotions) : assembly::IsJoint(kind) ? name(kJoints) : name(kConstraints);
+    f.name = kind == ConstraintKind::RigidGroup   ? "Rigid Group"
+             : kind == ConstraintKind::ContactSet ? "Contact Set"
+             : assembly::IsMotion(kind)           ? name(kMotions)
+             : assembly::IsJoint(kind)            ? name(kJoints)
+                                                  : name(kConstraints);
     Commit(f, tr("Added %1 to the history.").arg(QString::fromStdString(f.name)));
 }
 
@@ -123,6 +136,11 @@ void DesktopWorkspace::StartBodyDrag(const std::string& bodyId, const kernel::Ve
     const auto drag = session_.DragComponent(bodyId, grabbed);
     if (drag) {
         drag_ = drag.value;
+        stoppedAt_.clear();
+        if (const auto inside = drag_->OverlappedBefore(); !inside.empty()) {
+            emit StatusMessage(tr("%1 and %2 were in each other already, so they do not stop each other.")
+                                   .arg(NameOfPart(inside.front().first), NameOfPart(inside.front().second)));
+        }
     } else {
         emit StatusMessage(QString::fromStdString(drag.error) + QLatin1Char('.'));
     }
@@ -148,6 +166,12 @@ void DesktopWorkspace::DragBodyTo(const kernel::Vec3& target) {
         }
     }
     viewport_->SetBodyShifts(shifts);
+    const auto stopped = drag_->StoppedBy();
+    const QString message = stopped ? tr("%1 touches %2.").arg(NameOfPart(stopped->first), NameOfPart(stopped->second)) : QString();
+    if (message != stoppedAt_ && !message.isEmpty()) {
+        emit StatusMessage(message);
+    }
+    stoppedAt_ = message;
 }
 
 void DesktopWorkspace::FinishBodyDrag() {
@@ -289,15 +313,24 @@ void FeatureForm::Hold() {
     type->setCurrentIndex(type->findData(static_cast<int>(KindOf(start_))));
     OnRead([type](FeatureNode& f) { f.parameters[param::kKind] = type->currentData().toDouble(); });
 
-    auto* first = Side("first", Tr("On the 1st part:"), Tr("Select a face or an edge of one part"), start_.toolBodyId,
-                       start_.toolFaceId);
-    auto* second = Side("second", Tr("On the 2nd part:"), Tr("Select a face or an edge of another part"),
-                        start_.targetBodyId, start_.targetFaceId);
+    const bool asBuilt = Value(param::kAsBuilt, 0.0) != 0.0;
+    const auto first = PlaceOnPart("first", asBuilt ? Tr("Joint at:") : Tr("On the 1st part:"),
+                                   Tr("Select a face or an edge of one part"), start_.toolBodyId, start_.toolFaceId);
+    Place second;
+    if (asBuilt) {
+        second.pick = Pick("second", Tr("2nd part:"), Tr("Select the other part"), {Kind::Body});
+        if (!start_.targetBodyId.empty()) {
+            Fill(second.pick, Kind::Body, {}, {start_.targetBodyId});
+        }
+    } else {
+        second = PlaceOnPart("second", Tr("On the 2nd part:"), Tr("Select a face or an edge of another part"), start_.targetBodyId,
+                             start_.targetFaceId);
+    }
     OnRead([first, second](FeatureNode& f) {
-        f.toolBodyId = first->BodyId();
-        f.toolFaceId = first->FirstId();
-        f.targetBodyId = second->BodyId();
-        f.targetFaceId = second->FirstId();
+        f.toolBodyId = first.BodyId();
+        f.toolFaceId = first.ItemId();
+        f.targetBodyId = second.BodyId();
+        f.targetFaceId = second.ItemId();
     });
 
     const auto kind = [type]() { return static_cast<ConstraintKind>(type->currentData().toInt()); };
@@ -312,11 +345,12 @@ void FeatureForm::Hold() {
         panel_.SetShown(driven, free);
         const bool held = driven->isChecked();
         panel_.SetShown(offset, k != ConstraintKind::Angle && k != ConstraintKind::Tangent && k != ConstraintKind::Ball &&
-                                    (!assembly::CanSlide(k) || held));
-        panel_.SetShown(angle, k == ConstraintKind::Angle || k == ConstraintKind::Rigid || k == ConstraintKind::Slider ||
+                                    (assembly::CanSlide(k) ? held : !asBuilt));
+        panel_.SetShown(angle, k == ConstraintKind::Angle ||
+                                   (!asBuilt && (k == ConstraintKind::Rigid || k == ConstraintKind::Slider)) ||
                                    (assembly::CanTurn(k) && held));
         panel_.SetShown(flipped, k == ConstraintKind::Insert || k == ConstraintKind::Tangent ||
-                                     (assembly::IsJoint(k) && k != ConstraintKind::Ball));
+                                     (assembly::IsJoint(k) && k != ConstraintKind::Ball && !asBuilt));
         flipped->setText(k == ConstraintKind::Tangent ? Tr("On the inside") : Tr("The other way round"));
     });
     if (joint) {

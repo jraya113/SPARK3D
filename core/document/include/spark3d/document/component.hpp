@@ -39,7 +39,15 @@ struct ComponentPart {
         std::shared_ptr<const SketchData> sketch;
     };
 
+    /// A place for joints that the file has. See FeatureType::JointOrigin.
+    struct Origin {
+        std::string id;
+        std::string name;
+        kernel::Plane3 frame{};
+    };
+
     std::string file; // As in FeatureNode::componentFile
+    std::vector<Origin> jointOrigins{};
     std::string name; // The file name without its extension
     kernel::Shape shape; // All bodies, around the origin of the part. Null when the file cannot be used
     std::string error;   // Why `shape` is null
