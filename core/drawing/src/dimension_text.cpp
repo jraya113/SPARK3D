@@ -40,12 +40,20 @@ int DigitsIn(const std::string& number) {
     return point == std::string::npos ? 0 : static_cast<int>(number.size() - point - 1);
 }
 
-/// How many digits a tolerance needs. Rounding ±0.005 to ±0.01 would allow twice as much.
+/// How many digits a tolerance needs. Rounding ±0.005 to ±0.01 would allow twice as much. A value that somebody
+/// typed is shown in full. One that comes from the other unit has no end, so it may be off a little.
 int DigitsFor(double tolerance, int least) {
     constexpr double kMayBeOff = 0.02;
-    int digits = std::clamp(least, 0, kMostDigits);
+    const int from = std::clamp(least, 0, kMostDigits);
+    for (int digits = from; digits <= kMostDigits; ++digits) {
+        const double power = std::pow(10.0, digits);
+        if (std::abs(std::round(tolerance * power) / power - tolerance) <= 1.0e-9) {
+            return digits;
+        }
+    }
+    int digits = from;
     for (double power = std::pow(10.0, digits); digits < kMostDigits; ++digits, power *= 10.0) {
-        if (std::abs(std::round(tolerance * power) / power - tolerance) <= std::max(1.0e-9, kMayBeOff * std::abs(tolerance))) {
+        if (std::abs(std::round(tolerance * power) / power - tolerance) <= kMayBeOff * std::abs(tolerance)) {
             break;
         }
     }

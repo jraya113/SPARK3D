@@ -426,6 +426,17 @@ TEST(DimensionTextAsme, MillimetersHaveALeadingZeroAndNoLastOnes) {
     EXPECT_EQ(texts.lower, "20.000");
 }
 
+TEST(DimensionTextAsme, TypedTolerancesAreShownInFull) {
+    Dimension d;
+    d.kind = DimensionKind::Horizontal;
+    d.tolerance = ToleranceKind::Symmetric;
+    d.upper = 0.254;
+    EXPECT_EQ(DimensionText(d, 85.0), "85 \u00b10.254");
+    d.unit = 25.4;
+    d.upper = 0.25; // .00984..., which has no end
+    EXPECT_EQ(DimensionText(d, 25.4), "1.000 \u00b1.010");
+}
+
 TEST(DimensionTextAsme, AnglesHaveAsManyDigitsAsTheirTolerance) {
     Dimension d;
     d.kind = DimensionKind::Angle;
