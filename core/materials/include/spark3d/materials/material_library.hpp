@@ -82,5 +82,7 @@ struct Property {
 [[nodiscard]] std::string WriteCsv(std::span<const Material> materials);
 /// The usable rows of a table. Unknown columns and rows with a problem are left out.
 [[nodiscard]] std::vector<Material> ReadCsv(std::string_view text);
+/// The material with exactly this name in such a table, which is how a document keeps its values.
+[[nodiscard]] std::optional<Material> ReadCsv(std::string_view text, std::string_view name);
 
 } // namespace spark3d::materials

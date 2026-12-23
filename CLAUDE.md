@@ -47,6 +47,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | Path | Purpose | Boundary Rule |
 | --- | --- | --- |
 | `/core/kernel` | Open CASCADE (OCCT) adapter | Headless; zero Qt headers |
+| `/core/package` | The ZIP file that a saved document is, and its description in `FILE_FORMAT.md` | Headless; zero Qt and OCCT headers |
 | `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D constraint solver adapter | Headless; zero Qt headers |
 | `/core/generators` | Gears, shafts, springs, bearings, bolts, frames, pipes and the library of standard parts | Headless; zero Qt headers |

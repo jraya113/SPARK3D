@@ -170,9 +170,9 @@ void MaterialsWindow::Load() {
     favorites_ = FavoriteMaterials();
     shown_ = own_;
     const auto& library = materials::Library();
-    const auto named = [this](const materials::Material& m) { return m.name == current_.name; };
-    if (std::none_of(own_.begin(), own_.end(), named) && std::none_of(library.begin(), library.end(), named)) {
-        shown_.push_back(current_); // From another computer, inside the document
+    const auto isCurrent = [this](const materials::Material& m) { return m == current_; };
+    if (std::none_of(own_.begin(), own_.end(), isCurrent) && std::none_of(library.begin(), library.end(), isCurrent)) {
+        shown_.push_back(current_); // Only in the document: from another computer, or with older values
     }
     for (const auto& m : library) {
         if (std::none_of(own_.begin(), own_.end(), [&m](const auto& other) { return other.name == m.name; })) {
@@ -238,10 +238,14 @@ void MaterialsWindow::FillTable() {
         for (int row = 0; row < table_->rowCount(); ++row) {
             const std::size_t index = rows[static_cast<std::size_t>(row)];
             const auto& m = shown_[index];
-            auto* name = new QTableWidgetItem(QString::fromStdString(m.name));
+            const bool hasNamesake = m == current_ && std::any_of(shown_.begin(), shown_.end(), [&m](const auto& other) {
+                                         return other.name == m.name && other != m;
+                                     });
+            const QString shown = QString::fromStdString(m.name);
+            auto* name = new QTableWidgetItem(hasNamesake ? tr("%1 (values of this document)").arg(shown) : shown);
             name->setData(Qt::UserRole, static_cast<int>(index));
             name->setToolTip(QString::fromStdString(m.designation));
-            if (m.name == current_.name) {
+            if (m == current_) {
                 QFont bold = table_->font();
                 bold.setBold(true);
                 name->setFont(bold);
@@ -260,11 +264,16 @@ void MaterialsWindow::FillTable() {
 }
 
 void MaterialsWindow::Select(const QString& name) {
-    int wanted = table_->rowCount() > 0 ? 0 : -1;
+    const std::string wantedName = name.toStdString();
+    int wanted = -1;
     for (int row = 0; row < table_->rowCount(); ++row) {
-        if (table_->item(row, kName)->text() == name) {
+        const auto& m = shown_[static_cast<std::size_t>(table_->item(row, kName)->data(Qt::UserRole).toInt())];
+        if (m.name == wantedName && (wanted < 0 || m == current_)) {
             wanted = row;
         }
+    }
+    if (wanted < 0 && table_->rowCount() > 0) {
+        wanted = 0;
     }
     if (wanted >= 0) {
         table_->selectRow(wanted);
@@ -283,7 +292,7 @@ const materials::Material* MaterialsWindow::Selected() const {
 }
 
 bool MaterialsWindow::IsOwn(const materials::Material& material) const {
-    return std::any_of(own_.begin(), own_.end(), [&material](const auto& m) { return m.name == material.name; });
+    return std::any_of(own_.begin(), own_.end(), [&material](const auto& m) { return m == material; });
 }
 
 void MaterialsWindow::ShowSelected() {

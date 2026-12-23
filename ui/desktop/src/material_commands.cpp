@@ -107,9 +107,9 @@ void DesktopWorkspace::OnShowMaterials() {
 void DesktopWorkspace::StoreMaterial(document::DocumentState& state) const {
     state.properties[kMaterialKey] = activeMaterial_.name;
     state.properties[kAppearance] = activeAppearanceId_.toStdString();
-    if (const auto* known = materials::Find(activeMaterial_.name); !known || *known != activeMaterial_) {
-        state.properties[kMaterialDataKey] = materials::WriteCsv({&activeMaterial_, 1});
-    }
+    // Also for one of the library, so that the document keeps the numbers it was designed with when a
+    // later version of the library has others.
+    state.properties[kMaterialDataKey] = materials::WriteCsv({&activeMaterial_, 1});
 }
 
 QString DesktopWorkspace::RestoreMaterial(const document::DocumentState& state) {

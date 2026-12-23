@@ -1,5 +1,7 @@
 #include "spark3d/services/pdm/workspace.hpp"
 
+#include "spark3d/package/package.hpp"
+
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
@@ -122,8 +124,9 @@ ModelFacts ReadFacts(const fs::path& path) {
     if (!file.open(QIODevice::ReadOnly)) {
         throw VaultError(Utf8(path) + " cannot be read. " + file.errorString().toStdString());
     }
-    const QByteArray text = file.readAll();
-    const json document = json::parse(text.constBegin(), text.constEnd(), nullptr, false);
+    std::string error;
+    const auto text = package::DocumentText(file.readAll().toStdString(), error);
+    const json document = text ? json::parse(*text, nullptr, false) : json();
     if (!document.is_object()) {
         throw VaultError(Utf8(path) + " is damaged. Save it again before you put it into the vault.");
     }

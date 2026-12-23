@@ -28,6 +28,7 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | SQLite (`sqlite3`) | Public domain | https://sqlite.org |
 | ExprTk | MIT | https://github.com/ArashPartow/exprtk |
 | JSON for Modern C++ | MIT | https://github.com/nlohmann/json |
+| zlib | Zlib | https://www.zlib.net |
 | whisper.cpp and ggml | MIT | https://github.com/ggml-org/whisper.cpp |
 
 Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.

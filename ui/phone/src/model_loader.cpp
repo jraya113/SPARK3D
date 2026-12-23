@@ -16,8 +16,6 @@
 #include <array>
 #include <cctype>
 #include <deque>
-#include <fstream>
-#include <iterator>
 #include <set>
 #include <utility>
 
@@ -95,6 +93,7 @@ kernel::Result<LoadedModel> Show(const DocumentState& state) {
     };
     model.finish = property("appearance");
     model.material = property("material");
+    model.materialData = property("materialData");
     return Out::Success(std::move(model));
 }
 
@@ -129,9 +128,8 @@ std::vector<fs::path> PartFiles(const fs::path& document) {
     if (!IsDocument(document)) {
         return {};
     }
-    std::ifstream in(document, std::ios::binary);
-    const std::string text{std::istreambuf_iterator<char>(in), {}};
-    const auto state = document::ParseDocument(text);
+    const auto text = document::ReadDocumentText(document);
+    const auto state = document::ParseDocument(text ? text.value : std::string());
     return state ? PartsIn(state.value, document.parent_path()) : std::vector<fs::path>{};
 }
 

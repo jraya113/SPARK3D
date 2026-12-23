@@ -3,6 +3,7 @@
 #include "render_canvas.hpp"
 #include "render_page.hpp"
 #include "render_settings.hpp"
+#include "spark3d/document/document_file.hpp"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -186,9 +187,9 @@ TEST_F(DesktopRenderTest, TheDocumentKeepsTheSettings) {
     ASSERT_FALSE(workspace.IsModified()) << status;
 
     // The file must not tell where it was on this computer.
-    QFile saved(file);
-    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
-    EXPECT_FALSE(saved.readAll().contains(folder.path().toUtf8()));
+    const auto text = spark3d::document::ReadDocumentText(file.toStdString());
+    ASSERT_TRUE(text) << text.error;
+    EXPECT_EQ(text.value.find(folder.path().toStdString()), std::string::npos);
 
     ASSERT_TRUE(workspace.OpenFile(file));
     EXPECT_EQ(Page().Settings(), before);

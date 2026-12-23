@@ -108,6 +108,7 @@
     },
     "exprtk",
     "nlohmann-json",
+    "zlib",
     {
       "name": "gtest",
       "platform": "!ios"

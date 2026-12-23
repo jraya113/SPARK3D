@@ -1,6 +1,7 @@
 #include "spark3d/document/document_session.hpp"
 
 #include "assembly_model.hpp"
+#include "body_record.hpp"
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
 #include "spark3d/document/component.hpp"
@@ -68,25 +69,6 @@ TopoDS_Shape ShapeToOcctViaBrep(const kernel::Shape& shape) {
     BRepTools::Read(out, iss, builder);
     return out;
 }
-
-struct BodyRecord {
-    std::string id;
-    std::string name;
-    kernel::Shape shape;
-    std::vector<FaceRef> faces;
-    std::vector<EdgeRef> edges;
-    std::set<std::string> usedIds; // Every ID ever given out, so a lost one is never reused
-    std::shared_ptr<const kernel::ShapeImpl> valid; // The last shape that is known to be valid
-    sheetmetal::OpenBendsPtr openBends; // The bends of a sheet that lie flat, see SheetMetalUnfold
-
-    /// The size of a shape. Panels and drags ask for it again and again.
-    struct Measured {
-        std::shared_ptr<const kernel::ShapeImpl> of;
-        double volume = 0.0;
-        kernel::BoundingBox bounds{};
-    };
-    mutable Measured measured;
-};
 
 /// Everything that undo and rollback restore. Copies are cheap: shapes are immutable and
 /// shared, so a copy holds references to geometry instead of duplicating it.
@@ -2608,9 +2590,14 @@ DocumentState DocumentSession::ExportState() const {
         if (ComponentOfBody(whole.features, b.id).component) {
             continue;
         }
-        if (const auto volume = kernel::KernelAdapter::ComputeVolume(b.shape)) {
+        if (b.stored && b.stored->of == b.shape.Impl()) {
+            state.bodyVolumes[b.id] = b.stored->volume;
+        } else if (const auto volume = kernel::KernelAdapter::ComputeVolume(b.shape)) {
             state.bodyVolumes[b.id] = volume.value;
         }
+    }
+    if (FinishedBodies finished{whole.features, whole.bodies}; CanKeepBodies(finished)) {
+        state.finished = std::make_shared<const FinishedBodies>(std::move(finished));
     }
     return state;
 }
@@ -2662,7 +2649,20 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
         // opens all the same and marks what does not work.
         const bool isAssembly = std::any_of(loaded->features.begin(), loaded->features.end(),
                                             [](const auto& f) { return f.type == FeatureType::Component; });
-        result = loaded->RebuildAllBodies(isAssembly ? LaterFailures::Keep : LaterFailures::Refuse);
+        if (state.finished && SameFeatures(state.finished->features, state.features)) {
+            loaded->bodies = state.finished->bodies;
+            result = CommandResult::Success(name);
+            for (const auto& f : loaded->features) {
+                if (IsActive(f)) {
+                    result.affectedFeatureIds.push_back(f.id);
+                }
+            }
+            for (const auto& b : loaded->bodies) {
+                result.affectedBodyIds.push_back(b.id);
+            }
+        } else {
+            result = loaded->RebuildAllBodies(isAssembly ? LaterFailures::Keep : LaterFailures::Refuse);
+        }
         std::string validationError;
         if (result.ok && !loaded->ValidateAllBodies(validationError)) {
             result = CommandResult::Failure(name, validationError, false);
