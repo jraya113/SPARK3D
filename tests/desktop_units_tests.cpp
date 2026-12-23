@@ -136,6 +136,7 @@ TEST_F(DesktopUnitsTest, ANewPartAssemblyOrDrawingAsksForTheUnit) {
             }
         });
         workspace.findChild<QAction*>(QLatin1String(menu))->trigger();
+        QApplication::processEvents(); // The timer must not outlive this call when nothing was asked.
         return asked;
     };
     const auto width = [this]() {
