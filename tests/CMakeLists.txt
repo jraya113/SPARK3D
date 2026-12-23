@@ -439,6 +439,7 @@ if(TARGET spark3d::io)
     gtest_discover_tests(spark3d_file_formats_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_mesh_edit_tests
+        lattice_tests.cpp
         mesh_edit_tests.cpp
         mesh_feature_tests.cpp
     )

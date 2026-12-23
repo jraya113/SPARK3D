@@ -58,6 +58,7 @@ add_library(spark3d_document STATIC
     src/length_unit.cpp
     src/linked_file.cpp
     src/wire_list.cpp
+    src/lightweight_features.cpp
     src/mesh_operations.cpp
     src/mold_features.cpp
     src/plastic_features.cpp
@@ -127,6 +128,7 @@ target_link_libraries(spark3d_document
         spark3d::sheetmetal
         spark3d::package
     PRIVATE
+        spark3d::connect
         nlohmann_json::nlohmann_json
         ${SPARK3D_OCAF_LIBS}
 )

@@ -1,6 +1,8 @@
 add_library(spark3d_meshedit STATIC
     src/combine.cpp
     src/distance_field.cpp
+    src/lattice.cpp
+    src/lattice_cells.cpp
     src/remesh.cpp
     src/repair.cpp
     src/section.cpp
