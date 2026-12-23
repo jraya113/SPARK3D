@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <iostream>
+#include <map>
 #include <numbers>
 
 namespace {
@@ -450,6 +452,67 @@ TEST(MeshEditTest, WrapsAPictureAroundAPipe) {
     // Seen from outside with Z up, left is toward -Y at this place.
     EXPECT_NEAR(low, -20.0, 0.6);
     EXPECT_NEAR(high, 0.0, 0.6);
+}
+
+struct NetNumbers {
+    int faces = 0, squares = 0;
+    int regular = 0;  // Points inside where four faces meet
+    int euler = 0;    // Points minus edges plus faces: 2 for a ball, 0 for a ring
+    bool sound = true; // Every edge between two faces, or one at a rim, that run opposite ways
+};
+NetNumbers NumbersOf(const spark3d::meshedit::QuadNet& net) {
+    NetNumbers out;
+    std::map<std::pair<int, int>, int> directed;
+    std::vector<int> around(net.points.size(), 0);
+    for (const auto& face : net.faces) {
+        ++out.faces;
+        out.squares += face.size() == 4;
+        for (std::size_t i = 0; i < face.size(); ++i) {
+            out.sound = out.sound && ++directed[{face[i], face[(i + 1) % face.size()]}] == 1;
+            ++around[static_cast<std::size_t>(face[i])];
+        }
+    }
+    int edges = 0;
+    for (const auto& [ends, count] : directed) {
+        edges += ends.first < ends.second || !directed.contains({ends.second, ends.first});
+    }
+    out.regular = static_cast<int>(std::count(around.begin(), around.end(), 4));
+    out.euler = static_cast<int>(net.points.size()) - edges + out.faces;
+    return out;
+}
+
+TEST(MeshEditTest, LaysQuadsOverABall) {
+    const auto net = QuadsOver(Ball({0, 0, 0}, 10.0), 200, true);
+    ASSERT_TRUE(net.ok) << net.error;
+    const auto numbers = NumbersOf(net.value);
+    std::cout << numbers.faces << " faces, " << numbers.squares << " quads, " << numbers.regular << " of " << net.value.points.size() << "\n";
+    EXPECT_TRUE(numbers.sound);
+    EXPECT_EQ(numbers.euler, 2);
+    EXPECT_NEAR(numbers.faces, 200, 50);
+    EXPECT_GT(numbers.squares, 0.9 * numbers.faces);
+    EXPECT_GT(numbers.regular, static_cast<int>(net.value.points.size() * 3 / 4));
+}
+
+TEST(MeshEditTest, LaysQuadsAlongTheEdgesOfABox) {
+    const auto net = QuadsOver(Box({0, 0, 0}, {40, 20, 10}), 112, true);
+    ASSERT_TRUE(net.ok) << net.error;
+    const auto numbers = NumbersOf(net.value);
+    std::cout << numbers.faces << " faces, " << numbers.squares << " quads, " << numbers.regular << " of " << net.value.points.size() << "\n";
+    EXPECT_TRUE(numbers.sound);
+    EXPECT_EQ(numbers.euler, 2);
+    EXPECT_EQ(numbers.squares, numbers.faces);
+    EXPECT_NEAR(numbers.faces, 112, 20);
+    EXPECT_NEAR(static_cast<double>(net.value.sharp.size()), 280.0 / 5.0, 8.0);
+}
+
+TEST(MeshEditTest, LaysQuadsOverAPipe) {
+    const auto net = QuadsOver(Pipe(10, 40, 96), 300, true);
+    ASSERT_TRUE(net.ok) << net.error;
+    const auto numbers = NumbersOf(net.value);
+    std::cout << numbers.faces << " faces, " << numbers.squares << " quads, " << numbers.regular << " of " << net.value.points.size() << "\n";
+    EXPECT_TRUE(numbers.sound);
+    EXPECT_EQ(numbers.euler, 2);
+    EXPECT_GT(numbers.squares, 0.9 * numbers.faces);
 }
 
 } // namespace
