@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #ifdef SPARK3D_HAS_RECOGNITION
 #include "spark3d/recognition/feature_recognition.hpp"
@@ -44,16 +45,15 @@ QString ListOf(const recognition::FeatureCounts& counts) {
     return lines.join(QLatin1Char('\n'));
 }
 
-QString TextOf(const recognition::Comparison& c) {
-    const auto row = [](const QString& name, double before, double after, const QString& unit) {
-        return DesktopWorkspace::tr("%1: %2 %4, was %3 %4")
-            .arg(name, QString::number(after, 'f', 2), QString::number(before, 'f', 2), unit);
+QString TextOf(const recognition::Comparison& c, document::LengthUnit unit) {
+    const auto row = [](const QString& name, const QString& before, const QString& after) {
+        return DesktopWorkspace::tr("%1: %2, was %3").arg(name, after, before);
     };
     return QStringList{c.Matches() ? DesktopWorkspace::tr("The new part matches the original.")
                                    : DesktopWorkspace::tr("The new part differs from the original."),
-                       row(DesktopWorkspace::tr("Volume"), c.originalVolume, c.rebuiltVolume, QStringLiteral("mm³")),
-                       row(DesktopWorkspace::tr("Surface"), c.originalArea, c.rebuiltArea, QStringLiteral("mm²")),
-                       DesktopWorkspace::tr("Largest gap: %1 mm").arg(QString::number(c.largestGap, 'f', 4))}
+                       row(DesktopWorkspace::tr("Volume"), viewport::VolumeText(c.originalVolume, unit, 2), viewport::VolumeText(c.rebuiltVolume, unit, 2)),
+                       row(DesktopWorkspace::tr("Surface"), viewport::AreaText(c.originalArea, unit, 2), viewport::AreaText(c.rebuiltArea, unit, 2)),
+                       DesktopWorkspace::tr("Largest gap: %1").arg(viewport::LengthText(c.largestGap, unit, 4))}
         .join(QLatin1Char('\n'));
 }
 #endif
@@ -119,7 +119,7 @@ void DesktopWorkspace::OnFindFeatures() {
         ParameterDialog panel(tr("Find Features"), this);
         panel.AddNote(QStringLiteral("foundFeatures"))->setText(ListOf(found.value.counts));
         panel.SetSection(ParameterDialog::Section::Output);
-        QString result = TextOf(found.value.comparison);
+        QString result = TextOf(found.value.comparison, Unit());
         if (!found.value.complete) {
             result += QStringLiteral("\n\n") + tr("Part of the shape could not be explained. It stays as a fixed shape at the "
                                                   "start of the history.");

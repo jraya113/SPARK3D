@@ -3,6 +3,7 @@
 #include "spark3d/inspection/surface_checks.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #if defined(SPARK3D_HAS_PRESENTATION)
 #include "spark3d/io/io_pipeline.hpp"
@@ -181,9 +182,9 @@ void DesktopWorkspace::OnCheckThickness() {
         note->setText(QStringList{Legend(kBad, tr("Too thin: %1").arg(Percent(below))),
                                   Legend(kGood, tr("Good: %1").arg(Percent(std::max(0.0, 1.0 - below - above)))),
                                   Legend(kWarning, tr("Too thick: %1").arg(Percent(above))),
-                                  tr("Thinnest: %1 mm, thickest: %2 mm")
-                                      .arg(check.value.least, 0, 'f', 2)
-                                      .arg(check.value.most, 0, 'f', 2)}
+                                  tr("Thinnest: %1, thickest: %2")
+                                      .arg(viewport::LengthText(check.value.least, Unit(), 2),
+                                           viewport::LengthText(check.value.most, Unit(), 2))}
                           .join(QStringLiteral("<br>")));
     };
     RunCheck(panel, show);

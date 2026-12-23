@@ -4,7 +4,7 @@ SPARK3D is a 3D design program. You model parts and sheet metal, put them togeth
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
-Lengths are in millimeters and angles in degrees, unless a field shows another unit.
+Lengths are in millimeters and angles in degrees, unless a field shows another unit. A document can also use [inches](#unitsButton).
 
 **Find help while you work:** rest the mouse on an icon to see what it does, then click **Open in the manual** for more. In Tablet mode, press and hold an icon. **F1** opens this manual, at the command whose description is showing.
 
@@ -884,6 +884,19 @@ You can also double-click the feature in the model browser.
 ## Manage tab {#manage}
 
 This tab holds what steers the whole document: its parameters and versions, its [materials](#materialsButton), rules and scripts, and import and export.
+
+#### Document Units {#unitsButton unitsAction unitStatus icon=units}
+
+Shows and takes lengths in millimeters or inches. The model keeps its size.
+
+1. Click **Document Units**, or the unit at the bottom right of the window.
+2. Choose **Millimeters** or **Inches**. Check **Also for new documents** to start with this unit from now on.
+
+The unit is saved with the document. Panels, sketch dimensions, drawings, sizes on the model and **Measure** all follow it.
+
+- A number without a unit is in the unit of the document. You can always type another one: `10 mm`, `1/2 in`, `1 1/2 in`, `2 ft` or `3 cm`.
+- In a formula with a [parameter](#parametersButton), type the unit with each length that is not in millimeters, such as `width + 1/4 in`. Parameters are always in millimeters.
+- Wire sizes, paper sizes, picture sizes, spreadsheets, scripts, and the Simulate, Rocket and Aircraft tabs keep their own units.
 
 #### Parameters {#parametersButton propertiesAction icon=parameters}
 

@@ -59,11 +59,14 @@ public:
     ParameterDialog(const QString& title, QWidget* parent);
     ~ParameterDialog() override;
 
+    [[nodiscard]] document::LengthUnit Unit() const { return unit_; }
+
     /// Evaluates the formulas that the user types into number fields. Set it before adding fields.
     void SetEvaluator(ValueBox::Evaluator evaluator) { evaluator_ = std::move(evaluator); }
 
+    /// All values are in millimeters, whatever unit the document shows.
     ValueBox* AddLength(
-        const QString& name, const QString& label, double value, double min, double max);
+        const QString& name, const QString& label, double value, double min, double max, int decimals = 3);
     ValueBox* AddAngle(
         const QString& name, const QString& label, double value, double min, double max);
     ValueBox* AddRatio(
@@ -76,7 +79,8 @@ public:
         double value,
         double min,
         double max,
-        int decimals = 3);
+        int decimals = 3,
+        bool isLength = false);
     QSpinBox* AddCount(const QString& name, const QString& label, int value, int min, int max);
     /// Like AddCount, but it takes formulas too.
     ValueBox* AddWholeNumber(const QString& name, const QString& label, int value, int min, int max);
@@ -174,6 +178,7 @@ private:
     std::vector<std::unique_ptr<PickField>> fields_;
     PickField* active_ = nullptr;
     ValueBox::Evaluator evaluator_;
+    document::LengthUnit unit_; // Of the document, for lengths
     std::function<QString()> check_;
     QLabel* message_ = nullptr;
     QPushButton* ok_ = nullptr;

@@ -27,8 +27,8 @@ struct Cells {
     std::vector<std::vector<std::string>> rows;
 };
 
-std::string SizeText(const Hole& hole) {
-    const auto number = [](double value) { return NumberText(value, 2); };
+std::string SizeText(const Hole& hole, double unit) {
+    const auto number = [unit](double value) { return LengthNumber(value, unit, 2); };
     std::string text = "Ø" + number(hole.diameter) + (hole.depth > 0.0 ? " x " + number(hole.depth) + " DEEP" : " THRU");
     if (hole.boreDiameter > 0.0) {
         text += ", C'BORE Ø" + number(hole.boreDiameter) + " x " + number(hole.boreDepth);
@@ -131,13 +131,13 @@ Vec2 TablePlace(const Sheet& sheet, TableKind kind) {
     return kind == TableKind::Parts ? high : Vec2{high.u, sheet.height - kFrameMargin};
 }
 
-std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin) {
+std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin, double unit) {
     // Small holes come first. Within a size, from left to right.
     std::vector<Hole> sorted = holes;
     const auto rounded = [](double value) { return std::llround(value * 1.0e3); };
     std::sort(sorted.begin(), sorted.end(), [&](const Hole& a, const Hole& b) {
         const auto key = [&](const Hole& h) {
-            return std::tuple(rounded(h.diameter), rounded(h.depth), SizeText(h), rounded(h.at.u), rounded(h.at.v));
+            return std::tuple(rounded(h.diameter), rounded(h.depth), SizeText(h, 1.0), rounded(h.at.u), rounded(h.at.v));
         };
         return key(a) < key(b);
     });
@@ -146,14 +146,14 @@ std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin
     int letter = -1;
     int number = 0;
     for (const auto& hole : sorted) {
-        const std::string text = SizeText(hole);
+        const std::string text = SizeText(hole, 1.0);
         if (rows.empty() || text != size) {
             size = text;
             ++letter;
             number = 0;
         }
         const std::string round = letter >= 26 ? std::string(1, static_cast<char>('A' + letter / 26 - 1)) : std::string();
-        rows.push_back({round + static_cast<char>('A' + letter % 26) + std::to_string(++number), hole.at, Sub(hole.at, origin), text});
+        rows.push_back({round + static_cast<char>('A' + letter % 26) + std::to_string(++number), hole.at, Sub(hole.at, origin), SizeText(hole, unit)});
     }
     return rows;
 }
@@ -198,10 +198,10 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
             length += annotation.weld->length;
             weight += own;
             cells.rows.push_back({"W" + std::to_string(cells.rows.size() + 1), kinds + (weld->arrow && weld->arrow == weld->other ? ", BOTH SIDES" : ""), sizes,
-                                  NumberText(annotation.weld->length, 1), weld->tail, grams(own)});
+                                  LengthNumber(annotation.weld->length, info.unit, 1), weld->tail, grams(own)});
         }
         if (cells.rows.size() > 1) {
-            cells.rows.push_back({"TOTAL", "", "", NumberText(length, 1), "", grams(weight)});
+            cells.rows.push_back({"TOTAL", "", "", LengthNumber(length, info.unit, 1), "", grams(weight)});
         }
         break;
     }
@@ -216,8 +216,8 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         for (const auto& hole : geometry->holes) {
             widest[{std::llround(hole.at.u * 1.0e3), std::llround(hole.at.v * 1.0e3)}] = std::max({hole.diameter, hole.boreDiameter, hole.sinkDiameter});
         }
-        for (const auto& row : HoleRows(geometry->holes, table.origin)) {
-            cells.rows.push_back({row.tag, NumberText(row.distance.u, 2), NumberText(row.distance.v, 2), row.size});
+        for (const auto& row : HoleRows(geometry->holes, table.origin, info.unit)) {
+            cells.rows.push_back({row.tag, LengthNumber(row.distance.u, info.unit, 2), LengthNumber(row.distance.v, info.unit, 2), row.size});
             if (IsLeftOut(*view, row.at)) {
                 continue; // The table still lists it.
             }

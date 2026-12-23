@@ -227,6 +227,7 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
         info.parts.push_back({line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material});
     }
     info.density = activeMaterialDensityKgM3_;
+    info.unit = document::MillimetersIn(Unit());
     return info;
 }
 

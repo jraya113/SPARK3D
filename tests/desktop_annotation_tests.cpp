@@ -138,7 +138,7 @@ TEST_F(DesktopAnnotationTest, WeldBetweenTwoFacesHasALengthAndGoesIntoATable) {
         EXPECT_TRUE(result->text().contains(QStringLiteral("both faces"))) << result->text().toStdString();
         panel.findChild<QLineEdit*>(QStringLiteral("size"))->setText(QStringLiteral("6"));
         Select(Face(wall, {0, -1, 0}), true);
-        EXPECT_TRUE(result->text().contains(QStringLiteral("60.0 mm"))) << result->text().toStdString();
+        EXPECT_TRUE(result->text().contains(QStringLiteral("60 mm"))) << result->text().toStdString();
         panel.findChild<QLineEdit*>(QStringLiteral("size"))->setText(QStringLiteral("big"));
         EXPECT_TRUE(result->text().contains(QStringLiteral("6x8"))) << result->text().toStdString();
         panel.findChild<QLineEdit*>(QStringLiteral("size"))->setText(QStringLiteral("6"));

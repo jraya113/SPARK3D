@@ -284,10 +284,11 @@ QVariantList PhoneModel::facts(const QString& bodyId) const {
     if (body == bodies.end()) {
         return out;
     }
-    const auto length = [](double value) { return viewport::NumberText(value, 2); };
-    add(tr("Size"), tr("%1 × %2 × %3 mm").arg(length(body->bounds.SizeX()), length(body->bounds.SizeY()), length(body->bounds.SizeZ())));
+    const auto unit = document::UnitOf(session_);
+    add(tr("Size"), viewport::SizeText({body->bounds.SizeX(), body->bounds.SizeY(), body->bounds.SizeZ()}, unit, 2));
     if (body->volume > 0.0) {
-        add(tr("Volume"), tr("%1 cm³").arg(QLocale().toString(body->volume / 1000.0, 'g', 4)));
+        add(tr("Volume"), unit == document::LengthUnit::Inch ? viewport::VolumeText(body->volume, unit)
+                                                              : tr("%1 cm³").arg(QLocale().toString(body->volume / 1000.0, 'g', 4)));
     }
     std::string material = material_.toStdString();
     const auto features = session_.ListFeatures();

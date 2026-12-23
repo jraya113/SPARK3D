@@ -64,7 +64,7 @@ std::optional<sheetmetal::FlatPattern> DesktopWorkspace::FlatPatternOfSelection(
 void DesktopWorkspace::OnShowFlatPattern() {
     if (const auto pattern = FlatPatternOfSelection()) {
         ClearError();
-        FlatPatternWindow(*pattern, [this, &pattern]() { SaveFlatPattern(*pattern); }, this).exec();
+        FlatPatternWindow(*pattern, Unit(), [this, &pattern]() { SaveFlatPattern(*pattern); }, this).exec();
     }
 }
 

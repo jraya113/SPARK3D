@@ -2,6 +2,7 @@
 
 #include "theme.hpp"
 
+#include "spark3d/viewport/measurement.hpp"
 #include <QDialogButtonBox>
 #include <QHeaderView>
 #include <QLabel>
@@ -64,7 +65,7 @@ void FlatPatternView::paintEvent(QPaintEvent*) {
     }
 }
 
-FlatPatternWindow::FlatPatternWindow(const sheetmetal::FlatPattern& pattern, const std::function<void()>& exportDxf,
+FlatPatternWindow::FlatPatternWindow(const sheetmetal::FlatPattern& pattern, document::LengthUnit unit, const std::function<void()>& exportDxf,
                                      QWidget* parent)
     : QDialog(parent) {
     setObjectName(QStringLiteral("flatPatternWindow"));
@@ -99,10 +100,10 @@ FlatPatternWindow::FlatPatternWindow(const sheetmetal::FlatPattern& pattern, con
         const QStringList cells{QString::fromStdString(bend.id),
                                 bend.up ? tr("Up") : tr("Down"),
                                 tr("%1°").arg(bend.angleDeg, 0, 'f', 1),
-                                tr("%1 mm").arg(bend.radiusMm, 0, 'f', 2),
+                                viewport::LengthText(bend.radiusMm, unit, 2),
                                 QString::number(bend.kFactor, 'f', 2),
-                                tr("%1 mm").arg(bend.bendAllowanceMm, 0, 'f', 3),
-                                tr("%1 mm").arg(bend.bendDeductionMm, 0, 'f', 3)};
+                                viewport::LengthText(bend.bendAllowanceMm, unit, 3),
+                                viewport::LengthText(bend.bendDeductionMm, unit, 3)};
         for (int column = 0; column < cells.size(); ++column) {
             table->setItem(row, column, new QTableWidgetItem(cells[column]));
         }

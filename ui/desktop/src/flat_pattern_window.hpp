@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/sheetmetal/sheetmetal_types.hpp"
 
 #include <QDialog>
@@ -29,7 +30,8 @@ private:
 /// The flat pattern of a part, with its size and a table of its bends.
 class FlatPatternWindow final : public QDialog {
 public:
-    FlatPatternWindow(const sheetmetal::FlatPattern& pattern, const std::function<void()>& exportDxf, QWidget* parent);
+    FlatPatternWindow(const sheetmetal::FlatPattern& pattern, document::LengthUnit unit,
+                      const std::function<void()>& exportDxf, QWidget* parent);
 };
 
 } // namespace spark3d::ui::desktop

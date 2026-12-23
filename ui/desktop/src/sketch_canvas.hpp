@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/sketch/sketch_editor.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
@@ -56,6 +57,11 @@ public:
     /// The 3D view below the canvas, of the same size, whose camera the sketch follows. Without one,
     /// the canvas has a camera of its own and shows the edges of the model instead.
     void SetView(viewport::ViewportWidget* view);
+    /// How the dimensions are shown. The sketch itself is always in millimeters.
+    void SetUnit(document::LengthUnit unit) {
+        unit_ = unit;
+        update();
+    }
     /// Gives a camera the projection that the user chose, with or without perspective.
     using Projector = std::function<viewport::CameraState(const viewport::CameraState&)>;
     void SetProjector(Projector projector) { projector_ = std::move(projector); }
@@ -203,6 +209,7 @@ private:
     void DrawDimensionLines(QPainter& painter) const;
 
     sketch::SketchEditor editor_;
+    document::LengthUnit unit_ = document::LengthUnit::Millimeter;
     std::vector<sketch::ProjectedEdge2D> model_;
     Tool tool_ = Tool::Select;
     bool construction_ = false;

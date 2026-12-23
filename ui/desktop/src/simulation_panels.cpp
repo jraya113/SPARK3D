@@ -596,7 +596,7 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
         const std::array values{load.at.x, load.at.y, load.at.z};
         for (std::size_t i = 0; i < 3; ++i) {
             const QString axis = QStringLiteral("XYZ").mid(static_cast<qsizetype>(i), 1);
-            at[i] = panel.AddNumber(QStringLiteral("spot%1").arg(axis), tr("Middle %1:").arg(axis), tr(" mm"), values[i], -1.0e6, 1.0e6, 4);
+            at[i] = panel.AddLength(QStringLiteral("spot%1").arg(axis), tr("Middle %1:").arg(axis), values[i], -1.0e6, 1.0e6, 4);
         }
         // A new face takes the spot to its middle.
         const auto follow = [this, &study, &facesBefore, faces, at]() {

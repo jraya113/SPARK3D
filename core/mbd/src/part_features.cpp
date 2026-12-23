@@ -1,6 +1,7 @@
 #include "spark3d/mbd/part_features.hpp"
 
 #include "math.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
@@ -162,7 +163,8 @@ struct PartFeatures::Body {
     }
 };
 
-PartFeatures::PartFeatures(const document::ICommandSession& session) {
+PartFeatures::PartFeatures(const document::ICommandSession& session)
+    : unit_(document::MillimetersIn(document::UnitOf(session))) {
     auto& all = box_;
     bool first = true;
     for (const auto& summary : session.ListBodies()) {

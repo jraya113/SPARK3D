@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/component.hpp"
@@ -113,6 +114,8 @@ public:
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard();
     [[nodiscard]] bool IsModified() const;
+    /// How the document shows lengths and takes them when they are typed.
+    [[nodiscard]] document::LengthUnit Unit() const;
     /// The program that simulates circuits, when it is not beside the app.
     void SetCircuitProgram(std::filesystem::path program) { circuitProgram_ = std::move(program); }
     /// The folder with the aircraft to start from, and the program that calculates the airflow. Without
@@ -481,6 +484,10 @@ private:
     void OnShowShortcuts();
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
+    void OnDocumentUnits();
+    /// Gives an empty document the unit that new ones start with.
+    void UseUnitOfNewDocuments();
+    void ShowUnit();
     /// The table with one row for each version of the part.
     void OnShowConfigurations();
     void ActivateConfiguration(const QString& name);
@@ -812,6 +819,7 @@ private:
     QLabel* errorLabel_ = nullptr;
     QTimer* errorTimer_ = nullptr;
     QLabel* bodyCountLabel_ = nullptr;
+    QToolButton* unitButton_ = nullptr; // In the status bar
     QLabel* dofStatusLabel_ = nullptr;
 #ifdef SPARK3D_HAS_ASSISTANT
     AssistantConnection* assistant_ = nullptr; // Created when it is first needed

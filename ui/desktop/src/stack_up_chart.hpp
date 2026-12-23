@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/mbd/stack_up.hpp"
 
 #include <QWidget>
@@ -13,7 +14,7 @@ class StackUpChart : public QWidget {
 public:
     explicit StackUpChart(QWidget* parent = nullptr);
 
-    void Show(mbd::StackResult result, std::optional<double> lowest, std::optional<double> highest);
+    void Show(mbd::StackResult result, std::optional<double> lowest, std::optional<double> highest, document::LengthUnit unit);
 
     [[nodiscard]] QSize sizeHint() const override { return {300, 150}; }
 
@@ -22,6 +23,7 @@ protected:
 
 private:
     mbd::StackResult result_;
+    document::LengthUnit unit_ = document::LengthUnit::Millimeter;
     std::optional<double> lowest_;
     std::optional<double> highest_;
 };

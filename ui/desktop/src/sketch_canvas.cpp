@@ -1,6 +1,7 @@
 #include "sketch_canvas.hpp"
 
 #include "spark3d/viewport/camera_math.hpp"
+#include "spark3d/viewport/measurement.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 #include "theme.hpp"
 
@@ -1120,7 +1121,10 @@ std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
     };
     for (const auto& c : drawn.constraints) {
         // As in the parameters, "fx" marks a size that a formula computes.
-        const QString number = (c.formula.empty() ? QString() : QStringLiteral("fx: ")) + QString::number(c.value, 'f', 2);
+        const QString number = (c.formula.empty() ? QString() : QStringLiteral("fx: ")) +
+                               (unit_ == document::LengthUnit::Millimeter || c.kind == SketchConstraintKind::Angle
+                                    ? QString::number(c.value, 'f', 2)
+                                    : viewport::NumberText(c.value / document::MillimetersIn(unit_), document::DecimalsFor(c.value, unit_)));
         const auto beside = [&](const Vec2& a, const Vec2& b, double gap) {
             const QPointF from = ToScreen(a);
             const QPointF to = ToScreen(b);
