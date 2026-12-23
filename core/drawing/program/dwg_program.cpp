@@ -4,9 +4,6 @@
 // only what dxf_export.cpp writes. LibreDWG has its own reader for DXF files, but that one leaves
 // everything out of a file in the old version that dxf_export.cpp uses.
 
-#include <libredwg/dwg.h>
-#include <libredwg/dwg_api.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -18,6 +15,10 @@
 #include <sstream>
 #include <string>
 #include <vector>
+
+// After the standard headers, because dwg.h defines the word "restrict", which those of Windows use.
+#include <libredwg/dwg.h>
+#include <libredwg/dwg_api.h>
 
 namespace {
 
