@@ -70,7 +70,7 @@ bool IsFrom(const simulation::Material& used, const materials::Material& known) 
 constexpr double kLargest = 1.0e9;
 constexpr std::array kStudyKinds{StudyKind::Stress, StudyKind::Vibration,  StudyKind::Buckling,
                                  StudyKind::Heat,   StudyKind::HeatStress, StudyKind::Flow,
-                                 StudyKind::Warping, StudyKind::Impact};
+                                 StudyKind::Warping, StudyKind::Impact,    StudyKind::Cooling};
 constexpr std::array kInfillPatterns{InfillPattern::Grid,  InfillPattern::Lines,  InfillPattern::Triangles,
                                      InfillPattern::Cubic, InfillPattern::Gyroid, InfillPattern::Honeycomb};
 constexpr std::array<Vec3, 6> kAxes{Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, -1, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}};
@@ -114,6 +114,7 @@ Preset PresetOf(LoadKind kind) {
     case LoadKind::Speed: return {4.43, 1000.0, 4};
     case LoadKind::FlowSpeed: return {1.0, 1.0e4, 5};
     case LoadKind::FlowVolume: return {10.0, 1.0e7, 5};
+    case LoadKind::Fan: return {20.0, 1.0e6, 3};
     case LoadKind::FlowPressure: return {0.0, 1.0e6, 6};
     }
     return {1.0, kLargest, 3};
@@ -269,6 +270,7 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
             break;
         case StudyKind::Warping: note->setText(tr("How a 3D printed part bends when its layers cool.")); break;
         case StudyKind::Impact: note->setText(tr("What happens when the bodies fall on a floor or hit each other. A time of 0 follows them until they are apart again.")); break;
+        case StudyKind::Cooling: note->setText(tr("How hot parts get in still air, wind or the air of a fan. Select the board, its components and the case.")); break;
         }
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
@@ -349,9 +351,10 @@ void Simulation::OnNewStudy() {
                                         .arg(Text(study.name));
         const QString impactMessage = tr("Started %1 with the material %2. Press Impact to say how fast it moves and what it hits, then press Simulate.")
                                           .arg(Text(study.name), Text(study.material.name));
+        const QString coolMessage = tr("Started %1. Double-click the parts below it to choose their materials, say which ones make heat with Heat Source, add a wind or a fan if there is one, then press Simulate.").arg(Text(study.name));
         const auto kind = study.kind;
         const int next = study.id + 1;
-        Store(std::move(study), next, kind == StudyKind::Flow ? flowMessage : kind == StudyKind::Warping ? warpMessage : kind == StudyKind::Impact ? impactMessage : message);
+        Store(std::move(study), next, kind == StudyKind::Flow ? flowMessage : kind == StudyKind::Warping ? warpMessage : kind == StudyKind::Impact ? impactMessage : kind == StudyKind::Cooling ? coolMessage : message);
     }
 }
 
@@ -449,6 +452,9 @@ void Simulation::OnMaterial(int part) {
         panel.SetShown(field, study->kind == StudyKind::Stress && study->yields);
     }
     auto* conductivity = panel.AddNumber(QStringLiteral("conductivity"), tr("Heat conduction:"), tr(" W/(m K)"), m.conductivityWmK, 0.0, 1.0e5, 3);
+    auto* across = panel.AddNumber(QStringLiteral("acrossConductivity"), tr("Through its thickness:"), tr(" W/(m K)"), m.acrossWmK, 0.0, 1.0e5, 3);
+    across->setToolTip(tr("Circuit boards carry heat well along their copper layers, but badly from one side to the other. 0 is the same in all directions."));
+    panel.SetShown(across, study->kind == StudyKind::Cooling);
     auto* expansion = panel.AddNumber(QStringLiteral("expansion"), tr("Growth per million K:"), {}, m.expansionPerK * 1.0e6, -1000.0, 1000.0, 3);
     auto* note = panel.AddNote(QStringLiteral("materialNote"));
     const auto own = [&]() { return choice->currentIndex() == names.size() - 1; };
@@ -462,6 +468,7 @@ void Simulation::OnMaterial(int part) {
         density->setEnabled(open.density);
         yield->setEnabled(open.yield);
         conductivity->setEnabled(open.conductivity);
+        across->setEnabled(own());
         expansion->setEnabled(open.expansion);
         breaks->setEnabled(open.breakStrength);
         stretch->setEnabled(open.breakStretch);
@@ -491,6 +498,7 @@ void Simulation::OnMaterial(int part) {
         breaks->setValue(values.breakMPa);
         stretch->setValue(100.0 * values.breakStretch);
         conductivity->setValue(values.conductivityWmK);
+        across->setValue(values.acrossWmK);
         expansion->setValue(values.expansionPerK * 1.0e6);
     };
     connect(choice, &QComboBox::currentIndexChanged, &panel, [&]() {
@@ -518,6 +526,7 @@ void Simulation::OnMaterial(int part) {
         take(open.yield, now.yieldMPa, yield->value());
         take(open.breakStrength, now.breakMPa, breaks->value());
         take(open.breakStretch, now.breakStretch, stretch->value() / 100.0);
+        take(own(), now.acrossWmK, across->value());
         take(open.conductivity, now.conductivityWmK, conductivity->value());
         take(open.expansion, now.expansionPerK, expansion->value() * 1.0e-6);
         return now;
@@ -744,6 +753,10 @@ void Simulation::OnFluid() {
     if (!study) {
         return;
     }
+    if (study->kind == StudyKind::Cooling) {
+        OnSurroundings();
+        return;
+    }
     if (study->kind != StudyKind::Flow) {
         workspace_.Refuse(tr("Only a flow study has a fluid. Start one with New Study."));
         return;
@@ -915,7 +928,7 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
         given->setCurrentIndex(isNew ? 0 : 1);
     }
     // Tiny loads would vanish in the rounding of the field.
-    auto* magnitude = panel.AddNumber(QStringLiteral("magnitude"), hits ? tr("Speed:") : tr("Size:"), QStringLiteral(" ") + QString::fromUtf8(simulation::UnitOf(load.kind)),
+    auto* magnitude = panel.AddNumber(QStringLiteral("magnitude"), hits ? tr("Speed:") : load.kind == LoadKind::Fan ? tr("Moves:") : tr("Size:"), QStringLiteral(" ") + QString::fromUtf8(simulation::UnitOf(load.kind)),
                                       load.magnitude, -preset.largest, preset.largest, preset.decimals);
     QDoubleSpinBox* height = nullptr;
     QDoubleSpinBox* friction = nullptr;
@@ -961,6 +974,7 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
     }
     QDoubleSpinBox* diameter = nullptr;
     std::array<QDoubleSpinBox*, 3> at{};
+    PickField* opening = nullptr; // Of a fan. A click on a hole or a wall puts it there
     std::vector<std::string> facesBefore = load.faceIds;
     if (load.kind == LoadKind::HeatSpot) {
         diameter = panel.AddLength(QStringLiteral("spotDiameter"), tr("Diameter:"), load.diameter, 0.01, 1.0e5);
@@ -1003,9 +1017,29 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
         follow();
     }
 
+    if (load.kind == LoadKind::Fan) {
+        PickField field;
+        field.optional = true;
+        field.manyBodies = true;
+        field.request = tr("Click a round hole or a wall");
+        field.kinds = {SelectionKind::Edge, SelectionKind::Face};
+        const auto& selected = workspace_.selectedItems_;
+        if (isNew && selected.size() == 1 && (selected[0].kind == SelectionKind::Edge || selected[0].kind == SelectionKind::Face)) {
+            field.items = selected; // From before the command
+        }
+        opening = panel.AddPickField(QStringLiteral("fanPlace"), tr("Place:"), std::move(field));
+        diameter = panel.AddLength(QStringLiteral("fanDiameter"), tr("Diameter:"), load.diameter, 0.01, 1.0e5);
+        const std::array values{load.at.x, load.at.y, load.at.z};
+        for (std::size_t i = 0; i < 3; ++i) {
+            const QString axis = QStringLiteral("XYZ").mid(static_cast<qsizetype>(i), 1);
+            at[i] = panel.AddLength(QStringLiteral("fan%1").arg(axis), tr("Middle %1:").arg(axis), values[i], -1.0e6, 1.0e6, 4);
+        }
+        panel.AddNote(QStringLiteral("loadNote"))->setText(tr("Click the edge or the inside of a round hole, or a flat wall, to put the fan there, or type its place. The direction is the one that it blows to."));
+    }
+
     const bool turning = load.kind == LoadKind::Moment || load.kind == LoadKind::Spin;
     const bool needsDirection = turning || load.kind == LoadKind::Force || load.kind == LoadKind::Bearing || load.kind == LoadKind::Gravity ||
-                                load.kind == LoadKind::Wind || hits;
+                                load.kind == LoadKind::Wind || load.kind == LoadKind::Fan || hits;
     const bool canFollowFace = turning || load.kind == LoadKind::Force;
     QComboBox* direction = nullptr;
     std::array<QDoubleSpinBox*, 3> parts{};
@@ -1042,6 +1076,20 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
         };
         connect(direction, &QComboBox::currentIndexChanged, &panel, show);
         show();
+    }
+    if (opening) {
+        auto place = [this, opening, diameter, at, direction, before = std::string()]() mutable {
+            const std::string now = opening->items.empty() ? std::string() : opening->items.back().subId;
+            if (now == before) {
+                return;
+            }
+            before = now;
+            if (!now.empty()) {
+                PlaceFan(opening->items.back(), *diameter, at, *direction);
+            }
+        };
+        place(); // On what was selected before
+        connect(&panel, &ParameterDialog::ValueChanged, &panel, std::move(place));
     }
     const auto read = [&]() {
         simulation::Load now = load;
@@ -1092,7 +1140,7 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
         if (hits && target->currentIndex() == 1 && bodies.size() < 2) {
             return tr("The study has only one part. Add the one that it hits with Edit Study.");
         }
-        if ((now.kind == LoadKind::Convection || now.kind == LoadKind::Wind || hits) && now.magnitude < 0.0) {
+        if ((now.kind == LoadKind::Convection || now.kind == LoadKind::Wind || now.kind == LoadKind::Fan || hits) && now.magnitude < 0.0) {
             return tr("The size must be greater than 0.");
         }
         if (now.kind == LoadKind::Temperature && now.magnitude < -273.15) {
@@ -1130,8 +1178,23 @@ void Simulation::OnLoad(LoadKind kind) {
     load.kind = kind;
     load.name = FreshName(study->loads, simulation::TitleOf(kind));
     load.magnitude = PresetOf(kind).value;
-    if (kind == LoadKind::Gravity || kind == LoadKind::Bearing || kind == LoadKind::Wind) {
+    if (kind == LoadKind::Gravity || kind == LoadKind::Bearing || kind == LoadKind::Wind || kind == LoadKind::Fan) {
         load.along = LoadDirection::Vector;
+    }
+    if (kind == LoadKind::Fan) {
+        load.diameter = 40.0;
+        load.direction = {1.0, 0.0, 0.0};
+        if (const auto box = BoxOf(*study)) { // In front of the parts
+            load.at = {box->min.x, 0.5 * (box->min.y + box->max.y), 0.5 * (box->min.z + box->max.z)};
+        }
+    }
+    if (kind == LoadKind::HeatSource) { // From the body that was selected before the command
+        const auto bodies = simulation::BodiesOf(*study);
+        for (const auto& item : workspace_.selectedItems_) {
+            if (bodies.size() > 1 && std::ranges::find(bodies, item.bodyId) != bodies.end()) {
+                load.bodyId = item.bodyId;
+            }
+        }
     }
     if (LoadPanel(*study, load, true)) {
         study->loads.push_back(load);
@@ -1153,7 +1216,7 @@ void Simulation::OnMeshSettings() {
     connect(automatic, &QCheckBox::toggled, &panel, [&](bool on) { panel.SetShown(size, !on); });
     panel.AddNote(QStringLiteral("meshNote"))->setText(tr("Smaller elements give more exact results and take longer."));
     QDoubleSpinBox* holes = nullptr;
-    if (study->kind != StudyKind::Flow) {
+    if (study->kind != StudyKind::Flow && study->kind != StudyKind::Cooling) {
         holes = panel.AddLength(QStringLiteral("leftOutHoles"), tr("Leave out holes up to:"), study->leftOutHoles, 0.0, 1.0e5);
         panel.AddNote(QStringLiteral("holesNote"))->setText(tr("Many small holes take long. Leave them out where they don't matter. 0 keeps all."));
     }
@@ -1190,7 +1253,7 @@ void Simulation::OnLocalSize() {
     if (!study) {
         return;
     }
-    if (study->kind == StudyKind::Flow) {
+    if (study->kind == StudyKind::Flow || study->kind == StudyKind::Cooling) {
         workspace_.Refuse(tr("Flow studies choose small elements at the walls by themselves. Use Mesh Settings to change them all."));
         return;
     }

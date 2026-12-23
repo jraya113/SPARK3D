@@ -397,6 +397,7 @@ if(TARGET spark3d::simulation_run)
         src/simulation_impact.cpp
         src/simulation_shapes.cpp
         src/simulation_contacts.cpp
+        src/simulation_cooling.cpp
         src/simulation_panels.cpp
         src/simulation_printing.cpp
         src/simulation_view.cpp

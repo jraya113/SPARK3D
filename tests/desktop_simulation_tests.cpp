@@ -616,6 +616,119 @@ TEST_F(DesktopSolveTest, AFallShowsItsMomentsAndItsForce) {
     });
 }
 
+class DesktopCoolingTest : public DesktopSimulationTest {
+protected:
+    void SetUp() override { // Needs no other program
+        view = new spark3d::viewport::ViewportWidget;
+        workspace.AttachViewport(view);
+        workspace.show();
+    }
+
+    void Choose(const char* name, int index) {
+        auto& box = Choice(name);
+        box.setCurrentIndex(index);
+        emit box.activated(index);
+    }
+
+    spark3d::viewport::ViewportWidget* view = nullptr; // Owned by the workspace
+};
+
+TEST_F(DesktopCoolingTest, AFanCoolsAPartAndTheAirIsShown) {
+    Select(body);
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 8}});
+    EXPECT_FALSE(Button("contactsButton").isEnabled());
+    EXPECT_FALSE(Button("localSizeButton").isEnabled());
+    ASSERT_TRUE(Button("fanButton").isEnabled());
+    ClickAndAccept(QStringLiteral("heatSourceLoadButton"), {{"magnitude", 2.0}});
+    ASSERT_TRUE(Error().empty()) << Error();
+    ClickAndAccept(QStringLiteral("fluidButton"), {{"airTemperature", 30.0}, {"temperatureLimit", 60.0}});
+    ASSERT_NE(Row("Air at 30 °C"), nullptr) << Error();
+    ClickAndAccept(QStringLiteral("meshSettingsButton"), {{"elementSize", 5.0}});
+    ASSERT_TRUE(Error().empty()) << Error();
+
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    EXPECT_TRUE(QString::fromStdString(status).contains(QStringLiteral("The hottest part is"))) << status;
+    const auto degrees = [this]() { return QLocale().toDouble(QString::fromStdString(status).section(QStringLiteral(" with "), 1).section(QLatin1Char(' '), 0, 0)); };
+    const double still = degrees();
+    EXPECT_GT(still, 35.0);
+    EXPECT_TRUE(view->HasResult());
+
+    auto& quantity = Choice("resultChoice");
+    auto& place = Choice("flowViewChoice");
+    EXPECT_EQ(place.currentIndex(), 1);
+    EXPECT_EQ(place.itemText(1), QStringLiteral("Parts"));
+    for (int i = 0; i < place.count(); ++i) {
+        Choose("flowViewChoice", i);
+        EXPECT_TRUE(view->HasResult()) << i;
+        EXPECT_EQ(quantity.currentIndex() == 0, i == 1) << i;
+    }
+    Choose("resultChoice", 2); // The speed, still in the last cut
+    EXPECT_EQ(place.currentIndex(), place.count() - 1);
+    Choose("resultChoice", 0);
+    EXPECT_EQ(place.currentIndex(), 1);
+
+    // The same study again stays as it is, to be compared with the one below.
+    Click(QStringLiteral("copyStudyButton"));
+    ASSERT_NE(Row("Study 2"), nullptr) << Error();
+
+    // Air along the bar, from a fan in front of its end
+    ClickAndAccept(QStringLiteral("fanButton"), {{"fanDiameter", 20.0}, {"fanX", -10.0}, {"fanY", 5.0}, {"fanZ", 5.0}, {"magnitude", 10.0}, {"direction", 0}});
+    ASSERT_NE(Row("Fan 1"), nullptr) << Error();
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    EXPECT_GT(degrees(), 30.0);
+    EXPECT_LT(degrees(), still - 5.0);
+    ClickAndUse(QStringLiteral("compareStudiesButton"), [](QDialog& window) {
+        EXPECT_EQ(window.findChild<QComboBox*>(QStringLiteral("comparedQuantity"))->count(), 1); // Only the parts
+        EXPECT_GT(window.findChild<QTableWidget*>(QStringLiteral("compareTable"))->rowCount(), 0);
+        window.reject();
+    });
+}
+
+TEST_F(DesktopCoolingTest, AFanGoesOnTheWallThatIsClicked) {
+    Select(body);
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 8}});
+    Select(Face(body, {1, 0, 0}));
+    ClickAndUse(QStringLiteral("fanButton"), [](QDialog& panel) {
+        const auto number = [&panel](const char* name) { return panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(name))->value(); };
+        EXPECT_NEAR(number("fanDiameter"), 10.0, 1e-3);
+        EXPECT_NEAR(number("fanX"), 100.0, 1e-3);
+        EXPECT_NEAR(number("fanY"), 5.0, 1e-3);
+        EXPECT_NEAR(number("fanZ"), 5.0, 1e-3);
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("direction"))->currentIndex(), 1); // To -X, into the bar
+        panel.accept();
+    });
+    EXPECT_NE(Row("Fan 1"), nullptr) << Error();
+
+    // On the edge of a round hole through the bar
+    FeatureNode drill;
+    drill.type = FeatureType::Cylinder;
+    drill.origin = {50.0, 5.0, -5.0};
+    drill.parameters = {{"radius", 3.0}, {"height", 30.0}};
+    const auto pin = session.AddFeature(drill);
+    ASSERT_TRUE(pin.ok) << pin.error;
+    FeatureNode cut;
+    cut.type = FeatureType::CombineBodies;
+    cut.targetBodyId = body;
+    cut.toolBodyIds = {pin.affectedBodyIds.at(0)};
+    cut.booleanOp = spark3d::kernel::BooleanOp::Cut;
+    ASSERT_TRUE(session.AddFeature(cut).ok);
+    workspace.RefreshFromDocument();
+    const auto edges = session.ListEdges(body);
+    const auto rim = std::ranges::find_if(edges, [](const auto& e) { return e.info.curveType == spark3d::kernel::EdgeCurveType::Circle && e.info.center.z > 9.0; });
+    ASSERT_NE(rim, edges.end());
+    Select(rim->id);
+    ClickAndUse(QStringLiteral("fanButton"), [](QDialog& panel) {
+        const auto number = [&panel](const char* name) { return panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(name))->value(); };
+        EXPECT_NEAR(number("fanDiameter"), 6.0, 1e-3);
+        EXPECT_NEAR(number("fanX"), 50.0, 1e-3);
+        EXPECT_NEAR(number("fanZ"), 10.0, 1e-3);
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("direction"))->currentIndex(), 5); // Down, into the bar
+        panel.accept();
+    });
+}
+
 TEST_F(DesktopSolveTest, ChangesMakeTheResultOutOfDate) {
     MakeBar();
     Click(QStringLiteral("solveButton"));

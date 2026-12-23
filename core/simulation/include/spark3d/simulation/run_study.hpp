@@ -44,5 +44,7 @@ struct RunRequest {
 [[nodiscard]] kernel::Result<StudyResult> RunStudy(const RunRequest& request);
 /// The part of RunStudy for flow studies. It uses OpenFOAM.
 [[nodiscard]] kernel::Result<StudyResult> RunFlow(const RunRequest& request);
+/// The part of RunStudy for cooling studies. It needs no other program.
+[[nodiscard]] kernel::Result<StudyResult> RunCooling(const RunRequest& request);
 
 } // namespace spark3d::simulation

@@ -946,10 +946,12 @@ gtest_discover_tests(spark3d_study_tests DISCOVERY_TIMEOUT 60)
 if(TARGET spark3d::simulation_run)
     add_executable(spark3d_simulation_tests
         flow_tests.cpp
+        cooling_tests.cpp
         impact_tests.cpp
         optimize_shape_tests.cpp
         simulation_tests.cpp
     )
+    target_include_directories(spark3d_simulation_tests PRIVATE ${CMAKE_SOURCE_DIR}/core/simulation/src) # For the air solver alone
     target_link_libraries(spark3d_simulation_tests
         PRIVATE
             spark3d_compile_options

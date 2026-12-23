@@ -778,6 +778,7 @@ private:
             case LoadKind::FlowSpeed:
             case LoadKind::FlowVolume:
             case LoadKind::Speed:
+            case LoadKind::Fan:
             case LoadKind::FlowPressure: break; // Only for flow studies, which have no deck
             case LoadKind::HeatSource: {
                 const auto part = std::find_if(parts_.begin(), parts_.end(), [&](const MeshPart& p) { return p.bodyId == load.bodyId; });
@@ -1096,6 +1097,7 @@ private:
         case StudyKind::HeatStress: out_ << "*UNCOUPLED TEMPERATURE-DISPLACEMENT, STEADY STATE\n"; break;
         case StudyKind::Warping:
         case StudyKind::Impact:
+        case StudyKind::Cooling:
         case StudyKind::Flow: break; // Not solved by CalculiX
         }
         if (study_.kind == StudyKind::Stress || study_.kind == StudyKind::HeatStress) {
@@ -1156,6 +1158,7 @@ private:
         case StudyKind::HeatStress: out_ << "*NODE FILE\nU, NT, RF\n*EL FILE\nS, HFL\n"; break;
         case StudyKind::Warping:
         case StudyKind::Impact:
+        case StudyKind::Cooling:
         case StudyKind::Flow: break;
         }
         out_ << "*END STEP\n";

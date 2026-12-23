@@ -28,6 +28,9 @@ struct ResultSurface {
     std::string bodyId;
     std::vector<kernel::Vec3> points;
     std::vector<std::array<int, 3>> triangles;
+    std::vector<std::array<int, 3>> flatTriangles;  // In the same colors, but without light, as a cut
+    std::vector<std::array<int, 3>> plainTriangles; // In gray, for a shape around the result
+    bool seeThrough = false;                        // Of `plainTriangles`
     std::vector<double> values; // One for each point
     double low = 0.0;           // The ends of the color scale
     double high = 1.0;

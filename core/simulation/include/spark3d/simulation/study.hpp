@@ -23,6 +23,7 @@ struct Material {
     double expansionPerK = 0.0;       // Thermal expansion, 1/K
     double breakMPa = 0.0;            // Tensile strength. 0 when unknown
     double breakStretch = 0.0;        // How much longer it is when it breaks, 0.2 for 20 %. 0 when unknown
+    double acrossWmK = 0.0;           // Heat conduction through the thickness of a plate, such as a circuit board. 0 when it is no different
 
     friend bool operator==(const Material&, const Material&) = default;
 };
@@ -53,6 +54,7 @@ enum class StudyKind {
     Flow,       // Steady flow of a liquid or gas around the body or through it
     Warping,    // How a 3D printed part bends when its layers cool, and the stress that stays in it
     Impact,     // What happens in the short time in which a part hits the floor or another part
+    Cooling,    // Steady temperatures of parts and of the air that flows between them
 };
 
 enum class SupportKind {
@@ -96,6 +98,7 @@ enum class LoadKind {
     FlowVolume,   // L/min in total into the body through the holes in the faces. Negative goes out
     FlowPressure, // kPa at the holes in the faces, compared with the pressure around the body
     Speed,        // m/s, with which a part or all of them hit the floor or another part
+    Fan,          // m3/h of air through a disc
 };
 
 enum class LoadDirection {
@@ -139,7 +142,7 @@ struct Load {
     LoadDirection along = LoadDirection::Face;
     kernel::Vec3 direction{0.0, 0.0, -1.0}; // Need not have the length 1
     double ambient = 20.0;                  // Celsius
-    // Only for a heat spot, in mm
+    // Only for a heat spot and a fan, in mm
     kernel::Vec3 at{}; // The middle
     double diameter = 5.0;
     std::string bodyId; // Only for a heat source and a speed: the part that has it. Empty for all of them
@@ -148,6 +151,16 @@ struct Load {
     double friction = 0.3;  // On that floor
 
     friend bool operator==(const Load& a, const Load& b);
+};
+
+/// The surroundings in a cooling study.
+struct Surroundings {
+    double celsius = 25.0;
+    kernel::Vec3 up{0.0, 0.0, 1.0}; // Warm air rises this way. One of the axes
+    double emissivity = 0.9;        // How well the surfaces give off heat as radiation, from 0 to 1. Bare metal has about 0.1
+    double limit = 85.0;            // Celsius. A part that gets hotter is reported
+
+    friend bool operator==(const Surroundings& a, const Surroundings& b);
 };
 
 /// Smaller elements on some faces.
@@ -183,6 +196,7 @@ struct Study {
     double impactMs = 0.0;         // Impact only: how long to follow it. 0 goes on until the parts are apart again
     double freeTemperature = 20.0; // Celsius, at which the body is free of stress
     Fluid fluid;                   // Flow only
+    Surroundings air;              // Cooling only
     /// Flow only: the nose cone feature of a rocket. The study is then about the closed outside of
     /// the whole rocket, and `bodyId` is its nose cone.
     std::string rocketId;

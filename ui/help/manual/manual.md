@@ -3691,6 +3691,12 @@ Says how fast bodies hit a hard floor, another part, or their own supports. It n
 
 Type the height of a fall or a speed. For a part that hits another one, add both to the study, and hold the second one with a support if it cannot fly away. SPARK3D moves the parts to where they first touch, so the way there takes no time. Very small parts and small elements make the calculation longer. A part that falls on a corner tumbles and hits again, which can take minutes. **Stop Here** ends the calculation and shows what was found until then.
 
+#### Fan {#fanButton icon=cooling-fan}
+
+Blows air through a round opening. It needs a study of the kind Cooling with air.
+
+Click the edge of a round hole or a flat wall to put the fan there, or type its diameter and its middle. Type how much air it moves in an hour and choose where it blows to. Read the amount from the curve in the data sheet of the fan, because a fan moves less air through a narrow case than in the open.
+
 #### Warming {#warmingLoadButton icon=load-warming}
 
 Warms the whole body evenly, so that it grows. A negative number cools it. Where supports stop the growth, stress builds up.
