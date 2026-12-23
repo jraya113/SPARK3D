@@ -54,6 +54,11 @@ if(TARGET spark3d_circuit_program)
         install(FILES "${_pico_folder}/rp2040js/LICENSE"
             DESTINATION "licenses" RENAME "rp2040js.txt")
     endif()
+    # What runs Python programs of a Raspberry Pi in step with a circuit
+    get_property(_pi_folder GLOBAL PROPERTY SPARK3D_PI_FOLDER)
+    if(_pi_folder)
+        install(DIRECTORY "${_pi_folder}" DESTINATION "${SPARK3D_APP_DIR}" FILES_MATCHING PATTERN "*.py")
+    endif()
     # What simulates ESP32 chips: a library, and the start programs of the chips
     get_property(_esp32_folder GLOBAL PROPERTY SPARK3D_ESP32_FOLDER)
     if(_esp32_folder)

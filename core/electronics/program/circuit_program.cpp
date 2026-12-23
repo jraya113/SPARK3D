@@ -5,8 +5,9 @@
 
 #include "avr_library.hpp"
 #include "chip_controller.hpp"
-#include "display_memory.hpp"
+#include "circuit_display.hpp"
 #include "esp32_controller.hpp"
+#include "pi_controller.hpp"
 #include "pico_controller.hpp"
 #include "plc_controller.hpp"
 #include "renode_controller.hpp"
@@ -21,7 +22,6 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -49,161 +49,6 @@ int OnText(char* text, int, void*) {
     return 0;
 }
 
-/// A display that a program writes to.
-class Display {
-public:
-    explicit Display(const nlohmann::json& j)
-        : reference_(j.at("reference").get<std::string>()), supply_(j.at("supply").get<std::string>()), ground_(j.at("ground").get<std::string>()),
-          address_(j.at("address").get<int>()) {
-        const int rows = j.at("rows").get<int>();
-        if (j.at("isText").get<bool>()) {
-            text_.emplace(j.at("columns").get<int>(), rows);
-        } else {
-            pixels_.emplace(rows, j.at("isSh1106").get<bool>());
-        }
-        for (const auto& pin : j.at("pins")) {
-            const auto port = pin.at("port").get<std::string>();
-            pins_.push_back({port.empty() ? '\0' : port[0], pin.at("bit").get<int>()});
-        }
-        frames_.push_back({0.0, Content()});
-    }
-
-    void Watch(const AvrLibrary& library, spark3d_avr* avr, int number) const {
-        if (address_ >= 0) {
-            library.watchI2c(avr, address_);
-        } else {
-            library.watchPin(avr, pins_[kEnable].port, pins_[kEnable].bit, number);
-        }
-    }
-
-    void PinChanged(const AvrLibrary& library, const spark3d_avr* avr, int level) {
-        const bool falls = wasEnabled_ && level == 0;
-        wasEnabled_ = level != 0;
-        const auto isHigh = [&](std::size_t pin) { return pins_[pin].port != '\0' && library.pin(avr, pins_[pin].port, pins_[pin].bit) == SPARK3D_AVR_HIGH; };
-        if (!falls || !isOn_ || isHigh(kReadWrite)) {
-            return;
-        }
-        unsigned data = 0;
-        for (std::size_t bit = 0; bit < 8; ++bit) {
-            data |= isHigh(kData + bit) ? 1U << bit : 0U;
-        }
-        text_->Strobe(isHigh(kSelect), static_cast<std::uint8_t>(data));
-        isChanged_ = true;
-    }
-
-    void Start(int address) {
-        if (address == address_ && pixels_) {
-            pixels_->Start();
-        }
-    }
-
-    void Byte(int address, int byte) {
-        if (address != address_ || !isOn_) {
-            return;
-        }
-        if (pixels_) {
-            pixels_->Write(static_cast<std::uint8_t>(byte));
-        } else {
-            onI2c_.Write(*text_, static_cast<std::uint8_t>(byte));
-        }
-        isChanged_ = true;
-    }
-
-    void FindNodes(const std::vector<std::string>& names) {
-        const auto place = [&names](const std::string& node) { return static_cast<std::size_t>(std::ranges::find(names, node) - names.begin()); };
-        supplyPlace_ = place(supply_);
-        groundPlace_ = place(ground_);
-    }
-
-    /// Before the program runs on, because it sends its first commands soon after switching on.
-    void Supply(const std::vector<double>& values) {
-        const auto at = [&](std::size_t place) { return place < values.size() ? values[place] : 0.0; };
-        const double volts = at(supplyPlace_) - at(groundPlace_);
-        const bool isOn = volts > (isOn_ ? 2.2 : 2.5);
-        if (isOn != isOn_) {
-            isOn_ = isOn;
-            wasEnabled_ = false;
-            onI2c_.Reset();
-            text_ ? text_->Reset() : pixels_->Reset();
-            isChanged_ = true;
-        }
-    }
-
-    /// Keeps what it shows once the program has written all of it.
-    void Look(double time) {
-        if (isChanged_) {
-            isChanged_ = false;
-            lastChange_ = time;
-            if (!isOpen_) {
-                isOpen_ = true;
-                firstChange_ = time;
-            }
-        } else if (isOpen_ && (time - lastChange_ > 0.005 || time - firstChange_ > 0.05)) {
-            Keep(lastChange_);
-        }
-    }
-
-    [[nodiscard]] nlohmann::json Result() {
-        if (isOpen_ || isChanged_) {
-            Keep(lastChange_);
-        }
-        nlohmann::json out{{"reference", reference_}, {"frames", nlohmann::json::array()}};
-        for (const auto& [seconds, content] : frames_) {
-            out["frames"].push_back({{"seconds", seconds}, {"content", content}});
-        }
-        return out;
-    }
-
-private:
-    static constexpr std::size_t kSelect = 0;
-    static constexpr std::size_t kReadWrite = 1;
-    static constexpr std::size_t kEnable = 2;
-    static constexpr std::size_t kData = 3;
-    static constexpr std::size_t kMostFrames = 1000;
-
-    struct Pin {
-        char port;
-        int bit;
-    };
-    struct Frame {
-        double seconds;
-        std::string content;
-    };
-
-    [[nodiscard]] std::string Content() const { return text_ ? text_->Content() : pixels_->Content(); }
-
-    void Keep(double time) {
-        isOpen_ = false;
-        auto content = Content();
-        if (content == frames_.back().content) {
-            return;
-        }
-        if (frames_.size() < kMostFrames) {
-            frames_.push_back({time, std::move(content)});
-        } else {
-            frames_.back() = {time, std::move(content)}; // At least the last picture is right.
-        }
-    }
-
-    std::string reference_;
-    std::string supply_;
-    std::string ground_;
-    int address_;
-    std::vector<Pin> pins_;
-    std::optional<TextMemory> text_;
-    std::optional<PixelMemory> pixels_;
-    TextOnI2c onI2c_;
-    std::size_t supplyPlace_ = 0;
-    std::size_t groundPlace_ = 0;
-    bool isOn_ = false;
-    bool wasEnabled_ = false;
-    bool isChanged_ = false;
-    bool isOpen_ = false; // It has changed since the last frame.
-    double firstChange_ = 0.0;
-    double lastChange_ = 0.0;
-    std::vector<Frame> frames_;
-};
-
 /// An 8-bit AVR chip, which simavr simulates.
 class AvrController : public ChipController {
 public:
@@ -219,20 +64,16 @@ public:
     AvrController(const AvrController&) = delete;
     AvrController& operator=(const AvrController&) = delete;
 
-    void AddDisplay(const nlohmann::json& j) {
+    void AddDisplay(const nlohmann::json& j) override {
         displays_.emplace_back(j);
-        displays_.back().Watch(library_, avr_, static_cast<int>(displays_.size()) - 1);
+        const auto& display = displays_.back();
+        if (display.Address() >= 0) {
+            library_.watchI2c(avr_, display.Address());
+        } else {
+            library_.watchPin(avr_, display.EnablePort(), display.EnableBit(), static_cast<int>(displays_.size()) - 1);
+        }
         library_.listen(avr_, &AvrController::OnEvent, this);
     }
-    [[nodiscard]] std::vector<Display>& Displays() { return displays_; }
-
-    void FindNodes(const std::vector<std::string>& names) override {
-        ChipController::FindNodes(names);
-        for (auto& display : displays_) {
-            display.FindNodes(names);
-        }
-    }
-
     void Advance(double from, double to, const std::vector<double>& values) override {
         for (auto& display : displays_) {
             display.Supply(values);
@@ -247,7 +88,8 @@ private:
     static void OnEvent(void* user, int event, int a, int b) {
         auto& self = *static_cast<AvrController*>(user);
         if (event == SPARK3D_AVR_PIN_CHANGED) {
-            self.displays_[static_cast<std::size_t>(a)].PinChanged(self.library_, self.avr_, b);
+            self.displays_[static_cast<std::size_t>(a)].EnableChanged(
+                b, [&self](char port, int bit) { return self.library_.pin(self.avr_, port, bit) == SPARK3D_AVR_HIGH; });
             return;
         }
         for (auto& display : self.displays_) {
@@ -297,11 +139,9 @@ private:
     spark3d_avr* avr_ = nullptr;
     bool isOn_ = false;
     bool isEnded_ = false;
-    std::vector<Display> displays_;
 };
 
 std::vector<std::unique_ptr<ChipController>> controllers;
-std::vector<AvrController*> avrControllers; // Those of them that can have displays
 double acceptedTime = 0.0;
 
 int OnSource(double* value, double, char* name, int, void*) {
@@ -358,12 +198,22 @@ int Simulate(const std::filesystem::path& job) {
     AvrLibrary library;
     // They use the library, so they go before it.
     struct Clear {
-        ~Clear() {
-            avrControllers.clear();
-            controllers.clear();
-        }
+        ~Clear() { controllers.clear(); }
     } clear;
+    bool isLoaded = false;
     for (const auto& controller : content.at("controllers")) {
+        const auto addDisplays = [&content, &controller](ChipController& to) {
+            for (const auto& display : content.at("displays")) {
+                if (display.at("controller") == controller.at("reference")) {
+                    to.AddDisplay(display);
+                }
+            }
+        };
+        if (controller.contains("pi")) {
+            controllers.push_back(std::make_unique<PiController>(controller));
+            addDisplays(*controllers.back());
+            continue;
+        }
         if (controller.contains("renode")) {
             controllers.push_back(std::make_unique<RenodeController>(controller));
             continue;
@@ -380,17 +230,12 @@ int Simulate(const std::filesystem::path& job) {
             controllers.push_back(std::make_unique<Esp32Controller>(controller));
             continue;
         }
-        if (avrControllers.empty() && !library.Load()) {
+        if (!isLoaded && !library.Load()) {
             return WriteError("The part that runs programs of microcontrollers is missing");
         }
-        auto avr = std::make_unique<AvrController>(library, controller);
-        for (const auto& display : content.at("displays")) {
-            if (display.at("controller") == controller.at("reference")) {
-                avr->AddDisplay(display);
-            }
-        }
-        avrControllers.push_back(avr.get());
-        controllers.push_back(std::move(avr));
+        isLoaded = true;
+        controllers.push_back(std::make_unique<AvrController>(library, controller));
+        addDisplays(*controllers.back());
     }
     std::vector<char*> circuit;
     for (auto& line : lines) {
@@ -439,7 +284,7 @@ int Simulate(const std::filesystem::path& job) {
             header["notes"].push_back(note);
         }
     }
-    for (auto* controller : avrControllers) {
+    for (const auto& controller : controllers) {
         for (auto& display : controller->Displays()) {
             header["screens"].push_back(display.Result());
         }

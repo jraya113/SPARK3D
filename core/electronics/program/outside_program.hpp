@@ -1,5 +1,7 @@
 #pragma once
 
+#include <nlohmann/json.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -36,6 +38,8 @@ public:
     void Send(std::span<const std::uint8_t> message);
     /// Waits for at least one byte, and gives how many there were.
     std::size_t Read(std::uint8_t* to, std::size_t most);
+    /// Sends a line of JSON and waits for the line that answers it.
+    nlohmann::json Ask(const nlohmann::json& request);
 
 private:
     struct Process;

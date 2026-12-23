@@ -1,6 +1,7 @@
 #include "spark3d/electronics/circuit.hpp"
 
 #include "esp32_chips.hpp"
+#include "pi_computer.hpp"
 #include "pico_chip.hpp"
 #include "renode_chips.hpp"
 #include "temporary_folder.hpp"
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -141,6 +143,42 @@ kernel::Result<nlohmann::json> PrepareEsp32(const Controller& c, const Esp32Chip
     }
     return Res::Success({{"number", chip.number}, {"bootPin", chip.bootPin}, {"library", process::PathToUtf8(library)}, {"rom", process::PathToUtf8(rom)},
                          {"image", process::PathToUtf8(file)}, {"interval", c.interval}});
+}
+
+/// Writes the program of a Raspberry Pi and says what runs it, and where.
+kernel::Result<nlohmann::json> PreparePi(const Controller& c, const Circuit& circuit, const fs::path& python, const fs::path& parts, const fs::path& folder) {
+    using Res = kernel::Result<nlohmann::json>;
+    std::error_code ec;
+    const fs::path script = parts / "pi_board.py";
+    if (!fs::is_regular_file(script, ec)) {
+        return Res::Failure("The part that runs programs of a Raspberry Pi is missing. Install SPARK3D again");
+    }
+    nlohmann::json wires = nlohmann::json::array(); // The pins E of displays that are connected with wires
+    for (const auto& display : circuit.displays) {
+        if (display.controller == c.reference && display.address < 0) {
+            wires.push_back(display.pins.at(2).bit);
+        }
+    }
+    std::uint32_t used = 0;
+    for (const auto& pin : c.pins) {
+        used |= 1U << pin.bit;
+    }
+    const nlohmann::json settings{{"name", c.name.empty() ? "program.py" : c.name}, {"revision", c.revision}, {"used", used}, {"wires", wires},
+                                  {"settling", std::llround(std::max(1e-4, 4.0 * c.interval) * 1e9)}};
+    nlohmann::json converters = nlohmann::json::array();
+    for (const auto& a : circuit.converters) {
+        if (a.controller == c.reference) {
+            converters.push_back({{"select", a.select}, {"bits", a.bits}, {"inputs", a.inputs}, {"reference", a.analogReference}, {"ground", a.ground}});
+        }
+    }
+    fs::create_directory(folder, ec);
+    const fs::path source = folder / "program.py";
+    const fs::path file = folder / "settings.json";
+    if (ec || !WriteText(source, c.hex) || !WriteText(file, settings.dump())) {
+        return Res::Failure("The program of " + c.reference + " could not be written to the temporary folder");
+    }
+    return Res::Success({{"program", process::PathToUtf8(python)}, {"script", process::PathToUtf8(script)}, {"source", process::PathToUtf8(source)},
+                         {"settings", process::PathToUtf8(file)}, {"interval", c.interval}, {"converters", converters}});
 }
 
 nlohmann::json ToJson(const ProgramDisplay& d) {
@@ -475,6 +513,21 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
                     return Res::Failure(files.error);
                 }
                 j["pico"] = files.value;
+                continue;
+            }
+            if (SimulatorOf(controller.chip) == ChipSimulator::Python) {
+                if (!places.allowsPrograms) {
+                    return Res::Failure("The program of " + controller.reference + " would really run on this computer, and nobody has allowed that yet");
+                }
+                const auto python = FindPython(places.python);
+                if (python.empty()) {
+                    return Res::Failure(controller.reference + " needs Python, a free program that runs the programs of a Raspberry Pi. Install it from python.org");
+                }
+                const auto files = PreparePi(controller, circuit, python, executable.parent_path() / "pi", own);
+                if (!files) {
+                    return Res::Failure(files.error);
+                }
+                j["pi"] = files.value;
                 continue;
             }
             const auto found = FindRenode(places.renode);

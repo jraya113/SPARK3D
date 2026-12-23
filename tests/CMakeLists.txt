@@ -251,6 +251,7 @@ if(TARGET spark3d::electronics)
         electronics_tests.cpp
         esp32_firmware_tests.cpp
         plc_tests.cpp
+        raspberry_pi_tests.cpp
         wiring_tests.cpp
     )
     target_link_libraries(spark3d_electronics_tests

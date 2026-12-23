@@ -26,6 +26,7 @@
 #endif
 #endif
 
+#include <array>
 #include <chrono>
 #include <stdexcept>
 #include <utility>
@@ -234,4 +235,16 @@ std::size_t OutsideProgram::Read(std::uint8_t* to, std::size_t most) {
         Fail(name_ + " ended during the simulation");
     }
     return static_cast<std::size_t>(got);
+}
+
+nlohmann::json OutsideProgram::Ask(const nlohmann::json& request) {
+    const std::string line = request.dump() + '\n';
+    Send({reinterpret_cast<const std::uint8_t*>(line.data()), line.size()});
+    std::string answer;
+    std::array<std::uint8_t, 4096> part{};
+    while (!answer.ends_with('\n')) {
+        const auto got = Read(part.data(), part.size());
+        answer.append(reinterpret_cast<const char*>(part.data()), got);
+    }
+    return nlohmann::json::parse(answer);
 }
