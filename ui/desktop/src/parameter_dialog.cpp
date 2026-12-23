@@ -18,8 +18,8 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
-#include <QStyle>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -101,7 +101,8 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
     setAttribute(Qt::WA_StyledBackground);
     setStyleSheet(PanelStyle(CurrentTheme()));
-    setFixedWidth(kWidth);
+    width_ = kWidth;
+    setFixedWidth(width_);
 
     auto* column = new QVBoxLayout(this);
     column->setContentsMargins(1, 1, 1, 1);
@@ -344,6 +345,12 @@ void ParameterDialog::AddWidget(QWidget* widget) {
     Form()->addRow(widget);
 }
 
+void ParameterDialog::OnlyClose() {
+    ok_->setText(tr("Close"));
+    findChild<QPushButton*>(QStringLiteral("cancelButton"))->hide();
+    repeat_->hide();
+}
+
 void ParameterDialog::AddPick(
     const QString& label, const QString& request, std::function<QString()> current) {
     const Section before = std::exchange(section_, Section::Input);
@@ -571,17 +578,22 @@ void ParameterDialog::PlaceInHost() {
         }
         slots_[i]->setVisible(used); // No heading over nothing
     }
+    if (fitsWidth_) {
+        ensurePolished();
+        width_ = std::max(width_, scroll_->widget()->minimumSizeHint().width() + scroll_->verticalScrollBar()->sizeHint().width() + 2);
+        setFixedWidth(width_);
+    }
     // Long labels wrap, so the height follows from the width.
     const auto heightOf = [](QLayout* column, int width) {
         column->activate();
         const int wrapped = column->totalHeightForWidth(width);
         return wrapped > 0 ? wrapped : column->totalSizeHint().height();
     };
-    const int around = heightOf(layout(), kWidth) - scroll_->minimumHeight();
-    const int inputs = heightOf(scroll_->widget()->layout(), kWidth - 2);
+    const int around = heightOf(layout(), width_) - scroll_->minimumHeight();
+    const int inputs = heightOf(scroll_->widget()->layout(), width_ - 2);
     const int room = std::max(kLeastInputs, area.height() - 2 * kMargin - around);
     scroll_->setFixedHeight(std::min(inputs, room));
-    resize(kWidth, around + scroll_->minimumHeight());
+    resize(width_, around + scroll_->minimumHeight());
     if (!moved_) {
         const bool right = State().host && State().atRightEdge;
         move(std::max(0, right ? area.right() + 1 - width() - kMargin : area.left() + kMargin), area.top() + kMargin);

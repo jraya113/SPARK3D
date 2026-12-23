@@ -2672,7 +2672,8 @@ The tools work as in Desktop mode.
 
 - The [Simulate tab](#simulate).
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
-- [Rocket Flight](#rocketFlightButton), and **Fly** in the [Aircraft tab](#aircraft). Making rockets, and making and analyzing aircraft, works in Tablet mode.
+- **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
+- **Show in 3D**, **Check Fin Strength** and **Detailed Airflow** in [Rocket Flight](#rocketFlightButton). The rest of it is in the **More** menu of Tablet mode.
 
 On a Windows tablet or a laptop, tap **Desktop** to use them.
 

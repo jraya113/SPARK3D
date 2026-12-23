@@ -202,6 +202,10 @@ void DesktopWorkspace::OnRocketAirflow() {}
 
 void DesktopWorkspace::OnRocketFlight() {
     rocketPanel_->Refresh();
+    if (byTouch_) {
+        rocketPanel_->RunInCommandPanel();
+        return;
+    }
     rocketDock_->show();
     rocketDock_->raise();
 }

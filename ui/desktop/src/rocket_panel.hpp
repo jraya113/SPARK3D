@@ -20,6 +20,7 @@ class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
 class QPushButton;
+class QScrollArea;
 class QVBoxLayout;
 
 namespace spark3d::document {
@@ -82,6 +83,10 @@ public:
     [[nodiscard]] std::optional<RocketWind> StudyWind() const;
     /// Opens the window that flies the rocket many times.
     void ShowLandingMap();
+
+    /// Shows everything in a command panel until the user closes it, as the tablet needs it. What
+    /// belongs to the desktop is left out: playing a flight and preparing a study.
+    void RunInCommandPanel();
 
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     /// The last flight, as long as nothing has changed since.
@@ -165,6 +170,8 @@ private:
     QLabel* notes_ = nullptr;
     QLabel* stagesLabel_ = nullptr;
     std::map<std::string, QLabel*> values_;
+    QScrollArea* scroll_ = nullptr;
+    bool inCommandPanel_ = false;
 };
 
 } // namespace spark3d::ui::desktop
