@@ -149,6 +149,7 @@ Outcome Shaft(const FeatureNode& f, const FeatureContext& context) {
 struct BoltPlace {
     Vec3 at{};   // On the face under the head
     Vec3 into{}; // The way that the screw goes
+    double hole = 0.0; // Diameter of the hole that is there already
 };
 
 kernel::Result<std::vector<BoltPlace>> BoltPlaces(const FeatureNode& f, const FeatureContext& context) {
@@ -159,6 +160,28 @@ kernel::Result<std::vector<BoltPlace>> BoltPlaces(const FeatureNode& f, const Fe
     }
     const Plane3 plane = PlaneOfFace(target.face->info);
     const Vec3 into = plane.normal * -1.0;
+    if (!f.targetFaceIds.empty()) {
+        std::vector<BoltPlace> places;
+        for (const auto& id : f.targetFaceIds) {
+            const auto wall = FindTargetFace(context, f.targetBodyId, id, false);
+            if (!wall.face) {
+                return Out::Failure(wall.error);
+            }
+            const auto hole = kernel::DescribeCylinderFace(*target.body.shape, wall.face->currentIndex);
+            if (!hole || std::abs(Dot(UnitOr(hole.value.axis.direction, into), into)) < 1.0 - 1.0e-6) {
+                return Out::Failure("Select the walls of round holes that go straight into the face under the heads");
+            }
+            const Vec3 at = hole.value.axis.origin + into * Dot(plane.origin - hole.value.axis.origin, into);
+            // Two halves of one wall are one hole.
+            if (std::none_of(places.begin(), places.end(), [&](const auto& other) { return Length(other.at - at) < 1.0e-3; })) {
+                places.push_back({at, into, 2.0 * hole.value.radius});
+            }
+        }
+        if (places.size() > kMostBolts) {
+            return Out::Failure("A bolted joint can have at most " + std::to_string(kMostBolts) + " bolts");
+        }
+        return Out::Success(std::move(places));
+    }
     if (f.referenceFeatureId.empty()) {
         const auto at = PlaceHole(f, target.body, plane);
         return at ? Out::Success({{at.value, into}}) : Out::Failure(at.error);
@@ -211,10 +234,20 @@ std::optional<Span> SpanUnder(const Shape& body, const BoltPlace& place, double 
                 kernel::ReachAlong(core.value, place.at, place.into)};
 }
 
+/// True when a body has next to nothing where this shape goes.
+bool HasRoomFor(const Shape& body, const kernel::Result<Shape>& part, double diameter) {
+    if (!part) {
+        return false;
+    }
+    const auto shared = KernelAdapter::Boolean(body, part.value, kernel::BooleanOp::Common);
+    return !shared || Volume(shared.value) < 1.0e-3 * diameter * diameter * diameter;
+}
+
 struct Clamped {
     std::string id;
     BodyView body;
     std::vector<kernel::HoleSpec> holes;
+    bool isHeld = false;
 };
 
 Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
@@ -249,7 +282,7 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
         if (!body.shape) {
             return Fail(BodyMissing(id));
         }
-        bodies.push_back({id, body, {}});
+        bodies.push_back({id, body, {}, false});
     }
 
     FeatureOutcome outcome;
@@ -268,7 +301,9 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
         const BoltPlace& place = places.value[i];
         std::vector<std::pair<Span, Clamped*>> stack;
         for (auto& body : bodies) {
-            if (const auto span = SpanUnder(*body.body.shape, place, size->clearance)) {
+            // Around a hole that is there, the material begins behind its wall.
+            const double around = place.hole > 0.0 ? 1.15 * std::max(place.hole, size->clearance) : size->clearance;
+            if (const auto span = SpanUnder(*body.body.shape, place, around)) {
                 stack.push_back({*span, &body});
             }
         }
@@ -334,6 +369,17 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
                     hole.pointAngleDeg = 118.0;
                 }
             }
+            body->isHeld = true;
+            if (place.hole > 0.0) {
+                const Vec3 up = place.into * -1.0;
+                const auto part = tapped ? KernelAdapter::MakeCylinder(0.49 * hole.diameter, length - washer - last.from,
+                                                                       {place.at + place.into * last.from, place.into})
+                                         : kernel::PlaceOnFrame(generators::MakeBolt(*size, head, length).value,
+                                                                {place.at + up * washer, up, AnyPerpendicular(up)});
+                if (HasRoomFor(*body->body.shape, part, size->diameter)) {
+                    continue; // Its own hole fits already.
+                }
+            }
             body->holes.push_back(hole);
         }
 
@@ -371,8 +417,11 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
     }
 
     for (const auto& body : bodies) {
-        if (body.holes.empty()) {
+        if (!body.isHeld) {
             return Fail("No bolt goes through " + body.id);
+        }
+        if (body.holes.empty()) {
+            continue;
         }
         kernel::TopologyHistory history;
         const auto drilled = KernelAdapter::MakeHoles(*body.body.shape, body.holes, &history);

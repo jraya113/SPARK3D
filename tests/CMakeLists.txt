@@ -43,6 +43,11 @@ add_executable(spark3d_core_tests
     compare_tests.cpp
     measure_tests.cpp
     related_items_tests.cpp
+    edit_faces_tests.cpp
+    goal_seek_tests.cpp
+    model_review_tests.cpp
+    fastener_fill_tests.cpp
+    part_fit_tests.cpp
     motion_solver_tests.cpp
     configuration_tests.cpp
     design_rules_tests.cpp
@@ -331,6 +336,7 @@ if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
         drawing_arrange_tests.cpp
+        drawing_first_tests.cpp
         drawing_cut_views_tests.cpp
         drawing_view_kinds_tests.cpp
     drawing_thread_lines_tests.cpp
@@ -762,6 +768,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_surface_tests.cpp
         desktop_library_tests.cpp
         desktop_mold_tests.cpp
+        desktop_smart_edit_tests.cpp
         desktop_rocket_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp

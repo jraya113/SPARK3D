@@ -172,6 +172,7 @@ private:
     void Rest();
     void MoldedPart();
     void MoldedElement();
+    void EditFaces();
     void SpaceSketchInputs();
     void HelixInputs();
     void ProjectedInputs();

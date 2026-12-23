@@ -68,6 +68,8 @@ void DesktopWorkspace::BuildAssembleTab() {
                                   tr("Keeps parts in their places to each other, so that they move as one")),
                       CommandItem("jointOriginButton", tr("Joint Origin"), "asm.joint_origin",
                                   tr("Adds a place for joints, also where there is no face or edge"))}),
+               large(CommandItem("suggestButton", tr("Suggest"), "asm.suggest",
+                                 tr("Finds constraints for parts as they lie, and places where a part fits"))),
                large(CommandItem("contactSetButton", tr("Contact\nSet"), "asm.contact_set",
                                  tr("Lets moving parts stop when they touch"))),
                small({CommandItem("showRelationsButton", tr("Show"), "asm.show_relationships",

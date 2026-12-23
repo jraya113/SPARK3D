@@ -4,6 +4,7 @@
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/mbd/advice.hpp"
 #include "spark3d/mbd/checks.hpp"
 
 #include <gtest/gtest.h>
@@ -424,6 +425,51 @@ TEST_F(Annotations, CheckComparesTolerancesOnOneFace) {
     place.tolerance = SizeTolerance::Symmetric;
     Add({HoleFace(), Flat({-1, 0, 0})}, place);
     ExpectProblem(AddTolerance(HoleFace(), Characteristic::Position, "0.1", {"A", "B"}, true).id, "Make that size exact");
+}
+
+TEST_F(Annotations, AdviceForAPlateHasDatumsFormsAndTheHole) {
+    const PartFeatures part(session);
+    const auto textOf = [](const Advice& advice) {
+        const auto& sign = std::get<drawing::Sign>(advice.item.content);
+        if (const auto* datum = std::get_if<drawing::Datum>(&sign)) {
+            return "datum " + datum->letter;
+        }
+        const auto& tolerance = std::get<GeometricTolerance>(sign);
+        std::string out = std::to_string(static_cast<int>(tolerance.characteristic)) + " " + tolerance.value;
+        for (const auto& letter : tolerance.datums) {
+            out += " " + letter;
+        }
+        return out;
+    };
+    const auto name = [](Characteristic c) { return std::to_string(static_cast<int>(c)); };
+    const auto advice = SuggestTolerances(set, part, body, {});
+    std::vector<std::string> texts;
+    for (const auto& each : advice) {
+        texts.push_back(textOf(each));
+        EXPECT_FALSE(each.reason.empty());
+    }
+    // 80 x 50 x 12 with one hole of 10. The tables of ISO 2768-2, class K: flat within 0.2 up to 100 mm, square within 0.4.
+    EXPECT_EQ(texts, (std::vector<std::string>{"datum A", "datum B", "datum C", name(Characteristic::Flatness) + " 0.2", name(Characteristic::Perpendicularity) + " 0.4 A",
+                                               name(Characteristic::Perpendicularity) + " 0.4 A", name(Characteristic::Parallelism) + " 0.2 A", name(Characteristic::Position) + " 0.2 A B C"}));
+
+    // They agree with each other, and a second time there is nothing left to say.
+    for (const auto& each : advice) {
+        auto item = each.item;
+        item.id = set.nextId++;
+        set.items.push_back(item);
+    }
+    const auto shown = Shown(set, part);
+    for (std::size_t i = 0; i < shown.size(); ++i) {
+        for (std::size_t k = i + 1; k < shown.size(); ++k) {
+            const auto apart = std::hypot(shown[i].at.x - shown[k].at.x, shown[i].at.y - shown[k].at.y, shown[i].at.z - shown[k].at.z);
+            EXPECT_GT(apart, 2.0 * set.textHeight) << texts[i] << " lies on " << texts[k];
+        }
+    }
+    for (const auto& finding : Check(set, part)) {
+        EXPECT_NE(finding.level, Finding::Level::Error) << finding.text;
+    }
+    EXPECT_TRUE(SuggestTolerances(set, part, body, {}).empty());
+    EXPECT_TRUE(SuggestTolerances({}, part, "no such body", {}).empty());
 }
 
 } // namespace

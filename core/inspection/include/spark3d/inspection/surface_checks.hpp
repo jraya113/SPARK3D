@@ -48,4 +48,32 @@ struct ThicknessCheck {
 };
 [[nodiscard]] kernel::Result<ThicknessCheck> CheckThickness(const Surface& mesh);
 
+/// How a spot of the surface comes out of a 3D printer.
+enum class Printing {
+    Good,
+    Bed,      // Lies on the print bed
+    Steep,    // Just within the limit
+    Overhang, // Needs support below it
+};
+
+struct OverhangCheck {
+    Surface surface; // With triangles that are small enough to color one by one
+    std::vector<Printing> printing; // By triangle
+    std::array<double, 4> areas{};  // By Printing, in mm^2
+    double support = 0.0;           // mm^3 between the overhangs and what is below them
+    double height = 0.0;            // mm, of the part as it stands
+    [[nodiscard]] double Area(Printing p) const { return areas[static_cast<std::size_t>(p)]; }
+};
+/// `up` has any length but zero. Walls that lean over further than `mostDegrees` from upright need support.
+[[nodiscard]] kernel::Result<OverhangCheck> CheckOverhang(const Surface& mesh, const kernel::Vec3& up, double mostDegrees);
+
+struct PrintPlace {
+    kernel::Vec3 up{};
+    double support = 0.0; // mm^3
+    double bed = 0.0;     // mm^2
+    double height = 0.0;  // mm
+};
+/// The ways to put the part on one of its flat sides, best first: little support, then a firm stand, then low.
+[[nodiscard]] std::vector<PrintPlace> RankPrintPlaces(const Surface& mesh, double mostDegrees, std::size_t most = 6);
+
 } // namespace spark3d::inspection

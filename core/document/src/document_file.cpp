@@ -175,6 +175,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::GlueJoint, "GlueJoint"},
     NamedValue{FeatureType::CompositeLayup, "CompositeLayup"},
     NamedValue{FeatureType::Decal, "Decal"},
+    NamedValue{FeatureType::EditFaces, "EditFaces"},
 };
 
 constexpr std::array kBooleanOps{

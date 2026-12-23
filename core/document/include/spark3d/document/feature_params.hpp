@@ -343,6 +343,14 @@ inline constexpr char kEntryDeg[] = "entryDeg";
 inline constexpr char kHoldDeg[] = "holdDeg"; // 90 never opens by itself
 inline constexpr char kOutside[] = "outside"; // 1 puts a Lip without edges along the outside of its rim
 inline constexpr char kHollow[] = "hollow";
+// Which faces an EditFaces changes besides the chosen ones.
+inline constexpr char kFollowPlane[] = "followPlane";   // 1 takes faces in the same plane
+inline constexpr char kFollowAxis[] = "followAxis";     // 1 takes round faces around the same axis
+inline constexpr char kFollowParallel[] = "followParallel"; // 1 takes parallel faces
+inline constexpr char kFollowSize[] = "followSize";     // 1 takes round faces with the same radius
+inline constexpr char kFollowSmooth[] = "followSmooth"; // 1 takes faces that go on without a corner
+inline constexpr char kMirrored[] = "mirrored";         // 1 to 3 change the mirror images in X, Y or Z the other way
+
 // A GlueJoint. `kThickness` is the thickness of the layer.
 inline constexpr char kShearStrength[] = "shearStrength"; // In MPa. 0 is not known
 inline constexpr char kSurplus[] = "surplus";             // Of glue, in %

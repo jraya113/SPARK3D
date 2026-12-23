@@ -675,6 +675,8 @@ private:
     [[nodiscard]] std::optional<document::PointCloudLink> PointCloudOf(const QTreeWidgetItem* item) const;
     bool AddPointCloudActions(QMenu& menu, const QTreeWidgetItem* item);
     void OnFastenerStacks();
+    void OnFillHoles();
+    void OnSuggestConstraints();
     void OnShowBom();
     void OnShowCutList();
     [[nodiscard]] std::vector<document::BomLine> PartLines() const;
@@ -972,6 +974,11 @@ private:
     void OnValidate();
     void ShowFaults(); // A panel that colors them on the bodies
     void OnCheckDraft();
+    void OnCheckOverhang();
+    void OnSendToPrinter();
+    void OnCheckRules();
+    void OnCompareVersions();
+    void OnEstimateCost();
     void OnCheckThickness();
     void OnShowStripes();
     void OnShowCurvature();
@@ -987,6 +994,7 @@ private:
     void RunCheck(ParameterDialog& panel, const std::function<void()>& show);
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
+    void OnFindSizes();
     void OnDocumentUnits();
     void OnSheetMetalDefaults();
     /// Gives a part without a sheet the sheet metal rule that new ones start with, if the user chose one.
@@ -1150,6 +1158,7 @@ private:
     [[nodiscard]] int FocusedAnnotation() const;
     void OnAnnotationSettings();
     void OnCheckAnnotations();
+    void OnSuggestTolerances();
     void OnStackUp();
     void OnShowAnnotations();
 
@@ -1247,6 +1256,7 @@ private:
     [[nodiscard]] static std::string ResizeSketch(document::FeatureNode& sketch, int constraint, double value, const std::string& formula);
     void OnFreeView(int id, bool isFree);
     void OnBaseView();
+    void OnAutoDrawing();
     void OnEditDrawingItem(int id);
     /// Runs a panel about the sheet that is shown. The sheet shows what `change` does while the panel is open, and
     /// the change becomes one step when the user accepts. `show` runs first, after every change in the panel.

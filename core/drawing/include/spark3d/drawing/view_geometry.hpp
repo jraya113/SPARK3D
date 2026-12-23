@@ -58,6 +58,10 @@ struct SourceEdge {
     bool hidden = false;      // A part of it is drawn as a hidden line
 };
 
+struct ViewGeometry;
+/// Whether this is only the line where a round face closes, between its two rims. It is no edge of the part.
+[[nodiscard]] bool IsSeam(const ViewGeometry& geometry, const SourceEdge& edge);
+
 struct CenterMark {
     Vec2 at{};
     double radius = 0.0;

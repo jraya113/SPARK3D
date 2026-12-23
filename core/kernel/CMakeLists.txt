@@ -47,6 +47,7 @@ add_library(spark3d_kernel STATIC
     src/compare.cpp
     src/measure.cpp
     src/related_items.cpp
+    src/edit_faces.cpp
     src/ejector_pins.cpp
     src/mold_cavities.cpp
     src/mold_cooling.cpp

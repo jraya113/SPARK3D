@@ -96,8 +96,14 @@ add_library(spark3d_ui_desktop STATIC
     src/library_commands.cpp
     src/marking_menu_widget.cpp
     src/mold_checks.cpp
+    src/surface_painting.hpp
+    src/print_commands.cpp
+    src/model_checks_command.cpp
+    src/compare_command.cpp
+    src/cost_command.cpp
     src/surface_analysis.cpp
     src/feature_form_mold.cpp
+    src/feature_form_faces.cpp
     src/feature_form_plastic.cpp
     src/feature_form_loft.cpp
     src/feature_form_points.cpp
@@ -123,6 +129,9 @@ add_library(spark3d_ui_desktop STATIC
     src/picked_file.hpp
     src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
+    src/auto_drawing_command.cpp
+    src/fill_holes_command.cpp
+    src/goal_window.cpp
     src/input_form_window.cpp
     src/make_components.cpp
     src/rules_window.cpp
@@ -153,6 +162,7 @@ add_library(spark3d_ui_desktop STATIC
     src/sign_form.cpp
     src/sign_form.hpp
     src/surface_commands.cpp
+    src/suggest_commands.cpp
     src/surface_forms.cpp
     src/sweep_table.cpp
     src/sweep_table.hpp

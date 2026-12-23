@@ -179,6 +179,9 @@ enum class FeatureType {
     /// their boundaries are the sketches in `referenceFeatureIds`.
     CompositeLayup,
     Decal,          // A picture on the first of targetFaceIds, which may reach onto the others. It changes no shape
+    /// Changes `targetFaceIds` of a finished body, and lets the faces around them follow. `kKind` is a FaceEdit,
+    /// see face_edits.hpp.
+    EditFaces,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

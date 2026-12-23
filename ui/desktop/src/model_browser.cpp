@@ -93,6 +93,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Fillet: return QStringLiteral("fillet");
     case FeatureType::Chamfer: return QStringLiteral("chamfer");
     case FeatureType::PushPullFace: return QStringLiteral("push-pull");
+    case FeatureType::EditFaces:
     case FeatureType::OffsetFace: return QStringLiteral("offset-face");
     case FeatureType::MoveFace: return QStringLiteral("move-body");
     case FeatureType::RotateFace:

@@ -1,6 +1,7 @@
 #include "spark3d/sketch/sketch_editor.hpp"
 
 #include "sketch_geometry.hpp"
+#include "sketch_relations.hpp"
 #include "sketch_solve.hpp"
 
 #include <algorithm>
@@ -779,6 +780,29 @@ EditError SketchEditor::MovePoint(int point, const Vec2& to) {
             }
         }
     }
+    if (!moving_) {
+        relations_ = keepRelations_ ? FindRelations(data_, point) : std::vector<SketchConstraint>{};
+    }
+    if (!relations_.empty()) {
+        SketchData related = moved;
+        related.constraints.insert(related.constraints.end(), relations_.begin(), relations_.end());
+        const auto dragged = [&]() -> Vec2& { return std::find_if(related.points.begin(), related.points.end(), [&](const auto& p) { return p.id == point; })->at; };
+        const bool isSolved = SolveSketch(related, {point}).Ok();
+        // The solver only prefers to leave the point where it is, so with many relations it drifts a little.
+        for (int again = 0; isSolved && again < 3 && std::hypot(dragged().u - to.u, dragged().v - to.v) > kTolerance; ++again) {
+            const SketchData good = related;
+            dragged() = to;
+            if (!SolveSketch(related, {point}).Ok()) {
+                related = good;
+                break;
+            }
+        }
+        if (isSolved) {
+            related.constraints.resize(data_.constraints.size());
+            moved = std::move(related);
+        }
+    }
+    // Without the relations, for how far the sketch itself is defined
     const auto solved = SolveSketch(moved, {point});
     if (!solved.Ok()) {
         return "The constraints do not allow this move";

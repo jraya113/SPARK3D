@@ -37,7 +37,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.shell", {FeatureType::Shell, "Shell"}},
         {"model.draft", {FeatureType::Draft, "Draft"}},
         {"model.thread", {FeatureType::Thread, "Thread"}},
-        {"model.offset_face", {FeatureType::PushPullFace, "Move Face"}},
+        {"model.offset_face", {FeatureType::EditFaces, "Direct"}},
         {"model.combine", {FeatureType::CombineBodies, "Combine"}},
         {"model.split_body", {FeatureType::SplitBody, "Split"}},
         {"model.split_face", {FeatureType::SplitFace, "Split Face"}},
