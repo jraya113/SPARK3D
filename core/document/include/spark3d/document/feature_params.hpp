@@ -72,6 +72,10 @@ inline constexpr char kNearest[] = "nearest";           // 1 matches the nearest
 inline constexpr char kSmallest[] = "smallest";
 inline constexpr char kHoleSize[] = "holeSize";
 inline constexpr char kMergeFaces[] = "mergeFaces"; // 1 makes one face of those that go on into each other
+/// Of ControlPoints: the size of the net, and a kernel::BorderHold.
+inline constexpr char kPointsAcross[] = "pointsAcross";
+inline constexpr char kPointsAlong[] = "pointsAlong";
+inline constexpr char kBorders[] = "borders";
 inline constexpr char kGrow[] = "grow";           // A RibDirection
 inline constexpr char kWallSide[] = "wallSide";   // A kernel::WallSide. An extrusion with a thickness is a thin wall
 inline constexpr char kStart[] = "start";         // An ExtrudeStart. With Offset, `kOffset` is the distance

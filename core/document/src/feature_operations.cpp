@@ -1871,6 +1871,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::BlendSurface:
     case FeatureType::MatchSurface:
     case FeatureType::HealSurfaces:
+    case FeatureType::ControlPoints:
     case FeatureType::ReplaceFace: return EvaluateSurface(f, context);
     case FeatureType::ImportedBody: return Imported(f);
     case FeatureType::Sketch:

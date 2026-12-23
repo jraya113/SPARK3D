@@ -7,6 +7,7 @@
 #include "spark3d/kernel/surface_blend.hpp"
 #include "spark3d/kernel/surface_features.hpp"
 #include "spark3d/kernel/surface_heal.hpp"
+#include "spark3d/kernel/surface_points.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -238,6 +239,13 @@ kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const Featu
     case FeatureType::BlendSurface: return Blend(f, context);
     case FeatureType::MatchSurface: return Match(f, context);
     case FeatureType::HealSurfaces: return Heal(f, context);
+    case FeatureType::ControlPoints:
+        return OnFaces(f, context, [&](const Shape& body, const std::vector<int>& faces) {
+            const auto borders = std::clamp(GetInt(f, param::kBorders, static_cast<int>(kernel::BorderHold::InPlace)), 0, 3);
+            return kernel::MoveControlPoints(
+                body, faces.front(),
+                {GetInt(f, param::kPointsAcross, 6), GetInt(f, param::kPointsAlong, 6), static_cast<kernel::BorderHold>(borders)}, f.pointMoves);
+        });
     default: return Fail("Not a surface operation");
     }
 }

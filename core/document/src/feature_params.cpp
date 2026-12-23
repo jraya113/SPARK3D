@@ -321,6 +321,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kSmoothness, param::kReachPercent, param::kNearest, param::kOtherSide};
         return kNames;
     }
+    case FeatureType::ControlPoints: {
+        static const Names kNames{param::kPointsAcross, param::kPointsAlong, param::kBorders};
+        return kNames;
+    }
     case FeatureType::HealSurfaces: {
         static const Names kNames{param::kGap, param::kSmallest, param::kHoleSize, param::kMergeFaces};
         return kNames;
@@ -641,6 +645,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalCut:
     case FeatureType::ExtendEdges:
     case FeatureType::ReplaceFace:
+    case FeatureType::ControlPoints:
     case FeatureType::MatchSurface:
     case FeatureType::SplitFace:
     case FeatureType::AlignBody:

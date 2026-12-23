@@ -5,6 +5,7 @@
 #include "spark3d/document/space_sketch.hpp"
 #include "spark3d/freeform/cage.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/kernel/surface_points.hpp"
 
 #include <map>
 #include <memory>
@@ -163,6 +164,7 @@ enum class FeatureType {
     /// Copies of a placed part, targetBodyId, at the places of a pattern inside of another one. sourceId
     /// is the ID that the pattern has in the file of toolBodyId.
     PatternFollow,
+    ControlPoints, // Bends targetFaceId with the points of a net over it. See kernel/surface_points.hpp
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -254,6 +256,7 @@ struct FeatureNode {
     std::vector<kernel::Vec2> polygon;
     /// The copies that a pattern leaves out, as PatternCopy counts them.
     std::vector<int> skippedCopies;
+    std::vector<kernel::PointMove> pointMoves{}; // Of ControlPoints
     std::map<std::string, double> parameters;
     /// Formulas for some of `parameters`, by parameter name. The document keeps the values up to date.
     std::map<std::string, std::string> formulas;

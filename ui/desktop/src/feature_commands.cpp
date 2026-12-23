@@ -75,6 +75,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.blend", {FeatureType::BlendSurface, "Blend Surface"}},
         {"surface.match", {FeatureType::MatchSurface, "Match Surface"}},
         {"surface.heal", {FeatureType::HealSurfaces, "Heal Surfaces"}},
+        {"surface.points", {FeatureType::ControlPoints, "Control Points"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
         {"design.shaft", {FeatureType::Shaft, "Shaft"}},
         {"design.spring", {FeatureType::Spring, "Spring"}},

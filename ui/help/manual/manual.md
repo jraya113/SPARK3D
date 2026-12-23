@@ -1513,6 +1513,21 @@ Bends a surface so that one of its edges meets an edge of another surface smooth
 
 The face must have four sides and may not be trimmed, or it must be a tube. Other faces that are joined to its sides would come apart, so take it off with [Offset Surface](#offsetSurfaceButton) and a distance of 0 first.
 
+#### Control Points {#controlPointsButton surface.points icon=control-points}
+
+Bends a face softly by moving points of a net that lies over it. It works on surfaces and on the faces of solids.
+
+1. Click the face. The net appears on it.
+2. Click a point, and drag its arrow or type a number. **Ctrl** and a click adds more points. **Select Whole Rows** and **Select Whole Columns** take the others in line with them.
+3. Move further points the same way, and press **OK**.
+
+- **Points across** and **Points along:** more points change smaller areas, fewer keep the face calm. Set this before you move points.
+- **Borders:** what stays along the edges of the face. Choose **Stay in place** or more when other faces are joined there. **Move too** is for single surfaces.
+- **Move:** out of the face, each point in its own direction, or along X, Y and Z.
+- **Put Points Back:** the selected points return to the face.
+
+The face follows a point only part of the way, as with a stretched cloth, and everything out of reach of the moved points stays exactly as it was. Holes in the face go along. Double-click the feature in the model browser to move the points again. [Zebra Stripes](#zebraButton) and [Curvature](#curvatureButton) show how even the result is.
+
 #### Heal Surfaces {#healButton surface.heal icon=heal-surfaces}
 
 Repairs surfaces and joins them, to a solid if they close. Use it for imported files that arrive as loose faces.

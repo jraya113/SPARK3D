@@ -395,6 +395,7 @@ std::vector<Entry> MakeEntries() {
         {"toolBodies", texts},
         {"toolFace", Text("Face on the second body")},
         {"toolEdges", texts},
+        {"moves", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"description", "For ControlPoints: [row, column, x, y, z] for each point that moves"}}},
         {"operation", Text("Fuse, Cut or Common with the body")},
         {"shapes", shapes},
         {"harness",

@@ -163,6 +163,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::MatchSurface, "MatchSurface"},
     NamedValue{FeatureType::HealSurfaces, "HealSurfaces"},
     NamedValue{FeatureType::PatternFollow, "PatternFollow"},
+    NamedValue{FeatureType::ControlPoints, "ControlPoints"},
 };
 
 constexpr std::array kBooleanOps{
@@ -592,6 +593,9 @@ json ToJson(const FeatureNode& f) {
     if (!f.skippedCopies.empty()) {
         j["skippedCopies"] = f.skippedCopies;
     }
+    for (const auto& move : f.pointMoves) {
+        j["pointMoves"].push_back({{"row", move.row}, {"column", move.column}, {"by", ToJson(move.offset)}});
+    }
     if (!f.formulas.empty()) {
         j["formulas"] = f.formulas;
     }
@@ -679,6 +683,11 @@ FeatureNode FeatureFrom(const json& j) {
     f.parameters = j.at("parameters").get<std::map<std::string, double>>();
     f.suppressed = j.at("suppressed").get<bool>();
     f.skippedCopies = j.value("skippedCopies", std::vector<int>());
+    if (const auto moves = j.find("pointMoves"); moves != j.end()) {
+        for (const auto& move : *moves) {
+            f.pointMoves.push_back({move.at("row").get<int>(), move.at("column").get<int>(), Vec3From(move.at("by"))});
+        }
+    }
     f.formulas = j.value("formulas", std::map<std::string, std::string>());
     f.suppressedWith = j.value("suppressedWith", std::string());
     f.rolledBack = j.value("rolledBack", false);

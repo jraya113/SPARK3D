@@ -251,6 +251,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";
     case FeatureType::TrimSurface: return "trim-surface";
+    case FeatureType::ControlPoints: return "control-points";
     case FeatureType::HealSurfaces: return "heal-surfaces";
     case FeatureType::StitchSurfaces: return "stitch";
     case FeatureType::ThickenFace: return "thicken";

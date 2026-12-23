@@ -221,6 +221,7 @@ private:
     void Patch();
     void Stitch();
     void Heal();
+    void ControlPoints();
     void Thicken();
     void OffsetSurfaces();
     void ExtendSurfaceEdges();
@@ -377,6 +378,8 @@ private:
     bool updating_ = false;
     class SpaceDrawing;
     std::shared_ptr<SpaceDrawing> drawing_; // While the user draws a 3D sketch
+    class PointNetEditing;
+    std::shared_ptr<PointNetEditing> pointNet_; // While the user moves control points
 };
 
 } // namespace spark3d::ui::desktop
