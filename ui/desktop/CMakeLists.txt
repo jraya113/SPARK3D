@@ -100,7 +100,13 @@ add_library(spark3d_ui_desktop STATIC
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
     src/spacemouse_axes.hpp
+    src/spacemouse_axis_picture.hpp
     src/spacemouse_bar.hpp
+    src/spacemouse_buttons.cpp
+    src/spacemouse_buttons.hpp
+    src/spacemouse_cap.hpp
+    src/spacemouse_panel.cpp
+    src/spacemouse_panel.hpp
     src/spacemouse_settings.cpp
     src/spacemouse_settings.hpp
     src/spacemouse_test.cpp

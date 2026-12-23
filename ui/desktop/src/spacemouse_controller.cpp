@@ -241,20 +241,20 @@ SpaceMousePacket SpaceMouseController::Held(double now) const noexcept {
 
 SpaceMouseMotion SpaceMouseController::Motion(double now) const noexcept {
     const SpaceMousePacket held = Held(now);
-    const auto filtered = [this](int16_t raw, bool reverse) {
-        return FilterAxis(raw, config_.deadzone, config_.responseExponent, reverse);
+    const auto filtered = [this](bool active, int16_t raw, bool reverse) {
+        return active ? FilterAxis(raw, config_.deadzone, config_.responseExponent, reverse) : 0.0;
     };
     // In the order of the report. The device counts movements towards the user and down as positive.
     std::array<double, 6> axes{};
     if (config_.enablePanZoom) {
-        axes[0] = filtered(held.tx, config_.reverseRight);
-        axes[1] = filtered(held.ty, config_.reverseForward);
-        axes[2] = filtered(held.tz, config_.reverseUp);
+        axes[0] = filtered(config_.activeRight, held.tx, config_.reverseRight);
+        axes[1] = filtered(config_.activeForward, held.ty, config_.reverseForward);
+        axes[2] = filtered(config_.activeUp, held.tz, config_.reverseUp);
     }
     if (config_.enableRotation) {
-        axes[3] = filtered(held.rx, config_.reverseTilt);
-        axes[4] = config_.lockHorizonRoll ? 0.0 : filtered(held.ry, config_.reverseRoll);
-        axes[5] = filtered(held.rz, config_.reverseSpin);
+        axes[3] = filtered(config_.activeTilt, held.rx, config_.reverseTilt);
+        axes[4] = config_.lockHorizonRoll ? 0.0 : filtered(config_.activeRoll, held.ry, config_.reverseRoll);
+        axes[5] = filtered(config_.activeSpin, held.rz, config_.reverseSpin);
     }
     if (config_.dominantMode) {
         const auto strongest = std::max_element(
@@ -264,20 +264,22 @@ SpaceMouseMotion SpaceMouseController::Motion(double now) const noexcept {
         axes.fill(0.0);
         axes[static_cast<std::size_t>(index)] = value;
     }
+    const std::array speeds{config_.speedRight, config_.speedForward, config_.speedUp,
+                            config_.speedTilt,  config_.speedRoll,    config_.speedSpin};
+    for (std::size_t i = 0; i < axes.size(); ++i) {
+        axes[i] *= config_.overallSpeed * speeds[i];
+    }
 
     const double towardsUser = axes[1];
     const double upwards = -axes[2];
     const bool lifts = config_.zoomBy == SpaceMouseZoom::UpDown;
-    const double pan = kPanSpeed * config_.overallSpeed * config_.translationSpeed;
-    const double zoom = kZoomSpeed * config_.overallSpeed * config_.zoomSpeed;
-    const double turn = kTurnSpeed * config_.overallSpeed * config_.rotationSpeed;
     SpaceMouseMotion motion;
-    motion.right = pan * axes[0];
-    motion.up = pan * (lifts ? -towardsUser : upwards);
-    motion.towards = zoom * (lifts ? upwards : towardsUser);
-    motion.tilt = turn * axes[3];
-    motion.roll = turn * axes[4];
-    motion.spin = -turn * axes[5];
+    motion.right = kPanSpeed * axes[0];
+    motion.up = kPanSpeed * (lifts ? -towardsUser : upwards);
+    motion.towards = kZoomSpeed * (lifts ? upwards : towardsUser);
+    motion.tilt = kTurnSpeed * axes[3];
+    motion.roll = kTurnSpeed * axes[4];
+    motion.spin = -kTurnSpeed * axes[5];
     return motion;
 }
 

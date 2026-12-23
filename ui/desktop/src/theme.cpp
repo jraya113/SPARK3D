@@ -12,20 +12,6 @@ bool& IsDark() {
     return dark;
 }
 
-/// Replaces every @name in `style` by a color of the theme.
-QString Fill(QString style, const Theme& t) {
-    // Longer names come first, so that @accentText is not read as @accent.
-    const std::initializer_list<std::pair<const char*, QColor>> names{
-        {"@titleBar", t.titleBar}, {"@tabRow", t.tabRow},   {"@surface", t.surface},
-        {"@field", t.field},       {"@border", t.border},   {"@text", t.text},
-        {"@faintText", t.faintText}, {"@hover", t.hover},   {"@pressed", t.pressed},
-        {"@accentText", t.accentText}, {"@accent", t.accent}, {"@error", t.error}};
-    for (const auto& [name, color] : names) {
-        style.replace(QLatin1String(name), color.name());
-    }
-    return style;
-}
-
 QString Fields() {
     return QStringLiteral(R"(
         QAbstractSpinBox, QComboBox, QLineEdit {
@@ -45,6 +31,19 @@ QString Fields() {
 }
 
 } // namespace
+
+QString Filled(QString style, const Theme& t) {
+    // Longer names come first, so that @accentText is not read as @accent.
+    const std::initializer_list<std::pair<const char*, QColor>> names{
+        {"@titleBar", t.titleBar}, {"@tabRow", t.tabRow},   {"@surface", t.surface},
+        {"@field", t.field},       {"@border", t.border},   {"@text", t.text},
+        {"@faintText", t.faintText}, {"@hover", t.hover},   {"@pressed", t.pressed},
+        {"@accentText", t.accentText}, {"@accent", t.accent}, {"@error", t.error}};
+    for (const auto& [name, color] : names) {
+        style.replace(QLatin1String(name), color.name());
+    }
+    return style;
+}
 
 const Theme& LightTheme() {
     static const Theme kTheme{
@@ -100,7 +99,7 @@ QPalette PaletteOf(const Theme& t) {
 }
 
 QString WorkspaceStyle(const Theme& theme) {
-    return Fill(Fields() + QStringLiteral(R"(
+    return Filled(Fields() + QStringLiteral(R"(
         QMainWindow { background: @tabRow; color: @text; }
         QMainWindow::separator { background: @border; width: 3px; height: 3px; }
         QLabel { color: @text; background: transparent; }
@@ -216,7 +215,7 @@ QString WorkspaceStyle(const Theme& theme) {
 }
 
 QString PanelStyle(const Theme& theme) {
-    return Fill(Fields() + QStringLiteral(R"(
+    return Filled(Fields() + QStringLiteral(R"(
         QDialog#commandPanel { background: @surface; border: 1px solid @border; }
         QLabel { color: @text; background: transparent; font-size: 12px; }
         QWidget#panelHeader { background: @tabRow; }

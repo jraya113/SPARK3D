@@ -346,3 +346,23 @@ TEST(SpaceMouseTest, ButtonsReportOnce) {
     EXPECT_EQ(p2[0], 13);
     EXPECT_EQ(ctrl.CommandForButton(13), "edit.undo");
 }
+
+TEST(SpaceMouseTest, EachMovementHasItsOwnSpeed) {
+    SpaceMouseController device;
+    SpaceMousePacket packet;
+    packet.hasTranslation = packet.hasRotation = true;
+    packet.tx = 300;
+    packet.rz = 200;
+    device.Feed(packet, 1.0);
+    const auto normal = device.Motion(1.0);
+    device.Config().speedSpin = 3.0;
+    device.Config().overallSpeed = 2.0;
+    EXPECT_NEAR(device.Motion(1.0).right, 2.0 * normal.right, 1.0e-9);
+    EXPECT_NEAR(device.Motion(1.0).spin, 6.0 * normal.spin, 1.0e-9);
+    device.Config().dominantMode = true; // By how the cap is held, not by the speeds
+    EXPECT_NE(device.Motion(1.0).right, 0.0);
+    EXPECT_EQ(device.Motion(1.0).spin, 0.0);
+    device.Config().activeRight = false; // Leaves the twist as the strongest
+    EXPECT_EQ(device.Motion(1.0).right, 0.0);
+    EXPECT_NE(device.Motion(1.0).spin, 0.0);
+}
