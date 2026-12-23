@@ -633,7 +633,7 @@ Outcome Glue(const FeatureNode& f, const FeatureContext& context) {
     return Outcome::Success({});
 }
 
-/// The same for a picture.
+/// A picture changes no shape, so this only checks it.
 Outcome Decal(const FeatureNode& f, const FeatureContext& context) {
     if (!context.findBody(f.targetBodyId).shape) {
         return Fail(BodyMissing(f.targetBodyId));
