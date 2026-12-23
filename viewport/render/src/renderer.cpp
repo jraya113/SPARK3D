@@ -3,11 +3,13 @@
 #include "denoiser.hpp"
 #include "environment.hpp"
 #include "geometry.hpp"
+#include "lamps.hpp"
 #include "sampling.hpp"
 #include "smoothing.hpp"
 #include "surface.hpp"
 
 #include <algorithm>
+#include <array>
 #include <barrier>
 #include <chrono>
 #include <condition_variable>
@@ -34,10 +36,41 @@ float Smooth(float from, float to, float x) {
     return t * t * (3.0F - 2.0F * t);
 }
 
-/// Prefers the way that is more likely to find this light (power heuristic).
-float Balance(float a, float b) {
-    const float square = a * a;
-    return square / (square + b * b);
+/// A picture at one point, between its pixels. `u` and `v` count from the lower left corner.
+struct Ink {
+    Vec3f color;
+    float opacity = 0.0F;
+};
+Ink InkAt(const Picture& picture, double u, double v) {
+    static const std::array<float, 256> kLinear = []() {
+        std::array<float, 256> table{};
+        for (std::size_t i = 0; i < table.size(); ++i) {
+            table[i] = SrgbToLinear(static_cast<float>(i) / 255.0F);
+        }
+        return table;
+    }();
+    if (picture.width <= 0 || picture.height <= 0 ||
+        picture.rgba.size() < 4 * static_cast<std::size_t>(picture.width) * static_cast<std::size_t>(picture.height)) {
+        return {};
+    }
+    const double x = u * picture.width - 0.5;
+    const double y = (1.0 - v) * picture.height - 0.5;
+    const double left = std::floor(x);
+    const double top = std::floor(y);
+    Ink ink;
+    for (int i = 0; i < 4; ++i) {
+        const int column = std::clamp(static_cast<int>(left) + i % 2, 0, picture.width - 1);
+        const int row = std::clamp(static_cast<int>(top) + i / 2, 0, picture.height - 1);
+        const double share = (i % 2 == 0 ? 1.0 - (x - left) : x - left) * (i / 2 == 0 ? 1.0 - (y - top) : y - top);
+        const auto* pixel = picture.rgba.data() + 4 * (static_cast<std::size_t>(row) * static_cast<std::size_t>(picture.width) + static_cast<std::size_t>(column));
+        const float weight = static_cast<float>(share) * static_cast<float>(pixel[3]) / 255.0F;
+        ink.color += Vec3f{kLinear[pixel[0]], kLinear[pixel[1]], kLinear[pixel[2]]} * weight;
+        ink.opacity += weight;
+    }
+    if (ink.opacity > 0.0F) {
+        ink.color = ink.color / ink.opacity; // See-through pixels have no color.
+    }
+    return ink;
 }
 
 std::vector<std::shared_ptr<const Mesh>> MeshesOf(const Scene& scene) {
@@ -55,9 +88,10 @@ struct PreparedScene::Impl {
     std::shared_ptr<const Geometry> geometry;
     std::shared_ptr<const Environment> environment;
     std::shared_ptr<const EdgeRounding> edges;
+    Lamps lamps;
     bool hasGlass = false;
 
-    explicit Impl(Scene wanted, const Impl* earlier) : scene(std::move(wanted)) {
+    explicit Impl(Scene wanted, const Impl* earlier) : scene(std::move(wanted)), lamps(scene.lamps) {
         const bool sameShapes = earlier && earlier->geometry->Shows(scene.objects);
         geometry = sameShapes ? earlier->geometry : std::make_shared<const Geometry>(MeshesOf(scene));
         environment = earlier && earlier->environment->Shows(scene) ? earlier->environment : std::make_shared<const Environment>(scene);
@@ -80,6 +114,29 @@ struct PreparedScene::Impl {
             }
         }
         return object.material;
+    }
+
+    /// What the pictures on a face add up to at this place.
+    [[nodiscard]] Ink InkOn(const Geometry::Place& place) const {
+        Ink all;
+        for (const auto& decal : scene.objects[place.mesh].decals) {
+            if (!decal.picture || std::find(decal.faces.begin(), decal.faces.end(), place.face) == decal.faces.end()) {
+                continue;
+            }
+            const auto wide = [](const Vec3f& v) { return kernel::Vec3{v.x, v.y, v.z}; };
+            const auto at = kernel::OnPicture(decal.place, wide(place.point), wide(place.normal));
+            if (!at) {
+                continue;
+            }
+            Ink ink = InkAt(*decal.picture, at->u, at->v);
+            ink.opacity *= decal.opacity;
+            const float opacity = ink.opacity + all.opacity * (1.0F - ink.opacity);
+            if (opacity > 0.0F) {
+                all.color = Mix(all.color, ink.color, ink.opacity / opacity);
+                all.opacity = opacity;
+            }
+        }
+        return all;
     }
 
     /// Where a ray meets the floor, or kFar. The floor can only be seen from above.
@@ -176,11 +233,15 @@ public:
         bool seen = false;       // Something stands in the way of the backdrop
         bool noGround = false;
         bool bends = false;      // Glass bends the light even though `density` is set
+        Vec3f origin = ray.from; // Where the light last left a surface or changed its direction
         int bounces = 0;
         for (int step = 0; step < kMostSteps; ++step) {
             const Hit hit = s_.geometry->FirstHit(ray, kFar);
             const float ground = noGround ? kFar : s_.ToGround(ray);
             noGround = false;
+            if (!s_.lamps.Empty() && !direct) {
+                sight.light += Capped(carried * s_.lamps.Along(ray, std::min(ground, hit.distance), origin, density), bounces);
+            }
             if (ground < hit.distance) {
                 const Vec3f point = ray.from + ray.direction * ground;
                 const float away = std::sqrt((point.x - center_.x) * (point.x - center_.x) + (point.y - center_.y) * (point.y - center_.y));
@@ -204,6 +265,7 @@ public:
                     if (!Continue(surface, up, point, bounces, ray, carried, density, bends, random, sight)) {
                         return sight;
                     }
+                    origin = ray.from;
                     direct = false;
                     continue;
                 }
@@ -226,9 +288,12 @@ public:
             }
             const Vec3f out = -ray.direction;
             normal = TowardViewer(normal, flat, out);
-            const Surface surface = SurfaceAt(material, place.point, normal, random.Next());
+            Surface surface = SurfaceAt(material, place.point, normal, random.Next());
+            if (!s_.scene.objects[place.mesh].decals.empty()) {
+                Print(s_.InkOn(place), surface);
+            }
             if (bounces == 0) {
-                sight.color = material.transmission > 0.0F ? kWhite : surface.color;
+                sight.color = surface.transmission > 0.0F ? kWhite : surface.color;
                 sight.normal = surface.coat > 0.0F ? surface.coatNormal : surface.normal;
             }
             const bool glass = surface.transmission > 0.0F && (surface.transmission >= 1.0F || random.Next() < surface.transmission);
@@ -253,6 +318,7 @@ public:
                 carried *= bounce.weight;
                 density = 0.0F;
                 ray = {place.point + flat * (Dot(bounce.direction, flat) > 0.0F ? offset_ : -offset_), bounce.direction};
+                origin = ray.from;
                 continue;
             }
             seen = true;
@@ -263,12 +329,23 @@ public:
             if (!Continue(surface, flat, place.point, bounces, ray, carried, density, bends, random, sight)) {
                 return sight;
             }
+            origin = ray.from;
             direct = false;
         }
         return sight;
     }
 
 private:
+    /// Puts ink on a surface. A clear coat stays on top of it.
+    static void Print(const Ink& ink, Surface& surface) {
+        const float bare = 1.0F - ink.opacity;
+        surface.color = Mix(surface.color, ink.color, ink.opacity);
+        surface.metallic *= bare;
+        surface.transmission *= bare;
+        surface.glow *= Vec3f{bare, bare, bare};
+        surface.roughness = Mix(surface.roughness, std::max(surface.roughness, 0.35F), ink.opacity);
+    }
+
     /// Light after `distance` inside tinted material.
     static Vec3f Through(const Material& m, float distance) {
         const float power = distance / std::max(1.0e-3F, m.tintDepth);
@@ -291,15 +368,15 @@ private:
         return bounces == 0 || most <= kBrightest ? light : light * (kBrightest / most);
     }
 
-    /// How much light comes through to a point from far away.
-    [[nodiscard]] Vec3f LightFrom(const Vec3f& point, const Vec3f& direction, bool throughGlass) const {
+    /// How much light comes through to a point from something at this distance.
+    [[nodiscard]] Vec3f LightFrom(const Vec3f& point, const Vec3f& direction, bool throughGlass, float distance = kFar) const {
         Ray ray{point, direction};
         if (!s_.hasGlass || !throughGlass) {
-            return s_.geometry->IsBlocked(ray, kFar) ? Vec3f{} : kWhite;
+            return s_.geometry->IsBlocked(ray, distance) ? Vec3f{} : kWhite;
         }
         Vec3f left = kWhite;
         for (int i = 0; i < kMostSteps; ++i) {
-            const Hit hit = s_.geometry->FirstHit(ray, kFar);
+            const Hit hit = s_.geometry->FirstHit(ray, distance == kFar ? kFar : distance - Dot(ray.from - point, direction));
             if (!hit.found) {
                 return left;
             }
@@ -309,7 +386,7 @@ private:
                 return {};
             }
             const float toNormal = Dot(direction, place.normal);
-            left = left * (material.transmission * (1.0F - GlassReflection(std::abs(toNormal), material.ior)));
+            left = left * ((1.0F - s_.InkOn(place).opacity) * material.transmission * (1.0F - GlassReflection(std::abs(toNormal), material.ior)));
             if (Dot(direction, place.flatNormal) > 0.0F) {
                 left *= Through(material, hit.distance);
             }
@@ -335,6 +412,20 @@ private:
                 const Vec3f clear = LightFrom(start, lamp.direction, !mirror);
                 if (MaxOf(clear) > 0.0F) {
                     sight.light += Capped(carried * share * lamp.light * clear * (Balance(lamp.density, other) / lamp.density), bounces);
+                }
+            }
+        }
+
+        if (!s_.lamps.Empty()) {
+            const float which = random.Next();
+            const auto lit = s_.lamps.Pick(start, which, random.Next2());
+            const bool below = s_.scene.ground == Ground::Surface && s_.ToGround({start, lit.direction}) < lit.distance;
+            if (lit.density > 0.0F && Dot(lit.direction, flat) > 0.0F && !below) {
+                float other = 0.0F;
+                const Vec3f share = Reflect(surface, out, lit.direction, other);
+                if (MaxOf(share) > 0.0F) {
+                    const Vec3f clear = LightFrom(start, lit.direction, !mirror, lit.distance);
+                    sight.light += Capped(carried * share * lit.light * clear * (Balance(lit.density, other) / lit.density), bounces);
                 }
             }
         }
@@ -391,13 +482,32 @@ private:
 
     /// The invisible floor: the backdrop, darker where the parts keep the light away.
     void AddShadow(const Vec3f& point, const Vec3f& carried, float pictureY, const Vec3f& direction, Sampler& random, Sight& sight) const {
+        const Vec3f start = point + Vec3f{0.0F, 0.0F, offset_};
         const auto lamp = s_.environment->Pick(random.Next2());
+        const auto fromLamps = s_.lamps.OnLevelGround(point);
+        float whole = Luminance(s_.environment->OnLevelGround());
+        for (const auto& light : fromLamps) {
+            whole += Luminance(light);
+        }
+        whole = std::max(1.0e-6F, whole);
         Vec3f lit;
+        if (!fromLamps.empty()) {
+            // Beside the beam of a spot there is next to no light, but no shadow either.
+            const float rest = 0.02F;
+            whole += rest;
+            lit = kWhite * (rest / whole);
+        }
         if (lamp.density > 0.0F && lamp.direction.z > 0.0F) {
-            const Vec3f start = point + Vec3f{0.0F, 0.0F, offset_};
-            const Vec3f clear = LightFrom(start, lamp.direction, true);
-            const Vec3f& whole = s_.environment->OnLevelGround();
-            lit = clear * (Luminance(lamp.light) * lamp.direction.z / (lamp.density * std::max(1.0e-6F, Luminance(whole))));
+            lit += LightFrom(start, lamp.direction, true) * (Luminance(lamp.light) * lamp.direction.z / (lamp.density * whole));
+        }
+        if (!fromLamps.empty()) {
+            const auto spread = random.Next2();
+            for (std::size_t i = 0; i < fromLamps.size(); ++i) {
+                if (const float light = Luminance(fromLamps[i]); light > 0.0F) {
+                    const auto ray = s_.lamps.Toward(i, start, spread);
+                    lit += LightFrom(start, ray.direction, true, ray.distance) * (light / whole);
+                }
+            }
         }
         switch (s_.scene.backdrop) {
         case Backdrop::Color: sight.backdrop += carried * lit * s_.BackdropAt(pictureY); break;

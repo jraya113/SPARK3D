@@ -5,6 +5,9 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Decals**: Decal puts a picture or a logo from a PNG or JPEG file on a face. It can be moved, turned, mirrored and made see-through, wraps around round faces, and shows in the 3D view, in assemblies and in rendered pictures. The document keeps the picture.
+- **Lamps in rendered pictures**: The Lighting panel adds lamps that shine to all sides or as a spot with a beam. Each has a color, a brightness and a size, which sets how soft its shadows are. Lamps and what they shine at are dragged in the picture, and Only your own lamps switches all other light off.
+- **Parts in animations**: An animation can move, turn, fade, show and hide single parts, together with the view, joints, parameters and the exploded view.
 - **Make Components**: The bodies of one part become parts with files of their own, and an assembly with all of them in place. They keep following the first part, also with its sketches and parameters, so a whole product can be laid out in one part first.
 - **Properties that fill drawings and lists**: A document has more properties, such as vendor, cost, designer and status, and your own ones. A property can be made of parameters, such as `=Plate <width> x 5`. Title blocks and the bill of materials can use each of them.
 - **Parameters window**: It also lists every size of the features and sketches, which can be changed and named there. Parameters can have a comment, a mark for the important ones and a list of values to choose from, and they can be properties as well. A search and a filter find them.

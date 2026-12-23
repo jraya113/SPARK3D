@@ -126,6 +126,65 @@ TEST_F(DesktopRenderTest, AClickSelectsTheFaceUnderIt) {
     EXPECT_EQ(Page().Settings().material, "copper");
 }
 
+TEST_F(DesktopRenderTest, LampsArePlacedDraggedAndSaved) {
+    ASSERT_TRUE(WaitUntil([this]() { return Page().PassesShown() > 0; }));
+    Page().ShowPanel(RenderPage::Panel::Lighting);
+    const auto click = [this](const char* name) { Page().findChild<QPushButton*>(QLatin1String(name))->click(); };
+    click("renderAddLamp");
+    click("renderAddSpot");
+    ASSERT_EQ(Page().Settings().lamps.size(), 2U);
+    EXPECT_EQ(Page().SelectedLamp(), 1);
+    EXPECT_EQ(Page().Settings().lamps[0].beam, 0.0);
+    EXPECT_EQ(Page().Settings().lamps[1].beam, 40.0);
+    EXPECT_GT(Page().Settings().lamps[1].position.z, 20.0);
+
+    // The panel changes the selected one.
+    Page().findChild<QDoubleSpinBox*>(QStringLiteral("renderLampX"))->setValue(100.0);
+    Page().findChild<QSlider*>(QStringLiteral("renderLampBrightness"))->setValue(10);
+    EXPECT_EQ(Page().Settings().lamps[1].position.x, 100.0);
+    EXPECT_EQ(Page().Settings().lamps[1].brightness, 1.0);
+    EXPECT_NE(Page().Settings().lamps[0].position.x, 100.0);
+
+    // A drag moves a lamp without turning the camera, and its target onto the model.
+    auto& canvas = Page().Canvas();
+    Page().SelectLamp(0);
+    canvas.resize(600, 400);
+    Page().ShowCorner();
+    canvas.Fit({{-150, -150, 0}, {150, 150, 150}});
+    const auto lamp = Page().Settings().lamps[0];
+    const auto camera = canvas.Camera();
+    const QPoint from = canvas.PlaceOf(lamp.position).value().toPoint();
+    ASSERT_TRUE(canvas.rect().contains(from));
+    QTest::mousePress(&canvas, Qt::LeftButton, {}, from);
+    QTest::mouseMove(&canvas, from + QPoint(30, 10));
+    QTest::mouseMove(&canvas, from + QPoint(40, 10));
+    QTest::mouseRelease(&canvas, Qt::LeftButton, {}, from + QPoint(40, 10));
+    const auto moved = Page().Settings().lamps[0];
+    EXPECT_GT(std::abs(moved.position.x - lamp.position.x) + std::abs(moved.position.y - lamp.position.y), 1.0);
+    EXPECT_EQ(moved.target.x, lamp.target.x);
+    EXPECT_NEAR(canvas.PlaceOf(moved.position).value().x(), from.x() + 40, 1.5);
+    EXPECT_EQ(canvas.Camera().position, camera.position);
+
+    const auto top = canvas.PlaceOf({10, 10, 20}).value();
+    const QPoint ring = canvas.PlaceOf(moved.target).value().toPoint();
+    QTest::mousePress(&canvas, Qt::LeftButton, {}, ring);
+    QTest::mouseMove(&canvas, top.toPoint());
+    QTest::mouseMove(&canvas, top.toPoint() + QPoint(0, 1));
+    QTest::mouseRelease(&canvas, Qt::LeftButton, {}, top.toPoint());
+    EXPECT_NEAR(Page().Settings().lamps[0].target.z, 20.0, 1.0e-3);
+    EXPECT_NEAR(Page().Settings().lamps[0].target.x, 10.0, 3.0);
+
+    // Undo and the saved text know the lamps.
+    const auto back = FromText(ToText(Page().Settings(), QString()), QString());
+    ASSERT_TRUE(back.has_value());
+    EXPECT_TRUE(back->lamps == Page().Settings().lamps);
+    click("renderDeleteLamp");
+    EXPECT_EQ(Page().Settings().lamps.size(), 1U);
+    EXPECT_EQ(Page().SelectedLamp(), -1);
+    EXPECT_TRUE(Page().Undo());
+    EXPECT_EQ(Page().Settings().lamps.size(), 2U);
+}
+
 TEST_F(DesktopRenderTest, TheCameraTurnsAroundTheModel) {
     RenderCanvas& canvas = Page().Canvas();
     canvas.resize(300, 200);

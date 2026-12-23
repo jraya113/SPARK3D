@@ -1936,6 +1936,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Finish:
     case FeatureType::GlueJoint: return EvaluatePartCommand(f, context);
     case FeatureType::CompositeLayup: return EvaluateLayup(f, context);
+    case FeatureType::Decal: return EvaluatePartCommand(f, context);
     case FeatureType::Sketch3D: return EvaluateSpaceSketch(f, context);
     case FeatureType::MoveBody: return MoveWholeBody(f, context);
     case FeatureType::ScaleBody: return ScaleBody(f, context);

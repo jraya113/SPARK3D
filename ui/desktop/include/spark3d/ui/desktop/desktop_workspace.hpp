@@ -93,6 +93,7 @@ class DrawingCanvas;
 class PdmPage;
 class AliasBox;
 class CommandCatalog;
+class DecalImages;
 struct AppOptions;
 struct DocumentPicture;
 struct CatalogCommand;
@@ -165,6 +166,8 @@ public:
     bool InsertPoints(const QString& path);
     /// Puts a picture under the open sketch, after asking for its size.
     bool InsertPicture(const QString& path);
+    /// Puts a picture on a face, after asking where. False when the file cannot be used or the user cancels.
+    bool AddDecal(const QString& path);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard(bool forgetsRecovery = true);
     /// The same for every open document, before the program ends.
@@ -500,7 +503,8 @@ private:
     /// Opens the panel of a command that makes one type of feature. False for other commands.
     bool RunFeatureCommand(const std::string& id);
     /// `values` are parameters to start from.
-    void CreateFeature(document::FeatureType type, const char* name, const std::map<std::string, double>& values = {});
+    void CreateFeature(document::FeatureType type, const char* name, const std::map<std::string, double>& values = {},
+                       std::shared_ptr<const document::PictureFile> picture = {});
     /// Adds a line to the panel that asks for faces, edges or a body, and lets clicks pick only
     /// those while the panel is open.
     void AddPick(ParameterDialog& dialog, viewport::SelectionKind kind, const QString& label,
@@ -1551,6 +1555,8 @@ private:
     std::optional<materials::Material> documentMaterial_; // Came with the document
     std::vector<materials::Material> materialsInFile_;    // Those of single bodies, with the values that the file has
     std::vector<viewport::BodyLook> bodyLooks_;
+    std::shared_ptr<DecalImages> decalImages_;
+    std::optional<document::Decal> previewedDecal_; // Of the open panel
     bool showsCenterOfMass_ = false;
     std::set<std::string> hiddenBodies_;
     std::pair<int, std::set<std::string>> takenView_; // The design view that hiddenBodies_ comes from, and what it hid

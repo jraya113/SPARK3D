@@ -178,6 +178,7 @@ enum class FeatureType {
     /// Layers of cloth or tape on `targetFaceIds`, as a body of their own. FeatureNode::layup lists them, and
     /// their boundaries are the sketches in `referenceFeatureIds`.
     CompositeLayup,
+    Decal,          // A picture on the first of targetFaceIds, which may reach onto the others. It changes no shape
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -243,6 +244,13 @@ inline constexpr int kSketchAxisV = -1;
 
 struct ComponentPart; // In component.hpp
 struct Layup;         // In layup.hpp
+
+/// A picture that belongs to the document.
+struct PictureFile {
+    std::string name{}; // Of the file that it came from, without its folder
+    std::string data{}; // The bytes of a PNG or JPEG file
+    double aspect = 1.0; // Height by width
+};
 
 struct FeatureNode {
     std::string id;
@@ -317,6 +325,8 @@ struct FeatureNode {
     std::string text{};
     /// The layers of a CompositeLayup.
     std::shared_ptr<const Layup> layup{};
+    /// Of a Decal. Shared, so that undo steps do not copy it.
+    std::shared_ptr<const PictureFile> picture{};
 };
 
 /// True for a feature that takes its contents from another file and follows it.

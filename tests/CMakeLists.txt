@@ -17,6 +17,7 @@ add_executable(spark3d_core_tests
     freeform_tests.cpp
     modeling_features_tests.cpp
     noted_threads_tests.cpp
+    decal_tests.cpp
     sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
     surface_blend_tests.cpp

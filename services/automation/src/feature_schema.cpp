@@ -160,8 +160,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::MoldedElement, "An element of a MoldedPart, from a sketch or toolBody. A Shape gets hollowed with the part, a Pocket keeps a wall around it, a Rib fills the inside only, a KeepOut stays free of ribs, and a Cutout goes through everything. Their order has no effect", "body sketch toolBody"},
     TypeText{FeatureType::GlueJoint, "Says that faces of a body are glued to toolBody. thickness is the layer, shearStrength the strength of the glue in MPa, surplus the glue that is squeezed out in %, and text names the glue. It changes no shape", "body faces toolBody text"},
     TypeText{FeatureType::CompositeLayup, "Layers of cloth or tape on faces of a body, as a new body. plies lists them from the mold outwards, axis is the direction of 0 degrees, and flipped puts them inside the faces. The outlines of single layers are closed sketches in references", "body faces references plies"},
+    TypeText{FeatureType::Decal, "A picture or logo on a face. It is chosen in the window of the command, and its size, place and opacity can be changed here. It changes no shape", "body faces"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::CompositeLayup) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Decal) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
