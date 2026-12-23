@@ -26,9 +26,9 @@ You can also use SPARK3D without installing it: unpack the whole zip file into a
 
 **On Linux:** it needs Ubuntu 24.04 or a system at least as new. On Ubuntu and systems based on it, open the `.deb` file with the software center, then start SPARK3D from the menu. On others, unpack the `.tar.gz` file and start `bin/SPARK3D`.
 
-**On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
+**On other systems:** this version is only for Windows and Linux. There is no app for Mac, iPhone or iPad, and the Android app is not part of this version.
 
-**On an iPad:** it needs iPadOS 17 or newer. The app file is not signed, so a program such as Sideloadly has to sign it with your Apple account while it installs the app. With a free account, this has to be repeated every 7 days.
+Some calculations need a free program that you install yourself: [CalculiX](#calculix) for most simulations, OpenFOAM for flows.
 
 SPARK3D opens with the [Home page](#home). Click **Part** to start. To practice, add a block with **Box** in the **3D Model** tab.
 
@@ -55,13 +55,20 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 These came with v0.8.0-review.9, after v0.8.0-review.8:
 
-- **Drawings:** a [new drawing](#newDrawingAction) is a file of its own that can show [several parts and assemblies](#drawingBrowser), and follows them. [Edit Sheet](#sheetSetupButton) moves the title block, and gives a sheet its own revision.
-- **Windows:** [Side by Side](#sideBySideButton) and [Stacked](#stackWindowsButton) show all open documents at once.
-- **Part commands:** [Extrude](#extrudeButton) can start at a distance or a face and make a thin wall. [Sweep](#sweepButton) can twist and follow a rail, [Loft](#loftButton) has guide rails, and [Fillet](#filletButton), [Draft](#draftButton), [Shell](#shellButton), [Coil](#coilButton) and patterns have more options. [Align](#alignButton) puts a body against another one.
-- **Holes:** a [hole](#holeButton) goes where you click. New are clearance holes that fit the screw, spotfaces and pipe threads.
-- **Plastic parts:** [Boss](#bossButton), [Snap Fit](#snapFitButton), [Lip](#lipButton) and [Rest](#restButton) shape both halves of a housing, and a [Plastic Rule](#plasticRuleButton) sets their sizes.
-- **Assemblies:** [Place](#placeButton) puts parts where you click, and [Assemble](#assembleButton) joins two parts with two clicks. [Free Move](#freeMoveButton) and [Free Rotate](#freeRotateButton) take a part out of the way.
-- **Sheet metal:** [Sheet Metal Defaults](#sheetDefaultsButton) sets a rule for each material. [Bend](#sheetJoinButton) joins sheets and [Cut](#sheetCutButton) goes across bends. There are [punches of your own](#sheetPunchButton), [forming lines](#sheetMarkButton) and a [front side](#sheetSideButton). A [hem](#sheetHemButton) can hold a rope, and a [lofted flange](#sheetLoftButton) can be an open chute.
+- **Files and tabs:** [Import](#importButton) opens every model in a tab of its own, and [Import into This Document](#importHereAction) adds to the open one. [Side by Side](#sideBySideButton) shows all documents at once. A right-click in the model browser has **Open File Location**.
+- **Parts:** [Direct](#directEditButton) changes faces of any body. New are [Slot](#cutSlotButton), [Rule Fillet](#ruleFilletButton), [Bend Part](#bendPartButton), [Grill](#grillButton), [Lattice](#latticeButton), [Geometric](#facePatternButton), [Connect Faces](#connectFacesButton) and [Decal](#decalButton). [Extrude](#extrudeButton), [Sweep](#sweepButton), [Loft](#loftButton), [Fillet](#filletButton) and [Hole](#holeButton) can do more.
+- **Curves and surfaces:** [3D Sketch](#sketch3dButton), [Helical Curve](#helixCurveButton), [Bridge Curve](#bridgeCurveButton), [Blend Surface](#blendSurfaceButton), [Match Surface](#matchSurfaceButton), [Control Points](#controlPointsButton) and [Heal Surfaces](#healButton).
+- **Plastic and composite parts:** [Boss](#bossButton), [Snap Fit](#snapFitButton), [Lip](#lipButton), [Rest](#restButton), [Molded Part](#moldedPartButton) and [Layup](#compositeButton).
+- **Sheet metal:** [rules for each material](#sheetDefaultsButton), [joined sheets](#sheetJoinButton), [cuts across bends](#sheetCutButton) and [punches of your own](#sheetPunchButton). The bend radius follows the [thickness](#sheetFaceButton).
+- **Meshes and freeform:** tools to [combine](#meshCombineButton), [repair](#meshRepairButton) and [texture](#meshTextureButton) meshes. [Convert to Solid](#meshToSolidButton) makes real round faces. A [form](#formButton) can start from sketches or a mesh.
+- **Scans and drawings from others:** [Point Cloud](#pointCloudButton), lines from PDF files, and a [part from the views of a drawing](#partFromDrawingButton).
+- **Reuse:** more in [Parameters](#parametersButton), with **Find Sizes**, more [properties](#properties), [Forms](#formsButton), [Save Feature](#saveFeatureButton) and [Make Components](#makeComponentsButton).
+- **Assemblies:** [Assemble](#assembleButton) with two clicks, [Drive](#driveConstraint), [iMate](#imateButton), [Adapt Size](#adaptSizeButton), [Cut Parts](#cutPartsButton), [positions](#newPositionButton), [Load Parts](#loadPartsButton), [Removal Path](#removalPathButton) and [Simplify](#simplifyButton).
+- **Machine parts:** [Calculators](#calculatorsButton), [Belt or Chain](#beltButton), [Cam](#camButton), [Spline](#splineButton), [O-Ring](#oRingButton) and [Fill Holes](#fillHolesButton).
+- **Simulation:** studies of [parts that touch](#contactsButton), [Impact](#impactButton), [cooling with air](#newStudyButton), [Lighter Shapes](#lighterShapesButton) and [Compare](#compareStudiesButton). Most studies need [CalculiX](#calculix), which you install yourself.
+- **Checks:** [Compare Versions](#compareVersionsButton), [Model Rules](#modelRulesButton), [Cost Estimate](#costButton), [Overhang Analysis](#overhangButton), [Edge Smoothness](#smoothnessButton) and [Find Similar](#findSimilarButton). [Send to 3D Printing](#sendToPrinterButton) opens your slicer.
+- **Drawings:** [files of their own](#newDrawingAction), an [Automatic](#autoDrawingButton) first drawing, [sizes of the model](#retrieveDimensionsButton) on the sheet, [Styles](#drawingStylesButton), [Layers](#drawingLayersButton), [symbols of your own](#ownSymbolButton), and [overlay](#overlayViewButton) and [draft](#draftViewButton) views.
+- **Pictures, boards and sharing:** [lamps](#renderLightingButton) in rendered pictures, moving parts in an [Animation](#animationButton), [Update Board](#updateBoardButton) for changes from KiCad, and [Share View](#pdmShareViewButton) for a link that opens in a web browser.
 
 ## The window {#window}
 
@@ -1124,6 +1131,8 @@ Adds a smooth body to start from.
 2. Enter how many faces it has in each direction. Start with few: they are easier to keep smooth, and you can add more later.
 3. Click **OK**. A flat sheet has no volume until you extrude it or thicken it.
 
+**Start with** also has forms that follow something you made: an **Extrusion**, **Revolution** or **Sweep** of a sketch, a **Loft** through several sketches, or a **Mesh**. Corners of the sketch stay sharp. The form does not follow later changes of the sketch or mesh.
+
 #### Edit Form {#editFormButton model.edit_form icon=edit-form}
 
 Changes the shape of a form. Double-clicking the form in the model browser does the same.
@@ -1135,11 +1144,15 @@ Changes the shape of a form. Double-clicking the form in the model browser does 
    - **Add edge loop** cuts a row of faces in two, through the selected edge.
    - **Sharpen edges** and **Smooth edges** set where the surface has an edge.
    - **Delete faces** opens the form. It is a sheet without volume then.
-   - **Refine all** makes four faces from each one. This gives finer control everywhere, without a change of the shape.
+   - **Divide faces** makes four faces from each selected one, or from all of them when none is selected. This gives finer control.
    - **Bridge** connects two openings, or two groups of faces, with new faces. Both sides need the same number of edges.
    - **Fill hole** closes the opening at each selected edge.
    - **Weld edges** joins two openings edge to edge. They meet halfway.
    - **Merge to a point** shrinks each selected edge or face to one point.
+   - **Slide edges**, **Flatten** and **Straighten edges** even the shape out.
+   - **Pull to a face** and **Match an edge** fit the form to another body. That body has to be above the form in the model browser.
+   - **Freeze** keeps parts of the form from changing, until you choose **Unfreeze**.
+   - **Symmetry** keeps both halves alike in every later change.
 3. **Same on the other side** makes the change on both sides of the middle, so that the form stays symmetric.
 4. Click **OK**, or **+** to make the next change right away.
 
@@ -1744,9 +1757,9 @@ The **Assembly** tab of the browser lists the parts. Below each part are the rel
 
 ### Properties {#properties}
 
-Right-click the name of the document at the top and choose **Properties**. The window shows the file, the mass and the size, and keeps a part number, a revision, a title, a description and comments.
+Right-click the name of the document at the top and choose **Properties**. The window shows the file, the mass and the size, and keeps texts such as the part number, revision, title, description, vendor, cost, designer and status.
 
-An assembly uses the part number in its [bill of materials](#bomButton).
+Under **Custom** you add properties of your own. A text that begins with `=` takes the values of parameters and other properties, such as `=Plate <width> mm`. Assemblies show the properties in their [bill of materials](#bomButton), and drawings in title blocks and parts lists.
 
 #### Filter {#browserFilter icon=browser-filter}
 
@@ -1817,6 +1830,14 @@ Opens the table of named values. Number fields and sketch dimensions can use the
 When you change a parameter, everything that uses it follows. Parameters are saved with the document.
 
 The bottom of the window is for a spreadsheet: **Save as Spreadsheet** writes the parameters into an Excel or CSV file, **Update** reads the linked file again, and **Unlink** ends the link and keeps the values.
+
+The window also helps with larger parts:
+
+- **Model Parameters** lists every size of the features and sketches. You can change them there, and type a name to use one in other formulas.
+- **Comment** is for a note, and **Key** marks the values that matter. The search field and the filter beside it find them.
+- **List of Values** lets a parameter have only the values that you name.
+- **Export** makes a parameter a [property](#properties) too, for title blocks and lists.
+- **Find Sizes** looks for the sizes that meet a goal, such as a weight, a volume or an overall length. Name the goal, check the sizes that may change and how far, and click **Find**. The model only changes when you choose **Use These Sizes**.
 
 #### Link Spreadsheet {#linkSheetButton icon=parameter-sheet}
 
@@ -2055,7 +2076,9 @@ Turns an imported mesh into a solid that you can model with.
 1. Select the mesh and click the button.
 2. For a mesh with more than 5,000 triangles, choose whether to **Simplify** it and how many triangles to keep.
 
-Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
+Triangles that lie in one plane become one flat face. Facets of holes, shafts, cones, balls, rings and rounded edges become round faces with their exact size. Scans and other free shapes keep their facets.
+
+SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
 
 #### Combine Meshes {#meshCombineButton mesh.combine icon=mesh-combine}
 
@@ -2298,7 +2321,7 @@ Finds gaps and sharp edges between faces, on one body or between several, and co
 - **Tangent up to:** a smaller angle between the faces counts as smooth.
 - **Leave out edges sharper than:** edges such as those of a box are meant to be sharp. They are only counted.
 
-[Match Surface](#matchSurfaceButton) repairs edges that are not smooth. It is in the **Inspect** tab, on the desktop only.
+[Match Surface](#matchSurfaceButton) repairs edges that are not smooth. This check is only in Desktop mode.
 
 #### Curvature {#curvatureButton icon=curvature}
 
@@ -3383,6 +3406,8 @@ A sketch on a sheet can also add a tab to it, which is as thick as the sheet. **
 
 Every fold of the part uses this bend radius, unless you type another one for it. The K-factor says where the length of the sheet stays the same in a bend: 0 is the inside, 1 the outside.
 
+When you change the thickness, the bend radius follows the rule of the sheet, and the folds take their radius, reliefs and corner sizes along. The K-factor and the gap stay. Values that you typed yourself stay too.
+
 #### Contour Flange {#sheetContourButton sheet.contour icon=sheet-contour}
 
 Makes a bent sheet from an open sketch that shows it from the side.
@@ -3552,11 +3577,11 @@ The values are also in the table of [parameters](#parametersButton), with names 
 
 ## Simulate tab {#simulate}
 
-This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer, with CalculiX for bodies and OpenFOAM for flows.
+This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer. Most studies use the free program [CalculiX](#calculix), and flows use OpenFOAM. You install both yourself.
 
 Click **Simulate** in the [Environments tab](#environments) to open it. To check a part:
 
-1. Click **New Study**, choose the body and what you want to know.
+1. Click **New Study**, choose the bodies and what you want to know.
 2. Check the material with **Study Material**.
 3. Click **Fixed** and pick the faces that hold the part.
 4. Click **Force** or another load and pick the faces it acts on.
@@ -3568,11 +3593,28 @@ While the tab is open, green marks show the supports, orange marks the loads, re
 
 Studies are saved in the document. Results are not, so click **Simulate** again after you open it. When the model or the study changes, the old results are marked as out of date.
 
-A simulation is only as good as its loads and supports. Check important parts with a second method or a test. The calculation assumes that the part bends only a little and does not yield, so stresses above the yield strength are not exact.
+A simulation is only as good as its loads and supports. Check important parts with a second method or a test. Unless you choose otherwise in [New Study](#newStudyButton), the calculation assumes that the part bends only a little and does not yield. Stresses above the yield strength are then not exact.
+
+### Install CalculiX {#calculix}
+
+CalculiX is a free program that solves most studies. It is not in the download of SPARK3D, so install it once.
+
+**On Windows:**
+
+1. Download [CalculiX 2.24 for Windows](https://raw.githubusercontent.com/calculix/CalculiX-Windows/master/releases/CalculiX-2.24.0-win-x64.zip), a zip file of about 20 MB.
+2. Open the folder that holds `SPARK3D.exe`. After a normal setup, type `%LOCALAPPDATA%\Programs\SPARK3D` into the address bar of the Windows Explorer to get there.
+3. Make a folder with the name `toolchains` in it, and unpack the whole zip file into that.
+4. Click **Simulate** again. SPARK3D finds the program by itself, and a later update of SPARK3D leaves it there.
+
+A folder elsewhere works too when it is in the `PATH` of Windows and holds `ccx.exe`.
+
+**On Ubuntu:** run `sudo apt install calculix-ccx`. On other Linux systems, install the package that has the program `ccx`.
+
+### Set up and solve a study
 
 #### New Study {#newStudyButton icon=new-study}
 
-Starts a study of one body. Choose what to find out:
+Starts a study of one or more bodies. Choose what to find out:
 
 - **Stress**: How the body bends under steady loads, and where the stress is highest.
 - **Vibration**: The frequencies at which the body shakes by itself. Loads are not needed.
@@ -3580,9 +3622,18 @@ Starts a study of one body. Choose what to find out:
 - **Heat**: The temperatures after they have settled.
 - **Heat and stress**: The temperatures, and the stress that they cause together with the loads.
 - **Flow**: The speed and pressure of a gas or a liquid that flows steadily around the body or through it. This needs OpenFOAM, see below.
+- **Cooling with air**: How hot boards, chips and cases get in still air, wind or the air of a [Fan](#fanButton). See [Fluid](#fluidButton) for the surroundings.
+- **Impact**: What happens in the short time in which parts fall on a floor or hit each other. See [Impact](#impactButton).
 - **Warping in 3D printing**: How a printed part bends when its layers cool, and the stress that stays in it. Loads and supports are not needed. See [3D Printing](#studyPrintingButton).
 
-SPARK3D comes with the program for all studies but the ones of flows. For those, install the free program OpenFOAM once:
+Studies of stress, vibration, buckling, heat, impact and cooling can have several bodies that touch. [Contacts](#contactsButton) says how they hold together. Flows and warping take one body.
+
+A study of stress has two more choices. Both take longer:
+
+- **Large movements** is for thin parts that bend so far that the load acts on them in another way.
+- **The material can bend for good** follows what happens above the yield strength, and shows what stays after the load is gone.
+
+**Programs to install.** Cooling with air, impacts and [Lighter Shapes](#lighterShapesButton) need no other program. All other studies need [CalculiX](#calculix), and flows need OpenFOAM instead:
 
 - **Windows**: Download the Windows package from [openfoam.com](https://www.openfoam.com/download/install-binary-windows-mingw.php). Start it as administrator and let it install Microsoft MPI too. Keep the folder that it suggests.
 - **Linux**: Install the package `openfoam` of your distribution.
@@ -3591,7 +3642,9 @@ The list beside the button switches between the studies of the document.
 
 #### Edit Study {#editStudyButton icon=study-settings}
 
-Changes the name, the kind or the body of the study. After you choose another body, pick the faces of the loads and supports again.
+Changes the name, the kind, the bodies and the other choices of the study.
+
+After you choose another body, pick the faces of the loads and supports again.
 
 #### Copy Study {#copyStudyButton icon=copy-study}
 
@@ -3761,7 +3814,7 @@ For a circuit board, [Simulate Circuit](#simulateCircuitButton) can add a spot f
 
 #### Wind {#windButton icon=flow-wind}
 
-Lets a gas or a liquid flow around the body. For flow studies.
+Lets a gas or a liquid flow around the bodies. For studies of flow and of cooling with air.
 
 Type the speed far away from the body, and the direction that the fluid flows to. SPARK3D adds the space around the body by itself. The report gives the force on the body and its drag coefficient.
 
@@ -3789,9 +3842,11 @@ A flow through a body needs at least one, so that the fluid can come in or leave
 
 #### Fluid {#fluidButton icon=flow-fluid}
 
-Chooses the gas or liquid of a flow study, such as air, water or oil.
+Chooses the gas or liquid of a flow study, such as air, water or oil, or says how warm the air around parts is.
 
 Choose **My own values** to type the density and the viscosity from a data sheet.
+
+In a study of cooling with air, the button is called **Surroundings**. It sets how warm the air is, which way is up, how much heat the surfaces radiate, and above which temperature a part is reported.
 
 #### Mesh Settings {#meshSettingsButton icon=mesh-settings}
 
@@ -3824,6 +3879,10 @@ For a flow, the lists choose the speed or the pressure, and where it is shown: a
 Flows are steady and at most about 100 m/s fast in a gas. Behind a blunt body, a real flow often swings back and forth, and SPARK3D then shows a message. Drag and pressure loss are usually off by some percent, and more in narrow or short passages, so use them to compare shapes.
 
 Around a body in the wind, SPARK3D makes the elements smaller by itself at thin edges, such as those of fins, and behind the body. Behind blunt edges and a flat tail the drag still comes out too high, and falls with smaller elements, which take longer. In trials, model rockets with fins came out a tenth to a third above the quick estimate of the Rocket tab, most with thick fins.
+
+For cooling with air, the lists show the temperature of the parts, or the way, the speed and the temperature of the air. The message names the hottest part. Such a study takes about half a minute at the usual size. It counts round and slanted surfaces as small steps, so their results are less exact.
+
+For several bodies, one list shows a single part, to see where the others touch it. For an impact, it has each moment and the highest stress of all moments.
 
 #### Animate {#animateButton icon=results-animate}
 
@@ -4037,13 +4096,13 @@ END_CONFIGURATION
 
 SPARK3D runs each task at its interval, with the standard timers, counters and functions. The time that a real PLC needs for its calculations is not simulated. Classes, methods, references, tasks that start with an event, and communication such as Modbus are not supported. Project files of Siemens, Allen-Bradley and other makers can't be opened: write the program again in the OpenPLC Editor, or export its Structured Text and adapt it. Test a program on the real machine with all its safety devices before you rely on it.
 
-**How warm the board gets:** after a simulation, click **Board Heat…** to make a heat study of the board. It has a [Heat Spot](#heatSpotLoadButton) below each component, with the average power that the component turned into heat.
+**How warm the board gets:** after a simulation, click **Board Heat…** to make a study of the board, with the average power that each component turned into heat.
 
-1. Enter the temperature of the air, how well it cools, and how much copper the board has. About 10 W/(m²K) is right for still air, and 25 to 50 for a small fan.
-2. Click **OK**, then **Simulate** in the Simulate tab.
-3. The colors show the temperature of the board, and the model browser shows it for each component. Double-click a component there to change its power.
+1. Enter the temperature of the air and choose what cools the board. **Still air** and **Wind** follow the air around the board and its components, and need no other program. **A fixed number** is quicker, takes the board alone and needs [CalculiX](#calculix). About 10 W/(m²K) is right for still air then, and 25 to 50 for a small fan.
+2. Enter how many copper layers the board has and how much of it they cover. Click **OK**, then **Simulate** in the Simulate tab.
+3. The colors show the temperatures, and the model browser lists them. Double-click a component there to change its power.
 
-The heat of a chip is what the other parts leave of the power from the supplies. If there are several such chips, SPARK3D shares that heat equally among them and says so. All heat goes into the board, and the components themselves are not cooled by the air, so the real board is usually a little cooler. The inside of a component is hotter than the board below it: its data sheet says by how much for each watt. The copper is spread evenly over the board, so wide copper areas below a hot part cool better than shown. Holes of up to 2 mm are left out, which [Mesh Settings](#meshSettingsButton) can change. The heat of motors is left out, and so are devices in an assembly. Simulate a time that is typical for the device, because the study uses the average power and shows the temperatures after they have settled.
+The heat of a chip is what the other parts leave of the power from the supplies. If there are several such chips, SPARK3D shares that heat equally among them and says so. With **A fixed number**, all heat goes into the board and the air does not cool the components themselves, so the real board is usually a little cooler. The inside of a component is hotter than the board below it: its data sheet says by how much for each watt. The copper is spread evenly over the board, so wide copper areas below a hot part cool better than shown. With **A fixed number**, holes of up to 2 mm are left out, which [Mesh Settings](#meshSettingsButton) can change. The heat of motors is left out, and so are devices in an assembly. Simulate a time that is typical for the device, because the study uses the average power and shows the temperatures after they have settled.
 
 The ground, the voltages, the switches, the time and the programs are saved in the document. Anyone who gets the document also gets the programs, those in Python as readable text.
 
@@ -4171,6 +4230,8 @@ On the sheet:
 - **Delete** removes what is selected, together with the views made from it. **Esc** goes one step back.
 - The wheel zooms, the middle button moves the sheet, and a double click with the middle button fits it.
 - Undo and Redo work on the drawing while the sheet is shown.
+- A right click on a view offers the views that can be made from it, and what it shows: **Hidden Lines**, **Thread Lines**, center lines and more.
+- Views show the threads of holes, shafts and screws in the way of the standard, but not in isometric views.
 - A view of a large model is a dashed box until it is finished. You can keep working meanwhile. **Cancel** in the bar above the sheet stops the work, and **Continue** takes it up again.
 
 A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
@@ -4256,7 +4317,7 @@ The cutting line can have bends, so that one section goes through holes that are
 
 For a half section, end the line in the middle of the part and add a last click at a right angle to it, outside the part. That half is cut, and the other half shows the outside.
 
-Stretches of the line on a slant are drawn as they are seen from the side, so they look shorter than they are.
+Where the line runs on a slant, that part of the section is turned flat and shown in its true size, for example for the holes of a flange. To show it as seen from the front instead, right-click the view and clear **Slanted Parts Turned Flat**.
 
 #### Detail {#detailViewButton icon=detail-view}
 
@@ -4425,7 +4486,7 @@ Writes the size of a hole, its depth, its counterbore or countersink, its thread
 
 Click the circle of the hole, then where the text goes. The note follows the model. To add words, double-click the note and write around `<NOTE>`, which stands for the measured size.
 
-Threads made with the Thread command are named. Threads that are cut into the solid are not.
+Threads made with the Thread command, and those of tapped holes, are named. Threads that are cut into the solid are not.
 
 #### Chamfer Note {#chamferNoteButton icon=chamfer-note}
 
@@ -4511,6 +4572,8 @@ Shows the number that a part has in the parts list.
 
 Click an edge of the part and then where the balloon goes. Press **Esc** when you are done. The numbers follow the list.
 
+Double-click a balloon to change its shape: a circle, a circle with the quantity, a hexagon, a square, or only a line. The shape can go to all balloons of the drawing.
+
 #### Automatic Balloons {#autoBalloonButton icon=auto-balloon}
 
 Gives every part that a view shows a balloon, and puts the balloons in lines around the view.
@@ -4554,6 +4617,8 @@ Drag it to move it, and double-click it to change its width. The document keeps 
 Lists the bodies of the model above the title block, with their number, name and material.
 
 Bodies with the same name and volume share a line, and the list counts them. It follows the model. Drag it to move it.
+
+Double-click the list to choose its columns, their order and their headings. Every [property](#properties) of the parts can be a column.
 
 #### Weld Table {#weldTableButton icon=weld-table}
 
@@ -4742,8 +4807,11 @@ Chooses where the light comes from: a studio, the sun and sky, or a photo of a r
 | Sun and sky | Clear shadows. **Sun height** sets the time of day |
 | Overcast | Even daylight |
 | Photo of surroundings | Reflections of a real place. See Open Surroundings |
+| Only your own lamps | Switches all other light off |
 
 **Turn** moves the lights around the model. With **Lights follow the camera**, they keep their place beside you when you turn the view.
+
+**Add Lamp** adds a lamp that shines to all sides, and **Add Spot** one with a beam. Drag a lamp, or the ring that it shines at, in the picture. Each has a color, a brightness and a diameter: large lamps make soft shadows. A picture can have 16 of them.
 
 #### Open Surroundings {#renderPhotoButton icon=render-surroundings}
 
@@ -4832,13 +4900,14 @@ Lists the parts to make and the assembly steps. MBOM is the manufacturing bill o
 Moves the model over time, and saves that as a video.
 
 1. Turn and zoom the 3D view to how the animation should begin, then click **Animation**.
-2. Each row of the table changes one thing, from one value to another and between two times. The list in the first column has the view, every parameter, and the joints of an assembly that can turn or slide. Click **Add** for more rows. Rows can run at the same time or after each other.
+2. Each row of the table changes one thing, from one value to another and between two times. The list in the first column has the view, every part, every parameter, and the joints of an assembly that can turn or slide. Click **Add** for more rows. Rows can run at the same time or after each other.
 3. Click **Play** to see it, or drag the slider.
 4. Choose a size and click **Save Video**. For single pictures, choose **Numbered pictures** as the file type.
 5. Click **OK** to keep the animation in the document. **Cancel** drops the changes.
 
 - **Turn the model** goes around the upright axis. 360° is one full turn, and a negative number turns the other way.
 - **Exploded view** moves the parts apart, from 0 % where they are together to 100 % where [Exploded View](#explodeButton) puts them. From 100 to 0 it shows how they go together.
+- **Move** and **Turn** take one part along or around the axis that you choose. **Show or hide** lets it fade, from 100 % where it is solid to 0 % where it is gone.
 - **Zoom** 2 is twice as large as at the beginning.
 - With **Gentle**, a motion starts and stops slowly.
 - The part itself does not change. Parameters and joints get their own values back afterwards.
@@ -5172,7 +5241,7 @@ A copy waits until an open command panel or window is closed. When you save the 
 
 Colors, textures and materials are not imported from mesh files.
 
-A mesh can be shown, measured as a whole, moved, scaled and exported. Drawings leave it out. Every other command needs a solid: use [Convert to Solid](#meshToSolidButton) first.
+A mesh can be shown, measured as a whole, moved, scaled and exported, and changed with the [mesh commands](#meshCombineButton). Drawings leave it out. Every other command needs a solid: use [Convert to Solid](#meshToSolidButton) first.
 
 ### Which file to export {#export}
 
@@ -5265,7 +5334,7 @@ The tools are described in [Drawing tab](#drawings).
 
 Drag with one finger to turn the camera. Move and pinch with two fingers to pan and zoom. Tap the open panel's icon again to close the panel and see a larger picture.
 
-The settings are the same as in Desktop mode, and are described in [Render tab](#render). Android and iPad do not offer **Add Material Folder**.
+The settings are the same as in Desktop mode, and are described in [Render tab](#render). The Android app does not offer **Add Material Folder**.
 
 ### Menus and panels {#tablet-menus}
 
@@ -5387,7 +5456,7 @@ Shows every body that is hidden.
 
 ## SPARK3D on a phone {#phone}
 
-On an Android phone or a foldable, SPARK3D is a viewer. It opens models and assemblies, but does not change them, and it has no simulation.
+On an Android phone or a foldable, SPARK3D is a viewer. The Android app is not part of every version. It opens models and assemblies, but does not change them, and it has no simulation.
 
 ### Open a model {#phone-open}
 
@@ -5518,6 +5587,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | “Pick a straight edge where the sheet ends” | A fold needs a straight edge between the large face of a sheet and its narrow side. An edge that already has a fold does not work |
 | “Part of the body is not a sheet of the same thickness” | Remove what is not sheet metal, such as a block or a rib, before you unfold the part |
 | “Opening a KiCad board needs KiCad 7 or newer” | Install KiCad from [kicad.org](https://www.kicad.org), then open the board again |
+| “CalculiX, which does the calculation, is not installed” | Install it as described in [Install CalculiX](#calculix) |
 | “OpenFOAM, which calculates flows, is not installed” | Install it as described in [New Study](#newStudyButton) |
 | Simulate says that the body is not held | Add a **Fixed** support, or other supports that stop it from moving and turning in every direction |
 | A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts** |
@@ -5527,14 +5597,15 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 
 ## What SPARK3D cannot do yet {#limits}
 
-- Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
+- Turn the free curves of a mesh into exact faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
-- Save a drawing as a DWG file on Android or an iPad. Save it as DXF there.
+- Save a drawing as a DWG file on Android. Save it as DXF there.
 - Keep the pictures and shaded faces of a drawing in a DXF or DWG file.
 - Model the threads of bolts and screws.
-- Simulate several bodies that touch each other, or large bending.
+- Simulate how a material breaks, or flows and warping with several bodies.
 - Calculate flows that change over time, or gases faster than about 100 m/s.
-- Simulate in Tablet mode, on Android or on an iPad.
+- Simulate in Tablet mode or on Android.
+- Run on a Mac, an iPhone or an iPad.
 - Change a model on a phone.
 - Undo a change after you close the document.
 - Use a PDM vault on a tablet or phone, rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.
