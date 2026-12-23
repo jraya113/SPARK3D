@@ -14,7 +14,9 @@
 - `app-icon.ico` is made from `app-icon-small.svg` in the sizes 16, 20, 24, 32, 40 and 48, and from `app-icon.svg` in 64, 128 and 256. The iPad's `icon-1024.png` is made from `ios/app-icon.svg`, Android's `ic_launcher_foreground.png` (432 pixels) from `android-icon.svg`, and `windows/setup-side.bmp` from `windows/setup-side.svg` with 256 colors.
 - `scripts/test_installer.ps1` tests the Windows installer. It installs into the account that runs it, so use a test computer.
 
-CalculiX is in the Windows package, in `toolchains/calculix`, with its license texts in `licenses/calculix`. The GPL asks for its source code beside every download that has it, so `scripts/make_calculix_source.py` packs that from the addresses in `tools-manifest.json`. On Linux, the package asks the system for `calculix-ccx`. `scripts/check_solver.py` solves a beam with the CalculiX of a finished package.
+CalculiX is in the Windows package, in `toolchains/calculix`, with its license texts in `licenses/calculix`. The GPL asks for its source code beside every download that has it, so `scripts/make_calculix_source.py` packs that from the addresses in `tools-manifest.json`. On Linux, the package asks the system for `calculix-ccx`. `scripts/check_solver.py` bends, shakes, buckles and heats a beam with the CalculiX of a finished package.
+
+`scripts/build_calculix.py` builds an own `ccx.exe` on Ubuntu 24.04, with the recipe in `calculix`. It uses arpack-ng instead of the old ARPACK, whose license is not clear, and it stops if one of the Cephes math functions of MinGW-w64 gets into the program, for the same reason. The sources and the compiler are in `tools-manifest.json` under `windowsBuild`. The same compiler always gives the same file.
 
 Microsoft's Visual C++ runtime is not in the Windows installer, because the GPL may not allow shipping it with the program. The installer downloads it from Microsoft when it is missing.
 
