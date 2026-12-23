@@ -218,7 +218,7 @@ void DesktopWorkspace::OnReturnToAssembly() {
 QStringList DesktopWorkspace::MissingComponents() const {
     QStringList missing;
     for (const auto& f : session_.ListFeatures()) {
-        if (!f.componentFile.empty() && (!f.component || !document::IsUsable(*f.component))) {
+        if (!f.componentFile.empty() && !f.notLoaded && (!f.component || !document::IsUsable(*f.component))) {
             const QString reason = f.component ? QString::fromStdString(f.component->error) : QString::fromStdString(f.name);
             if (!missing.contains(reason)) {
                 missing << reason;

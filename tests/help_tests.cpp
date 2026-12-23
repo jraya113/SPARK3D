@@ -4,6 +4,7 @@
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/help/manual.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
+#include "spark3d/ui/help/plain_labels.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
@@ -14,9 +15,11 @@
 #include <QApplication>
 #include <QCursor>
 #include <QDialog>
+#include <QDirIterator>
 #include <QFile>
 #include <QHash>
 #include <QHelpEvent>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -24,6 +27,7 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QQuickItem>
 #include <QQuickWidget>
@@ -37,7 +41,9 @@
 #include <QTextFragment>
 #include <QTimer>
 #include <QToolButton>
+#include <QToolTip>
 #include <QTreeWidget>
+#include <QVBoxLayout>
 
 #include <memory>
 #include <set>
@@ -124,6 +130,90 @@ protected:
     DesktopWorkspace desktop{session};
     HelpPopup* popup = nullptr;
 };
+
+TEST(PlainLabelsTest, NamesWithTagsOpenNoPictures) {
+    const QTemporaryDir folder;
+    const QString file = folder.filePath(QStringLiteral("picture.png"));
+    QImage picture(300, 300, QImage::Format_RGB32);
+    picture.fill(Qt::red);
+    ASSERT_TRUE(picture.save(file));
+    const QString name = QStringLiteral("<img src=\"%1\">").arg(file);
+    const auto isRed = [](const QImage& image) {
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (image.pixelColor(x, y) == QColor(Qt::red)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    const auto shows = [&](QLabel& label) {
+        label.show();
+        return isRed(label.grab().toImage());
+    };
+    {
+        QLabel label(name); // What Qt does without the help of the app
+        ASSERT_TRUE(shows(label));
+    }
+    spark3d::ui::help::KeepLabelsPlain(*QCoreApplication::instance());
+    QLabel early(name);
+    EXPECT_FALSE(shows(early));
+    early.setText(name + name); // Also later texts
+    EXPECT_FALSE(shows(early));
+
+    QWidget page;
+    auto* column = new QVBoxLayout(&page);
+    auto* wrapped = new QLabel(name, &page);
+    wrapped->setWordWrap(true);
+    column->addWidget(wrapped);
+    page.show();
+    EXPECT_FALSE(isRed(page.grab().toImage()));
+
+    QMessageBox box(QMessageBox::Warning, QStringLiteral("Open"), name);
+    box.setInformativeText(name);
+    box.show();
+    EXPECT_FALSE(isRed(box.grab().toImage()));
+
+    for (const QString& tip : {name, name + name}) {
+        QToolTip::showText(QPoint(5, 5), tip, &page);
+        for (QWidget* window : QApplication::topLevelWidgets()) {
+            if (window->inherits("QTipLabel")) {
+                EXPECT_FALSE(isRed(window->grab().toImage()));
+            }
+        }
+    }
+    QToolTip::hideText();
+
+    QLabel wanted;
+    wanted.setTextFormat(Qt::RichText);
+    wanted.setText(name);
+    EXPECT_TRUE(shows(wanted));
+}
+
+/// Otherwise Qt decides by the text, and a name in a file could make it load a picture.
+TEST(PlainLabelsTest, TouchInterfacesSayWhatTheirTextsAre) {
+    const QRegularExpression start(QStringLiteral("\\b(Text|Label)\\s*\\{"));
+    int texts = 0;
+    for (const char* folder : {"/ui/tablet/qml", "/ui/phone/qml"}) {
+        QDirIterator files(QStringLiteral(SPARK3D_SOURCE_DIR) + QLatin1String(folder), {QStringLiteral("*.qml")}, QDir::Files);
+        while (files.hasNext()) {
+            QFile file(files.next());
+            ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+            const QString all = QString::fromUtf8(file.readAll());
+            for (auto found = start.globalMatch(all); found.hasNext(); ++texts) {
+                const auto at = found.next().capturedEnd();
+                qsizetype end = at;
+                for (int depth = 1; end < all.size() && depth > 0; ++end) {
+                    depth += all[end] == QLatin1Char('{') ? 1 : all[end] == QLatin1Char('}') ? -1 : 0;
+                }
+                EXPECT_TRUE(all.mid(at, end - at).contains(QLatin1String("textFormat:")))
+                    << file.fileName().toStdString() << ", line " << all.left(at).count(QLatin1Char('\n')) + 1;
+            }
+        }
+    }
+    EXPECT_GT(texts, 40);
+}
 
 TEST(ManualTest, EveryIdLeadsToOnePlaceAndEveryIconExists) {
     std::set<QString> ids;
@@ -220,7 +310,7 @@ TEST_F(HelpTest, EveryDesktopIconIsDescribed) {
             }
         }
     }
-    EXPECT_EQ(checked, 21);
+    EXPECT_EQ(checked, 22);
     for (const char* name : {"selectionFilter", "materialChoice", "appearanceChoice", "commandSearch", "viewCube"}) {
         EXPECT_NE(desktop.findChild<QWidget*>(QString::fromLatin1(name)), nullptr) << name;
         ExpectDescribed(QString::fromLatin1(name));

@@ -146,6 +146,7 @@ const char* IconOf(const document::FeatureNode& feature) {
         return "pattern-sketch";
     case FeatureType::PatternPath:
         return "pattern-path";
+    case FeatureType::PatternFollow: return "pattern-follow";
     case FeatureType::PushPullFace: return "push-pull";
     case FeatureType::RevolveRect:
     case FeatureType::RevolveSketch: return "revolve";
@@ -237,6 +238,10 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::SnapFit: return "snap-fit";
     case FeatureType::Lip: return "lip";
     case FeatureType::Rest: return "rest";
+    case FeatureType::GlueJoint: return "glue-joint";
+    case FeatureType::CompositeLayup: return "composite-layup";
+    case FeatureType::MoldedPart: return "molded-part";
+    case FeatureType::MoldedElement: return "molded-element";
     case FeatureType::Slot: return "cut-slot";
     case FeatureType::Grill: return "grill";
     case FeatureType::RuleFillet: return "rule-fillet";
@@ -246,10 +251,13 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Unwrap: return "unwrap";
     case FeatureType::Mark: return "mark";
     case FeatureType::Finish: return "finish";
+    case FeatureType::Decal: return "decal";
     case FeatureType::Sketch3D: return document::IconOfSpaceSketch(feature);
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";
     case FeatureType::TrimSurface: return "trim-surface";
+    case FeatureType::ControlPoints: return "control-points";
+    case FeatureType::HealSurfaces: return "heal-surfaces";
     case FeatureType::StitchSurfaces: return "stitch";
     case FeatureType::Untrim: return "untrim";
     case FeatureType::Unstitch: return "unstitch";

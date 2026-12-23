@@ -73,11 +73,13 @@ Panel {
             width: parent.width
             height: 48
             Text {
+                textFormat: Text.PlainText
                 text: keypad.title
                 color: Theme.quiet
                 font.pixelSize: 11
             }
             Text {
+                textFormat: Text.PlainText
                 y: 16
                 width: parent.width - 44
                 text: keypad.entry + " " + keypad.unit
@@ -112,6 +114,7 @@ Panel {
                     color: isOk ? Theme.accent : keyArea.pressed ? Theme.line : Theme.pressed
                     opacity: isOk && !keypad.valid ? 0.4 : 1.0
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         text: key.text
                         color: key.isOk ? "#ffffff" : Theme.ink

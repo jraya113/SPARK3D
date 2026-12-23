@@ -33,6 +33,7 @@ Rectangle {
                 Accessible.name: "SPARK3D"
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: qsTr("Look at 3D models and assemblies: SPARK3D documents, STEP, IGES, BREP, STL, 3MF, OBJ, PLY and glTF.")
                 color: Theme.quiet
@@ -62,6 +63,7 @@ Rectangle {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 visible: phone.recents.length > 0
                 topPadding: 14
                 text: qsTr("Recent")
@@ -91,6 +93,7 @@ Rectangle {
                 name: "part"
             }
             Text {
+                textFormat: Text.PlainText
                 x: 54
                 y: 12
                 width: parent.width - x - 56
@@ -100,6 +103,7 @@ Rectangle {
                 font.pixelSize: 16
             }
             Text {
+                textFormat: Text.PlainText
                 x: 54
                 y: 36
                 text: row.modelData.kind + "  ·  " + row.modelData.opened

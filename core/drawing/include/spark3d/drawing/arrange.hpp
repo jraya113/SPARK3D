@@ -3,6 +3,8 @@
 #include "spark3d/drawing/sheet_graphics.hpp"
 
 #include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace spark3d::drawing {
@@ -37,11 +39,17 @@ struct AutoOptions {
 /// with their texts in the middle. `clear` also makes gaps in extension lines that cross other dimensions.
 /// Level numbers in upright lines need more room when they are long, so they depend on the standard and the unit.
 void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, const ViewGeometry& geometry, bool clear,
-                       DimensionStandard standard = DimensionStandard::Asme, double unit = 1.0);
+                       DimensionStandard standard = DimensionStandard::Asme, double unit = 1.0, const Styles& styles = {});
 
 /// Adds the automatic dimensions of these views to the sheet and arranges what is around them. What another view
 /// of the sheet already says is left out. Returns how many it added.
 int DimensionViews(Drawing& drawing, Sheet& sheet, const std::vector<int>& views, const Model& model, const AutoOptions& options);
+
+/// The sizes of the model that a view can show and that its sheet does not have yet, by the IDs of ModelDimension.
+[[nodiscard]] std::vector<const ViewSize*> SizesToRetrieve(const Sheet& sheet, const View& view, const ViewGeometry& geometry);
+/// Adds those that `wanted` names, each to the first of the views that can show it, and arranges what is around
+/// the views. An empty `wanted` takes all. Returns how many it added.
+int RetrieveSizes(Drawing& drawing, Sheet& sheet, const std::vector<int>& views, const Model& model, const std::set<std::string>& wanted, double unit);
 
 /// Whether at least three points lie on one circle, or in one line, within `tolerance`.
 [[nodiscard]] bool AreOnCircle(const std::vector<Vec2>& points, double tolerance);
@@ -62,5 +70,11 @@ void AlignBalloons(Sheet& sheet, const View& view, const ViewGeometry& geometry,
 void NumberByBalloons(Drawing& drawing, const Sheet& sheet, const View& view, const ViewGeometry& geometry, const DocumentInfo& info);
 /// The parts in the order of their numbers.
 [[nodiscard]] std::vector<Part> InOrder(std::vector<Part> parts, const std::vector<std::string>& order);
+
+/// The number of a part in the parts list and in its balloon.
+[[nodiscard]] std::string ItemOf(const std::vector<Part>& parts, std::size_t index);
+
+/// How many there are of a part.
+[[nodiscard]] int QuantityOf(const Part& part);
 
 } // namespace spark3d::drawing

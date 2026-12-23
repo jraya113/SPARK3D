@@ -177,6 +177,10 @@ void DesktopWorkspace::MeasureInto(ParameterDialog& panel, ValueBox& box) {
 }
 
 void DesktopWorkspace::OnValidate() {
+    if (!OnTablet() && !session_.ListBodies().empty()) {
+        ShowFaults();
+        return;
+    }
     std::string error;
     if (session_.ValidateAll(&error)) {
         emit StatusMessage(tr("No faults found in the model."));

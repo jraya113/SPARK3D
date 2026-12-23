@@ -1,13 +1,18 @@
+#include "spark3d/document/representations.hpp"
 #include "spark3d/document/document_session.hpp"
 
 #include "assembly_model.hpp"
 #include "body_record.hpp"
+#include "edge_rounds.hpp"
+#include "molded_features.hpp"
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
 #include "spark3d/document/component.hpp"
-#include "spark3d/document/datums.hpp"
 #include "spark3d/document/curve_equation.hpp"
+#include "spark3d/document/datums.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/input_form.hpp"
+#include "spark3d/document/parameter_notes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -136,6 +141,16 @@ std::string UnknownParameterError(const FeatureNode& f) {
         }
     }
     return {};
+}
+
+/// Whether the formula is a number and nothing else.
+bool IsNumber(std::string_view formula) {
+    if (!formula.empty() && (formula.front() == '-' || formula.front() == '+')) {
+        formula.remove_prefix(1);
+    }
+    const auto digits = std::count_if(formula.begin(), formula.end(), [](char c) { return c >= '0' && c <= '9'; });
+    const auto points = std::count(formula.begin(), formula.end(), '.');
+    return digits > 0 && points <= 1 && digits + points == static_cast<std::ptrdiff_t>(formula.size());
 }
 
 std::string NameOf(const FeatureNode& f) {
@@ -750,7 +765,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
             context.targetIsComponent = placed.component != nullptr;
             context.findBody = [&](std::string_view id) {
                 const BodyRecord* b = findTargetBody(id);
-                return b ? BodyView{&b->shape, &b->faces, &b->edges, b->openBends} : BodyView{};
+                return b ? BodyView{&b->shape, &b->faces, &b->edges, b->openBends, b->molded} : BodyView{};
             };
             const auto self = std::find_if(
                 features.begin(), features.end(), [&](const auto& other) { return other.id == f.id; });
@@ -774,6 +789,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (f.type == FeatureType::Sketch3D) {
                 f.curves = outcome.value.curves;
                 f.space = outcome.value.space ? outcome.value.space : f.space;
+            }
+            if (!outcome.value.frames.empty()) {
+                f.frames = outcome.value.frames;
             }
             std::vector<std::string> affected = outcome.value.removedBodyIds;
             std::erase_if(targetBodies, [&](const BodyRecord& b) {
@@ -805,6 +823,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
                                                   outcome.value.shape, history);
                     if (outcome.value.openBends) {
                         body.openBends = *outcome.value.openBends;
+                    }
+                    if (outcome.value.molded) {
+                        body.molded = outcome.value.molded;
                     }
                     if (outcome.value.faceIds && outcome.value.edgeIds) {
                         TakeIds(body.faces, *outcome.value.faceIds, body.id + "/face/", body.usedIds);
@@ -973,14 +994,24 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure(
                     "Fillet", "Target body not found: '" + f.targetBodyId + "'");
             }
-            const auto edges = EdgesToChange(f, *target);
-            if (!edges) {
-                return CommandResult::Failure("Fillet", edges.error);
+            kernel::Result<kernel::Shape> res;
+            if (IsFullRound(f)) {
+                std::vector<int> faces;
+                for (const auto& id : f.targetFaceIds) {
+                    const auto index = ResolveFace(*target, id);
+                    if (!index) {
+                        return CommandResult::Failure("Fillet", "Face ID not found: '" + id + "'");
+                    }
+                    faces.push_back(*index);
+                }
+                res = RoundFully(f, target->shape, faces, shapeHistory);
+            } else {
+                const auto edges = EdgesToChange(f, *target);
+                if (!edges) {
+                    return CommandResult::Failure("Fillet", edges.error);
+                }
+                res = RoundEdges(f, target->shape, edges.value, shapeHistory);
             }
-            const kernel::FilletSpec spec{edges.value, ParamOr(f, param::kRadius, 1.0), ParamOr(f, param::kRadius2, 0.0),
-                                       ParamOr(f, param::kFlipped, 0.0) != 0.0, ParamOr(f, param::kMiddleRadius, 0.0),
-                                       0.01 * ParamOr(f, param::kMiddleAt, 50.0), ParamOr(f, param::kChord, 0.0) != 0.0};
-            auto res = kernel::KernelAdapter::FilletEdges(target->shape, spec, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Fillet", res.error);
             }
@@ -1203,7 +1234,13 @@ struct DocumentSession::Impl : DocumentSnapshot {
     /// keeps its error. `failedFeatureIds` lists the ones that did not fail before.
     CommandResult RebuildAllBodies(LaterFailures failures = LaterFailures::Refuse) {
         std::set<std::string> failedBefore;
-        for (const auto& f : features) {
+        for (auto& f : features) {
+            if (f.type == FeatureType::Component && !f.suppressed) {
+                f.notLoaded = false;
+                if (f.component && f.component->read) {
+                    f.component = f.component->read();
+                }
+            }
             if (!f.error.empty()) {
                 failedBefore.insert(f.id);
             }
@@ -1336,11 +1373,41 @@ struct DocumentSession::Impl : DocumentSnapshot {
             const FeatureNode& added = *FindFeature(id);
             return result.ok && !added.error.empty() ? CommandResult::Failure("AddFeature", added.error) : result;
         }
+        if (feature.type == FeatureType::MoldedElement) {
+            const auto place = PlaceOfElement(features, feature);
+            if (!place.error.empty()) {
+                return CommandResult::Failure("AddFeature", place.error);
+            }
+            if (place.index < static_cast<std::size_t>(EndOfPart() - features.begin())) {
+                return InsertElement(std::move(feature), place);
+            }
+        }
         auto evaluated = EvaluateFeature(feature, bodies);
         if (evaluated.ok) {
             features.insert(EndOfPart(), feature);
         }
         return evaluated;
+    }
+
+    /// Puts an element of a molded part in front of the features that finish the part.
+    CommandResult InsertElement(FeatureNode element, const MoldedPlace& place) {
+        const std::string id = element.id;
+        const auto at = [&](std::size_t i) { return features.begin() + static_cast<std::ptrdiff_t>(i); };
+        std::vector<FeatureNode> moved;
+        for (auto i = place.sketches.rbegin(); i != place.sketches.rend(); ++i) {
+            moved.insert(moved.begin(), *at(*i));
+            features.erase(at(*i));
+        }
+        moved.push_back(std::move(element));
+        features.insert(at(place.index), moved.begin(), moved.end());
+        auto result = RebuildAllBodies();
+        const FeatureNode& added = *FindFeature(id);
+        if (result.ok && !added.error.empty()) {
+            return CommandResult::Failure("AddFeature", added.error);
+        }
+        std::erase(result.affectedFeatureIds, id);
+        result.affectedFeatureIds.insert(result.affectedFeatureIds.begin(), id); // As for every other new feature
+        return result;
     }
 
     /// `f` as the new state of a feature that is in the history already.
@@ -1582,7 +1649,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 row->parameters[name] = *globalParams.GetExpression(name);
             }
             for (const auto& id : configurations.features) {
-                row->suppressed[id] = FindFeature(id)->suppressed;
+                if (const FeatureNode& f = *FindFeature(id); !IsLeftOut(f) || !row->suppressed.contains(id)) {
+                    row->suppressed[id] = f.suppressed && !IsLeftOut(f);
+                }
             }
         }
     }
@@ -1675,7 +1744,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         const auto anyIsHis = [&](const auto& ids) { return std::any_of(ids.begin(), ids.end(), isHis); };
         // The body is gone only without the feature that made it.
         const auto isHisBody = [&](const std::string& id) {
-            return !id.empty() && id == maker.outputBodyId && id != maker.targetBodyId;
+            return !id.empty() && ((id == maker.outputBodyId && id != maker.targetBodyId) || id.starts_with(maker.id + "_copy"));
         };
         const auto isOnHisBody = [&](const std::string& id) { return isHisBody(id.substr(0, id.find('/'))); };
         return std::any_of(f.targetFaceIds.begin(), f.targetFaceIds.end(), isOnHisBody) ||
@@ -1712,7 +1781,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         for (const auto& id : configurations.features) {
             const bool suppress = row->suppressed.at(id);
             FeatureNode& f = *FindFeature(id);
-            if (f.suppressed == suppress) {
+            if (f.suppressed == suppress || IsLeftOut(f)) {
                 continue;
             }
             changed = true;
@@ -1731,6 +1800,14 @@ struct DocumentSession::Impl : DocumentSnapshot {
     /// Rebuilds after features were suppressed. Whatever needs one of them goes along with it.
     CommandResult RebuildWithSuppressed() {
         auto result = RebuildAllBodies(LaterFailures::Keep);
+        if (const auto real = SuppressDependents(result); !real.empty()) {
+            return Failed(real);
+        }
+        return result;
+    }
+
+    /// Of the features that failed, suppresses those that need a suppressed one. Returns the others.
+    std::vector<std::string> SuppressDependents(CommandResult& result) {
         std::vector<std::string> real;
         for (const auto& id : result.failedFeatureIds) {
             FeatureNode& f = *FindFeature(id);
@@ -1744,11 +1821,14 @@ struct DocumentSession::Impl : DocumentSnapshot {
             f.suppressed = true;
             f.suppressedWith = maker->suppressedWith.empty() ? maker->id : maker->suppressedWith;
         }
-        if (!real.empty()) {
-            return Failed(real);
-        }
-        result.failedFeatureIds.clear();
-        return result;
+        result.failedFeatureIds = real;
+        return real;
+    }
+
+    /// True for a component that is not loaded, and for what went along with one.
+    bool IsLeftOut(const FeatureNode& f) const {
+        const FeatureNode* maker = f.suppressedWith.empty() ? nullptr : FindFeature(f.suppressedWith);
+        return f.notLoaded || (maker && maker->notLoaded);
     }
 
     /// Suppresses a feature, or brings it back with those that went along with it. Those in
@@ -1794,7 +1874,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     }
                 }
                 for (const auto& [id, include] : outcome.value.included) {
-                    if (FeatureNode& f = *FindFeature(id); f.suppressed == include) {
+                    if (FeatureNode& f = *FindFeature(id); f.suppressed == include && !IsLeftOut(f)) {
                         // One that lacks what it is made from cannot come back.
                         if (include && !f.suppressedWith.empty() && FindFeature(f.suppressedWith)) {
                             continue;
@@ -1881,6 +1961,26 @@ struct DocumentSession::Impl : DocumentSnapshot {
             }
             f.sketch = std::make_shared<const SketchData>(std::move(sketch));
         }
+    }
+
+    /// Where the formula of a parameter or a sketch dimension is kept, see FormulaLink. Null when there is no such value.
+    static std::string* FormulaOf(FeatureNode& f, const std::string& parameter) {
+        if (!parameter.starts_with(kDimensionPrefix)) {
+            return UnknownParameterError(f.type, parameter).empty() ? &f.formulas[parameter] : nullptr;
+        }
+        if (!f.sketch || IsDerived(f)) {
+            return nullptr;
+        }
+        auto sketch = std::make_shared<SketchData>(*f.sketch);
+        const std::string id = parameter.substr(std::string_view(kDimensionPrefix).size());
+        const auto c = std::find_if(sketch->constraints.begin(), sketch->constraints.end(), [&](const auto& each) {
+            return std::to_string(each.id) == id && IsDimension(each.kind) && !each.driven;
+        });
+        if (c == sketch->constraints.end()) {
+            return nullptr;
+        }
+        f.sketch = sketch;
+        return &c->formula;
     }
 
     /// Calls `visit` with every formula of a feature or a sketch dimension.
@@ -2091,7 +2191,7 @@ CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFa
 CommandResult DocumentSession::ReloadComponents(ComponentLibrary& library) {
     std::map<std::string, std::shared_ptr<const ComponentPart>> changed;
     for (const auto& f : impl_->features) {
-        if (!f.componentFile.empty()) {
+        if (!f.componentFile.empty() && !f.notLoaded) {
             auto part = library.Load(f);
             const bool stillMissing = f.component && !IsUsable(*part) && !IsUsable(*f.component) && part->error == f.component->error;
             if (part != f.component && !stillMissing) {
@@ -2115,6 +2215,37 @@ CommandResult DocumentSession::ReloadComponents(ComponentLibrary& library) {
     });
 }
 
+CommandResult DocumentSession::SetPartsLoaded(const std::vector<std::string>& featureIds, bool loaded, ComponentLibrary& library) {
+    return ExecuteTransaction("SetPartsLoaded", [&]() -> CommandResult {
+        const auto* version = impl_->configurations.Find(impl_->configurations.active);
+        bool changed = false;
+        for (const auto& id : featureIds) {
+            FeatureNode* f = impl_->FindFeature(id);
+            if (!f || f->type != FeatureType::Component) {
+                return CommandResult::Failure("SetPartsLoaded", "Component not found: '" + id + "'");
+            }
+            if (loaded ? !f->notLoaded : f->suppressed) {
+                continue;
+            }
+            changed = true;
+            if (loaded) {
+                f->notLoaded = false;
+                f->component = library.Load(*f);
+                impl_->Suppress(*f, version && version->suppressed.contains(id) && version->suppressed.at(id), {});
+            } else {
+                f->suppressed = f->notLoaded = true;
+                f->component = library.StandIn(*f);
+            }
+        }
+        if (!changed) {
+            return CommandResult::Failure("SetPartsLoaded", loaded ? "These parts are loaded already" : "These parts are not loaded");
+        }
+        auto result = impl_->RebuildAllBodies(LaterFailures::Keep);
+        static_cast<void>(impl_->SuppressDependents(result));
+        return result;
+    });
+}
+
 CommandResult DocumentSession::ReplaceComponents(const std::vector<std::string>& featureIds,
                                                  const std::shared_ptr<const ComponentPart>& part) {
     return ExecuteTransaction("ReplaceComponents", [&]() -> CommandResult {
@@ -2133,6 +2264,9 @@ CommandResult DocumentSession::ReplaceComponents(const std::vector<std::string>&
             f->componentFile = part->file;
             f->componentConfiguration = part->configuration;
             f->component = part;
+            if (f->notLoaded) {
+                impl_->Suppress(*f, false, {});
+            }
         }
         return impl_->RebuildAllBodies(LaterFailures::Keep);
     });
@@ -2183,6 +2317,83 @@ kernel::Result<std::shared_ptr<ComponentDrag>> DocumentSession::DragComponent(
     model->Solve();
     auto drag = AssemblyModel::Drag(std::move(model), bodyId, grabbed);
     return drag ? Out::Success(std::move(drag)) : Out::Failure(NameOf(*f) + " is grounded");
+}
+
+kernel::Result<std::shared_ptr<ConstraintDrive>> DocumentSession::DriveConstraint(
+    std::string_view featureId, assembly::DrivenValue what, bool stopAtContact) const {
+    using Out = kernel::Result<std::shared_ptr<ConstraintDrive>>;
+    const FeatureNode* f = impl_->FindFeature(featureId);
+    if (!f || !IsActive(*f)) {
+        return Out::Failure("The constraint is not there, or suppressed");
+    }
+    const auto values = DrivenValuesOf(*f);
+    if (std::find(values.begin(), values.end(), what) == values.end()) {
+        return Out::Failure(NameOf(*f) + " has no value that can be driven");
+    }
+    if (!f->error.empty()) {
+        return Out::Failure(NameOf(*f) + " is broken: " + f->error);
+    }
+    auto model = std::make_shared<AssemblyModel>(Impl::ModelOf(impl_->WithoutFailed(), impl_->bodies));
+    model->Solve();
+    auto drive = AssemblyModel::Drive(std::move(model), *f, what, stopAtContact);
+    return drive ? Out::Success(std::move(drive)) : Out::Failure(NameOf(*f) + " cannot move, because its parts are grounded");
+}
+
+CommandResult DocumentSession::KeepDriven(const ConstraintDrive& drive) {
+    return ExecuteTransaction("KeepDriven", [&]() -> CommandResult {
+        FeatureNode* f = impl_->FindFeature(drive.FeatureId());
+        if (!f) {
+            return CommandResult::Failure("KeepDriven", "Constraint not found: '" + drive.FeatureId() + "'");
+        }
+        for (const auto& [name, value] : drive.Parameters()) {
+            f->parameters[name] = value;
+            f->formulas.erase(name);
+        }
+        for (const auto& part : drive.Places()) {
+            if (FeatureNode* component = impl_->FindFeature(part.featureId)) {
+                component->plane = part.place;
+            }
+        }
+        return impl_->RebuildAllBodies();
+    });
+}
+
+CommandResult DocumentSession::SetAssemblyValues(const AssemblyValues& values, std::string_view record, std::string text) {
+    return ExecuteTransaction("SetAssemblyValues", [&]() -> CommandResult {
+        // The values can come from a file, so they reach nothing but constraints and placed parts.
+        const auto find = [&](const std::string& id, FeatureType type) {
+            FeatureNode* f = impl_->FindFeature(id);
+            return f && f->type == type ? f : nullptr;
+        };
+        for (const auto& [id, own] : values.values) {
+            FeatureNode* f = find(id, FeatureType::Constraint);
+            if (!f) {
+                continue; // It was deleted.
+            }
+            for (const auto& [name, value] : own) {
+                f->parameters[name] = value.number;
+                f->formulas.erase(name);
+                if (!value.formula.empty()) {
+                    f->formulas[name] = value.formula;
+                }
+            }
+            if (auto error = impl_->ApplyFormulas(*f, nullptr); !error.empty()) {
+                return CommandResult::Failure("SetAssemblyValues", std::move(error));
+            }
+        }
+        for (const auto& [id, isSuppressed] : values.suppressed) {
+            if (FeatureNode* f = find(id, FeatureType::Constraint); f && f->suppressedWith.empty()) {
+                f->suppressed = isSuppressed;
+            }
+        }
+        for (const auto& [id, place] : values.places) {
+            if (FeatureNode* f = find(id, FeatureType::Component)) {
+                f->plane = place;
+            }
+        }
+        impl_->records.insert_or_assign(std::string(record), std::make_shared<const std::string>(std::move(text)));
+        return impl_->RebuildAllBodies();
+    });
 }
 
 AssemblyState DocumentSession::GetAssemblyState() const {
@@ -2497,6 +2708,11 @@ kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode
         if (current && !current->rolledBack) { // See BeginFeatureEdit
             std::erase_if(bodies, [&](const auto& body) { return body.id == current->outputBodyId; });
         }
+        for (auto& body : bodies) {
+            if (probe.type == FeatureType::MoldedElement && body.id == probe.targetBodyId && body.molded) {
+                body.shape = body.molded->made; // It goes in front of the features that finish the part.
+            }
+        }
         std::vector<ToolStep> steps;
         const auto result = impl_->EvaluateFeature(probe, bodies, &steps);
         if (!result.ok) {
@@ -2700,9 +2916,25 @@ CommandResult DocumentSession::ChangeParameters(const ParameterChange& change) {
             if (!f) {
                 return CommandResult::Failure("SetGlobalParameters", "Feature not found: '" + link.featureId + "'");
             }
-            f->formulas[link.parameter] = link.formula;
+            std::string* formula = impl_->FormulaOf(*f, link.parameter);
+            if (!formula) {
+                return CommandResult::Failure("SetGlobalParameters", NameOf(*f) + " has no value '" + link.parameter + "'");
+            }
+            *formula = link.formula;
         }
-        return impl_->ParametersChanged();
+        auto result = impl_->ParametersChanged();
+        for (const auto& link : change.links) {
+            auto* f = impl_->FindFeature(link.featureId);
+            if (!f || !IsNumber(link.formula)) {
+                continue;
+            }
+            if (link.parameter.starts_with(kDimensionPrefix)) {
+                impl_->FormulaOf(*f, link.parameter)->clear();
+            } else {
+                f->formulas.erase(link.parameter);
+            }
+        }
+        return result;
     });
 }
 
@@ -2760,6 +2992,29 @@ CommandResult DocumentSession::RenameGlobalParameter(std::string_view name, std:
                 entry.key() = std::string(newName);
                 f.derivedParameters.insert(std::move(entry));
             }
+        }
+        if (const auto record = impl_->records.find(std::string(kParameterNotesRecord)); record != impl_->records.end()) {
+            auto notes = ParseParameterNotes(*record->second);
+            if (auto entry = notes.extract(std::string(name))) {
+                entry.key() = std::string(newName);
+                notes.insert(std::move(entry));
+                record->second = std::make_shared<const std::string>(ParameterNotesText(notes));
+            }
+        }
+        if (const auto record = impl_->records.find(std::string(kFormsRecord)); record != impl_->records.end()) {
+            auto forms = ParseForms(*record->second);
+            for (auto& form : forms) {
+                for (auto& item : form.items) {
+                    if (item.target == name && item.kind != FormItem::Kind::Property && item.kind != FormItem::Kind::Include) {
+                        item.target = newName;
+                    }
+                    for (auto& setting : item.set) {
+                        setting.name = setting.name == name ? std::string(newName) : setting.name;
+                        setting.expression = RenameInFormula(setting.expression, name, newName);
+                    }
+                }
+            }
+            record->second = std::make_shared<const std::string>(FormsText(forms));
         }
         for (auto& rule : impl_->rules) {
             rule.text = RenameInFormula(rule.text, name, newName);
@@ -3033,6 +3288,9 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
             }
         } else {
             result = loaded->RebuildAllBodies(isAssembly ? LaterFailures::Keep : LaterFailures::Refuse);
+            if (std::any_of(loaded->features.begin(), loaded->features.end(), [](const auto& f) { return f.notLoaded; })) {
+                static_cast<void>(loaded->SuppressDependents(result));
+            }
         }
         std::string validationError;
         if (result.ok && !loaded->ValidateAllBodies(validationError)) {

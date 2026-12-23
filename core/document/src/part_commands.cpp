@@ -212,7 +212,8 @@ Outcome MakeSlot(const FeatureNode& f, const FeatureContext& context) {
 
 // --- Grill ---
 
-/// The flat bands along every line of a sketch, on its plane.
+} // namespace
+
 kernel::Result<Shape> BandsOf(const FeatureNode& sketch, double width) {
     using Out = kernel::Result<Shape>;
     std::vector<Shape> bands;
@@ -233,6 +234,8 @@ kernel::Result<Shape> BandsOf(const FeatureNode& sketch, double width) {
     }
     return bands.empty() ? Out::Failure("A sketch of the grill has no lines") : kernel::MakeCompound(bands);
 }
+
+namespace {
 
 /// `faces` as a body from `from` to `to` below their plane.
 kernel::Result<Shape> SlabOf(const Shape& faces, const Vec3& inward, double from, double to) {
@@ -606,6 +609,57 @@ Outcome Finish(const FeatureNode& f, const FeatureContext& context) {
     return Outcome::Success({});
 }
 
+Outcome Glue(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    const BodyView other = context.findBody(f.toolBodyId);
+    if (!body.shape || !other.shape) {
+        return Fail(BodyMissing(body.shape ? f.toolBodyId : f.targetBodyId));
+    }
+    if (f.targetBodyId == f.toolBodyId) {
+        return Fail("Select two different bodies");
+    }
+    if (f.targetFaceIds.empty()) {
+        return Fail("Select the faces with glue");
+    }
+    const auto faces = FacesOf(f, context, f.targetFaceIds);
+    if (!faces) {
+        return Fail(faces.error);
+    }
+    const double layer = Get(f, param::kThickness, 0.1);
+    if (layer < 0.0 || Get(f, param::kShearStrength, 0.0) < 0.0 || Get(f, param::kSurplus, 0.0) < 0.0) {
+        return Fail("The layer, the strength and the surplus of the glue cannot be below 0");
+    }
+    // An assembly can move, so parts that are apart are no error. The panel tells the area.
+    return Outcome::Success({});
+}
+
+/// A picture changes no shape, so this only checks it.
+Outcome Decal(const FeatureNode& f, const FeatureContext& context) {
+    if (!context.findBody(f.targetBodyId).shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    const auto faces = FacesOf(f, context, f.targetFaceIds);
+    if (!faces) {
+        return Fail(faces.error);
+    }
+    if (faces.value.empty()) {
+        return Fail("Select the face for the picture");
+    }
+    if (!f.picture || f.picture->data.empty()) {
+        return Fail("Choose a picture");
+    }
+    if (constexpr double kLongest = 1000.0; !(f.picture->aspect > 1.0 / kLongest && f.picture->aspect < kLongest)) {
+        return Fail("The picture is too long and narrow");
+    }
+    if (Get(f, param::kWidth, 0.0) <= 0.0) {
+        return Fail("The picture needs a width above 0");
+    }
+    if (const double opacity = Get(f, param::kOpacity, 100.0); opacity < 0.0 || opacity > 100.0) {
+        return Fail("The opacity must be between 0 and 100 percent");
+    }
+    return Outcome::Success({});
+}
+
 } // namespace
 
 kernel::Result<FeatureOutcome> EvaluatePartCommand(const FeatureNode& f, const FeatureContext& context) {
@@ -619,6 +673,8 @@ kernel::Result<FeatureOutcome> EvaluatePartCommand(const FeatureNode& f, const F
     case FeatureType::Unwrap: return Unwrap(f, context);
     case FeatureType::Mark: return MarkFaces(f, context);
     case FeatureType::Finish: return Finish(f, context);
+    case FeatureType::GlueJoint: return Glue(f, context);
+    case FeatureType::Decal: return Decal(f, context);
     default: return Fail("Not a part command");
     }
 }

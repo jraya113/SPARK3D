@@ -1,10 +1,13 @@
 #pragma once
 
+#include "spark3d/kernel/decal_place.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,6 +22,15 @@ struct CameraState {
     bool parallelProjection = false;
 
     friend bool operator==(const CameraState&, const CameraState&) = default;
+};
+
+/// Points of a 3D scanner, to draw beside the model. They are not copied.
+struct PointCloudGeometry {
+    std::shared_ptr<const std::vector<std::array<float, 3>>> points;
+    std::shared_ptr<const std::vector<std::array<std::uint8_t, 3>>> colors; // One for each point, or none
+    double scale = 1.0; // Of the points, before `place` moves them
+    kernel::Plane3 place{{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    double pointSize = 2.0; // Pixels
 };
 
 enum class StandardView {
@@ -40,6 +52,23 @@ enum class SelectionKind {
     Vertex, // A corner point of a body. `occtIndex` counts the corners of the body, and `subId` is "vertex/<index>"
     Sketch, // A finished sketch that is drawn in the 3D view. `bodyId` is the ID of its feature
     Datum,  // A plane, axis or point that a command asked for. The view itself never selects one as an item
+};
+
+/// 8 bits each of red, green, blue and opacity per pixel, from the top left.
+struct DecalImage {
+    int width = 0;
+    int height = 0;
+    std::vector<std::uint8_t> rgba;
+};
+
+/// A picture on faces of a body.
+struct DecalLook {
+    kernel::DecalPlace place{};
+    double opacity = 1.0;
+    std::vector<int> faces; // By index in the body
+    std::shared_ptr<const DecalImage> image;
+
+    bool operator==(const DecalLook&) const = default;
 };
 
 /// What a painting can mirror. It stands still in the model while the view turns.

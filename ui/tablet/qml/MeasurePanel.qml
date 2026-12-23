@@ -17,6 +17,7 @@ Panel {
             width: parent.width
             height: 34
             Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Measure")
                 color: Theme.ink
@@ -42,11 +43,13 @@ Panel {
                 width: column.width
                 height: 20
                 Text {
+                    textFormat: Text.PlainText
                     text: row.modelData.label
                     color: Theme.quiet
                     font.pixelSize: 13
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.right: parent.right
                     text: row.modelData.value
                     color: Theme.ink
@@ -56,6 +59,7 @@ Panel {
             }
         }
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             visible: text.length > 0
             text: panel.measure.error.length > 0 ? panel.measure.error : panel.measure.hint

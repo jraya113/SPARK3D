@@ -51,6 +51,7 @@ public:
     void ClearPreview();
     /// See ModelScene::SetGuides.
     void SetGuides(const Guides& guides);
+    void SetPointClouds(const std::vector<PointCloudGeometry>& clouds);
     /// While this is on, a click sends PlaceClicked and selects nothing.
     void SetPlaceClicks(bool on);
     /// The point of a visible face under a place in the widget.

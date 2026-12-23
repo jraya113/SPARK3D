@@ -32,7 +32,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::Fillet: {
         static const Names kNames{param::kRadius, param::kRadius2, param::kFlipped, param::kChord,
-                                  param::kMiddleRadius, param::kMiddleAt};
+                                  param::kMiddleRadius, param::kMiddleAt, param::kSmooth, param::kAllRounds,
+                                  param::kAllFillets, param::kSetEdges[0], param::kSetEdges[1], param::kSetEdges[2],
+                                  param::kSetRadius[0], param::kSetRadius[1], param::kSetRadius[2],
+                                  param::kMiddleFaces, param::kSideFaces};
         return kNames;
     }
     case FeatureType::Sphere: {
@@ -130,6 +133,15 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kOutside, param::kWidth, param::kHeight, param::kTaperDeg, param::kClearance};
         return kNames;
     }
+    case FeatureType::MoldedPart: {
+        static const Names kNames{param::kThickness};
+        return kNames;
+    }
+    case FeatureType::MoldedElement: {
+        static const Names kNames{param::kKind, param::kExtent, param::kDistance, param::kFlipped, param::kThickness,
+                                  param::kTaperDeg, param::kKeepTools};
+        return kNames;
+    }
     case FeatureType::Rest: {
         static const Names kNames{param::kFlipped, param::kOffset, param::kThickness, param::kTaperDeg,
                                   param::kHollow, param::kClearAbove};
@@ -168,15 +180,29 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kOffset};
         return kNames;
     }
+    case FeatureType::CompositeLayup: {
+        static const Names kNames{param::kAxis, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::GlueJoint: {
+        static const Names kNames{param::kThickness, param::kShearStrength, param::kSurplus};
+        return kNames;
+    }
     case FeatureType::Finish: {
         static const Names kNames{param::kKind, param::kThickness, param::kColor};
+        return kNames;
+    }
+    case FeatureType::Decal: {
+        static const Names kNames{param::kWidth, param::kOffsetU, param::kOffsetV, param::kTurnDeg, param::kFlipped, param::kOpacity};
         return kNames;
     }
     case FeatureType::Sketch3D: {
         static const Names kNames{param::kKind, param::kHelixBy, param::kRadius, param::kPitch, param::kTurns,
                                   param::kHeight, param::kTaperDeg, param::kAngleDeg, param::kOffset,
                                   param::kLeftHanded, param::kFlipped, param::kAxis, param::kProjection,
-                                  param::kCrossing, param::kPlane};
+                                  param::kCrossing, param::kPlane, param::kSmoothness, param::kSmoothness2,
+                                  param::kTension, param::kTension2, param::kAtPercent, param::kAtPercent2,
+                                  param::kOtherSide, param::kOtherSide2};
         return kNames;
     }
     case FeatureType::Sweep: {
@@ -329,6 +355,14 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kSmoothness, param::kReachPercent, param::kNearest, param::kOtherSide};
         return kNames;
     }
+    case FeatureType::ControlPoints: {
+        static const Names kNames{param::kPointsAcross, param::kPointsAlong, param::kBorders};
+        return kNames;
+    }
+    case FeatureType::HealSurfaces: {
+        static const Names kNames{param::kGap, param::kSmallest, param::kHoleSize, param::kMergeFaces};
+        return kNames;
+    }
     case FeatureType::BoundaryPatch: {
         static const Names kNames{param::kTangent};
         return kNames;
@@ -357,7 +391,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::SweepSketch: {
         static const Names kNames{param::kParallel, param::kSurface, param::kTwistDeg, param::kTaperDeg,
-                                  param::kRails, param::kScaleToRail};
+                                  param::kRails, param::kScaleToRail, param::kLawStraight};
         return kNames;
     }
     case FeatureType::LoftSketch: {
@@ -386,6 +420,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::ScaleBody: {
         static const Names kNames{param::kFactor};
+        return kNames;
+    }
+    case FeatureType::PatternFollow: {
+        static const Names kNames{param::kCopyNumber};
         return kNames;
     }
     case FeatureType::PatternPath: {
@@ -440,7 +478,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::BoltedJoint: {
         static const Names kNames{param::kKind, param::kDiameter, param::kEnd, param::kLength, param::kEngagement,
                                   param::kHeadWasher, param::kNutWasher, param::kGrade, param::kOffsetU,
-                                  param::kOffsetV, param::kFlipped};
+                                  param::kOffsetV, param::kFlipped, param::kEdgeDistance1, param::kEdgeDistance2};
         return kNames;
     }
     case FeatureType::Frame: {
@@ -628,6 +666,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::ScaleBody:
     case FeatureType::PatternSketch:
     case FeatureType::PatternPath:
+    case FeatureType::PatternFollow:
     case FeatureType::Emboss:
     case FeatureType::TrimMember:
     case FeatureType::SheetMetalFold:
@@ -643,6 +682,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Untrim:
     case FeatureType::ReverseNormal:
     case FeatureType::ReplaceFace:
+    case FeatureType::ControlPoints:
     case FeatureType::MatchSurface:
     case FeatureType::SplitFace:
     case FeatureType::AlignBody:
@@ -650,6 +690,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SnapFit:
     case FeatureType::Lip:
     case FeatureType::Rest:
+    case FeatureType::MoldedPart:
+    case FeatureType::MoldedElement:
     case FeatureType::Slot:
     case FeatureType::Grill:
     case FeatureType::RuleFillet:
@@ -668,13 +710,17 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalSide:
     case FeatureType::SheetMetalMark:
     case FeatureType::Finish:
+    case FeatureType::GlueJoint:
+    case FeatureType::Decal:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BlendSurface:
     case FeatureType::BoundaryPatch:
     case FeatureType::ExtendSurface:
+    case FeatureType::HealSurfaces:
     case FeatureType::StitchSurfaces:
     case FeatureType::ThickenFace:
+    case FeatureType::CompositeLayup:
     case FeatureType::OffsetSurface:
     case FeatureType::RuledSurface:
     case FeatureType::SplitBody:

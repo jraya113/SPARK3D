@@ -129,6 +129,27 @@ protected:
     }
 };
 
+TEST_F(DrawingFileTest, ASizeOnTheSheetChangesTheOpenPart) {
+    SavePart("plate.spark3d", 60);
+    NewDrawing();
+    AddBase("plate.spark3d");
+    ClickAndAccept(QStringLiteral("retrieveDimensionsButton"));
+    ASSERT_FALSE(TheSheet().dimensions.empty()) << refusal;
+    const auto wide = std::find_if(TheSheet().dimensions.begin(), TheSheet().dimensions.end(), [](const auto& each) { return each.anchors[0].edge.ends_with("/dx"); });
+    ASSERT_NE(wide, TheSheet().dimensions.end());
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        Accept(*panel, {{"inPart", 85.0}});
+    });
+    emit Canvas().EditRequested(wide->id);
+    EXPECT_NEAR(WidthOf(0), 85.0, 1.0e-6) << refusal;
+    ShowDocument(QStringLiteral("plate"));
+    EXPECT_DOUBLE_EQ(session.ListFeatures().front().parameters.at("dx"), 85.0);
+    Run("edit.undo");
+    EXPECT_DOUBLE_EQ(session.ListFeatures().front().parameters.at("dx"), 60.0);
+}
+
 } // namespace
 
 TEST_F(DrawingFileTest, OneDrawingShowsSeveralParts) {

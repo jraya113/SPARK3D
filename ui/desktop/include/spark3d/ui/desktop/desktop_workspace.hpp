@@ -5,6 +5,7 @@
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/browser_notes.hpp"
+#include "spark3d/document/representations.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/datums.hpp"
 #include "spark3d/document/presentation_file.hpp"
@@ -65,7 +66,12 @@ namespace spark3d::sheetmetal {
 struct FlatPattern;
 }
 
+namespace spark3d::document {
+struct PointCloudLink;
+}
+
 namespace spark3d::io {
+struct PointCloud;
 struct AssemblyDocument;
 } // namespace spark3d::io
 
@@ -87,6 +93,7 @@ class DrawingCanvas;
 class PdmPage;
 class AliasBox;
 class CommandCatalog;
+class DecalImages;
 struct AppOptions;
 struct DocumentPicture;
 struct CatalogCommand;
@@ -107,6 +114,7 @@ class SectionTool;
 class PlaceTool;
 class MoveTool;
 class AssembleTool;
+class RelationMarks;
 class Simulation;
 class FlightPlayer;
 class RocketPanel;
@@ -129,6 +137,10 @@ public:
     void AttachViewport(viewport::ViewportWidget* viewport);
     /// Gives the mouse and the background of the shared viewport back to its next owner.
     void ReleaseViewport();
+    /// Shows a form of the document in a window that stays open.
+    void OpenForm(const std::string& name);
+    /// Those that the user wants to see with the document.
+    void OpenFormsOfDocument();
     void RefreshFromDocument();
     /// Runs a command by its registry id, such as "model.hole".
     void ExecuteRegistryCommand(const QString& commandId);
@@ -148,12 +160,14 @@ public:
     void SaveForRecovery();
     /// For tests.
     void SetRecoveryFolder(const QString& folder);
-    /// Adds the curves of a DXF or SVG file to the open sketch, after asking how.
+    /// Adds the curves of a DXF, SVG or PDF file to the open sketch, after asking how.
     bool InsertDrawing(const QString& path);
     /// Adds the points of an Excel or CSV file to the open sketch, after asking how to join them.
     bool InsertPoints(const QString& path);
     /// Puts a picture under the open sketch, after asking for its size.
     bool InsertPicture(const QString& path);
+    /// Puts a picture on a face, after asking where. False when the file cannot be used or the user cancels.
+    bool AddDecal(const QString& path);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard(bool forgetsRecovery = true);
     /// The same for every open document, before the program ends.
@@ -489,7 +503,8 @@ private:
     /// Opens the panel of a command that makes one type of feature. False for other commands.
     bool RunFeatureCommand(const std::string& id);
     /// `values` are parameters to start from.
-    void CreateFeature(document::FeatureType type, const char* name, const std::map<std::string, double>& values = {});
+    void CreateFeature(document::FeatureType type, const char* name, const std::map<std::string, double>& values = {},
+                       std::shared_ptr<const document::PictureFile> picture = {});
     /// Adds a line to the panel that asks for faces, edges or a body, and lets clicks pick only
     /// those while the panel is open.
     void AddPick(ParameterDialog& dialog, viewport::SelectionKind kind, const QString& label,
@@ -543,7 +558,20 @@ private:
     void FinishTools();
     /// One of the tools that use the clicks in the 3D view by themselves is running.
     [[nodiscard]] bool IsToolRunning() const;
+    /// The signs of relationships in the 3D view: those of the selected parts, or of all.
+    void OnShowRelations();
+    void OnShowBrokenRelations();
+    void OnHideRelations();
+    void OnShowFreedom();
+    /// Draws what the four commands above have asked for.
+    void ShowRelations();
+    void SelectParts(const std::vector<std::string>& bodies);
+    [[nodiscard]] QString RelationText(const document::FeatureNode& relation) const;
+    void ShowRelationMenu(const QString& featureId, const QPoint& global);
     void BuildAssembleTool();
+    /// Runs a constraint or a joint through its values, with the parts that hang on it.
+    void DriveConstraint(const QString& featureId);
+    void ShowPlaces(const std::vector<document::ComponentPlace>& places);
     void OnAssemble();
     /// A corner, middle or center that a click for a constraint or a joint can mean.
     struct SnapPoint {
@@ -578,6 +606,8 @@ private:
         const std::string& file, const std::string& configuration = {}, bool needsBodies = true);
     void OnDerive();
     void OnPlasticRule();
+    void OnPlyPatterns();
+    void OnPartFromDrawing();
     /// The selected body, sketch or parameters that come from another file.
     [[nodiscard]] std::optional<document::FeatureNode> SelectedDerived() const;
     void OnOpenPart();
@@ -589,6 +619,8 @@ private:
     void ShowSurroundings();
     void OnToggleSurroundings();
     void OnMakePart();
+    void OnSimplify();
+    void OnMakeComponents();
     void BuildReturnButton();
     /// False after a message when the assembly has no folder yet.
     bool HasPlaceForParts();
@@ -629,6 +661,19 @@ private:
     /// Puts the values that a joint has now into its free motions.
     void ShowPosition(document::FeatureNode& joint) const;
     void OnAnalyzeInterference();
+    void OnRemovalPath();
+    void OnAttachPointCloud();
+    /// Asks where the cloud lies, and stores it.
+    void EditPointCloud(document::PointCloudLink link, bool isNew);
+    /// Puts another cloud in place of the one with this ID, or removes it.
+    void ChangePointCloud(int id, const std::optional<document::PointCloudLink>& to, const QString& done);
+    /// Draws the clouds of the document, with `draft` in place of the one with its ID. Reads those that are missing.
+    void ShowPointClouds(const document::PointCloudLink* draft = nullptr);
+    /// Reads the file unless that was done before. Null when it cannot be used, which the user is told.
+    std::shared_ptr<const io::PointCloud> PointsOf(const std::string& file);
+    void AddPointCloudRows(QTreeWidgetItem* root);
+    [[nodiscard]] std::optional<document::PointCloudLink> PointCloudOf(const QTreeWidgetItem* item) const;
+    bool AddPointCloudActions(QMenu& menu, const QTreeWidgetItem* item);
     void OnFastenerStacks();
     void OnShowBom();
     void OnShowCutList();
@@ -654,6 +699,12 @@ private:
     /// Deletes the study, load or support that is marked in the browser. False when none is.
     bool DeleteInSimulation();
     void OnOpen();
+    void OnOpenPartly();
+    void OnLoadParts();
+    /// These ask which parts of the assembly to load. False when the user changed their mind.
+    bool OpenPartly(const QString& file);
+    bool ChooseLoadedParts();
+    bool SetPartsLoaded(const std::vector<std::string>& featureIds, bool loaded);
     bool OnSave();
     bool OnSaveAs();
     bool SaveTo(const QString& file);
@@ -856,6 +907,22 @@ private:
     [[nodiscard]] std::vector<std::string> SelectedBodies() const;
     /// Hidden bodies stay in the model, in drawings and in files. A document does not save them.
     void SetHiddenBodies(std::set<std::string> bodyIds);
+    /// Hides what the active design view hides, when that is not what it was.
+    void TakeDesignView();
+    /// Returns false when the active view does not follow, because it is locked or the default one.
+    bool ChangeActiveView(const std::function<void(document::DesignView&)>& change);
+    void ActivateDesignView(int id);
+    void ActivatePosition(int id);
+    void OnNewDesignView();
+    void OnNewPosition();
+    /// `role` is the one that the row in the browser has, such as kRoleDesignView.
+    void NameRepresentation(int role, int id);
+    void RenameRepresentation(int role, int id, const QString& name);
+    void AddRepresentationRows(QTreeWidgetItem* root);
+    /// Returns false when the row has nothing to do with design views and positions.
+    bool AddRepresentationActions(QMenu& menu, const QTreeWidgetItem* item);
+    /// By body, from the document and its active view
+    [[nodiscard]] std::map<std::string, std::array<double, 3>> ShownColors() const;
     void ShowHiddenBodies();
     void HideBodies(const std::vector<std::string>& bodyIds);
     void IsolateBodies(const std::vector<std::string>& bodyIds);
@@ -903,6 +970,7 @@ private:
     /// Gives all of this to the 3D view and to the buttons.
     void ShowViewLook();
     void OnValidate();
+    void ShowFaults(); // A panel that colors them on the bodies
     void OnCheckDraft();
     void OnCheckThickness();
     void OnShowStripes();
@@ -912,6 +980,10 @@ private:
     void OnShowReflection();
     /// The body that a check colors, with the selected one filled in.
     PickField* AddCheckedBody(ParameterDialog& panel);
+    /// A field for bodies that already has the selected ones, or all.
+    PickField* AddCheckedBodies(ParameterDialog& panel);
+    /// The bodies, and how large the largest one is across.
+    [[nodiscard]] std::pair<std::vector<kernel::Shape>, double> ShapesAndSize(const std::vector<std::string>& ids) const;
     void RunCheck(ParameterDialog& panel, const std::function<void()>& show);
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
@@ -931,6 +1003,7 @@ private:
     void ActivateConfiguration(const QString& name);
     /// The rules that keep parameters and features in line with each other.
     void OnShowRules();
+    void OnShowForms();
     void OnShowAnimation();
 #ifdef SPARK3D_HAS_SCRIPTING
     /// Writes and runs scripts that build and change the part.
@@ -1126,6 +1199,53 @@ private:
     void MarkInDrawingBrowser();
     void ShowDrawingBrowserMenu(const QPoint& at);
     void ShowDrawingMenu(const QPoint& at);
+    /// While a section or a detail view is being made.
+    void ShowDrawingToolMenu(const QPoint& at);
+    /// A view without a model, to draw in.
+    void OnDraftView();
+    struct OverlayChoice;
+    /// What an overlay can move in the model with this drawing::Source.
+    [[nodiscard]] std::vector<OverlayChoice> OverlayChoices(int source = 0) const;
+    /// Works out other positions of the parts of the document in the session. Empty when nothing in it can move.
+    [[nodiscard]] drawing::Poser PoserFor(int source) const;
+    void OnOverlayView(int id);
+    void OnAutoCenters();
+    // In drawing_style_commands.cpp
+    /// How dimensions and texts look, under names of their own.
+    void OnDrawingStyles();
+    /// Colors and widths of the lines. With an item, it starts with a new layer for it.
+    void OnDrawingLayers(int item = 0);
+    /// Lets the user choose a layer and a style in the menu of an item.
+    void AddLookMenus(QMenu& menu, int id);
+    // In drawing_symbol_commands.cpp
+    void OnOwnSymbol();
+    /// Asks for the name of a new symbol, and lets the user place it. Refuses when there is no shape.
+    void MakeOwnSymbol(std::optional<drawing::OwnTitleBlock> shape);
+    void EditOwnSign(drawing::Symbol symbol);
+    void EditBalloon(drawing::Symbol symbol);
+    void EditMagneticLine(int id);
+    void EditPartsList(int id);
+    void OnVersionsTable();
+    /// The rows of the Table of Sizes, below their headings. None without such a table.
+    [[nodiscard]] std::vector<std::vector<std::string>> VersionRows() const;
+    [[nodiscard]] static std::string MassText(double kilograms);
+    /// Puts the sizes that the part was made with on the sheet.
+    void OnRetrieveDimensions();
+    /// Lets `use` work on the document that a view shows. Says why when it is not open.
+    [[nodiscard]] QString WithDrawnDocument(int source, const std::function<void()>& use);
+    struct SizeInPart {
+        double value = 0.0;
+        QString formula;
+        QString feature;
+        QString problem; // Why it cannot be changed here
+    };
+    /// A size of the document in the session, by the ID of drawing::ModelDimension.
+    [[nodiscard]] SizeInPart SizeOfPart(const std::string& id) const;
+    /// Changes the part that the view shows. False when it stays as it was.
+    bool ChangeSizeOfPart(int source, const std::string& id, double value, const QString& formula);
+    /// Gives a dimension of this sketch another value. Returns why that is not possible, or an empty text.
+    [[nodiscard]] static std::string ResizeSketch(document::FeatureNode& sketch, int constraint, double value, const std::string& formula);
+    void OnFreeView(int id, bool isFree);
     void OnBaseView();
     void OnEditDrawingItem(int id);
     /// Runs a panel about the sheet that is shown. The sheet shows what `change` does while the panel is open, and
@@ -1206,6 +1326,9 @@ private:
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
+    std::map<std::string, std::shared_ptr<const io::PointCloud>> loadedClouds_; // By file. Null: it cannot be read
+    bool readsClouds_ = false;
+    std::set<std::string> leaveOutOnOpen_; // Parts that the document which opens next does without
     std::string lastStandardPart_; // The key of the one that was placed last
     std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
     std::vector<document::ComponentPlace> dragged_;
@@ -1325,6 +1448,11 @@ private:
     PlaceTool* placeTool_ = nullptr; // A part that hangs on the pointer
     MoveTool* moveTool_ = nullptr;   // Free Move and Free Rotate
     AssembleTool* assembleTool_ = nullptr;
+    RelationMarks* relationMarks_ = nullptr;
+    enum class Relations { None, All, OfParts, Broken };
+    Relations shownRelations_ = Relations::None;
+    std::vector<std::string> relationParts_; // The bodies, for Relations::OfParts
+    bool showsFreedom_ = false;
     std::uint64_t assembled_ = 0; // The model right after Assemble has held two parts
     QPointF pressedAt_;           // In the 3D view
     QTimer* snapTimer_ = nullptr;
@@ -1427,8 +1555,11 @@ private:
     std::optional<materials::Material> documentMaterial_; // Came with the document
     std::vector<materials::Material> materialsInFile_;    // Those of single bodies, with the values that the file has
     std::vector<viewport::BodyLook> bodyLooks_;
+    std::shared_ptr<DecalImages> decalImages_;
+    std::optional<document::Decal> previewedDecal_; // Of the open panel
     bool showsCenterOfMass_ = false;
     std::set<std::string> hiddenBodies_;
+    std::pair<int, std::set<std::string>> takenView_; // The design view that hiddenBodies_ comes from, and what it hid
     bool partColors_ = false;
     QString activeMaterialName_ = QStringLiteral("Generic");
     double activeMaterialDensityKgM3_ = 1000.0;

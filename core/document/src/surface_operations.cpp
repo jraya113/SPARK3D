@@ -6,6 +6,8 @@
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/surface_blend.hpp"
 #include "spark3d/kernel/surface_features.hpp"
+#include "spark3d/kernel/surface_heal.hpp"
+#include "spark3d/kernel/surface_points.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -119,17 +121,7 @@ Outcome Trim(const FeatureNode& f, const FeatureContext& context) {
         if (!IsClosedProfile(*sketch->sketch)) {
             tool = kernel::SideOfCurves(curves, sketch->plane, *surface.shape);
         } else {
-            // A closed outline cuts straight through, in both directions.
-            const auto faces = kernel::MakeProfileFaces(curves, sketch->plane);
-            const auto box = KernelAdapter::ComputeBoundingBox(*surface.shape);
-            if (!faces || !box) {
-                return Fail(faces ? box.error : faces.error);
-            }
-            const auto& [o, n, x] = sketch->plane;
-            const double reach = 1.0 + 2.0 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()) +
-                                 std::hypot(o.x - box.value.min.x, o.y - box.value.min.y, o.z - box.value.min.z);
-            const auto start = kernel::TranslateShape(faces.value, {-n.x * reach, -n.y * reach, -n.z * reach});
-            tool = start ? kernel::ExtrudeFaces(start.value, {n.x * 2 * reach, n.y * 2 * reach, n.z * 2 * reach}) : start;
+            tool = ThroughOutline(*sketch, *surface.shape);
         }
     } else {
         const auto plane = ToolPlane(f, context, StandardPlane::XY);
@@ -189,6 +181,23 @@ Outcome Match(const FeatureNode& f, const FeatureContext& context) {
     });
 }
 
+Outcome Heal(const FeatureNode& f, const FeatureContext& context) {
+    if (f.toolBodyIds.empty()) {
+        return Fail("Select at least one body");
+    }
+    std::vector<Shape> bodies;
+    for (const auto& id : f.toolBodyIds) {
+        const BodyView body = context.findBody(id);
+        if (!body.shape) {
+            return Fail(BodyMissing(id));
+        }
+        bodies.push_back(*body.shape);
+    }
+    const auto healed = kernel::HealSurfaces(
+        bodies, {Get(f, param::kGap, 0.1), Get(f, param::kSmallest, 0.01), Get(f, param::kHoleSize, 0.0), IsOn(f, param::kMergeFaces)});
+    return healed ? Outcome::Success({healed.value.shape, f.toolBodyIds, false, {}, {}, {}, {}}) : Fail(healed.error);
+}
+
 Outcome UndoTrim(const FeatureNode& f, const FeatureContext& context) {
     const BodyView body = context.findBody(f.targetBodyId);
     if (!body.shape || !body.faces || !body.edges) {
@@ -241,6 +250,19 @@ Outcome Reverse(const FeatureNode& f, const FeatureContext& context) {
 
 } // namespace
 
+kernel::Result<Shape> ThroughOutline(const FeatureNode& sketch, const Shape& body) {
+    const auto faces = kernel::MakeProfileFaces(ProfileOf(*sketch.sketch), sketch.plane);
+    const auto box = KernelAdapter::ComputeBoundingBox(body);
+    if (!faces || !box) {
+        return kernel::Result<Shape>::Failure(faces ? box.error : faces.error);
+    }
+    const auto& [o, n, x] = sketch.plane;
+    const double reach = 1.0 + 2.0 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()) +
+                         std::hypot(o.x - box.value.min.x, o.y - box.value.min.y, o.z - box.value.min.z);
+    const auto start = kernel::TranslateShape(faces.value, {-n.x * reach, -n.y * reach, -n.z * reach});
+    return start ? kernel::ExtrudeFaces(start.value, {n.x * 2 * reach, n.y * 2 * reach, n.z * 2 * reach}) : start;
+}
+
 kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const FeatureContext& context) {
     switch (f.type) {
     case FeatureType::BoundaryPatch:
@@ -271,6 +293,14 @@ kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const Featu
     case FeatureType::ReplaceFace: return Replace(f, context);
     case FeatureType::BlendSurface: return Blend(f, context);
     case FeatureType::MatchSurface: return Match(f, context);
+    case FeatureType::HealSurfaces: return Heal(f, context);
+    case FeatureType::ControlPoints:
+        return OnFaces(f, context, [&](const Shape& body, const std::vector<int>& faces) {
+            const auto borders = std::clamp(GetInt(f, param::kBorders, static_cast<int>(kernel::BorderHold::InPlace)), 0, 3);
+            return kernel::MoveControlPoints(
+                body, faces.front(),
+                {GetInt(f, param::kPointsAcross, 6), GetInt(f, param::kPointsAlong, 6), static_cast<kernel::BorderHold>(borders)}, f.pointMoves);
+        });
     case FeatureType::Untrim: return UndoTrim(f, context);
     case FeatureType::Unstitch: return TakeApart(f, context);
     case FeatureType::ReverseNormal: return Reverse(f, context);

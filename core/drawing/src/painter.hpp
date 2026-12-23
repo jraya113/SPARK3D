@@ -12,14 +12,22 @@
 
 namespace spark3d::drawing {
 
-inline constexpr double kArrow = 3.0; // Length of an arrow head
-
 /// Puts lines on a sheet for one owner.
 class Painter {
 public:
-    Painter(SheetGraphics& out, int owner)
+    /// Arrows and texts are those of `look`.
+    Painter(SheetGraphics& out, int owner, const DimensionStyle& look = {})
         : out_(out),
-          owner_(owner) {}
+          owner_(owner),
+          look_(look),
+          font_(look.font) {}
+    /// Texts from now on have this font.
+    void SetFont(const TextStyle& style) {
+        font_ = style.font;
+        isBold_ = style.isBold;
+        isItalic_ = style.isItalic;
+    }
+    [[nodiscard]] const DimensionStyle& Look() const { return look_; }
 
     void Draw(Pen pen, Curve curve) { out_.strokes.push_back({owner_, pen, std::move(curve)}); }
     /// A line from the part to a dimension
@@ -39,12 +47,8 @@ public:
         Line(pen, high, {low.u, high.v});
         Line(pen, {low.u, high.v}, low);
     }
-    /// An arrow whose tip is at `tip` and that points along `way`.
-    void Arrow(const Vec2& tip, const Vec2& way, double length = kArrow) {
-        const Vec2 back = detail::Sub(tip, detail::Mul(way, length));
-        const Vec2 side = detail::Mul(detail::Left(way), length / 6.0);
-        out_.fills.push_back({owner_, {tip, detail::Add(back, side), detail::Sub(back, side)}});
-    }
+    /// The end of a line whose tip is at `tip` and that points along `way`. A length of 0 is that of the style.
+    void Arrow(const Vec2& tip, const Vec2& way, double length = 0.0);
     /// Signs that fonts do not have are drawn, see glyphs.hpp.
     void Text(const std::string& text, const Vec2& at, double height, Align align = Align::Left, double angle = 0.0,
               bool bold = false);
@@ -66,6 +70,10 @@ public:
 private:
     SheetGraphics& out_;
     int owner_;
+    DimensionStyle look_;
+    std::string font_;
+    bool isBold_ = false;
+    bool isItalic_ = false;
 };
 
 /// Draws the frame of a sheet and its title block.
@@ -75,8 +83,12 @@ void DrawTitleBlock(const Drawing& drawing, std::size_t index, const DocumentInf
 [[nodiscard]] SheetGraphics PlainTitleBlock(const OwnTitleBlock* block);
 /// Draws a sign with its arrow. `info` numbers the parts for balloons.
 void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info, SheetGraphics& out);
+/// Draws a symbol of the user's own. The names in its texts that nobody gave a value stand for what the title block knows.
+void DrawOwnSymbol(const Drawing& drawing, std::size_t index, const View* view, const Symbol& symbol, const DocumentInfo& info, SheetGraphics& out);
 /// Draws a sign other than a balloon. All places are on the sheet.
 void DrawSign(Painter& paint, const Vec2& tip, const Vec2& at, const Sign& sign, double unit, DimensionStandard standard);
+/// Cuts lines of dimensions where they run through the texts of others.
+void ClearTexts(const Sheet& sheet, SheetGraphics& out);
 /// Draws a dimension between places on the sheet, with its text at `text`.
 void DrawSize(Painter& paint, const Dimension& dimension, double value, const std::vector<AnchorPlace>& places, const Vec2& text);
 /// ASME: half the width and height of the text of a dimension, with the box of an exact size.
@@ -85,6 +97,10 @@ void DrawSize(Painter& paint, const Dimension& dimension, double value, const st
 void DrawText(Painter& paint, const std::string& text, double height, const Vec2& at, const std::optional<Vec2>& tip);
 /// Draws a center mark or center line that the user placed.
 void DrawCenter(const View& view, const ViewGeometry& geometry, const CenterItem& item, SheetGraphics& out);
+/// Draws the center marks and center lines that the view has by itself.
+void DrawCenters(const View& view, const ViewGeometry& geometry, SheetGraphics& out);
+/// The lines of a sketch through these points. Empty for clouds and revision marks.
+[[nodiscard]] std::vector<Curve> CurvesOf(SketchKind kind, const std::vector<Vec2>& points);
 /// `view` is the one that the sketch belongs to, or null.
 void DrawSketch(const View* view, const SheetSketch& sketch, SheetGraphics& out);
 /// Writes at each bend of a flat pattern how it is folded, or its number in a bend table.

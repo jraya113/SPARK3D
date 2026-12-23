@@ -1,15 +1,24 @@
-// The inputs of the part commands Slot, Grill, Rule Fillet, Sculpt, Copy Object, Bend Part, Unwrap, Mark
-// and Finish. See feature_form.hpp.
+// The inputs of the part commands Slot, Grill, Rule Fillet, Sculpt, Copy Object, Bend Part, Unwrap, Mark,
+// Finish and Decal. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "spark3d/viewport/measurement.hpp"
+#include "spark3d/document/glue_joints.hpp"
+#include "picture_file.hpp"
+#include "spark3d/document/decals.hpp"
 #include "spark3d/document/finishes.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QLabel>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
+#include <QFileInfo>
+#include <QIcon>
+#include <QImage>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPixmap>
 #include <QPushButton>
 #include <QToolButton>
 
@@ -413,6 +422,155 @@ void FeatureForm::Finish() {
     OnRead([=](FeatureNode& f) {
         f.text = text->text().trimmed().toStdString();
         f.parameters[param::kColor] = now();
+    });
+}
+
+void FeatureForm::GlueJoint() {
+    TargetFaces(Tr("Faces with glue:"), Tr("Select the faces of one part that get glue"));
+    auto* other = Pick("otherBody", Tr("Other part:"), Tr("Select the part that is glued to them"), {Kind::Body});
+    if (!start_.toolBodyId.empty()) {
+        Fill(other, Kind::Body, {}, {start_.toolBodyId});
+    }
+    auto* text = panel_.AddText(QStringLiteral("text"), Tr("Glue:"), QString::fromStdString(start_.text));
+    text->setPlaceholderText(Tr("Such as two-part epoxy"));
+    Length(param::kThickness, "thickness", Tr("Thickness of the layer:"), 0.1, 0.0);
+    Number(param::kShearStrength, "shearStrength", Tr("Shear strength, MPa:"), Unit::Ratio, 0.0, 0.0, 1000.0)
+        ->setToolTip(Tr("From the data sheet of the glue. 0 is not known"));
+    Number(param::kSurplus, "surplus", Tr("Surplus of glue, %:"), Unit::Ratio, 20.0, 0.0, 1000.0);
+    auto* note = panel_.AddNote(QStringLiteral("facts"));
+    OnRead([=](FeatureNode& f) {
+        f.toolBodyId = other->items.empty() ? std::string() : other->BodyId();
+        f.text = text->text().trimmed().toStdString();
+    });
+    OnChange([=, this]() {
+        FeatureNode f = start_;
+        for (const auto& write : writers_) {
+            write(f);
+        }
+        note->clear();
+        if (f.targetFaceIds.empty() || f.toolBodyId.empty()) {
+            return;
+        }
+        const auto facts = document::DescribeGlueJoint(workspace_.session_, f);
+        if (!facts) {
+            note->setText(QString::fromStdString(facts.error));
+            return;
+        }
+        const auto& s = facts.value;
+        if (s.area <= 0.0) {
+            note->setText(Tr("These faces are further from the other part than %1. Move the parts together, or make the layer thicker.")
+                              .arg(viewport::LengthText(document::WidestGlueGap(s.layer), panel_.Unit())));
+            return;
+        }
+        QStringList lines{Tr("Glued area %1 mm\u00b2, %2 mm\u00b3 of glue").arg(s.area, 0, 'f', 1).arg(s.volume, 0, 'f', 1)};
+        if (s.shearLoad > 0.0) {
+            lines << Tr("Breaks at about %1 N in shear, if the load is even. Real joints carry less, because their ends are loaded most")
+                         .arg(s.shearLoad, 0, 'f', 0);
+        }
+        note->setText(lines.join(QLatin1Char('\n')));
+    });
+}
+
+void FeatureForm::Decal() {
+    auto picture = std::make_shared<std::shared_ptr<const document::PictureFile>>(start_.picture);
+    auto* choose = panel_.AddButton(QStringLiteral("picture"), Tr("Picture..."));
+    auto* faces = TargetFaces(Tr("Faces:"), Tr("Click the face for the picture, and others that it reaches onto"));
+    auto* width = Positive(param::kWidth, "width", Tr("Width:"), 20.0);
+    auto* u = Length(param::kOffsetU, "offsetU", Tr("To the right:"), 0.0);
+    auto* v = Length(param::kOffsetV, "offsetV", Tr("Up:"), 0.0);
+    auto* turn = Angle(param::kTurnDeg, "turn", Tr("Turned by:"), 0.0);
+    Check(param::kFlipped, "flipped", Tr("Mirrored"));
+    Number(param::kOpacity, "opacity", Tr("Opacity in percent:"), Unit::Ratio, 100.0, 0.0, 100.0);
+    OnRead([picture](FeatureNode& f) { f.picture = *picture; });
+    connect(choose, &QPushButton::clicked, &panel_, [=, this]() {
+        const QString file = AskForPicture(&panel_, Tr("Decal"), QFileInfo(workspace_.documentPath_).path());
+        QString problem;
+        if (file.isEmpty()) {
+            return;
+        }
+        if (auto read = ReadPictureFile(file, problem)) {
+            *picture = std::move(read);
+            Changed();
+        } else {
+            panel_.SetMessage(problem);
+        }
+    });
+
+    // Where the picture is with these numbers, seen from the face
+    const auto placed = [=, this](double toRight, double up, double turned) -> std::optional<kernel::DecalPlace> {
+        FeatureNode f = start_;
+        f.targetBodyId = faces->BodyId();
+        f.targetFaceIds = faces->Ids(Kind::Face);
+        f.picture = *picture;
+        f.parameters = {{param::kWidth, width->value()}, {param::kOffsetU, toRight}, {param::kOffsetV, up}, {param::kTurnDeg, turned}};
+        const auto decal = document::DecalOf(workspace_.session_, f);
+        if (decal.faces.empty()) {
+            return std::nullopt;
+        }
+        auto place = decal.place;
+        const double out = place.isHole ? -place.radius : place.radius; // From the axis to the wall
+        place.middle = {place.middle.x + out * place.normal.x, place.middle.y + out * place.normal.y, place.middle.z + out * place.normal.z};
+        return place;
+    };
+    // A new picture fills most of the face, until the user says how wide it is.
+    auto fits = std::make_shared<std::string>(IsNew() ? "none" : "");
+    connect(width, &QDoubleSpinBox::valueChanged, &panel_, [=, this]() {
+        if (!updating_) {
+            fits->clear();
+        }
+    });
+    OnChange([=, this]() {
+        const auto shown = *picture ? PictureOf(**picture) : QImage();
+        choose->setIcon(shown.isNull() ? QIcon() : QIcon(QPixmap::fromImage(shown.scaled(32, 32, Qt::KeepAspectRatio, Qt::SmoothTransformation))));
+        choose->setText(*picture ? QString::fromStdString((*picture)->name) : Tr("Picture..."));
+        const std::string face = faces->FirstId() + (*picture ? (*picture)->name : std::string());
+        if (fits->empty() || *fits == face || faces->items.empty()) {
+            return;
+        }
+        const auto info = InfoOf(faces);
+        const auto place = placed(0.0, 0.0, 0.0);
+        if (!info || !place) {
+            return;
+        }
+        const auto across = [&](const Vec3& way) {
+            const auto& b = info->bounds;
+            return std::abs(way.x) * (b.max.x - b.min.x) + std::abs(way.y) * (b.max.y - b.min.y) + std::abs(way.z) * (b.max.z - b.min.z);
+        };
+        const double most = 0.6 * std::min(across(place->right), across(place->up) / (*picture)->aspect);
+        const double step = std::pow(10.0, std::floor(std::log10(std::max(most, 1.0e-3))) - 1.0);
+        width->setValue(std::max(step, std::round(most / step) * step));
+        *fits = face;
+    });
+    OnChange([=, this]() {
+        FeatureNode f = Read();
+        const auto now = document::DecalOf(workspace_.session_, f);
+        workspace_.previewedDecal_ = now;
+        workspace_.ShowBodyLooks();
+    });
+
+    const auto arrow = [](const Vec3& from, const Vec3& way, double value) {
+        viewport::Handle handle;
+        handle.origin = from;
+        handle.direction = way;
+        handle.value = value;
+        return handle;
+    };
+    AddArrow("offsetU", u, [=]() -> std::optional<viewport::Handle> {
+        const auto place = placed(0.0, v->value(), 0.0);
+        return place ? std::optional(arrow(place->middle, place->right, u->value())) : std::nullopt;
+    });
+    AddArrow("offsetV", v, [=]() -> std::optional<viewport::Handle> {
+        const auto place = placed(u->value(), 0.0, 0.0);
+        return place ? std::optional(arrow(place->middle, place->up, v->value())) : std::nullopt;
+    });
+    AddArrow("width", width, [=]() -> std::optional<viewport::Handle> {
+        const auto place = placed(u->value(), v->value(), turn->value());
+        if (!place) {
+            return std::nullopt;
+        }
+        auto handle = arrow(place->middle, {-place->right.x, -place->right.y, -place->right.z}, width->value());
+        handle.travel = 0.5;
+        return handle;
     });
 }
 

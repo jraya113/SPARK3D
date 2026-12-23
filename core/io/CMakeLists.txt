@@ -1,3 +1,4 @@
+find_package(ZLIB REQUIRED)
 find_package(lib3mf CONFIG REQUIRED)
 find_package(unofficial-libharu CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
@@ -40,6 +41,8 @@ add_library(spark3d_io STATIC
     src/dxf_reader.cpp
     src/flat_curves.cpp
     src/flat_curves.hpp
+    src/pdf_reader.cpp
+    src/point_cloud.cpp
     src/svg_reader.cpp
 )
 add_library(spark3d::io ALIAS spark3d_io)
@@ -64,9 +67,11 @@ target_link_libraries(spark3d_io
         spark3d_compile_options
         spark3d::kernel
     PRIVATE
+        spark3d::package
         spark3d::process
         ${SPARK3D_IO_OCCT_LIBS}
         lib3mf::lib3mf
+        ZLIB::ZLIB
         unofficial::libharu::hpdf
         nlohmann_json::nlohmann_json
 )

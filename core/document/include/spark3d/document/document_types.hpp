@@ -5,6 +5,9 @@
 #include "spark3d/document/space_sketch.hpp"
 #include "spark3d/freeform/cage.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/kernel/section_match.hpp"
+#include "spark3d/kernel/surface_points.hpp"
+#include "spark3d/kernel/sweep_law.hpp"
 
 #include <map>
 #include <memory>
@@ -159,9 +162,23 @@ enum class FeatureType {
     Sketch3D, // Curves in space. The parameter "kind" is a SpaceSource
     BlendSurface,   // From targetEdgeIds to toolEdgeIds on toolBodyId, which can be the same body
     MatchSurface,   // Bends the face at the first of targetEdgeIds to the first of toolEdgeIds on toolBodyId
+    HealSurfaces, // Repairs toolBodyIds, usually imported ones, and joins them to one body
+    /// Copies of a placed part, targetBodyId, at the places of a pattern inside of another one. sourceId
+    /// is the ID that the pattern has in the file of toolBodyId.
+    PatternFollow,
+    ControlPoints, // Bends targetFaceId with the points of a net over it. See kernel/surface_points.hpp
     Untrim,   // Fills openings in a surface, or gives it back its outline
     Unstitch, // Takes faces off a body as surfaces
     ReverseNormal,
+    /// Turns the target body into a molded part: walls, open at `targetFaceIds`, and MoldedElements that
+    /// each have their role in it, whatever their order.
+    MoldedPart,
+    MoldedElement, // Adds one to the target body, from a sketch or the body toolBodyId. Its kind is a kernel::MoldedRole
+    GlueJoint, // Faces of the target body that are glued to toolBodyId. `text` names the glue. It changes no shape
+    /// Layers of cloth or tape on `targetFaceIds`, as a body of their own. FeatureNode::layup lists them, and
+    /// their boundaries are the sketches in `referenceFeatureIds`.
+    CompositeLayup,
+    Decal,          // A picture on the first of targetFaceIds, which may reach onto the others. It changes no shape
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -188,7 +205,7 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 /// Offset starts at a distance from the sketch, Face at the flat face in targetFaceIds, on any body.
-enum class SpaceSource { Drawn, Helix, Projected, Crossing }; // Where the curves of a Sketch3D come from
+enum class SpaceSource { Drawn, Helix, Projected, Crossing, Bridge }; // Where the curves of a Sketch3D come from
 enum class HelixBy { PitchAndTurns, PitchAndHeight, TurnsAndHeight };
 enum class CrossingOf { BodyAndPlane, TwoBodies, TwoSketches }; // Two sketches cross as if both were extruded
 enum class ExtrudeStart { Sketch, Offset, Face };
@@ -197,6 +214,7 @@ enum class ExtrudeStart { Sketch, Offset, Face };
 enum class DraftKind { FromBase, FromPlane, BothSides };
 enum class BossKind { Head, Thread }; // Of a Boss on one body only
 enum class SnapKind { Hook, Loop };
+enum class MoldedExtent { Through, Distance }; // How far a MoldedElement goes from its sketch
 enum class LipKind { Lip, Groove }; // A Lip with a second body has the groove there
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
 enum class RuledKind { Normal, Tangent, AlongAxis }; // Which way a RuledSurface leaves its edges
@@ -225,6 +243,14 @@ inline constexpr int kSketchAxisU = 0;
 inline constexpr int kSketchAxisV = -1;
 
 struct ComponentPart; // In component.hpp
+struct Layup;         // In layup.hpp
+
+/// A picture that belongs to the document.
+struct PictureFile {
+    std::string name{}; // Of the file that it came from, without its folder
+    std::string data{}; // The bytes of a PNG or JPEG file
+    double aspect = 1.0; // Height by width
+};
 
 struct FeatureNode {
     std::string id;
@@ -253,12 +279,17 @@ struct FeatureNode {
     std::vector<kernel::Vec2> polygon;
     /// The copies that a pattern leaves out, as PatternCopy counts them.
     std::vector<int> skippedCopies;
+    std::vector<kernel::PointMove> pointMoves{}; // Of ControlPoints
+    std::vector<kernel::LawPoint> law{};         // Of SweepSketch: size and twist along the path
+    std::vector<kernel::MatchedPlaces> matchedPlaces{}; // Of LoftSketch: points of the sections that belong together
     std::map<std::string, double> parameters;
     /// Formulas for some of `parameters`, by parameter name. The document keeps the values up to date.
     std::map<std::string, std::string> formulas;
     bool suppressed = false;
     /// The feature whose suppression took this one along, because this one needs it.
     std::string suppressedWith;
+    /// A Component that is left out only to open a large assembly sooner. It is suppressed as well.
+    bool notLoaded = false;
     // The document sets the next two. A command ignores what a caller puts there.
     bool rolledBack = false; // Lies after the End of Part marker
     std::string error;       // Why the last rebuild had to leave this feature out
@@ -287,10 +318,15 @@ struct FeatureNode {
     std::map<std::string, std::string> derivedParameters{};
     /// How the parts of a rigid group or an as-built joint were placed when it was made. For a group,
     /// where the others are, seen from the first one. For a joint, where it is on the target body.
-    /// The document fills this in when it is empty.
+    /// The document fills this in when it is empty. For a pattern, where it brings the origin and the
+    /// axes of the model, copy by copy.
     std::vector<kernel::Plane3> frames{};
     /// What the user wrote about a Finish, such as "RAL 9005, matte".
     std::string text{};
+    /// The layers of a CompositeLayup.
+    std::shared_ptr<const Layup> layup{};
+    /// Of a Decal. Shared, so that undo steps do not copy it.
+    std::shared_ptr<const PictureFile> picture{};
 };
 
 /// True for a feature that takes its contents from another file and follows it.

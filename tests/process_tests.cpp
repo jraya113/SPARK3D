@@ -1,4 +1,5 @@
 #include "spark3d/process/process_runner.hpp"
+#include "spark3d/process/program_search.hpp"
 #include "spark3d/process/temporary_folder.hpp"
 
 #include <gtest/gtest.h>
@@ -90,6 +91,26 @@ TEST(ProcessTest, RunsInTheGivenFolder) {
 
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
+}
+
+TEST(ProcessTest, DoesNotStartAProgramFromTheCurrentFolder) {
+    const spark3d::process::TemporaryFolder folder("spark3d_test_");
+    const auto before = std::filesystem::current_path();
+#ifdef _WIN32
+    const char* const file = "spark3d-planted.exe";
+    std::filesystem::copy_file(spark3d::process::FindOnPath(L"cmd.exe"), folder.Path() / file);
+    const std::vector<std::string> command{"spark3d-planted", "/c", "exit 0"};
+    EXPECT_TRUE(spark3d::process::FindOnPath(L"spark3d-planted.exe").empty());
+#else
+    const char* const file = "spark3d-planted";
+    std::filesystem::create_symlink("/bin/true", folder.Path() / file);
+    const std::vector<std::string> command{file};
+    EXPECT_TRUE(spark3d::process::FindOnPath(file).empty());
+#endif
+    std::filesystem::current_path(folder.Path());
+    const int code = RunProcess(command);
+    std::filesystem::current_path(before);
+    EXPECT_NE(code, 0);
 }
 
 TEST(TemporaryFolderTest, IsNewAndDisappearsWithItsFiles) {

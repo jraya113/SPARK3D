@@ -1,7 +1,15 @@
 #include "desktop_test_fixture.hpp"
+#include "spark3d/document/point_clouds.hpp"
+#include "spark3d/document/bom_settings.hpp"
+#include "spark3d/document/clearance_settings.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/package/package.hpp"
 
+#include <QLayout>
+#include <QLineEdit>
+#include <QScrollArea>
+#include <QListWidget>
 #include <QMouseEvent>
 #include <QTreeWidget>
 
@@ -46,6 +54,45 @@ protected:
         });
     }
 };
+
+TEST_F(DesktopComponentTest, PartsOnAnotherComputerAreAskedAboutOnce) {
+    using namespace spark3d;
+    DocumentSession assembly;
+    FeatureNode placed;
+    placed.type = FeatureType::Component;
+    placed.componentFile = "//server/parts/block.spark3d";
+    placed.component = std::make_shared<const document::ComponentPart>();
+    auto state = assembly.ExportState();
+    placed.id = "feature_1";
+    placed.outputBodyId = "body_1";
+    placed.name = "block:1";
+    state.features = {placed, placed};
+    state.features[1].id = "feature_2";
+    state.features[1].outputBodyId = "body_2";
+    const auto text = document::SerializeDocument(state);
+    ASSERT_TRUE(text.ok) << text.error;
+    const package::Entry entry{std::string(package::kDocumentEntry), text.value};
+    const QString file = folder.filePath(QStringLiteral("press.spark3d"));
+    QFile out(file);
+    ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+    out.write(QByteArray::fromStdString(package::Write({&entry, 1}).value()));
+    out.close();
+    static_cast<void>(SaveBlock("block", 10)); // Beside the assembly
+
+    QString question;
+    QTimer::singleShot(0, [&question]() {
+        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        ASSERT_NE(box, nullptr);
+        question = box->text();
+        box->button(QMessageBox::No)->click();
+    });
+    ASSERT_TRUE(workspace.OpenFile(file)) << Error();
+    EXPECT_TRUE(question.contains(QStringLiteral("\"server\""))) << question.toStdString();
+    ASSERT_EQ(session.ListFeatures().size(), 2u);
+    EXPECT_EQ(session.ListFeatures()[1].componentFile, document::ComponentFileName(folder.filePath(QStringLiteral("block.spark3d")).toStdString()));
+    EXPECT_EQ(session.ListBodies().size(), 2u) << Error();
+    ASSERT_TRUE(workspace.OpenFile(file)) << "and nothing is asked again: " << Error();
+}
 
 TEST_F(DesktopComponentTest, PartsArePlacedFromTheirFiles) {
     const QString block = SaveBlock("block", 10);
@@ -236,6 +283,148 @@ TEST_F(DesktopComponentTest, APartIsOpenedFromItsAssemblyAndBack) {
     EXPECT_NE(Error().find("was not opened from"), std::string::npos) << Error();
 }
 
+TEST_F(DesktopComponentTest, AGlueJointShowsItsArea) {
+    const auto lower = AddBox(60, 40, 10);
+    const auto upper = AddBox(60, 40, 10, {30, 0, 10});
+    Select(Face(lower, up));
+    ClickAndUse("glueJointButton", [&](QDialog& panel) {
+        QCoreApplication::processEvents();
+        // The window is not shown, so ask for the height that the inputs would like.
+        auto* inputs = panel.findChild<QScrollArea*>("panelScroll")->widget()->layout();
+        const int before = inputs->totalHeightForWidth(panel.width());
+        panel.findChild<QToolButton*>("otherBody")->click();
+        Select(upper);
+        panel.findChild<QLineEdit*>("text")->setText("Epoxy");
+        panel.findChild<QDoubleSpinBox*>("shearStrength")->setValue(20);
+        const auto facts = panel.findChild<QLabel*>("facts")->text();
+        EXPECT_TRUE(facts.contains("1200")) << facts.toStdString();
+        EXPECT_TRUE(facts.contains("24000")) << facts.toStdString();
+        QCoreApplication::processEvents();
+        EXPECT_GT(inputs->totalHeightForWidth(panel.width()), before + 40) << "the panel grows with the text";
+        Accept(panel, {});
+    });
+    ExpectAdded(FeatureType::GlueJoint, 3);
+    const auto joint = session.ListFeatures().back();
+    EXPECT_EQ(joint.text, "Epoxy");
+    EXPECT_EQ(joint.toolBodyId, upper);
+}
+
+TEST_F(DesktopComponentTest, PairsThatAreTooCloseAreListedAndAccepted) {
+    const QString block = SaveBlock("block", 10); // 10 mm high
+    Place(block);
+    Place(block, {{"x", 0}, {"z", 9}});
+    Place(block, {{"x", 0}, {"z", 19.2}});
+    ClickAndUse(QStringLiteral("interferenceButton"), [&](QDialog& panel) {
+        auto* table = panel.findChild<QTreeWidget*>(QStringLiteral("clearanceTable"));
+        ASSERT_EQ(table->topLevelItemCount(), 1);
+        EXPECT_TRUE(table->topLevelItem(0)->text(2).startsWith(QStringLiteral("Overlap of")));
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("least"))->setValue(0.5);
+        panel.findChild<QPushButton*>(QStringLiteral("clearanceCheck"))->click();
+        ASSERT_EQ(table->topLevelItemCount(), 2);
+        EXPECT_TRUE(table->topLevelItem(1)->text(2).startsWith(QStringLiteral("Gap of 0.2")));
+        table->setCurrentItem(table->topLevelItem(0));
+        panel.findChild<QPushButton*>(QStringLiteral("clearanceIgnore"))->click();
+        EXPECT_EQ(table->topLevelItemCount(), 1);
+        Accept(panel);
+    });
+    const auto settings = spark3d::document::ReadClearanceSettings(session);
+    EXPECT_NEAR(settings.least, 0.5, 1e-9);
+    EXPECT_EQ(settings.ignored.size(), 1U);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(spark3d::document::ReadClearanceSettings(session).ignored.empty());
+}
+
+TEST_F(DesktopComponentTest, APartFindsItsWayOut) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 0}, {"z", 10}});
+    ClickAndUse(QStringLiteral("removalPathButton"), [&](QDialog& panel) {
+        auto* note = panel.findChild<QLabel*>(QStringLiteral("removalNote"));
+        panel.findChild<QPushButton*>(QStringLiteral("removalFind"))->click();
+        EXPECT_EQ(note->text(), QStringLiteral("Select what comes out."));
+        panel.findChild<QToolButton*>(QStringLiteral("parts"))->click();
+        Select("body_2");
+        panel.findChild<QPushButton*>(QStringLiteral("removalFind"))->click();
+        EXPECT_TRUE(note->text().startsWith(QStringLiteral("Comes out in 1 step"))) << note->text().toStdString();
+        EXPECT_TRUE(panel.findChild<QToolButton*>(QStringLiteral("removalPlay"))->isEnabled());
+        Accept(panel);
+    });
+}
+
+TEST_F(DesktopComponentTest, SomePartsOfAnAssemblyAreLoadedLater) {
+    Place(SaveBlock("block", 10));
+    Place(SaveBlock("plate", 20), {{"y", 100}});
+    const auto listed = [](QDialog& panel) { return panel.findChild<QListWidget*>(QStringLiteral("loadedParts")); };
+    ClickAndUse(QStringLiteral("loadPartsButton"), [&](QDialog& panel) {
+        ASSERT_EQ(listed(panel)->count(), 2);
+        listed(panel)->item(1)->setCheckState(Qt::Unchecked);
+        EXPECT_EQ(panel.findChild<QLabel*>(QStringLiteral("loadNote"))->text(), QStringLiteral("1 of 2 parts will be loaded."));
+        Accept(panel);
+    });
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+    const QString file = folder.filePath(QStringLiteral("large.spark3d"));
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), file.toStdString()));
+
+    // It opens with the same choice as before.
+    QTimer::singleShot(0, [&]() {
+        auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(dialog, nullptr);
+        dialog->selectFile(file);
+        WhenPanelOpens([&](QDialog& panel) {
+            EXPECT_EQ(listed(panel)->item(0)->checkState(), Qt::Checked);
+            EXPECT_EQ(listed(panel)->item(1)->checkState(), Qt::Unchecked);
+            panel.findChild<QPushButton*>(QStringLiteral("loadNone"))->click();
+            listed(panel)->item(1)->setCheckState(Qt::Checked);
+            Accept(panel);
+        });
+        static_cast<QDialog*>(dialog)->accept();
+    });
+    workspace.findChild<QAction*>(QStringLiteral("openPartlyAction"))->trigger();
+    ASSERT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_FALSE(session.ListFeatures()[1].notLoaded);
+    EXPECT_TRUE(session.ListFeatures()[0].notLoaded);
+    EXPECT_EQ(Error(), "");
+}
+
+TEST_F(DesktopComponentTest, APointCloudIsAttachedAndHidden) {
+    const QString file = folder.filePath(QStringLiteral("scan.xyz"));
+    {
+        QFile out(file);
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write("0 0 0 255 0 0\n1 0 0 0 255 0\n1 2 0.5 0 0 255\n");
+    }
+    QTimer::singleShot(0, [&]() {
+        auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(dialog, nullptr);
+        dialog->selectFile(file);
+        WhenPanelOpens([&](QDialog& panel) {
+            const auto* note = panel.findChild<QLabel*>(QStringLiteral("cloudNote"));
+            EXPECT_TRUE(note->text().startsWith(QStringLiteral("3 points."))) << note->text().toStdString();
+            EXPECT_TRUE(note->text().contains(QStringLiteral("500 mm"))) << note->text().toStdString();
+            Accept(panel, {{"units", 1}, {"x", 10}});
+        });
+        static_cast<QDialog*>(dialog)->accept();
+    });
+    Click(QStringLiteral("pointCloudButton"));
+    auto clouds = spark3d::document::ReadPointClouds(session);
+    ASSERT_EQ(clouds.size(), 1U) << Error();
+    EXPECT_EQ(clouds[0].unit, 1.0);
+    EXPECT_NEAR(clouds[0].place.origin.x, 10.0, 1e-9);
+    ASSERT_NE(Row("scan"), nullptr);
+
+    // The document names the file from its own folder, whatever that is called.
+    const QString saved = folder.filePath(QStringLiteral("site.spark3d"));
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), saved.toStdString()));
+    const auto text = spark3d::document::ReadDocumentText(saved.toStdString());
+    ASSERT_TRUE(text);
+    EXPECT_EQ(text.value.find(folder.path().toStdString()), std::string::npos);
+    ASSERT_TRUE(QFile::remove(file));
+    ASSERT_TRUE(workspace.OpenFile(saved)) << Error();
+    clouds = spark3d::document::ReadPointClouds(session);
+    ASSERT_EQ(clouds.size(), 1U);
+    EXPECT_EQ(clouds[0].file, spark3d::document::ComponentFileName(file.toStdString()));
+}
+
 TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
     const QString block = SaveBlock("block", 10);
     Place(block);
@@ -252,6 +441,8 @@ TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
         ASSERT_EQ(table->topLevelItemCount(), 2);
         EXPECT_EQ(table->topLevelItem(0)->text(1), QStringLiteral("2"));
         EXPECT_EQ(table->topLevelItem(1)->text(3), QStringLiteral("block (opposite hand)"));
+        table->topLevelItem(0)->setText(9, QStringLiteral("=1+1")); // A spreadsheet must not run it.
+        QCoreApplication::processEvents();
         PickFile(csv);
         dialog.findChild<QPushButton*>(QStringLiteral("bomExport"))->click();
         dialog.reject();
@@ -260,6 +451,127 @@ TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
     ASSERT_TRUE(file.open(QIODevice::ReadOnly));
     const QByteArray text = file.readAll();
     EXPECT_TRUE(text.contains("\"1\",\"2\",\"block\",\"block\"")) << text.toStdString();
+    EXPECT_TRUE(text.contains(",\"'=1+1\"")) << text.toStdString();
+}
+
+TEST_F(DesktopComponentTest, TheBillOfMaterialsCanBeChanged) {
+    Place(SaveBlock("block", 10));
+    Place(SaveBlock("plate", 20), {{"y", 100}});
+    ClickAndUse(QStringLiteral("bomButton"), [&](QDialog& dialog) {
+        auto* table = dialog.findChild<QTreeWidget*>(QStringLiteral("bomTable"));
+        ASSERT_EQ(table->topLevelItemCount(), 2);
+        const auto type = [&](int row, int column, const QString& text) {
+            table->topLevelItem(row)->setText(column, text);
+            QCoreApplication::processEvents();
+        };
+        type(1, 0, QStringLiteral("1")); // The plate comes first, and the block takes the next free number.
+        EXPECT_EQ(table->topLevelItem(0)->text(3), QStringLiteral("plate"));
+        EXPECT_EQ(table->topLevelItem(1)->text(0), QStringLiteral("2"));
+        type(0, 9, QStringLiteral("Base"));
+        type(0, 2, QStringLiteral("P-100"));
+        EXPECT_EQ(table->topLevelItem(0)->text(9), QStringLiteral("Base"));
+        type(1, 8, QStringLiteral("Reference"));
+        EXPECT_EQ(table->topLevelItemCount(), 1);
+        EXPECT_TRUE(dialog.findChild<QLabel*>(QStringLiteral("bomTotal"))->text().contains(table->topLevelItem(0)->text(7)));
+        dialog.findChild<QComboBox*>(QStringLiteral("bomView"))->setCurrentIndex(2);
+        EXPECT_EQ(table->topLevelItemCount(), 2); // Where the reference can be taken back
+        dialog.reject();
+    });
+    const auto settings = spark3d::document::ReadBomSettings(session);
+    EXPECT_EQ(settings.parts.size(), 2U);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(spark3d::document::ReadBomSettings(session).parts.size(), 1U);
+}
+
+TEST_F(DesktopComponentTest, DesignViewsKeepWhatIsHidden) {
+    Place(SaveBlock("block", 10));
+    Place(SaveBlock("plate", 20), {{"y", 100}});
+    const auto rowOf = [&](const QString& text) {
+        const auto found = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))->findItems(text, Qt::MatchExactly | Qt::MatchRecursive);
+        return found.isEmpty() ? nullptr : found.front();
+    };
+    const auto activate = [&](const QString& text) {
+        auto* row = rowOf(text);
+        ASSERT_NE(row, nullptr) << text.toStdString();
+        emit row->treeWidget()->itemDoubleClicked(row, 0);
+        QCoreApplication::processEvents();
+    };
+    workspace.ExecuteRegistryCommand(QStringLiteral("asm.new_view"));
+    ASSERT_NE(rowOf(QStringLiteral("View: View1")), nullptr);
+    Select("body_1");
+    workspace.ExecuteRegistryCommand(QStringLiteral("view.hide"));
+    EXPECT_EQ(workspace.HiddenBodies().size(), 1U);
+    activate(QStringLiteral("Default"));
+    EXPECT_TRUE(workspace.HiddenBodies().empty());
+    activate(QStringLiteral("View1"));
+    EXPECT_EQ(workspace.HiddenBodies().count("body_1"), 1U);
+    ASSERT_TRUE(session.Undo().ok); // Back to the default view
+    ASSERT_TRUE(session.Undo().ok);
+    workspace.RefreshFromDocument();
+    EXPECT_EQ(workspace.HiddenBodies().size(), 1U);
+
+    workspace.ExecuteRegistryCommand(QStringLiteral("asm.new_position"));
+    EXPECT_NE(rowOf(QStringLiteral("Position: Position1")), nullptr);
+    activate(QStringLiteral("Main"));
+    EXPECT_NE(rowOf(QStringLiteral("Position: Main")), nullptr);
+}
+
+TEST_F(DesktopComponentTest, APartFollowsThePatternOfTheClickedPart) {
+    const QString strip = folder.filePath(QStringLiteral("strip.spark3d"));
+    {
+        DocumentSession part;
+        FeatureNode f;
+        f.type = FeatureType::Box;
+        f.parameters = {{"dx", 60}, {"dy", 60}, {"dz", 5}};
+        const auto body = part.AddFeature(f).affectedBodyIds.at(0);
+        FeatureNode hole;
+        hole.type = FeatureType::Hole;
+        hole.targetBodyId = body;
+        for (const auto& face : part.ListFaces(body)) {
+            hole.targetFaceId = face.info.normal.z > 0.99 ? face.id : hole.targetFaceId;
+        }
+        hole.parameters = {{"diameter", 4}, {"throughAll", 1}};
+        const auto drilled = part.AddFeature(hole);
+        ASSERT_TRUE(drilled.ok) << drilled.error;
+        FeatureNode row;
+        row.type = FeatureType::PatternRectangular;
+        row.name = "Row";
+        row.targetBodyId = body;
+        row.referenceFeatureIds = {drilled.affectedFeatureIds.at(0)};
+        row.parameters = {{"countX", 2}, {"countY", 1}, {"spacingX", 20}};
+        const auto repeated = part.AddFeature(row);
+        ASSERT_TRUE(repeated.ok) << repeated.error;
+        ASSERT_TRUE(spark3d::document::SaveDocument(part.ExportState(), strip.toStdString()).ok);
+    }
+    Place(SaveBlock("block", 10));
+    Place(strip, {{"y", 100}});
+    Place(strip, {{"y", 200}});
+    const auto bodies = session.ListBodies();
+    ASSERT_EQ(bodies.size(), 3U);
+    ClickAndUse(QStringLiteral("patternFollowButton"), [&](QDialog& panel) {
+        Select(bodies[0].id);
+        Select(bodies[2].id);
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("pattern"))->currentIndex(), 1);
+        Accept(panel);
+    });
+    const auto made = session.ListFeatures().back();
+    ASSERT_EQ(made.type, FeatureType::PatternFollow) << Error();
+    EXPECT_EQ(made.targetBodyId, bodies[0].id);
+    EXPECT_EQ(made.toolBodyId, bodies[2].id);
+    EXPECT_EQ(session.ListBodies().size(), 4U);
+}
+
+TEST_F(DesktopComponentTest, SimplifySavesALightPart) {
+    Place(SaveBlock("block", 10));
+    Place(SaveBlock("plate", 40), {{"y", 100}});
+    const QString file = folder.filePath(QStringLiteral("light.spark3d"));
+    ClickAndUse(QStringLiteral("simplifyButton"), [&](QDialog& panel) {
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("smallest"))->setValue(20.0);
+        PickFile(file);
+        Accept(panel);
+    });
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_TRUE(QFile::exists(file));
 }
 
 TEST_F(DesktopComponentTest, PartsWeighWhatTheMaterialInTheirFileWeighs) {

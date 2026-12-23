@@ -75,7 +75,7 @@ bool CanKeepBodies(const FinishedBodies& finished) {
                             return !f.componentFile.empty() || f.type == FeatureType::Constraint;
                         }) &&
            std::none_of(finished.bodies.begin(), finished.bodies.end(),
-                        [](const BodyRecord& b) { return b.openBends != nullptr; });
+                        [](const BodyRecord& b) { return b.openBends != nullptr || b.molded != nullptr; });
 }
 
 std::vector<package::Entry> StoreBodies(const FinishedBodies& finished, const std::string& history) {

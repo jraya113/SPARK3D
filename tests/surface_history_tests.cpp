@@ -204,6 +204,54 @@ TEST_F(SurfaceHistoryTest, BlendsAndMatchesFollowTheirEdges) {
     EXPECT_TRUE(again.Rebuild().ok);
 }
 
+TEST_F(SurfaceHistoryTest, HealingJoinsBodiesAndPatchesHoles) {
+    auto f = Extrude(Sketch(Drawing().Rect({0, 0}, {30, 20}), StandardPlane::XY, 0), ExtrudeExtent::Distance);
+    f.parameters[param::kDistance] = 10;
+    f.parameters[param::kSurface] = 1; // Open above and below
+    const auto walls = BodyOf(Add(f));
+    ASSERT_FALSE(IsSolid(walls));
+    FeatureNode heal;
+    heal.type = FeatureType::HealSurfaces;
+    Fails(heal);
+    heal.toolBodyIds = {walls};
+    heal.parameters = {{param::kGap, 0.1}, {param::kHoleSize, 0.0}};
+    const auto id = Add(heal);
+    EXPECT_FALSE(IsSolid(BodyOf(id)));
+    ASSERT_TRUE(session.SetParameter(id, param::kHoleSize, 40).ok);
+    EXPECT_TRUE(IsSolid(BodyOf(id)));
+    EXPECT_NEAR(kernel::KernelAdapter::ComputeVolume(session.GetBodyShape(BodyOf(id)).value).value, 6000.0, 1.0e-6);
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+}
+
+TEST_F(SurfaceHistoryTest, ControlPointsBendAFaceAndAreSaved) {
+    const auto plate = Plate(60, 40);
+    auto bend = On(FeatureType::ControlPoints, plate, {{param::kPointsAcross, 5}, {param::kPointsAlong, 5}, {param::kBorders, 1}});
+    Fails(bend);
+    bend.targetFaceId = session.ListFaces(plate).front().id;
+    bend.pointMoves = {{9, 2, {0, 0, 5}}};
+    Fails(bend);
+    bend.pointMoves = {{2, 2, {0, 0, 9}}};
+    const auto id = Add(bend);
+    const auto height = [&](const DocumentSession& s) { return s.GetBodyBoundingBox(plate).value.max.z; };
+    EXPECT_GT(height(session), 2.0);
+    EXPECT_LT(height(session), 9.0);
+    EXPECT_NEAR(session.GetBodyBoundingBox(plate).value.max.x, 60.0, 0.01);
+
+    const auto path = std::filesystem::temp_directory_path() / "spark3d_control_points.spark3d";
+    ASSERT_TRUE(SaveDocument(session.ExportState(), path).ok);
+    const auto saved = LoadDocument(path);
+    std::filesystem::remove(path);
+    ASSERT_TRUE(saved.ok) << saved.error;
+    DocumentSession again;
+    ASSERT_TRUE(again.LoadState(saved.value).ok);
+    EXPECT_EQ(again.ListFeatures().back().pointMoves, bend.pointMoves);
+    ASSERT_TRUE(again.Rebuild().ok);
+    EXPECT_NEAR(height(again), height(session), 1.0e-6);
+
+    ASSERT_TRUE(session.SetSuppressed(id, true).ok);
+    EXPECT_NEAR(height(session), 0.0, 1.0e-3);
+}
+
 TEST_F(SurfaceHistoryTest, SurfacesAreRestoredTakenApartAndTurned) {
     const auto plate = Plate(50, 30);
     auto trim = On(FeatureType::TrimSurface, plate);

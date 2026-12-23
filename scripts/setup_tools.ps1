@@ -39,6 +39,23 @@ $DownloadsDir = Join-Path $InstallDir "_downloads"
 
 $Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "openfoam", "speech", "rp2040js", "esp32sim") } else { $Tools }
 
+# A server that is busy for a moment does not stop the setup. Windows PowerShell 5 has no retry of its own.
+function Save-Download {
+    param([string]$Uri, [string]$OutFile, [string]$UserAgent)
+    $options = @{ Uri = $Uri; OutFile = $OutFile; UseBasicParsing = $true }
+    if ($UserAgent) { $options.UserAgent = $UserAgent }
+    for ($try = 1; ; $try++) {
+        try {
+            Invoke-WebRequest @options
+            return
+        } catch {
+            if ($try -ge 4) { throw }
+            Write-Host "  [RETRY] $($_.Exception.Message)"
+            Start-Sleep -Seconds (10 * $try)
+        }
+    }
+}
+
 function Test-Checksum {
     param(
         [Parameter(Mandatory)][string]$FilePath,
@@ -129,7 +146,7 @@ if ($Selected -contains "calculix") {
         $archivePath = Join-Path $DownloadsDir $plat.archiveName
         if (-not (Test-Path $archivePath)) {
             Write-Host "  [DOWNLOAD] $($plat.url)"
-            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+            Save-Download -Uri $plat.url -OutFile $archivePath
         }
         Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
         Write-Host "  [EXTRACT] $archivePath -> $ccxDir"
@@ -155,7 +172,7 @@ if ($Selected -contains "speech") {
         Ensure-Dir $speechDir
         Write-Host "  [DOWNLOAD] $($plat.url)"
         $ProgressPreference = "SilentlyContinue" # Drawing it slows the download down.
-        Invoke-WebRequest -Uri $plat.url -OutFile "$speechFile.part" -UseBasicParsing
+        Save-Download -Uri $plat.url -OutFile "$speechFile.part"
         Test-Checksum -FilePath "$speechFile.part" -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
         Move-Item "$speechFile.part" $speechFile
     }
@@ -180,7 +197,7 @@ if ($Selected -contains "mesa") {
         $archivePath = Join-Path $DownloadsDir $plat.archiveName
         if (-not (Test-Path $archivePath)) {
             Write-Host "  [DOWNLOAD] $($plat.url)"
-            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+            Save-Download -Uri $plat.url -OutFile $archivePath
         }
         Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
         & 7z x -y "-o$mesaDir" $archivePath | Out-Null
@@ -210,7 +227,7 @@ if ($Selected -contains "nsis") {
         if (-not (Test-Path $archivePath)) {
             Write-Host "  [DOWNLOAD] $($plat.url)"
             # SourceForge shows browsers a page instead of the file.
-            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing -UserAgent "curl/8"
+            Save-Download -Uri $plat.url -OutFile $archivePath -UserAgent "curl/8"
         }
         Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
         Expand-Archive -Path $archivePath -DestinationPath $nsisDir -Force
@@ -238,7 +255,7 @@ if ($Selected -contains "oidn") {
         $archivePath = Join-Path $DownloadsDir $plat.archiveName
         if (-not (Test-Path $archivePath)) {
             Write-Host "  [DOWNLOAD] $($plat.url)"
-            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+            Save-Download -Uri $plat.url -OutFile $archivePath
         }
         Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
         Expand-Archive -Path $archivePath -DestinationPath $oidnDir -Force
@@ -269,7 +286,7 @@ foreach ($name in $chipTools) {
         $archivePath = Join-Path $DownloadsDir $plat.archiveName
         if (-not (Test-Path $archivePath)) {
             Write-Host "  [DOWNLOAD] $($plat.url)"
-            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+            Save-Download -Uri $plat.url -OutFile $archivePath
         }
         Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
         # The tar of Windows. Another one takes the letter of the drive for a computer.
@@ -298,7 +315,7 @@ if ($Selected -contains "renode") {
         $archivePath = Join-Path $DownloadsDir $plat.archiveName
         if (-not (Test-Path $archivePath)) {
             Write-Host "  [DOWNLOAD] $($plat.url)"
-            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+            Save-Download -Uri $plat.url -OutFile $archivePath
         }
         Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
         Expand-Archive -Path $archivePath -DestinationPath $renodeDir -Force
@@ -332,7 +349,7 @@ if ($Selected -contains "openfoam") {
         $installerPath = Join-Path $DownloadsDir $plat.archiveName
         if (-not (Test-Path $installerPath)) {
             Write-Host "  [DOWNLOAD] $($plat.url)"
-            Invoke-WebRequest -Uri $plat.url -OutFile $installerPath -UseBasicParsing
+            Save-Download -Uri $plat.url -OutFile $installerPath
         }
         Test-Checksum -FilePath $installerPath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
         Write-Host "  [INSTALL] $installerPath -> $ofDir (about 1.1 GB, takes a few minutes)"

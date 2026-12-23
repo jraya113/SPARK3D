@@ -5,9 +5,11 @@
 #include "numbered_name.hpp"
 #include "parameter_dialog.hpp"
 #include "place_tool.hpp"
+#include "relation_marks.hpp"
 #include "render_settings.hpp"
 #include "ribbon_builder.hpp"
 #include "section_tool.hpp"
+#include "server_question.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -48,6 +50,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowTabbedDocks);
     setContextMenuPolicy(Qt::NoContextMenu); // Otherwise a right-click offers to hide the ribbon.
 
+    AskAboutServers();
     BuildDocumentWindows();
     viewportHost_->installEventFilter(this);
     viewportLayout_ = new QVBoxLayout(viewportHost_);
@@ -188,6 +191,7 @@ void DesktopWorkspace::BuildStatusBarAndDocumentTabs() {
     unitButton_->setFocusPolicy(Qt::NoFocus);
     connect(unitButton_, &QToolButton::clicked, this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnDocumentUnits(); }); });
     connect(this, &DesktopWorkspace::DocumentMutated, this, &DesktopWorkspace::ShowUnit);
+    connect(this, &DesktopWorkspace::DocumentMutated, this, [this]() { ShowPointClouds(); });
     statusBar()->addPermanentWidget(unitButton_);
     ShowUnit();
     statusBar()->addPermanentWidget(bodyCountLabel_);
@@ -331,6 +335,9 @@ void DesktopWorkspace::PositionOverlays() {
     if (homePage_ && !homePage_->isHidden()) {
         homePage_->setGeometry(viewportHost_->rect());
         homePage_->raise();
+    }
+    if (relationMarks_) {
+        relationMarks_->Place();
     }
 }
 

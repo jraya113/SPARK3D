@@ -590,6 +590,26 @@ TEST(DrawingStandard, IsKeptAndNamedOnTheSheet) {
     EXPECT_EQ(Parse(text).value.standard, DimensionStandard::Iso);
 }
 
+TEST(DrawingTitleBlock, TakesThePropertiesOfTheModel) {
+    Drawing drawing = NewDrawing();
+    DocumentInfo info;
+    info.title = "Part1";
+    info.properties = {{"TITLE", "Base plate"}, {"PART NUMBER", "A-100"}, {"DESIGNER", "Workshop"}, {"REVISION", "C"}};
+    const auto says = [&](const std::string& text) {
+        const auto graphics = Compose(drawing, 0, Model({}), info);
+        return std::any_of(graphics.labels.begin(), graphics.labels.end(), [&](const Label& l) { return l.text.find(text) != std::string::npos; });
+    };
+    for (const auto& [name, text] : info.properties) {
+        EXPECT_TRUE(says(text)) << name;
+    }
+    EXPECT_FALSE(says("Part1"));
+    drawing.titleBlock.title = "Special plate";
+    EXPECT_TRUE(says("Special plate")) << "the drawing can say something else";
+    EXPECT_FALSE(says("Base plate"));
+    info.properties.clear();
+    EXPECT_TRUE(says("Part1"));
+}
+
 TEST(DrawingFrames, HaveRowsModifiersAndCircles) {
     const Model model({Body("body", Plate())});
     Drawing drawing = NewDrawing();

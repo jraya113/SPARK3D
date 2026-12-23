@@ -93,7 +93,7 @@ public:
     kernel::Result<DevelopmentPtr> Run() {
         using Out = kernel::Result<DevelopmentPtr>;
         for (const auto step : {&Developer::PlaceFirst, &Developer::Spread, &Developer::FindOutline,
-                                &Developer::CheckRest, &Developer::PlaceMarks}) {
+                                &Developer::CheckRest, &Developer::PlaceMarks, &Developer::PlacePunches}) {
             const std::string problem = (this->*step)();
             if (!problem.empty()) {
                 return Out::Failure(problem);
@@ -412,6 +412,39 @@ private:
             }
             if (isFarSide) {
                 result_.marks[m].up = !result_.marks[m].up;
+            }
+        }
+        return {};
+    }
+
+    /// The middle of a punch is usually a hole, so the sheet around it says on which piece it lies.
+    std::string PlacePunches() {
+        constexpr int kAround = 12;
+        result_.punches = options_.punches;
+        for (std::size_t p = 0; p < result_.punches.size(); ++p) {
+            auto& punch = result_.punches[p];
+            const gp_Ax2 face(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(punch.normal.x, punch.normal.y, punch.normal.z));
+            bool isFarSide = false;
+            for (const auto& place : punch.places) {
+                const gp_Pnt at(place.x, place.y, place.z);
+                std::optional<int> found;
+                for (int i = 0; i < kAround && !found; ++i) {
+                    const double angle = 2.0 * std::numbers::pi * i / kAround;
+                    const gp_Vec way = gp_Vec(face.XDirection()) * std::cos(angle) + gp_Vec(face.YDirection()) * std::sin(angle);
+                    const gp_Pnt beside = at.Translated(way * (punch.reachMm + 10.0 * kLengthTolerance));
+                    for (std::size_t r = 0; r < result_.regions.size() && !found; ++r) {
+                        if (const int side = SideOf(result_.regions[r], beside); side != 0) {
+                            found = static_cast<int>(r);
+                            isFarSide = side < 0;
+                        }
+                    }
+                }
+                if (found) {
+                    result_.placedPunches.push_back({static_cast<int>(p), *found, at});
+                }
+            }
+            if (isFarSide) {
+                punch.up = !punch.up;
             }
         }
         return {};
@@ -749,6 +782,9 @@ void ForEachPoint(FlatPattern& pattern, const Change& change) {
             change(b);
         }
     }
+    for (auto& punch : pattern.punches) {
+        std::for_each(punch.places.begin(), punch.places.end(), change);
+    }
 }
 
 } // namespace
@@ -871,6 +907,18 @@ kernel::Result<FlatPattern> SheetMetalEngine::MakeFlatPattern(const DevelopmentP
                 }
             }
             pattern.bends.push_back(std::move(row)); // Also without lines, because SheetMotion counts them too
+        }
+
+        for (std::size_t p = 0; p < sheet.punches.size(); ++p) {
+            FlatPunch row{sheet.punches[p], {}};
+            for (const auto& placed : sheet.placedPunches) {
+                if (placed.punch == static_cast<int>(p)) {
+                    row.places.push_back(Flat(sheet.regions[static_cast<std::size_t>(placed.region)].Flatten(placed.at)));
+                }
+            }
+            if (!row.places.empty()) {
+                pattern.punches.push_back(std::move(row));
+            }
         }
 
         // Pieces that land on each other cross in the outline or enclose less than their own area.

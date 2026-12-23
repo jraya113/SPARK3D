@@ -179,6 +179,13 @@ Result<Shape> MakeWasher(const BoltSize& size) {
         {{inner, 0.0}, {outer, 0.0}, {outer, size.washerThickness}, {inner, size.washerThickness}});
 }
 
+double ThreadLength(double diameter, double length, bool inch, bool socketHead) {
+    const double wanted = inch ? 2.0 * diameter + (socketHead || length > 6.0 * kInch ? 0.5 : 0.25) * kInch
+                          : socketHead ? 2.0 * diameter + 12.0
+                                       : 2.0 * diameter + (length <= 125.0 ? 6.0 : length <= 200.0 ? 12.0 : 25.0);
+    return std::min(wanted, length);
+}
+
 BoltStrength StrengthOf(const BoltSize& size, BoltClass grade) {
     BoltStrength out;
     out.stressArea = 0.25 * std::numbers::pi * std::pow(size.diameter - (size.inch ? 0.9743 : 0.9382) * size.pitch, 2.0);

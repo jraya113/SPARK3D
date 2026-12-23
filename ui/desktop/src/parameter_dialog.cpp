@@ -650,7 +650,7 @@ void ParameterDialog::TakeSelection(const std::vector<viewport::SelectionInfo>& 
     }
     ShowField(*active_);
     UpdateButtons();
-    if (!active_->many && !active_->items.empty()) {
+    if ((!active_->many || active_->goesOn) && !active_->items.empty()) {
         const auto next = std::find_if(fields_.begin(), fields_.end(), [](const auto& field) {
             return field->shown && !field->optional && field->items.empty();
         });
@@ -708,6 +708,10 @@ void ParameterDialog::SetMessage(const QString& message) {
     }
     message_->setText(message);
     message_->setVisible(!message.isEmpty());
+    QTimer::singleShot(0, this, &ParameterDialog::PlaceInHost);
+}
+
+void ParameterDialog::FitSoon() {
     QTimer::singleShot(0, this, &ParameterDialog::PlaceInHost);
 }
 
@@ -794,6 +798,15 @@ void ParameterDialog::PlaceInHost() {
         ensurePolished();
         width_ = std::max(width_, scroll_->widget()->minimumSizeHint().width() + scroll_->verticalScrollBar()->sizeHint().width() + 2);
         setFixedWidth(width_);
+    }
+    // Each layout remembers the sizes in it, so tell all of them about a text that has just changed.
+    for (std::size_t i = 0; i < forms_.size(); ++i) {
+        if (forms_[i]) {
+            forms_[i]->invalidate();
+            forms_[i]->parentWidget()->updateGeometry();
+            slots_[i]->layout()->invalidate();
+            slots_[i]->updateGeometry();
+        }
     }
     // Long labels wrap, so the height follows from the width.
     const auto heightOf = [](QLayout* column, int width) {

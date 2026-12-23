@@ -62,6 +62,13 @@ TEST_F(SheetFileTest, KeepsEverythingAndMovesWithItsModels) {
     std::filesystem::rename(moved, folder);
 }
 
+TEST_F(SheetFileTest, LooksOnlyBesideItselfForModelsOnAnotherComputer) {
+    Write(R"({"format":"SPARK3D drawing","version":1,"records":{},"properties":{},"models":[{"id":1,"file":"//server/parts/ram.spark3d"}]})");
+    const auto read = LoadSheetFile(File());
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value.models.at(1), ComponentFileName(folder / "sheets" / "ram.spark3d"));
+}
+
 TEST_F(SheetFileTest, RefusesWhatItCannotRead) {
     const auto error = [this]() { return LoadSheetFile(File()).error; };
     EXPECT_FALSE(LoadSheetFile(File())) << "there is no file";

@@ -2,6 +2,7 @@
 
 #include "spark3d/document/document_types.hpp"
 
+#include <array>
 #include <string_view>
 #include <vector>
 
@@ -38,6 +39,7 @@ inline constexpr char kHeadAngleDeg[] = "headAngleDeg";
 inline constexpr char kOffsetU[] = "offsetU"; // Position on a face, from its center
 inline constexpr char kOffsetV[] = "offsetV";
 inline constexpr char kCount[] = "count";
+inline constexpr char kCopyNumber[] = "copyNumber"; // Of a PatternFollow: which place the original has, from 1
 inline constexpr char kCountX[] = "countX";
 inline constexpr char kCountY[] = "countY";
 inline constexpr char kSpacingX[] = "spacingX";
@@ -66,8 +68,22 @@ inline constexpr char kSmoothness2[] = "smoothness2";
 inline constexpr char kTension[] = "tension";
 inline constexpr char kTension2[] = "tension2";
 inline constexpr char kOtherSide2[] = "otherSide2";
+/// Of a bridge curve: where it meets the lines, in % of their lengths. By itself it leaves past the
+/// nearer end, and with `kOtherSide` and `kOtherSide2` the other way.
+inline constexpr char kAtPercent[] = "atPercent";
+inline constexpr char kAtPercent2[] = "atPercent2";
 inline constexpr char kReachPercent[] = "reachPercent"; // How much of a matched surface may change
 inline constexpr char kNearest[] = "nearest";           // 1 matches the nearest points and not the whole edge
+/// Of a repair, which also closes gaps up to `kGap`. Edges shorter than `kSmallest` go away, and holes up
+/// to `kHoleSize` across get a patch.
+inline constexpr char kSmallest[] = "smallest";
+inline constexpr char kHoleSize[] = "holeSize";
+inline constexpr char kMergeFaces[] = "mergeFaces"; // 1 makes one face of those that go on into each other
+inline constexpr char kLawStraight[] = "lawStraight"; // 1 goes in even steps between the rows of a sweep's table
+/// Of ControlPoints: the size of the net, and a kernel::BorderHold.
+inline constexpr char kPointsAcross[] = "pointsAcross";
+inline constexpr char kPointsAlong[] = "pointsAlong";
+inline constexpr char kBorders[] = "borders";
 inline constexpr char kGrow[] = "grow";           // A RibDirection
 inline constexpr char kWallSide[] = "wallSide";   // A kernel::WallSide. An extrusion with a thickness is a thin wall
 inline constexpr char kStart[] = "start";         // An ExtrudeStart. With Offset, `kOffset` is the distance
@@ -80,6 +96,17 @@ inline constexpr char kEndWeight[] = "endWeight";
 inline constexpr char kChord[] = "chord";               // 1 makes `kRadius` the width of the rounded face
 inline constexpr char kMiddleRadius[] = "middleRadius"; // 0 is none
 inline constexpr char kMiddleAt[] = "middleAt";         // In percent of the edge
+inline constexpr char kSmooth[] = "smooth";             // 1 gives a rounding without a step in its curvature
+inline constexpr char kAllRounds[] = "allRounds";       // 1 adds every edge of the body that points outwards
+inline constexpr char kAllFillets[] = "allFillets";     // 1 adds every edge in a corner that goes inwards
+/// Further edge sets of a Fillet with a radius of their own. Their edges are at the end of targetEdgeIds, in
+/// this order, and the count says how many.
+inline constexpr std::array<const char*, 3> kSetEdges{"set2Edges", "set3Edges", "set4Edges"};
+inline constexpr std::array<const char*, 3> kSetRadius{"set2Radius", "set3Radius", "set4Radius"};
+/// A full round in place of rounded edges. Its targetFaceIds are the faces of the first side, then this many
+/// that go away, then `kSideFaces` on the other side.
+inline constexpr char kMiddleFaces[] = "middleFaces";
+inline constexpr char kSideFaces[] = "sideFaces";
 inline constexpr char kAngle2Deg[] = "angle2Deg";       // Behind the parting plane of a Draft
 inline constexpr char kFlipped[] = "flipped";     // 1 turns to the other side
 inline constexpr char kRadius2[] = "radius2";     // At the end of an edge. 0 is the same radius
@@ -122,6 +149,7 @@ inline constexpr char kAlong[] = "along"; // Only straight edges along X, Y or Z
 inline constexpr char kCentered[] = "centered"; // 1 puts the line in the middle of the bend
 inline constexpr char kArcLength[] = "arcLength";
 inline constexpr char kColor[] = "color"; // 0xRRGGBB
+inline constexpr char kOpacity[] = "opacity"; // Of a Decal, in percent
 inline constexpr char kRibSketches[] = "ribSketches"; // How many of the sketches of a Grill are for ribs
 inline constexpr char kSparSketches[] = "sparSketches";
 inline constexpr char kIslandSketches[] = "islandSketches";
@@ -315,6 +343,10 @@ inline constexpr char kEntryDeg[] = "entryDeg";
 inline constexpr char kHoldDeg[] = "holdDeg"; // 90 never opens by itself
 inline constexpr char kOutside[] = "outside"; // 1 puts a Lip without edges along the outside of its rim
 inline constexpr char kHollow[] = "hollow";
+// A GlueJoint. `kThickness` is the thickness of the layer.
+inline constexpr char kShearStrength[] = "shearStrength"; // In MPa. 0 is not known
+inline constexpr char kSurplus[] = "surplus";             // Of glue, in %
+
 inline constexpr char kClearAbove[] = "clearAbove"; // 1 takes away what the body has over a Rest
 
 // Curves in space.

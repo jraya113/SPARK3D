@@ -54,6 +54,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("newPresentationAction", tr("New Presentation"), "new-presentation", [this]() { OnNewPresentation(); });
     menu->addSeparator();
     add("openAction", tr("Open..."), "open", [this]() { OnOpen(); });
+    add("openPartlyAction", tr("Open Partly..."), "load-parts", [this]() { OnOpenPartly(); });
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
     add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
     add("saveDrawingAsFileAction", tr("Save Drawing as File..."), "new-drawing", [this]() { OnSaveDrawingAsFile(); });
@@ -287,6 +288,8 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.edit_form", &DesktopWorkspace::OnEditForm},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
         {"model.derive", &DesktopWorkspace::OnDerive},
+        {"model.from_drawing", &DesktopWorkspace::OnPartFromDrawing},
+        {"model.ply_patterns", &DesktopWorkspace::OnPlyPatterns},
         {"model.plastic_rule", &DesktopWorkspace::OnPlasticRule},
         {"asm.as_built_joint", &DesktopWorkspace::OnAsBuiltJoint},
         {"asm.rigid_group", &DesktopWorkspace::OnRigidGroup},
@@ -298,7 +301,16 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.edit_in_place", &DesktopWorkspace::OnEditInPlace},
         {"asm.surroundings", &DesktopWorkspace::OnToggleSurroundings},
         {"asm.make_part", &DesktopWorkspace::OnMakePart},
+        {"model.make_components", &DesktopWorkspace::OnMakeComponents},
         {"asm.assemble", &DesktopWorkspace::OnAssemble},
+        {"asm.show_relationships", &DesktopWorkspace::OnShowRelations},
+        {"asm.removal_path", &DesktopWorkspace::OnRemovalPath},
+        {"asm.load_parts", &DesktopWorkspace::OnLoadParts},
+        {"asm.simplify", &DesktopWorkspace::OnSimplify},
+        {"asm.new_view", &DesktopWorkspace::OnNewDesignView},
+        {"asm.new_position", &DesktopWorkspace::OnNewPosition},
+        {"asm.show_sick", &DesktopWorkspace::OnShowBrokenRelations},
+        {"asm.hide_relationships", &DesktopWorkspace::OnHideRelations},
         {"asm.free_move", &DesktopWorkspace::OnFreeMove},
         {"asm.free_rotate", &DesktopWorkspace::OnFreeRotate},
         {"asm.grid_snap", &DesktopWorkspace::OnGridSnap},

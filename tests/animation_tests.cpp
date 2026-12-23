@@ -1,5 +1,6 @@
 // Animations: what they show at which time, and how the document keeps them.
 #include "spark3d/document/animation.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 
@@ -73,6 +74,41 @@ TEST(AnimationTest, IsSavedAndFollowsARenamedParameter) {
     ASSERT_TRUE(session.Undo().ok);
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_TRUE(session.GetAnimation().actions.empty());
+}
+
+TEST(AnimationTest, PartsMoveAndTurnAroundTheirMiddle) {
+    const Animation animation{{{Kind::MovePart, "lid", 0, 40, 0, 2, false, 0},
+                               {Kind::MovePart, "lid", 0, 10, 0, 1, false, 2},
+                               {Kind::TurnPart, "lid", 0, 90, 2, 3, false, 2},
+                               {Kind::ShowPart, "lid", 100, 0, 3, 5, false}}};
+    const spark3d::kernel::Vec3 middle{10.0, 20.0, 5.0};
+    EXPECT_FALSE(PartMotionAt(animation, "other", middle, 1));
+    const auto half = PartMotionAt(animation, "lid", middle, 1);
+    ASSERT_TRUE(half);
+    EXPECT_NEAR(half->origin.x, 20.0, 1e-9);
+    EXPECT_NEAR(half->origin.y, 0.0, 1e-9);
+    EXPECT_NEAR(half->origin.z, 10.0, 1e-9);
+    const auto turned = PartMotionAt(animation, "lid", middle, 4);
+    ASSERT_TRUE(turned);
+    EXPECT_NEAR(turned->xDir.y, 1.0, 1e-9);
+    const auto center = PointIn(*turned, middle);
+    EXPECT_NEAR(center.x, 50.0, 1e-9);
+    EXPECT_NEAR(center.y, 20.0, 1e-9);
+    EXPECT_NEAR(center.z, 15.0, 1e-9);
+    EXPECT_DOUBLE_EQ(*ValueAt(animation, Kind::ShowPart, "lid", 4), 50.0);
+
+    auto session = Block();
+    ASSERT_TRUE(session.SetAnimation(animation).ok);
+    EXPECT_FALSE(session.SetAnimation({{{Kind::ShowPart, "lid", 0, 120, 0, 3, false}}}).ok);
+    EXPECT_FALSE(session.SetAnimation({{{Kind::MovePart, {}, 0, 1, 0, 3, false}}}).ok);
+    EXPECT_FALSE(session.SetAnimation({{{Kind::TurnPart, "lid", 0, 1, 0, 3, false, 3}}}).ok);
+    const auto text = SerializeDocument(session.ExportState());
+    ASSERT_TRUE(text.ok) << text.error;
+    const auto state = ParseDocument(text.value);
+    ASSERT_TRUE(state.ok) << state.error;
+    DocumentSession reopened;
+    ASSERT_TRUE(reopened.LoadState(state.value).ok);
+    EXPECT_EQ(reopened.GetAnimation(), animation);
 }
 
 } // namespace

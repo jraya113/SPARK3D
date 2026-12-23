@@ -48,7 +48,11 @@ const std::map<QString, Tool>& ToolButtons() {
         {QStringLiteral("sliceViewButton"), Tool::Slice},
         {QStringLiteral("cropViewButton"), Tool::Crop},
         {QStringLiteral("holeNoteButton"), Tool::HoleNote},
-        {QStringLiteral("chamferNoteButton"), Tool::ChamferNote}};
+        {QStringLiteral("chamferNoteButton"), Tool::ChamferNote},
+        {QStringLiteral("bendNoteButton"), Tool::BendNote},
+        {QStringLiteral("punchNoteButton"), Tool::PunchNote},
+        {QStringLiteral("overlayViewButton"), Tool::Overlay},
+        {QStringLiteral("magneticLineButton"), Tool::Magnet}};
     return tools;
 }
 
@@ -71,6 +75,9 @@ void DesktopWorkspace::BuildDrawingTab() {
         this, {tool("auxiliaryViewButton", tr("Auxiliary"), "auxiliary-view", tr("Looks squarely at a slanted edge")),
                tool("drawingSectionButton", tr("Section"), "drawing-section", tr("Cuts a view along a line and shows the inside")),
                tool("detailViewButton", tr("Detail"), "detail-view", tr("Enlarges a round part of a view"))});
+    auto* otherViews = MakeSmallButtons(
+        this, {tool("overlayViewButton", tr("Overlay"), "overlay-view", tr("Shows moving parts in another position too, in thin lines")),
+               command("draftViewButton", tr("Draft"), "draft-view", tr("Makes an empty view with its own scale, to draw in"), [this]() { OnDraftView(); })});
     auto* changes = MakeSmallButtons(
         this, {tool("breakViewButton", tr("Break"), "break-view", tr("Leaves out the middle of a long part")),
                tool("breakOutButton", tr("Break Out"), "break-out-view", tr("Takes a piece of the part away and shows the inside there")),
@@ -89,14 +96,23 @@ void DesktopWorkspace::BuildDrawingTab() {
         this, {command("autoDimensionButton", tr("Automatic"), "auto-dimension", tr("Adds the dimensions that a simple part needs"),
                        [this]() { OnAutoDimension(); }),
                command("arrangeDimensionsButton", tr("Arrange"), "arrange-dimensions", tr("Puts the dimensions at even distances around the views"),
-                       [this]() { OnArrangeDimensions(); })});
+                       [this]() { OnArrangeDimensions(); }),
+               command("retrieveDimensionsButton", tr("Retrieve"), "retrieve-dimensions",
+                       tr("Brings the sizes of sketches and features onto the sheet. Changing one there changes the part"),
+                       [this]() { OnRetrieveDimensions(); })});
     auto* centers = MakeSmallButtons(
         this, {tool("centerMarkButton", tr("Center Mark"), "center-mark", tr("Puts a cross on a circle")),
                tool("centerLineButton", tr("Center Line"), "center-line", tr("Draws the line midway between two edges or through two holes")),
                tool("holeCircleButton", tr("Hole Circle"), "hole-circle", tr("Draws the circle on which several holes lie"))});
+    auto* autoCenters = MakeSmallButtons(
+        this, {command("autoCentersButton", tr("Automatic"), "auto-centers", tr("Chooses which center marks and center lines the views draw by themselves"),
+                       [this]() { OnAutoCenters(); })});
     auto* featureNotes = MakeSmallButtons(
         this, {tool("holeNoteButton", tr("Hole and Thread"), "hole-note", tr("Writes the size, depth and thread of a hole, and how many there are")),
                tool("chamferNoteButton", tr("Chamfer"), "chamfer-note", tr("Writes the length and the angle of a chamfer"))});
+    auto* sheetNotes = MakeSmallButtons(
+        this, {tool("bendNoteButton", tr("Bend"), "bend-note", tr("Writes the direction, angle and radius of a bend in a flat pattern")),
+               tool("punchNoteButton", tr("Punch"), "punch-note", tr("Writes the size of a punched shape in a flat pattern, and how many there are"))});
     auto* text = MakeLargeButton(this, tool("drawingTextButton", tr("Text"), "drawing-text", tr("Writes a note on the sheet")));
     auto* leader = MakeLargeButton(this, tool("leaderTextButton", tr("Leader\nText"), "leader-text", tr("Writes a note with an arrow to the model")));
     auto* symbols = MakeSmallButtons(
@@ -104,12 +120,15 @@ void DesktopWorkspace::BuildDrawingTab() {
                tool("geometricToleranceButton", tr("Tolerance"), "geometric-tolerance", tr("Limits the form or the place of a face or a hole")),
                tool("datumButton", tr("Datum"), "datum", tr("Names a face that tolerances refer to"))});
     auto* moreSymbols = MakeSmallButtons(
-        this, {tool("weldSymbolButton", tr("Weld"), "weld-symbol", tr("Says how two parts are welded together"))});
+        this, {tool("weldSymbolButton", tr("Weld"), "weld-symbol", tr("Says how two parts are welded together")),
+               command("ownSymbolButton", tr("My Symbols"), "own-symbol", tr("Puts a symbol on the sheet that you drew yourself, or took from a DXF file"),
+                       [this]() { OnOwnSymbol(); })});
     auto* balloon = MakeLargeButton(this, tool("balloonButton", tr("Balloon"), "balloon", tr("Shows the number of a part in the parts list")));
     auto* balloons = MakeSmallButtons(
         this, {command("autoBalloonButton", tr("Auto Balloon"), "auto-balloon", tr("Gives every visible part a balloon"), [this]() { OnAutoBalloon(); }),
                command("alignBalloonsButton", tr("Align Balloons"), "align-balloons", tr("Puts the balloons in a line, and numbers the parts in their order"),
-                       [this]() { OnAlignBalloons(); })});
+                       [this]() { OnAlignBalloons(); }),
+               tool("magneticLineButton", tr("Magnetic Line"), "magnetic-line", tr("Draws a line that notes, balloons and symbols stick to. It is not printed"))});
     auto* lines = MakeSmallButtons(
         this, {tool("sheetLineButton", tr("Line"), "sheet-line", tr("Draws lines on the sheet")),
                tool("sheetRectangleButton", tr("Rectangle"), "sheet-rectangle", tr("Draws a rectangle on the sheet")),
@@ -133,6 +152,14 @@ void DesktopWorkspace::BuildDrawingTab() {
                        [this]() { OnHarnessSheet(); }),
                command("customTableButton", tr("Custom Table"), "custom-table", tr("Puts a table on the sheet that you fill in yourself"),
                        [this]() { EditCustomTable(0); })});
+    auto* lastTables = MakeSmallButtons(
+        this, {command("versionsTableButton", tr("Sizes"), "versions-table", tr("Lists the sizes that the part comes in, from its table of configurations"),
+                       [this]() { OnVersionsTable(); })});
+    auto* looks = MakeSmallButtons(
+        this, {command("drawingStylesButton", tr("Styles"), "drawing-styles", tr("Sets the font, arrows and distances of dimensions and texts"),
+                       [this]() { OnDrawingStyles(); }),
+               command("drawingLayersButton", tr("Layers"), "drawing-layers", tr("Sets the color, width and type of lines, and hides some of them"),
+                       [this]() { OnDrawingLayers(); })});
     auto* newSheet = MakeLargeButton(this, command("newSheetButton", tr("New\nSheet"), "new-sheet", tr("Adds an empty sheet to the drawing"),
                                                    [this]() { OnNewSheet(); }));
     auto* sheets = MakeSmallButtons(
@@ -156,19 +183,20 @@ void DesktopWorkspace::BuildDrawingTab() {
     auto* print = MakeLargeButton(this, command("printDrawingsButton", tr("Print\nDrawings"), "print-drawings",
                                                 tr("Prints the drawings of several documents at once"), [this]() { OnPrintDrawings(); }));
     // Two tabs, as in Inventor. The second one is there while the sheet is shown.
-    drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews}, true},
+    drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews, otherViews}, true},
                                                                {tr("Modify"), {changes, moreChanges}, true},
                                                                {tr("Sketch"), {lines, moreLines}},
                                                                {tr("Sheets"), {newSheet, sheets, templates}},
                                                                {tr("Export"), {pdf, dxf, dwg, print}}}),
                                        tr("Drawing"));
     sheetAnnotateTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Dimension"), {dimension, dimensionSets, quickDimensions}, true},
-                                                                     {tr("Feature Notes"), {featureNotes}, true},
+                                                                     {tr("Feature Notes"), {featureNotes, sheetNotes}, true},
                                                                      {tr("Text"), {text, leader}, true},
-                                                                     {tr("Symbols"), {symbols, moreSymbols, centers}},
-                                                                     {tr("Table"), {tables, moreTables}},
+                                                                     {tr("Symbols"), {symbols, moreSymbols, centers, autoCenters}},
+                                                                     {tr("Table"), {tables, moreTables, lastTables}},
                                                                      {tr("Balloon"), {balloon, balloons}},
-                                                                     {tr("Revision"), {revisions}}}),
+                                                                     {tr("Revision"), {revisions}},
+                                                                     {tr("Format"), {looks}}}),
                                              tr("Annotate"));
     ribbon_->setTabVisible(sheetAnnotateTabIndex_, false);
     for (const int tab : {drawingTabIndex_, sheetAnnotateTabIndex_}) {

@@ -87,6 +87,14 @@ TEST(RelatedItemsTest, AnEdgeHasALoopOnEitherSide) {
     EXPECT_EQ(loops[0].size(), 4U);
     EXPECT_EQ(loops[1].size(), 4U);
     EXPECT_NE(loops[0], loops[1]);
+    const auto drum = KernelAdapter::MakeCylinder(5.0, 10.0, {{0, 0, 0}, {0, 0, 1}}).value;
+    int seams = 0;
+    for (int face = 0; face < 3; ++face) {
+        for (const int edge : EdgesOfFace(drum, face)) {
+            seams += spark3d::kernel::IsSeam(drum, face, edge) ? 1 : 0;
+        }
+    }
+    EXPECT_EQ(seams, 1); // The round face has one, the flat ones have none.
     EXPECT_EQ(EdgesOfFace(body, TopOf(body, 20)).size(), 11U); // The border, the pocket and three holes
 }
 

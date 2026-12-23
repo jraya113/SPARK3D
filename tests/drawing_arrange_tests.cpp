@@ -595,4 +595,14 @@ TEST(DrawingFile, RefusesIncompleteItems) {
     EXPECT_FALSE(with("tables", R"({"id":3,"view":0,"kind":"custom","at":[1,1],"origin":[0,0],"revisions":[],"cells":[["A","B"],["C"]]})"));
 }
 
+TEST(DrawingItems, PartsKeepTheNumbersOfTheBillOfMaterials) {
+    std::vector<spark3d::drawing::Part> parts{{{"a"}, "1", "A", "", 1, "5"}, {{"b"}, "2", "B", "", 3, ""}};
+    EXPECT_EQ(spark3d::drawing::ItemOf(parts, 0), "5");
+    EXPECT_EQ(spark3d::drawing::ItemOf(parts, 1), "2");
+    parts = spark3d::drawing::InOrder(parts, {"b", "a"}); // A drawing that was numbered by itself
+    EXPECT_EQ(spark3d::drawing::ItemOf(parts, 0), "1");
+    EXPECT_EQ(parts[0].name, "B");
+    EXPECT_EQ(spark3d::drawing::ItemOf(parts, 1), "2");
+}
+
 } // namespace

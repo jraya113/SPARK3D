@@ -1,6 +1,10 @@
 // The panels of the surface commands.
 #include "desktop_test_fixture.hpp"
 #include "sketch_model_fixture.hpp"
+#include "spark3d/document/imported_body.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
+
+#include <QListWidget>
 
 #include <cmath>
 
@@ -30,6 +34,7 @@ protected:
         EXPECT_TRUE(Error().empty()) << Error();
         return LastBody();
     }
+    static QString Facts(const QDialog& panel) { return panel.findChild<QLabel*>(QStringLiteral("facts"))->text(); }
     double Area(const std::string& body) const {
         return KernelAdapter::ComputeSurfaceArea(session.GetBodyShape(body).value).value;
     }
@@ -177,6 +182,90 @@ TEST_F(DesktopSurfaceTest, EdgesAreBlendedAndMatched) {
     ClickAndAccept(QStringLiteral("matchSurfaceButton"), {{"smoothness", 2}});
     ExpectAdded(FeatureType::MatchSurface, 6);
     EXPECT_NEAR(session.GetBodyBoundingBox(high).value.min.x, 0.0, 0.01);
+}
+
+TEST_F(DesktopSurfaceTest, LooseFacesAreHealedToASolid) {
+    AddBox(40, 30, 20);
+    const auto box = LastBody();
+    const auto cube = session.GetBodyShape(box).value;
+    std::vector<FeatureNode> sides;
+    for (const auto& face : KernelAdapter::EnumerateFaces(cube)) {
+        const auto side = KernelAdapter::GetFaceSubShape(cube, face.index).value;
+        const Vec3 apart{face.normal.x * 0.02, face.normal.y * 0.02, face.normal.z * 0.02};
+        sides.push_back(spark3d::document::MakeImportedBody("Side", spark3d::kernel::TranslateShape(side, apart).value).value);
+    }
+    ASSERT_TRUE(session.LoadState({}).ok);
+    for (const auto& side : sides) {
+        ASSERT_TRUE(session.AddFeature(side).ok);
+    }
+    workspace.RefreshFromDocument();
+    ASSERT_EQ(session.ListBodies().size(), 6U);
+    ClickAndUse(QStringLiteral("validateButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(Facts(panel).contains("Open edges: 24")) << Facts(panel).toStdString();
+        panel.accept();
+    });
+    ClickAndUse(QStringLiteral("healButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(Facts(panel).contains("Open edges now: 24")) << Facts(panel).toStdString();
+        Accept(panel, {{"gap", 0.1}});
+    });
+    ASSERT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_EQ(session.ListFeatures().back().type, FeatureType::HealSurfaces);
+    EXPECT_EQ(session.ValidateBody(LastBody()).solidCount, 1);
+    EXPECT_NE(status.find("solid"), std::string::npos) << status;
+    ClickAndUse(QStringLiteral("validateButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(Facts(panel).contains("No faults")) << Facts(panel).toStdString();
+        panel.accept();
+    });
+}
+
+TEST_F(DesktopSurfaceTest, AFaceIsBentByItsPoints) {
+    const auto plate = AddPlate(60, 40);
+    const auto choose = [](QDialog& panel, const QStringList& names) {
+        auto* list = panel.findChild<QListWidget*>(QStringLiteral("points"));
+        list->clearSelection();
+        for (const auto& name : names) {
+            const auto items = list->findItems(name, Qt::MatchStartsWith);
+            ASSERT_EQ(items.size(), 1) << name.toStdString();
+            items.front()->setSelected(true);
+        }
+    };
+    const auto number = [](QDialog& panel, const char* name) { return panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(name)); };
+    Select(Face(plate, up));
+    ClickAndUse(QStringLiteral("controlPointsButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QListWidget*>(QStringLiteral("points"))->count(), 16) << "the border stays in place";
+        EXPECT_TRUE(number(panel, "outward")->isHidden());
+        choose(panel, {QStringLiteral("Row 3, column 3")});
+        EXPECT_FALSE(number(panel, "outward")->isHidden());
+        number(panel, "outward")->setValue(8);
+        EXPECT_FALSE(number(panel, "pointsAcross")->isEnabled()) << "another net would lose the moves";
+        panel.findChild<QPushButton*>(QStringLiteral("putBack"))->click();
+        EXPECT_TRUE(number(panel, "pointsAcross")->isEnabled());
+        EXPECT_NEAR(number(panel, "outward")->value(), 0.0, 1.0e-9);
+        panel.findChild<QPushButton*>(QStringLiteral("wholeRows"))->click();
+        EXPECT_EQ(panel.findChild<QListWidget*>(QStringLiteral("points"))->selectedItems().size(), 4);
+        Accept(panel, {{"way", 1}, {"z", 6}});
+    });
+    ExpectAdded(FeatureType::ControlPoints, 3);
+    const auto moves = session.ListFeatures().back().pointMoves;
+    ASSERT_EQ(moves.size(), 4u);
+    for (const auto& move : moves) {
+        EXPECT_EQ(move.row, 2);
+        EXPECT_NEAR(move.offset.z, 6.0, 1.0e-6);
+    }
+    const double before = session.GetBodyBoundingBox(plate).value.max.z;
+    EXPECT_GT(before, 1.0);
+
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        choose(*panel, {QStringLiteral("Row 3, column 3")});
+        EXPECT_NEAR(number(*panel, "outward")->value(), 6.0, 0.001) << "the points are where they were left";
+        Accept(*panel, {{"outward", 15}});
+    });
+    auto* row = Row("Control Points1");
+    ASSERT_NE(row, nullptr);
+    emit row->treeWidget()->itemDoubleClicked(row, 0);
+    EXPECT_GT(session.GetBodyBoundingBox(plate).value.max.z, before + 1.0) << Error();
 }
 
 TEST_F(DesktopSurfaceTest, ASurfaceIsRestoredTakenApartAndTurned) {

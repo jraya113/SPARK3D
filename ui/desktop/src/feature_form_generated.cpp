@@ -11,6 +11,8 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <array>
+#include <memory>
 #include <cmath>
 
 namespace spark3d::ui::desktop {
@@ -20,8 +22,40 @@ using document::FeatureNode;
 
 namespace {
 
+double ValueOf(const FeatureNode& f, const char* name, double other = 0.0) {
+    const auto found = f.parameters.find(name);
+    return found == f.parameters.end() ? other : found->second;
+}
+
+kernel::Vec3 AxisOf(const FeatureNode& f) {
+    const int axis = static_cast<int>(ValueOf(f, param::kAxis, 2.0));
+    return {axis == 0 ? 1.0 : 0.0, axis == 1 ? 1.0 : 0.0, axis == 2 ? 1.0 : 0.0};
+}
+
 QString Mm(double value) {
     return QString::number(std::round(value * 1000.0) / 1000.0, 'g', 8);
+}
+
+/// True when a line goes through a box in front of its start.
+bool Crosses(const kernel::Axis3& line, const kernel::BoundingBox& box) {
+    double from = 0.0;
+    double to = 1.0e9;
+    const std::array<std::array<double, 4>, 3> sides{{{line.origin.x, line.direction.x, box.min.x, box.max.x},
+                                                      {line.origin.y, line.direction.y, box.min.y, box.max.y},
+                                                      {line.origin.z, line.direction.z, box.min.z, box.max.z}}};
+    for (const auto& [at, way, low, high] : sides) {
+        if (std::abs(way) < 1.0e-9) {
+            if (at < low || at > high) {
+                return false;
+            }
+            continue;
+        }
+        const double first = (low - at) / way;
+        const double second = (high - at) / way;
+        from = std::max(from, std::min(first, second));
+        to = std::min(to, std::max(first, second));
+    }
+    return from < to;
 }
 
 } // namespace
@@ -232,6 +266,7 @@ void FeatureForm::Shaft() {
 void FeatureForm::Spring() {
     using generators::SpringKind;
     Stand(20.0);
+    auto* end = ToolFace("endFace", Tr("Pressed by:"), Tr("Select the flat face that presses on the other end, if there is one"), true);
     auto* kind = Choice(param::kKind, "type", Tr("Type:"),
                         {Tr("Compression"), Tr("Extension, with hooks"), Tr("Torsion, with legs"), Tr("Disc")}, 0);
     auto* ends = Choice(param::kEnds, "ends", Tr("Ends:"), {Tr("Open"), Tr("Closed"), Tr("Closed and ground flat")}, 2);
@@ -252,6 +287,8 @@ void FeatureForm::Spring() {
         const bool compression = type == SpringKind::Compression;
         panel_.SetShown(ends, compression);
         panel_.SetShown(length, compression);
+        panel_.SetShown(end->button, compression || disc);
+        end->shown = compression || disc;
         panel_.SetShown(legs, type == SpringKind::Torsion);
         for (QWidget* coiled : {static_cast<QWidget*>(wire), static_cast<QWidget*>(turns), static_cast<QWidget*>(left)}) {
             panel_.SetShown(coiled, !disc);
@@ -282,6 +319,36 @@ void FeatureForm::Spring() {
             break;
         case SpringKind::Torsion: lines << Tr("Rate %1 N mm per degree").arg(s.rate, 0, 'f', 2); break;
         case SpringKind::Disc: lines << Tr("Pressed flat: %1 N").arg(s.fullLoad, 0, 'f', 0); break;
+        }
+        const auto gap = [&]() {
+            using Out = kernel::Result<double>;
+            if (f.toolFaceId.empty()) {
+                return Out::Failure({});
+            }
+            kernel::Plane3 from{f.origin, AxisOf(f), {}};
+            if (!f.targetBodyId.empty()) {
+                const auto on = workspace_.session_.GetFacePlane(f.targetBodyId, f.targetFaceId);
+                if (!on) {
+                    return Out::Failure(on.error); // It stands around the axis of a round face.
+                }
+                from = on.value;
+            }
+            const double side = ValueOf(f, param::kFlipped) != 0.0 ? -1.0 : 1.0;
+            from.normal = {from.normal.x * side, from.normal.y * side, from.normal.z * side};
+            const double lift = ValueOf(f, param::kOffset);
+            from.origin = {from.origin.x + from.normal.x * lift, from.origin.y + from.normal.y * lift,
+                           from.origin.z + from.normal.z * lift};
+            const auto to = workspace_.session_.GetFacePlane(f.toolBodyId, f.toolFaceId);
+            return to ? document::SpringGap(from, to.value) : Out::Failure(to.error);
+        }();
+        if (gap) {
+            const auto pressed = gap.value > 0.0 ? generators::PressInto(document::SpringOf(f), gap.value)
+                                                 : kernel::Result<generators::PressedSpring>::Failure({});
+            if (pressed && pressed.value.isLoose) {
+                lines << Tr("The gap of %1 is longer than the spring, so it is loose").arg(size(gap.value));
+            } else if (pressed) {
+                lines << Tr("In the gap of %1: %2 N").arg(size(gap.value)).arg(pressed.value.force, 0, 'f', pressed.value.force < 100.0 ? 1 : 0);
+            }
         }
         note->setText(lines.join(QLatin1Char('\n')));
     });
@@ -323,7 +390,9 @@ void FeatureForm::Bearing() {
 void FeatureForm::BoltedJoint() {
     using generators::BoltHead;
     auto* place = panel_.AddChoice(QStringLiteral("place"), Tr("Place:"), {Tr("At one point of a face")});
-    auto* face = TargetFace(Tr("Select the flat face under the bolt heads"));
+    HolePlaceInputs at = AddHolePlace(Tr("Click where the bolt goes on the flat face under its head"));
+    auto* face = at.face;
+    at.onFace = [place]() { return place->currentIndex() == 0; };
     QComboBox* sketch = nullptr;
     if (workspace_.HasSketch()) {
         place->addItem(Tr("At the points of a sketch"));
@@ -332,8 +401,9 @@ void FeatureForm::BoltedJoint() {
         const bool hasPoints = chosen && chosen->sketch && !document::LoosePointsOf(*chosen->sketch).empty();
         place->setCurrentIndex((IsNew() ? hasPoints : !start_.referenceFeatureId.empty()) ? 1 : 0);
     }
-    OnRead([place, sketch](FeatureNode& f) {
+    OnRead([place, sketch, at](FeatureNode& f) {
         f.referenceFeatureId = place->currentIndex() == 1 ? sketch->currentData().toString().toStdString() : std::string();
+        ReadHolePlace(at, f);
     });
     PickField others;
     others.request = Tr("Select the other bodies that the bolts go through");
@@ -364,17 +434,36 @@ void FeatureForm::BoltedJoint() {
     auto* engagement = Length(param::kEngagement, "engagement", Tr("Length in the thread (0 is automatic):"), 0.0, 0.0);
     Length(param::kLength, "length", Tr("Bolt length (0 is automatic):"), 0.0, 0.0);
     auto* grade = Choice(param::kGrade, "grade", Tr("Strength class:"), {Tr("8.8"), Tr("10.9"), Tr("12.9")}, 0);
-    auto* u = Length(param::kOffsetU, "offsetU", Tr("Offset along 1:"), 0.0);
-    auto* v = Length(param::kOffsetV, "offsetV", Tr("Offset along 2:"), 0.0);
     auto* note = panel_.AddNote(QStringLiteral("facts"));
+    PlaceByClicks(at);
+    if (IsNew()) {
+        // The bodies behind the click, until the user picks others. The bolt skips those that it misses.
+        auto filled = std::make_shared<std::vector<std::string>>(bodies->Ids(Kind::Body));
+        OnChange([=, this]() {
+            const auto axis = HoleAt(at);
+            if (!axis || bodies->Ids(Kind::Body) != *filled) {
+                return;
+            }
+            std::vector<std::string> behind;
+            for (const auto& body : workspace_.session_.ListBodies()) {
+                if (body.id != face->BodyId() && !workspace_.hiddenBodies_.contains(body.id) && Crosses(*axis, body.bounds)) {
+                    behind.push_back(body.id);
+                }
+            }
+            if (behind != *filled) {
+                *filled = behind;
+                bodies->items.clear();
+                Fill(bodies, Kind::Body, {}, behind);
+            }
+        });
+    }
     OnChange([=, this]() {
         const bool atPoint = place->currentIndex() == 0;
         const bool nut = end->currentIndex() == static_cast<int>(document::BoltEnd::Nut);
         if (sketch) {
             panel_.SetShown(sketch, !atPoint);
         }
-        panel_.SetShown(u, atPoint);
-        panel_.SetShown(v, atPoint);
+        ShowHolePlace(at);
         panel_.SetShown(washer, head->currentIndex() != static_cast<int>(BoltHead::Countersunk));
         panel_.SetShown(nutWasher, nut);
         panel_.SetShown(engagement, !nut);

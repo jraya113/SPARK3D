@@ -39,12 +39,16 @@ void DesktopWorkspace::BuildPartTab() {
                                CommandItem("projectSurfaceButton", tr("Project to Surface"), "sketch.project_surface",
                                            tr("Lays the lines of a sketch on the faces of a body")),
                                CommandItem("intersectionCurveButton", tr("Intersection Curve"), "sketch.crossing",
-                                           tr("Adds the line where two shapes cross"))})}},
+                                           tr("Adds the line where two shapes cross")),
+                               CommandItem("bridgeCurveButton", tr("Bridge Curve"), "sketch.bridge",
+                                           tr("Joins two edges or lines with a smooth curve"))})}},
              {tr("Primitives"),
               {small({{QStringLiteral("boxButton"), tr("Box"), QStringLiteral("box"), [this]() { OnAddBox(); },
                        tr("Click a plane, the center and a corner, then set the height")},
                       {QStringLiteral("cylinderButton"), tr("Cylinder"), QStringLiteral("cylinder"),
-                       [this]() { OnAddCylinder(); }, tr("Click a plane, the center and the edge, then set the height")}})}},
+                       [this]() { OnAddCylinder(); }, tr("Click a plane, the center and the edge, then set the height")},
+                      CommandItem("partFromDrawingButton", tr("From Drawing"), "model.from_drawing",
+                                  tr("Makes a part from its front, top and side views in a sketch"))})}},
              {tr("Create"),
               {large(CommandItem("extrudeButton", tr("Extrude"), "model.extrude",
                                  tr("Gives a sketch depth. Without one, you draw it first"))),
@@ -94,7 +98,8 @@ void DesktopWorkspace::BuildPartTab() {
                       CommandItem("bendPartButton", tr("Bend Part"), "model.bend_part",
                                   tr("Bends a finished body along a sketch line")),
                       CommandItem("finishButton", tr("Finish"), "model.finish",
-                                  tr("Notes paint, plating or another treatment, with its color"))})}},
+                                  tr("Notes paint, plating or another treatment, with its color"))}),
+               small({CommandItem("decalButton", tr("Decal"), "model.decal", tr("Puts a picture or a logo on a face"))})}},
              {tr("Work Features"),
               {small({CommandItem("workPlaneButton", tr("Plane"), "model.work_plane", tr("Adds a helper plane")),
                       CommandItem("workAxisButton", tr("Axis"), "model.work_axis", tr("Adds a helper axis")),
@@ -121,7 +126,11 @@ void DesktopWorkspace::BuildPartTab() {
                       CommandItem("ruleFilletButton", tr("Rule Fillet"), "model.rule_fillet",
                                   tr("Rounds all edges that fit a rule, also those that come later"))}),
                small({CommandItem("plasticRuleButton", tr("Plastic Rule"), "model.plastic_rule",
-                                  tr("Sets the wall thickness, draft angle and radius for the whole part"))})}},
+                                  tr("Sets the wall thickness, draft angle and radius for the whole part")),
+                      CommandItem("moldedPartButton", tr("Molded Part"), "model.molded_part",
+                                  tr("Turns a solid into a part with thin walls. Elements can be added to it in any order")),
+                      CommandItem("moldedElementButton", tr("Element"), "model.molded_element",
+                                  tr("Adds a shape, pocket, rib, keep-out space or cutout to a molded part"))})}},
              {tr("Surface"),
               {small({CommandItem("patchButton", tr("Patch"), "surface.patch", tr("Fills a loop of edges with a surface")),
                       CommandItem("stitchButton", tr("Stitch"), "surface.stitch", tr("Joins surfaces that meet")),
@@ -143,13 +152,21 @@ void DesktopWorkspace::BuildPartTab() {
                                   tr("Flattens curved faces into a flat surface")),
                       CommandItem("untrimButton", tr("Untrim"), "surface.untrim",
                                   tr("Fills openings in a surface, or gives it back its outline"))}),
+               small({CommandItem("compositeButton", tr("Layup"), "model.composite",
+                                  tr("Puts layers of fiber cloth or tape on faces, each with its own angle and outline")),
+                      CommandItem("plyPatternsButton", tr("Ply Patterns"), "model.ply_patterns",
+                                  tr("Lists the layers of a composite part and lays them flat to cut them out"))}),
                small({CommandItem("blendSurfaceButton", tr("Blend"), "surface.blend",
                                   tr("Joins two edges with a smooth surface")),
                       CommandItem("matchSurfaceButton", tr("Match"), "surface.match",
                                   tr("Bends a surface so that it meets another one smoothly")),
+                      CommandItem("healButton", tr("Heal"), "surface.heal",
+                                  tr("Repairs imported surfaces: closes gaps and removes tiny faces"))}),
+               small({CommandItem("controlPointsButton", tr("Control Points"), "surface.points",
+                                  tr("Bends a face by moving points of a net over it")),
                       CommandItem("unstitchButton", tr("Unstitch"), "surface.unstitch",
-                                  tr("Takes faces off a body as surfaces of their own"))}),
-               small({CommandItem("reverseNormalButton", tr("Reverse Normal"), "surface.reverse",
+                                  tr("Takes faces off a body as surfaces of their own")),
+                      CommandItem("reverseNormalButton", tr("Reverse Normal"), "surface.reverse",
                                   tr("Turns a surface over, so that its front points the other way"))})}}}),
         tr("3D Model"));
 }
@@ -207,7 +224,7 @@ void DesktopWorkspace::OnSweep() {
 }
 
 void DesktopWorkspace::OnLoft() {
-    if (HasSketch()) {
+    if (HasSketch() || session_.ListBodies().size() > 1) { // Two bodies can be bridged from face to face.
         CreateFeature(document::FeatureType::LoftSketch, "Loft");
         return;
     }

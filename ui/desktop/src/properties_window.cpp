@@ -4,23 +4,31 @@
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/parameter_notes.hpp"
 #include "spark3d/document/project_properties.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/viewport/measurement.hpp"
+
+#include "theme.hpp"
 
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
 #include <QPlainTextEdit>
+#include <QPushButton>
+#include <QTableWidget>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
 #include <set>
 
 namespace spark3d::ui::desktop {
@@ -65,6 +73,86 @@ private:
     QFormLayout* rows_;
 };
 
+/// A property with its label in the language of the user.
+struct Entry {
+    std::string document::ProjectProperties::*text;
+    QString label;
+    const char* object;
+};
+
+/// The table of the properties that the user named, and of the parameters that are properties as well.
+class OwnProperties {
+public:
+    OwnProperties(QTabWidget* pages, const std::vector<document::OwnProperty>& own, const document::PropertyTexts& exported) {
+        auto* page = new QWidget(pages);
+        auto* column = new QVBoxLayout(page);
+        table_ = new QTableWidget(0, 2, page);
+        table_->setObjectName(QStringLiteral("ownProperties"));
+        table_->setHorizontalHeaderLabels({QObject::tr("Name"), QObject::tr("Value")});
+        table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        table_->verticalHeader()->hide();
+        table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+        column->addWidget(table_);
+        for (const auto& each : own) {
+            Add(QString::fromStdString(each.name), QString::fromStdString(each.value));
+        }
+        for (const auto& [name, value] : exported) {
+            Add(QString::fromStdString(name), QString::fromStdString(value));
+            for (int cell = 0; cell < 2; ++cell) {
+                auto* item = table_->item(table_->rowCount() - 1, cell);
+                item->setFlags(Qt::ItemIsSelectable);
+                item->setToolTip(QObject::tr("Comes from the Parameters window"));
+            }
+        }
+        auto* buttons = new QHBoxLayout;
+        auto* add = new QPushButton(QObject::tr("Add"), page);
+        add->setObjectName(QStringLiteral("addProperty"));
+        auto* remove = new QPushButton(QObject::tr("Delete"), page);
+        remove->setObjectName(QStringLiteral("deleteProperty"));
+        for (auto* button : {add, remove}) {
+            button->setAutoDefault(false);
+            buttons->addWidget(button);
+        }
+        buttons->addStretch();
+        column->addLayout(buttons);
+        QObject::connect(add, &QPushButton::clicked, table_, [this]() {
+            Add({}, {});
+            const int row = table_->rowCount() - 1;
+            table_->setCurrentCell(row, 0);
+            table_->editItem(table_->item(row, 0));
+        });
+        QObject::connect(remove, &QPushButton::clicked, table_, [this]() {
+            if (const int row = table_->currentRow(); row >= 0 && IsOwn(row)) {
+                table_->removeRow(row);
+            }
+        });
+        pages->addTab(page, QObject::tr("Custom"));
+    }
+
+    /// Without the rows that are empty.
+    [[nodiscard]] std::vector<document::OwnProperty> Get() const {
+        std::vector<document::OwnProperty> out;
+        for (int row = 0; row < table_->rowCount(); ++row) {
+            const auto text = [&](int cell) { return table_->item(row, cell)->text().trimmed().toStdString(); };
+            if (IsOwn(row) && !(text(0).empty() && text(1).empty())) {
+                out.push_back({text(0), text(1)});
+            }
+        }
+        return out;
+    }
+
+private:
+    void Add(const QString& name, const QString& value) {
+        const int row = table_->rowCount();
+        table_->insertRow(row);
+        table_->setItem(row, 0, new QTableWidgetItem(name));
+        table_->setItem(row, 1, new QTableWidgetItem(value));
+    }
+    [[nodiscard]] bool IsOwn(int row) const { return table_->item(row, 0)->flags().testFlag(Qt::ItemIsEditable); }
+
+    QTableWidget* table_ = nullptr;
+};
+
 QString Size(double x, double y, double z, document::LengthUnit unit) {
     return QStringLiteral("%1 × %2 × %3").arg(viewport::LengthText(x, unit), viewport::LengthText(y, unit), viewport::LengthText(z, unit));
 }
@@ -75,17 +163,36 @@ struct Window {
         : dialog(parent) {
         dialog.setObjectName(QStringLiteral("propertiesWindow"));
         dialog.setWindowTitle(title);
-        dialog.resize(460, 380);
+        dialog.resize(480, 460);
         auto* column = new QVBoxLayout(&dialog);
         pages = new QTabWidget(&dialog);
         column->addWidget(pages);
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-        QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        note = new QLabel(&dialog);
+        note->setObjectName(QStringLiteral("propertiesNote"));
+        note->setWordWrap(true);
+        note->hide();
+        column->addWidget(note);
+        QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [this]() {
+            const QString problem = check ? check() : QString();
+            if (problem.isEmpty()) {
+                dialog.accept();
+            } else {
+                note->setStyleSheet(QStringLiteral("color: %1;").arg(CurrentTheme().error.name()));
+                Say(problem);
+            }
+        });
         QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         column->addWidget(buttons);
     }
+    void Say(const QString& text) {
+        note->setText(text);
+        note->show();
+    }
     QDialog dialog;
     QTabWidget* pages = nullptr;
+    QLabel* note = nullptr;
+    std::function<QString()> check; // What is wrong with what was typed, or nothing
 };
 
 } // namespace
@@ -139,32 +246,65 @@ void DesktopWorkspace::ShowDocumentProperties() {
     }
 
     const auto before = document::ParseProjectProperties(session_.Record(document::kProjectRecord));
-    QLineEdit* number = nullptr;
-    QLineEdit* revision = nullptr;
-    QLineEdit* title = nullptr;
-    QLineEdit* description = nullptr;
-    QPlainTextEdit* comments = nullptr;
-    if (!presentation_ && !drawingFile_) {
-        Facts project(window.pages, tr("Project"));
-        number = project.AddField(tr("Part number:"), before.partNumber, "propertiesPartNumber");
-        number->setPlaceholderText(documentName_);
-        number->setToolTip(tr("Assemblies show it in their bill of materials and parts list"));
-        revision = project.AddField(tr("Revision:"), before.revision, "propertiesRevision");
-        title = project.AddField(tr("Title:"), before.title, "propertiesTitle");
-        description = project.AddField(tr("Description:"), before.description, "propertiesDescription");
-        comments = project.AddText(tr("Comments:"), before.comments, "propertiesComments");
+    if (presentation_ || drawingFile_) {
+        if (!ids.empty()) {
+            AddPhysicalPage(window.pages, ids);
+        }
+        window.dialog.exec();
+        return;
     }
+    using P = document::ProjectProperties;
+    std::vector<std::pair<std::string P::*, QLineEdit*>> fields;
+    const auto addPage = [&](const QString& name, const std::vector<Entry>& entries) {
+        Facts page(window.pages, name);
+        for (const auto& entry : entries) {
+            fields.emplace_back(entry.text, page.AddField(entry.label, before.*entry.text, entry.object));
+        }
+        return page;
+    };
+    addPage(tr("Project"), {{&P::partNumber, tr("Part number:"), "propertiesPartNumber"},
+                            {&P::stockNumber, tr("Stock number:"), "propertiesStockNumber"},
+                            {&P::description, tr("Description:"), "propertiesDescription"},
+                            {&P::revision, tr("Revision:"), "propertiesRevision"},
+                            {&P::project, tr("Project:"), "propertiesProject"},
+                            {&P::designer, tr("Designer:"), "propertiesDesigner"},
+                            {&P::engineer, tr("Engineer:"), "propertiesEngineer"},
+                            {&P::vendor, tr("Vendor:"), "propertiesVendor"},
+                            {&P::cost, tr("Cost:"), "propertiesCost"},
+                            {&P::created, tr("Created:"), "propertiesCreated"},
+                            {&P::link, tr("Web link:"), "propertiesLink"}});
+    fields.front().second->setPlaceholderText(documentName_);
+    fields.front().second->setToolTip(tr("Assemblies show it in their bill of materials and parts list"));
+    Facts summary = addPage(tr("Summary"), {{&P::title, tr("Title:"), "propertiesTitle"},
+                                            {&P::company, tr("Company:"), "propertiesCompany"},
+                                            {&P::keywords, tr("Keywords:"), "propertiesKeywords"}});
+    auto* comments = summary.AddText(tr("Comments:"), before.comments, "propertiesComments");
+    addPage(tr("Status"), {{&P::status, tr("Status:"), "propertiesStatus"},
+                           {&P::checkedBy, tr("Checked by:"), "propertiesCheckedBy"},
+                           {&P::approvedBy, tr("Approved by:"), "propertiesApprovedBy"}});
+    document::PropertyTexts exported;
+    const auto all = document::PropertiesOf(session_);
+    for (const auto& name : document::ExportedNames(document::ReadParameterNotes(session_))) {
+        exported.emplace_back(name, document::TextOf(all, name));
+    }
+    const OwnProperties own(window.pages, before.own, exported);
     if (!ids.empty()) {
         AddPhysicalPage(window.pages, ids);
     }
-    if (window.dialog.exec() != QDialog::Accepted || !number) {
-        return;
-    }
-    const document::ProjectProperties after{number->text().trimmed().toStdString(), revision->text().trimmed().toStdString(),
-                                            title->text().trimmed().toStdString(), description->text().trimmed().toStdString(),
-                                            comments->toPlainText().trimmed().toStdString()};
-    if (after != before) {
+    window.Say(tr("A text such as =Plate <Width> mm takes the value of a parameter or another property."));
+
+    P after;
+    window.check = [&]() {
+        for (const auto& [text, field] : fields) {
+            after.*text = field->text().trimmed().toStdString();
+        }
+        after.comments = comments->toPlainText().trimmed().toStdString();
+        after.own = own.Get();
+        return QString::fromStdString(document::CheckProperties(after));
+    };
+    if (window.dialog.exec() == QDialog::Accepted && window.check().isEmpty() && after != before) {
         Report(document::StoreProjectProperties(session_, after), tr("Changed the properties."));
+        RefreshDrawing(); // Its title block shows them.
     }
 }
 
@@ -194,14 +334,8 @@ void DesktopWorkspace::ShowBodyProperties(const std::string& bodyId) {
         if (!part->shownConfiguration.empty()) {
             general.Add(tr("Version:"), QString::fromStdString(part->shownConfiguration));
         }
-        if (const auto record = part->records.find(std::string(document::kProjectRecord)); record != part->records.end()) {
-            const auto project = document::ParseProjectProperties(record->second);
-            for (const auto& [label, value] : std::initializer_list<std::pair<QString, const std::string&>>{
-                     {tr("Part number:"), project.partNumber}, {tr("Revision:"), project.revision}, {tr("Description:"), project.description}}) {
-                if (!value.empty()) {
-                    general.Add(label, QString::fromStdString(value));
-                }
-            }
+        for (const auto& [label, value] : document::PropertiesOf(*part)) {
+            general.Add(QString::fromStdString(label) + QLatin1Char(':'), QString::fromStdString(value));
         }
     }
     general.Add(tr("Outer size:"), Size(body->bounds.SizeX(), body->bounds.SizeY(), body->bounds.SizeZ(), Unit()), "propertiesSize");

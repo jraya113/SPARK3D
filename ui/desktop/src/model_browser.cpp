@@ -9,6 +9,7 @@
 #include "simulation.hpp"
 #endif
 #include "rocket_panel.hpp"
+#include "spark3d/document/point_clouds.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/constraint_items.hpp"
@@ -60,6 +61,20 @@ QIcon WithWarning(const QIcon& icon) {
     return QIcon(picture);
 }
 
+/// How a component can still move.
+QString FreedomText(const document::FeatureNode& component, const document::AssemblyState& state) {
+    const auto grounded = component.parameters.find(document::param::kGrounded);
+    if (grounded != component.parameters.end() && grounded->second != 0.0) {
+        return DesktopWorkspace::tr("Grounded");
+    }
+    const auto freedom = state.freedom.find(component.id);
+    const int ways = freedom == state.freedom.end() ? 0 : freedom->second;
+    return ways == 0 ? DesktopWorkspace::tr("Held in place")
+                     : DesktopWorkspace::tr("Can still move in %1 of 6 ways").arg(ways);
+}
+
+} // namespace
+
 QString IconOf(const document::FeatureNode& feature) {
     switch (feature.type) {
     case FeatureType::Box: return QStringLiteral("box");
@@ -93,6 +108,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SweepSketch: return QStringLiteral("sweep");
     case FeatureType::PatternSketch: return QStringLiteral("pattern-sketch");
     case FeatureType::PatternPath: return QStringLiteral("pattern-path");
+    case FeatureType::PatternFollow: return QStringLiteral("pattern-follow");
     case FeatureType::PatternRectangular: return QStringLiteral("pattern-rect");
     case FeatureType::PatternCircular: return QStringLiteral("pattern-circ");
     case FeatureType::Mirror: return QStringLiteral("mirror");
@@ -104,6 +120,10 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SnapFit: return QStringLiteral("snap-fit");
     case FeatureType::Lip: return QStringLiteral("lip");
     case FeatureType::Rest: return QStringLiteral("rest");
+    case FeatureType::GlueJoint: return QStringLiteral("glue-joint");
+    case FeatureType::CompositeLayup: return QStringLiteral("composite-layup");
+    case FeatureType::MoldedPart: return QStringLiteral("molded-part");
+    case FeatureType::MoldedElement: return QStringLiteral("molded-element");
     case FeatureType::Slot: return QStringLiteral("cut-slot");
     case FeatureType::Grill: return QStringLiteral("grill");
     case FeatureType::RuleFillet: return QStringLiteral("rule-fillet");
@@ -113,6 +133,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Unwrap: return QStringLiteral("unwrap");
     case FeatureType::Mark: return QStringLiteral("mark");
     case FeatureType::Finish: return QStringLiteral("finish");
+    case FeatureType::Decal: return QStringLiteral("decal");
     case FeatureType::Sketch3D: return QString::fromLatin1(document::IconOfSpaceSketch(feature));
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");
@@ -152,6 +173,8 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return QStringLiteral("extend-surface");
     case FeatureType::TrimSurface: return QStringLiteral("trim-surface");
+    case FeatureType::ControlPoints: return QStringLiteral("control-points");
+    case FeatureType::HealSurfaces: return QStringLiteral("heal-surfaces");
     case FeatureType::StitchSurfaces: return QStringLiteral("stitch");
     case FeatureType::Untrim: return QStringLiteral("untrim");
     case FeatureType::Unstitch: return QStringLiteral("unstitch");
@@ -191,8 +214,15 @@ QString IconOf(const document::FeatureNode& feature) {
         if (assembly::IsMotion(static_cast<document::ConstraintKind>(value))) {
             return QStringLiteral("motion");
         }
-        return assembly::IsJoint(static_cast<document::ConstraintKind>(value)) ? QStringLiteral("joint")
-                                                                               : QStringLiteral("constrain");
+        switch (static_cast<document::ConstraintKind>(value)) {
+        case document::ConstraintKind::Flush: return QStringLiteral("relation-flush");
+        case document::ConstraintKind::Angle: return QStringLiteral("relation-angle");
+        case document::ConstraintKind::Tangent: return QStringLiteral("relation-tangent");
+        case document::ConstraintKind::Insert: return QStringLiteral("relation-insert");
+        case document::ConstraintKind::Symmetry: return QStringLiteral("relation-symmetry");
+        case document::ConstraintKind::Mate: return QStringLiteral("constrain");
+        default: return QStringLiteral("joint");
+        }
     }
     case FeatureType::RocketNose:
         return feature.toolBodyId.empty() ? QStringLiteral("nose-cone") : QStringLiteral("side-boosters");
@@ -217,20 +247,6 @@ QString IconOf(const document::FeatureNode& feature) {
     }
     return QStringLiteral("part");
 }
-
-/// How a component can still move.
-QString FreedomText(const document::FeatureNode& component, const document::AssemblyState& state) {
-    const auto grounded = component.parameters.find(document::param::kGrounded);
-    if (grounded != component.parameters.end() && grounded->second != 0.0) {
-        return DesktopWorkspace::tr("Grounded");
-    }
-    const auto freedom = state.freedom.find(component.id);
-    const int ways = freedom == state.freedom.end() ? 0 : freedom->second;
-    return ways == 0 ? DesktopWorkspace::tr("Held in place")
-                     : DesktopWorkspace::tr("Can still move in %1 of 6 ways").arg(ways);
-}
-
-} // namespace
 
 void DesktopWorkspace::BuildModelBrowser() {
     browserDock_ = new QDockWidget(tr("Model"), this);
@@ -290,10 +306,20 @@ void DesktopWorkspace::BuildModelBrowser() {
             EditFeature(feature);
         } else if (const int annotation = item->data(0, kRoleAnnotation).toInt(); annotation != 0) {
             OnAnnotationActivated(annotation);
+        } else if (const auto cloud = PointCloudOf(item)) {
+            QMetaObject::invokeMethod(this, [this, link = *cloud]() {
+                ParameterDialog::RunCommand(this, [this, link]() { EditPointCloud(link, false); });
+            }, Qt::QueuedConnection);
         } else if (const int view = item->data(0, kRoleView).toInt(); view != 0) {
             // The tree must not be rebuilt while it handles the click.
             QMetaObject::invokeMethod(this, [this, view]() {
                 ParameterDialog::RunCommand(this, [this, view]() { ShowView(view, true); });
+            }, Qt::QueuedConnection);
+        } else if (item->data(0, kRoleDesignView).isValid() || item->data(0, kRolePosition).isValid()) {
+            const bool isView = item->data(0, kRoleDesignView).isValid();
+            const int id = item->data(0, isView ? kRoleDesignView : kRolePosition).toInt();
+            QMetaObject::invokeMethod(this, [this, isView, id]() {
+                ParameterDialog::RunCommand(this, [this, isView, id]() { isView ? ActivateDesignView(id) : ActivatePosition(id); });
             }, Qt::QueuedConnection);
         } else if (const QString row = item->data(0, kRoleConfiguration).toString(); !row.isEmpty()) {
             // The tree must not be rebuilt while it handles the click.
@@ -310,6 +336,14 @@ void DesktopWorkspace::BuildModelBrowser() {
         if (const int folder = item->data(0, kRoleFolder).toInt(); folder != 0) {
             QMetaObject::invokeMethod(this, [this, folder, name = item->text(0).trimmed()]() { RenameFolder(folder, name); }, Qt::QueuedConnection);
             return;
+        }
+        for (const int role : {kRoleDesignView, kRolePosition}) {
+            if (item->data(0, role).isValid()) {
+                QMetaObject::invokeMethod(this, [this, role, each = item->data(0, role).toInt(), name = item->text(0).trimmed()]() {
+                    RenameRepresentation(role, each, name);
+                }, Qt::QueuedConnection);
+                return;
+            }
         }
         const std::string id = item->data(0, kRoleFeatureId).toString().toStdString();
         if (const std::string body = item->data(0, kRoleBodyId).toString().toStdString(); id.empty() && !body.empty()) {
@@ -379,6 +413,8 @@ void DesktopWorkspace::RefreshFromDocument() {
     ShowUsableTabs();
     if (presentation_) {
         TakeShownView();
+    } else {
+        TakeDesignView();
     }
     UpdateDocumentTitle();
     RefreshDrawing();
@@ -397,6 +433,7 @@ void DesktopWorkspace::RefreshFromDocument() {
     }
 
     RefreshBrowser();
+    ShowRelations();
 #ifdef SPARK3D_HAS_SIMULATION
     if (!presentation_) {
         simulation_->ModelChanged();
@@ -547,6 +584,11 @@ void DesktopWorkspace::RefreshBrowser() {
         }
     }
 
+    if (!presentation_) {
+        AddRepresentationRows(root);
+    }
+
+    AddPointCloudRows(root);
     if (const auto rows = AnnotationRows(); !rows.empty()) {
         auto* group = add(root, tr("Annotations (%1)").arg(rows.size()), QStringLiteral("annotations"));
         group->setData(0, kRoleGroup, QStringLiteral("annotations"));
@@ -659,7 +701,11 @@ void DesktopWorkspace::RefreshBrowser() {
             item->setForeground(0, CurrentTheme().faintText);
             item->setToolTip(0, tr("Not active, because it lies after the end of the part"));
         }
-        if (f.suppressed) {
+        if (f.notLoaded) {
+            trait(item, kRowSuppressed);
+            item->setToolTip(0, tr("Not loaded, to keep a large assembly fast. Right-click to load it."));
+            item->setForeground(0, CurrentTheme().faintText);
+        } else if (f.suppressed) {
             trait(item, kRowSuppressed);
             item->setToolTip(0, tr("Suppressed. Right-click to bring it back."));
             QFont font = modelBrowser_->font();

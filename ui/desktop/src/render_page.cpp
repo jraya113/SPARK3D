@@ -1,7 +1,9 @@
 #include "render_page.hpp"
 
 #include "picked_file.hpp"
+#include "picture_file.hpp"
 #include "render_canvas.hpp"
+#include "spark3d/document/decals.hpp"
 #include "spark3d/render/shape_mesh.hpp"
 
 #include <QCheckBox>
@@ -20,6 +22,7 @@
 #include <QListWidget>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -47,6 +50,7 @@ constexpr int kTouchThumbnail = 64;
 constexpr int kThumbnailDelayMs = 700;
 constexpr int kPanelWidth = 290;
 constexpr std::size_t kMostUndo = 100;
+constexpr const char* kLampDrag = "lampDrag";
 constexpr auto kOneChange = std::chrono::milliseconds(1200);
 constexpr int kIdRole = Qt::UserRole;
 
@@ -91,6 +95,7 @@ QFormLayout* MakeForm(QWidget* page) {
 
 QLabel* MakeNote(QWidget* parent, const QString& text) {
     auto* note = new QLabel(text, parent);
+    note->setTextFormat(Qt::RichText); // For the links
     note->setWordWrap(true);
     note->setOpenExternalLinks(true);
     return note;
@@ -163,7 +168,15 @@ RenderPage::RenderPage(const document::ICommandSession& session, QWidget* parent
     column->addWidget(panelTitle_);
     panels_ = new QStackedWidget(side);
     for (auto* panel : {BuildMaterials(), BuildLighting(), BuildBackground(), BuildCamera(), BuildPicture()}) {
-        panels_->addWidget(panel);
+        // A panel that is higher than the window can be scrolled.
+        auto* scroll = new QScrollArea(panels_);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        scroll->setWidgetResizable(true);
+        scroll->setWidget(panel);
+        scroll->viewport()->setAutoFillBackground(false);
+        panel->setAutoFillBackground(false);
+        panels_->addWidget(scroll);
     }
     column->addWidget(panels_, 1);
     row->addWidget(side);
@@ -192,6 +205,22 @@ RenderPage::RenderPage(const document::ICommandSession& session, QWidget* parent
         settle_->start();
     });
     connect(canvas_, &RenderCanvas::Clicked, this, &RenderPage::OnClicked);
+    connect(canvas_, &RenderCanvas::LampPicked, this, &RenderPage::SelectLamp);
+    connect(canvas_, &RenderCanvas::LampDragged, this, [this](int lamp, const kernel::Vec3& position) {
+        SelectLamp(lamp);
+        SetLamp(QLatin1String(kLampDrag), [&position](RenderLamp& l) { l.position = position; });
+    });
+    connect(canvas_, &RenderCanvas::LampAimed, this, [this](int lamp, double x, double y, const kernel::Vec3& aside) {
+        SelectLamp(lamp);
+        kernel::Vec3 target = aside;
+        if (prepared_ && x >= 0.0 && x <= 1.0 && y >= 0.0 && y <= 1.0) {
+            const QRectF place = canvas_->PictureRect();
+            if (const auto hit = render::PickInPicture(*prepared_, CurrentCamera(), place.width() / place.height(), x, y)) {
+                target = {hit->point.x, hit->point.y, hit->point.z};
+            }
+        }
+        SetLamp(QLatin1String(kLampDrag), [&target](RenderLamp& l) { l.target = target; });
+    });
     connect(canvas_, &RenderCanvas::Redrawn, this, [this]() { emit Changed(shell::RenderChange::Look); });
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
         // A tablet that shows another app must not use up its battery here.
@@ -300,7 +329,8 @@ QWidget* RenderPage::BuildLighting() {
                                       std::pair{tr("Warm room"), render::Lighting::WarmRoom},
                                       std::pair{tr("Sun and sky"), render::Lighting::SunAndSky},
                                       std::pair{tr("Overcast"), render::Lighting::Overcast},
-                                      std::pair{tr("Photo of surroundings"), render::Lighting::Photo}}) {
+                                      std::pair{tr("Photo of surroundings"), render::Lighting::Photo},
+                                      std::pair{tr("Only your own lamps"), render::Lighting::Dark}}) {
         lighting_->addItem(name, static_cast<int>(setup));
     }
     form->addRow(tr("Light:"), lighting_);
@@ -324,6 +354,99 @@ QWidget* RenderPage::BuildLighting() {
     form->addRow(MakeNote(page, tr("Free photos of surroundings, as HDR files: <a href=\"https://polyhaven.com/hdris\">Poly Haven</a>, "
                                    "<a href=\"https://ambientcg.com\">ambientCG</a>")));
 
+    lamps_ = new QComboBox(page);
+    lamps_->setObjectName(QStringLiteral("renderLamp"));
+    form->addRow(tr("Lamp:"), lamps_);
+    const auto button = [page](const QString& text, const char* name) {
+        auto* made = new QPushButton(text, page);
+        made->setObjectName(QLatin1String(name));
+        return made;
+    };
+    auto* addPoint = button(tr("Add Lamp"), "renderAddLamp");
+    addPoint->setToolTip(tr("Adds a lamp that shines to all sides"));
+    auto* addSpot = button(tr("Add Spot"), "renderAddSpot");
+    addSpot->setToolTip(tr("Adds a lamp with a beam"));
+    deleteLamp_ = button(tr("Delete"), "renderDeleteLamp");
+    auto* buttons = new QHBoxLayout;
+    for (auto* each : {addPoint, addSpot, deleteLamp_}) {
+        buttons->addWidget(each);
+    }
+    form->addRow(buttons);
+    lampOn_ = new QCheckBox(tr("Lamp is on"), page);
+    lampOn_->setObjectName(QStringLiteral("renderLampOn"));
+    form->addRow(lampOn_);
+    lampBrightness_ = MakeSlider(page, "renderLampBrightness", -50, 50);
+    form->addRow(tr("Lamp brightness:"), lampBrightness_);
+    lampColor_ = button({}, "renderLampColor");
+    form->addRow(tr("Lamp color:"), lampColor_);
+    const auto number = [page](const char* name, double least, double most, const QString& unit) {
+        auto* box = new QDoubleSpinBox(page);
+        box->setObjectName(QLatin1String(name));
+        box->setRange(least, most);
+        box->setDecimals(1);
+        box->setSuffix(unit);
+        box->setKeyboardTracking(false);
+        return box;
+    };
+    lampSize_ = number("renderLampSize", 0.1, 10000.0, tr(" mm"));
+    lampSize_->setToolTip(tr("Large lamps make soft shadows"));
+    form->addRow(tr("Lamp diameter:"), lampSize_);
+    lampBeam_ = number("renderLampBeam", 0.0, 170.0, tr("°"));
+    lampBeam_->setDecimals(0);
+    lampBeam_->setSpecialValueText(tr("To all sides"));
+    form->addRow(tr("Beam:"), lampBeam_);
+    const std::array<const char*, 3> placeNames{"renderLampX", "renderLampY", "renderLampZ"};
+    const std::array<const char*, 3> targetNames{"renderLampTargetX", "renderLampTargetY", "renderLampTargetZ"};
+    const std::array<QString, 3> axes{QStringLiteral("X"), QStringLiteral("Y"), QStringLiteral("Z")};
+    const auto place = [&](std::array<QDoubleSpinBox*, 3>& boxes, const std::array<const char*, 3>& names, const QString& title,
+                           const QString& spoken, kernel::Vec3 RenderLamp::*member) {
+        auto* line = new QHBoxLayout;
+        line->setSpacing(3);
+        for (std::size_t i = 0; i < 3; ++i) {
+            boxes[i] = number(names[i], -1.0e6, 1.0e6, {});
+            boxes[i]->setButtonSymbols(QAbstractSpinBox::NoButtons);
+            boxes[i]->setMinimumWidth(40);
+            boxes[i]->setAccessibleName(spoken.arg(axes[i]));
+            boxes[i]->setToolTip(tr("%1 in millimeters").arg(axes[i]));
+            line->addWidget(boxes[i], 1);
+            connect(boxes[i], &QDoubleSpinBox::valueChanged, this, [this, i, member](double value) {
+                SetLamp(QStringLiteral("lampPlace"), [&](RenderLamp& lamp) {
+                    auto& point = lamp.*member;
+                    (i == 0 ? point.x : i == 1 ? point.y : point.z) = value;
+                });
+            });
+        }
+        form->addRow(title, line);
+    };
+    place(lampPlace_, placeNames, tr("Place:"), tr("Lamp %1"), &RenderLamp::position);
+    place(lampTarget_, targetNames, tr("Shines at:"), tr("Shines at %1"), &RenderLamp::target);
+    form->addRow(MakeNote(page, tr("Drag a lamp or the ring that it shines at in the picture.")));
+
+    connect(lamps_, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (!filling_) {
+            SelectLamp(index - 1);
+        }
+    });
+    connect(addPoint, &QPushButton::clicked, this, [this]() { AddLamp(false); });
+    connect(addSpot, &QPushButton::clicked, this, [this]() { AddLamp(true); });
+    connect(deleteLamp_, &QPushButton::clicked, this, &RenderPage::DeleteLamp);
+    connect(lampOn_, &QCheckBox::toggled, this, [this](bool on) { SetLamp({}, [on](RenderLamp& lamp) { lamp.on = on; }); });
+    connect(lampBrightness_, &QSlider::valueChanged, this,
+            [this](int value) { SetLamp(QStringLiteral("lampBrightness"), [value](RenderLamp& lamp) { lamp.brightness = 0.1 * value; }); });
+    connect(lampColor_, &QPushButton::clicked, this, [this]() {
+        if (lamp_ < 0) {
+            return;
+        }
+        const QColor chosen = QColorDialog::getColor(settings_.lamps[static_cast<std::size_t>(lamp_)].color, this, tr("Lamp Color"));
+        if (chosen.isValid()) {
+            SetLamp({}, [&chosen](RenderLamp& lamp) { lamp.color = chosen; });
+        }
+    });
+    connect(lampSize_, &QDoubleSpinBox::valueChanged, this,
+            [this](double value) { SetLamp(QStringLiteral("lampSize"), [value](RenderLamp& lamp) { lamp.size = value; }); });
+    connect(lampBeam_, &QDoubleSpinBox::valueChanged, this,
+            [this](double value) { SetLamp(QStringLiteral("lampBeam"), [value](RenderLamp& lamp) { lamp.beam = value; }); });
+
     connect(lighting_, &QComboBox::currentIndexChanged, this, [this]() {
         if (filling_) {
             return;
@@ -338,7 +461,19 @@ QWidget* RenderPage::BuildLighting() {
             s.lighting = chosen;
             // A studio is built around the camera. The sun and a photo stay where they are.
             s.lightsFollowCamera = chosen != render::Lighting::Photo && chosen != render::Lighting::SunAndSky;
+            // A bright background would not fit a dark room.
+            const RenderSettings usual;
+            const QColor night(0x14, 0x16, 0x1a);
+            const bool dark = chosen == render::Lighting::Dark;
+            for (auto [color, day] : {std::pair{&s.backdropTop, usual.backdropTop}, std::pair{&s.backdropBottom, usual.backdropBottom}}) {
+                if (*color == (dark ? day : night)) {
+                    *color = dark ? night : day;
+                }
+            }
         });
+        if (chosen == render::Lighting::Dark && settings_.lamps.empty()) {
+            AddLamp(false); // Without a lamp the picture would be black.
+        }
     });
     connect(turn_, &QSlider::valueChanged, this,
             [this](int value) { Set(QStringLiteral("turn"), [value](RenderSettings& s) { s.lightTurn = value; }); });
@@ -563,6 +698,7 @@ void RenderPage::ShowPanel(Panel panel) {
     const std::array<QString, 5> titles{tr("Materials"), tr("Lighting"), tr("Background"), tr("Camera"), tr("Picture")};
     panels_->setCurrentIndex(static_cast<int>(panel));
     panelTitle_->setText(titles[static_cast<std::size_t>(panel)]);
+    ShowLampMarks();
 }
 
 void RenderPage::FillMaterialList() {
@@ -617,17 +753,51 @@ void RenderPage::ShowSettings() {
     sunHeight_->setValue(static_cast<int>(std::lround(s.sunHeight)));
     sunHeight_->setEnabled(s.lighting == render::Lighting::SunAndSky);
     follow_->setChecked(s.lightsFollowCamera);
+    const bool dark = s.lighting == render::Lighting::Dark;
+    for (QWidget* input : {static_cast<QWidget*>(turn_), static_cast<QWidget*>(brightness_), static_cast<QWidget*>(follow_)}) {
+        input->setEnabled(!dark);
+    }
+    lamp_ = std::min(lamp_, static_cast<int>(s.lamps.size()) - 1);
+    lamps_->clear();
+    lamps_->addItem(s.lamps.empty() ? tr("None") : tr("Select a lamp"));
+    for (std::size_t i = 0; i < s.lamps.size(); ++i) {
+        lamps_->addItem((s.lamps[i].beam > 0.0 ? tr("Spot %1") : tr("Lamp %1")).arg(i + 1));
+    }
+    lamps_->setCurrentIndex(lamp_ + 1);
+    const RenderLamp lamp = lamp_ < 0 ? RenderLamp{} : s.lamps[static_cast<std::size_t>(lamp_)];
+    lampOn_->setChecked(lamp.on);
+    lampBrightness_->setValue(static_cast<int>(std::lround(10.0 * lamp.brightness)));
+    lampSize_->setValue(lamp.size);
+    lampBeam_->setValue(lamp.beam);
+    const auto show = [](const std::array<QDoubleSpinBox*, 3>& boxes, const kernel::Vec3& point) {
+        boxes[0]->setValue(point.x);
+        boxes[1]->setValue(point.y);
+        boxes[2]->setValue(point.z);
+    };
+    show(lampPlace_, lamp.position);
+    show(lampTarget_, lamp.target);
+    for (QWidget* input : {static_cast<QWidget*>(deleteLamp_), static_cast<QWidget*>(lampOn_), static_cast<QWidget*>(lampBrightness_),
+                           static_cast<QWidget*>(lampColor_), static_cast<QWidget*>(lampSize_), static_cast<QWidget*>(lampBeam_)}) {
+        input->setEnabled(lamp_ >= 0);
+    }
+    for (std::size_t i = 0; i < 3; ++i) {
+        lampPlace_[i]->setEnabled(lamp_ >= 0);
+        lampTarget_[i]->setEnabled(lamp_ >= 0);
+    }
+    ShowLampMarks();
     Choose(ground_, static_cast<int>(s.ground));
     Choose(groundMaterial_, QString::fromStdString(s.groundMaterial));
     groundMaterial_->setEnabled(s.ground == render::Ground::Surface);
     Choose(backdrop_, static_cast<int>(s.backdrop));
-    for (const auto& [button, color] : {std::pair{topColor_, s.backdropTop}, std::pair{bottomColor_, s.backdropBottom}}) {
+    for (const auto& [button, color] : {std::pair{topColor_, s.backdropTop}, std::pair{bottomColor_, s.backdropBottom}, std::pair{lampColor_, lamp.color}}) {
         QPixmap patch(32, 14);
         patch.fill(color);
         button->setIcon(QIcon(patch));
         button->setIconSize(patch.size());
         button->setText(color.name());
-        button->setEnabled(s.backdrop == render::Backdrop::Color);
+        if (button != lampColor_) {
+            button->setEnabled(s.backdrop == render::Backdrop::Color);
+        }
     }
     viewAngle_->setValue(canvas_->Camera().viewAngle);
     parallel_->setChecked(canvas_->Camera().parallelProjection);
@@ -667,6 +837,64 @@ void RenderPage::Set(const QString& kind, const Edit& edit) {
     Change(changed, kind);
 }
 
+// --- Lamps ---
+
+template <typename Edit>
+void RenderPage::SetLamp(const QString& kind, const Edit& edit) {
+    if (lamp_ >= 0) {
+        Set(kind, [&](RenderSettings& s) { edit(s.lamps[static_cast<std::size_t>(lamp_)]); });
+    }
+}
+
+void RenderPage::AddLamp(bool spot) {
+    if (settings_.lamps.size() >= kMostLamps) {
+        emit Refused(tr("A picture can have %1 lamps.").arg(kMostLamps));
+        return;
+    }
+    const auto box = Bounds();
+    const kernel::Vec3 middle{0.5 * (box.min.x + box.max.x), 0.5 * (box.min.y + box.max.y), 0.5 * (box.min.z + box.max.z)};
+    const double size = std::max(1.0, std::hypot(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z));
+    // Above the model and nearer to the camera, on the left and the right in turns.
+    const double ahead = (TurnOf(canvas_->Camera()) + 90.0) * std::numbers::pi / 180.0;
+    const double way = ahead + (settings_.lamps.size() % 2 == 0 ? 1.0 : -1.0) * 0.72 * std::numbers::pi;
+    RenderLamp lamp;
+    const auto round = [](double value) { return 0.1 * std::round(10.0 * value); };
+    lamp.position = {round(middle.x + 0.9 * size * std::cos(way)), round(middle.y + 0.9 * size * std::sin(way)), round(middle.z + size)};
+    lamp.target = {round(middle.x), round(middle.y), round(middle.z)};
+    lamp.size = std::clamp(round(0.1 * size), 0.1, 10000.0);
+    lamp.beam = spot ? 40.0 : 0.0;
+    RenderSettings changed = settings_;
+    changed.lamps.push_back(lamp);
+    lamp_ = static_cast<int>(changed.lamps.size()) - 1;
+    Change(changed, {});
+}
+
+void RenderPage::DeleteLamp() {
+    if (lamp_ >= 0) {
+        RenderSettings changed = settings_;
+        changed.lamps.erase(changed.lamps.begin() + lamp_);
+        lamp_ = -1;
+        Change(changed, {});
+    }
+}
+
+void RenderPage::SelectLamp(int lamp) {
+    if (lamp != lamp_ && lamp < static_cast<int>(settings_.lamps.size())) {
+        lamp_ = std::max(-1, lamp);
+        ShowSettings();
+    }
+}
+
+void RenderPage::ShowLampMarks() {
+    std::vector<RenderCanvas::LampMark> marks;
+    if (panels_->currentIndex() == static_cast<int>(Panel::Lighting)) {
+        for (const auto& lamp : settings_.lamps) {
+            marks.push_back({lamp.position, lamp.target, lamp.color, lamp.beam > 0.0, lamp.on, static_cast<int>(marks.size()) == lamp_});
+        }
+    }
+    canvas_->ShowLamps(std::move(marks));
+}
+
 // --- Settings ---
 
 void RenderPage::Reset(const RenderSettings& settings) {
@@ -679,6 +907,7 @@ void RenderPage::Reset(const RenderSettings& settings) {
     missing_.clear();
     selectedBody_.clear();
     selectedFace_.clear();
+    lamp_ = -1;
     framed_ = false;
     ShowSettings();
     FillMaterialList();
@@ -707,7 +936,11 @@ void RenderPage::Change(const RenderSettings& settings, const QString& kind) {
     before.height = settings_.height;
     before.passes = settings_.passes;
     if (before != settings_) {
-        Restart(true, false);
+        const bool drag = kind == QLatin1String(kLampDrag);
+        Restart(true, drag);
+        if (drag) {
+            settle_->start();
+        }
     } else {
         nextSnapshot_ = std::min(nextSnapshot_, std::max(1, renderer_.PassesDone()));
         passesShown_ = 0; // Shows the picture again, with the new tone
@@ -851,7 +1084,7 @@ void RenderPage::SyncDocument(const std::string& appearanceId) {
         bodies.push_back(std::move(body));
     }
     QGuiApplication::restoreOverrideCursor();
-    changed = changed || bodies.size() != bodies_.size();
+    changed = SyncDecals() || changed || bodies.size() != bodies_.size();
     bodies_ = std::move(bodies);
     if (std::none_of(bodies_.begin(), bodies_.end(), [this](const Body& b) { return b.id == selectedBody_; })) {
         selectedBody_.clear();
@@ -861,6 +1094,33 @@ void RenderPage::SyncDocument(const std::string& appearanceId) {
     if (changed) {
         Restart(true, false);
     }
+}
+
+bool RenderPage::SyncDecals() {
+    std::vector<Print> prints;
+    DecalImages images;
+    for (const auto& decal : document::DecalsOf(session_)) {
+        Print print{decal.picture, {decal.place, static_cast<float>(decal.opacity), decal.faces, nullptr}, decal.bodyId};
+        for (const auto* known : {&prints, &prints_}) {
+            const auto same = std::find_if(known->begin(), known->end(), [&](const Print& each) { return each.file == decal.picture; });
+            if (!print.decal.picture && same != known->end()) {
+                print.decal.picture = same->decal.picture;
+            }
+        }
+        if (!print.decal.picture) {
+            const auto image = images.Of(decal.picture);
+            if (!image) {
+                continue;
+            }
+            print.decal.picture = std::make_shared<const render::Picture>(render::Picture{image->width, image->height, image->rgba});
+        }
+        prints.push_back(std::move(print));
+    }
+    const bool same = std::equal(prints.begin(), prints.end(), prints_.begin(), prints_.end(), [](const Print& a, const Print& b) {
+        return a.file == b.file && a.bodyId == b.bodyId && a.decal.place == b.decal.place && a.decal.opacity == b.decal.opacity && a.decal.faces == b.decal.faces;
+    });
+    prints_ = std::move(prints);
+    return !same;
 }
 
 kernel::BoundingBox RenderPage::Bounds() const {
@@ -922,6 +1182,11 @@ std::shared_ptr<const render::PreparedScene> RenderPage::Prepare() {
                 object.faceMaterials.emplace_back(static_cast<int>(i), MaterialOf(face->second));
             }
         }
+        for (const auto& print : prints_) {
+            if (print.bodyId == body.id) {
+                object.decals.push_back(print.decal);
+            }
+        }
         scene.objects.push_back(std::move(object));
     }
     scene.lighting = s.lighting;
@@ -942,6 +1207,11 @@ std::shared_ptr<const render::PreparedScene> RenderPage::Prepare() {
     scene.lightTurn = static_cast<float>(s.lightTurn + (s.lightsFollowCamera ? TurnOf(canvas_->Camera()) : 0.0));
     scene.lightStrength = static_cast<float>(std::exp2(s.brightness));
     scene.sunHeight = static_cast<float>(s.sunHeight);
+    for (const auto& lamp : s.lamps) {
+        if (lamp.on) {
+            scene.lamps.push_back(ToLamp(lamp));
+        }
+    }
     scene.ground = s.ground;
     if (const auto* material = render::FindMaterial(s.groundMaterial)) {
         scene.groundMaterial = *material;
@@ -1362,10 +1632,19 @@ shell::HostRenderState RenderPage::State() const {
     return state;
 }
 
+bool RenderPage::IsColor(const QWidget* input) const {
+    return input == topColor_ || input == bottomColor_ || input == lampColor_;
+}
+
+QWidget* RenderPage::PageOf(Panel panel) const {
+    const auto* scroll = qobject_cast<QScrollArea*>(panels_->widget(static_cast<int>(panel)));
+    return scroll ? scroll->widget() : nullptr;
+}
+
 std::vector<shell::HostControl> RenderPage::Controls(Panel panel) const {
     using Kind = shell::HostControl::Kind;
     std::vector<shell::HostControl> out;
-    const auto* page = panels_->widget(static_cast<int>(panel));
+    const auto* page = PageOf(panel);
     const auto forms = page->findChildren<QFormLayout*>();
     for (auto* input : page->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
         const bool putAway = input->testAttribute(Qt::WA_WState_ExplicitShowHide) && input->testAttribute(Qt::WA_WState_Hidden);
@@ -1400,7 +1679,7 @@ std::vector<shell::HostControl> RenderPage::Controls(Panel panel) const {
             control.value = check->isChecked() ? 1.0 : 0.0;
             label = check->text();
         } else if (const auto* button = qobject_cast<QPushButton*>(input)) {
-            const bool isColor = input == topColor_ || input == bottomColor_;
+            const bool isColor = IsColor(input);
             control.kind = isColor ? Kind::Color : Kind::Button;
             (isColor ? control.text : control.label) = button->text().remove(QStringLiteral("...")).toStdString();
         } else if (const auto* text = qobject_cast<QLabel*>(input)) {
@@ -1423,7 +1702,9 @@ void RenderPage::SetControl(const QString& name, double value) {
     if (!input || !input->isEnabled()) {
         return;
     }
-    if (value >= 0.0 && (input == topColor_ || input == bottomColor_)) {
+    if (value >= 0.0 && input == lampColor_) {
+        SetLamp({}, [&](RenderLamp& lamp) { lamp.color = QColor::fromRgb(static_cast<QRgb>(value)); });
+    } else if (value >= 0.0 && IsColor(input)) {
         const QColor color = QColor::fromRgb(static_cast<QRgb>(value));
         Set(QString(), [&](RenderSettings& s) { (input == topColor_ ? s.backdropTop : s.backdropBottom) = color; });
     } else if (auto* box = qobject_cast<QComboBox*>(input)) {

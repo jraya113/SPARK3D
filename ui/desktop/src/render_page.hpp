@@ -6,6 +6,7 @@
 
 #include <QWidget>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <future>
@@ -80,6 +81,13 @@ public:
     void Select(const std::string& bodyId, const std::string& faceId);
     void ApplyMaterial(const std::string& materialId);
 
+    /// Puts a lamp beside the camera, aimed at the middle of the model. `spot` gives it a beam.
+    void AddLamp(bool spot);
+    void DeleteLamp();
+    /// The lamp that the panel shows. Negative for none.
+    [[nodiscard]] int SelectedLamp() const noexcept { return lamp_; }
+    void SelectLamp(int lamp);
+
     // --- For the tablet, which shows the picture and the panels in its own way ---
     void UseByTouch(bool on);
     [[nodiscard]] shell::HostRenderState State() const;
@@ -113,6 +121,11 @@ private:
         std::shared_ptr<const render::Mesh> mesh;
         std::vector<std::string> faces; // IDs, by the index in the shape
     };
+    struct Print {
+        std::shared_ptr<const document::PictureFile> file; // `picture` was made from it
+        render::Decal decal;
+        std::string bodyId;
+    };
     struct Finished {
         QImage image;
         int passes = 0;
@@ -125,6 +138,12 @@ private:
     [[nodiscard]] QWidget* BuildPicture();
     void FillMaterialList();
     void ShowSettings();
+    void ShowLampMarks();
+    /// Changes the selected lamp.
+    template <typename Edit>
+    void SetLamp(const QString& kind, const Edit& edit);
+    [[nodiscard]] bool IsColor(const QWidget* input) const;
+    [[nodiscard]] QWidget* PageOf(Panel panel) const;
     void ShowProgress(const QString& text);
     /// Changes one setting from an input.
     template <typename Edit>
@@ -132,6 +151,8 @@ private:
 
     [[nodiscard]] render::Material MaterialOf(const std::string& id);
     [[nodiscard]] std::shared_ptr<const render::PreparedScene> Prepare();
+    /// Takes over the pictures on the bodies. True when they are not the same as before.
+    bool SyncDecals();
     [[nodiscard]] kernel::BoundingBox Bounds() const;
     [[nodiscard]] render::Camera CurrentCamera() const;
     /// The scene or the camera is another one now.
@@ -148,6 +169,7 @@ private:
 
     const document::ICommandSession& session_;
     std::vector<Body> bodies_;
+    std::vector<Print> prints_; // The pictures on the bodies
     std::string appearance_;
     bool framed_ = false; // The camera was aimed at bodies
     bool active_ = false;
@@ -166,6 +188,7 @@ private:
 
     std::string selectedBody_;
     std::string selectedFace_;
+    int lamp_ = -1;
 
     render::Renderer renderer_;
     std::shared_ptr<const render::PreparedScene> prepared_;
@@ -205,6 +228,15 @@ private:
     QSlider* brightness_ = nullptr;
     QSlider* sunHeight_ = nullptr;
     QCheckBox* follow_ = nullptr;
+    QComboBox* lamps_ = nullptr;
+    QPushButton* deleteLamp_ = nullptr;
+    QCheckBox* lampOn_ = nullptr;
+    QSlider* lampBrightness_ = nullptr;
+    QPushButton* lampColor_ = nullptr;
+    QDoubleSpinBox* lampSize_ = nullptr;
+    QDoubleSpinBox* lampBeam_ = nullptr;
+    std::array<QDoubleSpinBox*, 3> lampPlace_{};
+    std::array<QDoubleSpinBox*, 3> lampTarget_{};
 
     QComboBox* ground_ = nullptr;
     QComboBox* groundMaterial_ = nullptr;

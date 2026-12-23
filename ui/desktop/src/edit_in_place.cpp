@@ -5,6 +5,7 @@
 #include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
+#include "part_files.hpp"
 #include "spark3d/document/body_to_part.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/configuration_table.hpp"
@@ -55,7 +56,8 @@ viewport::CameraState Moved(viewport::CameraState camera, const kernel::Plane3& 
     return camera;
 }
 
-/// Why no file can have this name, or nothing.
+} // namespace
+
 QString ProblemOfName(const QString& name, const QString& folder) {
     static const QRegularExpression kNotInFileNames(QStringLiteral("[<>:\"/\\\\|?*\\x00-\\x1f]"));
     if (name.isEmpty()) {
@@ -69,8 +71,6 @@ QString ProblemOfName(const QString& name, const QString& folder) {
     }
     return {};
 }
-
-} // namespace
 
 bool DesktopWorkspace::HasPlaceForParts() {
     if (documentPath_.isEmpty()) {

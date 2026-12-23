@@ -1,6 +1,10 @@
 #include "feature_form.hpp"
+#include "picture_file.hpp"
+
+#include "spark3d/kernel/surface_heal.hpp"
 
 #include <QComboBox>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QTreeWidget>
 
@@ -43,6 +47,10 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.snap_fit", {FeatureType::SnapFit, "Snap Fit"}},
         {"model.lip", {FeatureType::Lip, "Lip"}},
         {"model.rest", {FeatureType::Rest, "Rest"}},
+        {"asm.glue_joint", {FeatureType::GlueJoint, "Glue Joint"}},
+        {"model.composite", {FeatureType::CompositeLayup, "Layup"}},
+        {"model.molded_part", {FeatureType::MoldedPart, "Molded Part"}},
+        {"model.molded_element", {FeatureType::MoldedElement, "Molded Element"}},
         {"model.slot", {FeatureType::Slot, "Slot"}},
         {"model.grill", {FeatureType::Grill, "Grill"}},
         {"model.rule_fillet", {FeatureType::RuleFillet, "Rule Fillet"}},
@@ -52,12 +60,14 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.unwrap", {FeatureType::Unwrap, "Unwrap"}},
         {"model.mark", {FeatureType::Mark, "Mark"}},
         {"model.finish", {FeatureType::Finish, "Finish"}},
+        {"model.decal", {FeatureType::Decal, "Decal"}},
         {"model.scale_body", {FeatureType::ScaleBody, "Scale"}},
         {"model.work_plane", {FeatureType::WorkPlane, "Work Plane"}},
         {"model.work_axis", {FeatureType::WorkAxis, "Work Axis"}},
         {"model.work_point", {FeatureType::WorkPoint, "Work Point"}},
         {"model.pattern_rect", {FeatureType::PatternRectangular, "Rectangular Pattern"}},
         {"model.pattern_circ", {FeatureType::PatternCircular, "Circular Pattern"}},
+        {"asm.pattern_follow", {FeatureType::PatternFollow, "Follow Pattern"}},
         {"model.pattern_path", {FeatureType::PatternPath, "Path Pattern"}},
         {"model.pattern_sketch", {FeatureType::PatternSketch, "Sketch Pattern"}},
         {"model.mirror", {FeatureType::Mirror, "Mirror"}},
@@ -74,6 +84,8 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.replace_face", {FeatureType::ReplaceFace, "Replace Face"}},
         {"surface.blend", {FeatureType::BlendSurface, "Blend Surface"}},
         {"surface.match", {FeatureType::MatchSurface, "Match Surface"}},
+        {"surface.heal", {FeatureType::HealSurfaces, "Heal Surfaces"}},
+        {"surface.points", {FeatureType::ControlPoints, "Control Points"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
         {"design.shaft", {FeatureType::Shaft, "Shaft"}},
         {"design.spring", {FeatureType::Spring, "Spring"}},
@@ -150,13 +162,17 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::BoundaryPatch:
     case FeatureType::BlendSurface:
     case FeatureType::StitchSurfaces:
+    case FeatureType::HealSurfaces:
     case FeatureType::Unstitch:
     case FeatureType::ThickenFace:
     case FeatureType::OffsetSurface:
     case FeatureType::RuledSurface:
     case FeatureType::CopyObject:
     case FeatureType::Unwrap:
-    case FeatureType::Finish: return true;
+    case FeatureType::GlueJoint:
+    case FeatureType::CompositeLayup:
+    case FeatureType::Finish:
+    case FeatureType::Decal: return true;
     default: return document::BodyEffectOf(type) == document::BodyEffect::Changes;
     }
 }
@@ -172,12 +188,21 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
         CreateFeature(FeatureType::RocketNose, "Side Booster", {{document::param::kCount, 2.0}});
         return true;
     }
+    if (id == "model.decal") {
+        if (RequireBodies()) {
+            if (const auto file = AskForPicture(this, tr("Decal"), QFileInfo(documentPath_).path()); !file.isEmpty()) {
+                AddDecal(file);
+            }
+        }
+        return true;
+    }
     using document::SpaceSource;
     static const std::map<std::string, std::pair<SpaceSource, const char*>> kSpaceSketches{
         {"sketch.space", {SpaceSource::Drawn, "3D Sketch"}},
         {"sketch.helix", {SpaceSource::Helix, "Helix"}},
         {"sketch.project_surface", {SpaceSource::Projected, "Projected Curve"}},
         {"sketch.crossing", {SpaceSource::Crossing, "Intersection Curve"}},
+        {"sketch.bridge", {SpaceSource::Bridge, "Bridge Curve"}},
     };
     if (const auto space = kSpaceSketches.find(id); space != kSpaceSketches.end()) {
         const auto [source, name] = space->second;
@@ -192,6 +217,10 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
             Refuse(tr("Add a body, or draw two sketches first."));
             return true;
         }
+        if (source == SpaceSource::Bridge && session_.ListBodies().empty() && !HasSketch() && !HasSpaceSketch()) {
+            Refuse(tr("Add a body, or draw the lines to join first."));
+            return true;
+        }
         CreateFeature(FeatureType::Sketch3D, name, {{document::param::kKind, static_cast<double>(source)}});
         return true;
     }
@@ -203,7 +232,20 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
     return true;
 }
 
-void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const std::map<std::string, double>& values) {
+bool DesktopWorkspace::AddDecal(const QString& path) {
+    QString problem;
+    auto picture = ReadPictureFile(path, problem);
+    if (!picture) {
+        Refuse(problem);
+        return false;
+    }
+    const auto before = session_.ListFeatures().size();
+    CreateFeature(FeatureType::Decal, "Decal", {}, std::move(picture));
+    return session_.ListFeatures().size() > before;
+}
+
+void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const std::map<std::string, double>& values,
+                                     std::shared_ptr<const document::PictureFile> picture) {
     const bool fromLine = HasSpaceSketch() && (type == FeatureType::BoundaryPatch || type == FeatureType::PatternPath);
     if (NeedsBody(type) && !(fromLine && type == FeatureType::BoundaryPatch) && !RequireBodies()) {
         return;
@@ -240,6 +282,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         for (const auto& [parameter, value] : values) {
             start.parameters[parameter] = value;
         }
+        start.picture = std::move(picture);
         FeatureForm form(*this, panel, start);
         if (!form.Build() || !form.Run()) {
             emit StatusMessage(tr("Ready"));
@@ -253,6 +296,16 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
             const bool closed = session_.ValidateBody(session_.ListFeatures().back().outputBodyId).solidCount > 0;
             emit StatusMessage((closed ? tr("Stitched %1 surfaces into a solid.") : tr("Stitched %1 surfaces into one open surface."))
                                    .arg(made.toolBodyIds.size()));
+        }
+        return;
+    }
+    if (type == FeatureType::HealSurfaces) {
+        if (Commit(made, {})) {
+            const auto shape = session_.GetBodyShape(session_.ListFeatures().back().outputBodyId);
+            const auto faults = shape ? kernel::FindFaults({shape.value}, 0.0) : kernel::Result<std::vector<kernel::Fault>>{};
+            const auto open = std::ranges::count(faults.value, kernel::FaultKind::OpenEdge, &kernel::Fault::kind);
+            emit StatusMessage(open == 0 ? tr("The surfaces are closed. The result is a solid.")
+                                         : tr("Open edges that are left: %1. Try a wider gap, or patch holes.").arg(open));
         }
         return;
     }

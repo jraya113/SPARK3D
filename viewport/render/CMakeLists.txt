@@ -11,6 +11,7 @@ add_library(spark3d_render STATIC
     src/denoiser.cpp
     src/denoiser.hpp
     src/environment.cpp
+    src/lamps.cpp
     src/environment.hpp
     src/geometry.cpp
     src/geometry.hpp

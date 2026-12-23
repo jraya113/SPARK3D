@@ -3,15 +3,9 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/feature_params.hpp"
-#include "spark3d/kernel/mesh_shape.hpp"
-
-#ifdef SPARK3D_HAS_PRESENTATION
-#include "spark3d/presentation/presentation_engine.hpp"
-#endif
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
-#include <QMessageBox>
 #include <QTabWidget>
 #include <QToolButton>
 
@@ -56,6 +50,8 @@ void DesktopWorkspace::BuildAssembleTab() {
                                   tr("Repeats a part around an axis")),
                       CommandItem("assemblyMirrorButton", tr("Mirror"), "model.mirror",
                                   tr("Adds the opposite hand of a part across a plane"))}),
+               large(CommandItem("patternFollowButton", tr("Follow\nPattern"), "asm.pattern_follow",
+                                 tr("Repeats a part at every place of a pattern in another part"))),
                large(CommandItem("copyWithJointsButton", tr("Copy with\nJoints"), "asm.copy_with_joints",
                                  tr("Copies the selected parts together with what holds them")))}},
              {tr("Relationships"),
@@ -73,18 +69,34 @@ void DesktopWorkspace::BuildAssembleTab() {
                       CommandItem("jointOriginButton", tr("Joint Origin"), "asm.joint_origin",
                                   tr("Adds a place for joints, also where there is no face or edge"))}),
                large(CommandItem("contactSetButton", tr("Contact\nSet"), "asm.contact_set",
-                                 tr("Lets moving parts stop when they touch")))}},
+                                 tr("Lets moving parts stop when they touch"))),
+               small({CommandItem("showRelationsButton", tr("Show"), "asm.show_relationships",
+                                  tr("Shows signs for the relationships of the selected parts, or of all")),
+                      CommandItem("showSickButton", tr("Show Sick"), "asm.show_sick", tr("Shows only the relationships that are broken")),
+                      CommandItem("hideRelationsButton", tr("Hide All"), "asm.hide_relationships", tr("Takes the signs away"))})}},
              {tr("Inspect"),
               {large(CommandItem("explodeButton", tr("Exploded\nView"), "asm.explode",
                                  tr("Draws the parts apart, to show how they go together"))),
                large({QStringLiteral("interferenceButton"), tr("Interference"), QStringLiteral("interference"),
-                      [this]() { OnAnalyzeInterference(); }, tr("Finds bodies that overlap")}),
+                      [this]() { OnAnalyzeInterference(); }, tr("Finds parts that overlap or are too close to each other")}),
+               large(CommandItem("removalPathButton", tr("Removal\nPath"), "asm.removal_path",
+                                 tr("Finds a way to take a part out without hitting the others"))),
                large(CommandItem("fastenerStackButton", tr("Fastener\nStacks"), "asm.fastener_stack",
-                                 tr("Checks the length, washers and nut of each screw")))}},
+                                 tr("Checks the length, washers and nut of each screw"))),
+               large(CommandItem("glueJointButton", tr("Glue\nJoint"), "asm.glue_joint",
+                                 tr("Says which faces are glued together, with the area and the amount of glue")))}},
              {tr("Manage"),
               {large(CommandItem("updateComponentsButton", tr("Update\nParts"), "asm.update", tr("Takes over changes that were saved in the part files"))),
                large({QStringLiteral("bomButton"), tr("Bill of\nMaterials"), QStringLiteral("bill-of-materials"),
-                      [this]() { OnShowBom(); }, tr("Lists the parts with their number and mass")})}}}),
+                      [this]() { OnShowBom(); }, tr("Lists the parts with their number and mass")}),
+               small({CommandItem("newDesignViewButton", tr("New View"), "asm.new_view",
+                                  tr("Keeps what is visible, its colors and the camera under a name")),
+                      CommandItem("newPositionButton", tr("New Position"), "asm.new_position",
+                                  tr("Keeps another position of the same parts, such as a door that is open"))}),
+               large(CommandItem("loadPartsButton", tr("Load\nParts"), "asm.load_parts",
+                                 tr("Takes parts out of a large assembly to make it faster, or loads them again"))),
+               large(CommandItem("simplifyButton", tr("Simplify"), "asm.simplify",
+                                 tr("Saves one light part made from the assembly, without its inner details")))}}}),
         tr("Assemble"));
 }
 
@@ -200,41 +212,6 @@ std::optional<DesktopWorkspace::FacePair> DesktopWorkspace::AddFacePair(Paramete
         }
     }
     return pair;
-}
-
-void DesktopWorkspace::OnAnalyzeInterference() {
-#ifdef SPARK3D_HAS_PRESENTATION
-    const auto bodies = session_.ListBodies();
-    if (bodies.size() < 2) {
-        QMessageBox::information(this, tr("Analyze Interference"),
-            tr("Add at least 2 solid bodies to check for interference."));
-        return;
-    }
-    QString report;
-    int collisions = 0;
-    for (std::size_t i = 0; i < bodies.size(); ++i) {
-        const auto si = session_.GetBodyShape(bodies[i].id);
-        if (!si) continue;
-        if (kernel::IsMesh(si.value)) {
-            report += tr("%1 is a mesh and was not checked.").arg(QString::fromStdString(bodies[i].id)) + QLatin1Char('\n');
-            continue;
-        }
-        for (std::size_t j = i + 1; j < bodies.size(); ++j) {
-            const auto sj = session_.GetBodyShape(bodies[j].id);
-            if (!sj || kernel::IsMesh(sj.value)) continue;
-            const auto res = presentation::PresentationEngine::CheckClearance(
-                si.value, sj.value, bodies[i].id, bodies[j].id, 0.0);
-            if (res.ok) {
-                if (res.value.hasCollision) ++collisions;
-                report += QString::fromStdString(res.value.message) + QLatin1Char('\n');
-            }
-        }
-    }
-    QMessageBox::information(this, tr("Analyze Interference (%1 collision(s))").arg(collisions),
-                             report.isEmpty() ? tr("All bodies clear.") : report);
-#else
-    emit StatusMessage(tr("Presentation/BRepExtrema module unavailable."));
-#endif
 }
 
 } // namespace spark3d::ui::desktop

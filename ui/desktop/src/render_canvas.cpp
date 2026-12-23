@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace spark3d::ui::desktop {
 
@@ -19,6 +20,7 @@ using kernel::Vec3;
 constexpr double kRadians = std::numbers::pi / 180.0;
 constexpr double kDegreesPerPixel = 0.4;
 constexpr double kSteepest = 89.0;
+constexpr double kGripReach = 13.0;
 
 Vec3 Of(const std::array<double, 3>& a) { return {a[0], a[1], a[2]}; }
 std::array<double, 3> Of(const Vec3& a) { return {a.x, a.y, a.z}; }
@@ -52,6 +54,7 @@ RenderCanvas::RenderCanvas(QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("renderCanvas"));
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(80, 60);
+    setMouseTracking(true);
 }
 
 void RenderCanvas::SetCamera(const viewport::CameraState& camera) {
@@ -164,6 +167,103 @@ void RenderCanvas::ShowMark(const QImage& mark) {
     emit Redrawn();
 }
 
+void RenderCanvas::ShowLamps(std::vector<LampMark> lamps) {
+    if (lamps.empty() && lamps_.empty()) {
+        return;
+    }
+    lamps_ = std::move(lamps);
+    update();
+    emit Redrawn();
+}
+
+std::optional<QPointF> RenderCanvas::PlaceOf(const Vec3& point) const {
+    const Axes axes = AxesOf(camera_);
+    const Vec3 way = Plus(point, Of(camera_.position), -1.0);
+    const double depth = Dot(way, axes.ahead);
+    if (!camera_.parallelProjection && depth <= 1.0e-6 * axes.distance) {
+        return std::nullopt;
+    }
+    const double half = camera_.parallelProjection ? camera_.parallelScale : depth * std::tan(0.5 * camera_.viewAngle * kRadians);
+    const QRectF rect = PictureRect();
+    const double scale = 0.5 * rect.height() / std::max(1.0e-12, half);
+    return rect.center() + QPointF(Dot(way, axes.right) * scale, -Dot(way, axes.up) * scale);
+}
+
+Vec3 RenderCanvas::Dragged(const Vec3& point, const QPointF& at) const {
+    const auto place = PlaceOf(point);
+    if (!place) {
+        return point;
+    }
+    const Axes axes = AxesOf(camera_);
+    const double depth = Dot(Plus(point, Of(camera_.position), -1.0), axes.ahead);
+    const double half = camera_.parallelProjection ? camera_.parallelScale : depth * std::tan(0.5 * camera_.viewAngle * kRadians);
+    const double perPixel = 2.0 * half / std::max(1.0, PictureRect().height());
+    const QPointF by = at - *place;
+    return Plus(Plus(point, axes.right, by.x() * perPixel), axes.up, -by.y() * perPixel);
+}
+
+RenderCanvas::Grip RenderCanvas::GripAt(const QPointF& at) const {
+    const auto reaches = [&](const Vec3& point) {
+        const auto place = PlaceOf(point);
+        return place && std::hypot(place->x() - at.x(), place->y() - at.y()) <= kGripReach;
+    };
+    // What is drawn last lies on top.
+    for (int pass = 0; pass < 2; ++pass) {
+        for (std::size_t i = lamps_.size(); i-- > 0;) {
+            if (lamps_[i].selected != (pass == 0)) {
+                continue;
+            }
+            if (reaches(lamps_[i].position)) {
+                return {static_cast<int>(i), false};
+            }
+            if (lamps_[i].selected && reaches(lamps_[i].target)) {
+                return {static_cast<int>(i), true};
+            }
+        }
+    }
+    return {};
+}
+
+void RenderCanvas::PaintLamps(QPainter& painter) const {
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QColor accent(0x1e, 0x88, 0xff);
+    for (int pass = 0; pass < 2; ++pass) {
+        for (const auto& lamp : lamps_) {
+            const auto place = PlaceOf(lamp.position);
+            if (!place || lamp.selected != (pass == 1)) {
+                continue;
+            }
+            const auto target = PlaceOf(lamp.target);
+            if (target && (lamp.spot || lamp.selected)) {
+                painter.setPen(QPen(lamp.selected ? accent : QColor(0x50, 0x55, 0x5c), 1.5, Qt::DashLine));
+                painter.drawLine(*place, *target);
+            }
+            if (target && lamp.selected) {
+                painter.setPen(QPen(Qt::white, 4.0));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawEllipse(*target, 6.0, 6.0);
+                painter.setPen(QPen(accent, 2.0));
+                painter.drawEllipse(*target, 6.0, 6.0);
+                painter.drawPoint(*target);
+            }
+            const QColor rim = lamp.selected ? accent : QColor(0x30, 0x34, 0x3a);
+            if (lamp.on) { // Rays
+                painter.setPen(QPen(rim, 2.0));
+                for (int i = 0; i < 8; ++i) {
+                    const double angle = 0.25 * std::numbers::pi * i;
+                    const QPointF way(std::cos(angle), std::sin(angle));
+                    painter.drawLine(*place + 9.5 * way, *place + 13.0 * way);
+                }
+            }
+            painter.setPen(QPen(rim, 2.0));
+            painter.setBrush(lamp.on ? lamp.color : QColor(0x70, 0x74, 0x7a));
+            painter.drawEllipse(*place, 7.0, 7.0);
+        }
+    }
+    painter.restore();
+}
+
 void RenderCanvas::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     Paint(painter);
@@ -206,6 +306,7 @@ void RenderCanvas::Paint(QPainter& painter) {
     if (!mark_.isNull()) {
         painter.drawImage(place, mark_);
     }
+    PaintLamps(painter);
 }
 
 void RenderCanvas::resizeEvent(QResizeEvent* event) {
@@ -216,10 +317,24 @@ void RenderCanvas::resizeEvent(QResizeEvent* event) {
 void RenderCanvas::mousePressEvent(QMouseEvent* event) {
     pressedAt_ = lastAt_ = event->position();
     dragged_ = false;
+    grip_ = event->button() == Qt::LeftButton ? GripAt(pressedAt_) : Grip{};
+    if (grip_.lamp >= 0) {
+        const Grip grip = grip_;
+        const auto& lamp = lamps_[static_cast<std::size_t>(grip.lamp)];
+        gripOffset_ = PlaceOf(grip.target ? lamp.target : lamp.position).value_or(pressedAt_) - pressedAt_;
+        emit LampPicked(grip.lamp);
+    }
 }
 
 void RenderCanvas::mouseMoveEvent(QMouseEvent* event) {
     const QPointF at = event->position();
+    if (event->buttons() == Qt::NoButton) {
+        if (GripAt(at).lamp >= 0) {
+            setCursor(Qt::SizeAllCursor);
+        } else {
+            unsetCursor();
+        }
+    }
     if (event->buttons() == Qt::NoButton ||
         (!dragged_ && (at - pressedAt_).manhattanLength() < QApplication::startDragDistance())) {
         return;
@@ -227,6 +342,17 @@ void RenderCanvas::mouseMoveEvent(QMouseEvent* event) {
     dragged_ = true;
     const QPointF by = at - lastAt_;
     lastAt_ = at;
+    if (grip_.lamp >= 0 && static_cast<std::size_t>(grip_.lamp) < lamps_.size()) {
+        const auto lamp = lamps_[static_cast<std::size_t>(grip_.lamp)];
+        const QPointF to = at + gripOffset_;
+        if (grip_.target) {
+            const QRectF place = PictureRect();
+            emit LampAimed(grip_.lamp, (to.x() - place.left()) / place.width(), (to.y() - place.top()) / place.height(), Dragged(lamp.target, to));
+        } else {
+            emit LampDragged(grip_.lamp, Dragged(lamp.position, to));
+        }
+        return;
+    }
     const bool pan = (event->buttons() & (Qt::MiddleButton | Qt::RightButton)) != 0;
     if (pan != ((event->modifiers() & Qt::ShiftModifier) != 0)) {
         PanBy(by.x(), by.y());
@@ -240,12 +366,17 @@ void RenderCanvas::TurnBy(const QPointF& by) {
 }
 
 void RenderCanvas::mouseReleaseEvent(QMouseEvent* event) {
-    if (!dragged_ && event->button() == Qt::LeftButton) {
+    if (!dragged_ && event->button() == Qt::LeftButton && grip_.lamp < 0) {
         Tap(event->position());
     }
+    grip_ = {};
 }
 
 void RenderCanvas::Tap(const QPointF& at) {
+    if (const Grip grip = GripAt(at); grip.lamp >= 0) {
+        emit LampPicked(grip.lamp);
+        return;
+    }
     const QRectF place = PictureRect();
     if (place.contains(at)) {
         const QPointF inside = at - place.topLeft();

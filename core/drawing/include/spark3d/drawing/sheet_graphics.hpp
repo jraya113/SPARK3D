@@ -10,28 +10,13 @@
 
 namespace spark3d::drawing {
 
-/// The kinds of lines on a sheet, after ISO 128.
-enum class Pen { Outline,
-                 Tangent,
-                 Hidden,
-                 Center,
-                 Thin, // Dimensions, notes and hatching
-                 Cut,  // Ends of a cutting line
-                 Frame };
-
-struct PenStyle {
-    const char* name;            // Layer in a DXF file
-    double width;                // mm
-    std::vector<double> pattern; // Lengths of dashes and gaps in mm. Empty for a solid line
-};
-[[nodiscard]] const PenStyle& StyleOf(Pen pen);
-
 /// Everything on a sheet belongs to a view, dimension or other item, or to nothing (0).
 struct Stroke {
     int owner = 0;
     Pen pen = Pen::Thin;
     Curve curve;
     bool extension = false; // From the part to the line of a dimension
+    int layer = 0;          // One of the user's own
 };
 
 struct Label {
@@ -42,12 +27,16 @@ struct Label {
     double angle = 0.0;  // Radians
     Align align = Align::Left;
     bool bold = false;
+    bool italic = false;
+    std::string font{}; // Empty for Arial
+    int layer = 0;
 };
 
 /// A filled shape, such as the head of an arrow.
 struct Fill {
     int owner = 0;
     std::vector<Vec2> points;
+    int layer = 0;
 };
 
 /// The space that a table takes up.
@@ -55,6 +44,13 @@ struct Area {
     int owner = 0;
     Vec2 low{};
     Vec2 high{};
+};
+
+/// A magnetic line. Only the screen shows it.
+struct GuideLine {
+    int owner = 0;
+    Vec2 from{};
+    Vec2 to{};
 };
 
 /// A picture that lies below everything else. It has either pixels or a file.
@@ -76,7 +72,9 @@ struct SheetGraphics {
     std::vector<Fill> fills;
     std::vector<Area> areas;
     std::vector<PictureArea> pictures;
+    std::vector<GuideLine> guides;
     std::vector<int> lost;           // Dimensions whose edges are gone, and balloons without a part
+    Styles styles{};                 // Say how the lines and texts look
     bool pending = false; // The model is still working out a view of this sheet.
     std::vector<std::string> errors; // Views that could not be drawn
 };
@@ -87,6 +85,9 @@ struct Part {
     std::string number;
     std::string name;
     std::string material;
+    int count = 0;      // 0 when it is the number of bodies
+    std::string item{}; // Its number, when that is not its place in the list
+    std::map<std::string, std::string> values{}; // What else a parts list can show, by the key of its column
 };
 
 /// A cable as a drawing shows it: laid flat, in mm of the model.
@@ -132,6 +133,7 @@ struct HarnessSheet {
 struct SourceInfo {
     std::vector<Part> parts{};
     double density = 0.0;
+    std::vector<std::vector<std::string>> versions{};
 };
 
 /// What the document knows, for the title block and the parts list.
@@ -145,6 +147,11 @@ struct DocumentInfo {
     DimensionStandard standard = DimensionStandard::Asme; // Comes from the drawing
     std::string tolerances{};                             // The general tolerance of the model, as TitleBlock has it
     std::vector<HarnessSheet> harnesses{};
+    std::vector<std::vector<std::string>> versions{};     // The sizes of the part. The first row has the headings
+    /// The properties of the document by their names in capital letters, such as "PART NUMBER". A title block can
+    /// have each of them in angle brackets, and the title, the number, the author and the revision come from here
+    /// unless the drawing has its own.
+    std::map<std::string, std::string> properties{};
     std::map<int, SourceInfo> sources{}; // Of a drawing in a file of its own. Its parts and density are here
 };
 

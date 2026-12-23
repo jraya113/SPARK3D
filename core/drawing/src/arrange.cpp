@@ -18,7 +18,7 @@ namespace spark3d::drawing {
 using namespace detail;
 
 void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, const ViewGeometry& geometry, bool clear,
-                       DimensionStandard standard, double unit) {
+                       DimensionStandard standard, double unit, const Styles& styles) {
     struct Line {
         Dimension* dimension;
         double low;
@@ -68,6 +68,7 @@ void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, con
                     auto shown = *line.dimension;
                     shown.standard = standard;
                     shown.unit = unit;
+                    shown.look = DimensionStyleOf(styles, shown.style);
                     halves.push_back(HalfOfText(shown, line.high - line.low));
                 }
                 for (std::size_t row = 0; row < levels.size(); ++row) {
@@ -174,7 +175,7 @@ int DimensionViews(Drawing& drawing, Sheet& sheet, const std::vector<int>& views
             ++added;
         }
         if (added > before) {
-            ArrangeDimensions(sheet.dimensions, *view, *geometry, false, drawing.standard, options.unit);
+            ArrangeDimensions(sheet.dimensions, *view, *geometry, false, drawing.standard, options.unit, drawing.styles);
         }
     }
     return added;
@@ -246,7 +247,7 @@ int AddBalloons(Drawing& drawing, Sheet& sheet, const View& view, const ViewGeom
         if (std::any_of(part.bodies.begin(), part.bodies.end(), [&](const std::string& body) { return numbered.contains(body); })) {
             continue;
         }
-        const auto tip = VisiblePlace(geometry, part.bodies);
+        const auto tip = part.bodies.empty() ? std::nullopt : VisiblePlace(geometry, part.bodies);
         if (!tip) {
             continue; // Another view may show it.
         }
@@ -339,7 +340,7 @@ void NumberByBalloons(Drawing& drawing, const Sheet& sheet, const View& view, co
         }
     }
     for (std::size_t i = 0; i < parts.size(); ++i) { // The others keep their order.
-        if (!done.contains(i)) {
+        if (!done.contains(i) && !parts[i].bodies.empty()) { // One without bodies is not loaded.
             order.push_back(parts[i].bodies.front());
         }
     }
@@ -359,7 +360,77 @@ std::vector<Part> InOrder(std::vector<Part> parts, const std::vector<std::string
         return first;
     };
     std::stable_sort(parts.begin(), parts.end(), [&](const Part& a, const Part& b) { return rank(a) < rank(b); });
+    if (!order.empty()) { // The drawing has its own numbers.
+        for (auto& part : parts) {
+            part.item.clear();
+        }
+    }
     return parts;
+}
+
+int QuantityOf(const Part& part) {
+    return part.count > 0 ? part.count : static_cast<int>(part.bodies.size());
+}
+
+std::string ItemOf(const std::vector<Part>& parts, std::size_t index) {
+    return parts[index].item.empty() ? std::to_string(index + 1) : parts[index].item;
+}
+
+std::vector<const ViewSize*> SizesToRetrieve(const Sheet& sheet, const View& view, const ViewGeometry& geometry) {
+    std::set<std::string> have;
+    for (const auto& dimension : sheet.dimensions) {
+        const View* other = FindView(sheet, dimension.view);
+        if (other && SourceOf(sheet, *other) == SourceOf(sheet, view)) {
+            have.insert(ModelSizeOf(dimension));
+        }
+    }
+    std::vector<const ViewSize*> out;
+    for (const auto& size : geometry.sizes) {
+        if (!have.contains(size.id)) {
+            out.push_back(&size);
+        }
+    }
+    return out;
+}
+
+int RetrieveSizes(Drawing& drawing, Sheet& sheet, const std::vector<int>& views, const Model& model, const std::set<std::string>& wanted, double unit) {
+    int added = 0;
+    for (const int id : views) {
+        const View* view = FindView(std::as_const(sheet), id);
+        if (!view || view->pictorial) {
+            continue;
+        }
+        const auto geometry = model.Geometry(sheet, *view);
+        int here = 0;
+        for (const auto* size : SizesToRetrieve(sheet, *view, *geometry)) {
+            if (!wanted.empty() && !wanted.contains(size->id)) {
+                continue;
+            }
+            auto dimension = DimensionFor(*view, *size);
+            // Beside the view, on the side that is closest.
+            constexpr double kBeside = 12.0; // mm on the sheet
+            const double away = kBeside / view->scale;
+            if (dimension.kind == DimensionKind::Horizontal) {
+                dimension.textAt.v = 2.0 * size->middle.v > geometry->low.v + geometry->high.v + 1.0e-6 ? geometry->high.v + away : geometry->low.v - away;
+            } else if (dimension.kind == DimensionKind::Vertical) {
+                dimension.textAt.u = 2.0 * size->middle.u > geometry->low.u + geometry->high.u + 1.0e-6 ? geometry->high.u + away : geometry->low.u - away;
+            }
+            dimension.id = drawing.nextId++;
+            dimension.unit = 1.0; // The document and the drawing give this and the standard again.
+            dimension.standard = DimensionStandard::Asme;
+            if (dimension.kind != DimensionKind::Angle) {
+                const int digits = drawing.styles.dimensions.front().decimals;
+                dimension.decimals = digits == DimensionStyle{}.decimals && unit > 1.0 ? 3 : digits;
+            }
+            sheet.dimensions.push_back(std::move(dimension));
+            ++here;
+        }
+        if (here > 0) {
+            ArrangeDimensions(sheet.dimensions, *view, *geometry, false, drawing.standard, unit, drawing.styles);
+        }
+        added += here;
+    }
+    return added;
 }
 
 } // namespace spark3d::drawing

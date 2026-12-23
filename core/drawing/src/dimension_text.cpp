@@ -12,6 +12,7 @@ namespace spark3d::drawing {
 namespace {
 
 constexpr int kMostDigits = 6;
+constexpr double kInch = 25.4;
 constexpr const char* kDegree = "\u00b0";
 constexpr const char* kPlusMinus = "\u00b1";
 
@@ -201,6 +202,9 @@ DimensionTexts TextsOf(const Dimension& dimension, double value) {
     if (dimension.reference) {
         out.before = "(" + out.before;
         out.after += ")";
+    }
+    if (isLength && dimension.look.hasOtherUnit) {
+        out.after += " [" + LengthNumber(value, dimension.unit > 1.0 ? 1.0 : kInch, dimension.decimals, dimension.standard) + "]";
     }
     return out;
 }

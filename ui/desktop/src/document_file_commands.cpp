@@ -6,6 +6,7 @@
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
+#include "part_files.hpp"
 #include "picked_file.hpp"
 #include "recovery_store.hpp"
 #include "render_settings.hpp"
@@ -46,7 +47,6 @@ constexpr const char* kWiring = "wiring";
 constexpr const char* kAircraft = "aircraft";
 constexpr const char* kView = "view";
 constexpr const char* kSheet = "parameterSheet";
-constexpr const char* kAssembly = "assembly"; // It was started as one
 constexpr const char* kExploded = kExplodedProperty;
 constexpr const char* kRocketFlight = "rocketFlight";
 // Only in the automatic copy of a presentation, which holds the model too
@@ -167,6 +167,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     sectionTool_->EndSection();
     SetObjectVisibility({});
     hiddenBodies_.clear();
+    takenView_ = {};
     openEnvironments_.clear();
     isAssembly_ = false;
     partColors_ = false;
@@ -320,7 +321,11 @@ void DesktopWorkspace::OnOpen() {
 }
 
 bool DesktopWorkspace::OpenFile(const QString& file) {
-    return ReadDocument(file, nullptr);
+    if (!ReadDocument(file, nullptr)) {
+        return false;
+    }
+    OpenFormsOfDocument();
+    return true;
 }
 
 bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument* recovered) {
@@ -353,7 +358,11 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         state = LoadDrawingFile(path);
     } else if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        state = document::LoadDocument(ToPath(path), &components_);
+        if (leaveOutOnOpen_.empty() || recovered) {
+            state = document::LoadDocument(ToPath(path), &components_);
+        } else if (state = document::LoadDocumentWithoutParts(ToPath(path), components_); state) {
+            document::LeaveOutParts(state.value, leaveOutOnOpen_, components_);
+        }
         if (const auto& kept = state.value.properties; recovered && kept.contains(kPresentedModel) && kept.contains(kPresentedView)) {
             presentation = Presentation{};
             presentation->model = QString::fromStdString(kept.at(kPresentedModel));
@@ -529,6 +538,9 @@ QString DesktopWorkspace::BodiesWithAnotherSize(const document::DocumentState& s
     QStringList changed;
     for (const auto& [body, volume] : saved.bodyVolumes) {
         const auto now = session_.GetBodyVolume(body);
+        if (!now && !leaveOutOnOpen_.empty()) {
+            continue; // It belongs to a part that is left out.
+        }
         if (!now || std::abs(now.value - volume) > 1.0e-6 * std::max(1.0, std::abs(volume))) {
             changed << QString::fromStdString(body);
         }
