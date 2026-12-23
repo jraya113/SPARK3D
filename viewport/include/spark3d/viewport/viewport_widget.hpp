@@ -63,10 +63,22 @@ public:
     /// Draws these annotations in place of those of the document, until the next SyncDocument, and
     /// shows one of them as selected.
     void ShowAnnotations(const std::vector<drawing::ModelAnnotation>& annotations, int selected);
-    /// Whether clicks can select and drag annotations. They cannot while a command asks for faces.
+    /// Whether clicks can select and drag annotations, and select planes and axes. They cannot while a
+    /// command asks for faces.
     void SetAnnotationsPickable(bool on);
     /// Which annotation is under a point given in widget pixels. 0 for none.
     [[nodiscard]] int AnnotationAt(double x, double y);
+
+    /// Asks the user for a plane or a flat face: draws every plane, and clicks pick only planes and
+    /// faces. The caller sets the selection filter.
+    void SetChoosingPlane(bool on);
+    /// See ModelScene::SetDatumsVisible.
+    void SetDatumsVisible(bool on);
+    /// Selects a plane, axis or point of the origin or a work plane, and nothing else. An empty ID
+    /// only takes that selection back.
+    void SelectDatum(const std::string& id);
+    [[nodiscard]] const std::string& SelectedDatum() const noexcept;
+    [[nodiscard]] bool IsDatumDrawn(const std::string& id) const;
 
     /// See ModelScene::SetSection.
     void SetSection(const std::optional<kernel::Plane3>& plane);
@@ -190,6 +202,9 @@ signals:
     /// The user drags it by this distance since the mouse was pressed. `done` when they let go.
     void AnnotationDragged(int id, const spark3d::kernel::Vec3& by, bool done);
     void SelectionChanged(const spark3d::viewport::SelectionInfo& selection);
+    /// A click picked a plane, axis or point of the origin or a work plane. The other selection is
+    /// empty then.
+    void DatumPicked(const std::string& id);
     void CameraChanged(const spark3d::viewport::CameraState& state);
     /// For views that show the same model. The preview is only valid during the call.
     void PreviewShown(const spark3d::document::FeaturePreview& preview);

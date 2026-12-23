@@ -91,9 +91,27 @@ void DesktopWorkspace::OnStartFaceSketch() {
     if (inSketch_) {
         return;
     }
+    const bool onTablet = viewport_ && viewport_->parentWidget() != viewportHost_;
     document::FeatureNode place;
-    if (selection_.kind == viewport::SelectionKind::Face) {
+    if (selection_.kind == viewport::SelectionKind::Face &&
+        (onTablet || session_.GetFacePlane(selection_.bodyId, selection_.subId))) {
         place = OnSelectedFace(document::FeatureType::Sketch, "Sketch");
+    } else if (SelectedPlane()) {
+        place = NewFeature(document::FeatureType::Sketch, "Sketch");
+        document::PlaceOnDatum(place, session_, selectedDatum_);
+    } else if (!onTablet) {
+        if (selection_.kind == viewport::SelectionKind::Face) {
+            Refuse(tr("This face is not flat. Click a flat face or a plane."));
+            if (viewport_) {
+                viewport_->ClearSelection();
+            } else {
+                OnSelectionChanged({});
+            }
+            ChoosePlane(true);
+        } else {
+            ChoosePlane(!choosingPlane_);
+        }
+        return;
     } else {
         ParameterDialog dlg(tr("Start 2D Sketch"), this);
         auto* base = dlg.AddChoice(QStringLiteral("base"), tr("Sketch on:"),
@@ -111,6 +129,7 @@ void DesktopWorkspace::OnStartFaceSketch() {
             place.referenceFeatureId = base->currentData().toString().toStdString();
         }
     }
+    ChoosePlane(false);
     PlaceSketch(place);
 }
 
@@ -133,6 +152,7 @@ void DesktopWorkspace::EditSketch(const std::string& featureId) {
 }
 
 void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::SketchData contents) {
+    ChoosePlane(false);
     if (!sketchCanvas_) {
         sketchCanvas_ = new SketchCanvas(viewportHost_);
         sketchCanvas_->hide();
@@ -187,6 +207,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         viewBeforeSketch_ = viewport_->CaptureCameraState();
         viewport_->ClearSelection(); // Its highlight would cover the place to draw on.
         viewport_->SetOpenSketch(place.id);
+        viewport_->SetDatumsVisible(false); // The sketch draws its own axes.
     }
     EnterSketchMode();
     sketchCanvas_->FaceSketch(viewOptions_.animate);
@@ -301,6 +322,9 @@ void DesktopWorkspace::LeaveSketchView() {
         }
     }
     viewBeforeSketch_.reset();
+    if (viewport_) {
+        viewport_->SetDatumsVisible(true);
+    }
 }
 
 void DesktopWorkspace::SketchUndo(bool redo) {
