@@ -619,4 +619,53 @@ void FeatureForm::DirectionInputs(int which, int fallbackCount) {
     });
 }
 
+void FeatureForm::SkipInputs(std::function<std::vector<std::pair<int, QString>>()> copies) {
+    constexpr std::size_t kMostRows = 500; // More would take long to fill in, and nobody reads them.
+    auto* some = panel_.AddCheck(QStringLiteral("leaveOut"), Tr("Leave out single copies"), !start_.skippedCopies.empty());
+    auto* list = panel_.AddList(QStringLiteral("copies"), Tr("Copies to make:"), false);
+    auto skipped = std::make_shared<std::vector<int>>(start_.skippedCopies); // Also of copies that are not there now
+    OnChange([=, this]() {
+        for (int i = 0; i < list->count(); ++i) {
+            const int number = list->item(i)->data(Qt::UserRole).toInt();
+            std::erase(*skipped, number);
+            if (list->item(i)->checkState() != Qt::Checked) {
+                skipped->push_back(number);
+            }
+        }
+        auto wanted = some->isChecked() ? copies() : std::vector<std::pair<int, QString>>();
+        if (wanted.size() > kMostRows) {
+            wanted.resize(kMostRows);
+        }
+        bool same = wanted.size() == static_cast<std::size_t>(list->count());
+        for (std::size_t i = 0; same && i < wanted.size(); ++i) {
+            same = list->item(static_cast<int>(i))->data(Qt::UserRole).toInt() == wanted[i].first;
+        }
+        if (!same && some->isChecked()) {
+            list->clear();
+            for (const auto& [number, name] : wanted) {
+                auto* item = new QListWidgetItem(name);
+                item->setData(Qt::UserRole, number);
+                const bool isOut = std::find(skipped->begin(), skipped->end(), number) != skipped->end();
+                item->setCheckState(isOut ? Qt::Unchecked : Qt::Checked);
+                list->addItem(item);
+            }
+        }
+        panel_.SetShown(list, some->isChecked());
+    });
+    OnRead([some, skipped](FeatureNode& f) {
+        f.skippedCopies = some->isChecked() ? *skipped : std::vector<int>();
+        std::sort(f.skippedCopies.begin(), f.skippedCopies.end());
+    });
+}
+
+void FeatureForm::SkipInputs(const ValueBox* count) {
+    SkipInputs([this, count]() {
+        std::vector<std::pair<int, QString>> copies;
+        for (int i = 1; i < static_cast<int>(std::lround(count->value())); ++i) {
+            copies.push_back({document::PatternCopy(i), Tr("Copy %1").arg(i)});
+        }
+        return copies;
+    });
+}
+
 } // namespace spark3d::ui::desktop

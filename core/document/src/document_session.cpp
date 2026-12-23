@@ -761,6 +761,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 *stepsOut = outcome.value.steps;
             }
             for (std::size_t i = 0; i < outcome.value.copies.size(); ++i) {
+                if (outcome.value.copies[i].IsNull()) {
+                    continue; // Left out of the pattern. The others keep their IDs.
+                }
                 targetBodies.push_back(
                     CopyOf(*findTargetBody(f.targetBodyId), CopyBodyId(f, i), f.name, outcome.value.copies[i],
                            f.type != FeatureType::Mirror));

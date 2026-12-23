@@ -389,6 +389,46 @@ TEST_F(DesktopFeatureTest, SketchesDriveHolesRibsAndEmboss) {
     EXPECT_NEAR(Volume(box), drilled + 200.0, 1.0e-3);
 }
 
+TEST_F(DesktopFeatureTest, AThreadedHoleIsChosenByItsSize) {
+    const auto box = AddBox(40, 40, 20);
+    Select(Face(box, up));
+    ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("thread"))->setCurrentIndex(1);
+        auto* size = panel.findChild<QComboBox*>(QStringLiteral("threadSize"));
+        EXPECT_EQ(size->currentText(), QStringLiteral("M6 x 1")); // The nearest to the plain hole
+        size->setCurrentText(QStringLiteral("M8 x 1.25"));
+        Accept(panel, {{"extent", 1}});
+    });
+    ExpectAdded(FeatureType::Hole, 2);
+    EXPECT_NEAR(Volume(box), 32000.0 - kPi * 3.375 * 3.375 * 20.0, 1.0e-3);
+
+    // Editing finds the size again, and "None" makes a plain hole.
+    const auto hole = session.ListFeatures().back();
+    Edit(hole.name, [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("threadSize"))->currentText(), QStringLiteral("M8 x 1.25"));
+        panel.findChild<QComboBox*>(QStringLiteral("thread"))->setCurrentIndex(0);
+        Accept(panel, {{"diameter", 8}});
+    });
+    EXPECT_NEAR(Volume(box), 32000.0 - kPi * 16.0 * 20.0, 1.0e-3);
+    EXPECT_FALSE(session.GetFeature(hole.id)->parameters.contains("tapped"));
+}
+
+TEST_F(DesktopFeatureTest, CopiesAreLeftOutInThePanel) {
+    const auto box = AddBox(10, 10, 10);
+    Select(box);
+    ClickAndUse(QStringLiteral("rectangularPatternButton"), [&](QDialog& panel) {
+        panel.findChild<QCheckBox*>(QStringLiteral("leaveOut"))->setChecked(true);
+        auto* copies = panel.findChild<QListWidget*>(QStringLiteral("copies"));
+        ASSERT_EQ(copies->count(), 5); // Three columns and two rows
+        copies->item(3)->setCheckState(Qt::Unchecked);
+        Accept(panel, {{"spacingX", 20}, {"spacingY", 20}, {"countX", 4}});
+        EXPECT_EQ(copies->count(), 7);
+    });
+    ExpectAdded(FeatureType::PatternRectangular, 2);
+    EXPECT_NEAR(Volume(box), 7000.0, 1.0e-6);
+    EXPECT_EQ(session.ListFeatures().back().skippedCopies, std::vector<int>{spark3d::document::PatternCopy(1, 1)});
+}
+
 TEST_F(DesktopFeatureTest, BodiesAreCombinedSplitMovedAndScaled) {
     const auto first = AddBox(10, 10, 10);
     const auto second = AddBox(10, 10, 10, {5, 0, 0});

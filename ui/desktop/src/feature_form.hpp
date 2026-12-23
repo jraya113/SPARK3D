@@ -13,6 +13,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace spark3d::ui::desktop {
@@ -82,6 +83,10 @@ private:
     QComboBox* PlaneInputs(const QString& label, int fallback, bool sketches = false);
     QComboBox* AxisInputs(const char* name, const QString& label, bool workAxes);
     void DirectionInputs(int which, int fallbackCount);
+    /// Which copies a pattern leaves out. `copies` lists the numbers and names of all copies now.
+    void SkipInputs(std::function<std::vector<std::pair<int, QString>>()> copies);
+    /// The same for a pattern whose copies lie in one row.
+    void SkipInputs(const ValueBox* count);
 
     void Extrude();
     void Revolve();

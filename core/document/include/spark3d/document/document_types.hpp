@@ -172,6 +172,8 @@ struct FeatureNode {
     kernel::Vec3 direction{0.0, 0.0, 1.0};
     kernel::Plane3 plane{};
     std::vector<kernel::Vec2> polygon;
+    /// The copies that a pattern leaves out, as PatternCopy counts them.
+    std::vector<int> skippedCopies;
     std::map<std::string, double> parameters;
     /// Formulas for some of `parameters`, by parameter name. The document keeps the values up to date.
     std::map<std::string, std::string> formulas;
@@ -193,6 +195,13 @@ struct FeatureNode {
     std::string componentFile;
     std::shared_ptr<const ComponentPart> component;
 };
+
+/// The number of a copy in FeatureNode::skippedCopies. The original is 0, and most patterns count on
+/// from there. In a rectangular pattern, the row is counted too, so that a longer row leaves out the
+/// same copies as before.
+[[nodiscard]] constexpr int PatternCopy(int column, int row = 0) {
+    return column + 10000 * row;
+}
 
 /// True when the feature takes part in the model as it is now.
 [[nodiscard]] inline bool IsActive(const FeatureNode& f) {

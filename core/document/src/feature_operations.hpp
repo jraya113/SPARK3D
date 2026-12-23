@@ -53,6 +53,7 @@ struct FeatureOutcome {
     /// What the feature did, when it knows that better than a comparison of the bodies would.
     std::vector<ToolStep> steps{};
     /// Copies of the target body, which stays as it is. Their faces and edges have the same order.
+    /// Null for a copy that is left out.
     std::vector<kernel::Shape> copies{};
     /// IDs for the faces and edges of a new body, by index. They follow the ID of the body.
     const std::vector<std::string>* faceIds = nullptr;

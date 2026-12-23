@@ -339,6 +339,9 @@ json ToJson(const FeatureNode& f) {
         j["parameters"][name] = Finite(value);
     }
     j["suppressed"] = f.suppressed;
+    if (!f.skippedCopies.empty()) {
+        j["skippedCopies"] = f.skippedCopies;
+    }
     if (!f.formulas.empty()) {
         j["formulas"] = f.formulas;
     }
@@ -391,6 +394,7 @@ FeatureNode FeatureFrom(const json& j) {
     }
     f.parameters = j.at("parameters").get<std::map<std::string, double>>();
     f.suppressed = j.at("suppressed").get<bool>();
+    f.skippedCopies = j.value("skippedCopies", std::vector<int>());
     f.formulas = j.value("formulas", std::map<std::string, std::string>());
     f.suppressedWith = j.value("suppressedWith", std::string());
     f.rolledBack = j.value("rolledBack", false);

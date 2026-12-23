@@ -1,6 +1,7 @@
 // The inputs of each type of feature. See feature_form.hpp.
 #include "feature_form.hpp"
 #include "spark3d/generators/library.hpp"
+#include "spark3d/generators/threads.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -113,28 +114,60 @@ bool FeatureForm::Build() {
         RepeatInputs();
         DirectionInputs(0, 3);
         DirectionInputs(1, IsNew() ? 2 : 1);
+        SkipInputs([this]() {
+            const auto count = [this](const char* name) {
+                const auto* box = panel_.findChild<ValueBox*>(QString::fromLatin1(name));
+                return static_cast<int>(std::lround(box->value()));
+            };
+            const int columns = count("countX");
+            const int rows = count("countY");
+            std::vector<std::pair<int, QString>> copies;
+            for (int row = 0; row < rows; ++row) {
+                for (int column = row == 0 ? 1 : 0; column < columns; ++column) {
+                    copies.push_back({document::PatternCopy(column, row),
+                                      rows == 1 ? Tr("Copy %1").arg(column)
+                                                : Tr("Place %1 in row %2").arg(column + 1).arg(row + 1)});
+                }
+            }
+            return copies;
+        });
         return true;
-    case Type::PatternCircular:
+    case Type::PatternCircular: {
         RepeatInputs();
         AxisInputs("axis", Tr("Around:"), true);
-        Count(param::kCount, "count", Tr("Count:"), 6);
+        const auto* count = Count(param::kCount, "count", Tr("Count:"), 6);
         Angle(param::kAngleDeg, "angle", Tr("Total angle:"), 360.0);
+        SkipInputs(count);
         return true;
+    }
     case Type::Mirror:
         RepeatInputs();
         PlaneInputs(Tr("Mirror plane:"), 0);
         return true;
-    case Type::PatternSketch:
+    case Type::PatternSketch: {
         RepeatInputs();
-        Profile(Shape::Points)->setToolTip(Tr("The first point stands for the original, and each other one gets a copy"));
+        auto* sketch = Profile(Shape::Points);
+        sketch->setToolTip(Tr("The first point stands for the original, and each other one gets a copy"));
+        SkipInputs([this, sketch]() {
+            const auto chosen = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+            const std::size_t points = chosen && chosen->sketch ? document::LoosePointsOf(*chosen->sketch).size() : 0;
+            std::vector<std::pair<int, QString>> copies;
+            for (int i = 1; i < static_cast<int>(points); ++i) {
+                copies.push_back({document::PatternCopy(i), Tr("Copy %1").arg(i)});
+            }
+            return copies;
+        });
         return true;
-    case Type::PatternPath:
+    }
+    case Type::PatternPath: {
         RepeatInputs();
         Profile(Shape::Open)->setToolTip(Tr("The start of the path stands for the original"));
-        Count(param::kCount, "count", Tr("Count:"), 6);
+        const auto* count = Count(param::kCount, "count", Tr("Count:"), 6);
         Length(param::kSpacing, "spacing", Tr("Spacing (0 spreads them):"), 0.0, 0.0);
         Check(param::kParallel, "parallel", Tr("Keep the direction of the original"));
+        SkipInputs(count);
         return true;
+    }
     case Type::WorkPoint:
         Length(param::kDx, "x", Tr("X:"), 0.0);
         Length(param::kDy, "y", Tr("Y:"), 0.0);
@@ -338,7 +371,63 @@ void FeatureForm::Hole() {
     auto* type = Choice(param::kKind, "type", Tr("Type:"),
                         {Tr("Simple"), Tr("Counterbore"), Tr("Countersink"), Tr("Clearance for a metric screw")}, 0);
     auto* extent = Choice(param::kThroughAll, "extent", Tr("Extent:"), {Tr("To a depth"), Tr("Through all")}, 0);
-    Positive(param::kDiameter, "diameter", Tr("Diameter:"), 6.0);
+    using generators::ThreadSeries;
+    constexpr int kOwnThread = 5;
+    auto* thread = panel_.AddChoice(QStringLiteral("thread"), Tr("Thread:"),
+                                    {Tr("None"), Tr("Metric"), Tr("Metric, fine"), Tr("UNC"), Tr("UNF"), Tr("Own values")});
+    auto* size = panel_.AddChoice(QStringLiteral("threadSize"), Tr("Size:"), {});
+    auto* diameter = Positive(param::kDiameter, "diameter", Tr("Diameter:"), 6.0);
+    auto* pitch = Positive(param::kPitch, "pitch", Tr("Pitch:"), 1.0);
+    auto listed = std::make_shared<int>(0); // Whose sizes are in the list
+    const auto listSizes = [size, listed](int series) {
+        if (*listed == series || series < 1 || series >= kOwnThread) {
+            return;
+        }
+        const double before = size->count() > 0 ? size->currentData().toDouble() : 6.0;
+        size->clear();
+        int nearest = 0;
+        const auto& sizes = generators::ThreadSizes(static_cast<ThreadSeries>(series - 1));
+        for (std::size_t i = 0; i < sizes.size(); ++i) {
+            size->addItem(QString::fromStdString(sizes[i].name), sizes[i].diameter);
+            if (std::abs(sizes[i].diameter - before) < std::abs(sizes[static_cast<std::size_t>(nearest)].diameter - before)) {
+                nearest = static_cast<int>(i);
+            }
+        }
+        size->setCurrentIndex(nearest);
+        *listed = series;
+    };
+    if (Whole(param::kTapped, 0) != 0) {
+        ThreadSeries series{};
+        const double nominal = Value(param::kDiameter, 6.0);
+        if (generators::FindThread(nominal, Value(param::kPitch, 1.0), &series)) {
+            thread->setCurrentIndex(static_cast<int>(series) + 1);
+            listSizes(thread->currentIndex());
+            size->setCurrentIndex(size->findData(nominal));
+        } else {
+            thread->setCurrentIndex(kOwnThread);
+        }
+    }
+    auto* threadDepth = Length(param::kThreadDepth, "threadDepth", Tr("Thread depth (0 is the whole hole):"), 0.0, 0.0);
+    auto* modeled = Check(param::kModeled, "modeled", Tr("Cut the thread into the solid"));
+    auto* left = Check(param::kLeftHanded, "leftHanded", Tr("Left-handed"));
+    OnRead([=](FeatureNode& f) {
+        const int series = type->currentIndex() == static_cast<int>(kernel::HoleType::Clearance) ? 0 : thread->currentIndex();
+        if (series == 0) {
+            for (const char* name : {param::kTapped, param::kPitch, param::kThreadDepth, param::kModeled, param::kLeftHanded}) {
+                f.parameters.erase(name);
+                f.formulas.erase(name);
+            }
+            return;
+        }
+        f.parameters[param::kTapped] = 1.0;
+        if (series != kOwnThread) {
+            const auto& chosen = generators::ThreadSizes(static_cast<ThreadSeries>(series - 1))[static_cast<std::size_t>(size->currentIndex())];
+            f.parameters[param::kDiameter] = chosen.diameter;
+            f.parameters[param::kPitch] = chosen.pitch;
+            f.formulas.erase(param::kDiameter);
+            f.formulas.erase(param::kPitch);
+        }
+    });
     auto* depth = Positive(param::kDepth, "depth", Tr("Depth:"), 12.0);
     auto* tip = Angle(param::kPointAngleDeg, "pointAngle", Tr("Tip angle (0 is flat):"), IsNew() ? 118.0 : 0.0, 0.0, 179.0);
     auto* headDiameter = Positive(param::kHeadDiameter, "headDiameter", Tr("Head diameter:"), 12.0);
@@ -359,6 +448,16 @@ void FeatureForm::Hole() {
         panel_.SetShown(depth, extent->currentIndex() == 0);
         panel_.SetShown(tip, extent->currentIndex() == 0);
         const int kind = type->currentIndex();
+        const bool canThread = kind != static_cast<int>(kernel::HoleType::Clearance);
+        const int series = canThread ? thread->currentIndex() : 0;
+        listSizes(series);
+        panel_.SetShown(thread, canThread);
+        panel_.SetShown(size, series > 0 && series < kOwnThread);
+        panel_.SetShown(diameter, series == 0 || series == kOwnThread);
+        panel_.SetShown(pitch, series == kOwnThread);
+        panel_.SetShown(threadDepth, series > 0);
+        panel_.SetShown(modeled, series > 0);
+        panel_.SetShown(left, series > 0 && modeled->isChecked());
         panel_.SetShown(headDiameter, kind == 1 || kind == 2);
         panel_.SetShown(headDepth, kind == 1);
         panel_.SetShown(headAngle, kind == 2);

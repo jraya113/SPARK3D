@@ -680,6 +680,8 @@ Drills a hole into a flat face, or at every point of a sketch.
 
 It makes simple, counterbored and countersunk holes, and clearance holes for metric screws from M1 to M24. A hole on a face starts at the center of the face. Move it with the two offsets in the panel. To drill several holes at once, draw a sketch with points and set **Place** to **At the points of a sketch**.
 
+For a screw thread, choose a standard under **Thread** and then the size. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The thread is only noted on the hole, unless you check **Cut the thread into the solid**. Cut threads make the model slower, so keep them for parts that you 3D print.
+
 #### Fillet {#filletButton mini.model.fillet model.fillet edit.fillet icon=fillet}
 
 Rounds edges. Select one or more edges, or a face to use all its edges.
@@ -779,6 +781,8 @@ Set **Repeat** to **The whole body**, or to **Chosen features** to repeat only s
 #### Rectangular Pattern {#rectangularPatternButton model.pattern_rect icon=pattern-rect}
 
 Repeats a body or features in rows and columns, along X, Y, Z or an edge.
+
+To leave out single copies, check **Leave out single copies** and clear the ones that you don't need. All patterns have this. The places stay left out when you change the number of copies.
 
 #### Circular Pattern {#circularPatternButton model.pattern_circ icon=pattern-circ}
 
