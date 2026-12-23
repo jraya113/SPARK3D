@@ -3921,6 +3921,12 @@ Puts the dimensions around a view at even distances, the short ones closest to t
 
 Numbers that need more room get it. Use it again after you add tolerances. It works on the selected view, or on all views. Dimensions inside a view stay where they are.
 
+#### Retrieve Model Dimensions {#retrieveDimensionsButton icon=retrieve-dimensions}
+
+Brings the sizes of sketches and features onto the views that can show them.
+
+Double-click one of them to change the part itself.
+
 #### Center Mark {#centerMarkButton icon=center-mark}
 
 Puts a cross on a circle or an arc. It follows the model.
@@ -3964,6 +3970,18 @@ Threads made with the Thread command are named. Threads that are cut into the so
 Writes the length and the angle of a chamfer, such as `4 X 45°`.
 
 Click the slanted edge, then the edge it makes the angle with, and then where the text goes.
+
+#### Bend Note {#bendNoteButton icon=bend-note}
+
+Writes how a line of a flat pattern is bent, such as `UP 90° R2`.
+
+Click the bend line, and then where the text goes.
+
+#### Punch Note {#punchNoteButton icon=punch-note}
+
+Writes the size of a punched shape in a flat pattern, and how many there are.
+
+Click an edge of the shape, and then where the text goes.
 
 #### Surface Texture {#surfaceTextureButton icon=surface-texture}
 

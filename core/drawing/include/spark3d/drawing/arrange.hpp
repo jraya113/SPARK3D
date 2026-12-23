@@ -3,6 +3,8 @@
 #include "spark3d/drawing/sheet_graphics.hpp"
 
 #include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace spark3d::drawing {
@@ -42,6 +44,12 @@ void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, con
 /// Adds the automatic dimensions of these views to the sheet and arranges what is around them. What another view
 /// of the sheet already says is left out. Returns how many it added.
 int DimensionViews(Drawing& drawing, Sheet& sheet, const std::vector<int>& views, const Model& model, const AutoOptions& options);
+
+/// The sizes of the model that a view can show and that its sheet does not have yet, by the IDs of ModelDimension.
+[[nodiscard]] std::vector<const ViewSize*> SizesToRetrieve(const Sheet& sheet, const View& view, const ViewGeometry& geometry);
+/// Adds those that `wanted` names, each to the first of the views that can show it, and arranges what is around
+/// the views. An empty `wanted` takes all. Returns how many it added.
+int RetrieveSizes(Drawing& drawing, Sheet& sheet, const std::vector<int>& views, const Model& model, const std::set<std::string>& wanted, double unit);
 
 /// Whether at least three points lie on one circle, or in one line, within `tolerance`.
 [[nodiscard]] bool AreOnCircle(const std::vector<Vec2>& points, double tolerance);

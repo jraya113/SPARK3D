@@ -26,6 +26,7 @@ Item {
             { label: qsTr("Dimensions"), icon: "drawing-dimension", tools: [
                 { id: "drawingDimensionButton", label: qsTr("Dimension"), icon: "drawing-dimension" },
                 { id: "autoDimensionButton", label: qsTr("Automatic"), icon: "auto-dimension" },
+                { id: "retrieveDimensionsButton", label: qsTr("Retrieve"), icon: "retrieve-dimensions" },
                 { id: "baselineDimensionButton", label: qsTr("Baseline"), icon: "baseline-dimension" },
                 { id: "chainDimensionButton", label: qsTr("Chain"), icon: "chain-dimension" },
                 { id: "ordinateDimensionButton", label: qsTr("Ordinate"), icon: "ordinate-dimension" },
@@ -45,7 +46,9 @@ Item {
                 { id: "drawingTextButton", label: qsTr("Text"), icon: "drawing-text" },
                 { id: "leaderTextButton", label: qsTr("Leader"), icon: "leader-text" },
                 { id: "holeNoteButton", label: qsTr("Hole Note"), icon: "hole-note" },
-                { id: "chamferNoteButton", label: qsTr("Chamfer"), icon: "chamfer-note" }
+                { id: "chamferNoteButton", label: qsTr("Chamfer"), icon: "chamfer-note" },
+                { id: "bendNoteButton", label: qsTr("Bend"), icon: "bend-note" },
+                { id: "punchNoteButton", label: qsTr("Punch"), icon: "punch-note" }
             ] },
             { label: qsTr("Symbols"), icon: "surface-texture", tools: [
                 { id: "surfaceTextureButton", label: qsTr("Surface"), icon: "surface-texture" },

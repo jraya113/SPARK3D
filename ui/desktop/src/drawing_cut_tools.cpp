@@ -34,7 +34,7 @@ bool DrawingCanvas::CutsView(Tool tool) {
 }
 
 bool DrawingCanvas::MeasuresFeature(Tool tool) {
-    return tool == Tool::HoleNote || tool == Tool::ChamferNote;
+    return tool == Tool::HoleNote || tool == Tool::ChamferNote || tool == Tool::BendNote || tool == Tool::PunchNote;
 }
 
 QString DrawingCanvas::WhyNotCut(Tool tool, const View& view) const {
@@ -230,7 +230,11 @@ std::optional<Anchor> DrawingCanvas::FeatureAt(const View& view, const Vec2& at)
     const drawing::SourceEdge* best = nullptr;
     double closest = Reach() / view.scale;
     for (const auto& edge : geometry->edges) {
-        const bool fits = tool_ == Tool::ChamferNote ? edge.kind == Kind::Line : edge.kind == Kind::Circle || edge.kind == Kind::SideCircle;
+        const Anchor whole{edge.body, edge.edge, drawing::AnchorKind::Whole, {}};
+        const bool fits = tool_ == Tool::ChamferNote ? edge.kind == Kind::Line
+                          : tool_ == Tool::BendNote  ? drawing::BendNoteText(*geometry, whole, 1.0, info_.standard).has_value()
+                          : tool_ == Tool::PunchNote ? drawing::PunchNoteText(*geometry, whole, 1.0, info_.standard).has_value()
+                                                     : edge.kind == Kind::Circle || edge.kind == Kind::SideCircle;
         if (!fits || (!edge.visible && !(edge.hidden && view.hiddenLines)) || drawing::IsLeftOut(view, place)) {
             continue;
         }
@@ -257,14 +261,21 @@ std::optional<drawing::Note> DrawingCanvas::BuildFeatureNote(const Vec2& at) con
     note.view = toolView_;
     note.at = at;
     note.text = drawing::kMeasuredText;
-    note.kind = tool_ == Tool::ChamferNote ? drawing::NoteKind::Chamfer : drawing::NoteKind::Hole;
+    note.kind = tool_ == Tool::ChamferNote ? drawing::NoteKind::Chamfer
+                : tool_ == Tool::BendNote  ? drawing::NoteKind::Bend
+                : tool_ == Tool::PunchNote ? drawing::NoteKind::Punch
+                                           : drawing::NoteKind::Hole;
     note.anchors = picked_;
     return note;
 }
 
 void DrawingCanvas::ClickFeature(const Vec2& at) {
     if (const auto note = BuildFeatureNote(at)) {
-        Edit(tool_ == Tool::ChamferNote ? tr("Chamfer Note") : tr("Hole Note"), [&](Drawing& drawing, Sheet& sheet) { drawing::AddNote(drawing, sheet, *note); });
+        const QString step = tool_ == Tool::ChamferNote ? tr("Chamfer Note")
+                             : tool_ == Tool::BendNote  ? tr("Bend Note")
+                             : tool_ == Tool::PunchNote ? tr("Punch Note")
+                                                        : tr("Hole Note");
+        Edit(step, [&](Drawing& drawing, Sheet& sheet) { drawing::AddNote(drawing, sheet, *note); });
         ResetTool(); // Usually more than one is wanted.
         Prompt();
         return;
@@ -276,7 +287,10 @@ void DrawingCanvas::ClickFeature(const Vec2& at) {
     }
     const auto anchor = view ? FeatureAt(*view, at) : std::nullopt;
     if (!anchor) {
-        emit Message(tool_ == Tool::ChamferNote ? tr("There is no straight edge here.") : tr("There is no circle here."));
+        emit Message(tool_ == Tool::ChamferNote ? tr("There is no straight edge here.")
+                     : tool_ == Tool::BendNote  ? tr("There is no bend line here. Flat patterns have them.")
+                     : tool_ == Tool::PunchNote ? tr("No punch made an edge here. Flat patterns show what was punched.")
+                                                : tr("There is no circle here."));
         return;
     }
     const auto geometry = GeometryOf(*view);

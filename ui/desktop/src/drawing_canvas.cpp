@@ -412,6 +412,12 @@ void DrawingCanvas::Prompt() {
     case Tool::HoleNote:
         text = picked_.empty() ? tr("Click the circle of a hole or a thread.") : tr("Click where the note goes.");
         break;
+    case Tool::BendNote:
+        text = picked_.empty() ? tr("Click a bend line of a flat pattern.") : tr("Click where the note goes.");
+        break;
+    case Tool::PunchNote:
+        text = picked_.empty() ? tr("Click an edge that a punch made, in a flat pattern.") : tr("Click where the note goes.");
+        break;
     case Tool::ChamferNote:
         text = picked_.empty()       ? tr("Click the slanted edge of the chamfer.")
                : picked_.size() == 1 ? tr("Click the edge to measure along.")

@@ -696,6 +696,15 @@ void DesktopWorkspace::OnEditDimension(int constraintId) {
     }
 }
 
+std::string DesktopWorkspace::ResizeSketch(document::FeatureNode& sketch, int constraint, double value, const std::string& formula) {
+    sketch::SketchEditor editor(*sketch.sketch);
+    if (const std::string error = editor.SetDimension(constraint, value, formula); !error.empty()) {
+        return error;
+    }
+    sketch.sketch = std::make_shared<const document::SketchData>(editor.Data());
+    return {};
+}
+
 void DesktopWorkspace::OnSketchPolygon() {
     ParameterDialog dlg(tr("Polygon"), this);
     const auto* sides = dlg.AddCount(QStringLiteral("sides"), tr("Number of sides:"), sketchCanvas_->Polygon().sides, 3, 120);

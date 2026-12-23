@@ -51,6 +51,17 @@ DimensionKind KindBetween(const Vec2& a, const Vec2& b, const Vec2& text) {
 } // namespace
 
 std::optional<AnchorPlace> Locate(const ViewGeometry& geometry, const Anchor& anchor) {
+    if (anchor.body == kSizeBody) {
+        const auto size = std::find_if(geometry.sizes.begin(), geometry.sizes.end(), [&](const ViewSize& each) { return each.id == anchor.edge; });
+        if (size == geometry.sizes.end() || size->isCircle != (anchor.kind == AnchorKind::Whole)) {
+            return std::nullopt;
+        }
+        const auto& [from, to] = size->places[anchor.kind == AnchorKind::End ? 1 : 0];
+        if (size->isCircle) {
+            return AnchorPlace{AnchorPlace::Kind::Circle, from, from, size->radius, size->start, size->sweep};
+        }
+        return AnchorPlace{Distance(from, to) < kSame ? AnchorPlace::Kind::Point : AnchorPlace::Kind::Line, from, to, 0.0};
+    }
     const SourceEdge* edge = geometry.Find(anchor.body, anchor.edge);
     if (!edge) {
         return std::nullopt;
@@ -375,6 +386,25 @@ std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dim
         return std::abs(Cross(Unit(Sub(line.to, line.from)), way));
     }
     return Length(way);
+}
+
+Dimension DimensionFor(const View& view, const ViewSize& size) {
+    constexpr double kAway = 12.0; // mm on the sheet
+    Dimension out = size.text;
+    out.view = view.id;
+    if (size.isCircle) {
+        out.anchors = {{kSizeBody, size.id, AnchorKind::Whole, size.places[0].first}};
+    } else {
+        out.anchors = {{kSizeBody, size.id, AnchorKind::Start, Middle(size.places[0].first, size.places[0].second)},
+                       {kSizeBody, size.id, AnchorKind::End, Middle(size.places[1].first, size.places[1].second)}};
+    }
+    const Vec2 way = Length(size.away) > kSame ? Unit(size.away) : Vec2{0.0, 1.0};
+    out.textAt = Add(size.middle, Mul(way, size.radius + kAway / view.scale));
+    return out;
+}
+
+std::string ModelSizeOf(const Dimension& dimension) {
+    return !dimension.anchors.empty() && dimension.anchors.front().body == kSizeBody ? dimension.anchors.front().edge : std::string();
 }
 
 void RememberPlaces(const ViewGeometry& geometry, std::vector<Anchor>& anchors) {

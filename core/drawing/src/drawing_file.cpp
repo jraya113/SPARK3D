@@ -118,6 +118,8 @@ constexpr std::array kTableKinds{NamedValue<TableKind>{TableKind::Parts, "parts"
                                  NamedValue<TableKind>{TableKind::HarnessPins, "harnessPins"},
                                  NamedValue<TableKind>{TableKind::Bends, "bends"},
                                  NamedValue<TableKind>{TableKind::Custom, "custom"}};
+constexpr std::array kNoteKinds{NamedValue<NoteKind>{NoteKind::Hole, "hole"}, NamedValue<NoteKind>{NoteKind::Chamfer, "chamfer"},
+                                NamedValue<NoteKind>{NoteKind::Bend, "bend"}, NamedValue<NoteKind>{NoteKind::Punch, "punch"}};
 
 template <typename Table, typename Enum>
 const char* NameOf(const Table& table, Enum value) {
@@ -405,7 +407,7 @@ json ToJson(const Note& n) {
         j["tip"] = ToJson(*n.tip);
     }
     if (n.kind != NoteKind::Text) {
-        j["kind"] = n.kind == NoteKind::Hole ? "hole" : "chamfer";
+        j["kind"] = NameOf(kNoteKinds, n.kind);
         j["anchors"] = ToJson(n.anchors);
     }
     return j;
@@ -422,7 +424,7 @@ Note NoteFrom(const json& j) {
         n.tip = Vec2From(*tip);
     }
     if (const auto kind = j.find("kind"); kind != j.end()) {
-        n.kind = *kind == "hole" ? NoteKind::Hole : NoteKind::Chamfer;
+        n.kind = ValueOf(kNoteKinds, *kind);
         n.anchors = AnchorsFrom(j.at("anchors"));
     }
     return n;

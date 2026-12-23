@@ -1169,6 +1169,22 @@ private:
     [[nodiscard]] drawing::Poser PoserFor(int source) const;
     void OnOverlayView(int id);
     void OnAutoCenters();
+    /// Puts the sizes that the part was made with on the sheet.
+    void OnRetrieveDimensions();
+    /// Lets `use` work on the document that a view shows. Says why when it is not open.
+    [[nodiscard]] QString WithDrawnDocument(int source, const std::function<void()>& use);
+    struct SizeInPart {
+        double value = 0.0;
+        QString formula;
+        QString feature;
+        QString problem; // Why it cannot be changed here
+    };
+    /// A size of the document in the session, by the ID of drawing::ModelDimension.
+    [[nodiscard]] SizeInPart SizeOfPart(const std::string& id) const;
+    /// Changes the part that the view shows. False when it stays as it was.
+    bool ChangeSizeOfPart(int source, const std::string& id, double value, const QString& formula);
+    /// Gives a dimension of this sketch another value. Returns why that is not possible, or an empty text.
+    [[nodiscard]] static std::string ResizeSketch(document::FeatureNode& sketch, int constraint, double value, const std::string& formula);
     void OnFreeView(int id, bool isFree);
     void OnBaseView();
     void OnEditDrawingItem(int id);

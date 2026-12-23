@@ -60,6 +60,8 @@ public:
         Crop,
         HoleNote,
         ChamferNote,
+        BendNote,
+        PunchNote,
         Overlay
     };
 

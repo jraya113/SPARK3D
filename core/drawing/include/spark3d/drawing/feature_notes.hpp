@@ -8,7 +8,7 @@
 
 namespace spark3d::drawing {
 
-/// What a note about a hole or a chamfer says at its place in the text of the note.
+/// What a note about a hole, a chamfer, a bend or a punch says at its place in the text of the note.
 inline constexpr const char* kMeasuredText = "<NOTE>";
 
 /// The name of the thread on a round face of this diameter, such as "M8x1.25" or "1/4-20 UNC". A hole
@@ -26,6 +26,13 @@ inline constexpr const char* kMeasuredText = "<NOTE>";
 /// Nothing when they are not two straight edges at an angle.
 [[nodiscard]] std::optional<std::string> ChamferNoteText(const ViewGeometry& geometry, const Anchor& slanted, const Anchor& other, double unit,
                                                          DimensionStandard standard);
+
+/// How the sheet is bent, such as "UP 90° R2".
+[[nodiscard]] std::string BendText(const FlatBend& bend, double unit, DimensionStandard standard);
+/// The same for the bend whose line this is. Nothing for another edge.
+[[nodiscard]] std::optional<std::string> BendNoteText(const ViewGeometry& geometry, const Anchor& line, double unit, DimensionStandard standard);
+/// The size of the punch that made this edge of a flat pattern, and how often it was used, such as "3X Ø10".
+[[nodiscard]] std::optional<std::string> PunchNoteText(const ViewGeometry& geometry, const Anchor& edge, double unit, DimensionStandard standard);
 
 /// What the note says now. Nothing when its edge is gone.
 [[nodiscard]] std::optional<std::string> TextOf(const Note& note, const ViewGeometry& geometry, double unit, DimensionStandard standard);

@@ -371,4 +371,60 @@ std::string ItemOf(const std::vector<Part>& parts, std::size_t index) {
     return parts[index].item.empty() ? std::to_string(index + 1) : parts[index].item;
 }
 
+std::vector<const ViewSize*> SizesToRetrieve(const Sheet& sheet, const View& view, const ViewGeometry& geometry) {
+    std::set<std::string> have;
+    for (const auto& dimension : sheet.dimensions) {
+        const View* other = FindView(sheet, dimension.view);
+        if (other && SourceOf(sheet, *other) == SourceOf(sheet, view)) {
+            have.insert(ModelSizeOf(dimension));
+        }
+    }
+    std::vector<const ViewSize*> out;
+    for (const auto& size : geometry.sizes) {
+        if (!have.contains(size.id)) {
+            out.push_back(&size);
+        }
+    }
+    return out;
+}
+
+int RetrieveSizes(Drawing& drawing, Sheet& sheet, const std::vector<int>& views, const Model& model, const std::set<std::string>& wanted, double unit) {
+    int added = 0;
+    for (const int id : views) {
+        const View* view = FindView(std::as_const(sheet), id);
+        if (!view || view->pictorial) {
+            continue;
+        }
+        const auto geometry = model.Geometry(sheet, *view);
+        int here = 0;
+        for (const auto* size : SizesToRetrieve(sheet, *view, *geometry)) {
+            if (!wanted.empty() && !wanted.contains(size->id)) {
+                continue;
+            }
+            auto dimension = DimensionFor(*view, *size);
+            // Beside the view, on the side that is closest.
+            constexpr double kBeside = 12.0; // mm on the sheet
+            const double away = kBeside / view->scale;
+            if (dimension.kind == DimensionKind::Horizontal) {
+                dimension.textAt.v = 2.0 * size->middle.v > geometry->low.v + geometry->high.v + 1.0e-6 ? geometry->high.v + away : geometry->low.v - away;
+            } else if (dimension.kind == DimensionKind::Vertical) {
+                dimension.textAt.u = 2.0 * size->middle.u > geometry->low.u + geometry->high.u + 1.0e-6 ? geometry->high.u + away : geometry->low.u - away;
+            }
+            dimension.id = drawing.nextId++;
+            dimension.unit = 1.0; // The document and the drawing give this and the standard again.
+            dimension.standard = DimensionStandard::Asme;
+            if (dimension.kind != DimensionKind::Angle) {
+                dimension.decimals = unit > 1.0 ? 3 : 2;
+            }
+            sheet.dimensions.push_back(std::move(dimension));
+            ++here;
+        }
+        if (here > 0) {
+            ArrangeDimensions(sheet.dimensions, *view, *geometry, false, drawing.standard, unit);
+        }
+        added += here;
+    }
+    return added;
+}
+
 } // namespace spark3d::drawing

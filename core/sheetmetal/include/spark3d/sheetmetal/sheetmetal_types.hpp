@@ -43,11 +43,39 @@ struct FlatBend {
     std::vector<std::pair<kernel::Vec2, kernel::Vec2>> lines;
 };
 
+/// The shape of a punch. Stored in documents.
+enum class PunchKind {
+    Round,
+    Rectangle,
+    Slot,   // With round ends
+    Dimple, // Raises the sheet and leaves it whole
+    Outline, // Any closed outline
+};
+
+/// Where one punch was used, to find it again in the flat pattern.
+struct PunchMark {
+    std::string id;
+    PunchKind kind = PunchKind::Round;
+    double lengthMm = 0.0;
+    double widthMm = 0.0;
+    double heightMm = 0.0;
+    bool up = true;       // A dimple rises towards the side of `normal`
+    kernel::Vec3 normal{}; // Of the face that was punched
+    std::vector<kernel::Vec3> places;
+    double reachMm = 0.0; // From a place to the farthest point of the shape
+};
+
+struct FlatPunch {
+    PunchMark punch; // With `up` as the viewer of the flat sheet sees it
+    std::vector<kernel::Vec2> places;
+};
+
 /// The unfolded sheet in millimetres, with its lower left corner at the origin.
 struct FlatPattern {
     std::vector<kernel::ProfileCurve> outline; // The edges of the sheet, holes included
     std::vector<kernel::ProfileCurve> forms;   // Where a punched shape such as a dimple begins
     std::vector<FlatBend> bends;
+    std::vector<FlatPunch> punches;
     double lengthMm = 0.0; // Along X
     double widthMm = 0.0;  // Along Y
     /// Where the flat sheet lies in the model when the face that the unfolding begins with stays in place.
@@ -70,6 +98,7 @@ struct UnfoldOptions {
     double kFactor = 0.44;
     int stationaryFace = -1; // The flat face that stays in place. -1 takes the largest one
     std::vector<FormingMark> marks;
+    std::vector<PunchMark> punches;
 };
 
 /// A part taken apart into flat pieces and bends, with the place of each in the flat sheet.
@@ -257,15 +286,6 @@ using OpenBendsPtr = std::shared_ptr<const OpenBends>;
 struct UnfoldEdit {
     SheetEdit sheet;
     OpenBendsPtr bends;
-};
-
-/// The shape of a punch. Stored in documents.
-enum class PunchKind {
-    Round,
-    Rectangle,
-    Slot,   // With round ends
-    Dimple, // Raises the sheet and leaves it whole
-    Outline, // Any closed outline
 };
 
 struct PunchSpec {
