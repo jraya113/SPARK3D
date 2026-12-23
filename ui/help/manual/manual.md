@@ -2671,9 +2671,9 @@ This tab shows a sheet of paper in place of the 3D view. The views on it are mad
 
 ![A sheet with three views and an isometric view of the plate, and a title block in the lower right corner.](images/drawing-sheet.png)
 
-To make a drawing:
+The first click on the **Drawing** tab asks for the paper, as [New Drawing](#newDrawingAction) does. Then make the drawing:
 
-1. Click **Base View**, choose the side of the model and click **OK**.
+1. Click **Base View**. Drag the view to its place, and click beside it for each other view you want. Then click **OK**.
 2. Add more views with **Projected View**, **Section** or **Detail**.
 3. Add sizes with **Dimension**, and notes with **Text**.
 4. Double-click the title block to fill it in.
@@ -2694,9 +2694,15 @@ On the tablet, tap **Drawing** in the menu. See [Make a drawing](#tablet-drawing
 
 #### Base View {#baseViewsButton icon=base-views}
 
-Puts a view of the model on the sheet, seen from the side you choose.
+Puts one view of the model on the sheet. While the panel is open:
 
-On an empty sheet, it also adds the top, side and isometric views. Clear that box for a single view. **Automatic** takes the largest usual scale that fits. You can also type a scale, such as `1:4`.
+- Drag the view to where it belongs.
+- Turn it with the small cube beside it: the four arrows show the next side, the round arrows turn it on the paper, and a click on the cube changes to the isometric view and back. **Orientation** in the panel does the same.
+- Move the mouse beside the view to see what the model looks like from there, and click to add that view. To the left, right, top and bottom are straight views, and in the corners isometric ones. Drag them to adjust their distance. **Backspace** takes the last one back.
+
+**OK**, **Enter** or the right mouse button puts all of them on the sheet, and **Esc** none. To change them later, double-click the base view: the same panel opens. A double click on one of the others changes only that one.
+
+**Automatic** takes the largest usual scale that leaves room for other views. You can also type a scale, such as `1:4`.
 
 **Shaded** colors the faces. Bodies are gray, or have the colors of [Part Colors](#partColorsButton) while that is on. **Dimensions** adds the sizes as [Automatic Dimensions](#autoDimensionButton) does. A shaded view keeps its colors in a PDF file, but a DXF file only gets the lines.
 
@@ -2970,7 +2976,7 @@ Right-click a tab to delete its sheet.
 
 #### Sheet Setup {#sheetSetupButton icon=sheet-setup}
 
-Sets the paper size, the projection, the standard for dimensions and the texts of the title block.
+Sets the paper size, landscape or portrait, the projection, the standard for dimensions and the texts of the title block.
 
 **Dimensions** follow ASME Y14.5-2018 in new drawings:
 
@@ -3398,9 +3404,16 @@ Choose **Metric (millimeters)** or **Inch** in the window that opens. Parts keep
 
 #### New Drawing {#newDrawingAction menu.newDrawing icon=new-drawing}
 
-Opens the **Drawing** tab with a sheet for the current model.
+Opens the **Drawing** tab with an empty sheet for the current model. A window asks for the paper first:
 
-The dimensions use the unit of the model, metric or inch, and change with it. Without a model, a window asks for the unit. An inch document starts with an ANSI B sheet, and a metric one with A3.
+1. Choose metric or inch paper, then a size: A4 to A0, or ANSI A to E.
+2. Choose **Landscape** or **Portrait**.
+3. Choose the standard, which decides about the projection and the style of the dimensions.
+4. Click **Create**.
+
+The size that you chose last is selected the next time. If you have a start template, it comes first as **My template**. [Sheet Setup](#sheetSetupButton) changes all of this later.
+
+The dimensions use the unit of the model, whatever the paper is, and change with it. Without a model, the choice of metric or inch is also the unit of the document.
 
 #### New Presentation {#newPresentationAction menu.newPresentation icon=new-presentation}
 
@@ -3538,9 +3551,10 @@ On a Windows tablet or a laptop, tap **Desktop** to use them.
 
 ### Make a drawing {#tablet-drawing}
 
-1. Tap **Drawing**, then **Base View**, and choose the side of the model.
-2. Choose a tool at the left and tap the sheet. A message says what to tap next.
-3. Tap **PDF** or **DXF** at the right to export, or **Done** to go back to the model.
+1. Tap **Drawing**, and choose the paper the first time.
+2. Tap **Base View**. Drag the view to its place, and tap beside it for each other view you want. Then tap **OK**.
+3. Choose a tool at the left and tap the sheet. A message says what to tap next.
+4. Tap **PDF** or **DXF** at the right to export, or **Done** to go back to the model.
 
 Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it.
 

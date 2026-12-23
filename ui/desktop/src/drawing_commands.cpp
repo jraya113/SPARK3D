@@ -1107,15 +1107,23 @@ void DesktopWorkspace::OnSheetSetup() {
     ParameterDialog panel(tr("Sheet Setup"), this);
     auto* name = panel.AddText(QStringLiteral("sheetName"), tr("Sheet name:"), QString::fromStdString(sheet.name));
     QStringList sizes;
+    std::vector<drawing::SheetSize> papers;
     int current = -1;
     for (const auto& size : drawing::kSheetSizes) {
-        if (std::abs(size.width - sheet.width) < 0.01 && std::abs(size.height - sheet.height) < 0.01) {
-            current = static_cast<int>(sizes.size());
+        const auto isPaper = [&](double width, double height) { return std::abs(size.width - width) < 0.01 && std::abs(size.height - height) < 0.01; };
+        if (size.width < size.height) {
+            continue; // Portrait is a choice of its own.
         }
+        if (isPaper(sheet.width, sheet.height) || isPaper(sheet.height, sheet.width)) {
+            current = static_cast<int>(papers.size());
+        }
+        papers.push_back(size);
         sizes << QString::fromLatin1(size.name);
     }
     auto* size = panel.AddChoice(QStringLiteral("sheetSize"), tr("Paper:"), sizes);
     size->setCurrentIndex(current);
+    auto* way = panel.AddChoice(QStringLiteral("paperOrientation"), tr("Orientation:"), {tr("Landscape"), tr("Portrait")});
+    way->setCurrentIndex(sheet.height > sheet.width ? 1 : 0);
     auto* projection = panel.AddChoice(QStringLiteral("projection"), tr("Projection:"),
                                        {tr("Third angle (ASME)"), tr("First angle (ISO)")});
     projection->setCurrentIndex(static_cast<int>(old.projection));
@@ -1152,8 +1160,9 @@ void DesktopWorkspace::OnSheetSetup() {
         drawing::SetProjection(drawing, static_cast<drawing::Projection>(projection->currentIndex()), Centers(model));
         drawing.standard = static_cast<drawing::DimensionStandard>(standard->currentIndex());
         if (size->currentIndex() >= 0) {
-            const auto& paper = drawing::kSheetSizes[static_cast<std::size_t>(size->currentIndex())];
-            drawing::ResizeSheet(shown, paper.width, paper.height);
+            const auto& paper = papers[static_cast<std::size_t>(size->currentIndex())];
+            const bool isUpright = way->currentIndex() == 1;
+            drawing::ResizeSheet(shown, isUpright ? paper.height : paper.width, isUpright ? paper.width : paper.height);
         }
         drawing.titleBlock = {title->text().trimmed().toStdString(), number->text().trimmed().toStdString(),
                               author->text().trimmed().toStdString(), revision->text().trimmed().toStdString(),

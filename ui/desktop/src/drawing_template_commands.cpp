@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
+#include "new_drawing_dialog.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "settings.hpp"
@@ -59,12 +60,42 @@ void RememberStart(const Drawing* start) {
 
 } // namespace
 
-Drawing DesktopWorkspace::FreshDrawing() const {
+bool DesktopWorkspace::IsDrawingUntouched() const {
+    return !drawingStarted_ && !drawing_.CanUndo() && drawing::Serialize(drawing_.Get()) == drawing::Serialize(FreshDrawing());
+}
+
+bool DesktopWorkspace::StartDrawing() {
+    const bool isEmpty = session_.ListFeatures().empty(); // Otherwise the drawing has the unit of the model.
+    NewDrawingDialog dialog(drawing::NewDrawing(), StartTemplate(), isEmpty ? UnitOfNewDocuments() : Unit(), isEmpty, byTouch_, this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return false;
+    }
+    if (isEmpty) {
+        RememberUnit(dialog.Unit());
+        UseUnitOfNewDocuments();
+    }
+    drawing_.Reset(dialog.Chosen());
+    drawingStarted_ = true;
+    if (drawingCanvas_) {
+        drawingCanvas_->ShowSheet(0);
+    }
+    emit DocumentMutated();
+    return true;
+}
+
+std::optional<Drawing> DesktopWorkspace::StartTemplate() const {
     const QString text = Settings().value(kStartTemplate).toString();
     if (!text.isEmpty()) {
         if (auto start = drawing::Parse(text.toStdString())) {
             return std::move(start.value);
         }
+    }
+    return std::nullopt;
+}
+
+Drawing DesktopWorkspace::FreshDrawing() const {
+    if (auto start = StartTemplate()) {
+        return *std::move(start);
     }
     auto drawing = drawing::NewDrawing();
     if (Unit() == document::LengthUnit::Inch) {

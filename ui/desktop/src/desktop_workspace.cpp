@@ -134,6 +134,17 @@ void DesktopWorkspace::BuildRibbon() {
     BuildPdmTab();
 #endif
     ribbon_->setCurrentIndex(0);
+    // Opening the Drawing tab for the first time starts a drawing. This comes before the tab changes.
+    connect(ribbon_, &QTabWidget::tabBarClicked, this, [this](int index) {
+        if (index != drawingTabIndex_ || ribbon_->currentIndex() == index || !IsDrawingUntouched()) {
+            return;
+        }
+        QTimer::singleShot(0, this, [this, before = ribbon_->currentIndex()]() {
+            if (drawingShown_ && !StartDrawing()) {
+                ribbon_->setCurrentIndex(before);
+            }
+        });
+    });
     connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) {
         ChoosePlane(false);
         // The page that was open goes first, so that two of them never fight over the 3D view.

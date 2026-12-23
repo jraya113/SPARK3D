@@ -142,6 +142,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     UseUnitOfNewDocuments();
     SetSheet({});
     drawing_.Reset(FreshDrawing());
+    drawingStarted_ = false;
     static_cast<void>(LoadSimulation({}));
     ResetRender({});
     device_.reset();
@@ -384,6 +385,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(FreshDrawing())
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
+    drawingStarted_ = !sheets.isEmpty();
     const std::string simulationError = LoadSimulation(property(kSimulation).toStdString());
     ResetRender(FromText(property(kRender).toStdString(), place).value_or(RenderSettings{}));
     std::string deviceError;

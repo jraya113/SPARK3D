@@ -456,15 +456,9 @@ void DesktopWorkspace::OnNewDrawing() {
     if (!OnFinishSketch()) {
         return;
     }
-    if (session_.ListFeatures().empty()) { // Otherwise the drawing follows the model.
-        if (!AskForUnit(tr("New Drawing"))) {
-            return;
-        }
-        UseUnitOfNewDocuments();
-        if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty()) {
-            drawing_.Reset(FreshDrawing());
-        }
-        emit DocumentMutated();
+    // A drawing that was started already is shown as it is.
+    if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty() && !StartDrawing()) {
+        return;
     }
     OpenDrawing();
 }

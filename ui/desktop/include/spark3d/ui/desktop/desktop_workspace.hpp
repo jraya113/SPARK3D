@@ -635,6 +635,8 @@ private:
     void OnDocumentUnits();
     /// Gives an empty document the unit that new ones start with.
     void UseUnitOfNewDocuments();
+    [[nodiscard]] document::LengthUnit UnitOfNewDocuments() const;
+    void RememberUnit(document::LengthUnit unit);
     /// Asks for metric or inch, and starts new documents with it from now on. False when canceled.
     bool AskForUnit(const QString& title);
     void ShowUnit();
@@ -860,6 +862,12 @@ private:
     void OnTitleBlock();
     /// The sheet of a new document: the standard one, or from the template that the user chose for it.
     [[nodiscard]] drawing::Drawing FreshDrawing() const;
+    /// The template that the user starts new drawings with, or nothing.
+    [[nodiscard]] std::optional<drawing::Drawing> StartTemplate() const;
+    /// Nothing was asked about the drawing yet, and nothing is on it.
+    [[nodiscard]] bool IsDrawingUntouched() const;
+    /// Asks for the paper and makes the drawing new. False when the user cancels.
+    bool StartDrawing();
     void PlaceDrawingCanvas();
 
     /// True when a finished sketch can be used.
@@ -988,6 +996,7 @@ private:
     std::vector<QToolButton*> drawingButtons_;
     int drawingTabIndex_ = -1;
     bool drawingShown_ = false;
+    bool drawingStarted_ = false; // The user has chosen the paper
 
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;

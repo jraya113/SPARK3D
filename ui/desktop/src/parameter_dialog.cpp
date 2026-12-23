@@ -609,7 +609,10 @@ void ParameterDialog::PlaceInHost() {
         width_ = std::max(width_, scroll_->widget()->minimumSizeHint().width() + scroll_->verticalScrollBar()->sizeHint().width() + 2);
         setFixedWidth(width_);
     }
-    // Long labels wrap, so the height follows from the width.
+    // Long labels wrap, so the height follows from the width, and from the font that the style gives them.
+    for (auto* child : scroll_->widget()->findChildren<QWidget*>()) {
+        child->ensurePolished();
+    }
     const auto heightOf = [](QLayout* column, int width) {
         column->activate();
         const int wrapped = column->totalHeightForWidth(width);

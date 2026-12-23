@@ -88,6 +88,25 @@ protected:
         WithPanel([&]() { emit Canvas().EditRequested(id); }, [&](QDialog& panel) { Accept(panel, values); });
     }
 
+    /// Beside the base view that a panel is placing.
+    void ClickBeside(double u, double v) {
+        if (Canvas().width() < 600) {
+            Canvas().resize(1200, 850); // Nothing has laid it out yet, and the cube would cover half of a small sheet.
+        }
+        const Vec2 base = Canvas().CurrentPlacing()->base;
+        ClickAt({base.u + u, base.v + v});
+    }
+    /// The front, and what is above it, beside it and in the corner.
+    void AddFourViews(const std::map<QString, double>& values = {}) {
+        ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+            ClickBeside(0, 90);
+            ClickBeside(150, 0);
+            ClickBeside(140, 90);
+            Accept(panel, values);
+        });
+        EXPECT_GE(TheSheet().views.size(), 4U) << refusal;
+    }
+
     /// One view from above at 1:1.
     int AddTopView() {
         ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 4}, {"scale", 6}});
