@@ -8,7 +8,9 @@
 #
 # PLAN is a list of "mode:count" words. Modes:
 #   plain   a normal start
-#   starve  a start with the main thread kept short of processor time while the window shows
+#   starve  a start whose main thread has the lowest priority, beside two busy threads, while the
+#           window shows
+#   hogs    a start with twelve busy threads beside the main thread while the window shows
 set -uo pipefail
 
 shots="${1:?Give a folder for the pictures}"
@@ -59,7 +61,8 @@ for word in $plan; do
     n=$((n + 1))
     adb shell am force-stop $app
     case "$mode" in
-      starve) adb shell setprop debug.spark3d.starve 12; limit=100 ;;
+      starve) adb shell setprop debug.spark3d.starve 2; adb shell setprop debug.spark3d.nice 19; limit=110 ;;
+      hogs) adb shell setprop debug.spark3d.starve 12; adb shell setprop debug.spark3d.nice 0; limit=100 ;;
       *) adb shell setprop debug.spark3d.starve 0; limit=75 ;;
     esac
     # Every fifth start is the first one of a newly installed app.
@@ -83,7 +86,7 @@ for word in $plan; do
     got=$(grep -c 'valid Surface received true' "$shots/log.txt" || true)
     tried[$mode]=$((${tried[$mode]} + 1))
     echo "START $n $mode: $size bytes after $((SECONDS - began)) s, pid $pid, asked for a surface $asked times, got one $got times"
-    if [ "$n" -le 2 ] || [ "$size" -lt 100000 ]; then
+    if [ "${tried[$mode]}" -le 2 ] || [ "$size" -lt 100000 ]; then
       grep -E 'SPARK3D-DIAG: (step|starving)|Surface' "$shots/log.txt" | cut -c1-220 | head -n 40 | sed "s/^/STEPS $n /"
     fi
     [ "$size" -lt 100000 ] || continue

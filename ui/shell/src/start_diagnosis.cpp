@@ -17,6 +17,7 @@
 #include <dlfcn.h>
 #include <pthread.h>
 #include <signal.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sys/system_properties.h>
 #include <sys/uio.h>
@@ -322,12 +323,18 @@ void StarveMainThread() {
     if (hogs <= 0) {
         return;
     }
+    char niceValue[PROP_VALUE_MAX] = {0};
+    __system_property_get("debug.spark3d.nice", niceValue);
+    const int mainNice = std::atoi(niceValue);
     starving.store(true);
     for (int i = 0; i < hogs; ++i) {
         std::thread(Hog).detach();
     }
+    if (mainNice > 0 && setpriority(PRIO_PROCESS, static_cast<id_t>(guiTid.load()), mainNice) != 0) {
+        Log("the main thread did not get the priority %d, errno %d", mainNice, errno);
+    }
     Step("starving the main thread");
-    // Stops once the main thread has used 1.5 s of processor time, has slept for 300 ms on end
+    // Stops once the main thread has used 2.5 s of processor time, has slept for 300 ms on end
     // (it waits for something), or 40 s have gone by.
     std::thread([]() {
         char state = '?';
@@ -348,12 +355,15 @@ void StarveMainThread() {
                 why = "the main thread sleeps";
                 break;
             }
-            if (cpuMs - cpuAtStart > 1500) {
-                why = "the main thread used 1.5 s";
+            if (cpuMs - cpuAtStart > 2500) {
+                why = "the main thread used 2.5 s";
                 break;
             }
         }
         starving.store(false);
+        if (setpriority(PRIO_PROCESS, static_cast<id_t>(guiTid.load()), 0) != 0) {
+            Log("the main thread did not get its priority back, errno %d", errno);
+        }
         Log("starving ended: %s, at %lld ms, main thread used %lld ms since it began", why, SinceStartMs(),
             cpuMs - cpuAtStart);
     }).detach();

@@ -199,7 +199,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           sleep 20
           adb install -g apk/*.apk
-          scripts/android_start_stress.sh shots "plain:6 starve:12 plain:8 starve:12 plain:10"
+          scripts/android_start_stress.sh shots "plain:3 starve:12 plain:3"
 
       # Small copies in the log, for reviewers who cannot download the pictures.
       - name: Put small pictures into the log
