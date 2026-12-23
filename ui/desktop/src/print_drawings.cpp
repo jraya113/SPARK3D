@@ -91,6 +91,9 @@ std::vector<drawing::SheetGraphics> DesktopWorkspace::ComposeSheets() {
     drawing::DocumentInfo info;
     for (std::size_t i = 0; i < drawing.sheets.size(); ++i) {
         const auto& sheet = drawing.sheets[i];
+        if (!sheet.isPrinted) {
+            continue;
+        }
         if (sheet.views.empty() && sheet.tables.empty() && sheet.notes.empty() && sheet.sketches.empty() && sheet.pictures.empty()) {
             continue;
         }
@@ -181,7 +184,7 @@ void DesktopWorkspace::OnPrintDrawings() {
         if (!error.isEmpty()) {
             problems << tr("%1 was left out: %2").arg(job.name, error);
         } else if (job.sheets.empty()) {
-            problems << tr("%1 was left out, because it has no drawing.").arg(job.name);
+            problems << tr("%1 was left out, because it has no drawing to print.").arg(job.name);
         } else {
             if (isIncomplete) {
                 problems << tr("%1 is incomplete: a view is missing, or a dimension has lost its edge.").arg(job.name);

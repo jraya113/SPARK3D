@@ -177,11 +177,13 @@ inline constexpr double kFrameMargin = 10.0;
 [[nodiscard]] const OwnTitleBlock* BlockOf(const Sheet& sheet);
 /// Lower left and upper right corner of the title block.
 [[nodiscard]] std::array<Vec2, 2> TitleBlockArea(const Sheet& sheet);
+/// The same corners of what is left above or below the title block.
+[[nodiscard]] std::array<Vec2, 2> FreeArea(const Sheet& sheet);
 /// The scale that the title block names: that of the first base view, or else of a cable.
 [[nodiscard]] double MainScale(const Sheet& sheet);
 
-/// Where a new table of this kind goes: a parts list above the title block, a revision table in
-/// the upper right corner of the frame.
+/// Where a new table of this kind goes: a parts list at the title block, a revision table in the
+/// upper right corner of the frame, or the lower right one when the title block is at the top.
 [[nodiscard]] Vec2 TablePlace(const Sheet& sheet, TableKind kind);
 
 /// Adds the cable `source` laid flat, its wire list and its connector table to the sheet, as far as they are

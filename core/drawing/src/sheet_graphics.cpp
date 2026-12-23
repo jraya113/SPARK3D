@@ -952,9 +952,9 @@ struct Room {
     double height;
 };
 
-/// The part of the sheet above the title block.
 Room FreeRoom(const Sheet& sheet) {
-    return {sheet.width - 2.0 * kFrameMargin, sheet.height - kFrameMargin - TitleBlockArea(sheet)[1].v};
+    const auto [low, high] = FreeArea(sheet);
+    return {high.u - low.u, high.v - low.v};
 }
 
 Vec2 SizeOf(const ViewGeometry& geometry) {
@@ -992,8 +992,8 @@ double SuggestScale(const Sheet& sheet, const Model& model, const View& base, bo
 }
 
 Vec2 FreeCenter(const Sheet& sheet) {
-    const Room room = FreeRoom(sheet);
-    return {0.5 * sheet.width, TitleBlockArea(sheet)[1].v + 0.5 * room.height};
+    const auto [low, high] = FreeArea(sheet);
+    return Middle(low, high);
 }
 
 Vec2 FreeCenter(const Sheet& sheet, const Model& model, const View& view) {
@@ -1082,7 +1082,7 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     const double gapU = (room.width - wide) / 3.0;
     const double gapV = (room.height - high) / 3.0;
     const bool third = drawing.projection == Projection::ThirdAngle;
-    const double bottom = TitleBlockArea(sheet)[1].v + gapV;
+    const double bottom = FreeArea(sheet)[0].v + gapV;
     const double faceLow = third ? bottom : bottom + depth * front.scale + gapV;
     front.at = {kFrameMargin + gapU - face.low.u * front.scale, faceLow - face.low.v * front.scale};
     const int parent = AddView(drawing, sheet, front);
