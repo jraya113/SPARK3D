@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
+#include "shading.hpp"
 #include "vec.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -246,6 +247,7 @@ struct Body {
     std::string id;
     TopoDS_Shape shape;
     std::vector<std::string> edgeIds;
+    std::array<double, 3> color;
 };
 
 double Depth(const Cut& cut, const Vec3& point) {
@@ -616,7 +618,8 @@ void FindBounds(ViewGeometry& out) {
     }
 }
 
-ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const Cut* cut) {
+/// `faces` gets the shapes that the view shows.
+ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const Cut* cut, std::vector<ShadedShape>& faces) {
     ViewGeometry out;
     try {
         TopoDS_Compound all;
@@ -638,6 +641,7 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const 
             }
             builder.Add(all, shape);
             shown.push_back(shape);
+            faces.push_back({shape, bodies[i].color});
         }
         if (shown.empty()) {
             out.error = cut ? "The cutting line does not leave anything to see" : "The model has no body";
@@ -671,6 +675,56 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const 
         out = {};
         out.error = std::string("This view could not be drawn: ") + failure.what();
     }
+    return out;
+}
+
+/// The edges of a flat pattern get names of their own. The names hold the number of edges, so that a
+/// dimension on a part that has changed is lost rather than on another edge.
+ViewGeometry Unfolded(const FlatSheet& sheet) {
+    ViewGeometry out;
+    const auto addEdge = [&](const Curve& curve, const std::string& name) {
+        SourceEdge edge;
+        edge.body = sheet.body;
+        edge.edge = name;
+        edge.points = curve.points;
+        edge.start = curve.points.front();
+        edge.end = curve.points.back();
+        edge.middle = curve.points.size() > 2 ? curve.points[curve.points.size() / 2] : Middle(edge.start, edge.end);
+        edge.visible = true;
+        if (curve.kind == Curve::Kind::Line) {
+            edge.kind = SourceEdge::Kind::Line;
+            edge.points = {edge.start, edge.middle, edge.end};
+        } else if (curve.kind == Curve::Kind::Arc) {
+            edge.kind = SourceEdge::Kind::Circle;
+            edge.center = curve.center;
+            edge.radius = curve.radius;
+            edge.sweep = curve.sweep;
+        }
+        out.edges.push_back(std::move(edge));
+    };
+    const std::string count = "/" + std::to_string(sheet.outline.size());
+    for (std::size_t i = 0; i < sheet.outline.size(); ++i) {
+        const auto& curve = sheet.outline[i];
+        out.curves.push_back({curve, LineClass::Visible});
+        addEdge(curve, "flat " + std::to_string(i + 1) + count);
+        if (curve.kind == Curve::Kind::Arc && curve.sweep > 2.0 * kPi - 1.0e-6) {
+            out.holes.push_back({curve.center, 2.0 * curve.radius});
+        }
+    }
+    FindBounds(out);
+    for (std::size_t i = 0; i < sheet.forms.size(); ++i) {
+        out.curves.push_back({sheet.forms[i], LineClass::Tangent});
+        addEdge(sheet.forms[i], "form " + std::to_string(i + 1) + "/" + std::to_string(sheet.forms.size()));
+    }
+    for (const auto& bend : sheet.bends) {
+        for (std::size_t i = 0; i < bend.lines.size(); ++i) {
+            const Curve line = Line(bend.lines[i].first, bend.lines[i].second);
+            out.curves.push_back({line, LineClass::Bend});
+            addEdge(line, bend.id + " " + std::to_string(i + 1) + "/" + std::to_string(bend.lines.size()));
+        }
+    }
+    out.bends = sheet.bends;
+    AddCenterMarks(out);
     return out;
 }
 
@@ -764,23 +818,27 @@ struct Model::Impl {
     std::vector<ModelAnnotation> annotations;
     std::vector<Body> bodies;
     std::map<std::string, std::shared_ptr<const ViewGeometry>> known;
+    std::vector<FlatSheet> flats;
+    std::map<const ViewGeometry*, std::vector<ShadedShape>> faces; // Of the views in `known`
+    std::map<std::string, std::shared_ptr<const Raster>> shaded;
 };
 
-Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations)
+Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations, std::vector<FlatSheet> flats)
     : impl_(std::make_unique<Impl>()) {
     impl_->annotations = std::move(annotations);
+    impl_->flats = std::move(flats);
     for (auto& body : bodies) {
         // A mesh has no edges to draw, and cutting it for a section would fail.
         const kernel::Shape drawn = kernel::WithoutMeshes(body.shape);
         const TopoDS_Shape& shape = kernel::OcctShape(drawn);
         if (!shape.IsNull()) {
             // Working out hidden lines writes to the shape. A copy keeps the order of the edges.
-            impl_->bodies.push_back({std::move(body.id), BRepBuilderAPI_Copy(shape).Shape(), std::move(body.edgeIds)});
+            impl_->bodies.push_back({std::move(body.id), BRepBuilderAPI_Copy(shape).Shape(), std::move(body.edgeIds), body.color});
         }
     }
     for (const auto& annotation : impl_->annotations) {
         for (const auto& bead : annotation.weld ? annotation.weld->beads : std::vector<kernel::Shape>{}) {
-            impl_->bodies.push_back({kWeldBody, BRepBuilderAPI_Copy(kernel::OcctShape(bead)).Shape(), {}});
+            impl_->bodies.push_back({kWeldBody, BRepBuilderAPI_Copy(kernel::OcctShape(bead)).Shape(), {}, {0.62, 0.60, 0.57}});
         }
     }
 }
@@ -789,6 +847,10 @@ Model::~Model() = default;
 
 const std::vector<ModelAnnotation>& Model::Annotations() const {
     return impl_->annotations;
+}
+
+const std::vector<FlatSheet>& Model::Flats() const {
+    return impl_->flats;
 }
 
 bool Model::Empty() const {
@@ -803,6 +865,20 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
         ViewGeometry lost;
         lost.error = "The view that this one was made from is gone";
         return std::make_shared<const ViewGeometry>(std::move(lost));
+    }
+    if (view.kind == ViewKind::Base && !view.flat.empty()) {
+        auto& flat = impl_->known["flat " + view.flat];
+        if (!flat) {
+            const auto it = std::find_if(impl_->flats.begin(), impl_->flats.end(), [&](const FlatSheet& sheetOf) { return sheetOf.body == view.flat; });
+            ViewGeometry found;
+            if (it != impl_->flats.end()) {
+                found = Unfolded(*it);
+            } else {
+                found.error = "The sheet metal part of this flat pattern is gone";
+            }
+            flat = std::make_shared<const ViewGeometry>(std::move(found));
+        }
+        return flat;
     }
     std::shared_ptr<const ViewGeometry> whole;
     if (view.kind == ViewKind::Detail) {
@@ -820,8 +896,35 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
     }
     auto& known = impl_->known[key];
     if (!known) {
+        std::vector<ShadedShape> faces;
         known = std::make_shared<const ViewGeometry>(
-            whole ? Clip(*whole, view.detailCenter, view.detailRadius) : Compute(impl_->bodies, view.frame, cut ? &*cut : nullptr));
+            whole ? Clip(*whole, view.detailCenter, view.detailRadius) : Compute(impl_->bodies, view.frame, cut ? &*cut : nullptr, faces));
+        impl_->faces[known.get()] = whole ? impl_->faces[whole.get()] : std::move(faces);
+    }
+    return known;
+}
+
+std::shared_ptr<const Raster> Model::Shading(const Sheet& sheet, const View& view) const {
+    const auto geometry = Geometry(sheet, view);
+    const auto faces = impl_->faces.find(geometry.get());
+    if (!geometry->error.empty() || faces == impl_->faces.end() || faces->second.empty()) {
+        return nullptr;
+    }
+    std::ostringstream key;
+    key.precision(12);
+    key << geometry.get() << ' ' << view.scale;
+    for (const bool upright : {true, false}) {
+        for (const auto& part : BreaksOf(view, upright)) {
+            key << ' ' << upright << ' ' << part.from << ' ' << part.to;
+        }
+    }
+    constexpr std::size_t kMost = 24; // Every scale that a view had is a picture of its own.
+    if (impl_->shaded.size() > kMost) {
+        impl_->shaded.clear();
+    }
+    auto& known = impl_->shaded[key.str()];
+    if (!known) {
+        known = std::make_shared<const Raster>(Shade(faces->second, view, *geometry));
     }
     return known;
 }

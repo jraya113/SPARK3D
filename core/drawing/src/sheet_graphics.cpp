@@ -1,5 +1,6 @@
 #include "spark3d/drawing/sheet_graphics.hpp"
 
+#include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "painter.hpp"
 #include "vec.hpp"
@@ -76,13 +77,14 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
         }
     }
     // The strongest lines come last, so that they cover the others.
-    for (const auto line : {LineClass::Hidden, LineClass::Tangent, LineClass::Visible}) {
+    for (const auto line : {LineClass::Hidden, LineClass::Bend, LineClass::Tangent, LineClass::Visible}) {
         if ((line == LineClass::Hidden && !view.hiddenLines) || (line == LineClass::Tangent && !view.tangentEdges)) {
             continue;
         }
         for (const auto& drawn : geometry.curves) {
             if (drawn.line == line) {
                 const Pen pen = line == LineClass::Hidden    ? Pen::Hidden
+                                : line == LineClass::Bend    ? Pen::Center
                                 : line == LineClass::Tangent ? Pen::Tangent
                                                              : Pen::Outline;
                 for (const auto& piece : WithoutBreaks(view, drawn.curve)) {
@@ -120,7 +122,8 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
     const bool otherScale = std::abs(view.scale - MainScale(sheet)) > 1.0e-9;
     std::string label;
     if (view.showLabel) {
-        label = view.kind == ViewKind::Section ? view.name + "-" + view.name : view.name;
+        label = !view.flat.empty() ? "FLAT PATTERN" : view.kind == ViewKind::Section ? view.name + "-" + view.name
+                                                                                     : view.name;
     }
     if (otherScale) {
         label += (label.empty() ? "" : " ") + ("(" + ScaleText(view.scale) + ")");
@@ -159,17 +162,6 @@ void DrawOrigin(const Drawing& drawing, const View& parent, const View& view, Sh
         const Vec2 letter = Sub(tail, Mul(look, 3.0));
         paint.Text(view.name, {letter.u, letter.v - 2.5}, 5.0, Align::Center);
     }
-}
-
-/// Text never stands on its head: it can be read from below or from the right.
-double Readable(double angle) {
-    while (angle > kPi / 2.0 + 1.0e-6) {
-        angle -= kPi;
-    }
-    while (angle <= -kPi / 2.0 + 1.0e-6) {
-        angle += kPi;
-    }
-    return angle;
 }
 
 /// Writes the text of a dimension with its middle at `at`. A tolerance with two values has them
@@ -246,7 +238,7 @@ void DrawLinear(Painter& paint, const Dimension& dimension, double value, Anchor
         const double length = Distance(part, end);
         if (length > kGap) {
             const Vec2 way = Unit(Sub(end, part));
-            paint.Line(Pen::Thin, Add(part, Mul(way, kGap)), Add(end, Mul(way, kOvershoot)));
+            paint.Extension(Add(part, Mul(way, kGap)), Add(end, Mul(way, kOvershoot)));
         }
     }
     const double length = Distance(low, high);
@@ -282,7 +274,16 @@ void DrawRound(Painter& paint, const Dimension& dimension, double value, const V
     if (Distance(center, text) < radius) {
         const bool whole = dimension.kind == DimensionKind::Diameter;
         const Vec2 start = whole ? Sub(center, Mul(way, radius)) : center;
-        paint.Line(Pen::Thin, start, rim);
+        if (dimension.jog && !whole) {
+            // The line ends beside the text with a fold, because the center is too far away to show.
+            const Vec2 fold = Sub(text, Mul(way, 0.5 * width + 2.0));
+            const Vec2 back = Add(fold, Add(Mul(way, -1.5), Mul(drawing::detail::Left(way), 5.0)));
+            paint.Line(Pen::Thin, rim, fold);
+            paint.Line(Pen::Thin, fold, back);
+            paint.Line(Pen::Thin, back, Sub(back, Mul(way, 8.0)));
+        } else {
+            paint.Line(Pen::Thin, start, rim);
+        }
         paint.Arrow(rim, way);
         if (whole) {
             paint.Arrow(start, Mul(way, -1.0));
@@ -301,6 +302,55 @@ void DrawRound(Painter& paint, const Dimension& dimension, double value, const V
     paint.Line(Pen::Thin, tip, shoulder);
     paint.Line(Pen::Thin, shoulder, {text.u - side * 0.5 * width, text.v});
     DrawDimensionText(paint, dimension, value, {text.u, text.v + kTextLift}, 0.0);
+}
+
+/// An arc beside the one that is measured, and a small arc over the number.
+void DrawArcLength(Painter& paint, const Dimension& dimension, double value, const AnchorPlace& arc, const Vec2& text) {
+    const Vec2 center = arc.from;
+    const double radius = std::max(Distance(center, text), 1.0);
+    for (const double angle : {arc.start, arc.start + arc.sweep}) {
+        const double side = radius >= arc.radius ? 1.0 : -1.0;
+        if (std::abs(radius - arc.radius) > kGap) {
+            paint.Extension(Polar(center, arc.radius + side * kGap, angle), Polar(center, std::max(0.0, radius + side * kOvershoot), angle));
+        }
+    }
+    paint.Draw(Pen::Thin, Arc(center, radius, arc.start, arc.sweep));
+    const double lean = 0.5 * kArrow / radius;
+    const double last = arc.start + arc.sweep;
+    paint.Arrow(Polar(center, radius, arc.start), {std::sin(arc.start + lean), -std::cos(arc.start + lean)});
+    paint.Arrow(Polar(center, radius, last), {-std::sin(last - lean), std::cos(last - lean)});
+    const Vec2 at{text.u, text.v + kTextLift};
+    DrawDimensionText(paint, dimension, value, at, 0.0);
+    constexpr double kHigh = 1.2; // Of the small arc
+    const double half = 0.5 * TextWidth(DimensionNumber(dimension, value), kTextHeight);
+    const double bow = (half * half + kHigh * kHigh) / (2.0 * kHigh);
+    const double open = std::asin(std::min(1.0, half / bow));
+    paint.Draw(Pen::Thin, Arc({at.u, at.v + kTextHeight + 0.8 + kHigh - bow}, bow, 0.5 * kPi - open, 2.0 * open));
+}
+
+/// A line from the place to its number, which stands behind the end of the line. The line steps aside
+/// when the number does.
+void DrawOrdinate(Painter& paint, const Dimension& dimension, double value, const Vec2& place, const Vec2& text) {
+    const bool upright = dimension.kind == DimensionKind::OrdinateX;
+    const Vec2 along = upright ? Vec2{0.0, 1.0} : Vec2{1.0, 0.0};
+    const Vec2 out = Mul(along, Dot(Sub(text, place), along) < 0.0 ? -1.0 : 1.0);
+    const double length = Dot(Sub(text, place), out);
+    const Vec2 straight = Add(place, Mul(out, length));
+    const Vec2 start = Add(place, Mul(out, std::min(kGap, length)));
+    if (Distance(straight, text) < 0.05) {
+        paint.Extension(start, text);
+    } else {
+        const double bend = std::max(length - 6.0, std::min(kGap, length));
+        const Vec2 first = Add(place, Mul(out, bend));
+        const Vec2 second = Sub(text, Mul(out, std::min(2.0, 0.3 * length)));
+        paint.Extension(start, first);
+        paint.Extension(first, second);
+        paint.Extension(second, text);
+    }
+    const double angle = Readable(std::atan2(along.v, along.u));
+    const Vec2 up{-std::sin(angle), std::cos(angle)};
+    const Vec2 middle = Add(text, Mul(out, 1.0 + 0.5 * DimensionTextWidth(dimension, value)));
+    DrawDimensionText(paint, dimension, value, Sub(middle, Mul(up, 0.5 * kTextHeight)), angle);
 }
 
 void DrawAngle(Painter& paint, const Dimension& dimension, double value, const AnchorPlace& a, const AnchorPlace& b,
@@ -334,9 +384,9 @@ void DrawAngle(Painter& paint, const Dimension& dimension, double value, const A
         const double reach = std::max(Dot(Sub(line->from, meet), way), Dot(Sub(line->to, meet), way));
         const double begin = std::min(Dot(Sub(line->from, meet), way), Dot(Sub(line->to, meet), way));
         if (radius > reach) {
-            paint.Line(Pen::Thin, Add(meet, Mul(way, std::max(reach, 0.0) + kGap)), Add(meet, Mul(way, radius + kOvershoot)));
+            paint.Extension(Add(meet, Mul(way, std::max(reach, 0.0) + kGap)), Add(meet, Mul(way, radius + kOvershoot)));
         } else if (radius < begin) {
-            paint.Line(Pen::Thin, Add(meet, Mul(way, begin - kGap)), Add(meet, Mul(way, radius - kOvershoot)));
+            paint.Extension(Add(meet, Mul(way, begin - kGap)), Add(meet, Mul(way, radius - kOvershoot)));
         }
     }
     const double first = towardText + before;
@@ -360,13 +410,11 @@ void DrawDimension(const View& view, const ViewGeometry& geometry, const Dimensi
         }
         return;
     }
-    std::vector<AnchorPlace> places;
-    for (const auto& anchor : dimension.anchors) {
-        AnchorPlace place = *Locate(geometry, anchor);
+    std::vector<AnchorPlace> places = *PlacesOf(geometry, dimension);
+    for (auto& place : places) {
         place.from = ToSheet(view, place.from);
         place.to = ToSheet(view, place.to);
         place.radius *= view.scale;
-        places.push_back(place);
     }
     DrawSize(paint, dimension, *value, places, text);
 }
@@ -377,13 +425,77 @@ void DrawNote(const Sheet& sheet, const Note& note, SheetGraphics& out) {
     DrawText(paint, note.text, note.height, note.at, note.tip && view ? std::optional(ToSheet(*view, *note.tip)) : std::nullopt);
 }
 
+/// Makes gaps where the extension lines of dimensions that want it cross the lines of others.
+void ClearCrossings(const Sheet& sheet, std::vector<Stroke>& strokes) {
+    constexpr double kAround = 1.2;
+    const auto dimensionOf = [&](const Stroke& stroke) { return stroke.owner == 0 ? nullptr : FindDimension(sheet, stroke.owner); };
+    std::vector<Stroke> out;
+    for (const auto& stroke : strokes) {
+        const auto* own = stroke.extension ? dimensionOf(stroke) : nullptr;
+        if (!own || !own->clear) {
+            out.push_back(stroke);
+            continue;
+        }
+        const Vec2 from = stroke.curve.points.front();
+        const Vec2 way = Sub(stroke.curve.points.back(), from);
+        const double length = Length(way);
+        std::vector<double> crossings;
+        for (const auto& other : strokes) {
+            if (other.owner == stroke.owner || other.extension || other.curve.kind != Curve::Kind::Line || !dimensionOf(other)) {
+                continue;
+            }
+            const Vec2 start = other.curve.points.front();
+            const Vec2 along = Sub(other.curve.points.back(), start);
+            const double turn = Cross(way, along);
+            if (std::abs(turn) < 1.0e-9) {
+                continue;
+            }
+            const double here = Cross(Sub(start, from), along) / turn;
+            const double there = Cross(Sub(start, from), way) / turn;
+            if (here > 0.0 && here < 1.0 && there > 0.0 && there < 1.0) {
+                crossings.push_back(here * length);
+            }
+        }
+        std::sort(crossings.begin(), crossings.end());
+        double done = 0.0;
+        const auto keep = [&](double to) {
+            if (to - done > 0.2) {
+                out.push_back({stroke.owner, stroke.pen, Line(Add(from, Mul(way, done / length)), Add(from, Mul(way, to / length))), true});
+            }
+        };
+        for (const double at : crossings) {
+            keep(at - kAround);
+            done = std::max(done, at + kAround);
+        }
+        keep(length);
+    }
+    strokes = std::move(out);
+}
+
 } // namespace
+
+double Readable(double angle) {
+    while (angle > kPi / 2.0 + 1.0e-6) {
+        angle -= kPi;
+    }
+    while (angle <= -kPi / 2.0 + 1.0e-6) {
+        angle += kPi;
+    }
+    return angle;
+}
 
 void DrawSize(Painter& paint, const Dimension& dimension, double value, const std::vector<AnchorPlace>& places, const Vec2& text) {
     switch (dimension.kind) {
     case DimensionKind::Radius:
     case DimensionKind::Diameter:
         DrawRound(paint, dimension, value, places[0].from, places[0].radius, text);
+        break;
+    case DimensionKind::ArcLength:
+        DrawArcLength(paint, dimension, value, places[0], text);
+        break;
+    case DimensionKind::OrdinateX:
+    case DimensionKind::OrdinateY:
+        DrawOrdinate(paint, dimension, value, places[1].from, text);
         break;
     case DimensionKind::Angle:
         DrawAngle(paint, dimension, value, places[0], places[1], text);
@@ -441,14 +553,29 @@ double MainScale(const Sheet& sheet) {
     return sheet.views.front().scale;
 }
 
-SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& model, const DocumentInfo& info) {
+SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& model, const DocumentInfo& known) {
     SheetGraphics out;
     const Sheet& sheet = drawing.sheets.at(index);
+    DocumentInfo info = known;
+    info.parts = InOrder(std::move(info.parts), drawing.partOrder);
     out.width = sheet.width;
     out.height = sheet.height;
     DrawTitleBlock(drawing, index, info, out);
+    for (const auto& picture : sheet.pictures) {
+        out.pictures.push_back({picture.id, picture.at, Add(picture.at, {picture.width, picture.height}), nullptr, picture.data});
+    }
     for (const auto& view : sheet.views) {
-        DrawView(sheet, view, *model.Geometry(sheet, view), out);
+        const auto geometry = model.Geometry(sheet, view);
+        if (view.shaded) {
+            if (auto pixels = model.Shading(sheet, view); pixels && pixels->width > 0) {
+                out.pictures.push_back({view.id, ToSheet(view, geometry->low), ToSheet(view, geometry->high), std::move(pixels), nullptr});
+            }
+        }
+        DrawView(sheet, view, *geometry, out);
+        if (view.bendNotes && !geometry->bends.empty()) {
+            const bool hasTable = std::any_of(sheet.tables.begin(), sheet.tables.end(), [&](const Table& t) { return t.kind == TableKind::Bends && t.view == view.id; });
+            DrawBendNotes(view, *geometry, info.unit, hasTable, out);
+        }
     }
     for (const auto& view : sheet.views) {
         if (const View* parent = FindView(sheet, view.parent)) {
@@ -466,6 +593,15 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
             shown.unit = info.unit;
             DrawDimension(*view, *model.Geometry(sheet, *view), shown, out);
         }
+    }
+    ClearCrossings(sheet, out.strokes);
+    for (const auto& center : sheet.centers) {
+        if (const View* view = FindView(sheet, center.view)) {
+            DrawCenter(*view, *model.Geometry(sheet, *view), center, out);
+        }
+    }
+    for (const auto& sketch : sheet.sketches) {
+        DrawSketch(FindView(sheet, sketch.view), sketch, out);
     }
     for (const auto& note : sheet.notes) {
         DrawNote(sheet, note, out);

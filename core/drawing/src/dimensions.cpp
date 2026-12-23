@@ -3,6 +3,7 @@
 #include "vec.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -82,11 +83,66 @@ std::optional<AnchorPlace> Locate(const ViewGeometry& geometry, const Anchor& an
             return AnchorPlace{AnchorPlace::Kind::Line, edge->low, edge->high, edge->radius};
         }
         if (edge->kind == Kind::Circle) {
-            return AnchorPlace{AnchorPlace::Kind::Circle, edge->center, edge->center, edge->radius};
+            // An arc goes from its start over its middle to its end, in one direction or the other.
+            const bool isLeftTurn = Cross(Sub(edge->middle, edge->start), Sub(edge->end, edge->middle)) >= 0.0;
+            const Vec2 first = Sub(isLeftTurn ? edge->start : edge->end, edge->center);
+            return AnchorPlace{AnchorPlace::Kind::Circle, edge->center, edge->center, edge->radius, std::atan2(first.v, first.u), edge->sweep};
+        }
+        break;
+    case AnchorKind::Nearest:
+    case AnchorKind::Farthest:
+        if (edge->kind == Kind::Circle) {
+            return AnchorPlace{AnchorPlace::Kind::Circle, edge->center, edge->center, edge->radius, 0.0, edge->sweep};
         }
         break;
     }
     return std::nullopt;
+}
+
+bool IsOnCircle(const ViewGeometry& geometry, const Anchor& anchor) {
+    const SourceEdge* edge = geometry.Find(anchor.body, anchor.edge);
+    return edge && edge->kind == SourceEdge::Kind::Circle &&
+           (anchor.kind == AnchorKind::Center || anchor.kind == AnchorKind::Nearest || anchor.kind == AnchorKind::Farthest);
+}
+
+std::optional<std::vector<AnchorPlace>> PlacesOf(const ViewGeometry& geometry, const Dimension& dimension) {
+    std::vector<AnchorPlace> places;
+    for (const auto& anchor : dimension.anchors) {
+        const auto place = Locate(geometry, anchor);
+        if (!place) {
+            return std::nullopt;
+        }
+        places.push_back(*place);
+    }
+    if (places.size() != 2) {
+        return places;
+    }
+    const std::array centers{places[0].from, places[1].from};
+    for (std::size_t i = 0; i < 2; ++i) {
+        const auto kind = dimension.anchors[i].kind;
+        if (kind != AnchorKind::Nearest && kind != AnchorKind::Farthest) {
+            continue;
+        }
+        const auto& other = places[1 - i];
+        Vec2 way = Sub(centers[1 - i], centers[i]);
+        if (dimension.kind == DimensionKind::Horizontal || dimension.kind == DimensionKind::OrdinateX) {
+            way = {way.u, 0.0};
+        } else if (dimension.kind == DimensionKind::Vertical || dimension.kind == DimensionKind::OrdinateY) {
+            way = {0.0, way.v};
+        } else if (other.kind == AnchorPlace::Kind::Line) {
+            const Vec2 across = Left(Unit(Sub(other.to, other.from)));
+            way = Mul(across, Dot(way, across));
+        }
+        if (Length(way) < kSame) { // The centers are at the same place.
+            way = dimension.kind == DimensionKind::Vertical || dimension.kind == DimensionKind::OrdinateY ? Vec2{0.0, 1.0} : Vec2{1.0, 0.0};
+        }
+        auto& place = places[i];
+        place.from = Add(place.from, Mul(Unit(way), kind == AnchorKind::Nearest ? place.radius : -place.radius));
+        place.to = place.from;
+        place.kind = AnchorPlace::Kind::Point;
+        place.radius = 0.0;
+    }
+    return places;
 }
 
 Vec2 NearestOn(const SourceEdge& edge, const Vec2& at) {
@@ -277,18 +333,18 @@ std::optional<double> AngleAt(const AnchorPlace& a, const AnchorPlace& b, const 
 }
 
 std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dimension) {
-    std::vector<AnchorPlace> places;
-    for (const auto& anchor : dimension.anchors) {
-        const auto place = Locate(geometry, anchor);
-        if (!place) {
-            return std::nullopt;
-        }
-        places.push_back(*place);
+    const auto found = PlacesOf(geometry, dimension);
+    if (!found) {
+        return std::nullopt;
     }
+    const auto& places = *found;
     using Kind = AnchorPlace::Kind;
-    if (dimension.kind == DimensionKind::Radius || dimension.kind == DimensionKind::Diameter) {
+    if (IsRound(dimension.kind)) {
         if (places.size() != 1 || places[0].kind != Kind::Circle) {
             return std::nullopt;
+        }
+        if (dimension.kind == DimensionKind::ArcLength) {
+            return places[0].radius * places[0].sweep;
         }
         return places[0].radius * (dimension.kind == DimensionKind::Diameter ? 2.0 : 1.0);
     }
@@ -303,8 +359,10 @@ std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dim
     const Vec2 way = Sub(b.from, a.from);
     switch (dimension.kind) {
     case DimensionKind::Horizontal:
+    case DimensionKind::OrdinateX:
         return std::abs(way.u);
     case DimensionKind::Vertical:
+    case DimensionKind::OrdinateY:
         return std::abs(way.v);
     default:
         break;
@@ -364,8 +422,8 @@ std::string DimensionText(const Dimension& dimension, double value) {
     return dimension.reference ? "(" + text + ")" : text;
 }
 
-void RememberPlaces(const ViewGeometry& geometry, Dimension& dimension) {
-    for (auto& anchor : dimension.anchors) {
+void RememberPlaces(const ViewGeometry& geometry, std::vector<Anchor>& anchors) {
+    for (auto& anchor : anchors) {
         if (const auto place = Locate(geometry, anchor)) {
             anchor.last = place->kind == AnchorPlace::Kind::Line ? Middle(place->from, place->to) : place->from;
         }

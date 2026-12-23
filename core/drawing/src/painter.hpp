@@ -22,6 +22,12 @@ public:
           owner_(owner) {}
 
     void Draw(Pen pen, Curve curve) { out_.strokes.push_back({owner_, pen, std::move(curve)}); }
+    /// A line from the part to a dimension
+    void Extension(const Vec2& from, const Vec2& to) {
+        if (detail::Distance(from, to) > 1.0e-6) {
+            out_.strokes.push_back({owner_, Pen::Thin, drawing::Line(from, to), true});
+        }
+    }
     void Line(Pen pen, const Vec2& from, const Vec2& to) {
         if (detail::Distance(from, to) > 1.0e-6) {
             Draw(pen, drawing::Line(from, to));
@@ -76,6 +82,15 @@ void DrawSign(Painter& paint, const Vec2& tip, const Vec2& at, const Sign& sign)
 void DrawSize(Painter& paint, const Dimension& dimension, double value, const std::vector<AnchorPlace>& places, const Vec2& text);
 /// `at` is the left end of the first line. The arrow points to `tip`.
 void DrawText(Painter& paint, const std::string& text, double height, const Vec2& at, const std::optional<Vec2>& tip);
+/// Draws a center mark or center line that the user placed.
+void DrawCenter(const View& view, const ViewGeometry& geometry, const CenterItem& item, SheetGraphics& out);
+/// `view` is the one that the sketch belongs to, or null.
+void DrawSketch(const View* view, const SheetSketch& sketch, SheetGraphics& out);
+/// Writes at each bend of a flat pattern how it is folded, or its number in a bend table.
+void DrawBendNotes(const View& view, const ViewGeometry& geometry, double unit, bool numbers, SheetGraphics& out);
+/// Text never stands on its head: it can be read from below or from the right.
+[[nodiscard]] double Readable(double angle);
+
 /// Draws what is annotated on the model into a view that faces it, for the owner of `paint`.
 void DrawAnnotations(const Model& model, const View& view, SheetGraphics& out);
 /// `geometry` is that of the view of a hole table, or null.

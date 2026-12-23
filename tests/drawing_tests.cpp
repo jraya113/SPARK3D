@@ -256,7 +256,7 @@ protected:
         }
         auto made = MakeDimension(TheView(), *geometry, picked, text);
         EXPECT_TRUE(made.ok) << made.error;
-        RememberPlaces(*geometry, made.value);
+        RememberPlaces(*geometry, made.value.anchors);
         return made.value;
     }
 
@@ -793,7 +793,11 @@ TEST(DrawingFile, ReadsVersionOne) {
     };
     drop("\"symbols\":[],");
     drop("\"tables\":[],");
-    text.replace(text.find("\"version\":5"), 11, "\"version\":1");
+    drop("\"centers\":[],");
+    drop("\"sketches\":[],");
+    drop("\"pictures\":[],");
+    drop("\"partOrder\":[],");
+    text.replace(text.find("\"version\":6"), 11, "\"version\":1");
     const auto read = Parse(text);
     ASSERT_TRUE(read.ok) << read.error;
     EXPECT_EQ(read.value.sheets.size(), 1U);

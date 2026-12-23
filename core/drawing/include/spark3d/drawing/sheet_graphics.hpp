@@ -31,6 +31,7 @@ struct Stroke {
     int owner = 0;
     Pen pen = Pen::Thin;
     Curve curve;
+    bool extension = false; // From the part to the line of a dimension
 };
 
 struct Label {
@@ -56,8 +57,17 @@ struct Area {
     Vec2 high{};
 };
 
+/// A picture that lies below everything else. It has either pixels or a file.
+struct PictureArea {
+    int owner = 0;
+    Vec2 low{};
+    Vec2 high{};
+    std::shared_ptr<const Raster> pixels;
+    std::shared_ptr<const std::string> file; // PNG or JPEG in base64
+};
+
 /// Everything that is on a sheet, in mm from its lower left corner. The screen, the PDF and the
-/// DXF file all show exactly this.
+/// DXF file all show exactly this, but a DXF file has no pictures.
 struct SheetGraphics {
     double width = 0.0;
     double height = 0.0;
@@ -65,6 +75,7 @@ struct SheetGraphics {
     std::vector<Label> labels;
     std::vector<Fill> fills;
     std::vector<Area> areas;
+    std::vector<PictureArea> pictures;
     std::vector<int> lost;           // Dimensions whose edges are gone, and balloons without a part
     std::vector<std::string> errors; // Views that could not be drawn
 };

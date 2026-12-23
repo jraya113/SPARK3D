@@ -3,6 +3,8 @@
 #include "spark3d/drawing/drawing.hpp"
 #include "spark3d/drawing/model_annotations.hpp"
 
+#include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -18,7 +20,8 @@ namespace spark3d::drawing {
 
 enum class LineClass { Visible,
                        Tangent, // Where faces meet smoothly
-                       Hidden };
+                       Hidden,
+                       Bend }; // Of a flat pattern
 
 struct DrawnCurve {
     Curve curve;
@@ -75,6 +78,32 @@ struct Hole {
     double sinkDiameter = 0.0; // Of a countersink, or 0
 };
 
+/// A bend of a sheet metal part, for its flat pattern.
+struct FlatBend {
+    std::string id;
+    double angle = 90.0; // Degrees
+    double radius = 0.0; // Inside
+    bool up = true;      // Folds towards the viewer
+    double kFactor = 0.0;
+    double allowance = 0.0;
+    std::vector<std::pair<Vec2, Vec2>> lines{}; // Its center line, in pieces where a hole interrupts it
+};
+
+/// A sheet metal body, unfolded.
+struct FlatSheet {
+    std::string body;
+    std::vector<Curve> outline{}; // Holes included
+    std::vector<Curve> forms{};   // Where punched shapes begin
+    std::vector<FlatBend> bends{};
+};
+
+/// Colors for the pixels of a rectangle, four bytes each (red, green, blue, opacity), from its upper left corner.
+struct Raster {
+    int width = 0;
+    int height = 0;
+    std::vector<std::uint8_t> pixels{};
+};
+
 /// What a view shows, in millimetres of the model.
 struct ViewGeometry {
     std::vector<DrawnCurve> curves;
@@ -83,6 +112,7 @@ struct ViewGeometry {
     std::vector<CenterLine> centerLines;
     std::vector<CutFace> cuts;
     std::vector<Hole> holes;
+    std::vector<FlatBend> bends; // Of a flat pattern
     Vec2 low{};
     Vec2 high{};
     double clipRadius = 0.0; // Of a detail view, around clipCenter
@@ -100,6 +130,7 @@ struct ModelBody {
     std::string id;
     kernel::Shape shape;
     std::vector<std::string> edgeIds; // By the index of the edge in the shape
+    std::array<double, 3> color{0.72, 0.76, 0.81}; // Red, green and blue from 0 to 1, for shaded views
 };
 
 /// The ID of the bodies that are weld beads. No body of a document has it.
@@ -110,7 +141,7 @@ inline constexpr const char* kWeldBody = "weld";
 class Model {
 public:
     /// Bodies that are meshes are left out.
-    explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {});
+    explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {}, std::vector<FlatSheet> flats = {});
     ~Model();
     Model(const Model&) = delete;
     Model& operator=(const Model&) = delete;
@@ -119,6 +150,10 @@ public:
     [[nodiscard]] const std::vector<ModelAnnotation>& Annotations() const;
     /// Never null. `view` must belong to `sheet`, together with the views that it depends on.
     [[nodiscard]] std::shared_ptr<const ViewGeometry> Geometry(const Sheet& sheet, const View& view) const;
+    /// The faces of a view as they are lit, between the places on the sheet of the corners `low` and `high`
+    /// of its geometry. Null for a flat pattern and for a view that shows nothing.
+    [[nodiscard]] std::shared_ptr<const Raster> Shading(const Sheet& sheet, const View& view) const;
+    [[nodiscard]] const std::vector<FlatSheet>& Flats() const;
 
 private:
     struct Impl;

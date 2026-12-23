@@ -71,6 +71,8 @@ Vec2 LowCorner(const Table& table, double width, double height) {
     case TableKind::Harness:
     case TableKind::HarnessWires:
     case TableKind::HarnessPins:
+    case TableKind::Bends:
+    case TableKind::Custom:
         break;
     }
     return {table.at.u, table.at.v - height};
@@ -128,7 +130,7 @@ void DrawCells(Painter& paint, const Table& table, const std::vector<std::string
 
 Vec2 TablePlace(const Sheet& sheet, TableKind kind) {
     const auto [low, high] = TitleBlockArea(sheet);
-    if (kind == TableKind::Welds || IsOfHarness(kind)) {
+    if (kind == TableKind::Welds || kind == TableKind::Bends || kind == TableKind::Custom || IsOfHarness(kind)) {
         return {kFrameMargin, sheet.height - kFrameMargin};
     }
     return kind == TableKind::Parts ? high : Vec2{high.u, sheet.height - kFrameMargin};
@@ -208,6 +210,17 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         }
         break;
     }
+    case TableKind::Custom:
+        cells.header = table.cells.front();
+        cells.rows.assign(table.cells.begin() + 1, table.cells.end());
+        break;
+    case TableKind::Bends:
+        cells.header = {"BEND", "DIRECTION", "ANGLE", "RADIUS", "K FACTOR", "ALLOWANCE"};
+        for (const auto& bend : geometry ? geometry->bends : std::vector<FlatBend>{}) {
+            cells.rows.push_back({"B" + std::to_string(cells.rows.size() + 1), bend.up ? "UP" : "DOWN", NumberText(bend.angle, 1) + "°",
+                                  LengthNumber(bend.radius, info.unit, 2), NumberText(bend.kFactor, 3), LengthNumber(bend.allowance, info.unit, 2)});
+        }
+        break;
     case TableKind::Harness:
     case TableKind::HarnessWires:
     case TableKind::HarnessPins:

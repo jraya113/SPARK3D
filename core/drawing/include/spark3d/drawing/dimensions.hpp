@@ -17,10 +17,15 @@ struct AnchorPlace {
     Vec2 from{};
     Vec2 to{};
     double radius = 0.0;
+    double start = 0.0; // Of an arc, in radians counter-clockwise from the right
+    double sweep = 0.0; // Of a circle or arc
 };
 
 /// Nothing when the edge is gone or no longer has such a place.
 [[nodiscard]] std::optional<AnchorPlace> Locate(const ViewGeometry& geometry, const Anchor& anchor);
+/// Where all anchors of a dimension are. The nearest and farthest places of a circle depend on the other end.
+/// Nothing when one of them is gone.
+[[nodiscard]] std::optional<std::vector<AnchorPlace>> PlacesOf(const ViewGeometry& geometry, const Dimension& dimension);
 
 /// What a click at `at` holds on to, within `reach`. Points come before lines. All in the
 /// coordinates of the view. `hidden` also allows edges that are only drawn as hidden lines.
@@ -33,6 +38,9 @@ struct AnchorPlace {
 /// of a line, or the size of a circle. With two: the distance or the angle between them.
 [[nodiscard]] kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& geometry,
                                                       const std::vector<Anchor>& picked, const Vec2& textAt);
+
+/// Whether this end of a dimension is on a circle, so that it can hold on to its center or a side of it.
+[[nodiscard]] bool IsOnCircle(const ViewGeometry& geometry, const Anchor& anchor);
 
 /// The overall width below a view and the height at its left. Leaves out what no corner reaches,
 /// such as the width of a ball.
@@ -55,6 +63,6 @@ struct AnchorPlace {
 [[nodiscard]] std::string LengthNumber(double mm, double unit, int decimals);
 
 /// Stores where the anchors are now, for when their edges disappear.
-void RememberPlaces(const ViewGeometry& geometry, Dimension& dimension);
+void RememberPlaces(const ViewGeometry& geometry, std::vector<Anchor>& anchors);
 
 } // namespace spark3d::drawing

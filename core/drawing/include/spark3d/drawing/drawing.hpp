@@ -74,6 +74,10 @@ struct View {
     double detailRadius = 0.0;
     std::vector<ViewBreak> breaks;
     bool annotations = false; // Shows what is annotated on the model, as far as it faces the viewer
+    bool shaded = false;      // The faces have the colors of the parts
+    /// A base view of the flat pattern of this sheet metal body, instead of the model as it is.
+    std::string flat{};
+    bool bendNotes = true; // Direction, angle and radius beside each bend of a flat pattern
 };
 
 /// The part of an edge that a dimension holds on to.
@@ -85,6 +89,9 @@ enum class AnchorKind {
     Low,    // The ends of a circle that is seen from the side
     High,
     Whole, // A straight line or a circle
+    /// The sides of a circle that are closest to and farthest from the other end of the dimension.
+    Nearest,
+    Farthest,
 };
 
 /// Ties a dimension to an edge of the model, so that it follows the model.
@@ -100,7 +107,16 @@ enum class DimensionKind { Horizontal,
                            Aligned,
                            Radius,
                            Diameter,
-                           Angle };
+                           Angle,
+                           ArcLength,
+                           OrdinateX,   // How far the second anchor is to the side of the first one
+                           OrdinateY }; // How far it is above or below
+[[nodiscard]] constexpr bool IsRound(DimensionKind kind) {
+    return kind == DimensionKind::Radius || kind == DimensionKind::Diameter || kind == DimensionKind::ArcLength;
+}
+[[nodiscard]] constexpr bool IsOrdinate(DimensionKind kind) {
+    return kind == DimensionKind::OrdinateX || kind == DimensionKind::OrdinateY;
+}
 
 enum class ToleranceKind { None,
                            Symmetric, // 20 ±0.1
@@ -111,7 +127,7 @@ struct Dimension {
     int id = 0;
     int view = 0;
     DimensionKind kind = DimensionKind::Aligned;
-    std::vector<Anchor> anchors; // One for a radius or a diameter, otherwise two
+    std::vector<Anchor> anchors; // One for a radius, a diameter or the length of an arc, otherwise two
     Vec2 textAt{};               // In the coordinates of the view
     std::string prefix;
     std::string suffix;
@@ -123,6 +139,20 @@ struct Dimension {
     bool basic = false;
     bool reference = false; // For information only, in parentheses
     double unit = 1.0;      // Millimeters in the unit of the text. Comes from the document, so files leave it out
+    bool jog = false;       // The line of a radius has a fold, because the center is far away
+    bool clear = false;     // Its extension lines leave a gap where they cross other dimensions
+};
+
+enum class CenterKind { Mark,      // A cross on a circle
+                        Line,      // Between two points, or midway between two lines
+                        Pattern }; // A circle through the middles of holes
+
+/// A center mark or center line that the user placed. It follows the model.
+struct CenterItem {
+    int id = 0;
+    int view = 0;
+    CenterKind kind = CenterKind::Mark;
+    std::vector<Anchor> anchors; // One for a mark, two for a line and at least three for a pattern
 };
 
 struct Note {
@@ -245,7 +275,9 @@ enum class TableKind { Parts,
                        Welds,
                        Harness,       // A cable laid flat, to scale
                        HarnessWires,  // Its wires, with their pins and lengths
-                       HarnessPins }; // Its connectors, with what is at each pin
+                       HarnessPins,   // Its connectors, with what is at each pin
+                       Bends,         // Of a flat pattern
+                       Custom };      // What the user writes into it
 [[nodiscard]] constexpr bool IsOfHarness(TableKind kind) {
     return kind == TableKind::Harness || kind == TableKind::HarnessWires || kind == TableKind::HarnessPins;
 }
@@ -267,6 +299,38 @@ struct Table {
     std::vector<Revision> revisions;
     std::string source{}; // ID of the cable that a table of a harness shows
     double scale = 1.0;   // Of a cable laid flat
+    /// Of a custom table. The first row is the header, and all rows have the same number of cells.
+    std::vector<std::vector<std::string>> cells{};
+};
+
+enum class SketchKind { Line,      // Through two or more points
+                        Rectangle, // Two opposite corners
+                        Circle,    // The middle and a point on it
+                        Arc,       // The start, a point on it and the end
+                        Cloud,     // Around what changed: two opposite corners
+                        Tag };     // The revision in a triangle: its middle
+enum class SketchStyle { Thin,
+                         Thick,
+                         Dashed,
+                         Center };
+
+/// A line or shape that the user drew on the sheet.
+struct SheetSketch {
+    int id = 0;
+    int view = 0; // It moves with this view, and its points are in the coordinates of it. 0 for the sheet
+    SketchKind kind = SketchKind::Line;
+    std::vector<Vec2> points;
+    SketchStyle style = SketchStyle::Thin;
+    std::string text{}; // The revision of a cloud or a tag
+};
+
+/// A picture on the sheet.
+struct SheetPicture {
+    int id = 0;
+    Vec2 at{}; // Lower left corner
+    double width = 0.0;
+    double height = 0.0;
+    std::shared_ptr<const std::string> data{}; // A PNG or JPEG file in base64. Never null
 };
 
 /// A title block that the user drew in another program. It takes the place of the standard one in
@@ -300,6 +364,9 @@ struct Sheet {
     std::vector<Note> notes;
     std::vector<Symbol> symbols;
     std::vector<Table> tables;
+    std::vector<CenterItem> centers;
+    std::vector<SheetSketch> sketches;
+    std::vector<SheetPicture> pictures;
     std::shared_ptr<const OwnTitleBlock> block; // Null for the standard title block
 };
 
@@ -318,6 +385,8 @@ struct Drawing {
     Projection projection = Projection::ThirdAngle;
     TitleBlock titleBlock;
     std::vector<Sheet> sheets;
+    /// One body of each part, in the order of the numbers in the parts list. Other parts come after them.
+    std::vector<std::string> partOrder;
 };
 
 struct SheetSize {
@@ -366,6 +435,12 @@ bool AddBreak(View& view, const Vec2& from, const Vec2& to);
 [[nodiscard]] Symbol* FindSymbol(Sheet& sheet, int id);
 [[nodiscard]] const Table* FindTable(const Sheet& sheet, int id);
 [[nodiscard]] Table* FindTable(Sheet& sheet, int id);
+[[nodiscard]] const CenterItem* FindCenter(const Sheet& sheet, int id);
+[[nodiscard]] CenterItem* FindCenter(Sheet& sheet, int id);
+[[nodiscard]] const SheetSketch* FindSketch(const Sheet& sheet, int id);
+[[nodiscard]] SheetSketch* FindSketch(Sheet& sheet, int id);
+[[nodiscard]] const SheetPicture* FindPicture(const Sheet& sheet, int id);
+[[nodiscard]] SheetPicture* FindPicture(Sheet& sheet, int id);
 /// Any of them.
 [[nodiscard]] bool HasItem(const Sheet& sheet, int id);
 /// The first letter that no section, detail or datum has.
@@ -386,6 +461,9 @@ int AddNote(Drawing& drawing, Sheet& sheet, Note note);
 /// A datum without a letter gets the next free one.
 int AddSymbol(Drawing& drawing, Sheet& sheet, Symbol symbol);
 int AddTable(Drawing& drawing, Sheet& sheet, Table table);
+int AddCenter(Drawing& drawing, Sheet& sheet, CenterItem center);
+int AddSketch(Drawing& drawing, Sheet& sheet, SheetSketch sketch);
+int AddPicture(Drawing& drawing, Sheet& sheet, SheetPicture picture);
 /// Changes the paper. Views stay around the middle and tables at their corner of the sheet.
 void ResizeSheet(Sheet& sheet, double width, double height);
 /// Removes a view or another item. A view takes everything along that depends on it.
