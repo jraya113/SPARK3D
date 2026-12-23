@@ -48,7 +48,7 @@ runs:
         REF: ${{ inputs.ref }}
       run: |
         commit="$(git -C source rev-parse HEAD)"
-        sed -e "s/@TAG@/$TAG/g" -e "s/@COMMIT@/$commit/g" source/packaging/release-notes.md > notes.md
+        sed -e "s/{TAG}/$TAG/g" -e "s/{COMMIT}/$commit/g" source/packaging/release-notes.md > notes.md
         options=(--draft --title "SPARK3D $TAG" --notes-file notes.md)
         if [[ "$REF" == refs/tags/* ]]; then options+=(--verify-tag); else options+=(--target "$REF"); fi
         [[ "$TAG" != *-* ]] || options+=(--prerelease)
