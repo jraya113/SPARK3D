@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -168,6 +169,26 @@ TEST(ImpactTest, GluedPartsMoveAsOne) {
     Print(out.value);
     EXPECT_NEAR(out.value.impact->force, 100.0 * WaveStress(1.0), 0.12 * 100.0 * WaveStress(1.0));
     EXPECT_NEAR(out.value.impact->lastsMs, 2.0e5 / kSound, 0.1 * 2.0e5 / kSound);
+}
+
+TEST(ImpactTest, StopsEarlyAndKeepsWhatItFound) {
+    auto r = Moving({Box({0, 0, 0}, 10, 10, 100)}, {0, 0, -1}, 1.0);
+    r.study.loads[0].hitsFloor = true;
+    r.study.loads[0].bodyId.clear();
+    r.study.impactMs = 1000.0;
+    std::atomic<bool> enough = false;
+    r.enough = &enough;
+    r.onTime = [&enough](int microseconds) { enough = microseconds > 20; };
+    const auto out = RunStudy(r);
+    ASSERT_TRUE(out) << out.error;
+    EXPECT_FALSE(out.value.impact->finished);
+    EXPECT_LT(out.value.impact->calculatedMs, 0.1);
+    EXPECT_GT(out.value.impact->force, 1000.0);
+    ASSERT_FALSE(out.value.warnings.empty());
+    const auto highest = RangeOf(ValuesOf(out.value, 0, Quantity::VonMises)).high.value;
+    for (std::size_t s = 1; s < out.value.steps.size(); ++s) {
+        EXPECT_LE(RangeOf(ValuesOf(out.value, s, Quantity::VonMises)).high.value, highest);
+    }
 }
 
 TEST(ImpactTest, SaysWhatIsMissing) {

@@ -14,6 +14,7 @@
 #include <QLocale>
 #include <QMenu>
 #include <QProgressDialog>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QToolButton>
@@ -846,17 +847,32 @@ std::optional<simulation::RunRequest> Simulation::RequestFor(const Study& study)
 }
 
 void Simulation::ShowProgress(const QString& title, std::atomic<bool>& cancelled, const std::function<bool()>& isDone,
-                              const std::function<QString()>& text) {
+                              const std::function<QString()>& text, std::atomic<bool>* enough) {
     QProgressDialog progress(text(), tr("Cancel"), 0, 0, &workspace_);
     progress.setObjectName(QStringLiteral("solveProgress"));
     progress.setWindowTitle(title);
     progress.setWindowModality(Qt::WindowModal); // Keeps the document unchanged meanwhile.
     progress.setMinimumWidth(360);
     connect(&progress, &QProgressDialog::canceled, this, [&cancelled]() { cancelled = true; });
+    const auto* cancel = progress.findChild<QPushButton*>(QString(), Qt::FindDirectChildrenOnly);
+    QPushButton* stop = nullptr;
+    if (enough) {
+        stop = new QPushButton(tr("Stop Here"), &progress);
+        stop->setObjectName(QStringLiteral("stopHereButton"));
+        stop->setToolTip(tr("Ends the calculation now and shows what was found until here"));
+        connect(stop, &QPushButton::clicked, this, [enough, stop]() {
+            *enough = true;
+            stop->setEnabled(false);
+        });
+    }
     QEventLoop loop;
     QTimer poll;
     connect(&poll, &QTimer::timeout, &loop, [&]() {
         progress.setLabelText(text());
+        if (stop && cancel) { // The dialog places its own button only.
+            const QSize size = stop->sizeHint().expandedTo(cancel->size());
+            stop->setGeometry(QRect(QPoint(cancel->x() - size.width() - 6, cancel->y()), size));
+        }
         if (isDone()) {
             loop.quit();
         }
@@ -894,6 +910,8 @@ void Simulation::OnSolve() {
     };
     std::atomic<int> followed = 0; // Microseconds of an impact
     request.onTime = [&followed](int now) { followed = now; };
+    std::atomic<bool> enough = false;
+    request.enough = &enough;
     const bool warps = study->kind == StudyKind::Warping;
     const bool hits = study->kind == StudyKind::Impact;
     const bool flows = study->kind == StudyKind::Flow;
@@ -919,7 +937,8 @@ void Simulation::OnSolve() {
                 text += QLatin1Char('\n') + tr("%1 ms so far").arg(QLocale().toString(0.001 * followed.load(), 'f', 3));
             }
             return text;
-        });
+        },
+        hits ? &enough : nullptr);
     auto [result, lines] = work.get();
     if (!result) {
         workspace_.Refuse(result.error.empty() ? tr("The simulation was cancelled.") : tr("%1.").arg(Text(result.error)));

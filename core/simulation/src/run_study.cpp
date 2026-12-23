@@ -438,7 +438,7 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
 
     stage(RunStage::Solving);
     if (request.study.kind == StudyKind::Impact) {
-        auto found = FollowImpact({request.study, deck.value, parts, request.onTime, request.cancel}, mesh.value);
+        auto found = FollowImpact({request.study, deck.value, parts, request.onTime, request.cancel, request.enough}, mesh.value);
         if (!found) {
             return Out::Failure(found.error);
         }

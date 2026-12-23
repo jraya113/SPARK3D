@@ -930,6 +930,10 @@ private:
                     return "The part is crushed so much that the elements fold over. The calculation cannot follow that";
                 }
             }
+            if (in_.enough && in_.enough->load()) {
+                impact.finished = false;
+                break;
+            }
             if (time_ >= most) {
                 impact.finished = wanted > 0.0;
                 break;
@@ -1067,6 +1071,13 @@ private:
         }
         ResultStep worst;
         worst.stress = AtNodes([](const Element& e) { return e.worst; });
+        for (const auto& f : frames_) { // No moment may show more than the highest of all moments.
+            for (std::size_t n = 0; n < worst.stress.size(); ++n) {
+                if (VonMises(f.stress[n]) > VonMises(worst.stress[n])) {
+                    worst.stress[n] = f.stress[n];
+                }
+            }
+        }
         worst.stretch = frames_.back().stretch;
         const auto hardest = std::ranges::min_element(frames_, {}, [&](const Frame& f) { return std::abs(1.0e3 * f.time - impact.atMs); });
         worst.displacement = hardest->moved;
@@ -1080,7 +1091,8 @@ private:
             out_.steps.push_back(std::move(step));
         }
         if (!impact.finished) {
-            out_.warnings.push_back("The parts still touched when the calculation stopped. Set a longer time in Edit Study to go on");
+            out_.warnings.push_back(in_.enough && in_.enough->load() ? "You stopped the calculation early. What happens later is missing"
+                                                                              : "The parts still moved toward each other when the calculation stopped. Set a longer time in Edit Study to go on");
         }
         return std::move(out_);
     }

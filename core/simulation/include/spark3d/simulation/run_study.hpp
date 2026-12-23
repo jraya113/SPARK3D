@@ -27,6 +27,7 @@ struct RunRequest {
     std::function<void(int done, int most)> onIteration; // The same, in a flow study
     std::function<void(int microseconds)> onTime; // The same: how much of an impact is calculated
     std::atomic<bool>* cancel = nullptr;
+    std::atomic<bool>* enough = nullptr;     // Ends an impact early, and keeps what was found until then
 };
 
 /// True when CalculiX is installed where SPARK3D looks for it.

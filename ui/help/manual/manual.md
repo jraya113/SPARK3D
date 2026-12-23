@@ -3215,7 +3215,7 @@ Turns the whole body around the axis of a round face. The speed pulls the materi
 
 Says how fast bodies hit a hard floor, another part, or their own supports. It needs a study of the kind Impact.
 
-Type the height of a fall or a speed. For a part that hits another one, add both to the study, and hold the second one with a support if it cannot fly away. SPARK3D moves the parts to where they first touch, so the way there takes no time. Very small parts and small elements make the calculation longer.
+Type the height of a fall or a speed. For a part that hits another one, add both to the study, and hold the second one with a support if it cannot fly away. SPARK3D moves the parts to where they first touch, so the way there takes no time. Very small parts and small elements make the calculation longer. A part that falls on a corner tumbles and hits again, which can take minutes. **Stop Here** ends the calculation and shows what was found until then.
 
 #### Warming {#warmingLoadButton icon=load-warming}
 

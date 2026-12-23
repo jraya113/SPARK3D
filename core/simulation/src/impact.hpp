@@ -17,6 +17,7 @@ struct ImpactInput {
     std::vector<MeshPart> parts; // One at least
     std::function<void(int microseconds)> onTime; // How much of the impact is calculated
     std::atomic<bool>* cancel = nullptr;
+    std::atomic<bool>* enough = nullptr; // Stops early, with results
 };
 
 struct ImpactOutput {

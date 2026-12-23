@@ -128,8 +128,9 @@ private:
     /// Everything that solving the study needs. Says why and returns nothing when it cannot be solved.
     [[nodiscard]] std::optional<simulation::RunRequest> RequestFor(const Study& study);
     /// Keeps the window busy until the work in another thread is done.
+    /// With `enough`, a second button ends the work early and keeps its results.
     void ShowProgress(const QString& title, std::atomic<bool>& cancelled, const std::function<bool()>& isDone,
-                      const std::function<QString()>& text);
+                      const std::function<QString()>& text, std::atomic<bool>* enough = nullptr);
 
     /// The study that is shown. Asks for a new one when there is none.
     [[nodiscard]] std::optional<Study> CurrentStudy();
