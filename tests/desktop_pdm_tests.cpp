@@ -47,7 +47,7 @@ protected:
     /// would give no order on Windows, where a wrong one took the file dialog and nobody answered the dialog after it.
     template <typename Dialog>
     void Next(std::function<void(Dialog&)> use, bool panel = false) {
-        Awaited next{panel, [this, use](QWidget& open) {
+        Awaited next{panel, [use](QWidget& open) {
             auto* dialog = qobject_cast<Dialog*>(&open);
             if (!dialog) {
                 return false;
