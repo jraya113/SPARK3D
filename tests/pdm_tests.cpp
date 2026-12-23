@@ -330,6 +330,20 @@ TEST_F(VaultTest, AViewIsSharedByItsLink) {
     EXPECT_EQ(comments[0].text, "Too thin here");
     EXPECT_EQ(comments[0].mark, "{\"strokes\":[]}");
 
+    // Each visitor gets all comments, so they have a limit together.
+    const auto large = vault->ShareView({"Ed", Role::Editor}, "Large", content, 7);
+    int count = 0;
+    try {
+        for (; count < 1000; ++count) {
+            vault->AddViewComment(large.token, {0, "Guest", "", 0, std::string(20000, 'x')});
+        }
+    } catch (const VaultError& problem) {
+        EXPECT_NE(std::string(problem.what()).find("full"), std::string::npos) << problem.what();
+    }
+    EXPECT_GT(count, 200);
+    EXPECT_LT(count, 220);
+    vault->DeleteSharedView({"Ed", Role::Editor}, large.id);
+
     // A backup takes the views along.
     const fs::path place = ToPath(folder.filePath(QStringLiteral("backup of views")));
     vault->BackUp(place);
@@ -541,6 +555,16 @@ TEST_F(ServerTest, StrangeRequestsDoNoHarm) {
     EXPECT_EQ(ask("GET /content/../../vault.db HTTP/1.1\r\n\r\n"), "HTTP/1.1 401");
     EXPECT_EQ(ask("PUT /content/abc HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc"), "HTTP/1.1 401");
     EXPECT_EQ(Join("Ed").about.name, "Shop"); // And it still works.
+}
+
+TEST_F(ServerTest, OnlyNamesOfContentsAreDownloaded) {
+    auto ed = Join("Ed");
+    const fs::path file = ToPath(folder.filePath(QStringLiteral("mine.txt")));
+    Write(file, "mine");
+    for (const auto& name : {std::string("../../mine.txt"), std::string(), std::string(63, 'a') + "/", std::string(64, 'A')}) {
+        EXPECT_REFUSED(ed.client.Download(name, file), "not one of any contents");
+    }
+    EXPECT_EQ(Contents(file), "mine");
 }
 
 TEST_F(ServerTest, AWebBrowserSeesOnlySharedViews) {

@@ -297,6 +297,9 @@ void VaultClient::Upload(const std::filesystem::path& path, const std::string& h
 }
 
 void VaultClient::Download(const std::string& hash, const std::filesystem::path& path, const Progress& progress) {
+    if (hash.size() != 64 || hash.find_first_not_of("0123456789abcdef") != std::string::npos) {
+        throw VaultError("The server sent a name that is not one of any contents.");
+    }
     QNetworkRequest http(UrlOf(address_, QStringLiteral("/content/") + QString::fromStdString(hash)));
     http.setRawHeader("Authorization", "Bearer " + QByteArray::fromStdString(token_));
     http.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);

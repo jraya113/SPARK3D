@@ -1,5 +1,6 @@
 #include "spark3d/electronics/kicad.hpp"
 
+#include "spark3d/package/linked_file.hpp"
 #include "spark3d/process/process_runner.hpp"
 #include "text_parsing.hpp"
 
@@ -7,6 +8,7 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -271,6 +273,20 @@ Component ReadFootprint(const Item& item, const Place& place) {
     return out;
 }
 
+/// With the values of the text variables in it, such as "${LIBRARY}/part.step". A value can use others.
+std::string FilledIn(std::string text, const std::map<std::string, std::string>& variables) {
+    for (int round = 0; round < 10 && text.size() < 10000; ++round) {
+        const auto from = text.find("${");
+        const auto to = from == std::string::npos ? from : text.find('}', from);
+        const auto known = to == std::string::npos ? variables.end() : variables.find(text.substr(from + 2, to - from - 2));
+        if (known == variables.end()) {
+            break;
+        }
+        text.replace(from, to - from + 1, known->second);
+    }
+    return text;
+}
+
 } // namespace
 
 kernel::Result<KicadBoard> ParseKicadBoard(std::string_view text) {
@@ -288,6 +304,13 @@ kernel::Result<KicadBoard> ParseKicadBoard(std::string_view text) {
         }
     }
 
+    std::map<std::string, std::string> variables;
+    for (const auto& item : board->items) {
+        if (item.Kind() == "property") {
+            variables.insert_or_assign(Unescape(item.Word(1)), Unescape(item.Word(2)));
+        }
+    }
+
     Bounds bounds;
     for (const auto& item : board->items) {
         if (item.Kind() != "footprint" && item.Kind() != "module") {
@@ -300,6 +323,9 @@ kernel::Result<KicadBoard> ParseKicadBoard(std::string_view text) {
         }
         for (const auto& part : item.items) {
             AddOutline(part, place, bounds);
+            if (part.Kind() == "model") {
+                out.models.push_back(FilledIn(Unescape(part.Word(1)), variables));
+            }
         }
         out.device.components.push_back(ReadFootprint(item, place));
     }
@@ -328,6 +354,13 @@ kernel::Result<KicadBoard> ReadKicadBoard(const std::filesystem::path& path) {
     }
     const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     auto out = ParseKicadBoard(text);
+    const auto own = package::ServerOf(process::PathToUtf8(path));
+    for (const auto& model : out.value.models) {
+        if (const auto server = package::ServerOf(model); !server.empty() && server != own) {
+            return kernel::Result<KicadBoard>::Failure("Some 3D models of the board are on another computer (" + server +
+                                                       "). Copy them next to the board and choose them there in KiCad");
+        }
+    }
     if (out) {
         out.value.device.name = process::PathToUtf8(path.stem());
     }

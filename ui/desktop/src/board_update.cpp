@@ -284,8 +284,9 @@ void DesktopWorkspace::OnUpdateBoard() {
         return;
     }
     // The document may come from someone else, so a file on another computer needs a yes first.
-    QString file = source.file.empty() || documentPath_.isEmpty() ? Text(source.file)
-                                                                  : Text(document::LinkedFile(ToPath(documentPath_), source.file));
+    // One that is not saved yet, such as a recovered one, has no folder of its own.
+    const auto document = ToPath(documentPath_.isEmpty() ? QDir::home().filePath(QStringLiteral("unsaved.spark3d")) : documentPath_);
+    QString file = source.file.empty() ? QString() : Text(document::LinkedFile(document, source.file));
     if (file.isEmpty() || !QFileInfo::exists(file)) {
         const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).absolutePath() + QLatin1Char('/');
         file = QFileDialog::getOpenFileName(this, tr("Find the Board of This Device"), folder + (file.isEmpty() ? QString() : QFileInfo(file).fileName()),
