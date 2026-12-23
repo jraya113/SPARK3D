@@ -275,6 +275,7 @@ void ViewportWidget::MoveHanging(const kernel::Plane3& place) {
 }
 
 kernel::Vec3 ViewportWidget::PointAtDepthOf(const QPointF& at, const kernel::Vec3& depth) const {
+    SizePicture();
     const QPointF pixel = ToFramebuffer(at);
     return impl_->scene->PointAtDepthOf(pixel.x(), pixel.y(), depth);
 }
@@ -463,7 +464,7 @@ void ViewportWidget::UpdatePickRadius() {
     impl_->scene->SetPickRadius(impl_->pickRadius * devicePixelRatioF());
 }
 
-void ViewportWidget::PrepareToPick() {
+void ViewportWidget::SizePicture() const {
     // VTK uses bottom-left pixel origin in framebuffer pixels (handle HiDPI scaling).
     const double dpr = devicePixelRatioF();
     const int fbW = static_cast<int>(std::lround(width() * dpr));
@@ -472,6 +473,10 @@ void ViewportWidget::PrepareToPick() {
                                 impl_->renderWindow->GetSize()[1] == 0)) {
         impl_->renderWindow->SetSize(fbW, fbH);
     }
+}
+
+void ViewportWidget::PrepareToPick() {
+    SizePicture();
     UpdatePickRadius();
 }
 

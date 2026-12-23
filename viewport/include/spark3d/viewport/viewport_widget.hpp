@@ -317,6 +317,8 @@ private:
     void SelectInWindow(const QPointF& to, bool add);
     void CancelWindow();
     void PrepareToPick();
+    /// Gives a view that was not drawn yet its size, so that pixels have places in the model.
+    void SizePicture() const;
     void EndTurn();
     void ShowCamera(const CameraState& state);
     void UpdatePickRadius();
