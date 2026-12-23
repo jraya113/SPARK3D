@@ -1884,13 +1884,15 @@ Save each part as its own document first. Keep the parts in the folder of the as
 
 Adds a part, or another assembly, that is saved in its own file.
 
-1. Choose the file.
-2. Type where the part goes and how it is turned. The 3D view shows it.
-3. Choose **OK**, or **+** to place the same part again.
+1. Choose the file. The part hangs on the pointer.
+2. Click where it goes. Every click adds one more.
+3. Press **Esc** or **Enter** when you have enough.
 
-When the file has a [Table of Sizes](#configurationsButton), choose the **Version** too. Each copy keeps its own version, and the bill of materials lists the versions apart. To change it later, double-click the part in the browser.
+Right-click before you click to turn the part by 90° around X, Y or Z, or to choose **Place Grounded at Origin**. When the file has a [Table of Sizes](#configurationsButton), the same menu has its versions. Each copy keeps its own version, and the bill of materials lists the versions apart.
 
-The first part is **Grounded**: it stays where it is, and other parts are moved to fit it. To change a place later, double-click the part in the browser.
+A **Grounded** part stays where it is, and other parts are moved to fit it. Ground at least one part: right-click it in the browser and choose **Grounded**. To always start with the first part grounded at the origin, turn that on in the [Application Options](#optionsButton), on the page **Assembly**.
+
+To type the place of a part, or to change its version, double-click the part in the browser. On the tablet, Place opens that panel right away.
 
 #### Create {#createPartButton asm.create icon=create-part}
 
@@ -1950,6 +1952,34 @@ After [Edit in Place](#editInPlaceButton) it saves the part first.
 Puts another part in the place of the selected one.
 
 Choose the file of the new part. When the old one is placed several times, SPARK3D asks if all of them are meant. Constraints stay, but one that was on a face or an edge of the old part may not find it on the new one. Then it has a warning sign: double-click it and pick the face again.
+
+#### Free Move {#freeMoveButton asm.free_move icon=free-move}
+
+Takes a part out of the way by hand, whatever holds it in place. The letter **V** starts it.
+
+1. Click **Free Move**.
+2. Drag the part. Drag more parts if you like.
+3. Press **Esc** when you are done.
+
+The relationships only wait. The part goes back with the next change of the assembly, when you drag it without this command, or with [Update Parts](#updateComponentsButton). Until then you can pick faces on it that were hidden before. A part that nothing holds stays where you put it. A grounded part stays there too, and takes the parts along that hang on it.
+
+#### Free Rotate {#freeRotateButton asm.free_rotate icon=free-rotate}
+
+Turns a part by hand, whatever holds it in place. The letter **G** starts it.
+
+1. Click **Free Rotate**, then the part. A ring appears around it.
+2. Drag inside the ring to turn the part any way, or on the ring to turn it like a wheel. The marks at the left and right turn it only sideways, and those at the top and bottom only up and down.
+3. Click another part to turn that one, or press **Esc**.
+
+As with [Free Move](#freeMoveButton), a part that relationships hold goes back with the next change.
+
+#### Grid Snap {#gridSnapButton asm.grid_snap icon=grid-snap}
+
+Moves and turns the selected part in steps of a length and an angle that you type.
+
+1. Select the part and click **Grid Snap**.
+2. Set **Step** and **Turn by**.
+3. Drag an arrow on the part, or type a place, and choose **OK**.
 
 #### Rectangular {#assemblyPatternButton icon=pattern-rect}
 

@@ -36,6 +36,8 @@ public:
     [[nodiscard]] bool Run();
     /// The feature as the user has filled it in.
     [[nodiscard]] document::FeatureNode Read() const;
+    /// Lets the arrows of a placed part jump by a length and an angle that the user can type.
+    void MoveInSteps(bool on) { inSteps_ = on; }
     /// The user touched an input.
     [[nodiscard]] bool WasChanged() const { return changed_; }
 
@@ -186,6 +188,8 @@ private:
     void Derived();
     /// Where a component lies. Returns the fields of the place and the turns.
     std::array<QDoubleSpinBox*, 6> Placement();
+    /// Arrows for these fields: the place, and the turns around X, Y and Z.
+    void PlacementArrows(const std::array<ValueBox*, 6>& boxes);
     /// Where a generated part stands. `reach` is about half its size. Returns the field of the face.
     PickField* Stand(double reach);
     /// Of a round face in the field. 0 when it holds none.
@@ -296,6 +300,9 @@ private:
     };
     std::vector<Arrow> arrows_;
     std::string shownArrow_; // The one with its box in the view
+    bool inSteps_ = false;
+    ValueBox* lengthStep_ = nullptr; // Only while the arrows jump
+    ValueBox* angleStep_ = nullptr;
     bool copying_ = false;   // From one box to the other
     std::map<std::string, std::vector<document::SketchArea>> areas_; // By sketch
     bool updating_ = false;

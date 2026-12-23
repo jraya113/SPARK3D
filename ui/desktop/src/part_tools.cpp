@@ -1,0 +1,155 @@
+// Tools that take the clicks in the 3D view to place parts and to move them out of the way.
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+
+#include "app_options.hpp"
+#include "move_tool.hpp"
+#include "parameter_dialog.hpp"
+#include "place_tool.hpp"
+#include "section_tool.hpp"
+#include "spark3d/document/component.hpp"
+#include "spark3d/document/feature_params.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
+
+#include <algorithm>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+namespace param = document::param;
+using document::FeatureNode;
+using document::FeatureType;
+
+namespace {
+
+double ValueOf(const FeatureNode& f, const char* name) {
+    const auto found = f.parameters.find(name);
+    return found == f.parameters.end() ? 0.0 : found->second;
+}
+
+} // namespace
+
+void DesktopWorkspace::BuildPartTools() {
+    placeTool_ = new PlaceTool(this);
+    connect(placeTool_, &PlaceTool::Message, this, &DesktopWorkspace::StatusMessage);
+    moveTool_ = new MoveTool(
+        {[this](const std::string& body) {
+             const auto box = session_.GetBodyBoundingBox(body);
+             return box ? std::optional(box.value) : std::nullopt;
+         },
+         [this](const std::string& body) {
+             const auto features = session_.ListFeatures();
+             const auto placed = document::ComponentOfBody(features, body);
+             return placed.component && !placed.pattern;
+         },
+         [this](const MoveTool::Motions& motions, bool done) { ShowLoose(motions, done); }, [this]() { return loose_; }},
+        this);
+    connect(moveTool_, &MoveTool::Message, this, &DesktopWorkspace::StatusMessage);
+}
+
+bool DesktopWorkspace::IsToolRunning() const {
+    return sectionTool_->IsRunning() || placeTool_->IsRunning() || moveTool_->IsRunning();
+}
+
+void DesktopWorkspace::FinishTools() {
+    sectionTool_->Finish();
+    placeTool_->Finish();
+    moveTool_->Finish();
+}
+
+void DesktopWorkspace::HangOnPointer(const FeatureNode& component) {
+    const auto& part = *component.component;
+    placeTool_->Start(part.shape, part.bounds, QString::fromStdString(part.name), [this, component](const kernel::Plane3& place, bool grounded) {
+        FeatureNode f = component;
+        const bool first = IsFirstPart() != 0.0;
+        const bool toOrigin = grounded || (first && Options().groundFirst);
+        f.plane = toOrigin ? kernel::Plane3{} : place;
+        f.parameters[param::kGrounded] = toOrigin ? 1.0 : 0.0;
+        return Commit(f, tr("Placed %1.").arg(QString::fromStdString(component.component->name)));
+    });
+    QStringList versions;
+    for (const auto& version : part.configurations) {
+        versions << QString::fromStdString(version);
+    }
+    placeTool_->OfferVersions(versions, QString::fromStdString(part.shownConfiguration), [this, component](const QString& version) {
+        FeatureNode f = component;
+        f.componentConfiguration = version.toStdString();
+        if (const auto other = LoadPart(f.componentFile, f.componentConfiguration)) {
+            f.component = other;
+            HangOnPointer(f);
+        }
+    });
+}
+
+bool DesktopWorkspace::IsHeld(const std::string& bodyId) const {
+    const auto features = session_.ListFeatures();
+    return std::any_of(features.begin(), features.end(), [&](const FeatureNode& f) {
+        if (f.type != FeatureType::Constraint || !document::IsActive(f) || !f.error.empty() ||
+            ValueOf(f, param::kKind) == static_cast<double>(document::ConstraintKind::ContactSet)) {
+            return false;
+        }
+        return f.targetBodyId == bodyId || f.toolBodyId == bodyId ||
+               std::find(f.toolBodyIds.begin(), f.toolBodyIds.end(), bodyId) != f.toolBodyIds.end();
+    });
+}
+
+void DesktopWorkspace::OnFreeMove() {
+    if (!HasComponents() || !viewport_) {
+        Refuse(tr("Place a part first."));
+        return;
+    }
+    LeaveExplodedView();
+    moveTool_->Start(MoveTool::Mode::Move, SelectedBodies());
+    UpdateBodyDrags();
+}
+
+void DesktopWorkspace::OnFreeRotate() {
+    if (!HasComponents() || !viewport_) {
+        Refuse(tr("Place a part first."));
+        return;
+    }
+    LeaveExplodedView();
+    moveTool_->Start(MoveTool::Mode::Rotate, SelectedBodies());
+    UpdateBodyDrags();
+}
+
+void DesktopWorkspace::OnGridSnap() {
+    const auto selected = SelectedComponent();
+    if (!selected) {
+        Refuse(tr("Select a placed part first."));
+        return;
+    }
+    EditFeature(QString::fromStdString(selected->id), true);
+}
+
+void DesktopWorkspace::ShowLoose(const std::map<std::string, kernel::Plane3>& motions, bool done) {
+    loose_ = motions;
+    if (!done) {
+        ShowExploded();
+        return;
+    }
+    // A part that nothing holds has simply moved. A grounded one takes those that hang on it along.
+    std::vector<document::ComponentPlace> places;
+    auto left = motions;
+    for (const auto& f : session_.ListFeatures()) {
+        const auto motion = f.type == FeatureType::Component ? motions.find(f.outputBodyId) : motions.end();
+        if (motion == motions.end() || (IsHeld(f.outputBodyId) && ValueOf(f, param::kGrounded) == 0.0)) {
+            continue;
+        }
+        const auto turned = [&](const kernel::Vec3& v) {
+            const auto& o = motion->second.origin;
+            const auto at = document::PointIn(motion->second, v);
+            return kernel::Vec3{at.x - o.x, at.y - o.y, at.z - o.z};
+        };
+        places.push_back({f.id, f.outputBodyId, {document::PointIn(motion->second, f.plane.origin), turned(f.plane.normal), turned(f.plane.xDir)}});
+        left.erase(f.outputBodyId);
+    }
+    if (!places.empty()) {
+        Report(session_.SetComponentPlaces(places), tr("Moved the part."));
+    } else if (!left.empty()) {
+        emit StatusMessage(tr("The part goes back with the next change, or with Update Parts."));
+    }
+    loose_ = std::move(left);
+    ShowExploded();
+}
+
+} // namespace spark3d::ui::desktop

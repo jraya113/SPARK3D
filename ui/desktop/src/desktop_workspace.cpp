@@ -12,6 +12,8 @@
 #include "theme.hpp"
 #ifdef SPARK3D_HAS_PDM
 #include "pdm_page.hpp"
+#include "move_tool.hpp"
+#include "place_tool.hpp"
 #endif
 
 #include <QApplication>
@@ -253,6 +255,8 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     }
     PositionOverlays();
     sectionTool_->SetViewport(viewport_);
+    placeTool_->SetViewport(viewport_);
+    moveTool_->SetViewport(viewport_);
     ShowViewLook();
     if (!ParameterDialog::Current() && !choosingPlane_) {
         ResetPicking();
@@ -295,6 +299,8 @@ void DesktopWorkspace::ReleaseViewport() {
         panel->reject();
     }
     sectionTool_->SetViewport(nullptr);
+    placeTool_->SetViewport(nullptr);
+    moveTool_->SetViewport(nullptr);
     ChoosePlane(false);
     ShowSimulation(false);
     ShowAircraft(false);
@@ -403,6 +409,7 @@ bool DesktopWorkspace::Report(const document::CommandResult& result, const QStri
         return false;
     }
     ClearError();
+    loose_.clear(); // The relationships have put every part in its place again.
     emit DocumentMutated();
     if (!result.lostReferences.empty()) {
         QStringList lost;

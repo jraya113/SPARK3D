@@ -192,9 +192,9 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
                            : tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
 }
 
-void DesktopWorkspace::EditFeature(const QString& featureId) {
+void DesktopWorkspace::EditFeature(const QString& featureId, bool inSteps) {
     ChoosePlane(false);
-    ParameterDialog::RunCommand(this, [this, featureId]() {
+    ParameterDialog::RunCommand(this, [this, featureId, inSteps]() {
         auto feature = session_.GetFeature(featureId.toStdString());
         if (!feature || inSketch_) {
             return;
@@ -219,8 +219,9 @@ void DesktopWorkspace::EditFeature(const QString& featureId) {
         std::optional<FeatureNode> edited;
         bool hasInputs = false;
         {
-            ParameterDialog panel(tr("Edit %1").arg(QString::fromStdString(feature->name)), this);
+            ParameterDialog panel((inSteps ? tr("Grid Snap %1") : tr("Edit %1")).arg(QString::fromStdString(feature->name)), this);
             FeatureForm form(*this, panel, *feature);
+            form.MoveInSteps(inSteps);
             hasInputs = form.Build();
             if (hasInputs && form.Run() && form.WasChanged()) {
                 edited = form.Read();

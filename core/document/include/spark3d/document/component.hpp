@@ -132,6 +132,8 @@ struct PlacedPart {
 [[nodiscard]] kernel::Plane3 PlaceFromAngles(const kernel::Vec3& origin, const kernel::Vec3& anglesDeg);
 /// Where the origin and the axes of the model go when a part moves between these places.
 [[nodiscard]] kernel::Plane3 MotionBetween(const kernel::Plane3& from, const kernel::Plane3& to);
+/// Where a place or a motion brings a point, which counts from the origin along the axes.
+[[nodiscard]] kernel::Vec3 PointIn(const kernel::Plane3& place, const kernel::Vec3& point);
 /// The angles that PlaceFromAngles turns into this place.
 [[nodiscard]] kernel::Vec3 AnglesOf(const kernel::Plane3& place);
 

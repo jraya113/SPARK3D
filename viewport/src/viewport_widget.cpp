@@ -258,6 +258,26 @@ void ViewportWidget::SetSurroundings(const std::vector<kernel::Shape>& shapes) {
     RefreshView();
 }
 
+void ViewportWidget::SetHanging(const std::vector<kernel::Shape>& shapes, const kernel::Plane3& place) {
+    const bool isEmpty = !VisibleBox();
+    impl_->scene->SetHanging(shapes, place);
+    if (isEmpty && !shapes.empty()) {
+        FitAll();
+    } else {
+        RefreshView();
+    }
+}
+
+void ViewportWidget::MoveHanging(const kernel::Plane3& place) {
+    impl_->scene->MoveHanging(place);
+    RefreshView();
+}
+
+kernel::Vec3 ViewportWidget::PointAtDepthOf(const QPointF& at, const kernel::Vec3& depth) const {
+    const QPointF pixel = ToFramebuffer(at);
+    return impl_->scene->PointAtDepthOf(pixel.x(), pixel.y(), depth);
+}
+
 void ViewportWidget::SetBodyShifts(const std::vector<BodyShift>& shifts) {
     impl_->scene->SetBodyShifts(shifts);
     RefreshView();

@@ -358,7 +358,7 @@ void DesktopWorkspace::RefreshFromDocument() {
     UpdateDocumentTitle();
     RefreshDrawing();
     RefreshRender();
-    if (exploded_.on) {
+    if (exploded_.on || (viewport_ && viewport_->ShowsExplodedView())) {
         ShowExploded();
     }
     UpdateBodyDrags();

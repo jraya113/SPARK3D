@@ -101,6 +101,8 @@ struct RibbonItem;
 class FeatureForm;
 class Aircraft;
 class SectionTool;
+class PlaceTool;
+class MoveTool;
 class Simulation;
 class FlightPlayer;
 class RocketPanel;
@@ -333,7 +335,7 @@ private:
     void ShowDocumentProperties();
     void ShowBodyProperties(const std::string& bodyId);
     void AddPhysicalPage(QTabWidget* pages, const std::vector<std::string>& bodies) const;
-    void EditFeature(const QString& featureId);
+    void EditFeature(const QString& featureId, bool inSteps = false);
     void ToggleSuppressed(const QString& featureId);
     void DeleteFeature(const QString& featureId);
     /// Moves a feature, or the End of Part marker when `featureId` is empty, to right before
@@ -519,6 +521,20 @@ private:
     void OnLoft();
     void OnRib();
     void OnPlaceComponent();
+    /// Hangs a part on the pointer, which puts a copy of it down with every click.
+    void HangOnPointer(const document::FeatureNode& component);
+    void BuildPartTools();
+    /// Ends Place, Free Move, Free Rotate and an unfinished section.
+    void FinishTools();
+    /// One of the tools that use the clicks in the 3D view by themselves is running.
+    [[nodiscard]] bool IsToolRunning() const;
+    void OnFreeMove();
+    void OnFreeRotate();
+    void OnGridSnap();
+    /// Draws parts away from their place. When `done`, those that nothing holds stay there.
+    void ShowLoose(const std::map<std::string, kernel::Plane3>& motions, bool done);
+    /// The relationships that hold this body in place.
+    [[nodiscard]] bool IsHeld(const std::string& bodyId) const;
     void OnUpdateComponents();
     void OnReplaceComponent();
     /// The part in this file, or null after a message when it cannot be used here.
@@ -1198,6 +1214,10 @@ private:
     std::function<bool(const QKeyEvent&)> typeValue_; // Of the open panel, for numbers typed over the view
 
     SectionTool* sectionTool_ = nullptr;
+    PlaceTool* placeTool_ = nullptr; // A part that hangs on the pointer
+    MoveTool* moveTool_ = nullptr;   // Free Move and Free Rotate
+    /// Parts that the user has moved away from where their relationships hold them, until the next change.
+    std::map<std::string, kernel::Plane3> loose_;
     viewport::DisplayMode visualStyle_ = viewport::DisplayMode::ShadedWithEdges;
     viewport::GroundAndShadows groundAndShadows_;
     viewport::ObjectVisibility objectVisibility_;

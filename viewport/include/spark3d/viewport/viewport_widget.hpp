@@ -62,6 +62,11 @@ public:
 
     /// See ModelScene::SetSurroundings.
     void SetSurroundings(const std::vector<kernel::Shape>& shapes);
+    /// See ModelScene::SetHanging. Shows the whole of it when there is nothing else in the view.
+    void SetHanging(const std::vector<kernel::Shape>& shapes, const kernel::Plane3& place = {});
+    void MoveHanging(const kernel::Plane3& place);
+    /// The place in the model that is under a point given in widget pixels, as far from the eye as `depth`.
+    [[nodiscard]] kernel::Vec3 PointAtDepthOf(const QPointF& at, const kernel::Vec3& depth) const;
     /// See ModelScene::SetFrames.
     void SetFrames(const std::vector<kernel::Plane3>& frames);
     /// See ModelScene::SetBodyShifts.

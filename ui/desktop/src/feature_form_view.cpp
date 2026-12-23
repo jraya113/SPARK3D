@@ -484,7 +484,8 @@ void FeatureForm::DragArrow(const std::string& id, double value, double pixel, b
     // A round number in the unit that the user reads
     const bool isAngle = arrow->box && arrow->box->suffix().trimmed() == QLatin1String("deg");
     const double unit = isAngle ? 1.0 : document::MillimetersIn(panel_.Unit());
-    const double step = viewport::DragStep(pixel / unit) * unit;
+    const auto* chosen = isAngle ? angleStep_ : lengthStep_;
+    const double step = chosen && chosen->value() > 0.0 ? chosen->value() : viewport::DragStep(pixel / unit) * unit;
     const double rounded = std::round(value / step) * step;
     if (arrow->set) {
         arrow->set(rounded);

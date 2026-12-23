@@ -2,6 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "feature_form.hpp"
+#include "move_tool.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -117,6 +118,10 @@ void DesktopWorkspace::StartBodyDrag(const std::string& bodyId, const kernel::Ve
     dragged_.clear();
     explodedDrag_.reset();
     formDragBody_.clear();
+    if (moveTool_->IsRunning()) {
+        moveTool_->Grab(bodyId, grabbed);
+        return;
+    }
     if (formDrag_) {
         formDragBody_ = bodyId;
         formDrag_(bodyId, grabbed, true);
@@ -133,7 +138,15 @@ void DesktopWorkspace::StartBodyDrag(const std::string& bodyId, const kernel::Ve
     if (!HasComponents()) {
         return;
     }
-    const auto drag = session_.DragComponent(bodyId, grabbed);
+    kernel::Vec3 at = grabbed;
+    if (const auto loose = loose_.find(bodyId); loose != loose_.end()) {
+        at = document::PointIn(document::MotionBetween(loose->second, {}), grabbed); // Where it belongs
+    }
+    if (!loose_.empty()) {
+        loose_.clear(); // As in Autodesk Inventor, the relationships hold again.
+        ShowExploded();
+    }
+    const auto drag = session_.DragComponent(bodyId, at);
     if (drag) {
         drag_ = drag.value;
         stoppedAt_.clear();
@@ -147,6 +160,10 @@ void DesktopWorkspace::StartBodyDrag(const std::string& bodyId, const kernel::Ve
 }
 
 void DesktopWorkspace::DragBodyTo(const kernel::Vec3& target) {
+    if (moveTool_->IsRunning()) {
+        moveTool_->DragTo(target);
+        return;
+    }
     if (formDrag_ && !formDragBody_.empty()) {
         formDrag_(formDragBody_, target, false);
         return;
@@ -175,6 +192,10 @@ void DesktopWorkspace::DragBodyTo(const kernel::Vec3& target) {
 }
 
 void DesktopWorkspace::FinishBodyDrag() {
+    if (moveTool_->IsRunning()) {
+        moveTool_->Drop();
+        return;
+    }
     if (std::exchange(explodedDrag_, std::nullopt)) {
         if (presentation_) {
             StoreShownView(tr("Moved the part in this view."));

@@ -277,7 +277,7 @@ void DesktopWorkspace::StopPause() {
 }
 
 void DesktopWorkspace::OfferSelectOther() {
-    if (!viewport_ || inSketch_ || sectionTool_->IsRunning() || viewport_->CurrentNavigationTool() != viewport::NavigationTool::None ||
+    if (!viewport_ || inSketch_ || IsToolRunning() || viewport_->CurrentNavigationTool() != viewport::NavigationTool::None ||
         viewport_->ItemsUnder(restedAt_.x(), restedAt_.y(), viewport_->CurrentSelectionFilter()).size() < 2) {
         return;
     }
@@ -292,7 +292,7 @@ void DesktopWorkspace::OfferSelectOther() {
 // --- A double-click ---
 
 void DesktopWorkspace::OnItemActivated(const SelectionInfo& item) {
-    if (ParameterDialog::Current() || inSketch_ || choosingPlane_ || sectionTool_->IsRunning()) {
+    if (ParameterDialog::Current() || inSketch_ || choosingPlane_ || IsToolRunning()) {
         return;
     }
     miniToolbar_->hide();
