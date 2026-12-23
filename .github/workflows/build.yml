@@ -132,7 +132,7 @@ jobs:
       - name: Check the package for personal details
         run: python scripts/check_personal_info.py package package/SPARK3D
 
-      # Also on main, so that a broken installer is found before a release.
+      # Not for pull requests. To find a broken installer before a release, start ci.yml by hand.
       - name: Make the installer
         if: github.event_name != 'pull_request'
         shell: bash
@@ -271,7 +271,7 @@ jobs:
       - name: Check the package for personal details
         run: python scripts/check_personal_info.py package package/SPARK3D
 
-      # Also on main, so that a broken installer is found before a release.
+      # Not for pull requests. To find a broken installer before a release, start ci.yml by hand.
       - name: Make the installer
         if: github.event_name != 'pull_request'
         env:
