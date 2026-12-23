@@ -61,8 +61,8 @@ QToolButton* DesktopWorkspace::MakeBrowserFilter(QWidget* parent) {
         auto* action = menu->addAction(text);
         action->setCheckable(true);
         action->setData(bit);
-        connect(action, &QAction::toggled, this, [this, button, bit = bit](bool on) {
-            browserFilter_ = on ? browserFilter_ | bit : browserFilter_ & ~bit;
+        connect(action, &QAction::toggled, this, [this, button, mask = bit](bool on) {
+            browserFilter_ = on ? browserFilter_ | mask : browserFilter_ & ~mask;
             button->setChecked(browserFilter_ != 0);
             RefreshBrowser();
         });
