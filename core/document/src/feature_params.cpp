@@ -380,6 +380,12 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kGuide, param::kClearance};
         return kNames;
     }
+    case FeatureType::MoldBase: {
+        static const Names kNames{param::kAxis, param::kFlipped, param::kWidth, param::kLength, param::kTurned,
+                                  param::kClampPlate, param::kOverhang, param::kSupportPlate, param::kRetainerPlate,
+                                  param::kEjectorPlate, param::kStroke, param::kLocatingRing};
+        return kNames;
+    }
     case FeatureType::Constraint: {
         static const Names kNames{param::kKind, param::kOffset, param::kAngleDeg, param::kFlipped, param::kDriven,
                                   param::kSlideLimited, param::kSlideMin, param::kSlideMax,
@@ -525,6 +531,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::RocketLug:
     case FeatureType::MoldSplit:
     case FeatureType::EjectorPins:
+    case FeatureType::MoldBase:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:

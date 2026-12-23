@@ -1,10 +1,12 @@
 // The inputs of the two halves of a mold.
 #include "feature_form.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/generators/mold_base.hpp"
 #include "spark3d/kernel/ejector_pins.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QPointF>
 #include <QString>
 #include <QToolButton>
 
@@ -177,14 +179,84 @@ void FeatureForm::EjectorPins() {
         panel_.SetShown(sketch, drawn);
         panel_.SetShown(count, !drawn);
         panel_.SetShown(cavity->button, !drawn);
-        // The other half of the same mold
-        if (const auto id = core->BodyId(); cavity->items.empty() && id.ends_with(".core")) {
-            const auto half = id.substr(0, id.size() - 5);
-            const auto bodies = workspace_.session_.ListBodies();
-            if (std::any_of(bodies.begin(), bodies.end(), [&](const auto& body) { return body.id == half; })) {
-                Fill(cavity, Kind::Body, {}, {half});
+        FindOtherHalf(core, cavity);
+    });
+}
+
+void FeatureForm::FindOtherHalf(PickField* core, PickField* cavity) {
+    const auto id = core->BodyId();
+    if (!cavity->items.empty() || !id.ends_with(".core")) {
+        return;
+    }
+    const auto half = id.substr(0, id.size() - 5);
+    const auto bodies = workspace_.session_.ListBodies();
+    if (std::any_of(bodies.begin(), bodies.end(), [&](const auto& body) { return body.id == half; })) {
+        Fill(cavity, Kind::Body, {}, {half});
+    }
+}
+
+void FeatureForm::MoldBase() {
+    const generators::MoldBaseSpec standard;
+    auto* core = TargetBody(Tr("Select the core"));
+    auto* cavity = Pick("cavity", Tr("Cavity:"), Tr("Select the cavity half"), {Kind::Body}, false, true);
+    if (!start_.toolBodyId.empty()) {
+        Fill(cavity, Kind::Body, {}, {start_.toolBodyId});
+    }
+    auto* pins = panel_.AddChoice(QStringLiteral("pins"), Tr("Ejector pins:"), {Tr("None")});
+    auto* axis = Choice(param::kAxis, "axis", Tr("Mold opens along:"), {Tr("X"), Tr("Y"), Tr("Z")}, static_cast<int>(document::StandardAxis::Z));
+    auto* flipped = Check(param::kFlipped, "flipped", Tr("The part is on the lower side"));
+
+    auto* size = panel_.AddChoice(QStringLiteral("size"), Tr("Size:"), {Tr("Smallest that fits"), Tr("Own size")});
+    const double before = Value(param::kWidth, 0.0);
+    size->setCurrentIndex(before > 0.0 ? 1 : 0);
+    for (const auto& each : generators::MoldBaseSizes()) {
+        size->addItem(Tr("%1 x %2 mm").arg(each.width).arg(each.length), QPointF(each.width, each.length));
+        if (each.width == before && each.length == Value(param::kLength, 0.0)) {
+            size->setCurrentIndex(size->count() - 1);
+        }
+    }
+    auto* width = Length(param::kWidth, "width", Tr("Width, across the guides:"), 246.0, 0.0);
+    auto* length = Length(param::kLength, "length", Tr("Length:"), 296.0, 0.0);
+    Check(param::kTurned, "turned", Tr("Guides on the other two sides"));
+    Positive(param::kClampPlate, "clampPlate", Tr("Clamping plates:"), standard.clampPlate);
+    Length(param::kOverhang, "overhang", Tr("Clamping plates stand out by:"), standard.overhang, 0.0);
+    Positive(param::kSupportPlate, "supportPlate", Tr("Support plate:"), standard.supportPlate);
+    Positive(param::kRetainerPlate, "retainerPlate", Tr("Ejector retainer plate:"), standard.retainerPlate);
+    Positive(param::kEjectorPlate, "ejectorPlate", Tr("Ejector plate:"), standard.ejectorPlate);
+    auto* stroke = Length(param::kStroke, "stroke", Tr("Ejector stroke (0 is automatic):"), standard.stroke, 0.0);
+    Length(param::kLocatingRing, "locatingRing", Tr("Locating ring (0 for none):"), standard.locatingRing, 0.0);
+    OnRead([cavity, pins, size](document::FeatureNode& f) {
+        f.toolBodyId = cavity->BodyId();
+        f.referenceFeatureId = pins->currentData().toString().toStdString();
+        if (size->currentIndex() != 1) {
+            const auto chosen = size->currentData().toPointF(); // 0 by 0 for the smallest
+            f.parameters[param::kWidth] = chosen.x();
+            f.parameters[param::kLength] = chosen.y();
+            f.formulas.erase(param::kWidth);
+            f.formulas.erase(param::kLength);
+        }
+    });
+    FollowMold(core, axis, flipped);
+    const auto last = std::make_shared<std::string>();
+    OnChange([=, this]() {
+        FindOtherHalf(core, cavity);
+        if (const auto id = core->BodyId(); id != *last) { // Only the pins of this core
+            *last = id;
+            while (pins->count() > 1) {
+                pins->removeItem(1);
+            }
+            for (const auto& f : workspace_.session_.ListFeatures()) {
+                if (f.type == FeatureType::EjectorPins && document::IsActive(f) && f.targetBodyId == id) {
+                    pins->addItem(QString::fromStdString(f.name.empty() ? f.id : f.name), QString::fromStdString(f.id));
+                    if (IsNew() || f.id == start_.referenceFeatureId) {
+                        pins->setCurrentIndex(pins->count() - 1);
+                    }
+                }
             }
         }
+        panel_.SetShown(width, size->currentIndex() == 1);
+        panel_.SetShown(length, size->currentIndex() == 1);
+        panel_.SetShown(stroke, pins->currentIndex() == 0);
     });
 }
 

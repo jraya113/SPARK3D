@@ -3,6 +3,7 @@
 #include "feature_support.hpp"
 #include "route_features.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/generators/mold_base.hpp"
 #include "spark3d/kernel/ejector_pins.hpp"
 #include "spark3d/kernel/mold_cavities.hpp"
 #include "spark3d/kernel/mold_cooling.hpp"
@@ -245,12 +246,70 @@ Outcome Ejectors(const FeatureNode& f, const FeatureContext& context) {
     return Outcome::Success(std::move(outcome));
 }
 
+Outcome Base(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView core = context.findBody(f.targetBodyId);
+    if (!core.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    const BodyView cavity = context.findBody(f.toolBodyId);
+    if (!cavity.shape) {
+        return Fail(f.toolBodyId.empty() ? "Select the cavity half too" : BodyMissing(f.toolBodyId));
+    }
+    generators::MoldBaseSpec spec;
+    spec.pull = WayOf(f);
+    spec.width = Get(f, param::kWidth, spec.width);
+    spec.length = Get(f, param::kLength, spec.length);
+    spec.turned = GetInt(f, param::kTurned, 0) != 0;
+    spec.clampPlate = Get(f, param::kClampPlate, spec.clampPlate);
+    spec.overhang = Get(f, param::kOverhang, spec.overhang);
+    spec.supportPlate = Get(f, param::kSupportPlate, spec.supportPlate);
+    spec.retainerPlate = Get(f, param::kRetainerPlate, spec.retainerPlate);
+    spec.ejectorPlate = Get(f, param::kEjectorPlate, spec.ejectorPlate);
+    spec.stroke = Get(f, param::kStroke, spec.stroke);
+    spec.locatingRing = Get(f, param::kLocatingRing, spec.locatingRing);
+    if (!f.referenceFeatureId.empty()) {
+        const auto* pins = FindReference(f, context, FeatureType::EjectorPins);
+        if (!pins) {
+            return Fail("The ejector pins are gone: '" + f.referenceFeatureId + "'");
+        }
+        if (pins->targetBodyId != f.targetBodyId) {
+            return Fail("The ejector pins belong to another core");
+        }
+        const kernel::EjectorSpec standard;
+        std::string id = pins->outputBodyId;
+        for (int i = 1; i <= kernel::kMostEjectors; id = pins->outputBodyId + ".pin" + std::to_string(++i)) {
+            const BodyView pin = context.findBody(id);
+            const auto box = pin.shape ? KernelAdapter::ComputeBoundingBox(*pin.shape) : kernel::Result<kernel::BoundingBox>::Failure("");
+            if (box) {
+                spec.pins.push_back({(box.value.min + box.value.max) * 0.5, Get(*pins, param::kDiameter, standard.diameter),
+                                     Get(*pins, param::kBehind, standard.behind)});
+            }
+        }
+    }
+    auto base = generators::MakeMoldBase(*core.shape, *cavity.shape, spec);
+    if (!base) {
+        return Fail(base.error);
+    }
+    FeatureOutcome outcome;
+    for (std::size_t i = 0; i < base.value.parts.size(); ++i) {
+        auto& part = base.value.parts[i];
+        if (i == 0) {
+            outcome.shape = part.shape;
+            outcome.bodyName = part.name;
+        } else {
+            outcome.others.push_back({f.outputBodyId + ".part" + std::to_string(i + 1), part.name, part.shape, std::nullopt});
+        }
+    }
+    return Outcome::Success(std::move(outcome));
+}
+
 } // namespace
 
 Outcome EvaluateMold(const FeatureNode& f, const FeatureContext& context) {
     switch (f.type) {
     case FeatureType::MoldCooling: return Cooling(f, context);
     case FeatureType::EjectorPins: return Ejectors(f, context);
+    case FeatureType::MoldBase: return Base(f, context);
     default: return Split(f, context);
     }
 }

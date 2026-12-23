@@ -157,6 +157,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::MoldSplit: return QStringLiteral("mold");
     case FeatureType::MoldCooling: return QStringLiteral("mold-cooling");
     case FeatureType::EjectorPins: return QStringLiteral("ejector-pins");
+    case FeatureType::MoldBase: return QStringLiteral("mold-base");
     case FeatureType::Constraint: {
         const auto kind = feature.parameters.find(document::param::kKind);
         const int value = kind == feature.parameters.end() ? 0 : static_cast<int>(kind->second);

@@ -204,8 +204,11 @@ TEST_F(ModelApiTest, MakesAMoldWithCoolingAndPins) {
     Do("add_feature", {{"type", "Box"}, {"dx", 60}, {"dy", 40}, {"dz", 30}});
     const auto cavity = Do("add_feature", {{"type", "MoldSplit"}, {"body", "body_1"}, {"axis", "Z"}, {"countX", 2}, {"columnGap", 30}})["body"].get<std::string>();
     Do("add_feature", {{"type", "MoldCooling"}, {"body", cavity + ".core"}, {"axis", "Z"}, {"axis2", "X"}, {"count", 2}, {"fitting", "G1/4"}});
-    Do("add_feature", {{"type", "EjectorPins"}, {"body", cavity + ".core"}, {"toolBody", cavity}, {"axis", "Z"}, {"count", 4}, {"diameter", 6}});
+    Do("add_feature", {{"type", "EjectorPins"}, {"body", cavity + ".core"}, {"toolBody", cavity}, {"axis", "Z"}, {"count", 4}, {"diameter", 6}, {"behind", 90}});
     EXPECT_EQ(Do("list_bodies").size(), 7U) << "the part, two halves and four pins";
+    const auto pins = Do("list_features").back()["id"].get<std::string>();
+    Do("add_feature", {{"type", "MoldBase"}, {"body", cavity + ".core"}, {"toolBody", cavity}, {"reference", pins}, {"axis", "Z"}});
+    EXPECT_EQ(Do("list_bodies").size(), 41U) << "34 parts of the base";
 }
 
 TEST_F(ModelApiTest, Measures) {

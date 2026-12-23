@@ -236,6 +236,15 @@ inline constexpr char kMotorTubes[] = "motorTubes"; // Equal tubes side by side,
 inline constexpr char kOverhang[] = "overhang"; // How far the motor sticks out of its mount
 inline constexpr char kCanopy[] = "canopy"; // Diameter of an open parachute
 inline constexpr char kDragCoefficient[] = "dragCoefficient";
+
+// Mold bases. A width of 0 takes the smallest common size that fits.
+inline constexpr char kClampPlate[] = "clampPlate";
+inline constexpr char kSupportPlate[] = "supportPlate";
+inline constexpr char kRetainerPlate[] = "retainerPlate";
+inline constexpr char kEjectorPlate[] = "ejectorPlate";
+inline constexpr char kStroke[] = "stroke";
+inline constexpr char kLocatingRing[] = "locatingRing";
+
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.

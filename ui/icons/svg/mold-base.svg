@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 2.5 H29.5 V7 H2.5 Z" fill="#8cc2fa" stroke="#1f2a37" stroke-width="1.6"/>
+<path d="M5 7 H27 V12.5 H5 Z" fill="#ffffff" stroke="#1f2a37" stroke-width="1.6"/>
+<path d="M5 12.5 H27 V18 H5 Z" fill="#8cc2fa" stroke="#1f2a37" stroke-width="1.6"/>
+<path d="M11.5 9 H20.5 V16 H11.5 Z" fill="#f0c030" stroke="#1f2a37" stroke-width="1.6"/>
+<path d="M5 18 H9.5 V25 H5 Z M22.5 18 H27 V25 H22.5 Z" fill="#ffffff" stroke="#1f2a37" stroke-width="1.6"/>
+<path d="M12 22 H20" stroke="#1f2a37" stroke-width="2"/>
+<path d="M2.5 25 H29.5 V29.5 H2.5 Z" fill="#8cc2fa" stroke="#1f2a37" stroke-width="1.6"/>
+</g>
+</svg>

@@ -1582,7 +1582,7 @@ Makes the two halves of a mold around a part: the cavity and the core.
 6. For several parts in one mold, set **Parts beside each other** and **Rows of parts**, up to 64 in all, and the distances between them. The first one is where your part is, and the runner has to reach them all. **Turn every second one around** lets slides or gates lie on the outer sides. This needs a flat parting line.
 7. Use **Show opened by** to see into the halves. The slides move out as well.
 
-The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Then add [Cooling](#moldCoolingButton) and [Ejector Pins](#ejectorPinsButton).
+The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Then add [Cooling](#moldCoolingButton), [Ejector Pins](#ejectorPinsButton) and a [Mold Base](#moldBaseButton).
 
 #### Cooling {#moldCoolingButton design.mold_cooling icon=mold-cooling}
 
@@ -1605,6 +1605,21 @@ Adds the pins that push the part off the core, and their holes.
 4. **Length behind the core** is how far the pins stand out to the plate that moves them, with the head.
 
 The pins have the diameters and heads of ISO 6751. Their ends follow the surface of the core. The hole fits closely at the part and is wider below that. Each body has the length of its pin in the name, so that you can order the next longer one and shorten it.
+
+#### Mold Base {#moldBaseButton design.mold_base icon=mold-base}
+
+Adds the plates, guides and screws that hold a mold in the machine.
+
+The base has clamping plates, plates around both halves, a support plate, spacer blocks, ejector plates, guide pillars with bushes, return pins, screws and a locating ring. The name of each plate has its size, for ordering.
+
+1. Finish the two halves first, with their cooling and ejector pins. The base needs a flat parting line and halves with the same outline, which [Mold](#moldButton) makes. It can't hold slides.
+2. Select the core. The cavity half and the ejector pins are filled in.
+3. Choose the **Size**. **Smallest that fits** also keeps the guides and screws clear of the cooling. The guides stand on the two sides across the width. **Guides on the other two sides** turns the base.
+4. Set the thickness of the plates. With ejector pins, their length sets the stroke. If they are too short, SPARK3D says how long they have to be: set that as **Length behind the core** in Ejector Pins.
+
+Holes for the cooling fittings, the sprue and the pins are added. One guide pillar stands 3 mm farther in, so that the mold only closes one way.
+
+The plate sizes are common ones that makers of mold bases list. The thickness of the plates, the guides, and the places of the screws differ from maker to maker. SPARK3D works them out itself, so compare them with the catalog before you order. The screws that hold the cavity and the core in their plates are not added, because only you know where the steel has room for them. Use [Bolted Joint](#boltedJointButton) for those.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 

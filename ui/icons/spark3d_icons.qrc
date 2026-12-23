@@ -36,6 +36,7 @@
         <file>svg/mold.svg</file>
         <file>svg/mold-cooling.svg</file>
         <file>svg/ejector-pins.svg</file>
+        <file>svg/mold-base.svg</file>
         <file>svg/draft-analysis.svg</file>
         <file>svg/wall-thickness.svg</file>
         <file>svg/boundary-patch.svg</file>
