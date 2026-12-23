@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
+#include <optional>
 #include <set>
 #include <tuple>
 #include <utility>
@@ -66,6 +68,82 @@ void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, con
             }
         }
     }
+}
+
+namespace {
+
+/// What a level or upright dimension says about the model: the axis, and the two places on it.
+struct Extent {
+    Vec3 axis{};
+    double low = 0.0;
+    double high = 0.0;
+};
+
+std::optional<Extent> ExtentOf(const View& view, const ViewGeometry& geometry, const Dimension& d) {
+    const bool level = d.kind == DimensionKind::Horizontal || d.kind == DimensionKind::OrdinateX;
+    if (!level && d.kind != DimensionKind::Vertical && d.kind != DimensionKind::OrdinateY) {
+        return std::nullopt;
+    }
+    const auto places = PlacesOf(geometry, d);
+    if (!places) {
+        return std::nullopt;
+    }
+    Vec3 axis = level ? view.frame.right : view.frame.up;
+    double from = level ? (*places)[0].from.u : (*places)[0].from.v;
+    double to = level ? (*places)[1].from.u : (*places)[1].from.v;
+    // Views from opposite sides count the same axis in opposite directions.
+    if (axis.x + 1.0e-3 * axis.y + 1.0e-6 * axis.z < 0.0) {
+        axis = {-axis.x, -axis.y, -axis.z};
+        from = -from;
+        to = -to;
+    }
+    return Extent{axis, std::min(from, to), std::max(from, to)};
+}
+
+bool IsSame(const Extent& a, const Extent& b) {
+    const auto close = [](double x, double y) { return std::abs(x - y) < 1.0e-4; };
+    return close(a.axis.x, b.axis.x) && close(a.axis.y, b.axis.y) && close(a.axis.z, b.axis.z) && close(a.low, b.low) && close(a.high, b.high);
+}
+
+} // namespace
+
+int DimensionViews(Drawing& drawing, Sheet& sheet, const std::vector<int>& views, const Model& model, const AutoOptions& options) {
+    // A flat pattern has lengths of its own, so only views of the folded model are compared.
+    std::vector<Extent> known;
+    const auto learn = [&](const View& view, const ViewGeometry& geometry, const Dimension& d) {
+        if (const auto extent = view.flat.empty() ? ExtentOf(view, geometry, d) : std::nullopt) {
+            known.push_back(*extent);
+        }
+    };
+    for (const auto& d : sheet.dimensions) {
+        if (const auto* view = FindView(std::as_const(sheet), d.view)) {
+            learn(*view, *model.Geometry(sheet, *view), d);
+        }
+    }
+    int added = 0;
+    for (const int id : views) {
+        const auto* view = FindView(std::as_const(sheet), id);
+        if (!view || view->pictorial) {
+            continue;
+        }
+        const auto geometry = model.Geometry(sheet, *view);
+        std::vector<Dimension> here;
+        std::copy_if(sheet.dimensions.begin(), sheet.dimensions.end(), std::back_inserter(here), [id](const Dimension& d) { return d.view == id; });
+        const int before = added;
+        for (auto& d : AutoDimensions(*view, *geometry, here, options)) {
+            const auto extent = view->flat.empty() ? ExtentOf(*view, *geometry, d) : std::nullopt;
+            if (extent && std::any_of(known.begin(), known.end(), [&](const Extent& other) { return IsSame(*extent, other); })) {
+                continue;
+            }
+            learn(*view, *geometry, d);
+            AddDimension(drawing, sheet, std::move(d));
+            ++added;
+        }
+        if (added > before) {
+            ArrangeDimensions(sheet.dimensions, *view, *geometry, false);
+        }
+    }
+    return added;
 }
 
 // --- Balloons ---

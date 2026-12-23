@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "drawing_panel.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
@@ -33,7 +34,7 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-constexpr const char* kDrawing = "drawing";
+constexpr const char* kDrawing = kDrawingProperty;
 constexpr const char* kSimulation = "simulation";
 constexpr const char* kRender = "render";
 constexpr const char* kDevice = "device";

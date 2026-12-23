@@ -178,6 +178,30 @@ TEST_F(DrawingSets, ArrangingStacksShortOnesInside) {
     }
 }
 
+TEST(DrawingCircles, HolesOnACircleAreRecognized) {
+    EXPECT_TRUE(AreOnCircle({{1, 0}, {0, 1}, {-1, 0}, {0, -1}}, 0.01));
+    EXPECT_FALSE(AreOnCircle({{1, 0}, {0, 1}, {-1, 0}, {0, -1.1}}, 0.01));
+    EXPECT_TRUE(AreOnCircle({{0, 0}, {1, 1}, {3, 3}}, 0.01));
+    EXPECT_FALSE(AreOnCircle({{0, 0}, {1, 1}}, 0.01));
+}
+
+TEST_F(DrawingSets, OneViewDoesNotRepeatWhatAnotherSays) {
+    View front;
+    front.frame = FrameOf(StandardView::Front);
+    front.at = {100.0, 30.0};
+    const int frontId = AddView(drawing, sheet(), front);
+    const auto count = [&](int id, DimensionKind kind) {
+        return std::count_if(sheet().dimensions.begin(), sheet().dimensions.end(), [&](const Dimension& d) { return d.view == id && d.kind == kind; });
+    };
+    AutoOptions sizes;
+    sizes.places.reset();
+    EXPECT_EQ(DimensionViews(drawing, sheet(), {view, frontId}, *model, sizes), 5);
+    EXPECT_EQ(count(view, DimensionKind::Horizontal), 1);
+    EXPECT_EQ(count(frontId, DimensionKind::Horizontal), 0); // The width is above.
+    EXPECT_EQ(count(frontId, DimensionKind::Vertical), 1);
+    EXPECT_EQ(DimensionViews(drawing, sheet(), {view, frontId}, *model, sizes), 0);
+}
+
 TEST_F(DrawingSets, ExtensionLinesLeaveGapsAtOtherDimensions) {
     auto dimensions = MakeDimensionSet(top(), geometry(), {Pick(0, 0), Pick(40, 25), Pick(80, 0)}, {40.0, -10.0}, SetKind::Baseline).value;
     ASSERT_EQ(dimensions.size(), 2U);
@@ -284,7 +308,8 @@ TEST_F(DrawingCenters, FollowTheModelAndGoWithTheView) {
     // Midway between the upper and the lower edge
     const int line = AddCenter(drawing, sheet(), {0, view, CenterKind::Line, {Pick(25, 0), Pick(25, 50)}});
     ASSERT_EQ(strokes(line).size(), 1U);
-    for (const auto& p : strokes(line)[0].curve.points) {
+    const auto midway = strokes(line);
+    for (const auto& p : midway[0].curve.points) {
         EXPECT_NEAR(p.v, 125.0, 1.0e-6);
     }
     EXPECT_NEAR(std::abs(strokes(line)[0].curve.points[0].u - strokes(line)[0].curve.points[1].u), 85.0, 1.0e-6);

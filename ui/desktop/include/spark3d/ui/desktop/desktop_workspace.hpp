@@ -436,6 +436,8 @@ private:
     void MarkShownTab();
     /// Exchanges what the workspace holds with what was set aside there.
     void ExchangeDocument(OpenDocument& with);
+    /// The same for what a drawing needs only. A second call brings everything back.
+    void ExchangeForDrawing(OpenDocument& with);
     /// Ends open commands and the sketch. False when the sketch cannot be finished.
     bool LeaveDocument();
     void SetDocumentAside();
@@ -700,12 +702,40 @@ private:
     void RefreshDrawing();
     [[nodiscard]] std::shared_ptr<const drawing::Model> DrawingModel();
     [[nodiscard]] drawing::DocumentInfo DrawingInfo() const;
+    /// The sheet metal parts of the model, unfolded.
+    [[nodiscard]] std::vector<drawing::FlatSheet> FlatSheets() const;
+    /// All sheets of the document that the members hold now.
+    [[nodiscard]] std::vector<drawing::SheetGraphics> ComposeSheets();
+    /// Runs `use` while the members hold another document: an open one, or the one in a file. Nothing on the screen
+    /// changes. Gives the reason when the file cannot be read.
+    void WithDocument(OpenDocument& other, const std::function<void()>& use);
+    /// The documents that are open, with their names. The one that is shown comes first.
+    [[nodiscard]] std::vector<std::pair<QString, std::shared_ptr<OpenDocument>>> OpenDocuments() const;
+    QString WithDocumentIn(const QString& file, const std::function<void()>& use);
     void StartDrawingTool(const QString& button);
     void UpdateDrawingButtons();
     void UpdateSheetTabs();
     void ShowDrawingMenu(const QPoint& at);
     void OnBaseView();
     void OnEditDrawingItem(int id);
+    /// Runs a panel about the sheet that is shown. The sheet shows what `change` does while the panel is open, and
+    /// the change becomes one step when the user accepts. `show` runs first, after every change in the panel.
+    bool RunDrawingPanel(ParameterDialog& panel, const QString& step, const std::function<void(drawing::Drawing&, drawing::Sheet&)>& change,
+                         const std::function<void()>& show = {});
+    /// The straight views that a command works on: the selected one, or else all of them.
+    [[nodiscard]] std::vector<int> ViewsToChange(bool pictorial = false) const;
+    void OnFlatView();
+    void OnBendTable();
+    void OnAutoDimension();
+    void OnArrangeDimensions();
+    void OnAutoBalloon();
+    void OnAlignBalloons();
+    void OnInsertPicture();
+    void EditDrawingPicture(int id);
+    void EditDrawingSketch(int id);
+    /// Asks for the cells of a table. 0 makes a new one.
+    void EditCustomTable(int id);
+    void OnPrintDrawings();
     void EditDrawingView(int id);
     void EditDrawingDimension(int id);
     /// Asks for the text of a note. One without an ID is new.
@@ -832,6 +862,7 @@ private:
     int aircraftTabIndex_ = -1;
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
+    bool drawingHasPartColors_ = false;
     std::uint64_t savedDrawingId_ = 0;
     QWidget* drawingPage_ = nullptr; // Created when the Drawing tab is first opened
     DrawingCanvas* drawingCanvas_ = nullptr;

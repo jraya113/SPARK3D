@@ -86,6 +86,27 @@
         <file>svg/drawing-section.svg</file>
         <file>svg/drawing.svg</file>
         <file>svg/drawing-text.svg</file>
+        <file>svg/print-drawings.svg</file>
+        <file>svg/revision-mark.svg</file>
+        <file>svg/revision-cloud.svg</file>
+        <file>svg/align-balloons.svg</file>
+        <file>svg/auto-balloon.svg</file>
+        <file>svg/insert-picture.svg</file>
+        <file>svg/sheet-arc.svg</file>
+        <file>svg/sheet-circle.svg</file>
+        <file>svg/sheet-rectangle.svg</file>
+        <file>svg/sheet-line.svg</file>
+        <file>svg/hole-circle.svg</file>
+        <file>svg/center-line.svg</file>
+        <file>svg/center-mark.svg</file>
+        <file>svg/arrange-dimensions.svg</file>
+        <file>svg/auto-dimension.svg</file>
+        <file>svg/ordinate-dimension.svg</file>
+        <file>svg/chain-dimension.svg</file>
+        <file>svg/baseline-dimension.svg</file>
+        <file>svg/custom-table.svg</file>
+        <file>svg/bend-table.svg</file>
+        <file>svg/flat-pattern-view.svg</file>
         <file>svg/edge.svg</file>
         <file>svg/edit-feature.svg</file>
         <file>svg/edit-sketch.svg</file>

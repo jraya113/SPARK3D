@@ -1,6 +1,7 @@
 // Center lines by hand, lines on the sheet, revision clouds and the notes of a flat pattern
 #include "painter.hpp"
 
+#include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 
 #include <algorithm>
@@ -103,6 +104,17 @@ void DrawCloud(Painter& paint, const Vec2& a, const Vec2& b) {
 }
 
 } // namespace
+
+bool AreOnCircle(const std::vector<Vec2>& points, double tolerance) {
+    if (points.size() < 3) {
+        return false;
+    }
+    const auto circle = Through(points[0], points[1], points[2]);
+    const Vec2 along = Unit(Sub(points[1], points[0]));
+    return std::all_of(points.begin(), points.end(), [&](const Vec2& p) {
+        return circle ? std::abs(Distance(p, circle->center) - circle->radius) <= tolerance : std::abs(Cross(along, Sub(p, points[0]))) <= tolerance;
+    });
+}
 
 void DrawCenter(const View& view, const ViewGeometry& geometry, const CenterItem& item, SheetGraphics& out) {
     Painter paint(out, item.id);

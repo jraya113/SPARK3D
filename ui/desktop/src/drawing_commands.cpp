@@ -1,12 +1,15 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
+#include "drawing_panel.hpp"
 #include "harness_sheets.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "sheet_painter.hpp"
 #include "sign_form.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/sheet_metal_body.hpp"
+#include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/template.hpp"
@@ -29,6 +32,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <numbers>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -46,33 +51,35 @@ constexpr StandardView kSides[] = {StandardView::Front, StandardView::Back, Stan
                                    StandardView::Top, StandardView::Bottom, StandardView::Isometric};
 constexpr int kIsometric = 6; // In kSides
 
+/// A curve of a flat pattern, as a drawing keeps it.
+drawing::Curve CurveOf(const kernel::ProfileCurve& curve) {
+    const auto angle = [&](const kernel::Vec2& p) { return std::atan2(p.v - curve.points[0].v, p.u - curve.points[0].u); };
+    constexpr double kTurn = 2.0 * std::numbers::pi;
+    switch (curve.kind) {
+    case kernel::SketchCurveKind::Line:
+        return drawing::Line(curve.points[0], curve.points[1]);
+    case kernel::SketchCurveKind::Circle:
+        return drawing::Arc(curve.points[0], curve.radius, 0.0, kTurn);
+    case kernel::SketchCurveKind::Arc: {
+        const double start = angle(curve.points[1]);
+        double sweep = std::fmod(angle(curve.points[2]) - start + 2.0 * kTurn, kTurn);
+        if (sweep < 1.0e-9) {
+            sweep = kTurn;
+        }
+        return drawing::Arc(curve.points[0], std::hypot(curve.points[1].u - curve.points[0].u, curve.points[1].v - curve.points[0].v), start, sweep);
+    }
+    default:
+        break;
+    }
+    drawing::Curve line;
+    line.kind = drawing::Curve::Kind::Polyline;
+    line.points = kernel::SampleCurve(curve);
+    return line;
+}
+
 QStringList SideNames() {
     return {DesktopWorkspace::tr("Front"), DesktopWorkspace::tr("Back"), DesktopWorkspace::tr("Left"), DesktopWorkspace::tr("Right"),
             DesktopWorkspace::tr("Top"), DesktopWorkspace::tr("Bottom"), DesktopWorkspace::tr("Isometric")};
-}
-
-/// A list of the usual scales in which another one can be typed. `first` comes before them.
-QComboBox* AddScale(ParameterDialog& panel, const QString& first) {
-    QStringList names;
-    if (!first.isEmpty()) {
-        names << first;
-    }
-    for (const double scale : drawing::kScales) {
-        names << QString::fromStdString(drawing::ScaleText(scale));
-    }
-    auto* choice = panel.AddChoice(QStringLiteral("scale"), DesktopWorkspace::tr("Scale:"), names);
-    choice->setEditable(true);
-    choice->setInsertPolicy(QComboBox::NoInsert);
-    QObject::connect(choice, &QComboBox::editTextChanged, &panel, &ParameterDialog::ValueChanged);
-    return choice;
-}
-
-std::optional<double> ScaleOf(const QComboBox* choice) {
-    return drawing::ParseScale(choice->currentText().trimmed().toStdString());
-}
-
-QString ScaleHelp() {
-    return DesktopWorkspace::tr("Write the scale as 1:2 or 5:1.");
 }
 
 /// The middle of a view, for ChangeInPlace.
@@ -196,8 +203,16 @@ void DesktopWorkspace::LeaveDrawing() {
 }
 
 std::shared_ptr<const drawing::Model> DesktopWorkspace::DrawingModel() {
-    if (drawingModel_ && drawingModelId_ == session_.ContentId()) {
+    if (drawingModel_ && drawingModelId_ == session_.ContentId() && drawingHasPartColors_ == partColors_) {
         return drawingModel_;
+    }
+    std::map<std::string, std::array<double, 3>> colors;
+    if (partColors_) {
+        for (const auto& look : PartColors()) {
+            if (look.color) {
+                colors[look.bodyId] = *look.color;
+            }
+        }
     }
     std::vector<drawing::ModelBody> bodies;
     for (const auto& body : session_.ListBodies()) {
@@ -213,21 +228,52 @@ std::shared_ptr<const drawing::Model> DesktopWorkspace::DrawingModel() {
             }
             part.edgeIds[index] = edge.id;
         }
+        if (const auto color = colors.find(body.id); color != colors.end()) {
+            part.color = color->second;
+        }
         bodies.push_back(std::move(part));
     }
-    drawingModel_ = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations());
+    drawingModel_ = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations(), FlatSheets());
     drawingModelId_ = session_.ContentId();
+    drawingHasPartColors_ = partColors_;
     return drawingModel_;
+}
+
+std::vector<drawing::FlatSheet> DesktopWorkspace::FlatSheets() const {
+    std::vector<drawing::FlatSheet> sheets;
+    const auto features = session_.ListFeatures();
+    for (const auto& body : session_.ListBodies()) {
+        if (!document::FindSheetMetalRule(features, body.id)) {
+            continue;
+        }
+        const auto pattern = document::FlatPatternOf(session_, body.id);
+        if (!pattern) {
+            continue; // It has a shape that cannot be unfolded.
+        }
+        drawing::FlatSheet sheet;
+        sheet.body = body.id;
+        for (const auto& curve : pattern.value.outline) {
+            sheet.outline.push_back(CurveOf(curve));
+        }
+        for (const auto& curve : pattern.value.forms) {
+            sheet.forms.push_back(CurveOf(curve));
+        }
+        for (const auto& bend : pattern.value.bends) {
+            sheet.bends.push_back({bend.id, bend.angleDeg, bend.radiusMm, bend.up, bend.kFactor, bend.bendAllowanceMm, bend.lines});
+        }
+        sheets.push_back(std::move(sheet));
+    }
+    return sheets;
 }
 
 drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     // The document does not know who drew it, and the program must not guess.
-    drawing::DocumentInfo info{documentName_.toStdString(), activeMaterialName_.toStdString(),
+    drawing::DocumentInfo info{documentName_.toStdString(), activeMaterial_.name,
                                QDate::currentDate().toString(Qt::ISODate).toStdString()};
     for (const auto& line : PartLines()) {
         info.parts.push_back({line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material});
     }
-    info.density = activeMaterialDensityKgM3_;
+    info.density = activeMaterial_.density;
     info.unit = document::MillimetersIn(Unit());
     info.harnesses = HarnessSheetsOf(session_);
     return info;
@@ -269,8 +315,10 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
         menu.addAction(tr("Delete"), this, [this]() { drawingCanvas_->DeleteSelected(); });
         if (const auto* view = drawing::FindView(drawingCanvas_->CurrentSheet(), id); view && !view->pictorial) {
             menu.addSeparator();
-            menu.addAction(tr("Projected View"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Projected); });
-            menu.addAction(tr("Section"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Section); });
+            if (view->flat.empty()) {
+                menu.addAction(tr("Projected View"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Projected); });
+                menu.addAction(tr("Section"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Section); });
+            }
             menu.addAction(tr("Break"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Break); });
         }
     } else {
@@ -309,6 +357,8 @@ void DesktopWorkspace::OnBaseView() {
     auto* hidden = panel.AddCheck(QStringLiteral("hiddenLines"), tr("Hidden lines"), true);
     auto* others = panel.AddCheck(QStringLiteral("otherViews"), tr("Top, side and isometric views too"),
                                   drawingCanvas_->CurrentSheet().views.empty());
+    auto* shaded = panel.AddCheck(QStringLiteral("shaded"), tr("Shaded"), false);
+    auto* sizes = panel.AddCheck(QStringLiteral("dimensions"), tr("Dimensions"), false);
     const auto build = [&](Drawing& drawing) {
         using Out = kernel::Result<bool>;
         Sheet& sheet = drawing.sheets[index];
@@ -316,19 +366,35 @@ void DesktopWorkspace::OnBaseView() {
         view.frame = drawing::FrameOf(kSides[side->currentIndex()]);
         view.pictorial = side->currentIndex() == kIsometric;
         view.hiddenLines = hidden->isChecked();
+        view.shaded = shaded->isChecked();
         const auto typed = ScaleOf(scale);
         const bool isAutomatic = scale->currentText() == scale->itemText(0);
         if (!typed && !isAutomatic) {
             return Out::Failure(ScaleHelp().toStdString());
         }
         view.scale = typed.value_or(0.0);
+        const int firstNew = drawing.nextId;
+        const auto addSizes = [&]() {
+            std::vector<int> added;
+            for (const auto& each : sheet.views) {
+                if (each.id >= firstNew) {
+                    added.push_back(each.id);
+                }
+            }
+            if (sizes->isChecked()) {
+                drawing::DimensionViews(drawing, sheet, added, model, {});
+            }
+        };
         if (others->isChecked() && !view.pictorial) {
-            return drawing::AddStandardViews(drawing, sheet, model, view);
+            auto added = drawing::AddStandardViews(drawing, sheet, model, view);
+            addSizes();
+            return added;
         }
         if (isAutomatic) {
             view.scale = sheet.views.empty() ? drawing::SuggestScale(sheet, model, view.frame, false) : drawing::MainScale(sheet);
         }
         drawing::PlaceView(drawing, sheet, model, view, drawing::FreeCenter(sheet));
+        addSizes();
         return Out::Success(true);
     };
     const auto preview = [&]() {
@@ -371,9 +437,17 @@ void DesktopWorkspace::OnEditDrawingItem(int id) {
                 OnRevisionTable();
             } else if (table->kind == drawing::TableKind::Harness) {
                 EditHarnessScale(id);
+            } else if (table->kind == drawing::TableKind::Custom) {
+                EditCustomTable(id);
             } else {
                 emit StatusMessage(tr("This table follows the model. Drag it to move it."));
             }
+        } else if (drawing::FindSketch(sheet, id)) {
+            EditDrawingSketch(id);
+        } else if (drawing::FindPicture(sheet, id)) {
+            EditDrawingPicture(id);
+        } else if (drawing::FindCenter(sheet, id)) {
+            emit StatusMessage(tr("This line follows the model. Press Delete to remove it."));
         }
     });
 }
@@ -382,11 +456,12 @@ void DesktopWorkspace::EditDrawingView(int id) {
     const View old = *drawing::FindView(drawingCanvas_->CurrentSheet(), id);
     const auto& model = drawingCanvas_->CurrentModel();
     const bool hasParent = old.kind != ViewKind::Base;
+    const bool isFlat = !old.flat.empty();
     const bool isLettered = old.kind == ViewKind::Section || old.kind == ViewKind::Detail;
 
     ParameterDialog panel(tr("Edit View"), this);
     QComboBox* side = nullptr;
-    if (!hasParent) {
+    if (!hasParent && !isFlat) {
         side = panel.AddChoice(QStringLiteral("orientation"), tr("Orientation:"), SideNames());
         for (int i = 0; i < static_cast<int>(std::size(kSides)); ++i) {
             const auto frame = drawing::FrameOf(kSides[i]);
@@ -409,6 +484,12 @@ void DesktopWorkspace::EditDrawingView(int id) {
     auto* tangent = panel.AddCheck(QStringLiteral("tangentEdges"), tr("Edges between smooth faces"), old.tangentEdges);
     auto* marks = panel.AddCheck(QStringLiteral("centerMarks"), tr("Center marks and center lines"), old.centerMarks);
     auto* annotations = panel.AddCheck(QStringLiteral("annotations"), tr("Annotations of the model"), old.annotations);
+    auto* shaded = panel.AddCheck(QStringLiteral("shaded"), tr("Shaded"), old.shaded);
+    auto* bendNotes = panel.AddCheck(QStringLiteral("bendNotes"), tr("Angle and radius at each bend"), old.bendNotes);
+    for (auto* ofFolded : {hidden, tangent, annotations, shaded}) {
+        panel.SetShown(ofFolded, !isFlat);
+    }
+    panel.SetShown(bendNotes, isFlat);
     const bool hasBreaks = std::any_of(old.breaks.begin(), old.breaks.end(), [](const drawing::ViewBreak& part) { return !part.ofParent; });
     auto* breaks = hasBreaks ? panel.AddCheck(QStringLiteral("breaks"), tr("Leave out what is between the break lines"), true) : nullptr;
     const auto change = [&](Drawing& drawing, Sheet& sheet) {
@@ -424,6 +505,8 @@ void DesktopWorkspace::EditDrawingView(int id) {
             view.tangentEdges = tangent->isChecked();
             view.centerMarks = marks->isChecked();
             view.annotations = annotations->isChecked();
+            view.shaded = shaded->isChecked();
+            view.bendNotes = bendNotes->isChecked();
             if (breaks && !breaks->isChecked()) {
                 view.breaks.clear();
             }
@@ -450,7 +533,37 @@ void DesktopWorkspace::EditDrawingView(int id) {
 
 void DesktopWorkspace::EditDrawingDimension(int id) {
     const auto old = *drawing::FindDimension(drawingCanvas_->CurrentSheet(), id);
+    const auto geometry = [&]() {
+        const auto& sheet = drawingCanvas_->CurrentSheet();
+        return drawingCanvas_->CurrentModel().Geometry(sheet, *drawing::FindView(sheet, old.view));
+    }();
     ParameterDialog panel(tr("Edit Dimension"), this);
+    // A circle can be measured in several ways, and a distance can go to its center or to one of its sides.
+    using Kind = drawing::DimensionKind;
+    using End = drawing::AnchorKind;
+    static constexpr Kind kRound[] = {Kind::Diameter, Kind::Radius, Kind::ArcLength};
+    QComboBox* round = nullptr;
+    QCheckBox* jog = nullptr;
+    if (drawing::IsRound(old.kind)) {
+        round = panel.AddChoice(QStringLiteral("round"), tr("Shows:"), {tr("Diameter"), tr("Radius"), tr("Length of the arc")});
+        round->setCurrentIndex(old.kind == Kind::Diameter ? 0 : old.kind == Kind::Radius ? 1 : 2);
+        jog = panel.AddCheck(QStringLiteral("jog"), tr("Folded line, for a center that is far away"), old.jog);
+    }
+    static constexpr End kEnds[] = {End::Center, End::Nearest, End::Farthest};
+    std::array<QComboBox*, 2> ends{};
+    if (old.kind == Kind::Horizontal || old.kind == Kind::Vertical || old.kind == Kind::Aligned) {
+        for (std::size_t i = 0; i < 2 && old.anchors.size() == 2; ++i) {
+            const auto now = std::find(std::begin(kEnds), std::end(kEnds), old.anchors[i].kind);
+            if (now != std::end(kEnds) && drawing::IsOnCircle(*geometry, old.anchors[i])) {
+                ends[i] = panel.AddChoice(QStringLiteral("end%1").arg(i + 1), i == 0 ? tr("From the circle's:") : tr("To the circle's:"),
+                                          {tr("Center"), tr("Nearest side"), tr("Farthest side")});
+                ends[i]->setCurrentIndex(static_cast<int>(now - std::begin(kEnds)));
+            }
+        }
+    }
+    auto* gaps = drawing::IsRound(old.kind) || old.kind == Kind::Angle
+                     ? nullptr
+                     : panel.AddCheck(QStringLiteral("clear"), tr("Gaps where its lines cross other dimensions"), old.clear);
     auto* prefix = panel.AddText(QStringLiteral("prefix"), tr("Text before:"), QString::fromStdString(old.prefix));
     auto* suffix = panel.AddText(QStringLiteral("suffix"), tr("Text after:"), QString::fromStdString(old.suffix));
     auto* decimals = panel.AddCount(QStringLiteral("decimals"), tr("Decimals:"), old.decimals, 0, 6);
@@ -469,6 +582,20 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
     const auto change = [&](Drawing&, Sheet& sheet) {
         auto& d = *drawing::FindDimension(sheet, id);
         d.prefix = prefix->text().toStdString();
+        if (round) {
+            const auto sign = [](Kind kind) { return std::string(kind == Kind::Diameter ? "\u00d8" : kind == Kind::Radius ? "R" : ""); };
+            d.kind = kRound[static_cast<std::size_t>(std::max(0, round->currentIndex()))];
+            if (d.kind != old.kind && d.prefix == sign(old.kind)) {
+                d.prefix = sign(d.kind);
+            }
+            d.jog = jog->isChecked() && d.kind == Kind::Radius;
+        }
+        for (std::size_t i = 0; i < 2; ++i) {
+            if (ends[i]) {
+                d.anchors[i].kind = kEnds[static_cast<std::size_t>(std::max(0, ends[i]->currentIndex()))];
+            }
+        }
+        d.clear = gaps && gaps->isChecked();
         d.suffix = suffix->text().toStdString();
         d.decimals = decimals->value();
         d.tolerance = static_cast<ToleranceKind>(tolerance->currentIndex());
@@ -483,6 +610,9 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
     const auto show = [&]() {
         const auto kind = meaning->currentIndex() == 0 ? static_cast<ToleranceKind>(tolerance->currentIndex()) : ToleranceKind::None;
         panel.SetShown(tolerance, meaning->currentIndex() == 0);
+        if (jog) {
+            panel.SetShown(jog, round->currentIndex() == 1);
+        }
         panel.SetShown(upper, kind != ToleranceKind::None);
         panel.SetShown(lower, kind == ToleranceKind::Deviation || kind == ToleranceKind::Limits);
     };
@@ -881,11 +1011,14 @@ void DesktopWorkspace::OnExportDrawing(bool dxf) {
         return dxf ? drawing::ExportDxf(sheets.front(), path)
                    : WriteSheetsPdf(sheets, QString::fromStdU16String(path.u16string()), documentName_);
     });
+    const bool leavesPicturesOut = dxf && !sheets.front().pictures.empty();
     ReportFile(written, isEmpty ? tr("Exported a drawing with the standard views: %1").arg(file) : tr("Exported drawing: %1").arg(file));
     if (written && lost > 0) {
         Refuse(tr("The file is written, but %1 dimensions have lost their edges and show a question mark.").arg(lost));
     } else if (written && !error.empty()) {
         Refuse(tr("The file is written, but a view is missing. %1").arg(QString::fromStdString(error)));
+    } else if (written && leavesPicturesOut) {
+        emit StatusMessage(tr("Exported without the pictures and shaded faces, which a DXF file cannot hold: %1").arg(file));
     }
 }
 

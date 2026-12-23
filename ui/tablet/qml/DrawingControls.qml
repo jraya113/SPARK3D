@@ -20,7 +20,14 @@ Item {
             { id: "drawingSectionButton", label: qsTr("Section"), icon: "drawing-section" },
             { id: "detailViewButton", label: qsTr("Detail"), icon: "detail-view" },
             { id: "breakViewButton", label: qsTr("Break"), icon: "break-view" },
+            { id: "flatViewButton", label: qsTr("Flat"), icon: "flat-pattern-view" },
             { id: "drawingDimensionButton", label: qsTr("Dimension"), icon: "drawing-dimension" },
+            { id: "baselineDimensionButton", label: qsTr("Baseline"), icon: "baseline-dimension" },
+            { id: "chainDimensionButton", label: qsTr("Chain"), icon: "chain-dimension" },
+            { id: "ordinateDimensionButton", label: qsTr("Ordinate"), icon: "ordinate-dimension" },
+            { id: "centerMarkButton", label: qsTr("Center"), icon: "center-mark" },
+            { id: "centerLineButton", label: qsTr("Center Line"), icon: "center-line" },
+            { id: "holeCircleButton", label: qsTr("Hole Circle"), icon: "hole-circle" },
             { id: "drawingTextButton", label: qsTr("Text"), icon: "drawing-text" },
             { id: "leaderTextButton", label: qsTr("Leader"), icon: "leader-text" },
             { id: "surfaceTextureButton", label: qsTr("Surface"), icon: "surface-texture" },
@@ -28,7 +35,13 @@ Item {
             { id: "datumButton", label: qsTr("Datum"), icon: "datum" },
             { id: "weldSymbolButton", label: qsTr("Weld"), icon: "weld-symbol" },
             { id: "balloonButton", label: qsTr("Balloon"), icon: "balloon" },
-            { id: "holeTableButton", label: qsTr("Hole Table"), icon: "hole-table" }
+            { id: "holeTableButton", label: qsTr("Hole Table"), icon: "hole-table" },
+            { id: "sheetLineButton", label: qsTr("Line"), icon: "sheet-line" },
+            { id: "sheetRectangleButton", label: qsTr("Rectangle"), icon: "sheet-rectangle" },
+            { id: "sheetCircleButton", label: qsTr("Circle"), icon: "sheet-circle" },
+            { id: "sheetArcButton", label: qsTr("Arc"), icon: "sheet-arc" },
+            { id: "revisionCloudButton", label: qsTr("Cloud"), icon: "revision-cloud" },
+            { id: "revisionMarkButton", label: qsTr("Mark"), icon: "revision-mark" }
         ]
     }
     ToolGrid {
@@ -41,8 +54,15 @@ Item {
         tools: [
             { id: "tablet.drawing_edit", label: qsTr("Edit"), icon: "edit-feature", needsSelection: true },
             { id: "tablet.drawing_delete", label: qsTr("Delete"), icon: "delete", needsSelection: true },
+            { id: "autoDimensionButton", label: qsTr("Auto Dim."), icon: "auto-dimension" },
+            { id: "arrangeDimensionsButton", label: qsTr("Arrange"), icon: "arrange-dimensions" },
+            { id: "autoBalloonButton", label: qsTr("Balloons"), icon: "auto-balloon" },
+            { id: "alignBalloonsButton", label: qsTr("Align"), icon: "align-balloons" },
             { id: "partsListButton", label: qsTr("Parts List"), icon: "parts-list" },
+            { id: "bendTableButton", label: qsTr("Bends"), icon: "bend-table" },
+            { id: "customTableButton", label: qsTr("Table"), icon: "custom-table" },
             { id: "revisionTableButton", label: qsTr("Revisions"), icon: "revision-table" },
+            { id: "insertPictureButton", label: qsTr("Picture"), icon: "insert-picture" },
             { id: "sheetSetupButton", label: qsTr("Setup"), icon: "sheet-setup" },
             { id: "newSheetButton", label: qsTr("New Sheet"), icon: "new-sheet" },
             { id: "titleBlockButton", label: qsTr("Title Block"), icon: "title-block" },

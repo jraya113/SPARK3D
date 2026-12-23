@@ -665,6 +665,7 @@ if(TARGET spark3d::ui_desktop)
     add_executable(spark3d_desktop_workspace_tests
         desktop_annotation_tests.cpp
         desktop_drawing_tests.cpp
+        desktop_drawing_tools_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
         $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>

@@ -36,7 +36,19 @@ public:
         SurfaceTexture,
         GeometricTolerance,
         Weld,
-        HoleTable
+        HoleTable,
+        Baseline,
+        Chain,
+        Ordinate,
+        CenterMark,
+        CenterLine,
+        HoleCircle,
+        SheetLine,
+        SheetRectangle,
+        SheetCircle,
+        SheetArc,
+        Cloud,
+        RevisionTag
     };
 
     explicit DrawingCanvas(drawing::DrawingEditor& editor, QWidget* parent = nullptr);
@@ -144,6 +156,19 @@ private:
     /// The sign that the running tool places with a click at `at`, or nothing.
     [[nodiscard]] std::optional<drawing::Symbol> BuildSymbol(const kernel::Vec2& at) const;
     void ClickSymbol(const kernel::Vec2& at);
+    /// Tools that collect edges and points until a click beside them
+    void ClickSet(const kernel::Vec2& at);
+    void ClickCenter(const kernel::Vec2& at);
+    void PlaceCenter();
+    void ClickSketch(const kernel::Vec2& at);
+    /// The sketch that the running tool makes with its clicks so far and `at`, or nothing.
+    [[nodiscard]] std::optional<drawing::SheetSketch> BuildSketch(const kernel::Vec2& at) const;
+    void PlaceSketch(drawing::SheetSketch sketch);
+    /// In the coordinates of the tool's view, or on the sheet. It snaps to points of the model, to the first
+    /// point and to level and upright lines.
+    [[nodiscard]] kernel::Vec2 SnapSketch(const kernel::Vec2& at) const;
+    /// Ends what a tool collects, as far as it is complete.
+    bool FinishTool();
     /// Where the arrow of an item points, on the sheet.
     [[nodiscard]] std::optional<kernel::Vec2> TipOf(int id) const;
     void PlaceBuilt(const kernel::Vec2& at);
@@ -177,6 +202,7 @@ private:
     std::optional<QPointF> pressed_;
     kernel::Vec2 dragFrom_{};
     bool dragTip_ = false; // Of an arrow, instead of its text or sign
+    int dragPoint_ = -1;   // Of a sketch, instead of all of it
     bool dragging_ = false;
     bool byTouch_ = false;
 };

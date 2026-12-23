@@ -24,6 +24,9 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
     src/drawing_commands.cpp
+    src/drawing_panel.hpp
+    src/drawing_item_commands.cpp
+    src/print_drawings.cpp
     src/drawing_template_commands.cpp
     src/sheet_painter.cpp
     src/sheet_painter.hpp
@@ -188,6 +191,12 @@ if(TARGET spark3d::voice AND TARGET spark3d::automation AND TARGET spark3d::sket
         target_sources(spark3d_ui_desktop PRIVATE src/voice_listener.cpp src/voice_listener.hpp)
         target_link_libraries(spark3d_ui_desktop PRIVATE Qt6::Multimedia)
     endif()
+endif()
+
+# Tablets have no printers for Qt to print on, and drawings go to a PDF file there.
+if(TARGET Qt6::PrintSupport AND NOT SPARK3D_MOBILE)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRINTER=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE Qt6::PrintSupport)
 endif()
 
 if(TARGET spark3d::io)

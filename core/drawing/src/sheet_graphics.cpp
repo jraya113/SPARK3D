@@ -736,6 +736,7 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
         view.kind = ViewKind::Projected;
         view.hiddenLines = front.hiddenLines;
         view.tangentEdges = front.tangentEdges;
+        view.shaded = front.shaded;
         view.parent = parent;
         view.scaleOfParent = true;
         view.direction = direction;
@@ -755,6 +756,7 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     corner.frame.right = Unit(Cross(front.frame.up, toward));
     corner.frame.up = Cross(toward, corner.frame.right);
     corner.pictorial = true;
+    corner.shaded = front.shaded;
     const auto& solid = *model.Geometry(sheet, corner);
     const Vec2 solidSize = SizeOf(solid);
     const Room cell{sheet.width - kFrameMargin - sideLow, depth * front.scale + gapV};

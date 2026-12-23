@@ -103,7 +103,7 @@ if(SPARK3D_BUILD_UI)
     find_package(
         Qt6
         COMPONENTS Widgets Qml Quick QuickControls2 QuickWidgets OpenGLWidgets Svg
-        OPTIONAL_COMPONENTS Multimedia WebSockets
+        OPTIONAL_COMPONENTS Multimedia WebSockets PrintSupport
         ${_spark3d_find_mode}
     )
     if(ANDROID AND Qt6_FOUND)

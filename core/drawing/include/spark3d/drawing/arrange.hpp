@@ -36,6 +36,13 @@ struct AutoOptions {
 /// with their texts in the middle. `clear` also makes gaps in extension lines that cross other dimensions.
 void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, const ViewGeometry& geometry, bool clear);
 
+/// Adds the automatic dimensions of these views to the sheet and arranges what is around them. What another view
+/// of the sheet already says is left out. Returns how many it added.
+int DimensionViews(Drawing& drawing, Sheet& sheet, const std::vector<int>& views, const Model& model, const AutoOptions& options);
+
+/// Whether at least three points lie on one circle, or in one line, within `tolerance`.
+[[nodiscard]] bool AreOnCircle(const std::vector<Vec2>& points, double tolerance);
+
 // --- Balloons ---
 
 /// Adds a balloon for every part that the view shows and the sheet has no balloon for. Returns how many.
