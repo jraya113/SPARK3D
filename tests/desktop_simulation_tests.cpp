@@ -223,7 +223,7 @@ TEST_F(DesktopSimulationTest, APrintedPartGetsABetterDirectionMoreInfillAndAFile
         QTimer::singleShot(0, [&]() {
             auto* chooser = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(chooser, nullptr);
-            chooser->selectFile(file);
+            NameFile(*chooser, file);
             QMetaObject::invokeMethod(chooser, "accept");
         });
         Accept(*panel, {{"slicer", 1}});

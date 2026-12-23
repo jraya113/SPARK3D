@@ -361,7 +361,7 @@ TEST_F(DesktopBrowserTest, TheMenuOfABodyHidesAndExportsIt) {
                 save->selectNameFilter(filter);
             }
         }
-        save->selectFile(file);
+        NameFile(*save, file);
         dialog.accept();
     });
     ASSERT_TRUE(workspace.OpenFile(file)) << Error();

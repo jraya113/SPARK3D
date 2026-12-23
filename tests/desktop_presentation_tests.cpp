@@ -125,7 +125,7 @@ TEST_F(DesktopPresentationTest, TheModelIsSavedFirst) {
             PickFile(Show());
             auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(dialog, nullptr);
-            dialog->selectFile(Model());
+            NameFile(*dialog, Model());
             static_cast<QDialog*>(dialog)->accept();
         });
     });
@@ -255,7 +255,7 @@ TEST_F(DesktopPresentationTest, NewPresentationAsksForAModel) {
         auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(dialog, nullptr);
         PickFile(Show()); // The next dialog
-        dialog->selectFile(Model());
+        NameFile(*dialog, Model());
         static_cast<QDialog*>(dialog)->accept();
     });
     workspace.findChild<QAction*>(QStringLiteral("newPresentationAction"))->trigger();

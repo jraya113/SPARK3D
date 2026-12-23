@@ -179,7 +179,7 @@ TEST_F(DesktopDocumentsTest, AFileOfAnotherTabIsNotOverwritten) {
         auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(save, nullptr);
         save->setOption(QFileDialog::DontConfirmOverwrite);
-        save->selectFile(folder.filePath(QStringLiteral("a.spark3d")));
+        NameFile(*save, folder.filePath(QStringLiteral("a.spark3d")));
         static_cast<QDialog*>(save)->accept();
     });
     Run("file.save_as");

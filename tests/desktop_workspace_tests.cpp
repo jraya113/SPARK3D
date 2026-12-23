@@ -390,7 +390,7 @@ TEST_F(DesktopWorkspaceTest, MeshWritesAFileAndReportsItsSize) {
         QTimer::singleShot(0, [&]() {
             auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(save, nullptr);
-            save->selectFile(file);
+            NameFile(*save, file);
             static_cast<QDialog*>(save)->accept();
         });
         settings->accept();
