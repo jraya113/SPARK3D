@@ -39,7 +39,7 @@ struct BomSettings {
     std::map<std::string, std::string> items;    // The numbers that the user gave, by BomRow::path
 
     [[nodiscard]] BomStructure StructureOf(const BomLine& line) const;
-    /// What the user typed, or nothing.
+    /// What the user typed here, or else the property of the part with this name.
     [[nodiscard]] std::string Cell(const BomLine& line, const std::string& column) const;
     /// An empty text brings the usual one back.
     void SetCell(const BomLine& line, const std::string& column, const std::string& text);

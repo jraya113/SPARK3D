@@ -61,6 +61,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.mark", {FeatureType::Mark, "Mark"}},
         {"model.finish", {FeatureType::Finish, "Finish"}},
         {"model.decal", {FeatureType::Decal, "Decal"}},
+        {"asm.cut_parts", {FeatureType::CutParts, "Cut Parts"}},
         {"model.scale_body", {FeatureType::ScaleBody, "Scale"}},
         {"model.work_plane", {FeatureType::WorkPlane, "Work Plane"}},
         {"model.work_axis", {FeatureType::WorkAxis, "Work Axis"}},
@@ -87,6 +88,10 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.heal", {FeatureType::HealSurfaces, "Heal Surfaces"}},
         {"surface.points", {FeatureType::ControlPoints, "Control Points"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
+        {"design.belt", {FeatureType::BeltDrive, "Belt or Chain"}},
+        {"design.cam", {FeatureType::Cam, "Cam"}},
+        {"design.spline", {FeatureType::SplineCut, "Spline"}},
+        {"design.o_ring", {FeatureType::ORing, "O-Ring"}},
         {"design.shaft", {FeatureType::Shaft, "Shaft"}},
         {"design.spring", {FeatureType::Spring, "Spring"}},
         {"design.bearing", {FeatureType::Bearing, "Bearing"}},
@@ -136,6 +141,7 @@ bool NeedsSketch(FeatureType type) {
     case FeatureType::Grill:
     case FeatureType::BendPart:
     case FeatureType::Mark:
+    case FeatureType::CutParts:
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalFold:
     case FeatureType::SheetMetalRip:

@@ -3,12 +3,15 @@
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/document/parameter_table.hpp"
 
+#include <functional>
 #include <memory>
 
 namespace spark3d::document {
 
 /// Concrete OCAF-backed parametric document session implementing ICommandSession.
 /// Zero Qt dependencies.
+using PartLoader = std::function<std::shared_ptr<const ComponentPart>(const std::string& file, const std::string& configuration)>;
+
 class DocumentSession final : public ICommandSession {
 public:
     DocumentSession();
@@ -118,6 +121,8 @@ public:
     /// Sketch dimensions with a formula need a solver, which this library does not have. A 3D sketch
     /// needs one of its own.
     void SetSketchSolver(SketchSolveFunction solver, SpaceSolveFunction spaceSolver = {});
+    /// Reads another version of a placed part, for a table of sizes that chooses it. Like ComponentLibrary::Load.
+    void SetPartLoader(PartLoader loader);
     /// Gives a feature parameter a formula, such as the name of a global parameter.
     CommandResult BindFeatureParameter(
         std::string_view featureId,

@@ -726,7 +726,16 @@ Outcome PlaceSketch(const FeatureNode& f, const FeatureContext& context) {
         return Fail(found.error);
     }
     FeatureOutcome outcome;
-    outcome.plane = SketchPlane(found.value);
+    Plane3 plane = SketchPlane(found.value);
+    if (const double u = Get(f, param::kPlaceU, 0.0), v = Get(f, param::kPlaceV, 0.0),
+        turn = Get(f, param::kPlaceDeg, 0.0) * std::numbers::pi / 180.0;
+        u != 0.0 || v != 0.0 || turn != 0.0) {
+        const Vec3 x = plane.xDir;
+        const Vec3 y = Cross(plane.normal, x);
+        plane.origin = plane.origin + x * u + y * v;
+        plane.xDir = x * std::cos(turn) + y * std::sin(turn);
+    }
+    outcome.plane = plane;
     return Outcome::Success(std::move(outcome));
 }
 
@@ -951,6 +960,75 @@ Outcome ExtrudeSketch(const FeatureNode& f, const FeatureContext& context) {
     const auto up = oneSide(1.0, first);
     const auto down = up ? oneSide(-1.0, second) : up;
     return Combine(f, context, down ? kernel::UniteSolids({up.value, down.value}) : down);
+}
+
+/// The sketch goes through all of the bodies, or as deep as kDistance says when that is not 0. A body that it
+/// does not meet stays as it is.
+Outcome CutParts(const FeatureNode& f, const FeatureContext& context) {
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(SketchMissing(f.referenceFeatureId));
+    }
+    const auto faces = ProfileFaces(*sketch->sketch, sketch->plane, f.areas);
+    if (!faces) {
+        return Fail(faces.error);
+    }
+    const double distance = Get(f, param::kDistance, 0.0);
+    const auto side = static_cast<ExtrudeSide>(GetInt(f, param::kSide, 0));
+    if (distance < 0.0 || side < ExtrudeSide::AlongNormal || side > ExtrudeSide::BothSides) {
+        return Fail("The depth of the cut cannot be below 0");
+    }
+    std::vector<std::string> ids{f.targetBodyId};
+    ids.insert(ids.end(), f.toolBodyIds.begin(), f.toolBodyIds.end());
+    FeatureOutcome outcome;
+    for (const auto& id : ids) {
+        const BodyView body = context.findBody(id);
+        if (!body.shape) {
+            return Fail(BodyMissing(id));
+        }
+        const auto cut = [&](double turn) -> kernel::Result<Shape> {
+            const Vec3 way = sketch->plane.normal * turn;
+            double depth = side == ExtrudeSide::BothSides ? 0.5 * distance : distance;
+            if (distance == 0.0) {
+                depth = kernel::ReachAlong(*body.shape, sketch->plane.origin, way) + 1.0;
+            }
+            return depth > 1.0 || (distance > 0.0 && depth > kTolerance) ? kernel::ExtrudeFaces(faces.value, way * depth) : kernel::Result<Shape>::Success({});
+        };
+        std::vector<Shape> tools;
+        for (const double turn : {1.0, -1.0}) {
+            if (side == ExtrudeSide::BothSides || (turn > 0.0) == (side == ExtrudeSide::AlongNormal)) {
+                const auto tool = cut(turn);
+                if (!tool) {
+                    return Fail(tool.error);
+                }
+                if (!tool.value.IsNull()) {
+                    tools.push_back(tool.value);
+                }
+            }
+        }
+        if (tools.empty()) {
+            continue;
+        }
+        const auto tool = tools.size() == 1 ? kernel::Result<Shape>::Success(tools.front()) : kernel::UniteSolids(tools);
+        if (!tool) {
+            return Fail(tool.error);
+        }
+        const auto common = KernelAdapter::Boolean(*body.shape, tool.value, kernel::BooleanOp::Common);
+        const auto met = common ? KernelAdapter::ComputeVolume(common.value) : kernel::Result<double>::Success(0.0);
+        if (!met || met.value < 1.0e-6) {
+            continue;
+        }
+        kernel::TopologyHistory history;
+        auto left = KernelAdapter::Boolean(*body.shape, tool.value, kernel::BooleanOp::Cut, &history);
+        if (!left) {
+            return Fail(left.error);
+        }
+        outcome.others.push_back({id, {}, std::move(left.value), std::move(history)});
+    }
+    if (outcome.others.empty()) {
+        return Fail("The sketch does not meet any of these parts. Try the other direction");
+    }
+    return Outcome::Success(std::move(outcome));
 }
 
 Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
@@ -1912,6 +1990,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
         return PlaceSketch(f, context);
     case FeatureType::ExtrudeSketch: return ExtrudeSketch(f, context);
     case FeatureType::RevolveSketch: return TurnSketch(f, context);
+    case FeatureType::CutParts: return CutParts(f, context);
     case FeatureType::SweepSketch: return SweepSketch(f, context);
     case FeatureType::LoftSketch: return LoftSketch(f, context);
     case FeatureType::RibSketch: return RibSketch(f, context);
@@ -1951,6 +2030,10 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::JointOrigin: return PlaceForJoints(f, context);
     case FeatureType::Freeform: return MakeForm(f);
     case FeatureType::GearPair:
+    case FeatureType::BeltDrive:
+    case FeatureType::Cam:
+    case FeatureType::SplineCut:
+    case FeatureType::ORing:
     case FeatureType::Shaft:
     case FeatureType::Spring:
     case FeatureType::Bearing:

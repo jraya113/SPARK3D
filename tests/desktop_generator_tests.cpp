@@ -1,4 +1,5 @@
 #include "desktop_test_fixture.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 
 #include <QScrollArea>
 #include <QScrollBar>
@@ -177,6 +178,113 @@ TEST_F(DesktopGeneratorTest, ImpossiblePartsAreRefused) {
         Accept(panel, {{"length", 5}});
     });
     EXPECT_NE(refusal.find("too short"), std::string::npos) << refusal;
+}
+
+TEST_F(DesktopGeneratorTest, EveryKindOfDriveIsMade) {
+    for (int kind = 0; kind < 3; ++kind) {
+        ClickAndUse("beltButton", [&](QDialog& panel) {
+            panel.findChild<QComboBox*>("type")->setCurrentIndex(kind);
+            EXPECT_TRUE(Facts(panel).contains("Center distance")) << Facts(panel).toStdString();
+            Accept(panel, {{"distance", 200}, {"links", 0}});
+        });
+        ExpectAdded(FeatureType::BeltDrive, static_cast<std::size_t>(kind) + 1);
+        EXPECT_EQ(session.ListBodies().size(), 3U * static_cast<std::size_t>(kind + 1));
+    }
+    EXPECT_NE(NameOf(session.ListFeatures().back().outputBodyId).find("Sprocket 08B"), std::string::npos);
+    EXPECT_NE(NameOf(LastBody()).find("links"), std::string::npos) << NameOf(LastBody());
+}
+
+TEST_F(DesktopGeneratorTest, OnlyTheBeltWithoutItsPulleys) {
+    ClickAndAccept("beltButton", {{"make", 2}});
+    ExpectAdded(FeatureType::BeltDrive, 1);
+    ASSERT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_NE(NameOf(LastBody()).find("V-belt SPA"), std::string::npos) << NameOf(LastBody());
+}
+
+TEST_F(DesktopGeneratorTest, EveryKindOfCamIsMadeAndWarnsOfSteepOnes) {
+    for (int kind = 0; kind < 3; ++kind) {
+        ClickAndUse("camButton", [&](QDialog& panel) {
+            panel.findChild<QComboBox*>("type")->setCurrentIndex(kind);
+            EXPECT_TRUE(Facts(panel).contains("pressure angle")) << Facts(panel).toStdString();
+            panel.findChild<QDoubleSpinBox*>("rise")->setValue(20);
+            EXPECT_TRUE(Facts(panel).contains("jam")) << Facts(panel).toStdString();
+            Accept(panel, {{"rise", 120}});
+        });
+        ExpectAdded(FeatureType::Cam, static_cast<std::size_t>(kind) + 1);
+    }
+    EXPECT_EQ(session.ListBodies().size(), 3U);
+}
+
+TEST_F(DesktopGeneratorTest, SplineGoesOnAShaftAndIntoAHub) {
+    ClickAndAccept("shaftButton", {{"count", 1}, {"diameter1", 26}, {"length1", 60}});
+    const auto shaft = LastBody();
+    const double before = Volume(shaft);
+    Select(RoundFace(shaft));
+    ClickAndUse("splineButton", [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>("size")->currentText(), "6 x 23 x 26");
+        EXPECT_TRUE(Facts(panel).contains("The shaft is 26 mm")) << Facts(panel).toStdString();
+        Accept(panel, {{"length", 30}});
+    });
+    ExpectAdded(FeatureType::SplineCut, 2);
+    EXPECT_LT(Volume(shaft), before - 500.0);
+    EXPECT_GT(Volume(shaft), 0.8 * before);
+
+    ClickAndAccept("camButton", {{"bore", 23}});
+    const auto hub = LastBody();
+    const double solid = Volume(hub);
+    const auto shape = session.GetBodyShape(hub);
+    std::string wall;
+    for (const auto& f : session.ListFaces(hub)) {
+        const auto index = session.ResolveFaceIndex(hub, f.id);
+        const auto cylinder = spark3d::kernel::DescribeCylinderFace(shape.value, *index);
+        if (cylinder && std::abs(cylinder.value.radius - 11.5) < 1e-6) {
+            wall = f.id;
+        }
+    }
+    ASSERT_FALSE(wall.empty());
+    Select(wall);
+    ClickAndUse("splineButton", [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>("size")->currentText(), "6 x 23 x 26");
+        EXPECT_TRUE(Facts(panel).contains("The hole is 23 mm")) << Facts(panel).toStdString();
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::SplineCut, 4);
+    EXPECT_LT(Volume(hub), solid - 50.0);
+}
+
+TEST_F(DesktopGeneratorTest, SplineRefusesAShaftThatIsTooThin) {
+    ClickAndAccept("shaftButton", {{"count", 1}, {"diameter1", 20}});
+    Select(RoundFace(LastBody()));
+    ClickAndUse("splineButton", [&](QDialog& panel) {
+        auto* size = panel.findChild<QComboBox*>("size");
+        size->setCurrentIndex(size->findText("6 x 23 x 26"));
+        Accept(panel);
+    });
+    EXPECT_NE(Error().find("too thin"), std::string::npos) << Error();
+    EXPECT_EQ(session.ListFeatures().size(), 1U);
+}
+
+TEST_F(DesktopGeneratorTest, ORingLiesInItsGrooveOnAShaftAndAFlatFace) {
+    ClickAndAccept("shaftButton", {{"count", 1}, {"diameter1", 30}, {"length1", 50}});
+    const auto shaft = LastBody();
+    const double before = Volume(shaft);
+    Select(RoundFace(shaft));
+    ClickAndUse("oRingButton", [&](QDialog& panel) {
+        EXPECT_TRUE(Facts(panel).contains("Pressed together")) << Facts(panel).toStdString();
+        Accept(panel, {{"type", 1}, {"offset", 10}});
+    });
+    ExpectAdded(FeatureType::ORing, 2);
+    EXPECT_EQ(session.ListBodies().size(), 2U);
+    EXPECT_LT(Volume(shaft), before);
+    EXPECT_NE(NameOf(session.ListFeatures().back().outputBodyId).find("O-ring"), std::string::npos);
+
+    const auto plate = AddBox(80, 80, 10, {100, 0, 0});
+    const double full = Volume(plate);
+    Select(Face(plate, up));
+    ClickAndAccept("oRingButton", {{"diameter", 50}, {"size", 0}});
+    ExpectAdded(FeatureType::ORing, 4);
+    EXPECT_LT(Volume(plate), full - 100.0);
+    EXPECT_NE(NameOf(session.ListFeatures().back().outputBodyId).find("x 1.78"), std::string::npos);
 }
 
 } // namespace

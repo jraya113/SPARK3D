@@ -454,6 +454,12 @@ TEST_F(ComponentTest, TheBillOfMaterialsFollowsItsSettings) {
     settings.SetCell(lines[1], "Supplier", "");
     settings.SetCell(lines[1], kDescriptionCell, "");
     EXPECT_FALSE(settings.parts.contains(BomKey(lines[1])));
+
+    auto known = lines[1]; // A column with the name of a property shows it, until the user types something else.
+    known.properties.emplace_back("Vendor", "Acme");
+    EXPECT_EQ(settings.Cell(known, "Vendor"), "Acme");
+    settings.SetCell(known, "Vendor", "Other");
+    EXPECT_EQ(settings.Cell(known, "Vendor"), "Other");
 }
 
 TEST_F(ComponentTest, AMissingPartDoesNotKeepTheAssemblyFromOpening) {

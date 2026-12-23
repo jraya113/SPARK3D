@@ -15,6 +15,8 @@ namespace {
 constexpr std::size_t kMostConfigurations = 1000;
 constexpr const char* kSheetName = "Configurations";
 constexpr std::string_view kInclude = "include ";
+constexpr std::string_view kProperty = "property ";
+constexpr std::string_view kVersion = "version ";
 
 const std::string& NameOf(const FeatureNode& f) {
     return f.name.empty() ? f.id : f.name;
@@ -31,29 +33,36 @@ struct Column {
     std::string unit;
     std::string featureId;
     std::string property;
+    std::string component;
 };
 
 /// "Width [in]" or "Width (in)" is the parameter Width in inches.
 kernel::Result<Column> ReadColumn(std::string_view heading, const std::vector<FeatureNode>& features) {
     using Out = kernel::Result<Column>;
     Column column;
-    if (ToLower(std::string(heading)).starts_with(kInclude)) {
-        const std::string wanted = ToLower(std::string(Trimmed(heading.substr(kInclude.size()))));
+    const std::string lower = ToLower(std::string(heading));
+    if (lower.starts_with(kProperty)) {
+        column.property = Trimmed(heading.substr(kProperty.size()));
+        return Out::Success(std::move(column));
+    }
+    const bool isVersion = lower.starts_with(kVersion);
+    if (isVersion || lower.starts_with(kInclude)) {
+        const auto name = Trimmed(heading.substr(isVersion ? kVersion.size() : kInclude.size()));
+        const std::string wanted = ToLower(std::string(name));
+        auto& id = isVersion ? column.component : column.featureId;
         for (const auto& f : features) {
             if (ToLower(NameOf(f)) != wanted) {
                 continue;
             }
-            if (!column.featureId.empty()) {
+            if (!id.empty()) {
                 return Out::Failure("Two features are called '" + NameOf(f) + "'. Rename one of them first");
             }
-            column.featureId = f.id;
+            id = f.id;
         }
-        return column.featureId.empty()
-                   ? Out::Failure("There is no feature '" + std::string(Trimmed(heading.substr(kInclude.size()))) + "'")
-                   : Out::Success(std::move(column));
+        return id.empty() ? Out::Failure("There is no feature '" + std::string(name) + "'") : Out::Success(std::move(column));
     }
-    if (const auto name = ToLower(std::string(heading)); name == kMaterialColumn || name == kAppearanceColumn) {
-        column.property = name;
+    if (IsLookColumn(lower)) {
+        column.property = lower;
         return Out::Success(std::move(column));
     }
     const auto open = heading.find_first_of("[(");
@@ -133,6 +142,8 @@ kernel::Result<ConfigurationTable> ConfigurationsFromSheet(
                     table.features.push_back(column.value.featureId);
                 } else if (!column.value.property.empty()) {
                     table.properties.push_back(column.value.property);
+                } else if (!column.value.component.empty()) {
+                    table.components.push_back(column.value.component);
                 }
                 columns.push_back(std::move(column.value));
             }
@@ -160,11 +171,13 @@ kernel::Result<ConfigurationTable> ConfigurationsFromSheet(
                 version.suppressed[columns[c].featureId] = !*included;
             } else if (!columns[c].property.empty()) {
                 version.properties[columns[c].property] = cell;
+            } else if (!columns[c].component.empty()) {
+                version.versions[columns[c].component] = cell;
             }
         }
         table.rows.push_back(std::move(version));
     }
-    if (table.rows.empty() || (table.parameters.empty() && table.features.empty() && table.properties.empty())) {
+    if (table.rows.empty() || (table.parameters.empty() && table.features.empty() && table.properties.empty() && table.components.empty())) {
         return Out::Failure("The sheet has no configurations. Put parameter names into the first row, and one configuration into each row below");
     }
     return Out::Success(std::move(table));
@@ -182,12 +195,18 @@ kernel::Result<bool> WriteConfigurationSheet(
     std::vector<std::vector<std::string>> rows(1);
     rows.front().emplace_back("Configuration");
     rows.front().insert(rows.front().end(), table.parameters.begin(), table.parameters.end());
-    for (const auto& id : table.features) {
+    const auto nameOf = [&](const std::string& id) {
         const auto f = std::find_if(features.begin(), features.end(), [&](const auto& other) { return other.id == id; });
-        rows.front().push_back("Include " + (f == features.end() ? id : NameOf(*f)));
+        return f == features.end() ? id : NameOf(*f);
+    };
+    for (const auto& id : table.features) {
+        rows.front().push_back("Include " + nameOf(id));
     }
     for (const auto& name : table.properties) {
-        rows.front().emplace_back(name == kMaterialColumn ? "Material" : "Appearance");
+        rows.front().push_back(name == kMaterialColumn ? "Material" : name == kAppearanceColumn ? "Appearance" : "Property " + name);
+    }
+    for (const auto& id : table.components) {
+        rows.front().push_back("Version " + nameOf(id));
     }
     for (const auto& version : table.rows) {
         auto& row = rows.emplace_back();
@@ -200,6 +219,9 @@ kernel::Result<bool> WriteConfigurationSheet(
         }
         for (const auto& name : table.properties) {
             row.push_back(version.properties.at(name));
+        }
+        for (const auto& id : table.components) {
+            row.push_back(version.versions.at(id));
         }
     }
     return WriteCells(rows, file, kSheetName);

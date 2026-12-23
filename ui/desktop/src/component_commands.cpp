@@ -85,7 +85,9 @@ void DesktopWorkspace::OnPlaceComponent() {
             placeAgain_ = {file, f.componentConfiguration};
         }
     }
-    Commit(f, tr("Placed %1.").arg(QString::fromStdString(part->name)));
+    if (Commit(f, tr("Placed %1.").arg(QString::fromStdString(part->name)))) {
+        ConnectIMates(session_.ListFeatures().back().outputBodyId);
+    }
 }
 
 void DesktopWorkspace::OnUpdateComponents() {
@@ -97,6 +99,16 @@ void DesktopWorkspace::OnUpdateComponents() {
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     const auto result = session_.ReloadComponents(components_);
     QGuiApplication::restoreOverrideCursor();
+    const auto adapted = result.ok ? AdaptParts() : Adapted{};
+    if (!adapted.problem.isEmpty()) {
+        emit DocumentMutated();
+        Refuse(adapted.problem);
+        return;
+    }
+    if (!adapted.files.isEmpty()) {
+        Report(result, tr("Changed %1 to fit.").arg(adapted.files.join(QStringLiteral(", "))));
+        return;
+    }
     if (result.ok && session_.ContentId() == before) {
         ClearError();
         emit StatusMessage(wereLoose ? tr("The parts are back where their relationships hold them.") : tr("All parts are up to date."));

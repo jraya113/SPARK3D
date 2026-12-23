@@ -161,8 +161,13 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::GlueJoint, "Says that faces of a body are glued to toolBody. thickness is the layer, shearStrength the strength of the glue in MPa, surplus the glue that is squeezed out in %, and text names the glue. It changes no shape", "body faces toolBody text"},
     TypeText{FeatureType::CompositeLayup, "Layers of cloth or tape on faces of a body, as a new body. plies lists them from the mold outwards, axis is the direction of 0 degrees, and flipped puts them inside the faces. The outlines of single layers are closed sketches in references", "body faces references plies"},
     TypeText{FeatureType::Decal, "A picture or logo on a face. It is chosen in the window of the command, and its size, place and opacity can be changed here. It changes no shape", "body faces"},
+    TypeText{FeatureType::BeltDrive, "Two pulleys with a belt, or two sprockets with a chain, on a face or at the origin point. distance is between the axes, count the belts or strands, and size counts the sizes from 0. V-belts take diameter and matingDiameter, the others teeth and teeth2. standard fits a standard length", "body face at origin"},
+    TypeText{FeatureType::Cam, "A cam, on a face or at the origin point. radius is its base circle, height the lift, radius2 the roller of the follower", "body face at origin"},
+    TypeText{FeatureType::SplineCut, "Cuts the teeth of a spline into the round face of a shaft, or into the wall of a hole. size counts the sizes of ISO 14 from 0. length 0 takes the whole face", "body face"},
+    TypeText{FeatureType::ORing, "Cuts the groove for an O-ring into a round or flat face and adds the ring. diameter is for flat faces, the middle of the groove", "body face at"},
+    TypeText{FeatureType::CutParts, "Cuts a sketch out of several bodies together, such as welded parts. Placed parts keep their files as they are. distance 0 goes through all", "body toolBodies sketch"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Decal) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::CutParts) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -324,6 +329,10 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
                     "Gear", "Rack", "Screw", "Cam", "Slot", "RigidGroup", "ContactSet", "Symmetry"};
         case FeatureType::GearPair: return {"Cylindrical", "Internal", "Rack", "Bevel", "Worm"};
         case FeatureType::Spring: return {"Compression", "Extension", "Torsion", "Disc"};
+        case FeatureType::BeltDrive: return {"VBelt", "TimingBelt", "Chain"};
+        case FeatureType::Cam: return {"Disc", "Linear", "Cylinder"};
+        case FeatureType::SplineCut: return {"Parallel", "Involute"};
+        case FeatureType::ORing: return {"Static", "Moving"};
         case FeatureType::Bearing: return {"Ball60", "Ball62", "Ball63", "Roller2", "Roller3", "Thrust511"};
         case FeatureType::BoltedJoint: return {"Hex", "Socket", "Countersunk"};
         case FeatureType::Frame: {
