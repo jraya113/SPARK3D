@@ -1,9 +1,13 @@
 // Constraints and joints between the parts of an assembly, and dragging them.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "assemble_tool.hpp"
+#include "constraint_names.hpp"
 #include "feature_form.hpp"
+#include "move_tool.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/constraint_items.hpp"
 #include "spark3d/document/feature_params.hpp"
 
 #include <QCheckBox>
@@ -19,41 +23,6 @@ namespace param = document::param;
 using document::ConstraintKind;
 using document::FeatureNode;
 using document::FeatureType;
-
-namespace {
-
-ConstraintKind KindOf(const FeatureNode& f) {
-    const auto kind = f.parameters.find(param::kKind);
-    return static_cast<ConstraintKind>(kind == f.parameters.end() ? 0 : static_cast<int>(kind->second));
-}
-
-struct KindName {
-    ConstraintKind kind;
-    const char* label; // In the panel
-    const char* name;  // Of the new feature
-};
-constexpr std::array kConstraints{
-    KindName{ConstraintKind::Mate, QT_TRANSLATE_NOOP("DesktopWorkspace", "Mate (against each other)"), "Mate"},
-    KindName{ConstraintKind::Flush, QT_TRANSLATE_NOOP("DesktopWorkspace", "Flush (level)"), "Flush"},
-    KindName{ConstraintKind::Angle, QT_TRANSLATE_NOOP("DesktopWorkspace", "Angle"), "Angle"},
-    KindName{ConstraintKind::Tangent, QT_TRANSLATE_NOOP("DesktopWorkspace", "Tangent (a round face touches)"), "Tangent"},
-    KindName{ConstraintKind::Insert, QT_TRANSLATE_NOOP("DesktopWorkspace", "Insert (bolt in a hole)"), "Insert"}};
-constexpr std::array kJoints{
-    KindName{ConstraintKind::Rigid, QT_TRANSLATE_NOOP("DesktopWorkspace", "Rigid (no motion)"), "Rigid Joint"},
-    KindName{ConstraintKind::Rotational, QT_TRANSLATE_NOOP("DesktopWorkspace", "Rotational (turns)"), "Rotational Joint"},
-    KindName{ConstraintKind::Slider, QT_TRANSLATE_NOOP("DesktopWorkspace", "Slider (slides)"), "Slider Joint"},
-    KindName{ConstraintKind::Cylindrical, QT_TRANSLATE_NOOP("DesktopWorkspace", "Cylindrical (turns and slides)"),
-             "Cylindrical Joint"},
-    KindName{ConstraintKind::Planar, QT_TRANSLATE_NOOP("DesktopWorkspace", "Planar (slides on a face)"), "Planar Joint"},
-    KindName{ConstraintKind::Ball, QT_TRANSLATE_NOOP("DesktopWorkspace", "Ball (turns every way)"), "Ball Joint"}};
-constexpr std::array kMotions{
-    KindName{ConstraintKind::Gear, QT_TRANSLATE_NOOP("DesktopWorkspace", "Gears or belt"), "Gears"},
-    KindName{ConstraintKind::Rack, QT_TRANSLATE_NOOP("DesktopWorkspace", "Rack and pinion"), "Rack"},
-    KindName{ConstraintKind::Screw, QT_TRANSLATE_NOOP("DesktopWorkspace", "Screw"), "Screw"},
-    KindName{ConstraintKind::Cam, QT_TRANSLATE_NOOP("DesktopWorkspace", "Cam and follower"), "Cam"},
-    KindName{ConstraintKind::Slot, QT_TRANSLATE_NOOP("DesktopWorkspace", "Pin in a slot"), "Slot"}};
-
-} // namespace
 
 bool DesktopWorkspace::HasComponents() const {
     const auto features = session_.ListFeatures();
@@ -117,6 +86,10 @@ void DesktopWorkspace::StartBodyDrag(const std::string& bodyId, const kernel::Ve
     dragged_.clear();
     explodedDrag_.reset();
     formDragBody_.clear();
+    if (moveTool_->IsRunning()) {
+        moveTool_->Grab(bodyId, grabbed);
+        return;
+    }
     if (formDrag_) {
         formDragBody_ = bodyId;
         formDrag_(bodyId, grabbed, true);
@@ -133,7 +106,15 @@ void DesktopWorkspace::StartBodyDrag(const std::string& bodyId, const kernel::Ve
     if (!HasComponents()) {
         return;
     }
-    const auto drag = session_.DragComponent(bodyId, grabbed);
+    kernel::Vec3 at = grabbed;
+    if (const auto loose = loose_.find(bodyId); loose != loose_.end()) {
+        at = document::PointIn(document::MotionBetween(loose->second, {}), grabbed); // Where it belongs
+    }
+    if (!loose_.empty()) {
+        loose_.clear(); // As in Autodesk Inventor, the relationships hold again.
+        ShowExploded();
+    }
+    const auto drag = session_.DragComponent(bodyId, at);
     if (drag) {
         drag_ = drag.value;
         stoppedAt_.clear();
@@ -147,6 +128,10 @@ void DesktopWorkspace::StartBodyDrag(const std::string& bodyId, const kernel::Ve
 }
 
 void DesktopWorkspace::DragBodyTo(const kernel::Vec3& target) {
+    if (moveTool_->IsRunning()) {
+        moveTool_->DragTo(target);
+        return;
+    }
     if (formDrag_ && !formDragBody_.empty()) {
         formDrag_(formDragBody_, target, false);
         return;
@@ -175,6 +160,10 @@ void DesktopWorkspace::DragBodyTo(const kernel::Vec3& target) {
 }
 
 void DesktopWorkspace::FinishBodyDrag() {
+    if (moveTool_->IsRunning()) {
+        moveTool_->Drop();
+        return;
+    }
     if (std::exchange(explodedDrag_, std::nullopt)) {
         if (presentation_) {
             StoreShownView(tr("Moved the part in this view."));
@@ -206,12 +195,36 @@ void FeatureForm::Limits(const char* limited, const char* min, const char* max, 
 }
 
 PickField* FeatureForm::Side(const char* name, const QString& label, const QString& request, const std::string& bodyId,
-                             const std::string& itemId) {
-    auto* field = Pick(name, label, request, {Kind::Face, Kind::Edge});
-    if (!itemId.empty()) {
-        Fill(field, itemId.find("/edge/") == std::string::npos ? Kind::Face : Kind::Edge, bodyId, {itemId});
+                             const std::string& itemId, PickField::Points points) {
+    const bool more = points != PickField::Points::None;
+    auto* field = Pick(name, label, request, more ? std::vector{Kind::Face, Kind::Edge, Kind::Datum} : std::vector{Kind::Face, Kind::Edge});
+    field->points = points;
+    if (more && !itemId.empty() && (bodyId.empty() || itemId.starts_with(document::PartDatumId(bodyId, {})))) {
+        panel_.SetItems(field, {workspace_.DatumItem(itemId)});
+    } else if (!itemId.empty()) {
+        Fill(field, itemId.find("/face/") == std::string::npos ? Kind::Edge : Kind::Face, bodyId, {itemId});
     }
     return field;
+}
+
+PickField* FeatureForm::PickMiddlePlane() {
+    auto* middle = Pick("middle", Tr("Middle plane:"), Tr("Select a flat face, or a plane in the browser"), {Kind::Face, Kind::Datum});
+    if (!start_.targetFaceIds.empty()) {
+        const std::string& id = start_.targetFaceIds.front();
+        const std::string body = document::BodyOfItem(id);
+        if (body.empty() || id.starts_with(document::PartDatumId(body, {}))) {
+            panel_.SetItems(middle, {workspace_.DatumItem(id)});
+        } else {
+            Fill(middle, Kind::Face, body, {id});
+        }
+    }
+    OnRead([middle](FeatureNode& f) {
+        f.targetFaceIds.clear();
+        if (middle->shown && !middle->items.empty()) {
+            f.targetFaceIds.push_back(middle->FirstId());
+        }
+    });
+    return middle;
 }
 
 void FeatureForm::Motion() {
@@ -318,8 +331,9 @@ void FeatureForm::Hold() {
     OnRead([type](FeatureNode& f) { f.parameters[param::kKind] = type->currentData().toDouble(); });
 
     const bool asBuilt = Value(param::kAsBuilt, 0.0) != 0.0;
+    const auto points = joint ? PickField::Points::Always : PickField::Points::Near;
     const auto first = PlaceOnPart("first", asBuilt ? Tr("Joint at:") : Tr("On the 1st part:"),
-                                   Tr("Select a face or an edge of one part"), start_.toolBodyId, start_.toolFaceId);
+                                   Tr("Select a face or an edge of one part"), start_.toolBodyId, start_.toolFaceId, points);
     Place second;
     if (asBuilt) {
         second.pick = Pick("second", Tr("2nd part:"), Tr("Select the other part"), {Kind::Body});
@@ -328,7 +342,7 @@ void FeatureForm::Hold() {
         }
     } else {
         second = PlaceOnPart("second", Tr("On the 2nd part:"), Tr("Select a face or an edge of another part"), start_.targetBodyId,
-                             start_.targetFaceId);
+                             start_.targetFaceId, points);
     }
     OnRead([first, second](FeatureNode& f) {
         f.toolBodyId = first.BodyId();
@@ -336,6 +350,8 @@ void FeatureForm::Hold() {
         f.targetBodyId = second.BodyId();
         f.targetFaceId = second.ItemId();
     });
+
+    auto* middle = joint ? nullptr : PickMiddlePlane();
 
     const auto kind = [type]() { return static_cast<ConstraintKind>(type->currentData().toInt()); };
     auto* driven = Check(param::kDriven, "driven", Tr("Hold it at a position"));
@@ -347,13 +363,17 @@ void FeatureForm::Hold() {
         const auto k = kind();
         const bool free = assembly::CanTurn(k) || assembly::CanSlide(k);
         panel_.SetShown(driven, free);
+        if (middle) {
+            panel_.SetShown(middle->button, k == ConstraintKind::Symmetry);
+        }
         const bool held = driven->isChecked();
         panel_.SetShown(offset, k != ConstraintKind::Angle && k != ConstraintKind::Tangent && k != ConstraintKind::Ball &&
+                                    k != ConstraintKind::Symmetry && k != ConstraintKind::Cam &&
                                     (assembly::CanSlide(k) ? held : !asBuilt));
         panel_.SetShown(angle, k == ConstraintKind::Angle ||
                                    (!asBuilt && (k == ConstraintKind::Rigid || k == ConstraintKind::Slider)) ||
                                    (assembly::CanTurn(k) && held));
-        panel_.SetShown(flipped, k == ConstraintKind::Insert || k == ConstraintKind::Tangent ||
+        panel_.SetShown(flipped, k == ConstraintKind::Insert || k == ConstraintKind::Tangent || k == ConstraintKind::Symmetry ||
                                      (assembly::IsJoint(k) && k != ConstraintKind::Ball && !asBuilt));
         flipped->setText(k == ConstraintKind::Tangent ? Tr("On the inside") : Tr("The other way round"));
     });

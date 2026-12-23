@@ -15,11 +15,13 @@ add_library(spark3d_document STATIC
     src/animation_json.hpp
     src/assembly_model.cpp
     src/joint_origin.cpp
+    src/constraint_items.cpp
     src/base64.cpp
     src/base64.hpp
     src/bill_of_materials.cpp
     src/related_parts.cpp
     src/body_materials.cpp
+    src/sheet_metal_style.cpp
     src/body_to_part.cpp
     src/browser_notes.cpp
     src/component.cpp

@@ -2,6 +2,8 @@
 #include "desktop_test_fixture.hpp"
 #include "sketch_model_fixture.hpp"
 
+#include <cmath>
+
 namespace {
 
 using spark3d::document::StandardPlane;
@@ -150,6 +152,31 @@ TEST_F(DesktopSurfaceTest, SurfaceFeaturesCanBeEdited) {
     emit row->treeWidget()->itemDoubleClicked(row, 0);
     EXPECT_NEAR(Area(plate), 2000.0, 1.0e-3) << Error();
     EXPECT_FALSE(IsSolid(plate));
+}
+
+TEST_F(DesktopSurfaceTest, EdgesAreBlendedAndMatched) {
+    const auto low = AddPlate(30, 40); // X from -30 to 0
+    AddSketch(Drawing().Chain({{-20, 20}, {-50, 20}}, false), StandardPlane::XZ);
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 40}});
+    const auto high = LastBody();
+    ASSERT_NEAR(session.GetBodyBoundingBox(high).value.min.x, 20.0, 1.0e-3);
+    // EdgeAt counts from the lowest corner of each body.
+    Select(EdgeAt(low, {30, 20, 0}));
+    Select(EdgeAt(high, {0, 20, 0}), true);
+    ClickAndUse(QStringLiteral("blendSurfaceButton"), [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("tension"))->isHidden());
+        panel.findChild<QComboBox*>(QStringLiteral("smoothness"))->setCurrentIndex(0);
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("tension"))->isHidden());
+        Accept(panel, {{"smoothness2", 0}});
+    });
+    ExpectAdded(FeatureType::BlendSurface, 5);
+    EXPECT_NEAR(Area(LastBody()), 40.0 * std::hypot(20.0, 20.0), 1.0e-3);
+
+    Select(EdgeAt(high, {0, 20, 0}));
+    Select(EdgeAt(low, {30, 20, 0}), true);
+    ClickAndAccept(QStringLiteral("matchSurfaceButton"), {{"smoothness", 2}});
+    ExpectAdded(FeatureType::MatchSurface, 6);
+    EXPECT_NEAR(session.GetBodyBoundingBox(high).value.min.x, 0.0, 0.01);
 }
 
 TEST_F(DesktopSurfaceTest, ASurfaceIsRestoredTakenApartAndTurned) {

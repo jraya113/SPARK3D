@@ -133,11 +133,18 @@ enum class FeatureType {
     JointOrigin,
     SplitFace,  // Divides targetFaceIds at a plane, a flat face or the lines of a sketch
     AlignBody,  // Moves the target body so that its targetFaceId meets toolFaceId, which stays in place
+    /// Joins the first of targetEdgeIds with the edge `toolFaceId` on toolBodyId, which can be the
+    /// same sheet. Another sheet becomes part of the target body.
+    SheetMetalJoin,
+    SheetMetalCut, // Cuts a sketch out of a sheet, also across its bends
     // Plastic parts. Each can shape a second body, toolBodyId, that fits onto the target body.
     Boss,    // Screw posts at the points of a sketch in the parting plane. The screw head is in the target body
     SnapFit, // Springy arms on the target body, at the points of a sketch in the parting plane
     Lip,     // A raised strip along targetEdgeIds, or around the opening of the flat rim targetFaceId
     Rest,    // A flat landing, areas of a sketch, on a wall that is not flat
+    // These two change only the flat pattern of the target body.
+    SheetMetalSide, // Shows the side of `targetFaceId`
+    SheetMetalMark, // The lines of a sketch on `targetFaceId`, for whoever forms the sheet
     Slot,       // Along the lines of a sketch, or in the middle of a flat face
     /// An opening through a wall, `areas` of the sketch in referenceFeatureId, with ribs, spars and islands
     /// from the sketches in referenceFeatureIds, in this order. Three parameters count them.
@@ -150,6 +157,8 @@ enum class FeatureType {
     Mark,       // Draws the lines of a sketch on faces, for a laser or a pen
     Finish,     // Says how faces are treated, or all of a body. It changes no shape
     Sketch3D, // Curves in space. The parameter "kind" is a SpaceSource
+    BlendSurface,   // From targetEdgeIds to toolEdgeIds on toolBodyId, which can be the same body
+    MatchSurface,   // Bends the face at the first of targetEdgeIds to the first of toolEdgeIds on toolBodyId
     Untrim,   // Fills openings in a surface, or gives it back its outline
     Unstitch, // Takes faces off a body as surfaces
     ReverseNormal,
@@ -235,6 +244,7 @@ struct FeatureNode {
     std::vector<AreaRef> areas;
     std::vector<std::string> targetEdgeIds; // On targetBodyId, but on toolBodyId for a sweep path
     std::vector<std::string> targetFaceIds;
+    std::vector<std::string> toolEdgeIds; // On toolBodyId
     std::string targetFaceId;
     kernel::BooleanOp booleanOp = kernel::BooleanOp::Fuse;
     kernel::Vec3 origin{};

@@ -1,7 +1,9 @@
 // Surfaces in the history of a document. The geometry is tested in surface_features_tests.cpp.
 #include "sketch_model_fixture.hpp"
+#include "spark3d/document/document_file.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <functional>
 
 namespace {
@@ -156,6 +158,50 @@ TEST_F(SurfaceHistoryTest, AFaceTakesTheShapeOfASurface) {
 
     ASSERT_TRUE(session.Rebuild().ok);
     EXPECT_NEAR(Volume(box), 40 * 30 * (low + 35) / 2, 0.01);
+}
+
+TEST_F(SurfaceHistoryTest, BlendsAndMatchesFollowTheirEdges) {
+    const auto low = Plate(30, 40);
+    const auto side = [&](const std::string& body, double x) {
+        return EdgesWhere(body, [x](const Vec3& p) { return std::abs(p.x - x) < 1.0e-6; });
+    };
+    auto f = Extrude(Sketch(Drawing().Chain({{-50, 20}, {-80, 20}}, false), StandardPlane::XZ, 0), ExtrudeExtent::Distance);
+    f.parameters[param::kDistance] = 40;
+    f.parameters[param::kSurface] = 1;
+    const auto high = BodyOf(Add(f));
+
+    auto blend = On(FeatureType::BlendSurface, low, {{param::kSmoothness, 0}, {param::kSmoothness2, 0}});
+    blend.targetEdgeIds = side(low, 30);
+    blend.toolBodyId = high;
+    EXPECT_NE(Fails(blend).find("other side"), std::string::npos);
+    blend.toolEdgeIds = side(high, 50);
+    ASSERT_EQ(blend.toolEdgeIds.size(), 1u);
+    const auto id = Add(blend);
+    EXPECT_NEAR(Area(BodyOf(id)), 40.0 * std::hypot(20.0, 20.0), 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kSmoothness, 2).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kSmoothness2, 3).ok);
+    EXPECT_GT(Area(BodyOf(id)), 40.0 * std::hypot(20.0, 20.0) + 1.0);
+    EXPECT_FALSE(IsSolid(BodyOf(id)));
+
+    auto match = On(FeatureType::MatchSurface, high, {{param::kSmoothness, 2}, {param::kReachPercent, 60}});
+    match.targetEdgeIds = side(high, 50);
+    match.toolBodyId = low;
+    match.toolEdgeIds = side(low, 30);
+    Add(match);
+    EXPECT_NEAR(session.GetBodyBoundingBox(high).value.min.x, 30.0, 0.01);
+    EXPECT_NEAR(session.GetBodyBoundingBox(high).value.max.x, 80.0, 0.01);
+
+    // A saved document keeps the edges of the second body.
+    const auto path = std::filesystem::temp_directory_path() / "spark3d_blend.spark3d";
+    ASSERT_TRUE(SaveDocument(session.ExportState(), path).ok);
+    const auto saved = LoadDocument(path);
+    ASSERT_TRUE(saved.ok) << saved.error;
+    DocumentSession again;
+    ASSERT_TRUE(again.LoadState(saved.value).ok);
+    std::filesystem::remove(path);
+    const auto features = again.ListFeatures();
+    EXPECT_EQ(features.back().toolEdgeIds, match.toolEdgeIds);
+    EXPECT_TRUE(again.Rebuild().ok);
 }
 
 TEST_F(SurfaceHistoryTest, SurfacesAreRestoredTakenApartAndTurned) {

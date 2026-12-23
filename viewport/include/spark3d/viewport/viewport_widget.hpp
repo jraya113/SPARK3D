@@ -68,6 +68,13 @@ public:
 
     /// See ModelScene::SetSurroundings.
     void SetSurroundings(const std::vector<kernel::Shape>& shapes);
+    /// See ModelScene::SetHanging. Shows the whole of it when there is nothing else in the view.
+    void SetHanging(const std::vector<kernel::Shape>& shapes, const kernel::Plane3& place = {});
+    void MoveHanging(const kernel::Plane3& place);
+    /// The place in the model that is under a point given in widget pixels, as far from the eye as `depth`.
+    [[nodiscard]] kernel::Vec3 PointAtDepthOf(const QPointF& at, const kernel::Vec3& depth) const;
+    /// Where a point of the model is drawn, in widget pixels. Empty when it is behind the camera.
+    [[nodiscard]] std::optional<QPointF> PixelOf(const kernel::Vec3& point) const;
     /// See ModelScene::SetFrames.
     void SetFrames(const std::vector<kernel::Plane3>& frames);
     /// See ModelScene::SetBodyShifts.
@@ -87,6 +94,8 @@ public:
     /// Whether clicks can select and drag annotations, and select planes and axes. They cannot while a
     /// command asks for faces.
     void SetAnnotationsPickable(bool on);
+    /// Lets clicks pick planes and axes also while they cannot pick annotations.
+    void SetDatumsPickable(bool on);
     /// Which annotation is under a point given in widget pixels. 0 for none.
     [[nodiscard]] int AnnotationAt(double x, double y);
 

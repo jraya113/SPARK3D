@@ -105,6 +105,7 @@ public:
     [[nodiscard]] std::unique_ptr<ICommandSession> Copy() const override;
     CommandResult Adopt(std::string_view commandName, const ICommandSession& changed) override;
     CommandResult SetGlobalParameters(const std::vector<ParameterInput>& parameters) override;
+    CommandResult ChangeParameters(const ParameterChange& change) override;
     CommandResult RemoveGlobalParameter(std::string_view name) override;
     CommandResult RenameGlobalParameter(std::string_view name, std::string_view newName) override;
     [[nodiscard]] kernel::Result<double> EvaluateFormula(std::string_view formula) const override;

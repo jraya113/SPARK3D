@@ -39,6 +39,7 @@ enum class SelectionKind {
     Area, // Of a sketch. `bodyId` is the ID of the sketch, and `occtIndex` the number of the area
     Vertex, // A corner point of a body. `occtIndex` counts the corners of the body, and `subId` is "vertex/<index>"
     Sketch, // A finished sketch that is drawn in the 3D view. `bodyId` is the ID of its feature
+    Datum,  // A plane, axis or point that a command asked for. The view itself never selects one as an item
 };
 
 /// What a painting can mirror. It stands still in the model while the view turns.

@@ -258,7 +258,7 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
 void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     miniToolbar_->hide();
     if (!id.starts_with("tools.") && !id.starts_with("edit.") && !id.starts_with("file.save")) {
-        sectionTool_->Finish();
+        FinishTools();
     }
     if (id != "sketch.on_face" && !sectionTool_->IsRunning()) {
         ChoosePlane(false);
@@ -298,6 +298,10 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.edit_in_place", &DesktopWorkspace::OnEditInPlace},
         {"asm.surroundings", &DesktopWorkspace::OnToggleSurroundings},
         {"asm.make_part", &DesktopWorkspace::OnMakePart},
+        {"asm.assemble", &DesktopWorkspace::OnAssemble},
+        {"asm.free_move", &DesktopWorkspace::OnFreeMove},
+        {"asm.free_rotate", &DesktopWorkspace::OnFreeRotate},
+        {"asm.grid_snap", &DesktopWorkspace::OnGridSnap},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
         {"asm.update", &DesktopWorkspace::OnUpdateComponents},
         {"asm.replace", &DesktopWorkspace::OnReplaceComponent},

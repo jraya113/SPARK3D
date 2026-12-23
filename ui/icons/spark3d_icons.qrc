@@ -25,6 +25,16 @@
         <file>svg/start-face.svg</file>
         <file>svg/start-offset.svg</file>
         <file>svg/start-sketch.svg</file>
+        <file>svg/extent-sheet.svg</file>
+        <file>svg/join-edge-to-edge.svg</file>
+        <file>svg/join-full-radius.svg</file>
+        <file>svg/join-right-angles.svg</file>
+        <file>svg/join-slanted.svg</file>
+        <file>svg/sheet-cut.svg</file>
+        <file>svg/sheet-mark.svg</file>
+        <file>svg/sheet-side.svg</file>
+        <file>svg/sheet-defaults.svg</file>
+        <file>svg/sheet-join.svg</file>
         <file>svg/sweep-parallel.svg</file>
         <file>svg/sweep-follow-path.svg</file>
         <file>svg/shell-outside.svg</file>
@@ -54,6 +64,12 @@
         <file>svg/extent-to-next.svg</file>
         <file>svg/extent-to-face.svg</file>
         <file>svg/extent-through-all.svg</file>
+        <file>svg/height-outer-faces.svg</file>
+        <file>svg/height-inner-faces.svg</file>
+        <file>svg/height-bend-end.svg</file>
+        <file>svg/bend-from-edge.svg</file>
+        <file>svg/bend-inside-edge.svg</file>
+        <file>svg/bend-outside-edge.svg</file>
         <file>svg/extent-distance.svg</file>
         <file>svg/emboss-raise.svg</file>
         <file>svg/emboss-engrave.svg</file>
@@ -248,6 +264,10 @@
         <file>svg/show-assembly.svg</file>
         <file>svg/derive.svg</file>
         <file>svg/insert-component.svg</file>
+        <file>svg/assemble.svg</file>
+        <file>svg/grid-snap.svg</file>
+        <file>svg/free-rotate.svg</file>
+        <file>svg/free-move.svg</file>
         <file>svg/insert.svg</file>
         <file>svg/interference.svg</file>
         <file>svg/intersect.svg</file>
@@ -568,6 +588,9 @@
         <file>svg/work-axis.svg</file>
         <file>svg/work-plane.svg</file>
         <file>svg/work-point.svg</file>
+        <file>svg/blend-surface.svg</file>
+        <file>svg/match-surface.svg</file>
+        <file>svg/edge-smoothness.svg</file>
         <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>
         <file>svg/zoom.svg</file>

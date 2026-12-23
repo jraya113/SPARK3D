@@ -37,13 +37,15 @@ public:
     [[nodiscard]] bool Run();
     /// The feature as the user has filled it in.
     [[nodiscard]] document::FeatureNode Read() const;
+    /// Lets the arrows of a placed part jump by a length and an angle that the user can type.
+    void MoveInSteps(bool on) { inSteps_ = on; }
     /// The user touched an input.
     [[nodiscard]] bool WasChanged() const { return changed_; }
 
 private:
     using Kind = viewport::SelectionKind;
     using FeatureType = document::FeatureType;
-    enum class Shape { Any, Closed, Open, Points, Outline }; // Which sketches to offer first
+    enum class Shape { Any, Closed, Open, Lines, Points, Outline }; // Which sketches to offer first
     enum class Unit { Length, Angle, Ratio, Count };
 
     [[nodiscard]] bool IsNew() const { return start_.id.empty(); }
@@ -97,6 +99,8 @@ private:
     void ArrowsAlongAxes(const std::array<ValueBox*, 3>& boxes, const std::function<std::optional<kernel::Vec3>()>& from);
     /// An arrow away from the body in the middle of the first edge, for its radius or distance.
     void ArrowAtEdge(const char* id, ValueBox* box, const PickField* edges);
+    /// The arrows of a flange or hem: its height, its angle and how much of the edge it takes.
+    void FoldArrows(ValueBox* length, ValueBox* angle, const QCheckBox* upright, ValueBox* width, ValueBox* start, ValueBox* end);
     /// An arrow that turns around an axis, starting at `from`.
     [[nodiscard]] static std::optional<viewport::Handle> AroundAxis(const kernel::Axis3& axis, const kernel::Vec3& from, double degrees);
     /// An arrow at a place on a plane: along its first or second direction for 0 and 1, or down for -1.
@@ -190,11 +194,15 @@ private:
     void SheetContour();
     void SheetFold();
     void SheetRip();
+    void SheetJoin();
+    void SheetCut();
     void SheetCorner();
     void SheetConvert();
     void SheetUnfold();
     void SheetRefold();
     void SheetPunch();
+    void SheetSideFace();
+    void SheetMark();
     void SheetRoll();
     void SheetLoft();
     void Patch();
@@ -208,11 +216,21 @@ private:
     void Ruled();
     void Trim();
     void ReplaceFaces();
+    void Blend();
+    void Match();
+    /// One edge for each field, when two were selected before the command.
+    void FillTwoEdges(PickField* first, PickField* second);
+    QComboBox* SmoothnessInput(const char* param, const char* name, const QString& label);
     [[nodiscard]] std::vector<std::string> SurfaceBodies() const;
     /// A body that is stored as toolBodyId.
     PickField* ToolBody(const char* name, const QString& label, const QString& request);
     PickField* SurfaceFaces(const QString& request);
     PickField* SurfaceEdges(const QString& request);
+    /// Lets a new value follow a parameter of the sheet metal rule, when this sheet does so too. The
+    /// newest sheet counts when `bodyId` is empty.
+    void FollowRule(const std::string& bodyId, std::initializer_list<std::pair<ValueBox*, const char*>> values);
+    /// The same for a new sheet.
+    void NewSheetFollowsRule(std::initializer_list<std::pair<ValueBox*, const char*>> values);
     /// The values of the sheet with this body, or of the newest sheet.
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.
@@ -225,6 +243,8 @@ private:
     void Derived();
     /// Where a component lies. Returns the fields of the place and the turns.
     std::array<QDoubleSpinBox*, 6> Placement();
+    /// Arrows for these fields: the place, and the turns around X, Y and Z.
+    void PlacementArrows(const std::array<ValueBox*, 6>& boxes);
     /// Where a generated part stands. `reach` is about half its size. Returns the field of the face.
     PickField* Stand(double reach);
     /// Of a round face in the field. 0 when it holds none.
@@ -264,7 +284,7 @@ private:
         [[nodiscard]] std::string ItemId() const;
     };
     Place PlaceOnPart(const char* name, const QString& label, const QString& request, const std::string& bodyId,
-                      const std::string& itemId);
+                      const std::string& itemId, PickField::Points points);
     /// How joints are linked, or how a part follows a cam or a slot.
     void Motion();
     /// The form that a freeform body starts with.
@@ -272,8 +292,11 @@ private:
     /// Pulls a freeform body into shape.
     void EditForm();
     /// One of the two places that a constraint holds on to.
+    /// With `points`, it also takes planes, axes and points of the origin and work features.
     PickField* Side(const char* name, const QString& label, const QString& request, const std::string& bodyId,
-                    const std::string& itemId);
+                    const std::string& itemId, PickField::Points points = PickField::Points::None);
+    /// The plane of a symmetry.
+    PickField* PickMiddlePlane();
     /// The lower and the upper end of a motion.
     void Limits(const char* limited, const char* min, const char* max, const QString& label, Unit unit,
                 const std::function<bool()>& applies);
@@ -335,6 +358,9 @@ private:
     };
     std::vector<Arrow> arrows_;
     std::string shownArrow_; // The one with its box in the view
+    bool inSteps_ = false;
+    ValueBox* lengthStep_ = nullptr; // Only while the arrows jump
+    ValueBox* angleStep_ = nullptr;
     bool copying_ = false;   // From one box to the other
     std::map<std::string, std::vector<document::SketchArea>> areas_; // By sketch
     bool updating_ = false;

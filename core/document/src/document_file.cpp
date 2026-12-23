@@ -141,10 +141,14 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::JointOrigin, "JointOrigin"},
     NamedValue{FeatureType::SplitFace, "SplitFace"},
     NamedValue{FeatureType::AlignBody, "AlignBody"},
+    NamedValue{FeatureType::SheetMetalJoin, "SheetMetalJoin"},
+    NamedValue{FeatureType::SheetMetalCut, "SheetMetalCut"},
     NamedValue{FeatureType::Boss, "Boss"},
     NamedValue{FeatureType::SnapFit, "SnapFit"},
     NamedValue{FeatureType::Lip, "Lip"},
     NamedValue{FeatureType::Rest, "Rest"},
+    NamedValue{FeatureType::SheetMetalSide, "SheetMetalSide"},
+    NamedValue{FeatureType::SheetMetalMark, "SheetMetalMark"},
     NamedValue{FeatureType::Slot, "Slot"},
     NamedValue{FeatureType::Grill, "Grill"},
     NamedValue{FeatureType::RuleFillet, "RuleFillet"},
@@ -155,6 +159,8 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Mark, "Mark"},
     NamedValue{FeatureType::Finish, "Finish"},
     NamedValue{FeatureType::Sketch3D, "Sketch3D"},
+    NamedValue{FeatureType::BlendSurface, "BlendSurface"},
+    NamedValue{FeatureType::MatchSurface, "MatchSurface"},
     NamedValue{FeatureType::Untrim, "Untrim"},
     NamedValue{FeatureType::Unstitch, "Unstitch"},
     NamedValue{FeatureType::ReverseNormal, "ReverseNormal"},
@@ -559,6 +565,9 @@ json ToJson(const FeatureNode& f) {
     j["toolBody"] = f.toolBodyId;
     j["toolBodies"] = f.toolBodyIds;
     j["toolFace"] = f.toolFaceId;
+    if (!f.toolEdgeIds.empty()) {
+        j["toolEdges"] = f.toolEdgeIds;
+    }
     j["reference"] = f.referenceFeatureId;
     if (!f.referenceFeatureIds.empty()) {
         j["references"] = f.referenceFeatureIds;
@@ -653,6 +662,7 @@ FeatureNode FeatureFrom(const json& j) {
     f.toolBodyId = j.at("toolBody").get<std::string>();
     f.toolBodyIds = j.at("toolBodies").get<std::vector<std::string>>();
     f.toolFaceId = j.at("toolFace").get<std::string>();
+    f.toolEdgeIds = j.value("toolEdges", std::vector<std::string>());
     f.referenceFeatureId = j.at("reference").get<std::string>();
     f.referenceFeatureIds = j.value("references", std::vector<std::string>());
     for (const auto& area : j.value("areas", json::array())) {

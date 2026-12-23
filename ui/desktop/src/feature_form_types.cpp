@@ -63,6 +63,8 @@ bool FeatureForm::AddInputs() {
     case Type::SheetMetalContour: SheetContour(); return true;
     case Type::SheetMetalFold: SheetFold(); return true;
     case Type::SheetMetalRip: SheetRip(); return true;
+    case Type::SheetMetalJoin: SheetJoin(); return true;
+    case Type::SheetMetalCut: SheetCut(); return true;
     case Type::SheetMetalCorner: SheetCorner(); return true;
     case Type::SheetMetalConvert: SheetConvert(); return true;
     case Type::Component:
@@ -100,6 +102,8 @@ bool FeatureForm::AddInputs() {
     case Type::SheetMetalUnfold: SheetUnfold(); return true;
     case Type::SheetMetalRefold: SheetRefold(); return true;
     case Type::SheetMetalPunch: SheetPunch(); return true;
+    case Type::SheetMetalSide: SheetSideFace(); return true;
+    case Type::SheetMetalMark: SheetMark(); return true;
     case Type::SheetMetalRoll: SheetRoll(); return true;
     case Type::SheetMetalLoft: SheetLoft(); return true;
     case Type::BoundaryPatch: Patch(); return true;
@@ -113,6 +117,8 @@ bool FeatureForm::AddInputs() {
     case Type::RuledSurface: Ruled(); return true;
     case Type::TrimSurface: Trim(); return true;
     case Type::ReplaceFace: ReplaceFaces(); return true;
+    case Type::BlendSurface: Blend(); return true;
+    case Type::MatchSurface: Match(); return true;
     case Type::RocketNose: RocketNose(); return true;
     case Type::RocketTube: RocketTube(); return true;
     case Type::RocketTransition: RocketTransition(); return true;

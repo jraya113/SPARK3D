@@ -466,6 +466,21 @@ const PbrMaterialSpec& PlainFinish() {
     return finish;
 }
 
+/// Turns and moves something from the origin and the axes of the model to this place.
+vtkSmartPointer<vtkMatrix4x4> MatrixOf(const kernel::Plane3& place) {
+    const auto& [o, z, x] = place;
+    const kernel::Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+    auto matrix = vtkSmartPointer<vtkMatrix4x4>::New();
+    int column = 0;
+    for (const kernel::Vec3& axis : {x, y, z, o}) {
+        matrix->SetElement(0, column, axis.x);
+        matrix->SetElement(1, column, axis.y);
+        matrix->SetElement(2, column, axis.z);
+        ++column;
+    }
+    return matrix;
+}
+
 } // namespace
 
 struct ModelScene::Impl {
@@ -487,6 +502,7 @@ struct ModelScene::Impl {
     LineActor trails; // Of the exploded view
     std::vector<BodyRenderEntry> preview;
     std::vector<BodyRenderEntry> surroundings;
+    std::vector<BodyRenderEntry> hanging; // On the pointer
     std::vector<std::string> ghosts;
     std::vector<AreaGeometry> areas;
     std::vector<TopoDS_Face> areaFaces; // As drawn, one for each of `areas`
@@ -2780,6 +2796,39 @@ void ModelScene::SetSurroundings(const std::vector<kernel::Shape>& shapes) {
     }
 }
 
+void ModelScene::SetHanging(const std::vector<kernel::Shape>& shapes, const kernel::Plane3& place) {
+    for (auto& entry : impl_->hanging) {
+        impl_->renderer->RemoveActor(entry.shadedActor);
+        impl_->renderer->RemoveActor(entry.edgeActor);
+        impl_->RemoveCut(entry);
+    }
+    impl_->hanging.clear();
+    for (const auto& shape : shapes) {
+        const TopoDS_Shape occt = CopyForDisplay(shape);
+        if (occt.IsNull()) {
+            continue;
+        }
+        auto entry = impl_->BuildEntry({{}, shape, {}, {}, {}}, occt);
+        entry.shadedActor->PickableOff();
+        entry.edgeActor->PickableOff();
+        entry.shadedActor->GetProperty()->SetOpacity(0.7);
+        impl_->hanging.push_back(std::move(entry));
+    }
+    MoveHanging(place);
+}
+
+void ModelScene::MoveHanging(const kernel::Plane3& place) {
+    if (impl_->hanging.empty()) {
+        return;
+    }
+    impl_->layersChanged = true;
+    const auto matrix = MatrixOf(place);
+    for (auto& entry : impl_->hanging) {
+        entry.shadedActor->SetUserMatrix(matrix);
+        entry.edgeActor->SetUserMatrix(matrix);
+    }
+}
+
 void ModelScene::ClearPreview() {
     impl_->ClearPreview();
 }
@@ -2837,15 +2886,7 @@ void ModelScene::SetBodyShifts(const std::vector<BodyShift>& wanted) {
     for (const auto& shift : shifts) {
         const auto& [o, z, x] = shift.motion;
         const kernel::Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
-        vtkNew<vtkMatrix4x4> matrix;
-        int column = 0;
-        for (const kernel::Vec3& axis : {x, y, z, o}) {
-            matrix->SetElement(0, column, axis.x);
-            matrix->SetElement(1, column, axis.y);
-            matrix->SetElement(2, column, axis.z);
-            ++column;
-        }
-        place(shift.bodyId, matrix);
+        place(shift.bodyId, MatrixOf(shift.motion));
         gp_Trsf motion;
         motion.SetValues(x.x, y.x, z.x, o.x, x.y, y.y, z.y, o.y, x.z, y.z, z.z, o.z);
         impl_->shifted[shift.bodyId] = motion;

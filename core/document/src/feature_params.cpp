@@ -242,7 +242,16 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::SheetMetalCorner: {
-        static const Names kNames{param::kKind, param::kGap};
+        static const Names kNames{param::kKind, param::kGap, param::kOverlap};
+        return kNames;
+    }
+    case FeatureType::SheetMetalJoin: {
+        static const Names kNames{param::kKind, param::kBendRadius, param::kRelief, param::kReliefWidth,
+                                  param::kReliefDepth};
+        return kNames;
+    }
+    case FeatureType::SheetMetalCut: {
+        static const Names kNames{param::kExtent, param::kDepth, param::kAcrossBends};
         return kNames;
     }
     case FeatureType::SheetMetalConvert: {
@@ -251,7 +260,12 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::SheetMetalPunch: {
-        static const Names kNames{param::kKind, param::kLength, param::kWidth, param::kHeight, param::kFlipped};
+        static const Names kNames{param::kKind, param::kLength, param::kWidth, param::kHeight, param::kFlipped,
+                                  param::kAngleDeg};
+        return kNames;
+    }
+    case FeatureType::SheetMetalMark: {
+        static const Names kNames{param::kAngleDeg, param::kBendRadius, param::kFlipped};
         return kNames;
     }
     case FeatureType::SheetMetalRoll: {
@@ -268,7 +282,9 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kLength, param::kAngleDeg, param::kBendRadius, param::kFlipped,
                                   param::kPosition, param::kExtent, param::kWidth, param::kStartOffset,
                                   param::kEndOffset, param::kRelief, param::kReliefWidth,
-                                  param::kReliefDepth, param::kMiterGap};
+                                  param::kReliefDepth, param::kMiterGap, param::kHeightFrom,
+                                  param::kHeightExtent, param::kUpright, param::kCornerRelief,
+                                  param::kCornerSize};
         return kNames;
     }
     case FeatureType::SheetMetalHem: {
@@ -302,6 +318,15 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::RuledSurface: {
         static const Names kNames{param::kKind, param::kLength, param::kAngleDeg, param::kAxis,
                                   param::kFlipped, param::kOtherSide};
+        return kNames;
+    }
+    case FeatureType::BlendSurface: {
+        static const Names kNames{param::kSmoothness, param::kSmoothness2, param::kTension, param::kTension2,
+                                  param::kOtherSide, param::kOtherSide2};
+        return kNames;
+    }
+    case FeatureType::MatchSurface: {
+        static const Names kNames{param::kSmoothness, param::kReachPercent, param::kNearest, param::kOtherSide};
         return kNames;
     }
     case FeatureType::BoundaryPatch: {
@@ -535,6 +560,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::SheetMetalUnfold:
+    case FeatureType::SheetMetalSide:
     case FeatureType::SheetMetalRefold:
     case FeatureType::PatternSketch:
     case FeatureType::StitchSurfaces:
@@ -611,10 +637,13 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalUnfold:
     case FeatureType::SheetMetalRefold:
     case FeatureType::SheetMetalPunch:
+    case FeatureType::SheetMetalJoin:
+    case FeatureType::SheetMetalCut:
     case FeatureType::ExtendEdges:
     case FeatureType::Untrim:
     case FeatureType::ReverseNormal:
     case FeatureType::ReplaceFace:
+    case FeatureType::MatchSurface:
     case FeatureType::SplitFace:
     case FeatureType::AlignBody:
     case FeatureType::Boss:
@@ -636,9 +665,12 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::JointOrigin:
     case FeatureType::RocketLoad:
     case FeatureType::DerivedParameters:
+    case FeatureType::SheetMetalSide:
+    case FeatureType::SheetMetalMark:
     case FeatureType::Finish:
         return BodyEffect::None;
     case FeatureType::Fastener:
+    case FeatureType::BlendSurface:
     case FeatureType::BoundaryPatch:
     case FeatureType::ExtendSurface:
     case FeatureType::StitchSurfaces:

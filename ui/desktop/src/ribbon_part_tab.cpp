@@ -143,9 +143,13 @@ void DesktopWorkspace::BuildPartTab() {
                                   tr("Flattens curved faces into a flat surface")),
                       CommandItem("untrimButton", tr("Untrim"), "surface.untrim",
                                   tr("Fills openings in a surface, or gives it back its outline"))}),
-               small({CommandItem("unstitchButton", tr("Unstitch"), "surface.unstitch",
-                                  tr("Takes faces off a body as surfaces of their own")),
-                      CommandItem("reverseNormalButton", tr("Reverse Normal"), "surface.reverse",
+               small({CommandItem("blendSurfaceButton", tr("Blend"), "surface.blend",
+                                  tr("Joins two edges with a smooth surface")),
+                      CommandItem("matchSurfaceButton", tr("Match"), "surface.match",
+                                  tr("Bends a surface so that it meets another one smoothly")),
+                      CommandItem("unstitchButton", tr("Unstitch"), "surface.unstitch",
+                                  tr("Takes faces off a body as surfaces of their own"))}),
+               small({CommandItem("reverseNormalButton", tr("Reverse Normal"), "surface.reverse",
                                   tr("Turns a surface over, so that its front points the other way"))})}}}),
         tr("3D Model"));
 }

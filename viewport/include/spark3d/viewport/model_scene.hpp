@@ -169,6 +169,11 @@ public:
     /// Draws these shapes faintly around the bodies, in place of the earlier ones, such as the assembly around a
     /// part. They cannot be picked.
     void SetSurroundings(const std::vector<kernel::Shape>& shapes);
+    /// Draws these shapes at `place`, over and above the bodies, such as a part that hangs on the pointer. They
+    /// cannot be picked. Empty takes them away.
+    void SetHanging(const std::vector<kernel::Shape>& shapes, const kernel::Plane3& place = {});
+    /// Moves them. `place` is where the origin and the axes of the shapes go.
+    void MoveHanging(const kernel::Plane3& place);
     /// Draws three short axes at each place, red, green and blue for X, Y and Z.
     void SetFrames(const std::vector<kernel::Plane3>& frames);
 

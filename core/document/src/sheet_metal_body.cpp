@@ -51,6 +51,28 @@ kernel::Result<sheetmetal::DevelopmentPtr> DevelopmentOf(const ICommandSession& 
     if (const auto rule = FindSheetMetalRule(session.ListFeatures(), bodyId)) {
         options.kFactor = rule->kFactor;
     }
+    for (const auto& f : session.ListFeatures()) {
+        if (!IsActive(f) || f.targetBodyId != bodyId) {
+            continue;
+        }
+        if (f.type == FeatureType::SheetMetalSide) {
+            const auto faces = session.ListFaces(bodyId);
+            const auto face = std::find_if(faces.begin(), faces.end(), [&](const FaceRef& ref) { return ref.id == f.targetFaceId; });
+            options.stationaryFace = face == faces.end() ? -1 : face->currentIndex; // A later feature can remove the face.
+        }
+        if (f.type == FeatureType::SheetMetalMark) {
+            const auto sketch = session.GetFeature(f.referenceFeatureId);
+            if (!sketch || !sketch->sketch) {
+                continue;
+            }
+            const auto get = [&](const char* name, double fallback) {
+                const auto it = f.parameters.find(name);
+                return it == f.parameters.end() ? fallback : it->second;
+            };
+            options.marks.push_back({f.name.empty() ? f.id : f.name, LinesOf(*sketch), get(param::kAngleDeg, 90.0),
+                                     get(param::kBendRadius, 2.0), get(param::kFlipped, 0.0) == 0.0});
+        }
+    }
     return sheetmetal::SheetMetalEngine::Develop(shape.value, options);
 }
 
@@ -58,6 +80,11 @@ kernel::Result<sheetmetal::DevelopmentPtr> DevelopmentOf(const ICommandSession& 
 
 std::optional<sheetmetal::SheetMetalRule> FindSheetMetalRule(
     const std::vector<FeatureNode>& features, std::string_view bodyId) {
+    const auto* maker = SheetMakerOf(features, bodyId);
+    return maker ? std::optional(RuleOf(*maker)) : std::nullopt;
+}
+
+const FeatureNode* SheetMakerOf(const std::vector<FeatureNode>& features, std::string_view bodyId) {
     // Backwards, because a later feature can make a new body from an earlier one.
     std::string body(bodyId);
     for (auto f = features.rbegin(); f != features.rend(); ++f) {
@@ -70,13 +97,13 @@ std::optional<sheetmetal::SheetMetalRule> FindSheetMetalRule(
         if ((f->type == FeatureType::SheetMetalFace && f->targetBodyId.empty()) ||
             f->type == FeatureType::SheetMetalContour || f->type == FeatureType::SheetMetalRoll ||
             f->type == FeatureType::SheetMetalLoft || isConversion) {
-            return RuleOf(*f);
+            return &*f;
         }
         if (!f->targetBodyId.empty()) {
             body = f->targetBodyId;
         }
     }
-    return std::nullopt;
+    return nullptr;
 }
 
 kernel::Result<sheetmetal::FlatPattern> FlatPatternOf(const ICommandSession& session, std::string_view bodyId) {

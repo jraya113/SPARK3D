@@ -25,6 +25,20 @@ public:
     virtual ~SetAsideDocument() = default;
 };
 
+/// A formula for a value of a feature.
+struct FormulaLink {
+    std::string featureId;
+    std::string parameter;
+    std::string formula;
+};
+
+/// Changes that belong together.
+struct ParameterChange {
+    std::vector<ParameterInput> parameters;
+    std::map<std::string, std::string> records; // By name, see ICommandSession::Record
+    std::vector<FormulaLink> links;             // They can use the parameters
+};
+
 /// Abstract transactional session API consumed headlessly by /tests, /services/mcp,
 /// and UI layers (/ui/desktop, /ui/tablet). Zero Qt dependencies.
 class ICommandSession {
@@ -99,6 +113,8 @@ public:
     virtual CommandResult SetGlobalParameter(std::string_view name, std::string_view expression) = 0;
     /// The same for several parameters, as one undo step.
     virtual CommandResult SetGlobalParameters(const std::vector<ParameterInput>& parameters) = 0;
+    /// Parameters, records and formulas of features, as one undo step.
+    virtual CommandResult ChangeParameters(const ParameterChange& change) = 0;
     /// Fails while a formula uses the parameter.
     virtual CommandResult RemoveGlobalParameter(std::string_view name) = 0;
     /// Also changes the name in every formula.

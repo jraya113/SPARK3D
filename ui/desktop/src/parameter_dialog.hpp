@@ -40,6 +40,9 @@ struct PickField {
     bool shown = true;
     std::vector<viewport::SelectionInfo> items;
     bool mixed = false; // Items of different kinds and bodies may be selected together
+    /// Whether a click may mean a corner, middle or center: when it is close to one, or always the nearest.
+    enum class Points { None, Near, Always };
+    Points points = Points::None;
 
     [[nodiscard]] bool Takes(viewport::SelectionKind kind) const;
     [[nodiscard]] std::string BodyId() const { return items.empty() ? std::string() : items.back().bodyId; }

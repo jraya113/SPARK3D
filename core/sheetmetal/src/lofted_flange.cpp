@@ -34,14 +34,16 @@ double PositiveAngle(double angle) {
     return turns < 0.0 ? turns + kFullTurn : turns;
 }
 
-/// A closed section that bulges outwards everywhere, seen as its tangents. The flat pieces of the
-/// sheet touch both sections along parallel tangents, so every one of them is exactly flat.
+/// A section that bulges outwards everywhere, seen as its tangents. The flat pieces of the sheet touch
+/// both sections along parallel tangents, so every one of them is exactly flat. An open section turns
+/// one way only, from its first end to its last one.
 class RoundSection {
 public:
     /// `pieces` run counterclockwise. Sharp corners get the radius `corner`.
-    static kernel::Result<RoundSection> From(const std::vector<Piece>& pieces, double corner) {
+    static kernel::Result<RoundSection> From(const std::vector<Piece>& pieces, double corner, bool isOpen) {
         using Out = kernel::Result<RoundSection>;
-        const std::string notRound = "Both sections must bulge outwards everywhere, like a circle or a rectangle";
+        const std::string notRound = isOpen ? "Both sketches must turn one way only, like an arc or a U"
+                                            : "Both sections must bulge outwards everywhere, like a circle or a rectangle";
         RoundSection section;
         double total = 0.0;
         for (std::size_t i = 0; i < pieces.size(); ++i) {
@@ -52,9 +54,11 @@ public:
             if (piece.IsLine()) {
                 section.directions_.push_back(start);
             } else {
-                section.arcs_.push_back({start, piece.turn, piece.center, piece.Radius()});
+                section.arcs_.push_back({start, piece.turn, piece.center, piece.Radius(), true});
             }
-            const double turn = piece.turn > kFullTurn - kAngleTolerance ? 0.0 : piece.Direction(true).Angle(next.Direction(false));
+            const bool isLast = isOpen && i + 1 == pieces.size();
+            const bool isCircle = piece.turn > kFullTurn - kAngleTolerance;
+            const double turn = isLast || isCircle ? 0.0 : piece.Direction(true).Angle(next.Direction(false));
             total += piece.turn + turn;
             if (piece.turn < 0.0 || turn < -1.0e-6 || turn > std::numbers::pi - kAngleTolerance) {
                 return Out::Failure(notRound);
@@ -67,13 +71,38 @@ public:
             const gp_Vec2d middle = in.Rotated(0.5 * turn);
             const gp_Vec2d inwards(-middle.Y(), middle.X());
             section.arcs_.push_back({PositiveAngle(std::atan2(-in.X(), in.Y())), turn,
-                                     piece.to.Translated(inwards * (corner / std::cos(0.5 * turn))), corner});
+                                     piece.to.Translated(inwards * (corner / std::cos(0.5 * turn))), corner, false});
         }
-        return std::abs(total - kFullTurn) < 1.0e-3 ? Out::Success(std::move(section)) : Out::Failure(notRound);
+        if (!isOpen) {
+            return std::abs(total - kFullTurn) < 1.0e-3 ? Out::Success(std::move(section)) : Out::Failure(notRound);
+        }
+        if (total < 0.01) {
+            return Out::Failure("A straight sketch needs no bends. Draw both sketches with a corner or an arc");
+        }
+        if (total > kFullTurn - 0.01) {
+            return Out::Failure("An open sketch must turn by less than 360 degrees");
+        }
+        const gp_Vec2d run = pieces.front().Direction(false);
+        section.start_ = PositiveAngle(std::atan2(-run.X(), run.Y()));
+        section.turn_ = total;
+        section.ends_ = {pieces.front().from, pieces.back().to};
+        return Out::Success(std::move(section));
     }
+
+    /// Of an open section: the normal at its first end, how far it turns from there, and both ends.
+    [[nodiscard]] double Start() const { return start_; }
+    [[nodiscard]] double Turn() const { return turn_; }
+    [[nodiscard]] const std::array<gp_Pnt2d, 2>& Ends() const { return ends_; }
 
     /// The normals of the straight sides.
     [[nodiscard]] const std::vector<double>& Directions() const { return directions_; }
+
+    /// Whether an arc of the sketch faces this way.
+    [[nodiscard]] bool IsRoundAt(double direction) const {
+        return std::any_of(arcs_.begin(), arcs_.end(), [&](const Arc& arc) {
+            return arc.isDrawn && PositiveAngle(direction - arc.start) < arc.turn;
+        });
+    }
 
     /// How far the section reaches in a direction.
     [[nodiscard]] double Reach(double direction) const {
@@ -97,9 +126,13 @@ private:
         double turn = 0.0;
         gp_Pnt2d center;
         double radius = 0.0;
+        bool isDrawn = false; // And not the bend at a sharp corner
     };
     std::vector<Arc> arcs_;
     std::vector<double> directions_;
+    double start_ = 0.0;
+    double turn_ = 0.0;
+    std::array<gp_Pnt2d, 2> ends_;
 };
 
 /// The directions of the flat pieces: those of all straight sides, and more where the sections are round.
@@ -126,11 +159,45 @@ std::vector<double> FacetDirections(const RoundSection& a, const RoundSection& b
     return all;
 }
 
+/// The same for two open sections, which begin and end in the same directions.
+std::vector<double> OpenFacetDirections(const RoundSection& a, const RoundSection& b, int facets) {
+    std::vector<double> sides{0.0, a.Turn()}; // Seen from the first direction
+    for (const RoundSection* section : {&a, &b}) {
+        for (const double direction : section->Directions()) {
+            const double at = PositiveAngle(direction - a.Start());
+            if (at > 1.0e-4 && at < a.Turn() - 1.0e-4) {
+                sides.push_back(at);
+            }
+        }
+    }
+    std::sort(sides.begin(), sides.end());
+    std::vector<double> all{a.Start()};
+    const double step = 0.5 * std::numbers::pi / facets;
+    for (std::size_t i = 0; i + 1 < sides.size(); ++i) {
+        const double wide = sides[i + 1] - sides[i];
+        if (wide < 1.0e-6) {
+            continue;
+        }
+        // Between two sharp corners, one bend is enough.
+        const double middle = a.Start() + sides[i] + 0.5 * wide;
+        const bool isRound = a.IsRoundAt(middle) || b.IsRoundAt(middle);
+        const int parts = isRound ? std::max(1, static_cast<int>(std::ceil(wide / step - 1.0e-6))) : 1;
+        for (int part = 1; part <= parts; ++part) {
+            all.push_back(a.Start() + sides[i] + wide * part / parts);
+        }
+    }
+    return all;
+}
+
 /// Where the tangents in neighboring directions meet: the corners of a polygon around the section.
 /// Corner i lies between the directions i and i + 1. Nothing when a side of it would have no length.
-std::optional<std::vector<gp_Pnt2d>> Corners(const RoundSection& section, const std::vector<double>& directions) {
+/// An open section has its first end in front and its last one at the back.
+std::optional<std::vector<gp_Pnt2d>> Corners(const RoundSection& section, const std::vector<double>& directions, bool isOpen) {
     std::vector<gp_Pnt2d> corners;
-    for (std::size_t i = 0; i < directions.size(); ++i) {
+    if (isOpen) {
+        corners.push_back(section.Ends()[0]);
+    }
+    for (std::size_t i = 0; i + (isOpen ? 1 : 0) < directions.size(); ++i) {
         const double a = directions[i];
         const double b = directions[(i + 1) % directions.size()];
         const double ra = section.Reach(a);
@@ -141,8 +208,12 @@ std::optional<std::vector<gp_Pnt2d>> Corners(const RoundSection& section, const 
         }
         corners.emplace_back((ra * std::sin(b) - rb * std::sin(a)) / det, (rb * std::cos(a) - ra * std::cos(b)) / det);
     }
+    if (isOpen) {
+        corners.push_back(section.Ends()[1]);
+    }
     for (std::size_t i = 0; i < directions.size(); ++i) {
-        const gp_Vec2d side(corners[(i + directions.size() - 1) % directions.size()], corners[i]);
+        const gp_Vec2d side = isOpen ? gp_Vec2d(corners[i], corners[i + 1])
+                                     : gp_Vec2d(corners[(i + directions.size() - 1) % directions.size()], corners[i]);
         if (side.Dot(gp_Vec2d(-std::sin(directions[i]), std::cos(directions[i]))) < kLengthTolerance) {
             return std::nullopt;
         }
@@ -155,8 +226,30 @@ struct Facets {
     std::vector<gp_Pnt> high;
 };
 
-/// The solid between the two polygons. Null when it could not be closed.
-TopoDS_Shape SolidBetween(const Facets& facets) {
+/// Whether two sides of the polygon cross or touch, apart from neighbors.
+bool RunsIntoItself(const std::vector<gp_Pnt2d>& ring) {
+    const auto side = [](const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& p) {
+        return gp_Vec2d(a, b).Crossed(gp_Vec2d(a, p));
+    };
+    const std::size_t count = ring.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        for (std::size_t j = i + 2; j < count; ++j) {
+            const gp_Pnt2d& a = ring[i];
+            const gp_Pnt2d& b = ring[i + 1];
+            const gp_Pnt2d& c = ring[j];
+            const gp_Pnt2d& d = ring[(j + 1) % count];
+            const bool areNeighbors = i == 0 && j + 1 == count;
+            if (!areNeighbors && side(a, b, c) * side(a, b, d) <= 0.0 && side(c, d, a) * side(c, d, b) <= 0.0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// The solid between the two polygons. Null when it could not be closed. The last side of an open one
+/// only closes the solid. It need not be flat, so it is made of two triangles.
+TopoDS_Shape SolidBetween(const Facets& facets, bool isOpen) {
     BRepBuilderAPI_Sewing sewing(1.0e-5);
     BRepBuilderAPI_MakePolygon bottom;
     BRepBuilderAPI_MakePolygon top;
@@ -165,6 +258,13 @@ TopoDS_Shape SolidBetween(const Facets& facets) {
         const std::size_t next = (i + 1) % count;
         bottom.Add(facets.low[i]);
         top.Add(facets.high[i]);
+        if (isOpen && next == 0) {
+            for (const auto& corner : {std::pair(facets.low[next], facets.high[next]), std::pair(facets.high[next], facets.high[i])}) {
+                BRepBuilderAPI_MakePolygon half(facets.low[i], corner.first, corner.second, true);
+                sewing.Add(BRepBuilderAPI_MakeFace(half.Wire(), true).Face());
+            }
+            continue;
+        }
         BRepBuilderAPI_MakePolygon side(facets.low[i], facets.low[next], facets.high[next], facets.high[i], true);
         BRepBuilderAPI_MakeFace face(side.Wire(), true);
         if (!face.IsDone()) {
@@ -212,35 +312,51 @@ struct Sections {
     gp_Vec x;
     gp_Vec y;
     gp_Vec up; // To the second section, as long as the distance between them
+    bool areOpen = false;
 };
 
 kernel::Result<TopoDS_Shape> Build(const Sections& sections, const LoftFlangeSpec& spec, double corner) {
     using Out = kernel::Result<TopoDS_Shape>;
-    const auto first = RoundSection::From(sections.first, corner);
-    const auto second = RoundSection::From(sections.second, corner);
+    const bool isOpen = sections.areOpen;
+    const auto first = RoundSection::From(sections.first, corner, isOpen);
+    const auto second = RoundSection::From(sections.second, corner, isOpen);
     if (!first || !second) {
         return Out::Failure(first ? second.error : first.error);
     }
-    const auto directions = FacetDirections(first.value, second.value, spec.facets);
-    const auto low = Corners(first.value, directions);
-    const auto high = Corners(second.value, directions);
+    if (isOpen) {
+        const double off = PositiveAngle(first.value.Start() - second.value.Start());
+        if (std::min(off, kFullTurn - off) > 1.0e-4 || std::abs(first.value.Turn() - second.value.Turn()) > 1.0e-4) {
+            return Out::Failure("The ends of both sketches must point the same way, so that the sheet is flat there");
+        }
+    }
+    const auto directions = isOpen ? OpenFacetDirections(first.value, second.value, spec.facets)
+                                   : FacetDirections(first.value, second.value, spec.facets);
+    const auto low = Corners(first.value, directions, isOpen);
+    const auto high = Corners(second.value, directions, isOpen);
     if (!low || !high) {
         return Out::Failure("A side of a section is too short for its bends. Use fewer flat pieces or a smaller radius");
+    }
+    if (isOpen && (RunsIntoItself(*low) || RunsIntoItself(*high))) {
+        return Out::Failure("A line between the ends of a sketch must not cross it");
     }
     // The sheet is made longer first, so that its ends can be cut level with the sketches.
     const double height = sections.up.Magnitude();
     double lean = 0.0;
-    for (std::size_t i = 0; i < directions.size(); ++i) {
+    for (std::size_t i = 0; i < low->size(); ++i) {
         lean = std::max(lean, (*low)[i].Distance((*high)[i]) / height);
     }
     const double skin = spec.radiusMm + spec.thicknessMm;
     // Square ends of plates and bends reach this much less far on one of their sides.
-    const double setback = skin * std::tan(0.25 * std::numbers::pi / spec.facets);
+    double sharpest = 0.5 * std::numbers::pi / spec.facets;
+    for (std::size_t i = 0; isOpen && i + 1 < directions.size(); ++i) {
+        sharpest = std::max(sharpest, directions[i + 1] - directions[i]);
+    }
+    const double setback = skin * std::tan(0.5 * sharpest);
     const double tilt = lean / std::hypot(1.0, lean);
     const double longer = (1.1 * (setback + spec.thicknessMm) * tilt + 0.1 * spec.thicknessMm) / height;
     Facets facets;
     Facets exact;
-    for (std::size_t i = 0; i < directions.size(); ++i) {
+    for (std::size_t i = 0; i < low->size(); ++i) {
         const auto place = [&](const gp_Pnt2d& p, double part) {
             return sections.origin.Translated(sections.x * p.X() + sections.y * p.Y() + sections.up * part);
         };
@@ -251,7 +367,7 @@ kernel::Result<TopoDS_Shape> Build(const Sections& sections, const LoftFlangeSpe
         facets.low.push_back(a.Translated(gp_Vec(a, b) * -longer));
         facets.high.push_back(b.Translated(gp_Vec(a, b) * longer));
     }
-    const TopoDS_Shape solid = SolidBetween(facets);
+    const TopoDS_Shape solid = SolidBetween(facets, isOpen);
     if (solid.IsNull()) {
         return Out::Failure("The flat pieces between the sections could not be made");
     }
@@ -263,13 +379,22 @@ kernel::Result<TopoDS_Shape> Build(const Sections& sections, const LoftFlangeSpe
     Layout layout;
     for (const auto& crease : FindCreases(solid)) {
         const auto isSide = [&](const Border& border) { return !border.normal.IsParallel(sections.up, 1.0e-6); };
-        if (isSide(crease.sides[0]) && isSide(crease.sides[1])) {
+        // The bends of an open sheet, without the edges of the side that closes the solid
+        const auto isBend = [&] {
+            for (std::size_t i = 1; i + 1 < facets.low.size(); ++i) {
+                if (crease.HasEnd(facets.low[i]) && crease.HasEnd(facets.high[i])) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (isSide(crease.sides[0]) && isSide(crease.sides[1]) && (!isOpen || isBend())) {
             layout.faces.insert(crease.sides[0].face);
             layout.faces.insert(crease.sides[1].face);
             layout.bends.push_back(crease);
         }
     }
-    if (layout.faces.size() != directions.size() || layout.bends.size() != directions.size()) {
+    if (layout.faces.size() != directions.size() || layout.bends.size() + (isOpen ? 1 : 0) != directions.size()) {
         return Out::Failure("Two flat pieces lie in one plane. Use another number of flat pieces");
     }
     const auto ring = CoverSolid(solid, cover, std::move(layout));
@@ -279,7 +404,7 @@ kernel::Result<TopoDS_Shape> Build(const Sections& sections, const LoftFlangeSpe
 
     std::size_t widest = 0;
     double width = 0.0;
-    for (std::size_t i = 0; i < directions.size(); ++i) {
+    for (std::size_t i = 0; !isOpen && i < directions.size(); ++i) {
         const std::size_t next = (i + 1) % directions.size();
         const double narrow = std::min(exact.low[i].Distance(exact.low[next]), exact.high[i].Distance(exact.high[next]));
         if (narrow > width + kLengthTolerance) {
@@ -290,9 +415,12 @@ kernel::Result<TopoDS_Shape> Build(const Sections& sections, const LoftFlangeSpe
     const double size = 4.0 * ReachOf(solid);
     TopoDS_Shape sheet = CutAway(ring.value, HalfSpace(sections.origin, gp_Dir(-sections.up), size));
     sheet = CutAway(sheet, HalfSpace(sections.origin.Translated(sections.up), gp_Dir(sections.up), size));
-    sheet = CutAway(sheet, Seam(exact, widest, spec));
+    if (!isOpen) {
+        sheet = CutAway(sheet, Seam(exact, widest, spec));
+    }
     if (sheet.IsNull() || OnlySolid(sheet).IsNull()) {
-        return Out::Failure("The seam does not fit on a flat piece. Use a smaller gap or fewer flat pieces");
+        return Out::Failure(isOpen ? "The sheet does not hold together at its ends. Use a smaller bend radius"
+                                   : "The seam does not fit on a flat piece. Use a smaller gap or fewer flat pieces");
     }
     return Out::Success(OnlySolid(sheet));
 }
@@ -313,8 +441,14 @@ kernel::Result<kernel::Shape> SheetMetalEngine::MakeLoftedFlange(
     }
     auto low = Chain(first, true);
     auto high = Chain(second, true);
-    if (!low || !high) {
-        return Out::Failure(low ? high.error : low.error);
+    const bool areOpen = !low && !high && Chain(first, false) && Chain(second, false);
+    if (areOpen) {
+        low = Chain(first, false);
+        high = Chain(second, false);
+    } else if (!low || !high) {
+        const std::string error = low ? high.error : low.error;
+        const bool isMixed = low ? Chain(second, false).ok : high && Chain(first, false).ok;
+        return Out::Failure(isMixed ? "One sketch is open. Close it, or open the other one too" : error);
     }
     return Guarded("The lofted flange could not be made", [&] {
         const auto vec = [](const kernel::Vec3& v) { return gp_Vec(v.x, v.y, v.z); };
@@ -352,25 +486,46 @@ kernel::Result<kernel::Shape> SheetMetalEngine::MakeLoftedFlange(
             }
             return pieces;
         };
-        sections.first = counterclockwise(std::move(low.value));
-        sections.second = counterclockwise(std::move(high.value));
+        // An open section turns to the left, so that the inside lies on the same side as in a closed one.
+        const auto turningLeft = [](std::vector<Piece> pieces) {
+            double turn = 0.0;
+            for (std::size_t i = 0; i < pieces.size(); ++i) {
+                turn += pieces[i].turn;
+                turn += i > 0 ? pieces[i - 1].Direction(true).Angle(pieces[i].Direction(false)) : 0.0;
+            }
+            if (turn < 0.0) {
+                std::reverse(pieces.begin(), pieces.end());
+                std::transform(pieces.begin(), pieces.end(), pieces.begin(), [](const Piece& p) { return p.Reversed(); });
+            }
+            return pieces;
+        };
+        sections.areOpen = areOpen;
+        sections.first = areOpen ? turningLeft(std::move(low.value)) : counterclockwise(std::move(low.value));
+        sections.second = areOpen ? turningLeft(std::move(high.value)) : counterclockwise(std::move(high.value));
 
         // The bends need some width at a sharp corner, and more of it the more the walls lean.
         const double skin = spec.radiusMm + (spec.outwards ? 0.0 : spec.thicknessMm);
+        // A flat piece that is almost gone at one end can keep the sheet from being unfolded.
         std::string error;
+        std::optional<kernel::Shape> usable;
         for (const double larger : {1.1, 1.5, 2.5, 4.0}) {
             const auto sheet = Build(sections, spec, skin * larger);
             if (sheet) {
                 kernel::Shape made = kernel::FromOcctShape(sheet.value);
                 if (kernel::KernelAdapter::Validate(made).isValid) {
-                    return Out::Success(std::move(made));
+                    if (const auto flat = Develop(made, {}); flat && MakeFlatPattern(flat.value)) {
+                        return Out::Success(std::move(made));
+                    }
+                    if (!usable) {
+                        usable = std::move(made);
+                    }
                 }
             }
             if (error.empty()) {
                 error = sheet ? "The sheet has faults. Use a smaller bend radius or thickness" : sheet.error;
             }
         }
-        return Out::Failure(error);
+        return usable ? Out::Success(*usable) : Out::Failure(error);
     });
 }
 

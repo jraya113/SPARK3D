@@ -212,6 +212,10 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::SheetMetalHem: return "sheet-hem";
     case FeatureType::SheetMetalContour: return "sheet-contour";
     case FeatureType::SheetMetalFold: return "sheet-bend";
+    case FeatureType::SheetMetalJoin: return "sheet-join";
+    case FeatureType::SheetMetalCut: return "sheet-cut";
+    case FeatureType::SheetMetalSide: return "sheet-side";
+    case FeatureType::SheetMetalMark: return "sheet-mark";
     case FeatureType::SheetMetalRip: return "sheet-rip";
     case FeatureType::SheetMetalCorner: return "sheet-corner";
     case FeatureType::SheetMetalConvert: return "sheet-convert";
@@ -225,6 +229,8 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::OffsetSurface: return "offset-surface";
     case FeatureType::RuledSurface: return "ruled-surface";
     case FeatureType::ReplaceFace: return "replace-face";
+    case FeatureType::BlendSurface: return "blend-surface";
+    case FeatureType::MatchSurface: return "match-surface";
     case FeatureType::SplitFace: return "split-face";
     case FeatureType::AlignBody: return "align";
     case FeatureType::Boss: return "boss";
@@ -672,6 +678,7 @@ QString TabletBridge::SelectionKindString() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None: break;
     }
     return QStringLiteral("none");
@@ -700,6 +707,7 @@ QString TabletBridge::SelectionLabel() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None: break;
     }
     return {};
@@ -815,6 +823,7 @@ QVariantList TabletBridge::Actions() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None:
         break;
     }

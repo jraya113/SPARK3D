@@ -1,5 +1,7 @@
 #include "feature_form.hpp"
 
+#include "spark3d/document/constraint_items.hpp"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QElapsedTimer>
@@ -36,6 +38,7 @@ bool CanRepeat(const FeatureNode& f) {
     case FeatureType::SheetMetalHem:
     case FeatureType::SheetMetalFace:
     case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalCut:
     case FeatureType::SheetMetalPunch:
     case FeatureType::Hole: return !f.targetBodyId.empty();
     case FeatureType::Thread: return f.parameters.contains(param::kModeled) && f.parameters.at(param::kModeled) != 0.0;
@@ -264,8 +267,8 @@ void FeatureForm::Fill(PickField* field, Kind kind, const std::string& bodyId, c
     for (const auto& id : ids) {
         viewport::SelectionInfo item{kind, kind == Kind::Body ? id : bodyId, kind == Kind::Body ? std::string() : id, -1, id};
         if (kind != Kind::Body) {
-            const auto index = kind == Kind::Face ? workspace_.session_.ResolveFaceIndex(bodyId, id)
-                                                  : workspace_.session_.ResolveEdgeIndex(bodyId, id);
+            const auto index = kind == Kind::Face ? workspace_.session_.ResolveFaceIndex(bodyId, document::WithoutPoint(id))
+                                                  : workspace_.session_.ResolveEdgeIndex(bodyId, document::WithoutPoint(id));
             if (!index) {
                 continue; // The model has changed. The user can pick another one.
             }
@@ -358,6 +361,7 @@ QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Sha
         case Shape::Any: break;
         case Shape::Closed: return document::IsClosedProfile(*f->sketch);
         case Shape::Open: return !document::ProfileOf(*f->sketch).empty() && !document::IsClosedProfile(*f->sketch);
+        case Shape::Lines: return !document::ProfileOf(*f->sketch).empty();
         case Shape::Points: return !document::LoosePointsOf(*f->sketch).empty();
         case Shape::Outline: // Closed, or the lines that were drawn just now
             return document::IsClosedProfile(*f->sketch) ||
@@ -372,7 +376,7 @@ QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Sha
         }
     }
     // A sketch that nothing was made from yet is more likely meant than one that is used up.
-    if (current.empty() && (shape == Shape::Closed || shape == Shape::Outline) && workspace_.IsSketchUsed(best) &&
+    if (current.empty() && (shape == Shape::Closed || shape == Shape::Lines || shape == Shape::Outline) && workspace_.IsSketchUsed(best) &&
         workspace_.FocusedFeature().toStdString() != best) {
         for (int i = choice->count() - 1; i >= 0; --i) {
             if (const auto id = choice->itemData(i).toString().toStdString(); fits(id) && !workspace_.IsSketchUsed(id)) {

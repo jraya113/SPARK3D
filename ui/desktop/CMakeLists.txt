@@ -71,6 +71,9 @@ add_library(spark3d_ui_desktop STATIC
     src/form_commands.cpp
     src/flat_pattern_panel.cpp
     src/flat_sheet_view.cpp
+    src/flat_drawing.cpp
+    src/punch_library.cpp
+    src/sheet_metal_defaults.cpp
     src/sheet_metal_forms.cpp
     src/file_path.hpp
     src/find_features_command.cpp
@@ -150,6 +153,16 @@ add_library(spark3d_ui_desktop STATIC
     src/customize_window.cpp
     src/customize_window.hpp
     src/options_commands.cpp
+    src/move_tool.cpp
+    src/assemble_tool.cpp
+    src/joint_points.cpp
+    src/move_tool.hpp
+    src/numbered_name.hpp
+    src/assemble_tool.hpp
+    src/constraint_names.hpp
+    src/part_tools.cpp
+    src/place_tool.cpp
+    src/place_tool.hpp
     src/section_tool.cpp
     src/section_tool.hpp
     src/view_look_commands.cpp
