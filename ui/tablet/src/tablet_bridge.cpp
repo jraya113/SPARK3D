@@ -163,6 +163,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Chamfer: return "chamfer";
     case FeatureType::Shell: return "shell";
     case FeatureType::DeleteFaces: return "delete-face";
+    case FeatureType::EditFaces:
     case FeatureType::OffsetFace: return "offset-face";
     case FeatureType::Hole: return "hole";
     case FeatureType::Thread: return "thread";

@@ -48,18 +48,25 @@ SignForm SurfaceForm(ParameterDialog& panel, const drawing::SurfaceTexture& surf
 
 using drawing::Characteristic;
 
+constexpr int kCharacteristics = 14;
+
+QString NameOf(Characteristic what, drawing::DimensionStandard standard) {
+    const bool isAsme = standard == drawing::DimensionStandard::Asme;
+    const std::array<QString, kCharacteristics> names{Tr("Straightness"), Tr("Flatness"), isAsme ? Tr("Circularity") : Tr("Roundness"), Tr("Cylindricity"),
+                           Tr("Profile of a line"), Tr("Profile of a surface"), Tr("Angularity"), Tr("Perpendicularity"),
+                           Tr("Parallelism"), Tr("Position"), Tr("Concentricity"), Tr("Symmetry"), Tr("Runout"), Tr("Total runout")};
+    return names.at(static_cast<std::size_t>(what));
+}
+
 /// The names of what a tolerance limits. ASME calls roundness circularity, and no longer has
 /// concentricity and symmetry, so they are only offered where they are in use.
 void FillCharacteristics(QComboBox* box, drawing::DimensionStandard standard, std::optional<Characteristic> now) {
     const bool isAsme = standard == drawing::DimensionStandard::Asme;
-    const std::array names{Tr("Straightness"), Tr("Flatness"), isAsme ? Tr("Circularity") : Tr("Roundness"), Tr("Cylindricity"),
-                           Tr("Profile of a line"), Tr("Profile of a surface"), Tr("Angularity"), Tr("Perpendicularity"),
-                           Tr("Parallelism"), Tr("Position"), Tr("Concentricity"), Tr("Symmetry"), Tr("Runout"), Tr("Total runout")};
-    for (std::size_t i = 0; i < names.size(); ++i) {
+    for (int i = 0; i < kCharacteristics; ++i) {
         const auto what = static_cast<Characteristic>(i);
         const bool isGone = isAsme && (what == Characteristic::Concentricity || what == Characteristic::Symmetry);
         if (!isGone || now == what) {
-            box->addItem(names[i], static_cast<int>(i));
+            box->addItem(NameOf(what, standard), i);
         }
     }
     if (now) {
@@ -249,6 +256,8 @@ SignForm WeldForm(ParameterDialog& panel, const drawing::Weld& weld) {
 }
 
 } // namespace
+
+QString CharacteristicTitle(Characteristic what, drawing::DimensionStandard standard) { return NameOf(what, standard); }
 
 QString SignTitle(const drawing::Sign& sign) {
     if (std::holds_alternative<drawing::Datum>(sign)) {

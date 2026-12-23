@@ -91,7 +91,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Shaft, "A shaft of round sections, count of them in use, on a face or at the origin point", "body face at origin"},
     TypeText{FeatureType::Spring, "A spring, on a face or at the origin point. With toolFace, a compression or disc spring is pressed into the gap up to that parallel face, and follows it", "body face at origin toolBody toolFace"},
     TypeText{FeatureType::Bearing, "A standard bearing for the bore, on a face or at the origin point", "body face at origin"},
-    TypeText{FeatureType::BoltedJoint, "Bolts through bodies, with holes, nuts and washers. They stand on the points or circles of a sketch, or at one place. diameter is in mm, for inch sizes too: 6.35 is 1/4-20 UNC. For those, the grades stand for SAE 5, SAE 8 and ASTM A574", "body toolBodies face at sketch"},
+    TypeText{FeatureType::BoltedJoint, "Bolts through bodies, with holes, nuts and washers. They stand on the points or circles of a sketch, at one place, or in the holes of faces. diameter is in mm, for inch sizes too: 6.35 is 1/4-20 UNC. For those, the grades stand for SAE 5, SAE 8 and ASTM A574", "body toolBodies face faces at sketch"},
     TypeText{FeatureType::Frame, "Steel sections along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the section from 0", "references toolBody edges"},
     TypeText{FeatureType::TrimMember, "Ends a member of a frame at a face of another body, or fits it around that body", "body toolBody toolFace"},
     TypeText{FeatureType::EndCap, "Closes the flat ends of a member with plates", "body faces"},
@@ -166,8 +166,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SplineCut, "Cuts the teeth of a spline into the round face of a shaft, or into the wall of a hole. size counts the sizes of ISO 14 from 0. length 0 takes the whole face", "body face"},
     TypeText{FeatureType::ORing, "Cuts the groove for an O-ring into a round or flat face and adds the ring. diameter is for flat faces, the middle of the groove", "body face at"},
     TypeText{FeatureType::CutParts, "Cuts a sketch out of several bodies together, such as welded parts. Placed parts keep their files as they are. distance 0 goes through all", "body toolBodies sketch"},
+    TypeText{FeatureType::EditFaces, "Changes faces of any finished body, and the others follow. Offset moves them outwards by offset, Move and Copy by dx, dy and dz, Turn by angleDeg around an axis, Diameter gives round faces and fillets another size, and Align brings the first face to toolFace. followPlane, followAxis, followParallel, followSize and followSmooth take related faces along, and mirrored 1, 2 or 3 the mirror images in X, Y or Z", "body faces toolBody toolFace reference"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::CutParts) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::EditFaces) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -317,6 +318,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::SnapFit: return {"Hook", "Loop"};
         case FeatureType::MoldedElement: return {"Shape", "Pocket", "Rib", "KeepOut", "Cutout"};
         case FeatureType::Lip: return {"Lip", "Groove"};
+        case FeatureType::EditFaces: return {"Offset", "Move", "Turn", "Diameter", "Align", "Copy"};
         case FeatureType::Slot: return {"Plain", "Stepped", "TSlot"};
         case FeatureType::Finish: return {"Paint", "PowderCoating", "Anodizing", "Plating", "Galvanizing", "HeatTreatment", "Polishing", "Blasting", "Other"};
         case FeatureType::Sketch3D: return {"Drawn", "Helix", "Projected", "Crossing", "Bridge"};
@@ -376,6 +378,11 @@ bool IsSwitch(std::string_view parameter) {
         param::kEngrave,
         param::kFlanges,
         param::kFlipped,
+        param::kFollowAxis,
+        param::kFollowParallel,
+        param::kFollowPlane,
+        param::kFollowSize,
+        param::kFollowSmooth,
         param::kGrounded,
         param::kHeadWasher,
         param::kHollow,

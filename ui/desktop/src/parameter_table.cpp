@@ -132,14 +132,18 @@ void DesktopWorkspace::OnShowParameterTable() {
     auto* choices = new QPushButton(tr("List of Values..."), &dialog);
     choices->setObjectName(QStringLiteral("parameterChoices"));
     choices->setToolTip(tr("Lets the parameter have only the values of a list"));
+    auto* goals = new QPushButton(tr("Find Sizes..."), &dialog);
+    goals->setObjectName(QStringLiteral("findSizesButton"));
+    goals->setToolTip(tr("Looks for the sizes that meet a goal, such as a weight"));
     auto* close = new QPushButton(tr("Close"), &dialog);
     close->setObjectName(QStringLiteral("closeParameters"));
-    for (auto* button : {add, remove, choices, close}) {
+    for (auto* button : {add, remove, choices, goals, close}) {
         button->setAutoDefault(false); // Enter ends the typing in a cell, not the dialog.
     }
     buttons->addWidget(add);
     buttons->addWidget(remove);
     buttons->addWidget(choices);
+    buttons->addWidget(goals);
     buttons->addStretch();
     buttons->addWidget(close);
     layout->addLayout(buttons);
@@ -356,6 +360,10 @@ void DesktopWorkspace::OnShowParameterTable() {
         if (const int row = table->currentRow(); row >= 0) {
             changed(session_.RemoveGlobalParameter(table->item(row, kName)->text().toStdString()));
         }
+    });
+    connect(goals, &QPushButton::clicked, &dialog, [&]() {
+        OnFindSizes();
+        fill();
     });
     connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
     fill();

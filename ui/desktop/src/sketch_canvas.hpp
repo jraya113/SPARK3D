@@ -117,6 +117,9 @@ public:
     /// Marks the places where the profile is open.
     void SetOpenEndsShown(bool on);
     [[nodiscard]] bool OpenEndsShown() const { return openEndsShown_; }
+    /// Whether a drag keeps tangent, parallel and equal curves so, also without constraints.
+    void SetRelationsKept(bool on) { editor_.SetKeepRelations(on); }
+    [[nodiscard]] bool RelationsKept() const { return editor_.KeepsRelations(); }
     /// Opens a box at a dimension to type its size into.
     void EditSize(int constraint);
 

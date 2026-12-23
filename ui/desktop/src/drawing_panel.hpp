@@ -19,6 +19,9 @@ inline constexpr const char* kDrawingProperty = "drawing";
 /// The key of the exploded view there
 inline constexpr const char* kExplodedProperty = "explodedView";
 
+/// Shows progress until no view is being worked out. False when the user cancels.
+[[nodiscard]] bool WaitForViews(const drawing::Model& model, QWidget* parent);
+
 /// A list of the usual scales in which another one can be typed. `first` comes before them.
 inline QComboBox* AddScale(ParameterDialog& panel, const QString& first) {
     QStringList names;

@@ -350,7 +350,7 @@ bool DesktopWorkspace::MayAdapt(const std::vector<std::string>& files) {
         list += QLatin1Char('\n') + tr("and %1 more, see the details").arg(files.size() - kMostNames);
         box.setDetailedText(names.join(QLatin1Char('\n')));
     }
-    box.setInformativeText(list + QStringLiteral("\n\n") + tr("Other assemblies that use them change too. Undo does not bring the old sizes back. Change the files?"));
+    box.setInformativeText(list + QStringLiteral("\n\n") + tr("Other assemblies with the same parts change too. Undo does not bring the old sizes back. Go ahead?"));
     box.setDefaultButton(QMessageBox::No);
     return box.exec() == QMessageBox::Yes;
 }

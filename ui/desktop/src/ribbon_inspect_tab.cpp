@@ -45,7 +45,19 @@ void DesktopWorkspace::BuildInspectTab() {
                MakeLargeButton(this, {QStringLiteral("combButton"), tr("Curvature\nComb"), QStringLiteral("curvature-comb"),
                                       [this]() { OnShowCombs(); }, tr("Shows along edges and sketches how strongly they bend")}),
                MakeLargeButton(this, {QStringLiteral("reflectionButton"), tr("Reflection"), QStringLiteral("reflection-check"),
-                                      [this]() { OnShowReflection(); }, tr("Lets a body mirror lamps or a landscape, which shows faults in its shape")})}}};
+                                      [this]() { OnShowReflection(); }, tr("Lets a body mirror lamps or a landscape, which shows faults in its shape")})}},
+             {tr("Review"),
+              {MakeSmallButtons(this, {{QStringLiteral("modelRulesButton"), tr("Model Rules"), QStringLiteral("model-rules"),
+                                        [this]() { OnCheckRules(); }, tr("Checks the model against your own rules or those of your company")},
+                                       {QStringLiteral("compareVersionsButton"), tr("Compare Versions"), QStringLiteral("compare-versions"),
+                                        [this]() { OnCompareVersions(); }, tr("Shows what is different from another version of this model")},
+                                       {QStringLiteral("costButton"), tr("Cost Estimate"), QStringLiteral("cost-estimate"),
+                                        [this]() { OnEstimateCost(); }, tr("Works out roughly what a part costs to make")}})}},
+             {tr("3D Printing"),
+              {MakeSmallButtons(this, {{QStringLiteral("overhangButton"), tr("Overhang Analysis"), QStringLiteral("overhang"),
+                                        [this]() { OnCheckOverhang(); }, tr("Shows which places need support in a 3D printer, and how the part stands best")},
+                                       {QStringLiteral("sendToPrinterButton"), tr("Send to 3D Printing"), QStringLiteral("send-to-printer"),
+                                        [this]() { OnSendToPrinter(); }, tr("Opens the part in the program of your 3D printer")}})}}};
     if (!compare.empty()) {
         groups.push_back({tr("Compare"), compare});
     }

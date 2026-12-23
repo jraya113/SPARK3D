@@ -234,7 +234,7 @@ void PdmViewsDialog::ShowComments() {
     const auto* view = Selected();
     const bool hasEnded = view && view->token.empty();
     link_->setText(view && !hasEnded ? LinkOf(login_, *view) : QString());
-    link_->setPlaceholderText(hasEnded ? tr("This view has ended. Its model stays on the server until you delete it") : tr("Select a view to see its link"));
+    link_->setPlaceholderText(hasEnded ? tr("Ended, but still on the server until deleted") : tr("Select a view to see its link"));
     for (auto* button : linkButtons_) {
         button->setEnabled(!hasEnded);
     }

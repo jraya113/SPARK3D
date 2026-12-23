@@ -1,6 +1,7 @@
 #include "spark3d/kernel/related_items.hpp"
 
 #include "occt_helpers.hpp"
+#include "spark3d/kernel/edit_faces.hpp"
 #include "spark3d/kernel/measure.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
@@ -262,6 +263,69 @@ std::array<double, 3> MainInertia(const BodyMass& mass) {
     return out;
 }
 
+/// What a face lies on, as far as relations between faces need it.
+struct Place {
+    SizeOfFace size;
+    gp_Pnt at;     // On the plane or the axis, or the center of a ball
+    gp_Vec way;    // Out of the body, or along the axis. Null for a ball and for other surfaces
+    gp_Pnt middle; // Of the area
+    double area = 0.0;
+};
+
+Place PlaceOf(const TopoDS_Face& face) {
+    const BRepAdaptor_Surface surface(face);
+    Place out;
+    out.size = SizeOf(face);
+    GProp_GProps area;
+    BRepGProp::SurfaceProperties(face, area);
+    out.area = std::abs(area.Mass());
+    out.middle = area.CentreOfMass();
+    out.at = out.middle;
+    const auto along = [&](const gp_Ax1& axis) {
+        out.at = axis.Location();
+        out.way = gp_Vec(axis.Direction());
+    };
+    switch (out.size.type) {
+    case GeomAbs_Plane: {
+        const gp_Pln plane = surface.Plane();
+        out.at = plane.Location();
+        out.way = gp_Vec(plane.XAxis().Direction()).Crossed(gp_Vec(plane.YAxis().Direction()));
+        if (face.Orientation() == TopAbs_REVERSED) {
+            out.way.Reverse();
+        }
+        break;
+    }
+    case GeomAbs_Cylinder: along(surface.Cylinder().Axis()); break;
+    case GeomAbs_Cone: along(surface.Cone().Axis()); break;
+    case GeomAbs_Torus: along(surface.Torus().Axis()); break;
+    case GeomAbs_Sphere: out.at = surface.Sphere().Location(); break;
+    default: break;
+    }
+    return out;
+}
+
+bool HasAxis(const Place& place) {
+    return place.size.type == GeomAbs_Cylinder || place.size.type == GeomAbs_Cone || place.size.type == GeomAbs_Torus;
+}
+
+bool AreRelated(const Place& a, const Place& b, unsigned relations) {
+    constexpr double kAngle = 1.0e-4;
+    constexpr double kDistance = 1.0e-4; // mm
+    const bool flat = a.size.type == GeomAbs_Plane && b.size.type == GeomAbs_Plane;
+    if (flat && (relations & kSamePlane) != 0U && a.way.Angle(b.way) < kAngle && std::abs(gp_Vec(a.at, b.at).Dot(a.way)) < kDistance) {
+        return true;
+    }
+    if (flat && (relations & kParallelTo) != 0U && a.way.IsParallel(b.way, kAngle)) {
+        return true;
+    }
+    if ((relations & kSameAxis) != 0U && HasAxis(a) && HasAxis(b) && a.way.IsParallel(b.way, kAngle) &&
+        gp_Vec(a.at, b.at).Crossed(a.way).Magnitude() < kDistance) {
+        return true;
+    }
+    return (relations & kSameRadius) != 0U && a.size.isRound && b.size.isRound && a.size.type == b.size.type &&
+           a.size.isHollow == b.size.isHollow && std::abs(a.size.size - b.size.size) < kDistance;
+}
+
 } // namespace
 
 std::vector<int> TangentEdges(const Shape& body, int edge) {
@@ -426,6 +490,82 @@ std::vector<int> SameSizeFaces(const Shape& body, int face) {
         }
         return out;
     });
+}
+
+std::vector<int> FacesRelatedTo(const Shape& body, std::span<const int> faces, unsigned relations) {
+    return Apply([&]() -> std::vector<int> {
+        const Topology topology(body);
+        std::vector<Place> places;
+        for (int i = 0; i < topology.FaceCount(); ++i) {
+            places.push_back(PlaceOf(topology.Face(i)));
+        }
+        std::set<int> found;
+        for (const int face : faces) {
+            if (!topology.HasFace(face)) {
+                continue;
+            }
+            found.insert(face);
+            if ((relations & kSmoothTo) != 0U) {
+                for (const int next : TangentFaces(body, face)) {
+                    found.insert(next);
+                }
+            }
+            for (int i = 0; i < topology.FaceCount(); ++i) {
+                if (AreRelated(places[static_cast<std::size_t>(face)], places[static_cast<std::size_t>(i)], relations)) {
+                    found.insert(i);
+                }
+            }
+        }
+        return Sorted(found);
+    });
+}
+
+std::vector<std::pair<int, int>> MirroredFaces(const Shape& body, std::span<const int> faces, const Plane3& plane) {
+    return Apply([&]() -> std::vector<std::pair<int, int>> {
+        const Topology topology(body);
+        const gp_Vec across = ToVector(plane.normal).Normalized();
+        const auto mirrored = [&](const gp_Pnt& p) { return p.Translated(across * (-2.0 * gp_Vec(ToPoint(plane.origin), p).Dot(across))); };
+        std::vector<Place> places;
+        for (int i = 0; i < topology.FaceCount(); ++i) {
+            places.push_back(PlaceOf(topology.Face(i)));
+        }
+        std::vector<std::pair<int, int>> out;
+        for (const int face : faces) {
+            if (!topology.HasFace(face)) {
+                continue;
+            }
+            const Place& own = places[static_cast<std::size_t>(face)];
+            const gp_Pnt middle = mirrored(own.middle);
+            for (int i = 0; i < topology.FaceCount(); ++i) {
+                const Place& other = places[static_cast<std::size_t>(i)];
+                if (i != face && own.size.type == other.size.type && own.size.isHollow == other.size.isHollow &&
+                    IsClose(own.size.size, other.size.size) && IsClose(own.area, other.area) && middle.Distance(other.middle) < 1.0e-3) {
+                    out.emplace_back(face, i);
+                    break;
+                }
+            }
+        }
+        return out;
+    });
+}
+
+double RadiusOfFace(const Shape& body, int face) {
+    try {
+        const Topology topology(body);
+        const auto size = topology.HasFace(face) ? SizeOf(topology.Face(face)) : SizeOfFace();
+        return size.isRound ? size.size : -1.0;
+    } catch (const Standard_Failure&) {
+        return -1.0;
+    }
+}
+
+bool IsHollowFace(const Shape& body, int face) {
+    try {
+        const Topology topology(body);
+        return topology.HasFace(face) && SizeOf(topology.Face(face)).isHollow;
+    } catch (const Standard_Failure&) {
+        return false;
+    }
 }
 
 bool IsSameShape(const Shape& a, const Shape& b) {

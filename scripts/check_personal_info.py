@@ -15,6 +15,7 @@ SPARK3D_PRIVATE_WORDS may hold more words to look for, one per line. They are ne
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -153,6 +154,8 @@ def check_deb(path, words):
 
 def check_setup(path, words):
     """7-Zip can open the installers of NSIS."""
+    if not shutil.which("7z"):
+        raise SystemExit("7z was not found. Install 7-Zip and add its folder to PATH, to look into an installer")
     for problem in check_text(path.read_bytes(), words, binary=True):
         yield path.name, problem
     with tempfile.TemporaryDirectory() as folder:

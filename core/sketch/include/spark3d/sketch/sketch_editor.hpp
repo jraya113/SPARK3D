@@ -170,6 +170,12 @@ public:
     /// EndMove.
     EditError MovePoint(int point, const kernel::Vec2& to);
     void EndMove() { moving_ = false; }
+    /// While this is on, a move keeps what the drawing shows, such as tangent and parallel curves, also
+    /// without constraints for it. The sketch stores none of that.
+    void SetKeepRelations(bool on) { keepRelations_ = on; }
+    [[nodiscard]] bool KeepsRelations() const { return keepRelations_; }
+    /// What the present or last move keeps in this way.
+    [[nodiscard]] const std::vector<document::SketchConstraint>& Relations() const { return relations_; }
     EditError Remove(const SketchSelection& selection);
     EditError ToggleConstruction(const std::vector<int>& curves);
     /// Turns lines into centerlines, which are construction lines too, and back.
@@ -230,6 +236,8 @@ private:
     std::vector<document::SketchData> redo_;
     int depth_ = 0;
     bool moving_ = false;
+    bool keepRelations_ = false;
+    std::vector<document::SketchConstraint> relations_;
     bool preview_ = false;
 };
 

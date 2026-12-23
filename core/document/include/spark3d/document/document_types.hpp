@@ -184,6 +184,9 @@ enum class FeatureType {
     SplineCut, // The teeth of a splined shaft on a round face, or those of its hub in a hole
     ORing,     // A groove on a round or flat face, with its ring as a new body
     CutParts,  // Cuts a sketch out of targetBodyId and toolBodyIds together, as after welding. Placed parts keep their files
+    /// Changes `targetFaceIds` of a finished body, and lets the faces around them follow. `kKind` is a FaceEdit,
+    /// see face_edits.hpp.
+    EditFaces,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
