@@ -89,6 +89,17 @@ void AddPrinting(Page& page, const Study& study) {
         rows.push_back({"Solid walls", WithUnit(p.wall, "mm")});
         rows.push_back({"Solid top and bottom", WithUnit(p.topAndBottom, "mm")});
     }
+    if (study.kind == StudyKind::Warping) {
+        const auto celsius = [](double value) { return WithUnit(value, UnitOf(LoadKind::Temperature)); };
+        rows.push_back({"The plastic sets at", celsius(p.heat.sets)});
+        rows.push_back({"Print bed", celsius(p.heat.bed)});
+        rows.push_back({"Air around the part", celsius(p.heat.air)});
+        rows.push_back({"The bed lets go at", p.heat.grip > 0.0 ? WithUnit(p.heat.grip, "MPa") : std::string("Never")});
+        page.Table(rows, false);
+        page.Text("This is an estimate. Real parts often warp half or twice as much, because the plastic also creeps while it cools. "
+                  "Use it to compare shapes, directions and temperatures.");
+        return;
+    }
     page.Table(rows, false);
     page.Text("This is an estimate. The printer, the temperature and the brand of the plastic change the strength of a print, and the "
               "calculation does not see gaps, seams or thin infill walls that fold under pressure. Print and test important parts.");
@@ -185,6 +196,11 @@ void AddResults(Page& page, const StudyResult& result) {
                         (capped ? "more than " : "") + WithUnit(range.high.value, UnitOf(q))});
     }
     page.Table(rows, true);
+    if (result.warp) {
+        page.Text("After the print, the side that was on the bed is " + WithUnit(result.warp->lift, "mm") + " from flat. " +
+                  (result.warp->loose > 0.0 ? "During the print, " + WithUnit(100.0 * result.warp->loose, "%") + " of it comes off the bed."
+                                            : "The strongest pull on the bed is " + WithUnit(result.warp->strongestPull, "MPa") + "."));
+    }
     if (!result.spots.empty()) {
         page.Heading("Temperature of the heat spots");
         std::vector<std::vector<std::string>> spots{{"Heat spot", "Heat", "Highest temperature"}};

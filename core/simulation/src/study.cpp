@@ -32,7 +32,8 @@ struct NamedValue {
 constexpr std::array kStudyKinds{
     NamedValue<StudyKind>{StudyKind::Stress, "stress"}, NamedValue<StudyKind>{StudyKind::Vibration, "vibration"},
     NamedValue<StudyKind>{StudyKind::Buckling, "buckling"}, NamedValue<StudyKind>{StudyKind::Heat, "heat"},
-    NamedValue<StudyKind>{StudyKind::HeatStress, "heatStress"}, NamedValue<StudyKind>{StudyKind::Flow, "flow"}};
+    NamedValue<StudyKind>{StudyKind::HeatStress, "heatStress"}, NamedValue<StudyKind>{StudyKind::Flow, "flow"},
+    NamedValue<StudyKind>{StudyKind::Warping, "warping"}};
 constexpr std::array kSupportKinds{
     NamedValue<SupportKind>{SupportKind::Fixed, "fixed"},
     NamedValue<SupportKind>{SupportKind::Frictionless, "frictionless"}, NamedValue<SupportKind>{SupportKind::Pin, "pin"},
@@ -109,7 +110,8 @@ json Write(const Printing& p) {
             {"pattern", NameOf(kPatterns, p.pattern)},
             {"infillAngle", p.infillAngle},
             {"wall", p.wall},
-            {"topAndBottom", p.topAndBottom}};
+            {"topAndBottom", p.topAndBottom},
+            {"heat", {{"sets", p.heat.sets}, {"bed", p.heat.bed}, {"air", p.heat.air}, {"grip", p.heat.grip}}}};
     if (!p.denser.IsEmpty()) {
         const auto& d = p.denser;
         out["denser"] = {{"origin", {d.origin.x, d.origin.y, d.origin.z}},
@@ -134,6 +136,10 @@ Printing ReadPrinting(const json& j) {
     p.infillAngle = Number(j.at("infillAngle"));
     p.wall = Number(j.at("wall"));
     p.topAndBottom = Number(j.at("topAndBottom"));
+    if (j.contains("heat")) {
+        const auto& heat = j.at("heat");
+        p.heat = {Number(heat.at("sets")), Number(heat.at("bed")), Number(heat.at("air")), Number(heat.at("grip"))};
+    }
     if (j.contains("denser")) {
         const auto& saved = j.at("denser");
         auto& d = p.denser;
@@ -408,12 +414,12 @@ bool Accepts(StudyKind study, LoadKind load) {
 
 bool Accepts(StudyKind study, SupportKind support) {
     // A moved support is a load, which has no place where only shapes are looked for.
-    return study != StudyKind::Heat && study != StudyKind::Flow &&
+    return study != StudyKind::Heat && study != StudyKind::Flow && study != StudyKind::Warping &&
            (support != SupportKind::Displacement || study == StudyKind::Stress || study == StudyKind::HeatStress);
 }
 
 bool UsesPrinting(StudyKind kind) {
-    return kind == StudyKind::Stress || kind == StudyKind::Vibration || kind == StudyKind::Buckling;
+    return kind == StudyKind::Stress || kind == StudyKind::Vibration || kind == StudyKind::Buckling || kind == StudyKind::Warping;
 }
 
 const char* TitleOf(StudyKind kind) {
@@ -424,6 +430,7 @@ const char* TitleOf(StudyKind kind) {
     case StudyKind::Heat: return "Heat";
     case StudyKind::HeatStress: return "Heat and stress";
     case StudyKind::Flow: return "Flow";
+    case StudyKind::Warping: return "Warping in 3D printing";
     }
     return "";
 }
@@ -557,6 +564,16 @@ std::string MissingInput(const Study& study) {
         if (auto problem = ProblemWith(study.printing); !problem.empty()) {
             return problem;
         }
+    }
+    if (study.kind == StudyKind::Warping) {
+        const auto& heat = study.printing.heat;
+        if (!study.printing.on) {
+            return "Say how the part is printed, with 3D Printing";
+        }
+        if (m.expansionPerK == 0.0) {
+            return NotKnown(m, "thermal expansion");
+        }
+        return heat.sets > heat.air ? "" : "The plastic must set at a higher temperature than that of the air around the part";
     }
     if (warm && !(m.conductivityWmK > 0.0)) {
         return NotKnown(m, "thermal conductivity");

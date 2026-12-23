@@ -164,6 +164,36 @@ TEST_F(DesktopSimulationTest, APrintedPartHasItsOwnPanelRowAndResult) {
     EXPECT_EQ(Row("3D printed, 20 % infill"), nullptr);
 }
 
+TEST_F(DesktopSimulationTest, AWarpingStudyShowsThePartOnAndOffTheBed) {
+    MakeBar();
+    ClickAndUse(QStringLiteral("editStudyButton"), [&](QDialog& panel) {
+        auto* kind = panel.findChild<QComboBox*>(QStringLiteral("studyKind"));
+        kind->setCurrentIndex(kind->findText(QStringLiteral("Warping in 3D printing")));
+        Accept(panel, {});
+    });
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        choice->setCurrentIndex(choice->findText(QStringLiteral("My own values")));
+        panel.findChild<QLineEdit*>(QStringLiteral("materialName"))->setText(QStringLiteral("ABS"));
+        Accept(panel, {{"youngModulus", 2000.0}, {"poissonRatio", 0.35}, {"density", 1040.0}, {"yieldStrength", 40.0}, {"expansion", 90.0}});
+    });
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) {
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("plasticSets"))->value(), 105.0, 1.0e-9);
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("layerValues"))->currentText(), "ABS");
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("bedGrip"))->isHidden());
+        Accept(panel, {{"printAir", 60.0}});
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    if (!spark3d::simulation::SolverIsInstalled()) {
+        GTEST_SKIP() << "CalculiX is not installed";
+    }
+    ClickAndAccept(QStringLiteral("meshSettingsButton"), {{"automaticSize", 0}, {"elementSize", 5.0}});
+    Click(QStringLiteral("solveButton"));
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_EQ(Choice("resultChoice").currentText(), "Displacement");
+    EXPECT_EQ(Choice("resultStepChoice").count(), 2);
+}
+
 TEST_F(DesktopSimulationTest, APrintedPartGetsABetterDirectionMoreInfillAndAFileForTheSlicer) {
     MakeBar();
     Click(QStringLiteral("printDirectionButton"));

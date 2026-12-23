@@ -49,6 +49,7 @@ enum class StudyKind {
     Heat,       // Steady temperatures
     HeatStress, // Steady temperatures, and the stress that they and the loads cause
     Flow,       // Steady flow of a liquid or gas around the body or through it
+    Warping,    // How a 3D printed part bends when its layers cool, and the stress that stays in it
 };
 
 enum class SupportKind {

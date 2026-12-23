@@ -62,7 +62,8 @@ bool IsFrom(const simulation::Material& used, const materials::Material& known) 
 
 constexpr double kLargest = 1.0e9;
 constexpr std::array kStudyKinds{StudyKind::Stress, StudyKind::Vibration,  StudyKind::Buckling,
-                                 StudyKind::Heat,   StudyKind::HeatStress, StudyKind::Flow};
+                                 StudyKind::Heat,   StudyKind::HeatStress, StudyKind::Flow,
+                                 StudyKind::Warping};
 constexpr std::array kInfillPatterns{InfillPattern::Grid,  InfillPattern::Lines,  InfillPattern::Triangles,
                                      InfillPattern::Cubic, InfillPattern::Gyroid, InfillPattern::Honeycomb};
 constexpr std::array<Vec3, 6> kAxes{Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, -1, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}};
@@ -122,6 +123,15 @@ void Put(std::vector<Item>& items, const Item& item) {
         *old = item;
     } else {
         items.push_back(item);
+    }
+}
+
+/// The temperatures for the plastic of the study, where they are known.
+void UseCommonHeat(simulation::Study& study) {
+    if (const auto* heat = simulation::HeatFor(study.material.name)) {
+        const double grip = study.printing.heat.grip;
+        study.printing.heat = *heat;
+        study.printing.heat.grip = grip;
     }
 }
 
@@ -213,6 +223,7 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
         case StudyKind::Heat: note->setText(tr("How warm each place gets when temperatures no longer change.")); break;
         case StudyKind::HeatStress: note->setText(tr("The temperatures, and the stress that they and the loads cause.")); break;
         case StudyKind::Flow: note->setText(tr("How a gas or a liquid flows around the body, or through its holes.")); break;
+        case StudyKind::Warping: note->setText(tr("How a 3D printed part bends when its layers cool.")); break;
         }
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
@@ -238,6 +249,10 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
         study.bodyId = body2;
         study.kind = kStudyKinds.at(static_cast<std::size_t>(kind->currentIndex()));
         study.modes = modes->value();
+        if (study.kind == StudyKind::Warping && !study.printing.on) {
+            study.printing.on = true;
+            UseCommonHeat(study);
+        }
         if (const auto text = name->text().trimmed(); !text.isEmpty()) {
             study.name = text.toStdString();
         }
@@ -263,9 +278,11 @@ void Simulation::OnNewStudy() {
                                     .arg(Text(study.name), Text(study.material.name));
         const QString flowMessage = tr("Started %1 with %2. Add a wind, or a speed, volume or pressure at each hole, then press Simulate.")
                                         .arg(Text(study.name), Text(study.fluid.name));
-        const bool flows = study.kind == StudyKind::Flow;
+        const QString warpMessage = tr("Started %1. Choose the plastic with Study Material and the temperatures with 3D Printing, then press Simulate.")
+                                        .arg(Text(study.name));
+        const auto kind = study.kind;
         const int next = study.id + 1;
-        Store(std::move(study), next, flows ? flowMessage : message);
+        Store(std::move(study), next, kind == StudyKind::Flow ? flowMessage : kind == StudyKind::Warping ? warpMessage : message);
     }
 }
 
@@ -401,6 +418,7 @@ void Simulation::OnMaterial() {
         EndPanel();
         return;
     }
+    const std::string nameBefore = m.name;
     const auto open = own() ? OpenValues{true, true, true, true, true, true} : MissingValues(picked());
     if (own()) {
         const QString typed = name->text().trimmed();
@@ -415,6 +433,9 @@ void Simulation::OnMaterial() {
     take(open.yield, m.yieldMPa, yield->value());
     take(open.conductivity, m.conductivityWmK, conductivity->value());
     take(open.expansion, m.expansionPerK, expansion->value() * 1.0e-6);
+    if (m.name != nameBefore) {
+        UseCommonHeat(*study);
+    }
     const QString message = tr("The study uses %1.").arg(Text(m.name));
     EndPanel();
     Store(std::move(*study), 0, message);
@@ -426,13 +447,16 @@ void Simulation::OnPrinting() {
         return;
     }
     if (!simulation::UsesPrinting(study->kind)) {
-        workspace_.Refuse(tr("Only studies of stress, vibration and buckling use this. Studies with heat take a printed part as solid."));
+        workspace_.Refuse(tr("Only studies of stress, vibration, buckling and warping use this. Studies with heat take a printed part as solid."));
         return;
     }
     const auto& presets = simulation::LayerPresets();
     const auto* measured = simulation::PresetFor(study->material.name);
     auto& p = study->printing;
-    const bool first = !p.on && p == simulation::Printing{};
+    simulation::Printing fresh; // As in a study in which nobody has chosen these values yet
+    fresh.on = p.on;
+    fresh.heat = p.heat;
+    const bool first = p == fresh;
     if (first && measured) {
         p.layerStiffness = measured->stiffness;
         p.layerStrength = measured->strength;
@@ -483,6 +507,15 @@ void Simulation::OnPrinting() {
     auto* wall = panel.AddLength(QStringLiteral("printWall"), tr("Wall thickness:"), p.wall, 0.0, 1000.0);
     auto* flat = panel.AddLength(QStringLiteral("printTop"), tr("Top and bottom:"), p.topAndBottom, 0.0, 1000.0);
     auto* denser = panel.AddCheck(QStringLiteral("keepDenser"), tr("Keep the denser infill where the load is high"), true);
+    const bool warps = study->kind == StudyKind::Warping;
+    const auto celsius = [&panel](const char* name, const QString& label, double value) {
+        return panel.AddNumber(QString::fromLatin1(name), label, tr(" °C"), value, -50.0, 500.0, 1);
+    };
+    auto* sets = celsius("plasticSets", tr("Plastic sets at:"), p.heat.sets);
+    auto* bed = celsius("printBed", tr("Print bed:"), p.heat.bed);
+    auto* air = celsius("printAir", tr("Air around the part:"), p.heat.air);
+    auto* grip = panel.AddNumber(QStringLiteral("bedGrip"), tr("Bed lets go at:"), tr(" MPa"), p.heat.grip, 0.0, 1000.0, 3);
+    grip->setSpecialValueText(tr("Never"));
     panel.AddNote(QStringLiteral("printNote"))
         ->setText(tr("An estimate. The printer, the temperature and the brand of the plastic change the real strength."));
 
@@ -500,6 +533,9 @@ void Simulation::OnPrinting() {
             panel.SetShown(input, filled);
         }
         panel.SetShown(denser, filled && !p.denser.IsEmpty());
+        for (QWidget* input : std::initializer_list<QWidget*>{sets, bed, air, grip}) {
+            panel.SetShown(input, active && warps);
+        }
         for (auto* input : {stiffness, strength, shear}) {
             input->setEnabled(own());
         }
@@ -548,6 +584,10 @@ void Simulation::OnPrinting() {
         now.infillAngle = angle->value();
         now.wall = wall->value();
         now.topAndBottom = flat->value();
+        now.heat.sets = sets->value();
+        now.heat.bed = bed->value();
+        now.heat.air = air->value();
+        now.heat.grip = grip->value();
         const auto smallest = std::ranges::min_element(now.denser.densities);
         if (!denser->isChecked() || now.pattern != p.pattern || (smallest != now.denser.densities.end() && *smallest <= now.infill)) {
             now.denser = {}; // It was made for another infill.

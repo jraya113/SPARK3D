@@ -6,6 +6,7 @@
 #include "spark3d/simulation/deck.hpp"
 #include "spark3d/solvers/solver_runner.hpp"
 #include "integrate.hpp"
+#include "print_warping.hpp"
 #include "recovery.hpp"
 #include "vec.hpp"
 #include "work_folder.hpp"
@@ -170,6 +171,19 @@ void AddWarnings(StudyResult& result) {
     }
 }
 
+void AddWarpingWarnings(StudyResult& result) {
+    if (result.warp->loose > 0.0) {
+        result.warnings.push_back("The part comes off the print bed in places while it is printed. A brim, a warmer bed or warmer air around the part helps");
+    }
+    double most = 0.0;
+    for (const auto& step : result.steps) {
+        most = std::max(most, RangeOf(step.layerUse).high.value);
+    }
+    if (result.study.material.yieldMPa > 0.0 && most > 1.0) {
+        result.warnings.push_back("The layers may split while the part cools. Warmer air around the part helps");
+    }
+}
+
 } // namespace
 
 bool SolverIsInstalled() {
@@ -245,6 +259,17 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     }
     if (cancelled()) {
         return Out::Failure({});
+    }
+    if (request.study.kind == StudyKind::Warping) {
+        stage(RunStage::Solving);
+        auto warped = RunWarping(request, std::move(mesh.value));
+        if (!warped) {
+            return warped;
+        }
+        warped.value.study = given.study;
+        AddWarpingWarnings(warped.value);
+        warped.value.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        return warped;
     }
     auto deck = BuildDeck(request.study, mesh.value, lookup);
     if (!deck) {

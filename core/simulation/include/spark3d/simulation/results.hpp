@@ -71,6 +71,13 @@ struct SpotTemperature {
     double celsius = 0.0; // The highest in the spot
 };
 
+/// What happens to a part on the print bed.
+struct WarpResult {
+    double lift = 0.0;          // mm, by how much the side that was on the bed is not flat
+    double strongestPull = 0.0; // MPa, with which the part pulls on the bed. At most the grip of the bed
+    double loose = 0.0;         // The share of that side that comes off the bed during the print
+};
+
 struct StudyResult {
     Study study; // As it was when it was solved
     meshing::VolumeMesh mesh;
@@ -84,6 +91,8 @@ struct StudyResult {
     std::vector<std::string> warnings;
     /// Flow studies only. They have one step without values, and `mesh` is empty.
     std::optional<FlowResult> flow;
+    /// Warping studies only. Their first step is the finished part, and the second one still has it on the bed.
+    std::optional<WarpResult> warp;
 };
 
 /// What the results of this step can show, the most useful one first.

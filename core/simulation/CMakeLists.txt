@@ -37,6 +37,8 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/integrate.hpp
         src/optimize_print.cpp
         src/print_mesh.cpp
+        src/print_warping.cpp
+        src/print_warping.hpp
         src/recovery.cpp
         src/recovery.hpp
         src/report.cpp

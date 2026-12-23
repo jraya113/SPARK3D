@@ -264,4 +264,37 @@ TEST(PrintingTest, FindsTheMeasuredValuesOfAPlastic) {
     }
 }
 
+TEST(PrintHeatTest, KnowsCommonPlastics) {
+    ASSERT_NE(HeatFor("3D Printed ABS"), nullptr);
+    EXPECT_DOUBLE_EQ(HeatFor("3D Printed ABS")->sets, 105.0);
+    ASSERT_NE(HeatFor("PLA+, tough"), nullptr);
+    EXPECT_DOUBLE_EQ(HeatFor("pla")->sets, 60.0);
+    EXPECT_EQ(HeatFor("Steel, Mild"), nullptr);
+    EXPECT_EQ(HeatFor(""), nullptr);
+}
+
+TEST(PrintHeatTest, AWarpingStudyNeedsAPrintedPlasticAndKeepsItsTemperatures) {
+    StudyBook book;
+    Study s;
+    s.id = 1;
+    s.kind = StudyKind::Warping;
+    s.bodyId = "Body1";
+    s.material.youngMPa = 2000.0;
+    EXPECT_NE(MissingInput(s).find("3D Printing"), std::string::npos);
+    s.printing.on = true;
+    EXPECT_NE(MissingInput(s).find("expansion"), std::string::npos);
+    s.material.expansionPerK = 7.0e-5;
+    EXPECT_EQ(MissingInput(s), "");
+    s.printing.heat = {100.0, 90.0, 40.0, 1.5};
+    book.studies = {s};
+    book.active = 1;
+    book.nextId = 2;
+    const auto read = Parse(Serialize(book));
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value, book);
+    s.printing.heat.air = 100.0;
+    EXPECT_NE(MissingInput(s).find("higher temperature"), std::string::npos);
+    EXPECT_FALSE(Accepts(StudyKind::Warping, SupportKind::Fixed));
+}
+
 } // namespace

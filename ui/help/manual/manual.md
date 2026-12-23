@@ -1841,6 +1841,7 @@ Starts a study of one body. Choose what to find out:
 - **Heat**: The temperatures after they have settled.
 - **Heat and stress**: The temperatures, and the stress that they cause together with the loads.
 - **Flow**: The speed and pressure of a gas or a liquid that flows steadily around the body or through it. This needs OpenFOAM, see below.
+- **Warping in 3D printing**: How a printed part bends when its layers cool, and the stress that stays in it. Loads and supports are not needed. See [3D Printing](#studyPrintingButton).
 
 SPARK3D comes with the program for all studies but the ones of flows. For those, install the free program OpenFOAM once:
 
@@ -1889,6 +1890,16 @@ A printed part is weaker between its layers than along them, and most of its ins
 The stress is the one in the plastic itself, in the most loaded wall of the infill. **Load between layers** in the list of results shows how close the layers are to coming apart: at 100 %, they do. The safety factor takes the worse of the two.
 
 The results are estimates. The printer, the temperature, the speed and the brand of the filament change the real strength. The infill counts as an even material, which is within about 20 % of its real stiffness, and within about 35 % of the stress in it. Thin infill walls can also fold before they break, mostly below 15 % infill, and the study does not check that. Studies with heat take the part as solid plastic.
+
+**Warping.** Hot plastic shrinks as it cools. Each new layer pulls on the ones below, so the corners of a part lift. To see by how much, start a study of the kind **Warping in 3D printing**, choose the plastic, and set the temperatures in **3D Printing**:
+
+- **Plastic sets at**: Below this temperature, the plastic is stiff and pulls. For most plastics, it is the glass transition in the data sheet. SPARK3D fills in common values for PLA, PETG, ABS, ASA, HIPS, nylon and polycarbonate.
+- **Print bed** and **Air around the part**: In a closed printer, the air gets warm, which is the best help against warping.
+- **Bed lets go at**: How hard the part has to pull before it comes off the bed. **Never** holds it to the end. PLA on glass held about 0.4 MPa with a bed of 60 °C and more than 3 MPa at 70 °C in a test where strands were pushed off sideways.
+
+**Simulate** prints the part slice by slice in the calculation and then takes it off the bed. The message says how far the bottom is from flat. The list of shapes beside the results switches between the part **Off the print bed** and **Still on the print bed**, where the load between the layers is highest. If the part comes off the bed while it is printed, a message says so.
+
+These are rough estimates. For 18 plates of ABS that were measured in a study, 12 came out between half and twice the real warping, and thin plates of 1.5 mm came out too high. So compare shapes, directions and temperatures with it, and do not rely on the exact number. The pull at the edge of the bed also rises with smaller elements.
 
 #### Best Direction {#printDirectionButton icon=print-direction}
 
@@ -2042,7 +2053,7 @@ If something is missing, such as a support that stops the body from sliding away
 
 Switches between the results and the model with its loads.
 
-The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
+The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration or which moment of a print is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
 
 For a flow, the lists choose the speed or the pressure, and where it is shown: as **Flow lines** that follow the fluid, on the **Walls**, or on a **Cut** through the fluid. The slider moves the cut.
 

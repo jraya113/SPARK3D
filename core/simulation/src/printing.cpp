@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace spark3d::simulation {
 
@@ -113,7 +114,7 @@ std::vector<Vec3> WallsOf(InfillPattern pattern, double angle) {
 bool operator==(const Printing& a, const Printing& b) {
     return a.on == b.on && a.up.x == b.up.x && a.up.y == b.up.y && a.up.z == b.up.z && a.layerStiffness == b.layerStiffness &&
            a.layerStrength == b.layerStrength && a.layerShear == b.layerShear && a.infill == b.infill && a.pattern == b.pattern &&
-           a.infillAngle == b.infillAngle && a.wall == b.wall && a.topAndBottom == b.topAndBottom && a.denser == b.denser;
+           a.infillAngle == b.infillAngle && a.wall == b.wall && a.topAndBottom == b.topAndBottom && a.denser == b.denser && a.heat == b.heat;
 }
 
 std::array<Vec3, 3> PrintAxes(const Vec3& direction) {
@@ -158,6 +159,44 @@ const LayerPreset* PresetFor(std::string_view materialName) {
         return &presets[3];
     }
     return nullptr;
+}
+
+const PrintHeat* HeatFor(std::string_view materialName) {
+    // The plastics are stiff below their glass transition. Nylon and polypropylene set when they
+    // form crystals, far above it.
+    static constexpr std::array<std::pair<std::string_view, PrintHeat>, 10> kPresets{{
+        {"PLA", {60.0, 60.0, 25.0, 0.0}},
+        {"PETG", {80.0, 80.0, 30.0, 0.0}},
+        {"ABS", {105.0, 100.0, 45.0, 0.0}},
+        {"ASA", {100.0, 100.0, 45.0, 0.0}},
+        {"POLYCARBONATE", {147.0, 110.0, 50.0, 0.0}},
+        {"PC", {147.0, 110.0, 50.0, 0.0}},
+        {"NYLON", {170.0, 80.0, 40.0, 0.0}},
+        {"PA", {170.0, 80.0, 40.0, 0.0}},
+        {"HIPS", {100.0, 100.0, 45.0, 0.0}},
+        {"PMMA", {105.0, 100.0, 45.0, 0.0}},
+    }};
+    // The first word of the name that is a plastic, such as in "PLA, tough" or "3D Printed PETG"
+    std::string word;
+    const auto known = [&word]() -> const PrintHeat* {
+        for (const auto& [name, heat] : kPresets) {
+            if (word == name) {
+                return &heat;
+            }
+        }
+        return nullptr;
+    };
+    for (const char c : materialName) {
+        if (std::isalnum(static_cast<unsigned char>(c))) {
+            word += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        } else {
+            if (const auto* heat = known()) {
+                return heat;
+            }
+            word.clear();
+        }
+    }
+    return known();
 }
 
 const char* TitleOf(InfillPattern pattern) {

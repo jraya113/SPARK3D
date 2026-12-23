@@ -408,6 +408,87 @@ TEST_F(SolveTest, ReinforcingMakesAPartStrongerWithLittlePlastic) {
     EXPECT_FALSE(ReinforceInfill(Request(bar, s), options));
 }
 
+/// An ABS bar that sets at 95 degrees and is printed in air of 75 degrees.
+Study WarpingBar(const Shape& bar) {
+    Study s = PrintedBar(bar, 0.0, {0, 0, -1});
+    s.kind = StudyKind::Warping;
+    s.supports.clear();
+    s.loads.clear();
+    s.material.youngMPa = 1500.0;
+    s.material.poisson = 0.35;
+    s.material.expansionPerK = 60.0e-6;
+    s.printing.infill = 1.0;
+    s.printing.layerStiffness = 1.0;
+    s.printing.heat = {95.0, 75.0, 75.0, 0.0};
+    s.freeTemperature = 20.0;
+    s.elementSize = 2.5;
+    return s;
+}
+
+TEST_F(SolveTest, APrintedBarShrinksAndBendsAsCalculatedByHand) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 5.0, 3.0).value;
+    Study s = WarpingBar(bar);
+    // A bed that only keeps the bar flat. Every slice then shares its pull with those below, and
+    // what is left bends the bar when it comes off.
+    s.printing.heat.bedStiffness = 1.0e-4;
+    SOLVE(sliding, bar, s);
+    ASSERT_TRUE(sliding.value.warp);
+    ASSERT_EQ(sliding.value.steps.size(), 2U);
+    constexpr int kSlices = 6;
+    std::array<double, kSlices> stretch{};
+    for (int i = 0; i < kSlices; ++i) {
+        for (int k = 0; k <= i; ++k) {
+            stretch[static_cast<std::size_t>(k)] += (k == i ? 1.0 : 0.0) - 1.0 / (i + 1);
+        }
+    }
+    double moment = 0.0; // For a height and a shrinkage of 1
+    for (int i = 0; i < kSlices; ++i) {
+        moment += stretch[static_cast<std::size_t>(i)] * ((i + 0.5) / kSlices - 0.5) / kSlices;
+    }
+    const double lift = 12.0 * moment * 60.0e-6 * 20.0 / 3.0 * 100.0 * 100.0 / 8.0;
+    EXPECT_NEAR(sliding.value.warp->lift, lift, 0.05 * lift);
+    EXPECT_DOUBLE_EQ(sliding.value.warp->loose, 0.0);
+    // It cools by 75 degrees altogether.
+    const auto x = RangeOf(ValuesOf(sliding.value, 0, Quantity::DisplacementX));
+    const double shorter = 60.0e-6 * 75.0 * 100.0;
+    EXPECT_NEAR(x.high.value - x.low.value, shorter, 0.12 * shorter); // The bent ends lean over too
+    EXPECT_NEAR(sliding.value.massKg, 1.5e-6 * s.material.densityKgM3, 1.0e-9 * s.material.densityKgM3);
+
+    // A rigid bed takes the whole pull, so hardly anything is left to bend the bar.
+    s.printing.heat.bedStiffness = 0.0;
+    SOLVE(rigid, bar, s);
+    EXPECT_LT(rigid.value.warp->lift, 0.1 * lift);
+    const auto stress = RangeOf(ValuesOf(rigid.value, 1, Quantity::MaxPrincipal));
+    EXPECT_GT(stress.high.value, 1500.0 * 60.0e-6 * 20.0);
+}
+
+TEST_F(SolveTest, WarpingIsCloseToMeasuredPlatesAndLessInWarmAir) {
+    // Armillotta, Bellotti and Cavallaro measured 0.67 mm for this plate of ABS. About 0.28 mm of
+    // that is the roughness of its surface.
+    const Shape plate = KernelAdapter::MakeBox(100.0, 20.0, 3.5).value;
+    Study s = WarpingBar(plate);
+    s.elementSize = 4.0;
+    SOLVE(warped, plate, s);
+    EXPECT_NEAR(warped.value.warp->lift, 0.39, 0.15);
+    // The same when it stands another way in the model
+    const Shape turned = KernelAdapter::MakeBox(3.5, 100.0, 20.0).value;
+    Study other = s;
+    other.printing.up = {-1.0, 0.0, 0.0};
+    SOLVE(sideways, turned, other);
+    EXPECT_NEAR(sideways.value.warp->lift, warped.value.warp->lift, 0.05 * warped.value.warp->lift);
+
+    s.printing.heat.air = s.printing.heat.bed = 85.0;
+    SOLVE(warm, plate, s);
+    EXPECT_NEAR(warm.value.warp->lift, 0.5 * warped.value.warp->lift, 0.02);
+
+    s.printing.heat = {95.0, 75.0, 75.0, 0.5};
+    SOLVE(loose, plate, s);
+    EXPECT_GT(loose.value.warp->loose, 0.05);
+    EXPECT_LE(loose.value.warp->strongestPull, 0.5);
+    EXPECT_FALSE(loose.value.warnings.empty());
+    EXPECT_NE(WriteReport(loose.value, {}).find("comes off the bed"), std::string::npos);
+}
+
 TEST_F(SolveTest, TheStrongestDirectionHasTheLayersAlongThePull) {
     const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 20.0).value;
     Study s = PrintedBar(bar, 1000.0, {1, 0, 0});

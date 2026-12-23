@@ -687,6 +687,7 @@ private:
         case StudyKind::Buckling: out_ << "*BUCKLE\n" << study_.modes << ", 1.0e-3\n"; break;
         case StudyKind::Heat: out_ << "*HEAT TRANSFER, STEADY STATE\n"; break;
         case StudyKind::HeatStress: out_ << "*UNCOUPLED TEMPERATURE-DISPLACEMENT, STEADY STATE\n"; break;
+        case StudyKind::Warping:
         case StudyKind::Flow: break; // OpenFOAM solves it.
         }
         if (study_.kind == StudyKind::Stress || study_.kind == StudyKind::HeatStress) {
@@ -736,6 +737,7 @@ private:
         case StudyKind::Buckling: out_ << "*NODE FILE\nU\n"; break;
         case StudyKind::Heat: out_ << "*NODE FILE\nNT\n*EL FILE\nHFL\n"; break;
         case StudyKind::HeatStress: out_ << "*NODE FILE\nU, NT, RF\n*EL FILE\nS, HFL\n"; break;
+        case StudyKind::Warping:
         case StudyKind::Flow: break;
         }
         out_ << "*END STEP\n";

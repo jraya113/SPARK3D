@@ -164,7 +164,7 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     auto* resultColumn = new QWidget(parent);
     auto* resultLayout = column(resultColumn);
     quantity_ = choice(resultColumn, "resultChoice", tr("What the colors show"));
-    step_ = choice(resultColumn, "resultStepChoice", tr("Which shape is shown, with its frequency or load factor"));
+    step_ = choice(resultColumn, "resultStepChoice", tr("Which shape or which moment of a print is shown"));
     scale_ = choice(resultColumn, "resultScaleChoice", tr("How much the movement is enlarged"));
     scale_->addItems({tr("Enlarged movement"), tr("Enlarged 3 times more"), tr("Actual movement"), tr("No movement")});
     flowView_ = choice(resultColumn, "flowViewChoice", tr("Where the flow is shown"));
@@ -286,7 +286,7 @@ void Simulation::UpdateRibbon() {
     materialButton_->setEnabled(kind != StudyKind::Flow);
     printingButton_->setEnabled(simulation::UsesPrinting(kind));
     for (auto* button : printTools_) {
-        button->setEnabled(simulation::UsesPrinting(kind));
+        button->setEnabled(simulation::UsesPrinting(kind) && kind != StudyKind::Warping);
     }
     localSize_->setEnabled(kind != StudyKind::Flow);
     fluidButton_->setEnabled(!study || kind == StudyKind::Flow);
@@ -309,6 +309,9 @@ void Simulation::UpdateRibbon() {
             const QString value = Text(simulation::NumberText(result.steps[i].value));
             step_->addItem(result.study.kind == StudyKind::Vibration ? tr("Shape %1: %2 Hz").arg(i + 1).arg(value)
                                                                      : tr("Shape %1: factor %2").arg(i + 1).arg(value));
+        }
+        if (result.warp) {
+            step_->addItems({tr("Off the print bed"), tr("Still on the print bed")});
         }
         step_->setCurrentIndex(std::min(stepBefore, step_->count() - 1));
     }
@@ -687,7 +690,12 @@ void Simulation::OnSolve() {
     std::atomic<int> done = 0; // Rounds of a flow study
     request.cancel = &cancelled;
     request.onStage = [&stage](simulation::RunStage s) { stage = static_cast<int>(s); };
-    request.onIteration = [&done](int now, int) { done = now; };
+    std::atomic<int> most = 0;
+    request.onIteration = [&done, &most](int now, int all) {
+        most = all;
+        done = now;
+    };
+    const bool warps = study->kind == StudyKind::Warping;
     const bool flows = study->kind == StudyKind::Flow;
     const QStringList stages{flows ? tr("Dividing the fluid into cells…") : tr("Dividing the body into elements…"),
                              flows ? tr("OpenFOAM is calculating…") : tr("CalculiX is calculating…"), tr("Reading the results…")};
@@ -704,7 +712,8 @@ void Simulation::OnSolve() {
         [&]() {
             QString text = stages.at(stage);
             if (stage == static_cast<int>(simulation::RunStage::Solving) && done > 0) {
-                text += QLatin1Char('\n') + tr("Round %1. It stops when the flow no longer changes.").arg(done.load());
+                text += QLatin1Char('\n') + (warps ? tr("Slice %1 of %2").arg(done.load()).arg(most.load())
+                                                   : tr("Round %1. It stops when the flow no longer changes.").arg(done.load()));
             }
             return text;
         });
@@ -721,8 +730,13 @@ void Simulation::OnSolve() {
     workspace_.ClearError();
     Changed();
     const auto& solved = results_[study->id].result;
+    const QString lift = solved.warp ? tr("After the print, the bottom of the part is %1 mm from flat.").arg(QLocale().toString(solved.warp->lift, 'f', 2)) : QString();
     if (!solved.warnings.empty()) {
-        workspace_.Refuse(tr("%1.").arg(Text(solved.warnings.front())));
+        workspace_.Refuse(tr("%1.").arg(Text(solved.warnings.front())) + (lift.isEmpty() ? QString() : QLatin1Char(' ') + lift));
+        return;
+    }
+    if (solved.warp) {
+        emit workspace_.StatusMessage(lift);
         return;
     }
     emit workspace_.StatusMessage((flows ? tr("Solved %1 with %2 cells in %3 s.") : tr("Solved %1 with %2 elements in %3 s."))

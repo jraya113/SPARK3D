@@ -22,6 +22,20 @@ enum class InfillPattern {
     Honeycomb, // Six-sided tubes
 };
 
+/// The temperatures while a part is printed, in Celsius. Only warping studies use them.
+struct PrintHeat {
+    double sets = 60.0; // Below this, the plastic is stiff and pulls when it shrinks
+    double bed = 60.0;
+    double air = 25.0;  // Around the part
+    double grip = 0.0;  // MPa, at which the bed lets go of the part. 0 never does
+    // MPa for each mm that the part slides along the bed, because its first layers give way. 0 is
+    // rigid. This value fits 18 plates of ABS that Armillotta, Bellotti and Cavallaro measured
+    // (Robotics and Computer-Integrated Manufacturing 50, 2018), 12 of them within a factor of 2.
+    double bedStiffness = 3.0;
+
+    friend bool operator==(const PrintHeat&, const PrintHeat&) = default;
+};
+
 /// How a body is 3D printed from melted plastic. The values of the material hold along the layers.
 struct Printing {
     bool on = false;
@@ -36,6 +50,7 @@ struct Printing {
     double wall = 0.8;          // mm, of solid plastic at the sides
     double topAndBottom = 0.8;  // mm, of solid plastic above and below
     InfillPlan denser;          // Regions with more infill than `infill`
+    PrintHeat heat;
 
     [[nodiscard]] bool IsSolid() const noexcept { return infill >= 1.0; }
     friend bool operator==(const Printing& a, const Printing& b);
@@ -56,6 +71,9 @@ struct LayerPreset {
 [[nodiscard]] const std::vector<LayerPreset>& LayerPresets();
 /// The preset for a material with this name, or nothing when there are no measured values.
 [[nodiscard]] const LayerPreset* PresetFor(std::string_view materialName);
+
+/// Common temperatures for a material with this name, or nothing when it is no known plastic.
+[[nodiscard]] const PrintHeat* HeatFor(std::string_view materialName);
 
 [[nodiscard]] const char* TitleOf(InfillPattern pattern);
 /// What it does in a few words, such as "Upward (0, 0, 1), 20 % grid infill, 0.8 mm walls".

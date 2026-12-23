@@ -203,7 +203,10 @@ std::vector<Quantity> QuantitiesOf(const StudyResult& result, std::size_t step) 
         }
         out.insert(out.end(), {Quantity::MaxPrincipal, Quantity::MinPrincipal});
     }
-    if (!s.displacement.empty()) {
+    if (result.warp) {
+        out.insert(out.begin(), Quantity::Displacement);
+        out.insert(out.end(), {Quantity::DisplacementX, Quantity::DisplacementY, Quantity::DisplacementZ});
+    } else if (!s.displacement.empty()) {
         out.push_back(Quantity::Displacement);
         if (!s.stress.empty()) {
             out.insert(out.end(), {Quantity::DisplacementX, Quantity::DisplacementY, Quantity::DisplacementZ});
