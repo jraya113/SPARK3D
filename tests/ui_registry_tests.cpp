@@ -1,4 +1,5 @@
 #include "spark3d/ui/shell/command_registry.hpp"
+#include "spark3d/ui/shell/stalled_thread.hpp"
 #include "spark3d/ui/shell/startup_options.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -131,6 +133,59 @@ TEST(StartupOptionsTest, TakesTheFileThatTheProgramWasStartedWith) {
     EXPECT_EQ(FileToOpen({"SPARK3D", "--self-test", file, "second.step"}), file);
     EXPECT_EQ(FileToOpen({"SPARK3D", QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded)}), file);
     EXPECT_EQ(FileToOpen({"SPARK3D", "part.step"}), QDir::current().absoluteFilePath(QStringLiteral("part.step")));
+}
+
+TEST(StalledThreadTest, OnlyAThreadThatNeitherAnswersNorWorksIsStalled) {
+    using spark3d::ui::shell::StalledThread;
+    using std::chrono::milliseconds;
+
+    // Waits for something: no answer and no processor time.
+    StalledThread waiting;
+    EXPECT_FALSE(waiting.Look(false, milliseconds(700))); // Nothing to compare with yet
+    EXPECT_FALSE(waiting.Look(false, milliseconds(700)));
+    EXPECT_TRUE(waiting.Look(false, milliseconds(700)));
+    // Reported again after as many looks, not at every look.
+    EXPECT_FALSE(waiting.Look(false, milliseconds(700)));
+    EXPECT_TRUE(waiting.Look(false, milliseconds(700)));
+
+    // Works for a long time, such as on the first picture of a large model: no answer either.
+    StalledThread working;
+    for (int look = 1; look <= 20; ++look) {
+        EXPECT_FALSE(working.Look(false, milliseconds(700 + 400 * look)));
+    }
+
+    // Idle: its event loop answers and it uses next to no processor time.
+    StalledThread idle;
+    for (int look = 1; look <= 20; ++look) {
+        EXPECT_FALSE(idle.Look(true, milliseconds(700)));
+    }
+}
+
+TEST(StalledThreadTest, WorkOrAnAnswerInBetweenStartsTheCountAgain) {
+    using spark3d::ui::shell::StalledThread;
+    using std::chrono::microseconds;
+    using std::chrono::milliseconds;
+
+    StalledThread thread(3);
+    EXPECT_FALSE(thread.Look(false, milliseconds(100)));
+    EXPECT_FALSE(thread.Look(false, milliseconds(100)));
+    EXPECT_FALSE(thread.Look(false, milliseconds(100)));
+    EXPECT_FALSE(thread.Look(false, milliseconds(150))); // Worked
+    EXPECT_FALSE(thread.Look(false, milliseconds(150)));
+    EXPECT_FALSE(thread.Look(true, milliseconds(150))); // Answered
+    EXPECT_FALSE(thread.Look(false, milliseconds(150)));
+    // The little time that waiting itself costs isn't work.
+    EXPECT_FALSE(thread.Look(false, milliseconds(150) + microseconds(300)));
+    EXPECT_TRUE(thread.Look(false, milliseconds(150) + microseconds(600)));
+
+    // After a time without looks, the old processor time says nothing.
+    EXPECT_FALSE(thread.Look(false, milliseconds(200)));
+    EXPECT_FALSE(thread.Look(false, milliseconds(200)));
+    thread.Reset();
+    EXPECT_FALSE(thread.Look(false, milliseconds(200)));
+    EXPECT_FALSE(thread.Look(false, milliseconds(200)));
+    EXPECT_FALSE(thread.Look(false, milliseconds(200)));
+    EXPECT_TRUE(thread.Look(false, milliseconds(200)));
 }
 
 } // namespace

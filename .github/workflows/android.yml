@@ -230,6 +230,10 @@ jobs:
           echo "Process before and after a theme change: $before, $after"
           adb logcat -d > shots/logcat.txt
           grep -E 'FATAL|DEBUG  *:|F libc|qrc:/| default :' shots/logcat.txt | cut -c1-300 | tail -n 80 || true
+          # Qt 6.12 can miss the surface that Android makes for a window. The app then asks again.
+          if grep -q 'asked for it again' shots/logcat.txt; then
+            echo "::notice::Qt missed the surface of the window at this start, and the app asked for it again"
+          fi
           problem=""
           if [ -z "$before" ] || [ "$before" != "$after" ]; then
             problem="The app stopped or started again by itself"
@@ -242,8 +246,8 @@ jobs:
           # What the app was doing. A lone waiting qtMainLoopThread means that main() never ran.
           echo "::group::Window in front, and times that Android made the activity again"
           adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
-          adb logcat -b events -d | grep -E 'relaunch|wm_on_(create|destroy)_called|am_(crash|anr|kill|proc_died)' |
-            grep spark3d | cut -c1-300 || true
+          adb logcat -b events -d | grep -E 'relaunch|wm_on_[a-z_]*_called|am_(crash|anr|kill|proc_died)' |
+            grep -E 'spark3d|QtActivity' | cut -c1-300 || true
           echo "::endgroup::"
           if [ -n "$after" ]; then
             echo "::group::Threads"
