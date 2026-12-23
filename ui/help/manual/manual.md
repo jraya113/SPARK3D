@@ -2319,6 +2319,8 @@ Puts a view of the model on the sheet, seen from the side you choose.
 
 On an empty sheet, it also adds the top, side and isometric views. Clear that box for a single view. **Automatic** takes the largest usual scale that fits. You can also type a scale, such as `1:4`.
 
+With two or more bodies, **Parts** can draw them apart, as [Exploded View](#explodeButton) shows them. In a [presentation](#savePresentationButton), it offers the views of the presentation. Views made from this one show the parts the same way, and all of them follow when you move a part or change the spacing. Thin lines lead from where a part belongs to where it is drawn. Annotations of the model are not shown in such a view. To change a view that is on the sheet already, double-click it.
+
 #### Projected View {#projectedViewButton icon=projected-view}
 
 Makes a view of another side of the model, in line with an existing view.

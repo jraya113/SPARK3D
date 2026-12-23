@@ -76,7 +76,7 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
         }
     }
     // The strongest lines come last, so that they cover the others.
-    for (const auto line : {LineClass::Hidden, LineClass::Tangent, LineClass::Visible}) {
+    for (const auto line : {LineClass::Trail, LineClass::Hidden, LineClass::Tangent, LineClass::Visible}) {
         if ((line == LineClass::Hidden && !view.hiddenLines) || (line == LineClass::Tangent && !view.tangentEdges)) {
             continue;
         }
@@ -84,6 +84,7 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
             if (drawn.line == line) {
                 const Pen pen = line == LineClass::Hidden    ? Pen::Hidden
                                 : line == LineClass::Tangent ? Pen::Tangent
+                                : line == LineClass::Trail   ? Pen::Thin
                                                              : Pen::Outline;
                 for (const auto& piece : WithoutBreaks(view, drawn.curve)) {
                     paint.Draw(pen, OnSheet(view, piece));
@@ -452,7 +453,7 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
         }
     }
     for (const auto& view : sheet.views) {
-        if (view.annotations) {
+        if (view.annotations && ArrangementOf(sheet, view) == 0) { // They stand where the parts belong.
             DrawAnnotations(model, view, out);
         }
     }
@@ -510,15 +511,16 @@ double LargestScale(double wide, double high, const Room& room) {
 
 } // namespace
 
-double SuggestScale(const Sheet& sheet, const Model& model, const Frame& frame, bool withNeighbours) {
+double SuggestScale(const Sheet& sheet, const Model& model, const View& base, bool withNeighbours) {
     Sheet scratch;
     View view;
-    view.frame = frame;
+    view.arrangement = base.arrangement;
+    view.frame = base.frame;
     const Vec2 size = SizeOf(*model.Geometry(scratch, view));
     Room room = FreeRoom(sheet);
     double depth = 0.0;
     if (withNeighbours) {
-        view.frame = {frame.right, Mul(TowardViewer(frame), -1.0)};
+        view.frame = {base.frame.right, Mul(TowardViewer(base.frame), -1.0)};
         depth = SizeOf(*model.Geometry(scratch, view)).v;
     }
     const double gaps = withNeighbours ? 3.0 : 2.0;
@@ -569,10 +571,11 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
         return Out::Failure(face.error);
     }
     if (front.scale <= 0.0) {
-        front.scale = SuggestScale(sheet, model, front.frame, true);
+        front.scale = SuggestScale(sheet, model, front, true);
     }
     const Vec2 size = SizeOf(face);
     View above;
+    above.arrangement = front.arrangement;
     above.frame = {front.frame.right, Mul(TowardViewer(front.frame), -1.0)};
     const double depth = SizeOf(*model.Geometry(sheet, above)).v;
     const Room room = FreeRoom(sheet);
@@ -610,6 +613,7 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     add({1.0, 0.0}, sideLow, false);
 
     View corner;
+    corner.arrangement = front.arrangement;
     // The corner between the three straight views, whichever side of the model the first one shows.
     const Vec3 toward = Unit(Add(Add(TowardViewer(front.frame), front.frame.right), front.frame.up));
     corner.frame.right = Unit(Cross(front.frame.up, toward));

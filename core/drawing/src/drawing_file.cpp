@@ -15,8 +15,8 @@ namespace {
 using nlohmann::json;
 
 // 2 added breaks, symbols and tables. 3 added own title blocks. 4 added both sides of a weld, exact
-// and reference sizes, and the annotations of the model.
-constexpr int kVersion = 4;
+// and reference sizes, and the annotations of the model. 5 added parts that are drawn apart.
+constexpr int kVersion = 5;
 
 template <typename Enum>
 struct NamedValue {
@@ -204,7 +204,8 @@ json ToJson(const View& v) {
             {"cutTo", ToJson(v.cutTo)},
             {"detailCenter", ToJson(v.detailCenter)},
             {"detailRadius", v.detailRadius},
-            {"annotations", v.annotations}};
+            {"annotations", v.annotations},
+            {"arrangement", v.arrangement}};
 }
 
 View ViewFrom(const json& j) {
@@ -228,6 +229,7 @@ View ViewFrom(const json& j) {
     v.detailCenter = Vec2From(j.at("detailCenter"));
     v.detailRadius = Number(j.at("detailRadius"));
     v.annotations = Switch(j, "annotations");
+    v.arrangement = j.value("arrangement", 0);
     for (const auto& part : ListIn(j, "breaks")) {
         v.breaks.push_back({part.at("upright").get<bool>(), Number(part.at("from")), Number(part.at("to")), part.at("ofParent").get<bool>()});
     }

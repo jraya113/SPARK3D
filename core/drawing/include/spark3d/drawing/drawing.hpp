@@ -74,6 +74,7 @@ struct View {
     double detailRadius = 0.0;
     std::vector<ViewBreak> breaks;
     bool annotations = false; // Shows what is annotated on the model, as far as it faces the viewer
+    int arrangement = 0;      // Of a base view: how the parts stand, see Arrangement. 0 as they belong together
 };
 
 /// The part of an edge that a dimension holds on to.
@@ -348,6 +349,8 @@ inline constexpr std::array kScales{50.0, 20.0, 10.0, 5.0, 2.0, 1.0, 0.5,
 bool AddBreak(View& view, const Vec2& from, const Vec2& to);
 
 // --- Finding things ---
+/// The arrangement of the base view that a view was made from.
+[[nodiscard]] int ArrangementOf(const Sheet& sheet, const View& view);
 [[nodiscard]] const View* FindView(const Sheet& sheet, int id);
 [[nodiscard]] View* FindView(Sheet& sheet, int id);
 [[nodiscard]] const Dimension* FindDimension(const Sheet& sheet, int id);

@@ -44,6 +44,24 @@ namespace {
 constexpr StandardView kSides[] = {StandardView::Front, StandardView::Back, StandardView::Left, StandardView::Right,
                                    StandardView::Top, StandardView::Bottom, StandardView::Isometric};
 constexpr int kIsometric = 6; // In kSides
+/// drawing::Arrangement::id of the exploded view of a part or an assembly. A presentation uses the
+/// IDs of its views.
+constexpr int kExplodedParts = 1;
+
+/// A list of what DrawingArrangements returns, with `chosen` selected.
+QComboBox* AddArrangement(ParameterDialog& panel, const std::vector<std::pair<QString, int>>& choices, int chosen) {
+    QStringList names;
+    int index = 0;
+    for (const auto& [name, id] : choices) {
+        if (id == chosen) {
+            index = static_cast<int>(names.size());
+        }
+        names << name;
+    }
+    auto* choice = panel.AddChoice(QStringLiteral("arrangement"), DesktopWorkspace::tr("Parts:"), names);
+    choice->setCurrentIndex(index);
+    return choice;
+}
 
 QStringList SideNames() {
     return {DesktopWorkspace::tr("Front"), DesktopWorkspace::tr("Back"), DesktopWorkspace::tr("Left"), DesktopWorkspace::tr("Right"),
@@ -195,7 +213,9 @@ void DesktopWorkspace::LeaveDrawing() {
 }
 
 std::shared_ptr<const drawing::Model> DesktopWorkspace::DrawingModel() {
-    if (drawingModel_ && drawingModelId_ == session_.ContentId()) {
+    // The views of a presentation are part of the session.
+    const QString exploded = presentation_ ? QString() : exploded_.ToText();
+    if (drawingModel_ && drawingModelId_ == session_.ContentId() && drawingExploded_ == exploded) {
         return drawingModel_;
     }
     std::vector<drawing::ModelBody> bodies;
@@ -214,9 +234,41 @@ std::shared_ptr<const drawing::Model> DesktopWorkspace::DrawingModel() {
         }
         bodies.push_back(std::move(part));
     }
-    drawingModel_ = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations());
+    std::vector<drawing::Arrangement> arrangements;
+    const auto add = [&](int id, double spacing, const std::map<std::string, kernel::Vec3>& moved) -> drawing::Arrangement& {
+        auto& arrangement = arrangements.emplace_back();
+        arrangement.id = id;
+        for (const auto& shift : ExplodedShifts(spacing, moved)) {
+            arrangement.moved[shift.bodyId] = shift.motion.origin;
+        }
+        return arrangement;
+    };
+    if (presentation_) {
+        for (const auto& view : PresentedViews().views) {
+            auto& arrangement = add(view.id, view.spacing, view.moved);
+            arrangement.hidden = {view.hidden.begin(), view.hidden.end()};
+            arrangement.trails = view.trails;
+        }
+    } else {
+        add(kExplodedParts, exploded_.spacing, exploded_.moved);
+    }
+    drawingModel_ = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations(), std::move(arrangements));
     drawingModelId_ = session_.ContentId();
+    drawingExploded_ = exploded;
     return drawingModel_;
+}
+
+std::vector<std::pair<QString, int>> DesktopWorkspace::DrawingArrangements() const {
+    std::vector<std::pair<QString, int>> choices;
+    if (presentation_) {
+        for (const auto& view : PresentedViews().views) {
+            choices.emplace_back(QString::fromStdString(view.name), view.id);
+        }
+    } else {
+        choices.emplace_back(tr("Together"), 0);
+        choices.emplace_back(tr("Exploded View"), kExplodedParts);
+    }
+    return choices;
 }
 
 drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
@@ -302,9 +354,13 @@ void DesktopWorkspace::OnBaseView() {
     const auto index = static_cast<std::size_t>(drawingCanvas_->SheetIndex());
 
     ParameterDialog panel(tr("Base View"), this);
+    const auto choices = DrawingArrangements();
+    auto* parts = AddArrangement(panel, choices, presentation_ ? presentation_->shown : 0);
+    panel.SetShown(parts, choices.size() > 1 && session_.ListBodies().size() > 1);
     auto* side = panel.AddChoice(QStringLiteral("orientation"), tr("Orientation:"), SideNames());
+    side->setCurrentIndex(presentation_ ? kIsometric : 0);
     auto* scale = AddScale(panel, tr("Automatic"));
-    auto* hidden = panel.AddCheck(QStringLiteral("hiddenLines"), tr("Hidden lines"), true);
+    auto* hidden = panel.AddCheck(QStringLiteral("hiddenLines"), tr("Hidden lines"), !presentation_);
     auto* others = panel.AddCheck(QStringLiteral("otherViews"), tr("Top, side and isometric views too"),
                                   drawingCanvas_->CurrentSheet().views.empty());
     const auto build = [&](Drawing& drawing) {
@@ -314,6 +370,7 @@ void DesktopWorkspace::OnBaseView() {
         view.frame = drawing::FrameOf(kSides[side->currentIndex()]);
         view.pictorial = side->currentIndex() == kIsometric;
         view.hiddenLines = hidden->isChecked();
+        view.arrangement = choices[static_cast<std::size_t>(parts->currentIndex())].second;
         const auto typed = ScaleOf(scale);
         const bool isAutomatic = scale->currentText() == scale->itemText(0);
         if (!typed && !isAutomatic) {
@@ -324,7 +381,7 @@ void DesktopWorkspace::OnBaseView() {
             return drawing::AddStandardViews(drawing, sheet, model, view);
         }
         if (isAutomatic) {
-            view.scale = sheet.views.empty() ? drawing::SuggestScale(sheet, model, view.frame, false) : drawing::MainScale(sheet);
+            view.scale = sheet.views.empty() ? drawing::SuggestScale(sheet, model, view, false) : drawing::MainScale(sheet);
         }
         drawing::PlaceView(drawing, sheet, model, view, drawing::FreeCenter(sheet));
         return Out::Success(true);
@@ -382,7 +439,11 @@ void DesktopWorkspace::EditDrawingView(int id) {
 
     ParameterDialog panel(tr("Edit View"), this);
     QComboBox* side = nullptr;
+    QComboBox* parts = nullptr;
+    const auto choices = DrawingArrangements();
     if (!hasParent) {
+        parts = AddArrangement(panel, choices, old.arrangement);
+        panel.SetShown(parts, old.arrangement != 0 || (choices.size() > 1 && session_.ListBodies().size() > 1));
         side = panel.AddChoice(QStringLiteral("orientation"), tr("Orientation:"), SideNames());
         for (int i = 0; i < static_cast<int>(std::size(kSides)); ++i) {
             const auto frame = drawing::FrameOf(kSides[i]);
@@ -405,6 +466,7 @@ void DesktopWorkspace::EditDrawingView(int id) {
     auto* tangent = panel.AddCheck(QStringLiteral("tangentEdges"), tr("Edges between smooth faces"), old.tangentEdges);
     auto* marks = panel.AddCheck(QStringLiteral("centerMarks"), tr("Center marks and center lines"), old.centerMarks);
     auto* annotations = panel.AddCheck(QStringLiteral("annotations"), tr("Annotations of the model"), old.annotations);
+    panel.SetShown(annotations, drawing::ArrangementOf(drawingCanvas_->CurrentSheet(), old) == 0);
     const bool hasBreaks = std::any_of(old.breaks.begin(), old.breaks.end(), [](const drawing::ViewBreak& part) { return !part.ofParent; });
     auto* breaks = hasBreaks ? panel.AddCheck(QStringLiteral("breaks"), tr("Leave out what is between the break lines"), true) : nullptr;
     const auto change = [&](Drawing& drawing, Sheet& sheet) {
@@ -413,6 +475,9 @@ void DesktopWorkspace::EditDrawingView(int id) {
             if (side && side->currentIndex() != sideBefore) {
                 view.frame = drawing::FrameOf(kSides[side->currentIndex()]);
                 view.pictorial = side->currentIndex() == kIsometric;
+            }
+            if (parts) {
+                view.arrangement = choices[static_cast<std::size_t>(parts->currentIndex())].second;
             }
             view.scaleOfParent = mayFollow && scale->currentText() == scale->itemText(0);
             view.scale = ScaleOf(scale).value_or(view.scale);

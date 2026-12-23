@@ -106,6 +106,22 @@ TEST_F(DesktopDrawingTest, BaseViewAddsTheStandardViews) {
     EXPECT_DOUBLE_EQ(TheSheet().views.back().scale, scale);
 }
 
+TEST_F(DesktopDrawingTest, AnExplodedViewIsDrawn) {
+    AddBox(60, 40, 20, {0, 0, 20});
+    const auto heightOf = [this](std::size_t view) {
+        const auto geometry = Canvas().CurrentModel().Geometry(TheSheet(), TheSheet().views[view]);
+        EXPECT_TRUE(geometry->error.empty()) << geometry->error;
+        return geometry->high.v - geometry->low.v;
+    };
+    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"arrangement", 1}});
+    ASSERT_EQ(TheSheet().views.size(), 4U) << refusal;
+    EXPECT_GT(heightOf(0), 41.0);
+    EXPECT_GT(heightOf(2), 41.0) << "The side view comes from the first one";
+    Edit(TheSheet().views[0].id, {{"arrangement", 0}});
+    EXPECT_DOUBLE_EQ(heightOf(0), 40.0);
+    EXPECT_DOUBLE_EQ(heightOf(2), 40.0);
+}
+
 TEST_F(DesktopDrawingTest, CancellingBaseViewLeavesTheSheetEmpty) {
     ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
         EXPECT_FALSE(Canvas().Graphics().strokes.empty());

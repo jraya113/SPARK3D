@@ -383,6 +383,7 @@ private:
     void ShowExploded();
     /// Where the exploded view draws the bodies, also while it is off.
     [[nodiscard]] std::vector<viewport::BodyShift> ExplodedShifts() const;
+    [[nodiscard]] std::vector<viewport::BodyShift> ExplodedShifts(double spacing, const std::map<std::string, kernel::Vec3>& moved) const;
     void LeaveExplodedView();
     void DragExploded(const kernel::Vec3& target);
     /// The panel of the exploded view. Changes `exploded_`, or puts it back and returns false.
@@ -740,6 +741,8 @@ private:
     /// Brings the sheet up to date with the model and the document.
     void RefreshDrawing();
     [[nodiscard]] std::shared_ptr<const drawing::Model> DrawingModel();
+    /// How a view on the sheet can show the parts, as names and the IDs of drawing::Arrangement.
+    [[nodiscard]] std::vector<std::pair<QString, int>> DrawingArrangements() const;
     [[nodiscard]] drawing::DocumentInfo DrawingInfo() const;
     void StartDrawingTool(const QString& button);
     void UpdateDrawingButtons();
@@ -880,6 +883,7 @@ private:
     int aircraftTabIndex_ = -1;
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
+    QString drawingExploded_;          // The exploded view that drawingModel_ shows, see ExplodedView::ToText
     std::uint64_t savedDrawingId_ = 0;
     QWidget* drawingPage_ = nullptr; // Created when the Drawing tab is first opened
     DrawingCanvas* drawingCanvas_ = nullptr;

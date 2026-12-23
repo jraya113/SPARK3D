@@ -1,4 +1,6 @@
 #include "desktop_test_fixture.hpp"
+
+#include "drawing_canvas.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/presentation_file.hpp"
@@ -93,6 +95,22 @@ TEST_F(DesktopPresentationTest, AnAssemblyIsSavedAsAPresentation) {
     EXPECT_TRUE(workspace.findChild<QToolButton*>(QStringLiteral("documentTab"))->icon().isNull());
     EXPECT_TRUE(TabIsVisible(QStringLiteral("3D Model")));
     EXPECT_NE(Row("Origin"), nullptr);
+}
+
+TEST_F(DesktopPresentationTest, ItsViewsAreDrawnOnSheets) {
+    MakePresentation();
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+        const auto* parts = panel.findChild<QComboBox*>(QStringLiteral("arrangement"));
+        ASSERT_NE(parts, nullptr);
+        EXPECT_EQ(parts->count(), 2);
+        EXPECT_EQ(parts->currentText(), QStringLiteral("Exploded"));
+        Accept(panel, {{"orientation", 0}, {"otherViews", 0}});
+    });
+    auto& canvas = *workspace.findChild<spark3d::ui::desktop::DrawingCanvas*>(QStringLiteral("drawingCanvas"));
+    ASSERT_EQ(canvas.CurrentSheet().views.size(), 1U) << refusal;
+    EXPECT_EQ(canvas.CurrentSheet().views[0].arrangement, 2);
+    const auto geometry = canvas.CurrentModel().Geometry(canvas.CurrentSheet(), canvas.CurrentSheet().views[0]);
+    EXPECT_GT(geometry->high.v - geometry->low.v, 31.0);
 }
 
 TEST_F(DesktopPresentationTest, TheModelIsSavedFirst) {

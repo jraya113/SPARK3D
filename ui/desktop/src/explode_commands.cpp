@@ -52,9 +52,13 @@ void DesktopWorkspace::ShowExploded() {
 }
 
 std::vector<viewport::BodyShift> DesktopWorkspace::ExplodedShifts() const {
-    auto shifts = viewport::ExplodedShifts(session_, exploded_.spacing);
+    return ExplodedShifts(exploded_.spacing, exploded_.moved);
+}
+
+std::vector<viewport::BodyShift> DesktopWorkspace::ExplodedShifts(double spacing, const std::map<std::string, Vec3>& moved) const {
+    auto shifts = viewport::ExplodedShifts(session_, spacing);
     for (auto& shift : shifts) {
-        if (const auto hand = exploded_.moved.find(shift.bodyId); hand != exploded_.moved.end()) {
+        if (const auto hand = moved.find(shift.bodyId); hand != moved.end()) {
             const Vec3& by = shift.motion.origin;
             shift.motion.origin = {by.x + hand->second.x, by.y + hand->second.y, by.z + hand->second.z};
         }

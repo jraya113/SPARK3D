@@ -162,6 +162,19 @@ Vec2 FromSheet(const View& view, const Vec2& at) {
     return view.breaks.empty() ? shown : Vec2{Shifted(view, true, shown.u, true), Shifted(view, false, shown.v, true)};
 }
 
+int ArrangementOf(const Sheet& sheet, const View& view) {
+    const View* base = &view;
+    // A damaged file can have views that are made from each other.
+    for (std::size_t steps = 0; steps < sheet.views.size(); ++steps) {
+        const View* parent = FindView(sheet, base->parent);
+        if (!parent) {
+            break;
+        }
+        base = parent;
+    }
+    return base->arrangement;
+}
+
 std::vector<ViewBreak> BreaksOf(const View& view, bool upright) {
     std::vector<ViewBreak> out;
     for (const auto& part : view.breaks) {

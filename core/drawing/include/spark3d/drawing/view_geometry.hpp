@@ -3,7 +3,9 @@
 #include "spark3d/drawing/drawing.hpp"
 #include "spark3d/drawing/model_annotations.hpp"
 
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -18,7 +20,8 @@ namespace spark3d::drawing {
 
 enum class LineClass { Visible,
                        Tangent, // Where faces meet smoothly
-                       Hidden };
+                       Hidden,
+                       Trail }; // From where a part belongs to where it is drawn
 
 struct DrawnCurve {
     Curve curve;
@@ -102,6 +105,14 @@ struct ModelBody {
     std::vector<std::string> edgeIds; // By the index of the edge in the shape
 };
 
+/// The parts of an assembly drawn apart, or some of them left out.
+struct Arrangement {
+    int id = 0; // Not 0
+    std::map<std::string, Vec3> moved;
+    std::set<std::string> hidden;
+    bool trails = true;
+};
+
 /// The ID of the bodies that are weld beads. No body of a document has it.
 inline constexpr const char* kWeldBody = "weld";
 
@@ -110,7 +121,8 @@ inline constexpr const char* kWeldBody = "weld";
 class Model {
 public:
     /// Bodies that are meshes are left out.
-    explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {});
+    explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {},
+                   std::vector<Arrangement> arrangements = {});
     ~Model();
     Model(const Model&) = delete;
     Model& operator=(const Model&) = delete;

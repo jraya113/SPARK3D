@@ -181,6 +181,50 @@ TEST(DrawingViews, SectionBesideTheModelSaysSo) {
     EXPECT_TRUE(!beside.error.empty() || beside.cuts.empty());
 }
 
+TEST(DrawingViews, PartsAreDrawnApart) {
+    const auto low = KernelAdapter::MakeBox(10.0, 10.0, 10.0);
+    const auto high = KernelAdapter::MakeBox(10.0, 10.0, 10.0, {0.0, 0.0, 10.0});
+    Arrangement apart;
+    apart.id = 3;
+    apart.moved = {{"high", {0.0, 0.0, 20.0}}, {"gone", {5.0, 0.0, 0.0}}};
+    Arrangement alone;
+    alone.id = 4;
+    alone.hidden = {"low"};
+    const Model model({Body("low", low.value), Body("high", high.value)}, {}, {apart, alone});
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+
+    const auto show = [&](int arrangement) {
+        View view = BaseView(StandardView::Front);
+        view.arrangement = arrangement;
+        return AddView(drawing, sheet, view);
+    };
+    const int together = show(0);
+    ExpectSize(*model.Geometry(sheet, *FindView(sheet, together)), 10.0, 20.0);
+    const int exploded = show(3);
+    const auto geometry = model.Geometry(sheet, *FindView(sheet, exploded));
+    ExpectSize(*geometry, 10.0, 40.0);
+    EXPECT_NE(geometry->Find("high", "edge0"), nullptr);
+    // The line runs from where the part belongs up to the part, which covers the rest.
+    ASSERT_EQ(CountLines(*geometry, LineClass::Trail), 1);
+    const auto trail = std::find_if(geometry->curves.begin(), geometry->curves.end(), [](const DrawnCurve& c) { return c.line == LineClass::Trail; });
+    EXPECT_NEAR(trail->curve.points.front().v, 15.0, 0.01);
+    EXPECT_NEAR(trail->curve.points.back().v, 30.0, 0.01);
+    ExpectSize(*model.Geometry(sheet, *FindView(sheet, show(4))), 10.0, 10.0);
+
+    // A view made from it shows the parts apart as well, and from above the line is a point.
+    const int side = AddView(drawing, sheet, Child(exploded, ViewKind::Projected, {1.0, 0.0}));
+    ExpectSize(*model.Geometry(sheet, *FindView(sheet, side)), 10.0, 40.0);
+    const int above = AddView(drawing, sheet, Child(exploded, ViewKind::Projected, {0.0, 1.0}));
+    EXPECT_EQ(CountLines(*model.Geometry(sheet, *FindView(sheet, above)), LineClass::Trail), 0);
+
+    EXPECT_FALSE(model.Geometry(sheet, *FindView(sheet, show(9)))->error.empty());
+
+    const auto read = Parse(Serialize(drawing));
+    ASSERT_TRUE(read.ok) << read.error;
+    EXPECT_EQ(FindView(read.value.sheets[0], exploded)->arrangement, 3);
+}
+
 TEST(DrawingViews, DetailShowsOnlyTheCircle) {
     const Model model({Body("body", Plate())});
     Drawing drawing = NewDrawing();
@@ -728,7 +772,7 @@ TEST(DrawingFile, ReadsVersionOne) {
     };
     drop("\"symbols\":[],");
     drop("\"tables\":[],");
-    text.replace(text.find("\"version\":4"), 11, "\"version\":1");
+    text.replace(text.find("\"version\":5"), 11, "\"version\":1");
     const auto read = Parse(text);
     ASSERT_TRUE(read.ok) << read.error;
     EXPECT_EQ(read.value.sheets.size(), 1U);

@@ -42,6 +42,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Animation**: Presentation > Animation turns and zooms the view, changes parameters, moves the joints of an assembly and takes it apart over time. It plays in the window, is kept in the document, and can be saved as an AVI video or as numbered pictures.
 - **Exploded view in presentations**: The Presentation tab has Exploded View too, not only the Assemble tab.
 - **Presentation files**: Save as Presentation saves views of a part or an assembly in a `.spark3dshow` file. Each view has its own distance between the parts, hidden parts, camera and animation. The model stays in its own file, and the presentation follows its changes.
+- **Exploded views on drawings**: A view on a sheet can show the parts of an assembly drawn apart, with thin lines to where they belong, or a view of a presentation. It follows when a part is moved.
 - **Freeform shapes**: 3D Model > Form adds a smooth body from a box, cylinder, sphere, ring or sheet. Edit Form pulls, turns, scales and extrudes its faces and edges, makes edges sharp, and can do the same on the other side. It stays a normal solid that can be drilled, shelled and rounded.
 - **Scripts**: Manage > Scripts builds and changes a part with JavaScript, in one undo step. It has examples, writes the present part as a script, and cannot reach anything but the part.
 - **Rules**: Manage > Rules holds short rules that run after every change. They set parameters, switch features on and off, and refuse values with a message.

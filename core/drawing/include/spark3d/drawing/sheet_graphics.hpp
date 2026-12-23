@@ -140,7 +140,7 @@ int PlaceView(Drawing& drawing, Sheet& sheet, const Model& model, View view, con
 [[nodiscard]] kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Model& model);
 
 /// The largest usual scale at which a view of this frame fits next to its neighbours.
-[[nodiscard]] double SuggestScale(const Sheet& sheet, const Model& model, const Frame& frame, bool withNeighbours);
+[[nodiscard]] double SuggestScale(const Sheet& sheet, const Model& model, const View& base, bool withNeighbours);
 /// The middle of the part of the sheet that is free for views.
 [[nodiscard]] Vec2 FreeCenter(const Sheet& sheet);
 /// A usual scale of about twice that of the parent, for a detail view.
