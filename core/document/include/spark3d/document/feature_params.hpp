@@ -185,6 +185,18 @@ inline constexpr char kRunnerDiameter[] = "runnerDiameter"; // Of the runner alo
 inline constexpr char kGateDiameter[] = "gateDiameter";
 inline constexpr char kGateLength[] = "gateLength";
 inline constexpr char kNozzle[] = "nozzle";
+/// Several cavities: `kCountX` columns and `kCountY` rows of parts.
+inline constexpr char kColumnGap[] = "columnGap";
+inline constexpr char kRowGap[] = "rowGap";
+inline constexpr char kTurned[] = "turned"; // 1 turns every second column around
+/// Bores for cooling. `kAxis` is the way the mold opens, and with `kFlipped` the part lies on its
+/// lower side. `kAxis2` is the way of the bores.
+inline constexpr char kWall[] = "wall";       // Steel between a bore and the part
+inline constexpr char kFitting[] = "fitting"; // A CoolingFitting
+/// Ejector pins. `kAxis` is the way the mold opens, and with `kFlipped` the cavity half opens downwards.
+inline constexpr char kBehind[] = "behind"; // How far they stand out behind the core
+inline constexpr char kGuide[] = "guide";   // Length of the close fit
+inline constexpr char kClearance[] = "clearance";
 inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
 inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
 inline constexpr char kSlideMin[] = "slideMin";

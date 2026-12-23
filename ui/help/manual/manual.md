@@ -1562,9 +1562,32 @@ Makes the two halves of a mold around a part: the cavity and the core.
 3. Give the size of the block as distances from the part, and the **Shrinkage** of the plastic. The mold is made larger by that much.
 4. Openings in the side of the part need slides, which leave sideways before the mold opens. Select the flat side faces with such openings under **Slides**. Each face gives one slide, which is wider than its openings by the amount you set.
 5. For the runner, draw straight lines where the two halves meet, before you use Mold, and choose that sketch in **Runner along**. A line that ends on the part gets a gate there. One end has to be away from the part: the sprue goes there, out through the cavity.
-6. Use **Show opened by** to see into the halves. The slides move out as well.
+6. For several parts in one mold, set **Parts beside each other** and **Rows of parts**, up to 64 in all, and the distances between them. The first one is where your part is, and the runner has to reach them all. **Turn every second one around** lets slides or gates lie on the outer sides. This needs a flat parting line.
+7. Use **Show opened by** to see into the halves. The slides move out as well.
 
-The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Cooling and ejector pins are not made. Draw them with the usual commands.
+The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Then add [Cooling](#moldCoolingButton) and [Ejector Pins](#ejectorPinsButton).
+
+#### Cooling {#moldCoolingButton design.mold_cooling icon=mold-cooling}
+
+Drills channels for cooling water into the cavity or the core of a mold.
+
+1. Select the piece. For a piece that [Mold](#moldButton) made, SPARK3D knows on which side the part lies. Otherwise set the direction in which the mold opens, and turn on **The part is on the lower side** for the piece above the part.
+2. Set the number of bores, their direction, their diameter and the **Steel to the part**. They run straight through the piece behind the part, spread over its width. Where the sprue or an ejector pin is in the way, a bore moves aside.
+3. For another way, draw the bores as straight lines in a sketch inside the piece, and choose **Lines of a sketch**. Each line has to reach the outside at one end. Lines that meet inside form one channel.
+4. **Thread for fittings** widens the open ends to the hole that is tapped for a pipe thread.
+
+Use the command once for each piece, or again for a second set of bores. It is geometry only: SPARK3D doesn't compute how fast the part cools. Plugs, baffles and hoses are not made.
+
+#### Ejector Pins {#ejectorPinsButton design.ejector_pins icon=ejector-pins}
+
+Adds the pins that push the part off the core, and their holes.
+
+1. Add the cooling first, so that the pins keep clear of it.
+2. Select the core. The cavity half is filled in for a mold that [Mold](#moldButton) made.
+3. Set the number and the diameter of the pins. The number is for the whole mold, and parts of the same size share it evenly. The pins go to level places under the part, as far apart as they can be. To choose the places yourself, draw them as points in a sketch across the way the mold opens, and choose **Points of a sketch**.
+4. **Length behind the core** is how far the pins stand out to the plate that moves them, with the head.
+
+The pins have the diameters and heads of ISO 6751. Their ends follow the surface of the core. The hole fits closely at the part and is wider below that. Each body has the length of its pin in the name, so that you can order the next longer one and shorten it.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 

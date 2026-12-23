@@ -149,6 +149,10 @@ private:
     void Pipe();
     void Harness();
     void MoldSplit();
+    void MoldCooling();
+    void EjectorPins();
+    /// The way a piece of a mold faces the part, for `axis` and `flipped`. It follows the mold that the piece is from.
+    void FollowMold(PickField* piece, QComboBox* axis, QCheckBox* flipped);
     /// How two components are held together.
     void Hold();
     /// How joints are linked, or how a part follows a cam or a slot.

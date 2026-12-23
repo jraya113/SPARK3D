@@ -145,6 +145,8 @@ void CommandRegistry::RegisterDefaults() {
         {"design.pipe", "Pipe", "pipe", "", false, false, InRibbonOnly},
         {"design.harness", "Harness", "harness", "", false, false, InRibbonOnly},
         {"design.mold", "Mold", "mold", "", false, false, InRibbonOnly},
+        {"design.mold_cooling", "Mold Cooling", "mold-cooling", "", false, false, InRibbonOnly},
+        {"design.ejector_pins", "Ejector Pins", "ejector-pins", "", false, false, InRibbonOnly},
 
         // Rockets
         {"rocket.nose", "Nose Cone", "nose-cone", "", false, false, InRibbonOnly},

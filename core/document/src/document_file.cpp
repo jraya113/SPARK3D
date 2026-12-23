@@ -103,6 +103,8 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Pipe, "Pipe"},
     NamedValue{FeatureType::Harness, "Harness"},
     NamedValue{FeatureType::MoldSplit, "MoldSplit"},
+    NamedValue{FeatureType::MoldCooling, "MoldCooling"},
+    NamedValue{FeatureType::EjectorPins, "EjectorPins"},
     NamedValue{FeatureType::Constraint, "Constraint"},
     NamedValue{FeatureType::SheetMetalContour, "SheetMetalContour"},
     NamedValue{FeatureType::SheetMetalFold, "SheetMetalFold"},

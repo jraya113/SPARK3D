@@ -191,6 +191,14 @@ TEST_F(ModelApiTest, AddsGeneratedPartsAndFrames) {
     EXPECT_NE(Fails("add_feature", {{"type", "Spring"}, {"kind", "Leaf"}}).find("Torsion"), std::string::npos);
 }
 
+TEST_F(ModelApiTest, MakesAMoldWithCoolingAndPins) {
+    Do("add_feature", {{"type", "Box"}, {"dx", 60}, {"dy", 40}, {"dz", 30}});
+    const auto cavity = Do("add_feature", {{"type", "MoldSplit"}, {"body", "body_1"}, {"axis", "Z"}, {"countX", 2}, {"columnGap", 30}})["body"].get<std::string>();
+    Do("add_feature", {{"type", "MoldCooling"}, {"body", cavity + ".core"}, {"axis", "Z"}, {"axis2", "X"}, {"count", 2}, {"fitting", "G1/4"}});
+    Do("add_feature", {{"type", "EjectorPins"}, {"body", cavity + ".core"}, {"toolBody", cavity}, {"axis", "Z"}, {"count", 4}, {"diameter", 6}});
+    EXPECT_EQ(Do("list_bodies").size(), 7U) << "the part, two halves and four pins";
+}
+
 TEST_F(ModelApiTest, Measures) {
     Do("add_feature", {{"type", "Box"}, {"dx", 10}, {"dy", 20}, {"dz", 30}});
     EXPECT_NEAR(Do("measure", {{"item", "body_1"}})["volume"].get<double>(), 6000.0, 1e-6);
