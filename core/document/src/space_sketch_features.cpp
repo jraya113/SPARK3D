@@ -145,7 +145,7 @@ Outcome Projected(const FeatureNode& f, const FeatureContext& context) {
     if (!sketch) {
         return Fail(SketchMissing(source));
     }
-    const auto lines = LinesOf(*sketch);
+    const auto lines = LinesAsShape(*sketch);
     if (!lines) {
         return Fail(lines.error);
     }
@@ -203,7 +203,7 @@ Outcome TwoSketches(const FeatureNode& f, const FeatureContext& context) {
         if (sketches[i]->type != FeatureType::Sketch) {
             return Fail("Only flat sketches can cross");
         }
-        const auto found = LinesOf(*sketches[i]);
+        const auto found = LinesAsShape(*sketches[i]);
         if (!found) {
             return Fail(found.error);
         }
@@ -279,7 +279,7 @@ kernel::Result<Shape> PathOf(const FeatureNode& sketch) {
     return sketch.curves.IsNull() ? kernel::Result<Shape>::Failure("The 3D sketch has no lines") : kernel::AsPath(sketch.curves);
 }
 
-kernel::Result<Shape> LinesOf(const FeatureNode& sketch) {
+kernel::Result<Shape> LinesAsShape(const FeatureNode& sketch) {
     if (sketch.type == FeatureType::Sketch) {
         return kernel::MakeLines(ProfileOf(*sketch.sketch), sketch.plane);
     }
