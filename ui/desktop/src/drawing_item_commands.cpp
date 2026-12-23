@@ -426,13 +426,13 @@ void DesktopWorkspace::OnInsertSheetPicture() {
         Refuse(tr("This picture could not be read."));
         return;
     }
-    const auto pixels = std::make_shared<const std::string>(CleanPicture(image));
+    const auto bytes = std::make_shared<const std::string>(CleanPicture(image));
     const double ratio = static_cast<double>(image.height()) / image.width();
     int added = 0;
     drawingCanvas_->Edit(tr("Insert Picture"), [&](Drawing& drawing, Sheet& sheet) {
         const double width = std::min({100.0, sheet.width / 3.0, sheet.height / 3.0 / ratio});
         const auto middle = drawing::FreeCenter(sheet);
-        added = drawing::AddPicture(drawing, sheet, {0, {middle.u - 0.5 * width, middle.v - 0.5 * width * ratio}, width, width * ratio, pixels});
+        added = drawing::AddPicture(drawing, sheet, {0, {middle.u - 0.5 * width, middle.v - 0.5 * width * ratio}, width, width * ratio, bytes});
     });
     drawingCanvas_->SelectItem(added);
     emit StatusMessage(tr("Drag the picture to move it. Double-click it to change its size."));
