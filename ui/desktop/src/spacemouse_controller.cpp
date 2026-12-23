@@ -1,5 +1,7 @@
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
 
+#include "spark3d/viewport/camera_math.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -12,6 +14,36 @@ constexpr uint16_t kVendor3Dconnexion = 0x256F;
 constexpr uint16_t kVendorLogitech = 0x046D;
 
 constexpr double kFullScaleCounts = 350.0;
+
+// Speeds with the cap pushed all the way.
+constexpr double kPanSpeed = 1.2;  // Heights of the view per second
+constexpr double kTurnSpeed = 3.0; // Radians per second
+constexpr double kZoomSpeed = 1.6; // Natural logarithm of the zoom per second
+
+// A held cap reports about every 10 ms. After this many seconds without a report, it was let go or
+// the device is gone.
+constexpr double kReportsStopped = 0.25;
+
+using kernel::Vec3;
+
+Vec3 ToVec(const std::array<double, 3>& a) {
+    return {a[0], a[1], a[2]};
+}
+
+Vec3 Plus(const Vec3& a, const Vec3& b, double factor = 1.0) {
+    return {a.x + factor * b.x, a.y + factor * b.y, a.z + factor * b.z};
+}
+
+double Dot(const Vec3& a, const Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+void Shift(viewport::CameraState& camera, const Vec3& by) {
+    const Vec3 position = Plus(ToVec(camera.position), by);
+    const Vec3 focal = Plus(ToVec(camera.focalPoint), by);
+    camera.position = {position.x, position.y, position.z};
+    camera.focalPoint = {focal.x, focal.y, focal.z};
+}
 
 int16_t ReadInt16LE(const uint8_t* p) noexcept {
     const uint16_t u = static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
@@ -115,6 +147,16 @@ const char* SpaceMouseController::ModelDisplayName(SpaceMouseModel model) noexce
     }
 }
 
+int SpaceMouseController::ButtonCount(SpaceMouseModel model) noexcept {
+    switch (model) {
+    case SpaceMouseModel::SpaceMousePro:
+    case SpaceMouseModel::SpaceMouseProWirelessUsb:
+    case SpaceMouseModel::SpaceMouseProWirelessRx: return 15;
+    case SpaceMouseModel::SpaceMouseEnterprise: return 31;
+    default: return 2;
+    }
+}
+
 bool SpaceMouseController::ParseRawHidReport(
     const uint8_t* data,
     std::size_t size,
@@ -168,63 +210,156 @@ bool SpaceMouseController::ParseRawHidReport(
     return false;
 }
 
-SpaceMouseMotionDelta SpaceMouseController::ProcessMotion(const SpaceMousePacket& packet) const noexcept {
-    SpaceMouseMotionDelta delta;
-    if (!packet.hasTranslation && !packet.hasRotation) {
-        return delta;
+void SpaceMouseController::Feed(const SpaceMousePacket& packet, double now) noexcept {
+    if (now - heldSince_ > kReportsStopped) {
+        Release();
     }
+    if (packet.hasTranslation) {
+        held_.hasTranslation = true;
+        held_.tx = packet.tx;
+        held_.ty = packet.ty;
+        held_.tz = packet.tz;
+    }
+    // Windows pads short reports of some models to the length of the longest, so a report with only
+    // movements can look as if it had turns, all zero.
+    splitReports_ = splitReports_ || (packet.hasRotation && !packet.hasTranslation);
+    if (packet.hasRotation && !(splitReports_ && packet.hasTranslation)) {
+        held_.hasRotation = true;
+        held_.rx = packet.rx;
+        held_.ry = packet.ry;
+        held_.rz = packet.rz;
+    }
+    if (packet.hasTranslation || packet.hasRotation) {
+        heldSince_ = now;
+        ++reports_;
+    }
+}
 
-    std::array<double, 6> axes = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-    if (packet.hasTranslation && config_.enablePanZoom) {
-        axes[0] = FilterAxis(packet.tx, config_.deadzone, config_.responseExponent, config_.invertPanX);
-        axes[1] = FilterAxis(packet.ty, config_.deadzone, config_.responseExponent, config_.invertPanY);
-        axes[2] = FilterAxis(packet.tz, config_.deadzone, config_.responseExponent, config_.invertZoom);
-    }
-    if (packet.hasRotation && config_.enableRotation) {
-        axes[3] = FilterAxis(packet.rx, config_.deadzone, config_.responseExponent, config_.invertRx);
-        axes[4] = FilterAxis(packet.ry, config_.deadzone, config_.responseExponent, config_.invertRy);
-        axes[5] = config_.lockHorizonRoll
-                      ? 0.0
-                      : FilterAxis(packet.rz, config_.deadzone, config_.responseExponent, config_.invertRz);
-    }
+SpaceMousePacket SpaceMouseController::Held(double now) const noexcept {
+    return now - heldSince_ > kReportsStopped ? SpaceMousePacket{} : held_;
+}
 
+SpaceMouseMotion SpaceMouseController::Motion(double now) const noexcept {
+    const SpaceMousePacket held = Held(now);
+    const auto filtered = [this](int16_t raw, bool reverse) {
+        return FilterAxis(raw, config_.deadzone, config_.responseExponent, reverse);
+    };
+    // In the order of the report. The device counts movements towards the user and down as positive.
+    std::array<double, 6> axes{};
+    if (config_.enablePanZoom) {
+        axes[0] = filtered(held.tx, config_.reverseRight);
+        axes[1] = filtered(held.ty, config_.reverseForward);
+        axes[2] = filtered(held.tz, config_.reverseUp);
+    }
+    if (config_.enableRotation) {
+        axes[3] = filtered(held.rx, config_.reverseTilt);
+        axes[4] = config_.lockHorizonRoll ? 0.0 : filtered(held.ry, config_.reverseRoll);
+        axes[5] = filtered(held.rz, config_.reverseSpin);
+    }
     if (config_.dominantMode) {
-        std::size_t maxIdx = 0;
-        double maxMag = std::abs(axes[0]);
-        for (std::size_t i = 1; i < axes.size(); ++i) {
-            const double m = std::abs(axes[i]);
-            if (m > maxMag) {
-                maxMag = m;
-                maxIdx = i;
-            }
-        }
-        if (maxMag > 0.0) {
-            for (std::size_t i = 0; i < axes.size(); ++i) {
-                if (i != maxIdx) {
-                    axes[i] = 0.0;
-                }
-            }
-        }
+        const auto strongest = std::max_element(
+            axes.begin(), axes.end(), [](double a, double b) { return std::abs(a) < std::abs(b); });
+        const double value = *strongest;
+        const auto index = strongest - axes.begin();
+        axes.fill(0.0);
+        axes[static_cast<std::size_t>(index)] = value;
     }
 
-    const double modeSign = (config_.navigationMode == SpaceMouseNavigationMode::ObjectMode) ? 1.0 : -1.0;
-    const double panScale = 12.0 * config_.overallSpeed * config_.translationSpeed * modeSign;
-    const double rotScale = 5.0 * config_.overallSpeed * config_.rotationSpeed * modeSign;
-    const double zoomScale = 0.08 * config_.overallSpeed * config_.zoomSpeed * modeSign;
+    const double towardsUser = axes[1];
+    const double upwards = -axes[2];
+    const bool lifts = config_.zoomBy == SpaceMouseZoom::UpDown;
+    const double pan = kPanSpeed * config_.overallSpeed * config_.translationSpeed;
+    const double zoom = kZoomSpeed * config_.overallSpeed * config_.zoomSpeed;
+    const double turn = kTurnSpeed * config_.overallSpeed * config_.rotationSpeed;
+    SpaceMouseMotion motion;
+    motion.right = pan * axes[0];
+    motion.up = pan * (lifts ? -towardsUser : upwards);
+    motion.towards = zoom * (lifts ? upwards : towardsUser);
+    motion.tilt = turn * axes[3];
+    motion.roll = turn * axes[4];
+    motion.spin = -turn * axes[5];
+    return motion;
+}
 
-    delta.panX = axes[0] * panScale;
-    delta.panY = -axes[1] * panScale;
-    delta.zoomFactor = std::clamp(1.0 + axes[2] * zoomScale, 0.75, 1.35);
-    delta.orbitElevationDeg = axes[3] * rotScale;
-    delta.orbitAzimuthDeg = axes[4] * rotScale;
-    delta.rollDeg = axes[5] * rotScale;
+Vec3 SpaceMousePivot(
+    const viewport::CameraState& camera, double width, double height, const std::optional<kernel::BoundingBox>& model,
+    const std::optional<Vec3>& inMiddle) {
+    const viewport::CameraAxes axes = viewport::AxesOf(camera);
+    const Vec3 focal = ToVec(camera.focalPoint);
+    if (!model) {
+        return inMiddle.value_or(focal);
+    }
+    const Vec3 middle{0.5 * (model->min.x + model->max.x), 0.5 * (model->min.y + model->max.y),
+                      0.5 * (model->min.z + model->max.z)};
+    bool allInView = true;
+    for (int corner = 0; corner < 8; ++corner) {
+        const Vec3 at{(corner & 1) ? model->max.x : model->min.x, (corner & 2) ? model->max.y : model->min.y,
+                      (corner & 4) ? model->max.z : model->min.z};
+        const auto seen = viewport::ProjectToScreen(camera, width, height, at);
+        allInView = allInView && seen && seen->x >= 0.0 && seen->x <= width && seen->y >= 0.0 && seen->y <= height;
+    }
+    if (allInView) {
+        return middle;
+    }
+    if (inMiddle) {
+        return *inMiddle;
+    }
+    // Nothing is there: on the line of sight, as far away as the model. Not behind the camera.
+    const double depth = Dot(Plus(middle, ToVec(camera.position), -1.0), axes.forward);
+    return depth > 0.0 ? Plus(ToVec(camera.position), axes.forward, depth) : focal;
+}
 
-    delta.hasMotion = (delta.panX != 0.0) || (delta.panY != 0.0) ||
-                      (std::abs(delta.zoomFactor - 1.0) > 1.0e-6) ||
-                      (delta.orbitAzimuthDeg != 0.0) ||
-                      (delta.orbitElevationDeg != 0.0) ||
-                      (delta.rollDeg != 0.0);
-    return delta;
+viewport::CameraState FocusedAt(const viewport::CameraState& camera, const Vec3& at) {
+    const Vec3 forward = viewport::AxesOf(camera).forward;
+    const double depth = Dot(Plus(at, ToVec(camera.position), -1.0), forward);
+    if (camera.parallelProjection || depth <= 1.0e-6) {
+        return camera;
+    }
+    viewport::CameraState out = camera;
+    const Vec3 focal = Plus(ToVec(camera.position), forward, depth);
+    out.focalPoint = {focal.x, focal.y, focal.z};
+    return out;
+}
+
+viewport::CameraState MovedCamera(
+    const viewport::CameraState& camera, const SpaceMouseMotion& motion, double seconds, const Vec3& pivot,
+    SpaceMouseNavigationMode mode, const std::optional<Vec3>& vertical) {
+    const bool holdsModel = mode == SpaceMouseNavigationMode::ObjectMode;
+    // Moving the model one way is moving the camera the other way.
+    const double sign = holdsModel ? -1.0 : 1.0;
+    viewport::CameraState out = camera;
+
+    const viewport::CameraAxes axes = viewport::AxesOf(camera);
+    Vec3 spinAxis = axes.up;
+    if (vertical) {
+        spinAxis = Dot(*vertical, axes.up) < 0.0 ? Vec3{-vertical->x, -vertical->y, -vertical->z} : *vertical;
+    }
+    Vec3 turn = Plus(Plus({}, axes.right, motion.tilt), spinAxis, motion.spin);
+    turn = Plus(turn, axes.forward, -motion.roll);
+    if (const double speed = std::sqrt(Dot(turn, turn)); speed > 0.0) {
+        const Vec3 around = holdsModel || camera.parallelProjection ? pivot : ToVec(camera.position);
+        out = viewport::OrbitedCamera(out, around, turn, sign * speed * seconds);
+    }
+
+    const viewport::CameraAxes turned = viewport::AxesOf(out);
+    double visible = viewport::ModelPerPixel(out, 1.0, pivot); // Height of the view at the pivot
+    if (visible <= 0.0) {
+        visible = viewport::ModelPerPixel(out, 1.0, ToVec(out.focalPoint));
+    }
+    const Vec3 across = Plus(Plus({}, turned.right, motion.right), turned.up, motion.up);
+    Shift(out, Plus({}, across, sign * visible * seconds));
+
+    const double closer = -sign * motion.towards * seconds;
+    if (out.parallelProjection) {
+        out.parallelScale *= std::exp(-closer);
+    } else if (holdsModel) {
+        const Vec3 focal = ToVec(out.focalPoint);
+        const Vec3 position = Plus(focal, Plus(ToVec(out.position), focal, -1.0), std::exp(-closer));
+        out.position = {position.x, position.y, position.z};
+    } else {
+        Shift(out, Plus({}, turned.forward, closer * visible));
+    }
+    return out;
 }
 
 std::vector<int> SpaceMouseController::UpdateButtons(uint32_t newMask) {

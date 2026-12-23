@@ -210,6 +210,8 @@ public:
     void ZoomToWindow(double x0, double y0, double x1, double y1);
     /// This camera, moved so that everything fits in the view. The scene keeps its own.
     [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
+    /// The box around everything that FitAll shows. Empty when there is nothing.
+    [[nodiscard]] std::optional<kernel::BoundingBox> VisibleBox() const;
     /// True once the camera was aimed at bodies.
     [[nodiscard]] bool HasCamera() const noexcept;
 

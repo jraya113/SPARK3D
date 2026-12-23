@@ -96,6 +96,9 @@ class DesktopWorkspace : public QMainWindow, public shell::WorkspaceHost {
 public:
     explicit DesktopWorkspace(document::ICommandSession& session, QWidget* parent = nullptr);
 
+    /// Does what a report of a 3D mouse says. Movements are only remembered here, and moved by the
+    /// timer, so that the speed does not depend on how often the device reports.
+    void OnSpaceMouseReport(const SpaceMousePacket& packet);
     /// Moves the shared ViewportWidget into this workspace without recreating it.
     void AttachViewport(viewport::ViewportWidget* viewport);
     /// Gives the mouse and the background of the shared viewport back to its next owner.
@@ -518,6 +521,9 @@ private:
     void OnShowSpaceMouseSettings();
     void RegisterSpaceMouseRawInput();
     void DispatchSpaceMouseCommand(const QString& commandId);
+    void StartSpaceMouse();
+    /// Moves the page that is shown for the time since the last step.
+    void MoveBySpaceMouse();
     void OnPublishHtml();
     void OnPublishPdf();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
@@ -814,8 +820,11 @@ private:
 #ifdef SPARK3D_HAS_VOICE
     VoiceControl* voice_ = nullptr; // Created with its window
 #endif
-    bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;
+    QTimer* spaceMouseTimer_ = nullptr; // Runs while the cap is held
+    double spaceMouseMovedAt_ = 0.0;
+    kernel::Vec3 spaceMousePivot_{};
+    bool spaceMousePivotKnown_ = false;
 };
 
 } // namespace spark3d::ui::desktop
