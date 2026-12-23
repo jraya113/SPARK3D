@@ -35,6 +35,7 @@ struct ResultSurface {
     bool lowIsBad = false;      // Red for the low end
     bool showMesh = false;
     bool isCut = false;         // Lies beside or inside the body, and light would only blur its colors
+    bool isPlain = false;       // One gray without a color scale, for a shape instead of a result
     bool keepBody = false;      // The body is drawn as well
     std::vector<Line> lines;    // With the same colors. There may be lines without triangles
     std::vector<std::vector<kernel::Vec3>> plainLines; // In gray, for example a grid on the ground
@@ -81,6 +82,9 @@ public:
 
     /// The color of the scale and the markers, from 0 to 1.
     void SetTextColor(double r, double g, double b);
+
+    /// Where the color scale begins, and how wide it is with its numbers. As shares of the width of the renderer.
+    void SetScalePlace(double left, double width);
 
 private:
     struct Impl;

@@ -2,6 +2,7 @@
 
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/heat.hpp"
+#include "spark3d/simulation/optimize_shape.hpp"
 #include "spark3d/simulation/results.hpp"
 #include "spark3d/simulation/run_study.hpp"
 #include "spark3d/simulation/study.hpp"
@@ -45,7 +46,7 @@ public:
     // --- The document ---
     struct Solved {
         simulation::StudyResult result;
-        std::shared_ptr<const kernel::ShapeImpl> shape; // Of the body when it was solved
+        std::vector<std::shared_ptr<const kernel::ShapeImpl>> shapes; // Of the bodies when they were solved
         std::vector<simulation::FlowLine> lines;        // Of a flow study
     };
     /// All that belongs to one document.
@@ -88,7 +89,10 @@ private:
     void OnEditStudy();
     void OnCopyStudy();
     void OnDeleteStudy(int id);
-    void OnMaterial();
+    /// `part` is the place of the body in the study.
+    void OnMaterial(int part = 0);
+    /// `contactId` is the pair that the panel shows first, or 0 for all of them.
+    void OnContacts(int contactId = 0);
     void OnPrinting();
     void OnPrintDirection();
     void OnReinforce();
@@ -100,15 +104,23 @@ private:
     void OnLocalSize();
     void OnSolve();
     void OnReport();
+    void OnCompare();
+    void OnLighterShapes();
+    void OnForceCurve();
+    /// Shows the shapes side by side and adds those that the user picks.
+    void ShowLighterShapes(const Study& study, const simulation::LighterShapes& found);
 
     /// Asks for the study's name, kind and body. False when the user cancels.
     bool StudyPanel(Study& study, bool isNew);
     bool SupportPanel(const Study& study, simulation::Support& support, bool isNew);
     bool LoadPanel(const Study& study, simulation::Load& load, bool isNew);
     bool LocalSizePanel(const Study& study, simulation::LocalSize& size, bool isNew);
-    /// A field for faces of the study's body, with the ones that are given.
-    PickField* AddFaces(ParameterDialog& panel, const Study& study, const std::vector<std::string>& ids, bool isNew);
+    /// A field for faces of the study's bodies, with the ones that are given.
+    PickField* AddFaces(ParameterDialog& panel, const Study& study, const std::vector<std::string>& ids, bool isNew, bool isOptional = false);
     [[nodiscard]] QString FacesProblem(const Study& study, const PickField& faces) const;
+    /// How the study names the faces in the field.
+    [[nodiscard]] static std::vector<std::string> FaceKeys(const Study& study, const PickField& faces);
+    [[nodiscard]] std::optional<int> FaceIndex(const Study& study, const std::string& key) const;
     /// Shows the study as the panel has it while it is open.
     void Follow(ParameterDialog& panel, std::function<Study()> current);
     void EndPanel();
@@ -116,8 +128,9 @@ private:
     /// Everything that solving the study needs. Says why and returns nothing when it cannot be solved.
     [[nodiscard]] std::optional<simulation::RunRequest> RequestFor(const Study& study);
     /// Keeps the window busy until the work in another thread is done.
+    /// With `enough`, a second button ends the work early and keeps its results.
     void ShowProgress(const QString& title, std::atomic<bool>& cancelled, const std::function<bool()>& isDone,
-                      const std::function<QString()>& text);
+                      const std::function<QString()>& text, std::atomic<bool>* enough = nullptr);
 
     /// The study that is shown. Asks for a new one when there is none.
     [[nodiscard]] std::optional<Study> CurrentStudy();
@@ -130,6 +143,11 @@ private:
 
     /// What the study is about: a body, or the closed outside of a whole rocket.
     [[nodiscard]] kernel::Result<kernel::Shape> ShapeOf(const Study& study) const;
+    /// The shapes of all bodies of the study, the main one first. Empty when one is missing.
+    [[nodiscard]] std::vector<std::shared_ptr<const kernel::ShapeImpl>> ShapesOf(const Study& study) const;
+    [[nodiscard]] kernel::Result<kernel::Shape> ShapeOfPart(const Study& study, const std::string& bodyId) const;
+    /// "A, B and 3 more"
+    [[nodiscard]] QString NamesOf(const Study& study) const;
     /// The same question without making the shape.
     [[nodiscard]] bool HasShape(const Study& study) const;
     /// The bodies of the rocket that the study is about. Empty for other studies.
@@ -156,6 +174,8 @@ private:
     [[nodiscard]] double Scale(const Solved& solved, std::size_t step) const;
     void NextFrame();
     [[nodiscard]] std::string ReportText();
+    /// A PNG picture in base 64.
+    [[nodiscard]] std::string CurvePicture(const simulation::ImpactResult& impact) const;
 
     DesktopWorkspace& workspace_;
     simulation::StudyEditor editor_;
@@ -173,10 +193,14 @@ private:
     QComboBox* studies_ = nullptr;
     QComboBox* quantity_ = nullptr;
     QComboBox* step_ = nullptr;
+    QComboBox* part_ = nullptr; // Which of several parts is shown
+    QWidget* partColumn_ = nullptr;
+    QWidget* curve_ = nullptr; // The button for the force of an impact
     QComboBox* scale_ = nullptr;
     QComboBox* flowView_ = nullptr;
     QSlider* cut_ = nullptr;
     QToolButton* materialButton_ = nullptr;
+    QToolButton* contactsButton_ = nullptr;
     QToolButton* printingButton_ = nullptr;
     std::vector<QToolButton*> printTools_;
     QToolButton* fluidButton_ = nullptr;
@@ -195,6 +219,7 @@ private:
     double shownScale_ = 0.0;
     QTimer animation_;
     double phase_ = 0.0;
+    int phaseFrames_ = 0; // Since the last moment of an impact
 };
 
 } // namespace spark3d::ui::desktop

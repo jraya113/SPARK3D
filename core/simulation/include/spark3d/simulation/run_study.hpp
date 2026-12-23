@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace spark3d::simulation {
 
@@ -18,11 +19,15 @@ enum class RunStage { Meshing, Solving, Reading };
 struct RunRequest {
     Study study;
     kernel::Shape shape;
-    std::map<std::string, int> faceIndices;  // By face ID
+    std::map<std::string, int> faceIndices;  // By FaceKey, in the body that the face belongs to
+    std::vector<kernel::Shape> others;       // The shapes of Study::others
+    std::vector<std::string> names;          // Of the bodies, for messages, in the order of BodiesOf. Empty uses their IDs
     std::filesystem::path solver;            // Empty looks beside the application and on PATH
     std::function<void(RunStage)> onStage;   // Called from the thread of the run
     std::function<void(int done, int most)> onIteration; // The same, in a flow study
+    std::function<void(int microseconds)> onTime; // The same: how much of an impact is calculated
     std::atomic<bool>* cancel = nullptr;
+    std::atomic<bool>* enough = nullptr;     // Ends an impact early, and keeps what was found until then
 };
 
 /// True when CalculiX is installed where SPARK3D looks for it.

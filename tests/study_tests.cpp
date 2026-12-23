@@ -91,6 +91,83 @@ TEST(StudyBookTest, SavingAndOpeningKeepsEverything) {
     EXPECT_FALSE(flown.value == book);
 }
 
+Study ExampleOfParts() {
+    Study s = ExampleBook().studies[0];
+    s.printing = {};
+    s.material.breakMPa = 400.0;
+    s.material.breakStretch = 0.25;
+    s.others = {{"body-8", s.material}, {"body-9", s.material}};
+    s.others[1].material.name = "Brass";
+    s.contact = ContactKind::Touching;
+    s.friction = 0.15;
+    s.contacts = {{8, "Contact 1", ContactKind::Sliding, {"body-9", "body-7"}, 0.0}};
+    s.contactGap = 0.25;
+    s.largeMovement = true;
+    s.yields = true;
+    s.loads[0].faceIds = {FaceKey(s, "body-8", "face-4"), FaceKey(s, "body-7", "face-4")};
+    Load heat;
+    heat.id = 9;
+    heat.name = "Chip";
+    heat.kind = LoadKind::HeatSource;
+    heat.magnitude = 2.0;
+    heat.bodyId = "body-8";
+    s.loads.push_back(heat);
+    return s;
+}
+
+TEST(StudyBookTest, SavesStudiesOfSeveralParts) {
+    auto book = ExampleBook();
+    book.studies[0] = ExampleOfParts();
+    book.nextId = 10;
+    const auto back = Parse(Serialize(book));
+    ASSERT_TRUE(back) << back.error;
+    EXPECT_EQ(back.value, book);
+}
+
+TEST(StudyPartsTest, FacesOfOtherPartsNameTheirBody) {
+    const auto s = ExampleOfParts();
+    EXPECT_EQ(FaceKey(s, "body-7", "face-4"), "face-4");
+    const auto key = FaceKey(s, "body-8", "face-4");
+    EXPECT_EQ(BodyAndFace(s, key).bodyId, "body-8");
+    EXPECT_EQ(BodyAndFace(s, key).faceId, "face-4");
+    EXPECT_EQ(BodyAndFace(s, "face-4").bodyId, "body-7");
+    EXPECT_EQ(BodyAndFace(s, "body-88/face/1").bodyId, "body-7");
+}
+
+TEST(StudyPartsTest, APairHasItsOwnContactOrTheUsualOne) {
+    const auto s = ExampleOfParts();
+    EXPECT_EQ(ContactBetween(s, 0, 2).kind, ContactKind::Sliding);
+    EXPECT_EQ(ContactBetween(s, 2, 0).kind, ContactKind::Sliding);
+    EXPECT_EQ(ContactBetween(s, 0, 1).kind, ContactKind::Touching);
+    EXPECT_EQ(ContactBetween(s, 0, 1).friction, 0.15);
+}
+
+TEST(StudyPartsTest, APartLeavesWithAllThatBelongsToIt) {
+    auto s = ExampleOfParts();
+    SetBodies(s, {"body-9", "body-7"});
+    EXPECT_EQ(BodiesOf(s), (std::vector<std::string>{"body-7", "body-9"}));
+    EXPECT_EQ(s.loads[0].faceIds, std::vector<std::string>{"face-4"});
+    EXPECT_TRUE(s.loads.back().bodyId.empty());
+    EXPECT_EQ(s.contacts.size(), 1U);
+    SetBodies(s, {"body-7"});
+    EXPECT_TRUE(s.contacts.empty());
+    SetBodies(s, {});
+    EXPECT_EQ(s.bodyId, "body-7");
+}
+
+TEST(StudyPartsTest, FacesKeepTheirBodyWhenAnotherOneBecomesTheMainOne) {
+    auto s = ExampleOfParts();
+    const auto material = s.others[0].material;
+    s.supports = {{50, "Fixed", SupportKind::Fixed, {FaceKey(s, "body-8", "face-4"), "face-4"}, true, true, false, {}}};
+    SetBodies(s, {"body-8", "body-20"});
+    EXPECT_EQ(s.bodyId, "body-8");
+    EXPECT_EQ(s.material, material);
+    ASSERT_EQ(s.others.size(), 1U);
+    EXPECT_EQ(s.others[0].bodyId, "body-20");
+    EXPECT_EQ(s.others[0].material, material);
+    EXPECT_EQ(s.supports[0].faceIds, std::vector<std::string>{"face-4"});
+}
+
 TEST(StudyBookTest, RejectsWhatIsNotAStudyBook) {
     EXPECT_FALSE(Parse(""));
     EXPECT_FALSE(Parse("[1,2]"));

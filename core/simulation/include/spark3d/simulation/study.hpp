@@ -21,6 +21,8 @@ struct Material {
     double yieldMPa = 0.0;            // Strength of a brittle material. 0 when unknown
     double conductivityWmK = 0.0;     // W/(m K)
     double expansionPerK = 0.0;       // Thermal expansion, 1/K
+    double breakMPa = 0.0;            // Tensile strength. 0 when unknown
+    double breakStretch = 0.0;        // How much longer it is when it breaks, 0.2 for 20 %. 0 when unknown
 
     friend bool operator==(const Material&, const Material&) = default;
 };
@@ -50,6 +52,7 @@ enum class StudyKind {
     HeatStress, // Steady temperatures, and the stress that they and the loads cause
     Flow,       // Steady flow of a liquid or gas around the body or through it
     Warping,    // How a 3D printed part bends when its layers cool, and the stress that stays in it
+    Impact,     // What happens in the short time in which a part hits the floor or another part
 };
 
 enum class SupportKind {
@@ -59,7 +62,7 @@ enum class SupportKind {
     Displacement, // Moves by a given distance along the axes
 };
 
-/// All faces of a support or load are on the body of the study.
+/// All faces of a support or load are on the bodies of the study. FaceKey says how they are named.
 struct Support {
     int id = 0;
     std::string name;
@@ -92,11 +95,39 @@ enum class LoadKind {
     FlowSpeed,    // m/s into the body through the holes in the faces. Negative goes out
     FlowVolume,   // L/min in total into the body through the holes in the faces. Negative goes out
     FlowPressure, // kPa at the holes in the faces, compared with the pressure around the body
+    Speed,        // m/s, with which a part or all of them hit the floor or another part
 };
 
 enum class LoadDirection {
     Face,   // Against the first face, or around the axis of a round one
     Vector, // Along `direction`
+};
+
+/// How two parts of a study act on each other where they touch.
+enum class ContactKind {
+    Glued,    // They move together, as when they are welded or bonded
+    Sliding,  // They slide along each other, but do not come apart
+    Touching, // They press on each other, rub, and can come apart
+    None,     // They go through each other as if the other one was not there
+};
+
+/// What happens between two bodies of the study. Pairs without one follow Study::contact.
+struct Contact {
+    int id = 0;
+    std::string name;
+    ContactKind kind = ContactKind::Glued;
+    std::array<std::string, 2> bodyIds;
+    double friction = 0.0; // Touching only
+
+    friend bool operator==(const Contact&, const Contact&) = default;
+};
+
+/// A body that is solved together with the one of the study.
+struct StudyPart {
+    std::string bodyId;
+    Material material;
+
+    friend bool operator==(const StudyPart&, const StudyPart&) = default;
 };
 
 struct Load {
@@ -111,6 +142,10 @@ struct Load {
     // Only for a heat spot, in mm
     kernel::Vec3 at{}; // The middle
     double diameter = 5.0;
+    std::string bodyId; // Only for a heat source and a speed: the part that has it. Empty for all of them
+    // Only for a speed
+    bool hitsFloor = false; // All parts fall on a hard, flat floor that lies across the direction
+    double friction = 0.3;  // On that floor
 
     friend bool operator==(const Load& a, const Load& b);
 };
@@ -130,6 +165,14 @@ struct Study {
     StudyKind kind = StudyKind::Stress;
     std::string bodyId;
     Material material;
+    /// More bodies, which touch the first one or each other. Not for flows and warping.
+    std::vector<StudyPart> others;
+    ContactKind contact = ContactKind::Glued; // Where parts touch and `contacts` has nothing about them
+    double friction = 0.0;                    // The same, for parts that are only touching
+    std::vector<Contact> contacts;
+    bool largeMovement = false; // Stress only: the shape changes so much that the load acts in another way
+    bool yields = false;        // Stress only: above its strength, the material bends for good
+    double contactGap = 0.0; // mm. Parts that are this close count as touching. 0 picks a small distance
     Printing printing;
     std::vector<Support> supports;
     std::vector<Load> loads;
@@ -137,6 +180,7 @@ struct Study {
     std::vector<LocalSize> localSizes;
     double leftOutHoles = 0.0;     // mm. Holes up to this size are filled before the study is solved. Not for flows
     int modes = 6;                 // Vibration and buckling: how many shapes to find
+    double impactMs = 0.0;         // Impact only: how long to follow it. 0 goes on until the parts are apart again
     double freeTemperature = 20.0; // Celsius, at which the body is free of stress
     Fluid fluid;                   // Flow only
     /// Flow only: the nose cone feature of a rocket. The study is then about the closed outside of
@@ -162,6 +206,7 @@ struct StudyBook {
 [[nodiscard]] const char* TitleOf(StudyKind kind);
 [[nodiscard]] const char* TitleOf(SupportKind kind);
 [[nodiscard]] const char* TitleOf(LoadKind kind);
+[[nodiscard]] const char* TitleOf(ContactKind kind);
 /// The unit of the magnitude, in UTF-8.
 [[nodiscard]] const char* UnitOf(LoadKind kind);
 /// A number with about four digits.
@@ -169,6 +214,29 @@ struct StudyBook {
 /// What it does in a few words, such as "100 N along (0, 0, -1)".
 [[nodiscard]] std::string Describe(const Support& support);
 [[nodiscard]] std::string Describe(const Load& load);
+[[nodiscard]] std::string Describe(const Contact& contact);
+
+/// The bodies of the study, the main one first.
+[[nodiscard]] std::vector<std::string> BodiesOf(const Study& study);
+/// The material of the main body for part 0, else that of `others`.
+[[nodiscard]] const Material& MaterialOf(const Study& study, std::size_t part);
+/// How supports and loads name a face. Faces of the main body have their own ID. Those of other
+/// bodies have the body in front, because two bodies can have faces with the same ID.
+[[nodiscard]] std::string FaceKey(const Study& study, std::string_view bodyId, std::string_view faceId);
+struct FaceOfBody {
+    std::string bodyId;
+    std::string faceId;
+};
+[[nodiscard]] FaceOfBody BodyAndFace(const Study& study, std::string_view key);
+/// What happens between two parts, by their place in BodiesOf.
+[[nodiscard]] Contact ContactBetween(const Study& study, std::size_t a, std::size_t b);
+/// True when the study shows the part with the load and once more after it is taken away.
+[[nodiscard]] bool ShowsUnloaded(const Study& study);
+/// False for studies about one body only.
+[[nodiscard]] bool TakesMoreParts(StudyKind kind);
+/// Makes the study about these bodies. The main one stays if it is among them, else the first one takes its place.
+/// Faces, contacts and materials of bodies that stay are kept. New bodies get the material of the main one.
+void SetBodies(Study& study, const std::vector<std::string>& bodyIds);
 
 [[nodiscard]] bool NeedsFaces(LoadKind kind);
 /// False for loads that a study of this kind has no use for, such as a pressure in a heat study.
