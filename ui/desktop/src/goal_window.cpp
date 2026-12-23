@@ -1,5 +1,4 @@
 // Find Sizes, which looks for the sizes that meet goals such as a weight.
-#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/goal_seek.hpp"
 #include "spark3d/document/parameter_notes.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -124,9 +123,8 @@ void DesktopWorkspace::OnFindSizes() {
     auto* body = new QComboBox(&dialog);
     body->setObjectName(QStringLiteral("goalBody"));
     body->addItem(tr("All bodies"));
-    const auto bodyNames = document::ReadBrowserNotes(session_);
     for (const auto& each : session_.ListBodies()) {
-        body->addItem(QString::fromStdString(document::BodyName(bodyNames, each.id)), QString::fromStdString(each.id));
+        body->addItem(NameOfPart(each.id), QString::fromStdString(each.id));
     }
     row->addWidget(body);
     layout->addLayout(row);

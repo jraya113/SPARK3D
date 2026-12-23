@@ -1505,6 +1505,7 @@ struct ModelScene::Impl {
         if (layersChanged) {
             UpdateLayers();
         }
+        annotations->FaceCamera();
         bodyLines->BeforeRender();
         handle->BeforeRender();
         maps->Set(shadows.objectShadows, shadows.ambientShadows);

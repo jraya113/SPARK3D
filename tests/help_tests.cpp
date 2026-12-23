@@ -310,7 +310,7 @@ TEST_F(HelpTest, EveryDesktopIconIsDescribed) {
             }
         }
     }
-    EXPECT_EQ(checked, 22);
+    EXPECT_EQ(checked, 23);
     for (const char* name : {"selectionFilter", "materialChoice", "appearanceChoice", "commandSearch", "viewCube"}) {
         EXPECT_NE(desktop.findChild<QWidget*>(QString::fromLatin1(name)), nullptr) << name;
         ExpectDescribed(QString::fromLatin1(name));

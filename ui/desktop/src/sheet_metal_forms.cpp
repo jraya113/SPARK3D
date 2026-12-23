@@ -26,7 +26,15 @@ using document::FeatureNode;
 sheetmetal::SheetMetalRule FeatureForm::RuleOfSheet(const std::string& bodyId) const {
     const auto features = workspace_.session_.ListFeatures();
     for (auto f = features.rbegin(); f != features.rend(); ++f) {
-        if (const auto found = document::FindSheetMetalRule(features, bodyId.empty() ? f->outputBodyId : bodyId)) {
+        if (auto found = document::FindSheetMetalRule(features, bodyId.empty() ? f->outputBodyId : bodyId)) {
+            const auto own = document::SheetRuleFor(workspace_.session_);
+            const auto set = [&](double& value, const char* parameter) {
+                if (const auto known = document::SheetValueFor(own, parameter, {{}, found->thicknessMm}, SheetFormulas())) {
+                    value = known->value;
+                }
+            };
+            set(found->reliefWidthMm, document::kSheetReliefWidth);
+            set(found->reliefDepthMm, document::kSheetReliefDepth);
             return *found;
         }
     }
@@ -42,6 +50,63 @@ void FeatureForm::NewSheetFollowsRule(std::initializer_list<std::pair<ValueBox*,
             box->SetFormula(QString::fromLatin1(parameter));
         }
     }
+}
+
+document::FormulaValue FeatureForm::SheetFormulas() const {
+    return [this](const std::string& formula) -> std::optional<double> {
+        const auto result = workspace_.session_.EvaluateFormula(formula);
+        return result ? std::optional(result.value) : std::nullopt;
+    };
+}
+
+void FeatureForm::SheetFollowsThickness(ValueBox* thickness, std::vector<std::pair<ValueBox*, const char*>> values) {
+    struct Follower {
+        ValueBox* box;
+        const char* parameter;
+        bool follows;
+        document::SheetValue shown; // As this function left it
+    };
+    struct State {
+        document::SheetValue thickness;
+        std::vector<Follower> followers;
+    };
+    const auto read = [](const ValueBox* box) { return document::SheetValue{box->Formula().toStdString(), box->value()}; };
+    const auto rule = document::SheetRuleFor(workspace_.session_, workspace_.activeMaterialName_.toStdString());
+    const auto wanted = [this, rule](const char* parameter, const document::SheetValue& t) {
+        return document::SheetValueFor(rule, parameter, t, SheetFormulas());
+    };
+    const auto put = [read](Follower& f, const document::SheetValue& value) {
+        f.box->SetNumber(value.value);
+        if (!value.formula.empty()) {
+            f.box->SetFormula(QString::fromStdString(value.formula));
+        }
+        f.shown = read(f.box);
+    };
+    NewSheetFollowsRule({{thickness, document::kSheetThickness}});
+    auto state = std::make_shared<State>();
+    state->thickness = read(thickness);
+    for (const auto& [box, parameter] : values) {
+        auto& f = state->followers.emplace_back(Follower{box, parameter, IsNew(), read(box)});
+        if (const auto value = wanted(parameter, state->thickness)) {
+            if (IsNew()) {
+                put(f, *value);
+            } else {
+                f.follows = document::IsSameSheetValue(f.shown, *value);
+            }
+        }
+    }
+    OnChange([=]() {
+        const auto now = read(thickness);
+        const bool changed = now.formula != state->thickness.formula || now.value != state->thickness.value;
+        state->thickness = now;
+        for (auto& f : state->followers) {
+            const auto shown = read(f.box);
+            f.follows = f.follows && shown.formula == f.shown.formula && shown.value == f.shown.value;
+            if (const auto value = f.follows && changed ? wanted(f.parameter, now) : std::nullopt) {
+                put(f, *value);
+            }
+        }
+    });
 }
 
 void FeatureForm::FollowRule(const std::string& bodyId, std::initializer_list<std::pair<ValueBox*, const char*>> values) {
@@ -91,7 +156,7 @@ void FeatureForm::SheetFace() {
     auto* thickness = Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
     auto* radius = Positive(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0);
     auto* kFactor = Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
-    NewSheetFollowsRule({{thickness, document::kSheetThickness}, {radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
+    SheetFollowsThickness(thickness, {{radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
     auto* flipped = Check(param::kFlipped, "flipped", Tr("To the other side of the sketch"));
 
     panel_.SetSection(ParameterDialog::Section::Input);
@@ -197,7 +262,9 @@ void FeatureForm::EdgeFold(bool hem) {
     if (!hem) {
         corner = Choice(param::kCornerRelief, "cornerRelief", Tr("Corner relief:"), {Tr("None"), Tr("Round"), Tr("Square")}, style.cornerRelief);
         corner->setToolTip(Tr("The hole where two bends meet at a corner of the sheet"));
-        cornerSize = Positive(param::kCornerSize, "cornerSize", Tr("Corner size:"), 4.0 * rule.thicknessMm);
+        const auto size = document::SheetValueFor(document::SheetRuleFor(workspace_.session_), document::kSheetCornerSize,
+                                                  {{}, rule.thicknessMm}, SheetFormulas());
+        cornerSize = Positive(param::kCornerSize, "cornerSize", Tr("Corner size:"), size ? size->value : 4.0 * rule.thicknessMm);
         FollowRule(sheet, {{radius, document::kSheetBendRadius}, {cornerSize, document::kSheetCornerSize}});
     }
     FollowRule(sheet, {{reliefWidth, document::kSheetReliefWidth}, {reliefDepth, document::kSheetReliefDepth}, {miter, document::kSheetGap}});
@@ -291,7 +358,7 @@ void FeatureForm::SheetContour() {
     auto* thickness = Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
     auto* radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
     auto* kFactor = Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
-    NewSheetFollowsRule({{thickness, document::kSheetThickness}, {radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
+    SheetFollowsThickness(thickness, {{radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
     Choice(param::kSide, "side", Tr("Sheet lies:"),
            {Tr("On the left of the sketch"), Tr("On the right of the sketch"), Tr("On both sides, half each")}, 0);
     auto* symmetric = Check(param::kSymmetric, "symmetric", Tr("Half of the width on each side"));
@@ -413,7 +480,7 @@ void FeatureForm::SheetConvert() {
     auto* thickness = Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
     auto* radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
     auto* kFactor = Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
-    NewSheetFollowsRule({{thickness, document::kSheetThickness}, {radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
+    SheetFollowsThickness(thickness, {{radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
     auto* gap = Positive(param::kGap, "gap", Tr("Gap:"), 0.5);
     gap->setToolTip(Tr("At the edges that are cut open"));
     NewSheetFollowsRule({{gap, document::kSheetGap}});
@@ -565,7 +632,7 @@ void FeatureForm::SheetRoll() {
     auto* thickness = Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
     auto* radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
     auto* kFactor = Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
-    NewSheetFollowsRule({{thickness, document::kSheetThickness}, {radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
+    SheetFollowsThickness(thickness, {{radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
     Choice(param::kSide, "side", Tr("Sheet lies:"),
            {Tr("On the left of the sketch"), Tr("On the right of the sketch"), Tr("On both sides, half each")}, 0);
 }
@@ -595,7 +662,7 @@ void FeatureForm::SheetLoft() {
     auto* thickness = Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
     auto* radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
     auto* kFactor = Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
-    NewSheetFollowsRule({{thickness, document::kSheetThickness}, {radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
+    SheetFollowsThickness(thickness, {{radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
     Number(param::kCount, "facets", Tr("Flat pieces:"), Unit::Count, 6, 1, 24)->setToolTip(Tr("In a quarter of a round end"));
     auto* gap = Positive(param::kGap, "gap", Tr("Seam gap:"), 0.5);
     NewSheetFollowsRule({{gap, document::kSheetGap}});

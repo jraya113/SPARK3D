@@ -48,9 +48,8 @@ protected:
     }
 
     void Import(const QString& file, const std::map<QString, double>& values) {
-        session.ListFeatures().empty() ? PickFile(file) : PickToAdd(file);
         WithDialog([this, values](QDialog& dialog) { Accept(dialog, values); });
-        Click(QStringLiteral("importButton"));
+        ImportHere(file);
     }
 
     bool IsMesh(const std::string& body) const { return kernel::IsMesh(session.GetBodyShape(body).value); }
@@ -181,7 +180,6 @@ TEST_F(DesktopFilesTest, DetailedScanIsSimplifiedToASolid) {
                      [&said](const QString& message) { said = message; });
 
     // A solid needs fewer triangles, and a mesh does not.
-    PickFile(file.fileName());
     WithDialog([this](QDialog& dialog) {
         const auto* simplify = dialog.findChild<QCheckBox*>(QStringLiteral("simplify"));
         const auto* size = dialog.findChild<QLabel*>(QStringLiteral("meshSize"));
@@ -193,7 +191,7 @@ TEST_F(DesktopFilesTest, DetailedScanIsSimplifiedToASolid) {
         EXPECT_FALSE(size->text().contains(QStringLiteral("limit"))) << size->text().toStdString();
         Accept(dialog);
     });
-    Click(QStringLiteral("importButton"));
+    ImportHere(file.fileName());
     ASSERT_EQ(session.ListBodies().size(), 1u) << Error();
     ASSERT_TRUE(IsMesh(LastBody()));
     const double volume = Volume(LastBody());
@@ -218,10 +216,14 @@ TEST_F(DesktopFilesTest, DetailedScanIsSimplifiedToASolid) {
 TEST_F(DesktopFilesTest, CanceledImportChangesNothing) {
     AddBox(5, 5, 5);
     const auto cancel = [](QDialog& dialog) { dialog.reject(); };
-    PickToAdd(BoxStl());
+    WithDialog(cancel);
+    ImportHere(BoxStl());
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+    PickFile(BoxStl());
     WithDialog(cancel);
     Click(QStringLiteral("importButton"));
     EXPECT_EQ(session.ListFeatures().size(), 1u);
+    EXPECT_EQ(workspace.findChildren<QToolButton*>(QStringLiteral("closeDocumentTab")).size(), 1);
     WithDialog(cancel);
     EXPECT_FALSE(workspace.OpenFile(BoxStl()));
     EXPECT_EQ(session.ListFeatures().size(), 1u);
@@ -246,12 +248,11 @@ TEST_F(DesktopFilesTest, EveryFormatIsExportedAndReadAgain) {
         EXPECT_FALSE(Export(QStringLiteral("exportButton"), name).isEmpty());
         EXPECT_TRUE(Error().empty()) << Error();
         const std::size_t before = session.ListBodies().size();
-        PickToAdd(folder.filePath(name));
         const std::string kind = ending;
         if (kind != "step" && kind != "igs" && kind != "brep") {
             WithDialog([this](QDialog& dialog) { Accept(dialog); });
         }
-        Click(QStringLiteral("importButton"));
+        ImportHere(folder.filePath(name));
         ASSERT_EQ(session.ListBodies().size(), before + 1) << Error();
         EXPECT_FALSE(IsMesh(LastBody())) << Error();
         EXPECT_NEAR(Volume(LastBody()), 6000.0, 0.01);
