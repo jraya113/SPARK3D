@@ -306,13 +306,11 @@ void DesktopWorkspace::OnShowConfigurations() {
             addColumn(QString::fromStdString(p.name), Contains(now.parameters, p.name), &ConfigurationTable::parameters, p.name);
         }
         columnMenu->addSection(tr("Look and Weight"));
-        for (const auto& [text, property, value] :
-             {std::tuple{tr("Material"), document::kMaterialColumn, activeMaterial_.name},
-              std::tuple{tr("Appearance"), document::kAppearanceColumn, activeAppearanceId_.toStdString()}}) {
+        const auto addLook = [&](const QString& text, const std::string& property, const std::string& start) {
             auto* action = columnMenu->addAction(text);
             action->setCheckable(true);
-            action->setChecked(Contains(now.properties, std::string(property)));
-            connect(action, &QAction::triggered, &dialog, [&, name = std::string(property), start = value]() {
+            action->setChecked(Contains(now.properties, property));
+            connect(action, &QAction::triggered, &dialog, [&, name = property, start]() {
                 auto next = session_.Configurations();
                 if (next.rows.empty()) {
                     next.rows.push_back({FreeName(next), {}, {}});
@@ -327,7 +325,9 @@ void DesktopWorkspace::OnShowConfigurations() {
                 }
                 changed(session_.SetConfigurations(next));
             });
-        }
+        };
+        addLook(tr("Material"), document::kMaterialColumn, activeMaterial_.name);
+        addLook(tr("Appearance"), document::kAppearanceColumn, activeAppearanceId_.toStdString());
         columnMenu->addSection(tr("Features"));
         for (const auto& f : session_.ListFeatures()) {
             addColumn(NameOf(f), Contains(now.features, f.id), &ConfigurationTable::features, f.id);
