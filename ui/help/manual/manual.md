@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.8. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.9. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -44,7 +44,7 @@ This makes a plate of 60 × 40 × 15 mm with two holes and one rounded corner.
 6. Click **Finish Sketch**.
 7. Click **Extrude**. Click the plate beside the circle in the 3D view. Set **Distance A** to 15, or drag the arrow on the plate, and click **OK**. The circle becomes a hole.
 8. Click an upright edge at a corner of the plate, then **Fillet**. Set **Radius** to 5 and click **OK**.
-9. Click the top face, then **Hole**. Set **Diameter** to 6 and **Termination** to **Through All**. Change the two offsets, or drag the arrows, until the hole in the preview is clear of the first one, then click **OK**.
+9. Click **Hole**, then click the top face where the small hole goes, clear of the first one. Set **Diameter** to 6 and **Termination** to **Through All**, and click **OK**.
 10. Press **Ctrl+S**, choose a folder and a name, and save.
 
 If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **Extrusion1**, **Fillet1** or **Hole1** in the model browser at the left.
@@ -53,17 +53,15 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.8, after v0.8.0-review.7:
+These came with v0.8.0-review.9, after v0.8.0-review.8:
 
-- **Home page:** SPARK3D starts with the [Home page](#home), which offers every kind of document and shows recent files as pictures.
-- **Tabs:** the ribbon only has the [tabs that fit](#tabs) what is open. Simulate, Electronics, Aircraft, Rocket, Drawing and Render open from the new [Environments tab](#environments).
-- **Model browser:** [bodies](#browser) are called Solid1 and can be renamed, features can go into [folders](#browser-folders), and right-click menus have more commands. A document keeps its [properties](#properties), such as a part number.
-- **Keys:** [letters start commands](#shortcuts), such as CH for Chamfer, LO for Loft and REC for Rectangle. A box beside the pointer lists the commands that fit. Drawings have letters too. Some old keys changed: Chamfer was Ctrl+Shift+K, and Trim was X.
-- **Your own commands:** [Customize](#customizeButton) changes keys, puts commands in a ribbon panel of your own, and changes the right-click menus.
-- **Settings:** the new [Tools tab](#tools) has [Application Options](#optionsButton) for what you prefer everywhere, and [Document Settings](#documentSettingsButton) for the open document. **Shortcuts** and **SpaceMouse** moved there from the View tab.
-- **Drawing views:** [Break Out](#breakOutButton) shows the inside of a part, [Slice](#sliceViewButton) shows only cut faces, and [Crop](#cropViewButton) leaves out what is outside a frame.
-- **Drawing notes:** [Hole and Thread](#holeNoteButton) and [Chamfer Note](#chamferNoteButton) measure the model and follow its changes.
-- **Android:** the app no longer opens to an empty screen now and then.
+- **Drawings:** a [new drawing](#newDrawingAction) is a file of its own that can show [several parts and assemblies](#drawingBrowser), and follows them. [Edit Sheet](#sheetSetupButton) moves the title block, and gives a sheet its own revision.
+- **Windows:** [Side by Side](#sideBySideButton) and [Stacked](#stackWindowsButton) show all open documents at once.
+- **Part commands:** [Extrude](#extrudeButton) can start at a distance or a face and make a thin wall. [Sweep](#sweepButton) can twist and follow a rail, [Loft](#loftButton) has guide rails, and [Fillet](#filletButton), [Draft](#draftButton), [Shell](#shellButton), [Coil](#coilButton) and patterns have more options. [Align](#alignButton) puts a body against another one.
+- **Holes:** a [hole](#holeButton) goes where you click. New are clearance holes that fit the screw, spotfaces and pipe threads.
+- **Plastic parts:** [Boss](#bossButton), [Snap Fit](#snapFitButton), [Lip](#lipButton) and [Rest](#restButton) shape both halves of a housing, and a [Plastic Rule](#plasticRuleButton) sets their sizes.
+- **Assemblies:** [Place](#placeButton) puts parts where you click, and [Assemble](#assembleButton) joins two parts with two clicks. [Free Move](#freeMoveButton) and [Free Rotate](#freeRotateButton) take a part out of the way.
+- **Sheet metal:** [Sheet Metal Defaults](#sheetDefaultsButton) sets a rule for each material. [Bend](#sheetJoinButton) joins sheets and [Cut](#sheetCutButton) goes across bends. There are [punches of your own](#sheetPunchButton), [forming lines](#sheetMarkButton) and a [front side](#sheetSideButton). A [hem](#sheetHemButton) can hold a rope, and a [lofted flange](#sheetLoftButton) can be an open chute.
 
 ## The window {#window}
 
@@ -99,6 +97,7 @@ The ribbon only has the tabs that fit what is open:
 
 - A part has **Sheet Metal**, an assembly has **Assemble**, and a [presentation](#presentation) has **Presentation**.
 - **Sketch** is there while you draw a sketch.
+- A drawing with a [file of its own](#drawingBrowser) has the tabs for drawings.
 - Simulate, Electronics, Aircraft, Rocket, Drawing and Render open from [Environments](#environments). **Finish** at their right end closes them again.
 
 | Tab | Use it to |
@@ -2134,6 +2133,7 @@ Opens a window with what you prefer in every document. **Apply** shows a change 
 - **Colors:** light or dark.
 - **Display:** the visual style, the projection, smooth turns, the view cube and the direction of the mouse wheel.
 - **Sketch:** whether the view turns to a sketch when it opens, and whether the signs of constraints show.
+- **Assembly:** whether the first part is placed at the origin and grounded.
 - **New Documents:** millimeters or inches, and which axis points up.
 
 #### Document Settings {#documentSettingsButton icon=document-settings}
@@ -3577,6 +3577,10 @@ A dimension whose edge is no longer in the model turns purple and shows a questi
 
 The browser at the left lists the sheets with their views and tables, and a view stands below the one that it comes from. Click a view to select it, and double-click it to change it. Double-click a sheet to show it, or right-click it for **Edit Sheet** and **Delete Sheet**.
 
+The paper on the screen is cream. It prints white.
+
+On the tablet, tap **Drawing** in the menu. See [Make a drawing](#tablet-drawing).
+
 #### Models of a drawing {#drawingBrowser icon=drawing}
 
 A drawing with a file of its own keeps only the paths of its parts and assemblies. The browser lists them under **Models**.
@@ -3588,10 +3592,6 @@ A drawing with a file of its own keeps only the paths of its parts and assemblie
 - The dimensions use the unit that you chose when you started the drawing.
 
 The ribbon of such a drawing only has the tabs for drawings.
-
-The paper on the screen is cream. It prints white.
-
-On the tablet, tap **Drawing** in the menu. See [Make a drawing](#tablet-drawing).
 
 #### Base View {#baseViewsButton icon=base-views}
 
@@ -4007,7 +4007,7 @@ This tab makes photorealistic pictures of the model. While it is open, the pictu
 
 Click **Render** in the [Environments tab](#environments) to open it.
 
-![The Render tab with a steel flange on a red base. The materials are listed at the right, and the line below the picture shows how far it is.](images/render-tab.png)
+![A picture of a steel flange on a red base. The materials are listed at the right, and the line below the picture shows how far it is.](images/render-tab.png)
 
 | To do this | Do this |
 | --- | --- |
@@ -4160,7 +4160,7 @@ Saves the assembly instructions as a PDF file.
 
 PDM stands for product data management. A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
 
-![The PDM tab. The folders of the vault are at the left, the files in the middle, and the versions of the selected file below them.](images/pdm-tab.png)
+![A vault in the PDM tab. The folders of the vault are at the left, the files in the middle, and the versions of the selected file below them.](images/pdm-tab.png)
 
 The vault is on a **server**: this computer, or another one in your network. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
 
@@ -4527,6 +4527,7 @@ The tools work as in Desktop mode.
 - The [Simulate tab](#simulate).
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes, edge smoothness and curvature.
 - The [PDM tab](#pdm).
+- Drawings with a [file of their own](#drawingBrowser), and documents [side by side](#sideBySideButton).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
 - [Selecting](#select) with a window, **Select Other** and **Select More**, and measuring into a value of a command panel.
 - **Show in 3D**, **Check Fin Strength** and **Detailed Airflow** in [Rocket Flight](#rocketFlightButton). The rest of it is in the **More** menu of Tablet mode.
@@ -4753,6 +4754,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | RP, CP, MI | Rectangular pattern, circular pattern, mirror |
 | M | Measure |
 | P, J, C, Ctrl+H | Place, Joint, Constrain, Replace. J, C and Ctrl+H need a part in the document |
+| V, G | Free Move, Free Rotate, in an assembly |
 | FA, CF, HEM, FO, PT, CR | Face, Contour Flange, Hem, Fold, Punch, Corner, while the Sheet Metal tab is open |
 
 ### In a sketch
@@ -4801,7 +4803,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | “The constraints hold this in place” | Remove a constraint before you move or turn the selection |
 | “The cut does not touch the body” | Choose the other direction in the Extrude panel |
 | “The new shape does not touch the body” | Set **Result** to **New Solid** |
-| “The hole does not touch the body at this position” | Use smaller offsets from the center of the face |
+| “The hole does not touch the body at this position” | Click a place on the face, or use smaller offsets from its center |
 | Shell reports an invalid shape | Use a thinner wall, or move the holes apart. Walls must be thinner than half the gap between two holes |
 | A feature has a warning sign | Point at it to see the reason, then double-click it and pick its faces or edges again, or undo the last change |
 | New features appear in the middle of the history | Right-click **End of Part** and choose **Move to the End** |
