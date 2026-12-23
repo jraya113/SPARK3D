@@ -1601,11 +1601,19 @@ Runs a bundle of wires along the lines of sketches or the edges of a body, and g
 3. Set the **Thickness of the sleeve** and the **Extra length** that each wire needs for its connectors.
 4. Choose an end in **Show end** and its **Connector**: one row, two rows or round. **Distance of the contacts** is for all of them.
 
+**Wires and Pins** says more exactly what goes where:
+
+1. In the upper table, give each connector a name and its pins, such as `1-6, GND`. You can also set the end where it sits, its type and the part number of the real connector.
+2. In the lower table, choose the connector and the pin at both ends of each wire, its copper (`0.75` in mm² or `18 AWG`), color and signal. **Add Wire** takes the next free pins.
+3. Or choose **Load Wire List** and pick a spreadsheet (.xlsx or .csv). Its first row names the columns: Wire, From, From pin, To, To pin, Size, Color and Signal. Without columns for the pins, write the ends as `J1.3`. Connectors that are new in the list take the free ends of the route, so check where they are.
+
+**Save Wire List** writes the same table, with the length of each wire. The line below the tables names what is wrong, and pins with more than one wire. The table then takes the place of the settings for the wires in the panel. For a drawing of the cable, use [Harness](#harnessSheetButton) on the Drawing tab.
+
 A cable can also run from one part to another and follow them, in the same way as a [pipe](#pipeButton). The places you select are then the first ends in the list.
 
 The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire, and the connectors.
 
-A connector gets a place for each wire that ends there. It is a plain body with about the size of a real plug, not the model of a certain product. Its front is at the end of the route, so the cable needs a straight part of about 14 mm there for contacts at 2.54 mm.
+A connector gets a place for each wire that ends there, or for each of its pins. It is a plain body with about the size of a real plug, not the model of a certain product. Its front is at the end of the route, so the cable needs a straight part of about 14 mm there for contacts at 2.54 mm.
 
 #### Mold {#moldButton design.mold icon=mold}
 
@@ -2417,6 +2425,16 @@ Bodies with the same name and volume share a line, and the list counts them. It 
 Lists the welds of the model with their type, size, length, process and weight.
 
 It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
+
+#### Harness {#harnessSheetButton icon=harness-drawing}
+
+Draws a cable laid flat, as on the board where it is made, with its wire list and connector table.
+
+1. Make the cable with [Harness](#harnessButton) on the Design tab.
+2. Choose the cable, the parts of the drawing that you want and the scale. **Automatic** takes the largest scale that leaves room for the tables.
+3. Drag each part to where it should go. Double-click the cable to change its scale.
+
+The longest way through the cable lies level. All lengths are to scale, but the angles of the branches are not those of the model. The number above each piece is its length, and below it are its thickness and how many wires run in it. A cable that forms a ring can't be laid flat, but its tables still work. The drawing follows the model.
 
 #### Hole Table {#holeTableButton icon=hole-table}
 

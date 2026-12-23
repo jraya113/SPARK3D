@@ -3,6 +3,7 @@
 #include "spark3d/generators/connectors.hpp"
 #include "spark3d/generators/frames.hpp"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -127,6 +128,7 @@ struct HarnessSpec {
     double slack = 0.0;      // Extra length of each wire, in mm
     std::vector<ConnectorKind> connectors; // By end, as in HarnessEnds. Ends that are missing have none
     double pitch = 2.54;                   // Of the contacts in the connectors
+    std::vector<int> contacts; // By end. 0, or none given, for as many as wires end there
 };
 
 struct HarnessConnector {
@@ -135,8 +137,20 @@ struct HarnessConnector {
     kernel::Shape shape;
 };
 
+/// The part of a cable between two ends or branches. The same nodes meet at the same place.
+struct HarnessRun {
+    std::size_t first = 0;
+    std::size_t last = 0;
+    int firstEnd = -1; // As in HarnessEnds, or -1 for a branch
+    int lastEnd = -1;
+    double length = 0.0; // Along the bends
+    double diameter = 0.0;
+    std::vector<int> wires; // Their places in HarnessSpec::wires
+};
+
 struct Harness {
     kernel::Shape shape;
+    std::vector<HarnessRun> runs; // Without those that no wire takes
     std::vector<double> wireLengths; // Slack included
     double thickest = 0.0;           // Largest diameter of the bundle
     std::vector<HarnessConnector> connectors; // At ends without a wire there is none.
@@ -145,6 +159,8 @@ struct Harness {
 /// The open ends of the route, in the order of its lines.
 [[nodiscard]] std::vector<kernel::Vec3> HarnessEnds(const std::vector<FrameLine>& lines);
 [[nodiscard]] kernel::Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSpec& spec);
+/// The same without any shapes, which takes no time.
+[[nodiscard]] kernel::Result<Harness> DescribeHarness(const std::vector<FrameLine>& lines, const HarnessSpec& spec);
 
 /// The diameter of a bundle of round wires.
 [[nodiscard]] double BundleDiameter(const std::vector<double>& wireDiameters);

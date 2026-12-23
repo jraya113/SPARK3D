@@ -1,8 +1,14 @@
 #include "desktop_test_fixture.hpp"
 #include "sketch_model_fixture.hpp"
 
+#include "drawing_canvas.hpp"
+#include "spark3d/generators/harness_plan.hpp"
+
+#include <QDialogButtonBox>
 #include <QListWidget>
+#include <QPushButton>
 #include <QTableWidget>
+#include <QTemporaryDir>
 
 namespace {
 
@@ -121,6 +127,89 @@ TEST_F(DesktopFrameTest, PipeConnectsTheSelectedFacesOfTwoBodies) {
     EXPECT_TRUE(pipe.targetEdgeIds.empty());
     EXPECT_NEAR(session.ListBodies()[2].bounds.min.x, 50.0, 1.0e-3);
     EXPECT_NEAR(session.ListBodies()[2].bounds.max.x, 300.0, 1.0e-3);
+}
+
+/// Runs `use` with the next dialog above the open panel.
+void InTheDialogAbove(QWidget* panel, const std::function<void(QDialog&)>& use) {
+    QTimer::singleShot(0, [panel, use]() {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(dialog, nullptr);
+        ASSERT_NE(dialog, panel);
+        use(*dialog);
+    });
+}
+
+TEST_F(DesktopFrameTest, WiresGetPinsFromAWireList) {
+    AddSketch(Drawing().Chain({{0, 0}, {400, 0}, {400, 300}}, false));
+    QTemporaryDir folder;
+    QFile list(folder.filePath("list.csv"));
+    ASSERT_TRUE(list.open(QIODevice::WriteOnly));
+    list.write("Wire,From,From pin,To,To pin,AWG,Color,Signal\nA1,J1,1,X5,3,18,red,+12V\nA2,J1,2,X5,1,18,black,GND\n");
+    list.close();
+    ClickAndUse("harnessButton", [&](QDialog& panel) {
+        InTheDialogAbove(&panel, [&](QDialog& dialog) {
+            auto* connectors = dialog.findChild<QTableWidget*>("harnessConnectors");
+            auto* wires = dialog.findChild<QTableWidget*>("harnessWires");
+            auto* ok = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            ASSERT_EQ(connectors->rowCount(), 2);
+            EXPECT_EQ(wires->rowCount(), 1) << "that of the panel";
+            EXPECT_TRUE(wires->item(0, 8)->text().contains("mm"));
+            bool ok1 = false;
+            ASSERT_TRUE(QMetaObject::invokeMethod(&dialog, "LoadList", Q_RETURN_ARG(bool, ok1), Q_ARG(QString, list.fileName())));
+            EXPECT_TRUE(ok1);
+            ASSERT_EQ(wires->rowCount(), 2);
+            EXPECT_EQ(connectors->item(1, 0)->text(), "X5");
+            EXPECT_EQ(connectors->item(1, 3)->text(), "1-3");
+            EXPECT_TRUE(dialog.findChild<QLabel*>("harnessMessage")->text().contains("X5"));
+            // A new name of a pin goes along to its wire.
+            connectors->item(1, 3)->setText("1, 2, OUT");
+            EXPECT_EQ(qobject_cast<QComboBox*>(wires->cellWidget(0, 4))->currentText(), "OUT");
+            connectors->item(1, 3)->setText("1");
+            EXPECT_FALSE(ok->isEnabled()) << "the pin of a wire is gone";
+            connectors->item(1, 3)->setText("1, OUT");
+            qobject_cast<QComboBox*>(wires->cellWidget(0, 4))->setCurrentIndex(1);
+            EXPECT_TRUE(ok->isEnabled()) << dialog.findChild<QLabel*>("harnessMessage")->text().toStdString();
+            dialog.findChild<QPushButton*>("addHarnessWire")->click();
+            EXPECT_EQ(wires->rowCount(), 3);
+            EXPECT_TRUE(ok->isEnabled());
+            const QString saved = folder.filePath("saved.csv");
+            ASSERT_TRUE(QMetaObject::invokeMethod(&dialog, "SaveList", Q_RETURN_ARG(bool, ok1), Q_ARG(QString, saved)));
+            EXPECT_TRUE(ok1 && QFile::exists(saved));
+            dialog.accept();
+        });
+        panel.findChild<QPushButton*>("wiresAndPins")->click();
+        EXPECT_TRUE(panel.findChild<QComboBox*>("wireFrom1")->isHidden());
+        EXPECT_TRUE(panel.findChild<QLabel*>("facts")->text().startsWith("3 wires and 2 connectors"));
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Harness, 2);
+    const auto f = session.ListFeatures().back();
+    ASSERT_TRUE(f.harness);
+    ASSERT_EQ(f.harness->wires.size(), 3U);
+    EXPECT_EQ(f.harness->wires[0].toPin, "OUT");
+    EXPECT_FALSE(f.parameters.contains("count"));
+    EXPECT_EQ(Bodies(), 3U) << "the cable and two connectors";
+}
+
+TEST_F(DesktopFrameTest, AHarnessIsDrawnFlat) {
+    Click("harnessSheetButton");
+    EXPECT_TRUE(session.ListFeatures().empty()) << "without a cable it only says so";
+    AddSketch(Drawing().Chain({{0, 0}, {400, 0}, {400, 300}}, false));
+    ClickAndUse("harnessButton", [&](QDialog& panel) { Accept(panel); });
+    ClickAndUse("harnessSheetButton", [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QComboBox*>("harness")->isHidden()) << "there is one only";
+        Accept(panel);
+    });
+    auto& canvas = *workspace.findChild<spark3d::ui::desktop::DrawingCanvas*>("drawingCanvas");
+    ASSERT_EQ(canvas.CurrentSheet().tables.size(), 3U);
+    const auto shows = [&](const std::string& text) {
+        const auto& labels = canvas.Graphics().labels;
+        return std::any_of(labels.begin(), labels.end(), [&](const auto& label) { return label.text == text; });
+    };
+    EXPECT_TRUE(shows("J2"));
+    EXPECT_TRUE(shows("J1.1"));
+    EXPECT_TRUE(shows("1:2") || shows("1:5")) << "the scale in the title block";
+    EXPECT_TRUE(canvas.Graphics().lost.empty());
 }
 
 TEST_F(DesktopFrameTest, HarnessPanelNamesTheEndsOfTheRoute) {

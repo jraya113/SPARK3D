@@ -32,6 +32,10 @@ add_library(spark3d_ui_desktop STATIC
     src/recovery_store.cpp
     src/recovery_store.hpp
     src/electronics_commands.cpp
+    src/harness_dialog.cpp
+    src/harness_dialog.hpp
+    src/harness_sheets.cpp
+    src/harness_sheets.hpp
     src/wiring_dialog.cpp
     src/feature_commands.cpp
     src/feature_form.cpp

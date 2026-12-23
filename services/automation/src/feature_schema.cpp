@@ -3,6 +3,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/rocket_parts.hpp"
+#include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/profiles.hpp"
 #include "spark3d/rocketry/materials.hpp"
 
@@ -95,7 +96,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::EndCap, "Closes the flat ends of a member with plates", "body faces"},
     TypeText{FeatureType::Gusset, "Stiffening plates in the corner between two flat faces", "body face toolBody toolFace"},
     TypeText{FeatureType::Pipe, "A bent tube or welded pipes along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the standard from 0. Or it connects the IDs in faces, which are flat faces or round edges of any bodies, or sides such as body_1/top, and follows them when they move", "references toolBody edges faces"},
-    TypeText{FeatureType::Harness, "A bundle of wires along the lines of the sketches in references, or edges of toolBody. Its ends count from 0. Or it connects the IDs in faces, which are flat faces or round edges of any bodies, or sides such as body_1/top. Those are its first ends. connector1, connector2 and so on put a plug on an end", "references toolBody edges faces"},
+    TypeText{FeatureType::Harness, "A bundle of wires along the lines of the sketches in references, or edges of toolBody. Its ends count from 0. Or it connects the IDs in faces, which are flat faces or round edges of any bodies, or sides such as body_1/top. Those are its first ends. connector1, connector2 and so on put a plug on an end. Or harness gives the connectors with named pins and the wires between them, and then the parameters for wires and connectors are not used", "references toolBody edges faces harness"},
     TypeText{FeatureType::MoldSplit, "The cavity and core halves of a mold around a body. axis is the way they open. Each side face in faces has openings and gets a slide. The lines of the sketches in references, drawn where the halves meet, become the runner. They end on the part at a gate, and one end is away from it for the sprue", "body faces references"},
     TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references", "references body face toolBody toolFace"},
     TypeText{FeatureType::SheetMetalContour, "Bends an open sketch of lines and arcs into a sheet", "sketch"},
@@ -574,6 +575,9 @@ json FeatureToJson(const FeatureNode& f, bool withGeometry) {
     if (withGeometry && f.sketch) {
         j["geometry"] = json::parse(SerializeSketch(*f.sketch));
     }
+    if (f.harness) {
+        j["harness"] = json::parse(SerializeHarness(*f.harness));
+    }
     if (withGeometry && f.cage) {
         j["cage"] = json::parse(SerializeCage(*f.cage));
     }
@@ -676,6 +680,16 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
                 throw ApiError(sketch.error);
             }
             f.sketch = std::make_shared<const SketchData>(std::move(sketch.value));
+        } else if (key == "harness" && f.type == FeatureType::Harness) {
+            if (value.is_null()) {
+                f.harness.reset();
+                continue;
+            }
+            auto plan = ParseHarness(value.dump());
+            if (!plan) {
+                throw ApiError(plan.error);
+            }
+            f.harness = std::make_shared<const generators::HarnessPlan>(std::move(plan.value));
         } else if (key == "cage" && f.type == FeatureType::Freeform) {
             auto cage = ParseCage(value.dump());
             if (!cage) {
