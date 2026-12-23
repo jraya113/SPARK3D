@@ -675,6 +675,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_interface_tests.cpp
         desktop_material_tests.cpp
         desktop_sheet_metal_tests.cpp
+        desktop_spacemouse_tests.cpp
         desktop_surface_tests.cpp
         desktop_library_tests.cpp
         desktop_mold_tests.cpp

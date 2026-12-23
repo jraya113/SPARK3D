@@ -135,6 +135,10 @@ public:
     void FinishTurn();
     /// This camera, moved so that the whole model fits in the view. Does not change the view.
     [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
+    /// The box around everything that FitAll shows. Empty when there is nothing.
+    [[nodiscard]] std::optional<kernel::BoundingBox> VisibleBox() const;
+    /// The place on the model that is seen in the middle of the view.
+    [[nodiscard]] std::optional<kernel::Vec3> PointInMiddle() const;
     /// The colors behind the model, at the top and at the bottom of the view.
     void SetBackground(const QColor& top, const QColor& bottom);
 

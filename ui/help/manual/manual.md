@@ -327,9 +327,17 @@ The most useful ones are also under [Keyboard shortcuts](#shortcuts).
 
 #### SpaceMouse {#spaceMouseButton icon=spacemouse}
 
-Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each axis, and whether it may turn the view.
+Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each movement, and what zooms.
 
-On Windows, a SpaceMouse turns, pans and zooms the view while SPARK3D is the active window. The dialog also lists what each button does. The settings return to their defaults when you restart SPARK3D.
+On Windows, a SpaceMouse moves the view while SPARK3D is the active window. The model follows the cap as if you held it in your hand:
+
+- Push the cap right or left, or pull it up and press it down, to move the model the same way.
+- Push the cap away from you to zoom out, and pull it towards you to zoom in.
+- Tilt or twist the cap to turn the model the same way. It turns around its middle while you can see all of it, and otherwise around what is in the middle of the view.
+
+On a drawing sheet, the cap moves and zooms the sheet.
+
+The window shows what the device reports while you move the cap. If a movement goes the wrong way, select **Reverse** beside it. Changes work at once, and SPARK3D remembers them when you select **OK**. The window also lists what each button does.
 
 ## Sketching {#sketching}
 

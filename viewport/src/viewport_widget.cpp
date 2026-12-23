@@ -705,6 +705,16 @@ void ViewportWidget::EndTurn() {
     }
 }
 
+std::optional<kernel::BoundingBox> ViewportWidget::VisibleBox() const {
+    return impl_->scene->VisibleBox();
+}
+
+std::optional<kernel::Vec3> ViewportWidget::PointInMiddle() const {
+    const QPointF middle = ToFramebuffer({0.5 * width(), 0.5 * height()});
+    const auto hit = impl_->scene->BodyPointAt(middle.x(), middle.y());
+    return hit ? std::optional(hit->second) : std::nullopt;
+}
+
 CameraState ViewportWidget::FittedCamera(const CameraState& state) const {
     return impl_->scene->FittedCamera(state);
 }
