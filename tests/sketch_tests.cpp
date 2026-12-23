@@ -638,4 +638,154 @@ TEST(SketchEditorTest, ParallelAndHorizontalKeepBothLines) {
     }
 }
 
+// --- Areas ---
+
+int AreaAt(const std::vector<document::SketchArea>& areas, Vec2 point) {
+    for (std::size_t i = 0; i < areas.size(); ++i) {
+        if (kernel::IsInArea(areas[i].face, kXY, point)) {
+            return static_cast<int>(i);
+        }
+    }
+    ADD_FAILURE() << "no area at " << point.u << ", " << point.v;
+    return 0;
+}
+
+const document::SketchArea& At(const std::vector<document::SketchArea>& areas, Vec2 point) {
+    return areas.at(static_cast<std::size_t>(AreaAt(areas, point)));
+}
+
+TEST(SketchAreaTest, CirclesThatOverlapMakeThreeAreas) {
+    SketchEditor editor;
+    DrawCircle(editor, {0, 0}, 10);
+    DrawCircle(editor, {10, 0}, 10);
+    const auto areas = document::AreasOf(editor.Data(), kXY);
+    ASSERT_TRUE(areas) << areas.error;
+    ASSERT_EQ(areas.value.size(), 3U);
+    const double lens = 200.0 * (kPi / 3.0 - std::sqrt(3.0) / 4.0);
+    EXPECT_NEAR(At(areas.value, {5, 0}).size, lens, 1.0e-6);
+    EXPECT_NEAR(At(areas.value, {-5, 0}).size, 100.0 * kPi - lens, 1.0e-6);
+    EXPECT_NEAR(At(areas.value, {15, 0}).size, 100.0 * kPi - lens, 1.0e-6);
+    // The same two circles are around each of them, so only the sides differ.
+    EXPECT_NE(At(areas.value, {5, 0}).ref.border, At(areas.value, {-5, 0}).ref.border);
+    EXPECT_NE(At(areas.value, {15, 0}).ref.border, At(areas.value, {-5, 0}).ref.border);
+}
+
+TEST(SketchAreaTest, AreasLieTheRightWayUpOnAnyPlane) {
+    SketchEditor editor;
+    DrawCircle(editor, {0, 0}, 10);
+    const auto front = document::AreasOf(editor.Data(), {{3, 4, 5}, {0, -1, 0}, {1, 0, 0}});
+    const auto below = document::AreasOf(editor.Data(), {{3, 4, 5}, {0, 0, -1}, {0, 1, 0}});
+    ASSERT_TRUE(front && below);
+    EXPECT_EQ(front.value.at(0).ref.border, below.value.at(0).ref.border);
+    EXPECT_GT(front.value.at(0).ref.border.at(0), 0); // Inside a circle is on its left.
+}
+
+TEST(SketchAreaTest, ARingAndItsHoleAreChosenApart) {
+    SketchEditor editor;
+    DrawRect(editor, {0, 0}, {40, 20});
+    DrawCircle(editor, {10, 10}, 5);
+    const auto areas = document::AreasOf(editor.Data(), kXY);
+    ASSERT_TRUE(areas) << areas.error;
+    ASSERT_EQ(areas.value.size(), 2U);
+    const auto size = [&](const std::vector<document::AreaRef>& chosen) {
+        const auto faces = document::ProfileFaces(editor.Data(), kXY, chosen);
+        EXPECT_TRUE(faces) << faces.error;
+        return faces ? kernel::KernelAdapter::ComputeSurfaceArea(faces.value).value : 0.0;
+    };
+    const auto ring = At(areas.value, {30, 10}).ref;
+    const auto hole = At(areas.value, {10, 10}).ref;
+    EXPECT_NEAR(size({}), 800.0 - 25.0 * kPi, 1.0e-6);
+    EXPECT_NEAR(size({ring}), 800.0 - 25.0 * kPi, 1.0e-6);
+    EXPECT_NEAR(size({hole}), 25.0 * kPi, 1.0e-6);
+    EXPECT_NEAR(size({ring, hole}), 800.0, 1.0e-6);
+    EXPECT_NEAR(size({ring, ring}), 800.0 - 25.0 * kPi, 1.0e-6);
+}
+
+TEST(SketchAreaTest, AChosenAreaFollowsItsCurves) {
+    SketchEditor editor;
+    DrawCircle(editor, {0, 0}, 10);
+    DrawCircle(editor, {10, 0}, 10);
+    const auto before = document::AreasOf(editor.Data(), kXY);
+    ASSERT_TRUE(before);
+    const auto lens = At(before.value, {5, 0}).ref;
+
+    // Both circles move so far that the old point lies outside of them.
+    SketchData moved = editor.Data();
+    for (auto& point : moved.points) {
+        point.at.u += 100.0;
+    }
+    const auto after = document::AreasOf(moved, kXY);
+    ASSERT_TRUE(after);
+    EXPECT_EQ(document::FindArea(after.value, kXY, lens), AreaAt(after.value, {105, 0}));
+
+    // A line through the area changes what is around it. Then the point decides.
+    DrawLine(editor, {3, -20}, {3, 20});
+    const auto cut = document::AreasOf(editor.Data(), kXY);
+    ASSERT_TRUE(cut);
+    EXPECT_EQ(document::FindArea(cut.value, kXY, lens), AreaAt(cut.value, lens.inside));
+
+    EXPECT_EQ(document::FindArea(after.value, kXY, {{500, 500}, {99}}), -1);
+    EXPECT_FALSE(document::ProfileFaces(moved, kXY, {{{500, 500}, {99}}}));
+}
+
+TEST(SketchAreaTest, AnExtrusionKeepsItsAreasInTheFile) {
+    SketchEditor editor;
+    DrawRect(editor, {0, 0}, {40, 20});
+    DrawCircle(editor, {10, 10}, 5);
+    document::DocumentSession session;
+    FeatureNode drawn;
+    drawn.type = FeatureType::Sketch;
+    drawn.sketch = std::make_shared<const SketchData>(editor.Data());
+    ASSERT_TRUE(session.AddFeature(drawn).ok);
+    const auto areas = document::AreasOf(editor.Data(), kXY);
+    ASSERT_TRUE(areas);
+    FeatureNode extrude;
+    extrude.type = FeatureType::ExtrudeSketch;
+    extrude.referenceFeatureId = session.ListFeatures().back().id;
+    extrude.parameters[document::param::kDistance] = 10.0;
+    extrude.areas = {At(areas.value, {10, 10}).ref};
+
+    const auto preview = session.PreviewFeature(extrude);
+    ASSERT_TRUE(preview) << preview.error;
+    ASSERT_TRUE(session.AddFeature(extrude).ok);
+    const auto volume = [](const document::DocumentSession& of) {
+        return kernel::KernelAdapter::ComputeVolume(of.GetBodyShape(of.ListBodies().front().id).value).value;
+    };
+    EXPECT_NEAR(volume(session), 250.0 * kPi, 1.0e-6);
+
+    const auto text = document::SerializeDocument(session.ExportState());
+    ASSERT_TRUE(text) << text.error;
+    const auto state = document::ParseDocument(text.value);
+    ASSERT_TRUE(state) << state.error;
+    document::DocumentSession loaded;
+    ASSERT_TRUE(loaded.LoadState(state.value).ok);
+    EXPECT_EQ(loaded.ListFeatures().back().areas, extrude.areas);
+    EXPECT_NEAR(volume(loaded), 250.0 * kPi, 1.0e-6);
+}
+
+TEST(SketchAreaTest, APreviewTellsWhatIsAddedAndCut) {
+    SketchEditor editor;
+    DrawCircle(editor, {10, 10}, 5);
+    document::DocumentSession session;
+    FeatureNode box;
+    box.type = FeatureType::Box;
+    box.parameters = {{"dx", 20.0}, {"dy", 20.0}, {"dz", 20.0}};
+    ASSERT_TRUE(session.AddFeature(box).ok);
+    FeatureNode drawn;
+    drawn.type = FeatureType::Sketch;
+    drawn.sketch = std::make_shared<const SketchData>(editor.Data());
+    ASSERT_TRUE(session.AddFeature(drawn).ok);
+    FeatureNode extrude;
+    extrude.type = FeatureType::ExtrudeSketch;
+    extrude.referenceFeatureId = session.ListFeatures().back().id;
+    extrude.targetBodyId = session.ListBodies().front().id;
+    extrude.parameters[document::param::kDistance] = 10.0;
+    extrude.booleanOp = kernel::BooleanOp::Cut;
+    const auto cut = session.PreviewFeature(extrude);
+    ASSERT_TRUE(cut) << cut.error;
+    ASSERT_EQ(cut.value.changes.size(), 1U);
+    EXPECT_EQ(cut.value.changes.front().op, kernel::BooleanOp::Cut);
+    EXPECT_NEAR(kernel::KernelAdapter::ComputeVolume(cut.value.changes.front().shape).value, 250.0 * kPi, 1.0e-6);
+}
+
 } // namespace

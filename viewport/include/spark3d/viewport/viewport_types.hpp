@@ -35,6 +35,7 @@ enum class SelectionKind {
     Body,
     Face,
     Edge,
+    Area, // Of a sketch. `bodyId` is the ID of the sketch, and `occtIndex` the number of the area
 };
 
 /// A surface to draw over a body. It has a color for every triangle or for every point, or stripes.
@@ -66,6 +67,8 @@ enum class SelectionFilter {
     Faces,
     Edges,
     Bodies,
+    Areas, // Those of ModelScene::SetAreas, also through the model
+    AreasAndFaces,
 };
 
 /// What dragging with the left mouse button does in MouseStyle::Cad.

@@ -324,6 +324,9 @@ json ToJson(const FeatureNode& f) {
     if (!f.referenceFeatureIds.empty()) {
         j["references"] = f.referenceFeatureIds;
     }
+    for (const auto& area : f.areas) {
+        j["areas"].push_back({{"inside", {Finite(area.inside.u), Finite(area.inside.v)}}, {"border", area.border}});
+    }
     j["boolean"] = NameOf(kBooleanOps, f.booleanOp);
     j["origin"] = ToJson(f.origin);
     j["direction"] = ToJson(f.direction);
@@ -384,6 +387,10 @@ FeatureNode FeatureFrom(const json& j) {
     f.toolFaceId = j.at("toolFace").get<std::string>();
     f.referenceFeatureId = j.at("reference").get<std::string>();
     f.referenceFeatureIds = j.value("references", std::vector<std::string>());
+    for (const auto& area : j.value("areas", json::array())) {
+        const auto& inside = area.at("inside");
+        f.areas.push_back({{inside.at(0).get<double>(), inside.at(1).get<double>()}, area.at("border").get<std::vector<int>>()});
+    }
     f.booleanOp = ValueOf(kBooleanOps, j.at("boolean").get<std::string>());
     f.origin = Vec3From(j.at("origin"));
     f.direction = Vec3From(j.at("direction"));

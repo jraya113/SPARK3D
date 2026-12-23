@@ -164,6 +164,8 @@ struct FeatureNode {
     /// The path sketch of a SweepSketch, the section sketches of a LoftSketch in order, or the
     /// features that a pattern or mirror repeats. Without any, those repeat the whole body.
     std::vector<std::string> referenceFeatureIds;
+    /// The areas of the sketch `referenceFeatureId` that the feature uses. Without any, all of it.
+    std::vector<AreaRef> areas;
     std::vector<std::string> targetEdgeIds; // On targetBodyId, but on toolBodyId for a sweep path
     std::vector<std::string> targetFaceIds;
     std::string targetFaceId;
@@ -254,8 +256,14 @@ struct FeaturePreview {
         std::string id;
         kernel::Shape shape;
     };
+    /// What a feature adds to a body, takes away from it, or keeps of it.
+    struct Change {
+        kernel::BooleanOp op = kernel::BooleanOp::Fuse;
+        kernel::Shape shape;
+    };
     std::vector<Body> bodies; // New and changed ones
     std::vector<std::string> removedBodyIds;
+    std::vector<Change> changes{}; // Empty when that is not known
 };
 
 /// What a command does when a later feature can no longer be rebuilt.

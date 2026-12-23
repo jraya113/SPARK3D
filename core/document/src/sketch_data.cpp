@@ -100,6 +100,79 @@ std::vector<kernel::ProfileCurve> ProfileOf(const SketchData& sketch) {
     return out;
 }
 
+kernel::Result<std::vector<SketchArea>> AreasOf(const SketchData& sketch, const kernel::Plane3& plane) {
+    using Out = kernel::Result<std::vector<SketchArea>>;
+    std::vector<int> ids; // Of the curves in ProfileOf
+    for (const auto& curve : sketch.curves) {
+        if (!curve.construction) {
+            ids.push_back(curve.id);
+        }
+    }
+    for (const auto& text : sketch.texts) {
+        ids.insert(ids.end(), text.outlines.size(), text.id);
+    }
+    const auto found = kernel::FindProfileAreas(ProfileOf(sketch), plane);
+    if (!found) {
+        return Out::Failure(found.error);
+    }
+    std::vector<SketchArea> out;
+    for (const auto& area : found.value) {
+        SketchArea next{{area.inside, {}}, area.face, area.size};
+        auto& border = next.ref.border;
+        for (const auto& side : area.border) {
+            const int id = ids[static_cast<std::size_t>(side.curve)];
+            border.push_back(side.left ? id : -id);
+        }
+        std::sort(border.begin(), border.end());
+        border.erase(std::unique(border.begin(), border.end()), border.end());
+        out.push_back(std::move(next));
+    }
+    return Out::Success(std::move(out));
+}
+
+int FindArea(const std::vector<SketchArea>& areas, const kernel::Plane3& plane, const AreaRef& ref) {
+    int best = -1;
+    double nearest = 0.0;
+    for (std::size_t i = 0; i < areas.size(); ++i) {
+        const auto& other = areas[i].ref;
+        const double away = std::hypot(other.inside.u - ref.inside.u, other.inside.v - ref.inside.v);
+        if (other.border == ref.border && (best < 0 || away < nearest)) {
+            best = static_cast<int>(i);
+            nearest = away;
+        }
+    }
+    for (std::size_t i = 0; best < 0 && i < areas.size(); ++i) {
+        if (kernel::IsInArea(areas[i].face, plane, ref.inside)) {
+            best = static_cast<int>(i);
+        }
+    }
+    return best;
+}
+
+kernel::Result<kernel::Shape> ProfileFaces(const SketchData& sketch, const kernel::Plane3& plane,
+                                           const std::vector<AreaRef>& chosen) {
+    if (chosen.empty()) {
+        return kernel::MakeProfileFaces(ProfileOf(sketch), plane);
+    }
+    const auto areas = AreasOf(sketch, plane);
+    if (!areas) {
+        return kernel::Result<kernel::Shape>::Failure(areas.error);
+    }
+    std::vector<kernel::Shape> faces;
+    std::set<int> used;
+    for (const auto& ref : chosen) {
+        const int index = FindArea(areas.value, plane, ref);
+        if (index < 0) {
+            return kernel::Result<kernel::Shape>::Failure(
+                "An area that was chosen is no longer in the sketch. Edit the feature and choose its areas again");
+        }
+        if (used.insert(index).second) {
+            faces.push_back(areas.value[static_cast<std::size_t>(index)].face);
+        }
+    }
+    return kernel::JoinAreas(faces);
+}
+
 bool IsClosedProfile(const SketchData& sketch) {
     std::map<std::pair<long long, long long>, int> ends;
     const auto add = [&](const kernel::Vec2& p) { ++ends[{std::llround(p.u * 1.0e4), std::llround(p.v * 1.0e4)}]; };

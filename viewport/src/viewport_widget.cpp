@@ -1,4 +1,5 @@
 #include "spark3d/viewport/viewport_widget.hpp"
+#include "handle_layer.hpp"
 
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/model_scene.hpp"
@@ -125,10 +126,12 @@ ViewportWidget::ViewportWidget(QWidget* parent)
     connect(impl_->hoverTimer, &QTimer::timeout, this, [this]() {
         UpdatePickRadius();
         const QPointF at = ToFramebuffer(impl_->hoverPos);
-        const SelectionInfo item = impl_->scene->Pick(at.x(), at.y());
-        const std::string datum = impl_->annotationsPickable ? impl_->scene->PickDatum(at.x(), at.y(), item) : std::string();
+        const std::string handle = impl_->scene->Handles().Pick(at.x(), at.y());
+        const bool arrow = impl_->scene->Handles().SetHover(handle);
+        const SelectionInfo item = handle.empty() ? impl_->scene->Pick(at.x(), at.y()) : SelectionInfo{};
+        const std::string datum = impl_->annotationsPickable && handle.empty() ? impl_->scene->PickDatum(at.x(), at.y(), item) : std::string();
         const bool other = impl_->scene->SetDatumHover(datum);
-        if (impl_->scene->SetHover(datum.empty() ? item : SelectionInfo{}) || other) {
+        if (impl_->scene->SetHover(datum.empty() ? item : SelectionInfo{}) || other || arrow) {
             RefreshView();
         }
     });
@@ -232,6 +235,46 @@ void ViewportWidget::ClearPreview() {
     impl_->scene->ClearPreview();
     RefreshView();
     emit PreviewCleared();
+}
+
+void ViewportWidget::SetAreas(const std::vector<AreaGeometry>& areas) {
+    impl_->scene->SetAreas(areas);
+    RefreshView();
+}
+
+void ViewportWidget::SetHandles(const std::vector<Handle>& handles) {
+    impl_->scene->Handles().Set(impl_->mouseStyle == MouseStyle::Cad ? handles : std::vector<Handle>{});
+    RefreshView();
+}
+
+const std::vector<Handle>& ViewportWidget::Handles() const noexcept {
+    return impl_->scene->Handles().Handles();
+}
+
+std::optional<QPointF> ViewportWidget::HandlePoint(const std::string& id) const {
+    const auto at = impl_->scene->Handles().MiddleOf(id);
+    const double dpr = devicePixelRatioF();
+    return at ? std::optional(QPointF((*at)[0] / dpr, height() - 1.0 - (*at)[1] / dpr)) : std::nullopt;
+}
+
+bool ViewportWidget::IsDraggingHandle() const noexcept {
+    return !impl_->scene->Handles().Grabbed().empty();
+}
+
+void ViewportWidget::DragHandle(const QPointF& to, bool done) {
+    auto& handles = impl_->scene->Handles();
+    const std::string id = handles.Grabbed(); // The answer may take the arrow away.
+    const QPointF at = ToFramebuffer(to);
+    const double value = handles.DragTo(at.x(), at.y());
+    const double pixel = handles.PixelSize(id);
+    if (done) {
+        handles.Release();
+    }
+    emit HandleDragged(id, value, pixel, done);
+    if (done) {
+        handles.SetHover({});
+        RefreshView();
+    }
 }
 
 void ViewportWidget::SetOpenSketch(const std::string& id) {
@@ -591,6 +634,7 @@ void ViewportWidget::ApplyAppearancePreset(const std::string& presetId) {
 void ViewportWidget::RefreshView() {
     if (impl_->renderer) {
         impl_->renderer->ResetCameraClippingRange();
+        impl_->scene->Handles().Place(devicePixelRatioF());
     }
     if (impl_->renderWindow && isVisible() && context() && context()->isValid()) {
         makeCurrent();
@@ -858,6 +902,12 @@ void ViewportWidget::mousePressEvent(QMouseEvent* event) {
         impl_->dragging =
             event->modifiers().testFlag(Qt::ShiftModifier) ? NavigationTool::Orbit : NavigationTool::Pan;
     } else if (event->button() == Qt::LeftButton) {
+        if (const QPointF at = ToFramebuffer(event->position());
+            impl_->tool == NavigationTool::None && impl_->scene->Handles().Grab(at.x(), at.y())) {
+            impl_->hasPress = false;
+            event->accept();
+            return;
+        }
         impl_->dragging = impl_->tool;
         impl_->hasPress = impl_->tool == NavigationTool::None;
         impl_->annotation = impl_->hasPress && impl_->annotationsPickable ? AnnotationAt(event->position().x(), event->position().y()) : 0;
@@ -887,6 +937,8 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
     }
     if (impl_->dragging != NavigationTool::None) {
         Drag(impl_->dragging, event->position());
+    } else if (IsDraggingHandle()) {
+        DragHandle(event->position(), false);
     } else if (impl_->annotation != 0) {
         impl_->annotationMoved = impl_->annotationMoved || (event->pos() - impl_->pressPos).manhattanLength() >= 5;
         if (impl_->annotationMoved) {
@@ -921,6 +973,11 @@ void ViewportWidget::DragBody(const QPointF& to) {
 }
 
 void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && IsDraggingHandle()) {
+        DragHandle(event->position(), true);
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton && impl_->pressedBody) {
         DropBody();
     }

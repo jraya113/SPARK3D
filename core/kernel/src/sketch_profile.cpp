@@ -5,16 +5,22 @@
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <BOPAlgo_Tools.hxx>
+#include <BOPTools_AlgoTools3D.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRepTools.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <BndLib_Add2dCurve.hxx>
+#include <Bnd_Box2d.hxx>
+#include <GProp_GProps.hxx>
 #include <Geom2dAPI_InterCurveCurve.hxx>
 #include <Geom2dAPI_Interpolate.hxx>
+#include <Geom2dAPI_ProjectPointOnCurve.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Circle.hxx>
 #include <Geom2d_Curve.hxx>
@@ -25,6 +31,7 @@
 #include <GeomAPI.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Plane.hxx>
+#include <IntTools_Context.hxx>
 #include <NCollection_HArray1.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -33,6 +40,7 @@
 #include <Standard_Failure.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
@@ -47,17 +55,21 @@
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
+#include <gp_Vec2d.hxx>
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <string>
+#include <utility>
 
 namespace spark3d::kernel {
 
 namespace {
 
 constexpr double kMinSize = 1.0e-6;
+constexpr double kOnCurve = 1.0e-5; // How far a border may lie from the curve that it follows
 
 gp_Pnt2d ToPoint(const Vec2& p) {
     return {p.u, p.v};
@@ -226,6 +238,147 @@ bool Encloses(const TopoDS_Face& outer, const TopoDS_Face& inner, const gp_Pln& 
     return false;
 }
 
+gp_Pln PlaneOf(const Plane3& plane) {
+    return gp_Ax3(ToPoint(plane.origin), ToDirection(plane.normal), ToDirection(plane.xDir));
+}
+
+template <typename T>
+Result<T> NotClosed() {
+    return Result<T>::Failure("The sketch has no closed profile. Connect the ends of its lines");
+}
+
+TopoDS_Edge EdgeOf(const ProfileCurve& curve, const gp_Pln& surface) {
+    const auto geometry = ToGeometry(curve);
+    if (geometry.IsNull()) {
+        return {};
+    }
+    return BRepBuilderAPI_MakeEdge(GeomAPI::To3d(geometry, surface)).Edge();
+}
+
+/// The same face, or its back when that one faces the way of the plane.
+TopoDS_Face Facing(const TopoDS_Face& face, const gp_Pln& surface) {
+    const Handle(Geom_Plane) found = Handle(Geom_Plane)::DownCast(BRep_Tool::Surface(face));
+    if (found.IsNull()) {
+        return face;
+    }
+    gp_Dir normal = found->Pln().Axis().Direction();
+    if (face.Orientation() == TopAbs_REVERSED) {
+        normal.Reverse();
+    }
+    return normal.Dot(surface.Axis().Direction()) < 0.0 ? TopoDS::Face(face.Reversed()) : face;
+}
+
+/// The smallest areas that the curves enclose, without overlaps. They all face the way of the plane.
+std::vector<TopoDS_Face> RegionsOf(const std::vector<ProfileCurve>& curves, const Plane3& plane) {
+    const gp_Pln surface = PlaneOf(plane);
+    BRep_Builder builder;
+    TopoDS_Compound edges;
+    builder.MakeCompound(edges);
+    for (const auto& curve : curves) {
+        if (const TopoDS_Edge edge = EdgeOf(curve, surface); !edge.IsNull()) {
+            builder.Add(edges, edge);
+        }
+    }
+    TopoDS_Shape split;
+    TopoDS_Shape loops;
+    TopoDS_Shape regions;
+    if (BOPAlgo_Tools::EdgesToWires(edges, split) != 0 ||
+        BOPAlgo_Tools::EdgesToWires(WithoutLooseEnds(split), loops, true) != 0 ||
+        !BOPAlgo_Tools::WiresToFaces(loops, regions)) {
+        return {};
+    }
+    ShapeMap faces;
+    TopExp::MapShapes(regions, TopAbs_FACE, faces);
+    std::vector<TopoDS_Face> out;
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        out.push_back(Facing(TopoDS::Face(faces.FindKey(i)), surface));
+    }
+    return out;
+}
+
+/// A curve that may bound an area, with the box around it.
+struct BoundingCurve {
+    Handle(Geom2d_Curve) curve;
+    Bnd_Box2d box;
+    int index = 0; // In the profile
+};
+
+std::vector<BoundingCurve> BoundingCurvesOf(const std::vector<ProfileCurve>& curves) {
+    std::vector<BoundingCurve> out;
+    for (std::size_t i = 0; i < curves.size(); ++i) {
+        BoundingCurve next;
+        next.curve = ToGeometry(curves[i]);
+        if (next.curve.IsNull()) {
+            continue;
+        }
+        next.index = static_cast<int>(i);
+        BndLib_Add2dCurve::Add(next.curve, next.curve->FirstParameter(), next.curve->LastParameter(), kOnCurve, next.box);
+        out.push_back(std::move(next));
+    }
+    return out;
+}
+
+/// Which curves bound a face, and on which side of them it lies.
+std::vector<AreaBorder> BorderOf(const TopoDS_Face& face, const gp_Pln& plane, const std::vector<BoundingCurve>& sources) {
+    std::vector<AreaBorder> border;
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+        double first = 0.0;
+        double last = 0.0;
+        const auto curve = BRep_Tool::Curve(edge, first, last);
+        if (curve.IsNull()) {
+            continue;
+        }
+        gp_Pnt middle;
+        gp_Vec way;
+        curve->D1(0.5 * (first + last), middle, way);
+        if (edge.Orientation() == TopAbs_REVERSED) {
+            way.Reverse(); // The face lies on the left of its border, seen from its front.
+        }
+        double u = 0.0;
+        double v = 0.0;
+        ElSLib::Parameters(plane, middle, u, v);
+        const gp_Pnt2d at(u, v);
+        const gp_Vec2d along(way.Dot(gp_Vec(plane.XAxis().Direction())), way.Dot(gp_Vec(plane.YAxis().Direction())));
+        for (const auto& source : sources) {
+            if (source.box.IsOut(at)) {
+                continue;
+            }
+            const Geom2dAPI_ProjectPointOnCurve nearest(at, source.curve);
+            if (nearest.NbPoints() == 0 || nearest.LowerDistance() > kOnCurve) {
+                continue;
+            }
+            gp_Pnt2d touch;
+            gp_Vec2d drawn;
+            source.curve->D1(nearest.LowerDistanceParameter(), touch, drawn);
+            const AreaBorder found{source.index, drawn.Dot(along) > 0.0};
+            if (std::find(border.begin(), border.end(), found) == border.end()) {
+                border.push_back(found);
+            }
+        }
+    }
+    std::sort(border.begin(), border.end());
+    return border;
+}
+
+std::optional<Vec2> PointInside(const TopoDS_Face& face, const gp_Pln& plane) {
+    gp_Pnt at;
+    gp_Pnt2d onFace;
+    const Handle(IntTools_Context) context = new IntTools_Context();
+    if (BOPTools_AlgoTools3D::PointInFace(face, at, onFace, context) != 0) {
+        return std::nullopt;
+    }
+    Vec2 out;
+    ElSLib::Parameters(plane, at, out.u, out.v);
+    return out;
+}
+
+double SizeOf(const TopoDS_Face& face) {
+    GProp_GProps properties;
+    BRepGProp::SurfaceProperties(face, properties);
+    return std::abs(properties.Mass());
+}
+
 } // namespace
 
 std::vector<Vec2> IntersectCurves(const ProfileCurve& a, const ProfileCurve& b) {
@@ -270,76 +423,76 @@ std::vector<Vec2> SampleCurve(const ProfileCurve& curve, int segments) {
 }
 
 TopoDS_Edge MakeCurveEdge(const ProfileCurve& curve, const Plane3& plane) {
-    const auto geometry = ToGeometry(curve);
-    if (geometry.IsNull()) {
-        return {};
-    }
-    const gp_Pln surface(gp_Ax3(ToPoint(plane.origin), ToDirection(plane.normal), ToDirection(plane.xDir)));
-    return BRepBuilderAPI_MakeEdge(GeomAPI::To3d(geometry, surface)).Edge();
+    return EdgeOf(curve, PlaneOf(plane));
 }
 
 Result<Shape> MakeProfileFaces(const std::vector<ProfileCurve>& curves, const Plane3& plane) {
     return Guarded("The profile could not be built", [&]() -> Result<Shape> {
-        const gp_Pln surface(gp_Ax3(ToPoint(plane.origin), ToDirection(plane.normal), ToDirection(plane.xDir)));
-        BRep_Builder builder;
-        TopoDS_Compound edges;
-        builder.MakeCompound(edges);
-        for (const auto& curve : curves) {
-            if (const TopoDS_Edge edge = MakeCurveEdge(curve, plane); !edge.IsNull()) {
-                builder.Add(edges, edge);
-            }
-        }
-        const auto notClosed = [] {
-            return Result<Shape>::Failure(
-                "The sketch has no closed profile. Connect the ends of its lines");
-        };
-        TopoDS_Shape split;
-        if (BOPAlgo_Tools::EdgesToWires(edges, split) != 0) {
-            return notClosed();
-        }
-        TopoDS_Shape loops;
-        TopoDS_Shape regions;
-        if (BOPAlgo_Tools::EdgesToWires(WithoutLooseEnds(split), loops, true) != 0 ||
-            !BOPAlgo_Tools::WiresToFaces(loops, regions)) {
-            return notClosed();
-        }
-
-        ShapeMap faces;
-        TopExp::MapShapes(regions, TopAbs_FACE, faces);
-        std::vector<TopoDS_Face> filled;
-        for (int i = 1; i <= faces.Extent(); ++i) {
-            const TopoDS_Face face = TopoDS::Face(faces.FindKey(i));
+        const gp_Pln surface = PlaneOf(plane);
+        const auto regions = RegionsOf(curves, plane);
+        std::vector<Shape> filled;
+        for (std::size_t i = 0; i < regions.size(); ++i) {
             int around = 0;
-            for (int j = 1; j <= faces.Extent(); ++j) {
-                if (i != j && Encloses(TopoDS::Face(faces.FindKey(j)), face, surface)) {
+            for (std::size_t j = 0; j < regions.size(); ++j) {
+                if (i != j && Encloses(regions[j], regions[i], surface)) {
                     ++around;
                 }
             }
             if (around % 2 == 0) {
-                filled.push_back(face);
+                filled.push_back(WrapShape(regions[i]));
             }
         }
-        if (filled.empty()) {
-            return notClosed();
+        return filled.empty() ? NotClosed<Shape>() : JoinAreas(filled);
+    });
+}
+
+Result<std::vector<ProfileArea>> FindProfileAreas(const std::vector<ProfileCurve>& curves, const Plane3& plane) {
+    using Out = Result<std::vector<ProfileArea>>;
+    return Guarded("The areas of the profile could not be found", [&]() -> Out {
+        std::vector<ProfileArea> areas;
+        const std::vector<BoundingCurve> sources = BoundingCurvesOf(curves);
+        for (const auto& face : RegionsOf(curves, plane)) {
+            ProfileArea area;
+            area.face = WrapShape(face);
+            const auto inside = PointInside(face, PlaneOf(plane));
+            if (!inside) {
+                continue; // Thinner than anything that can be built
+            }
+            area.inside = *inside;
+            area.size = SizeOf(face);
+            area.border = BorderOf(face, PlaneOf(plane), sources);
+            areas.push_back(std::move(area));
         }
-        TopoDS_Compound result;
-        builder.MakeCompound(result);
-        for (const auto& face : filled) {
-            // The region may lie upside down. Turn it, so that all face the same way and join.
-            const bool flipped = [&] {
-                const Handle(Geom_Plane) found = Handle(Geom_Plane)::DownCast(BRep_Tool::Surface(face));
-                if (found.IsNull()) {
-                    return false;
-                }
-                gp_Dir normal = found->Pln().Axis().Direction();
-                if (face.Orientation() == TopAbs_REVERSED) {
-                    normal.Reverse();
-                }
-                return normal.Dot(surface.Axis().Direction()) < 0.0;
-            }();
-            builder.Add(result, flipped ? face.Reversed() : TopoDS_Shape(face));
+        return areas.empty() ? NotClosed<std::vector<ProfileArea>>() : Out::Success(std::move(areas));
+    });
+}
+
+bool IsInArea(const Shape& area, const Plane3& plane, const Vec2& point) {
+    try {
+        const TopoDS_Face face = TopoDS::Face(UnwrapShape(area));
+        const Handle(Geom_Plane) surface = Handle(Geom_Plane)::DownCast(BRep_Tool::Surface(face));
+        if (surface.IsNull()) {
+            return false;
         }
-        ShapeUpgrade_UnifySameDomain unify(result, true, true, false);
+        double u = 0.0;
+        double v = 0.0;
+        ElSLib::Parameters(surface->Pln(), ElSLib::Value(point.u, point.v, PlaneOf(plane)), u, v);
+        const BRepTopAdaptor_FClass2d classifier(face, Precision::Confusion());
+        return classifier.Perform(gp_Pnt2d(u, v)) != TopAbs_OUT;
+    } catch (const Standard_Failure&) {
+        return false;
+    }
+}
+
+Result<Shape> JoinAreas(const std::vector<Shape>& faces) {
+    return Guarded("The areas could not be joined", [&]() -> Result<Shape> {
+        BRep_Builder builder;
+        TopoDS_Compound all;
+        builder.MakeCompound(all);
+        for (const auto& face : faces) {
+            builder.Add(all, UnwrapShape(face));
+        }
+        ShapeUpgrade_UnifySameDomain unify(all, true, true, false);
         unify.Build();
         return Result<Shape>::Success(WrapShape(unify.Shape()));
     });

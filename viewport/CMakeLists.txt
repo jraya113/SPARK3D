@@ -75,6 +75,9 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/annotation_layer.hpp
         src/datum_layer.cpp
         src/datum_layer.hpp
+        include/spark3d/viewport/handle.hpp
+        src/handle_layer.cpp
+        src/handle_layer.hpp
         include/spark3d/viewport/study_scene.hpp
         src/camera_math.cpp
         src/exploded_view.cpp

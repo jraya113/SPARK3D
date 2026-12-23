@@ -756,7 +756,7 @@ Outcome ExtrudeSketch(const FeatureNode& f, const FeatureContext& context) {
         return ExtrudeAsSurface(f, *sketch);
     }
     const Plane3& plane = sketch->plane;
-    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), plane);
+    const auto profile = ProfileFaces(*sketch->sketch, plane, f.areas);
     if (!profile) {
         return Fail(profile.error);
     }
@@ -824,7 +824,7 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
         const auto lines = kernel::MakeLines(ProfileOf(*sketch->sketch), sketch->plane);
         return Done(lines ? kernel::SweepLines(lines.value, path.value, orientation) : lines);
     }
-    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
+    const auto profile = ProfileFaces(*sketch->sketch, sketch->plane, f.areas);
     if (!profile) {
         return Fail(profile.error);
     }
@@ -902,7 +902,7 @@ Outcome TurnSketch(const FeatureNode& f, const FeatureContext& context) {
         const auto lines = kernel::MakeLines(ProfileOf(*sketch->sketch), sketch->plane);
         return Done(lines ? kernel::RevolveLines(lines.value, axis.value, Get(f, param::kAngleDeg, 360.0)) : lines);
     }
-    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
+    const auto profile = ProfileFaces(*sketch->sketch, sketch->plane, f.areas);
     if (!profile) {
         return Fail(profile.error);
     }
@@ -928,7 +928,7 @@ Outcome Emboss(const FeatureNode& f, const FeatureContext& context) {
     if (!target.face) {
         return Fail(target.error);
     }
-    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
+    const auto profile = ProfileFaces(*sketch->sketch, sketch->plane, f.areas);
     if (!profile) {
         return Fail(profile.error);
     }
