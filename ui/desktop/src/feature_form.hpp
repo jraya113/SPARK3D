@@ -172,6 +172,7 @@ private:
     void HelixInputs();
     void ProjectedInputs();
     void CrossingInputs();
+    void BridgeInputs();
     /// A whole body or some of its faces, stored as targetBodyId and targetFaceIds. Returns the inputs, with
     /// the choice between the two first.
     std::vector<QWidget*> BodyOrFaces(const QString& label);

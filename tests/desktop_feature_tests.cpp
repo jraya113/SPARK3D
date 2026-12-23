@@ -903,6 +903,36 @@ TEST_F(DesktopFeatureTest, CurvesInSpaceComeFromPanels) {
     EXPECT_NEAR(spark3d::kernel::LengthOf(session.GetFeature(around.id)->curves), 40.0, 1.0e-4) << status;
 }
 
+TEST_F(DesktopFeatureTest, ABridgeJoinsTheNearestEnds) {
+    const auto box = AddBox(60, 40, 10);
+    AddSketch("Rail", Drawing().Chain({{160, 0}, {110, 0}}, false), StandardPlane::XY, 30.0);
+    Select(EdgeAt(box, {30, 0, 10}));
+    ClickAndUse(QStringLiteral("bridgeCurveButton"), [&](QDialog& panel) {
+        const auto number = [&](const char* name) { return panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(name)); };
+        EXPECT_FALSE(panel.findChild<QToolButton*>(QStringLiteral("edge"))->isHidden());
+        panel.findChild<QComboBox*>(QStringLiteral("from2"))->setCurrentIndex(1);
+        EXPECT_TRUE(panel.findChild<QToolButton*>(QStringLiteral("edge2"))->isHidden());
+        EXPECT_NEAR(number("at2")->value(), 100.0, 1.0e-9) << "the end of the rail is nearer";
+        panel.findChild<QComboBox*>(QStringLiteral("smoothness"))->setCurrentIndex(0);
+        EXPECT_TRUE(number("tension")->isHidden());
+        Accept(panel, {{"smoothness2", 0}});
+    });
+    ExpectAdded(FeatureType::Sketch3D, 3);
+    const auto bridge = session.ListFeatures().back();
+    EXPECT_EQ(bridge.targetBodyId, box);
+    ASSERT_EQ(bridge.referenceFeatureIds.size(), 2u);
+    EXPECT_TRUE(bridge.referenceFeatureIds.front().empty());
+    const auto corner = session.GetBodyBoundingBox(box).value;
+    const double wanted = std::hypot(110.0 - corner.max.x, corner.min.y, 30.0 - corner.max.z);
+    EXPECT_NEAR(spark3d::kernel::LengthOf(bridge.curves), wanted, 1.0e-3);
+
+    Edit(bridge.name, [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("from2"))->currentIndex(), 1);
+        Accept(panel, {{"smoothness", 2}, {"smoothness2", 2}});
+    });
+    EXPECT_GT(spark3d::kernel::LengthOf(session.GetFeature(bridge.id)->curves), wanted + 0.1) << status;
+}
+
 #ifdef SPARK3D_HAS_SKETCH
 TEST_F(DesktopFeatureTest, A3DSketchIsClickedInTheView) {
     const auto box = AddBox(40, 40, 40);

@@ -147,7 +147,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Unwrap, "Lays faces that hang together flat, as a surface", "body faces"},
     TypeText{FeatureType::Mark, "Draws the lines of a sketch on faces, for a laser or a pen. It cuts nothing", "body faces sketch"},
     TypeText{FeatureType::Finish, "Says how a body, or some of its faces, are treated, such as painted. color is 0xRRGGBB as a number, and text describes it. It changes no shape", "body faces text"},
-    TypeText{FeatureType::Sketch3D, "Curves in space, for paths, guide rails and patches. Drawn takes its points, lines and splines from space. Helix winds around an axis, a work axis in reference, or the round toolFace. Projected lays the sketch in references on faces of the body, or on all of it. Crossing is where the body meets a plane or toolBody, or where two sketches in references meet when they are extruded", "body faces reference references toolBody toolFace space"},
+    TypeText{FeatureType::Sketch3D, "Curves in space, for paths, guide rails and patches. Drawn takes its points, lines and splines from space. Helix winds around an axis, a work axis in reference, or the round toolFace. Projected lays the sketch in references on faces of the body, or on all of it. Crossing is where the body meets a plane or toolBody, or where two sketches in references meet when they are extruded. Bridge joins two lines smoothly, each an edge (edges and toolEdges) or a sketch in references, with an empty text for a side that is an edge", "body faces edges reference references toolBody toolFace toolEdges space"},
     TypeText{FeatureType::BlendSurface, "A surface from edges of a body to edges of another one, or of the same one. It goes on from the faces there as smoothly as smoothness and smoothness2 say", "body edges toolBody toolEdges"},
     TypeText{FeatureType::MatchSurface, "Bends the face at an open edge of a surface so that it meets the edge toolEdges of another body smoothly", "body edges toolBody toolEdges"},
     TypeText{FeatureType::HealSurfaces, "Repairs surfaces, usually imported ones, and joins them: closes gaps, removes tiny edges and narrow faces, and patches holes up to holeSize across", "toolBodies"},
@@ -305,7 +305,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Lip: return {"Lip", "Groove"};
         case FeatureType::Slot: return {"Plain", "Stepped", "TSlot"};
         case FeatureType::Finish: return {"Paint", "PowderCoating", "Anodizing", "Plating", "Galvanizing", "HeatTreatment", "Polishing", "Blasting", "Other"};
-        case FeatureType::Sketch3D: return {"Drawn", "Helix", "Projected", "Crossing"};
+        case FeatureType::Sketch3D: return {"Drawn", "Helix", "Projected", "Crossing", "Bridge"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
         case FeatureType::WorkAxis: return {"Standard", "Edge", "TwoPoints", "TwoPlanes"};
@@ -831,7 +831,7 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
         } else if (key == "references") {
             f.referenceFeatureIds.clear();
             for (const auto& name : TextsIn(value, key)) {
-                f.referenceFeatureIds.push_back(FindFeature(name, session));
+                f.referenceFeatureIds.push_back(name.empty() ? name : FindFeature(name, session)); // A side of a bridge may have none
             }
         } else if (key == "operation") {
             const auto index = IndexOf(kOperations, TextIn(value, key));

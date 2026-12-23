@@ -66,6 +66,10 @@ inline constexpr char kSmoothness2[] = "smoothness2";
 inline constexpr char kTension[] = "tension";
 inline constexpr char kTension2[] = "tension2";
 inline constexpr char kOtherSide2[] = "otherSide2";
+/// Of a bridge curve: where it meets the lines, in % of their lengths. By itself it leaves past the
+/// nearer end, and with `kOtherSide` and `kOtherSide2` the other way.
+inline constexpr char kAtPercent[] = "atPercent";
+inline constexpr char kAtPercent2[] = "atPercent2";
 inline constexpr char kReachPercent[] = "reachPercent"; // How much of a matched surface may change
 inline constexpr char kNearest[] = "nearest";           // 1 matches the nearest points and not the whole edge
 /// Of a repair, which also closes gaps up to `kGap`. Edges shorter than `kSmallest` go away, and holes up

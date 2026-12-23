@@ -144,6 +144,7 @@ constexpr Place kPlaces[] = {
     {"helixCurveButton", "helix-curve", "More", QT_TRANSLATE_NOOP("TabletMenu", "Helical Curve")},
     {"projectSurfaceButton", "project-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Project to Surface")},
     {"intersectionCurveButton", "intersection-curve", "More", QT_TRANSLATE_NOOP("TabletMenu", "Intersection Curve")},
+    {"bridgeCurveButton", "bridge-curve", "More", QT_TRANSLATE_NOOP("TabletMenu", "Bridge Curve")},
     {"plasticRuleButton", "plastic-rule", "More"},
     {"patchButton", "boundary-patch", "More"},
     {"loftSurfaceButton", "loft-surface", "More"},

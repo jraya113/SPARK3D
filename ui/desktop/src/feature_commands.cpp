@@ -180,6 +180,7 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
         {"sketch.helix", {SpaceSource::Helix, "Helix"}},
         {"sketch.project_surface", {SpaceSource::Projected, "Projected Curve"}},
         {"sketch.crossing", {SpaceSource::Crossing, "Intersection Curve"}},
+        {"sketch.bridge", {SpaceSource::Bridge, "Bridge Curve"}},
     };
     if (const auto space = kSpaceSketches.find(id); space != kSpaceSketches.end()) {
         const auto [source, name] = space->second;
@@ -192,6 +193,10 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
         }
         if (source == SpaceSource::Crossing && session_.ListBodies().empty() && !HasSketch()) {
             Refuse(tr("Add a body, or draw two sketches first."));
+            return true;
+        }
+        if (source == SpaceSource::Bridge && session_.ListBodies().empty() && !HasSketch() && !HasSpaceSketch()) {
+            Refuse(tr("Add a body, or draw the lines to join first."));
             return true;
         }
         CreateFeature(FeatureType::Sketch3D, name, {{document::param::kKind, static_cast<double>(source)}});

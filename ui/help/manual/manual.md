@@ -978,6 +978,12 @@ Adds the line where two shapes cross.
 - **Two bodies**, which stay as they are.
 - **Two sketches** that lie in different planes. The line looks like the first sketch from one side and like the second one from the other side.
 
+#### Bridge Curve {#bridgeCurveButton sketch.bridge icon=bridge-curve}
+
+Joins two edges or sketch lines with one smooth curve.
+
+Select an edge, or a sketch, for each side. The curve joins the ends that are nearest to each other. **Leaves at** and **Arrives at** move it along the lines, and **Leave the other way** turns it around there. A higher tension keeps it longer in its first direction. The curve can be the path of a sweep or pipe, or a rail of a loft.
+
 ### Create solids {#create}
 
 Extrude, Revolve, Sweep and Coil ask for the **Result**: make a new solid, join it to a body, cut it from a body, keep only the overlap with a body, or make a surface.

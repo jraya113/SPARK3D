@@ -179,7 +179,9 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kHelixBy, param::kRadius, param::kPitch, param::kTurns,
                                   param::kHeight, param::kTaperDeg, param::kAngleDeg, param::kOffset,
                                   param::kLeftHanded, param::kFlipped, param::kAxis, param::kProjection,
-                                  param::kCrossing, param::kPlane};
+                                  param::kCrossing, param::kPlane, param::kSmoothness, param::kSmoothness2,
+                                  param::kTension, param::kTension2, param::kAtPercent, param::kAtPercent2,
+                                  param::kOtherSide, param::kOtherSide2};
         return kNames;
     }
     case FeatureType::Sweep: {

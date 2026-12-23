@@ -191,7 +191,7 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 /// Offset starts at a distance from the sketch, Face at the flat face in targetFaceIds, on any body.
-enum class SpaceSource { Drawn, Helix, Projected, Crossing }; // Where the curves of a Sketch3D come from
+enum class SpaceSource { Drawn, Helix, Projected, Crossing, Bridge }; // Where the curves of a Sketch3D come from
 enum class HelixBy { PitchAndTurns, PitchAndHeight, TurnsAndHeight };
 enum class CrossingOf { BodyAndPlane, TwoBodies, TwoSketches }; // Two sketches cross as if both were extruded
 enum class ExtrudeStart { Sketch, Offset, Face };
