@@ -59,6 +59,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/core/document` | OCAF / parametric feature tree & undo/redo | Headless; zero Qt headers |
 | `/core/io` | STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF | Headless; zero Qt headers |
 | `/core/meshedit` | Changes meshes: joins, cuts, hollows, smooths and repairs them, and finds their sections | Headless; zero Qt and OCCT headers |
+| `/core/connect` | Suggests solids that join chosen faces and go around other bodies | Headless; zero Qt headers |
 | `/core/meshing` | Gmsh C++ bridge | Headless; zero Qt headers |
 | `/core/solvers` | Out-of-process CalculiX & OpenFOAM runners | Headless; zero Qt headers |
 | `/core/electronics` | Electronic devices: KiCad boards, their parts, pins and connections | Headless; zero Qt headers |

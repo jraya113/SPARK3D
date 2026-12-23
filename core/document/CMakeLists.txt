@@ -60,6 +60,7 @@ add_library(spark3d_document STATIC
     src/length_unit.cpp
     src/linked_file.cpp
     src/wire_list.cpp
+    src/lightweight_features.cpp
     src/mesh_operations.cpp
     src/mold_features.cpp
     src/plastic_features.cpp
@@ -130,6 +131,7 @@ target_link_libraries(spark3d_document
         spark3d::kernel
         spark3d::generators
         spark3d::assembly
+        spark3d::connect_faces
         spark3d::freeform
         spark3d::meshedit
         spark3d::rocketry

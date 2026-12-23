@@ -5,6 +5,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QElapsedTimer>
+#include <QGuiApplication>
 #include <QListWidget>
 #include <QToolButton>
 
@@ -21,7 +22,8 @@ using document::FeatureNode;
 namespace {
 
 constexpr int kPreviewDelayMs = 120;
-constexpr int kSlowPreviewMs = 3000; // Slower ones only run when the user presses OK
+constexpr int kLongestDelayMs = 1200;
+constexpr int kWaitMs = 400; // The pointer shows that a preview takes longer than this
 
 /// True for features that change a body by adding or removing a shape, which can be done again.
 bool CanRepeat(const FeatureNode& f) {
@@ -115,8 +117,15 @@ void FeatureForm::Changed() {
     fresh_ = false;
     panel_.FitSoon();
     PlaceArrows();
-    if (previewMs_ < kSlowPreviewMs && !(dragging_ && timer_.isActive())) {
-        timer_.start(std::max(kPreviewDelayMs, 2 * previewMs_));
+    if (previewMs_ < slowPreviewMs_ && !(dragging_ && timer_.isActive())) {
+        timer_.start(std::clamp(2 * previewMs_, kPreviewDelayMs, kLongestDelayMs));
+    } else if (previewMs_ >= slowPreviewMs_) {
+        // The last one does not fit the inputs any more.
+        if (workspace_.viewport_) {
+            workspace_.viewport_->ClearPreview();
+        }
+        panel_.SetMessage({});
+        emit workspace_.StatusMessage(Tr("This takes a while to calculate. Press OK to see the result."));
     }
 }
 
@@ -134,9 +143,16 @@ void FeatureForm::ShowPreview() {
     }
     QElapsedTimer clock;
     clock.start();
-    const auto feature = Read();
+    auto feature = Read();
+    if (forPreview_) {
+        forPreview_(feature);
+    }
     if (problemOfInputs_) {
         problem_ = problemOfInputs_();
+    }
+    const bool isSlow = previewMs_ > kWaitMs;
+    if (isSlow) {
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     }
     const auto preview = problem_.isEmpty() ? workspace_.session_.PreviewFeature(feature)
                                             : kernel::Result<document::FeaturePreview>::Failure(problem_.toStdString());
@@ -145,6 +161,9 @@ void FeatureForm::ShowPreview() {
     }
     if (workspace_.viewport_) {
         preview ? workspace_.viewport_->ShowPreview(preview.value) : workspace_.viewport_->ClearPreview();
+    }
+    if (isSlow) {
+        QGuiApplication::restoreOverrideCursor();
     }
     previewMs_ = static_cast<int>(clock.elapsed());
     PlaceArrows();

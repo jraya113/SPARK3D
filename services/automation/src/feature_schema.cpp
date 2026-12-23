@@ -168,8 +168,11 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::CutParts, "Cuts a sketch out of several bodies together, such as welded parts. Placed parts keep their files as they are. distance 0 goes through all", "body toolBodies sketch"},
     TypeText{FeatureType::EditFaces, "Changes faces of any finished body, and the others follow. Offset moves them outwards by offset, Move and Copy by dx, dy and dz, Turn by angleDeg around an axis, Diameter gives round faces and fillets another size, and Align brings the first face to toolFace. followPlane, followAxis, followParallel, followSize and followSmooth take related faces along, and mirrored 1, 2 or 3 the mirror images in X, Y or Z", "body faces toolBody toolFace reference"},
     TypeText{FeatureType::MeshEdit, "Changes a mesh. Combine joins it with toolBodies, cuts them away or keeps the overlap. Cut takes off the front of a plane. Shell hollows it. Smooth evens out bumps. Remesh makes triangles with sides of about length. Reduce keeps count triangles. Repair closes openings, and Rebuild makes a new surface. EraseAndFill removes the triangles within radius of places, and radius 0 fills the opening nearest to each. Bridge joins the openings nearest to two places. FromSolid turns a solid into a mesh. Texture raises a pattern of width by height around the first of places, or sinks it with a negative depth. share and share2 set how much of the spacing a bump takes at both ends", "body toolBodies operation reference toolBody toolFace places"},
+    TypeText{FeatureType::Lattice, "Fills a solid or a mesh with a lattice, which makes a mesh of it. width, length and height are the size of a cell, share is the part of the space that is material, from 0 to 1. With spread, share2 counts at the end along axis2, or at faces, and distance is how far that reaches. thickness is a closed skin. openFaces says how many of faces, the last ones, stay without it", "body faces"},
+    TypeText{FeatureType::FacePattern, "Many small objects over a face, whose size goes from diameter to diameterEnd. depth is their height or depth, and a Cut with depth 0 goes through. spread above 1 makes the size change late. spacing is between neighbors, rowGap between rings or rows, count the number of spokes, margin the free border. Separate makes a body of the objects", "body face"},
+    TypeText{FeatureType::ConnectFaces, "A new body that joins two or more faces of any bodies, flat ones or the outside of round parts, and keeps clearance from toolBodies. share is how much material it takes, from 0 to 1. It is a suggestion for a shape and does not look at loads", "faces toolBodies"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::MeshEdit) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ConnectFaces) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -183,6 +186,18 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     }
     if (parameter == param::kPattern && type == FeatureType::MeshEdit) {
         return {"Picture", "Bumps", "Hexagons", "Knurl", "Ribs", "Waves"};
+    }
+    if (parameter == param::kPattern && type == FeatureType::FacePattern) {
+        return {"Rectangular", "Triangular", "Honeycomb", "Rings", "Spokes"};
+    }
+    if (parameter == param::kSpread && type == FeatureType::Lattice) {
+        return {"Even", "Along", "NearFaces"};
+    }
+    if (parameter == param::kGrowth) {
+        return {"Across", "Upward", "Outward"};
+    }
+    if (parameter == param::kMakes) {
+        return {"Raise", "Cut", "Separate"};
     }
     if (parameter == param::kPlane) {
         return {"YZ", "XZ", "XY"};
@@ -328,6 +343,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Sketch3D: return {"Drawn", "Helix", "Projected", "Crossing", "Bridge"};
         case FeatureType::MeshEdit:
             return {"Combine", "Cut", "Shell", "Smooth", "Remesh", "Reduce", "Repair", "Rebuild", "EraseAndFill", "Bridge", "FromSolid", "Texture"};
+        case FeatureType::Lattice: return {"Gyroid", "SchwarzP", "SchwarzD", "Cross", "XCell", "Octet", "DiamondWall", "Honeycomb"};
+        case FeatureType::FacePattern: return {"Dome", "Cylinder", "Box", "Hexagon", "Cone"};
+        case FeatureType::ConnectFaces: return {"SmoothArms", "FlatArms", "Chain", "Web", "Block", "Frame"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
         case FeatureType::WorkAxis: return {"Standard", "Edge", "TwoPoints", "TwoPlanes"};
@@ -380,6 +398,7 @@ bool IsSwitch(std::string_view parameter) {
         param::kChord,
         param::kClearAbove,
         param::kClosed,
+        param::kCutObjects,
         param::kDriven,
         param::kEach,
         param::kEngrave,
@@ -848,7 +867,7 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
             f.targetFaceId = faceOf(bodyId, TextIn(value, key));
         } else if (key == "faces") {
             f.targetFaceIds.clear();
-            const bool connects = f.type == document::FeatureType::Pipe || f.type == document::FeatureType::Harness;
+            const bool connects = f.type == FeatureType::Pipe || f.type == FeatureType::Harness || f.type == FeatureType::ConnectFaces;
             for (const auto& name : TextsIn(value, key)) {
                 f.targetFaceIds.push_back(connects ? FindPlace(name, session) : faceOf(f.targetBodyId, name));
             }

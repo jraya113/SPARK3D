@@ -129,6 +129,9 @@ bool FeatureForm::AddInputs() {
     case Type::HealSurfaces: Heal(); return true;
     case Type::ControlPoints: ControlPoints(); return true;
     case Type::MeshEdit: ChangeMesh(); return true;
+    case Type::Lattice: Lattice(); return true;
+    case Type::FacePattern: FacePattern(); return true;
+    case Type::ConnectFaces: ConnectFaces(); return true;
     case Type::RocketNose: RocketNose(); return true;
     case Type::RocketTube: RocketTube(); return true;
     case Type::RocketTransition: RocketTransition(); return true;

@@ -1,6 +1,7 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
     datum_tests.cpp
+    face_pattern_tests.cpp
     work_feature_tests.cpp
     animation_tests.cpp
     component_tests.cpp
@@ -446,7 +447,9 @@ if(TARGET spark3d::io)
     gtest_discover_tests(spark3d_file_formats_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_mesh_edit_tests
+        lattice_tests.cpp
         mesh_edit_tests.cpp
+        lightweight_feature_tests.cpp
         mesh_feature_tests.cpp
     )
     target_link_libraries(spark3d_mesh_edit_tests
@@ -458,6 +461,18 @@ if(TARGET spark3d::io)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_mesh_edit_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_connect_faces_tests
+        connect_tests.cpp
+    )
+    target_link_libraries(spark3d_connect_faces_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::connect_faces
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_connect_faces_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_mesh_round_tests
         mesh_round_tests.cpp
@@ -797,6 +812,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_generator_tests.cpp
         desktop_render_tests.cpp
         desktop_interface_tests.cpp
+        desktop_lightweight_tests.cpp
         desktop_material_tests.cpp
         desktop_mesh_tests.cpp
         desktop_sheet_metal_tests.cpp

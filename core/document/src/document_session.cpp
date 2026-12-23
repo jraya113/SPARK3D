@@ -723,7 +723,8 @@ struct DocumentSession::Impl : DocumentSnapshot {
         };
 
         // A mesh can be placed, scaled and changed as a mesh. Everything else needs faces and edges.
-        if (f.type != FeatureType::MoveBody && f.type != FeatureType::ScaleBody && f.type != FeatureType::MeshEdit) {
+        if (f.type != FeatureType::MoveBody && f.type != FeatureType::ScaleBody && f.type != FeatureType::MeshEdit &&
+            f.type != FeatureType::Lattice) {
             std::vector<std::string> used = f.toolBodyIds;
             used.push_back(f.targetBodyId);
             used.push_back(f.toolBodyId);

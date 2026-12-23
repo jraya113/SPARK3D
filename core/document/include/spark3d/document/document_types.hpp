@@ -191,6 +191,13 @@ enum class FeatureType {
     /// see face_edits.hpp.
     EditFaces,
     MeshEdit, // Changes a mesh. The parameter "kind" is a MeshOperation
+    /// Fills the target body with a lattice, which makes a mesh of it. The kind is a meshedit::LatticeCell.
+    /// `targetFaceIds` has the faces with another share of material, and then those that get no skin.
+    Lattice,
+    FacePattern, // Objects that change in size over `targetFaceId`. The kind is a kernel::PatternObject
+    /// A new body between `targetFaceIds`, which can lie on different bodies. It goes around those in
+    /// `toolBodyIds`. The kind is a connect::ConnectStyle.
+    ConnectFaces,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

@@ -99,6 +99,8 @@ private:
                   std::function<void(double)> set = {});
     /// An arrow out of the middle of a face. `turn` is -1 for one that goes into the body.
     void ArrowOnFace(const char* id, ValueBox* box, const PickField* face, double turn = 1.0);
+    /// The same when the side can change. 0 hides the arrow.
+    void ArrowOnFace(const char* id, ValueBox* box, const PickField* face, const std::function<double()>& turnNow);
     /// Arrows along X, Y and Z from a point.
     void ArrowsAlongAxes(const std::array<ValueBox*, 3>& boxes, const std::function<std::optional<kernel::Vec3>()>& from);
     /// An arrow away from the body in the middle of the first edge, for its radius or distance.
@@ -291,6 +293,9 @@ private:
     void SplineCut();
     void SealRing();
     void CutParts();
+    void Lattice();
+    void FacePattern();
+    void ConnectFaces();
     void Shaft();
     void Spring();
     void Bearing();
@@ -385,6 +390,8 @@ private:
     PickField before_; // The same, to select it again when the panel closes
     QTimer timer_;
     int previewMs_ = 0; // How long the last preview took
+    int slowPreviewMs_ = 3000; // After a slower one, the result only comes when the user presses OK
+    std::function<void(document::FeatureNode&)> forPreview_; // Makes the preview faster than the result
     bool fresh_ = false; // `problem_` belongs to the current inputs
     QString problem_;
     std::function<QString()> problemOfInputs_; // Why Read() could not use the inputs, or nothing

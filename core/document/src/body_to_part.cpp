@@ -4,6 +4,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/imported_body.hpp"
 #include "spark3d/document/length_unit.hpp"
+#include "spark3d/document/route_lines.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
 #include <algorithm>
@@ -31,6 +32,11 @@ std::set<std::string> FeaturesOf(const std::vector<FeatureNode>& features, const
             grows = needs(f.toolBodyId, bodies) || grows;
             for (const auto& id : f.toolBodyIds) {
                 grows = needs(id, bodies) || grows;
+            }
+            if (f.type == FeatureType::ConnectFaces) {
+                for (const auto& id : f.targetFaceIds) {
+                    grows = needs(BodyOfItem(id), bodies) || grows;
+                }
             }
             grows = needs(f.referenceFeatureId, ids) || grows;
             for (const auto& id : f.referenceFeatureIds) {

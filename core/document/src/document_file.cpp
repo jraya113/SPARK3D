@@ -185,6 +185,9 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::CutParts, "CutParts"},
     NamedValue{FeatureType::EditFaces, "EditFaces"},
     NamedValue{FeatureType::MeshEdit, "MeshEdit"},
+    NamedValue{FeatureType::Lattice, "Lattice"},
+    NamedValue{FeatureType::FacePattern, "FacePattern"},
+    NamedValue{FeatureType::ConnectFaces, "ConnectFaces"},
 };
 
 constexpr std::array kBooleanOps{
