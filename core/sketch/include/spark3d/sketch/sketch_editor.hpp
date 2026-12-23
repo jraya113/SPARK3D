@@ -19,6 +19,22 @@ struct SketchSelection {
     [[nodiscard]] bool Empty() const { return points.empty() && curves.empty() && constraints.empty(); }
 };
 
+/// Where a click lands: on a point, on a curve, or on neither.
+struct SketchClick {
+    kernel::Vec2 at{};
+    int point = 0;
+    int curve = 0;
+    bool middle = false; // In the middle of the line `curve`
+    bool origin = false; // On the origin of the sketch
+};
+
+/// The curves that carry the sizes of a straight slot.
+struct SlotSides {
+    int middle = 0; // The construction line between the centers of its ends
+    int capA = 0;
+    int capB = 0;
+};
+
 /// Empty when an edit worked, otherwise the reason why the sketch was left as it was.
 using EditError = std::string;
 
@@ -43,6 +59,10 @@ public:
     [[nodiscard]] const document::SketchData& Data() const { return data_; }
     [[nodiscard]] const SolveResult& Status() const { return status_; }
 
+    /// An editor that leaves out every new constraint and never solves, which is fast enough to show
+    /// a shape while the pointer moves.
+    [[nodiscard]] static SketchEditor Preview(document::SketchData sketch = {});
+
     /// Runs several edits as one undo step. When one returns an error, all are taken back.
     EditError Edit(const std::function<EditError()>& edits);
     [[nodiscard]] bool CanUndo() const { return !undo_.empty(); }
@@ -60,6 +80,16 @@ public:
 
     /// `along` is the end of one half axis, and `other` the length of the other one.
     int AddEllipse(int center, int along, double other, bool construction = false);
+
+    /// The point for a click: the one that is there, or a new one that is tied to what was clicked.
+    int PointFor(const SketchClick& click);
+    /// The origin of the sketch as a point that never moves. It is added when it is missing.
+    int OriginPoint();
+    /// A construction line along the first axis of the sketch, or along the second one, that never moves.
+    int AxisLine(bool second = false);
+    [[nodiscard]] static bool IsAxisLine(const document::SketchCurve& curve);
+    /// A straight slot around two points that exist.
+    SlotSides AddSlotAround(int centerA, int centerB, double radius);
 
     // --- Shapes made of several curves, with the constraints that keep their form ---
     EditError AddPolygon(const kernel::Vec2& center, const kernel::Vec2& corner, int sides);
@@ -83,8 +113,13 @@ public:
     EditError Constrain(document::SketchConstraint constraint);
     /// Adds the constraint if it fits and says something new. For relations found while drawing.
     bool TryConstrain(document::SketchConstraint constraint);
+    /// Adds those that fit and say something new.
+    void TryConstrainAll(const std::vector<document::SketchConstraint>& constraints);
     /// Builds the constraint that `kind` makes of the selection. The error says what to select.
     EditError ConstrainSelection(document::SketchConstraintKind kind, const SketchSelection& selection);
+
+    /// Puts lines on the line that was selected first.
+    EditError MakeCollinear(const SketchSelection& selection);
 
     struct Dimension {
         document::SketchConstraint constraint; // With the present size as its value
@@ -138,6 +173,7 @@ private:
     EditError CutCorner(int point, const Corner& corner, double back, int (&ends)[2]);
     [[nodiscard]] kernel::ProfileCurve Geometry(int curve) const;
     [[nodiscard]] bool IsUsed(int point) const;
+    [[nodiscard]] bool IsHeld(int point) const; // By a Fixed constraint
     [[nodiscard]] std::vector<int> CurvesAt(int point) const;
     [[nodiscard]] std::vector<int> PointsOf(const SketchSelection& selection) const;
     /// Where other curves cross this one, as parameters between 0 and 1 with the crossing curve.
@@ -155,6 +191,7 @@ private:
     std::vector<document::SketchData> redo_;
     int depth_ = 0;
     bool moving_ = false;
+    bool preview_ = false;
 };
 
 } // namespace spark3d::sketch

@@ -37,12 +37,22 @@ void DesktopWorkspace::BuildSketchTab() {
         prepare(button, tool);
         return button;
     };
-    const auto small = [&](const std::vector<Tool>& tools) {
+    // One button for all kinds of a shape, as in Inventor.
+    const auto list = [&](const QString& text, const std::vector<Tool>& tools) -> QWidget* {
+        std::vector<RibbonItem> items;
+        for (const auto& tool : tools) {
+            items.push_back(tool.command ? item(tool) : RibbonItem{{}, tool.text, {}, {}, {}});
+        }
+        auto* button = new DropButton(this, text, items);
+        prepare(button, tools.front());
+        return button;
+    };
+    const auto small = [&](const std::vector<Tool>& tools, bool iconsOnly = false) {
         std::vector<RibbonItem> items;
         for (const auto& tool : tools) {
             items.push_back(item(tool));
         }
-        auto* column = MakeSmallButtons(this, items);
+        auto* column = MakeSmallButtons(this, items, iconsOnly);
         for (const auto& tool : tools) {
             prepare(column->findChild<QToolButton*>(QString::fromLatin1(tool.command)), tool);
         }
@@ -61,22 +71,39 @@ void DesktopWorkspace::BuildSketchTab() {
             ribbon_,
             {{tr("Sketch"), {start}},
              {tr("Create"),
-              {large({"sketch.line", tr("Line"), "line", tr("Click the start, then every next corner (L)")}),
-               large({"sketch.circle", tr("Circle"), "circle", tr("Click the center, then the edge (C)")}),
-               large({"sketch.arc", tr("Arc"), "arc", tr("Click the center, the start and the end (A)")}),
-               large({"sketch.rect", tr("Rect"), "rectangle", tr("Click two opposite corners (Shift+R)")}),
-               large({"sketch.spline", tr("Spline"), "spline", tr("Click points, and double-click the last one")}),
-               small({{"sketch.arc3", tr("3-Point Arc"), "arc-3-point", tr("Click the start, the end, and a point between them")},
-                      {"sketch.ellipse", tr("Ellipse"), "ellipse", tr("Click the center, the end of one axis, then the other width")},
-                      {"sketch.polygon", tr("Polygon"), "polygon", tr("Click the center, then a corner")}}),
-               small({{"sketch.slot", tr("Slot"), "slot", tr("Click the centers of both ends, then the side")},
-                      {"sketch.point", tr("Point"), "sketch-point", tr("Marks places, for example for holes")},
-                      {"sketch.text", tr("Text"), "sketch-text", tr("Click where the text starts")}}),
-               large({"sketch.project", tr("Project\nGeom"), "project-edge", tr("Click edges of the model to use them (P)")})}},
-             {tr("Modify"),
-              {small({{"sketch.fillet", tr("Fillet"), "sketch-fillet", tr("Rounds corners where two lines meet")},
+              {list(tr("Line"),
+                    {{"sketch.line", tr("Line"), "line", tr("Click the start, then every next corner (L)")},
+                     {"sketch.spline", tr("Spline"), "spline", tr("Click points, and double-click the last one")}}),
+               list(tr("Circle"),
+                    {{"sketch.circle", tr("Center Point Circle"), "circle", tr("Click the center, then the edge (C)")},
+                     {"sketch.circle_two_point", tr("Two Point Circle"), "circle-two-point", tr("Click two points across from each other")},
+                     {"sketch.circle_three_point", tr("Three Point Circle"), "circle-three-point", tr("Click three points on the circle")},
+                     {"sketch.circle_tangent", tr("Tangent Circle"), "circle-tangent", tr("Click three lines that it touches")},
+                     {"sketch.ellipse", tr("Ellipse"), "ellipse", tr("Click the center, the end of one axis, then the other width")}}),
+               list(tr("Arc"),
+                    {{"sketch.arc3", tr("Three Point Arc"), "arc-3-point", tr("Click the start, the end, and a point between them")},
+                     {"sketch.arc_tangent", tr("Tangent Arc"), "arc-tangent", tr("Click the end of a line or an arc, then where the new arc ends")},
+                     {"sketch.arc", tr("Center Point Arc"), "arc", tr("Click the center, the start and the end (A)")}}),
+               list(tr("Rectangle"),
+                    {{"sketch.rect", tr("Two Point Rectangle"), "rectangle", tr("Click two opposite corners (Shift+R)")},
+                     {"sketch.rect_three_point", tr("Three Point Rectangle"), "rectangle-three-point", tr("Click both ends of a side, then the opposite side")},
+                     {"sketch.rect_center", tr("Two Point Center Rectangle"), "rectangle-center", tr("Click the center, then a corner")},
+                     {"sketch.rect_center_three_point", tr("Three Point Center Rectangle"), "rectangle-center-three-point", tr("Click the center, the middle of a side, then the side next to it")},
+                     {nullptr, tr("Slot"), nullptr, {}},
+                     {"sketch.slot", tr("Center to Center Slot"), "slot", tr("Click the centers of both ends, then the side")},
+                     {"sketch.slot_overall", tr("Overall Slot"), "slot-overall", tr("Click both ends, then the side")},
+                     {"sketch.slot_center", tr("Center Point Slot"), "slot-center", tr("Click the middle, the center of one end, then the side")},
+                     {"sketch.slot_arc_three_point", tr("Three Point Arc Slot"), "slot-arc-three-point", tr("Click the centers of both ends, a point on the arc, then the side")},
+                     {"sketch.slot_arc_center", tr("Center Point Arc Slot"), "slot-arc-center", tr("Click the center of the arc, the centers of both ends, then the side")},
+                     {nullptr, tr("Polygon"), nullptr, {}},
+                     {"sketch.polygon", tr("Polygon"), "polygon", tr("Click the center, then a corner or a side")}}),
+               small({{"sketch.fillet", tr("Fillet"), "sketch-fillet", tr("Rounds corners where two lines meet")},
                       {"sketch.chamfer", tr("Chamfer"), "sketch-chamfer", tr("Cuts corners where two lines meet")}}),
-               small({{"sketch.trim", tr("Trim"), "trim", tr("Click the piece to remove (X)")},
+               small({{"sketch.text", tr("Text"), "sketch-text", tr("Click where the text starts")},
+                      {"sketch.point", tr("Point"), "sketch-point", tr("Marks places, for example for holes")}}),
+               large({"sketch.project", tr("Project\nGeom"), "project-edge", tr("Click edges of the model, the axes or the origin to use them (P)")})}},
+             {tr("Modify"),
+              {small({{"sketch.trim", tr("Trim"), "trim", tr("Click the piece to remove (X)")},
                       {"sketch.extend", tr("Extend"), "extend", tr("Click near the end to lengthen")},
                       {"sketch.split", tr("Split"), "split", tr("Click where to split")}}),
                small({{"sketch.move", tr("Move / Copy"), "move", onSelection},
@@ -88,16 +115,19 @@ void DesktopWorkspace::BuildSketchTab() {
                       {"sketch.mirror", tr("Mirror"), "sketch-mirror",
                        tr("Select what to mirror, and the mirror line last")}})}},
              {tr("Constrain"),
-              {large({"sketch.dimension", tr("Dimension"), "dimension", tr("Sets the size of the selection (D)")}),
-               small({{"sketch.coincident", tr("Coincident"), "coincident", onSelection},
-                      {"sketch.parallel", tr("Parallel"), "parallel", onSelection},
-                      {"sketch.perp", tr("Perpendicular"), "perpendicular", onSelection}}),
-               small({{"sketch.tangent", tr("Tangent"), "tangent", onSelection},
-                      {"sketch.concentric", tr("Concentric"), "concentric", onSelection},
-                      {"sketch.equal", tr("Equal"), "equal", onSelection}}),
-               small({{"sketch.horiz", tr("Horizontal"), "horizontal", onSelection},
-                      {"sketch.vert", tr("Vertical"), "vertical", onSelection},
-                      {"sketch.symmetric", tr("Symmetric"), "symmetric", tr("Select two points and the line between them")}})}},
+              {large({"sketch.dimension", tr("Dimension"), "dimension", tr("Click what to measure, then beside it, and type the size (D)")}),
+               small({{"sketch.coincident", tr("Coincident"), "coincident", tr("Click two points, or a point and a curve")},
+                      {"sketch.fix", tr("Fix"), "fix-point", tr("Click what has to stay where it is")},
+                      {"sketch.horiz", tr("Horizontal"), "horizontal", tr("Click a line, or two points")}}, true),
+               small({{"sketch.collinear", tr("Collinear"), "collinear", tr("Click two lines that lie on one line")},
+                      {"sketch.parallel", tr("Parallel"), "parallel", tr("Click two lines")},
+                      {"sketch.vert", tr("Vertical"), "vertical", tr("Click a line, or two points")}}, true),
+               small({{"sketch.concentric", tr("Concentric"), "concentric", tr("Click two circles or arcs")},
+                      {"sketch.perp", tr("Perpendicular"), "perpendicular", tr("Click two lines")},
+                      {"sketch.tangent", tr("Tangent"), "tangent", tr("Click a circle or an arc, and what it touches")}}, true),
+               small({{"sketch.symmetric", tr("Symmetric"), "symmetric", tr("Click two points or lines, then the line between them")},
+                      {"sketch.equal", tr("Equal"), "equal", tr("Click two lines, or two circles or arcs")},
+                      {"sketch.midpoint", tr("Midpoint"), "sketch-midpoint", tr("Click a point, then the line that has it in the middle")}}, true)}},
              {tr("Format"),
               {large({"sketch.construction", tr("Construct"), "construction-line",
                       tr("Turns the selection into construction lines, or draws new ones that way")})}},

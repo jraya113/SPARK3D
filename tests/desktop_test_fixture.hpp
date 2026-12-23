@@ -64,6 +64,10 @@ protected:
 
     void Click(const QString& buttonName) {
         auto* button = workspace.findChild<QToolButton*>(buttonName);
+        if (auto* listed = workspace.findChild<QAction*>(buttonName); listed && !button) {
+            listed->trigger(); // In the list of a drop-down button
+            return;
+        }
         ASSERT_NE(button, nullptr) << buttonName.toStdString();
         ASSERT_TRUE(button->isEnabled()) << buttonName.toStdString();
         button->click();

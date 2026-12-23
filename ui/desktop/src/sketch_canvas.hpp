@@ -2,6 +2,7 @@
 
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/sketch/sketch_editor.hpp"
+#include "spark3d/sketch/sketch_shapes.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <QPointF>
@@ -35,12 +36,23 @@ public:
         Select,
         Line,
         Circle,
+        CircleTwoPoint,
+        CircleThreePoint,
+        CircleTangent,
+        Ellipse,
         Arc,
         ArcThrough,
+        ArcTangent,
         Rect,
-        Polygon,
+        RectThreePoint,
+        RectCenter,
+        RectThreePointCenter,
         Slot,
-        Ellipse,
+        SlotOverall,
+        SlotCenterPoint,
+        SlotThreePointArc,
+        SlotCenterArc,
+        Polygon,
         Spline,
         Point,
         Text,
@@ -49,7 +61,9 @@ public:
         Extend,
         Split,
         Fillet,
-        Chamfer
+        Chamfer,
+        Dimension, // Collects what to measure
+        Constrain  // Collects what to put a constraint on
     };
 
     explicit SketchCanvas(QWidget* parent = nullptr);
@@ -85,9 +99,17 @@ public:
     void SetConstructionMode(bool on) { construction_ = on; }
     [[nodiscard]] bool ConstructionMode() const { return construction_; }
 
-    /// The number of sides that the polygon tool draws.
-    void SetPolygonSides(int sides) { sides_ = sides; }
-    [[nodiscard]] int PolygonSides() const { return sides_; }
+    /// What the polygon tool draws.
+    void SetPolygon(int sides, bool circumscribed) {
+        options_.sides = sides;
+        options_.circumscribed = circumscribed;
+    }
+    [[nodiscard]] const sketch::ShapeOptions& Polygon() const { return options_; }
+    /// Works out what is typed while drawing, when it is not a plain number.
+    using Evaluator = std::function<std::optional<double>(const QString&)>;
+    void SetEvaluator(Evaluator evaluator) { evaluator_ = std::move(evaluator); }
+    /// The sizes that show at the pointer, as they read now.
+    [[nodiscard]] QStringList ShownSizes() const;
     /// The radius of the fillet tool, or the distance of the chamfer tool.
     void SetCornerSize(double size) { cornerSize_ = size; }
     [[nodiscard]] double CornerSize() const { return cornerSize_; }
@@ -127,7 +149,11 @@ public:
 
 signals:
     void Changed();
+    /// A line, circle, rectangle or another shape was drawn, and is in the sketch now.
+    void ShapePlaced();
     void ToolChanged();
+    /// The Dimension or Constrain tool has added to the selection, or was clicked beside everything.
+    void Picked(bool beside);
     void Message(const QString& text);
     void DimensionActivated(int constraintId);
     /// The user clicked where a new text goes. `place` puts its anchor there, within an edit.
@@ -136,6 +162,7 @@ signals:
     void MenuRequested(const QPoint& globalPosition);
 
 protected:
+    bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
@@ -148,12 +175,7 @@ protected:
 
 private:
     void Paint(QPainter& painter);
-    /// Where a click lands: on a point, on a curve, or on neither.
-    struct Snap {
-        kernel::Vec2 at{};
-        int point = 0;
-        int curve = 0;
-    };
+    using Snap = sketch::SketchClick;
     struct Label {
         int constraint = 0;
         QRectF box;
@@ -176,25 +198,38 @@ private:
 
     [[nodiscard]] Snap SnapAt(const QPointF& screen) const;
     [[nodiscard]] int CurveAt(const QPointF& screen) const;
+    /// An axis of the sketch as far as it is drawn. Its curve is only a short piece of it.
+    [[nodiscard]] std::vector<kernel::Vec2> WholeAxis(const document::SketchCurve& axis) const;
+    [[nodiscard]] bool IsAxisEnd(int point) const;
+    [[nodiscard]] static std::optional<sketch::Shape> ShapeOf(Tool tool);
     /// The end of a line from the first click, straightened when it is nearly level or upright.
     [[nodiscard]] Snap Straightened(const Snap& end) const;
     [[nodiscard]] const document::SketchText* TextAt(const QPointF& screen) const;
     [[nodiscard]] QPainterPath PathOf(const document::SketchText& text) const;
-    /// The point for a click, for use within an edit.
-    int Place(const Snap& snap);
-    /// Runs an edit that draws a whole shape. Ties the shape to the points and curves that were
-    /// clicked, and makes construction lines of it if that is switched on.
-    void DrawnShape(const std::function<sketch::EditError()>& draw);
+    /// Places a point of its own, also on the origin, where holes can go.
+    int PlacePoint(const Snap& snap);
+
+    // --- Shapes that a few clicks draw, in sketch_canvas_shapes.cpp ---
+    /// Where the next click of the shape goes, with the sizes that are typed.
+    [[nodiscard]] Snap Aim(const QPointF& screen) const;
+    void TakeClick(const QPointF& screen);
+    void EndShape();
+    [[nodiscard]] QString Prompt() const;
+    [[nodiscard]] std::vector<sketch::ShapeSize> NextSizes(const kernel::Vec2& at) const;
+    /// What is typed for each size. Nothing for one that is not typed or makes no sense yet.
+    [[nodiscard]] std::vector<std::optional<double>> TypedValues() const;
+    [[nodiscard]] bool HasTyped() const;
+    [[nodiscard]] bool TakesKey(const QKeyEvent& event) const;
+    void TypeKey(const QKeyEvent& event);
+    void DrawShapePreview(QPainter& painter, const Snap& end) const;
+    void DrawSizes(QPainter& painter, const kernel::Vec2& at) const;
+
     void Press(const QPointF& at);
     void Move(const QPointF& at, bool pressed);
     void Release(const QPointF& at);
     void Click(const QPointF& screen);
     void ClickSelect(const QPointF& screen);
     void SelectWithin(const QRectF& box);
-    /// With `chain`, the next line starts where this one ends.
-    void DrawnLine(const Snap& end, bool chain = true);
-    void DrawnArc(const Snap& end);
-    void DrawnRect(const Snap& end);
     void FinishSpline();
     void ProjectAt(const QPointF& screen);
     /// Shows why an edit failed, or updates the view after one that worked.
@@ -215,8 +250,12 @@ private:
     bool construction_ = false;
     sketch::SketchSelection selection_;
     std::vector<Snap> clicks_; // Of the shape that is being drawn
+    std::vector<sketch::TypedSize> sizes_; // Typed for the clicks before the next one
+    std::vector<QString> typed_; // For the next click
+    std::size_t field_ = 0; // The size that takes what is typed
+    Evaluator evaluator_;
 
-    int sides_ = 6;
+    sketch::ShapeOptions options_;
     double cornerSize_ = 2.0;
     double reach_ = 1.0;
     QPointer<viewport::ViewportWidget> view_;
