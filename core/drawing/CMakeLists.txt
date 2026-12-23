@@ -18,6 +18,8 @@ set(SPARK3D_DRAWING_OCCT_LIBS
 
 add_library(spark3d_drawing STATIC
     src/arrange.cpp
+    src/cut_views.cpp
+    src/cut_views.hpp
     src/dimension_sets.cpp
     src/dimension_text.cpp
     src/dimensions.cpp
@@ -25,6 +27,7 @@ add_library(spark3d_drawing STATIC
     src/drawing_editor.cpp
     src/drawing_file.cpp
     src/dxf_export.cpp
+    src/feature_notes.cpp
     src/glyphs.cpp
     src/glyphs.hpp
     src/harness.cpp

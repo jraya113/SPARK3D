@@ -1,6 +1,7 @@
 #include "painter.hpp"
 
 #include "spark3d/drawing/dimensions.hpp"
+#include "spark3d/drawing/feature_notes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,23 +29,9 @@ struct Cells {
 };
 
 std::string SizeText(const Hole& hole, double unit, DimensionStandard standard) {
-    const auto number = [&](double value) { return LengthNumber(value, unit, 2, standard); };
-    if (standard == DimensionStandard::Asme) { // With the signs for a depth, a counterbore and a countersink
-        std::string text = "Ø" + number(hole.diameter) + (hole.depth > 0.0 ? " \u21a7" + number(hole.depth) : " THRU");
-        if (hole.boreDiameter > 0.0) {
-            text += " \u2334Ø" + number(hole.boreDiameter) + " \u21a7" + number(hole.boreDepth);
-        }
-        if (hole.sinkDiameter > 0.0) {
-            text += " \u2335Ø" + number(hole.sinkDiameter);
-        }
-        return text;
-    }
-    std::string text = "Ø" + number(hole.diameter) + (hole.depth > 0.0 ? " x " + number(hole.depth) + " DEEP" : " THRU");
-    if (hole.boreDiameter > 0.0) {
-        text += ", C'BORE Ø" + number(hole.boreDiameter) + " x " + number(hole.boreDepth);
-    }
-    if (hole.sinkDiameter > 0.0) {
-        text += ", C'SINK Ø" + number(hole.sinkDiameter);
+    std::string text;
+    for (const auto& part : HoleTexts(hole, unit, standard)) {
+        text += (text.empty() ? "" : standard == DimensionStandard::Asme ? " " : ", ") + part;
     }
     return text;
 }
