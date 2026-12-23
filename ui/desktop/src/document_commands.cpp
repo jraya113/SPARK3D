@@ -414,13 +414,19 @@ void DesktopWorkspace::BuildShortcuts() {
 }
 
 void DesktopWorkspace::OnNewPart() {
+    if (AskForUnit(tr("New Part"))) {
+        StartPart();
+    }
+}
+
+void DesktopWorkspace::StartPart() {
     if (StartNewDocument(tr("Part%1"))) {
         SelectRibbonTabByName(tr("3D Model"));
     }
 }
 
 void DesktopWorkspace::OnNewAssembly() {
-    if (StartNewDocument(tr("Assembly%1"))) {
+    if (AskForUnit(tr("New Assembly")) && StartNewDocument(tr("Assembly%1"))) {
         SelectRibbonTabByName(tr("Assemble"));
     }
 }
@@ -429,9 +435,28 @@ void DesktopWorkspace::OnNewDrawing() {
     if (!OnFinishSketch()) {
         return;
     }
+    if (session_.ListFeatures().empty()) { // Otherwise the drawing follows the model.
+        if (!AskForUnit(tr("New Drawing"))) {
+            return;
+        }
+        UseUnitOfNewDocuments();
+        if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty()) {
+            drawing_.Reset(FreshDrawing());
+        }
+        emit DocumentMutated();
+    }
+    OpenDrawing();
+}
+
+void DesktopWorkspace::OpenDrawing() {
+    if (!OnFinishSketch()) {
+        return;
+    }
     ShowHome(false);
     SelectRibbonTabByName(tr("Drawing"));
-    emit StatusMessage(tr("Use Base View to put the model on the sheet."));
+    emit StatusMessage(Unit() == document::LengthUnit::Inch
+                           ? tr("Use Base View to put the model on the sheet. Dimensions are in inches, like the model.")
+                           : tr("Use Base View to put the model on the sheet. Dimensions are in millimeters, like the model."));
 }
 
 void DesktopWorkspace::OnNewPresentation() {
