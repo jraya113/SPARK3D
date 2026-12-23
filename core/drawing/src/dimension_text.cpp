@@ -178,6 +178,23 @@ std::string WithCapitalCount(std::string text) {
     return text;
 }
 
+bool IsLetter(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+/// A word before or behind the number does not run into it. Signs and units such as R, SR and mm stay close.
+constexpr std::size_t kShortestWord = 3;
+
+std::string WithGapAfter(std::string text) {
+    const auto first = std::find_if_not(text.rbegin(), text.rend(), IsLetter);
+    return static_cast<std::size_t>(first - text.rbegin()) >= kShortestWord ? text + " " : text;
+}
+
+std::string WithGapBefore(std::string text) {
+    const auto end = std::find_if_not(text.begin(), text.end(), IsLetter);
+    return static_cast<std::size_t>(end - text.begin()) >= kShortestWord ? " " + text : text;
+}
+
 } // namespace
 
 DimensionTexts TextsOf(const Dimension& dimension, double value) {
@@ -187,6 +204,8 @@ DimensionTexts TextsOf(const Dimension& dimension, double value) {
     // Exact and reference sizes have no tolerance.
     auto tolerance = dimension.basic || dimension.reference ? ToleranceKind::None : dimension.tolerance;
     Dimension shown = dimension;
+    shown.prefix = WithGapAfter(shown.prefix);
+    shown.suffix = WithGapBefore(shown.suffix);
     const bool isAsme = dimension.standard == DimensionStandard::Asme;
     if (isAsme) {
         shown.prefix = WithCapitalCount(shown.prefix);

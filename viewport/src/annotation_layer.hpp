@@ -25,6 +25,8 @@ public:
     AnnotationLayer& operator=(const AnnotationLayer&) = delete;
 
     void Set(const std::vector<drawing::ModelAnnotation>& annotations);
+    /// Turns the texts that would be mirrored or upside down for the camera. Call it before each picture.
+    void FaceCamera();
     void Select(int id);
     /// Welds end where the bodies are cut open.
     void SetCut(const Cut& cut);
@@ -42,6 +44,8 @@ public:
 
 private:
     struct Item {
+        drawing::ModelAnnotation annotation; // As it was set
+        drawing::Frame frame{};              // That it is drawn in now
         int id = 0;
         bool isWeld = false;
         kernel::Vec3 at{};
@@ -53,6 +57,10 @@ private:
         std::vector<vtkSmartPointer<vtkTextActor3D>> texts;
     };
     void Build(const drawing::ModelAnnotation& annotation);
+    [[nodiscard]] drawing::Frame FrameNow(const drawing::ModelAnnotation& annotation, const drawing::Frame& before) const;
+    /// Draws the annotation into an empty item.
+    void Draw(Item& item);
+    void Remove(const Item& item);
     void Color(Item& item) const;
     void CutWeld(const Item& item) const;
     void Show(const Item& item) const;
