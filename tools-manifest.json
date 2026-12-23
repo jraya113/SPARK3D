@@ -123,6 +123,24 @@
         }
       }
     },
+    "nsis": {
+      "version": "3.13",
+      "description": "NSIS, which makes the Windows installer. A small part of it is in the installer, not in the app",
+      "homepage": "https://nsis.sourceforge.io/",
+      "license": "Zlib",
+      "platforms": {
+        "windows-x64": {
+          "url": "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip",
+          "archiveName": "nsis-3.13.zip",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8"
+          },
+          "expectedSubdir": "nsis/3.13",
+          "verifyFile": "nsis-3.13/makensis.exe"
+        }
+      }
+    },
     "mesa": {
       "version": "26.2.4",
       "upstreamTag": "26.2.4",

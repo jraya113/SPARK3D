@@ -9,6 +9,7 @@ qt_add_executable(spark3d_app
 set_target_properties(spark3d_app PROPERTIES
     AUTOMOC ON
     OUTPUT_NAME "SPARK3D"
+    WIN32_EXECUTABLE ON # Otherwise Windows opens a black text window beside the app.
 )
 
 target_include_directories(spark3d_app
@@ -32,6 +33,12 @@ target_link_libraries(spark3d_app
 
 target_compile_features(spark3d_app PRIVATE cxx_std_20)
 target_compile_definitions(spark3d_app PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
+
+if(WIN32)
+    set(SPARK3D_ICON "${CMAKE_SOURCE_DIR}/packaging/app-icon.ico")
+    configure_file("${CMAKE_SOURCE_DIR}/packaging/windows/SPARK3D.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc" @ONLY)
+    target_sources(spark3d_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc")
+endif()
 
 if(TARGET spark3d::ui_phone)
     target_compile_definitions(spark3d_app PRIVATE SPARK3D_HAS_PHONE=1)
