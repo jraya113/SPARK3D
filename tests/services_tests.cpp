@@ -18,6 +18,13 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -205,6 +212,37 @@ TEST(ServicesTest, McpListensUntilItIsStopped) {
     thread.join();
     EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(2));
 }
+
+#ifndef _WIN32 // Only the test uses POSIX sockets; the limit is the same code there.
+TEST(ServicesTest, McpEndsARequestThatComesTooSlowly) {
+    DocumentSession session;
+    McpServer server(session);
+    std::atomic<bool> stop{false};
+    std::atomic<int> port{0};
+    std::thread thread([&]() { EXPECT_TRUE(server.RunHttpServer(0, stop, [&](int p) { port = p; })); });
+    for (int i = 0; i < 200 && port == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    const int client = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in to{};
+    to.sin_family = AF_INET;
+    to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    to.sin_port = htons(static_cast<uint16_t>(port.load()));
+    ASSERT_EQ(connect(client, reinterpret_cast<const sockaddr*>(&to), sizeof(to)), 0);
+    const auto start = std::chrono::steady_clock::now();
+    bool ended = false;
+    while (!ended && std::chrono::steady_clock::now() - start < std::chrono::seconds(12)) {
+        static_cast<void>(send(client, "a", 1, MSG_NOSIGNAL));
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        char answer[64];
+        ended = recv(client, answer, sizeof(answer), MSG_DONTWAIT) >= 0;
+    }
+    close(client);
+    stop = true;
+    thread.join();
+    EXPECT_TRUE(ended);
+}
+#endif
 
 TEST(ServicesTest, McpReturnsErrorsForBadlyTypedInput) {
     DocumentSession session;

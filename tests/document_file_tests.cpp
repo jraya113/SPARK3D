@@ -1,6 +1,8 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/presentation_file.hpp"
+#include "spark3d/document/sheet_file.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/package/package.hpp"
 
@@ -59,6 +61,38 @@ protected:
     std::filesystem::path folder;
     std::filesystem::path path;
 };
+
+TEST_F(DocumentFileTest, VeryDeepTextIsAnError) {
+    DocumentSession session;
+    AddBox(session, 10.0);
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), path).ok);
+    std::string error;
+    std::ifstream in(path, std::ios::binary);
+    const std::string bytes(std::istreambuf_iterator<char>(in), {});
+    const auto text = spark3d::package::DocumentText(bytes, error);
+    ASSERT_TRUE(text) << error;
+    const std::string deep = std::string(300000, '[') + std::string(300000, ']');
+    // In place of the first value of everything that has a name
+    for (std::size_t at = text->find("\":"); at != std::string::npos; at = text->find("\":", at + 1)) {
+        std::ofstream(path, std::ios::binary) << text->substr(0, at + 2) << deep << "," << "\"rest\":" << text->substr(at + 2);
+        EXPECT_FALSE(spark3d::document::LoadDocument(path).ok);
+    }
+    // The same in a package, where each kind of file has its own entry, and in a text that is JSON again
+    for (const std::string& value : {deep, "\"" + deep + "\""}) {
+        const std::string all = "{\"format\":" + value + "}";
+        const std::vector<spark3d::package::Entry> entries{{std::string(spark3d::package::kDocumentEntry), all},
+                                                            {std::string(spark3d::package::kPresentationEntry), all},
+                                                            {std::string(spark3d::package::kDrawingEntry), all}};
+        const auto packed = spark3d::package::Write(entries);
+        ASSERT_TRUE(packed);
+        std::ofstream(path, std::ios::binary) << *packed;
+        EXPECT_FALSE(spark3d::document::LoadDocument(path).ok);
+        EXPECT_FALSE(spark3d::document::LoadSheetFile(path).ok);
+        EXPECT_FALSE(spark3d::document::LoadPresentation(path).ok);
+        EXPECT_FALSE(spark3d::package::Reader::Open(*packed)->Read(spark3d::package::kDocumentEntry));
+    }
+    EXPECT_FALSE(spark3d::package::IsTooDeep(std::string(900, '{') + "\"[[[\\\"[[\""));
+}
 
 TEST_F(DocumentFileTest, ReopenedDocumentIsTheSameAndCanBeEdited) {
     DocumentSession session;

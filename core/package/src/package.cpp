@@ -27,6 +27,7 @@ constexpr std::size_t kMostEntries = 0xfffe;
 /// Deflate cannot pack anything tighter, so a larger claim is a lie that would fill the memory.
 constexpr std::size_t kBestRatio = 1032;
 /// Faster than the usual 6, for almost the same size
+constexpr int kDeepest = 1000; // Lists inside each other in a JSON text
 constexpr int kLevel = 5;
 constexpr std::size_t kStep = std::size_t{1} << 30; // zlib counts in 32 bits.
 
@@ -229,11 +230,40 @@ std::optional<std::string> Reader::Read(std::string_view name) const {
     } else if (item->method == kDeflated && item->size / kBestRatio <= item->packed.size()) {
         data = Inflate(item->packed, item->size);
     }
-    return data && Crc(*data) == item->crc ? std::move(data) : std::nullopt;
+    if (!data || Crc(*data) != item->crc || (name.ends_with(".json") && IsTooDeep(*data))) {
+        return std::nullopt;
+    }
+    return data;
+}
+
+bool IsTooDeep(std::string_view json) {
+    int depth = 0;
+    int depthInText = 0;
+    bool isText = false;
+    for (std::size_t i = 0; i < json.size(); ++i) {
+        const char c = json[i];
+        if (isText && c == '\\') {
+            ++i; // Not the end of the text
+        } else if (c == '"') {
+            isText = !isText;
+            depthInText = 0;
+        } else if (c == '[' || c == '{') {
+            if (++(isText ? depthInText : depth) > kDeepest) {
+                return true;
+            }
+        } else if (c == ']' || c == '}') {
+            --(isText ? depthInText : depth);
+        }
+    }
+    return false;
 }
 
 std::optional<std::string> DocumentText(std::string_view bytes, std::string& error) {
     if (!IsPackage(bytes)) {
+        if (IsTooDeep(bytes)) {
+            error = "The document is damaged: its content cannot be read";
+            return std::nullopt;
+        }
         return std::string(bytes);
     }
     const auto reader = Reader::Open(bytes);

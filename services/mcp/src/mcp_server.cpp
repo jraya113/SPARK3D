@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <iostream>
 #include <sstream>
@@ -106,6 +107,7 @@ private:
 };
 
 constexpr std::size_t kMaxRequestBytes = 4U * 1024U * 1024U;
+constexpr std::chrono::seconds kLongestRequest{5}; // They come from this computer.
 constexpr std::string_view kHeaderEnd = "\r\n\r\n";
 
 std::string ToLower(std::string text) {
@@ -191,8 +193,10 @@ std::string ReadHttpRequest(SocketT client) {
     std::string raw;
     char buf[4096];
     std::size_t total = 0;
+    // The time limit of the socket starts again with every byte, so the whole request has one too.
+    const auto deadline = std::chrono::steady_clock::now() + kLongestRequest;
 
-    while (raw.size() <= kMaxRequestBytes) {
+    while (raw.size() <= kMaxRequestBytes && std::chrono::steady_clock::now() < deadline) {
         const auto n = recv(client, buf, sizeof(buf), 0);
         if (n <= 0) {
             break;

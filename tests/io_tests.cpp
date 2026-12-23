@@ -562,6 +562,11 @@ TEST(IoTest, DxfCurvesBlocksAndUnitsAreRead) {
     const auto endless = dxf("0 SECTION\n2 BLOCKS\n0 BLOCK\n2 A\n0 INSERT\n2 A\n0 INSERT\n2 A\n0 LINE\n10 0\n20 0\n11 1\n21 1\n"
                              "0 ENDBLK\n0 ENDSEC\n0 SECTION\n2 ENTITIES\n0 INSERT\n2 A\n0 ENDSEC\n0 EOF\n");
     EXPECT_TRUE(endless.ok);
+    // Nothing of it can be drawn, so the number of curves alone would never end it.
+    const auto hollow = dxf("0 SECTION\n2 BLOCKS\n0 BLOCK\n2 A\n0 INSERT\n2 A\n70 1000\n71 1000\n0 TEXT\n1 Hello\n"
+                            "0 ENDBLK\n0 ENDSEC\n0 SECTION\n2 ENTITIES\n0 INSERT\n2 A\n0 ENDSEC\n0 EOF\n");
+    ASSERT_TRUE(hollow.ok);
+    EXPECT_EQ(hollow.value.skipped.count("Too many curves"), 1u);
     EXPECT_FALSE(IoPipeline::ImportDxf(WriteFile(tmp.File("binary.dxf"), "AutoCAD Binary DXF\r\n\x1a")).ok);
     EXPECT_FALSE(IoPipeline::ImportDxf(WriteFile(tmp.File("words.dxf"), "Hello\nWorld\n")).ok);
 }
