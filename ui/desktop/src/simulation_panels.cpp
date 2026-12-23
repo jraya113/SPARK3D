@@ -362,6 +362,9 @@ void Simulation::OnMaterial() {
         if (!own() && open.poisson) {
             text << tr("Without one, Poisson's ratio is taken as 0.3.");
         }
+        if (!own() && !picked().note.empty()) {
+            text << Text(picked().note); // Such as values that are only typical
+        }
         note->setText(text.join(QLatin1Char(' ')));
         note->setVisible(!text.isEmpty());
     };
