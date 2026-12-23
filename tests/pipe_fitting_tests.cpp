@@ -7,6 +7,7 @@
 #include <cmath>
 #include <numbers>
 #include <string>
+#include <tuple>
 #include <vector>
 
 // Tees, reducers, caps and short elbows of welded pipes, lines that drain, and hoses.
