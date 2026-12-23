@@ -136,7 +136,7 @@ void DesktopWorkspace::BuildSketchTab() {
                       {"sketch.driven", tr("Driven Dimension"), "driven-dimension",
                        tr("Makes the selected dimensions only show a size, or adds new ones that way")}})}},
              {tr("Exit"),
-              {large({"sketch.finish", tr("Finish\nSketch"), "finish-sketch", tr("Keeps the sketch and returns to the model (Ctrl+Enter)")}),
+              {large({"sketch.finish", tr("Finish\nSketch"), "finish-sketch", tr("Keeps the sketch and returns to the tab you came from (Ctrl+Enter)")}),
                large({"sketch.cancel", tr("Cancel\nSketch"), "cancel-sketch", tr("Closes the sketch without its changes")})},
               true}}),
         tr("Sketch"));
@@ -144,6 +144,7 @@ void DesktopWorkspace::BuildSketchTab() {
 
 void DesktopWorkspace::EnterSketchMode() {
     inSketch_ = true;
+    tabBeforeSketch_ = ribbon_->currentIndex() == sketchTabIndex_ ? 0 : ribbon_->currentIndex();
     lastCommand_.clear();
     for (int i = 0; i < ribbon_->count(); ++i) {
         ribbon_->setTabEnabled(i, i == sketchTabIndex_ || ribbon_->tabText(i) == tr("View"));
@@ -176,7 +177,7 @@ void DesktopWorkspace::ExitSketchMode() {
         ribbon_->setTabEnabled(i, true);
     }
     ribbon_->tabBar()->setTabTextColor(sketchTabIndex_, QColor());
-    ribbon_->setCurrentIndex(0);
+    ribbon_->setCurrentIndex(tabBeforeSketch_);
     for (auto* action : sketchShortcuts_) {
         action->setEnabled(false);
     }

@@ -841,6 +841,46 @@ TEST_F(DesktopSketchTest, AChangeThatBreaksTheSolidIsAskedAbout) {
     EXPECT_FALSE(session.ListFeatures().back().error.empty());
 }
 
+TEST_F(DesktopSketchTest, ClosingTheSketchReturnsToTheTabItWasStartedFrom) {
+    auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    const auto tab = [&]() { return ribbon->tabText(ribbon->currentIndex()); };
+    const auto open = [&](const char* name) {
+        for (int i = 0; i < ribbon->count(); ++i) {
+            if (ribbon->tabText(i) == QLatin1String(name)) {
+                ribbon->setCurrentIndex(i);
+            }
+        }
+        ASSERT_EQ(tab(), QLatin1String(name));
+    };
+
+    open("Sheet Metal");
+    Click(QStringLiteral("sheetSketchButton"));
+    ClickRow("XY Plane");
+    ASSERT_TRUE(Canvas()->isVisible());
+    EXPECT_EQ(tab(), "Sketch");
+    DrawRect(0, 0, 40, 20);
+    Click(QStringLiteral("sketch.finish"));
+    EXPECT_FALSE(Canvas()->isVisible());
+    EXPECT_EQ(tab(), "Sheet Metal");
+
+    Click(QStringLiteral("sheetSketchButton"));
+    ClickRow("XY Plane");
+    open("View"); // Looking at the View tab on the way changes nothing.
+    Click(QStringLiteral("sketch.cancel"));
+    EXPECT_EQ(tab(), "Sheet Metal");
+
+    open("3D Model");
+    StartOn("XY Plane");
+    Click(QStringLiteral("sketch.finish"));
+    EXPECT_EQ(tab(), "3D Model");
+
+    open("Sketch");
+    Click(QStringLiteral("sketchTabStartButton"));
+    ClickRow("XY Plane");
+    Click(QStringLiteral("sketch.finish"));
+    EXPECT_EQ(tab(), "3D Model");
+}
+
 } // namespace
 /// Sketches over a 3D view. The view stays hidden, because it needs OpenGL to draw itself.
 class SketchViewTest : public DesktopSketchTest {
