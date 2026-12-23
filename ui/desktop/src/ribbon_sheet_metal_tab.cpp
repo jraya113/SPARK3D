@@ -31,9 +31,13 @@ void DesktopWorkspace::BuildSheetMetalTab() {
                small({CommandItem("sheetLoftButton", tr("Lofted Flange"), "sheet.loft",
                                   tr("Makes a folded duct between two closed sketches")),
                       CommandItem("sheetRollButton", tr("Contour Roll"), "sheet.roll",
-                                  tr("Turns the lines of a sketch around an axis into a sheet"))})}},
+                                  tr("Turns the lines of a sketch around an axis into a sheet")),
+                      CommandItem("sheetJoinButton", tr("Bend"), "sheet.join",
+                                  tr("Joins two sheets, or two edges of one, with a bend"))})}},
              {tr("Modify"),
-              {small({CommandItem("sheetFoldButton", tr("Fold"), "sheet.fold", tr("Folds a sheet along the line of a sketch")),
+              {large(CommandItem("sheetCutButton", tr("Cut"), "sheet.cut",
+                                 tr("Cuts a sketch out of a sheet, also across its bends"))),
+               small({CommandItem("sheetFoldButton", tr("Fold"), "sheet.fold", tr("Folds a sheet along the line of a sketch")),
                       CommandItem("sheetRipButton", tr("Rip"), "sheet.rip", tr("Cuts a sheet open along a sketch")),
                       CommandItem("sheetCornerButton", tr("Corner"), "sheet.corner",
                                   tr("Lengthens two walls until they meet"))}),
@@ -46,7 +50,11 @@ void DesktopWorkspace::BuildSheetMetalTab() {
               {large({QStringLiteral("flatPatternButton"), tr("Flat\nPattern"), QStringLiteral("flat-pattern"),
                       [this]() { OnShowFlatPattern(); }, tr("Unfolds the part in the 3D view and lists its bends")}),
                large({QStringLiteral("flatPatternDxfButton"), tr("Export\nDXF"), QStringLiteral("export-dxf"),
-                      [this]() { OnExportFlatPattern(); }, tr("Saves the flat pattern for a cutting machine")})}}}),
+                      [this]() { OnExportFlatPattern(); }, tr("Saves the flat pattern for a cutting machine")})}},
+             {tr("Setup"),
+              {large({QStringLiteral("sheetDefaultsButton"), tr("Sheet Metal\nDefaults"), QStringLiteral("sheet-defaults"),
+                      [this]() { OnSheetMetalDefaults(); },
+                      tr("Sets the thickness, bend radius, material and other values that the sheets of this part follow")})}}}),
         tr("Sheet Metal"));
 }
 

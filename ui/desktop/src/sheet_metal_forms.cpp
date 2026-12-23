@@ -2,12 +2,14 @@
 #include "feature_form.hpp"
 
 #include "spark3d/document/sheet_metal_body.hpp"
+#include "spark3d/document/sheet_metal_style.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QToolButton>
 
 #include <algorithm>
+#include <cmath>
 
 namespace spark3d::ui::desktop {
 
@@ -27,6 +29,27 @@ sheetmetal::SheetMetalRule FeatureForm::RuleOfSheet(const std::string& bodyId) c
     return rule;
 }
 
+void FeatureForm::NewSheetFollowsRule(std::initializer_list<std::pair<ValueBox*, const char*>> values) {
+    if (IsNew() && document::SheetMetalStyleOf(workspace_.session_)) {
+        for (const auto& [box, parameter] : values) {
+            box->SetFormula(QString::fromLatin1(parameter));
+        }
+    }
+}
+
+void FeatureForm::FollowRule(const std::string& bodyId, std::initializer_list<std::pair<ValueBox*, const char*>> values) {
+    const auto features = workspace_.session_.ListFeatures();
+    std::string body = bodyId;
+    for (auto f = features.rbegin(); f != features.rend() && body.empty(); ++f) {
+        if (document::SheetMakerOf(features, f->outputBodyId)) {
+            body = f->outputBodyId;
+        }
+    }
+    if (document::FollowsSheetMetalStyle(features, body)) {
+        NewSheetFollowsRule(values);
+    }
+}
+
 void FeatureForm::SheetFace() {
     panel_.SetSection(ParameterDialog::Section::Input);
     auto* outline = panel_.AddChoice(QStringLiteral("outline"), Tr("Outline:"), {Tr("Rectangle")});
@@ -34,10 +57,18 @@ void FeatureForm::SheetFace() {
     panel_.SetSection(ParameterDialog::Section::Behavior);
     const auto idOf = [outline]() { return outline->currentData().toString().toStdString(); };
     if (IsNew()) {
-        const auto last = workspace_.session_.GetFeature(workspace_.lastSketchId_);
-        if (last && last->sketch && document::IsClosedProfile(*last->sketch)) {
-            outline->setCurrentIndex(std::max(outline->findData(QString::fromStdString(last->id)), 0));
+        // The last closed sketch, or else the newest one that nothing was made from yet
+        const auto isClosed = [this](const std::string& id) {
+            const auto f = workspace_.session_.GetFeature(id);
+            return f && f->sketch && document::IsClosedProfile(*f->sketch);
+        };
+        int best = isClosed(workspace_.lastSketchId_) ? outline->findData(QString::fromStdString(workspace_.lastSketchId_)) : 0;
+        for (int i = outline->count() - 1; best <= 0 && i > 0; --i) {
+            if (const auto id = outline->itemData(i).toString().toStdString(); isClosed(id) && !workspace_.IsSketchUsed(id)) {
+                best = i;
+            }
         }
+        outline->setCurrentIndex(std::max(best, 0));
     } else if (!start_.referenceFeatureId.empty()) {
         outline->setCurrentIndex(outline->findData(QString::fromStdString(start_.referenceFeatureId)));
     }
@@ -53,6 +84,7 @@ void FeatureForm::SheetFace() {
     auto* thickness = Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
     auto* radius = Positive(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0);
     auto* kFactor = Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
+    NewSheetFollowsRule({{thickness, document::kSheetThickness}, {radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
     auto* flipped = Check(param::kFlipped, "flipped", Tr("To the other side of the sketch"));
 
     panel_.SetSection(ParameterDialog::Section::Input);
@@ -102,13 +134,19 @@ void FeatureForm::EdgeFold(bool hem) {
     });
 
     // A new fold takes the values of the sheet, unless the user changes them.
-    const auto rule = RuleOfSheet(!edges->items.empty() ? edges->BodyId() : start_.targetBodyId);
+    const auto sheet = !edges->items.empty() ? edges->BodyId() : start_.targetBodyId;
+    const auto rule = RuleOfSheet(sheet);
+    const auto style = document::SheetMetalStyleOf(workspace_.session_).value_or(document::SheetMetalStyle{});
 
     QComboBox* kind = nullptr;
-    QWidget* length = nullptr;
-    QWidget* angle = nullptr;
-    QWidget* radius = nullptr;
+    ValueBox* length = nullptr;
+    ValueBox* angle = nullptr;
+    ValueBox* radius = nullptr;
     QWidget* gap = nullptr;
+    QComboBox* heightExtent = nullptr;
+    QComboBox* heightFrom = nullptr;
+    QCheckBox* upright = nullptr;
+    PickField* endFace = nullptr;
     if (hem) {
         kind = Choice(param::kKind, "kind", Tr("Kind:"),
                       {Tr("Single"), Tr("Teardrop"), Tr("Rolled"), Tr("Double")}, 0);
@@ -117,14 +155,23 @@ void FeatureForm::EdgeFold(bool hem) {
         radius = Positive(param::kRadius, "radius", Tr("Radius:"), rule.thicknessMm);
         angle = Angle(param::kAngleDeg, "angle", Tr("Angle:"), 270.0, 1.0, 340.0);
     } else {
+        endFace = ToolFace("endFace", Tr("To:"), Tr("Select the flat face to end at"));
+        heightExtent = Choice(param::kHeightExtent, "heightExtent", Tr("Height goes:"),
+                              {Tr("Distance"), Tr("To: up to a face")}, 0);
+        AsIcons(heightExtent, {"extent-distance", "extent-to-face"});
         length = Positive(param::kLength, "length", Tr("Height:"), 30.0);
-        length->setToolTip(Tr("Measured on the outside, with the bend"));
+        heightFrom = Choice(param::kHeightFrom, "heightFrom", Tr("Measured from:"),
+                            {Tr("Outer faces: where they meet"), Tr("Inner faces: where they meet"),
+                             Tr("End of the bend: only the flat piece")}, 0);
+        AsIcons(heightFrom, {"height-outer-faces", "height-inner-faces", "height-bend-end"});
         angle = Angle(param::kAngleDeg, "angle", Tr("Bend angle:"), 90.0, 1.0, 175.0);
+        upright = Check(param::kUpright, "upright", Tr("Measure the height square to the sheet"));
         radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), rule.bendRadiusMm, 0.0);
     }
     Check(param::kFlipped, "flipped", Tr("Fold to the other side"));
-    Choice(param::kPosition, "position", Tr("Bend:"),
-           {Tr("Starts at the edge"), Tr("Keeps the outer size"), Tr("Keeps the inner size")}, 0);
+    AsIcons(Choice(param::kPosition, "position", Tr("Bend:"),
+                   {Tr("Starts at the edge"), Tr("Keeps the outer size"), Tr("Keeps the inner size")}, 0),
+            {"bend-from-edge", "bend-inside-edge", "bend-outside-edge"});
 
     auto* extent = Choice(param::kExtent, "extent", Tr("Width:"),
                           {Tr("Whole edge"), Tr("In the middle"), Tr("With offsets")}, 0);
@@ -132,13 +179,30 @@ void FeatureForm::EdgeFold(bool hem) {
     auto* start = Length(param::kStartOffset, "startOffset", Tr("Start offset:"), 0.0, 0.0);
     auto* end = Length(param::kEndOffset, "endOffset", Tr("End offset:"), 0.0, 0.0);
     auto* relief = Choice(param::kRelief, "relief", Tr("Relief:"), {Tr("None"), Tr("Straight"), Tr("Round")},
-                          hem && atEnd ? 0 : 1);
+                          hem && atEnd ? 0 : style.relief);
     relief->setToolTip(Tr("The slot beside a bend that does not reach the end of its edge"));
     auto* reliefWidth = Positive(param::kReliefWidth, "reliefWidth", Tr("Relief width:"), rule.reliefWidthMm);
     auto* reliefDepth = Positive(param::kReliefDepth, "reliefDepth", Tr("Relief depth:"), rule.reliefDepthMm);
     auto* miter = Length(param::kMiterGap, "miterGap", Tr("Corner gap:"), 0.5, 0.0);
     miter->setToolTip(Tr("Between two folds that meet at a corner"));
+    QComboBox* corner = nullptr;
+    ValueBox* cornerSize = nullptr;
+    if (!hem) {
+        corner = Choice(param::kCornerRelief, "cornerRelief", Tr("Corner relief:"), {Tr("None"), Tr("Round"), Tr("Square")}, style.cornerRelief);
+        corner->setToolTip(Tr("The hole where two bends meet at a corner of the sheet"));
+        cornerSize = Positive(param::kCornerSize, "cornerSize", Tr("Corner size:"), 4.0 * rule.thicknessMm);
+        FollowRule(sheet, {{radius, document::kSheetBendRadius}, {cornerSize, document::kSheetCornerSize}});
+    }
+    FollowRule(sheet, {{reliefWidth, document::kSheetReliefWidth}, {reliefDepth, document::kSheetReliefDepth}, {miter, document::kSheetGap}});
+    FoldArrows(length, angle, upright, width, start, end);
     OnChange([=, this]() {
+        if (heightExtent) {
+            const bool toFace = heightExtent->currentIndex() == 1;
+            panel_.SetShown(endFace->button, toFace);
+            panel_.SetShown(length, !toFace);
+            panel_.SetShown(heightFrom, !toFace);
+            panel_.SetShown(upright, !toFace && std::abs(angle->value() - 90.0) > 1.0e-6);
+        }
         if (kind) {
             const auto now = static_cast<sheetmetal::HemKind>(kind->currentIndex());
             const bool isRolled = now == sheetmetal::HemKind::Rolled;
@@ -154,19 +218,91 @@ void FeatureForm::EdgeFold(bool hem) {
         panel_.SetShown(reliefWidth, cuts);
         panel_.SetShown(reliefDepth, cuts);
         panel_.SetShown(miter, edges->items.size() > 1);
+        if (corner) {
+            panel_.SetShown(corner, edges->items.size() > 1);
+            panel_.SetShown(cornerSize, edges->items.size() > 1 && corner->currentIndex() > 0);
+        }
     });
 }
 
+void FeatureForm::FoldArrows(ValueBox* length, ValueBox* angle, const QCheckBox* upright, ValueBox* width,
+                             ValueBox* start, ValueBox* end) {
+    using kernel::Vec3;
+    const auto path = [this]() { return document::FoldPathOf(workspace_.session_, Read()); };
+    const auto between = [](const Vec3& a, const Vec3& b) { return Vec3{b.x - a.x, b.y - a.y, b.z - a.z}; };
+    const auto lengthOf = [](const Vec3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); };
+    const auto arrow = [](const Vec3& from, const Vec3& way, double value) {
+        viewport::Handle handle;
+        handle.origin = from;
+        handle.direction = way;
+        handle.value = value;
+        return handle;
+    };
+    AddArrow("length", length, [=]() -> std::optional<viewport::Handle> {
+        const auto fold = path();
+        if (!fold) {
+            return std::nullopt;
+        }
+        const Vec3 way = upright && upright->isChecked() ? fold.value.up : fold.value.way;
+        const Vec3& tip = fold.value.outsideTip;
+        const double h = length->value();
+        return arrow({tip.x - way.x * h, tip.y - way.y * h, tip.z - way.z * h}, way, h);
+    });
+    AddArrow("angle", angle, [=]() -> std::optional<viewport::Handle> {
+        const auto fold = path();
+        if (!fold) {
+            return std::nullopt;
+        }
+        // Halfway up the wall, so that it stays clear of the arrow for the height
+        const auto& [axis, flat, way, inside, outside, up, first, last] = fold.value;
+        const double reach = 0.5 * lengthOf(between(axis.origin, outside));
+        return AroundAxis(axis, {axis.origin.x + flat.x * reach, axis.origin.y + flat.y * reach, axis.origin.z + flat.z * reach},
+                          angle->value());
+    });
+    const auto alongEdge = [=](double from, double turn, double value, double travel) -> std::optional<viewport::Handle> {
+        const auto fold = path();
+        if (!fold) {
+            return std::nullopt;
+        }
+        const Vec3& a = fold.value.edgeStart;
+        const Vec3 whole = between(a, fold.value.edgeEnd);
+        const double scale = turn / lengthOf(whole);
+        auto handle = arrow({a.x + whole.x * from, a.y + whole.y * from, a.z + whole.z * from},
+                            {whole.x * scale, whole.y * scale, whole.z * scale}, value);
+        handle.travel = travel;
+        return handle;
+    };
+    AddArrow("width", width, [=]() { return alongEdge(0.5, 1.0, width->value(), 0.5); });
+    AddArrow("startOffset", start, [=]() { return alongEdge(0.0, 1.0, start->value(), 1.0); });
+    AddArrow("endOffset", end, [=]() { return alongEdge(1.0, -1.0, end->value(), 1.0); });
+}
+
 void FeatureForm::SheetContour() {
-    Profile(Shape::Open)->setToolTip(Tr("One row of lines and arcs. Sharp corners become bends"));
-    Positive(param::kWidth, "width", Tr("Width:"), 50.0);
-    Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
-    Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
-    Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
+    auto* sketch = Profile(Shape::Open);
+    sketch->setToolTip(Tr("One row of lines and arcs. Sharp corners become bends"));
+    auto* width = Positive(param::kWidth, "width", Tr("Width:"), 50.0);
+    auto* thickness = Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
+    auto* radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
+    auto* kFactor = Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
+    NewSheetFollowsRule({{thickness, document::kSheetThickness}, {radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
     Choice(param::kSide, "side", Tr("Sheet lies:"),
            {Tr("On the left of the sketch"), Tr("On the right of the sketch"), Tr("On both sides, half each")}, 0);
     auto* symmetric = Check(param::kSymmetric, "symmetric", Tr("Half of the width on each side"));
     auto* flipped = Check(param::kFlipped, "flipped", Tr("Into the sketch plane"));
+    AddArrow("width", width, [=, this]() -> std::optional<viewport::Handle> {
+        const auto f = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+        const auto profile = f && f->sketch ? document::ProfileOf(*f->sketch) : std::vector<kernel::ProfileCurve>{};
+        if (profile.empty() || profile.front().points.empty()) {
+            return std::nullopt;
+        }
+        const bool into = flipped->isChecked() && !symmetric->isChecked();
+        auto handle = OnPlane(f->plane, profile.front().points.front().u, profile.front().points.front().v, -1);
+        const auto& n = f->plane.normal;
+        handle.direction = into ? kernel::Vec3{-n.x, -n.y, -n.z} : n;
+        handle.value = width->value();
+        handle.travel = symmetric->isChecked() ? 0.5 : 1.0;
+        return handle;
+    });
     OnChange([=, this]() { panel_.SetShown(flipped, !symmetric->isChecked()); });
 }
 
@@ -186,7 +322,8 @@ void FeatureForm::SheetFold() {
     sketch->setToolTip(Tr("A sketch with one line, where the sheet is folded"));
     const auto* face = FaceUnderSketch(sketch, Tr("Select the flat face to fold"));
     Angle(param::kAngleDeg, "angle", Tr("Bend angle:"), 90.0, 1.0, 180.0);
-    Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), RuleOfSheet(face->BodyId()).bendRadiusMm, 0.0);
+    auto* radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), RuleOfSheet(face->BodyId()).bendRadiusMm, 0.0);
+    FollowRule(face->BodyId(), {{radius, document::kSheetBendRadius}});
     Choice(param::kPosition, "position", Tr("Line is:"),
            {Tr("In the middle of the bend"), Tr("Where the bend starts"), Tr("Where the bend ends")}, 0);
     Check(param::kFlipped, "flipped", Tr("Fold down"));
@@ -196,15 +333,68 @@ void FeatureForm::SheetFold() {
 void FeatureForm::SheetRip() {
     auto* sketch = Profile(Shape::Open);
     sketch->setToolTip(Tr("Lines and arcs to cut along"));
-    FaceUnderSketch(sketch, Tr("Select the face to cut open"));
-    Positive(param::kGap, "gap", Tr("Gap:"), 0.5);
+    const auto* face = FaceUnderSketch(sketch, Tr("Select the face to cut open"));
+    FollowRule(face->BodyId(), {{Positive(param::kGap, "gap", Tr("Gap:"), 0.5), document::kSheetGap}});
+}
+
+void FeatureForm::SheetJoin() {
+    auto* first = Pick("firstEdge", Tr("First edge:"), Tr("Select an edge of a sheet"), {Kind::Edge});
+    if (!start_.targetEdgeIds.empty()) {
+        Fill(first, Kind::Edge, start_.targetBodyId, {start_.targetEdgeIds.front()});
+    }
+    auto* second = Pick("secondEdge", Tr("Second edge:"), Tr("Select the edge to join it with"), {Kind::Edge});
+    if (!start_.toolFaceId.empty()) {
+        Fill(second, Kind::Edge, start_.toolBodyId, {start_.toolFaceId});
+    }
+    OnRead([first, second](FeatureNode& f) {
+        f.targetBodyId = first->BodyId();
+        f.targetEdgeIds = first->Ids(Kind::Edge);
+        f.toolBodyId = second->BodyId();
+        f.toolFaceId = second->FirstId();
+    });
+    const auto rule = RuleOfSheet(first->BodyId());
+    auto* shape = Choice(param::kKind, "kind", Tr("Parallel sheets:"),
+                         {Tr("Right angles: a wall square to both"), Tr("45 degrees: a slanted wall"),
+                          Tr("Edge to edge: a wall straight between them"), Tr("Full radius: one round bend")}, 0);
+    AsIcons(shape, {"join-right-angles", "join-slanted", "join-edge-to-edge", "join-full-radius"});
+    shape->setToolTip(Tr("Sheets at an angle always get one bend"));
+    auto* radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), rule.bendRadiusMm, 0.0);
+    const auto style = document::SheetMetalStyleOf(workspace_.session_).value_or(document::SheetMetalStyle{});
+    auto* relief = Choice(param::kRelief, "relief", Tr("Relief:"), {Tr("None"), Tr("Straight"), Tr("Round")}, style.relief);
+    relief->setToolTip(Tr("The slot beside a bend where the sheet goes on"));
+    auto* width = Positive(param::kReliefWidth, "reliefWidth", Tr("Relief width:"), rule.reliefWidthMm);
+    auto* depth = Positive(param::kReliefDepth, "reliefDepth", Tr("Relief depth:"), rule.reliefDepthMm);
+    FollowRule(first->BodyId(), {{radius, document::kSheetBendRadius}, {width, document::kSheetReliefWidth}, {depth, document::kSheetReliefDepth}});
+    OnChange([=, this]() {
+        panel_.SetShown(width, relief->currentIndex() > 0);
+        panel_.SetShown(depth, relief->currentIndex() > 0);
+    });
+}
+
+void FeatureForm::SheetCut() {
+    auto* sketch = Profile();
+    Areas(sketch);
+    const auto* face = FaceUnderSketch(sketch, Tr("Select the flat face to cut into"));
+    auto* extent = Choice(param::kExtent, "extent", Tr("Depth goes:"),
+                          {Tr("Sheet: through its thickness"), Tr("Distance"), Tr("Through All")}, 0);
+    AsIcons(extent, {"extent-sheet", "extent-distance", "extent-through-all"});
+    auto* depth = Positive(param::kDepth, "depth", Tr("Depth:"), RuleOfSheet(face->BodyId()).thicknessMm);
+    auto* across = Check(param::kAcrossBends, "acrossBends", Tr("Cut across bends"));
+    across->setToolTip(Tr("Unfolds the sheet, cuts it and folds it again"));
+    OnChange([=, this]() {
+        panel_.SetShown(depth, extent->currentIndex() == 1);
+        panel_.SetShown(across, extent->currentIndex() == 0);
+    });
 }
 
 void FeatureForm::SheetCorner() {
-    TargetFaces(Tr("Wall ends:"), Tr("Select the narrow end faces of two walls"));
-    Choice(param::kKind, "kind", Tr("Corner:"),
-           {Tr("Mitered"), Tr("First wall over the second"), Tr("Second wall over the first")}, 0);
-    Length(param::kGap, "gap", Tr("Gap:"), 0.5, 0.0);
+    const auto* walls = TargetFaces(Tr("Wall ends:"), Tr("Select the narrow end faces of two walls"));
+    auto* kind = Choice(param::kKind, "kind", Tr("Corner:"),
+                        {Tr("Mitered"), Tr("First wall over the second"), Tr("Second wall over the first")}, 0);
+    FollowRule(walls->BodyId(), {{Length(param::kGap, "gap", Tr("Gap:"), 0.5, 0.0), document::kSheetGap}});
+    auto* overlap = Number(param::kOverlap, "overlap", Tr("Overlap:"), Unit::Ratio, 1.0, 0.0, 1.0);
+    overlap->setToolTip(Tr("How much of the other wall's thickness is covered: 1 is all of it, 0 none"));
+    OnChange([=, this]() { panel_.SetShown(overlap, kind->currentIndex() > 0); });
 }
 
 void FeatureForm::SheetConvert() {
@@ -213,10 +403,13 @@ void FeatureForm::SheetConvert() {
                        true, true);
     Fill(edges, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
     OnRead([edges](FeatureNode& f) { f.targetEdgeIds = edges->Ids(Kind::Edge); });
-    Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
-    Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
-    Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
-    Positive(param::kGap, "gap", Tr("Gap:"), 0.5)->setToolTip(Tr("At the edges that are cut open"));
+    auto* thickness = Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
+    auto* radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
+    auto* kFactor = Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
+    NewSheetFollowsRule({{thickness, document::kSheetThickness}, {radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
+    auto* gap = Positive(param::kGap, "gap", Tr("Gap:"), 0.5);
+    gap->setToolTip(Tr("At the edges that are cut open"));
+    NewSheetFollowsRule({{gap, document::kSheetGap}});
     Check(param::kFlipped, "flipped", Tr("Put the sheet around the solid"));
 }
 
@@ -255,10 +448,21 @@ void FeatureForm::SheetRoll() {
     auto* sketch = Profile(Shape::Open);
     sketch->setToolTip(Tr("One row of lines and arcs beside the axis. Sharp corners become bends"));
     AxisLine(sketch);
-    Angle(param::kAngleDeg, "angle", Tr("Angle:"), 180.0, -359.0, 359.0);
-    Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
-    Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
-    Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
+    auto* angle = Angle(param::kAngleDeg, "angle", Tr("Angle:"), 180.0, -359.0, 359.0);
+    AddArrow("angle", angle, [=, this]() -> std::optional<viewport::Handle> {
+        const auto f = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+        const auto axis = f && f->sketch ? document::SketchAxis(Read(), *f) : kernel::Result<kernel::Axis3>::Failure("");
+        const auto profile = f && f->sketch ? document::ProfileOf(*f->sketch) : std::vector<kernel::ProfileCurve>{};
+        if (!axis || profile.empty() || profile.front().points.empty()) {
+            return std::nullopt;
+        }
+        const auto& at = profile.front().points.front();
+        return AroundAxis(axis.value, OnPlane(f->plane, at.u, at.v, 0).origin, angle->value());
+    });
+    auto* thickness = Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
+    auto* radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
+    auto* kFactor = Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
+    NewSheetFollowsRule({{thickness, document::kSheetThickness}, {radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
     Choice(param::kSide, "side", Tr("Sheet lies:"),
            {Tr("On the left of the sketch"), Tr("On the right of the sketch"), Tr("On both sides, half each")}, 0);
 }
@@ -280,11 +484,12 @@ void FeatureForm::SheetLoft() {
     OnRead([first, second](FeatureNode& f) {
         f.referenceFeatureIds = {first->currentData().toString().toStdString(), second->currentData().toString().toStdString()};
     });
-    Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
-    Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
-    Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
+    auto* thickness = Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
+    auto* radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
+    auto* kFactor = Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
+    NewSheetFollowsRule({{thickness, document::kSheetThickness}, {radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
     Number(param::kCount, "facets", Tr("Flat pieces:"), Unit::Count, 6, 1, 24)->setToolTip(Tr("In a quarter of a round end"));
-    Positive(param::kGap, "gap", Tr("Seam gap:"), 0.5);
+    NewSheetFollowsRule({{Positive(param::kGap, "gap", Tr("Seam gap:"), 0.5), document::kSheetGap}});
     Check(param::kFlipped, "flipped", Tr("Put the sheet around the sketches"));
 }
 

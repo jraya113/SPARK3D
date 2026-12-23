@@ -7,6 +7,14 @@
         <file>svg/start-face.svg</file>
         <file>svg/start-offset.svg</file>
         <file>svg/start-sketch.svg</file>
+        <file>svg/extent-sheet.svg</file>
+        <file>svg/join-edge-to-edge.svg</file>
+        <file>svg/join-full-radius.svg</file>
+        <file>svg/join-right-angles.svg</file>
+        <file>svg/join-slanted.svg</file>
+        <file>svg/sheet-cut.svg</file>
+        <file>svg/sheet-defaults.svg</file>
+        <file>svg/sheet-join.svg</file>
         <file>svg/sweep-parallel.svg</file>
         <file>svg/sweep-follow-path.svg</file>
         <file>svg/shell-outside.svg</file>
@@ -23,6 +31,12 @@
         <file>svg/extent-to-next.svg</file>
         <file>svg/extent-to-face.svg</file>
         <file>svg/extent-through-all.svg</file>
+        <file>svg/height-outer-faces.svg</file>
+        <file>svg/height-inner-faces.svg</file>
+        <file>svg/height-bend-end.svg</file>
+        <file>svg/bend-from-edge.svg</file>
+        <file>svg/bend-inside-edge.svg</file>
+        <file>svg/bend-outside-edge.svg</file>
         <file>svg/extent-distance.svg</file>
         <file>svg/emboss-raise.svg</file>
         <file>svg/emboss-engrave.svg</file>

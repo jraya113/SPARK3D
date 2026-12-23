@@ -27,9 +27,10 @@ public:
         double bendRadiusMm, double thicknessMm, double bendAngleDeg, double kFactor) noexcept;
 
     // --- Folding ---
-    /// The step for a flange that is `lengthMm` long on the outside, its bend included.
+    /// The step for a flange that is `lengthMm` long, measured along the wall as `from` says.
     [[nodiscard]] static kernel::Result<FoldStep> FlangeStep(
-        double lengthMm, double angleDeg, double bendRadiusMm, double thicknessMm);
+        double lengthMm, double angleDeg, double bendRadiusMm, double thicknessMm,
+        HeightFrom from = HeightFrom::OuterFaces);
 
     /// The steps for a hem. `lengthMm` is measured from the outermost point of the fold, `gapMm` is
     /// the space inside it. Teardrop and Rolled use `radiusMm`, and Rolled also `angleDeg`.
@@ -38,6 +39,9 @@ public:
 
     /// How thick the sheet is at one of its straight edges.
     [[nodiscard]] static kernel::Result<double> MeasureThickness(const kernel::Shape& sheet, int edge);
+
+    /// Where the fold at the first edge of `spec` goes.
+    [[nodiscard]] static kernel::Result<FoldPath> PathOfFold(const kernel::Shape& sheet, const EdgeFoldSpec& spec);
 
     /// Adds the same flange or hem to one or more edges of a sheet.
     [[nodiscard]] static kernel::Result<EdgeFold> FoldAtEdges(
@@ -69,6 +73,15 @@ public:
 
     /// Lengthens two walls until they meet.
     [[nodiscard]] static kernel::Result<EdgeFold> CloseCorner(const kernel::Shape& sheet, const CornerSpec& spec);
+
+    /// Joins two edges with one or two bends. The second sheet is null when both edges are on the first.
+    [[nodiscard]] static kernel::Result<SheetJoin> JoinEdges(const kernel::Shape& first, const kernel::Shape& second,
+                                                             const JoinSpec& spec, const SheetMetalRule& rule);
+
+    /// Cuts a shape out of the unfolded sheet, so that it goes across bends, and folds the sheet
+    /// again. `tool` crosses the flat face `options.stationaryFace`, which stays in place.
+    [[nodiscard]] static kernel::Result<SheetEdit> CutAcrossBends(
+        const kernel::Shape& sheet, const kernel::Shape& tool, const UnfoldOptions& options);
 
     /// Turns a solid with flat faces into a folded sheet that covers it.
     [[nodiscard]] static kernel::Result<SheetEdit> ConvertSolid(const kernel::Shape& solid, const ConvertSpec& spec);

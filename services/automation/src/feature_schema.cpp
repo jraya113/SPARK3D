@@ -62,7 +62,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Mate, "Puts a face of one body on a face of another", "body face toolBody toolFace"},
     TypeText{FeatureType::Joint, "Connects two bodies so that they can move", "body face toolBody toolFace"},
     TypeText{FeatureType::SheetMetalFace, "A flat piece of sheet metal: a rectangle, or the outline of a sketch. With a body, the outline is joined to that sheet", "origin sketch body"},
-    TypeText{FeatureType::SheetMetalFlange, "Bends up a flange on straight edges of a sheet metal body", "body edges"},
+    TypeText{FeatureType::SheetMetalFlange, "Bends up a flange on straight edges of a sheet metal body. It ends at toolFace when heightExtent is ToFace", "body edges toolBody toolFace"},
     TypeText{FeatureType::SheetMetalHem, "Folds over straight edges of a sheet metal body", "body edges"},
     TypeText{FeatureType::BoundaryPatch, "A surface inside a loop of edges", "body edges face"},
     TypeText{FeatureType::LoftSurface, "A surface between two circles", "origin"},
@@ -129,8 +129,10 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::JointOrigin, "A place for joints on a face or edge of a body, or halfway to a second face when toolFace is set. dx, dy and dz move it along its axes. A constraint takes it as BODY/FEATURE/origin in place of a face", "body face toolFace"},
     TypeText{FeatureType::SplitFace, "Divides faces of a body at a plane, a work plane, a flat face or the lines of a sketch", "body faces reference toolBody toolFace"},
     TypeText{FeatureType::AlignBody, "Moves a body so that the center of its face meets the center of toolFace on another body. Flat faces look at each other, or the same way with flipped", "body face toolBody toolFace"},
+    TypeText{FeatureType::SheetMetalJoin, "Joins an edge of a sheet with one of another sheet, or of the same one, by a bend or two. The second edge is toolFace on toolBody, whose sheet becomes part of body. kind is only used for sheets that are parallel", "body edges toolBody toolFace"},
+    TypeText{FeatureType::SheetMetalCut, "Cuts a sketch out of a sheet, from a flat face inwards. With acrossBends it cuts the flat pattern, so that the cut goes over bends", "body face sketch"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::AlignBody) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalCut) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -152,6 +154,15 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         if (parameter == param::kRelief) {
             return {"None", "Rectangular", "Round"};
         }
+        if (parameter == param::kCornerRelief) {
+            return {"None", "Round", "Square"};
+        }
+        if (parameter == param::kHeightFrom) {
+            return {"OuterFaces", "InnerFaces", "BendEnd"};
+        }
+        if (parameter == param::kHeightExtent) {
+            return {"Distance", "ToFace"};
+        }
     }
     if (type == FeatureType::WorkPoint && parameter == param::kPosition) {
         return {"Start", "Middle", "End"};
@@ -164,6 +175,12 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     }
     if (parameter == param::kSide) {
         return {"AlongNormal", "AgainstNormal", "BothSides", "TwoDistances"};
+    }
+    if (type == FeatureType::SheetMetalCut && parameter == param::kExtent) {
+        return {"SheetThickness", "Distance", "ThroughAll"};
+    }
+    if (type == FeatureType::SheetMetalJoin && parameter == param::kRelief) {
+        return {"None", "Rectangular", "Round"};
     }
     if (parameter == param::kExtent) {
         return {"Distance", "ThroughAll", "ToNext", "ToFace"};
@@ -252,6 +269,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::SheetMetalPunch: return {"Round", "Rectangle", "Slot", "Dimple"};
         case FeatureType::RuledSurface: return {"Normal", "Tangent", "AlongAxis"};
         case FeatureType::SheetMetalCorner: return {"Miter", "FirstOverSecond", "SecondOverFirst"};
+        case FeatureType::SheetMetalJoin: return {"RightAngles", "Slanted", "EdgeToEdge", "FullRadius"};
         default: break;
         }
     }
@@ -259,12 +277,12 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 33> kSwitches{param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 34> kSwitches{param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kAsBuilt, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
                                                         param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage, param::kStaysOn,
-                                                        param::kChord, param::kScaleToRail};
+                                                        param::kChord, param::kScaleToRail, param::kAcrossBends};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 

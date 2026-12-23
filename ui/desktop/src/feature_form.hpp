@@ -97,6 +97,8 @@ private:
     void ArrowsAlongAxes(const std::array<ValueBox*, 3>& boxes, const std::function<std::optional<kernel::Vec3>()>& from);
     /// An arrow away from the body in the middle of the first edge, for its radius or distance.
     void ArrowAtEdge(const char* id, ValueBox* box, const PickField* edges);
+    /// The arrows of a flange or hem: its height, its angle and how much of the edge it takes.
+    void FoldArrows(ValueBox* length, ValueBox* angle, const QCheckBox* upright, ValueBox* width, ValueBox* start, ValueBox* end);
     /// An arrow that turns around an axis, starting at `from`.
     [[nodiscard]] static std::optional<viewport::Handle> AroundAxis(const kernel::Axis3& axis, const kernel::Vec3& from, double degrees);
     /// An arrow at a place on a plane: along its first or second direction for 0 and 1, or down for -1.
@@ -159,6 +161,8 @@ private:
     void SheetContour();
     void SheetFold();
     void SheetRip();
+    void SheetJoin();
+    void SheetCut();
     void SheetCorner();
     void SheetConvert();
     void SheetUnfold();
@@ -179,6 +183,11 @@ private:
     PickField* ToolBody(const char* name, const QString& label, const QString& request);
     PickField* SurfaceFaces(const QString& request);
     PickField* SurfaceEdges(const QString& request);
+    /// Lets a new value follow a parameter of the sheet metal rule, when this sheet does so too. The
+    /// newest sheet counts when `bodyId` is empty.
+    void FollowRule(const std::string& bodyId, std::initializer_list<std::pair<ValueBox*, const char*>> values);
+    /// The same for a new sheet.
+    void NewSheetFollowsRule(std::initializer_list<std::pair<ValueBox*, const char*>> values);
     /// The values of the sheet with this body, or of the newest sheet.
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.

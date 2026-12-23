@@ -59,6 +59,44 @@ bool DesktopWorkspace::HasProfile() {
     });
 }
 
+std::optional<DesktopWorkspace::SheetSketch> DesktopWorkspace::SheetSketchOf(FeatureType type) {
+    using Kind = SheetSketch::Kind;
+    switch (type) {
+    case FeatureType::SheetMetalFace: return SheetSketch{"sheet.face", Kind::Closed};
+    case FeatureType::SheetMetalContour: return SheetSketch{"sheet.contour", Kind::Open};
+    case FeatureType::SheetMetalRoll: return SheetSketch{"sheet.roll", Kind::Open};
+    case FeatureType::SheetMetalFold: return SheetSketch{"sheet.fold", Kind::Open};
+    case FeatureType::SheetMetalRip: return SheetSketch{"sheet.rip", Kind::Open};
+    case FeatureType::SheetMetalCut: return SheetSketch{"sheet.cut", Kind::Closed};
+    case FeatureType::SheetMetalPunch: return SheetSketch{"sheet.punch", Kind::Points};
+    case FeatureType::SheetMetalLoft: return SheetSketch{"sheet.loft", Kind::Closed, 2};
+    default: return std::nullopt;
+    }
+}
+
+bool DesktopWorkspace::Fits(const SheetSketch& wanted, const document::FeatureNode& f) {
+    if (f.type != FeatureType::Sketch || !f.sketch || !document::IsActive(f)) {
+        return false;
+    }
+    switch (wanted.kind) {
+    case SheetSketch::Kind::Closed: return document::IsClosedProfile(*f.sketch);
+    case SheetSketch::Kind::Open: return !document::ProfileOf(*f.sketch).empty() && !document::IsClosedProfile(*f.sketch);
+    case SheetSketch::Kind::Points: return !document::LoosePointsOf(*f.sketch).empty();
+    }
+    return false;
+}
+
+bool DesktopWorkspace::HasSketchFor(const SheetSketch& wanted) {
+    if (const auto focused = session_.GetFeature(FocusedFeature().toStdString()); focused && Fits(wanted, *focused)) {
+        lastSketchId_ = focused->id;
+        return true;
+    }
+    const auto features = session_.ListFeatures();
+    return std::count_if(features.begin(), features.end(), [&](const auto& f) {
+        return Fits(wanted, f) && !IsSketchUsed(f.id);
+    }) >= wanted.count;
+}
+
 void DesktopWorkspace::StartWithSketch(const char* commandId, FirstShape shape) {
     resumeCommand_ = QString::fromLatin1(commandId);
     firstShape_ = shape;
@@ -89,6 +127,25 @@ void DesktopWorkspace::FinishAndResume() {
     }
     ForgetStart();
     const auto sketch = session_.GetFeature(lastSketchId_);
+    for (const auto type : {FeatureType::SheetMetalFace, FeatureType::SheetMetalContour, FeatureType::SheetMetalRoll,
+                            FeatureType::SheetMetalFold, FeatureType::SheetMetalRip, FeatureType::SheetMetalPunch,
+                            FeatureType::SheetMetalLoft, FeatureType::SheetMetalCut}) {
+        const auto wanted = SheetSketchOf(type);
+        if (command != QLatin1String(wanted->command)) {
+            continue;
+        }
+        if (sketch && Fits(*wanted, *sketch)) {
+            QTimer::singleShot(0, this, [this, command]() { ExecuteRegistryCommand(command); });
+            return;
+        }
+        switch (wanted->kind) {
+        case SheetSketch::Kind::Closed: Refuse(tr("%1 needs a closed outline.").arg(CommandLabel(command))); return;
+        case SheetSketch::Kind::Open:
+            Refuse(tr("%1 needs lines or arcs that do not close.").arg(CommandLabel(command)));
+            return;
+        case SheetSketch::Kind::Points: Refuse(tr("%1 needs a point for every punch.").arg(CommandLabel(command))); return;
+        }
+    }
     if (!command.isEmpty() && sketch && sketch->sketch && !document::ProfileOf(*sketch->sketch).empty() &&
         !IsSketchUsed(lastSketchId_)) {
         QTimer::singleShot(0, this, [this, command]() { ExecuteRegistryCommand(command); });

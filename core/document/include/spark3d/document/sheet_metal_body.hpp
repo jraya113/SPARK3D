@@ -17,9 +17,15 @@ class ICommandSession;
 [[nodiscard]] std::optional<sheetmetal::SheetMetalRule> FindSheetMetalRule(
     const std::vector<FeatureNode>& features, std::string_view bodyId);
 
+/// The feature that made the sheet of this body, or null.
+[[nodiscard]] const FeatureNode* SheetMakerOf(const std::vector<FeatureNode>& features, std::string_view bodyId);
+
 /// Unfolds a body. Each bend has the name of the feature that made it.
 [[nodiscard]] kernel::Result<sheetmetal::FlatPattern> FlatPatternOf(
     const ICommandSession& session, std::string_view bodyId);
+
+/// Where the first fold of a flange or hem goes, also of one that is not in the history yet.
+[[nodiscard]] kernel::Result<sheetmetal::FoldPath> FoldPathOf(const ICommandSession& session, const FeatureNode& feature);
 
 /// The same body on its way to the flat sheet.
 [[nodiscard]] kernel::Result<sheetmetal::SheetMotion> UnfoldingOf(

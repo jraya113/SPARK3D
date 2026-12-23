@@ -124,6 +124,8 @@ void CommandRegistry::RegisterDefaults() {
         {"sheet.hem", "Hem", "sheet-hem", "HEM", false, false, InRibbonOnly},
         {"sheet.contour", "Contour Flange", "sheet-contour", "CF", false, false, InRibbonOnly},
         {"sheet.fold", "Fold", "sheet-bend", "FO", false, false, InRibbonOnly},
+        {"sheet.join", "Bend", "sheet-join", "", false, false, InRibbonOnly},
+        {"sheet.cut", "Sheet Metal Cut", "sheet-cut", "", false, false, InRibbonOnly},
         {"sheet.rip", "Rip", "sheet-rip", "", false, false, InRibbonOnly},
         {"sheet.corner", "Corner", "sheet-corner", "CR", false, false, InRibbonOnly},
         {"sheet.convert", "Convert to Sheet Metal", "sheet-convert", "", false, false, InRibbonOnly},

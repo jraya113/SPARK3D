@@ -70,6 +70,13 @@ struct FoldStep {
     double legMm = 0.0;    // Length of the straight piece. 0 ends with the bend
 };
 
+/// Where the height of a flange starts. Stored in documents.
+enum class HeightFrom {
+    OuterFaces, // Where the outer sides of the wall and the sheet would meet
+    InnerFaces, // Where their inner sides would meet
+    BendEnd,    // Where the bend ends, so it is the length of the flat piece
+};
+
 /// Where the bend lies, seen from the edge that was picked. Stored in documents.
 enum class BendPosition {
     FromEdge,        // The sheet keeps its size and the bend starts at the edge
@@ -84,6 +91,13 @@ enum class FlangeWidth {
     Offsets,  // All but `startOffsetMm` and `endOffsetMm` at the ends
 };
 
+/// The hole where two bends meet at a corner of the sheet. Stored in documents.
+enum class CornerRelief {
+    None,
+    Round,
+    Square,
+};
+
 struct EdgeFoldSpec {
     std::vector<int> edges;       // Straight edges of the sheet
     std::vector<FoldStep> steps;  // At least one
@@ -96,6 +110,8 @@ struct EdgeFoldSpec {
     BendReliefType relief = BendReliefType::Rectangular; // Where the sheet goes on beside the bend
     /// Half a relief in each corner of the sheet, as the first versions of SPARK3D cut them.
     bool cornerReliefs = false;
+    CornerRelief cornerRelief = CornerRelief::None;
+    double cornerSizeMm = 8.0; // The diameter of the hole, or its side
     double miterGapMm = 0.5; // Between two flanges that would run into each other at a corner
 };
 
@@ -103,6 +119,18 @@ struct EdgeFoldSpec {
 struct EdgeFold {
     kernel::Shape removed;
     kernel::Shape added;
+};
+
+/// Where a fold goes, in the middle of its width, for the arrows that drag it.
+struct FoldPath {
+    kernel::Axis3 axis{};     // Of the first bend. The wall turns around it counter-clockwise
+    kernel::Vec3 flat{};      // The way that the wall would go without a bend, of length one
+    kernel::Vec3 way{};       // The way of the first flat piece, of length one
+    kernel::Vec3 insideTip{}; // Its end, on the inside and on the outside of the bend
+    kernel::Vec3 outsideTip{};
+    kernel::Vec3 up{};        // Square to the sheet, to the side that it folds to
+    kernel::Vec3 edgeStart{};
+    kernel::Vec3 edgeEnd{};
 };
 
 enum class HemKind {
@@ -166,6 +194,31 @@ struct CornerSpec {
     int secondFace = -1;
     CornerKind kind = CornerKind::Miter;
     double gapMm = 0.5;
+    double overlap = 1.0; // How much of the thickness of the lower wall the other one covers, from 0 to 1
+};
+
+/// How two sheets are joined that lie beside each other. Sheets at an angle always get one bend.
+/// Stored in documents.
+enum class JoinShape {
+    RightAngles, // Two bends with a wall square to the sheets
+    Slanted,     // Two bends of 45 degrees
+    EdgeToEdge,  // A wall from one edge straight to the other
+    FullRadius,  // One round bend of 180 degrees
+};
+
+struct JoinSpec {
+    int firstEdge = -1;  // Of the first sheet
+    int secondEdge = -1; // Of the second sheet, or of the same one
+    double radiusMm = 2.0;
+    JoinShape shape = JoinShape::RightAngles;
+    BendReliefType relief = BendReliefType::Rectangular; // Where a sheet is cut back and goes on beside the bend
+};
+
+/// What a join takes away from each sheet and what it puts between them. Null for nothing.
+struct SheetJoin {
+    kernel::Shape removedFirst;
+    kernel::Shape removedSecond;
+    kernel::Shape added;
 };
 
 struct ConvertSpec {

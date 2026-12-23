@@ -2564,7 +2564,7 @@ The methods follow OpenRocket. The results are estimates and haven't been compar
 
 Start with a face, a contour flange or a solid that you convert. Fold its edges with flanges and hems, then unfold it. Holes and cutouts can come before or after a fold, and they stay in the flat pattern.
 
-[Start 2D Sketch](#startSketchButton) on this tab opens a sketch, and **Finish Sketch** brings you back here.
+Face, Contour Flange, Contour Roll, Lofted Flange, Fold, Rip and Punch need a sketch. Without one, they ask for a face or a plane, open a sketch there, and go on when you click **Finish Sketch**. [Start 2D Sketch](#startSketchButton) on this tab opens one yourself.
 
 ![A sheet with one flange bent up at its end, and the Sheet Metal tab above it.](images/sheet-metal.png)
 
@@ -2572,15 +2572,18 @@ Start with a face, a contour flange or a solid that you convert. Fold its edges 
 
 Makes a flat sheet, the start of a sheet metal part.
 
-**Outline** is a rectangle or a closed sketch. A sketch on a sheet can also add a tab to it, which is as thick as the sheet.
+1. Draw a closed outline, or let the command start the sketch. Closed shapes inside it become openings.
+2. Type the thickness and click **OK**.
 
-Type the thickness, bend radius and K-factor, and the size of a rectangle. Every fold of the part uses this bend radius, unless you type another one for it. The K-factor says where the length of the sheet stays the same in a bend: 0 is the inside, 1 the outside.
+A sketch on a sheet can also add a tab to it, which is as thick as the sheet. **Outline** has a plain rectangle as well.
+
+Every fold of the part uses this bend radius, unless you type another one for it. The K-factor says where the length of the sheet stays the same in a bend: 0 is the inside, 1 the outside.
 
 #### Contour Flange {#sheetContourButton sheet.contour icon=sheet-contour}
 
 Makes a bent sheet from an open sketch that shows it from the side.
 
-Draw one row of lines and arcs. Sharp corners become bends with the bend radius you type. Arcs must touch their lines smoothly. **Sheet lies** says on which side of the sketch the material goes, seen along the first line you drew.
+Draw one row of lines and arcs. Sharp corners become bends with the bend radius you type. Arcs must touch their lines smoothly. **Sheet lies** says on which side of the sketch the material goes, seen along the first line you drew. Drag the arrow to change the width.
 
 #### Flange {#sheetFlangeButton sheet.flange icon=sheet-flange}
 
@@ -2588,11 +2591,14 @@ Bends a wall up along one or more straight edges of a sheet.
 
 Select edges of the sheet, or of another flange. The wall goes to the side of the edge you pick: pick the upper edge to fold up and the lower one to fold down.
 
-- **Height** is measured on the outside, with the bend.
+- **Height** is typed, or dragged with the arrow at the top of the wall. **To** ends the wall at a flat face instead.
+- **Measured from** says where the height starts: where the outer faces of the wall and the sheet would meet, where the inner faces would meet, or at the end of the bend.
+- **Bend angle** can be dragged too. For a wall that leans, the height goes along the wall, or square to the sheet.
 - **Bend** says where the bend lies. *Starts at the edge* adds the bend to the sheet. *Keeps the outer size* puts the outside of the wall where the edge was. *Keeps the inner size* puts its inside there.
 - **Width** can be the whole edge, a part in the middle, or all but an offset at each end.
 - **Relief** is the slot beside a bend that ends before its edge does. It keeps the sheet from tearing.
 - **Corner gap** is left between two walls that meet at a corner. SPARK3D cuts both at an angle there.
+- **Corner relief** cuts a round or square hole where two bends meet at a corner, so that the sheet does not bulge there.
 
 #### Hem {#sheetHemButton sheet.hem icon=sheet-hem}
 
@@ -2635,6 +2641,24 @@ Folds a flat piece of a sheet along the line of a sketch. The size of the flat p
 
 Draw one line across the face. **Line is** says where the line lies in the bend. The part on the left of the line moves, or the other one with **Move the other side**. The line must divide the sheet into two parts, so cut a rip or a slot first where it does not.
 
+#### Bend {#sheetJoinButton sheet.join icon=sheet-join}
+
+Joins two sheets that lie apart, or two edges of one sheet, with a bend.
+
+Select an edge of each. The edges must be parallel, and the sheets equally thick. Two bodies become one, which keeps the name of the first.
+
+- **Sheets at an angle** get one bend where they meet. A sheet that reaches too far is cut back, with a relief where it goes on beside the bend.
+- **Parallel sheets at different heights** get a wall with two bends: at right angles, slanted at 45 degrees, or straight from edge to edge.
+- **Sheets above each other** that end on the same side get two bends, or one round bend with **Full radius**.
+
+#### Cut {#sheetCutButton sheet.cut icon=sheet-cut}
+
+Cuts the areas of a sketch out of a sheet, also across its bends.
+
+Draw a closed outline on a flat face. The cut goes through the thickness of the sheet, a distance you type, or through everything behind the face.
+
+With **Cut across bends**, SPARK3D unfolds the sheet around the selected face, cuts it and folds it again. Draw the outline as it is to look in the flat pattern: a slot that leaves the face goes over the bend and up the wall.
+
 #### Rip {#sheetRipButton sheet.rip icon=sheet-rip}
 
 Cuts a sheet open along the lines and arcs of a sketch, so that it can be unfolded.
@@ -2645,7 +2669,7 @@ Only the wall behind the selected face is cut. A round wall can be cut with stra
 
 Closes the open corner between two walls by lengthening them until they meet.
 
-Select the narrow end face of each wall. The walls can meet at an angle, or one can go over the end of the other. Only the flat part of a wall grows, not its bend.
+Select the narrow end face of each wall. The walls can meet at an angle, or one can go over the end of the other. **Overlap** says how much of the thickness of the other wall is covered: 1 is all of it, and 0 leaves the walls edge to edge. Only the flat part of a wall grows, not its bend.
 
 #### Punch {#sheetPunchButton sheet.punch icon=sheet-punch}
 
@@ -2686,6 +2710,22 @@ It works on every body that is a sheet of one thickness with plain bends, also a
 Saves the flat pattern at full size as a DXF file for a cutting machine.
 
 The file has the layers OUTLINE, BEND_UP, BEND_DOWN and FORM. FORM holds the wide ends of countersinks and the borders of raised shapes.
+
+#### Sheet Metal Defaults {#sheetDefaultsButton icon=sheet-defaults}
+
+Sets the rule of a part: the thickness, bend radius, material and other values that its sheets follow.
+
+1. Choose a rule, such as **Aluminum**, or type your own values. A value can use another one: `SheetThickness * 2` stays twice the thickness.
+2. Click **OK**.
+
+New sheets, flanges and other commands then start with the values of the rule. Change the rule later, and everything that follows it changes too. To let one flange differ, type another number in its panel.
+
+- **Also change the sheets that have own values** lets sheets that you made before follow the rule.
+- **Keep as Own Rule** offers the rule in every part, under the name you typed. **Remove Own Rule** takes it off the list.
+- **Also for new parts** gives the rule to each new part when you start its first sheet.
+- **Material** lists the material of the part and those of the rules. The part gets the chosen one. To use another, give it to the part first.
+
+The values are also in the table of [parameters](#parametersButton), with names that start with `Sheet`. The K-factors of the metals are those of Machinery's Handbook for bends of 90 degrees. Your own tools can need others, so bend a test piece when the size matters. The rule **Default** fits no special metal.
 
 ## Simulate tab {#simulate}
 
