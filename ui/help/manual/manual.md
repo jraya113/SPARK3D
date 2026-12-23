@@ -4857,7 +4857,7 @@ Others can turn it, hide parts, draw on it and write comments, without SPARK3D a
 
 Lists the views that are shared, with their links and comments. **Delete** ends sharing at once and removes the model and the comments from the server for good.
 
-A view whose time is over can no longer be opened, but it stays on the server until the one who shared it, or an administrator, deletes it here.
+A view whose time is over can no longer be opened. The server deletes it with its comments 30 days later. The one who shared it, or an administrator, can delete it here before that. The files in the vault stay.
 
 #### Add This Document {#pdmAddDocumentButton icon=pdm-add-document}
 

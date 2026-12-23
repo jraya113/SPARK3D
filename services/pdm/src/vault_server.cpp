@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <functional>
 #include <map>
 
@@ -599,6 +600,10 @@ VaultServer::VaultServer(const std::filesystem::path& folder, QObject* parent)
     for (const auto& entry : std::filesystem::directory_iterator(vault_.IncomingFolder(), failed)) {
         std::filesystem::remove(entry.path(), failed);
     }
+    DeleteOldViews();
+    auto* hourly = new QTimer(this);
+    connect(hourly, &QTimer::timeout, this, &VaultServer::DeleteOldViews);
+    hourly->start(std::chrono::hours(1));
 }
 
 VaultServer::~VaultServer() {
@@ -607,6 +612,14 @@ VaultServer::~VaultServer() {
         if (auto* connection = dynamic_cast<Connection*>(child)) {
             delete connection;
         }
+    }
+}
+
+void VaultServer::DeleteOldViews() {
+    try {
+        vault_.DeleteOldViews(Now());
+    } catch (const VaultError& problem) {
+        qWarning("Old shared views could not be deleted: %s", problem.what()); // The next hour tries again.
     }
 }
 

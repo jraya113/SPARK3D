@@ -52,6 +52,7 @@ private:
     class Connection;
     struct Sessions;
     void Accept();
+    void DeleteOldViews();
 
     Vault vault_;
     ServerIdentity identity_;

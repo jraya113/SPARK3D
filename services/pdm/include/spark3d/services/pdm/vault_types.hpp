@@ -137,6 +137,9 @@ struct ViewComment {
     std::string mark; // What was drawn on the view and where the camera was, as JSON of the web page
 };
 
+/// The server deletes a view this many days after its link has ended.
+inline constexpr int kDaysAfterEnd = 30;
+
 /// A look at a model that opens in a web browser. Whoever has the link sees it without a password.
 struct SharedView {
     Id id = 0;
