@@ -4,17 +4,21 @@
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
 #include "spark3d/drawing/view_geometry.hpp"
+#include "spark3d/kernel/helical_features.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <numbers>
 #include <sstream>
+#include <thread>
 
 namespace {
 
@@ -797,6 +801,133 @@ TEST(DrawingFile, ReadsVersionOne) {
     const auto read = Parse(text);
     ASSERT_TRUE(read.ok) << read.error;
     EXPECT_EQ(read.value.sheets.size(), 1U);
+}
+
+/// A shaft of diameter 12 and length 40 with a cut thread. The exact search for its hidden lines did
+/// not end, so opening a drawing of it froze the program.
+Shape ThreadedShaft() {
+    const auto shaft = KernelAdapter::MakeCylinder(6.0, 40.0);
+    const auto faces = KernelAdapter::EnumerateFaces(shaft.value);
+    for (int i = 0; i < static_cast<int>(faces.size()); ++i) {
+        const auto cut = spark3d::kernel::CutThread(shaft.value, {i, 1.75, 30.0});
+        if (cut.ok) {
+            return cut.value;
+        }
+    }
+    ADD_FAILURE() << "no thread";
+    return {};
+}
+
+TEST(DrawingViews, ThreadsAreDrawnWithTheirEdges) {
+    std::vector<ModelBody> bodies;
+    bodies.push_back(Body("shaft", ThreadedShaft()));
+    const Model model(std::move(bodies));
+    const Sheet sheet;
+    const auto front = model.Geometry(sheet, BaseView(StandardView::Front));
+    EXPECT_EQ(front->error, "");
+    EXPECT_NEAR(front->high.u - front->low.u, 12.0, 0.02);
+    EXPECT_NEAR(front->high.v - front->low.v, 40.0, 0.02);
+    EXPECT_GT(CountLines(*front, LineClass::Visible), 20);
+    EXPECT_GT(std::count_if(front->edges.begin(), front->edges.end(), [](const auto& edge) { return edge.visible; }), 10);
+    // The end without a thread is still an exact circle.
+    const auto top = model.Geometry(sheet, BaseView(StandardView::Top));
+    EXPECT_TRUE(std::any_of(top->curves.begin(), top->curves.end(), [](const DrawnCurve& drawn) {
+        return drawn.curve.kind == Curve::Kind::Arc && std::abs(drawn.curve.radius - 6.0) < 1.0e-9 && drawn.curve.sweep > 6.28;
+    }));
+}
+
+TEST(DrawingViews, ConesBesideAThreadKeepTheirTips) {
+    std::vector<ModelBody> bodies;
+    bodies.push_back(Body("shaft", ThreadedShaft()));
+    const auto cone = KernelAdapter::MakeCone(8.0, 0.0, 50.0, {{40.0, 0.0, 0.0}, {0.0, 0.0, 1.0}});
+    ASSERT_TRUE(cone.ok) << cone.error;
+    bodies.push_back(Body("cone", cone.value));
+    const Model model(std::move(bodies));
+    const auto front = model.Geometry(Sheet{}, BaseView(StandardView::Front));
+    EXPECT_NEAR(front->high.v, 50.0, 1.0e-6);
+}
+
+/// Waits until a model has nothing to do. False after a minute.
+bool Finish(const Model& model) {
+    for (int i = 0; i < 6000 && model.Waiting() > 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return model.Waiting() == 0;
+}
+
+class DrawingInBackground : public testing::Test {
+protected:
+    DrawingInBackground() { Model::patience = std::chrono::milliseconds(0); }
+    ~DrawingInBackground() override { Model::patience = usual_; }
+
+private:
+    std::chrono::milliseconds usual_ = Model::patience;
+};
+
+TEST_F(DrawingInBackground, ViewsComeLater) {
+    std::vector<ModelBody> bodies;
+    bodies.push_back(Body("shaft", ThreadedShaft()));
+    Model model(std::move(bodies));
+    std::atomic<int> calls = 0;
+    model.WorkInBackground();
+    model.OnFinished([&calls]() { ++calls; });
+
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets.front();
+    ASSERT_TRUE(AddStandardViews(drawing, sheet, model).ok);
+    ASSERT_EQ(sheet.views.size(), 4U);
+    const auto early = model.Geometry(sheet, sheet.views.front());
+    ASSERT_TRUE(early->pending);
+    EXPECT_NEAR(early->high.v - early->low.v, 40.0, 4.0);
+    EXPECT_GT(model.Waiting(), 0);
+    EXPECT_TRUE(Compose(drawing, 0, model, {}).pending);
+
+    ASSERT_TRUE(Finish(model));
+    EXPECT_GE(calls, 4);
+    const auto graphics = Compose(drawing, 0, model, {});
+    EXPECT_FALSE(graphics.pending);
+    EXPECT_TRUE(graphics.errors.empty());
+    EXPECT_FALSE(model.Geometry(sheet, sheet.views.front())->curves.empty());
+}
+
+TEST_F(DrawingInBackground, StoppedViewsWaitUntilContinue) {
+    std::vector<ModelBody> bodies;
+    bodies.push_back(Body("plate", Plate()));
+    Model model(std::move(bodies));
+    model.WorkInBackground();
+    model.Stop();
+    const Sheet sheet;
+    EXPECT_TRUE(model.Geometry(sheet, BaseView(StandardView::Top))->pending);
+    EXPECT_EQ(model.Waiting(), 0);
+    EXPECT_TRUE(model.IsStopped());
+    model.Continue();
+    static_cast<void>(model.Geometry(sheet, BaseView(StandardView::Top)));
+    ASSERT_TRUE(Finish(model));
+    EXPECT_FALSE(model.Geometry(sheet, BaseView(StandardView::Top))->pending);
+}
+
+TEST_F(DrawingInBackground, ModelCanGoAwayWhileItWorks) {
+    std::vector<ModelBody> bodies;
+    bodies.push_back(Body("shaft", ThreadedShaft()));
+    auto model = std::make_unique<Model>(std::move(bodies));
+    std::atomic<bool> gone = false;
+    std::atomic<bool> late = false;
+    model->WorkInBackground();
+    model->OnFinished([&]() { late = late || gone; });
+    const Sheet sheet;
+    for (const auto side : {StandardView::Front, StandardView::Top, StandardView::Isometric}) {
+        static_cast<void>(model->Geometry(sheet, BaseView(side)));
+    }
+    model.reset();
+    gone = true;
+    // Another model is served after the work for the old one was dropped.
+    std::vector<ModelBody> others;
+    others.push_back(Body("plate", Plate()));
+    Model next(std::move(others));
+    next.WorkInBackground();
+    static_cast<void>(next.Geometry(sheet, BaseView(StandardView::Top)));
+    ASSERT_TRUE(Finish(next));
+    EXPECT_FALSE(late);
 }
 
 } // namespace
