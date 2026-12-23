@@ -450,7 +450,7 @@ void DesktopWorkspace::OnBaseView() {
         if (isAutomatic) {
             view.scale = sheet.views.empty() ? drawing::SuggestScale(sheet, model, view, false) : drawing::MainScale(sheet);
         }
-        drawing::PlaceView(drawing, sheet, model, view, drawing::FreeCenter(sheet));
+        drawing::PlaceView(drawing, sheet, model, view, drawing::FreeCenter(sheet, model, view));
         addSizes();
         return Out::Success(true);
     };

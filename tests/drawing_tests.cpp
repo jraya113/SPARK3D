@@ -181,6 +181,24 @@ TEST(DrawingViews, SectionBesideTheModelSaysSo) {
     EXPECT_TRUE(!beside.error.empty() || beside.cuts.empty());
 }
 
+TEST(DrawingViews, NewViewsFindAFreePlace) {
+    const Model model({Body("body", Plate())});
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    const View view = BaseView(StandardView::Top);
+    const Vec2 middle = FreeCenter(sheet);
+    const Vec2 first = FreeCenter(sheet, model, view);
+    EXPECT_NEAR(std::hypot(first.u - middle.u, first.v - middle.v), 0.0, 1.0e-9);
+    PlaceView(drawing, sheet, model, view, first);
+    const Vec2 second = FreeCenter(sheet, model, view);
+    const auto geometry = model.Geometry(sheet, view);
+    EXPECT_TRUE(std::abs(second.u - first.u) > (geometry->high.u - geometry->low.u) * view.scale ||
+                std::abs(second.v - first.v) > (geometry->high.v - geometry->low.v) * view.scale);
+    View huge = view;
+    huge.scale = 50.0;
+    EXPECT_NEAR(std::hypot(FreeCenter(sheet, model, huge).u - middle.u, FreeCenter(sheet, model, huge).v - middle.v), 0.0, 1.0e-9) << "nothing is free";
+}
+
 TEST(DrawingViews, PartsAreDrawnApart) {
     const auto low = KernelAdapter::MakeBox(10.0, 10.0, 10.0);
     const auto high = KernelAdapter::MakeBox(10.0, 10.0, 10.0, {0.0, 0.0, 10.0});
