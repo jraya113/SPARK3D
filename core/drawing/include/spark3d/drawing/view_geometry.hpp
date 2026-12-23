@@ -3,6 +3,8 @@
 #include "spark3d/drawing/drawing.hpp"
 #include "spark3d/drawing/model_annotations.hpp"
 
+#include <chrono>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -88,6 +90,8 @@ struct ViewGeometry {
     double clipRadius = 0.0; // Of a detail view, around clipCenter
     Vec2 clipCenter{};
     std::string error; // Why there is nothing to see
+    /// It is still being worked out. Until then low and high are about right, and the rest is empty.
+    bool pending = false;
 
     [[nodiscard]] Vec2 Center() const { return {0.5 * (low.u + high.u), 0.5 * (low.v + high.v)}; }
     [[nodiscard]] const SourceEdge* Find(const std::string& body, const std::string& edge) const;
@@ -106,7 +110,7 @@ struct ModelBody {
 inline constexpr const char* kWeldBody = "weld";
 
 /// The bodies that a drawing shows, at one moment. Views are worked out when they are first asked
-/// for and then kept. Not for use by several threads at once.
+/// for and then kept. Not for use by several threads at once, but it can use one of its own.
 class Model {
 public:
     /// Bodies that are meshes are left out.
@@ -120,9 +124,24 @@ public:
     /// Never null. `view` must belong to `sheet`, together with the views that it depends on.
     [[nodiscard]] std::shared_ptr<const ViewGeometry> Geometry(const Sheet& sheet, const View& view) const;
 
+    // --- In the background ---
+    /// From now on, Geometry waits for a new view only for the time of `patience`. After that it
+    /// returns one that is `pending`, and the view is worked out on another thread.
+    void WorkInBackground();
+    inline static std::chrono::milliseconds patience{80}; // So that small models never flicker
+    /// `call` runs on the other thread after each view, and never after this was called again.
+    void OnFinished(std::function<void()> call) const;
+    /// How many views are being worked out, or wait for it.
+    [[nodiscard]] int Waiting() const;
+    /// Drops the views that wait. They stay `pending` until Continue. A view that is being worked
+    /// out at this moment is still finished.
+    void Stop() const;
+    void Continue() const;
+    [[nodiscard]] bool IsStopped() const;
+
 private:
     struct Impl;
-    std::unique_ptr<Impl> impl_;
+    std::shared_ptr<Impl> impl_; // Shared with the work in the background
 };
 
 } // namespace spark3d::drawing

@@ -66,6 +66,7 @@ struct SheetGraphics {
     std::vector<Fill> fills;
     std::vector<Area> areas;
     std::vector<int> lost;           // Dimensions whose edges are gone, and balloons without a part
+    bool pending = false; // The model is still working out a view of this sheet.
     std::vector<std::string> errors; // Views that could not be drawn
 };
 

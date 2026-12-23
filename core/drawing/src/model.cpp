@@ -1,15 +1,16 @@
 #include "spark3d/drawing/view_geometry.hpp"
 
+#include "hidden_lines.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "vec.hpp"
+#include "worker.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
-#include <BRepIntCurveSurface_Inter.hxx>
 #include <BRepLib.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRep_Builder.hxx>
@@ -19,6 +20,7 @@
 #include <HLRAlgo_Projector.hxx>
 #include <HLRBRep_Algo.hxx>
 #include <HLRBRep_HLRToShape.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
@@ -36,8 +38,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
+#include <exception>
 #include <limits>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -195,7 +201,8 @@ void DropCovered(std::vector<DrawnCurve>& curves) {
 /// Finds out whether a place lies on a line that the view draws.
 class DrawnLines {
 public:
-    explicit DrawnLines(const std::vector<DrawnCurve>& curves) {
+    /// `slack` is how far the lines can be from the edges that they stand for.
+    explicit DrawnLines(const std::vector<DrawnCurve>& curves, double slack) : slack_(slack) {
         for (const auto& drawn : curves) {
             Box box{drawn.curve.points.front(), drawn.curve.points.front(), &drawn};
             for (const auto& p : drawn.curve.points) {
@@ -206,7 +213,8 @@ public:
         }
     }
 
-    [[nodiscard]] bool On(const Vec2& at, bool hidden, double reach) const {
+    [[nodiscard]] bool On(const Vec2& at, bool hidden, double within) const {
+        const double reach = within + slack_;
         return std::any_of(boxes_.begin(), boxes_.end(), [&](const Box& box) {
             if ((box.drawn->line == LineClass::Hidden) != hidden || at.u < box.low.u - reach || at.v < box.low.v - reach ||
                 at.u > box.high.u + reach || at.v > box.high.v + reach) {
@@ -234,6 +242,7 @@ private:
         const DrawnCurve* drawn;
     };
     std::vector<Box> boxes_;
+    double slack_;
 };
 
 /// The plane that a section view cuts along, and which side of it goes.
@@ -498,12 +507,12 @@ void AddCenterLines(const TopoDS_Shape& shape, const Frame& frame, const DrawnLi
 }
 
 /// The distance from `from` to the first face of the shape in a direction, or nothing.
-std::optional<double> FirstHit(const TopoDS_Shape& shape, const Vec3& from, const Vec3& way) {
+std::optional<double> FirstHit(IntCurvesFace_ShapeIntersector& faces, const Vec3& from, const Vec3& way) {
     std::optional<double> first;
-    BRepIntCurveSurface_Inter hits;
-    for (hits.Init(shape, gp_Lin(Point(from), Direction(way)), 1.0e-6); hits.More(); hits.Next()) {
-        if (hits.W() > kSame && (!first || hits.W() < *first)) {
-            first = hits.W();
+    faces.Perform(gp_Lin(Point(from), Direction(way)), kSame, RealLast());
+    for (int i = 1; faces.IsDone() && i <= faces.NbPnt(); ++i) {
+        if (!first || faces.WParameter(i) < *first) {
+            first = faces.WParameter(i);
         }
     }
     return first;
@@ -560,6 +569,11 @@ void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) 
             walls.push_back(wall);
         }
     }
+    if (axes.empty()) {
+        return;
+    }
+    IntCurvesFace_ShapeIntersector hits;
+    hits.Load(shape, 1.0e-6);
     for (auto& [key, walls] : axes) {
         std::erase_if(walls, [](const Wall& wall) { return wall.turn < 2.0 * kPi - 1.0e-6; });
         const Wall* main = nullptr;
@@ -577,7 +591,7 @@ void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) 
         const double middle = 0.5 * (main->low + main->high);
         // Beside the axis, because a line through the tip of a cone may miss it.
         const Vec3 inside = Add(Add(Mul(frame.right, hole.at.u + 0.3 * main->radius), Mul(frame.up, hole.at.v + 0.2 * main->radius)), Mul(toward, middle));
-        if (FirstHit(shape, inside, toward)) {
+        if (FirstHit(hits, inside, toward)) {
             continue; // Something lies in front of it.
         }
         double top = main->high;
@@ -593,7 +607,7 @@ void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) 
                 hole.boreDepth = wall.high - wall.low;
             }
         }
-        const auto bottom = FirstHit(shape, inside, Mul(toward, -1.0));
+        const auto bottom = FirstHit(hits, inside, Mul(toward, -1.0));
         if (bottom && *bottom < middle - main->low + main->radius) {
             hole.depth = top - main->low;
         }
@@ -614,6 +628,23 @@ void FindBounds(ViewGeometry& out) {
         out.low = {};
         out.high = {};
     }
+}
+
+/// The lines of a view, from the exact surfaces.
+std::vector<DrawnCurve> ExactLines(const TopoDS_Shape& shape, const Frame& frame) {
+    std::vector<DrawnCurve> out;
+    const opencascade::handle<HLRBRep_Algo> algorithm = new HLRBRep_Algo();
+    algorithm->Add(shape);
+    algorithm->Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(0, 0, 0), Direction(TowardViewer(frame)), Direction(frame.right))));
+    algorithm->Update();
+    algorithm->Hide();
+    HLRBRep_HLRToShape lines(algorithm);
+    AddCurves(lines.VCompound(), LineClass::Visible, out);
+    AddCurves(lines.OutLineVCompound(), LineClass::Visible, out);
+    AddCurves(lines.Rg1LineVCompound(), LineClass::Tangent, out);
+    AddCurves(lines.HCompound(), LineClass::Hidden, out);
+    AddCurves(lines.OutLineHCompound(), LineClass::Hidden, out);
+    return out;
 }
 
 ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const Cut* cut) {
@@ -643,22 +674,19 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const 
             out.error = cut ? "The cutting line does not leave anything to see" : "The model has no body";
             return out;
         }
-        const opencascade::handle<HLRBRep_Algo> algorithm = new HLRBRep_Algo();
-        algorithm->Add(all);
-        algorithm->Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(0, 0, 0), Direction(TowardViewer(frame)), Direction(frame.right))));
-        algorithm->Update();
-        algorithm->Hide();
-        HLRBRep_HLRToShape lines(algorithm);
-        AddCurves(lines.VCompound(), LineClass::Visible, out.curves);
-        AddCurves(lines.OutLineVCompound(), LineClass::Visible, out.curves);
-        AddCurves(lines.Rg1LineVCompound(), LineClass::Tangent, out.curves);
-        AddCurves(lines.HCompound(), LineClass::Hidden, out.curves);
-        AddCurves(lines.OutLineHCompound(), LineClass::Hidden, out.curves);
+        double slack = 0.0;
+        if (NeedsMesh(all)) {
+            auto found = LinesFromMesh(all, frame);
+            out.curves = std::move(found.curves);
+            slack = found.slack;
+        } else {
+            out.curves = ExactLines(all, frame);
+        }
         DropRepeated(out.curves);
         DropCovered(out.curves);
         FindBounds(out);
 
-        const DrawnLines drawn(out.curves);
+        const DrawnLines drawn(out.curves, slack);
         for (const auto& body : bodies) {
             AddSourceEdges(body, frame, cut, drawn, out.edges);
         }
@@ -764,10 +792,33 @@ struct Model::Impl {
     std::vector<ModelAnnotation> annotations;
     std::vector<Body> bodies;
     std::map<std::string, std::shared_ptr<const ViewGeometry>> known;
+
+    // --- In the background ---
+    bool background = false;
+    bool stopped = false;
+    bool abandoned = false; // The model is gone.
+    std::set<std::string> asked;
+    std::function<void()> finished;
+    std::vector<Vec3> corners;        // Of the boxes around the bodies
+    mutable std::mutex mutex;         // For everything here but the bodies and corners
+    std::condition_variable changed;
+
+    /// What stands for a view until it is finished.
+    [[nodiscard]] std::shared_ptr<const ViewGeometry> Placeholder(const Frame& frame) const {
+        ViewGeometry out;
+        out.pending = true;
+        for (const auto& corner : corners) {
+            const Vec2 at = Project(frame, corner);
+            const bool isFirst = &corner == &corners.front();
+            out.low = isFirst ? at : Vec2{std::min(out.low.u, at.u), std::min(out.low.v, at.v)};
+            out.high = isFirst ? at : Vec2{std::max(out.high.u, at.u), std::max(out.high.v, at.v)};
+        }
+        return std::make_shared<const ViewGeometry>(std::move(out));
+    }
 };
 
 Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations)
-    : impl_(std::make_unique<Impl>()) {
+    : impl_(std::make_shared<Impl>()) {
     impl_->annotations = std::move(annotations);
     for (auto& body : bodies) {
         // A mesh has no edges to draw, and cutting it for a section would fail.
@@ -785,7 +836,57 @@ Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotat
     }
 }
 
-Model::~Model() = default;
+Model::~Model() {
+    const std::lock_guard lock(impl_->mutex);
+    impl_->abandoned = true;
+    impl_->finished = nullptr;
+}
+
+void Model::WorkInBackground() {
+    for (const auto& body : impl_->bodies) {
+        Bnd_Box bounds;
+        BRepBndLib::Add(body.shape, bounds);
+        if (bounds.IsVoid()) {
+            continue;
+        }
+        const gp_Pnt low = bounds.CornerMin();
+        const gp_Pnt high = bounds.CornerMax();
+        for (const double x : {low.X(), high.X()}) {
+            for (const double y : {low.Y(), high.Y()}) {
+                for (const double z : {low.Z(), high.Z()}) {
+                    impl_->corners.push_back({x, y, z});
+                }
+            }
+        }
+    }
+    impl_->background = true;
+}
+
+void Model::OnFinished(std::function<void()> call) const {
+    const std::lock_guard lock(impl_->mutex);
+    impl_->finished = std::move(call);
+}
+
+int Model::Waiting() const {
+    const std::lock_guard lock(impl_->mutex);
+    return static_cast<int>(impl_->asked.size());
+}
+
+void Model::Stop() const {
+    const std::lock_guard lock(impl_->mutex);
+    impl_->stopped = true;
+    impl_->asked.clear();
+}
+
+void Model::Continue() const {
+    const std::lock_guard lock(impl_->mutex);
+    impl_->stopped = false;
+}
+
+bool Model::IsStopped() const {
+    const std::lock_guard lock(impl_->mutex);
+    return impl_->stopped;
+}
 
 const std::vector<ModelAnnotation>& Model::Annotations() const {
     return impl_->annotations;
@@ -807,6 +908,12 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
     std::shared_ptr<const ViewGeometry> whole;
     if (view.kind == ViewKind::Detail) {
         whole = Geometry(sheet, *parent);
+        if (whole->pending) {
+            auto part = *whole;
+            part.low = Sub(view.detailCenter, {view.detailRadius, view.detailRadius});
+            part.high = Add(view.detailCenter, {view.detailRadius, view.detailRadius});
+            return std::make_shared<const ViewGeometry>(std::move(part));
+        }
         std::ostringstream text;
         text.precision(12);
         text << "detail " << whole.get() << ' ' << view.detailCenter.u << ' ' << view.detailCenter.v << ' ' << view.detailRadius;
@@ -818,12 +925,46 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
         }
         key = Key(view.frame, cut ? &*cut : nullptr);
     }
-    auto& known = impl_->known[key];
-    if (!known) {
-        known = std::make_shared<const ViewGeometry>(
-            whole ? Clip(*whole, view.detailCenter, view.detailRadius) : Compute(impl_->bodies, view.frame, cut ? &*cut : nullptr));
+    std::unique_lock lock(impl_->mutex);
+    if (const auto it = impl_->known.find(key); it != impl_->known.end()) {
+        return it->second;
     }
-    return known;
+    if (whole) {
+        return impl_->known[key] = std::make_shared<const ViewGeometry>(Clip(*whole, view.detailCenter, view.detailRadius));
+    }
+    if (!impl_->background) {
+        const std::lock_guard computing(Computing());
+        return impl_->known[key] = std::make_shared<const ViewGeometry>(Compute(impl_->bodies, view.frame, cut ? &*cut : nullptr));
+    }
+    if (!impl_->stopped && impl_->asked.insert(key).second) {
+        RunLater([impl = impl_, key, frame = view.frame, cut]() {
+            {
+                const std::lock_guard own(impl->mutex);
+                if (impl->abandoned || !impl->asked.contains(key) || impl->known.contains(key)) {
+                    return;
+                }
+            }
+            ViewGeometry found;
+            try {
+                const std::lock_guard computing(Computing());
+                found = Compute(impl->bodies, frame, cut ? &*cut : nullptr);
+            } catch (const std::exception& failure) {
+                found = {};
+                found.error = std::string("This view could not be drawn: ") + failure.what();
+            }
+            const std::lock_guard own(impl->mutex);
+            impl->known[key] = std::make_shared<const ViewGeometry>(std::move(found));
+            impl->asked.erase(key);
+            impl->changed.notify_all();
+            if (impl->finished) {
+                impl->finished();
+            }
+        });
+        if (impl_->changed.wait_for(lock, patience, [&]() { return impl_->known.contains(key); })) {
+            return impl_->known[key];
+        }
+    }
+    return impl_->Placeholder(view.frame);
 }
 
 } // namespace spark3d::drawing

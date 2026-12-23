@@ -4,10 +4,14 @@
 #include "theme.hpp"
 
 #include <QApplication>
+#include <QFrame>
 #include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPushButton>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -69,7 +73,31 @@ DrawingCanvas::DrawingCanvas(drawing::DrawingEditor& editor, QWidget* parent)
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(200, 150);
+
+    progress_ = new QFrame(this);
+    progress_->setObjectName(QStringLiteral("drawingProgress"));
+    progress_->setFrameShape(QFrame::StyledPanel);
+    progress_->setAutoFillBackground(true);
+    progress_->setCursor(Qt::ArrowCursor);
+    auto* row = new QHBoxLayout(progress_);
+    row->setContentsMargins(12, 6, 8, 6);
+    progressText_ = new QLabel(progress_);
+    row->addWidget(progressText_);
+    progressButton_ = new QPushButton(progress_);
+    progressButton_->setObjectName(QStringLiteral("drawingProgressButton"));
+    progressButton_->setFocusPolicy(Qt::NoFocus);
+    row->addWidget(progressButton_);
+    progress_->hide();
+    connect(progressButton_, &QPushButton::clicked, this, [this]() {
+        model_->IsStopped() ? model_->Continue() : model_->Stop();
+        Compose();
+    });
+    connect(this, &DrawingCanvas::ViewFinished, this, &DrawingCanvas::Compose);
     Compose();
+}
+
+DrawingCanvas::~DrawingCanvas() {
+    model_->OnFinished(nullptr);
 }
 
 const Sheet& DrawingCanvas::CurrentSheet() const {
@@ -77,13 +105,14 @@ const Sheet& DrawingCanvas::CurrentSheet() const {
 }
 
 void DrawingCanvas::SetModel(std::shared_ptr<const drawing::Model> model, drawing::DocumentInfo info) {
+    model_->OnFinished(nullptr);
     model_ = std::move(model);
     info_ = std::move(info);
+    // The call comes from another thread.
+    model_->OnFinished([this]() { QMetaObject::invokeMethod(this, &DrawingCanvas::ViewFinished, Qt::QueuedConnection); });
+    model_->Continue();
     ResetTool();
-    // Finding the hidden lines of every view takes a moment.
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     AfterEdit();
-    QGuiApplication::restoreOverrideCursor();
 }
 
 void DrawingCanvas::ShowSheet(int index) {
@@ -103,7 +132,7 @@ void DrawingCanvas::Edit(const QString& name, const std::function<void(Drawing&,
         for (auto& sheet : drawing.sheets) {
             for (auto& dimension : sheet.dimensions) {
                 if (const View* view = drawing::FindView(std::as_const(sheet), dimension.view)) {
-                    drawing::RememberPlaces(*model_->Geometry(sheet, *view), dimension);
+                    drawing::RememberPlaces(*model_->Geometry(sheet, *view), dimension); // Changes nothing while the view is pending
                 }
             }
         }
@@ -141,7 +170,23 @@ void DrawingCanvas::Redraw() {
 void DrawingCanvas::Compose() {
     const Drawing& shown = preview_ ? *preview_ : editor_.Get();
     graphics_ = drawing::Compose(shown, static_cast<std::size_t>(sheet_), *model_, info_);
+    ShowProgress();
     Redraw();
+}
+
+void DrawingCanvas::ShowProgress() {
+    const int waiting = model_->Waiting();
+    const bool isStopped = model_->IsStopped();
+    progressText_->setText(isStopped ? tr("Stopped. Some views are not finished.") : waiting == 1 ? tr("Drawing 1 view…")
+                                                                                                  : tr("Drawing %1 views…").arg(waiting));
+    progressButton_->setText(isStopped ? tr("Continue") : tr("Cancel"));
+    progress_->setVisible(!byTouch_ && (isStopped ? graphics_.pending : waiting > 0)); // The tablet shows a copy, without buttons.
+    PlaceProgress();
+}
+
+void DrawingCanvas::PlaceProgress() {
+    progress_->adjustSize();
+    progress_->move((width() - progress_->width()) / 2, 12);
 }
 
 // --- Tools ---
@@ -1019,6 +1064,7 @@ void DrawingCanvas::resizeEvent(QResizeEvent* event) {
     if (fitted_) {
         FitAll();
     }
+    PlaceProgress();
 }
 
 // --- Painting ---

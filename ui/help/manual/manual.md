@@ -2674,6 +2674,7 @@ On the sheet:
 - **Delete** removes what is selected, together with the views made from it. **Esc** goes one step back.
 - The wheel zooms, the middle button moves the sheet, and a double click with the middle button fits it.
 - Undo and Redo work on the drawing while the sheet is shown.
+- A view of a large model is a dashed box until it is finished. You can keep working meanwhile. **Cancel** in the bar above the sheet stops the work, and **Continue** takes it up again.
 
 The drawing is saved in the document. A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
 

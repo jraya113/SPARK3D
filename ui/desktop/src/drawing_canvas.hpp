@@ -13,6 +13,10 @@
 #include <optional>
 #include <vector>
 
+class QFrame;
+class QLabel;
+class QPushButton;
+
 namespace spark3d::ui::desktop {
 
 /// Shows one sheet of a drawing on the screen, in place of the 3D view. Clicks place views,
@@ -40,6 +44,7 @@ public:
     };
 
     explicit DrawingCanvas(drawing::DrawingEditor& editor, QWidget* parent = nullptr);
+    ~DrawingCanvas() override;
 
     /// Call when the model or what the title block takes from the document has changed.
     void SetModel(std::shared_ptr<const drawing::Model> model, drawing::DocumentInfo info);
@@ -91,6 +96,8 @@ public:
     void ZoomAt(const QPointF& at, double factor);
 
 signals:
+    /// Another view of the model was worked out in the background.
+    void ViewFinished();
     void Changed();
     /// It looks different now. The tablet shows a copy of it.
     void Redrawn();
@@ -151,6 +158,9 @@ private:
     void Prompt();
     void ResetTool();
     void Compose();
+    /// Shows how many views are still being worked out, with a button to stop that.
+    void ShowProgress();
+    void PlaceProgress();
     void UpdatePreview(const kernel::Vec2& at);
 
     drawing::DrawingEditor& editor_;
@@ -179,6 +189,10 @@ private:
     bool dragTip_ = false; // Of an arrow, instead of its text or sign
     bool dragging_ = false;
     bool byTouch_ = false;
+
+    QFrame* progress_ = nullptr;
+    QLabel* progressText_ = nullptr;
+    QPushButton* progressButton_ = nullptr;
 };
 
 } // namespace spark3d::ui::desktop

@@ -3,6 +3,7 @@
 #include "drawing_canvas.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 
+#include <QFrame>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QTabBar>
@@ -24,6 +25,7 @@ using spark3d::ui::desktop::DrawingCanvas;
 class DesktopDrawingTest : public DesktopWorkspaceTest {
 protected:
     DesktopDrawingTest() {
+        spark3d::drawing::Model::patience = std::chrono::seconds(60); // Each view is ready when its command ends.
         workspace.resize(1400, 900);
         AddBox(60, 40, 20);
         OpenTab(QStringLiteral("Drawing"));
@@ -104,6 +106,22 @@ TEST_F(DesktopDrawingTest, BaseViewAddsTheStandardViews) {
     ClickAndAccept(QStringLiteral("baseViewsButton"));
     ASSERT_EQ(TheSheet().views.size(), 5U);
     EXPECT_DOUBLE_EQ(TheSheet().views.back().scale, scale);
+}
+
+TEST_F(DesktopDrawingTest, ViewsAppearWhenTheyAreFinished) {
+    spark3d::drawing::Model::patience = std::chrono::milliseconds(0);
+    auto* progress = Canvas().findChild<QFrame*>(QStringLiteral("drawingProgress"));
+    auto* button = Canvas().findChild<QPushButton*>(QStringLiteral("drawingProgressButton"));
+    ASSERT_TRUE(progress && button);
+    EXPECT_TRUE(progress->isHidden());
+    Canvas().CurrentModel().Stop();
+    ClickAndAccept(QStringLiteral("baseViewsButton"));
+    ASSERT_EQ(TheSheet().views.size(), 4U) << refusal;
+    EXPECT_TRUE(Canvas().Graphics().pending);
+    EXPECT_FALSE(progress->isHidden());
+    button->click(); // Continue
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return !Canvas().Graphics().pending; }, 60000));
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return progress->isHidden(); }, 60000));
 }
 
 TEST_F(DesktopDrawingTest, CancellingBaseViewLeavesTheSheetEmpty) {
