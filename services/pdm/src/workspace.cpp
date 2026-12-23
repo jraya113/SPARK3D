@@ -108,9 +108,9 @@ std::optional<std::string> PathFrom(const std::string& model, const std::string&
     return Utf8(whole);
 }
 
-std::optional<std::string> PresentationText(const std::string& bytes) {
+std::optional<std::string> EntryText(const std::string& bytes, std::string_view entry) {
     const auto package = package::Reader::Open(bytes);
-    return package ? package->Read(package::kPresentationEntry) : std::nullopt;
+    return package ? package->Read(entry) : std::nullopt;
 }
 
 bool IsInside(const fs::path& path, const fs::path& folder) {
@@ -124,7 +124,8 @@ ModelFacts ReadFacts(const fs::path& path) {
     ModelFacts facts;
     const std::string ending = KeyOf(Utf8(path.extension()));
     const bool isPresentation = ending == ".spark3dshow";
-    if (!isPresentation && ending != ".spark3d") {
+    const bool isDrawing = ending == ".spark3ddraw";
+    if (!isPresentation && !isDrawing && ending != ".spark3d") {
         return facts;
     }
     QFile file(Name(path));
@@ -133,7 +134,9 @@ ModelFacts ReadFacts(const fs::path& path) {
     }
     std::string error;
     const std::string bytes = file.readAll().toStdString();
-    const auto text = isPresentation ? PresentationText(bytes) : package::DocumentText(bytes, error);
+    const auto text = isPresentation ? EntryText(bytes, package::kPresentationEntry)
+                      : isDrawing    ? EntryText(bytes, package::kDrawingEntry)
+                                     : package::DocumentText(bytes, error);
     const json document = text ? json::parse(*text, nullptr, false) : json();
     if (!document.is_object()) {
         throw VaultError(Utf8(path) + " is damaged. Save it again before you put it into the vault.");
@@ -141,6 +144,13 @@ ModelFacts ReadFacts(const fs::path& path) {
     std::set<std::string> uses;
     if (const std::string model = TextIn(document, "model"); isPresentation && !model.empty()) {
         uses.insert(model);
+    }
+    if (const auto models = document.find("models"); isDrawing && models != document.end() && models->is_array()) {
+        for (const auto& model : *models) {
+            if (const std::string name = TextIn(model, "file"); !name.empty()) {
+                uses.insert(name);
+            }
+        }
     }
     if (const auto features = document.find("features"); features != document.end() && features->is_array()) {
         for (const auto& feature : *features) {

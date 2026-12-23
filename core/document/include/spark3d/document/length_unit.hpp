@@ -14,6 +14,9 @@ struct CommandResult;
 enum class LengthUnit { Millimeter,
                         Inch };
 
+/// The record of a session that holds the unit.
+inline constexpr std::string_view kLengthUnitRecord = "lengthUnit";
+
 [[nodiscard]] double MillimetersIn(LengthUnit unit);
 /// "mm" or "in"
 [[nodiscard]] const char* SymbolOf(LengthUnit unit);

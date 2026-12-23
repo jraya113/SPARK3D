@@ -27,6 +27,8 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
     src/drawing_browser.cpp
+    src/drawing_file_models.hpp
+    src/drawing_files.cpp
     src/drawing_cut_tools.cpp
     src/drawing_placing.cpp
     src/new_drawing_dialog.cpp
@@ -70,6 +72,8 @@ add_library(spark3d_ui_desktop STATIC
     src/sheet_metal_forms.cpp
     src/file_path.hpp
     src/find_features_command.cpp
+    src/document_window.hpp
+    src/document_windows.cpp
     src/home_page.cpp
     src/ribbon_tabs.cpp
     src/browser_menu.cpp

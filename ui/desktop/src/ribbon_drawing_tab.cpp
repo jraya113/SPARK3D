@@ -179,7 +179,7 @@ void DesktopWorkspace::BuildDrawingTab() {
 }
 
 void DesktopWorkspace::GoToSheet() {
-    if (ribbon_->currentIndex() != sheetAnnotateTabIndex_) {
+    if (!IsSheetTab(ribbon_->currentIndex())) {
         ribbon_->setCurrentIndex(drawingTabIndex_);
     }
     ShowDrawing(true);

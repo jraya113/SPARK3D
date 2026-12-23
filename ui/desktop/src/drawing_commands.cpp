@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
+#include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "harness_sheets.hpp"
 #include "parameter_dialog.hpp"
@@ -22,14 +23,17 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDate>
+#include <QDir>
 #include <QEventLoop>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QProgressDialog>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTabBar>
@@ -349,11 +353,24 @@ void DesktopWorkspace::LeaveDrawing() {
 }
 
 std::shared_ptr<const drawing::Model> DesktopWorkspace::DrawingModel() {
+    if (drawingFile_) {
+        UpdateDrawnModels();
+        return drawingFile_->all;
+    }
     // The views of a presentation are part of the session.
     const QString exploded = presentation_ ? QString() : exploded_.ToText();
     if (drawingModel_ && drawingModelId_ == session_.ContentId() && drawingHasPartColors_ == partColors_ && drawingExploded_ == exploded) {
         return drawingModel_;
     }
+    auto model = MakeDrawingModel(0);
+    drawingModel_ = std::move(model);
+    drawingModelId_ = session_.ContentId();
+    drawingHasPartColors_ = partColors_;
+    drawingExploded_ = exploded;
+    return drawingModel_;
+}
+
+std::shared_ptr<drawing::Model> DesktopWorkspace::MakeDrawingModel(int source) {
     std::map<std::string, std::array<double, 3>> colors;
     if (partColors_) {
         for (const auto& look : PartColors()) {
@@ -400,13 +417,11 @@ std::shared_ptr<const drawing::Model> DesktopWorkspace::DrawingModel() {
     } else {
         add(kExplodedParts, exploded_.spacing, exploded_.moved);
     }
-    auto model = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations(), std::move(arrangements), FlatSheets());
+    auto flats = FlatSheets();
+    drawing::SetSource(source, bodies, arrangements, flats);
+    auto model = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations(), std::move(arrangements), std::move(flats));
     model->WorkInBackground(); // Large models take a while, and the window must not freeze meanwhile.
-    drawingModel_ = std::move(model);
-    drawingModelId_ = session_.ContentId();
-    drawingHasPartColors_ = partColors_;
-    drawingExploded_ = exploded;
-    return drawingModel_;
+    return model;
 }
 
 std::vector<drawing::FlatSheet> DesktopWorkspace::FlatSheets() const {
@@ -436,7 +451,28 @@ std::vector<drawing::FlatSheet> DesktopWorkspace::FlatSheets() const {
     return sheets;
 }
 
-std::vector<std::pair<QString, int>> DesktopWorkspace::DrawingArrangements() const {
+std::size_t DesktopWorkspace::CountOfBodies(int source) const {
+    if (!drawingFile_) {
+        return session_.ListBodies().size();
+    }
+    const auto drawn = drawingFile_->models.find(source);
+    return drawn == drawingFile_->models.end() ? 0 : drawn->second.bodies.size();
+}
+
+int DesktopWorkspace::ArrangementToStart(int source) const {
+    if (!drawingFile_) {
+        return presentation_ ? presentation_->shown : 0;
+    }
+    const auto drawn = drawingFile_->models.find(source);
+    return drawn == drawingFile_->models.end() ? 0 : drawn->second.shown;
+}
+
+std::vector<std::pair<QString, int>> DesktopWorkspace::DrawingArrangements(int source) const {
+    if (drawingFile_) {
+        const auto drawn = drawingFile_->models.find(source);
+        // A model that is gone has none, and its views keep what they had.
+        return drawn == drawingFile_->models.end() || drawn->second.arrangements.empty() ? std::vector<std::pair<QString, int>>{{tr("Together"), 0}} : drawn->second.arrangements;
+    }
     std::vector<std::pair<QString, int>> choices;
     if (presentation_) {
         for (const auto& view : PresentedViews().views) {
@@ -450,6 +486,9 @@ std::vector<std::pair<QString, int>> DesktopWorkspace::DrawingArrangements() con
 }
 
 drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
+    if (drawingFile_) {
+        return DrawingFileInfo();
+    }
     // The document does not know who drew it, and the program must not guess.
     drawing::DocumentInfo info{documentName_.toStdString(), activeMaterial_.name,
                                QDate::currentDate().toString(Qt::ISODate).toStdString()};
@@ -526,6 +565,13 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
 // --- Panels ---
 
 bool DesktopWorkspace::RequireBodiesToDraw() {
+    if (drawingFile_) {
+        if (DrawnIds().empty() || DrawingModel()->Empty()) {
+            Refuse(tr("Put a view on the sheet with Base View first."));
+            return false;
+        }
+        return true;
+    }
     if (!RequireBodies()) {
         return false;
     }
@@ -537,24 +583,53 @@ bool DesktopWorkspace::RequireBodiesToDraw() {
 }
 
 void DesktopWorkspace::OnBaseView() {
-    if (!RequireBodiesToDraw()) {
+    if (!drawingFile_ && !RequireBodiesToDraw()) {
         return;
     }
     GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
-    const auto& model = drawingCanvas_->CurrentModel();
+    int source = 0;
+    std::vector<QString> files;
+    if (drawingFile_) {
+        files = FilesToDraw();
+        if (files.empty()) {
+            files.push_back(AskWhatToDraw());
+            if (files.front().isEmpty()) {
+                return;
+            }
+        }
+        const auto first = DrawnIdOf(files.front());
+        if (!first) {
+            drawingFile_->latest.clear(); // Otherwise the same file would fail again and again.
+            return;
+        }
+        source = *first;
+    }
+    const auto model = [this]() -> const drawing::Model& { return drawingCanvas_->CurrentModel(); }; // Another file changes it.
     const auto index = static_cast<std::size_t>(drawingCanvas_->SheetIndex());
 
     ParameterDialog panel(tr("Base View"), this);
-    const auto choices = DrawingArrangements();
-    auto* parts = AddArrangement(panel, choices, presentation_ ? presentation_->shown : 0);
-    panel.SetShown(parts, choices.size() > 1 && session_.ListBodies().size() > 1);
+    QComboBox* file = nullptr;
+    if (drawingFile_) {
+        file = panel.AddChoice(QStringLiteral("file"), tr("File:"), {});
+        for (const auto& each : files) {
+            file->addItem(QFileInfo(each).completeBaseName(), each);
+            file->setItemData(file->count() - 1, QDir::toNativeSeparators(each), Qt::ToolTipRole);
+        }
+    }
+    auto* another = file ? panel.AddButton(QStringLiteral("chooseFile"), tr("Another File...")) : nullptr;
+    auto choices = DrawingArrangements(source);
+    auto* parts = AddArrangement(panel, choices, ArrangementToStart(source));
+    const auto showParts = [&]() { panel.SetShown(parts, choices.size() > 1 && CountOfBodies(source) > 1); };
+    showParts();
     auto* side = panel.AddChoice(QStringLiteral("orientation"), tr("Orientation:"), SideNames());
     side->setCurrentIndex(presentation_ ? kIsometric : 0);
     auto* scale = AddScale(panel, tr("Automatic"));
     auto* hidden = panel.AddCheck(QStringLiteral("hiddenLines"), tr("Hidden lines"), !presentation_);
     auto* shaded = panel.AddCheck(QStringLiteral("shaded"), tr("Shaded"), false);
     auto* sizes = panel.AddCheck(QStringLiteral("dimensions"), tr("Dimensions"), false);
+    auto* name = panel.AddText(QStringLiteral("name"), tr("Name of the view:"), {});
+    auto* label = panel.AddCheck(QStringLiteral("label"), tr("Name on the sheet"), false);
     panel.AddNote(QStringLiteral("placingHelp"))->setText(PlacingHelp());
     drawing::Frame frame = drawing::FrameOf(kSides[side->currentIndex()]);
     bool isPictorial = side->currentIndex() == kIsometric;
@@ -566,7 +641,10 @@ void DesktopWorkspace::OnBaseView() {
         view.pictorial = isPictorial;
         view.hiddenLines = hidden->isChecked();
         view.shaded = shaded->isChecked();
-        view.arrangement = choices[static_cast<std::size_t>(parts->currentIndex())].second;
+        view.arrangement = choices[static_cast<std::size_t>(std::max(0, parts->currentIndex()))].second;
+        view.source = source;
+        view.name = name->text().trimmed().toStdString();
+        view.showLabel = label->isChecked() && !view.name.empty();
         const auto typed = ScaleOf(scale);
         const bool isAutomatic = scale->currentText() == scale->itemText(0);
         if (!typed && !isAutomatic) {
@@ -574,7 +652,7 @@ void DesktopWorkspace::OnBaseView() {
         }
         // The first view leaves room for others beside it.
         view.scale = typed          ? *typed
-                     : sheet.views.empty() ? drawing::SuggestScale(sheet, model, view, !isPictorial)
+                     : sheet.views.empty() ? drawing::SuggestScale(sheet, model(), view, !isPictorial)
                                            : drawing::MainScale(sheet);
         return view;
     };
@@ -585,14 +663,17 @@ void DesktopWorkspace::OnBaseView() {
         if (!view) {
             return Out::Failure(ScaleHelp().toStdString());
         }
+        if (drawingFile_ && !drawing::FindSource(drawing, source)) {
+            drawing.sources.push_back({source, drawingFile_->models.at(source).file.toStdString()});
+        }
         const auto& placing = *drawingCanvas_->CurrentPlacing();
-        const int id = drawing::PlaceView(drawing, sheet, model, *view, placing.base);
+        const int id = drawing::PlaceView(drawing, sheet, model(), *view, placing.base);
         std::vector<int> added{id};
-        PlaceBeside(drawing, sheet, model, id, placing, withNext, added);
+        PlaceBeside(drawing, sheet, model(), id, placing, withNext, added);
         if (sizes->isChecked()) {
             drawing::AutoOptions options;
             options.unit = document::MillimetersIn(Unit());
-            drawing::DimensionViews(drawing, sheet, added, model, options);
+            drawing::DimensionViews(drawing, sheet, added, model(), options);
         }
         return Out::Success(true);
     };
@@ -602,6 +683,43 @@ void DesktopWorkspace::OnBaseView() {
         panel.SetMessage(built ? QString() : QString::fromStdString(built.error));
         drawingCanvas_->SetPreview(built ? std::optional(std::move(next)) : std::nullopt);
     };
+    if (file) {
+        const auto use = [&](int chosen) {
+            const auto id = DrawnIdOf(file->itemData(chosen).toString());
+            if (!id) {
+                const QSignalBlocker quiet(file); // The one before stays.
+                file->setCurrentIndex(std::max(0, file->findData(drawingFile_->models.at(source).file)));
+                return;
+            }
+            source = *id;
+            choices = DrawingArrangements(source);
+            {
+                const QSignalBlocker quiet(parts);
+                parts->clear();
+                for (const auto& [text, arrangement] : choices) {
+                    parts->addItem(text);
+                    if (arrangement == ArrangementToStart(source)) {
+                        parts->setCurrentIndex(parts->count() - 1);
+                    }
+                }
+            }
+            showParts();
+            ClearError();
+            preview();
+        };
+        connect(file, &QComboBox::currentIndexChanged, &panel, use);
+        connect(another, &QPushButton::clicked, &panel, [&]() {
+            const QString found = AskWhatToDraw();
+            if (found.isEmpty()) {
+                return;
+            }
+            if (file->findData(found) < 0) {
+                const QSignalBlocker quiet(file);
+                file->addItem(QFileInfo(found).completeBaseName(), found);
+            }
+            file->setCurrentIndex(file->findData(found));
+        });
+    }
     connect(&panel, &ParameterDialog::ValueChanged, &panel, preview);
     connect(side, &QComboBox::currentIndexChanged, &panel, [&](int chosen) {
         if (chosen >= 0 && chosen < static_cast<int>(std::size(kSides))) {
@@ -624,9 +742,9 @@ void DesktopWorkspace::OnBaseView() {
         const auto built = build(next, false);
         return built ? QString() : QString::fromStdString(built.error);
     });
-    drawingCanvas_->StartPlacing(drawing_.Get().nextId, drawing::FreeCenter(drawingCanvas_->CurrentSheet(), model, *baseFor(drawingCanvas_->CurrentSheet())));
+    drawingCanvas_->StartPlacing(drawing_.Get().nextId, drawing::FreeCenter(drawingCanvas_->CurrentSheet(), model(), *baseFor(drawingCanvas_->CurrentSheet())));
     preview();
-    const bool accepted = panel.Run() && (!sizes->isChecked() || WaitForViews(model, this)); // Only a finished view can be measured.
+    const bool accepted = panel.Run() && (!sizes->isChecked() || WaitForViews(model(), this)); // Only a finished view can be measured.
     if (accepted) {
         Drawing done = drawing_.Get();
         static_cast<void>(build(done, false));
@@ -681,10 +799,11 @@ void DesktopWorkspace::EditDrawingView(int id) {
     ParameterDialog panel(tr("Edit View"), this);
     QComboBox* side = nullptr;
     QComboBox* parts = nullptr;
-    const auto choices = DrawingArrangements();
+    const int source = drawing::SourceOf(drawingCanvas_->CurrentSheet(), old);
+    const auto choices = DrawingArrangements(source);
     if (!hasParent && !isFlat) {
         parts = AddArrangement(panel, choices, old.arrangement);
-        panel.SetShown(parts, old.arrangement != 0 || (choices.size() > 1 && session_.ListBodies().size() > 1));
+        panel.SetShown(parts, old.arrangement != 0 || (choices.size() > 1 && CountOfBodies(source) > 1));
         side = panel.AddChoice(QStringLiteral("orientation"), tr("Orientation:"), SideNames());
         ShowSide(*side, old.frame);
     }
@@ -697,7 +816,8 @@ void DesktopWorkspace::EditDrawingView(int id) {
     } else {
         scale->setCurrentText(QString::fromStdString(drawing::ScaleText(old.scale)));
     }
-    QLineEdit* name = isLettered ? panel.AddText(QStringLiteral("name"), tr("Letter:"), QString::fromStdString(old.name)) : nullptr;
+    auto* name = panel.AddText(QStringLiteral("name"), isLettered ? tr("Letter:") : tr("Name of the view:"), QString::fromStdString(old.name));
+    auto* label = panel.AddCheck(QStringLiteral("label"), isLettered ? tr("Letter on the sheet") : tr("Name on the sheet"), old.showLabel);
     auto* hidden = panel.AddCheck(QStringLiteral("hiddenLines"), tr("Hidden lines"), old.hiddenLines);
     auto* tangent = panel.AddCheck(QStringLiteral("tangentEdges"), tr("Edges between smooth faces"), old.tangentEdges);
     auto* marks = panel.AddCheck(QStringLiteral("centerMarks"), tr("Center marks and center lines"), old.centerMarks);
@@ -745,9 +865,10 @@ void DesktopWorkspace::EditDrawingView(int id) {
             if (slices && !slices->isChecked()) {
                 view.slices.clear();
             }
-            if (name && !name->text().trimmed().isEmpty()) {
-                view.name = name->text().trimmed().toStdString();
+            if (const auto typed = name->text().trimmed().toStdString(); !typed.empty() || !isLettered) {
+                view.name = typed;
             }
+            view.showLabel = label->isChecked() && (!view.name.empty() || isFlat);
         });
         if (const auto& placing = drawingCanvas_->CurrentPlacing()) {
             drawing::MoveView(sheet, id, {placing->base.u - center.u, placing->base.v - center.v});
@@ -1029,13 +1150,14 @@ void DesktopWorkspace::EditDrawingSymbol(drawing::Symbol symbol) {
 // --- Tables ---
 
 void DesktopWorkspace::OnPartsList() {
-    if (RequireBodies()) {
+    if (drawingFile_ ? RequireBodiesToDraw() : RequireBodies()) {
         AddModelTable(drawing::TableKind::Parts, tr("Parts List"));
     }
 }
 
 void DesktopWorkspace::OnWeldTable() {
-    const auto annotations = ShownAnnotations();
+    GoToSheet();
+    const auto annotations = drawingCanvas_->CurrentModel().Annotations(DrawnIdInUse());
     if (std::none_of(annotations.begin(), annotations.end(), [](const auto& each) { return each.weld && each.weld->length > 0.0; })) {
         Refuse(tr("The model has no welds. Add them with Annotate > Weld Symbol, and pick both faces of the joint."));
         return;
@@ -1118,8 +1240,20 @@ void DesktopWorkspace::EditHarnessScale(int id) {
 
 void DesktopWorkspace::AddModelTable(drawing::TableKind kind, const QString& title) {
     GoToSheet();
-    const auto& tables = drawingCanvas_->CurrentSheet().tables;
-    const auto old = std::find_if(tables.begin(), tables.end(), [kind](const drawing::Table& table) { return table.kind == kind; });
+    const auto& shown = drawingCanvas_->CurrentSheet();
+    const auto& tables = shown.tables;
+    // In a drawing of several files, a table belongs to the file that this view shows.
+    const int source = DrawnIdInUse();
+    int view = 0;
+    if (drawingFile_) {
+        for (const auto& each : shown.views) {
+            view = view == 0 && drawing::SourceOf(shown, each) == source ? each.id : view;
+        }
+    }
+    const auto old = std::find_if(tables.begin(), tables.end(), [&](const drawing::Table& table) {
+        const auto* of = drawing::FindView(shown, table.view);
+        return table.kind == kind && (!drawingFile_ || (of && drawing::SourceOf(shown, *of) == source));
+    });
     if (old != tables.end()) {
         drawingCanvas_->SelectItem(old->id);
         emit StatusMessage(tr("This sheet already has this table."));
@@ -1127,7 +1261,7 @@ void DesktopWorkspace::AddModelTable(drawing::TableKind kind, const QString& tit
     }
     int added = 0;
     drawingCanvas_->Edit(title, [&](Drawing& drawing, Sheet& sheet) {
-        added = drawing::AddTable(drawing, sheet, {0, kind, drawing::TablePlace(sheet, kind), 0, {}, {}});
+        added = drawing::AddTable(drawing, sheet, {0, kind, drawing::TablePlace(sheet, kind), view, {}, {}});
     });
     drawingCanvas_->SelectItem(added);
     emit StatusMessage(tr("The list follows the model. Drag it to move it."));

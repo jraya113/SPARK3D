@@ -58,11 +58,10 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowTabbedDocks);
     setContextMenuPolicy(Qt::NoContextMenu); // Otherwise a right-click offers to hide the ribbon.
 
-    viewportHost_ = new QWidget(this);
+    BuildDocumentWindows();
     viewportHost_->installEventFilter(this);
     viewportLayout_ = new QVBoxLayout(viewportHost_);
     viewportLayout_->setContentsMargins(0, 0, 0, 0);
-    setCentralWidget(viewportHost_);
 
     BuildViewCube();
     StartSpaceMouse();
@@ -155,7 +154,7 @@ void DesktopWorkspace::BuildRibbon() {
         ChoosePlane(false);
         OpenEnvironment(index);
         // The page that was open goes first, so that two of them never fight over the 3D view.
-        const bool isSheet = index == drawingTabIndex_ || index == sheetAnnotateTabIndex_;
+        const bool isSheet = IsSheetTab(index);
         if (!isSheet) {
             ShowDrawing(false);
         }

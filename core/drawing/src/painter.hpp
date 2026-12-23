@@ -94,7 +94,7 @@ void DrawBendNotes(const View& view, const ViewGeometry& geometry, const Documen
 
 /// Draws what is annotated on the model into a view that faces it, for the owner of `paint`.
 /// They follow the standard of the drawing.
-void DrawAnnotations(const Model& model, const View& view, DimensionStandard standard, SheetGraphics& out);
+void DrawAnnotations(const std::vector<ModelAnnotation>& annotations, const View& view, DimensionStandard standard, SheetGraphics& out);
 /// `geometry` is that of the view of a hole table, or null.
 void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info,
                const std::vector<ModelAnnotation>& annotations, SheetGraphics& out);

@@ -1067,6 +1067,7 @@ std::string Key(const Frame& frame, const Cuts& cuts) {
 } // namespace
 
 struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
+    std::map<int, ModelSource> sources; // When there are any, they do everything, and the rest is empty.
     std::vector<ModelAnnotation> annotations;
     std::vector<Body> bodies;
     std::vector<Arrangement> arrangements;
@@ -1196,6 +1197,12 @@ Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotat
     }
 }
 
+std::shared_ptr<Model> Model::Of(std::map<int, ModelSource> sources) {
+    auto all = std::make_shared<Model>(std::vector<ModelBody>{});
+    all->impl_->sources = std::move(sources);
+    return all;
+}
+
 Model::~Model() {
     const std::lock_guard lock(impl_->mutex);
     impl_->abandoned = true;
@@ -1203,6 +1210,11 @@ Model::~Model() {
 }
 
 void Model::WorkInBackground() {
+    for (const auto& [id, source] : impl_->sources) {
+        if (source.model) {
+            source.model->WorkInBackground();
+        }
+    }
     for (const auto& body : impl_->bodies) {
         Bnd_Box bounds;
         BRepBndLib::Add(body.shape, bounds);
@@ -1223,44 +1235,78 @@ void Model::WorkInBackground() {
 }
 
 void Model::OnFinished(std::function<void()> call) const {
+    for (const auto& [id, source] : impl_->sources) {
+        if (source.model) {
+            source.model->OnFinished(call);
+        }
+    }
     const std::lock_guard lock(impl_->mutex);
     impl_->finished = std::move(call);
 }
 
 int Model::Waiting() const {
+    int waiting = 0;
+    for (const auto& [id, source] : impl_->sources) {
+        waiting += source.model ? source.model->Waiting() : 0;
+    }
     const std::lock_guard lock(impl_->mutex);
-    return static_cast<int>(impl_->asked.size());
+    return waiting + static_cast<int>(impl_->asked.size());
 }
 
 void Model::Stop() const {
+    for (const auto& [id, source] : impl_->sources) {
+        if (source.model) {
+            source.model->Stop();
+        }
+    }
     const std::lock_guard lock(impl_->mutex);
     impl_->stopped = true;
     impl_->asked.clear();
 }
 
 void Model::Continue() const {
+    for (const auto& [id, source] : impl_->sources) {
+        if (source.model) {
+            source.model->Continue();
+        }
+    }
     const std::lock_guard lock(impl_->mutex);
     impl_->stopped = false;
 }
 
 bool Model::IsStopped() const {
+    if (std::any_of(impl_->sources.begin(), impl_->sources.end(), [](const auto& each) { return each.second.model && each.second.model->IsStopped(); })) {
+        return true;
+    }
     const std::lock_guard lock(impl_->mutex);
     return impl_->stopped;
 }
 
-const std::vector<ModelAnnotation>& Model::Annotations() const {
-    return impl_->annotations;
+const std::vector<ModelAnnotation>& Model::Annotations(int source) const {
+    const auto it = impl_->sources.find(source);
+    return it != impl_->sources.end() && it->second.model ? it->second.model->Annotations() : impl_->annotations;
 }
 
-const std::vector<FlatSheet>& Model::Flats() const {
-    return impl_->flats;
+const std::vector<FlatSheet>& Model::Flats(int source) const {
+    const auto it = impl_->sources.find(source);
+    return it != impl_->sources.end() && it->second.model ? it->second.model->Flats() : impl_->flats;
 }
 
 bool Model::Empty() const {
-    return impl_->bodies.empty();
+    return impl_->bodies.empty() &&
+           std::all_of(impl_->sources.begin(), impl_->sources.end(), [](const auto& each) { return !each.second.model || each.second.model->Empty(); });
 }
 
 std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const View& view) const {
+    if (!impl_->sources.empty()) {
+        const auto it = impl_->sources.find(SourceOf(sheet, view));
+        if (it != impl_->sources.end() && it->second.model) {
+            return it->second.model->Geometry(sheet, view);
+        }
+        ViewGeometry lost;
+        lost.error = it == impl_->sources.end() || it->second.error.empty() ? "The file that this view shows is gone" : it->second.error;
+        return std::make_shared<const ViewGeometry>(std::move(lost));
+    }
     std::string key;
     Cuts cuts;
     const View* parent = FindView(sheet, view.parent);
@@ -1358,6 +1404,10 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
 }
 
 std::shared_ptr<const Raster> Model::Shading(const Sheet& sheet, const View& view) const {
+    if (!impl_->sources.empty()) {
+        const auto it = impl_->sources.find(SourceOf(sheet, view));
+        return it != impl_->sources.end() && it->second.model ? it->second.model->Shading(sheet, view) : nullptr;
+    }
     const auto geometry = Geometry(sheet, view);
     if (geometry->pending || !geometry->error.empty()) {
         return nullptr;

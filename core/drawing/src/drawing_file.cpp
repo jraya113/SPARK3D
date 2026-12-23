@@ -249,7 +249,8 @@ json ToJson(const View& v) {
             {"shaded", v.shaded},
             {"flat", v.flat},
             {"bendNotes", v.bendNotes},
-            {"arrangement", v.arrangement}};
+            {"arrangement", v.arrangement},
+            {"source", v.source}};
 }
 
 View ViewFrom(const json& j) {
@@ -277,6 +278,7 @@ View ViewFrom(const json& j) {
     v.flat = j.value("flat", std::string());
     v.bendNotes = !j.contains("bendNotes") || Switch(j, "bendNotes");
     v.arrangement = j.value("arrangement", 0);
+    v.source = std::max(0, j.value("source", 0));
     for (const auto& part : ListIn(j, "breaks")) {
         v.breaks.push_back({part.at("upright").get<bool>(), Number(part.at("from")), Number(part.at("to")), part.at("ofParent").get<bool>()});
     }
@@ -649,7 +651,10 @@ void Check(const Drawing& drawing) {
         }
         for (const auto& table : sheet.tables) {
             take(table.id);
-            if (table.kind == TableKind::Holes || table.kind == TableKind::Bends ? !views.contains(table.view) : table.view != 0) {
+            // Lists of parts and welds name a view when the drawing shows several files.
+            const bool ofView = table.kind == TableKind::Holes || table.kind == TableKind::Bends;
+            const bool ofFile = table.kind == TableKind::Parts || table.kind == TableKind::Welds;
+            if (ofView || (ofFile && table.view != 0) ? !views.contains(table.view) : table.view != 0) {
                 throw std::runtime_error("a table has no view");
             }
         }
@@ -702,6 +707,12 @@ std::string Serialize(const Drawing& drawing) {
                        {"tolerances", block.tolerances},
                        {"more", block.more}};
     j["partOrder"] = drawing.partOrder;
+    if (!drawing.sources.empty()) {
+        j["sources"] = json::array();
+        for (const auto& source : drawing.sources) {
+            j["sources"].push_back({{"id", source.id}, {"file", source.file}});
+        }
+    }
     j["sheets"] = json::array();
     for (const auto& sheet : drawing.sheets) {
         json s{{"id", sheet.id}, {"name", sheet.name}, {"width", sheet.width}, {"height", sheet.height}};
@@ -766,6 +777,13 @@ kernel::Result<Drawing> Parse(std::string_view text) {
             drawing.titleBlock.more = more->get<std::map<std::string, std::string>>();
         }
         drawing.partOrder = ListIn(j, "partOrder").get<std::vector<std::string>>();
+        for (const auto& source : ListIn(j, "sources")) {
+            const int id = source.at("id").get<int>();
+            if (id < 0 || FindSource(drawing, id)) {
+                return Out::Failure("The drawing is damaged");
+            }
+            drawing.sources.push_back({id, source.at("file").get<std::string>()});
+        }
         for (const auto& s : j.at("sheets")) {
             Sheet sheet;
             sheet.id = s.at("id").get<int>();

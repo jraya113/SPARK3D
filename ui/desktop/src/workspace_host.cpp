@@ -217,6 +217,7 @@ void DesktopWorkspace::TurnRender(double dx, double dy) {
 
 void DesktopWorkspace::UseByTouch(bool on) {
     byTouch_ = on;
+    ShowDocumentWindows();
     PlaceSketchCanvas();
     PlaceDrawingCanvas();
     if (renderPage_) {

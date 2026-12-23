@@ -17,6 +17,7 @@
         <file alias="images/stress-result.png">manual/images/stress-result.png</file>
         <file alias="images/airplane-flight.png">manual/images/airplane-flight.png</file>
         <file alias="images/drone-analysis.png">manual/images/drone-analysis.png</file>
+        <file alias="images/side-by-side.png">manual/images/side-by-side.png</file>
         <file alias="images/new-drone.png">manual/images/new-drone.png</file>
         <file alias="images/flow-lines.png">manual/images/flow-lines.png</file>
         <file alias="images/tablet-mode.png">manual/images/tablet-mode.png</file>

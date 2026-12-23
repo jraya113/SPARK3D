@@ -1,3 +1,5 @@
+#include "document_window.hpp"
+#include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "file_path.hpp"
 #include "material_catalog.hpp"
@@ -61,6 +63,8 @@ struct DesktopWorkspace::OpenDocument {
     std::string unusedSimulation;
     drawing::DrawingEditor drawing;
     std::uint64_t savedDrawingId = 0;
+    bool drawingStarted = false;
+    std::shared_ptr<DrawingFile> drawingFile;
     std::optional<electronics::Device> device;
     std::string circuitSetup;
     std::string savedCircuitSetup;
@@ -93,7 +97,12 @@ struct DesktopWorkspace::OpenDocument {
     viewport::ObjectVisibility objectVisibility;
     std::optional<viewport::CameraState> camera;
     std::optional<viewport::SectionView> section;
+    DocumentPicture picture; // For the time that another document is worked on
 };
+
+DocumentPicture DesktopWorkspace::PictureOfAside(const OpenDocument& document) { return document.picture; }
+
+std::pair<QToolButton*, QToolButton*> DesktopWorkspace::ButtonsOf(const OpenDocument& document) { return {document.tab, document.close}; }
 
 void DesktopWorkspace::BuildDocumentTabs() {
     documentTabs_ = new QToolBar(tr("Document Tabs"), this);
@@ -212,6 +221,8 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(unusedSimulation_, with.unusedSimulation);
     swap(drawing_, with.drawing);
     swap(savedDrawingId_, with.savedDrawingId);
+    swap(drawingStarted_, with.drawingStarted);
+    swap(drawingFile_, with.drawingFile);
     swap(device_, with.device);
     swap(circuitSetup_, with.circuitSetup);
     swap(savedCircuitSetup_, with.savedCircuitSetup);
@@ -254,6 +265,7 @@ void DesktopWorkspace::ExchangeForDrawing(OpenDocument& with) {
     swap(documentMaterial_, with.documentMaterial);
     swap(materialsInFile_, with.materialsInFile);
     swap(partColors_, with.partColors);
+    swap(drawingFile_, with.drawingFile);
     swap(documentName_, with.name);
 }
 
@@ -281,8 +293,10 @@ void DesktopWorkspace::WithDocument(OpenDocument& other, const std::function<voi
               exploded(owner.drawingExploded_),
               annotations(owner.annotations_) {
             workspace.ExchangeForDrawing(with);
+            ++workspace.withDocument_;
         }
         ~Exchanged() {
+            --workspace.withDocument_;
             workspace.ExchangeForDrawing(with);
             workspace.drawingModel_ = std::move(model);
             workspace.drawingModelId_ = modelId;
@@ -309,12 +323,21 @@ std::vector<std::pair<QString, std::shared_ptr<DesktopWorkspace::OpenDocument>>>
 
 QString DesktopWorkspace::WithDocumentIn(const QString& file, const std::function<void()>& use) {
     const PickedFile picked(file);
-    const auto state = document::LoadDocument(ToPath(picked.ReadablePath()), &components_);
+    OpenDocument other;
+    kernel::Result<document::DocumentState> state;
+    if (file.endsWith(kDrawingFileEnding, Qt::CaseInsensitive)) {
+        state = LoadDrawingFile(picked.ReadablePath());
+        other.drawingFile = std::make_shared<DrawingFile>();
+    } else if (file.endsWith(QStringLiteral(".spark3dshow"), Qt::CaseInsensitive)) {
+        other.presentation = Presentation{};
+        state = PresentedState(picked.ReadablePath(), *other.presentation);
+    } else {
+        state = document::LoadDocument(ToPath(picked.ReadablePath()), &components_);
+    }
     if (!state) {
         return QString::fromStdString(state.error);
     }
     QString error;
-    OpenDocument other;
     other.name = QFileInfo(file).completeBaseName();
     const auto& properties = state.value.properties;
     const auto property = [&properties](const char* name) {
@@ -394,6 +417,7 @@ bool DesktopWorkspace::ShowDocument(const std::shared_ptr<OpenDocument>& next) {
         MarkShownTab();
         return false;
     }
+    shown_->picture = PictureOfShown();
     SetDocumentAside();
     TakeDocument(next);
     ShowTakenDocument();
@@ -493,9 +517,11 @@ bool DesktopWorkspace::InNewTab(const std::function<bool()>& open) {
         return open() && show(); // Nobody misses the empty document that the program started with.
     }
     const auto before = shown_;
+    shown_->picture = PictureOfShown();
     SetDocumentAside();
     TakeDocument(AddDocumentTab());
     if (open()) {
+        ShowDocumentWindows();
         return show();
     }
     const QString reason = errorLabel_->text();

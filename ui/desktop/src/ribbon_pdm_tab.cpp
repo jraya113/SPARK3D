@@ -140,6 +140,7 @@ void DesktopWorkspace::ShowPdm(bool show) {
         MakePdmPage();
     }
     pdmShown_ = show;
+    ShowDocumentWindows();
     for (auto* action : modelShortcuts_) {
         action->setEnabled(!show && !inSketch_);
     }

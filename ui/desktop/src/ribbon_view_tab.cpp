@@ -147,12 +147,19 @@ void DesktopWorkspace::BuildViewTab() {
                                        CommandItem("previousViewButton", tr("Previous"), "view.previous"),
                                        CommandItem("zoomWindowButton", tr("Zoom Window"), "view.zoom_window")}),
                cube}},
+             {tr("Windows"),
+              {MakeSmallButtons(this, {{QStringLiteral("sideBySideButton"), tr("Side by Side"), QStringLiteral("windows-side-by-side"),
+                                        [this]() { ArrangeWindows(WindowLayout::SideBySide); }, tr("Shows all open documents beside each other. Again shows one")},
+                                       {QStringLiteral("stackWindowsButton"), tr("Stacked"), QStringLiteral("windows-stacked"),
+                                        [this]() { ArrangeWindows(WindowLayout::Stacked); }, tr("Shows all open documents below each other. Again shows one")}})}},
              {tr("Theme"),
               {MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(false), {}},
                                        {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(true), {}}})}},
              {tr("Options"), {reverse}}}),
         tr("View"));
-    findChild<QToolButton*>(QStringLiteral("partColorsButton"))->setCheckable(true);
+    for (const char* name : {"partColorsButton", "sideBySideButton", "stackWindowsButton"}) {
+        findChild<QToolButton*>(QString::fromLatin1(name))->setCheckable(true);
+    }
     UpdateViewButtons();
     ShowViewLook();
 }
