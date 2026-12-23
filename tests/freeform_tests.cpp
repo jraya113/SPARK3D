@@ -263,7 +263,7 @@ TEST(FreeformTest, AFormInADocumentIsSavedAndEdited) {
     EXPECT_LT(session.GetBodyBoundingBox("body_1").value.max.x, 50.0);
     auto changed = form;
     changed.cage = std::make_shared<const Cage>(
-        Edit(start, {CageAction::Move, {{FaceTowards(start, {0.1, 0.1, 1})}, {}}, {0, 0, 10}, 0.0, {}, 1.0, 0.5, {}}).value);
+        Edit(start, {CageAction::Move, {{FaceTowards(start, {0.1, 0.1, 1})}, {}}, {0, 0, 10}, 0.0, {}}).value);
     const auto preview = session.PreviewFeature(changed);
     ASSERT_TRUE(preview) << preview.error;
     ASSERT_EQ(preview.value.bodies.size(), 1u);
@@ -287,7 +287,7 @@ TEST(FreeformTest, SixFacesAroundAPointAreSmooth) {
     auto cage = MakeBox(40, 40, 20, {2, 2, 1});
     ASSERT_TRUE(cage);
     for (const Vec3 towards : {Vec3{0.6, 0.6, 1}, Vec3{-0.6, -0.6, 1}}) {
-        cage = Edit(cage.value, {CageAction::Extrude, {{FaceTowards(cage.value, towards)}, {}}, {}, 15.0, {}, 1.0, 0.5, {}});
+        cage = Edit(cage.value, {CageAction::Extrude, {{FaceTowards(cage.value, towards)}, {}}, {}, 15.0, {}});
         ASSERT_TRUE(cage) << cage.error;
     }
     std::vector<int> faces(cage.value.points.size());
@@ -384,4 +384,197 @@ TEST(FreeformTest, ASmoothFormCanBeHollowedOut) {
     }
     EXPECT_GT(Volume({hollow.value, {}, {}, {}}), 1.7 * area);
     EXPECT_LT(Volume({hollow.value, {}, {}, {}}), 2.0 * area);
+}
+
+namespace {
+
+/// An open edge at the end of a form that lies farthest in a direction.
+CageEdge OpenEdge(const Cage& cage, const Vec3& to) {
+    CageEdge best{};
+    double most = -1e99;
+    for (const auto& edge : EdgesOf(cage)) {
+        std::size_t count = 0;
+        for (const auto& face : cage.faces) {
+            for (std::size_t i = 0; i < face.size(); ++i) {
+                count += EdgeOf(face[i], face[(i + 1) % face.size()]) == edge ? 1u : 0u;
+            }
+        }
+        const auto& a = cage.points[static_cast<std::size_t>(edge[0])];
+        const auto& b = cage.points[static_cast<std::size_t>(edge[1])];
+        const double sum = (a.x + b.x) * to.x + (a.y + b.y) * to.y + (a.z + b.z) * to.z;
+        if (count == 1 && sum > most + 1e-9) {
+            most = sum;
+            best = edge;
+        }
+    }
+    return best;
+}
+
+/// Two cages as one form that has two parts.
+Cage Both(Cage a, const Cage& b, const Vec3& shift) {
+    const int first = static_cast<int>(a.points.size());
+    for (const auto& p : b.points) {
+        a.points.push_back({p.x + shift.x, p.y + shift.y, p.z + shift.z});
+    }
+    for (auto face : b.faces) {
+        for (int& p : face) {
+            p += first;
+        }
+        a.faces.push_back(std::move(face));
+    }
+    return a;
+}
+
+} // namespace
+
+TEST(FreeformTest, ABridgeMakesAHandle) {
+    const auto cage = MakeBox(50, 20, 20, {5, 1, 1}).value;
+    auto edit = Act(CageAction::Bridge, {FaceTowards(cage, {-0.01, 0, 1}), FaceTowards(cage, {0.01, 0, 1})});
+    edit.arch = 2.0;
+    const auto handle = Edit(cage, edit);
+    ASSERT_TRUE(handle) << handle.error;
+    EXPECT_EQ(handle.value.faces.size(), cage.faces.size() - 2 + 3 * 4);
+    EXPECT_TRUE(IsClosed(handle.value));
+    // A form with one hole through it: points - edges + faces is 0.
+    EXPECT_EQ(static_cast<int>(handle.value.points.size() + handle.value.faces.size()) - static_cast<int>(EdgesOf(handle.value).size()), 0);
+    const auto body = Body(handle);
+    EXPECT_TRUE(KernelAdapter::Validate(body.shape).isValid);
+    EXPECT_GT(Box(body).max.z, 30.0) << "it goes up and comes down again";
+    EXPECT_NEAR(Box(body).max.x, -Box(body).min.x, 1e-6) << "it is not twisted";
+    EXPECT_GT(Volume(body), Volume(Body(kernel::Result<Cage>::Success(cage))));
+
+    // The mirror finds the other end of the handle.
+    auto half = Act(CageAction::Bridge, {edit.selection.faces.front()});
+    half.arch = 2.0;
+    EXPECT_FALSE(Edit(cage, half)) << "one side only";
+    half.mirror = kernel::Plane3{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    EXPECT_NEAR(Volume(Body(Edit(cage, half))), Volume(body), 1e-6);
+
+    edit.segments = 0;
+    EXPECT_FALSE(Edit(cage, edit));
+    edit.segments = 3;
+    edit.arch = std::nan("");
+    EXPECT_FALSE(Edit(cage, edit));
+}
+
+TEST(FreeformTest, ABridgeCutsAHoleThroughABox) {
+    const auto cage = MakeBox(30, 30, 10, {3, 3, 1}).value;
+    const double before = Volume(Body(kernel::Result<Cage>::Success(cage)));
+    auto edit = Act(CageAction::Bridge, {FaceTowards(cage, {0, 0, 1}), FaceTowards(cage, {0, 0, -1})});
+    for (auto& f : edit.selection.faces) { // The middle ones of the top and the bottom
+        const double side = f == edit.selection.faces.front() ? 1.0 : -1.0;
+        for (std::size_t i = 0; i < cage.faces.size(); ++i) {
+            double x = 0;
+            double y = 0;
+            double z = 0;
+            for (const int p : cage.faces[i]) {
+                x += cage.points[static_cast<std::size_t>(p)].x;
+                y += cage.points[static_cast<std::size_t>(p)].y;
+                z += cage.points[static_cast<std::size_t>(p)].z - 5.0;
+            }
+            if (std::abs(x) < 1e-6 && std::abs(y) < 1e-6 && z * side > 1.0) {
+                f = static_cast<int>(i);
+                break;
+            }
+        }
+    }
+    edit.segments = 1;
+    const auto hole = Edit(cage, edit);
+    ASSERT_TRUE(hole) << hole.error;
+    const auto body = Body(hole);
+    EXPECT_TRUE(KernelAdapter::Validate(body.shape).isValid);
+    EXPECT_LT(Volume(body), before - 300.0);
+    EXPECT_GT(Volume(body), 0.5 * before);
+}
+
+TEST(FreeformTest, HolesAreFilled) {
+    // A tube with 8 edges at each end, and one with 5.
+    for (const int around : {8, 5}) {
+        const auto closed = MakeCylinder(10, 30, false, {around, 3, 1}).value;
+        std::vector<int> ends;
+        for (std::size_t f = 0; f < closed.faces.size(); ++f) {
+            const auto& face = closed.faces[f];
+            const double z = closed.points[static_cast<std::size_t>(face.front())].z;
+            if (std::all_of(face.begin(), face.end(), [&](int p) { return std::abs(closed.points[static_cast<std::size_t>(p)].z - z) < 1e-9; })) {
+                ends.push_back(static_cast<int>(f));
+            }
+        }
+        const auto tube = Edit(closed, Act(CageAction::Delete, ends));
+        ASSERT_TRUE(tube) << tube.error;
+        ASSERT_FALSE(IsClosed(tube.value));
+        auto edit = Act(CageAction::Fill, {}, {OpenEdge(tube.value, {0, 0, 1}), OpenEdge(tube.value, {0, 0, -1})});
+        const auto filled = Edit(tube.value, edit);
+        ASSERT_TRUE(filled) << filled.error;
+        EXPECT_TRUE(IsClosed(filled.value)) << around;
+        const auto body = Body(filled);
+        EXPECT_TRUE(KernelAdapter::Validate(body.shape).isValid);
+        EXPECT_EQ(KernelAdapter::Validate(body.shape).solidCount, 1);
+        EXPECT_NEAR(Volume(body), Volume(Body(kernel::Result<Cage>::Success(closed))), 0.12 * Volume(body));
+        EXPECT_FALSE(Edit(filled.value, Act(CageAction::Fill, {}, {EdgesOf(filled.value).front()}))) << "no hole is left there";
+    }
+}
+
+TEST(FreeformTest, OpenEdgesAreWelded) {
+    // Two sheets, one beside the other with a gap of 4.
+    const auto sheet = MakePlane(20, 20, {2, 2, 1}).value;
+    const auto two = Both(sheet, sheet, {24, 0, 0});
+    std::vector<CageEdge> facing;
+    for (const auto& edge : EdgesOf(two)) {
+        const auto& a = two.points[static_cast<std::size_t>(edge[0])];
+        const auto& b = two.points[static_cast<std::size_t>(edge[1])];
+        if (std::abs(a.x - 12.0) < 2.1 && std::abs(b.x - 12.0) < 2.1) {
+            facing.push_back(edge);
+        }
+    }
+    ASSERT_EQ(facing.size(), 4u);
+    auto edit = Act(CageAction::Weld, {}, facing);
+    edit.wholeOpenings = false;
+    const auto welded = Edit(two, edit);
+    ASSERT_TRUE(welded) << welded.error;
+    EXPECT_EQ(welded.value.points.size(), two.points.size() - 3);
+    EXPECT_NEAR(KernelAdapter::ComputeSurfaceArea(Body(welded).shape).value, 44.0 * 20.0, 1e-6);
+
+    edit.action = CageAction::Bridge;
+    edit.segments = 2;
+    const auto bridged = Edit(two, edit);
+    ASSERT_TRUE(bridged) << bridged.error;
+    EXPECT_EQ(bridged.value.faces.size(), two.faces.size() + 4);
+    EXPECT_NEAR(KernelAdapter::ComputeSurfaceArea(Body(bridged).shape).value, 44.0 * 20.0, 1e-6);
+    edit.selection.edges.pop_back();
+    EXPECT_FALSE(Edit(two, edit)) << "one edge against two";
+
+    // All the way around, two sheets make a closed cushion. Seen from outside, one must face down.
+    auto below = sheet;
+    for (auto& face : below.faces) {
+        std::reverse(face.begin(), face.end());
+    }
+    const auto apart = Both(sheet, below, {0, 0, -10});
+    auto around = Act(CageAction::Bridge, {}, {OpenEdge(apart, {0, 0.1, 1}), OpenEdge(apart, {0, 0.1, -1})});
+    const auto cushion = Edit(apart, around);
+    ASSERT_TRUE(cushion) << cushion.error;
+    EXPECT_TRUE(IsClosed(cushion.value));
+    const auto body = Body(cushion);
+    EXPECT_TRUE(KernelAdapter::Validate(body.shape).isValid);
+    EXPECT_GT(Volume(body), 1000.0);
+}
+
+TEST(FreeformTest, EdgesAndFacesBecomeOnePoint) {
+    const auto cage = MakeBox(20, 20, 20, {2, 2, 2}).value;
+    const int top = FaceTowards(cage, {0.1, 0.1, 1});
+    const auto point = Edit(cage, Act(CageAction::Collapse, {top}));
+    ASSERT_TRUE(point) << point.error;
+    EXPECT_EQ(point.value.faces.size(), cage.faces.size() - 1);
+    EXPECT_EQ(point.value.points.size(), cage.points.size() - 3);
+    EXPECT_TRUE(IsClosed(point.value));
+    EXPECT_TRUE(KernelAdapter::Validate(Body(point).shape).isValid);
+    const auto& face = cage.faces[static_cast<std::size_t>(top)];
+    const auto edge = Edit(cage, Act(CageAction::Collapse, {}, {EdgeOf(face[0], face[1])}));
+    ASSERT_TRUE(edge) << edge.error;
+    EXPECT_EQ(edge.value.points.size(), cage.points.size() - 1);
+    Body(edge);
+    std::vector<int> all(cage.faces.size());
+    for (std::size_t f = 0; f < all.size(); ++f) {
+        all[f] = static_cast<int>(f);
+    }
+    EXPECT_FALSE(Edit(cage, Act(CageAction::Collapse, all)));
 }

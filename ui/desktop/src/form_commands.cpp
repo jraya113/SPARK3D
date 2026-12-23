@@ -178,6 +178,10 @@ void FeatureForm::EditForm() {
     add(Tr("Smooth edges"), CageAction::Smooth);
     add(Tr("Delete faces"), CageAction::Delete);
     add(Tr("Refine all"), CageAction::Refine);
+    add(Tr("Bridge"), CageAction::Bridge);
+    add(Tr("Fill hole"), CageAction::Fill);
+    add(Tr("Weld edges"), CageAction::Weld);
+    add(Tr("Merge to a point"), CageAction::Collapse);
     const auto chosen = [action]() { return static_cast<CageAction>(action->currentData().toInt()); };
 
     const auto length = [this](const char* name, const QString& label) {
@@ -195,6 +199,10 @@ void FeatureForm::EditForm() {
     auto* turnZ = angle("turnZ", Tr("Turn around Z:"));
     auto* scale = panel_.AddRatio(QStringLiteral("scale"), Tr("Scale:"), 1.0, 0.01, 100.0);
     auto* position = panel_.AddRatio(QStringLiteral("position"), Tr("Where, from 0 to 1:"), 0.5, 0.02, 0.98);
+    auto* segments = panel_.AddWholeNumber(QStringLiteral("segments"), Tr("Rows of faces:"), 3, 1, 20);
+    auto* arch = panel_.AddRatio(QStringLiteral("arch"), Tr("Arch:"), 1.0, 0.0, 10.0);
+    arch->setToolTip(Tr("How far the bridge goes straight out before it bends over to the other side"));
+    auto* whole = panel_.AddCheck(QStringLiteral("whole"), Tr("Go all around each opening"), true);
     auto* mirror = panel_.AddChoice(QStringLiteral("mirror"), Tr("Same on the other side:"),
                                     {Tr("No"), Tr("Across X"), Tr("Across Y"), Tr("Across Z")});
     mirror->setToolTip(Tr("Changes the matching parts on the other side of the middle of the form too"));
@@ -206,6 +214,9 @@ void FeatureForm::EditForm() {
             panel_.SetShown(input, moves);
         }
         panel_.SetShown(position, a == CageAction::InsertLoop);
+        panel_.SetShown(segments, a == CageAction::Bridge);
+        panel_.SetShown(arch, a == CageAction::Bridge);
+        panel_.SetShown(whole, a == CageAction::Bridge || a == CageAction::Weld);
         panel_.SetShown(mirror, a != CageAction::Refine);
         panel_.SetShown(parts->button, a != CageAction::Refine);
     });
@@ -254,6 +265,9 @@ void FeatureForm::EditForm() {
         edit.turnDegrees = {turnX->value(), turnY->value(), turnZ->value()};
         edit.scale = scale->value();
         edit.position = position->value();
+        edit.segments = static_cast<int>(segments->value());
+        edit.arch = arch->value();
+        edit.wholeOpenings = whole->isChecked();
         if (mirror->currentIndex() > 0) {
             edit.mirror = MiddlePlane(*cage, mirror->currentIndex() - 1);
         }

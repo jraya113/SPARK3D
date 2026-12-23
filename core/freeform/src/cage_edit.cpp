@@ -1,5 +1,6 @@
 #include "spark3d/freeform/cage_edit.hpp"
 
+#include "cage_join.hpp"
 #include "subdivision.hpp"
 
 #include <algorithm>
@@ -121,43 +122,6 @@ private:
     Vec3 normal_;
     double reach_ = 0.0;
 };
-
-/// Leaves out points without a face, and creases without an edge.
-void Tidy(Cage& cage) {
-    std::vector<int> place(cage.points.size(), -1);
-    std::vector<Vec3> points;
-    for (auto& face : cage.faces) {
-        for (int& p : face) {
-            if (place[At(p)] < 0) {
-                place[At(p)] = 0;
-            }
-        }
-    }
-    for (std::size_t i = 0; i < place.size(); ++i) {
-        if (place[i] == 0) {
-            place[i] = static_cast<int>(points.size());
-            points.push_back(cage.points[i]);
-        }
-    }
-    for (auto& face : cage.faces) {
-        for (int& p : face) {
-            p = place[At(p)];
-        }
-    }
-    cage.points = std::move(points);
-    std::vector<CageEdge> creases;
-    const auto edges = EdgesOf(cage);
-    for (const auto& [a, b] : cage.creases) {
-        const int from = place[At(a)];
-        const int to = place[At(b)];
-        if (from >= 0 && to >= 0 && std::binary_search(edges.begin(), edges.end(), EdgeOf(from, to))) {
-            creases.push_back(EdgeOf(from, to));
-        }
-    }
-    std::sort(creases.begin(), creases.end());
-    creases.erase(std::unique(creases.begin(), creases.end()), creases.end());
-    cage.creases = std::move(creases);
-}
 
 /// Where the points of a selection go, by index.
 std::map<int, Vec3> MovedPoints(const Cage& cage, const CageEdit& edit, const CageSelection& across, const Mirror* mirror) {
@@ -347,6 +311,42 @@ Out InsertLoops(const Cage& cage, const CageEdit& edit, const Mirror* mirror) {
 
 } // namespace
 
+void Tidy(Cage& cage) {
+    std::vector<int> place(cage.points.size(), -1);
+    std::vector<Vec3> points;
+    for (auto& face : cage.faces) {
+        for (int& p : face) {
+            if (place[At(p)] < 0) {
+                place[At(p)] = 0;
+            }
+        }
+    }
+    for (std::size_t i = 0; i < place.size(); ++i) {
+        if (place[i] == 0) {
+            place[i] = static_cast<int>(points.size());
+            points.push_back(cage.points[i]);
+        }
+    }
+    for (auto& face : cage.faces) {
+        for (int& p : face) {
+            p = place[At(p)];
+        }
+    }
+    cage.points = std::move(points);
+    std::vector<CageEdge> creases;
+    const auto edges = EdgesOf(cage);
+    for (const auto& [a, b] : cage.creases) {
+        const int from = place[At(a)];
+        const int to = place[At(b)];
+        if (from >= 0 && to >= 0 && std::binary_search(edges.begin(), edges.end(), EdgeOf(from, to))) {
+            creases.push_back(EdgeOf(from, to));
+        }
+    }
+    std::sort(creases.begin(), creases.end());
+    creases.erase(std::unique(creases.begin(), creases.end()), creases.end());
+    cage.creases = std::move(creases);
+}
+
 SelectionFrame FrameOf(const Cage& cage, const CageSelection& selection) {
     SelectionFrame frame;
     const auto points = PointsOf(cage, selection);
@@ -471,6 +471,18 @@ Out Edit(const Cage& cage, const CageEdit& edit) {
         break;
     case CageAction::Refine:
         result.value = Subdivide(cage).cage;
+        break;
+    case CageAction::Bridge:
+        result = Bridge(cage, edit, across);
+        break;
+    case CageAction::Fill:
+        result = Fill(cage, edit, across);
+        break;
+    case CageAction::Weld:
+        result = Weld(cage, edit, across);
+        break;
+    case CageAction::Collapse:
+        result = Collapse(cage, edit, across);
         break;
     }
     if (result) {

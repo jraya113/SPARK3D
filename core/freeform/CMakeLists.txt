@@ -11,6 +11,8 @@ set(SPARK3D_FREEFORM_OCCT_LIBS
 add_library(spark3d_freeform STATIC
     src/cage.cpp
     src/cage_edit.cpp
+    src/cage_join.cpp
+    src/cage_join.hpp
     src/cage_shape.cpp
     src/subdivision.cpp
     src/subdivision.hpp

@@ -23,6 +23,10 @@ enum class CageAction {
     Smooth,      // Makes sharp edges smooth again
     Delete,      // Takes faces away, which opens the form
     Refine,      // Four faces in the place of each one. The surface stays the same
+    Bridge,      // New faces between two openings, or in the place of two groups of faces
+    Fill,        // Closes the openings that the selected edges lie on
+    Weld,        // Makes the edges of two openings the same edges
+    Collapse,    // Makes all points of a selected edge or face one point
 };
 
 /// One change of a cage. Turns and scales are around the middle of the selected points.
@@ -34,8 +38,12 @@ struct CageEdit {
     kernel::Vec3 turnDegrees{};  // Around X, then Y, then Z
     double scale = 1.0;
     double position = 0.5;       // InsertLoop: where to cut the edge, from 0 to 1
+    int segments = 3;            // Bridge: how many rows of faces, from 1 to 20
+    double arch = 1.0;           // Bridge: how far it goes straight out before it bends over
+    /// Bridge and Weld: a selected edge stands for all edges around its opening.
+    bool wholeOpenings = true;
     /// Does the same on the other side of this plane, where the cage has matching parts.
-    std::optional<kernel::Plane3> mirror;
+    std::optional<kernel::Plane3> mirror{};
 };
 
 /// The cage after a change. Fails, with the reason, when the change makes no sense.

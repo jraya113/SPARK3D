@@ -1549,6 +1549,52 @@ TEST_F(DesktopFeatureTest, AFormIsAddedAndPulledIntoShape) {
     EXPECT_NEAR(Volume(body), before, 1.0e-6);
 }
 
+TEST_F(DesktopFeatureTest, AFormIsOpenedBridgedAndFilled) {
+    ClickAndAccept(QStringLiteral("formButton"), {{"width", 60}, {"depth", 20}, {"height", 20}, {"facesX", 5}, {"facesY", 1}, {"facesZ", 1}});
+    const auto body = LastBody();
+    const double before = Volume(body);
+    const auto nearest = [](const auto& list, double x, double z) {
+        std::string best;
+        double least = 1.0e9;
+        for (const auto& item : list) {
+            const auto& c = [&]() -> const auto& {
+                if constexpr (requires { item.info.centroid; }) {
+                    return item.info.centroid;
+                } else {
+                    return item.info.midpoint;
+                }
+            }();
+            const double apart = std::abs(c.x - x) + std::abs(c.z - z);
+            if (apart < least) {
+                least = apart;
+                best = item.id;
+            }
+        }
+        return best;
+    };
+    const auto act = [&](const QString& action, const std::vector<std::string>& picks) {
+        Edit("Form1", [&](QDialog& panel) {
+            for (const auto& id : picks) {
+                Select(id, id != picks.front());
+            }
+            const auto* choice = panel.findChild<QComboBox*>(QStringLiteral("action"));
+            Accept(panel, {{"action", choice->findText(action)}});
+        });
+        EXPECT_TRUE(Error().empty()) << Error();
+    };
+    act(QStringLiteral("Bridge"), {nearest(session.ListFaces(body), -12, 20), nearest(session.ListFaces(body), 12, 20)});
+    EXPECT_GT(Volume(body), before + 50.0);
+    EXPECT_TRUE(session.ValidateAll());
+    Run("edit.undo");
+    EXPECT_NEAR(Volume(body), before, 1.0e-6);
+
+    act(QStringLiteral("Delete faces"), {nearest(session.ListFaces(body), 12, 20)});
+    ASSERT_NE(session.ListBodies().size(), 0u);
+    act(QStringLiteral("Fill hole"), {nearest(session.ListEdges(body), 6, 20)});
+    EXPECT_NEAR(Volume(body), before, 0.05 * before) << "the form is closed again";
+    EXPECT_TRUE(session.ValidateAll());
+}
+
 TEST_F(DesktopFeatureTest, EveryFormToStartFromWorks) {
     for (int type = 0; type < 5; ++type) {
         ClickAndAccept(QStringLiteral("formButton"), {{"type", type}});
