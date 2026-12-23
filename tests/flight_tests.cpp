@@ -3,12 +3,15 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <limits>
 #include <numbers>
+#include <random>
 #include <sstream>
 #include <string>
+#include <system_error>
 
 namespace spark3d::flight {
 namespace {
@@ -255,17 +258,59 @@ TEST(FlightEngineTest, ReportsWhatIsWrong) {
     EXPECT_FALSE(engine.value.Start(start));
 }
 
-TEST(FlightEngineTest, LeavesNoFilesBehind) {
-    const auto count = [] {
-        int found = 0;
-        for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::temp_directory_path())) {
-            found += entry.path().filename().string().starts_with("spark3d-flight-") ? 1 : 0;
+/// Gives this program a temporary folder of its own, because other tests that run at the same time share the usual one.
+class OwnTemporaryFolder {
+public:
+    OwnTemporaryFolder() {
+        old_ = Get();
+        path = std::filesystem::temp_directory_path() / ("spark3d-own-" + std::to_string(std::random_device()()));
+        std::filesystem::create_directories(path);
+        Set(path.string());
+    }
+    ~OwnTemporaryFolder() {
+        Set(old_);
+        std::error_code ignored;
+        std::filesystem::remove_all(path, ignored);
+    }
+    OwnTemporaryFolder(const OwnTemporaryFolder&) = delete;
+    OwnTemporaryFolder& operator=(const OwnTemporaryFolder&) = delete;
+
+    std::filesystem::path path;
+
+private:
+#ifdef _WIN32
+    static constexpr const char* kName = "TMP";
+    static std::string Get() {
+        char* value = nullptr;
+        std::size_t size = 0;
+        const bool found = _dupenv_s(&value, &size, kName) == 0 && value != nullptr;
+        const std::string text = found ? value : "";
+        std::free(value);
+        return text;
+    }
+    static void Set(const std::string& value) { _putenv_s(kName, value.c_str()); } // An empty value removes it.
+#else
+    static constexpr const char* kName = "TMPDIR";
+    static std::string Get() {
+        const char* value = std::getenv(kName);
+        return value ? value : "";
+    }
+    static void Set(const std::string& value) {
+        if (value.empty()) {
+            unsetenv(kName);
+        } else {
+            setenv(kName, value.c_str(), 1);
         }
-        return found;
-    };
-    const int before = count();
+    }
+#endif
+    std::string old_;
+};
+
+TEST(FlightEngineTest, LeavesNoFilesBehind) {
+    const OwnTemporaryFolder folder;
+    ASSERT_TRUE(std::filesystem::equivalent(std::filesystem::temp_directory_path(), folder.path));
     EXPECT_TRUE(FlightEngine::Load(Block()));
-    EXPECT_EQ(count(), before);
+    EXPECT_TRUE(std::filesystem::is_empty(folder.path));
 }
 
 TEST(FlightRecordTest, FillsInBetweenSamples) {
