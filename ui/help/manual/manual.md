@@ -2,6 +2,8 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
+This manual is for SPARK3D v0.8.0-review.6. See [what is new](#whats-new) in this version.
+
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
 Lengths are in millimeters and angles in degrees, unless a field shows another unit. A document can also use [inches](#unitsButton).
@@ -34,22 +36,36 @@ SPARK3D opens with an empty part. To practice, add a block with **Box** in the *
 
 This makes a plate of 60 × 40 × 15 mm with two holes and one rounded corner.
 
-1. Press **Ctrl+N** for a new, empty part.
-2. In the **3D Model** tab, click **Start 2D Sketch**. Keep **XY Plane** and click **OK**.
-3. Click **Rect**, then click two opposite corners. Any size will do. Press **Esc** once to put the tool away.
-4. Click the bottom line of the rectangle, press **D**, type 60 and click **OK**.
-5. Click a side line, press **D**, type 40 and click **OK**. Press **Home** to see the whole sketch.
-6. Click **Circle**. Click a center inside the rectangle, then a point on the circle. Press **Esc** once.
-7. Click the circle, press **D**, type 12 and click **OK**.
-8. Click **Finish Sketch**.
-9. Click **Extrude**. In the panel that opens, set **Distance** to 15 and click **OK**. The circle becomes a hole.
-10. Click an upright edge at a corner of the plate, then **Fillet**. Set **Radius** to 5 and click **OK**.
-11. Click the top face, then **Hole**. Set **Diameter** to 6 and **Extent** to **Through all**. Change the two offsets until the hole in the preview is clear of the first one, then click **OK**.
-12. Press **Ctrl+S**, choose a folder and a name, and save.
+1. Press **Ctrl+N**, keep **Metric (millimeters)** and click **OK**. A new, empty part opens.
+2. In the **3D Model** tab, click **Start 2D Sketch**. The planes appear. Click **XY Plane** in the 3D view, or under **Origin** in the model browser.
+3. Click **Rectangle**, then click the center point, where the red and green lines meet.
+4. Move the pointer up and to the right. Type 60, press **Tab**, type 40 and press **Enter**. Press **Esc** to put the tool away, and **Home** to see the whole sketch.
+5. Click **Circle**. Click a place inside the rectangle, move the pointer a little, type 12 and press **Enter**. Press **Esc**.
+6. Click **Finish Sketch**.
+7. Click **Extrude**. In the panel that opens, set **Distance** to 15 and click **OK**. The circle becomes a hole.
+8. Click an upright edge at a corner of the plate, then **Fillet**. Set **Radius** to 5 and click **OK**.
+9. Click the top face, then **Hole**. Set **Diameter** to 6 and **Extent** to **Through all**. Change the two offsets until the hole in the preview is clear of the first one, then click **OK**.
+10. Press **Ctrl+S**, choose a folder and a name, and save.
 
 If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **Extrude1**, **Fillet1** or **Hole1** in the model browser at the left.
 
 ![The finished plate with a large hole, a small hole and one rounded corner. The model browser at the left lists Extrude1, Fillet1 and Hole1.](images/finished-part.png)
+
+### What is new in this version {#whats-new}
+
+These came with v0.8.0-review.6, after v0.8.0-review.5:
+
+- **Documents:** [several documents](#documentTab) can be open at once, and [copies of unsaved changes](#automaticSavingAction) are kept in case of a crash. Files are smaller and open faster, but older versions of SPARK3D cannot open them. See [Files](#files).
+- **Inches:** a document can use [inches or millimeters](#unitsButton), and [New](#newButton) asks which one you want.
+- **PDM:** the new [PDM tab](#pdm) keeps every version of your models in a vault, for you alone or for a team.
+- **Sketches:** there are more [kinds of shapes](#sketch-draw), sizes that you type while you draw, [dimensions](#sketch.dimension) that go where you click, and curves from [control points](#sketch.spline_control) and [formulas](#sketch.equation). You can insert [drawings](#sketch.insert_drawing) and [pictures](#sketch.insert_picture). [Slice Graphics](#sketch.slice) lets you look into the part.
+- **Sheet metal:** the [flat pattern](#flatPatternButton) unfolds in the 3D view, and the tab has its own button to start a sketch.
+- **Molds, pipes and cables:** molds have [cooling](#moldCoolingButton), [ejector pins](#ejectorPinsButton) and a [mold base](#moldBaseButton). [Pipe](#pipeButton) makes hoses, slopes and more fittings. A [harness](#harnessButton) has named pins, a wire list and a [drawing](#harnessSheetButton).
+- **Drawings:** you can keep working while the views of a large model are [drawn](#drawings).
+- **3D printing:** studies count with the [layers and the infill](#studyPrintingButton) of a printed part, and show how it warps.
+- **Electronics:** [Simulate Circuit](#simulateCircuitButton) runs programs of the Raspberry Pi Pico, the ESP32 and Raspberry Pi computers, and of a [PLC](#newPlcButton).
+- **Rockets:** [Rocket Flight](#rocketFlightButton) looks motors up online, checks the body tubes, prepares a study of the air around the rocket, and works in Tablet mode.
+- **More:** there are more [materials](#materialsButton), an [exploded view](#explodeButton) in the Presentation tab, new [SpaceMouse](#spaceMouseButton) windows and a new logo.
 
 ## The window {#window}
 
@@ -58,15 +74,15 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | Area | What it is for |
 | --- | --- |
 | Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, the material and the appearance |
-| Document name (top center) | A `*` after the name means unsaved changes |
+| Document name (top center) | The document you are working on. A `*` after the name means unsaved changes |
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
 | Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
 | File | New, Open, Save, Export and Parameters |
 | Ribbon | All commands, grouped in [tabs](#tabs). In a narrow window, some groups fold into one button |
 | Model browser (left) | The bodies, the origin planes and the history of features |
 | 3D view (center) | Your model, with the view cube and the navigation buttons at the right |
-| Tabs below the 3D view | **Home** shows recent files. The other tab is your document |
-| Status bar (bottom) | What the last command did, or why it was refused |
+| Tabs below the 3D view | **Home** shows recent files. Every [open document](#documentTab) has a tab of its own |
+| Status bar (bottom) | What the last command did, or why it was refused, and the [unit](#unitsButton) at the right |
 
 ### Find the right tab {#tabs}
 
@@ -148,7 +164,7 @@ Click the right mouse button in the 3D view and choose a command. The commands d
 
 Takes back the last change to the model.
 
-SPARK3D keeps the last 100 steps until you open or start another document. While a sketch is open, it takes back the last change to the sketch.
+SPARK3D keeps the last 100 steps of each document until you close it. While a sketch is open, it takes back the last change to the sketch.
 
 #### Redo {#redoButton edit.redo icon=redo}
 
@@ -356,7 +372,7 @@ While this window is open, the SpaceMouse does not move your model and its butto
 
 A sketch is a flat drawing that commands such as Extrude, Revolve, Sweep and Loft turn into a solid.
 
-![An open sketch of a rectangle of 60 by 40 mm with a circle of 12 mm. H and V mark level and upright lines, and the status bar shows four degrees of freedom.](images/sketch.png)
+![An open sketch of a rectangle of 60 by 40 mm with a circle of 12 mm. H and V mark level and upright lines, and the status bar shows that two sizes are still open.](images/sketch.png)
 
 The view turns so that you look straight at the sketch, and the model stays in sight behind it. You can turn the view at any time and draw on in the turned view: hold **Shift** and drag with the middle mouse button, or use the view cube. [Look At](#lookAtButton) turns it back. Turn the wheel to zoom, drag with the middle button to pan, and press **Home** to see everything.
 
@@ -407,6 +423,8 @@ At first the axes, the center point and work planes are visible, and the three o
 In Desktop mode, one button holds all kinds of a shape. Its picture draws the kind you used last. Click the name below it to choose another one.
 
 **Type exact sizes:** while you draw, the sizes show beside the pointer. Type a number or a formula for the marked size, press **Tab** for the next one, and press **Enter** or click. Each size you typed becomes a dimension of the sketch. Before the first click, the sizes are X and Y, the distances from the center point.
+
+![A rectangle while it is drawn. Two boxes beside the pointer show the typed width of 60 and height of 40.](images/sketch-sizes.png)
 
 **Snap to places:** the pointer snaps to points, to the middle of lines, to curves, to the axes and to the center point. What you draw there stays attached.
 
@@ -3506,6 +3524,8 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | --- | --- |
 | F1 | Manual |
 | Ctrl+N, Ctrl+O, Ctrl+S | New, Open, Save |
+| Ctrl+W | Close the document |
+| Ctrl+Page Down, Ctrl+Page Up | Next document, previous document |
 | Ctrl+Z, Ctrl+Y | Undo, Redo |
 | Ctrl+Tab | Switch between Desktop and Tablet mode |
 | Home | Zoom All |
@@ -3539,6 +3559,8 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | P | Project geometry |
 | D | Dimension |
 | X, O | Trim, Offset |
+| F7 | Slice Graphics |
+| F8, F9 | Show Constraints, Hide Constraints |
 | Delete | Delete the selection |
 | Tab, Enter | While drawing: go to the next size, use the typed sizes |
 | Esc | Stop the tool, then clear the selection |
@@ -3584,5 +3606,5 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Calculate flows that change over time, or gases faster than about 100 m/s.
 - Simulate in Tablet mode, on Android or on an iPad.
 - Change a model on a phone.
-- Undo a change after you open or start another document.
+- Undo a change after you close the document.
 - Use a PDM vault on a tablet or phone, rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.
