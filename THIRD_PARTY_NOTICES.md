@@ -16,6 +16,8 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | OpenXLSX | BSD-3-Clause | https://codeberg.org/lars_uffmann/OpenXLSX |
 | pugixml (used by OpenXLSX) | MIT | https://github.com/zeux/pugixml |
 | miniz (used by OpenXLSX) | MIT | https://github.com/richgel999/miniz |
+| Manifold | Apache-2.0 | https://github.com/elalish/manifold |
+| Clipper2 (used by Manifold) | BSL-1.0 | https://github.com/AngusJohnson/Clipper2 |
 | JSBSim | LGPL-2.1-or-later | https://github.com/JSBSim-Team/jsbsim |
 | SimGear (parts of it are in JSBSim) | GPL-2.0-or-later and LGPL-2.0-or-later, some files public domain | https://gitlab.com/flightgear/simgear |
 | GeographicLib (part of JSBSim) | MIT | https://geographiclib.sourceforge.io |

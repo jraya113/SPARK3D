@@ -17,6 +17,7 @@ add_executable(spark3d_core_tests
     sheet_file_tests.cpp
     feature_history_tests.cpp
     freeform_tests.cpp
+    freeform_tools_tests.cpp
     modeling_features_tests.cpp
     noted_threads_tests.cpp
     sheet_metal_feature_tests.cpp
@@ -436,6 +437,33 @@ if(TARGET spark3d::io)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_file_formats_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_mesh_edit_tests
+        mesh_edit_tests.cpp
+        mesh_feature_tests.cpp
+    )
+    target_link_libraries(spark3d_mesh_edit_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::meshedit
+            spark3d::document
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_mesh_edit_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_mesh_round_tests
+        mesh_round_tests.cpp
+    )
+    target_link_libraries(spark3d_mesh_round_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::io
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_mesh_round_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_step_annotation_tests
         step_annotation_tests.cpp

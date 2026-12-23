@@ -83,7 +83,7 @@ private:
     QComboBox* SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current, bool inSpace = false);
     /// The sketch that is stored as referenceFeatureId.
     QComboBox* Profile(Shape shape = Shape::Closed);
-    void AxisLine(QComboBox* sketch);
+    QComboBox* AxisLine(QComboBox* sketch);
     /// The areas of the sketch to use, which the user clicks in the view. A single area needs no
     /// click. Null on the tablet, where the feature uses the whole sketch.
     PickField* Areas(QComboBox* sketch);
@@ -231,6 +231,10 @@ private:
     void Stitch();
     void Heal();
     void ControlPoints();
+    /// All changes of a mesh. The parameter "kind" says which.
+    void ChangeMesh();
+    void MeshCombine();
+    void MeshTexture(PickField* body);
     void Thicken();
     void OffsetSurfaces();
     void ExtendSurfaceEdges();
@@ -403,6 +407,9 @@ private:
     std::shared_ptr<SweepTable> sweepTable_;     // Size and twist of a sweep
     class LoftPoints;
     std::shared_ptr<LoftPoints> loftPoints_;     // Points of a loft that belong together
+    std::shared_ptr<const meshedit::HeightMap> heights_; // Of a texture
+    class MeshPlaces;
+    std::shared_ptr<MeshPlaces> meshPlaces_; // Where the user clicked on a mesh
     std::shared_ptr<PointNetEditing> pointNet_; // While the user moves control points
 };
 

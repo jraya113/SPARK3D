@@ -1,0 +1,185 @@
+// Round parts of a mesh become exact faces again. Every mesh here goes through an STL file, which only
+// keeps about seven digits, like the files that people import.
+#include "spark3d/io/file_formats.hpp"
+#include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <map>
+#include <numbers>
+#include <string>
+#include <vector>
+
+namespace {
+
+using spark3d::kernel::BooleanOp;
+using spark3d::kernel::FaceSurfaceType;
+using spark3d::kernel::FilletSpec;
+using spark3d::kernel::KernelAdapter;
+using spark3d::kernel::Shape;
+using spark3d::kernel::Triangles;
+using spark3d::kernel::Vec2;
+namespace io = spark3d::io;
+namespace kernel = spark3d::kernel;
+
+using Kinds = std::map<FaceSurfaceType, int>;
+constexpr double kPi = std::numbers::pi;
+
+class MeshRoundTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
+        file = std::filesystem::temp_directory_path() / (std::string("spark3d_round_") + info->name() + ".stl");
+    }
+    void TearDown() override {
+        std::error_code ec;
+        std::filesystem::remove(file, ec);
+    }
+
+    Triangles MeshOf(const Shape& shape, double deflection = 0.05) const {
+        const auto written = io::IoPipeline::ExportStl(shape, file, true, deflection);
+        EXPECT_TRUE(written.ok) << written.error;
+        const auto read = io::ReadMeshFile(file);
+        EXPECT_TRUE(read.ok) << read.error;
+        return read.ok && read.value.size() == 1 ? read.value.front().mesh : Triangles{};
+    }
+
+    /// The solid made from the mesh of a shape has the same faces and the same volume as the shape.
+    Shape ExpectSameFaces(const Shape& shape, double deflection = 0.05) const {
+        const Triangles mesh = MeshOf(shape, deflection);
+        const auto solid = kernel::SolidFromMesh(mesh);
+        EXPECT_TRUE(solid.ok) << solid.error;
+        if (!solid) {
+            return {};
+        }
+        EXPECT_TRUE(KernelAdapter::Validate(solid.value).isValid);
+        EXPECT_EQ(KindsOf(solid.value), KindsOf(shape));
+        const double volume = KernelAdapter::ComputeVolume(shape).value;
+        EXPECT_NEAR(KernelAdapter::ComputeVolume(solid.value).value, volume, 1.0e-4 * volume);
+        EXPECT_EQ(kernel::EstimateFaces(mesh), KernelAdapter::EnumerateFaces(shape).size());
+        return solid.value;
+    }
+
+    static Kinds KindsOf(const Shape& shape) {
+        Kinds kinds;
+        for (const auto& face : KernelAdapter::EnumerateFaces(shape)) {
+            ++kinds[face.surfaceType];
+        }
+        return kinds;
+    }
+
+    static Shape Cut(const Shape& a, const Shape& b) { return KernelAdapter::Boolean(a, b, BooleanOp::Cut).value; }
+
+    std::filesystem::path file;
+};
+
+TEST_F(MeshRoundTest, SimpleRoundBodies) {
+    ExpectSameFaces(KernelAdapter::MakeCylinder(10, 30).value);
+    ExpectSameFaces(KernelAdapter::MakeSphere(10).value);
+    ExpectSameFaces(KernelAdapter::MakeCone(10, 5, 20).value);
+    ExpectSameFaces(KernelAdapter::MakeCone(10, 0, 20).value);
+    ExpectSameFaces(KernelAdapter::MakeTorus(20, 5).value);
+}
+
+TEST_F(MeshRoundTest, AHoleIsOneFaceWithItsExactSize) {
+    const Shape plate = KernelAdapter::MakeBox(80, 50, 10).value;
+    const Shape solid = ExpectSameFaces(Cut(plate, KernelAdapter::MakeCylinder(6, 30, {{20, 25, -5}, {0, 0, 1}}).value));
+    int circles = 0;
+    for (const auto& edge : KernelAdapter::EnumerateEdges(solid)) {
+        if (edge.curveType == kernel::EdgeCurveType::Circle) {
+            ++circles;
+            EXPECT_NEAR(edge.radius, 6.0, 1.0e-6);
+            EXPECT_NEAR(edge.center.x, 20.0, 1.0e-6);
+            EXPECT_NEAR(edge.center.y, 25.0, 1.0e-6);
+        }
+    }
+    EXPECT_EQ(circles, 2);
+    // Later commands can use it: a wider hole at the same place takes the old one away.
+    const Shape wider = Cut(solid, KernelAdapter::MakeCylinder(8, 30, {{20, 25, -5}, {0, 0, 1}}).value);
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(wider).value, (80 * 50 - kPi * 64) * 10, 1.0e-3);
+}
+
+TEST_F(MeshRoundTest, RoundPartsThatCrossEachOther) {
+    const Shape shaft = KernelAdapter::MakeCylinder(10, 40).value;
+    const Shape across = KernelAdapter::MakeCylinder(4, 60, {{-30, 0, 20}, {1, 0, 0}}).value;
+    ExpectSameFaces(Cut(shaft, across));
+    ExpectSameFaces(KernelAdapter::Boolean(shaft, across, BooleanOp::Fuse).value);
+    const Shape ball = KernelAdapter::MakeSphere(20).value;
+    const Shape once = Cut(ball, KernelAdapter::MakeCylinder(3, 60, {{0, 0, -30}, {0, 0, 1}}).value);
+    ExpectSameFaces(Cut(once, KernelAdapter::MakeCylinder(2, 60, {{0, 8, -30}, {0, 0, 1}}).value));
+}
+
+TEST_F(MeshRoundTest, RoundedEdges) {
+    const Shape box = KernelAdapter::MakeBox(60, 40, 20).value;
+    FilletSpec all;
+    all.radius = 4.0;
+    for (const auto& edge : KernelAdapter::EnumerateEdges(box)) {
+        all.edgeIndices.push_back(edge.index);
+    }
+    ExpectSameFaces(KernelAdapter::FilletEdges(box, all).value);
+
+    FilletSpec some; // The rows of facets end at different heights here.
+    some.radius = 4.0;
+    some.edgeIndices = {0, 1, 4};
+    ExpectSameFaces(KernelAdapter::FilletEdges(box, some).value);
+}
+
+TEST_F(MeshRoundTest, FlatsStayFlat) {
+    // A shaft with a flat, whose corners all lie on the shaft
+    ExpectSameFaces(Cut(KernelAdapter::MakeCylinder(10, 30).value, KernelAdapter::MakeBox(10, 40, 40, {8, -20, -5}).value));
+    // The six corners of a hexagon lie on a circle, but nobody means a cylinder.
+    std::vector<Vec2> corners;
+    for (int i = 0; i < 6; ++i) {
+        corners.push_back({10 * std::cos(i * kPi / 3), 10 * std::sin(i * kPi / 3)});
+    }
+    ExpectSameFaces(KernelAdapter::Extrude(KernelAdapter::MakePolygonFace(corners).value, {0, 0, 1}, 8).value);
+}
+
+TEST_F(MeshRoundTest, SurfacesWithoutASimpleShapeKeepTheirFacets) {
+    // A ball that was squeezed is no ball any more.
+    Triangles mesh = MeshOf(KernelAdapter::MakeSphere(10).value, 0.1);
+    for (auto& p : mesh.points) {
+        p.x *= 1.3;
+        p.y *= 0.8;
+    }
+    const auto solid = kernel::SolidFromMesh(mesh);
+    ASSERT_TRUE(solid.ok) << solid.error;
+    EXPECT_TRUE(KernelAdapter::Validate(solid.value).isValid);
+    EXPECT_GT(KindsOf(solid.value)[FaceSurfaceType::Plane], 100);
+    const double volume = 4.0 / 3.0 * kPi * 1000.0 * 1.3 * 0.8;
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(solid.value).value, volume, 0.02 * volume);
+}
+
+TEST_F(MeshRoundTest, AMeshThatIsNotExactKeepsItsFacets) {
+    // A scan of a shaft: every corner is off by up to 0.02 mm.
+    Triangles mesh = kernel::JoinCorners(MeshOf(KernelAdapter::MakeCylinder(10, 30).value));
+    unsigned state = 1;
+    const auto noise = [&state]() {
+        state = state * 1103515245U + 12345U;
+        return 0.04 * ((state >> 16U) % 1000U) / 1000.0 - 0.02;
+    };
+    for (auto& p : mesh.points) {
+        p = {p.x + noise(), p.y + noise(), p.z + noise()};
+    }
+    const auto solid = kernel::SolidFromMesh(mesh);
+    ASSERT_TRUE(solid.ok) << solid.error;
+    EXPECT_TRUE(KernelAdapter::Validate(solid.value).isValid);
+    EXPECT_EQ(KindsOf(solid.value)[FaceSurfaceType::Cylinder], 0);
+}
+
+TEST_F(MeshRoundTest, AFineBallIsNotTooLarge) {
+    // More triangles than a solid may have faces, but they are all one face.
+    const Triangles mesh = MeshOf(KernelAdapter::MakeSphere(50).value, 0.004);
+    ASSERT_GT(mesh.corners.size(), kernel::kMaxFacesOfMeshSolid);
+    EXPECT_EQ(kernel::EstimateFaces(mesh), 1U);
+    const auto solid = kernel::SolidFromMesh(mesh);
+    ASSERT_TRUE(solid.ok) << solid.error;
+    EXPECT_EQ(KernelAdapter::EnumerateFaces(solid.value).size(), 1U);
+}
+
+} // namespace

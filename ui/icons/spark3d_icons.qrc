@@ -633,6 +633,18 @@
         <file>svg/match-surface.svg</file>
         <file>svg/edge-smoothness.svg</file>
         <file>svg/heal-surfaces.svg</file>
+        <file>svg/mesh-bridge.svg</file>
+        <file>svg/mesh-combine.svg</file>
+        <file>svg/mesh-cut.svg</file>
+        <file>svg/mesh-even.svg</file>
+        <file>svg/mesh-fill.svg</file>
+        <file>svg/mesh-reduce.svg</file>
+        <file>svg/mesh-repair.svg</file>
+        <file>svg/mesh-section.svg</file>
+        <file>svg/mesh-shell.svg</file>
+        <file>svg/mesh-smooth.svg</file>
+        <file>svg/mesh-texture.svg</file>
+        <file>svg/solid-to-mesh.svg</file>
         <file>svg/control-points.svg</file>
         <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>

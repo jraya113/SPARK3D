@@ -1641,6 +1641,52 @@ TEST_F(DesktopFeatureTest, AFormIsAddedAndPulledIntoShape) {
     EXPECT_NEAR(Volume(body), before, 1.0e-6);
 }
 
+TEST_F(DesktopFeatureTest, AFormIsOpenedBridgedAndFilled) {
+    ClickAndAccept(QStringLiteral("formButton"), {{"width", 60}, {"depth", 20}, {"height", 20}, {"facesX", 5}, {"facesY", 1}, {"facesZ", 1}});
+    const auto body = LastBody();
+    const double before = Volume(body);
+    const auto nearest = [](const auto& list, double x, double z) {
+        std::string best;
+        double least = 1.0e9;
+        for (const auto& item : list) {
+            const auto& c = [&]() -> const auto& {
+                if constexpr (requires { item.info.centroid; }) {
+                    return item.info.centroid;
+                } else {
+                    return item.info.midpoint;
+                }
+            }();
+            const double apart = std::abs(c.x - x) + std::abs(c.z - z);
+            if (apart < least) {
+                least = apart;
+                best = item.id;
+            }
+        }
+        return best;
+    };
+    const auto act = [&](const QString& action, const std::vector<std::string>& picks) {
+        Edit("Form1", [&](QDialog& panel) {
+            for (const auto& id : picks) {
+                Select(id, id != picks.front());
+            }
+            const auto* choice = panel.findChild<QComboBox*>(QStringLiteral("action"));
+            Accept(panel, {{"action", choice->findText(action)}});
+        });
+        EXPECT_TRUE(Error().empty()) << Error();
+    };
+    act(QStringLiteral("Bridge"), {nearest(session.ListFaces(body), -12, 20), nearest(session.ListFaces(body), 12, 20)});
+    EXPECT_GT(Volume(body), before + 50.0);
+    EXPECT_TRUE(session.ValidateAll());
+    Run("edit.undo");
+    EXPECT_NEAR(Volume(body), before, 1.0e-6);
+
+    act(QStringLiteral("Delete faces"), {nearest(session.ListFaces(body), 12, 20)});
+    ASSERT_NE(session.ListBodies().size(), 0u);
+    act(QStringLiteral("Fill hole"), {nearest(session.ListEdges(body), 6, 20)});
+    EXPECT_NEAR(Volume(body), before, 0.05 * before) << "the form is closed again";
+    EXPECT_TRUE(session.ValidateAll());
+}
+
 TEST_F(DesktopFeatureTest, EveryFormToStartFromWorks) {
     for (int type = 0; type < 5; ++type) {
         ClickAndAccept(QStringLiteral("formButton"), {{"type", type}});
@@ -1650,6 +1696,115 @@ TEST_F(DesktopFeatureTest, EveryFormToStartFromWorks) {
     ClickAndAccept(QStringLiteral("formButton"), {{"type", 3}, {"radius", 5}, {"tube", 20}});
     EXPECT_FALSE(Error().empty());
     EXPECT_EQ(session.ListFeatures().size(), 5u);
+}
+
+TEST_F(DesktopFeatureTest, SketchesBecomeForms) {
+    ClickAndAccept(QStringLiteral("formButton"), {{"type", 5}});
+    EXPECT_FALSE(Error().empty()) << "there is no sketch yet";
+    AddSketch("Base", Drawing().Rect({0, 0}, {20, 10}));
+    ClickAndAccept(QStringLiteral("formButton"), {{"type", 5}, {"length", 15}});
+    EXPECT_NEAR(Volume(LastBody()), 20.0 * 10 * 15, 1.0e-3) << Error();
+
+    AddSketch("Ring", Drawing().Circle({40, 0}, 5.0), StandardPlane::XZ);
+    ClickAndUse(QStringLiteral("formButton"), [&](QDialog& panel) {
+        auto* sketch = panel.findChild<QComboBox*>(QStringLiteral("sketch"));
+        sketch->setCurrentIndex(sketch->findText(QStringLiteral("Ring")));
+        Accept(panel, {{"type", 6}, {"rows", 12}, {"axis", 0}});
+    });
+    EXPECT_NEAR(Volume(LastBody()) / (2 * std::numbers::pi * 40 * std::numbers::pi * 25), 1.0, 0.01) << Error();
+
+    AddSketch("Path", Drawing().Chain({{0, 0}, {0, 30}}, false), StandardPlane::XZ);
+    AddSketch("Tube", Drawing().Circle({0, 0}, 4.0));
+    ClickAndUse(QStringLiteral("formButton"), [&](QDialog& panel) {
+        auto* sketch = panel.findChild<QComboBox*>(QStringLiteral("sketch"));
+        sketch->setCurrentIndex(sketch->findText(QStringLiteral("Tube")));
+        auto* path = panel.findChild<QComboBox*>(QStringLiteral("path"));
+        path->setCurrentIndex(path->findText(QStringLiteral("Path")));
+        Accept(panel, {{"type", 7}});
+    });
+    EXPECT_NEAR(Volume(LastBody()) / (std::numbers::pi * 16 * 30), 1.0, 0.02) << Error();
+
+    AddSketch("Top", Drawing().Circle({0, 0}, 8.0), StandardPlane::XY, 40.0);
+    ClickAndUse(QStringLiteral("formButton"), [&](QDialog& panel) {
+        auto* sections = panel.findChild<QListWidget*>(QStringLiteral("sections"));
+        for (int i = 0; i < sections->count(); ++i) {
+            const auto name = sections->item(i)->text();
+            sections->item(i)->setCheckState(name == QLatin1String("Tube") || name == QLatin1String("Top") ? Qt::Checked : Qt::Unchecked);
+        }
+        Accept(panel, {{"type", 8}});
+    });
+    EXPECT_NEAR(Volume(LastBody()) / (std::numbers::pi * 40 * (16 + 32 + 64) / 3), 1.0, 0.02) << Error();
+    EXPECT_EQ(session.ListBodies().size(), 4u);
+    EXPECT_TRUE(session.ValidateAll());
+}
+
+TEST_F(DesktopFeatureTest, FormsKeepTheirSymmetryAndMatchOtherBodies) {
+    AddBox(10, 40, 10, {0, 0, 0});
+    const auto box = LastBody();
+    ClickAndAccept(QStringLiteral("formButton"), {{"type", 4}, {"width", 40}, {"depth", 40}, {"facesX", 4}, {"facesY", 4}});
+    const auto body = LastBody();
+    const double low = session.ListFeatures().back().cage->points.front().x - 1.0e-3;
+    const auto act = [&](const QString& action, const std::vector<std::string>& picks, std::map<QString, double> values, const std::string& target = {}) {
+        Edit("Form1", [&](QDialog& panel) {
+            auto* choice = panel.findChild<QComboBox*>(QStringLiteral("action"));
+            choice->setCurrentIndex(choice->findText(action));
+            for (const auto& id : picks) {
+                Select(id, id != picks.front());
+            }
+            if (!target.empty()) {
+                panel.findChild<QToolButton*>(QStringLiteral("target"))->click();
+                Select(target);
+            }
+            Accept(panel, values);
+        });
+    };
+    const auto edgesAt = [&](const std::string& of, auto fits) {
+        std::vector<std::string> ids;
+        for (const auto& e : session.ListEdges(of)) {
+            if (fits(e.info)) {
+                ids.push_back(e.id);
+            }
+        }
+        return ids;
+    };
+    act(QStringLiteral("Symmetry"), {}, {{"mirror", 1}});
+    EXPECT_TRUE(Error().empty()) << Error();
+    ASSERT_TRUE(session.ListFeatures().back().cage->symmetry);
+    std::string corner;
+    double most = -1e9;
+    for (const auto& f : session.ListFaces(body)) {
+        if (f.info.centroid.x > most) {
+            most = f.info.centroid.x;
+            corner = f.id;
+        }
+    }
+    act(QStringLiteral("Move"), {corner}, {{"outward", 10}});
+    EXPECT_TRUE(Error().empty()) << Error();
+    double left = 0.0;
+    double right = 0.0;
+    for (const auto& f : session.ListFaces(body)) {
+        (f.info.centroid.x < low + 20.0 ? left : right) += f.info.centroid.z;
+    }
+    EXPECT_GT(std::abs(left), 1.0);
+    EXPECT_NEAR(left, right, 1.0e-6) << "the other half moved too";
+    act(QStringLiteral("Symmetry"), {}, {{"mirror", 0}});
+    EXPECT_FALSE(session.ListFeatures().back().cage->symmetry);
+
+    ASSERT_GT(low, 10.0) << "the form stands beside the box";
+    const auto target = edgesAt(box, [](const auto& e) { return std::abs(e.midpoint.x - 10) < 1e-6 && std::abs(e.midpoint.z - 10) < 1e-6; });
+    ASSERT_EQ(target.size(), 1u);
+    const auto open = edgesAt(body, [&](const auto& e) { return e.start.x < low + 0.1 && e.end.x < low + 0.1; });
+    ASSERT_GE(open.size(), 4u);
+    act(QStringLiteral("Match an edge"), {open.front()}, {}, target.front());
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_GE(edgesAt(body, [](const auto& e) { return std::abs(e.midpoint.x - 10) < 1e-4 && std::abs(e.midpoint.z - 10) < 1e-4; }).size(), 4u);
+    EXPECT_LT(spark3d::kernel::KernelAdapter::ComputeBoundingBox(session.GetBodyShape(body).value).value.max.z, 10.05) << "it leaves the box level";
+    EXPECT_TRUE(session.ValidateAll());
+
+    act(QStringLiteral("Freeze"), {session.ListFaces(body).front().id}, {});
+    EXPECT_TRUE(Error().empty()) << Error();
+    act(QStringLiteral("Move"), {session.ListFaces(body).front().id}, {{"outward", 10}});
+    EXPECT_NE(Error().find("frozen"), std::string::npos) << Error();
 }
 
 TEST_F(DesktopFeatureTest, EditFormNeedsAForm) {

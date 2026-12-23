@@ -824,6 +824,12 @@ Adds points from an Excel or CSV file, as single points, joined by lines, or as 
 
 Put X in the first column and Y in the second, one point in each row. The unit, such as **mm** or **in**, can stand in the first cell. Without one, the numbers are millimeters. The columns may have the headings **X** and **Y**.
 
+#### Mesh Section {#sketch.mesh_section icon=mesh-section}
+
+Draws where the plane of the sketch cuts a mesh, as lines, arcs and circles.
+
+Set how far they may be from the mesh. A larger value gives fewer and longer curves.
+
 #### Stretch {#sketch.stretch icon=sketch-stretch}
 
 Moves what is selected, and the lines that join it to the rest get longer or shorter.
@@ -1124,6 +1130,10 @@ Changes the shape of a form. Double-clicking the form in the model browser does 
    - **Sharpen edges** and **Smooth edges** set where the surface has an edge.
    - **Delete faces** opens the form. It is a sheet without volume then.
    - **Refine all** makes four faces from each one. This gives finer control everywhere, without a change of the shape.
+   - **Bridge** connects two openings, or two groups of faces, with new faces. Both sides need the same number of edges.
+   - **Fill hole** closes the opening at each selected edge.
+   - **Weld edges** joins two openings edge to edge. They meet halfway.
+   - **Merge to a point** shrinks each selected edge or face to one point.
 3. **Same on the other side** makes the change on both sides of the middle, so that the form stays symmetric.
 4. Click **OK**, or **+** to make the next change right away.
 
@@ -2008,6 +2018,52 @@ Triangles that lie in one plane become one flat face. Round parts stay faceted, 
 Shows the points of a 3D scanner beside the model, with their colors. It reads XYZ, TXT, CSV, ASC, PTS, PTX, PLY and LAS files.
 
 Choose the unit of the file and the place. The points stay in their own file, so keep it with the document. When a file has more than 10 million points, some are left out evenly. Right-click the cloud in the browser to change, hide or remove it.
+
+#### Combine Meshes {#meshCombineButton mesh.combine icon=mesh-combine}
+
+Joins meshes, cuts one out of another, or keeps only the overlap. Solids can take part too.
+
+#### Cut Mesh {#meshCutButton mesh.cut icon=mesh-cut}
+
+Cuts off one side of a mesh at a plane or a flat face, and can close the cut.
+
+#### Shell Mesh {#meshShellButton mesh.shell icon=mesh-shell}
+
+Hollows a mesh, with a wall on the inside or the outside of its surface.
+
+#### Smooth Mesh {#meshSmoothButton mesh.smooth icon=mesh-smooth}
+
+Evens out bumps of a mesh. A higher strength takes out larger ones.
+
+#### Remesh {#meshRemeshButton mesh.remesh icon=mesh-even}
+
+Gives a mesh even triangles of the size you set, on the same surface.
+
+#### Reduce Mesh {#meshReduceButton mesh.reduce icon=mesh-reduce}
+
+Follows the same surface with fewer triangles.
+
+#### Repair Mesh {#meshRepairButton mesh.repair icon=mesh-repair}
+
+Closes the openings of a mesh and turns all triangles outwards. For badly damaged meshes, rebuild the surface.
+
+#### Erase and Fill {#meshFillButton mesh.fill icon=mesh-fill}
+
+Click a bump or a flaw. The triangles around it go, and a smooth patch closes the place.
+
+#### Bridge Openings {#meshBridgeButton mesh.bridge icon=mesh-bridge}
+
+Click a mesh near two openings to join them with a band.
+
+#### Mesh Texture {#meshTextureButton mesh.texture icon=mesh-texture}
+
+Raises bumps, hexagons, a knurl, ribs, waves or a picture on a mesh, or sinks them into it.
+
+Click where the middle goes. The texture follows curved surfaces and ends at sharp edges. In a picture, white is high. Bumps, hexagons and ribs can grow from one end to the other.
+
+#### Convert to Mesh {#solidToMeshButton mesh.from_solid icon=solid-to-mesh}
+
+Turns a solid into triangles, to work on it with the mesh commands.
 
 #### Export {#exportButton exportAction file.export icon=export}
 

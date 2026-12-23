@@ -520,6 +520,7 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
     if (id == "sketch.chamfer") { OnSketchCorner(false); return true; }
     if (id == "sketch.insert_drawing") { OnInsertDrawing(); return true; }
     if (id == "sketch.insert_points") { OnInsertPoints(); return true; }
+    if (id == "sketch.mesh_section") { OnMeshSection(); return true; }
     if (id == "sketch.auto_dimension") { OnSketchAutoDimension(); return true; }
     if (id == "sketch.stretch") { OnSketchStretch(); return true; }
     if (id == "sketch.insert_picture") { OnInsertPicture(); return true; }

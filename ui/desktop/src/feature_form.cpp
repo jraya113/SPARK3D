@@ -398,7 +398,7 @@ QComboBox* FeatureForm::Profile(Shape shape) {
     return sketch;
 }
 
-void FeatureForm::AxisLine(QComboBox* sketch) {
+QComboBox* FeatureForm::AxisLine(QComboBox* sketch) {
     auto* axis = panel_.AddChoice(QStringLiteral("axis"), Tr("Around:"), {});
     const auto list = [this, sketch, axis]() {
         axis->clear();
@@ -439,6 +439,7 @@ void FeatureForm::AxisLine(QComboBox* sketch) {
     }
     connect(sketch, &QComboBox::currentIndexChanged, axis, list);
     OnRead([axis](FeatureNode& f) { f.parameters[param::kAxisLine] = axis->currentData().toDouble(); });
+    return axis;
 }
 
 bool FeatureForm::IsOpenSketch(const QComboBox* sketch) const {
