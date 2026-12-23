@@ -9,11 +9,9 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
-#include <QHeaderView>
 #include <QLabel>
 #include <QMenu>
 #include <QTabWidget>
-#include <QTableWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -107,11 +105,7 @@ void DesktopWorkspace::BuildViewTab() {
                         viewport_->SetReverseZoom(on);
                     }
                 },
-                tr("Rolling the wheel away from you zooms out instead of in")},
-               {QStringLiteral("shortcutsButton"), tr("Shortcuts"), QStringLiteral("shortcuts"),
-                [this]() { OnShowShortcuts(); }, tr("Lists the keyboard shortcuts")},
-               {QStringLiteral("spaceMouseButton"), tr("SpaceMouse"), QStringLiteral("spacemouse"),
-                [this]() { OnShowSpaceMouseSettings(); }, tr("Settings of a 3Dconnexion device")}});
+                tr("Rolling the wheel away from you zooms out instead of in")}});
     auto* reverseButton = reverse->findChild<QToolButton*>(QStringLiteral("reverseZoomButton"));
     reverseButton->setCheckable(true);
     reverseButton->setChecked(Settings().value(QStringLiteral("reverseZoom"), false).toBool());
@@ -191,30 +185,6 @@ void DesktopWorkspace::OnShowAppearanceStudio() {
     activeAppearanceId_ = presetId;
     viewport_->ApplyAppearancePreset(presetId.toStdString());
     emit StatusMessage(tr("Applied PBR appearance: %1 (%2)").arg(combo->currentText(), activeMaterialName_));
-}
-
-void DesktopWorkspace::OnShowShortcuts() {
-    QDialog dlg(this);
-    dlg.setWindowTitle(tr("Keyboard Shortcuts — Command Registry"));
-    dlg.resize(520, 380);
-    auto* v = new QVBoxLayout(&dlg);
-    auto* tbl = new QTableWidget(&dlg);
-    const auto& cmds = shell::CommandRegistry::Instance().AllCommands();
-    tbl->setColumnCount(3);
-    tbl->setHorizontalHeaderLabels({tr("Command ID"), tr("Label"), tr("Shortcut")});
-    tbl->horizontalHeader()->setStretchLastSection(true);
-    tbl->setRowCount(static_cast<int>(cmds.size()));
-    for (int i = 0; i < static_cast<int>(cmds.size()); ++i) {
-        const auto& c = cmds[static_cast<std::size_t>(i)];
-        tbl->setItem(i, 0, new QTableWidgetItem(QString::fromStdString(c.id)));
-        tbl->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(c.label)));
-        tbl->setItem(i, 2, new QTableWidgetItem(QString::fromStdString(c.shortcut)));
-    }
-    v->addWidget(tbl);
-    auto* btns = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
-    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    v->addWidget(btns);
-    dlg.exec();
 }
 
 void DesktopWorkspace::OnAppearanceChanged(int index) {

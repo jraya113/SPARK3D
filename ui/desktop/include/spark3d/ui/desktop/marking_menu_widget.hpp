@@ -24,14 +24,6 @@ class MarkingMenuWidget : public QWidget {
 public:
     explicit MarkingMenuWidget(QWidget* parent = nullptr);
 
-    /// Opens the menu centered on `globalPos` with sectors computed from CommandRegistry.
-    /// `repeatLabel` names the last command for the list, which leaves it out when empty.
-    void ShowAt(
-        const QPoint& globalPos,
-        shell::SelectionContext selection,
-        shell::WorkbenchContext workbench,
-        const QString& repeatLabel = {});
-
     /// A command of the menu, for one that does not come from the registry. Without a command, its
     /// place stays empty.
     struct Entry {
@@ -39,6 +31,16 @@ public:
         QString label;
         QString icon;
     };
+    /// Opens the menu centered on `globalPos` with sectors computed from CommandRegistry.
+    /// `repeatLabel` names the last command for the list, which leaves it out when empty.
+    /// `own` takes the place of the commands around the pointer.
+    void ShowAt(
+        const QPoint& globalPos,
+        shell::SelectionContext selection,
+        shell::WorkbenchContext workbench,
+        const QString& repeatLabel = {},
+        const std::array<Entry, 8>* own = nullptr);
+
     /// Opens the menu with these commands around the pointer and in the list.
     void ShowEntries(const QPoint& globalPos, const std::array<Entry, 8>& around, const std::vector<Entry>& list);
 
@@ -65,6 +67,7 @@ private:
         QString command;
         QString label;
     };
+    void Surround(const std::array<Entry, 8>& around);
     void Open(const QPoint& globalPos);
     void UpdateActive(const QPoint& localPos);
     [[nodiscard]] QRectF SectorBox(int sector) const;

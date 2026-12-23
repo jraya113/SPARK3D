@@ -24,6 +24,8 @@
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QTimer>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -93,6 +95,23 @@ QString Describe(const PickField& field) {
     return ParameterDialog::tr("%1 of %2").arg(parts.join(ParameterDialog::tr(" and ")),
                                                QString::fromStdString(field.BodyId()));
 }
+
+/// Shortens its text to the room there is, so that a long request does not push fields out of the panel.
+class PickButton final : public QToolButton {
+public:
+    using QToolButton::QToolButton;
+    [[nodiscard]] QSize minimumSizeHint() const override { return {60, QToolButton::minimumSizeHint().height()}; }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        constexpr int kEdges = 20; // Of the style sheet
+        QStylePainter painter(this);
+        QStyleOptionToolButton option;
+        initStyleOption(&option);
+        option.text = option.fontMetrics.elidedText(option.text, Qt::ElideRight, width() - kEdges);
+        painter.drawComplexControl(QStyle::CC_ToolButton, option);
+    }
+};
 
 } // namespace
 
@@ -519,7 +538,7 @@ PickField* ParameterDialog::AddPickField(const QString& name, const QString& lab
     const Section before = std::exchange(section_, Section::Input);
     fields_.push_back(std::make_unique<PickField>(std::move(field)));
     auto* added = fields_.back().get();
-    added->button = new QToolButton(this);
+    added->button = new PickButton(this);
     added->button->setObjectName(name);
     added->button->setProperty("pickField", true);
     added->button->setCheckable(true);

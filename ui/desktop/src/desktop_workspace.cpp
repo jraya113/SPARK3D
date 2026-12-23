@@ -76,7 +76,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
 
     markingMenu_ = new MarkingMenuWidget(this);
     connect(markingMenu_, &MarkingMenuWidget::CommandTriggered,
-            this, &DesktopWorkspace::ExecuteRegistryCommand);
+            this, &DesktopWorkspace::RunCatalogCommand);
     connect(this, &DesktopWorkspace::StatusMessage, this, [this](const QString& message) {
         statusBar()->showMessage(message);
     });
@@ -95,6 +95,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     BuildRocketPanel();
     BuildHomePage();
     BuildShortcuts();
+    UseOptions();
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
     BuildRecovery();
     UseUnitOfNewDocuments();
@@ -124,6 +125,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildRocketTab();
     BuildInspectTab();
     BuildAnnotateTab();
+    BuildToolsTab();
     BuildManageTab();
     BuildViewTab();
     BuildSimulateTab();
@@ -240,7 +242,8 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
         viewportHost_->setFocusProxy(viewport_);
     }
     viewport_->SetMouseStyle(viewport::MouseStyle::Cad);
-    viewport_->SetReverseZoom(Settings().value(QStringLiteral("reverseZoom"), false).toBool());
+    options_.reset(); // The View tab changes some of them too.
+    UseOptions();
     viewport_->SetBackground(CurrentTheme().canvasTop, CurrentTheme().canvasBottom);
     if (inSketch_) {
         ShowSketchCanvas(true);
