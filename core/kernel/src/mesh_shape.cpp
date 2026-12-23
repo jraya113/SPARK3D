@@ -1,5 +1,6 @@
 #include "spark3d/kernel/mesh_shape.hpp"
 
+#include "mesh_round.hpp"
 #include "occt_helpers.hpp"
 
 #include <BRepCheck_Analyzer.hxx>
@@ -35,29 +36,6 @@
 namespace spark3d::kernel {
 
 namespace {
-
-using Index = std::uint32_t;
-constexpr Index kNone = std::numeric_limits<Index>::max();
-
-/// Triangles whose neighbours are known. Side `s` of a triangle goes from corner s to corner s + 1,
-/// and half-edge 3 * t + s is side s of triangle t.
-struct ClosedMesh {
-    std::vector<gp_Pnt> points;
-    std::vector<std::array<Index, 3>> corners;
-    std::vector<Index> twins; // The half-edge on the other side of each half-edge
-    std::vector<int> parts;   // The connected part that each triangle belongs to
-    int partCount = 0;
-    double tolerance = 0.0; // Distances below this are rounding errors of the file
-
-    [[nodiscard]] Index From(Index half) const { return corners[half / 3][half % 3]; }
-    [[nodiscard]] Index To(Index half) const { return corners[half / 3][(half + 1) % 3]; }
-    [[nodiscard]] static Index Next(Index half) { return half - half % 3 + (half + 1) % 3; }
-
-    [[nodiscard]] gp_Vec AreaVector(Index triangle) const {
-        const auto& [a, b, c] = corners[triangle];
-        return gp_Vec(points[a], points[b]).Crossed(gp_Vec(points[a], points[c])) * 0.5;
-    }
-};
 
 struct Cell {
     std::int64_t x = 0;
@@ -495,12 +473,6 @@ std::vector<int> FindCavities(ClosedMesh& mesh) {
     return owners;
 }
 
-struct FlatRegion {
-    gp_Pnt origin;
-    gp_Vec normal;
-    int part = 0;
-};
-
 /// Groups neighbouring triangles that lie in one plane. `regionOf` gets the group of each triangle.
 std::vector<FlatRegion> FindFlatRegions(const ClosedMesh& mesh, std::vector<Index>& regionOf) {
     const auto count = static_cast<Index>(mesh.corners.size());
@@ -886,48 +858,140 @@ bool IsMeshFace(const TopoDS_Shape& face) {
     return BRep_Tool::Surface(TopoDS::Face(face), place).IsNull();
 }
 
-/// Joins corners up to `tolerance` apart, and then allows for the same distance everywhere. Closes
-/// gaps only when `closed` is given.
-Result<Shape> SolidWithTolerance(const Triangles& in, double tolerance, std::size_t maxFaces, ClosedGaps* closed) {
-    using Out = Result<Shape>;
-    ClosedMesh mesh;
+/// The flat regions that no round one takes the place of, and the round ones. `origin` gets the number
+/// in `flats` that each flat one had.
+MixedRegions Mix(const std::vector<FlatRegion>& flats, const std::vector<Index>& flatOf, const std::vector<RoundRegion>& rounds,
+                 std::vector<Index>& origin) {
+    MixedRegions out;
+    std::vector<Index> places(flats.size(), kNone);
+    for (std::size_t i = 0; i < rounds.size(); ++i) {
+        for (const Index facet : rounds[i].facets) {
+            places[facet] = static_cast<Index>(i);
+        }
+    }
+    origin.clear();
+    const std::vector<Index> roundOf = places;
+    for (Index f = 0; f < flats.size(); ++f) {
+        if (roundOf[f] == kNone) {
+            places[f] = static_cast<Index>(out.flats.size());
+            out.flats.push_back(flats[f]);
+            origin.push_back(f);
+        }
+    }
+    out.rounds = rounds;
+    out.regionOf.reserve(flatOf.size());
+    for (const Index f : flatOf) {
+        out.regionOf.push_back(places[f] + (roundOf[f] == kNone ? 0 : static_cast<Index>(out.flats.size())));
+    }
+    return out;
+}
+
+/// The solid with exact round faces where the mesh has some. Null when there are none, or when none
+/// of them can be used.
+TopoDS_Shape RoundedSolid(const ClosedMesh& mesh, std::vector<FlatRegion> flats, std::vector<Index> flatOf,
+                          const std::vector<int>& owners, std::size_t maxFaces) {
+    auto rounds = FindRoundRegions(mesh, flats, flatOf);
+    constexpr int kRounds = 12;
+    for (int round = 0; round < kRounds && !rounds.empty(); ++round) {
+        std::vector<Index> origin;
+        const auto regions = Mix(flats, flatOf, rounds, origin);
+        const std::size_t flatCount = regions.flats.size();
+        if (flatCount + rounds.size() > maxFaces) {
+            return {};
+        }
+        auto built = BuildRoundSolid(mesh, regions, owners);
+        if (!built.shape.IsNull()) {
+            return built.shape;
+        }
+        // Round faces that do not work go back to their facets. So do those beside a flat face that
+        // does not work, and only then the flat face itself.
+        std::vector<char> drop(built.bad.begin() + static_cast<std::ptrdiff_t>(flatCount), built.bad.end());
+        const auto any = [](const std::vector<char>& list) { return std::any_of(list.begin(), list.end(), [](char c) { return c != 0; }); };
+        if (!any(built.bad)) {
+            return {};
+        }
+        if (!any(drop)) {
+            for (Index half = 0; half < mesh.twins.size(); ++half) {
+                const Index here = regions.regionOf[half / 3];
+                const Index there = regions.regionOf[mesh.twins[half] / 3];
+                if (here < flatCount && there >= flatCount && built.bad[here] != 0) {
+                    drop[there - flatCount] = 1;
+                }
+            }
+        }
+        if (any(drop)) {
+            std::size_t kept = 0;
+            for (std::size_t i = 0; i < rounds.size(); ++i) {
+                if (drop[i] == 0) {
+                    std::swap(rounds[kept++], rounds[i]);
+                }
+            }
+            rounds.resize(kept);
+            continue;
+        }
+        std::vector<char> bad(flats.size(), 0);
+        for (std::size_t i = 0; i < flatCount; ++i) {
+            bad[origin[i]] = built.bad[i];
+        }
+        if (!TakeApart(mesh, bad, flats, flatOf)) {
+            return {};
+        }
+    }
+    return {};
+}
+
+/// Joins corners up to `tolerance` apart, and makes the triangles of `mesh` neighbours. Closes gaps only
+/// when `closed` is given. Returns why the mesh cannot be a solid, or nothing.
+std::string JoinIntoClosedMesh(const Triangles& in, double tolerance, ClosedGaps* closed, ClosedMesh& mesh) {
     mesh.tolerance = tolerance;
     mesh.corners = JoinTriangles(in, mesh.tolerance, mesh.points);
     DropRepeatedTriangles(mesh.corners);
     if (mesh.corners.empty()) {
-        return Out::Failure("The mesh is too small to be a solid");
+        return "The mesh is too small to be a solid";
     }
     const auto crowdedReason = [](std::size_t edges) {
         return "At " + std::to_string(edges) + " edges more than two triangles meet, so inside and outside are unclear";
     };
     SideCounts sides = FindTwins(mesh);
     if (sides.open > 0 && !closed) {
-        return Out::Failure("The mesh has gaps (" + std::to_string(sides.open) +
-                            " open edges), so it does not enclose a volume");
+        return "The mesh has gaps (" + std::to_string(sides.open) + " open edges), so it does not enclose a volume";
     }
     if (sides.crowded > 0) {
-        return Out::Failure(crowdedReason(sides.crowded));
+        return crowdedReason(sides.crowded);
     }
     const char* const crossed = "The mesh crosses over itself, so inside and outside are unclear";
     if (!Orient(mesh)) {
-        return Out::Failure(crossed);
+        return crossed;
     }
     if (sides.open > 0) {
         if (auto reason = CloseGaps(mesh, *closed); !reason.empty()) {
-            return Out::Failure(std::move(reason));
+            return reason;
         }
         sides = FindTwins(mesh);
         if (sides.open + sides.crowded > 0) {
-            return Out::Failure(crowdedReason(sides.open + sides.crowded));
+            return crowdedReason(sides.open + sides.crowded);
         }
         if (!Orient(mesh)) {
-            return Out::Failure(crossed);
+            return crossed;
         }
+    }
+    return {};
+}
+
+/// The solid of a mesh whose sizes are only right up to `tolerance`
+Result<Shape> SolidWithTolerance(const Triangles& in, double tolerance, std::size_t maxFaces, ClosedGaps* closed) {
+    using Out = Result<Shape>;
+    ClosedMesh mesh;
+    if (auto reason = JoinIntoClosedMesh(in, tolerance, closed, mesh); !reason.empty()) {
+        return Out::Failure(std::move(reason));
     }
     const auto owners = FindCavities(mesh);
 
     std::vector<Index> regionOf;
     auto regions = FindFlatRegions(mesh, regionOf);
+    if (const TopoDS_Shape rounded = RoundedSolid(mesh, regions, regionOf, owners, maxFaces); !rounded.IsNull()) {
+        return Out::Success(WrapShape(rounded));
+    }
     // On a slightly bent surface, the outline of a flat region can come too close to itself. Such a
     // region goes back to its triangles, which can make its neighbours fail in turn.
     constexpr int kRounds = 4;
@@ -967,6 +1031,22 @@ bool HasGaps(const Triangles& in, double tolerance) {
 }
 
 } // namespace
+
+std::size_t EstimateFaces(const Triangles& in) {
+    ClosedMesh mesh;
+    ClosedGaps gaps;
+    if (!HasValidCorners(in) || !JoinIntoClosedMesh(in, RoundingOf(in.points), &gaps, mesh).empty()) {
+        return CountFlatGroups(in);
+    }
+    std::vector<Index> flatOf;
+    auto flats = FindFlatRegions(mesh, flatOf);
+    const auto rounds = FindRoundRegions(mesh, flats, flatOf); // Can split some of `flats`
+    std::size_t faces = flats.size() + rounds.size();
+    for (const auto& round : rounds) {
+        faces -= round.facets.size();
+    }
+    return faces;
+}
 
 Triangles JoinCorners(const Triangles& mesh) {
     Triangles out;

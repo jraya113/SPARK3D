@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,11 +21,16 @@ struct Cage {
     std::vector<kernel::Vec3> points;
     std::vector<std::vector<int>> faces; // Points of each face, counterclockwise from outside
     std::vector<CageEdge> creases;       // Edges where the surface has a sharp edge. Sorted
+    std::vector<int> frozen{};           // Points that no change may move. Sorted
+    /// Both sides of this plane stay alike: every change happens on the other side too.
+    std::optional<kernel::Plane3> symmetry{};
 
     friend bool operator==(const Cage& a, const Cage& b) {
-        return a.faces == b.faces && a.creases == b.creases &&
-               std::equal(a.points.begin(), a.points.end(), b.points.begin(), b.points.end(),
-                          [](const auto& p, const auto& q) { return p.x == q.x && p.y == q.y && p.z == q.z; });
+        const auto same = [](const kernel::Vec3& p, const kernel::Vec3& q) { return p.x == q.x && p.y == q.y && p.z == q.z; };
+        return a.faces == b.faces && a.creases == b.creases && a.frozen == b.frozen &&
+               a.symmetry.has_value() == b.symmetry.has_value() &&
+               (!a.symmetry || (same(a.symmetry->origin, b.symmetry->origin) && same(a.symmetry->normal, b.symmetry->normal))) &&
+               std::equal(a.points.begin(), a.points.end(), b.points.begin(), b.points.end(), same);
     }
 };
 

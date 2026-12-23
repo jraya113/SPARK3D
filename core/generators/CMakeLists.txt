@@ -4,7 +4,9 @@
 add_library(spark3d_generators STATIC
     src/bearings.cpp
     src/bolts.cpp
+    src/cams.cpp
     src/connectors.cpp
+    src/drives.cpp
     src/frames.cpp
     src/gears.cpp
     src/harness_layout.cpp
@@ -25,7 +27,9 @@ add_library(spark3d_generators STATIC
     src/routes.cpp
     src/rocket_shapes.cpp
     src/shafts.cpp
+    src/seals.cpp
     src/sloped_lines.cpp
+    src/splines.cpp
     src/springs.cpp
 )
 add_library(spark3d::generators ALIAS spark3d_generators)

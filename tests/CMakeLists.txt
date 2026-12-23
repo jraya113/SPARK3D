@@ -6,6 +6,8 @@ add_executable(spark3d_core_tests
     component_tests.cpp
     body_to_part_tests.cpp
     linked_parts_tests.cpp
+    assembly_reuse_tests.cpp
+    saved_feature_tests.cpp
     derive_tests.cpp
     fastener_stack_tests.cpp
     large_assembly_tests.cpp
@@ -15,6 +17,7 @@ add_executable(spark3d_core_tests
     sheet_file_tests.cpp
     feature_history_tests.cpp
     freeform_tests.cpp
+    freeform_tools_tests.cpp
     modeling_features_tests.cpp
     noted_threads_tests.cpp
     decal_tests.cpp
@@ -134,6 +137,8 @@ gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 add_executable(spark3d_generator_tests
     frame_tests.cpp
     generator_tests.cpp
+    calculator_tests.cpp
+    drive_tests.cpp
     library_tests.cpp
     mold_base_tests.cpp
     mold_parts_tests.cpp
@@ -149,6 +154,7 @@ target_link_libraries(spark3d_generator_tests
         spark3d::kernel
         spark3d::document
         spark3d::generators
+        spark3d::calculators
         GTest::gtest
         GTest::gtest_main
 )
@@ -432,6 +438,19 @@ if(TARGET spark3d::io)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_file_formats_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_mesh_round_tests
+        mesh_round_tests.cpp
+    )
+    target_link_libraries(spark3d_mesh_round_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::io
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_mesh_round_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_step_annotation_tests
         step_annotation_tests.cpp
@@ -746,6 +765,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_part_tools_tests.cpp
         desktop_derive_tests.cpp
         desktop_in_place_tests.cpp
+        desktop_saved_feature_tests.cpp
         desktop_presentation_tests.cpp
         desktop_drawing_files_tests.cpp
         desktop_documents_tests.cpp
@@ -753,6 +773,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_feature_tests.cpp
         desktop_part_command_tests.cpp
         desktop_frame_tests.cpp
+        desktop_calculator_tests.cpp
         desktop_generator_tests.cpp
         desktop_render_tests.cpp
         desktop_interface_tests.cpp

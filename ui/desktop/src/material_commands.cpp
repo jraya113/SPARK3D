@@ -171,7 +171,9 @@ void DesktopWorkspace::KeepMaterialInConfiguration() {
         return;
     }
     for (const auto& column : table.properties) {
-        row->properties[column] = column == document::kMaterialColumn ? activeMaterial_.name : activeAppearanceId_.toStdString();
+        if (document::IsLookColumn(column)) {
+            row->properties[column] = column == document::kMaterialColumn ? activeMaterial_.name : activeAppearanceId_.toStdString();
+        }
     }
     if (table == session_.Configurations()) {
         return;

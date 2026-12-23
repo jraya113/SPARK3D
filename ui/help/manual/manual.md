@@ -1124,6 +1124,10 @@ Changes the shape of a form. Double-clicking the form in the model browser does 
    - **Sharpen edges** and **Smooth edges** set where the surface has an edge.
    - **Delete faces** opens the form. It is a sheet without volume then.
    - **Refine all** makes four faces from each one. This gives finer control everywhere, without a change of the shape.
+   - **Bridge** connects two openings, or two groups of faces, with new faces. Both sides need the same number of edges.
+   - **Fill hole** closes the opening at each selected edge.
+   - **Weld edges** joins two openings edge to edge. They meet halfway.
+   - **Merge to a point** shrinks each selected edge or face to one point.
 3. **Same on the other side** makes the change on both sides of the middle, so that the form stays symmetric.
 4. Click **OK**, or **+** to make the next change right away.
 
@@ -1809,7 +1813,8 @@ Keeps several versions of a part in one document, such as its sizes. Each row of
 
 - When you change a parameter or suppress a feature that has a column, the change goes into the row that the model shows. Everything without a column is the same in all versions.
 - **Material** and **Appearance** can be columns too, so that one version is made of brass and another one of steel. When you choose another material for the document, it goes into the row that the model shows.
-- In an assembly you choose which version to [place](#placeButton).
+- Under **Properties** you give each version its own texts, such as a part number.
+- In an assembly you choose which version to [place](#placeButton). An assembly can have a table too: **Versions of Parts** says which version of each part it takes.
 - **Check All** builds every version and shows its size and volume, or why it does not work. **Export All** writes each one to its own STEP, STL, 3MF or SPARK3D file.
 - **Save as Spreadsheet** writes the table to an Excel or CSV file, and **Read Spreadsheet** replaces the table by the one in a file.
 
@@ -1829,6 +1834,26 @@ Turns the bodies of this part into parts with files of their own. They keep foll
 3. With **Make an assembly**, all parts are placed in a new assembly as they are here.
 
 Go on with each part on its own, for example with holes and fillets. When you change this part and save it, the new parts and the assembly follow.
+
+#### Insert Feature {#insertFeatureButton model.insert_feature icon=insert-feature}
+
+Puts a boss, pocket or other feature from a file onto this part, with the sizes that you type.
+
+1. Click **Insert Feature** and choose a file that **Save Feature** made.
+2. Click the flat face, right where the feature goes. You can also choose a plane.
+3. Change the offsets, the angle and the sizes. The model shows the result. Click **OK**.
+
+The features and their sketches are now part of this model, in a folder of the browser, and can be changed like any others.
+
+#### Save Feature {#saveFeatureButton model.save_feature icon=save-feature}
+
+Keeps features of this part in a file, so that you can use them again in other parts.
+
+1. Select the features in the browser, then click **Save Feature**. The sketches they need come along by themselves.
+2. Tick the sizes that should be asked each time. Double-click one to give it a clear name.
+3. Give the feature a name and choose where to save it.
+
+The first of the features must begin with a sketch. Its middle is what goes to the clicked point later. To change a saved feature, open its file.
 
 #### Forms {#formsButton icon=forms}
 
@@ -2664,6 +2689,42 @@ Adds a place for joints where a part has no fitting face or edge, such as the mi
 
 The blue axis is the one that a joint turns about. [Constrain](#constrainButton), [Joint](#jointButton) and [As-built Joint](#asBuiltJointButton) now have a list with the joint origins above the field for the face. An origin that you add in the file of a part comes along wherever the part is placed.
 
+#### iMate {#imateButton asm.imate icon=imate}
+
+Gives a face or an edge of a part a name. In an assembly, parts connect by themselves where these names fit.
+
+1. In the part, open the **Manage** tab, click **iMate** and the face or edge that belongs against another part.
+2. Type a name, such as "Seat", and choose the type. It is the same choice as for [Constrain](#constrainButton) and [Joint](#jointButton).
+3. Do the same in the other part, with the same name and type. Save both.
+
+When you place the second part, it moves to its place at once. Distances and angles of both iMates add up. To change or delete an iMate, choose it in the list at the top.
+
+#### Connect iMates {#connectIMatesButton asm.connect_imates icon=imate-connect}
+
+Holds the placed parts together wherever two free iMates have the same name and type.
+
+Use it for parts that were placed before they had iMates. An iMate that already holds something is left alone, and two copies of the same part do not connect to each other.
+
+#### Cut Parts {#cutPartsButton asm.cut_parts icon=cut-parts}
+
+Drills or mills through several parts at once, such as a hole through a frame after welding.
+
+1. Draw a sketch in the assembly, on a face of one of the parts, and click **Cut Parts**.
+2. Click the parts to cut. Others stay whole, even when they are in the way.
+3. Choose the direction and the depth, then **OK**.
+
+The cut belongs to the assembly. The files of the parts and other places where they are used do not change.
+
+#### Adapt Size {#adaptSizeButton asm.adapt_size icon=adapt-size}
+
+Lets a size of a part follow the parts around it, such as a bar that always fits between two walls.
+
+1. In the part, give the size a name under [Parameters](#parametersButton) and save it.
+2. In the assembly, click **Adapt Size** and choose the part and its parameter.
+3. Click two faces of other parts to use their distance, or a round face to use its diameter. **Add to it** leaves a play.
+
+The file of the part changes, so all places where it is used follow. After you move the other parts, [Update Parts](#updateComponentsButton) makes it fit again. A part with a [Table of Sizes](#configurationsButton) cannot adapt.
+
 #### Contact Set {#contactSetButton asm.contact_set icon=contact-set}
 
 Lets parts stop when they touch, while you drag them with the mouse.
@@ -2754,7 +2815,7 @@ Double-click a cell to change it. Item, Part Number, BOM Structure, Description,
 - **Reference** leaves the part out of the list and out of the total mass. Use it for a part that is only there to look at. **Model data** still shows it.
 - **Purchased** and **Inseparable** count an assembly as one part in **Parts only**.
 
-Click a heading to sort by it, and **Renumber** to give the rows the numbers 1, 2, 3 in that order. **Add Column** adds a column of your own, such as Supplier or Cost.
+Click a heading to sort by it, and **Renumber** to give the rows the numbers 1, 2, 3 in that order. **Add Column** adds a column, such as Vendor or Cost. When it has the name of a [property](#properties), it shows what each part says there. What you type into a cell counts for this list only.
 
 Placed parts from the same file share a line, and an opposite hand has its own. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
 
@@ -2866,6 +2927,16 @@ Turn on **Shorten the member by the thickness** to keep the total length the sam
 Puts one or more stiffening plates into the corner between two flat faces.
 
 The plates stand in the middle of the length that both faces share. **Cut off the inner corner** leaves room for a weld.
+
+#### Calculators {#calculatorsButton icon=calculator}
+
+Checks gears, bearings, shafts, belts, chains, beams, columns, plates, bolts, welds, keys, fits and more by hand formulas.
+
+Choose what to calculate at the left and set the values in the middle. The results follow at once, with **OK** or **Not OK** where there is a limit. The strength comes from the material of the part, or from one that you choose. A round face that you click in the model gives its diameter. Every value also takes a formula with the parameters of the part.
+
+**Save the selected result as the parameter** makes a result drive the model. **Copy Report** puts the values, results and formulas on the clipboard.
+
+These are the formulas of textbooks for a first design. They don't replace the proof that a standard or an authority asks for.
 
 #### Cut List {#cutListButton icon=cut-list}
 
@@ -3006,6 +3077,30 @@ Set the number of **Sections**, then choose one under **Show section** to type i
 Adds a standard ball, roller or thrust bearing with a bore from 10 to 100 mm.
 
 The outside follows the standard. The inside is only a likeness, because every maker designs it differently. Take load ratings from the maker's catalog.
+
+#### Belt or Chain {#beltButton design.belt icon=belt-drive}
+
+Makes a V-belt, a toothed belt or a roller chain with the two wheels that it runs on.
+
+Choose the type and size, the diameters or teeth, and the distance between the axes. **Fit a standard length** changes that distance a little, so that a belt you can buy, or a chain with an even number of links, fits. The note shows the distance, the length and how far the small wheel is wrapped. Turn off **Show every link or tooth** when a long chain makes the model slow.
+
+#### Cam {#camButton design.cam icon=cam}
+
+Makes a disc, a sliding plate or a drum with a groove from the motion of its follower.
+
+Set the lift, and over how many degrees the follower rises, stays up and falls. The rest of the turn it stays down. The note shows the largest pressure angle. More than 30° can jam a sliding follower.
+
+#### Spline {#splineButton design.spline icon=spline-shaft}
+
+Cuts the teeth of a splined shaft into a round face, or those of its hub into a hole.
+
+SPARK3D offers the size of ISO 14 that fits the face best. Involute splines take a module and a number of teeth. **Play between the sides** makes the gaps of the hub wider.
+
+#### O-Ring {#oRingButton design.o_ring icon=o-ring}
+
+Cuts the groove for an O-ring into a shaft, a bore or a flat face, and adds the ring.
+
+The size of the groove follows from the thickness of the ring and from whether it slides. Check pressure, temperature and speed in the catalog of the maker.
 
 #### Spring {#springButton design.spring icon=spring}
 

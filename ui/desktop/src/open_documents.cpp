@@ -29,6 +29,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 // Several documents can be open, each with a tab at the bottom of the window. The workspace and the

@@ -137,6 +137,10 @@ public:
     void AttachViewport(viewport::ViewportWidget* viewport);
     /// Gives the mouse and the background of the shared viewport back to its next owner.
     void ReleaseViewport();
+    /// Reads a part, or takes the one that was read before when its file is still the same.
+    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadedPart(const std::string& file, const std::string& version) {
+        return components_.Load(file, version);
+    }
     /// Shows a form of the document in a window that stays open.
     void OpenForm(const std::string& name);
     /// Those that the user wants to see with the document.
@@ -621,6 +625,21 @@ private:
     void OnMakePart();
     void OnSimplify();
     void OnMakeComponents();
+    void OnIMate();
+    void OnConnectIMates();
+    /// Connects the parts whose iMates fit, or only this one. Silent when there is nothing to do for this one.
+    void ConnectIMates(const std::string& bodyId);
+    void OnAdaptSize();
+    struct Adapted {
+        QStringList files; // Those that were changed
+        QString problem;   // Empty when all parts fit
+    };
+    /// Changes the files of the parts whose size follows the assembly.
+    Adapted AdaptParts();
+    /// A face or an edge as the 3D view selects it. Of no kind when it is gone.
+    [[nodiscard]] viewport::SelectionInfo ItemOnBody(const std::string& itemId) const;
+    void OnSaveFeature();
+    void OnInsertFeature();
     void BuildReturnButton();
     /// False after a message when the assembly has no folder yet.
     bool HasPlaceForParts();
@@ -677,6 +696,8 @@ private:
     void OnFastenerStacks();
     void OnShowBom();
     void OnShowCutList();
+    /// Strength and life of machine parts, in a window beside the model.
+    void OnShowCalculators();
     [[nodiscard]] std::vector<document::BomLine> PartLines() const;
     [[nodiscard]] static QString PartNumberOf(const document::BomLine& line);
     [[nodiscard]] static QString PartNameOf(const document::BomLine& line);

@@ -31,6 +31,7 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
 
     desktop_ = new desktop::DesktopWorkspace(session_, this);
     tablet_ = new tablet::TabletWorkspace(session_, this);
+    session_.SetPartLoader([this](const std::string& file, const std::string& version) { return desktop_->LoadedPart(file, version); });
 
     stack_ = new QStackedWidget(this);
     stack_->addWidget(desktop_);
