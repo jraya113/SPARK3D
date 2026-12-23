@@ -142,11 +142,11 @@ Raster Shade(const std::vector<ShadedShape>& shapes, const View& view, const Vie
     }
 
     Raster& whole = canvas.out;
-    if (geometry.clipRadius > 0.0) {
+    if (!geometry.clips.empty()) {
         for (int row = 0; row < whole.height; ++row) {
             for (int column = 0; column < whole.width; ++column) {
                 const Vec2 at{geometry.low.u + (column + 0.5) / alongU, geometry.high.v - (row + 0.5) / alongV};
-                if (Distance(at, geometry.clipCenter) > geometry.clipRadius) {
+                if (std::any_of(geometry.clips.begin(), geometry.clips.end(), [&](const Region& clip) { return !clip.Contains(at); })) {
                     whole.pixels[4U * (static_cast<std::size_t>(row) * static_cast<std::size_t>(whole.width) + static_cast<std::size_t>(column)) + 3U] = 0;
                 }
             }

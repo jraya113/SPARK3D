@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -26,7 +27,8 @@ enum class LineClass { Visible,
                        Tangent, // Where faces meet smoothly
                        Hidden,
                        Bend,    // Of a flat pattern
-                       Trail }; // From where a part belongs to where it is drawn
+                       Trail,   // From where a part belongs to where it is drawn
+                       BreakOut }; // Around a place where the view shows the inside
 
 struct DrawnCurve {
     Curve curve;
@@ -81,6 +83,28 @@ struct Hole {
     double boreDiameter = 0.0; // Of a counterbore, or 0
     double boreDepth = 0.0;
     double sinkDiameter = 0.0; // Of a countersink, or 0
+    std::string thread{};      // Its name, or empty
+    double threadDepth = 0.0;  // 0 when it goes all the way
+    int count = 1;             // How many of the same the part has on this side
+};
+
+/// A thread on a round face of a part. The part itself stays smooth.
+struct ModelThread {
+    int face = 0;         // Its index in the shape of the part, from 0
+    double pitch = 1.0;   // mm
+    double length = 0.0;  // Shorter than the face, or 0 when it covers all of it
+    bool unified = false; // ANSI Unified instead of ISO metric
+    bool leftHanded = false;
+};
+
+/// The same as a view shows it.
+struct ViewThread {
+    std::string body;
+    Vec2 at{};
+    std::optional<Vec2> along{}; // Nothing when it points at the viewer
+    double diameter = 0.0;
+    double length = 0.0;
+    std::string name;
 };
 
 /// A bend of a sheet metal part, for its flat pattern.
@@ -117,11 +141,12 @@ struct ViewGeometry {
     std::vector<CenterLine> centerLines;
     std::vector<CutFace> cuts;
     std::vector<Hole> holes;
+    std::vector<ViewThread> threads;
     std::vector<FlatBend> bends; // Of a flat pattern
     Vec2 low{};
     Vec2 high{};
-    double clipRadius = 0.0; // Of a detail view, around clipCenter
-    Vec2 clipCenter{};
+    std::vector<Region> clips;          // Only what lies in all of these is shown
+    std::vector<double> breakOutDepths; // How deep each break-out of the view goes, from the front of the model
     std::string error; // Why there is nothing to see
     /// It is still being worked out. Until then low and high are about right, and the rest is empty.
     bool pending = false;
@@ -138,6 +163,7 @@ struct ModelBody {
     kernel::Shape shape;
     std::vector<std::string> edgeIds; // By the index of the edge in the shape
     std::array<double, 3> color{0.72, 0.76, 0.81}; // Red, green and blue from 0 to 1, for shaded views
+    std::vector<ModelThread> threads{};
 };
 
 /// The parts of an assembly drawn apart, or some of them left out.

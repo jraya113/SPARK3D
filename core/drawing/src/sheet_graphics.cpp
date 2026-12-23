@@ -2,6 +2,7 @@
 
 #include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
+#include "spark3d/drawing/feature_notes.hpp"
 #include "glyphs.hpp"
 #include "painter.hpp"
 #include "vec.hpp"
@@ -90,7 +91,7 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
         }
     }
     // The strongest lines come last, so that they cover the others.
-    for (const auto line : {LineClass::Trail, LineClass::Hidden, LineClass::Bend, LineClass::Tangent, LineClass::Visible}) {
+    for (const auto line : {LineClass::Trail, LineClass::BreakOut, LineClass::Hidden, LineClass::Bend, LineClass::Tangent, LineClass::Visible}) {
         if ((line == LineClass::Hidden && !view.hiddenLines) || (line == LineClass::Tangent && !view.tangentEdges)) {
             continue;
         }
@@ -99,7 +100,7 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
                 const Pen pen = line == LineClass::Hidden    ? Pen::Hidden
                                 : line == LineClass::Bend    ? Pen::Center
                                 : line == LineClass::Tangent ? Pen::Tangent
-                                : line == LineClass::Trail   ? Pen::Thin
+                                : line == LineClass::Trail || line == LineClass::BreakOut ? Pen::Thin
                                                              : Pen::Outline;
                 for (const auto& piece : WithoutBreaks(view, drawn.curve)) {
                     paint.Draw(pen, OnSheet(view, piece));
@@ -131,6 +132,15 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
     DrawBreakLines(paint, view, geometry);
     if (view.kind == ViewKind::Detail) {
         paint.Draw(Pen::Thin, Arc(ToSheet(view, view.detailCenter), view.detailRadius * view.scale, 0.0, 2.0 * kPi));
+    }
+
+    if (view.crop && view.kind != ViewKind::Detail) {
+        const Vec2 low = ToSheet(view, view.crop->Low());
+        const Vec2 high = ToSheet(view, view.crop->High());
+        const std::array corners{low, Vec2{high.u, low.v}, high, Vec2{low.u, high.v}};
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+            paint.Line(Pen::Thin, corners[i], corners[(i + 1) % corners.size()]);
+        }
     }
 
     const bool otherScale = std::abs(view.scale - MainScale(sheet)) > 1.0e-9;
@@ -633,9 +643,33 @@ void DrawDimension(const View& view, const ViewGeometry& geometry, const Dimensi
     DrawSize(paint, dimension, *value, places, text);
 }
 
-void DrawNote(const Sheet& sheet, const Note& note, DimensionStandard standard, SheetGraphics& out) {
+/// Whether a crop left out all edges that something is tied to. What was cropped away needs no sizes.
+bool IsCroppedAway(const View& view, const ViewGeometry& geometry, const std::vector<Anchor>& anchors) {
+    return view.crop && !geometry.pending && std::all_of(anchors.begin(), anchors.end(), [&](const Anchor& anchor) {
+               const SourceEdge* edge = geometry.Find(anchor.body, anchor.edge);
+               return edge && std::none_of(edge->points.begin(), edge->points.end(), [&](const Vec2& p) { return view.crop->Contains(p, 1.0e-3); });
+           });
+}
+
+void DrawNote(const Sheet& sheet, const Note& note, const Model& model, const DocumentInfo& info, SheetGraphics& out) {
     Painter paint(out, note.id);
     const View* view = FindView(sheet, note.view);
+    const auto standard = info.standard;
+    if (view && note.kind != NoteKind::Text) {
+        const auto geometry = model.Geometry(sheet, *view);
+        if (geometry->pending || IsCroppedAway(*view, *geometry, note.anchors)) {
+            return;
+        }
+        const auto text = TextOf(note, *geometry, info.unit, standard);
+        const auto tip = TipOf(note, *geometry, FromSheet(*view, note.at));
+        if (!text) {
+            out.lost.push_back(note.id);
+        }
+        const std::string shown = text.value_or("?");
+        const auto& last = note.anchors.front().last;
+        DrawText(paint, standard == DimensionStandard::Asme ? WithSigns(shown) : shown, note.height, note.at, ToSheet(*view, tip.value_or(last)));
+        return;
+    }
     DrawText(paint, standard == DimensionStandard::Asme ? WithSigns(note.text) : note.text, note.height, note.at, note.tip && view ? std::optional(ToSheet(*view, *note.tip)) : std::nullopt);
 }
 
@@ -811,13 +845,22 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
         }
     }
     for (const auto& view : sheet.views) {
+        for (const auto& slice : view.slices) {
+            if (const View* source = FindView(sheet, slice.source)) {
+                const Vec2 from = ToSheet(*source, slice.from);
+                const Vec2 to = ToSheet(*source, slice.to);
+                Painter(out, source->id).Line(Pen::Center, from, to);
+            }
+        }
+    }
+    for (const auto& view : sheet.views) {
         if (view.annotations && ArrangementOf(sheet, view) == 0) { // They stand where the parts belong.
             DrawAnnotations(model, view, info.standard, out);
         }
     }
     for (const auto& dimension : sheet.dimensions) {
         const View* view = FindView(sheet, dimension.view);
-        if (const auto geometry = view ? model.Geometry(sheet, *view) : nullptr; geometry && !geometry->pending) {
+        if (const auto geometry = view ? model.Geometry(sheet, *view) : nullptr; geometry && !geometry->pending && !IsCroppedAway(*view, *geometry, dimension.anchors)) {
             auto shown = dimension;
             shown.unit = info.unit;
             shown.standard = info.standard;
@@ -834,7 +877,7 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
         DrawSketch(FindView(sheet, sketch.view), sketch, out);
     }
     for (const auto& note : sheet.notes) {
-        DrawNote(sheet, note, info.standard, out);
+        DrawNote(sheet, note, model, info, out);
     }
     for (const auto& symbol : sheet.symbols) {
         if (const View* view = FindView(sheet, symbol.view)) {

@@ -3071,6 +3071,32 @@ Click the view, then where the part to leave out starts and where it ends. Dimen
 
 To show everything again, double-click the view and clear **Leave out what is between the break lines**.
 
+#### Break Out {#breakOutButton icon=break-out-view}
+
+Takes a piece off the front of the part, so that the view shows the inside there. The cut faces get hatching.
+
+1. Click the view.
+2. Click points around the piece. Click the first point again, or press Enter, to close the outline.
+3. Choose how deep the cut goes. **To the middle** cuts to the middle of the hole inside the outline, or of the part if there is none. **Distance** is measured from the front of the part.
+
+To change it later, right-click the view and choose **Edit Break-Out**. To remove it, double-click the view and clear **Show the inside at the break-outs**.
+
+#### Slice {#sliceViewButton icon=slice-view}
+
+Shows only the cut faces of the part, without anything behind them. This suits wings, blades and other shapes that change along their length.
+
+1. Click the view that should show the slices, such as a side view.
+2. In another view, click where a cutting line starts and where it ends. Draw as many lines as you need.
+3. Press Enter when all lines are drawn.
+
+Slices take no dimensions. To see the whole part again, double-click the view and clear **Show only the slices**.
+
+#### Crop {#cropViewButton icon=crop-view}
+
+Leaves out everything outside a frame.
+
+Click the view, then two opposite corners of the frame. Dimensions and notes on edges that are left out are hidden, and come back with their edges. To see everything again, double-click the view and clear **Show only what is inside the frame**.
+
 #### Flat Pattern View {#flatViewButton icon=flat-pattern-view}
 
 Shows a sheet metal part unfolded, with its bend lines and a table of its bends.
@@ -3156,6 +3182,20 @@ In an ASME drawing, these become signs: `(CB)` counterbore, `(SF)` spotface, `(C
 Writes a note with an arrow. Click what the arrow points at, then where the text goes.
 
 Drag the tip of the arrow or the text to move it. Both move along with the view.
+
+#### Hole and Thread {#holeNoteButton icon=hole-note}
+
+Writes the size of a hole, its depth, its counterbore or countersink, its thread and how many equal holes the view has.
+
+Click the circle of the hole, then where the text goes. The note follows the model. To add words, double-click the note and write around `<NOTE>`, which stands for the measured size.
+
+Threads made with the Thread command are named. Threads that are cut into the solid are not.
+
+#### Chamfer Note {#chamferNoteButton icon=chamfer-note}
+
+Writes the length and the angle of a chamfer, such as `4 X 45°`.
+
+Click the slanted edge, then the edge it makes the angle with, and then where the text goes.
 
 #### Surface Texture {#surfaceTextureButton icon=surface-texture}
 

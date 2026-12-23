@@ -8,6 +8,7 @@
 #include <locale>
 #include <set>
 #include <sstream>
+#include <tuple>
 #include <utility>
 
 namespace spark3d::drawing {
@@ -215,6 +216,124 @@ bool AddBreak(View& view, const Vec2& from, const Vec2& to) {
     return true;
 }
 
+bool Region::Contains(const Vec2& at, double slack) const {
+    if (round) {
+        return Distance(at, from) <= Distance(to, from) + slack;
+    }
+    const Vec2 low = Low();
+    const Vec2 high = High();
+    return at.u >= low.u - slack && at.v >= low.v - slack && at.u <= high.u + slack && at.v <= high.v + slack;
+}
+
+Vec2 Region::Low() const {
+    const double radius = Distance(to, from);
+    return round ? Sub(from, {radius, radius}) : Vec2{std::min(from.u, to.u), std::min(from.v, to.v)};
+}
+
+Vec2 Region::High() const {
+    const double radius = Distance(to, from);
+    return round ? Add(from, {radius, radius}) : Vec2{std::max(from.u, to.u), std::max(from.v, to.v)};
+}
+
+std::pair<double, double> Region::Inside(const Vec2& start, const Vec2& end) const {
+    constexpr std::pair kNothing{1.0, 0.0};
+    const Vec2 way = Sub(end, start);
+    if (round) {
+        const Vec2 out = Sub(start, from);
+        const double radius = Distance(to, from);
+        const double a = Dot(way, way);
+        const double b = Dot(out, way);
+        const double root = b * b - a * (Dot(out, out) - radius * radius);
+        if (a <= 0.0 || root <= 0.0) {
+            return kNothing;
+        }
+        return {std::max(0.0, (-b - std::sqrt(root)) / a), std::min(1.0, (-b + std::sqrt(root)) / a)};
+    }
+    const Vec2 low = Low();
+    const Vec2 high = High();
+    std::pair out{0.0, 1.0};
+    for (const auto& [at, by, least, most] : {std::tuple{start.u, way.u, low.u, high.u}, std::tuple{start.v, way.v, low.v, high.v}}) {
+        if (std::abs(by) < 1.0e-12) {
+            if (at < least || at > most) {
+                return kNothing;
+            }
+            continue;
+        }
+        const double one = (least - at) / by;
+        const double other = (most - at) / by;
+        out = {std::max(out.first, std::min(one, other)), std::min(out.second, std::max(one, other))};
+    }
+    return out;
+}
+
+std::vector<Vec2> OutlineOf(const BreakOut& breakOut) {
+    const auto& points = breakOut.outline;
+    const std::size_t count = points.size();
+    if (!breakOut.smooth || count < 3) {
+        return points;
+    }
+    constexpr int kSteps = 6;
+    std::vector<Vec2> out;
+    for (std::size_t i = 0; i < count; ++i) {
+        const Vec2& before = points[(i + count - 1) % count];
+        const Vec2& start = points[i];
+        const Vec2& end = points[(i + 1) % count];
+        const Vec2& after = points[(i + 2) % count];
+        // The curve leaves each point in the direction from the one before it to the one after it.
+        const Vec2 leave = Mul(Sub(end, before), 0.5);
+        const Vec2 arrive = Mul(Sub(after, start), 0.5);
+        for (int step = 0; step < kSteps; ++step) {
+            const double t = static_cast<double>(step) / kSteps;
+            const double t2 = t * t;
+            const double t3 = t2 * t;
+            out.push_back(Add(Add(Mul(start, 2.0 * t3 - 3.0 * t2 + 1.0), Mul(leave, t3 - 2.0 * t2 + t)),
+                              Add(Mul(end, 3.0 * t2 - 2.0 * t3), Mul(arrive, t3 - t2))));
+        }
+    }
+    return out;
+}
+
+bool IsInside(const std::vector<Vec2>& outline, const Vec2& at) {
+    bool inside = false;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const Vec2& a = outline[i];
+        const Vec2& b = outline[(i + 1) % outline.size()];
+        if ((a.v > at.v) != (b.v > at.v) && at.u < a.u + (at.v - a.v) * (b.u - a.u) / (b.v - a.v)) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+bool IsUsable(const BreakOut& breakOut) {
+    const auto outline = OutlineOf(breakOut);
+    const std::size_t count = outline.size();
+    if (count < 3) {
+        return false;
+    }
+    double area = 0.0;
+    const auto side = [](const Vec2& a, const Vec2& b, const Vec2& c) { return Cross(Sub(b, a), Sub(c, a)); };
+    for (std::size_t i = 0; i < count; ++i) {
+        const Vec2& a = outline[i];
+        const Vec2& b = outline[(i + 1) % count];
+        if (Distance(a, b) < 1.0e-6) {
+            return false;
+        }
+        area += 0.5 * Cross(a, b);
+        for (std::size_t j = i + 2; j < count; ++j) {
+            if (i == 0 && j + 1 == count) {
+                continue; // Neighbors
+            }
+            const Vec2& c = outline[j];
+            const Vec2& d = outline[(j + 1) % count];
+            if (side(a, b, c) * side(a, b, d) <= 0.0 && side(c, d, a) * side(c, d, b) <= 0.0) {
+                return false;
+            }
+        }
+    }
+    return std::abs(area) > 1.0e-3;
+}
+
 const View* FindView(const Sheet& sheet, int id) { return FindById(sheet.views, id); }
 View* FindView(Sheet& sheet, int id) { return FindById(sheet.views, id); }
 const Dimension* FindDimension(const Sheet& sheet, int id) { return FindById(sheet.dimensions, id); }
@@ -374,6 +493,9 @@ void Remove(Sheet& sheet, int id) {
         }
     }
     std::erase_if(sheet.views, [&](const View& view) { return gone.contains(view.id); });
+    for (auto& view : sheet.views) {
+        std::erase_if(view.slices, [&](const Slice& slice) { return gone.contains(slice.source); });
+    }
     std::erase_if(sheet.dimensions, [&](const Dimension& d) { return gone.contains(d.id) || gone.contains(d.view); });
     std::erase_if(sheet.notes, [&](const Note& n) {
         return gone.contains(n.id) || (n.view != 0 && gone.contains(n.view));

@@ -967,6 +967,8 @@ private:
     void EditCustomTable(int id);
     void OnPrintDrawings();
     void EditDrawingView(int id);
+    /// Asks how deep a break-out of a view goes. An index past the last one adds it.
+    void EditBreakOut(int viewId, std::size_t index, drawing::BreakOut breakOut);
     void EditDrawingDimension(int id);
     /// Asks for the text of a note. One without an ID is new.
     void EditDrawingNote(drawing::Note note);

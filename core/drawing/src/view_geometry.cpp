@@ -150,15 +150,12 @@ std::vector<std::pair<Vec2, Vec2>> Hatch(const ViewGeometry& geometry, const Cut
         for (std::size_t i = 0; i + 1 < crossings.size(); i += 2) {
             double from = crossings[i];
             double to = crossings[i + 1];
-            if (geometry.clipRadius > 0.0) {
-                const double offset = row - Dot(geometry.clipCenter, across);
-                const double half = geometry.clipRadius * geometry.clipRadius - offset * offset;
-                if (half <= 0.0) {
-                    continue;
-                }
-                const double middle = Dot(geometry.clipCenter, along);
-                from = std::max(from, middle - std::sqrt(half));
-                to = std::min(to, middle + std::sqrt(half));
+            for (const auto& clip : geometry.clips) {
+                const auto at = [&](double place) { return Add(Mul(across, row), Mul(along, place)); };
+                const auto [start, end] = clip.Inside(at(from), at(to));
+                const double length = to - from;
+                to = start < end ? from + end * length : from;
+                from += start < end ? start * length : 0.0;
             }
             if (to > from) {
                 lines.emplace_back(Add(Mul(across, row), Mul(along, from)), Add(Mul(across, row), Mul(along, to)));
