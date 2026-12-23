@@ -248,6 +248,23 @@ void ViewportWidget::SetPainting(const std::optional<Painting>& painting) {
     RefreshView();
 }
 
+void ViewportWidget::SetStandIn(const std::optional<StandIn>& standIn) {
+    impl_->scene->SetStandIn(standIn);
+    RefreshView();
+    emit StandInShown(standIn);
+}
+
+void ViewportWidget::MoveStandIn(
+    const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals) {
+    impl_->scene->MoveStandIn(points, normals);
+    RefreshView();
+    emit StandInMoved(points, normals);
+}
+
+bool ViewportWidget::HasStandIn() const noexcept {
+    return impl_->scene->HasStandIn();
+}
+
 bool ViewportWidget::HasPainting() const noexcept {
     return impl_->scene->HasPainting();
 }

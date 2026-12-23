@@ -50,6 +50,23 @@ struct Painting {
     bool uprightStripes = false;
 };
 
+/// Something that is drawn instead of the bodies and can move, such as a sheet that unfolds. It looks
+/// like the body that it stands for. Everything below counts in `points`.
+struct StandIn {
+    std::string bodyId;
+    std::vector<std::array<float, 3>> points;
+    std::vector<std::array<float, 3>> normals; // By point
+    std::vector<std::array<std::uint32_t, 3>> triangles;
+    std::vector<std::vector<std::uint32_t>> edges;
+    struct Mark {
+        std::uint32_t from = 0;
+        std::uint32_t to = 0;
+        std::array<std::uint8_t, 3> color{};
+        bool strong = false;
+    };
+    std::vector<Mark> marks; // Lines in a color of their own
+};
+
 struct SelectionInfo {
     SelectionKind kind = SelectionKind::None;
     std::string bodyId;

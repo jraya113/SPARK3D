@@ -74,6 +74,10 @@ public:
 
     /// See ModelScene::SetPainting.
     void SetPainting(const std::optional<Painting>& painting);
+    /// See ModelScene::SetStandIn.
+    void SetStandIn(const std::optional<StandIn>& standIn);
+    void MoveStandIn(const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals);
+    [[nodiscard]] bool HasStandIn() const noexcept;
     [[nodiscard]] bool HasPainting() const noexcept;
 
     /// Programmatically picks a B-Rep sub-shape at widget pixel coordinates (x, y).
@@ -189,6 +193,8 @@ signals:
     void PreviewShown(const spark3d::document::FeaturePreview& preview);
     void PreviewCleared();
     void BodiesShifted(const std::vector<spark3d::viewport::BodyShift>& shifts);
+    void StandInShown(const std::optional<spark3d::viewport::StandIn>& standIn);
+    void StandInMoved(const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals);
     void ExplodedViewShown(const std::vector<spark3d::viewport::BodyShift>& shifts);
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);
     /// The left button drags a body, in MouseStyle::Cad: first where it was grabbed, then where the
