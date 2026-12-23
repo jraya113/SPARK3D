@@ -64,6 +64,7 @@ std::shared_ptr<const ComponentPart> StandardPart(const std::string& key) {
     if (const auto volume = kernel::KernelAdapter::ComputeVolume(part.shape)) {
         part.ownVolume = volume.value;
     }
+    part.threads = ThreadsOfStandardPart(part.shape, *item);
     part.properties["material"] = "Steel, Mild";
     return std::make_shared<const ComponentPart>(std::move(part));
 }
@@ -88,6 +89,11 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
         if (f.type == FeatureType::JointOrigin && IsActive(f)) {
             part.jointOrigins.push_back({f.id, f.name, f.plane});
         }
+        const bool isPattern = f.type == FeatureType::PatternRectangular || f.type == FeatureType::PatternCircular ||
+                               f.type == FeatureType::PatternSketch || f.type == FeatureType::PatternPath;
+        if (isPattern && IsActive(f) && !f.frames.empty()) {
+            part.patterns.push_back({f.id, f.name, f.frames});
+        }
         if (IsDerived(f) && f.component) {
             part.sources.push_back(f.component);
         }
@@ -101,6 +107,7 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
         part.parameters[p.name] = p.value;
     }
     std::vector<kernel::Shape> shapes;
+    const auto threads = NotedThreads(session);
     for (const auto& body : session.ListBodies()) {
         const auto shape = session.GetBodyShape(body.id);
         if (!shape) {
@@ -127,6 +134,12 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
         };
         const auto append = [](auto& ids, const auto& more) { ids.insert(ids.end(), more.begin(), more.end()); };
         part.bodies.push_back({body.id, body.name, shape.value, idsOf(session.ListFaces(body.id)), idsOf(session.ListEdges(body.id))});
+        if (const auto own = threads.find(body.id); own != threads.end()) {
+            for (auto thread : own->second) {
+                thread.face += static_cast<int>(part.faceIds.size());
+                part.threads.push_back(std::move(thread));
+            }
+        }
         append(part.faceIds, part.bodies.back().faceIds);
         append(part.edgeIds, part.bodies.back().edgeIds);
     }
@@ -146,6 +159,7 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     // Bodies that share a face count it once in the joined shape, which shifts all later ones.
     if (kernel::KernelAdapter::EnumerateFaces(part.shape).size() != part.faceIds.size()) {
         part.faceIds.clear();
+        part.threads.clear();
     }
     if (kernel::KernelAdapter::EnumerateEdges(part.shape).size() != part.edgeIds.size()) {
         part.edgeIds.clear();

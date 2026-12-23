@@ -1,5 +1,7 @@
 #include "spark3d/document/browser_notes.hpp"
 
+#include "spark3d/document/feature_params.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -111,6 +113,22 @@ std::string BodyName(const BrowserNotes& notes, const std::string& bodyId) {
         return own->second;
     }
     return bodyId.starts_with(kBodyPrefix) ? "Solid" + bodyId.substr(kBodyPrefix.size()) : bodyId;
+}
+
+bool IsAnySketch(FeatureType type) {
+    return type == FeatureType::Sketch || type == FeatureType::Sketch3D;
+}
+
+const char* IconOfSpaceSketch(const FeatureNode& sketch) {
+    const auto kind = sketch.parameters.find(param::kKind);
+    switch (static_cast<SpaceSource>(kind == sketch.parameters.end() ? 0 : static_cast<int>(kind->second))) {
+    case SpaceSource::Drawn: break;
+    case SpaceSource::Helix: return "helix-curve";
+    case SpaceSource::Projected: return "project-surface";
+    case SpaceSource::Crossing: return "intersection-curve";
+    case SpaceSource::Bridge: return "bridge-curve";
+    }
+    return "sketch-3d";
 }
 
 bool IsSketchUsed(const std::vector<FeatureNode>& features, std::string_view sketch) {

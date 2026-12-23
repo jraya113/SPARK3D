@@ -1,10 +1,13 @@
 #include "feature_form.hpp"
 
+#include "spark3d/kernel/surface_heal.hpp"
+
 #include <QComboBox>
 #include <QMessageBox>
 #include <QTreeWidget>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <vector>
 
@@ -42,12 +45,22 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.snap_fit", {FeatureType::SnapFit, "Snap Fit"}},
         {"model.lip", {FeatureType::Lip, "Lip"}},
         {"model.rest", {FeatureType::Rest, "Rest"}},
+        {"model.slot", {FeatureType::Slot, "Slot"}},
+        {"model.grill", {FeatureType::Grill, "Grill"}},
+        {"model.rule_fillet", {FeatureType::RuleFillet, "Rule Fillet"}},
+        {"model.sculpt", {FeatureType::Sculpt, "Sculpt"}},
+        {"model.copy_object", {FeatureType::CopyObject, "Copy Object"}},
+        {"model.bend_part", {FeatureType::BendPart, "Bend Part"}},
+        {"model.unwrap", {FeatureType::Unwrap, "Unwrap"}},
+        {"model.mark", {FeatureType::Mark, "Mark"}},
+        {"model.finish", {FeatureType::Finish, "Finish"}},
         {"model.scale_body", {FeatureType::ScaleBody, "Scale"}},
         {"model.work_plane", {FeatureType::WorkPlane, "Work Plane"}},
         {"model.work_axis", {FeatureType::WorkAxis, "Work Axis"}},
         {"model.work_point", {FeatureType::WorkPoint, "Work Point"}},
         {"model.pattern_rect", {FeatureType::PatternRectangular, "Rectangular Pattern"}},
         {"model.pattern_circ", {FeatureType::PatternCircular, "Circular Pattern"}},
+        {"asm.pattern_follow", {FeatureType::PatternFollow, "Follow Pattern"}},
         {"model.pattern_path", {FeatureType::PatternPath, "Path Pattern"}},
         {"model.pattern_sketch", {FeatureType::PatternSketch, "Sketch Pattern"}},
         {"model.mirror", {FeatureType::Mirror, "Mirror"}},
@@ -56,9 +69,16 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.thicken", {FeatureType::ThickenFace, "Thicken"}},
         {"surface.extend", {FeatureType::ExtendEdges, "Extend Surface"}},
         {"surface.trim", {FeatureType::TrimSurface, "Trim Surface"}},
+        {"surface.untrim", {FeatureType::Untrim, "Untrim"}},
+        {"surface.unstitch", {FeatureType::Unstitch, "Unstitch"}},
+        {"surface.reverse", {FeatureType::ReverseNormal, "Reverse Normal"}},
         {"surface.offset", {FeatureType::OffsetSurface, "Offset Surface"}},
         {"surface.ruled", {FeatureType::RuledSurface, "Ruled Surface"}},
         {"surface.replace_face", {FeatureType::ReplaceFace, "Replace Face"}},
+        {"surface.blend", {FeatureType::BlendSurface, "Blend Surface"}},
+        {"surface.match", {FeatureType::MatchSurface, "Match Surface"}},
+        {"surface.heal", {FeatureType::HealSurfaces, "Heal Surfaces"}},
+        {"surface.points", {FeatureType::ControlPoints, "Control Points"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
         {"design.shaft", {FeatureType::Shaft, "Shaft"}},
         {"design.spring", {FeatureType::Spring, "Spring"}},
@@ -106,6 +126,9 @@ bool NeedsSketch(FeatureType type) {
     switch (type) {
     case FeatureType::Coil:
     case FeatureType::Emboss:
+    case FeatureType::Grill:
+    case FeatureType::BendPart:
+    case FeatureType::Mark:
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalFold:
     case FeatureType::SheetMetalRip:
@@ -130,10 +153,16 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::EjectorPins:
     case FeatureType::MoldBase:
     case FeatureType::BoundaryPatch:
+    case FeatureType::BlendSurface:
     case FeatureType::StitchSurfaces:
+    case FeatureType::HealSurfaces:
+    case FeatureType::Unstitch:
     case FeatureType::ThickenFace:
     case FeatureType::OffsetSurface:
-    case FeatureType::RuledSurface: return true;
+    case FeatureType::RuledSurface:
+    case FeatureType::CopyObject:
+    case FeatureType::Unwrap:
+    case FeatureType::Finish: return true;
     default: return document::BodyEffectOf(type) == document::BodyEffect::Changes;
     }
 }
@@ -149,6 +178,34 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
         CreateFeature(FeatureType::RocketNose, "Side Booster", {{document::param::kCount, 2.0}});
         return true;
     }
+    using document::SpaceSource;
+    static const std::map<std::string, std::pair<SpaceSource, const char*>> kSpaceSketches{
+        {"sketch.space", {SpaceSource::Drawn, "3D Sketch"}},
+        {"sketch.helix", {SpaceSource::Helix, "Helix"}},
+        {"sketch.project_surface", {SpaceSource::Projected, "Projected Curve"}},
+        {"sketch.crossing", {SpaceSource::Crossing, "Intersection Curve"}},
+        {"sketch.bridge", {SpaceSource::Bridge, "Bridge Curve"}},
+    };
+    if (const auto space = kSpaceSketches.find(id); space != kSpaceSketches.end()) {
+        const auto [source, name] = space->second;
+        if (source == SpaceSource::Projected && !RequireBodies()) {
+            return true;
+        }
+        if (source == SpaceSource::Projected && !HasSketch() && !HasSpaceSketch()) {
+            Refuse(tr("Draw a sketch first."));
+            return true;
+        }
+        if (source == SpaceSource::Crossing && session_.ListBodies().empty() && !HasSketch()) {
+            Refuse(tr("Add a body, or draw two sketches first."));
+            return true;
+        }
+        if (source == SpaceSource::Bridge && session_.ListBodies().empty() && !HasSketch() && !HasSpaceSketch()) {
+            Refuse(tr("Add a body, or draw the lines to join first."));
+            return true;
+        }
+        CreateFeature(FeatureType::Sketch3D, name, {{document::param::kKind, static_cast<double>(source)}});
+        return true;
+    }
     const auto command = FeatureCommands().find(id);
     if (command == FeatureCommands().end()) {
         return false;
@@ -158,7 +215,8 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
 }
 
 void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const std::map<std::string, double>& values) {
-    if (NeedsBody(type) && !RequireBodies()) {
+    const bool fromLine = HasSpaceSketch() && (type == FeatureType::BoundaryPatch || type == FeatureType::PatternPath);
+    if (NeedsBody(type) && !(fromLine && type == FeatureType::BoundaryPatch) && !RequireBodies()) {
         return;
     }
     const bool isBeside = type == FeatureType::RocketNose && !values.empty();
@@ -168,7 +226,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
     }
     const bool followsLines = type == FeatureType::Frame || type == FeatureType::Pipe || type == FeatureType::Harness;
     const bool noLines = followsLines && session_.ListBodies().empty();
-    if ((NeedsSketch(type) || noLines) && !HasSketch()) {
+    if ((NeedsSketch(type) || noLines) && !HasSketch() && !fromLine) {
         if (!OnTablet() && (type == FeatureType::Coil || type == FeatureType::Emboss)) {
             StartWithSketch(type == FeatureType::Coil ? "model.coil" : "model.emboss");
         } else if (!OnTablet() && SheetSketchOf(type)) {
@@ -206,6 +264,34 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
             const bool closed = session_.ValidateBody(session_.ListFeatures().back().outputBodyId).solidCount > 0;
             emit StatusMessage((closed ? tr("Stitched %1 surfaces into a solid.") : tr("Stitched %1 surfaces into one open surface."))
                                    .arg(made.toolBodyIds.size()));
+        }
+        return;
+    }
+    if (type == FeatureType::HealSurfaces) {
+        if (Commit(made, {})) {
+            const auto shape = session_.GetBodyShape(session_.ListFeatures().back().outputBodyId);
+            const auto faults = shape ? kernel::FindFaults({shape.value}, 0.0) : kernel::Result<std::vector<kernel::Fault>>{};
+            const auto open = std::ranges::count(faults.value, kernel::FaultKind::OpenEdge, &kernel::Fault::kind);
+            emit StatusMessage(open == 0 ? tr("The surfaces are closed. The result is a solid.")
+                                         : tr("Open edges that are left: %1. Try a wider gap, or patch holes.").arg(open));
+        }
+        return;
+    }
+    if (type == FeatureType::Unwrap && !session_.ListFeatures().back().rolledBack) { // The new one will be the last.
+        const auto areaOf = [this](const std::string& body, const std::vector<std::string>& only) {
+            double sum = 0.0;
+            for (const auto& face : session_.ListFaces(body)) {
+                if (only.empty() || std::find(only.begin(), only.end(), face.id) != only.end()) {
+                    sum += face.info.area;
+                }
+            }
+            return sum;
+        };
+        const double curved = areaOf(made.targetBodyId, made.targetFaceIds);
+        if (Commit(made, {})) {
+            const double change = 100.0 * (areaOf(session_.ListFeatures().back().outputBodyId, {}) / curved - 1.0);
+            emit StatusMessage(std::abs(change) < 0.05 ? tr("Flattened the faces. Their area is the same.")
+                                                       : tr("Flattened the faces. They had to stretch: the area differs by %1 %.").arg(change, 0, 'f', 1));
         }
         return;
     }
@@ -344,6 +430,12 @@ void DesktopWorkspace::MoveInHistory(const QString& featureId, const QString& be
 }
 
 // --- Commands that depend on what there is ---
+
+bool DesktopWorkspace::HasSpaceSketch() const {
+    const auto features = session_.ListFeatures();
+    return std::any_of(features.begin(), features.end(),
+                       [](const auto& f) { return f.type == FeatureType::Sketch3D && document::IsActive(f); });
+}
 
 bool DesktopWorkspace::HasSketch() const {
     const auto features = session_.ListFeatures();

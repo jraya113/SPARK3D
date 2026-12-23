@@ -1,7 +1,9 @@
 // Surfaces in the history of a document. The geometry is tested in surface_features_tests.cpp.
 #include "sketch_model_fixture.hpp"
+#include "spark3d/document/document_file.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <functional>
 
 namespace {
@@ -154,9 +156,140 @@ TEST_F(SurfaceHistoryTest, AFaceTakesTheShapeOfASurface) {
     EXPECT_NEAR(Volume(box), 40 * 30 * (low + 35) / 2, 0.01);
     EXPECT_FALSE(IsSolid(surface)) << "the surface stays";
 
-
     ASSERT_TRUE(session.Rebuild().ok);
     EXPECT_NEAR(Volume(box), 40 * 30 * (low + 35) / 2, 0.01);
+}
+
+TEST_F(SurfaceHistoryTest, BlendsAndMatchesFollowTheirEdges) {
+    const auto low = Plate(30, 40);
+    const auto side = [&](const std::string& body, double x) {
+        return EdgesWhere(body, [x](const Vec3& p) { return std::abs(p.x - x) < 1.0e-6; });
+    };
+    auto f = Extrude(Sketch(Drawing().Chain({{-50, 20}, {-80, 20}}, false), StandardPlane::XZ, 0), ExtrudeExtent::Distance);
+    f.parameters[param::kDistance] = 40;
+    f.parameters[param::kSurface] = 1;
+    const auto high = BodyOf(Add(f));
+
+    auto blend = On(FeatureType::BlendSurface, low, {{param::kSmoothness, 0}, {param::kSmoothness2, 0}});
+    blend.targetEdgeIds = side(low, 30);
+    blend.toolBodyId = high;
+    EXPECT_NE(Fails(blend).find("other side"), std::string::npos);
+    blend.toolEdgeIds = side(high, 50);
+    ASSERT_EQ(blend.toolEdgeIds.size(), 1u);
+    const auto id = Add(blend);
+    EXPECT_NEAR(Area(BodyOf(id)), 40.0 * std::hypot(20.0, 20.0), 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kSmoothness, 2).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kSmoothness2, 3).ok);
+    EXPECT_GT(Area(BodyOf(id)), 40.0 * std::hypot(20.0, 20.0) + 1.0);
+    EXPECT_FALSE(IsSolid(BodyOf(id)));
+
+    auto match = On(FeatureType::MatchSurface, high, {{param::kSmoothness, 2}, {param::kReachPercent, 60}});
+    match.targetEdgeIds = side(high, 50);
+    match.toolBodyId = low;
+    match.toolEdgeIds = side(low, 30);
+    Add(match);
+    EXPECT_NEAR(session.GetBodyBoundingBox(high).value.min.x, 30.0, 0.01);
+    EXPECT_NEAR(session.GetBodyBoundingBox(high).value.max.x, 80.0, 0.01);
+
+    // A saved document keeps the edges of the second body.
+    const auto path = std::filesystem::temp_directory_path() / "spark3d_blend.spark3d";
+    ASSERT_TRUE(SaveDocument(session.ExportState(), path).ok);
+    const auto saved = LoadDocument(path);
+    ASSERT_TRUE(saved.ok) << saved.error;
+    DocumentSession again;
+    ASSERT_TRUE(again.LoadState(saved.value).ok);
+    std::filesystem::remove(path);
+    const auto features = again.ListFeatures();
+    EXPECT_EQ(features.back().toolEdgeIds, match.toolEdgeIds);
+    EXPECT_TRUE(again.Rebuild().ok);
+}
+
+TEST_F(SurfaceHistoryTest, HealingJoinsBodiesAndPatchesHoles) {
+    auto f = Extrude(Sketch(Drawing().Rect({0, 0}, {30, 20}), StandardPlane::XY, 0), ExtrudeExtent::Distance);
+    f.parameters[param::kDistance] = 10;
+    f.parameters[param::kSurface] = 1; // Open above and below
+    const auto walls = BodyOf(Add(f));
+    ASSERT_FALSE(IsSolid(walls));
+    FeatureNode heal;
+    heal.type = FeatureType::HealSurfaces;
+    Fails(heal);
+    heal.toolBodyIds = {walls};
+    heal.parameters = {{param::kGap, 0.1}, {param::kHoleSize, 0.0}};
+    const auto id = Add(heal);
+    EXPECT_FALSE(IsSolid(BodyOf(id)));
+    ASSERT_TRUE(session.SetParameter(id, param::kHoleSize, 40).ok);
+    EXPECT_TRUE(IsSolid(BodyOf(id)));
+    EXPECT_NEAR(kernel::KernelAdapter::ComputeVolume(session.GetBodyShape(BodyOf(id)).value).value, 6000.0, 1.0e-6);
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+}
+
+TEST_F(SurfaceHistoryTest, ControlPointsBendAFaceAndAreSaved) {
+    const auto plate = Plate(60, 40);
+    auto bend = On(FeatureType::ControlPoints, plate, {{param::kPointsAcross, 5}, {param::kPointsAlong, 5}, {param::kBorders, 1}});
+    Fails(bend);
+    bend.targetFaceId = session.ListFaces(plate).front().id;
+    bend.pointMoves = {{9, 2, {0, 0, 5}}};
+    Fails(bend);
+    bend.pointMoves = {{2, 2, {0, 0, 9}}};
+    const auto id = Add(bend);
+    const auto height = [&](const DocumentSession& s) { return s.GetBodyBoundingBox(plate).value.max.z; };
+    EXPECT_GT(height(session), 2.0);
+    EXPECT_LT(height(session), 9.0);
+    EXPECT_NEAR(session.GetBodyBoundingBox(plate).value.max.x, 60.0, 0.01);
+
+    const auto path = std::filesystem::temp_directory_path() / "spark3d_control_points.spark3d";
+    ASSERT_TRUE(SaveDocument(session.ExportState(), path).ok);
+    const auto saved = LoadDocument(path);
+    std::filesystem::remove(path);
+    ASSERT_TRUE(saved.ok) << saved.error;
+    DocumentSession again;
+    ASSERT_TRUE(again.LoadState(saved.value).ok);
+    EXPECT_EQ(again.ListFeatures().back().pointMoves, bend.pointMoves);
+    ASSERT_TRUE(again.Rebuild().ok);
+    EXPECT_NEAR(height(again), height(session), 1.0e-6);
+
+    ASSERT_TRUE(session.SetSuppressed(id, true).ok);
+    EXPECT_NEAR(height(session), 0.0, 1.0e-3);
+}
+
+TEST_F(SurfaceHistoryTest, SurfacesAreRestoredTakenApartAndTurned) {
+    const auto plate = Plate(50, 30);
+    auto trim = On(FeatureType::TrimSurface, plate);
+    trim.referenceFeatureId = Sketch(Drawing().Circle({20, 15}, 5));
+    const auto cut = Add(trim);
+    if (Area(plate) < 100.0) {
+        ASSERT_TRUE(session.SetParameter(cut, param::kFlipped, 1).ok);
+    }
+    ASSERT_NEAR(Area(plate), 1500.0 - 25 * kPi, 1.0e-3);
+    auto untrim = On(FeatureType::Untrim, plate);
+    EXPECT_NE(Fails(untrim).find("Select a face"), std::string::npos);
+    untrim.targetFaceIds = {session.ListFaces(plate).front().id};
+    Add(untrim);
+    EXPECT_NEAR(Area(plate), 1500.0, 1.0e-3);
+
+    const auto normal = session.ListFaces(plate).front();
+    Add(On(FeatureType::ReverseNormal, plate));
+    EXPECT_NEAR(session.ListFaces(plate).front().info.normal.z, -normal.info.normal.z, 1.0e-9);
+    EXPECT_EQ(session.ListFaces(plate).front().id, normal.id);
+
+    auto solid = Extrude(Sketch(Drawing().Rect({100, 0}, {140, 30})), ExtrudeExtent::Distance);
+    solid.parameters[param::kDistance] = 20;
+    const auto box = BodyOf(Add(solid));
+    EXPECT_NE(Fails(On(FeatureType::ReverseNormal, box)).find("Only surfaces"), std::string::npos);
+    auto apart = On(FeatureType::Unstitch, box);
+    for (const auto& face : session.ListFaces(box)) {
+        if (std::abs(face.info.normal.z) > 0.9) {
+            apart.targetFaceIds.push_back(face.id);
+        }
+    }
+    const auto id = Add(apart);
+    EXPECT_NEAR(Area(box), 2800.0, 1.0e-3);
+    EXPECT_FALSE(IsSolid(box));
+    EXPECT_NEAR(Area(BodyOf(id)), 1200.0, 1.0e-3);
+    ASSERT_EQ(session.ListBodies().size(), 4u);
+    ASSERT_TRUE(session.Rebuild().ok);
+    EXPECT_EQ(session.ListBodies().size(), 4u);
+    EXPECT_NEAR(Area(box), 2800.0, 1.0e-3);
 }
 
 } // namespace

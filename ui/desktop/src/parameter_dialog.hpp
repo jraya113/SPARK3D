@@ -43,6 +43,7 @@ struct PickField {
     /// Whether a click may mean a corner, middle or center: when it is close to one, or always the nearest.
     enum class Points { None, Near, Always };
     Points points = Points::None;
+    bool goesOn = false; // After an item, the next empty field takes over, though this one could take more
 
     [[nodiscard]] bool Takes(viewport::SelectionKind kind) const;
     [[nodiscard]] std::string BodyId() const { return items.empty() ? std::string() : items.back().bodyId; }

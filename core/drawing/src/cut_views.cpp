@@ -118,12 +118,15 @@ Opened BrokenOut(std::vector<TopoDS_Shape> shapes, const std::vector<BreakOut>& 
         const auto outline = OutlineOf(breakOut);
         if (outline.size() < 3 || span.front <= span.back) {
             out.depths.push_back(0.0);
+            out.levels.emplace_back();
             continue;
         }
         const double level = breakOut.depth ? span.front - *breakOut.depth
                                             : NearestAxis(whole, outline, frame).value_or(0.5 * (span.front + span.back));
         out.depths.push_back(span.front - level);
-        if (level >= span.front - 1.0e-6) {
+        const bool isOpen = level < span.front - 1.0e-6;
+        out.levels.push_back(isOpen ? std::optional(level) : std::nullopt);
+        if (!isOpen) {
             continue;
         }
         BRepBuilderAPI_MakePolygon polygon;

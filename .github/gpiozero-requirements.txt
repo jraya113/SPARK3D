@@ -1,0 +1,4 @@
+# GPIO Zero and what it needs, for the tests. The checksums are those of the wheels on PyPI.
+gpiozero==2.0.1.post3 --hash=sha256:d491734803a9bc6036602e6b8bbd73fb25c33da88de0fcd11a40e890b8bc2d3b
+colorzero==2.0 --hash=sha256:0e60d743a6b8071498a56465f7719c96a5e92928f858bab1be2a0d606c9aa0f8
+setuptools==84.2.1 --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2

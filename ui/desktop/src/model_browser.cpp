@@ -60,6 +60,20 @@ QIcon WithWarning(const QIcon& icon) {
     return QIcon(picture);
 }
 
+/// How a component can still move.
+QString FreedomText(const document::FeatureNode& component, const document::AssemblyState& state) {
+    const auto grounded = component.parameters.find(document::param::kGrounded);
+    if (grounded != component.parameters.end() && grounded->second != 0.0) {
+        return DesktopWorkspace::tr("Grounded");
+    }
+    const auto freedom = state.freedom.find(component.id);
+    const int ways = freedom == state.freedom.end() ? 0 : freedom->second;
+    return ways == 0 ? DesktopWorkspace::tr("Held in place")
+                     : DesktopWorkspace::tr("Can still move in %1 of 6 ways").arg(ways);
+}
+
+} // namespace
+
 QString IconOf(const document::FeatureNode& feature) {
     switch (feature.type) {
     case FeatureType::Box: return QStringLiteral("box");
@@ -93,6 +107,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SweepSketch: return QStringLiteral("sweep");
     case FeatureType::PatternSketch: return QStringLiteral("pattern-sketch");
     case FeatureType::PatternPath: return QStringLiteral("pattern-path");
+    case FeatureType::PatternFollow: return QStringLiteral("pattern-follow");
     case FeatureType::PatternRectangular: return QStringLiteral("pattern-rect");
     case FeatureType::PatternCircular: return QStringLiteral("pattern-circ");
     case FeatureType::Mirror: return QStringLiteral("mirror");
@@ -104,6 +119,16 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SnapFit: return QStringLiteral("snap-fit");
     case FeatureType::Lip: return QStringLiteral("lip");
     case FeatureType::Rest: return QStringLiteral("rest");
+    case FeatureType::Slot: return QStringLiteral("cut-slot");
+    case FeatureType::Grill: return QStringLiteral("grill");
+    case FeatureType::RuleFillet: return QStringLiteral("rule-fillet");
+    case FeatureType::Sculpt: return QStringLiteral("sculpt");
+    case FeatureType::CopyObject: return QStringLiteral("copy-object");
+    case FeatureType::BendPart: return QStringLiteral("bend-part");
+    case FeatureType::Unwrap: return QStringLiteral("unwrap");
+    case FeatureType::Mark: return QStringLiteral("mark");
+    case FeatureType::Finish: return QStringLiteral("finish");
+    case FeatureType::Sketch3D: return QString::fromLatin1(document::IconOfSpaceSketch(feature));
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");
     case FeatureType::Freeform: return QStringLiteral("form");
@@ -137,10 +162,17 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::OffsetSurface: return QStringLiteral("offset-surface");
     case FeatureType::RuledSurface: return QStringLiteral("ruled-surface");
     case FeatureType::ReplaceFace: return QStringLiteral("replace-face");
+    case FeatureType::BlendSurface: return QStringLiteral("blend-surface");
+    case FeatureType::MatchSurface: return QStringLiteral("match-surface");
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return QStringLiteral("extend-surface");
     case FeatureType::TrimSurface: return QStringLiteral("trim-surface");
+    case FeatureType::ControlPoints: return QStringLiteral("control-points");
+    case FeatureType::HealSurfaces: return QStringLiteral("heal-surfaces");
     case FeatureType::StitchSurfaces: return QStringLiteral("stitch");
+    case FeatureType::Untrim: return QStringLiteral("untrim");
+    case FeatureType::Unstitch: return QStringLiteral("unstitch");
+    case FeatureType::ReverseNormal: return QStringLiteral("reverse-normal");
     case FeatureType::ThickenFace: return QStringLiteral("thicken");
     case FeatureType::Sketch: return QStringLiteral("sketch");
     case FeatureType::Boolean:
@@ -176,8 +208,15 @@ QString IconOf(const document::FeatureNode& feature) {
         if (assembly::IsMotion(static_cast<document::ConstraintKind>(value))) {
             return QStringLiteral("motion");
         }
-        return assembly::IsJoint(static_cast<document::ConstraintKind>(value)) ? QStringLiteral("joint")
-                                                                               : QStringLiteral("constrain");
+        switch (static_cast<document::ConstraintKind>(value)) {
+        case document::ConstraintKind::Flush: return QStringLiteral("relation-flush");
+        case document::ConstraintKind::Angle: return QStringLiteral("relation-angle");
+        case document::ConstraintKind::Tangent: return QStringLiteral("relation-tangent");
+        case document::ConstraintKind::Insert: return QStringLiteral("relation-insert");
+        case document::ConstraintKind::Symmetry: return QStringLiteral("relation-symmetry");
+        case document::ConstraintKind::Mate: return QStringLiteral("constrain");
+        default: return QStringLiteral("joint");
+        }
     }
     case FeatureType::RocketNose:
         return feature.toolBodyId.empty() ? QStringLiteral("nose-cone") : QStringLiteral("side-boosters");
@@ -202,20 +241,6 @@ QString IconOf(const document::FeatureNode& feature) {
     }
     return QStringLiteral("part");
 }
-
-/// How a component can still move.
-QString FreedomText(const document::FeatureNode& component, const document::AssemblyState& state) {
-    const auto grounded = component.parameters.find(document::param::kGrounded);
-    if (grounded != component.parameters.end() && grounded->second != 0.0) {
-        return DesktopWorkspace::tr("Grounded");
-    }
-    const auto freedom = state.freedom.find(component.id);
-    const int ways = freedom == state.freedom.end() ? 0 : freedom->second;
-    return ways == 0 ? DesktopWorkspace::tr("Held in place")
-                     : DesktopWorkspace::tr("Can still move in %1 of 6 ways").arg(ways);
-}
-
-} // namespace
 
 void DesktopWorkspace::BuildModelBrowser() {
     browserDock_ = new QDockWidget(tr("Model"), this);
@@ -280,6 +305,12 @@ void DesktopWorkspace::BuildModelBrowser() {
             QMetaObject::invokeMethod(this, [this, view]() {
                 ParameterDialog::RunCommand(this, [this, view]() { ShowView(view, true); });
             }, Qt::QueuedConnection);
+        } else if (item->data(0, kRoleDesignView).isValid() || item->data(0, kRolePosition).isValid()) {
+            const bool isView = item->data(0, kRoleDesignView).isValid();
+            const int id = item->data(0, isView ? kRoleDesignView : kRolePosition).toInt();
+            QMetaObject::invokeMethod(this, [this, isView, id]() {
+                ParameterDialog::RunCommand(this, [this, isView, id]() { isView ? ActivateDesignView(id) : ActivatePosition(id); });
+            }, Qt::QueuedConnection);
         } else if (const QString row = item->data(0, kRoleConfiguration).toString(); !row.isEmpty()) {
             // The tree must not be rebuilt while it handles the click.
             QMetaObject::invokeMethod(this, [this, row]() {
@@ -295,6 +326,14 @@ void DesktopWorkspace::BuildModelBrowser() {
         if (const int folder = item->data(0, kRoleFolder).toInt(); folder != 0) {
             QMetaObject::invokeMethod(this, [this, folder, name = item->text(0).trimmed()]() { RenameFolder(folder, name); }, Qt::QueuedConnection);
             return;
+        }
+        for (const int role : {kRoleDesignView, kRolePosition}) {
+            if (item->data(0, role).isValid()) {
+                QMetaObject::invokeMethod(this, [this, role, each = item->data(0, role).toInt(), name = item->text(0).trimmed()]() {
+                    RenameRepresentation(role, each, name);
+                }, Qt::QueuedConnection);
+                return;
+            }
         }
         const std::string id = item->data(0, kRoleFeatureId).toString().toStdString();
         if (const std::string body = item->data(0, kRoleBodyId).toString().toStdString(); id.empty() && !body.empty()) {
@@ -364,6 +403,8 @@ void DesktopWorkspace::RefreshFromDocument() {
     ShowUsableTabs();
     if (presentation_) {
         TakeShownView();
+    } else {
+        TakeDesignView();
     }
     UpdateDocumentTitle();
     RefreshDrawing();
@@ -382,6 +423,7 @@ void DesktopWorkspace::RefreshFromDocument() {
     }
 
     RefreshBrowser();
+    ShowRelations();
 #ifdef SPARK3D_HAS_SIMULATION
     if (!presentation_) {
         simulation_->ModelChanged();
@@ -532,6 +574,10 @@ void DesktopWorkspace::RefreshBrowser() {
         }
     }
 
+    if (!presentation_) {
+        AddRepresentationRows(root);
+    }
+
     if (const auto rows = AnnotationRows(); !rows.empty()) {
         auto* group = add(root, tr("Annotations (%1)").arg(rows.size()), QStringLiteral("annotations"));
         group->setData(0, kRoleGroup, QStringLiteral("annotations"));
@@ -582,14 +628,14 @@ void DesktopWorkspace::RefreshBrowser() {
     // A sketch moves below the first feature made from it.
     std::map<std::string, std::string> consumedBy;
     for (const auto& f : features) {
-        if (f.type == FeatureType::Sketch) {
+        if (document::IsAnySketch(f.type)) {
             continue;
         }
         std::vector<std::string> used = f.referenceFeatureIds;
         used.push_back(f.referenceFeatureId);
         for (const auto& id : used) {
             const auto sketch = std::find_if(features.begin(), features.end(), [&](const auto& s) { return s.id == id; });
-            if (sketch != features.end() && sketch->type == FeatureType::Sketch) {
+            if (sketch != features.end() && document::IsAnySketch(sketch->type)) {
                 consumedBy.emplace(id, f.id);
             }
         }
@@ -600,7 +646,7 @@ void DesktopWorkspace::RefreshBrowser() {
         auto* item = add(parent, QString::fromStdString(f.name.empty() ? f.id : f.name), IconOf(f));
         item->setData(0, kRoleFeatureId, QString::fromStdString(f.id));
         dragging(item, true)->setFlags(item->flags() | Qt::ItemIsEditable);
-        if (f.type == FeatureType::Sketch) {
+        if (document::IsAnySketch(f.type)) {
             trait(item, kRowSketch);
         } else if (document::IsWorkFeature(f.type)) {
             trait(item, kRowWorkFeature);
@@ -629,7 +675,7 @@ void DesktopWorkspace::RefreshBrowser() {
             item->setData(0, kRoleIcon, IconOf(f));
             MarkHiddenBody(item);
         }
-        if (f.type == FeatureType::Sketch && document::IsSketchShown(notes, features, f.id) != !document::IsSketchUsed(features, f.id)) {
+        if (document::IsAnySketch(f.type) && document::IsSketchShown(notes, features, f.id) != !document::IsSketchUsed(features, f.id)) {
             // Someone chose this. Otherwise a sketch hides once a feature uses it.
             item->setToolTip(0, document::IsSketchShown(notes, features, f.id) ? tr("Stays visible. Right-click to change it.")
                                                                               : tr("Hidden. Right-click to show it."));

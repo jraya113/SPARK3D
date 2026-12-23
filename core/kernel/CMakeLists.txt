@@ -12,6 +12,7 @@ set(SPARK3D_OCCT_LIBS
     TKBool
     TKFillet
     TKOffset
+    TKMesh
     TKShHealing
 )
 
@@ -21,10 +22,22 @@ add_library(spark3d_kernel STATIC
     src/sketch_profile.cpp
     src/plastic_features.cpp
     src/solid_features.cpp
+    src/smooth_fillets.cpp
     src/solid_loft.cpp
     src/solid_options.cpp
+    src/space_curves.cpp
+    src/curve_bends.cpp
     src/surface_features.cpp
+    src/surface_blend.cpp
+    src/surface_jet.cpp
+    src/surface_parts.cpp
     src/surface_samples.cpp
+    src/surface_heal.cpp
+    src/bridge_curve.cpp
+    src/surface_points.cpp
+    src/section_match.cpp
+    src/sweep_law.cpp
+    src/surface_smoothness.cpp
     src/tube_sweep.cpp
     src/helical_features.cpp
     src/compare.cpp
@@ -37,6 +50,10 @@ add_library(spark3d_kernel STATIC
     src/mold_split.cpp
     src/outline_solids.cpp
     src/small_holes.cpp
+    src/bend_part.cpp
+    src/sculpt.cpp
+    src/unwrap.cpp
+    src/envelope.cpp
     src/mesh_shape.cpp
     src/mesh_simplify.cpp
     src/mass_properties.cpp

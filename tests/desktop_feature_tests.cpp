@@ -2,6 +2,9 @@
 #include "desktop_test_fixture.hpp"
 #include "sketch_model_fixture.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/space_sketch.hpp"
+#include "spark3d/kernel/space_curves.hpp"
+#include "spark3d/viewport/camera_math.hpp"
 
 #include <QDropEvent>
 #include <QLineEdit>
@@ -10,6 +13,11 @@
 #include <QTableWidget>
 
 #include <cmath>
+
+#ifdef SPARK3D_HAS_SKETCH
+#include "spark3d/sketch/sketch_editor.hpp"
+#include "spark3d/sketch/space_solver.hpp"
+#endif
 
 namespace {
 
@@ -655,6 +663,76 @@ TEST_F(DesktopFeatureTest, SweepsTwistAndFollowARail) {
     EXPECT_NEAR(Volume(LastBody()), 3000.0, 1.0e-3) << status;
 }
 
+TEST_F(DesktopFeatureTest, ASweepTakesATable) {
+    AddSketch("Path", Drawing().Chain({{0, 0}, {0, 50}}, false), StandardPlane::XZ);
+    AddSketch("Profile", Drawing().Rect({-4, -4}, {4, 4}));
+    const auto row = [](QDialog& panel, int i) { panel.findChild<QListWidget*>(QStringLiteral("lawRows"))->setCurrentRow(i); };
+    const auto number = [](QDialog& panel, const char* name) { return panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(name)); };
+    ClickAndUse(QStringLiteral("sweepButton"), [&](QDialog& panel) {
+        auto* path = panel.findChild<QComboBox*>(QStringLiteral("path"));
+        path->setCurrentIndex(path->findText(QStringLiteral("Path")));
+        EXPECT_TRUE(panel.findChild<QListWidget*>(QStringLiteral("lawRows"))->isHidden());
+        panel.findChild<QComboBox*>(QStringLiteral("sizeAndTwist"))->setCurrentIndex(1);
+        EXPECT_FALSE(panel.findChild<QListWidget*>(QStringLiteral("lawRows"))->isHidden());
+        EXPECT_TRUE(number(panel, "twist")->isHidden());
+        EXPECT_FALSE(panel.findChild<QPushButton*>(QStringLiteral("removeRow"))->isEnabled()) << "two rows are the least";
+        row(panel, 0);
+        panel.findChild<QPushButton*>(QStringLiteral("addRow"))->click();
+        EXPECT_NEAR(number(panel, "rowAt")->value(), 50.0, 1.0e-9);
+        number(panel, "rowSize")->setValue(50);
+        number(panel, "rowTwist")->setValue(45);
+        row(panel, 2);
+        EXPECT_NEAR(number(panel, "rowSize")->value(), 100.0, 1.0e-9);
+        Accept(panel, {{"rowTwist", 90}});
+    });
+    ExpectAdded(FeatureType::SweepSketch, 3);
+    const auto sweep = session.ListFeatures().back();
+    EXPECT_EQ(sweep.law, (std::vector<spark3d::kernel::LawPoint>{{0.0, 1.0, 0.0}, {0.5, 0.5, 45.0}, {1.0, 1.0, 90.0}}));
+    EXPECT_LT(Volume(LastBody()), 0.8 * 64 * 50);
+
+    Edit(sweep.name, [&](QDialog& panel) {
+        row(panel, 1);
+        EXPECT_NEAR(number(panel, "rowTwist")->value(), 45.0, 1.0e-9);
+        panel.findChild<QPushButton*>(QStringLiteral("removeRow"))->click();
+        Accept(panel, {{"rowTwist", 0}});
+    });
+    EXPECT_NEAR(Volume(LastBody()), 64 * 50, 0.5) << status;
+}
+
+TEST_F(DesktopFeatureTest, ALoftJoinsPointsThatBelongTogether) {
+    AddSketch("Bottom", Drawing().Rect({-10, -10}, {10, 10}));
+    AddSketch("Top", Drawing().Rect({-10, -10}, {10, 10}), StandardPlane::XY, 30.0);
+    const auto button = [](QDialog& panel, const char* name) { return panel.findChild<QPushButton*>(QString::fromLatin1(name)); };
+    ClickAndUse(QStringLiteral("loftButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("ruled"))->setCurrentIndex(1);
+        auto* sets = panel.findChild<QListWidget*>(QStringLiteral("matchSets"));
+        EXPECT_TRUE(sets->isHidden());
+        button(panel, "addSet")->click();
+        button(panel, "addSet")->click();
+        EXPECT_FALSE(sets->isHidden());
+        EXPECT_EQ(sets->count(), 2);
+        button(panel, "removeSet")->click();
+        EXPECT_EQ(sets->count(), 1);
+        auto* section = panel.findChild<QComboBox*>(QStringLiteral("matchSection"));
+        EXPECT_EQ(section->count(), 2);
+        section->setCurrentIndex(1);
+        auto* place = panel.findChild<QDoubleSpinBox*>(QStringLiteral("matchPlace"));
+        EXPECT_NEAR(place->value(), 0.0, 1.0e-9) << "the corner above the first one";
+        Accept(panel, {{"matchPlace", 1}});
+    });
+    ExpectAdded(FeatureType::LoftSketch, 3);
+    const auto loft = session.ListFeatures().back();
+    EXPECT_EQ(loft.matchedPlaces, (std::vector<spark3d::kernel::MatchedPlaces>{{0.0, 1.0}}));
+    EXPECT_NEAR(Volume(LastBody()), 8000, 0.5);
+    Edit(loft.name, [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QListWidget*>(QStringLiteral("matchSets"))->count(), 1);
+        button(panel, "removeSet")->click();
+        Accept(panel, {});
+    });
+    EXPECT_TRUE(session.ListFeatures().back().matchedPlaces.empty());
+    EXPECT_NEAR(Volume(LastBody()), 12000, 0.5) << status;
+}
+
 TEST_F(DesktopFeatureTest, LoftsFollowRailsAndEndStraight) {
     AddSketch("Bottom", Drawing().Rect({-10, -10}, {10, 10}));
     AddSketch("Top", Drawing().Rect({-10, -10}, {10, 10}), StandardPlane::XY, 30.0);
@@ -785,6 +863,175 @@ TEST_F(DesktopFeatureTest, PlasticPartsFollowTheirRule) {
     ASSERT_TRUE(session.SetGlobalParameter("PlasticWall", "2.5").ok);
     EXPECT_GT(Volume(upper), thin + 500);
 }
+
+#ifdef SPARK3D_HAS_SKETCH
+TEST_F(DesktopFeatureTest, A3DSketchIsTypedConstrainedAndSwept) {
+    session.SetSketchSolver(spark3d::sketch::SolveConstraints, [](spark3d::document::SpaceSketch& s) { return spark3d::sketch::SolveSpaceConstraints(s); });
+    const auto press = [](QDialog& panel, const char* name) { panel.findChild<QPushButton*>(QString::fromLatin1(name))->click(); };
+    ClickAndUse(QStringLiteral("sketch3dButton"), [&](QDialog& panel) {
+        auto* list = panel.findChild<QListWidget*>(QStringLiteral("items"));
+        const auto add = [&](double x, double y, double z) {
+            panel.findChild<QDoubleSpinBox*>(QStringLiteral("nextX"))->setValue(x);
+            panel.findChild<QDoubleSpinBox*>(QStringLiteral("nextY"))->setValue(y);
+            panel.findChild<QDoubleSpinBox*>(QStringLiteral("nextZ"))->setValue(z);
+            press(panel, "addPoint");
+        };
+        panel.accept();
+        EXPECT_NE(panel.result(), QDialog::Accepted) << "there is no line yet";
+        add(0, 0, 0);
+        add(0, 0, 40);
+        add(30, 0, 0);
+        add(0, 25, 5);
+        press(panel, "undoStep");
+        add(0, 25, 0);
+        EXPECT_TRUE(list->isHidden());
+
+        // Rounds both corners and makes the last line longer.
+        panel.findChild<QComboBox*>(QStringLiteral("tool"))->setCurrentIndex(0);
+        ASSERT_EQ(list->count(), 7) << "four points and three lines";
+        const auto choose = [&](int row) {
+            list->clearSelection();
+            list->item(row)->setSelected(true);
+        };
+        for (const int corner : {1, 2}) {
+            choose(corner);
+            EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("bend"))->isHidden());
+            panel.findChild<QDoubleSpinBox*>(QStringLiteral("bend"))->setValue(5.0);
+        }
+        choose(0);
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("bend"))->isHidden()) << "an end is no corner";
+        panel.findChild<QCheckBox*>(QStringLiteral("fixed"))->setChecked(true);
+        choose(6);
+        panel.findChild<QComboBox*>(QStringLiteral("rule"))->setCurrentIndex(1);
+        press(panel, "addRule");
+        panel.findChild<QComboBox*>(QStringLiteral("rule"))->setCurrentIndex(6);
+        press(panel, "addRule");
+        auto* length = panel.findChild<QDoubleSpinBox*>(QStringLiteral("ruleLength"));
+        ASSERT_FALSE(length->isHidden());
+        EXPECT_NEAR(length->value(), 25.0, 1.0e-6);
+        length->setValue(35.0);
+        panel.accept();
+    });
+    ExpectAdded(FeatureType::Sketch3D, 1);
+    const auto path = session.ListFeatures().back();
+    ASSERT_FALSE(path.curves.IsNull());
+    const double corners = 2 * (kPi / 2 * 5 - 10);
+    const double length = spark3d::kernel::LengthOf(path.curves);
+    EXPECT_GT(length, 100.0 + corners);
+
+    AddSketch("Ring", Drawing().Circle({0, 0}, 2.0));
+    ClickAndAccept(QStringLiteral("sweepButton"));
+    ExpectAdded(FeatureType::SweepSketch, 3);
+    EXPECT_EQ(session.ListFeatures().back().referenceFeatureIds, std::vector{path.id});
+    EXPECT_NEAR(Volume(LastBody()), kPi * 4.0 * length, 0.05 * length) << "the bends sweep along their middle";
+
+    Edit(path.name, [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QListWidget*>(QStringLiteral("items"))->isHidden());
+        panel.reject();
+    });
+}
+
+#endif
+
+TEST_F(DesktopFeatureTest, CurvesInSpaceComeFromPanels) {
+    ClickAndAccept(QStringLiteral("helixCurveButton"), {{"radius", 10}, {"helixBy", 1}, {"pitch", 5}, {"height", 20}});
+    ExpectAdded(FeatureType::Sketch3D, 1);
+    EXPECT_NEAR(spark3d::kernel::LengthOf(session.ListFeatures().back().curves), 4 * std::hypot(2 * kPi * 10, 5.0), 0.01);
+
+    const auto box = AddBox(60, 40, 10);
+    AddSketch("Mark", Drawing().Chain({{10, 10}, {50, 10}}, false), StandardPlane::XY, 30.0);
+    ClickAndUse(QStringLiteral("projectSurfaceButton"), [&](QDialog& panel) {
+        auto* source = panel.findChild<QComboBox*>(QStringLiteral("source"));
+        source->setCurrentIndex(source->findText(QStringLiteral("Mark")));
+        EXPECT_TRUE(panel.findChild<QComboBox*>(QStringLiteral("direction"))->isHidden());
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Sketch3D, 4);
+    EXPECT_NEAR(spark3d::kernel::LengthOf(session.ListFeatures().back().curves), 40.0, 1.0e-4);
+
+    ClickAndUse(QStringLiteral("intersectionCurveButton"), [&](QDialog& panel) { Accept(panel, {{"offset", 4}}); });
+    ExpectAdded(FeatureType::Sketch3D, 5);
+    const auto around = session.ListFeatures().back();
+    EXPECT_EQ(around.targetBodyId, box);
+    EXPECT_NEAR(spark3d::kernel::LengthOf(around.curves), 200.0, 1.0e-4);
+
+    // A closed one can be filled.
+    ClickAndUse(QStringLiteral("patchButton"), [&](QDialog& panel) {
+        auto* line = panel.findChild<QComboBox*>(QStringLiteral("line"));
+        line->setCurrentIndex(line->findText(QString::fromStdString(around.name)));
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::BoundaryPatch, 6);
+    ASSERT_TRUE(session.Undo().ok); // The next change opens the line.
+    workspace.RefreshFromDocument();
+
+    Edit(around.name, [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("where"))->setCurrentIndex(1);
+        Select(Face(box, {1, 0, 0}));
+        Accept(panel);
+    });
+    EXPECT_NEAR(spark3d::kernel::LengthOf(session.GetFeature(around.id)->curves), 40.0, 1.0e-4) << status;
+}
+
+TEST_F(DesktopFeatureTest, ABridgeJoinsTheNearestEnds) {
+    const auto box = AddBox(60, 40, 10);
+    AddSketch("Rail", Drawing().Chain({{160, 0}, {110, 0}}, false), StandardPlane::XY, 30.0);
+    Select(EdgeAt(box, {30, 0, 10}));
+    ClickAndUse(QStringLiteral("bridgeCurveButton"), [&](QDialog& panel) {
+        const auto number = [&](const char* name) { return panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(name)); };
+        EXPECT_FALSE(panel.findChild<QToolButton*>(QStringLiteral("edge"))->isHidden());
+        panel.findChild<QComboBox*>(QStringLiteral("from2"))->setCurrentIndex(1);
+        EXPECT_TRUE(panel.findChild<QToolButton*>(QStringLiteral("edge2"))->isHidden());
+        EXPECT_NEAR(number("at2")->value(), 100.0, 1.0e-9) << "the end of the rail is nearer";
+        panel.findChild<QComboBox*>(QStringLiteral("smoothness"))->setCurrentIndex(0);
+        EXPECT_TRUE(number("tension")->isHidden());
+        Accept(panel, {{"smoothness2", 0}});
+    });
+    ExpectAdded(FeatureType::Sketch3D, 3);
+    const auto bridge = session.ListFeatures().back();
+    EXPECT_EQ(bridge.targetBodyId, box);
+    ASSERT_EQ(bridge.referenceFeatureIds.size(), 2u);
+    EXPECT_TRUE(bridge.referenceFeatureIds.front().empty());
+    const auto corner = session.GetBodyBoundingBox(box).value;
+    const double wanted = std::hypot(110.0 - corner.max.x, corner.min.y, 30.0 - corner.max.z);
+    EXPECT_NEAR(spark3d::kernel::LengthOf(bridge.curves), wanted, 1.0e-3);
+
+    Edit(bridge.name, [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("from2"))->currentIndex(), 1);
+        Accept(panel, {{"smoothness", 2}, {"smoothness2", 2}});
+    });
+    EXPECT_GT(spark3d::kernel::LengthOf(session.GetFeature(bridge.id)->curves), wanted + 0.1) << status;
+}
+
+#ifdef SPARK3D_HAS_SKETCH
+TEST_F(DesktopFeatureTest, A3DSketchIsClickedInTheView) {
+    const auto box = AddBox(40, 40, 40);
+    auto* view = new spark3d::viewport::ViewportWidget;
+    workspace.AttachViewport(view);
+    view->resize(800, 600);
+    view->SyncDocument(session);
+    view->FitAll();
+    ClickAndUse(QStringLiteral("sketch3dButton"), [&](QDialog& panel) {
+        const auto click = [&](const spark3d::kernel::Vec3& p) {
+            const auto at = spark3d::viewport::ProjectToScreen(view->CaptureCameraState(), view->width(), view->height(), p);
+            ASSERT_TRUE(at);
+            emit view->PlaceClicked(at->x, at->y);
+        };
+        const auto bounds = session.GetBodyBoundingBox(box).value;
+        const spark3d::kernel::Vec3 corner = bounds.max;
+        click(corner);
+        click({corner.x, corner.y, corner.z + 25});
+        panel.accept();
+    });
+    ExpectAdded(FeatureType::Sketch3D, 2);
+    const auto drawn = session.ListFeatures().back();
+    ASSERT_TRUE(drawn.space);
+    ASSERT_EQ(drawn.space->points.size(), 2U);
+    EXPECT_TRUE(drawn.space->points[0].anchor) << "the corner of the box holds the point";
+    EXPECT_FALSE(drawn.space->points[1].anchor);
+}
+
+#endif
 
 TEST_F(DesktopFeatureTest, ARestStandsOnAWall) {
     const auto box = AddBox(60, 40, 10);

@@ -3,6 +3,7 @@
 #include "animation_json.hpp"
 #include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/package/package.hpp"
 
 #include <nlohmann/json.hpp>
@@ -166,7 +167,7 @@ kernel::Result<PresentationFile> LoadPresentation(const std::filesystem::path& p
             return Out::Failure("This presentation was saved by a newer version of SPARK3D");
         }
         PresentationFile out;
-        out.model = ComponentFileName(std::filesystem::absolute(path).parent_path() / ComponentPath(j.at("model").get<std::string>()));
+        out.model = LinkedFile(path, j.at("model").get<std::string>());
         out.views = ViewsFrom(j.at("views"));
         out.shown = j.at("shown").get<int>();
         if (!out.views.Find(out.shown)) {

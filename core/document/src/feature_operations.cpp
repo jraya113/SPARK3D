@@ -6,8 +6,10 @@
 #include "generated_features.hpp"
 #include "mold_features.hpp"
 #include "plastic_features.hpp"
+#include "part_commands.hpp"
 #include "rocket_features.hpp"
 #include "route_features.hpp"
+#include "space_sketch_features.hpp"
 
 #include "sheet_metal_features.hpp"
 #include "spark3d/assembly/assembly_engine.hpp"
@@ -53,19 +55,6 @@ std::optional<double> ClearanceDiameter(double screwDiameter) {
     return it->second;
 }
 
-/// Where a hole on a face starts: at the offsets, or where the edges put it.
-kernel::Result<Vec3> HolePlace(const FeatureNode& f, const BodyView& body, const Plane3& plane) {
-    std::vector<EdgeDistance> edges;
-    for (const auto& id : f.targetEdgeIds) {
-        const auto edge = std::find_if(body.edges->begin(), body.edges->end(), [&](const auto& each) { return each.id == id; });
-        if (edge == body.edges->end()) {
-            return kernel::Result<Vec3>::Failure("Edge not found: '" + id + "'");
-        }
-        edges.push_back({edge->info, Get(f, edges.empty() ? param::kEdgeDistance1 : param::kEdgeDistance2, 10.0)});
-    }
-    return PlaceHole(plane, PointOnFace(f, plane), edges);
-}
-
 /// Where the holes start and which way they go.
 kernel::Result<std::vector<Axis3>> HoleAxes(const FeatureNode& f, const FeatureContext& context) {
     using Out = kernel::Result<std::vector<Axis3>>;
@@ -75,7 +64,7 @@ kernel::Result<std::vector<Axis3>> HoleAxes(const FeatureNode& f, const FeatureC
             return Out::Failure(target.error);
         }
         const Plane3 plane = PlaneOfFace(target.face->info);
-        const auto at = HolePlace(f, target.body, plane);
+        const auto at = PlaceHole(f, target.body, plane);
         return at ? Out::Success({{at.value, plane.normal * -1.0}}) : Out::Failure(at.error);
     }
     const auto* sketch = FindReference(f, context, FeatureType::Sketch);
@@ -331,15 +320,21 @@ Outcome Sweep(const FeatureNode& f) {
 
 // --- Repeating ---
 
-using Motion = std::function<kernel::Result<Shape>(const Shape&)>;
+struct Motion {
+    std::function<kernel::Result<Shape>(const Shape&)> move;
+    std::optional<Plane3> to{}; // Where it brings the origin and the axes of the model. None for a mirror
+
+    explicit operator bool() const { return static_cast<bool>(move); }
+    kernel::Result<Shape> operator()(const Shape& shape) const { return move(shape); }
+};
 
 constexpr int kMostCopies = 2000;
 
 /// Adds a moved copy for each motion: of the features in f.referenceFeatureIds, or without any, of
 /// the whole body.
 /// `numbers` are those of the motions as PatternCopy counts them. Without any, they count from 1.
-Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::vector<Motion>& allMotions,
-               const std::vector<int>& numbers = {}) {
+Outcome RepeatShapes(const FeatureNode& f, const FeatureContext& context, const std::vector<Motion>& allMotions,
+                     const std::vector<int>& numbers) {
     std::vector<Motion> motions; // An empty one stands for a copy that is left out
     bool any = false;
     for (std::size_t i = 0; i < allMotions.size(); ++i) {
@@ -431,8 +426,42 @@ Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::v
     return Outcome::Success(std::move(outcome));
 }
 
+/// The copies, and where they are, for assemblies that follow the pattern.
+Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::vector<Motion>& motions,
+               const std::vector<int>& numbers = {}) {
+    auto outcome = RepeatShapes(f, context, motions, numbers);
+    if (outcome) {
+        for (std::size_t i = 0; i < motions.size(); ++i) {
+            const int number = i < numbers.size() ? numbers[i] : PatternCopy(static_cast<int>(i) + 1);
+            if (motions[i].to && std::find(f.skippedCopies.begin(), f.skippedCopies.end(), number) == f.skippedCopies.end()) {
+                outcome.value.frames.push_back(*motions[i].to);
+            }
+        }
+    }
+    return outcome;
+}
+
 Motion Shift(const Vec3& by) {
-    return [by](const Shape& shape) { return kernel::TranslateShape(shape, by); };
+    return {[by](const Shape& shape) { return kernel::TranslateShape(shape, by); }, Plane3{by}};
+}
+
+/// `v` turned around `axis`, which has the length 1
+Vec3 Turned(const Vec3& v, const Vec3& axis, double angleDeg) {
+    const double c = std::cos(angleDeg / kDegrees);
+    const double s = std::sin(angleDeg / kDegrees);
+    return v * c + Cross(axis, v) * s + axis * (Dot(axis, v) * (1.0 - c));
+}
+
+/// A turn around `axis`, and then a move
+Motion TurnAndShift(const Axis3& axis, double angleDeg, const Vec3& by) {
+    const Vec3 a = UnitOr(axis.direction, {0, 0, 1});
+    const auto turned = [&](const Vec3& v) { return Turned(v, a, angleDeg); };
+    const Plane3 to{axis.origin + turned(axis.origin * -1.0) + by, turned({0, 0, 1}), turned({1, 0, 0})};
+    return {[axis, angleDeg, by](const Shape& shape) {
+                const auto moved = kernel::RotateShape(shape, axis, angleDeg);
+                return moved && Length(by) > 0.0 ? kernel::TranslateShape(moved.value, by) : moved;
+            },
+            to};
 }
 
 /// A direction of a rectangular pattern: a straight edge of the target body, or a standard axis.
@@ -505,7 +534,29 @@ Outcome PatternRectangular(const FeatureNode& f, const FeatureContext& context) 
     return Repeat(f, context, motions, numbers);
 }
 
-/// The axis that a feature turns around: a round face, a work axis or a standard axis.
+Outcome PatternCircular(const FeatureNode& f, const FeatureContext& context) {
+    const int count = GetInt(f, param::kCount, 6);
+    if (count < 2 || count > kMostCopies) {
+        return Fail(count < 2 ? "A pattern needs at least two copies" : "This pattern has too many copies");
+    }
+    const auto axis = TurnAxis(f, context);
+    if (!axis) {
+        return Fail(axis.error);
+    }
+    const double total = Get(f, param::kAngleDeg, 360.0);
+    // In a full circle the last copy must not land on the first.
+    const bool fullTurn = std::abs(std::abs(total) - 360.0) < kTolerance;
+    const double step = GetInt(f, param::kTotal, 1) == 0 ? total : total / (fullTurn ? count : count - 1);
+    const int before = CopiesBefore(count, GetInt(f, param::kBothSides, 0) != 0);
+    std::vector<Motion> motions;
+    for (int i = 1; i < count; ++i) {
+        motions.push_back(TurnAndShift(axis.value, step * PlaceOfCopy(i, before), {}));
+    }
+    return Repeat(f, context, motions);
+}
+
+} // namespace
+
 kernel::Result<Axis3> TurnAxis(const FeatureNode& f, const FeatureContext& context) {
     using Out = kernel::Result<Axis3>;
     if (!f.toolFaceId.empty()) {
@@ -523,31 +574,6 @@ kernel::Result<Axis3> TurnAxis(const FeatureNode& f, const FeatureContext& conte
     }
     return Out::Success({{}, AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)))});
 }
-
-Outcome PatternCircular(const FeatureNode& f, const FeatureContext& context) {
-    const int count = GetInt(f, param::kCount, 6);
-    if (count < 2 || count > kMostCopies) {
-        return Fail(count < 2 ? "A pattern needs at least two copies" : "This pattern has too many copies");
-    }
-    const auto axis = TurnAxis(f, context);
-    if (!axis) {
-        return Fail(axis.error);
-    }
-    const double total = Get(f, param::kAngleDeg, 360.0);
-    // In a full circle the last copy must not land on the first.
-    const bool fullTurn = std::abs(std::abs(total) - 360.0) < kTolerance;
-    const double step = GetInt(f, param::kTotal, 1) == 0 ? total : total / (fullTurn ? count : count - 1);
-    const int before = CopiesBefore(count, GetInt(f, param::kBothSides, 0) != 0);
-    std::vector<Motion> motions;
-    for (int i = 1; i < count; ++i) {
-        motions.push_back([axis = axis.value, angle = step * PlaceOfCopy(i, before)](const Shape& shape) {
-            return kernel::RotateShape(shape, axis, angle);
-        });
-    }
-    return Repeat(f, context, motions);
-}
-
-} // namespace
 
 kernel::Result<Plane3> ToolPlane(const FeatureNode& f, const FeatureContext& context, StandardPlane fallback) {
     using Out = kernel::Result<Plane3>;
@@ -570,7 +596,7 @@ Outcome Mirror(const FeatureNode& f, const FeatureContext& context) {
     if (!plane) {
         return Fail(plane.error);
     }
-    return Repeat(f, context, {[&](const Shape& shape) { return KernelAdapter::MirrorShape(shape, plane.value); }});
+    return Repeat(f, context, {Motion{[&](const Shape& shape) { return KernelAdapter::MirrorShape(shape, plane.value); }}});
 }
 
 /// A copy at every loose point of a sketch. The first point stands for the original.
@@ -592,7 +618,7 @@ Outcome PatternSketch(const FeatureNode& f, const FeatureContext& context) {
 
 /// Copies along the line of a sketch. The start of the line stands for the original.
 Outcome PatternPath(const FeatureNode& f, const FeatureContext& context) {
-    const auto* sketch = FindReference(f, context, FeatureType::Sketch);
+    const auto* sketch = FindLines(f.referenceFeatureId, context);
     if (!sketch) {
         return Fail(SketchMissing(f.referenceFeatureId));
     }
@@ -600,7 +626,7 @@ Outcome PatternPath(const FeatureNode& f, const FeatureContext& context) {
     if (count > kMostCopies) {
         return Fail("This pattern has too many copies");
     }
-    const auto path = kernel::MakePath(ProfileOf(*sketch->sketch), sketch->plane);
+    const auto path = PathOf(*sketch);
     if (!path) {
         return Fail(path.error);
     }
@@ -609,18 +635,71 @@ Outcome PatternPath(const FeatureNode& f, const FeatureContext& context) {
         return Fail(places.error);
     }
     const bool parallel = GetInt(f, param::kParallel, 0) != 0;
-    const Vec3 normal = sketch->plane.normal;
     const auto& first = places.value.front();
     std::vector<Motion> motions;
+    if (!parallel && sketch->type == FeatureType::Sketch3D) {
+        // In space there is no normal to turn around, so each copy turns only as far as the line bends
+        // since the one before.
+        std::vector<std::pair<Vec3, double>> turns;
+        for (std::size_t i = 1; i < places.value.size(); ++i) {
+            const Vec3& from = places.value[i - 1].direction;
+            const Vec3& to = places.value[i].direction;
+            turns.emplace_back(UnitOr(Cross(from, to), AnyPerpendicular(from)), AngleBetweenDeg(from, to));
+            Plane3 frame{first.at * -1.0, {0, 0, 1}, {1, 0, 0}};
+            for (const auto& [axis, angle] : turns) {
+                frame = {Turned(frame.origin, axis, angle), Turned(frame.normal, axis, angle), Turned(frame.xDir, axis, angle)};
+            }
+            frame.origin = frame.origin + places.value[i].at;
+            motions.push_back({[turns, at = places.value[i].at, start = first.at](const Shape& shape) {
+                                   auto turned = kernel::Result<Shape>::Success(shape);
+                                   for (const auto& [axis, angle] : turns) {
+                                       turned = turned ? kernel::RotateShape(turned.value, {start, axis}, angle) : turned;
+                                   }
+                                   return turned ? kernel::TranslateShape(turned.value, at - start) : turned;
+                               },
+                               frame});
+        }
+        return Repeat(f, context, motions);
+    }
+    const Vec3 normal = sketch->plane.normal;
     for (std::size_t i = 1; i < places.value.size(); ++i) {
         const auto& place = places.value[i];
         const double angle = parallel ? 0.0
                                       : std::atan2(Dot(Cross(first.direction, place.direction), normal),
                                                    Dot(first.direction, place.direction)) * kDegrees;
-        motions.push_back([=](const Shape& shape) {
-            const auto turned = kernel::RotateShape(shape, {first.at, normal}, angle);
-            return turned ? kernel::TranslateShape(turned.value, place.at - first.at) : turned;
-        });
+        motions.push_back(TurnAndShift({first.at, normal}, angle, place.at - first.at));
+    }
+    return Repeat(f, context, motions);
+}
+
+/// Copies of a placed part at every place of a pattern that another placed part has inside.
+Outcome PatternFollow(const FeatureNode& f, const FeatureContext& context) {
+    if (!context.targetIsComponent) {
+        return Fail("Only a placed part can follow the pattern of another one");
+    }
+    const auto holder = ComponentOfBody(context.earlierFeatures, f.toolBodyId);
+    if (!holder.component || holder.pattern || !holder.component->component) {
+        return Fail("Select a placed part that has a pattern");
+    }
+    const auto& part = *holder.component->component;
+    const auto pattern = std::find_if(part.patterns.begin(), part.patterns.end(), [&](const auto& each) { return each.id == f.sourceId; });
+    if (pattern == part.patterns.end()) {
+        return Fail(part.name + " no longer has the pattern that the copies follow");
+    }
+    std::vector<Plane3> places{holder.component->plane};
+    for (const auto& frame : pattern->places) {
+        places.push_back(FromPlace(holder.component->plane, frame));
+    }
+    const int seed = GetInt(f, param::kCopyNumber, 1) - 1;
+    if (seed < 0 || seed >= static_cast<int>(places.size())) {
+        return Fail("The pattern has only " + std::to_string(places.size()) + " places");
+    }
+    std::vector<Motion> motions;
+    for (int i = 0; i < static_cast<int>(places.size()); ++i) {
+        if (i != seed) {
+            const auto to = MotionBetween(places[static_cast<std::size_t>(seed)], places[static_cast<std::size_t>(i)]);
+            motions.push_back({[to](const Shape& shape) { return kernel::PlaceOnFrame(shape, to); }, to});
+        }
     }
     return Repeat(f, context, motions);
 }
@@ -654,7 +733,8 @@ const FeatureNode* SketchOf(const FeatureNode& f, const FeatureContext& context)
     return FindReference(f, context, FeatureType::Sketch);
 }
 
-/// Joins, cuts or intersects the target body with `tool`, or makes `tool` a body of its own.
+} // namespace
+
 Outcome Combine(const FeatureNode& f, const FeatureContext& context, const kernel::Result<Shape>& tool) {
     if (!tool || f.targetBodyId.empty()) {
         return Done(tool);
@@ -700,6 +780,8 @@ Outcome Combine(const FeatureNode& f, const FeatureContext& context, const kerne
     outcome.value.steps = {{f.booleanOp, tool.value}};
     return outcome;
 }
+
+namespace {
 
 /// The solid of an extrusion to one side. `direction` is a unit vector.
 kernel::Result<Shape> ExtrudeOneSide(const FeatureNode& f, const FeatureContext& context,
@@ -816,11 +898,11 @@ kernel::Result<std::vector<Shape>> RailsOf(const FeatureNode& f, const FeatureCo
     }
     std::vector<Shape> rails;
     for (std::size_t i = f.referenceFeatureIds.size() - count; i < f.referenceFeatureIds.size(); ++i) {
-        const auto* sketch = FindActive(f.referenceFeatureIds[i], context, FeatureType::Sketch);
+        const auto* sketch = FindLines(f.referenceFeatureIds[i], context);
         if (!sketch) {
             return Out::Failure(SketchMissing(f.referenceFeatureIds[i]));
         }
-        const auto wire = kernel::MakePath(ProfileOf(*sketch->sketch), sketch->plane);
+        const auto wire = PathOf(*sketch);
         if (!wire) {
             return Out::Failure("A guide rail must be one connected line without branches");
         }
@@ -884,11 +966,11 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
     }
     kernel::Result<Shape> path;
     if (f.referenceFeatureIds.size() > rails.value.size()) {
-        const auto* line = FindActive(f.referenceFeatureIds.front(), context, FeatureType::Sketch);
+        const auto* line = FindLines(f.referenceFeatureIds.front(), context);
         if (!line) {
             return Fail(SketchMissing(f.referenceFeatureIds.front()));
         }
-        path = kernel::MakePath(ProfileOf(*line->sketch), line->plane);
+        path = PathOf(*line);
     } else {
         if (f.targetEdgeIds.empty()) {
             return Fail("Select a sketch or edges for the path");
@@ -918,7 +1000,8 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
     spec.taperDegrees = Get(f, param::kTaperDeg, 0.0);
     spec.scaleToRail = GetInt(f, param::kScaleToRail, 0) != 0;
     spec.rail = rails.value.empty() ? Shape{} : rails.value.front();
-    const bool isPlain = rails.value.empty() && spec.twistDegrees == 0.0 && spec.taperDegrees == 0.0;
+    spec.law = {f.law, GetInt(f, param::kLawStraight, 0) != 0};
+    const bool isPlain = rails.value.empty() && spec.twistDegrees == 0.0 && spec.taperDegrees == 0.0 && f.law.empty();
     if (!isPlain && (MakesSurface(f) || orientation == kernel::SweepOrientation::Parallel)) {
         return Fail(MakesSurface(f) ? "A twist, a taper and a guide rail are for solids only"
                                     : "A profile that keeps its direction cannot follow a twist, a taper or a guide rail");
@@ -944,21 +1027,45 @@ Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
     std::vector<Shape> sections;
     for (std::size_t i = 0; i + rails.value.size() < f.referenceFeatureIds.size(); ++i) {
         const auto& id = f.referenceFeatureIds[i];
-        const auto* sketch = FindActive(id, context, FeatureType::Sketch);
+        const auto* sketch = FindLines(id, context);
         if (!sketch) {
             return Fail(SketchMissing(id));
         }
-        const auto curves = ProfileOf(*sketch->sketch);
-        const auto points = LoosePointsOf(*sketch->sketch);
-        const auto section = curves.empty() && points.size() == 1
-                                 ? kernel::MakePointSection(InSpace(sketch->plane, points.front()))
-                             : MakesSurface(f) ? kernel::MakeLines(curves, sketch->plane)
-                                               : kernel::MakeProfileFaces(curves, sketch->plane);
+        const auto section = LoftSectionOf(*sketch, MakesSurface(f));
         if (!section) {
             return Fail(section.error);
         }
         sections.push_back(section.value);
-        (i == 0 ? spec.startNormal : spec.endNormal) = sketch->plane.normal;
+        if (sketch->type != FeatureType::Sketch3D) {
+            (i == 0 ? spec.startNormal : spec.endNormal) = sketch->plane.normal;
+        }
+    }
+    const auto addFace = [&](const std::string& bodyId, const std::string& faceId, kernel::LoftEnd& end) {
+        const auto target = FindTargetFace(context, bodyId, faceId, true);
+        if (!target.face) {
+            return target.error;
+        }
+        end.body = *target.body.shape;
+        end.face = target.face->currentIndex;
+        const auto section = kernel::SectionOfFace(end);
+        if (section) {
+            sections.insert(&end == &spec.startFace ? sections.begin() : sections.end(), section.value);
+        }
+        return section.error;
+    };
+    if (!f.toolFaceId.empty()) {
+        if (auto problem = addFace(f.toolBodyId, f.toolFaceId, spec.startFace); !problem.empty()) {
+            return Fail(std::move(problem));
+        }
+    }
+    if (!f.targetFaceId.empty()) {
+        const std::string bodyId = f.toolBodyIds.empty() ? std::string() : f.toolBodyIds.front();
+        if (auto problem = addFace(bodyId, f.targetFaceId, spec.endFace); !problem.empty()) {
+            return Fail(std::move(problem));
+        }
+    }
+    if (MakesSurface(f) && (!f.toolFaceId.empty() || !f.targetFaceId.empty())) {
+        return Fail("A surface cannot begin or end at a face of a body");
     }
     spec.rails = std::move(rails.value);
     spec.startWeight = Get(f, param::kStartWeight, 0.0);
@@ -972,21 +1079,32 @@ Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
     }
     Shape centerline;
     if (!f.referenceFeatureId.empty()) {
-        const auto* line = SketchOf(f, context);
+        const auto* line = FindLines(f.referenceFeatureId, context);
         if (!line) {
             return Fail(SketchMissing(f.referenceFeatureId));
         }
-        const auto path = kernel::MakePath(ProfileOf(*line->sketch), line->plane);
+        const auto path = PathOf(*line);
         if (!path) {
             return Fail(path.error);
         }
         centerline = path.value;
     }
+    if (!f.matchedPlaces.empty()) {
+        if (!centerline.IsNull()) {
+            return Fail("Points that belong together work without a centerline");
+        }
+        auto matched = kernel::MatchSections(sections, f.matchedPlaces);
+        if (!matched) {
+            return Fail(matched.error);
+        }
+        sections = std::move(matched.value);
+        spec.matched = true;
+    }
     if (MakesSurface(f)) {
-        return Done(kernel::LoftLines(sections, GetInt(f, param::kRuled, 0) != 0, centerline));
+        return Done(kernel::LoftLines(sections, GetInt(f, param::kRuled, 0) != 0, centerline, spec.matched));
     }
     return Combine(f, context, !isPlain ? kernel::LoftSectionsWith(sections, spec) :
-                   kernel::LoftSections(sections, GetInt(f, param::kRuled, 0) != 0, centerline));
+                   kernel::LoftSections(sections, GetInt(f, param::kRuled, 0) != 0, centerline, spec.matched));
 }
 
 Outcome RibSketch(const FeatureNode& f, const FeatureContext& context) {
@@ -1777,6 +1895,13 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::OffsetSurface:
     case FeatureType::RuledSurface:
     case FeatureType::ExtendEdges:
+    case FeatureType::BlendSurface:
+    case FeatureType::MatchSurface:
+    case FeatureType::HealSurfaces:
+    case FeatureType::ControlPoints:
+    case FeatureType::Untrim:
+    case FeatureType::Unstitch:
+    case FeatureType::ReverseNormal:
     case FeatureType::ReplaceFace: return EvaluateSurface(f, context);
     case FeatureType::ImportedBody: return Imported(f);
     case FeatureType::Sketch:
@@ -1797,10 +1922,21 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::SnapFit:
     case FeatureType::Lip:
     case FeatureType::Rest: return EvaluatePlastic(f, context);
+    case FeatureType::Slot:
+    case FeatureType::Grill:
+    case FeatureType::RuleFillet:
+    case FeatureType::Sculpt:
+    case FeatureType::CopyObject:
+    case FeatureType::BendPart:
+    case FeatureType::Unwrap:
+    case FeatureType::Mark:
+    case FeatureType::Finish: return EvaluatePartCommand(f, context);
+    case FeatureType::Sketch3D: return EvaluateSpaceSketch(f, context);
     case FeatureType::MoveBody: return MoveWholeBody(f, context);
     case FeatureType::ScaleBody: return ScaleBody(f, context);
     case FeatureType::PatternSketch: return PatternSketch(f, context);
     case FeatureType::PatternPath: return PatternPath(f, context);
+    case FeatureType::PatternFollow: return PatternFollow(f, context);
     case FeatureType::Coil: return TurnSketch(f, context);
     case FeatureType::Emboss: return Emboss(f, context);
     case FeatureType::Component: return Place(f, context);

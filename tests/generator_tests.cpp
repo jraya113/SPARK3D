@@ -357,6 +357,35 @@ TEST_F(GeneratedPartTest, BoltedJointDrillsBothPlates) {
     }
 }
 
+TEST_F(GeneratedPartTest, EdgesPlaceABolt) {
+    const auto lower = Box(60, 40, 10);
+    const auto upper = Box(60, 40, 12, {0, 0, 10});
+    auto f = Bolts(lower, upper);
+    const auto edgeAt = [&](double x, double y) {
+        for (const auto& edge : session.ListEdges(upper)) {
+            const auto& at = edge.info.midpoint;
+            if (std::abs(at.x - x) + std::abs(at.y - y) + std::abs(at.z - 22.0) < 1.0e-6) {
+                return edge.id;
+            }
+        }
+        return std::string();
+    };
+    f.targetEdgeIds = {edgeAt(0, 20), edgeAt(30, 0)};
+    f.parameters[param::kEdgeDistance1] = 15.0;
+    f.parameters[param::kEdgeDistance2] = 12.0;
+    const auto id = Add(f);
+    const auto middle = [&]() {
+        const auto box = KernelAdapter::ComputeBoundingBox(session.GetBodyShape(session.GetFeature(id)->outputBodyId).value).value;
+        return std::pair(0.5 * (box.min.x + box.max.x), 0.5 * (box.min.y + box.max.y));
+    };
+    EXPECT_NEAR(middle().first, 15.0, 1.0e-3);
+    EXPECT_NEAR(middle().second, 12.0, 1.0e-3);
+    auto made = *session.GetFeature(id);
+    made.parameters[param::kEdgeDistance1] = 25.0;
+    ASSERT_TRUE(session.UpdateFeature(made).ok);
+    EXPECT_NEAR(middle().first, 25.0, 1.0e-3);
+}
+
 TEST_F(GeneratedPartTest, ScrewsGoIntoThreadedHolesAtSketchPoints) {
     const auto lower = Box(80, 40, 30);
     const auto upper = Box(80, 40, 8, {0, 0, 30});

@@ -273,7 +273,7 @@ TEST_F(DesktopAnnotationTest, StepFilesKeepTheAnnotations) {
     const auto file = Export(QStringLiteral("exportStepButton"), QStringLiteral("part.step"));
     EXPECT_TRUE(file.contains("PARALLELISM_TOLERANCE"));
 
-    PickFile(folder.filePath(QStringLiteral("part.step")));
+    PickToAdd(folder.filePath(QStringLiteral("part.step")));
     Click(QStringLiteral("importButton"));
     ASSERT_EQ(session.ListBodies().size(), 2U) << Error();
     EXPECT_EQ(Texts(), (std::vector<std::string>{"A", "0.1 | A", "B", "0.1 | B"}));

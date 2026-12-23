@@ -15,12 +15,15 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace spark3d::ui::desktop {
+
+class SweepTable;
 
 /// The inputs of one feature in a command panel. The same form makes a new feature and edits an
 /// existing one, and shows the result in the 3D view while the user changes it.
@@ -76,7 +79,8 @@ private:
     /// A face that is stored as toolBodyId and toolFaceId.
     PickField* ToolFace(const char* name, const QString& label, const QString& request);
 
-    QComboBox* SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current);
+    /// With `inSpace`, 3D sketches are offered too.
+    QComboBox* SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current, bool inSpace = false);
     /// The sketch that is stored as referenceFeatureId.
     QComboBox* Profile(Shape shape = Shape::Closed);
     void AxisLine(QComboBox* sketch);
@@ -139,22 +143,56 @@ private:
     void Coil();
     void Emboss();
     void Hole();
-    struct HolePlaceInputs;
+    struct HolePlaceInputs {
+        PickField* face = nullptr;
+        PickField* edges = nullptr;
+        ValueBox* u = nullptr;
+        ValueBox* v = nullptr;
+        std::array<ValueBox*, 2> distances{};
+        std::function<bool()> onFace; // False while something else says where the holes go
+    };
+    /// The fields for a place on a flat face. Set `onFace` before anything else is done with them.
+    [[nodiscard]] HolePlaceInputs AddHolePlace(const QString& request);
+    void ShowHolePlace(const HolePlaceInputs& in);
+    static void ReadHolePlace(const HolePlaceInputs& in, document::FeatureNode& f);
+    /// Where the hole starts, and which way it goes.
+    [[nodiscard]] std::optional<kernel::Axis3> HoleAt(const HolePlaceInputs& in) const;
     /// Lets clicks on the face and on edges place the hole, with arrows for its distances.
     void PlaceByClicks(const HolePlaceInputs& in);
     /// The edges of the model that a field holds.
     [[nodiscard]] std::vector<kernel::EdgeInfo> EdgesIn(const PickField* field) const;
-    void EdgeRound(bool chamfer);
+    PickField* RoundedEdges();
+    void Fillet();
+    void Chamfer();
     void Draft();
     void Align();
     void Boss();
     void SnapFit();
     void Lip();
     void Rest();
+    void SpaceSketchInputs();
+    void HelixInputs();
+    void ProjectedInputs();
+    void CrossingInputs();
+    void BridgeInputs();
+    /// A whole body or some of its faces, stored as targetBodyId and targetFaceIds. Returns the inputs, with
+    /// the choice between the two first.
+    std::vector<QWidget*> BodyOrFaces(const QString& label);
     /// Lets a new feature follow a value of the plastic rule, when the document has one.
     void UseRule(ValueBox* box, const char* parameter, double factor = 1.0);
     /// A second body, stored as toolBodyId, which may stay empty.
     PickField* MatingBody(const PickField* body, const QString& label, const QString& request);
+    void Slot();
+    void Grill();
+    void RuleFillet();
+    void Sculpt();
+    /// Whether the feature works on a whole body or on faces of it. The entries of `items` in this order.
+    QComboBox* BodyOrFaces(const QString& label, const QStringList& items);
+    void CopyObject();
+    void BendPart();
+    void Unwrap();
+    void Mark();
+    void Finish();
     void Shell();
     void Thread();
     void Combine();
@@ -187,12 +225,22 @@ private:
     void SheetLoft();
     void Patch();
     void Stitch();
+    void Heal();
+    void ControlPoints();
     void Thicken();
     void OffsetSurfaces();
     void ExtendSurfaceEdges();
+    void UndoTrim();
+    void TakeApart();
+    void TurnOver();
     void Ruled();
     void Trim();
     void ReplaceFaces();
+    void Blend();
+    void Match();
+    /// One edge for each field, when two were selected before the command.
+    void FillTwoEdges(PickField* first, PickField* second);
+    QComboBox* SmoothnessInput(const char* param, const char* name, const QString& label);
     [[nodiscard]] std::vector<std::string> SurfaceBodies() const;
     /// A body that is stored as toolBodyId.
     PickField* ToolBody(const char* name, const QString& label, const QString& request);
@@ -336,6 +384,13 @@ private:
     bool copying_ = false;   // From one box to the other
     std::map<std::string, std::vector<document::SketchArea>> areas_; // By sketch
     bool updating_ = false;
+    class SpaceDrawing;
+    std::shared_ptr<SpaceDrawing> drawing_; // While the user draws a 3D sketch
+    class PointNetEditing;
+    std::shared_ptr<SweepTable> sweepTable_;     // Size and twist of a sweep
+    class LoftPoints;
+    std::shared_ptr<LoftPoints> loftPoints_;     // Points of a loft that belong together
+    std::shared_ptr<PointNetEditing> pointNet_; // While the user moves control points
 };
 
 } // namespace spark3d::ui::desktop

@@ -394,6 +394,10 @@ std::vector<Entry> MakeEntries() {
         {"toolBody", Text("Second body")},
         {"toolBodies", texts},
         {"toolFace", Text("Face on the second body")},
+        {"toolEdges", texts},
+        {"law", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"description", "For SweepSketch: rows of [part of the length from 0 to 1, size, twist in degrees]"}}},
+        {"match", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"description", "For LoftSketch: rows with one place for each section that belong together"}}},
+        {"moves", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"description", "For ControlPoints: [row, column, x, y, z] for each point that moves"}}},
         {"operation", Text("Fuse, Cut or Common with the body")},
         {"shapes", shapes},
         {"harness",
@@ -532,7 +536,7 @@ kernel::Result<std::string> ModelApi::WriteScript() const {
         text += "});\n";
     }
     // The new part can have other IDs, so everything that a feature refers to is written as a variable.
-    constexpr std::string_view kReferences = " body face faces edges sketch reference references toolBody toolBodies toolFace ";
+    constexpr std::string_view kReferences = " body face faces edges sketch reference references toolBody toolBodies toolFace toolEdges ";
     std::map<std::string, std::string> variables;
     const auto features = session_.ListFeatures();
     int number = 0;

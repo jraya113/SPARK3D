@@ -4,6 +4,7 @@
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_file.hpp"
 
+#include <QListWidget>
 #include <QLineEdit>
 #include <QToolBar>
 
@@ -122,6 +123,53 @@ TEST_F(DesktopInPlaceTest, ABodyBecomesAPart) {
     EXPECT_EQ(title, "table *") << Error();
     Click(QStringLiteral("surroundingsButton"));
     EXPECT_NE(Error().find("while you edit"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopInPlaceTest, BodiesBecomeLinkedPartsInAnAssembly) {
+    Run("file.new");
+    ASSERT_TRUE(session.SetGlobalParameter("size", "20").ok);
+    AddBox(20, 20, 20);
+    AddBox(10, 10, 10, {50, 0, 0});
+    PickFile(folder.filePath(QStringLiteral("layout.spark3d")));
+    Run("file.save_as");
+    const auto make = [&](const std::function<void(QDialog&)>& act) {
+        bool done = false;
+        QTimer::singleShot(0, [&]() {
+            auto* panel = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            panel = panel ? panel : workspace.findChild<QDialog*>(QStringLiteral("commandPanel"));
+            ASSERT_NE(panel, nullptr);
+            act(*panel);
+            done = true;
+        });
+        Click(QStringLiteral("makeComponentsButton"));
+        EXPECT_TRUE(done);
+    };
+    make([](QDialog& panel) {
+        auto* bodies = panel.findChild<QListWidget*>(QStringLiteral("bodies"));
+        ASSERT_EQ(bodies->count(), 2);
+        bodies->item(0)->setText(QStringLiteral("Base"));
+        bodies->item(1)->setText(QStringLiteral("base"));
+        auto* ok = panel.findChild<QPushButton*>(QStringLiteral("okButton"));
+        ok->click();
+        EXPECT_TRUE(panel.findChild<QLabel*>(QStringLiteral("panelMessage"))->text().contains(QStringLiteral("named base"))) << "two files with one name";
+        bodies->item(1)->setText(QStringLiteral("Lid"));
+        panel.findChild<QListWidget*>(QStringLiteral("parameters"))->item(0)->setCheckState(Qt::Checked);
+        ok->click();
+    });
+    EXPECT_EQ(title, "layout Assembly") << Error();
+    ASSERT_EQ(session.ListBodies().size(), 2u);
+    EXPECT_NEAR(session.ListBodies()[1].bounds.min.x, 50.0, 1e-6);
+    EXPECT_TRUE(QFileInfo::exists(folder.filePath(QStringLiteral("Lid.spark3d"))));
+
+    // The first part changes, and the assembly shows it.
+    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("layout.spark3d"))));
+    auto lid = session.ListFeatures().at(1);
+    lid.parameters["dz"] = 30.0;
+    ASSERT_TRUE(session.UpdateFeature(lid).ok);
+    Run("file.save");
+    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("layout Assembly.spark3d"))));
+    Click(QStringLiteral("updateComponentsButton"));
+    EXPECT_NEAR(session.ListBodies()[1].volume, 3000.0, 1e-6) << Error();
 }
 
 TEST_F(DesktopInPlaceTest, AnUnsavedAssemblyHasNoPlaceForParts) {

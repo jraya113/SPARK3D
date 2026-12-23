@@ -298,7 +298,14 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.edit_in_place", &DesktopWorkspace::OnEditInPlace},
         {"asm.surroundings", &DesktopWorkspace::OnToggleSurroundings},
         {"asm.make_part", &DesktopWorkspace::OnMakePart},
+        {"model.make_components", &DesktopWorkspace::OnMakeComponents},
         {"asm.assemble", &DesktopWorkspace::OnAssemble},
+        {"asm.show_relationships", &DesktopWorkspace::OnShowRelations},
+        {"asm.simplify", &DesktopWorkspace::OnSimplify},
+        {"asm.new_view", &DesktopWorkspace::OnNewDesignView},
+        {"asm.new_position", &DesktopWorkspace::OnNewPosition},
+        {"asm.show_sick", &DesktopWorkspace::OnShowBrokenRelations},
+        {"asm.hide_relationships", &DesktopWorkspace::OnHideRelations},
         {"asm.free_move", &DesktopWorkspace::OnFreeMove},
         {"asm.free_rotate", &DesktopWorkspace::OnFreeRotate},
         {"asm.grid_snap", &DesktopWorkspace::OnGridSnap},
@@ -337,17 +344,21 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         return;
     }
     ClearError();
+    if (atHome_ && (id == "edit.undo" || id == "edit.redo")) {
+        Refuse(tr("Open the tab of a document first. This would change one that is not on show."));
+        return;
+    }
     if (presentation_ && id == "asm.update") {
         OnUpdatePresentation();
         return;
     }
     static const std::set<std::string> kForPresentations{"asm.explode", "asm.open_part", "asm.return"};
     if (presentation_ && !kForPresentations.contains(id) &&
-        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id == "file.import")) {
+        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || (id == "file.import" && !atHome_))) {
         Refuse(tr("A presentation cannot change its model. Choose Open Model on the Presentation tab."));
         return;
     }
-    if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id == "file.import")) {
+    if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || (id == "file.import" && !atHome_))) {
         Refuse(tr("A drawing cannot change its models. Right-click a model in the browser and choose Open."));
         return;
     }

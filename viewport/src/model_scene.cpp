@@ -17,6 +17,7 @@
 
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
+#include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -29,6 +30,7 @@
 #include <IVtkTools_ShapeDataSource.hxx>
 #include <IVtkTools_ShapeObject.hxx>
 #include <IVtkTools_ShapePicker.hxx>
+#include <IVtkVTK_ShapeData.hxx>
 #include <IVtk_Types.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -57,6 +59,7 @@
 #include <vtkAppendPolyData.h>
 #include <vtkBoundingBox.h>
 #include <vtkCamera.h>
+#include <vtkCell.h>
 #include <vtkCellArray.h>
 #include <vtkCellData.h>
 #include <vtkCleanPolyData.h>
@@ -68,6 +71,7 @@
 #include <vtkDoubleArray.h>
 #include <vtkFeatureEdges.h>
 #include <vtkFloatArray.h>
+#include <vtkIdTypeArray.h>
 #include <vtkLookupTable.h>
 #include <vtkMapper.h>
 #include <vtkMath.h>
@@ -441,6 +445,19 @@ struct LineActor {
         data->SetLines(cells);
         mapper->SetInputData(data);
     }
+
+    void SetDots(const std::vector<kernel::Vec3>& dots) {
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> cells;
+        for (const auto& p : dots) {
+            cells->InsertNextCell(1);
+            cells->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
+        }
+        vtkNew<vtkPolyData> data;
+        data->SetPoints(points);
+        data->SetVerts(cells);
+        mapper->SetInputData(data);
+    }
 };
 
 /// The finish of Realistic for bodies without one of their own.
@@ -495,6 +512,11 @@ struct ModelScene::Impl {
     std::vector<SketchGeometry> sketches;
     std::string openSketch;
     LineActor sketchLines;
+    LineActor previewLines; // Of a 3D sketch
+    LineActor helperLines;
+    LineActor chosenLines;
+    LineActor guideDots;
+    LineActor chosenDots;
     std::unique_ptr<AnnotationLayer> annotations;
     std::unique_ptr<DatumLayer> datums;
     std::unique_ptr<LineLayer> bodyLines;
@@ -698,6 +720,23 @@ struct ModelScene::Impl {
         trails.actor->GetProperty()->SetLineWidth(1.5);
         standInLines[1].actor->GetProperty()->SetLineWidth(2.0);
         standInLines[2].actor->GetProperty()->SetLineWidth(5.0);
+        previewLines.actor->GetProperty()->SetColor(0.08, 0.40, 0.85);
+        previewLines.actor->GetProperty()->SetLineWidth(3.0);
+        helperLines.actor->GetProperty()->SetColor(0.72, 0.43, 0.0);
+        helperLines.actor->GetProperty()->SetLineWidth(1.5);
+        chosenLines.actor->GetProperty()->SetColor(0.93, 0.45, 0.05);
+        chosenLines.actor->GetProperty()->SetLineWidth(5.0);
+        guideDots.actor->GetProperty()->SetColor(0.08, 0.40, 0.85);
+        guideDots.actor->GetProperty()->SetPointSize(8.0);
+        chosenDots.actor->GetProperty()->SetColor(0.93, 0.45, 0.05);
+        chosenDots.actor->GetProperty()->SetPointSize(11.0);
+        for (LineActor* line : {&previewLines, &helperLines, &chosenLines, &guideDots, &chosenDots}) {
+            // In front of the body that they lie on or in
+            line->mapper->SetResolveCoincidentTopologyToPolygonOffset();
+            line->mapper->SetRelativeCoincidentTopologyLineOffsetParameters(0.0, -33000.0);
+            line->mapper->SetRelativeCoincidentTopologyPointOffsetParameter(-33000.0);
+            renderer->AddActor(line->actor);
+        }
         for (LineActor* line : {&gridLines, &gridAxes, &sketchLines, &trails, &standInLines[0], &standInLines[1], &standInLines[2]}) {
             renderer->AddActor(line->actor);
         }
@@ -999,14 +1038,76 @@ struct ModelScene::Impl {
         return parts;
     }
 
+    /// Gives faces the colors that the look of the body has for them.
+    void PaintFaces(const std::string& id, BodyRenderEntry& entry) {
+        if (entry.hasOverlay) {
+            return;
+        }
+        const auto own = looks.find(id);
+        auto* mapper = entry.shadedMapper.Get();
+        if (own == looks.end() || own->second.faces.empty()) {
+            mapper->ScalarVisibilityOff();
+            return;
+        }
+        mapper->Update();
+        vtkPolyData* mesh = mapper->GetInput();
+        const auto* parts = vtkArrayDownCast<vtkIdTypeArray>(mesh->GetCellData()->GetArray(IVtkVTK_ShapeData::ARRNAME_SUBSHAPE_IDS()));
+        if (!parts) {
+            return;
+        }
+        const auto bytes = [](const double* color) {
+            std::array<unsigned char, 3> made{};
+            for (std::size_t i = 0; i < 3; ++i) {
+                made[i] = static_cast<unsigned char>(std::lround(255.0 * std::clamp(color[i], 0.0, 1.0)));
+            }
+            return made;
+        };
+        std::map<vtkIdType, std::array<unsigned char, 3>> colorOf;
+        for (const auto& [face, color] : own->second.faces) {
+            if (face >= 0 && face < entry.faceMap.Extent()) {
+                colorOf[entry.ivtkShape->GetSubShapeId(entry.faceMap.FindKey(face + 1))] = bytes(color.data());
+            }
+        }
+        const auto rest = bytes(entry.shadedActor->GetProperty()->GetColor());
+        vtkNew<vtkUnsignedCharArray> colors;
+        colors->SetName("FaceColors");
+        colors->SetNumberOfComponents(3);
+        colors->SetNumberOfTuples(mesh->GetNumberOfPoints());
+        for (vtkIdType i = 0; i < mesh->GetNumberOfPoints(); ++i) {
+            colors->SetTypedTuple(i, rest.data());
+        }
+        // Every face has points of its own, so the color ends at its border.
+        for (vtkIdType cell = 0; cell < mesh->GetNumberOfCells(); ++cell) {
+            const auto found = colorOf.find(parts->GetValue(cell));
+            if (found == colorOf.end()) {
+                continue;
+            }
+            auto* points = mesh->GetCell(cell)->GetPointIds();
+            for (vtkIdType i = 0; i < points->GetNumberOfIds(); ++i) {
+                colors->SetTypedTuple(points->GetId(i), found->second.data());
+            }
+        }
+        mesh->GetPointData()->AddArray(colors);
+        mapper->SetScalarModeToUsePointFieldData();
+        mapper->SelectColorArray("FaceColors");
+        mapper->SetColorModeToDirectScalars();
+        mapper->ScalarVisibilityOn();
+    }
+
     void ApplyCurrentAppearance(const std::string& id, BodyRenderEntry& entry) {
+        ApplyLook(id, entry);
+        PaintFaces(id, entry);
+    }
+
+    void ApplyLook(const std::string& id, BodyRenderEntry& entry) {
         vtkProperty* prop = entry.shadedActor->GetProperty();
         const auto own = looks.find(id);
         const bool colored = own != looks.end() && own->second.color;
         const auto* preset = appearance;
         if (own != looks.end()) {
             const auto& wanted = own->second.preset;
-            preset = colored || wanted.empty() || wanted == "default" ? nullptr : FindMaterialPreset(wanted);
+            const bool onlyFaces = !colored && wanted.empty() && !own->second.faces.empty();
+            preset = onlyFaces ? appearance : colored || wanted.empty() || wanted == "default" ? nullptr : FindMaterialPreset(wanted);
         }
         const FaceLook look = PartsOf(displayMode).faces;
         ShadeFaces(entry.shadedActor, look);
@@ -1122,6 +1223,7 @@ struct ModelScene::Impl {
             renderer->RemoveActor(entry.edgeActor);
             RemoveCut(entry);
         }
+        previewLines.actor->VisibilityOff();
         const bool hadPreview = !preview.empty();
         preview.clear();
         DrawFrames(previewFrame, {});
@@ -2333,6 +2435,11 @@ std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& ses
     const auto notes = document::ReadBrowserNotes(session);
     std::vector<SketchGeometry> out;
     for (const auto& feature : features) {
+        if (feature.type == document::FeatureType::Sketch3D && document::IsActive(feature) &&
+            document::IsSketchShown(notes, features, feature.id)) {
+            out.push_back({feature.id, kernel::SampleEdges(feature.curves)});
+            continue;
+        }
         if (feature.type != document::FeatureType::Sketch || !feature.sketch || feature.suppressed ||
             !document::IsSketchShown(notes, features, feature.id)) {
             continue;
@@ -2464,6 +2571,17 @@ bool ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
     impl_->sketches = sketches;
     impl_->DrawSketches();
     return impl_->DropLostSketches();
+}
+
+void ModelScene::SetGuides(const Guides& guides) {
+    impl_->guideDots.SetDots(guides.points);
+    impl_->chosenDots.SetDots(guides.chosenPoints);
+    impl_->chosenLines.SetLines(guides.chosenLines);
+    impl_->helperLines.SetLines(guides.helperLines);
+    impl_->guideDots.actor->SetVisibility(!guides.points.empty());
+    impl_->chosenDots.actor->SetVisibility(!guides.chosenPoints.empty());
+    impl_->chosenLines.actor->SetVisibility(!guides.chosenLines.empty());
+    impl_->helperLines.actor->SetVisibility(!guides.helperLines.empty());
 }
 
 void ModelScene::SetAreas(const std::vector<AreaGeometry>& areas) {
@@ -2631,6 +2749,10 @@ void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
     }
     if (preview.jointOrigin) {
         impl_->DrawFrames(impl_->previewFrame, {*preview.jointOrigin});
+    }
+    if (!preview.lines.empty()) {
+        impl_->previewLines.SetLines(preview.lines);
+        impl_->previewLines.actor->VisibilityOn();
     }
     if (preview.place) {
         using document::DatumKind;
@@ -3209,6 +3331,8 @@ vtkScalarsToColors* ModelScene::ShowOverlay(
     lut->SetRange(range[0], range[1] > range[0] ? range[1] : range[0] + 1.0);
     lut->Build();
 
+    entry.shadedMapper->SetScalarModeToDefault();
+    entry.shadedMapper->SetColorModeToDefault();
     entry.shadedMapper->SetLookupTable(lut);
     entry.shadedMapper->SetScalarRange(range);
     entry.shadedMapper->ScalarVisibilityOn();
@@ -3220,6 +3344,7 @@ void ModelScene::ClearOverlay() {
     for (auto& [id, entry] : impl_->bodies) {
         entry.shadedMapper->ScalarVisibilityOff();
         entry.hasOverlay = false;
+        impl_->PaintFaces(id, entry);
     }
 }
 
@@ -3248,6 +3373,51 @@ std::string StripeShader(double count, bool upright) {
     return code.str();
 }
 
+/// Colors each pixel by what its surface would mirror. The program shares `normalMatrix` with the
+/// vertex shader. It turns the model into the view, and used from the other side, back again.
+std::string MirrorShader(Surroundings around, double turnDegrees) {
+    const double turn = turnDegrees * vtkMath::Pi() / 180.0;
+    std::ostringstream code;
+    code.imbue(std::locale::classic());
+    code << std::fixed
+         << "//VTK::Light::Impl\n"
+            "  vec3 mirrorRay = cameraParallel != 0 ? vec3(0.0, 0.0, -1.0) : normalize(vertexVC.xyz);\n"
+            "  vec3 mirrorWay = normalize(reflect(mirrorRay, normalize(normalVCVSOutput)) * normalMatrix);\n"
+         << "  mirrorWay.xy = mat2(" << std::cos(turn) << ", " << -std::sin(turn) << ", " << std::sin(turn) << ", " << std::cos(turn)
+         << ") * mirrorWay.xy;\n"
+            "  float mirrorAround = atan(mirrorWay.y, mirrorWay.x);\n"
+            "  float mirrorUp = asin(clamp(mirrorWay.z, -1.0, 1.0));\n";
+    if (around == Surroundings::Studio) {
+        // A dark room with a long lamp above, upright lamps at the walls, and a window with four panes
+        code << "  vec3 mirrored = mix(vec3(0.05), vec3(0.24), smoothstep(-0.9, 1.0, mirrorWay.z));\n"
+                "  float mirrorLamp = 0.0;\n"
+                "  if (mirrorWay.z > 0.05) {\n"
+                "    vec2 mirrorAt = abs(mirrorWay.xy / mirrorWay.z);\n"
+                "    mirrorLamp = (1.0 - smoothstep(1.15, 1.2, mirrorAt.x)) * (1.0 - smoothstep(0.28, 0.32, mirrorAt.y));\n"
+                "  }\n"
+                "  float mirrorTall = smoothstep(-0.35, -0.32, mirrorUp) * (1.0 - smoothstep(0.62, 0.65, mirrorUp));\n"
+                "  for (int i = 0; i < 3; ++i) {\n"
+                "    float mirrorSide = abs(mirrorAround - (float(i) * 1.5 - 0.4));\n"
+                "    mirrorLamp = max(mirrorLamp, mirrorTall * (1.0 - smoothstep(0.09, 0.11, mirrorSide)));\n"
+                "  }\n"
+                "  vec2 mirrorPane = abs(vec2(mirrorAround + 1.7, mirrorUp - 0.25));\n"
+                "  float mirrorGlass = smoothstep(0.02, 0.03, min(mirrorPane.x, mirrorPane.y)) * (1.0 - smoothstep(0.36, 0.38, max(mirrorPane.x, mirrorPane.y)));\n"
+                "  mirrorLamp = max(mirrorLamp, 0.9 * mirrorGlass);\n"
+                "  mirrored = mix(mirrored, vec3(1.0, 0.99, 0.96), mirrorLamp);\n";
+    } else {
+        // A clear sky with the sun, hills at the horizon, and land that gets darker towards the viewer
+        code << "  float mirrorHills = 0.05 + 0.035 * sin(mirrorAround * 5.0) + 0.02 * sin(mirrorAround * 13.0 + 1.0);\n"
+                "  vec3 mirrored = mix(vec3(0.93, 0.95, 0.97), vec3(0.16, 0.40, 0.76), smoothstep(0.0, 1.1, mirrorUp));\n"
+                "  vec3 mirrorSun = normalize(vec3(-0.5, -0.6, 0.62));\n"
+                "  mirrored = mix(mirrored, vec3(1.0, 0.98, 0.88), smoothstep(0.985, 0.99, dot(mirrorWay, mirrorSun)));\n"
+                "  mirrored = mix(vec3(0.25, 0.33, 0.36), mirrored, smoothstep(mirrorHills - 0.005, mirrorHills + 0.005, mirrorUp));\n"
+                "  vec3 mirrorLand = mix(vec3(0.46, 0.42, 0.32), vec3(0.14, 0.12, 0.09), smoothstep(0.0, 1.2, -mirrorUp));\n"
+                "  mirrored = mix(mirrorLand, mirrored, smoothstep(-0.004, 0.004, mirrorUp));\n";
+    }
+    code << "  gl_FragData[0].rgb = mirrored;\n";
+    return code.str();
+}
+
 } // namespace
 
 void ModelScene::SetPainting(const std::optional<Painting>& painting) {
@@ -3261,8 +3431,10 @@ void ModelScene::SetPainting(const std::optional<Painting>& painting) {
     const std::size_t count = painting->points.size();
     const bool isSmooth = painting->normals.size() == count;
     const bool hasStripes = painting->stripes > 0.0 && isSmooth;
+    const bool isMirror = painting->mirrors != Surroundings::None && isSmooth;
+    const bool hasShader = hasStripes || isMirror; // It makes the colors.
     const bool byPoint = painting->pointColors.size() == count;
-    if (!hasStripes && !byPoint && painting->colors.size() != painting->triangles.size()) {
+    if (!hasShader && !byPoint && painting->colors.size() != painting->triangles.size()) {
         return;
     }
     vtkNew<vtkPoints> points;
@@ -3278,7 +3450,7 @@ void ModelScene::SetPainting(const std::optional<Painting>& painting) {
         for (const auto corner : painting->triangles[i]) {
             cells->InsertCellPoint(static_cast<vtkIdType>(corner));
         }
-        if (!hasStripes && !byPoint) {
+        if (!hasShader && !byPoint) {
             colors->InsertNextTypedTuple(painting->colors[i].data());
         }
     }
@@ -3295,7 +3467,7 @@ void ModelScene::SetPainting(const std::optional<Painting>& painting) {
     }
     vtkNew<vtkPolyDataMapper> mapper;
     mapper->SetInputData(data);
-    if (hasStripes) {
+    if (hasShader) {
         mapper->ScalarVisibilityOff();
     } else if (byPoint) {
         for (const auto& color : painting->pointColors) {
@@ -3323,6 +3495,9 @@ void ModelScene::SetPainting(const std::optional<Painting>& painting) {
     if (hasStripes) {
         impl_->painting->GetShaderProperty()->AddFragmentShaderReplacement(
             "//VTK::Light::Impl", true, StripeShader(painting->stripes, painting->uprightStripes), false);
+    } else if (isMirror) {
+        impl_->painting->GetShaderProperty()->AddFragmentShaderReplacement(
+            "//VTK::Light::Impl", true, MirrorShader(painting->mirrors, painting->turnDegrees), false);
     }
     impl_->renderer->AddActor(impl_->painting);
 }

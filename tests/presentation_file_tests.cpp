@@ -79,6 +79,15 @@ TEST_F(PresentationFileTest, FindsTheModelAfterBothMoved) {
     EXPECT_EQ(read.value.model, ComponentFileName(folder / "new" / "model.spark3d"));
 }
 
+TEST_F(PresentationFileTest, LooksOnlyBesideItselfForAModelOnAnotherComputer) {
+    const auto file = folder / "show.spark3dshow";
+    Write(file, R"({"format":"SPARK3D presentation","version":1,"model":"//server/parts/model.spark3d","shown":1,"properties":{},)"
+                R"("views":[{"id":1,"name":"One","spacing":0,"moved":{},"trails":true,"hidden":[]}]})");
+    const auto read = LoadPresentation(file);
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value.model, ComponentFileName(folder / "model.spark3d"));
+}
+
 TEST_F(PresentationFileTest, RefusesOtherFiles) {
     EXPECT_FALSE(LoadPresentation(folder / "nothing.spark3dshow"));
     const auto file = folder / "bad.spark3dshow";

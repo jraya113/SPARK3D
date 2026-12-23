@@ -5,6 +5,7 @@ add_executable(spark3d_core_tests
     animation_tests.cpp
     component_tests.cpp
     body_to_part_tests.cpp
+    linked_parts_tests.cpp
     derive_tests.cpp
     fastener_stack_tests.cpp
     constraint_solver_tests.cpp
@@ -14,14 +15,27 @@ add_executable(spark3d_core_tests
     feature_history_tests.cpp
     freeform_tests.cpp
     modeling_features_tests.cpp
+    noted_threads_tests.cpp
     sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
+    surface_blend_tests.cpp
+    surface_heal_tests.cpp
+    bridge_curve_tests.cpp
+    surface_points_tests.cpp
+    section_match_tests.cpp
+    sweep_law_tests.cpp
     surface_features_tests.cpp
     small_holes_tests.cpp
     surface_samples_tests.cpp
     surface_history_tests.cpp
     body_features_tests.cpp
     plastic_features_tests.cpp
+    part_command_tests.cpp
+    smooth_fillet_tests.cpp
+    rounds_and_bridges_tests.cpp
+    bend_part_tests.cpp
+    unwrap_tests.cpp
+    space_sketch_tests.cpp
     compare_tests.cpp
     measure_tests.cpp
     related_items_tests.cpp
@@ -32,7 +46,9 @@ add_executable(spark3d_core_tests
     length_unit_tests.cpp
     body_materials_tests.cpp
     browser_notes_tests.cpp
+    properties_and_forms_tests.cpp
     mbd_tests.cpp
+    model_sizes_tests.cpp
     stack_up_tests.cpp
     weld_tests.cpp
 )
@@ -312,8 +328,11 @@ if(TARGET spark3d::drawing)
         drawing_tests.cpp
         drawing_arrange_tests.cpp
         drawing_cut_views_tests.cpp
+        drawing_view_kinds_tests.cpp
+    drawing_thread_lines_tests.cpp
         drawing_sources_tests.cpp
         drawing_feature_notes_tests.cpp
+        drawing_styles_tests.cpp
         drawing_template_tests.cpp
     )
     target_link_libraries(spark3d_drawing_tests
@@ -705,10 +724,14 @@ if(TARGET spark3d::ui_desktop)
     add_executable(spark3d_desktop_workspace_tests
         desktop_annotation_tests.cpp
         desktop_drawing_cut_tests.cpp
+        desktop_drawing_view_kinds_tests.cpp
+        desktop_drawing_sizes_tests.cpp
+        desktop_drawing_styles_tests.cpp
         desktop_drawing_tests.cpp
         desktop_drawing_tools_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
+        desktop_properties_tests.cpp
         $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
@@ -723,6 +746,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_documents_tests.cpp
         desktop_visibility_tests.cpp
         desktop_feature_tests.cpp
+        desktop_part_command_tests.cpp
         desktop_frame_tests.cpp
         desktop_generator_tests.cpp
         desktop_render_tests.cpp

@@ -1,12 +1,14 @@
 // Center lines by hand, lines on the sheet, revision clouds and the notes of a flat pattern
 #include "painter.hpp"
 
+#include "spark3d/drawing/feature_notes.hpp"
 #include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 
 namespace spark3d::drawing {
 
@@ -40,6 +42,16 @@ void DrawCross(Painter& paint, const Vec2& at, double reach) {
 void DrawPast(Painter& paint, const Vec2& from, const Vec2& to) {
     const Vec2 past = Mul(Unit(Sub(to, from)), kPast);
     paint.Line(Pen::Center, Sub(from, past), Add(to, past));
+}
+
+/// All in mm on the sheet, with the radius of each hole
+void DrawHoleCircle(Painter& paint, const Vec2& center, double radius, const std::vector<std::pair<Vec2, double>>& holes) {
+    paint.Draw(Pen::Center, Arc(center, radius, 0.0, 2.0 * kPi));
+    DrawCross(paint, center, 3.0);
+    for (const auto& [at, size] : holes) {
+        const Vec2 way = Mul(Unit(Sub(at, center)), size + kPast);
+        paint.Line(Pen::Center, Sub(at, way), Add(at, way));
+    }
 }
 
 /// Midway between two lines, as long as they reach.
@@ -116,6 +128,99 @@ bool AreOnCircle(const std::vector<Vec2>& points, double tolerance) {
     });
 }
 
+std::vector<HoleCircle> HoleCirclesOf(const std::vector<CenterMark>& marks) {
+    constexpr double kNear = 1.0e-3;
+    constexpr std::size_t kMost = 200; // A plate with more has them in rows.
+    std::vector<HoleCircle> out;
+    std::map<std::pair<long long, bool>, std::vector<CenterMark>> bySize;
+    for (const auto& mark : marks) {
+        bySize[{std::llround(mark.radius / kNear), mark.hidden}].push_back(mark);
+    }
+    for (const auto& [size, holes] : bySize) {
+        if (holes.size() < 3 || holes.size() > kMost) {
+            continue;
+        }
+        Vec2 middle{};
+        for (const auto& hole : holes) {
+            middle = Add(middle, Mul(hole.at, 1.0 / static_cast<double>(holes.size())));
+        }
+        std::vector<Vec2> centers{middle};
+        for (const auto& mark : marks) {
+            centers.push_back(mark.at);
+        }
+        for (const auto& center : centers) {
+            std::map<long long, std::vector<CenterMark>> byDistance;
+            for (const auto& hole : holes) {
+                if (const double away = Distance(hole.at, center); away > kNear) {
+                    byDistance[std::llround(away / (2.0 * kNear))].push_back(hole);
+                }
+            }
+            for (const auto& [away, ring] : byDistance) {
+                std::vector<double> angles;
+                for (const auto& hole : ring) {
+                    angles.push_back(std::atan2(hole.at.v - center.v, hole.at.u - center.u));
+                }
+                std::sort(angles.begin(), angles.end());
+                const double step = 2.0 * kPi / static_cast<double>(ring.size());
+                bool isEven = ring.size() >= 3;
+                for (std::size_t i = 0; i + 1 < angles.size() && isEven; ++i) {
+                    isEven = std::abs(angles[i + 1] - angles[i] - step) < 1.0e-3;
+                }
+                const double radius = Distance(ring.front().at, center);
+                if (isEven && std::none_of(out.begin(), out.end(), [&](const HoleCircle& other) { return Distance(other.at, center) < 0.01 && std::abs(other.radius - radius) < 0.01; })) {
+                    out.push_back({center, radius, ring});
+                }
+            }
+        }
+    }
+    return out;
+}
+
+void DrawCenters(const View& view, const ViewGeometry& geometry, SheetGraphics& out) {
+    if (!view.centerMarks || view.pictorial) {
+        return;
+    }
+    Painter paint(out, view.id);
+    const auto& options = view.centers;
+    const auto isWanted = [&](double radius) { return radius >= options.smallest - 1.0e-6 && (options.largest <= 0.0 || radius <= options.largest + 1.0e-6); };
+    std::vector<CenterMark> marks;
+    const auto take = [&](const std::vector<CenterMark>& from) {
+        for (const auto& mark : from) {
+            if ((!mark.hidden || view.hiddenLines) && isWanted(mark.radius) && !IsLeftOut(view, mark.at)) {
+                marks.push_back(mark);
+            }
+        }
+    };
+    if (options.marks || options.patterns) {
+        take(geometry.marks);
+    }
+    if (options.patterns) {
+        for (const auto& circle : HoleCirclesOf(marks)) {
+            std::vector<std::pair<Vec2, double>> holes;
+            for (const auto& hole : circle.holes) {
+                holes.emplace_back(ToSheet(view, hole.at), hole.radius * view.scale);
+                std::erase_if(marks, [&](const CenterMark& mark) { return mark.at.u == hole.at.u && mark.at.v == hole.at.v; });
+            }
+            DrawHoleCircle(paint, ToSheet(view, circle.at), circle.radius * view.scale, holes);
+        }
+    }
+    if (!options.marks) {
+        marks.clear();
+    }
+    if (options.arcs) {
+        take(geometry.arcMarks);
+    }
+    for (const auto& mark : marks) {
+        DrawCross(paint, ToSheet(view, mark.at), mark.radius * view.scale + kPast);
+    }
+    for (const auto& line : geometry.centerLines) {
+        if (options.lines && (!line.hidden || view.hiddenLines) && (line.radius == 0.0 || isWanted(line.radius)) &&
+            !WithoutBreaks(view, Line(line.from, line.to)).empty()) {
+            DrawPast(paint, ToSheet(view, line.from), ToSheet(view, line.to));
+        }
+    }
+}
+
 void DrawCenter(const View& view, const ViewGeometry& geometry, const CenterItem& item, SheetGraphics& out) {
     Painter paint(out, item.id);
     std::vector<AnchorPlace> places;
@@ -154,16 +259,47 @@ void DrawCenter(const View& view, const ViewGeometry& geometry, const CenterItem
             }
             break;
         }
-        paint.Draw(Pen::Center, Arc(circle->center, circle->radius, 0.0, 2.0 * kPi));
-        DrawCross(paint, circle->center, 3.0);
+        std::vector<std::pair<Vec2, double>> holes;
         for (std::size_t i = 0; i < places.size(); ++i) {
             const auto* edge = geometry.Find(item.anchors[i].body, item.anchors[i].edge);
-            const double reach = (edge ? edge->radius * view.scale : 0.0) + kPast;
-            const Vec2 way = Unit(Sub(places[i].from, circle->center));
-            paint.Line(Pen::Center, Sub(places[i].from, Mul(way, reach)), Add(places[i].from, Mul(way, reach)));
+            holes.emplace_back(places[i].from, edge ? edge->radius * view.scale : 0.0);
         }
+        DrawHoleCircle(paint, circle->center, circle->radius, holes);
         break;
     }
+    }
+}
+
+std::vector<Curve> CurvesOf(SketchKind kind, const std::vector<Vec2>& points) {
+    switch (kind) {
+    case SketchKind::Line: {
+        Curve line;
+        line.kind = points.size() == 2 ? Curve::Kind::Line : Curve::Kind::Polyline;
+        line.points = points;
+        return {line};
+    }
+    case SketchKind::Rectangle: {
+        const Vec2 right{points[1].u, points[0].v};
+        const Vec2 up{points[0].u, points[1].v};
+        return {Line(points[0], right), Line(right, points[1]), Line(points[1], up), Line(up, points[0])};
+    }
+    case SketchKind::Circle:
+        return {Arc(points[0], std::max(Distance(points[0], points[1]), 0.01), 0.0, 2.0 * kPi)};
+    case SketchKind::Arc: {
+        const auto circle = Through(points[0], points[1], points[2]);
+        if (!circle) {
+            return {Line(points[0], points[2])};
+        }
+        const bool isLeftTurn = Cross(Sub(points[1], points[0]), Sub(points[2], points[1])) > 0.0;
+        const Vec2 first = Sub(isLeftTurn ? points[0] : points[2], circle->center);
+        const Vec2 last = Sub(isLeftTurn ? points[2] : points[0], circle->center);
+        const double start = std::atan2(first.v, first.u);
+        double sweep = std::atan2(last.v, last.u) - start;
+        sweep = sweep <= 0.0 ? sweep + 2.0 * kPi : sweep;
+        return {Arc(circle->center, circle->radius, start, sweep)};
+    }
+    default:
+        return {}; // A cloud or a mark is no geometry.
     }
 }
 
@@ -179,35 +315,10 @@ void DrawSketch(const View* view, const SheetSketch& sketch, SheetGraphics& out)
                     : sketch.style == SketchStyle::Dashed ? Pen::Hidden
                     : sketch.style == SketchStyle::Center ? Pen::Center
                                                           : Pen::Thin;
+    for (auto& curve : CurvesOf(sketch.kind, points)) {
+        paint.Draw(pen, std::move(curve));
+    }
     switch (sketch.kind) {
-    case SketchKind::Line: {
-        Curve line;
-        line.kind = points.size() == 2 ? Curve::Kind::Line : Curve::Kind::Polyline;
-        line.points = points;
-        paint.Draw(pen, std::move(line));
-        break;
-    }
-    case SketchKind::Rectangle:
-        paint.Box(pen, points[0], points[1]);
-        break;
-    case SketchKind::Circle:
-        paint.Draw(pen, Arc(points[0], std::max(Distance(points[0], points[1]), 0.01), 0.0, 2.0 * kPi));
-        break;
-    case SketchKind::Arc: {
-        const auto circle = Through(points[0], points[1], points[2]);
-        if (!circle) {
-            paint.Line(pen, points[0], points[2]);
-            break;
-        }
-        const bool isLeftTurn = Cross(Sub(points[1], points[0]), Sub(points[2], points[1])) > 0.0;
-        const Vec2 first = Sub(isLeftTurn ? points[0] : points[2], circle->center);
-        const Vec2 last = Sub(isLeftTurn ? points[2] : points[0], circle->center);
-        const double start = std::atan2(first.v, first.u);
-        double sweep = std::atan2(last.v, last.u) - start;
-        sweep = sweep <= 0.0 ? sweep + 2.0 * kPi : sweep;
-        paint.Draw(pen, Arc(circle->center, circle->radius, start, sweep));
-        break;
-    }
     case SketchKind::Cloud:
         DrawCloud(paint, points[0], points[1]);
         if (!sketch.text.empty()) {
@@ -216,6 +327,8 @@ void DrawSketch(const View* view, const SheetSketch& sketch, SheetGraphics& out)
         break;
     case SketchKind::Tag:
         DrawTag(paint, points[0], sketch.text);
+        break;
+    default:
         break;
     }
 }
@@ -236,7 +349,7 @@ void DrawBendNotes(const View& view, const ViewGeometry& geometry, const Documen
             continue;
         }
         const std::string text = numbers ? "B" + std::to_string(i + 1)
-                                         : std::string(bend.up ? "UP " : "DOWN ") + NumberText(bend.angle, 1) + "° R" + LengthNumber(bend.radius, info.unit, 2, info.standard);
+                                         : BendText(bend, info.unit, info.standard);
         const Vec2 way = Sub(longest.second, longest.first);
         const double angle = Readable(std::atan2(way.v, way.u));
         const Vec2 up{-std::sin(angle), std::cos(angle)};

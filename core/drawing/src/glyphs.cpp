@@ -175,10 +175,42 @@ std::string WithSigns(const std::string& text) {
     return out;
 }
 
+void Painter::Arrow(const Vec2& tip, const Vec2& way, double length) {
+    const ArrowHead head = length > 0.0 ? ArrowHead::Filled : look_.head;
+    length = length > 0.0 ? length : look_.arrow;
+    const Vec2 back = Sub(tip, Mul(way, length));
+    const Vec2 side = Mul(Left(way), length / 6.0);
+    switch (head) {
+    case ArrowHead::Filled:
+        out_.fills.push_back({owner_, {tip, Add(back, side), Sub(back, side)}});
+        break;
+    case ArrowHead::Open:
+        Line(Pen::Thin, tip, Add(back, side));
+        Line(Pen::Thin, tip, Sub(back, side));
+        break;
+    case ArrowHead::Dot: {
+        constexpr int kSides = 16;
+        std::vector<Vec2> points;
+        for (int i = 0; i < kSides; ++i) {
+            points.push_back(Polar(tip, 0.2 * length, 2.0 * kPi * i / kSides));
+        }
+        out_.fills.push_back({owner_, std::move(points)});
+        break;
+    }
+    case ArrowHead::Slash: {
+        const Vec2 half = Mul(Unit(Add(way, Left(way))), 0.5 * length);
+        Line(Pen::Thin, Sub(tip, half), Add(tip, half));
+        break;
+    }
+    }
+}
+
 void Painter::Text(const std::string& text, const Vec2& at, double height, Align align, double angle, bool bold) {
+    bold = bold || isBold_;
     const auto pieces = SplitText(text);
+    const std::string font = font_ == kFonts.front().name ? std::string() : font_;
     if (pieces.size() == 1 && pieces[0].sign == 0) {
-        out_.labels.push_back({owner_, text, at, height, angle, align, bold});
+        out_.labels.push_back({owner_, text, at, height, angle, align, bold, isItalic_, font});
         return;
     }
     const Vec2 along{std::cos(angle), std::sin(angle)};
@@ -186,7 +218,7 @@ void Painter::Text(const std::string& text, const Vec2& at, double height, Align
     Vec2 place = Sub(at, Mul(along, align == Align::Left ? 0.0 : align == Align::Center ? 0.5 * width : width));
     for (const auto& piece : pieces) {
         if (piece.sign == 0) {
-            out_.labels.push_back({owner_, piece.text, place, height, angle, Align::Left, bold});
+            out_.labels.push_back({owner_, piece.text, place, height, angle, Align::Left, bold, isItalic_, font});
             place = Add(place, Mul(along, TextWidth(piece.text, height, bold)));
         } else {
             DrawSignGlyph(*this, piece.sign, place, height, angle);

@@ -4,6 +4,7 @@
         <file>svg/boss-head.svg</file>
         <file>svg/boss-thread.svg</file>
         <file>svg/boss.svg</file>
+        <file>svg/curvature-comb.svg</file>
         <file>svg/draft-both-sides.svg</file>
         <file>svg/draft-from-base.svg</file>
         <file>svg/draft-from-plane.svg</file>
@@ -11,6 +12,13 @@
         <file>svg/lip-raised.svg</file>
         <file>svg/lip.svg</file>
         <file>svg/plastic-rule.svg</file>
+        <file>svg/reflection-check.svg</file>
+        <file>svg/reverse-normal.svg</file>
+        <file>svg/sketch-3d.svg</file>
+        <file>svg/helix-curve.svg</file>
+        <file>svg/project-surface.svg</file>
+        <file>svg/intersection-curve.svg</file>
+        <file>svg/bridge-curve.svg</file>
         <file>svg/rest.svg</file>
         <file>svg/snap-fit.svg</file>
         <file>svg/snap-hook.svg</file>
@@ -116,6 +124,8 @@
         <file>svg/ejector-pins.svg</file>
         <file>svg/mold-base.svg</file>
         <file>svg/documents.svg</file>
+        <file>svg/unstitch.svg</file>
+        <file>svg/untrim.svg</file>
         <file>svg/windows-side-by-side.svg</file>
         <file>svg/windows-stacked.svg</file>
         <file>svg/draft-analysis.svg</file>
@@ -251,10 +261,29 @@
         <file>svg/copy-with-joints.svg</file>
         <file>svg/create-part.svg</file>
         <file>svg/edit-in-place.svg</file>
+        <file>svg/make-components.svg</file>
         <file>svg/make-part.svg</file>
         <file>svg/show-assembly.svg</file>
         <file>svg/derive.svg</file>
         <file>svg/insert-component.svg</file>
+        <file>svg/pattern-follow.svg</file>
+        <file>svg/simplify.svg</file>
+        <file>svg/position.svg</file>
+        <file>svg/degrees-of-freedom.svg</file>
+        <file>svg/relations-hide.svg</file>
+        <file>svg/relations-sick.svg</file>
+        <file>svg/relations-show.svg</file>
+        <file>svg/relation-symmetry.svg</file>
+        <file>svg/relation-insert.svg</file>
+        <file>svg/relation-tangent.svg</file>
+        <file>svg/relation-angle.svg</file>
+        <file>svg/relation-flush.svg</file>
+        <file>svg/drive-step-back.svg</file>
+        <file>svg/drive-step.svg</file>
+        <file>svg/drive-stop.svg</file>
+        <file>svg/drive-reverse.svg</file>
+        <file>svg/drive-end.svg</file>
+        <file>svg/drive-start.svg</file>
         <file>svg/assemble.svg</file>
         <file>svg/grid-snap.svg</file>
         <file>svg/free-rotate.svg</file>
@@ -407,6 +436,7 @@
         <file>svg/rocket-flight.svg</file>
         <file>svg/rocket-transition.svg</file>
         <file>svg/rotate.svg</file>
+        <file>svg/forms.svg</file>
         <file>svg/rules.svg</file>
         <file>svg/save-as.svg</file>
         <file>svg/save-view.svg</file>
@@ -579,14 +609,49 @@
         <file>svg/work-axis.svg</file>
         <file>svg/work-plane.svg</file>
         <file>svg/work-point.svg</file>
+        <file>svg/blend-surface.svg</file>
+        <file>svg/match-surface.svg</file>
+        <file>svg/edge-smoothness.svg</file>
+        <file>svg/heal-surfaces.svg</file>
+        <file>svg/control-points.svg</file>
         <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>
         <file>svg/zoom.svg</file>
         <file>svg/break-out-view.svg</file>
         <file>svg/slice-view.svg</file>
         <file>svg/crop-view.svg</file>
+        <file>svg/overlay-view.svg</file>
+        <file>svg/draft-view.svg</file>
+        <file>svg/auto-centers.svg</file>
+        <file>svg/bend-note.svg</file>
+        <file>svg/punch-note.svg</file>
+        <file>svg/own-symbol.svg</file>
+        <file>svg/magnetic-line.svg</file>
+        <file>svg/versions-table.svg</file>
+        <file>svg/drawing-styles.svg</file>
+        <file>svg/drawing-layers.svg</file>
+        <file>svg/retrieve-dimensions.svg</file>
         <file>svg/hole-note.svg</file>
         <file>svg/chamfer-note.svg</file>
+        <file>svg/bend-length-angle.svg</file>
+        <file>svg/bend-radius-length.svg</file>
+        <file>svg/bend-radius-angle.svg</file>
+        <file>svg/bends-inward.svg</file>
+        <file>svg/bends-outward.svg</file>
+        <file>svg/bends-all.svg</file>
+        <file>svg/slot-t.svg</file>
+        <file>svg/slot-stepped.svg</file>
+        <file>svg/slot-plain.svg</file>
+        <file>svg/finish.svg</file>
+        <file>svg/full-round.svg</file>
+        <file>svg/mark.svg</file>
+        <file>svg/unwrap.svg</file>
+        <file>svg/bend-part.svg</file>
+        <file>svg/copy-object.svg</file>
+        <file>svg/sculpt.svg</file>
+        <file>svg/rule-fillet.svg</file>
+        <file>svg/grill.svg</file>
+        <file>svg/cut-slot.svg</file>
     </qresource>
     <qresource prefix="/spark3d/ui/icons">
         <file>logo.svg</file>

@@ -297,6 +297,8 @@ void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, c
     };
     const auto align = [&]() { vector(b.direction - a.direction * sense, 1.0); };
     const auto onAxis = [&]() { vector(Cross(between, a.direction), 1.0 / size); };
+    // Axes and points have no side, so only the size of an offset counts between them.
+    const auto apart = [&](const Vec3& way) { length(Length(way) - std::abs(c.offset)); };
     // The flat side, the other one, and the way from the flat one to the other
     const bool flatFirst = a.form == Form::Plane;
     const Datum& flat = flatFirst ? a : b;
@@ -316,14 +318,15 @@ void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, c
                 length(height - c.offset);
             }
         } else if (a.form == Form::Point && b.form == Form::Point) {
-            vector(between, 1.0 / size);
+            c.offset == 0.0 ? vector(between, 1.0 / size) : apart(between);
         } else if (a.form == Form::Point) {
-            vector(Cross(between, b.direction), 1.0 / size);
+            const Vec3 way = Cross(between, b.direction);
+            c.offset == 0.0 ? vector(way, 1.0 / size) : apart(way);
         } else {
             if (b.form != Form::Point) {
                 align();
             }
-            onAxis();
+            c.offset == 0.0 ? onAxis() : apart(Cross(between, a.direction));
         }
         break;
     case ConstraintKind::Flush:
@@ -414,14 +417,14 @@ void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, c
 
     const double turn = TurnBetween(a, b);
     const double slide = Dot(between, a.direction);
-    if (c.kind == ConstraintKind::Rigid || c.kind == ConstraintKind::Slider || (CanTurn(c.kind) && c.driven)) {
+    if (c.kind == ConstraintKind::Rigid || c.kind == ConstraintKind::Slider || (CanTurn(c.kind) && c.driven && !c.freeTurn)) {
         out.push_back(Wrapped(turn - c.angleDeg * kRadians));
     } else if (CanTurn(c.kind) && c.turnLimits && withLimits) {
         const Range range{c.turnLimits->min * kRadians, c.turnLimits->max * kRadians};
         const double middle = 0.5 * (range.min + range.max);
         out.push_back(Beyond(middle + Wrapped(turn - middle), range));
     }
-    if (CanSlide(c.kind) && c.driven) {
+    if (CanSlide(c.kind) && c.driven && !c.freeSlide) {
         length(slide - c.offset);
     } else if (CanSlide(c.kind) && c.slideLimits && withLimits) {
         length(Beyond(slide, *c.slideLimits));
@@ -648,6 +651,7 @@ public:
 
     /// Levenberg and Marquardt's method. Its short steps keep the parts near where they were.
     [[nodiscard]] bool Settle(int iterations) {
+        PartCoincident();
         double damping = 1.0e-3;
         auto residuals = Residuals();
         const auto cost = [](const std::vector<double>& r) {
@@ -683,7 +687,8 @@ public:
             while (!better && damping < 1.0e8) {
                 Matrix damped = normal;
                 for (std::size_t c = 0; c < n; ++c) {
-                    damped(c, c) += damping;
+                    // A part would rather move than turn, as a hand would put it there. The last, short steps are exact.
+                    damped(c, c) += c % 6 < 3 || damping < 1.0e-6 ? damping : 100.0 * damping;
                 }
                 auto step = SolveSymmetric(std::move(damped), gradient);
                 if (!step.empty()) {
@@ -721,6 +726,28 @@ public:
     }
 
 private:
+    /// Axes or points that lie in one place and should have a distance show no way to go. This gives them one.
+    void PartCoincident() {
+        for (const std::size_t i : used_) {
+            const auto& c = constraints_[i];
+            if (c.kind != ConstraintKind::Mate || c.offset == 0.0 || c.first.form == Form::Plane || c.second.form == Form::Plane) {
+                continue;
+            }
+            const Datum a = ToModel(PlaceOf(c.a), c.first);
+            const Datum b = ToModel(PlaceOf(c.b), c.second);
+            const Vec3 between = b.point - a.point;
+            const Vec3 along = a.form != Form::Point ? a.direction : b.form != Form::Point ? b.direction : Vec3{};
+            if (Length(between - along * Dot(between, along)) > 1.0e-6 * size_) {
+                continue;
+            }
+            const auto part = std::find_if(moving_.begin(), moving_.end(), [&](int p) { return p == c.a || p == c.b; });
+            if (part != moving_.end()) {
+                const Datum& axis = a.form != Form::Point ? a : b;
+                auto& origin = parts_[static_cast<std::size_t>(*part)].place.origin;
+                origin = origin + (axis.xDir + Cross(axis.direction, axis.xDir)) * (1.0e-3 * size_);
+            }
+        }
+    }
     [[nodiscard]] const Plane3& PlaceOf(int part) const { return parts_[static_cast<std::size_t>(part)].place; }
     void Add(std::size_t i, bool withLimits, std::vector<double>& out) const {
         const auto& c = constraints_[used_[i]];
@@ -743,6 +770,92 @@ private:
     std::vector<double> sense_;
     double size_ = 1.0;
 };
+
+/// Rows become columns.
+Matrix Transposed(const Matrix& a) {
+    Matrix out(a.Columns(), a.Rows());
+    for (std::size_t r = 0; r < a.Rows(); ++r) {
+        for (std::size_t c = 0; c < a.Columns(); ++c) {
+            out(c, r) = a(r, c);
+        }
+    }
+    return out;
+}
+
+/// A small motion of a part: how its middle moves, and around what it turns.
+struct SmallMotion {
+    Vec3 move{};
+    Vec3 turn{};
+};
+SmallMotion operator*(const SmallMotion& m, double by) { return {m.move * by, m.turn * by}; }
+SmallMotion operator+(const SmallMotion& a, const SmallMotion& b) { return {a.move + b.move, a.turn + b.turn}; }
+
+/// The same motions, but along the axes of the part where that is possible. `way` is the turn or the
+/// move of a motion, whichever tells them apart.
+std::vector<SmallMotion> AlongAxes(std::vector<SmallMotion> motions, const Plane3& place, Vec3 SmallMotion::*way) {
+    std::vector<SmallMotion> square;
+    const auto rest = [&](SmallMotion m, const std::vector<SmallMotion>& others) {
+        for (const auto& other : others) {
+            m = m + other * -Dot(m.*way, other.*way);
+        }
+        return m;
+    };
+    for (const auto& each : motions) {
+        const auto m = rest(each, square);
+        if (const double length = Length(m.*way); length > 1.0e-6) {
+            square.push_back(m * (1.0 / length));
+        }
+    }
+    std::vector<SmallMotion> out;
+    while (out.size() < square.size()) {
+        SmallMotion best;
+        double longest = 0.0;
+        for (const Vec3& axis : {place.xDir, Cross(place.normal, place.xDir), place.normal}) {
+            SmallMotion onAxis;
+            for (const auto& each : square) {
+                onAxis = onAxis + each * Dot(axis, each.*way);
+            }
+            onAxis = rest(onAxis, out);
+            if (const double length = Length(onAxis.*way); length > longest + 1.0e-6) {
+                longest = length;
+                best = onAxis * (1.0 / length);
+            }
+        }
+        if (longest == 0.0) {
+            break;
+        }
+        out.push_back(best);
+    }
+    return out;
+}
+
+/// `can` has the motions of the part as columns, square to each other.
+FreeMotions SplitMotions(const Matrix& can, const RigidPart& part, double size) {
+    const auto combine = [&](const Matrix& factors) {
+        std::vector<SmallMotion> out(factors.Columns());
+        for (std::size_t f = 0; f < factors.Columns(); ++f) {
+            for (std::size_t c = 0; c < can.Columns(); ++c) {
+                out[f] = out[f] + SmallMotion{{can(0, c), can(1, c), can(2, c)}, {can(3, c), can(4, c), can(5, c)}} * factors(c, f);
+            }
+        }
+        return out;
+    };
+    Matrix turns(3, can.Columns());
+    for (std::size_t c = 0; c < can.Columns(); ++c) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            turns(k, c) = can(3 + k, c);
+        }
+    }
+    const Matrix still = NullSpace(turns, 1.0e-6); // These do not turn it.
+    FreeMotions out;
+    for (const auto& each : AlongAxes(combine(still), part.place, &SmallMotion::move)) {
+        out.slides.push_back(each.move);
+    }
+    for (const auto& each : AlongAxes(combine(NullSpace(Transposed(still), 1.0e-6)), part.place, &SmallMotion::turn)) {
+        out.turns.push_back({each.turn, CenterOf(part) + Cross(each.turn, each.move) * size});
+    }
+    return out;
+}
 
 } // namespace
 
@@ -819,8 +932,8 @@ void ConstraintSolver::PrepareLinks() {
     for (std::size_t i = 0; i < constraints_.size(); ++i) {
         const auto& c = constraints_[i];
         if (IsJoint(c.kind) && c.driven) {
-            turns[i] = CanTurn(c.kind) ? std::optional(c.angleDeg * kRadians) : std::nullopt;
-            slides[i] = CanSlide(c.kind) ? std::optional(c.offset) : std::nullopt;
+            turns[i] = CanTurn(c.kind) && !c.freeTurn ? std::optional(c.angleDeg * kRadians) : std::nullopt;
+            slides[i] = CanSlide(c.kind) && !c.freeSlide ? std::optional(c.offset) : std::nullopt;
         }
     }
     for (bool found = true; found;) {
@@ -922,17 +1035,11 @@ bool ConstraintSolver::Settle(const Group& group, int iterations) {
     return Equations(parts_, constraints_, links_, group.parts, group.constraints).Settle(iterations);
 }
 
-bool ConstraintSolver::SolveGroup(const Group& group) {
-    const auto before = parts_;
-    {
-        const Equations equations(parts_, constraints_, links_, group.parts, group.constraints);
-        if (Largest(equations.Residuals()) < kHolds) {
-            return true; // Nothing moves, not even by rounding.
-        }
-    }
+bool ConstraintSolver::Approach(const Group& group) {
     if (group.parts.size() > 1) {
         // Without a grounded part, the first one stays where it is and the others come to it. Otherwise
         // each of them would give way a little, and turn for no visible reason.
+        const auto before = parts_;
         auto& first = parts_[static_cast<std::size_t>(group.parts.front())];
         const Group others{{group.parts.begin() + 1, group.parts.end()}, group.constraints};
         first.fixed = true;
@@ -945,7 +1052,106 @@ bool ConstraintSolver::SolveGroup(const Group& group) {
         parts_ = before;
     }
     TurnOpposites(group);
-    if (Settle(group, 60)) {
+    return Settle(group, 60);
+}
+
+bool ConstraintSolver::Drive(std::size_t constraint, DrivenValue what, double value) {
+    auto& c = constraints_[constraint];
+    const auto groups = Groups();
+    const auto group = std::find_if(groups.begin(), groups.end(), [&](const Group& g) {
+        return std::find(g.constraints.begin(), g.constraints.end(), constraint) != g.constraints.end();
+    });
+    if (group == groups.end()) {
+        return false;
+    }
+    const auto before = parts_;
+    const auto constraints = constraints_;
+    const auto links = links_;
+    bool holds = false;
+    if (c.kind == ConstraintKind::Angle) {
+        holds = TurnTo(*group, constraint, value);
+    } else {
+        if (IsJoint(c.kind)) {
+            c.freeSlide = what == DrivenValue::Angle && (!c.driven || c.freeSlide);
+            c.freeTurn = what == DrivenValue::Offset && (!c.driven || c.freeTurn);
+            c.driven = true;
+        }
+        (what == DrivenValue::Angle ? c.angleDeg : c.offset) = value;
+        const auto errors = errors_; // A link that did not fit before still does not.
+        links_ = std::vector<Link>(constraints_.size());
+        PrepareLinks();
+        for (std::size_t i = 0; i < errors.size(); ++i) {
+            errors_[i] = errors_[i].empty() ? errors[i] : errors_[i];
+        }
+        holds = Approach(*group);
+    }
+    if (!holds) {
+        parts_ = before;
+        constraints_ = constraints;
+        links_ = links;
+    }
+    return holds;
+}
+
+bool ConstraintSolver::TurnTo(const Group& group, std::size_t constraint, double angleDeg) {
+    auto& c = constraints_[constraint];
+    auto& partA = parts_[static_cast<std::size_t>(c.a)];
+    auto& partB = parts_[static_cast<std::size_t>(c.b)];
+    const Datum a = ToModel(partA.place, c.first);
+    const Datum b = ToModel(partB.place, c.second);
+    const double from = drivenAngle_.value_or(c.angleDeg);
+    const auto inOneTurn = [](double angle) { return angle - 360.0 * std::floor(angle / 360.0); };
+    // The angle between two directions is the same on both sides. The way there keeps to one side.
+    std::vector<Vec3> axes;
+    const Vec3 across = Cross(a.direction, b.direction);
+    if (Length(across) > 1.0e-3) {
+        axes.push_back(Unit(across) * (inOneTurn(from) > 180.0 ? -1.0 : 1.0));
+    } else if (drivenAxis_) {
+        axes.push_back(TurnBy(partA.place, *drivenAxis_));
+    } else {
+        for (const std::size_t i : group.constraints) { // Such as the hinge between the two
+            const auto& other = constraints_[i];
+            if (i == constraint || IsLink(other.kind) || (other.a != c.b && other.b != c.b)) {
+                continue;
+            }
+            const Vec3 axis = TurnBy(parts_[static_cast<std::size_t>(other.a)].place, other.first.direction);
+            if (std::abs(Dot(axis, b.direction)) < 1.0e-3) {
+                axes.push_back(axis);
+            }
+        }
+        axes.push_back(b.xDir);
+        axes.push_back(Cross(b.direction, b.xDir));
+    }
+    const double inside = inOneTurn(angleDeg);
+    c.angleDeg = inside > 180.0 ? 360.0 - inside : inside;
+    const double turn = (angleDeg - from) * kRadians;
+    const auto before = parts_;
+    for (const Vec3& axis : axes) {
+        parts_ = before;
+        if (partB.fixed) {
+            partA.place = Moved(partA.place, a.point, axis * -turn, {});
+        } else {
+            partB.place = Moved(partB.place, b.point, axis * turn, {});
+        }
+        if (Approach(group)) {
+            const Plane3& place = partA.place;
+            drivenAxis_ = Vec3{Dot(axis, place.xDir), Dot(axis, Cross(place.normal, place.xDir)), Dot(axis, place.normal)};
+            drivenAngle_ = angleDeg;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ConstraintSolver::SolveGroup(const Group& group) {
+    const auto before = parts_;
+    {
+        const Equations equations(parts_, constraints_, links_, group.parts, group.constraints);
+        if (Largest(equations.Residuals()) < kHolds) {
+            return true; // Nothing moves, not even by rounding.
+        }
+    }
+    if (Approach(group)) {
         return true;
     }
     // The way there may lead over a hump, so try from other places nearby. They are the same each
@@ -1013,7 +1219,15 @@ JointPosition ConstraintSolver::PositionOf(std::size_t constraint) const {
 }
 
 std::vector<int> ConstraintSolver::Freedom() const {
-    std::vector<int> out(parts_.size(), 0);
+    std::vector<int> out;
+    for (const auto& motions : Motions()) {
+        out.push_back(motions.Count());
+    }
+    return out;
+}
+
+std::vector<FreeMotions> ConstraintSolver::Motions() const {
+    std::vector<FreeMotions> out(parts_.size());
     auto parts = parts_;
     for (const Group& group : Groups()) {
         Equations equations(parts, constraints_, links_, group.parts, group.constraints);
@@ -1026,7 +1240,9 @@ std::vector<int> ConstraintSolver::Freedom() const {
                     own(c, k) = free(6 * m + k, c);
                 }
             }
-            out[static_cast<std::size_t>(group.parts[m])] = 6 - static_cast<int>(NullSpace(own, 1.0e-6).Columns());
+            const Matrix can = NullSpace(Transposed(NullSpace(own, 1.0e-6)), 1.0e-6);
+            const auto part = static_cast<std::size_t>(group.parts[m]);
+            out[part] = SplitMotions(can, parts_[part], equations.Size());
         }
     }
     return out;

@@ -37,6 +37,10 @@ public:
     CommandResult SetComponentPlaces(const std::vector<ComponentPlace>& places) override;
     [[nodiscard]] kernel::Result<std::shared_ptr<ComponentDrag>> DragComponent(
         std::string_view bodyId, const kernel::Vec3& grabbed) const override;
+    [[nodiscard]] kernel::Result<std::shared_ptr<ConstraintDrive>> DriveConstraint(
+        std::string_view featureId, assembly::DrivenValue what, bool stopAtContact) const override;
+    CommandResult KeepDriven(const ConstraintDrive& drive) override;
+    CommandResult SetAssemblyValues(const AssemblyValues& values, std::string_view record, std::string text) override;
     [[nodiscard]] AssemblyState GetAssemblyState() const override;
     CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) override;
     CommandResult ReplaceFeature(
@@ -110,8 +114,9 @@ public:
     CommandResult RenameGlobalParameter(std::string_view name, std::string_view newName) override;
     [[nodiscard]] kernel::Result<double> EvaluateFormula(std::string_view formula) const override;
     [[nodiscard]] kernel::Result<std::vector<kernel::Vec2>> EvaluateCurve(const CurveEquation& equation) const override;
-    /// Sketch dimensions with a formula need a solver, which this library does not have.
-    void SetSketchSolver(SketchSolveFunction solver);
+    /// Sketch dimensions with a formula need a solver, which this library does not have. A 3D sketch
+    /// needs one of its own.
+    void SetSketchSolver(SketchSolveFunction solver, SpaceSolveFunction spaceSolver = {});
     /// Gives a feature parameter a formula, such as the name of a global parameter.
     CommandResult BindFeatureParameter(
         std::string_view featureId,

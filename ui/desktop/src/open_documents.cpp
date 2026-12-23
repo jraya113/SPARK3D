@@ -81,6 +81,7 @@ struct DesktopWorkspace::OpenDocument {
     std::vector<materials::Material> materialsInFile;
     bool showsCenterOfMass = false;
     std::set<std::string> hiddenBodies;
+    std::pair<int, std::set<std::string>> takenView;
     std::set<int> openEnvironments;
     bool isAssembly = false;
     bool partColors = false;
@@ -239,6 +240,7 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(materialsInFile_, with.materialsInFile);
     swap(showsCenterOfMass_, with.showsCenterOfMass);
     swap(hiddenBodies_, with.hiddenBodies);
+    swap(takenView_, with.takenView);
     swap(openEnvironments_, with.openEnvironments);
     swap(isAssembly_, with.isAssembly);
     swap(partColors_, with.partColors);
@@ -253,6 +255,8 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(sheetNames_, with.sheetNames);
     swap(savedContentId_, with.savedContentId);
     swap(objectVisibility_, with.objectVisibility);
+    shownRelations_ = Relations::None; // The parts are others.
+    relationParts_.clear();
 }
 
 void DesktopWorkspace::ExchangeForDrawing(OpenDocument& with) {
@@ -466,8 +470,8 @@ void DesktopWorkspace::UpdateParts() {
         return;
     }
     const auto features = session_.ListFeatures();
-    if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.type == document::FeatureType::Component; })) {
-        OnUpdateComponents();
+    if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.component != nullptr; })) {
+        OnUpdateComponents(); // Also what is derived from a file
     }
 }
 

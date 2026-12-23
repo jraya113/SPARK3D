@@ -1,4 +1,5 @@
 // Surfaces from sketches, faces and edges, and what can be done with them.
+#include "spark3d/kernel/curve_bends.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/surface_features.hpp"
@@ -7,6 +8,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <string>
 #include <vector>
 
 using namespace spark3d::kernel;
@@ -214,4 +216,104 @@ TEST(SurfaceFeaturesTest, ReplacedFaceTakesTheShapeOfTheSurface) {
     EXPECT_NEAR(Volume(Must(ReplaceFaceWith(box, top, slope(10, 30)))), 40.0 * 30.0 * 20.0, 1.0e-2);
     const auto little = Must(ExtrudeLines(Must(MakeLines({Line({5, 30}, {15, 30})}, front)), {0, 60, 0}));
     EXPECT_NE(ReplaceFaceWith(box, top, little).error.find("reach past"), std::string::npos);
+}
+
+TEST(SurfaceFeaturesTest, UntrimFillsOpeningsAndRestoresTheOutline) {
+    const auto plate = Plate(50, 30);
+    const auto post = [](double x, double y) {
+        return Must(KernelAdapter::MakeCylinder(4, 40, {{x, y, -20}, {0, 0, 1}}));
+    };
+    const auto pierced = Must(TrimWith(Must(TrimWith(plate, post(12, 15), false)), post(30, 15), false));
+    ASSERT_NEAR(Area(pierced), 1500.0 - 2 * kPi * 16, 1.0e-3);
+    EXPECT_NEAR(Area(Must(Untrim(pierced, {{0}, {}, false}))), 1500.0, 1.0e-3);
+    const auto rim = EdgesWhere(pierced, [](const Vec3& p) { return std::hypot(p.x - 12, p.y - 15) < 4.01; });
+    ASSERT_FALSE(rim.empty());
+    EXPECT_NEAR(Area(Must(Untrim(pierced, {{}, {rim.front()}, false}))), 1500.0 - kPi * 16, 1.0e-3) << "only that hole";
+    EXPECT_FALSE(Untrim(plate, {{0}, {}, false}).ok) << "nothing is cut away";
+    EXPECT_FALSE(Untrim(plate, {{}, {}, false}).ok);
+
+    // A disk goes back to the square around it, also when it was turned over and moved.
+    const auto disk = Must(TranslateShape(Must(TurnOver(Must(TrimWith(plate, post(25, 15), true)))), {100, 0, 5}));
+    ASSERT_NEAR(Area(disk), kPi * 16, 1.0e-3);
+    const auto square = Must(Untrim(disk, {{0}, {}, true}));
+    EXPECT_NEAR(Area(square), 64.0, 1.0e-3);
+    EXPECT_NEAR(KernelAdapter::ComputeBoundingBox(square).value.min.x, 121.0, 1.0e-3);
+    EXPECT_NEAR(KernelAdapter::EnumerateFaces(square).front().normal.z, KernelAdapter::EnumerateFaces(disk).front().normal.z, 1.0e-9);
+
+    // A hole in the side of a tube, and a face that others hold on to
+    const auto tube = Must(ExtrudeLines(Must(MakeLines({Circle({0, 0}, 20)}, kGround)), {0, 0, 50}));
+    const auto drill = Must(KernelAdapter::MakeCylinder(5, 60, {{0, 0, 25}, {0, 1, 0}}));
+    const auto drilled = Must(TrimWith(tube, drill, false));
+    ASSERT_LT(Area(drilled), 2 * kPi * 20 * 50 - 70);
+    EXPECT_NEAR(Area(Must(Untrim(drilled, {{0}, {}, false}))), 2 * kPi * 20 * 50, 0.01);
+    const auto corner = Must(ExtrudeLines(Must(MakeLines({Line({0, 0}, {30, 0}), Line({30, 0}, {30, 20})}, kGround)), {0, 0, 10}));
+    EXPECT_NE(Untrim(corner, {{0}, {}, true}).error.find("Unstitch"), std::string::npos);
+    EXPECT_FALSE(Untrim(Must(KernelAdapter::MakeBox(10, 10, 10)), {{0}, {}, false}).ok);
+}
+
+TEST(SurfaceFeaturesTest, UntrimFindsTheFormerEndOfAFreeSurface) {
+    const Plane3 upright{{0, 0, 0}, {0, 1, 0}, {1, 0, 0}};
+    const auto wave = Must(MakeLines({{SketchCurveKind::Spline, {{0, 0}, {15, 6}, {30, -4}, {50, 3}}, 0.0}}, upright));
+    const auto whole = Must(ExtrudeLines(wave, {0, 40, 0}));
+    const auto box = Must(TranslateShape(Must(KernelAdapter::MakeBox(20, 100, 100)), {40, -20, -50}));
+    const auto part = Must(TrimWith(whole, box, false));
+    ASSERT_LT(Area(part), Area(whole) - 300);
+    EXPECT_NEAR(Area(Must(Untrim(part, {{0}, {}, true}))), Area(whole), 0.01);
+}
+
+TEST(SurfaceFeaturesTest, UnstitchTakesFacesOff) {
+    const auto box = Must(KernelAdapter::MakeBox(10, 20, 30));
+    const auto parts = Unstitch(box, {FaceAt(box, {5, 10, 30})}, false);
+    ASSERT_TRUE(parts.ok) << parts.error;
+    ASSERT_EQ(parts.value.size(), 2u);
+    EXPECT_EQ(FaceCount(parts.value[0]), 5);
+    EXPECT_EQ(CountConnectedParts(parts.value[0]), 1);
+    EXPECT_NEAR(Area(parts.value[1]), 200.0, 1.0e-6);
+    EXPECT_EQ(KernelAdapter::Validate(parts.value[0]).solidCount, 0);
+
+    const std::vector<int> all{0, 1, 2, 3, 4, 5};
+    EXPECT_EQ(Unstitch(box, all, true).value.size(), 6u);
+    const auto shell = Unstitch(box, all, false);
+    ASSERT_EQ(shell.value.size(), 1u) << "a solid becomes one surface";
+    EXPECT_FALSE(Unstitch(shell.value[0], all, false).ok) << "nothing changes";
+    // Two opposite faces off leave a ring in one part, and are two parts themselves.
+    EXPECT_EQ(Unstitch(box, {FaceAt(box, {5, 10, 30}), FaceAt(box, {5, 10, 0})}, false).value.size(), 3u);
+    const auto again = KernelAdapter::StitchSurfaces(Unstitch(box, all, true).value, 1.0e-3, true);
+    ASSERT_TRUE(again.ok) << again.error;
+    EXPECT_NEAR(Volume(again.value), 6000.0, 1.0e-6);
+    EXPECT_FALSE(Unstitch(Plate(50, 30), {0}, true).ok);
+    EXPECT_FALSE(Unstitch(box, {}, true).ok);
+}
+
+TEST(SurfaceFeaturesTest, ATurnedSurfaceGrowsToTheOtherSide) {
+    const auto plate = Plate(50, 30);
+    const auto turned = Must(TurnOver(plate));
+    const auto up = KernelAdapter::EnumerateFaces(plate).front().normal;
+    const auto down = KernelAdapter::EnumerateFaces(turned).front().normal;
+    EXPECT_NEAR(up.z, -down.z, 1.0e-9);
+    const auto one = KernelAdapter::ComputeBoundingBox(Must(ThickenFaces(plate, {0}, 5, false))).value;
+    const auto other = KernelAdapter::ComputeBoundingBox(Must(ThickenFaces(turned, {0}, 5, false))).value;
+    EXPECT_NEAR(one.min.z, -other.max.z, 1.0e-3);
+    EXPECT_FALSE(TurnOver(Must(KernelAdapter::MakeBox(10, 10, 10))).ok);
+}
+
+TEST(CurveBendsTest, BendsFollowTheCurve) {
+    const auto arc = Must(MakeLines({Circle({5, 0}, 20)}, kGround));
+    const auto round = FollowBends(arc, {}, 40);
+    ASSERT_TRUE(round.ok) << round.error;
+    ASSERT_EQ(round.value.size(), 1u);
+    ASSERT_EQ(round.value[0].points.size(), 41u);
+    for (std::size_t i = 0; i < 41; ++i) {
+        const auto& at = round.value[0].points[i];
+        const auto& toward = round.value[0].toward[i];
+        EXPECT_NEAR(round.value[0].bends[i], 0.05, 1.0e-9);
+        EXPECT_NEAR(at.x + 20 * toward.x, 5.0, 1.0e-6) << "to the center";
+    }
+    const auto box = Must(KernelAdapter::MakeBox(10, 10, 10));
+    const auto straight = FollowBends(box, {3}, 10);
+    ASSERT_EQ(straight.value.size(), 1u);
+    EXPECT_EQ(straight.value[0].bends[5], 0.0);
+    EXPECT_EQ(FollowBends(box, {}, 10).value.size(), 12u);
+    EXPECT_FALSE(FollowBends(box, {99}, 10).ok);
+    EXPECT_FALSE(FollowBends({}, {}, 10).ok);
 }

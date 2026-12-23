@@ -61,6 +61,10 @@ struct BoltSize {
 [[nodiscard]] kernel::Result<kernel::Shape> MakeNut(const BoltSize& size);
 [[nodiscard]] kernel::Result<kernel::Shape> MakeWasher(const BoltSize& size);
 
+/// How much of a screw with this length has a thread, from its tip: ISO 888 and ISO 4762, or ASME B18.2.1 and
+/// B18.3. The same as the length for a short one.
+[[nodiscard]] double ThreadLength(double diameter, double length, bool inch, bool socketHead);
+
 /// Strength classes of ISO 898-1. For inch screws they stand for SAE J429 grade 5, grade 8, and
 /// ASTM A574 in this order.
 enum class BoltClass { C8_8, C10_9, C12_9 };

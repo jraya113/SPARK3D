@@ -3,6 +3,7 @@
 #include "step_annotations.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/package/linked_file.hpp"
 #include "spark3d/process/process_runner.hpp"
 
 #include <BRepTools.hxx>
@@ -18,7 +19,9 @@
 #include <Quantity_ColorRGBA.hxx>
 #include <STEPCAFControl_Reader.hxx>
 #include <STEPCAFControl_Writer.hxx>
+#include <STEPConstruct_ExternRefs.hxx>
 #include <STEPControl_Controller.hxx>
+#include <STEPControl_Reader.hxx>
 #include <Standard_Failure.hxx>
 #include <TCollection_AsciiString.hxx>
 #include <TCollection_ExtendedString.hxx>
@@ -35,8 +38,10 @@
 #include <XCAFDoc_ColorType.hxx>
 #include <XCAFDoc_DocumentTool.hxx>
 #include <XCAFDoc_ShapeTool.hxx>
+#include <XSControl_WorkSession.hxx>
 
 #include <fstream>
+#include <set>
 #include <sstream>
 
 namespace spark3d::io {
@@ -308,6 +313,38 @@ kernel::Result<bool> IoPipeline::ExportStep(
     }
 }
 
+namespace {
+
+/// Parts of a STEP file can be in other files, which Open CASCADE reads by itself, and those can name
+/// more. Finds the first of them that is on another computer than `path`, before anything reads it.
+std::string ForeignServer(const opencascade::handle<XSControl_WorkSession>& session, const std::filesystem::path& path,
+                          std::set<std::filesystem::path>& known) {
+    STEPConstruct_ExternRefs links(session);
+    links.LoadExternRefs();
+    const auto own = package::ServerOf(process::PathToUtf8(path));
+    for (int i = 1; i <= links.NbExternRefs(); ++i) {
+        const char* const name = links.FileName(i);
+        const std::string file = name ? name : "";
+        if (const auto server = package::ServerOf(file); !server.empty() && server != own) {
+            return server;
+        }
+        std::error_code failed;
+        const auto part = (path.parent_path() / std::filesystem::path(std::u8string(file.begin(), file.end()))).lexically_normal();
+        if (!std::filesystem::is_regular_file(part, failed) || !known.insert(part).second) {
+            continue;
+        }
+        STEPControl_Reader reader;
+        if (reader.ReadFile(process::PathToUtf8(part).c_str()) == IFSelect_RetDone) {
+            if (auto server = ForeignServer(reader.WS(), part, known); !server.empty()) {
+                return server;
+            }
+        }
+    }
+    return {};
+}
+
+} // namespace
+
 kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::path& path) {
     if (!std::filesystem::exists(path)) {
         return kernel::Result<AssemblyDocument>::Failure("ImportStep: file not found");
@@ -326,6 +363,12 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
 
         if (reader.ReadFile(process::PathToUtf8(path).c_str()) != IFSelect_RetDone) {
             return kernel::Result<AssemblyDocument>::Failure("ImportStep: failed to read STEP file");
+        }
+        const auto whole = std::filesystem::absolute(path);
+        std::set<std::filesystem::path> known{whole};
+        if (const auto server = ForeignServer(reader.Reader().WS(), whole, known); !server.empty()) {
+            return kernel::Result<AssemblyDocument>::Failure(
+                "ImportStep: some of its parts are in files on another computer (" + server + "). Export it as one file");
         }
         if (!reader.Transfer(xcafDoc)) {
             return kernel::Result<AssemblyDocument>::Failure("ImportStep: XCAF transfer failed");

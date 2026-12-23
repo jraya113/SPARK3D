@@ -260,6 +260,9 @@ QString SignTitle(const drawing::Sign& sign) {
     if (std::holds_alternative<drawing::GeometricTolerance>(sign)) {
         return Tr("Geometric Tolerance");
     }
+    if (std::holds_alternative<drawing::OwnSign>(sign)) {
+        return Tr("Symbol");
+    }
     return std::holds_alternative<drawing::Weld>(sign) ? Tr("Weld Symbol") : Tr("Balloon");
 }
 

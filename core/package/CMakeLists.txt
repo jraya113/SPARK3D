@@ -2,6 +2,7 @@
 find_package(ZLIB REQUIRED)
 
 add_library(spark3d_package STATIC
+    src/linked_file.cpp
     src/package.cpp
 )
 add_library(spark3d::package ALIAS spark3d_package)

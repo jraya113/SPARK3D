@@ -71,6 +71,12 @@ struct DimensionTexts {
 /// What was typed as the value of a geometric tolerance, with the zeros that the standard wants.
 [[nodiscard]] std::string ToleranceNumber(const std::string& typed, double unit, DimensionStandard standard);
 
+/// A dimension for a size of the model that the view can show, tied to that size. Its text is beside the part at a
+/// distance that suits the scale.
+[[nodiscard]] Dimension DimensionFor(const View& view, const ViewSize& size);
+/// The size of the model that a dimension shows, or an empty text for one that measures edges.
+[[nodiscard]] std::string ModelSizeOf(const Dimension& dimension);
+
 /// Stores where the anchors are now, for when their edges disappear.
 void RememberPlaces(const ViewGeometry& geometry, std::vector<Anchor>& anchors);
 

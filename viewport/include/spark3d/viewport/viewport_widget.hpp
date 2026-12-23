@@ -49,6 +49,12 @@ public:
     /// Draws what a command would do. See ModelScene::ShowPreview.
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
+    /// See ModelScene::SetGuides.
+    void SetGuides(const Guides& guides);
+    /// While this is on, a click sends PlaceClicked and selects nothing.
+    void SetPlaceClicks(bool on);
+    /// The point of a visible face under a place in the widget.
+    [[nodiscard]] std::optional<kernel::Vec3> SurfacePoint(double x, double y);
     /// See ModelScene::SetAreas.
     void SetAreas(const std::vector<AreaGeometry>& areas);
     /// Shows these arrows, which the user drags in MouseStyle::Cad. See HandleDragged.
@@ -290,6 +296,7 @@ signals:
     void SectionWheel(int steps);
     void BodyLooksChanged(const std::vector<spark3d::viewport::BodyLook>& looks);
     void CenterMarked(const std::optional<spark3d::kernel::Vec3>& at);
+    void PlaceClicked(double x, double y);
     /// The user drags an arrow. `pixel` is the size of a pixel there, in the unit of `value`.
     void HandleDragged(const std::string& id, double value, double pixel, bool done);
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);

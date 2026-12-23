@@ -19,7 +19,7 @@ namespace spark3d::kernel {
 [[nodiscard]] Result<Shape> SweepLines(const Shape& lines, const Shape& path, SweepOrientation orientation);
 /// Each section is one line or a point, all lines open or all closed.
 [[nodiscard]] Result<Shape> LoftLines(
-    const std::vector<Shape>& sections, bool ruled, const Shape& centerline = {});
+    const std::vector<Shape>& sections, bool ruled, const Shape& centerline = {}, bool matched = false);
 
 /// Copies of faces that stay together, moved along their normals. A distance of 0 only copies them.
 [[nodiscard]] Result<Shape> OffsetFaces(const Shape& body, const std::vector<int>& faces, double distance);
@@ -49,6 +49,22 @@ struct RuledSpec {
 /// Cuts a surface where `tool` crosses it. A solid tool keeps what lies outside it, or with
 /// `otherSide` inside. A surface keeps the side that its normal points to, or the other one.
 [[nodiscard]] Result<Shape> TrimWith(const Shape& surface, const Shape& tool, bool otherSide);
+
+struct UntrimSpec {
+    std::vector<int> faces; // Lose all of their openings
+    std::vector<int> edges; // Lose the opening or the outline that the edge belongs to
+    bool outline = false;   // The faces lose their outline as well
+};
+/// Undoes cuts in a surface. A face without its outline reaches as far as its surface was made. A flat
+/// or round one, which has no end of its own, fills the rectangle around what was left of it.
+[[nodiscard]] Result<Shape> Untrim(const Shape& surface, const UntrimSpec& spec);
+
+/// Takes faces off a surface or a solid, which becomes a surface. What is left comes first. Faces
+/// that still hang together stay one part, unless `each` puts the chosen ones on their own.
+[[nodiscard]] Result<std::vector<Shape>> Unstitch(const Shape& body, const std::vector<int>& faces, bool each);
+
+/// The same surface with its front at the back.
+[[nodiscard]] Result<Shape> TurnOver(const Shape& surface);
 
 /// Moves a flat face of a solid until it meets `surface`, and gives it that shape.
 [[nodiscard]] Result<Shape> ReplaceFaceWith(const Shape& solid, int face, const Shape& surface);

@@ -30,6 +30,7 @@ struct FeatureContext {
     std::vector<FeatureNode> earlierFeatures;                  // In history order
     /// The changes that an earlier feature made, for the features that repeat them.
     std::function<kernel::Result<std::vector<ToolStep>>(const std::string& featureId)> stepsOf;
+    SpaceSolveFunction solveSpace{}; // For a 3D sketch with constraints
     bool targetIsComponent = false; // Copies of it stay bodies of their own
 };
 
@@ -48,6 +49,8 @@ struct FeatureOutcome {
     /// Where the faces and edges of the target body went. Empty when that is not known.
     std::optional<kernel::TopologyHistory> history;
     std::optional<kernel::Plane3> plane; // Where a sketch or a work feature lies
+    kernel::Shape curves{};              // Of a Sketch3D
+    std::shared_ptr<const SpaceSketch> space{}; // Its contents, when an edge took some of its points along
     /// The new target body of a feature that also makes another body, which is then `shape`.
     kernel::Shape changedTarget{};
     /// What the feature did, when it knows that better than a comparison of the bodies would.
@@ -59,6 +62,7 @@ struct FeatureOutcome {
     const std::vector<std::string>* faceIds = nullptr;
     const std::vector<std::string>* edgeIds = nullptr;
     std::vector<OtherBody> others{};
+    std::vector<kernel::Plane3> frames{}; // For FeatureNode::frames. Of a pattern: where the copies are
     std::string bodyName{}; // Of `shape`, when it is new. Empty takes the name of the feature
     /// The bends of the target body that lie flat from now on, or null in it for none.
     std::optional<sheetmetal::OpenBendsPtr> openBends{};
@@ -75,6 +79,9 @@ struct FeatureOutcome {
 /// The same plane with its origin as close to the world origin as possible, so that a sketch stays
 /// where it was drawn when the face around it changes size. Up in the sketch is up in the model.
 [[nodiscard]] kernel::Plane3 SketchPlane(const kernel::Plane3& plane);
+
+/// Where a hole or bolt on a flat face of `body` starts: at the offsets, or where the edges put it.
+[[nodiscard]] kernel::Result<kernel::Vec3> PlaceHole(const FeatureNode& f, const BodyView& body, const kernel::Plane3& face);
 
 /// Center, normal and a fixed in-plane X direction of a planar face.
 [[nodiscard]] kernel::Plane3 PlaneOfFace(const kernel::FaceInfo& face);

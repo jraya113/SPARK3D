@@ -6,6 +6,7 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFill_CompatibleWires.hxx>
@@ -13,11 +14,16 @@
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_Interpolate.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <NCollection_Array2.hxx>
 #include <NCollection_HArray1.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_List.hxx>
 #include <NCollection_Sequence.hxx>
+#include <TopExp.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Vertex.hxx>
 
@@ -99,6 +105,7 @@ struct Section {
     std::vector<gp_XYZ> points; // kAcross + 1 for each side. Neighbors repeat their common corner
     gp_XYZ middle;
     gp_Dir normal; // Towards the next section
+    std::vector<gp_XYZ> leave; // For each point, the way that goes on from the faces around it
 };
 
 /// Points along the outline, and how many sides it has.
@@ -138,7 +145,10 @@ struct Rail {
     std::function<gp_XYZ(double)> at;
 };
 
-Handle(Geom_BSplineCurve) Through(const std::vector<gp_Pnt>& points, const std::vector<double>& at) {
+/// The first derivatives at the two ends of a curve
+using Slopes = std::pair<gp_XYZ, gp_XYZ>;
+
+Handle(Geom_BSplineCurve) Through(const std::vector<gp_Pnt>& points, const std::vector<double>& at, const Slopes* slopes = nullptr) {
     const int n = static_cast<int>(points.size());
     Handle(NCollection_HArray1<gp_Pnt>) all = new NCollection_HArray1<gp_Pnt>(1, n);
     Handle(NCollection_HArray1<double>) places = new NCollection_HArray1<double>(1, n);
@@ -147,13 +157,18 @@ Handle(Geom_BSplineCurve) Through(const std::vector<gp_Pnt>& points, const std::
         places->SetValue(i + 1, at[static_cast<std::size_t>(i)]);
     }
     GeomAPI_Interpolate curve(all, places, false, 1.0e-12);
+    if (slopes != nullptr) {
+        curve.Load(gp_Vec(slopes->first), gp_Vec(slopes->second), false);
+    }
     curve.Perform();
     return curve.IsDone() ? curve.Curve() : Handle(Geom_BSplineCurve)();
 }
 
 /// The surface through rows of points. Two surfaces with the same points at their borders meet there.
+/// `starts` and `ends` say how the surface leaves the first row and reaches the last one, unless they are empty.
 Handle(Geom_BSplineSurface) SurfaceThrough(const std::vector<std::vector<gp_Pnt>>& rows, const std::vector<double>& across,
-                                           const std::vector<double>& along) {
+                                           const std::vector<double>& along, const std::vector<gp_Pnt>& starts,
+                                           const std::vector<gp_Pnt>& ends) {
     std::vector<Handle(Geom_BSplineCurve)> lines;
     Handle(Geom_BSplineCurve) pattern;
     const auto isPoint = [](const std::vector<gp_Pnt>& row) {
@@ -179,13 +194,29 @@ Handle(Geom_BSplineSurface) SurfaceThrough(const std::vector<std::vector<gp_Pnt>
         }
     }
     const int columns = lines.front()->NbPoles();
+    // A spline depends on its points in a linear way, so slopes have poles like the rows do. Equal slopes
+    // cannot be interpolated by themselves, but a row that is moved by them can.
+    const auto moved = [&](const std::vector<gp_Pnt>& row, const std::vector<gp_Pnt>& slopes) {
+        std::vector<gp_Pnt> points;
+        for (std::size_t i = 0; i < slopes.size(); ++i) {
+            points.emplace_back(row[i].XYZ() + slopes[i].XYZ());
+        }
+        return points.empty() ? Handle(Geom_BSplineCurve)() : Through(points, across);
+    };
+    const auto from = moved(rows.front(), starts);
+    const auto to = moved(rows.back(), ends);
+    if (!starts.empty() && (from.IsNull() || to.IsNull())) {
+        return {};
+    }
     std::vector<Handle(Geom_BSplineCurve)> crossing;
     for (int c = 1; c <= columns; ++c) {
         std::vector<gp_Pnt> poles;
         for (const auto& line : lines) {
             poles.push_back(line->Pole(c));
         }
-        crossing.push_back(Through(poles, along));
+        const Slopes slopes = from.IsNull() ? Slopes()
+                                            : Slopes(from->Pole(c).XYZ() - poles.front().XYZ(), to->Pole(c).XYZ() - poles.back().XYZ());
+        crossing.push_back(Through(poles, along, from.IsNull() ? nullptr : &slopes));
         if (crossing.back().IsNull()) {
             return {};
         }
@@ -215,12 +246,12 @@ class Loft {
 public:
     Loft(const std::vector<Shape>& sections, const LoftSpec& spec) : spec_(spec) {
         for (const auto& section : sections) {
-            sections_.push_back({UnwrapShape(section), {}, {}, {}, {}});
+            sections_.push_back({UnwrapShape(section), {}, {}, {}, {}, {}});
         }
     }
 
     Out Build() {
-        for (const auto& step : {&Loft::FindSections, &Loft::FindRails}) {
+        for (const auto& step : {&Loft::FindSections, &Loft::FindNeighbors, &Loft::FindRails}) {
             if (const std::string problem = (this->*step)(); !problem.empty()) {
                 return Out::Failure(problem);
             }
@@ -238,13 +269,22 @@ public:
         for (std::size_t c = 0; c < across; ++c) {
             const auto line = LineThrough(c);
             for (std::size_t r = 0; r < along.size(); ++r) {
-                rows[r][c] = Bent(line, along[r]);
+                rows[r][c] = Bent(line, c, along[r]);
             }
         }
         for (std::size_t r = 0; r < along.size(); ++r) {
             FollowRails(rows[r], along[r]);
         }
-        return Close(rows, along);
+        std::vector<gp_XYZ> starts;
+        std::vector<gp_XYZ> ends;
+        if (rails_.empty() && (!sections_.front().leave.empty() || !sections_.back().leave.empty())) {
+            for (std::size_t c = 0; c < across; ++c) {
+                const auto line = LineThrough(c);
+                starts.push_back(SlopeAtEnd(line, c, true));
+                ends.push_back(SlopeAtEnd(line, c, false));
+            }
+        }
+        return Close(rows, along, starts, ends);
     }
 
 private:
@@ -271,7 +311,7 @@ private:
         if (wires.IsEmpty()) {
             return "A loft needs at least one section that is not a point";
         }
-        if (wires.Length() > 1) { // The same number of sides for all, which begin at matching corners
+        if (wires.Length() > 1 && !spec_.matched) { // The same number of sides for all, which begin at matching corners
             BRepFill_CompatibleWires match(wires);
             match.Perform();
             if (!match.IsDone()) {
@@ -329,6 +369,112 @@ private:
                 normal = plane->Axis().Direction();
             }
             sections_[s].normal = normal.Dot(gp_Dir(way)) < 0.0 ? normal.Reversed() : normal;
+        }
+        return {};
+    }
+
+    std::string FindNeighbors() {
+        if (spec_.startWeight > 0.0 && !spec_.startFace.body.IsNull()) {
+            if (const std::string problem = Leave(sections_.front(), spec_.startFace, false); !problem.empty()) {
+                return problem;
+            }
+        }
+        return spec_.endWeight > 0.0 && !spec_.endFace.body.IsNull() ? Leave(sections_.back(), spec_.endFace, true) : std::string();
+    }
+
+    /// How the faces around `end` go on at each point of the section. `arrives` turns it along the loft.
+    std::string Leave(Section& section, const LoftEnd& end, bool arrives) const {
+        const TopoDS_Shape& body = UnwrapShape(end.body);
+        const ShapeMap faces = SubShapes(body, TopAbs_FACE);
+        const TopoDS_Face face = TopoDS::Face(faces.FindKey(end.face + 1));
+        gp_Dir outward = PlaneOf(face)->Axis().Direction(); // SectionOfFace has checked that it is flat.
+        if (face.Orientation() == TopAbs_REVERSED) {
+            outward.Reverse();
+        }
+        if (outward.Dot(section.normal) * (arrives ? -1.0 : 1.0) < 0.0) {
+            return "The loft must lead away from the face where it begins or ends";
+        }
+        NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> neighbours;
+        TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, neighbours);
+
+        const std::size_t row = kAcross + 1;
+        std::vector<gp_XYZ> normals(section.points.size()); // Of the faces around
+        std::vector<gp_XYZ> ways(section.points.size());    // At a right angle to the outline
+        const ShapeMap edges = SubShapes(face, TopAbs_EDGE);
+        for (std::size_t side = 0; side < static_cast<std::size_t>(sides_); ++side) {
+            // The edge that the middle of this side lies on. Its ends would fit two edges.
+            const TopoDS_Shape middle = BRepBuilderAPI_MakeVertex(section.points[side * row + kAcross / 2]).Vertex();
+            TopoDS_Edge edge;
+            double least = 1.0e-3;
+            for (int e = 1; e <= edges.Extent(); ++e) {
+                const TopoDS_Shape& each = edges.FindKey(e);
+                const BRepExtrema_DistShapeShape distance(middle, each);
+                if (distance.IsDone() && distance.Value() < least) {
+                    least = distance.Value();
+                    edge = TopoDS::Edge(each);
+                }
+            }
+            const NCollection_List<TopoDS_Shape>* both = edge.IsNull() ? nullptr : neighbours.Seek(edge);
+            if (both == nullptr || both->Extent() != 2) {
+                return "The faces around this face could not be found";
+            }
+            const TopoDS_Face next = TopoDS::Face(both->First().IsSame(face) ? both->Last() : both->First());
+            const BRepAdaptor_Curve curve(edge);
+            const BRepAdaptor_Surface surface(next);
+            for (std::size_t c = side * row; c < (side + 1) * row; ++c) {
+                double start = 0.0;
+                double stop = 0.0;
+                const auto line = BRep_Tool::Curve(edge, start, stop);
+                // At an end, the point can lie a little beyond the line.
+                const GeomAPI_ProjectPointOnCurve on(section.points[c], line, start, stop);
+                const bool atStart = line->Value(start).XYZ().IsEqual(section.points[c], 1.0e-3);
+                const double at = on.NbPoints() > 0 ? on.LowerDistanceParameter() : atStart ? start : stop;
+                gp_Pnt place;
+                gp_Vec tangent;
+                curve.D1(at, place, tangent);
+                double from = 0.0;
+                double to = 0.0;
+                const gp_Pnt2d uv = BRep_Tool::CurveOnSurface(edge, next, from, to)->Value(at);
+                gp_Vec du;
+                gp_Vec dv;
+                surface.D1(uv.X(), uv.Y(), place, du, dv);
+                const gp_Vec normal = du.Crossed(dv);
+                if (normal.Magnitude() < 1.0e-12 || tangent.Magnitude() < 1.0e-12) {
+                    return "The faces around this face have no clear direction at its edges";
+                }
+                normals[c] = normal.Normalized().XYZ();
+                gp_XYZ way = normals[c].Crossed(tangent.Normalized().XYZ());
+                if (way.Dot(outward.XYZ()) < 0.0) {
+                    way.Reverse();
+                }
+                if (way.Dot(outward.XYZ()) < 0.05) {
+                    return "A face beside the end of the loft lies too flat to go on from it";
+                }
+                ways[c] = way;
+            }
+        }
+        // At a corner, the sides can only follow the line where both faces meet.
+        const auto corner = [&](std::size_t c, std::size_t other) {
+            gp_XYZ way = normals[c].Crossed(normals[other]);
+            if (way.Modulus() < 1.0e-3) {
+                return ways[c];
+            }
+            way.Normalize();
+            return way.Dot(outward.XYZ()) < 0.0 ? way.Reversed() : way;
+        };
+        section.leave.resize(section.points.size());
+        for (std::size_t side = 0; side < static_cast<std::size_t>(sides_); ++side) {
+            const std::size_t first = side * row;
+            const std::size_t last = first + kAcross;
+            const auto count = static_cast<std::size_t>(sides_);
+            const gp_XYZ before = corner(first, ((side + count - 1) % count) * row + kAcross) - ways[first];
+            const gp_XYZ after = corner(last, ((side + 1) % count) * row) - ways[last];
+            for (std::size_t c = first; c <= last; ++c) {
+                const double part = static_cast<double>(c - first) / kAcross;
+                gp_XYZ way = ways[c] + before * (1.0 - part) + after * part;
+                way -= normals[c] * way.Dot(normals[c]);
+                section.leave[c] = arrives ? way.Reversed() : way;
+            }
         }
         return {};
     }
@@ -477,25 +623,34 @@ private:
     }
 
     /// The way that the sides must take at an end. `line` starts or ends there with `slope`.
-    static gp_XYZ WantedSlope(const Section& end, const gp_XYZ& slope, double weight) {
+    static gp_XYZ WantedSlope(const Section& end, const gp_XYZ& slope, double weight, std::size_t column) {
+        if (!end.leave.empty()) {
+            return end.leave[column] * weight;
+        }
         const gp_XYZ normal = end.normal.XYZ();
         return end.isPoint ? (slope - normal * slope.Dot(normal)) * weight : normal * weight;
     }
 
-    [[nodiscard]] gp_XYZ Bent(const Smooth<gp_XYZ>& line, double t) const {
+    [[nodiscard]] gp_XYZ SlopeAtEnd(const Smooth<gp_XYZ>& line, std::size_t column, bool atStart) const {
+        const gp_XYZ slope = line.Slope(atStart ? stations_.front() : stations_.back());
+        const double weight = atStart ? spec_.startWeight : spec_.endWeight;
+        return weight > 0.0 ? WantedSlope(atStart ? sections_.front() : sections_.back(), slope, weight, column) : slope;
+    }
+
+    [[nodiscard]] gp_XYZ Bent(const Smooth<gp_XYZ>& line, std::size_t column, double t) const {
         gp_XYZ at = line.At(t);
         const std::size_t last = stations_.size() - 1;
         if (spec_.startWeight > 0.0 && t < stations_[1]) {
             const double size = stations_[1] - stations_[0];
             const double part = (t - stations_[0]) / size;
             const gp_XYZ slope = line.Slope(stations_[0]);
-            at += (WantedSlope(sections_[0], slope, spec_.startWeight) - slope) * (size * part * (1.0 - part) * (1.0 - part));
+            at += (WantedSlope(sections_[0], slope, spec_.startWeight, column) - slope) * (size * part * (1.0 - part) * (1.0 - part));
         }
         if (spec_.endWeight > 0.0 && t > stations_[last - 1]) {
             const double size = stations_[last] - stations_[last - 1];
             const double part = (stations_[last] - t) / size;
             const gp_XYZ slope = line.Slope(stations_[last]);
-            at -= (WantedSlope(sections_[last], slope, spec_.endWeight) - slope) * (size * part * (1.0 - part) * (1.0 - part));
+            at -= (WantedSlope(sections_[last], slope, spec_.endWeight, column) - slope) * (size * part * (1.0 - part) * (1.0 - part));
         }
         return at;
     }
@@ -557,7 +712,8 @@ private:
         }
     }
 
-    [[nodiscard]] Out Close(const std::vector<std::vector<gp_XYZ>>& rows, const std::vector<double>& along) const {
+    [[nodiscard]] Out Close(const std::vector<std::vector<gp_XYZ>>& rows, const std::vector<double>& along,
+                            const std::vector<gp_XYZ>& starts, const std::vector<gp_XYZ>& ends) const {
         const char* failed = "The sections could not be joined. They may cross each other";
         std::vector<double> across;
         for (int i = 0; i <= kAcross; ++i) {
@@ -574,7 +730,14 @@ private:
                     points.emplace_back(row[static_cast<std::size_t>(side * (kAcross + 1) + i)]);
                 }
             }
-            const auto surface = SurfaceThrough(patch, across, along);
+            const auto partOf = [&](const std::vector<gp_XYZ>& slopes) {
+                std::vector<gp_Pnt> part;
+                for (std::size_t i = 0; !slopes.empty() && i <= kAcross; ++i) {
+                    part.emplace_back(slopes[static_cast<std::size_t>(side) * (kAcross + 1) + i]);
+                }
+                return part;
+            };
+            const auto surface = SurfaceThrough(patch, across, along, partOf(starts), partOf(ends));
             const BRepBuilderAPI_MakeFace face = surface.IsNull() ? BRepBuilderAPI_MakeFace() : BRepBuilderAPI_MakeFace(surface, 1.0e-6);
             if (surface.IsNull() || !face.IsDone()) {
                 return Out::Failure(failed);
@@ -617,6 +780,23 @@ private:
 };
 
 } // namespace
+
+Result<Shape> SectionOfFace(const LoftEnd& end) {
+    return Guarded("This face cannot be the end of a loft", [&]() -> Out {
+        const ShapeMap faces = SubShapes(UnwrapShape(end.body), TopAbs_FACE);
+        if (end.face < 0 || end.face >= faces.Extent()) {
+            return Out::Failure("The face at the end of the loft was not found");
+        }
+        const TopoDS_Face face = TopoDS::Face(faces.FindKey(end.face + 1));
+        if (!PlaneOf(face)) {
+            return Out::Failure("A loft can only begin or end at a flat face");
+        }
+        if (SubShapes(face, TopAbs_WIRE).Extent() != 1) {
+            return Out::Failure("A loft cannot begin or end at a face with holes");
+        }
+        return Out::Success(WrapShape(face));
+    });
+}
 
 Result<Shape> LoftSectionsWith(const std::vector<Shape>& sections, const LoftSpec& spec) {
     return Guarded("The sections could not be joined", [&]() -> Out { return Loft(sections, spec).Build(); });

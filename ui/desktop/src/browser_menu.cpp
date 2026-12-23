@@ -6,6 +6,7 @@
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"
 #endif
+#include "spark3d/document/representations.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -60,8 +61,8 @@ QToolButton* DesktopWorkspace::MakeBrowserFilter(QWidget* parent) {
         auto* action = menu->addAction(text);
         action->setCheckable(true);
         action->setData(bit);
-        connect(action, &QAction::toggled, this, [this, button, bit = bit](bool on) {
-            browserFilter_ = on ? browserFilter_ | bit : browserFilter_ & ~bit;
+        connect(action, &QAction::toggled, this, [this, button, mask = bit](bool on) {
+            browserFilter_ = on ? browserFilter_ | mask : browserFilter_ & ~mask;
             button->setChecked(browserFilter_ != 0);
             RefreshBrowser();
         });
@@ -191,21 +192,30 @@ void DesktopWorkspace::RedefineSketch(const std::string& sketch) {
 // --- Colors ---
 
 void DesktopWorkspace::ColorBodies(const std::vector<std::string>& bodies, const QColor& color) {
-    ChangeBrowserNotes([&](auto& notes) {
+    const auto change = [&](auto& keeper) {
         for (const auto& body : bodies) {
             if (color.isValid()) {
-                notes.bodyColors[body] = {color.redF(), color.greenF(), color.blueF()};
+                keeper.bodyColors[body] = {color.redF(), color.greenF(), color.blueF()};
             } else {
-                notes.bodyColors.erase(body);
+                keeper.bodyColors.erase(body);
             }
         }
-    }, color.isValid() ? tr("Changed the color.") : tr("The color is that of the material again."));
+    };
+    const auto representations = document::ReadRepresentations(session_);
+    const auto* view = representations.ActiveView();
+    const bool isInView = view && std::any_of(bodies.begin(), bodies.end(), [&](const auto& body) { return view->bodyColors.contains(body); });
+    if (color.isValid() || isInView) { // Otherwise the color comes from the document itself.
+        if (ChangeActiveView(change)) {
+            return;
+        }
+    }
+    ChangeBrowserNotes(change, color.isValid() ? tr("Changed the color.") : tr("The color is that of the material again."));
 }
 
 void DesktopWorkspace::ChooseColor(const std::vector<std::string>& bodies) {
-    const auto notes = document::ReadBrowserNotes(session_);
-    const auto own = notes.bodyColors.find(bodies.front());
-    const QColor start = own == notes.bodyColors.end()
+    const auto colors = ShownColors();
+    const auto own = colors.find(bodies.front());
+    const QColor start = own == colors.end()
                              ? QColor(Qt::gray)
                              : QColor::fromRgbF(static_cast<float>(own->second[0]), static_cast<float>(own->second[1]), static_cast<float>(own->second[2]));
     const QColor color = QColorDialog::getColor(start, this, tr("Color"));
@@ -246,9 +256,9 @@ void DesktopWorkspace::AddBodyDetails(QMenu& menu, const std::vector<std::string
             ExecuteRegistryCommand(command);
         };
     };
-    const auto notes = document::ReadBrowserNotes(session_);
+    const auto colors = ShownColors();
     menu.addAction(tr("Color..."), this, [this, bodies]() { ChooseColor(bodies); });
-    if (std::any_of(bodies.begin(), bodies.end(), [&](const auto& body) { return notes.bodyColors.contains(body); })) {
+    if (std::any_of(bodies.begin(), bodies.end(), [&](const auto& body) { return colors.contains(body); })) {
         menu.addAction(tr("Clear Color"), this, [this, bodies]() { ColorBodies(bodies, {}); });
     }
     menu.addAction(tr("Measure"), this, withBodies(QStringLiteral("tools.measure")));
@@ -262,12 +272,15 @@ void DesktopWorkspace::AddSketchActions(QMenu& menu, const FeatureNode& sketch) 
     const std::string id = sketch.id;
     AddSwitch(menu, tr("Share Sketch"), notes.sharedSketches.contains(id), this,
               [this, id, on = !notes.sharedSketches.contains(id)]() { ShareSketch(id, on); });
-    if (!document::IsDerived(sketch)) {
+    if (sketch.type == FeatureType::Sketch && !document::IsDerived(sketch)) {
         menu.addAction(tr("Redefine"), this, [this, id]() { ParameterDialog::RunCommand(this, [this, id]() { RedefineSketch(id); }); });
     }
     menu.addSeparator();
     const bool shown = document::IsSketchShown(notes, session_.ListFeatures(), id);
     AddSwitch(menu, tr("Visibility"), shown, this, [this, id, shown]() { ShowSketch(id, !shown); });
+    if (sketch.type != FeatureType::Sketch) {
+        return;
+    }
     const bool sizes = notes.sketchDimensions.contains(id);
     AddSwitch(menu, tr("Dimension Visibility"), sizes, this, [this, id, sizes]() {
         ChangeBrowserNotes([&](auto& changed) {
@@ -397,17 +410,21 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         });
         menu.addSeparator();
     }
+    AddRepresentationActions(menu, item);
     if (item && item == modelBrowser_->topLevelItem(0)) {
         AddDocumentActions(menu);
     }
     if (const auto f = session_.GetFeature(feature.toStdString())) {
         const bool isSketch = f->type == FeatureType::Sketch && !document::IsDerived(*f);
         menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
+        if (!document::DrivenValuesOf(*f).empty()) {
+            menu.addAction(tr("Drive..."), this, run([this, feature]() { DriveConstraint(feature); }))->setEnabled(!f->suppressed);
+        }
         const std::string placed = item->data(0, kRoleBodyId).toString().toStdString();
         const bool hasBody = !placed.empty() && session_.GetBodyShape(placed);
         if (f->type == FeatureType::Component) {
             AddPartActions(menu, *f);
-        } else if (isSketch) {
+        } else if (isSketch || f->type == FeatureType::Sketch3D) {
             AddSketchActions(menu, *f);
         } else if (document::IsDerived(*f)) {
             menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));

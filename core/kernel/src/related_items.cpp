@@ -352,6 +352,31 @@ std::vector<int> SameSizeEdges(const Shape& body, int edge) {
     });
 }
 
+std::vector<EdgeBend> EdgeBends(const Shape& body) {
+    try {
+        const Topology all(body);
+        std::vector<EdgeBend> out(static_cast<std::size_t>(all.EdgeCount()), EdgeBend::None);
+        for (int face = 0; face < all.FaceCount(); ++face) {
+            const TopoDS_Face own = all.Face(face);
+            for (TopExp_Explorer at(own, TopAbs_EDGE); at.More(); at.Next()) {
+                const TopoDS_Edge edge = TopoDS::Edge(at.Current());
+                const int index = all.IndexOf(edge);
+                const auto& owners = all.FacesAt(index);
+                if (owners.size() != 2 || owners.front() != face || BRep_Tool::Degenerated(edge)) {
+                    continue;
+                }
+                const Corner corner = CornerBetween(own, edge, all.Face(owners.back()));
+                out[static_cast<std::size_t>(index)] = corner == Corner::Smooth   ? EdgeBend::None
+                                                       : corner == Corner::Inward ? EdgeBend::Inward
+                                                                                  : EdgeBend::Outward;
+            }
+        }
+        return out;
+    } catch (const Standard_Failure&) {
+        return {};
+    }
+}
+
 std::vector<int> TangentFaces(const Shape& body, int face) {
     return Apply([&]() -> std::vector<int> {
         const Topology all(body);

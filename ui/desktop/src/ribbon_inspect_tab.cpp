@@ -35,8 +35,14 @@ void DesktopWorkspace::BuildInspectTab() {
                                       [this]() { OnCheckThickness(); }, tr("Shows where walls are too thin or too thick")}),
                MakeLargeButton(this, {QStringLiteral("zebraButton"), tr("Zebra\nStripes"), QStringLiteral("zebra-stripes"),
                                       [this]() { OnShowStripes(); }, tr("Shows whether faces go over into each other smoothly")}),
+               MakeLargeButton(this, {QStringLiteral("smoothnessButton"), tr("Edge\nSmoothness"), QStringLiteral("edge-smoothness"),
+                                      [this]() { OnCheckSmoothness(); }, tr("Finds gaps and sharp edges between faces")}),
                MakeLargeButton(this, {QStringLiteral("curvatureButton"), tr("Curvature"), QStringLiteral("curvature"),
-                                      [this]() { OnShowCurvature(); }, tr("Colors a body by how strongly it bends")})}}}),
+                                      [this]() { OnShowCurvature(); }, tr("Colors a body by how strongly it bends")}),
+               MakeLargeButton(this, {QStringLiteral("combButton"), tr("Curvature\nComb"), QStringLiteral("curvature-comb"),
+                                      [this]() { OnShowCombs(); }, tr("Shows along edges and sketches how strongly they bend")}),
+               MakeLargeButton(this, {QStringLiteral("reflectionButton"), tr("Reflection"), QStringLiteral("reflection-check"),
+                                      [this]() { OnShowReflection(); }, tr("Lets a body mirror lamps or a landscape, which shows faults in its shape")})}}}),
         tr("Inspect"));
 }
 
@@ -171,6 +177,10 @@ void DesktopWorkspace::MeasureInto(ParameterDialog& panel, ValueBox& box) {
 }
 
 void DesktopWorkspace::OnValidate() {
+    if (!OnTablet() && !session_.ListBodies().empty()) {
+        ShowFaults();
+        return;
+    }
     std::string error;
     if (session_.ValidateAll(&error)) {
         emit StatusMessage(tr("No faults found in the model."));

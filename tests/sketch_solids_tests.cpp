@@ -154,6 +154,46 @@ TEST_F(SketchSolidsTest, SweepCutsAlongEdges) {
     EXPECT_NEAR(Volume(body), 12000 - (30 + 39), 1.0e-3);
 }
 
+TEST_F(SketchSolidsTest, SweepTakesSizeAndTwistFromATable) {
+    const auto at = [&](double x, double z) { return On(StandardPlane::XZ, {x, 0, z}); };
+    FeatureNode f = From(FeatureType::SweepSketch, Sketch(Drawing().Circle({0, 0}, 10)));
+    f.referenceFeatureIds = {Sketch(Drawing().Chain({at(0, 0), at(0, 90)}, false), StandardPlane::XZ)};
+    f.law = {{0.0, 1.0, 0.0}, {1.0, 0.5, 0.0}};
+    f.parameters = {{param::kLawStraight, 1}};
+    const double cone = kPi * 90 * (100 + 50 + 25) / 3;
+    const auto id = Add(f);
+    EXPECT_NEAR(Volume(BodyOf(id)), cone, 0.001 * cone);
+    ASSERT_TRUE(session.SetParameter(id, param::kLawStraight, 0).ok);
+    const double eased = kPi * 100 * 90 * (1 - 0.5 + 0.25 * 13 / 35); // The integral of (1 - s / 2) squared, with s = 3t² - 2t³
+    EXPECT_NEAR(Volume(BodyOf(id)), eased, 0.001 * eased);
+
+    // A square bar with a waist, turned by a quarter, along an arc
+    const Vec2 center = On(StandardPlane::XZ, {60, 0, 0});
+    const Vec2 start = On(StandardPlane::XZ, {0, 0, 0});
+    const Vec2 end = On(StandardPlane::XZ, {60, 0, 60});
+    const bool turnsLeft = (start.u - center.u) * (end.v - center.v) - (start.v - center.v) * (end.u - center.u) > 0;
+    f = From(FeatureType::SweepSketch, Sketch(Drawing().Rect({-5, -5}, {5, 5}).Circle({0, 0}, 2)));
+    f.referenceFeatureIds = {Sketch(turnsLeft ? Drawing().Arc(center, start, end) : Drawing().Arc(center, end, start), StandardPlane::XZ)};
+    f.law = {{0.0, 1.0, 0.0}, {0.5, 0.5, 45.0}, {1.0, 1.0, 90.0}};
+    const auto bar = BodyOf(Add(f));
+    const double full = (100 - 4 * kPi) * 30 * kPi;
+    EXPECT_GT(Volume(bar), 0.3 * full);
+    EXPECT_LT(Volume(bar), 0.75 * full);
+
+    const auto text = SerializeDocument(session.ExportState());
+    const auto state = ParseDocument(text.value);
+    ASSERT_TRUE(state) << state.error;
+    EXPECT_EQ(state.value.features.back().law, f.law);
+
+    f.parameters[param::kTwistDeg] = 20;
+    Fails(f);
+    f.parameters.clear();
+    f.law[1].at = 0.0;
+    Fails(f);
+    f.law = {{0.0, 0.0, 0.0}, {1.0, 1.0, 0.0}};
+    Fails(f);
+}
+
 TEST_F(SketchSolidsTest, LoftJoinsSectionsPointsAndCenterline) {
     const auto low = Sketch(Drawing().Rect({-10, -10}, {10, 10}));
     const auto high = Sketch(Drawing().Rect({-5, -5}, {5, 5}), StandardPlane::XY, 30);
@@ -290,6 +330,29 @@ TEST_F(SketchSolidsTest, SweepFollowsAGuideRail) {
     EXPECT_FALSE(session.RemoveFeature(rail).ok);
     f.parameters[param::kTwistDeg] = 10;
     Fails(f);
+}
+
+TEST_F(SketchSolidsTest, LoftJoinsPointsThatBelongTogether) {
+    FeatureNode f = From(FeatureType::LoftSketch, {});
+    f.referenceFeatureIds = {Sketch(Drawing().Rect({-10, -10}, {10, 10})), Sketch(Drawing().Rect({-10, -10}, {10, 10}), StandardPlane::XY, 30)};
+    f.parameters = {{param::kRuled, 1}};
+    f.matchedPlaces = {{0.0, 0.0}};
+    EXPECT_NEAR(Volume(BodyOf(Add(f))), 12000, 0.1);
+    f.matchedPlaces = {{0.0, 1.0}};
+    const auto turned = Add(f);
+    EXPECT_NEAR(Volume(BodyOf(turned)), 8000, 0.5);
+
+    // The points are part of the file.
+    const auto text = SerializeDocument(session.ExportState());
+    const auto read = ParseDocument(text.value);
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value.features.back().matchedPlaces, f.matchedPlaces);
+
+    f.matchedPlaces = {{0.0}};
+    EXPECT_NE(Fails(f).find("every section"), std::string::npos);
+    f.matchedPlaces = {{0.0, 0.0}};
+    f.referenceFeatureId = Sketch(Drawing().Chain({{0, 0}, {0, 30}}, false), StandardPlane::XZ);
+    EXPECT_NE(Fails(f).find("centerline"), std::string::npos);
 }
 
 TEST_F(SketchSolidsTest, LoftFollowsGuideRails) {

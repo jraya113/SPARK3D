@@ -6,6 +6,7 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "render_settings.hpp"
+#include "saved_camera.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
@@ -31,14 +32,6 @@ using document::PresentationViews;
 using document::kPresentationRecord;
 
 namespace {
-
-document::PresentationCamera ToSaved(const viewport::CameraState& c) {
-    return {c.position, c.focalPoint, c.viewUp, c.parallelScale, c.viewAngle, c.parallelProjection};
-}
-
-viewport::CameraState FromSaved(const document::PresentationCamera& c) {
-    return {c.position, c.focalPoint, c.viewUp, c.parallelScale, c.viewAngle, c.parallelProjection};
-}
 
 /// The settings that a presentation has of its own. Everything else comes from the model.
 constexpr std::array kOwnProperties{"drawing", "render", "view"};

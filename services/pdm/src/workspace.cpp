@@ -1,5 +1,6 @@
 #include "spark3d/services/pdm/workspace.hpp"
 
+#include "spark3d/package/linked_file.hpp"
 #include "spark3d/package/package.hpp"
 
 #include <QCryptographicHash>
@@ -631,6 +632,10 @@ std::vector<Workspace::NewFile> Workspace::PlanAdd(const std::vector<fs::path>& 
         std::vector<fs::path> all{file};
         for (std::size_t i = 0; i < all.size(); ++i) {
             for (const auto& use : ReadFacts(all[i]).uses) {
+                // Asking for the file would already sign in there.
+                if (const auto server = package::ServerOf(use); !server.empty() && server != package::ServerOf(Utf8(all[i]))) {
+                    throw VaultError(Utf8(all[i].filename()) + " uses a file on another computer (" + server + "). Put both below one folder first.");
+                }
                 const fs::path part = fs::weakly_canonical(all[i].parent_path() / FromUtf8(use), failed);
                 if (failed || !fs::is_regular_file(part, failed)) {
                     throw VaultError(Utf8(all[i].filename()) + " uses " + Utf8(part) + ", which is not there.");

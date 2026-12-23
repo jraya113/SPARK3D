@@ -1,6 +1,7 @@
 #include "spark3d/ui/tablet/tablet_bridge.hpp"
 
 #include "command_menu.hpp"
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/ui/help/about_window.hpp"
@@ -145,6 +146,7 @@ const char* IconOf(const document::FeatureNode& feature) {
         return "pattern-sketch";
     case FeatureType::PatternPath:
         return "pattern-path";
+    case FeatureType::PatternFollow: return "pattern-follow";
     case FeatureType::PushPullFace: return "push-pull";
     case FeatureType::RevolveRect:
     case FeatureType::RevolveSketch: return "revolve";
@@ -228,16 +230,33 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::OffsetSurface: return "offset-surface";
     case FeatureType::RuledSurface: return "ruled-surface";
     case FeatureType::ReplaceFace: return "replace-face";
+    case FeatureType::BlendSurface: return "blend-surface";
+    case FeatureType::MatchSurface: return "match-surface";
     case FeatureType::SplitFace: return "split-face";
     case FeatureType::AlignBody: return "align";
     case FeatureType::Boss: return "boss";
     case FeatureType::SnapFit: return "snap-fit";
     case FeatureType::Lip: return "lip";
     case FeatureType::Rest: return "rest";
+    case FeatureType::Slot: return "cut-slot";
+    case FeatureType::Grill: return "grill";
+    case FeatureType::RuleFillet: return "rule-fillet";
+    case FeatureType::Sculpt: return "sculpt";
+    case FeatureType::CopyObject: return "copy-object";
+    case FeatureType::BendPart: return "bend-part";
+    case FeatureType::Unwrap: return "unwrap";
+    case FeatureType::Mark: return "mark";
+    case FeatureType::Finish: return "finish";
+    case FeatureType::Sketch3D: return document::IconOfSpaceSketch(feature);
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";
     case FeatureType::TrimSurface: return "trim-surface";
+    case FeatureType::ControlPoints: return "control-points";
+    case FeatureType::HealSurfaces: return "heal-surfaces";
     case FeatureType::StitchSurfaces: return "stitch";
+    case FeatureType::Untrim: return "untrim";
+    case FeatureType::Unstitch: return "unstitch";
+    case FeatureType::ReverseNormal: return "reverse-normal";
     case FeatureType::ThickenFace: return "thicken";
     case FeatureType::MoveFace:
         return "move";

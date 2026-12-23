@@ -1,12 +1,15 @@
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
 
+#include "spark3d/document/representations.hpp"
 #include "spark3d/document/body_materials.hpp"
+#include "spark3d/document/finishes.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
 #include <QToolButton>
 #include <QCheckBox>
+#include <QColor>
 #include <QComboBox>
 #include <QCompleter>
 #include <QLabel>
@@ -135,6 +138,17 @@ void DesktopWorkspace::OnBodyMaterial() {
                         : tr("%n body(ies) are made of %1 now.", nullptr, static_cast<int>(bodies.size())).arg(QString::fromStdString(name)));
 }
 
+std::map<std::string, std::array<double, 3>> DesktopWorkspace::ShownColors() const {
+    auto colors = document::ReadBrowserNotes(session_).bodyColors;
+    const auto representations = document::ReadRepresentations(session_);
+    if (const auto* view = representations.ActiveView()) {
+        for (const auto& [body, color] : view->bodyColors) {
+            colors[body] = color;
+        }
+    }
+    return colors;
+}
+
 void DesktopWorkspace::ShowBodyLooks() {
     std::vector<viewport::BodyLook> looks;
     if (partColors_) {
@@ -156,9 +170,19 @@ void DesktopWorkspace::ShowBodyLooks() {
         }
     }
     if (!partColors_) {
-        for (const auto& [body, color] : document::ReadBrowserNotes(session_).bodyColors) {
+        for (const auto& [body, color] : ShownColors()) {
             std::erase_if(looks, [&, id = body](const auto& look) { return look.bodyId == id; });
             looks.push_back({body, {}, color});
+        }
+        for (const auto& finish : document::FinishesOf(session_)) {
+            const QColor color = QColor::fromRgb(static_cast<QRgb>(finish.color));
+            auto look = std::find_if(looks.begin(), looks.end(), [&](const auto& each) { return each.bodyId == finish.bodyId; });
+            if (look == looks.end()) {
+                look = looks.insert(looks.end(), {finish.bodyId, {}});
+            }
+            for (const int face : finish.faces) {
+                look->faces[face] = {color.redF(), color.greenF(), color.blueF()};
+            }
         }
     }
     if (auto* button = findChild<QToolButton*>(QStringLiteral("partColorsButton"))) {
