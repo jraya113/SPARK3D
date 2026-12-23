@@ -1,5 +1,6 @@
 #pragma once
 
+#include "actor_cut.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
 
 #include <vtkSmartPointer.h>
@@ -10,7 +11,6 @@
 #include <vector>
 
 class vtkActor;
-class vtkPlane;
 class vtkRenderer;
 class vtkTextActor3D;
 
@@ -26,8 +26,10 @@ public:
 
     void Set(const std::vector<drawing::ModelAnnotation>& annotations);
     void Select(int id);
-    /// Welds end at this plane. Null shows them whole.
-    void SetCut(vtkPlane* plane);
+    /// Welds end where the bodies are cut open.
+    void SetCut(const Cut& cut);
+    /// Leaves out the welds, or everything else.
+    void SetShown(bool others, bool welds);
 
     struct Hit {
         int id = 0; // 0 for none
@@ -41,6 +43,7 @@ public:
 private:
     struct Item {
         int id = 0;
+        bool isWeld = false;
         kernel::Vec3 at{};
         kernel::Vec3 normal{};
         std::vector<std::pair<kernel::Vec3, kernel::Vec3>> lines;
@@ -51,12 +54,15 @@ private:
     };
     void Build(const drawing::ModelAnnotation& annotation);
     void Color(Item& item) const;
-    void Cut(const Item& item) const;
+    void CutWeld(const Item& item) const;
+    void Show(const Item& item) const;
 
     vtkRenderer* renderer_;
     std::vector<Item> items_;
     int selected_ = 0;
-    vtkPlane* cut_ = nullptr;
+    Cut cut_;
+    bool othersShown_ = true;
+    bool weldsShown_ = true;
 };
 
 } // namespace spark3d::viewport

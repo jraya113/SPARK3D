@@ -309,6 +309,47 @@ TEST_F(SceneSelectTest, EverythingUnderAPointComesNearestFirst) {
     EXPECT_EQ(moved[0].bodyId, "body_2");
 }
 
+TEST_F(SceneSelectTest, TwoSectionPlanesLeaveOutWhatTheyCutAway) {
+    LookFromAbove(false);
+    const kernel::Vec3 low{-5, -5, 40};
+    const kernel::Vec3 high{105, 65, 40};
+    viewport::SectionView section;
+    section.first = {{50.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+    section.second = kernel::Plane3{{0.0, 30.0, 0.0}, {0.0, 1.0, 0.0}, {1.0, 0.0, 0.0}};
+
+    section.kind = viewport::SectionView::Kind::Quarter; // Only X below 50 and Y below 30 stay.
+    scene_.SetSectionView(section);
+    EXPECT_EQ(Window(low, high, false, SelectionFilter::Vertices).size(), 2u);
+    EXPECT_EQ(Window({-5, -5, 40}, {55, 35, 40}, false, SelectionFilter::Bodies).size(), 1u);
+    EXPECT_TRUE(Window({60, 5, 40}, {90, 20, 40}, true, SelectionFilter::Faces).empty());
+    auto at = At(75.0, 15.0, 40.0);
+    EXPECT_TRUE(scene_.ItemsUnder(at[0], at[1], SelectionFilter::Faces).empty());
+
+    section.kind = viewport::SectionView::Kind::ThreeQuarter; // Only X above 50 with Y above 30 goes.
+    scene_.SetSectionView(section);
+    EXPECT_EQ(Window(low, high, false, SelectionFilter::Vertices).size(), 6u);
+    EXPECT_TRUE(Window({-5, -5, 40}, {55, 35, 40}, false, SelectionFilter::Bodies).empty());
+    EXPECT_EQ(Ids(Window({60, 5, 40}, {90, 20, 40}, true, SelectionFilter::Faces)).count(FaceId({0, 0, 1})), 1u);
+    EXPECT_TRUE(Window({65, 45, 40}, {90, 55, 40}, true, SelectionFilter::Faces).empty());
+    EXPECT_FALSE(scene_.ItemsUnder(at[0], at[1], SelectionFilter::Faces).empty());
+    at = At(100.0, 60.0, 40.0);
+    EXPECT_EQ(scene_.Pick(at[0] - 1.0, at[1] - 1.0, SelectionFilter::Vertices).kind, SelectionKind::None);
+}
+
+TEST_F(SceneSelectTest, SketchesThatAreNotShownAreNotSelected) {
+    LookFromAbove(true);
+    scene_.SetSketches({{"sketch_over", {{{10, 10, 60}, {90, 10, 60}}}}});
+    const auto at = At(50.0, 10.0, 60.0);
+    scene_.SetSelection(viewport::SketchItem("sketch_over"));
+    viewport::ObjectVisibility kinds;
+    kinds.sketches = false;
+    EXPECT_TRUE(scene_.SetObjectVisibility(kinds));
+    EXPECT_EQ(scene_.Selection().kind, SelectionKind::None);
+    EXPECT_EQ(scene_.Pick(at[0], at[1], SelectionFilter::Sketches).kind, SelectionKind::None);
+    EXPECT_FALSE(scene_.SetObjectVisibility({}));
+    EXPECT_EQ(scene_.Pick(at[0], at[1], SelectionFilter::Sketches), viewport::SketchItem("sketch_over"));
+}
+
 TEST_F(SceneSelectTest, UnderAPointTheSmallerTargetComesFirst) {
     LookFromAbove(true);
     // Just inside the front edge of the top

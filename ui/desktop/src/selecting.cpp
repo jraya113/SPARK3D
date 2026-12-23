@@ -1,6 +1,7 @@
 // What a click in the 3D view can select, the lists for choosing something that lies behind, and the
 // rules that select what belongs with an item.
 #include "parameter_dialog.hpp"
+#include "section_tool.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/related_parts.hpp"
 #include "spark3d/kernel/related_items.hpp"
@@ -275,7 +276,7 @@ void DesktopWorkspace::StopPause() {
 }
 
 void DesktopWorkspace::OfferSelectOther() {
-    if (!viewport_ || inSketch_ || viewport_->CurrentNavigationTool() != viewport::NavigationTool::None ||
+    if (!viewport_ || inSketch_ || sectionTool_->IsRunning() || viewport_->CurrentNavigationTool() != viewport::NavigationTool::None ||
         viewport_->ItemsUnder(restedAt_.x(), restedAt_.y(), viewport_->CurrentSelectionFilter()).size() < 2) {
         return;
     }
@@ -290,7 +291,7 @@ void DesktopWorkspace::OfferSelectOther() {
 // --- A double-click ---
 
 void DesktopWorkspace::OnItemActivated(const SelectionInfo& item) {
-    if (ParameterDialog::Current() || inSketch_ || choosingPlane_) {
+    if (ParameterDialog::Current() || inSketch_ || choosingPlane_ || sectionTool_->IsRunning()) {
         return;
     }
     miniToolbar_->hide();

@@ -109,6 +109,10 @@ struct ViewportWidget::Impl {
     std::optional<kernel::Vec3> annotationFrom;
     bool annotationsPickable = true;
     bool annotationMoved = false;
+    std::optional<kernel::Plane3> sectionPlane; // Of the handle
+    kernel::Plane3 sectionFrom{};               // Where it was when the mouse was pressed
+    SectionGrip sectionGrip = SectionGrip::None; // That the mouse holds
+    int wheelRest = 0;
 
     QVariantAnimation* turn = nullptr; // Created with the first turn
     bool turning = false;
@@ -173,6 +177,15 @@ ViewportWidget::ViewportWidget(QWidget* parent)
         }
         UpdatePickRadius();
         const QPointF at = ToFramebuffer(impl_->hoverPos);
+        if (impl_->sectionPlane) {
+            const SectionGrip grip = impl_->scene->PickSectionHandle(at.x(), at.y());
+            if (impl_->scene->SetSectionHandleHover(grip)) {
+                RefreshView();
+            }
+            if (grip != SectionGrip::None) {
+                return;
+            }
+        }
         const std::string handle = impl_->scene->Handles().Pick(at.x(), at.y());
         const bool arrow = impl_->scene->Handles().SetHover(handle);
         const SelectionInfo item = handle.empty() ? impl_->scene->Pick(at.x(), at.y()) : SelectionInfo{};
@@ -336,6 +349,34 @@ void ViewportWidget::SetSection(const std::optional<kernel::Plane3>& plane) {
 
 const std::optional<kernel::Plane3>& ViewportWidget::Section() const noexcept {
     return impl_->scene->Section();
+}
+
+void ViewportWidget::SetSectionView(const std::optional<SectionView>& view) {
+    impl_->scene->SetSectionView(view);
+    RefreshView();
+}
+
+const std::optional<SectionView>& ViewportWidget::CurrentSectionView() const noexcept {
+    return impl_->scene->CurrentSectionView();
+}
+
+void ViewportWidget::SetSectionHandle(const std::optional<kernel::Plane3>& plane, bool turns) {
+    impl_->sectionPlane = plane;
+    if (!plane) {
+        impl_->sectionGrip = SectionGrip::None;
+        impl_->wheelRest = 0;
+    }
+    impl_->scene->SetSectionHandle(plane, turns);
+    RefreshView();
+}
+
+void ViewportWidget::DragSection(const QPointF& to, bool done) {
+    const QPointF from = ToFramebuffer(impl_->pressPos);
+    const QPointF at = ToFramebuffer(to);
+    const auto by = impl_->scene->SectionDrag(impl_->sectionFrom, impl_->sectionGrip, {from.x(), from.y()}, {at.x(), at.y()});
+    if (by) {
+        emit SectionDragged(impl_->sectionGrip, *by, done);
+    }
 }
 
 void ViewportWidget::SetPainting(const std::optional<Painting>& painting) {
@@ -689,7 +730,31 @@ void ViewportWidget::SetStyle(SceneStyle style) {
     RefreshView();
 }
 
+void ViewportWidget::SetObjectVisibility(const ObjectVisibility& kinds) {
+    const bool lostSketch = impl_->scene->SetObjectVisibility(kinds);
+    RefreshView();
+    if (lostSketch) {
+        emit SelectionChanged(impl_->scene->Selection());
+    }
+}
+
+const ObjectVisibility& ViewportWidget::CurrentObjectVisibility() const noexcept {
+    return impl_->scene->CurrentObjectVisibility();
+}
+
+void ViewportWidget::SetGroundAndShadows(const GroundAndShadows& wanted) {
+    impl_->scene->SetGroundAndShadows(wanted);
+    RefreshView();
+}
+
+const GroundAndShadows& ViewportWidget::CurrentGroundAndShadows() const noexcept {
+    return impl_->scene->CurrentGroundAndShadows();
+}
+
 void ViewportWidget::SetDisplayMode(DisplayMode mode) {
+    if (mode == DisplayMode::Realistic) {
+        EnsureSurroundings();
+    }
     impl_->scene->SetDisplayMode(mode);
     RefreshView();
 }
@@ -758,8 +823,26 @@ QImage ViewportWidget::Picture() {
     return picture;
 }
 
+void ViewportWidget::EnsureSurroundings() {
+    if (impl_->renderer->GetEnvironmentTexture()) {
+        return;
+    }
+    std::array<double, 3> bottom{};
+    std::array<double, 3> top{};
+    impl_->renderer->GetBackground(bottom.data());
+    impl_->renderer->GetBackground2(top.data());
+    const bool gradient = impl_->renderer->GetGradientBackground();
+    ConfigureHdriEnvironment(impl_->renderer, LightingPreset::StudioNeutral);
+    impl_->renderer->SetBackground(bottom.data());
+    impl_->renderer->SetBackground2(top.data());
+    impl_->renderer->SetGradientBackground(gradient);
+}
+
 void ViewportWidget::SetBodyLooks(const std::vector<BodyLook>& looks) {
     impl_->scene->SetBodyLooks(looks);
+    if (std::any_of(looks.begin(), looks.end(), [](const auto& look) { return !look.preset.empty() && look.preset != "default"; })) {
+        EnsureSurroundings(); // Metal is black without them.
+    }
     RefreshView();
     emit BodyLooksChanged(looks);
 }
@@ -777,16 +860,7 @@ const std::optional<kernel::Vec3>& ViewportWidget::CenterMark() const noexcept {
 
 void ViewportWidget::ApplyAppearancePreset(const std::string& presetId) {
     if (impl_->scene->ApplyAppearance(presetId)) {
-        if (!impl_->renderer->GetEnvironmentTexture()) {
-            // Metal shows little more than its reflections, so without surroundings it is black.
-            std::array<double, 3> bottom{};
-            std::array<double, 3> top{};
-            impl_->renderer->GetBackground(bottom.data());
-            impl_->renderer->GetBackground2(top.data());
-            ConfigureHdriEnvironment(impl_->renderer, LightingPreset::StudioNeutral);
-            impl_->renderer->SetBackground(bottom.data());
-            impl_->renderer->SetBackground2(top.data());
-        }
+        EnsureSurroundings();
         RefreshView();
     }
 }
@@ -1064,6 +1138,16 @@ void ViewportWidget::mousePressEvent(QMouseEvent* event) {
         impl_->dragging =
             event->modifiers().testFlag(Qt::ShiftModifier) ? NavigationTool::Orbit : NavigationTool::Pan;
     } else if (event->button() == Qt::LeftButton) {
+        if (impl_->sectionPlane && impl_->tool == NavigationTool::None) {
+            UpdatePickRadius();
+            const QPointF at = ToFramebuffer(event->position());
+            impl_->sectionGrip = impl_->scene->PickSectionHandle(at.x(), at.y());
+            if (impl_->sectionGrip != SectionGrip::None) {
+                impl_->sectionFrom = *impl_->sectionPlane;
+                event->accept();
+                return;
+            }
+        }
         if (const QPointF at = ToFramebuffer(event->position());
             impl_->tool == NavigationTool::None && impl_->scene->Handles().Grab(at.x(), at.y())) {
             impl_->hasPress = false;
@@ -1098,7 +1182,9 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     impl_->preselected = false;
-    if (impl_->dragging != NavigationTool::None) {
+    if (impl_->sectionGrip != SectionGrip::None) {
+        DragSection(event->position(), false);
+    } else if (impl_->dragging != NavigationTool::None) {
         Drag(impl_->dragging, event->position());
     } else if (impl_->windowing) {
         ShowWindow(event->position());
@@ -1143,6 +1229,12 @@ void ViewportWidget::DragBody(const QPointF& to) {
 }
 
 void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && impl_->sectionGrip != SectionGrip::None) {
+        DragSection(event->position(), true);
+        impl_->sectionGrip = SectionGrip::None;
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton && IsDraggingHandle()) {
         DragHandle(event->position(), true);
         event->accept();
@@ -1232,6 +1324,16 @@ void ViewportWidget::wheelEvent(QWheelEvent* event) {
     StopTurn();
     if (impl_->mouseStyle == MouseStyle::Orbit) {
         QVTKOpenGLNativeWidget::wheelEvent(event);
+        return;
+    }
+    if (impl_->sectionPlane && !event->modifiers().testFlag(Qt::ControlModifier)) {
+        constexpr int kStep = 120; // Of an ordinary wheel
+        impl_->wheelRest += event->angleDelta().y();
+        if (const int steps = impl_->wheelRest / kStep; steps != 0) {
+            impl_->wheelRest -= steps * kStep;
+            emit SectionWheel(steps);
+        }
+        event->accept();
         return;
     }
     const double away = event->angleDelta().y() * (impl_->reverseZoom ? -1.0 : 1.0);

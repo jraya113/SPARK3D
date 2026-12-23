@@ -8,17 +8,18 @@ namespace spark3d::viewport::select {
 
 namespace {
 
-constexpr int kMostCorners = 8; // A triangle that two planes cut has five.
+constexpr int kMostCorners = 8; // A triangle that three planes cut has six.
 
 using Outline = std::array<Seen, kMostCorners>;
 
 Seen Between(const Seen& a, const Seen& b, double t) {
     const auto mix = [t](double p, double q) { return p + t * (q - p); };
-    return {mix(a.x, b.x), mix(a.y, b.y), mix(a.w, b.w), mix(a.front, b.front), mix(a.side, b.side), mix(a.depth, b.depth)};
+    return {mix(a.x, b.x), mix(a.y, b.y), mix(a.w, b.w), mix(a.front, b.front), mix(a.side, b.side),
+            mix(a.side2, b.side2), mix(a.depth, b.depth)};
 }
 
-/// Keeps the part where `value` is not negative. `closed` is an outline, and the rest a line or a point.
-int Keep(const Outline& in, int count, bool closed, double Seen::* value, Outline& out) {
+/// Keeps the part where `sign` times `value` is not negative. `closed` is an outline, and the rest a line or a point.
+int Keep(const Outline& in, int count, bool closed, double Seen::* value, double sign, Outline& out) {
     int kept = 0;
     const auto add = [&](const Seen& corner) {
         if (kept < kMostCorners) {
@@ -26,14 +27,14 @@ int Keep(const Outline& in, int count, bool closed, double Seen::* value, Outlin
         }
     };
     const int lines = closed ? count : count - 1;
-    if (count == 1 && in[0].*value >= 0.0) {
+    if (count == 1 && sign * in[0].*value >= 0.0) {
         add(in[0]);
     }
     for (int i = 0; i < lines; ++i) {
         const Seen& a = in[static_cast<std::size_t>(i)];
         const Seen& b = in[static_cast<std::size_t>((i + 1) % count)];
-        const double p = a.*value;
-        const double q = b.*value;
+        const double p = sign * a.*value;
+        const double q = sign * b.*value;
         if (p >= 0.0) {
             add(a);
         }
@@ -47,28 +48,38 @@ int Keep(const Outline& in, int count, bool closed, double Seen::* value, Outlin
     return kept;
 }
 
-/// What is drawn of a point, a line or a triangle.
-int Drawn(const Seen* corners, int count, const View& view, Outline& out) {
+/// Two planes of which one is enough leave a part that is not convex. It is looked at in two pieces.
+int PiecesOf(const View& view) { return view.cutCount == 2 && view.either ? 2 : 1; }
+
+/// What is drawn of a point, a line or a triangle, as far as it is in this piece.
+int Drawn(const Seen* corners, int count, const View& view, int piece, Outline& out) {
     Outline all{};
-    bool whole = true;
+    bool whole = piece == 0;
     for (int i = 0; i < count; ++i) {
         all[static_cast<std::size_t>(i)] = corners[i];
-        whole = whole && corners[i].front >= 0.0 && corners[i].side >= 0.0;
+        whole = whole && corners[i].front >= 0.0 && corners[i].side >= 0.0 && (view.either || corners[i].side2 >= 0.0);
     }
     if (whole) {
         out = all;
         return count;
     }
     const bool closed = count > 2;
-    Outline rest{};
     int kept = count;
+    const auto keep = [&](double Seen::* value, double sign) {
+        if (kept > 0) {
+            Outline rest{};
+            kept = Keep(all, kept, closed && kept > 2, value, sign, rest);
+            all = rest;
+        }
+    };
     if (view.perspective) {
-        kept = Keep(all, kept, closed, &Seen::front, rest);
-        all = rest;
+        keep(&Seen::front, 1.0);
     }
-    if (view.cut && kept > 0) {
-        kept = Keep(all, kept, closed && kept > 2, &Seen::side, rest);
-        all = rest;
+    if (view.cutCount > 0) {
+        keep(&Seen::side, piece == 0 ? 1.0 : -1.0); // The second piece is behind the first plane.
+    }
+    if (view.cutCount == 2 && (!view.either || piece == 1)) {
+        keep(&Seen::side2, 1.0);
     }
     out = all;
     return kept;
@@ -88,13 +99,21 @@ Seen View::See(const std::array<double, 3>& point) const {
     for (std::size_t i = 0; i < 3; ++i) {
         seen.depth += (point[i] - eye[i]) * forward[i];
     }
-    if (cut) {
-        seen.side = 1.0e-9; // As much as a body may reach into the plane
+    for (int k = 0; k < cutCount; ++k) {
+        const Cut& plane = cuts[static_cast<std::size_t>(k)];
+        double side = 1.0e-9; // As much as a body may reach into the plane
         for (std::size_t i = 0; i < 3; ++i) {
-            seen.side += (point[i] - cutOrigin[i]) * cutNormal[i];
+            side += (point[i] - plane.origin[i]) * plane.normal[i];
         }
+        (k == 0 ? seen.side : seen.side2) = side;
     }
     return seen;
+}
+
+bool View::Shows(const Seen& seen) const {
+    const bool first = seen.side >= 0.0;
+    const bool second = seen.side2 >= 0.0;
+    return seen.front >= 0.0 && (either ? first || second : first && second);
 }
 
 ScreenPoint View::OnScreen(const Seen& seen) const {
@@ -147,43 +166,53 @@ bool Touches(const ScreenPoint* points, int count, const Window& window) {
 }
 
 Fit FitOf(const Seen* corners, int count, const View& view, const Window& window, bool touching) {
-    Outline drawn{};
-    const int kept = Drawn(corners, count, view, drawn);
-    if (kept == 0) {
+    bool drawnAtAll = false;
+    bool inside = true;
+    for (int piece = 0; piece < PiecesOf(view); ++piece) {
+        Outline drawn{};
+        const int kept = Drawn(corners, count, view, piece, drawn);
+        std::array<ScreenPoint, kMostCorners> points{};
+        for (int i = 0; i < kept; ++i) {
+            const auto at = static_cast<std::size_t>(i);
+            points[at] = view.OnScreen(drawn[at]);
+            inside = inside && window.Holds(points[at]);
+        }
+        if (touching && Touches(points.data(), kept, window)) {
+            return Fit::In;
+        }
+        drawnAtAll = drawnAtAll || kept > 0;
+    }
+    if (!drawnAtAll) {
         return Fit::Gone;
     }
-    std::array<ScreenPoint, kMostCorners> points{};
-    bool inside = true;
-    for (int i = 0; i < kept; ++i) {
-        const auto at = static_cast<std::size_t>(i);
-        points[at] = view.OnScreen(drawn[at]);
-        inside = inside && window.Holds(points[at]);
-    }
-    if (inside) {
-        return Fit::In;
-    }
-    return touching && Touches(points.data(), kept, window) ? Fit::In : Fit::Out;
+    return inside ? Fit::In : Fit::Out;
 }
 
 std::optional<Beside> BesideLine(const Seen& from, const Seen& to, const View& view, double x, double y) {
     const std::array<Seen, 2> ends{from, to};
-    Outline drawn{};
-    if (Drawn(ends.data(), 2, view, drawn) < 2) {
-        return std::nullopt;
+    std::optional<Beside> best;
+    for (int piece = 0; piece < PiecesOf(view); ++piece) {
+        Outline drawn{};
+        if (Drawn(ends.data(), 2, view, piece, drawn) < 2) {
+            continue;
+        }
+        const ScreenPoint a = view.OnScreen(drawn[0]);
+        const ScreenPoint b = view.OnScreen(drawn[1]);
+        const double length = (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y);
+        // A line that is seen from its end is everywhere under the point, so its nearer end counts.
+        const double t = length > 1.0e-12 ? std::clamp(((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / length, 0.0, 1.0)
+                                          : drawn[0].depth <= drawn[1].depth ? 0.0 : 1.0;
+        // In perspective a step on the screen is a longer step in the model the farther away it is.
+        const double nearEnd = (1.0 - t) / drawn[0].w;
+        const double farEnd = t / drawn[1].w;
+        Beside result;
+        result.distance = std::hypot(a.x + t * (b.x - a.x) - x, a.y + t * (b.y - a.y) - y);
+        result.depth = (nearEnd * drawn[0].depth + farEnd * drawn[1].depth) / (nearEnd + farEnd);
+        if (!best || result.distance < best->distance) {
+            best = result;
+        }
     }
-    const ScreenPoint a = view.OnScreen(drawn[0]);
-    const ScreenPoint b = view.OnScreen(drawn[1]);
-    const double length = (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y);
-    // A line that is seen from its end is everywhere under the point, so its nearer end counts.
-    const double t = length > 1.0e-12 ? std::clamp(((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / length, 0.0, 1.0)
-                                      : drawn[0].depth <= drawn[1].depth ? 0.0 : 1.0;
-    // In perspective a step on the screen is a longer step in the model the farther away it is.
-    const double nearEnd = (1.0 - t) / drawn[0].w;
-    const double farEnd = t / drawn[1].w;
-    Beside result;
-    result.distance = std::hypot(a.x + t * (b.x - a.x) - x, a.y + t * (b.y - a.y) - y);
-    result.depth = (nearEnd * drawn[0].depth + farEnd * drawn[1].depth) / (nearEnd + farEnd);
-    return result;
+    return best;
 }
 
 void SortByDepth(std::vector<Found>& found) {

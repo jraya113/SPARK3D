@@ -15,7 +15,8 @@ struct Seen {
     double y = 0.0;
     double w = 1.0;
     double front = 1.0; // Negative when it is too near to the eye to be drawn
-    double side = 1.0;  // Negative when the section plane cuts it away
+    double side = 1.0;  // Below zero on the side that the section plane cuts away
+    double side2 = 1.0; // The same for the second plane
     double depth = 0.0; // From the eye, along the direction that the camera looks in
 };
 
@@ -44,11 +45,18 @@ struct View {
     bool perspective = false;
     std::array<double, 3> eye{};
     std::array<double, 3> forward{};
-    bool cut = false; // By a section plane
-    std::array<double, 3> cutOrigin{};
-    std::array<double, 3> cutNormal{}; // Points to what stays
+    /// A section plane.
+    struct Cut {
+        std::array<double, 3> origin{};
+        std::array<double, 3> normal{}; // Points to what stays
+    };
+    std::array<Cut, 2> cuts{};
+    int cutCount = 0;
+    bool either = false; // With two planes: whether it is enough to be on the right side of one of them
 
     [[nodiscard]] Seen See(const std::array<double, 3>& point) const;
+    /// Whether a point is in front of the eye and not cut away.
+    [[nodiscard]] bool Shows(const Seen& seen) const;
     [[nodiscard]] ScreenPoint OnScreen(const Seen& seen) const;
 };
 

@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "section_tool.hpp"
 #include "spark3d/document/related_parts.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -225,6 +226,8 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
             panel->GiveBack();
         } else if (panel) {
             panel->reject();
+        } else if (sectionTool_->IsRunning()) {
+            sectionTool_->Cancel();
         } else if (choosingPlane_) {
             ForgetStart();
             ChoosePlane(false);
@@ -235,6 +238,10 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
     }
     if (pressed && !inSketch_ && panel && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
         panel->IsBorrowed() ? panel->GiveBack() : panel->accept();
+        return true;
+    }
+    if (pressed && !inSketch_ && sectionTool_->IsRunning() && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+        sectionTool_->Continue();
         return true;
     }
     if (pressed && !inSketch_ && panel && typeValue_ && typeValue_(*event)) {
@@ -277,7 +284,8 @@ bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
         miniToolbar_->hide();
         StopPause();
         if (mouse->button() == Qt::RightButton) {
-            ShowMarkingMenu(mouse->globalPosition().toPoint());
+            const QPoint at = mouse->globalPosition().toPoint();
+            sectionTool_->IsRunning() ? sectionTool_->ShowMenu(at) : ShowMarkingMenu(at);
             return true;
         }
         pickedByMouse_ = mouse->button() == Qt::LeftButton;
@@ -366,7 +374,7 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
     selectedFeature_.clear();
     if (choosingPlane_ && selection.kind == SelectionKind::Face) {
         pickedByMouse_ = false;
-        SketchOnChosenPlane();
+        UseChosenPlane();
     }
     if (auto* panel = ParameterDialog::Current()) {
         if (!showingPicks_) {
@@ -376,7 +384,7 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
         miniToolbar_->hide();
         ShowPrompt();
         return;
-    } else if (std::exchange(pickedByMouse_, false)) {
+    } else if (std::exchange(pickedByMouse_, false) && !sectionTool_->IsRunning()) {
         const QSignalBlocker quiet(modelBrowser_);
         modelBrowser_->setCurrentItem(nullptr); // The row of an earlier choice no longer counts.
         ShowMiniToolbar();
@@ -476,7 +484,7 @@ void DesktopWorkspace::AddPick(ParameterDialog& dialog, SelectionKind kind, cons
 void DesktopWorkspace::ResetPicking() {
     if (viewport_) {
         viewport_->SetClicksAdd(false);
-        viewport_->SetWindowSelect(true);
+        viewport_->SetWindowSelect(!sectionTool_->IsRunning());
         viewport_->SetAnnotationsPickable(true);
         viewport_->SetSelectionFilter(ChosenFilter());
         UpdateBodyDrags();

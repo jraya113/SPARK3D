@@ -267,29 +267,188 @@ TEST_F(DesktopFeatureTest, MeasuresOneItemOrTheDistanceBetweenTwo) {
     });
 }
 
-TEST_F(DesktopFeatureTest, SectionViewCutsThePictureOpen) {
-    const auto box = AddBox(40, 30, 20);
-    auto* view = new spark3d::viewport::ViewportWidget;
-    workspace.AttachViewport(view);
-    view->SyncDocument(session);
+class DesktopSectionTest : public DesktopFeatureTest {
+protected:
+    DesktopSectionTest() {
+        box = AddBox(40, 30, 20);
+        view = new spark3d::viewport::ViewportWidget;
+        workspace.AttachViewport(view);
+        view->SyncDocument(session);
+    }
+
+    void Key(int key) {
+        QTest::keyClick(view, static_cast<Qt::Key>(key));
+        QApplication::processEvents();
+    }
+
+    void PickFace(Vec3 normal) {
+        Select(Face(box, normal));
+        QApplication::processEvents();
+    }
+
+    void Run(const char* command) {
+        DesktopFeatureTest::Run(command);
+        QApplication::processEvents();
+    }
+
+    [[nodiscard]] QDoubleSpinBox* Amount() { return workspace.findChild<QDoubleSpinBox*>(QStringLiteral("sectionAmount")); }
+    [[nodiscard]] bool ToolsShown() { return workspace.findChild<QWidget*>(QStringLiteral("sectionToolbar"))->isVisible(); }
+
+    std::string box;
+    spark3d::viewport::ViewportWidget* view = nullptr;
+};
+
+TEST_F(DesktopSectionTest, HalfSectionFollowsTheFaceAndTheTypedDistance) {
     const auto content = session.ContentId();
-    ClickAndUse(QStringLiteral("sectionButton"), [&](QDialog& panel) {
-        ASSERT_TRUE(view->Section());
-        EXPECT_NEAR(view->Section()->origin.y, 15.0, 1e-9);
-        panel.findChild<QComboBox*>(QStringLiteral("plane"))->setCurrentIndex(3);
-        EXPECT_FALSE(view->Section());
-        Select(Face(box, up));
-        ASSERT_TRUE(view->Section());
-        EXPECT_NEAR(view->Section()->origin.z, 15.0, 1e-9);
-        Accept(panel, {{"offset", -12.0}});
-    });
-    ASSERT_TRUE(view->Section());
-    EXPECT_NEAR(view->Section()->origin.z, 8.0, 1e-9);
     Click(QStringLiteral("sectionButton"));
-    EXPECT_FALSE(view->Section());
-    ClickAndUse(QStringLiteral("sectionButton"), [](QDialog& panel) { panel.reject(); });
-    EXPECT_FALSE(view->Section());
+    EXPECT_TRUE(ToolsShown());
+    EXPECT_FALSE(view->CurrentSectionView()) << "nothing is cut before a plane is picked";
+    PickFace(up);
+    ASSERT_TRUE(view->CurrentSectionView());
+    EXPECT_NEAR(view->CurrentSectionView()->first.origin.z, 20.0, 0.01);
+    Amount()->setValue(-12.0);
+    EXPECT_NEAR(view->CurrentSectionView()->first.origin.z, 8.0, 1e-9);
+    EXPECT_NEAR(view->CurrentSectionView()->first.normal.z, 1.0, 1e-9);
+
+    Click(QStringLiteral("sectionFlip"));
+    EXPECT_NEAR(view->CurrentSectionView()->first.origin.z, 8.0, 1e-9);
+    EXPECT_NEAR(view->CurrentSectionView()->first.normal.z, -1.0, 1e-9);
+    EXPECT_NEAR(Amount()->value(), 12.0, 1e-9);
+
+    emit view->SectionDragged(spark3d::viewport::SectionGrip::Move, 2.0, false);
+    emit view->SectionDragged(spark3d::viewport::SectionGrip::Move, 3.0, true);
+    EXPECT_NEAR(view->CurrentSectionView()->first.origin.z, 5.0, 1e-9);
+    Key(Qt::Key_Return);
+    EXPECT_FALSE(ToolsShown());
+    EXPECT_TRUE(view->CurrentSectionView());
+    Run("tools.end_section");
+    EXPECT_FALSE(view->CurrentSectionView());
     EXPECT_EQ(session.ContentId(), content);
+}
+
+TEST_F(DesktopSectionTest, ASelectedFaceIsTakenAtOnceAndCancelRestoresWhatWasThere) {
+    PickFace(up);
+    Run("tools.section");
+    ASSERT_TRUE(view->CurrentSectionView());
+    Key(Qt::Key_Return);
+    const double z = view->CurrentSectionView()->first.origin.z;
+    Run("tools.section");
+    EXPECT_FALSE(view->CurrentSectionView());
+    PickFace({1, 0, 0});
+    Amount()->setValue(-5.0);
+    EXPECT_NEAR(view->CurrentSectionView()->first.origin.x, 35.0, 1e-9);
+    Key(Qt::Key_Escape);
+    ASSERT_TRUE(view->CurrentSectionView());
+    EXPECT_NEAR(view->CurrentSectionView()->first.origin.z, z, 1e-9);
+    EXPECT_FALSE(ToolsShown());
+}
+
+TEST_F(DesktopSectionTest, QuarterSectionTakesTwoPlanes) {
+    using Kind = spark3d::viewport::SectionView::Kind;
+    Run("tools.quarter_section");
+    PickFace({1, 0, 0});
+    Amount()->setValue(-20.0);
+    ASSERT_TRUE(view->CurrentSectionView());
+    EXPECT_FALSE(view->CurrentSectionView()->HasTwoPlanes());
+    Key(Qt::Key_Return);
+    EXPECT_TRUE(ToolsShown()) << "the second plane is missing";
+    PickFace({0, -1, 0});
+    Amount()->setValue(-15.0);
+    ASSERT_TRUE(view->CurrentSectionView()->HasTwoPlanes());
+    EXPECT_EQ(view->CurrentSectionView()->kind, Kind::Quarter);
+    EXPECT_NEAR(view->CurrentSectionView()->first.origin.x, 20.0, 1e-9);
+    EXPECT_NEAR(view->CurrentSectionView()->second->origin.y, 15.0, 1e-9);
+    Key(Qt::Key_Return);
+    EXPECT_FALSE(ToolsShown());
+    EXPECT_TRUE(view->CurrentSectionView()->HasTwoPlanes());
+}
+
+TEST_F(DesktopSectionTest, TheSectionTurnsAroundTheMiddleOfTheModel) {
+    PickFace(up);
+    Run("tools.section");
+    Amount()->setValue(-10.0);
+    Click(QStringLiteral("sectionTurn"));
+    EXPECT_NEAR(Amount()->value(), 0.0, 1e-9) << "an angle now";
+    Amount()->setValue(90.0);
+    const auto& plane = view->CurrentSectionView()->first;
+    EXPECT_NEAR(plane.normal.z, 0.0, 1e-9);
+    EXPECT_NEAR(plane.origin.x, 20.0, 1e-6);
+    EXPECT_NEAR(plane.origin.y, 15.0, 1e-6);
+    EXPECT_NEAR(plane.origin.z, 10.0, 1e-6);
+    Click(QStringLiteral("sectionCancel"));
+    EXPECT_FALSE(view->CurrentSectionView());
+}
+
+TEST_F(DesktopSectionTest, ANewDocumentIsShownWhole) {
+    PickFace(up);
+    Run("tools.section");
+    Key(Qt::Key_Return);
+    workspace.findChild<QAction*>(QStringLiteral("showSketches"))->trigger();
+    EXPECT_FALSE(view->CurrentObjectVisibility().sketches);
+    Run("file.new");
+    EXPECT_FALSE(view->CurrentSectionView());
+    EXPECT_TRUE(view->CurrentObjectVisibility().sketches);
+}
+
+TEST_F(DesktopSectionTest, EachOpenDocumentKeepsItsSectionAndVisibility) {
+    PickFace(up);
+    Run("tools.section");
+    Amount()->setValue(-12.0);
+    workspace.findChild<QAction*>(QStringLiteral("showSketches"))->trigger();
+    Run("file.new"); // Ends the command and keeps the section.
+    EXPECT_FALSE(ToolsShown());
+    EXPECT_FALSE(view->CurrentSectionView());
+    EXPECT_TRUE(view->CurrentObjectVisibility().sketches);
+    workspace.findChild<QToolButton*>(QStringLiteral("otherDocumentTab"))->click();
+    QApplication::processEvents();
+    ASSERT_TRUE(view->CurrentSectionView());
+    EXPECT_NEAR(view->CurrentSectionView()->first.origin.z, 8.0, 1e-9);
+    EXPECT_FALSE(view->CurrentObjectVisibility().sketches);
+    EXPECT_FALSE(workspace.findChild<QAction*>(QStringLiteral("showSketches"))->isChecked());
+}
+
+TEST_F(DesktopSectionTest, DistancesAreInTheUnitOfTheDocument) {
+    ASSERT_TRUE(spark3d::document::SetUnit(session, spark3d::document::LengthUnit::Inch).ok);
+    PickFace(up);
+    Run("tools.section");
+    auto* line = Amount()->findChild<QLineEdit*>();
+    line->selectAll();
+    QTest::keyClicks(line, QStringLiteral("-0.5"));
+    QTest::keyClick(Amount(), Qt::Key_Return);
+    QApplication::processEvents();
+    ASSERT_TRUE(view->CurrentSectionView());
+    EXPECT_NEAR(view->CurrentSectionView()->first.origin.z, 20.0 - 12.7, 1e-6);
+    EXPECT_EQ(Amount()->text(), QStringLiteral("-0.5 in"));
+    Click(QStringLiteral("sectionTurn"));
+    EXPECT_EQ(Amount()->text(), QStringLiteral("0°"));
+}
+
+TEST_F(DesktopSectionTest, TheLookOfTheViewIsRemembered) {
+    using spark3d::viewport::DisplayMode;
+    const auto trigger = [this](const char* name) { workspace.findChild<QAction*>(QString::fromLatin1(name))->trigger(); };
+    trigger("watercolorButton");
+    EXPECT_EQ(view->CurrentDisplayMode(), DisplayMode::Watercolor);
+    EXPECT_FALSE(workspace.findChild<QAction*>(QStringLiteral("shadedEdgesButton"))->isChecked());
+    Click(QStringLiteral("groundPlaneButton"));
+    trigger("objectShadowsButton");
+    EXPECT_TRUE(view->CurrentGroundAndShadows().ground);
+    EXPECT_TRUE(view->CurrentGroundAndShadows().objectShadows);
+    EXPECT_FALSE(view->CurrentGroundAndShadows().groundShadow);
+
+    DocumentSession other;
+    DesktopWorkspace next(other);
+    auto* second = new spark3d::viewport::ViewportWidget;
+    next.AttachViewport(second);
+    EXPECT_EQ(second->CurrentDisplayMode(), DisplayMode::Watercolor);
+    EXPECT_TRUE(second->CurrentGroundAndShadows().ground);
+    EXPECT_TRUE(second->CurrentGroundAndShadows().objectShadows);
+
+    trigger("shadedEdgesButton");
+    Click(QStringLiteral("groundPlaneButton"));
+    trigger("allShadowsButton");
+    EXPECT_TRUE(view->CurrentGroundAndShadows().ambientShadows);
+    trigger("allShadowsButton");
+    EXPECT_EQ(view->CurrentGroundAndShadows(), spark3d::viewport::GroundAndShadows{});
 }
 
 TEST_F(DesktopFeatureTest, NumberFieldsHaveRoomForTheirText) {

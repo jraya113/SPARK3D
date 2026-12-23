@@ -231,17 +231,77 @@ Each entry has a link to the website of the project and to the text of its licen
 
 ### Appearance of the model
 
-#### Shaded with Edges {#shadedEdgesButton icon=shaded-edges}
+#### Object Visibility {#objectVisibilityButton icon=object-visibility}
 
-Shows the surfaces of the model and draws its edges on top.
+Hides or shows all things of one kind in the 3D view: origin planes, origin axes, the center point, work planes, sketches, surfaces, 3D annotations and welds.
+
+What you have hidden one by one in the model browser stays hidden. **Show All** shows every kind again.
+
+#### Visual Style {#visualStyleButton icon=shaded-edges}
+
+Chooses how the bodies and their edges are drawn. SPARK3D remembers the choice.
+
+#### Realistic {#realisticButton icon=style-realistic}
+
+Shows each material with its shine and the reflections of its surroundings.
 
 #### Shaded {#shadedButton icon=shaded}
 
 Shows the surfaces of the model without lines on the edges.
 
+#### Shaded with Edges {#shadedEdgesButton icon=shaded-edges}
+
+Shows the surfaces of the model and draws its edges on top.
+
+#### Shaded with Hidden Edges {#shadedHiddenEdgesButton icon=style-shaded-hidden}
+
+The same, and edges behind the surfaces show as dashed lines.
+
 #### Wireframe {#wireframeButton icon=wireframe}
 
 Shows only the edges, so that you can see through the model.
+
+#### Wireframe with Hidden Edges {#wireframeHiddenEdgesButton icon=style-wireframe-hidden}
+
+Shows only the edges. Those that a surface would hide are dashed.
+
+#### Wireframe with Visible Edges Only {#wireframeVisibleEdgesButton icon=style-wireframe-visible}
+
+Shows only the edges that no surface hides.
+
+#### Monochrome {#monochromeButton icon=style-monochrome}
+
+Shows the model in shades of gray.
+
+#### Watercolor {#watercolorButton icon=style-watercolor}
+
+Shows the model as if painted with water colors on paper.
+
+#### Sketch Illustration {#sketchIllustrationButton icon=style-sketch}
+
+Shows the model as a pencil drawing.
+
+#### Technical Illustration {#technicalIllustrationButton icon=style-technical}
+
+Shows the model in flat, light colors with a thick outline, as in a printed manual.
+
+#### Shadows {#shadowsButton icon=shadows}
+
+Switches three kinds of shadows on and off. SPARK3D remembers the choice.
+
+| Shadow | Where it falls |
+| --- | --- |
+| Ground Shadows | On the ground below the model |
+| Object Shadows | From one part of the model onto another |
+| Ambient Shadows | In corners and cavities that little light reaches |
+
+#### Ground Plane {#groundPlaneButton icon=ground-plane}
+
+Shows a floor with a grid below the model. You do not see it when you look from below.
+
+#### Reflections {#reflectionsButton icon=reflections}
+
+Mirrors the model in the ground.
 
 #### Orthographic {#orthographicButton icon=orthographic}
 
@@ -363,15 +423,37 @@ Goes back to the view before the last move, turn or zoom.
 
 Zooms in on a box that you drag with the left mouse button.
 
-#### Section View {#sectionButton tools.section icon=section-view}
+#### Section View {#sectionButton tools.section sectionFlip sectionTurn sectionContinue sectionOk sectionCancel icon=section-view}
 
 Cuts the 3D view open at a plane, so that you can look inside. The model itself stays whole.
 
 1. Start the command. On the desktop it is in the **View** tab. In Tablet mode it is at the bottom of the screen.
-2. Choose the plane, or a flat face.
-3. Move the plane with **Offset** on the desktop, or with the arrow on the model in Tablet mode.
+2. Click a flat face, or a plane in the view or the model browser. You can also select it first.
+3. Drag the arrow to move the section, roll the mouse wheel, or type a distance.
+4. Press **Enter**, or right-click and choose **OK**. **Esc** cancels.
 
-Start the command again to show the whole model.
+| Button in the small toolbar | What it does |
+| --- | --- |
+| Half, Quarter, Three Quarter | Changes the kind of section |
+| Flip Section | Cuts away the other side |
+| Turn | Turns the section with two round handles, or by a typed angle |
+| Continue | Goes on to the second plane of a quarter |
+
+The same commands are in the right-click menu. In Tablet mode, move the plane with the arrow on the model, and start the command again to show the whole model.
+
+#### Quarter Section View {#quarterSection tools.quarter_section icon=section-quarter}
+
+Cuts the 3D view at two planes, so that only a quarter of the model stays.
+
+Set up the first plane as for a half section, press **Enter** to continue, and then set up the second one.
+
+#### Three Quarter Section View {#threeQuarterSection tools.three_quarter_section icon=section-three-quarter}
+
+Cuts a quarter out of the picture of the model. It has the same steps as the quarter section.
+
+#### End Section View {#endSection tools.end_section icon=section-end}
+
+Shows the whole model again.
 
 ### Colors and options
 

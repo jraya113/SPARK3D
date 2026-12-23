@@ -187,6 +187,19 @@ public:
     /// to. The cut surfaces are drawn in a color of their own. This only changes the picture.
     void SetSection(const std::optional<kernel::Plane3>& plane);
     [[nodiscard]] const std::optional<kernel::Plane3>& Section() const noexcept;
+    /// The same with one or two planes. Section() is the first of them.
+    void SetSectionView(const std::optional<SectionView>& view);
+    [[nodiscard]] const std::optional<SectionView>& CurrentSectionView() const noexcept;
+    /// Draws a plane of a section with an arrow to move it, or with two knobs to turn it.
+    void SetSectionHandle(const std::optional<kernel::Plane3>& plane, bool turns);
+    /// The part of the handle under a point given in framebuffer pixels from the bottom left.
+    [[nodiscard]] SectionGrip PickSectionHandle(double x, double y) const;
+    /// Lights up a part of the handle. False when it was lit already.
+    bool SetSectionHandleHover(SectionGrip grip);
+    /// How far a drag between two such points moves the plane along its normal in mm, or turns it in
+    /// degrees. Empty when that cannot be told from this side.
+    [[nodiscard]] std::optional<double> SectionDrag(const kernel::Plane3& start, SectionGrip grip, const std::array<double, 2>& from,
+                                                    const std::array<double, 2>& to) const;
     /// The area of the cut surfaces of a body. Zero without a section through it.
     [[nodiscard]] double CutArea(const std::string& bodyId) const;
 
@@ -229,6 +242,14 @@ public:
 
     void SetDisplayMode(DisplayMode mode);
     [[nodiscard]] DisplayMode CurrentDisplayMode() const noexcept;
+
+    /// Leaves whole kinds of things out of the picture. What is set for each one of them stays as it is.
+    /// Returns true when selected sketches are no longer drawn, and so no longer selected.
+    bool SetObjectVisibility(const ObjectVisibility& kinds);
+    [[nodiscard]] const ObjectVisibility& CurrentObjectVisibility() const noexcept;
+
+    void SetGroundAndShadows(const GroundAndShadows& wanted);
+    [[nodiscard]] const GroundAndShadows& CurrentGroundAndShadows() const noexcept;
 
     /// Applies a preset from GetMaterialPresets() to every body, now and in later syncs.
     /// An empty ID or "default" restores the plain appearance. Unknown IDs return false.

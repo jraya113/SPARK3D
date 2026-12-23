@@ -1,3 +1,4 @@
+#include "section_tool.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "model_files.hpp"
@@ -138,6 +139,8 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     wiring_.clear();
     aircraftData_.clear();
     viewLock_.reset();
+    sectionTool_->EndSection();
+    SetObjectVisibility({});
     hiddenBodies_.clear();
     partColors_ = false;
     ChangeDocumentView(NewDocumentView(viewOptions_));
@@ -361,6 +364,8 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     wiring_ = property(kWiring).toStdString();
     aircraftData_ = property(kAircraft).toStdString();
     viewLock_.reset();
+    sectionTool_->EndSection();
+    SetObjectVisibility({});
     const QString view = property(kView);
     ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
     const QString unknownMaterial = RestoreMaterial(state.value);
