@@ -68,6 +68,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_types.cpp
     src/feature_form_holes.cpp
     src/feature_form_parts.cpp
+    src/feature_form_rounds.cpp
     src/feature_form_view.cpp
     src/panel_presets.cpp
     src/panel_presets.hpp
@@ -115,6 +116,8 @@ add_library(spark3d_ui_desktop STATIC
     src/picked_file.hpp
     src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
+    src/input_form_window.cpp
+    src/make_components.cpp
     src/rules_window.cpp
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp

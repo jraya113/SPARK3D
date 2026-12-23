@@ -22,6 +22,7 @@ add_library(spark3d_kernel STATIC
     src/sketch_profile.cpp
     src/plastic_features.cpp
     src/solid_features.cpp
+    src/smooth_fillets.cpp
     src/solid_loft.cpp
     src/solid_options.cpp
     src/space_curves.cpp

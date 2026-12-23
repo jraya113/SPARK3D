@@ -5,6 +5,7 @@
 
 #include <QLineEdit>
 #include <QListWidget>
+#include <QToolButton>
 
 #include <cmath>
 
@@ -272,6 +273,95 @@ TEST_F(DesktopPartCommandTest, FinishKeepsItsTextAndColor) {
     });
     EXPECT_EQ(document::FinishesOf(session).at(0).faces.size(), 6U);
     EXPECT_EQ(document::FinishesOf(session).at(0).text, "Zinc");
+}
+
+TEST_F(DesktopPartCommandTest, FilletHasEdgeSetsAllEdgesAndFullRounds) {
+    const auto box = AddBox(40, 10, 20);
+    const auto upright = [&](double x, double y) {
+        for (const auto& edge : session.ListEdges(box)) {
+            const auto& at = edge.info.midpoint;
+            if (std::abs(at.x - x) + std::abs(at.y - y) + std::abs(at.z - 10.0) < 1.0e-6) {
+                return edge.id;
+            }
+        }
+        ADD_FAILURE() << "no such edge";
+        return std::string();
+    };
+    const double corner = 1.0 - kPi / 4.0;
+    Select(upright(0, 0));
+    ClickAndUse(QStringLiteral("filletButton"), [&](QDialog& panel) {
+        EXPECT_FALSE(Shows(panel, "edges2"));
+        EXPECT_FALSE(Shows(panel, "firstSide"));
+        panel.findChild<QCheckBox*>(QStringLiteral("set2"))->setChecked(true);
+        EXPECT_TRUE(Shows(panel, "set3"));
+        EXPECT_FALSE(Shows(panel, "smooth")) << "that has one radius";
+        Select(upright(40, 0));
+        Accept(panel, {{"radius", 2}, {"setRadius2", 3}});
+    });
+    ExpectAdded(FeatureType::Fillet, 2);
+    EXPECT_NEAR(Volume(box), 8000.0 - 20.0 * corner * (4.0 + 9.0), 1.0e-3);
+    ExpectPanelKeepsIt();
+    session.Undo();
+    workspace.RefreshFromDocument();
+
+    ClickAndUse(QStringLiteral("filletButton"), [&](QDialog& panel) {
+        panel.findChild<QCheckBox*>(QStringLiteral("allRounds"))->setChecked(true);
+        Accept(panel, {{"radius", 1}}); // The only body needs no click.
+    });
+    ExpectAdded(FeatureType::Fillet, 2);
+    EXPECT_EQ(session.ListFaces(box).size(), 26u) << "6 faces, 12 edges and 8 corners";
+    ExpectPanelKeepsIt();
+    session.Undo();
+    workspace.RefreshFromDocument();
+
+    ClickAndUse(QStringLiteral("filletButton"), [&](QDialog& panel) {
+        Choose(panel, "filletKind", 1);
+        EXPECT_FALSE(Shows(panel, "radius"));
+        Select(Face(box, {0, -1, 0}));
+        Select(Face(box, up));
+        Select(Face(box, {0, 1, 0}));
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Fillet, 2);
+    EXPECT_NEAR(Volume(box), 40.0 * (10.0 * 15.0 + kPi * 12.5), 1.0e-3);
+    EXPECT_FALSE(session.ListFeatures().back().parameters.contains(param::kRadius));
+    ExpectPanelKeepsIt();
+    EditLast([&](QDialog& panel) {
+        Choose(panel, "filletKind", 0);
+        Select(upright(0, 0));
+        Accept(panel, {{"radius", 2}, {"smooth", 1}});
+    });
+    const auto now = session.ListFeatures().back();
+    EXPECT_TRUE(now.targetFaceIds.empty());
+    EXPECT_FALSE(now.parameters.contains(param::kMiddleFaces));
+    EXPECT_EQ(now.parameters.at(param::kSmooth), 1.0);
+}
+
+TEST_F(DesktopPartCommandTest, LoftGoesFromFaceToFace) {
+    const auto block = [&](const char* name, Drawing drawing, double from) {
+        FeatureNode f;
+        f.type = FeatureType::ExtrudeSketch;
+        f.referenceFeatureId = AddSketch(name, drawing, from);
+        f.parameters = {{param::kDistance, 10.0}};
+        return session.GetFeature(Add(f))->outputBodyId;
+    };
+    const auto lower = block("Lower", Drawing().Rect({0, 0}, {20, 20}), 0.0);
+    const auto upper = block("Upper", Drawing().Rect({0, 0}, {20, 20}), 40.0);
+    ClickAndUse(QStringLiteral("loftButton"), [&](QDialog& panel) {
+        panel.findChild<QToolButton*>(QStringLiteral("startFace"))->click();
+        Select(Face(lower, up));
+        panel.findChild<QToolButton*>(QStringLiteral("endFace"))->click();
+        Select(Face(upper, {0, 0, -1}));
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("startCondition"))->currentIndex(), 1);
+        Accept(panel, {{"endWeight", 2}});
+    });
+    ExpectAdded(FeatureType::LoftSketch, 5);
+    const auto made = session.ListFeatures().back();
+    EXPECT_TRUE(made.referenceFeatureIds.empty());
+    EXPECT_EQ(made.parameters.at(param::kStartWeight), 1.0);
+    EXPECT_EQ(made.parameters.at(param::kEndWeight), 2.0);
+    EXPECT_NEAR(Volume(made.outputBodyId), 12000.0, 1.0e-3);
+    ExpectPanelKeepsIt();
 }
 
 } // namespace

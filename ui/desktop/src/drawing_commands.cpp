@@ -11,6 +11,7 @@
 #include "sign_form.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/noted_threads.hpp"
+#include "spark3d/document/project_properties.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
@@ -495,6 +496,9 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     for (const auto& line : PartLines()) {
         auto& part = info.parts.emplace_back(drawing::Part{line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material});
         part.values = {{"description", line.description}, {"revision", line.revision}, {"configuration", line.configuration}, {"mass", MassText(line.massKg)}, {"totalMass", MassText(line.massKg * line.count)}};
+        for (const auto& [name, text] : line.properties) {
+            part.values[std::string(drawing::kPropertyColumn) + QString::fromStdString(name).toUpper().toStdString()] = text;
+        }
     }
     info.versions = VersionRows();
     info.density = activeMaterial_.density;
@@ -503,6 +507,9 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
         info.tolerances = mbd::GeneralNote(annotations.value, info.unit);
     }
     info.harnesses = HarnessSheetsOf(session_);
+    for (const auto& [name, text] : document::PropertiesOf(session_)) {
+        info.properties[QString::fromStdString(name).toUpper().toStdString()] = text;
+    }
     return info;
 }
 
@@ -1469,10 +1476,14 @@ void DesktopWorkspace::EditSheet(bool withDrawing) {
         line->setPlaceholderText(QString::fromStdString(usual));
         return line;
     };
-    auto* title = field("title", tr("Title:"), old.titleBlock.title, info.title);
-    auto* number = field("number", tr("Drawing no.:"), old.titleBlock.number, info.title);
-    auto* author = field("author", tr("Drawn by:"), old.titleBlock.author);
-    auto* revision = field("revision", tr("Revision:"), old.titleBlock.revision);
+    const auto property = [&](const std::string& key, const std::string& otherwise = {}) {
+        const auto it = info.properties.find(key);
+        return it == info.properties.end() ? otherwise : it->second;
+    };
+    auto* title = field("title", tr("Title:"), old.titleBlock.title, property("TITLE", info.title));
+    auto* number = field("number", tr("Drawing no.:"), old.titleBlock.number, property("PART NUMBER", info.title));
+    auto* author = field("author", tr("Drawn by:"), old.titleBlock.author, property("DESIGNER"));
+    auto* revision = field("revision", tr("Revision:"), old.titleBlock.revision, property("REVISION"));
     auto* date = field("date", tr("Date:"), old.titleBlock.date, info.date);
     auto* tolerances = field("tolerances", tr("Tolerances:"), old.titleBlock.tolerances,
                              info.tolerances.empty() ? std::string("X.X \u00b1...; X.XX \u00b1...; ANGLES \u00b1...") : info.tolerances);
@@ -1485,6 +1496,7 @@ void DesktopWorkspace::EditSheet(bool withDrawing) {
             const QString label = QString::fromStdString(own);
             others.emplace_back(own, panel.AddText(QStringLiteral("own") + label, tr("%1:").arg(label.left(1) + label.mid(1).toLower()),
                                                    typed == old.titleBlock.more.end() ? QString() : QString::fromStdString(typed->second)));
+            others.back().second->setPlaceholderText(QString::fromStdString(property(own)));
         }
     }
 

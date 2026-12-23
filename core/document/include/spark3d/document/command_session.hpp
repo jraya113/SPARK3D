@@ -25,10 +25,13 @@ public:
     virtual ~SetAsideDocument() = default;
 };
 
-/// A formula for a value of a feature.
+/// In front of the ID of a sketch dimension, see FormulaLink.
+inline constexpr char kDimensionPrefix[] = "dimension:";
+
+/// A formula for a value of a feature. One that is only a number leaves no formula behind.
 struct FormulaLink {
     std::string featureId;
-    std::string parameter;
+    std::string parameter; // Or "dimension:7" for the dimension with this ID in a sketch
     std::string formula;
 };
 

@@ -47,8 +47,8 @@ bool FeatureForm::AddInputs() {
     case Type::Coil: Coil(); return true;
     case Type::Emboss: Emboss(); return true;
     case Type::Hole: Hole(); return true;
-    case Type::Fillet: EdgeRound(false); return true;
-    case Type::Chamfer: EdgeRound(true); return true;
+    case Type::Fillet: Fillet(); return true;
+    case Type::Chamfer: Chamfer(); return true;
     case Type::Shell: Shell(); return true;
     case Type::Thread: Thread(); return true;
     case Type::CombineBodies: Combine(); return true;
@@ -479,6 +479,24 @@ void FeatureForm::Loft() {
     panel_.SetSection(ParameterDialog::Section::Input);
     auto* rails = panel_.AddList(QStringLiteral("rails"), Tr("Guide rails:"), false);
     rails->setToolTip(Tr("Lines from the first section to the last one that the sides follow. Each must touch every section"));
+    // A bridge between two bodies begins and ends at their faces.
+    auto* startFace = Pick("startFace", Tr("Begin at a face:"), Tr("Select a flat face, or leave this empty"), {Kind::Face}, false, true);
+    auto* endFace = Pick("endFace", Tr("End at a face:"), Tr("Select a flat face, or leave this empty"), {Kind::Face}, false, true);
+    if (!start_.toolFaceId.empty()) {
+        Fill(startFace, Kind::Face, start_.toolBodyId, {start_.toolFaceId});
+    }
+    if (!start_.targetFaceId.empty() && !start_.toolBodyIds.empty()) {
+        Fill(endFace, Kind::Face, start_.toolBodyIds.front(), {start_.targetFaceId});
+    }
+    OnRead([startFace, endFace](FeatureNode& f) {
+        f.toolBodyId = startFace->BodyId();
+        f.toolFaceId = startFace->FirstId();
+        f.toolBodyIds.clear();
+        if (!endFace->items.empty()) {
+            f.toolBodyIds.push_back(endFace->BodyId());
+        }
+        f.targetFaceId = endFace->FirstId();
+    });
     panel_.SetSection(ParameterDialog::Section::Behavior);
     for (const auto& id : order) {
         const auto f = workspace_.session_.GetFeature(id);
@@ -525,7 +543,7 @@ void FeatureForm::Loft() {
     auto* ruled = Choice(param::kRuled, "ruled", Tr("Sides:"), {Tr("Smooth"), Tr("Straight between sections")}, 0);
     const auto end = [this](const char* param, const char* condition, const char* weight, const QString& label) {
         auto* choice = panel_.AddChoice(QString::fromLatin1(condition), label, {Tr("Free"), Tr("At a right angle")});
-        choice->setToolTip(Tr("At a section that is a point, a right angle makes a rounded tip"));
+        choice->setToolTip(Tr("At a face, the sides go on smoothly from the faces around it. At a section that is a point, a right angle makes a rounded tip"));
         choice->setCurrentIndex(Value(param, 0.0) > 0.0 ? 1 : 0);
         return std::pair(choice, Number(param, weight, Tr("Strength:"), Unit::Ratio, 1.0, 0.01, 10.0));
     };
@@ -537,6 +555,18 @@ void FeatureForm::Loft() {
     auto* last = finish.first;
     auto* lastWeight = finish.second;
     auto* result = ResultInputs(center, nullptr, true);
+    // Whoever starts at a face usually wants to go on smoothly from it.
+    const auto follow = [this](const PickField* face, QComboBox* condition) {
+        OnChange([this, face, condition, was = !face->items.empty()]() mutable {
+            if (!face->items.empty() && !was) {
+                condition->setCurrentIndex(1);
+            }
+            condition->setItemText(1, face->items.empty() ? Tr("At a right angle") : Tr("Smooth from the face"));
+            was = !face->items.empty();
+        });
+    };
+    follow(startFace, first);
+    follow(endFace, last);
     const auto isPlain = [=]() {
         return ruled->currentIndex() != 0 || center->currentIndex() > 0 || result->currentIndex() == result->count() - 1;
     };
@@ -660,48 +690,8 @@ void FeatureForm::Emboss() {
     Angle(param::kTaperDeg, "taper", Tr("Taper (flat faces only):"), 0.0, -80.0, 80.0);
 }
 
-void FeatureForm::EdgeRound(bool chamfer) {
-    auto* edges = Pick("edges", Tr("Edges:"), Tr("Select edges, or faces to use all of their edges"), {Kind::Edge, Kind::Face}, true);
-    Fill(edges, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
-    Fill(edges, Kind::Face, start_.targetBodyId, start_.targetFaceIds);
-    OnRead([edges](FeatureNode& f) {
-        f.targetBodyId = edges->BodyId();
-        f.targetEdgeIds = edges->Ids(Kind::Edge);
-        f.targetFaceIds = edges->Ids(Kind::Face);
-    });
-    if (!chamfer) {
-        auto* size = Choice(param::kChord, "size", Tr("Size:"), {Tr("Radius"), Tr("Width of the rounding")}, 0);
-        auto* variable = panel_.AddCheck(QStringLiteral("variable"), Tr("Change the radius along the edge"),
-                                         Value(param::kRadius2, 0.0) > 0.0 || Value(param::kMiddleRadius, 0.0) > 0.0);
-        ArrowAtEdge("radius", Positive(param::kRadius, "radius", Tr("Radius or width:"), 2.0), edges);
-        auto* end = Positive(param::kRadius2, "radius2", Tr("Radius at the end:"), IsNew() ? 4.0 : Value(param::kRadius, 4.0));
-        auto* between = panel_.AddCheck(QStringLiteral("between"), Tr("Another radius in between"), Value(param::kMiddleRadius, 0.0) > 0.0);
-        auto* middle = Positive(param::kMiddleRadius, "middleRadius", Tr("Radius in between:"), 3.0);
-        auto* place = Number(param::kMiddleAt, "middleAt", Tr("Its place, in % of the edge:"), Unit::Ratio, 50.0, 1.0, 99.0);
-        auto* flipped = Check(param::kFlipped, "flipped", Tr("Start at the other end"));
-        OnChange([=, this]() {
-            const bool isVariable = variable->isChecked() && size->currentIndex() == 0;
-            panel_.SetShown(variable, size->currentIndex() == 0);
-            panel_.SetShown(end, isVariable);
-            panel_.SetShown(between, isVariable);
-            panel_.SetShown(middle, isVariable && between->isChecked());
-            panel_.SetShown(place, isVariable && between->isChecked());
-            panel_.SetShown(flipped, isVariable);
-        });
-        OnRead([=](FeatureNode& f) {
-            const bool isVariable = variable->isChecked() && size->currentIndex() == 0;
-            if (size->currentIndex() == 0) {
-                Drop(f, {param::kChord});
-            }
-            if (!isVariable) {
-                Drop(f, {param::kRadius2, param::kFlipped});
-            }
-            if (!isVariable || !between->isChecked()) {
-                Drop(f, {param::kMiddleRadius, param::kMiddleAt});
-            }
-        });
-        return;
-    }
+void FeatureForm::Chamfer() {
+    auto* edges = RoundedEdges();
     auto* mode = panel_.AddChoice(QStringLiteral("mode"), Tr("Size:"),
                                   {Tr("Equal distances"), Tr("Two distances"), Tr("Distance and angle")});
     mode->setCurrentIndex(Value(param::kAngleDeg, 0.0) > 0.0 ? 2 : Value(param::kDistance2, 0.0) > 0.0 ? 1 : 0);

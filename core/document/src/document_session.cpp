@@ -2,12 +2,15 @@
 
 #include "assembly_model.hpp"
 #include "body_record.hpp"
+#include "edge_rounds.hpp"
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
 #include "spark3d/document/component.hpp"
-#include "spark3d/document/datums.hpp"
 #include "spark3d/document/curve_equation.hpp"
+#include "spark3d/document/datums.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/input_form.hpp"
+#include "spark3d/document/parameter_notes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -136,6 +139,16 @@ std::string UnknownParameterError(const FeatureNode& f) {
         }
     }
     return {};
+}
+
+/// Whether the formula is a number and nothing else.
+bool IsNumber(std::string_view formula) {
+    if (!formula.empty() && (formula.front() == '-' || formula.front() == '+')) {
+        formula.remove_prefix(1);
+    }
+    const auto digits = std::count_if(formula.begin(), formula.end(), [](char c) { return c >= '0' && c <= '9'; });
+    const auto points = std::count(formula.begin(), formula.end(), '.');
+    return digits > 0 && points <= 1 && digits + points == static_cast<std::ptrdiff_t>(formula.size());
 }
 
 std::string NameOf(const FeatureNode& f) {
@@ -973,14 +986,24 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure(
                     "Fillet", "Target body not found: '" + f.targetBodyId + "'");
             }
-            const auto edges = EdgesToChange(f, *target);
-            if (!edges) {
-                return CommandResult::Failure("Fillet", edges.error);
+            kernel::Result<kernel::Shape> res;
+            if (IsFullRound(f)) {
+                std::vector<int> faces;
+                for (const auto& id : f.targetFaceIds) {
+                    const auto index = ResolveFace(*target, id);
+                    if (!index) {
+                        return CommandResult::Failure("Fillet", "Face ID not found: '" + id + "'");
+                    }
+                    faces.push_back(*index);
+                }
+                res = RoundFully(f, target->shape, faces, shapeHistory);
+            } else {
+                const auto edges = EdgesToChange(f, *target);
+                if (!edges) {
+                    return CommandResult::Failure("Fillet", edges.error);
+                }
+                res = RoundEdges(f, target->shape, edges.value, shapeHistory);
             }
-            const kernel::FilletSpec spec{edges.value, ParamOr(f, param::kRadius, 1.0), ParamOr(f, param::kRadius2, 0.0),
-                                       ParamOr(f, param::kFlipped, 0.0) != 0.0, ParamOr(f, param::kMiddleRadius, 0.0),
-                                       0.01 * ParamOr(f, param::kMiddleAt, 50.0), ParamOr(f, param::kChord, 0.0) != 0.0};
-            auto res = kernel::KernelAdapter::FilletEdges(target->shape, spec, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Fillet", res.error);
             }
@@ -1883,6 +1906,26 @@ struct DocumentSession::Impl : DocumentSnapshot {
         }
     }
 
+    /// Where the formula of a parameter or a sketch dimension is kept, see FormulaLink. Null when there is no such value.
+    static std::string* FormulaOf(FeatureNode& f, const std::string& parameter) {
+        if (!parameter.starts_with(kDimensionPrefix)) {
+            return UnknownParameterError(f.type, parameter).empty() ? &f.formulas[parameter] : nullptr;
+        }
+        if (!f.sketch || IsDerived(f)) {
+            return nullptr;
+        }
+        auto sketch = std::make_shared<SketchData>(*f.sketch);
+        const std::string id = parameter.substr(std::string_view(kDimensionPrefix).size());
+        const auto c = std::find_if(sketch->constraints.begin(), sketch->constraints.end(), [&](const auto& each) {
+            return std::to_string(each.id) == id && IsDimension(each.kind) && !each.driven;
+        });
+        if (c == sketch->constraints.end()) {
+            return nullptr;
+        }
+        f.sketch = sketch;
+        return &c->formula;
+    }
+
     /// Calls `visit` with every formula of a feature or a sketch dimension.
     template <typename Visit>
     void ForEachFormula(const Visit& visit) {
@@ -2700,9 +2743,25 @@ CommandResult DocumentSession::ChangeParameters(const ParameterChange& change) {
             if (!f) {
                 return CommandResult::Failure("SetGlobalParameters", "Feature not found: '" + link.featureId + "'");
             }
-            f->formulas[link.parameter] = link.formula;
+            std::string* formula = impl_->FormulaOf(*f, link.parameter);
+            if (!formula) {
+                return CommandResult::Failure("SetGlobalParameters", NameOf(*f) + " has no value '" + link.parameter + "'");
+            }
+            *formula = link.formula;
         }
-        return impl_->ParametersChanged();
+        auto result = impl_->ParametersChanged();
+        for (const auto& link : change.links) {
+            auto* f = impl_->FindFeature(link.featureId);
+            if (!f || !IsNumber(link.formula)) {
+                continue;
+            }
+            if (link.parameter.starts_with(kDimensionPrefix)) {
+                impl_->FormulaOf(*f, link.parameter)->clear();
+            } else {
+                f->formulas.erase(link.parameter);
+            }
+        }
+        return result;
     });
 }
 
@@ -2760,6 +2819,29 @@ CommandResult DocumentSession::RenameGlobalParameter(std::string_view name, std:
                 entry.key() = std::string(newName);
                 f.derivedParameters.insert(std::move(entry));
             }
+        }
+        if (const auto record = impl_->records.find(std::string(kParameterNotesRecord)); record != impl_->records.end()) {
+            auto notes = ParseParameterNotes(*record->second);
+            if (auto entry = notes.extract(std::string(name))) {
+                entry.key() = std::string(newName);
+                notes.insert(std::move(entry));
+                record->second = std::make_shared<const std::string>(ParameterNotesText(notes));
+            }
+        }
+        if (const auto record = impl_->records.find(std::string(kFormsRecord)); record != impl_->records.end()) {
+            auto forms = ParseForms(*record->second);
+            for (auto& form : forms) {
+                for (auto& item : form.items) {
+                    if (item.target == name && item.kind != FormItem::Kind::Property && item.kind != FormItem::Kind::Include) {
+                        item.target = newName;
+                    }
+                    for (auto& setting : item.set) {
+                        setting.name = setting.name == name ? std::string(newName) : setting.name;
+                        setting.expression = RenameInFormula(setting.expression, name, newName);
+                    }
+                }
+            }
+            record->second = std::make_shared<const std::string>(FormsText(forms));
         }
         for (auto& rule : impl_->rules) {
             rule.text = RenameInFormula(rule.text, name, newName);

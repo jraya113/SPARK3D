@@ -3,7 +3,6 @@
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
-#include "spark3d/document/project_properties.hpp"
 #include "spark3d/generators/library.hpp"
 
 #include <algorithm>
@@ -39,12 +38,10 @@ BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fall
     BomLine line;
     line.name = part.shownConfiguration.empty() ? part.name : part.name + " (" + part.shownConfiguration + ")";
     line.file = part.file;
-    if (const auto project = part.records.find(std::string(kProjectRecord)); project != part.records.end()) {
-        const auto properties = ParseProjectProperties(project->second);
-        line.partNumber = properties.partNumber;
-        line.description = properties.description;
-        line.revision = properties.revision;
-    }
+    line.properties = PropertiesOf(part);
+    line.partNumber = TextOf(line.properties, "Part Number");
+    line.description = TextOf(line.properties, "Description");
+    line.revision = TextOf(line.properties, "Revision");
     line.configuration = part.shownConfiguration;
     line.mirrored = mirrored && !generators::IsLibraryKey(part.file); // A mirrored bolt is the same bolt
     line.count = 1;

@@ -6,6 +6,7 @@
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
+#include "part_files.hpp"
 #include "picked_file.hpp"
 #include "recovery_store.hpp"
 #include "render_settings.hpp"
@@ -46,7 +47,6 @@ constexpr const char* kWiring = "wiring";
 constexpr const char* kAircraft = "aircraft";
 constexpr const char* kView = "view";
 constexpr const char* kSheet = "parameterSheet";
-constexpr const char* kAssembly = "assembly"; // It was started as one
 constexpr const char* kExploded = kExplodedProperty;
 constexpr const char* kRocketFlight = "rocketFlight";
 // Only in the automatic copy of a presentation, which holds the model too
@@ -320,7 +320,11 @@ void DesktopWorkspace::OnOpen() {
 }
 
 bool DesktopWorkspace::OpenFile(const QString& file) {
-    return ReadDocument(file, nullptr);
+    if (!ReadDocument(file, nullptr)) {
+        return false;
+    }
+    OpenFormsOfDocument();
+    return true;
 }
 
 bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument* recovered) {

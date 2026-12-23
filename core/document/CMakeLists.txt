@@ -23,6 +23,7 @@ add_library(spark3d_document STATIC
     src/body_materials.cpp
     src/sheet_metal_style.cpp
     src/body_to_part.cpp
+    src/linked_parts.cpp
     src/browser_notes.cpp
     src/component.cpp
     src/noted_threads.cpp
@@ -38,6 +39,7 @@ add_library(spark3d_document STATIC
     src/file_bytes.hpp
     src/feature_params.cpp
     src/finishes.cpp
+    src/edge_rounds.cpp
     src/part_commands.cpp
     src/cut_list.cpp
     src/datums.cpp
@@ -67,6 +69,8 @@ add_library(spark3d_document STATIC
     src/parameter_table.cpp
     src/presentation_file.cpp
     src/sheet_file.cpp
+    src/input_form.cpp
+    src/parameter_notes.cpp
     src/project_properties.cpp
 )
 add_library(spark3d::document ALIAS spark3d_document)
