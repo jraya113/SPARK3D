@@ -227,4 +227,38 @@ TEST(ImpactTest, SaysWhatIsMissing) {
     EXPECT_NE(RunStudy(still).error.find("how fast"), std::string::npos);
 }
 
+TEST(ImpactTest, ABodyThatIsListedTwiceIsRefused) {
+    auto r = Moving({Box({}, 10, 10, 10)}, {0, 0, -1}, 1.0);
+    r.study.loads[0].hitsFloor = true;
+    r.study.others.push_back({"a", Steel()});
+    r.study.leftOutHoles = 1.0;
+    EXPECT_NE(RunStudy(r).error.find("no longer exists"), std::string::npos);
+}
+
+TEST(ImpactTest, ASpeedBeyondReasonEndsWithAMessage) {
+    // The parts are torn into pieces that reach far through the space.
+    auto r = Moving({Box({}, 20, 10, 10), Box({21, 0, 0}, 20, 10, 10)}, {1, 0, 0}, 1.0e4);
+    Support support;
+    support.id = 2;
+    support.name = "Wall";
+    for (const auto& face : KernelAdapter::EnumerateFaces(r.others[0])) {
+        if (face.centroid.x > 40.9) {
+            support.faceIds.push_back(FaceKey(r.study, "b", std::to_string(face.index)));
+        }
+    }
+    r.study.supports.push_back(support);
+    const auto out = RunStudy(r);
+    ASSERT_FALSE(out);
+    EXPECT_NE(out.error.find("did not stay stable"), std::string::npos) << out.error;
+}
+
+TEST(ImpactTest, AWideGapForContactsStaysQuick) {
+    auto r = Moving({Box({}, 10, 10, 10), Box({11, 0, 0}, 10, 10, 10)}, {0, 0, -1}, 1.0);
+    r.study.loads[0].hitsFloor = true;
+    r.study.contact = ContactKind::Glued;
+    r.study.contactGap = 1.0e5;
+    const auto out = RunStudy(r);
+    EXPECT_TRUE(out) << out.error;
+}
+
 } // namespace

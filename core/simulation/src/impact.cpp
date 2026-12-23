@@ -38,7 +38,10 @@ constexpr double kMostCrossings = 1500.0; // Times that a sound wave can go thro
 constexpr std::size_t kFrames = 48;       // The most moments that are kept, before every other one is dropped
 constexpr std::size_t kCurve = 800;       // The same for the force
 constexpr int kStressEvery = 8;           // Steps between two looks at the highest stress
+constexpr double kMostNear = 100.0;       // Boxes of the space that a triangle reaches into, on average
 constexpr std::size_t kSome = 128;        // Elements that a thread takes at a time
+
+constexpr const char* kUnstable = "The calculation of the impact did not stay stable. Another element size often helps";
 
 constexpr std::array<std::array<std::size_t, 2>, 6> kEnds{{{0, 1}, {1, 2}, {2, 0}, {0, 3}, {1, 3}, {2, 3}}};
 constexpr double kNear = 0.585410196624969;
@@ -637,6 +640,7 @@ private:
         };
         std::unordered_map<std::int64_t, std::vector<std::size_t>> cells;
         std::vector<std::array<Vec3, 2>> boxes(triangles_.size());
+        double left = kMostNear * (static_cast<double>(triangles_.size()) + 1.0e4);
         for (std::size_t i = 0; i < triangles_.size(); ++i) {
             const auto& t = triangles_[i];
             const Vec3 a = At(t.nodes[0]);
@@ -649,6 +653,12 @@ private:
             }
             const Vec3 m{margin_, margin_, margin_};
             boxes[i] = {Minus(low, m), Plus(high, m)};
+            const Vec3 span = Times(Minus(boxes[i][1], boxes[i][0]), 1.0 / size);
+            left -= (span.x + 1.0) * (span.y + 1.0) * (span.z + 1.0);
+            if (!(left > 0.0)) { // The triangles are torn apart, and would fill the memory.
+                unstable_ = true;
+                return;
+            }
             for (auto x = cell(boxes[i][0].x); x <= cell(boxes[i][1].x); ++x) {
                 for (auto y = cell(boxes[i][0].y); y <= cell(boxes[i][1].y); ++y) {
                     for (auto z = cell(boxes[i][0].z); z <= cell(boxes[i][1].z); ++z) {
@@ -876,6 +886,9 @@ private:
             Step();
             time_ += step_;
             ++count_;
+            if (unstable_) {
+                return kUnstable;
+            }
             const double force = Length(touch_);
             pushed += force * step_;
             if (force > 0.0) {
@@ -924,7 +937,7 @@ private:
                     fastest = std::max(fastest, Dot(v, v));
                 }
                 if (!std::isfinite(fastest) || std::sqrt(fastest) > 50.0 * std::max(speed_, 1.0e4)) {
-                    return "The calculation of the impact did not stay stable. Another element size often helps";
+                    return kUnstable;
                 }
                 if (std::ranges::any_of(elements_, &Element::crushed)) {
                     return "The part is crushed so much that the elements fold over. The calculation cannot follow that";
@@ -1132,6 +1145,7 @@ private:
     double step_ = 0.0; // s
     double time_ = 0.0;
     std::size_t count_ = 0;
+    bool unstable_ = false;
     Vec3 touch_; // N, on the moving parts
     std::vector<Frame> frames_;
     ImpactOutput out_;

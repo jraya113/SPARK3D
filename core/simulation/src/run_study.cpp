@@ -18,6 +18,7 @@
 #include <fstream>
 #include <functional>
 #include <limits>
+#include <new>
 #include <utility>
 #include <vector>
 
@@ -374,7 +375,9 @@ double AutomaticElementSize(const kernel::Shape& shape) {
     return std::clamp(1.2 * thickness, diagonal / 50.0, diagonal / 12.0);
 }
 
-kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
+namespace {
+
+kernel::Result<StudyResult> Solve(const RunRequest& given) {
     using Out = kernel::Result<StudyResult>;
     RunRequest request = given;
     const auto started = std::chrono::steady_clock::now();
@@ -394,14 +397,15 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
         return Out::Failure("CalculiX, which does the calculation, is not installed");
     }
 
+    if (BodiesOf(request.study).size() != request.others.size() + 1) {
+        return Out::Failure("One of the bodies of the study no longer exists");
+    }
+
     stage(RunStage::Meshing);
     if (request.study.leftOutHoles > 0.0) {
         if (auto reason = LeaveOutHoles(request); !reason.empty()) {
             return Out::Failure(std::move(reason));
         }
-    }
-    if (BodiesOf(request.study).size() != request.others.size() + 1) {
-        return Out::Failure("One of the bodies of the study no longer exists");
     }
     std::vector<MeshPart> parts;
     auto mesh = MeshParts(request, parts);
@@ -530,6 +534,16 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     }
     result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return Out::Success(std::move(result));
+}
+
+} // namespace
+
+kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
+    try {
+        return Solve(given);
+    } catch (const std::bad_alloc&) {
+        return kernel::Result<StudyResult>::Failure("The calculation needs more memory than there is. Choose larger elements");
+    }
 }
 
 } // namespace spark3d::simulation
