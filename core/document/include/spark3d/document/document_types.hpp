@@ -136,6 +136,11 @@ enum class StandardPlane {
     Free, // Sketches only: FeatureNode::plane says where it lies
 };
 enum class StandardAxis { X, Y, Z };
+/// How a work plane is placed. Offset, Angle, Midway and Tangent start from a face or a plane.
+enum class WorkPlaneKind { Offset, Angle, Midway, ThreePoints, TwoEdges, Tangent, AlongPath };
+enum class WorkAxisKind { Standard, Edge, TwoPoints, TwoPlanes };
+enum class WorkPointKind { Coordinates, OnEdge, EdgesMeet, CircleCenter, LineAndPlane };
+enum class PlaceOnEdge { Start, Middle, End };
 using ConstraintKind = assembly::ConstraintKind; // Of a Constraint. The next two are for bodies of one document
 enum class MateKind { Mate, Flush, Angle };
 enum class JointKind { Rigid, Rotational, Slider, Cylindrical };
@@ -279,6 +284,8 @@ struct FeaturePreview {
     std::vector<Body> bodies; // New and changed ones
     std::vector<std::string> removedBodyIds;
     std::vector<Change> changes{}; // Empty when that is not known
+    FeatureType type = FeatureType::Box;
+    std::optional<kernel::Plane3> place{}; // Of a work feature. An axis runs along the normal
 };
 
 /// What a command does when a later feature can no longer be rebuilt.

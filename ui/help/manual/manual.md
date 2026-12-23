@@ -949,19 +949,37 @@ Whatever the command can't explain stays as a fixed shape at the start of the hi
 
 ### Work planes, axes and points {#work-features}
 
-Work features are references for other commands. They appear in the model browser. Work planes are also drawn in the 3D view, and [Visibility](#origin) hides them.
+Work features are references for other commands. They appear in the model browser and in the 3D view, and [Visibility](#origin) hides them.
 
 #### Work Plane {#workPlaneButton model.work_plane icon=work-plane}
 
 Adds a helper plane that can carry a sketch, a mirror or a split.
 
+**Kind** sets how the plane is placed. The 3D view shows it while the panel is open.
+
+| Kind | What you give |
+| --- | --- |
+| Offset from a plane | A plane of the origin or a flat face, and a distance |
+| At an angle | A straight edge, a plane that it runs along, and an angle |
+| Midway between two planes | A flat face, and a second plane or face. If they are not parallel, the new plane halves the angle between them |
+| Through three points | Three work points, or the center point |
+| Through two edges | Two straight edges of the same body that lie in one plane |
+| Tangent to a round face | A round face, a plane that sets the direction, and an angle to turn it around the face |
+| Across a path | Connected edges, and the distance from their start |
+
+Select an edge or a round face first, and the panel starts with the kind that fits. A plane that was made from edges, points, or two faces stays in place when later features change those. It moves when you change an earlier feature.
+
 #### Work Axis {#workAxisButton model.work_axis icon=work-axis}
 
 Adds a helper axis that can carry a circular pattern.
 
+**Kind** offers an axis of the origin or a round face, a straight edge or the center of a round edge, two work points, and the line where a flat face meets another plane.
+
 #### Work Point {#workPointButton model.work_point icon=work-point}
 
-Adds a helper point as a reference for other commands.
+Adds a helper point for work planes and work axes.
+
+**Kind** offers coordinates, the start, middle or end of an edge, the corner where two edges meet, the center of a round edge, and the place where a straight edge meets a plane. To get a corner, select its two edges and then start the command.
 
 ### Repeat and mirror {#pattern}
 

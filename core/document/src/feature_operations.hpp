@@ -47,7 +47,7 @@ struct FeatureOutcome {
     bool onlyMoved = false; // The same faces and edges in the same order, at another place
     /// Where the faces and edges of the target body went. Empty when that is not known.
     std::optional<kernel::TopologyHistory> history;
-    std::optional<kernel::Plane3> plane; // Where a sketch lies
+    std::optional<kernel::Plane3> plane; // Where a sketch or a work feature lies
     /// The new target body of a feature that also makes another body, which is then `shape`.
     kernel::Shape changedTarget{};
     /// What the feature did, when it knows that better than a comparison of the bodies would.

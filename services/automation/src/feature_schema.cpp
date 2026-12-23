@@ -55,9 +55,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::PatternRectangular, "Copies a body or some features in rows. An edge can give the direction", "body references edges"},
     TypeText{FeatureType::PatternCircular, "Copies a body or some features around an axis, a round face or a work axis", "body references reference toolBody toolFace"},
     TypeText{FeatureType::Mirror, "Mirrors a body or some features on a standard plane, a work plane or a flat face", "body references reference toolBody toolFace"},
-    TypeText{FeatureType::WorkPlane, "A plane to build on, at an offset from a standard plane or a flat face", "body face"},
-    TypeText{FeatureType::WorkAxis, "An axis to build on, through a point or a round face", "body face"},
-    TypeText{FeatureType::WorkPoint, "A point to build on", ""},
+    TypeText{FeatureType::WorkPlane, "A plane to build on. Offset: from the parameter plane or a flat face. Angle: from a second plane, turned around a straight edge. Midway: between a flat face and a second plane. ThreePoints: work points in references. TwoEdges. Tangent: on a round face, parallel to a second plane and then turned by angleDeg. AlongPath: across edges, at distance from their start. The second plane is toolFace, a work plane in reference, or the parameter plane", "body face edges references reference toolBody toolFace"},
+    TypeText{FeatureType::WorkAxis, "An axis to build on. Standard: through a point, or of a round face. Edge: along a straight edge, or through the center of a round one. TwoPoints: work points in references. TwoPlanes: a flat face, and toolFace, a work plane in reference or the parameter plane", "body face edges references reference toolBody toolFace"},
+    TypeText{FeatureType::WorkPoint, "A point to build on: at coordinates, on an edge, where two edges meet, at the center of a round edge, or where a straight edge meets toolFace, a work plane in reference or the parameter plane", "body edges reference toolBody toolFace"},
     TypeText{FeatureType::Fastener, "A standard screw, nut or washer, on a face or at the origin point", "body face at origin"},
     TypeText{FeatureType::Mate, "Puts a face of one body on a face of another", "body face toolBody toolFace"},
     TypeText{FeatureType::Joint, "Connects two bodies so that they can move", "body face toolBody toolFace"},
@@ -148,6 +148,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
             return {"None", "Rectangular", "Round"};
         }
     }
+    if (type == FeatureType::WorkPoint && parameter == param::kPosition) {
+        return {"Start", "Middle", "End"};
+    }
     if (type == FeatureType::SheetMetalFold && parameter == param::kPosition) {
         return {"Middle", "Start", "End"};
     }
@@ -211,6 +214,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::RocketLoad: return {"Parachute", "Electronics", "Ballast", "Other"};
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
+        case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
+        case FeatureType::WorkAxis: return {"Standard", "Edge", "TwoPoints", "TwoPlanes"};
+        case FeatureType::WorkPoint: return {"Coordinates", "OnEdge", "EdgesMeet", "CircleCenter", "LineAndPlane"};
         case FeatureType::Constraint:
             return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball",
                     "Gear", "Rack", "Screw", "Cam", "Slot"};

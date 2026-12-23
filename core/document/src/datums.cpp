@@ -40,6 +40,21 @@ bool IsShown(const Choices& choices, std::string_view id) {
     return choice == choices.end() ? OriginPlaneOf(id) < 0 : choice->second;
 }
 
+/// Where a work axis or a work point lies.
+kernel::Result<Plane3> PlaceOf(const ICommandSession& session, const FeatureNode& f) {
+    FeatureContext context;
+    kernel::Shape shape;
+    std::vector<FaceRef> faces;
+    if (!f.targetFaceId.empty()) {
+        if (const auto body = session.GetBodyShape(f.targetBodyId)) {
+            shape = body.value;
+            faces = session.ListFaces(f.targetBodyId);
+        }
+    }
+    context.findBody = [&](std::string_view) { return shape.IsNull() ? BodyView{} : BodyView{&shape, &faces}; };
+    return f.type == FeatureType::WorkAxis ? WorkAxisOf(f, context) : WorkPointOf(f, context);
+}
+
 } // namespace
 
 bool operator==(const Datum& a, const Datum& b) {
@@ -62,17 +77,35 @@ std::vector<Datum> ListDatums(const ICommandSession& session) {
     }
     out.push_back({"origin/center", "Center Point", DatumKind::Point, {}, IsShown(choices, "origin/center")});
     for (const auto& feature : session.ListFeatures()) {
-        if (feature.type != FeatureType::WorkPlane || feature.suppressed || feature.rolledBack) {
+        if (!IsWorkFeature(feature.type) || !IsActive(feature)) {
+            continue;
+        }
+        const DatumKind kind = feature.type == FeatureType::WorkPlane  ? DatumKind::Plane
+                               : feature.type == FeatureType::WorkAxis ? DatumKind::Axis
+                                                                       : DatumKind::Point;
+        const bool shown = IsShown(choices, feature.id);
+        if (GetInt(feature, param::kKind, 0) != 0) { // It stays where it was made.
+            out.push_back({feature.id, feature.name, kind, feature.plane, shown});
+            continue;
+        }
+        if (kind != DatumKind::Plane) {
+            if (const auto place = PlaceOf(session, feature)) {
+                out.push_back({feature.id, feature.name, kind, place.value, shown});
+            }
             continue;
         }
         FeatureNode probe;
         probe.type = FeatureType::Sketch;
         probe.referenceFeatureId = feature.id;
         if (const auto plane = session.PlaneForSketch(probe)) {
-            out.push_back({feature.id, feature.name, DatumKind::Plane, plane.value, IsShown(choices, feature.id)});
+            out.push_back({feature.id, feature.name, kind, plane.value, shown});
         }
     }
     return out;
+}
+
+bool IsWorkFeature(FeatureType type) {
+    return type == FeatureType::WorkPlane || type == FeatureType::WorkAxis || type == FeatureType::WorkPoint;
 }
 
 bool IsDatumShown(const ICommandSession& session, std::string_view id) {

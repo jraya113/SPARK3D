@@ -4,6 +4,7 @@
 
 #include <vtkSmartPointer.h>
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +24,8 @@ public:
     DatumLayer& operator=(const DatumLayer&) = delete;
 
     void Set(const std::vector<document::Datum>& datums);
+    /// The one that is about to be made. It can't be picked.
+    void SetPreview(std::optional<document::Datum> datum);
     /// The box that they fill, in mm.
     void SetReach(const kernel::Vec3& low, const kernel::Vec3& high);
     /// Shows every plane, also the hidden ones, because the user is asked for one.
@@ -64,6 +67,7 @@ private:
 
     vtkRenderer* renderer_;
     std::vector<document::Datum> datums_;
+    std::optional<document::Datum> preview_;
     std::vector<Item> items_;
     kernel::Vec3 low_{-50.0, -50.0, -50.0};
     kernel::Vec3 high_{50.0, 50.0, 50.0};

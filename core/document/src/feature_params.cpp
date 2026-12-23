@@ -119,15 +119,15 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::WorkPlane: {
-        static const Names kNames{param::kPlane, param::kOffset};
+        static const Names kNames{param::kPlane, param::kOffset, param::kKind, param::kAngleDeg, param::kDistance};
         return kNames;
     }
     case FeatureType::WorkAxis: {
-        static const Names kNames{param::kAxis, param::kDx, param::kDy, param::kDz};
+        static const Names kNames{param::kAxis, param::kDx, param::kDy, param::kDz, param::kKind, param::kPlane};
         return kNames;
     }
     case FeatureType::WorkPoint: {
-        static const Names kNames{param::kDx, param::kDy, param::kDz};
+        static const Names kNames{param::kDx, param::kDy, param::kDz, param::kKind, param::kPlane, param::kPosition};
         return kNames;
     }
     case FeatureType::Fastener: {

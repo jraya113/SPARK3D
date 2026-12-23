@@ -141,6 +141,11 @@ private:
     void Split();
     void WorkPlane();
     void WorkAxis();
+    void WorkPoint();
+    /// Edges of one body, stored as targetEdgeIds.
+    PickField* WorkEdges(const char* name, const QString& label, const QString& request, bool many);
+    /// Lists with the work points and the center point, stored as referenceFeatureIds.
+    std::vector<QComboBox*> WorkPoints(int count);
     void SheetFace();
     void EdgeFold(bool hem);
     /// The face that the sketch was drawn on, until the user picks another one.
