@@ -163,6 +163,15 @@ protected:
     void Click(const QString& text) {
         QQuickItem* item = FindText(overlay_->quickWindow()->contentItem(), text);
         ASSERT_NE(item, nullptr) << "no control says " << text.toStdString();
+        for (auto* parent = item->parentItem(); parent != nullptr; parent = parent->parentItem()) {
+            if (parent->inherits("QQuickFlickable")) { // Long menus scroll.
+                const double below = item->mapToItem(parent, QPointF(0, item->height())).y() + 20.0 - parent->height();
+                if (below > 0.0) {
+                    parent->setProperty("contentY", parent->property("contentY").toDouble() + below);
+                }
+                break;
+            }
+        }
         ClickAt(item->mapToScene(QPointF(item->width() / 2, item->height() / 2)));
     }
 
