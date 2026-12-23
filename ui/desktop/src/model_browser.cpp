@@ -299,6 +299,7 @@ void DesktopWorkspace::RefreshFromDocument() {
         ShowExploded();
     }
     ShowBodyLooks();
+    ShowHiddenBodies();
     ShowCenterOfMass();
     rocketPanel_->Refresh();
     if (selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
@@ -357,6 +358,7 @@ void DesktopWorkspace::RefreshFromDocument() {
         auto* item = add(bodiesRoot, label, QStringLiteral("part"));
         item->setData(0, kRoleBodyId, QString::fromStdString(body.id));
         item->setToolTip(0, tr("%1 faces, %2 edges").arg(body.faceCount).arg(body.edgeCount));
+        MarkHiddenBody(item);
     }
 
     if (const auto table = session_.Configurations(); !table.rows.empty()) {
@@ -493,6 +495,16 @@ void DesktopWorkspace::RefreshFromDocument() {
     UpdateBodyCount(static_cast<int>(bodies.size()));
 }
 
+void DesktopWorkspace::MarkHiddenBody(QTreeWidgetItem* item) const {
+    const QString body = item->data(0, kRoleBodyId).toString();
+    if (body.isEmpty()) {
+        return;
+    }
+    const bool isHidden = hiddenBodies_.contains(body.toStdString());
+    item->setData(0, Qt::ForegroundRole, isHidden ? QVariant(QBrush(CurrentTheme().faintText)) : QVariant());
+    item->setIcon(0, MakeCadIcon(isHidden ? QStringLiteral("hide") : QStringLiteral("part"), 16));
+}
+
 void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
     if (const int annotation = item ? item->data(0, kRoleAnnotation).toInt() : 0; annotation != 0) {
         if (!ParameterDialog::Current()) {
@@ -558,6 +570,21 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         menu.addAction(tr("Edit Annotation"), this, [this, annotation]() { OnAnnotationActivated(annotation); });
         menu.addAction(isHidden ? tr("Show") : tr("Hide"), this, run([this, annotation, isHidden]() { HideAnnotation(annotation, !isHidden); }));
         menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, run([this, annotation]() { DeleteAnnotation(annotation); }));
+        menu.addSeparator();
+    } else if (const std::string body = item ? item->data(0, kRoleBodyId).toString().toStdString() : std::string(); !body.empty()) {
+        // The row under the pointer, or all selected bodies when it is one of them.
+        auto bodies = SelectedBodies();
+        if (std::find(bodies.begin(), bodies.end(), body) == bodies.end()) {
+            bodies = {body};
+        }
+        if (hiddenBodies_.contains(body)) {
+            menu.addAction(tr("Show"), this, [this, body]() { ShowBody(body); });
+        } else {
+            menu.addAction(tr("Hide"), this, [this, bodies]() { HideBodies(bodies); });
+        }
+        menu.addAction(tr("Isolate"), this, [this, bodies]() { IsolateBodies(bodies); });
+        auto* all = menu.addAction(tr("Show All"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("view.show_all")); });
+        all->setEnabled(!hiddenBodies_.empty());
         menu.addSeparator();
     } else if (plane > 0) {
         menu.addAction(tr("New Sketch"), this, run([this, plane]() { StartSketch(plane - 1); }));

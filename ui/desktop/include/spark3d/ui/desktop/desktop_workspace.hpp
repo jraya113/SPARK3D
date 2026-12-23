@@ -126,6 +126,10 @@ public:
     /// The same for every open document, before the program ends.
     [[nodiscard]] bool ConfirmDiscardAll();
     [[nodiscard]] bool IsModified() const;
+    /// Of the shown document. They are only left out of the 3D view.
+    [[nodiscard]] const std::set<std::string>& HiddenBodies() const noexcept { return hiddenBodies_; }
+    /// The bodies that do not look like the rest of the document.
+    [[nodiscard]] const std::vector<viewport::BodyLook>& BodyLooks() const noexcept { return bodyLooks_; }
     /// How the document shows lengths and takes them when they are typed.
     [[nodiscard]] document::LengthUnit Unit() const;
     /// The program that simulates circuits, when it is not beside the app.
@@ -515,6 +519,20 @@ private:
     [[nodiscard]] kernel::Result<document::MassReport> MassOfBodies(const std::vector<std::string>& bodyIds) const;
     /// Draws the bodies with a material of their own in its usual finish.
     void ShowBodyLooks();
+    /// The bodies that the selected items belong to, each one once.
+    [[nodiscard]] std::vector<std::string> SelectedBodies() const;
+    /// Hidden bodies stay in the model, in drawings and in files. A document does not save them.
+    void SetHiddenBodies(std::set<std::string> bodyIds);
+    void ShowHiddenBodies();
+    void HideBodies(const std::vector<std::string>& bodyIds);
+    void IsolateBodies(const std::vector<std::string>& bodyIds);
+    void ShowBody(const std::string& bodyId);
+    /// Draws the row of a hidden body faintly.
+    void MarkHiddenBody(QTreeWidgetItem* item) const;
+    void TogglePartColors();
+    [[nodiscard]] std::vector<viewport::BodyLook> PartColors() const;
+    /// False when `id` is another command.
+    bool RunVisibilityCommand(const std::string& id);
     void ShowCenterOfMass();
     /// Gives the document this material, with its usual finish.
     void SetMaterial(const materials::Material& material);
@@ -853,6 +871,8 @@ private:
     std::vector<materials::Material> materialsInFile_;    // Those of single bodies, with the values that the file has
     std::vector<viewport::BodyLook> bodyLooks_;
     bool showsCenterOfMass_ = false;
+    std::set<std::string> hiddenBodies_;
+    bool partColors_ = false;
     QString activeMaterialName_ = QStringLiteral("Generic");
     double activeMaterialDensityKgM3_ = 1000.0;
     QString activeAppearanceId_ = QStringLiteral("default");

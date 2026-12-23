@@ -198,6 +198,7 @@
         <file>svg/configurations.svg</file>
         <file>svg/parameters.svg</file>
         <file>svg/part.svg</file>
+        <file>svg/part-colors.svg</file>
         <file>svg/parts-list.svg</file>
         <file>svg/pattern-circ.svg</file>
         <file>svg/pattern-path.svg</file>

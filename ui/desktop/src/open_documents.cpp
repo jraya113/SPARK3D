@@ -64,6 +64,8 @@ struct DesktopWorkspace::OpenDocument {
     std::optional<materials::Material> documentMaterial;
     std::vector<materials::Material> materialsInFile;
     bool showsCenterOfMass = false;
+    std::set<std::string> hiddenBodies;
+    bool partColors = false;
     QString appearanceId = QStringLiteral("default");
     materials::Material savedMaterial = material;
     QString savedAppearanceId = appearanceId;
@@ -199,6 +201,8 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(documentMaterial_, with.documentMaterial);
     swap(materialsInFile_, with.materialsInFile);
     swap(showsCenterOfMass_, with.showsCenterOfMass);
+    swap(hiddenBodies_, with.hiddenBodies);
+    swap(partColors_, with.partColors);
     swap(activeAppearanceId_, with.appearanceId);
     swap(savedMaterial_, with.savedMaterial);
     swap(savedAppearanceId_, with.savedAppearanceId);

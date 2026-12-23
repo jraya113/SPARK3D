@@ -671,6 +671,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_component_tests.cpp
         desktop_documents_tests.cpp
+        desktop_visibility_tests.cpp
         desktop_feature_tests.cpp
         desktop_frame_tests.cpp
         desktop_generator_tests.cpp

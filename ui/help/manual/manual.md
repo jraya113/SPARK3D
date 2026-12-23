@@ -210,6 +210,32 @@ Chooses the finish of the bodies, such as polished or brushed. Only finishes tha
 
 It changes how the whole document looks, not its mass. The same list is in the quick access bar.
 
+### Visibility {#view-visibility}
+
+#### Isolate {#isolateButton view.isolate icon=isolate}
+
+Hides every body except the selected ones, so that you can work on a part inside an assembly.
+
+**Show All** brings the others back.
+
+#### Hide {#hideBodyButton view.hide icon=hide}
+
+Hides the selected bodies, so that you can see what is behind them. The shortcut is **Alt+V**.
+
+Hidden bodies stay in the model. Drawings, mass properties, simulations and exported files still have them. In the model browser, they are grey: right-click one and choose **Show** to bring it back alone.
+
+Each document remembers its hidden bodies until you close it. They are not saved in the file.
+
+#### Show All {#showAllButton view.show_all icon=show}
+
+Shows every body that is hidden.
+
+#### Part Colors {#partColorsButton view.part_colors icon=part-colors}
+
+Gives every part a color of its own, so that you can tell the parts of an assembly apart. Choose it again to see the materials.
+
+Copies of the same part share a color. There are ten colors, so they repeat in a larger assembly.
+
 ### Navigate {#view-navigate}
 
 #### Pan {#nav.view.pan view.pan icon=pan}

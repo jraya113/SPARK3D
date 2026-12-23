@@ -1158,6 +1158,12 @@ void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
     impl_->UpdateHighlightForSelection();
 }
 
+std::vector<std::string> ModelScene::HiddenBodies() const {
+    std::vector<std::string> ids(impl_->hidden.begin(), impl_->hidden.end());
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
 void ModelScene::SetReplacedBody(const std::string& bodyId) {
     if (impl_->replaced == bodyId) {
         return;

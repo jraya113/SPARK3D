@@ -135,6 +135,8 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     wiring_.clear();
     aircraftData_.clear();
     viewLock_.reset();
+    hiddenBodies_.clear();
+    partColors_ = false;
     ChangeDocumentView(NewDocumentView(viewOptions_));
     RestoreMaterial({});
     rocketPanel_->SetSetupText({});

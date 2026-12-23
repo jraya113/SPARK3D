@@ -135,6 +135,12 @@ void DesktopWorkspace::BuildViewTab() {
                                  tr("Cuts the picture of the model open at a plane. Again shows it whole"))),
                large({QStringLiteral("appearanceButton"), tr("Appearance"), QStringLiteral("appearance"),
                       [this]() { OnShowAppearanceStudio(); }, tr("Finish of the bodies")})}},
+             {tr("Visibility"),
+              {large(CommandItem("isolateButton", tr("Isolate"), "view.isolate", tr("Hides every body except the selected ones"))),
+               MakeSmallButtons(this, {CommandItem("hideBodyButton", tr("Hide"), "view.hide", tr("Hides the selected bodies")),
+                                       CommandItem("showAllButton", tr("Show All"), "view.show_all", tr("Shows every hidden body")),
+                                       CommandItem("partColorsButton", tr("Part Colors"), "view.part_colors",
+                                                   tr("Gives every part a color of its own. Again shows the materials"))})}},
              {tr("Navigate"),
               {large(CommandItem("fitButton", tr("Zoom\nAll"), "view.fit_all")),
                large(CommandItem("homeButton", tr("Home\nView"), "view.iso")),
@@ -148,6 +154,7 @@ void DesktopWorkspace::BuildViewTab() {
                                        {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(true), {}}})}},
              {tr("Options"), {reverse}}}),
         tr("View"));
+    findChild<QToolButton*>(QStringLiteral("partColorsButton"))->setCheckable(true);
     UpdateViewButtons();
 }
 

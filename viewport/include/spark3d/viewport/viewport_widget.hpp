@@ -148,6 +148,7 @@ public:
     [[nodiscard]] DisplayMode CurrentDisplayMode() const noexcept;
     /// Leaves these bodies out of the picture and out of picking.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+    [[nodiscard]] std::vector<std::string> HiddenBodies() const; // In alphabetical order
     /// SceneStyle::Backdrop brings back the background from before the change.
     void SetStyle(SceneStyle style);
 

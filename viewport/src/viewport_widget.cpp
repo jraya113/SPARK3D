@@ -434,6 +434,10 @@ void ViewportWidget::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
     RefreshView();
 }
 
+std::vector<std::string> ViewportWidget::HiddenBodies() const {
+    return impl_->scene->HiddenBodies();
+}
+
 void ViewportWidget::SetStyle(SceneStyle style) {
     impl_->scene->SetStyle(style);
     if (impl_->axesWidget) {

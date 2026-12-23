@@ -151,7 +151,7 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
         FaceSketch();
         return true;
     }
-    if (!viewport_) {
+    if (RunVisibilityCommand(id) || !viewport_) {
         return true;
     }
     if (const auto tool = kTools.find(id); tool != kTools.end()) {

@@ -122,6 +122,7 @@ public:
 
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+    [[nodiscard]] std::vector<std::string> HiddenBodies() const; // In alphabetical order
 
     /// Draws only the edges of the bodies, because something else is drawn in place of this one. An empty ID
     /// brings them back.
