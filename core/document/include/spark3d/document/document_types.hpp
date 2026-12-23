@@ -131,6 +131,10 @@ enum class FeatureType {
     /// body, and moved and turned from there. The document keeps `plane` there.
     JointOrigin,
     SplitFace,  // Divides targetFaceIds at a plane, a flat face or the lines of a sketch
+    /// Joins the first of targetEdgeIds with the edge `toolFaceId` on toolBodyId, which can be the
+    /// same sheet. Another sheet becomes part of the target body.
+    SheetMetalJoin,
+    SheetMetalCut, // Cuts a sketch out of a sheet, also across its bends
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

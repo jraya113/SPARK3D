@@ -70,6 +70,8 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"sheet.hem", {FeatureType::SheetMetalHem, "Hem"}},
         {"sheet.contour", {FeatureType::SheetMetalContour, "Contour Flange"}},
         {"sheet.fold", {FeatureType::SheetMetalFold, "Fold"}},
+        {"sheet.join", {FeatureType::SheetMetalJoin, "Bend"}},
+        {"sheet.cut", {FeatureType::SheetMetalCut, "Sheet Metal Cut"}},
         {"sheet.rip", {FeatureType::SheetMetalRip, "Rip"}},
         {"sheet.corner", {FeatureType::SheetMetalCorner, "Corner"}},
         {"sheet.convert", {FeatureType::SheetMetalConvert, "Convert to Sheet Metal"}},
@@ -100,6 +102,7 @@ bool NeedsSketch(FeatureType type) {
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalFold:
     case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalCut:
     case FeatureType::SheetMetalPunch:
     case FeatureType::SheetMetalRoll:
     case FeatureType::SheetMetalLoft:

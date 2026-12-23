@@ -99,6 +99,8 @@ constexpr Place kPlaces[] = {
     {"sheetHemButton", "sheet-hem", "More"},
     {"sheetContourButton", "sheet-contour", "More", QT_TRANSLATE_NOOP("TabletMenu", "Contour Flange")},
     {"sheetFoldButton", "sheet-bend", "More", QT_TRANSLATE_NOOP("TabletMenu", "Fold at Line")},
+    {"sheetJoinButton", "sheet-join", "More", QT_TRANSLATE_NOOP("TabletMenu", "Join Sheets")},
+    {"sheetCutButton", "sheet-cut", "More", QT_TRANSLATE_NOOP("TabletMenu", "Sheet Metal Cut")},
     {"sheetRipButton", "sheet-rip", "More"},
     {"sheetCornerButton", "sheet-corner", "More", QT_TRANSLATE_NOOP("TabletMenu", "Sheet Metal Corner")},
     {"sheetConvertButton", "sheet-convert", "More", QT_TRANSLATE_NOOP("TabletMenu", "Convert to Sheet Metal")},

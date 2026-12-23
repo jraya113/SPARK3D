@@ -1,4 +1,4 @@
-#include "sheet_geometry.hpp"
+#include "sheet_edge.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
 
@@ -10,8 +10,10 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepIntCurveSurface_Inter.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <Geom_TrimmedCurve.hxx>
@@ -21,10 +23,12 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <gp_Ax1.hxx>
+#include <gp_Ax2.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <string>
@@ -32,25 +36,6 @@
 #include <vector>
 
 namespace spark3d::sheetmetal {
-
-namespace {
-
-constexpr double kSmallestRadius = 0.01; // A bend without a radius has no inside face to unfold
-
-/// An edge of the sheet. Its own frame: `along` it, `out` of the sheet, and `up` to the side that
-/// was picked. The origin is the start of the edge.
-struct SheetEdge {
-    gp_Pnt origin;
-    gp_Vec along;
-    gp_Vec out;
-    gp_Vec up;
-    double length = 0.0;
-    double thickness = 0.0;
-
-    [[nodiscard]] gp_Pnt At(double a, double o, double u) const {
-        return origin.Translated(along * a + out * o + up * u);
-    }
-};
 
 kernel::Result<SheetEdge> ReadEdge(const TopoDS_Solid& solid, const TopoDS_Edge& edge) {
     using Out = kernel::Result<SheetEdge>;
@@ -101,7 +86,6 @@ kernel::Result<SheetEdge> ReadEdge(const TopoDS_Solid& solid, const TopoDS_Edge&
     return best ? Out::Success(*best) : Out::Failure(kNotAnEdge);
 }
 
-/// The part of the sheet that contains the middle of the edge, `inset` mm behind it.
 std::pair<double, double> SpanBehind(const TopoDS_Solid& solid, const SheetEdge& edge, double inset) {
     const double middle = 0.5 * edge.length;
     double low = 0.0;
@@ -128,15 +112,6 @@ TopoDS_Shape Block(const SheetEdge& edge, double a1, double a2, double o1, doubl
     return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire(), true).Face(), edge.up * (u2 - u1)).Shape();
 }
 
-TopoDS_Shape Join(const TopoDS_Shape& a, const TopoDS_Shape& b) {
-    if (a.IsNull() || b.IsNull()) {
-        return a.IsNull() ? b : a;
-    }
-    BRepAlgoAPI_Fuse fuse(a, b);
-    return fuse.IsDone() ? fuse.Shape() : TopoDS_Shape();
-}
-
-/// A slot beside the end of the bend, `into` the sheet. `side` is -1 before and 1 behind the bend.
 TopoDS_Shape Relief(const SheetEdge& edge, BendReliefType type, double end, double side, double width,
                     double depth, double bendAt) {
     const double t = edge.thickness;
@@ -163,6 +138,16 @@ TopoDS_Shape Relief(const SheetEdge& edge, BendReliefType type, double end, doub
     }
     wire.Add(BRepBuilderAPI_MakeEdge(d, a).Edge());
     return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire(), true).Face(), edge.up * t).Shape();
+}
+
+namespace {
+
+TopoDS_Shape Join(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    if (a.IsNull() || b.IsNull()) {
+        return a.IsNull() ? b : a;
+    }
+    BRepAlgoAPI_Fuse fuse(a, b);
+    return fuse.IsDone() ? fuse.Shape() : TopoDS_Shape();
 }
 
 /// The folded strip between `a1` and `a2`, as one solid with a face for every bend and leg.
@@ -213,6 +198,7 @@ TopoDS_Shape FoldedStrip(const SheetEdge& edge, const EdgeFoldSpec& spec, double
 
 struct Fold {
     SheetEdge edge;
+    double bendAt = 0.0; // How far behind the edge the bend starts
     TopoDS_Shape strip;
     TopoDS_Shape removed;
 };
@@ -265,6 +251,51 @@ double BendStart(const SheetEdge& edge, const EdgeFoldSpec& spec) {
     return first.angleDeg >= 90.0 ? reach : reach * std::tan(first.angleDeg * std::numbers::pi / 360.0);
 }
 
+/// Cuts the hole where the bends of two folds meet at a corner of the sheet.
+kernel::Result<bool> RelieveCorner(Fold& a, Fold& b, const EdgeFoldSpec& spec) {
+    using Out = kernel::Result<bool>;
+    const double t = a.edge.thickness;
+    const auto ends = [](const SheetEdge& e) { return std::array{e.origin, e.At(e.length, 0.0, 0.0)}; };
+    for (const auto& cornerA : ends(a.edge)) {
+        for (const auto& cornerB : ends(b.edge)) {
+            const double slope = a.edge.along.Dot(b.edge.out);
+            if (cornerA.Distance(cornerB) > t + kLengthTolerance || !a.edge.up.IsParallel(b.edge.up, kAngleTolerance) ||
+                std::abs(slope) < 0.05) {
+                continue;
+            }
+            // Where the lines meet at which the two bends start
+            const gp_Pnt onA = cornerA.Translated(a.edge.out * -a.bendAt);
+            const gp_Pnt center = onA.Translated(
+                a.edge.along * ((gp_Vec(onA, cornerB).Dot(b.edge.out) - b.bendAt) / slope));
+            if (spec.cornerSizeMm <= 0.0) {
+                return Out::Failure("The size of the corner relief must be positive");
+            }
+            const double half = 0.5 * spec.cornerSizeMm;
+            const double rise = std::max(spec.steps.front().radiusMm, kSmallestRadius) + 2.0 * t;
+            const auto tool = [&](double low, double high) -> TopoDS_Shape {
+                const gp_Pnt foot = center.Translated(a.edge.up * low);
+                if (spec.cornerRelief == CornerRelief::Round) {
+                    return BRepPrimAPI_MakeCylinder(gp_Ax2(foot, gp_Dir(a.edge.up)), half, high - low).Shape();
+                }
+                const gp_Pnt corner = foot.Translated((a.edge.along + a.edge.out) * -half);
+                BRepBuilderAPI_MakePolygon ring(corner, corner.Translated(a.edge.along * spec.cornerSizeMm),
+                                                corner.Translated((a.edge.along + a.edge.out) * spec.cornerSizeMm),
+                                                corner.Translated(a.edge.out * spec.cornerSizeMm), true);
+                return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(ring.Wire(), true).Face(), a.edge.up * (high - low))
+                    .Shape();
+            };
+            a.removed = Join(a.removed, tool(-t, 0.0));
+            for (Fold* fold : {&a, &b}) {
+                fold->strip = CutAway(fold->strip, tool(-t - rise, rise));
+                if (fold->strip.IsNull()) {
+                    return Out::Failure("Nothing is left of a fold beside the corner relief");
+                }
+            }
+        }
+    }
+    return Out::Success(true);
+}
+
 kernel::Result<Fold> MakeFold(const TopoDS_Solid& solid, const TopoDS_Edge& picked, const EdgeFoldSpec& spec,
                               const SheetMetalRule& rule) {
     using Out = kernel::Result<Fold>;
@@ -277,6 +308,7 @@ kernel::Result<Fold> MakeFold(const TopoDS_Solid& solid, const TopoDS_Edge& pick
     const SheetEdge& edge = fold.edge;
     const double t = edge.thickness;
     const double bendAt = BendStart(edge, spec);
+    fold.bendAt = bendAt;
 
     const auto [low, high] = SpanBehind(solid, edge, bendAt + 10.0 * kLengthTolerance);
     double a1 = low;
@@ -417,6 +449,11 @@ kernel::Result<EdgeFold> SheetMetalEngine::FoldAtEdges(
             for (std::size_t j = i + 1; j < folds.size(); ++j) {
                 if (!Miter(folds[i], folds[j], spec.miterGapMm)) {
                     return Out::Failure(kCollision);
+                }
+                if (spec.cornerRelief != CornerRelief::None) {
+                    if (const auto done = RelieveCorner(folds[i], folds[j], spec); !done) {
+                        return Out::Failure(done.error);
+                    }
                 }
             }
         }

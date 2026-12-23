@@ -47,6 +47,8 @@ bool FeatureForm::AddInputs() {
     case Type::SheetMetalContour: SheetContour(); return true;
     case Type::SheetMetalFold: SheetFold(); return true;
     case Type::SheetMetalRip: SheetRip(); return true;
+    case Type::SheetMetalJoin: SheetJoin(); return true;
+    case Type::SheetMetalCut: SheetCut(); return true;
     case Type::SheetMetalCorner: SheetCorner(); return true;
     case Type::SheetMetalConvert: SheetConvert(); return true;
     case Type::Component:

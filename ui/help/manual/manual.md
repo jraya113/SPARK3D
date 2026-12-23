@@ -2352,6 +2352,7 @@ Select edges of the sheet, or of another flange. The wall goes to the side of th
 - **Width** can be the whole edge, a part in the middle, or all but an offset at each end.
 - **Relief** is the slot beside a bend that ends before its edge does. It keeps the sheet from tearing.
 - **Corner gap** is left between two walls that meet at a corner. SPARK3D cuts both at an angle there.
+- **Corner relief** cuts a round or square hole where two bends meet at a corner, so that the sheet does not bulge there.
 
 #### Hem {#sheetHemButton sheet.hem icon=sheet-hem}
 
@@ -2394,6 +2395,24 @@ Folds a flat piece of a sheet along the line of a sketch. The size of the flat p
 
 Draw one line across the face. **Line is** says where the line lies in the bend. The part on the left of the line moves, or the other one with **Move the other side**. The line must divide the sheet into two parts, so cut a rip or a slot first where it does not.
 
+#### Bend {#sheetJoinButton sheet.join icon=sheet-join}
+
+Joins two sheets that lie apart, or two edges of one sheet, with a bend.
+
+Select an edge of each. The edges must be parallel, and the sheets equally thick. Two bodies become one, which keeps the name of the first.
+
+- **Sheets at an angle** get one bend where they meet. A sheet that reaches too far is cut back, with a relief where it goes on beside the bend.
+- **Parallel sheets at different heights** get a wall with two bends: at right angles, slanted at 45 degrees, or straight from edge to edge.
+- **Sheets above each other** that end on the same side get two bends, or one round bend with **Full radius**.
+
+#### Cut {#sheetCutButton sheet.cut icon=sheet-cut}
+
+Cuts the areas of a sketch out of a sheet, also across its bends.
+
+Draw a closed outline on a flat face. The cut goes through the thickness of the sheet, a distance you type, or through everything behind the face.
+
+With **Cut across bends**, SPARK3D unfolds the sheet around the selected face, cuts it and folds it again. Draw the outline as it is to look in the flat pattern: a slot that leaves the face goes over the bend and up the wall.
+
 #### Rip {#sheetRipButton sheet.rip icon=sheet-rip}
 
 Cuts a sheet open along the lines and arcs of a sketch, so that it can be unfolded.
@@ -2404,7 +2423,7 @@ Only the wall behind the selected face is cut. A round wall can be cut with stra
 
 Closes the open corner between two walls by lengthening them until they meet.
 
-Select the narrow end face of each wall. The walls can meet at an angle, or one can go over the end of the other. Only the flat part of a wall grows, not its bend.
+Select the narrow end face of each wall. The walls can meet at an angle, or one can go over the end of the other. **Overlap** says how much of the thickness of the other wall is covered: 1 is all of it, and 0 leaves the walls edge to edge. Only the flat part of a wall grows, not its bend.
 
 #### Punch {#sheetPunchButton sheet.punch icon=sheet-punch}
 

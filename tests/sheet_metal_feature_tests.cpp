@@ -233,6 +233,121 @@ TEST_F(SheetMetalFeatureTest, CornerClosesTwoWalls) {
     EXPECT_TRUE(flat.ok) << flat.error;
 }
 
+TEST_F(SheetMetalFeatureTest, CornerOverlapsAsFarAsAsked) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 50})))));
+    for (const Vec3 at : {Vec3{100, 25, 2}, Vec3{50, 0, 2}}) {
+        FeatureNode flange;
+        flange.type = FeatureType::SheetMetalFlange;
+        flange.targetBodyId = body;
+        flange.targetEdgeIds = {EdgeNear(body, at)};
+        flange.parameters = {{"length", 25}};
+        Add(flange);
+    }
+    FeatureNode corner;
+    corner.type = FeatureType::SheetMetalCorner;
+    corner.targetBodyId = body;
+    corner.targetFaceIds = {FaceNear(body, {103, 0, 14}, {0, -1, 0}), FaceNear(body, {100, -3, 14}, {1, 0, 0})};
+    corner.parameters = {{"kind", 1}};
+    const auto id = Add(corner);
+    const double whole = Volume(body);
+    ASSERT_TRUE(session.SetParameter(id, param::kOverlap, 0.5).ok);
+    const double half = Volume(body);
+    ASSERT_TRUE(session.SetParameter(id, param::kOverlap, 0).ok);
+    EXPECT_LT(half, whole - 1);
+    EXPECT_LT(Volume(body), half - 1);
+    EXPECT_FALSE(session.SetParameter(id, param::kOverlap, 1.5).ok);
+}
+
+TEST_F(SheetMetalFeatureTest, FlangesAtACornerCanHaveARelief) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 50})))));
+    FeatureNode flange;
+    flange.type = FeatureType::SheetMetalFlange;
+    flange.targetBodyId = body;
+    flange.targetEdgeIds = {EdgeNear(body, {100, 25, 2}), EdgeNear(body, {50, 0, 2})};
+    flange.parameters = {{"length", 25}};
+    const auto id = Add(flange);
+    const double plain = Volume(body);
+    ASSERT_TRUE(session.SetParameter(id, param::kCornerRelief, 1).ok);
+    EXPECT_LT(Volume(body), plain - 1);
+    const double round = Volume(body);
+    ASSERT_TRUE(session.SetParameter(id, param::kCornerSize, 12).ok);
+    EXPECT_LT(Volume(body), round - 1);
+    const auto flat = FlatPatternOf(session, body);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_EQ(flat.value.bends.size(), 2u);
+}
+
+TEST_F(SheetMetalFeatureTest, BendJoinsTwoBodies) {
+    const auto first = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 50})))));
+    const auto second = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({140, 0}, {200, 50}), StandardPlane::XY, 20))));
+    FeatureNode bend;
+    bend.type = FeatureType::SheetMetalJoin;
+    EXPECT_NE(Fails(bend).find("Select a sheet metal part"), std::string::npos);
+    bend.targetBodyId = first;
+    EXPECT_NE(Fails(bend).find("an edge of each sheet"), std::string::npos);
+    bend.targetEdgeIds = {EdgeNear(first, {100, 25, 2})};
+    bend.toolBodyId = second;
+    bend.toolFaceId = EdgeNear(second, {140, 25, 20});
+    bend.parameters = {{"bendRadius", 3}};
+    const auto id = Add(bend);
+    ASSERT_EQ(session.ListBodies().size(), 1u);
+    EXPECT_EQ(session.ListBodies().front().id, first);
+    const auto flat = FlatPatternOf(session, first);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    ASSERT_EQ(flat.value.bends.size(), 2u);
+    EXPECT_NEAR(flat.value.bends[0].radiusMm, 3, 1.0e-6);
+    ASSERT_TRUE(session.SetParameter(id, param::kKind, 1).ok);
+    EXPECT_NEAR(FlatPatternOf(session, first).value.bends[0].angleDeg, 45, 1.0e-3);
+    EXPECT_FALSE(session.SetParameter(id, param::kKind, 3).ok) << "they do not lie above each other";
+}
+
+TEST_F(SheetMetalFeatureTest, BendClosesTwoEdgesOfOneSheet) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalContour, Sketch(Drawing().Chain({{0, 0}, {60, 0}, {60, 30}, {0, 30}}, false)),
+                                       {{"thickness", 2}, {"width", 40}, {"bendRadius", 2}})));
+    FeatureNode bend;
+    bend.type = FeatureType::SheetMetalJoin;
+    bend.targetBodyId = bend.toolBodyId = body;
+    bend.targetEdgeIds = {EdgeNear(body, {0, 2, 20})};
+    bend.toolFaceId = EdgeNear(body, {0, 28, 20});
+    bend.parameters = {{"kind", 3}};
+    const double before = Volume(body);
+    Add(bend);
+    EXPECT_GT(Volume(body), before + 1);
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+}
+
+TEST_F(SheetMetalFeatureTest, CutGoesThroughTheSheetOrAcrossItsBends) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 50})))));
+    FeatureNode flange;
+    flange.type = FeatureType::SheetMetalFlange;
+    flange.targetBodyId = body;
+    flange.targetEdgeIds = {EdgeNear(body, {100, 25, 2})};
+    flange.parameters = {{"length", 40}};
+    Add(flange);
+    const double before = Volume(body);
+    const double whole = FlatPatternOf(session, body).value.areaMm2;
+    FeatureNode cut = Sheet(FeatureType::SheetMetalCut, Sketch(Drawing().Rect({80, 15}, {120, 35}), StandardPlane::XY, 2), {}, body,
+                            FaceNear(body, {50, 25, 2}, {0, 0, 1}));
+    const auto id = Add(cut);
+    EXPECT_LT(Volume(body), before - 20 * 20 * 2 + 1) << "the flat piece from 80 to 100";
+    EXPECT_NEAR(session.GetBodyBoundingBox(body).value.max.z, 40, 1.0e-3);
+
+    ASSERT_TRUE(session.SetParameter(id, param::kAcrossBends, 1).ok);
+    const auto across = FlatPatternOf(session, body);
+    ASSERT_TRUE(across.ok) << across.error;
+    EXPECT_NEAR(across.value.areaMm2, whole - 40 * 20, 0.1);
+    EXPECT_EQ(across.value.bends.size(), 1u);
+
+    ASSERT_TRUE(session.SetParameter(id, param::kExtent, 1).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kDepth, 1).ok);
+    EXPECT_NEAR(before - Volume(body), 20 * 20 * 1, 80);
+    cut.referenceFeatureId = Sketch(Drawing().Rect({200, 200}, {210, 210}), StandardPlane::XY, 2);
+    cut.targetFaceId = FaceNear(body, {20, 25, 2}, {0, 0, 1});
+    EXPECT_NE(Fails(cut).find("nothing would be cut"), std::string::npos);
+    cut.targetFaceId = FaceNear(body, {106, 25, 20}, {1, 0, 0});
+    EXPECT_NE(Fails(cut).find("parallel to the sketch"), std::string::npos);
+}
+
 TEST_F(SheetMetalFeatureTest, ConvertedSolidIsASheetInTheFile) {
     const auto body = Box(80, 60, 30);
     FeatureNode convert;

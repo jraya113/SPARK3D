@@ -211,6 +211,8 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::SheetMetalHem: return "sheet-hem";
     case FeatureType::SheetMetalContour: return "sheet-contour";
     case FeatureType::SheetMetalFold: return "sheet-bend";
+    case FeatureType::SheetMetalJoin: return "sheet-join";
+    case FeatureType::SheetMetalCut: return "sheet-cut";
     case FeatureType::SheetMetalRip: return "sheet-rip";
     case FeatureType::SheetMetalCorner: return "sheet-corner";
     case FeatureType::SheetMetalConvert: return "sheet-convert";

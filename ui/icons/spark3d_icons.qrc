@@ -1,6 +1,13 @@
 <RCC>
     <qresource prefix="/spark3d/ui/icons">
         <file>svg/about.svg</file>
+        <file>svg/extent-sheet.svg</file>
+        <file>svg/join-edge-to-edge.svg</file>
+        <file>svg/join-full-radius.svg</file>
+        <file>svg/join-right-angles.svg</file>
+        <file>svg/join-slanted.svg</file>
+        <file>svg/sheet-cut.svg</file>
+        <file>svg/sheet-join.svg</file>
         <file>svg/sweep-parallel.svg</file>
         <file>svg/sweep-follow-path.svg</file>
         <file>svg/shell-outside.svg</file>

@@ -145,6 +145,48 @@ TEST_F(DesktopSheetMetalTest, ContourFlangeFoldAndRipUseSketches) {
     ExpectAdded(FeatureType::SheetMetalFold, 6);
 }
 
+TEST_F(DesktopSheetMetalTest, BendAsksForTwoEdges) {
+    const auto first = AddSheet(50, 100);
+    AddSketch(Drawing().Rect({140, 0}, {200, 50}), 20.0);
+    ClickAndAccept(QStringLiteral("sheetFaceButton"));
+    const auto second = LastBody();
+    Select(EdgeAt(first, {100, 25, 2}));
+    ClickAndUse(QStringLiteral("sheetJoinButton"), [&](QDialog& panel) {
+        Select(EdgeAt(second, {0, 25, 0}));
+        const auto* relief = panel.findChild<QDoubleSpinBox*>(QStringLiteral("reliefWidth"));
+        ASSERT_NE(relief, nullptr);
+        EXPECT_FALSE(relief->isHidden());
+        panel.accept();
+    });
+    EXPECT_EQ(session.ListFeatures().back().type, FeatureType::SheetMetalJoin) << status;
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+}
+
+TEST_F(DesktopSheetMetalTest, CutUsesTheSketchOnTheSheet) {
+    const auto sheet = AddSheet(50, 100);
+    Select(EdgeAt(sheet, {100, 25, 2}));
+    ClickAndAccept(QStringLiteral("sheetFlangeButton"), {{"length", 30}});
+    Click(QStringLiteral("sheetCutButton"));
+    EXPECT_NE(status.find("click a flat face or a plane"), std::string::npos) << status;
+    AddSketch(Drawing().Rect({80, 15}, {115, 35}), 2.0);
+    Select(FaceNear(sheet, {50, 25, 2}, {0, 0, 1}));
+    const double before = session.GetBodyVolume(sheet).value;
+    ClickAndUse(QStringLiteral("sheetCutButton"), [](QDialog& panel) {
+        auto* across = panel.findChild<QCheckBox*>(QStringLiteral("acrossBends"));
+        const auto* depth = panel.findChild<QDoubleSpinBox*>(QStringLiteral("depth"));
+        ASSERT_NE(across, nullptr);
+        EXPECT_TRUE(depth->isHidden());
+        panel.findChild<QComboBox*>(QStringLiteral("extent"))->setCurrentIndex(1);
+        EXPECT_FALSE(depth->isHidden());
+        EXPECT_TRUE(across->isHidden());
+        panel.findChild<QComboBox*>(QStringLiteral("extent"))->setCurrentIndex(0);
+        across->setChecked(true);
+        panel.accept();
+    });
+    EXPECT_EQ(session.ListFeatures().back().type, FeatureType::SheetMetalCut) << status;
+    EXPECT_NEAR(before - session.GetBodyVolume(sheet).value, 35 * 20 * 2, 80);
+}
+
 TEST_F(DesktopSheetMetalTest, ConvertAndCornerWorkOnTheSelection) {
     const auto box = AddBox(80, 60, 30);
     Select(Face(box, Vec3{0, 0, -1}));

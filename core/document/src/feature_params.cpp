@@ -163,7 +163,16 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::SheetMetalCorner: {
-        static const Names kNames{param::kKind, param::kGap};
+        static const Names kNames{param::kKind, param::kGap, param::kOverlap};
+        return kNames;
+    }
+    case FeatureType::SheetMetalJoin: {
+        static const Names kNames{param::kKind, param::kBendRadius, param::kRelief, param::kReliefWidth,
+                                  param::kReliefDepth};
+        return kNames;
+    }
+    case FeatureType::SheetMetalCut: {
+        static const Names kNames{param::kExtent, param::kDepth, param::kAcrossBends};
         return kNames;
     }
     case FeatureType::SheetMetalConvert: {
@@ -190,7 +199,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kPosition, param::kExtent, param::kWidth, param::kStartOffset,
                                   param::kEndOffset, param::kRelief, param::kReliefWidth,
                                   param::kReliefDepth, param::kMiterGap, param::kHeightFrom,
-                                  param::kHeightExtent, param::kUpright};
+                                  param::kHeightExtent, param::kUpright, param::kCornerRelief,
+                                  param::kCornerSize};
         return kNames;
     }
     case FeatureType::SheetMetalHem: {
@@ -520,6 +530,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalUnfold:
     case FeatureType::SheetMetalRefold:
     case FeatureType::SheetMetalPunch:
+    case FeatureType::SheetMetalJoin:
+    case FeatureType::SheetMetalCut:
     case FeatureType::ExtendEdges:
     case FeatureType::ReplaceFace:
     case FeatureType::SplitFace:

@@ -355,6 +355,12 @@ kernel::Result<ReadyFold> ReadFold(const FeatureNode& f, const FeatureContext& c
     spec.startOffsetMm = Get(f, param::kStartOffset, 0.0);
     spec.endOffsetMm = Get(f, param::kEndOffset, 0.0);
     spec.miterGapMm = Get(f, param::kMiterGap, 0.5);
+    const int corner = GetInt(f, param::kCornerRelief, 0);
+    if (corner < 0 || corner > static_cast<int>(sheetmetal::CornerRelief::Square)) {
+        return Fail("Unknown option for a fold");
+    }
+    spec.cornerRelief = static_cast<sheetmetal::CornerRelief>(corner);
+    spec.cornerSizeMm = Get(f, param::kCornerSize, 4.0 * t);
     spec.flipped = GetInt(f, param::kFlipped, 0) != 0;
     if (!isHem && GetInt(f, param::kHeightExtent, 0) != 0) {
         const auto leg = LegToFace(f, context, *body.shape, spec);
@@ -497,8 +503,148 @@ Outcome Corner(const FeatureNode& f, const FeatureContext& context) {
     }
     spec.kind = static_cast<sheetmetal::CornerKind>(kind);
     spec.gapMm = Get(f, param::kGap, 0.5);
+    spec.overlap = Get(f, param::kOverlap, 1.0);
     const auto fold = SheetMetalEngine::CloseCorner(*body.shape, spec);
     return fold ? ApplySteps(*body.shape, {{BooleanOp::Fuse, fold.value.added}}) : Fail(fold.error);
+}
+
+Outcome Join(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f));
+    }
+    const bool isSame = f.toolBodyId == f.targetBodyId;
+    const BodyView other = context.findBody(f.toolBodyId);
+    if (f.targetEdgeIds.empty() || f.toolFaceId.empty() || !other.shape) {
+        return Fail("Select an edge of each sheet");
+    }
+    sheetmetal::JoinSpec spec;
+    spec.firstEdge = IndexOf(*body.edges, f.targetEdgeIds.front());
+    spec.secondEdge = IndexOf(*other.edges, f.toolFaceId);
+    if (spec.firstEdge < 0 || spec.secondEdge < 0) {
+        return Fail("Edge not found: '" + (spec.firstEdge < 0 ? f.targetEdgeIds.front() : f.toolFaceId) + "'");
+    }
+    auto rule = RuleFor(f, context, *body.shape);
+    if (!rule) {
+        return Fail(rule.error);
+    }
+    const int kind = GetInt(f, param::kKind, 0);
+    const int relief = GetInt(f, param::kRelief, 1);
+    if (kind < 0 || kind > static_cast<int>(sheetmetal::JoinShape::FullRadius) || relief < 0 ||
+        relief > static_cast<int>(sheetmetal::BendReliefType::Round)) {
+        return Fail("Unknown option for a bend");
+    }
+    spec.shape = static_cast<sheetmetal::JoinShape>(kind);
+    spec.relief = static_cast<sheetmetal::BendReliefType>(relief);
+    spec.radiusMm = Get(f, param::kBendRadius, rule.value.bendRadiusMm);
+    rule.value.reliefWidthMm = Get(f, param::kReliefWidth, rule.value.reliefWidthMm);
+    rule.value.reliefDepthMm = Get(f, param::kReliefDepth, rule.value.reliefDepthMm);
+    const auto join = SheetMetalEngine::JoinEdges(*body.shape, isSame ? Shape() : *other.shape, spec, rule.value);
+    if (!join) {
+        return Fail(join.error);
+    }
+    std::vector<ToolStep> steps;
+    if (join.value.removedFirst) {
+        steps.push_back({BooleanOp::Cut, join.value.removedFirst});
+    }
+    Shape rest = isSame ? Shape() : *other.shape;
+    if (join.value.removedSecond) {
+        if (isSame) {
+            steps.push_back({BooleanOp::Cut, join.value.removedSecond});
+        } else {
+            const auto cut = KernelAdapter::Boolean(rest, join.value.removedSecond, BooleanOp::Cut);
+            if (!cut) {
+                return Fail(cut.error);
+            }
+            rest = cut.value;
+        }
+    }
+    steps.push_back({BooleanOp::Fuse, join.value.added});
+    if (rest) {
+        steps.push_back({BooleanOp::Fuse, rest});
+    }
+    auto outcome = ApplySteps(*body.shape, std::move(steps));
+    if (outcome && !isSame) {
+        outcome.value.removedBodyIds = {f.toolBodyId};
+    }
+    return outcome;
+}
+
+Outcome Cut(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f));
+    }
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(kNoSketch);
+    }
+    const auto face = std::find_if(body.faces->begin(), body.faces->end(), [&](const auto& ref) { return ref.id == f.targetFaceId; });
+    if (face == body.faces->end()) {
+        return Fail(FaceMissing(f.targetFaceId));
+    }
+    const auto& n = face->info.normal;
+    const auto& s = sketch->plane.normal;
+    if (face->info.surfaceType != kernel::FaceSurfaceType::Plane || std::abs(n.x * s.x + n.y * s.y + n.z * s.z) < 1.0 - 1.0e-6) {
+        return Fail("Select a flat face that is parallel to the sketch");
+    }
+    const auto rule = RuleFor(f, context, *body.shape);
+    if (!rule) {
+        return Fail(rule.error);
+    }
+    enum class Depth { Thickness, Distance, All };
+    const int extent = GetInt(f, param::kExtent, 0);
+    if (extent < 0 || extent > static_cast<int>(Depth::All)) {
+        return Fail("Unknown depth for a cut");
+    }
+    const auto depth = static_cast<Depth>(extent);
+    const double t = rule.value.thicknessMm;
+    const double margin = 0.01 * t; // Above the face, so that the cut opens it cleanly
+    double distance = t + margin;
+    if (depth == Depth::Distance) {
+        distance = Get(f, param::kDepth, t);
+        if (distance <= 0.0) {
+            return Fail("The depth of the cut must be positive");
+        }
+    } else if (depth == Depth::All) {
+        const auto box = KernelAdapter::ComputeBoundingBox(*body.shape);
+        if (!box) {
+            return Fail(box.error);
+        }
+        distance = 2.0 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ());
+    }
+    // The sketch, moved to just above the face
+    kernel::Plane3 plane = sketch->plane;
+    const auto& c = face->info.centroid;
+    const double lift = (c.x - plane.origin.x) * n.x + (c.y - plane.origin.y) * n.y + (c.z - plane.origin.z) * n.z + margin;
+    plane.origin = {plane.origin.x + n.x * lift, plane.origin.y + n.y * lift, plane.origin.z + n.z * lift};
+    const auto profile = ProfileFaces(*sketch->sketch, plane, f.areas);
+    if (!profile) {
+        return Fail(profile.error);
+    }
+    const double way = -(distance + margin);
+    const auto tool = kernel::ExtrudeFaces(profile.value, {n.x * way, n.y * way, n.z * way});
+    if (!tool) {
+        return Fail(tool.error);
+    }
+    const double before = KernelAdapter::ComputeVolume(*body.shape).value;
+    auto outcome = Fail("");
+    if (GetInt(f, param::kAcrossBends, 0) != 0 && depth == Depth::Thickness) {
+        if (body.openBends) {
+            return Fail("Some bends of this sheet lie flat already, so a plain cut goes across them. Refold the sheet first, "
+                        "or turn off the cut across bends");
+        }
+        sheetmetal::UnfoldOptions options;
+        options.kFactor = rule.value.kFactor;
+        options.stationaryFace = face->currentIndex;
+        outcome = Edited(SheetMetalEngine::CutAcrossBends(*body.shape, tool.value, options));
+    } else {
+        outcome = ApplySteps(*body.shape, {{BooleanOp::Cut, tool.value}});
+    }
+    if (outcome && KernelAdapter::ComputeVolume(outcome.value.shape).value > before - 1.0e-6 * before) {
+        return Fail("The sketch does not lie on the sheet, so nothing would be cut");
+    }
+    return outcome;
 }
 
 Outcome Convert(const FeatureNode& f, const FeatureContext& context) {
@@ -678,6 +824,8 @@ Outcome EvaluateSheetMetal(const FeatureNode& f, const FeatureContext& context) 
     case FeatureType::SheetMetalPunch: return Punch(f, context);
     case FeatureType::SheetMetalRoll: return Roll(f, context);
     case FeatureType::SheetMetalLoft: return Loft(f, context);
+    case FeatureType::SheetMetalJoin: return Join(f, context);
+    case FeatureType::SheetMetalCut: return Cut(f, context);
     default: return Fail("Not a sheet metal feature");
     }
 }

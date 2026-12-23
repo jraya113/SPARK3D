@@ -74,6 +74,15 @@ public:
     /// Lengthens two walls until they meet.
     [[nodiscard]] static kernel::Result<EdgeFold> CloseCorner(const kernel::Shape& sheet, const CornerSpec& spec);
 
+    /// Joins two edges with one or two bends. The second sheet is null when both edges are on the first.
+    [[nodiscard]] static kernel::Result<SheetJoin> JoinEdges(const kernel::Shape& first, const kernel::Shape& second,
+                                                             const JoinSpec& spec, const SheetMetalRule& rule);
+
+    /// Cuts a shape out of the unfolded sheet, so that it goes across bends, and folds the sheet
+    /// again. `tool` crosses the flat face `options.stationaryFace`, which stays in place.
+    [[nodiscard]] static kernel::Result<SheetEdit> CutAcrossBends(
+        const kernel::Shape& sheet, const kernel::Shape& tool, const UnfoldOptions& options);
+
     /// Turns a solid with flat faces into a folded sheet that covers it.
     [[nodiscard]] static kernel::Result<SheetEdit> ConvertSolid(const kernel::Shape& solid, const ConvertSpec& spec);
 

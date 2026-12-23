@@ -161,6 +161,13 @@ void FeatureForm::EdgeFold(bool hem) {
     auto* reliefDepth = Positive(param::kReliefDepth, "reliefDepth", Tr("Relief depth:"), rule.reliefDepthMm);
     auto* miter = Length(param::kMiterGap, "miterGap", Tr("Corner gap:"), 0.5, 0.0);
     miter->setToolTip(Tr("Between two folds that meet at a corner"));
+    QComboBox* corner = nullptr;
+    QWidget* cornerSize = nullptr;
+    if (!hem) {
+        corner = Choice(param::kCornerRelief, "cornerRelief", Tr("Corner relief:"), {Tr("None"), Tr("Round"), Tr("Square")}, 0);
+        corner->setToolTip(Tr("The hole where two bends meet at a corner of the sheet"));
+        cornerSize = Positive(param::kCornerSize, "cornerSize", Tr("Corner size:"), 4.0 * rule.thicknessMm);
+    }
     FoldArrows(length, angle, upright, width, start, end);
     OnChange([=, this]() {
         if (heightExtent) {
@@ -185,6 +192,10 @@ void FeatureForm::EdgeFold(bool hem) {
         panel_.SetShown(reliefWidth, cuts);
         panel_.SetShown(reliefDepth, cuts);
         panel_.SetShown(miter, edges->items.size() > 1);
+        if (corner) {
+            panel_.SetShown(corner, edges->items.size() > 1);
+            panel_.SetShown(cornerSize, edges->items.size() > 1 && corner->currentIndex() > 0);
+        }
     });
 }
 
@@ -298,11 +309,62 @@ void FeatureForm::SheetRip() {
     Positive(param::kGap, "gap", Tr("Gap:"), 0.5);
 }
 
+void FeatureForm::SheetJoin() {
+    auto* first = Pick("firstEdge", Tr("First edge:"), Tr("Select an edge of a sheet"), {Kind::Edge});
+    if (!start_.targetEdgeIds.empty()) {
+        Fill(first, Kind::Edge, start_.targetBodyId, {start_.targetEdgeIds.front()});
+    }
+    auto* second = Pick("secondEdge", Tr("Second edge:"), Tr("Select the edge to join it with"), {Kind::Edge});
+    if (!start_.toolFaceId.empty()) {
+        Fill(second, Kind::Edge, start_.toolBodyId, {start_.toolFaceId});
+    }
+    OnRead([first, second](FeatureNode& f) {
+        f.targetBodyId = first->BodyId();
+        f.targetEdgeIds = first->Ids(Kind::Edge);
+        f.toolBodyId = second->BodyId();
+        f.toolFaceId = second->FirstId();
+    });
+    const auto rule = RuleOfSheet(first->BodyId());
+    auto* shape = Choice(param::kKind, "kind", Tr("Parallel sheets:"),
+                         {Tr("Right angles: a wall square to both"), Tr("45 degrees: a slanted wall"),
+                          Tr("Edge to edge: a wall straight between them"), Tr("Full radius: one round bend")}, 0);
+    AsIcons(shape, {"join-right-angles", "join-slanted", "join-edge-to-edge", "join-full-radius"});
+    shape->setToolTip(Tr("Sheets at an angle always get one bend"));
+    Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), rule.bendRadiusMm, 0.0);
+    auto* relief = Choice(param::kRelief, "relief", Tr("Relief:"), {Tr("None"), Tr("Straight"), Tr("Round")}, 1);
+    relief->setToolTip(Tr("The slot beside a bend where the sheet goes on"));
+    auto* width = Positive(param::kReliefWidth, "reliefWidth", Tr("Relief width:"), rule.reliefWidthMm);
+    auto* depth = Positive(param::kReliefDepth, "reliefDepth", Tr("Relief depth:"), rule.reliefDepthMm);
+    OnChange([=, this]() {
+        panel_.SetShown(width, relief->currentIndex() > 0);
+        panel_.SetShown(depth, relief->currentIndex() > 0);
+    });
+}
+
+void FeatureForm::SheetCut() {
+    auto* sketch = Profile();
+    Areas(sketch);
+    const auto* face = FaceUnderSketch(sketch, Tr("Select the flat face to cut into"));
+    auto* extent = Choice(param::kExtent, "extent", Tr("Depth goes:"),
+                          {Tr("Sheet: through its thickness"), Tr("Distance"), Tr("Through All")}, 0);
+    AsIcons(extent, {"extent-sheet", "extent-distance", "extent-through-all"});
+    auto* depth = Positive(param::kDepth, "depth", Tr("Depth:"), RuleOfSheet(face->BodyId()).thicknessMm);
+    auto* across = Check(param::kAcrossBends, "acrossBends", Tr("Cut across bends"));
+    across->setToolTip(Tr("Unfolds the sheet, cuts it and folds it again"));
+    OnChange([=, this]() {
+        panel_.SetShown(depth, extent->currentIndex() == 1);
+        panel_.SetShown(across, extent->currentIndex() == 0);
+    });
+}
+
 void FeatureForm::SheetCorner() {
     TargetFaces(Tr("Wall ends:"), Tr("Select the narrow end faces of two walls"));
-    Choice(param::kKind, "kind", Tr("Corner:"),
-           {Tr("Mitered"), Tr("First wall over the second"), Tr("Second wall over the first")}, 0);
+    auto* kind = Choice(param::kKind, "kind", Tr("Corner:"),
+                        {Tr("Mitered"), Tr("First wall over the second"), Tr("Second wall over the first")}, 0);
     Length(param::kGap, "gap", Tr("Gap:"), 0.5, 0.0);
+    auto* overlap = Number(param::kOverlap, "overlap", Tr("Overlap:"), Unit::Ratio, 1.0, 0.0, 1.0);
+    overlap->setToolTip(Tr("How much of the other wall's thickness is covered: 1 is all of it, 0 none"));
+    OnChange([=, this]() { panel_.SetShown(overlap, kind->currentIndex() > 0); });
 }
 
 void FeatureForm::SheetConvert() {

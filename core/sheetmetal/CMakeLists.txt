@@ -19,6 +19,7 @@ add_library(spark3d_sheetmetal STATIC
     src/contour_flange.cpp
     src/convert_solid.cpp
     src/edge_folds.cpp
+    src/join_edges.cpp
     src/line_fold.cpp
     src/lofted_flange.cpp
     src/openings.cpp

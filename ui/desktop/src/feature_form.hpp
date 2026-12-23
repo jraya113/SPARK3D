@@ -156,6 +156,8 @@ private:
     void SheetContour();
     void SheetFold();
     void SheetRip();
+    void SheetJoin();
+    void SheetCut();
     void SheetCorner();
     void SheetConvert();
     void SheetUnfold();
