@@ -170,6 +170,9 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::ControlPoints: return QStringLiteral("control-points");
     case FeatureType::HealSurfaces: return QStringLiteral("heal-surfaces");
     case FeatureType::StitchSurfaces: return QStringLiteral("stitch");
+    case FeatureType::Untrim: return QStringLiteral("untrim");
+    case FeatureType::Unstitch: return QStringLiteral("unstitch");
+    case FeatureType::ReverseNormal: return QStringLiteral("reverse-normal");
     case FeatureType::ThickenFace: return QStringLiteral("thicken");
     case FeatureType::Sketch: return QStringLiteral("sketch");
     case FeatureType::Boolean:

@@ -837,6 +837,9 @@ private:
     [[nodiscard]] kernel::Result<std::vector<electronics::Wire>> CurrentWires() const;
     /// Adds the parts of a file to this document.
     void OnImport();
+    /// Whether an imported file gets a tab, or its parts are added to the document on show. Asks when both
+    /// make sense. Nothing when the user cancels.
+    [[nodiscard]] std::optional<bool> OpensInOwnTab(const QString& name);
     void OnMeshToSolid();
     void OnExportModel();
     /// Asks for a file and writes all bodies to it, or only `bodies` when there are any. `ending` allows only that format.
@@ -938,6 +941,8 @@ private:
     void OnShowStripes();
     void OnShowCurvature();
     void OnCheckSmoothness();
+    void OnShowCombs();
+    void OnShowReflection();
     /// The body that a check colors, with the selected one filled in.
     PickField* AddCheckedBody(ParameterDialog& panel);
     /// A field for bodies that already has the selected ones, or all.

@@ -59,6 +59,8 @@ inline constexpr char kPointAngleDeg[] = "pointAngleDeg"; // Drill tip. 0 is a f
 inline constexpr char kParallel[] = "parallel";   // 1 keeps the direction of a swept profile
 inline constexpr char kRuled[] = "ruled";         // 1 joins loft sections by straight pieces
 inline constexpr char kSurface[] = "surface";     // 1 makes a surface from the lines of a sketch
+inline constexpr char kOutline[] = "outline";     // 1 also undoes cuts at the outline of a surface
+inline constexpr char kEach[] = "each";           // 1 puts every face on its own
 inline constexpr char kTangent[] = "tangent";     // 1 lets a patch go on smoothly from its neighbors
 /// Of a blend or a match: a kernel::Smoothness. The ones with a 2 are for the second side of a blend.
 inline constexpr char kSmoothness[] = "smoothness";

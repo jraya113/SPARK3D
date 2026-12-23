@@ -307,6 +307,14 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kDistance};
         return kNames;
     }
+    case FeatureType::Untrim: {
+        static const Names kNames{param::kOutline};
+        return kNames;
+    }
+    case FeatureType::Unstitch: {
+        static const Names kNames{param::kEach};
+        return kNames;
+    }
     case FeatureType::OffsetSurface:
     case FeatureType::ExtendEdges: {
         static const Names kNames{param::kDistance};
@@ -574,6 +582,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::PatternSketch:
     case FeatureType::StitchSurfaces:
     case FeatureType::ReplaceFace:
+    case FeatureType::ReverseNormal:
     case FeatureType::Boolean:
     case FeatureType::DeleteFaces:
     case FeatureType::ImportedBody:
@@ -649,6 +658,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalJoin:
     case FeatureType::SheetMetalCut:
     case FeatureType::ExtendEdges:
+    case FeatureType::Untrim:
+    case FeatureType::ReverseNormal:
     case FeatureType::ReplaceFace:
     case FeatureType::ControlPoints:
     case FeatureType::MatchSurface:
@@ -687,6 +698,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::OffsetSurface:
     case FeatureType::RuledSurface:
     case FeatureType::SplitBody:
+    case FeatureType::Unstitch:
     case FeatureType::GearPair:
     case FeatureType::Shaft:
     case FeatureType::Spring:

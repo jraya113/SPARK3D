@@ -153,8 +153,11 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::HealSurfaces, "Repairs surfaces, usually imported ones, and joins them: closes gaps, removes tiny edges and narrow faces, and patches holes up to holeSize across", "toolBodies"},
     TypeText{FeatureType::PatternFollow, "Copies of a placed part at the places of a pattern that another placed part has inside. It cannot be added here", "body toolBody"},
     TypeText{FeatureType::ControlPoints, "Bends a face softly with a net of points over it. moves lists the points that move, as [row, column, x, y, z] with rows and columns counted from 0", "body face moves"},
+    TypeText{FeatureType::Untrim, "Undoes cuts in a surface: every opening in faces, and the opening or outline that edges belong to. outline 1 gives the faces back their outline, too", "body faces edges"},
+    TypeText{FeatureType::Unstitch, "Takes faces off a body as surfaces of their own. A solid becomes a surface. each 1 separates the faces from each other", "body faces"},
+    TypeText{FeatureType::ReverseNormal, "Turns a surface over, so that its front points the other way", "body"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ControlPoints) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ReverseNormal) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -354,6 +357,7 @@ bool IsSwitch(std::string_view parameter) {
         param::kChord,
         param::kClearAbove,
         param::kDriven,
+        param::kEach,
         param::kEngrave,
         param::kFlanges,
         param::kFlipped,
@@ -372,6 +376,7 @@ bool IsSwitch(std::string_view parameter) {
         param::kNutWasher,
         param::kOtherSide,
         param::kOtherSide2,
+        param::kOutline,
         param::kOutside,
         param::kParallel,
         param::kPartFromEnd,

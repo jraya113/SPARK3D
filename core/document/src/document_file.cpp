@@ -165,6 +165,9 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::HealSurfaces, "HealSurfaces"},
     NamedValue{FeatureType::PatternFollow, "PatternFollow"},
     NamedValue{FeatureType::ControlPoints, "ControlPoints"},
+    NamedValue{FeatureType::Untrim, "Untrim"},
+    NamedValue{FeatureType::Unstitch, "Unstitch"},
+    NamedValue{FeatureType::ReverseNormal, "ReverseNormal"},
 };
 
 constexpr std::array kBooleanOps{

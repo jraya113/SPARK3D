@@ -1484,6 +1484,27 @@ Cuts a part of a surface away.
 - **Cut with:** an origin plane, a work plane, a flat face, a sketch, or another body that crosses the surface. A closed sketch cuts a hole.
 - **Keep the other part:** swaps what stays and what goes.
 
+#### Untrim {#untrimButton surface.untrim icon=untrim}
+
+Fills openings in a surface, or gives it back the outline that it had before it was cut.
+
+- Select a face to fill all openings in it. Select an edge of an opening to fill only that one.
+- **Restore the outline of the faces, too:** a curved surface goes back to the size in which it was made. A flat or round one fills the rectangle around what is left of it. An edge at the outline does the same.
+
+An edge that joins two faces can't be restored. Take the face off with [Unstitch](#unstitchButton) first.
+
+#### Unstitch {#unstitchButton surface.unstitch icon=unstitch}
+
+Takes faces off a body as surfaces of their own. A solid becomes a surface.
+
+Select the faces, or a whole surface. With **Separate the faces from each other** off, faces that touch stay together. [Stitch](#stitchButton) joins them again.
+
+#### Reverse Normal {#reverseNormalButton surface.reverse icon=reverse-normal}
+
+Turns a surface over, so that its front points the other way. The arrows show the new front.
+
+The front decides to which side [Thicken](#thickenButton) and [Offset](#offsetSurfaceButton) go. The shape stays the same.
+
 #### Ruled Surface {#ruledSurfaceButton surface.ruled icon=ruled-surface}
 
 Makes a straight strip that starts at the edges you select.
@@ -1870,9 +1891,9 @@ You can also say several commands at once, such as "Sketch on the top face, circ
 
 #### Import {#importButton importAction file.import icon=import-model}
 
-Adds the parts of a file from another program to this document. See [Files from other programs](#formats) for the formats.
+Brings in a file from another program, in a tab of its own or into this document. See [Files from other programs](#formats) for the formats.
 
-Every part becomes a body, and one undo takes them all out again. Use **Open** instead to start a new document with the file. A mesh file opens a panel:
+When the document already holds something, SPARK3D asks: **Open in New Tab** keeps the two apart, and **Add to** puts the parts into the document on show, where they can lie on top of the ones that are there. From the Home page, the file always gets its own tab. Every added part becomes a body, and one undo takes them all out again. A mesh file opens a panel:
 
 - **Import as**: **Solid** makes a body that you can cut, drill and change. **Mesh** keeps the triangles as they are.
 - **Units in the file**: STL, OBJ and PLY files do not say what they are measured in. Choose the unit that gives the size you expect. The size below it follows.
@@ -2052,6 +2073,26 @@ Colors a body by how strongly its surface bends at each spot. Red bends outwards
 - **Full color at a radius of:** spots with this radius or a smaller one get the full color. A larger radius makes faint bends visible.
 
 The panel also gives the smallest radius outwards and inwards. An end mill has to be smaller than the inward one. It is in the **Inspect** tab, on the desktop only.
+
+#### Curvature Comb {#combButton icon=curvature-comb}
+
+Draws lines along edges or a sketch. The more the curve bends at a spot, the longer the line is.
+
+Select edges, or choose a sketch. Then look at the line that joins the ends:
+
+| The joining line | The curve |
+| --- | --- |
+| Goes on evenly | Bends evenly |
+| Has a step | Goes on in the same direction, but suddenly bends more or less, like a line into an arc |
+| Changes the side | Swings from one side to the other |
+
+**Longest line** sets the size of the drawing, and the panel gives the smallest radius. It is in the **Inspect** tab, on the desktop only.
+
+#### Reflection {#reflectionButton icon=reflection-check}
+
+Lets a body mirror its surroundings like chrome. Dents and uneven transitions bend the picture.
+
+Choose the lamps of a studio, or sky and land. Turn the view, or turn the surroundings with **Turn**. It is in the **Inspect** tab, on the desktop only.
 
 ## Annotate tab {#annotate}
 
@@ -4737,7 +4778,7 @@ The tools work as in Desktop mode.
 ### What is only in Desktop mode {#tablet-differences}
 
 - The [Simulate tab](#simulate).
-- The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes, edge smoothness and curvature.
+- The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes, edge smoothness, curvature, curvature combs and reflections.
 - The [PDM tab](#pdm).
 - Drawings with a [file of their own](#drawingBrowser), and documents [side by side](#sideBySideButton).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.

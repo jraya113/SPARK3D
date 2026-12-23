@@ -218,6 +218,7 @@ void DesktopWorkspace::RunCheck(ParameterDialog& panel, const std::function<void
     static_cast<void>(panel.Run());
     if (viewport_) {
         viewport_->SetPainting(std::nullopt);
+        viewport_->SetGuides({});
     }
     ResetPicking();
 }

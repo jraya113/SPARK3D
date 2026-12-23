@@ -1,5 +1,8 @@
 // The panels of the surface commands. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/surface_samples.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
 
 #include "spark3d/kernel/surface_heal.hpp"
 
@@ -209,6 +212,89 @@ void FeatureForm::OffsetSurfaces() {
 void FeatureForm::ExtendSurfaceEdges() {
     SurfaceEdges(Tr("Select open edges of a surface"));
     Positive(param::kDistance, "distance", Tr("Distance:"), 5.0);
+}
+
+void FeatureForm::UndoTrim() {
+    auto* items = Pick("items", Tr("Restore:"), Tr("Select a face, or an edge of an opening"), {Kind::Edge, Kind::Face}, true);
+    Fill(items, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
+    Fill(items, Kind::Face, start_.targetBodyId, start_.targetFaceIds);
+    if (const auto surfaces = SurfaceBodies(); IsNew() && items->items.empty() && surfaces.size() == 1) {
+        if (const auto faces = workspace_.session_.ListFaces(surfaces.front()); faces.size() == 1) {
+            Fill(items, Kind::Face, surfaces.front(), {faces.front().id});
+        }
+    }
+    auto* outline = Check(param::kOutline, "outline", Tr("Restore the outline of the faces, too"));
+    OnChange([=, this]() { panel_.SetShown(outline, !items->Ids(Kind::Face).empty()); });
+    OnRead([items](FeatureNode& f) {
+        f.targetBodyId = items->BodyId();
+        f.targetEdgeIds = items->Ids(Kind::Edge);
+        f.targetFaceIds = items->Ids(Kind::Face);
+    });
+}
+
+void FeatureForm::TakeApart() {
+    SurfaceFaces(Tr("Select the faces to take off"));
+    Check(param::kEach, "each", Tr("Separate the faces from each other"), IsNew());
+}
+
+namespace {
+
+/// Thin arrows of this length on the back of a surface, spread evenly.
+std::vector<std::vector<kernel::Vec3>> ArrowsOnBack(const kernel::SurfaceSamples& surface, double length) {
+    std::vector<std::vector<kernel::Vec3>> arrows;
+    constexpr std::size_t kArrows = 24;
+    const std::size_t step = std::max<std::size_t>(1, surface.triangles.size() / kArrows);
+    for (std::size_t i = step / 2; i < surface.triangles.size(); i += step) {
+        kernel::Vec3 from;
+        kernel::Vec3 way;
+        for (const auto corner : surface.triangles[i]) {
+            const auto& p = surface.points[corner];
+            const auto& n = surface.normals[corner];
+            from = {from.x + p[0] / 3.0, from.y + p[1] / 3.0, from.z + p[2] / 3.0};
+            way = {way.x - n[0] / 3.0, way.y - n[1] / 3.0, way.z - n[2] / 3.0};
+        }
+        // The head lies in a plane with the arrow, `aside` from it to both sides.
+        const kernel::Vec3 aside = std::abs(way.z) < 0.7 ? kernel::Vec3{way.y, -way.x, 0.0} : kernel::Vec3{0.0, way.z, -way.y};
+        const auto at = [&](double along, double across) {
+            return kernel::Vec3{from.x + length * (along * way.x + across * aside.x), from.y + length * (along * way.y + across * aside.y),
+                                from.z + length * (along * way.z + across * aside.z)};
+        };
+        arrows.push_back({from, at(1.0, 0.0), at(0.75, 0.12), at(1.0, 0.0), at(0.75, -0.12)});
+    }
+    return arrows;
+}
+
+} // namespace
+
+void FeatureForm::TurnOver() {
+    auto* body = TargetBody(Tr("Select a surface"));
+    if (const auto surfaces = SurfaceBodies(); body->items.empty() && surfaces.size() == 1) {
+        Fill(body, Kind::Body, {}, surfaces);
+    }
+    auto* note = panel_.AddNote(QStringLiteral("front"));
+    note->setText(Tr("The arrows point to the new front."));
+    auto* view = workspace_.viewport_;
+    // Takes the arrows away together with the panel
+    const std::shared_ptr<void> arrows(nullptr, [view](void*) {
+        if (view) {
+            view->SetGuides({});
+        }
+    });
+    OnChange([this, body, note, view, arrows]() {
+        const auto shape = workspace_.session_.GetBodyShape(body->BodyId());
+        const auto samples = shape ? kernel::SampleSurface(shape.value) : kernel::Result<kernel::SurfaceSamples>::Failure(shape.error);
+        note->setVisible(samples.ok);
+        if (!view) {
+            return;
+        }
+        viewport::Guides guides;
+        const auto box = shape ? kernel::KernelAdapter::ComputeBoundingBox(shape.value) : kernel::Result<kernel::BoundingBox>::Failure({});
+        if (samples && box) {
+            guides.chosenLines =
+                ArrowsOnBack(samples.value, 0.12 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()));
+        }
+        view->SetGuides(guides);
+    });
 }
 
 void FeatureForm::Ruled() {

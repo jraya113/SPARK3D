@@ -167,6 +167,9 @@ enum class FeatureType {
     /// is the ID that the pattern has in the file of toolBodyId.
     PatternFollow,
     ControlPoints, // Bends targetFaceId with the points of a net over it. See kernel/surface_points.hpp
+    Untrim,   // Fills openings in a surface, or gives it back its outline
+    Unstitch, // Takes faces off a body as surfaces
+    ReverseNormal,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

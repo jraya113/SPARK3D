@@ -55,7 +55,7 @@ void DesktopWorkspace::BuildManageTab() {
               }},
              {tr("Import"),
               {MakeLargeButton(this, {QStringLiteral("importButton"), tr("Import"), QStringLiteral("import-model"),
-                                      [this]() { OnImport(); }, tr("Adds the parts of a file to this document")}),
+                                      [this]() { OnImport(); }, tr("Opens a file in a new tab, or adds its parts to this document")}),
                MakeLargeButton(this, {QStringLiteral("meshToSolidButton"), tr("Convert\nto Solid"), QStringLiteral("mesh-to-solid"),
                                       [this]() { OnMeshToSolid(); }, tr("Makes a solid from an imported mesh")})}},
              {tr("Export"),

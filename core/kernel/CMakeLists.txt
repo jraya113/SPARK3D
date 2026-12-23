@@ -26,9 +26,11 @@ add_library(spark3d_kernel STATIC
     src/solid_loft.cpp
     src/solid_options.cpp
     src/space_curves.cpp
+    src/curve_bends.cpp
     src/surface_features.cpp
     src/surface_blend.cpp
     src/surface_jet.cpp
+    src/surface_parts.cpp
     src/surface_samples.cpp
     src/surface_heal.cpp
     src/bridge_curve.cpp
