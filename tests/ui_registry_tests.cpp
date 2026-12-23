@@ -1,5 +1,9 @@
 #include "spark3d/ui/shell/command_registry.hpp"
+#include "spark3d/ui/shell/startup_options.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
+
+#include <QDir>
+#include <QUrl>
 
 #include <gtest/gtest.h>
 
@@ -114,6 +118,19 @@ TEST(UiRegistryTest, ModeSwitchSnapshotPreservesCameraTransformAndSelectionIds) 
     EXPECT_EQ(afterSel.bodyId, beforeSel.bodyId);
     EXPECT_EQ(afterSel.subId, beforeSel.subId);
     EXPECT_EQ(afterSel.occtIndex, beforeSel.occtIndex);
+}
+
+TEST(StartupOptionsTest, TakesTheFileThatTheProgramWasStartedWith) {
+    using spark3d::ui::shell::FileToOpen;
+    EXPECT_TRUE(FileToOpen({"SPARK3D"}).isEmpty());
+    EXPECT_TRUE(FileToOpen({"SPARK3D", "--self-test"}).isEmpty());
+    EXPECT_TRUE(FileToOpen({}).isEmpty());
+
+    const QString file = QDir::temp().absoluteFilePath(QStringLiteral("my door 100%.spark3d"));
+    EXPECT_EQ(FileToOpen({"SPARK3D", file}), file);
+    EXPECT_EQ(FileToOpen({"SPARK3D", "--self-test", file, "second.step"}), file);
+    EXPECT_EQ(FileToOpen({"SPARK3D", QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded)}), file);
+    EXPECT_EQ(FileToOpen({"SPARK3D", "part.step"}), QDir::current().absoluteFilePath(QStringLiteral("part.step")));
 }
 
 } // namespace
