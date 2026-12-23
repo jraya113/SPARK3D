@@ -362,7 +362,9 @@ In Desktop mode, double-click the sketch in the model browser. A sketch that a s
 
 #### Finish Sketch {#sketch.finish icon=finish-sketch}
 
-Keeps the sketch and goes back to the tab that you started it from, such as Sheet Metal. The view turns back to where it was, unless you turned it while the sketch was open.
+Keeps the sketch and goes back to the tab that you started it from, such as Sheet Metal.
+
+The view turns back to where it was, unless you turned it while the sketch was open.
 
 **Esc** stops the tool and then clears the selection. It does not finish the sketch.
 
