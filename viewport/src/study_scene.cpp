@@ -379,7 +379,9 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
     impl_->actor->SetVisibility(!surface.triangles.empty());
     impl_->pathActor->SetVisibility(!surface.lines.empty());
     impl_->plainActor->SetVisibility(!surface.plainLines.empty());
-    impl_->scale->VisibilityOn();
+    impl_->scale->SetVisibility(!surface.isPlain);
+    impl_->mapper->SetScalarVisibility(!surface.isPlain);
+    impl_->actor->GetProperty()->SetColor(0.72, 0.76, 0.81); // Only seen without the colors of a result
     return true;
 }
 

@@ -3331,6 +3331,12 @@ Shows the results of two studies side by side, with the same colors for both and
 
 Simulate both studies first, for example a study and a changed copy of it. The two views turn together. The last column of the table says by how much the second study differs from the first one.
 
+#### Lighter Shapes {#lighterShapesButton icon=study-lighter}
+
+Finds shapes that carry the loads of a stress study with less material, and shows several of them side by side.
+
+Set up a stress study of one body with its supports and loads. Say how much material should stay, and how the part is made: cut from all sides for a 3D printer, or straight through for a saw, a laser or a mill. Faces with supports and loads stay, and so do others that you pick. The window compares the weight, the stiffness and the safety factor of the shapes, and adds the one you choose as a new mesh body. The safety factor is an estimate. The part's own weight is left out.
+
 #### Export Mesh {#meshButton icon=mesh}
 
 Divides a body into small elements and saves them for another simulation program.

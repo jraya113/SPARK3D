@@ -460,6 +460,11 @@ private:
             }
             deck_.supports.push_back(std::move(own));
         }
+        for (const auto& [node, hold] : holds_) {
+            if (std::all_of(hold.follows.begin(), hold.follows.end(), [](const auto& terms) { return terms.empty(); })) {
+                deck_.held.push_back({node, hold.directions, hold.distances});
+            }
+        }
         if (study_.kind == StudyKind::Vibration) {
             return {};
         }

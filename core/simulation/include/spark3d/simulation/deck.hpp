@@ -37,6 +37,13 @@ struct Deck {
         std::vector<int> nodes; // A node that two supports share only counts for the first
     };
     std::vector<SupportNodes> supports;
+    /// The directions in which supports hold a node, at right angles to each other, and how far they move it.
+    struct Held {
+        int node = 0;
+        std::vector<kernel::Vec3> directions;
+        std::vector<double> distances; // mm
+    };
+    std::vector<Held> held;
     kernel::Vec3 totalForce; // N, of all loads
     double totalHeat = 0.0;  // W, of all heat flows and sources
     double massKg = 0.0;

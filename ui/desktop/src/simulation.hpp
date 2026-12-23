@@ -2,6 +2,7 @@
 
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/heat.hpp"
+#include "spark3d/simulation/optimize_shape.hpp"
 #include "spark3d/simulation/results.hpp"
 #include "spark3d/simulation/run_study.hpp"
 #include "spark3d/simulation/study.hpp"
@@ -104,6 +105,9 @@ private:
     void OnSolve();
     void OnReport();
     void OnCompare();
+    void OnLighterShapes();
+    /// Shows the shapes side by side and adds those that the user picks.
+    void ShowLighterShapes(const Study& study, const simulation::LighterShapes& found);
 
     /// Asks for the study's name, kind and body. False when the user cancels.
     bool StudyPanel(Study& study, bool isNew);

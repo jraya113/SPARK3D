@@ -10,7 +10,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QSlider>
+#include <QPushButton>
 #include <QTableWidget>
+#include <QTimer>
 #include <QTabWidget>
 
 namespace {
@@ -563,6 +565,37 @@ TEST_F(DesktopSolveTest, TwoStudiesCanBeCompared) {
         EXPECT_EQ(table->item(rows.front()->row(), 3)->text(), "+100.0 %"); // Twice the force
         dialog.reject();
     });
+}
+
+TEST_F(DesktopSolveTest, LighterShapesCanBeAddedToTheDocument) {
+    MakeBar();
+    const auto before = session.ListBodies().size();
+    bool seen = false;
+    QTimer look; // The window opens after the calculation.
+    QObject::connect(&look, &QTimer::timeout, &look, [&]() {
+        auto* window = workspace.findChild<QDialog*>(QStringLiteral("shapesWindow"));
+        if (seen || !window || !window->isVisible()) {
+            return;
+        }
+        seen = true;
+        auto* view = dynamic_cast<spark3d::viewport::CompareView*>(window->findChild<QWidget*>(QStringLiteral("shapesView")));
+        EXPECT_TRUE(view && view->HasResult(0));
+        EXPECT_EQ(window->findChild<QTableWidget*>(QStringLiteral("shapesTable"))->columnCount(), 3);
+        auto* add = window->findChild<QPushButton*>(QStringLiteral("addShapeButton"));
+        add->click();
+        EXPECT_FALSE(add->isEnabled());
+        window->reject();
+    });
+    look.start(100);
+    ClickAndAccept(QStringLiteral("lighterShapesButton"), {{"mostMaterial", 60.0}, {"shapeCount", 1}, {"shapeDetail", 0}, {"cutDirection", 2}});
+    EXPECT_TRUE(seen) << Error();
+    EXPECT_EQ(session.ListBodies().size(), before + 1);
+    EXPECT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListBodies().size(), before);
+
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 1}});
+    Click(QStringLiteral("lighterShapesButton"));
+    EXPECT_NE(Error().find("stress study"), std::string::npos) << Error();
 }
 
 TEST_F(DesktopSolveTest, ChangesMakeTheResultOutOfDate) {

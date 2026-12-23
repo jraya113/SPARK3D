@@ -172,6 +172,9 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     auto* solve = MakeLargeButton(parent, command("solveButton", tr("Simulate"), "simulate",
                                                   tr("Calculates the results of the study"), [this]() { OnSolve(); }));
 
+    auto* lighter = MakeLargeButton(parent, command("lighterShapesButton", tr("Lighter\nShapes"), "study-lighter",
+                                                    tr("Finds shapes that carry the loads with less material"), [this]() { OnLighterShapes(); }));
+
     auto* resultColumn = new QWidget(parent);
     auto* resultLayout = column(resultColumn);
     quantity_ = choice(resultColumn, "resultChoice", tr("What the colors show"));
@@ -278,7 +281,7 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
             {tr("Heat"), {heat1, heat2}},
             {tr("Flow"), {wind, flows, fluid}},
             {tr("Mesh"), {meshTools}},
-            {tr("Solve"), {solve}, true},
+            {tr("Solve"), {solve, lighter}, true},
             {tr("Results"), {resultColumn, partColumn_, display, display2}, true}};
 }
 
