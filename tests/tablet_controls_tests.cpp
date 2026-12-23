@@ -799,9 +799,13 @@ TEST_F(TabletControlsTest, OpensAnOpenRocketDesignAndFliesIt) {
     bool closed = false;
     for (int opening = 0; opening < 2; ++opening) { // The panel gives its content back each time.
         closed = false;
-        QTimer::singleShot(150, [&]() {
+        QTimer watch; // A busy computer can take long to show the panel.
+        QObject::connect(&watch, &QTimer::timeout, workspace_.get(), [&]() {
             auto* panel = workspace_->findChild<QDialog*>("commandPanel");
-            ASSERT_NE(panel, nullptr);
+            if (!panel || !panel->isVisible()) {
+                return;
+            }
+            watch.stop();
             const auto* height = panel->findChild<QLabel*>("rocketHeight");
             ASSERT_NE(height, nullptr);
             EXPECT_TRUE(height->isVisibleTo(panel));
@@ -828,9 +832,10 @@ TEST_F(TabletControlsTest, OpensAnOpenRocketDesignAndFliesIt) {
         Click("More");
         EXPECT_TRUE(Shows("Rocket Flight"));
         Click("More"); // Closes it again; the entry may lie below the edge of the list.
+        watch.start(50);
         Bridge()->run("rocketFlightButton");
-        QTest::qWait(400);
-        EXPECT_TRUE(closed);
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return closed; }, 30000));
+        QTest::qWait(250); // Until the panel has given its content back
     }
     EXPECT_NE(desktop_->findChild<QLabel*>("rocketHeight"), nullptr);
     EXPECT_FALSE(desktop_->findChild<QPushButton*>("finStrengthButton")->isHidden());
