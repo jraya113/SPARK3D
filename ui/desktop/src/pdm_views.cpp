@@ -76,6 +76,7 @@ PdmShareDialog::PdmShareDialog(const QString& name, bool onlyHere, QWidget* pare
     form_->addRow(tr("Shared for"), days_);
     QString text = tr("Everyone who has the link and reaches the server can see the shape, turn it and write comments, without a password. "
                       "Sizes, materials and the features stay here, but shapes can be measured from the picture.");
+    text += QStringLiteral("\n\n") + tr("%1 days after the link has ended, the server deletes the view and its comments for good. The files in the vault stay.").arg(kDaysAfterEnd);
     if (onlyHere) {
         text += QStringLiteral("\n\n") + tr("Your server works for this computer only. For others to open the link, set it up for the network.");
     }
@@ -234,7 +235,7 @@ void PdmViewsDialog::ShowComments() {
     const auto* view = Selected();
     const bool hasEnded = view && view->token.empty();
     link_->setText(view && !hasEnded ? LinkOf(login_, *view) : QString());
-    link_->setPlaceholderText(hasEnded ? tr("Ended, but still on the server until deleted") : tr("Select a view to see its link"));
+    link_->setPlaceholderText(hasEnded ? tr("Ended. The server deletes it after %1").arg(When(view->expires + std::int64_t{86400} * kDaysAfterEnd)) : tr("Select a view to see its link"));
     for (auto* button : linkButtons_) {
         button->setEnabled(!hasEnded);
     }

@@ -100,6 +100,9 @@ public:
     /// Removes the view, its comments and its model for good, also when its time is over. Only for the one who shared
     /// it, or an administrator.
     void DeleteSharedView(const User& by, Id view);
+    /// Does the same with every view that ended at least kDaysAfterEnd days before `now`, in seconds since 1970. One
+    /// without an end stays, and so do all files of the vault. Says how many it deleted.
+    int DeleteOldViews(std::int64_t now);
     void DeleteViewComment(const User& by, Id comment);
     /// The view that a link leads to. Nothing when it was deleted or its time is over.
     [[nodiscard]] std::optional<SharedView> FindSharedView(const std::string& token) const;
@@ -127,6 +130,8 @@ public:
     void BackUp(const std::filesystem::path& folder) const;
 
 private:
+    /// Without the model, which RemoveUnwanted takes.
+    void ForgetView(const User& by, Id view, const std::string& name, const std::string& content);
     /// Removes the models of deleted views, except those that something else still uses.
     void RemoveUnwanted();
 

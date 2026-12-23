@@ -1063,16 +1063,44 @@ void Vault::DeleteSharedView(const User& by, Id view) {
         if (!MayDelete(by, row.Text(1))) {
             throw VaultError("Only " + row.Text(1) + " or an administrator can delete this view.");
         }
-        const std::string name = row.Text(2);
-        impl_->db.Run("INSERT OR IGNORE INTO unwanted_contents (content) VALUES (?)", row.Text(0));
-        impl_->db.Run("DELETE FROM view_comments WHERE view = ?", view);
-        impl_->db.Run("DELETE FROM shared_views WHERE id = ?", view);
-        impl_->Log(0, by, "Deleted shared view", name);
+        ForgetView(by, view, row.Text(2), row.Text(0));
         all.Commit();
     }
     RemoveUnwanted();
     // What was deleted is still in the log of the database until it is taken over.
     impl_->db.Script("PRAGMA wal_checkpoint(TRUNCATE);");
+}
+
+int Vault::DeleteOldViews(std::int64_t now) {
+    struct Old {
+        Id view;
+        std::string name;
+        std::string content;
+    };
+    std::vector<Old> old;
+    {
+        Transaction all(impl_->db);
+        for (auto rows = impl_->db.Query("SELECT id, name, content FROM shared_views WHERE expires <> 0 AND expires <= ?", now - std::int64_t{86400} * kDaysAfterEnd);
+             rows.Next();) {
+            old.push_back({rows.Number(0), rows.Text(1), rows.Text(2)});
+        }
+        for (const auto& [view, name, content] : old) {
+            ForgetView({"PDM server", Role::Administrator}, view, name, content);
+        }
+        all.Commit();
+    }
+    RemoveUnwanted(); // Also what was in use the last time
+    if (!old.empty()) {
+        impl_->db.Script("PRAGMA wal_checkpoint(TRUNCATE);");
+    }
+    return static_cast<int>(old.size());
+}
+
+void Vault::ForgetView(const User& by, Id view, const std::string& name, const std::string& content) {
+    impl_->db.Run("INSERT OR IGNORE INTO unwanted_contents (content) VALUES (?)", content);
+    impl_->db.Run("DELETE FROM view_comments WHERE view = ?", view);
+    impl_->db.Run("DELETE FROM shared_views WHERE id = ?", view);
+    impl_->Log(0, by, "Deleted shared view", name);
 }
 
 void Vault::RemoveUnwanted() {

@@ -21,6 +21,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 
+#include <algorithm>
 #include <memory>
 
 using namespace spark3d::services::pdm;
@@ -402,6 +403,54 @@ TEST_F(VaultTest, AnEndedViewIsDeletedForGood) {
     vault.reset();
     vault = std::make_unique<Vault>(Folder());
     EXPECT_FALSE(fs::exists(vault->ContentPath(content)));
+}
+
+TEST_F(VaultTest, EndedViewsAreDeletedAfterThirtyDays) {
+    const Vault::User ed{"Ed", Role::Editor};
+    const Id pump = Add("pump.spark3d", "the pump itself");
+    const std::string content = Store("a look at the pump");
+    const auto ended = vault->ShareView(ed, "Ended", content, 7);
+    const auto later = vault->ShareView(ed, "Later", Store("another look"), 8);
+    const auto endless = vault->ShareView(ed, "Endless", Store("a look for ever"), 0);
+    const auto same = vault->ShareView(ed, "The file of the pump", Get(pump).content, 7); // A model that is in the vault too
+    vault->AddViewComment(ended.token, {0, "Guest", "remarkable-comment", 0, ""});
+
+    const std::int64_t limit = std::max(ended.expires, same.expires) + 30 * 86400;
+    EXPECT_EQ(vault->DeleteOldViews(ended.expires), 0);
+    EXPECT_EQ(vault->DeleteOldViews(std::min(ended.expires, same.expires) + 30 * 86400 - 1), 0) << "one second too early";
+    EXPECT_EQ(vault->SharedViews(admin).size(), 4U);
+    EXPECT_TRUE(vault->HasContent(content));
+    EXPECT_EQ(vault->DeleteOldViews(limit), 2);
+    const auto left = vault->SharedViews(admin);
+    ASSERT_EQ(left.size(), 2U);
+    EXPECT_EQ(left[0].id, endless.id);
+    EXPECT_EQ(left[1].id, later.id);
+    EXPECT_FALSE(vault->HasContent(content));
+    EXPECT_EQ(Contents(vault->ContentPath(Get(pump).content)), "the pump itself") << "files of the vault stay";
+    for (const char* end : {"", "-wal"}) {
+        const fs::path part = (Folder() / "vault.db").string() + end;
+        EXPECT_TRUE(!fs::exists(part) || Contents(part).find("remarkable-comment") == std::string::npos) << end;
+    }
+
+    EXPECT_EQ(vault->DeleteOldViews(limit + 100LL * 365 * 86400), 1);
+    ASSERT_EQ(vault->SharedViews(admin).size(), 1U) << "one without an end stays";
+    EXPECT_EQ(Contents(vault->SharedViewPath(endless.token)), "a look for ever");
+}
+
+TEST_F(VaultTest, TheServerDeletesOldViewsWhenItStarts) {
+    const auto old = vault->ShareView({"Ed", Role::Editor}, "Old", Store("old look"), 1);
+    const auto recent = vault->ShareView({"Ed", Role::Editor}, "Recent", Store("recent look"), 1);
+    const std::int64_t now = old.time;
+    {
+        Database database((Folder() / "vault.db").string());
+        database.Run("UPDATE shared_views SET expires = ? WHERE id = ?", now - 31 * std::int64_t{86400}, old.id);
+        database.Run("UPDATE shared_views SET expires = ? WHERE id = ?", now - 29 * std::int64_t{86400}, recent.id);
+    }
+    vault.reset();
+    VaultServer server(Folder());
+    const auto left = server.Files().SharedViews(admin);
+    ASSERT_EQ(left.size(), 1U);
+    EXPECT_EQ(left[0].id, recent.id);
 }
 
 TEST_F(VaultTest, ShapesBelongToContents) {
