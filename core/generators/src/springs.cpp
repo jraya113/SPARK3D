@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <string>
 #include <vector>
 
 namespace spark3d::generators {
@@ -69,7 +70,54 @@ double Rise(const SpringSpec& s, double pitch, double turn) {
     return close * turn + (pitch - close) * (turn < left ? grown(turn) : s.coils - grown(left));
 }
 
+/// The load that presses a disc down by `travel`. Almen and Laszlo, as in EN 16984.
+double DiscLoad(const SpringSpec& s, double travel) {
+    const double ratio = s.outerDiameter / s.innerDiameter;
+    const double lever = std::pow((ratio - 1.0) / ratio, 2.0) /
+                         ((ratio + 1.0) / (ratio - 1.0) - 2.0 / std::log(ratio)) / kPi;
+    const double rise = s.discHeight - s.thickness;
+    const double t = s.thickness;
+    return 4.0 * ElasticModulus(s.material) / (1.0 - 0.3 * 0.3) * t * travel /
+           (lever * s.outerDiameter * s.outerDiameter) * ((rise - travel) * (rise - 0.5 * travel) + t * t);
+}
+
+/// The shortest that a compression spring can be here. A little longer than in reality, because the
+/// coils of one body must not touch.
+double ShortestLength(const SpringSpec& s) {
+    return 2.0 * EndOffset(s) + (s.coils + DeadCoils(s)) * kClose * s.wire;
+}
+
 } // namespace
+
+Result<PressedSpring> PressInto(const SpringSpec& free, double gap) {
+    using Out = Result<PressedSpring>;
+    const bool isDisc = free.kind == SpringKind::Disc;
+    if (!isDisc && free.kind != SpringKind::Compression) {
+        return Out::Failure("Only a compression spring or a disc spring can be pressed together");
+    }
+    const auto facts = DescribeSpring(free);
+    if (!facts) {
+        return Out::Failure(facts.error);
+    }
+    const double least = isDisc ? free.thickness : ShortestLength(free);
+    if (gap <= least + 1.0e-6) {
+        const auto text = [](double mm) {
+            const auto hundredths = std::lround(mm * 100.0);
+            const auto rest = std::abs(hundredths % 100);
+            return (mm < 0.0 ? "-" : "") + std::to_string(std::abs(hundredths / 100)) + (rest < 10 ? ".0" : ".") + std::to_string(rest);
+        };
+        return Out::Failure("The spring does not fit. The gap is " + text(gap) + " mm, and pressed together it needs more than " +
+                            text(least) + " mm");
+    }
+    PressedSpring out{free};
+    const double length = facts.value.length;
+    out.isLoose = gap > length;
+    if (!out.isLoose) {
+        (isDisc ? out.spec.discHeight : out.spec.length) = gap;
+        out.force = isDisc ? DiscLoad(free, length - gap) : facts.value.rate * (length - gap);
+    }
+    return Out::Success(out);
+}
 
 Result<SpringFacts> DescribeSpring(const SpringSpec& s) {
     using Out = Result<SpringFacts>;
@@ -82,14 +130,9 @@ Result<SpringFacts> DescribeSpring(const SpringSpec& s) {
         if (rise <= 0.0 || rise >= 0.5 * (s.outerDiameter - s.innerDiameter)) {
             return Out::Failure("The height of the disc does not fit its thickness and diameters");
         }
-        // Almen and Laszlo, as in EN 16984.
-        const double ratio = s.outerDiameter / s.innerDiameter;
-        const double lever = std::pow((ratio - 1.0) / ratio, 2.0) /
-                             ((ratio + 1.0) / (ratio - 1.0) - 2.0 / std::log(ratio)) / kPi;
         f.length = s.discHeight;
         f.solidLength = s.thickness;
-        f.fullLoad = 4.0 * ElasticModulus(s.material) / (1.0 - 0.3 * 0.3) * std::pow(s.thickness, 3.0) * rise /
-                     (lever * s.outerDiameter * s.outerDiameter);
+        f.fullLoad = DiscLoad(s, rise);
         return Out::Success(f);
     }
     const double mean = 2.0 * CoilRadius(s);

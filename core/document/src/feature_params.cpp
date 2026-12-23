@@ -133,6 +133,15 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kOutside, param::kWidth, param::kHeight, param::kTaperDeg, param::kClearance};
         return kNames;
     }
+    case FeatureType::MoldedPart: {
+        static const Names kNames{param::kThickness};
+        return kNames;
+    }
+    case FeatureType::MoldedElement: {
+        static const Names kNames{param::kKind, param::kExtent, param::kDistance, param::kFlipped, param::kThickness,
+                                  param::kTaperDeg, param::kKeepTools};
+        return kNames;
+    }
     case FeatureType::Rest: {
         static const Names kNames{param::kFlipped, param::kOffset, param::kThickness, param::kTaperDeg,
                                   param::kHollow, param::kClearAbove};
@@ -169,6 +178,14 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::Unwrap: {
         static const Names kNames{param::kOffset};
+        return kNames;
+    }
+    case FeatureType::CompositeLayup: {
+        static const Names kNames{param::kAxis, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::GlueJoint: {
+        static const Names kNames{param::kThickness, param::kShearStrength, param::kSurplus};
         return kNames;
     }
     case FeatureType::Finish: {
@@ -658,6 +675,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SnapFit:
     case FeatureType::Lip:
     case FeatureType::Rest:
+    case FeatureType::MoldedPart:
+    case FeatureType::MoldedElement:
     case FeatureType::Slot:
     case FeatureType::Grill:
     case FeatureType::RuleFillet:
@@ -676,6 +695,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalSide:
     case FeatureType::SheetMetalMark:
     case FeatureType::Finish:
+    case FeatureType::GlueJoint:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BlendSurface:
@@ -684,6 +704,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::HealSurfaces:
     case FeatureType::StitchSurfaces:
     case FeatureType::ThickenFace:
+    case FeatureType::CompositeLayup:
     case FeatureType::OffsetSurface:
     case FeatureType::RuledSurface:
     case FeatureType::SplitBody:

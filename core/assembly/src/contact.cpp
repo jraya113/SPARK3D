@@ -155,6 +155,89 @@ double DistanceTo(const Triangle& t, const Vec3& p) {
     return above ? std::abs(Dot(p - t[0], normal)) : nearest;
 }
 
+Vec3 NearestIn(const Triangle& t, const Vec3& p) {
+    const Vec3 normal = NormalOf(t);
+    bool above = Squared(normal) > 0.0;
+    Vec3 nearest = t[0];
+    double least = kFar;
+    for (std::size_t i = 0; i < 3; ++i) {
+        const Vec3 edge = t[(i + 1) % 3] - t[i];
+        const Vec3 way = p - t[i];
+        above = above && Dot(Cross(edge, way), normal) >= 0.0;
+        const Vec3 at = t[i] + edge * std::clamp(Dot(way, edge) / std::max(Squared(edge), 1.0e-24), 0.0, 1.0);
+        if (const double distance = Squared(p - at); distance < least) {
+            least = distance;
+            nearest = at;
+        }
+    }
+    return above ? p - normal * Dot(p - t[0], normal) : nearest;
+}
+
+/// The nearest places of two straight lines between their ends.
+std::pair<Vec3, Vec3> NearestOf(const Vec3& a, const Vec3& toA, const Vec3& b, const Vec3& toB) {
+    const Vec3 u = toA - a;
+    const Vec3 v = toB - b;
+    const Vec3 w = a - b;
+    const double uu = std::max(Squared(u), 1.0e-24);
+    const double vv = std::max(Squared(v), 1.0e-24);
+    const double uv = Dot(u, v);
+    const double scale = uu * vv - uv * uv;
+    double s = scale > 1.0e-12 * uu * vv ? std::clamp((uv * Dot(v, w) - vv * Dot(u, w)) / scale, 0.0, 1.0) : 0.0;
+    const double t = std::clamp((uv * s + Dot(v, w)) / vv, 0.0, 1.0);
+    s = std::clamp((uv * t - Dot(u, w)) / uu, 0.0, 1.0);
+    return {a + u * s, b + v * t};
+}
+
+/// Where the line between two points goes through the triangle.
+std::optional<Vec3> Meets(const Vec3& from, const Vec3& to, const Triangle& t) {
+    const Vec3 normal = NormalOf(t);
+    const double before = Dot(from - t[0], normal);
+    const double after = Dot(to - t[0], normal);
+    if (before * after > 0.0 || before == after) {
+        return std::nullopt;
+    }
+    const Vec3 at = from + (to - from) * (before / (before - after));
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (Dot(Cross(t[(i + 1) % 3] - t[i], at - t[i]), normal) < 0.0) {
+            return std::nullopt;
+        }
+    }
+    return at;
+}
+
+SurfaceGap GapOf(const Triangle& a, const Triangle& b) {
+    SurfaceGap gap{kFar};
+    const auto use = [&](const Vec3& atA, const Vec3& atB) {
+        if (const double distance = Length(atA - atB); distance < gap.distance) {
+            gap = {distance, atA, atB};
+        }
+    };
+    for (std::size_t i = 0; i < 3; ++i) {
+        const Vec3& nextA = a[(i + 1) % 3];
+        const Vec3& nextB = b[(i + 1) % 3];
+        if (const auto at = Meets(a[i], nextA, b)) {
+            return {0.0, *at, *at};
+        }
+        if (const auto at = Meets(b[i], nextB, a)) {
+            return {0.0, *at, *at};
+        }
+        use(a[i], NearestIn(b, a[i]));
+        use(NearestIn(a, b[i]), b[i]);
+        for (std::size_t j = 0; j < 3; ++j) {
+            const auto [atA, atB] = NearestOf(a[i], nextA, b[j], b[(j + 1) % 3]);
+            use(atA, atB);
+        }
+    }
+    return gap;
+}
+
+/// How far two boxes are apart, or less.
+double Between(const Box& a, const Box& b) {
+    const Vec3 way{std::max({0.0, a.min.x - b.max.x, b.min.x - a.max.x}), std::max({0.0, a.min.y - b.max.y, b.min.y - a.max.y}),
+                   std::max({0.0, a.min.z - b.max.z, b.min.z - a.max.z})};
+    return Length(way);
+}
+
 /// True when the half line from `p` goes through the triangle.
 bool Pierces(const Vec3& p, const Vec3& direction, const Triangle& t) {
     const Vec3 u = t[1] - t[0];
@@ -289,6 +372,35 @@ double ContactSurface::Thickness() const {
     return std::min({size.x, size.y, size.z});
 }
 
+kernel::BoundingBox ContactSurface::Bounds() const {
+    const auto& box = data_->nodes.front().box;
+    return {box.min, box.max};
+}
+
+double ContactSurface::Deviation() const {
+    return data_->sag;
+}
+
+std::vector<Vec3> ContactSurface::Directions() const {
+    std::vector<std::pair<Vec3, double>> found; // With the area that looks there
+    for (const auto& t : data_->triangles) {
+        const Vec3 normal = NormalOf(t);
+        const double area = Length(Cross(t[1] - t[0], t[2] - t[0]));
+        const auto same = std::find_if(found.begin(), found.end(), [&](const auto& other) { return std::abs(Dot(other.first, normal)) > 0.9998; });
+        if (same != found.end()) {
+            same->second += area;
+        } else if (area > 0.0 && found.size() < 200) { // Round faces look everywhere.
+            found.emplace_back(normal, area);
+        }
+    }
+    std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    std::vector<Vec3> out;
+    for (const auto& [normal, area] : found) {
+        out.push_back(normal);
+    }
+    return out;
+}
+
 kernel::Result<std::shared_ptr<const ContactSurface>> ContactSurface::Make(const kernel::Shape& shape) {
     using Out = kernel::Result<std::shared_ptr<const ContactSurface>>;
     if (shape.IsNull()) {
@@ -392,6 +504,65 @@ std::optional<Vec3> FindOverlap(const ContactSurface& a, const Plane3& placeA, c
         }
     }
     return std::nullopt;
+}
+
+std::optional<SurfaceGap> FindGap(const ContactSurface& a, const Plane3& placeA, const ContactSurface& b, const Plane3& placeB,
+                                  double limit) {
+    const auto& left = *a.data_;
+    const auto& right = *b.data_;
+    const Motion motion = Between(placeB, placeA);
+    SurfaceGap best{limit};
+    bool found = false;
+    struct Pair {
+        int a;
+        int b;
+        double apart;
+    };
+    std::vector<Pair> open{{0, 0, Between(left.nodes.front().box, motion(right.nodes.front().box))}};
+    while (!open.empty()) {
+        const Pair pair = open.back();
+        open.pop_back();
+        if (pair.apart > best.distance || (found && best.distance == 0.0)) {
+            continue;
+        }
+        const Node& nodeA = left.nodes[static_cast<std::size_t>(pair.a)];
+        const Node& nodeB = right.nodes[static_cast<std::size_t>(pair.b)];
+        if (nodeA.count > 0 && nodeB.count > 0) {
+            for (int n = nodeB.first; n < nodeB.first + nodeB.count; ++n) {
+                Triangle moved = right.triangles[static_cast<std::size_t>(n)];
+                for (auto& p : moved) {
+                    p = motion(p);
+                }
+                for (int m = nodeA.first; m < nodeA.first + nodeA.count; ++m) {
+                    if (const auto gap = GapOf(left.triangles[static_cast<std::size_t>(m)], moved); gap.distance <= best.distance) {
+                        best = gap;
+                        found = true;
+                    }
+                }
+            }
+            continue;
+        }
+        const bool splitA = nodeB.count > 0 ||
+                            (nodeA.count == 0 && Length(nodeA.box.max - nodeA.box.min) > Length(nodeB.box.max - nodeB.box.min));
+        std::array<Pair, 2> next{};
+        for (int child = 0; child < 2; ++child) {
+            Pair& one = next[static_cast<std::size_t>(child)];
+            one.a = splitA ? nodeA.first + child : pair.a;
+            one.b = splitA ? pair.b : nodeB.first + child;
+            one.apart = Between(left.nodes[static_cast<std::size_t>(one.a)].box, motion(right.nodes[static_cast<std::size_t>(one.b)].box));
+        }
+        if (next[0].apart < next[1].apart) { // The nearer one goes first, which rules out more later.
+            std::swap(next[0], next[1]);
+        }
+        open.insert(open.end(), next.begin(), next.end());
+    }
+    if (!found) {
+        return std::nullopt;
+    }
+    const Motion toModel{placeA.xDir, Cross(placeA.normal, placeA.xDir), placeA.normal, placeA.origin};
+    best.atA = toModel(best.atA);
+    best.atB = toModel(best.atB);
+    return best;
 }
 
 } // namespace spark3d::assembly

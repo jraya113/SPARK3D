@@ -4,6 +4,7 @@
 #include "spark3d/document/document_types.hpp"
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -89,12 +90,14 @@ struct ComponentPart {
     std::vector<std::shared_ptr<const ComponentPart>> sources; // Files that this one derives something from
     std::vector<WorkFeature> workFeatures{};
     std::vector<Pattern> patterns{};
+    /// Reads the file. Only a stand-in has it, for a component that is not loaded yet.
+    std::function<std::shared_ptr<const ComponentPart>()> read{};
 };
 
 /// True when an assembly can place this part. It may still be empty.
 [[nodiscard]] inline bool IsUsable(const ComponentPart& part) { return !part.shape.IsNull() || part.isEmpty; }
 
-/// Reads the files that an assembly uses, each one once until it changes on the disk.
+/// Reads the files that an assembly uses, each one once until it changes on the disk. Copies share what was read.
 class ComponentLibrary {
 public:
     /// Never null. A part that cannot be used has no shape and says why.
@@ -105,6 +108,9 @@ public:
         return Load(f.componentFile, f.componentConfiguration);
     }
 
+    /// Knows only the name of the part, and reads its file when that is needed.
+    [[nodiscard]] std::shared_ptr<const ComponentPart> StandIn(const FeatureNode& f) const;
+
 private:
     struct Entry {
         std::filesystem::file_time_type changed{};
@@ -114,8 +120,11 @@ private:
     using Key = std::pair<std::string, std::string>; // The file and its configuration
     [[nodiscard]] bool IsCurrent(const Key& key) const;
 
-    std::map<Key, Entry> entries_;
-    std::vector<std::string> loading_; // From the outer assembly to the file being read
+    struct Store {
+        std::map<Key, Entry> entries;
+        std::vector<std::string> loading; // From the outer assembly to the file being read
+    };
+    std::shared_ptr<Store> store_ = std::make_shared<Store>();
 };
 
 /// The way a file name is written in FeatureNode::componentFile: absolute, UTF-8, with "/".

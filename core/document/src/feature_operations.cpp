@@ -5,6 +5,7 @@
 #include "frame_features.hpp"
 #include "generated_features.hpp"
 #include "mold_features.hpp"
+#include "molded_features.hpp"
 #include "plastic_features.hpp"
 #include "part_commands.hpp"
 #include "rocket_features.hpp"
@@ -1919,6 +1920,8 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::SnapFit:
     case FeatureType::Lip:
     case FeatureType::Rest: return EvaluatePlastic(f, context);
+    case FeatureType::MoldedPart:
+    case FeatureType::MoldedElement: return EvaluateMolded(f, context);
     case FeatureType::Slot:
     case FeatureType::Grill:
     case FeatureType::RuleFillet:
@@ -1927,7 +1930,9 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::BendPart:
     case FeatureType::Unwrap:
     case FeatureType::Mark:
-    case FeatureType::Finish: return EvaluatePartCommand(f, context);
+    case FeatureType::Finish:
+    case FeatureType::GlueJoint: return EvaluatePartCommand(f, context);
+    case FeatureType::CompositeLayup: return EvaluateLayup(f, context);
     case FeatureType::Sketch3D: return EvaluateSpaceSketch(f, context);
     case FeatureType::MoveBody: return MoveWholeBody(f, context);
     case FeatureType::ScaleBody: return ScaleBody(f, context);

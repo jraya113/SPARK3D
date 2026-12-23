@@ -191,8 +191,8 @@ std::filesystem::path ComponentPath(std::string_view file) {
 
 bool ComponentLibrary::IsCurrent(const Key& key) const {
     const auto& file = key.first;
-    const auto entry = entries_.find(key);
-    if (entry == entries_.end()) {
+    const auto entry = store_->entries.find(key);
+    if (entry == store_->entries.end()) {
         return false;
     }
     if (generators::IsLibraryKey(file)) {
@@ -209,7 +209,7 @@ bool ComponentLibrary::IsCurrent(const Key& key) const {
             return false; // It may have come back. This also ends a circle of files.
         }
         const Key its{used->file, used->configuration};
-        const auto now = entries_.find(its);
+        const auto now = store_->entries.find(its);
         return IsCurrent(its) && now->second.part == used;
     };
     const auto& part = *entry->second.part;
@@ -220,11 +220,11 @@ bool ComponentLibrary::IsCurrent(const Key& key) const {
 std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& file, const std::string& configuration) {
     const Key key{file, configuration};
     if (IsCurrent(key)) {
-        return entries_.at(key).part;
+        return store_->entries.at(key).part;
     }
-    entries_.erase(key);
+    store_->entries.erase(key);
     if (generators::IsLibraryKey(file)) {
-        return entries_.insert_or_assign(key, Entry{{}, 0, StandardPart(file)}).first->second.part;
+        return store_->entries.insert_or_assign(key, Entry{{}, 0, StandardPart(file)}).first->second.part;
     }
 
     const auto path = ComponentPath(file);
@@ -236,7 +236,7 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
     const auto fileName = path.filename().u8string();
     const std::string shown(fileName.begin(), fileName.end());
 
-    if (std::find(loading_.begin(), loading_.end(), file) != loading_.end()) {
+    if (std::find(store_->loading.begin(), store_->loading.end(), file) != store_->loading.end()) {
         return Unusable(std::move(part), shown + " contains itself");
     }
     Entry entry;
@@ -249,9 +249,9 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         return Unusable(std::move(part), shown + " was not found");
     }
 
-    loading_.push_back(file);
+    store_->loading.push_back(file);
     const auto state = LoadDocument(path, this);
-    loading_.pop_back();
+    store_->loading.pop_back();
     if (!state) {
         return Unusable(std::move(part), shown + " cannot be used: " + state.error);
     }
@@ -294,8 +294,26 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         part.error = shown + " has no bodies yet";
     }
     entry.part = std::make_shared<const ComponentPart>(std::move(part));
-    entries_[key] = entry;
+    store_->entries[key] = entry;
     return entry.part;
+}
+
+std::shared_ptr<const ComponentPart> ComponentLibrary::StandIn(const FeatureNode& f) const {
+    ComponentPart part;
+    part.file = f.componentFile;
+    part.configuration = f.componentConfiguration;
+    const auto name = ComponentPath(f.componentFile).stem().u8string();
+    part.name.assign(name.begin(), name.end());
+    part.error = part.name + " is not loaded";
+    // What was read holds on to parts, so this must not hold on to it.
+    part.read = [store = std::weak_ptr<Store>(store_), file = f.componentFile, configuration = f.componentConfiguration]() {
+        ComponentLibrary library;
+        if (auto shared = store.lock()) {
+            library.store_ = std::move(shared);
+        }
+        return library.Load(file, configuration);
+    };
+    return std::make_shared<const ComponentPart>(std::move(part));
 }
 
 bool UsesFile(const ComponentPart& part, const std::filesystem::path& file) {

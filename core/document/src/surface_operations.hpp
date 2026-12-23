@@ -13,4 +13,10 @@ namespace spark3d::document {
 [[nodiscard]] kernel::Result<kernel::Plane3> ToolPlane(
     const FeatureNode& f, const FeatureContext& context, StandardPlane fallback);
 
+/// The closed outline of a sketch as a solid that goes straight through all of `body`, in both directions.
+[[nodiscard]] kernel::Result<kernel::Shape> ThroughOutline(const FeatureNode& sketch, const kernel::Shape& body);
+
+/// Makes the body of a CompositeLayup.
+[[nodiscard]] kernel::Result<FeatureOutcome> EvaluateLayup(const FeatureNode& f, const FeatureContext& context);
+
 } // namespace spark3d::document

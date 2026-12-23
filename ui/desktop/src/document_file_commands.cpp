@@ -354,7 +354,11 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         state = LoadDrawingFile(path);
     } else if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        state = document::LoadDocument(ToPath(path), &components_);
+        if (leaveOutOnOpen_.empty() || recovered) {
+            state = document::LoadDocument(ToPath(path), &components_);
+        } else if (state = document::LoadDocumentWithoutParts(ToPath(path), components_); state) {
+            document::LeaveOutParts(state.value, leaveOutOnOpen_, components_);
+        }
         if (const auto& kept = state.value.properties; recovered && kept.contains(kPresentedModel) && kept.contains(kPresentedView)) {
             presentation = Presentation{};
             presentation->model = QString::fromStdString(kept.at(kPresentedModel));
@@ -530,6 +534,9 @@ QString DesktopWorkspace::BodiesWithAnotherSize(const document::DocumentState& s
     QStringList changed;
     for (const auto& [body, volume] : saved.bodyVolumes) {
         const auto now = session_.GetBodyVolume(body);
+        if (!now && !leaveOutOnOpen_.empty()) {
+            continue; // It belongs to a part that is left out.
+        }
         if (!now || std::abs(now.value - volume) > 1.0e-6 * std::max(1.0, std::abs(volume))) {
             changed << QString::fromStdString(body);
         }

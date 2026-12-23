@@ -89,7 +89,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Component, "A part from its own file, placed in an assembly. It cannot be added here", ""},
     TypeText{FeatureType::GearPair, "Two gears in mesh, or one of them, on a face or at the origin point", "body face at origin"},
     TypeText{FeatureType::Shaft, "A shaft of round sections, count of them in use, on a face or at the origin point", "body face at origin"},
-    TypeText{FeatureType::Spring, "A spring, on a face or at the origin point", "body face at origin"},
+    TypeText{FeatureType::Spring, "A spring, on a face or at the origin point. With toolFace, a compression or disc spring is pressed into the gap up to that parallel face, and follows it", "body face at origin toolBody toolFace"},
     TypeText{FeatureType::Bearing, "A standard bearing for the bore, on a face or at the origin point", "body face at origin"},
     TypeText{FeatureType::BoltedJoint, "Bolts through bodies, with holes, nuts and washers. They stand on the points or circles of a sketch, or at one place. diameter is in mm, for inch sizes too: 6.35 is 1/4-20 UNC. For those, the grades stand for SAE 5, SAE 8 and ASTM A574", "body toolBodies face at sketch"},
     TypeText{FeatureType::Frame, "Steel sections along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the section from 0", "references toolBody edges"},
@@ -153,8 +153,12 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::HealSurfaces, "Repairs surfaces, usually imported ones, and joins them: closes gaps, removes tiny edges and narrow faces, and patches holes up to holeSize across", "toolBodies"},
     TypeText{FeatureType::PatternFollow, "Copies of a placed part at the places of a pattern that another placed part has inside. It cannot be added here", "body toolBody"},
     TypeText{FeatureType::ControlPoints, "Bends a face softly with a net of points over it. moves lists the points that move, as [row, column, x, y, z] with rows and columns counted from 0", "body face moves"},
+    TypeText{FeatureType::MoldedPart, "Turns a solid into a thin-walled molded part, open at its flat faces. MoldedElements add to it in any order", "body faces"},
+    TypeText{FeatureType::MoldedElement, "An element of a MoldedPart, from a sketch or toolBody. A Shape gets hollowed with the part, a Pocket keeps a wall around it, a Rib fills the inside only, a KeepOut stays free of ribs, and a Cutout goes through everything. Their order has no effect", "body sketch toolBody"},
+    TypeText{FeatureType::GlueJoint, "Says that faces of a body are glued to toolBody. thickness is the layer, shearStrength the strength of the glue in MPa, surplus the glue that is squeezed out in %, and text names the glue. It changes no shape", "body faces toolBody text"},
+    TypeText{FeatureType::CompositeLayup, "Layers of cloth or tape on faces of a body, as a new body. plies lists them from the mold outwards, axis is the direction of 0 degrees, and flipped puts them inside the faces. The outlines of single layers are closed sketches in references", "body faces references plies"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ControlPoints) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::CompositeLayup) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -302,6 +306,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Draft: return {"FromBase", "FromPlane", "BothSides"};
         case FeatureType::Boss: return {"Head", "Thread"};
         case FeatureType::SnapFit: return {"Hook", "Loop"};
+        case FeatureType::MoldedElement: return {"Shape", "Pocket", "Rib", "KeepOut", "Cutout"};
         case FeatureType::Lip: return {"Lip", "Groove"};
         case FeatureType::Slot: return {"Plain", "Stepped", "TSlot"};
         case FeatureType::Finish: return {"Paint", "PowderCoating", "Anodizing", "Plating", "Galvanizing", "HeatTreatment", "Polishing", "Blasting", "Other"};
@@ -742,6 +747,9 @@ json FeatureToJson(const FeatureNode& f, bool withGeometry) {
     if (withGeometry && f.space) {
         j["space"] = json::parse(SerializeSpaceSketch(*f.space));
     }
+    if (f.layup) {
+        j["plies"] = json::parse(SerializeLayup(*f.layup));
+    }
     if (f.harness) {
         j["harness"] = json::parse(SerializeHarness(*f.harness));
     }
@@ -788,7 +796,7 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
         }
         if (key == "name") {
             f.name = TextIn(value, key);
-        } else if (key == "text" && f.type == FeatureType::Finish) {
+        } else if (key == "text" && (f.type == FeatureType::Finish || f.type == FeatureType::GlueJoint)) {
             f.text = TextIn(value, key);
         } else if (key == "face") {
             std::string bodyId = f.targetBodyId;
@@ -883,6 +891,12 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
                 throw ApiError(plan.error);
             }
             f.harness = std::make_shared<const generators::HarnessPlan>(std::move(plan.value));
+        } else if (key == "plies" && f.type == FeatureType::CompositeLayup) {
+            auto layup = ParseLayup(value.dump());
+            if (!layup) {
+                throw ApiError(layup.error);
+            }
+            f.layup = std::make_shared<const Layup>(std::move(layup.value));
         } else if (key == "cage" && f.type == FeatureType::Freeform) {
             auto cage = ParseCage(value.dump());
             if (!cage) {

@@ -17,6 +17,12 @@
         <file>svg/intersection-curve.svg</file>
         <file>svg/bridge-curve.svg</file>
         <file>svg/rest.svg</file>
+        <file>svg/part-from-drawing.svg</file>
+        <file>svg/glue-joint.svg</file>
+        <file>svg/composite-layup.svg</file>
+        <file>svg/ply-patterns.svg</file>
+        <file>svg/molded-part.svg</file>
+        <file>svg/molded-element.svg</file>
         <file>svg/snap-fit.svg</file>
         <file>svg/snap-hook.svg</file>
         <file>svg/snap-loop.svg</file>
@@ -262,6 +268,9 @@
         <file>svg/insert-component.svg</file>
         <file>svg/pattern-follow.svg</file>
         <file>svg/simplify.svg</file>
+        <file>svg/load-parts.svg</file>
+        <file>svg/point-cloud.svg</file>
+        <file>svg/removal-path.svg</file>
         <file>svg/position.svg</file>
         <file>svg/degrees-of-freedom.svg</file>
         <file>svg/relations-hide.svg</file>

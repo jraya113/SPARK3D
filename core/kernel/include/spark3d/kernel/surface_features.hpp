@@ -50,6 +50,13 @@ struct RuledSpec {
 /// `otherSide` inside. A surface keeps the side that its normal points to, or the other one.
 [[nodiscard]] Result<Shape> TrimWith(const Shape& surface, const Shape& tool, bool otherSide);
 
+/// The parts of a surface inside and outside of a solid. A side without anything has no shape.
+struct Divided {
+    Shape inside;
+    Shape outside;
+};
+[[nodiscard]] Result<Divided> DivideSurface(const Shape& surface, const Shape& solid);
+
 /// Moves a flat face of a solid until it meets `surface`, and gives it that shape.
 [[nodiscard]] Result<Shape> ReplaceFaceWith(const Shape& solid, int face, const Shape& surface);
 

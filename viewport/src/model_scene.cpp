@@ -4,6 +4,7 @@
 #include "annotation_layer.hpp"
 #include "datum_layer.hpp"
 #include "face_actor.hpp"
+#include "cloud_layer.hpp"
 #include "ground_layer.hpp"
 #include "line_layer.hpp"
 #include "section_handle.hpp"
@@ -521,6 +522,7 @@ struct ModelScene::Impl {
     std::unique_ptr<DatumLayer> datums;
     std::unique_ptr<LineLayer> bodyLines;
     std::unique_ptr<GroundLayer> ground;
+    std::unique_ptr<CloudLayer> clouds;
     std::unique_ptr<SectionHandle> handle;
     std::unique_ptr<ShadowMaps> maps;
     GroundAndShadows shadows;
@@ -2478,6 +2480,7 @@ ModelScene::ModelScene(vtkRenderer* renderer)
     impl_->datums = std::make_unique<DatumLayer>(renderer);
     impl_->bodyLines = std::make_unique<LineLayer>(renderer);
     impl_->ground = std::make_unique<GroundLayer>(renderer);
+    impl_->clouds = std::make_unique<CloudLayer>(renderer);
     impl_->handle = std::make_unique<SectionHandle>(renderer);
     impl_->maps = std::make_unique<ShadowMaps>(renderer);
     impl_->beforeRender = renderer->AddObserver(vtkCommand::StartEvent, impl_.get(), &Impl::BeforeRender);
@@ -2571,6 +2574,10 @@ bool ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
     impl_->sketches = sketches;
     impl_->DrawSketches();
     return impl_->DropLostSketches();
+}
+
+void ModelScene::SetPointClouds(const std::vector<PointCloudGeometry>& clouds) {
+    impl_->clouds->Set(clouds);
 }
 
 void ModelScene::SetGuides(const Guides& guides) {
@@ -2991,6 +2998,7 @@ void ModelScene::SetSectionView(const std::optional<SectionView>& view) {
     CutActor(impl_->highlightActor, cut);
     CutActor(impl_->hoverActor, cut);
     impl_->annotations->SetCut(cut);
+    impl_->clouds->SetCut(cut);
     if (impl_->shifted.empty()) {
         return;
     }

@@ -110,6 +110,7 @@ void FeatureForm::Changed() {
     updating_ = false;
     changed_ = true;
     fresh_ = false;
+    panel_.FitSoon();
     PlaceArrows();
     if (previewMs_ < kSlowPreviewMs && !(dragging_ && timer_.isActive())) {
         timer_.start(std::max(kPreviewDelayMs, 2 * previewMs_));
@@ -327,8 +328,8 @@ PickField* FeatureForm::TargetBody(const QString& request) {
     return body;
 }
 
-PickField* FeatureForm::ToolFace(const char* name, const QString& label, const QString& request) {
-    auto* face = Pick(name, label, request, {Kind::Face});
+PickField* FeatureForm::ToolFace(const char* name, const QString& label, const QString& request, bool optional) {
+    auto* face = Pick(name, label, request, {Kind::Face}, false, optional);
     if (!start_.toolFaceId.empty()) {
         Fill(face, Kind::Face, start_.toolBodyId, {start_.toolFaceId});
     }

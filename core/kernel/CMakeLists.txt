@@ -21,6 +21,9 @@ add_library(spark3d_kernel STATIC
     src/shape_placement.cpp
     src/sketch_profile.cpp
     src/plastic_features.cpp
+    src/molded_part.cpp
+    src/bonded_area.cpp
+    src/ply.cpp
     src/solid_features.cpp
     src/smooth_fillets.cpp
     src/solid_loft.cpp

@@ -7,6 +7,8 @@
 #include <BRepAdaptor_CompCurve.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
@@ -134,6 +136,16 @@ Out Together(const Shape& body, const std::vector<int>& indices) {
     const Shape joined = WrapShape(Sewn(chosen));
     return CountConnectedParts(joined) == 1 ? Out::Success(joined)
                                             : Out::Failure("The faces must meet along shared edges");
+}
+
+/// True for a face that goes all the way around, such as the side of a cylinder.
+bool HasSeam(const TopoDS_Face& face) {
+    for (TopExp_Explorer edge(face, TopAbs_EDGE); edge.More(); edge.Next()) {
+        if (BRep_Tool::IsClosed(TopoDS::Edge(edge.Current()), face)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// The only shell in a shape, so that offsets find one.
@@ -531,7 +543,9 @@ Result<Shape> ThickenFaces(const Shape& body, const std::vector<int>& faces, dou
         if (!base) {
             return base;
         }
-        if (SubShapes(UnwrapShape(base.value), TopAbs_FACE).Extent() == 1) {
+        // The simple way leaves a tube behind that later unions lose, so not for faces that close at a seam.
+        const ShapeMap single = SubShapes(UnwrapShape(base.value), TopAbs_FACE);
+        if (single.Extent() == 1 && !HasSeam(TopoDS::Face(single(1)))) {
             if (auto simple = KernelAdapter::ThickenSurface(base.value, thickness)) {
                 return simple;
             }
@@ -739,6 +753,39 @@ Result<Shape> TrimWith(const Shape& surface, const Shape& tool, bool otherSide) 
             return Out::Failure(noTouch);
         }
         return CheckedSurface(kept, "The surface could not be trimmed");
+    });
+}
+
+Result<Divided> DivideSurface(const Shape& surface, const Shape& solid) {
+    using Both = Result<Divided>;
+    return Guarded("The surface could not be divided", [&]() -> Both {
+        if (surface.IsNull() || solid.IsNull() || !HasSolid(UnwrapShape(solid))) {
+            return Both::Failure("The surface could not be divided");
+        }
+        const double whole = AreaOf(UnwrapShape(surface));
+        const auto part = [&](auto&& cut) {
+            NCollection_List<TopoDS_Shape> faces;
+            NCollection_List<TopoDS_Shape> tools;
+            faces.Append(UnwrapShape(surface));
+            tools.Append(UnwrapShape(solid));
+            cut.SetArguments(faces);
+            cut.SetTools(tools);
+            cut.Build();
+            if (!cut.IsDone()) {
+                return std::optional<TopoDS_Shape>();
+            }
+            const TopoDS_Shape left = cut.Shape();
+            const bool isSome = !left.IsNull() && AreaOf(left) > 1.0e-6 * whole;
+            return std::optional<TopoDS_Shape>(isSome ? left : TopoDS_Shape());
+        };
+        const auto inside = part(BRepAlgoAPI_Common());
+        const auto outside = part(BRepAlgoAPI_Cut());
+        const auto sum = [](const auto& s) { return s && !s->IsNull() ? AreaOf(*s) : 0.0; };
+        if (!inside || !outside || std::abs(sum(inside) + sum(outside) - whole) > 1.0e-3 * whole) {
+            return Both::Failure("The surface could not be divided");
+        }
+        const auto wrapped = [](const TopoDS_Shape& s) { return s.IsNull() ? Shape() : WrapShape(s); };
+        return Both::Success({wrapped(*inside), wrapped(*outside)});
     });
 }
 

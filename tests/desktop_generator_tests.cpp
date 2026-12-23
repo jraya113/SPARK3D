@@ -97,6 +97,26 @@ TEST_F(DesktopGeneratorTest, EveryKindOfSpringHasFacts) {
     }
 }
 
+TEST_F(DesktopGeneratorTest, ASpringIsPressedBetweenTwoFaces) {
+    const auto lower = AddBox(40, 40, 10);
+    const auto upper = AddBox(40, 40, 10, {0, 0, 50});
+    Select(Face(lower, up));
+    ClickAndUse("springButton", [&](QDialog& panel) {
+        const auto before = Facts(panel);
+        panel.findChild<QToolButton*>("endFace")->click();
+        Select(Face(upper, Vec3{0, 0, -1}));
+        EXPECT_NE(Facts(panel), before);
+        EXPECT_TRUE(Facts(panel).contains("40")) << Facts(panel).toStdString();
+        Accept(panel, {});
+    });
+    ExpectAdded(FeatureType::Spring, 3);
+    const auto spring = session.ListFeatures().back();
+    EXPECT_EQ(spring.targetBodyId, lower);
+    EXPECT_EQ(spring.toolBodyId, upper);
+    const auto box = spark3d::kernel::KernelAdapter::ComputeBoundingBox(session.GetBodyShape(spring.outputBodyId).value).value;
+    EXPECT_NEAR(box.max.z, 50.0, 0.05);
+}
+
 TEST_F(DesktopGeneratorTest, BoltedJointJoinsTwoPlates) {
     const auto lower = AddBox(60, 40, 10);
     const auto upper = AddBox(60, 40, 12, {0, 0, 10});

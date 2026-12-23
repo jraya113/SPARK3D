@@ -4,6 +4,7 @@
 #include "assembly_model.hpp"
 #include "body_record.hpp"
 #include "edge_rounds.hpp"
+#include "molded_features.hpp"
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
 #include "spark3d/document/component.hpp"
@@ -752,7 +753,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
             context.targetIsComponent = placed.component != nullptr;
             context.findBody = [&](std::string_view id) {
                 const BodyRecord* b = findTargetBody(id);
-                return b ? BodyView{&b->shape, &b->faces, &b->edges, b->openBends} : BodyView{};
+                return b ? BodyView{&b->shape, &b->faces, &b->edges, b->openBends, b->molded} : BodyView{};
             };
             const auto self = std::find_if(
                 features.begin(), features.end(), [&](const auto& other) { return other.id == f.id; });
@@ -810,6 +811,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
                                                   outcome.value.shape, history);
                     if (outcome.value.openBends) {
                         body.openBends = *outcome.value.openBends;
+                    }
+                    if (outcome.value.molded) {
+                        body.molded = outcome.value.molded;
                     }
                     if (outcome.value.faceIds && outcome.value.edgeIds) {
                         TakeIds(body.faces, *outcome.value.faceIds, body.id + "/face/", body.usedIds);
@@ -1218,7 +1222,13 @@ struct DocumentSession::Impl : DocumentSnapshot {
     /// keeps its error. `failedFeatureIds` lists the ones that did not fail before.
     CommandResult RebuildAllBodies(LaterFailures failures = LaterFailures::Refuse) {
         std::set<std::string> failedBefore;
-        for (const auto& f : features) {
+        for (auto& f : features) {
+            if (f.type == FeatureType::Component && !f.suppressed) {
+                f.notLoaded = false;
+                if (f.component && f.component->read) {
+                    f.component = f.component->read();
+                }
+            }
             if (!f.error.empty()) {
                 failedBefore.insert(f.id);
             }
@@ -1351,11 +1361,41 @@ struct DocumentSession::Impl : DocumentSnapshot {
             const FeatureNode& added = *FindFeature(id);
             return result.ok && !added.error.empty() ? CommandResult::Failure("AddFeature", added.error) : result;
         }
+        if (feature.type == FeatureType::MoldedElement) {
+            const auto place = PlaceOfElement(features, feature);
+            if (!place.error.empty()) {
+                return CommandResult::Failure("AddFeature", place.error);
+            }
+            if (place.index < static_cast<std::size_t>(EndOfPart() - features.begin())) {
+                return InsertElement(std::move(feature), place);
+            }
+        }
         auto evaluated = EvaluateFeature(feature, bodies);
         if (evaluated.ok) {
             features.insert(EndOfPart(), feature);
         }
         return evaluated;
+    }
+
+    /// Puts an element of a molded part in front of the features that finish the part.
+    CommandResult InsertElement(FeatureNode element, const MoldedPlace& place) {
+        const std::string id = element.id;
+        const auto at = [&](std::size_t i) { return features.begin() + static_cast<std::ptrdiff_t>(i); };
+        std::vector<FeatureNode> moved;
+        for (auto i = place.sketches.rbegin(); i != place.sketches.rend(); ++i) {
+            moved.insert(moved.begin(), *at(*i));
+            features.erase(at(*i));
+        }
+        moved.push_back(std::move(element));
+        features.insert(at(place.index), moved.begin(), moved.end());
+        auto result = RebuildAllBodies();
+        const FeatureNode& added = *FindFeature(id);
+        if (result.ok && !added.error.empty()) {
+            return CommandResult::Failure("AddFeature", added.error);
+        }
+        std::erase(result.affectedFeatureIds, id);
+        result.affectedFeatureIds.insert(result.affectedFeatureIds.begin(), id); // As for every other new feature
+        return result;
     }
 
     /// `f` as the new state of a feature that is in the history already.
@@ -1597,7 +1637,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 row->parameters[name] = *globalParams.GetExpression(name);
             }
             for (const auto& id : configurations.features) {
-                row->suppressed[id] = FindFeature(id)->suppressed;
+                if (const FeatureNode& f = *FindFeature(id); !IsLeftOut(f) || !row->suppressed.contains(id)) {
+                    row->suppressed[id] = f.suppressed && !IsLeftOut(f);
+                }
             }
         }
     }
@@ -1690,7 +1732,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         const auto anyIsHis = [&](const auto& ids) { return std::any_of(ids.begin(), ids.end(), isHis); };
         // The body is gone only without the feature that made it.
         const auto isHisBody = [&](const std::string& id) {
-            return !id.empty() && id == maker.outputBodyId && id != maker.targetBodyId;
+            return !id.empty() && ((id == maker.outputBodyId && id != maker.targetBodyId) || id.starts_with(maker.id + "_copy"));
         };
         const auto isOnHisBody = [&](const std::string& id) { return isHisBody(id.substr(0, id.find('/'))); };
         return std::any_of(f.targetFaceIds.begin(), f.targetFaceIds.end(), isOnHisBody) ||
@@ -1727,7 +1769,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         for (const auto& id : configurations.features) {
             const bool suppress = row->suppressed.at(id);
             FeatureNode& f = *FindFeature(id);
-            if (f.suppressed == suppress) {
+            if (f.suppressed == suppress || IsLeftOut(f)) {
                 continue;
             }
             changed = true;
@@ -1746,6 +1788,14 @@ struct DocumentSession::Impl : DocumentSnapshot {
     /// Rebuilds after features were suppressed. Whatever needs one of them goes along with it.
     CommandResult RebuildWithSuppressed() {
         auto result = RebuildAllBodies(LaterFailures::Keep);
+        if (const auto real = SuppressDependents(result); !real.empty()) {
+            return Failed(real);
+        }
+        return result;
+    }
+
+    /// Of the features that failed, suppresses those that need a suppressed one. Returns the others.
+    std::vector<std::string> SuppressDependents(CommandResult& result) {
         std::vector<std::string> real;
         for (const auto& id : result.failedFeatureIds) {
             FeatureNode& f = *FindFeature(id);
@@ -1759,11 +1809,14 @@ struct DocumentSession::Impl : DocumentSnapshot {
             f.suppressed = true;
             f.suppressedWith = maker->suppressedWith.empty() ? maker->id : maker->suppressedWith;
         }
-        if (!real.empty()) {
-            return Failed(real);
-        }
-        result.failedFeatureIds.clear();
-        return result;
+        result.failedFeatureIds = real;
+        return real;
+    }
+
+    /// True for a component that is not loaded, and for what went along with one.
+    bool IsLeftOut(const FeatureNode& f) const {
+        const FeatureNode* maker = f.suppressedWith.empty() ? nullptr : FindFeature(f.suppressedWith);
+        return f.notLoaded || (maker && maker->notLoaded);
     }
 
     /// Suppresses a feature, or brings it back with those that went along with it. Those in
@@ -1809,7 +1862,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     }
                 }
                 for (const auto& [id, include] : outcome.value.included) {
-                    if (FeatureNode& f = *FindFeature(id); f.suppressed == include) {
+                    if (FeatureNode& f = *FindFeature(id); f.suppressed == include && !IsLeftOut(f)) {
                         // One that lacks what it is made from cannot come back.
                         if (include && !f.suppressedWith.empty() && FindFeature(f.suppressedWith)) {
                             continue;
@@ -2106,7 +2159,7 @@ CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFa
 CommandResult DocumentSession::ReloadComponents(ComponentLibrary& library) {
     std::map<std::string, std::shared_ptr<const ComponentPart>> changed;
     for (const auto& f : impl_->features) {
-        if (!f.componentFile.empty()) {
+        if (!f.componentFile.empty() && !f.notLoaded) {
             auto part = library.Load(f);
             const bool stillMissing = f.component && !IsUsable(*part) && !IsUsable(*f.component) && part->error == f.component->error;
             if (part != f.component && !stillMissing) {
@@ -2130,6 +2183,37 @@ CommandResult DocumentSession::ReloadComponents(ComponentLibrary& library) {
     });
 }
 
+CommandResult DocumentSession::SetPartsLoaded(const std::vector<std::string>& featureIds, bool loaded, ComponentLibrary& library) {
+    return ExecuteTransaction("SetPartsLoaded", [&]() -> CommandResult {
+        const auto* version = impl_->configurations.Find(impl_->configurations.active);
+        bool changed = false;
+        for (const auto& id : featureIds) {
+            FeatureNode* f = impl_->FindFeature(id);
+            if (!f || f->type != FeatureType::Component) {
+                return CommandResult::Failure("SetPartsLoaded", "Component not found: '" + id + "'");
+            }
+            if (loaded ? !f->notLoaded : f->suppressed) {
+                continue;
+            }
+            changed = true;
+            if (loaded) {
+                f->notLoaded = false;
+                f->component = library.Load(*f);
+                impl_->Suppress(*f, version && version->suppressed.contains(id) && version->suppressed.at(id), {});
+            } else {
+                f->suppressed = f->notLoaded = true;
+                f->component = library.StandIn(*f);
+            }
+        }
+        if (!changed) {
+            return CommandResult::Failure("SetPartsLoaded", loaded ? "These parts are loaded already" : "These parts are not loaded");
+        }
+        auto result = impl_->RebuildAllBodies(LaterFailures::Keep);
+        static_cast<void>(impl_->SuppressDependents(result));
+        return result;
+    });
+}
+
 CommandResult DocumentSession::ReplaceComponents(const std::vector<std::string>& featureIds,
                                                  const std::shared_ptr<const ComponentPart>& part) {
     return ExecuteTransaction("ReplaceComponents", [&]() -> CommandResult {
@@ -2148,6 +2232,9 @@ CommandResult DocumentSession::ReplaceComponents(const std::vector<std::string>&
             f->componentFile = part->file;
             f->componentConfiguration = part->configuration;
             f->component = part;
+            if (f->notLoaded) {
+                impl_->Suppress(*f, false, {});
+            }
         }
         return impl_->RebuildAllBodies(LaterFailures::Keep);
     });
@@ -2588,6 +2675,11 @@ kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode
         std::vector<BodyRecord> bodies = impl_->bodies;
         if (current && !current->rolledBack) { // See BeginFeatureEdit
             std::erase_if(bodies, [&](const auto& body) { return body.id == current->outputBodyId; });
+        }
+        for (auto& body : bodies) {
+            if (probe.type == FeatureType::MoldedElement && body.id == probe.targetBodyId && body.molded) {
+                body.shape = body.molded->made; // It goes in front of the features that finish the part.
+            }
         }
         std::vector<ToolStep> steps;
         const auto result = impl_->EvaluateFeature(probe, bodies, &steps);
@@ -3125,6 +3217,9 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
             }
         } else {
             result = loaded->RebuildAllBodies(isAssembly ? LaterFailures::Keep : LaterFailures::Refuse);
+            if (std::any_of(loaded->features.begin(), loaded->features.end(), [](const auto& f) { return f.notLoaded; })) {
+                static_cast<void>(loaded->SuppressDependents(result));
+            }
         }
         std::string validationError;
         if (result.ok && !loaded->ValidateAllBodies(validationError)) {

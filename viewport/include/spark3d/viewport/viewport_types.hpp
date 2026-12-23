@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -19,6 +20,15 @@ struct CameraState {
     bool parallelProjection = false;
 
     friend bool operator==(const CameraState&, const CameraState&) = default;
+};
+
+/// Points of a 3D scanner, to draw beside the model. They are not copied.
+struct PointCloudGeometry {
+    std::shared_ptr<const std::vector<std::array<float, 3>>> points;
+    std::shared_ptr<const std::vector<std::array<std::uint8_t, 3>>> colors; // One for each point, or none
+    double scale = 1.0; // Of the points, before `place` moves them
+    kernel::Plane3 place{{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    double pointSize = 2.0; // Pixels
 };
 
 enum class StandardView {
