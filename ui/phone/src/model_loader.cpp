@@ -10,6 +10,7 @@
 
 #ifdef SPARK3D_HAS_SKETCH
 #include "spark3d/sketch/sketch_editor.hpp"
+#include "spark3d/sketch/space_solver.hpp"
 #endif
 
 #include <algorithm>
@@ -77,7 +78,7 @@ kernel::Result<LoadedModel> Show(const DocumentState& state) {
     using Out = kernel::Result<LoadedModel>;
     LoadedModel model;
 #ifdef SPARK3D_HAS_SKETCH
-    model.session.SetSketchSolver(sketch::SolveConstraints);
+    model.session.SetSketchSolver(sketch::SolveConstraints, [](document::SpaceSketch& space) { return sketch::SolveSpaceConstraints(space); });
 #endif
     if (const auto loaded = model.session.LoadState(state); !loaded.ok) {
         return Out::Failure(loaded.error);

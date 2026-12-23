@@ -45,6 +45,10 @@ CommandResult StoreBrowserNotes(ICommandSession& session, const BrowserNotes& no
 [[nodiscard]] std::string BodyName(const BrowserNotes& notes, const std::string& bodyId);
 
 /// Whether a feature that is not suppressed uses the sketch.
+/// A flat sketch or a 3D sketch
+[[nodiscard]] bool IsAnySketch(FeatureType type);
+/// The icon of a 3D sketch, which depends on where its curves come from.
+[[nodiscard]] const char* IconOfSpaceSketch(const FeatureNode& sketch);
 [[nodiscard]] bool IsSketchUsed(const std::vector<FeatureNode>& features, std::string_view sketch);
 /// A sketch hides once a feature uses it, unless it is shared or someone chose otherwise.
 [[nodiscard]] bool IsSketchShown(const BrowserNotes& notes, const std::vector<FeatureNode>& features, std::string_view sketch);

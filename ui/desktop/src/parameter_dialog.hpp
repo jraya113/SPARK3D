@@ -237,7 +237,7 @@ private:
     QScrollArea* scroll_ = nullptr; // Holds the sections
     QPoint dragFrom_;
     int width_ = 0;
-    bool fitsWidth_ = false;
+    bool fitsWidth_ = true; // Wide fonts make a check box wider than a panel usually is
     bool moved_ = false; // By the user, so it stays there
 };
 

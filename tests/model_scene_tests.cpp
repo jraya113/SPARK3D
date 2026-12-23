@@ -15,6 +15,7 @@
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkMapper.h>
 #include <vtkNew.h>
+#include <vtkPointData.h>
 #include <vtkPolyData.h>
 #include <vtkProp.h>
 #include <vtkPropCollection.h>
@@ -272,6 +273,35 @@ TEST_F(ModelSceneTest, OneBodyHasALookOfItsOwn) {
     scene_.SetDisplayMode(spark3d::viewport::DisplayMode::ShadedWithEdges);
     scene_.SetBodyLooks({});
     EXPECT_EQ(second->GetProperty()->GetInterpolation(), VTK_PBR);
+}
+
+TEST_F(ModelSceneTest, FacesHaveColorsOfTheirOwn) {
+    scene_.Sync(CaptureBodies(session_));
+    const int top = *session_.ResolveFaceIndex("body_1", TopFaceId("body_1"));
+    viewport::BodyLook look{"body_1", {}};
+    look.faces[top] = {1.0, 0.0, 0.0};
+    scene_.SetBodyLooks({look});
+    vtkMapper* mapper = scene_.BodyActor("body_1")->GetMapper();
+    EXPECT_TRUE(mapper->GetScalarVisibility());
+    auto* mesh = vtkPolyData::SafeDownCast(mapper->GetInput());
+    auto* colors = mesh->GetPointData()->GetArray("FaceColors");
+    ASSERT_NE(colors, nullptr);
+    int red = 0;
+    for (vtkIdType i = 0; i < mesh->GetNumberOfPoints(); ++i) {
+        const bool isRed = colors->GetComponent(i, 0) == 255.0 && colors->GetComponent(i, 1) == 0.0;
+        red += isRed ? 1 : 0;
+        EXPECT_TRUE(!isRed || std::abs(mesh->GetPoint(i)[2] - 40.0) < 1.0e-6) << "only on the top";
+    }
+    EXPECT_GE(red, 4);
+
+    // Results of a study take their place for a while.
+    ASSERT_NE(scene_.ShowOverlay("body_1", std::vector<double>(static_cast<std::size_t>(mesh->GetNumberOfPoints()), 3.0)), nullptr);
+    EXPECT_NE(mapper->GetScalarMode(), VTK_SCALAR_MODE_USE_POINT_FIELD_DATA);
+    scene_.ClearOverlay();
+    EXPECT_TRUE(mapper->GetScalarVisibility());
+    EXPECT_EQ(mapper->GetScalarMode(), VTK_SCALAR_MODE_USE_POINT_FIELD_DATA);
+    scene_.SetBodyLooks({});
+    EXPECT_FALSE(mapper->GetScalarVisibility());
 }
 
 TEST_F(ModelSceneTest, PicksTheFaceTheDocumentKnows) {

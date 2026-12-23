@@ -11,6 +11,10 @@
         <file>svg/lip-raised.svg</file>
         <file>svg/lip.svg</file>
         <file>svg/plastic-rule.svg</file>
+        <file>svg/sketch-3d.svg</file>
+        <file>svg/helix-curve.svg</file>
+        <file>svg/project-surface.svg</file>
+        <file>svg/intersection-curve.svg</file>
         <file>svg/rest.svg</file>
         <file>svg/snap-fit.svg</file>
         <file>svg/snap-hook.svg</file>
@@ -597,6 +601,9 @@
         <file>svg/work-axis.svg</file>
         <file>svg/work-plane.svg</file>
         <file>svg/work-point.svg</file>
+        <file>svg/blend-surface.svg</file>
+        <file>svg/match-surface.svg</file>
+        <file>svg/edge-smoothness.svg</file>
         <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>
         <file>svg/zoom.svg</file>
@@ -605,6 +612,24 @@
         <file>svg/crop-view.svg</file>
         <file>svg/hole-note.svg</file>
         <file>svg/chamfer-note.svg</file>
+        <file>svg/bend-length-angle.svg</file>
+        <file>svg/bend-radius-length.svg</file>
+        <file>svg/bend-radius-angle.svg</file>
+        <file>svg/bends-inward.svg</file>
+        <file>svg/bends-outward.svg</file>
+        <file>svg/bends-all.svg</file>
+        <file>svg/slot-t.svg</file>
+        <file>svg/slot-stepped.svg</file>
+        <file>svg/slot-plain.svg</file>
+        <file>svg/finish.svg</file>
+        <file>svg/mark.svg</file>
+        <file>svg/unwrap.svg</file>
+        <file>svg/bend-part.svg</file>
+        <file>svg/copy-object.svg</file>
+        <file>svg/sculpt.svg</file>
+        <file>svg/rule-fillet.svg</file>
+        <file>svg/grill.svg</file>
+        <file>svg/cut-slot.svg</file>
     </qresource>
     <qresource prefix="/spark3d/ui/icons">
         <file>logo.svg</file>

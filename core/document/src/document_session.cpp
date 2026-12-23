@@ -10,6 +10,7 @@
 #include "spark3d/document/curve_equation.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
@@ -374,6 +375,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
     std::string editedFeatureId;              // Empty unless a feature is being edited
     std::optional<DocumentSnapshot> unedited; // The whole document while a feature is being edited
     SketchSolveFunction solveSketch;
+    SpaceSolveFunction solveSpace;
     int ocafRevision = 0;
 
     /// OCCT form of each body's current shape, reused while the shape is unchanged so that
@@ -745,6 +747,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
 
         if (IsShapeOperation(f.type)) {
             FeatureContext context;
+            context.solveSpace = solveSpace;
             context.targetIsComponent = placed.component != nullptr;
             context.findBody = [&](std::string_view id) {
                 const BodyRecord* b = findTargetBody(id);
@@ -771,6 +774,10 @@ struct DocumentSession::Impl : DocumentSnapshot {
             }
             if (!outcome.value.frames.empty()) {
                 f.frames = outcome.value.frames;
+            }
+            if (f.type == FeatureType::Sketch3D) {
+                f.curves = outcome.value.curves;
+                f.space = outcome.value.space ? outcome.value.space : f.space;
             }
             std::vector<std::string> affected = outcome.value.removedBodyIds;
             std::erase_if(targetBodies, [&](const BodyRecord& b) {
@@ -1454,6 +1461,38 @@ struct DocumentSession::Impl : DocumentSnapshot {
         }
     }
 
+    /// The same as ApplyFormulas, for the dimensions of a 3D sketch.
+    [[nodiscard]] std::string ApplySizes(FeatureNode& f, bool* changed) const {
+        SpaceSketch sketch = *f.space;
+        bool moved = false;
+        for (auto& c : sketch.constraints) {
+            if (c.formula.empty()) {
+                continue;
+            }
+            const auto value = globalParams.Evaluate(c.formula);
+            if (!value) {
+                return value.error;
+            }
+            moved = moved || c.value != value.value;
+            c.value = value.value;
+        }
+        if (!moved) {
+            return {};
+        }
+        std::string error = CheckSpaceSketch(sketch);
+        if (error.empty()) {
+            error = solveSpace ? solveSpace(sketch) : "This build cannot change the dimensions of a sketch";
+        }
+        if (!error.empty()) {
+            return "The dimensions of " + NameOf(f) + " do not fit together: " + error;
+        }
+        f.space = std::make_shared<const SpaceSketch>(std::move(sketch));
+        if (changed) {
+            *changed = true;
+        }
+        return {};
+    }
+
     /// Computes the parameters that have a formula. Returns what is wrong, or nothing.
     [[nodiscard]] std::string ApplyFormulas(FeatureNode& f, bool* changed = nullptr) const {
         for (const auto& [name, formula] : f.formulas) {
@@ -1466,6 +1505,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 *changed = true;
             }
             it->second = value.value;
+        }
+        if (f.space) {
+            if (auto error = ApplySizes(f, changed); !error.empty()) {
+                return error;
+            }
         }
         if (!f.sketch) {
             return {};
@@ -1641,6 +1685,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         return std::any_of(f.targetFaceIds.begin(), f.targetFaceIds.end(), isOnHisBody) ||
                isHis(f.referenceFeatureId) || isHis(f.toolFaceId) || isHis(f.targetFaceId) ||
                anyIsHis(f.referenceFeatureIds) || anyIsHis(f.targetEdgeIds) || anyIsHis(f.targetFaceIds) ||
+               anyIsHis(f.toolEdgeIds) ||
                isHisBody(f.targetBodyId) || isHisBody(f.toolBodyId) ||
                std::any_of(f.toolBodyIds.begin(), f.toolBodyIds.end(), isHisBody);
     }
@@ -1848,6 +1893,15 @@ struct DocumentSession::Impl : DocumentSnapshot {
         for (auto& f : features) {
             for (auto& entry : f.formulas) {
                 visit(f, entry.second);
+            }
+            if (f.space) {
+                SpaceSketch sketch = *f.space;
+                for (auto& c : sketch.constraints) {
+                    if (!c.formula.empty()) {
+                        visit(f, c.formula);
+                    }
+                }
+                f.space = std::make_shared<const SpaceSketch>(std::move(sketch));
             }
             if (!f.sketch || std::none_of(f.sketch->constraints.begin(), f.sketch->constraints.end(),
                                           [](const auto& c) { return !c.formula.empty(); })) {
@@ -2176,8 +2230,13 @@ CommandResult DocumentSession::KeepDriven(const ConstraintDrive& drive) {
 
 CommandResult DocumentSession::SetAssemblyValues(const AssemblyValues& values, std::string_view record, std::string text) {
     return ExecuteTransaction("SetAssemblyValues", [&]() -> CommandResult {
-        for (const auto& [id, own] : values.values) {
+        // The values can come from a file, so they reach nothing but constraints and placed parts.
+        const auto find = [&](const std::string& id, FeatureType type) {
             FeatureNode* f = impl_->FindFeature(id);
+            return f && f->type == type ? f : nullptr;
+        };
+        for (const auto& [id, own] : values.values) {
+            FeatureNode* f = find(id, FeatureType::Constraint);
             if (!f) {
                 continue; // It was deleted.
             }
@@ -2193,12 +2252,12 @@ CommandResult DocumentSession::SetAssemblyValues(const AssemblyValues& values, s
             }
         }
         for (const auto& [id, isSuppressed] : values.suppressed) {
-            if (FeatureNode* f = impl_->FindFeature(id); f && f->suppressedWith.empty()) {
+            if (FeatureNode* f = find(id, FeatureType::Constraint); f && f->suppressedWith.empty()) {
                 f->suppressed = isSuppressed;
             }
         }
         for (const auto& [id, place] : values.places) {
-            if (FeatureNode* f = impl_->FindFeature(id)) {
+            if (FeatureNode* f = find(id, FeatureType::Component)) {
                 f->plane = place;
             }
         }
@@ -2337,12 +2396,22 @@ CommandResult DocumentSession::ReplaceFeature(
             rename(f.toolFaceId);
             std::for_each(f.targetFaceIds.begin(), f.targetFaceIds.end(), rename);
             std::for_each(f.targetEdgeIds.begin(), f.targetEdgeIds.end(), rename);
+            std::for_each(f.toolEdgeIds.begin(), f.toolEdgeIds.end(), rename);
             if (f.sketch) {
                 SketchData sketch = *f.sketch;
                 for (auto& curve : sketch.curves) {
                     rename(curve.sourceEdgeId);
                 }
                 f.sketch = std::make_shared<const SketchData>(std::move(sketch));
+            }
+            if (f.space) {
+                SpaceSketch sketch = *f.space;
+                for (auto& point : sketch.points) {
+                    if (point.anchor) {
+                        rename(point.anchor->edgeId);
+                    }
+                }
+                f.space = std::make_shared<const SpaceSketch>(std::move(sketch));
             }
         }
         for (auto& group : impl_->boundaryGroups) {
@@ -2524,6 +2593,9 @@ kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode
         preview.type = probe.type;
         if (IsWorkFeature(probe.type)) {
             preview.place = probe.plane;
+        }
+        if (probe.type == FeatureType::Sketch3D) {
+            preview.lines = kernel::SampleEdges(probe.curves);
         }
         for (const auto& body : bodies) {
             const BodyRecord* before = impl_->FindBody(body.id);
@@ -2880,8 +2952,9 @@ kernel::Result<std::vector<kernel::Vec2>> DocumentSession::EvaluateCurve(const C
     return PlacesOf(equation, impl_->globalParams);
 }
 
-void DocumentSession::SetSketchSolver(SketchSolveFunction solver) {
+void DocumentSession::SetSketchSolver(SketchSolveFunction solver, SpaceSolveFunction spaceSolver) {
     impl_->solveSketch = std::move(solver);
+    impl_->solveSpace = std::move(spaceSolver);
 }
 
 CommandResult DocumentSession::BindFeatureParameter(
@@ -2983,6 +3056,7 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
     }
     auto loaded = std::make_unique<Impl>();
     loaded->solveSketch = impl_->solveSketch;
+    loaded->solveSpace = impl_->solveSpace;
     CommandResult result;
     try {
         // Expressions may refer to each other, so add them until no more can be added.
@@ -3066,6 +3140,7 @@ std::unique_ptr<ICommandSession> DocumentSession::Copy() const {
     auto copy = std::make_unique<DocumentSession>();
     copy->impl_->Restore(impl_->unedited ? *impl_->unedited : impl_->Capture());
     copy->impl_->solveSketch = impl_->solveSketch;
+    copy->impl_->solveSpace = impl_->solveSpace;
     return copy;
 }
 
@@ -3086,8 +3161,10 @@ CommandResult DocumentSession::Adopt(std::string_view commandName, const IComman
 
 void DocumentSession::Reset() {
     auto solver = std::move(impl_->solveSketch);
+    auto spaceSolver = std::move(impl_->solveSpace);
     impl_ = std::make_unique<Impl>();
     impl_->solveSketch = std::move(solver);
+    impl_->solveSpace = std::move(spaceSolver);
     impl_->contentId = NextContentId();
 }
 
@@ -3106,6 +3183,7 @@ std::unique_ptr<SetAsideDocument> DocumentSession::Exchange(std::unique_ptr<SetA
         impl_->contentId = NextContentId();
     }
     impl_->solveSketch = aside->impl->solveSketch;
+    impl_->solveSpace = aside->impl->solveSpace;
     return aside;
 }
 

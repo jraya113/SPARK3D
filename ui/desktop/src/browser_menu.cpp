@@ -272,12 +272,15 @@ void DesktopWorkspace::AddSketchActions(QMenu& menu, const FeatureNode& sketch) 
     const std::string id = sketch.id;
     AddSwitch(menu, tr("Share Sketch"), notes.sharedSketches.contains(id), this,
               [this, id, on = !notes.sharedSketches.contains(id)]() { ShareSketch(id, on); });
-    if (!document::IsDerived(sketch)) {
+    if (sketch.type == FeatureType::Sketch && !document::IsDerived(sketch)) {
         menu.addAction(tr("Redefine"), this, [this, id]() { ParameterDialog::RunCommand(this, [this, id]() { RedefineSketch(id); }); });
     }
     menu.addSeparator();
     const bool shown = document::IsSketchShown(notes, session_.ListFeatures(), id);
     AddSwitch(menu, tr("Visibility"), shown, this, [this, id, shown]() { ShowSketch(id, !shown); });
+    if (sketch.type != FeatureType::Sketch) {
+        return;
+    }
     const bool sizes = notes.sketchDimensions.contains(id);
     AddSwitch(menu, tr("Dimension Visibility"), sizes, this, [this, id, sizes]() {
         ChangeBrowserNotes([&](auto& changed) {
@@ -421,7 +424,7 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         const bool hasBody = !placed.empty() && session_.GetBodyShape(placed);
         if (f->type == FeatureType::Component) {
             AddPartActions(menu, *f);
-        } else if (isSketch) {
+        } else if (isSketch || f->type == FeatureType::Sketch3D) {
             AddSketchActions(menu, *f);
         } else if (document::IsDerived(*f)) {
             menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));

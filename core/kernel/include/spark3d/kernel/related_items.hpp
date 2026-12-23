@@ -18,6 +18,14 @@ namespace spark3d::kernel {
 /// The round edges with the same radius, or the other edges with the same length.
 [[nodiscard]] std::vector<int> SameSizeEdges(const Shape& body, int edge);
 
+/// How the two faces at each edge of a body meet, by the index of the edge.
+enum class EdgeBend {
+    None, // They go on without a corner, or the edge has only one face
+    Inward,
+    Outward,
+};
+[[nodiscard]] std::vector<EdgeBend> EdgeBends(const Shape& body);
+
 /// The faces that go on from this one without a corner.
 [[nodiscard]] std::vector<int> TangentFaces(const Shape& body, int face);
 [[nodiscard]] std::vector<int> NeighborFaces(const Shape& body, int face);

@@ -6,6 +6,7 @@
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <array>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -85,6 +86,7 @@ struct BodyLook {
     std::string bodyId;
     std::string preset;                          // See ModelScene::ApplyAppearance. Not used with a color
     std::optional<std::array<double, 3>> color{}; // Red, green and blue from 0 to 1, on the plain appearance
+    std::map<int, std::array<double, 3>> faces{}; // Faces with a color of their own, by index in the body
 
     bool operator==(const BodyLook&) const = default;
 };
@@ -122,6 +124,8 @@ public:
     bool SetSketches(const std::vector<SketchGeometry>& sketches);
     /// Shades these areas, so that they can be picked with SelectionFilter::Areas. Empty takes them away.
     void SetAreas(const std::vector<AreaGeometry>& areas);
+    /// Empty takes them away.
+    void SetGuides(const Guides& guides);
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
     void SetOpenSketch(const std::string& id);
 

@@ -59,6 +59,14 @@ inline constexpr char kParallel[] = "parallel";   // 1 keeps the direction of a 
 inline constexpr char kRuled[] = "ruled";         // 1 joins loft sections by straight pieces
 inline constexpr char kSurface[] = "surface";     // 1 makes a surface from the lines of a sketch
 inline constexpr char kTangent[] = "tangent";     // 1 lets a patch go on smoothly from its neighbors
+/// Of a blend or a match: a kernel::Smoothness. The ones with a 2 are for the second side of a blend.
+inline constexpr char kSmoothness[] = "smoothness";
+inline constexpr char kSmoothness2[] = "smoothness2";
+inline constexpr char kTension[] = "tension";
+inline constexpr char kTension2[] = "tension2";
+inline constexpr char kOtherSide2[] = "otherSide2";
+inline constexpr char kReachPercent[] = "reachPercent"; // How much of a matched surface may change
+inline constexpr char kNearest[] = "nearest";           // 1 matches the nearest points and not the whole edge
 inline constexpr char kGrow[] = "grow";           // A RibDirection
 inline constexpr char kWallSide[] = "wallSide";   // A kernel::WallSide. An extrusion with a thickness is a thin wall
 inline constexpr char kStart[] = "start";         // An ExtrudeStart. With Offset, `kOffset` is the distance
@@ -102,11 +110,24 @@ inline constexpr char kTotal[] = "total"; // 1 makes a spacing the distance from
 inline constexpr char kTotal2[] = "total2"; // For the second direction
 inline constexpr char kBothSides[] = "bothSides"; // 1 puts the copies to both sides of the original
 inline constexpr char kBothSides2[] = "bothSides2";
-inline constexpr char kMethod[] = "method"; // A CoilMethod
+inline constexpr char kMethod[] = "method"; // A CoilMethod or a BendMethod
 inline constexpr char kStartFade[] = "startFade"; // Degrees over which the rise of a coil fades out
 inline constexpr char kStartFlat[] = "startFlat"; // Degrees that it then goes on without any
 inline constexpr char kEndFade[] = "endFade";
 inline constexpr char kEndFlat[] = "endFlat";
+inline constexpr char kRule[] = "rule"; // A FilletRule
+inline constexpr char kWhich[] = "which"; // A FilletedBends
+inline constexpr char kAlong[] = "along"; // Only straight edges along X, Y or Z, counted from 1. 0 takes all
+inline constexpr char kCentered[] = "centered"; // 1 puts the line in the middle of the bend
+inline constexpr char kArcLength[] = "arcLength";
+inline constexpr char kColor[] = "color"; // 0xRRGGBB
+inline constexpr char kRibSketches[] = "ribSketches"; // How many of the sketches of a Grill are for ribs
+inline constexpr char kSparSketches[] = "sparSketches";
+inline constexpr char kIslandSketches[] = "islandSketches";
+inline constexpr char kHeight2[] = "height2"; // Of the spars
+inline constexpr char kOffset2[] = "offset2";
+inline constexpr char kFrameWidth[] = "frameWidth"; // Around the opening of a grill
+inline constexpr char kFrameHeight[] = "frameHeight";
 inline constexpr char kEngrave[] = "engrave"; // 1 sinks a profile into the face, 0 raises it
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
 inline constexpr char kPosition[] = "position"; // A sheetmetal::BendPosition, or a PlaceOnEdge of a WorkPoint
@@ -294,6 +315,11 @@ inline constexpr char kHoldDeg[] = "holdDeg"; // 90 never opens by itself
 inline constexpr char kOutside[] = "outside"; // 1 puts a Lip without edges along the outside of its rim
 inline constexpr char kHollow[] = "hollow";
 inline constexpr char kClearAbove[] = "clearAbove"; // 1 takes away what the body has over a Rest
+
+// Curves in space.
+inline constexpr char kHelixBy[] = "helixBy";       // A HelixBy
+inline constexpr char kProjection[] = "projection"; // A kernel::CurveProjection
+inline constexpr char kCrossing[] = "crossing";     // A CrossingOf
 
 // Mold bases. A width of 0 takes the smallest common size that fits.
 inline constexpr char kClampPlate[] = "clampPlate";

@@ -936,6 +936,7 @@ private:
     void OnCheckThickness();
     void OnShowStripes();
     void OnShowCurvature();
+    void OnCheckSmoothness();
     /// The body that a check colors, with the selected one filled in.
     PickField* AddCheckedBody(ParameterDialog& panel);
     void RunCheck(ParameterDialog& panel, const std::function<void()>& show);
@@ -1215,6 +1216,7 @@ private:
 
     /// True when a finished sketch can be used.
     [[nodiscard]] bool HasSketch() const;
+    [[nodiscard]] bool HasSpaceSketch() const;
     void OnExtrude();
 
 protected:

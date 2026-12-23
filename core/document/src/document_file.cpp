@@ -7,6 +7,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/library.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/package/package.hpp"
 #include "stored_bodies.hpp"
 
@@ -148,6 +149,18 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Rest, "Rest"},
     NamedValue{FeatureType::SheetMetalSide, "SheetMetalSide"},
     NamedValue{FeatureType::SheetMetalMark, "SheetMetalMark"},
+    NamedValue{FeatureType::Slot, "Slot"},
+    NamedValue{FeatureType::Grill, "Grill"},
+    NamedValue{FeatureType::RuleFillet, "RuleFillet"},
+    NamedValue{FeatureType::Sculpt, "Sculpt"},
+    NamedValue{FeatureType::CopyObject, "CopyObject"},
+    NamedValue{FeatureType::BendPart, "BendPart"},
+    NamedValue{FeatureType::Unwrap, "Unwrap"},
+    NamedValue{FeatureType::Mark, "Mark"},
+    NamedValue{FeatureType::Finish, "Finish"},
+    NamedValue{FeatureType::Sketch3D, "Sketch3D"},
+    NamedValue{FeatureType::BlendSurface, "BlendSurface"},
+    NamedValue{FeatureType::MatchSurface, "MatchSurface"},
     NamedValue{FeatureType::PatternFollow, "PatternFollow"},
 };
 
@@ -228,6 +241,87 @@ json ToJson(const kernel::Vec3& v) {
 
 kernel::Vec3 Vec3From(const json& j) {
     return {j.at(0).get<double>(), j.at(1).get<double>(), j.at(2).get<double>()};
+}
+
+constexpr std::array kSpaceCurveKinds{
+    NamedValue{SpaceCurveKind::Line, "Line"},
+    NamedValue{SpaceCurveKind::Spline, "Spline"},
+};
+constexpr std::array kSpaceRules{
+    NamedValue{SpaceRule::AlongX, "AlongX"},
+    NamedValue{SpaceRule::AlongY, "AlongY"},
+    NamedValue{SpaceRule::AlongZ, "AlongZ"},
+    NamedValue{SpaceRule::Parallel, "Parallel"},
+    NamedValue{SpaceRule::Perpendicular, "Perpendicular"},
+    NamedValue{SpaceRule::EqualLength, "EqualLength"},
+    NamedValue{SpaceRule::Length, "Length"},
+    NamedValue{SpaceRule::Angle, "Angle"},
+    NamedValue{SpaceRule::Tangent, "Tangent"},
+};
+
+json ToJson(const SpaceSketch& sketch) {
+    json j{{"nextId", sketch.nextId}, {"points", json::array()}, {"curves", json::array()}, {"constraints", json::array()}};
+    for (const auto& p : sketch.points) {
+        json point{{"id", p.id}, {"at", ToJson(p.at)}};
+        if (p.fixed) {
+            point["fixed"] = true;
+        }
+        if (p.bend > 0.0) {
+            point["bend"] = Finite(p.bend);
+        }
+        if (p.anchor) {
+            point["anchor"] = {{"body", p.anchor->bodyId}, {"edge", p.anchor->edgeId}, {"at", Finite(p.anchor->at)}};
+        }
+        j["points"].push_back(std::move(point));
+    }
+    for (const auto& c : sketch.curves) {
+        j["curves"].push_back({{"id", c.id}, {"kind", NameOf(kSpaceCurveKinds, c.kind)}, {"points", c.points}});
+        if (c.construction) {
+            j["curves"].back()["construction"] = true;
+        }
+    }
+    for (const auto& c : sketch.constraints) {
+        json rule{{"id", c.id}, {"rule", NameOf(kSpaceRules, c.rule)}, {"a", c.a}};
+        if (NeedsTwoCurves(c.rule)) {
+            rule["b"] = c.b;
+        }
+        if (HasSize(c.rule)) {
+            rule["value"] = Finite(c.value);
+        }
+        if (!c.formula.empty()) {
+            rule["formula"] = c.formula;
+        }
+        j["constraints"].push_back(std::move(rule));
+    }
+    return j;
+}
+
+SpaceSketch SpaceSketchFrom(const json& j) {
+    SpaceSketch sketch;
+    int highest = 0;
+    for (const auto& p : j.at("points")) {
+        SpacePoint point{p.at("id").get<int>(), Vec3From(p.at("at")), p.value("fixed", false)};
+        point.bend = p.value("bend", 0.0);
+        if (const auto anchor = p.find("anchor"); anchor != p.end()) {
+            point.anchor = EdgeAnchor{anchor->at("body").get<std::string>(), anchor->at("edge").get<std::string>(),
+                                      anchor->at("at").get<double>()};
+        }
+        highest = std::max(highest, point.id);
+        sketch.points.push_back(std::move(point));
+    }
+    for (const auto& c : j.at("curves")) {
+        sketch.curves.push_back({c.at("id").get<int>(), ValueOf(kSpaceCurveKinds, c.at("kind").get<std::string>()),
+                                 c.at("points").get<std::vector<int>>(), c.value("construction", false)});
+        highest = std::max(highest, sketch.curves.back().id);
+    }
+    for (const auto& c : j.value("constraints", json::array())) {
+        sketch.constraints.push_back({c.at("id").get<int>(), ValueOf(kSpaceRules, c.at("rule").get<std::string>()),
+                                      c.at("a").get<int>(), c.value("b", 0), c.value("value", 0.0),
+                                      c.value("formula", std::string())});
+        highest = std::max(highest, sketch.constraints.back().id);
+    }
+    sketch.nextId = std::max(highest + 1, j.value("nextId", 1));
+    return sketch;
 }
 
 json ToJson(const SketchData& sketch) {
@@ -469,6 +563,9 @@ json ToJson(const FeatureNode& f) {
     j["toolBody"] = f.toolBodyId;
     j["toolBodies"] = f.toolBodyIds;
     j["toolFace"] = f.toolFaceId;
+    if (!f.toolEdgeIds.empty()) {
+        j["toolEdges"] = f.toolEdgeIds;
+    }
     j["reference"] = f.referenceFeatureId;
     if (!f.referenceFeatureIds.empty()) {
         j["references"] = f.referenceFeatureIds;
@@ -524,11 +621,25 @@ json ToJson(const FeatureNode& f) {
     for (const auto& frame : f.frames) {
         j["frames"].push_back({ToJson(frame.origin), ToJson(frame.normal), ToJson(frame.xDir)});
     }
+    if (!f.text.empty()) {
+        j["text"] = f.text;
+    }
     if (f.cage) {
         j["cage"] = ToJson(*f.cage);
     }
     if (f.sketch) {
         j["sketch"] = ToJson(*f.sketch);
+    }
+    if (f.space) {
+        j["space"] = ToJson(*f.space);
+    }
+    if (!f.curves.IsNull()) {
+        // A file opens without a rebuild, and then the 3D view needs them.
+        auto curves = kernel::KernelAdapter::SerializeBrep(f.curves);
+        if (!curves) {
+            throw std::runtime_error(curves.error);
+        }
+        j["curves"] = std::move(curves.value);
     }
     if (f.harness) {
         j["harness"] = ToJson(*f.harness);
@@ -549,6 +660,7 @@ FeatureNode FeatureFrom(const json& j) {
     f.toolBodyId = j.at("toolBody").get<std::string>();
     f.toolBodyIds = j.at("toolBodies").get<std::vector<std::string>>();
     f.toolFaceId = j.at("toolFace").get<std::string>();
+    f.toolEdgeIds = j.value("toolEdges", std::vector<std::string>());
     f.referenceFeatureId = j.at("reference").get<std::string>();
     f.referenceFeatureIds = j.value("references", std::vector<std::string>());
     for (const auto& area : j.value("areas", json::array())) {
@@ -576,6 +688,7 @@ FeatureNode FeatureFrom(const json& j) {
     f.componentFile = j.value("component", std::string());
     f.componentConfiguration = j.value("configuration", std::string());
     f.sourceId = j.value("source", std::string());
+    f.text = j.value("text", std::string());
     f.derivedParameters = j.value("derivedParameters", std::map<std::string, std::string>());
     if (const auto frames = j.find("frames"); frames != j.end()) {
         for (const auto& frame : *frames) {
@@ -590,6 +703,16 @@ FeatureNode FeatureFrom(const json& j) {
     }
     if (const auto sketch = j.find("sketch"); sketch != j.end()) {
         f.sketch = std::make_shared<const SketchData>(SketchFrom(*sketch));
+    }
+    if (const auto space = j.find("space"); space != j.end()) {
+        f.space = std::make_shared<const SpaceSketch>(SpaceSketchFrom(*space));
+    }
+    if (const auto curves = j.find("curves"); curves != j.end()) {
+        auto shape = kernel::KernelAdapter::DeserializeBrep(curves->get<std::string>());
+        if (!shape) {
+            throw std::runtime_error(shape.error);
+        }
+        f.curves = std::move(shape.value);
     }
     return f;
 }
@@ -785,6 +908,21 @@ kernel::Result<SketchData> ParseSketch(std::string_view text) {
         return Out::Success(SketchFrom(json::parse(text)));
     } catch (const std::exception& ex) {
         return Out::Failure(std::string("The sketch is damaged: ") + ex.what());
+    }
+}
+
+std::string SerializeSpaceSketch(const SpaceSketch& sketch) {
+    return ToJson(sketch).dump();
+}
+
+kernel::Result<SpaceSketch> ParseSpaceSketch(std::string_view text) {
+    using Out = kernel::Result<SpaceSketch>;
+    try {
+        auto sketch = SpaceSketchFrom(json::parse(text));
+        auto damage = CheckSpaceSketch(sketch);
+        return damage.empty() ? Out::Success(std::move(sketch)) : Out::Failure(std::move(damage));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("The 3D sketch is damaged: ") + ex.what());
     }
 }
 

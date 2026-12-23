@@ -253,6 +253,8 @@ TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
         ASSERT_EQ(table->topLevelItemCount(), 2);
         EXPECT_EQ(table->topLevelItem(0)->text(1), QStringLiteral("2"));
         EXPECT_EQ(table->topLevelItem(1)->text(3), QStringLiteral("block (opposite hand)"));
+        table->topLevelItem(0)->setText(9, QStringLiteral("=1+1")); // A spreadsheet must not run it.
+        QCoreApplication::processEvents();
         PickFile(csv);
         dialog.findChild<QPushButton*>(QStringLiteral("bomExport"))->click();
         dialog.reject();
@@ -261,6 +263,7 @@ TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
     ASSERT_TRUE(file.open(QIODevice::ReadOnly));
     const QByteArray text = file.readAll();
     EXPECT_TRUE(text.contains("\"1\",\"2\",\"block\",\"block\"")) << text.toStdString();
+    EXPECT_TRUE(text.contains(",\"'=1+1\"")) << text.toStdString();
 }
 
 TEST_F(DesktopComponentTest, TheBillOfMaterialsCanBeChanged) {

@@ -15,6 +15,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -76,7 +77,8 @@ private:
     /// A face that is stored as toolBodyId and toolFaceId.
     PickField* ToolFace(const char* name, const QString& label, const QString& request);
 
-    QComboBox* SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current);
+    /// With `inSpace`, 3D sketches are offered too.
+    QComboBox* SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current, bool inSpace = false);
     /// The sketch that is stored as referenceFeatureId.
     QComboBox* Profile(Shape shape = Shape::Closed);
     void AxisLine(QComboBox* sketch);
@@ -164,10 +166,28 @@ private:
     void SnapFit();
     void Lip();
     void Rest();
+    void SpaceSketchInputs();
+    void HelixInputs();
+    void ProjectedInputs();
+    void CrossingInputs();
+    /// A whole body or some of its faces, stored as targetBodyId and targetFaceIds. Returns the inputs, with
+    /// the choice between the two first.
+    std::vector<QWidget*> BodyOrFaces(const QString& label);
     /// Lets a new feature follow a value of the plastic rule, when the document has one.
     void UseRule(ValueBox* box, const char* parameter, double factor = 1.0);
     /// A second body, stored as toolBodyId, which may stay empty.
     PickField* MatingBody(const PickField* body, const QString& label, const QString& request);
+    void Slot();
+    void Grill();
+    void RuleFillet();
+    void Sculpt();
+    /// Whether the feature works on a whole body or on faces of it. The entries of `items` in this order.
+    QComboBox* BodyOrFaces(const QString& label, const QStringList& items);
+    void CopyObject();
+    void BendPart();
+    void Unwrap();
+    void Mark();
+    void Finish();
     void Shell();
     void Thread();
     void Combine();
@@ -206,6 +226,11 @@ private:
     void Ruled();
     void Trim();
     void ReplaceFaces();
+    void Blend();
+    void Match();
+    /// One edge for each field, when two were selected before the command.
+    void FillTwoEdges(PickField* first, PickField* second);
+    QComboBox* SmoothnessInput(const char* param, const char* name, const QString& label);
     [[nodiscard]] std::vector<std::string> SurfaceBodies() const;
     /// A body that is stored as toolBodyId.
     PickField* ToolBody(const char* name, const QString& label, const QString& request);
@@ -349,6 +374,8 @@ private:
     bool copying_ = false;   // From one box to the other
     std::map<std::string, std::vector<document::SketchArea>> areas_; // By sketch
     bool updating_ = false;
+    class SpaceDrawing;
+    std::shared_ptr<SpaceDrawing> drawing_; // While the user draws a 3D sketch
 };
 
 } // namespace spark3d::ui::desktop

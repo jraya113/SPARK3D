@@ -2,6 +2,7 @@
 
 #include "spark3d/assembly/constraint_types.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/document/space_sketch.hpp"
 #include "spark3d/freeform/cage.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
@@ -144,6 +145,20 @@ enum class FeatureType {
     // These two change only the flat pattern of the target body.
     SheetMetalSide, // Shows the side of `targetFaceId`
     SheetMetalMark, // The lines of a sketch on `targetFaceId`, for whoever forms the sheet
+    Slot,       // Along the lines of a sketch, or in the middle of a flat face
+    /// An opening through a wall, `areas` of the sketch in referenceFeatureId, with ribs, spars and islands
+    /// from the sketches in referenceFeatureIds, in this order. Three parameters count them.
+    Grill,
+    RuleFillet, // Rounds every edge that fits a FilletRule, also those that come later
+    Sculpt,     // Fills or cuts the space that the surfaces in toolBodyIds and work planes enclose
+    CopyObject, // A body, or some faces of it, as a body of its own
+    BendPart,   // Bends a body around a line of a sketch
+    Unwrap,     // Some faces, laid flat
+    Mark,       // Draws the lines of a sketch on faces, for a laser or a pen
+    Finish,     // Says how faces are treated, or all of a body. It changes no shape
+    Sketch3D, // Curves in space. The parameter "kind" is a SpaceSource
+    BlendSurface,   // From targetEdgeIds to toolEdgeIds on toolBodyId, which can be the same body
+    MatchSurface,   // Bends the face at the first of targetEdgeIds to the first of toolEdgeIds on toolBodyId
     /// Copies of a placed part, targetBodyId, at the places of a pattern inside of another one. sourceId
     /// is the ID that the pattern has in the file of toolBodyId.
     PatternFollow,
@@ -173,6 +188,9 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 /// Offset starts at a distance from the sketch, Face at the flat face in targetFaceIds, on any body.
+enum class SpaceSource { Drawn, Helix, Projected, Crossing }; // Where the curves of a Sketch3D come from
+enum class HelixBy { PitchAndTurns, PitchAndHeight, TurnsAndHeight };
+enum class CrossingOf { BodyAndPlane, TwoBodies, TwoSketches }; // Two sketches cross as if both were extruded
 enum class ExtrudeStart { Sketch, Offset, Face };
 /// What a Draft turns the faces around: the lowest plane of the body along `axis`, or a chosen plane.
 /// With BothSides, they get smaller on both sides of it.
@@ -195,6 +213,11 @@ enum class CoilMethod { PitchTurns, TurnsHeight, PitchHeight, Spiral }; // What 
 /// depth of the hole counts.
 inline constexpr int kSpotfaceHole = 4;
 enum class RibDirection { WithinSketch, NormalToSketch };
+enum class SlotKind { Plain, Stepped, TSlot }; // Wide at the top, or at the bottom
+enum class FilletRule { WholeBody, Faces, Features }; // Whose edges a RuleFillet rounds
+enum class FilletedBends { All, Outward, Inward };
+enum class BendMethod { RadiusAngle, RadiusLength, LengthAngle }; // What gives the size of a BendPart
+enum class FinishKind { Paint, PowderCoating, Anodizing, Plating, Galvanizing, HeatTreatment, Polishing, Blasting, Other };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other
 /// value is the ID of a line in the sketch.
@@ -221,6 +244,7 @@ struct FeatureNode {
     std::vector<AreaRef> areas;
     std::vector<std::string> targetEdgeIds; // On targetBodyId, but on toolBodyId for a sweep path
     std::vector<std::string> targetFaceIds;
+    std::vector<std::string> toolEdgeIds; // On toolBodyId
     std::string targetFaceId;
     kernel::BooleanOp booleanOp = kernel::BooleanOp::Fuse;
     kernel::Vec3 origin{};
@@ -244,6 +268,10 @@ struct FeatureNode {
     std::shared_ptr<const freeform::Cage> cage;
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
+    /// The contents of a drawn Sketch3D.
+    std::shared_ptr<const SpaceSketch> space{};
+    /// The curves of a Sketch3D, whatever they come from. The document sets them.
+    kernel::Shape curves{};
     /// The wires, connectors and pins of a Harness. Without it, the parameters say which ends the wires connect.
     std::shared_ptr<const generators::HarnessPlan> harness;
     /// The file of a Component, absolute and with "/". A saved document holds it relative to its own
@@ -262,6 +290,8 @@ struct FeatureNode {
     /// The document fills this in when it is empty. For a pattern, where it brings the origin and the
     /// axes of the model, copy by copy.
     std::vector<kernel::Plane3> frames{};
+    /// What the user wrote about a Finish, such as "RAL 9005, matte".
+    std::string text{};
 };
 
 /// True for a feature that takes its contents from another file and follows it.
@@ -339,6 +369,7 @@ struct FeaturePreview {
     FeatureType type = FeatureType::Box;
     std::optional<kernel::Plane3> place{}; // Of a work feature. An axis runs along the normal
     std::vector<Change> changes{}; // Empty when that is not known
+    std::vector<std::vector<kernel::Vec3>> lines{}; // Of a Sketch3D
 };
 
 /// What a command does when a later feature can no longer be rebuilt.

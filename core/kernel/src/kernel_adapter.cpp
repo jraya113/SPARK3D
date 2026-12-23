@@ -237,10 +237,14 @@ Result<Shape> CheckResult(const char* op, const TopoDS_Shape& shape) {
     return Result<Shape>::Success(WrapShape(shape));
 }
 
+int SubShapeCount(const TopoDS_Shape& shape, TopAbs_ShapeEnum type) {
+    ShapeIndexedMap found;
+    TopExp::MapShapes(shape, type, found);
+    return found.Extent();
+}
+
 int CountSolids(const TopoDS_Shape& shape) {
-    ShapeIndexedMap solids;
-    TopExp::MapShapes(shape, TopAbs_SOLID, solids);
-    return solids.Extent();
+    return SubShapeCount(shape, TopAbs_SOLID);
 }
 
 /// Follows the faces and edges of one shape through the steps of an operation, using the
@@ -2155,7 +2159,8 @@ Result<Shape> KernelAdapter::SplitFaces(
     const Shape& body,
     const std::vector<int>& faceIndices,
     const Shape& tool,
-    TopologyHistory* history) {
+    TopologyHistory* history,
+    bool marks) {
     if (body.IsNull() || tool.IsNull() || faceIndices.empty()) {
         return Result<Shape>::Failure("Select the faces to split");
     }
@@ -2173,7 +2178,7 @@ Result<Shape> KernelAdapter::SplitFaces(
         }
         BRepAlgoAPI_Section section(chosen, WorkingCopy(UnwrapShape(tool)), false);
         section.Build();
-        const char* kMisses = "The cut does not divide the selected faces";
+        const char* kMisses = marks ? "The lines do not lie on the selected faces" : "The cut does not divide the selected faces";
         ShapeIndexedMap lines;
         if (section.IsDone()) {
             TopExp::MapShapes(section.Shape(), TopAbs_EDGE, lines);
@@ -2202,7 +2207,7 @@ Result<Shape> KernelAdapter::SplitFaces(
         tracker.Apply(arguments, splitter);
         ShapeIndexedMap now;
         TopExp::MapShapes(splitter.Shape(), TopAbs_FACE, now);
-        if (now.Extent() <= faces.Extent()) {
+        if (marks ? SubShapeCount(splitter.Shape(), TopAbs_EDGE) <= SubShapeCount(original, TopAbs_EDGE) : now.Extent() <= faces.Extent()) {
             return Result<Shape>::Failure(kMisses);
         }
         return tracker.Finish(CheckResult("SplitFaces", splitter.Shape()));

@@ -86,6 +86,13 @@ TEST_F(DesktopMoldTest, CurvatureGivesTheSmallestRadii) {
         EXPECT_TRUE(Facts(panel).contains("Saddle")) << Facts(panel).toStdString();
         panel.accept();
     });
+    ClickAndUse("smoothnessButton", [&](QDialog& panel) {
+        EXPECT_TRUE(Facts(panel).contains("left out: 2")) << Facts(panel).toStdString();
+        panel.findChild<QDoubleSpinBox*>("sharp")->setValue(120.0);
+        EXPECT_TRUE(Facts(panel).contains("(G0): 2")) << Facts(panel).toStdString();
+        EXPECT_TRUE(Facts(panel).contains("Largest angle: 90")) << Facts(panel).toStdString();
+        panel.accept();
+    });
     ClickAndAccept("zebraButton", {{"count", 30}, {"direction", 1}});
     EXPECT_EQ(session.ListFeatures().size(), 1U); // They change nothing.
 }

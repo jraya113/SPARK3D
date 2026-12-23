@@ -39,6 +39,8 @@ add_library(spark3d_document STATIC
     src/file_bytes.cpp
     src/file_bytes.hpp
     src/feature_params.cpp
+    src/finishes.cpp
+    src/part_commands.cpp
     src/cut_list.cpp
     src/datums.cpp
     src/frame_features.cpp
@@ -49,6 +51,8 @@ add_library(spark3d_document STATIC
     src/wire_list.cpp
     src/mold_features.cpp
     src/plastic_features.cpp
+    src/space_sketch.cpp
+    src/space_sketch_features.cpp
     src/plastic_rule.cpp
     src/rocket_features.cpp
     src/rocket_outside.cpp
