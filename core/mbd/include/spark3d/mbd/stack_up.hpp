@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
 #include <map>
@@ -112,6 +113,7 @@ private:
 };
 
 /// A table of the chain and the results, as text for a spreadsheet.
-[[nodiscard]] std::string ReportCsv(const StackUp& stack, const StackResult& result);
+[[nodiscard]] std::string ReportCsv(const StackUp& stack, const StackResult& result,
+                                    document::LengthUnit unit = document::LengthUnit::Millimeter);
 
 } // namespace spark3d::mbd

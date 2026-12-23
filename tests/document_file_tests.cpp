@@ -2,15 +2,19 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/package/package.hpp"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -188,6 +192,278 @@ TEST_F(DocumentFileTest, AFailedSaveKeepsTheOldFile) {
     EXPECT_FALSE(spark3d::document::SaveDocument(session.ExportState(), folder / "missing" / "a.spark3d").ok);
     // No temporary files are left behind.
     EXPECT_EQ(std::distance(std::filesystem::directory_iterator(folder), std::filesystem::directory_iterator()), 1);
+}
+
+
+std::string BytesOf(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+void WriteBytes(const std::filesystem::path& file, const std::string& bytes) {
+    std::ofstream(file, std::ios::binary) << bytes;
+}
+
+/// The file at `path` with `change` applied to the text of one entry.
+template <typename Change>
+void ChangeEntry(const std::filesystem::path& path, std::string_view name, const Change& change) {
+    namespace package = spark3d::package;
+    const std::string bytes = BytesOf(path);
+    const auto reader = package::Reader::Open(bytes);
+    ASSERT_TRUE(reader);
+    std::vector<package::Entry> entries;
+    for (const char* entry : {"document.json", "shapes/shapes.json", "shapes/1.brep", "shapes/2.brep"}) {
+        if (auto data = reader->Read(entry)) {
+            if (entry == name) {
+                change(*data);
+            }
+            entries.push_back({entry, *data});
+        }
+    }
+    WriteBytes(path, *package::Write(entries));
+}
+
+void Replace(std::string& text, const std::string& from, const std::string& to) {
+    const auto at = text.find(from);
+    ASSERT_NE(at, std::string::npos) << from;
+    text.replace(at, from.size(), to);
+}
+
+/// A plate with a hole and round edges, a second body, and names that were given up.
+void MakePlate(DocumentSession& session) {
+    FeatureNode plate;
+    plate.type = FeatureType::Box;
+    plate.parameters = {{param::kDx, 40.0}, {param::kDy, 30.0}, {param::kDz, 5.0}};
+    ASSERT_TRUE(session.AddFeature(plate).ok);
+    FeatureNode pin;
+    pin.type = FeatureType::Cylinder;
+    pin.origin = {20.0, 15.0, -5.0};
+    pin.outputBodyId = "pin";
+    pin.parameters = {{"radius", 4.0}, {"height", 20.0}};
+    ASSERT_TRUE(session.AddFeature(pin).ok);
+    FeatureNode cut;
+    cut.type = FeatureType::Boolean;
+    cut.targetBodyId = "body_1";
+    cut.toolBodyId = "pin";
+    cut.booleanOp = spark3d::kernel::BooleanOp::Cut;
+    ASSERT_TRUE(session.AddFeature(cut).ok);
+    ASSERT_TRUE(session.ChamferEdges("body_1", {"body_1/edge/5"}, 2.0).ok); // At an angle that rounds
+    ASSERT_TRUE(session.FilletEdges("body_1", {"body_1/edge/0", "body_1/edge/2"}, 1.0).ok);
+}
+
+void ExpectSameModel(const DocumentSession& a, const DocumentSession& b) {
+    const auto bodies = a.ListBodies();
+    const auto others = b.ListBodies();
+    ASSERT_EQ(bodies.size(), others.size());
+    for (std::size_t i = 0; i < bodies.size(); ++i) {
+        EXPECT_EQ(bodies[i].id, others[i].id);
+        EXPECT_EQ(bodies[i].name, others[i].name);
+        EXPECT_NEAR(bodies[i].volume, others[i].volume, 1.0e-9 * bodies[i].volume);
+        const auto same = [](const auto& left, const auto& right) {
+            ASSERT_EQ(left.size(), right.size());
+            for (std::size_t n = 0; n < left.size(); ++n) {
+                EXPECT_EQ(left[n].id, right[n].id);
+                EXPECT_EQ(left[n].parentId, right[n].parentId);
+                EXPECT_EQ(left[n].sourceFeatureId, right[n].sourceFeatureId);
+                EXPECT_EQ(left[n].role, right[n].role);
+                EXPECT_EQ(left[n].currentIndex, right[n].currentIndex);
+            }
+        };
+        same(a.ListFaces(bodies[i].id), b.ListFaces(bodies[i].id));
+        same(a.ListEdges(bodies[i].id), b.ListEdges(bodies[i].id));
+    }
+}
+
+TEST_F(DocumentFileTest, FinishedBodiesOpenWithoutBeingBuiltAgain) {
+    DocumentSession session;
+    MakePlate(session);
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), path).ok);
+
+    // With another shape in the file, only a body that was not built again has that volume.
+    ChangeEntry(path, "shapes/2.brep", [](std::string& text) {
+        text = KernelAdapter::SerializeBrep(KernelAdapter::MakeCylinder(4.0, 10.0, {{20.0, 15.0, -5.0}, {0.0, 0.0, 1.0}}).value).value;
+    });
+    auto state = spark3d::document::LoadDocument(path);
+    ASSERT_TRUE(state.ok) << state.error;
+    ASSERT_TRUE(state.value.finished);
+    DocumentSession kept;
+    ASSERT_TRUE(kept.LoadState(state.value).ok);
+    EXPECT_NEAR(kept.GetBodyVolume("pin").value, session.GetBodyVolume("pin").value / 2.0, 1.0e-6);
+
+    state.value.finished = nullptr;
+    DocumentSession built;
+    ASSERT_TRUE(built.LoadState(state.value).ok);
+    ExpectSameModel(built, session);
+}
+
+TEST_F(DocumentFileTest, FinishedBodiesAreLikeBuiltOnesAndCanBeEdited) {
+    DocumentSession session;
+    MakePlate(session);
+    DocumentSession reopened;
+    Reopen(session, reopened);
+    ExpectSameModel(reopened, session);
+    ASSERT_TRUE(reopened.FilletEdges("body_1", {"body_1/edge/6"}, 0.5).ok);
+    ASSERT_TRUE(session.FilletEdges("body_1", {"body_1/edge/6"}, 0.5).ok);
+    ExpectSameModel(reopened, session);
+    ASSERT_TRUE(reopened.SetParameter(session.ListFeatures().front().id, param::kDx, 50.0).ok); // Builds everything
+    ASSERT_TRUE(session.SetParameter(session.ListFeatures().front().id, param::kDx, 50.0).ok);
+    ExpectSameModel(reopened, session);
+}
+
+TEST_F(DocumentFileTest, HistoryWinsOverFinishedBodies) {
+    DocumentSession session;
+    MakePlate(session);
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), path).ok);
+    const std::string good = BytesOf(path);
+
+    // Another program changed the history.
+    ChangeEntry(path, "document.json", [](std::string& text) { Replace(text, "\"dx\": 40.0", "\"dx\": 80.0"); });
+    auto state = spark3d::document::LoadDocument(path);
+    ASSERT_TRUE(state.ok) << state.error;
+    EXPECT_FALSE(state.value.finished);
+    DocumentSession edited;
+    ASSERT_TRUE(edited.LoadState(state.value).ok);
+    EXPECT_GT(edited.GetBodyVolume("body_1").value, 1.9 * session.GetBodyVolume("body_1").value);
+
+    // Somebody changed the state after it was read, or before it is saved.
+    WriteBytes(path, good);
+    state = spark3d::document::LoadDocument(path);
+    ASSERT_TRUE(state.value.finished);
+    state.value.features.front().parameters[param::kDx] = 80.0;
+    DocumentSession changed;
+    ASSERT_TRUE(changed.LoadState(state.value).ok);
+    EXPECT_NEAR(changed.GetBodyVolume("body_1").value, edited.GetBodyVolume("body_1").value, 1.0e-6);
+    ASSERT_TRUE(spark3d::document::SaveDocument(state.value, path).ok);
+    EXPECT_FALSE(spark3d::document::LoadDocument(path).value.finished);
+}
+
+TEST_F(DocumentFileTest, DamagedFinishedBodiesAreBuiltAgain) {
+    DocumentSession session;
+    MakePlate(session);
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), path).ok);
+    const std::string good = BytesOf(path);
+    const auto expectBuilt = [&](std::string_view entry, const std::function<void(std::string&)>& change) {
+        WriteBytes(path, good);
+        ChangeEntry(path, entry, change);
+        const auto state = spark3d::document::LoadDocument(path);
+        ASSERT_TRUE(state.ok) << state.error;
+        EXPECT_FALSE(state.value.finished) << entry;
+        DocumentSession opened;
+        ASSERT_TRUE(opened.LoadState(state.value).ok);
+        ExpectSameModel(opened, session);
+    };
+    expectBuilt("shapes/1.brep", [](std::string& text) { text.resize(text.size() / 2); });
+    expectBuilt("shapes/1.brep", [](std::string& text) { text = "nonsense"; });
+    expectBuilt("shapes/shapes.json", [](std::string& text) { text = "{"; });
+    expectBuilt("shapes/shapes.json", [](std::string& text) { Replace(text, "\"version\": 1", "\"version\": 2"); });
+    expectBuilt("shapes/shapes.json", [](std::string& text) { Replace(text, "shapes/2.brep", "shapes/3.brep"); });
+    expectBuilt("shapes/shapes.json", [](std::string& text) { Replace(text, "shapes/2.brep", "shapes/1.brep"); });
+}
+
+TEST_F(DocumentFileTest, OlderPlainDocumentsStillOpen) {
+    DocumentSession session;
+    MakePlate(session);
+    WriteBytes(path, spark3d::document::SerializeDocument(session.ExportState()).value);
+    ASSERT_EQ(BytesOf(path).front(), '{');
+    const auto state = spark3d::document::LoadDocument(path);
+    ASSERT_TRUE(state.ok) << state.error;
+    DocumentSession opened;
+    ASSERT_TRUE(opened.LoadState(state.value).ok);
+    ExpectSameModel(opened, session);
+    // The unpacked entry is such a document.
+    const std::string plain = BytesOf(path);
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), path).ok);
+    EXPECT_TRUE(spark3d::package::IsPackage(BytesOf(path)));
+    EXPECT_EQ(spark3d::document::ReadDocumentText(path).value, plain);
+}
+
+TEST_F(DocumentFileTest, SavingAnUnchangedDocumentGivesTheSameBytes) {
+    DocumentSession session;
+    MakePlate(session);
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), path).ok);
+    const std::string first = BytesOf(path);
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), path).ok);
+    EXPECT_EQ(BytesOf(path), first);
+    DocumentSession reopened;
+    Reopen(session, reopened);
+    ASSERT_TRUE(spark3d::document::SaveDocument(reopened.ExportState(), path).ok);
+    EXPECT_EQ(BytesOf(path), first);
+}
+
+TEST_F(DocumentFileTest, DamagedPackagesAreRefused) {
+    DocumentSession session;
+    MakePlate(session);
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), path).ok);
+    const std::string good = BytesOf(path);
+    WriteBytes(path, good.substr(0, good.size() / 2));
+    EXPECT_NE(spark3d::document::LoadDocument(path).error.find("damaged"), std::string::npos);
+    std::string flipped = good;
+    flipped[200] = static_cast<char>(flipped[200] ^ 0x55); // Inside the packed text
+    WriteBytes(path, flipped);
+    EXPECT_NE(spark3d::document::LoadDocument(path).error.find("damaged"), std::string::npos);
+    const std::vector<spark3d::package::Entry> other{{"mimetype", "something else"}};
+    WriteBytes(path, *spark3d::package::Write(other));
+    EXPECT_NE(spark3d::document::LoadDocument(path).error.find("not a SPARK3D document"), std::string::npos);
+}
+
+TEST_F(DocumentFileTest, OnlyImportedShapesAreNotStoredTwice) {
+    FeatureNode f;
+    f.type = FeatureType::ImportedBody;
+    f.importedBrep = std::make_shared<const std::string>(KernelAdapter::SerializeBrep(KernelAdapter::MakeSphere(7.0).value).value);
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(f).ok);
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), path).ok);
+    std::string bytes = BytesOf(path);
+    EXPECT_FALSE(spark3d::package::Reader::Open(bytes)->Has("shapes/shapes.json"));
+    FeatureNode box;
+    box.type = FeatureType::Box;
+    ASSERT_TRUE(session.AddFeature(box).ok);
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), path).ok);
+    bytes = BytesOf(path);
+    EXPECT_TRUE(spark3d::package::Reader::Open(bytes)->Has("shapes/2.brep"));
+}
+
+TEST_F(DocumentFileTest, PackageHoldsAnythingAndRefusesLies) {
+    namespace package = spark3d::package;
+    std::string noise;
+    unsigned value = 1;
+    for (int i = 0; i < 700000; ++i) {
+        value = value * 1103515245U + 12345U;
+        noise += static_cast<char>(value >> 16);
+    }
+    const std::vector<package::Entry> entries{{"empty", ""}, {"noise", noise}, {"dir/zeros", std::string(3000000, '\0')}};
+    std::string bytes = *package::Write(entries);
+    EXPECT_LT(bytes.size(), noise.size() + 10000);
+    const auto reader = package::Reader::Open(bytes);
+    ASSERT_TRUE(reader);
+    for (const auto& entry : entries) {
+        EXPECT_TRUE(reader->Read(entry.name) == entry.data) << entry.name;
+    }
+    EXPECT_FALSE(reader->Read("missing"));
+    const std::string commented = bytes + "a comment";
+    EXPECT_TRUE(package::Reader::Open(commented)->Read("noise") == noise);
+
+    // The directory says that "dir/zeros" is almost 4 GB.
+    const auto name = bytes.rfind("dir/zeros");
+    for (std::size_t i = 0; i < 3; ++i) {
+        bytes[name - 22 + 1 + i] = '\xee';
+    }
+    EXPECT_FALSE(package::Reader::Open(bytes)->Read("dir/zeros"));
+    // No cut or changed byte may crash it.
+    const std::vector<package::Entry> small{{"a", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"b", "b"}};
+    const std::string whole = *package::Write(small);
+    for (std::size_t i = 0; i < whole.size(); ++i) {
+        for (const int flip : {1, 0x80, 0xff}) {
+            std::string changed = whole;
+            changed[i] = static_cast<char>(changed[i] ^ flip);
+            for (const std::string& bad : {whole.substr(0, i), changed}) {
+                if (const auto opened = package::Reader::Open(bad)) {
+                    (void)opened->Read("a");
+                    (void)opened->Read("b");
+                }
+            }
+        }
+    }
 }
 
 } // namespace

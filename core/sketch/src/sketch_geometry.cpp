@@ -78,6 +78,7 @@ double DistanceTo(const ProfileCurve& c, const Vec2& at) {
                                     : std::min(Distance(c.points[1], at), Distance(c.points[2], at));
     }
     case SketchCurveKind::Spline:
+    case SketchCurveKind::ControlSpline:
     case SketchCurveKind::Ellipse: break;
     }
     const auto samples = kernel::SampleCurve(c, 96);

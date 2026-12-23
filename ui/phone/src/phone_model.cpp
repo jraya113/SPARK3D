@@ -110,6 +110,7 @@ void PhoneModel::Take(Outcome& outcome) {
             entry_ = std::move(outcome.entry);
             title_ = outcome.title;
             material_ = Text(model.material);
+            materialData_ = std::move(model.materialData);
             missing_ = outcome.missing;
             opened_ = true;
             emit loaded(model.bodies, model.finish);
@@ -284,24 +285,35 @@ QVariantList PhoneModel::facts(const QString& bodyId) const {
     if (body == bodies.end()) {
         return out;
     }
-    const auto length = [](double value) { return viewport::NumberText(value, 2); };
-    add(tr("Size"), tr("%1 × %2 × %3 mm").arg(length(body->bounds.SizeX()), length(body->bounds.SizeY()), length(body->bounds.SizeZ())));
+    const auto unit = document::UnitOf(session_);
+    add(tr("Size"), viewport::SizeText({body->bounds.SizeX(), body->bounds.SizeY(), body->bounds.SizeZ()}, unit, 2));
     if (body->volume > 0.0) {
-        add(tr("Volume"), tr("%1 cm³").arg(QLocale().toString(body->volume / 1000.0, 'g', 4)));
+        add(tr("Volume"), unit == document::LengthUnit::Inch ? viewport::VolumeText(body->volume, unit)
+                                                              : tr("%1 cm³").arg(QLocale().toString(body->volume / 1000.0, 'g', 4)));
     }
     std::string material = material_.toStdString();
+    std::string values = materialData_;
     const auto features = session_.ListFeatures();
     if (const auto placed = document::ComponentOfBody(features, id); placed.component) {
         material.clear();
+        values.clear();
         if (const auto& part = placed.component->component) {
-            const auto own = part->properties.find("material");
-            material = own == part->properties.end() ? std::string() : own->second;
+            const auto property = [&part](const char* name) {
+                const auto it = part->properties.find(name);
+                return it == part->properties.end() ? std::string() : it->second;
+            };
+            material = property("material");
+            values = property("materialData");
             add(tr("Part"), Text(part->name));
         }
     }
     if (!material.empty() && material != "Generic") {
         add(tr("Material"), Text(material));
-        const auto* known = materials::Find(material);
+        // The values that the document was designed with come first. Older ones only have the name.
+        auto known = materials::ReadCsv(values, material);
+        if (const auto* library = materials::Find(material); !known && library) {
+            known = *library;
+        }
         if (known && known->density > 0.0 && body->volume > 0.0) {
             add(tr("Weight"), WeightText(body->volume * known->density * 1.0e-6)); // mm3 times kg/m3
         }

@@ -458,8 +458,15 @@ private:
         return opening;
     }
 
+    /// Whether the sheet itself is raised there, like in a dimple, and nothing stands on it.
+    [[nodiscard]] bool IsPressed(const Opening& opening) const {
+        return std::all_of(opening.walls.begin(), opening.walls.end(),
+                           [&](int wall) { return DepthAt(wall) < 1.6 * result_.thickness; });
+    }
+
     std::string FindOutline() {
-        for (const auto& region : result_.regions) {
+        for (std::size_t number = 0; number < result_.regions.size(); ++number) {
+            const auto& region = result_.regions[number];
             const int face = region.faceIndex + 1;
             const TopoDS_Wire outer = BRepTools::OuterWire(region.face);
             for (TopExp_Explorer wires(region.face, TopAbs_WIRE); wires.More(); wires.Next()) {
@@ -480,7 +487,10 @@ private:
                     continue;
                 }
                 const Opening opening = Follow(region, wire);
-                if (!opening.reachesFarSide && !opening.staysInSheet) {
+                for (const int wall : opening.walls) {
+                    result_.walls.try_emplace(wall - 1, static_cast<int>(number));
+                }
+                if (!opening.reachesFarSide && !opening.staysInSheet && !IsPressed(opening)) {
                     return kNotASheet; // Something stands on the sheet, such as a rib.
                 }
                 if (!opening.reachesFarSide || !opening.staysInSheet) {
@@ -507,7 +517,7 @@ private:
         ShapeMap known;
         ShapeMap ofForms;
         for (int i = 1; i <= faces_.Extent(); ++i) {
-            if (RegionOf(i) >= 0) {
+            if (RegionOf(i) >= 0 || formFaces_.contains(i)) {
                 builder.Add(sheet, faces_(i));
             }
             if (RegionOf(i) >= 0 || IsFarSide(i)) {
@@ -531,11 +541,6 @@ private:
 };
 
 // --- Flat pattern ---
-
-struct Line2 {
-    Vec2 a;
-    Vec2 b;
-};
 
 bool SamePoint(const Vec2& a, const Vec2& b) {
     return Distance(a, b) < 10.0 * kLengthTolerance;
@@ -578,10 +583,36 @@ void JoinLines(std::vector<ProfileCurve>& curves) {
     }
 }
 
-/// The pieces of the middle line of a bend that lie on the sheet.
-std::vector<Line2> MiddleOf(const SheetRegion& bend) {
+} // namespace
+
+gp_Vec2d AlongBend(const SheetRegion& bend) {
+    return {-bend.out.Y(), bend.out.X()};
+}
+
+std::vector<int> NumberBends(const std::vector<SheetRegion>& regions) {
+    std::vector<int> numbers;
+    std::vector<const SheetRegion*> bends;
+    for (const auto& region : regions) {
+        if (!region.isBend) {
+            numbers.push_back(-1);
+            continue;
+        }
+        const auto same = std::find_if(bends.begin(), bends.end(), [&](const SheetRegion* other) {
+            return other->axis.IsCoaxial(region.axis, kAngleTolerance, 0.01) &&
+                   std::abs(other->angle - region.angle) < kAngleTolerance &&
+                   std::abs(other->innerRadius - region.innerRadius) < kLengthTolerance;
+        });
+        numbers.push_back(static_cast<int>(same - bends.begin()));
+        if (same == bends.end()) {
+            bends.push_back(&region);
+        }
+    }
+    return numbers;
+}
+
+std::vector<std::pair<double, double>> MiddleSpans(const SheetRegion& bend) {
     const gp_Pnt start = bend.Flatten(bend.start);
-    const gp_Vec2d along(-bend.out.Y(), bend.out.X());
+    const gp_Vec2d along = AlongBend(bend);
     const double half = 0.5 * bend.angle * bend.neutralRadius;
     const auto across = [&](const gp_Pnt& p) {
         return (p.X() - start.X()) * bend.out.X() + (p.Y() - start.Y()) * bend.out.Y() - half;
@@ -605,17 +636,16 @@ std::vector<Line2> MiddleOf(const SheetRegion& bend) {
         }
     }
     std::sort(crossings.begin(), crossings.end());
-    const auto at = [&](double s) {
-        return Vec2{start.X() + bend.out.X() * half + along.X() * s, start.Y() + bend.out.Y() * half + along.Y() * s};
-    };
-    std::vector<Line2> lines;
+    std::vector<std::pair<double, double>> spans;
     for (std::size_t i = 0; i + 1 < crossings.size(); i += 2) {
         if (crossings[i + 1] - crossings[i] > kLengthTolerance) {
-            lines.push_back({at(crossings[i]), at(crossings[i + 1])});
+            spans.emplace_back(crossings[i], crossings[i + 1]);
         }
     }
-    return lines;
+    return spans;
 }
+
+namespace {
 
 template <typename Change>
 void ForEachPoint(FlatPattern& pattern, const Change& change) {
@@ -698,8 +728,9 @@ kernel::Result<FlatPattern> SheetMetalEngine::MakeFlatPattern(const DevelopmentP
         pattern.forms = sheet.forms;
         JoinLines(pattern.outline);
 
-        std::vector<const SheetRegion*> firstFaces; // Of each bend
-        for (const auto& region : sheet.regions) {
+        const std::vector<int> numbers = NumberBends(sheet.regions);
+        for (std::size_t i = 0; i < sheet.regions.size(); ++i) {
+            const auto& region = sheet.regions[i];
             pattern.areaMm2 += AreaOf(region.face) *
                                (region.isBend ? region.neutralRadius / (region.up ? region.innerRadius
                                                                                   : region.innerRadius + sheet.thickness)
@@ -707,19 +738,8 @@ kernel::Result<FlatPattern> SheetMetalEngine::MakeFlatPattern(const DevelopmentP
             if (!region.isBend) {
                 continue;
             }
-            // A cutout can part a bend into several faces.
-            const auto lines = MiddleOf(region);
-            std::size_t bend = 0;
-            for (; bend < firstFaces.size(); ++bend) {
-                const SheetRegion& other = *firstFaces[bend];
-                if (other.axis.IsCoaxial(region.axis, kAngleTolerance, 0.01) &&
-                    std::abs(other.angle - region.angle) < kAngleTolerance &&
-                    std::abs(other.innerRadius - region.innerRadius) < kLengthTolerance) {
-                    break;
-                }
-            }
-            if (bend == firstFaces.size()) {
-                firstFaces.push_back(&region);
+            const auto bend = static_cast<std::size_t>(numbers[i]);
+            if (bend == pattern.bends.size()) {
                 FlatBend row;
                 row.id = "bend_" + std::to_string(bend + 1);
                 row.faceIndex = region.faceIndex;
@@ -733,8 +753,14 @@ kernel::Result<FlatPattern> SheetMetalEngine::MakeFlatPattern(const DevelopmentP
                 row.up = region.up;
                 pattern.bends.push_back(std::move(row));
             }
-            for (const auto& line : lines) {
-                pattern.bends[bend].lines.emplace_back(line.a, line.b);
+            const Vec2 start = Flat(region.Flatten(region.start));
+            const gp_Vec2d along = AlongBend(region);
+            const double half = 0.5 * region.angle * region.neutralRadius;
+            const auto at = [&](double s) {
+                return Vec2{start.u + region.out.X() * half + along.X() * s, start.v + region.out.Y() * half + along.Y() * s};
+            };
+            for (const auto& [from, to] : MiddleSpans(region)) {
+                pattern.bends[bend].lines.emplace_back(at(from), at(to));
             }
         }
 
@@ -785,6 +811,11 @@ kernel::Result<FlatPattern> SheetMetalEngine::MakeFlatPattern(const DevelopmentP
         ForEachPoint(pattern, [&](Vec2& p) { p = {p.u - low.u, p.v - low.v}; });
         pattern.lengthMm = high.u - low.u;
         pattern.widthMm = high.v - low.v;
+        const gp_Trsf back = sheet.regions.front().toFlat.Inverted();
+        const gp_Pnt corner = gp_Pnt(c * low.u + s * low.v, c * low.v - s * low.u, 0.0).Transformed(back);
+        const gp_Dir normal = gp_Dir(0.0, 0.0, 1.0).Transformed(back);
+        const gp_Dir x = gp_Dir(c, -s, 0.0).Transformed(back);
+        pattern.place = {{corner.X(), corner.Y(), corner.Z()}, {normal.X(), normal.Y(), normal.Z()}, {x.X(), x.Y(), x.Z()}};
         return Out::Success(std::move(pattern));
     });
 }

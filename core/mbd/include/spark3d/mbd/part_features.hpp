@@ -65,12 +65,15 @@ public:
     [[nodiscard]] const std::vector<Reference>& Faces() const { return faces_; }
     /// Around all bodies.
     [[nodiscard]] const kernel::BoundingBox& Box() const { return box_; }
+    /// Millimeters in the unit that the document shows.
+    [[nodiscard]] double Unit() const { return unit_; }
 
 private:
     struct Body;
     std::map<std::string, std::unique_ptr<Body>> bodies_;
     std::vector<Reference> faces_;
     kernel::BoundingBox box_;
+    double unit_ = 1.0;
     mutable std::map<Reference, std::unique_ptr<Feature>> known_;
 };
 

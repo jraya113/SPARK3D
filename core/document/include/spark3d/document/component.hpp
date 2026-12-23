@@ -34,6 +34,8 @@ struct ComponentPart {
     std::map<std::string, std::string> properties; // As in DocumentState, for example the material
     std::map<std::string, std::string> records;    // As in DocumentState, for example the annotations
     double ownVolume = 0.0; // Without the children
+    /// How much of `ownVolume` has another material than the rest, by its name. See BodyMaterials.
+    std::map<std::string, double> otherMaterials;
     std::vector<Child> children;
 };
 

@@ -64,6 +64,15 @@ struct BodyShift {
     kernel::Plane3 motion{}; // Where the origin and the axes of the model go
 };
 
+/// How one body looks when it differs from the rest.
+struct BodyLook {
+    std::string bodyId;
+    std::string preset;                          // See ModelScene::ApplyAppearance. Not used with a color
+    std::optional<std::array<double, 3>> color{}; // Red, green and blue from 0 to 1, on the plain appearance
+
+    bool operator==(const BodyLook&) const = default;
+};
+
 /// Blends see-through surfaces directly into the picture. VTK's default collects them in textures
 /// first, which needs more than OpenGL ES 3.0 offers: on an iPad, the first selected face turned
 /// the whole view black. Overlapping see-through surfaces are not sorted.
@@ -206,6 +215,11 @@ public:
     /// Applies a preset from GetMaterialPresets() to every body, now and in later syncs.
     /// An empty ID or "default" restores the plain appearance. Unknown IDs return false.
     bool ApplyAppearance(const std::string& presetId);
+    /// Gives single bodies a look of their own, now and in later syncs. All others have the common one.
+    void SetBodyLooks(const std::vector<BodyLook>& looks);
+
+    /// Marks a point such as the center of mass, over everything else and always with the same size.
+    void SetCenterMark(const std::optional<kernel::Vec3>& at);
 
     /// Colors a body by one value per tessellated point. Returns the color table, or null when
     /// the body is unknown or the number of values does not match.
@@ -216,6 +230,12 @@ public:
     /// Draws a painted surface over the bodies, in place of the earlier one. It cannot be picked.
     void SetPainting(const std::optional<Painting>& painting);
     [[nodiscard]] bool HasPainting() const noexcept;
+
+    /// Draws `standIn` in place of all bodies, sketches and annotations. Nothing brings them back.
+    void SetStandIn(const std::optional<StandIn>& standIn);
+    /// Moves its points, whose number stays the same.
+    void MoveStandIn(const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals);
+    [[nodiscard]] bool HasStandIn() const noexcept;
 
     [[nodiscard]] CameraState Camera() const;
     void SetCamera(const CameraState& state);
@@ -231,6 +251,8 @@ public:
     void ZoomToWindow(double x0, double y0, double x1, double y1);
     /// This camera, moved so that everything fits in the view. The scene keeps its own.
     [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
+    /// The box around everything that FitAll shows. Empty when there is nothing.
+    [[nodiscard]] std::optional<kernel::BoundingBox> VisibleBox() const;
     /// True once the camera was aimed at bodies.
     [[nodiscard]] bool HasCamera() const noexcept;
 

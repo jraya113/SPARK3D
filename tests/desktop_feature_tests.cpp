@@ -287,7 +287,7 @@ protected:
     }
 
     void Run(const char* command) {
-        workspace.ExecuteRegistryCommand(QString::fromLatin1(command));
+        DesktopFeatureTest::Run(command);
         QApplication::processEvents();
     }
 
@@ -385,16 +385,42 @@ TEST_F(DesktopSectionTest, ANewDocumentIsShownWhole) {
     Key(Qt::Key_Return);
     workspace.findChild<QAction*>(QStringLiteral("showSketches"))->trigger();
     EXPECT_FALSE(view->CurrentObjectVisibility().sketches);
-    QTimer::singleShot(0, [this]() {
-        if (auto* question = OpenDialog()) {
-            if (auto* discard = question->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Discard)) {
-                discard->click();
-            }
-        }
-    });
     Run("file.new");
     EXPECT_FALSE(view->CurrentSectionView());
     EXPECT_TRUE(view->CurrentObjectVisibility().sketches);
+}
+
+TEST_F(DesktopSectionTest, EachOpenDocumentKeepsItsSectionAndVisibility) {
+    PickFace(up);
+    Run("tools.section");
+    Amount()->setValue(-12.0);
+    workspace.findChild<QAction*>(QStringLiteral("showSketches"))->trigger();
+    Run("file.new"); // Ends the command and keeps the section.
+    EXPECT_FALSE(ToolsShown());
+    EXPECT_FALSE(view->CurrentSectionView());
+    EXPECT_TRUE(view->CurrentObjectVisibility().sketches);
+    workspace.findChild<QToolButton*>(QStringLiteral("otherDocumentTab"))->click();
+    QApplication::processEvents();
+    ASSERT_TRUE(view->CurrentSectionView());
+    EXPECT_NEAR(view->CurrentSectionView()->first.origin.z, 8.0, 1e-9);
+    EXPECT_FALSE(view->CurrentObjectVisibility().sketches);
+    EXPECT_FALSE(workspace.findChild<QAction*>(QStringLiteral("showSketches"))->isChecked());
+}
+
+TEST_F(DesktopSectionTest, DistancesAreInTheUnitOfTheDocument) {
+    ASSERT_TRUE(spark3d::document::SetUnit(session, spark3d::document::LengthUnit::Inch).ok);
+    PickFace(up);
+    Run("tools.section");
+    auto* line = Amount()->findChild<QLineEdit*>();
+    line->selectAll();
+    QTest::keyClicks(line, QStringLiteral("-0.5"));
+    QTest::keyClick(Amount(), Qt::Key_Return);
+    QApplication::processEvents();
+    ASSERT_TRUE(view->CurrentSectionView());
+    EXPECT_NEAR(view->CurrentSectionView()->first.origin.z, 20.0 - 12.7, 1e-6);
+    EXPECT_EQ(Amount()->text(), QStringLiteral("-0.5 in"));
+    Click(QStringLiteral("sectionTurn"));
+    EXPECT_EQ(Amount()->text(), QStringLiteral("0°"));
 }
 
 TEST_F(DesktopSectionTest, TheLookOfTheViewIsRemembered) {
@@ -806,12 +832,9 @@ TEST_F(DesktopSheetTest, TheDocumentRemembersASheetBesideIt) {
     EXPECT_FALSE(workspace.IsModified());
 
     // The file has the name of the sheet, but not the folder.
-    QFile saved(part);
-    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
-    const auto text = saved.readAll();
-    EXPECT_TRUE(text.contains("sizes.csv"));
-    EXPECT_FALSE(text.contains(folder.path().toUtf8()));
-    saved.close();
+    const auto text = spark3d::document::ReadDocumentText(part.toStdString()).value;
+    EXPECT_NE(text.find("sizes.csv"), std::string::npos);
+    EXPECT_EQ(text.find(folder.path().toStdString()), std::string::npos);
 
     Click(QStringLiteral("newButton"));
     Write("width,80\n");
@@ -826,10 +849,9 @@ TEST_F(DesktopSheetTest, TheDocumentNamesNoOtherFolder) {
     const QString elsewhere = other.filePath(QStringLiteral("part.spark3d"));
     ChooseFile(QStringLiteral("saveButton"), elsewhere);
     EXPECT_NE(status.find("does not remember its spreadsheet"), std::string::npos) << status;
-    QFile saved(elsewhere);
-    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
-    EXPECT_FALSE(saved.readAll().contains("sizes.csv"));
-    saved.close();
+    const auto text = spark3d::document::ReadDocumentText(elsewhere.toStdString());
+    ASSERT_TRUE(text) << text.error;
+    EXPECT_EQ(text.value.find("sizes.csv"), std::string::npos);
 
     // A file from someone else cannot make SPARK3D read outside its folder.
     auto state = session.ExportState();

@@ -122,6 +122,7 @@ struct Dimension {
     /// A theoretically exact size, in a box. Geometric tolerances say how far it may be off.
     bool basic = false;
     bool reference = false; // For information only, in parentheses
+    double unit = 1.0;      // Millimeters in the unit of the text. Comes from the document, so files leave it out
 };
 
 struct Note {
@@ -241,7 +242,13 @@ struct Symbol {
 enum class TableKind { Parts,
                        Holes,
                        Revisions,
-                       Welds };
+                       Welds,
+                       Harness,       // A cable laid flat, to scale
+                       HarnessWires,  // Its wires, with their pins and lengths
+                       HarnessPins }; // Its connectors, with what is at each pin
+[[nodiscard]] constexpr bool IsOfHarness(TableKind kind) {
+    return kind == TableKind::Harness || kind == TableKind::HarnessWires || kind == TableKind::HarnessPins;
+}
 
 struct Revision {
     std::string name;
@@ -258,6 +265,8 @@ struct Table {
     int view = 0;  // Whose holes are listed
     Vec2 origin{}; // The holes are measured from here, in the coordinates of the view
     std::vector<Revision> revisions;
+    std::string source{}; // ID of the cable that a table of a harness shows
+    double scale = 1.0;   // Of a cable laid flat
 };
 
 /// A title block that the user drew in another program. It takes the place of the standard one in

@@ -58,6 +58,8 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
     state->scene->SetStyle(viewport::SceneStyle::Paper);
     state->scene->SetDisplayMode(displayMode_);
     state->scene->ApplyAppearance(appearance_);
+    state->scene->SetBodyLooks(looks_);
+    state->scene->SetCenterMark(centerMark_);
     state->scene->SetHiddenBodies(hidden_);
     state->scene->Sync(bodies_);
     state->scene->SetSketches(sketches_);
@@ -69,6 +71,7 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
     if (preview_) {
         state->scene->ShowPreview(*preview_);
     }
+    state->scene->SetStandIn(standIn_);
     if (camera_) {
         state->scene->SetCamera(*camera_);
     }
@@ -124,6 +127,16 @@ void QuickVtkViewport::ApplyAppearancePreset(const std::string& presetId) {
     OnScene([presetId](viewport::ModelScene& scene) { scene.ApplyAppearance(presetId); });
 }
 
+void QuickVtkViewport::SetBodyLooks(const std::vector<viewport::BodyLook>& looks) {
+    looks_ = looks;
+    OnScene([looks](viewport::ModelScene& scene) { scene.SetBodyLooks(looks); });
+}
+
+void QuickVtkViewport::SetCenterMark(const std::optional<kernel::Vec3>& at) {
+    centerMark_ = at;
+    OnScene([at](viewport::ModelScene& scene) { scene.SetCenterMark(at); });
+}
+
 void QuickVtkViewport::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
     hidden_ = bodyIds;
     OnScene([bodyIds](viewport::ModelScene& scene) { scene.SetHiddenBodies(bodyIds); });
@@ -168,6 +181,20 @@ void QuickVtkViewport::SetExplodedView(const std::vector<viewport::BodyShift>& s
     OnScene([shifts](viewport::ModelScene& scene) { scene.SetExplodedView(shifts); });
     if (opens) {
         FitAll(); // The parts need more room now.
+    }
+}
+
+void QuickVtkViewport::SetStandIn(const std::optional<viewport::StandIn>& standIn) {
+    standIn_ = standIn;
+    OnScene([standIn](viewport::ModelScene& scene) { scene.SetStandIn(standIn); });
+}
+
+void QuickVtkViewport::MoveStandIn(
+    const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals) {
+    if (standIn_) {
+        standIn_->points = points;
+        standIn_->normals = normals;
+        OnScene([points, normals](viewport::ModelScene& scene) { scene.MoveStandIn(points, normals); });
     }
 }
 

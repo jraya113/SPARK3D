@@ -213,7 +213,9 @@ public:
     /// `handle` is an index in `handles`.
     Q_INVOKABLE void handlePress(int handle, double x, double y);
     Q_INVOKABLE void handleMove(double x, double y);
+    /// Lengths are in millimeters here, and in the unit of the document in typeHandleValue.
     Q_INVOKABLE void setHandleValue(int handle, double value);
+    Q_INVOKABLE void typeHandleValue(int handle, double value);
     /// Sets the value that was changed last.
     Q_INVOKABLE void setEditValue(double value);
     /// Keeps the current value and clears the selection.
@@ -286,6 +288,8 @@ public:
     Q_INVOKABLE void isolate(const QString& bodyId);
     Q_INVOKABLE void showAll();
     Q_INVOKABLE void setFeatureParameter(const QString& featureId, const QString& name, double value);
+    /// The same with a length in the unit of the document.
+    Q_INVOKABLE void typeFeatureParameter(const QString& featureId, const QString& name, double value);
 
 signals:
     void TitleUpdated();

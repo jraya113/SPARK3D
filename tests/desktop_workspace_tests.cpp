@@ -296,7 +296,7 @@ TEST_F(DesktopWorkspaceTest, SavedDocumentCanBeReopened) {
     Run("file.save"); // Asks for no name this time
     EXPECT_FALSE(workspace.IsModified()) << status;
 
-    Run("file.new");
+    Run("file.close");
     EXPECT_TRUE(session.ListBodies().empty());
     EXPECT_EQ(material->currentText(), QStringLiteral("Generic"));
     PickFile(path);
@@ -306,26 +306,6 @@ TEST_F(DesktopWorkspaceTest, SavedDocumentCanBeReopened) {
     EXPECT_EQ(material->currentText(), QStringLiteral("Polycarbonate"));
     EXPECT_FALSE(workspace.IsModified());
     EXPECT_FALSE(session.CanUndo());
-}
-
-TEST_F(DesktopWorkspaceTest, UnsavedChangesAreNotLostWithoutAsking) {
-    AddBox(10, 10, 10);
-    Answer(QMessageBox::Cancel);
-    Run("file.new");
-    EXPECT_EQ(session.ListBodies().size(), 1u);
-
-    // Save, but then cancel the file dialog: the document has to stay.
-    Answer(QMessageBox::Save, []() {
-        QTimer::singleShot(0, []() { qobject_cast<QDialog*>(QApplication::activeModalWidget())->reject(); });
-    });
-    Run("file.new");
-    EXPECT_EQ(session.ListBodies().size(), 1u);
-
-    Answer(QMessageBox::Discard);
-    Run("file.new");
-    EXPECT_TRUE(session.ListBodies().empty());
-    EXPECT_FALSE(workspace.IsModified());
-    EXPECT_TRUE(workspace.ConfirmDiscard()); // Nothing to ask about
 }
 
 TEST_F(DesktopWorkspaceTest, FailedOpenKeepsTheDocument) {

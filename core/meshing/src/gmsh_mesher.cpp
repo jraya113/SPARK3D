@@ -552,6 +552,11 @@ kernel::Result<VolumeMesh> GmshMesher::MeshSolid(const kernel::Shape& shape, con
                 }
             }
         }
+        if (options.sizeAt) {
+            // The sizes at a place are complete, so the elements inside a face or a solid need not
+            // be as small as those on its rim.
+            gmsh::option::setNumber("Mesh.MeshSizeExtendFromBoundary", 0);
+        }
         if (!sizes.empty() || options.sizeAt) {
             const auto& sizeAt = options.sizeAt;
             gmsh::model::mesh::setSizeCallback([sizes, sizeAt](int dim, int tag, double x, double y, double z, double size) {

@@ -1,5 +1,7 @@
 #include "renode_chips.hpp"
 
+#include "intel_hex.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -195,26 +197,7 @@ kernel::Result<std::string> HexFromElf(std::string_view elf) {
     if (elf.size() < 52 || elf[4] != 1 || elf[5] != 1) {
         return damaged();
     }
-    std::string out;
-    const auto record = [&out](unsigned address, unsigned type, std::string_view data) {
-        constexpr std::string_view kDigits = "0123456789ABCDEF";
-        unsigned sum = 0;
-        const auto add = [&](unsigned byte) {
-            out += kDigits[byte / 16];
-            out += kDigits[byte % 16];
-            sum += byte;
-        };
-        out += ':';
-        add(static_cast<unsigned>(data.size()));
-        add(address / 256);
-        add(address % 256);
-        add(type);
-        for (const char c : data) {
-            add(static_cast<unsigned char>(c));
-        }
-        add((256 - sum % 256) % 256);
-        out += '\n';
-    };
+    IntelHex out;
     const std::size_t table = number(28, 4);
     const std::size_t size = number(42, 2);
     const std::size_t count = number(44, 2);
@@ -230,24 +213,9 @@ kernel::Result<std::string> HexFromElf(std::string_view elf) {
         if (number(at, 4) != 1 || length == 0 || (number(18, 2) == kAvr && address >= 0x800000)) {
             continue;
         }
-        std::uint32_t high = ~0U;
-        for (std::size_t done = 0; done < length;) {
-            const auto now = address + static_cast<std::uint32_t>(done);
-            if (now >> 16 != high) {
-                high = now >> 16;
-                const char bytes[] = {static_cast<char>(high >> 8), static_cast<char>(high & 0xFF)};
-                record(0, 4, {bytes, 2});
-            }
-            const std::size_t step = std::min<std::size_t>({16, length - done, 0x10000 - (now & 0xFFFF)});
-            record(now & 0xFFFF, 0, elf.substr(from + done, step));
-            done += step;
-        }
+        out.Add(address, elf.substr(from, length));
     }
-    if (out.empty()) {
-        return damaged();
-    }
-    record(0, 1, {});
-    return Res::Success(std::move(out));
+    return out.IsEmpty() ? damaged() : Res::Success(out.Finish());
 }
 
 kernel::Result<ProgramStart> FindStart(const RenodeChip& chip, const ProgramImage& program) {

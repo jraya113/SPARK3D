@@ -172,7 +172,7 @@ TEST_F(DesktopMaterialTest, OwnMaterialStaysWithTheDocument) {
     ASSERT_TRUE(QFileInfo::exists(path)) << status;
 
     desktop::SaveOwnMaterials({}); // As on another computer
-    Run("file.new");
+    Run("file.close");
     EXPECT_EQ(choice->currentText(), QStringLiteral("Generic"));
     EXPECT_LT(choice->findText(QStringLiteral("Shop Resin")), 0);
     PickFile(path);
@@ -187,6 +187,45 @@ TEST_F(DesktopMaterialTest, OwnMaterialStaysWithTheDocument) {
         EXPECT_EQ(Name(window), "Shop Resin");
         EXPECT_FALSE(Button(window, "editMaterial").isEnabled());
     });
+}
+
+TEST_F(DesktopMaterialTest, DocumentKeepsTheValuesOfALibraryMaterial) {
+    AddBox(100, 100, 100);
+    choice->setCurrentText(QStringLiteral("ABS"));
+    const auto abs = *materials::Find("ABS");
+    const QString path = folder.filePath(QStringLiteral("kept.spark3d"));
+    PickFile(path);
+    Run("file.save");
+    auto state = spark3d::document::LoadDocument(path.toStdString());
+    ASSERT_TRUE(state) << state.error;
+    EXPECT_EQ(materials::ReadCsv(state.value.properties["materialData"], "ABS"), abs);
+    Use([&](QDialog& window) { EXPECT_EQ(Table(window).rowCount(), static_cast<int>(materials::Library().size())); });
+
+    // As from a version of SPARK3D whose library had another density.
+    auto older = abs;
+    older.density = 2000.0;
+    state.value.properties["materialData"] = materials::WriteCsv({&older, 1});
+    ASSERT_TRUE(spark3d::document::SaveDocument(state.value, path.toStdString()));
+    ASSERT_TRUE(workspace.OpenFile(path)) << status;
+    EXPECT_EQ(choice->currentText(), QStringLiteral("ABS"));
+    EXPECT_FALSE(workspace.IsModified());
+    Use([&](QDialog& window) {
+        EXPECT_EQ(Table(window).rowCount(), static_cast<int>(materials::Library().size()) + 1);
+        const auto* values = window.findChild<QTableWidget*>(QStringLiteral("materialValues"));
+        EXPECT_EQ(values->item(0, 1)->text(), QStringLiteral("2000 kg/m³"));
+        EXPECT_FALSE(Button(window, "editMaterial").isEnabled());
+        // The other one with this name has the values of the library.
+        for (int row = 0; row < Table(window).rowCount(); ++row) {
+            if (Table(window).item(row, 0)->text() == QStringLiteral("ABS")) {
+                Table(window).selectRow(row);
+            }
+        }
+        Button(window, "assignMaterial").click();
+    });
+    EXPECT_TRUE(workspace.IsModified());
+    Run("file.save");
+    state = spark3d::document::LoadDocument(path.toStdString());
+    EXPECT_EQ(materials::ReadCsv(state.value.properties["materialData"], "ABS"), abs);
 }
 
 TEST_F(DesktopMaterialTest, CopyCanBeChangedAndTheDocumentFollows) {
@@ -240,7 +279,7 @@ TEST_F(DesktopMaterialTest, OlderDocumentsOpenWithTheirMaterial) {
         state.properties = {{"material", material}, {"appearance", "default"}};
         const QString path = folder.filePath(QStringLiteral("old.spark3d"));
         ASSERT_TRUE(spark3d::document::SaveDocument(state, path.toStdString()));
-        Run("file.new");
+        Run("file.close");
         PickFile(path);
         Run("file.open");
     };
@@ -254,3 +293,61 @@ TEST_F(DesktopMaterialTest, OlderDocumentsOpenWithTheirMaterial) {
 }
 
 } // namespace
+
+TEST_F(DesktopMaterialTest, OneBodyHasAMaterialOfItsOwn) {
+    AddBox(100, 100, 100);
+    const auto heavy = AddBox(100, 100, 100, {200, 0, 0});
+    Select(Face(heavy, {0, 0, 1})); // A face stands for its body.
+    ClickAndUse(QStringLiteral("bodyMaterialButton"), [&](QDialog& panel) {
+        auto* material = panel.findChild<QComboBox*>(QStringLiteral("material"));
+        material->setEditText(QStringLiteral("no such thing"));
+        panel.accept();
+        EXPECT_NE(panel.result(), QDialog::Accepted);
+        material->setEditText(QStringLiteral("aluminum 7075-t6")); // Case does not matter.
+        panel.accept();
+        if (panel.result() != QDialog::Accepted) {
+            ADD_FAILURE() << panel.findChild<QLabel*>(QStringLiteral("panelMessage"))->text().toStdString();
+            panel.reject();
+        }
+    });
+    EXPECT_TRUE(workspace.IsModified());
+    const auto name = workspace.MaterialOfBody(heavy).name;
+    EXPECT_EQ(name, "Aluminum 7075-T6");
+    EXPECT_NE(Row(heavy + ": " + name), nullptr);
+    EXPECT_EQ(choice->currentText(), QStringLiteral("Generic")) << "the document keeps its material";
+
+    ClickAndUse(QStringLiteral("massPropertiesButton"), [&](QDialog& panel) {
+        const QString text = panel.findChild<QLabel*>(QStringLiteral("massProperties"))->text();
+        EXPECT_TRUE(text.contains(QString::fromStdString(name))) << text.toStdString();
+        EXPECT_FALSE(text.contains(QStringLiteral("Generic"))) << "only the selected body counts";
+        panel.reject();
+    });
+    Run("edit.undo");
+    EXPECT_EQ(workspace.MaterialOfBody(heavy).name, "Generic");
+}
+
+TEST_F(DesktopMaterialTest, OwnMaterialsOfBodiesTravelWithTheFile) {
+    const auto body = AddBox(100, 100, 100);
+    materials::Material own = *materials::Find("Generic");
+    own.name = "Test Alloy";
+    own.density = 5000.0;
+    desktop::SaveOwnMaterials({own});
+    Select(body);
+    ClickAndUse(QStringLiteral("bodyMaterialButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("material"))->setEditText(QStringLiteral("Test Alloy"));
+        panel.accept();
+    });
+    desktop::SaveOwnMaterials({}); // As on another computer
+    const auto path = folder.filePath(QStringLiteral("alloy.spark3d"));
+    PickFile(path);
+    Run("file.save");
+    ASSERT_TRUE(QFile::exists(path)) << status;
+    ASSERT_TRUE(workspace.OpenFile(path)) << status;
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_NEAR(workspace.MaterialOfBody(body).density, 5000.0, 1e-9);
+    ClickAndUse(QStringLiteral("massPropertiesButton"), [&](QDialog& panel) {
+        const QString text = panel.findChild<QLabel*>(QStringLiteral("massProperties"))->text();
+        EXPECT_TRUE(text.startsWith(QStringLiteral("Mass: 5 kg"))) << text.toStdString();
+        panel.reject();
+    });
+}

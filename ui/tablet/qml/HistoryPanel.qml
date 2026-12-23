@@ -98,7 +98,7 @@ Panel {
                                 Text {
                                     id: number
                                     anchors.centerIn: parent
-                                    text: Number(line.modelData.value.toFixed(3)) + " " + line.modelData.unit
+                                    text: Number(line.modelData.value.toFixed(line.modelData.unit === "in" ? 4 : 3)) + " " + line.modelData.unit
                                     color: Theme.accent
                                     font.pixelSize: 13
                                 }

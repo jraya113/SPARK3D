@@ -18,7 +18,7 @@ Panel {
     function ask(newTitle, newUnit, value, onAccept) {
         title = newTitle
         unit = newUnit
-        entry = String(Number(Number(value).toFixed(3)))
+        entry = String(Number(Number(value).toFixed(unit === "in" ? 5 : 3)))
         fresh = true
         accept = onAccept
         visible = true

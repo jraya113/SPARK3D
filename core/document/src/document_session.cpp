@@ -1,9 +1,11 @@
 #include "spark3d/document/document_session.hpp"
 
 #include "assembly_model.hpp"
+#include "body_record.hpp"
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/curve_equation.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -26,6 +28,7 @@
 #include <TopoDS_Shape.hxx>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <iterator>
 #include <limits>
@@ -69,24 +72,11 @@ TopoDS_Shape ShapeToOcctViaBrep(const kernel::Shape& shape) {
     return out;
 }
 
-struct BodyRecord {
-    std::string id;
-    std::string name;
-    kernel::Shape shape;
-    std::vector<FaceRef> faces;
-    std::vector<EdgeRef> edges;
-    std::set<std::string> usedIds; // Every ID ever given out, so a lost one is never reused
-    std::shared_ptr<const kernel::ShapeImpl> valid; // The last shape that is known to be valid
-    sheetmetal::OpenBendsPtr openBends; // The bends of a sheet that lie flat, see SheetMetalUnfold
-
-    /// The size of a shape. Panels and drags ask for it again and again.
-    struct Measured {
-        std::shared_ptr<const kernel::ShapeImpl> of;
-        double volume = 0.0;
-        kernel::BoundingBox bounds{};
-    };
-    mutable Measured measured;
-};
+/// Different for all contents of all documents in this program.
+std::uint64_t NextContentId() {
+    static std::atomic<std::uint64_t> last{0};
+    return ++last;
+}
 
 /// Everything that undo and rollback restore. Copies are cheap: shapes are immutable and
 /// shared, so a copy holds references to geometry instead of duplicating it.
@@ -373,7 +363,6 @@ struct DocumentSession::Impl : DocumentSnapshot {
     std::string editedFeatureId;              // Empty unless a feature is being edited
     std::optional<DocumentSnapshot> unedited; // The whole document while a feature is being edited
     SketchSolveFunction solveSketch;
-    std::uint64_t lastContentId = 0;
     int ocafRevision = 0;
 
     /// OCCT form of each body's current shape, reused while the shape is unchanged so that
@@ -1384,6 +1373,23 @@ struct DocumentSession::Impl : DocumentSnapshot {
             moved = moved || c.value != value.value;
             c.value = value.value;
         }
+        for (const auto& curve : f.sketch->curves) {
+            if (curve.equation.Empty()) {
+                continue;
+            }
+            const auto places = PlacesOf(curve.equation, globalParams);
+            if (!places) {
+                return places.error;
+            }
+            const auto before = GeometryOf(sketch, curve).points;
+            const bool isSame = before.size() == places.value.size() &&
+                                std::equal(before.begin(), before.end(), places.value.begin(),
+                                           [](const auto& a, const auto& b) { return a.u == b.u && a.v == b.v; });
+            if (!isSame) {
+                SetCurvePlaces(sketch, curve.id, places.value);
+                moved = true;
+            }
+        }
         if (moved) {
             if (!solveSketch) {
                 return "This build cannot change the dimensions of a sketch";
@@ -1671,6 +1677,24 @@ struct DocumentSession::Impl : DocumentSnapshot {
         return changed ? RebuildWithSuppressed() : CommandResult::Success("Parameters");
     }
 
+    /// Calls `visit` with the equation of every sketch curve that has one.
+    template <typename Visit>
+    void ForEachEquation(const Visit& visit) {
+        for (auto& f : features) {
+            if (!f.sketch || std::all_of(f.sketch->curves.begin(), f.sketch->curves.end(),
+                                         [](const auto& c) { return c.equation.Empty(); })) {
+                continue;
+            }
+            SketchData sketch = *f.sketch;
+            for (auto& c : sketch.curves) {
+                if (!c.equation.Empty()) {
+                    visit(f, c.equation);
+                }
+            }
+            f.sketch = std::make_shared<const SketchData>(std::move(sketch));
+        }
+    }
+
     /// Calls `visit` with every formula of a feature or a sketch dimension.
     template <typename Visit>
     void ForEachFormula(const Visit& visit) {
@@ -1765,7 +1789,7 @@ CommandResult DocumentSession::ExecuteTransaction(
     }
 
     // 5. Record the undo mirror
-    impl_->contentId = ++impl_->lastContentId;
+    impl_->contentId = NextContentId();
     impl_->undoStack.push_back(before);
     if (static_cast<int>(impl_->undoStack.size()) > kUndoLimit) {
         impl_->undoStack.erase(impl_->undoStack.begin());
@@ -2401,6 +2425,11 @@ CommandResult DocumentSession::RemoveGlobalParameter(std::string_view name) {
                     error = NameOf(f) + " uses it";
                 }
             });
+            impl_->ForEachEquation([&](const FeatureNode& f, const CurveEquation& equation) {
+                if (error.empty() && !PlacesOf(equation, impl_->globalParams)) {
+                    error = NameOf(f) + " uses it";
+                }
+            });
         }
         return error.empty() ? CommandResult::Success("RemoveGlobalParameter")
                              : CommandResult::Failure("RemoveGlobalParameter", "'" + std::string(name) +
@@ -2440,6 +2469,14 @@ CommandResult DocumentSession::RenameGlobalParameter(std::string_view name, std:
         }
         impl_->ForEachFormula([&](const FeatureNode&, std::string& formula) {
             formula = RenameInFormula(formula, name, newName);
+        });
+        impl_->ForEachEquation([&](const FeatureNode&, CurveEquation& equation) {
+            equation.from = RenameInFormula(equation.from, name, newName);
+            equation.to = RenameInFormula(equation.to, name, newName);
+            if (name != VariableOf(equation)) { // There, the running value hides the parameter.
+                equation.first = RenameInFormula(equation.first, name, newName);
+                equation.second = RenameInFormula(equation.second, name, newName);
+            }
         });
         return impl_->ParametersChanged();
     });
@@ -2522,6 +2559,10 @@ CommandResult DocumentSession::SetAnimation(Animation animation) {
 
 kernel::Result<double> DocumentSession::EvaluateFormula(std::string_view formula) const {
     return impl_->globalParams.Evaluate(formula);
+}
+
+kernel::Result<std::vector<kernel::Vec2>> DocumentSession::EvaluateCurve(const CurveEquation& equation) const {
+    return PlacesOf(equation, impl_->globalParams);
 }
 
 void DocumentSession::SetSketchSolver(SketchSolveFunction solver) {
@@ -2608,9 +2649,14 @@ DocumentState DocumentSession::ExportState() const {
         if (ComponentOfBody(whole.features, b.id).component) {
             continue;
         }
-        if (const auto volume = kernel::KernelAdapter::ComputeVolume(b.shape)) {
+        if (b.stored && b.stored->of == b.shape.Impl()) {
+            state.bodyVolumes[b.id] = b.stored->volume;
+        } else if (const auto volume = kernel::KernelAdapter::ComputeVolume(b.shape)) {
             state.bodyVolumes[b.id] = volume.value;
         }
+    }
+    if (FinishedBodies finished{whole.features, whole.bodies}; CanKeepBodies(finished)) {
+        state.finished = std::make_shared<const FinishedBodies>(std::move(finished));
     }
     return state;
 }
@@ -2662,7 +2708,20 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
         // opens all the same and marks what does not work.
         const bool isAssembly = std::any_of(loaded->features.begin(), loaded->features.end(),
                                             [](const auto& f) { return f.type == FeatureType::Component; });
-        result = loaded->RebuildAllBodies(isAssembly ? LaterFailures::Keep : LaterFailures::Refuse);
+        if (state.finished && SameFeatures(state.finished->features, state.features)) {
+            loaded->bodies = state.finished->bodies;
+            result = CommandResult::Success(name);
+            for (const auto& f : loaded->features) {
+                if (IsActive(f)) {
+                    result.affectedFeatureIds.push_back(f.id);
+                }
+            }
+            for (const auto& b : loaded->bodies) {
+                result.affectedBodyIds.push_back(b.id);
+            }
+        } else {
+            result = loaded->RebuildAllBodies(isAssembly ? LaterFailures::Keep : LaterFailures::Refuse);
+        }
         std::string validationError;
         if (result.ok && !loaded->ValidateAllBodies(validationError)) {
             result = CommandResult::Failure(name, validationError, false);
@@ -2678,8 +2737,7 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
     } catch (const std::exception& ex) {
         return CommandResult::Failure(name, std::string("Cannot rebuild the document: ") + ex.what(), false);
     }
-    loaded->lastContentId = impl_->lastContentId + 1;
-    loaded->contentId = loaded->lastContentId;
+    loaded->contentId = NextContentId();
     impl_ = std::move(loaded);
     result.commandName = name;
     return result;
@@ -2689,7 +2747,6 @@ std::unique_ptr<ICommandSession> DocumentSession::Copy() const {
     auto copy = std::make_unique<DocumentSession>();
     copy->impl_->Restore(impl_->unedited ? *impl_->unedited : impl_->Capture());
     copy->impl_->solveSketch = impl_->solveSketch;
-    copy->impl_->lastContentId = impl_->lastContentId;
     return copy;
 }
 
@@ -2709,12 +2766,28 @@ CommandResult DocumentSession::Adopt(std::string_view commandName, const IComman
 }
 
 void DocumentSession::Reset() {
-    const auto next = impl_->lastContentId + 1;
     auto solver = std::move(impl_->solveSketch);
     impl_ = std::make_unique<Impl>();
     impl_->solveSketch = std::move(solver);
-    impl_->lastContentId = next;
-    impl_->contentId = next;
+    impl_->contentId = NextContentId();
+}
+
+struct DocumentSession::SetAside final : SetAsideDocument {
+    std::unique_ptr<Impl> impl;
+};
+
+std::unique_ptr<SetAsideDocument> DocumentSession::Exchange(std::unique_ptr<SetAsideDocument> next) {
+    auto aside = std::make_unique<SetAside>();
+    auto* wanted = dynamic_cast<SetAside*>(next.get());
+    aside->impl = std::move(impl_);
+    if (wanted && wanted->impl) {
+        impl_ = std::move(wanted->impl);
+    } else {
+        impl_ = std::make_unique<Impl>();
+        impl_->contentId = NextContentId();
+    }
+    impl_->solveSketch = aside->impl->solveSketch;
+    return aside;
 }
 
 std::uint64_t DocumentSession::ContentId() const {

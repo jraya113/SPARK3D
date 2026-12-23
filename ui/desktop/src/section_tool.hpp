@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <QObject>
@@ -10,7 +11,6 @@
 #include <optional>
 
 class QComboBox;
-class QDoubleSpinBox;
 class QFrame;
 class QLabel;
 class QPoint;
@@ -22,6 +22,8 @@ class ViewportWidget;
 }
 
 namespace spark3d::ui::desktop {
+
+class ValueBox;
 
 /// Cuts the 3D view open at one or two planes. The steps are those of Autodesk Inventor: pick a plane or
 /// a flat face, drag the section or type its distance, and continue to the second plane of a quarter.
@@ -73,6 +75,7 @@ private:
     void Drag(viewport::SectionGrip grip, double by, bool done);
     void Roll(int steps);
     void Hold(viewport::SectionGrip grip);
+    [[nodiscard]] document::LengthUnit Unit() const;
     /// How far one step of the mouse wheel moves the plane.
     [[nodiscard]] double WheelStep() const;
 
@@ -90,7 +93,7 @@ private:
 
     QFrame* toolbar_ = nullptr;
     QComboBox* kindChoice_ = nullptr;
-    QDoubleSpinBox* amount_ = nullptr;
+    ValueBox* amount_ = nullptr;
     QToolButton* flip_ = nullptr;
     QToolButton* turn_ = nullptr;
     QToolButton* next_ = nullptr;

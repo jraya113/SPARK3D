@@ -59,6 +59,10 @@ void DesktopWorkspace::SetSheet(const QString& file) {
     sheetPath_ = file;
     sheetContent_.clear();
     sheetNames_.clear();
+    WatchSheet();
+}
+
+void DesktopWorkspace::WatchSheet() {
     if (!sheetWatcher_) {
         sheetTimer_ = new QTimer(this);
         sheetTimer_->setSingleShot(true);
@@ -72,10 +76,10 @@ void DesktopWorkspace::SetSheet(const QString& file) {
     if (const auto watched = sheetWatcher_->files() + sheetWatcher_->directories(); !watched.isEmpty()) {
         sheetWatcher_->removePaths(watched);
     }
-    if (!file.isEmpty()) {
+    if (!sheetPath_.isEmpty()) {
         // Excel replaces the file when it saves, which ends the watch on the file but not on its folder.
-        sheetWatcher_->addPath(QFileInfo(file).absolutePath());
-        sheetWatcher_->addPath(file);
+        sheetWatcher_->addPath(QFileInfo(sheetPath_).absolutePath());
+        sheetWatcher_->addPath(sheetPath_);
     }
 }
 

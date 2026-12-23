@@ -45,6 +45,7 @@ struct ViewportWidget::Impl {
     bool hasPress = false;
     std::optional<std::pair<std::string, kernel::Vec3>> pressedBody; // While it is dragged
     bool exploded = false;
+    std::optional<kernel::Vec3> centerMark;
 
     MouseStyle mouseStyle = MouseStyle::Orbit;
     vtkNew<vtkInteractorStyleTrackballCamera> orbitStyle;
@@ -291,6 +292,23 @@ void ViewportWidget::DragSection(const QPointF& to, bool done) {
 void ViewportWidget::SetPainting(const std::optional<Painting>& painting) {
     impl_->scene->SetPainting(painting);
     RefreshView();
+}
+
+void ViewportWidget::SetStandIn(const std::optional<StandIn>& standIn) {
+    impl_->scene->SetStandIn(standIn);
+    RefreshView();
+    emit StandInShown(standIn);
+}
+
+void ViewportWidget::MoveStandIn(
+    const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals) {
+    impl_->scene->MoveStandIn(points, normals);
+    RefreshView();
+    emit StandInMoved(points, normals);
+}
+
+bool ViewportWidget::HasStandIn() const noexcept {
+    return impl_->scene->HasStandIn();
 }
 
 bool ViewportWidget::HasPainting() const noexcept {
@@ -627,6 +645,26 @@ void ViewportWidget::EnsureSurroundings() {
     impl_->renderer->SetGradientBackground(gradient);
 }
 
+void ViewportWidget::SetBodyLooks(const std::vector<BodyLook>& looks) {
+    impl_->scene->SetBodyLooks(looks);
+    if (std::any_of(looks.begin(), looks.end(), [](const auto& look) { return !look.preset.empty() && look.preset != "default"; })) {
+        EnsureSurroundings(); // Metal is black without them.
+    }
+    RefreshView();
+    emit BodyLooksChanged(looks);
+}
+
+void ViewportWidget::SetCenterMark(const std::optional<kernel::Vec3>& at) {
+    impl_->centerMark = at;
+    impl_->scene->SetCenterMark(at);
+    RefreshView();
+    emit CenterMarked(at);
+}
+
+const std::optional<kernel::Vec3>& ViewportWidget::CenterMark() const noexcept {
+    return impl_->centerMark;
+}
+
 void ViewportWidget::ApplyAppearancePreset(const std::string& presetId) {
     if (impl_->scene->ApplyAppearance(presetId)) {
         EnsureSurroundings();
@@ -814,6 +852,16 @@ void ViewportWidget::EndTurn() {
     if (const auto done = std::exchange(impl_->turnDone, {})) {
         done();
     }
+}
+
+std::optional<kernel::BoundingBox> ViewportWidget::VisibleBox() const {
+    return impl_->scene->VisibleBox();
+}
+
+std::optional<kernel::Vec3> ViewportWidget::PointInMiddle() const {
+    const QPointF middle = ToFramebuffer({0.5 * width(), 0.5 * height()});
+    const auto hit = impl_->scene->BodyPointAt(middle.x(), middle.y());
+    return hit ? std::optional(hit->second) : std::nullopt;
 }
 
 CameraState ViewportWidget::FittedCamera(const CameraState& state) const {

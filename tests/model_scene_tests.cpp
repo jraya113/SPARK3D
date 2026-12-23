@@ -203,6 +203,32 @@ TEST_F(ModelSceneTest, MaterialSurvivesEditsAndCoversNewBodies) {
     EXPECT_NEAR(scene_.BodyActor("body_1")->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
 }
 
+TEST_F(ModelSceneTest, OneBodyHasALookOfItsOwn) {
+    AddBox("body_2", 200.0, 50.0);
+    scene_.SetBodyLooks({{"body_2", "glass"}});
+    scene_.Sync(CaptureBodies(session_));
+    auto* first = scene_.BodyActor("body_1");
+    auto* second = scene_.BodyActor("body_2");
+    EXPECT_NEAR(first->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
+    EXPECT_NEAR(second->GetProperty()->GetOpacity(), 0.28, 1.0e-6);
+    ASSERT_TRUE(scene_.ApplyAppearance("aluminum_brushed"));
+    EXPECT_NEAR(second->GetProperty()->GetOpacity(), 0.28, 1.0e-6);
+
+    scene_.SetBodyLooks({{"body_2", {}, std::array{1.0, 0.5, 0.0}}});
+    EXPECT_EQ(first->GetProperty()->GetInterpolation(), VTK_PBR);
+    std::array<double, 3> color{};
+    second->GetProperty()->GetDiffuseColor(color.data());
+    EXPECT_EQ(color, (std::array{1.0, 0.5, 0.0}));
+    EXPECT_NEAR(second->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
+    scene_.SetDisplayMode(spark3d::viewport::DisplayMode::Realistic); // Keeps the colors of the bodies
+    EXPECT_EQ(second->GetProperty()->GetInterpolation(), VTK_PBR);
+    second->GetProperty()->GetDiffuseColor(color.data());
+    EXPECT_EQ(color, (std::array{1.0, 0.5, 0.0}));
+    scene_.SetDisplayMode(spark3d::viewport::DisplayMode::ShadedWithEdges);
+    scene_.SetBodyLooks({});
+    EXPECT_EQ(second->GetProperty()->GetInterpolation(), VTK_PBR);
+}
+
 TEST_F(ModelSceneTest, PicksTheFaceTheDocumentKnows) {
     scene_.Sync(CaptureBodies(session_));
     scene_.SetStandardView(StandardView::Top);
@@ -449,6 +475,40 @@ TEST_F(ModelSceneTest, PaintingIsReplacedAndRemoved) {
     painting.pointColors = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}};
     scene_.SetPainting(painting);
     EXPECT_TRUE(scene_.HasPainting());
+}
+
+TEST_F(ModelSceneTest, AStandInTakesThePlaceOfTheBodies) {
+    scene_.Sync(CaptureBodies(session_));
+    viewport::StandIn standIn;
+    standIn.bodyId = "body_1";
+    standIn.points = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}};
+    standIn.normals.assign(3, {0, 0, 1});
+    standIn.triangles = {{0, 1, 2}};
+    standIn.edges = {{0, 1, 2, 0}};
+    standIn.marks = {{0, 1, {255, 0, 0}, true}};
+    const int before = renderer_->GetActors()->GetNumberOfItems();
+    scene_.SetStandIn(standIn);
+    EXPECT_TRUE(scene_.HasStandIn());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before + 1);
+    EXPECT_EQ(scene_.BodyActor("body_1")->GetVisibility(), 0);
+
+    auto moved = standIn.points;
+    moved[1] = {90, 0, 0};
+    scene_.MoveStandIn(moved, standIn.normals);
+    std::array<double, 6> bounds{};
+    renderer_->ComputeVisiblePropBounds(bounds.data());
+    EXPECT_NEAR(bounds[1], 90.0, 1.0e-6);
+    scene_.MoveStandIn({}, {}); // Another number of points is not the same thing.
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_EQ(scene_.BodyActor("body_1")->GetVisibility(), 0);
+
+    scene_.SetStandIn(std::nullopt);
+    EXPECT_FALSE(scene_.HasStandIn());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
+    EXPECT_EQ(scene_.BodyActor("body_1")->GetVisibility(), 1);
+    standIn.normals.clear();
+    scene_.SetStandIn(standIn);
+    EXPECT_FALSE(scene_.HasStandIn());
 }
 
 TEST_F(ModelSceneTest, FollowsEverySelectedItemThroughAnEdit) {

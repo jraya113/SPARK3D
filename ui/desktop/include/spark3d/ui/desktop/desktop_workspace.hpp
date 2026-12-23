@@ -1,7 +1,9 @@
 #pragma once
 
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/datums.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
@@ -43,6 +45,7 @@ class QMenu;
 class QTimer;
 class QTabBar;
 class QTabWidget;
+class QToolBar;
 class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -71,6 +74,9 @@ namespace spark3d::ui::desktop {
 class AssistantConnection;
 class VoiceControl;
 class DrawingCanvas;
+class PdmPage;
+class RecoveryStore;
+struct RecoveredDocument;
 class RenderPage;
 struct RenderSettings;
 class ViewCubeWidget;
@@ -97,6 +103,9 @@ class DesktopWorkspace : public QMainWindow, public shell::WorkspaceHost {
 public:
     explicit DesktopWorkspace(document::ICommandSession& session, QWidget* parent = nullptr);
 
+    /// Does what a report of a 3D mouse says. Movements are only remembered here, and moved by the
+    /// timer, so that the speed does not depend on how often the device reports.
+    void OnSpaceMouseReport(const SpaceMousePacket& packet);
     /// Moves the shared ViewportWidget into this workspace without recreating it.
     void AttachViewport(viewport::ViewportWidget* viewport);
     /// Gives the mouse and the background of the shared viewport back to its next owner.
@@ -104,13 +113,31 @@ public:
     void RefreshFromDocument();
     /// Runs a command by its registry id, such as "model.hole".
     void ExecuteRegistryCommand(const QString& commandId);
+    /// Its own material, that of its file for a placed part, or else that of the document.
+    [[nodiscard]] materials::Material MaterialOfBody(const std::string& bodyId) const;
 
     /// Opens a SPARK3D document or imports a STEP, IGES or BREP file, without asking about
     /// unsaved changes. Shows the reason and keeps the current document when that fails.
     bool OpenFile(const QString& file);
+    /// The same in a tab of its own. A file that is open already is shown again.
+    bool OpenInTab(const QString& file);
+    /// Offers what a crash left. For the start of the program.
+    void OfferRecovery();
+    /// Copies unsaved changes into the recovery folder now, as the timer does every few minutes.
+    void SaveForRecovery();
+    /// For tests.
+    void SetRecoveryFolder(const QString& folder);
+    /// Adds the curves of a DXF or SVG file to the open sketch, after asking how.
+    bool InsertDrawing(const QString& path);
+    /// Puts a picture under the open sketch, after asking for its size.
+    bool InsertPicture(const QString& path);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
-    [[nodiscard]] bool ConfirmDiscard();
+    [[nodiscard]] bool ConfirmDiscard(bool forgetsRecovery = true);
+    /// The same for every open document, before the program ends.
+    [[nodiscard]] bool ConfirmDiscardAll();
     [[nodiscard]] bool IsModified() const;
+    /// How the document shows lengths and takes them when they are typed.
+    [[nodiscard]] document::LengthUnit Unit() const;
     /// The program that simulates circuits, when it is not beside the app.
     void SetCircuitProgram(std::filesystem::path program) { circuitProgram_ = std::move(program); }
     /// The folder with the aircraft to start from, and the program that calculates the airflow. Without
@@ -193,10 +220,18 @@ private:
     void OnRocketFlight();
     void PlayRocketFlight();
     void OnFinStrength();
+    void OnRocketAirflow();
     void StopRocketFlight();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
     void BuildRenderTab();
+    void BuildPdmTab();
+    void MakePdmPage();
+    void ShowPdm(bool show);
+    void RunPdm(int command); // A PdmCommand
+    void UpdatePdmButtons();
+    /// Asks before a save changes a copy from a vault that is not checked out.
+    [[nodiscard]] bool MayWriteTo(const QString& file);
     void BuildInspectTab();
     void BuildAnnotateTab();
     void BuildManageTab();
@@ -407,6 +442,49 @@ private:
     bool OnSave();
     bool OnSaveAs();
     bool SaveTo(const QString& file);
+    // --- Several documents ---
+    struct OpenDocument;
+    void BuildDocumentTabs();
+    std::shared_ptr<OpenDocument> AddDocumentTab();
+    void RemoveDocumentTab(const std::shared_ptr<OpenDocument>& document);
+    void MarkShownTab();
+    /// Exchanges what the workspace holds with what was set aside there.
+    void ExchangeDocument(OpenDocument& with);
+    /// Ends open commands and the sketch. False when the sketch cannot be finished.
+    bool LeaveDocument();
+    void SetDocumentAside();
+    void TakeDocument(const std::shared_ptr<OpenDocument>& next);
+    void ShowTakenDocument();
+    /// Runs `action` while another open document is held, and then shows the present one again.
+    bool WithDocument(const std::shared_ptr<OpenDocument>& document, const std::function<bool()>& action);
+    void UpdateParts();      // Of the shown document, if it is an assembly
+    void UpdatePartsOfAll(); // Of those set aside when they are shown again
+    [[nodiscard]] std::vector<QString> OpenFiles(bool onlyModified) const;
+    void MoveOpenFile(const QString& from, const QString& to);
+    bool ShowDocument(const std::shared_ptr<OpenDocument>& next);
+    /// Runs `open`, which replaces the document, in a new tab. When that fails, the document that was
+    /// shown before comes back.
+    bool InNewTab(const std::function<bool()>& open);
+    [[nodiscard]] std::shared_ptr<OpenDocument> DocumentAt(const QString& file) const;
+    void OnCloseDocument();
+    [[nodiscard]] QString NextRecoveryKey();
+    /// Watches the linked spreadsheet of the document, or nothing.
+    void WatchSheet();
+    /// Fills the lists for the material and the finish.
+    void ShowMaterial();
+    /// Fills only that for the finish, and shows the finish on the model.
+    void ShowAppearance();
+    /// Everything that belongs into the file of the document. `file` is where it will be, and `left`
+    /// gets the pictures that cannot be found from there.
+    [[nodiscard]] document::DocumentState WholeState(const QString& file, QStringList* left) const;
+    /// Opens `file`. `recovered` says which document it is a copy of.
+    bool ReadDocument(const QString& file, const RecoveredDocument* recovered);
+    bool OpenRecovered(const RecoveredDocument& left);
+    void BuildRecovery();
+    void PlanRecovery();
+    void ForgetRecovery();
+    [[nodiscard]] document::DocumentState StateForRecovery() const;
+    void OnAutomaticSaving();
     /// Clears the document after ConfirmDiscard. `name` holds %1 for the running number.
     bool StartNewDocument(const QString& name);
     void ClearDocument(const QString& name);
@@ -428,6 +506,7 @@ private:
     /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
     [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
     void OnOpenKicadBoard();
+    void OnNewPlc();
     /// Lists the connectors, components and connections of the board in this document.
     void OnShowDevice();
     void OnSimulateCircuit();
@@ -447,11 +526,24 @@ private:
     void OnAddBox();
     void OnAddCylinder();
     void OnNewPart();
+    /// Without asking for the unit.
+    void StartPart();
     void OnNewAssembly();
     void OnNewDrawing();
+    void OpenDrawing();
     void OnNewPresentation();
     void OnMaterialChanged(int index);
     void OnShowMaterials();
+    /// Gives single bodies a material of their own.
+    void OnBodyMaterial();
+    /// Mass, center of mass and moments of inertia of all or some bodies.
+    void OnMassProperties();
+    /// One of the materials in use, by its name, or Generic when nothing describes it.
+    [[nodiscard]] materials::Material MaterialNamed(const std::string& name) const;
+    [[nodiscard]] kernel::Result<document::MassReport> MassOfBodies(const std::vector<std::string>& bodyIds) const;
+    /// Draws the bodies with a material of their own in its usual finish.
+    void ShowBodyLooks();
+    void ShowCenterOfMass();
     /// Gives the document this material, with its usual finish.
     void SetMaterial(const materials::Material& material);
     /// Fills the list above the 3D view with the favorites and the material of the document.
@@ -491,6 +583,12 @@ private:
     void OnShowShortcuts();
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
+    void OnDocumentUnits();
+    /// Gives an empty document the unit that new ones start with.
+    void UseUnitOfNewDocuments();
+    /// Asks for metric or inch, and starts new documents with it from now on. False when canceled.
+    bool AskForUnit(const QString& title);
+    void ShowUnit();
     /// The table with one row for each version of the part.
     void OnShowConfigurations();
     void ActivateConfiguration(const QString& name);
@@ -531,6 +629,9 @@ private:
     void OnShowSpaceMouseSettings();
     void RegisterSpaceMouseRawInput();
     void DispatchSpaceMouseCommand(const QString& commandId);
+    void StartSpaceMouse();
+    /// Moves the page that is shown for the time since the last step.
+    void MoveBySpaceMouse();
     void OnPublishHtml();
     void OnPublishPdf();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
@@ -576,6 +677,11 @@ private:
     bool EditedSketch(const std::string& error, const QString& success);
     bool RequireSketchSelection();
     void OnSketchDimension();
+    /// Puts a constraint on the selection, or asks for what it needs.
+    void OnSketchConstraint(const std::string& id);
+    void OnSketchPicked();
+    /// Asks for the size of what is selected. False when it has none.
+    bool AskDimension();
     void OnEditDimension(int constraintId);
     void OnSketchPolygon();
     void OnSketchCorner(bool round);
@@ -584,6 +690,12 @@ private:
     /// For number fields that take formulas with the parameters of the document.
     [[nodiscard]] std::function<std::optional<double>(const QString&)> FormulaEvaluator() const;
     void OnSketchOffset();
+    /// Asks for the formulas of a new curve, or of this one.
+    void OnSketchEquation(int curveId);
+    void OnInsertDrawing();
+    void OnSketchSlice();
+    void OnInsertPicture();
+    void OnSketchPicture(int imageId);
     void OnSketchMove(bool copyByDefault);
     void OnSketchRotate();
     void OnSketchPatternRectangular();
@@ -655,6 +767,8 @@ private:
     void EditDrawingSymbol(drawing::Symbol symbol);
     void OnPartsList();
     void OnWeldTable();
+    void OnHarnessSheet();
+    void EditHarnessScale(int id);
     /// A table that follows the model. Selects the one that is there already.
     void AddModelTable(drawing::TableKind kind, const QString& title);
     /// Adds a line to the revision table of the sheet, or changes one.
@@ -667,7 +781,7 @@ private:
     void OnSaveTemplate();
     void OnTitleBlock();
     /// The sheet of a new document: the standard one, or from the template that the user chose for it.
-    [[nodiscard]] static drawing::Drawing FreshDrawing();
+    [[nodiscard]] drawing::Drawing FreshDrawing() const;
     void PlaceDrawingCanvas();
 
     /// True when a finished sketch can be used.
@@ -700,6 +814,10 @@ private:
     };
     ExplodedView exploded_;
     QString savedExploded_;
+    std::shared_ptr<RecoveryStore> recovery_;
+    QTimer* recoveryTimer_ = nullptr;
+    bool recoveryFailed_ = false;
+    bool isRecovered_ = false; // Has changes that were never saved
     struct ExplodedDrag {
         std::string bodyId;
         kernel::Vec3 grabbed{};
@@ -739,15 +857,19 @@ private:
     bool inSketch_ = false;
     bool byTouch_ = false; // The tablet shows the sketch and the drawing sheet
     std::optional<viewport::CameraState> viewBeforeSketch_;
+    std::optional<viewport::SectionView> sectionBeforeSketch_;
+    bool sketchSliced_ = false;
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;
+    int tabBeforeSketch_ = 0; // Where closing the sketch returns to
     std::vector<QToolButton*> sketchButtons_;
     std::vector<QWidget*> modelControls_; // Switched off while sketching
 
     std::shared_ptr<AnnotationModel> annotations_;
     int selectedAnnotation_ = 0;
     std::string selectedDatum_;
+    std::string constraintTool_; // The command that the clicks in the sketch are for
     bool choosingPlane_ = false; // For a new sketch
     QLabel* planeHint_ = nullptr;
 
@@ -786,6 +908,10 @@ private:
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;
     bool renderShown_ = false;
+    PdmPage* pdmPage_ = nullptr; // Created when the PDM tab is first opened
+    int pdmTabIndex_ = -1;
+    bool pdmShown_ = false;
+    std::vector<std::pair<QToolButton*, int>> pdmButtons_; // With their PdmCommand
     std::shared_ptr<const RenderSettings> render_; // Of the document. Never null
     std::shared_ptr<const RenderSettings> savedRender_;
 
@@ -800,12 +926,22 @@ private:
     FlightPlayer* rocketPlayer_ = nullptr;
     QToolButton* homeTab_ = nullptr;
     QToolButton* activeDocTab_ = nullptr;
+    QToolBar* documentTabs_ = nullptr;
+    std::vector<std::shared_ptr<OpenDocument>> documents_; // In the order of their tabs
+    std::shared_ptr<OpenDocument> shown_;                  // The one that the members of this class hold
+    bool isReplaceable_ = true;                            // The empty document of the start, which nobody asked for
+    QString recoveryKey_;
+    int recoveryCounter_ = 0;
+    std::string rocketSetupToShow_; // On its way to the rocket panel
     QLabel* titleLabel_ = nullptr;
     QComboBox* filterChoice_ = nullptr; // Entries in the order of SelectionFilter
     QComboBox* materialCombo_ = nullptr;
     QComboBox* appearanceCombo_ = nullptr;
     materials::Material activeMaterial_;
     std::optional<materials::Material> documentMaterial_; // Came with the document
+    std::vector<materials::Material> materialsInFile_;    // Those of single bodies, with the values that the file has
+    std::vector<viewport::BodyLook> bodyLooks_;
+    bool showsCenterOfMass_ = false;
     QString activeMaterialName_ = QStringLiteral("Generic");
     double activeMaterialDensityKgM3_ = 1000.0;
     QString activeAppearanceId_ = QStringLiteral("default");
@@ -827,6 +963,7 @@ private:
     QLabel* errorLabel_ = nullptr;
     QTimer* errorTimer_ = nullptr;
     QLabel* bodyCountLabel_ = nullptr;
+    QToolButton* unitButton_ = nullptr; // In the status bar
     QLabel* dofStatusLabel_ = nullptr;
 #ifdef SPARK3D_HAS_ASSISTANT
     AssistantConnection* assistant_ = nullptr; // Created when it is first needed
@@ -835,8 +972,11 @@ private:
 #ifdef SPARK3D_HAS_VOICE
     VoiceControl* voice_ = nullptr; // Created with its window
 #endif
-    bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;
+    QTimer* spaceMouseTimer_ = nullptr; // Runs while the cap is held
+    double spaceMouseMovedAt_ = 0.0;
+    kernel::Vec3 spaceMousePivot_{};
+    bool spaceMousePivotKnown_ = false;
 };
 
 } // namespace spark3d::ui::desktop

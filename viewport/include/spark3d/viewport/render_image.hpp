@@ -34,6 +34,8 @@ struct PictureOptions {
     DisplayMode displayMode = DisplayMode::ShadedWithEdges;
     GroundAndShadows groundAndShadows;
     std::string appearance;                 // See ModelScene::ApplyAppearance
+    std::vector<BodyLook> looks;           // See ModelScene::SetBodyLooks
+    std::optional<kernel::Vec3> centerMark; // See ModelScene::SetCenterMark
     std::array<double, 3> top{0.74, 0.79, 0.86};    // The background, from 0 to 1 for red, green and
     std::array<double, 3> bottom{0.74, 0.79, 0.86}; // blue. A face that the light hits head-on is white
 };

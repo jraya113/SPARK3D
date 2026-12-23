@@ -69,6 +69,26 @@ TEST(RenderImageTest, HasABackgroundAndAnAppearance) {
     EXPECT_FALSE(painter.Draw(session, options));
 }
 
+TEST(RenderImageTest, TheCenterMarkIsDrawnOverTheModel) {
+    document::DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Box("body_1", 0.0)).ok);
+    PicturePainter painter;
+    PictureOptions options;
+    options.width = options.height = 100;
+    options.view = viewport::StandardView::Front;
+    const auto plain = painter.Draw(session, options);
+    ASSERT_TRUE(plain) << plain.error;
+    options.centerMark = kernel::Vec3{10.0, 10.0, 10.0}; // Inside the box
+    const auto marked = painter.Draw(session, options);
+    ASSERT_TRUE(marked) << marked.error;
+    EXPECT_LT(At(marked.value, 53, 46)[0], 60); // The quarter at the top right is dark,
+    EXPECT_GT(At(marked.value, 46, 46)[0], 240); // the one at the top left is white.
+    EXPECT_EQ(At(marked.value, 65, 50), At(plain.value, 65, 50));
+    options.centerMark.reset();
+    const auto again = painter.Draw(session, options);
+    EXPECT_EQ(again.value.rgb, plain.value.rgb);
+}
+
 TEST(RenderImageTest, TurnsAndZoomsTheView) {
     viewport::CameraState camera;
     camera.focalPoint = {10.0, 0.0, 5.0};

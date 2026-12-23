@@ -1,11 +1,11 @@
 #include "section_tool.hpp"
 
 #include "ribbon_builder.hpp"
+#include "value_box.hpp"
 #include "spark3d/viewport/section_cut.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QComboBox>
-#include <QDoubleSpinBox>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QMenu>
@@ -61,14 +61,12 @@ SectionTool::SectionTool(const document::ICommandSession& session, QWidget* host
     connect(kindChoice_, &QComboBox::activated, this, [this](int index) { SetKind(static_cast<Kind>(index)); });
     row->addWidget(kindChoice_);
 
-    amount_ = new QDoubleSpinBox(toolbar_);
+    amount_ = new ValueBox({}, toolbar_);
     amount_->setObjectName(QStringLiteral("sectionAmount"));
-    amount_->setDecimals(2);
-    amount_->setButtonSymbols(QAbstractSpinBox::NoButtons); // The wheel and the arrow keys step it.
     amount_->setKeyboardTracking(false);
     amount_->setFocusPolicy(Qt::ClickFocus);
     amount_->setFixedWidth(84);
-    connect(amount_, &QDoubleSpinBox::valueChanged, this, [this](double value) {
+    connect(amount_, &ValueBox::valueChanged, this, [this](double value) {
         value_ = value;
         Show();
     });
@@ -188,7 +186,12 @@ void SectionTool::ShowTools() {
     {
         const QSignalBlocker quiet(amount_);
         amount_->setRange(turning ? -360.0 : -1.0e6, turning ? 360.0 : 1.0e6);
-        amount_->setSuffix(turning ? QStringLiteral("°") : QStringLiteral(" mm"));
+        amount_->setDecimals(2);
+        if (turning) {
+            amount_->ShowAsNumber(QStringLiteral("°"));
+        } else {
+            amount_->ShowAsLength(Unit());
+        }
         amount_->setSingleStep(turning ? kTurnStep : WheelStep());
         amount_->setValue(value_);
     }
@@ -325,7 +328,8 @@ void SectionTool::Drag(SectionGrip grip, double by, bool done) {
         Hold(grip);
         dragStart_ = value_;
     }
-    const double steps = grip == SectionGrip::Move ? 100.0 : 2.0; // To the hundredth of a mm, or to half a degree
+    // To the hundredth of a mm, the thousandth of an inch, or half a degree
+    const double steps = grip != SectionGrip::Move ? 2.0 : Unit() == document::LengthUnit::Inch ? 1000.0 / 25.4 : 100.0;
     value_ = std::round((*dragStart_ + by) * steps) / steps;
     if (grip != SectionGrip::Move) {
         value_ = std::remainder(value_, 360.0);
@@ -334,6 +338,10 @@ void SectionTool::Drag(SectionGrip grip, double by, bool done) {
         dragStart_.reset();
     }
     Show();
+}
+
+document::LengthUnit SectionTool::Unit() const {
+    return document::UnitOf(session_);
 }
 
 double SectionTool::WheelStep() const {
@@ -345,10 +353,11 @@ double SectionTool::WheelStep() const {
     if (!(size > 0.0)) {
         return 1.0;
     }
-    const double rough = size / 50.0;
+    const double unit = document::MillimetersIn(Unit());
+    const double rough = size / 50.0 / unit;
     const double power = std::pow(10.0, std::floor(std::log10(rough)));
     const double part = rough / power;
-    return std::max(0.01, power * (part < 1.5 ? 1.0 : part < 3.5 ? 2.0 : part < 7.5 ? 5.0 : 10.0));
+    return std::max(0.01, unit * power * (part < 1.5 ? 1.0 : part < 3.5 ? 2.0 : part < 7.5 ? 5.0 : 10.0));
 }
 
 void SectionTool::Roll(int steps) {

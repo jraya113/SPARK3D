@@ -27,6 +27,15 @@ bool DesktopWorkspace::RunSketchCommand(const std::string&) {
     return false;
 }
 
+bool DesktopWorkspace::InsertDrawing(const QString&) {
+    OnStartFaceSketch();
+    return false;
+}
+
+bool DesktopWorkspace::InsertPicture(const QString& path) {
+    return InsertDrawing(path);
+}
+
 bool DesktopWorkspace::SketchHasChanges() const {
     return false;
 }

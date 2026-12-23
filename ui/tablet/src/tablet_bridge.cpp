@@ -190,6 +190,9 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Pipe: return "pipe";
     case FeatureType::Harness: return "harness";
     case FeatureType::MoldSplit: return "mold";
+    case FeatureType::MoldCooling: return "mold-cooling";
+    case FeatureType::EjectorPins: return "ejector-pins";
+    case FeatureType::MoldBase: return "mold-base";
     case FeatureType::RocketNose: return "nose-cone";
     case FeatureType::RocketTube: return "body-tube";
     case FeatureType::RocketTransition: return "rocket-transition";
@@ -817,8 +820,22 @@ QVariantList TabletBridge::Items() const {
     return out;
 }
 
+namespace {
+
+bool IsAngle(const std::string& parameter) {
+    return parameter.starts_with("angle") || parameter.ends_with("AngleDeg");
+}
+
+bool IsCount(const std::string& parameter) {
+    namespace param = document::param;
+    return parameter.starts_with("count") || parameter == param::kKFactor || parameter == param::kFactor;
+}
+
+} // namespace
+
 QVariantList TabletBridge::History() const {
     namespace param = document::param;
+    const auto unit = document::UnitOf(session_);
     QVariantList out;
     const auto features = session_.ListFeatures();
     for (std::size_t i = 0; i < features.size(); ++i) {
@@ -832,12 +849,12 @@ QVariantList TabletBridge::History() const {
             const double value = name == param::kAngleRadians ? stored * 180.0 / std::numbers::pi
                                  : name == param::kThickness  ? std::abs(stored)
                                                               : stored;
-            const bool isAngle = name.starts_with("angle") || name.ends_with("AngleDeg");
-            const bool isCount = name.starts_with("count") || name == param::kKFactor || name == param::kFactor;
+            const bool isAngle = IsAngle(name);
+            const bool isCount = IsCount(name);
             parameters << QVariantMap{{QStringLiteral("name"), QString::fromStdString(name)},
                                       {QStringLiteral("label"), ReadableName(name)},
-                                      {QStringLiteral("unit"), isAngle ? tr("deg") : isCount ? QString() : tr("mm")},
-                                      {QStringLiteral("value"), value}};
+                                      {QStringLiteral("unit"), isAngle ? tr("deg") : isCount ? QString() : QString::fromLatin1(document::SymbolOf(unit))},
+                                      {QStringLiteral("value"), isAngle || isCount ? value : value / document::MillimetersIn(unit)}};
         }
         // Direct modeling steps are only named after their ID.
         const bool named = !feature.name.empty() && feature.name != feature.id;
@@ -1138,10 +1155,10 @@ void TabletBridge::StartEdit(EditKind kind) {
 
 namespace {
 
-QString UnitText(EditHandle::Unit unit, double value) {
+QString UnitText(EditHandle::Unit unit, double value, document::LengthUnit length) {
     switch (unit) {
     case EditHandle::Unit::Length:
-        return TabletBridge::tr("%1 mm").arg(viewport::NumberText(value));
+        return viewport::LengthText(value, length);
     case EditHandle::Unit::Angle:
         return TabletBridge::tr("%1°").arg(viewport::NumberText(value, 2));
     case EditHandle::Unit::Factor:
@@ -1153,7 +1170,7 @@ QString UnitText(EditHandle::Unit unit, double value) {
 } // namespace
 
 QString TabletBridge::EditText() const {
-    return edit_.Active() ? UnitText(HandleAt(activeHandle_).unit, EditValue()) : QString();
+    return edit_.Active() ? UnitText(HandleAt(activeHandle_).unit, EditValue(), document::UnitOf(session_)) : QString();
 }
 
 int TabletBridge::HandleCount() const {
@@ -1245,11 +1262,11 @@ QVariantMap TabletBridge::ShowHandle(int handle) const {
                     {QStringLiteral("name"), isSection                                    ? tr("Section position")
                                              : many && moves && index < std::size(kNames) ? tr(kNames[index])
                                                                                           : tr("Exact value")},
-                    {QStringLiteral("value"), value},
+                    {QStringLiteral("value"), own.unit == EditHandle::Unit::Length ? value / document::MillimetersIn(document::UnitOf(session_)) : value},
                     {QStringLiteral("unit"), turns                                  ? tr("deg")
                                              : own.unit == EditHandle::Unit::Factor ? tr("times")
-                                                                                    : tr("mm")},
-                    {QStringLiteral("text"), UnitText(own.unit, value)},
+                                                                                    : QString::fromLatin1(document::SymbolOf(document::UnitOf(session_)))},
+                    {QStringLiteral("text"), UnitText(own.unit, value, document::UnitOf(session_))},
                     // Six labels at once would hide the model.
                     {QStringLiteral("labeled"), !many || (handle == activeHandle_ && edit_.HasResult())}};
     if (viewSize_.isEmpty() || PageOpen()) {
@@ -1379,6 +1396,11 @@ void TabletBridge::setHandleValue(int handle, double value) {
         activeHandle_ = handle;
     }
     setEditValue(value);
+}
+
+void TabletBridge::typeHandleValue(int handle, double value) {
+    const bool isLength = HandleAt(handle).unit == EditHandle::Unit::Length;
+    setHandleValue(handle, isLength ? value * document::MillimetersIn(document::UnitOf(session_)) : value);
 }
 
 void TabletBridge::setEditValue(double value) {
@@ -1959,7 +1981,7 @@ QVariantMap TabletBridge::MeasureLine() const {
             {QStringLiteral("y1"), from->y},
             {QStringLiteral("x2"), to->x},
             {QStringLiteral("y2"), to->y},
-            {QStringLiteral("text"), tr("%1 mm").arg(viewport::NumberText(between->distance))}};
+            {QStringLiteral("text"), viewport::LengthText(between->distance, document::UnitOf(session_))}};
 }
 
 std::optional<viewport::SectionCut> TabletBridge::CutAtSelection() const {
@@ -1979,7 +2001,7 @@ QVariantMap TabletBridge::SectionState() const {
             {QStringLiteral("on"), section_.has_value()},
             {QStringLiteral("base"), base},
             {QStringLiteral("offset"), section_ ? section_->offset : 0.0},
-            {QStringLiteral("text"), section_ ? UnitText(EditHandle::Unit::Length, section_->offset) : QString()},
+            {QStringLiteral("text"), section_ ? viewport::LengthText(section_->offset, document::UnitOf(session_)) : QString()},
             {QStringLiteral("flipped"), section_ && section_->flipped}};
 }
 
@@ -2126,6 +2148,12 @@ void TabletBridge::AddPrimitive(const QString& kind) {
     if (result.ok) {
         fitAll();
     }
+}
+
+void TabletBridge::typeFeatureParameter(const QString& featureId, const QString& name, double value) {
+    const std::string parameter = name.toStdString();
+    const bool isLength = !IsAngle(parameter) && !IsCount(parameter);
+    setFeatureParameter(featureId, name, isLength ? value * document::MillimetersIn(document::UnitOf(session_)) : value);
 }
 
 void TabletBridge::setFeatureParameter(const QString& featureId, const QString& name, double value) {

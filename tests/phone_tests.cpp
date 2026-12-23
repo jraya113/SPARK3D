@@ -289,6 +289,15 @@ protected:
 
 } // namespace
 
+TEST_F(PhoneWindowTest, StartScreenShowsTheLogo) {
+    Draw();
+    Shot("start");
+    const auto* logo = Find("logo");
+    ASSERT_NE(logo, nullptr);
+    EXPECT_GT(logo->implicitWidth(), 3 * logo->implicitHeight());
+    EXPECT_NEAR(logo->width() / logo->height(), logo->implicitWidth() / logo->implicitHeight(), 0.1);
+}
+
 TEST_F(PhoneWindowTest, FitsEveryScreen) {
     OpenExample();
     struct Screen {

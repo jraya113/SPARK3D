@@ -151,6 +151,7 @@ drawing::ModelAnnotation SizeToDraw(const Annotation& annotation, const Size& si
     text.prefix = size.prefix;
     text.suffix = size.suffix;
     text.decimals = size.decimals;
+    text.unit = part.Unit();
     const Feature* feature = annotation.on.empty() ? nullptr : part.Find(annotation.on[0]);
     const bool ball = feature && feature->shape == Feature::Shape::Sphere;
     switch (size.kind) {

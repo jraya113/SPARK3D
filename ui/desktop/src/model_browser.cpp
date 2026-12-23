@@ -155,6 +155,9 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Pipe: return QStringLiteral("pipe");
     case FeatureType::Harness: return QStringLiteral("harness");
     case FeatureType::MoldSplit: return QStringLiteral("mold");
+    case FeatureType::MoldCooling: return QStringLiteral("mold-cooling");
+    case FeatureType::EjectorPins: return QStringLiteral("ejector-pins");
+    case FeatureType::MoldBase: return QStringLiteral("mold-base");
     case FeatureType::Constraint: {
         const auto kind = feature.parameters.find(document::param::kKind);
         const int value = kind == feature.parameters.end() ? 0 : static_cast<int>(kind->second);
@@ -298,6 +301,8 @@ void DesktopWorkspace::RefreshFromDocument() {
     if (exploded_.on) {
         ShowExploded();
     }
+    ShowBodyLooks();
+    ShowCenterOfMass();
     rocketPanel_->Refresh();
     if (selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
         OnSelectionChanged({}); // The selected body is gone.
@@ -331,6 +336,7 @@ void DesktopWorkspace::RefreshFromDocument() {
     root->setData(0, kRoleGroup, QStringLiteral("root"));
 
     const auto bodies = session_.ListBodies();
+    const auto bodyMaterials = document::BodyMaterials(session_);
     auto* bodiesRoot = add(root, tr("Solid Bodies (%1)").arg(bodies.size()), QStringLiteral("solid-bodies"));
     bodiesRoot->setData(0, kRoleGroup, QStringLiteral("bodies"));
     for (const auto& body : bodies) {
@@ -347,6 +353,9 @@ void DesktopWorkspace::RefreshFromDocument() {
                        .arg(QString::fromStdString(placed.component->name),
                             QString::fromStdString(body.id.substr(body.id.find_last_not_of("0123456789") + 1)),
                             QString::fromStdString(placed.pattern->name));
+        }
+        if (const auto own = bodyMaterials.find(body.id); own != bodyMaterials.end()) {
+            label = tr("%1: %2").arg(label, QString::fromStdString(own->second));
         }
         auto* item = add(bodiesRoot, label, QStringLiteral("part"));
         item->setData(0, kRoleBodyId, QString::fromStdString(body.id));

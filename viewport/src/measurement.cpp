@@ -14,10 +14,6 @@ QString Tr(const char* text) {
     return QCoreApplication::translate("Measurement", text);
 }
 
-QString Length(double mm) {
-    return Tr("%1 mm").arg(NumberText(mm));
-}
-
 QString Angle(double degrees) {
     return Tr("%1°").arg(NumberText(degrees, 2));
 }
@@ -48,8 +44,34 @@ QString NumberText(double value, int decimals) {
     return QLocale().toString(rounded == 0.0 ? 0.0 : rounded, 'f', QLocale::FloatingPointShortest); // No "-0"
 }
 
+QString LengthText(double mm, document::LengthUnit unit, int decimals) {
+    return NumberText(mm / document::MillimetersIn(unit), document::DecimalsFor(mm, unit, decimals)) + QLatin1Char(' ') +
+           QLatin1String(document::SymbolOf(unit));
+}
+
+QString AreaText(double mm2, document::LengthUnit unit, int decimals) {
+    const double scale = document::MillimetersIn(unit);
+    return NumberText(mm2 / (scale * scale), unit == document::LengthUnit::Inch ? decimals + 2 : decimals) +
+           QLatin1Char(' ') + QLatin1String(document::SymbolOf(unit)) + QStringLiteral("²");
+}
+
+QString VolumeText(double mm3, document::LengthUnit unit, int decimals) {
+    const double scale = document::MillimetersIn(unit);
+    return NumberText(mm3 / (scale * scale * scale), unit == document::LengthUnit::Inch ? decimals + 2 : decimals) +
+           QLatin1Char(' ') + QLatin1String(document::SymbolOf(unit)) + QStringLiteral("³");
+}
+
+QString SizeText(const std::array<double, 3>& mm, document::LengthUnit unit, int decimals) {
+    const auto number = [&](double value) {
+        return NumberText(value / document::MillimetersIn(unit), document::DecimalsFor(value, unit, decimals));
+    };
+    return QStringLiteral("%1 × %2 × %3 %4")
+        .arg(number(mm[0]), number(mm[1]), number(mm[2]), QLatin1String(document::SymbolOf(unit)));
+}
+
 Measurement Measure(const document::ICommandSession& session, const std::vector<SelectionInfo>& items) {
     Measurement out;
+    const auto unit = document::UnitOf(session);
     std::vector<kernel::MeasuredItem> measured;
     for (const auto& item : items) {
         auto found = ItemOf(session, item);
@@ -67,18 +89,18 @@ Measurement Measure(const document::ICommandSession& session, const std::vector<
             return out;
         }
         const auto& s = size.value;
-        if (s.length) add(QT_TRANSLATE_NOOP("Measurement", "Length"), Length(*s.length));
+        if (s.length) add(QT_TRANSLATE_NOOP("Measurement", "Length"), LengthText(*s.length, unit));
         if (s.radius) {
-            add(QT_TRANSLATE_NOOP("Measurement", "Radius"), Length(*s.radius));
-            add(QT_TRANSLATE_NOOP("Measurement", "Diameter"), Length(2.0 * *s.radius));
+            add(QT_TRANSLATE_NOOP("Measurement", "Radius"), LengthText(*s.radius, unit));
+            add(QT_TRANSLATE_NOOP("Measurement", "Diameter"), LengthText(2.0 * *s.radius, unit));
         }
         if (s.arcDegrees) add(QT_TRANSLATE_NOOP("Measurement", "Arc angle"), Angle(*s.arcDegrees));
-        if (s.area) add(QT_TRANSLATE_NOOP("Measurement", "Area"), Tr("%1 mm²").arg(NumberText(*s.area)));
-        if (s.perimeter) add(QT_TRANSLATE_NOOP("Measurement", "Perimeter"), Length(*s.perimeter));
-        if (s.volume) add(QT_TRANSLATE_NOOP("Measurement", "Volume"), Tr("%1 mm³").arg(NumberText(*s.volume)));
+        if (s.area) add(QT_TRANSLATE_NOOP("Measurement", "Area"), AreaText(*s.area, unit));
+        if (s.perimeter) add(QT_TRANSLATE_NOOP("Measurement", "Perimeter"), LengthText(*s.perimeter, unit));
+        if (s.volume) add(QT_TRANSLATE_NOOP("Measurement", "Volume"), VolumeText(*s.volume, unit));
         if (s.box) {
             add(QT_TRANSLATE_NOOP("Measurement", "Size"),
-                Tr("%1 × %2 × %3 mm").arg(NumberText(s.box->SizeX()), NumberText(s.box->SizeY()), NumberText(s.box->SizeZ())));
+                SizeText({s.box->SizeX(), s.box->SizeY(), s.box->SizeZ()}, unit));
         }
     } else if (measured.size() == 2) {
         const auto between = kernel::MeasureSeparation(measured.front(), measured.back());
@@ -87,14 +109,13 @@ Measurement Measure(const document::ICommandSession& session, const std::vector<
             return out;
         }
         const auto& [distance, from, to, angle, centers] = between.value;
-        add(QT_TRANSLATE_NOOP("Measurement", "Distance"), Length(distance));
-        if (centers) add(QT_TRANSLATE_NOOP("Measurement", "Between centers"), Length(*centers));
+        add(QT_TRANSLATE_NOOP("Measurement", "Distance"), LengthText(distance, unit));
+        if (centers) add(QT_TRANSLATE_NOOP("Measurement", "Between centers"), LengthText(*centers, unit));
         if (angle) add(QT_TRANSLATE_NOOP("Measurement", "Angle"), Angle(*angle));
         if (distance > 1.0e-6) {
             add(QT_TRANSLATE_NOOP("Measurement", "Along X, Y, Z"),
-                Tr("%1, %2, %3 mm")
-                    .arg(NumberText(std::abs(to.x - from.x)), NumberText(std::abs(to.y - from.y)),
-                         NumberText(std::abs(to.z - from.z))));
+                SizeText({std::abs(to.x - from.x), std::abs(to.y - from.y), std::abs(to.z - from.z)}, unit)
+                    .replace(QStringLiteral(" ×"), QStringLiteral(",")));
         }
         out.separation = between.value;
     }
@@ -107,18 +128,18 @@ QString ShortSize(const document::ICommandSession& session, const SelectionInfo&
     if (!size) {
         return {};
     }
+    const auto unit = document::UnitOf(session);
     if (size.value.box) {
         const auto& box = *size.value.box;
-        return Tr("%1 × %2 × %3 mm")
-            .arg(NumberText(box.SizeX(), 1), NumberText(box.SizeY(), 1), NumberText(box.SizeZ(), 1));
+        return SizeText({box.SizeX(), box.SizeY(), box.SizeZ()}, unit, 1);
     }
     if (size.value.radius) {
-        return Tr("R %1 mm").arg(NumberText(*size.value.radius, 2));
+        return Tr("R %1").arg(LengthText(*size.value.radius, unit, 2));
     }
     if (size.value.length) {
-        return Tr("%1 mm").arg(NumberText(*size.value.length, 2));
+        return LengthText(*size.value.length, unit, 2);
     }
-    return size.value.area ? Tr("%1 mm²").arg(NumberText(*size.value.area, 1)) : QString();
+    return size.value.area ? AreaText(*size.value.area, unit, 1) : QString();
 }
 
 } // namespace spark3d::viewport

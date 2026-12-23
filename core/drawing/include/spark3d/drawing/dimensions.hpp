@@ -44,10 +44,15 @@ struct AnchorPlace {
 /// The angle in degrees between two lines, on the side where `at` is. Nothing for parallel lines.
 [[nodiscard]] std::optional<double> AngleAt(const AnchorPlace& a, const AnchorPlace& b, const Vec2& at);
 
-/// The number with its prefix, suffix and tolerance on one line, such as "Ø20 ±0.1".
+/// The number with its prefix, suffix and tolerance on one line, such as "Ø20 ±0.1". Lengths are given
+/// in mm and written in the unit of the dimension.
 [[nodiscard]] std::string DimensionText(const Dimension& dimension, double value);
+/// One of its numbers. A length in inches gets one more digit.
+[[nodiscard]] std::string DimensionNumber(const Dimension& dimension, double value);
 /// Without needless zeros, and with a point.
 [[nodiscard]] std::string NumberText(double value, int decimals);
+/// The same for a length, in a unit of so many mm. An inch gets one more digit.
+[[nodiscard]] std::string LengthNumber(double mm, double unit, int decimals);
 
 /// Stores where the anchors are now, for when their edges disappear.
 void RememberPlaces(const ViewGeometry& geometry, Dimension& dimension);

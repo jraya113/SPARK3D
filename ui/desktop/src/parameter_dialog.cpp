@@ -1,5 +1,6 @@
 #include "parameter_dialog.hpp"
 
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "theme.hpp"
 
 #include <QCheckBox>
@@ -18,8 +19,8 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
-#include <QStyle>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -46,6 +47,16 @@ struct PanelState {
 PanelState& State() {
     static PanelState state;
     return state;
+}
+
+/// The unit of the document that the panel belongs to.
+document::LengthUnit UnitOf(const QWidget* widget) {
+    for (; widget; widget = widget->parentWidget()) {
+        if (const auto* workspace = qobject_cast<const DesktopWorkspace*>(widget)) {
+            return workspace->Unit();
+        }
+    }
+    return document::LengthUnit::Millimeter;
 }
 
 /// What a field holds, such as "3 edges of body_1".
@@ -95,13 +106,15 @@ std::vector<std::string> PickField::Ids(viewport::SelectionKind kind) const {
 }
 
 ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
-    : QDialog(HostOr(parent)) {
+    : QDialog(HostOr(parent)),
+      unit_(UnitOf(parent)) {
     setObjectName(QStringLiteral("commandPanel"));
     setWindowTitle(title);
     setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
     setAttribute(Qt::WA_StyledBackground);
     setStyleSheet(PanelStyle(CurrentTheme()));
-    setFixedWidth(kWidth);
+    width_ = kWidth;
+    setFixedWidth(width_);
 
     auto* column = new QVBoxLayout(this);
     column->setContentsMargins(1, 1, 1, 1);
@@ -159,19 +172,19 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     ok_ = new QPushButton(tr("OK"), this);
     ok_->setObjectName(QStringLiteral("okButton"));
     ok_->setDefault(true);
-    auto* cancel = new QPushButton(tr("Cancel"), this);
-    cancel->setObjectName(QStringLiteral("cancelButton"));
+    cancel_ = new QPushButton(tr("Cancel"), this);
+    cancel_->setObjectName(QStringLiteral("cancelButton"));
     repeat_ = new QPushButton(QStringLiteral("+"), this);
     repeat_->setObjectName(QStringLiteral("repeatButton"));
     repeat_->setToolTip(tr("Apply and start the same command again"));
-    for (auto* button : {cancel, repeat_}) {
+    for (auto* button : {cancel_, repeat_}) {
         button->setAutoDefault(false);
     }
     connect(ok_, &QPushButton::clicked, this, &QDialog::accept);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+    connect(cancel_, &QPushButton::clicked, this, &QDialog::reject);
     connect(repeat_, &QPushButton::clicked, this, &ParameterDialog::ApplyAndRepeat);
     footer->addWidget(ok_);
-    footer->addWidget(cancel);
+    footer->addWidget(cancel_);
     footer->addWidget(repeat_);
     column->addLayout(footer);
 }
@@ -221,21 +234,27 @@ ValueBox* ParameterDialog::AddNumber(
     double value,
     double min,
     double max,
-    int decimals) {
+    int decimals,
+    bool isLength) {
     auto* spin = new ValueBox(evaluator_, this);
     spin->setObjectName(name);
     spin->setDecimals(decimals);
+    if (isLength) {
+        spin->ShowAsLength(unit_);
+    }
     spin->setRange(min, max);
     spin->setValue(value);
-    spin->setSuffix(suffix);
+    if (!isLength) {
+        spin->setSuffix(suffix);
+    }
     connect(spin, &QDoubleSpinBox::valueChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(label, spin);
     return spin;
 }
 
 ValueBox* ParameterDialog::AddLength(
-    const QString& name, const QString& label, double value, double min, double max) {
-    return AddNumber(name, label, QStringLiteral(" mm"), value, min, max);
+    const QString& name, const QString& label, double value, double min, double max, int decimals) {
+    return AddNumber(name, label, {}, value, min, max, decimals, true);
 }
 
 ValueBox* ParameterDialog::AddAngle(
@@ -342,6 +361,12 @@ QLabel* ParameterDialog::AddNote(const QString& name) {
 
 void ParameterDialog::AddWidget(QWidget* widget) {
     Form()->addRow(widget);
+}
+
+void ParameterDialog::OnlyClose() {
+    ok_->setText(tr("Close"));
+    findChild<QPushButton*>(QStringLiteral("cancelButton"))->hide();
+    repeat_->hide();
 }
 
 void ParameterDialog::AddPick(
@@ -489,6 +514,14 @@ void ParameterDialog::SetShown(QWidget* input, bool shown) {
     QTimer::singleShot(0, this, &ParameterDialog::PlaceInHost);
 }
 
+void ParameterDialog::SetOnlyButton(const QString& text, std::function<void()> action) {
+    ok_->setText(text);
+    disconnect(ok_, &QPushButton::clicked, this, nullptr);
+    connect(ok_, &QPushButton::clicked, this, [action = std::move(action)]() { action(); });
+    cancel_->hide();
+    repeat_->hide();
+}
+
 void ParameterDialog::SetMessage(const QString& message) {
     if (message_->text() == message) {
         return;
@@ -571,17 +604,22 @@ void ParameterDialog::PlaceInHost() {
         }
         slots_[i]->setVisible(used); // No heading over nothing
     }
+    if (fitsWidth_) {
+        ensurePolished();
+        width_ = std::max(width_, scroll_->widget()->minimumSizeHint().width() + scroll_->verticalScrollBar()->sizeHint().width() + 2);
+        setFixedWidth(width_);
+    }
     // Long labels wrap, so the height follows from the width.
     const auto heightOf = [](QLayout* column, int width) {
         column->activate();
         const int wrapped = column->totalHeightForWidth(width);
         return wrapped > 0 ? wrapped : column->totalSizeHint().height();
     };
-    const int around = heightOf(layout(), kWidth) - scroll_->minimumHeight();
-    const int inputs = heightOf(scroll_->widget()->layout(), kWidth - 2);
+    const int around = heightOf(layout(), width_) - scroll_->minimumHeight();
+    const int inputs = heightOf(scroll_->widget()->layout(), width_ - 2);
     const int room = std::max(kLeastInputs, area.height() - 2 * kMargin - around);
     scroll_->setFixedHeight(std::min(inputs, room));
-    resize(kWidth, around + scroll_->minimumHeight());
+    resize(width_, around + scroll_->minimumHeight());
     if (!moved_) {
         const bool right = State().host && State().atRightEdge;
         move(std::max(0, right ? area.right() + 1 - width() - kMargin : area.left() + kMargin), area.top() + kMargin);

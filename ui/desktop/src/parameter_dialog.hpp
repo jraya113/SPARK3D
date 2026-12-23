@@ -59,11 +59,14 @@ public:
     ParameterDialog(const QString& title, QWidget* parent);
     ~ParameterDialog() override;
 
+    [[nodiscard]] document::LengthUnit Unit() const { return unit_; }
+
     /// Evaluates the formulas that the user types into number fields. Set it before adding fields.
     void SetEvaluator(ValueBox::Evaluator evaluator) { evaluator_ = std::move(evaluator); }
 
+    /// All values are in millimeters, whatever unit the document shows.
     ValueBox* AddLength(
-        const QString& name, const QString& label, double value, double min, double max);
+        const QString& name, const QString& label, double value, double min, double max, int decimals = 3);
     ValueBox* AddAngle(
         const QString& name, const QString& label, double value, double min, double max);
     ValueBox* AddRatio(
@@ -76,7 +79,8 @@ public:
         double value,
         double min,
         double max,
-        int decimals = 3);
+        int decimals = 3,
+        bool isLength = false);
     QSpinBox* AddCount(const QString& name, const QString& label, int value, int min, int max);
     /// Like AddCount, but it takes formulas too.
     ValueBox* AddWholeNumber(const QString& name, const QString& label, int value, int min, int max);
@@ -92,6 +96,10 @@ public:
     QLabel* AddNote(const QString& name);
     /// Adds something that has no name of its own beside it, such as a chart.
     void AddWidget(QWidget* widget);
+    /// For a panel whose changes apply at once: one button to close it, and nothing to cancel.
+    void OnlyClose();
+    /// Makes the panel wider than usual when its inputs need it.
+    void FitWidth() { fitsWidth_ = true; }
     /// Adds a line that shows what is selected in the model. `current` returns its name, or
     /// nothing while the selection does not fit. The user can only accept once it fits.
     void AddPick(const QString& label, const QString& request, std::function<QString()> current);
@@ -114,6 +122,10 @@ public:
     void SetMessage(const QString& message);
     /// Asked when the user accepts. The panel stays open and shows the text unless it is empty.
     void SetCheck(std::function<QString()> check) { check_ = std::move(check); }
+
+    /// For a panel that shows something and changes nothing: leaves only this button in place of OK,
+    /// Cancel and "+". `action` has to close the panel.
+    void SetOnlyButton(const QString& text, std::function<void()> action);
 
     /// Where the inputs added from now on go. Behavior is the default.
     void SetSection(Section section) { section_ = section; }
@@ -174,13 +186,17 @@ private:
     std::vector<std::unique_ptr<PickField>> fields_;
     PickField* active_ = nullptr;
     ValueBox::Evaluator evaluator_;
+    document::LengthUnit unit_; // Of the document, for lengths
     std::function<QString()> check_;
     QLabel* message_ = nullptr;
     QPushButton* ok_ = nullptr;
+    QPushButton* cancel_ = nullptr;
     QPushButton* repeat_ = nullptr;
     QWidget* header_ = nullptr;
     QScrollArea* scroll_ = nullptr; // Holds the sections
     QPoint dragFrom_;
+    int width_ = 0;
+    bool fitsWidth_ = false;
     bool moved_ = false; // By the user, so it stays there
 };
 

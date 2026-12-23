@@ -29,6 +29,12 @@ enum class IconTheme { DesktopLight, DesktopDark, TabletLight, TabletDark };
 /// An icon that is drawn sharply at every size and display scale. Null if there is no such icon.
 [[nodiscard]] QIcon MakeIcon(const QString& name, IconTheme theme);
 
+/// The name SPARK3D in gold letters on royal blue, `height` device pixels high. The same in every theme.
+[[nodiscard]] QImage RenderLogo(int height);
+
+/// The icon of the program: the D of the logo. Sharp at every size.
+[[nodiscard]] QIcon AppIcon();
+
 /// The theme of desktop icons made from now on. Icons that exist already keep their colors.
 void SetDesktopIconTheme(IconTheme theme);
 [[nodiscard]] IconTheme DesktopIconTheme();

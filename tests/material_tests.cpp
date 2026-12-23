@@ -18,7 +18,7 @@ const Material& Get(const char* name) {
 }
 
 TEST(MaterialLibraryTest, HasEveryMaterialOfTheTable) {
-    EXPECT_GE(Library().size(), 640u);
+    EXPECT_GE(Library().size(), 1000u);
     EXPECT_GE(Categories().size(), 20u);
     EXPECT_EQ(Categories().front(), "Generic");
     std::set<std::string> categories(Categories().begin(), Categories().end());
@@ -41,8 +41,10 @@ TEST(MaterialLibraryTest, NamesAreUniqueAndValuesPossible) {
             EXPECT_LE(*m.yieldStrength, *m.tensileStrength) << m.name;
         }
         if (m.youngsModulus && m.category != "Wood") {
-            EXPECT_GT(*m.youngsModulus, 500.0) << m.name << " is in MPa";
-            EXPECT_LT(*m.youngsModulus, 600000.0) << m.name << " is in MPa";
+            // Foam cores and rubber are the softest, diamond is the stiffest
+            const bool soft = m.category == "Foam" || m.category == "Rubber";
+            EXPECT_GT(*m.youngsModulus, soft ? 10.0 : 500.0) << m.name << " is in MPa";
+            EXPECT_LT(*m.youngsModulus, 1100000.0) << m.name << " is in MPa";
         }
         if (m.expansion) {
             EXPECT_LT(*m.expansion, 3.0e-4) << m.name << " is per kelvin";
@@ -78,6 +80,48 @@ TEST(MaterialLibraryTest, ValuesHaveTheUnitsOfTheInterface) {
     EXPECT_NEAR(m.expansion.value_or(0), 23.4e-6, 0.5e-6);
     EXPECT_NEAR(Get("Aluminum 7075-T6").resistivity.value_or(0), 5.15e-8, 0.1e-8);
     EXPECT_NEAR(m.meltingPoint.value_or(0), 585.0, 5.0);
+}
+
+TEST(MaterialLibraryTest, SteelsHaveTheHeatValuesOfTheEurocode) {
+    const auto& m = Get("Steel S355JR");
+    EXPECT_NEAR(m.conductivity.value_or(0), 53.3, 0.1);
+    EXPECT_NEAR(m.specificHeat.value_or(0), 440.0, 5.0);
+}
+
+TEST(MaterialLibraryTest, HasAerospaceMetalsAndPlastics) {
+    const auto& nickel = Get("Inconel 718, Aged Bar");
+    EXPECT_NEAR(nickel.density, 8220.0, 10.0);
+    EXPECT_NEAR(nickel.youngsModulus.value_or(0), 202700.0, 500.0);
+    EXPECT_NEAR(nickel.yieldStrength.value_or(0), 1034.0, 5.0);
+    const auto& plastic = Get("Polymethylpentene (PMP)");
+    EXPECT_NEAR(plastic.conductivity.value_or(0), 0.167, 0.002);
+    EXPECT_NEAR(plastic.specificHeat.value_or(0), 2180.0, 10.0);
+    EXPECT_NEAR(plastic.expansion.value_or(0), 117.0e-6, 1.0e-6);
+}
+
+TEST(MaterialLibraryTest, SaysWhichValuesAreOnlyTypical) {
+    for (const auto& m : Library()) {
+        if (m.source.find("agentcad") != std::string::npos) {
+            EXPECT_NE(m.note.find("typical"), std::string::npos) << m.name;
+        }
+    }
+}
+
+TEST(MaterialLibraryTest, MostMetalsAndWoodsCanBeStudied) {
+    int metals = 0, stiff = 0, heat = 0, woods = 0, woodHeat = 0;
+    for (const auto& m : Library()) {
+        if (m.category == "Steel" || m.category == "Aluminum" || m.category == "Titanium and Nickel") {
+            ++metals;
+            stiff += m.youngsModulus && m.density > 0.0;
+            heat += m.conductivity.has_value();
+        } else if (m.category == "Wood") {
+            ++woods;
+            woodHeat += m.conductivity && m.specificHeat;
+        }
+    }
+    EXPECT_GT(stiff, metals * 95 / 100);
+    EXPECT_GT(heat, metals * 3 / 4);
+    EXPECT_GT(woodHeat, woods * 9 / 10);
 }
 
 TEST(MaterialLibraryTest, OlderDocumentsKeepTheirMaterial) {
@@ -147,6 +191,14 @@ TEST(MaterialLibraryTest, ImpossibleValuesAreRefusedWithAReason) {
     EXPECT_EQ(Problem(m), "");
     m.meltingPoint = -300.0;
     EXPECT_NE(Problem(m), "");
+}
+
+TEST(MaterialLibraryTest, EveryMaterialKeepsItsDigitsInADocument) {
+    for (const auto& m : spark3d::materials::Library()) {
+        EXPECT_EQ(spark3d::materials::ReadCsv(spark3d::materials::WriteCsv({&m, 1}), m.name), m) << m.name;
+    }
+    EXPECT_FALSE(spark3d::materials::ReadCsv("name,density\nA,5\n", "B"));
+    EXPECT_FALSE(spark3d::materials::ReadCsv("", ""));
 }
 
 } // namespace

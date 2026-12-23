@@ -9,6 +9,7 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
+constexpr int kInchDecimals = 6; // In mm, enough for a 64th of an inch
 constexpr int kTextMargin = 6; // The border and side padding that the theme gives to fields
 
 } // namespace
@@ -44,8 +45,26 @@ void ValueBox::showEvent(QShowEvent* event) {
     PlaceText();
 }
 
+void ValueBox::ShowAsLength(document::LengthUnit unit) {
+    unit_ = unit;
+    if (unit == document::LengthUnit::Inch) {
+        setDecimals(kInchDecimals);
+        setSingleStep(2.54);
+    }
+    setSuffix(QLatin1Char(' ') + QLatin1String(document::SymbolOf(unit)));
+}
+
+void ValueBox::ShowAsNumber(const QString& suffix) {
+    unit_.reset();
+    setSuffix(suffix);
+}
+
 QString ValueBox::Typed(const QString& text) const {
     QString typed = text.section(QLatin1Char('='), 0, 0).trimmed();
+    if (unit_) {
+        // The unit stays behind what is typed, so "5 mm" can arrive as "5 mm in".
+        return typed.endsWith(suffix()) ? typed.chopped(suffix().size()).trimmed() : typed;
+    }
     const QString unit = suffix().trimmed();
     if (!unit.isEmpty() && typed.endsWith(unit)) {
         const QString rest = typed.chopped(unit.size());
@@ -58,15 +77,51 @@ QString ValueBox::Typed(const QString& text) const {
     return typed;
 }
 
-std::optional<double> ValueBox::Evaluate(const QString& typed) const {
+std::optional<double> ValueBox::PlainNumber(const QString& typed) const {
     bool isNumber = false;
     double value = locale().toDouble(typed, &isNumber);
     if (!isNumber) {
         value = typed.toDouble(&isNumber);
     }
-    if (isNumber) {
+    return isNumber ? std::optional(value) : std::nullopt;
+}
+
+std::optional<double> ValueBox::EvaluateLength(const QString& typed) const {
+    using document::LengthUnit;
+    if (const auto number = PlainNumber(typed)) {
         formula_.clear();
-        return value;
+        return *number * document::MillimetersIn(*unit_);
+    }
+    for (const auto unit : {LengthUnit::Millimeter, LengthUnit::Inch}) {
+        const QString symbol = QLatin1String(document::SymbolOf(unit));
+        if (typed.endsWith(symbol)) {
+            if (const auto number = PlainNumber(typed.chopped(symbol.size()).trimmed())) {
+                formula_.clear();
+                return *number * document::MillimetersIn(unit);
+            }
+        }
+    }
+    const auto length = evaluator_ ? document::ParseLength(typed.toStdString(), *unit_) : std::nullopt;
+    if (!length) {
+        return std::nullopt;
+    }
+    const auto formula = QString::fromStdString(length->formula);
+    const auto result = evaluator_(formula);
+    if (result) {
+        // Without a parameter, "1/2 in" is just a number.
+        const bool keeps = length->isLinked || (*unit_ == LengthUnit::Millimeter && !length->hasUnits);
+        formula_ = keeps ? formula : QString();
+    }
+    return result;
+}
+
+std::optional<double> ValueBox::Evaluate(const QString& typed) const {
+    if (unit_) {
+        return EvaluateLength(typed);
+    }
+    if (const auto number = PlainNumber(typed)) {
+        formula_.clear();
+        return number;
     }
     if (typed.isEmpty() || !evaluator_) {
         return std::nullopt;
@@ -79,16 +134,17 @@ std::optional<double> ValueBox::Evaluate(const QString& typed) const {
 }
 
 QString ValueBox::Formula() const {
-    const QString typed = Typed(lineEdit()->text());
-    bool isNumber = false;
-    static_cast<void>(locale().toDouble(typed, &isNumber));
-    if (!isNumber) {
-        static_cast<void>(typed.toDouble(&isNumber));
-    }
-    return isNumber || !Evaluate(typed) ? QString() : typed;
+    return Evaluate(Typed(lineEdit()->text())) ? formula_ : QString();
 }
 
 void ValueBox::SetFormula(const QString& formula) {
+    if (unit_ == document::LengthUnit::Inch) {
+        // The formula gives millimeters. Without a parameter, it would now be read as inches.
+        const auto length = document::ParseLength(formula.toStdString(), *unit_);
+        if (!length || !length->isLinked) {
+            return;
+        }
+    }
     if (const auto value = Evaluate(formula)) {
         // The value may be the same as before, and then setValue does not write the text.
         setValue(*value);
@@ -105,12 +161,17 @@ QValidator::State ValueBox::validate(QString& text, int&) const {
 }
 
 double ValueBox::valueFromText(const QString& text) const {
+    if (unit_ && text == textFromValue(value()) + suffix()) {
+        return value(); // The text is rounded, and nobody has changed it.
+    }
     return Evaluate(Typed(text)).value_or(value());
 }
 
 QString ValueBox::textFromValue(double value) const {
-    QString number = locale().toString(value, 'f', decimals());
-    if (decimals() > 0) {
+    const auto unit = unit_.value_or(document::LengthUnit::Millimeter);
+    const int digits = unit_ ? document::DecimalsFor(value, unit, unit == document::LengthUnit::Inch ? 3 : decimals()) : decimals();
+    QString number = locale().toString(value / document::MillimetersIn(unit), 'f', digits);
+    if (digits > 0) {
         while (number.endsWith(QLatin1Char('0'))) {
             number.chop(1);
         }

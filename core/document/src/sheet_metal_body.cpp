@@ -42,6 +42,18 @@ std::optional<FeatureNode> MakerOf(const ICommandSession& session, std::string_v
     return std::nullopt;
 }
 
+kernel::Result<sheetmetal::DevelopmentPtr> DevelopmentOf(const ICommandSession& session, std::string_view bodyId) {
+    const auto shape = session.GetBodyShape(bodyId);
+    if (!shape) {
+        return kernel::Result<sheetmetal::DevelopmentPtr>::Failure(shape.error);
+    }
+    sheetmetal::UnfoldOptions options;
+    if (const auto rule = FindSheetMetalRule(session.ListFeatures(), bodyId)) {
+        options.kFactor = rule->kFactor;
+    }
+    return sheetmetal::SheetMetalEngine::Develop(shape.value, options);
+}
+
 } // namespace
 
 std::optional<sheetmetal::SheetMetalRule> FindSheetMetalRule(
@@ -69,15 +81,7 @@ std::optional<sheetmetal::SheetMetalRule> FindSheetMetalRule(
 
 kernel::Result<sheetmetal::FlatPattern> FlatPatternOf(const ICommandSession& session, std::string_view bodyId) {
     using Out = kernel::Result<sheetmetal::FlatPattern>;
-    const auto shape = session.GetBodyShape(bodyId);
-    if (!shape) {
-        return Out::Failure(shape.error);
-    }
-    sheetmetal::UnfoldOptions options;
-    if (const auto rule = FindSheetMetalRule(session.ListFeatures(), bodyId)) {
-        options.kFactor = rule->kFactor;
-    }
-    const auto development = sheetmetal::SheetMetalEngine::Develop(shape.value, options);
+    const auto development = DevelopmentOf(session, bodyId);
     if (!development) {
         return Out::Failure(development.error);
     }
@@ -99,6 +103,12 @@ kernel::Result<sheetmetal::FlatPattern> FlatPatternOf(const ICommandSession& ses
         bend.id = number == 1 ? name : name + " (" + std::to_string(number) + ")";
     }
     return pattern;
+}
+
+kernel::Result<sheetmetal::SheetMotion> UnfoldingOf(const ICommandSession& session, std::string_view bodyId) {
+    const auto development = DevelopmentOf(session, bodyId);
+    return development ? sheetmetal::SheetMetalEngine::MakeMotion(development.value)
+                       : kernel::Result<sheetmetal::SheetMotion>::Failure(development.error);
 }
 
 } // namespace spark3d::document

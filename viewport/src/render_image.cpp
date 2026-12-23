@@ -47,6 +47,8 @@ kernel::Result<Picture> PicturePainter::Draw(const document::ICommandSession& se
     if ((isRealistic || (!options.appearance.empty() && options.appearance != "default")) && !impl_->renderer->GetEnvironmentTexture()) {
         ConfigureHdriEnvironment(impl_->renderer, LightingPreset::StudioNeutral); // Metal is black without surroundings.
     }
+    scene.SetBodyLooks(options.looks);
+    scene.SetCenterMark(options.centerMark);
     impl_->renderer->SetGradientBackground(options.top != options.bottom);
     impl_->renderer->SetBackground(options.bottom.data());
     impl_->renderer->SetBackground2(options.top.data());
