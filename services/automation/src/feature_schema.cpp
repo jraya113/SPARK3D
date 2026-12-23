@@ -151,8 +151,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::BlendSurface, "A surface from edges of a body to edges of another one, or of the same one. It goes on from the faces there as smoothly as smoothness and smoothness2 say", "body edges toolBody toolEdges"},
     TypeText{FeatureType::MatchSurface, "Bends the face at an open edge of a surface so that it meets the edge toolEdges of another body smoothly", "body edges toolBody toolEdges"},
     TypeText{FeatureType::HealSurfaces, "Repairs surfaces, usually imported ones, and joins them: closes gaps, removes tiny edges and narrow faces, and patches holes up to holeSize across", "toolBodies"},
+    TypeText{FeatureType::PatternFollow, "Copies of a placed part at the places of a pattern that another placed part has inside. It cannot be added here", "body toolBody"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::HealSurfaces) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::PatternFollow) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 

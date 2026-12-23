@@ -24,6 +24,9 @@ add_library(spark3d_document STATIC
     src/sheet_metal_style.cpp
     src/body_to_part.cpp
     src/browser_notes.cpp
+    src/bom_settings.cpp
+    src/representations.cpp
+    src/simplify.cpp
     src/component.cpp
     src/component_copy.cpp
     src/curve_equation.cpp

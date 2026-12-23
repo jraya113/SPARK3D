@@ -1,5 +1,8 @@
 #include "spark3d/assembly/contact.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/bom_settings.hpp"
+#include "spark3d/document/representations.hpp"
+#include "spark3d/document/simplify.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/component_copy.hpp"
 #include "spark3d/document/constraint_items.hpp"
@@ -392,6 +395,62 @@ TEST_F(ComponentTest, TheBillOfMaterialsCountsRepeats) {
     EXPECT_EQ(parts[1].name, "plate");
     EXPECT_EQ(parts[1].count, 5);
     EXPECT_NEAR(spark3d::document::TotalMassKg(parts), spark3d::document::TotalMassKg(lines), 1e-12);
+}
+
+TEST_F(ComponentTest, TheBillOfMaterialsFollowsItsSettings) {
+    using namespace spark3d::document;
+    const auto plate = SavePlate(); // 30 x 20 x 10
+    DocumentSession stack;
+    ASSERT_TRUE(stack.AddFeature(Component(plate)).ok);
+    ASSERT_TRUE(stack.AddFeature(Component(plate, {0, 0, 10})).ok);
+    const auto stackPath = folder / "stack.spark3d";
+    Save(stack, stackPath);
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Component(stackPath)).ok);
+    ASSERT_TRUE(session.AddFeature(Component(stackPath, {100, 0, 0})).ok);
+    ASSERT_TRUE(session.AddFeature(Component(plate, {200, 0, 0})).ok);
+    AddBox(session, 1, 1, 1, {0, 500, 0});
+    const auto lines = BillOfMaterials(session, "", "Plain", [](const std::string&, const auto*) { return 1000.0; });
+    ASSERT_EQ(lines.size(), 3U);
+
+    BomSettings settings;
+    auto rows = BomRows(lines, settings, BomView::Structured);
+    ASSERT_EQ(rows.size(), 3U);
+    EXPECT_EQ(rows[0].children.at(0).item, "1.1");
+    EXPECT_EQ(rows[2].item, "3");
+    EXPECT_NEAR(TotalMassKg(rows), TotalMassKg(lines), 1e-12);
+
+    // The user gives the small box number 1. The others take what is free, and the rows follow.
+    settings.items[rows[2].path] = "1";
+    rows = BomRows(lines, settings, BomView::Structured);
+    EXPECT_EQ(rows[0].line.file, "");
+    EXPECT_EQ(rows[1].item, "2");
+    EXPECT_EQ(rows[1].line.name, "stack");
+
+    settings.SetStructure(lines[2], BomStructure::Reference);
+    settings.SetStructure(lines[0], BomStructure::Phantom);
+    rows = BomRows(lines, settings, BomView::Structured); // Two plates from each stack, and the single one
+    ASSERT_EQ(rows.size(), 1U);
+    EXPECT_EQ(rows[0].line.name, "plate");
+    EXPECT_EQ(rows[0].line.count, 5);
+
+    settings.SetStructure(lines[0], BomStructure::Purchased);
+    rows = BomRows(lines, settings, BomView::PartsOnly);
+    ASSERT_EQ(rows.size(), 2U);
+    EXPECT_EQ(rows[0].line.name, "stack");
+    EXPECT_EQ(rows[0].line.count, 2);
+    EXPECT_NEAR(rows[0].line.massKg, 0.012, 1e-9);
+    EXPECT_EQ(rows[1].line.count, 1);
+
+    settings.columns = {"Supplier"};
+    settings.SetCell(lines[1], "Supplier", "Any");
+    settings.SetCell(lines[1], kDescriptionCell, "Base plate");
+    ASSERT_TRUE(StoreBomSettings(session, settings).ok);
+    EXPECT_EQ(ReadBomSettings(session), settings);
+    EXPECT_EQ(ReadBomSettings(session).Cell(lines[1], "Supplier"), "Any");
+    settings.SetCell(lines[1], "Supplier", "");
+    settings.SetCell(lines[1], kDescriptionCell, "");
+    EXPECT_FALSE(settings.parts.contains(BomKey(lines[1])));
 }
 
 TEST_F(ComponentTest, AMissingPartDoesNotKeepTheAssemblyFromOpening) {
@@ -1136,6 +1195,46 @@ TEST_F(ConstraintTest, APartBringsItsJointOrigins) {
     EXPECT_NE(session.AddFeature(joint).error.find("joint origin"), std::string::npos);
 }
 
+TEST_F(ConstraintTest, AConstraintIsDrivenAndItsValueKept) {
+    using spark3d::assembly::DrivenValue;
+    const auto mate = Add(Constrain(ConstraintKind::Mate, {0, 0, 1}, {0, 0, -1}));
+    const auto before = session.ContentId();
+    const auto drive = session.DriveConstraint(mate, DrivenValue::Offset, false);
+    ASSERT_TRUE(drive.ok) << drive.error;
+    EXPECT_NEAR(drive.value->Value(), 0.0, 1e-9);
+    EXPECT_TRUE(drive.value->To(12.0));
+    ASSERT_EQ(drive.value->Places().size(), 1U);
+    EXPECT_EQ(session.ContentId(), before); // Nothing is kept yet.
+    ASSERT_TRUE(session.KeepDriven(*drive.value).ok);
+    EXPECT_NEAR(Second().min.z, 22.0, 1e-3);
+    EXPECT_NEAR(session.GetFeature(mate)->parameters.at(param::kOffset), 12.0, 1e-9);
+    ASSERT_TRUE(session.Undo().ok); // Value and places are one step.
+    EXPECT_NEAR(Second().min.z, 10.0, 1e-3);
+    EXPECT_FALSE(session.DriveConstraint(mate, DrivenValue::Angle, false).ok);
+}
+
+TEST_F(ConstraintTest, ADriveStopsWherePartsTouch) {
+    using spark3d::assembly::DrivenValue;
+    auto second = *session.GetFeature("feat_2");
+    second.plane = spark3d::document::PlaceFromAngles({100, 0, 0}, {0, 0, 0});
+    ASSERT_TRUE(session.UpdateFeature(second).ok);
+    // The right side of the first plate and the left one of the second plate, 70 mm apart
+    auto apart = Constrain(ConstraintKind::Mate, {1, 0, 0}, {-1, 0, 0});
+    apart.parameters[param::kOffset] = 70.0;
+    const auto mate = Add(apart);
+    const auto through = session.DriveConstraint(mate, DrivenValue::Offset, false);
+    ASSERT_TRUE(through.ok) << through.error;
+    EXPECT_TRUE(through.value->To(-10.0));
+    const auto careful = session.DriveConstraint(mate, DrivenValue::Offset, true);
+    ASSERT_TRUE(careful.ok) << careful.error;
+    EXPECT_FALSE(careful.value->To(-10.0));
+    EXPECT_NEAR(careful.value->Value(), 0.0, 0.06);
+    ASSERT_TRUE(careful.value->StoppedBy());
+    EXPECT_EQ(careful.value->StoppedBy()->first, "body_1");
+    EXPECT_TRUE(careful.value->To(20.0)); // Away again
+    EXPECT_FALSE(careful.value->StoppedBy());
+}
+
 TEST_F(ConstraintTest, PartsOfAContactSetStopWhenTheyTouch) {
     // The second plate stands on the same ground, 70 mm away.
     auto second = *session.GetFeature("feat_2");
@@ -1265,6 +1364,161 @@ TEST_F(ConstraintTest, PartsAreCopiedWithTheirJoints) {
     ASSERT_TRUE(again.ok) << again.error;
     EXPECT_NEAR(session.ListBodies()[3].bounds.max.z, 0.0, 1e-5);
     EXPECT_EQ(session.GetAssemblyState().freedom.at(held[0].id), 0);
+}
+
+TEST_F(ConstraintTest, EveryPositionHasValuesOfItsOwn) {
+    using namespace spark3d::document;
+    const auto mate = Add(Constrain(ConstraintKind::Mate, {0, 0, 1}, {0, 0, -1}));
+    const auto offset = [&](double value) {
+        auto f = *session.GetFeature(mate);
+        f.parameters[param::kOffset] = value;
+        const auto changed = session.UpdateFeature(f);
+        ASSERT_TRUE(changed.ok) << changed.error;
+    };
+    ASSERT_TRUE(AddPosition(session, "Open").ok);
+    offset(25.0);
+    EXPECT_NEAR(Second().min.z, 35.0, 1e-3);
+
+    ASSERT_TRUE(ActivatePosition(session, 0).ok);
+    EXPECT_NEAR(Second().min.z, 10.0, 1e-3);
+    ASSERT_TRUE(session.Undo().ok); // One step
+    EXPECT_NEAR(Second().min.z, 35.0, 1e-3);
+    EXPECT_EQ(ReadRepresentations(session).activePosition, 1);
+    ASSERT_TRUE(session.Redo().ok);
+
+    // The main position changes by itself, and the other one keeps its value.
+    offset(3.0);
+    ASSERT_TRUE(ActivatePosition(session, 1).ok);
+    EXPECT_NEAR(Second().min.z, 35.0, 1e-3);
+    EXPECT_FALSE(RemovePosition(session, 1).ok);
+    ASSERT_TRUE(session.SetSuppressed(mate, true).ok);
+    ASSERT_TRUE(ActivatePosition(session, 0).ok);
+    EXPECT_FALSE(session.GetFeature(mate)->suppressed);
+    EXPECT_NEAR(Second().min.z, 13.0, 1e-3);
+    ASSERT_TRUE(ActivatePosition(session, 1).ok);
+    EXPECT_TRUE(session.GetFeature(mate)->suppressed);
+    ASSERT_TRUE(ActivatePosition(session, 0).ok);
+    ASSERT_TRUE(RemovePosition(session, 1).ok);
+    EXPECT_TRUE(session.Record(kRepresentationsRecord).empty());
+}
+
+TEST_F(ConstraintTest, DesignViewsAreSaved) {
+    using namespace spark3d::document;
+    Representations r;
+    EXPECT_EQ(AddView(r, "Inside"), 1);
+    r.views[0].hiddenBodies = {"body_1"};
+    r.views[0].bodyColors["body_2"] = {1.0, 0.5, 0.0};
+    r.views[0].camera = PresentationCamera{};
+    r.views[0].isLocked = true;
+    EXPECT_EQ(AddView(r, "Second"), 2); // Begins like the active one
+    EXPECT_FALSE(r.views[1].isLocked);
+    EXPECT_EQ(r.views[1].hiddenBodies, r.views[0].hiddenBodies);
+    ASSERT_TRUE(StoreRepresentations(session, r).ok);
+    const auto read = ReadRepresentations(session);
+    EXPECT_EQ(read.views, r.views);
+    ASSERT_NE(read.ActiveView(), nullptr);
+    EXPECT_EQ(read.ActiveView()->name, "Second");
+}
+
+TEST_F(ComponentTest, AnAssemblyIsSimplified) {
+    using namespace spark3d::document;
+    DocumentSession session;
+    const auto plate = SavePlate(); // 30 x 20 x 10
+    ASSERT_TRUE(session.AddFeature(Component(plate)).ok);
+    ASSERT_TRUE(session.AddFeature(Component(plate, {0, 0, 10})).ok);
+    AddBox(session, 1, 1, 1, {200, 0, 0});
+    std::vector<std::string> bodies;
+    for (const auto& body : session.ListBodies()) {
+        bodies.push_back(body.id);
+    }
+    SimplifyOptions options;
+    options.smallestPart = 5.0;
+    const auto seen = BodiesSeenFromOutside(session, bodies);
+    ASSERT_TRUE(seen.ok) << seen.error;
+    const auto out = LeftOut(session, bodies, seen.value, options);
+    EXPECT_EQ(out, (std::set<std::string>{bodies[2]}));
+    const auto light = Simplify(session, bodies, out, options);
+    ASSERT_TRUE(light.ok) << light.error;
+    EXPECT_EQ(light.value.note, "");
+    EXPECT_EQ(light.value.bodies, 2);
+    EXPECT_EQ(light.value.facesBefore, 18);
+    EXPECT_EQ(light.value.faces, 6); // One block
+    EXPECT_EQ(session.ListBodies().size(), 3U);
+    EXPECT_FALSE(Simplify(session, bodies, {bodies.begin(), bodies.end()}, options).ok);
+}
+
+TEST_F(ComponentTest, CopiesFollowAPatternInsideAPart) {
+    // A plate with a hole that a circular pattern repeats around the origin
+    const auto path = folder / "parts" / "flange.spark3d";
+    const auto saveFlange = [&](int count) {
+        DocumentSession part;
+        const auto body = AddBox(part, 60, 60, 10, {-30, -30, 0});
+        FeatureNode hole;
+        hole.type = FeatureType::Hole;
+        hole.targetBodyId = body;
+        for (const auto& face : part.ListFaces(body)) {
+            if (face.info.normal.z > 0.99) {
+                hole.targetFaceId = face.id;
+            }
+        }
+        hole.parameters = {{param::kDiameter, 4.0}, {param::kThroughAll, 1.0}, {param::kOffsetU, 20.0}};
+        const auto drilled = part.AddFeature(hole);
+        ASSERT_TRUE(drilled.ok) << drilled.error;
+        FeatureNode around;
+        around.type = FeatureType::PatternCircular;
+        around.name = "Holes";
+        around.targetBodyId = body;
+        around.referenceFeatureIds = {drilled.affectedFeatureIds.at(0)};
+        around.parameters = {{param::kCount, static_cast<double>(count)}, {param::kAngleDeg, 360.0}, {param::kAxis, 2.0}};
+        const auto repeated = part.AddFeature(around);
+        ASSERT_TRUE(repeated.ok) << repeated.error;
+        Save(part, path);
+    };
+    saveFlange(4);
+    const auto screw = folder / "parts" / "screw.spark3d";
+    {
+        DocumentSession part;
+        AddBox(part, 2, 2, 2, {-1, -1, -1});
+        Save(part, screw);
+    }
+    DocumentSession session;
+    const auto flange = session.AddFeature(Component(path, {100, 0, 0}, {90, 0, 0})); // Its Z points along -Y now.
+    ASSERT_TRUE(flange.ok) << flange.error;
+    const auto patterns = session.ListFeatures()[0].component->patterns;
+    ASSERT_EQ(patterns.size(), 1U);
+    EXPECT_EQ(patterns[0].name, "Holes");
+    EXPECT_EQ(patterns[0].places.size(), 3U);
+    const auto one = session.AddFeature(Component(screw, {120, 0, 0}));
+    ASSERT_TRUE(one.ok) << one.error;
+    FeatureNode follow;
+    follow.type = FeatureType::PatternFollow;
+    follow.targetBodyId = one.affectedBodyIds.at(0);
+    follow.toolBodyId = flange.affectedBodyIds.at(0);
+    follow.sourceId = patterns[0].id;
+    const auto added = session.AddFeature(follow);
+    ASSERT_TRUE(added.ok) << added.error;
+    const auto centers = [&]() {
+        std::set<std::pair<int, int>> out; // X and Z
+        for (const auto& body : session.ListBodies()) {
+            const auto& box = body.bounds;
+            if (box.max.x - box.min.x < 5.0) {
+                out.insert({static_cast<int>(std::lround(0.5 * (box.max.x + box.min.x))), static_cast<int>(std::lround(0.5 * (box.max.z + box.min.z)))});
+            }
+        }
+        return out;
+    };
+    EXPECT_EQ(centers(), (std::set<std::pair<int, int>>{{120, 0}, {80, 0}, {100, 20}, {100, -20}}));
+
+    // The document keeps the link, and more holes bring more screws.
+    Save(session, folder / "assembly.spark3d");
+    DocumentSession opened;
+    Open(opened, folder / "assembly.spark3d");
+    EXPECT_EQ(opened.ListBodies().size(), 5U);
+    saveFlange(6);
+    auto changed = session.ListFeatures()[0];
+    changed.component = library.Load(changed.componentFile);
+    ASSERT_TRUE(session.UpdateFeature(changed).ok);
+    EXPECT_EQ(session.ListBodies().size(), 7U);
 }
 
 } // namespace

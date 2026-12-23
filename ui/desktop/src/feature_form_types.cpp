@@ -220,6 +220,66 @@ bool FeatureForm::AddInputs() {
         });
         return true;
     }
+    case Type::PatternFollow: {
+        TargetBody(Tr("Select the part to repeat"));
+        auto* pattern = panel_.AddChoice(QStringLiteral("pattern"), Tr("Follows:"), {});
+        const auto features = workspace_.session_.ListFeatures();
+        for (const auto& f : features) {
+            if (f.type != Type::Component || !f.component || !document::IsActive(f)) {
+                continue;
+            }
+            for (const auto& each : f.component->patterns) {
+                pattern->addItem(Tr("%1 of %2").arg(QString::fromStdString(each.name), QString::fromStdString(f.name)),
+                                 QStringList{QString::fromStdString(f.outputBodyId), QString::fromStdString(each.id), QString::number(each.places.size())});
+                if (f.outputBodyId == start_.toolBodyId && each.id == start_.sourceId) {
+                    pattern->setCurrentIndex(pattern->count() - 1);
+                }
+            }
+        }
+        if (pattern->count() == 0) {
+            workspace_.Refuse(Tr("No placed part has a pattern inside. Open a part and add one, such as a circular pattern of a hole."));
+            return false;
+        }
+        // A click on the other part takes its pattern. The list is there for parts with more than one.
+        auto* holder = Pick("patternPart", Tr("Pattern in:"), Tr("Click the part whose pattern it follows"), {Kind::Body});
+        const auto partNow = [pattern]() { return pattern->currentData().toStringList().value(0).toStdString(); };
+        if (!IsNew()) {
+            Fill(holder, Kind::Body, {}, {partNow()});
+        }
+        OnChange([this, pattern, holder, partNow]() {
+            if (holder->items.empty() || holder->BodyId() == partNow()) {
+                return;
+            }
+            for (int i = 0; i < pattern->count(); ++i) {
+                if (pattern->itemData(i).toStringList().value(0).toStdString() == holder->BodyId()) {
+                    pattern->setCurrentIndex(i);
+                    return;
+                }
+            }
+            workspace_.Refuse(Tr("%1 has no pattern inside.").arg(workspace_.NameOfPart(holder->BodyId())));
+            holder->items.clear();
+            Fill(holder, Kind::Body, {}, {partNow()});
+        });
+        QObject::connect(pattern, &QComboBox::activated, &panel_, [this, holder, partNow]() {
+            holder->items.clear();
+            Fill(holder, Kind::Body, {}, {partNow()});
+        });
+        OnRead([pattern](FeatureNode& f) {
+            const auto chosen = pattern->currentData().toStringList();
+            f.toolBodyId = chosen.value(0).toStdString();
+            f.sourceId = chosen.value(1).toStdString();
+        });
+        auto* at = Count(param::kCopyNumber, "copyNumber", Tr("The part is at place:"), 1);
+        at->setToolTip(Tr("Place 1 is the first one of the pattern. Change it when the part sits at another one"));
+        SkipInputs([this, pattern]() {
+            std::vector<std::pair<int, QString>> copies;
+            for (int i = 1; i <= pattern->currentData().toStringList().value(2).toInt(); ++i) {
+                copies.push_back({document::PatternCopy(i), Tr("Copy %1").arg(i)});
+            }
+            return copies;
+        });
+        return true;
+    }
     case Type::PatternPath: {
         RepeatInputs();
         auto* path = SketchChoice("sketch", Tr("Sketch:"), Shape::Open, start_.referenceFeatureId, true);

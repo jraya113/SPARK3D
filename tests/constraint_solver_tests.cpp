@@ -86,6 +86,27 @@ TEST(ConstraintSolverTest, PartsThatFaceTheWrongWayTurnOver) {
     EXPECT_NEAR(At(solver.Parts()[1].place, kTop.point).z, 10.0, 1e-5);
 }
 
+TEST(ConstraintSolverTest, AxesKeepADistance) {
+    auto apart = Make(ConstraintKind::Mate, 0, kHole, 1, kHole);
+    apart.offset = 12.0;
+    for (const Plane3& start : {Plane3{}, Plane3{{70, 20, 35}}}) { // In one line, and away from each other
+        ConstraintSolver solver({Block({}, true), Block(start)}, {apart});
+        ASSERT_TRUE(solver.Solve()) << solver.ErrorOf(0);
+        const Vec3 at = At(solver.Parts()[1].place, kHole.point);
+        EXPECT_NEAR(std::hypot(at.x - 10.0, at.y - 10.0), 12.0, 1e-5);
+        EXPECT_NEAR(std::abs(solver.Parts()[1].place.normal.z), 1.0, 1e-7);
+        EXPECT_EQ(solver.Freedom()[1], 3); // Around both axes and along them
+    }
+}
+
+TEST(ConstraintSolverTest, APartMovesRatherThanTurns) {
+    Datum middle = kRim;
+    middle.form = Form::Point;
+    ConstraintSolver solver({Block({}, true), Block({{100, 60, 30}})}, {Make(ConstraintKind::Mate, 0, middle, 1, kHole)});
+    ASSERT_TRUE(solver.Solve()) << solver.ErrorOf(0);
+    EXPECT_GT(solver.Parts()[1].place.normal.z, 0.98);
+}
+
 TEST(ConstraintSolverTest, ThreeMatesHoldTogether) {
     std::vector<PartConstraint> all{Make(ConstraintKind::Mate, 0, kTop, 1, kBottom),
                                     Make(ConstraintKind::Flush, 0, kRight, 1, kRight),
@@ -134,6 +155,72 @@ TEST(ConstraintSolverTest, AnglesAndTangents) {
     ConstraintSolver wrong({Block({}, true), Block(kAside)}, {Make(ConstraintKind::Tangent, 0, kTop, 1, kTop)});
     EXPECT_FALSE(wrong.Solve());
     EXPECT_NE(wrong.ErrorOf(0).find("cylinder"), std::string::npos);
+}
+
+TEST(ConstraintSolverTest, AnAngleIsDrivenAllTheWayAround) {
+    // The second block turns on a hinge along Y, held by the angle between the two tops.
+    const Datum hinge{Form::Axis, {0, 15, 0}, {0, 1, 0}, {1, 0, 0}, 0};
+    auto angle = Make(ConstraintKind::Angle, 0, kTop, 1, kTop);
+    ConstraintSolver solver({Block({}, true), Block({})}, {Make(ConstraintKind::Rotational, 0, hinge, 1, hinge), angle});
+    ASSERT_TRUE(solver.Solve()) << solver.ErrorOf(1);
+    double turned = 0.0;
+    Vec3 last = solver.Parts()[1].place.xDir;
+    for (double at = 5.0; at <= 540.0; at += 5.0) {
+        ASSERT_TRUE(solver.Drive(1, DrivenValue::Angle, at)) << at;
+        const Vec3& now = solver.Parts()[1].place.xDir;
+        const double step = std::atan2(last.z * now.x - last.x * now.z, Dot(last, now)) * 57.29577951308232; // Around Y
+        turned += step;
+        EXPECT_NEAR(std::abs(step), 5.0, 1e-3) << at;
+        last = now;
+        ExpectNear(solver.Parts()[1].place.origin, {0, 0, 0}, 1e-3);
+    }
+    EXPECT_NEAR(std::abs(turned), 540.0, 0.1);
+}
+
+TEST(ConstraintSolverTest, ADrivenJointTakesItsLinkAlong) {
+    const Datum here{Form::Axis, {10, 10, 10}, {0, 0, 1}, {1, 0, 0}, 0};
+    auto gear = PartConstraint{};
+    gear.kind = ConstraintKind::Gear;
+    gear.firstJoint = 0;
+    gear.secondJoint = 1;
+    gear.firstCount = 10;
+    gear.secondCount = 20;
+    ConstraintSolver solver({Block({}, true), Block({}), Block({})},
+                            {Make(ConstraintKind::Rotational, 0, here, 1, here), Make(ConstraintKind::Rotational, 0, kHole2, 2, kHole2), gear});
+    ASSERT_TRUE(solver.Solve());
+    const double before = solver.PositionOf(1).turnDeg;
+    for (double at = 5.0; at <= 90.0; at += 5.0) {
+        ASSERT_TRUE(solver.Drive(0, DrivenValue::Angle, at)) << at;
+    }
+    EXPECT_NEAR(solver.PositionOf(0).turnDeg, 90.0, 1e-3);
+    EXPECT_NEAR(std::abs(solver.PositionOf(1).turnDeg - before), 45.0, 1e-3);
+}
+
+TEST(ConstraintSolverTest, TheFreeMotionsOfAPartAreNamed) {
+    { // On a table: it slides both ways and turns around its middle.
+        ConstraintSolver solver({Block({}, true), Block({{100, 5, 60}})}, {Make(ConstraintKind::Mate, 0, kTop, 1, kBottom)});
+        ASSERT_TRUE(solver.Solve());
+        const auto motions = solver.Motions()[1];
+        ASSERT_EQ(motions.slides.size(), 2U);
+        ASSERT_EQ(motions.turns.size(), 1U);
+        ExpectNear({std::abs(motions.slides[0].x), std::abs(motions.slides[1].y), 0}, {1, 1, 0});
+        EXPECT_NEAR(std::abs(motions.turns[0].axis.z), 1.0, 1e-6);
+        EXPECT_NEAR(motions.turns[0].point.x, 120.0, 1e-3);
+        EXPECT_NEAR(motions.turns[0].point.y, 20.0, 1e-3);
+    }
+    { // On a hinge that is not in its middle
+        ConstraintSolver solver({Block({}, true), Block(kAside)}, {Make(ConstraintKind::Insert, 0, kRim, 1, kRimBelow)});
+        ASSERT_TRUE(solver.Solve());
+        const auto motions = solver.Motions()[1];
+        EXPECT_TRUE(motions.slides.empty());
+        ASSERT_EQ(motions.turns.size(), 1U);
+        EXPECT_NEAR(motions.turns[0].point.x, 10.0, 1e-3);
+        EXPECT_NEAR(motions.turns[0].point.y, 10.0, 1e-3);
+    }
+    ConstraintSolver free({Block(kAside)}, {});
+    ASSERT_TRUE(free.Solve());
+    EXPECT_EQ(free.Motions()[0].slides.size(), 3U);
+    EXPECT_EQ(free.Motions()[0].turns.size(), 3U);
 }
 
 TEST(ConstraintSolverTest, SymmetryMirrorsInAPlane) {
@@ -200,7 +287,7 @@ TEST(ConstraintSolverTest, JointsAreDrivenAndLimited) {
     ConstraintSolver limited(solver.Parts(), {joint});
     ASSERT_TRUE(limited.Solve());
     EXPECT_NEAR(limited.PositionOf(0).slide, 20.0, 1e-5);
-    EXPECT_NEAR(limited.PositionOf(0).turnDeg, 170.0, 1e-5);
+    EXPECT_NEAR(limited.PositionOf(0).turnDeg, 170.0, 1e-4); // It may end just inside of the limit.
     limited.Drag(1, {10, 10, 5}, {10, 10, 500});
     EXPECT_NEAR(limited.PositionOf(0).slide, 20.0, 1e-5);
     limited.Drag(1, {10, 10, 5}, {10, 10, 12});

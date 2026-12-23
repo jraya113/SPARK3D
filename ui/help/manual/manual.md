@@ -379,6 +379,12 @@ Gives every part a color of its own, so that you can tell the parts of an assemb
 
 Copies of the same part share a color. There are ten colors, so they repeat in a larger assembly.
 
+#### Degrees of Freedom {#freedomButton view.freedom icon=degrees-of-freedom}
+
+Shows with arrows how each part of an assembly can still move. Choose it again to take the arrows away.
+
+A blue arrow means that the part can slide that way. A brown arrow means that it can turn around that line. A part without arrows is fully held, or grounded.
+
 ### Navigate {#view-navigate}
 
 #### Pan {#nav.view.pan view.pan icon=pan}
@@ -2421,6 +2427,43 @@ Pick a face or an edge of each part, as for [Constrain](#constrainButton). While
 
 In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
 
+#### Show {#showRelationsButton asm.show_relationships icon=relations-show}
+
+Shows a small sign in the 3D view for each constraint and joint, so that you see what holds a part.
+
+Select one or more parts first to see only theirs. Without a selection, all are shown.
+
+- Point at a sign to read its name and its parts. Click it to select the parts.
+- Double-click it to change the constraint. The right-click menu also drives, suppresses or deletes it.
+- A sign with a red frame belongs to a broken constraint. Point at it to read why.
+
+#### Show Sick {#showSickButton asm.show_sick icon=relations-sick}
+
+Shows signs only for the constraints and joints that are broken, such as after a face is gone.
+
+#### Hide All {#hideRelationsButton asm.hide_relationships icon=relations-hide}
+
+Takes the signs of constraints and joints away again.
+
+#### Drive {#driveConstraint icon=play}
+
+Moves a constraint or a joint through its values and takes the parts along, so that you see how a mechanism runs.
+
+1. Right-click a constraint or a joint in the browser and choose **Drive**.
+2. Type where it starts and ends. An angle can go on past 360 degrees.
+3. Press **Play**. The other buttons play backwards, go one step, or jump to an end.
+4. **OK** leaves the parts where they are now. **Cancel** puts them back.
+
+| Setting | What it does |
+| --- | --- |
+| Step | How far one step goes. Smaller steps are slower |
+| Pause | How long each step stays, in seconds |
+| Runs | How many times it plays |
+| There and back | Returns to the start before the next run |
+| Stop where parts touch | Stops at the first contact, and says which parts have met |
+
+You can drive Mate, Flush, Insert and Angle constraints, and Rotational, Slider, Cylindrical and Planar joints. Parts of a [contact set](#contactSetButton) always stop each other. To keep a run as a video, use [Animation](#animationButton).
+
 #### Motion {#motionButton icon=motion}
 
 Links the motion of parts that are connected by joints, so that a mechanism runs as a whole.
@@ -2524,10 +2567,76 @@ Lists the parts of the document, how many of each there are, and their mass.
 
 - **Structured** shows each assembly with its parts below it. The quantity is the number in one assembly.
 - **Parts only** leaves the assemblies out and counts every single part.
+- **Model data** lists everything that is placed, also what the other two leave out.
+
+Double-click a cell to change it. Item, Part Number, BOM Structure, Description, Revision and your own columns can be changed. What you type is saved in this assembly and does not change the files of the parts. Clear a cell to get the value from the file back.
+
+**BOM Structure** says how a part counts:
+
+- **Normal** is the usual one.
+- **Phantom** takes an assembly out of the list and puts its parts in its place.
+- **Reference** leaves the part out of the list and out of the total mass. Use it for a part that is only there to look at. **Model data** still shows it.
+- **Purchased** and **Inseparable** count an assembly as one part in **Parts only**.
+
+Click a heading to sort by it, and **Renumber** to give the rows the numbers 1, 2, 3 in that order. **Add Column** adds a column of your own, such as Supplier or Cost.
 
 Placed parts from the same file share a line, and an opposite hand has its own. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
 
 The [parts list](#partsListButton) of a drawing shows the first level of this list, and its balloons have the same numbers.
+
+#### New Design View {#newDesignViewButton asm.new_view icon=save-view}
+
+Keeps what is visible, the colors and the camera under a name, so that you can come back to it.
+
+Views are listed in the browser below **Representations**. Double-click one to show it. **Default** shows every part. While a view is active, parts that you hide and colors that you choose belong to it. Right-click a view for more:
+
+- **Save Camera** lets the view look from where you look now.
+- **Lock** keeps the view as it is, whatever you hide.
+- **Rename** and **Delete** do what they say.
+
+A view changes nothing about the shape or the parts list.
+
+#### New Position {#newPositionButton asm.new_position icon=position}
+
+Keeps another position of the same parts, such as a door that is open or a cylinder that is out.
+
+1. Choose **New Position** and type a name.
+2. Change the values of constraints and joints, suppress some of them, or drag parts.
+3. Double-click **Main** below **Representations > Position** in the browser to go back.
+
+What you change belongs to the active position alone. A constraint that you add belongs to every position. What you change in **Main** also changes in the positions that have no value of their own for it.
+
+The model really is in the active position: Measure, Interference, drawings and exported files show the parts there.
+
+#### Simplify {#simplifyButton asm.simplify icon=simplify}
+
+Saves one light part made from the whole assembly, without the details that nobody needs.
+
+Use it when a machine is only a small piece of a larger model, or to give someone the outside without the inside.
+
+1. Hide the parts that should not be in it, if there are any.
+2. Choose what goes. The 3D view hides the parts that will be left out, and the panel counts them.
+3. Choose **OK** and a name for the file. The new part opens in its own tab.
+
+- **Leave out parts that cannot be seen** looks at the assembly from 26 sides and keeps what shows from any of them.
+- **Leave out parts smaller than** goes by the longest side of a part. 0 keeps all.
+- **Fill holes up to** fills round holes and slots of at most this size. 0 keeps all.
+- **Fill closed spaces inside** makes hollow solids full.
+- **Result** joins everything into one body, or keeps a body for each part.
+
+The new part does not follow later changes of the assembly: run **Simplify** again and choose the same file. Its mass is that of one material, so take the mass from the assembly.
+
+#### Follow Pattern {#patternFollowButton asm.pattern_follow icon=pattern-follow}
+
+Repeats a part at every place of a pattern that another part has inside, such as a screw at every hole of a flange.
+
+1. Place the screw and hold it in the first hole.
+2. Choose **Follow Pattern** and select the screw.
+3. Click the flange. When it has several patterns, choose one under **Follows**.
+
+When the screw sits in another hole than the first one, change **The part is at place**. The preview shows where the copies go. When the flange gets more holes later, **Update Parts** also adds the screws.
+
+A pattern that is missing in the list comes from a file that was saved by an older version. Open that part, change the pattern once and save it.
 
 ### Drag parts {#drag-parts}
 
@@ -2545,8 +2654,8 @@ A part can stand anywhere, or on a face. Select a face before you start: a part 
 
 Adds bolts with nuts and washers, and drills the holes for them through every body in one step.
 
-1. Select the flat face under the bolt heads.
-2. Add the **Other bodies** that the bolts go through.
+1. Click the place for the bolt on the flat face under its head. To measure from edges, click one or two of them and type the distances. Click a round edge to put the bolt in its center.
+2. Check the **Other bodies** that the bolts go through. The bodies below the bolt are filled in for you.
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
 

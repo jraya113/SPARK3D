@@ -46,6 +46,7 @@ add_library(spark3d_kernel STATIC
     src/bend_part.cpp
     src/sculpt.cpp
     src/unwrap.cpp
+    src/envelope.cpp
     src/mesh_shape.cpp
     src/mesh_simplify.cpp
     src/mass_properties.cpp

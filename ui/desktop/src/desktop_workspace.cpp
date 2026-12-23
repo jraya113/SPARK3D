@@ -5,6 +5,7 @@
 #include "numbered_name.hpp"
 #include "parameter_dialog.hpp"
 #include "place_tool.hpp"
+#include "relation_marks.hpp"
 #include "render_settings.hpp"
 #include "ribbon_builder.hpp"
 #include "section_tool.hpp"
@@ -331,6 +332,9 @@ void DesktopWorkspace::PositionOverlays() {
     if (homePage_ && !homePage_->isHidden()) {
         homePage_->setGeometry(viewportHost_->rect());
         homePage_->raise();
+    }
+    if (relationMarks_) {
+        relationMarks_->Place();
     }
 }
 

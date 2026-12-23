@@ -146,6 +146,7 @@ const char* IconOf(const document::FeatureNode& feature) {
         return "pattern-sketch";
     case FeatureType::PatternPath:
         return "pattern-path";
+    case FeatureType::PatternFollow: return "pattern-follow";
     case FeatureType::PushPullFace: return "push-pull";
     case FeatureType::RevolveRect:
     case FeatureType::RevolveSketch: return "revolve";

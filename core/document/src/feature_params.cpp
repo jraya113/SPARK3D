@@ -384,6 +384,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kFactor};
         return kNames;
     }
+    case FeatureType::PatternFollow: {
+        static const Names kNames{param::kCopyNumber};
+        return kNames;
+    }
     case FeatureType::PatternPath: {
         static const Names kNames{param::kCount, param::kSpacing, param::kParallel};
         return kNames;
@@ -436,7 +440,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::BoltedJoint: {
         static const Names kNames{param::kKind, param::kDiameter, param::kEnd, param::kLength, param::kEngagement,
                                   param::kHeadWasher, param::kNutWasher, param::kGrade, param::kOffsetU,
-                                  param::kOffsetV, param::kFlipped};
+                                  param::kOffsetV, param::kFlipped, param::kEdgeDistance1, param::kEdgeDistance2};
         return kNames;
     }
     case FeatureType::Frame: {
@@ -623,6 +627,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::ScaleBody:
     case FeatureType::PatternSketch:
     case FeatureType::PatternPath:
+    case FeatureType::PatternFollow:
     case FeatureType::Emboss:
     case FeatureType::TrimMember:
     case FeatureType::SheetMetalFold:

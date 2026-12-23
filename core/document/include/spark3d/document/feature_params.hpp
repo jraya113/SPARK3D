@@ -38,6 +38,7 @@ inline constexpr char kHeadAngleDeg[] = "headAngleDeg";
 inline constexpr char kOffsetU[] = "offsetU"; // Position on a face, from its center
 inline constexpr char kOffsetV[] = "offsetV";
 inline constexpr char kCount[] = "count";
+inline constexpr char kCopyNumber[] = "copyNumber"; // Of a PatternFollow: which place the original has, from 1
 inline constexpr char kCountX[] = "countX";
 inline constexpr char kCountY[] = "countY";
 inline constexpr char kSpacingX[] = "spacingX";

@@ -1,7 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "parameter_dialog.hpp"
 #include "move_tool.hpp"
+#include "parameter_dialog.hpp"
+#include "relation_marks.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
 
@@ -136,6 +137,7 @@ void DesktopWorkspace::OnCameraChanged(const CameraState& camera) {
     viewCube_->SetCameraState(camera);
     if (viewport_ && viewport_->parentWidget() == viewportHost_) {
         moveTool_->PlaceRing();
+        relationMarks_->Place();
     }
     if (!viewport_ || viewport_->IsTurning() || viewport_->parentWidget() != viewportHost_) {
         return;

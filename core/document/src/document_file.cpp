@@ -162,6 +162,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::BlendSurface, "BlendSurface"},
     NamedValue{FeatureType::MatchSurface, "MatchSurface"},
     NamedValue{FeatureType::HealSurfaces, "HealSurfaces"},
+    NamedValue{FeatureType::PatternFollow, "PatternFollow"},
 };
 
 constexpr std::array kBooleanOps{

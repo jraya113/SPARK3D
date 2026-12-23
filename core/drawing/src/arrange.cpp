@@ -359,7 +359,16 @@ std::vector<Part> InOrder(std::vector<Part> parts, const std::vector<std::string
         return first;
     };
     std::stable_sort(parts.begin(), parts.end(), [&](const Part& a, const Part& b) { return rank(a) < rank(b); });
+    if (!order.empty()) { // The drawing has its own numbers.
+        for (auto& part : parts) {
+            part.item.clear();
+        }
+    }
     return parts;
+}
+
+std::string ItemOf(const std::vector<Part>& parts, std::size_t index) {
+    return parts[index].item.empty() ? std::to_string(index + 1) : parts[index].item;
 }
 
 } // namespace spark3d::drawing
