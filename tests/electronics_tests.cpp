@@ -298,11 +298,11 @@ TEST_F(ElectronicsTest, TurnedAndFlippedComponentsAreFound) {
 
 TEST_F(ElectronicsTest, TheRecordOfABoardIsKept) {
     using namespace spark3d::electronics;
-    const auto board = ParseKicadBoard(TestBoard());
-    ASSERT_TRUE(board);
+    const auto parsed = ParseKicadBoard(TestBoard());
+    ASSERT_TRUE(parsed);
     BoardRecord record;
     record.source = {"boards/tester.kicad_pcb", {1.5, -2}, {{"Board", "feature_1"}, {"R1", "feature_2"}}};
-    record.device = board.value.device;
+    record.device = parsed.value.device;
     const auto read = ParseBoardRecord(Serialize(record));
     EXPECT_EQ(read.source.file, record.source.file);
     EXPECT_EQ(read.source.middle.v, -2);

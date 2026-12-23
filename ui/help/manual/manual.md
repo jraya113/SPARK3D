@@ -2107,7 +2107,9 @@ It is in the **Inspect** tab, on the desktop only. The body is checked in small 
 
 #### Find Similar {#findSimilarButton icon=find-similar}
 
-Looks for parts of the same form as the open part or the selected bodies, in a folder on this computer or in the vault that you are connected to. Larger, smaller and mirrored ones count too, and the list says how the size differs. Assemblies are left out.
+Finds parts of the same form as the open part or the selected bodies, in a folder or in the vault.
+
+Larger, smaller and mirrored ones count too, and the list says how the size differs. Assemblies are left out.
 
 #### Wall Thickness {#wallThicknessButton icon=wall-thickness}
 
@@ -4627,7 +4629,9 @@ You can also change your password and disconnect here. For a vault on this compu
 
 #### Share View {#pdmShareViewButton icon=pdm-share-view}
 
-Makes a link that shows the open model in a web browser, as the 3D view shows it now. Others can turn it, hide parts, draw on it and write comments, without SPARK3D and without a password. The link works for everyone who reaches your PDM server.
+Makes a link that shows the open model in a web browser, as the 3D view shows it now.
+
+Others can turn it, hide parts, draw on it and write comments, without SPARK3D and without a password. The link works for everyone who reaches your PDM server.
 
 #### Shared Views {#pdmSharedViewsButton icon=pdm-shared-views}
 

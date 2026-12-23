@@ -3,6 +3,6 @@
 <path d="M3 5 H25 V23 H3 Z" fill="#ffffff" stroke="#1f2a37" stroke-width="2"/>
 <path d="M3 5 H25 V9.5 H3 Z" fill="#bcd7f0" stroke="#1f2a37" stroke-width="2"/>
 <path d="M8 14 L12 12 L16 14 V18 L12 20 L8 18 Z" fill="#4a94ea" stroke="#1f2a37" stroke-width="1.5"/>
-<path d="M18 26 H29 M25 21.5 L29.5 26 L25 30.5" fill="none" stroke="#1b7f3b" stroke-width="2.5"/>
+<path d="M18 26 H29 M25 21.5 L29.5 26 L25 30.5" fill="none" stroke="#1565d8" stroke-width="2.5"/>
 </g>
 </svg>
