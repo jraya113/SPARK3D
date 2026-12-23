@@ -353,6 +353,7 @@ QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Sha
         case Shape::Any: break;
         case Shape::Closed: return document::IsClosedProfile(*f->sketch);
         case Shape::Open: return !document::ProfileOf(*f->sketch).empty() && !document::IsClosedProfile(*f->sketch);
+        case Shape::Lines: return !document::ProfileOf(*f->sketch).empty();
         case Shape::Points: return !document::LoosePointsOf(*f->sketch).empty();
         case Shape::Outline: // Closed, or the lines that were drawn just now
             return document::IsClosedProfile(*f->sketch) ||
@@ -367,7 +368,7 @@ QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Sha
         }
     }
     // A sketch that nothing was made from yet is more likely meant than one that is used up.
-    if (current.empty() && (shape == Shape::Closed || shape == Shape::Outline) && workspace_.IsSketchUsed(best) &&
+    if (current.empty() && (shape == Shape::Closed || shape == Shape::Lines || shape == Shape::Outline) && workspace_.IsSketchUsed(best) &&
         workspace_.FocusedFeature().toStdString() != best) {
         for (int i = choice->count() - 1; i >= 0; --i) {
             if (const auto id = choice->itemData(i).toString().toStdString(); fits(id) && !workspace_.IsSketchUsed(id)) {

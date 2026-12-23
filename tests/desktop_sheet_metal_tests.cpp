@@ -2,6 +2,7 @@
 #include "desktop_test_fixture.hpp"
 #include "sketch_model_fixture.hpp"
 
+#include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/document/sheet_metal_style.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -421,6 +422,22 @@ TEST_F(DesktopSheetMetalTest, FlatPatternShowsFormingLinesAndAFlatDrawing) {
         EXPECT_TRUE(panel.findChild<QLabel*>(QStringLiteral("bendDetails"))->text().contains(QStringLiteral("forming")));
         panel.reject();
     });
+}
+
+TEST_F(DesktopSheetMetalTest, LoftTakesTwoOpenSketches) {
+    AddSketch(Drawing().Chain({{0, 40}, {0, 0}, {80, 0}, {80, 40}}, false));
+    AddSketch(Drawing().Rect({200, 0}, {220, 20})); // Closed, so it is not the partner of an open one
+    AddSketch(Drawing().Chain({{15, 40}, {15, 10}, {65, 10}, {65, 40}}, false), 60.0);
+    ClickAndUse(QStringLiteral("sheetLoftButton"), [](QDialog& panel) {
+        EXPECT_NE(panel.findChild<QComboBox*>(QStringLiteral("sketch"))->currentData(),
+                  panel.findChild<QComboBox*>(QStringLiteral("secondSketch"))->currentData());
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("gap"))->isHidden());
+        panel.accept();
+    });
+    ExpectAdded(FeatureType::SheetMetalLoft, 4);
+    const auto flat = spark3d::document::FlatPatternOf(session, LastBody());
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_EQ(flat.value.bends.size(), 2u);
 }
 
 TEST_F(DesktopSheetMetalTest, RollAndLoftUseSketches) {

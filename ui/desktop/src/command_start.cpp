@@ -70,7 +70,7 @@ std::optional<DesktopWorkspace::SheetSketch> DesktopWorkspace::SheetSketchOf(Fea
     case FeatureType::SheetMetalCut: return SheetSketch{"sheet.cut", Kind::Closed};
     case FeatureType::SheetMetalPunch: return SheetSketch{"sheet.punch", Kind::Points};
     case FeatureType::SheetMetalMark: return SheetSketch{"sheet.mark", Kind::Open};
-    case FeatureType::SheetMetalLoft: return SheetSketch{"sheet.loft", Kind::Closed, 2};
+    case FeatureType::SheetMetalLoft: return SheetSketch{"sheet.loft", Kind::Lines, 2};
     default: return std::nullopt;
     }
 }
@@ -82,6 +82,7 @@ bool DesktopWorkspace::Fits(const SheetSketch& wanted, const document::FeatureNo
     switch (wanted.kind) {
     case SheetSketch::Kind::Closed: return document::IsClosedProfile(*f.sketch);
     case SheetSketch::Kind::Open: return !document::ProfileOf(*f.sketch).empty() && !document::IsClosedProfile(*f.sketch);
+    case SheetSketch::Kind::Lines: return !document::ProfileOf(*f.sketch).empty();
     case SheetSketch::Kind::Points: return !document::LoosePointsOf(*f.sketch).empty();
     }
     return false;
@@ -144,6 +145,7 @@ void DesktopWorkspace::FinishAndResume() {
         case SheetSketch::Kind::Open:
             Refuse(tr("%1 needs lines or arcs that do not close.").arg(CommandLabel(command)));
             return;
+        case SheetSketch::Kind::Lines: Refuse(tr("%1 needs lines or arcs.").arg(CommandLabel(command))); return;
         case SheetSketch::Kind::Points: Refuse(tr("%1 needs a point for every punch.").arg(CommandLabel(command))); return;
         }
     }
