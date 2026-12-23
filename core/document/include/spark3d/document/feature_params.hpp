@@ -2,6 +2,7 @@
 
 #include "spark3d/document/document_types.hpp"
 
+#include <array>
 #include <string_view>
 #include <vector>
 
@@ -70,6 +71,17 @@ inline constexpr char kEndWeight[] = "endWeight";
 inline constexpr char kChord[] = "chord";               // 1 makes `kRadius` the width of the rounded face
 inline constexpr char kMiddleRadius[] = "middleRadius"; // 0 is none
 inline constexpr char kMiddleAt[] = "middleAt";         // In percent of the edge
+inline constexpr char kSmooth[] = "smooth";             // 1 gives a rounding without a step in its curvature
+inline constexpr char kAllRounds[] = "allRounds";       // 1 adds every edge of the body that points outwards
+inline constexpr char kAllFillets[] = "allFillets";     // 1 adds every edge in a corner that goes inwards
+/// Further edge sets of a Fillet with a radius of their own. Their edges are at the end of targetEdgeIds, in
+/// this order, and the count says how many.
+inline constexpr std::array<const char*, 3> kSetEdges{"set2Edges", "set3Edges", "set4Edges"};
+inline constexpr std::array<const char*, 3> kSetRadius{"set2Radius", "set3Radius", "set4Radius"};
+/// A full round in place of rounded edges. Its targetFaceIds are the faces of the first side, then this many
+/// that go away, then `kSideFaces` on the other side.
+inline constexpr char kMiddleFaces[] = "middleFaces";
+inline constexpr char kSideFaces[] = "sideFaces";
 inline constexpr char kAngle2Deg[] = "angle2Deg";       // Behind the parting plane of a Draft
 inline constexpr char kFlipped[] = "flipped";     // 1 turns to the other side
 inline constexpr char kRadius2[] = "radius2";     // At the end of an edge. 0 is the same radius

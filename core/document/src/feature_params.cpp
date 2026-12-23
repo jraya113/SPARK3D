@@ -32,7 +32,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::Fillet: {
         static const Names kNames{param::kRadius, param::kRadius2, param::kFlipped, param::kChord,
-                                  param::kMiddleRadius, param::kMiddleAt};
+                                  param::kMiddleRadius, param::kMiddleAt, param::kSmooth, param::kAllRounds,
+                                  param::kAllFillets, param::kSetEdges[0], param::kSetEdges[1], param::kSetEdges[2],
+                                  param::kSetRadius[0], param::kSetRadius[1], param::kSetRadius[2],
+                                  param::kMiddleFaces, param::kSideFaces};
         return kNames;
     }
     case FeatureType::Sphere: {

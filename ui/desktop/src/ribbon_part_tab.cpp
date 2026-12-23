@@ -190,7 +190,7 @@ void DesktopWorkspace::OnSweep() {
 }
 
 void DesktopWorkspace::OnLoft() {
-    if (HasSketch()) {
+    if (HasSketch() || session_.ListBodies().size() > 1) { // Two bodies can be bridged from face to face.
         CreateFeature(document::FeatureType::LoftSketch, "Loft");
         return;
     }

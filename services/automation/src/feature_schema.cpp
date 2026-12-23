@@ -39,7 +39,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::RevolveRect, "A rectangle on a frame, turned. Prefer Sketch with RevolveSketch", "frame origin direction"},
     TypeText{FeatureType::LoftCircles, "A smooth body between two circles", "frame"},
     TypeText{FeatureType::Boolean, "Joins, cuts or intersects two bodies", "body toolBody operation"},
-    TypeText{FeatureType::Fillet, "Rounds edges, or all edges around faces", "body edges faces"},
+    TypeText{FeatureType::Fillet, "Rounds edges, or all edges around faces. With set2Edges to set4Edges, that many edges at the end of edges have the radius of their set. With middleFaces and sideFaces, it is a full round: faces has the faces of one side, then the ones that go away, then those of the other side", "body edges faces"},
     TypeText{FeatureType::Chamfer, "Bevels edges, or all edges around faces", "body edges faces"},
     TypeText{FeatureType::PushPullFace, "Moves a flat face along its normal", "body face"},
     TypeText{FeatureType::Shell, "Hollows a body and leaves the given faces open. A negative thickness keeps the outside, a positive one the inside", "body faces"},
@@ -75,7 +75,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::ExtrudeSketch, "Extrudes a sketch. With a body, it joins, cuts or intersects that body. With surface, the lines alone make a body without thickness. A thickness above 0 makes a thin wall along the lines. With start Face, it begins at the flat face in faces", "sketch body operation toolBody toolFace faces"},
     TypeText{FeatureType::RevolveSketch, "Turns a sketch around one of its axes or lines", "sketch body operation"},
     TypeText{FeatureType::SweepSketch, "Moves a sketch along a path: the sketch in references, or edges of toolBody. With rails 1, the last sketch in references is a guide rail", "sketch references toolBody edges body operation"},
-    TypeText{FeatureType::LoftSketch, "A smooth body through the sketches in references, in order. The field sketch can hold a center line. With rails, that many sketches at the end of references are guide rails", "references sketch body operation"},
+    TypeText{FeatureType::LoftSketch, "A smooth body through the sketches in references, in order. The field sketch can hold a center line. With rails, that many sketches at the end of references are guide rails. It can begin at the flat face toolFace of toolBody, and end at the flat face named in face, on the first of toolBodies", "references sketch body operation toolBody toolFace toolBodies face"},
     TypeText{FeatureType::RibSketch, "A rib from an open line in a sketch up to the body", "sketch body"},
     TypeText{FeatureType::CombineBodies, "Joins, cuts or intersects a body with others", "body toolBodies operation"},
     TypeText{FeatureType::SplitBody, "Cuts a body with a plane, a work plane, a flat face or a sketch line", "body reference toolBody toolFace"},
@@ -298,7 +298,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 43> kSwitches{param::kCentered, param::kTaperThread, param::kPartFromEnd, param::kTotal, param::kTotal2, param::kBothSides, param::kBothSides2,
+    constexpr std::array<std::string_view, 46> kSwitches{param::kSmooth, param::kAllRounds, param::kAllFillets, param::kCentered, param::kTaperThread, param::kPartFromEnd, param::kTotal, param::kTotal2, param::kBothSides, param::kBothSides2,
                                                         param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kAsBuilt, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
@@ -693,7 +693,14 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
         } else if (key == "text" && f.type == FeatureType::Finish) {
             f.text = TextIn(value, key);
         } else if (key == "face") {
-            f.targetFaceId = faceOf(f.targetBodyId, TextIn(value, key));
+            std::string bodyId = f.targetBodyId;
+            if (f.type == FeatureType::LoftSketch) { // The end of a loft is on a body of its own.
+                bodyId = fields.contains("toolBodies") && !TextsIn(fields.at("toolBodies"), "toolBodies").empty()
+                             ? FindBody(TextsIn(fields.at("toolBodies"), "toolBodies").front(), session)
+                         : f.toolBodyIds.empty() ? std::string()
+                                                 : f.toolBodyIds.front();
+            }
+            f.targetFaceId = faceOf(bodyId, TextIn(value, key));
         } else if (key == "faces") {
             f.targetFaceIds.clear();
             const bool connects = f.type == document::FeatureType::Pipe || f.type == document::FeatureType::Harness;

@@ -979,14 +979,15 @@ A twist or a taper needs a path without sharp corners. A guide rail can't be use
 
 #### Loft {#loftButton model.loft icon=loft}
 
-Blends two or more sketches into one solid, in the order of the list.
+Blends two or more sketches or flat faces into one solid, in the order of the list.
 
 Drag the sketches in the list to change the order. Another sketch can guide the shape as a centerline.
 
 - **Guide rails:** lines that the sides follow from the first section to the last one. Draw each as an open sketch that touches every section, then tick it in the list. The side between two rails moves along with them.
-- **First section** and **Last section:** choose **At a right angle** to let the sides leave the end straight. **Strength** sets how far this reaches. At a section that is a single point, it makes a rounded tip like a dome.
+- **Begin at a face** and **End at a face:** click a flat face without holes. The loft begins or ends at its outline, so it can bridge two bodies without a sketch. With **Smooth from the face**, the sides go on from the faces around it, also when those lean or are round.
+- **First section** and **Last section:** choose **At a right angle** to let the sides of a sketch leave the end straight. **Strength** sets how far this reaches. At a section that is a single point, it makes a rounded tip like a dome.
 
-Guide rails and these ends work for smooth solids, and not together with a centerline. Without a sketch, it makes a solid between two circles.
+Guide rails and these ends work for smooth solids, and not together with a centerline. In a part without a sketch and with no more than one body, it makes a solid between two circles.
 
 #### Rib {#ribButton model.rib icon=rib}
 
@@ -1077,10 +1078,15 @@ To drill several holes at once, draw a sketch with points and set **Place** to *
 
 #### Fillet {#filletButton mini.model.fillet model.fillet edit.fillet icon=fillet}
 
-Rounds edges. Select one or more edges, or a face to use all its edges.
+Rounds edges, or a whole face between two others. Select one or more edges, or a face to use all its edges.
 
 - **Radius** gives the same radius everywhere. Tick **Change the radius along the edge** for another one at the end, and **Another radius in between** for a third one at any place of the edge.
 - **Width** keeps the rounded face equally wide where the angle between the two faces changes. The radius then follows from the angle.
+- **Smooth curvature (G2)** lets the rounding go on evenly from the faces beside it. Reflections run over it without a step, as on the housing of a phone. It has one radius for all edges.
+- **Add edge set 2** and so on give other edges a radius of their own in the same command.
+- **All rounds** takes every outer edge of the body, and **All fillets** every inner corner. Edges that come later in front of this step are rounded too.
+
+**Full round** replaces a face by a rounding that touches the faces on both sides, such as the top of a rib. Click the face on one side, the face to round and the face on the other side. The radius follows from the distance between the sides.
 
 #### Chamfer {#chamferButton mini.model.chamfer model.chamfer edit.chamfer icon=chamfer}
 

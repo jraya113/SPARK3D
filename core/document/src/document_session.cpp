@@ -2,6 +2,7 @@
 
 #include "assembly_model.hpp"
 #include "body_record.hpp"
+#include "edge_rounds.hpp"
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
 #include "spark3d/document/component.hpp"
@@ -966,14 +967,24 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure(
                     "Fillet", "Target body not found: '" + f.targetBodyId + "'");
             }
-            const auto edges = EdgesToChange(f, *target);
-            if (!edges) {
-                return CommandResult::Failure("Fillet", edges.error);
+            kernel::Result<kernel::Shape> res;
+            if (IsFullRound(f)) {
+                std::vector<int> faces;
+                for (const auto& id : f.targetFaceIds) {
+                    const auto index = ResolveFace(*target, id);
+                    if (!index) {
+                        return CommandResult::Failure("Fillet", "Face ID not found: '" + id + "'");
+                    }
+                    faces.push_back(*index);
+                }
+                res = RoundFully(f, target->shape, faces, shapeHistory);
+            } else {
+                const auto edges = EdgesToChange(f, *target);
+                if (!edges) {
+                    return CommandResult::Failure("Fillet", edges.error);
+                }
+                res = RoundEdges(f, target->shape, edges.value, shapeHistory);
             }
-            const kernel::FilletSpec spec{edges.value, ParamOr(f, param::kRadius, 1.0), ParamOr(f, param::kRadius2, 0.0),
-                                       ParamOr(f, param::kFlipped, 0.0) != 0.0, ParamOr(f, param::kMiddleRadius, 0.0),
-                                       0.01 * ParamOr(f, param::kMiddleAt, 50.0), ParamOr(f, param::kChord, 0.0) != 0.0};
-            auto res = kernel::KernelAdapter::FilletEdges(target->shape, spec, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Fillet", res.error);
             }

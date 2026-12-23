@@ -140,7 +140,9 @@ private:
     void PlaceByClicks(const HolePlaceInputs& in);
     /// The edges of the model that a field holds.
     [[nodiscard]] std::vector<kernel::EdgeInfo> EdgesIn(const PickField* field) const;
-    void EdgeRound(bool chamfer);
+    PickField* RoundedEdges();
+    void Fillet();
+    void Chamfer();
     void Draft();
     void Align();
     void Boss();

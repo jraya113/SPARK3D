@@ -40,6 +40,7 @@ struct PickField {
     bool shown = true;
     std::vector<viewport::SelectionInfo> items;
     bool mixed = false; // Items of different kinds and bodies may be selected together
+    bool goesOn = false; // After an item, the next empty field takes over, though this one could take more
 
     [[nodiscard]] bool Takes(viewport::SelectionKind kind) const;
     [[nodiscard]] std::string BodyId() const { return items.empty() ? std::string() : items.back().bodyId; }
@@ -234,7 +235,7 @@ private:
     QScrollArea* scroll_ = nullptr; // Holds the sections
     QPoint dragFrom_;
     int width_ = 0;
-    bool fitsWidth_ = false;
+    bool fitsWidth_ = true; // Wide fonts make a check box wider than a panel usually is
     bool moved_ = false; // By the user, so it stays there
 };
 

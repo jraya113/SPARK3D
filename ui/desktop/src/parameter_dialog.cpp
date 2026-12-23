@@ -641,7 +641,7 @@ void ParameterDialog::TakeSelection(const std::vector<viewport::SelectionInfo>& 
     }
     ShowField(*active_);
     UpdateButtons();
-    if (!active_->many && !active_->items.empty()) {
+    if ((!active_->many || active_->goesOn) && !active_->items.empty()) {
         const auto next = std::find_if(fields_.begin(), fields_.end(), [](const auto& field) {
             return field->shown && !field->optional && field->items.empty();
         });
