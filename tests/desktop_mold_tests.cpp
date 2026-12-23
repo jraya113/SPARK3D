@@ -77,7 +77,7 @@ TEST_F(DesktopMoldTest, MoldPanelAddsARunner) {
 }
 
 TEST_F(DesktopMoldTest, CurvatureGivesTheSmallestRadii) {
-    Click("cylinderButton"); // Radius 18
+    AddCylinder(); // Radius 18
     ClickAndUse("curvatureButton", [&](QDialog& panel) {
         EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>("radius")->value(), 18.0, 1.0e-3);
         EXPECT_TRUE(Facts(panel).contains("outwards: 18 mm")) << Facts(panel).toStdString();

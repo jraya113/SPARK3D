@@ -9,6 +9,7 @@
 #include "section_handle.hpp"
 #include "shadow_maps.hpp"
 #include "view_styles.hpp"
+#include "handle_layer.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -162,6 +163,8 @@ struct BodyRenderEntry {
     bool hasOverlay = false;
     bool isMesh = false; // Triangles without surfaces
     bool isSurface = false; // Without a volume
+    bool isChange = false;  // Material that a preview adds or removes, in a color of its own
+    std::optional<std::array<double, 3>> tint; // Of a new body in a preview
     std::shared_ptr<const BodyLines> lines; // Made when a visual style needs them
 };
 
@@ -268,6 +271,10 @@ struct ModelScene::Impl {
     std::vector<BodyRenderEntry> preview;
     std::vector<BodyRenderEntry> surroundings;
     std::vector<std::string> ghosts;
+    std::vector<AreaGeometry> areas;
+    std::vector<TopoDS_Face> areaFaces; // As drawn, one for each of `areas`
+    vtkSmartPointer<vtkActor> areaActor;
+    std::unique_ptr<HandleLayer> handles;
 
     std::vector<SketchGeometry> sketches;
     std::string openSketch;
@@ -367,7 +374,9 @@ struct ModelScene::Impl {
     void BuildHighlight(vtkSmartPointer<vtkActor>& actor, vtkSmartPointer<vtkPolyDataMapper>& mapper) {
         mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
         mapper->SetResolveCoincidentTopologyToPolygonOffset();
-        mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-2.0, -2.0);
+        // Together with the global values this leaves out the slope, or a face that is seen from its
+        // edge would show through the ones in front of it.
+        mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-1.0, -4.0);
         mapper->SetRelativeCoincidentTopologyLineOffsetParameters(-3.0, -3.0);
         mapper->ScalarVisibilityOff();
 
@@ -377,6 +386,89 @@ struct ModelScene::Impl {
         actor->VisibilityOff();
         actor->GetProperty()->SetLighting(false);
         renderer->AddActor(actor);
+    }
+
+    void DrawAreas() {
+        areaFaces.clear();
+        vtkNew<vtkAppendPolyData> all;
+        for (const auto& area : areas) {
+            const TopoDS_Shape face = CopyForDisplay(area.face);
+            areaFaces.push_back(face.IsNull() ? TopoDS_Face() : TopoDS::Face(face));
+            if (face.IsNull()) {
+                continue;
+            }
+            vtkNew<IVtkTools_ShapeDataSource> source;
+            source->SetShape(new IVtkOCC_Shape(face));
+            source->Update();
+            vtkNew<IVtkTools_DisplayModeFilter> shown;
+            shown->SetInputConnection(source->GetOutputPort());
+            shown->SetDisplayMode(DM_Shading);
+            shown->Update();
+            all->AddInputData(shown->GetOutput());
+        }
+        if (areaActor) {
+            renderer->RemoveActor(areaActor);
+            areaActor = nullptr;
+        }
+        if (areas.empty()) {
+            return;
+        }
+        all->Update();
+        vtkNew<vtkPolyDataMapper> mapper;
+        mapper->SetInputData(all->GetOutput());
+        mapper->ScalarVisibilityOff();
+        mapper->SetResolveCoincidentTopologyToPolygonOffset();
+        mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(0.0, -1.0);
+        areaActor = vtkSmartPointer<vtkActor>::New();
+        areaActor->SetMapper(mapper);
+        areaActor->PickableOff();
+        areaActor->GetProperty()->SetLighting(false);
+        areaActor->GetProperty()->SetColor(0.42, 0.62, 0.86);
+        areaActor->GetProperty()->SetOpacity(0.30);
+        renderer->AddActor(areaActor);
+    }
+
+    [[nodiscard]] const TopoDS_Face* AreaFace(const SelectionInfo& item) const {
+        for (std::size_t i = 0; i < areas.size(); ++i) {
+            if (areas[i].sketchId == item.bodyId && areas[i].index == item.occtIndex && !areaFaces[i].IsNull()) {
+                return &areaFaces[i];
+            }
+        }
+        return nullptr;
+    }
+
+    /// The nearest area under a point, and how far it is.
+    std::pair<SelectionInfo, double> PickArea(double x, double y) const {
+        std::pair<SelectionInfo, double> best;
+        const auto toWorld = [&](double z) {
+            renderer->SetDisplayPoint(x, y, z);
+            renderer->DisplayToWorld();
+            std::array<double, 4> at{};
+            renderer->GetWorldPoint(at.data());
+            return gp_Pnt(at[0] / at[3], at[1] / at[3], at[2] / at[3]);
+        };
+        const gp_Pnt from = toWorld(0.0);
+        const gp_Pnt to = toWorld(1.0);
+        double nearest = from.Distance(to);
+        if (nearest <= 0.0) {
+            return best;
+        }
+        const gp_Lin ray(from, gp_Dir(gp_Vec(from, to)));
+        for (std::size_t i = 0; i < areas.size(); ++i) {
+            if (areaFaces[i].IsNull()) {
+                continue;
+            }
+            IntCurvesFace_ShapeIntersector hits;
+            hits.Load(areaFaces[i], 1.0e-7);
+            hits.Perform(ray, 0.0, nearest);
+            for (int hit = 1; hits.IsDone() && hit <= hits.NbPnt(); ++hit) {
+                if (hits.WParameter(hit) < nearest) {
+                    nearest = hits.WParameter(hit);
+                    best = {AreaItem(areas[i].sketchId, areas[i].index), nearest};
+                }
+            }
+        }
+        return best;
     }
 
     void AddLineActors() {
@@ -808,11 +900,16 @@ struct ModelScene::Impl {
             renderer->RemoveActor(entry.edgeActor);
             RemoveCut(entry);
         }
+        const bool hadPreview = !preview.empty();
         preview.clear();
         DrawFrames(previewFrame, {});
+        if (hadPreview) {
+            UpdateHighlightForSelection();
+        }
         for (const auto& id : ghosts) {
             if (const auto it = bodies.find(id); it != bodies.end()) {
                 it->second.edgeActor->GetProperty()->SetOpacity(1.0);
+                it->second.shadedMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(1.0, 1.0);
                 ApplyCurrentAppearance(id, it->second);
                 ApplyDisplayMode(id, it->second);
             }
@@ -825,6 +922,8 @@ struct ModelScene::Impl {
         if (const auto it = bodies.find(id); it != bodies.end()) {
             it->second.shadedActor->GetProperty()->SetOpacity(0.18);
             it->second.edgeActor->GetProperty()->SetOpacity(0.35);
+            // Behind the result, whose faces are mostly in the same place
+            it->second.shadedMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(1.5, 8.0);
             ShowCut(it->second, false);
             ghosts.push_back(id);
             layersChanged = true;
@@ -833,6 +932,9 @@ struct ModelScene::Impl {
 
     /// Follows a selected face or edge to its new index. False when it is gone.
     bool Follow(SelectionInfo& item, bool bodyRebuilt) const {
+        if (item.kind == SelectionKind::Area) {
+            return AreaFace(item) != nullptr;
+        }
         const auto it = bodies.find(item.bodyId);
         if (it == bodies.end()) {
             return false;
@@ -940,7 +1042,9 @@ struct ModelScene::Impl {
             add(entry, std::find(ghosts.begin(), ghosts.end(), id) != ghosts.end(), false);
         }
         for (auto& entry : preview) {
-            add(entry, false, true);
+            if (!entry.isChange) {
+                add(entry, false, true);
+            }
         }
         const Cut cut = CurrentCut();
         bodyLines->SetCut(cut);
@@ -1040,6 +1144,10 @@ struct ModelScene::Impl {
     }
 
     TopoDS_Shape ShapeOf(const SelectionInfo& item) const {
+        if (item.kind == SelectionKind::Area) {
+            const TopoDS_Face* face = AreaFace(item);
+            return face ? TopoDS_Shape(*face) : TopoDS_Shape();
+        }
         const auto it = bodies.find(item.bodyId);
         if (it == bodies.end()) {
             return {};
@@ -1076,7 +1184,8 @@ struct ModelScene::Impl {
             shown->SetDisplayMode(DM_Wireframe);
             auto types = shown->MeshTypesForMode(DM_Wireframe);
             types.Remove(MT_IsoLine);
-            if (item.kind == SelectionKind::Face) {
+            // A preview stands on the chosen areas, so their outline is enough then.
+            if (item.kind == SelectionKind::Face || (item.kind == SelectionKind::Area && preview.empty())) {
                 types.Add(MT_ShadedFace);
             }
             shown->SetMeshTypesForMode(DM_Wireframe, types);
@@ -1096,7 +1205,7 @@ struct ModelScene::Impl {
             return std::any_of(shownItems.begin(), shownItems.end(), [kind](const auto& item) { return item.kind == kind; });
         };
         look->SetLineWidth(has(SelectionKind::Edge) ? 5.0F : 2.5F);
-        if (has(SelectionKind::Face)) {
+        if (has(SelectionKind::Face) || has(SelectionKind::Area)) {
             look->SetRepresentationToSurface();
             look->SetOpacity(0.55 * strength);
         } else {
@@ -1374,6 +1483,10 @@ std::vector<drawing::ModelAnnotation> CaptureAnnotations(const document::IComman
     return mbd::Shown(set.value, mbd::PartFeatures(session));
 }
 
+SelectionInfo AreaItem(const std::string& sketchId, int index) {
+    return {SelectionKind::Area, sketchId, std::to_string(index), index, sketchId};
+}
+
 std::vector<SelectionInfo> Toggled(std::vector<SelectionInfo> items, const SelectionInfo& item) {
     if (const auto it = std::find(items.begin(), items.end(), item); it != items.end()) {
         items.erase(it);
@@ -1445,6 +1558,7 @@ ModelScene::ModelScene(vtkRenderer* renderer)
     impl_->handle = std::make_unique<SectionHandle>(renderer);
     impl_->maps = std::make_unique<ShadowMaps>(renderer);
     impl_->beforeRender = renderer->AddObserver(vtkCommand::StartEvent, impl_.get(), &Impl::BeforeRender);
+    impl_->handles = std::make_unique<HandleLayer>(renderer);
     impl_->shapePicker = vtkSmartPointer<IVtkTools_ShapePicker>::New();
     impl_->shapePicker->SetRenderer(renderer);
     impl_->shapePicker->SetPixelTolerance(4);
@@ -1533,6 +1647,19 @@ void ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
     }
     impl_->sketches = sketches;
     impl_->DrawSketches();
+}
+
+void ModelScene::SetAreas(const std::vector<AreaGeometry>& areas) {
+    if (areas.empty() && impl_->areas.empty()) {
+        return;
+    }
+    impl_->areas = areas;
+    impl_->DrawAreas();
+    impl_->UpdateHighlightForSelection();
+}
+
+HandleLayer& ModelScene::Handles() noexcept {
+    return *impl_->handles;
 }
 
 void ModelScene::SetOpenSketch(const std::string& id) {
@@ -1627,18 +1754,58 @@ std::optional<kernel::Vec3> ModelScene::OnAnnotationPlane(int id, double x, doub
 }
 
 void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
+    using kernel::BooleanOp;
     impl_->ClearPreview();
-    for (const auto& body : preview.bodies) {
-        const TopoDS_Shape shape = CopyForDisplay(body.shape);
+    const auto add = [this](const kernel::Shape& source, const std::string& id) -> BodyRenderEntry* {
+        const TopoDS_Shape shape = CopyForDisplay(source);
         if (shape.IsNull()) {
-            continue;
+            return nullptr;
         }
-        impl_->MakeGhost(body.id);
-        auto entry = impl_->BuildEntry({body.id, body.shape, {}, {}, {}}, shape);
+        auto entry = impl_->BuildEntry({id, source, {}, {}, {}}, shape);
         entry.shadedActor->PickableOff();
         entry.edgeActor->PickableOff();
         entry.edgeActor->GetProperty()->SetColor(0.02, 0.45, 0.72);
         impl_->preview.push_back(std::move(entry));
+        return &impl_->preview.back();
+    };
+    for (const auto& body : preview.bodies) {
+        const bool isNew = !impl_->bodies.contains(body.id);
+        impl_->MakeGhost(body.id);
+        if (auto* entry = add(body.shape, body.id); entry && isNew) {
+            entry->tint = {0.93, 0.82, 0.52};
+            entry->shadedActor->GetProperty()->SetColor(entry->tint->data());
+        }
+    }
+    for (const auto& change : preview.changes) {
+        auto* entry = add(change.shape, {});
+        if (!entry) {
+            continue;
+        }
+        const std::array<double, 3> color = change.op == BooleanOp::Fuse  ? std::array{0.20, 0.72, 0.30}
+                                            : change.op == BooleanOp::Cut ? std::array{0.88, 0.20, 0.16}
+                                                                          : std::array{0.16, 0.42, 0.90};
+        // Over the result, whose faces often lie in the same place
+        entry->shadedMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-1.0, -1.0);
+        entry->isChange = true;
+        ShadeFaces(entry->shadedActor, FaceLook::Plain);
+        entry->shadedActor->SetDrawn(true); // In a wireframe too
+        entry->edgeActor->VisibilityOn();
+        vtkProperty* look = entry->shadedActor->GetProperty();
+        look->SetRepresentationToSurface();
+        look->SetInterpolationToGouraud();
+        look->SetColor(color[0], color[1], color[2]);
+        look->SetAmbient(0.35);
+        look->SetDiffuse(0.65);
+        look->SetOpacity(0.45);
+        entry->edgeActor->GetProperty()->SetColor(0.7 * color[0], 0.7 * color[1], 0.7 * color[2]);
+        if (change.op == BooleanOp::Cut) {
+            // In front of the body, which would hide most of it
+            for (auto* mapper : {entry->shadedActor->GetMapper(), entry->edgeActor->GetMapper()}) {
+                mapper->SetResolveCoincidentTopologyToPolygonOffset();
+                mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(0.0, -33000.0);
+                mapper->SetRelativeCoincidentTopologyLineOffsetParameters(0.0, -33000.0);
+            }
+        }
     }
     for (const auto& id : preview.removedBodyIds) {
         impl_->MakeGhost(id);
@@ -1654,6 +1821,8 @@ void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
                                                                   : DatumKind::Point;
         impl_->datums->SetPreview(document::Datum{"preview", {}, kind, *preview.place, true});
     }
+    impl_->layersChanged = true;
+    impl_->UpdateHighlightForSelection();
     if (!impl_->hasCamera && !impl_->preview.empty()) {
         SetStandardView(StandardView::Isometric); // The first body of the document
     }
@@ -1952,6 +2121,13 @@ SelectionInfo ModelScene::Pick(double x, double y) {
 }
 
 SelectionInfo ModelScene::Pick(double x, double y, SelectionFilter filter) {
+    if (filter == SelectionFilter::Areas || filter == SelectionFilter::AreasAndFaces) {
+        const auto [area, away] = impl_->PickArea(x, y);
+        if (area.kind != SelectionKind::None || filter == SelectionFilter::Areas) {
+            return area;
+        }
+        filter = SelectionFilter::Faces;
+    }
     if (impl_->bodies.empty()) {
         return {};
     }
@@ -2022,7 +2198,13 @@ void ModelScene::SetDisplayMode(DisplayMode mode) {
         impl_->ApplyDisplayMode(id, entry);
     }
     for (auto& entry : impl_->preview) {
+        if (entry.isChange) {
+            continue;
+        }
         impl_->ApplyCurrentAppearance({}, entry);
+        if (entry.tint) {
+            entry.shadedActor->GetProperty()->SetColor(entry.tint->data());
+        }
         impl_->ApplyDisplayMode({}, entry);
     }
     const auto ghosts = std::exchange(impl_->ghosts, {});

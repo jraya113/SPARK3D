@@ -84,7 +84,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kDiameter, param::kDepth, param::kThroughAll,
                                   param::kHeadDiameter, param::kHeadDepth, param::kHeadAngleDeg,
                                   param::kOffsetU, param::kOffsetV, param::kPointAngleDeg,
-                                  param::kFlipped};
+                                  param::kFlipped, param::kTapped, param::kPitch,
+                                  param::kThreadDepth, param::kModeled, param::kLeftHanded};
         return kNames;
     }
     case FeatureType::Thread: {

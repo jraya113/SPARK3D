@@ -9,6 +9,7 @@
 #include <QToolButton>
 
 #include <optional>
+#include <utility>
 
 namespace spark3d::ui::desktop {
 
@@ -134,12 +135,15 @@ QWidget* DesktopWorkspace::MakeShadowButtons() {
     };
     auto* column = MakeSmallButtons(
         this, {{QStringLiteral("shadowsButton"), tr("Shadows"), QStringLiteral("shadows"), {}, tr("Shadows on the ground and on the model")},
-               {QString::fromLatin1(kGround), tr("Ground Plane"), QStringLiteral("ground-plane"), change(&GroundAndShadows::ground),
+               {QString::fromLatin1(kGround), tr("Ground Plane"), QStringLiteral("ground-plane"), {},
                 tr("Shows a floor with a grid below the model")},
-               {QString::fromLatin1(kReflections), tr("Reflections"), QStringLiteral("reflections"), change(&GroundAndShadows::reflections),
+               {QString::fromLatin1(kReflections), tr("Reflections"), QStringLiteral("reflections"), {},
                 tr("Mirrors the model in the ground")}});
-    for (const char* name : {kGround, kReflections}) {
-        column->findChild<QToolButton*>(QString::fromLatin1(name))->setCheckable(true);
+    // Not commands of the ribbon, because those close the panel that is open.
+    for (const auto& [name, value] : {std::pair{kGround, &GroundAndShadows::ground}, std::pair{kReflections, &GroundAndShadows::reflections}}) {
+        auto* button = column->findChild<QToolButton*>(QString::fromLatin1(name));
+        button->setCheckable(true);
+        connect(button, &QToolButton::clicked, this, change(value));
     }
     auto* shadows = column->findChild<QToolButton*>(QStringLiteral("shadowsButton"));
     shadows->setPopupMode(QToolButton::InstantPopup);

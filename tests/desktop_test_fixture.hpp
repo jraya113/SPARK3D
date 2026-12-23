@@ -187,6 +187,28 @@ protected:
         return result.affectedBodyIds.at(0);
     }
 
+    /// Adds a block of 40 x 40 x 30 beside the model, called "Box1".
+    std::string AddNamedBox() {
+        return AddBody(FeatureType::Box, "Box1", {{"dx", 40}, {"dy", 40}, {"dz", 30}}, 0.0);
+    }
+    /// Adds a cylinder with a radius of 18 and a height of 45 beside the model, called "Cylinder1".
+    std::string AddCylinder() {
+        return AddBody(FeatureType::Cylinder, "Cylinder1", {{"radius", 18}, {"height", 45}}, 18.0);
+    }
+    std::string AddBody(FeatureType type, const char* name, std::map<std::string, double> values, double reach) {
+        FeatureNode f;
+        f.type = type;
+        f.name = name;
+        f.parameters = std::move(values);
+        for (const auto& body : session.ListBodies()) {
+            f.origin.x = std::max(f.origin.x, body.bounds.max.x + 15.0 + reach);
+        }
+        const auto result = session.AddFeature(f);
+        EXPECT_TRUE(result.ok) << result.error;
+        workspace.RefreshFromDocument();
+        return result.ok ? result.affectedBodyIds.at(0) : std::string();
+    }
+
     std::string Face(const std::string& body, Vec3 normal) const {
         for (const auto& f : session.ListFaces(body)) {
             const Vec3& n = f.info.normal;

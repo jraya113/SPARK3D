@@ -5,6 +5,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -100,6 +101,32 @@ void FeatureForm::WorkPlane() {
     auto* plane = PlaneInputs(Tr("Plane:"), 2);
     auto* planeFace = panel_.findChild<QToolButton*>(QStringLiteral("planeFace"));
     auto* offset = Length(param::kOffset, "offset", Tr("Offset:"), IsNew() ? 10.0 : 0.0);
+    AddArrow("offset", offset, [=, this]() -> std::optional<viewport::Handle> {
+        if (KindOf<WorkPlaneKind>(kind) != WorkPlaneKind::Offset) {
+            return std::nullopt;
+        }
+        viewport::Handle handle;
+        handle.value = offset->value();
+        if (base->currentIndex() < 3) {
+            FeatureNode standard;
+            standard.type = FeatureType::Sketch;
+            standard.parameters[param::kPlane] = base->currentIndex();
+            const auto from = workspace_.session_.PlaneForSketch(standard);
+            if (!from) {
+                return std::nullopt;
+            }
+            handle.origin = from.value.origin;
+            handle.direction = from.value.normal;
+            return handle;
+        }
+        const auto info = InfoOf(face);
+        if (!info) {
+            return std::nullopt;
+        }
+        handle.origin = info->centroid;
+        handle.direction = info->normal;
+        return handle;
+    });
     auto* angle = Angle(param::kAngleDeg, "angle", Tr("Angle:"), IsNew() ? 45.0 : 0.0);
     auto* distance = Length(param::kDistance, "distance", Tr("Distance from the start:"), 0.0, 0.0);
     if (IsNew() && offered == Kind::Edge) {

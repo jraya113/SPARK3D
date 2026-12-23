@@ -68,7 +68,7 @@ TEST_F(DesktopInterfaceTest, OpeningACommandClosesThePanelOfTheLastOne) {
     });
     QApplication::processEvents();
     EXPECT_EQ(OpenDialog(), nullptr);
-    EXPECT_EQ(session.ListFeatures().size(), 2u) << status;
+    EXPECT_NE(status.find("bottom of the box"), std::string::npos) << status;
 }
 
 TEST_F(DesktopInterfaceTest, FeaturesAreNumberedAndCanBeEditedSuppressedAndDeleted) {
@@ -184,7 +184,7 @@ TEST_F(DesktopInterfaceTest, CommandSearchRunsTheCommand) {
     search->setText(QStringLiteral("Cylinder"));
     QTest::keyClick(search, Qt::Key_Return);
     QApplication::processEvents();
-    ExpectAdded(FeatureType::Cylinder, 1);
+    EXPECT_NE(status.find("bottom of the cylinder"), std::string::npos) << status;
 }
 
 TEST_F(DesktopInterfaceTest, HomePageListsRecentFiles) {

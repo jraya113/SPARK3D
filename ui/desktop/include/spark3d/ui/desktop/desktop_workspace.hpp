@@ -287,6 +287,31 @@ private:
     void BuildMiniToolbar();
     void ShowMiniToolbar();
     void ShowMarkingMenu(const QPoint& at);
+    /// The menu while a command panel is open: OK, Cancel and the options of the command.
+    void ShowPanelMenu(const QPoint& at);
+    /// Runs a "panel." entry of that menu. False for other commands.
+    bool RunPanelCommand(const QString& id);
+    /// Says beside the pointer what to pick next, when something is missing. `at` is in the view.
+    void ShowPickHint(const QPoint& at);
+    void HidePickHint();
+    /// Says the same in the status bar.
+    void ShowPrompt();
+
+    // Commands that begin before there is a sketch for them
+    enum class FirstShape { None, Rectangle, Circle };
+    /// The interface for touch shows this workspace's commands.
+    [[nodiscard]] bool OnTablet() const;
+    /// A feature is made from this sketch already.
+    [[nodiscard]] bool IsSketchUsed(const std::string& id, const std::string& exceptBy = {}) const;
+    /// There is a sketch that a new solid can start from.
+    [[nodiscard]] bool HasProfile();
+    /// Lets the user choose a plane and draw a profile, and then runs the command. With a shape, the
+    /// sketch ends as soon as that is drawn.
+    void StartWithSketch(const char* commandId, FirstShape shape = FirstShape::None);
+    [[nodiscard]] QString PlanePrompt() const;
+    void ForgetStart();
+    /// Finishes the sketch, and goes on with the command that asked for it.
+    void FinishAndResume();
     void UpdateNavigationButtons(viewport::NavigationTool tool);
 
     // View cube, projection and turning the view
@@ -993,6 +1018,10 @@ private:
     std::string constraintTool_; // The command that the clicks in the sketch are for
     bool choosingPlane_ = false; // For a new sketch
     QLabel* planeHint_ = nullptr;
+    QLabel* pickHint_ = nullptr; // Beside the pointer
+    QString resumeCommand_;      // Goes on when the sketch for it is finished
+    FirstShape firstShape_ = FirstShape::None;
+    std::function<bool(const QKeyEvent&)> typeValue_; // Of the open panel, for numbers typed over the view
 
     SectionTool* sectionTool_ = nullptr;
     viewport::DisplayMode visualStyle_ = viewport::DisplayMode::ShadedWithEdges;

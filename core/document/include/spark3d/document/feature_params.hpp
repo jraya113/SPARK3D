@@ -69,6 +69,8 @@ inline constexpr char kFactor[] = "factor";
 inline constexpr char kTurns[] = "turns";
 inline constexpr char kLeftHanded[] = "leftHanded";
 inline constexpr char kModeled[] = "modeled"; // 1 cuts a thread into the body, 0 only notes it
+inline constexpr char kTapped[] = "tapped"; // 1 makes a hole for a screw thread, whose size is `kDiameter`
+inline constexpr char kThreadDepth[] = "threadDepth"; // 0 threads the whole hole
 inline constexpr char kEngrave[] = "engrave"; // 1 sinks a profile into the face, 0 raises it
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
 inline constexpr char kPosition[] = "position"; // A sheetmetal::BendPosition, or a PlaceOnEdge of a WorkPoint
@@ -268,6 +270,9 @@ enum class BodyEffect {
 /// What a Constraint has in place of a face ID when it holds on to a joint origin. `ofPart` is for
 /// one that is in the file of the placed part, where it has this feature ID.
 [[nodiscard]] std::string JointOriginId(const std::string& bodyId, const std::string& featureId, bool ofPart = false);
+
+/// The axis that the "axisLine" parameter names: an axis or a line of the sketch.
+[[nodiscard]] kernel::Result<kernel::Axis3> SketchAxis(const FeatureNode& f, const FeatureNode& sketch);
 
 [[nodiscard]] bool IsKnownParameter(FeatureType type, std::string_view name);
 

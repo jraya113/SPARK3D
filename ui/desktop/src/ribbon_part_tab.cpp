@@ -39,13 +39,13 @@ void DesktopWorkspace::BuildPartTab() {
                                  tr("Draws on a flat face or on a plane")))}},
              {tr("Primitives"),
               {small({{QStringLiteral("boxButton"), tr("Box"), QStringLiteral("box"), [this]() { OnAddBox(); },
-                       tr("Adds a block beside the model")},
+                       tr("Click a plane, the center and a corner, then set the height")},
                       {QStringLiteral("cylinderButton"), tr("Cylinder"), QStringLiteral("cylinder"),
-                       [this]() { OnAddCylinder(); }, tr("Adds a cylinder beside the model")}})}},
+                       [this]() { OnAddCylinder(); }, tr("Click a plane, the center and the edge, then set the height")}})}},
              {tr("Create"),
               {large(CommandItem("extrudeButton", tr("Extrude"), "model.extrude",
-                                 tr("Gives a sketch depth, or moves the selected face"))),
-               large(CommandItem("revolveButton", tr("Revolve"), "model.revolve", tr("Turns a sketch around an axis"))),
+                                 tr("Gives a sketch depth. Without one, you draw it first"))),
+               large(CommandItem("revolveButton", tr("Revolve"), "model.revolve", tr("Turns a sketch around an axis. Without one, you draw it first"))),
                small({CommandItem("sweepButton", tr("Sweep"), "model.sweep", tr("Moves a sketch along a path. Without a sketch, it uses a round profile")),
                       CommandItem("loftButton", tr("Loft"), "model.loft", tr("Blends sketches into each other. Without a sketch, it uses two circles")),
                       CommandItem("ribButton", tr("Rib"), "model.rib", tr("Adds a thin wall along a sketch line or on a flat face"))}),
@@ -111,6 +111,10 @@ void DesktopWorkspace::BuildPartTab() {
 }
 
 void DesktopWorkspace::OnRevolve() {
+    if (!OnTablet() && !HasProfile()) {
+        StartWithSketch("model.revolve");
+        return;
+    }
     if (HasSketch()) {
         CreateFeature(document::FeatureType::RevolveSketch, "Revolve");
         return;
@@ -135,6 +139,10 @@ void DesktopWorkspace::OnRevolve() {
 }
 
 void DesktopWorkspace::OnSweep() {
+    if (!OnTablet() && !HasSketch()) {
+        StartWithSketch("model.sweep");
+        return;
+    }
     if (HasSketch()) {
         CreateFeature(document::FeatureType::SweepSketch, "Sweep");
         return;
@@ -181,17 +189,21 @@ void DesktopWorkspace::OnLoft() {
 }
 
 void DesktopWorkspace::OnAddBox() {
-    auto f = NewFeature(document::FeatureType::Box, "Box");
-    f.parameters = {{document::param::kDx, 40.0}, {document::param::kDy, 40.0}, {document::param::kDz, 30.0}};
-    f.origin = FreeSpot();
-    Commit(f, tr("Created box."));
+    ParameterDialog::RunCommand(this, [this]() {
+        ClearError();
+        ChoosePlane(false);
+        ShowHome(false);
+        StartWithSketch("model.extrude", FirstShape::Rectangle);
+    });
 }
 
 void DesktopWorkspace::OnAddCylinder() {
-    auto f = NewFeature(document::FeatureType::Cylinder, "Cylinder");
-    f.parameters = {{document::param::kRadius, 18.0}, {document::param::kHeight, 45.0}};
-    f.origin = FreeSpot(18.0);
-    Commit(f, tr("Created cylinder."));
+    ParameterDialog::RunCommand(this, [this]() {
+        ClearError();
+        ChoosePlane(false);
+        ShowHome(false);
+        StartWithSketch("model.extrude", FirstShape::Circle);
+    });
 }
 
 } // namespace spark3d::ui::desktop

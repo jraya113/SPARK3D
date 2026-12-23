@@ -18,7 +18,7 @@ SPARK3D documents used to be the text of `document.json` alone, without a ZIP fi
 
 UTF-8 JSON. `format` is `"SPARK3D document"`, and `version` is 1. The version goes up when an older program could misread a new file, and a program must refuse a version that it does not know. A new key that an older program can leave out does not change the version.
 
-- `features` is the history of the model, in order. Each one has a `type`, `parameters`, and the bodies, faces and edges that it works on. An imported body has its shape in `brep`, and a part of an assembly has the path of its file in `component`, relative to this document.
+- `features` is the history of the model, in order. Each one has a `type`, `parameters`, and the bodies, faces and edges that it works on. An imported body has its shape in `brep`, and a part of an assembly has the path of its file in `component`, relative to this document. A solid from a sketch can have `areas`: the closed areas of the sketch that it uses, each with a point `inside` and the numbers of the curves around it in `border`. Without them it uses the whole sketch.
 - `parameters` are the global parameters with their formulas.
 - `boundaryGroups`, `configurations`, `rules`, `records` and `animation` belong to the features with the same names in the user manual.
 - `properties` are settings by name. `material` is the name of the material, and `materialData` is a CSV table with all values of each material that the document uses, so that the document keeps the numbers it was designed with.

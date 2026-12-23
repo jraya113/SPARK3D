@@ -11,6 +11,7 @@
 #include "sheet_metal_features.hpp"
 #include "spark3d/assembly/assembly_engine.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/generators/threads.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/helical_features.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -82,6 +83,77 @@ kernel::Result<std::vector<Axis3>> HoleAxes(const FeatureNode& f, const FeatureC
     return Out::Success(std::move(axes));
 }
 
+/// A piece of the wall of a hole, in the direction of the drill.
+struct HoleWall {
+    int faceIndex = 0;
+    double start = 0.0;
+    double length = 0.0;
+    bool isAlong = true; // Its axis points the way of the drill
+};
+
+/// The pieces of the wall of `hole`. There are several when it goes through a gap.
+std::vector<HoleWall> WallsOf(const Shape& body, const kernel::HoleSpec& hole) {
+    const Vec3 into = UnitOr(hole.axis.direction, {0, 0, -1});
+    std::vector<HoleWall> walls;
+    const auto faces = KernelAdapter::EnumerateFaces(body);
+    for (std::size_t i = 0; i < faces.size(); ++i) {
+        if (faces[i].surfaceType != kernel::FaceSurfaceType::Cylinder) {
+            continue;
+        }
+        const auto wall = kernel::DescribeCylinderFace(body, static_cast<int>(i));
+        if (!wall || std::abs(wall.value.radius - 0.5 * hole.diameter) > kTolerance) {
+            continue;
+        }
+        const double lean = Dot(wall.value.axis.direction, into);
+        const Vec3 from = wall.value.axis.origin - hole.axis.origin;
+        const double along = Dot(from, into);
+        if (std::abs(std::abs(lean) - 1.0) > kTolerance || Length(from - into * along) > 10.0 * kTolerance) {
+            continue;
+        }
+        walls.push_back({static_cast<int>(i), lean > 0.0 ? along : along - wall.value.length, wall.value.length, lean > 0.0});
+    }
+    return walls;
+}
+
+/// Cuts threads into the walls of new holes and adds what they took away to `steps`. A `depth` of 0
+/// threads all of each hole.
+kernel::Result<Shape> ThreadHoles(const FeatureNode& f, Shape body, const std::vector<kernel::HoleSpec>& holes,
+                                  double pitch, double depth, kernel::TopologyHistory& history,
+                                  std::vector<ToolStep>& steps) {
+    for (const auto& hole : holes) {
+        for (const auto& wall : WallsOf(body, hole)) {
+            const double length = depth > 0.0 ? std::min(wall.length, depth - wall.start) : wall.length;
+            if (length < pitch) {
+                continue;
+            }
+            // Every cut numbers the faces anew.
+            const auto now = WallsOf(body, hole);
+            const auto same = std::find_if(now.begin(), now.end(), [&](const auto& other) {
+                return std::abs(other.start - wall.start) < 1.0e-4 && std::abs(other.length - wall.length) < 1.0e-4;
+            });
+            if (same == now.end()) {
+                continue;
+            }
+            kernel::ThreadCut cut;
+            cut.faceIndex = same->faceIndex;
+            cut.pitch = pitch;
+            cut.length = length;
+            cut.fromFarEnd = !same->isAlong;
+            cut.leftHanded = GetInt(f, param::kLeftHanded, 0) != 0;
+            kernel::TopologyHistory cutHistory;
+            Shape groove;
+            const auto threaded = kernel::CutThread(body, cut, &cutHistory, &groove);
+            if (!threaded) {
+                return threaded;
+            }
+            body = threaded.value;
+            history = kernel::JoinHistories(history, cutHistory);
+            steps.push_back({kernel::BooleanOp::Cut, groove});
+        }
+    }
+    return kernel::Result<Shape>::Success(body);
+}
+
 Outcome Hole(const FeatureNode& f, const FeatureContext& context) {
     const BodyView body = context.findBody(f.targetBodyId);
     if (!body.shape) {
@@ -108,9 +180,22 @@ Outcome Hole(const FeatureNode& f, const FeatureContext& context) {
         }
         spec.diameter = *diameter;
     }
+    const bool tapped = spec.type != kernel::HoleType::Clearance && GetInt(f, param::kTapped, 0) != 0;
+    const double pitch = Get(f, param::kPitch, 1.0);
+    const double threadDepth = Get(f, param::kThreadDepth, 0.0);
+    const double widest = spec.diameter; // Of the hole or its thread
+    if (tapped) {
+        if (pitch <= 0.0 || pitch > 0.35 * spec.diameter) {
+            return Fail("The thread pitch does not fit the thread diameter");
+        }
+        if (threadDepth < 0.0 || (!spec.throughAll && threadDepth > spec.depth + kTolerance)) {
+            return Fail("The thread is deeper than the hole");
+        }
+        spec.diameter = generators::TapDrill(spec.diameter, pitch);
+    }
     const double headDiameter = Get(f, param::kHeadDiameter, spec.diameter * 2.0);
     if ((spec.type == kernel::HoleType::Counterbore || spec.type == kernel::HoleType::Countersink) &&
-        headDiameter <= spec.diameter) {
+        headDiameter <= widest) {
         return Fail("The head diameter must be larger than the hole diameter");
     }
     spec.cboreDiameter = headDiameter;
@@ -130,8 +215,23 @@ Outcome Hole(const FeatureNode& f, const FeatureContext& context) {
     if (drilled && Volume(drilled.value) >= Volume(*body.shape) - kTolerance) {
         return Fail("The hole does not touch the body at this position");
     }
-    auto outcome = Done(drilled, std::move(history));
-    outcome.value.steps = {{kernel::BooleanOp::Cut, removed}};
+    if (!drilled) {
+        return Fail(drilled.error);
+    }
+    Shape made = drilled.value;
+    std::vector<ToolStep> steps{{kernel::BooleanOp::Cut, removed}};
+    if (tapped && GetInt(f, param::kModeled, 0) != 0) {
+        const auto threaded = ThreadHoles(f, made, specs, pitch, threadDepth, history, steps);
+        if (!threaded) {
+            return Fail(threaded.error);
+        }
+        if (steps.size() < 2) {
+            return Fail("The hole is too short for a thread");
+        }
+        made = threaded.value;
+    }
+    auto outcome = Done(kernel::Result<Shape>::Success(made), std::move(history));
+    outcome.value.steps = std::move(steps);
     return outcome;
 }
 
@@ -242,7 +342,20 @@ constexpr int kMostCopies = 2000;
 
 /// Adds a moved copy for each motion: of the features in f.referenceFeatureIds, or without any, of
 /// the whole body.
-Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::vector<Motion>& motions) {
+/// `numbers` are those of the motions as PatternCopy counts them. Without any, they count from 1.
+Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::vector<Motion>& allMotions,
+               const std::vector<int>& numbers = {}) {
+    std::vector<Motion> motions; // An empty one stands for a copy that is left out
+    bool any = false;
+    for (std::size_t i = 0; i < allMotions.size(); ++i) {
+        const int number = i < numbers.size() ? numbers[i] : PatternCopy(static_cast<int>(i) + 1);
+        const bool skipped = std::find(f.skippedCopies.begin(), f.skippedCopies.end(), number) != f.skippedCopies.end();
+        motions.push_back(skipped ? Motion() : allMotions[i]);
+        any = any || !skipped;
+    }
+    if (!allMotions.empty() && !any) {
+        return Fail("Every copy is left out. Keep at least one");
+    }
     const BodyView body = context.findBody(f.targetBodyId);
     if (!body.shape) {
         return Fail(BodyMissing(f.targetBodyId));
@@ -259,6 +372,10 @@ Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::v
         }
         FeatureOutcome outcome;
         for (const auto& motion : motions) {
+            if (!motion) {
+                outcome.copies.emplace_back();
+                continue;
+            }
             const auto copy = motion(*body.shape);
             if (!copy) {
                 return Fail(copy.error);
@@ -269,6 +386,9 @@ Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::v
     }
     const auto copiesOf = [&](const Shape& shape, std::vector<Shape> copies) {
         for (const auto& motion : motions) {
+            if (!motion) {
+                continue;
+            }
             const auto moved = motion(shape);
             if (!moved) {
                 return moved;
@@ -361,14 +481,16 @@ Outcome PatternRectangular(const FeatureNode& f, const FeatureContext& context) 
     const Vec3 stepX = first.value * Get(f, param::kSpacingX, 50.0);
     const Vec3 stepY = second.value * Get(f, param::kSpacingY, 50.0);
     std::vector<Motion> motions;
+    std::vector<int> numbers;
     for (int j = 0; j < countY; ++j) {
         for (int i = 0; i < countX; ++i) {
             if (i + j > 0) {
                 motions.push_back(Shift(stepX * i + stepY * j));
+                numbers.push_back(PatternCopy(i, j));
             }
         }
     }
-    return Repeat(f, context, motions);
+    return Repeat(f, context, motions, numbers);
 }
 
 /// The axis that a feature turns around: a round face, a work axis or a standard axis.
@@ -636,7 +758,7 @@ Outcome ExtrudeSketch(const FeatureNode& f, const FeatureContext& context) {
         return ExtrudeAsSurface(f, *sketch);
     }
     const Plane3& plane = sketch->plane;
-    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), plane);
+    const auto profile = ProfileFaces(*sketch->sketch, plane, f.areas);
     if (!profile) {
         return Fail(profile.error);
     }
@@ -704,7 +826,7 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
         const auto lines = kernel::MakeLines(ProfileOf(*sketch->sketch), sketch->plane);
         return Done(lines ? kernel::SweepLines(lines.value, path.value, orientation) : lines);
     }
-    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
+    const auto profile = ProfileFaces(*sketch->sketch, sketch->plane, f.areas);
     if (!profile) {
         return Fail(profile.error);
     }
@@ -782,7 +904,7 @@ Outcome TurnSketch(const FeatureNode& f, const FeatureContext& context) {
         const auto lines = kernel::MakeLines(ProfileOf(*sketch->sketch), sketch->plane);
         return Done(lines ? kernel::RevolveLines(lines.value, axis.value, Get(f, param::kAngleDeg, 360.0)) : lines);
     }
-    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
+    const auto profile = ProfileFaces(*sketch->sketch, sketch->plane, f.areas);
     if (!profile) {
         return Fail(profile.error);
     }
@@ -808,7 +930,7 @@ Outcome Emboss(const FeatureNode& f, const FeatureContext& context) {
     if (!target.face) {
         return Fail(target.error);
     }
-    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
+    const auto profile = ProfileFaces(*sketch->sketch, sketch->plane, f.areas);
     if (!profile) {
         return Fail(profile.error);
     }

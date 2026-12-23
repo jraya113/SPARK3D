@@ -377,8 +377,8 @@ TEST_F(DesktopSketchTest, ToolsWithoutASelectionSayWhatTheyNeed) {
 
 TEST_F(DesktopSketchTest, AConstraintTakesTheLinesThatAreClickedAfterIt) {
     StartOn("XY Plane");
-    DrawLine({-30, 5}, {-5, 20});
-    DrawLine({5, 5}, {30, 30});
+    DrawLine({-30, 5}, {-5, 10}); // Flat, so that it stays long when it is made level
+    DrawLine({5, 5}, {30, 15});
     Click(QStringLiteral("sketch.parallel"));
     ClickCurve(0);
     EXPECT_TRUE(Error().empty()) << Error();

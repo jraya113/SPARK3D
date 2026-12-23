@@ -1,6 +1,7 @@
 // The inputs of each type of feature. See feature_form.hpp.
 #include "feature_form.hpp"
 #include "spark3d/generators/library.hpp"
+#include "spark3d/generators/threads.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -19,7 +20,7 @@ namespace param = document::param;
 using document::FeatureNode;
 using document::FeatureType;
 
-bool FeatureForm::Build() {
+bool FeatureForm::AddInputs() {
     using Type = FeatureType;
     switch (start_.type) {
     case Type::ExtrudeSketch: Extrude(); return true;
@@ -103,16 +104,23 @@ bool FeatureForm::Build() {
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;
     case Type::PushPullFace:
-    case Type::OffsetFace:
-        TargetFace(Tr("Select a flat face"));
-        Length(param::kOffset, "offset", Tr("Distance (negative goes in):"), 5.0);
+    case Type::OffsetFace: {
+        const auto* face = TargetFace(Tr("Select a flat face"));
+        auto* offset = Length(param::kOffset, "offset", Tr("Distance (negative goes in):"), 5.0);
+        ArrowOnFace("offset", offset, face);
         return true;
-    case Type::MoveFace:
-        TargetFace(Tr("Select a flat face"));
-        Length(param::kDx, "x", Tr("X:"), 0.0);
-        Length(param::kDy, "y", Tr("Y:"), 0.0);
-        Length(param::kDz, "z", Tr("Z:"), 0.0);
+    }
+    case Type::MoveFace: {
+        const auto* face = TargetFace(Tr("Select a flat face"));
+        auto* x = Length(param::kDx, "x", Tr("X:"), 0.0);
+        auto* y = Length(param::kDy, "y", Tr("Y:"), 0.0);
+        auto* z = Length(param::kDz, "z", Tr("Z:"), 0.0);
+        ArrowsAlongAxes({x, y, z}, [this, face]() -> std::optional<kernel::Vec3> {
+            const auto info = InfoOf(face);
+            return info ? std::optional(info->centroid) : std::nullopt;
+        });
         return true;
+    }
     case Type::Draft:
         TargetFace(Tr("Select a flat side face"));
         Angle(param::kAngleDeg, "angle", Tr("Draft angle:"), 3.0, 0.01, 80.0);
@@ -129,36 +137,70 @@ bool FeatureForm::Build() {
         RepeatInputs();
         DirectionInputs(0, 3);
         DirectionInputs(1, IsNew() ? 2 : 1);
+        SkipInputs([this]() {
+            const auto count = [this](const char* name) {
+                const auto* box = panel_.findChild<ValueBox*>(QString::fromLatin1(name));
+                return static_cast<int>(std::lround(box->value()));
+            };
+            const int columns = count("countX");
+            const int rows = count("countY");
+            std::vector<std::pair<int, QString>> copies;
+            for (int row = 0; row < rows; ++row) {
+                for (int column = row == 0 ? 1 : 0; column < columns; ++column) {
+                    copies.push_back({document::PatternCopy(column, row),
+                                      rows == 1 ? Tr("Copy %1").arg(column)
+                                                : Tr("Place %1 in row %2").arg(column + 1).arg(row + 1)});
+                }
+            }
+            return copies;
+        });
         return true;
-    case Type::PatternCircular:
+    case Type::PatternCircular: {
         RepeatInputs();
         AxisInputs("axis", Tr("Around:"), true);
-        Count(param::kCount, "count", Tr("Count:"), 6);
+        const auto* count = Count(param::kCount, "count", Tr("Count:"), 6);
         Angle(param::kAngleDeg, "angle", Tr("Total angle:"), 360.0);
+        SkipInputs(count);
         return true;
+    }
     case Type::Mirror:
         RepeatInputs();
         PlaneInputs(Tr("Mirror plane:"), 0);
         return true;
-    case Type::PatternSketch:
+    case Type::PatternSketch: {
         RepeatInputs();
-        Profile(Shape::Points)->setToolTip(Tr("The first point stands for the original, and each other one gets a copy"));
+        auto* sketch = Profile(Shape::Points);
+        sketch->setToolTip(Tr("The first point stands for the original, and each other one gets a copy"));
+        SkipInputs([this, sketch]() {
+            const auto chosen = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+            const std::size_t points = chosen && chosen->sketch ? document::LoosePointsOf(*chosen->sketch).size() : 0;
+            std::vector<std::pair<int, QString>> copies;
+            for (int i = 1; i < static_cast<int>(points); ++i) {
+                copies.push_back({document::PatternCopy(i), Tr("Copy %1").arg(i)});
+            }
+            return copies;
+        });
         return true;
-    case Type::PatternPath:
+    }
+    case Type::PatternPath: {
         RepeatInputs();
         Profile(Shape::Open)->setToolTip(Tr("The start of the path stands for the original"));
-        Count(param::kCount, "count", Tr("Count:"), 6);
+        const auto* count = Count(param::kCount, "count", Tr("Count:"), 6);
         Length(param::kSpacing, "spacing", Tr("Spacing (0 spreads them):"), 0.0, 0.0);
         Check(param::kParallel, "parallel", Tr("Keep the direction of the original"));
+        SkipInputs(count);
         return true;
-    case Type::MoveBody:
-        TargetBody(Tr("Select a body"));
-        Length(param::kDx, "x", Tr("X:"), 0.0);
-        Length(param::kDy, "y", Tr("Y:"), 0.0);
-        Length(param::kDz, "z", Tr("Z:"), 0.0);
+    }
+    case Type::MoveBody: {
+        const auto* body = TargetBody(Tr("Select a body"));
+        auto* x = Length(param::kDx, "x", Tr("X:"), 0.0);
+        auto* y = Length(param::kDy, "y", Tr("Y:"), 0.0);
+        auto* z = Length(param::kDz, "z", Tr("Z:"), 0.0);
+        ArrowsAlongAxes({x, y, z}, [this, body]() { return MiddleOfBody(body); });
         Angle(param::kAngleDeg, "angle", Tr("Turn by:"), 0.0);
         AxisInputs("axis", Tr("Around:"), true);
         return true;
+    }
     case Type::ScaleBody: {
         TargetBody(Tr("Select a body"));
         Number(param::kFactor, "factor", Tr("Factor:"), Unit::Ratio, IsNew() ? 2.0 : 1.0, 0.001, 1000.0);
@@ -174,17 +216,21 @@ bool FeatureForm::Build() {
 
 void FeatureForm::Extrude() {
     auto* sketch = Profile(Shape::Outline);
-    auto* extent = Choice(param::kExtent, "extent", Tr("Extent:"),
-                          {Tr("To a distance"), Tr("Through all"), Tr("To the next face"), Tr("To a face")}, 0);
-    auto* endFace = ToolFace("endFace", Tr("End face:"), Tr("Select the face to end at"));
-    auto* distance = Positive(param::kDistance, "distance", Tr("Distance:"), 10.0);
+    const auto* areas = Areas(sketch);
+    auto* endFace = ToolFace("endFace", Tr("To:"), Tr("Select the face to end at"));
     auto* side = Choice(param::kSide, "side", Tr("Direction:"),
-                        {Tr("Out of the sketch plane"), Tr("Into the sketch plane"), Tr("Both ways, half each"),
-                         Tr("Both ways, two distances")}, 0);
-    auto* second = Positive(param::kDistance2, "distance2", Tr("2nd distance:"), 10.0);
+                        {Tr("Default: out of the sketch plane"), Tr("Flipped: into the sketch plane"),
+                         Tr("Symmetric: half of the distance each way"), Tr("Asymmetric: a distance for each way")}, 0);
+    auto* extent = Choice(param::kExtent, "extent", Tr("Extents:"),
+                          {Tr("Distance"), Tr("Through All"), Tr("To Next: up to the next face"), Tr("To: up to a face")}, 0);
+    auto* distance = Positive(param::kDistance, "distance", Tr("Distance A:"), 10.0);
+    auto* second = Positive(param::kDistance2, "distance2", Tr("Distance B:"), 10.0);
     auto* taper = Angle(param::kTaperDeg, "taper", Tr("Taper:"), 0.0, -80.0, 80.0);
     taper->setToolTip(Tr("Positive makes the shape narrower towards its end"));
-    const auto* result = ResultInputs(sketch, side, true);
+    auto* result = ResultInputs(sketch, side, true);
+    AsIcons(side, {"direction-default", "direction-flipped", "direction-symmetric", "direction-asymmetric"});
+    AsIcons(extent, {"extent-distance", "extent-through-all", "extent-to-next", "extent-to-face"});
+    ExtrudeArrows(sketch, areas, side, result, distance, second);
     const auto isSurface = [result]() { return result->currentIndex() == result->count() - 1; };
     OnRead([isSurface](FeatureNode& f) {
         if (isSurface()) { // It goes straight to a distance.
@@ -203,19 +249,33 @@ void FeatureForm::Extrude() {
         const bool toDistance = surface || extent->currentIndex() == static_cast<int>(document::ExtrudeExtent::Distance);
         panel_.SetShown(endFace->button, !surface && extent->currentIndex() == static_cast<int>(document::ExtrudeExtent::ToFace));
         panel_.SetShown(distance, toDistance);
+        const bool oneWay = !surface && extent->currentIndex() == static_cast<int>(document::ExtrudeExtent::ToFace);
+        panel_.SetEntryShown(side, 2, !oneWay); // To a face goes one way only.
+        panel_.SetEntryShown(side, 3, !oneWay);
         panel_.SetShown(second, toDistance && side->currentIndex() == static_cast<int>(document::ExtrudeSide::TwoDistances));
     });
 }
 
 void FeatureForm::Revolve() {
     auto* sketch = Profile(Shape::Outline);
+    const auto* areas = Areas(sketch);
     AxisLine(sketch);
-    Angle(param::kAngleDeg, "angle", Tr("Angle:"), 360.0, 0.1, 360.0);
+    auto* angle = Angle(param::kAngleDeg, "angle", Tr("Angle:"), 360.0, 0.1, 360.0);
     ResultInputs(sketch, nullptr, true);
+    AddArrow("angle", angle, [=, this]() -> std::optional<viewport::Handle> {
+        const auto f = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+        const auto middle = MiddleOfAreas(sketch, areas);
+        const auto axis = f && f->sketch ? document::SketchAxis(Read(), *f) : kernel::Result<kernel::Axis3>::Failure("");
+        if (!axis || !middle) {
+            return std::nullopt;
+        }
+        return AroundAxis(axis.value, *middle, angle->value());
+    });
 }
 
 void FeatureForm::Sweep() {
     auto* sketch = Profile();
+    Areas(sketch);
     const std::string path = start_.referenceFeatureIds.empty() ? std::string() : start_.referenceFeatureIds.front();
     auto* line = SketchChoice("path", Tr("Path:"), Shape::Open, path);
     line->addItem(Tr("Edges of a body"));
@@ -236,7 +296,8 @@ void FeatureForm::Sweep() {
             f.referenceFeatureIds = {line->currentData().toString().toStdString()};
         }
     });
-    Choice(param::kParallel, "parallel", Tr("Profile:"), {Tr("Turns with the path"), Tr("Keeps its direction")}, 0);
+    auto* follows = Choice(param::kParallel, "parallel", Tr("Orientation:"), {Tr("Follow Path: turns with the path"), Tr("Fixed: keeps its direction")}, 0);
+    AsIcons(follows, {"sweep-follow-path", "sweep-parallel"});
     ResultInputs(sketch, nullptr, true);
 }
 
@@ -312,6 +373,7 @@ void FeatureForm::Rib() {
 
 void FeatureForm::Coil() {
     auto* sketch = Profile();
+    Areas(sketch);
     AxisLine(sketch);
     Positive(param::kPitch, "pitch", Tr("Pitch:"), 5.0);
     Number(param::kTurns, "turns", Tr("Turns:"), Unit::Ratio, 5.0, 0.01, 1000.0);
@@ -321,9 +383,10 @@ void FeatureForm::Coil() {
 }
 
 void FeatureForm::Emboss() {
-    Profile();
+    Areas(Profile());
     TargetFace(Tr("Select a flat or round face"));
-    Choice(param::kEngrave, "engrave", Tr("Effect:"), {Tr("Raise from the face"), Tr("Engrave into the face")}, 0);
+    AsIcons(Choice(param::kEngrave, "engrave", Tr("Effect:"), {Tr("Raise from the face"), Tr("Engrave into the face")}, 0),
+            {"emboss-raise", "emboss-engrave"});
     Positive(param::kDepth, "depth", Tr("Depth:"), 1.0);
 }
 
@@ -348,8 +411,66 @@ void FeatureForm::Hole() {
     });
     auto* type = Choice(param::kKind, "type", Tr("Type:"),
                         {Tr("Simple"), Tr("Counterbore"), Tr("Countersink"), Tr("Clearance for a metric screw")}, 0);
-    auto* extent = Choice(param::kThroughAll, "extent", Tr("Extent:"), {Tr("To a depth"), Tr("Through all")}, 0);
-    Positive(param::kDiameter, "diameter", Tr("Diameter:"), 6.0);
+    auto* extent = Choice(param::kThroughAll, "extent", Tr("Termination:"), {Tr("Distance"), Tr("Through All")}, 0);
+    AsIcons(type, {"hole-simple", "hole-counterbore", "hole-countersink", "hole-clearance"});
+    AsIcons(extent, {"extent-distance", "extent-through-all"});
+    using generators::ThreadSeries;
+    constexpr int kOwnThread = 5;
+    auto* thread = panel_.AddChoice(QStringLiteral("thread"), Tr("Thread:"),
+                                    {Tr("None"), Tr("Metric"), Tr("Metric, fine"), Tr("UNC"), Tr("UNF"), Tr("Own values")});
+    auto* size = panel_.AddChoice(QStringLiteral("threadSize"), Tr("Size:"), {});
+    auto* diameter = Positive(param::kDiameter, "diameter", Tr("Diameter:"), 6.0);
+    auto* pitch = Positive(param::kPitch, "pitch", Tr("Pitch:"), 1.0);
+    auto listed = std::make_shared<int>(0); // Whose sizes are in the list
+    const auto listSizes = [size, listed](int series) {
+        if (*listed == series || series < 1 || series >= kOwnThread) {
+            return;
+        }
+        const double before = size->count() > 0 ? size->currentData().toDouble() : 6.0;
+        size->clear();
+        int nearest = 0;
+        const auto& sizes = generators::ThreadSizes(static_cast<ThreadSeries>(series - 1));
+        for (std::size_t i = 0; i < sizes.size(); ++i) {
+            size->addItem(QString::fromStdString(sizes[i].name), sizes[i].diameter);
+            if (std::abs(sizes[i].diameter - before) < std::abs(sizes[static_cast<std::size_t>(nearest)].diameter - before)) {
+                nearest = static_cast<int>(i);
+            }
+        }
+        size->setCurrentIndex(nearest);
+        *listed = series;
+    };
+    if (Whole(param::kTapped, 0) != 0) {
+        ThreadSeries series{};
+        const double nominal = Value(param::kDiameter, 6.0);
+        if (generators::FindThread(nominal, Value(param::kPitch, 1.0), &series)) {
+            thread->setCurrentIndex(static_cast<int>(series) + 1);
+            listSizes(thread->currentIndex());
+            size->setCurrentIndex(size->findData(nominal));
+        } else {
+            thread->setCurrentIndex(kOwnThread);
+        }
+    }
+    auto* threadDepth = Length(param::kThreadDepth, "threadDepth", Tr("Thread depth (0 is the whole hole):"), 0.0, 0.0);
+    auto* modeled = Check(param::kModeled, "modeled", Tr("Cut the thread into the solid"));
+    auto* left = Check(param::kLeftHanded, "leftHanded", Tr("Left-handed"));
+    OnRead([=](FeatureNode& f) {
+        const int series = type->currentIndex() == static_cast<int>(kernel::HoleType::Clearance) ? 0 : thread->currentIndex();
+        if (series == 0) {
+            for (const char* name : {param::kTapped, param::kPitch, param::kThreadDepth, param::kModeled, param::kLeftHanded}) {
+                f.parameters.erase(name);
+                f.formulas.erase(name);
+            }
+            return;
+        }
+        f.parameters[param::kTapped] = 1.0;
+        if (series != kOwnThread) {
+            const auto& chosen = generators::ThreadSizes(static_cast<ThreadSeries>(series - 1))[static_cast<std::size_t>(size->currentIndex())];
+            f.parameters[param::kDiameter] = chosen.diameter;
+            f.parameters[param::kPitch] = chosen.pitch;
+            f.formulas.erase(param::kDiameter);
+            f.formulas.erase(param::kPitch);
+        }
+    });
     auto* depth = Positive(param::kDepth, "depth", Tr("Depth:"), 12.0);
     auto* tip = Angle(param::kPointAngleDeg, "pointAngle", Tr("Tip angle (0 is flat):"), IsNew() ? 118.0 : 0.0, 0.0, 179.0);
     auto* headDiameter = Positive(param::kHeadDiameter, "headDiameter", Tr("Head diameter:"), 12.0);
@@ -357,6 +478,33 @@ void FeatureForm::Hole() {
     auto* headAngle = Angle(param::kHeadAngleDeg, "headAngle", Tr("Head angle:"), 90.0, 20.0, 160.0);
     auto* u = Length(param::kOffsetU, "offsetU", Tr("Offset along 1:"), 0.0);
     auto* v = Length(param::kOffsetV, "offsetV", Tr("Offset along 2:"), 0.0);
+    const auto onPlane = [=, this](double du, double dv, int along) -> std::optional<viewport::Handle> {
+        const auto plane = face->items.empty() || !face->shown
+                               ? kernel::Result<kernel::Plane3>::Failure("")
+                               : workspace_.session_.GetFacePlane(face->BodyId(), face->FirstId());
+        return plane ? std::optional(OnPlane(plane.value, du, dv, along)) : std::nullopt;
+    };
+    AddArrow("depth", depth, [=]() {
+        auto handle = onPlane(u->value(), v->value(), -1);
+        if (handle) {
+            handle->value = depth->value();
+        }
+        return handle;
+    });
+    AddArrow("offsetU", u, [=]() {
+        auto handle = onPlane(0.0, v->value(), 0);
+        if (handle) {
+            handle->value = u->value();
+        }
+        return handle;
+    });
+    AddArrow("offsetV", v, [=]() {
+        auto handle = onPlane(u->value(), 0.0, 1);
+        if (handle) {
+            handle->value = v->value();
+        }
+        return handle;
+    });
     OnChange([=, this]() {
         const bool onFace = place->currentIndex() == 0;
         if (sketch) {
@@ -370,6 +518,16 @@ void FeatureForm::Hole() {
         panel_.SetShown(depth, extent->currentIndex() == 0);
         panel_.SetShown(tip, extent->currentIndex() == 0);
         const int kind = type->currentIndex();
+        const bool canThread = kind != static_cast<int>(kernel::HoleType::Clearance);
+        const int series = canThread ? thread->currentIndex() : 0;
+        listSizes(series);
+        panel_.SetShown(thread, canThread);
+        panel_.SetShown(size, series > 0 && series < kOwnThread);
+        panel_.SetShown(diameter, series == 0 || series == kOwnThread);
+        panel_.SetShown(pitch, series == kOwnThread);
+        panel_.SetShown(threadDepth, series > 0);
+        panel_.SetShown(modeled, series > 0);
+        panel_.SetShown(left, series > 0 && modeled->isChecked());
         panel_.SetShown(headDiameter, kind == 1 || kind == 2);
         panel_.SetShown(headDepth, kind == 1);
         panel_.SetShown(headAngle, kind == 2);
@@ -387,7 +545,7 @@ void FeatureForm::EdgeRound(bool chamfer) {
     });
     if (!chamfer) {
         auto* radius2 = panel_.AddCheck(QStringLiteral("variable"), Tr("Change the radius along the edge"), Value(param::kRadius2, 0.0) > 0.0);
-        Positive(param::kRadius, "radius", Tr("Radius:"), 2.0);
+        ArrowAtEdge("radius", Positive(param::kRadius, "radius", Tr("Radius:"), 2.0), edges);
         auto* end = Positive(param::kRadius2, "radius2", Tr("Radius at the end:"), 4.0);
         auto* flipped = Check(param::kFlipped, "flipped", Tr("Start at the other end"));
         OnChange([=, this]() {
@@ -406,7 +564,8 @@ void FeatureForm::EdgeRound(bool chamfer) {
     auto* mode = panel_.AddChoice(QStringLiteral("mode"), Tr("Size:"),
                                   {Tr("Equal distances"), Tr("Two distances"), Tr("Distance and angle")});
     mode->setCurrentIndex(Value(param::kAngleDeg, 0.0) > 0.0 ? 2 : Value(param::kDistance2, 0.0) > 0.0 ? 1 : 0);
-    Positive(param::kDistance, "distance", Tr("Distance:"), 2.0);
+    AsIcons(mode, {"chamfer-equal", "chamfer-two-distances", "chamfer-angle"});
+    ArrowAtEdge("distance", Positive(param::kDistance, "distance", Tr("Distance:"), 2.0), edges);
     auto* second = Positive(param::kDistance2, "distance2", Tr("2nd distance:"), 4.0);
     auto* angle = Angle(param::kAngleDeg, "angle", Tr("Angle:"), 30.0, 0.1, 89.9);
     auto* flipped = Check(param::kFlipped, "flipped", Tr("Swap the two sides"));
@@ -433,12 +592,28 @@ void FeatureForm::EdgeRound(bool chamfer) {
 }
 
 void FeatureForm::Shell() {
-    TargetFaces(Tr("Open faces:"), Tr("Select one or more faces to leave open"));
+    const auto* faces = TargetFaces(Tr("Open faces:"), Tr("Select one or more faces to leave open"));
     // The document counts a wall that goes inwards as negative.
     const double stored = Value(param::kThickness, -2.0);
     auto* thickness = panel_.AddLength(QStringLiteral("thickness"), Tr("Wall thickness:"), std::abs(stored), 0.001, kReach);
     auto* side = panel_.AddChoice(QStringLiteral("side"), Tr("Walls:"), {Tr("Inside the shape"), Tr("Outside the shape")});
     side->setCurrentIndex(stored < 0.0 ? 0 : 1);
+    AsIcons(side, {"shell-inside", "shell-outside"});
+    AddArrow("thickness", thickness, [=, this]() -> std::optional<viewport::Handle> {
+        const auto info = InfoOf(faces);
+        if (!info) {
+            return std::nullopt;
+        }
+        viewport::Handle handle;
+        const double turn = side->currentIndex() == 0 ? -1.0 : 1.0;
+        handle.origin = info->centroid;
+        handle.direction = {info->normal.x, info->normal.y, info->normal.z};
+        handle.value = turn * thickness->value();
+        return handle;
+    }, [=](double value) {
+        side->setCurrentIndex(value < 0.0 ? 0 : 1);
+        thickness->setValue(std::abs(value));
+    });
     if (const auto it = start_.formulas.find(param::kThickness); it != start_.formulas.end()) {
         QString formula = QString::fromStdString(it->second);
         if (stored < 0.0) {
@@ -491,6 +666,7 @@ void FeatureForm::Combine() {
     operation->setCurrentIndex(start_.booleanOp == kernel::BooleanOp::Fuse  ? 0
                                : start_.booleanOp == kernel::BooleanOp::Cut ? 1
                                                                             : 2);
+    AsIcons(operation, {"union", "subtract", "intersect"});
     OnRead([tools, operation](FeatureNode& f) {
         f.toolBodyIds = tools->Ids(Kind::Body);
         f.booleanOp = operation->currentIndex() == 0   ? kernel::BooleanOp::Fuse
@@ -504,7 +680,8 @@ void FeatureForm::Split() {
     TargetBody(Tr("Select the body to split"));
     auto* plane = PlaneInputs(Tr("Split at:"), 2, true);
     auto* offset = Length(param::kOffset, "offset", Tr("Offset:"), 0.0);
-    Choice(param::kKeep, "keep", Tr("Keep:"), {Tr("Both sides"), Tr("The front side"), Tr("The back side")}, 0);
+    AsIcons(Choice(param::kKeep, "keep", Tr("Keep:"), {Tr("Both sides"), Tr("The front side"), Tr("The back side")}, 0),
+            {"keep-both", "keep-front", "keep-back"});
     OnChange([=, this]() {
         const auto reference = workspace_.session_.GetFeature(plane->currentData().toString().toStdString());
         panel_.SetShown(offset, !reference || reference->type != FeatureType::Sketch);

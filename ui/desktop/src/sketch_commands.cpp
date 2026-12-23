@@ -8,6 +8,7 @@
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
 #include <QCheckBox>
+#include <QTimer>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFontDatabase>
@@ -174,6 +175,7 @@ void DesktopWorkspace::EditSketch(const std::string& featureId) {
     if (inSketch_ || !feature || !feature->sketch) {
         return;
     }
+    ForgetStart();
     OpenSketch(*feature, *feature->sketch);
 }
 
@@ -192,6 +194,11 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         });
         sketchCanvas_->SetEvaluator(FormulaEvaluator());
         connect(sketchCanvas_, &SketchCanvas::Picked, this, &DesktopWorkspace::OnSketchPicked);
+        connect(sketchCanvas_, &SketchCanvas::ShapePlaced, this, [this]() {
+            if (firstShape_ != FirstShape::None) {
+                QTimer::singleShot(0, this, &DesktopWorkspace::FinishAndResume); // The canvas must return first.
+            }
+        });
         connect(sketchCanvas_, &SketchCanvas::ToolChanged, this, &DesktopWorkspace::UpdateSketchButtons);
         connect(sketchCanvas_, &SketchCanvas::Message, this, &DesktopWorkspace::StatusMessage);
         connect(sketchCanvas_, &SketchCanvas::DimensionActivated, this, &DesktopWorkspace::OnEditDimension);
@@ -252,6 +259,11 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         Refuse(tr("These projected edges no longer match the model and keep their old place: %1")
                    .arg(lost.join(QStringLiteral(", "))));
     }
+    if (firstShape_ != FirstShape::None) {
+        sketchCanvas_->SetTool(firstShape_ == FirstShape::Circle ? Tool::Circle : Tool::RectCenter);
+    } else if (!resumeCommand_.isEmpty()) {
+        emit StatusMessage(tr("Draw the profile, then click Finish Sketch. %1 goes on with it.").arg(CommandLabel(resumeCommand_)));
+    }
 }
 
 bool DesktopWorkspace::OnFinishSketch() {
@@ -263,6 +275,7 @@ bool DesktopWorkspace::OnFinishSketch() {
     if (isNew && editor.Data().points.empty()) {
         LeaveSketchView();
         ExitSketchMode();
+        ForgetStart();
         emit StatusMessage(tr("Closed the empty sketch."));
         return true;
     }

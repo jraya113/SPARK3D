@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/viewport/handle.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 #include "spark3d/viewport/study_scene.hpp"
@@ -46,6 +47,14 @@ public:
     /// Draws what a command would do. See ModelScene::ShowPreview.
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
+    /// See ModelScene::SetAreas.
+    void SetAreas(const std::vector<AreaGeometry>& areas);
+    /// Shows these arrows, which the user drags in MouseStyle::Cad. See HandleDragged.
+    void SetHandles(const std::vector<Handle>& handles);
+    [[nodiscard]] const std::vector<Handle>& Handles() const noexcept;
+    /// The middle of an arrow in this widget.
+    [[nodiscard]] std::optional<QPointF> HandlePoint(const std::string& id) const;
+    [[nodiscard]] bool IsDraggingHandle() const noexcept;
     /// See ModelScene::SetOpenSketch.
     void SetOpenSketch(const std::string& id);
 
@@ -245,6 +254,8 @@ signals:
     void SectionWheel(int steps);
     void BodyLooksChanged(const std::vector<spark3d::viewport::BodyLook>& looks);
     void CenterMarked(const std::optional<spark3d::kernel::Vec3>& at);
+    /// The user drags an arrow. `pixel` is the size of a pixel there, in the unit of `value`.
+    void HandleDragged(const std::string& id, double value, double pixel, bool done);
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);
     /// The left button drags a body, in MouseStyle::Cad: first where it was grabbed, then where the
     /// pointer is, as far from the eye as that point.
@@ -272,6 +283,7 @@ private:
     void DragSection(const QPointF& to, bool done);
     /// The surroundings that materials reflect. Without them metal is black.
     void EnsureSurroundings();
+    void DragHandle(const QPointF& to, bool done);
     void DragAnnotation(const QPointF& to, bool done);
     [[nodiscard]] QPointF ToFramebuffer(const QPointF& at) const;
 
