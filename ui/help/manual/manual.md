@@ -61,7 +61,7 @@ These came with v0.8.0-review.9, after v0.8.0-review.8:
 - **Holes:** a [hole](#holeButton) goes where you click. New are clearance holes that fit the screw, spotfaces and pipe threads.
 - **Plastic parts:** [Boss](#bossButton), [Snap Fit](#snapFitButton), [Lip](#lipButton) and [Rest](#restButton) shape both halves of a housing, and a [Plastic Rule](#plasticRuleButton) sets their sizes.
 - **Assemblies:** [Place](#placeButton) puts parts where you click, and [Assemble](#assembleButton) joins two parts with two clicks. [Free Move](#freeMoveButton) and [Free Rotate](#freeRotateButton) take a part out of the way.
-- **Sheet metal:** [Sheet Metal Defaults](#sheetDefaultsButton) sets a rule for each material. [Bend](#sheetJoinButton) joins sheets and [Cut](#sheetCutButton) goes across bends. There are [punches of your own](#sheetPunchButton), [forming lines](#sheetMarkButton) and a [front side](#sheetSideButton).
+- **Sheet metal:** [Sheet Metal Defaults](#sheetDefaultsButton) sets a rule for each material. [Bend](#sheetJoinButton) joins sheets and [Cut](#sheetCutButton) goes across bends. There are [punches of your own](#sheetPunchButton), [forming lines](#sheetMarkButton) and a [front side](#sheetSideButton). A [hem](#sheetHemButton) can hold a rope, and a [lofted flange](#sheetLoftButton) can be an open chute.
 
 ## The window {#window}
 
