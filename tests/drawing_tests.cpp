@@ -654,6 +654,71 @@ TEST(DrawingTables, BalloonsHaveTheNumberOfTheirPart) {
     EXPECT_EQ(sheet.tables.size(), 1U);
 }
 
+/// J1 at the left with two wires to J2 at the right, and one to loose ends at a branch.
+DocumentInfo WithCable() {
+    HarnessSheet cable{"cable", "Harness"};
+    cable.runs = {{{0, 0}, {300, 0}, 300, 6.5, 3}, {{300, 0}, {500, 0}, 200, 5, 2}, {{300, 0}, {300, 100}, 100, 3, 1}};
+    cable.ends = {{"J1", "Connector 2 x 2", {0, 0}, {-1, 0}}, {"J2", "ABC-2", {500, 0}, {1, 0}}, {"J3", "", {300, 100}, {0, 1}}};
+    cable.wires = {{"W1", "J1.1", "J2.2", "0.75 mm²", "red", "+12V", 500}, {"W2", "J1.2", "J2.1", "0.75 mm²", "", "", 500}};
+    cable.pins = {{"J1", "1", "W1", "+12V"}, {"J1", "2", "W2", ""}, {"J1", "3", "", ""}};
+    DocumentInfo info;
+    info.harnesses = {cable};
+    return info;
+}
+
+TEST(DrawingHarness, FitsTheSheetAndShowsItsParts) {
+    const auto info = WithCable();
+    for (const auto& [width, height] : {std::pair{420.0, 297.0}, std::pair{297.0, 210.0}, std::pair{1189.0, 841.0}}) {
+        Drawing drawing = NewDrawing();
+        Sheet& sheet = drawing.sheets[0];
+        ResizeSheet(sheet, width, height);
+        const auto ids = PlaceHarness(drawing, sheet, info, "cable", {TableKind::Harness, TableKind::HarnessWires, TableKind::HarnessPins}, 0.0);
+        ASSERT_EQ(ids.size(), 3U);
+        const auto graphics = Compose(drawing, 0, Model({}), info);
+        EXPECT_TRUE(graphics.lost.empty());
+        for (const char* text : {"J1", "J2", "J3", "ABC-2", "300", "200", "100", "Ø6.5, 3 WIRES"}) {
+            EXPECT_TRUE(Shows(graphics, ids[0], text)) << text;
+        }
+        EXPECT_TRUE(Shows(graphics, ids[1], "J2.2"));
+        EXPECT_TRUE(Shows(graphics, ids[2], "-")) << "a free pin";
+        ASSERT_EQ(graphics.areas.size(), 3U);
+        for (std::size_t i = 0; i < 3; ++i) {
+            const auto& area = graphics.areas[i];
+            EXPECT_GE(area.low.u, kFrameMargin);
+            EXPECT_GE(area.low.v, kFrameMargin);
+            EXPECT_LE(area.high.u, width - kFrameMargin);
+            EXPECT_LE(area.high.v, height - kFrameMargin);
+            for (std::size_t j = 0; j < i; ++j) {
+                const auto& other = graphics.areas[j];
+                EXPECT_TRUE(area.high.u <= other.low.u || other.high.u <= area.low.u || area.high.v <= other.low.v || other.high.v <= area.low.v);
+            }
+        }
+        EXPECT_DOUBLE_EQ(MainScale(sheet), FindTable(sheet, ids[0])->scale) << "the title block names it";
+    }
+}
+
+TEST(DrawingHarness, IsSavedAndSaysWhenTheCableIsGone) {
+    auto info = WithCable();
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    EXPECT_TRUE(PlaceHarness(drawing, sheet, info, "other", {TableKind::Harness}, 0.0).empty());
+    const auto ids = PlaceHarness(drawing, sheet, info, "cable", {TableKind::Harness, TableKind::HarnessWires}, 0.2);
+    const auto read = Parse(Serialize(drawing));
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(Serialize(read.value), Serialize(drawing));
+    const auto* table = FindTable(read.value.sheets[0], ids[0]);
+    ASSERT_NE(table, nullptr);
+    EXPECT_EQ(table->source, "cable");
+    EXPECT_DOUBLE_EQ(table->scale, 0.2);
+
+    info.harnesses[0].problem = "A cable that forms a ring cannot be laid flat";
+    auto graphics = Compose(drawing, 0, Model({}), info);
+    EXPECT_EQ(graphics.lost, std::vector<int>{ids[0]}) << "the wire list still works";
+    EXPECT_TRUE(Shows(graphics, ids[0], "A cable that forms a ring cannot be laid flat"));
+    graphics = Compose(drawing, 0, Model({}), {});
+    EXPECT_EQ(graphics.lost, ids);
+}
+
 TEST(DrawingTables, LastRevisionGoesIntoTheTitleBlock) {
     Drawing drawing = NewDrawing();
     Sheet& sheet = drawing.sheets[0];
@@ -728,7 +793,7 @@ TEST(DrawingFile, ReadsVersionOne) {
     };
     drop("\"symbols\":[],");
     drop("\"tables\":[],");
-    text.replace(text.find("\"version\":4"), 11, "\"version\":1");
+    text.replace(text.find("\"version\":5"), 11, "\"version\":1");
     const auto read = Parse(text);
     ASSERT_TRUE(read.ok) << read.error;
     EXPECT_EQ(read.value.sheets.size(), 1U);

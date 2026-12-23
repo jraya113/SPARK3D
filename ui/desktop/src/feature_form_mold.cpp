@@ -1,6 +1,7 @@
 // The inputs of the two halves of a mold.
 #include "feature_form.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/kernel/ejector_pins.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -8,6 +9,9 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <cmath>
+#include <memory>
+#include <string>
 
 namespace spark3d::ui::desktop {
 
@@ -24,6 +28,12 @@ void FeatureForm::MoldSplit() {
     Number(param::kShrinkage, "shrinkage", Tr("Shrinkage in percent:"), Unit::Ratio, 0.0, 0.0, 20.0);
     Check(param::kWallsToCore, "wallsToCore", Tr("Straight outer walls in the core"));
     Length(param::kOpening, "opening", Tr("Show opened by:"), 0.0, 0.0);
+
+    auto* columns = Count(param::kCountX, "columns", Tr("Parts beside each other:"), 1);
+    auto* columnGap = Positive(param::kColumnGap, "columnGap", Tr("Distance between them:"), 20.0);
+    auto* turned = Check(param::kTurned, "turned", Tr("Turn every second one around"));
+    auto* rows = Count(param::kCountY, "rows", Tr("Rows of parts:"), 1);
+    auto* rowGap = Positive(param::kRowGap, "rowGap", Tr("Distance between the rows:"), 20.0);
 
     auto* openings = Pick("openings", Tr("Slides:"), Tr("Select side faces with openings"), {Kind::Face}, true, true);
     Fill(openings, Kind::Face, start_.targetBodyId, start_.targetFaceIds);
@@ -63,9 +73,117 @@ void FeatureForm::MoldSplit() {
     });
     OnChange([=, this]() {
         panel_.SetShown(margin, !openings->items.empty());
+        panel_.SetShown(columnGap, columns->value() > 1.0);
+        panel_.SetShown(turned, columns->value() > 1.0);
+        panel_.SetShown(rowGap, rows->value() > 1.0);
         for (QWidget* box : {static_cast<QWidget*>(diameter), static_cast<QWidget*>(gate),
                              static_cast<QWidget*>(gateLength), static_cast<QWidget*>(nozzle)}) {
             panel_.SetShown(box, runner->currentIndex() > 0);
+        }
+    });
+}
+
+void FeatureForm::FollowMold(PickField* piece, QComboBox* axis, QCheckBox* flipped) {
+    if (!IsNew()) {
+        return; // It says what it wants.
+    }
+    const auto last = std::make_shared<std::string>();
+    OnChange([this, piece, axis, flipped, last]() {
+        const auto id = piece->BodyId();
+        if (id == *last) {
+            return;
+        }
+        *last = id;
+        for (const auto& f : workspace_.session_.ListFeatures()) {
+            if (f.type != FeatureType::MoldSplit || !document::IsActive(f) || f.outputBodyId.empty() || !id.starts_with(f.outputBodyId)) {
+                continue;
+            }
+            const auto rest = id.substr(f.outputBodyId.size());
+            if (!rest.empty() && rest != ".core") {
+                continue; // A slide, or a body with a longer number
+            }
+            const auto value = [&](const char* name, int otherwise) {
+                const auto it = f.parameters.find(name);
+                return it == f.parameters.end() ? otherwise : static_cast<int>(it->second);
+            };
+            const bool opensDown = value(param::kFlipped, 0) != 0;
+            axis->setCurrentIndex(value(param::kAxis, static_cast<int>(document::StandardAxis::Z)));
+            flipped->setChecked(rest.empty() ? !opensDown : opensDown);
+        }
+    });
+}
+
+void FeatureForm::MoldCooling() {
+    auto* piece = TargetBody(Tr("Select the cavity or the core"));
+    auto* way = panel_.AddChoice(QStringLiteral("way"), Tr("Bores:"), {Tr("Straight through, behind the part"), Tr("Lines of a sketch")});
+    auto* sketch = SketchChoice("sketch", Tr("Sketch:"), Shape::Open, start_.referenceFeatureId);
+    way->setCurrentIndex(start_.referenceFeatureId.empty() ? 0 : 1);
+    auto* axis = Choice(param::kAxis, "axis", Tr("Mold opens along:"), {Tr("X"), Tr("Y"), Tr("Z")}, static_cast<int>(document::StandardAxis::Z));
+    auto* flipped = Check(param::kFlipped, "flipped", Tr("The part is on the lower side"));
+    auto* along = Choice(param::kAxis2, "along", Tr("Bores run along:"), {Tr("X"), Tr("Y"), Tr("Z")}, static_cast<int>(document::StandardAxis::X));
+    auto* count = Count(param::kCount, "count", Tr("Number of bores:"), 2);
+    Positive(param::kDiameter, "diameter", Tr("Diameter:"), 8.0);
+    Positive(param::kWall, "wall", Tr("Steel to the part, at least:"), 10.0);
+    Choice(param::kFitting, "fitting", Tr("Thread for fittings:"),
+           {Tr("None"), QStringLiteral("G 1/8"), QStringLiteral("G 1/4"), QStringLiteral("G 3/8"), QStringLiteral("G 1/2")},
+           static_cast<int>(document::CoolingFitting::None));
+    OnRead([way, sketch](document::FeatureNode& f) {
+        f.referenceFeatureId = way->currentIndex() == 1 ? sketch->currentData().toString().toStdString() : std::string();
+    });
+    FollowMold(piece, axis, flipped);
+    OnChange([=, this]() {
+        const bool drawn = way->currentIndex() == 1;
+        panel_.SetShown(sketch, drawn);
+        panel_.SetShown(along, !drawn);
+        panel_.SetShown(count, !drawn);
+        if (along->currentIndex() == axis->currentIndex()) {
+            along->setCurrentIndex(axis->currentIndex() == 0 ? 1 : 0);
+        }
+    });
+}
+
+void FeatureForm::EjectorPins() {
+    auto* core = TargetBody(Tr("Select the core"));
+    auto* way = panel_.AddChoice(QStringLiteral("way"), Tr("Places:"), {Tr("Found under the part"), Tr("Points of a sketch")});
+    auto* sketch = SketchChoice("sketch", Tr("Sketch:"), Shape::Points, start_.referenceFeatureId);
+    way->setCurrentIndex(start_.referenceFeatureId.empty() ? 0 : 1);
+    auto* cavity = Pick("cavity", Tr("Cavity:"), Tr("Select the cavity half"), {Kind::Body}, false, true);
+    if (!start_.toolBodyId.empty()) {
+        Fill(cavity, Kind::Body, {}, {start_.toolBodyId});
+    }
+    auto* axis = Choice(param::kAxis, "axis", Tr("Mold opens along:"), {Tr("X"), Tr("Y"), Tr("Z")}, static_cast<int>(document::StandardAxis::Z));
+    auto* flipped = Check(param::kFlipped, "flipped", Tr("The part is on the lower side"));
+    auto* count = Count(param::kCount, "count", Tr("Number of pins:"), 4);
+    auto* size = panel_.AddChoice(QStringLiteral("size"), Tr("Diameter:"), {});
+    const double diameter = Value(param::kDiameter, 4.0);
+    for (const auto& each : kernel::kEjectorSizes) {
+        size->addItem(Tr("%1 mm").arg(each.diameter), each.diameter);
+        if (std::abs(each.diameter - diameter) < 1.0e-6) {
+            size->setCurrentIndex(size->count() - 1);
+        }
+    }
+    Positive(param::kBehind, "behind", Tr("Length behind the core:"), 40.0);
+    Positive(param::kGuide, "guide", Tr("Length of the close fit:"), 15.0);
+    Length(param::kClearance, "clearance", Tr("Wider below that, by:"), 0.5, 0.0);
+    OnRead([way, sketch, cavity, size](document::FeatureNode& f) {
+        const bool drawn = way->currentIndex() == 1;
+        f.referenceFeatureId = drawn ? sketch->currentData().toString().toStdString() : std::string();
+        f.toolBodyId = drawn ? std::string() : cavity->BodyId();
+        f.parameters[param::kDiameter] = size->currentData().toDouble();
+    });
+    FollowMold(core, axis, flipped);
+    OnChange([=, this]() {
+        const bool drawn = way->currentIndex() == 1;
+        panel_.SetShown(sketch, drawn);
+        panel_.SetShown(count, !drawn);
+        panel_.SetShown(cavity->button, !drawn);
+        // The other half of the same mold
+        if (const auto id = core->BodyId(); cavity->items.empty() && id.ends_with(".core")) {
+            const auto half = id.substr(0, id.size() - 5);
+            const auto bodies = workspace_.session_.ListBodies();
+            if (std::any_of(bodies.begin(), bodies.end(), [&](const auto& body) { return body.id == half; })) {
+                Fill(cavity, Kind::Body, {}, {half});
+            }
         }
     });
 }

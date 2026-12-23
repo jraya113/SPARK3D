@@ -37,6 +37,11 @@ inline constexpr std::string_view kDocumentFileExtension = ".spark3d";
 [[nodiscard]] std::string SerializeCage(const freeform::Cage& cage);
 [[nodiscard]] kernel::Result<freeform::Cage> ParseCage(std::string_view text);
 
+/// The connectors and wires of a cable harness. Reading fills in what is left out: connectors sit at the ends of
+/// the route in their order, and those without a list of pins get the ones that wires go to.
+[[nodiscard]] std::string SerializeHarness(const generators::HarnessPlan& plan);
+[[nodiscard]] kernel::Result<generators::HarnessPlan> ParseHarness(std::string_view text);
+
 /// Writes to a temporary file first, so that a failure never damages an existing document.
 [[nodiscard]] kernel::Result<bool> SaveDocument(
     const DocumentState& state, const std::filesystem::path& path);

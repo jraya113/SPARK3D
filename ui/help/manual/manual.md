@@ -1583,11 +1583,19 @@ Runs a bundle of wires along the lines of sketches or the edges of a body, and g
 3. Set the **Thickness of the sleeve** and the **Extra length** that each wire needs for its connectors.
 4. Choose an end in **Show end** and its **Connector**: one row, two rows or round. **Distance of the contacts** is for all of them.
 
+**Wires and Pins** says more exactly what goes where:
+
+1. In the upper table, give each connector a name and its pins, such as `1-6, GND`. You can also set the end where it sits, its type and the part number of the real connector.
+2. In the lower table, choose the connector and the pin at both ends of each wire, its copper (`0.75` in mm² or `18 AWG`), color and signal. **Add Wire** takes the next free pins.
+3. Or choose **Load Wire List** and pick a spreadsheet (.xlsx or .csv). Its first row names the columns: Wire, From, From pin, To, To pin, Size, Color and Signal. Without columns for the pins, write the ends as `J1.3`. Connectors that are new in the list take the free ends of the route, so check where they are.
+
+**Save Wire List** writes the same table, with the length of each wire. The line below the tables names what is wrong, and pins with more than one wire. The table then takes the place of the settings for the wires in the panel. For a drawing of the cable, use [Harness](#harnessSheetButton) on the Drawing tab.
+
 A cable can also run from one part to another and follow them, in the same way as a [pipe](#pipeButton). The places you select are then the first ends in the list.
 
 The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire, and the connectors.
 
-A connector gets a place for each wire that ends there. It is a plain body with about the size of a real plug, not the model of a certain product. Its front is at the end of the route, so the cable needs a straight part of about 14 mm there for contacts at 2.54 mm.
+A connector gets a place for each wire that ends there, or for each of its pins. It is a plain body with about the size of a real plug, not the model of a certain product. Its front is at the end of the route, so the cable needs a straight part of about 14 mm there for contacts at 2.54 mm.
 
 #### Mold {#moldButton design.mold icon=mold}
 
@@ -1598,9 +1606,32 @@ Makes the two halves of a mold around a part: the cavity and the core.
 3. Give the size of the block as distances from the part, and the **Shrinkage** of the plastic. The mold is made larger by that much.
 4. Openings in the side of the part need slides, which leave sideways before the mold opens. Select the flat side faces with such openings under **Slides**. Each face gives one slide, which is wider than its openings by the amount you set.
 5. For the runner, draw straight lines where the two halves meet, before you use Mold, and choose that sketch in **Runner along**. A line that ends on the part gets a gate there. One end has to be away from the part: the sprue goes there, out through the cavity.
-6. Use **Show opened by** to see into the halves. The slides move out as well.
+6. For several parts in one mold, set **Parts beside each other** and **Rows of parts**, up to 64 in all, and the distances between them. The first one is where your part is, and the runner has to reach them all. **Turn every second one around** lets slides or gates lie on the outer sides. This needs a flat parting line.
+7. Use **Show opened by** to see into the halves. The slides move out as well.
 
-The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Cooling and ejector pins are not made. Draw them with the usual commands.
+The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Then add [Cooling](#moldCoolingButton) and [Ejector Pins](#ejectorPinsButton).
+
+#### Cooling {#moldCoolingButton design.mold_cooling icon=mold-cooling}
+
+Drills channels for cooling water into the cavity or the core of a mold.
+
+1. Select the piece. For a piece that [Mold](#moldButton) made, SPARK3D knows on which side the part lies. Otherwise set the direction in which the mold opens, and turn on **The part is on the lower side** for the piece above the part.
+2. Set the number of bores, their direction, their diameter and the **Steel to the part**. They run straight through the piece behind the part, spread over its width. Where the sprue or an ejector pin is in the way, a bore moves aside.
+3. For another way, draw the bores as straight lines in a sketch inside the piece, and choose **Lines of a sketch**. Each line has to reach the outside at one end. Lines that meet inside form one channel.
+4. **Thread for fittings** widens the open ends to the hole that is tapped for a pipe thread.
+
+Use the command once for each piece, or again for a second set of bores. It is geometry only: SPARK3D doesn't compute how fast the part cools. Plugs, baffles and hoses are not made.
+
+#### Ejector Pins {#ejectorPinsButton design.ejector_pins icon=ejector-pins}
+
+Adds the pins that push the part off the core, and their holes.
+
+1. Add the cooling first, so that the pins keep clear of it.
+2. Select the core. The cavity half is filled in for a mold that [Mold](#moldButton) made.
+3. Set the number and the diameter of the pins. The number is for the whole mold, and parts of the same size share it evenly. The pins go to level places under the part, as far apart as they can be. To choose the places yourself, draw them as points in a sketch across the way the mold opens, and choose **Points of a sketch**.
+4. **Length behind the core** is how far the pins stand out to the plate that moves them, with the head.
+
+The pins have the diameters and heads of ISO 6751. Their ends follow the surface of the core. The hole fits closely at the part and is wider below that. Each body has the length of its pin in the name, so that you can order the next longer one and shorten it.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 
@@ -2399,6 +2430,16 @@ Bodies with the same name and volume share a line, and the list counts them. It 
 Lists the welds of the model with their type, size, length, process and weight.
 
 It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
+
+#### Harness {#harnessSheetButton icon=harness-drawing}
+
+Draws a cable laid flat, as on the board where it is made, with its wire list and connector table.
+
+1. Make the cable with [Harness](#harnessButton) on the Design tab.
+2. Choose the cable, the parts of the drawing that you want and the scale. **Automatic** takes the largest scale that leaves room for the tables.
+3. Drag each part to where it should go. Double-click the cable to change its scale.
+
+The longest way through the cable lies level. All lengths are to scale, but the angles of the branches are not those of the model. The number above each piece is its length, and below it are its thickness and how many wires run in it. A cable that forms a ring can't be laid flat, but its tables still work. The drawing follows the model.
 
 #### Hole Table {#holeTableButton icon=hole-table}
 

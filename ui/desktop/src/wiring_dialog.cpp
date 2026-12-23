@@ -202,7 +202,7 @@ void WiringDialog::AddRow(const electronics::Wire& wire) {
         if (c.harness == wire.harness && c.wire == wire.harnessWire) {
             chosen = cable->count();
         }
-        cable->addItem(tr("%1, wire %2").arg(Text(c.name)).arg(c.wire + 1));
+        cable->addItem(c.label.empty() ? tr("%1, wire %2").arg(Text(c.name)).arg(c.wire + 1) : Text(c.name + ", " + c.label));
     }
     cable->setCurrentIndex(chosen);
     table_->setCellWidget(row, kCable, cable);

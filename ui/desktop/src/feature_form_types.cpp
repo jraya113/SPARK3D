@@ -63,6 +63,8 @@ bool FeatureForm::Build() {
     case Type::Constraint: assembly::IsMotion(static_cast<document::ConstraintKind>(Whole(param::kKind, 0))) ? Motion() : Hold(); return true;
     case Type::Freeform: start_.cage ? EditForm() : NewForm(); return true;
     case Type::MoldSplit: MoldSplit(); return true;
+    case Type::MoldCooling: MoldCooling(); return true;
+    case Type::EjectorPins: EjectorPins(); return true;
     case Type::SheetMetalUnfold: SheetUnfold(); return true;
     case Type::SheetMetalRefold: SheetRefold(); return true;
     case Type::SheetMetalPunch: SheetPunch(); return true;

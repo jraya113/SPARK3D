@@ -90,4 +90,32 @@ TEST_F(DesktopMoldTest, CurvatureGivesTheSmallestRadii) {
     EXPECT_EQ(session.ListFeatures().size(), 1U); // They change nothing.
 }
 
+TEST_F(DesktopMoldTest, CoolingAndPinsKnowTheirMold) {
+    AddBox(40, 30, 20);
+    ClickAndUse("moldButton", [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>("columnGap")->isHidden());
+        panel.findChild<QCheckBox*>("flipped")->setChecked(true); // The cavity is below the part.
+        Accept(panel, {{"columns", 2}});
+    });
+    ExpectAdded(FeatureType::MoldSplit, 2);
+    const auto cavity = session.ListFeatures().back().outputBodyId;
+    Select(cavity);
+    ClickAndUse("moldCoolingButton", [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QCheckBox*>("flipped")->isChecked()) << "the part lies above the cavity";
+        EXPECT_TRUE(panel.findChild<QComboBox*>("sketch")->isHidden());
+        Accept(panel, {{"count", 1}});
+    });
+    ExpectAdded(FeatureType::MoldCooling, 3);
+    Select(cavity + ".core");
+    ClickAndUse("ejectorPinsButton", [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QCheckBox*>("flipped")->isChecked());
+        panel.findChild<QComboBox*>("size")->setCurrentIndex(2);
+        Accept(panel, {{"count", 4}});
+    });
+    ExpectAdded(FeatureType::EjectorPins, 4);
+    EXPECT_EQ(session.ListFeatures().back().toolBodyId, cavity);
+    EXPECT_DOUBLE_EQ(session.ListFeatures().back().parameters.at("diameter"), 3.0);
+    EXPECT_EQ(session.ListBodies().size(), 7U);
+}
+
 } // namespace

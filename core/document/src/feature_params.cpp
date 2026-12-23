@@ -364,7 +364,18 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kAxis, param::kFlipped, param::kSideMargin, param::kCavityMargin,
                                   param::kCoreMargin, param::kShrinkage, param::kWallsToCore, param::kOpening,
                                   param::kSlideMargin, param::kRunnerDiameter, param::kGateDiameter,
-                                  param::kGateLength, param::kNozzle};
+                                  param::kGateLength, param::kNozzle, param::kCountX, param::kCountY,
+                                  param::kColumnGap, param::kRowGap, param::kTurned};
+        return kNames;
+    }
+    case FeatureType::MoldCooling: {
+        static const Names kNames{param::kAxis, param::kFlipped, param::kAxis2, param::kCount, param::kDiameter,
+                                  param::kWall, param::kFitting};
+        return kNames;
+    }
+    case FeatureType::EjectorPins: {
+        static const Names kNames{param::kAxis, param::kFlipped, param::kCount, param::kDiameter, param::kBehind,
+                                  param::kGuide, param::kClearance};
         return kNames;
     }
     case FeatureType::Constraint: {
@@ -451,6 +462,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::OffsetFace:
     case FeatureType::MoveFace:
     case FeatureType::RotateFace:
+    case FeatureType::MoldCooling:
     case FeatureType::Hole:
     case FeatureType::Thread:
     case FeatureType::Rib:
@@ -510,6 +522,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::RocketMotorMount:
     case FeatureType::RocketLug:
     case FeatureType::MoldSplit:
+    case FeatureType::EjectorPins:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:

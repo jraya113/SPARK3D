@@ -25,6 +25,9 @@ add_library(spark3d_kernel STATIC
     src/helical_features.cpp
     src/compare.cpp
     src/measure.cpp
+    src/ejector_pins.cpp
+    src/mold_cavities.cpp
+    src/mold_cooling.cpp
     src/mold_slides.cpp
     src/mold_split.cpp
     src/outline_solids.cpp

@@ -3,6 +3,7 @@
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/generators/frames.hpp"
+#include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <algorithm>
@@ -90,12 +91,19 @@ std::vector<HarnessWireInfo> WiresOf(const FeatureNode& f, const ICommandSession
     std::vector<HarnessWireInfo> wires;
     const auto lines = RouteLines(f, session);
     const auto spec = HarnessOf(f);
-    const auto harness = lines ? generators::MakeHarness(lines.value, spec) : kernel::Result<generators::Harness>{};
+    const auto harness = lines ? generators::DescribeHarness(lines.value, spec) : kernel::Result<generators::Harness>{};
     if (!harness) {
         return wires;
     }
     for (std::size_t i = 0; i < harness.value.wireLengths.size() && i < spec.wires.size(); ++i) {
-        wires.push_back({f.id, f.name, static_cast<int>(i), spec.wires[i].area, harness.value.wireLengths[i]});
+        std::string label;
+        if (f.harness && i < f.harness->wires.size()) {
+            const auto& wire = f.harness->wires[i];
+            const auto& ends = f.harness->connectors;
+            label = wire.name + ", " + ends.at(static_cast<std::size_t>(wire.from)).name + "." + wire.fromPin + " to " +
+                    ends.at(static_cast<std::size_t>(wire.to)).name + "." + wire.toPin;
+        }
+        wires.push_back({f.id, f.name, static_cast<int>(i), spec.wires[i].area, harness.value.wireLengths[i], std::move(label)});
     }
     return wires;
 }
@@ -151,6 +159,13 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
                 if (body.id.starts_with(f.outputBodyId + ".c")) { // A connector
                     CutListRow row;
                     row.name = body.name;
+                    if (f.harness) { // Two of a kind are one line, so without the name of the connector
+                        for (const auto& connector : f.harness->connectors) {
+                            if (body.id == f.outputBodyId + ".c" + std::to_string(connector.end + 1) && row.name.starts_with(connector.name + " ")) {
+                                row.name.erase(0, connector.name.size() + 1);
+                            }
+                        }
+                    }
                     row.volume = body.volume;
                     row.bodyIds = {body.id};
                     Append(rows, std::move(row));
