@@ -48,6 +48,7 @@ add_library(spark3d_document STATIC
     src/part_commands.cpp
     src/cut_list.cpp
     src/datums.cpp
+    src/form_from_mesh.cpp
     src/frame_features.cpp
     src/generated_features.cpp
     src/hole_place.cpp

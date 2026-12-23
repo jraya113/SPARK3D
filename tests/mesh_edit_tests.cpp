@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <iostream>
 #include <map>
 #include <numbers>
 
@@ -485,7 +484,6 @@ TEST(MeshEditTest, LaysQuadsOverABall) {
     const auto net = QuadsOver(Ball({0, 0, 0}, 10.0), 200, true);
     ASSERT_TRUE(net.ok) << net.error;
     const auto numbers = NumbersOf(net.value);
-    std::cout << numbers.faces << " faces, " << numbers.squares << " quads, " << numbers.regular << " of " << net.value.points.size() << "\n";
     EXPECT_TRUE(numbers.sound);
     EXPECT_EQ(numbers.euler, 2);
     EXPECT_NEAR(numbers.faces, 200, 50);
@@ -497,19 +495,18 @@ TEST(MeshEditTest, LaysQuadsAlongTheEdgesOfABox) {
     const auto net = QuadsOver(Box({0, 0, 0}, {40, 20, 10}), 112, true);
     ASSERT_TRUE(net.ok) << net.error;
     const auto numbers = NumbersOf(net.value);
-    std::cout << numbers.faces << " faces, " << numbers.squares << " quads, " << numbers.regular << " of " << net.value.points.size() << "\n";
     EXPECT_TRUE(numbers.sound);
     EXPECT_EQ(numbers.euler, 2);
     EXPECT_EQ(numbers.squares, numbers.faces);
-    EXPECT_NEAR(numbers.faces, 112, 20);
-    EXPECT_NEAR(static_cast<double>(net.value.sharp.size()), 280.0 / 5.0, 8.0);
+    EXPECT_EQ(numbers.faces, 112);
+    EXPECT_EQ(numbers.regular, static_cast<int>(net.value.points.size()) - 8) << "all but the corners";
+    EXPECT_EQ(net.value.sharp.size(), 56U);
 }
 
 TEST(MeshEditTest, LaysQuadsOverAPipe) {
     const auto net = QuadsOver(Pipe(10, 40, 96), 300, true);
     ASSERT_TRUE(net.ok) << net.error;
     const auto numbers = NumbersOf(net.value);
-    std::cout << numbers.faces << " faces, " << numbers.squares << " quads, " << numbers.regular << " of " << net.value.points.size() << "\n";
     EXPECT_TRUE(numbers.sound);
     EXPECT_EQ(numbers.euler, 2);
     EXPECT_GT(numbers.squares, 0.9 * numbers.faces);

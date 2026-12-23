@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <limits>
 #include <numeric>
+#include <queue>
 #include <tuple>
 #include <unordered_set>
 
@@ -311,6 +312,63 @@ Level FieldsOver(const Triangles& mesh, const std::vector<std::uint64_t>& edges,
         }
     }
     return std::move(levels.front());
+}
+
+/// How many places of the net are not like a grid.
+std::size_t Odd(const QuadNet& net) {
+    std::vector<int> around(net.points.size(), 0);
+    std::size_t odd = 0;
+    for (const auto& face : net.faces) {
+        odd += face.size() == 4 ? 0 : 1;
+        for (const int p : face) {
+            ++around[static_cast<std::size_t>(p)];
+        }
+    }
+    return odd + static_cast<std::size_t>(std::count_if(around.begin(), around.end(), [](int count) { return count != 4; }));
+}
+
+/// Finds the corners again, from the edges inwards. This fits better where most of the mesh is flat.
+void SpreadFromEdges(Level& level, double length) {
+    using Entry = std::pair<double, Index>;
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<>> open;
+    std::vector<double> far(level.at.size(), std::numeric_limits<double>::max());
+    std::vector<bool> done(level.at.size(), false);
+    for (Index i = 0; i < level.at.size(); ++i) {
+        if (level.place[i] != Place::Free) {
+            far[i] = 0.0;
+            open.emplace(0.0, i);
+        }
+    }
+    while (!open.empty()) {
+        const Index i = open.top().second;
+        open.pop();
+        if (done[i]) {
+            continue;
+        }
+        if (level.place[i] == Place::Free) {
+            Vec3 sum = level.at[i];
+            double total = 0.0;
+            for (const auto& [j, weight] : level.next[i]) {
+                if (!done[j]) {
+                    continue;
+                }
+                const auto fit = Closest(level, i, sum, level.across[i], j, level.across[j], length);
+                sum = total == 0.0 ? fit.b.at : (fit.a.at * total + fit.b.at) * (1.0 / (total + 1.0));
+                total += 1.0;
+                sum = sum - level.normal[i] * Dot(level.normal[i], sum - level.at[i]);
+            }
+            level.corner[i] = sum;
+        }
+        done[i] = true;
+        for (const auto& [j, weight] : level.next[i]) {
+            const double next = far[i] + Distance(level.at[i], level.at[j]);
+            if (!done[j] && next < far[j]) {
+                far[j] = next;
+                open.emplace(next, j);
+            }
+        }
+    }
+    EvenCorners(level, 12, length);
 }
 
 /// Triangles that are pressed together until one point is left for each corner of the net.
@@ -737,10 +795,31 @@ Out QuadsOver(const Triangles& mesh, int faces, bool keepEdges) {
     const double length = std::sqrt(area / faces);
     const auto fine = Remesh(ready.value, {length / 4.0, 6, keepEdges, false, true});
     const auto edges = SharpEdges(fine, keepEdges);
-    const auto fields = FieldsOver(fine, edges, length);
-    Press press(fine, edges, fields, length);
-    press.Run(fields);
-    auto net = press.Take(DistanceField(ready.value));
+    const DistanceField surface(ready.value);
+    // Whether the faces meet well depends a lot on how their size fits, so a few sizes get a try.
+    QuadNet net;
+    std::size_t least = std::numeric_limits<std::size_t>::max();
+    for (const double scale : {1.0, 0.96, 1.04}) {
+        if (scale != 1.0 && (least == 0 || faces > 800)) {
+            break; // Large nets take seconds.
+        }
+        auto fields = FieldsOver(fine, edges, length * scale);
+        for (const bool spread : {false, true}) {
+            if (spread) {
+                if (edges.empty()) {
+                    break;
+                }
+                SpreadFromEdges(fields, length * scale);
+            }
+            Press press(fine, edges, fields, length * scale);
+            press.Run(fields);
+            auto next = press.Take(surface);
+            if (const auto odd = Odd(next); odd < least) {
+                least = odd;
+                net = std::move(next);
+            }
+        }
+    }
     if (net.faces.size() < 4) {
         return Out::Failure("The mesh is too small for that few faces");
     }

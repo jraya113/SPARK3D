@@ -142,6 +142,22 @@ void PullThrough(Cage& cage, const std::map<int, Vec3>& places) {
     cage.points = std::move(best);
 }
 
+kernel::Result<Cage> CageThrough(std::vector<Vec3> points, std::vector<std::vector<int>> faces, std::vector<CageEdge> sharp) {
+    std::sort(sharp.begin(), sharp.end());
+    Cage cage{std::move(points), std::move(faces), std::move(sharp)};
+    if (const auto problem = CheckCage(cage); !problem.empty()) {
+        return kernel::Result<Cage>::Failure(problem);
+    }
+    std::map<int, Vec3> places;
+    for (std::size_t i = 0; i < cage.points.size(); ++i) {
+        places.emplace(static_cast<int>(i), cage.points[i]);
+    }
+    PullThrough(cage, places);
+    return kernel::Result<Cage>::Success(std::move(cage));
+}
+
+std::vector<Vec3> PointsOnBody(const Cage& cage) { return SurfaceAt(Subdivide(cage).cage); }
+
 std::string CheckCage(const Cage& cage) {
     const std::string damaged = "The net of the form is damaged";
     if (cage.faces.empty()) {
