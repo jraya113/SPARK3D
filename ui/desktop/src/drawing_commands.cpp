@@ -215,7 +215,7 @@ void DesktopWorkspace::PlaceDrawingCanvas() {
 }
 
 void DesktopWorkspace::LeaveDrawing() {
-    if (drawingShown_ || renderShown_) {
+    if (drawingShown_ || renderShown_ || pdmShown_) {
         SelectRibbonTabByName(tr("3D Model"));
     }
 }

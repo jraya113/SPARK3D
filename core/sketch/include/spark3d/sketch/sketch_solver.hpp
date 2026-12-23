@@ -132,6 +132,7 @@ public:
 
     // --- Constraints ---
     ConstraintId AddCoincident(EntityId entityA, EntityId entityB, EntityId workplane = 0);
+    ConstraintId AddMidpoint(EntityId pt, EntityId line, EntityId workplane = 0);
     ConstraintId AddPointOnLine(EntityId pt, EntityId line, EntityId workplane = 0);
     ConstraintId AddParallel(EntityId lineA, EntityId lineB, EntityId workplane = 0);
     ConstraintId AddPerpendicular(EntityId lineA, EntityId lineB, EntityId workplane = 0);

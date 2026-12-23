@@ -90,6 +90,46 @@ TEST(IconTest, DrawingsUseOnlyThemeColors) {
     }
 }
 
+/// How much of an image has a color that `wanted` accepts.
+template <typename Wanted>
+double Share(const QImage& image, Wanted wanted) {
+    int count = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            count += wanted(image.pixelColor(x, y)) ? 1 : 0;
+        }
+    }
+    return static_cast<double>(count) / (image.width() * image.height());
+}
+
+bool IsGold(const QColor& color) {
+    return color.alpha() > 200 && color.red() > 180 && color.red() > color.blue() + 40;
+}
+
+bool IsRoyalBlue(const QColor& color) {
+    return color.alpha() > 200 && color.blue() > 150 && color.blue() > color.red() + 80;
+}
+
+TEST(IconTest, LogoIsGoldOnRoyalBlue) {
+    const QImage logo = RenderLogo(80);
+    ASSERT_EQ(logo.height(), 80);
+    EXPECT_GT(logo.width(), 3 * logo.height());
+    EXPECT_GT(Share(logo, IsGold), 0.2);
+    EXPECT_GT(Share(logo, IsRoyalBlue), 0.3);
+    // The sparks of the D reach its right end.
+    EXPECT_GT(Share(logo.copy(logo.width() * 7 / 8, 0, logo.width() / 8, 80), IsGold), 0.1);
+    EXPECT_TRUE(RenderLogo(0).isNull());
+}
+
+TEST(IconTest, AppIconIsClearAtEverySize) {
+    for (const int pixels : {16, 24, 32, 48, 64, 128, 256}) {
+        const QImage image = AppIcon().pixmap(QSize(pixels, pixels), 1.0).toImage();
+        ASSERT_EQ(image.size(), QSize(pixels, pixels));
+        EXPECT_GT(Share(image, IsGold), 0.12) << pixels;
+        EXPECT_GT(Share(image, IsRoyalBlue), 0.2) << pixels;
+    }
+}
+
 TEST(IconTest, OldNamesStillWork) {
     for (const auto* name : {"box", "cylinder", "extrude", "fillet", "chamfer", "hole", "shell", "sketch", "fx",
                              "undo", "redo", "plane", "axis", "folder", "fit", "viz", "delete", "revolve", "sweep",

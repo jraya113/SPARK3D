@@ -1,8 +1,12 @@
 #include "desktop_test_fixture.hpp"
 
+#include "spark3d/materials/material_library.hpp"
 #include "spark3d/simulation/run_study.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <algorithm>
+
+#include <QLabel>
 #include <QLineEdit>
 #include <QSlider>
 #include <QTabWidget>
@@ -122,6 +126,130 @@ TEST_F(DesktopSimulationTest, HeatSpotStartsInTheMiddleOfItsFaceAndShowsItsTempe
     EXPECT_LT(celsius, 45.0);
 }
 
+TEST_F(DesktopSimulationTest, APrintedPartHasItsOwnPanelRowAndResult) {
+    MakeBar();
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        choice->setCurrentIndex(choice->findText(QStringLiteral("3D Printed ABS")));
+        Accept(panel, {{"youngModulus", 2000.0}, {"yieldStrength", 30.0}}); // Where the library has none
+    });
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) {
+        const auto shown = [&panel](const char* name) { return !panel.findChild<QWidget*>(QString::fromLatin1(name))->isHidden(); };
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("layerValues"))->currentText(), "ABS");
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("layerStrength"))->value(), 89.0, 1.0e-6);
+        EXPECT_FALSE(shown("infillPattern"));
+        EXPECT_FALSE(shown("printUpX"));
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("infill"))->setValue(20.0);
+        EXPECT_TRUE(shown("infillPattern"));
+        panel.findChild<QCheckBox*>(QStringLiteral("printed"))->setChecked(false);
+        EXPECT_FALSE(shown("infill"));
+        panel.findChild<QCheckBox*>(QStringLiteral("printed"))->setChecked(true);
+        Accept(panel, {{"printUp", 0}, {"infillPattern", 4}, {"printWall", 1.2}});
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    auto* row = Row("3D printed, 20 % infill");
+    ASSERT_NE(row, nullptr);
+    EXPECT_FALSE(row->icon(0).isNull());
+    EXPECT_TRUE(row->toolTip(0).contains("(1, 0, 0)")) << row->toolTip(0).toStdString();
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("infillPattern"))->currentIndex(), 4);
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("printWall"))->value(), 1.2, 1.0e-9);
+        Accept(panel, {});
+    });
+    if (spark3d::simulation::SolverIsInstalled()) {
+        Click(QStringLiteral("solveButton"));
+        EXPECT_NE(Error().find("layers would come apart"), std::string::npos) << Error();
+        EXPECT_GE(Choice("resultChoice").findText(QStringLiteral("Load between layers")), 0);
+    }
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) {
+        panel.findChild<QCheckBox*>(QStringLiteral("printed"))->setChecked(false);
+        Accept(panel, {});
+    });
+    EXPECT_EQ(Row("3D printed, 20 % infill"), nullptr);
+}
+
+TEST_F(DesktopSimulationTest, AWarpingStudyShowsThePartOnAndOffTheBed) {
+    MakeBar();
+    ClickAndUse(QStringLiteral("editStudyButton"), [&](QDialog& panel) {
+        auto* kind = panel.findChild<QComboBox*>(QStringLiteral("studyKind"));
+        kind->setCurrentIndex(kind->findText(QStringLiteral("Warping in 3D printing")));
+        Accept(panel, {});
+    });
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        choice->setCurrentIndex(choice->findText(QStringLiteral("My own values")));
+        panel.findChild<QLineEdit*>(QStringLiteral("materialName"))->setText(QStringLiteral("ABS"));
+        Accept(panel, {{"youngModulus", 2000.0}, {"poissonRatio", 0.35}, {"density", 1040.0}, {"yieldStrength", 40.0}, {"expansion", 90.0}});
+    });
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) {
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("plasticSets"))->value(), 105.0, 1.0e-9);
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("layerValues"))->currentText(), "ABS");
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("bedGrip"))->isHidden());
+        Accept(panel, {{"printAir", 60.0}});
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    if (!spark3d::simulation::SolverIsInstalled()) {
+        GTEST_SKIP() << "CalculiX is not installed";
+    }
+    ClickAndAccept(QStringLiteral("meshSettingsButton"), {{"automaticSize", 0}, {"elementSize", 5.0}});
+    Click(QStringLiteral("solveButton"));
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_EQ(Choice("resultChoice").currentText(), "Displacement");
+    EXPECT_EQ(Choice("resultStepChoice").count(), 2);
+}
+
+TEST_F(DesktopSimulationTest, APrintedPartGetsABetterDirectionMoreInfillAndAFileForTheSlicer) {
+    MakeBar();
+    Click(QStringLiteral("printDirectionButton"));
+    EXPECT_FALSE(Error().empty()); // Not printed yet
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        choice->setCurrentIndex(choice->findText(QStringLiteral("My own values")));
+        Accept(panel, {{"youngModulus", 2500.0}, {"poissonRatio", 0.35}, {"density", 1240.0}, {"yieldStrength", 50.0}});
+    });
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) { Accept(panel, {{"printUp", 0}, {"infill", 15.0}}); });
+    Click(QStringLiteral("printDirectionButton"));
+    EXPECT_FALSE(Error().empty()); // Not solved yet
+
+    const QTemporaryDir place;
+    const QString file = place.filePath(QStringLiteral("part.3mf"));
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        QTimer::singleShot(0, [&]() {
+            auto* chooser = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(chooser, nullptr);
+            chooser->selectFile(file);
+            QMetaObject::invokeMethod(chooser, "accept");
+        });
+        Accept(*panel, {{"slicer", 1}});
+    });
+    Click(QStringLiteral("slicerFileButton"));
+    EXPECT_GT(QFileInfo(file).size(), 500) << Error();
+
+    if (!spark3d::simulation::SolverIsInstalled()) {
+        GTEST_SKIP() << "CalculiX is not installed";
+    }
+    Click(QStringLiteral("solveButton"));
+    ClickAndUse(QStringLiteral("printDirectionButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("printDirection"));
+        EXPECT_EQ(choice->count(), 6);
+        EXPECT_TRUE(choice->itemText(5).contains("X up")) << choice->itemText(5).toStdString(); // The layers would be torn apart.
+        Accept(panel, {});
+    });
+    ClickAndUse(QStringLiteral("reinforceButton"), [&](QDialog& panel) { 
+        panel.findChild<QCheckBox*>(QStringLiteral("thickerWalls"))->setChecked(false);
+        Accept(panel, {{"safety", 3.0}, {"densest", 60.0}});
+    });
+    EXPECT_NE(Row("3D printed, 15 % infill and more"), nullptr) << status << Error();
+    ASSERT_NE(Row("Results"), nullptr);
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) {
+        panel.findChild<QCheckBox*>(QStringLiteral("keepDenser"))->setChecked(false);
+        Accept(panel, {});
+    });
+    EXPECT_NE(Row("3D printed, 15 % infill"), nullptr);
+}
+
 TEST_F(DesktopSimulationTest, PanelsRefuseWhatCannotWork) {
     ClickAndAccept(QStringLiteral("newStudyButton"));
     Select(Face(body, up));
@@ -217,14 +345,21 @@ TEST_F(DesktopSimulationTest, MaterialFromTheListOrFromADataSheet) {
 }
 
 TEST_F(DesktopSimulationTest, ValuesThatTheLibraryLacksCanBeTyped) {
+    const auto& library = spark3d::materials::Library();
+    const auto lacking = std::find_if(library.begin(), library.end(), [](const auto& m) { return m.youngsModulus && !m.conductivity && !m.note.empty(); });
+    ASSERT_NE(lacking, library.end());
+    const auto name = QString::fromStdString(lacking->name);
     ClickAndAccept(QStringLiteral("newStudyButton"));
     ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        choice->setCurrentIndex(choice->findText(name));
         EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("youngModulus"))->isEnabled());
+        EXPECT_TRUE(panel.findChild<QLabel*>(QStringLiteral("materialNote"))->text().contains(QString::fromStdString(lacking->note)));
         EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("conductivity"))->isEnabled());
         Accept(panel, {{"conductivity", 50.0}});
     });
     ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
-        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"))->currentText(), "Steel, Mild (A36)");
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"))->currentText(), name);
         EXPECT_DOUBLE_EQ(panel.findChild<QDoubleSpinBox*>(QStringLiteral("conductivity"))->value(), 50.0);
         panel.reject();
     });

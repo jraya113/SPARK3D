@@ -171,8 +171,8 @@ VoiceControl::Answer VoiceControl::Run(const Command& command) {
         case Action::View: return Look(command.name);
         case Action::Undo: return RunRegistered("edit.undo");
         case Action::Redo: return RunRegistered("edit.redo");
-        case Action::NewPart: // It may ask about changes that are not saved.
-            QTimer::singleShot(0, &workspace_, [this]() { workspace_.ExecuteRegistryCommand(QStringLiteral("file.new")); });
+        case Action::NewPart: // In the unit of the last one, because there is no way to answer a question by voice.
+            QTimer::singleShot(0, &workspace_, [this]() { workspace_.StartPart(); });
             return {true, tr("Starting a new part.")};
         case Action::Save:
             QTimer::singleShot(0, &workspace_, [this]() { workspace_.ExecuteRegistryCommand(QStringLiteral("file.save")); });
@@ -246,9 +246,13 @@ VoiceControl::Answer VoiceControl::StartSketch(const std::string& place) {
         sketch = workspace_.NewFeature(FeatureType::Sketch, "Sketch");
         sketch.parameters[document::param::kPlane] = plane->second;
         where = tr("the %1 plane").arg(QString::fromStdString(place));
+    } else if (place.empty() && workspace_.SelectedPlane()) {
+        sketch = workspace_.NewFeature(FeatureType::Sketch, "Sketch");
+        document::PlaceOnDatum(sketch, workspace_.session_, workspace_.selectedDatum_);
+        where = tr("the selected plane");
     } else if (place.empty()) {
         if (workspace_.selection_.kind != SelectionKind::Face) {
-            return {false, tr("Select a flat face first, or say a plane such as \"XZ plane\".")};
+            return {false, tr("Select a flat face or a plane first, or say one such as \"XZ plane\".")};
         }
         sketch = workspace_.OnSelectedFace(FeatureType::Sketch, "Sketch");
         where = tr("the selected face");

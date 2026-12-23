@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/meshing/meshing_types.hpp"
 #include "spark3d/meshing/volume_mesh.hpp"
 #include "spark3d/simulation/flow_space.hpp"
 
@@ -49,6 +50,15 @@ struct FlowLayers {
 
 [[nodiscard]] kernel::Result<FlowMesh> BuildFlowMesh(
     const meshing::VolumeMesh& mesh, const FlowSpace& space, const FlowLayers& layers = {});
+
+/// How large the elements may be around a body in the wind: `elementSize` on its walls, or one
+/// that suits the body when that is 0. A narrow face, such as the edge of a fin or of a plate, gets
+/// elements that fit across it. From the walls the elements grow, more slowly behind the body.
+[[nodiscard]] meshing::VolumeMeshOptions SizesAround(const FlowSpace& space, const kernel::Vec3& wind, double elementSize);
+
+/// Fills the space with cells of these sizes. Where that fails it tries again with smaller ones,
+/// so it can take three times as long.
+[[nodiscard]] kernel::Result<FlowMesh> MeshFlow(const FlowSpace& space, const meshing::VolumeMeshOptions& sizes);
 
 /// What happens at an opening. Exactly one of the two is used.
 struct FlowCondition {

@@ -1,0 +1,127 @@
+#pragma once
+
+#include "pdm_session.hpp"
+
+#include <QDialog>
+
+class QCheckBox;
+class QFormLayout;
+class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
+class QTableWidget;
+
+namespace spark3d::ui::desktop {
+
+/// A dialog that says below its fields why it cannot be accepted yet.
+class PdmDialog : public QDialog {
+public:
+    void accept() override;
+
+protected:
+    PdmDialog(const char* name, const QString& title, const QString& acceptText, QWidget* parent);
+    /// Why the entries cannot be used, or nothing.
+    [[nodiscard]] virtual QString Problem() const { return {}; }
+    void Finish(); // Adds the message and the buttons
+
+    QFormLayout* form_ = nullptr;
+
+private:
+    QString acceptText_;
+    QLabel* message_ = nullptr;
+};
+
+[[nodiscard]] QLineEdit* AddPassword(QFormLayout& form, const char* name, const QString& label);
+
+/// Asks for a server and a user. Another button makes a vault on this computer instead.
+class PdmConnectDialog final : public PdmDialog {
+public:
+    PdmConnectDialog(const PdmSession::Login& last, const QString& localName, QWidget* parent);
+    [[nodiscard]] PdmSession::Login Entered() const;
+    [[nodiscard]] bool WantsServer() const { return wantsServer_; }
+
+private:
+    [[nodiscard]] QString Problem() const override;
+
+    PdmSession::Login last_;
+    QString localName_;
+    bool wantsServer_ = false;
+    QLineEdit* server_ = nullptr;
+    QLineEdit* user_ = nullptr;
+    QLineEdit* password_ = nullptr;
+    QLineEdit* folder_ = nullptr;
+};
+
+/// Asks for everything that a new vault on this computer needs.
+class PdmServerDialog final : public PdmDialog {
+public:
+    PdmServerDialog(const QString& vault, const QString& copies, QWidget* parent);
+    [[nodiscard]] QString Name() const;
+    [[nodiscard]] QString User() const;
+    [[nodiscard]] QString Password() const;
+    [[nodiscard]] QString Vault() const;
+    [[nodiscard]] QString Copies() const;
+    [[nodiscard]] bool Network() const;
+
+private:
+    [[nodiscard]] QString Problem() const override;
+
+    QLineEdit* name_ = nullptr;
+    QLineEdit* user_ = nullptr;
+    QLineEdit* password_ = nullptr;
+    QLineEdit* again_ = nullptr;
+    QLineEdit* vault_ = nullptr;
+    QLineEdit* copies_ = nullptr;
+    QCheckBox* network_ = nullptr;
+};
+
+/// Lists the files that go into the vault and asks what is new in them.
+class PdmCheckInDialog final : public PdmDialog {
+public:
+    struct Row {
+        QString path;
+        bool optional = false; // The user may leave it out
+    };
+    PdmCheckInDialog(const QString& title, const QString& acceptText, const std::vector<Row>& rows, bool keep, QWidget* parent);
+    [[nodiscard]] bool IsChosen(int row) const;
+    [[nodiscard]] QString Comment() const;
+    [[nodiscard]] bool Keeps() const;
+
+private:
+    QTableWidget* files_ = nullptr;
+    QPlainTextEdit* comment_ = nullptr;
+    QCheckBox* keep_ = nullptr;
+};
+
+/// The people who may use the vault. Each change is sent at once.
+class PdmUsersDialog final : public PdmDialog {
+public:
+    PdmUsersDialog(PdmSession& session, QWidget* parent);
+
+private:
+    void Load();
+    void Show(const std::vector<services::pdm::UserInfo>& users);
+    void Send(std::function<void(PdmSession::Access&)> work, const QString& done);
+    void Say(const QString& text, bool problem);
+
+    PdmSession& session_;
+    QTableWidget* table_ = nullptr;
+    QLabel* state_ = nullptr;
+};
+
+/// Asks for a new password, and for the old one when it is the user's own.
+class PdmPasswordDialog final : public PdmDialog {
+public:
+    PdmPasswordDialog(const QString& user, bool own, QWidget* parent);
+    [[nodiscard]] QString Old() const;
+    [[nodiscard]] QString Password() const;
+
+private:
+    [[nodiscard]] QString Problem() const override;
+
+    QLineEdit* old_ = nullptr;
+    QLineEdit* password_ = nullptr;
+    QLineEdit* again_ = nullptr;
+};
+
+} // namespace spark3d::ui::desktop

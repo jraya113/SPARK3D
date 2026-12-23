@@ -160,6 +160,21 @@ private:
     IconTheme theme_;
 };
 
+QImage RenderSvg(const QString& path, int height) {
+    InitIconResources();
+    QSvgRenderer renderer(path);
+    if (!renderer.isValid() || height <= 0) {
+        return {};
+    }
+    const QSizeF shape = renderer.viewBoxF().size();
+    QImage image(static_cast<int>(std::lround(height * shape.width() / shape.height())), height,
+                 QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    renderer.render(&painter);
+    return image;
+}
+
 IconTheme& DesktopTheme() {
     static IconTheme theme = IconTheme::DesktopLight;
     return theme;
@@ -218,6 +233,22 @@ QImage RenderIcon(const QString& name, IconTheme theme, int pixels) {
 QIcon MakeIcon(const QString& name, IconTheme theme) {
     const QString drawing = FindIcon(name);
     return drawing.isEmpty() ? QIcon() : QIcon(new SvgIconEngine(drawing, theme));
+}
+
+QImage RenderLogo(int height) {
+    return RenderSvg(QStringLiteral(":/spark3d/ui/icons/logo.svg"), height);
+}
+
+QIcon AppIcon() {
+    // The sparks of the large drawing blur below this size.
+    constexpr int kSmallest = 56;
+    QIcon icon;
+    for (const int pixels : {16, 20, 24, 32, 40, 48, 64, 96, 128, 256}) {
+        icon.addPixmap(QPixmap::fromImage(RenderSvg(pixels < kSmallest ? QStringLiteral(":/spark3d/ui/icons/app-icon-small.svg")
+                                                                       : QStringLiteral(":/spark3d/ui/icons/app-icon.svg"),
+                                                    pixels)));
+    }
+    return icon;
 }
 
 void SetDesktopIconTheme(IconTheme theme) {

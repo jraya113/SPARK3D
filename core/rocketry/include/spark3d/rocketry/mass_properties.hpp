@@ -29,6 +29,15 @@ struct MassProperties {
 /// The same for something that each of them carries. `one` counts from its nose tip.
 [[nodiscard]] MassProperties AroundRocket(const SideGroup& side, const MassProperties& one);
 
+/// Where a part begins and ends along the axis, from the nose tip.
+struct PlacedMass {
+    double front = 0.0;
+    double back = 0.0;
+    MassProperties mass;
+};
+/// Each part that `StageMass` counts.
+[[nodiscard]] std::vector<PlacedMass> PartsOf(const RocketDesign& design, int stage);
+
 /// The parts of one stage without its motors. Pods that stay on belong to it. Side boosters that
 /// drop off don't.
 [[nodiscard]] MassProperties StageMass(const RocketDesign& design, int stage);

@@ -2,6 +2,8 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/meshing/gmsh_mesher.hpp"
 #include "spark3d/simulation/deck.hpp"
+#include "spark3d/simulation/optimize_print.hpp"
+#include "spark3d/simulation/print_mesh.hpp"
 #include "spark3d/simulation/report.hpp"
 #include "spark3d/simulation/run_study.hpp"
 #include "spark3d/simulation/study.hpp"
@@ -196,6 +198,343 @@ TEST_F(SolveTest, ABeamBendsAsTheTextbookSays) {
     EXPECT_NEAR(r.value.appliedForce.z, -100.0, 1.0e-6);
     EXPECT_NEAR(r.value.massKg, 0.08, 1.0e-6);
     EXPECT_TRUE(r.value.warnings.empty());
+}
+
+Material TestPlastic() {
+    Material m;
+    m.name = "Test plastic";
+    m.youngMPa = 3000.0;
+    m.poisson = 0.35;
+    m.densityKgM3 = 1200.0;
+    m.yieldMPa = 50.0;
+    m.expansionPerK = 7.0e-5;
+    return m;
+}
+
+/// A bar of 100 x 10 x 10 mm along X that is printed, held at one end and loaded at the other.
+Study PrintedBar(const Shape& bar, double force, Vec3 along) {
+    Study s = NewStudy(StudyKind::Stress, 4.0);
+    s.material = TestPlastic();
+    s.printing.on = true;
+    AddSupport(s, SupportKind::Fixed, FlatAt(bar, &Vec3::x, 0.0));
+    Along(AddLoad(s, LoadKind::Force, force, FlatAt(bar, &Vec3::x, 100.0)), along);
+    return s;
+}
+
+TEST(PrintMeshTest, WallsAndInsideFillTheBody) {
+    struct Case {
+        Shape shape;
+        double walls = 0.0; // Their volume
+        double all = 0.0;
+    };
+    const Case cases[] = {{KernelAdapter::MakeBox(100.0, 10.0, 10.0).value, 1.0e4 - 98.0 * 64.0, 1.0e4},
+                          {KernelAdapter::MakeBox(60.0, 20.0, 1.5).value, 1800.0, 1800.0},
+                          {KernelAdapter::MakeCylinder(10.0, 30.0).value, kPi * (3000.0 - 81.0 * 28.0), kPi * 3000.0}};
+    for (const auto& c : cases) {
+        for (const double size : {2.0, 4.0}) {
+            SCOPED_TRACE(std::to_string(c.all) + " " + std::to_string(size));
+            spark3d::meshing::VolumeMeshOptions options;
+            options.size = size;
+            const auto body = spark3d::meshing::GmshMesher::MeshSolid(c.shape, options);
+            ASSERT_TRUE(body) << body.error;
+            const auto print = MakePrintMesh(body.value, [](const Vec3&) { return 1.0; });
+            ASSERT_EQ(print.solid.size(), print.mesh.elements.size());
+            double walls = 0.0;
+            for (const auto& wedge : print.wedges) {
+                for (const auto& point : PointsOf(print.mesh, wedge)) {
+                    EXPECT_GT(point.volume, 0.0);
+                    walls += point.volume;
+                }
+            }
+            double all = walls;
+            for (std::size_t e = 0; e < print.solid.size(); ++e) {
+                const auto at = [&](std::size_t i) { return print.mesh.nodes[static_cast<std::size_t>(print.mesh.elements[e][i])]; };
+                const auto from = [&](std::size_t i) { return Vec3{at(i).x - at(0).x, at(i).y - at(0).y, at(i).z - at(0).z}; };
+                const Vec3 a = from(1);
+                const Vec3 b = from(2);
+                const Vec3 d = from(3);
+                const double volume = std::abs(a.x * (b.y * d.z - b.z * d.y) - a.y * (b.x * d.z - b.z * d.x) + a.z * (b.x * d.y - b.y * d.x)) / 6.0;
+                walls += print.solid[e] * volume;
+                all += volume;
+            }
+            EXPECT_NEAR(walls, c.walls, 0.01 * c.walls);
+            EXPECT_NEAR(all, c.all, 0.02 * c.all); // The tetrahedra are counted with straight edges.
+        }
+    }
+}
+
+TEST_F(SolveTest, APrintedBarStretchesMoreAcrossItsLayers) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
+    Study s = PrintedBar(bar, 1000.0, {1, 0, 0});
+    SOLVE(flat, bar, s);
+    // F L / (E A)
+    EXPECT_NEAR(Highest(flat.value, Quantity::DisplacementX), 1000.0 * 100.0 / (3000.0 * 100.0), 0.005);
+    s.printing.up = {1, 0, 0};
+    SOLVE(standing, bar, s);
+    EXPECT_NEAR(Highest(standing.value, Quantity::DisplacementX), 1000.0 * 100.0 / (0.83 * 3000.0 * 100.0), 0.005);
+    const auto middle = [](const Vec3& p) { return std::abs(p.x - 50.0) < 10.0; };
+    EXPECT_NEAR(MeanNear(standing.value, Quantity::MaxPrincipal, middle), 10.0, 0.05);
+    EXPECT_NEAR(MeanNear(standing.value, Quantity::LayerLoad, middle), 100.0 * 10.0 / (0.64 * 50.0), 0.3);
+    EXPECT_NEAR(MeanNear(standing.value, Quantity::Safety, middle), 3.2, 0.03);
+    EXPECT_NEAR(MeanNear(flat.value, Quantity::Safety, middle), 5.0, 0.03);
+    EXPECT_NEAR(standing.value.reactions.at(0).force.x, -1000.0, 1.0);
+    EXPECT_TRUE(standing.value.warnings.empty()) << standing.value.warnings.front();
+}
+
+TEST_F(SolveTest, LayersThatComeApartGiveAWarning) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
+    Study s = PrintedBar(bar, 3300.0, {1, 0, 0});
+    s.printing.up = {1, 0, 0};
+    SOLVE(r, bar, s);
+    ASSERT_FALSE(r.value.warnings.empty());
+    EXPECT_NE(r.value.warnings.front().find("layers would come apart"), std::string::npos);
+}
+
+TEST_F(SolveTest, APrintedBeamBendsAsItsWallsAndInfillDo) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
+    Study s = PrintedBar(bar, 10.0, {0, 0, -1});
+    s.printing.infill = 0.2;
+    s.printing.infillAngle = 0.0;
+    s.printing.wall = 1.0;
+    s.printing.topAndBottom = 1.0;
+    SOLVE(r, bar, s);
+    // A hollow box around a core of 8 x 8 mm. The core is about half as stiff as its share of plastic.
+    const double core = 4096.0 / 12.0;
+    const double walls = 1.0e4 / 12.0 - core;
+    const double stiff = 3000.0 * walls + PrintedPlastic(s.material, s.printing).Infill()[0][0] * core;
+    const double shear = 0.83 * 3000.0 / 2.7 * 20.0; // Of the two upright walls
+    const double bend = 10.0 * 1.0e6 / (3.0 * stiff) + 10.0 * 100.0 / shear;
+    EXPECT_NEAR(-RangeOf(ValuesOf(r.value, 0, Quantity::DisplacementZ)).low.value, bend, 0.03 * bend);
+    const double stress = MeanNear(r.value, Quantity::MaxPrincipal, [](const Vec3& p) { return std::abs(p.x - 50.0) < 4.0 && p.z > 9.99; });
+    EXPECT_NEAR(stress, 10.0 * 50.0 * 5.0 * 3000.0 / stiff, 0.3);
+    ASSERT_EQ(r.value.reactions.size(), 1U);
+    EXPECT_NEAR(r.value.reactions[0].force.z, 10.0, 0.05);
+    // The walls without their share of the ends, which are walls too
+    EXPECT_NEAR(r.value.massKg, 1200.0e-9 * (0.2 * 1.0e4 + 0.8 * (1.0e4 - 98.0 * 64.0)), 1.0e-5);
+}
+
+TEST_F(SolveTest, APrintedPartBendsLikeOneWithEveryWallOfItsInfill) {
+    // The infill of the first part is really there: walls of 1 mm, 5 mm apart, along X and Y.
+    Shape real = KernelAdapter::MakeBox(47.0, 12.0, 12.0).value;
+    for (int i = 0; i < 9; ++i) {
+        for (int j = 0; j < 2; ++j) {
+            const auto hollow = KernelAdapter::MakeBox(4.0, 4.0, 10.0, {1.5 + 5.0 * i, 1.5 + 5.0 * j, 1.0});
+            real = KernelAdapter::Boolean(real, hollow.value, BooleanOp::Cut).value;
+        }
+    }
+    const Shape box = KernelAdapter::MakeBox(47.0, 12.0, 12.0).value;
+    const auto solve = [&](const Shape& shape, double size, bool printed, Vec3 along) {
+        Study s = NewStudy(StudyKind::Stress, size);
+        s.material = TestPlastic();
+        s.printing.on = printed;
+        s.printing.layerStiffness = s.printing.layerStrength = s.printing.layerShear = 1.0;
+        s.printing.infill = 0.36;
+        s.printing.infillAngle = 0.0;
+        s.printing.wall = s.printing.topAndBottom = 1.0;
+        AddSupport(s, SupportKind::Fixed, FlatAt(shape, &Vec3::x, 0.0));
+        Along(AddLoad(s, LoadKind::Force, 20.0, FlatAt(shape, &Vec3::x, 47.0)), along);
+        return RunStudy(Request(shape, s));
+    };
+    for (const Vec3 along : {Vec3{0, -1, 0}, Vec3{0, 0, -1}}) {
+        const auto expected = solve(real, 2.0, false, along);
+        const auto found = solve(box, 4.0, true, along);
+        ASSERT_TRUE(expected) << expected.error;
+        ASSERT_TRUE(found) << found.error;
+        const auto bend = [](const StudyResult& r) { return Highest(r, Quantity::Displacement); };
+        EXPECT_NEAR(bend(found.value), bend(expected.value), 0.1 * bend(expected.value));
+        EXPECT_NEAR(found.value.massKg, expected.value.massKg, 0.03 * expected.value.massKg);
+        const auto side = [&](const Vec3& p) { return std::abs(p.x - 23.5) < 5.0 && (along.z != 0.0 ? p.z > 11.99 : p.y > 11.99); };
+        const double stress = MeanNear(expected.value, Quantity::MaxPrincipal, side);
+        EXPECT_NEAR(MeanNear(found.value, Quantity::MaxPrincipal, side), stress, 0.1 * stress);
+    }
+}
+
+TEST_F(SolveTest, WallsThatMeetMakeAPlateSolid) {
+    const Shape plate = KernelAdapter::MakeBox(60.0, 20.0, 1.5).value;
+    Study s = NewStudy(StudyKind::Stress, 3.0);
+    s.material = TestPlastic();
+    AddSupport(s, SupportKind::Fixed, FlatAt(plate, &Vec3::x, 0.0));
+    Along(AddLoad(s, LoadKind::Force, 1.0, FlatAt(plate, &Vec3::x, 60.0)), {0, 0, -1});
+    s.printing.on = true;
+    SOLVE(solid, plate, s);
+    s.printing.infill = 0.1;
+    SOLVE(filled, plate, s);
+    const double expected = Highest(solid.value, Quantity::Displacement);
+    EXPECT_NEAR(Highest(filled.value, Quantity::Displacement), expected, 0.01 * expected);
+    EXPECT_NEAR(filled.value.massKg, solid.value.massKg, 0.01 * solid.value.massKg);
+}
+
+TEST_F(SolveTest, InfillLowersTheWeightAndKeepsTheReactions) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Stress, 4.0);
+    s.material = TestPlastic();
+    s.printing.on = true;
+    s.printing.infill = 0.15;
+    s.printing.pattern = InfillPattern::Gyroid;
+    AddSupport(s, SupportKind::Fixed, FlatAt(bar, &Vec3::x, 0.0));
+    AddLoad(s, LoadKind::Gravity, 9.81).along = LoadDirection::Vector;
+    SOLVE(r, bar, s);
+    EXPECT_LT(r.value.massKg, 0.55 * 0.012);
+    EXPECT_NEAR(r.value.appliedForce.z, -9.81 * r.value.massKg, 1.0e-6);
+    EXPECT_NEAR(r.value.reactions.at(0).force.z, 9.81 * r.value.massKg, 1.0e-4);
+}
+
+TEST_F(SolveTest, ReinforcingMakesAPartStrongerWithLittlePlastic) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 20.0, 20.0).value;
+    Study s = PrintedBar(bar, 200.0, {0, 0, -1});
+    s.elementSize = 5.0;
+    s.printing.infill = 0.15;
+    ReinforceOptions options;
+    options.thickerWalls = false;
+    options.mostRounds = 2;
+    const auto infill = ReinforceInfill(Request(bar, s), options);
+    ASSERT_TRUE(infill) << infill.error;
+    EXPECT_FALSE(infill.value.result.study.printing.denser.IsEmpty());
+    EXPECT_GT(infill.value.safetyAfter, 1.1 * infill.value.safetyBefore);
+    Study even = s; // As strong as with the same infill everywhere, but lighter
+    even.printing.infill = 0.4;
+    SOLVE(dense, bar, even);
+    EXPECT_GT(infill.value.safetyAfter, PrintSafety(dense.value));
+    EXPECT_LT(infill.value.result.massKg, dense.value.massKg);
+
+    // In a beam, the walls are far from the middle and help more.
+    options.thickerWalls = true;
+    options.mostRounds = 1;
+    const auto walls = ReinforceInfill(Request(bar, s), options);
+    ASSERT_TRUE(walls) << walls.error;
+    EXPECT_NEAR(walls.value.result.study.printing.wall, 1.25, 1.0e-9);
+    EXPECT_GT(walls.value.safetyAfter, 1.2 * walls.value.safetyBefore);
+    s.printing.infill = 1.0;
+    EXPECT_FALSE(ReinforceInfill(Request(bar, s), options));
+}
+
+/// An ABS bar that sets at 95 degrees and is printed in air of 75 degrees.
+Study WarpingBar(const Shape& bar) {
+    Study s = PrintedBar(bar, 0.0, {0, 0, -1});
+    s.kind = StudyKind::Warping;
+    s.supports.clear();
+    s.loads.clear();
+    s.material.youngMPa = 1500.0;
+    s.material.poisson = 0.35;
+    s.material.expansionPerK = 60.0e-6;
+    s.printing.infill = 1.0;
+    s.printing.layerStiffness = 1.0;
+    s.printing.heat = {95.0, 75.0, 75.0, 0.0};
+    s.freeTemperature = 20.0;
+    s.elementSize = 2.5;
+    return s;
+}
+
+TEST_F(SolveTest, APrintedBarShrinksAndBendsAsCalculatedByHand) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 5.0, 3.0).value;
+    Study s = WarpingBar(bar);
+    // A bed that only keeps the bar flat. Every slice then shares its pull with those below, and
+    // what is left bends the bar when it comes off.
+    s.printing.heat.bedStiffness = 1.0e-4;
+    SOLVE(sliding, bar, s);
+    ASSERT_TRUE(sliding.value.warp);
+    ASSERT_EQ(sliding.value.steps.size(), 2U);
+    constexpr int kSlices = 6;
+    std::array<double, kSlices> stretch{};
+    for (int i = 0; i < kSlices; ++i) {
+        for (int k = 0; k <= i; ++k) {
+            stretch[static_cast<std::size_t>(k)] += (k == i ? 1.0 : 0.0) - 1.0 / (i + 1);
+        }
+    }
+    double moment = 0.0; // For a height and a shrinkage of 1
+    for (int i = 0; i < kSlices; ++i) {
+        moment += stretch[static_cast<std::size_t>(i)] * ((i + 0.5) / kSlices - 0.5) / kSlices;
+    }
+    const double lift = 12.0 * moment * 60.0e-6 * 20.0 / 3.0 * 100.0 * 100.0 / 8.0;
+    EXPECT_NEAR(sliding.value.warp->lift, lift, 0.05 * lift);
+    EXPECT_DOUBLE_EQ(sliding.value.warp->loose, 0.0);
+    // It cools by 75 degrees altogether.
+    const auto x = RangeOf(ValuesOf(sliding.value, 0, Quantity::DisplacementX));
+    const double shorter = 60.0e-6 * 75.0 * 100.0;
+    EXPECT_NEAR(x.high.value - x.low.value, shorter, 0.12 * shorter); // The bent ends lean over too
+    EXPECT_NEAR(sliding.value.massKg, 1.5e-6 * s.material.densityKgM3, 1.0e-9 * s.material.densityKgM3);
+
+    // A rigid bed takes the whole pull, so hardly anything is left to bend the bar.
+    s.printing.heat.bedStiffness = 0.0;
+    SOLVE(rigid, bar, s);
+    EXPECT_LT(rigid.value.warp->lift, 0.1 * lift);
+    const auto stress = RangeOf(ValuesOf(rigid.value, 1, Quantity::MaxPrincipal));
+    EXPECT_GT(stress.high.value, 1500.0 * 60.0e-6 * 20.0);
+}
+
+TEST_F(SolveTest, WarpingIsCloseToMeasuredPlatesAndLessInWarmAir) {
+    // Armillotta, Bellotti and Cavallaro measured 0.67 mm for this plate of ABS. About 0.28 mm of
+    // that is the roughness of its surface.
+    const Shape plate = KernelAdapter::MakeBox(100.0, 20.0, 3.5).value;
+    Study s = WarpingBar(plate);
+    s.elementSize = 4.0;
+    SOLVE(warped, plate, s);
+    EXPECT_NEAR(warped.value.warp->lift, 0.39, 0.15);
+    // The same when it stands another way in the model
+    const Shape turned = KernelAdapter::MakeBox(3.5, 100.0, 20.0).value;
+    Study other = s;
+    other.printing.up = {-1.0, 0.0, 0.0};
+    SOLVE(sideways, turned, other);
+    EXPECT_NEAR(sideways.value.warp->lift, warped.value.warp->lift, 0.05 * warped.value.warp->lift);
+
+    s.printing.heat.air = s.printing.heat.bed = 85.0;
+    SOLVE(warm, plate, s);
+    EXPECT_NEAR(warm.value.warp->lift, 0.5 * warped.value.warp->lift, 0.02);
+
+    s.printing.heat = {95.0, 75.0, 75.0, 0.5};
+    SOLVE(loose, plate, s);
+    EXPECT_GT(loose.value.warp->loose, 0.05);
+    EXPECT_LE(loose.value.warp->strongestPull, 0.5);
+    EXPECT_FALSE(loose.value.warnings.empty());
+    EXPECT_NE(WriteReport(loose.value, {}).find("comes off the bed"), std::string::npos);
+}
+
+TEST_F(SolveTest, TheStrongestDirectionHasTheLayersAlongThePull) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 20.0).value;
+    Study s = PrintedBar(bar, 1000.0, {1, 0, 0});
+    s.printing.up = {1, 0, 0};
+    SOLVE(standing, bar, s);
+    const auto ways = RankDirections(standing.value, bar);
+    ASSERT_EQ(ways.size(), 6U);
+    EXPECT_NEAR(ways.front().up.x, 0.0, 1.0e-9);
+    EXPECT_NEAR(ways.front().height, 10.0, 1.0e-6);
+    EXPECT_NEAR(ways.front().onBed, 2000.0, 1.0e-6);
+    EXPECT_NEAR(std::abs(ways.back().up.x), 1.0, 1.0e-9);
+    EXPECT_GT(ways.back().layerUse, 1.5 * ways.front().layerUse);
+}
+
+TEST_F(SolveTest, WarmingAPrintedPartGivesNoStress) {
+    const Shape bar = KernelAdapter::MakeBox(40.0, 10.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Stress, 4.0);
+    s.material = TestPlastic();
+    s.printing.on = true;
+    s.printing.infill = 0.3;
+    for (double Vec3::*axis : {&Vec3::x, &Vec3::y, &Vec3::z}) {
+        AddSupport(s, SupportKind::Frictionless, FlatAt(bar, axis, 0.0));
+    }
+    AddLoad(s, LoadKind::Warming, 30.0);
+    SOLVE(r, bar, s);
+    EXPECT_NEAR(Highest(r.value, Quantity::DisplacementX), 40.0 * 30.0 * 7.0e-5, 1.0e-4);
+    EXPECT_LT(Highest(r.value, Quantity::VonMises), 0.01);
+}
+
+TEST_F(SolveTest, APrintedBarVibratesFasterWhenItsInsideIsLight) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Vibration, 4.0);
+    s.material = TestPlastic();
+    s.modes = 2;
+    AddSupport(s, SupportKind::Fixed, FlatAt(bar, &Vec3::x, 0.0));
+    s.printing.on = true;
+    SOLVE(solid, bar, s);
+    s.printing.infill = 0.2;
+    s.printing.infillAngle = 0.0;
+    s.printing.wall = s.printing.topAndBottom = 1.0;
+    SOLVE(light, bar, s);
+    const double core = 4096.0 / 1.0e4;
+    const double stiff = 1.0 - core + core * PrintedPlastic(s.material, s.printing).Infill()[0][0] / 3000.0;
+    const double heavy = 0.2 + 0.8 * 0.36;
+    const double expected = solid.value.steps.at(0).value * std::sqrt(stiff / heavy);
+    EXPECT_NEAR(light.value.steps.at(0).value, expected, 0.04 * expected);
 }
 
 TEST_F(SolveTest, PressureInATubeGivesTheStressOfLame) {

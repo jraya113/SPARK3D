@@ -48,6 +48,7 @@ const ChipCase kCases[] = {
     {"STM32F072RBTx", "stm32f0", kSTM32F072Program, "PA5", "PB0", "PB1", "PA1", "PA6"},
     {"STM32G071RBTx", "stm32g0", kSTM32G071Program, "PA5", "PB0", "PB1", "PA1", "PA6"},
     {"nRF52840", "nrf52840", kNRF52840Program, "P0.13", "P0.11", "P1.02", nullptr, nullptr},
+    {"RP2040", "rp2040", kRP2040Program, "GPIO25", "GPIO14", "GPIO15", "GPIO27_ADC1", "GPIO16"},
     {"FE310-G002", "fe310", kFE310Program, "GPIO_5", "GPIO_9/SPI_CS2", "GPIO_10", nullptr, nullptr},
 };
 
@@ -62,6 +63,9 @@ std::vector<Component> Parts(const ChipCase& c, const char* button) {
         out.push_back(Two("R5", "5k", "SENSE", "GND"));
         out.push_back(Two("R6", "1k", "PWM", "AVERAGE"));
         out.push_back(Two("C1", "2.2uF", "AVERAGE", "GND"));
+    }
+    while (pins.size() < 24) { // As many as a real chip has at least
+        pins.emplace_back("NC", "");
     }
     out.push_back(Part("U1", c.value, pins));
     return out;
@@ -84,7 +88,7 @@ TEST(ArmFirmwareTest, ChipsAreFoundAndTheirPinsAreInTheCircuit) {
         const auto chips = FindProgrammable(board);
         ASSERT_EQ(chips.size(), 1u) << c.value;
         EXPECT_EQ(chips[0].chip, c.chip);
-        EXPECT_TRUE(NeedsRenode(c.chip));
+        EXPECT_EQ(SimulatorOf(c.chip), std::string(c.chip) == "rp2040" ? ChipSimulator::Node : ChipSimulator::Renode);
         const auto circuit = BuildCircuit(board, SetupFor(c.program, chips[0].hertz, 0.01));
         ASSERT_TRUE(circuit) << circuit.error;
         ASSERT_EQ(circuit.value.controllers.size(), 1u);
@@ -93,7 +97,7 @@ TEST(ArmFirmwareTest, ChipsAreFoundAndTheirPinsAreInTheCircuit) {
         EXPECT_GT(circuit.value.controllers[0].interval, 0.0);
         EXPECT_FALSE(BuildCircuit(board, SetupFor(c.program, 1e9, 0.01)));
     }
-    EXPECT_FALSE(NeedsRenode("atmega328p"));
+    EXPECT_EQ(SimulatorOf("atmega328p"), ChipSimulator::BuiltIn);
 }
 
 TEST(ArmFirmwareTest, ProgramOfAnotherChipIsRefused) {
@@ -136,12 +140,77 @@ TEST(ArmFirmwareTest, ElfFilesAreConverted) {
     EXPECT_FALSE(ReadProgramFile(Elf(40, 0x08000000, content).substr(0, 60), "stm32f1"));
 }
 
+/// The bytes of a program in the Intel HEX format from its start address on. It has no gaps.
+std::string Bytes(std::string_view hex) {
+    std::string out;
+    for (std::size_t at = 0; at < hex.size(); at = hex.find('\n', at) + 1) {
+        const auto byte = [&](std::size_t place) { return std::stoi(std::string(hex.substr(at + place, 2)), nullptr, 16); };
+        for (int i = 0; byte(7) == 0 && i < byte(1); ++i) {
+            out += static_cast<char>(byte(9 + 2 * static_cast<std::size_t>(i)));
+        }
+    }
+    return out;
+}
+
+std::string Uf2(const std::string& content, std::uint32_t family) {
+    std::string out;
+    for (std::size_t at = 0; at < content.size(); at += 256) {
+        std::string block(512, '\0');
+        const auto put = [&block](std::size_t place, std::uint32_t value) {
+            for (std::size_t i = 0; i < 4; ++i) {
+                block[place + i] = static_cast<char>(value >> (8 * i) & 0xFF);
+            }
+        };
+        put(0, 0x0A324655);
+        put(4, 0x9E5D5157);
+        put(8, 0x2000);
+        put(12, 0x10000000 + static_cast<std::uint32_t>(at));
+        put(16, 256);
+        put(28, family);
+        const auto part = content.substr(at, 256);
+        block.replace(32, part.size(), part);
+        put(508, 0x0AB16F30);
+        out += block;
+    }
+    return out;
+}
+
+TEST(ArmFirmwareTest, Uf2FilesOfAPicoAreConverted) {
+    const auto content = Bytes(kRP2040Program);
+    ASSERT_GT(content.size(), 256u);
+    const auto hex = ReadProgramFile(Uf2(content, 0xE48BFF56), "rp2040");
+    ASSERT_TRUE(hex) << hex.error;
+    EXPECT_TRUE(Bytes(hex.value).starts_with(content));
+    EXPECT_FALSE(ReadProgramFile(Uf2(content, 0xE48BFF59), "rp2040")); // Of a Pico 2
+    EXPECT_FALSE(ReadProgramFile(Uf2(content, 0xE48BFF56).substr(0, 700), "rp2040"));
+    auto damaged = content;
+    damaged[10] = static_cast<char>(damaged[10] + 1);
+    EXPECT_FALSE(ReadProgramFile(Uf2(damaged, 0xE48BFF56), "rp2040"));
+}
+
+TEST(ArmFirmwareTest, OnlyBoardsWithThePinsOfAPicoAreOne) {
+    const auto chip = [](const char* value, std::size_t pins) {
+        auto part = Part("U1", value, {});
+        part.pins.resize(pins);
+        const auto found = FindProgrammable(Board({part}));
+        return found.empty() ? std::string() : found[0].chip;
+    };
+    for (const char* value : {"RP2040", "RaspberryPi_Pico", "Raspberry Pi Pico W", "Pico", "Pico_WH"}) {
+        EXPECT_EQ(chip(value, 40), "rp2040") << value;
+    }
+    for (const char* value : {"RaspberryPi_Pico_2", "Pico2", "RP2350A", "Arduino_Nano_RP2040_Connect", "PicoBlade", "XIAO RP2040"}) {
+        EXPECT_NE(chip(value, 40), "rp2040") << value;
+    }
+    EXPECT_NE(chip("Pico", 4), "rp2040");
+}
+
 #ifdef SPARK3D_CIRCUIT_PROGRAM
 class ArmFirmwareSimulationTest : public testing::TestWithParam<ChipCase> {
 protected:
     void SetUp() override {
-        if (FindRenode().empty()) {
-            GTEST_SKIP() << "Renode is not installed";
+        const bool isPico = std::string(GetParam().chip) == "rp2040";
+        if (isPico ? FindNode().empty() : FindRenode().empty()) {
+            GTEST_SKIP() << (isPico ? "Node.js" : "Renode") << " is not installed";
         }
     }
 
@@ -200,11 +269,17 @@ using ArmBoardSimulationTest = ArmFirmwareSimulationTest;
 
 TEST_P(ArmBoardSimulationTest, BoardIsSuppliedFrom5VoltsAndStartsAgainAfterItsPowerWasGone) {
     // The switch takes the power away for a while.
+    const bool isPico = std::string(GetParam().chip) == "rp2040";
+    auto board = isPico ? Part("U1", "RaspberryPi_Pico", {{"VBUS", "USB"}, {"VSYS", ""}, {"3V3", "+3V3"}, {"GND", "GND"}, {"GPIO25", "LED"}, {"GPIO14", "BUTTON"}, {"GPIO15", "ECHO"}})
+                        : Part("U1", "BluePill_STM32F103C", {{"5V", "USB"}, {"3V3", "+3V3"}, {"GND", "GND"}, {"C13", "LED"}, {"B0", "BUTTON"}, {"B1", "ECHO"}});
+    while (board.pins.size() < 40) {
+        board.pins.push_back({std::to_string(board.pins.size() + 1), "NC", "", {}});
+    }
     std::vector<Component> parts{
-        Part("U1", "BluePill_STM32F103C", {{"5V", "USB"}, {"3V3", "+3V3"}, {"GND", "GND"}, {"C13", "LED"}, {"B0", "BUTTON"}, {"B1", "ECHO"}}),
+        board,
         Two("R1", "1k", "LED", "GND"), Two("R2", "10M", "BUTTON", "GND"), Two("R3", "10k", "ECHO", "GND"), Two("R4", "100", "+3V3", "GND"),
         Two("SW1", "SW_Push_Open", "+5V", "USB")};
-    const CircuitSetup setup{"GND", {{"+5V", 5.0}}, 0.015, {{"U1", "test.hex", kSTM32F103Program, 72e6}}, {{"SW1", 1.0, 0.005, 0.009}}};
+    const CircuitSetup setup{"GND", {{"+5V", 5.0}}, 0.015, {{"U1", "test.hex", GetParam().program, isPico ? 125e6 : 72e6}}, {{"SW1", 1.0, 0.005, 0.009}}};
     const auto result = Run(parts, setup);
     ASSERT_FALSE(result.seconds.empty());
     const auto at = [&result](const std::string& net, double seconds) {
@@ -215,12 +290,27 @@ TEST_P(ArmBoardSimulationTest, BoardIsSuppliedFrom5VoltsAndStartsAgainAfterItsPo
     EXPECT_GT(at("ECHO", 0.0045), 3.0);
     EXPECT_LT(at("ECHO", 0.0085), 0.1);
     EXPECT_GT(Last(result, "ECHO"), 3.0);
-    EXPECT_NEAR(Changes(result, "LED"), 10, 1);
+    EXPECT_NEAR(Changes(result, "LED"), isPico ? 13 : 10, 1); // The capacitors of a Pico last longer.
     const auto& text = result.serial.at("U1");
     EXPECT_NE(text.find("Ready", 3), std::string::npos) << text;
 }
 
-INSTANTIATE_TEST_SUITE_P(Boards, ArmBoardSimulationTest, testing::Values(kCases[0]), [](const auto& c) { return std::string(c.param.chip); });
+TEST_P(ArmBoardSimulationTest, LedOnAPicoBlinks) {
+    if (std::string(GetParam().chip) != "rp2040") {
+        GTEST_SKIP() << "Only a Pico has it";
+    }
+    auto board = Part("U1", "Pico", {{"VSYS", "BATTERY"}, {"3V3", "+3V3"}, {"GND", "GND"}});
+    board.pins.resize(40);
+    const auto result = Run({board, Two("R1", "1k", "+3V3", "GND"), Two("R2", "1k", "BATTERY", "GND")},
+                            {"GND", {{"BATTERY", 2.7}}, 0.01, {{"U1", "test.hex", kRP2040Program, 125e6}}});
+    EXPECT_NEAR(Last(result, "+3V3"), 3.3, 0.1); // Its regulator can also raise the voltage.
+    const auto led = std::ranges::find(result.parts, "LED on the board", &PartResult::description);
+    ASSERT_NE(led, result.parts.end());
+    EXPECT_TRUE(led->state.starts_with("Lit ")) << led->state;
+    EXPECT_TRUE(result.serial.at("U1").starts_with("Ready\n"));
+}
+
+INSTANTIATE_TEST_SUITE_P(Boards, ArmBoardSimulationTest, testing::Values(kCases[0], kCases[6]), [](const auto& c) { return std::string(c.param.chip); });
 
 INSTANTIATE_TEST_SUITE_P(Chips, ArmFirmwareSimulationTest, testing::ValuesIn(kCases), [](const auto& c) { return std::string(c.param.chip); });
 #endif

@@ -1,5 +1,23 @@
 find_package(nlohmann_json CONFIG REQUIRED)
 
+# Runs programs of programmable logic controllers. The app checks programs with it, and the program
+# that simulates circuits runs them.
+add_library(spark3d_plc STATIC
+    plc/plc_blocks.cpp
+    plc/plc_compiler.cpp
+    plc/plc_functions.cpp
+    plc/plc_runner.cpp
+)
+add_library(spark3d::plc ALIAS spark3d_plc)
+target_include_directories(spark3d_plc
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/plc
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../io/src # Only for text_parsing.hpp, which needs no library
+)
+target_link_libraries(spark3d_plc PUBLIC spark3d_compile_options)
+target_compile_features(spark3d_plc PUBLIC cxx_std_20)
+
 add_library(spark3d_electronics STATIC
     src/circuit.cpp
     src/circuit_run.cpp
@@ -7,12 +25,17 @@ add_library(spark3d_electronics STATIC
     src/controllers.cpp
     src/device.cpp
     src/displays.cpp
+    src/esp32_chips.cpp
     src/heat.cpp
     src/kicad_board.cpp
     src/kicad_cli.cpp
     src/loads.cpp
+    src/pi_computer.cpp
+    src/pico_chip.cpp
+    src/plc.cpp
+    src/plc_device.cpp
     src/renode_chips.cpp
-    src/renode_program.cpp
+    src/simulator_programs.cpp
     src/wiring.cpp
 )
 add_library(spark3d::electronics ALIAS spark3d_electronics)
@@ -29,6 +52,7 @@ target_link_libraries(spark3d_electronics
         spark3d_compile_options
         spark3d::kernel
     PRIVATE
+        spark3d::plc
         spark3d::process
         nlohmann_json::nlohmann_json
 )
@@ -45,7 +69,7 @@ endif()
 find_path(SPARK3D_NGSPICE_INCLUDE_DIR ngspice/sharedspice.h)
 find_library(SPARK3D_NGSPICE_LIBRARY ngspice)
 if(SPARK3D_NGSPICE_INCLUDE_DIR AND SPARK3D_NGSPICE_LIBRARY)
-    add_executable(spark3d_circuit_program program/circuit_program.cpp program/renode_link.cpp)
+    add_executable(spark3d_circuit_program program/circuit_program.cpp program/outside_program.cpp program/renode_link.cpp)
     # The app looks for it in its own folder.
     set_target_properties(spark3d_circuit_program PROPERTIES
         OUTPUT_NAME "spark3d-circuit"
@@ -55,6 +79,7 @@ if(SPARK3D_NGSPICE_INCLUDE_DIR AND SPARK3D_NGSPICE_LIBRARY)
     target_link_libraries(spark3d_circuit_program
         PRIVATE
             spark3d_compile_options
+            spark3d::plc
             nlohmann_json::nlohmann_json
             "${SPARK3D_NGSPICE_LIBRARY}"
     )
@@ -62,9 +87,12 @@ if(SPARK3D_NGSPICE_INCLUDE_DIR AND SPARK3D_NGSPICE_LIBRARY)
     target_include_directories(spark3d_circuit_program PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/avr")
     target_link_libraries(spark3d_circuit_program PRIVATE ${CMAKE_DL_LIBS})
     if(WIN32)
-        target_link_libraries(spark3d_circuit_program PRIVATE ws2_32) # Speaks with Renode over a connection
+        target_link_libraries(spark3d_circuit_program PRIVATE ws2_32) # Speaks with Renode and Node.js over a connection
     endif()
     include(AvrLibrary.cmake)
+    include(PicoFiles.cmake)
+    include(PiFiles.cmake)
+    include(Esp32Library.cmake)
 elseif(SPARK3D_REQUIRE_DEPS AND NOT SPARK3D_MOBILE)
     message(FATAL_ERROR "ngspice was not found (SPARK3D_REQUIRE_DEPS)")
 else()

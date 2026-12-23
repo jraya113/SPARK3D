@@ -10,15 +10,16 @@
 .PARAMETER InstallDir
     Override installation directory (defaults to manifest installDir, i.e., toolchains/).
 .PARAMETER Tools
-    Subset of tools to process: all, qt6, calculix, oidn, openfoam, speech, mesa, renode, nsis. "all" leaves out
-    mesa, a software OpenGL for running the tests on computers without a graphics card, renode, which only the
-    simulation of ARM and RISC-V chips needs, and nsis, which makes the Windows installer.
+    Subset of tools to process: all, qt6, calculix, oidn, openfoam, speech, rp2040js, esp32sim, mesa, renode, nsis. "all" leaves
+    out mesa, a software OpenGL for running the tests on computers without a graphics card, renode, which only the
+    simulation of ARM and RISC-V chips needs, and nsis, which makes the Windows installer. esp32sim includes the start
+    programs of the ESP32 chips, and building with it needs Rust.
 #>
 [CmdletBinding()]
 param(
     [switch]$VerifyOnly,
     [string]$InstallDir = "",
-    [ValidateSet("all", "qt6", "calculix", "oidn", "openfoam", "speech", "mesa", "renode", "nsis")]
+    [ValidateSet("all", "qt6", "calculix", "oidn", "openfoam", "speech", "rp2040js", "esp32sim", "mesa", "renode", "nsis")]
     [string[]]$Tools = @("all")
 )
 
@@ -36,7 +37,7 @@ if ([string]::IsNullOrWhiteSpace($InstallDir)) {
 }
 $DownloadsDir = Join-Path $InstallDir "_downloads"
 
-$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "openfoam", "speech") } else { $Tools }
+$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "openfoam", "speech", "rp2040js", "esp32sim") } else { $Tools }
 
 function Test-Checksum {
     param(
@@ -243,6 +244,38 @@ if ($Selected -contains "oidn") {
         Expand-Archive -Path $archivePath -DestinationPath $oidnDir -Force
         if (-not (Test-Path $oidnMarker)) { throw "The archive has no $($plat.verifyFile)" }
         Write-Host "  [OK] Open Image Denoise $($oidn.version) ready in $oidnDir" -ForegroundColor Green
+    }
+}
+
+# --- What simulates the chips of a Raspberry Pi Pico and of ESP32 boards ---
+$chipTools = @()
+if ($Selected -contains "rp2040js") { $chipTools += "rp2040js" }
+if ($Selected -contains "esp32sim") { $chipTools += "esp32sim", "esp-rom-elfs" }
+foreach ($name in $chipTools) {
+    $tool = $Manifest.tools.$name
+    $plat = $tool.platforms.any
+    $toolDir = Join-Path $InstallDir $plat.expectedSubdir
+    $toolMarker = Join-Path $toolDir $plat.verifyFile
+    Write-Host "==> $name $($tool.version)" -ForegroundColor Yellow
+
+    if (Test-Path $toolMarker) {
+        Write-Host "  [OK] Found $toolMarker" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] $name $($tool.version) not found in $toolDir" -ForegroundColor Red
+        $Failures++
+    } else {
+        Ensure-Dir $DownloadsDir
+        Ensure-Dir $toolDir
+        $archivePath = Join-Path $DownloadsDir $plat.archiveName
+        if (-not (Test-Path $archivePath)) {
+            Write-Host "  [DOWNLOAD] $($plat.url)"
+            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+        }
+        Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        # The tar of Windows. Another one takes the letter of the drive for a computer.
+        & "$env:SystemRoot\System32\tar.exe" -xzf $archivePath -C $toolDir
+        if (-not (Test-Path $toolMarker)) { throw "The archive has no $($plat.verifyFile)" }
+        Write-Host "  [OK] $name $($tool.version) ready in $toolDir" -ForegroundColor Green
     }
 }
 
