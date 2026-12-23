@@ -104,6 +104,8 @@ struct FilletSpec {
     double middleRadius = 0.0; // At `middleAt`. 0 goes evenly from one end to the other
     double middleAt = 0.5;     // Between 0, where the edge starts, and 1
     bool isChord = false;      // `radius` is the straight width of the rounded face instead
+    /// For the edges at the same places in `edgeIndices`, a plain radius of their own. 0 takes the values above.
+    std::vector<double> ownRadii{};
 };
 
 struct ChamferSpec {

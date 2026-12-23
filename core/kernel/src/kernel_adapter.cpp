@@ -1110,6 +1110,7 @@ Result<Shape> KernelAdapter::FilletEdges(
     TopologyHistory* history) {
     const std::vector<int>& edgeIndices = spec.edgeIndices;
     const double radius = spec.radius;
+    const char* const kNoRoom = "These edges cannot be rounded with this radius. A face beside them may be too narrow for it. Try a smaller one";
     if (solid.IsNull()) {
         return Result<Shape>::Failure("FilletEdges: input solid is null");
     }
@@ -1124,13 +1125,16 @@ Result<Shape> KernelAdapter::FilletEdges(
         TopExp::MapShapes(UnwrapShape(solid), TopAbs_EDGE, edgeMap);
 
         BRepFilletAPI_MakeFillet fillet(UnwrapShape(solid));
-        for (int idx : edgeIndices) {
+        for (std::size_t i = 0; i < edgeIndices.size(); ++i) {
+            const int idx = edgeIndices[i];
             if (idx < 0 || idx >= edgeMap.Extent()) {
                 return Result<Shape>::Failure(
                     "FilletEdges: edge index out of range (" + std::to_string(idx) + ")");
             }
             const TopoDS_Edge edge = TopoDS::Edge(edgeMap.FindKey(idx + 1));
-            if (spec.isChord) {
+            if (i < spec.ownRadii.size() && spec.ownRadii[i] > kEps) {
+                fillet.Add(spec.ownRadii[i], edge);
+            } else if (spec.isChord) {
                 const auto radii = RadiiForChord(UnwrapShape(solid), edge, radius);
                 if (radii.empty()) {
                     return Result<Shape>::Failure("Select edges where two faces meet at an angle");
@@ -1154,14 +1158,14 @@ Result<Shape> KernelAdapter::FilletEdges(
         }
         fillet.Build();
         if (!fillet.IsDone()) {
-            return Result<Shape>::Failure(
-                "FilletEdges: failed to build fillet with radius " + std::to_string(radius));
+            return Result<Shape>::Failure(kNoRoom);
         }
         TopologyTracker tracker(UnwrapShape(solid), history);
         ShapeList arguments;
         arguments.Append(UnwrapShape(solid));
         tracker.Apply(arguments, fillet);
-        return tracker.Finish(CheckResult("FilletEdges", fillet.Shape()));
+        const auto rounded = CheckResult("FilletEdges", fillet.Shape());
+        return rounded ? tracker.Finish(rounded) : Result<Shape>::Failure(kNoRoom);
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("FilletEdges", ex));
     }

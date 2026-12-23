@@ -1051,6 +1051,33 @@ Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
         sections.push_back(section.value);
         (i == 0 ? spec.startNormal : spec.endNormal) = sketch->plane.normal;
     }
+    const auto addFace = [&](const std::string& bodyId, const std::string& faceId, kernel::LoftEnd& end) {
+        const auto target = FindTargetFace(context, bodyId, faceId, true);
+        if (!target.face) {
+            return target.error;
+        }
+        end.body = *target.body.shape;
+        end.face = target.face->currentIndex;
+        const auto section = kernel::SectionOfFace(end);
+        if (section) {
+            sections.insert(&end == &spec.startFace ? sections.begin() : sections.end(), section.value);
+        }
+        return section.error;
+    };
+    if (!f.toolFaceId.empty()) {
+        if (auto problem = addFace(f.toolBodyId, f.toolFaceId, spec.startFace); !problem.empty()) {
+            return Fail(std::move(problem));
+        }
+    }
+    if (!f.targetFaceId.empty()) {
+        const std::string bodyId = f.toolBodyIds.empty() ? std::string() : f.toolBodyIds.front();
+        if (auto problem = addFace(bodyId, f.targetFaceId, spec.endFace); !problem.empty()) {
+            return Fail(std::move(problem));
+        }
+    }
+    if (MakesSurface(f) && (!f.toolFaceId.empty() || !f.targetFaceId.empty())) {
+        return Fail("A surface cannot begin or end at a face of a body");
+    }
     spec.rails = std::move(rails.value);
     spec.startWeight = Get(f, param::kStartWeight, 0.0);
     spec.endWeight = Get(f, param::kEndWeight, 0.0);
