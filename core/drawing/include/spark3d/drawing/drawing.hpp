@@ -113,6 +113,7 @@ struct View {
     std::string flat{};
     bool bendNotes = true; // Direction, angle and radius beside each bend of a flat pattern
     int arrangement = 0;      // Of a base view: how the parts stand, see Arrangement. 0 as they belong together
+    int source = 0;           // Of a base view: the file that it shows, see Source. Ask SourceOf
 };
 
 /// The part of an edge that a dimension holds on to.
@@ -356,9 +357,10 @@ struct Table {
     int id = 0;
     TableKind kind = TableKind::Parts;
     /// The corner that stays in place when the table grows: the lower right one of a parts list,
-    /// the upper right one of a revision table, and the upper left one of a hole or weld table.
+    /// the upper right one of a revision table, and the upper left one of a hole or weld table. With the
+    /// title block in another corner, a parts list grows away from it, and a revision table makes room for it.
     Vec2 at{};
-    int view = 0;  // Whose holes are listed
+    int view = 0;  // Whose holes, bends, parts or welds are listed. Without one, parts and welds are those of the first file
     Vec2 origin{}; // The holes are measured from here, in the coordinates of the view
     std::vector<Revision> revisions;
     std::string source{}; // ID of the cable that a table of a harness shows
@@ -418,6 +420,12 @@ struct OwnTitleBlock {
     std::vector<Text> texts;
 };
 
+/// Where on the sheet the title block is.
+enum class BlockCorner { LowerRight,
+                         LowerLeft,
+                         UpperRight,
+                         UpperLeft };
+
 struct Sheet {
     int id = 0;
     std::string name;
@@ -432,6 +440,10 @@ struct Sheet {
     std::vector<SheetSketch> sketches;
     std::vector<SheetPicture> pictures;
     std::shared_ptr<const OwnTitleBlock> block; // Null for the standard title block
+    BlockCorner corner = BlockCorner::LowerRight;
+    std::string revision{};  // Empty for that of the drawing
+    bool isCounted = true;   // In "sheet 2 of 3"
+    bool isPrinted = true;   // Also in the PDF file
 };
 
 /// What the user types into the title block. Empty fields take their value from the document.
@@ -445,6 +457,13 @@ struct TitleBlock {
     std::map<std::string, std::string> more; // For other names in the user's own title block
 };
 
+/// A part or an assembly that a drawing in a file of its own shows. A drawing inside a document has none
+/// of these, and shows that document.
+struct Source {
+    int id = 0;       // Its bodies have the prefix SourcePrefix(id)
+    std::string file; // The whole path, UTF-8 with "/"
+};
+
 struct Drawing {
     int nextId = 1;
     Projection projection = Projection::ThirdAngle;
@@ -454,6 +473,7 @@ struct Drawing {
     std::vector<Sheet> sheets;
     /// One body of each part, in the order of the numbers in the parts list. Other parts come after them.
     std::vector<std::string> partOrder;
+    std::vector<Source> sources{};
 };
 
 struct SheetSize {
@@ -499,6 +519,16 @@ bool AddBreak(View& view, const Vec2& from, const Vec2& to);
 // --- Finding things ---
 /// The arrangement of the base view that a view was made from.
 [[nodiscard]] int ArrangementOf(const Sheet& sheet, const View& view);
+/// The source of the base view that a view was made from.
+[[nodiscard]] int SourceOf(const Sheet& sheet, const View& view);
+/// What the IDs of bodies start with, so that the bodies of several files differ. Empty for 0, so that a
+/// drawing can move from its document into a file of its own.
+[[nodiscard]] std::string SourcePrefix(int source);
+[[nodiscard]] const Source* FindSource(const Drawing& drawing, int id);
+/// The ID of the source with this file, which is added when it is not there yet.
+int AddSource(Drawing& drawing, const std::string& file);
+/// Leaves out the sources that no view and no table shows.
+void DropUnusedSources(Drawing& drawing);
 [[nodiscard]] const View* FindView(const Sheet& sheet, int id);
 [[nodiscard]] View* FindView(Sheet& sheet, int id);
 [[nodiscard]] const Dimension* FindDimension(const Sheet& sheet, int id);
@@ -523,6 +553,8 @@ bool AddBreak(View& view, const Vec2& from, const Vec2& to);
 [[nodiscard]] std::string LetterAt(int index, bool forDatum = true);
 /// What the newest revision table says last, or nothing.
 [[nodiscard]] std::string LastRevision(const Drawing& drawing);
+/// What the title block of this sheet says: its own revision, that of the drawing, or the last one in a table.
+[[nodiscard]] std::string RevisionOf(const Drawing& drawing, const Sheet& sheet);
 
 // --- Changing a drawing. `sheet` always belongs to `drawing`. ---
 /// A drawing with one empty A3 sheet.

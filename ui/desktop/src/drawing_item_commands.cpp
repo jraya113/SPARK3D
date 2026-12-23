@@ -2,6 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
+#include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
@@ -16,6 +17,7 @@
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QImageReader>
@@ -135,7 +137,13 @@ void DesktopWorkspace::OnFlatView() {
         return;
     }
     const auto model = DrawingModel();
-    const auto& flats = model->Flats();
+    std::vector<drawing::FlatSheet> flats; // Of all files that the drawing shows
+    std::vector<int> sources;
+    for (const int id : DrawnIds()) {
+        const auto& own = model->Flats(id);
+        flats.insert(flats.end(), own.begin(), own.end());
+        sources.insert(sources.end(), own.size(), id);
+    }
     if (flats.empty()) {
         Refuse(tr("The model has no sheet metal part that can be unfolded. Make one in the Sheet Metal tab first."));
         return;
@@ -146,6 +154,11 @@ void DesktopWorkspace::OnFlatView() {
     ParameterDialog panel(tr("Flat Pattern"), this);
     QStringList names;
     int current = 0;
+    for (std::size_t i = 0; drawingFile_ && i < flats.size(); ++i) {
+        const auto& drawn = drawingFile_->models.at(sources[i]);
+        const auto body = std::find_if(drawn.bodies.begin(), drawn.bodies.end(), [&](const auto& each) { return each.first == flats[i].body; });
+        names << QFileInfo(drawn.file).completeBaseName() + QStringLiteral(": ") + body->second;
+    }
     for (const auto& flat : flats) {
         for (const auto& body : session_.ListBodies()) {
             if (body.id == flat.body) {
@@ -167,6 +180,7 @@ void DesktopWorkspace::OnFlatView() {
         View view;
         view.frame = drawing::FrameOf(drawing::StandardView::Top);
         view.flat = flat.body;
+        view.source = sources[static_cast<std::size_t>(std::max(0, part->currentIndex()))];
         view.showLabel = true;
         view.centerMarks = true;
         view.bendNotes = notes->isChecked();

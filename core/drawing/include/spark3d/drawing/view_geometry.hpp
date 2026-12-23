@@ -174,6 +174,12 @@ struct Arrangement {
     bool trails = true;
 };
 
+/// What one of the files of a drawing shows, see Source.
+struct ModelSource {
+    std::shared_ptr<class Model> model; // Null when the file cannot be used
+    std::string error{};                // Why not
+};
+
 /// The ID of the bodies that are weld beads. No body of a document has it.
 inline constexpr const char* kWeldBody = "weld";
 
@@ -184,18 +190,21 @@ public:
     /// Bodies that are meshes are left out.
     explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {},
                    std::vector<Arrangement> arrangements = {}, std::vector<FlatSheet> flats = {});
+    /// For a drawing with several files, by the ID of the source. Each view shows the one that it belongs to.
+    [[nodiscard]] static std::shared_ptr<Model> Of(std::map<int, ModelSource> sources);
     ~Model();
     Model(const Model&) = delete;
     Model& operator=(const Model&) = delete;
 
     [[nodiscard]] bool Empty() const;
-    [[nodiscard]] const std::vector<ModelAnnotation>& Annotations() const;
+    /// `source` does not matter in a drawing with one model only.
+    [[nodiscard]] const std::vector<ModelAnnotation>& Annotations(int source = 0) const;
     /// Never null. `view` must belong to `sheet`, together with the views that it depends on.
     [[nodiscard]] std::shared_ptr<const ViewGeometry> Geometry(const Sheet& sheet, const View& view) const;
     /// The faces of a view as they are lit, between the places on the sheet of the corners `low` and `high`
     /// of its geometry. Null for a flat pattern and for a view that shows nothing.
     [[nodiscard]] std::shared_ptr<const Raster> Shading(const Sheet& sheet, const View& view) const;
-    [[nodiscard]] const std::vector<FlatSheet>& Flats() const;
+    [[nodiscard]] const std::vector<FlatSheet>& Flats(int source = 0) const;
 
     // --- In the background ---
     /// From now on, Geometry waits for a new view only for the time of `patience`. After that it

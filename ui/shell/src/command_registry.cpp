@@ -107,6 +107,7 @@ void CommandRegistry::RegisterDefaults() {
         {"model.split_face", "Split Face", "split-face", "", false, false, InRibbonOnly},
         {"model.find_features", "Find Features", "find-features", "", false, false, InRibbonOnly},
         {"model.scale_body", "Scale Body", "scale", "", false, false, InRibbonOnly},
+        {"model.align", "Align", "align", "", false, false, InRibbonOnly},
         {"model.pattern_path", "Pattern Along Path", "pattern-path", "", false, false, InRibbonOnly},
         {"model.pattern_sketch", "Pattern at Sketch Points", "pattern-sketch", "", false, false, InRibbonOnly},
         {"model.draft", "Draft", "draft", "D", false, false, InRibbonOnly},

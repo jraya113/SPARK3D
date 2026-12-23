@@ -8,6 +8,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/datums.hpp"
 #include "spark3d/document/presentation_file.hpp"
+#include "spark3d/document/sheet_file.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/wiring.hpp"
@@ -43,6 +44,7 @@ class QComboBox;
 class QDockWidget;
 class QFileSystemWatcher;
 class QFrame;
+class QGridLayout;
 class QKeyEvent;
 class QLabel;
 class QLineEdit;
@@ -86,6 +88,7 @@ class PdmPage;
 class AliasBox;
 class CommandCatalog;
 struct AppOptions;
+struct DocumentPicture;
 struct CatalogCommand;
 class RecoveryStore;
 struct RecoveredDocument;
@@ -635,6 +638,8 @@ private:
     /// Notes what each tab is for, and gives the environments a button that closes them.
     void SortTabs();
     [[nodiscard]] bool ShowsTab(int tab) const;
+    /// Whether the sheet of the drawing is shown while this tab is open.
+    [[nodiscard]] bool IsSheetTab(int tab) const;
     /// What the document has in it comes with an open tab.
     [[nodiscard]] bool HasContentsFor(int tab) const;
     /// The one that a document of this kind opens with.
@@ -651,6 +656,41 @@ private:
     /// Reads a presentation together with its model, and asks for the model when it is gone. The result
     /// is empty when the user cancels.
     [[nodiscard]] std::optional<kernel::Result<document::DocumentState>> LoadPresented(const QString& file, Presentation& presentation);
+    /// The same without questions. `moved` is the model when it is no longer where the presentation says.
+    [[nodiscard]] kernel::Result<document::DocumentState> PresentedState(const QString& file, Presentation& presentation, const std::optional<QString>& moved = std::nullopt);
+    // --- Drawings in files of their own ---
+    struct DrawnModel;
+    struct DrawingFile;
+    /// Shows the drawing inside of this document, and starts it when there is none.
+    void OnDrawingOfDocument();
+    void OnSaveDrawingAsFile();
+    /// Asks to save a document that has no file yet. False when it still has none.
+    bool HasFileToDraw();
+    /// Makes the new and empty document a drawing. `model` is the file that Base View offers first.
+    void StartDrawingFile(const drawing::Drawing& start, const QString& model);
+    void BeDrawingFile();
+    [[nodiscard]] document::SheetFile DrawingFileToSave(const QString& file, QStringList* left) const;
+    [[nodiscard]] static kernel::Result<document::DocumentState> LoadDrawingFile(const QString& file);
+    [[nodiscard]] QString StampOfModel() const;
+    /// From the document that the members hold now. `unit` is that of the drawing.
+    void TakeDrawnModel(int id, DrawnModel& into, double unit);
+    /// Reads the model again when it has changed. False when it is still the same.
+    bool UpdateDrawnModel(int id, DrawnModel& drawn);
+    void UpdateDrawnModels();
+    void CombineDrawnModels();
+    [[nodiscard]] drawing::DocumentInfo DrawingFileInfo() const;
+    /// The IDs of drawing::Source. Only 0 for the drawing inside of a document.
+    [[nodiscard]] std::vector<int> DrawnIds() const;
+    /// The one of the selected view, or of the first one on the sheet.
+    [[nodiscard]] int DrawnIdInUse() const;
+    /// The files that Base View offers, the most likely one first.
+    [[nodiscard]] std::vector<QString> FilesToDraw() const;
+    [[nodiscard]] QString AskWhatToDraw();
+    /// Loads a file for the drawing. Nothing when that is not possible, and the user knows why.
+    std::optional<int> DrawnIdOf(const QString& file);
+    void OnReplaceDrawnModel(int id);
+    /// Why some models of the drawing are missing.
+    [[nodiscard]] QStringList LostDrawnModels() const;
     [[nodiscard]] document::PresentationFile PresentationToSave(const QString& file, QStringList* left) const;
     /// The animation of the document, or of the shown view of a presentation.
     [[nodiscard]] document::Animation CurrentAnimation() const;
@@ -997,8 +1037,13 @@ private:
     /// Brings the sheet up to date with the model and the document.
     void RefreshDrawing();
     [[nodiscard]] std::shared_ptr<const drawing::Model> DrawingModel();
+    /// Of the document in the session, for this drawing::Source.
+    [[nodiscard]] std::shared_ptr<drawing::Model> MakeDrawingModel(int source);
     /// How a view on the sheet can show the parts, as names and the IDs of drawing::Arrangement.
-    [[nodiscard]] std::vector<std::pair<QString, int>> DrawingArrangements() const;
+    [[nodiscard]] std::vector<std::pair<QString, int>> DrawingArrangements(int source = 0) const;
+    /// The one that a new base view starts with.
+    [[nodiscard]] int ArrangementToStart(int source) const;
+    [[nodiscard]] std::size_t CountOfBodies(int source) const;
     [[nodiscard]] drawing::DocumentInfo DrawingInfo() const;
     /// The sheet metal parts of the model, unfolded.
     [[nodiscard]] std::vector<drawing::FlatSheet> FlatSheets() const;
@@ -1064,6 +1109,8 @@ private:
     void OnNewSheet();
     void OnDeleteSheet();
     void OnSheetSetup();
+    void OnEditSheet();
+    void EditSheet(bool withDrawing);
     enum class DrawingFormat { Pdf,
                                Dxf,
                                Dwg };
@@ -1079,6 +1126,7 @@ private:
     [[nodiscard]] bool IsDrawingUntouched() const;
     /// Asks for the paper and makes the drawing new. False when the user cancels.
     bool StartDrawing();
+    std::optional<drawing::Drawing> AskForPaper(bool asksForUnit);
     void PlaceDrawingCanvas();
 
     /// True when a finished sketch can be used.
@@ -1158,7 +1206,22 @@ private:
     bool showingPicks_ = false;                          // The selection changes for a pick field.
     bool pickedByMouse_ = false;                         // The next selection comes from a click.
     QString lastCommand_;                                // For "Repeat"
-    QWidget* viewportHost_ = nullptr;
+    QWidget* documentArea_ = nullptr; // Everything between the docks
+    QGridLayout* documentGrid_ = nullptr;
+    QWidget* viewportHost_ = nullptr; // The document that is worked on
+    enum class WindowLayout { Single,
+                              SideBySide,
+                              Stacked };
+    WindowLayout windowLayout_ = WindowLayout::Single;
+    std::vector<QWidget*> windowParts_;  // Titles and pictures while several documents are shown
+    QToolButton* windowTitle_ = nullptr; // Of the document that is worked on
+    void BuildDocumentWindows();
+    void ArrangeWindows(WindowLayout wanted);
+    void ShowDocumentWindows();
+    [[nodiscard]] QWidget* MakeWindowTitle(const QString& name, bool isShown, QToolButton* tab, QToolButton* close);
+    [[nodiscard]] DocumentPicture PictureOfShown() const;
+    [[nodiscard]] static DocumentPicture PictureOfAside(const OpenDocument& document);
+    [[nodiscard]] static std::pair<QToolButton*, QToolButton*> ButtonsOf(const OpenDocument& document);
     QVBoxLayout* viewportLayout_ = nullptr;
     ViewCubeWidget* viewCube_ = nullptr;
     ViewOptions viewOptions_;
@@ -1236,6 +1299,8 @@ private:
     int modelAnnotateTabIndex_ = -1;
     bool drawingShown_ = false;
     bool drawingStarted_ = false; // The user has chosen the paper
+    std::shared_ptr<DrawingFile> drawingFile_; // Null unless the document is a drawing in a file of its own
+    int withDocument_ = 0;                     // How often WithDocument is running
 
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;

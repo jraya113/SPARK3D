@@ -241,7 +241,8 @@ int AddBalloons(Drawing& drawing, Sheet& sheet, const View& view, const ViewGeom
         }
     }
     int added = 0;
-    for (const auto& part : info.parts) {
+    const auto known = InfoOf(info, SourceOf(sheet, view));
+    for (const auto& part : known.parts) {
         if (std::any_of(part.bodies.begin(), part.bodies.end(), [&](const std::string& body) { return numbered.contains(body); })) {
             continue;
         }
@@ -328,7 +329,7 @@ void NumberByBalloons(Drawing& drawing, const Sheet& sheet, const View& view, co
     std::sort(found.begin(), found.end());
     std::vector<std::string> order;
     std::set<std::size_t> done;
-    const auto parts = InOrder(info.parts, drawing.partOrder);
+    const auto parts = InOrder(InfoOf(info, SourceOf(sheet, view)).parts, drawing.partOrder);
     for (const auto& [side, along, body] : found) {
         for (std::size_t i = 0; i < parts.size(); ++i) {
             const auto& bodies = parts[i].bodies;
@@ -342,6 +343,10 @@ void NumberByBalloons(Drawing& drawing, const Sheet& sheet, const View& view, co
             order.push_back(parts[i].bodies.front());
         }
     }
+    // The parts of the other files of the drawing keep their numbers.
+    std::copy_if(drawing.partOrder.begin(), drawing.partOrder.end(), std::back_inserter(order), [&](const std::string& body) {
+        return std::none_of(parts.begin(), parts.end(), [&](const Part& part) { return std::find(part.bodies.begin(), part.bodies.end(), body) != part.bodies.end(); });
+    });
     drawing.partOrder = std::move(order);
 }
 

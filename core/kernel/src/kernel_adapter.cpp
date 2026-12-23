@@ -1010,6 +1010,79 @@ Result<Shape> KernelAdapter::Boolean(
     }
 }
 
+namespace {
+
+/// A radius at a place between 0, where the edge starts, and 1.
+struct RadiusAt {
+    double place = 0.0;
+    double radius = 0.0;
+};
+
+/// The radii that make a rounded edge `chord` wide. More than one where the angle of the faces changes.
+/// Empty for an edge without an angle.
+std::vector<RadiusAt> RadiiForChord(const TopoDS_Shape& solid, const TopoDS_Edge& edge, double chord) {
+    NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> neighbours;
+    TopExp::MapShapesAndAncestors(solid, TopAbs_EDGE, TopAbs_FACE, neighbours);
+    const ShapeList* faces = neighbours.Seek(edge);
+    if (faces == nullptr || faces->Extent() != 2) {
+        return {};
+    }
+    double first = 0.0;
+    double last = 0.0;
+    BRep_Tool::Range(edge, first, last);
+    std::vector<RadiusAt> radii;
+    constexpr int kPieces = 12;
+    for (int i = 0; i <= kPieces; ++i) {
+        const double at = first + (last - first) * i / kPieces;
+        std::array<gp_Vec, 2> normals;
+        std::size_t next = 0;
+        for (const TopoDS_Shape& shape : *faces) {
+            const TopoDS_Face face = TopoDS::Face(shape);
+            double from = 0.0;
+            double to = 0.0;
+            const auto line = BRep_Tool::CurveOnSurface(edge, face, from, to);
+            if (line.IsNull()) {
+                return {};
+            }
+            const gp_Pnt2d place = line->Value(at);
+            gp_Pnt point;
+            gp_Vec u;
+            gp_Vec v;
+            BRepAdaptor_Surface(face).D1(place.X(), place.Y(), point, u, v);
+            gp_Vec normal = u.Crossed(v);
+            if (normal.Magnitude() < 1.0e-12) {
+                return {};
+            }
+            normals[next++] = face.Orientation() == TopAbs_REVERSED ? normal.Reversed() : normal;
+        }
+        const double turn = normals[0].Angle(normals[1]);
+        if (turn < 0.01) {
+            return {};
+        }
+        radii.push_back({static_cast<double>(i) / kPieces, 0.5 * chord / std::sin(0.5 * turn)});
+    }
+    const auto [least, most] = std::minmax_element(radii.begin(), radii.end(),
+                                                   [](const auto& a, const auto& b) { return a.radius < b.radius; });
+    if (most->radius - least->radius < 1.0e-6 * most->radius) {
+        return {radii.front()};
+    }
+    return radii;
+}
+
+void AddRadii(BRepFilletAPI_MakeFillet& fillet, const TopoDS_Edge& edge, const std::vector<RadiusAt>& radii) {
+    if (radii.size() == 1) {
+        fillet.Add(radii.front().radius, edge);
+        return;
+    }
+    NCollection_Array1<gp_Pnt2d> law(1, static_cast<int>(radii.size()));
+    for (std::size_t i = 0; i < radii.size(); ++i) {
+        law.SetValue(static_cast<int>(i) + 1, gp_Pnt2d(radii[i].place, radii[i].radius));
+    }
+    fillet.Add(law, edge);
+}
+
+} // namespace
+
 Result<Shape> KernelAdapter::FilletEdges(
     const Shape& solid,
     const std::vector<int>& edgeIndices,
@@ -1035,7 +1108,7 @@ Result<Shape> KernelAdapter::FilletEdges(
     if (solid.IsNull()) {
         return Result<Shape>::Failure("FilletEdges: input solid is null");
     }
-    if (radius <= kEps || spec.endRadius < 0.0) {
+    if (radius <= kEps || spec.endRadius < 0.0 || spec.middleRadius < 0.0) {
         return Result<Shape>::Failure("FilletEdges: radius must be strictly positive");
     }
     if (edgeIndices.empty()) {
@@ -1052,7 +1125,21 @@ Result<Shape> KernelAdapter::FilletEdges(
                     "FilletEdges: edge index out of range (" + std::to_string(idx) + ")");
             }
             const TopoDS_Edge edge = TopoDS::Edge(edgeMap.FindKey(idx + 1));
-            if (spec.endRadius <= kEps) {
+            if (spec.isChord) {
+                const auto radii = RadiiForChord(UnwrapShape(solid), edge, radius);
+                if (radii.empty()) {
+                    return Result<Shape>::Failure("Select edges where two faces meet at an angle");
+                }
+                AddRadii(fillet, edge, radii);
+            } else if (spec.middleRadius > kEps) {
+                if (spec.middleAt < 0.01 || spec.middleAt > 0.99) {
+                    return Result<Shape>::Failure("The place of the middle radius must lie between the ends of the edge");
+                }
+                const double end = spec.endRadius > kEps ? spec.endRadius : radius;
+                const double first = spec.flipped ? end : radius;
+                const double last = spec.flipped ? radius : end;
+                AddRadii(fillet, edge, {{0.0, first}, {spec.flipped ? 1.0 - spec.middleAt : spec.middleAt, spec.middleRadius}, {1.0, last}});
+            } else if (spec.endRadius <= kEps) {
                 fillet.Add(radius, edge);
             } else if (spec.flipped) {
                 fillet.Add(spec.endRadius, radius, edge);
@@ -1545,6 +1632,127 @@ Result<Shape> KernelAdapter::MakeRib(
     }
 }
 
+namespace {
+
+/// Leans faces of `body`, which must be a working copy. Null when it does not work.
+TopoDS_Shape LeanFaces(const TopoDS_Shape& body, const ShapeList& faces, const gp_Dir& pull, double degrees,
+                       const gp_Pln& neutral, TopologyTracker& tracker) {
+    BRepOffsetAPI_DraftAngle draft(body);
+    for (const TopoDS_Shape& face : faces) {
+        draft.Add(TopoDS::Face(face), pull, degrees * 3.14159265358979323846 / 180.0, neutral, false);
+        if (!draft.AddDone()) {
+            return {};
+        }
+    }
+    draft.Build();
+    if (!draft.IsDone()) {
+        return {};
+    }
+    // A draft replaces shapes one for one, but Modified() leaves out the drafted faces.
+    BRepTools_History step;
+    for (const TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE}) {
+        ShapeIndexedMap before;
+        TopExp::MapShapes(body, type, before);
+        for (int i = 1; i <= before.Extent(); ++i) {
+            const TopoDS_Shape after = draft.ModifiedShape(before.FindKey(i));
+            if (!after.IsNull() && !after.IsSame(before.FindKey(i))) {
+                step.AddModified(before.FindKey(i), after);
+            }
+        }
+    }
+    tracker.Apply(step);
+    return draft.Shape();
+}
+
+/// Divides the body at the plane, leans the faces of each part away from it, and joins the parts again.
+Result<Shape> DraftBothSides(const TopoDS_Shape& body, const DraftSpec& spec, const gp_Dir& pull, const gp_Pln& plane,
+                             TopologyHistory* history) {
+    const char* failed = "The faces cannot lean this much";
+    TopologyTracker tracker(body, history);
+    const TopoDS_Shape working = WorkingCopy(body, &tracker);
+    ShapeIndexedMap faces;
+    TopExp::MapShapes(working, TopAbs_FACE, faces);
+    Bnd_Box box;
+    BRepBndLib::Add(working, box);
+    const double size = 2.0 * (std::sqrt(box.SquareExtent()) + plane.Location().Distance(gp_Pnt(
+        0.5 * (box.CornerMin().XYZ() + box.CornerMax().XYZ()))));
+    ShapeList objects;
+    objects.Append(working);
+    ShapeList tools;
+    tools.Append(BRepBuilderAPI_MakeFace(plane, -size, size, -size, size).Face());
+    BRepAlgoAPI_Splitter splitter;
+    splitter.SetArguments(objects);
+    splitter.SetTools(tools);
+    splitter.Build();
+    if (!splitter.IsDone() || CountSolids(splitter.Shape()) < 2) {
+        return Result<Shape>::Failure("The parting plane must pass through the body");
+    }
+    ShapeList chosen;
+    for (const int index : spec.faceIndices) {
+        if (index < 0 || index >= faces.Extent()) {
+            return Result<Shape>::Failure("ApplyDraft: face index out of range");
+        }
+        const TopoDS_Shape& face = faces.FindKey(index + 1);
+        const ShapeList& pieces = splitter.Modified(face);
+        if (pieces.IsEmpty()) {
+            chosen.Append(face);
+        }
+        for (const TopoDS_Shape& piece : pieces) {
+            chosen.Append(piece);
+        }
+    }
+    ShapeList arguments = objects;
+    arguments.Append(tools.First());
+    tracker.Apply(arguments, splitter);
+
+    ShapeIndexedMap solids;
+    TopExp::MapShapes(splitter.Shape(), TopAbs_SOLID, solids);
+    ShapeList parts;
+    for (int i = 1; i <= solids.Extent(); ++i) {
+        const TopoDS_Shape& solid = solids.FindKey(i);
+        ShapeIndexedMap own;
+        TopExp::MapShapes(solid, TopAbs_FACE, own);
+        ShapeList lean;
+        for (const TopoDS_Shape& face : chosen) {
+            if (own.Contains(face)) {
+                lean.Append(own.FindKey(own.FindIndex(face)));
+            }
+        }
+        if (lean.IsEmpty()) {
+            parts.Append(solid);
+            continue;
+        }
+        GProp_GProps mass;
+        BRepGProp::VolumeProperties(solid, mass);
+        const bool inFront = gp_Vec(plane.Location(), mass.CentreOfMass()).Dot(gp_Vec(pull)) > 0.0;
+        const TopoDS_Shape leaned = LeanFaces(solid, lean, inFront ? pull : pull.Reversed(),
+                                              inFront ? spec.angleDegrees : spec.angleBehindDegrees, plane, tracker);
+        if (leaned.IsNull() || !BRepCheck_Analyzer(leaned).IsValid()) {
+            return Result<Shape>::Failure(failed);
+        }
+        parts.Append(leaned);
+    }
+    ShapeList one;
+    one.Append(parts.First());
+    ShapeList others = parts;
+    others.RemoveFirst();
+    BRepAlgoAPI_Fuse fuse;
+    fuse.SetArguments(one);
+    fuse.SetTools(others);
+    fuse.Build();
+    if (!fuse.IsDone()) {
+        return Result<Shape>::Failure(failed);
+    }
+    fuse.SimplifyResult(); // Faces that do not lean need no line at the plane.
+    tracker.Apply(parts, fuse);
+    if (CountSolids(fuse.Shape()) != CountSolids(body)) {
+        return Result<Shape>::Failure(failed);
+    }
+    return tracker.Finish(CheckResult("ApplyDraft", fuse.Shape()));
+}
+
+} // namespace
+
 Result<Shape> KernelAdapter::ApplyDraft(
     const Shape& solid,
     const DraftSpec& spec,
@@ -1558,40 +1766,27 @@ Result<Shape> KernelAdapter::ApplyDraft(
         return Result<Shape>::Failure("ApplyDraft: invalid pull direction or neutral plane");
     }
     try {
+        const gp_Dir pullDir(pull.x, pull.y, pull.z);
+        const gp_Pln neutralPln(ToPnt(spec.neutralPlane.origin), gp_Dir(neutralN.x, neutralN.y, neutralN.z));
+        if (std::abs(spec.angleBehindDegrees) > kEps) {
+            return DraftBothSides(UnwrapShape(solid), spec, pullDir, neutralPln, history);
+        }
         TopologyTracker tracker(UnwrapShape(solid), history);
         const TopoDS_Shape working = WorkingCopy(UnwrapShape(solid), &tracker);
         ShapeIndexedMap faceMap;
         TopExp::MapShapes(working, TopAbs_FACE, faceMap);
-        constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
-        const double angleRad = spec.angleDegrees * kDegToRad;
-        const gp_Dir pullDir(pull.x, pull.y, pull.z);
-        const gp_Pln neutralPln(ToPnt(spec.neutralPlane.origin), gp_Dir(neutralN.x, neutralN.y, neutralN.z));
-
-        BRepOffsetAPI_DraftAngle draft(working);
+        ShapeList faces;
         for (int idx : spec.faceIndices) {
             if (idx < 0 || idx >= faceMap.Extent()) {
                 return Result<Shape>::Failure("ApplyDraft: face index out of range");
             }
-            draft.Add(TopoDS::Face(faceMap.FindKey(idx + 1)), pullDir, angleRad, neutralPln, false);
+            faces.Append(faceMap.FindKey(idx + 1));
         }
-        draft.Build();
-        if (!draft.IsDone()) {
-            return Result<Shape>::Failure("ApplyDraft: BRepOffsetAPI_DraftAngle failed");
+        const TopoDS_Shape leaned = LeanFaces(working, faces, pullDir, spec.angleDegrees, neutralPln, tracker);
+        if (leaned.IsNull()) {
+            return Result<Shape>::Failure("The faces cannot lean this much");
         }
-        // A draft replaces shapes one for one, but Modified() leaves out the drafted faces.
-        BRepTools_History step;
-        for (const TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE}) {
-            ShapeIndexedMap before;
-            TopExp::MapShapes(working, type, before);
-            for (int i = 1; i <= before.Extent(); ++i) {
-                const TopoDS_Shape after = draft.ModifiedShape(before.FindKey(i));
-                if (!after.IsNull() && !after.IsSame(before.FindKey(i))) {
-                    step.AddModified(before.FindKey(i), after);
-                }
-            }
-        }
-        tracker.Apply(step);
-        return tracker.Finish(CheckResult("ApplyDraft", draft.Shape()));
+        return tracker.Finish(CheckResult("ApplyDraft", leaned));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("ApplyDraft", ex));
     }

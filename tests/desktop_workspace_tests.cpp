@@ -48,7 +48,7 @@ TEST_F(DesktopWorkspaceTest, FirstFaceOfABodyCanBeUsed) {
     Select(first.id);
     ClickAndAccept(QStringLiteral("draftButton"), {{"angle", 5}});
     ExpectAdded(FeatureType::Draft, 2);
-    EXPECT_EQ(session.ListFeatures().back().targetFaceId, first.id);
+    EXPECT_EQ(session.ListFeatures().back().targetFaceIds, std::vector<std::string>{first.id});
     EXPECT_GT(std::abs(Volume(box) - 32000.0), 1.0);
 
     Select(session.ListFaces(box).front().id);

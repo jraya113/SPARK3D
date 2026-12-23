@@ -60,3 +60,13 @@ A view has these values:
 - `animation` is a list of actions like the one in `document.json`.
 
 The names of the bodies are those of the model. A program must keep the ones that the model does not have, because they can come back.
+
+## Drawings
+
+A `.spark3ddraw` file is a drawing of one or more parts, assemblies and presentations that stay in their own files. It is a ZIP file of the same kind, with one entry, `drawing.json`: UTF-8 JSON, where `format` is `"SPARK3D drawing"` and `version` is 1. The rules for the version are those of `document.json`.
+
+- `models` is a list with the `id` and the `file` of each model. `id` is a number from 0 that no other model has, and `file` is a path relative to the drawing.
+- `records` are texts by name, with the same meaning as in `document.json`. A drawing has `lengthUnit`, the unit of its dimensions.
+- `properties` are settings by name. `drawing` has the sheets, as in `document.json`.
+
+In `drawing`, a view that starts from a model has its `id` in `source`. Without it, the view shows model 0. A view that is made from another view shows the model of that view. Names of bodies have `@`, the `id` and `:` in front, such as `@2:body_1`, except for model 0, whose names stay as they are.

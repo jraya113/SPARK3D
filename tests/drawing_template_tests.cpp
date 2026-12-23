@@ -56,6 +56,70 @@ std::shared_ptr<const OwnTitleBlock> Block(const std::string& entities) {
     return std::make_shared<const OwnTitleBlock>(std::move(read.value.block));
 }
 
+TEST(DrawingSheets, TheTitleBlockStandsInAnyCorner) {
+    for (const auto corner : {BlockCorner::LowerRight, BlockCorner::LowerLeft, BlockCorner::UpperRight, BlockCorner::UpperLeft}) {
+        for (const double width : {420.0, 210.0}) { // On the narrow sheet, the general notes do not fit beside the block.
+            Drawing drawing = NewDrawing();
+            Sheet& sheet = drawing.sheets[0];
+            ResizeSheet(sheet, width, 297.0);
+            const int parts = AddTable(drawing, sheet, {0, TableKind::Parts, TablePlace(sheet, TableKind::Parts), 0, {}, {}});
+            const int revisions = AddTable(drawing, sheet, {0, TableKind::Revisions, TablePlace(sheet, TableKind::Revisions), 0, {}, {{"A", "First", "2026-01-01"}}});
+            SetCorner(sheet, corner);
+            const auto [low, high] = TitleBlockArea(sheet);
+            const auto [from, to] = FreeArea(sheet);
+            EXPECT_TRUE(to.v <= low.v + 1.0e-9 || from.v >= high.v - 1.0e-9);
+            EXPECT_GT(to.v - from.v, 200.0);
+            const auto graphics = Compose(drawing, 0, Model({}), {});
+            for (const auto& label : graphics.labels) {
+                EXPECT_TRUE(label.at.u > 5.0 && label.at.u < width - 5.0 && label.at.v > 5.0 && label.at.v < 292.0) << label.text;
+            }
+            ASSERT_EQ(graphics.areas.size(), 2U);
+            for (const auto& area : graphics.areas) {
+                EXPECT_TRUE(area.owner == parts || area.owner == revisions);
+                EXPECT_GE(area.low.u, kFrameMargin - 1.0e-9);
+                EXPECT_LE(area.high.u, width - kFrameMargin + 1.0e-9);
+                EXPECT_GE(area.low.v, from.v - 1.0e-9) << "beside the title block, not on it";
+                EXPECT_LE(area.high.v, to.v + 1.0e-9);
+            }
+            // A larger paper takes the tables along.
+            ResizeSheet(sheet, width + 100.0, 420.0);
+            EXPECT_NEAR(FindTable(sheet, parts)->at.u, TablePlace(sheet, TableKind::Parts).u, 1.0e-9);
+            EXPECT_NEAR(FindTable(sheet, parts)->at.v, TablePlace(sheet, TableKind::Parts).v, 1.0e-9);
+            EXPECT_NEAR(FindTable(sheet, revisions)->at.v, TablePlace(sheet, TableKind::Revisions).v, 1.0e-9);
+        }
+    }
+}
+
+TEST(DrawingSheets, SheetsHaveTheirOwnRevisionAndMayStayOutOfTheCount) {
+    Drawing drawing = NewDrawing();
+    drawing.titleBlock.revision = "B";
+    AddSheet(drawing);
+    AddSheet(drawing);
+    drawing.sheets[1].isCounted = false;
+    drawing.sheets[1].isPrinted = false;
+    drawing.sheets[2].revision = "C";
+    drawing.sheets[2].corner = BlockCorner::UpperLeft;
+    const auto shows = [&](std::size_t index, const std::string& text) {
+        const auto graphics = Compose(drawing, index, Model({}), {});
+        return std::any_of(graphics.labels.begin(), graphics.labels.end(), [&](const auto& label) { return label.text == text; });
+    };
+    EXPECT_TRUE(shows(0, "1 / 2"));
+    EXPECT_TRUE(shows(1, "- / 2"));
+    EXPECT_TRUE(shows(2, "2 / 2"));
+    EXPECT_EQ(RevisionOf(drawing, drawing.sheets[0]), "B");
+    EXPECT_EQ(RevisionOf(drawing, drawing.sheets[2]), "C");
+
+    const auto read = Parse(Serialize(drawing));
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_FALSE(read.value.sheets[1].isCounted);
+    EXPECT_FALSE(read.value.sheets[1].isPrinted);
+    EXPECT_TRUE(read.value.sheets[0].isPrinted);
+    EXPECT_EQ(read.value.sheets[2].revision, "C");
+    EXPECT_EQ(read.value.sheets[2].corner, BlockCorner::UpperLeft);
+    EXPECT_EQ(MakeTemplate(drawing, drawing.sheets[2]).sheets[0].corner, BlockCorner::UpperLeft);
+    EXPECT_EQ(AddSheet(drawing).corner, BlockCorner::UpperLeft);
+}
+
 } // namespace
 
 /// The texts of an empty sheet that stand between its two border lines.

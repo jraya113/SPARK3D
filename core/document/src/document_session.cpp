@@ -357,7 +357,7 @@ BodyRecord CopyOf(const BodyRecord& original, std::string id, std::string name, 
 
 namespace {
 
-constexpr const char* kModelIsElsewhere = "A presentation cannot change its model. Open the model to change it";
+constexpr const char* kModelIsElsewhere = "The model is in a file of its own. Open that file to change it";
 
 } // namespace
 
@@ -971,7 +971,8 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure("Fillet", edges.error);
             }
             const kernel::FilletSpec spec{edges.value, ParamOr(f, param::kRadius, 1.0), ParamOr(f, param::kRadius2, 0.0),
-                                       ParamOr(f, param::kFlipped, 0.0) != 0.0};
+                                       ParamOr(f, param::kFlipped, 0.0) != 0.0, ParamOr(f, param::kMiddleRadius, 0.0),
+                                       0.01 * ParamOr(f, param::kMiddleAt, 50.0), ParamOr(f, param::kChord, 0.0) != 0.0};
             auto res = kernel::KernelAdapter::FilletEdges(target->shape, spec, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Fillet", res.error);

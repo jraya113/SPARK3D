@@ -15,6 +15,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSignalBlocker>
+#include <QThread>
 
 #ifdef SPARK3D_HAS_PRINTER
 #include <QPainter>
@@ -90,14 +91,23 @@ std::vector<drawing::SheetGraphics> DesktopWorkspace::ComposeSheets() {
     drawing::DocumentInfo info;
     for (std::size_t i = 0; i < drawing.sheets.size(); ++i) {
         const auto& sheet = drawing.sheets[i];
+        if (!sheet.isPrinted) {
+            continue;
+        }
         if (sheet.views.empty() && sheet.tables.empty() && sheet.notes.empty() && sheet.sketches.empty() && sheet.pictures.empty()) {
             continue;
         }
         if (!model) {
             model = DrawingModel();
             info = DrawingInfo();
+            model->Continue();
         }
-        sheets.push_back(drawing::Compose(drawing, i, *model, info));
+        auto graphics = drawing::Compose(drawing, i, *model, info);
+        while (graphics.pending) { // Large models need a while, and the paper cannot be painted again later.
+            QThread::msleep(20);
+            graphics = drawing::Compose(drawing, i, *model, info);
+        }
+        sheets.push_back(std::move(graphics));
     }
     return sheets;
 }
@@ -125,7 +135,7 @@ void DesktopWorkspace::OnPrintDrawings() {
     }
     auto* files = panel.AddButton(QStringLiteral("addFiles"), tr("Add Files..."));
     connect(files, &QPushButton::clicked, &panel, [&]() {
-        for (const auto& file : QFileDialog::getOpenFileNames(this, tr("Drawings to Print"), QString(), tr("SPARK3D Documents (*.spark3d)"))) {
+        for (const auto& file : QFileDialog::getOpenFileNames(this, tr("Drawings to Print"), QString(), tr("SPARK3D Documents and Drawings (*.spark3d *.spark3ddraw)"))) {
             bool isThere = false;
             for (int row = 0; row < list->count(); ++row) {
                 isThere = isThere || list->item(row)->data(Qt::UserRole).toString() == file;
@@ -174,7 +184,7 @@ void DesktopWorkspace::OnPrintDrawings() {
         if (!error.isEmpty()) {
             problems << tr("%1 was left out: %2").arg(job.name, error);
         } else if (job.sheets.empty()) {
-            problems << tr("%1 was left out, because it has no drawing.").arg(job.name);
+            problems << tr("%1 was left out, because it has no drawing to print.").arg(job.name);
         } else {
             if (isIncomplete) {
                 problems << tr("%1 is incomplete: a view is missing, or a dimension has lost its edge.").arg(job.name);

@@ -50,7 +50,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Hole, "A drilled hole in a flat face, at the point at or at an offset from the center of the face. With a sketch instead, one hole at each of its loose points", "body face at sketch"},
     TypeText{FeatureType::Thread, "A thread on a round face", "body face"},
     TypeText{FeatureType::Rib, "A rib on a flat face", "body face"},
-    TypeText{FeatureType::Draft, "Leans faces for a mold", "body face faces"},
+    TypeText{FeatureType::Draft, "Leans faces for a mold, from the base of the body, from a plane, or away from a parting plane on both sides", "body face faces reference toolBody toolFace"},
     TypeText{FeatureType::Sweep, "A round bar along a simple path. Prefer SweepSketch", "origin references"},
     TypeText{FeatureType::PatternRectangular, "Copies a body or some features in rows. An edge can give the direction", "body references edges"},
     TypeText{FeatureType::PatternCircular, "Copies a body or some features around an axis, a round face or a work axis", "body references reference toolBody toolFace"},
@@ -72,10 +72,10 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::ThickenFace, "Makes a solid from a face, or from faces that hang together", "body face faces"},
     TypeText{FeatureType::ImportedBody, "A body from another program. It cannot be added here", ""},
     TypeText{FeatureType::Sketch, "A flat sketch on a standard plane, a work plane or a flat face. Draw it with shapes", "body face reference shapes geometry"},
-    TypeText{FeatureType::ExtrudeSketch, "Extrudes a sketch. With a body, it joins, cuts or intersects that body. With surface, the lines alone make a body without thickness", "sketch body operation toolBody toolFace"},
+    TypeText{FeatureType::ExtrudeSketch, "Extrudes a sketch. With a body, it joins, cuts or intersects that body. With surface, the lines alone make a body without thickness. A thickness above 0 makes a thin wall along the lines. With start Face, it begins at the flat face in faces", "sketch body operation toolBody toolFace faces"},
     TypeText{FeatureType::RevolveSketch, "Turns a sketch around one of its axes or lines", "sketch body operation"},
-    TypeText{FeatureType::SweepSketch, "Moves a sketch along a path: the sketch in references, or edges of toolBody", "sketch references toolBody edges body operation"},
-    TypeText{FeatureType::LoftSketch, "A smooth body through the sketches in references, in order. The field sketch can hold a center line", "references sketch body operation"},
+    TypeText{FeatureType::SweepSketch, "Moves a sketch along a path: the sketch in references, or edges of toolBody. With rails 1, the last sketch in references is a guide rail", "sketch references toolBody edges body operation"},
+    TypeText{FeatureType::LoftSketch, "A smooth body through the sketches in references, in order. The field sketch can hold a center line. With rails, that many sketches at the end of references are guide rails", "references sketch body operation"},
     TypeText{FeatureType::RibSketch, "A rib from an open line in a sketch up to the body", "sketch body"},
     TypeText{FeatureType::CombineBodies, "Joins, cuts or intersects a body with others", "body toolBodies operation"},
     TypeText{FeatureType::SplitBody, "Cuts a body with a plane, a work plane, a flat face or a sketch line", "body reference toolBody toolFace"},
@@ -128,8 +128,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::DerivedParameters, "Parameters that another file has. They follow that file. It cannot be added here", ""},
     TypeText{FeatureType::JointOrigin, "A place for joints on a face or edge of a body, or halfway to a second face when toolFace is set. dx, dy and dz move it along its axes. A constraint takes it as BODY/FEATURE/origin in place of a face", "body face toolFace"},
     TypeText{FeatureType::SplitFace, "Divides faces of a body at a plane, a work plane, a flat face or the lines of a sketch", "body faces reference toolBody toolFace"},
+    TypeText{FeatureType::AlignBody, "Moves a body so that the center of its face meets the center of toolFace on another body. Flat faces look at each other, or the same way with flipped", "body face toolBody toolFace"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SplitFace) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::AlignBody) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -166,6 +167,12 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     }
     if (parameter == param::kExtent) {
         return {"Distance", "ThroughAll", "ToNext", "ToFace"};
+    }
+    if (parameter == param::kWallSide) {
+        return {"Outside", "Inside", "Middle"};
+    }
+    if (parameter == param::kStart) {
+        return {"Sketch", "Offset", "Face"};
     }
     if (parameter == param::kKeep) {
         return {"Both", "Front", "Back"};
@@ -217,6 +224,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::RocketFins: return {"Trapezoid", "Elliptical", "Free"};
         case FeatureType::RocketLoad: return {"Parachute", "Electronics", "Ballast", "Other"};
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
+        case FeatureType::Draft: return {"FromBase", "FromPlane", "BothSides"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
         case FeatureType::WorkAxis: return {"Standard", "Edge", "TwoPoints", "TwoPlanes"};
@@ -251,11 +259,12 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 31> kSwitches{param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 33> kSwitches{param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kAsBuilt, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
-                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage, param::kStaysOn};
+                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage, param::kStaysOn,
+                                                        param::kChord, param::kScaleToRail};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 

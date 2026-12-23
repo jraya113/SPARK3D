@@ -67,6 +67,11 @@ constexpr std::array kDimensionStandards{NamedValue<DimensionStandard>{Dimension
 constexpr std::array kReaches{NamedValue<ToleranceReach>{ToleranceReach::Feature, "feature"},
                               NamedValue<ToleranceReach>{ToleranceReach::AllAround, "allAround"},
                               NamedValue<ToleranceReach>{ToleranceReach::AllOver, "allOver"}};
+constexpr std::array kBlockCorners{NamedValue<BlockCorner>{BlockCorner::LowerRight, "lowerRight"},
+                                   NamedValue<BlockCorner>{BlockCorner::LowerLeft, "lowerLeft"},
+                                   NamedValue<BlockCorner>{BlockCorner::UpperRight, "upperRight"},
+                                   NamedValue<BlockCorner>{BlockCorner::UpperLeft, "upperLeft"}};
+
 constexpr std::array kProjections{NamedValue<Projection>{Projection::ThirdAngle, "third"},
                                   NamedValue<Projection>{Projection::FirstAngle, "first"}};
 
@@ -249,7 +254,8 @@ json ToJson(const View& v) {
             {"shaded", v.shaded},
             {"flat", v.flat},
             {"bendNotes", v.bendNotes},
-            {"arrangement", v.arrangement}};
+            {"arrangement", v.arrangement},
+            {"source", v.source}};
 }
 
 View ViewFrom(const json& j) {
@@ -277,6 +283,7 @@ View ViewFrom(const json& j) {
     v.flat = j.value("flat", std::string());
     v.bendNotes = !j.contains("bendNotes") || Switch(j, "bendNotes");
     v.arrangement = j.value("arrangement", 0);
+    v.source = std::max(0, j.value("source", 0));
     for (const auto& part : ListIn(j, "breaks")) {
         v.breaks.push_back({part.at("upright").get<bool>(), Number(part.at("from")), Number(part.at("to")), part.at("ofParent").get<bool>()});
     }
@@ -649,7 +656,10 @@ void Check(const Drawing& drawing) {
         }
         for (const auto& table : sheet.tables) {
             take(table.id);
-            if (table.kind == TableKind::Holes || table.kind == TableKind::Bends ? !views.contains(table.view) : table.view != 0) {
+            // Lists of parts and welds name a view when the drawing shows several files.
+            const bool ofView = table.kind == TableKind::Holes || table.kind == TableKind::Bends;
+            const bool ofFile = table.kind == TableKind::Parts || table.kind == TableKind::Welds;
+            if (ofView || (ofFile && table.view != 0) ? !views.contains(table.view) : table.view != 0) {
                 throw std::runtime_error("a table has no view");
             }
         }
@@ -702,6 +712,12 @@ std::string Serialize(const Drawing& drawing) {
                        {"tolerances", block.tolerances},
                        {"more", block.more}};
     j["partOrder"] = drawing.partOrder;
+    if (!drawing.sources.empty()) {
+        j["sources"] = json::array();
+        for (const auto& source : drawing.sources) {
+            j["sources"].push_back({{"id", source.id}, {"file", source.file}});
+        }
+    }
     j["sheets"] = json::array();
     for (const auto& sheet : drawing.sheets) {
         json s{{"id", sheet.id}, {"name", sheet.name}, {"width", sheet.width}, {"height", sheet.height}};
@@ -737,6 +753,18 @@ std::string Serialize(const Drawing& drawing) {
         if (sheet.block) {
             s["block"] = ToJson(*sheet.block);
         }
+        if (sheet.corner != BlockCorner::LowerRight) {
+            s["corner"] = NameOf(kBlockCorners, sheet.corner);
+        }
+        if (!sheet.revision.empty()) {
+            s["revision"] = sheet.revision;
+        }
+        if (!sheet.isCounted) {
+            s["counted"] = false;
+        }
+        if (!sheet.isPrinted) {
+            s["printed"] = false;
+        }
         j["sheets"].push_back(std::move(s));
     }
     // A text that is no valid UTF-8 must not stop the document from being saved.
@@ -766,6 +794,13 @@ kernel::Result<Drawing> Parse(std::string_view text) {
             drawing.titleBlock.more = more->get<std::map<std::string, std::string>>();
         }
         drawing.partOrder = ListIn(j, "partOrder").get<std::vector<std::string>>();
+        for (const auto& source : ListIn(j, "sources")) {
+            const int id = source.at("id").get<int>();
+            if (id < 0 || FindSource(drawing, id)) {
+                return Out::Failure("The drawing is damaged");
+            }
+            drawing.sources.push_back({id, source.at("file").get<std::string>()});
+        }
         for (const auto& s : j.at("sheets")) {
             Sheet sheet;
             sheet.id = s.at("id").get<int>();
@@ -799,6 +834,12 @@ kernel::Result<Drawing> Parse(std::string_view text) {
             if (const auto own = s.find("block"); own != s.end()) {
                 sheet.block = std::make_shared<const OwnTitleBlock>(BlockFrom(*own));
             }
+            if (const auto corner = s.find("corner"); corner != s.end()) {
+                sheet.corner = ValueOf(kBlockCorners, *corner);
+            }
+            sheet.revision = s.value("revision", std::string());
+            sheet.isCounted = s.value("counted", true);
+            sheet.isPrinted = s.value("printed", true);
             drawing.sheets.push_back(std::move(sheet));
         }
         Check(drawing);

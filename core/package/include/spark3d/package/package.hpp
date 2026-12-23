@@ -15,6 +15,8 @@ namespace spark3d::package {
 inline constexpr std::string_view kDocumentEntry = "document.json";
 /// The text of a presentation, in place of kDocumentEntry.
 inline constexpr std::string_view kPresentationEntry = "presentation.json";
+/// The text of a drawing in a file of its own, in place of kDocumentEntry.
+inline constexpr std::string_view kDrawingEntry = "drawing.json";
 /// What the finished bodies are. Their shapes are beside it.
 inline constexpr std::string_view kShapesEntry = "shapes/shapes.json";
 

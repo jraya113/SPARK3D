@@ -146,7 +146,7 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
     const bool otherScale = std::abs(view.scale - MainScale(sheet)) > 1.0e-9;
     std::string label;
     if (view.showLabel) {
-        label = !view.flat.empty() ? "FLAT PATTERN" : view.kind == ViewKind::Section ? view.name + "-" + view.name
+        label = !view.flat.empty() && view.name.empty() ? "FLAT PATTERN" : view.kind == ViewKind::Section ? view.name + "-" + view.name
                                                                                      : view.name;
     }
     if (otherScale) {
@@ -814,12 +814,59 @@ double MainScale(const Sheet& sheet) {
     return sheet.views.front().scale;
 }
 
+DocumentInfo InfoOf(DocumentInfo info, std::optional<int> source) {
+    const auto it = source ? info.sources.find(*source) : info.sources.begin();
+    if (it != info.sources.end()) {
+        info.parts = std::move(it->second.parts);
+        info.density = it->second.density;
+    }
+    info.sources.clear();
+    return info;
+}
+
+void SetSource(int source, std::vector<ModelBody>& bodies, std::vector<Arrangement>& arrangements, std::vector<FlatSheet>& flats) {
+    const std::string prefix = SourcePrefix(source);
+    for (auto& body : bodies) {
+        body.id = prefix + body.id;
+    }
+    for (auto& arrangement : arrangements) {
+        std::map<std::string, Vec3> moved;
+        for (const auto& [body, by] : arrangement.moved) {
+            moved[prefix + body] = by;
+        }
+        arrangement.moved = std::move(moved);
+        std::set<std::string> hidden;
+        for (const auto& body : arrangement.hidden) {
+            hidden.insert(prefix + body);
+        }
+        arrangement.hidden = std::move(hidden);
+    }
+    for (auto& flat : flats) {
+        flat.body = prefix + flat.body;
+    }
+}
+
+void SetSource(int source, DocumentInfo& info) {
+    const std::string prefix = SourcePrefix(source);
+    for (auto& part : info.parts) {
+        for (auto& body : part.bodies) {
+            body = prefix + body;
+        }
+    }
+    for (auto& harness : info.harnesses) {
+        harness.id = prefix + harness.id;
+    }
+}
+
 SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& model, const DocumentInfo& known) {
     SheetGraphics out;
     const Sheet& sheet = drawing.sheets.at(index);
     DocumentInfo info = known;
     info.standard = drawing.standard;
     info.parts = InOrder(std::move(info.parts), drawing.partOrder);
+    for (auto& [id, source] : info.sources) {
+        source.parts = InOrder(std::move(source.parts), drawing.partOrder);
+    }
     out.width = sheet.width;
     out.height = sheet.height;
     DrawTitleBlock(drawing, index, info, out);
@@ -855,7 +902,7 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
     }
     for (const auto& view : sheet.views) {
         if (view.annotations && ArrangementOf(sheet, view) == 0) { // They stand where the parts belong.
-            DrawAnnotations(model, view, info.standard, out);
+            DrawAnnotations(model.Annotations(SourceOf(sheet, view)), view, info.standard, out);
         }
     }
     for (const auto& dimension : sheet.dimensions) {
@@ -881,13 +928,15 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
     }
     for (const auto& symbol : sheet.symbols) {
         if (const View* view = FindView(sheet, symbol.view)) {
-            DrawSymbol(*view, symbol, info, out);
+            DrawSymbol(*view, symbol, InfoOf(info, SourceOf(sheet, *view)), out);
         }
     }
     for (const auto& table : sheet.tables) {
         const View* view = FindView(sheet, table.view);
         const auto geometry = view ? model.Geometry(sheet, *view) : nullptr;
-        DrawTable(sheet, table, geometry.get(), info, model.Annotations(), out);
+        const auto source = view ? std::optional(SourceOf(sheet, *view)) : std::nullopt;
+        const int first = info.sources.empty() ? 0 : info.sources.begin()->first;
+        DrawTable(sheet, table, geometry.get(), InfoOf(info, source), model.Annotations(source.value_or(first)), out);
     }
     return out;
 }
@@ -903,9 +952,9 @@ struct Room {
     double height;
 };
 
-/// The part of the sheet above the title block.
 Room FreeRoom(const Sheet& sheet) {
-    return {sheet.width - 2.0 * kFrameMargin, sheet.height - kFrameMargin - TitleBlockArea(sheet)[1].v};
+    const auto [low, high] = FreeArea(sheet);
+    return {high.u - low.u, high.v - low.v};
 }
 
 Vec2 SizeOf(const ViewGeometry& geometry) {
@@ -943,8 +992,8 @@ double SuggestScale(const Sheet& sheet, const Model& model, const View& base, bo
 }
 
 Vec2 FreeCenter(const Sheet& sheet) {
-    const Room room = FreeRoom(sheet);
-    return {0.5 * sheet.width, TitleBlockArea(sheet)[1].v + 0.5 * room.height};
+    const auto [low, high] = FreeArea(sheet);
+    return Middle(low, high);
 }
 
 Vec2 FreeCenter(const Sheet& sheet, const Model& model, const View& view) {
@@ -1033,7 +1082,7 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     const double gapU = (room.width - wide) / 3.0;
     const double gapV = (room.height - high) / 3.0;
     const bool third = drawing.projection == Projection::ThirdAngle;
-    const double bottom = TitleBlockArea(sheet)[1].v + gapV;
+    const double bottom = FreeArea(sheet)[0].v + gapV;
     const double faceLow = third ? bottom : bottom + depth * front.scale + gapV;
     front.at = {kFrameMargin + gapU - face.low.u * front.scale, faceLow - face.low.v * front.scale};
     const int parent = AddView(drawing, sheet, front);

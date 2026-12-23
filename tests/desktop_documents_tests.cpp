@@ -1,6 +1,7 @@
 // Several open documents, each with its own tab
 #include "desktop_test_fixture.hpp"
 
+#include "document_window.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QToolBar>
@@ -203,4 +204,71 @@ TEST_F(DesktopDocumentsTest, EveryChangedDocumentIsCopiedForRecovery) {
     Answer(QMessageBox::Discard);
     Run("file.close");
     EXPECT_TRUE(QTest::qWaitFor([&]() { return copies() == 1; }, 5000)) << copies();
+}
+
+TEST_F(DesktopDocumentsTest, DocumentsAreShownSideBySide) {
+    using spark3d::ui::desktop::DocumentWindow;
+    workspace.resize(1400, 900);
+    workspace.show();
+    const auto windows = [this]() {
+        QApplication::processEvents();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        return workspace.findChildren<DocumentWindow*>();
+    };
+    const auto* view = workspace.findChild<QWidget*>(QStringLiteral("viewArea"));
+    AddBox(10, 20, 30);
+    Click(QStringLiteral("sideBySideButton"));
+    EXPECT_TRUE(windows().isEmpty()) << "there is only one document";
+    Run("file.new"); // The next one goes beside it.
+    ASSERT_EQ(windows().size(), 1);
+    auto* first = windows().front();
+    EXPECT_EQ(first->text(), QStringLiteral("Part1 *"));
+    EXPECT_LT(first->x(), view->x());
+    EXPECT_NEAR(first->width(), view->width(), 3);
+
+    AddBox(5, 5, 5);
+    const auto* bar = workspace.findChild<QWidget*>(QStringLiteral("shownWindowTitle"));
+    ASSERT_NE(bar, nullptr);
+    EXPECT_EQ(bar->findChild<QToolButton*>(QStringLiteral("windowName"))->text(), QStringLiteral("Part2 *"));
+
+    first->click();
+    EXPECT_EQ(Tabs(), (QStringList{"Part1 * <", "Part2 *"}));
+    ASSERT_EQ(windows().size(), 1);
+    EXPECT_GT(windows().front()->x(), view->x()) << "every document keeps its place";
+
+    Click(QStringLiteral("stackWindowsButton"));
+    ASSERT_EQ(windows().size(), 1);
+    EXPECT_GT(windows().front()->y(), view->y());
+    EXPECT_FALSE(workspace.findChild<QToolButton*>(QStringLiteral("sideBySideButton"))->isChecked());
+
+    // A panel stays over the document that it belongs to.
+    ClickAndUse(QStringLiteral("unitsButton"), [&](QDialog& panel) {
+        QApplication::processEvents();
+        const QRect area(view->mapTo(&workspace, QPoint()), view->size());
+        EXPECT_TRUE(area.contains(panel.geometry().topLeft()));
+        panel.reject();
+    });
+
+    Click(QStringLiteral("homeTab"));
+    EXPECT_TRUE(windows().isEmpty());
+    EXPECT_GT(view->height(), 500);
+    ClickTab(QStringLiteral("Part2 *"));
+    EXPECT_EQ(windows().size(), 1);
+    for (int i = 0; i < 3; ++i) {
+        Run("file.new");
+    }
+    EXPECT_EQ(windows().size(), 4);
+
+    Click(QStringLiteral("stackWindowsButton"));
+    EXPECT_TRUE(windows().isEmpty());
+    EXPECT_GT(view->height(), 500);
+    Click(QStringLiteral("sideBySideButton"));
+    QToolButton* cross = nullptr;
+    for (auto* each : workspace.findChildren<QToolButton*>(QStringLiteral("closeWindow"))) {
+        cross = each; // Of the last one, which has not changed
+    }
+    ASSERT_NE(cross, nullptr);
+    cross->click();
+    EXPECT_EQ(windows().size(), 3);
+    EXPECT_EQ(Tabs().size(), 4);
 }

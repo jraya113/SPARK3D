@@ -485,6 +485,27 @@ Cuts a quarter out of the picture of the model. It has the same steps as the qua
 
 Shows the whole model again.
 
+### Several documents at once
+
+#### Side by Side {#sideBySideButton icon=windows-side-by-side}
+
+Shows all open documents beside each other, for example a part and its drawing. Click it again to show only one.
+
+- You work on the document with the blue line above its name. Click another one to go on there.
+- The others are pictures of how they looked when you left them. A drawing takes over the changes of its parts when you click it.
+- With more than three documents, they stand in rows and columns.
+- The cross beside a name closes that document.
+
+![A part at the left and the drawing that shows it at the right. The blue line above the drawing says that it is the one to work on.](images/side-by-side.png)
+
+The [Home page](#home) and the **PDM** tab use the whole window.
+
+#### Stacked {#stackWindowsButton icon=windows-stacked}
+
+Shows all open documents below each other. Click it again to show only one.
+
+It works like [Side by Side](#sideBySideButton).
+
 ### Colors and options
 
 #### Light {#lightThemeButton icon=light-theme}
@@ -935,6 +956,8 @@ Pulls areas of a sketch into a solid. With a flat face selected and no sketch to
 - **Extents:** a distance, through everything, to the next face, or to a face you choose.
 - **Result:** for a sketch on a face, pulling out joins and pushing in cuts, until you choose a result yourself.
 - **Taper:** a positive angle makes the shape narrower towards its end.
+- **Start:** at the sketch, at a distance from it, or at a face that is parallel to it, also of another body. The shape follows that face when it moves.
+- **Thin wall along the lines:** makes a wall of even thickness instead of a full body. It goes outside, inside or half to each side, and also along an open line. A thin wall has no taper.
 
 To move a face instead, use [Direct](#directEditButton).
 
@@ -948,11 +971,22 @@ Drag the round arrow or type the angle.
 
 Moves areas of a sketch along a path. The path is an open sketch or a chain of edges.
 
+- **Twist:** turns the profile from the start of the path to its end. More than one full turn is possible.
+- **Taper:** makes the profile narrower towards the end, or wider with a negative angle.
+- **Guide rail:** a second line beside the path. The same side of the profile always points to it. With **Grow with the distance to the rail**, the profile also gets larger where the rail moves away from the path.
+
+A twist or a taper needs a path without sharp corners. A guide rail can't be used together with them, and it must reach from one end of the path to the other.
+
 #### Loft {#loftButton model.loft icon=loft}
 
 Blends two or more sketches into one solid, in the order of the list.
 
-Drag the sketches in the list to change the order. Another sketch can guide the shape as a centerline. Without a sketch, it makes a solid between two circles.
+Drag the sketches in the list to change the order. Another sketch can guide the shape as a centerline.
+
+- **Guide rails:** lines that the sides follow from the first section to the last one. Draw each as an open sketch that touches every section, then tick it in the list. The side between two rails moves along with them.
+- **First section** and **Last section:** choose **At a right angle** to let the sides leave the end straight. **Strength** sets how far this reaches. At a section that is a single point, it makes a rounded tip like a dome.
+
+Guide rails and these ends work for smooth solids, and not together with a centerline. Without a sketch, it makes a solid between two circles.
 
 #### Rib {#ribButton model.rib icon=rib}
 
@@ -1028,7 +1062,8 @@ For a screw thread, choose a standard under **Thread** and then the size. SPARK3
 
 Rounds edges. Select one or more edges, or a face to use all its edges.
 
-The radius can change along the edge.
+- **Radius** gives the same radius everywhere. Tick **Change the radius along the edge** for another one at the end, and **Another radius in between** for a third one at any place of the edge.
+- **Width** keeps the rounded face equally wide where the angle between the two faces changes. The radius then follows from the angle.
 
 #### Chamfer {#chamferButton mini.model.chamfer model.chamfer edit.chamfer icon=chamfer}
 
@@ -1044,7 +1079,11 @@ The walls go inside or outside the shape. Walls around two holes must not overla
 
 #### Draft {#draftButton model.draft icon=draft}
 
-Tilts a flat side face by an angle, so that a molded part comes out of its mold.
+Tilts side faces by an angle, so that a molded part comes out of its mold. Select one or more faces.
+
+- **From the base of the body:** the faces keep their size at the lowest place along the pull direction, and get smaller from there.
+- **From a plane:** the faces keep their size at a plane, a work plane or a flat face, which you can move by an offset.
+- **Both sides of a parting plane:** the body gets smaller on both sides of the plane, for a mold that opens in the middle. The side behind the plane can have an angle of its own.
 
 #### Tilt Face {#edit.tilt_face icon=tilt-face}
 
@@ -1089,6 +1128,16 @@ Cuts a body in two at a plane, a flat face, a work plane or a sketch. Keep both 
 Shifts a body in X, Y and Z, and turns it around an axis.
 
 In Tablet mode, double-tap a body. Drag a straight arrow to shift it, or a round arrow to turn it.
+
+#### Align {#alignButton model.align icon=align}
+
+Moves a body so that one of its faces meets a face of another body, such as a pin in a hole.
+
+1. Select a flat or round face of the body that moves.
+2. Select the face to put it on. That body stays where it is.
+3. Set a **Gap**, a **Turn** around the middle of the face, or **Turn it over**.
+
+The centers of two flat faces come together. Two round faces get the same axis. The body follows when the other face moves later. To hold parts together in an assembly, use [joints](#jointButton) instead.
 
 #### Scale Body {#scaleBodyButton model.scale_body edit.scale_body icon=scale}
 
@@ -1307,7 +1356,9 @@ Opens the [Render tab](#render), which makes pictures that look like photos.
 
 #### Drawing {#openDrawingButton icon=drawing}
 
-Opens the [drawing](#drawings) of this model, or starts one.
+Opens the [drawing](#drawings) inside this document, or starts one.
+
+It shows only this model and is saved with it. For a drawing of several parts, use [New Drawing](#newDrawingAction).
 
 #### Electronics {#openElectronicsButton icon=circuit-board}
 
@@ -3123,7 +3174,9 @@ While the sheet is shown, the tab is called **Place Views**, and **Annotate** be
 
 ![A sheet with three views and an isometric view of the plate, and a title block in the lower right corner.](images/drawing-sheet.png)
 
-The first click on the **Drawing** tab asks for the paper, as [New Drawing](#newDrawingAction) does. Then make the drawing:
+A drawing is a file of its own, which can show several parts and assemblies. [New Drawing](#newDrawingAction) starts one and asks for the paper. A small drawing can also stay inside the document of its part: open it with [Drawing](#openDrawingButton) in the **Environments** tab.
+
+Then make the drawing:
 
 1. Click **Base View**. Drag the view to its place, and click beside it for each other view you want. Then click **OK**.
 2. Add more views with **Projected View**, **Section** or **Detail**.
@@ -3140,9 +3193,21 @@ On the sheet:
 - Undo and Redo work on the drawing while the sheet is shown.
 - A view of a large model is a dashed box until it is finished. You can keep working meanwhile. **Cancel** in the bar above the sheet stops the work, and **Continue** takes it up again.
 
-The drawing is saved in the document. A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
+A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
 
 The browser at the left lists the sheets with their views and tables, and a view stands below the one that it comes from. Click a view to select it, and double-click it to change it. Double-click a sheet to show it, or right-click it for **Edit Sheet** and **Delete Sheet**.
+
+#### Models of a drawing {#drawingBrowser icon=drawing}
+
+A drawing with a file of its own keeps only the paths of its parts and assemblies. The browser lists them under **Models**.
+
+- The drawing follows its models. A change in a part that is open in another tab shows at once, also before you save it.
+- Right-click a model and choose **Open** to change it.
+- A model that was moved or renamed is red. Right-click it and choose **Replace Model** to say where it is. This also puts another part into the drawing in its place.
+- When you move a drawing to another folder, move its models with it.
+- The dimensions use the unit that you chose when you started the drawing.
+
+The ribbon of such a drawing only has the tabs for drawings.
 
 The paper on the screen is cream. It prints white.
 
@@ -3150,7 +3215,9 @@ On the tablet, tap **Drawing** in the menu. See [Make a drawing](#tablet-drawing
 
 #### Base View {#baseViewsButton icon=base-views}
 
-Puts one view of the model on the sheet. While the panel is open:
+Puts one view of a part or an assembly on the sheet. While the panel is open:
+
+- Choose in **File** what to draw. The list has the models of the drawing and the documents that are open, and **Another File** takes one from a folder.
 
 - Drag the view to where it belongs.
 - Turn it with the small cube beside it: the four arrows show the next side, the round arrows turn it on the paper, and a click on the cube changes to the isometric view and back. **Orientation** in the panel does the same.
@@ -3159,6 +3226,8 @@ Puts one view of the model on the sheet. While the panel is open:
 **OK**, **Enter** or the right mouse button puts all of them on the sheet, and **Esc** none. To change them later, double-click the base view: the same panel opens. A double click on one of the others changes only that one.
 
 ![The Base View panel over a cream sheet with the front, top, side and isometric views of the plate. A small cube marked FRONT is beside the base view.](images/base-view.png)
+
+**Name of the view** is what the browser calls it. **Name on the sheet** writes the name above the view, with the scale when it is not the one in the title block.
 
 **Automatic** takes the largest usual scale that leaves room for other views. You can also type a scale, such as `1:4`.
 
@@ -3489,6 +3558,13 @@ Choose **ISO** for numbers along the lines and the style of ISO drawings. Drawin
 
 **Zones along the border** are the letters and numbers that say where something is on the sheet, such as B3. ASME drawings count from the lower right corner, ISO drawings from the upper left one. New drawings have them, and drawings from earlier versions do not until you turn them on.
 
+**Edit Sheet** has only what belongs to one sheet. Right-click the sheet in the browser or its tab, or double-click the tab. Sheet Setup has these fields too:
+
+- **Title block** says in which corner the title block stands. The parts list goes with it, and the views stay where they are.
+- **Sheet revision** is for this sheet only. While it is empty, the sheet shows the revision of the drawing.
+- **Leave out of the count** takes the sheet out of the numbers in the title block, such as 2 / 3. The sheet itself shows a dash.
+- **Leave out of prints and PDF files** keeps the sheet in the drawing only. The browser marks it as not printed. It can still be exported as DXF or DWG.
+
 Third angle projection is usual in North America, first angle in Europe and Asia. It applies to all sheets, and so does the title block.
 
 Gray texts come from the document and are used while the field is empty. SPARK3D never fills in **Drawn by**.
@@ -3540,7 +3616,7 @@ The file has the same content as a DXF file: lines, circles and texts stay what 
 Prints the drawings of several documents at once, on a printer or as PDF files.
 
 1. Open documents are in the list. **Add Files** adds others without opening them.
-2. Clear the check mark of what you do not want. Drag the lines to change the order.
+2. Clear the check mark of what you do not want, such as parts without a drawing. Drag the lines to change the order.
 3. Choose a PDF file for each document, one PDF file with all of them, or a printer.
 
 A sheet is printed at its true size when the paper is large enough. On smaller paper it is reduced to fit, so its scale is no longer true. A message names the documents that have no drawing or are incomplete.
@@ -3892,7 +3968,7 @@ Holds the commands that start, open, save and export a document.
 
 #### New {#newButton file.new icon=new}
 
-Starts a new part or assembly, or makes a drawing or presentation of the current model.
+Starts a new part, assembly or drawing, or makes a presentation of the current model.
 
 A small window asks for **Metric** or **Inch** dimensions first. It starts with your last choice.
 
@@ -3914,7 +3990,7 @@ Choose **Metric (millimeters)** or **Inch** in the window that opens. Parts keep
 
 #### New Drawing {#newDrawingAction menu.newDrawing homeNewDrawing icon=new-drawing}
 
-Opens the **Drawing** tab with an empty sheet for the current model. A window asks for the paper first:
+Starts a drawing in a tab of its own, with an empty sheet. It can show several parts and assemblies. A window asks for the paper first:
 
 1. Choose metric or inch paper, then a size: A4 to A0, or ANSI A to E.
 2. Choose **Landscape** or **Portrait**.
@@ -3923,7 +3999,11 @@ Opens the **Drawing** tab with an empty sheet for the current model. A window as
 
 The size that you chose last is selected the next time. If you have a start template, it comes first as **My template**. [Sheet Setup](#sheetSetupButton) changes all of this later.
 
-The dimensions use the unit of the model, whatever the paper is, and change with it. Without a model, the choice of metric or inch is also the unit of the document.
+Then click [Base View](#baseViewsButton), which starts with the model that was open. A model that has no file yet has to be saved first. The choice of metric or inch is also the unit of the dimensions.
+
+A drawing is saved as a `.spark3ddraw` file. See [Models of a drawing](#drawingBrowser).
+
+In Tablet mode, the drawing stays in the document of its model, and its dimensions use the unit of the model.
 
 #### New Presentation {#newPresentationAction menu.newPresentation homeNewPresentation icon=new-presentation}
 
@@ -3931,7 +4011,9 @@ Makes a presentation of the current model, as with [Save as Presentation](#saveP
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a `.spark3d` document, a `.spark3dshow` presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+Opens a SPARK3D document, drawing or presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+
+Documents end in `.spark3d`, drawings in `.spark3ddraw` and presentations in `.spark3dshow`.
 
 A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 
@@ -3943,12 +4025,19 @@ Saves the document. An open sketch is finished first.
 
 Saves the document under a new name or in another folder.
 
+#### Save Drawing as File {#saveDrawingAsFileAction icon=save-as}
+
+Copies the drawing inside this document into a drawing file of its own.
+
+The new file opens in its own tab, with all sheets, views and dimensions. The drawing inside the document stays as it is. Delete its sheets if you no longer need it.
+
 #### Several Documents {#documentTab otherDocumentTab icon=documents}
 
 Every open document has a tab at the bottom of the window. Click one to go on with it.
 
 - **New** and **Open** use a new tab. What is open stays open.
 - A document keeps its undo steps, its view and its simulation results while you work on another one.
+- **View > Side by Side** shows [all of them at once](#sideBySideButton).
 - **Ctrl+Page Down** and **Ctrl+Page Up** show the next and the previous document.
 - **Open Part** shows a part of an assembly in its own tab. **Return** goes back to the assembly and takes over the changed part.
 
