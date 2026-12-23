@@ -29,6 +29,7 @@ namespace {
 
 constexpr double kGrowth = 1.3;             // Of the boxes, away from a surface
 constexpr std::size_t kMostCells = 3000000; // With a size of the user
+constexpr double kMostLines = 1.0e6;        // Across one axis. More would not fit into the memory, or into the number of cells
 constexpr double kStraight = 0.9999;        // Cosine of the angle to an axis
 
 kernel::Triangles TrianglesIn(const kernel::Shape& shape, double size) {
@@ -80,7 +81,7 @@ std::vector<Plane> Separate(std::vector<Plane> planes, double gap) {
     return kept;
 }
 
-/// Boxes from one plane to the next, small beside the surfaces and larger away from them.
+/// Boxes from one plane to the next, small beside the surfaces and larger away from them. Nothing when there would be too many.
 std::vector<double> LinesBetween(const std::vector<Plane>& planes, double low, double high, double fine, double coarse, double least) {
     double largest = 0.0;
     for (const auto& p : planes) {
@@ -113,7 +114,11 @@ std::vector<double> LinesBetween(const std::vector<Plane>& planes, double low, d
         for (int k = 0; k < kParts; ++k) {
             sum[static_cast<std::size_t>(k) + 1] = sum[static_cast<std::size_t>(k)] + (to - from) / kParts / sizeAt(from + (k + 0.5) * (to - from) / kParts);
         }
-        const int count = std::max(1, static_cast<int>(std::ceil(sum.back() - 0.2)));
+        const double wantedCount = std::ceil(sum.back() - 0.2);
+        if (!(wantedCount + static_cast<double>(lines.size()) < kMostLines)) {
+            return {};
+        }
+        const int count = std::max(1, static_cast<int>(wantedCount));
         std::size_t k = 0;
         for (int n = 1; n < count; ++n) {
             const double wanted = sum.back() * n / count;
@@ -233,7 +238,8 @@ kernel::Result<CoolingGrid> DivideForCooling(const std::vector<kernel::Shape>& p
             const double high = std::max(out.high[a], kept.back().at) + options.margin[a][1] * size;
             out.grid.lines[a] = LinesBetween(kept, low, high, fine, 4.0 * fine, least);
         }
-        const std::size_t cells = out.grid.Cells();
+        const bool fits = std::ranges::none_of(out.grid.lines, [](const auto& lines) { return lines.empty(); });
+        const std::size_t cells = fits ? out.grid.Cells() : std::numeric_limits<std::size_t>::max();
         if (cells <= (automatic ? options.most : kMostCells)) {
             break;
         }
