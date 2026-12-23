@@ -1,6 +1,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/presentation_file.hpp"
 #include "spark3d/services/pdm/vault_client.hpp"
 #include "spark3d/services/pdm/vault_server.hpp"
 #include "spark3d/services/pdm/workspace.hpp"
@@ -591,6 +592,37 @@ TEST_F(ServerTest, NewPartsGoInWithTheirAssembly) {
     ed.files->CheckOut({ed.At("pump.spark3d").id});
     Save(root / "pump.spark3d", 20, {outside});
     EXPECT_REFUSED(ed.files->CheckIn({ed.At("pump.spark3d").id}, {}, false), "outside the folder of the vault");
+}
+
+TEST_F(ServerTest, APresentationGoesInWithItsModel) {
+    using namespace spark3d::document;
+    auto ed = Join("Ed");
+    const fs::path root = Root("Ed");
+    const fs::path model = root / "parts" / "pump.spark3d";
+    Save(model, 20);
+    PresentationFile show{ComponentFileName(model), {}, 1, {}};
+    PresentationView view;
+    view.name = "Assembled";
+    show.views.Add(view);
+    const fs::path file = root / "pump.spark3dshow";
+    const auto saved = SavePresentation(show, file);
+    ASSERT_TRUE(saved.ok) << saved.error;
+    EXPECT_EQ(ReadFacts(file).uses, std::vector<std::string>{"parts/pump.spark3d"});
+
+    ed.files->Add(ed.files->PlanAdd({file}, {}), {}, false);
+    const auto uses = ed.client.Details(ed.At("pump.spark3dshow").id).uses;
+    ASSERT_EQ(uses.size(), 1U);
+    EXPECT_EQ(ed.State("parts/pump.spark3d"), LocalState::Current);
+
+    auto otto = Join("Otto"); // Gets the model too
+    otto.files->Get({otto.At("pump.spark3dshow").id});
+    const auto read = LoadPresentation(Root("Otto") / "pump.spark3dshow");
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_TRUE(fs::exists(ToPath(QString::fromStdString(read.value.model))));
+
+    const fs::path damaged = root / "damaged.spark3dshow";
+    Write(damaged, "not a presentation");
+    EXPECT_REFUSED(ReadFacts(damaged), "is damaged");
 }
 
 TEST_F(ServerTest, ARenamedFileIsRenamedHere) {

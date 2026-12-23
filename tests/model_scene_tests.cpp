@@ -31,6 +31,7 @@
 #include <vector>
 
 using namespace spark3d;
+using viewport::BodyShift;
 using viewport::CaptureBodies;
 using viewport::ModelScene;
 using viewport::SelectionInfo;
@@ -158,6 +159,48 @@ TEST_F(ModelSceneTest, ShowsBodiesWhenNoMesherRegisteredItself) {
     EXPECT_NEAR(actor->GetBounds()[1] - actor->GetBounds()[0], 100.0, 1.0e-6);
 }
 
+TEST_F(ModelSceneTest, SurroundingsAreDrawnButNotPicked) {
+    scene_.Sync(CaptureBodies(session_));
+    const auto count = [this]() { return renderer_->GetViewProps()->GetNumberOfItems(); };
+    const int before = count();
+    document::DocumentSession around;
+    document::FeatureNode box;
+    box.type = document::FeatureType::Box;
+    box.origin = {0.0, 0.0, 200.0};
+    box.parameters = {{"dx", 100.0}, {"dy", 60.0}, {"dz", 40.0}};
+    ASSERT_TRUE(around.AddFeature(box).ok);
+    scene_.SetSurroundings({around.GetBodyShape("body_1").value});
+    EXPECT_EQ(count(), before + 2);
+    auto* props = renderer_->GetViewProps();
+    for (int i = before; i < count(); ++i) {
+        EXPECT_FALSE(vtkProp::SafeDownCast(props->GetItemAsObject(i))->GetPickable());
+    }
+    scene_.SetStandardView(StandardView::Top); // The surroundings lie over the body.
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).bodyId, "body_1");
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_EQ(count(), before + 2) << "they stay when the part changes";
+    scene_.SetSection(kernel::Plane3{{0, 0, 220}, {0, 0, 1}, {1, 0, 0}});
+    EXPECT_EQ(count(), before + 4) << "a section cuts them too, and has a border";
+    scene_.SetSurroundings({});
+    EXPECT_EQ(count(), before);
+}
+
+TEST_F(ModelSceneTest, FramesAreDrawnAsThreeAxes) {
+    scene_.Sync(CaptureBodies(session_));
+    const int before = renderer_->GetViewProps()->GetNumberOfItems();
+    scene_.SetFrames({kernel::Plane3{{1, 2, 3}, {0, 0, 1}, {1, 0, 0}}, kernel::Plane3{}});
+    EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before + 1);
+    auto* axes = vtkActor::SafeDownCast(renderer_->GetViewProps()->GetItemAsObject(before));
+    ASSERT_NE(axes, nullptr);
+    EXPECT_FALSE(axes->GetPickable());
+    EXPECT_NEAR(axes->GetBounds()[0], 0.0, 1e-6);
+    EXPECT_GT(axes->GetBounds()[5], 3.0 + 1.0);
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before + 1);
+    scene_.SetFrames({});
+    EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before);
+}
+
 TEST_F(ModelSceneTest, EditRebuildsOnlyTheChangedBody) {
     AddBox("body_2", 200.0, 50.0);
     scene_.Sync(CaptureBodies(session_));
@@ -277,6 +320,21 @@ TEST_F(ModelSceneTest, APreviewGhostsTheBodyAndLeavesItPickable) {
 
     scene_.ClearPreview();
     EXPECT_NEAR(scene_.BodyActor("body_1")->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
+}
+
+TEST_F(ModelSceneTest, AWorkPlaneShowsBeforeItIsMade) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetDatums(document::ListDatums(session_));
+    const int before = renderer_->GetActors()->GetNumberOfItems();
+    document::FeatureNode plane;
+    plane.type = document::FeatureType::WorkPlane;
+    const auto preview = session_.PreviewFeature(plane);
+    ASSERT_TRUE(preview) << preview.error;
+    scene_.ShowPreview(preview.value);
+    EXPECT_TRUE(scene_.IsDatumDrawn("preview"));
+    scene_.ClearPreview();
+    EXPECT_FALSE(scene_.IsDatumDrawn("preview"));
     EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
 }
 
@@ -933,6 +991,24 @@ TEST_F(ModelSceneTest, APreviewShowsWhatIsAddedAndTakenAway) {
 }
 
 } // namespace
+
+TEST_F(ModelSceneTest, TheLinesOfAnExplodedViewCanBeLeftOut) {
+    scene_.Sync(CaptureBodies(session_));
+    const auto actors = [this]() {
+        int count = 0;
+        auto* all = renderer_->GetActors();
+        all->InitTraversal();
+        while (auto* actor = all->GetNextActor()) {
+            count += actor->GetVisibility();
+        }
+        return count;
+    };
+    const std::vector<BodyShift> up{{"body_1", {{0.0, 0.0, 300.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}}};
+    scene_.SetExplodedView(up, false);
+    const int without = actors();
+    scene_.SetExplodedView(up);
+    EXPECT_EQ(actors(), without + 1);
+}
 
 TEST_F(ModelSceneTest, LeavesOutTheSketchThatIsOpen) {
     const auto lines = [this]() {

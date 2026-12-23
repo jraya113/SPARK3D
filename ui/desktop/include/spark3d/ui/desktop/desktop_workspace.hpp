@@ -6,6 +6,7 @@
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/datums.hpp"
+#include "spark3d/document/presentation_file.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/wiring.hpp"
@@ -17,6 +18,7 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QMainWindow>
 #include <QString>
 #include <QStringList>
@@ -47,6 +49,7 @@ class QTabBar;
 class QTabWidget;
 class QToolBar;
 class QToolButton;
+class QAction;
 class QTreeWidget;
 class QTreeWidgetItem;
 class QVBoxLayout;
@@ -130,6 +133,8 @@ public:
     void SetRecoveryFolder(const QString& folder);
     /// Adds the curves of a DXF or SVG file to the open sketch, after asking how.
     bool InsertDrawing(const QString& path);
+    /// Adds the points of an Excel or CSV file to the open sketch, after asking how to join them.
+    bool InsertPoints(const QString& path);
     /// Puts a picture under the open sketch, after asking for its size.
     bool InsertPicture(const QString& path);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
@@ -453,15 +458,35 @@ private:
     void OnUpdateComponents();
     void OnReplaceComponent();
     /// The part in this file, or null after a message when it cannot be used here.
-    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadPart(const std::string& file);
+    /// `configuration` is as in FeatureNode::componentConfiguration.
+    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadPart(
+        const std::string& file, const std::string& configuration = {}, bool needsBodies = true);
+    void OnDerive();
+    /// The selected body, sketch or parameters that come from another file.
+    [[nodiscard]] std::optional<document::FeatureNode> SelectedDerived() const;
     void OnOpenPart();
+    void OnCreateComponent();
+    void OnEditInPlace();
+    void EditInPlace(const document::FeatureNode& component);
+    /// Saves the part that was edited in place, before going back. False when the user has to do something first.
+    bool FinishInPlace();
+    void ShowSurroundings();
+    void OnToggleSurroundings();
+    void OnMakePart();
+    void BuildReturnButton();
+    /// False after a message when the assembly has no folder yet.
+    bool HasPlaceForParts();
+    [[nodiscard]] double IsFirstPart() const; // 1 when no part was placed yet, so that this one is grounded
     void OnExplodedView();
     /// Draws the parts apart, or together when the exploded view is off.
     void ShowExploded();
     /// Where the exploded view draws the bodies, also while it is off.
     [[nodiscard]] std::vector<viewport::BodyShift> ExplodedShifts() const;
+    [[nodiscard]] std::vector<viewport::BodyShift> ExplodedShifts(double spacing, const std::map<std::string, kernel::Vec3>& moved) const;
     void LeaveExplodedView();
     void DragExploded(const kernel::Vec3& target);
+    /// The panel of the exploded view. Changes `exploded_`, or puts it back and returns false.
+    bool AskExploded();
     void OnReturnToAssembly();
     /// The component that is selected in the browser or the 3D view, also by one of its copies.
     [[nodiscard]] std::optional<document::FeatureNode> SelectedComponent() const;
@@ -473,13 +498,24 @@ private:
     void OnMotion();
     [[nodiscard]] bool HasComponents() const;
     /// Asks for a constraint or a joint between placed parts.
-    void HoldParts(document::ConstraintKind kind);
+    /// `asBuilt` joins the parts where they are.
+    void HoldParts(document::ConstraintKind kind, bool asBuilt = false);
+    void OnAsBuiltJoint();
+    void OnRigidGroup();
+    void OnContactSet();
+    void OnJointOrigin();
+    void OnCopyWithJoints();
+    /// Draws the joint origins of the document and of its parts.
+    void ShowJointOrigins();
+    /// What a part is called in the browser.
+    [[nodiscard]] QString NameOfPart(const std::string& bodyId) const;
     void StartBodyDrag(const std::string& bodyId, const kernel::Vec3& grabbed);
     void DragBodyTo(const kernel::Vec3& target);
     void FinishBodyDrag();
     /// Puts the values that a joint has now into its free motions.
     void ShowPosition(document::FeatureNode& joint) const;
     void OnAnalyzeInterference();
+    void OnFastenerStacks();
     void OnShowBom();
     void OnShowCutList();
     [[nodiscard]] std::vector<document::BomLine> PartLines() const;
@@ -507,6 +543,43 @@ private:
     bool OnSave();
     bool OnSaveAs();
     bool SaveTo(const QString& file);
+    // --- Presentations: views of a model that stays in a file of its own ---
+    /// Saves the model with views of it as a presentation, and shows that in a tab of its own.
+    void OnSaveAsPresentation();
+    void OnOpenPresentedModel();
+    /// Reads the model again.
+    void OnUpdatePresentation();
+    /// Keeps what is seen now as one more view.
+    void OnNewView();
+    /// Lets the shown view look from where the camera is now.
+    void OnSaveViewCamera();
+    /// False, with a message, while no presentation is shown.
+    bool RequirePresentation();
+    [[nodiscard]] document::PresentationViews PresentedViews() const;
+    bool StoreViews(const document::PresentationViews& views, const QString& success);
+    /// Writes what was changed in the 3D view into the shown view.
+    bool StoreShownView(const QString& success);
+    /// The other way round.
+    void TakeShownView();
+    void ShowView(int id, bool animate);
+    void TurnToShownView(bool animate);
+    void RenameView(int id, const QString& name);
+    void DeleteView(int id);
+    /// The view that has the keyboard focus in the browser, or 0.
+    [[nodiscard]] int FocusedView() const;
+    /// Only shows the tabs that a presentation can use while one is open.
+    void ShowUsableTabs();
+    /// The model has a newer file, or one of its parts has.
+    [[nodiscard]] QDateTime PresentedFileTime() const;
+    void UpdateFromChangedModel();
+    struct Presentation;
+    /// Reads a presentation together with its model, and asks for the model when it is gone. The result
+    /// is empty when the user cancels.
+    [[nodiscard]] std::optional<kernel::Result<document::DocumentState>> LoadPresented(const QString& file, Presentation& presentation);
+    [[nodiscard]] document::PresentationFile PresentationToSave(const QString& file, QStringList* left) const;
+    /// The animation of the document, or of the shown view of a presentation.
+    [[nodiscard]] document::Animation CurrentAnimation() const;
+    bool StoreAnimation(const document::Animation& animation);
     // --- Several documents ---
     struct OpenDocument;
     void BuildDocumentTabs();
@@ -515,6 +588,8 @@ private:
     void MarkShownTab();
     /// Exchanges what the workspace holds with what was set aside there.
     void ExchangeDocument(OpenDocument& with);
+    /// The same for what a drawing needs only. A second call brings everything back.
+    void ExchangeForDrawing(OpenDocument& with);
     /// Ends open commands and the sketch. False when the sketch cannot be finished.
     bool LeaveDocument();
     void SetDocumentAside();
@@ -625,6 +700,10 @@ private:
     void ShowCenterOfMass();
     /// Gives the document this material, with its usual finish.
     void SetMaterial(const materials::Material& material);
+    /// Takes the material and the finish of the version that the model shows, when they are columns of the table.
+    void FollowConfiguration();
+    /// The user chose another material or finish. Writes it into that version.
+    void KeepMaterialInConfiguration();
     /// Fills the list above the 3D view with the favorites and the material of the document.
     void FillMaterialChoice();
     /// Writes the material and the finish to the document. An own material goes in whole.
@@ -665,6 +744,8 @@ private:
     void OnDocumentUnits();
     /// Gives an empty document the unit that new ones start with.
     void UseUnitOfNewDocuments();
+    [[nodiscard]] document::LengthUnit UnitOfNewDocuments() const;
+    void RememberUnit(document::LengthUnit unit);
     /// Asks for metric or inch, and starts new documents with it from now on. False when canceled.
     bool AskForUnit(const QString& title);
     void ShowUnit();
@@ -776,6 +857,9 @@ private:
     void OnInsertDrawing();
     void OnSketchSlice();
     void OnInsertPicture();
+    void OnInsertPoints();
+    void OnSketchStretch();
+    void OnSketchAutoDimension();
     void OnSketchPicture(int imageId);
     void OnSketchMove(bool copyByDefault);
     void OnSketchRotate();
@@ -833,13 +917,54 @@ private:
     /// Brings the sheet up to date with the model and the document.
     void RefreshDrawing();
     [[nodiscard]] std::shared_ptr<const drawing::Model> DrawingModel();
+    /// How a view on the sheet can show the parts, as names and the IDs of drawing::Arrangement.
+    [[nodiscard]] std::vector<std::pair<QString, int>> DrawingArrangements() const;
     [[nodiscard]] drawing::DocumentInfo DrawingInfo() const;
+    /// The sheet metal parts of the model, unfolded.
+    [[nodiscard]] std::vector<drawing::FlatSheet> FlatSheets() const;
+    /// All sheets of the document that the members hold now.
+    [[nodiscard]] std::vector<drawing::SheetGraphics> ComposeSheets();
+    /// Runs `use` while the members hold another document: an open one, or the one in a file. Nothing on the screen
+    /// changes. Gives the reason when the file cannot be read.
+    void WithDocument(OpenDocument& other, const std::function<void()>& use);
+    /// The documents that are open, with their names. The one that is shown comes first.
+    [[nodiscard]] std::vector<std::pair<QString, std::shared_ptr<OpenDocument>>> OpenDocuments() const;
+    QString WithDocumentIn(const QString& file, const std::function<void()>& use);
     void StartDrawingTool(const QString& button);
     void UpdateDrawingButtons();
     void UpdateSheetTabs();
+    /// Goes to the sheet, and leaves the tab of the ribbon alone when it belongs to the sheet.
+    void GoToSheet();
+    void ShowDrawingTabs();
+    [[nodiscard]] QString TabName(int index) const;
+    void BuildDrawingBrowser(QWidget* pane);
+    void RefreshDrawingBrowser();
+    /// Marks what is selected on the sheet.
+    void MarkInDrawingBrowser();
+    void ShowDrawingBrowserMenu(const QPoint& at);
     void ShowDrawingMenu(const QPoint& at);
     void OnBaseView();
     void OnEditDrawingItem(int id);
+    /// Runs a panel about the sheet that is shown. The sheet shows what `change` does while the panel is open, and
+    /// the change becomes one step when the user accepts. `show` runs first, after every change in the panel.
+    bool RunDrawingPanel(ParameterDialog& panel, const QString& step, const std::function<void(drawing::Drawing&, drawing::Sheet&)>& change,
+                         const std::function<void()>& show = {});
+    /// The straight views that a command works on: the selected one, or else all of them.
+    [[nodiscard]] std::vector<int> ViewsToChange(bool pictorial = false) const;
+    void OnFlatView();
+    void OnBendTable();
+    /// Waits for the views of the sheet, so that a command can measure them. False when the user cancels.
+    bool WaitUntilDrawn();
+    void OnAutoDimension();
+    void OnArrangeDimensions();
+    void OnAutoBalloon();
+    void OnAlignBalloons();
+    void OnInsertSheetPicture();
+    void EditDrawingPicture(int id);
+    void EditDrawingSketch(int id);
+    /// Asks for the cells of a table. 0 makes a new one.
+    void EditCustomTable(int id);
+    void OnPrintDrawings();
     void EditDrawingView(int id);
     void EditDrawingDimension(int id);
     /// Asks for the text of a note. One without an ID is new.
@@ -863,6 +988,12 @@ private:
     void OnTitleBlock();
     /// The sheet of a new document: the standard one, or from the template that the user chose for it.
     [[nodiscard]] drawing::Drawing FreshDrawing() const;
+    /// The template that the user starts new drawings with, or nothing.
+    [[nodiscard]] std::optional<drawing::Drawing> StartTemplate() const;
+    /// Nothing was asked about the drawing yet, and nothing is on it.
+    [[nodiscard]] bool IsDrawingUntouched() const;
+    /// Asks for the paper and makes the drawing new. False when the user cancels.
+    bool StartDrawing();
     void PlaceDrawingCanvas();
 
     /// True when a finished sketch can be used.
@@ -886,16 +1017,27 @@ private:
     std::string lastStandardPart_; // The key of the one that was placed last
     std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
     std::vector<document::ComponentPlace> dragged_;
+    QString stoppedAt_; // What the status bar says about a part that touches another one
+    bool showsJointOrigins_ = false;
     /// The exploded view. A document keeps it, but opens with its parts together.
     struct ExplodedView {
         bool on = false;
         double spacing = 100.0;                     // In percent of the usual gap
         std::map<std::string, kernel::Vec3> moved;  // By hand, from where the spacing puts a body
+        bool trails = true;                         // Only a presentation can switch them off
         [[nodiscard]] QString ToText() const;       // Empty when nothing was changed
         static ExplodedView FromText(const QString& text);
     };
     ExplodedView exploded_;
     QString savedExploded_;
+    /// What a presentation has besides the session, which holds its model and, in a record, its views.
+    struct Presentation {
+        QString model; // The file
+        QString savedModel;
+        QDateTime modelTime; // See PresentedFileTime
+        int shown = 0;       // The ID of the view
+    };
+    std::optional<Presentation> presentation_; // Empty for a part or an assembly
     std::shared_ptr<RecoveryStore> recovery_;
     QTimer* recoveryTimer_ = nullptr;
     bool recoveryFailed_ = false;
@@ -910,8 +1052,21 @@ private:
     std::function<void(const std::string&, const kernel::Vec3&, bool)> formDrag_;
     std::string formDragBody_;
     std::vector<viewport::SelectionInfo> keptSelection_; // What was selected before EditFeature
+    /// What is drawn around a part that is edited in its assembly, as the assembly was at the start.
+    struct Surroundings {
+        QString assembly;
+        std::vector<kernel::Shape> shapes; // Where the part has its own origin
+        std::string version;               // Shown for the editing. Empty when the file showed it already
+        std::string versionBefore;
+        bool opened = false; // The part was not open before
+    };
+    std::shared_ptr<const Surroundings> surroundings_;
+    std::shared_ptr<const Surroundings> shownSurroundings_; // In the 3D view
+    bool hidesSurroundings_ = false;
+    QToolButton* returnButton_ = nullptr;
+    QAction* returnAction_ = nullptr;
     QStringList returnTo_;   // The assemblies that a part was opened from, the outer one first
-    std::string placeAgain_; // The part file that "+" in the panel places next
+    std::pair<std::string, std::string> placeAgain_; // The part file that "+" in the panel places next, and its version
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_;                 // Picked last
     std::vector<viewport::SelectionInfo> selectedItems_; // Everything that is selected
@@ -983,13 +1138,18 @@ private:
     int aircraftTabIndex_ = -1;
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
+    bool drawingHasPartColors_ = false;
+    QString drawingExploded_;          // The exploded view that drawingModel_ shows, see ExplodedView::ToText
     std::uint64_t savedDrawingId_ = 0;
     QWidget* drawingPage_ = nullptr; // Created when the Drawing tab is first opened
     DrawingCanvas* drawingCanvas_ = nullptr;
     QTabBar* sheetTabs_ = nullptr;
     std::vector<QToolButton*> drawingButtons_;
     int drawingTabIndex_ = -1;
+    int sheetAnnotateTabIndex_ = -1;
+    int modelAnnotateTabIndex_ = -1;
     bool drawingShown_ = false;
+    bool drawingStarted_ = false; // The user has chosen the paper
 
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;
@@ -1003,6 +1163,7 @@ private:
 
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;
+    QTreeWidget* drawingBrowser_ = nullptr; // Sheets and views, in place of the model while a sheet is shown
     QDockWidget* browserDock_ = nullptr;
     QDockWidget* rocketDock_ = nullptr;
     RocketPanel* rocketPanel_ = nullptr;

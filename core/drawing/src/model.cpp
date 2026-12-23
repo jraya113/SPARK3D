@@ -1,15 +1,17 @@
 #include "spark3d/drawing/view_geometry.hpp"
 
+#include "hidden_lines.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
+#include "shading.hpp"
 #include "vec.hpp"
+#include "worker.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
-#include <BRepIntCurveSurface_Inter.hxx>
 #include <BRepLib.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRep_Builder.hxx>
@@ -19,11 +21,13 @@
 #include <HLRAlgo_Projector.hxx>
 #include <HLRBRep_Algo.hxx>
 #include <HLRBRep_HLRToShape.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
@@ -33,11 +37,17 @@
 #include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
+#include <exception>
 #include <limits>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -195,7 +205,8 @@ void DropCovered(std::vector<DrawnCurve>& curves) {
 /// Finds out whether a place lies on a line that the view draws.
 class DrawnLines {
 public:
-    explicit DrawnLines(const std::vector<DrawnCurve>& curves) {
+    /// `slack` is how far the lines can be from the edges that they stand for.
+    explicit DrawnLines(const std::vector<DrawnCurve>& curves, double slack) : slack_(slack) {
         for (const auto& drawn : curves) {
             Box box{drawn.curve.points.front(), drawn.curve.points.front(), &drawn};
             for (const auto& p : drawn.curve.points) {
@@ -206,7 +217,8 @@ public:
         }
     }
 
-    [[nodiscard]] bool On(const Vec2& at, bool hidden, double reach) const {
+    [[nodiscard]] bool On(const Vec2& at, bool hidden, double within) const {
+        const double reach = within + slack_;
         return std::any_of(boxes_.begin(), boxes_.end(), [&](const Box& box) {
             if ((box.drawn->line == LineClass::Hidden) != hidden || at.u < box.low.u - reach || at.v < box.low.v - reach ||
                 at.u > box.high.u + reach || at.v > box.high.v + reach) {
@@ -234,6 +246,7 @@ private:
         const DrawnCurve* drawn;
     };
     std::vector<Box> boxes_;
+    double slack_;
 };
 
 /// The plane that a section view cuts along, and which side of it goes.
@@ -246,6 +259,7 @@ struct Body {
     std::string id;
     TopoDS_Shape shape;
     std::vector<std::string> edgeIds;
+    std::array<double, 3> color;
 };
 
 double Depth(const Cut& cut, const Vec3& point) {
@@ -498,12 +512,12 @@ void AddCenterLines(const TopoDS_Shape& shape, const Frame& frame, const DrawnLi
 }
 
 /// The distance from `from` to the first face of the shape in a direction, or nothing.
-std::optional<double> FirstHit(const TopoDS_Shape& shape, const Vec3& from, const Vec3& way) {
+std::optional<double> FirstHit(IntCurvesFace_ShapeIntersector& faces, const Vec3& from, const Vec3& way) {
     std::optional<double> first;
-    BRepIntCurveSurface_Inter hits;
-    for (hits.Init(shape, gp_Lin(Point(from), Direction(way)), 1.0e-6); hits.More(); hits.Next()) {
-        if (hits.W() > kSame && (!first || hits.W() < *first)) {
-            first = hits.W();
+    faces.Perform(gp_Lin(Point(from), Direction(way)), kSame, RealLast());
+    for (int i = 1; faces.IsDone() && i <= faces.NbPnt(); ++i) {
+        if (!first || faces.WParameter(i) < *first) {
+            first = faces.WParameter(i);
         }
     }
     return first;
@@ -560,6 +574,11 @@ void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) 
             walls.push_back(wall);
         }
     }
+    if (axes.empty()) {
+        return;
+    }
+    IntCurvesFace_ShapeIntersector hits;
+    hits.Load(shape, 1.0e-6);
     for (auto& [key, walls] : axes) {
         std::erase_if(walls, [](const Wall& wall) { return wall.turn < 2.0 * kPi - 1.0e-6; });
         const Wall* main = nullptr;
@@ -577,7 +596,7 @@ void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) 
         const double middle = 0.5 * (main->low + main->high);
         // Beside the axis, because a line through the tip of a cone may miss it.
         const Vec3 inside = Add(Add(Mul(frame.right, hole.at.u + 0.3 * main->radius), Mul(frame.up, hole.at.v + 0.2 * main->radius)), Mul(toward, middle));
-        if (FirstHit(shape, inside, toward)) {
+        if (FirstHit(hits, inside, toward)) {
             continue; // Something lies in front of it.
         }
         double top = main->high;
@@ -593,7 +612,7 @@ void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) 
                 hole.boreDepth = wall.high - wall.low;
             }
         }
-        const auto bottom = FirstHit(shape, inside, Mul(toward, -1.0));
+        const auto bottom = FirstHit(hits, inside, Mul(toward, -1.0));
         if (bottom && *bottom < middle - main->low + main->radius) {
             hole.depth = top - main->low;
         }
@@ -616,7 +635,81 @@ void FindBounds(ViewGeometry& out) {
     }
 }
 
-ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const Cut* cut) {
+/// The lines of a view, from the exact surfaces.
+std::vector<DrawnCurve> ExactLines(const TopoDS_Shape& shape, const Frame& frame) {
+    std::vector<DrawnCurve> out;
+    const opencascade::handle<HLRBRep_Algo> algorithm = new HLRBRep_Algo();
+    algorithm->Add(shape);
+    algorithm->Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(0, 0, 0), Direction(TowardViewer(frame)), Direction(frame.right))));
+    algorithm->Update();
+    algorithm->Hide();
+    HLRBRep_HLRToShape lines(algorithm);
+    AddCurves(lines.VCompound(), LineClass::Visible, out);
+    AddCurves(lines.OutLineVCompound(), LineClass::Visible, out);
+    AddCurves(lines.Rg1LineVCompound(), LineClass::Tangent, out);
+    AddCurves(lines.HCompound(), LineClass::Hidden, out);
+    AddCurves(lines.OutLineHCompound(), LineClass::Hidden, out);
+    return out;
+}
+
+/// The way of a part from where it belongs to where it is drawn, in the model.
+struct Trail {
+    Vec3 from{};
+    Vec3 to{};
+};
+
+/// Adds the pieces of the trails that no part covers.
+void AddTrails(const std::vector<Trail>& trails, const std::vector<TopoDS_Shape>& shown, const Frame& frame, ViewGeometry& out) {
+    std::vector<Bnd_Box> boxes(shown.size());
+    std::vector<IntCurvesFace_ShapeIntersector> hits(shown.size());
+    for (std::size_t i = 0; i < shown.size(); ++i) {
+        BRepBndLib::Add(shown[i], boxes[i]);
+        hits[i].Load(shown[i], kSame);
+    }
+    const Vec3 toward = TowardViewer(frame);
+    for (const auto& trail : trails) {
+        if (Distance(Project(frame, trail.from), Project(frame, trail.to)) < kSame) {
+            continue; // Seen from its end
+        }
+        const Vec3 way = Add(trail.to, Mul(trail.from, -1.0));
+        const auto at = [&](double t) { return Add(trail.from, Mul(way, t)); };
+        const auto isSeen = [&](double t) {
+            const Vec3 place = at(t);
+            for (std::size_t i = 0; i < shown.size(); ++i) {
+                if (!boxes[i].IsOut(gp_Lin(Point(place), Direction(toward))) && FirstHit(hits[i], place, toward)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        constexpr int kSteps = 60;
+        double start = 0.0;
+        bool seen = isSeen(0.0);
+        for (int i = 1; i <= kSteps; ++i) {
+            const double t = static_cast<double>(i) / kSteps;
+            const bool next = isSeen(t);
+            double change = t;
+            if (next != seen) {
+                double before = static_cast<double>(i - 1) / kSteps;
+                for (int halving = 0; halving < 12; ++halving) {
+                    const double middle = 0.5 * (before + change);
+                    (isSeen(middle) == seen ? before : change) = middle;
+                }
+            }
+            if (seen && (next != seen || i == kSteps)) {
+                out.curves.push_back({Line(Project(frame, at(start)), Project(frame, at(change))), LineClass::Trail});
+            }
+            if (next != seen) {
+                start = change;
+                seen = next;
+            }
+        }
+    }
+}
+
+/// `faces` gets the shapes that the view shows.
+ViewGeometry Compute(const std::vector<Body>& bodies, const std::vector<Trail>& trails, const Frame& frame, const Cut* cut,
+                     std::vector<ShadedShape>& faces) {
     ViewGeometry out;
     try {
         TopoDS_Compound all;
@@ -638,27 +731,25 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const 
             }
             builder.Add(all, shape);
             shown.push_back(shape);
+            faces.push_back({shape, bodies[i].color});
         }
         if (shown.empty()) {
-            out.error = cut ? "The cutting line does not leave anything to see" : "The model has no body";
+            out.error = cut ? "The cutting line does not leave anything to see" : "There is no body to see";
             return out;
         }
-        const opencascade::handle<HLRBRep_Algo> algorithm = new HLRBRep_Algo();
-        algorithm->Add(all);
-        algorithm->Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(0, 0, 0), Direction(TowardViewer(frame)), Direction(frame.right))));
-        algorithm->Update();
-        algorithm->Hide();
-        HLRBRep_HLRToShape lines(algorithm);
-        AddCurves(lines.VCompound(), LineClass::Visible, out.curves);
-        AddCurves(lines.OutLineVCompound(), LineClass::Visible, out.curves);
-        AddCurves(lines.Rg1LineVCompound(), LineClass::Tangent, out.curves);
-        AddCurves(lines.HCompound(), LineClass::Hidden, out.curves);
-        AddCurves(lines.OutLineHCompound(), LineClass::Hidden, out.curves);
+        double slack = 0.0;
+        if (NeedsMesh(all)) {
+            auto found = LinesFromMesh(all, frame);
+            out.curves = std::move(found.curves);
+            slack = found.slack;
+        } else {
+            out.curves = ExactLines(all, frame);
+        }
         DropRepeated(out.curves);
         DropCovered(out.curves);
         FindBounds(out);
 
-        const DrawnLines drawn(out.curves);
+        const DrawnLines drawn(out.curves, slack);
         for (const auto& body : bodies) {
             AddSourceEdges(body, frame, cut, drawn, out.edges);
         }
@@ -667,10 +758,64 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const 
             AddCenterLines(shape, frame, drawn, out);
             AddHoles(shape, frame, out);
         }
+        if (!trails.empty()) {
+            AddTrails(trails, shown, frame, out);
+            FindBounds(out);
+        }
     } catch (const Standard_Failure& failure) {
         out = {};
         out.error = std::string("This view could not be drawn: ") + failure.what();
     }
+    return out;
+}
+
+/// The edges of a flat pattern get names of their own. The names hold the number of edges, so that a
+/// dimension on a part that has changed is lost rather than on another edge.
+ViewGeometry Unfolded(const FlatSheet& sheet) {
+    ViewGeometry out;
+    const auto addEdge = [&](const Curve& curve, const std::string& name) {
+        SourceEdge edge;
+        edge.body = sheet.body;
+        edge.edge = name;
+        edge.points = curve.points;
+        edge.start = curve.points.front();
+        edge.end = curve.points.back();
+        edge.middle = curve.points.size() > 2 ? curve.points[curve.points.size() / 2] : Middle(edge.start, edge.end);
+        edge.visible = true;
+        if (curve.kind == Curve::Kind::Line) {
+            edge.kind = SourceEdge::Kind::Line;
+            edge.points = {edge.start, edge.middle, edge.end};
+        } else if (curve.kind == Curve::Kind::Arc) {
+            edge.kind = SourceEdge::Kind::Circle;
+            edge.center = curve.center;
+            edge.radius = curve.radius;
+            edge.sweep = curve.sweep;
+        }
+        out.edges.push_back(std::move(edge));
+    };
+    const std::string count = "/" + std::to_string(sheet.outline.size());
+    for (std::size_t i = 0; i < sheet.outline.size(); ++i) {
+        const auto& curve = sheet.outline[i];
+        out.curves.push_back({curve, LineClass::Visible});
+        addEdge(curve, "flat " + std::to_string(i + 1) + count);
+        if (curve.kind == Curve::Kind::Arc && curve.sweep > 2.0 * kPi - 1.0e-6) {
+            out.holes.push_back({curve.center, 2.0 * curve.radius});
+        }
+    }
+    FindBounds(out);
+    for (std::size_t i = 0; i < sheet.forms.size(); ++i) {
+        out.curves.push_back({sheet.forms[i], LineClass::Tangent});
+        addEdge(sheet.forms[i], "form " + std::to_string(i + 1) + "/" + std::to_string(sheet.forms.size()));
+    }
+    for (const auto& bend : sheet.bends) {
+        for (std::size_t i = 0; i < bend.lines.size(); ++i) {
+            const Curve line = Line(bend.lines[i].first, bend.lines[i].second);
+            out.curves.push_back({line, LineClass::Bend});
+            addEdge(line, bend.id + " " + std::to_string(i + 1) + "/" + std::to_string(bend.lines.size()));
+        }
+    }
+    out.bends = sheet.bends;
+    AddCenterMarks(out);
     return out;
 }
 
@@ -760,35 +905,191 @@ std::string Key(const Frame& frame, const Cut* cut) {
 
 } // namespace
 
-struct Model::Impl {
+struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
     std::vector<ModelAnnotation> annotations;
     std::vector<Body> bodies;
+    std::vector<Arrangement> arrangements;
     std::map<std::string, std::shared_ptr<const ViewGeometry>> known;
+    std::vector<FlatSheet> flats;
+    std::map<const ViewGeometry*, std::vector<ShadedShape>> faces; // Of the views in `known`
+    std::map<std::string, std::shared_ptr<const Raster>> shaded;
+
+    ViewGeometry Arranged(int id, const Frame& frame, const Cut* cut, std::vector<ShadedShape>& seen) const {
+        if (id == 0) {
+            return Compute(bodies, {}, frame, cut, seen);
+        }
+        const auto it = std::find_if(arrangements.begin(), arrangements.end(), [id](const Arrangement& each) { return each.id == id; });
+        if (it == arrangements.end()) {
+            ViewGeometry lost;
+            lost.error = "The exploded view that this one shows is gone";
+            return lost;
+        }
+        std::vector<Body> placed;
+        std::vector<Trail> trails;
+        for (const auto& body : bodies) {
+            // Weld beads belong to the parts together.
+            if (it->hidden.contains(body.id) || body.id == kWeldBody) {
+                continue;
+            }
+            placed.push_back(body);
+            const auto by = it->moved.find(body.id);
+            if (by == it->moved.end() || std::hypot(by->second.x, by->second.y, by->second.z) < kSame) {
+                continue;
+            }
+            gp_Trsf motion;
+            motion.SetTranslation(gp_Vec(by->second.x, by->second.y, by->second.z));
+            placed.back().shape = body.shape.Moved(TopLoc_Location(motion));
+            if (it->trails) {
+                Bnd_Box box;
+                BRepBndLib::Add(body.shape, box);
+                const Vec3 middle = Mul(Add(From(box.CornerMin()), From(box.CornerMax())), 0.5);
+                trails.push_back({middle, Add(middle, by->second)});
+            }
+        }
+        return Compute(placed, trails, frame, cut, seen);
+    }
+
+    // --- In the background ---
+    bool background = false;
+    bool stopped = false;
+    bool abandoned = false; // The model is gone.
+    std::set<std::string> asked;
+    std::function<void()> finished;
+    std::vector<Vec3> corners;        // Of the boxes around the bodies
+    mutable std::mutex mutex;         // For everything here but the bodies and corners
+    std::condition_variable changed;
+
+    /// Runs `job` at once, or later when this model works in the background, and waits for it a moment.
+    /// What the job returns puts its result in place. `lock` holds the mutex, and `job` runs without it.
+    template <class Job>
+    void Work(std::unique_lock<std::mutex>& lock, const std::string& key, Job job) {
+        if (!background) {
+            lock.unlock();
+            std::unique_lock computing(Computing());
+            auto store = job(*this);
+            computing.unlock();
+            lock.lock();
+            store();
+            return;
+        }
+        if (stopped || !asked.insert(key).second) {
+            return;
+        }
+        RunLater([self = shared_from_this(), key, job = std::move(job)]() {
+            {
+                const std::lock_guard own(self->mutex);
+                if (self->abandoned || !self->asked.contains(key)) {
+                    return;
+                }
+            }
+            std::unique_lock computing(Computing());
+            auto store = job(*self);
+            computing.unlock();
+            const std::lock_guard own(self->mutex);
+            store();
+            self->asked.erase(key);
+            self->changed.notify_all();
+            if (self->finished) {
+                self->finished();
+            }
+        });
+        changed.wait_for(lock, patience, [&]() { return !asked.contains(key); });
+    }
+
+    /// What stands for a view until it is finished.
+    [[nodiscard]] std::shared_ptr<const ViewGeometry> Placeholder(const Frame& frame) const {
+        ViewGeometry out;
+        out.pending = true;
+        for (const auto& corner : corners) {
+            const Vec2 at = Project(frame, corner);
+            const bool isFirst = &corner == &corners.front();
+            out.low = isFirst ? at : Vec2{std::min(out.low.u, at.u), std::min(out.low.v, at.v)};
+            out.high = isFirst ? at : Vec2{std::max(out.high.u, at.u), std::max(out.high.v, at.v)};
+        }
+        return std::make_shared<const ViewGeometry>(std::move(out));
+    }
 };
 
-Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations)
-    : impl_(std::make_unique<Impl>()) {
+Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations, std::vector<Arrangement> arrangements,
+             std::vector<FlatSheet> flats)
+    : impl_(std::make_shared<Impl>()) {
+    impl_->arrangements = std::move(arrangements);
     impl_->annotations = std::move(annotations);
+    impl_->flats = std::move(flats);
     for (auto& body : bodies) {
         // A mesh has no edges to draw, and cutting it for a section would fail.
         const kernel::Shape drawn = kernel::WithoutMeshes(body.shape);
         const TopoDS_Shape& shape = kernel::OcctShape(drawn);
         if (!shape.IsNull()) {
             // Working out hidden lines writes to the shape. A copy keeps the order of the edges.
-            impl_->bodies.push_back({std::move(body.id), BRepBuilderAPI_Copy(shape).Shape(), std::move(body.edgeIds)});
+            impl_->bodies.push_back({std::move(body.id), BRepBuilderAPI_Copy(shape).Shape(), std::move(body.edgeIds), body.color});
         }
     }
     for (const auto& annotation : impl_->annotations) {
         for (const auto& bead : annotation.weld ? annotation.weld->beads : std::vector<kernel::Shape>{}) {
-            impl_->bodies.push_back({kWeldBody, BRepBuilderAPI_Copy(kernel::OcctShape(bead)).Shape(), {}});
+            impl_->bodies.push_back({kWeldBody, BRepBuilderAPI_Copy(kernel::OcctShape(bead)).Shape(), {}, {0.62, 0.60, 0.57}});
         }
     }
 }
 
-Model::~Model() = default;
+Model::~Model() {
+    const std::lock_guard lock(impl_->mutex);
+    impl_->abandoned = true;
+    impl_->finished = nullptr;
+}
+
+void Model::WorkInBackground() {
+    for (const auto& body : impl_->bodies) {
+        Bnd_Box bounds;
+        BRepBndLib::Add(body.shape, bounds);
+        if (bounds.IsVoid()) {
+            continue;
+        }
+        const gp_Pnt low = bounds.CornerMin();
+        const gp_Pnt high = bounds.CornerMax();
+        for (const double x : {low.X(), high.X()}) {
+            for (const double y : {low.Y(), high.Y()}) {
+                for (const double z : {low.Z(), high.Z()}) {
+                    impl_->corners.push_back({x, y, z});
+                }
+            }
+        }
+    }
+    impl_->background = true;
+}
+
+void Model::OnFinished(std::function<void()> call) const {
+    const std::lock_guard lock(impl_->mutex);
+    impl_->finished = std::move(call);
+}
+
+int Model::Waiting() const {
+    const std::lock_guard lock(impl_->mutex);
+    return static_cast<int>(impl_->asked.size());
+}
+
+void Model::Stop() const {
+    const std::lock_guard lock(impl_->mutex);
+    impl_->stopped = true;
+    impl_->asked.clear();
+}
+
+void Model::Continue() const {
+    const std::lock_guard lock(impl_->mutex);
+    impl_->stopped = false;
+}
+
+bool Model::IsStopped() const {
+    const std::lock_guard lock(impl_->mutex);
+    return impl_->stopped;
+}
 
 const std::vector<ModelAnnotation>& Model::Annotations() const {
     return impl_->annotations;
+}
+
+const std::vector<FlatSheet>& Model::Flats() const {
+    return impl_->flats;
 }
 
 bool Model::Empty() const {
@@ -804,9 +1105,30 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
         lost.error = "The view that this one was made from is gone";
         return std::make_shared<const ViewGeometry>(std::move(lost));
     }
+    if (view.kind == ViewKind::Base && !view.flat.empty()) {
+        const std::lock_guard lock(impl_->mutex);
+        auto& flat = impl_->known["flat " + view.flat];
+        if (!flat) {
+            const auto it = std::find_if(impl_->flats.begin(), impl_->flats.end(), [&](const FlatSheet& sheetOf) { return sheetOf.body == view.flat; });
+            ViewGeometry found;
+            if (it != impl_->flats.end()) {
+                found = Unfolded(*it);
+            } else {
+                found.error = "The sheet metal part of this flat pattern is gone";
+            }
+            flat = std::make_shared<const ViewGeometry>(std::move(found));
+        }
+        return flat;
+    }
     std::shared_ptr<const ViewGeometry> whole;
     if (view.kind == ViewKind::Detail) {
         whole = Geometry(sheet, *parent);
+        if (whole->pending) {
+            auto part = *whole;
+            part.low = Sub(view.detailCenter, {view.detailRadius, view.detailRadius});
+            part.high = Add(view.detailCenter, {view.detailRadius, view.detailRadius});
+            return std::make_shared<const ViewGeometry>(std::move(part));
+        }
         std::ostringstream text;
         text.precision(12);
         text << "detail " << whole.get() << ' ' << view.detailCenter.u << ' ' << view.detailCenter.v << ' ' << view.detailRadius;
@@ -816,14 +1138,77 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
             cut = Cut{Add(Mul(parent->frame.right, view.cutFrom.u), Mul(parent->frame.up, view.cutFrom.v)),
                       TowardViewer(view.frame)};
         }
-        key = Key(view.frame, cut ? &*cut : nullptr);
+        key = std::to_string(ArrangementOf(sheet, view)) + ' ' + Key(view.frame, cut ? &*cut : nullptr);
     }
-    auto& known = impl_->known[key];
-    if (!known) {
-        known = std::make_shared<const ViewGeometry>(
-            whole ? Clip(*whole, view.detailCenter, view.detailRadius) : Compute(impl_->bodies, view.frame, cut ? &*cut : nullptr));
+    std::unique_lock lock(impl_->mutex);
+    if (const auto it = impl_->known.find(key); it != impl_->known.end()) {
+        return it->second;
     }
-    return known;
+    if (whole) {
+        auto part = std::make_shared<const ViewGeometry>(Clip(*whole, view.detailCenter, view.detailRadius));
+        impl_->faces[part.get()] = impl_->faces[whole.get()];
+        return impl_->known[key] = std::move(part);
+    }
+    impl_->Work(lock, key, [key, frame = view.frame, cut, arrangement = ArrangementOf(sheet, view)](Impl& impl) {
+        std::vector<ShadedShape> faces;
+        ViewGeometry found;
+        try {
+            found = impl.Arranged(arrangement, frame, cut ? &*cut : nullptr, faces);
+        } catch (const std::exception& failure) {
+            found = {};
+            found.error = std::string("This view could not be drawn: ") + failure.what();
+        }
+        return [&impl, key, faces = std::move(faces), done = std::make_shared<const ViewGeometry>(std::move(found))]() mutable {
+            if (impl.known.contains(key)) {
+                return; // Asked for again after a stop
+            }
+            impl.faces[done.get()] = std::move(faces);
+            impl.known[key] = std::move(done);
+        };
+    });
+    const auto it = impl_->known.find(key);
+    return it != impl_->known.end() ? it->second : impl_->Placeholder(view.frame);
+}
+
+std::shared_ptr<const Raster> Model::Shading(const Sheet& sheet, const View& view) const {
+    const auto geometry = Geometry(sheet, view);
+    if (geometry->pending || !geometry->error.empty()) {
+        return nullptr;
+    }
+    std::unique_lock lock(impl_->mutex);
+    const auto faces = impl_->faces.find(geometry.get());
+    if (faces == impl_->faces.end() || faces->second.empty()) {
+        return nullptr;
+    }
+    std::ostringstream text;
+    text.precision(12);
+    text << "shaded " << geometry.get() << ' ' << view.scale;
+    for (const bool upright : {true, false}) {
+        for (const auto& part : BreaksOf(view, upright)) {
+            text << ' ' << upright << ' ' << part.from << ' ' << part.to;
+        }
+    }
+    const std::string key = text.str();
+    if (const auto it = impl_->shaded.find(key); it != impl_->shaded.end()) {
+        return it->second;
+    }
+    impl_->Work(lock, key, [key, view, geometry, shapes = faces->second](Impl& impl) {
+        std::shared_ptr<const Raster> done;
+        try {
+            done = std::make_shared<const Raster>(Shade(shapes, view, *geometry));
+        } catch (const std::exception&) {
+            done = std::make_shared<const Raster>(); // Its lines are still there.
+        }
+        return [&impl, key, done = std::move(done)]() mutable {
+            constexpr std::size_t kMost = 24; // Every scale that a view had is a picture of its own.
+            if (impl.shaded.size() > kMost) {
+                impl.shaded.clear();
+            }
+            impl.shaded[key] = std::move(done);
+        };
+    });
+    const auto it = impl_->shaded.find(key);
+    return it != impl_->shaded.end() ? it->second : nullptr;
 }
 
 } // namespace spark3d::drawing

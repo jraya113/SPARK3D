@@ -47,6 +47,8 @@ struct ModelAnnotation {
     double textHeight = 3.5;  // In mm of the model
     std::variant<ModelSize, Sign, std::string> content; // A string is a note
     std::optional<ModelWeld> weld{};
+    double unit = 1.0; // Millimeters in the unit of a geometric tolerance
+    DimensionStandard standard = DimensionStandard::Asme;
 };
 
 } // namespace spark3d::drawing

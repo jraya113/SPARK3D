@@ -55,9 +55,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::PatternRectangular, "Copies a body or some features in rows. An edge can give the direction", "body references edges"},
     TypeText{FeatureType::PatternCircular, "Copies a body or some features around an axis, a round face or a work axis", "body references reference toolBody toolFace"},
     TypeText{FeatureType::Mirror, "Mirrors a body or some features on a standard plane, a work plane or a flat face", "body references reference toolBody toolFace"},
-    TypeText{FeatureType::WorkPlane, "A plane to build on, at an offset from a standard plane or a flat face", "body face"},
-    TypeText{FeatureType::WorkAxis, "An axis to build on, through a point or a round face", "body face"},
-    TypeText{FeatureType::WorkPoint, "A point to build on", ""},
+    TypeText{FeatureType::WorkPlane, "A plane to build on. Offset: from the parameter plane or a flat face. Angle: from a second plane, turned around a straight edge. Midway: between a flat face and a second plane. ThreePoints: work points in references. TwoEdges. Tangent: on a round face, parallel to a second plane and then turned by angleDeg. AlongPath: across edges, at distance from their start. The second plane is toolFace, a work plane in reference, or the parameter plane", "body face edges references reference toolBody toolFace"},
+    TypeText{FeatureType::WorkAxis, "An axis to build on. Standard: through a point, or of a round face. Edge: along a straight edge, or through the center of a round one. TwoPoints: work points in references. TwoPlanes: a flat face, and toolFace, a work plane in reference or the parameter plane", "body face edges references reference toolBody toolFace"},
+    TypeText{FeatureType::WorkPoint, "A point to build on: at coordinates, on an edge, where two edges meet, at the center of a round edge, or where a straight edge meets toolFace, a work plane in reference or the parameter plane", "body edges reference toolBody toolFace"},
     TypeText{FeatureType::Fastener, "A standard screw, nut or washer, on a face or at the origin point", "body face at origin"},
     TypeText{FeatureType::Mate, "Puts a face of one body on a face of another", "body face toolBody toolFace"},
     TypeText{FeatureType::Joint, "Connects two bodies so that they can move", "body face toolBody toolFace"},
@@ -101,7 +101,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::MoldCooling, "Bores for cooling water in one piece of a mold. axis is the way the mold opens, and flipped is for the piece above the part. count bores run along axis2, behind the part, or the lines of sketch say where they go", "body sketch"},
     TypeText{FeatureType::EjectorPins, "Pins through the core of a mold that push the part out, with their holes. diameter is a standard one: 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20 or 25. The points of sketch say where they go, or count pins find places with the cavity half as toolBody", "body toolBody sketch"},
     TypeText{FeatureType::MoldBase, "The plates, guide pillars, return pins and screws around the core, which is body, and the cavity, which is toolBody. reference is the EjectorPins feature, or none. axis is the way the mold opens. The guides stand beside the halves along width. A width of 0 takes the smallest common size that fits", "body toolBody reference"},
-    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references", "references body face toolBody toolFace"},
+    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references. A joint with asBuilt has a face only on toolBody and joins the parts where they are. RigidGroup and ContactSet take toolBodies", "references body face toolBody toolFace toolBodies"},
     TypeText{FeatureType::SheetMetalContour, "Bends an open sketch of lines and arcs into a sheet", "sketch"},
     TypeText{FeatureType::SheetMetalFold, "Bends a flat piece of a sheet along a line in a sketch", "body face sketch"},
     TypeText{FeatureType::SheetMetalRip, "Cuts a wall of a sheet open along a line in a sketch", "body face sketch"},
@@ -124,8 +124,12 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::RocketMotorMount, "The tube for the motor inside a body tube, with centering rings", "toolBody"},
     TypeText{FeatureType::RocketLug, "The small tube on a body tube that slides along the launch rod", "toolBody"},
     TypeText{FeatureType::RocketLoad, "The weight of a parachute or of something else inside a part of the rocket. It is not drawn", "toolBody"},
+    TypeText{FeatureType::Derive, "A body that another file has. It follows that file. It cannot be added here", ""},
+    TypeText{FeatureType::DerivedParameters, "Parameters that another file has. They follow that file. It cannot be added here", ""},
+    TypeText{FeatureType::JointOrigin, "A place for joints on a face or edge of a body, or halfway to a second face when toolFace is set. dx, dy and dz move it along its axes. A constraint takes it as BODY/FEATURE/origin in place of a face", "body face toolFace"},
+    TypeText{FeatureType::SplitFace, "Divides faces of a body at a plane, a work plane, a flat face or the lines of a sketch", "body faces reference toolBody toolFace"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::RocketLoad) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SplitFace) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -147,6 +151,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         if (parameter == param::kRelief) {
             return {"None", "Rectangular", "Round"};
         }
+    }
+    if (type == FeatureType::WorkPoint && parameter == param::kPosition) {
+        return {"Start", "Middle", "End"};
     }
     if (type == FeatureType::SheetMetalFold && parameter == param::kPosition) {
         return {"Middle", "Start", "End"};
@@ -211,9 +218,12 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::RocketLoad: return {"Parachute", "Electronics", "Ballast", "Other"};
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
+        case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
+        case FeatureType::WorkAxis: return {"Standard", "Edge", "TwoPoints", "TwoPlanes"};
+        case FeatureType::WorkPoint: return {"Coordinates", "OnEdge", "EdgesMeet", "CircleCenter", "LineAndPlane"};
         case FeatureType::Constraint:
             return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball",
-                    "Gear", "Rack", "Screw", "Cam", "Slot"};
+                    "Gear", "Rack", "Screw", "Cam", "Slot", "RigidGroup", "ContactSet"};
         case FeatureType::GearPair: return {"Cylindrical", "Internal", "Rack", "Bevel", "Worm"};
         case FeatureType::Spring: return {"Compression", "Extension", "Torsion", "Disc"};
         case FeatureType::Bearing: return {"Ball60", "Ball62", "Ball63", "Roller2", "Roller3", "Thrust511"};
@@ -241,8 +251,8 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 30> kSwitches{param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
-                                                        param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kSlideLimited, param::kTurnLimited,
+    constexpr std::array<std::string_view, 31> kSwitches{param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+                                                        param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kAsBuilt, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
                                                         param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage, param::kStaysOn};

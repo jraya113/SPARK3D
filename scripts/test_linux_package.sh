@@ -16,6 +16,7 @@ desktop-file-validate /usr/share/applications/spark3d.desktop
 echo test > /tmp/part.spark3d
 gio info -a standard::content-type /tmp/part.spark3d | grep -q 'content-type: application/x-spark3d$'
 gio mime application/x-spark3d | grep -q '^Default application.*spark3d.desktop$'
+gio mime application/x-spark3d-presentation | grep -q '^Default application.*spark3d.desktop$'
 echo "[OK] a double-click on a .spark3d file starts SPARK3D"
 
 xvfb-run -a timeout 120 spark3d --self-test /opt/spark3d/designs/openframe-5f/Top.step

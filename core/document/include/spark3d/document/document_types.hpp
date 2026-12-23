@@ -125,6 +125,12 @@ enum class FeatureType {
     RocketMotorMount,
     RocketLug,
     RocketLoad, // A parachute or another weight inside. It makes no body
+    Derive,     // A body of another file. It follows that file
+    DerivedParameters, // Parameters of another file. They follow that file
+    /// A place for joints on a body: on a face or an edge, or halfway to a second one on the same
+    /// body, and moved and turned from there. The document keeps `plane` there.
+    JointOrigin,
+    SplitFace,  // Divides targetFaceIds at a plane, a flat face or the lines of a sketch
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -136,6 +142,11 @@ enum class StandardPlane {
     Free, // Sketches only: FeatureNode::plane says where it lies
 };
 enum class StandardAxis { X, Y, Z };
+/// How a work plane is placed. Offset, Angle, Midway and Tangent start from a face or a plane.
+enum class WorkPlaneKind { Offset, Angle, Midway, ThreePoints, TwoEdges, Tangent, AlongPath };
+enum class WorkAxisKind { Standard, Edge, TwoPoints, TwoPlanes };
+enum class WorkPointKind { Coordinates, OnEdge, EdgesMeet, CircleCenter, LineAndPlane };
+enum class PlaceOnEdge { Start, Middle, End };
 using ConstraintKind = assembly::ConstraintKind; // Of a Constraint. The next two are for bodies of one document
 enum class MateKind { Mate, Flush, Angle };
 enum class JointKind { Rigid, Rotational, Slider, Cylindrical };
@@ -171,7 +182,7 @@ struct FeatureNode {
     std::string outputBodyId;
     std::string targetBodyId;
     std::string toolBodyId;
-    std::vector<std::string> toolBodyIds; // Further bodies used by a feature with many inputs
+    std::vector<std::string> toolBodyIds; // Further bodies used by a feature with many inputs. A Component takes their place
     std::string toolFaceId;               // Face on toolBodyId
     std::string referenceFeatureId;       // Work plane, work axis or sketch used by this feature
     /// The path sketch of a SweepSketch, the section sketches of a LoftSketch in order, or the
@@ -211,7 +222,23 @@ struct FeatureNode {
     /// was read or built from it, and `plane` is where its origin lies.
     std::string componentFile;
     std::shared_ptr<const ComponentPart> component;
+    /// Which configuration of that file. Empty takes the one that was active when the file was saved.
+    std::string componentConfiguration{};
+    /// What a Derive or a derived Sketch takes from the file: the ID that the body or sketch has there.
+    std::string sourceId{};
+    /// Of DerivedParameters: the names in this document, with the names in the file.
+    std::map<std::string, std::string> derivedParameters{};
+    /// How the parts of a rigid group or an as-built joint were placed when it was made. For a group,
+    /// where the others are, seen from the first one. For a joint, where it is on the target body.
+    /// The document fills this in when it is empty.
+    std::vector<kernel::Plane3> frames{};
 };
+
+/// True for a feature that takes its contents from another file and follows it.
+[[nodiscard]] inline bool IsDerived(const FeatureNode& f) {
+    return f.type == FeatureType::Derive || f.type == FeatureType::DerivedParameters ||
+           (f.type == FeatureType::Sketch && !f.sourceId.empty());
+}
 
 /// The number of a copy in FeatureNode::skippedCopies. The original is 0, and most patterns count on
 /// from there. In a rectangular pattern, the row is counted too, so that a longer row leaves out the
@@ -278,6 +305,9 @@ struct FeaturePreview {
     };
     std::vector<Body> bodies; // New and changed ones
     std::vector<std::string> removedBodyIds;
+    std::optional<kernel::Plane3> jointOrigin{}; // Where a new one would lie
+    FeatureType type = FeatureType::Box;
+    std::optional<kernel::Plane3> place{}; // Of a work feature. An axis runs along the normal
     std::vector<Change> changes{}; // Empty when that is not known
 };
 

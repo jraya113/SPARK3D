@@ -73,7 +73,7 @@ inline constexpr char kTapped[] = "tapped"; // 1 makes a hole for a screw thread
 inline constexpr char kThreadDepth[] = "threadDepth"; // 0 threads the whole hole
 inline constexpr char kEngrave[] = "engrave"; // 1 sinks a profile into the face, 0 raises it
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
-inline constexpr char kPosition[] = "position"; // A sheetmetal::BendPosition
+inline constexpr char kPosition[] = "position"; // A sheetmetal::BendPosition, or a PlaceOnEdge of a WorkPoint
 inline constexpr char kStartOffset[] = "startOffset"; // From the ends of an edge
 inline constexpr char kEndOffset[] = "endOffset";
 inline constexpr char kRelief[] = "relief"; // A sheetmetal::BendReliefType
@@ -208,6 +208,7 @@ inline constexpr char kFitting[] = "fitting"; // A CoolingFitting
 inline constexpr char kBehind[] = "behind"; // How far they stand out behind the core
 inline constexpr char kGuide[] = "guide";   // Length of the close fit
 inline constexpr char kClearance[] = "clearance";
+inline constexpr char kAsBuilt[] = "asBuilt";   // 1 joins the parts where they are. Only toolBody has a face
 inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
 inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
 inline constexpr char kSlideMin[] = "slideMin";
@@ -263,6 +264,12 @@ enum class BodyEffect {
 
 /// A Constraint that links joints, such as gears, and has no bodies of its own.
 [[nodiscard]] bool IsLinkOfJoints(const FeatureNode& feature);
+/// A Constraint for any number of parts, which are its tool bodies: a rigid group or a contact set.
+[[nodiscard]] bool IsSetOfParts(const FeatureNode& feature);
+
+/// What a Constraint has in place of a face ID when it holds on to a joint origin. `ofPart` is for
+/// one that is in the file of the placed part, where it has this feature ID.
+[[nodiscard]] std::string JointOriginId(const std::string& bodyId, const std::string& featureId, bool ofPart = false);
 
 /// The axis that the "axisLine" parameter names: an axis or a line of the sketch.
 [[nodiscard]] kernel::Result<kernel::Axis3> SketchAxis(const FeatureNode& f, const FeatureNode& sketch);

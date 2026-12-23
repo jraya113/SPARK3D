@@ -32,6 +32,10 @@ bool DesktopWorkspace::InsertDrawing(const QString&) {
     return false;
 }
 
+bool DesktopWorkspace::InsertPoints(const QString& path) {
+    return InsertDrawing(path);
+}
+
 bool DesktopWorkspace::InsertPicture(const QString& path) {
     return InsertDrawing(path);
 }

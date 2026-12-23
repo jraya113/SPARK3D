@@ -443,6 +443,9 @@ def replace_time():
     import selectors
     import signal
 
+    if sys.platform == "win32":  # Before the clock is replaced, because loading it looks at the time
+        from asyncio import windows_events
+
     start = round(_real_time() * SECOND)
     for name, offset in (("time", start), ("monotonic", 100 * SECOND), ("perf_counter", 100 * SECOND)):
         setattr(time, name, _clock(lambda offset=offset: offset, SECOND))
@@ -458,8 +461,14 @@ def replace_time():
     signal.pause = _pause
     builtins.input = _input
 
-    # asyncio waits here, also for real connections.
-    real_select = selectors.DefaultSelector.select
+    # asyncio waits here, also for real connections. On Windows it has a class of its own for that.
+    replace_select(selectors.DefaultSelector)
+    if sys.platform == "win32":
+        replace_select(windows_events.IocpProactor)
+
+
+def replace_select(waiting):
+    real_select = waiting.select
 
     def select(self, timeout=None):
         end = None if timeout is None else board.now + max(0, round(timeout * SECOND))
@@ -470,7 +479,7 @@ def replace_time():
             step = SECOND // 1000
             sleep_for(step if end is None else max(1000, min(step, end - board.now)))
 
-    selectors.DefaultSelector.select = select
+    waiting.select = select
 
 
 # --- The program ----------------------------------------------------------------------------------

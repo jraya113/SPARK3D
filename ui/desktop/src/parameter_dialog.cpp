@@ -764,7 +764,7 @@ void ParameterDialog::PlaceInHost() {
     const int around = heightOf(layout(), width_) - scroll_->minimumHeight();
     const int inputs = heightOf(scroll_->widget()->layout(), width_ - 2);
     const int room = std::max(kLeastInputs, area.height() - 2 * kMargin - around);
-    // The area would keep a scroll bar that it once had, because the inputs are taller beside one.
+    // Without the room that a bar takes, a long label may need one line more, and that would bring the bar.
     scroll_->setVerticalScrollBarPolicy(inputs > room ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
     scroll_->setFixedHeight(std::min(inputs, room));
     resize(width_, around + scroll_->minimumHeight());

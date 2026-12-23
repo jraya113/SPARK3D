@@ -60,9 +60,13 @@ public:
     /// See ModelScene::SetOpenSketch.
     void SetOpenSketch(const std::string& id);
 
+    /// See ModelScene::SetSurroundings.
+    void SetSurroundings(const std::vector<kernel::Shape>& shapes);
+    /// See ModelScene::SetFrames.
+    void SetFrames(const std::vector<kernel::Plane3>& frames);
     /// See ModelScene::SetBodyShifts.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);
-    void SetExplodedView(const std::vector<BodyShift>& shifts);
+    void SetExplodedView(const std::vector<BodyShift>& shifts, bool trails = true);
     [[nodiscard]] bool ShowsExplodedView() const noexcept;
 
     /// A finger starts to drag at a point of the widget. When one of these bodies is there, it follows
@@ -85,6 +89,7 @@ public:
     void SetChoosingPlane(bool on);
     /// See ModelScene::SetDatumsVisible.
     void SetDatumsVisible(bool on);
+    [[nodiscard]] bool DatumsVisible() const noexcept;
     /// Selects a plane, axis or point of the origin or a work plane, and nothing else. An empty ID
     /// only takes that selection back.
     void SelectDatum(const std::string& id);

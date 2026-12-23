@@ -9,6 +9,8 @@
 #include <QMimeData>
 #include <QTableWidget>
 
+#include <cmath>
+
 namespace {
 
 using spark3d::document::StandardPlane;
@@ -196,6 +198,44 @@ TEST_F(FindFeaturesTest, RefusesABodyThatWasMadeHere) {
     Click(QStringLiteral("findFeaturesButton"));
     EXPECT_NE(Error().find("already has its features"), std::string::npos) << Error();
     EXPECT_EQ(session.ListFeatures().size(), 1U);
+}
+
+TEST_F(DesktopFeatureTest, WorkFeaturesStartFromWhatIsSelected) {
+    const auto body = AddBox(40, 40, 20);
+    const auto place = [&]() { return session.ListFeatures().back().plane; };
+
+    Select(EdgeAt(body, {20, 0, 20}));
+    ClickAndAccept(QStringLiteral("workPlaneButton"), {{"angle", 45}});
+    ASSERT_EQ(session.ListFeatures().back().type, FeatureType::WorkPlane) << status;
+    EXPECT_EQ(session.ListFeatures().back().parameters.at(param::kKind), 1.0);
+    EXPECT_NEAR(std::abs(place().normal.y), std::sqrt(0.5), 1.0e-9);
+    EXPECT_NEAR(place().origin.z, 20.0, 1.0e-9);
+
+    Select(EdgeAt(body, {0, 0, 10}));
+    ClickAndAccept(QStringLiteral("workAxisButton"), {});
+    EXPECT_EQ(session.ListFeatures().back().parameters.at(param::kKind), 1.0);
+    EXPECT_NEAR(std::abs(place().normal.z), 1.0, 1.0e-9);
+
+    Select(EdgeAt(body, {20, 0, 20}));
+    Select(EdgeAt(body, {0, 20, 20}), true);
+    ClickAndAccept(QStringLiteral("workPointButton"), {});
+    EXPECT_EQ(session.ListFeatures().back().parameters.at(param::kKind), 2.0);
+    EXPECT_NEAR(place().origin.z, 20.0, 1.0e-9);
+    EXPECT_NEAR(place().origin.x, 0.0, 1.0e-9);
+
+    // Each has its row in the browser and can be changed there.
+    const auto name = session.ListFeatures()[1].name;
+    Edit(name, [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("offset"))->isVisible());
+        panel.findChild<QComboBox*>(QStringLiteral("kind"))->setCurrentIndex(0);
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("offset"))->isVisible());
+        Type(panel, "offset", QStringLiteral("5"));
+        panel.accept();
+    });
+    const auto changed = session.ListFeatures()[1];
+    EXPECT_TRUE(changed.targetEdgeIds.empty());
+    EXPECT_FALSE(changed.parameters.contains(param::kAngleDeg));
+    EXPECT_NEAR(changed.plane.origin.z, 5.0, 1.0e-9);
 }
 
 TEST_F(DesktopFeatureTest, AnExtrusionIsEditedInOneUndoStep) {
@@ -586,6 +626,16 @@ TEST_F(DesktopFeatureTest, CopiesAreLeftOutInThePanel) {
     ExpectAdded(FeatureType::PatternRectangular, 2);
     EXPECT_NEAR(Volume(box), 7000.0, 1.0e-6);
     EXPECT_EQ(session.ListFeatures().back().skippedCopies, std::vector<int>{spark3d::document::PatternCopy(1, 1)});
+}
+
+TEST_F(DesktopFeatureTest, SplitFaceDividesTheSelectedFace) {
+    const auto box = AddBox(40, 40, 20);
+    const double left = session.GetBodyBoundingBox(box).value.min.x;
+    Select(Face(box, up));
+    ClickAndAccept(QStringLiteral("splitFaceButton"), {{"plane", 0}, {"offset", left + 10.0}});
+    ExpectAdded(FeatureType::SplitFace, 2);
+    EXPECT_EQ(session.ListFaces(box).size(), 7u);
+    EXPECT_NEAR(Volume(box), 32000.0, 1.0e-6);
 }
 
 TEST_F(DesktopFeatureTest, BodiesAreCombinedSplitMovedAndScaled) {

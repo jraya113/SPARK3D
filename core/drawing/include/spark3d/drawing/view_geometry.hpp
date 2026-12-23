@@ -3,7 +3,13 @@
 #include "spark3d/drawing/drawing.hpp"
 #include "spark3d/drawing/model_annotations.hpp"
 
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -18,7 +24,9 @@ namespace spark3d::drawing {
 
 enum class LineClass { Visible,
                        Tangent, // Where faces meet smoothly
-                       Hidden };
+                       Hidden,
+                       Bend,    // Of a flat pattern
+                       Trail }; // From where a part belongs to where it is drawn
 
 struct DrawnCurve {
     Curve curve;
@@ -75,6 +83,32 @@ struct Hole {
     double sinkDiameter = 0.0; // Of a countersink, or 0
 };
 
+/// A bend of a sheet metal part, for its flat pattern.
+struct FlatBend {
+    std::string id;
+    double angle = 90.0; // Degrees
+    double radius = 0.0; // Inside
+    bool up = true;      // Folds towards the viewer
+    double kFactor = 0.0;
+    double allowance = 0.0;
+    std::vector<std::pair<Vec2, Vec2>> lines{}; // Its center line, in pieces where a hole interrupts it
+};
+
+/// A sheet metal body, unfolded.
+struct FlatSheet {
+    std::string body;
+    std::vector<Curve> outline{}; // Holes included
+    std::vector<Curve> forms{};   // Where punched shapes begin
+    std::vector<FlatBend> bends{};
+};
+
+/// Colors for the pixels of a rectangle, four bytes each (red, green, blue, opacity), from its upper left corner.
+struct Raster {
+    int width = 0;
+    int height = 0;
+    std::vector<std::uint8_t> pixels{};
+};
+
 /// What a view shows, in millimetres of the model.
 struct ViewGeometry {
     std::vector<DrawnCurve> curves;
@@ -83,11 +117,14 @@ struct ViewGeometry {
     std::vector<CenterLine> centerLines;
     std::vector<CutFace> cuts;
     std::vector<Hole> holes;
+    std::vector<FlatBend> bends; // Of a flat pattern
     Vec2 low{};
     Vec2 high{};
     double clipRadius = 0.0; // Of a detail view, around clipCenter
     Vec2 clipCenter{};
     std::string error; // Why there is nothing to see
+    /// It is still being worked out. Until then low and high are about right, and the rest is empty.
+    bool pending = false;
 
     [[nodiscard]] Vec2 Center() const { return {0.5 * (low.u + high.u), 0.5 * (low.v + high.v)}; }
     [[nodiscard]] const SourceEdge* Find(const std::string& body, const std::string& edge) const;
@@ -100,17 +137,27 @@ struct ModelBody {
     std::string id;
     kernel::Shape shape;
     std::vector<std::string> edgeIds; // By the index of the edge in the shape
+    std::array<double, 3> color{0.72, 0.76, 0.81}; // Red, green and blue from 0 to 1, for shaded views
+};
+
+/// The parts of an assembly drawn apart, or some of them left out.
+struct Arrangement {
+    int id = 0; // Not 0
+    std::map<std::string, Vec3> moved;
+    std::set<std::string> hidden;
+    bool trails = true;
 };
 
 /// The ID of the bodies that are weld beads. No body of a document has it.
 inline constexpr const char* kWeldBody = "weld";
 
 /// The bodies that a drawing shows, at one moment. Views are worked out when they are first asked
-/// for and then kept. Not for use by several threads at once.
+/// for and then kept. Not for use by several threads at once, but it can use one of its own.
 class Model {
 public:
     /// Bodies that are meshes are left out.
-    explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {});
+    explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {},
+                   std::vector<Arrangement> arrangements = {}, std::vector<FlatSheet> flats = {});
     ~Model();
     Model(const Model&) = delete;
     Model& operator=(const Model&) = delete;
@@ -119,10 +166,29 @@ public:
     [[nodiscard]] const std::vector<ModelAnnotation>& Annotations() const;
     /// Never null. `view` must belong to `sheet`, together with the views that it depends on.
     [[nodiscard]] std::shared_ptr<const ViewGeometry> Geometry(const Sheet& sheet, const View& view) const;
+    /// The faces of a view as they are lit, between the places on the sheet of the corners `low` and `high`
+    /// of its geometry. Null for a flat pattern and for a view that shows nothing.
+    [[nodiscard]] std::shared_ptr<const Raster> Shading(const Sheet& sheet, const View& view) const;
+    [[nodiscard]] const std::vector<FlatSheet>& Flats() const;
+
+    // --- In the background ---
+    /// From now on, Geometry waits for a new view only for the time of `patience`. After that it
+    /// returns one that is `pending`, and the view is worked out on another thread.
+    void WorkInBackground();
+    inline static std::chrono::milliseconds patience{80}; // So that small models never flicker
+    /// `call` runs on the other thread after each view, and never after this was called again.
+    void OnFinished(std::function<void()> call) const;
+    /// How many views are being worked out, or wait for it.
+    [[nodiscard]] int Waiting() const;
+    /// Drops the views that wait. They stay `pending` until Continue. A view that is being worked
+    /// out at this moment is still finished.
+    void Stop() const;
+    void Continue() const;
+    [[nodiscard]] bool IsStopped() const;
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> impl_;
+    std::shared_ptr<Impl> impl_; // Shared with the work in the background
 };
 
 } // namespace spark3d::drawing

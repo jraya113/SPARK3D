@@ -122,7 +122,7 @@ jobs:
       - name: Test
         shell: bash
         run: |
-          ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
+          ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error --timeout 1800
 
       # Fails when a library that the app or a Qt plugin needs cannot be found.
       - name: Package the app
@@ -254,7 +254,7 @@ jobs:
           cmake --build --preset linux-gcc-release
 
       - name: Test the GCC build
-        run: xvfb-run -a ctest --test-dir build/linux-gcc-release --output-on-failure --no-tests=error
+        run: xvfb-run -a ctest --test-dir build/linux-gcc-release --output-on-failure --no-tests=error --timeout 1800
 
       # The build folder is moved away, so the packaged app cannot borrow libraries from it.
       - name: Package the app and start it
@@ -293,7 +293,7 @@ jobs:
           cmake --build --preset linux-clang-release
 
       - name: Test the Clang build
-        run: xvfb-run -a ctest --test-dir build/linux-clang-release --output-on-failure --no-tests=error
+        run: xvfb-run -a ctest --test-dir build/linux-clang-release --output-on-failure --no-tests=error --timeout 1800
 
       - name: Create the archive
         if: inputs.tag != ''

@@ -1,109 +1,134 @@
-#include "desktop_test_fixture.hpp"
+#include "desktop_drawing_fixture.hpp"
 
-#include "drawing_canvas.hpp"
-#include "spark3d/drawing/drawing_file.hpp"
+#include <QFrame>
 
-#include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QTabBar>
-#include <QTabWidget>
 
 namespace {
 
-using spark3d::drawing::DimensionKind;
-using spark3d::drawing::FindView;
-using spark3d::drawing::FromSheet;
-using spark3d::drawing::Projection;
-using spark3d::drawing::Sheet;
-using spark3d::drawing::ToSheet;
-using spark3d::drawing::View;
-using spark3d::drawing::ViewKind;
-using spark3d::kernel::Vec2;
-using spark3d::ui::desktop::DrawingCanvas;
-
-class DesktopDrawingTest : public DesktopWorkspaceTest {
-protected:
-    DesktopDrawingTest() {
-        workspace.resize(1400, 900);
-        AddBox(60, 40, 20);
-        OpenTab(QStringLiteral("Drawing"));
-    }
-
-    void OpenTab(const QString& name) {
-        auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
-        for (int i = 0; i < ribbon->count(); ++i) {
-            if (ribbon->tabText(i) == name) {
-                ribbon->setCurrentIndex(i);
-                return;
-            }
-        }
-        FAIL() << name.toStdString();
-    }
-
-    DrawingCanvas& Canvas() { return *workspace.findChild<DrawingCanvas*>(QStringLiteral("drawingCanvas")); }
-    const Sheet& TheSheet() { return Canvas().CurrentSheet(); }
-
-    /// A place in the coordinates of a view, on the sheet.
-    Vec2 At(int view, double u, double v) { return ToSheet(*FindView(TheSheet(), view), {u, v}); }
-
-    void Move(const Vec2& at) {
-        QMouseEvent move(QEvent::MouseMove, Canvas().ToScreen(at), Canvas().mapToGlobal(Canvas().ToScreen(at)), Qt::NoButton,
-                         Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(&Canvas(), &move);
-    }
-    void Mouse(QEvent::Type type, const Vec2& at) {
-        const QPointF place = Canvas().ToScreen(at);
-        QMouseEvent event(type, place, Canvas().mapToGlobal(place), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
-                          type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(&Canvas(), &event);
-    }
-    void ClickAt(const Vec2& at) {
-        Move(at);
-        Mouse(QEvent::MouseButtonPress, at);
-        Mouse(QEvent::MouseButtonRelease, at);
-    }
-    void Drag(const Vec2& from, const Vec2& to) {
-        Move(from);
-        Mouse(QEvent::MouseButtonPress, from);
-        Mouse(QEvent::MouseMove, {0.5 * (from.u + to.u), 0.5 * (from.v + to.v)});
-        Mouse(QEvent::MouseMove, to);
-        Mouse(QEvent::MouseButtonRelease, to);
-    }
-    /// Runs `open`, which shows a panel, and hands the panel to `use`.
-    void WithPanel(const std::function<void()>& open, const std::function<void(QDialog&)>& use) {
-        bool seen = false;
-        QTimer::singleShot(0, [&]() {
-            if (auto* panel = OpenDialog()) {
-                seen = true;
-                use(*panel);
-            }
-        });
-        open();
-        EXPECT_TRUE(seen) << status;
-    }
-    void Edit(int id, const std::map<QString, double>& values) {
-        WithPanel([&]() { emit Canvas().EditRequested(id); }, [&](QDialog& panel) { Accept(panel, values); });
-    }
-
-    /// One view from above at 1:1.
-    int AddTopView() {
-        ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 4}, {"otherViews", 0}, {"scale", 6}});
-        EXPECT_EQ(TheSheet().views.size(), 1U) << refusal;
-        EXPECT_DOUBLE_EQ(TheSheet().views.back().scale, 1.0);
-        return TheSheet().views.back().id;
-    }
-};
-
-TEST_F(DesktopDrawingTest, BaseViewAddsTheStandardViews) {
+TEST_F(DesktopDrawingTest, BaseViewPlacesOneView) {
     ClickAndAccept(QStringLiteral("baseViewsButton"));
-    ASSERT_EQ(TheSheet().views.size(), 4U) << refusal;
-    EXPECT_TRUE(TheSheet().views.back().pictorial);
+    ASSERT_EQ(TheSheet().views.size(), 1U) << refusal;
     EXPECT_TRUE(workspace.IsModified());
-    // The next one stands alone, at the same scale.
+    // The next one has the same scale.
     const double scale = TheSheet().views.front().scale;
     ClickAndAccept(QStringLiteral("baseViewsButton"));
-    ASSERT_EQ(TheSheet().views.size(), 5U);
+    ASSERT_EQ(TheSheet().views.size(), 2U);
     EXPECT_DOUBLE_EQ(TheSheet().views.back().scale, scale);
+}
+
+TEST_F(DesktopDrawingTest, ClicksBesideTheBaseViewAddOthers) {
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(TheSheet().views.empty()) << "nothing is there before the user accepts";
+        const Vec2 base = Canvas().CurrentPlacing()->base;
+        Move({base.u + 150, base.v});
+        EXPECT_TRUE(Canvas().CurrentPlacing()->next) << "the view under the mouse is shown";
+        Move(base);
+        EXPECT_FALSE(Canvas().CurrentPlacing()->next);
+        ClickBeside(150, 0);
+        ClickBeside(140, 5); // There is one from this side already.
+        EXPECT_EQ(Canvas().CurrentPlacing()->others.size(), 1U);
+        ClickBeside(140, 90);
+        ClickBeside(0, 90);
+        QTest::keyClick(&Canvas(), Qt::Key_Backspace); // Takes the last one back.
+        ClickBeside(0, 90);
+        // The others come along, and one of them alone stays in line.
+        const Vec2 now = Canvas().CurrentPlacing()->base;
+        Drag(now, {now.u - 30, now.v - 10});
+        EXPECT_NEAR(Canvas().CurrentPlacing()->base.u, base.u - 30, 0.5);
+        const Vec2 side = Canvas().CurrentPlacing()->others[0].at;
+        Drag(side, {side.u + 10, side.v + 20});
+        Accept(panel);
+    });
+    const auto& views = TheSheet().views;
+    ASSERT_EQ(views.size(), 4U) << refusal;
+    EXPECT_NEAR(views[1].at.v, views[0].at.v, 1.0e-9);
+    EXPECT_NEAR(views[1].frame.right.y, 1.0, 1.0e-9) << "from the right side, in third angle";
+    EXPECT_TRUE(views[2].pictorial);
+    EXPECT_NEAR(views[3].at.u, views[0].at.u, 1.0e-9);
+    EXPECT_NEAR(views[3].frame.up.y, 1.0, 1.0e-9) << "from above";
+    Run("edit.undo");
+    EXPECT_TRUE(TheSheet().views.empty()) << "one step for all of them";
+}
+
+TEST_F(DesktopDrawingTest, TheCubeTurnsTheBaseView) {
+    const auto press = [this](std::size_t part) {
+        const auto cube = Canvas().CubeOfPlacing();
+        ASSERT_LT(part, cube.size());
+        ClickAt(Canvas().FromScreen(cube[part].second.center()));
+    };
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+        auto* side = panel.findChild<QComboBox*>(QStringLiteral("orientation"));
+        press(2); // The arrow on the right
+        EXPECT_EQ(side->currentText(), QStringLiteral("Right"));
+        press(1);
+        EXPECT_EQ(side->currentText(), QStringLiteral("Front"));
+        press(3); // Above
+        EXPECT_EQ(side->currentText(), QStringLiteral("Top"));
+        press(6); // Clockwise
+        EXPECT_EQ(side->currentText(), QStringLiteral("Turned"));
+        EXPECT_TRUE(Canvas().CurrentPlacing()->others.empty()) << "the cube is not a place for a view";
+        QTest::keyClick(&Canvas(), Qt::Key_Return);
+    });
+    ASSERT_EQ(TheSheet().views.size(), 1U) << refusal;
+    EXPECT_NEAR(TheSheet().views[0].frame.right.y, 1.0, 1.0e-9);
+    EXPECT_NEAR(TheSheet().views[0].frame.up.x, -1.0, 1.0e-9);
+    // The same while a view is edited. It can be moved, and more views can be added.
+    const int id = TheSheet().views[0].id;
+    const Vec2 before = TheSheet().views[0].at;
+    WithPanel([&]() { emit Canvas().EditRequested(id); }, [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("orientation"))->currentText(), QStringLiteral("Turned"));
+        const Vec2 base = Canvas().CurrentPlacing()->base;
+        Drag(base, {base.u - 40, base.v});
+        ClickBeside(150, 0);
+        Accept(panel);
+    });
+    ASSERT_EQ(TheSheet().views.size(), 2U) << refusal;
+    EXPECT_NEAR(TheSheet().views[0].at.u, before.u - 40, 0.5);
+    EXPECT_EQ(TheSheet().views[1].parent, id);
+    EXPECT_NEAR(TheSheet().views[1].at.v, TheSheet().views[0].at.v, 1.0e-9);
+}
+
+TEST_F(DesktopDrawingTest, EscapeLeavesTheSheetAsItWas) {
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog&) {
+        ClickBeside(150, 0);
+        QTest::keyClick(&Canvas(), Qt::Key_Escape);
+    });
+    EXPECT_TRUE(TheSheet().views.empty());
+    EXPECT_FALSE(Canvas().CurrentPlacing());
+}
+
+TEST_F(DesktopDrawingTest, ViewsAppearWhenTheyAreFinished) {
+    spark3d::drawing::Model::patience = std::chrono::milliseconds(0);
+    auto* progress = Canvas().findChild<QFrame*>(QStringLiteral("drawingProgress"));
+    auto* button = Canvas().findChild<QPushButton*>(QStringLiteral("drawingProgressButton"));
+    ASSERT_TRUE(progress && button);
+    EXPECT_TRUE(progress->isHidden());
+    Canvas().CurrentModel().Stop();
+    AddFourViews();
+    ASSERT_EQ(TheSheet().views.size(), 4U) << refusal;
+    EXPECT_TRUE(Canvas().Graphics().pending);
+    EXPECT_FALSE(progress->isHidden());
+    button->click(); // Continue
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return !Canvas().Graphics().pending; }, 60000));
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return progress->isHidden(); }, 60000));
+}
+
+TEST_F(DesktopDrawingTest, AnExplodedViewIsDrawn) {
+    AddBox(60, 40, 20, {0, 0, 20});
+    const auto heightOf = [this](std::size_t view) {
+        const auto geometry = Canvas().CurrentModel().Geometry(TheSheet(), TheSheet().views[view]);
+        EXPECT_TRUE(geometry->error.empty()) << geometry->error;
+        return geometry->high.v - geometry->low.v;
+    };
+    AddFourViews({{"arrangement", 1}});
+    ASSERT_EQ(TheSheet().views.size(), 4U) << refusal;
+    EXPECT_GT(heightOf(0), 41.0);
+    EXPECT_GT(heightOf(2), 41.0) << "The side view comes from the first one";
+    Edit(TheSheet().views[0].id, {{"arrangement", 0}});
+    EXPECT_DOUBLE_EQ(heightOf(0), 40.0);
+    EXPECT_DOUBLE_EQ(heightOf(2), 40.0);
 }
 
 TEST_F(DesktopDrawingTest, CancellingBaseViewLeavesTheSheetEmpty) {
@@ -230,6 +255,58 @@ TEST_F(DesktopDrawingTest, NotesAreWritten) {
     EXPECT_EQ(TheSheet().notes.size(), 1U);
 }
 
+/// Without a drawing. A click on the tab of the ribbon starts one.
+class NewDrawingTest : public DesktopWorkspaceTest {
+protected:
+    NewDrawingTest() {
+        workspace.resize(1400, 900);
+        AddBox(60, 40, 20);
+    }
+
+    /// Clicks the Drawing tab, and hands the window that opens to `use`. False when none opens.
+    bool OpenDrawingTab(const std::function<void(QDialog&)>& use) {
+        auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+        int tab = 0;
+        while (ribbon->tabText(tab) != QStringLiteral("Drawing")) {
+            ++tab;
+        }
+        bool asked = false;
+        QTimer::singleShot(50, &workspace, [&]() {
+            if (auto* ask = workspace.findChild<QDialog*>(QStringLiteral("newDocumentDialog"))) {
+                asked = true;
+                use(*ask);
+            }
+        });
+        QTest::mouseClick(ribbon->tabBar(), Qt::LeftButton, Qt::NoModifier, ribbon->tabBar()->tabRect(tab).center());
+        QTest::qWait(120);
+        return asked;
+    }
+    [[nodiscard]] DrawingCanvas* SheetOnScreen() { return workspace.findChild<DrawingCanvas*>(QStringLiteral("drawingCanvas")); }
+    [[nodiscard]] bool SheetIsShown() { return SheetOnScreen() != nullptr && SheetOnScreen()->isVisibleTo(&workspace); }
+    const Sheet& TheSheet() { return SheetOnScreen()->CurrentSheet(); }
+};
+
+TEST_F(NewDrawingTest, StartsWithTheChosenPaper) {
+    EXPECT_TRUE(OpenDrawingTab([](QDialog& ask) { ask.reject(); }));
+    EXPECT_FALSE(SheetIsShown()) << "back to the tab before";
+    EXPECT_TRUE(OpenDrawingTab([](QDialog& ask) {
+        ask.findChild<QAbstractButton*>(QStringLiteral("inch"))->setChecked(true);
+        EXPECT_EQ(ask.findChild<QAbstractButton*>(QStringLiteral("paperA3")), nullptr);
+        ask.findChild<QAbstractButton*>(QStringLiteral("paperANSIC"))->setChecked(true);
+        ask.findChild<QAbstractButton*>(QStringLiteral("portrait"))->setChecked(true);
+        ask.accept();
+    }));
+    ASSERT_TRUE(SheetIsShown());
+    EXPECT_DOUBLE_EQ(TheSheet().width, 431.8);
+    EXPECT_DOUBLE_EQ(TheSheet().height, 558.8);
+    EXPECT_EQ(workspace.Unit(), spark3d::document::LengthUnit::Millimeter) << "the unit is that of the model";
+    EXPECT_TRUE(TheSheet().views.empty());
+    // Asked once.
+    workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"))->setCurrentIndex(0);
+    EXPECT_FALSE(OpenDrawingTab([](QDialog& ask) { ask.reject(); }));
+    EXPECT_TRUE(SheetIsShown());
+}
+
 TEST_F(DesktopDrawingTest, SheetSetupChangesPaperProjectionAndTitleBlock) {
     AddTopView();
     ClickAndUse(QStringLiteral("sheetSetupButton"), [&](QDialog& panel) {
@@ -250,6 +327,22 @@ TEST_F(DesktopDrawingTest, SheetSetupChangesPaperProjectionAndTitleBlock) {
     EXPECT_EQ(TheSheet().views.size(), 1U);
 }
 
+TEST_F(DesktopDrawingTest, SheetSetupChoosesTheStandardOfTheDimensions) {
+    AddTopView();
+    const auto isShown = [&](const std::string& text) {
+        const auto& labels = Canvas().Graphics().labels;
+        return std::any_of(labels.begin(), labels.end(), [&](const auto& each) { return each.text.find(text) != std::string::npos; });
+    };
+    EXPECT_TRUE(isShown("ASME Y14.5-2018"));
+    ClickAndUse(QStringLiteral("sheetSetupButton"), [&](QDialog& panel) {
+        panel.findChild<QLineEdit*>(QStringLiteral("tolerances"))->setText(QStringLiteral("X.X \u00b10.2; ANGLES \u00b11\u00b0"));
+        Accept(panel, {{"standard", 0}});
+    });
+    EXPECT_TRUE(isShown("X.X \u00b10.2"));
+    ClickAndAccept(QStringLiteral("sheetSetupButton"), {{"standard", 1}});
+    EXPECT_FALSE(isShown("ASME"));
+}
+
 TEST_F(DesktopDrawingTest, ModelCommandsBringTheModelBack) {
     EXPECT_TRUE(Canvas().isVisibleTo(&workspace));
     QTimer::singleShot(0, [&]() {
@@ -263,6 +356,66 @@ TEST_F(DesktopDrawingTest, ModelCommandsBringTheModelBack) {
     EXPECT_TRUE(Canvas().isVisibleTo(&workspace));
     OpenTab(QStringLiteral("View"));
     EXPECT_FALSE(Canvas().isVisibleTo(&workspace));
+}
+
+TEST_F(DesktopDrawingTest, TheRibbonHasTheTabsOfADrawing) {
+    auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    const auto shown = [ribbon](const QString& name) {
+        int count = 0;
+        for (int i = 0; i < ribbon->count(); ++i) {
+            count += ribbon->isTabVisible(i) && ribbon->tabText(i) == name ? 1 : 0;
+        }
+        return count;
+    };
+    EXPECT_EQ(shown(QStringLiteral("Place Views")), 1);
+    EXPECT_EQ(shown(QStringLiteral("Annotate")), 1);
+    // A tool of the second tab leaves that tab open.
+    OpenTab(QStringLiteral("View"));
+    EXPECT_EQ(shown(QStringLiteral("Drawing")), 1);
+    EXPECT_EQ(shown(QStringLiteral("Annotate")), 1) << "the one for the model";
+    OpenTab(QStringLiteral("Drawing"));
+    for (int i = 0; i < ribbon->count(); ++i) {
+        if (ribbon->isTabVisible(i) && ribbon->tabText(i) == QStringLiteral("Annotate")) {
+            ribbon->setCurrentIndex(i);
+        }
+    }
+    EXPECT_TRUE(Canvas().isVisibleTo(&workspace));
+    Click(QStringLiteral("drawingTextButton"));
+    EXPECT_EQ(ribbon->tabText(ribbon->currentIndex()), QStringLiteral("Annotate"));
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::Text);
+}
+
+TEST_F(DesktopDrawingTest, TheBrowserListsSheetsAndViews) {
+    AddFourViews();
+    auto* browser = workspace.findChild<QTreeWidget*>(QStringLiteral("drawingBrowser"));
+    ASSERT_TRUE(browser->isVisibleTo(&workspace));
+    EXPECT_FALSE(workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))->isVisibleTo(&workspace));
+    auto* root = browser->topLevelItem(0);
+    ASSERT_EQ(root->childCount(), 1);
+    auto* first = root->child(0);
+    ASSERT_EQ(first->childCount(), 2) << "the title block and the base view";
+    auto* base = first->child(1);
+    EXPECT_EQ(base->text(0), QStringLiteral("View 1: Base"));
+    ASSERT_EQ(base->childCount(), 3);
+    EXPECT_EQ(base->child(0)->text(0), QStringLiteral("View 2: Projected"));
+    EXPECT_EQ(base->child(2)->text(0), QStringLiteral("View 4: Isometric"));
+
+    emit browser->itemClicked(base->child(0), 0);
+    QCoreApplication::processEvents();
+    EXPECT_EQ(Canvas().Selected(), TheSheet().views[1].id);
+    EXPECT_EQ(browser->currentItem()->text(0), QStringLiteral("View 2: Projected"));
+
+    Click(QStringLiteral("newSheetButton"));
+    root = browser->topLevelItem(0);
+    ASSERT_EQ(root->childCount(), 2);
+    EXPECT_TRUE(root->child(1)->font(0).bold());
+    emit browser->itemDoubleClicked(root->child(0), 0);
+    QCoreApplication::processEvents();
+    EXPECT_EQ(Canvas().SheetIndex(), 0);
+    EXPECT_TRUE(browser->topLevelItem(0)->child(0)->font(0).bold());
+
+    OpenTab(QStringLiteral("View"));
+    EXPECT_FALSE(browser->isVisibleTo(&workspace));
 }
 
 TEST_F(DesktopDrawingTest, DrawingIsSavedInTheDocument) {
@@ -444,7 +597,7 @@ TEST_F(DesktopDrawingTest, RevisionsAreAddedChangedAndRemoved) {
 }
 
 TEST_F(DesktopDrawingTest, TemplateStartsNewDrawings) {
-    ClickAndAccept(QStringLiteral("sheetSetupButton"), {{"sheetSize", 1}, {"projection", 1}});
+    ClickAndAccept(QStringLiteral("sheetSetupButton"), {{"sheetSize", 0}, {"paperOrientation", 1}, {"projection", 1}});
     const double width = TheSheet().width;
     ASSERT_NE(width, 420.0);
     const QString file = folder.filePath(QStringLiteral("shop.spark3dsheet"));

@@ -63,6 +63,21 @@ TEST(ParameterSheet, ReadsNamesValuesAndUnits) {
               (Lines{"width=40", "b=2*3"}));
 }
 
+TEST(ParameterSheet, ReadsPoints) {
+    const auto points = [](const char* text) { return PointsFromSheet(ReadCsv(text).value); };
+    const auto plain = points("1,2\n\n# a remark\n3.5,-4\n");
+    ASSERT_TRUE(plain.ok) << plain.error;
+    ASSERT_EQ(plain.value.size(), 2u);
+    EXPECT_DOUBLE_EQ(plain.value[1].u, 3.5);
+    EXPECT_DOUBLE_EQ(plain.value[1].v, -4.0);
+    const auto inches = points("in;;\nNo;Y;X\n1;2;0,5\n");
+    ASSERT_TRUE(inches.ok) << inches.error;
+    EXPECT_DOUBLE_EQ(inches.value.front().u, 12.7);
+    EXPECT_DOUBLE_EQ(inches.value.front().v, 50.8);
+    EXPECT_NE(points("1,2\n3\n").error.find("Row 2"), std::string::npos);
+    EXPECT_FALSE(points("a,b\n").ok);
+}
+
 TEST(ParameterSheet, ReadsFilesWithDecimalCommas) {
     EXPECT_EQ(Read("Name;Value;Unit\nwidth;12,5;mm\nmost;max(width, 3);\n"), (Lines{"width=12.5", "most=max(width, 3)"}));
     EXPECT_EQ(Read("sep=;\nwidth;12,5\n"), (Lines{"width=12.5"}));

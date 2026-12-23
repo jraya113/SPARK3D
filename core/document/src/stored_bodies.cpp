@@ -72,7 +72,7 @@ void DescribeTopology(BodyRecord& body) {
 bool CanKeepBodies(const FinishedBodies& finished) {
     return std::none_of(finished.features.begin(), finished.features.end(),
                         [](const FeatureNode& f) {
-                            return f.type == FeatureType::Component || f.type == FeatureType::Constraint;
+                            return !f.componentFile.empty() || f.type == FeatureType::Constraint;
                         }) &&
            std::none_of(finished.bodies.begin(), finished.bodies.end(),
                         [](const BodyRecord& b) { return b.openBends != nullptr; });

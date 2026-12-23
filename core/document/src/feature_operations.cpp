@@ -1,4 +1,6 @@
 #include "feature_operations.hpp"
+
+#include "joint_origin.hpp"
 #include "feature_support.hpp"
 #include "frame_features.hpp"
 #include "generated_features.hpp"
@@ -504,7 +506,7 @@ kernel::Result<Axis3> TurnAxis(const FeatureNode& f, const FeatureContext& conte
     }
     if (!f.referenceFeatureId.empty()) {
         const auto* reference = FindReference(f, context, FeatureType::WorkAxis);
-        return reference ? WorkAxisOf(*reference, context)
+        return reference ? EarlierAxis(*reference, context)
                          : Out::Failure("Work axis not found: '" + f.referenceFeatureId + "'");
     }
     return Out::Success({{}, AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)))});
@@ -541,7 +543,7 @@ kernel::Result<Plane3> ToolPlane(const FeatureNode& f, const FeatureContext& con
     }
     if (!f.referenceFeatureId.empty()) {
         const auto* reference = FindReference(f, context, FeatureType::WorkPlane);
-        return reference ? WorkPlaneOf(*reference, context)
+        return reference ? EarlierPlane(*reference, context)
                          : Out::Failure("Work plane not found: '" + f.referenceFeatureId + "'");
     }
     return Out::Success(OriginPlane(GetInt(f, param::kPlane, static_cast<int>(fallback))));
@@ -625,7 +627,7 @@ Outcome PlaceSketch(const FeatureNode& f, const FeatureContext& context) {
             return Fail("Work plane not found: '" + f.referenceFeatureId + "'");
         }
     }
-    const auto found = WorkPlaneOf(*base, context);
+    const auto found = base == &f ? WorkPlaneOf(f, context) : EarlierPlane(*base, context);
     if (!found) {
         return Fail(found.error);
     }
@@ -1003,6 +1005,41 @@ Outcome SplitBody(const FeatureNode& f, const FeatureContext& context) {
     return Outcome::Success(std::move(outcome));
 }
 
+Outcome SplitFace(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    std::vector<int> faces;
+    for (const auto& id : f.targetFaceIds) {
+        const auto target = FindTargetFace(context, f.targetBodyId, id, false);
+        if (!target.face) {
+            return Fail(target.error);
+        }
+        faces.push_back(target.face->currentIndex);
+    }
+    if (faces.empty()) {
+        return Fail("Select the faces to split");
+    }
+    kernel::Result<Shape> sheet;
+    if (const auto* sketch = f.toolFaceId.empty() ? SketchOf(f, context) : nullptr) {
+        sheet = kernel::SheetOfCurves(ProfileOf(*sketch->sketch), sketch->plane, *body.shape);
+    } else {
+        auto plane = ToolPlane(f, context, StandardPlane::XY);
+        if (!plane) {
+            return Fail(plane.error);
+        }
+        plane.value.origin = plane.value.origin + plane.value.normal * Get(f, param::kOffset, 0.0);
+        sheet = kernel::SheetOfPlane(plane.value, *body.shape);
+    }
+    if (!sheet) {
+        return Fail(sheet.error);
+    }
+    kernel::TopologyHistory history;
+    const auto divided = KernelAdapter::SplitFaces(*body.shape, faces, sheet.value, &history);
+    return Done(divided, std::move(history));
+}
+
 Outcome MoveWholeBody(const FeatureNode& f, const FeatureContext& context) {
     const BodyView body = context.findBody(f.targetBodyId);
     if (!body.shape) {
@@ -1342,9 +1379,17 @@ Outcome MakeForm(const FeatureNode& f) {
     return Done(kernel::Result<kernel::Shape>::Success(std::move(form.value.shape)));
 }
 
-Outcome Place(const FeatureNode& f) {
+Outcome Place(const FeatureNode& f, const FeatureContext& context) {
+    for (const auto& id : f.toolBodyIds) {
+        if (!context.findBody(id).shape) {
+            return Fail(BodyMissing(id));
+        }
+    }
     if (!f.component) {
         return Fail("The component has no part file");
+    }
+    if (f.component->isEmpty) {
+        return Outcome::Success({}); // It was made here and has no bodies yet.
     }
     if (f.component->shape.IsNull()) {
         return Fail(f.component->error);
@@ -1353,13 +1398,71 @@ Outcome Place(const FeatureNode& f) {
     if (placed) {
         placed.value.faceIds = &f.component->faceIds;
         placed.value.edgeIds = &f.component->edgeIds;
+        placed.value.removedBodyIds = f.toolBodyIds;
     }
     return placed;
 }
 
-template <typename T>
-Outcome WorkFeature(const kernel::Result<T>& resolved) {
-    return resolved ? Outcome::Success({}) : Fail(resolved.error);
+/// The item of the file that a derived feature takes, or why it is not there.
+template <typename Item>
+kernel::Result<const Item*> FindSource(const FeatureNode& f, const std::vector<Item> ComponentPart::* items, const char* what) {
+    using Out = kernel::Result<const Item*>;
+    if (!f.component) {
+        return Out::Failure("It is not known which file this comes from");
+    }
+    const auto& all = (*f.component).*items;
+    const auto found = std::find_if(all.begin(), all.end(), [&](const Item& item) { return item.id == f.sourceId; });
+    if (found != all.end()) {
+        return Out::Success(&*found);
+    }
+    return Out::Failure(IsUsable(*f.component) ? f.component->name + " no longer has this " + what : f.component->error);
+}
+
+Outcome Derive(const FeatureNode& f) {
+    const auto body = FindSource(f, &ComponentPart::bodies, "body");
+    if (!body) {
+        return Fail(body.error);
+    }
+    FeatureOutcome outcome;
+    outcome.shape = body.value->shape;
+    outcome.faceIds = &body.value->faceIds;
+    outcome.edgeIds = &body.value->edgeIds;
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome CheckDerivedParameters(const FeatureNode& f) {
+    if (!f.component || !IsUsable(*f.component)) {
+        return Fail(f.component ? f.component->error : "It is not known which file this comes from");
+    }
+    for (const auto& [name, source] : f.derivedParameters) {
+        if (!f.component->parameters.contains(source)) {
+            return Fail(f.component->name + " no longer has the parameter " + source + ". " + name + " keeps its last value");
+        }
+    }
+    return Outcome::Success({});
+}
+
+Outcome WorkFeature(const kernel::Result<Plane3>& place) {
+    if (!place) {
+        return Fail(place.error);
+    }
+    FeatureOutcome outcome;
+    outcome.plane = place.value;
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome PlaceForJoints(const FeatureNode& f, const FeatureContext& context) {
+    const auto body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail("Body not found: '" + f.targetBodyId + "'");
+    }
+    const auto frame = FrameOf(f, [&](const std::string& id) { return FindItem(body, id); });
+    if (!frame) {
+        return Fail(frame.error);
+    }
+    FeatureOutcome out;
+    out.plane = frame.value;
+    return Outcome::Success(std::move(out));
 }
 
 } // namespace
@@ -1411,7 +1514,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Mirror: return Mirror(f, context);
     case FeatureType::WorkPlane: return WorkFeature(WorkPlaneOf(f, context));
     case FeatureType::WorkAxis: return WorkFeature(WorkAxisOf(f, context));
-    case FeatureType::WorkPoint: return Outcome::Success({});
+    case FeatureType::WorkPoint: return WorkFeature(WorkPointOf(f, context));
     case FeatureType::Fastener: return Fastener(f, context);
     case FeatureType::Mate:
     case FeatureType::Joint: return Constrain(f, context);
@@ -1439,7 +1542,11 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::ExtendEdges:
     case FeatureType::ReplaceFace: return EvaluateSurface(f, context);
     case FeatureType::ImportedBody: return Imported(f);
-    case FeatureType::Sketch: return PlaceSketch(f, context);
+    case FeatureType::Sketch:
+        if (const auto source = IsDerived(f) ? FindSource(f, &ComponentPart::sketches, "sketch") : kernel::Result<const ComponentPart::Sketch*>::Success({}); !source) {
+            return Fail(source.error);
+        }
+        return PlaceSketch(f, context);
     case FeatureType::ExtrudeSketch: return ExtrudeSketch(f, context);
     case FeatureType::RevolveSketch: return TurnSketch(f, context);
     case FeatureType::SweepSketch: return SweepSketch(f, context);
@@ -1447,13 +1554,17 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::RibSketch: return RibSketch(f, context);
     case FeatureType::CombineBodies: return CombineBodies(f, context);
     case FeatureType::SplitBody: return SplitBody(f, context);
+    case FeatureType::SplitFace: return SplitFace(f, context);
     case FeatureType::MoveBody: return MoveWholeBody(f, context);
     case FeatureType::ScaleBody: return ScaleBody(f, context);
     case FeatureType::PatternSketch: return PatternSketch(f, context);
     case FeatureType::PatternPath: return PatternPath(f, context);
     case FeatureType::Coil: return TurnSketch(f, context);
     case FeatureType::Emboss: return Emboss(f, context);
-    case FeatureType::Component: return Place(f);
+    case FeatureType::Component: return Place(f, context);
+    case FeatureType::Derive: return Derive(f);
+    case FeatureType::DerivedParameters: return CheckDerivedParameters(f);
+    case FeatureType::JointOrigin: return PlaceForJoints(f, context);
     case FeatureType::Freeform: return MakeForm(f);
     case FeatureType::GearPair:
     case FeatureType::Shaft:

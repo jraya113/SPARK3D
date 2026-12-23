@@ -35,6 +35,13 @@ struct SlotSides {
     int capB = 0;
 };
 
+/// What SketchEditor::AutoDimension adds.
+struct AutoDimensions {
+    bool constraints = true; // Level, upright, square and smooth, where the lines already are so
+    bool dimensions = true;
+    bool fromCenter = true; // Also the place, measured from the origin
+};
+
 /// Empty when an edit worked, otherwise the reason why the sketch was left as it was.
 using EditError = std::string;
 
@@ -147,6 +154,10 @@ public:
     /// Adds a dimension with its present size. When the other constraints already set that size, it
     /// becomes driven. Returns its ID, or 0 when that failed.
     int AddDimension(document::SketchConstraint dimension);
+    /// Adds constraints and sizes to the selection, or to everything, until nothing can move any more.
+    EditError AutoDimension(const SketchSelection& selection, const AutoDimensions& wanted, int* added = nullptr);
+    /// Moves the selection and lets the curves between it and the rest follow, with their sizes.
+    EditError Stretch(const SketchSelection& selection, const kernel::Vec2& shift);
     /// Where curves of the profile end without meeting another one.
     [[nodiscard]] std::vector<kernel::Vec2> OpenEnds() const;
     /// Turns dimensions into ones that only show a size, and back.
@@ -210,6 +221,8 @@ private:
     void DropDangling(const std::vector<int>& maybeUnused);
     EditError Copy(const SketchSelection& selection, const SketchTransform& transform);
     int NewPointOn(const kernel::Vec2& at, int curve);
+    void AddObviousConstraints(const std::vector<document::SketchCurve>& curves);
+    void AddMissingSizes(const std::vector<document::SketchCurve>& curves, const std::vector<int>& points, bool fromCenter);
 
     document::SketchData data_;
     SolveResult status_;

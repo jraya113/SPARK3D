@@ -35,6 +35,7 @@
 #include <QVBoxLayout>
 
 #include <map>
+#include <set>
 #include <string>
 
 namespace spark3d::ui::desktop {
@@ -54,6 +55,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("openAction", tr("Open..."), "open", [this]() { OnOpen(); });
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
     add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
+    add("saveAsPresentationAction", tr("Save as Presentation..."), "new-presentation", [this]() { OnSaveAsPresentation(); });
     add("closeAction", tr("Close"), "close-document", [this]() { OnCloseDocument(); });
     add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
     menu->addSeparator();
@@ -198,6 +200,9 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
             const bool forDrawing = ribbon_->widget(drawingTabIndex_)->isAncestorOf(match->second);
             if (forDrawing) {
                 ribbon_->setCurrentIndex(drawingTabIndex_);
+            } else if (ribbon_->widget(sheetAnnotateTabIndex_)->isAncestorOf(match->second)) {
+                ribbon_->setCurrentIndex(drawingTabIndex_); // The other tab comes with the sheet.
+                ribbon_->setCurrentIndex(sheetAnnotateTabIndex_);
             } else if (ribbon_->widget(renderTabIndex_)->isAncestorOf(match->second)) {
                 ribbon_->setCurrentIndex(renderTabIndex_);
             } else if (pdmTabIndex_ >= 0 && ribbon_->widget(pdmTabIndex_)->isAncestorOf(match->second)) {
@@ -305,6 +310,17 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.find_features", &DesktopWorkspace::OnFindFeatures},
         {"model.edit_form", &DesktopWorkspace::OnEditForm},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
+        {"model.derive", &DesktopWorkspace::OnDerive},
+        {"asm.as_built_joint", &DesktopWorkspace::OnAsBuiltJoint},
+        {"asm.rigid_group", &DesktopWorkspace::OnRigidGroup},
+        {"asm.contact_set", &DesktopWorkspace::OnContactSet},
+        {"asm.joint_origin", &DesktopWorkspace::OnJointOrigin},
+        {"asm.copy_with_joints", &DesktopWorkspace::OnCopyWithJoints},
+        {"asm.fastener_stack", &DesktopWorkspace::OnFastenerStacks},
+        {"asm.create", &DesktopWorkspace::OnCreateComponent},
+        {"asm.edit_in_place", &DesktopWorkspace::OnEditInPlace},
+        {"asm.surroundings", &DesktopWorkspace::OnToggleSurroundings},
+        {"asm.make_part", &DesktopWorkspace::OnMakePart},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
         {"asm.update", &DesktopWorkspace::OnUpdateComponents},
         {"asm.replace", &DesktopWorkspace::OnReplaceComponent},
@@ -340,6 +356,16 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         return;
     }
     ClearError();
+    if (presentation_ && id == "asm.update") {
+        OnUpdatePresentation();
+        return;
+    }
+    static const std::set<std::string> kForPresentations{"asm.explode", "asm.open_part", "asm.return"};
+    if (presentation_ && !kForPresentations.contains(id) &&
+        (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id == "file.import")) {
+        Refuse(tr("A presentation cannot change its model. Choose Open Model on the Presentation tab."));
+        return;
+    }
     if (inSketch_) {
         if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
         if (id == "sketch.finish") { FinishAndResume(); return; }
@@ -421,7 +447,9 @@ void DesktopWorkspace::BuildShortcuts() {
                 if (DeleteInSimulation()) {
                     return;
                 }
-                if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
+                if (const int view = FocusedView(); view != 0) {
+                    ParameterDialog::RunCommand(this, [this, view]() { DeleteView(view); });
+                } else if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
                     ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
                 } else if (const int annotation = FocusedAnnotation(); annotation != 0) {
                     ParameterDialog::RunCommand(this, [this, annotation]() { DeleteAnnotation(annotation); });
@@ -465,15 +493,9 @@ void DesktopWorkspace::OnNewDrawing() {
     if (!OnFinishSketch()) {
         return;
     }
-    if (session_.ListFeatures().empty()) { // Otherwise the drawing follows the model.
-        if (!AskForUnit(tr("New Drawing"))) {
-            return;
-        }
-        UseUnitOfNewDocuments();
-        if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty()) {
-            drawing_.Reset(FreshDrawing());
-        }
-        emit DocumentMutated();
+    // A drawing that was started already is shown as it is.
+    if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty() && !StartDrawing()) {
+        return;
     }
     OpenDrawing();
 }
@@ -483,7 +505,9 @@ void DesktopWorkspace::OpenDrawing() {
         return;
     }
     ShowHome(false);
-    SelectRibbonTabByName(tr("Drawing"));
+    if (!drawingShown_) {
+        ribbon_->setCurrentIndex(drawingTabIndex_);
+    }
     emit StatusMessage(Unit() == document::LengthUnit::Inch
                            ? tr("Use Base View to put the model on the sheet. Dimensions are in inches, like the model.")
                            : tr("Use Base View to put the model on the sheet. Dimensions are in millimeters, like the model."));
@@ -493,9 +517,13 @@ void DesktopWorkspace::OnNewPresentation() {
     if (!OnFinishSketch()) {
         return;
     }
-    ShowHome(false);
-    SelectRibbonTabByName(tr("Presentation"));
-    emit StatusMessage(tr("Presentations show the current model."));
+    if (session_.ListBodies().empty() || !homePage_->isHidden()) {
+        const QString model = QFileDialog::getOpenFileName(this, tr("Choose a Part or an Assembly"), QString(), tr("SPARK3D Documents (*.spark3d)"));
+        if (model.isEmpty() || !OpenInTab(model)) {
+            return;
+        }
+    }
+    OnSaveAsPresentation();
 }
 
 void DesktopWorkspace::OnUndo() {

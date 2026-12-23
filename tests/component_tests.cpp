@@ -1,11 +1,14 @@
+#include "spark3d/assembly/contact.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/component_copy.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/related_parts.hpp"
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 
 #include <cmath>
 #include <gtest/gtest.h>
@@ -860,6 +863,272 @@ TEST_F(ConstraintTest, GoTogetherWithTheirPart) {
     move.targetBodyId = "body_2";
     move.parameters[param::kDx] = 5.0;
     EXPECT_NE(session.AddFeature(move).error.find("placed part"), std::string::npos);
+}
+
+// --- Joints where the parts are, rigid groups, joint origins and contact ---
+
+TEST_F(ConstraintTest, AnAsBuiltJointLeavesThePartsWhereTheyAre) {
+    const auto before = session.ListFeatures().at(1).plane;
+    FeatureNode f;
+    f.type = FeatureType::Constraint;
+    f.toolBodyId = "body_1";
+    f.toolFaceId = Face("body_1", {0, 0, 1});
+    f.targetBodyId = "body_2";
+    f.parameters = {{param::kKind, static_cast<double>(ConstraintKind::Rotational)}, {param::kAsBuilt, 1.0}};
+    const auto id = Add(f);
+    const auto now = session.ListFeatures().at(1).plane;
+    EXPECT_NEAR(now.origin.x, before.origin.x, 1e-6);
+    EXPECT_NEAR(now.origin.z, before.origin.z, 1e-6);
+    EXPECT_EQ(session.GetAssemblyState().freedom.at("feat_2"), 1);
+    EXPECT_NEAR(session.GetAssemblyState().joints.at(id).turnDeg, 0.0, 1e-6);
+
+    // It turns around the axis of the face, and 0 stays where the joint was made.
+    ASSERT_TRUE(session.SetParameter(id, param::kDriven, 1.0).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kAngleDeg, 90.0).ok);
+    const auto turned = session.ListFeatures().at(1).plane.origin;
+    EXPECT_GT(std::hypot(turned.x - before.origin.x, turned.y - before.origin.y), 20.0);
+    EXPECT_NEAR(turned.z, before.origin.z, 1e-6);
+    Save(session, folder / "joint.spark3d");
+    DocumentSession again;
+    Open(again, folder / "joint.spark3d");
+    ASSERT_TRUE(again.SetParameter(id, param::kAngleDeg, 0.0).ok);
+    EXPECT_NEAR(again.ListFeatures().at(1).plane.origin.x, before.origin.x, 1e-6);
+    EXPECT_NEAR(again.ListFeatures().at(1).plane.origin.y, before.origin.y, 1e-6);
+
+    // On another face it starts from where the parts are now.
+    auto changed = *session.GetFeature(id);
+    changed.toolFaceId = Face("body_1", {1, 0, 0});
+    changed.parameters[param::kAngleDeg] = 0.0;
+    ASSERT_TRUE(session.UpdateFeature(changed).ok);
+    EXPECT_NEAR(session.ListFeatures().at(1).plane.origin.x, turned.x, 1e-6);
+
+    f.targetBodyId = "body_1";
+    EXPECT_NE(session.AddFeature(f).error.find("two different parts"), std::string::npos);
+}
+
+TEST_F(ConstraintTest, ARigidGroupMovesAsOne) {
+    ASSERT_TRUE(session.AddFeature(Component(plate, {200, 0, 0}, {0, 45, 0})).ok);
+    ASSERT_TRUE(session.AddFeature(Component(plate, {0, 200, 0})).ok);
+    FeatureNode group;
+    group.type = FeatureType::Constraint;
+    group.toolBodyIds = {"body_2", "body_3", "body_4"};
+    group.parameters = {{param::kKind, static_cast<double>(ConstraintKind::RigidGroup)}};
+    const auto id = Add(group);
+    const auto place = [&](std::size_t i) { return session.ListFeatures().at(i).plane.origin; };
+    EXPECT_NEAR(place(2).x, 200.0, 1e-9);
+    EXPECT_EQ(session.GetFeature(id)->frames.size(), 2u);
+
+    const auto drag = session.DragComponent("body_3", {200, 0, 0});
+    ASSERT_TRUE(drag.ok) << drag.error;
+    ASSERT_TRUE(session.SetComponentPlaces(drag.value->To({250, 10, 5})).ok);
+    const auto distance = [](Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); };
+    EXPECT_GT(distance(place(2), {200, 0, 0}), 10.0);
+    EXPECT_NEAR(distance(place(2), place(3)), distance({200, 0, 0}, {0, 200, 0}), 1e-4);
+    EXPECT_NEAR(distance(place(1), place(3)), distance({100, 40, 70}, {0, 200, 0}), 1e-4);
+
+    // With a grounded part, the whole group stands still.
+    auto fixed = *session.GetFeature(id);
+    fixed.toolBodyIds.push_back("body_1");
+    ASSERT_TRUE(session.UpdateFeature(fixed).ok);
+    EXPECT_EQ(session.GetAssemblyState().freedom.at("feat_3"), 0);
+    group.toolBodyIds = {"body_2"};
+    EXPECT_NE(session.AddFeature(group).error.find("at least 2"), std::string::npos);
+    group.toolBodyIds = {"body_2", "gone"};
+    EXPECT_FALSE(session.AddFeature(group).ok);
+}
+
+TEST_F(ConstraintTest, JointOriginsCarryJoints) {
+    // Halfway between the two ends of the first plate, 5 mm up
+    FeatureNode origin;
+    origin.type = FeatureType::JointOrigin;
+    origin.name = "Middle";
+    origin.targetBodyId = "body_1";
+    origin.targetFaceId = Face("body_1", {0, 0, 1});
+    origin.toolBodyId = "body_1";
+    origin.toolFaceId = Face("body_1", {0, 0, -1});
+    origin.parameters = {{param::kDz, 25.0}, {param::kAngleDeg, 90.0}};
+    const auto middle = Add(origin);
+    const auto at = session.GetFeature(middle)->plane;
+    EXPECT_NEAR(at.origin.x, 15.0, 1e-9);
+    EXPECT_NEAR(at.origin.y, 10.0, 1e-9);
+    EXPECT_NEAR(at.origin.z, 30.0, 1e-9);
+    EXPECT_NEAR(at.normal.z, 1.0, 1e-9);
+
+    auto joint = Constrain(ConstraintKind::Rigid, {0, 0, 1}, {0, 0, -1});
+    joint.toolFaceId = spark3d::document::JointOriginId("body_1", middle);
+    const auto id = Add(joint);
+    EXPECT_NEAR(Second().min.z, 30.0, 1e-5); // Its lower side lies on the origin.
+    EXPECT_NEAR(Second().min.x, 0.0 + 15.0 - 10.0, 1e-5) << "it is turned by 90 degrees";
+    ASSERT_TRUE(session.SetParameter(middle, param::kDz, 45.0).ok);
+    EXPECT_NEAR(Second().min.z, 50.0, 1e-5);
+    // What is needed cannot go alone.
+    EXPECT_FALSE(session.RemoveFeature(middle, false).ok && session.GetFeature(id)->error.empty());
+}
+
+TEST_F(ConstraintTest, APartBringsItsJointOrigins) {
+    DocumentSession part;
+    const auto body = AddBox(part, 30, 20, 10);
+    FeatureNode origin;
+    origin.type = FeatureType::JointOrigin;
+    origin.name = "Hook";
+    origin.targetBodyId = body;
+    origin.targetFaceId = part.ListFaces(body).front().id;
+    origin.parameters = {{param::kDz, 7.0}};
+    ASSERT_TRUE(part.AddFeature(origin).ok);
+    const auto file = folder / "parts" / "hook.spark3d";
+    Save(part, file);
+    auto placed = Component(file, {0, 0, 200});
+    ASSERT_EQ(placed.component->jointOrigins.size(), 1u);
+    EXPECT_EQ(placed.component->jointOrigins[0].name, "Hook");
+    ASSERT_TRUE(session.AddFeature(placed).ok);
+
+    auto joint = Constrain(ConstraintKind::Ball, {0, 0, 1}, {0, 0, 1});
+    joint.targetBodyId = "body_3";
+    joint.targetFaceId = spark3d::document::JointOriginId("body_3", placed.component->jointOrigins[0].id, true);
+    Add(joint);
+    const auto f = session.ListFeatures().at(2);
+    const auto& frame = placed.component->jointOrigins[0].frame;
+    const auto held = spark3d::kernel::PlaceOnFrame(placed.component->shape, f.plane);
+    ASSERT_TRUE(held);
+    const auto& x = f.plane.xDir;
+    const auto& z = f.plane.normal;
+    const Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+    EXPECT_NEAR(f.plane.origin.x + frame.origin.x * x.x + frame.origin.y * y.x + frame.origin.z * z.x, 15.0, 1e-5);
+    EXPECT_NEAR(f.plane.origin.z + frame.origin.x * x.z + frame.origin.y * y.z + frame.origin.z * z.z, 10.0, 1e-5);
+
+    joint.targetFaceId = spark3d::document::JointOriginId("body_3", "gone", true);
+    EXPECT_NE(session.AddFeature(joint).error.find("joint origin"), std::string::npos);
+}
+
+TEST_F(ConstraintTest, PartsOfAContactSetStopWhenTheyTouch) {
+    // The second plate stands on the same ground, 70 mm away.
+    auto second = *session.GetFeature("feat_2");
+    second.plane = spark3d::document::PlaceFromAngles({100, 0, 0}, {0, 0, 0});
+    ASSERT_TRUE(session.UpdateFeature(second).ok);
+    const auto dragTo = [&](Vec3 target) {
+        const auto drag = session.DragComponent("body_2", {100, 0, 0});
+        EXPECT_TRUE(drag.ok) << drag.error;
+        const auto places = drag.value->To(target);
+        return std::pair{places.empty() ? Vec3{100, 0, 0} : places.at(0).place.origin, drag.value->StoppedBy()};
+    };
+    EXPECT_NEAR(dragTo({10, 0, 0}).first.x, 10.0, 1e-9) << "nothing stops it yet";
+
+    FeatureNode set;
+    set.type = FeatureType::Constraint;
+    set.toolBodyIds = {"body_1", "body_2"};
+    set.parameters = {{param::kKind, static_cast<double>(ConstraintKind::ContactSet)}};
+    Add(set);
+    EXPECT_EQ(session.GetAssemblyState().freedom.at("feat_2"), 6);
+    const auto [stopped, by] = dragTo({10, 0, 0});
+    EXPECT_NEAR(stopped.x, 30.0, 0.06);
+    ASSERT_TRUE(by);
+    EXPECT_EQ(by->first, "body_1");
+    EXPECT_NEAR(dragTo({-300, 0, 0}).first.x, 30.0, 0.06) << "it does not jump over the other part";
+    const auto slid = dragTo({10, 12, 0}).first; // Along the side that it hit
+    EXPECT_NEAR(slid.x, 30.0, 0.06);
+    EXPECT_NEAR(slid.y, 12.0, 0.1);
+    const auto [past, free] = dragTo({100, 80, 0});
+    EXPECT_NEAR(past.y, 80.0, 1e-9);
+    EXPECT_FALSE(free);
+
+    // Parts that are in each other from the start still move.
+    second = *session.GetFeature("feat_2");
+    second.plane.origin = {10, 0, 0};
+    ASSERT_TRUE(session.UpdateFeature(second).ok);
+    const auto drag = session.DragComponent("body_2", {10, 0, 0});
+    ASSERT_TRUE(drag.ok);
+    EXPECT_EQ(drag.value->OverlappedBefore().size(), 1u);
+    EXPECT_NEAR(drag.value->To({15, 0, 0}).at(0).place.origin.x, 15.0, 1e-9);
+}
+
+TEST_F(ComponentTest, AShaftInItsHoleTouchesButDoesNotOverlap) {
+    using spark3d::assembly::ContactSurface;
+    const auto cylinder = [](double radius, double height) {
+        DocumentSession part;
+        FeatureNode f;
+        f.type = FeatureType::Cylinder;
+        f.parameters = {{param::kRadius, radius}, {param::kHeight, height}};
+        const auto made = part.AddFeature(f);
+        EXPECT_TRUE(made.ok) << made.error;
+        return part.GetBodyShape(made.affectedBodyIds.at(0)).value;
+    };
+    DocumentSession block;
+    const auto body = AddBox(block, 40, 40, 20, {-20, -20, 0});
+    const auto drilled = spark3d::kernel::KernelAdapter::Boolean(block.GetBodyShape(body).value, cylinder(8, 20), spark3d::kernel::BooleanOp::Cut);
+    ASSERT_TRUE(drilled) << drilled.error;
+    const auto hole = ContactSurface::Make(drilled.value);
+    const auto shaft = ContactSurface::Make(cylinder(8, 60));
+    ASSERT_TRUE(hole) << hole.error;
+    ASSERT_TRUE(shaft) << shaft.error;
+    const auto at = [](Vec3 place, Vec3 turned) { return spark3d::document::PlaceFromAngles(place, turned); };
+    for (const double turn : {0.0, 7.0, 13.5, 45.0, 90.0}) {
+        for (const double z : {-30.0, -11.3, 0.0}) {
+            EXPECT_FALSE(FindOverlap(*hole.value, {}, *shaft.value, at({0, 0, z}, {0, 0, turn}))) << turn << " " << z;
+        }
+    }
+    const auto hit = FindOverlap(*hole.value, {}, *shaft.value, at({0.3, 0, -10}, {}));
+    EXPECT_TRUE(hit);
+    EXPECT_TRUE(FindOverlap(*hole.value, {}, *shaft.value, at({0, 0, -10}, {0, 5, 0})));
+    EXPECT_FALSE(FindOverlap(*hole.value, {}, *shaft.value, at({0, 0, 20}, {}))) << "it stands on top";
+    EXPECT_TRUE(FindOverlap(*hole.value, {}, *ContactSurface::Make(cylinder(2, 4)).value, at({14, 14, 8}, {}))) << "all of it is inside";
+    EXPECT_FALSE(ContactSurface::Make({}));
+}
+
+TEST_F(ConstraintTest, PartsAreCopiedWithTheirJoints) {
+    using spark3d::document::ConstraintSide;
+    // The second plate hangs on the first one, and a third one turns on the second one, geared to nothing yet.
+    const auto outer = Add(Constrain(ConstraintKind::Rigid, {0, 0, 1}, {0, 0, -1}));
+    ASSERT_TRUE(session.AddFeature(Component(plate, {0, 0, 100})).ok);
+    FeatureNode origin;
+    origin.type = FeatureType::JointOrigin;
+    origin.name = "Pivot1";
+    origin.targetBodyId = "body_2";
+    origin.targetFaceId = Face("body_2", {0, 0, 1});
+    origin.parameters = {{param::kDx, 6.0}};
+    const auto pivot = Add(origin);
+    auto hinge = Constrain(ConstraintKind::Rotational, {0, 0, 1}, {0, 0, 1});
+    hinge.name = "Hinge1";
+    hinge.toolBodyId = "body_2";
+    hinge.toolFaceId = spark3d::document::JointOriginId("body_2", pivot);
+    hinge.targetBodyId = "body_3";
+    hinge.targetFaceId = Face("body_3", {0, 0, -1});
+    Add(hinge);
+    FeatureNode group;
+    group.type = FeatureType::Constraint;
+    group.toolBodyIds = {"body_1", "body_2"};
+    group.parameters = {{param::kKind, static_cast<double>(ConstraintKind::RigidGroup)}};
+    Add(group);
+
+    const std::vector<std::string> copied{"body_2", "body_3"};
+    const auto open = spark3d::document::OutsideConstraints(session.ListFeatures(), copied);
+    ASSERT_EQ(open.size(), 1u);
+    EXPECT_EQ(open[0].featureId, outer);
+    EXPECT_EQ(open[0].outside.bodyId, "body_1");
+
+    // Without a new place, only what is among them comes along.
+    const auto loose = spark3d::document::CopyWithConstraints(session.ExportState(), copied, {0, 100, 0});
+    ASSERT_EQ(loose.size(), 4u);
+    const auto result = session.AddFeatures(loose);
+    ASSERT_TRUE(result.ok) << result.error;
+    ASSERT_EQ(session.ListBodies().size(), 5u);
+    const auto bodies = session.ListBodies();
+    EXPECT_NEAR(bodies[3].bounds.min.y, bodies[1].bounds.min.y + 100, 1e-5);
+    EXPECT_NEAR(bodies[4].bounds.min.z, bodies[2].bounds.min.z, 1e-5);
+    EXPECT_NEAR(bodies[4].bounds.min.x, bodies[2].bounds.min.x, 1e-5);
+    EXPECT_EQ(session.ListFeatures().back().name, "Hinge2");
+    const auto state = session.GetAssemblyState();
+    EXPECT_EQ(state.freedom.at(loose[0].id), 6);
+    ASSERT_TRUE(session.Undo().ok); // One step
+    EXPECT_EQ(session.ListBodies().size(), 3u);
+
+    // On another face of the first plate
+    const auto held = spark3d::document::CopyWithConstraints(session.ExportState(), copied, {0, 0, -50},
+                                                             {{outer, ConstraintSide{"body_1", Face("body_1", {0, 0, -1})}}});
+    ASSERT_EQ(held.size(), 5u);
+    const auto again = session.AddFeatures(held);
+    ASSERT_TRUE(again.ok) << again.error;
+    EXPECT_NEAR(session.ListBodies()[3].bounds.max.z, 0.0, 1e-5);
+    EXPECT_EQ(session.GetAssemblyState().freedom.at(held[0].id), 0);
 }
 
 } // namespace

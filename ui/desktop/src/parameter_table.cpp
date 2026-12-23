@@ -90,6 +90,12 @@ void DesktopWorkspace::OnShowParameterTable() {
         const auto parameters = session_.ListGlobalParameters();
         save->setEnabled(!parameters.empty());
         table->setRowCount(static_cast<int>(parameters.size()));
+        std::map<std::string, QString> derived; // Parameters from another document, and its file
+        for (const auto& f : session_.ListFeatures()) {
+            for (const auto& [name, source] : f.derivedParameters) {
+                derived[name] = QFileInfo(QString::fromStdString(f.componentFile)).fileName();
+            }
+        }
         for (int row = 0; row < table->rowCount(); ++row) {
             const auto& p = parameters[static_cast<std::size_t>(row)];
             auto* name = new QTableWidgetItem(QString::fromStdString(p.name));
@@ -101,6 +107,12 @@ void DesktopWorkspace::OnShowParameterTable() {
                 for (auto* item : {name, formula}) {
                     item->setFlags(item->flags() & ~Qt::ItemIsEditable);
                     item->setToolTip(tr("Change it in the spreadsheet"));
+                }
+            }
+            if (const auto source = derived.find(p.name); source != derived.end()) {
+                for (auto* item : {name, formula}) {
+                    item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+                    item->setToolTip(tr("Comes from %1. Change it there").arg(source->second));
                 }
             }
             table->setItem(row, kName, name);

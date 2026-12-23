@@ -51,8 +51,10 @@ void DesktopWorkspace::OnMaterialChanged(int index) {
     }
     if (documentMaterial_ && name.toStdString() == documentMaterial_->name) {
         SetMaterial(*documentMaterial_);
+        KeepMaterialInConfiguration();
     } else if (const auto material = FindMaterial(name)) {
         SetMaterial(*material);
+        KeepMaterialInConfiguration();
     } else {
         QMetaObject::invokeMethod(this, &DesktopWorkspace::FillMaterialChoice, Qt::QueuedConnection); // A favorite that is gone
     }
@@ -110,7 +112,10 @@ void DesktopWorkspace::OnShowMaterials() {
     const double volume =
         std::accumulate(bodies.begin(), bodies.end(), 0.0, [](double sum, const auto& body) { return sum + body.volume; });
     MaterialsWindow window(activeMaterial_, volume, this);
-    window.OnAssign([this](const materials::Material& material) { SetMaterial(material); });
+    window.OnAssign([this](const materials::Material& material) {
+        SetMaterial(material);
+        KeepMaterialInConfiguration();
+    });
     window.exec();
     FillMaterialChoice(); // The favorites can have changed.
 }
@@ -121,13 +126,59 @@ void DesktopWorkspace::StoreMaterial(document::DocumentState& state) const {
     // Also those of the library, so that the document keeps the numbers it was designed with when a
     // later version of the library has others.
     std::vector<materials::Material> used{activeMaterial_};
+    std::vector<std::string> names;
     for (const auto& [body, name] : document::BodyMaterials(state.records)) {
+        names.push_back(name);
+    }
+    for (const auto& row : state.configurations.rows) {
+        if (const auto cell = row.properties.find(document::kMaterialColumn); cell != row.properties.end()) {
+            names.push_back(cell->second);
+        }
+    }
+    for (const auto& name : names) {
         const auto same = [&name](const auto& other) { return other.name == name; };
         if (const auto material = MaterialNamed(name); material.name == name && std::none_of(used.begin(), used.end(), same)) {
             used.push_back(material);
         }
     }
     state.properties[kMaterialDataKey] = materials::WriteCsv(used);
+}
+
+void DesktopWorkspace::FollowConfiguration() {
+    const auto table = session_.Configurations();
+    const auto* row = table.Find(table.active);
+    if (!row) {
+        return;
+    }
+    const auto cell = [row](const char* column) {
+        const auto found = row->properties.find(column);
+        return found == row->properties.end() ? std::string() : found->second;
+    };
+    if (const auto name = cell(document::kMaterialColumn); !name.empty() && name != activeMaterial_.name) {
+        SetMaterial(MaterialNamed(name));
+    }
+    if (const auto finish = QString::fromStdString(cell(document::kAppearanceColumn)); !finish.isEmpty() && finish != activeAppearanceId_) {
+        const QSignalBlocker quiet(appearanceCombo_);
+        activeAppearanceId_ = finish;
+        ShowAppearance();
+    }
+}
+
+void DesktopWorkspace::KeepMaterialInConfiguration() {
+    auto table = session_.Configurations();
+    auto* row = table.Find(table.active);
+    if (!row || table.properties.empty()) {
+        return;
+    }
+    for (const auto& column : table.properties) {
+        row->properties[column] = column == document::kMaterialColumn ? activeMaterial_.name : activeAppearanceId_.toStdString();
+    }
+    if (table == session_.Configurations()) {
+        return;
+    }
+    // Not within the click on a list that the document fills again.
+    QMetaObject::invokeMethod(this, [this, table]() { Report(session_.SetConfigurations(table), tr("Changed %1.").arg(QString::fromStdString(table.active))); },
+                              Qt::QueuedConnection);
 }
 
 QString DesktopWorkspace::RestoreMaterial(const document::DocumentState& state) {
@@ -146,6 +197,7 @@ QString DesktopWorkspace::RestoreMaterial(const document::DocumentState& state) 
             appearanceCombo_->setCurrentIndex(index);
         }
     }
+    FollowConfiguration();
     FillMaterialChoice(); // Without the material of the last document
     return isUnknown ? QString::fromStdString(name) : QString();
 }

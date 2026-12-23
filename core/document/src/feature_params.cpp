@@ -119,15 +119,15 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::WorkPlane: {
-        static const Names kNames{param::kPlane, param::kOffset};
+        static const Names kNames{param::kPlane, param::kOffset, param::kKind, param::kAngleDeg, param::kDistance};
         return kNames;
     }
     case FeatureType::WorkAxis: {
-        static const Names kNames{param::kAxis, param::kDx, param::kDy, param::kDz};
+        static const Names kNames{param::kAxis, param::kDx, param::kDy, param::kDz, param::kKind, param::kPlane};
         return kNames;
     }
     case FeatureType::WorkPoint: {
-        static const Names kNames{param::kDx, param::kDy, param::kDz};
+        static const Names kNames{param::kDx, param::kDy, param::kDz, param::kKind, param::kPlane, param::kPosition};
         return kNames;
     }
     case FeatureType::Fastener: {
@@ -262,6 +262,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kPlane, param::kOffset, param::kKeep};
         return kNames;
     }
+    case FeatureType::SplitFace: {
+        static const Names kNames{param::kPlane, param::kOffset};
+        return kNames;
+    }
     case FeatureType::MoveBody: {
         static const Names kNames{param::kDx, param::kDy, param::kDz, param::kAxis, param::kAngleDeg};
         return kNames;
@@ -391,7 +395,11 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kOffset, param::kAngleDeg, param::kFlipped, param::kDriven,
                                   param::kSlideLimited, param::kSlideMin, param::kSlideMax,
                                   param::kTurnLimited, param::kTurnMin, param::kTurnMax,
-                                  param::kFirstCount, param::kSecondCount, param::kPitch};
+                                  param::kFirstCount, param::kSecondCount, param::kPitch, param::kAsBuilt};
+        return kNames;
+    }
+    case FeatureType::JointOrigin: {
+        static const Names kNames{param::kDx, param::kDy, param::kDz, param::kAngleDeg, param::kFlipped};
         return kNames;
     }
     case FeatureType::RocketNose: {
@@ -445,6 +453,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::DeleteFaces:
     case FeatureType::ImportedBody:
     case FeatureType::Freeform:
+    case FeatureType::Derive:
+    case FeatureType::DerivedParameters:
         return kNone;
     }
     return kNone;
@@ -454,6 +464,16 @@ bool IsLinkOfJoints(const FeatureNode& feature) {
     const auto kind = feature.parameters.find(param::kKind);
     return feature.type == FeatureType::Constraint && kind != feature.parameters.end() &&
            assembly::IsLink(static_cast<ConstraintKind>(static_cast<int>(kind->second)));
+}
+
+bool IsSetOfParts(const FeatureNode& feature) {
+    const auto kind = feature.parameters.find(param::kKind);
+    return feature.type == FeatureType::Constraint && kind != feature.parameters.end() &&
+           assembly::IsSet(static_cast<ConstraintKind>(static_cast<int>(kind->second)));
+}
+
+std::string JointOriginId(const std::string& bodyId, const std::string& featureId, bool ofPart) {
+    return ofPart ? bodyId + "/part-origin/" + featureId : bodyId + "/" + featureId + "/origin";
 }
 
 bool IsKnownParameter(FeatureType type, std::string_view name) {
@@ -501,13 +521,16 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalPunch:
     case FeatureType::ExtendEdges:
     case FeatureType::ReplaceFace:
+    case FeatureType::SplitFace:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
     case FeatureType::WorkPoint:
     case FeatureType::Sketch:
     case FeatureType::Constraint:
+    case FeatureType::JointOrigin:
     case FeatureType::RocketLoad:
+    case FeatureType::DerivedParameters:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BoundaryPatch:
@@ -531,6 +554,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::RocketMotorMount:
     case FeatureType::RocketLug:
     case FeatureType::MoldSplit:
+    case FeatureType::Derive:
     case FeatureType::EjectorPins:
     case FeatureType::MoldBase:
         return BodyEffect::AddsNew;

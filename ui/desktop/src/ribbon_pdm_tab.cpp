@@ -107,7 +107,7 @@ void DesktopWorkspace::MakePdmPage() {
     };
     host.place = [this](const QString& file) {
         LeaveDrawing();
-        placeAgain_ = document::ComponentFileName(ToPath(file));
+        placeAgain_ = {document::ComponentFileName(ToPath(file)), {}};
         ParameterDialog::RunCommand(this, [this]() { OnPlaceComponent(); });
     };
     host.openFiles = [this](bool onlyModified) { return OpenFiles(onlyModified); };

@@ -1,4 +1,7 @@
 #include "desktop_test_fixture.hpp"
+#include "parameter_dialog.hpp"
+
+#include <gtest/gtest-spi.h>
 
 #include <QSettings>
 
@@ -397,6 +400,18 @@ TEST_F(DesktopWorkspaceTest, MeshWritesAFileAndReportsItsSize) {
     Click(QStringLiteral("meshButton"));
     EXPECT_TRUE(QFileInfo(file).size() > 0) << status;
     EXPECT_NE(status.find("nodes"), std::string::npos) << status;
+}
+
+TEST_F(DesktopWorkspaceTest, AnUnansweredDialogFailsTheTestInsteadOfBlockingIt) {
+    dialogPatience = 300;
+    EXPECT_NONFATAL_FAILURE(QMessageBox::information(&workspace, QStringLiteral("Left open"), QStringLiteral("Nobody presses OK")),
+                            "Nobody presses OK");
+    // The same for the panel of a command.
+    spark3d::ui::desktop::ParameterDialog panel(QStringLiteral("Left open"), &workspace);
+    bool accepted = true;
+    EXPECT_NONFATAL_FAILURE(accepted = panel.Run(), "commandPanel");
+    EXPECT_FALSE(accepted);
+    EXPECT_EQ(OpenDialog(), nullptr);
 }
 
 } // namespace

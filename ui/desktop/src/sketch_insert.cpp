@@ -1,6 +1,7 @@
 // Puts drawing files and pictures into the open sketch.
 #include "parameter_dialog.hpp"
 #include "sketch_canvas.hpp"
+#include "spark3d/document/parameter_sheet.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #if defined(SPARK3D_HAS_ANIMATION)
@@ -282,6 +283,52 @@ bool DesktopWorkspace::InsertDrawing(const QString&) {
 }
 
 #endif
+
+void DesktopWorkspace::OnInsertPoints() {
+    const QString file = QFileDialog::getOpenFileName(this, tr("Insert Points"), QFileInfo(documentPath_).path(),
+                                                      document::CanUseExcelFiles() ? tr("Spreadsheets (*.xlsx *.csv)") : tr("CSV Files (*.csv)"));
+    if (!file.isEmpty()) {
+        InsertPoints(file);
+    }
+}
+
+bool DesktopWorkspace::InsertPoints(const QString& path) {
+    if (!inSketch_) {
+        Refuse(tr("Open a sketch first."));
+        return false;
+    }
+    const auto read = document::ReadPointSheet(std::filesystem::path(path.toStdU16String()));
+    if (!read.ok) {
+        Refuse(QString::fromStdString(read.error));
+        return false;
+    }
+    const auto& points = read.value;
+    if (std::any_of(points.begin(), points.end(), [](const Vec2& at) { return std::max(std::abs(at.u), std::abs(at.v)) > kReach; })) {
+        Refuse(tr("The points would reach more than 100 m from the center point."));
+        return false;
+    }
+    ParameterDialog dlg(tr("Insert Points"), this);
+    const auto* join = dlg.AddChoice(QStringLiteral("join"), tr("Insert as:"), {tr("Points"), tr("Lines"), tr("Spline")});
+    dlg.AddNote(QStringLiteral("count"))->setText(tr("%1 points in the file").arg(points.size()));
+    dlg.SetCheck([&]() { return join->currentIndex() > 0 && points.size() < 2 ? tr("A line needs at least two points.") : QString(); });
+    if (!dlg.Run()) {
+        return false;
+    }
+    std::vector<kernel::ProfileCurve> curves;
+    if (join->currentIndex() == 1) {
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            curves.push_back({kernel::SketchCurveKind::Line, {points[i], points[i + 1]}, 0.0});
+        }
+    } else if (join->currentIndex() == 2) {
+        curves.push_back({kernel::SketchCurveKind::Spline, points, 0.0});
+    }
+    if (!EditedSketch(sketchCanvas_->Editor().Insert(curves, curves.empty() ? points : std::vector<Vec2>{}, sketchCanvas_->ConstructionMode()),
+                      tr("Inserted %1 points.").arg(points.size()))) {
+        return false;
+    }
+    sketchCanvas_->FitAll();
+    return true;
+}
 
 void DesktopWorkspace::OnInsertPicture() {
     QStringList endings;

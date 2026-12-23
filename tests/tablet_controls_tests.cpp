@@ -167,7 +167,28 @@ protected:
     void Click(const QString& text) {
         QQuickItem* item = FindText(overlay_->quickWindow()->contentItem(), text);
         ASSERT_NE(item, nullptr) << "no control says " << text.toStdString();
+        for (auto* parent = item->parentItem(); parent != nullptr; parent = parent->parentItem()) {
+            if (parent->inherits("QQuickFlickable")) { // Long menus scroll.
+                const double below = item->mapToItem(parent, QPointF(0, item->height())).y() + 20.0 - parent->height();
+                if (below > 0.0) {
+                    parent->setProperty("contentY", parent->property("contentY").toDouble() + below);
+                }
+                break;
+            }
+        }
         ClickAt(item->mapToScene(QPointF(item->width() / 2, item->height() / 2)));
+    }
+
+    /// Opens the sheet with the paper that the window offers.
+    void StartDrawing() {
+        QTimer::singleShot(200, [this]() {
+            auto* ask = workspace_->findChild<QDialog*>("newDocumentDialog");
+            ASSERT_NE(ask, nullptr);
+            EXPECT_TRUE(ask->isVisible());
+            ask->accept();
+        });
+        Click("Drawing");
+        QTest::qWait(250);
     }
 
     void Drag(QPointF from, QPointF to) {
@@ -671,7 +692,7 @@ TEST_F(TabletControlsTest, EveryCommandAndStepHasADrawing) {
         EXPECT_FALSE(ui::icons::FindIcon(command.value("icon").toString()).isEmpty())
             << command.value("label").toString().toStdString();
     }
-    for (int type = 0; type <= static_cast<int>(document::FeatureType::RocketLoad); ++type) {
+    for (int type = 0; type <= static_cast<int>(document::FeatureType::SplitFace); ++type) {
         document::FeatureNode step;
         step.type = static_cast<document::FeatureType>(type);
         const QString icon = TabletBridge::IconFor(step);
@@ -1181,7 +1202,7 @@ TEST_F(TabletControlsTest, PanelsOfThePictureSetEverythingTheDesktopCan) {
 
 TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
     SelectTopFace();
-    Click("Drawing");
+    StartDrawing();
     ASSERT_TRUE(Bridge()->Sheet().value("open").toBool()) << Toast();
     EXPECT_EQ(Bridge()->SelectionKindString(), "none");
     EXPECT_FALSE(Shows("Items"));
@@ -1192,10 +1213,11 @@ TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
         auto* panel = workspace_->findChild<QDialog*>("commandPanel");
         ASSERT_NE(panel, nullptr) << Toast();
         panel->findChild<QComboBox*>("orientation")->setCurrentIndex(4); // Top
-        panel->findChild<QCheckBox*>("otherViews")->setChecked(false);
         panel->accept();
     });
+    Click("Views");
     Click("Base View");
+    EXPECT_FALSE(Shows("Projected")) << "the group closes";
     QTest::qWait(400);
     const auto& canvas = *desktop_->findChild<ui::desktop::DrawingCanvas*>("drawingCanvas");
     ASSERT_EQ(canvas.CurrentSheet().views.size(), 1u) << Toast();
@@ -1208,6 +1230,7 @@ TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
     const auto low = canvas.CurrentModel().Geometry(canvas.CurrentSheet(), view())->low;
     const auto high = canvas.CurrentModel().Geometry(canvas.CurrentSheet(), view())->high;
     const double middle = 0.5 * (low.u + high.u);
+    Click("Dimensions");
     Click("Dimension");
     EXPECT_EQ(Bridge()->Sheet().value("tool").toString(), "drawingDimensionButton");
     const QPointF edge = place(middle, high.v) + QPointF(0, 14);
@@ -1239,6 +1262,7 @@ TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
     Bridge()->drawCancel(again.x() + 60, again.y());
     EXPECT_NEAR(view().at.u, moved.u, 1.0e-9);
 
+    Click("Sheets");
     Click("New Sheet");
     ASSERT_TRUE(Shows("Sheet 2"));
     Click("Sheet 1");
@@ -1346,7 +1370,8 @@ TEST_F(TabletControlsTest, ShowsNoQmlErrors) {
     QTest::qWait(50);
     Bridge()->run("sketch.cancel");
     QTest::qWait(50);
-    Click("Drawing");
+    StartDrawing();
+    Click("Sheets");
     Click("New Sheet");
     Click("Done");
     Click("Render");

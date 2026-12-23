@@ -37,8 +37,10 @@ bool FeatureForm::AddInputs() {
     case Type::Thread: Thread(); return true;
     case Type::CombineBodies: Combine(); return true;
     case Type::SplitBody: Split(); return true;
+    case Type::SplitFace: SplitFaces(); return true;
     case Type::WorkPlane: WorkPlane(); return true;
     case Type::WorkAxis: WorkAxis(); return true;
+    case Type::WorkPoint: WorkPoint(); return true;
     case Type::SheetMetalFace: SheetFace(); return true;
     case Type::SheetMetalFlange: EdgeFold(false); return true;
     case Type::SheetMetalHem: EdgeFold(true); return true;
@@ -48,8 +50,15 @@ bool FeatureForm::AddInputs() {
     case Type::SheetMetalCorner: SheetCorner(); return true;
     case Type::SheetMetalConvert: SheetConvert(); return true;
     case Type::Component:
-        generators::IsLibraryKey(start_.componentFile) ? StandardPart() : static_cast<void>(Placement());
+        if (start_.componentFile.empty()) {
+            NewPart();
+            return true;
+        }
+        generators::IsLibraryKey(start_.componentFile) ? StandardPart() : static_cast<void>((Version(), Placement()));
         return true;
+    case Type::Derive:
+    case Type::DerivedParameters: Derived(); return true;
+    case Type::Sketch: Derived(); return document::IsDerived(start_);
     case Type::GearPair: GearPair(); return true;
     case Type::Shaft: Shaft(); return true;
     case Type::Spring: Spring(); return true;
@@ -61,7 +70,12 @@ bool FeatureForm::AddInputs() {
     case Type::Gusset: Gusset(); return true;
     case Type::Pipe: Pipe(); return true;
     case Type::Harness: Harness(); return true;
-    case Type::Constraint: assembly::IsMotion(static_cast<document::ConstraintKind>(Whole(param::kKind, 0))) ? Motion() : Hold(); return true;
+    case Type::Constraint: {
+        const auto kind = static_cast<document::ConstraintKind>(Whole(param::kKind, 0));
+        assembly::IsSet(kind) ? PartSet() : assembly::IsMotion(kind) ? Motion() : Hold();
+        return true;
+    }
+    case Type::JointOrigin: JointOrigin(); return true;
     case Type::Freeform: start_.cage ? EditForm() : NewForm(); return true;
     case Type::MoldSplit: MoldSplit(); return true;
     case Type::MoldCooling: MoldCooling(); return true;
@@ -178,11 +192,6 @@ bool FeatureForm::AddInputs() {
         SkipInputs(count);
         return true;
     }
-    case Type::WorkPoint:
-        Length(param::kDx, "x", Tr("X:"), 0.0);
-        Length(param::kDy, "y", Tr("Y:"), 0.0);
-        Length(param::kDz, "z", Tr("Z:"), 0.0);
-        return true;
     case Type::MoveBody: {
         const auto* body = TargetBody(Tr("Select a body"));
         auto* x = Length(param::kDx, "x", Tr("X:"), 0.0);
@@ -680,69 +689,13 @@ void FeatureForm::Split() {
     });
 }
 
-void FeatureForm::WorkPlane() {
-    auto* base = panel_.AddChoice(QStringLiteral("base"), Tr("Parallel to:"),
-                                  {Tr("YZ Plane"), Tr("XZ Plane"), Tr("XY Plane"), Tr("A flat face")});
-    auto* face = TargetFace(Tr("Select a flat face"));
-    base->setCurrentIndex(face->items.empty() ? Whole(param::kPlane, 2) : 3);
-    auto* offset = Length(param::kOffset, "offset", Tr("Offset:"), IsNew() ? 10.0 : 0.0);
-    AddArrow("offset", offset, [=, this]() -> std::optional<viewport::Handle> {
-        viewport::Handle handle;
-        handle.value = offset->value();
-        if (base->currentIndex() < 3) {
-            FeatureNode standard;
-            standard.type = FeatureType::Sketch;
-            standard.parameters[param::kPlane] = base->currentIndex();
-            const auto plane = workspace_.session_.PlaneForSketch(standard);
-            if (!plane) {
-                return std::nullopt;
-            }
-            handle.origin = plane.value.origin;
-            handle.direction = plane.value.normal;
-            return handle;
-        }
-        const auto info = InfoOf(face);
-        if (!info) {
-            return std::nullopt;
-        }
-        handle.origin = info->centroid;
-        handle.direction = info->normal;
-        return handle;
-    });
-    OnChange([=, this]() { panel_.SetShown(face->button, base->currentIndex() == 3); });
-    OnRead([base](FeatureNode& f) {
-        if (base->currentIndex() < 3) {
-            f.targetBodyId.clear();
-            f.parameters[param::kPlane] = base->currentIndex();
-        } else {
-            f.parameters.erase(param::kPlane);
-        }
-    });
-}
-
-void FeatureForm::WorkAxis() {
-    auto* base = panel_.AddChoice(QStringLiteral("base"), Tr("Direction:"),
-                                  {Tr("X Axis"), Tr("Y Axis"), Tr("Z Axis"), Tr("The axis of a round face")});
-    auto* face = TargetFace(Tr("Select a round face"));
-    base->setCurrentIndex(face->items.empty() ? Whole(param::kAxis, 2) : 3);
-    const std::vector<ValueBox*> through{Length(param::kDx, "x", Tr("Through X:"), 0.0),
-                                         Length(param::kDy, "y", Tr("Through Y:"), 0.0),
-                                         Length(param::kDz, "z", Tr("Through Z:"), 0.0)};
+void FeatureForm::SplitFaces() {
+    TargetFaces(Tr("Faces:"), Tr("Select the faces to split"));
+    auto* plane = PlaneInputs(Tr("Split at:"), 2, true);
+    auto* offset = Length(param::kOffset, "offset", Tr("Offset:"), 0.0);
     OnChange([=, this]() {
-        const bool onFace = base->currentIndex() == 3;
-        panel_.SetShown(face->button, onFace);
-        for (auto* box : through) {
-            panel_.SetShown(box, !onFace);
-        }
-    });
-    OnRead([base](FeatureNode& f) {
-        if (base->currentIndex() < 3) {
-            f.targetBodyId.clear();
-            f.parameters[param::kAxis] = base->currentIndex();
-        } else {
-            f.parameters.clear();
-            f.formulas.clear();
-        }
+        const auto reference = workspace_.session_.GetFeature(plane->currentData().toString().toStdString());
+        panel_.SetShown(offset, !reference || reference->type != FeatureType::Sketch);
     });
 }
 

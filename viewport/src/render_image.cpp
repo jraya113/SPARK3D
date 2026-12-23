@@ -58,7 +58,7 @@ kernel::Result<Picture> PicturePainter::Draw(const document::ICommandSession& se
         scene.SetSection(options.section);
     }
     scene.Sync(CaptureBodies(session));
-    scene.SetExplodedView(options.exploded);
+    scene.SetExplodedView(options.exploded, options.trails);
     scene.SetHiddenBodies(options.hiddenBodies);
     scene.SetSketches(CaptureSketches(session));
     scene.SetDisplayMode(options.displayMode);

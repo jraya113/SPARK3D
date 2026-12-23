@@ -38,9 +38,13 @@ Vec3 Cross(const Vec3& a, const Vec3& b) {
     return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 
+bool IsOriginAxis(const document::Datum& datum) {
+    return datum.kind == DatumKind::Axis && datum.id.starts_with("origin/");
+}
+
 /// Red, green and blue for X, Y and Z, as in the corner of the view.
 Rgb ColorOf(const document::Datum& datum) {
-    if (datum.kind == DatumKind::Axis) {
+    if (IsOriginAxis(datum)) {
         const Vec3& n = datum.place.normal;
         return n.x > 0.5 ? Rgb{0.83, 0.13, 0.13} : n.y > 0.5 ? Rgb{0.10, 0.55, 0.15} : Rgb{0.12, 0.30, 0.85};
     }
@@ -125,6 +129,13 @@ void DatumLayer::Set(const std::vector<document::Datum>& datums) {
     Build();
 }
 
+void DatumLayer::SetPreview(std::optional<document::Datum> datum) {
+    if (preview_ != datum) {
+        preview_ = std::move(datum);
+        Build();
+    }
+}
+
 void DatumLayer::SetReach(const Vec3& low, const Vec3& high) {
     const auto same = [](const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
     if (!same(low, low_) || !same(high, high_)) {
@@ -193,7 +204,11 @@ bool DatumLayer::Draws(const Item& item) const {
 
 void DatumLayer::Build() {
     Clear();
-    for (const auto& datum : datums_) {
+    auto all = datums_;
+    if (preview_) {
+        all.push_back(*preview_);
+    }
+    for (const auto& datum : all) {
         Item item;
         item.datum = datum;
         const auto& [origin, normal, right] = datum.place;
@@ -249,7 +264,7 @@ void DatumLayer::Build() {
         }
         if (datum.kind != DatumKind::Point) {
             item.label = vtkSmartPointer<vtkTextActor>::New();
-            const bool isAxis = datum.kind == DatumKind::Axis;
+            const bool isAxis = IsOriginAxis(datum); // The others have a name like a plane.
             item.label->SetInput(isAxis ? datum.name.substr(0, 1).c_str() : datum.name.c_str());
             item.label->GetPositionCoordinate()->SetCoordinateSystemToWorld();
             item.label->SetPosition(named.x, named.y);
@@ -271,7 +286,7 @@ void DatumLayer::Build() {
 
 void DatumLayer::Color() {
     for (const auto& item : items_) {
-        const bool isSelected = item.datum.id == selected_;
+        const bool isSelected = item.datum.id == selected_ || (preview_ && item.datum.id == preview_->id);
         const bool isHover = item.datum.id == hover_;
         const Rgb color = isSelected || isHover ? kSelected : ColorOf(item.datum);
         const int drawn = Draws(item) ? 1 : 0;
@@ -322,7 +337,7 @@ DatumLayer::Hit DatumLayer::Pick(double x, double y, double radius) const {
     };
     double closest = radius;
     for (const auto& item : items_) {
-        if (!Draws(item) || (choosing_ && item.datum.kind != DatumKind::Plane)) {
+        if (!Draws(item) || (preview_ && item.datum.id == preview_->id) || (choosing_ && item.datum.kind != DatumKind::Plane)) {
             continue;
         }
         for (const auto& [a, b] : item.lines) {

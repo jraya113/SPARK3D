@@ -15,8 +15,10 @@ namespace {
 using nlohmann::json;
 
 // 2 added breaks, symbols and tables. 3 added own title blocks. 4 added both sides of a weld, exact
-// and reference sizes, and the annotations of the model. 5 added cable harnesses.
-constexpr int kVersion = 5;
+// and reference sizes, and the annotations of the model. 5 added cable harnesses, and parts that are
+// drawn apart. 6 added ordinates, arc lengths, centers by hand, flat patterns, shading, sketches,
+// pictures, custom tables and the standard of the dimensions.
+constexpr int kVersion = 6;
 
 template <typename Enum>
 struct NamedValue {
@@ -33,19 +35,38 @@ constexpr std::array kAnchorKinds{
     NamedValue<AnchorKind>{AnchorKind::Start, "start"}, NamedValue<AnchorKind>{AnchorKind::End, "end"},
     NamedValue<AnchorKind>{AnchorKind::Middle, "middle"}, NamedValue<AnchorKind>{AnchorKind::Center, "center"},
     NamedValue<AnchorKind>{AnchorKind::Low, "low"}, NamedValue<AnchorKind>{AnchorKind::High, "high"},
-    NamedValue<AnchorKind>{AnchorKind::Whole, "whole"}};
+    NamedValue<AnchorKind>{AnchorKind::Whole, "whole"}, NamedValue<AnchorKind>{AnchorKind::Nearest, "nearest"},
+    NamedValue<AnchorKind>{AnchorKind::Farthest, "farthest"}};
 constexpr std::array kDimensionKinds{
     NamedValue<DimensionKind>{DimensionKind::Horizontal, "horizontal"},
     NamedValue<DimensionKind>{DimensionKind::Vertical, "vertical"},
     NamedValue<DimensionKind>{DimensionKind::Aligned, "aligned"},
     NamedValue<DimensionKind>{DimensionKind::Radius, "radius"},
     NamedValue<DimensionKind>{DimensionKind::Diameter, "diameter"},
-    NamedValue<DimensionKind>{DimensionKind::Angle, "angle"}};
+    NamedValue<DimensionKind>{DimensionKind::Angle, "angle"},
+    NamedValue<DimensionKind>{DimensionKind::ArcLength, "arcLength"},
+    NamedValue<DimensionKind>{DimensionKind::OrdinateX, "ordinateX"},
+    NamedValue<DimensionKind>{DimensionKind::OrdinateY, "ordinateY"}};
+constexpr std::array kCenterKinds{
+    NamedValue<CenterKind>{CenterKind::Mark, "mark"}, NamedValue<CenterKind>{CenterKind::Line, "line"},
+    NamedValue<CenterKind>{CenterKind::Pattern, "pattern"}};
+constexpr std::array kSketchKinds{
+    NamedValue<SketchKind>{SketchKind::Line, "line"}, NamedValue<SketchKind>{SketchKind::Rectangle, "rectangle"},
+    NamedValue<SketchKind>{SketchKind::Circle, "circle"}, NamedValue<SketchKind>{SketchKind::Arc, "arc"},
+    NamedValue<SketchKind>{SketchKind::Cloud, "cloud"}, NamedValue<SketchKind>{SketchKind::Tag, "tag"}};
+constexpr std::array kSketchStyles{
+    NamedValue<SketchStyle>{SketchStyle::Thin, "thin"}, NamedValue<SketchStyle>{SketchStyle::Thick, "thick"},
+    NamedValue<SketchStyle>{SketchStyle::Dashed, "dashed"}, NamedValue<SketchStyle>{SketchStyle::Center, "center"}};
 constexpr std::array kToleranceKinds{
     NamedValue<ToleranceKind>{ToleranceKind::None, "none"},
     NamedValue<ToleranceKind>{ToleranceKind::Symmetric, "symmetric"},
     NamedValue<ToleranceKind>{ToleranceKind::Deviation, "deviation"},
     NamedValue<ToleranceKind>{ToleranceKind::Limits, "limits"}};
+constexpr std::array kDimensionStandards{NamedValue<DimensionStandard>{DimensionStandard::Asme, "asme"},
+                                          NamedValue<DimensionStandard>{DimensionStandard::Iso, "iso"}};
+constexpr std::array kReaches{NamedValue<ToleranceReach>{ToleranceReach::Feature, "feature"},
+                              NamedValue<ToleranceReach>{ToleranceReach::AllAround, "allAround"},
+                              NamedValue<ToleranceReach>{ToleranceReach::AllOver, "allOver"}};
 constexpr std::array kProjections{NamedValue<Projection>{Projection::ThirdAngle, "third"},
                                   NamedValue<Projection>{Projection::FirstAngle, "first"}};
 
@@ -85,7 +106,9 @@ constexpr std::array kTableKinds{NamedValue<TableKind>{TableKind::Parts, "parts"
                                  NamedValue<TableKind>{TableKind::Welds, "welds"},
                                  NamedValue<TableKind>{TableKind::Harness, "harness"},
                                  NamedValue<TableKind>{TableKind::HarnessWires, "harnessWires"},
-                                 NamedValue<TableKind>{TableKind::HarnessPins, "harnessPins"}};
+                                 NamedValue<TableKind>{TableKind::HarnessPins, "harnessPins"},
+                                 NamedValue<TableKind>{TableKind::Bends, "bends"},
+                                 NamedValue<TableKind>{TableKind::Custom, "custom"}};
 
 template <typename Table, typename Enum>
 const char* NameOf(const Table& table, Enum value) {
@@ -207,7 +230,11 @@ json ToJson(const View& v) {
             {"cutTo", ToJson(v.cutTo)},
             {"detailCenter", ToJson(v.detailCenter)},
             {"detailRadius", v.detailRadius},
-            {"annotations", v.annotations}};
+            {"annotations", v.annotations},
+            {"shaded", v.shaded},
+            {"flat", v.flat},
+            {"bendNotes", v.bendNotes},
+            {"arrangement", v.arrangement}};
 }
 
 View ViewFrom(const json& j) {
@@ -231,21 +258,38 @@ View ViewFrom(const json& j) {
     v.detailCenter = Vec2From(j.at("detailCenter"));
     v.detailRadius = Number(j.at("detailRadius"));
     v.annotations = Switch(j, "annotations");
+    v.shaded = Switch(j, "shaded");
+    v.flat = j.value("flat", std::string());
+    v.bendNotes = !j.contains("bendNotes") || Switch(j, "bendNotes");
+    v.arrangement = j.value("arrangement", 0);
     for (const auto& part : ListIn(j, "breaks")) {
         v.breaks.push_back({part.at("upright").get<bool>(), Number(part.at("from")), Number(part.at("to")), part.at("ofParent").get<bool>()});
     }
     return v;
 }
 
-json ToJson(const Dimension& d) {
+json ToJson(const std::vector<Anchor>& all) {
     json anchors = json::array();
-    for (const auto& a : d.anchors) {
+    for (const auto& a : all) {
         anchors.push_back({{"body", a.body}, {"edge", a.edge}, {"kind", NameOf(kAnchorKinds, a.kind)}, {"last", ToJson(a.last)}});
     }
+    return anchors;
+}
+
+std::vector<Anchor> AnchorsFrom(const json& j) {
+    std::vector<Anchor> anchors;
+    for (const auto& a : j) {
+        anchors.push_back({a.at("body").get<std::string>(), a.at("edge").get<std::string>(),
+                           ValueOf(kAnchorKinds, a.at("kind")), Vec2From(a.at("last"))});
+    }
+    return anchors;
+}
+
+json ToJson(const Dimension& d) {
     return {{"id", d.id},
             {"view", d.view},
             {"kind", NameOf(kDimensionKinds, d.kind)},
-            {"anchors", anchors},
+            {"anchors", ToJson(d.anchors)},
             {"textAt", ToJson(d.textAt)},
             {"prefix", d.prefix},
             {"suffix", d.suffix},
@@ -254,7 +298,9 @@ json ToJson(const Dimension& d) {
             {"upper", d.upper},
             {"lower", d.lower},
             {"basic", d.basic},
-            {"reference", d.reference}};
+            {"reference", d.reference},
+            {"jog", d.jog},
+            {"clear", d.clear}};
 }
 
 Dimension DimensionFrom(const json& j) {
@@ -262,10 +308,7 @@ Dimension DimensionFrom(const json& j) {
     d.id = j.at("id").get<int>();
     d.view = j.at("view").get<int>();
     d.kind = ValueOf(kDimensionKinds, j.at("kind"));
-    for (const auto& a : j.at("anchors")) {
-        d.anchors.push_back({a.at("body").get<std::string>(), a.at("edge").get<std::string>(),
-                             ValueOf(kAnchorKinds, a.at("kind")), Vec2From(a.at("last"))});
-    }
+    d.anchors = AnchorsFrom(j.at("anchors"));
     d.textAt = Vec2From(j.at("textAt"));
     d.prefix = j.at("prefix").get<std::string>();
     d.suffix = j.at("suffix").get<std::string>();
@@ -275,6 +318,8 @@ Dimension DimensionFrom(const json& j) {
     d.lower = Number(j.at("lower"));
     d.basic = Switch(j, "basic");
     d.reference = Switch(j, "reference");
+    d.jog = Switch(j, "jog");
+    d.clear = Switch(j, "clear");
     return d;
 }
 
@@ -305,11 +350,22 @@ json ToJson(const SurfaceTexture& s) {
     return {{"kind", "surface"}, {"process", NameOf(kSurfaceProcesses, s.process)}, {"value", s.value}};
 }
 json ToJson(const GeometricTolerance& s) {
-    return {{"kind", "tolerance"},
-            {"characteristic", NameOf(kCharacteristics, s.characteristic)},
-            {"diameter", s.diameter},
-            {"value", s.value},
-            {"datums", s.datums}};
+    json j{{"kind", "tolerance"},
+           {"characteristic", NameOf(kCharacteristics, s.characteristic)},
+           {"diameter", s.diameter},
+           {"value", s.value},
+           {"datums", s.datums}};
+    for (const auto& row : s.more) {
+        json r{{"diameter", row.diameter}, {"value", row.value}, {"datums", row.datums}};
+        if (row.characteristic) {
+            r["characteristic"] = NameOf(kCharacteristics, *row.characteristic);
+        }
+        j["more"].push_back(std::move(r));
+    }
+    if (s.reach != ToleranceReach::Feature) {
+        j["reach"] = NameOf(kReaches, s.reach);
+    }
+    return j;
 }
 json ToJson(const WeldSign& s) {
     return {{"weld", NameOf(kWeldKinds, s.kind)},
@@ -390,8 +446,19 @@ Sign SignFrom(const json& sign) {
         return SurfaceTexture{ValueOf(kSurfaceProcesses, sign.at("process")), text("value")};
     }
     if (kind == "tolerance") {
-        return GeometricTolerance{ValueOf(kCharacteristics, sign.at("characteristic")), sign.at("diameter").get<bool>(),
-                                  text("value"), sign.at("datums").get<std::vector<std::string>>()};
+        GeometricTolerance out{ValueOf(kCharacteristics, sign.at("characteristic")), sign.at("diameter").get<bool>(),
+                               text("value"), sign.at("datums").get<std::vector<std::string>>()};
+        for (const auto& r : ListIn(sign, "more")) {
+            ToleranceRow row{std::nullopt, r.at("diameter").get<bool>(), r.at("value").get<std::string>(), r.at("datums").get<std::vector<std::string>>()};
+            if (const auto what = r.find("characteristic"); what != r.end()) {
+                row.characteristic = ValueOf(kCharacteristics, *what);
+            }
+            out.more.push_back(std::move(row));
+        }
+        if (const auto reach = sign.find("reach"); reach != sign.end()) {
+            out.reach = ValueOf(kReaches, *reach);
+        }
+        return out;
     }
     if (kind == "weld") {
         return WeldFrom(sign);
@@ -427,6 +494,9 @@ json ToJson(const Table& t) {
         j["source"] = t.source;
         j["scale"] = t.scale;
     }
+    if (t.kind == TableKind::Custom) {
+        j["cells"] = t.cells;
+    }
     return j;
 }
 
@@ -441,10 +511,59 @@ Table TableFrom(const json& j) {
         t.source = j.at("source").get<std::string>();
         t.scale = Positive(j.at("scale"));
     }
+    if (t.kind == TableKind::Custom) {
+        t.cells = j.at("cells").get<std::vector<std::vector<std::string>>>();
+        if (t.cells.empty() || t.cells.front().empty() ||
+            std::any_of(t.cells.begin(), t.cells.end(), [&](const auto& row) { return row.size() != t.cells.front().size(); })) {
+            throw std::runtime_error("the rows of a table are not equally long");
+        }
+    }
     for (const auto& revision : j.at("revisions")) {
         t.revisions.push_back({revision.at("name").get<std::string>(), revision.at("description").get<std::string>(), revision.at("date").get<std::string>()});
     }
     return t;
+}
+
+json ToJson(const CenterItem& c) {
+    return {{"id", c.id}, {"view", c.view}, {"kind", NameOf(kCenterKinds, c.kind)}, {"anchors", ToJson(c.anchors)}};
+}
+
+CenterItem CenterFrom(const json& j) {
+    CenterItem c{j.at("id").get<int>(), j.at("view").get<int>(), ValueOf(kCenterKinds, j.at("kind")), AnchorsFrom(j.at("anchors"))};
+    const auto count = c.anchors.size();
+    if (c.kind == CenterKind::Mark ? count != 1 : c.kind == CenterKind::Line ? count != 2 : count < 3) {
+        throw std::runtime_error("a center line is incomplete");
+    }
+    return c;
+}
+
+json ToJson(const SheetSketch& s) {
+    json points = json::array();
+    for (const auto& p : s.points) {
+        points.push_back(ToJson(p));
+    }
+    return {{"id", s.id}, {"view", s.view}, {"kind", NameOf(kSketchKinds, s.kind)}, {"points", points}, {"style", NameOf(kSketchStyles, s.style)}, {"text", s.text}};
+}
+
+SheetSketch SketchFrom(const json& j) {
+    SheetSketch s{j.at("id").get<int>(), j.at("view").get<int>(), ValueOf(kSketchKinds, j.at("kind")), {}, ValueOf(kSketchStyles, j.at("style")), j.at("text").get<std::string>()};
+    for (const auto& p : j.at("points")) {
+        s.points.push_back(Vec2From(p));
+    }
+    const auto count = s.points.size();
+    if (s.kind == SketchKind::Line ? count < 2 : count != (s.kind == SketchKind::Tag ? 1U : s.kind == SketchKind::Arc ? 3U : 2U)) {
+        throw std::runtime_error("a line on the sheet is incomplete");
+    }
+    return s;
+}
+
+json ToJson(const SheetPicture& p) {
+    return {{"id", p.id}, {"at", ToJson(p.at)}, {"width", p.width}, {"height", p.height}, {"data", *p.data}};
+}
+
+SheetPicture PictureFrom(const json& j) {
+    return {j.at("id").get<int>(), Vec2From(j.at("at")), Positive(j.at("width")), Positive(j.at("height")),
+            std::make_shared<const std::string>(j.at("data").get<std::string>())};
 }
 
 /// IDs must be different, and what depends on a view must come after it.
@@ -470,8 +589,7 @@ void Check(const Drawing& drawing) {
         }
         for (const auto& dimension : sheet.dimensions) {
             take(dimension.id);
-            const bool isRound = dimension.kind == DimensionKind::Radius || dimension.kind == DimensionKind::Diameter;
-            if (!views.contains(dimension.view) || dimension.anchors.size() != (isRound ? 1U : 2U)) {
+            if (!views.contains(dimension.view) || dimension.anchors.size() != (IsRound(dimension.kind) ? 1U : 2U)) {
                 throw std::runtime_error("a dimension is incomplete");
             }
         }
@@ -489,9 +607,24 @@ void Check(const Drawing& drawing) {
         }
         for (const auto& table : sheet.tables) {
             take(table.id);
-            if (table.kind == TableKind::Holes ? !views.contains(table.view) : table.view != 0) {
+            if (table.kind == TableKind::Holes || table.kind == TableKind::Bends ? !views.contains(table.view) : table.view != 0) {
                 throw std::runtime_error("a table has no view");
             }
+        }
+        for (const auto& center : sheet.centers) {
+            take(center.id);
+            if (!views.contains(center.view)) {
+                throw std::runtime_error("a center line has no view");
+            }
+        }
+        for (const auto& sketch : sheet.sketches) {
+            take(sketch.id);
+            if (sketch.view != 0 && !views.contains(sketch.view)) {
+                throw std::runtime_error("a line on the sheet has no view");
+            }
+        }
+        for (const auto& picture : sheet.pictures) {
+            take(picture.id);
         }
     }
 }
@@ -516,13 +649,17 @@ std::string Serialize(const Drawing& drawing) {
     j["version"] = kVersion;
     j["nextId"] = drawing.nextId;
     j["projection"] = NameOf(kProjections, drawing.projection);
+    j["standard"] = NameOf(kDimensionStandards, drawing.standard);
+    j["zones"] = drawing.zones;
     const auto& block = drawing.titleBlock;
     j["titleBlock"] = {{"title", block.title},
                        {"number", block.number},
                        {"author", block.author},
                        {"revision", block.revision},
                        {"date", block.date},
+                       {"tolerances", block.tolerances},
                        {"more", block.more}};
+    j["partOrder"] = drawing.partOrder;
     j["sheets"] = json::array();
     for (const auto& sheet : drawing.sheets) {
         json s{{"id", sheet.id}, {"name", sheet.name}, {"width", sheet.width}, {"height", sheet.height}};
@@ -546,6 +683,15 @@ std::string Serialize(const Drawing& drawing) {
         for (const auto& table : sheet.tables) {
             s["tables"].push_back(ToJson(table));
         }
+        const auto keep = [&s](const char* name, const auto& items) {
+            s[name] = json::array();
+            for (const auto& item : items) {
+                s[name].push_back(ToJson(item));
+            }
+        };
+        keep("centers", sheet.centers);
+        keep("sketches", sheet.sketches);
+        keep("pictures", sheet.pictures);
         if (sheet.block) {
             s["block"] = ToJson(*sheet.block);
         }
@@ -568,11 +714,16 @@ kernel::Result<Drawing> Parse(std::string_view text) {
         Drawing drawing;
         drawing.nextId = j.at("nextId").get<int>();
         drawing.projection = ValueOf(kProjections, j.at("projection"));
+        // Drawings from before there was a choice keep their look.
+        const auto standard = j.find("standard");
+        drawing.standard = standard == j.end() ? DimensionStandard::Iso : ValueOf(kDimensionStandards, *standard);
+        drawing.zones = j.value("zones", false);
         const auto& block = j.at("titleBlock");
-        drawing.titleBlock = {block.at("title").get<std::string>(), block.at("number").get<std::string>(), block.at("author").get<std::string>(), block.at("revision").get<std::string>(), block.at("date").get<std::string>(), {}};
+        drawing.titleBlock = {block.at("title").get<std::string>(), block.at("number").get<std::string>(), block.at("author").get<std::string>(), block.at("revision").get<std::string>(), block.at("date").get<std::string>(), block.value("tolerances", std::string()), {}};
         if (const auto more = block.find("more"); more != block.end()) {
             drawing.titleBlock.more = more->get<std::map<std::string, std::string>>();
         }
+        drawing.partOrder = ListIn(j, "partOrder").get<std::vector<std::string>>();
         for (const auto& s : j.at("sheets")) {
             Sheet sheet;
             sheet.id = s.at("id").get<int>();
@@ -593,6 +744,15 @@ kernel::Result<Drawing> Parse(std::string_view text) {
             }
             for (const auto& table : ListIn(s, "tables")) {
                 sheet.tables.push_back(TableFrom(table));
+            }
+            for (const auto& center : ListIn(s, "centers")) {
+                sheet.centers.push_back(CenterFrom(center));
+            }
+            for (const auto& sketch : ListIn(s, "sketches")) {
+                sheet.sketches.push_back(SketchFrom(sketch));
+            }
+            for (const auto& picture : ListIn(s, "pictures")) {
+                sheet.pictures.push_back(PictureFrom(picture));
             }
             if (const auto own = s.find("block"); own != s.end()) {
                 sheet.block = std::make_shared<const OwnTitleBlock>(BlockFrom(*own));

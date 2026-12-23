@@ -8,6 +8,7 @@ using namespace spark3d::tests;
 
 class BodyFeaturesTest : public SketchModelTest {
 protected:
+    using SketchModelTest::On;
     static FeatureNode On(FeatureType type, const std::string& body) { return From(type, {}, body); }
 
     std::string AddHole(const std::string& body, Vec2 at, double diameter = 4) {
@@ -280,6 +281,33 @@ TEST_F(BodyFeaturesTest, PatternsFollowSketches) {
     DocumentSession other;
     ASSERT_TRUE(other.LoadState(ParseDocument(text.value).value).ok);
     EXPECT_NEAR(other.GetBodyVolume(body).value, Volume(body), 1e-6);
+}
+
+TEST_F(BodyFeaturesTest, SketchesSplitFlatAndRoundFaces) {
+    const auto body = Box(40, 40, 10);
+    FeatureNode split = From(FeatureType::SplitFace, Sketch(Drawing().Circle({20, 20}, 6)), body);
+    split.targetFaceIds = {FaceWhere(body, [](const auto& face) { return face.normal.z > 0.9; })};
+    Add(split);
+    double smallest = 1e9;
+    for (const auto& face : session.ListFaces(body)) {
+        smallest = std::min(smallest, face.info.area);
+    }
+    EXPECT_EQ(session.ListFaces(body).size(), 7u);
+    EXPECT_NEAR(smallest, kPi * 36, 1e-3);
+    EXPECT_NEAR(Volume(body), 16000, 1e-6);
+
+    FeatureNode cylinder;
+    cylinder.type = FeatureType::Cylinder;
+    cylinder.parameters = {{"radius", 5}, {"height", 40}};
+    const auto rod = BodyOf(Add(cylinder));
+    // The short line is lengthened through the rod.
+    const Vec2 a = On(StandardPlane::XZ, {-1, 0, 10});
+    const Vec2 b = On(StandardPlane::XZ, {1, 0, 12});
+    FeatureNode around = From(FeatureType::SplitFace, Sketch(Drawing().Chain({a, b}, false), StandardPlane::XZ), rod);
+    around.targetFaceIds = {FaceWhere(rod, [](const auto& face) { return face.surfaceType == kernel::FaceSurfaceType::Cylinder; })};
+    Add(around);
+    EXPECT_EQ(session.ListFaces(rod).size(), 4u);
+    EXPECT_NEAR(Volume(rod), kPi * 25 * 40, 1e-3);
 }
 
 } // namespace

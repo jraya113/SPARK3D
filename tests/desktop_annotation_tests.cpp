@@ -126,6 +126,30 @@ TEST_F(DesktopAnnotationTest, SettingsAndHiding) {
     EXPECT_TRUE(Set().shown);
 }
 
+TEST_F(DesktopAnnotationTest, ToleranceHasASecondRowAndGoesAllAround) {
+    AddOn("modelToleranceButton", Face(body, {0, 0, 1}),
+          {{"value", "0.5"}, {"datum1", "A"}, {"secondValue", "0.1"}, {"secondDatums", "A"}},
+          {{"characteristic", 5}, {"reach", 1}, {"secondRow", 1}});
+    ASSERT_EQ(Set().items.size(), 1U);
+    const auto tolerance = std::get<drawing::GeometricTolerance>(std::get<drawing::Sign>(Set().items.front().content));
+    EXPECT_EQ(tolerance.reach, drawing::ToleranceReach::AllAround);
+    ASSERT_EQ(tolerance.more.size(), 1U);
+    EXPECT_FALSE(tolerance.more.front().characteristic) << "Composite";
+    EXPECT_EQ(tolerance.more.front().value, "0.1");
+    EXPECT_EQ(tolerance.more.front().datums, std::vector<std::string>{"A"});
+}
+
+TEST_F(DesktopAnnotationTest, GeneralToleranceByDecimalsAndStandard) {
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    EXPECT_EQ(Set().standard, drawing::DimensionStandard::Asme);
+    ClickAndAccept(QStringLiteral("annotationSettingsButton"),
+                   {{"standard", 1}, {"general", static_cast<double>(mbd::GeneralTolerance::ByDecimals)}, {"decimals1", 0.3}, {"angleTolerance", 2.0}});
+    EXPECT_EQ(Set().standard, drawing::DimensionStandard::Iso);
+    EXPECT_EQ(Set().general, mbd::GeneralTolerance::ByDecimals);
+    EXPECT_DOUBLE_EQ(Set().byDecimals.lengths[1], 0.3);
+    EXPECT_DOUBLE_EQ(Set().byDecimals.angle, 2.0);
+}
+
 TEST_F(DesktopAnnotationTest, WeldBetweenTwoFacesHasALengthAndGoesIntoATable) {
     const auto wall = AddBox(60, 8, 30, {0, 16, 20});
     Click(QStringLiteral("weldTableButton"));
@@ -222,7 +246,7 @@ TEST_F(DesktopAnnotationTest, OnlyTheProgramMovesTheCameraOnTheDesktop) {
 
 TEST_F(DesktopAnnotationTest, DrawingViewsShowThem) {
     AddOn("modelDatumButton", Face(body, {0, 0, 1}));
-    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 0}, {"otherViews", 0}, {"scale", 6}});
+    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 0}, {"scale", 6}});
     auto& canvas = *workspace.findChild<ui::desktop::DrawingCanvas*>(QStringLiteral("drawingCanvas"));
     const auto texts = [&]() {
         const auto& all = canvas.Graphics().labels;

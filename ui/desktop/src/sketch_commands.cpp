@@ -7,6 +7,7 @@
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
+#include <QCheckBox>
 #include <QTimer>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -226,6 +227,12 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         });
         if (edge == model.end() || !refreshed.Project(*edge).empty()) {
             lost << QString::fromStdString(curve.sourceEdgeId);
+        }
+    }
+    if (surroundings_ && !hidesSurroundings_) {
+        for (const auto& shape : surroundings_->shapes) {
+            auto edges = projection.ProjectShape(shape);
+            model.insert(model.end(), std::make_move_iterator(edges.begin()), std::make_move_iterator(edges.end()));
         }
     }
     std::vector<kernel::Vec3> corners;
@@ -500,6 +507,9 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
     if (id == "sketch.fillet") { OnSketchCorner(true); return true; }
     if (id == "sketch.chamfer") { OnSketchCorner(false); return true; }
     if (id == "sketch.insert_drawing") { OnInsertDrawing(); return true; }
+    if (id == "sketch.insert_points") { OnInsertPoints(); return true; }
+    if (id == "sketch.auto_dimension") { OnSketchAutoDimension(); return true; }
+    if (id == "sketch.stretch") { OnSketchStretch(); return true; }
     if (id == "sketch.insert_picture") { OnInsertPicture(); return true; }
     if (id == "sketch.equation") { OnSketchEquation(0); return true; }
     if (id == "sketch.dimension") { OnSketchDimension(); return true; }
@@ -815,6 +825,40 @@ void DesktopWorkspace::OnSketchMove(bool copyByDefault) {
     t.shift = {u->value(), v->value()};
     EditedSketch(sketchCanvas_->Editor().Transform(sketchCanvas_->Selection(), t, copy->currentIndex() == 1),
                  copy->currentIndex() == 1 ? tr("Copied the selection.") : tr("Moved the selection."));
+}
+
+void DesktopWorkspace::OnSketchStretch() {
+    if (!RequireSketchSelection()) {
+        return;
+    }
+    ParameterDialog dlg(tr("Stretch"), this);
+    const auto* u = dlg.AddLength(QStringLiteral("x"), tr("To the right:"), 10.0, -kReach, kReach);
+    const auto* v = dlg.AddLength(QStringLiteral("y"), tr("Up:"), 0.0, -kReach, kReach);
+    if (dlg.Run()) {
+        EditedSketch(sketchCanvas_->Editor().Stretch(sketchCanvas_->Selection(), {u->value(), v->value()}),
+                     tr("Stretched the sketch. Sizes in between follow."));
+    }
+}
+
+void DesktopWorkspace::OnSketchAutoDimension() {
+    auto& editor = sketchCanvas_->Editor();
+    ParameterDialog dlg(tr("Auto Dimension"), this);
+    const auto* dimensions = dlg.AddCheck(QStringLiteral("dimensions"), tr("Dimensions"), true);
+    const auto* constraints = dlg.AddCheck(QStringLiteral("constraints"), tr("Constraints"), true);
+    const auto* center = dlg.AddCheck(QStringLiteral("center"), tr("Place from the center point"), true);
+    const auto& picked = sketchCanvas_->Selection();
+    dlg.AddNote(QStringLiteral("note"))
+        ->setText(picked.points.empty() && picked.curves.empty() ? tr("Applies to the whole sketch.") : tr("Applies to what is selected."));
+    if (!dlg.Run()) {
+        return;
+    }
+    int added = 0;
+    const auto error = editor.AutoDimension(sketchCanvas_->Selection(), {constraints->isChecked(), dimensions->isChecked(), center->isChecked()}, &added);
+    if (EditedSketch(error, {})) {
+        const int left = editor.Status().dof;
+        emit StatusMessage(left == 0 ? tr("Added %1. The sketch is fully constrained.").arg(added)
+                                     : tr("Added %1. The sketch can still move in %2 ways.").arg(added).arg(left));
+    }
 }
 
 void DesktopWorkspace::OnSketchRotate() {

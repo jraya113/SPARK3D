@@ -48,14 +48,18 @@ void DesktopWorkspace::ShowExploded() {
         return;
     }
     exploded_.on = exploded_.on && session_.ListBodies().size() > 1;
-    viewport_->SetExplodedView(exploded_.on ? ExplodedShifts() : std::vector<viewport::BodyShift>{});
+    viewport_->SetExplodedView(exploded_.on ? ExplodedShifts() : std::vector<viewport::BodyShift>{}, exploded_.trails);
     UpdateBodyDrags();
 }
 
 std::vector<viewport::BodyShift> DesktopWorkspace::ExplodedShifts() const {
-    auto shifts = viewport::ExplodedShifts(session_, exploded_.spacing);
+    return ExplodedShifts(exploded_.spacing, exploded_.moved);
+}
+
+std::vector<viewport::BodyShift> DesktopWorkspace::ExplodedShifts(double spacing, const std::map<std::string, Vec3>& moved) const {
+    auto shifts = viewport::ExplodedShifts(session_, spacing);
     for (auto& shift : shifts) {
-        if (const auto hand = exploded_.moved.find(shift.bodyId); hand != exploded_.moved.end()) {
+        if (const auto hand = moved.find(shift.bodyId); hand != moved.end()) {
             const Vec3& by = shift.motion.origin;
             shift.motion.origin = {by.x + hand->second.x, by.y + hand->second.y, by.z + hand->second.z};
         }
@@ -70,7 +74,17 @@ void DesktopWorkspace::LeaveExplodedView() {
 }
 
 void DesktopWorkspace::OnExplodedView() {
+    if (presentation_ && session_.ListBodies().size() < 2) {
+        Refuse(tr("The model has only one part."));
+        return;
+    }
     if (!viewport_) {
+        return;
+    }
+    if (presentation_) {
+        if (AskExploded()) {
+            StoreShownView(tr("Changed this view. Drag a part to move it along an axis."));
+        }
         return;
     }
     if (exploded_.on) {
@@ -82,33 +96,41 @@ void DesktopWorkspace::OnExplodedView() {
         Refuse(tr("Add at least 2 parts first."));
         return;
     }
+    const bool accepted = AskExploded();
+    UpdateBodyDrags(); // The panel is closed now.
+    if (accepted) {
+        UpdateDocumentTitle();
+        emit StatusMessage(tr("Drag a part to move it along an axis. Choose Exploded View again to put the parts together."));
+    }
+}
+
+bool DesktopWorkspace::AskExploded() {
     const ExplodedView before = exploded_;
     exploded_.on = true;
-    bool accepted = false;
-    {
-        ParameterDialog panel(tr("Exploded View"), this);
-        auto* spacing = panel.AddWholeNumber(QStringLiteral("spacing"), tr("Spacing (%):"),
-                                             static_cast<int>(std::lround(exploded_.spacing)), 0, 1000);
-        auto* automatic = panel.AddCheck(QStringLiteral("automatic"), tr("Forget what was moved by hand"), false);
-        panel.SetShown(automatic, !before.moved.empty());
-        const auto show = [&]() {
-            exploded_.spacing = spacing->value();
-            exploded_.moved = automatic->isChecked() ? std::map<std::string, Vec3>{} : before.moved;
-            ShowExploded();
-        };
-        connect(&panel, &ParameterDialog::ValueChanged, spacing, show);
-        show();
+    ParameterDialog panel(tr("Exploded View"), this);
+    auto* spacing = panel.AddWholeNumber(QStringLiteral("spacing"), tr("Spacing (%):"),
+                                         static_cast<int>(std::lround(exploded_.spacing)), 0, 1000);
+    auto* automatic = panel.AddCheck(QStringLiteral("automatic"), tr("Forget what was moved by hand"), false);
+    panel.SetShown(automatic, !before.moved.empty());
+    auto* trails = panel.AddCheck(QStringLiteral("trails"), tr("Lines to where the parts belong"), before.trails);
+    panel.SetShown(trails, presentation_.has_value());
+    const auto show = [&]() {
+        exploded_.spacing = spacing->value();
+        exploded_.moved = automatic->isChecked() ? std::map<std::string, Vec3>{} : before.moved;
+        exploded_.trails = trails->isChecked();
+        ShowExploded();
+    };
+    connect(&panel, &ParameterDialog::ValueChanged, spacing, show);
+    show();
+    if (!presentation_) {
         viewport_->FitAll();
-        accepted = panel.Run();
     }
-    if (!accepted) {
-        exploded_ = before;
-        LeaveExplodedView();
-        return;
+    if (panel.Run()) {
+        return true;
     }
-    UpdateBodyDrags(); // The panel is closed now.
-    UpdateDocumentTitle();
-    emit StatusMessage(tr("Drag a part to move it along an axis. Choose Exploded View again to put the parts together."));
+    exploded_ = before;
+    ShowExploded();
+    return false;
 }
 
 void DesktopWorkspace::DragExploded(const Vec3& target) {

@@ -1,11 +1,14 @@
 #include "spark3d/drawing/sheet_graphics.hpp"
 
+#include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
+#include "glyphs.hpp"
 #include "painter.hpp"
 #include "vec.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <sstream>
 
 namespace spark3d::drawing {
@@ -68,6 +71,17 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
         paint.Text(geometry.error, view.at, kTextHeight, Align::Center);
         return;
     }
+    if (geometry.pending) {
+        out.pending = true;
+        const Vec2 low = ToSheet(view, geometry.low);
+        const Vec2 high = ToSheet(view, geometry.high);
+        const Vec2 corners[] = {low, {high.u, low.v}, high, {low.u, high.v}};
+        for (std::size_t i = 0; i < 4; ++i) {
+            paint.Line(Pen::Hidden, corners[i], corners[(i + 1) % 4]);
+        }
+        paint.Text("Drawing this view...", {0.5 * (low.u + high.u), 0.5 * (low.v + high.v)}, kTextHeight, Align::Center);
+        return;
+    }
     for (const auto& face : geometry.cuts) {
         for (const auto& [from, to] : Hatch(geometry, face, kHatchSpacing / view.scale)) {
             for (const auto& piece : WithoutBreaks(view, Line(from, to))) {
@@ -76,14 +90,16 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
         }
     }
     // The strongest lines come last, so that they cover the others.
-    for (const auto line : {LineClass::Hidden, LineClass::Tangent, LineClass::Visible}) {
+    for (const auto line : {LineClass::Trail, LineClass::Hidden, LineClass::Bend, LineClass::Tangent, LineClass::Visible}) {
         if ((line == LineClass::Hidden && !view.hiddenLines) || (line == LineClass::Tangent && !view.tangentEdges)) {
             continue;
         }
         for (const auto& drawn : geometry.curves) {
             if (drawn.line == line) {
                 const Pen pen = line == LineClass::Hidden    ? Pen::Hidden
+                                : line == LineClass::Bend    ? Pen::Center
                                 : line == LineClass::Tangent ? Pen::Tangent
+                                : line == LineClass::Trail   ? Pen::Thin
                                                              : Pen::Outline;
                 for (const auto& piece : WithoutBreaks(view, drawn.curve)) {
                     paint.Draw(pen, OnSheet(view, piece));
@@ -120,7 +136,8 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
     const bool otherScale = std::abs(view.scale - MainScale(sheet)) > 1.0e-9;
     std::string label;
     if (view.showLabel) {
-        label = view.kind == ViewKind::Section ? view.name + "-" + view.name : view.name;
+        label = !view.flat.empty() ? "FLAT PATTERN" : view.kind == ViewKind::Section ? view.name + "-" + view.name
+                                                                                     : view.name;
     }
     if (otherScale) {
         label += (label.empty() ? "" : " ") + ("(" + ScaleText(view.scale) + ")");
@@ -161,23 +178,110 @@ void DrawOrigin(const Drawing& drawing, const View& parent, const View& view, Sh
     }
 }
 
-/// Text never stands on its head: it can be read from below or from the right.
-double Readable(double angle) {
-    while (angle > kPi / 2.0 + 1.0e-6) {
-        angle -= kPi;
+bool IsAsme(const Dimension& dimension) { return dimension.standard == DimensionStandard::Asme; }
+
+/// The pieces of a text, with the signs that were typed in its prefix and suffix.
+DimensionTexts SignedTexts(const Dimension& dimension, double value) {
+    Dimension shown = dimension;
+    if (IsAsme(dimension)) {
+        shown.prefix = WithSigns(dimension.prefix);
+        shown.suffix = WithSigns(dimension.suffix);
     }
-    while (angle <= -kPi / 2.0 + 1.0e-6) {
-        angle += kPi;
-    }
-    return angle;
+    return TextsOf(shown, value);
 }
 
-/// Writes the text of a dimension with its middle at `at`. A tolerance with two values has them
-/// above each other.
+constexpr double kBetweenLimits = 1.2; // Height of the gap between two values above each other
+
+/// ASME: writes the text with its middle at `center`. All of it has the same height, and it is level
+/// unless `angle` says otherwise.
+void DrawLevelText(Painter& paint, const Dimension& dimension, double value, const Vec2& center, double angle = 0.0) {
+    const auto texts = SignedTexts(dimension, value);
+    const Vec2 half = HalfOfText(dimension, value);
+    const Vec2 along{std::cos(angle), std::sin(angle)};
+    const auto at = [&](double u, double v) { return Add(center, Add(Mul(along, u), Mul(drawing::detail::Left(along), v))); };
+    if (dimension.basic) {
+        const std::array corners{at(-half.u, -half.v), at(half.u, -half.v), at(half.u, half.v), at(-half.u, half.v)};
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+            paint.Line(Pen::Thin, corners[i], corners[(i + 1) % corners.size()]);
+        }
+    }
+    double u = (dimension.basic ? 1.0 : 0.0) - half.u;
+    constexpr double kBase = -0.5 * kTextHeight;
+    paint.Text(texts.before, at(u, kBase), kTextHeight, Align::Left, angle);
+    u += TextWidth(texts.before, kTextHeight);
+    if (!texts.upper.empty()) {
+        constexpr double kApart = 0.5 * (kTextHeight + kBetweenLimits);
+        paint.Text(texts.upper, at(u, kBase + kApart), kTextHeight, Align::Left, angle);
+        paint.Text(texts.lower, at(u, kBase - kApart), kTextHeight, Align::Left, angle);
+        u += std::max(TextWidth(texts.upper, kTextHeight), TextWidth(texts.lower, kTextHeight));
+    }
+    paint.Text(texts.after, at(u, kBase), kTextHeight, Align::Left, angle);
+}
+
+/// How far a line along `way` through the middle of a level text has to stop before that middle.
+double GapFor(const Vec2& half, const Vec2& way) {
+    constexpr double kClear = 1.0;
+    const double toSide = std::abs(way.u) > 1.0e-9 ? half.u / std::abs(way.u) : 1.0e9;
+    const double toTop = std::abs(way.v) > 1.0e-9 ? half.v / std::abs(way.v) : 1.0e9;
+    return std::min(toSide, toTop) + kClear;
+}
+
+/// Where the parts of a broken dimension line are, measured along it from its first end.
+struct BrokenLine {
+    double text = 0.0;       // Middle of the text
+    bool arrowsInside = true; // They point outward, from between the ends
+    std::vector<std::pair<double, double>> lines;
+};
+
+/// ASME: the line stops at both sides of its text. Without enough room the arrows go outside, and
+/// then the text too.
+BrokenLine Break(double length, double text, double gap) {
+    constexpr double kStub = 1.0; // Of line behind an arrow
+    const double tail = 2.0 * kArrow;
+    BrokenLine out;
+    out.text = text;
+    if (text > 0.0 && text < length) {
+        if (std::min(text, length - text) >= gap + kArrow + kStub) {
+            out.lines = {{0.0, text - gap}, {text + gap, length}};
+            return out;
+        }
+        if (2.0 * gap <= length) { // Between the ends, as near to where it was put as it fits
+            out.text = std::clamp(text, gap, length - gap);
+            if (length >= 2.0 * (gap + kArrow + kStub)) {
+                out.text = std::clamp(text, gap + kArrow + kStub, length - gap - kArrow - kStub);
+                out.lines = {{0.0, out.text - gap}, {out.text + gap, length}};
+                return out;
+            }
+            out.arrowsInside = false;
+            out.lines = {{-tail, 0.0}, {length, length + tail}};
+            return out;
+        }
+    }
+    out.arrowsInside = length >= tail + kStub;
+    const double least = gap + (out.arrowsInside ? kStub : kArrow + kStub);
+    double start = out.arrowsInside ? 0.0 : -tail;
+    double end = out.arrowsInside ? length : length + tail;
+    if (text >= 0.5 * length) {
+        out.text = std::max(text, length + least);
+        end = out.text - gap;
+    } else {
+        out.text = std::min(text, -least);
+        start = out.text + gap;
+    }
+    if (out.arrowsInside) {
+        out.lines = {{start, end}};
+    } else {
+        out.lines = {{start, 0.0}, {length, end}};
+    }
+    return out;
+}
+
+/// Writes the text of a dimension with the middle of its base line at `at`. ISO: a tolerance with
+/// two values has them above each other in smaller letters.
 void DrawDimensionText(Painter& paint, const Dimension& dimension, double value, const Vec2& at, double angle) {
     const Vec2 along{std::cos(angle), std::sin(angle)};
     const Vec2 up = drawing::detail::Left(along);
-    const bool stacked = dimension.tolerance == ToleranceKind::Deviation || dimension.tolerance == ToleranceKind::Limits;
+    const auto texts = TextsOf(dimension, value);
     if (dimension.basic) {
         const double half = 0.5 * TextWidth(DimensionText(dimension, value), kTextHeight) + 1.0;
         const auto corner = [&](double u, double v) { return Add(at, Add(Mul(along, u), Mul(up, v))); };
@@ -186,26 +290,18 @@ void DrawDimensionText(Painter& paint, const Dimension& dimension, double value,
             paint.Line(Pen::Thin, corners[i], corners[(i + 1) % corners.size()]);
         }
     }
-    if (!stacked || dimension.basic || dimension.reference) {
-        paint.Text(DimensionText(dimension, value), at, kTextHeight, Align::Center, angle);
+    if (texts.upper.empty()) {
+        paint.Text(texts.before + texts.after, at, kTextHeight, Align::Center, angle);
         return;
     }
-    const auto number = [&](double v, bool sign) {
-        return (sign && v > 0.0 ? "+" : "") + DimensionNumber(dimension, v);
-    };
-    const bool limits = dimension.tolerance == ToleranceKind::Limits;
-    const std::string main = limits ? dimension.prefix : dimension.prefix + number(value, false) + dimension.suffix;
-    const std::string high = number(limits ? value + dimension.upper : dimension.upper, !limits) + (limits ? dimension.suffix : "");
-    const std::string low = number(limits ? value + dimension.lower : dimension.lower, !limits) + (limits ? dimension.suffix : "");
-    const double small = limits ? 2.8 : 2.5;
-    const double space = main.empty() ? 0.0 : 1.0;
-    const double mainWidth = TextWidth(main, kTextHeight);
-    const double width = mainWidth + space + std::max(TextWidth(high, small), TextWidth(low, small));
-    const Vec2 left = Sub(at, Mul(along, 0.5 * width));
-    paint.Text(main, left, kTextHeight, Align::Left, angle);
-    const Vec2 column = Add(left, Mul(along, mainWidth + space));
-    paint.Text(low, column, small, Align::Left, angle);
-    paint.Text(high, Add(column, Mul(up, small + 0.8)), small, Align::Left, angle);
+    const double small = dimension.tolerance == ToleranceKind::Limits ? 2.8 : 2.5;
+    const double mainWidth = TextWidth(texts.before, kTextHeight);
+    const double stack = std::max(TextWidth(texts.upper, small), TextWidth(texts.lower, small));
+    const Vec2 left = Sub(at, Mul(along, 0.5 * (mainWidth + stack)));
+    paint.Text(texts.before, left, kTextHeight, Align::Left, angle);
+    const Vec2 column = Add(left, Mul(along, mainWidth));
+    paint.Text(texts.lower, column, small, Align::Left, angle);
+    paint.Text(texts.upper, Add(column, Mul(up, small + 0.8)), small, Align::Left, angle);
 }
 
 double DimensionTextWidth(const Dimension& dimension, double value) {
@@ -246,10 +342,21 @@ void DrawLinear(Painter& paint, const Dimension& dimension, double value, Anchor
         const double length = Distance(part, end);
         if (length > kGap) {
             const Vec2 way = Unit(Sub(end, part));
-            paint.Line(Pen::Thin, Add(part, Mul(way, kGap)), Add(end, Mul(way, kOvershoot)));
+            paint.Extension(Add(part, Mul(way, kGap)), Add(end, Mul(way, kOvershoot)));
         }
     }
     const double length = Distance(low, high);
+    if (IsAsme(dimension)) {
+        const auto line = Break(length, Dot(Sub(text, low), along), GapFor(HalfOfText(dimension, value), along));
+        const auto at = [&](double reach) { return Add(low, Mul(along, reach)); };
+        for (const auto& [start, end] : line.lines) {
+            paint.Line(Pen::Thin, at(start), at(end));
+        }
+        paint.Arrow(low, Mul(along, line.arrowsInside ? -1.0 : 1.0));
+        paint.Arrow(high, Mul(along, line.arrowsInside ? 1.0 : -1.0));
+        DrawLevelText(paint, dimension, value, at(line.text));
+        return;
+    }
     const double width = DimensionTextWidth(dimension, value);
     const double place = Dot(Sub(text, low), along); // Of the text along the line
     const bool inside = place > 0.0 && place < length;
@@ -275,14 +382,73 @@ void DrawLinear(Painter& paint, const Dimension& dimension, double value, Anchor
     DrawDimensionText(paint, dimension, value, Add(Add(low, Mul(along, place)), Mul(up, kTextLift)), angle);
 }
 
+/// ASME: the text of a round size stands in its broken line inside the circle, or beside a level
+/// shoulder outside.
+void DrawRoundLevel(Painter& paint, const Dimension& dimension, double value, const Vec2& center, double radius, const Vec2& wanted) {
+    constexpr double kShoulder = 3.0;
+    const Vec2 way = Distance(center, wanted) > 1.0e-6 ? Unit(Sub(wanted, center)) : Vec2{1.0, 0.0};
+    const Vec2 half = HalfOfText(dimension, value);
+    const double gap = GapFor(half, way);
+    const bool whole = dimension.kind == DimensionKind::Diameter;
+    const auto at = [&](double reach) { return Add(center, Mul(way, reach)); };
+    const double most = radius - kArrow - 1.0 - gap; // The text leaves room for the arrow.
+    const double place = std::min(Distance(center, wanted), most);
+    if (Distance(center, wanted) < radius && most > 0.0 && (!whole || place - gap >= kArrow + 1.0 - radius)) {
+        paint.Line(Pen::Thin, at(place + gap), at(radius));
+        paint.Arrow(at(radius), way);
+        if (whole) {
+            paint.Line(Pen::Thin, at(-radius), at(place - gap));
+            paint.Arrow(at(-radius), Mul(way, -1.0));
+        } else if (dimension.jog) {
+            // The line ends behind the text with a fold, because the center is too far away to show.
+            const Vec2 fold = at(place - gap - 2.0);
+            const Vec2 back = Add(fold, Add(Mul(way, -1.5), Mul(drawing::detail::Left(way), 5.0)));
+            paint.Line(Pen::Thin, at(place - gap), fold);
+            paint.Line(Pen::Thin, fold, back);
+            paint.Line(Pen::Thin, back, Sub(back, Mul(way, 8.0)));
+        } else if (place - gap > 0.0) {
+            paint.Line(Pen::Thin, center, at(place - gap));
+        }
+        DrawLevelText(paint, dimension, value, at(place));
+        return;
+    }
+    // Outside, the arrow points at the center.
+    Vec2 text = wanted;
+    const double side = way.u >= 0.0 ? -1.0 : 1.0; // Where the shoulder is, seen from the text
+    if (Distance(center, wanted) < radius) {
+        text = Add(at(radius + 6.0), {-side * (half.u + 1.0 + kShoulder), 0.0});
+    }
+    const Vec2 end{text.u + side * (half.u + 1.0), text.v};
+    const Vec2 bend{end.u + side * kShoulder, text.v};
+    const Vec2 leader = Distance(bend, center) > radius ? Unit(Sub(bend, center)) : way;
+    const Vec2 tip = Add(center, Mul(leader, radius));
+    paint.Arrow(tip, Mul(leader, -1.0));
+    paint.Line(Pen::Thin, tip, bend);
+    paint.Line(Pen::Thin, bend, end);
+    DrawLevelText(paint, dimension, value, text);
+}
+
 void DrawRound(Painter& paint, const Dimension& dimension, double value, const Vec2& center, double radius, const Vec2& text) {
+    if (IsAsme(dimension)) {
+        DrawRoundLevel(paint, dimension, value, center, radius, text);
+        return;
+    }
     const Vec2 way = Distance(center, text) > 1.0e-6 ? Unit(Sub(text, center)) : Vec2{1.0, 0.0};
     const double width = DimensionTextWidth(dimension, value);
     const Vec2 rim = Add(center, Mul(way, radius));
     if (Distance(center, text) < radius) {
         const bool whole = dimension.kind == DimensionKind::Diameter;
         const Vec2 start = whole ? Sub(center, Mul(way, radius)) : center;
-        paint.Line(Pen::Thin, start, rim);
+        if (dimension.jog && !whole) {
+            // The line ends beside the text with a fold, because the center is too far away to show.
+            const Vec2 fold = Sub(text, Mul(way, 0.5 * width + 2.0));
+            const Vec2 back = Add(fold, Add(Mul(way, -1.5), Mul(drawing::detail::Left(way), 5.0)));
+            paint.Line(Pen::Thin, rim, fold);
+            paint.Line(Pen::Thin, fold, back);
+            paint.Line(Pen::Thin, back, Sub(back, Mul(way, 8.0)));
+        } else {
+            paint.Line(Pen::Thin, start, rim);
+        }
         paint.Arrow(rim, way);
         if (whole) {
             paint.Arrow(start, Mul(way, -1.0));
@@ -301,6 +467,101 @@ void DrawRound(Painter& paint, const Dimension& dimension, double value, const V
     paint.Line(Pen::Thin, tip, shoulder);
     paint.Line(Pen::Thin, shoulder, {text.u - side * 0.5 * width, text.v});
     DrawDimensionText(paint, dimension, value, {text.u, text.v + kTextLift}, 0.0);
+}
+
+/// The arrow at the end of an arc. It follows the arc, so it leans inward. `turn` is 1 for
+/// counter-clockwise and -1 for clockwise.
+void DrawArcArrow(Painter& paint, const Vec2& center, double radius, double angle, double turn) {
+    const double leaned = angle - turn * 0.5 * kArrow / radius;
+    paint.Arrow(Polar(center, radius, angle), {-turn * std::sin(leaned), turn * std::cos(leaned)});
+}
+
+/// ASME: an arc with arrows at both ends that stops at both sides of its text. Returns the middle of the text.
+Vec2 DrawBrokenArc(Painter& paint, const Dimension& dimension, double value, const Vec2& center, double radius, double first, double sweep, const Vec2& text) {
+    const double middle = first + 0.5 * sweep;
+    const double at = middle + std::remainder(std::atan2(text.v - center.v, text.u - center.u) - middle, 2.0 * kPi);
+    const Vec2 half = HalfOfText(dimension, value);
+    // The arc bends around the text, so it may leave the text later than its tangent does.
+    const auto gapAt = [&](double angle) {
+        constexpr double kClear = 1.0;
+        constexpr double kStep = 0.1;
+        const Vec2 inner = Polar(center, radius, angle);
+        double gap = GapFor(half, {-std::sin(angle), std::cos(angle)});
+        const auto isInText = [&](double turn) {
+            const Vec2 away = Sub(Polar(center, radius, angle + turn), inner);
+            return std::abs(away.u) < half.u + 0.5 * kClear && std::abs(away.v) < half.v + 0.5 * kClear;
+        };
+        while (gap < kPi * radius && (isInText(gap / radius) || isInText(-gap / radius))) {
+            gap += kStep;
+        }
+        return gap;
+    };
+    auto line = Break(radius * sweep, radius * (at - first), gapAt(at));
+    line = Break(radius * sweep, radius * (at - first), gapAt(first + line.text / radius)); // The text may have moved to another slope.
+    for (const auto& [start, end] : line.lines) {
+        paint.Draw(Pen::Thin, Arc(center, radius, first + start / radius, (end - start) / radius));
+    }
+    DrawArcArrow(paint, center, radius, first, line.arrowsInside ? -1.0 : 1.0);
+    DrawArcArrow(paint, center, radius, first + sweep, line.arrowsInside ? 1.0 : -1.0);
+    const Vec2 place = Polar(center, radius, first + line.text / radius);
+    DrawLevelText(paint, dimension, value, place);
+    return place;
+}
+
+/// An arc beside the one that is measured, and a small arc over the number.
+void DrawArcLength(Painter& paint, const Dimension& dimension, double value, const AnchorPlace& arc, const Vec2& text) {
+    const Vec2 center = arc.from;
+    const double radius = std::max(Distance(center, text), 1.0);
+    for (const double angle : {arc.start, arc.start + arc.sweep}) {
+        const double side = radius >= arc.radius ? 1.0 : -1.0;
+        if (std::abs(radius - arc.radius) > kGap) {
+            paint.Extension(Polar(center, arc.radius + side * kGap, angle), Polar(center, std::max(0.0, radius + side * kOvershoot), angle));
+        }
+    }
+    Vec2 at{text.u, text.v + kTextLift};
+    if (IsAsme(dimension)) {
+        at = DrawBrokenArc(paint, dimension, value, center, radius, arc.start, arc.sweep, text);
+        at.v += HalfOfText(dimension, value).v - kTextHeight;
+    } else {
+        paint.Draw(Pen::Thin, Arc(center, radius, arc.start, arc.sweep));
+        DrawArcArrow(paint, center, radius, arc.start, -1.0);
+        DrawArcArrow(paint, center, radius, arc.start + arc.sweep, 1.0);
+        DrawDimensionText(paint, dimension, value, at, 0.0);
+    }
+    constexpr double kHigh = 1.2; // Of the small arc
+    const double half = 0.5 * TextWidth(LengthNumber(value, dimension.unit, dimension.decimals, dimension.standard), kTextHeight);
+    const double bow = (half * half + kHigh * kHigh) / (2.0 * kHigh);
+    const double open = std::asin(std::min(1.0, half / bow));
+    paint.Draw(Pen::Thin, Arc({at.u, at.v + kTextHeight + 0.8 + kHigh - bow}, bow, 0.5 * kPi - open, 2.0 * open));
+}
+
+/// A line from the place to its number, which stands behind the end of the line. The line steps aside
+/// when the number does.
+void DrawOrdinate(Painter& paint, const Dimension& dimension, double value, const Vec2& place, const Vec2& text) {
+    const bool upright = dimension.kind == DimensionKind::OrdinateX;
+    const Vec2 along = upright ? Vec2{0.0, 1.0} : Vec2{1.0, 0.0};
+    const Vec2 out = Mul(along, Dot(Sub(text, place), along) < 0.0 ? -1.0 : 1.0);
+    const double length = Dot(Sub(text, place), out);
+    const Vec2 straight = Add(place, Mul(out, length));
+    const Vec2 start = Add(place, Mul(out, std::min(kGap, length)));
+    if (Distance(straight, text) < 0.05) {
+        paint.Extension(start, text);
+    } else {
+        const double bend = std::max(length - 6.0, std::min(kGap, length));
+        const Vec2 first = Add(place, Mul(out, bend));
+        const Vec2 second = Sub(text, Mul(out, std::min(2.0, 0.3 * length)));
+        paint.Extension(start, first);
+        paint.Extension(first, second);
+        paint.Extension(second, text);
+    }
+    const double angle = Readable(std::atan2(along.v, along.u));
+    if (IsAsme(dimension)) { // Only numbers without a dimension line follow their line.
+        DrawLevelText(paint, dimension, value, Add(text, Mul(out, 1.0 + HalfOfText(dimension, value).u)), angle);
+        return;
+    }
+    const Vec2 up{-std::sin(angle), std::cos(angle)};
+    const Vec2 middle = Add(text, Mul(out, 1.0 + 0.5 * DimensionTextWidth(dimension, value)));
+    DrawDimensionText(paint, dimension, value, Sub(middle, Mul(up, 0.5 * kTextHeight)), angle);
 }
 
 void DrawAngle(Painter& paint, const Dimension& dimension, double value, const AnchorPlace& a, const AnchorPlace& b,
@@ -334,17 +595,20 @@ void DrawAngle(Painter& paint, const Dimension& dimension, double value, const A
         const double reach = std::max(Dot(Sub(line->from, meet), way), Dot(Sub(line->to, meet), way));
         const double begin = std::min(Dot(Sub(line->from, meet), way), Dot(Sub(line->to, meet), way));
         if (radius > reach) {
-            paint.Line(Pen::Thin, Add(meet, Mul(way, std::max(reach, 0.0) + kGap)), Add(meet, Mul(way, radius + kOvershoot)));
+            paint.Extension(Add(meet, Mul(way, std::max(reach, 0.0) + kGap)), Add(meet, Mul(way, radius + kOvershoot)));
         } else if (radius < begin) {
-            paint.Line(Pen::Thin, Add(meet, Mul(way, begin - kGap)), Add(meet, Mul(way, radius - kOvershoot)));
+            paint.Extension(Add(meet, Mul(way, begin - kGap)), Add(meet, Mul(way, radius - kOvershoot)));
         }
     }
     const double first = towardText + before;
     const double last = towardText + after;
+    if (IsAsme(dimension)) {
+        DrawBrokenArc(paint, dimension, value, meet, radius, first, last - first, text);
+        return;
+    }
     paint.Draw(Pen::Thin, Arc(meet, radius, first, last - first));
-    const double lean = 0.5 * kArrow / radius; // An arrow follows the arc, so it leans inward.
-    paint.Arrow(Polar(meet, radius, first), {std::sin(first + lean), -std::cos(first + lean)});
-    paint.Arrow(Polar(meet, radius, last), {-std::sin(last - lean), std::cos(last - lean)});
+    DrawArcArrow(paint, meet, radius, first, -1.0);
+    DrawArcArrow(paint, meet, radius, last, 1.0);
     DrawDimensionText(paint, dimension, value, {text.u, text.v + kTextLift}, 0.0);
 }
 
@@ -360,30 +624,101 @@ void DrawDimension(const View& view, const ViewGeometry& geometry, const Dimensi
         }
         return;
     }
-    std::vector<AnchorPlace> places;
-    for (const auto& anchor : dimension.anchors) {
-        AnchorPlace place = *Locate(geometry, anchor);
+    std::vector<AnchorPlace> places = *PlacesOf(geometry, dimension);
+    for (auto& place : places) {
         place.from = ToSheet(view, place.from);
         place.to = ToSheet(view, place.to);
         place.radius *= view.scale;
-        places.push_back(place);
     }
     DrawSize(paint, dimension, *value, places, text);
 }
 
-void DrawNote(const Sheet& sheet, const Note& note, SheetGraphics& out) {
+void DrawNote(const Sheet& sheet, const Note& note, DimensionStandard standard, SheetGraphics& out) {
     Painter paint(out, note.id);
     const View* view = FindView(sheet, note.view);
-    DrawText(paint, note.text, note.height, note.at, note.tip && view ? std::optional(ToSheet(*view, *note.tip)) : std::nullopt);
+    DrawText(paint, standard == DimensionStandard::Asme ? WithSigns(note.text) : note.text, note.height, note.at, note.tip && view ? std::optional(ToSheet(*view, *note.tip)) : std::nullopt);
+}
+
+/// Makes gaps where the extension lines of dimensions that want it cross the lines of others.
+void ClearCrossings(const Sheet& sheet, std::vector<Stroke>& strokes) {
+    constexpr double kAround = 1.2;
+    const auto dimensionOf = [&](const Stroke& stroke) { return stroke.owner == 0 ? nullptr : FindDimension(sheet, stroke.owner); };
+    std::vector<Stroke> out;
+    for (const auto& stroke : strokes) {
+        const auto* own = stroke.extension ? dimensionOf(stroke) : nullptr;
+        if (!own || !own->clear) {
+            out.push_back(stroke);
+            continue;
+        }
+        const Vec2 from = stroke.curve.points.front();
+        const Vec2 way = Sub(stroke.curve.points.back(), from);
+        const double length = Length(way);
+        std::vector<double> crossings;
+        for (const auto& other : strokes) {
+            if (other.owner == stroke.owner || other.extension || other.curve.kind != Curve::Kind::Line || !dimensionOf(other)) {
+                continue;
+            }
+            const Vec2 start = other.curve.points.front();
+            const Vec2 along = Sub(other.curve.points.back(), start);
+            const double turn = Cross(way, along);
+            if (std::abs(turn) < 1.0e-9) {
+                continue;
+            }
+            const double here = Cross(Sub(start, from), along) / turn;
+            const double there = Cross(Sub(start, from), way) / turn;
+            if (here > 0.0 && here < 1.0 && there > 0.0 && there < 1.0) {
+                crossings.push_back(here * length);
+            }
+        }
+        std::sort(crossings.begin(), crossings.end());
+        double done = 0.0;
+        const auto keep = [&](double to) {
+            if (to - done > 0.2) {
+                out.push_back({stroke.owner, stroke.pen, Line(Add(from, Mul(way, done / length)), Add(from, Mul(way, to / length))), true});
+            }
+        };
+        for (const double at : crossings) {
+            keep(at - kAround);
+            done = std::max(done, at + kAround);
+        }
+        keep(length);
+    }
+    strokes = std::move(out);
 }
 
 } // namespace
+
+Vec2 HalfOfText(const Dimension& dimension, double value) {
+    const auto texts = SignedTexts(dimension, value);
+    const double stack = std::max(TextWidth(texts.upper, kTextHeight), TextWidth(texts.lower, kTextHeight));
+    const double width = TextWidth(texts.before, kTextHeight) + stack + TextWidth(texts.after, kTextHeight);
+    const double height = texts.upper.empty() ? kTextHeight : 2.0 * kTextHeight + kBetweenLimits;
+    const double edge = dimension.basic ? 1.0 : 0.0;
+    return {0.5 * width + edge, 0.5 * height + edge};
+}
+
+double Readable(double angle) {
+    while (angle > kPi / 2.0 + 1.0e-6) {
+        angle -= kPi;
+    }
+    while (angle <= -kPi / 2.0 + 1.0e-6) {
+        angle += kPi;
+    }
+    return angle;
+}
 
 void DrawSize(Painter& paint, const Dimension& dimension, double value, const std::vector<AnchorPlace>& places, const Vec2& text) {
     switch (dimension.kind) {
     case DimensionKind::Radius:
     case DimensionKind::Diameter:
         DrawRound(paint, dimension, value, places[0].from, places[0].radius, text);
+        break;
+    case DimensionKind::ArcLength:
+        DrawArcLength(paint, dimension, value, places[0], text);
+        break;
+    case DimensionKind::OrdinateX:
+    case DimensionKind::OrdinateY:
+        DrawOrdinate(paint, dimension, value, places[1].from, text);
         break;
     case DimensionKind::Angle:
         DrawAngle(paint, dimension, value, places[0], places[1], text);
@@ -423,14 +758,18 @@ const PenStyle& StyleOf(Pen pen) {
 
 double TextWidth(std::string_view text, double height, bool bold) {
     double units = 0.0;
-    for (const char c : text) {
-        const auto byte = static_cast<unsigned char>(c);
-        if ((byte & 0xC0U) == 0x80U) {
-            continue; // Continues the character before it
+    double signs = 0.0;
+    for (const auto& piece : SplitText(text)) {
+        signs += SignWidth(piece.sign, height);
+        for (const char c : piece.text) {
+            const auto byte = static_cast<unsigned char>(c);
+            if ((byte & 0xC0U) == 0x80U) {
+                continue; // Continues the character before it
+            }
+            units += byte >= 32 && byte < 127 ? kWidths[byte - 32U] : 778; // The widest of these is the diameter sign
         }
-        units += byte >= 32 && byte < 127 ? kWidths[byte - 32U] : 778; // The widest of these is the diameter sign
     }
-    return units / 1000.0 * FontSize(height) * (bold ? 1.08 : 1.0);
+    return units / 1000.0 * FontSize(height) * (bold ? 1.08 : 1.0) + signs;
 }
 
 double MainScale(const Sheet& sheet) {
@@ -441,14 +780,30 @@ double MainScale(const Sheet& sheet) {
     return sheet.views.front().scale;
 }
 
-SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& model, const DocumentInfo& info) {
+SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& model, const DocumentInfo& known) {
     SheetGraphics out;
     const Sheet& sheet = drawing.sheets.at(index);
+    DocumentInfo info = known;
+    info.standard = drawing.standard;
+    info.parts = InOrder(std::move(info.parts), drawing.partOrder);
     out.width = sheet.width;
     out.height = sheet.height;
     DrawTitleBlock(drawing, index, info, out);
+    for (const auto& picture : sheet.pictures) {
+        out.pictures.push_back({picture.id, picture.at, Add(picture.at, {picture.width, picture.height}), nullptr, picture.data});
+    }
     for (const auto& view : sheet.views) {
-        DrawView(sheet, view, *model.Geometry(sheet, view), out);
+        const auto geometry = model.Geometry(sheet, view);
+        if (view.shaded) {
+            if (auto pixels = model.Shading(sheet, view); pixels && pixels->width > 0) {
+                out.pictures.push_back({view.id, ToSheet(view, geometry->low), ToSheet(view, geometry->high), std::move(pixels), nullptr});
+            }
+        }
+        DrawView(sheet, view, *geometry, out);
+        if (view.bendNotes && !geometry->bends.empty()) {
+            const bool hasTable = std::any_of(sheet.tables.begin(), sheet.tables.end(), [&](const Table& t) { return t.kind == TableKind::Bends && t.view == view.id; });
+            DrawBendNotes(view, *geometry, info, hasTable, out);
+        }
     }
     for (const auto& view : sheet.views) {
         if (const View* parent = FindView(sheet, view.parent)) {
@@ -456,19 +811,30 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
         }
     }
     for (const auto& view : sheet.views) {
-        if (view.annotations) {
-            DrawAnnotations(model, view, out);
+        if (view.annotations && ArrangementOf(sheet, view) == 0) { // They stand where the parts belong.
+            DrawAnnotations(model, view, info.standard, out);
         }
     }
     for (const auto& dimension : sheet.dimensions) {
-        if (const View* view = FindView(sheet, dimension.view)) {
+        const View* view = FindView(sheet, dimension.view);
+        if (const auto geometry = view ? model.Geometry(sheet, *view) : nullptr; geometry && !geometry->pending) {
             auto shown = dimension;
             shown.unit = info.unit;
-            DrawDimension(*view, *model.Geometry(sheet, *view), shown, out);
+            shown.standard = info.standard;
+            DrawDimension(*view, *geometry, shown, out);
         }
     }
+    ClearCrossings(sheet, out.strokes);
+    for (const auto& center : sheet.centers) {
+        if (const View* view = FindView(sheet, center.view)) {
+            DrawCenter(*view, *model.Geometry(sheet, *view), center, out);
+        }
+    }
+    for (const auto& sketch : sheet.sketches) {
+        DrawSketch(FindView(sheet, sketch.view), sketch, out);
+    }
     for (const auto& note : sheet.notes) {
-        DrawNote(sheet, note, out);
+        DrawNote(sheet, note, info.standard, out);
     }
     for (const auto& symbol : sheet.symbols) {
         if (const View* view = FindView(sheet, symbol.view)) {
@@ -514,15 +880,16 @@ double LargestScale(double wide, double high, const Room& room) {
 
 } // namespace
 
-double SuggestScale(const Sheet& sheet, const Model& model, const Frame& frame, bool withNeighbours) {
+double SuggestScale(const Sheet& sheet, const Model& model, const View& base, bool withNeighbours) {
     Sheet scratch;
     View view;
-    view.frame = frame;
+    view.arrangement = base.arrangement;
+    view.frame = base.frame;
     const Vec2 size = SizeOf(*model.Geometry(scratch, view));
     Room room = FreeRoom(sheet);
     double depth = 0.0;
     if (withNeighbours) {
-        view.frame = {frame.right, Mul(TowardViewer(frame), -1.0)};
+        view.frame = {base.frame.right, Mul(TowardViewer(base.frame), -1.0)};
         depth = SizeOf(*model.Geometry(scratch, view)).v;
     }
     const double gaps = withNeighbours ? 3.0 : 2.0;
@@ -535,6 +902,38 @@ double SuggestScale(const Sheet& sheet, const Model& model, const Frame& frame, 
 Vec2 FreeCenter(const Sheet& sheet) {
     const Room room = FreeRoom(sheet);
     return {0.5 * sheet.width, TitleBlockArea(sheet)[1].v + 0.5 * room.height};
+}
+
+Vec2 FreeCenter(const Sheet& sheet, const Model& model, const View& view) {
+    const Vec2 middle = FreeCenter(sheet);
+    const Vec2 size = Mul(SizeOf(*model.Geometry(sheet, view)), view.scale);
+    std::vector<std::array<Vec2, 2>> taken; // Middle and size of each view
+    for (const auto& other : sheet.views) {
+        const auto geometry = model.Geometry(sheet, other);
+        const Vec2 a = ToSheet(other, geometry->low);
+        const Vec2 b = ToSheet(other, geometry->high);
+        taken.push_back({Middle(a, b), {std::abs(b.u - a.u), std::abs(b.v - a.v)}});
+    }
+    const Room room = FreeRoom(sheet);
+    const Vec2 reach{0.5 * (room.width - size.u), 0.5 * (room.height - size.v)}; // How far it can go from the middle
+    Vec2 best = middle;
+    double nearest = std::numeric_limits<double>::max();
+    constexpr int kSteps = 20;
+    for (int i = -kSteps; i <= kSteps; ++i) {
+        for (int j = -kSteps; j <= kSteps; ++j) {
+            const Vec2 way{std::max(0.0, reach.u) * i / kSteps, std::max(0.0, reach.v) * j / kSteps};
+            const Vec2 at = Add(middle, way);
+            const double distance = std::hypot(way.u, way.v);
+            const bool isFree = std::all_of(taken.begin(), taken.end(), [&](const auto& other) {
+                return std::abs(at.u - other[0].u) >= 0.5 * (size.u + other[1].u) + kApart || std::abs(at.v - other[0].v) >= 0.5 * (size.v + other[1].v) + kApart;
+            });
+            if (isFree && distance < nearest) {
+                nearest = distance;
+                best = at;
+            }
+        }
+    }
+    return best;
 }
 
 double DetailScale(double parentScale) {
@@ -573,10 +972,11 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
         return Out::Failure(face.error);
     }
     if (front.scale <= 0.0) {
-        front.scale = SuggestScale(sheet, model, front.frame, true);
+        front.scale = SuggestScale(sheet, model, front, true);
     }
     const Vec2 size = SizeOf(face);
     View above;
+    above.arrangement = front.arrangement;
     above.frame = {front.frame.right, Mul(TowardViewer(front.frame), -1.0)};
     const double depth = SizeOf(*model.Geometry(sheet, above)).v;
     const Room room = FreeRoom(sheet);
@@ -600,6 +1000,7 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
         view.kind = ViewKind::Projected;
         view.hiddenLines = front.hiddenLines;
         view.tangentEdges = front.tangentEdges;
+        view.shaded = front.shaded;
         view.parent = parent;
         view.scaleOfParent = true;
         view.direction = direction;
@@ -614,11 +1015,13 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     add({1.0, 0.0}, sideLow, false);
 
     View corner;
+    corner.arrangement = front.arrangement;
     // The corner between the three straight views, whichever side of the model the first one shows.
     const Vec3 toward = Unit(Add(Add(TowardViewer(front.frame), front.frame.right), front.frame.up));
     corner.frame.right = Unit(Cross(front.frame.up, toward));
     corner.frame.up = Cross(toward, corner.frame.right);
     corner.pictorial = true;
+    corner.shaded = front.shaded;
     const auto& solid = *model.Geometry(sheet, corner);
     const Vec2 solidSize = SizeOf(solid);
     const Room cell{sheet.width - kFrameMargin - sideLow, depth * front.scale + gapV};

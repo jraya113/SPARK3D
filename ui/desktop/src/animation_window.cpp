@@ -100,7 +100,7 @@ void DesktopWorkspace::OnShowAnimation() {
     }
 #endif
 
-    auto animation = session_.GetAnimation();
+    auto animation = CurrentAnimation();
     for (const auto& action : animation.actions) {
         if (std::none_of(targets.begin(), targets.end(), [&](const auto& t) { return t.kind == action.kind && t.id == action.target; })) {
             targets.push_back({action.kind, action.target, tr("Missing"), action.from, action.to, {}});
@@ -120,6 +120,8 @@ void DesktopWorkspace::OnShowAnimation() {
         look.centerMark = viewport_->CenterMark();
     }
     look.exploded = ExplodedShifts();
+    look.trails = exploded_.trails;
+    look.hiddenBodies.assign(hiddenBodies_.begin(), hiddenBodies_.end());
     AnimationPlayer player(session_, look, exploded_.on ? 100.0 : 0.0);
 
     QDialog dialog(this);
@@ -388,14 +390,9 @@ void DesktopWorkspace::OnShowAnimation() {
     fill(0);
     const bool accepted = dialog.exec() == QDialog::Accepted;
     timer.stop();
-    if (!accepted || animation == session_.GetAnimation()) {
-        return;
+    if (accepted && animation != CurrentAnimation()) {
+        StoreAnimation(animation);
     }
-    if (const auto result = session_.SetAnimation(animation); !result.ok) {
-        ShowError(QString::fromStdString(result.error));
-        return;
-    }
-    emit DocumentMutated();
 }
 
 } // namespace spark3d::ui::desktop

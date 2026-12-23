@@ -45,6 +45,9 @@ void DesktopWorkspace::SetHiddenBodies(std::set<std::string> bodyIds) {
     for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
         MarkHiddenBody(*it);
     }
+    if (presentation_) {
+        StoreShownView(tr("Changed this view."));
+    }
 }
 
 void DesktopWorkspace::ShowHiddenBodies() {
@@ -107,7 +110,7 @@ std::vector<viewport::BodyLook> DesktopWorkspace::PartColors() const {
     std::vector<viewport::BodyLook> looks;
     for (const auto& body : session_.ListBodies()) {
         const auto* component = document::ComponentOfBody(features, body.id).component;
-        const std::string part = component ? component->componentFile : body.id;
+        const std::string part = component ? component->componentFile + "\n" + component->componentConfiguration : body.id;
         const std::size_t number = numbers.try_emplace(part, numbers.size()).first->second;
         looks.push_back({body.id, {}, kPartColors[number % kPartColors.size()]});
     }

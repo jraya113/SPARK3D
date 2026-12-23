@@ -139,8 +139,14 @@ private:
     void Thread();
     void Combine();
     void Split();
+    void SplitFaces();
     void WorkPlane();
     void WorkAxis();
+    void WorkPoint();
+    /// Edges of one body, stored as targetEdgeIds.
+    PickField* WorkEdges(const char* name, const QString& label, const QString& request, bool many);
+    /// Lists with the work points and the center point, stored as referenceFeatureIds.
+    std::vector<QComboBox*> WorkPoints(int count);
     void SheetFace();
     void EdgeFold(bool hem);
     /// The face that the sketch was drawn on, until the user picks another one.
@@ -172,6 +178,12 @@ private:
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.
     void StandardPart();
+    /// Name and place of a part that is made in the assembly.
+    void NewPart();
+    /// Which version of its file a part is. Null when the file has only one.
+    QComboBox* Version();
+    /// Something that comes from another file.
+    void Derived();
     /// Where a component lies. Returns the fields of the place and the turns.
     std::array<QDoubleSpinBox*, 6> Placement();
     /// Where a generated part stands. `reach` is about half its size. Returns the field of the face.
@@ -201,6 +213,19 @@ private:
     void FollowMold(PickField* piece, QComboBox* axis, QCheckBox* flipped);
     /// How two components are held together.
     void Hold();
+    /// The parts of a rigid group or a contact set.
+    void PartSet();
+    void JointOrigin();
+    /// A place on a part: a face or an edge, or one of the joint origins when there are any.
+    struct Place {
+        PickField* pick = nullptr;
+        QComboBox* origin = nullptr; // Null without joint origins. Its first entry stands for `pick`
+
+        [[nodiscard]] std::string BodyId() const;
+        [[nodiscard]] std::string ItemId() const;
+    };
+    Place PlaceOnPart(const char* name, const QString& label, const QString& request, const std::string& bodyId,
+                      const std::string& itemId);
     /// How joints are linked, or how a part follows a cam or a slot.
     void Motion();
     /// The form that a freeform body starts with.

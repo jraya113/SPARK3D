@@ -229,6 +229,7 @@ void DesktopWorkspace::OnAppearanceChanged(int index) {
     if (viewport_) {
         viewport_->ApplyAppearancePreset(presetId.toStdString());
     }
+    KeepMaterialInConfiguration();
     UpdateDocumentTitle();
     RefreshRender();
     emit StatusMessage(tr("Appearance: %1 (Material: %2)")

@@ -30,6 +30,7 @@ struct Column {
     std::string parameter; // Empty for a feature
     std::string unit;
     std::string featureId;
+    std::string property;
 };
 
 /// "Width [in]" or "Width (in)" is the parameter Width in inches.
@@ -50,6 +51,10 @@ kernel::Result<Column> ReadColumn(std::string_view heading, const std::vector<Fe
         return column.featureId.empty()
                    ? Out::Failure("There is no feature '" + std::string(Trimmed(heading.substr(kInclude.size()))) + "'")
                    : Out::Success(std::move(column));
+    }
+    if (const auto name = ToLower(std::string(heading)); name == kMaterialColumn || name == kAppearanceColumn) {
+        column.property = name;
+        return Out::Success(std::move(column));
     }
     const auto open = heading.find_first_of("[(");
     if (open != std::string_view::npos && (heading.back() == ']' || heading.back() == ')')) {
@@ -126,6 +131,8 @@ kernel::Result<ConfigurationTable> ConfigurationsFromSheet(
                     table.parameters.push_back(column.value.parameter);
                 } else if (!column.value.featureId.empty()) {
                     table.features.push_back(column.value.featureId);
+                } else if (!column.value.property.empty()) {
+                    table.properties.push_back(column.value.property);
                 }
                 columns.push_back(std::move(column.value));
             }
@@ -151,11 +158,13 @@ kernel::Result<ConfigurationTable> ConfigurationsFromSheet(
                     return Out::Failure(where + "write yes or no instead of '" + std::string(cell) + "'");
                 }
                 version.suppressed[columns[c].featureId] = !*included;
+            } else if (!columns[c].property.empty()) {
+                version.properties[columns[c].property] = cell;
             }
         }
         table.rows.push_back(std::move(version));
     }
-    if (table.rows.empty() || (table.parameters.empty() && table.features.empty())) {
+    if (table.rows.empty() || (table.parameters.empty() && table.features.empty() && table.properties.empty())) {
         return Out::Failure("The sheet has no configurations. Put parameter names into the first row, and one configuration into each row below");
     }
     return Out::Success(std::move(table));
@@ -177,6 +186,9 @@ kernel::Result<bool> WriteConfigurationSheet(
         const auto f = std::find_if(features.begin(), features.end(), [&](const auto& other) { return other.id == id; });
         rows.front().push_back("Include " + (f == features.end() ? id : NameOf(*f)));
     }
+    for (const auto& name : table.properties) {
+        rows.front().emplace_back(name == kMaterialColumn ? "Material" : "Appearance");
+    }
     for (const auto& version : table.rows) {
         auto& row = rows.emplace_back();
         row.push_back(version.name);
@@ -185,6 +197,9 @@ kernel::Result<bool> WriteConfigurationSheet(
         }
         for (const auto& id : table.features) {
             row.emplace_back(version.suppressed.at(id) ? "no" : "yes");
+        }
+        for (const auto& name : table.properties) {
+            row.push_back(version.properties.at(name));
         }
     }
     return WriteCells(rows, file, kSheetName);

@@ -54,6 +54,10 @@ public:
     /// new part does not have stays, with its error.
     virtual CommandResult ReplaceComponents(const std::vector<std::string>& featureIds,
                                             const std::shared_ptr<const ComponentPart>& part) = 0;
+    /// Puts a component where a body was modeled, after PartFromBody. These features go away. Without any,
+    /// the body only gives way to the component, because later features still need what made it.
+    virtual CommandResult PutComponentForBody(std::string_view bodyId, const std::vector<std::string>& movedFeatureIds,
+                                              const FeatureNode& component) = 0;
     /// Moves components, in one undo step. The constraints still hold afterwards, so a place that
     /// does not fit to them is only a start.
     virtual CommandResult SetComponentPlaces(const std::vector<ComponentPlace>& places) = 0;
@@ -124,6 +128,9 @@ public:
     [[nodiscard]] virtual std::string Record(std::string_view name) const = 0;
     /// Replaces a record in one undo step, without a change to the model. An empty text removes it.
     virtual CommandResult SetRecord(std::string_view name, std::string text) = 0;
+    /// From now on only this record can change, and every other command fails, until another document
+    /// takes the place of this one. For a presentation, which shows a model that is in another file.
+    virtual void AllowOnlyRecord(std::string_view name) = 0;
 
     // --- Animation ---
     [[nodiscard]] virtual Animation GetAnimation() const = 0;

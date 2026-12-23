@@ -165,6 +165,10 @@ QString OpenFilter(bool withDocuments) {
     if (withDocuments) {
         all << QStringLiteral("*.spark3d");
         single << Tr("SPARK3D Documents (*.spark3d)");
+        if (kCoreCanOpenPickedFiles) { // Its model is in another file.
+            all << QStringLiteral("*.spark3dshow");
+            single << Tr("SPARK3D Presentations (*.spark3dshow)");
+        }
         all << QStringLiteral("*.ork");
         single << Tr("OpenRocket Designs (*.ork)");
     }
