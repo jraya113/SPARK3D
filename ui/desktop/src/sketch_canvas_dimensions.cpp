@@ -66,11 +66,17 @@ Vec2 SketchCanvas::MiddleOf(const SketchConstraint& dimension) const {
         const Vec2 foot = Plus(line[0], Times(along, Dot(Minus(at(0), line[0]), along)));
         return Times(Plus(at(0), foot), 0.5);
     }
+    case SketchConstraintKind::LineDiameter: {
+        const auto line = shape(0);
+        const Vec2 along = Unit(Minus(line[1], line[0]));
+        return Plus(line[0], Times(along, Dot(Minus(at(0), line[0]), along)));
+    }
     case SketchConstraintKind::Angle: {
         const auto a = shape(0);
         const auto b = shape(1);
         return Crossing(a, b).value_or(Times(Plus(a[0], b[0]), 0.5));
     }
+    case SketchConstraintKind::Radius:
     case SketchConstraintKind::Diameter: return shape(0)[0];
     default: return Times(Plus(at(0), at(1)), 0.5);
     }
@@ -130,6 +136,11 @@ SketchCanvas::SizeDrawing SketchCanvas::LayOut(const SketchConstraint& dimension
         between(at(0), foot, Unit(Minus(foot, at(0))));
         break;
     }
+    case SketchConstraintKind::LineDiameter: {
+        const Vec2 across = Minus(Times(middle, 2.0), at(0)); // The same place on the other side of the line
+        between(at(0), across, Unit(Minus(across, at(0))));
+        break;
+    }
     case SketchConstraintKind::Angle: {
         const auto a = shape(0).points;
         const auto b = shape(1).points;
@@ -154,6 +165,7 @@ SketchCanvas::SizeDrawing SketchCanvas::LayOut(const SketchConstraint& dimension
         }
         break;
     }
+    case SketchConstraintKind::Radius:
     case SketchConstraintKind::Diameter: {
         if (!dimension.placed) {
             out.label = ToScreen(middle) + QPointF(0.0, -14.0);
@@ -163,7 +175,7 @@ SketchCanvas::SizeDrawing SketchCanvas::LayOut(const SketchConstraint& dimension
         const double radius = round.kind == kernel::SketchCurveKind::Circle ? round.radius
                                                                             : Length(Minus(round.points[1], round.points[0]));
         const Vec2 way = Unit(dimension.place);
-        line(Minus(middle, Times(way, radius)), Plus(middle, Times(way, std::max(radius, Length(dimension.place)))));
+        line(dimension.kind == SketchConstraintKind::Radius ? middle : Minus(middle, Times(way, radius)), Plus(middle, Times(way, std::max(radius, Length(dimension.place)))));
         break;
     }
     default: break;
@@ -174,8 +186,10 @@ SketchCanvas::SizeDrawing SketchCanvas::LayOut(const SketchConstraint& dimension
 
 QString SketchCanvas::SizeText(const SketchConstraint& dimension) const {
     QString text = QString::number(dimension.value, 'f', 2);
-    if (dimension.kind == SketchConstraintKind::Diameter) {
+    if (dimension.kind == SketchConstraintKind::Diameter || dimension.kind == SketchConstraintKind::LineDiameter) {
         text.prepend(QChar(0x2300));
+    } else if (dimension.kind == SketchConstraintKind::Radius) {
+        text.prepend(QLatin1Char('R'));
     } else if (dimension.kind == SketchConstraintKind::Angle) {
         text.append(QChar(0x00B0));
     }

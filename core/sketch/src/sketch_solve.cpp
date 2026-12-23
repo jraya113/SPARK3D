@@ -217,11 +217,18 @@ private:
             solver_.AddPointLineDistance(
                 point(0), curve(0), Side(c.points[0], Curve(c.curves[0])) > 0.0 ? -c.value : c.value, plane_);
             break;
+        case SketchConstraintKind::LineDiameter:
+            solver_.AddPointLineDistance(
+                point(0), curve(0), 0.5 * (Side(c.points[0], Curve(c.curves[0])) > 0.0 ? -c.value : c.value), plane_);
+            break;
         case SketchConstraintKind::Angle:
             solver_.AddAngle(curve(0), curve(1), c.value, plane_, c.flipped);
             break;
         case SketchConstraintKind::Diameter:
             solver_.AddDiameter(curve(0), c.value, plane_);
+            break;
+        case SketchConstraintKind::Radius:
+            solver_.AddDiameter(curve(0), 2.0 * c.value, plane_);
             break;
         case SketchConstraintKind::Midpoint:
             solver_.AddMidpoint(point(0), curve(0), plane_);
@@ -381,17 +388,21 @@ double MeasuredSize(const SketchData& sketch, const SketchConstraint& dimension)
     case SketchConstraintKind::Distance: return Distance(at(0), at(1));
     case SketchConstraintKind::HorizontalDistance: return std::abs(at(0).u - at(1).u);
     case SketchConstraintKind::VerticalDistance: return std::abs(at(0).v - at(1).v);
-    case SketchConstraintKind::PointLineDistance: {
+    case SketchConstraintKind::PointLineDistance:
+    case SketchConstraintKind::LineDiameter: {
         const auto line = shape(0).points;
         const Vec2 along{line[1].u - line[0].u, line[1].v - line[0].v};
         const double across = along.u * (at(0).v - line[0].v) - along.v * (at(0).u - line[0].u);
-        return std::abs(across) / std::max(Distance(line[0], line[1]), kMinSize);
+        const double gap = std::abs(across) / std::max(Distance(line[0], line[1]), kMinSize);
+        return dimension.kind == SketchConstraintKind::LineDiameter ? 2.0 * gap : gap;
     }
     case SketchConstraintKind::Angle:
         return MeasuredAngle(sketch, dimension.curves[0], dimension.curves[1], dimension.flipped);
+    case SketchConstraintKind::Radius:
     case SketchConstraintKind::Diameter: {
         const auto round = shape(0);
-        return 2.0 * (round.kind == SketchCurveKind::Circle ? round.radius : Distance(round.points[0], round.points[1]));
+        const double radius = round.kind == SketchCurveKind::Circle ? round.radius : Distance(round.points[0], round.points[1]);
+        return dimension.kind == SketchConstraintKind::Radius ? radius : 2.0 * radius;
     }
     default: return dimension.value;
     }

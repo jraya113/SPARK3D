@@ -1,6 +1,7 @@
 #include "spark3d/sketch/sketch_shapes.hpp"
 
 #include "spark3d/document/curve_equation.hpp"
+#include "spark3d/document/document_file.hpp"
 
 #include <gtest/gtest.h>
 
@@ -12,6 +13,8 @@ namespace spark3d::sketch {
 namespace {
 
 using document::SketchConstraintKind;
+using document::SketchCurve;
+using document::SketchData;
 using kernel::SketchCurveKind;
 using kernel::Vec2;
 
@@ -443,6 +446,62 @@ TEST(SketchCurveTest, AnEquationCurveStaysInPlaceAndItsCopyIsFree) {
     const auto copy = editor.Data().curves.back();
     EXPECT_TRUE(copy.equation.Empty());
     EXPECT_EQ(editor.MovePoint(copy.points.back(), {60, 20}), "");
+}
+
+TEST(SketchCurveTest, ArcsHaveARadiusAndTurnedPartsADiameter) {
+    SketchData drawn;
+    drawn.points = {{1, {0, 0}}, {2, {10, 0}}, {3, {0, 10}}, {4, {30, -10}}, {5, {30, 30}}, {6, {38, 0}}, {7, {38, 20}}};
+    drawn.curves = {{8, SketchCurveKind::Arc, {1, 2, 3}, 0.0, false, false, {}, {}},
+                    {9, SketchCurveKind::Line, {4, 5}, 0.0, true, false, {}, {}},
+                    {10, SketchCurveKind::Line, {6, 7}, 0.0, false, false, {}, {}}};
+    drawn.curves[1].centerline = true;
+    drawn.nextId = 11;
+    SketchEditor editor(drawn);
+    ASSERT_EQ(editor.Constrain({0, SketchConstraintKind::Vertical, {}, {9}, 0.0, false}), "");
+    ASSERT_EQ(editor.Constrain({0, SketchConstraintKind::Vertical, {}, {10}, 0.0, false}), "");
+
+    auto radius = editor.DimensionOf({{}, {8}, {}});
+    ASSERT_TRUE(radius);
+    EXPECT_EQ(radius->constraint.kind, SketchConstraintKind::Radius);
+    EXPECT_NEAR(radius->constraint.value, 10.0, 1.0e-9);
+    radius->constraint.value = 12.0;
+    ASSERT_EQ(editor.Constrain(radius->constraint), "");
+    const auto arc = document::GeometryOf(editor.Data(), editor.Data().curves[0]).points;
+    EXPECT_NEAR(std::hypot(arc[1].u - arc[0].u, arc[1].v - arc[0].v), 12.0, 1.0e-6);
+
+    for (const auto& picked : {std::vector<int>{9, 10}, std::vector<int>{10, 9}}) {
+        const auto across = editor.DimensionOf({{}, picked, {}});
+        ASSERT_TRUE(across);
+        EXPECT_EQ(across->constraint.kind, SketchConstraintKind::LineDiameter);
+        EXPECT_NEAR(across->constraint.value, 16.0, 1.0e-6);
+    }
+    auto across = editor.DimensionOf({{}, {9, 10}, {}})->constraint;
+    across.value = 50.0;
+    ASSERT_EQ(editor.Constrain(across), "");
+    const auto line = document::GeometryOf(editor.Data(), editor.Data().curves[1]).points;
+    const auto side = document::GeometryOf(editor.Data(), editor.Data().curves[2]).points;
+    EXPECT_NEAR(std::abs(side[0].u - line[0].u), 25.0, 1.0e-6);
+    EXPECT_GT(side[0].u, line[0].u); // It stays on its side.
+
+    const auto saved = document::ParseSketch(document::SerializeSketch(editor.Data()));
+    ASSERT_TRUE(saved.ok) << saved.error;
+    EXPECT_EQ(saved.value.constraints.back().kind, SketchConstraintKind::LineDiameter);
+}
+
+TEST(SketchCurveTest, OpenEndsAreFound) {
+    SketchEditor editor;
+    ASSERT_EQ(editor.Insert({{SketchCurveKind::Line, {{0, 0}, {20, 0}}, 0.0},
+                             {SketchCurveKind::Line, {{20, 0}, {20, 10}}, 0.0},
+                             {SketchCurveKind::Line, {{10, 0}, {10, 5}}, 0.0}, // Starts on the first line
+                             {SketchCurveKind::Circle, {{50, 5}}, 2.0}},
+                            {}),
+              "");
+    ASSERT_EQ(editor.OpenEnds().size(), 3u);
+    EXPECT_NEAR(editor.OpenEnds()[0].u, 0.0, 1.0e-9);
+    ASSERT_EQ(editor.Insert({{SketchCurveKind::Line, {{0, 0}, {20, 10}}, 0.0}}, {}), "");
+    EXPECT_EQ(editor.OpenEnds().size(), 0u); // It also runs through the end of the short line.
+    ASSERT_EQ(editor.Insert({{SketchCurveKind::Line, {{100, 0}, {120, 0}}, 0.0}}, {}, true), "");
+    EXPECT_TRUE(editor.OpenEnds().empty()); // Helper lines may end anywhere.
 }
 
 TEST(SketchCurveTest, InsertedDrawingsJoinWhereTheirEndsMeet) {

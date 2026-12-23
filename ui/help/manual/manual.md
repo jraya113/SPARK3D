@@ -609,6 +609,18 @@ Removes the selected curves, points or constraints from the sketch.
 
 In Desktop mode, press **Delete**.
 
+#### Slice Graphics {#sketch.slice icon=sketch-slice}
+
+Leaves out the part of the model that lies in front of the sketch, so that you can see into it. Press **F7**, and again to show it.
+
+Only the view changes, not the model. Finishing the sketch shows everything again.
+
+#### Show Open Ends {#sketch.open_ends icon=open-ends}
+
+Puts a red ring around every place where the outline is not closed. Click it again to take the rings away.
+
+An outline must be closed before it can become a solid. A ring goes away as soon as the end meets another curve.
+
 ### Sizes and constraints {#sketch-constrain}
 
 Constraints keep a relation true while you change the sketch. In Desktop mode, click the constraint and then the items, or select the items first. After the first way, the constraint stays on for the next items until you press **Esc**. In Tablet mode, select the items first.
@@ -623,13 +635,23 @@ In Tablet mode, select what to measure first. To measure between two things, cli
 
 For a slanted line or two points, the place you click decides what is measured: above or below gives the width, beside gives the height, and elsewhere gives the straight length. Drag a size to move it.
 
-You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
+You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. A circle gets its diameter and an arc its radius. From a [centerline](#sketch.centerline), the size is the diameter of the turned part. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
 
 #### Driven Dimension {#sketch.driven icon=driven-dimension}
 
 Makes the selected dimensions only show a size, in brackets, or adds new ones that way. They follow the sketch and do not hold it.
 
 A dimension becomes driven by itself when the other constraints already set its size.
+
+#### Show Constraints {#sketch.show_constraints icon=constraints-show}
+
+Shows the small signs of the constraints in the sketch. Press **F8**.
+
+Click a sign and press **Delete** to remove its constraint.
+
+#### Hide Constraints {#sketch.hide_constraints icon=constraints-hide}
+
+Hides the signs of the constraints, so that a full sketch is easier to read. Press **F9**. The constraints still hold.
 
 #### Coincident {#sketch.coincident icon=coincident}
 

@@ -1045,6 +1045,22 @@ void SketchCanvas::DrawCurve(QPainter& painter, const ProfileCurve& curve) const
     painter.drawPath(PathThrough(samples));
 }
 
+void SketchCanvas::SetConstraintsShown(bool on) {
+    constraintsShown_ = on;
+    if (!on) { // What is not in sight must not be deleted by accident.
+        std::erase_if(selection_.constraints, [this](int id) {
+            const auto& all = editor_.Data().constraints;
+            return std::any_of(all.begin(), all.end(), [id](const auto& c) { return c.id == id && !document::IsDimension(c.kind); });
+        });
+    }
+    update();
+}
+
+void SketchCanvas::SetOpenEndsShown(bool on) {
+    openEndsShown_ = on;
+    update();
+}
+
 std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
     const auto& drawn = editor_.Data();
     std::vector<Label> out;
@@ -1063,6 +1079,9 @@ std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
     for (const auto& c : drawn.constraints) {
         if (document::IsDimension(c.kind)) {
             add(c, LayOut(c).label, SizeText(c), true);
+            continue;
+        }
+        if (!constraintsShown_) {
             continue;
         }
         const int carrier = c.curves.empty() ? -c.points[0] : c.curves[0];
@@ -1246,6 +1265,12 @@ void SketchCanvas::Paint(QPainter& painter) {
     }
 
     painter.setBrush(Qt::NoBrush);
+    if (openEndsShown_) {
+        painter.setPen(QPen(theme.dark ? QColor(0xff, 0x7a, 0x7a) : QColor(0xd3, 0x2f, 0x2f), 2.5));
+        for (const auto& at : editor_.OpenEnds()) {
+            painter.drawEllipse(ToScreen(at), 9.0, 9.0);
+        }
+    }
     DrawDimensions(painter);
     for (const auto& label : Labels()) {
         const bool isSelected = Contains(selection_.constraints, label.constraint);

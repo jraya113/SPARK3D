@@ -355,6 +355,10 @@
         <file>svg/spline-control.svg</file>
         <file>svg/equation-curve.svg</file>
         <file>svg/insert-drawing.svg</file>
+        <file>svg/sketch-slice.svg</file>
+        <file>svg/constraints-show.svg</file>
+        <file>svg/constraints-hide.svg</file>
+        <file>svg/open-ends.svg</file>
         <file>svg/insert-picture.svg</file>
         <file>svg/spring.svg</file>
         <file>svg/split-body.svg</file>

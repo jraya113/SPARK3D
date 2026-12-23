@@ -351,8 +351,37 @@ void DesktopWorkspace::LeaveSketchView() {
     }
     viewBeforeSketch_.reset();
     if (viewport_) {
+        if (sketchSliced_) {
+            viewport_->SetSection(sectionBeforeSketch_);
+        }
         viewport_->SetDatumsVisible(true);
     }
+    sketchSliced_ = false;
+}
+
+void DesktopWorkspace::OnSketchSlice() {
+    if (!viewport_) {
+        return;
+    }
+    if (sketchSliced_) {
+        viewport_->SetSection(sectionBeforeSketch_);
+        sketchSliced_ = false;
+        emit StatusMessage(tr("The model is shown whole again."));
+    } else {
+        sectionBeforeSketch_ = viewport_->Section();
+        kernel::Plane3 plane = openSketch_.plane;
+        // Leave out the side that the view is on.
+        const auto camera = viewport_->CaptureCameraState();
+        const double side = (camera.position[0] - plane.origin.x) * plane.normal.x + (camera.position[1] - plane.origin.y) * plane.normal.y +
+                            (camera.position[2] - plane.origin.z) * plane.normal.z;
+        if (side < 0.0) {
+            plane.normal = {-plane.normal.x, -plane.normal.y, -plane.normal.z};
+        }
+        viewport_->SetSection(plane);
+        sketchSliced_ = true;
+        emit StatusMessage(tr("Left out what lies in front of the sketch. F7 shows it again."));
+    }
+    UpdateSketchButtons();
 }
 
 void DesktopWorkspace::SketchUndo(bool redo) {
@@ -394,6 +423,8 @@ void DesktopWorkspace::UpdateSketchButtons() {
                                                       : (id == "sketch.construction" && sketchCanvas_->ConstructionMode()) ||
                                                             (id == "sketch.centerline" && sketchCanvas_->CenterlineMode()) ||
                                                             (id == "sketch.driven" && sketchCanvas_->DrivenMode()) ||
+                                                            (id == "sketch.open_ends" && sketchCanvas_->OpenEndsShown()) ||
+                                                            (id == "sketch.slice" && sketchSliced_) ||
                                                             (sketchCanvas_->CurrentTool() == Tool::Constrain && id == constraintTool_));
         button->setChecked(isOn);
     }
@@ -489,6 +520,24 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
         } else {
             EditedSketch(editor.ToggleDriven(selection.constraints), tr("Changed driven dimensions."));
         }
+        UpdateSketchButtons();
+        return true;
+    }
+    if (id == "sketch.slice") { OnSketchSlice(); return true; }
+    if (id == "sketch.show_constraints" || id == "sketch.hide_constraints") {
+        const bool on = id == "sketch.show_constraints";
+        sketchCanvas_->SetConstraintsShown(on);
+        emit StatusMessage(on ? tr("Constraints are shown.") : tr("Constraints are hidden. They still hold. F8 shows them again."));
+        UpdateSketchButtons();
+        return true;
+    }
+    if (id == "sketch.open_ends") {
+        const bool on = !sketchCanvas_->OpenEndsShown();
+        sketchCanvas_->SetOpenEndsShown(on);
+        const auto count = static_cast<int>(editor.OpenEnds().size());
+        emit StatusMessage(!on          ? tr("Open ends are no longer marked.")
+                           : count == 0 ? tr("The sketch has no open ends.")
+                                        : tr("Open ends in the sketch: %1. Each has a red ring until it meets something.").arg(count));
         UpdateSketchButtons();
         return true;
     }

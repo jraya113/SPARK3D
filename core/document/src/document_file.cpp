@@ -168,6 +168,8 @@ constexpr std::array kConstraintKinds{
     NamedValue{SketchConstraintKind::Fixed, "Fixed"},
     NamedValue{SketchConstraintKind::HorizontalDistance, "HorizontalDistance"},
     NamedValue{SketchConstraintKind::VerticalDistance, "VerticalDistance"},
+    NamedValue{SketchConstraintKind::Radius, "Radius"},
+    NamedValue{SketchConstraintKind::LineDiameter, "LineDiameter"},
 };
 
 template <typename Table, typename Enum>
