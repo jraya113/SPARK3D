@@ -18,6 +18,10 @@ on:
         description: "Also build the iPad app (paused)"
         type: boolean
         default: false
+      android:
+        description: "Also build the Android app (paused on GitHub)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -103,6 +107,7 @@ jobs:
   android:
     name: Android
     needs: tag
+    if: ${{ inputs.android }}
     uses: ./.github/workflows/android.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}
