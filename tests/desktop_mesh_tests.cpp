@@ -5,7 +5,6 @@
 
 #include <QImage>
 #include <QPushButton>
-#include <QTemporaryDir>
 
 namespace {
 
@@ -68,7 +67,6 @@ TEST_F(DesktopMeshTest, ATextureAsksForItsPlace) {
         auto* choose = panel.findChild<QPushButton*>(QStringLiteral("choosePicture"));
         EXPECT_FALSE(choose->isHidden());
         EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("invertPicture"))->isHidden());
-        QTemporaryDir folder;
         QImage picture(40, 20, QImage::Format_RGB32);
         picture.fill(Qt::white);
         ASSERT_TRUE(picture.save(folder.filePath(QStringLiteral("logo.png"))));
