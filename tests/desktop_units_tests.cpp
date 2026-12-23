@@ -153,9 +153,6 @@ TEST_F(DesktopUnitsTest, ANewPartAssemblyOrDrawingAsksForTheUnit) {
     EXPECT_EQ(workspace.Unit(), LengthUnit::Inch);
     EXPECT_FALSE(workspace.IsModified());
     EXPECT_DOUBLE_EQ(width(), 431.8); // An inch document starts with an ANSI sheet.
-    AddBox(25.4, 25.4, 25.4);
-    EXPECT_TRUE(choose("menu.newDrawing", "metric")); // This is about the paper. The dimensions follow the part.
-    EXPECT_EQ(workspace.Unit(), LengthUnit::Inch);
 
     EXPECT_TRUE(choose("menu.newAssembly", "metric"));
     EXPECT_EQ(workspace.Unit(), LengthUnit::Millimeter);

@@ -2,6 +2,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/presentation_file.hpp"
+#include "spark3d/document/sheet_file.hpp"
 #include "spark3d/services/pdm/vault_client.hpp"
 #include "spark3d/services/pdm/vault_server.hpp"
 #include "spark3d/services/pdm/workspace.hpp"
@@ -623,6 +624,25 @@ TEST_F(ServerTest, APresentationGoesInWithItsModel) {
     const fs::path damaged = root / "damaged.spark3dshow";
     Write(damaged, "not a presentation");
     EXPECT_REFUSED(ReadFacts(damaged), "is damaged");
+}
+
+TEST_F(ServerTest, ADrawingGoesInWithItsModels) {
+    using namespace spark3d::document;
+    auto ed = Join("Ed");
+    const fs::path root = Root("Ed");
+    Save(root / "parts" / "pump.spark3d", 20);
+    Save(root / "parts" / "lid.spark3d", 10);
+    const fs::path file = root / "pump.spark3ddraw";
+    const SheetFile sheets{{{0, ComponentFileName(root / "parts" / "pump.spark3d")}, {1, ComponentFileName(root / "parts" / "lid.spark3d")}},
+                           {},
+                           {{"drawing", R"({"titleBlock":{"title":"Pump","number":"P-1"}})"}}};
+    ASSERT_TRUE(SaveSheetFile(sheets, file).ok);
+    const auto facts = ReadFacts(file);
+    EXPECT_EQ(facts.uses, (std::vector<std::string>{"parts/lid.spark3d", "parts/pump.spark3d"}));
+    EXPECT_EQ(facts.properties.at("Title"), "Pump");
+    ed.files->Add(ed.files->PlanAdd({file}, {}), {}, false);
+    EXPECT_EQ(ed.State("parts/lid.spark3d"), LocalState::Current);
+    EXPECT_EQ(ed.State("parts/pump.spark3d"), LocalState::Current);
 }
 
 TEST_F(ServerTest, ARenamedFileIsRenamedHere) {

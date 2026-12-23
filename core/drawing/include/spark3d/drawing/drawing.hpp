@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <variant>
+#include <utility>
 #include <vector>
 
 namespace spark3d::drawing {
@@ -49,6 +50,36 @@ struct ViewBreak {
 /// Between the two break lines, in mm on the sheet.
 inline constexpr double kBreakGap = 4.0;
 
+/// A part of a view, in the coordinates of the view.
+struct Region {
+    bool round = false;
+    Vec2 from{}; // One corner of a rectangle, or the middle of a circle
+    Vec2 to{};   // The opposite corner, or a point on the circle
+
+    [[nodiscard]] bool Contains(const Vec2& at, double slack = 0.0) const;
+    [[nodiscard]] Vec2 Low() const;
+    [[nodiscard]] Vec2 High() const;
+    /// Which part of the line from `start` to `end` lies inside, from 0 to 1. The first is not less than
+    /// the second when no part does.
+    [[nodiscard]] std::pair<double, double> Inside(const Vec2& start, const Vec2& end) const;
+};
+
+/// A place where a view shows the inside of the model.
+struct BreakOut {
+    std::vector<Vec2> outline; // In the coordinates of the view, without the first point at the end
+    bool smooth = true;        // A curve goes through the points
+    /// How much is taken away, from the front of the model. Nothing: to the middle of the nearest hole
+    /// inside the outline, or of the model.
+    std::optional<double> depth{};
+};
+
+/// A cut without anything behind it. The line is drawn in another view, at a right angle to its paper.
+struct Slice {
+    int source = 0; // That view
+    Vec2 from{};
+    Vec2 to{};
+};
+
 struct View {
     int id = 0;
     ViewKind kind = ViewKind::Base;
@@ -73,12 +104,16 @@ struct View {
     Vec2 detailCenter{};
     double detailRadius = 0.0;
     std::vector<ViewBreak> breaks;
+    std::optional<Region> crop{}; // Only this part is shown
+    std::vector<BreakOut> breakOuts{};
+    std::vector<Slice> slices{}; // When there are any, the view shows only them
     bool annotations = false; // Shows what is annotated on the model, as far as it faces the viewer
     bool shaded = false;      // The faces have the colors of the parts
     /// A base view of the flat pattern of this sheet metal body, instead of the model as it is.
     std::string flat{};
     bool bendNotes = true; // Direction, angle and radius beside each bend of a flat pattern
     int arrangement = 0;      // Of a base view: how the parts stand, see Arrangement. 0 as they belong together
+    int source = 0;           // Of a base view: the file that it shows, see Source. Ask SourceOf
 };
 
 /// The part of an edge that a dimension holds on to.
@@ -162,6 +197,10 @@ struct CenterItem {
     std::vector<Anchor> anchors; // One for a mark, two for a line and at least three for a pattern
 };
 
+enum class NoteKind { Text,
+                      Hole,      // Says the size of the hole or thread at a circle
+                      Chamfer }; // Says the size of a slanted edge, measured along another one
+
 struct Note {
     int id = 0;
     int view = 0; // The view that the arrow points into, or 0
@@ -169,6 +208,8 @@ struct Note {
     std::string text;
     double height = 3.5;
     std::optional<Vec2> tip; // Of the arrow, in the coordinates of the view
+    NoteKind kind = NoteKind::Text;
+    std::vector<Anchor> anchors{}; // The edges that a hole or chamfer note measures
 };
 
 /// The number of a part in the parts list, in a circle.
@@ -316,9 +357,10 @@ struct Table {
     int id = 0;
     TableKind kind = TableKind::Parts;
     /// The corner that stays in place when the table grows: the lower right one of a parts list,
-    /// the upper right one of a revision table, and the upper left one of a hole or weld table.
+    /// the upper right one of a revision table, and the upper left one of a hole or weld table. With the
+    /// title block in another corner, a parts list grows away from it, and a revision table makes room for it.
     Vec2 at{};
-    int view = 0;  // Whose holes are listed
+    int view = 0;  // Whose holes, bends, parts or welds are listed. Without one, parts and welds are those of the first file
     Vec2 origin{}; // The holes are measured from here, in the coordinates of the view
     std::vector<Revision> revisions;
     std::string source{}; // ID of the cable that a table of a harness shows
@@ -378,6 +420,12 @@ struct OwnTitleBlock {
     std::vector<Text> texts;
 };
 
+/// Where on the sheet the title block is.
+enum class BlockCorner { LowerRight,
+                         LowerLeft,
+                         UpperRight,
+                         UpperLeft };
+
 struct Sheet {
     int id = 0;
     std::string name;
@@ -392,6 +440,10 @@ struct Sheet {
     std::vector<SheetSketch> sketches;
     std::vector<SheetPicture> pictures;
     std::shared_ptr<const OwnTitleBlock> block; // Null for the standard title block
+    BlockCorner corner = BlockCorner::LowerRight;
+    std::string revision{};  // Empty for that of the drawing
+    bool isCounted = true;   // In "sheet 2 of 3"
+    bool isPrinted = true;   // Also in the PDF file
 };
 
 /// What the user types into the title block. Empty fields take their value from the document.
@@ -405,6 +457,13 @@ struct TitleBlock {
     std::map<std::string, std::string> more; // For other names in the user's own title block
 };
 
+/// A part or an assembly that a drawing in a file of its own shows. A drawing inside a document has none
+/// of these, and shows that document.
+struct Source {
+    int id = 0;       // Its bodies have the prefix SourcePrefix(id)
+    std::string file; // The whole path, UTF-8 with "/"
+};
+
 struct Drawing {
     int nextId = 1;
     Projection projection = Projection::ThirdAngle;
@@ -414,6 +473,7 @@ struct Drawing {
     std::vector<Sheet> sheets;
     /// One body of each part, in the order of the numbers in the parts list. Other parts come after them.
     std::vector<std::string> partOrder;
+    std::vector<Source> sources{};
 };
 
 struct SheetSize {
@@ -450,10 +510,25 @@ inline constexpr std::array kScales{50.0, 20.0, 10.0, 5.0, 2.0, 1.0, 0.5,
 /// Leaves out the stretch between two places in a view. The larger distance decides whether the
 /// break lines are upright. False when there is too little between them to leave out.
 bool AddBreak(View& view, const Vec2& from, const Vec2& to);
+/// The points around a break-out, close enough together to stand for its curve.
+[[nodiscard]] std::vector<Vec2> OutlineOf(const BreakOut& breakOut);
+[[nodiscard]] bool IsInside(const std::vector<Vec2>& outline, const Vec2& at);
+/// Whether a break-out has a size and its outline does not cross itself.
+[[nodiscard]] bool IsUsable(const BreakOut& breakOut);
 
 // --- Finding things ---
 /// The arrangement of the base view that a view was made from.
 [[nodiscard]] int ArrangementOf(const Sheet& sheet, const View& view);
+/// The source of the base view that a view was made from.
+[[nodiscard]] int SourceOf(const Sheet& sheet, const View& view);
+/// What the IDs of bodies start with, so that the bodies of several files differ. Empty for 0, so that a
+/// drawing can move from its document into a file of its own.
+[[nodiscard]] std::string SourcePrefix(int source);
+[[nodiscard]] const Source* FindSource(const Drawing& drawing, int id);
+/// The ID of the source with this file, which is added when it is not there yet.
+int AddSource(Drawing& drawing, const std::string& file);
+/// Leaves out the sources that no view and no table shows.
+void DropUnusedSources(Drawing& drawing);
 [[nodiscard]] const View* FindView(const Sheet& sheet, int id);
 [[nodiscard]] View* FindView(Sheet& sheet, int id);
 [[nodiscard]] const Dimension* FindDimension(const Sheet& sheet, int id);
@@ -478,6 +553,8 @@ bool AddBreak(View& view, const Vec2& from, const Vec2& to);
 [[nodiscard]] std::string LetterAt(int index, bool forDatum = true);
 /// What the newest revision table says last, or nothing.
 [[nodiscard]] std::string LastRevision(const Drawing& drawing);
+/// What the title block of this sheet says: its own revision, that of the drawing, or the last one in a table.
+[[nodiscard]] std::string RevisionOf(const Drawing& drawing, const Sheet& sheet);
 
 // --- Changing a drawing. `sheet` always belongs to `drawing`. ---
 /// A drawing with one empty A3 sheet.

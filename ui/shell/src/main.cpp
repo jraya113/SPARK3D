@@ -5,6 +5,9 @@
 #ifdef SPARK3D_HAS_PHONE
 #include "spark3d/ui/phone/phone_window.hpp"
 #endif
+#ifdef Q_OS_ANDROID
+#include "android_surface_guard.hpp"
+#endif
 
 #include <QApplication>
 #include <QDesktopServices>
@@ -84,6 +87,10 @@ int main(int argc, char* argv[]) {
 #endif
 
     QApplication app(argc, argv);
+#ifdef Q_OS_ANDROID
+    // Qt can miss the surface that Android makes for a window, and then waits for it for ever.
+    spark3d::ui::shell::AndroidSurfaceGuard surfaceGuard(&app);
+#endif
     app.setApplicationName(QStringLiteral("SPARK3D"));
     app.setWindowIcon(spark3d::ui::icons::AppIcon());
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));

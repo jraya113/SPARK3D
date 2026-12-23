@@ -12,7 +12,6 @@ namespace spark3d::document {
 
 namespace {
 
-constexpr const char* kRecord = "lengthUnit";
 constexpr const char* kInchName = "in";
 
 struct Symbol {
@@ -150,18 +149,18 @@ const char* SymbolOf(LengthUnit unit) {
 }
 
 LengthUnit UnitOf(const ICommandSession& session) {
-    return session.Record(kRecord) == kInchName ? LengthUnit::Inch : LengthUnit::Millimeter;
+    return session.Record(kLengthUnitRecord) == kInchName ? LengthUnit::Inch : LengthUnit::Millimeter;
 }
 
 CommandResult SetUnit(ICommandSession& session, LengthUnit unit) {
-    return session.SetRecord(kRecord, unit == LengthUnit::Inch ? kInchName : "");
+    return session.SetRecord(kLengthUnitRecord, unit == LengthUnit::Inch ? kInchName : "");
 }
 
 void SetUnit(DocumentState& state, LengthUnit unit) {
     if (unit == LengthUnit::Inch) {
-        state.records[kRecord] = kInchName;
+        state.records[std::string(kLengthUnitRecord)] = kInchName;
     } else {
-        state.records.erase(kRecord);
+        state.records.erase(std::string(kLengthUnitRecord));
     }
 }
 

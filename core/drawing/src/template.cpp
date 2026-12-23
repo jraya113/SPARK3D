@@ -27,6 +27,7 @@ Drawing MakeTemplate(const Drawing& drawing, const Sheet& sheet) {
     empty.width = sheet.width;
     empty.height = sheet.height;
     empty.block = sheet.block;
+    empty.corner = sheet.corner;
     for (const auto& note : sheet.notes) {
         if (note.view == 0) {
             AddNote(out, empty, note);
@@ -35,6 +36,7 @@ Drawing MakeTemplate(const Drawing& drawing, const Sheet& sheet) {
     for (Table table : sheet.tables) {
         if (table.kind != TableKind::Holes && table.kind != TableKind::Bends && !IsOfHarness(table.kind)) { // Those belong to one model.
             table.revisions.clear();
+            table.view = 0;
             AddTable(out, empty, std::move(table));
         }
     }
@@ -71,6 +73,25 @@ void SetTitleBlock(Drawing& drawing, const std::shared_ptr<const OwnTitleBlock>&
     }
 }
 
+void SetCorner(Sheet& sheet, BlockCorner corner) {
+    if (sheet.corner == corner) {
+        return;
+    }
+    std::vector<std::pair<TableKind, Vec2>> before;
+    for (const auto& table : sheet.tables) {
+        before.emplace_back(table.kind, TablePlace(sheet, table.kind));
+    }
+    sheet.corner = corner;
+    for (std::size_t i = 0; i < sheet.tables.size(); ++i) {
+        auto& table = sheet.tables[i];
+        // These two may grow another way now, so where they were could be outside the frame.
+        const bool turns = table.kind == TableKind::Parts || table.kind == TableKind::Revisions;
+        if (turns || Distance(table.at, before[i].second) < 0.01) {
+            table.at = TablePlace(sheet, table.kind);
+        }
+    }
+}
+
 void UseTemplate(Drawing& drawing, Sheet& sheet, const Drawing& from, const CenterOf& centerOf) {
     const Sheet& model = from.sheets.front();
     SetProjection(drawing, from.projection, centerOf);
@@ -80,6 +101,7 @@ void UseTemplate(Drawing& drawing, Sheet& sheet, const Drawing& from, const Cent
         drawing.titleBlock.tolerances = from.titleBlock.tolerances;
     }
     ResizeSheet(sheet, model.width, model.height);
+    SetCorner(sheet, model.corner);
     SetTitleBlock(drawing, model.block);
     for (const auto& note : model.notes) {
         const bool isThere = std::any_of(sheet.notes.begin(), sheet.notes.end(), [&](const Note& other) { return other.view == 0 && other.text == note.text; });

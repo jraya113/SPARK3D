@@ -357,7 +357,7 @@ BodyRecord CopyOf(const BodyRecord& original, std::string id, std::string name, 
 
 namespace {
 
-constexpr const char* kModelIsElsewhere = "A presentation cannot change its model. Open the model to change it";
+constexpr const char* kModelIsElsewhere = "The model is in a file of its own. Open that file to change it";
 
 } // namespace
 

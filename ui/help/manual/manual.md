@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.7. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.8. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -53,15 +53,14 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.7, after v0.8.0-review.6:
+These came with v0.8.0-review.8, after v0.8.0-review.7:
 
-- **Commands:** [command panels](#panel) have arrows on the model that you drag, options as icons, and presets. Commands such as [Extrude](#extrudeButton) use the areas of a sketch that you click, and start a sketch when there is none. **Box** and **Cylinder** are drawn on a face or a plane.
-- **Parts:** [Split Face](#splitFaceButton) divides faces, [patterns](#pattern) can leave out single copies, and there are more kinds of [work planes, axes and points](#work-features). [Derive](#deriveButton) takes over bodies, sketches and parameters of another document.
-- **Sketches:** [Auto Dimension](#sketch.auto_dimension) adds the sizes that are missing, [Stretch](#sketch.stretch) moves a part of a sketch, and [Insert Points](#sketch.insert_points) reads points from a spreadsheet.
-- **3D view:** there are eleven [visual styles](#visualStyleButton), a [ground](#groundPlaneButton) with [shadows](#shadowsButton), and [sections](#sectionButton) of a half, a quarter or three quarters. You can [hide](#hideBodyButton) and [isolate](#isolateButton) bodies, and give each part [a color of its own](#partColorsButton).
-- **Assemblies:** make parts [in place](#createPartButton) and [change them there](#editInPlaceButton), choose the version of a part, and use [joint origins](#jointOriginButton), [rigid groups](#rigidGroupButton) and [contact](#contactSetButton). [Fastener Stacks](#fastenerStackButton) checks the length of screws.
-- **Drawings:** a [new drawing](#newDrawingAction) asks for the paper, and [Base View](#baseViewsButton) places the views with the mouse. The sheet is cream and follows [ASME Y14.5 or ISO](#sheetSetupButton). There are [automatic dimensions](#autoDimensionButton), shaded and [unfolded](#flatViewButton) views, and more tables and symbols.
-- **Presentations:** [Save as Presentation](#savePresentationButton) keeps views of a model in a file of its own. Drawings can show [exploded views](#baseViewsButton).
+- **Keys:** [letters start commands](#shortcuts), such as CH for Chamfer, LO for Loft and REC for Rectangle. A box beside the pointer lists the commands that fit. Drawings have letters too. Some old keys changed: Chamfer was Ctrl+Shift+K, and Trim was X.
+- **Your own commands:** [Customize](#customizeButton) changes keys, puts commands in a ribbon panel of your own, and changes the right-click menus.
+- **Settings:** the new [Tools tab](#tools) has [Application Options](#optionsButton) for what you prefer everywhere, and [Document Settings](#documentSettingsButton) for the open document. **Shortcuts** and **SpaceMouse** moved there from the View tab.
+- **Drawing views:** [Break Out](#breakOutButton) shows the inside of a part, [Slice](#sliceViewButton) shows only cut faces, and [Crop](#cropViewButton) leaves out what is outside a frame.
+- **Drawing notes:** [Hole and Thread](#holeNoteButton) and [Chamfer Note](#chamferNoteButton) measure the model and follow its changes.
+- **Android:** the app no longer opens to an empty screen now and then.
 
 ## The window {#window}
 
@@ -69,7 +68,7 @@ These came with v0.8.0-review.7, after v0.8.0-review.6:
 
 | Area | What it is for |
 | --- | --- |
-| Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, the material and the appearance |
+| Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, [Select More](#selectMoreButton), the material and the appearance |
 | Document name (top center) | The document you are working on. A `*` after the name means unsaved changes |
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
 | Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
@@ -485,6 +484,27 @@ Cuts a quarter out of the picture of the model. It has the same steps as the qua
 #### End Section View {#endSection tools.end_section icon=section-end}
 
 Shows the whole model again.
+
+### Several documents at once
+
+#### Side by Side {#sideBySideButton icon=windows-side-by-side}
+
+Shows all open documents beside each other, for example a part and its drawing. Click it again to show only one.
+
+- You work on the document with the blue line above its name. Click another one to go on there.
+- The others are pictures of how they looked when you left them. A drawing takes over the changes of its parts when you click it.
+- With more than three documents, they stand in rows and columns.
+- The cross beside a name closes that document.
+
+![A part at the left and the drawing that shows it at the right. The blue line above the drawing says that it is the one to work on.](images/side-by-side.png)
+
+The [Home page](#home) and the **PDM** tab use the whole window.
+
+#### Stacked {#stackWindowsButton icon=windows-stacked}
+
+Shows all open documents below each other. Click it again to show only one.
+
+It works like [Side by Side](#sideBySideButton).
 
 ### Colors and options
 
@@ -1399,7 +1419,9 @@ Opens the [Render tab](#render), which makes pictures that look like photos.
 
 #### Drawing {#openDrawingButton icon=drawing}
 
-Opens the [drawing](#drawings) of this model, or starts one.
+Opens the [drawing](#drawings) inside this document, or starts one.
+
+It shows only this model and is saved with it. For a drawing of several parts, use [New Drawing](#newDrawingAction).
 
 #### Electronics {#openElectronicsButton icon=circuit-board}
 
@@ -3215,7 +3237,9 @@ While the sheet is shown, the tab is called **Place Views**, and **Annotate** be
 
 ![A sheet with three views and an isometric view of the plate, and a title block in the lower right corner.](images/drawing-sheet.png)
 
-The first click on the **Drawing** tab asks for the paper, as [New Drawing](#newDrawingAction) does. Then make the drawing:
+A drawing is a file of its own, which can show several parts and assemblies. [New Drawing](#newDrawingAction) starts one and asks for the paper. A small drawing can also stay inside the document of its part: open it with [Drawing](#openDrawingButton) in the **Environments** tab.
+
+Then make the drawing:
 
 1. Click **Base View**. Drag the view to its place, and click beside it for each other view you want. Then click **OK**.
 2. Add more views with **Projected View**, **Section** or **Detail**.
@@ -3232,9 +3256,21 @@ On the sheet:
 - Undo and Redo work on the drawing while the sheet is shown.
 - A view of a large model is a dashed box until it is finished. You can keep working meanwhile. **Cancel** in the bar above the sheet stops the work, and **Continue** takes it up again.
 
-The drawing is saved in the document. A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
+A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
 
 The browser at the left lists the sheets with their views and tables, and a view stands below the one that it comes from. Click a view to select it, and double-click it to change it. Double-click a sheet to show it, or right-click it for **Edit Sheet** and **Delete Sheet**.
+
+#### Models of a drawing {#drawingBrowser icon=drawing}
+
+A drawing with a file of its own keeps only the paths of its parts and assemblies. The browser lists them under **Models**.
+
+- The drawing follows its models. A change in a part that is open in another tab shows at once, also before you save it.
+- Right-click a model and choose **Open** to change it.
+- A model that was moved or renamed is red. Right-click it and choose **Replace Model** to say where it is. This also puts another part into the drawing in its place.
+- When you move a drawing to another folder, move its models with it.
+- The dimensions use the unit that you chose when you started the drawing.
+
+The ribbon of such a drawing only has the tabs for drawings.
 
 The paper on the screen is cream. It prints white.
 
@@ -3242,7 +3278,9 @@ On the tablet, tap **Drawing** in the menu. See [Make a drawing](#tablet-drawing
 
 #### Base View {#baseViewsButton icon=base-views}
 
-Puts one view of the model on the sheet. While the panel is open:
+Puts one view of a part or an assembly on the sheet. While the panel is open:
+
+- Choose in **File** what to draw. The list has the models of the drawing and the documents that are open, and **Another File** takes one from a folder.
 
 - Drag the view to where it belongs.
 - Turn it with the small cube beside it: the four arrows show the next side, the round arrows turn it on the paper, and a click on the cube changes to the isometric view and back. **Orientation** in the panel does the same.
@@ -3251,6 +3289,8 @@ Puts one view of the model on the sheet. While the panel is open:
 **OK**, **Enter** or the right mouse button puts all of them on the sheet, and **Esc** none. To change them later, double-click the base view: the same panel opens. A double click on one of the others changes only that one.
 
 ![The Base View panel over a cream sheet with the front, top, side and isometric views of the plate. A small cube marked FRONT is beside the base view.](images/base-view.png)
+
+**Name of the view** is what the browser calls it. **Name on the sheet** writes the name above the view, with the scale when it is not the one in the title block.
 
 **Automatic** takes the largest usual scale that leaves room for other views. You can also type a scale, such as `1:4`.
 
@@ -3295,6 +3335,32 @@ Leaves out the middle of a long part, so that the rest is large enough to read.
 Click the view, then where the part to leave out starts and where it ends. Dimensions across the break still show the real size. Views above, below or beside it that share the length are shortened too.
 
 To show everything again, double-click the view and clear **Leave out what is between the break lines**.
+
+#### Break Out {#breakOutButton icon=break-out-view}
+
+Takes a piece off the front of the part, so that the view shows the inside there. The cut faces get hatching.
+
+1. Click the view.
+2. Click points around the piece. Click the first point again, or press Enter, to close the outline.
+3. Choose how deep the cut goes. **To the middle** cuts to the middle of the hole inside the outline, or of the part if there is none. **Distance** is measured from the front of the part.
+
+To change it later, right-click the view and choose **Edit Break-Out**. To remove it, double-click the view and clear **Show the inside at the break-outs**.
+
+#### Slice {#sliceViewButton icon=slice-view}
+
+Shows only the cut faces of the part, without anything behind them. This suits wings, blades and other shapes that change along their length.
+
+1. Click the view that should show the slices, such as a side view.
+2. In another view, click where a cutting line starts and where it ends. Draw as many lines as you need.
+3. Press Enter when all lines are drawn.
+
+Slices take no dimensions. To see the whole part again, double-click the view and clear **Show only the slices**.
+
+#### Crop {#cropViewButton icon=crop-view}
+
+Leaves out everything outside a frame.
+
+Click the view, then two opposite corners of the frame. Dimensions and notes on edges that are left out are hidden, and come back with their edges. To see everything again, double-click the view and clear **Show only what is inside the frame**.
 
 #### Flat Pattern View {#flatViewButton icon=flat-pattern-view}
 
@@ -3381,6 +3447,20 @@ In an ASME drawing, these become signs: `(CB)` counterbore, `(SF)` spotface, `(C
 Writes a note with an arrow. Click what the arrow points at, then where the text goes.
 
 Drag the tip of the arrow or the text to move it. Both move along with the view.
+
+#### Hole and Thread {#holeNoteButton icon=hole-note}
+
+Writes the size of a hole, its depth, its counterbore or countersink, its thread and how many equal holes the view has.
+
+Click the circle of the hole, then where the text goes. The note follows the model. To add words, double-click the note and write around `<NOTE>`, which stands for the measured size.
+
+Threads made with the Thread command are named. Threads that are cut into the solid are not.
+
+#### Chamfer Note {#chamferNoteButton icon=chamfer-note}
+
+Writes the length and the angle of a chamfer, such as `4 X 45°`.
+
+Click the slanted edge, then the edge it makes the angle with, and then where the text goes.
 
 #### Surface Texture {#surfaceTextureButton icon=surface-texture}
 
@@ -3541,6 +3621,13 @@ Choose **ISO** for numbers along the lines and the style of ISO drawings. Drawin
 
 **Zones along the border** are the letters and numbers that say where something is on the sheet, such as B3. ASME drawings count from the lower right corner, ISO drawings from the upper left one. New drawings have them, and drawings from earlier versions do not until you turn them on.
 
+**Edit Sheet** has only what belongs to one sheet. Right-click the sheet in the browser or its tab, or double-click the tab. Sheet Setup has these fields too:
+
+- **Title block** says in which corner the title block stands. The parts list goes with it, and the views stay where they are.
+- **Sheet revision** is for this sheet only. While it is empty, the sheet shows the revision of the drawing.
+- **Leave out of the count** takes the sheet out of the numbers in the title block, such as 2 / 3. The sheet itself shows a dash.
+- **Leave out of prints and PDF files** keeps the sheet in the drawing only. The browser marks it as not printed. It can still be exported as DXF or DWG.
+
 Third angle projection is usual in North America, first angle in Europe and Asia. It applies to all sheets, and so does the title block.
 
 Gray texts come from the document and are used while the field is empty. SPARK3D never fills in **Drawn by**.
@@ -3592,7 +3679,7 @@ The file has the same content as a DXF file: lines, circles and texts stay what 
 Prints the drawings of several documents at once, on a printer or as PDF files.
 
 1. Open documents are in the list. **Add Files** adds others without opening them.
-2. Clear the check mark of what you do not want. Drag the lines to change the order.
+2. Clear the check mark of what you do not want, such as parts without a drawing. Drag the lines to change the order.
 3. Choose a PDF file for each document, one PDF file with all of them, or a printer.
 
 A sheet is printed at its true size when the paper is large enough. On smaller paper it is reduced to fit, so its scale is no longer true. A message names the documents that have no drawing or are incomplete.
@@ -3944,7 +4031,7 @@ Holds the commands that start, open, save and export a document.
 
 #### New {#newButton file.new icon=new}
 
-Starts a new part or assembly, or makes a drawing or presentation of the current model.
+Starts a new part, assembly or drawing, or makes a presentation of the current model.
 
 A small window asks for **Metric** or **Inch** dimensions first. It starts with your last choice.
 
@@ -3966,7 +4053,7 @@ Choose **Metric (millimeters)** or **Inch** in the window that opens. Parts keep
 
 #### New Drawing {#newDrawingAction menu.newDrawing homeNewDrawing icon=new-drawing}
 
-Opens the **Drawing** tab with an empty sheet for the current model. A window asks for the paper first:
+Starts a drawing in a tab of its own, with an empty sheet. It can show several parts and assemblies. A window asks for the paper first:
 
 1. Choose metric or inch paper, then a size: A4 to A0, or ANSI A to E.
 2. Choose **Landscape** or **Portrait**.
@@ -3975,7 +4062,11 @@ Opens the **Drawing** tab with an empty sheet for the current model. A window as
 
 The size that you chose last is selected the next time. If you have a start template, it comes first as **My template**. [Sheet Setup](#sheetSetupButton) changes all of this later.
 
-The dimensions use the unit of the model, whatever the paper is, and change with it. Without a model, the choice of metric or inch is also the unit of the document.
+Then click [Base View](#baseViewsButton), which starts with the model that was open. A model that has no file yet has to be saved first. The choice of metric or inch is also the unit of the dimensions.
+
+A drawing is saved as a `.spark3ddraw` file. See [Models of a drawing](#drawingBrowser).
+
+In Tablet mode, the drawing stays in the document of its model, and its dimensions use the unit of the model.
 
 #### New Presentation {#newPresentationAction menu.newPresentation homeNewPresentation icon=new-presentation}
 
@@ -3983,7 +4074,9 @@ Makes a presentation of the current model, as with [Save as Presentation](#saveP
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a `.spark3d` document, a `.spark3dshow` presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+Opens a SPARK3D document, drawing or presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+
+Documents end in `.spark3d`, drawings in `.spark3ddraw` and presentations in `.spark3dshow`.
 
 A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 
@@ -3995,12 +4088,19 @@ Saves the document. An open sketch is finished first.
 
 Saves the document under a new name or in another folder.
 
+#### Save Drawing as File {#saveDrawingAsFileAction icon=save-as}
+
+Copies the drawing inside this document into a drawing file of its own.
+
+The new file opens in its own tab, with all sheets, views and dimensions. The drawing inside the document stays as it is. Delete its sheets if you no longer need it.
+
 #### Several Documents {#documentTab otherDocumentTab icon=documents}
 
 Every open document has a tab at the bottom of the window. Click one to go on with it.
 
 - **New** and **Open** use a new tab. What is open stays open.
 - A document keeps its undo steps, its view and its simulation results while you work on another one.
+- **View > Side by Side** shows [all of them at once](#sideBySideButton).
 - **Ctrl+Page Down** and **Ctrl+Page Up** show the next and the previous document.
 - **Open Part** shows a part of an assembly in its own tab. **Return** goes back to the assembly and takes over the changed part.
 
@@ -4055,7 +4155,7 @@ A mesh can be shown, measured as a whole, moved, scaled and exported. Drawings l
 | A CAD program that cannot read STEP | **File > Export** | IGES |
 | A web page or presentation | **File > Export** | glTF |
 | A printed drawing | **Drawing** tab, **Export PDF** | PDF |
-| A drawing for another CAD program | **Drawing** tab, **Export DXF** | DXF |
+| A drawing for another CAD program | **Drawing** tab, **Export DXF** or **Export DWG** | DXF, DWG |
 | A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
 | Assembly instructions | **Presentation** tab, **Export HTML** or **Export PDF** | HTML or PDF |
 | A mesh for simulation | **Simulate** tab, **Export Mesh** | INP for CalculiX, MSH for OpenFOAM |
@@ -4107,6 +4207,7 @@ The tools work as in Desktop mode.
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
 - The [PDM tab](#pdm).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
+- [Selecting](#select) with a window, **Select Other** and **Select More**, and measuring into a value of a command panel.
 - **Show in 3D**, **Check Fin Strength** and **Detailed Airflow** in [Rocket Flight](#rocketFlightButton). The rest of it is in the **More** menu of Tablet mode.
 
 On a Windows tablet or a laptop, tap **Desktop** to use them.
@@ -4116,7 +4217,7 @@ On a Windows tablet or a laptop, tap **Desktop** to use them.
 1. Tap **Drawing**, and choose the paper the first time.
 2. Tap **Base View**. Drag the view to its place, and tap beside it for each other view you want. Then tap **OK**.
 3. Tap a group at the left, such as **Dimensions**, choose a tool and tap the sheet. A message says what to tap next.
-4. Tap **Export** at the right for a PDF or DXF file, or **Done** to go back to the model.
+4. Tap **Export** at the right for a PDF, DXF or DWG file, or **Done** to go back to the model.
 
 Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it, or tap it and choose **Edit** or **Delete** at the bottom.
 
