@@ -27,7 +27,9 @@ add_library(spark3d_document STATIC
     src/browser_notes.cpp
     src/bom_settings.cpp
     src/representations.cpp
+    src/point_clouds.cpp
     src/simplify.cpp
+    src/clearance_settings.cpp
     src/component.cpp
     src/noted_threads.cpp
     src/component_copy.cpp
@@ -56,6 +58,10 @@ add_library(spark3d_document STATIC
     src/mesh_operations.cpp
     src/mold_features.cpp
     src/plastic_features.cpp
+    src/molded_features.cpp
+    src/layup.cpp
+    src/glue_joints.cpp
+    src/part_from_views.cpp
     src/space_sketch.cpp
     src/space_sketch_features.cpp
     src/plastic_rule.cpp

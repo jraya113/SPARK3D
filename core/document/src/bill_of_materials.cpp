@@ -116,6 +116,23 @@ std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::
         line.bodies = {body.id};
         Add(lines, std::move(line));
     }
+    // Parts that are not loaded belong to the assembly all the same.
+    for (const auto& f : features) {
+        if (!f.notLoaded || f.rolledBack || !f.component || !f.component->read) {
+            continue;
+        }
+        const auto part = f.component->read();
+        BomLine line = LineOf(*part, false, fallback, density);
+        for (const auto& copies : features) {
+            const bool isPattern = copies.suppressedWith == f.id && copies.targetBodyId == f.outputBodyId && !copies.rolledBack;
+            if (isPattern && copies.type == FeatureType::Mirror) {
+                Add(lines, LineOf(*part, true, fallback, density));
+            } else if (isPattern && copies.type != FeatureType::Constraint) {
+                line.count += static_cast<int>(copies.frames.size());
+            }
+        }
+        Add(lines, std::move(line));
+    }
     return lines;
 }
 

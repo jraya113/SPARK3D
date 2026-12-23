@@ -2,6 +2,7 @@
 #include "feature_form.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/plastic_rule.hpp"
+#include "spark3d/kernel/molded_part.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -195,6 +196,75 @@ void FeatureForm::Rest() {
     Check(param::kFlipped, "flipped", Tr("The wall is on the other side"));
     UseRule(thickness, document::kPlasticWall);
     UseRule(draft, document::kPlasticDraft);
+}
+
+void FeatureForm::MoldedPart() {
+    TargetFaces(Tr("Open sides:"), Tr("Select the flat sides that stay open"));
+    auto* wall = Positive(param::kThickness, "thickness", Tr("Wall thickness:"), 2.0);
+    UseRule(wall, document::kPlasticWall);
+}
+
+void FeatureForm::MoldedElement() {
+    using kernel::MoldedRole;
+    auto* kind = Choice(param::kKind, "kind", Tr("What it is for:"),
+                        {Tr("Outer shape, gets hollowed"), Tr("Pocket, with a wall around it"), Tr("Rib or post inside"),
+                         Tr("Space that ribs leave free"), Tr("Cutout through everything")}, 0);
+    auto* source = panel_.AddChoice(QStringLiteral("source"), Tr("Made from:"), {Tr("A sketch"), Tr("A body")});
+    auto* sketch = Profile(Shape::Any);
+    auto* areas = Areas(sketch);
+    auto* part = TargetBody(Tr("Select the molded part"));
+    if (part->items.empty()) {
+        for (const auto& f : workspace_.session_.ListFeatures()) {
+            if (f.type == document::FeatureType::MoldedPart && !f.suppressed) {
+                part->items.clear();
+                Fill(part, Kind::Body, {}, {f.targetBodyId});
+            }
+        }
+    }
+    auto* body = Pick("toolBody", Tr("Body:"), Tr("Select the body that becomes the element"), {Kind::Body});
+    if (!start_.toolBodyId.empty()) {
+        body->items.clear();
+        Fill(body, Kind::Body, {}, {start_.toolBodyId});
+        source->setCurrentIndex(1);
+    }
+    auto* extent = Choice(param::kExtent, "extent", Tr("Reach:"), {Tr("Up to the walls, or through them"), Tr("Distance")}, 1);
+    auto* distance = Positive(param::kDistance, "distance", Tr("Distance:"), 10.0);
+    auto* thickness = Positive(param::kThickness, "thickness", Tr("Rib thickness:"), 1.0);
+    auto* draft = Angle(param::kTaperDeg, "draft", Tr("Draft angle:"), 0.0, 0.0, 30.0);
+    auto* flipped = Check(param::kFlipped, "flipped", Tr("Go to the other side"));
+    auto* keep = Check(param::kKeepTools, "keepBody", Tr("Keep the body"));
+    UseRule(thickness, document::kPlasticWall, 0.5);
+    UseRule(draft, document::kPlasticDraft);
+    connect(kind, &QComboBox::currentIndexChanged, &panel_, [=](int index) {
+        const auto role = static_cast<MoldedRole>(index);
+        extent->setCurrentIndex(role == MoldedRole::Shape || role == MoldedRole::Pocket ? 1 : 0);
+        keep->setChecked(role == MoldedRole::KeepOut);
+    });
+    OnChange([=, this]() {
+        const bool drawn = source->currentIndex() == 0;
+        const bool isRib = kind->currentIndex() == static_cast<int>(MoldedRole::Rib);
+        panel_.SetShown(sketch, drawn);
+        if (areas) { // Not on the tablet
+            panel_.SetShown(areas->button, drawn && !isRib);
+            areas->shown = drawn && !isRib;
+        }
+        panel_.SetShown(body->button, !drawn);
+        body->shown = !drawn;
+        panel_.SetShown(extent, drawn);
+        panel_.SetShown(distance, drawn && extent->currentIndex() == 1);
+        panel_.SetShown(thickness, drawn && isRib);
+        panel_.SetShown(draft, drawn);
+        panel_.SetShown(flipped, drawn);
+        panel_.SetShown(keep, !drawn);
+    });
+    OnRead([=](FeatureNode& f) {
+        const bool drawn = source->currentIndex() == 0;
+        f.toolBodyId = drawn || body->items.empty() ? std::string() : body->BodyId();
+        if (!drawn) {
+            f.referenceFeatureId.clear();
+            f.areas.clear();
+        }
+    });
 }
 
 void DesktopWorkspace::OnPlasticRule() {

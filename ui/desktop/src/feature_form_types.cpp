@@ -158,6 +158,8 @@ bool FeatureForm::AddInputs() {
     case Type::SnapFit: SnapFit(); return true;
     case Type::Lip: Lip(); return true;
     case Type::Rest: Rest(); return true;
+    case Type::MoldedPart: MoldedPart(); return true;
+    case Type::MoldedElement: MoldedElement(); return true;
     case Type::Slot: Slot(); return true;
     case Type::Grill: Grill(); return true;
     case Type::RuleFillet: RuleFillet(); return true;
@@ -167,6 +169,8 @@ bool FeatureForm::AddInputs() {
     case Type::Unwrap: Unwrap(); return true;
     case Type::Mark: Mark(); return true;
     case Type::Finish: Finish(); return true;
+    case Type::GlueJoint: GlueJoint(); return true;
+    case Type::CompositeLayup: CompositeLayup(); return true;
     case Type::Sketch3D: SpaceSketchInputs(); return true;
     case Type::Rib:
         TargetFace(Tr("Select the flat face the rib stands on"));

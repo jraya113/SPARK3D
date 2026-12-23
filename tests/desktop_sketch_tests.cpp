@@ -1031,6 +1031,38 @@ TEST_F(DesktopSketchTest, DrawingFilesBecomeCurvesOfTheSketch) {
     EXPECT_NEAR(session.ListBodies().front().bounds.min.x, 0.0, 1.0e-3);
 }
 
+TEST_F(DesktopSketchTest, LinesOfAPdfPageBecomeCurvesOfTheSketch) {
+    QTemporaryDir files;
+    const QString file = files.filePath(QStringLiteral("two.pdf"));
+    {
+        QFile out(file);
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write("%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Count 2/Kids[3 0 R 4 0 R]>> endobj\n"
+                  "3 0 obj <</Type/Page/Parent 2 0 R>> endobj\n4 0 obj <</Type/Page/Parent 2 0 R/Contents 5 0 R>> endobj\n"
+                  "5 0 obj <</Length 20>> stream\n72 72 144 72 re S   \nendstream endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n");
+    }
+    StartOn("XY Plane");
+    QTimer::singleShot(0, [&]() {
+        auto* which = OpenDialog();
+        ASSERT_NE(which, nullptr);
+        auto* page = which->findChild<QDoubleSpinBox*>(QStringLiteral("page"));
+        ASSERT_NE(page, nullptr);
+        EXPECT_EQ(page->maximum(), 2.0);
+        page->setValue(2.0);
+        QTimer::singleShot(0, [&]() {
+            auto* panel = OpenDialog();
+            ASSERT_NE(panel, nullptr);
+            Accept(*panel);
+        });
+        Accept(*which);
+    });
+    ASSERT_TRUE(workspace.InsertDrawing(file)) << Error();
+    ASSERT_EQ(Drawn().curves.size(), 4u);
+    Click(QStringLiteral("sketch.finish"));
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 10}});
+    EXPECT_NEAR(Volume(LastBody()), 2.0 * 25.4 * 25.4 * 10.0, 0.1); // 72 points are an inch.
+}
+
 TEST_F(DesktopSketchTest, PointsOfASheetAreInsertedDimensionedAndStretched) {
     QTemporaryDir files;
     const QString file = files.filePath(QStringLiteral("points.csv"));

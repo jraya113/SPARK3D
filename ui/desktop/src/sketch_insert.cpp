@@ -116,7 +116,7 @@ std::pair<Vec2, Vec2> CornersOf(const std::vector<Drawn>& things) {
 
 void DesktopWorkspace::OnInsertDrawing() {
     const QString file = QFileDialog::getOpenFileName(this, tr("Insert Drawing"), QFileInfo(documentPath_).path(),
-                                                      tr("2D drawings (*.dxf *.svg)"));
+                                                      tr("2D drawings (*.dxf *.svg *.pdf)"));
     if (!file.isEmpty()) {
         InsertDrawing(file);
     }
@@ -131,8 +131,30 @@ bool DesktopWorkspace::InsertDrawing(const QString& path) {
     }
     const std::filesystem::path file(path.toStdU16String());
     const bool isSvg = path.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive);
+    const bool isPdf = path.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive);
+    int page = 1;
+    if (isPdf) {
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        const auto pages = io::IoPipeline::CountPdfPages(file);
+        QGuiApplication::restoreOverrideCursor();
+        if (!pages) {
+            Refuse(QString::fromStdString(pages.error));
+            return false;
+        }
+        if (pages.value > 1) {
+            ParameterDialog which(tr("Insert Drawing"), this);
+            const auto* number = which.AddNumber(QStringLiteral("page"), tr("Page:"), QString(), 1.0, 1.0, pages.value, 0);
+            which.AddNote(QStringLiteral("pages"))->setText(tr("%1 pages in the file").arg(pages.value));
+            if (!which.Run()) {
+                return false;
+            }
+            page = static_cast<int>(std::lround(number->value()));
+        }
+    }
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto read = isSvg ? io::IoPipeline::ImportSvg(file) : io::IoPipeline::ImportDxf(file);
+    const auto read = isPdf   ? io::IoPipeline::ImportPdf(file, page)
+                      : isSvg ? io::IoPipeline::ImportSvg(file)
+                              : io::IoPipeline::ImportDxf(file);
     QGuiApplication::restoreOverrideCursor();
     if (!read.ok) {
         Refuse(QString::fromStdString(read.error));
@@ -140,7 +162,8 @@ bool DesktopWorkspace::InsertDrawing(const QString& path) {
     }
     const auto things = ThingsIn(read.value);
     if (things.empty()) {
-        Refuse(tr("There are no lines or curves in this drawing."));
+        Refuse(isPdf ? tr("There are no lines or curves on this page. A scanned page is a picture: use Insert Picture for it.")
+                     : tr("There are no lines or curves in this drawing."));
         return false;
     }
 

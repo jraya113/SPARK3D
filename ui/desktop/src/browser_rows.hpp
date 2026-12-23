@@ -24,6 +24,8 @@ constexpr int kRoleIcon = Qt::UserRole + 11;         // Name of the icon while t
 constexpr int kRoleDesignView = Qt::UserRole + 13;   // Its ID. 0 is the default one
 constexpr int kRolePosition = Qt::UserRole + 14;     // The same for a position of the parts
 
+constexpr int kRoleCloud = Qt::UserRole + 15;        // The ID of a point cloud
+
 /// What the filter of the browser goes by.
 enum RowTrait {
     kRowOrigin = 1,

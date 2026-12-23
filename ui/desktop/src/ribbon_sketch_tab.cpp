@@ -135,7 +135,7 @@ void DesktopWorkspace::BuildSketchTab() {
                       {"sketch.midpoint", tr("Midpoint"), "sketch-midpoint", tr("Click a point, then the line that has it in the middle")}}, true)}},
              {tr("Insert"),
               {small({{"sketch.insert_picture", tr("Picture"), "insert-picture", tr("Puts a photo or a scan under the sketch, to trace it")},
-                      {"sketch.insert_drawing", tr("Drawing"), "insert-drawing", tr("Adds the lines and curves of a DXF or SVG file")},
+                      {"sketch.insert_drawing", tr("Drawing"), "insert-drawing", tr("Adds the lines and curves of a DXF, SVG or PDF file")},
                       {"sketch.insert_points", tr("Points"), "insert-points", tr("Adds points from an Excel or CSV file")}}),
                small({{"sketch.mesh_section", tr("Mesh Section"), "mesh-section", tr("Draws where the sketch cuts a mesh, as lines and arcs")}})}},
              {tr("Format"),

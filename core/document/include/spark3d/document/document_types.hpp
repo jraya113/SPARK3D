@@ -173,6 +173,14 @@ enum class FeatureType {
     Untrim,   // Fills openings in a surface, or gives it back its outline
     Unstitch, // Takes faces off a body as surfaces
     ReverseNormal,
+    /// Turns the target body into a molded part: walls, open at `targetFaceIds`, and MoldedElements that
+    /// each have their role in it, whatever their order.
+    MoldedPart,
+    MoldedElement, // Adds one to the target body, from a sketch or the body toolBodyId. Its kind is a kernel::MoldedRole
+    GlueJoint, // Faces of the target body that are glued to toolBodyId. `text` names the glue. It changes no shape
+    /// Layers of cloth or tape on `targetFaceIds`, as a body of their own. FeatureNode::layup lists them, and
+    /// their boundaries are the sketches in `referenceFeatureIds`.
+    CompositeLayup,
     MeshEdit, // Changes a mesh. The parameter "kind" is a MeshOperation
 };
 
@@ -209,6 +217,7 @@ enum class ExtrudeStart { Sketch, Offset, Face };
 enum class DraftKind { FromBase, FromPlane, BothSides };
 enum class BossKind { Head, Thread }; // Of a Boss on one body only
 enum class SnapKind { Hook, Loop };
+enum class MoldedExtent { Through, Distance }; // How far a MoldedElement goes from its sketch
 enum class LipKind { Lip, Groove }; // A Lip with a second body has the groove there
 /// What a MeshEdit does. EraseAndFill, Bridge and Texture work at FeatureNode::places.
 enum class MeshOperation { Combine, Cut, Shell, Smooth, Remesh, Reduce, Repair, Rebuild, EraseAndFill, Bridge, FromSolid, Texture };
@@ -239,6 +248,7 @@ inline constexpr int kSketchAxisU = 0;
 inline constexpr int kSketchAxisV = -1;
 
 struct ComponentPart; // In component.hpp
+struct Layup;         // In layup.hpp
 
 struct FeatureNode {
     std::string id;
@@ -277,6 +287,8 @@ struct FeatureNode {
     bool suppressed = false;
     /// The feature whose suppression took this one along, because this one needs it.
     std::string suppressedWith;
+    /// A Component that is left out only to open a large assembly sooner. It is suppressed as well.
+    bool notLoaded = false;
     // The document sets the next two. A command ignores what a caller puts there.
     bool rolledBack = false; // Lies after the End of Part marker
     std::string error;       // Why the last rebuild had to leave this feature out
@@ -312,6 +324,8 @@ struct FeatureNode {
     std::vector<kernel::Plane3> frames{};
     /// What the user wrote about a Finish, such as "RAL 9005, matte".
     std::string text{};
+    /// The layers of a CompositeLayup.
+    std::shared_ptr<const Layup> layup{};
 };
 
 /// True for a feature that takes its contents from another file and follows it.

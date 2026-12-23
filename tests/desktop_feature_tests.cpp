@@ -1041,6 +1041,40 @@ TEST_F(DesktopFeatureTest, ARestStandsOnAWall) {
     EXPECT_NEAR(Volume(box), 24000.0 + 400 * 4 - 14 * 14 * 11, 1.0e-3) << "hollow from below";
 }
 
+TEST_F(DesktopFeatureTest, AFlatDrawingBecomesAPart) {
+    Drawing views;
+    views.Rect({0, 0}, {60, 30});
+    views.Rect({0, 50}, {60, 90}).Circle({30, 70}, 8);
+    AddSketch("Drawing", views, StandardPlane::XY, 0.0);
+    ClickAndUse("partFromDrawingButton", [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>("view1")->currentIndex(), 1) << "the front";
+        EXPECT_EQ(panel.findChild<QComboBox*>("view2")->currentIndex(), 3) << "the top";
+        EXPECT_FALSE(panel.findChild<QComboBox*>("view3")->isVisibleTo(&panel));
+        EXPECT_FALSE(panel.findChild<QWidget*>("depth")->isVisibleTo(&panel));
+        Accept(panel, {});
+    });
+    ExpectAdded(FeatureType::ExtrudeSketch, 5);
+    EXPECT_NEAR(Volume(session.ListBodies().at(0).id), 60 * 40 * 30 - 3.14159265 * 64 * 30, 1.0e-2);
+}
+
+TEST_F(DesktopFeatureTest, AMoldedPartTakesARib) {
+    const auto box = AddBox(60, 40, 20);
+    Select(Face(box, up));
+    ClickAndAccept(QStringLiteral("moldedPartButton"), {{"thickness", 2}});
+    ExpectAdded(FeatureType::MoldedPart, 2);
+    const double shell = 60 * 40 * 20 - 56 * 36 * 18;
+    EXPECT_NEAR(Volume(box), shell, 1.0e-6);
+    AddSketch("Line", Drawing().Chain({{0, 20}, {60, 20}}, false), StandardPlane::XY, 20.0);
+    ClickAndUse("moldedElementButton", [&](QDialog& panel) {
+        panel.findChild<QComboBox*>("kind")->setCurrentIndex(2);
+        EXPECT_TRUE(panel.findChild<QWidget*>("thickness")->isVisibleTo(&panel));
+        EXPECT_FALSE(panel.findChild<QWidget*>("distance")->isVisibleTo(&panel));
+        Accept(panel, {{"thickness", 1}});
+    });
+    ExpectAdded(FeatureType::MoldedElement, 4);
+    EXPECT_NEAR(Volume(box), shell + 56 * 18, 1.0e-6);
+}
+
 TEST_F(DesktopFeatureTest, SketchesDriveHolesRibsAndEmboss) {
     const auto box = AddBox(60, 40, 10);
     AddSketch("Places", Drawing().Mark({10, 10}).Mark({50, 10}).Mark({30, 30}), StandardPlane::XY, 10.0);
@@ -1398,6 +1432,64 @@ protected:
     QString sheet = folder.filePath(QStringLiteral("sizes.csv"));
     QString part = folder.filePath(QStringLiteral("part.spark3d"));
 };
+
+TEST_F(DesktopSheetTest, ALayupIsListedAndLaidFlat) {
+    const auto plate = AddBox(100, 60, 10);
+    AddSketch("Patch", Drawing().Rect({20, 10}, {60, 50}), StandardPlane::XY, 0.0);
+    Select(Face(plate, up));
+    ClickAndUse("compositeButton", [&](QDialog& panel) {
+        auto* plies = panel.findChild<QTableWidget*>("plies");
+        ASSERT_EQ(plies->rowCount(), 1);
+        panel.findChild<QToolButton*>("addPly")->click();
+        ASSERT_EQ(plies->rowCount(), 2);
+        ASSERT_EQ(plies->currentRow(), 1);
+        panel.findChild<QDoubleSpinBox*>("plyAngle")->setValue(45);
+        EXPECT_TRUE(panel.findChild<QLabel*>("facts")->text().contains("Not balanced"));
+        panel.findChild<QToolButton*>("addPly")->click();
+        panel.findChild<QDoubleSpinBox*>("plyAngle")->setValue(-45);
+        panel.findChild<QToolButton*>("mirrorPlies")->click();
+        ASSERT_EQ(plies->rowCount(), 6);
+        const auto facts = panel.findChild<QLabel*>("facts")->text();
+        EXPECT_FALSE(facts.contains("Not")) << facts.toStdString();
+        plies->setCurrentCell(5, 0);
+        panel.findChild<QToolButton*>("addPly")->click();
+        auto* outline = panel.findChild<QComboBox*>("plyOutline");
+        outline->setCurrentIndex(outline->count() - 1);
+        EXPECT_EQ(plies->item(6, 3)->text(), "Patch");
+        EXPECT_EQ(plies->item(1, 3)->text(), "All");
+        Accept(panel, {});
+    });
+    const auto layup = session.ListFeatures().back();
+    ASSERT_EQ(layup.type, FeatureType::CompositeLayup) << Error();
+    EXPECT_NEAR(Volume(layup.outputBodyId), 6000 * 1.5 + 1600 * 0.25, 1.0e-3);
+
+    const QString patterns = folder.filePath("layers.dxf");
+    const QString list = folder.filePath("layers.csv");
+    ClickAndUse("plyPatternsButton", [&](QDialog& dialog) {
+        auto* table = dialog.findChild<QTableWidget*>("plyTable");
+        ASSERT_EQ(table->rowCount(), 7);
+        EXPECT_EQ(table->item(0, 4)->text(), "60.0");
+        EXPECT_EQ(table->item(6, 4)->text(), "16.0");
+        EXPECT_FALSE(dialog.findChild<QLabel*>("plyPicture")->pixmap().isNull());
+        const auto save = [&](const char* button, const QString& file) {
+            QTimer::singleShot(0, [&]() {
+                auto* files = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+                ASSERT_NE(files, nullptr);
+                Choose(*files, file);
+            });
+            dialog.findChild<QPushButton*>(button)->click();
+        };
+        save("savePlyPatterns", patterns);
+        save("savePlyList", list);
+        dialog.reject();
+    });
+    QFile dxf(patterns);
+    ASSERT_TRUE(dxf.open(QIODevice::ReadOnly));
+    EXPECT_GT(dxf.readAll().count("LINE"), 7 * 4);
+    QFile csv(list);
+    ASSERT_TRUE(csv.open(QIODevice::ReadOnly));
+    EXPECT_EQ(csv.readAll().count('\n'), 8);
+}
 
 TEST_F(DesktopSheetTest, TheModelFollowsTheSpreadsheet) {
     ChooseFile(QStringLiteral("linkSheetButton"), sheet);

@@ -66,7 +66,12 @@ namespace spark3d::sheetmetal {
 struct FlatPattern;
 }
 
+namespace spark3d::document {
+struct PointCloudLink;
+}
+
 namespace spark3d::io {
+struct PointCloud;
 struct AssemblyDocument;
 } // namespace spark3d::io
 
@@ -154,7 +159,7 @@ public:
     void SaveForRecovery();
     /// For tests.
     void SetRecoveryFolder(const QString& folder);
-    /// Adds the curves of a DXF or SVG file to the open sketch, after asking how.
+    /// Adds the curves of a DXF, SVG or PDF file to the open sketch, after asking how.
     bool InsertDrawing(const QString& path);
     /// Adds the points of an Excel or CSV file to the open sketch, after asking how to join them.
     bool InsertPoints(const QString& path);
@@ -597,6 +602,8 @@ private:
         const std::string& file, const std::string& configuration = {}, bool needsBodies = true);
     void OnDerive();
     void OnPlasticRule();
+    void OnPlyPatterns();
+    void OnPartFromDrawing();
     /// The selected body, sketch or parameters that come from another file.
     [[nodiscard]] std::optional<document::FeatureNode> SelectedDerived() const;
     void OnOpenPart();
@@ -650,6 +657,19 @@ private:
     /// Puts the values that a joint has now into its free motions.
     void ShowPosition(document::FeatureNode& joint) const;
     void OnAnalyzeInterference();
+    void OnRemovalPath();
+    void OnAttachPointCloud();
+    /// Asks where the cloud lies, and stores it.
+    void EditPointCloud(document::PointCloudLink link, bool isNew);
+    /// Puts another cloud in place of the one with this ID, or removes it.
+    void ChangePointCloud(int id, const std::optional<document::PointCloudLink>& to, const QString& done);
+    /// Draws the clouds of the document, with `draft` in place of the one with its ID. Reads those that are missing.
+    void ShowPointClouds(const document::PointCloudLink* draft = nullptr);
+    /// Reads the file unless that was done before. Null when it cannot be used, which the user is told.
+    std::shared_ptr<const io::PointCloud> PointsOf(const std::string& file);
+    void AddPointCloudRows(QTreeWidgetItem* root);
+    [[nodiscard]] std::optional<document::PointCloudLink> PointCloudOf(const QTreeWidgetItem* item) const;
+    bool AddPointCloudActions(QMenu& menu, const QTreeWidgetItem* item);
     void OnFastenerStacks();
     void OnShowBom();
     void OnShowCutList();
@@ -675,6 +695,12 @@ private:
     /// Deletes the study, load or support that is marked in the browser. False when none is.
     bool DeleteInSimulation();
     void OnOpen();
+    void OnOpenPartly();
+    void OnLoadParts();
+    /// These ask which parts of the assembly to load. False when the user changed their mind.
+    bool OpenPartly(const QString& file);
+    bool ChooseLoadedParts();
+    bool SetPartsLoaded(const std::vector<std::string>& featureIds, bool loaded);
     bool OnSave();
     bool OnSaveAs();
     bool SaveTo(const QString& file);
@@ -1298,6 +1324,9 @@ private:
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
+    std::map<std::string, std::shared_ptr<const io::PointCloud>> loadedClouds_; // By file. Null: it cannot be read
+    bool readsClouds_ = false;
+    std::set<std::string> leaveOutOnOpen_; // Parts that the document which opens next does without
     std::string lastStandardPart_; // The key of the one that was placed last
     std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
     std::vector<document::ComponentPlace> dragged_;

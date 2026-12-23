@@ -411,6 +411,7 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         menu.addSeparator();
     }
     AddRepresentationActions(menu, item);
+    AddPointCloudActions(menu, item);
     if (item && item == modelBrowser_->topLevelItem(0)) {
         AddDocumentActions(menu);
     }
@@ -442,6 +443,18 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
             menu.addAction(tr("Take out of the Folder"), this, [this, chosen]() { PutInFolder(chosen, 0); });
         }
         menu.addSeparator();
+        if (f->type == FeatureType::Component && (f->notLoaded || !f->suppressed)) {
+            std::vector<std::string> parts;
+            for (const auto& other : session_.ListFeatures()) {
+                const bool isChosen = std::find(chosen.begin(), chosen.end(), other.id) != chosen.end();
+                if (isChosen && other.type == FeatureType::Component && other.notLoaded == f->notLoaded && (other.notLoaded || !other.suppressed)) {
+                    parts.push_back(other.id);
+                }
+            }
+            menu.addAction(f->notLoaded ? tr("Load Part") : tr("Unload Part"), this,
+                           run([this, parts, load = f->notLoaded]() { SetPartsLoaded(parts, load); }))
+                ->setObjectName(QStringLiteral("loadPartAction"));
+        }
         auto* suppress = menu.addAction(tr("Suppress Feature"), this,
                                         run([this, feature]() { ToggleSuppressed(feature); }));
         suppress->setCheckable(true);

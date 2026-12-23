@@ -9,6 +9,7 @@
 #include "simulation.hpp"
 #endif
 #include "rocket_panel.hpp"
+#include "spark3d/document/point_clouds.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/constraint_items.hpp"
@@ -119,6 +120,10 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SnapFit: return QStringLiteral("snap-fit");
     case FeatureType::Lip: return QStringLiteral("lip");
     case FeatureType::Rest: return QStringLiteral("rest");
+    case FeatureType::GlueJoint: return QStringLiteral("glue-joint");
+    case FeatureType::CompositeLayup: return QStringLiteral("composite-layup");
+    case FeatureType::MoldedPart: return QStringLiteral("molded-part");
+    case FeatureType::MoldedElement: return QStringLiteral("molded-element");
     case FeatureType::Slot: return QStringLiteral("cut-slot");
     case FeatureType::Grill: return QStringLiteral("grill");
     case FeatureType::RuleFillet: return QStringLiteral("rule-fillet");
@@ -301,6 +306,10 @@ void DesktopWorkspace::BuildModelBrowser() {
             EditFeature(feature);
         } else if (const int annotation = item->data(0, kRoleAnnotation).toInt(); annotation != 0) {
             OnAnnotationActivated(annotation);
+        } else if (const auto cloud = PointCloudOf(item)) {
+            QMetaObject::invokeMethod(this, [this, link = *cloud]() {
+                ParameterDialog::RunCommand(this, [this, link]() { EditPointCloud(link, false); });
+            }, Qt::QueuedConnection);
         } else if (const int view = item->data(0, kRoleView).toInt(); view != 0) {
             // The tree must not be rebuilt while it handles the click.
             QMetaObject::invokeMethod(this, [this, view]() {
@@ -579,6 +588,7 @@ void DesktopWorkspace::RefreshBrowser() {
         AddRepresentationRows(root);
     }
 
+    AddPointCloudRows(root);
     if (const auto rows = AnnotationRows(); !rows.empty()) {
         auto* group = add(root, tr("Annotations (%1)").arg(rows.size()), QStringLiteral("annotations"));
         group->setData(0, kRoleGroup, QStringLiteral("annotations"));
@@ -691,7 +701,11 @@ void DesktopWorkspace::RefreshBrowser() {
             item->setForeground(0, CurrentTheme().faintText);
             item->setToolTip(0, tr("Not active, because it lies after the end of the part"));
         }
-        if (f.suppressed) {
+        if (f.notLoaded) {
+            trait(item, kRowSuppressed);
+            item->setToolTip(0, tr("Not loaded, to keep a large assembly fast. Right-click to load it."));
+            item->setForeground(0, CurrentTheme().faintText);
+        } else if (f.suppressed) {
             trait(item, kRowSuppressed);
             item->setToolTip(0, tr("Suppressed. Right-click to bring it back."));
             QFont font = modelBrowser_->font();
