@@ -72,13 +72,22 @@ struct SpaceMousePacket {
 /// User-configurable 3Dconnexion SpaceMouse behavior & button mappings.
 struct SpaceMouseConfig {
     double overallSpeed = 1.0;     // 0.1 .. 5.0
-    double translationSpeed = 1.0; // 0.1 .. 5.0
-    double rotationSpeed = 1.0;    // 0.1 .. 5.0
-    double zoomSpeed = 1.0;        // 0.1 .. 5.0
     int16_t deadzone = 8;          // 0 .. 80 raw HID counts
     double responseExponent = 1.4; // >= 1.0 (precision near center, fast at full deflection)
 
-    // By the movement of the cap
+    // By the movement of the cap. The speeds are 0.1 .. 5.0 and multiply the overall speed.
+    bool activeRight = true;
+    bool activeForward = true;
+    bool activeUp = true;
+    bool activeTilt = true;
+    bool activeRoll = true;
+    bool activeSpin = true;
+    double speedRight = 1.0;
+    double speedForward = 1.0;
+    double speedUp = 1.0;
+    double speedTilt = 1.0;
+    double speedRoll = 1.0;
+    double speedSpin = 1.0;
     bool reverseRight = false;   // To the right and left
     bool reverseForward = false; // Away and towards the user
     bool reverseUp = false;      // Up and down

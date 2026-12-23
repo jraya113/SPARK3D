@@ -328,7 +328,7 @@ The most useful ones are also under [Keyboard shortcuts](#shortcuts).
 
 #### SpaceMouse {#spaceMouseButton icon=spacemouse}
 
-Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each movement, and what zooms.
+Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each movement, what zooms, and its buttons.
 
 On Windows, a SpaceMouse moves the view while SPARK3D is the active window. The model follows the cap as if you held it in your hand:
 
@@ -338,7 +338,11 @@ On Windows, a SpaceMouse moves the view while SPARK3D is the active window. The 
 
 On a drawing sheet, the cap moves and zooms the sheet.
 
-The window shows what the device reports while you move the cap. If a movement goes the wrong way, select **Reverse** beside it. Changes work at once, and SPARK3D remembers them when you select **OK**. The window also lists what each button does.
+The windows are laid out like those of 3Dconnexion. The picture of the cap moves with yours. Changes work at once, and SPARK3D remembers them when you select **Close**.
+
+- **Speed** sets how fast everything moves.
+- **Advanced Settings** turns moving and rotation on or off, chooses what zooms, and has a speed for each of the six movements. If a movement goes the wrong way, select **Reverse** beside it. **Dominant** follows only the strongest movement at a time. In **Fly Mode** the cap moves the camera instead of the model.
+- **Buttons** chooses the command of each button. Select a command, then type a part of the name of another one.
 
 **Test Device** opens a window to check the SpaceMouse:
 
