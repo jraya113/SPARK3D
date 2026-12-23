@@ -44,6 +44,7 @@ class QMenu;
 class QTimer;
 class QTabBar;
 class QTabWidget;
+class QToolBar;
 class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -112,6 +113,8 @@ public:
     /// Opens a SPARK3D document or imports a STEP, IGES or BREP file, without asking about
     /// unsaved changes. Shows the reason and keeps the current document when that fails.
     bool OpenFile(const QString& file);
+    /// The same in a tab of its own. A file that is open already is shown again.
+    bool OpenInTab(const QString& file);
     /// Offers what a crash left. For the start of the program.
     void OfferRecovery();
     /// Copies unsaved changes into the recovery folder now, as the timer does every few minutes.
@@ -119,7 +122,9 @@ public:
     /// For tests.
     void SetRecoveryFolder(const QString& folder);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
-    [[nodiscard]] bool ConfirmDiscard();
+    [[nodiscard]] bool ConfirmDiscard(bool forgetsRecovery = true);
+    /// The same for every open document, before the program ends.
+    [[nodiscard]] bool ConfirmDiscardAll();
     [[nodiscard]] bool IsModified() const;
     /// How the document shows lengths and takes them when they are typed.
     [[nodiscard]] document::LengthUnit Unit() const;
@@ -419,6 +424,32 @@ private:
     bool OnSave();
     bool OnSaveAs();
     bool SaveTo(const QString& file);
+    // --- Several documents ---
+    struct OpenDocument;
+    void BuildDocumentTabs();
+    std::shared_ptr<OpenDocument> AddDocumentTab();
+    void RemoveDocumentTab(const std::shared_ptr<OpenDocument>& document);
+    void MarkShownTab();
+    /// Exchanges what the workspace holds with what was set aside there.
+    void ExchangeDocument(OpenDocument& with);
+    /// Ends open commands and the sketch. False when the sketch cannot be finished.
+    bool LeaveDocument();
+    void SetDocumentAside();
+    void TakeDocument(const std::shared_ptr<OpenDocument>& next);
+    void ShowTakenDocument();
+    bool ShowDocument(const std::shared_ptr<OpenDocument>& next);
+    /// Runs `open`, which replaces the document, in a new tab. When that fails, the document that was
+    /// shown before comes back.
+    bool InNewTab(const std::function<bool()>& open);
+    [[nodiscard]] std::shared_ptr<OpenDocument> DocumentAt(const QString& file) const;
+    void OnCloseDocument();
+    [[nodiscard]] QString NextRecoveryKey();
+    /// Watches the linked spreadsheet of the document, or nothing.
+    void WatchSheet();
+    /// Fills the lists for the material and the finish.
+    void ShowMaterial();
+    /// Fills only that for the finish, and shows the finish on the model.
+    void ShowAppearance();
     /// Everything that belongs into the file of the document. `file` is where it will be, and `left`
     /// gets the pictures that cannot be found from there.
     [[nodiscard]] document::DocumentState WholeState(const QString& file, QStringList* left) const;
@@ -806,6 +837,13 @@ private:
     FlightPlayer* rocketPlayer_ = nullptr;
     QToolButton* homeTab_ = nullptr;
     QToolButton* activeDocTab_ = nullptr;
+    QToolBar* documentTabs_ = nullptr;
+    std::vector<std::shared_ptr<OpenDocument>> documents_; // In the order of their tabs
+    std::shared_ptr<OpenDocument> shown_;                  // The one that the members of this class hold
+    bool isReplaceable_ = true;                            // Started empty or as a sample
+    QString recoveryKey_;
+    int recoveryCounter_ = 0;
+    std::string rocketSetupToShow_; // On its way to the rocket panel
     QLabel* titleLabel_ = nullptr;
     QComboBox* filterChoice_ = nullptr; // Entries in the order of SelectionFilter
     QComboBox* materialCombo_ = nullptr;

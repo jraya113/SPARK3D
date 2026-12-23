@@ -249,7 +249,7 @@ TEST_F(DesktopSketchTest, AnOpenSketchIsSavedOrAskedAbout) {
     EXPECT_EQ(title.back(), '*');
 
     Answer(QMessageBox::Cancel);
-    Run("file.new");
+    Run("file.close");
     EXPECT_TRUE(Canvas()->isVisible());
     ASSERT_EQ(Drawn().curves.size(), 4u);
 

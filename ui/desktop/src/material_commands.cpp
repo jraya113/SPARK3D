@@ -73,18 +73,8 @@ void DesktopWorkspace::SetMaterial(const materials::Material& material) {
         FillMaterialChoice();
     }
 
-    {
-        const QSignalBlocker quiet(appearanceCombo_);
-        appearanceCombo_->clear();
-        for (const auto& option : AppearancesFor(material)) {
-            appearanceCombo_->addItem(option.label, option.id);
-        }
-        appearanceCombo_->setCurrentIndex(0);
-        activeAppearanceId_ = appearanceCombo_->currentData().toString();
-    }
-    if (viewport_) {
-        viewport_->ApplyAppearancePreset(activeAppearanceId_.toStdString());
-    }
+    activeAppearanceId_.clear(); // The usual one
+    ShowAppearance();
     if (activeDocTab_) {
         UpdateDocumentTitle(); // Not while the window is being built
         RefreshDrawing();
@@ -93,6 +83,26 @@ void DesktopWorkspace::SetMaterial(const materials::Material& material) {
     }
     emit StatusMessage(tr("Material: %1 (%2 kg/m³), appearance: %3")
                            .arg(activeMaterialName_, NumberText(activeMaterialDensityKgM3_), appearanceCombo_->currentText()));
+}
+
+void DesktopWorkspace::ShowAppearance() {
+    const QSignalBlocker quiet(appearanceCombo_);
+    appearanceCombo_->clear();
+    for (const auto& option : AppearancesFor(activeMaterial_)) {
+        appearanceCombo_->addItem(option.label, option.id);
+    }
+    appearanceCombo_->setCurrentIndex(std::max(0, appearanceCombo_->findData(activeAppearanceId_)));
+    activeAppearanceId_ = appearanceCombo_->currentData().toString();
+    if (viewport_) {
+        viewport_->ApplyAppearancePreset(activeAppearanceId_.toStdString());
+    }
+}
+
+void DesktopWorkspace::ShowMaterial() {
+    activeMaterialName_ = QString::fromStdString(activeMaterial_.name);
+    activeMaterialDensityKgM3_ = activeMaterial_.density;
+    FillMaterialChoice();
+    ShowAppearance();
 }
 
 void DesktopWorkspace::OnShowMaterials() {

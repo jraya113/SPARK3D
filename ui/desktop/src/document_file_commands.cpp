@@ -90,7 +90,7 @@ void DesktopWorkspace::UpdateDocumentTitle() {
     }
 }
 
-bool DesktopWorkspace::ConfirmDiscard() {
+bool DesktopWorkspace::ConfirmDiscard(bool forgetsRecovery) {
     if (auto* panel = ParameterDialog::Current()) {
         panel->reject();
     }
@@ -105,18 +105,19 @@ bool DesktopWorkspace::ConfirmDiscard() {
         return OnSave();
     }
     if (answer == QMessageBox::Discard) {
-        ForgetRecovery();
+        if (forgetsRecovery) {
+            ForgetRecovery();
+        }
         return true;
     }
     return false;
 }
 
 bool DesktopWorkspace::StartNewDocument(const QString& name) {
-    if (!ConfirmDiscard()) {
-        return false;
-    }
-    ClearDocument(name);
-    return true;
+    return InNewTab([this, &name]() {
+        ClearDocument(name);
+        return true;
+    });
 }
 
 void DesktopWorkspace::ClearDocument(const QString& name) {
@@ -138,6 +139,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     RestoreMaterial({});
     rocketPanel_->SetSetupText({});
     documentPath_.clear();
+    isReplaceable_ = true;
     returnTo_.clear();
     exploded_ = {};
     LeaveExplodedView();
@@ -214,6 +216,12 @@ document::DocumentState DesktopWorkspace::WholeState(const QString& file, QStrin
 }
 
 bool DesktopWorkspace::SaveTo(const QString& file) {
+    if (const auto other = DocumentAt(file); other && other != shown_) {
+        const QString reason = tr("%1 is open in another tab. Close it there first, or choose another name.").arg(QFileInfo(file).fileName());
+        Refuse(reason);
+        QMessageBox::critical(this, tr("Save"), reason);
+        return false;
+    }
     QStringList left;
     const auto state = WholeState(file, &left);
     const auto saved = WritePickedFile(
@@ -245,12 +253,9 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
 }
 
 void DesktopWorkspace::OnOpen() {
-    if (!ConfirmDiscard()) {
-        return;
-    }
     const QString file = QFileDialog::getOpenFileName(this, tr("Open"), QString(), OpenFilter(true));
     if (!file.isEmpty()) {
-        OpenFile(file);
+        OpenInTab(file);
     }
 }
 
@@ -354,6 +359,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     returnTo_.clear();
     exploded_ = ExplodedView::FromText(property(kExploded));
     LeaveExplodedView();
+    isReplaceable_ = false;
     documentPath_ = isOwn ? place : QString(); // Saving never overwrites an imported file.
     SetSheet({});
     if (const QString sheet = QDir::cleanPath(property(kSheet)); !property(kSheet).isEmpty() && !place.isEmpty()) {

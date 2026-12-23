@@ -172,7 +172,7 @@ TEST_F(DesktopMaterialTest, OwnMaterialStaysWithTheDocument) {
     ASSERT_TRUE(QFileInfo::exists(path)) << status;
 
     desktop::SaveOwnMaterials({}); // As on another computer
-    Run("file.new");
+    Run("file.close");
     EXPECT_EQ(choice->currentText(), QStringLiteral("Generic"));
     EXPECT_LT(choice->findText(QStringLiteral("Shop Resin")), 0);
     PickFile(path);
@@ -279,7 +279,7 @@ TEST_F(DesktopMaterialTest, OlderDocumentsOpenWithTheirMaterial) {
         state.properties = {{"material", material}, {"appearance", "default"}};
         const QString path = folder.filePath(QStringLiteral("old.spark3d"));
         ASSERT_TRUE(spark3d::document::SaveDocument(state, path.toStdString()));
-        Run("file.new");
+        Run("file.close");
         PickFile(path);
         Run("file.open");
     };

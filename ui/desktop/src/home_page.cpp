@@ -68,9 +68,7 @@ void DesktopWorkspace::BuildHomePage() {
         const QString file = item->data(Qt::UserRole).toString();
         // Opening changes this list, so let it finish with the click first.
         QMetaObject::invokeMethod(this, [this, file]() {
-            if (ConfirmDiscard()) {
-                OpenFile(file);
-            }
+            OpenInTab(file);
         }, Qt::QueuedConnection);
     });
     grid->addWidget(recentFiles_, 3, 0, 1, 4);
@@ -81,7 +79,7 @@ void DesktopWorkspace::BuildHomePage() {
 
 void DesktopWorkspace::ShowHome(bool show) {
     homeTab_->setChecked(show);
-    activeDocTab_->setChecked(!show);
+    MarkShownTab();
     if (homePage_->isHidden() != show) {
         return;
     }

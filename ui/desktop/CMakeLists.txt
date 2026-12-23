@@ -63,6 +63,7 @@ add_library(spark3d_ui_desktop STATIC
     src/model_files.cpp
     src/model_files.hpp
     src/navigation.cpp
+    src/open_documents.cpp
     src/parameter_dialog.cpp
     src/parameter_sheet_commands.cpp
     src/parameter_table.cpp

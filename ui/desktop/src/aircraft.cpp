@@ -212,9 +212,6 @@ std::filesystem::path Aircraft::DesignsFolder() const {
 }
 
 void Aircraft::OnNewDrone() {
-    if (!workspace_.ConfirmDiscard()) {
-        return;
-    }
     // The numbers of the drone that is open, so that it can be changed.
     auto size = aircraft::DroneSizeOf(workspace_.aircraftData_).value_or(aircraft::DroneSize{});
     ParameterDialog panel(tr("New Drone"), &workspace_);
@@ -266,9 +263,6 @@ void Aircraft::OnNewDrone() {
 }
 
 void Aircraft::OnNewAirplane() {
-    if (!workspace_.ConfirmDiscard()) {
-        return;
-    }
     auto size = aircraft::AirplaneSizeOf(workspace_.aircraftData_).value_or(aircraft::AirplaneSize{});
     ParameterDialog panel(tr("New Airplane"), &workspace_);
     const auto* name = panel.AddText(QStringLiteral("aircraftName"), tr("Name:"), Text(size.name));
@@ -342,9 +336,6 @@ void Aircraft::OnOpenDesign() {
         workspace_.Refuse(Text(designs.error));
         return;
     }
-    if (!workspace_.ConfirmDiscard()) {
-        return;
-    }
     DesignsDialog dialog(designs.value, &workspace_);
     if (dialog.exec() == QDialog::Accepted && dialog.Chosen()) {
         Open(*dialog.Chosen());
@@ -358,10 +349,15 @@ bool Aircraft::Open(const ReadyDesign& design) {
         workspace_.Refuse(tr("%1 was not opened. %2").arg(Text(design.name), Text(features.error)));
         return false;
     }
-    workspace_.ClearDocument(tr("Aircraft%1"));
-    const auto loaded = workspace_.session_.LoadState(document::DocumentOf(std::move(features.value)));
-    if (!loaded.ok) {
-        workspace_.Refuse(tr("%1 was not opened. %2").arg(Text(design.name), Text(loaded.error)));
+    const auto load = [&]() {
+        workspace_.ClearDocument(tr("Aircraft%1"));
+        const auto loaded = workspace_.session_.LoadState(document::DocumentOf(std::move(features.value)));
+        if (!loaded.ok) {
+            workspace_.Refuse(tr("%1 was not opened. %2").arg(Text(design.name), Text(loaded.error)));
+        }
+        return loaded.ok;
+    };
+    if (!workspace_.InNewTab(load)) {
         return false;
     }
     workspace_.aircraftData_ = design.data;

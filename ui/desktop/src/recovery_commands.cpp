@@ -32,7 +32,6 @@ constexpr auto kOnSetting = "automaticSaving";
 constexpr auto kMinutesSetting = "automaticSavingMinutes";
 constexpr int kUsualMinutes = 5;
 constexpr auto kSoon = std::chrono::seconds(10); // When a command is open
-constexpr auto kKey = "document"; // Of the open one
 
 } // namespace
 
@@ -94,7 +93,7 @@ void DesktopWorkspace::SaveForRecovery() {
         return;
     }
     const QPointer<DesktopWorkspace> self(this);
-    recovery_->Write(QLatin1String(kKey), StateForRecovery(), documentName_, documentPath_, [self](const QString& error) {
+    recovery_->Write(recoveryKey_, StateForRecovery(), documentName_, documentPath_, [self](const QString& error) {
         QMetaObject::invokeMethod(
             qApp,
             [self, error]() {
@@ -111,7 +110,7 @@ void DesktopWorkspace::SaveForRecovery() {
 
 void DesktopWorkspace::ForgetRecovery() {
     if (recovery_) {
-        recovery_->Forget(QLatin1String(kKey));
+        recovery_->Forget(recoveryKey_);
     }
 }
 
@@ -181,11 +180,11 @@ void DesktopWorkspace::OfferRecovery() {
 }
 
 bool DesktopWorkspace::OpenRecovered(const RecoveredDocument& left) {
-    if (!ConfirmDiscard() || !ReadDocument(left.file, &left)) {
+    if (!InNewTab([this, &left]() { return ReadDocument(left.file, &left); })) {
         return false;
     }
     // The old copy goes only when there is a new one.
-    recovery_->Write(QLatin1String(kKey), StateForRecovery(), documentName_, documentPath_, {}, left);
+    recovery_->Write(recoveryKey_, StateForRecovery(), documentName_, documentPath_, {}, left);
     return true;
 }
 

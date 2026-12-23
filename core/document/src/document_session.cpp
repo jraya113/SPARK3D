@@ -27,6 +27,7 @@
 #include <TopoDS_Shape.hxx>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <iterator>
 #include <limits>
@@ -68,6 +69,12 @@ TopoDS_Shape ShapeToOcctViaBrep(const kernel::Shape& shape) {
     BRep_Builder builder;
     BRepTools::Read(out, iss, builder);
     return out;
+}
+
+/// Different for all contents of all documents in this program.
+std::uint64_t NextContentId() {
+    static std::atomic<std::uint64_t> last{0};
+    return ++last;
 }
 
 /// Everything that undo and rollback restore. Copies are cheap: shapes are immutable and
@@ -355,7 +362,6 @@ struct DocumentSession::Impl : DocumentSnapshot {
     std::string editedFeatureId;              // Empty unless a feature is being edited
     std::optional<DocumentSnapshot> unedited; // The whole document while a feature is being edited
     SketchSolveFunction solveSketch;
-    std::uint64_t lastContentId = 0;
     int ocafRevision = 0;
 
     /// OCCT form of each body's current shape, reused while the shape is unchanged so that
@@ -1747,7 +1753,7 @@ CommandResult DocumentSession::ExecuteTransaction(
     }
 
     // 5. Record the undo mirror
-    impl_->contentId = ++impl_->lastContentId;
+    impl_->contentId = NextContentId();
     impl_->undoStack.push_back(before);
     if (static_cast<int>(impl_->undoStack.size()) > kUndoLimit) {
         impl_->undoStack.erase(impl_->undoStack.begin());
@@ -2678,8 +2684,7 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
     } catch (const std::exception& ex) {
         return CommandResult::Failure(name, std::string("Cannot rebuild the document: ") + ex.what(), false);
     }
-    loaded->lastContentId = impl_->lastContentId + 1;
-    loaded->contentId = loaded->lastContentId;
+    loaded->contentId = NextContentId();
     impl_ = std::move(loaded);
     result.commandName = name;
     return result;
@@ -2689,7 +2694,6 @@ std::unique_ptr<ICommandSession> DocumentSession::Copy() const {
     auto copy = std::make_unique<DocumentSession>();
     copy->impl_->Restore(impl_->unedited ? *impl_->unedited : impl_->Capture());
     copy->impl_->solveSketch = impl_->solveSketch;
-    copy->impl_->lastContentId = impl_->lastContentId;
     return copy;
 }
 
@@ -2709,12 +2713,28 @@ CommandResult DocumentSession::Adopt(std::string_view commandName, const IComman
 }
 
 void DocumentSession::Reset() {
-    const auto next = impl_->lastContentId + 1;
     auto solver = std::move(impl_->solveSketch);
     impl_ = std::make_unique<Impl>();
     impl_->solveSketch = std::move(solver);
-    impl_->lastContentId = next;
-    impl_->contentId = next;
+    impl_->contentId = NextContentId();
+}
+
+struct DocumentSession::SetAside final : SetAsideDocument {
+    std::unique_ptr<Impl> impl;
+};
+
+std::unique_ptr<SetAsideDocument> DocumentSession::Exchange(std::unique_ptr<SetAsideDocument> next) {
+    auto aside = std::make_unique<SetAside>();
+    auto* wanted = dynamic_cast<SetAside*>(next.get());
+    aside->impl = std::move(impl_);
+    if (wanted && wanted->impl) {
+        impl_ = std::move(wanted->impl);
+    } else {
+        impl_ = std::make_unique<Impl>();
+        impl_->contentId = NextContentId();
+    }
+    impl_->solveSketch = aside->impl->solveSketch;
+    return aside;
 }
 
 std::uint64_t DocumentSession::ContentId() const {

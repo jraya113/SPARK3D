@@ -52,6 +52,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("openAction", tr("Open..."), "open", [this]() { OnOpen(); });
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
     add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
+    add("closeAction", tr("Close"), "close-document", [this]() { OnCloseDocument(); });
     add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
     menu->addSeparator();
     add("importAction", tr("Import..."), "import-model", [this]() { OnImport(); });
@@ -267,6 +268,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
         {"file.new", &DesktopWorkspace::OnNewPart},
         {"file.open", &DesktopWorkspace::OnOpen},
+        {"file.close", &DesktopWorkspace::OnCloseDocument},
         {"file.import", &DesktopWorkspace::OnImport},
         {"file.export", &DesktopWorkspace::OnExportModel},
         {"file.export_step", &DesktopWorkspace::OnExportStep},

@@ -41,6 +41,19 @@ public:
     void Add(simulation::Study study, const QString& message);
 
     // --- The document ---
+    struct Solved {
+        simulation::StudyResult result;
+        std::shared_ptr<const kernel::ShapeImpl> shape; // Of the body when it was solved
+        std::vector<simulation::FlowLine> lines;        // Of a flow study
+    };
+    /// All that belongs to one document.
+    struct Content {
+        simulation::StudyEditor editor;
+        simulation::StudyBook saved;
+        std::map<int, Solved> results; // By study ID
+    };
+    /// Continues with this content, and puts there what was shown before.
+    void Exchange(Content& with);
     void Reset();
     /// Empty when the document has no study.
     [[nodiscard]] std::string Save() const;
@@ -68,11 +81,6 @@ public:
 
 private:
     using Study = simulation::Study;
-    struct Solved {
-        simulation::StudyResult result;
-        std::shared_ptr<const kernel::ShapeImpl> shape; // Of the body when it was solved
-        std::vector<simulation::FlowLine> lines;        // Of a flow study
-    };
 
     void OnNewStudy();
     void OnEditStudy();

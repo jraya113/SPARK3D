@@ -1345,7 +1345,7 @@ Opening an assembly always reads the newest parts. When a file is missing, the p
 
 Opens the file of the selected part, so that you can change it.
 
-SPARK3D holds one document at a time, so it asks about unsaved changes of the assembly first. Save the part when it is done, and choose **Return**.
+The part opens in its own [tab](#documentTab). Save the part when it is done, and choose **Return**.
 
 #### Return {#returnToAssemblyButton asm.return icon=return-to-assembly}
 
@@ -2575,7 +2575,7 @@ Saves the assembly instructions as a PDF file.
 
 ## Files {#files}
 
-SPARK3D documents end in `.spark3d`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. SPARK3D holds one document at a time.
+SPARK3D documents end in `.spark3d`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. [Several documents](#documentTab) can be open at once.
 
 A document also holds the finished bodies. A large part opens faster that way, because SPARK3D does not have to calculate every step of its history again. Assemblies take the bodies from the files of their parts.
 
@@ -2624,6 +2624,23 @@ Saves the document. An open sketch is finished first.
 #### Save As {#saveAsAction file.save_as icon=save-as}
 
 Saves the document under a new name or in another folder.
+
+#### Several Documents {#documentTab otherDocumentTab icon=documents}
+
+Every open document has a tab at the bottom of the window. Click one to go on with it.
+
+- **New** and **Open** use a new tab. Only an empty document is replaced.
+- A document keeps its undo steps, its view and its simulation results while you work on another one.
+- **Ctrl+Page Down** and **Ctrl+Page Up** show the next and the previous document.
+- **Open Part** shows a part of an assembly in its own tab. **Return** goes back to the assembly and takes over the changed part.
+
+In Tablet mode, only the document that was shown last is available. New and Open replace it there, after asking about unsaved changes.
+
+#### Close {#file.close closeAction closeDocumentTab icon=close-document}
+
+Closes the document and asks about unsaved changes first.
+
+You can also click the **×** on its tab. When you leave SPARK3D, it asks about every document with unsaved changes.
 
 #### Automatic Saving {#automaticSavingAction icon=automatic-saving}
 

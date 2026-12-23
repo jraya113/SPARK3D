@@ -1,0 +1,380 @@
+#include "parameter_dialog.hpp"
+#include "recovery_store.hpp"
+#include "render_settings.hpp"
+#include "rocket_panel.hpp"
+#ifdef SPARK3D_HAS_SIMULATION
+#include "simulation.hpp"
+#endif
+
+#include "spark3d/document/component.hpp"
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+
+#include <QAction>
+#include <QFileInfo>
+#include <QLabel>
+#include <QShortcut>
+#include <QStyle>
+#include <QToolBar>
+#include <QToolButton>
+
+#include <algorithm>
+#include <utility>
+
+// Several documents can be open, each with a tab at the bottom of the window. The workspace and the
+// session only hold the one that is shown. The others are set aside whole, with their undo steps.
+namespace spark3d::ui::desktop {
+
+struct DesktopWorkspace::OpenDocument {
+    QToolButton* tab = nullptr;
+    QToolButton* close = nullptr;
+    std::vector<QAction*> places; // Of both in the toolbar
+    bool isModified = false;      // While it is set aside
+
+    // Exchanged with the members of the workspace that have the same names. Empty while it is shown.
+    std::unique_ptr<document::SetAsideDocument> content;
+    ExplodedView exploded;
+    QString savedExploded;
+    bool isRecovered = false;
+    bool isReplaceable = true;
+    QString recoveryKey;
+    QStringList returnTo;
+    DocumentView documentView;
+    DocumentView savedDocumentView;
+    std::optional<ViewCenter> viewLock;
+    std::string lastSketchId;
+    int selectedAnnotation = 0;
+#ifdef SPARK3D_HAS_SIMULATION
+    Simulation::Content simulation;
+#endif
+    std::string unusedSimulation;
+    drawing::DrawingEditor drawing;
+    std::uint64_t savedDrawingId = 0;
+    std::optional<electronics::Device> device;
+    std::string circuitSetup;
+    std::string savedCircuitSetup;
+    std::string wiring;
+    std::string savedWiring;
+    std::string aircraftData;
+    std::string savedAircraftData;
+    std::shared_ptr<const RenderSettings> render = std::make_shared<const RenderSettings>();
+    std::shared_ptr<const RenderSettings> savedRender = render;
+    std::string rocketSetup;
+    std::string savedRocketSetup;
+    materials::Material material = *materials::Find("Generic");
+    std::optional<materials::Material> documentMaterial;
+    std::vector<materials::Material> materialsInFile;
+    bool showsCenterOfMass = false;
+    QString appearanceId = QStringLiteral("default");
+    materials::Material savedMaterial = material;
+    QString savedAppearanceId = appearanceId;
+    QString path;
+    QString name;
+    QString sheetPath;
+    QString savedSheetPath;
+    QByteArray sheetContent;
+    std::set<std::string> sheetNames;
+    std::uint64_t savedContentId = 0;
+    std::optional<viewport::CameraState> camera;
+};
+
+void DesktopWorkspace::BuildDocumentTabs() {
+    documentTabs_ = new QToolBar(tr("Document Tabs"), this);
+    documentTabs_->setObjectName(QStringLiteral("documentTabs"));
+    documentTabs_->setMovable(false);
+    documentTabs_->setFloatable(false);
+    homeTab_ = new QToolButton(documentTabs_);
+    homeTab_->setObjectName(QStringLiteral("homeTab"));
+    homeTab_->setText(tr("Home"));
+    homeTab_->setCheckable(true);
+    homeTab_->setFocusPolicy(Qt::NoFocus);
+    documentTabs_->addWidget(homeTab_);
+    connect(homeTab_, &QToolButton::clicked, this, [this]() { ShowHome(true); });
+    modelControls_.push_back(homeTab_);
+    AddDocumentTab();
+    shown_ = documents_.front();
+    recoveryKey_ = NextRecoveryKey();
+    MarkShownTab();
+    addToolBar(Qt::BottomToolBarArea, documentTabs_);
+
+    const auto step = [this](Qt::Key key, std::size_t by) {
+        auto* shortcut = new QShortcut(QKeySequence(Qt::CTRL | key), this);
+        connect(shortcut, &QShortcut::activated, this, [this, by]() {
+            ParameterDialog::RunCommand(this, [this, by]() {
+                const auto at = std::find(documents_.begin(), documents_.end(), shown_) - documents_.begin();
+                ShowDocument(documents_[(static_cast<std::size_t>(at) + documents_.size() + by) % documents_.size()]);
+            });
+        });
+    };
+    step(Qt::Key_PageDown, 1);
+    step(Qt::Key_PageUp, static_cast<std::size_t>(-1));
+}
+
+QString DesktopWorkspace::NextRecoveryKey() {
+    return QStringLiteral("document-%1").arg(++recoveryCounter_);
+}
+
+std::shared_ptr<DesktopWorkspace::OpenDocument> DesktopWorkspace::AddDocumentTab() {
+    auto document = std::make_shared<OpenDocument>();
+    document->recoveryKey = NextRecoveryKey();
+    document->tab = new QToolButton(documentTabs_);
+    document->close = new QToolButton(documentTabs_);
+    document->tab->setCheckable(true);
+    document->close->setObjectName(QStringLiteral("closeDocumentTab"));
+    document->close->setText(QStringLiteral("×"));
+    document->close->setToolTip(tr("Close this document"));
+    for (auto* button : {document->tab, document->close}) {
+        button->setFocusPolicy(Qt::NoFocus);
+        document->places.push_back(documentTabs_->addWidget(button));
+    }
+    const std::weak_ptr<OpenDocument> weak = document;
+    connect(document->tab, &QToolButton::clicked, this, [this, weak]() {
+        MarkShownTab(); // The click has checked the button, but the document can still refuse.
+        ParameterDialog::RunCommand(this, [this, weak]() {
+            if (const auto wanted = weak.lock()) {
+                ShowDocument(wanted);
+            }
+        });
+    });
+    connect(document->close, &QToolButton::clicked, this, [this, weak]() {
+        ParameterDialog::RunCommand(this, [this, weak]() {
+            if (const auto wanted = weak.lock(); wanted && ShowDocument(wanted)) {
+                // The click is not over yet, and this deletes the button.
+                QMetaObject::invokeMethod(this, [this]() { OnCloseDocument(); }, Qt::QueuedConnection);
+            }
+        });
+    });
+    documents_.push_back(document);
+    return document;
+}
+
+void DesktopWorkspace::MarkShownTab() {
+    for (const auto& document : documents_) {
+        const bool isShown = document == shown_;
+        document->tab->setObjectName(isShown ? QStringLiteral("documentTab") : QStringLiteral("otherDocumentTab"));
+        document->tab->setChecked(isShown && !homeTab_->isChecked());
+    }
+    activeDocTab_ = shown_->tab;
+}
+
+void DesktopWorkspace::RemoveDocumentTab(const std::shared_ptr<OpenDocument>& document) {
+    for (auto* place : document->places) {
+        documentTabs_->removeAction(place);
+        place->deleteLater(); // With its button
+    }
+    std::erase(documents_, document);
+}
+
+void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
+    using std::swap;
+    with.content = session_.Exchange(std::move(with.content));
+    swap(exploded_, with.exploded);
+    swap(savedExploded_, with.savedExploded);
+    swap(isRecovered_, with.isRecovered);
+    swap(isReplaceable_, with.isReplaceable);
+    swap(recoveryKey_, with.recoveryKey);
+    swap(returnTo_, with.returnTo);
+    swap(documentView_, with.documentView);
+    swap(savedDocumentView_, with.savedDocumentView);
+    swap(viewLock_, with.viewLock);
+    swap(lastSketchId_, with.lastSketchId);
+    swap(selectedAnnotation_, with.selectedAnnotation);
+#ifdef SPARK3D_HAS_SIMULATION
+    simulation_->Exchange(with.simulation);
+#endif
+    swap(unusedSimulation_, with.unusedSimulation);
+    swap(drawing_, with.drawing);
+    swap(savedDrawingId_, with.savedDrawingId);
+    swap(device_, with.device);
+    swap(circuitSetup_, with.circuitSetup);
+    swap(savedCircuitSetup_, with.savedCircuitSetup);
+    swap(wiring_, with.wiring);
+    swap(savedWiring_, with.savedWiring);
+    swap(aircraftData_, with.aircraftData);
+    swap(savedAircraftData_, with.savedAircraftData);
+    swap(render_, with.render);
+    swap(savedRender_, with.savedRender);
+    swap(savedRocketSetup_, with.savedRocketSetup);
+    with.rocketSetup = std::exchange(rocketSetupToShow_, std::move(with.rocketSetup));
+    swap(activeMaterial_, with.material);
+    swap(documentMaterial_, with.documentMaterial);
+    swap(materialsInFile_, with.materialsInFile);
+    swap(showsCenterOfMass_, with.showsCenterOfMass);
+    swap(activeAppearanceId_, with.appearanceId);
+    swap(savedMaterial_, with.savedMaterial);
+    swap(savedAppearanceId_, with.savedAppearanceId);
+    swap(documentPath_, with.path);
+    swap(documentName_, with.name);
+    swap(sheetPath_, with.sheetPath);
+    swap(savedSheetPath_, with.savedSheetPath);
+    swap(sheetContent_, with.sheetContent);
+    swap(sheetNames_, with.sheetNames);
+    swap(savedContentId_, with.savedContentId);
+}
+
+bool DesktopWorkspace::LeaveDocument() {
+    if (auto* panel = ParameterDialog::Current()) {
+        panel->reject();
+    }
+    session_.EndFeatureEdit(); // The command that opened the panel only goes on after this.
+    return OnFinishSketch();
+}
+
+void DesktopWorkspace::SetDocumentAside() {
+    shown_->isModified = IsModified();
+    if (shown_->isModified && recoveryTimer_->isActive()) {
+        SaveForRecovery(); // It does not change from here on, so this copy stays right.
+    }
+    Select({});
+    LeaveExplodedView();
+    if (viewport_) {
+        shown_->camera = viewport_->CaptureCameraState();
+        viewport_->SetSection(std::nullopt);
+    }
+    rocketSetupToShow_ = rocketPanel_->SetupText();
+    ExchangeDocument(*shown_);
+}
+
+void DesktopWorkspace::TakeDocument(const std::shared_ptr<OpenDocument>& next) {
+    ExchangeDocument(*next);
+    shown_ = next;
+    MarkShownTab();
+    rocketPanel_->SetSetupText(std::exchange(rocketSetupToShow_, {}));
+    ResetRender(RenderSettings(*render_));
+    ChangeDocumentView(DocumentView(documentView_));
+    WatchSheet();
+    ShowMaterial();
+}
+
+bool DesktopWorkspace::ShowDocument(const std::shared_ptr<OpenDocument>& next) {
+    if (next == shown_) {
+        ShowHome(false);
+        return true;
+    }
+    if (!LeaveDocument()) {
+        MarkShownTab();
+        return false;
+    }
+    SetDocumentAside();
+    TakeDocument(next);
+    ShowTakenDocument();
+    return true;
+}
+
+void DesktopWorkspace::ShowTakenDocument() {
+    ShowHome(false);
+    ClearError();
+    UpdateDocumentTitle();
+    emit DocumentMutated();
+    if (viewport_ && shown_->camera) {
+        viewport_->RestoreCameraState(*shown_->camera);
+    } else {
+        GoHome(false);
+    }
+    if (!sheetPath_.isEmpty()) {
+        UpdateFromChangedSheet(); // It can be another one by now.
+    }
+}
+
+bool DesktopWorkspace::InNewTab(const std::function<bool()>& open) {
+    if (byTouch_) {
+        // A tablet has no tabs, and less memory.
+        return ConfirmDiscard() && open();
+    }
+    if (!LeaveDocument()) {
+        return false;
+    }
+    if (isReplaceable_ && !IsModified() && documentPath_.isEmpty()) {
+        return open(); // Nobody misses an empty document.
+    }
+    const auto before = shown_;
+    SetDocumentAside();
+    TakeDocument(AddDocumentTab());
+    if (open()) {
+        return true;
+    }
+    const QString reason = errorLabel_->text();
+    const auto failed = shown_;
+    ExchangeDocument(*failed);
+    TakeDocument(before);
+    RemoveDocumentTab(failed);
+    ShowTakenDocument();
+    if (!reason.isEmpty()) {
+        Refuse(reason);
+    }
+    return false;
+}
+
+std::shared_ptr<DesktopWorkspace::OpenDocument> DesktopWorkspace::DocumentAt(const QString& file) const {
+    const QString wanted = QFileInfo(file).canonicalFilePath();
+    for (const auto& document : documents_) {
+        const QString& path = document == shown_ ? documentPath_ : document->path;
+        if (!wanted.isEmpty() && !path.isEmpty() && QFileInfo(path).canonicalFilePath() == wanted) {
+            return document;
+        }
+    }
+    return nullptr;
+}
+
+bool DesktopWorkspace::OpenInTab(const QString& file) {
+    if (const auto open = byTouch_ ? nullptr : DocumentAt(file)) {
+        const bool shown = ShowDocument(open);
+        if (shown) {
+            emit StatusMessage(tr("%1 is already open.").arg(documentName_));
+        }
+        return shown;
+    }
+    return InNewTab([this, &file]() { return OpenFile(file); });
+}
+
+void DesktopWorkspace::OnCloseDocument() {
+    if (!ConfirmDiscard()) {
+        return;
+    }
+    if (inSketch_) {
+        ExitSketchMode();
+    }
+    ForgetRecovery();
+    if (documents_.size() == 1) {
+        ClearDocument(tr("Part%1"));
+        ShowHome(true);
+        return;
+    }
+    const auto closed = shown_;
+    const auto at = static_cast<std::size_t>(std::find(documents_.begin(), documents_.end(), closed) - documents_.begin());
+    const auto next = documents_[at + 1 < documents_.size() ? at + 1 : at - 1];
+    Select({});
+    LeaveExplodedView();
+    if (viewport_) {
+        viewport_->SetSection(std::nullopt);
+    }
+    ExchangeDocument(*closed);
+    TakeDocument(next);
+    RemoveDocumentTab(closed);
+    ShowTakenDocument();
+    emit StatusMessage(tr("Closed the document. %1 is shown now.").arg(documentName_));
+}
+
+bool DesktopWorkspace::ConfirmDiscardAll() {
+    const auto all = documents_; // Not while it changes
+    std::vector<std::shared_ptr<OpenDocument>> order{shown_};
+    std::copy_if(all.begin(), all.end(), std::back_inserter(order), [this](const auto& each) { return each != shown_ && each->isModified; });
+    QStringList discarded;
+    for (const auto& document : order) {
+        if (document != shown_ && !ShowDocument(document)) {
+            return false;
+        }
+        if (!ConfirmDiscard(false)) {
+            return false;
+        }
+        discarded << recoveryKey_;
+        if (inSketch_ && document != order.back()) {
+            ExitSketchMode(); // Its changes are given up.
+        }
+    }
+    for (const auto& key : discarded) {
+        recovery_->Forget(key);
+    }
+    return true;
+}
+
+} // namespace spark3d::ui::desktop

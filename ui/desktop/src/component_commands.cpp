@@ -160,15 +160,12 @@ void DesktopWorkspace::OnOpenPart() {
         Refuse(tr("A standard part has no file to open. Double-click it in the browser to change its size."));
         return;
     }
-    if (!ConfirmDiscard()) {
-        return;
-    }
     if (documentPath_.isEmpty()) {
         Refuse(tr("Save the assembly first, so that you can return to it."));
         return;
     }
     const QStringList back = returnTo_ + QStringList{documentPath_};
-    if (OpenFile(QString::fromStdString(selected->componentFile))) {
+    if (OpenInTab(QString::fromStdString(selected->componentFile))) {
         returnTo_ = back;
         emit StatusMessage(tr("Opened %1. Choose Assemble > Return to go back.").arg(documentName_));
     }
@@ -179,11 +176,15 @@ void DesktopWorkspace::OnReturnToAssembly() {
         Refuse(tr("This document was not opened from an assembly."));
         return;
     }
-    if (!ConfirmDiscard()) {
+    QStringList back = returnTo_;
+    const QString assembly = back.takeLast();
+    const bool wasOpen = !byTouch_ && DocumentAt(assembly);
+    if (!OpenInTab(assembly)) {
         return;
     }
-    QStringList back = returnTo_;
-    if (OpenFile(back.takeLast())) {
+    if (wasOpen) {
+        OnUpdateComponents(); // The part can have changed.
+    } else {
         returnTo_ = back;
     }
 }

@@ -111,7 +111,6 @@ TEST_F(DesktopUnitsTest, OpeningAPanelInInchesChangesNothing) {
 
 TEST_F(DesktopUnitsTest, NewDocumentsCanStartInInches) {
     ClickAndAccept(QStringLiteral("unitsButton"), {{"unit", 1}, {"newDocuments", 1}});
-    Answer(QMessageBox::Discard);
     Run("file.new");
     EXPECT_EQ(workspace.Unit(), LengthUnit::Inch) << status;
     EXPECT_FALSE(workspace.IsModified());

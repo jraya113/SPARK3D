@@ -36,6 +36,7 @@
         <file>svg/pipe.svg</file>
         <file>svg/harness.svg</file>
         <file>svg/mold.svg</file>
+        <file>svg/documents.svg</file>
         <file>svg/draft-analysis.svg</file>
         <file>svg/units.svg</file>
         <file>svg/wall-thickness.svg</file>
@@ -46,6 +47,7 @@
         <file>svg/cancel.svg</file>
         <file>svg/chamfer.svg</file>
         <file>svg/circle.svg</file>
+        <file>svg/close-document.svg</file>
         <file>svg/circuit-board.svg</file>
         <file>svg/clear-selection.svg</file>
         <file>svg/close.svg</file>

@@ -71,8 +71,8 @@ TEST_F(DesktopRecoveryTest, ACrashLosesNothingThatWasCopied) {
     AddBox(5, 5, 5, {50, 0, 0});
     workspace.SaveForRecovery();
     Crash();
-    session.Reset();
-    workspace.MarkSaved();
+    Answer(QMessageBox::Discard);
+    Run("file.close"); // The next start begins without a document.
 
     UseOffer("recoveryOpen");
     EXPECT_EQ(session.ListBodies().size(), 2u) << status;
