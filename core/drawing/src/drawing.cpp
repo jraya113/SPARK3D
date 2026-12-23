@@ -393,6 +393,21 @@ std::vector<Vec2> CutLineOf(const View& view) {
     return line;
 }
 
+bool IsUnfolded(const View& view) {
+    if (view.kind != ViewKind::Section || !view.cutUnfolds || view.cutBends.empty()) {
+        return false;
+    }
+    const auto line = CutLineOf(view);
+    const Vec2 first = Unit(Sub(line[1], line[0]));
+    for (std::size_t i = 1; i + 1 < line.size(); ++i) {
+        const Vec2 way = Unit(Sub(line[i + 1], line[i]));
+        if (std::abs(Cross(first, way)) > 1.0e-6 && std::abs(Dot(first, way)) > 1.0e-6) {
+            return true;
+        }
+    }
+    return false;
+}
+
 Region DetailRegion(const View& view) {
     if (view.detailHalf) {
         return {false, Sub(view.detailCenter, *view.detailHalf), Add(view.detailCenter, *view.detailHalf)};
@@ -737,6 +752,7 @@ View ProjectedFrom(const View& parent, const Placement& placement) {
     view.scaleOfParent = true;
     view.scale = parent.scale;
     view.tangentEdges = parent.tangentEdges;
+    view.threads = parent.threads;
     view.shaded = parent.shaded;
     view.direction = placement.direction;
     view.pictorial = placement.pictorial;

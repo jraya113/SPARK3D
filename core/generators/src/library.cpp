@@ -2,12 +2,14 @@
 
 #include "library_tables.hpp"
 #include "spark3d/generators/bearings.hpp"
+#include "spark3d/generators/bolts.hpp"
 #include "spark3d/generators/frames.hpp"
 #include "spark3d/generators/profiles.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <iomanip>
 #include <iterator>
 #include <locale>
@@ -227,6 +229,42 @@ std::string LibraryPartName(const LibraryItem& item) {
         name += " x " + (family && family->inch ? InchText(item.length) + " in" : Text(item.length));
     }
     return name;
+}
+
+std::optional<PartThread> ThreadOfPart(const LibraryItem& item) {
+    const auto* family = FindLibraryFamily(item.family);
+    const auto* size = family ? FindSize(*family, item.size) : nullptr;
+    // Shoulder screws and lag screws go by their diameter.
+    if (!size || size->values.size() < 2 || (family->group != LibraryGroup::Bolts && family->group != LibraryGroup::SetScrews) ||
+        !(size->name.starts_with('M') || size->name.find(" UN") != std::string::npos)) {
+        return std::nullopt;
+    }
+    PartThread out{size->values[0], size->values[1], 0.0, family->inch};
+    const double length = item.length * (family->inch ? kInch : 1.0);
+    const auto isOne = [&](std::initializer_list<std::string_view> ids) { return std::find(ids.begin(), ids.end(), family->id) != ids.end(); };
+    double threaded = length;
+    if (isOne({"iso-4762", "asme-b18.3-socket"})) {
+        threaded = ThreadLength(out.diameter, length, out.inch, true);
+    } else if (isOne({"iso-4014", "iso-8765", "din-603", "asme-b18.2.1-hex", "asme-b18.5"})) {
+        threaded = ThreadLength(out.diameter, length, out.inch, false);
+    } else if (isOne({"en-14399-4", "astm-f3125"})) {
+        // Structural bolts have short threads: diameter and length of each
+        constexpr std::array kMetric{std::pair{12.0, 23.0}, std::pair{16.0, 28.0}, std::pair{20.0, 33.0}, std::pair{22.0, 34.0},
+                                     std::pair{24.0, 39.0}, std::pair{27.0, 41.0}, std::pair{30.0, 44.0}, std::pair{36.0, 52.0}};
+        constexpr std::array kInches{std::pair{0.5, 1.0}, std::pair{0.625, 1.25}, std::pair{0.75, 1.375}, std::pair{0.875, 1.5}, std::pair{1.0, 1.75},
+                                     std::pair{1.125, 2.0}, std::pair{1.25, 2.0}, std::pair{1.375, 2.25}, std::pair{1.5, 2.25}};
+        const double unit = out.inch ? kInch : 1.0;
+        const auto find = [&](const auto& rows) {
+            for (const auto& [diameter, thread] : rows) {
+                if (std::abs(diameter * unit - out.diameter) < 1.0e-6) {
+                    threaded = std::min(length, thread * unit);
+                }
+            }
+        };
+        out.inch ? find(kInches) : find(kMetric);
+    }
+    out.length = threaded < length ? threaded - 0.6 * out.pitch : 0.0;
+    return out;
 }
 
 Result<Shape> MakeLibraryPart(const LibraryItem& item) {

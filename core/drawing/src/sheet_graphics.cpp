@@ -74,7 +74,29 @@ void DrawFence(Painter& paint, const View& on, const View& detail) {
     }
 }
 
-void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry, SheetGraphics& out) {
+/// ASME Y14.6 draws the other diameter of a thread with dashes, all around. ISO 6410 has a thin line for it, and
+/// leaves about a quarter of the circle open.
+void DrawThreads(Painter& paint, const View& view, const ViewGeometry& geometry, DimensionStandard standard) {
+    for (const auto& line : geometry.threadLines) {
+        if (line.hidden && !view.hiddenLines) {
+            continue;
+        }
+        Curve curve = line.curve;
+        const bool isIso = standard == DimensionStandard::Iso;
+        if (isIso && line.kind == ThreadLine::Kind::Round && curve.sweep > 2.0 * kPi - 1.0e-6) {
+            curve = Arc(curve.center, curve.radius, 95.0 / 180.0 * kPi, 265.0 / 180.0 * kPi);
+        }
+        const Pen pen = line.hidden                              ? Pen::Hidden
+                        : line.kind == ThreadLine::Kind::End ? Pen::Outline
+                        : isIso                              ? Pen::Thin
+                                                             : Pen::Hidden;
+        for (const auto& piece : WithoutBreaks(view, curve)) {
+            paint.Draw(pen, OnSheet(view, piece));
+        }
+    }
+}
+
+void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry, DimensionStandard standard, SheetGraphics& out) {
     Painter paint(out, view.id);
     if (!geometry.error.empty()) {
         out.errors.push_back(geometry.error);
@@ -120,6 +142,9 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
                 }
             }
         }
+    }
+    if (view.threads) {
+        DrawThreads(paint, view, geometry, standard);
     }
     DrawCenters(view, geometry, out);
     DrawBreakLines(paint, view, geometry);
@@ -183,12 +208,15 @@ void DrawOrigin(const Drawing& drawing, const View& parent, const View& view, Sh
             }
             // The open end of a half section has no arrow, because the line leads towards the viewer there.
             const bool isOpen = std::abs(Cross(along, look)) < 1.0e-6;
-            const Vec2 tail = isOpen ? end : Sub(end, Mul(look, kArrowLine));
+            // A stretch that is turned flat is looked at squarely.
+            const Vec2 square = drawing::detail::Left(along);
+            const Vec2 way = isOpen || !IsUnfolded(view) ? look : Mul(square, Dot(square, look) < 0.0 ? -1.0 : 1.0);
+            const Vec2 tail = isOpen ? end : Sub(end, Mul(way, kArrowLine));
             if (!isOpen) {
                 paint.Line(Pen::Thin, tail, end);
-                paint.Arrow(end, look, 4.0);
+                paint.Arrow(end, way, 4.0);
             }
-            const Vec2 letter = Add(tail, isOpen ? Mul(inward, -3.0) : Mul(look, -3.0));
+            const Vec2 letter = Add(tail, isOpen ? Mul(inward, -3.0) : Mul(way, -3.0));
             paint.Text(view.name, {letter.u, letter.v - 2.5}, 5.0, Align::Center);
         }
     }
@@ -961,7 +989,7 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
                 out.pictures.push_back({view.id, ToSheet(view, geometry->low), ToSheet(view, geometry->high), std::move(pixels), nullptr});
             }
         }
-        DrawView(sheet, view, *geometry, out);
+        DrawView(sheet, view, *geometry, drawing.standard, out);
         if (view.bendNotes && !geometry->bends.empty()) {
             const bool hasTable = std::any_of(sheet.tables.begin(), sheet.tables.end(), [&](const Table& t) { return t.kind == TableKind::Bends && t.view == view.id; });
             DrawBendNotes(view, *geometry, info, hasTable, out);
@@ -982,7 +1010,7 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
         }
     }
     for (const auto& view : sheet.views) {
-        if (view.annotations && ArrangementOf(sheet, view) == 0) { // They stand where the parts belong.
+        if (view.annotations && ArrangementOf(sheet, view) == 0 && !IsUnfolded(view)) { // They stand where the parts belong.
             DrawAnnotations(model.Annotations(SourceOf(sheet, view)), view, info.standard, out);
         }
     }
@@ -1184,6 +1212,7 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
         view.kind = ViewKind::Projected;
         view.hiddenLines = front.hiddenLines;
         view.tangentEdges = front.tangentEdges;
+        view.threads = front.threads;
         view.shaded = front.shaded;
         view.parent = parent;
         view.scaleOfParent = true;

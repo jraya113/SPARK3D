@@ -2,6 +2,7 @@
 
 #include "spark3d/document/datums.hpp"
 #include "spark3d/document/document_types.hpp"
+#include "spark3d/document/noted_threads.hpp"
 
 #include <filesystem>
 #include <map>
@@ -89,6 +90,7 @@ struct ComponentPart {
     std::vector<std::shared_ptr<const ComponentPart>> sources; // Files that this one derives something from
     std::vector<WorkFeature> workFeatures{};
     std::vector<Pattern> patterns{};
+    std::vector<NotedThread> threads{}; // On the faces of `shape`
 };
 
 /// True when an assembly can place this part. It may still be empty.

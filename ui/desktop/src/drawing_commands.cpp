@@ -12,6 +12,7 @@
 #include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/noted_threads.hpp"
 #include "spark3d/document/project_properties.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/drawing/arrange.hpp"
@@ -19,8 +20,6 @@
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/feature_notes.hpp"
 #include "spark3d/drawing/template.hpp"
-#include "spark3d/generators/hole_sizes.hpp"
-#include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -88,39 +87,16 @@ QComboBox* AddArrangement(ParameterDialog& panel, const std::vector<std::pair<QS
     return choice;
 }
 
-/// Gives the bodies the threads that are only noted on their round faces.
+/// Gives the bodies the threads that are noted on their round faces.
 void AddThreads(const document::ICommandSession& session, std::vector<drawing::ModelBody>& bodies) {
-    namespace param = document::param;
-    for (const auto& feature : session.ListFeatures()) {
-        if (feature.type != document::FeatureType::Thread || !document::IsActive(feature)) {
+    const auto threads = document::NotedThreads(session);
+    for (auto& body : bodies) {
+        const auto found = threads.find(body.id);
+        if (found == threads.end()) {
             continue;
         }
-        const auto value = [&](const char* name, double otherwise) {
-            const auto found = feature.parameters.find(name);
-            return found == feature.parameters.end() ? otherwise : found->second;
-        };
-        const auto body = std::find_if(bodies.begin(), bodies.end(), [&](const drawing::ModelBody& each) { return each.id == feature.targetBodyId; });
-        const double pitch = value(param::kPitch, 1.0);
-        if (body == bodies.end() || pitch <= 0.0) {
-            continue;
-        }
-        for (const auto& face : session.ListFaces(body->id)) {
-            if (face.id != feature.targetFaceId) {
-                continue;
-            }
-            const auto cylinder = kernel::DescribeCylinderFace(body->shape, face.currentIndex);
-            if (!cylinder) {
-                continue; // A later step changed it.
-            }
-            const double length = value(param::kLength, cylinder.value.length);
-            const bool isWhole = length > cylinder.value.length - 1.0e-3;
-            body->threads.push_back({face.currentIndex, pitch, isWhole ? 0.0 : length, value(param::kStandard, 0.0) == static_cast<double>(document::ThreadStandard::AnsiUnified),
-                                     value(param::kLeftHanded, 0.0) != 0.0, std::string()});
-            if (const int grade = static_cast<int>(value(param::kThreadClass, -1.0)); grade >= 0) {
-                auto& thread = body->threads.back();
-                const auto& classes = generators::ThreadClasses(thread.unified, kernel::IsHoleWall(body->shape, face.currentIndex));
-                thread.tolerance = classes.at(std::min(static_cast<std::size_t>(grade), classes.size() - 1));
-            }
+        for (const auto& thread : found->second) {
+            body.threads.push_back({thread.face, thread.pitch, thread.length, thread.unified, thread.leftHanded, thread.tolerance, thread.fromFarEnd, thread.depth, thread.isCut});
         }
     }
 }
@@ -830,11 +806,12 @@ void DesktopWorkspace::EditDrawingView(int id) {
     auto* label = panel.AddCheck(QStringLiteral("label"), isLettered ? tr("Letter on the sheet") : tr("Name on the sheet"), old.showLabel);
     auto* hidden = panel.AddCheck(QStringLiteral("hiddenLines"), tr("Hidden lines"), old.hiddenLines);
     auto* tangent = panel.AddCheck(QStringLiteral("tangentEdges"), tr("Edges between smooth faces"), old.tangentEdges);
+    auto* threads = panel.AddCheck(QStringLiteral("threads"), tr("Thread lines"), old.threads);
     auto* marks = panel.AddCheck(QStringLiteral("centerMarks"), tr("Center marks and center lines"), old.centerMarks);
     auto* annotations = panel.AddCheck(QStringLiteral("annotations"), tr("Annotations of the model"), old.annotations);
     auto* shaded = panel.AddCheck(QStringLiteral("shaded"), tr("Shaded"), old.shaded);
     auto* bendNotes = panel.AddCheck(QStringLiteral("bendNotes"), tr("Angle and radius at each bend"), old.bendNotes);
-    for (auto* ofFolded : {hidden, tangent, annotations, shaded}) {
+    for (auto* ofFolded : {hidden, tangent, threads, annotations, shaded}) {
         panel.SetShown(ofFolded, !isFlat && !isDraft);
     }
     panel.SetShown(marks, !isDraft);
@@ -849,6 +826,13 @@ void DesktopWorkspace::EditDrawingView(int id) {
     QCheckBox* aligned = nullptr;
     if (mayFollow && !old.pictorial) {
         aligned = panel.AddCheck(QStringLiteral("aligned"), tr("In line with its parent"), !old.isFree);
+    }
+    QComboBox* method = nullptr;
+    auto unfolded = old;
+    unfolded.cutUnfolds = true;
+    if (drawing::IsUnfolded(unfolded)) {
+        method = panel.AddChoice(QStringLiteral("method"), tr("Slanted parts of the line:"), {tr("Aligned, turned flat in true size"), tr("Projected, as seen from the front")});
+        method->setCurrentIndex(old.cutUnfolds ? 0 : 1);
     }
     QComboBox* fence = nullptr;
     if (old.kind == ViewKind::Detail) {
@@ -870,6 +854,10 @@ void DesktopWorkspace::EditDrawingView(int id) {
             view.scale = ScaleOf(scale).value_or(view.scale);
             view.hiddenLines = hidden->isChecked();
             view.tangentEdges = tangent->isChecked();
+            view.threads = threads->isChecked();
+            if (method) {
+                view.cutUnfolds = method->currentIndex() == 0;
+            }
             view.centerMarks = marks->isChecked();
             view.annotations = annotations->isChecked();
             view.shaded = shaded->isChecked();

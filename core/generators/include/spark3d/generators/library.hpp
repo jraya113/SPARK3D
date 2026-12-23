@@ -68,6 +68,16 @@ struct LibraryItem {
 /// "Hex head screw ISO 4017 M8 x 30". Falls back to the ID for a family that is not known.
 [[nodiscard]] std::string LibraryPartName(const LibraryItem& item);
 
+/// The thread on the shank of a screw or a rod, from its lower end. All sizes are in mm.
+struct PartThread {
+    double diameter = 0.0;
+    double pitch = 0.0;
+    double length = 0.0; // Without the chamfer at the end. 0 when it covers the whole shank
+    bool inch = false;
+};
+/// Empty for a part without a thread that goes into a nut, and for nuts themselves.
+[[nodiscard]] std::optional<PartThread> ThreadOfPart(const LibraryItem& item);
+
 /// Heads, washers, nuts and rings stand on Z = 0, and shanks and pins go down from there. Steel
 /// starts at Z = 0 and goes up. Threads are not modeled.
 [[nodiscard]] kernel::Result<kernel::Shape> MakeLibraryPart(const LibraryItem& item);

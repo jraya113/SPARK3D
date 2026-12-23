@@ -4,22 +4,35 @@
 
 #include "vec.hpp"
 
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <Bnd_Box.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace spark3d::drawing::detail {
@@ -255,6 +268,186 @@ void HideBends(const BentCut& cut, const Frame& section, const StretchOutlines& 
             return Distance(line.from, Closest(line.from, from, to)) < within && Distance(line.to, Closest(line.to, from, to)) < within;
         });
         out.centerLines.push_back({from, to, false});
+    }
+}
+
+// --- Turned flat ---
+
+namespace {
+
+/// The way that the section goes on, in the view that the line is drawn in.
+Vec2 Across(const BentCut& cut) {
+    const Vec2 across = Left(cut.viewer);
+    return Dot(across, Sub(cut.line.back(), cut.line.front())) < 0.0 ? Mul(across, -1.0) : across;
+}
+
+gp_Pnt Point(const Vec3& v) { return {v.x, v.y, v.z}; }
+gp_Dir Direction(const Vec3& v) { return {v.x, v.y, v.z}; }
+
+/// What `spans` has outside of `others`.
+Spans Without(const Spans& spans, Spans others) {
+    std::sort(others.begin(), others.end());
+    Spans out;
+    for (auto [from, to] : spans) {
+        for (const auto& [low, high] : others) {
+            if (high <= from || low >= to) {
+                continue;
+            }
+            if (low > from + kSame) {
+                out.emplace_back(from, low);
+            }
+            from = std::max(from, high);
+        }
+        if (to > from + kSame) {
+            out.emplace_back(from, to);
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<FlatStretch> FlatStretches(const BentCut& cut) {
+    const Vec2 across = Across(cut);
+    const Vec3 toward = TowardViewer(cut.parent);
+    std::vector<FlatStretch> out;
+    double at = 0.0;
+    const std::size_t count = cut.line.size() - 1;
+    const auto add = [&](const Vec2& start, const Vec2& along, double length, bool isWhole) {
+        FlatStretch stretch;
+        stretch.start = start;
+        stretch.along = along;
+        stretch.from = at;
+        stretch.to = at + length;
+        stretch.isWhole = isWhole;
+        const Vec2 goal = Add(cut.line.front(), Mul(across, at));
+        stretch.motion.SetDisplacement(gp_Ax3(Point(InModel(cut.parent, start)), Direction(toward), Direction(InModel(cut.parent, along))),
+                                       gp_Ax3(Point(InModel(cut.parent, goal)), Direction(toward), Direction(InModel(cut.parent, across))));
+        out.push_back(stretch);
+        at += length;
+    };
+    for (std::size_t i = 0; i < count; ++i) {
+        const Vec2 way = Sub(cut.line[i + 1], cut.line[i]);
+        if (!IsAlong(way, cut.viewer)) {
+            add(cut.line[i], Unit(way), Length(way), false);
+        } else if (i == 0 && Dot(way, cut.viewer) < 0.0) {
+            add(cut.line[1], across, 0.0, true); // The line comes from the viewer, and leaves the side before it whole.
+        } else if (i + 1 == count && Dot(way, cut.viewer) > 0.0) {
+            add(cut.line[i], across, 0.0, true);
+        }
+    }
+    if (!out.empty()) {
+        out.front().openStart = true;
+        out.back().openEnd = true;
+    }
+    return out;
+}
+
+double AlongFlat(const BentCut& cut, const Vec3& turned) { return Dot(Across(cut), Sub(Project(cut.parent, turned), cut.line.front())); }
+
+bool Shows(const BentCut& cut, const FlatStretch& stretch, const Vec3& turned) {
+    const double at = AlongFlat(cut, turned);
+    return (stretch.openStart || at > stretch.from - kSame) && (stretch.openEnd || at < stretch.to + kSame) &&
+           (stretch.isWhole || Dot(cut.viewer, Sub(Project(cut.parent, turned), cut.line.front())) < kSame);
+}
+
+TopoDS_Shape PieceOf(const TopoDS_Shape& shape, const BentCut& cut, const FlatStretch& stretch) {
+    Bnd_Box bounds;
+    BRepBndLib::Add(shape, bounds);
+    if (bounds.IsVoid()) {
+        return {};
+    }
+    const gp_Pnt low = bounds.CornerMin();
+    const gp_Pnt high = bounds.CornerMax();
+    const Vec3 middle{0.5 * (low.X() + high.X()), 0.5 * (low.Y() + high.Y()), 0.5 * (low.Z() + high.Z())};
+    const double size = 1.0 + low.Distance(high);
+    const double far = size + Distance(stretch.start, Project(cut.parent, middle));
+    const Vec3 toward = TowardViewer(cut.parent);
+    const Vec2 aside = Left(stretch.along);
+    const bool isBehind = Dot(aside, cut.viewer) < 0.0;
+    const double before = stretch.openStart ? far : 0.0;
+    const double after = stretch.openEnd ? far : stretch.to - stretch.from;
+    Vec2 corner = Add(stretch.start, Mul(stretch.along, -before));
+    if (stretch.isWhole || !isBehind) {
+        corner = Add(corner, Mul(aside, -far));
+    }
+    const Vec3 at = Add(InModel(cut.parent, corner), Mul(toward, Dot(toward, middle) - size));
+    const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Ax2(Point(at), Direction(toward), Direction(InModel(cut.parent, stretch.along))), before + after,
+                                                   stretch.isWhole ? 2.0 * far : far, 2.0 * size)
+                                   .Shape();
+    BRepAlgoAPI_Common piece(shape, block);
+    if (!piece.IsDone() || piece.HasErrors()) {
+        throw Standard_Failure("the model could not be cut here");
+    }
+    if (!TopExp_Explorer(piece.Shape(), TopAbs_FACE).More()) {
+        return {};
+    }
+    return piece.Shape().Moved(TopLoc_Location(stretch.motion));
+}
+
+void AddToSeam(const TopoDS_Shape& piece, const BentCut& cut, const Frame& section, double at, std::vector<std::pair<Vec2, Vec2>>& material) {
+    const Vec3 across = InModel(cut.parent, Across(cut));
+    const Vec2 place = Project(section, InModel(cut.parent, Add(cut.line.front(), Mul(Across(cut), at))));
+    const Vec2 along = Unit(Project(section, TowardViewer(cut.parent)));
+    for (TopExp_Explorer it(piece, TopAbs_FACE); it.More(); it.Next()) {
+        const BRepAdaptor_Surface surface(TopoDS::Face(it.Current()));
+        if (surface.GetType() != GeomAbs_Plane) {
+            continue;
+        }
+        const gp_Pln plane = surface.Plane();
+        const gp_Pnt on = plane.Location();
+        const gp_Dir normal = plane.Axis().Direction();
+        if (std::abs(Dot(across, Vec3{normal.X(), normal.Y(), normal.Z()})) < 1.0 - 1.0e-9 || std::abs(AlongFlat(cut, {on.X(), on.Y(), on.Z()}) - at) > 1.0e-5) {
+            continue;
+        }
+        double low = std::numeric_limits<double>::max();
+        double high = std::numeric_limits<double>::lowest();
+        for (TopExp_Explorer edges(it.Current(), TopAbs_EDGE); edges.More(); edges.Next()) {
+            const BRepAdaptor_Curve curve(TopoDS::Edge(edges.Current()));
+            constexpr int kSteps = 24;
+            for (int step = 0; step <= kSteps; ++step) {
+                const gp_Pnt p = curve.Value(curve.FirstParameter() + step * (curve.LastParameter() - curve.FirstParameter()) / kSteps);
+                const double height = Dot(along, Sub(Project(section, {p.X(), p.Y(), p.Z()}), place));
+                low = std::min(low, height);
+                high = std::max(high, height);
+            }
+        }
+        if (high > low + kSame) {
+            material.emplace_back(Add(place, Mul(along, low)), Add(place, Mul(along, high)));
+        }
+    }
+}
+
+void HideSeams(const BentCut& cut, const Frame& section, const std::vector<Seam>& seams, double slack, ViewGeometry& out) {
+    const double within = kSame + slack;
+    const Vec2 along = Unit(Project(section, TowardViewer(cut.parent)));
+    for (const auto& seam : seams) {
+        const Vec2 place = Project(section, InModel(cut.parent, Add(cut.line.front(), Mul(Across(cut), seam.at))));
+        const auto on = [&](const std::vector<std::pair<Vec2, Vec2>>& lines) { return On(lines, place, along, within); };
+        const Spans cutBefore = on(seam.before.cut);
+        const Spans cutAfter = on(seam.after.cut);
+        const Spans before = on(seam.before.material);
+        const Spans after = on(seam.after.material);
+        if (seam.isOpen) {
+            double low = std::numeric_limits<double>::max();
+            double high = std::numeric_limits<double>::lowest();
+            for (const auto* spans : {&before, &after, &cutBefore, &cutAfter}) {
+                for (const auto& [from, to] : *spans) {
+                    low = std::min(low, from);
+                    high = std::max(high, to);
+                }
+            }
+            if (low < high) {
+                TakeAway(out.curves, place, along, {{low, high}}, within);
+                out.centerLines.push_back({Add(place, Mul(along, low)), Add(place, Mul(along, high)), false});
+            }
+            continue;
+        }
+        // No line where both sides are cut, or where both only show what lies behind.
+        Spans same = Common(cutBefore, cutAfter);
+        const Spans behind = Common(Without(before, cutBefore), Without(after, cutAfter));
+        same.insert(same.end(), behind.begin(), behind.end());
+        TakeAway(out.curves, place, along, same, within);
     }
 }
 

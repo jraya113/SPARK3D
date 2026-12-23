@@ -127,11 +127,91 @@ TEST(DrawingBentSections, LookTheOtherWay) {
 
 TEST(DrawingBentSections, LineOnASlantBelongsToTheCut) {
     Fixture f(Plate());
-    const int id = AddView(f.drawing, f.sheet(), Section(f.first, {{-5.0, 10.0}, {20.0, 10.0}, {40.0, 30.0}, {65.0, 30.0}}, {0.0, -1.0}));
+    auto view = Section(f.first, {{-5.0, 10.0}, {20.0, 10.0}, {40.0, 30.0}, {65.0, 30.0}}, {0.0, -1.0});
+    view.cutUnfolds = false;
+    const int id = AddView(f.drawing, f.sheet(), view);
     const auto& cut = f.Of(id);
     ASSERT_EQ(cut.error, "");
     EXPECT_NEAR(Hatched(cut, -1.0, 61.0), 44.0 * 20.0, 20.0);
     EXPECT_NEAR(UprightAt(cut, 20.0) + UprightAt(cut, 40.0), 0.0, 1.0e-3);
+}
+
+TEST(DrawingBentSections, StretchOnASlantIsTurnedFlat) {
+    Fixture f(Plate());
+    const int id = AddView(f.drawing, f.sheet(), Section(f.first, {{-5.0, 10.0}, {20.0, 10.0}, {40.0, 30.0}, {65.0, 30.0}}, {0.0, -1.0}));
+    const auto& cut = f.Of(id);
+    ASSERT_EQ(cut.error, "");
+    const double longer = 20.0 * std::numbers::sqrt2 - 20.0;
+    EXPECT_NEAR(cut.high.u - cut.low.u, 60.0 + longer, 1.0e-3);
+    EXPECT_NEAR(Hatched(cut, -1.0, 100.0), (44.0 + longer) * 20.0, 20.0);
+    EXPECT_NEAR(UprightAt(cut, 20.0) + UprightAt(cut, 40.0 + longer), 0.0, 1.0e-3) << "The bends do not show";
+    EXPECT_NEAR(UprightAt(cut, 11.0), 20.0, 1.0e-3) << "The start stays in line with its parent";
+    EXPECT_NEAR(UprightAt(cut, 41.0 + longer), 20.0, 1.0e-3) << "The second hole, one after the bend";
+    EXPECT_TRUE(cut.sizes.empty());
+}
+
+TEST(DrawingBentSections, HolesOfAFlangeAreShownAtTheirTrueDistance) {
+    // Diameter 60 with a bore of 20, and holes at 180 and -45 degrees on a circle of 40
+    const double leg = 20.0 / std::numbers::sqrt2;
+    const auto flange = Drilled(Drilled(KernelAdapter::MakeCylinder(30.0, 10.0, {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}).value, {{0.0, 0.0}}, 10.0),
+                                {{-20.0, 0.0}, {leg, -leg}}, 3.0);
+    Fixture f(flange);
+    const int id = AddView(f.drawing, f.sheet(), Section(f.first, {{-35.0, 0.0}, {0.0, 0.0}, {25.0, -25.0}}, {0.0, -1.0}));
+    const auto& cut = f.Of(id);
+    ASSERT_EQ(cut.error, "");
+    EXPECT_NEAR(cut.low.u, -30.0, 1.0e-3);
+    EXPECT_NEAR(cut.high.u, 30.0, 1.0e-3);
+    for (const double u : {-30.0, -23.0, -17.0, -10.0, 10.0, 17.0, 23.0, 30.0}) {
+        EXPECT_NEAR(UprightAt(cut, u), 10.0, 1.0e-3) << u;
+    }
+    EXPECT_NEAR(UprightAt(cut, 0.0), 0.0, 1.0e-3) << "Only the wall of the bore is there";
+    EXPECT_NEAR(Hatched(cut, -30.0, 30.0), 28.0 * 10.0, 8.0);
+    const auto hasCenter = [&](double u) {
+        return std::any_of(cut.centerLines.begin(), cut.centerLines.end(), [u](const CenterLine& line) { return std::abs(line.from.u - u) < 1.0e-3 && std::abs(line.to.u - u) < 1.0e-3; });
+    };
+    EXPECT_TRUE(hasCenter(-20.0));
+    EXPECT_TRUE(hasCenter(0.0)) << "The bend goes through the middle of the bore";
+    EXPECT_TRUE(hasCenter(20.0));
+    // Dimensions find the edges where the section shows them.
+    const auto rim = std::find_if(cut.edges.begin(), cut.edges.end(), [](const SourceEdge& edge) { return edge.kind == SourceEdge::Kind::SideCircle && edge.visible && std::abs(edge.center.u - 20.0) < 1.0e-3; });
+    ASSERT_NE(rim, cut.edges.end());
+    EXPECT_NEAR(std::abs(rim->high.u - rim->low.u), 6.0, 1.0e-3);
+
+    // The arrow at the slanted end is square to its stretch.
+    const auto arrowAt = [&](const Vec2& end) {
+        const Vec2 tip = ToSheet(*FindView(f.sheet(), f.first), end);
+        for (const auto& fill : Compose(f.drawing, 0, f.model, {}).fills) {
+            const auto isTip = [&](const Vec2& p) { return std::hypot(p.u - tip.u, p.v - tip.v) < 1.0e-6; };
+            if (fill.owner == id && std::any_of(fill.points.begin(), fill.points.end(), isTip)) {
+                Vec2 middle{};
+                for (const auto& p : fill.points) {
+                    middle.u += p.u / static_cast<double>(fill.points.size());
+                    middle.v += p.v / static_cast<double>(fill.points.size());
+                }
+                const double length = std::hypot(tip.u - middle.u, tip.v - middle.v);
+                return Vec2{(tip.u - middle.u) / length, (tip.v - middle.v) / length};
+            }
+        }
+        return Vec2{};
+    };
+    EXPECT_NEAR(arrowAt({-35.0, 0.0}).v, 1.0, 1.0e-6);
+    EXPECT_NEAR(arrowAt({25.0, -25.0}).u, 1.0 / std::numbers::sqrt2, 1.0e-6);
+    EXPECT_NEAR(arrowAt({25.0, -25.0}).v, 1.0 / std::numbers::sqrt2, 1.0e-6);
+
+    auto& view = *FindView(f.sheet(), id);
+    EXPECT_TRUE(IsUnfolded(view));
+    view.cutUnfolds = false;
+    EXPECT_NEAR(f.Of(id).high.u, 30.0, 1.0e-3) << "The rest of the flange behind the line";
+    const auto read = Parse(Serialize(f.drawing));
+    ASSERT_TRUE(read.ok) << read.error;
+    EXPECT_FALSE(FindView(read.value.sheets[0], id)->cutUnfolds);
+}
+
+TEST(DrawingBentSections, LineBesideTheMiddleOfAHoleKeepsItsCenterLine) {
+    Fixture f(Plate());
+    const auto centers = [&](double v) { return f.Of(AddView(f.drawing, f.sheet(), Section(f.first, {{-5.0, v}, {65.0, v}}, {0.0, -1.0}))).centerLines.size(); };
+    EXPECT_EQ(centers(10.1), centers(10.0)) << "Clicked by hand";
+    EXPECT_EQ(centers(9.9), centers(10.0));
 }
 
 TEST(DrawingBentSections, KeepsTheEdgeWhereOnlyOneSideHasMaterial) {
