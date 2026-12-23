@@ -1,6 +1,7 @@
 // The inputs of 3D sketches: lines drawn anywhere in space, helixes, lines laid on faces, and lines
 // where shapes cross.
 #include "feature_form.hpp"
+#include "spark3d/kernel/bridge_curve.hpp"
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/measurement.hpp"
@@ -17,6 +18,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 #ifdef SPARK3D_HAS_SKETCH
 #include "spark3d/sketch/space_editor.hpp"
@@ -594,6 +596,7 @@ void FeatureForm::SpaceSketchInputs() {
     case SpaceSource::Helix: HelixInputs(); break;
     case SpaceSource::Projected: ProjectedInputs(); break;
     case SpaceSource::Crossing: CrossingInputs(); break;
+    case SpaceSource::Bridge: BridgeInputs(); break;
     }
 }
 
@@ -718,6 +721,113 @@ void FeatureForm::CrossingInputs() {
             f.parameters.erase(param::kPlane);
             f.parameters.erase(param::kOffset);
             f.formulas.erase(param::kOffset);
+        }
+    });
+}
+
+void FeatureForm::BridgeInputs() {
+    struct Side {
+        PickField* edge = nullptr;
+        QComboBox* from = nullptr;
+        QComboBox* sketch = nullptr;
+        ValueBox* at = nullptr;
+        QComboBox* smoothness = nullptr;
+        ValueBox* tension = nullptr;
+        QCheckBox* turned = nullptr;
+    };
+    const auto& used = start_.referenceFeatureIds;
+    const auto usedAt = [&](std::size_t i) { return i < used.size() ? used[i] : std::string(); };
+    const auto make = [&](bool first) {
+        Side side;
+        const auto name = [first](const char* text) { return QString::fromLatin1(text) + (first ? QString() : QStringLiteral("2")); };
+        const std::string sketch = usedAt(first ? 0 : 1);
+        panel_.SetSection(ParameterDialog::Section::Input);
+        side.from = panel_.AddChoice(name("from"), first ? Tr("From:") : Tr("To:"), {Tr("An edge"), Tr("A sketch")});
+        panel_.SetSection(ParameterDialog::Section::Behavior);
+        side.edge = Pick(first ? "edge" : "edge2", first ? Tr("First edge:") : Tr("Second edge:"), Tr("Select an edge near the end that the curve should meet"), {Kind::Edge});
+        Fill(side.edge, Kind::Edge, first ? start_.targetBodyId : start_.toolBodyId, first ? start_.targetEdgeIds : start_.toolEdgeIds);
+        side.sketch = SketchChoice(first ? "sketch1" : "sketch2", first ? Tr("First sketch:") : Tr("Second sketch:"), Shape::Lines, sketch, true);
+        const bool noBodies = IsNew() && workspace_.session_.ListBodies().empty();
+        side.from->setCurrentIndex(!sketch.empty() || noBodies ? 1 : 0);
+        side.at = Number(first ? param::kAtPercent : param::kAtPercent2, first ? "at" : "at2", first ? Tr("Leaves at (%):") : Tr("Arrives at (%):"),
+                         Unit::Ratio, first ? 100.0 : 0.0, 0.0, 100.0);
+        side.at->setToolTip(Tr("0 is one end of the line, and 100 the other end"));
+        side.smoothness = SmoothnessInput(first ? param::kSmoothness : param::kSmoothness2, first ? "smoothness" : "smoothness2",
+                                          first ? Tr("Leaves:") : Tr("Arrives:"));
+        side.tension = Number(first ? param::kTension : param::kTension2, first ? "tension" : "tension2",
+                              first ? Tr("First tension:") : Tr("Second tension:"), Unit::Ratio, 1.0, 0.05, 5.0);
+        side.turned = Check(first ? param::kOtherSide : param::kOtherSide2, first ? "turned" : "turned2",
+                            first ? Tr("Leave the other way") : Tr("Arrive from the other way"));
+        return side;
+    };
+    const Side one = make(true);
+    const Side two = make(false);
+    FillTwoEdges(one.edge, two.edge);
+    if (IsNew() && one.sketch->count() > 1) {
+        one.sketch->setCurrentIndex(one.sketch->count() - 2);
+        two.sketch->setCurrentIndex(two.sketch->count() - 1);
+    }
+
+    const auto idOf = [](const Side& side) {
+        return side.from->currentIndex() == 1 ? side.sketch->currentData().toString().toStdString()
+               : side.edge->items.empty()     ? std::string()
+                                              : side.edge->BodyId() + "|" + side.edge->FirstId();
+    };
+    const auto lineOf = [this](const Side& side) -> std::optional<kernel::Shape> {
+        auto& session = workspace_.session_;
+        if (side.from->currentIndex() == 0) {
+            const auto body = session.GetBodyShape(side.edge->BodyId());
+            const auto index = session.ResolveEdgeIndex(side.edge->BodyId(), side.edge->FirstId());
+            const auto line = body && index ? kernel::EdgeAsLine(body.value, *index) : kernel::Result<kernel::Shape>::Failure({});
+            return line ? std::optional(line.value) : std::nullopt;
+        }
+        const auto sketch = session.GetFeature(side.sketch->currentData().toString().toStdString());
+        const auto line = sketch ? document::PathOf(*sketch) : kernel::Result<kernel::Shape>::Failure({});
+        return line ? std::optional(line.value) : std::nullopt;
+    };
+    // A new choice of lines starts with the two ends that are nearest to each other.
+    auto known = std::make_shared<std::string>(IsNew() ? std::string() : idOf(one) + "/" + idOf(two));
+    OnChange([=, this]() {
+        const std::string now = idOf(one) + "/" + idOf(two);
+        if (now != *known && !idOf(one).empty() && !idOf(two).empty()) {
+            *known = now;
+            const auto a = lineOf(one);
+            const auto b = lineOf(two);
+            double least = std::numeric_limits<double>::max();
+            std::pair best{1.0, 0.0};
+            for (const double i : {1.0, 0.0}) {
+                for (const double j : {0.0, 1.0}) {
+                    const auto p = a ? kernel::PointOnLine(*a, i) : kernel::Result<Vec3>::Failure({});
+                    const auto q = b ? kernel::PointOnLine(*b, j) : kernel::Result<Vec3>::Failure({});
+                    if (const double d = p && q ? std::hypot(p.value.x - q.value.x, p.value.y - q.value.y, p.value.z - q.value.z) : least;
+                        d < least - 1.0e-9) {
+                        least = d;
+                        best = {i, j};
+                    }
+                }
+            }
+            one.at->setValue(100.0 * best.first);
+            two.at->setValue(100.0 * best.second);
+        }
+        for (const auto& side : {one, two}) {
+            panel_.SetShown(side.edge->button, side.from->currentIndex() == 0);
+            panel_.SetShown(side.sketch, side.from->currentIndex() == 1);
+            panel_.SetShown(side.tension, side.smoothness->currentIndex() > 0);
+            panel_.SetShown(side.turned, side.smoothness->currentIndex() > 0);
+        }
+    });
+    OnRead([=](FeatureNode& f) {
+        const auto read = [&](const Side& side, std::string& body, std::vector<std::string>& edges) {
+            const bool isEdge = side.from->currentIndex() == 0;
+            body = isEdge ? side.edge->BodyId() : std::string();
+            edges = isEdge ? side.edge->Ids(Kind::Edge) : std::vector<std::string>();
+            return isEdge ? std::string() : side.sketch->currentData().toString().toStdString();
+        };
+        const auto first = read(one, f.targetBodyId, f.targetEdgeIds);
+        const auto second = read(two, f.toolBodyId, f.toolEdgeIds);
+        f.referenceFeatureIds.clear();
+        if (!first.empty() || !second.empty()) {
+            f.referenceFeatureIds = {first, second};
         }
     });
 }

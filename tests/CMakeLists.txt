@@ -18,6 +18,7 @@ add_executable(spark3d_core_tests
     sketch_solids_tests.cpp
     surface_blend_tests.cpp
     surface_heal_tests.cpp
+    bridge_curve_tests.cpp
     surface_points_tests.cpp
     surface_features_tests.cpp
     small_holes_tests.cpp

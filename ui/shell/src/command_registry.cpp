@@ -116,6 +116,7 @@ void CommandRegistry::RegisterDefaults() {
         {"sketch.helix", "Helical Curve", "helix-curve", "", false, false, InRibbonOnly},
         {"sketch.project_surface", "Project to Surface", "project-surface", "", false, false, InRibbonOnly},
         {"sketch.crossing", "Intersection Curve", "intersection-curve", "", false, false, InRibbonOnly},
+        {"sketch.bridge", "Bridge Curve", "bridge-curve", "", false, false, InRibbonOnly},
         {"model.plastic_rule", "Plastic Rule", "plastic-rule", "", false, false, InRibbonOnly},
         {"model.slot", "Slot", "cut-slot", "", false, false, InRibbonOnly},
         {"model.grill", "Grill", "grill", "", false, false, InRibbonOnly},
