@@ -178,6 +178,11 @@ private:
     PickField* ToolBody(const char* name, const QString& label, const QString& request);
     PickField* SurfaceFaces(const QString& request);
     PickField* SurfaceEdges(const QString& request);
+    /// Lets a new value follow a parameter of the sheet metal rule, when this sheet does so too. The
+    /// newest sheet counts when `bodyId` is empty.
+    void FollowRule(const std::string& bodyId, std::initializer_list<std::pair<ValueBox*, const char*>> values);
+    /// The same for a new sheet.
+    void NewSheetFollowsRule(std::initializer_list<std::pair<ValueBox*, const char*>> values);
     /// The values of the sheet with this body, or of the newest sheet.
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.

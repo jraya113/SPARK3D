@@ -1,6 +1,7 @@
 // The sheet metal features in the history of a document. The geometry is tested in sheet_metal_tests.cpp.
 #include "sketch_model_fixture.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
+#include "spark3d/document/sheet_metal_style.hpp"
 
 #include <algorithm>
 #include <map>
@@ -103,6 +104,67 @@ TEST_F(SheetMetalFeatureTest, ContourFlangeMakesASheetThatTakesMoreFolds) {
 
     Fails(Sheet(FeatureType::SheetMetalContour, Sketch(Drawing().Rect({0, 0}, {30, 30}))));
     Fails(Sheet(FeatureType::SheetMetalContour, "feat_99"));
+}
+
+TEST_F(SheetMetalFeatureTest, SheetsFollowTheRuleOfThePart) {
+    const auto id = Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40}))));
+    const auto body = BodyOf(id);
+    FeatureNode f;
+    f.type = FeatureType::SheetMetalFlange;
+    f.targetBodyId = body;
+    f.targetEdgeIds = {EdgeNear(body, {100, 20, 2})};
+    f.parameters = {{"length", 20}, {param::kBendRadius, FindSheetMetalRule(session.ListFeatures(), body)->bendRadiusMm}};
+    const auto flange = Add(f);
+    const double before = session.GetBodyVolume(body).value;
+    EXPECT_FALSE(SheetMetalStyleOf(session));
+    EXPECT_FALSE(FollowsSheetMetalStyle(session.ListFeatures(), body));
+    EXPECT_EQ(SheetsWithoutStyle(session).size(), 1u);
+
+    auto style = CommonSheetMetalStyles().at(1);
+    style.values[kSheetThickness] = "3";
+    style.values[kSheetBendRadius] = "SheetThickness * 2";
+    // A rule alone leaves the sheets as they are.
+    ASSERT_TRUE(UseSheetMetalStyle(session, style, false).ok);
+    EXPECT_NEAR(session.GetBodyVolume(body).value, before, 1.0e-6);
+    ASSERT_TRUE(session.Undo());
+    EXPECT_FALSE(SheetMetalStyleOf(session)) << "one step takes back the parameters and the rule";
+
+    const auto used = UseSheetMetalStyle(session, style, true);
+    ASSERT_TRUE(used.ok) << used.error;
+    EXPECT_EQ(SheetMetalStyleOf(session), style);
+    EXPECT_TRUE(SheetsWithoutStyle(session).empty());
+    EXPECT_TRUE(FollowsSheetMetalStyle(session.ListFeatures(), body));
+    const auto rule = FindSheetMetalRule(session.ListFeatures(), body);
+    ASSERT_TRUE(rule);
+    EXPECT_NEAR(rule->thicknessMm, 3, 1.0e-9);
+    EXPECT_NEAR(rule->bendRadiusMm, 6, 1.0e-9);
+    EXPECT_NEAR(rule->kFactor, 0.41, 1.0e-9);
+    EXPECT_NEAR(session.GetFeature(flange)->parameters.at(param::kBendRadius), 6, 1.0e-9);
+    auto flat = FlatPatternOf(session, body);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_NEAR(flat.value.bends.at(0).radiusMm, 6, 1.0e-6);
+
+    // Later changes of a parameter belong to the rule.
+    ASSERT_TRUE(session.SetGlobalParameters({{kSheetThickness, "1"}}).ok);
+    EXPECT_EQ(SheetMetalStyleOf(session)->values.at(kSheetThickness), "1");
+    EXPECT_NEAR(FindSheetMetalRule(session.ListFeatures(), body)->bendRadiusMm, 2, 1.0e-9);
+    ASSERT_TRUE(session.Undo());
+    ASSERT_TRUE(session.Undo());
+    EXPECT_NEAR(session.GetBodyVolume(body).value, before, 1.0e-6);
+
+    style.values.erase(kSheetGap);
+    EXPECT_FALSE(UseSheetMetalStyle(session, style, true).ok);
+}
+
+TEST(SheetMetalStyleTest, RulesAreKeptAsText) {
+    const auto styles = CommonSheetMetalStyles();
+    EXPECT_EQ(ReadSheetMetalStyles(WriteSheetMetalStyles(styles)), styles);
+    EXPECT_TRUE(ReadSheetMetalStyles("").empty());
+    EXPECT_TRUE(ReadSheetMetalStyles("[{\"name\": 3}, 7]").empty());
+    auto broken = styles;
+    broken[0].relief = 9;
+    broken[1].values.clear();
+    EXPECT_EQ(ReadSheetMetalStyles(WriteSheetMetalStyles(broken)).size(), styles.size() - 2);
 }
 
 TEST_F(SheetMetalFeatureTest, FlangeHeightIsMeasuredAsChosen) {

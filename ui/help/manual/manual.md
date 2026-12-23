@@ -2465,6 +2465,22 @@ Saves the flat pattern at full size as a DXF file for a cutting machine.
 
 The file has the layers OUTLINE, BEND_UP, BEND_DOWN and FORM. FORM holds the wide ends of countersinks and the borders of raised shapes.
 
+#### Sheet Metal Defaults {#sheetDefaultsButton icon=sheet-defaults}
+
+Sets the rule of a part: the thickness, bend radius, material and other values that its sheets follow.
+
+1. Choose a rule, such as **Aluminum**, or type your own values. A value can use another one: `SheetThickness * 2` stays twice the thickness.
+2. Click **OK**.
+
+New sheets, flanges and other commands then start with the values of the rule. Change the rule later, and everything that follows it changes too. To let one flange differ, type another number in its panel.
+
+- **Also change the sheets that have own values** lets sheets that you made before follow the rule.
+- **Keep as Own Rule** offers the rule in every part, under the name you typed. **Remove Own Rule** takes it off the list.
+- **Also for new parts** gives the rule to each new part when you start its first sheet.
+- **Material** lists the material of the part and those of the rules. The part gets the chosen one. To use another, give it to the part first.
+
+The values are also in the table of [parameters](#parametersButton), with names that start with `Sheet`. The K-factors of the metals are those of Machinery's Handbook for bends of 90 degrees. Your own tools can need others, so bend a test piece when the size matters. The rule **Default** fits no special metal.
+
 ## Simulate tab {#simulate}
 
 This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer, with CalculiX for bodies and OpenFOAM for flows.

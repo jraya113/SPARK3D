@@ -174,6 +174,10 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         StartWithSketch(wanted->command);
         return;
     }
+    if (type == FeatureType::SheetMetalConvert || type == FeatureType::SheetMetalFace || type == FeatureType::SheetMetalContour ||
+        type == FeatureType::SheetMetalRoll || type == FeatureType::SheetMetalLoft) {
+        UseRuleOfNewParts();
+    }
     FeatureNode made;
     {
         ParameterDialog panel(QString::fromLatin1(name), this);

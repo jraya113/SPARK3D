@@ -50,7 +50,11 @@ void DesktopWorkspace::BuildSheetMetalTab() {
               {large({QStringLiteral("flatPatternButton"), tr("Flat\nPattern"), QStringLiteral("flat-pattern"),
                       [this]() { OnShowFlatPattern(); }, tr("Unfolds the part in the 3D view and lists its bends")}),
                large({QStringLiteral("flatPatternDxfButton"), tr("Export\nDXF"), QStringLiteral("export-dxf"),
-                      [this]() { OnExportFlatPattern(); }, tr("Saves the flat pattern for a cutting machine")})}}}),
+                      [this]() { OnExportFlatPattern(); }, tr("Saves the flat pattern for a cutting machine")})}},
+             {tr("Setup"),
+              {large({QStringLiteral("sheetDefaultsButton"), tr("Sheet Metal\nDefaults"), QStringLiteral("sheet-defaults"),
+                      [this]() { OnSheetMetalDefaults(); },
+                      tr("Sets the thickness, bend radius, material and other values that the sheets of this part follow")})}}}),
         tr("Sheet Metal"));
 }
 

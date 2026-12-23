@@ -2590,6 +2590,11 @@ CommandResult DocumentSession::SetGlobalParameter(
 }
 
 CommandResult DocumentSession::SetGlobalParameters(const std::vector<ParameterInput>& parameters) {
+    return ChangeParameters({parameters, {}, {}});
+}
+
+CommandResult DocumentSession::ChangeParameters(const ParameterChange& change) {
+    const auto& parameters = change.parameters;
     return ExecuteTransaction("SetGlobalParameters", [&]() -> CommandResult {
         std::string error;
         for (const auto& p : parameters) {
@@ -2602,6 +2607,16 @@ CommandResult DocumentSession::SetGlobalParameters(const std::vector<ParameterIn
         }
         if (!impl_->globalParams.SetExpressions(parameters, &error)) {
             return CommandResult::Failure("SetGlobalParameters", error);
+        }
+        for (const auto& [name, text] : change.records) {
+            impl_->records.insert_or_assign(name, std::make_shared<const std::string>(text));
+        }
+        for (const auto& link : change.links) {
+            auto* f = impl_->FindFeature(link.featureId);
+            if (!f) {
+                return CommandResult::Failure("SetGlobalParameters", "Feature not found: '" + link.featureId + "'");
+            }
+            f->formulas[link.parameter] = link.formula;
         }
         return impl_->ParametersChanged();
     });

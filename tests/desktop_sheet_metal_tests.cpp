@@ -2,9 +2,12 @@
 #include "desktop_test_fixture.hpp"
 #include "sketch_model_fixture.hpp"
 
+#include "spark3d/document/sheet_metal_style.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QLineEdit>
+#include <QSettings>
 #include <QSlider>
 #include <QTableWidget>
 
@@ -16,6 +19,12 @@ namespace param = spark3d::document::param;
 
 class DesktopSheetMetalTest : public DesktopWorkspaceTest {
 protected:
+    ~DesktopSheetMetalTest() override {
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope, "SPARK3D", "Desktop");
+        settings.remove("sheetMetalRules");
+        settings.remove("sheetMetalRuleOfNewParts");
+    }
+
     std::string AddSketch(const Drawing& drawing, double offset = 0.0) {
         FeatureNode f;
         f.type = FeatureType::Sketch;
@@ -54,6 +63,69 @@ TEST_F(DesktopSheetMetalTest, FaceAndTabComeFromSketches) {
     ExpectAdded(FeatureType::SheetMetalFace, 4);
     EXPECT_EQ(session.ListBodies().size(), 1u);
     EXPECT_NEAR(session.GetBodyVolume(sheet).value, 7200.0, 1.0e-3);
+}
+
+TEST_F(DesktopSheetMetalTest, NewSheetsFollowTheRuleOfThePart) {
+    namespace doc = spark3d::document;
+    const auto choose = [](QDialog& panel, const char* name, const QString& text) {
+        auto* box = panel.findChild<QComboBox*>(QString::fromLatin1(name));
+        ASSERT_NE(box, nullptr) << name;
+        const int index = box->findText(text);
+        ASSERT_GE(index, 0) << name;
+        box->setCurrentIndex(index);
+        emit box->activated(index);
+    };
+    ClickAndUse(QStringLiteral("sheetDefaultsButton"), [&](QDialog& panel) {
+        choose(panel, "rule", QStringLiteral("Aluminum"));
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("material"))->currentText(), QStringLiteral("Aluminum 5754"));
+        auto* thickness = panel.findChild<QDoubleSpinBox*>(QStringLiteral("thickness"));
+        thickness->setValue(3.0);
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("bendRadius"))->value(), 3.0, 1.0e-9);
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("reliefDepth"))->value(), 4.5, 1.0e-9);
+        panel.findChild<QLineEdit*>(QStringLiteral("name"))->setText(QStringLiteral("Bracket plate"));
+        panel.findChild<QPushButton*>(QStringLiteral("saveRule"))->click();
+        panel.findChild<QCheckBox*>(QStringLiteral("newParts"))->setChecked(true);
+        panel.accept();
+    });
+    const auto style = doc::SheetMetalStyleOf(session);
+    ASSERT_TRUE(style);
+    EXPECT_EQ(style->name, "Bracket plate");
+    EXPECT_EQ(style->values.at(doc::kSheetBendRadius), "SheetThickness");
+    EXPECT_EQ(workspace.findChild<QComboBox*>(QStringLiteral("materialChoice"))->currentText(), QStringLiteral("Aluminum 5754"));
+
+    AddSketch(Drawing().Rect({0, 0}, {80, 40}));
+    ClickAndAccept(QStringLiteral("sheetFaceButton"));
+    ExpectAdded(FeatureType::SheetMetalFace, 2);
+    const auto sheet = LastBody();
+    EXPECT_NEAR(session.GetBodyVolume(sheet).value, 80 * 40 * 3, 1.0e-3);
+    EXPECT_TRUE(doc::FollowsSheetMetalStyle(session.ListFeatures(), sheet));
+
+    // The rule changes, and the sheet with it.
+    ClickAndUse(QStringLiteral("sheetDefaultsButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("rule"))->currentText(), QStringLiteral("Bracket plate (in this part)"));
+        EXPECT_TRUE(panel.findChild<QCheckBox*>(QStringLiteral("newParts"))->isChecked());
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("thickness"))->setValue(1.0);
+        panel.accept();
+    });
+    EXPECT_NEAR(session.GetBodyVolume(sheet).value, 80 * 40, 1.0e-3);
+
+    // Another part starts with it.
+    ASSERT_TRUE(session.LoadState({}).ok);
+    workspace.RefreshFromDocument();
+    ASSERT_FALSE(doc::SheetMetalStyleOf(session));
+    AddSketch(Drawing().Rect({0, 0}, {80, 40}));
+    ClickAndAccept(QStringLiteral("sheetFaceButton"));
+    ASSERT_TRUE(doc::SheetMetalStyleOf(session));
+    EXPECT_NEAR(session.GetBodyVolume(LastBody()).value, 80 * 40, 1.0e-3);
+
+    ClickAndUse(QStringLiteral("sheetDefaultsButton"), [&](QDialog& panel) {
+        choose(panel, "rule", QStringLiteral("Bracket plate (own)"));
+        auto* remove = panel.findChild<QPushButton*>(QStringLiteral("removeRule"));
+        EXPECT_FALSE(remove->isHidden());
+        remove->click();
+        EXPECT_LT(panel.findChild<QComboBox*>(QStringLiteral("rule"))->findText(QStringLiteral("Bracket plate (own)")), 0);
+        panel.reject();
+    });
 }
 
 TEST_F(DesktopSheetMetalTest, CommandsAskForTheSketchThatTheyNeed) {

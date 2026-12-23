@@ -754,6 +754,9 @@ private:
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
     void OnDocumentUnits();
+    void OnSheetMetalDefaults();
+    /// Gives a part without a sheet the sheet metal rule that new ones start with, if the user chose one.
+    void UseRuleOfNewParts();
     /// Gives an empty document the unit that new ones start with.
     void UseUnitOfNewDocuments();
     [[nodiscard]] document::LengthUnit UnitOfNewDocuments() const;
