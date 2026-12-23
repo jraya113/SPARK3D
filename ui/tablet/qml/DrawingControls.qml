@@ -76,7 +76,8 @@ Item {
             ] },
             { label: qsTr("Export"), icon: "export-pdf", tools: [
                 { id: "exportDrawingButton", label: qsTr("PDF"), icon: "export-pdf" },
-                { id: "exportDrawingDxfButton", label: qsTr("DXF"), icon: "export-drawing-dxf" }
+                { id: "exportDrawingDxfButton", label: qsTr("DXF"), icon: "export-drawing-dxf" },
+                { id: "exportDrawingDwgButton", label: qsTr("DWG"), icon: "export-drawing-dwg" }
             ] }
         ]
     }

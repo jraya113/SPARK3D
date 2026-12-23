@@ -2,6 +2,7 @@
 
 #include "drawing_canvas.hpp"
 #include "drawing_panel.hpp"
+#include "file_path.hpp"
 #include "harness_sheets.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
@@ -18,6 +19,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDate>
 #include <QEventLoop>
 #include <QFileDialog>
@@ -36,8 +38,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <map>
 #include <numbers>
+#include <system_error>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -1189,13 +1193,32 @@ void DesktopWorkspace::OnSheetSetup() {
 
 // --- Export ---
 
-void DesktopWorkspace::OnExportDrawing(bool dxf) {
+void DesktopWorkspace::OnExportDrawing(DrawingFormat format) {
     if (!RequireBodiesToDraw()) {
         return;
     }
-    const QString kind = dxf ? QStringLiteral(".dxf") : QStringLiteral(".pdf");
-    QString file = QFileDialog::getSaveFileName(this, dxf ? tr("Export Sheet as DXF") : tr("Export Drawing as PDF"),
-                                                documentName_ + kind, dxf ? tr("DXF Files (*.dxf)") : tr("PDF Files (*.pdf)"));
+    const bool onlyOne = format != DrawingFormat::Pdf; // The other files hold one sheet.
+    const bool dwg = format == DrawingFormat::Dwg;
+    auto program = dwgProgram_;
+    if (dwg && program.empty()) {
+#ifdef Q_OS_WIN
+        constexpr const char* kProgram = "/spark3d-dwg.exe";
+#else
+        constexpr const char* kProgram = "/spark3d-dwg";
+#endif
+        program = ToPath(QCoreApplication::applicationDirPath() + QString::fromLatin1(kProgram));
+    }
+    if (std::error_code ec; dwg && !std::filesystem::is_regular_file(program, ec)) {
+        Refuse(tr("DWG files cannot be written on this device. Export the sheet as DXF instead."));
+        return;
+    }
+    const QString kind = dwg ? QStringLiteral(".dwg") : onlyOne ? QStringLiteral(".dxf")
+                                                                : QStringLiteral(".pdf");
+    QString file = QFileDialog::getSaveFileName(this, dwg ? tr("Export Sheet as DWG") : onlyOne ? tr("Export Sheet as DXF")
+                                                                                                : tr("Export Drawing as PDF"),
+                                                documentName_ + kind,
+                                                dwg ? tr("DWG Files (*.dwg)") : onlyOne ? tr("DXF Files (*.dxf)")
+                                                                                        : tr("PDF Files (*.pdf)"));
     if (file.isEmpty()) {
         return;
     }
@@ -1222,10 +1245,10 @@ void DesktopWorkspace::OnExportDrawing(bool dxf) {
                 drawing::AddDimension(shown, sheet, std::move(dimension));
             }
         }
-        const std::size_t first = dxf && !isEmpty && drawingCanvas_ ? static_cast<std::size_t>(std::clamp(
-                                                                          drawingCanvas_->SheetIndex(), 0, static_cast<int>(shown.sheets.size()) - 1))
-                                                                    : 0;
-        const std::size_t last = dxf ? first + 1 : shown.sheets.size();
+        const std::size_t first = onlyOne && !isEmpty && drawingCanvas_ ? static_cast<std::size_t>(std::clamp(
+                                                                              drawingCanvas_->SheetIndex(), 0, static_cast<int>(shown.sheets.size()) - 1))
+                                                                        : 0;
+        const std::size_t last = onlyOne ? first + 1 : shown.sheets.size();
         isFinished = true;
         for (std::size_t i = first; i < last; ++i) {
             sheets.push_back(drawing::Compose(shown, i, *model, DrawingInfo()));
@@ -1241,17 +1264,18 @@ void DesktopWorkspace::OnExportDrawing(bool dxf) {
         }
     }
     const auto written = WritePickedFile(file, [&](const std::filesystem::path& path) {
-        return dxf ? drawing::ExportDxf(sheets.front(), path)
-                   : WriteSheetsPdf(sheets, QString::fromStdU16String(path.u16string()), documentName_);
+        return dwg       ? drawing::ExportDwg(sheets.front(), path, program)
+               : onlyOne ? drawing::ExportDxf(sheets.front(), path)
+                         : WriteSheetsPdf(sheets, QString::fromStdU16String(path.u16string()), documentName_);
     });
-    const bool leavesPicturesOut = dxf && !sheets.front().pictures.empty();
+    const bool leavesPicturesOut = onlyOne && !sheets.front().pictures.empty();
     ReportFile(written, isEmpty ? tr("Exported a drawing with the standard views: %1").arg(file) : tr("Exported drawing: %1").arg(file));
     if (written && lost > 0) {
         Refuse(tr("The file is written, but %1 dimensions have lost their edges and show a question mark.").arg(lost));
     } else if (written && !error.empty()) {
         Refuse(tr("The file is written, but a view is missing. %1").arg(QString::fromStdString(error)));
     } else if (written && leavesPicturesOut) {
-        emit StatusMessage(tr("Exported without the pictures and shaded faces, which a DXF file cannot hold: %1").arg(file));
+        emit StatusMessage(tr("Exported without the pictures and shaded faces, which a %1 file cannot hold: %2").arg(dwg ? QStringLiteral("DWG") : QStringLiteral("DXF"), file));
     }
 }
 
