@@ -146,6 +146,7 @@ const char* IconOf(const document::FeatureNode& feature) {
         return "pattern-sketch";
     case FeatureType::PatternPath:
         return "pattern-path";
+    case FeatureType::PatternFollow: return "pattern-follow";
     case FeatureType::PushPullFace: return "push-pull";
     case FeatureType::RevolveRect:
     case FeatureType::RevolveSketch: return "revolve";
@@ -253,6 +254,9 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::ControlPoints: return "control-points";
     case FeatureType::HealSurfaces: return "heal-surfaces";
     case FeatureType::StitchSurfaces: return "stitch";
+    case FeatureType::Untrim: return "untrim";
+    case FeatureType::Unstitch: return "unstitch";
+    case FeatureType::ReverseNormal: return "reverse-normal";
     case FeatureType::ThickenFace: return "thicken";
     case FeatureType::MoveFace:
         return "move";

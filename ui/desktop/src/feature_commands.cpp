@@ -60,6 +60,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.work_point", {FeatureType::WorkPoint, "Work Point"}},
         {"model.pattern_rect", {FeatureType::PatternRectangular, "Rectangular Pattern"}},
         {"model.pattern_circ", {FeatureType::PatternCircular, "Circular Pattern"}},
+        {"asm.pattern_follow", {FeatureType::PatternFollow, "Follow Pattern"}},
         {"model.pattern_path", {FeatureType::PatternPath, "Path Pattern"}},
         {"model.pattern_sketch", {FeatureType::PatternSketch, "Sketch Pattern"}},
         {"model.mirror", {FeatureType::Mirror, "Mirror"}},
@@ -68,6 +69,9 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.thicken", {FeatureType::ThickenFace, "Thicken"}},
         {"surface.extend", {FeatureType::ExtendEdges, "Extend Surface"}},
         {"surface.trim", {FeatureType::TrimSurface, "Trim Surface"}},
+        {"surface.untrim", {FeatureType::Untrim, "Untrim"}},
+        {"surface.unstitch", {FeatureType::Unstitch, "Unstitch"}},
+        {"surface.reverse", {FeatureType::ReverseNormal, "Reverse Normal"}},
         {"surface.offset", {FeatureType::OffsetSurface, "Offset Surface"}},
         {"surface.ruled", {FeatureType::RuledSurface, "Ruled Surface"}},
         {"surface.replace_face", {FeatureType::ReplaceFace, "Replace Face"}},
@@ -152,6 +156,7 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::BlendSurface:
     case FeatureType::StitchSurfaces:
     case FeatureType::HealSurfaces:
+    case FeatureType::Unstitch:
     case FeatureType::ThickenFace:
     case FeatureType::OffsetSurface:
     case FeatureType::RuledSurface:

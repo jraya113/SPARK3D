@@ -187,7 +187,7 @@ if has_tool "openfoam"; then
     mkdir -p "${DOWNLOADS_DIR}"
     if [[ ! -f "${DOWNLOADS_DIR}/${OF_ARCH}" ]]; then
       echo "  [DOWNLOAD] ${OF_URL}"
-      curl -fSL -o "${DOWNLOADS_DIR}/${OF_ARCH}" "${OF_URL}"
+      curl -fSL --retry 3 -o "${DOWNLOADS_DIR}/${OF_ARCH}" "${OF_URL}"
     fi
     verify_checksum "${DOWNLOADS_DIR}/${OF_ARCH}" "${OF_ALGO}" "${OF_SUM}"
     echo "  [INFO] Extract or install stock OpenFOAM ${OF_VER} package from https://dl.openfoam.com/"

@@ -195,12 +195,12 @@ void FeatureForm::NewForm() {
             return Out::Failure("This needs a sketch on a plane");
         }
         if (k == StartForm::Revolution) {
-            const auto around = document::SketchAxis(f, *drawn);
-            return around ? freeform::FormFromRevolution(lines.value, around.value, angle->value(), options) : Out::Failure(around.error);
+            const auto line = document::SketchAxis(f, *drawn);
+            return line ? freeform::FormFromRevolution(lines.value, line.value, angle->value(), options) : Out::Failure(line.error);
         }
         const auto& n = drawn->plane.normal;
-        const double size = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
-        const double far = length->value() / size;
+        const double unit = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+        const double far = length->value() / unit;
         return freeform::FormFromExtrusion(lines.value, {far * n.x, far * n.y, far * n.z}, options);
     };
     OnRead([=, this](FeatureNode& f) {

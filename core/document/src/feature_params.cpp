@@ -32,7 +32,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::Fillet: {
         static const Names kNames{param::kRadius, param::kRadius2, param::kFlipped, param::kChord,
-                                  param::kMiddleRadius, param::kMiddleAt};
+                                  param::kMiddleRadius, param::kMiddleAt, param::kSmooth, param::kAllRounds,
+                                  param::kAllFillets, param::kSetEdges[0], param::kSetEdges[1], param::kSetEdges[2],
+                                  param::kSetRadius[0], param::kSetRadius[1], param::kSetRadius[2],
+                                  param::kMiddleFaces, param::kSideFaces};
         return kNames;
     }
     case FeatureType::Sphere: {
@@ -304,6 +307,14 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kDistance};
         return kNames;
     }
+    case FeatureType::Untrim: {
+        static const Names kNames{param::kOutline};
+        return kNames;
+    }
+    case FeatureType::Unstitch: {
+        static const Names kNames{param::kEach};
+        return kNames;
+    }
     case FeatureType::OffsetSurface:
     case FeatureType::ExtendEdges: {
         static const Names kNames{param::kDistance};
@@ -390,6 +401,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kFactor};
         return kNames;
     }
+    case FeatureType::PatternFollow: {
+        static const Names kNames{param::kCopyNumber};
+        return kNames;
+    }
     case FeatureType::PatternPath: {
         static const Names kNames{param::kCount, param::kSpacing, param::kParallel};
         return kNames;
@@ -442,7 +457,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::BoltedJoint: {
         static const Names kNames{param::kKind, param::kDiameter, param::kEnd, param::kLength, param::kEngagement,
                                   param::kHeadWasher, param::kNutWasher, param::kGrade, param::kOffsetU,
-                                  param::kOffsetV, param::kFlipped};
+                                  param::kOffsetV, param::kFlipped, param::kEdgeDistance1, param::kEdgeDistance2};
         return kNames;
     }
     case FeatureType::Frame: {
@@ -567,6 +582,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::PatternSketch:
     case FeatureType::StitchSurfaces:
     case FeatureType::ReplaceFace:
+    case FeatureType::ReverseNormal:
     case FeatureType::Boolean:
     case FeatureType::DeleteFaces:
     case FeatureType::ImportedBody:
@@ -629,6 +645,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::ScaleBody:
     case FeatureType::PatternSketch:
     case FeatureType::PatternPath:
+    case FeatureType::PatternFollow:
     case FeatureType::Emboss:
     case FeatureType::TrimMember:
     case FeatureType::SheetMetalFold:
@@ -641,6 +658,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalJoin:
     case FeatureType::SheetMetalCut:
     case FeatureType::ExtendEdges:
+    case FeatureType::Untrim:
+    case FeatureType::ReverseNormal:
     case FeatureType::ReplaceFace:
     case FeatureType::ControlPoints:
     case FeatureType::MatchSurface:
@@ -679,6 +698,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::OffsetSurface:
     case FeatureType::RuledSurface:
     case FeatureType::SplitBody:
+    case FeatureType::Unstitch:
     case FeatureType::GearPair:
     case FeatureType::Shaft:
     case FeatureType::Spring:

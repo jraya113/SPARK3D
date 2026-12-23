@@ -72,14 +72,18 @@ ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentIn
         const Sheet& sheet = drawing.sheets[index];
         const auto either = [](const std::string& typed, const std::string& usual) { return typed.empty() ? usual : typed; };
         const auto isCounted = [](const Sheet& each) { return each.isCounted; };
+        const auto property = [&](const std::string& key) {
+            const auto it = info.properties.find(key);
+            return it == info.properties.end() ? std::string() : it->second;
+        };
         if (name == "TITLE") {
-            return either(block.title, info.title);
+            return either(block.title, either(property("TITLE"), info.title));
         }
         if (name == "NUMBER") {
-            return either(block.number, info.title);
+            return either(block.number, either(property("PART NUMBER"), info.title));
         }
         if (name == "AUTHOR") {
-            return block.author;
+            return either(block.author, property("DESIGNER"));
         }
         if (name == "MATERIAL") {
             return info.material;
@@ -92,7 +96,7 @@ ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentIn
             return !isScaled ? std::string("-") : ScaleText(MainScale(sheet));
         }
         if (name == "REVISION") {
-            return RevisionOf(drawing, sheet);
+            return either(RevisionOf(drawing, sheet), property("REVISION"));
         }
         if (name == "SHEET") {
             const auto end = drawing.sheets.begin() + static_cast<std::ptrdiff_t>(index) + 1;
@@ -112,8 +116,9 @@ ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentIn
             if (name == "TOLERANCES") {
                 return either(block.tolerances, info.tolerances);
             }
+            return property(name);
         }
-        return it == block.more.end() ? std::string() : it->second;
+        return it->second;
     };
 }
 
@@ -374,6 +379,57 @@ void DrawTitleBlock(const Drawing& drawing, std::size_t index, const DocumentInf
         if (drawing.standard == DimensionStandard::Asme) {
             DrawGeneralNotes(paint, sheet, low, info.unit > 1.0, valueOf("TOLERANCES").value_or(std::string()));
         }
+    }
+}
+
+void DrawOwnSymbol(const Drawing& drawing, std::size_t index, const View* view, const Symbol& symbol, const DocumentInfo& info, SheetGraphics& out) {
+    const auto& sign = std::get<OwnSign>(symbol.sign);
+    Painter paint(out, symbol.id, DimensionStyleOf(out.styles, 0));
+    const auto* own = FindOwnSymbol(drawing, sign.symbol);
+    if (!own) {
+        out.lost.push_back(symbol.id);
+        paint.Text("?", {symbol.at.u, symbol.at.v - 0.5 * kTextHeight}, kTextHeight, Align::Center);
+        return;
+    }
+    const auto& shape = *own->shape;
+    const double angle = sign.angle * kPi / 180.0;
+    const Vec2 along{std::cos(angle), std::sin(angle)};
+    const Vec2 middle{0.5 * shape.width, 0.5 * shape.height};
+    const auto place = [&](const Vec2& p) {
+        const Vec2 from = Mul(Sub(p, middle), sign.scale);
+        return Add(symbol.at, Add(Mul(along, from.u), Mul(Left(along), from.v)));
+    };
+    for (const auto& stroke : shape.strokes) {
+        Curve curve = stroke.curve;
+        std::transform(curve.points.begin(), curve.points.end(), curve.points.begin(), place);
+        curve.center = place(curve.center);
+        curve.radius *= sign.scale;
+        curve.start += angle;
+        paint.Draw(stroke.thick ? Pen::Frame : Pen::Thin, std::move(curve));
+    }
+    const auto known = ValuesOf(drawing, index, info);
+    const ValueOfName valueOf = [&](const std::string& name) {
+        const auto it = sign.values.find(name);
+        return it == sign.values.end() ? known(name) : std::optional(it->second);
+    };
+    for (const auto& text : shape.texts) {
+        paint.Text(WithValues(text.text, valueOf), place(text.at), text.height * sign.scale, text.align, text.angle + angle);
+    }
+    const Vec2 half = Mul(middle, sign.scale);
+    // The box around it, for the mouse
+    const Vec2 reach{std::abs(along.u) * half.u + std::abs(along.v) * half.v, std::abs(along.v) * half.u + std::abs(along.u) * half.v};
+    out.areas.push_back({symbol.id, Sub(symbol.at, reach), Add(symbol.at, reach)});
+    if (!view || !sign.hasLeader) {
+        return;
+    }
+    const Vec2 tip = ToSheet(*view, symbol.tip);
+    const Vec2 to = Sub(tip, symbol.at);
+    const Vec2 local{std::abs(Dot(to, along)), std::abs(Dot(to, Left(along)))};
+    // Where the leader leaves the box, from 0 at the middle to 1 at the tip
+    const double leave = std::min(local.u > 1.0e-9 ? half.u / local.u : 1.0e9, local.v > 1.0e-9 ? half.v / local.v : 1.0e9);
+    if (leave < 1.0) {
+        paint.Line(Pen::Thin, Add(symbol.at, Mul(to, leave)), tip);
+        paint.Arrow(tip, Unit(to));
     }
 }
 

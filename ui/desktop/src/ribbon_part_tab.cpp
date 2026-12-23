@@ -142,7 +142,9 @@ void DesktopWorkspace::BuildPartTab() {
                small({CommandItem("sculptButton", tr("Sculpt"), "model.sculpt",
                                   tr("Fills the space between surfaces, or cuts with them")),
                       CommandItem("unwrapButton", tr("Unwrap"), "model.unwrap",
-                                  tr("Flattens curved faces into a flat surface"))}),
+                                  tr("Flattens curved faces into a flat surface")),
+                      CommandItem("untrimButton", tr("Untrim"), "surface.untrim",
+                                  tr("Fills openings in a surface, or gives it back its outline"))}),
                small({CommandItem("blendSurfaceButton", tr("Blend"), "surface.blend",
                                   tr("Joins two edges with a smooth surface")),
                       CommandItem("matchSurfaceButton", tr("Match"), "surface.match",
@@ -150,7 +152,11 @@ void DesktopWorkspace::BuildPartTab() {
                       CommandItem("healButton", tr("Heal"), "surface.heal",
                                   tr("Repairs imported surfaces: closes gaps and removes tiny faces"))}),
                small({CommandItem("controlPointsButton", tr("Control Points"), "surface.points",
-                                  tr("Bends a face by moving points of a net over it"))})}}}),
+                                  tr("Bends a face by moving points of a net over it")),
+                      CommandItem("unstitchButton", tr("Unstitch"), "surface.unstitch",
+                                  tr("Takes faces off a body as surfaces of their own")),
+                      CommandItem("reverseNormalButton", tr("Reverse Normal"), "surface.reverse",
+                                  tr("Turns a surface over, so that its front points the other way"))})}}}),
         tr("3D Model"));
 }
 
@@ -207,7 +213,7 @@ void DesktopWorkspace::OnSweep() {
 }
 
 void DesktopWorkspace::OnLoft() {
-    if (HasSketch()) {
+    if (HasSketch() || session_.ListBodies().size() > 1) { // Two bodies can be bridged from face to face.
         CreateFeature(document::FeatureType::LoftSketch, "Loft");
         return;
     }

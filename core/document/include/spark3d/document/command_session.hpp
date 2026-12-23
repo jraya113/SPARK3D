@@ -25,10 +25,15 @@ public:
     virtual ~SetAsideDocument() = default;
 };
 
-/// A formula for a value of a feature.
+struct AssemblyValues;
+
+/// In front of the ID of a sketch dimension, see FormulaLink.
+inline constexpr char kDimensionPrefix[] = "dimension:";
+
+/// A formula for a value of a feature. One that is only a number leaves no formula behind.
 struct FormulaLink {
     std::string featureId;
-    std::string parameter;
+    std::string parameter; // Or "dimension:7" for the dimension with this ID in a sketch
     std::string formula;
 };
 
@@ -78,6 +83,14 @@ public:
     /// Begins to drag a component by a point of the model. Fails when it is grounded.
     [[nodiscard]] virtual kernel::Result<std::shared_ptr<ComponentDrag>> DragComponent(
         std::string_view bodyId, const kernel::Vec3& grabbed) const = 0;
+    /// Begins to move a constraint or a joint through its values. With `stopAtContact`, all parts stop
+    /// when they run into each other, and otherwise only those of a contact set.
+    [[nodiscard]] virtual kernel::Result<std::shared_ptr<ConstraintDrive>> DriveConstraint(
+        std::string_view featureId, assembly::DrivenValue what, bool stopAtContact) const = 0;
+    /// Leaves the parts where a drive has brought them, in one undo step.
+    virtual CommandResult KeepDriven(const ConstraintDrive& drive) = 0;
+    /// Changes what holds the parts, and a record with it, in one undo step. See ActivatePosition.
+    virtual CommandResult SetAssemblyValues(const AssemblyValues& values, std::string_view record, std::string text) = 0;
     [[nodiscard]] virtual AssemblyState GetAssemblyState() const = 0;
     /// Takes a feature out of the history. Unless `withDependents` is set, this fails while other
     /// features need it, and `failedFeatureIds` says which.

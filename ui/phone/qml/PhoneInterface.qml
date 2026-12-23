@@ -128,6 +128,7 @@ Rectangle {
             width: Math.min(parent.width - 16, 440)
             height: noteText.implicitHeight + 64
             Text {
+                textFormat: Text.PlainText
                 id: noteText
                 x: 14
                 y: 12
@@ -188,6 +189,7 @@ Rectangle {
                         width: parent.width
                         height: 38
                         Text {
+                            textFormat: Text.PlainText
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - partActions.width - 6
                             elide: Text.ElideMiddle
@@ -228,12 +230,14 @@ Rectangle {
                             width: factColumn.width
                             height: 20
                             Text {
+                                textFormat: Text.PlainText
                                 id: factLabel
                                 text: fact.modelData.label
                                 color: Theme.quiet
                                 font.pixelSize: 13
                             }
                             Text {
+                                textFormat: Text.PlainText
                                 anchors.right: parent.right
                                 width: Math.min(implicitWidth, parent.width - factLabel.width - 10)
                                 elide: Text.ElideMiddle
@@ -307,6 +311,7 @@ Rectangle {
                 width: parent.width
                 height: 54
                 Text {
+                    textFormat: Text.PlainText
                     id: apart
                     x: 14
                     anchors.verticalCenter: parent.verticalCenter
@@ -404,6 +409,7 @@ Rectangle {
             onClicked: phone.close()
         }
         Text {
+            textFormat: Text.PlainText
             x: closeButton.x + closeButton.width + 4
             width: openButton.x - x - 6
             anchors.verticalCenter: parent.verticalCenter
@@ -483,6 +489,7 @@ Rectangle {
         color: "#e61c2430"
         Behavior on opacity { NumberAnimation { duration: 160 } }
         Text {
+            textFormat: Text.PlainText
             id: message
             anchors.centerIn: parent
             width: Math.min(implicitWidth, root.width - 68)
@@ -523,6 +530,7 @@ Rectangle {
             height: words.implicitHeight + 90
             color: "#ffffff"
             Text {
+                textFormat: Text.PlainText
                 id: words
                 x: 20
                 y: 20

@@ -1,5 +1,6 @@
 #include "painter.hpp"
 
+#include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/feature_notes.hpp"
 
@@ -70,6 +71,7 @@ Vec2 LowCorner(const Table& table, double width, double height, BlockCorner corn
     case TableKind::HarnessPins:
     case TableKind::Bends:
     case TableKind::Custom:
+    case TableKind::Versions:
         break;
     }
     return {table.at.u, table.at.v - height};
@@ -87,6 +89,27 @@ void DrawTableOrigin(Painter& paint, const Vec2& at) {
 }
 
 } // namespace
+
+const std::vector<TableColumn>& UsualColumns() {
+    static const std::vector<TableColumn> kColumns{{"item"}, {"qty"}, {"number"}, {"name"}, {"material"}};
+    return kColumns;
+}
+
+std::string TitleOf(const TableColumn& column) {
+    if (!column.title.empty()) {
+        return column.title;
+    }
+    static const std::map<std::string, std::string> kTitles{{"number", "PART NO."}, {"configuration", "SIZE"}, {"mass", "MASS"}, {"totalMass", "TOTAL MASS"}};
+    if (const auto it = kTitles.find(column.key); it != kTitles.end()) {
+        return it->second;
+    }
+    if (column.key.starts_with(kPropertyColumn)) {
+        return column.key.substr(kPropertyColumn.size());
+    }
+    std::string title = column.key;
+    std::transform(title.begin(), title.end(), title.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
+    return title;
+}
 
 void DrawCells(Painter& paint, const Table& table, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows, SheetGraphics& out, BlockCorner corner) {
     std::vector<double> widths;
@@ -127,7 +150,7 @@ void DrawCells(Painter& paint, const Table& table, const std::vector<std::string
 
 Vec2 TablePlace(const Sheet& sheet, TableKind kind) {
     const auto [low, high] = TitleBlockArea(sheet);
-    if (kind == TableKind::Welds || kind == TableKind::Bends || kind == TableKind::Custom || IsOfHarness(kind)) {
+    if (kind == TableKind::Welds || kind == TableKind::Bends || kind == TableKind::Custom || kind == TableKind::Versions || IsOfHarness(kind)) {
         return {kFrameMargin, sheet.corner == BlockCorner::UpperLeft ? low.v : sheet.height - kFrameMargin};
     }
     if (kind == TableKind::Parts) {
@@ -168,11 +191,31 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
     Cells cells;
     switch (table.kind) {
     case TableKind::Parts:
-        cells.header = {"ITEM", "QTY", "PART NO.", "NAME", "MATERIAL"};
+        for (const auto& column : table.columns.empty() ? UsualColumns() : table.columns) {
+            cells.header.push_back(TitleOf(column));
+        }
         for (std::size_t i = 0; i < info.parts.size(); ++i) {
             const auto& part = info.parts[i];
-            cells.rows.push_back({std::to_string(i + 1), std::to_string(part.bodies.size()), part.number, part.name, part.material});
+            auto& row = cells.rows.emplace_back();
+            for (const auto& [key, title] : table.columns.empty() ? UsualColumns() : table.columns) {
+                const auto value = part.values.find(key);
+                row.push_back(key == "item"       ? ItemOf(info.parts, i)
+                              : key == "qty"      ? std::to_string(QuantityOf(part))
+                              : key == "number"   ? part.number
+                              : key == "name"     ? part.name
+                              : key == "material" ? part.material
+                              : value == part.values.end() ? std::string()
+                                                           : value->second);
+            }
         }
+        break;
+    case TableKind::Versions:
+        if (info.versions.empty()) {
+            cells.header = {"SIZE"};
+            break;
+        }
+        cells.header = info.versions.front();
+        cells.rows.assign(info.versions.begin() + 1, info.versions.end());
         break;
     case TableKind::Revisions:
         cells.header = {"REV", "DESCRIPTION", "DATE"};

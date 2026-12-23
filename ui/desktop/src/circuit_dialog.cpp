@@ -317,6 +317,7 @@ void CircuitDialog::AddSimulator(QFormLayout* form, electronics::ChipSimulator s
     auto* row = new QHBoxLayout(shown);
     row->setContentsMargins(0, 0, 0, 0);
     auto* text = new QLabel(explanation, shown);
+    text->setTextFormat(Qt::RichText); // For the links
     text->setWordWrap(true);
     text->setOpenExternalLinks(true);
     row->addWidget(text, 1);

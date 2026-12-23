@@ -2,6 +2,7 @@
 
 #include "spark3d/document/document_types.hpp"
 
+#include <array>
 #include <string_view>
 #include <vector>
 
@@ -38,6 +39,7 @@ inline constexpr char kHeadAngleDeg[] = "headAngleDeg";
 inline constexpr char kOffsetU[] = "offsetU"; // Position on a face, from its center
 inline constexpr char kOffsetV[] = "offsetV";
 inline constexpr char kCount[] = "count";
+inline constexpr char kCopyNumber[] = "copyNumber"; // Of a PatternFollow: which place the original has, from 1
 inline constexpr char kCountX[] = "countX";
 inline constexpr char kCountY[] = "countY";
 inline constexpr char kSpacingX[] = "spacingX";
@@ -57,6 +59,8 @@ inline constexpr char kPointAngleDeg[] = "pointAngleDeg"; // Drill tip. 0 is a f
 inline constexpr char kParallel[] = "parallel";   // 1 keeps the direction of a swept profile
 inline constexpr char kRuled[] = "ruled";         // 1 joins loft sections by straight pieces
 inline constexpr char kSurface[] = "surface";     // 1 makes a surface from the lines of a sketch
+inline constexpr char kOutline[] = "outline";     // 1 also undoes cuts at the outline of a surface
+inline constexpr char kEach[] = "each";           // 1 puts every face on its own
 inline constexpr char kTangent[] = "tangent";     // 1 lets a patch go on smoothly from its neighbors
 /// Of a blend or a match: a kernel::Smoothness. The ones with a 2 are for the second side of a blend.
 inline constexpr char kSmoothness[] = "smoothness";
@@ -92,6 +96,17 @@ inline constexpr char kEndWeight[] = "endWeight";
 inline constexpr char kChord[] = "chord";               // 1 makes `kRadius` the width of the rounded face
 inline constexpr char kMiddleRadius[] = "middleRadius"; // 0 is none
 inline constexpr char kMiddleAt[] = "middleAt";         // In percent of the edge
+inline constexpr char kSmooth[] = "smooth";             // 1 gives a rounding without a step in its curvature
+inline constexpr char kAllRounds[] = "allRounds";       // 1 adds every edge of the body that points outwards
+inline constexpr char kAllFillets[] = "allFillets";     // 1 adds every edge in a corner that goes inwards
+/// Further edge sets of a Fillet with a radius of their own. Their edges are at the end of targetEdgeIds, in
+/// this order, and the count says how many.
+inline constexpr std::array<const char*, 3> kSetEdges{"set2Edges", "set3Edges", "set4Edges"};
+inline constexpr std::array<const char*, 3> kSetRadius{"set2Radius", "set3Radius", "set4Radius"};
+/// A full round in place of rounded edges. Its targetFaceIds are the faces of the first side, then this many
+/// that go away, then `kSideFaces` on the other side.
+inline constexpr char kMiddleFaces[] = "middleFaces";
+inline constexpr char kSideFaces[] = "sideFaces";
 inline constexpr char kAngle2Deg[] = "angle2Deg";       // Behind the parting plane of a Draft
 inline constexpr char kFlipped[] = "flipped";     // 1 turns to the other side
 inline constexpr char kRadius2[] = "radius2";     // At the end of an edge. 0 is the same radius

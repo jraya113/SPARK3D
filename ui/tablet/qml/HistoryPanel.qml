@@ -8,6 +8,7 @@ Panel {
     width: 260
 
     Text {
+        textFormat: Text.PlainText
         x: 14
         y: 12
         text: qsTr("History")
@@ -58,6 +59,7 @@ Panel {
                         }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         visible: step.modelData.error.length > 0
                         width: parent.width
                         leftPadding: 46
@@ -81,6 +83,7 @@ Panel {
                             width: step.width
                             height: Theme.touch
                             Text {
+                                textFormat: Text.PlainText
                                 x: 46
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: line.modelData.label
@@ -96,6 +99,7 @@ Panel {
                                 radius: 8
                                 color: Theme.pressed
                                 Text {
+                                    textFormat: Text.PlainText
                                     id: number
                                     anchors.centerIn: parent
                                     text: Number(line.modelData.value.toFixed(line.modelData.unit === "in" ? 4 : 3)) + " " + line.modelData.unit

@@ -53,6 +53,7 @@ Item {
             Text {
                 width: parent.width
                 text: layer.open ? layer.help.title : ""
+                textFormat: Text.PlainText
                 color: Theme.ink
                 font.pixelSize: 15
                 font.weight: Font.DemiBold

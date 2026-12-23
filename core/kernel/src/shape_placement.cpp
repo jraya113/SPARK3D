@@ -224,6 +224,12 @@ std::vector<int> EdgesOfFace(const Shape& shape, int faceIndex) {
     return out;
 }
 
+bool IsSeam(const Shape& shape, int faceIndex, int edgeIndex) {
+    const auto face = KernelAdapter::GetFaceSubShape(shape, faceIndex);
+    const auto edge = KernelAdapter::GetEdgeSubShape(shape, edgeIndex);
+    return face && edge && BRep_Tool::IsClosed(TopoDS::Edge(UnwrapShape(edge.value)), TopoDS::Face(UnwrapShape(face.value)));
+}
+
 TopologyHistory JoinHistories(const TopologyHistory& first, const TopologyHistory& second) {
     const auto join = [](const auto& a, const auto& b) {
         std::vector<std::vector<int>> out;

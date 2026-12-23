@@ -10,6 +10,7 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
 
     component Caption: Text {
+        textFormat: Text.PlainText
         color: Theme.quiet
         font.pixelSize: 12
         topPadding: 4
@@ -80,6 +81,7 @@ Flickable {
                         border.width: area.pressed ? 3 : 1
                     }
                     Text {
+                        textFormat: Text.PlainText
                         y: 42
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter

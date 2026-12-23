@@ -16,6 +16,7 @@ add_library(spark3d_ui_desktop STATIC
     src/circuit_screen.cpp
     src/circuit_screen.hpp
     src/component_commands.cpp
+    src/server_question.cpp
     src/derive_commands.cpp
     src/edit_in_place.cpp
     src/joint_forms.cpp
@@ -30,6 +31,10 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_file_models.hpp
     src/drawing_files.cpp
     src/drawing_cut_tools.cpp
+    src/drawing_view_commands.cpp
+    src/drawing_model_sizes.cpp
+    src/drawing_style_commands.cpp
+    src/drawing_symbol_commands.cpp
     src/drawing_placing.cpp
     src/new_drawing_dialog.cpp
     src/new_drawing_dialog.hpp
@@ -64,6 +69,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_types.cpp
     src/feature_form_holes.cpp
     src/feature_form_parts.cpp
+    src/feature_form_rounds.cpp
     src/feature_form_view.cpp
     src/panel_presets.cpp
     src/panel_presets.hpp
@@ -113,6 +119,8 @@ add_library(spark3d_ui_desktop STATIC
     src/picked_file.hpp
     src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
+    src/input_form_window.cpp
+    src/make_components.cpp
     src/rules_window.cpp
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp
@@ -160,8 +168,14 @@ add_library(spark3d_ui_desktop STATIC
     src/move_tool.cpp
     src/assemble_tool.cpp
     src/joint_points.cpp
+    src/relation_marks.cpp
+    src/relation_commands.cpp
+    src/representation_commands.cpp
+    src/simplify_command.cpp
+    src/drive_command.cpp
     src/move_tool.hpp
     src/numbered_name.hpp
+    src/relation_marks.hpp
     src/assemble_tool.hpp
     src/constraint_names.hpp
     src/part_tools.cpp

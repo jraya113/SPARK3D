@@ -12,6 +12,7 @@ Item {
     signal chosen()
 
     Text {
+        textFormat: Text.PlainText
         x: 14
         y: 12
         text: panel.parts.length === 1 ? qsTr("1 part") : qsTr("%1 parts").arg(panel.parts.length)
@@ -56,6 +57,7 @@ Item {
             onAccepted: focus = false
         }
         Text {
+            textFormat: Text.PlainText
             x: 42
             anchors.verticalCenter: parent.verticalCenter
             visible: search.text.length === 0

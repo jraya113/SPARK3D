@@ -3,7 +3,6 @@
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
-#include "spark3d/document/project_properties.hpp"
 #include "spark3d/generators/library.hpp"
 
 #include <algorithm>
@@ -16,17 +15,9 @@ namespace {
 
 constexpr double kCubicMetersPerCubicMillimeter = 1.0e-9;
 
-bool SamePart(const BomLine& a, const BomLine& b) {
-    if (a.file != b.file || a.configuration != b.configuration || a.mirrored != b.mirrored) {
-        return false;
-    }
-    // Modeled bodies are the same part when neither their name nor their size tells them apart.
-    return !a.file.empty() || (a.name == b.name && a.material == b.material && std::abs(a.volume - b.volume) <= 1.0e-6 * a.volume);
-}
-
 /// Adds to the line of the same part, or makes a new line.
 void Add(std::vector<BomLine>& lines, BomLine line) {
-    const auto same = std::find_if(lines.begin(), lines.end(), [&](const auto& other) { return SamePart(other, line); });
+    const auto same = std::find_if(lines.begin(), lines.end(), [&](const auto& other) { return IsSamePart(other, line); });
     if (same == lines.end()) {
         lines.push_back(std::move(line));
         return;
@@ -39,9 +30,10 @@ BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fall
     BomLine line;
     line.name = part.shownConfiguration.empty() ? part.name : part.name + " (" + part.shownConfiguration + ")";
     line.file = part.file;
-    if (const auto project = part.records.find(std::string(kProjectRecord)); project != part.records.end()) {
-        line.partNumber = ParseProjectProperties(project->second).partNumber;
-    }
+    line.properties = PropertiesOf(part);
+    line.partNumber = TextOf(line.properties, "Part Number");
+    line.description = TextOf(line.properties, "Description");
+    line.revision = TextOf(line.properties, "Revision");
     line.configuration = part.shownConfiguration;
     line.mirrored = mirrored && !generators::IsLibraryKey(part.file); // A mirrored bolt is the same bolt
     line.count = 1;
@@ -92,6 +84,14 @@ void AddParts(std::vector<BomLine>& out, const std::vector<BomLine>& lines, int 
 }
 
 } // namespace
+
+bool IsSamePart(const BomLine& a, const BomLine& b) {
+    if (a.file != b.file || a.configuration != b.configuration || a.mirrored != b.mirrored) {
+        return false;
+    }
+    // Modeled bodies are the same part when neither their name nor their size tells them apart.
+    return !a.file.empty() || (a.name == b.name && a.material == b.material && std::abs(a.volume - b.volume) <= 1.0e-6 * a.volume);
+}
 
 std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::string& material,
                                      const std::string& fallback, const DensityOf& density) {

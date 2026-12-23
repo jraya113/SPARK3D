@@ -2,6 +2,7 @@
 #include "desktop_drawing_fixture.hpp"
 
 #include "drawing_canvas.hpp"
+#include "sketch_model_fixture.hpp"
 #include "sheet_painter.hpp"
 
 #include <QImage>
@@ -264,6 +265,50 @@ TEST_F(DrawingToolsTest, FlatPatternHasItsBends) {
     const auto geometry = Canvas().CurrentModel().Geometry(TheSheet(), TheSheet().views[0]);
     ClickAt(ToSheet(TheSheet().views[0], geometry->Center()));
     EXPECT_NE(status.find("flat pattern"), std::string::npos) << status;
+}
+
+TEST_F(DrawingToolsTest, NotesNameBendsAndPunches) {
+    AddSheet(50, 100);
+    const auto sheet = LastBody();
+    const auto [x, y, z] = session.ListFeatures().back().origin;
+    FeatureNode places;
+    places.type = FeatureType::Sketch;
+    places.sketch = std::make_shared<const spark3d::document::SketchData>(spark3d::tests::Drawing().Mark({x + 20, y + 15}).Mark({x + 20, y + 35}).Data());
+    places.parameters = {{"plane", static_cast<double>(spark3d::document::StandardPlane::XY)}, {"offset", z + 2.0}};
+    const auto added = session.AddFeature(places);
+    ASSERT_TRUE(added.ok) << added.error;
+    workspace.RefreshFromDocument();
+    Select(Face(sheet, {0, 0, 1}));
+    ClickAndAccept(QStringLiteral("sheetPunchButton"), {{"kind", 0}, {"length", 9}});
+    ASSERT_TRUE(Error().empty()) << Error();
+    std::string edge;
+    for (const auto& each : session.ListEdges(sheet)) {
+        if (each.info.midpoint.z > 1.5 && std::abs(each.info.length - 50.0) < 1.0e-6) {
+            edge = each.id;
+        }
+    }
+    ASSERT_FALSE(edge.empty());
+    Select(edge);
+    ClickAndAccept(QStringLiteral("sheetFlangeButton"));
+    ClickAndAccept(QStringLiteral("flatViewButton"));
+    const int view = TheSheet().views.back().id;
+    const auto flat = Canvas().CurrentModel().Geometry(TheSheet(), TheSheet().views.back());
+    ASSERT_EQ(flat->punches.size(), 1U);
+    ASSERT_EQ(flat->punches[0].places.size(), 2U);
+    const Vec2 place = flat->punches[0].places[0];
+    const auto line = flat->bends.at(0).lines.at(0);
+
+    Click(QStringLiteral("punchNoteButton"));
+    ClickAt(At(view, 0.5 * (line.first.u + line.second.u), 0.5 * (line.first.v + line.second.v)));
+    EXPECT_NE(status.find("No punch"), std::string::npos) << status;
+    ClickAt(At(view, place.u + 4.5, place.v));
+    ClickAt({30, 180});
+    Click(QStringLiteral("bendNoteButton"));
+    ClickAt(At(view, line.first.u + 0.3 * (line.second.u - line.first.u), line.first.v + 0.3 * (line.second.v - line.first.v)));
+    ClickAt({30, 200});
+    ASSERT_EQ(TheSheet().notes.size(), 2U) << status;
+    EXPECT_TRUE(Shows("2X \u00d89"));
+    EXPECT_EQ(TheSheet().notes[1].kind, spark3d::drawing::NoteKind::Bend);
 }
 
 TEST_F(DrawingToolsTest, BalloonsAreAddedAlignedAndNumbered) {

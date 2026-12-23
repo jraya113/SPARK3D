@@ -105,6 +105,9 @@ struct PartConstraint {
     bool flipped = false;  // The other way round, or the inside of a tangent face
     /// Holds a joint at `offset` and `angleDeg`, also where it could move.
     bool driven = false;
+    /// What a driven joint leaves free all the same.
+    bool freeSlide = false;
+    bool freeTurn = false;
     std::optional<Range> slideLimits; // In mm, for joints that slide
     std::optional<Range> turnLimits;  // In degrees, for joints that turn
 
@@ -125,9 +128,24 @@ struct RigidPart {
     kernel::BoundingBox bounds{}; // In its own coordinates
 };
 
+/// The value of a constraint or a joint that is moved from one end to the other.
+enum class DrivenValue { Offset, Angle };
+
 struct JointPosition {
     double slide = 0.0;   // In mm
     double turnDeg = 0.0; // From -180 to 180, or within the limits of the joint
+};
+
+/// The single motions that together make up everything a part can still do. As many as its degrees of freedom.
+struct FreeMotions {
+    std::vector<kernel::Vec3> slides; // Directions in the model, square to each other
+    struct Turn {
+        kernel::Vec3 axis;
+        kernel::Vec3 point; // On the axis, as near to the middle of the part as it goes
+    };
+    std::vector<Turn> turns;
+
+    [[nodiscard]] int Count() const { return static_cast<int>(slides.size() + turns.size()); }
 };
 
 } // namespace spark3d::assembly

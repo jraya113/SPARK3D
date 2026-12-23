@@ -143,12 +143,27 @@ private:
     void Coil();
     void Emboss();
     void Hole();
-    struct HolePlaceInputs;
+    struct HolePlaceInputs {
+        PickField* face = nullptr;
+        PickField* edges = nullptr;
+        ValueBox* u = nullptr;
+        ValueBox* v = nullptr;
+        std::array<ValueBox*, 2> distances{};
+        std::function<bool()> onFace; // False while something else says where the holes go
+    };
+    /// The fields for a place on a flat face. Set `onFace` before anything else is done with them.
+    [[nodiscard]] HolePlaceInputs AddHolePlace(const QString& request);
+    void ShowHolePlace(const HolePlaceInputs& in);
+    static void ReadHolePlace(const HolePlaceInputs& in, document::FeatureNode& f);
+    /// Where the hole starts, and which way it goes.
+    [[nodiscard]] std::optional<kernel::Axis3> HoleAt(const HolePlaceInputs& in) const;
     /// Lets clicks on the face and on edges place the hole, with arrows for its distances.
     void PlaceByClicks(const HolePlaceInputs& in);
     /// The edges of the model that a field holds.
     [[nodiscard]] std::vector<kernel::EdgeInfo> EdgesIn(const PickField* field) const;
-    void EdgeRound(bool chamfer);
+    PickField* RoundedEdges();
+    void Fillet();
+    void Chamfer();
     void Draft();
     void Align();
     void Boss();
@@ -215,6 +230,9 @@ private:
     void Thicken();
     void OffsetSurfaces();
     void ExtendSurfaceEdges();
+    void UndoTrim();
+    void TakeApart();
+    void TurnOver();
     void Ruled();
     void Trim();
     void ReplaceFaces();

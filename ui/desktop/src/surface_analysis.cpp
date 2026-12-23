@@ -1,5 +1,8 @@
-// Check Model, Zebra Stripes, Curvature and Edge Smoothness. They paint the body while their panel is open.
+// The checks for smooth shapes. They draw on the model while their panel is open.
 #include "parameter_dialog.hpp"
+#include "spark3d/document/sketch_data.hpp"
+#include "spark3d/kernel/curve_bends.hpp"
+#include "spark3d/kernel/surface_features.hpp"
 #include "spark3d/kernel/surface_heal.hpp"
 #include "spark3d/kernel/surface_samples.hpp"
 #include "spark3d/kernel/surface_smoothness.hpp"
@@ -17,6 +20,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -387,6 +391,137 @@ void DesktopWorkspace::OnCheckSmoothness() {
             lines << tr("Sharp edges left out: %1").arg(leftOut);
         }
         note->setText(lines.join(QStringLiteral("<br>")));
+    });
+}
+
+void DesktopWorkspace::OnShowCombs() {
+    using viewport::SelectionKind;
+    ParameterDialog panel(tr("Curvature Comb"), this);
+    PickField wanted;
+    wanted.request = tr("Select one or more edges");
+    wanted.kinds = {SelectionKind::Edge};
+    wanted.many = wanted.manyBodies = wanted.optional = true;
+    for (const auto& item : selectedItems_) {
+        if (item.kind == SelectionKind::Edge) {
+            wanted.items.push_back(item);
+        }
+    }
+    const std::string chosen = selection_.kind == SelectionKind::Sketch ? selection_.bodyId : std::string();
+    auto* edges = panel.AddPickField(QStringLiteral("edges"), tr("Edges:"), wanted);
+    auto* sketch = panel.AddChoice(QStringLiteral("sketch"), tr("Sketch:"), {tr("None")});
+    AddReferences(sketch, document::FeatureType::Sketch);
+    AddReferences(sketch, document::FeatureType::Sketch3D);
+    if (sketch->count() == 1 && session_.ListBodies().empty()) {
+        Refuse(tr("Add a body or draw a sketch first."));
+        return;
+    }
+    if (!chosen.empty()) {
+        sketch->setCurrentIndex(std::max(0, sketch->findData(QString::fromStdString(chosen))));
+    } else if (session_.ListBodies().empty()) {
+        sketch->setCurrentIndex(sketch->count() - 1);
+    }
+    auto* longest = panel.AddLength(QStringLiteral("longest"), tr("Longest line:"), 10.0, 0.001, 1.0e6);
+    auto* count = panel.AddCount(QStringLiteral("count"), tr("Lines on each curve:"), 60, 5, 500);
+    auto* note = panel.AddNote(QStringLiteral("facts"));
+    std::string measured;
+    RunCheck(panel, [&]() {
+        std::vector<kernel::BendRun> runs;
+        QString problem;
+        const auto follow = [&](const kernel::Result<kernel::Shape>& shape, const std::vector<int>& indices) {
+            const auto found = shape ? kernel::FollowBends(shape.value, indices, count->value())
+                                     : kernel::Result<std::vector<kernel::BendRun>>::Failure(shape.error);
+            if (found) {
+                runs.insert(runs.end(), found.value.begin(), found.value.end());
+            } else {
+                problem = QString::fromStdString(found.error);
+            }
+        };
+        std::map<std::string, std::vector<int>> byBody;
+        for (const auto& item : edges->items) {
+            byBody[item.bodyId].push_back(item.occtIndex);
+        }
+        std::string all;
+        for (const auto& [body, indices] : byBody) {
+            follow(session_.GetBodyShape(body), indices);
+            all += body + ' ';
+        }
+        if (const auto id = sketch->currentData().toString().toStdString(); !id.empty()) {
+            const auto f = session_.GetFeature(id);
+            all += id;
+            if (f && !f->curves.IsNull()) {
+                follow(kernel::Result<kernel::Shape>::Success(f->curves), {});
+            } else if (f && f->sketch) {
+                follow(kernel::MakeLines(document::ProfileOf(*f->sketch), f->plane), {});
+            }
+        }
+        panel.SetMessage(problem);
+        double most = 0.0;
+        kernel::Vec3 low{1.0e30, 1.0e30, 1.0e30};
+        kernel::Vec3 high{-1.0e30, -1.0e30, -1.0e30};
+        for (const auto& run : runs) {
+            for (std::size_t i = 0; i < run.points.size(); ++i) {
+                const auto& at = run.points[i];
+                most = std::max(most, run.bends[i]);
+                low = {std::min(low.x, at.x), std::min(low.y, at.y), std::min(low.z, at.z)};
+                high = {std::max(high.x, at.x), std::max(high.y, at.y), std::max(high.z, at.z)};
+            }
+        }
+        if (!runs.empty() && all != measured) { // A length that suits the new curves
+            measured = all;
+            const QSignalBlocker quiet(longest);
+            longest->setValue(0.25 * std::hypot(high.x - low.x, high.y - low.y, high.z - low.z));
+        }
+        note->setText(runs.empty()    ? tr("Select edges, or a sketch.")
+                      : most <= kFlat ? tr("Straight everywhere")
+                                      : tr("Smallest radius: %1").arg(viewport::LengthText(1.0 / most, Unit(), 2)));
+        if (!viewport_) {
+            return;
+        }
+        viewport::Guides guides;
+        for (const auto& run : runs) {
+            std::vector<kernel::Vec3> ends;
+            for (std::size_t i = 0; i < run.points.size() && most > kFlat; ++i) {
+                // Away from the center, so that the lines do not cross each other
+                const auto& at = run.points[i];
+                const auto& toward = run.toward[i];
+                const double length = longest->value() * run.bends[i] / most;
+                const kernel::Vec3 end{at.x - length * toward.x, at.y - length * toward.y, at.z - length * toward.z};
+                guides.helperLines.push_back({at, end});
+                ends.push_back(end);
+            }
+            if (ends.size() > 1) {
+                guides.chosenLines.push_back(std::move(ends));
+            }
+        }
+        viewport_->SetGuides(guides);
+    });
+}
+
+void DesktopWorkspace::OnShowReflection() {
+    if (!RequireBodies()) {
+        return;
+    }
+    ParameterDialog panel(tr("Reflection"), this);
+    auto* body = AddCheckedBody(panel);
+    auto* around = panel.AddChoice(QStringLiteral("around"), tr("Mirror:"), {tr("Studio lamps"), tr("Sky and land")});
+    auto* turn = panel.AddAngle(QStringLiteral("turn"), tr("Turn:"), 0.0, -180.0, 180.0);
+    SampledBody sampled;
+    RunCheck(panel, [&]() {
+        sampled.Follow(session_, *body);
+        panel.SetMessage(sampled.Problem());
+        if (!viewport_) {
+            return;
+        }
+        viewport_->SetPainting(std::nullopt);
+        if (sampled.samples) {
+            viewport::Painting painting;
+            painting.points = sampled.samples.value.points;
+            painting.normals = sampled.samples.value.normals;
+            painting.triangles = sampled.samples.value.triangles;
+            painting.mirrors = around->currentIndex() == 0 ? viewport::Surroundings::Studio : viewport::Surroundings::Landscape;
+            painting.turnDegrees = turn->value();
+            viewport_->SetPainting(painting);
+        }
     });
 }
 

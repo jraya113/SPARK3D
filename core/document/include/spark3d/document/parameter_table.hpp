@@ -22,6 +22,8 @@ struct GlobalParameter {
 struct ParameterInput {
     std::string name;
     std::string expression;
+
+    bool operator==(const ParameterInput&) const = default;
 };
 
 /// The formula with every use of parameter `from` replaced by `to`. Ignores upper and lower case.

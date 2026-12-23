@@ -163,7 +163,13 @@ enum class FeatureType {
     BlendSurface,   // From targetEdgeIds to toolEdgeIds on toolBodyId, which can be the same body
     MatchSurface,   // Bends the face at the first of targetEdgeIds to the first of toolEdgeIds on toolBodyId
     HealSurfaces, // Repairs toolBodyIds, usually imported ones, and joins them to one body
+    /// Copies of a placed part, targetBodyId, at the places of a pattern inside of another one. sourceId
+    /// is the ID that the pattern has in the file of toolBodyId.
+    PatternFollow,
     ControlPoints, // Bends targetFaceId with the points of a net over it. See kernel/surface_points.hpp
+    Untrim,   // Fills openings in a surface, or gives it back its outline
+    Unstitch, // Takes faces off a body as surfaces
+    ReverseNormal,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -292,7 +298,8 @@ struct FeatureNode {
     std::map<std::string, std::string> derivedParameters{};
     /// How the parts of a rigid group or an as-built joint were placed when it was made. For a group,
     /// where the others are, seen from the first one. For a joint, where it is on the target body.
-    /// The document fills this in when it is empty.
+    /// The document fills this in when it is empty. For a pattern, where it brings the origin and the
+    /// axes of the model, copy by copy.
     std::vector<kernel::Plane3> frames{};
     /// What the user wrote about a Finish, such as "RAL 9005, matte".
     std::string text{};

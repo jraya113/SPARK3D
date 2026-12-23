@@ -60,6 +60,12 @@ struct PlacedMark {
     gp_Pnt to;
 };
 
+struct PlacedPunch {
+    int punch = 0; // In SheetDevelopment::punches
+    int region = 0;
+    gp_Pnt at;
+};
+
 struct SheetDevelopment {
     TopoDS_Solid solid;
     double thickness = 0.0;
@@ -70,6 +76,8 @@ struct SheetDevelopment {
     std::vector<FormingMark> marks; // With `up` as the viewer of the flat sheet sees it
     std::vector<PlacedMark> placedMarks;
     int lostMarks = 0;
+    std::vector<PunchMark> punches;   // With `up` as the viewer of the flat sheet sees it
+    std::vector<PlacedPunch> placedPunches;
     std::map<int, int> walls; // Of openings and raised shapes: the index of the face and of its region
 };
 

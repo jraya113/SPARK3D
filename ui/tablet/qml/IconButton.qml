@@ -36,6 +36,7 @@ Rectangle {
         y: button.wide || button.text.length === 0 ? (button.height - height) / 2 : 6
     }
     Text {
+        textFormat: Text.PlainText
         id: label
         text: button.text
         color: button.strong ? "#ffffff" : button.active ? Theme.accent : Theme.ink

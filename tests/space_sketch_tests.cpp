@@ -302,12 +302,21 @@ TEST_F(SpaceSketchTest, CopiesTurnAlongALineInSpace) {
     const auto box = Box(4, 4, 4);
     FeatureNode f = From(FeatureType::PatternPath, path, box);
     f.parameters = {{param::kCount, 5}};
-    ASSERT_TRUE(session.AddFeature(f).ok);
+    const auto added = session.AddFeature(f);
+    ASSERT_TRUE(added.ok);
     const auto bodies = session.ListBodies();
     ASSERT_EQ(bodies.size(), 1U);
     EXPECT_NEAR(Volume(box), 5 * 64, 1e-3);
     // The last copy stands at the end, turned so that its X runs up.
     EXPECT_NEAR(kernel::KernelAdapter::ComputeBoundingBox(session.GetBodyShape(box).value).value.max.z, 64, 1e-3);
+    // Parts of an assembly that follow the pattern stand the same way.
+    const auto frames = session.ListFeatures().back().frames;
+    ASSERT_EQ(frames.size(), 4U);
+    const auto& last = frames.back();
+    EXPECT_NEAR(last.origin.x, 60, 1e-6);
+    EXPECT_NEAR(last.origin.z, 60, 1e-6);
+    EXPECT_NEAR(last.xDir.z, 1, 1e-9);
+    EXPECT_NEAR(last.normal.x, -1, 1e-9);
 }
 
 TEST_F(SpaceSketchTest, TheEditorDrawsPointByPoint) {

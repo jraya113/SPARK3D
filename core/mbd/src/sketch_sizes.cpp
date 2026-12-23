@@ -3,11 +3,15 @@
 #include "math.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/length_unit.hpp"
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/mbd/part_features.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <set>
+#include <string>
 #include <utility>
 
 namespace spark3d::mbd {
@@ -41,6 +45,14 @@ public:
             low = {std::min(low.u, point.at.u), std::min(low.v, point.at.v)};
             high = {std::max(high.u, point.at.u), std::max(high.v, point.at.v)};
         }
+        for (const auto& curve : sketch_.curves) {
+            const auto shape = document::GeometryOf(sketch_, curve);
+            if (shape.kind == kernel::SketchCurveKind::Circle && !shape.points.empty()) {
+                low = {std::min(low.u, shape.points[0].u - shape.radius), std::min(low.v, shape.points[0].v - shape.radius)};
+                high = {std::max(high.u, shape.points[0].u + shape.radius), std::max(high.v, shape.points[0].v + shape.radius)};
+            }
+        }
+        low_ = low;
         height_ = sketch_.points.size() > 1 ? std::max(DistanceOf(low, high) / 30.0, 1.0e-3) : 3.5;
     }
 
@@ -136,6 +148,11 @@ public:
         return out;
     }
 
+    /// The lower left corner around the sketch, on the model.
+    [[nodiscard]] kernel::Vec3 Corner() const { return OnModel(low_); }
+    [[nodiscard]] drawing::Frame FrameOnModel() const { return {plane_.xDir, up_}; }
+    [[nodiscard]] const kernel::Vec3& Normal() const { return plane_.normal; }
+
 private:
     [[nodiscard]] std::vector<Vec2> PointsOf(const SketchConstraint& c) const {
         std::vector<Vec2> out;
@@ -189,6 +206,131 @@ private:
     double unit_;
     bool isInch_;
     double height_ = 3.5;
+    Vec2 low_{};
+};
+
+/// Collects the sizes of features.
+class FeatureSizes {
+public:
+    explicit FeatureSizes(const document::ICommandSession& session)
+        : session_(session), unit_(document::MillimetersIn(document::UnitOf(session))), decimals_(document::UnitOf(session) == document::LengthUnit::Inch ? 3 : 2) {}
+
+    void Add(const document::FeatureNode& f) {
+        namespace param = document::param;
+        using document::FeatureType;
+        const auto value = [&f](const char* name, double usual) {
+            const auto it = f.parameters.find(name);
+            return it == f.parameters.end() ? usual : it->second;
+        };
+        switch (f.type) {
+        case FeatureType::Box: {
+            const double dx = value(param::kDx, 10.0);
+            const double dy = value(param::kDy, 10.0);
+            const double dz = value(param::kDz, 10.0);
+            Length(f, param::kDx, f.origin, math::Add(f.origin, {dx, 0.0, 0.0}));
+            Length(f, param::kDy, f.origin, math::Add(f.origin, {0.0, dy, 0.0}));
+            Length(f, param::kDz, f.origin, math::Add(f.origin, {0.0, 0.0, dz}));
+            break;
+        }
+        case FeatureType::Cylinder: {
+            const auto axis = math::Unit(f.direction);
+            Round(f, param::kRadius, drawing::DimensionKind::Radius, {ModelPlace::Kind::Line, f.origin, axis, value(param::kRadius, 5.0), {}});
+            Length(f, param::kHeight, f.origin, math::Add(f.origin, Mul(axis, value(param::kHeight, 10.0))));
+            break;
+        }
+        case FeatureType::ExtrudeSketch: Extrusion(f, value); break;
+        case FeatureType::Fillet: RoundFace(f, param::kRadius, drawing::DimensionKind::Radius, value(param::kRadius, 0.0)); break;
+        case FeatureType::Hole: RoundFace(f, param::kDiameter, drawing::DimensionKind::Diameter, 0.5 * value(param::kDiameter, 0.0)); break;
+        default: break;
+        }
+    }
+
+    std::vector<drawing::ModelDimension> sizes;
+
+private:
+    template <class Value>
+    void Extrusion(const document::FeatureNode& f, const Value& value) {
+        namespace param = document::param;
+        using document::ExtrudeSide;
+        const auto start = static_cast<document::ExtrudeStart>(static_cast<int>(value(param::kStart, 0.0)));
+        const auto sketch = session_.GetFeature(f.referenceFeatureId);
+        if (static_cast<int>(value(param::kExtent, 0.0)) != static_cast<int>(document::ExtrudeExtent::Distance) || start == document::ExtrudeStart::Face || !sketch || !sketch->sketch) {
+            return;
+        }
+        const SizesOf drawn(*sketch, session_);
+        const auto along = [&](const kernel::Vec3& from, double distance) { return math::Add(from, Mul(drawn.Normal(), distance)); };
+        const auto from = along(drawn.Corner(), start == document::ExtrudeStart::Offset ? value(param::kOffset, 0.0) : 0.0);
+        const double distance = value(param::kDistance, 10.0);
+        switch (static_cast<ExtrudeSide>(static_cast<int>(value(param::kSide, 0.0)))) {
+        case ExtrudeSide::AlongNormal: Length(f, param::kDistance, from, along(from, distance)); break;
+        case ExtrudeSide::AgainstNormal: Length(f, param::kDistance, from, along(from, -distance)); break;
+        case ExtrudeSide::BothSides: Length(f, param::kDistance, along(from, -0.5 * distance), along(from, 0.5 * distance)); break;
+        case ExtrudeSide::TwoDistances:
+            Length(f, param::kDistance, from, along(from, distance));
+            Length(f, param::kDistance2, from, along(from, -value(param::kDistance2, 10.0)));
+            break;
+        }
+    }
+
+    /// A round face that the feature made, when it still has this radius.
+    void RoundFace(const document::FeatureNode& f, const char* parameter, drawing::DimensionKind kind, double radius) {
+        if (radius <= 0.0 || f.targetBodyId.empty()) {
+            return;
+        }
+        if (!part_) {
+            part_.emplace(session_);
+        }
+        const std::string mark = "/face/" + f.id + "/";
+        for (const auto& face : session_.ListFaces(f.targetBodyId)) {
+            if (face.id.find(mark) == std::string::npos) {
+                continue;
+            }
+            const auto* found = part_->Find({f.targetBodyId, face.id, false});
+            if (!found || found->shape != Feature::Shape::Cylinder || std::abs(found->radius - radius) > 1.0e-6) {
+                continue;
+            }
+            ModelPlace place{ModelPlace::Kind::Line, found->point, found->direction, radius, {}};
+            if (found->sweep < 2.0 * math::kPi - 1.0e-3) {
+                place.outline = {found->middle};
+                place.sweep = found->sweep;
+            }
+            Round(f, parameter, kind, std::move(place));
+            return;
+        }
+    }
+
+    drawing::ModelDimension Start(const document::FeatureNode& f, const char* parameter) const {
+        drawing::ModelDimension out;
+        out.id = f.id + "/" + parameter;
+        out.feature = f.name;
+        out.size.text.unit = unit_;
+        out.size.text.decimals = decimals_;
+        out.flat = false;
+        return out;
+    }
+    void Length(const document::FeatureNode& f, const char* parameter, const kernel::Vec3& from, const kernel::Vec3& to) {
+        auto out = Start(f, parameter);
+        out.size.text.kind = drawing::DimensionKind::Aligned;
+        out.size.value = math::Length(math::Sub(to, from));
+        out.size.places = {{ModelPlace::Kind::Point, from, {}, 0.0, {}}, {ModelPlace::Kind::Point, to, {}, 0.0, {}}};
+        out.middle = out.at = Mul(math::Add(from, to), 0.5);
+        sizes.push_back(std::move(out));
+    }
+    void Round(const document::FeatureNode& f, const char* parameter, drawing::DimensionKind kind, ModelPlace place) {
+        auto out = Start(f, parameter);
+        const bool isRadius = kind == drawing::DimensionKind::Radius;
+        out.size.text.kind = kind;
+        out.size.text.prefix = isRadius ? "R" : "\u00d8";
+        out.size.value = place.radius * (isRadius ? 1.0 : 2.0);
+        out.middle = out.at = place.point;
+        out.size.places = {std::move(place)};
+        sizes.push_back(std::move(out));
+    }
+
+    const document::ICommandSession& session_;
+    double unit_;
+    int decimals_;
+    std::optional<PartFeatures> part_;
 };
 
 } // namespace
@@ -214,6 +356,61 @@ std::vector<drawing::ModelAnnotation> SketchSizes(const document::ICommandSessio
                 out.push_back(std::move(*drawn));
             }
         }
+    }
+    return out;
+}
+
+std::vector<drawing::ModelDimension> ModelDimensions(const document::ICommandSession& session) {
+    const auto features = session.ListFeatures();
+    std::set<std::string> used; // Sketches that shape something
+    for (const auto& feature : features) {
+        if (document::IsActive(feature)) {
+            used.insert(feature.referenceFeatureId);
+            used.insert(feature.referenceFeatureIds.begin(), feature.referenceFeatureIds.end());
+        }
+    }
+    FeatureSizes out(session);
+    for (const auto& feature : features) {
+        if (!document::IsActive(feature)) {
+            continue;
+        }
+        if (!feature.sketch || feature.type != document::FeatureType::Sketch) {
+            out.Add(feature);
+            continue;
+        }
+        if (!used.contains(feature.id)) {
+            continue;
+        }
+        const SizesOf sizes(feature, session);
+        for (const auto& constraint : feature.sketch->constraints) {
+            auto drawn = document::IsDimension(constraint.kind) ? sizes.Draw(constraint, 0) : std::nullopt;
+            if (!drawn) {
+                continue;
+            }
+            drawing::ModelDimension size;
+            size.id = feature.id + "/" + std::to_string(constraint.id);
+            size.feature = feature.name;
+            size.size = std::get<drawing::ModelSize>(std::move(drawn->content));
+            size.middle = drawn->tip;
+            size.at = drawn->at;
+            size.frame = sizes.FrameOnModel();
+            out.sizes.push_back(std::move(size));
+        }
+    }
+    return std::move(out.sizes);
+}
+
+SizeOrigin OriginOfSize(const std::string& id) {
+    const auto slash = id.rfind('/');
+    if (slash == std::string::npos) {
+        return {};
+    }
+    SizeOrigin out{id.substr(0, slash)};
+    const std::string rest = id.substr(slash + 1);
+    if (!rest.empty() && rest.size() < 10 && rest.find_first_not_of("0123456789") == std::string::npos) {
+        out.constraint = std::stoi(rest);
+    } else {
+        out.parameter = rest;
     }
     return out;
 }

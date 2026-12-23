@@ -20,6 +20,7 @@ struct ModelPlace {
     Vec3 direction{0.0, 0.0, 1.0};
     double radius = 0.0;
     std::vector<Vec3> outline; // Points of the face or edge, which say how far it reaches
+    double sweep = 0.0;        // Of an arc whose middle is the only point of the outline, in radians. 0 is all around
 };
 
 /// A size on the model. The kind, prefix, suffix and tolerance are in `text`, and its anchors are empty.
@@ -27,6 +28,17 @@ struct ModelSize {
     Dimension text;
     double value = 0.0;
     std::vector<ModelPlace> places; // One for a radius or a diameter, otherwise two
+};
+
+/// A size that the model is made with: a dimension of a sketch, or a length or radius of a feature.
+struct ModelDimension {
+    std::string id;      // The same for as long as the model has it
+    std::string feature; // The name of the sketch or feature
+    ModelSize size;
+    Vec3 middle{}; // Of what it measures
+    Vec3 at{};     // Where its text is on the model, seen from there
+    Frame frame{}; // A level or upright size runs along one of these two directions
+    bool flat = true; // Only a view that looks straight at the frame can show it
 };
 
 /// The weld itself, where a weld symbol says between which faces it is.

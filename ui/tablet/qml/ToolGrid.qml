@@ -11,6 +11,7 @@ Panel {
     width: 136
     height: Math.min(parent.height - 150, grid.implicitHeight + 38)
     Text {
+        textFormat: Text.PlainText
         x: 12
         y: 9
         text: toolGrid.caption
