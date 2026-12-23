@@ -78,8 +78,8 @@ using DevelopmentPtr = std::shared_ptr<const SheetDevelopment>;
 
 /// One fold of a flange or hem, seen along the edge: a bend, then a straight piece.
 struct FoldStep {
-    double angleDeg = 90.0;
-    double radiusMm = 2.0; // Inside
+    double angleDeg = 90.0; // Negative turns back the other way. Not for the first step
+    double radiusMm = 2.0;  // Inside
     double legMm = 0.0;    // Length of the straight piece. 0 ends with the bend
 };
 
@@ -151,6 +151,7 @@ enum class HemKind {
     Teardrop, // Folded back until its end meets the sheet
     Rolled,   // Only rolled up
     Double,   // Folded back twice
+    Rope,     // Rolled around a rope, then along the sheet
 };
 
 /// Where the material lies, seen along the section. Stored in documents.
@@ -292,7 +293,7 @@ struct LoftFlangeSpec {
     double thicknessMm = 2.0;
     double radiusMm = 2.0;
     int facets = 6;        // Flat pieces in a quarter turn of a round section
-    double gapMm = 0.5;    // Of the open seam
+    double gapMm = 0.5;    // Of the open seam. Open sections have none
     bool outwards = false; // The sheet lies around the sections instead of inside them
 };
 

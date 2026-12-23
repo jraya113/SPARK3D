@@ -307,7 +307,7 @@ kernel::Result<ReadyFold> ReadFold(const FeatureNode& f, const FeatureContext& c
             spec.steps = {step.value};
         } else {
             const int kind = GetInt(f, param::kKind, 0);
-            if (kind < 0 || kind > static_cast<int>(sheetmetal::HemKind::Double)) {
+            if (kind < 0 || kind > static_cast<int>(sheetmetal::HemKind::Rope)) {
                 return Fail("Unknown kind of hem");
             }
             auto steps = SheetMetalEngine::HemSteps(static_cast<sheetmetal::HemKind>(kind),

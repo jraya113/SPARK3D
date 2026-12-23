@@ -343,6 +343,47 @@ TEST(SheetMetalShapeTest, LoftedFlangeMakesAConeOnEitherSide) {
     }
 }
 
+TEST(SheetMetalShapeTest, LoftedFlangeTakesOpenSketches) {
+    const Plane3 low{{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    const Plane3 high{{0.0, 0.0, 60.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    LoftFlangeSpec spec;
+    spec.thicknessMm = 1.0;
+    spec.radiusMm = 1.0;
+    spec.facets = 3;
+    const auto channel = [](double half, double depth) {
+        return std::vector<ProfileCurve>{Line({-half, depth}, {-half, 0.0}), Line({-half, 0.0}, {half, 0.0}), Line({half, 0.0}, {half, depth})};
+    };
+    ProfileCurve arc;
+    arc.kind = SketchCurveKind::Arc;
+    arc.points = {{0.0, 25.0}, {-25.0, 25.0}, {25.0, 25.0}};
+    const auto check = [&](const std::vector<ProfileCurve>& first, const std::vector<ProfileCurve>& second, std::size_t bends) {
+        for (const bool outwards : {false, true}) {
+            spec.outwards = outwards;
+            const auto sheet = SheetMetalEngine::MakeLoftedFlange(first, low, second, high, spec);
+            ASSERT_TRUE(sheet.ok) << bends << (outwards ? " outside: " : " inside: ") << sheet.error;
+            ExpectOneSolid(sheet.value);
+            EXPECT_NEAR(KernelAdapter::ComputeBoundingBox(sheet.value).value.SizeZ(), 60.0, 1.0e-3);
+            const auto flat = Pattern(sheet.value);
+            ASSERT_TRUE(flat.ok) << bends << (outwards ? " outside: " : " inside: ") << flat.error;
+            EXPECT_EQ(flat.value.bends.size(), bends);
+            EXPECT_NEAR(FlatArea(flat.value) * spec.thicknessMm, Volume(sheet.value), 0.02 * Volume(sheet.value));
+        }
+    };
+    check(channel(40.0, 30.0), channel(25.0, 20.0), 2U);
+    check(channel(40.0, 40.0), {arc}, 6U);
+    check({arc}, channel(40.0, 40.0), 6U);
+    // An L, drawn the other way around in the second sketch
+    check({Line({0.0, 0.0}, {50.0, 0.0}), Line({50.0, 0.0}, {50.0, 40.0})}, {Line({40.0, 30.0}, {40.0, 5.0}), Line({40.0, 5.0}, {0.0, 5.0})}, 1U);
+
+    const auto error = [&](const std::vector<ProfileCurve>& first, const std::vector<ProfileCurve>& second) {
+        return SheetMetalEngine::MakeLoftedFlange(first, low, second, high, spec).error;
+    };
+    EXPECT_NE(error(channel(40.0, 30.0), {Line({0.0, 0.0}, {50.0, 0.0}), Line({50.0, 0.0}, {50.0, 40.0})}).find("point the same way"), std::string::npos);
+    EXPECT_NE(error({Line({0.0, 0.0}, {50.0, 0.0})}, {Line({0.0, 0.0}, {40.0, 0.0})}).find("needs no bends"), std::string::npos);
+    const std::vector<ProfileCurve> step{Line({0.0, 0.0}, {20.0, 0.0}), Line({20.0, 0.0}, {20.0, 20.0}), Line({20.0, 20.0}, {40.0, 20.0})};
+    EXPECT_NE(error(step, step).find("one way only"), std::string::npos);
+}
+
 TEST(SheetMetalShapeTest, LoftedFlangeExplainsWhatIsWrong) {
     const Plane3 low{{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
     Plane3 high = low;
