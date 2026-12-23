@@ -2,6 +2,7 @@ name: SPARK3D Upgrade-Safety CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -40,6 +41,9 @@ jobs:
             exit 1
           fi
 
+  # Not for drafts: a pull request that goes in through a merge group is a draft, and the group is
+  # built and tested as a whole.
   build:
     name: Build
+    if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/build.yml
