@@ -213,7 +213,7 @@ TEST_F(DrawingStylesTest, DxfFilesHaveTheLayersAndFonts) {
 }
 
 TEST_F(DrawingStylesTest, APartsListHasTheColumnsThatTheUserChose) {
-    info_.parts = {{{"block"}, "P-1", "Block", "Steel", {{"description", "Base of the jig"}, {"mass", "0.5 kg"}}}};
+    info_.parts = {{{"block"}, "P-1", "Block", "Steel", 0, {}, {{"description", "Base of the jig"}, {"mass", "0.5 kg"}}}};
     Table table{0, TableKind::Parts, TablePlace(Paper(), TableKind::Parts), 0, {}, {}};
     table.columns = {{"item"}, {"description"}, {"totalMass"}, {"qty", "PIECES"}};
     const int id = AddTable(drawing_, Paper(), table);
