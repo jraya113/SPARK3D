@@ -189,7 +189,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kLength, param::kAngleDeg, param::kBendRadius, param::kFlipped,
                                   param::kPosition, param::kExtent, param::kWidth, param::kStartOffset,
                                   param::kEndOffset, param::kRelief, param::kReliefWidth,
-                                  param::kReliefDepth, param::kMiterGap};
+                                  param::kReliefDepth, param::kMiterGap, param::kHeightFrom,
+                                  param::kHeightExtent, param::kUpright};
         return kNames;
     }
     case FeatureType::SheetMetalHem: {

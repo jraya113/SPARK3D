@@ -56,16 +56,84 @@ TEST_F(DesktopSheetMetalTest, FaceAndTabComeFromSketches) {
     EXPECT_NEAR(session.GetBodyVolume(sheet).value, 7200.0, 1.0e-3);
 }
 
-TEST_F(DesktopSheetMetalTest, ContourFlangeFoldAndRipUseSketches) {
-    Click(QStringLiteral("sheetContourButton"));
-    EXPECT_NE(Error().find("sketch"), std::string::npos) << Error();
+TEST_F(DesktopSheetMetalTest, CommandsAskForTheSketchThatTheyNeed) {
+    Click(QStringLiteral("sheetFaceButton"));
+    EXPECT_NE(status.find("click a flat face or a plane"), std::string::npos) << status;
+    // A sketch of another kind, or one that is used, does not count.
+    AddSketch(Drawing().Chain({{0, 30}, {0, 0}, {60, 0}}, false));
+    status.clear();
+    Click(QStringLiteral("sheetFaceButton"));
+    EXPECT_NE(status.find("click a flat face or a plane"), std::string::npos) << status;
+    ClickAndAccept(QStringLiteral("sheetContourButton"));
+    ExpectAdded(FeatureType::SheetMetalContour, 2);
+    for (const char* button : {"sheetContourButton", "sheetRollButton", "sheetFoldButton", "sheetRipButton", "sheetPunchButton",
+                               "sheetLoftButton"}) {
+        status.clear();
+        Click(QString::fromLatin1(button));
+        EXPECT_NE(status.find("click a flat face or a plane"), std::string::npos) << button << status;
+        EXPECT_EQ(OpenDialog(), nullptr) << button;
+    }
+    AddSketch(Drawing().Rect({0, 0}, {80, 40}));
+    ClickAndUse(QStringLiteral("sheetFaceButton"), [](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("outline"))->currentIndex(), 2);
+        panel.reject();
+    });
+}
 
+TEST_F(DesktopSheetMetalTest, FlangesAreMeasuredAsChosenAndHaveArrows) {
+    const auto sheet = AddSheet(50, 100);
+    auto* view = new spark3d::viewport::ViewportWidget;
+    workspace.AttachViewport(view);
+    workspace.resize(1200, 800);
+    workspace.show();
+    Select(EdgeAt(sheet, {100, 25, 2}));
+    ClickAndUse(QStringLiteral("sheetFlangeButton"), [&](QDialog& panel) {
+        const auto choice = [&](const char* name) { return panel.findChild<QComboBox*>(QString::fromLatin1(name)); };
+        const auto number = [&](const char* name) { return panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(name)); };
+        const auto* upright = panel.findChild<QCheckBox*>(QStringLiteral("upright"));
+        const auto handle = [&](const char* id) {
+            const auto handles = view->Handles();
+            const auto at = std::find_if(handles.begin(), handles.end(), [&](const auto& h) { return h.id == id; });
+            return at == handles.end() ? std::optional<spark3d::viewport::Handle>() : std::optional(*at);
+        };
+        EXPECT_TRUE(upright->isHidden()) << "both ways are the same at a right angle";
+        number("length")->setValue(25);
+        ASSERT_TRUE(handle("length").has_value());
+        // The arrow ends where the wall does, and starts at the outer side of the sheet.
+        EXPECT_NEAR(handle("length")->Place().z, 25, 1.0e-6);
+        EXPECT_NEAR(handle("length")->origin.z, 0, 1.0e-6);
+        choice("heightFrom")->setCurrentIndex(1);
+        EXPECT_NEAR(handle("length")->origin.z, 2, 1.0e-6);
+        choice("heightFrom")->setCurrentIndex(2);
+        EXPECT_NEAR(handle("length")->origin.z, 4, 1.0e-6);
+        ASSERT_TRUE(handle("angle").has_value());
+        EXPECT_NEAR(std::abs(handle("angle")->direction.y), 1, 1.0e-6);
+        EXPECT_FALSE(handle("startOffset").has_value());
+        choice("extent")->setCurrentIndex(2);
+        ASSERT_TRUE(handle("startOffset").has_value());
+        ASSERT_TRUE(handle("endOffset").has_value());
+        EXPECT_NEAR(std::abs(handle("startOffset")->origin.y - handle("endOffset")->origin.y), 50, 1.0e-6);
+        number("angle")->setValue(60);
+        EXPECT_FALSE(upright->isHidden());
+        choice("heightExtent")->setCurrentIndex(1);
+        EXPECT_TRUE(number("length")->isHidden());
+        choice("heightExtent")->setCurrentIndex(0);
+        choice("extent")->setCurrentIndex(0);
+        number("angle")->setValue(90);
+        panel.accept();
+    });
+    ExpectAdded(FeatureType::SheetMetalFlange, 2);
+    EXPECT_NEAR(session.GetBodyBoundingBox(sheet).value.max.z, 29, 1.0e-3);
+    EXPECT_TRUE(view->Handles().empty());
+}
+
+TEST_F(DesktopSheetMetalTest, ContourFlangeFoldAndRipUseSketches) {
     AddSketch(Drawing().Chain({{0, 30}, {0, 0}, {100, 0}}, false));
     ClickAndAccept(QStringLiteral("sheetContourButton"), {{"width", 40}});
     ExpectAdded(FeatureType::SheetMetalContour, 2);
     ASSERT_TRUE(session.Undo().ok);
 
-    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"outline", 0}, {"width", 50}, {"length", 100}});
+    AddSheet(50, 100);
     const auto sheet = LastBody();
     AddSketch(Drawing().Chain({{20, 0}, {20, 10}}, false), 2.0);
     Select(Face(sheet, up));
@@ -90,7 +158,7 @@ TEST_F(DesktopSheetMetalTest, ConvertAndCornerWorkOnTheSelection) {
         window.reject();
     });
 
-    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 50}, {"length", 100}});
+    AddSheet(50, 100);
     const auto sheet = LastBody();
     const auto [x, y, z] = session.ListFeatures().back().origin;
     for (const Vec3 at : {Vec3{100, 25, 2}, Vec3{50, 0, 2}}) {
@@ -104,7 +172,7 @@ TEST_F(DesktopSheetMetalTest, ConvertAndCornerWorkOnTheSelection) {
 }
 
 TEST_F(DesktopSheetMetalTest, FlatPatternUnfoldsTheModelInTheView) {
-    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 50}, {"length", 100}});
+    AddSheet(50, 100);
     const auto sheet = LastBody();
     Select(EdgeAt(sheet, {100, 25, 2}));
     ClickAndAccept(QStringLiteral("sheetFlangeButton"), {{"length", 30}});
@@ -158,7 +226,7 @@ TEST_F(DesktopSheetMetalTest, PunchUnfoldAndRefoldTakeTheirInputs) {
     ClickAndAccept(QStringLiteral("sheetRefoldButton"));
     ExpectAdded(FeatureType::SheetMetalRefold, 4);
 
-    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"outline", 0}, {"width", 50}, {"length", 100}});
+    AddSheet(50, 100);
     const auto plate = LastBody();
     const auto [x, y, z] = session.ListFeatures().back().origin;
     Drawing points;

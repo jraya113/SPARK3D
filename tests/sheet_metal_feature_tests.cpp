@@ -105,6 +105,64 @@ TEST_F(SheetMetalFeatureTest, ContourFlangeMakesASheetThatTakesMoreFolds) {
     Fails(Sheet(FeatureType::SheetMetalContour, "feat_99"));
 }
 
+TEST_F(SheetMetalFeatureTest, FlangeHeightIsMeasuredAsChosen) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40})))));
+    FeatureNode f;
+    f.type = FeatureType::SheetMetalFlange;
+    f.targetBodyId = body;
+    f.targetEdgeIds = {EdgeNear(body, {100, 20, 2})};
+    f.parameters = {{"length", 20}};
+    const auto id = Add(f);
+    const auto top = [&]() { return session.GetBodyBoundingBox(body).value.max.z; };
+    EXPECT_NEAR(top(), 20, 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kHeightFrom, 1).ok);
+    EXPECT_NEAR(top(), 22, 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kHeightFrom, 2).ok);
+    EXPECT_NEAR(top(), 24, 1.0e-3);
+
+    // Along the wall or square to the sheet: the highest point is the inner corner of a wall that leans outwards.
+    ASSERT_TRUE(session.SetParameter(id, param::kHeightFrom, 0).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kAngleDeg, 60).ok);
+    const double rise = std::sin(kPi / 3);
+    EXPECT_NEAR(top(), 20 * rise + 2 * std::cos(kPi / 3), 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kUpright, 1).ok);
+    EXPECT_NEAR(top(), 20 + 2 * std::cos(kPi / 3), 1.0e-3);
+    EXPECT_FALSE(session.SetParameter(id, param::kHeightFrom, 3).ok);
+
+    f.targetEdgeIds = {EdgeNear(body, {0, 0, 1})};
+    EXPECT_NE(Fails(f).find("crosses its thickness"), std::string::npos);
+}
+
+TEST_F(SheetMetalFeatureTest, FlangeGoesUpToAFace) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40})))));
+    const auto roof = Add(Extrude(Sketch(Drawing().Rect({200, 0}, {240, 40}), StandardPlane::XY, 50), ExtrudeExtent::Distance));
+    const auto other = BodyOf(roof);
+    FeatureNode f;
+    f.type = FeatureType::SheetMetalFlange;
+    f.targetBodyId = body;
+    f.targetEdgeIds = {EdgeNear(body, {100, 20, 2})};
+    f.parameters = {{param::kHeightExtent, 1}};
+    Fails(f);
+    f.toolBodyId = other;
+    f.toolFaceId = FaceNear(other, {200, 20, 55}, {-1, 0, 0});
+    EXPECT_NE(Fails(f).find("never gets to it"), std::string::npos);
+    f.toolFaceId = FaceNear(other, {220, 20, 50}, {0, 0, -1});
+    const auto path = FoldPathOf(session, f);
+    ASSERT_TRUE(path.ok) << path.error;
+    EXPECT_NEAR(path.value.outsideTip.z, 50, 1.0e-6);
+    EXPECT_NEAR(path.value.outsideTip.y, 20, 1.0e-6);
+    const auto id = Add(f);
+    const auto top = [&]() { return session.GetBodyBoundingBox(body).value.max.z; };
+    EXPECT_NEAR(top(), 50, 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kAngleDeg, 60).ok);
+    EXPECT_NEAR(top(), 50, 1.0e-3) << "no corner goes through the face";
+    // It follows the face.
+    const auto sketch = session.GetFeature(roof)->referenceFeatureId;
+    ASSERT_TRUE(session.SetParameter(sketch, param::kOffset, 40).ok);
+    EXPECT_NEAR(top(), 40, 1.0e-3);
+    ASSERT_TRUE(session.Rebuild().ok);
+}
+
 TEST_F(SheetMetalFeatureTest, FoldKeepsTheFlatPatternAndItsFaces) {
     const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40})))));
     const auto line = Sketch(Drawing().Chain({{60, 0}, {60, 40}}, false), StandardPlane::XY, 2);

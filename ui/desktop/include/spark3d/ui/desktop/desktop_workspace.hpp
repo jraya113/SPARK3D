@@ -338,6 +338,17 @@ private:
     [[nodiscard]] bool IsSketchUsed(const std::string& id, const std::string& exceptBy = {}) const;
     /// There is a sketch that a new solid can start from.
     [[nodiscard]] bool HasProfile();
+    /// What a sheet metal command needs to have been drawn.
+    struct SheetSketch {
+        enum class Kind { Closed, Open, Points };
+        const char* command;
+        Kind kind;
+        int count = 1;
+    };
+    [[nodiscard]] static std::optional<SheetSketch> SheetSketchOf(document::FeatureType type);
+    [[nodiscard]] static bool Fits(const SheetSketch& wanted, const document::FeatureNode& sketch);
+    /// There are sketches for it that nothing was made from yet, or one is selected in the browser.
+    [[nodiscard]] bool HasSketchFor(const SheetSketch& wanted);
     /// Lets the user choose a plane and draw a profile, and then runs the command. With a shape, the
     /// sketch ends as soon as that is drawn.
     void StartWithSketch(const char* commandId, FirstShape shape = FirstShape::None);

@@ -8,6 +8,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <cmath>
 
 namespace spark3d::ui::desktop {
 
@@ -34,10 +35,18 @@ void FeatureForm::SheetFace() {
     panel_.SetSection(ParameterDialog::Section::Behavior);
     const auto idOf = [outline]() { return outline->currentData().toString().toStdString(); };
     if (IsNew()) {
-        const auto last = workspace_.session_.GetFeature(workspace_.lastSketchId_);
-        if (last && last->sketch && document::IsClosedProfile(*last->sketch)) {
-            outline->setCurrentIndex(std::max(outline->findData(QString::fromStdString(last->id)), 0));
+        // The last closed sketch, or else the newest one that nothing was made from yet
+        const auto isClosed = [this](const std::string& id) {
+            const auto f = workspace_.session_.GetFeature(id);
+            return f && f->sketch && document::IsClosedProfile(*f->sketch);
+        };
+        int best = isClosed(workspace_.lastSketchId_) ? outline->findData(QString::fromStdString(workspace_.lastSketchId_)) : 0;
+        for (int i = outline->count() - 1; best <= 0 && i > 0; --i) {
+            if (const auto id = outline->itemData(i).toString().toStdString(); isClosed(id) && !workspace_.IsSketchUsed(id)) {
+                best = i;
+            }
         }
+        outline->setCurrentIndex(std::max(best, 0));
     } else if (!start_.referenceFeatureId.empty()) {
         outline->setCurrentIndex(outline->findData(QString::fromStdString(start_.referenceFeatureId)));
     }
@@ -106,10 +115,14 @@ void FeatureForm::EdgeFold(bool hem) {
     const auto rule = RuleOfSheet(!edges->items.empty() ? edges->BodyId() : start_.targetBodyId);
 
     QComboBox* kind = nullptr;
-    QWidget* length = nullptr;
-    QWidget* angle = nullptr;
+    ValueBox* length = nullptr;
+    ValueBox* angle = nullptr;
     QWidget* radius = nullptr;
     QWidget* gap = nullptr;
+    QComboBox* heightExtent = nullptr;
+    QComboBox* heightFrom = nullptr;
+    QCheckBox* upright = nullptr;
+    PickField* endFace = nullptr;
     if (hem) {
         kind = Choice(param::kKind, "kind", Tr("Kind:"),
                       {Tr("Single"), Tr("Teardrop"), Tr("Rolled"), Tr("Double")}, 0);
@@ -118,14 +131,23 @@ void FeatureForm::EdgeFold(bool hem) {
         radius = Positive(param::kRadius, "radius", Tr("Radius:"), rule.thicknessMm);
         angle = Angle(param::kAngleDeg, "angle", Tr("Angle:"), 270.0, 1.0, 340.0);
     } else {
+        endFace = ToolFace("endFace", Tr("To:"), Tr("Select the flat face to end at"));
+        heightExtent = Choice(param::kHeightExtent, "heightExtent", Tr("Height goes:"),
+                              {Tr("Distance"), Tr("To: up to a face")}, 0);
+        AsIcons(heightExtent, {"extent-distance", "extent-to-face"});
         length = Positive(param::kLength, "length", Tr("Height:"), 30.0);
-        length->setToolTip(Tr("Measured on the outside, with the bend"));
+        heightFrom = Choice(param::kHeightFrom, "heightFrom", Tr("Measured from:"),
+                            {Tr("Outer faces: where they meet"), Tr("Inner faces: where they meet"),
+                             Tr("End of the bend: only the flat piece")}, 0);
+        AsIcons(heightFrom, {"height-outer-faces", "height-inner-faces", "height-bend-end"});
         angle = Angle(param::kAngleDeg, "angle", Tr("Bend angle:"), 90.0, 1.0, 175.0);
+        upright = Check(param::kUpright, "upright", Tr("Measure the height square to the sheet"));
         radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), rule.bendRadiusMm, 0.0);
     }
     Check(param::kFlipped, "flipped", Tr("Fold to the other side"));
-    Choice(param::kPosition, "position", Tr("Bend:"),
-           {Tr("Starts at the edge"), Tr("Keeps the outer size"), Tr("Keeps the inner size")}, 0);
+    AsIcons(Choice(param::kPosition, "position", Tr("Bend:"),
+                   {Tr("Starts at the edge"), Tr("Keeps the outer size"), Tr("Keeps the inner size")}, 0),
+            {"bend-from-edge", "bend-inside-edge", "bend-outside-edge"});
 
     auto* extent = Choice(param::kExtent, "extent", Tr("Width:"),
                           {Tr("Whole edge"), Tr("In the middle"), Tr("With offsets")}, 0);
@@ -139,7 +161,15 @@ void FeatureForm::EdgeFold(bool hem) {
     auto* reliefDepth = Positive(param::kReliefDepth, "reliefDepth", Tr("Relief depth:"), rule.reliefDepthMm);
     auto* miter = Length(param::kMiterGap, "miterGap", Tr("Corner gap:"), 0.5, 0.0);
     miter->setToolTip(Tr("Between two folds that meet at a corner"));
+    FoldArrows(length, angle, upright, width, start, end);
     OnChange([=, this]() {
+        if (heightExtent) {
+            const bool toFace = heightExtent->currentIndex() == 1;
+            panel_.SetShown(endFace->button, toFace);
+            panel_.SetShown(length, !toFace);
+            panel_.SetShown(heightFrom, !toFace);
+            panel_.SetShown(upright, !toFace && std::abs(angle->value() - 90.0) > 1.0e-6);
+        }
         if (kind) {
             const auto now = static_cast<sheetmetal::HemKind>(kind->currentIndex());
             const bool isRolled = now == sheetmetal::HemKind::Rolled;
@@ -158,9 +188,62 @@ void FeatureForm::EdgeFold(bool hem) {
     });
 }
 
+void FeatureForm::FoldArrows(ValueBox* length, ValueBox* angle, const QCheckBox* upright, ValueBox* width,
+                             ValueBox* start, ValueBox* end) {
+    using kernel::Vec3;
+    const auto path = [this]() { return document::FoldPathOf(workspace_.session_, Read()); };
+    const auto between = [](const Vec3& a, const Vec3& b) { return Vec3{b.x - a.x, b.y - a.y, b.z - a.z}; };
+    const auto lengthOf = [](const Vec3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); };
+    const auto arrow = [](const Vec3& from, const Vec3& way, double value) {
+        viewport::Handle handle;
+        handle.origin = from;
+        handle.direction = way;
+        handle.value = value;
+        return handle;
+    };
+    AddArrow("length", length, [=]() -> std::optional<viewport::Handle> {
+        const auto fold = path();
+        if (!fold) {
+            return std::nullopt;
+        }
+        const Vec3 way = upright && upright->isChecked() ? fold.value.up : fold.value.way;
+        const Vec3& tip = fold.value.outsideTip;
+        const double h = length->value();
+        return arrow({tip.x - way.x * h, tip.y - way.y * h, tip.z - way.z * h}, way, h);
+    });
+    AddArrow("angle", angle, [=]() -> std::optional<viewport::Handle> {
+        const auto fold = path();
+        if (!fold) {
+            return std::nullopt;
+        }
+        // Halfway up the wall, so that it stays clear of the arrow for the height
+        const auto& [axis, flat, way, inside, outside, up, first, last] = fold.value;
+        const double reach = 0.5 * lengthOf(between(axis.origin, outside));
+        return AroundAxis(axis, {axis.origin.x + flat.x * reach, axis.origin.y + flat.y * reach, axis.origin.z + flat.z * reach},
+                          angle->value());
+    });
+    const auto alongEdge = [=](double from, double turn, double value, double travel) -> std::optional<viewport::Handle> {
+        const auto fold = path();
+        if (!fold) {
+            return std::nullopt;
+        }
+        const Vec3& a = fold.value.edgeStart;
+        const Vec3 whole = between(a, fold.value.edgeEnd);
+        const double scale = turn / lengthOf(whole);
+        auto handle = arrow({a.x + whole.x * from, a.y + whole.y * from, a.z + whole.z * from},
+                            {whole.x * scale, whole.y * scale, whole.z * scale}, value);
+        handle.travel = travel;
+        return handle;
+    };
+    AddArrow("width", width, [=]() { return alongEdge(0.5, 1.0, width->value(), 0.5); });
+    AddArrow("startOffset", start, [=]() { return alongEdge(0.0, 1.0, start->value(), 1.0); });
+    AddArrow("endOffset", end, [=]() { return alongEdge(1.0, -1.0, end->value(), 1.0); });
+}
+
 void FeatureForm::SheetContour() {
-    Profile(Shape::Open)->setToolTip(Tr("One row of lines and arcs. Sharp corners become bends"));
-    Positive(param::kWidth, "width", Tr("Width:"), 50.0);
+    auto* sketch = Profile(Shape::Open);
+    sketch->setToolTip(Tr("One row of lines and arcs. Sharp corners become bends"));
+    auto* width = Positive(param::kWidth, "width", Tr("Width:"), 50.0);
     Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
     Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
     Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
@@ -168,6 +251,20 @@ void FeatureForm::SheetContour() {
            {Tr("On the left of the sketch"), Tr("On the right of the sketch"), Tr("On both sides, half each")}, 0);
     auto* symmetric = Check(param::kSymmetric, "symmetric", Tr("Half of the width on each side"));
     auto* flipped = Check(param::kFlipped, "flipped", Tr("Into the sketch plane"));
+    AddArrow("width", width, [=, this]() -> std::optional<viewport::Handle> {
+        const auto f = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+        const auto profile = f && f->sketch ? document::ProfileOf(*f->sketch) : std::vector<kernel::ProfileCurve>{};
+        if (profile.empty() || profile.front().points.empty()) {
+            return std::nullopt;
+        }
+        const bool into = flipped->isChecked() && !symmetric->isChecked();
+        auto handle = OnPlane(f->plane, profile.front().points.front().u, profile.front().points.front().v, -1);
+        const auto& n = f->plane.normal;
+        handle.direction = into ? kernel::Vec3{-n.x, -n.y, -n.z} : n;
+        handle.value = width->value();
+        handle.travel = symmetric->isChecked() ? 0.5 : 1.0;
+        return handle;
+    });
     OnChange([=, this]() { panel_.SetShown(flipped, !symmetric->isChecked()); });
 }
 
@@ -256,7 +353,17 @@ void FeatureForm::SheetRoll() {
     auto* sketch = Profile(Shape::Open);
     sketch->setToolTip(Tr("One row of lines and arcs beside the axis. Sharp corners become bends"));
     AxisLine(sketch);
-    Angle(param::kAngleDeg, "angle", Tr("Angle:"), 180.0, -359.0, 359.0);
+    auto* angle = Angle(param::kAngleDeg, "angle", Tr("Angle:"), 180.0, -359.0, 359.0);
+    AddArrow("angle", angle, [=, this]() -> std::optional<viewport::Handle> {
+        const auto f = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+        const auto axis = f && f->sketch ? document::SketchAxis(Read(), *f) : kernel::Result<kernel::Axis3>::Failure("");
+        const auto profile = f && f->sketch ? document::ProfileOf(*f->sketch) : std::vector<kernel::ProfileCurve>{};
+        if (!axis || profile.empty() || profile.front().points.empty()) {
+            return std::nullopt;
+        }
+        const auto& at = profile.front().points.front();
+        return AroundAxis(axis.value, OnPlane(f->plane, at.u, at.v, 0).origin, angle->value());
+    });
     Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
     Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
     Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);

@@ -160,9 +160,15 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
     if ((NeedsSketch(type) || noLines) && !HasSketch()) {
         if (!OnTablet() && (type == FeatureType::Coil || type == FeatureType::Emboss)) {
             StartWithSketch(type == FeatureType::Coil ? "model.coil" : "model.emboss");
+        } else if (!OnTablet() && SheetSketchOf(type)) {
+            StartWithSketch(SheetSketchOf(type)->command);
         } else {
             Refuse(tr("Draw a sketch first."));
         }
+        return;
+    }
+    if (const auto wanted = SheetSketchOf(type); wanted && !OnTablet() && !HasSketchFor(*wanted)) {
+        StartWithSketch(wanted->command);
         return;
     }
     FeatureNode made;

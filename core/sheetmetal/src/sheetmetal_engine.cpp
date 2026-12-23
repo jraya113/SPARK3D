@@ -86,13 +86,15 @@ double SheetMetalEngine::ComputeBendDeduction(
 }
 
 kernel::Result<FoldStep> SheetMetalEngine::FlangeStep(
-    double lengthMm, double angleDeg, double bendRadiusMm, double thicknessMm) {
+    double lengthMm, double angleDeg, double bendRadiusMm, double thicknessMm, HeightFrom from) {
     using Out = kernel::Result<FoldStep>;
     if (lengthMm <= 0.0 || angleDeg <= 0.0 || angleDeg > kHemAngleDeg || bendRadiusMm < 0.0) {
         return Out::Failure("The length must be positive, the angle from 0 to 180 degrees and the bend radius "
                             "not negative");
     }
-    const double setback = ComputeOutsideSetback(bendRadiusMm, thicknessMm, angleDeg);
+    const double setback = from == HeightFrom::BendEnd
+                               ? 0.0
+                               : ComputeOutsideSetback(bendRadiusMm, from == HeightFrom::InnerFaces ? 0.0 : thicknessMm, angleDeg);
     if (lengthMm - setback <= kSmallest) {
         return Out::Failure(TooShort(lengthMm, setback));
     }

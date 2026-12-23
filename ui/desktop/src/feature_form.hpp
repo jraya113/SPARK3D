@@ -95,6 +95,8 @@ private:
     void ArrowsAlongAxes(const std::array<ValueBox*, 3>& boxes, const std::function<std::optional<kernel::Vec3>()>& from);
     /// An arrow away from the body in the middle of the first edge, for its radius or distance.
     void ArrowAtEdge(const char* id, ValueBox* box, const PickField* edges);
+    /// The arrows of a flange or hem: its height, its angle and how much of the edge it takes.
+    void FoldArrows(ValueBox* length, ValueBox* angle, const QCheckBox* upright, ValueBox* width, ValueBox* start, ValueBox* end);
     /// An arrow that turns around an axis, starting at `from`.
     [[nodiscard]] static std::optional<viewport::Handle> AroundAxis(const kernel::Axis3& axis, const kernel::Vec3& from, double degrees);
     /// An arrow at a place on a plane: along its first or second direction for 0 and 1, or down for -1.

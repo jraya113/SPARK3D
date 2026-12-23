@@ -254,6 +254,17 @@ bool Miter(Fold& a, Fold& b, double gap) {
     return false;
 }
 
+/// How far behind the edge the bend starts.
+double BendStart(const SheetEdge& edge, const EdgeFoldSpec& spec) {
+    if (spec.position == BendPosition::FromEdge) {
+        return 0.0;
+    }
+    const FoldStep& first = spec.steps.front();
+    const double reach = std::max(first.radiusMm, kSmallestRadius) +
+                         (spec.position == BendPosition::MaterialInside ? edge.thickness : 0.0);
+    return first.angleDeg >= 90.0 ? reach : reach * std::tan(first.angleDeg * std::numbers::pi / 360.0);
+}
+
 kernel::Result<Fold> MakeFold(const TopoDS_Solid& solid, const TopoDS_Edge& picked, const EdgeFoldSpec& spec,
                               const SheetMetalRule& rule) {
     using Out = kernel::Result<Fold>;
@@ -265,15 +276,7 @@ kernel::Result<Fold> MakeFold(const TopoDS_Solid& solid, const TopoDS_Edge& pick
     fold.edge = read.value;
     const SheetEdge& edge = fold.edge;
     const double t = edge.thickness;
-
-    const FoldStep& first = spec.steps.front();
-    const double radius = std::max(first.radiusMm, kSmallestRadius);
-    double bendAt = 0.0; // Behind the edge
-    if (spec.position != BendPosition::FromEdge) {
-        const double reach = radius + (spec.position == BendPosition::MaterialInside ? t : 0.0);
-        bendAt = first.angleDeg >= 90.0 ? reach
-                                        : reach * std::tan(first.angleDeg * std::numbers::pi / 360.0);
-    }
+    const double bendAt = BendStart(edge, spec);
 
     const auto [low, high] = SpanBehind(solid, edge, bendAt + 10.0 * kLengthTolerance);
     double a1 = low;
@@ -339,6 +342,44 @@ kernel::Result<double> SheetMetalEngine::MeasureThickness(const kernel::Shape& s
     return Guarded("The thickness could not be measured", [&] {
         const auto read = ReadEdge(solid, TopoDS::Edge(edges(edge + 1)));
         return read ? Out::Success(read.value.thickness) : Out::Failure(read.error);
+    });
+}
+
+kernel::Result<FoldPath> SheetMetalEngine::PathOfFold(const kernel::Shape& sheet, const EdgeFoldSpec& spec) {
+    using Out = kernel::Result<FoldPath>;
+    const TopoDS_Solid solid = OnlySolid(kernel::OcctShape(sheet));
+    const ShapeMap edges = SubShapes(solid, TopAbs_EDGE);
+    if (spec.edges.empty() || spec.steps.empty() || spec.edges.front() < 0 || spec.edges.front() >= edges.Extent()) {
+        return Out::Failure("Edge not found");
+    }
+    return Guarded("The fold could not be measured", [&] {
+        const auto read = ReadEdge(solid, TopoDS::Edge(edges(spec.edges.front() + 1)));
+        if (!read) {
+            return Out::Failure(read.error);
+        }
+        const SheetEdge& edge = read.value;
+        const FoldStep& step = spec.steps.front();
+        double middle = 0.5 * edge.length;
+        if (spec.width == FlangeWidth::Offsets) {
+            middle += 0.5 * (spec.startOffsetMm - spec.endOffsetMm);
+        }
+        const gp_Vec up = spec.flipped ? -edge.up : edge.up;
+        const gp_Pnt inside = edge.At(middle, -BendStart(edge, spec), spec.flipped ? -edge.thickness : 0.0);
+        const gp_Ax1 axis(inside.Translated(up * std::max(step.radiusMm, kSmallestRadius)), gp_Dir(edge.out.Crossed(up)));
+        const double angle = step.angleDeg * std::numbers::pi / 180.0;
+        const gp_Vec way = edge.out.Rotated(axis, angle);
+        const auto point = [](const gp_Pnt& p) { return kernel::Vec3{p.X(), p.Y(), p.Z()}; };
+        const auto vector = [](const gp_Vec& v) { return kernel::Vec3{v.X(), v.Y(), v.Z()}; };
+        FoldPath path;
+        path.axis = {point(axis.Location()), vector(gp_Vec(axis.Direction()))};
+        path.flat = vector(edge.out);
+        path.way = vector(way);
+        path.up = vector(up);
+        path.insideTip = point(inside.Rotated(axis, angle).Translated(way * step.legMm));
+        path.outsideTip = point(inside.Translated(up * -edge.thickness).Rotated(axis, angle).Translated(way * step.legMm));
+        path.edgeStart = point(edge.At(0.0, 0.0, 0.0));
+        path.edgeEnd = point(edge.At(edge.length, 0.0, 0.0));
+        return Out::Success(path);
     });
 }
 

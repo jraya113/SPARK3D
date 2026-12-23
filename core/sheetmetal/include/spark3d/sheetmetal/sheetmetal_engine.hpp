@@ -27,9 +27,10 @@ public:
         double bendRadiusMm, double thicknessMm, double bendAngleDeg, double kFactor) noexcept;
 
     // --- Folding ---
-    /// The step for a flange that is `lengthMm` long on the outside, its bend included.
+    /// The step for a flange that is `lengthMm` long, measured along the wall as `from` says.
     [[nodiscard]] static kernel::Result<FoldStep> FlangeStep(
-        double lengthMm, double angleDeg, double bendRadiusMm, double thicknessMm);
+        double lengthMm, double angleDeg, double bendRadiusMm, double thicknessMm,
+        HeightFrom from = HeightFrom::OuterFaces);
 
     /// The steps for a hem. `lengthMm` is measured from the outermost point of the fold, `gapMm` is
     /// the space inside it. Teardrop and Rolled use `radiusMm`, and Rolled also `angleDeg`.
@@ -38,6 +39,9 @@ public:
 
     /// How thick the sheet is at one of its straight edges.
     [[nodiscard]] static kernel::Result<double> MeasureThickness(const kernel::Shape& sheet, int edge);
+
+    /// Where the fold at the first edge of `spec` goes.
+    [[nodiscard]] static kernel::Result<FoldPath> PathOfFold(const kernel::Shape& sheet, const EdgeFoldSpec& spec);
 
     /// Adds the same flange or hem to one or more edges of a sheet.
     [[nodiscard]] static kernel::Result<EdgeFold> FoldAtEdges(

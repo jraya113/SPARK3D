@@ -2318,7 +2318,7 @@ The methods follow OpenRocket. The results are estimates and haven't been compar
 
 Start with a face, a contour flange or a solid that you convert. Fold its edges with flanges and hems, then unfold it. Holes and cutouts can come before or after a fold, and they stay in the flat pattern.
 
-[Start 2D Sketch](#startSketchButton) on this tab opens a sketch, and **Finish Sketch** brings you back here.
+Face, Contour Flange, Contour Roll, Lofted Flange, Fold, Rip and Punch need a sketch. Without one, they ask for a face or a plane, open a sketch there, and go on when you click **Finish Sketch**. [Start 2D Sketch](#startSketchButton) on this tab opens one yourself.
 
 ![A sheet with one flange bent up at its end, and the Sheet Metal tab above it.](images/sheet-metal.png)
 
@@ -2326,15 +2326,18 @@ Start with a face, a contour flange or a solid that you convert. Fold its edges 
 
 Makes a flat sheet, the start of a sheet metal part.
 
-**Outline** is a rectangle or a closed sketch. A sketch on a sheet can also add a tab to it, which is as thick as the sheet.
+1. Draw a closed outline, or let the command start the sketch. Closed shapes inside it become openings.
+2. Type the thickness and click **OK**.
 
-Type the thickness, bend radius and K-factor, and the size of a rectangle. Every fold of the part uses this bend radius, unless you type another one for it. The K-factor says where the length of the sheet stays the same in a bend: 0 is the inside, 1 the outside.
+A sketch on a sheet can also add a tab to it, which is as thick as the sheet. **Outline** has a plain rectangle as well.
+
+Every fold of the part uses this bend radius, unless you type another one for it. The K-factor says where the length of the sheet stays the same in a bend: 0 is the inside, 1 the outside.
 
 #### Contour Flange {#sheetContourButton sheet.contour icon=sheet-contour}
 
 Makes a bent sheet from an open sketch that shows it from the side.
 
-Draw one row of lines and arcs. Sharp corners become bends with the bend radius you type. Arcs must touch their lines smoothly. **Sheet lies** says on which side of the sketch the material goes, seen along the first line you drew.
+Draw one row of lines and arcs. Sharp corners become bends with the bend radius you type. Arcs must touch their lines smoothly. **Sheet lies** says on which side of the sketch the material goes, seen along the first line you drew. Drag the arrow to change the width.
 
 #### Flange {#sheetFlangeButton sheet.flange icon=sheet-flange}
 
@@ -2342,7 +2345,9 @@ Bends a wall up along one or more straight edges of a sheet.
 
 Select edges of the sheet, or of another flange. The wall goes to the side of the edge you pick: pick the upper edge to fold up and the lower one to fold down.
 
-- **Height** is measured on the outside, with the bend.
+- **Height** is typed, or dragged with the arrow at the top of the wall. **To** ends the wall at a flat face instead.
+- **Measured from** says where the height starts: where the outer faces of the wall and the sheet would meet, where the inner faces would meet, or at the end of the bend.
+- **Bend angle** can be dragged too. For a wall that leans, the height goes along the wall, or square to the sheet.
 - **Bend** says where the bend lies. *Starts at the edge* adds the bend to the sheet. *Keeps the outer size* puts the outside of the wall where the edge was. *Keeps the inner size* puts its inside there.
 - **Width** can be the whole edge, a part in the middle, or all but an offset at each end.
 - **Relief** is the slot beside a bend that ends before its edge does. It keeps the sheet from tearing.

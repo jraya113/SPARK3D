@@ -1,5 +1,6 @@
 #include "sheet_metal_features.hpp"
 
+#include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/document/sketch_data.hpp"
@@ -11,6 +12,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <numbers>
 #include <utility>
 
 namespace spark3d::document {
@@ -205,7 +208,46 @@ int EndOfSheet(const FeatureNode& f, const FeatureContext& context, const BodyVi
     return best;
 }
 
-Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
+struct ReadyFold {
+    sheetmetal::EdgeFoldSpec spec;
+    SheetMetalRule rule;
+};
+
+/// The length of the flat piece of a flange that ends at a face.
+kernel::Result<double> LegToFace(
+    const FeatureNode& f, const FeatureContext& context, const Shape& sheet, sheetmetal::EdgeFoldSpec spec) {
+    using Out = kernel::Result<double>;
+    const BodyView other = context.findBody(f.toolBodyId);
+    const int index = other.shape && other.faces ? IndexOf(*other.faces, f.toolFaceId) : -1;
+    if (index < 0) {
+        return Out::Failure("Select the flat face to end at");
+    }
+    const auto face = std::find_if(other.faces->begin(), other.faces->end(), [&](const auto& ref) { return ref.currentIndex == index; });
+    if (face->info.surfaceType != kernel::FaceSurfaceType::Plane) {
+        return Out::Failure("The flange can only end at a flat face");
+    }
+    spec.steps.front().legMm = 0.0;
+    const auto path = SheetMetalEngine::PathOfFold(sheet, spec);
+    if (!path) {
+        return Out::Failure(path.error);
+    }
+    const auto& n = face->info.normal;
+    const auto& at = face->info.centroid;
+    const auto& way = path.value.way;
+    const double along = way.x * n.x + way.y * n.y + way.z * n.z;
+    if (std::abs(along) < 1.0e-6) {
+        return Out::Failure("The flange runs along that face and never gets to it");
+    }
+    double leg = std::numeric_limits<double>::max();
+    for (const auto& tip : {path.value.insideTip, path.value.outsideTip}) {
+        leg = std::min(leg, ((at.x - tip.x) * n.x + (at.y - tip.y) * n.y + (at.z - tip.z) * n.z) / along);
+    }
+    return leg > 1.0e-3 ? Out::Success(leg) : Out::Failure("That face lies before the end of the bend");
+}
+
+kernel::Result<ReadyFold> ReadFold(const FeatureNode& f, const FeatureContext& context) {
+    using Out = kernel::Result<ReadyFold>;
+    const auto Fail = [](std::string message) { return Out::Failure(std::move(message)); };
     const BodyView body = context.findBody(f.targetBodyId);
     if (!body.shape) {
         return Fail(f.targetBodyId.empty() ? "Select an edge of a sheet metal part first"
@@ -235,6 +277,12 @@ Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
     SheetMetalRule rule;
     if (known) {
         rule = *known;
+        for (const int edge : spec.edges) {
+            const auto depth = SheetMetalEngine::MeasureThickness(*body.shape, edge);
+            if (depth && depth.value > rule.thicknessMm + 0.01) {
+                return Fail("Select a long edge of the sheet, not one that crosses its thickness");
+            }
+        }
     } else {
         const auto thickness = SheetMetalEngine::MeasureThickness(*body.shape, spec.edges.front());
         if (!thickness) {
@@ -271,8 +319,23 @@ Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
             spec.steps = std::move(steps.value);
         }
     } else {
-        const auto step = SheetMetalEngine::FlangeStep(Get(f, param::kLength, 30.0), Get(f, param::kAngleDeg, 90.0),
-                                                       radius, t);
+        const int from = GetInt(f, param::kHeightFrom, 0);
+        if (from < 0 || from > static_cast<int>(sheetmetal::HeightFrom::BendEnd)) {
+            return Fail("Unknown way to measure the height");
+        }
+        const double angle = Get(f, param::kAngleDeg, 90.0);
+        double height = Get(f, param::kLength, 30.0);
+        if (GetInt(f, param::kUpright, 0) != 0) {
+            const double rise = std::sin(angle * std::numbers::pi / 180.0);
+            if (rise < 0.01) {
+                return Fail("A flange that lies flat has no height above the sheet. Measure it along the wall");
+            }
+            height /= rise;
+        }
+        const bool toFace = GetInt(f, param::kHeightExtent, 0) != 0;
+        const auto step = toFace ? kernel::Result<sheetmetal::FoldStep>::Success({angle, radius, 0.0})
+                                 : SheetMetalEngine::FlangeStep(height, angle, radius, t,
+                                                                static_cast<sheetmetal::HeightFrom>(from));
         if (!step) {
             return Fail(step.error);
         }
@@ -293,7 +356,23 @@ Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
     spec.endOffsetMm = Get(f, param::kEndOffset, 0.0);
     spec.miterGapMm = Get(f, param::kMiterGap, 0.5);
     spec.flipped = GetInt(f, param::kFlipped, 0) != 0;
+    if (!isHem && GetInt(f, param::kHeightExtent, 0) != 0) {
+        const auto leg = LegToFace(f, context, *body.shape, spec);
+        if (!leg) {
+            return Fail(leg.error);
+        }
+        spec.steps.front().legMm = leg.value;
+    }
+    return Out::Success({std::move(spec), rule});
+}
 
+Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
+    const auto read = ReadFold(f, context);
+    if (!read) {
+        return Fail(read.error);
+    }
+    const auto& [spec, rule] = read.value;
+    const BodyView body = context.findBody(f.targetBodyId);
     const auto fold = SheetMetalEngine::FoldAtEdges(*body.shape, spec, rule);
     if (!fold) {
         return Fail(fold.error);
@@ -601,6 +680,32 @@ Outcome EvaluateSheetMetal(const FeatureNode& f, const FeatureContext& context) 
     case FeatureType::SheetMetalLoft: return Loft(f, context);
     default: return Fail("Not a sheet metal feature");
     }
+}
+
+kernel::Result<sheetmetal::FoldPath> FoldPathOf(const ICommandSession& session, const FeatureNode& f) {
+    using Out = kernel::Result<sheetmetal::FoldPath>;
+    struct Parts {
+        Shape shape;
+        std::vector<FaceRef> faces;
+        std::vector<EdgeRef> edges;
+    };
+    std::map<std::string, Parts, std::less<>> bodies;
+    FeatureContext context;
+    context.earlierFeatures = session.ListFeatures();
+    context.findBody = [&](std::string_view id) {
+        auto it = bodies.find(id);
+        if (it == bodies.end()) {
+            const auto shape = session.GetBodyShape(id);
+            if (!shape) {
+                return BodyView{};
+            }
+            it = bodies.emplace(std::string(id), Parts{shape.value, session.ListFaces(id), session.ListEdges(id)}).first;
+        }
+        return BodyView{&it->second.shape, &it->second.faces, &it->second.edges};
+    };
+    const auto read = ReadFold(f, context);
+    return read ? SheetMetalEngine::PathOfFold(*context.findBody(f.targetBodyId).shape, read.value.spec)
+                : Out::Failure(read.error);
 }
 
 } // namespace spark3d::document

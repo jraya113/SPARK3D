@@ -62,7 +62,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Mate, "Puts a face of one body on a face of another", "body face toolBody toolFace"},
     TypeText{FeatureType::Joint, "Connects two bodies so that they can move", "body face toolBody toolFace"},
     TypeText{FeatureType::SheetMetalFace, "A flat piece of sheet metal: a rectangle, or the outline of a sketch. With a body, the outline is joined to that sheet", "origin sketch body"},
-    TypeText{FeatureType::SheetMetalFlange, "Bends up a flange on straight edges of a sheet metal body", "body edges"},
+    TypeText{FeatureType::SheetMetalFlange, "Bends up a flange on straight edges of a sheet metal body. It ends at toolFace when heightExtent is ToFace", "body edges toolBody toolFace"},
     TypeText{FeatureType::SheetMetalHem, "Folds over straight edges of a sheet metal body", "body edges"},
     TypeText{FeatureType::BoundaryPatch, "A surface inside a loop of edges", "body edges face"},
     TypeText{FeatureType::LoftSurface, "A surface between two circles", "origin"},
@@ -150,6 +150,12 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         }
         if (parameter == param::kRelief) {
             return {"None", "Rectangular", "Round"};
+        }
+        if (parameter == param::kHeightFrom) {
+            return {"OuterFaces", "InnerFaces", "BendEnd"};
+        }
+        if (parameter == param::kHeightExtent) {
+            return {"Distance", "ToFace"};
         }
     }
     if (type == FeatureType::WorkPoint && parameter == param::kPosition) {

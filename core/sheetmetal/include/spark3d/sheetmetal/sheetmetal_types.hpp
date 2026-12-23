@@ -70,6 +70,13 @@ struct FoldStep {
     double legMm = 0.0;    // Length of the straight piece. 0 ends with the bend
 };
 
+/// Where the height of a flange starts. Stored in documents.
+enum class HeightFrom {
+    OuterFaces, // Where the outer sides of the wall and the sheet would meet
+    InnerFaces, // Where their inner sides would meet
+    BendEnd,    // Where the bend ends, so it is the length of the flat piece
+};
+
 /// Where the bend lies, seen from the edge that was picked. Stored in documents.
 enum class BendPosition {
     FromEdge,        // The sheet keeps its size and the bend starts at the edge
@@ -103,6 +110,18 @@ struct EdgeFoldSpec {
 struct EdgeFold {
     kernel::Shape removed;
     kernel::Shape added;
+};
+
+/// Where a fold goes, in the middle of its width, for the arrows that drag it.
+struct FoldPath {
+    kernel::Axis3 axis{};     // Of the first bend. The wall turns around it counter-clockwise
+    kernel::Vec3 flat{};      // The way that the wall would go without a bend, of length one
+    kernel::Vec3 way{};       // The way of the first flat piece, of length one
+    kernel::Vec3 insideTip{}; // Its end, on the inside and on the outside of the bend
+    kernel::Vec3 outsideTip{};
+    kernel::Vec3 up{};        // Square to the sheet, to the side that it folds to
+    kernel::Vec3 edgeStart{};
+    kernel::Vec3 edgeEnd{};
 };
 
 enum class HemKind {

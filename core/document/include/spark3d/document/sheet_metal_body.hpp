@@ -21,6 +21,9 @@ class ICommandSession;
 [[nodiscard]] kernel::Result<sheetmetal::FlatPattern> FlatPatternOf(
     const ICommandSession& session, std::string_view bodyId);
 
+/// Where the first fold of a flange or hem goes, also of one that is not in the history yet.
+[[nodiscard]] kernel::Result<sheetmetal::FoldPath> FoldPathOf(const ICommandSession& session, const FeatureNode& feature);
+
 /// The same body on its way to the flat sheet.
 [[nodiscard]] kernel::Result<sheetmetal::SheetMotion> UnfoldingOf(
     const ICommandSession& session, std::string_view bodyId);
