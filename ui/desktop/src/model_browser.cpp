@@ -443,7 +443,7 @@ void DesktopWorkspace::RefreshFromDocument() {
                                        : tr("%1\n%2\nDouble-click to change its place")
                                              .arg(QString::fromStdString(f.componentFile), FreedomText(f, motion)))
                                 : tr("Double-click to edit, drag to move in the history"));
-        if (f.type == FeatureType::WorkPlane) {
+        if (document::IsWorkFeature(f.type)) {
             const auto datum = std::find_if(datums.begin(), datums.end(), [&](const auto& d) { return d.id == f.id; });
             if (datum != datums.end()) {
                 asDatum(item, f.id, datum->shown);

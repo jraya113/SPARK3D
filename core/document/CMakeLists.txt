@@ -35,6 +35,7 @@ add_library(spark3d_document STATIC
     src/sheet_metal_features.cpp
     src/stored_bodies.cpp
     src/surface_operations.cpp
+    src/work_features.cpp
     src/sketch_data.cpp
     src/openrocket_import.cpp
     src/parameter_sheet.cpp

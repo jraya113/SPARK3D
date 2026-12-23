@@ -545,6 +545,7 @@ struct ModelScene::Impl {
     }
 
     void ClearPreview() {
+        datums->SetPreview(std::nullopt);
         for (auto& entry : preview) {
             renderer->RemoveActor(entry.shadedActor);
             renderer->RemoveActor(entry.edgeActor);
@@ -1229,6 +1230,14 @@ void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
     }
     for (const auto& id : preview.removedBodyIds) {
         impl_->MakeGhost(id);
+    }
+    if (preview.place) {
+        using document::DatumKind;
+        using document::FeatureType;
+        const auto kind = preview.type == FeatureType::WorkPlane  ? DatumKind::Plane
+                          : preview.type == FeatureType::WorkAxis ? DatumKind::Axis
+                                                                  : DatumKind::Point;
+        impl_->datums->SetPreview(document::Datum{"preview", {}, kind, *preview.place, true});
     }
     if (!impl_->hasCamera && !impl_->preview.empty()) {
         SetStandardView(StandardView::Isometric); // The first body of the document

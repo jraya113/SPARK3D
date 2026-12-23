@@ -38,6 +38,7 @@ bool FeatureForm::Build() {
     case Type::SplitBody: Split(); return true;
     case Type::WorkPlane: WorkPlane(); return true;
     case Type::WorkAxis: WorkAxis(); return true;
+    case Type::WorkPoint: WorkPoint(); return true;
     case Type::SheetMetalFace: SheetFace(); return true;
     case Type::SheetMetalFlange: EdgeFold(false); return true;
     case Type::SheetMetalHem: EdgeFold(true); return true;
@@ -134,11 +135,6 @@ bool FeatureForm::Build() {
         Count(param::kCount, "count", Tr("Count:"), 6);
         Length(param::kSpacing, "spacing", Tr("Spacing (0 spreads them):"), 0.0, 0.0);
         Check(param::kParallel, "parallel", Tr("Keep the direction of the original"));
-        return true;
-    case Type::WorkPoint:
-        Length(param::kDx, "x", Tr("X:"), 0.0);
-        Length(param::kDy, "y", Tr("Y:"), 0.0);
-        Length(param::kDz, "z", Tr("Z:"), 0.0);
         return true;
     case Type::MoveBody:
         TargetBody(Tr("Select a body"));
@@ -497,49 +493,6 @@ void FeatureForm::Split() {
     OnChange([=, this]() {
         const auto reference = workspace_.session_.GetFeature(plane->currentData().toString().toStdString());
         panel_.SetShown(offset, !reference || reference->type != FeatureType::Sketch);
-    });
-}
-
-void FeatureForm::WorkPlane() {
-    auto* base = panel_.AddChoice(QStringLiteral("base"), Tr("Parallel to:"),
-                                  {Tr("YZ Plane"), Tr("XZ Plane"), Tr("XY Plane"), Tr("A flat face")});
-    auto* face = TargetFace(Tr("Select a flat face"));
-    base->setCurrentIndex(face->items.empty() ? Whole(param::kPlane, 2) : 3);
-    Length(param::kOffset, "offset", Tr("Offset:"), IsNew() ? 10.0 : 0.0);
-    OnChange([=, this]() { panel_.SetShown(face->button, base->currentIndex() == 3); });
-    OnRead([base](FeatureNode& f) {
-        if (base->currentIndex() < 3) {
-            f.targetBodyId.clear();
-            f.parameters[param::kPlane] = base->currentIndex();
-        } else {
-            f.parameters.erase(param::kPlane);
-        }
-    });
-}
-
-void FeatureForm::WorkAxis() {
-    auto* base = panel_.AddChoice(QStringLiteral("base"), Tr("Direction:"),
-                                  {Tr("X Axis"), Tr("Y Axis"), Tr("Z Axis"), Tr("The axis of a round face")});
-    auto* face = TargetFace(Tr("Select a round face"));
-    base->setCurrentIndex(face->items.empty() ? Whole(param::kAxis, 2) : 3);
-    const std::vector<ValueBox*> through{Length(param::kDx, "x", Tr("Through X:"), 0.0),
-                                         Length(param::kDy, "y", Tr("Through Y:"), 0.0),
-                                         Length(param::kDz, "z", Tr("Through Z:"), 0.0)};
-    OnChange([=, this]() {
-        const bool onFace = base->currentIndex() == 3;
-        panel_.SetShown(face->button, onFace);
-        for (auto* box : through) {
-            panel_.SetShown(box, !onFace);
-        }
-    });
-    OnRead([base](FeatureNode& f) {
-        if (base->currentIndex() < 3) {
-            f.targetBodyId.clear();
-            f.parameters[param::kAxis] = base->currentIndex();
-        } else {
-            f.parameters.clear();
-            f.formulas.clear();
-        }
     });
 }
 

@@ -5,6 +5,7 @@
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/datums.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -2216,6 +2217,10 @@ kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode
             return Out::Failure(result.error);
         }
         FeaturePreview preview;
+        preview.type = probe.type;
+        if (IsWorkFeature(probe.type)) {
+            preview.place = probe.plane;
+        }
         for (const auto& body : bodies) {
             const BodyRecord* before = impl_->FindBody(body.id);
             if (!before || before->shape.Impl() != body.shape.Impl()) {

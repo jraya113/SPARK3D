@@ -272,6 +272,21 @@ TEST_F(ModelSceneTest, APreviewGhostsTheBodyAndLeavesItPickable) {
     EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
 }
 
+TEST_F(ModelSceneTest, AWorkPlaneShowsBeforeItIsMade) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetDatums(document::ListDatums(session_));
+    const int before = renderer_->GetActors()->GetNumberOfItems();
+    document::FeatureNode plane;
+    plane.type = document::FeatureType::WorkPlane;
+    const auto preview = session_.PreviewFeature(plane);
+    ASSERT_TRUE(preview) << preview.error;
+    scene_.ShowPreview(preview.value);
+    EXPECT_TRUE(scene_.IsDatumDrawn("preview"));
+    scene_.ClearPreview();
+    EXPECT_FALSE(scene_.IsDatumDrawn("preview"));
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
+}
+
 TEST_F(ModelSceneTest, FilterDecidesWhatAClickSelects) {
     scene_.Sync(CaptureBodies(session_));
     scene_.SetStandardView(StandardView::Top);
