@@ -654,6 +654,11 @@ private:
     bool EditedSketch(const std::string& error, const QString& success);
     bool RequireSketchSelection();
     void OnSketchDimension();
+    /// Puts a constraint on the selection, or asks for what it needs.
+    void OnSketchConstraint(const std::string& id);
+    void OnSketchPicked(bool beside);
+    /// Asks for the size of what is selected. False when it has none.
+    bool AskDimension();
     void OnEditDimension(int constraintId);
     void OnSketchPolygon();
     void OnSketchCorner(bool round);
@@ -830,6 +835,7 @@ private:
     std::shared_ptr<AnnotationModel> annotations_;
     int selectedAnnotation_ = 0;
     std::string selectedDatum_;
+    std::string constraintTool_; // The command that the clicks in the sketch are for
     bool choosingPlane_ = false; // For a new sketch
     QLabel* planeHint_ = nullptr;
 

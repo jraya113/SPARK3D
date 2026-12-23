@@ -1,13 +1,14 @@
 #pragma once
 
 #include <QString>
+#include <QToolButton>
 #include <QWidget>
 
 #include <functional>
 #include <vector>
 
 class QAction;
-class QToolButton;
+class QMenu;
 
 namespace spark3d::ui::desktop {
 
@@ -34,8 +35,27 @@ void RefreshThemedIcons(QWidget* root);
 [[nodiscard]] QToolButton* MakeLargeButton(QWidget* parent, const QString& text, const QString& icon);
 [[nodiscard]] QToolButton* MakeLargeButton(QWidget* parent, const RibbonItem& item);
 
-/// Up to three small buttons under each other.
-[[nodiscard]] QWidget* MakeSmallButtons(QWidget* parent, const std::vector<RibbonItem>& items);
+/// Up to three small buttons under each other, with their names unless `iconsOnly`.
+[[nodiscard]] QWidget* MakeSmallButtons(QWidget* parent, const std::vector<RibbonItem>& items, bool iconsOnly = false);
+
+/// A large button for several commands. Its picture runs the one that was used last, and the name
+/// below opens the list. It has the object name of the command that it runs.
+class DropButton final : public QToolButton {
+public:
+    /// An item without a name starts a section of the list with its text.
+    DropButton(QWidget* parent, const QString& text, const std::vector<RibbonItem>& items);
+
+    /// Makes this command the one that the picture runs. False when the list does not have it.
+    bool Show(const QString& name);
+
+protected:
+    void mousePressEvent(QMouseEvent* event) override;
+
+private:
+    std::vector<RibbonItem> items_;
+    std::size_t current_ = 0;
+    QMenu* list_ = nullptr;
+};
 
 /// One tab of the ribbon. Panels that do not fit fold into a single button, from the right.
 /// Those marked as foldsLast do so after all others.

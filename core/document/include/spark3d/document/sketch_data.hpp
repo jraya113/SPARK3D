@@ -12,7 +12,7 @@ namespace spark3d::document {
 struct SketchPoint {
     int id = 0;
     kernel::Vec2 at{};
-    bool fixed = false; // Projected from the model, so the solver must not move it
+    bool fixed = false; // Projected from the model, or the origin, so the solver must not move it
 };
 
 struct SketchCurve {
@@ -41,6 +41,8 @@ enum class SketchConstraintKind {
     PointLineDistance, // 1 point, 1 line
     Angle,             // 2 lines, in degrees
     Diameter,          // 1 circle or arc
+    Midpoint,          // 1 point, 1 line
+    Fixed,             // 1 point that stays where it is, or 1 circle that keeps its size
 };
 
 struct SketchConstraint {

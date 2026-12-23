@@ -398,7 +398,7 @@ In Desktop mode, double-click the sketch in the model browser. A sketch that a s
 
 Keeps the sketch and goes back to the model. The view turns back to where it was, unless you turned it while the sketch was open.
 
-**Esc** first stops the tool, then clears the selection, and then finishes the sketch.
+**Esc** stops the tool and then clears the selection. It does not finish the sketch.
 
 #### Cancel Sketch {#sketch.cancel icon=cancel-sketch}
 
@@ -415,23 +415,17 @@ At first the axes, the center point and work planes are visible, and the three o
 
 ### Draw {#sketch-draw}
 
+In Desktop mode, one button holds all kinds of a shape. Its picture draws the kind you used last. Click the name below it to choose another one.
+
+**Type exact sizes:** while you draw, the sizes show beside the pointer. Type a number or a formula for the marked size, press **Tab** for the next one, and press **Enter** or click. Each size you typed becomes a dimension of the sketch. Before the first click, the sizes are X and Y, the distances from the center point.
+
+**Snap to places:** the pointer snaps to points, to the middle of lines, to curves, to the axes and to the center point. What you draw there stays attached.
+
 #### Line {#sketch.line icon=line}
 
 Draws straight lines. Click the start, then each next corner.
 
 Press **Esc** to stop. Lines that are nearly level or upright snap straight.
-
-#### Circle {#sketch.circle icon=circle}
-
-Draws a circle. Click the center, then a point on the circle.
-
-#### Arc {#sketch.arc icon=arc}
-
-Draws an arc around a center. Click the center, the start and the end.
-
-#### Rect {#sketch.rect icon=rectangle}
-
-Draws a rectangle. Click two opposite corners.
 
 #### Spline {#sketch.spline icon=spline}
 
@@ -439,21 +433,79 @@ Draws a smooth curve through the points you click. Double-click the last point.
 
 Click the first point again to close the curve.
 
-#### 3-Point Arc {#sketch.arc3 icon=arc-3-point}
+#### Center Point Circle {#sketch.circle icon=circle}
 
-Draws an arc through three points. Click the start, the end, and a point between them.
+Draws a circle. Click the center, then a point on the circle.
+
+#### Two Point Circle {#sketch.circle_two_point icon=circle-two-point}
+
+Draws a circle between two points. Click both ends of its diameter.
+
+#### Three Point Circle {#sketch.circle_three_point icon=circle-three-point}
+
+Draws the circle that goes through the three points you click.
+
+#### Tangent Circle {#sketch.circle_tangent icon=circle-tangent}
+
+Draws a circle that touches three lines. Click the lines.
 
 #### Ellipse {#sketch.ellipse icon=ellipse}
 
 Draws an ellipse. Click the center, the end of one axis, and a point for the other width.
 
-#### Polygon {#sketch.polygon icon=polygon}
+#### Three Point Arc {#sketch.arc3 icon=arc-3-point}
 
-Draws a shape with equal sides. Type the number of sides, then click the center and a corner.
+Draws an arc through three points. Click the start, the end, and a point between them.
 
-#### Slot {#sketch.slot icon=slot}
+#### Tangent Arc {#sketch.arc_tangent icon=arc-tangent}
+
+Continues a line or an arc smoothly. Click its end, then where the new arc ends.
+
+#### Center Point Arc {#sketch.arc icon=arc}
+
+Draws an arc around a center. Click the center, the start and the end.
+
+#### Two Point Rectangle {#sketch.rect icon=rectangle}
+
+Draws a rectangle. Click two opposite corners.
+
+#### Three Point Rectangle {#sketch.rect_three_point icon=rectangle-three-point}
+
+Draws a rectangle at any angle. Click both ends of one side, then a point on the opposite side.
+
+#### Two Point Center Rectangle {#sketch.rect_center icon=rectangle-center}
+
+Draws a rectangle around its center. Click the center, then a corner.
+
+#### Three Point Center Rectangle {#sketch.rect_center_three_point icon=rectangle-center-three-point}
+
+Draws a rectangle around its center at any angle. Click the center, the middle of one side, then a point on the side next to it.
+
+#### Center to Center Slot {#sketch.slot icon=slot}
 
 Draws a long hole with round ends. Click the centers of both ends, then a point on the side.
+
+#### Overall Slot {#sketch.slot_overall icon=slot-overall}
+
+Draws a slot by its full length. Click both outer ends, then a point on the side.
+
+#### Center Point Slot {#sketch.slot_center icon=slot-center}
+
+Draws a slot around its middle. Click the middle, the center of one end, then a point on the side.
+
+#### Three Point Arc Slot {#sketch.slot_arc_three_point icon=slot-arc-three-point}
+
+Draws a bent slot along an arc. Click the centers of both ends, a point on the arc between them, then a point on the side.
+
+#### Center Point Arc Slot {#sketch.slot_arc_center icon=slot-arc-center}
+
+Draws a bent slot around a center. Click the center of the arc, the centers of both ends, then a point on the side.
+
+#### Polygon {#sketch.polygon icon=polygon}
+
+Draws a shape with 3 to 120 equal sides. Type the number of sides, then click the center and a corner.
+
+Choose **circumscribed** to click the middle of a side instead of a corner.
 
 #### Point {#sketch.point icon=sketch-point}
 
@@ -469,7 +521,7 @@ Double-click the text to change it. Use [Emboss](#embossButton) to raise or engr
 
 #### Project Geometry {#sketch.project icon=project-edge}
 
-Uses an edge of the model in the sketch. The edges that you can click turn grey.
+Uses an edge of the model, an axis or the center point in the sketch. The edges that you can click turn grey.
 
 The sketch follows when that edge changes.
 
@@ -549,53 +601,65 @@ In Desktop mode, press **Delete**.
 
 ### Sizes and constraints {#sketch-constrain}
 
-Constraints keep a relation true while you change the sketch. Select the items first, then click the constraint.
+Constraints keep a relation true while you change the sketch. In Desktop mode, click the constraint and then the items, or select the items first. After the first way, the constraint stays on for the next items until you press **Esc**. In Tablet mode, select the items first.
 
-The status bar shows **Sketch DOF**, the number of ways the sketch can still move. Curves are blue while something can move and dark when everything is fixed. You can extrude a sketch either way. To fix a sketch in place, attach it to projected edges, because points do not lock to the origin.
+The status bar shows **Sketch DOF**, the number of ways the sketch can still move. Curves are blue while something can move and dark when everything is fixed. You can extrude a sketch either way. To hold a sketch in place, attach it to the center point, the axes or projected edges, or use [Fix](#sketch.fix).
 
 #### Dimension {#sketch.dimension icon=dimension}
 
-Sets the size of the selection. Select what to measure, then type the size.
+Sets a size. Click what to measure, click beside it, and type the size. To measure between two things, click both.
 
 You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
 
 #### Coincident {#sketch.coincident icon=coincident}
 
-Joins two points, or puts a point on a curve. Select both first.
+Joins two points, or puts a point on a curve.
 
-#### Parallel {#sketch.parallel icon=parallel}
+#### Collinear {#sketch.collinear icon=collinear}
 
-Makes two lines run in the same direction. Select both lines first.
-
-#### Perpendicular {#sketch.perp icon=perpendicular}
-
-Makes two lines meet at a right angle. Select both lines first.
-
-#### Tangent {#sketch.tangent icon=tangent}
-
-Makes a circle or arc touch a line or another circle or arc smoothly. Select both first.
+Puts two or more lines on one straight line.
 
 #### Concentric {#sketch.concentric icon=concentric}
 
-Gives two circles or arcs the same center. Select both first.
+Gives two circles or arcs the same center.
 
-#### Equal {#sketch.equal icon=equal}
+#### Fix {#sketch.fix icon=fix-point}
 
-Gives two lines the same length, or two circles or arcs the same radius. Select both first.
+Keeps a point or curve where it is.
+
+#### Parallel {#sketch.parallel icon=parallel}
+
+Makes two lines run in the same direction.
+
+#### Perpendicular {#sketch.perp icon=perpendicular}
+
+Makes two lines meet at a right angle.
 
 #### Horizontal {#sketch.horiz icon=horizontal}
 
-Makes lines level, or puts two points at the same height. Select one or more lines, or two points.
+Makes a line level, or puts two points at the same height.
 
 #### Vertical {#sketch.vert icon=vertical}
 
-Makes lines upright, or puts two points above each other. Select one or more lines, or two points.
+Makes a line upright, or puts two points above each other.
+
+#### Tangent {#sketch.tangent icon=tangent}
+
+Makes a circle or arc touch a line or another circle or arc smoothly.
 
 #### Symmetric {#sketch.symmetric icon=symmetric}
 
 Keeps two items at the same distance on both sides of a line.
 
-Select two points, two lines or two circles, then the line between them.
+Click two points, two lines or two circles, then the line between them.
+
+#### Equal {#sketch.equal icon=equal}
+
+Gives two lines the same length, or two circles or arcs the same radius.
+
+#### Midpoint {#sketch.midpoint icon=sketch-midpoint}
+
+Puts a point in the middle of a line. Click the point, then the line.
 
 ## 3D Model tab {#modeling}
 
@@ -3015,7 +3079,8 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | D | Dimension |
 | X, O | Trim, Offset |
 | Delete | Delete the selection |
-| Esc | Stop the tool, clear the selection, then finish the sketch |
+| Tab, Enter | While drawing: go to the next size, use the typed sizes |
+| Esc | Stop the tool, then clear the selection |
 
 ## Solve common problems {#problems}
 

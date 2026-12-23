@@ -221,6 +221,19 @@
         <file>svg/properties.svg</file>
         <file>svg/push-pull.svg</file>
         <file>svg/rectangle.svg</file>
+        <file>svg/sketch-midpoint.svg</file>
+        <file>svg/fix-point.svg</file>
+        <file>svg/slot-arc-center.svg</file>
+        <file>svg/slot-arc-three-point.svg</file>
+        <file>svg/slot-center.svg</file>
+        <file>svg/slot-overall.svg</file>
+        <file>svg/rectangle-center-three-point.svg</file>
+        <file>svg/rectangle-center.svg</file>
+        <file>svg/rectangle-three-point.svg</file>
+        <file>svg/arc-tangent.svg</file>
+        <file>svg/circle-tangent.svg</file>
+        <file>svg/circle-three-point.svg</file>
+        <file>svg/circle-two-point.svg</file>
         <file>svg/redo.svg</file>
         <file>svg/remote-solve.svg</file>
         <file>svg/results-animate.svg</file>

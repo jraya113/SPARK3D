@@ -160,6 +160,8 @@ constexpr std::array kConstraintKinds{
     NamedValue{SketchConstraintKind::PointLineDistance, "PointLineDistance"},
     NamedValue{SketchConstraintKind::Angle, "Angle"},
     NamedValue{SketchConstraintKind::Diameter, "Diameter"},
+    NamedValue{SketchConstraintKind::Midpoint, "Midpoint"},
+    NamedValue{SketchConstraintKind::Fixed, "Fixed"},
 };
 
 template <typename Table, typename Enum>
