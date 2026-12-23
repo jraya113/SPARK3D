@@ -2088,6 +2088,25 @@ Pick a face or an edge of each part, as for [Constrain](#constrainButton). While
 
 In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
 
+#### Drive {#driveConstraint icon=play}
+
+Moves a constraint or a joint through its values and takes the parts along, so that you see how a mechanism runs.
+
+1. Right-click a constraint or a joint in the browser and choose **Drive**.
+2. Type where it starts and ends. An angle can go on past 360 degrees.
+3. Press **Play**. The other buttons play backwards, go one step, or jump to an end.
+4. **OK** leaves the parts where they are now. **Cancel** puts them back.
+
+| Setting | What it does |
+| --- | --- |
+| Step | How far one step goes. Smaller steps are slower |
+| Pause | How long each step stays, in seconds |
+| Runs | How many times it plays |
+| There and back | Returns to the start before the next run |
+| Stop where parts touch | Stops at the first contact, and says which parts have met |
+
+You can drive Mate, Flush, Insert and Angle constraints, and Rotational, Slider, Cylindrical and Planar joints. Parts of a [contact set](#contactSetButton) always stop each other. To keep a run as a video, use [Animation](#animationButton).
+
 #### Motion {#motionButton icon=motion}
 
 Links the motion of parts that are connected by joints, so that a mechanism runs as a whole.

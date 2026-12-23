@@ -2,6 +2,7 @@
 
 #include "spark3d/assembly/constraint_types.hpp"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,6 +40,11 @@ public:
     /// as the constraints let it. Call it after Solve.
     void Drag(int part, const kernel::Vec3& pointOnPart, const kernel::Vec3& target);
 
+    /// Brings a constraint or a joint to another value, from where the parts are now, and the parts with
+    /// it. Take small steps, so that they do not change sides on the way. An angle goes on past 180 degrees.
+    /// Returns false and moves nothing when the parts cannot go there. Call it after Solve.
+    bool Drive(std::size_t constraint, DrivenValue what, double value);
+
     ConstraintSolver(const ConstraintSolver&) = delete;
     ConstraintSolver& operator=(const ConstraintSolver&) = delete;
     ~ConstraintSolver();
@@ -51,6 +57,9 @@ private:
     };
     [[nodiscard]] std::vector<Group> Groups() const;
     [[nodiscard]] bool SolveGroup(const Group& group);
+    /// Solves from the places that the parts have, and lets the first one stay where it is if nothing is grounded.
+    [[nodiscard]] bool Approach(const Group& group);
+    [[nodiscard]] bool TurnTo(const Group& group, std::size_t constraint, double angleDeg);
     [[nodiscard]] bool Settle(const Group& group, int iterations);
     void TurnOpposites(const Group& group);
     void PrepareLinks();
@@ -58,6 +67,8 @@ private:
     std::vector<RigidPart> parts_;
     std::vector<PartConstraint> constraints_;
     std::vector<std::string> errors_;
+    std::optional<double> drivenAngle_;       // Of the Angle that Drive has moved. Also beyond 180
+    std::optional<kernel::Vec3> drivenAxis_; // It turns around this, in the coordinates of its first part
     std::vector<Link> links_; // By the index of the constraint. Unused for those that are no links
 };
 

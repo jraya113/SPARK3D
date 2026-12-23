@@ -64,6 +64,12 @@ public:
     /// Begins to drag a component by a point of the model. Fails when it is grounded.
     [[nodiscard]] virtual kernel::Result<std::shared_ptr<ComponentDrag>> DragComponent(
         std::string_view bodyId, const kernel::Vec3& grabbed) const = 0;
+    /// Begins to move a constraint or a joint through its values. With `stopAtContact`, all parts stop
+    /// when they run into each other, and otherwise only those of a contact set.
+    [[nodiscard]] virtual kernel::Result<std::shared_ptr<ConstraintDrive>> DriveConstraint(
+        std::string_view featureId, assembly::DrivenValue what, bool stopAtContact) const = 0;
+    /// Leaves the parts where a drive has brought them, in one undo step.
+    virtual CommandResult KeepDriven(const ConstraintDrive& drive) = 0;
     [[nodiscard]] virtual AssemblyState GetAssemblyState() const = 0;
     /// Takes a feature out of the history. Unless `withDependents` is set, this fails while other
     /// features need it, and `failedFeatureIds` says which.

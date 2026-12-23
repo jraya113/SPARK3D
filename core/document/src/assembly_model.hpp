@@ -37,6 +37,9 @@ public:
     /// Null when the body is no component or cannot move.
     [[nodiscard]] static std::shared_ptr<ComponentDrag> Drag(std::shared_ptr<AssemblyModel> model,
                                                              std::string_view bodyId, const kernel::Vec3& grabbed);
+    /// Null when the constraint does not hold on to a part that can move.
+    [[nodiscard]] static std::shared_ptr<ConstraintDrive> Drive(std::shared_ptr<AssemblyModel> model, const FeatureNode& constraint,
+                                                                assembly::DrivenValue what, bool stopAtContact);
 
 private:
     struct Part {
@@ -55,7 +58,9 @@ private:
         kernel::Vec3 axis{};              // In that part. Zero when there is none
         bool isExact = false;             // A bolt or a pin, not just a face
     };
+    class Contacts;
     class Pull;
+    class Driver;
 
     std::vector<Part> parts_;
     std::vector<Constraint> constraints_;

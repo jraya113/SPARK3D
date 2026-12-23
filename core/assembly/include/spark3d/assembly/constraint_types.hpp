@@ -105,6 +105,9 @@ struct PartConstraint {
     bool flipped = false;  // The other way round, or the inside of a tangent face
     /// Holds a joint at `offset` and `angleDeg`, also where it could move.
     bool driven = false;
+    /// What a driven joint leaves free all the same.
+    bool freeSlide = false;
+    bool freeTurn = false;
     std::optional<Range> slideLimits; // In mm, for joints that slide
     std::optional<Range> turnLimits;  // In degrees, for joints that turn
 
@@ -124,6 +127,9 @@ struct RigidPart {
     bool fixed = false;
     kernel::BoundingBox bounds{}; // In its own coordinates
 };
+
+/// The value of a constraint or a joint that is moved from one end to the other.
+enum class DrivenValue { Offset, Angle };
 
 struct JointPosition {
     double slide = 0.0;   // In mm

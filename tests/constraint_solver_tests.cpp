@@ -136,6 +136,45 @@ TEST(ConstraintSolverTest, AnglesAndTangents) {
     EXPECT_NE(wrong.ErrorOf(0).find("cylinder"), std::string::npos);
 }
 
+TEST(ConstraintSolverTest, AnAngleIsDrivenAllTheWayAround) {
+    // The second block turns on a hinge along Y, held by the angle between the two tops.
+    const Datum hinge{Form::Axis, {0, 15, 0}, {0, 1, 0}, {1, 0, 0}, 0};
+    auto angle = Make(ConstraintKind::Angle, 0, kTop, 1, kTop);
+    ConstraintSolver solver({Block({}, true), Block({})}, {Make(ConstraintKind::Rotational, 0, hinge, 1, hinge), angle});
+    ASSERT_TRUE(solver.Solve()) << solver.ErrorOf(1);
+    double turned = 0.0;
+    Vec3 last = solver.Parts()[1].place.xDir;
+    for (double at = 5.0; at <= 540.0; at += 5.0) {
+        ASSERT_TRUE(solver.Drive(1, DrivenValue::Angle, at)) << at;
+        const Vec3& now = solver.Parts()[1].place.xDir;
+        const double step = std::atan2(last.z * now.x - last.x * now.z, Dot(last, now)) * 57.29577951308232; // Around Y
+        turned += step;
+        EXPECT_NEAR(std::abs(step), 5.0, 1e-3) << at;
+        last = now;
+        ExpectNear(solver.Parts()[1].place.origin, {0, 0, 0}, 1e-3);
+    }
+    EXPECT_NEAR(std::abs(turned), 540.0, 0.1);
+}
+
+TEST(ConstraintSolverTest, ADrivenJointTakesItsLinkAlong) {
+    const Datum here{Form::Axis, {10, 10, 10}, {0, 0, 1}, {1, 0, 0}, 0};
+    auto gear = PartConstraint{};
+    gear.kind = ConstraintKind::Gear;
+    gear.firstJoint = 0;
+    gear.secondJoint = 1;
+    gear.firstCount = 10;
+    gear.secondCount = 20;
+    ConstraintSolver solver({Block({}, true), Block({}), Block({})},
+                            {Make(ConstraintKind::Rotational, 0, here, 1, here), Make(ConstraintKind::Rotational, 0, kHole2, 2, kHole2), gear});
+    ASSERT_TRUE(solver.Solve());
+    const double before = solver.PositionOf(1).turnDeg;
+    for (double at = 5.0; at <= 90.0; at += 5.0) {
+        ASSERT_TRUE(solver.Drive(0, DrivenValue::Angle, at)) << at;
+    }
+    EXPECT_NEAR(solver.PositionOf(0).turnDeg, 90.0, 1e-3);
+    EXPECT_NEAR(std::abs(solver.PositionOf(1).turnDeg - before), 45.0, 1e-3);
+}
+
 TEST(ConstraintSolverTest, SymmetryMirrorsInAPlane) {
     const auto symmetric = [](const Datum& first, const Datum& second) {
         auto c = Make(ConstraintKind::Symmetry, 0, first, 1, second);

@@ -1136,6 +1136,46 @@ TEST_F(ConstraintTest, APartBringsItsJointOrigins) {
     EXPECT_NE(session.AddFeature(joint).error.find("joint origin"), std::string::npos);
 }
 
+TEST_F(ConstraintTest, AConstraintIsDrivenAndItsValueKept) {
+    using spark3d::assembly::DrivenValue;
+    const auto mate = Add(Constrain(ConstraintKind::Mate, {0, 0, 1}, {0, 0, -1}));
+    const auto before = session.ContentId();
+    const auto drive = session.DriveConstraint(mate, DrivenValue::Offset, false);
+    ASSERT_TRUE(drive.ok) << drive.error;
+    EXPECT_NEAR(drive.value->Value(), 0.0, 1e-9);
+    EXPECT_TRUE(drive.value->To(12.0));
+    ASSERT_EQ(drive.value->Places().size(), 1U);
+    EXPECT_EQ(session.ContentId(), before); // Nothing is kept yet.
+    ASSERT_TRUE(session.KeepDriven(*drive.value).ok);
+    EXPECT_NEAR(Second().min.z, 22.0, 1e-3);
+    EXPECT_NEAR(session.GetFeature(mate)->parameters.at(param::kOffset), 12.0, 1e-9);
+    ASSERT_TRUE(session.Undo().ok); // Value and places are one step.
+    EXPECT_NEAR(Second().min.z, 10.0, 1e-3);
+    EXPECT_FALSE(session.DriveConstraint(mate, DrivenValue::Angle, false).ok);
+}
+
+TEST_F(ConstraintTest, ADriveStopsWherePartsTouch) {
+    using spark3d::assembly::DrivenValue;
+    auto second = *session.GetFeature("feat_2");
+    second.plane = spark3d::document::PlaceFromAngles({100, 0, 0}, {0, 0, 0});
+    ASSERT_TRUE(session.UpdateFeature(second).ok);
+    // The right side of the first plate and the left one of the second plate, 70 mm apart
+    auto apart = Constrain(ConstraintKind::Mate, {1, 0, 0}, {-1, 0, 0});
+    apart.parameters[param::kOffset] = 70.0;
+    const auto mate = Add(apart);
+    const auto through = session.DriveConstraint(mate, DrivenValue::Offset, false);
+    ASSERT_TRUE(through.ok) << through.error;
+    EXPECT_TRUE(through.value->To(-10.0));
+    const auto careful = session.DriveConstraint(mate, DrivenValue::Offset, true);
+    ASSERT_TRUE(careful.ok) << careful.error;
+    EXPECT_FALSE(careful.value->To(-10.0));
+    EXPECT_NEAR(careful.value->Value(), 0.0, 0.06);
+    ASSERT_TRUE(careful.value->StoppedBy());
+    EXPECT_EQ(careful.value->StoppedBy()->first, "body_1");
+    EXPECT_TRUE(careful.value->To(20.0)); // Away again
+    EXPECT_FALSE(careful.value->StoppedBy());
+}
+
 TEST_F(ConstraintTest, PartsOfAContactSetStopWhenTheyTouch) {
     // The second plate stands on the same ground, 70 mm away.
     auto second = *session.GetFeature("feat_2");

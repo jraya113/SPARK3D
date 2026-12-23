@@ -37,6 +37,9 @@ public:
     CommandResult SetComponentPlaces(const std::vector<ComponentPlace>& places) override;
     [[nodiscard]] kernel::Result<std::shared_ptr<ComponentDrag>> DragComponent(
         std::string_view bodyId, const kernel::Vec3& grabbed) const override;
+    [[nodiscard]] kernel::Result<std::shared_ptr<ConstraintDrive>> DriveConstraint(
+        std::string_view featureId, assembly::DrivenValue what, bool stopAtContact) const override;
+    CommandResult KeepDriven(const ConstraintDrive& drive) override;
     [[nodiscard]] AssemblyState GetAssemblyState() const override;
     CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) override;
     CommandResult ReplaceFeature(

@@ -530,6 +530,9 @@ private:
     /// One of the tools that use the clicks in the 3D view by themselves is running.
     [[nodiscard]] bool IsToolRunning() const;
     void BuildAssembleTool();
+    /// Runs a constraint or a joint through its values, with the parts that hang on it.
+    void DriveConstraint(const QString& featureId);
+    void ShowPlaces(const std::vector<document::ComponentPlace>& places);
     void OnAssemble();
     /// A corner, middle or center that a click for a constraint or a joint can mean.
     struct SnapPoint {

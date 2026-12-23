@@ -2114,6 +2114,45 @@ kernel::Result<std::shared_ptr<ComponentDrag>> DocumentSession::DragComponent(
     return drag ? Out::Success(std::move(drag)) : Out::Failure(NameOf(*f) + " is grounded");
 }
 
+kernel::Result<std::shared_ptr<ConstraintDrive>> DocumentSession::DriveConstraint(
+    std::string_view featureId, assembly::DrivenValue what, bool stopAtContact) const {
+    using Out = kernel::Result<std::shared_ptr<ConstraintDrive>>;
+    const FeatureNode* f = impl_->FindFeature(featureId);
+    if (!f || !IsActive(*f)) {
+        return Out::Failure("The constraint is not there, or suppressed");
+    }
+    const auto values = DrivenValuesOf(*f);
+    if (std::find(values.begin(), values.end(), what) == values.end()) {
+        return Out::Failure(NameOf(*f) + " has no value that can be driven");
+    }
+    if (!f->error.empty()) {
+        return Out::Failure(NameOf(*f) + " is broken: " + f->error);
+    }
+    auto model = std::make_shared<AssemblyModel>(Impl::ModelOf(impl_->WithoutFailed(), impl_->bodies));
+    model->Solve();
+    auto drive = AssemblyModel::Drive(std::move(model), *f, what, stopAtContact);
+    return drive ? Out::Success(std::move(drive)) : Out::Failure(NameOf(*f) + " cannot move, because its parts are grounded");
+}
+
+CommandResult DocumentSession::KeepDriven(const ConstraintDrive& drive) {
+    return ExecuteTransaction("KeepDriven", [&]() -> CommandResult {
+        FeatureNode* f = impl_->FindFeature(drive.FeatureId());
+        if (!f) {
+            return CommandResult::Failure("KeepDriven", "Constraint not found: '" + drive.FeatureId() + "'");
+        }
+        for (const auto& [name, value] : drive.Parameters()) {
+            f->parameters[name] = value;
+            f->formulas.erase(name);
+        }
+        for (const auto& part : drive.Places()) {
+            if (FeatureNode* component = impl_->FindFeature(part.featureId)) {
+                component->plane = part.place;
+            }
+        }
+        return impl_->RebuildAllBodies();
+    });
+}
+
 AssemblyState DocumentSession::GetAssemblyState() const {
     AssemblyModel model = Impl::ModelOf(impl_->WithoutFailed(), impl_->bodies);
     model.Solve();

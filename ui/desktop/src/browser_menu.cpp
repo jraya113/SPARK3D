@@ -403,6 +403,9 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     if (const auto f = session_.GetFeature(feature.toStdString())) {
         const bool isSketch = f->type == FeatureType::Sketch && !document::IsDerived(*f);
         menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
+        if (!document::DrivenValuesOf(*f).empty()) {
+            menu.addAction(tr("Drive..."), this, run([this, feature]() { DriveConstraint(feature); }))->setEnabled(!f->suppressed);
+        }
         const std::string placed = item->data(0, kRoleBodyId).toString().toStdString();
         const bool hasBody = !placed.empty() && session_.GetBodyShape(placed);
         if (f->type == FeatureType::Component) {

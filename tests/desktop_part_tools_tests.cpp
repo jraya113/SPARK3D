@@ -94,6 +94,7 @@ protected:
         }
         FeatureNode flush;
         flush.type = FeatureType::Constraint;
+        flush.name = "Flush1";
         flush.parameters = {{"kind", static_cast<double>(spark3d::document::ConstraintKind::Flush)}};
         flush.targetBodyId = "body_1";
         flush.targetFaceId = Top("body_1");
@@ -296,6 +297,62 @@ TEST_F(DesktopPartToolsTest, SymmetryTakesAPlaneOfTheBrowser) {
     ASSERT_EQ(session.ListFeatures().size(), 3U);
     // The right side of the first block is at x = 40, so the left side of the second one is at -40.
     EXPECT_NEAR(session.ListBodies()[1].bounds.min.x, -40.0, 1e-3);
+}
+
+TEST_F(DesktopPartToolsTest, DriveRunsThroughTheValuesAndKeepsTheLastOne) {
+    PlaceHeldPair();
+    const QString flush = QString::fromStdString(session.ListFeatures().back().id);
+    auto* tree = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"));
+    const auto drive = [&](const std::function<void(QDialog&)>& use) {
+        const auto rows = tree->findItems(QStringLiteral("Flush"), Qt::MatchStartsWith | Qt::MatchRecursive);
+        ASSERT_FALSE(rows.isEmpty());
+        for (auto* up = rows[0]->parent(); up; up = up->parent()) {
+            up->setExpanded(true);
+        }
+        tree->scrollToItem(rows[0]);
+        bool found = false;
+        QTimer::singleShot(0, [&]() {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            ASSERT_NE(menu, nullptr);
+            for (auto* action : menu->actions()) {
+                if (action->text() == QStringLiteral("Drive...")) {
+                    found = true;
+                    QTimer::singleShot(0, [&]() {
+                        auto* panel = OpenDialog();
+                        ASSERT_NE(panel, nullptr);
+                        use(*panel);
+                    });
+                    menu->close();
+                    action->trigger();
+                    return;
+                }
+            }
+            menu->close();
+        });
+        emit tree->customContextMenuRequested(tree->visualItemRect(rows[0]).center());
+        EXPECT_TRUE(found);
+    };
+    const auto offset = [&]() { return session.GetFeature(flush.toStdString())->parameters["offset"]; };
+    const auto run = [&](QDialog& panel) {
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("end"))->setValue(4.0);
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("step"))->setValue(1.0);
+        panel.findChild<QToolButton*>(QStringLiteral("drivePlay"))->click();
+        auto* now = panel.findChild<QDoubleSpinBox*>(QStringLiteral("now"));
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return std::abs(now->value() - 4.0) < 1e-6; }, 5000)) << now->value();
+        panel.findChild<QToolButton*>(QStringLiteral("driveStepBack"))->click();
+        EXPECT_NEAR(now->value(), 3.0, 1e-6);
+    };
+    const auto before = session.ContentId();
+    drive([&](QDialog& panel) {
+        run(panel);
+        panel.reject();
+    });
+    EXPECT_EQ(session.ContentId(), before);
+    drive([&](QDialog& panel) {
+        run(panel);
+        panel.accept();
+    });
+    EXPECT_NEAR(offset(), 3.0, 1e-6) << status;
 }
 
 TEST_F(DesktopPartToolsTest, GridSnapMovesInSteps) {

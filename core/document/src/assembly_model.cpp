@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <map>
 #include <set>
 #include <utility>
 
@@ -369,20 +370,20 @@ AssemblyState AssemblyModel::State() const {
     return out;
 }
 
-class AssemblyModel::Pull final : public ComponentDrag {
+/// Parts that stop each other. Those that are in each other at the beginning do not.
+class AssemblyModel::Contacts {
 public:
-    Pull(std::shared_ptr<AssemblyModel> model, int part, const kernel::Vec3& pointOnPart)
-        : model_(std::move(model)), part_(part), point_(pointOnPart) {
+    Contacts(const AssemblyModel& model, const std::vector<std::vector<std::size_t>>& sets) : model_(model) {
         std::map<std::size_t, std::shared_ptr<const assembly::ContactSurface>> surfaces;
         const auto surfaceOf = [&](std::size_t index) {
             const auto [found, isNew] = surfaces.try_emplace(index);
             if (isNew) {
-                found->second = assembly::ContactSurface::Make(model_->parts_[index].shape).value;
+                found->second = assembly::ContactSurface::Make(model_.parts_[index].shape).value;
             }
             return found->second;
         };
         std::set<std::pair<std::size_t, std::size_t>> seen;
-        for (const auto& set : model_->contactSets_) {
+        for (const auto& set : sets) {
             for (auto a = set.begin(); a != set.end(); ++a) {
                 for (auto b = std::next(a); b != set.end(); ++b) {
                     const auto pair = std::minmax(*a, *b);
@@ -404,9 +405,53 @@ public:
         }
     }
 
+    struct Hit {
+        kernel::Vec3 normal{};
+        std::pair<std::string, std::string> bodies;
+    };
+    [[nodiscard]] std::optional<Hit> Find() const {
+        for (const auto& contact : contacts_) {
+            if (const auto normal = Overlap(contact)) {
+                return Hit{*normal, BodiesOf(contact)};
+            }
+        }
+        return std::nullopt;
+    }
+    [[nodiscard]] bool IsEmpty() const { return contacts_.empty(); }
+    /// The longest way that no part can jump over, in mm
+    [[nodiscard]] double Step() const { return step_; }
+    [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& Overlapped() const { return overlapped_; }
+
+private:
+    struct Contact {
+        std::size_t first = 0;
+        std::size_t second = 0;
+        std::shared_ptr<const assembly::ContactSurface> a;
+        std::shared_ptr<const assembly::ContactSurface> b;
+    };
+
+    [[nodiscard]] const assembly::RigidPart& Now(std::size_t part) const { return model_.solver_->Parts()[part]; }
+    [[nodiscard]] std::optional<kernel::Vec3> Overlap(const Contact& c) const {
+        return assembly::FindOverlap(*c.a, Now(c.first).place, *c.b, Now(c.second).place);
+    }
+    [[nodiscard]] std::pair<std::string, std::string> BodiesOf(const Contact& c) const {
+        return {model_.parts_[c.first].bodyId, model_.parts_[c.second].bodyId};
+    }
+
+    const AssemblyModel& model_;
+    std::vector<Contact> contacts_;
+    double step_ = 1.0e6;
+    std::vector<std::pair<std::string, std::string>> overlapped_;
+};
+
+class AssemblyModel::Pull final : public ComponentDrag {
+public:
+    Pull(std::shared_ptr<AssemblyModel> model, int part, const kernel::Vec3& pointOnPart)
+        : model_(std::move(model)), part_(part), point_(pointOnPart), contacts_(*model_, model_->contactSets_) {}
+
     std::vector<ComponentPlace> To(const kernel::Vec3& target) override {
         stoppedBy_.reset();
-        if (contacts_.empty()) {
+        if (contacts_.IsEmpty()) {
             model_->solver_->Drag(part_, point_, target);
         } else if (const auto hit = MoveTo(target)) {
             // The rest of the way along the face that was hit
@@ -419,25 +464,11 @@ public:
     }
 
     [[nodiscard]] std::optional<std::pair<std::string, std::string>> StoppedBy() const override { return stoppedBy_; }
-    [[nodiscard]] std::vector<std::pair<std::string, std::string>> OverlappedBefore() const override { return overlapped_; }
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> OverlappedBefore() const override { return contacts_.Overlapped(); }
 
 private:
-    struct Contact {
-        std::size_t first = 0;
-        std::size_t second = 0;
-        std::shared_ptr<const assembly::ContactSurface> a;
-        std::shared_ptr<const assembly::ContactSurface> b;
-    };
-
-    [[nodiscard]] const assembly::RigidPart& Now(std::size_t part) const { return model_->solver_->Parts()[part]; }
     [[nodiscard]] kernel::Vec3 Point() const {
-        return FromPlace(Now(static_cast<std::size_t>(part_)).place, {point_, {0, 0, 1}, {1, 0, 0}}).origin;
-    }
-    [[nodiscard]] std::optional<kernel::Vec3> Overlap(const Contact& c) const {
-        return assembly::FindOverlap(*c.a, Now(c.first).place, *c.b, Now(c.second).place);
-    }
-    [[nodiscard]] std::pair<std::string, std::string> BodiesOf(const Contact& c) const {
-        return {model_->parts_[c.first].bodyId, model_->parts_[c.second].bodyId};
+        return FromPlace(model_->solver_->Parts()[static_cast<std::size_t>(part_)].place, {point_, {0, 0, 1}, {1, 0, 0}}).origin;
     }
 
     /// Goes there in steps that no part can jump over, and stops at the first contact. Returns the
@@ -450,16 +481,14 @@ private:
                                 from.z + (target.z - from.z) * part};
         };
         const double length = std::hypot(target.x - from.x, target.y - from.y, target.z - from.z);
-        const int steps = static_cast<int>(std::clamp(std::ceil(length / std::max(step_, 0.05)), 1.0, 60.0));
+        const int steps = static_cast<int>(std::clamp(std::ceil(length / std::max(contacts_.Step(), 0.05)), 1.0, 60.0));
         std::optional<kernel::Vec3> hit;
         const auto isFree = [&](double part) {
             solver.Drag(part_, point_, at(part));
-            for (const auto& contact : contacts_) {
-                if (const auto normal = Overlap(contact)) {
-                    hit = normal;
-                    stoppedBy_ = BodiesOf(contact);
-                    return false;
-                }
+            if (const auto found = contacts_.Find()) {
+                hit = found->normal;
+                stoppedBy_ = found->bodies;
+                return false;
             }
             return true;
         };
@@ -489,11 +518,139 @@ private:
     std::shared_ptr<AssemblyModel> model_;
     int part_;
     kernel::Vec3 point_;
-    std::vector<Contact> contacts_;
-    double step_ = 1.0e6; // In mm
+    Contacts contacts_;
     std::optional<std::pair<std::string, std::string>> stoppedBy_;
-    std::vector<std::pair<std::string, std::string>> overlapped_;
 };
+
+class AssemblyModel::Driver final : public ConstraintDrive {
+public:
+    Driver(std::shared_ptr<AssemblyModel> model, FeatureNode constraint, std::size_t index, assembly::DrivenValue what, bool stopAtContact)
+        : model_(std::move(model)), constraint_(std::move(constraint)), index_(index), what_(what),
+          contacts_(*model_, stopAtContact ? EveryPart(*model_) : model_->contactSets_) {
+        const bool isAngle = what_ == assembly::DrivenValue::Angle;
+        const auto kind = static_cast<ConstraintKind>(static_cast<int>(Get(constraint_, param::kKind)));
+        isHeld_ = !assembly::IsJoint(kind) || kind == ConstraintKind::Rigid || Get(constraint_, param::kDriven) != 0.0 ||
+                  !(isAngle ? assembly::CanTurn(kind) : assembly::CanSlide(kind));
+        const auto now = model_->solver_->PositionOf(index_);
+        value_ = isHeld_ ? Get(constraint_, isAngle ? param::kAngleDeg : param::kOffset) : isAngle ? now.turnDeg : now.slide;
+        for (const auto& part : model_->solver_->Parts()) {
+            const auto& b = part.bounds;
+            size_ = std::max({size_, b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z});
+        }
+    }
+
+    [[nodiscard]] const std::string& FeatureId() const override { return constraint_.id; }
+    [[nodiscard]] double Value() const override { return value_; }
+    [[nodiscard]] std::vector<ComponentPlace> Places() const override { return model_->Moved(); }
+    [[nodiscard]] std::optional<std::pair<std::string, std::string>> StoppedBy() const override { return stoppedBy_; }
+
+    bool To(double value) override {
+        stoppedBy_.reset();
+        auto& solver = *model_->solver_;
+        // The solver finds its way in small steps, and with contacts no part may jump over another one.
+        const bool isAngle = what_ == assembly::DrivenValue::Angle;
+        double step = isAngle ? 5.0 : std::max(0.1 * size_, 1.0);
+        if (!contacts_.IsEmpty()) {
+            const double way = std::max(contacts_.Step(), 0.05);
+            step = std::min(step, isAngle ? way / std::max(size_, 1.0) * 57.3 : way);
+        }
+        const double from = value_;
+        const int steps = static_cast<int>(std::clamp(std::ceil(std::abs(value - from) / std::max(step, 1.0e-3)), 1.0, 2000.0));
+        const auto isFree = [&](double at) {
+            if (!solver.Drive(index_, what_, at)) {
+                return false;
+            }
+            const auto hit = contacts_.Find();
+            if (hit) {
+                stoppedBy_ = hit->bodies;
+            }
+            return !hit;
+        };
+        for (int i = 1; i <= steps; ++i) {
+            const double next = i == steps ? value : from + (value - from) * i / steps;
+            if (isFree(next)) {
+                value_ = next;
+                continue;
+            }
+            double high = next;
+            static_cast<void>(solver.Drive(index_, what_, value_));
+            for (int half = 0; half < 10; ++half) {
+                const double middle = 0.5 * (value_ + high);
+                if (isFree(middle)) {
+                    value_ = middle;
+                } else {
+                    high = middle;
+                    static_cast<void>(solver.Drive(index_, what_, value_));
+                }
+            }
+            return false;
+        }
+        return true;
+    }
+
+    [[nodiscard]] std::map<std::string, double> Parameters() const override {
+        if (!isHeld_) {
+            return {};
+        }
+        if (what_ == assembly::DrivenValue::Offset) {
+            return {{param::kOffset, value_}};
+        }
+        const double inside = value_ - 360.0 * std::floor(value_ / 360.0);
+        const bool folds = static_cast<int>(Get(constraint_, param::kKind)) == static_cast<int>(ConstraintKind::Angle);
+        return {{param::kAngleDeg, inside > 180.0 ? (folds ? 360.0 - inside : inside - 360.0) : inside}};
+    }
+
+private:
+    [[nodiscard]] static std::vector<std::vector<std::size_t>> EveryPart(const AssemblyModel& model) {
+        std::vector<std::size_t> all;
+        for (std::size_t i = 0; i < model.parts_.size(); ++i) {
+            if (!model.parts_[i].bodyId.empty()) {
+                all.push_back(i);
+            }
+        }
+        return {all};
+    }
+
+    std::shared_ptr<AssemblyModel> model_;
+    FeatureNode constraint_;
+    std::size_t index_;
+    assembly::DrivenValue what_;
+    Contacts contacts_;
+    bool isHeld_ = true; // The feature holds the value, so it changes with the drive
+    double value_ = 0.0;
+    double size_ = 1.0; // Of the largest part, in mm
+    std::optional<std::pair<std::string, std::string>> stoppedBy_;
+};
+
+std::vector<assembly::DrivenValue> DrivenValuesOf(const FeatureNode& constraint) {
+    using assembly::DrivenValue;
+    if (constraint.type != FeatureType::Constraint) {
+        return {};
+    }
+    switch (static_cast<ConstraintKind>(static_cast<int>(Get(constraint, param::kKind)))) {
+    case ConstraintKind::Mate:
+    case ConstraintKind::Flush:
+    case ConstraintKind::Insert:
+    case ConstraintKind::Planar:
+    case ConstraintKind::Slider: return {DrivenValue::Offset};
+    case ConstraintKind::Angle:
+    case ConstraintKind::Rotational: return {DrivenValue::Angle};
+    case ConstraintKind::Cylindrical: return {DrivenValue::Angle, DrivenValue::Offset};
+    default: return {};
+    }
+}
+
+std::shared_ptr<ConstraintDrive> AssemblyModel::Drive(std::shared_ptr<AssemblyModel> model, const FeatureNode& constraint,
+                                                      assembly::DrivenValue what, bool stopAtContact) {
+    const auto found = std::find_if(model->constraints_.begin(), model->constraints_.end(),
+                                    [&](const auto& c) { return c.featureId == constraint.id; });
+    if (found == model->constraints_.end() || !found->index) {
+        return nullptr;
+    }
+    const std::size_t index = *found->index;
+    auto drive = std::make_shared<Driver>(model, constraint, index, what, stopAtContact);
+    return model->solver_->Drive(index, what, drive->Value()) ? drive : nullptr;
+}
 
 std::shared_ptr<ComponentDrag> AssemblyModel::Drag(std::shared_ptr<AssemblyModel> model, std::string_view bodyId,
                                                    const kernel::Vec3& grabbed) {
