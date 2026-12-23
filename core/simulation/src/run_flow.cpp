@@ -1,7 +1,6 @@
 #include "spark3d/simulation/run_study.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
-#include "spark3d/meshing/gmsh_mesher.hpp"
 #include "spark3d/simulation/flow_case.hpp"
 #include "spark3d/simulation/flow_space.hpp"
 #include "spark3d/solvers/solver_runner.hpp"
@@ -16,6 +15,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace spark3d::simulation {
 
@@ -102,11 +102,6 @@ double ShadowOf(const FlowMesh& mesh, const Vec3& wind) {
     return static_cast<double>(std::count(dark.begin(), dark.end(), true)) * step * step;
 }
 
-double DistanceTo(const kernel::BoundingBox& box, const Vec3& p) {
-    const auto outside = [](double x, double lo, double hi) { return std::max({lo - x, x - hi, 0.0}); };
-    return std::hypot(outside(p.x, box.min.x, box.max.x), outside(p.y, box.min.y, box.max.y), outside(p.z, box.min.z, box.max.z));
-}
-
 const Load* WindOf(const Study& study) {
     const auto it = std::find_if(study.loads.begin(), study.loads.end(), [](const Load& l) { return l.kind == LoadKind::Wind; });
     return it == study.loads.end() ? nullptr : &*it;
@@ -116,27 +111,29 @@ bool IsOpening(LoadKind kind) {
     return kind == LoadKind::FlowSpeed || kind == LoadKind::FlowVolume || kind == LoadKind::FlowPressure;
 }
 
-/// Small elements at the body and behind it, larger ones farther away.
-meshing::VolumeMeshOptions SizesAround(const FlowSpace& space, const kernel::BoundingBox& box, const Vec3& wind, double given) {
-    const double thickness = std::min({box.SizeX(), box.SizeY(), box.SizeZ()});
-    const double near = given > 0.0 ? given : std::clamp(0.35 * thickness, space.width / 40.0, space.width / 14.0);
-    meshing::VolumeMeshOptions options;
-    options.size = 2.0 * std::max(space.width, 0.2 * space.length);
-    options.minSize = 0.25 * near;
-    const Vec3 along = Unit(wind);
-    const Vec3 middle{0.5 * (box.min.x + box.max.x), 0.5 * (box.min.y + box.max.y), 0.5 * (box.min.z + box.max.z)};
-    const double wake = 3.0 * space.width;
-    options.sizeAt = [=](const Vec3& p) {
-        const double behind = std::clamp(Dot(Minus(p, middle), along) - 0.5 * space.length, 0.0, wake);
-        const double away = DistanceTo(box, Minus(p, Times(along, behind)));
-        return near * (1.0 + behind / space.width) + 0.25 * away;
-    };
-    for (std::size_t i = 0; i < space.faces.size(); ++i) {
-        if (space.faces[i].kind == FlowBoundary::Wall) {
-            options.faceSizes.push_back({{static_cast<int>(i)}, near});
+// So many of the results that simpleFoam saves make one average.
+constexpr std::size_t kAveraged = 4;
+
+/// The average of `kAveraged` results, the last of which is `skip` before the end.
+FlowTotals AverageOf(const std::vector<FlowTotals>& seen, std::size_t skip) {
+    FlowTotals average = seen[seen.size() - 1 - skip];
+    const double part = 1.0 / static_cast<double>(kAveraged);
+    average.pressureForce = {};
+    average.frictionForce = {};
+    for (auto& opening : average.openings) {
+        opening.flow = 0.0;
+        opening.pressure = 0.0;
+    }
+    for (std::size_t i = 0; i < kAveraged; ++i) {
+        const FlowTotals& one = seen[seen.size() - 1 - skip - i];
+        average.pressureForce = Plus(average.pressureForce, Times(one.pressureForce, part));
+        average.frictionForce = Plus(average.frictionForce, Times(one.frictionForce, part));
+        for (std::size_t k = 0; k < average.openings.size() && k < one.openings.size(); ++k) {
+            average.openings[k].flow += part * one.openings[k].flow;
+            average.openings[k].pressure += part * one.openings[k].pressure;
         }
     }
-    return options;
+    return average;
 }
 
 /// The number after "Time = " at the start of a line of simpleFoam.
@@ -220,7 +217,7 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
     }
     meshing::VolumeMeshOptions options;
     if (wind) {
-        options = SizesAround(space.value, box.value, windSpeed, study.elementSize);
+        options = SizesAround(space.value, windSpeed, study.elementSize);
     } else {
         // A round opening of this area
         double smallest = 0.0;
@@ -234,14 +231,10 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
         options.size = study.elementSize > 0.0 ? study.elementSize : smallest / 9.0;
         options.minSize = 0.3 * options.size;
     }
-    const auto mesh = meshing::GmshMesher::MeshSolid(space.value.shape, options);
-    if (!mesh) {
-        return Out::Failure(mesh.error);
-    }
+    auto flowMesh = MeshFlow(space.value, options);
     if (cancelled()) {
         return Out::Failure({});
     }
-    auto flowMesh = BuildFlowMesh(mesh.value, space.value);
     if (!flowMesh) {
         return Out::Failure(flowMesh.error);
     }
@@ -307,9 +300,12 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
     }
     // The solver goes on until its equations hardly change, which can take far longer than the
     // forces and pressures need to settle. So look at those whenever it saves them.
+    // Behind a blunt body the flow swings back and forth for ever, and so do the forces, around
+    // values that soon stay the same. So the averages over some time are compared as well.
     std::atomic<bool> stop = false;
     bool settled = false;
-    std::optional<FlowTotals> before;
+    bool swings = false;
+    std::vector<FlowTotals> seen;
     int same = 0;
     solvers::OpenFoamJob job;
     job.caseDir = folder.Path();
@@ -334,10 +330,14 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
         if (!now) {
             return;
         }
-        same = before && SameTotals(*before, now.value) ? same + 1 : 0;
-        before = std::move(now.value);
+        same = !seen.empty() && SameTotals(seen.back(), now.value) ? same + 1 : 0;
+        seen.push_back(std::move(now.value));
         if (same >= 2) {
             settled = true;
+            stop = true;
+        } else if (seen.size() >= 2 * kAveraged && SameTotals(AverageOf(seen, kAveraged), AverageOf(seen, 0))) {
+            settled = true;
+            swings = true;
             stop = true;
         }
     };
@@ -362,6 +362,13 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
     auto& found = read.value;
     found.reynolds = reynolds;
     found.settled = settled;
+    if ((swings || !settled) && seen.size() >= kAveraged) {
+        // One moment says little about forces that go up and down.
+        const auto average = AverageOf(seen, 0);
+        found.totals.pressureForce = average.pressureForce;
+        found.totals.frictionForce = average.frictionForce;
+        found.totals.openings = average.openings;
+    }
     double fastest = 0.0;
     for (const auto& v : found.velocity) {
         fastest = std::max(fastest, Length(v));
@@ -371,7 +378,8 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
     }
     if (!settled) {
         result.warnings.push_back(
-            "The flow did not become steady. It may swing back and forth in reality, and the results are those of one moment");
+            "The flow did not become steady. It may swing back and forth in reality. The forces and flows are averages over the "
+            "last iterations, and the pictures show one moment");
     }
     if (flow.density < 50.0 && fastest > 100.0) {
         result.warnings.push_back(

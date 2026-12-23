@@ -59,6 +59,18 @@ StudyBook ExampleBook() {
     s.leftOutHoles = 1.5;
     s.modes = 9;
     s.freeTemperature = 18.0;
+    s.printing.on = true;
+    s.printing.up = {0.0, -1.0, 0.5};
+    s.printing.layerStiffness = 0.9;
+    s.printing.layerStrength = 0.7;
+    s.printing.layerShear = 0.5;
+    s.printing.infill = 0.15;
+    s.printing.pattern = InfillPattern::Gyroid;
+    s.printing.infillAngle = 30.0;
+    s.printing.wall = 1.2;
+    s.printing.topAndBottom = 1.0;
+    s.printing.denser = EmptyPlan({{0.0, 0.0, 0.0}, {30.0, 20.0, 10.0}}, 0.15, 0.7);
+    s.printing.denser.levels[1000] = 2;
     book.studies.push_back(s);
     book.active = 1;
     book.nextId = 8;
@@ -70,6 +82,13 @@ TEST(StudyBookTest, SavingAndOpeningKeepsEverything) {
     const auto back = Parse(Serialize(book));
     ASSERT_TRUE(back) << back.error;
     EXPECT_EQ(back.value, book);
+
+    auto rocket = book;
+    rocket.studies.front().rocketId = "feature_3";
+    const auto flown = Parse(Serialize(rocket));
+    ASSERT_TRUE(flown) << flown.error;
+    EXPECT_EQ(flown.value, rocket);
+    EXPECT_FALSE(flown.value == book);
 }
 
 TEST(StudyBookTest, RejectsWhatIsNotAStudyBook) {

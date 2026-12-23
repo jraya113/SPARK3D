@@ -1,6 +1,7 @@
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/atmosphere.hpp"
 #include "spark3d/rocketry/flutter.hpp"
+#include "spark3d/rocketry/tubes.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/motor.hpp"
 #include "spark3d/rocketry/vertical_flight.hpp"
@@ -9,6 +10,7 @@
 
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -443,6 +445,91 @@ TEST(RocketryTest, SideForceOnAFinMatchesTheStabilityCalculation) {
     // Of three fins, one and a half stand across the wind.
     EXPECT_NEAR(1.5 * FinSideForce(design.fins[0], 0.012, pressure, 0.3, angle), all, 0.02 * all);
     EXPECT_EQ(FinSideForce(FinSet{}, 0.012, pressure, 0.3, angle), 0.0);
+}
+
+TEST(RocketryTest, TubesBuckleAsNasaCalculatesIt) {
+    // Radius over thickness is 100 here, so phi is 0.625 and 1 - e^-phi is 0.46474.
+    BodySection tube{"Tube", 0.5, 0.1005, 0.1005, 0.001, 680.0};
+    tube.youngsModulus = 70.0e9;
+    tube.crushStrength = 1.0e12;
+    const auto strength = StrengthOf(tube);
+    ASSERT_TRUE(strength);
+    EXPECT_NEAR(strength->force, 2.0 * std::numbers::pi * 0.1 * 0.001 * 423.5e6 * (1.0 - 0.901 * 0.46474), 10.0);
+    EXPECT_NEAR(strength->moment, std::numbers::pi * 0.01 * 0.001 * 423.5e6 * (1.0 - 0.731 * 0.46474), 1.0);
+
+    tube.crushStrength = 11.0e6;
+    EXPECT_NEAR(StrengthOf(tube)->force, 2.0 * std::numbers::pi * 0.1 * 0.001 * 11.0e6, 1e-3);
+    tube.wallThickness = 1.0; // Solid
+    EXPECT_NEAR(StrengthOf(tube)->force, std::numbers::pi * 0.1005 * 0.1005 * 11.0e6, 1e-3);
+    EXPECT_NEAR(StrengthOf(tube)->moment, std::numbers::pi * std::pow(0.1005, 3) / 4.0 * 11.0e6, 1e-3);
+
+    auto unknown = tube;
+    unknown.crushStrength = 0.0;
+    EXPECT_FALSE(StrengthOf(unknown));
+    auto cone = tube;
+    cone.aftRadius = 0.05;
+    EXPECT_FALSE(StrengthOf(cone));
+}
+
+TEST(RocketryTest, AirBendsATubeLikeAFreeRod) {
+    // Nearly all of the weight is in the tube, and without fins the air pushes on the nose only.
+    RocketDesign design;
+    design.body = {{"Nose", 0.001, 0.0, 0.02, 0.0005, 1.0}, {"Tube", 1.0, 0.02, 0.02, 0.001, 2000.0}};
+    design.body[1].youngsModulus = 2.0e9;
+    design.body[1].crushStrength = 11.0e6;
+    design.mounts = {{1.001, 0.018}};
+    auto motor = TestMotor();
+    motor.totalMass = 1.1e-6;
+    motor.propellantMass = 1.0e-6;
+    VerticalFlight flight;
+    flight.liftsOff = true;
+    flight.moments = {{10.0, 0.0, 100.0}}; // After the burnout
+    const auto checks = CheckTubes(design, motor, flight, {});
+    ASSERT_EQ(checks.size(), 1U);
+
+    const Air air = StandardAir(0.0);
+    const RocketAerodynamics aerodynamics(design);
+    const double area = 0.5 * air.density * 1.0e4 * aerodynamics.ReferenceArea();
+    const auto drag = aerodynamics.Drag(100.0, air);
+    const double push = 2.0 * area * kTubeLoadAngle * std::numbers::pi / 180.0;
+    double most = 0.0;
+    for (int i = 0; i <= 8; ++i) {
+        const double x = i / 8.0;
+        const double bending = push * x * (1.0 - x) * (1.0 - x); // A force at the end of a free rod
+        const double force = std::max(0.0, area * (drag.Total() * (1.0 - x) - drag.base));
+        most = std::max(most, bending / checks[0].strength->moment + force / checks[0].strength->force);
+    }
+    EXPECT_GT(most, 0.01);
+    EXPECT_NEAR(checks[0].share, most, 0.01 * most);
+}
+
+TEST(RocketryTest, TubesCarryTheThrustInTheFlight) {
+    auto design = SmallRocket();
+    design.body.push_back(design.body[1]); // A short last piece feels the whole thrust and no bending.
+    design.body[2].name = "Last";
+    design.body[2].length = 1.0e-4;
+    for (auto& section : design.body) {
+        section.youngsModulus = 2.0e9;
+        section.crushStrength = 11.0e6;
+    }
+    const auto flight = EstimateVerticalFlight(design, TestMotor());
+    const auto checks = CheckTubes(design, TestMotor(), flight, {});
+    ASSERT_EQ(checks.size(), 2U);
+    EXPECT_NEAR(checks[1].share * checks[1].strength->force, TestMotor().PeakThrust(), 0.03 * TestMotor().PeakThrust());
+    EXPECT_GT(checks[0].share, 0.0);
+    EXPECT_LT(checks[0].share, 0.5);
+    EXPECT_EQ(CheckTubes(design)[0].share, 0.0);
+
+    auto sides = WithSides();
+    for (auto& section : sides.sides[0].design.body) {
+        section.youngsModulus = 2.0e9;
+        section.crushStrength = 11.0e6;
+    }
+    const auto beside = CheckTubes(sides, SidePlan(), EstimateVerticalFlight(sides, SidePlan()), {});
+    ASSERT_GE(beside.size(), 2U);
+    EXPECT_FALSE(beside.front().strength);
+    ASSERT_TRUE(beside.back().strength);
+    EXPECT_NEAR(beside.back().share * beside.back().strength->force, SidePlan().sides[0].motor->PeakThrust(), 1e-6);
 }
 
 TEST(RocketryTest, FinsAreCheckedWhileTheyAreOnTheRocket) {

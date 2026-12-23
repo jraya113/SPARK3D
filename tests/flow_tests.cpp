@@ -1,5 +1,9 @@
+#include "spark3d/generators/rocket_shapes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/meshing/gmsh_mesher.hpp"
+#include "spark3d/rocketry/aerodynamics.hpp"
+#include "spark3d/rocketry/rocket_design.hpp"
 #include "spark3d/simulation/flow_case.hpp"
 #include "spark3d/simulation/flow_results.hpp"
 #include "spark3d/simulation/flow_space.hpp"
@@ -16,7 +20,9 @@
 #include <map>
 #include <numbers>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -70,6 +76,45 @@ RunRequest PipeRequest(const Shape& pipe, Load in, Load out, const Fluid& fluid)
     request.study.loads = {std::move(in), std::move(out)};
     request.faceIndices = {{"face1", FaceTowards(pipe, {0, 0, -1})}, {"face2", FaceTowards(pipe, {0, 0, 1})}};
     return request;
+}
+
+/// A model rocket of 330 mm with a diameter of 25 mm and three fins, in meters. A tip chord of 0
+/// makes fins that end in a point, and `smooth` gives them a curved outline.
+rocketry::RocketDesign RocketDesign(double finThickness, double tipChord, rocketry::NoseShape nose, bool smooth = false) {
+    rocketry::RocketDesign design;
+    design.body.push_back({"Nose", 0.1, 0.0, 0.0125, 1.0, 100.0, nose, 1.0});
+    design.body.push_back({"Tube", 0.23, 0.0125, 0.0125, 1.0, 100.0});
+    rocketry::FinSet fins;
+    fins.count = 3;
+    fins.position = 0.28;
+    fins.thickness = finThickness;
+    fins.density = 160.0;
+    fins.outline = smooth ? rocketry::EllipticalFin(0.05, 0.035) : rocketry::TrapezoidalFin(0.05, tipChord, 0.025, 0.035);
+    fins.isSmooth = smooth;
+    design.fins.push_back(fins);
+    return design;
+}
+
+/// Its outer shape as one solid in mm, with the nose at the origin and the tail towards -Z.
+Shape RocketShape(const rocketry::RocketDesign& design) {
+    std::vector<Shape> parts;
+    double from = 0.0;
+    for (const auto& section : design.body) {
+        const auto part = generators::MakeRocketSection(section);
+        EXPECT_TRUE(part) << part.error;
+        parts.push_back(kernel::TranslateShape(part.value, {0.0, 0.0, -1000.0 * from}).value);
+        from += section.length;
+    }
+    for (const auto& fins : design.fins) {
+        for (int i = 0; i < fins.count; ++i) {
+            const auto fin = generators::MakeRocketFin(fins, design.body.back().aftRadius, 360.0 * i / fins.count);
+            EXPECT_TRUE(fin) << fin.error;
+            parts.push_back(kernel::TranslateShape(fin.value, {0.0, 0.0, -1000.0 * fins.position}).value);
+        }
+    }
+    const auto whole = kernel::UniteSolids(parts);
+    EXPECT_TRUE(whole) << whole.error;
+    return whole.value;
 }
 
 double Volume(const FlowMesh& mesh) {
@@ -218,6 +263,132 @@ TEST(FlowMeshTest, PrismsFillTheSameSpace) {
         area += 0.5 * std::abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
     }
     EXPECT_NEAR(area, kPi * 25.0, 0.05 * kPi * 25.0);
+}
+
+TEST(FlowSpaceTest, ATipIsSharedByThreeFaces) {
+    // Triangles around the tip of one face that goes all the way round fold over each other.
+    const auto cone = KernelAdapter::MakeCone(10.0, 0.0, 60.0);
+    ASSERT_TRUE(cone) << cone.error;
+    const auto space = SpaceAround(cone.value, {0.0, 0.0, -1.0});
+    ASSERT_TRUE(space) << space.error;
+    EXPECT_EQ(Count(space.value, FlowBoundary::Wall), 4U); // Three around the tip and the flat end
+    EXPECT_EQ(space.value.faces.size(), KernelAdapter::EnumerateFaces(space.value.shape).size());
+    // A cylinder has no tip and stays as it is.
+    const auto rod = SpaceAround(KernelAdapter::MakeCylinder(10.0, 60.0).value, {0.0, 0.0, -1.0});
+    ASSERT_TRUE(rod) << rod.error;
+    EXPECT_EQ(Count(rod.value, FlowBoundary::Wall), 3U);
+    for (const double size : {2.0, 6.0}) { // Smaller and much larger than the tip is wide
+        const auto mesh = MeshFlow(space.value, SizesAround(space.value, {0.0, 0.0, -1.0}, size));
+        EXPECT_TRUE(mesh) << size << ": " << mesh.error;
+    }
+}
+
+TEST(FlowSizesTest, ElementsAreSmallAtThinEdgesAndBehindTheBody) {
+    const Vec3 wind{0.0, 0.0, -1.0};
+    const auto space = SpaceAround(RocketShape(RocketDesign(0.002, 0.03, rocketry::NoseShape::Ogive)), wind);
+    ASSERT_TRUE(space) << space.error;
+    const auto sizes = SizesAround(space.value, wind, 4.0);
+    ASSERT_TRUE(sizes.sizeAt);
+    const auto faces = KernelAdapter::EnumerateFaces(space.value.shape);
+    ASSERT_EQ(sizes.faceSizes.size(), Count(space.value, FlowBoundary::Wall));
+    std::size_t narrow = 0;
+    for (const auto& local : sizes.faceSizes) {
+        ASSERT_EQ(local.faceIndices.size(), 1U);
+        const auto& face = faces[static_cast<std::size_t>(local.faceIndices.front())];
+        EXPECT_EQ(space.value.faces[static_cast<std::size_t>(face.index)].kind, FlowBoundary::Wall);
+        const bool isEdge = face.surfaceType == kernel::FaceSurfaceType::Plane && face.area < 100.0; // Of a fin, 2 mm wide
+        narrow += isEdge ? 1U : 0U;
+        if (isEdge) {
+            EXPECT_LT(local.size, 2.0) << face.index; // More than one element across
+            EXPECT_GT(local.size, 0.4) << face.index;
+        } else {
+            EXPECT_DOUBLE_EQ(local.size, 4.0) << face.index;
+        }
+    }
+    EXPECT_EQ(narrow, 9U); // Front, outer and rear edge of three fins
+
+    // In the middle of the tube, at the outer edge of a fin, and far away
+    EXPECT_NEAR(sizes.sizeAt({12.5, 0.0, -200.0}), 4.0, 0.3);
+    EXPECT_LT(sizes.sizeAt({47.5, 0.0, -320.0}), 1.6);
+    EXPECT_NEAR(sizes.sizeAt({112.5, 0.0, -200.0}), 4.0 + 0.35 * 100.0, 2.0);
+    // On the flat side of a fin the elements grow away from its edges.
+    EXPECT_GT(sizes.sizeAt({30.0, 1.0, -312.0}), 2.0 * sizes.sizeAt({46.5, 1.0, -320.0}));
+    // The end of the tube is where the flow leaves the body. The elements are smaller there, and
+    // stay small in its wake: 50 mm behind they are far smaller than 50 mm beside the tube.
+    EXPECT_LT(sizes.sizeAt({0.0, 5.0, -330.0}), 0.5 * 4.0);
+    EXPECT_LT(sizes.sizeAt({0.0, 5.0, -380.0}), 0.5 * sizes.sizeAt({-62.5, 0.0, -200.0}));
+    EXPECT_GT(sizes.sizeAt({0.0, 5.0, -380.0}), sizes.sizeAt({0.0, 5.0, -330.0}));
+    // In front of the nose they grow as beside the body.
+    EXPECT_NEAR(sizes.sizeAt({0.0, 0.0, 50.0}), sizes.sizeAt({-62.5, 0.0, -200.0}), 4.0);
+
+    // A cube has no narrow face. Its rear face is a sixth of its walls, which is too much to
+    // make much smaller.
+    const auto around = SpaceAround(KernelAdapter::MakeBox(100.0, 100.0, 100.0).value, {0.0, -1.0, 0.0});
+    ASSERT_TRUE(around) << around.error;
+    const auto plain = SizesAround(around.value, {0.0, -1.0, 0.0}, 14.0);
+    for (const auto& local : plain.faceSizes) {
+        EXPECT_DOUBLE_EQ(local.size, 14.0);
+    }
+    EXPECT_NEAR(plain.sizeAt({50.0, 100.0, 50.0}), 14.0, 1.5); // In front
+    EXPECT_GT(plain.sizeAt({50.0, 0.0, 50.0}), 0.6 * 14.0);    // Behind
+    EXPECT_LT(plain.sizeAt({50.0, 0.0, 50.0}), 14.0);
+}
+
+TEST(FlowMeshTest, RocketsWithThinFinsAndSharpTipsCanBeMeshed) {
+    struct Case {
+        double thickness; // m
+        double tipChord;  // m
+        rocketry::NoseShape nose;
+        bool smooth;
+        double size; // mm. 0 lets SizesAround pick one
+    };
+    const Vec3 wind{0.0, 0.0, -1.0};
+    for (const Case& c : {Case{0.002, 0.03, rocketry::NoseShape::Ogive, false, 0.0},
+                          Case{0.0008, 0.0, rocketry::NoseShape::Conical, false, 0.0},
+                          Case{0.005, 0.03, rocketry::NoseShape::Ellipsoid, true, 0.0},
+                          Case{0.002, 0.03, rocketry::NoseShape::Ogive, false, 8.0}}) { // Elements far larger than the fins are thick
+        const std::string name = std::to_string(c.thickness) + " " + std::to_string(c.tipChord) + " " + std::to_string(c.size);
+        const auto space = SpaceAround(RocketShape(RocketDesign(c.thickness, c.tipChord, c.nose, c.smooth)), wind);
+        ASSERT_TRUE(space) << name << ": " << space.error;
+        const auto mesh = MeshFlow(space.value, SizesAround(space.value, wind, c.size));
+        ASSERT_TRUE(mesh) << name << ": " << mesh.error;
+        // Few enough cells to solve within minutes on one processor
+        EXPECT_GT(mesh.value.cellCount, 20000U) << name;
+        EXPECT_LT(mesh.value.cellCount, 250000U) << name;
+        for (const auto& patch : mesh.value.patches) {
+            EXPECT_GT(patch.faceCount, 0U) << name << ": " << patch.name;
+        }
+    }
+}
+
+TEST(FlowMeshTest, TriesAgainWithSmallerElements) {
+    const auto pipe = Pipe(10.0, 14.0, 30.0);
+    const auto space = SpaceInside(pipe, {{1, {FaceTowards(pipe, {0, 0, -1})}}, {2, {FaceTowards(pipe, {0, 0, 1})}}});
+    ASSERT_TRUE(space) << space.error;
+    meshing::VolumeMeshOptions options;
+    options.size = 3.0;
+    const auto once = MeshFlow(space.value, options);
+    ASSERT_TRUE(once) << once.error;
+
+    // Sizes that Gmsh cannot use at first, and that are fine once they are smaller.
+    options.sizeAt = [](const Vec3&) -> double { return 3.0; };
+    options.faceSizes.push_back({{0}, 3.0});
+    int asked = 0;
+    auto failing = options;
+    failing.sizeAt = [&asked](const Vec3&) -> double {
+        if (++asked < 3) {
+            throw std::runtime_error("No size here");
+        }
+        return 3.0;
+    };
+    const auto again = MeshFlow(space.value, failing);
+    ASSERT_TRUE(again) << again.error;
+    EXPECT_GT(again.value.cellCount, once.value.cellCount);
+
+    failing.sizeAt = [](const Vec3&) -> double { throw std::runtime_error("No size here"); };
+    const auto never = MeshFlow(space.value, failing);
+    EXPECT_FALSE(never);
+    EXPECT_FALSE(never.error.empty());
 }
 
 TEST(FlowViewTest, CutsAndLinesEndAtTheBox) {
@@ -371,6 +542,58 @@ TEST_F(FlowSolveTest, WindPushesOnACubeAsMeasured) {
     EXPECT_LT(std::abs(flow.totals.pressureForce.x), 0.1 * push);
     const auto text = WriteReport(run.value, {});
     EXPECT_NE(text.find("Drag coefficient"), std::string::npos);
+}
+
+TEST_F(FlowSolveTest, DragOfARocketWithFinsIsNearItsEstimate) {
+    // A short rocket, so that the test takes about a minute: 150 mm long, with three fins of 3 mm.
+    auto design = RocketDesign(0.003, 0.015, rocketry::NoseShape::Ogive);
+    design.body[0].length = 0.06;
+    design.body[1].length = 0.09;
+    design.fins[0].position = 0.12;
+    design.fins[0].outline = rocketry::TrapezoidalFin(0.03, 0.015, 0.015, 0.02);
+    RunRequest request;
+    request.shape = RocketShape(design);
+    request.study.kind = StudyKind::Flow;
+    request.study.bodyId = "body_1";
+    Load wind;
+    wind.id = 1;
+    wind.kind = LoadKind::Wind;
+    wind.magnitude = 50.0;
+    wind.along = LoadDirection::Vector;
+    wind.direction = {0.0, 0.0, -1.0};
+    request.study.loads = {wind};
+    const auto run = RunStudy(request);
+    ASSERT_TRUE(run) << run.error;
+    const auto& flow = *run.value.flow;
+    EXPECT_TRUE(flow.turbulent);
+    EXPECT_TRUE(flow.settled);
+    EXPECT_LT(flow.mesh.cellCount, 120000U);
+    // The tube from the front, and the three fins beside it
+    EXPECT_NEAR(flow.referenceArea, kPi * 12.5 * 12.5 + 3.0 * 3.0 * 20.0, 15.0);
+
+    // As coefficients for the cross section of the tube, like the quick estimate of the rocket
+    const rocketry::RocketAerodynamics estimate(design);
+    const auto expected = estimate.Drag(50.0, rocketry::StandardAir(0.0));
+    const double scale = 0.5 * request.study.fluid.densityKgM3 * 50.0 * 50.0 * estimate.ReferenceArea();
+    const double friction = flow.totals.frictionForce.z / -scale;
+    const double pressure = flow.totals.pressureForce.z / -scale;
+    RecordProperty("Friction", std::to_string(friction));
+    RecordProperty("Pressure", std::to_string(pressure));
+    RecordProperty("Estimate", std::to_string(expected.Total()));
+    // The estimate takes a painted surface, which rubs up to a third more than the smooth walls
+    // here: 0.61 to 0.70 of it for rockets of 330 mm, and 0.64 for this one.
+    EXPECT_GT(friction, 0.5 * expected.friction);
+    EXPECT_LT(friction, 0.95 * expected.friction);
+    // The low pressure behind the tube and behind the blunt edges of the fins comes out too low
+    // with elements of the automatic size, and smaller ones bring the drag down. The estimate also
+    // takes less for the rear edge of a fin than wide flat plates have. Together: 1.7 to 1.9 times
+    // the estimate for the pressure, and 1.0 (no fins) to 1.4 times (this one) for all the drag.
+    EXPECT_GT(pressure, 1.2 * (expected.pressure + expected.base));
+    EXPECT_LT(pressure, 2.3 * (expected.pressure + expected.base));
+    EXPECT_GT(friction + pressure, 1.0 * expected.Total());
+    EXPECT_LT(friction + pressure, 1.65 * expected.Total());
+    // Nothing pushes such a rocket sideways.
+    EXPECT_LT(std::hypot(flow.totals.pressureForce.x, flow.totals.pressureForce.y), 0.05 * scale * (friction + pressure));
 }
 
 TEST_F(FlowSolveTest, PressureAloneMovesTheFluidAndCancelStops) {

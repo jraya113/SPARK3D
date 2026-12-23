@@ -211,6 +211,12 @@ public:
     void SetPainting(const std::optional<Painting>& painting);
     [[nodiscard]] bool HasPainting() const noexcept;
 
+    /// Draws `standIn` in place of all bodies, sketches and annotations. Nothing brings them back.
+    void SetStandIn(const std::optional<StandIn>& standIn);
+    /// Moves its points, whose number stays the same.
+    void MoveStandIn(const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals);
+    [[nodiscard]] bool HasStandIn() const noexcept;
+
     [[nodiscard]] CameraState Camera() const;
     void SetCamera(const CameraState& state);
     void SetStandardView(StandardView view);
@@ -225,6 +231,8 @@ public:
     void ZoomToWindow(double x0, double y0, double x1, double y1);
     /// This camera, moved so that everything fits in the view. The scene keeps its own.
     [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
+    /// The box around everything that FitAll shows. Empty when there is nothing.
+    [[nodiscard]] std::optional<kernel::BoundingBox> VisibleBox() const;
     /// True once the camera was aimed at bodies.
     [[nodiscard]] bool HasCamera() const noexcept;
 

@@ -376,12 +376,14 @@ void FeatureForm::AxisLine(QComboBox* sketch) {
             return;
         }
         int number = 0;
+        bool hasCenterline = false;
         for (const auto& curve : f->sketch->curves) {
             if (curve.kind != kernel::SketchCurveKind::Line) {
                 continue;
             }
             const auto ends = document::GeometryOf(*f->sketch, curve).points;
-            axis->addItem((curve.construction ? Tr("Construction line %1 (%2, %3) to (%4, %5)")
+            axis->addItem((curve.centerline     ? Tr("Centerline %1 (%2, %3) to (%4, %5)")
+                           : curve.construction ? Tr("Construction line %1 (%2, %3) to (%4, %5)")
                                               : Tr("Line %1 (%2, %3) to (%4, %5)"))
                               .arg(++number)
                               .arg(ends[0].u, 0, 'f', 1)
@@ -391,6 +393,10 @@ void FeatureForm::AxisLine(QComboBox* sketch) {
                           curve.id);
             if (curve.construction && !curve.fixed && axis->currentIndex() == 0) {
                 axis->setCurrentIndex(axis->count() - 1); // Most likely drawn to be the axis
+            }
+            if (curve.centerline && !hasCenterline) {
+                hasCenterline = true;
+                axis->setCurrentIndex(axis->count() - 1); // Surely drawn to be the axis
             }
         }
     };

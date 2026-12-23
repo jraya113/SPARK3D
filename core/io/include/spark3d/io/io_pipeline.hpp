@@ -101,6 +101,7 @@ public:
         const Drawing2D& drawing,
         const std::filesystem::path& path,
         const std::string& title = "SPARK3D Drawing");
+    /// Lines, shapes and paths. As in the file, the second coordinate points down.
     [[nodiscard]] static kernel::Result<Sketch2DData> ImportSvg(
         const std::filesystem::path& path);
 
@@ -112,6 +113,7 @@ public:
     [[nodiscard]] static kernel::Result<bool> ExportDrawingDxf(
         const Drawing2D& drawing,
         const std::filesystem::path& path);
+    /// Lines, polylines, circles, arcs, ellipses, splines and points of the model, also in blocks.
     [[nodiscard]] static kernel::Result<Sketch2DData> ImportDxf(
         const std::filesystem::path& path);
 

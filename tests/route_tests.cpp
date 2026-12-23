@@ -4,6 +4,7 @@
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/generators/routes.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -347,6 +348,73 @@ TEST_F(RouteFeatureTest, WeldedPipeHasABodyForEveryPiece) {
     f.parameters["size"] = 0;
     f.parameters["kind"] = 7;
     EXPECT_FALSE(session.UpdateFeature(f).ok);
+}
+
+TEST_F(RouteFeatureTest, FittingsAreInTheCutListAndSaved) {
+    const auto main = Sketch(Drawing().Chain({{0, 0}, {900, 0}, {900, 600}}, false));
+    const auto side = Sketch(Drawing().Chain({{300, 0}, {300, 500}}, false));
+    const auto id = Add(Along(document::FeatureType::Pipe, {main, side},
+                              {{"kind", 1}, {"size", 7}, {"branchSize", 6}, {"tees", 1}, {"pipeEnd", 1}, {"shortElbows", 1}, {"slope", 1}}));
+    std::vector<std::string> names;
+    for (const auto& row : document::CutListOf(session)) {
+        names.insert(names.end(), static_cast<std::size_t>(row.quantity), row.name);
+    }
+    EXPECT_EQ(names.size(), 9U);
+    for (const auto* name : {"Cap DN 80", "Cap DN 50", "Tee DN 80 x DN 50", "Pipe DN 80", "Pipe DN 50"}) {
+        EXPECT_NE(std::ranges::find(names, name), names.end()) << name;
+    }
+    const auto text = document::SerializeDocument(session.ExportState());
+    ASSERT_TRUE(text) << text.error;
+    const auto read = document::ParseDocument(text.value);
+    ASSERT_TRUE(read) << read.error;
+    document::DocumentSession other;
+    ASSERT_TRUE(other.LoadState(read.value).ok);
+    EXPECT_EQ(other.ListBodies().size(), session.ListBodies().size());
+
+    auto f = *session.GetFeature(id);
+    f.parameters["pipeEnd"] = 2;
+    f.parameters["endSize"] = 4;
+    ASSERT_TRUE(session.UpdateFeature(f).ok);
+    EXPECT_TRUE(std::ranges::any_of(session.ListBodies(), [](const auto& body) { return body.name == "Reducer DN 50 x DN 40"; }));
+    f.parameters["endSize"] = 7;
+    EXPECT_NE(session.UpdateFeature(f).error.find("smaller"), std::string::npos);
+    f.parameters["size"] = 1;
+    f.parameters["pipeEnd"] = 0;
+    f.parameters["branchSize"] = 0;
+    EXPECT_NE(session.UpdateFeature(f).error.find("short elbows"), std::string::npos);
+}
+
+TEST_F(RouteFeatureTest, HoseConnectsTwoBodies) {
+    const auto first = Box(50, 50, 50);
+    document::FeatureNode box;
+    box.type = document::FeatureType::Box;
+    box.origin = {500, 200, 100};
+    box.parameters = {{"dx", 50}, {"dy", 50}, {"dz", 50}};
+    const auto second = session.GetFeature(Add(box))->outputBodyId;
+    auto f = Along(document::FeatureType::Pipe, {}, {{"kind", 3}, {"outerDiameter", 16}, {"thickness", 3}, {"radius", 80}, {"sleeves", 1}});
+    const auto face = [&](const std::string& body, double x) {
+        for (const auto& candidate : session.ListFaces(body)) {
+            if (candidate.info.normal.x * x > 0.9) {
+                return candidate.id;
+            }
+        }
+        return std::string();
+    };
+    f.targetFaceIds = {face(first, 1.0), face(second, -1.0)};
+    const auto id = Add(f);
+    ASSERT_EQ(session.ListBodies().size(), 5U);
+    EXPECT_EQ(session.ListBodies()[2].name, "Hose 16x3");
+    const auto facts = document::DescribePipe(*session.GetFeature(id), session);
+    ASSERT_TRUE(facts) << facts.error;
+    EXPECT_GE(facts.value.tightest, 80.0);
+    const auto rows = document::CutListOf(session);
+    ASSERT_FALSE(rows.empty());
+    EXPECT_NEAR(rows[0].length, facts.value.runs[0].length, 0.06);
+    auto longer = *session.GetFeature(id);
+    longer.parameters["length"] = 580.0;
+    const auto updated = session.UpdateFeature(longer);
+    ASSERT_TRUE(updated.ok) << updated.error;
+    EXPECT_NEAR(document::DescribePipe(*session.GetFeature(id), session).value.runs[0].length, 580.0, 0.1);
 }
 
 TEST_F(RouteFeatureTest, PipeFollowsTheEdgesOfABody) {

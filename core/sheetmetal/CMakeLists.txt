@@ -6,6 +6,7 @@ set(SPARK3D_SM_OCCT_LIBS
     TKGeomBase
     TKGeomAlgo
     TKBRep
+    TKMesh
     TKTopAlgo
     TKPrim
     TKBO
@@ -25,6 +26,7 @@ add_library(spark3d_sheetmetal STATIC
     src/section_chain.cpp
     src/sheet_development.cpp
     src/sheet_geometry.cpp
+    src/sheet_motion.cpp
     src/sheetmetal_engine.cpp
     src/unfold_refold.cpp
 )

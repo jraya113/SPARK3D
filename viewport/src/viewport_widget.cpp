@@ -253,6 +253,23 @@ void ViewportWidget::SetPainting(const std::optional<Painting>& painting) {
     RefreshView();
 }
 
+void ViewportWidget::SetStandIn(const std::optional<StandIn>& standIn) {
+    impl_->scene->SetStandIn(standIn);
+    RefreshView();
+    emit StandInShown(standIn);
+}
+
+void ViewportWidget::MoveStandIn(
+    const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals) {
+    impl_->scene->MoveStandIn(points, normals);
+    RefreshView();
+    emit StandInMoved(points, normals);
+}
+
+bool ViewportWidget::HasStandIn() const noexcept {
+    return impl_->scene->HasStandIn();
+}
+
 bool ViewportWidget::HasPainting() const noexcept {
     return impl_->scene->HasPainting();
 }
@@ -764,6 +781,16 @@ void ViewportWidget::EndTurn() {
     if (const auto done = std::exchange(impl_->turnDone, {})) {
         done();
     }
+}
+
+std::optional<kernel::BoundingBox> ViewportWidget::VisibleBox() const {
+    return impl_->scene->VisibleBox();
+}
+
+std::optional<kernel::Vec3> ViewportWidget::PointInMiddle() const {
+    const QPointF middle = ToFramebuffer({0.5 * width(), 0.5 * height()});
+    const auto hit = impl_->scene->BodyPointAt(middle.x(), middle.y());
+    return hit ? std::optional(hit->second) : std::nullopt;
 }
 
 CameraState ViewportWidget::FittedCamera(const CameraState& state) const {

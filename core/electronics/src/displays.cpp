@@ -1,8 +1,9 @@
 #include "displays.hpp"
 
+#include "pi_computer.hpp"
+
 #include <algorithm>
 #include <array>
-#include <map>
 #include <regex>
 #include <set>
 #include <string_view>
@@ -65,6 +66,9 @@ std::pair<std::string_view, std::string_view> I2cPins(const std::string& chip) {
     const auto isOneOf = [&chip](std::initializer_list<std::string_view> names) {
         return std::ranges::any_of(names, [&chip](std::string_view name) { return chip.starts_with(name); });
     };
+    if (chip == kPiComputer) {
+        return {"02", "03"};
+    }
     if (isOneOf({"atmega128", "atmega2560", "atmega2561", "atmega32u4"}) && !chip.starts_with("atmega1284")) {
         return {"D1", "D0"};
     }
@@ -78,6 +82,23 @@ std::pair<std::string_view, std::string_view> I2cPins(const std::string& chip) {
 }
 
 } // namespace
+
+JoinedNodes::JoinedNodes(const Circuit& circuit, const Device& device) {
+    for (const auto& link : device.links) {
+        const std::string from = Root(circuit.nodeOfNet.at(link.from));
+        const std::string to = Root(circuit.nodeOfNet.at(link.to));
+        if (from != to) {
+            parent_[from] = to;
+        }
+    }
+}
+
+std::string JoinedNodes::Root(std::string node) const {
+    for (auto it = parent_.find(node); it != parent_.end(); it = parent_.find(node)) {
+        node = it->second;
+    }
+    return node;
+}
 
 bool IsProgramDisplay(const Component& component) {
     return HasPixels(component) || HasTextOnWires(component) || HasTextOnI2c(component);
@@ -97,21 +118,8 @@ void AddProgramDisplay(Circuit& circuit, const Device& device, const Component& 
         return;
     }
 
-    // Two devices can be joined by wires. A signal gets from one end of a wire to the other.
-    std::map<std::string, std::string> parent;
-    const auto root = [&parent](std::string net) {
-        for (auto it = parent.find(net); it != parent.end(); it = parent.find(net)) {
-            net = it->second;
-        }
-        return net;
-    };
-    for (const auto& link : device.links) {
-        const std::string from = root(circuit.nodeOfNet.at(link.from));
-        const std::string to = root(circuit.nodeOfNet.at(link.to));
-        if (from != to) {
-            parent[from] = to;
-        }
-    }
+    const JoinedNodes joined(circuit, device);
+    const auto root = [&joined](std::string node) { return joined.Root(std::move(node)); };
     const auto end = [&](const Pin* pin) { return pin ? root(circuit.nodeOfNet.at(pin->net)) : std::string(); };
 
     ProgramDisplay out;
@@ -156,7 +164,7 @@ void AddProgramDisplay(Circuit& circuit, const Device& device, const Component& 
 
     bool hasOtherChip = false;
     for (const auto& controller : circuit.controllers) {
-        if (!controller.hex.empty()) {
+        if (!controller.hex.empty() && controller.chip != kPiComputer) {
             hasOtherChip = true;
             continue;
         }
@@ -191,7 +199,7 @@ void AddProgramDisplay(Circuit& circuit, const Device& device, const Component& 
         return;
     }
     leaveOut(circuit.controllers.empty() ? "A display shows something only when a microcontroller with a program drives it"
-             : hasOtherChip              ? "Text and pixel displays only work with 8-bit AVR chips, such as those of an Arduino Uno"
+             : hasOtherChip              ? "Text and pixel displays only work with a Raspberry Pi and with 8-bit AVR chips, such as those of an Arduino Uno"
              : isOnI2c                   ? "It is not connected to the I2C pins of a microcontroller with a program"
                                          : "Its pins RS, E and D4 to D7 are not all connected to one microcontroller with a program");
 }

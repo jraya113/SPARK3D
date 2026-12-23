@@ -44,9 +44,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install CalculiX, Open Image Denoise, the speech model, Renode and NSIS
+      # The programs of a Raspberry Pi in the tests use it.
+      - name: Install GPIO Zero
+        run: python -m pip install gpiozero==2.0.1.post3
+
+      - name: Install CalculiX, Open Image Denoise, the speech model, the chip simulators and NSIS
         shell: pwsh
-        run: ./scripts/setup_tools.ps1 -Tools calculix, oidn, speech, renode, nsis
+        run: ./scripts/setup_tools.ps1 -Tools calculix, oidn, speech, rp2040js, esp32sim, renode, nsis
 
       # Qt Quick Controls has file names so long that vcpkg's default build folder takes them
       # past the 260-character limit of Windows paths, so packages are built in D:/b.
@@ -201,6 +205,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      # The programs of a Raspberry Pi in the tests use it.
+      - name: Install GPIO Zero
+        run: python -m pip install gpiozero==2.0.1.post3
+
       - name: Install Open Image Denoise
         run: ./scripts/setup_tools.sh --tools oidn
 
@@ -237,8 +245,8 @@ jobs:
           path: ${{ steps.vcpkg.outputs.cache-dir }}
           key: ${{ steps.vcpkg.outputs.cache-key }}
 
-      - name: Get the speech model and Renode
-        run: ./scripts/setup_tools.sh --tools speech,renode
+      - name: Get the speech model and the chip simulators
+        run: ./scripts/setup_tools.sh --tools speech,rp2040js,esp32sim,renode
 
       - name: Build with GCC
         run: |

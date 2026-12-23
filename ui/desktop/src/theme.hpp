@@ -34,6 +34,8 @@ struct Theme {
 void SetCurrentTheme(bool dark);
 
 [[nodiscard]] QPalette PaletteOf(const Theme& theme);
+/// Replaces every @name in `style` by a color of the theme.
+[[nodiscard]] QString Filled(QString style, const Theme& theme);
 /// The style sheet of the workspace.
 [[nodiscard]] QString WorkspaceStyle(const Theme& theme);
 /// The style sheet of a command panel. Panels carry their own, because they can open outside

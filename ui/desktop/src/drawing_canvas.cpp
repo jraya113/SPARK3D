@@ -1082,7 +1082,7 @@ void DrawingCanvas::Paint(QPainter& painter) {
                              .normalized()
                              .adjusted(-8, -8, 8, 8));
     }
-    if (CurrentSheet().views.empty() && !preview_) {
+    if (CurrentSheet().views.empty() && CurrentSheet().tables.empty() && !preview_) {
         painter.setPen(QColor(0x5b, 0x64, 0x70));
         painter.drawText(paper, Qt::AlignCenter, tr("Use Base View to put the model on this sheet."));
     }

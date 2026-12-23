@@ -11,6 +11,10 @@
 #include <string>
 #include <vector>
 
+namespace spark3d::generators {
+struct HarnessPlan;
+}
+
 namespace spark3d::document {
 
 enum class FeatureType {
@@ -86,6 +90,13 @@ enum class FeatureType {
     Pipe,
     Harness, // A bundle of wires along lines or edges
     MoldSplit, // The two halves of a mold around a body
+    MoldCooling, // Bores for cooling water in one piece of a mold
+    /// Pins through the core of a mold, targetBodyId, that push the part out. toolBodyId is the cavity
+    /// half, for pins that find their places. Otherwise a sketch says where they go.
+    EjectorPins,
+    /// The plates, guides and screws around the core, targetBodyId, and the cavity, toolBodyId. The
+    /// EjectorPins in referenceFeatureId, or none, get their holes.
+    MoldBase,
     /// Holds a face or edge of one component, `targetFaceId` on targetBodyId, to one of another
     /// component or body, `toolFaceId` on toolBodyId. Both may name an edge. The document moves the
     /// components so that all constraints hold together. The kinds that link joints have the joints
@@ -133,6 +144,7 @@ enum class PlaceOnEdge { Start, Middle, End };
 using ConstraintKind = assembly::ConstraintKind; // Of a Constraint. The next two are for bodies of one document
 enum class MateKind { Mate, Flush, Angle };
 enum class JointKind { Rigid, Rotational, Slider, Cylindrical };
+enum class CoolingFitting { None, G18, G14, G38, G12 }; // Pipe threads for the hoses of a mold
 enum class ThreadStandard { IsoMetric, AnsiUnified };
 /// BothSides halves the distance, TwoDistances has one for each side.
 enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
@@ -146,7 +158,8 @@ enum class RocketLoadKind { Parachute, Electronics, Ballast, Other };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
 enum class TrimKind { ToFace, AroundBody };
 enum class CapShape { Section, Rectangle };
-enum class PipeKind { Tube, En, Asme }; // Bent tube, or welded pipe of a standard
+enum class PipeKind { Tube, En, Asme, Hose }; // Bent tube, welded pipe of a standard, or a hose
+enum class PipeEnd { Open, Caps, Reducers };  // Of a welded pipe without flanges
 enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other
@@ -192,6 +205,8 @@ struct FeatureNode {
     std::shared_ptr<const freeform::Cage> cage;
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
+    /// The wires, connectors and pins of a Harness. Without it, the parameters say which ends the wires connect.
+    std::shared_ptr<const generators::HarnessPlan> harness;
     /// The file of a Component, absolute and with "/". A saved document holds it relative to its own
     /// folder. A standard part has a key of generators::LibraryKey here instead. `component` is what
     /// was read or built from it, and `plane` is where its origin lies.

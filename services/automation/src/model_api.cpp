@@ -396,6 +396,14 @@ std::vector<Entry> MakeEntries() {
         {"toolFace", Text("Face on the second body")},
         {"operation", Text("Fuse, Cut or Common with the body")},
         {"shapes", shapes},
+        {"harness",
+         {{"type", "object"},
+          {"properties", json::object()},
+          {"required", {"connectors", "wires"}},
+          {"description",
+           "For a Harness: connectors as {name, end, kind, pins, part}, where end counts the ends of the route from 0, kind is none, oneRow, "
+           "twoRows or round, and pins is a list of names or a text such as 1-6; and wires as {name, from, fromPin, to, toPin, area, color, "
+           "signal}, where from and to are names of connectors and area is the copper in mm2"}}},
         {"cage",
          {{"type", "object"},
           {"properties", json::object()},

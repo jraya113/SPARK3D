@@ -102,6 +102,9 @@ class DesktopWorkspace : public QMainWindow, public shell::WorkspaceHost {
 public:
     explicit DesktopWorkspace(document::ICommandSession& session, QWidget* parent = nullptr);
 
+    /// Does what a report of a 3D mouse says. Movements are only remembered here, and moved by the
+    /// timer, so that the speed does not depend on how often the device reports.
+    void OnSpaceMouseReport(const SpaceMousePacket& packet);
     /// Moves the shared ViewportWidget into this workspace without recreating it.
     void AttachViewport(viewport::ViewportWidget* viewport);
     /// Gives the mouse and the background of the shared viewport back to its next owner.
@@ -123,6 +126,10 @@ public:
     void SaveForRecovery();
     /// For tests.
     void SetRecoveryFolder(const QString& folder);
+    /// Adds the curves of a DXF or SVG file to the open sketch, after asking how.
+    bool InsertDrawing(const QString& path);
+    /// Puts a picture under the open sketch, after asking for its size.
+    bool InsertPicture(const QString& path);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard(bool forgetsRecovery = true);
     /// The same for every open document, before the program ends.
@@ -212,6 +219,7 @@ private:
     void OnRocketFlight();
     void PlayRocketFlight();
     void OnFinStrength();
+    void OnRocketAirflow();
     void StopRocketFlight();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
@@ -497,6 +505,7 @@ private:
     /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
     [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
     void OnOpenKicadBoard();
+    void OnNewPlc();
     /// Lists the connectors, components and connections of the board in this document.
     void OnShowDevice();
     void OnSimulateCircuit();
@@ -607,6 +616,9 @@ private:
     void OnShowSpaceMouseSettings();
     void RegisterSpaceMouseRawInput();
     void DispatchSpaceMouseCommand(const QString& commandId);
+    void StartSpaceMouse();
+    /// Moves the page that is shown for the time since the last step.
+    void MoveBySpaceMouse();
     void OnPublishHtml();
     void OnPublishPdf();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
@@ -649,6 +661,11 @@ private:
     bool EditedSketch(const std::string& error, const QString& success);
     bool RequireSketchSelection();
     void OnSketchDimension();
+    /// Puts a constraint on the selection, or asks for what it needs.
+    void OnSketchConstraint(const std::string& id);
+    void OnSketchPicked();
+    /// Asks for the size of what is selected. False when it has none.
+    bool AskDimension();
     void OnEditDimension(int constraintId);
     void OnSketchPolygon();
     void OnSketchCorner(bool round);
@@ -657,6 +674,12 @@ private:
     /// For number fields that take formulas with the parameters of the document.
     [[nodiscard]] std::function<std::optional<double>(const QString&)> FormulaEvaluator() const;
     void OnSketchOffset();
+    /// Asks for the formulas of a new curve, or of this one.
+    void OnSketchEquation(int curveId);
+    void OnInsertDrawing();
+    void OnSketchSlice();
+    void OnInsertPicture();
+    void OnSketchPicture(int imageId);
     void OnSketchMove(bool copyByDefault);
     void OnSketchRotate();
     void OnSketchPatternRectangular();
@@ -728,6 +751,8 @@ private:
     void EditDrawingSymbol(drawing::Symbol symbol);
     void OnPartsList();
     void OnWeldTable();
+    void OnHarnessSheet();
+    void EditHarnessScale(int id);
     /// A table that follows the model. Selects the one that is there already.
     void AddModelTable(drawing::TableKind kind, const QString& title);
     /// Adds a line to the revision table of the sheet, or changes one.
@@ -816,15 +841,19 @@ private:
     bool inSketch_ = false;
     bool byTouch_ = false; // The tablet shows the sketch and the drawing sheet
     std::optional<viewport::CameraState> viewBeforeSketch_;
+    std::optional<kernel::Plane3> sectionBeforeSketch_;
+    bool sketchSliced_ = false;
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;
+    int tabBeforeSketch_ = 0; // Where closing the sketch returns to
     std::vector<QToolButton*> sketchButtons_;
     std::vector<QWidget*> modelControls_; // Switched off while sketching
 
     std::shared_ptr<AnnotationModel> annotations_;
     int selectedAnnotation_ = 0;
     std::string selectedDatum_;
+    std::string constraintTool_; // The command that the clicks in the sketch are for
     bool choosingPlane_ = false; // For a new sketch
     QLabel* planeHint_ = nullptr;
 
@@ -922,8 +951,11 @@ private:
 #ifdef SPARK3D_HAS_VOICE
     VoiceControl* voice_ = nullptr; // Created with its window
 #endif
-    bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;
+    QTimer* spaceMouseTimer_ = nullptr; // Runs while the cap is held
+    double spaceMouseMovedAt_ = 0.0;
+    kernel::Vec3 spaceMousePivot_{};
+    bool spaceMousePivotKnown_ = false;
 };
 
 } // namespace spark3d::ui::desktop

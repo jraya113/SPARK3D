@@ -49,7 +49,7 @@ target_link_libraries(spark3d_core_tests
 if(TARGET spark3d::sketch)
     target_compile_definitions(spark3d_core_tests PRIVATE SPARK3D_HAS_SKETCH=1)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::sketch)
-    target_sources(spark3d_core_tests PRIVATE sketch_tests.cpp)
+    target_sources(spark3d_core_tests PRIVATE sketch_tests.cpp sketch_shape_tests.cpp)
 endif()
 if(TARGET spark3d::recognition)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
@@ -107,8 +107,12 @@ add_executable(spark3d_generator_tests
     frame_tests.cpp
     generator_tests.cpp
     library_tests.cpp
+    mold_base_tests.cpp
+    mold_parts_tests.cpp
     mold_slides_tests.cpp
     mold_split_tests.cpp
+    harness_plan_tests.cpp
+    pipe_fitting_tests.cpp
     route_tests.cpp
 )
 target_link_libraries(spark3d_generator_tests
@@ -253,12 +257,16 @@ if(TARGET spark3d::electronics)
         arm_firmware_tests.cpp
         circuit_tests.cpp
         electronics_tests.cpp
+        esp32_firmware_tests.cpp
+        plc_tests.cpp
+        raspberry_pi_tests.cpp
         wiring_tests.cpp
     )
     target_link_libraries(spark3d_electronics_tests
         PRIVATE
             spark3d_compile_options
             spark3d::electronics
+            spark3d::plc
             GTest::gtest
             GTest::gtest_main
     )
@@ -269,6 +277,9 @@ if(TARGET spark3d::electronics)
         add_dependencies(spark3d_electronics_tests spark3d_circuit_program)
         target_compile_definitions(spark3d_electronics_tests
             PRIVATE SPARK3D_CIRCUIT_PROGRAM="$<TARGET_FILE:spark3d_circuit_program>")
+        if(TARGET spark3d_esp32_library)
+            target_compile_definitions(spark3d_electronics_tests PRIVATE SPARK3D_ESP32_SIMULATION=1)
+        endif()
     endif()
     # Lets the tests find a Renode that scripts/setup_tools installed.
     gtest_discover_tests(spark3d_electronics_tests DISCOVERY_TIMEOUT 60
@@ -473,6 +484,7 @@ if(TARGET spark3d::sheetmetal AND TARGET spark3d::io)
     add_executable(spark3d_sheet_metal_tests
         sheet_metal_shape_tests.cpp
         sheet_metal_tests.cpp
+        sheet_motion_tests.cpp
     )
     target_link_libraries(spark3d_sheet_metal_tests
         PRIVATE
@@ -661,6 +673,12 @@ if(TARGET spark3d::ui_desktop)
     )
     gtest_discover_tests(spark3d_spacemouse_tests DISCOVERY_TIMEOUT 60)
 
+    if(TARGET spark3d::motors)
+        add_executable(spark3d_motor_lookup_tests motor_lookup_tests.cpp motor_site.hpp)
+        target_link_libraries(spark3d_motor_lookup_tests PRIVATE spark3d_compile_options spark3d::motors GTest::gtest)
+        gtest_discover_tests(spark3d_motor_lookup_tests DISCOVERY_TIMEOUT 60)
+    endif()
+
     find_package(Qt6 COMPONENTS Network Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
         desktop_annotation_tests.cpp
@@ -680,6 +698,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_interface_tests.cpp
         desktop_material_tests.cpp
         desktop_sheet_metal_tests.cpp
+        desktop_spacemouse_tests.cpp
         desktop_surface_tests.cpp
         desktop_library_tests.cpp
         desktop_mold_tests.cpp
@@ -747,6 +766,9 @@ if(TARGET spark3d::ui_desktop)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_circuit_program)
         target_compile_definitions(spark3d_desktop_workspace_tests
             PRIVATE SPARK3D_CIRCUIT_PROGRAM="$<TARGET_FILE:spark3d_circuit_program>")
+        if(TARGET spark3d_esp32_library)
+            target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_ESP32_SIMULATION=1)
+        endif()
     endif()
     gtest_discover_tests(spark3d_desktop_workspace_tests DISCOVERY_TIMEOUT 60 ${_desktop_environment})
 endif()
@@ -794,6 +816,7 @@ if(TARGET spark3d::meshing)
 endif()
 
 add_executable(spark3d_study_tests
+    printing_tests.cpp
     study_tests.cpp
 )
 target_link_libraries(spark3d_study_tests
@@ -814,6 +837,7 @@ if(TARGET spark3d::simulation_run)
         PRIVATE
             spark3d_compile_options
             spark3d::simulation_run
+            spark3d::generators
             GTest::gtest
             GTest::gtest_main
     )
