@@ -1,10 +1,16 @@
 #include "controllers.hpp"
 
+#include "esp32_chips.hpp"
+#include "pico_chip.hpp"
+#include "plc.hpp"
 #include "renode_chips.hpp"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
 #include <regex>
 #include <set>
 #include <string_view>
@@ -98,10 +104,33 @@ double CrystalHertz(const std::string& value) {
     return hertz >= 4e5 && hertz <= 2.4e7 ? hertz : 0.0;
 }
 
+/// The number of a pin of an ESP32 that is named after what it is used for, or -1.
+int Esp32Pin(const Esp32Chip& chip, std::string_view label) {
+    static constexpr std::pair<std::string_view, int> kFirst[] = {
+        {"SENSOR_VP", 36}, {"VP", 36}, {"SVP", 36}, {"SENSOR_VN", 39}, {"VN", 39}, {"SVN", 39}, {"SENSOR_CAPP", 37}, {"SENSOR_CAPN", 38}, {"RX2", 16}, {"TX2", 17}};
+    if (chip.number == 0) {
+        if (const auto* it = std::ranges::find(kFirst, label, &std::pair<std::string_view, int>::first); it != std::end(kFirst)) {
+            return it->second;
+        }
+    }
+    const auto is = [label](std::initializer_list<std::string_view> names) { return std::ranges::find(names, label) != names.end(); };
+    return is({"TXD0", "TX0", "U0TXD", "TX", "TXD"}) ? chip.serialSend : is({"RXD0", "RX0", "U0RXD", "RX", "RXD"}) ? chip.serialReceive : -1;
+}
+
 } // namespace
 
 std::optional<std::string> ChipOf(const Component& component) {
+    if (IsPlc(component)) {
+        return std::string(kPlcChip);
+    }
     const std::string value = Lower(component.value);
+    // A connector or a memory can have a similar name, but not so many pins.
+    if (const auto* chip = component.pins.size() > 15 ? FindEsp32Chip(value + " " + component.package) : nullptr) {
+        return std::string(chip->name);
+    }
+    if (component.pins.size() > 20 && IsPico(value + " " + component.package)) {
+        return std::string(kPicoChip);
+    }
     if (const auto* chip = FindRenodeChip(value)) {
         return std::string(chip->name);
     }
@@ -137,7 +166,8 @@ std::vector<Programmable> FindProgrammable(const Device& device) {
         }
         // The clock of these chips is a multiple of the crystal, which the program chooses.
         const auto* renode = RenodeChipNamed(*chip);
-        double hertz = renode ? renode->hertz : IsArduino(component) ? 16e6 : 0.0;
+        const auto* esp32 = Esp32ChipNamed(*chip);
+        double hertz = esp32 ? esp32->hertz : *chip == kPicoChip ? kPicoHertz : renode ? renode->hertz : IsArduino(component) ? 16e6 : 0.0;
         for (const auto& other : device.components) {
             if (hertz > 0.0 || !(other.reference.starts_with("Y") || other.reference.starts_with("X"))) {
                 continue;
@@ -211,16 +241,60 @@ kernel::Result<std::vector<unsigned char>> ReadIntelHex(std::string_view text) {
 }
 
 double MostHertz(std::string_view chip) {
+    if (chip == kPicoChip) {
+        return kPicoMostHertz;
+    }
+    if (const auto* esp32 = Esp32ChipNamed(chip)) {
+        return esp32->hertz;
+    }
     const auto* renode = RenodeChipNamed(chip);
     return renode ? renode->mostHertz : 4e7;
 }
 
-bool NeedsRenode(std::string_view chip) {
-    return RenodeChipNamed(chip) != nullptr;
+ChipSimulator SimulatorOf(std::string_view chip) {
+    return chip == kPicoChip ? ChipSimulator::Node : RenodeChipNamed(chip) ? ChipSimulator::Renode : ChipSimulator::BuiltIn;
+}
+
+bool SetsOwnClock(std::string_view chip) {
+    return chip == kPicoChip || chip == kPlcChip || Esp32ChipNamed(chip);
+}
+
+bool IsLogicController(std::string_view chip) {
+    return chip == kPlcChip;
+}
+
+kernel::Result<std::string> OpenProgramFile(const std::filesystem::path& file, std::string_view chip) {
+    constexpr std::streamsize kMostBytes = 64 << 20; // An .elf file also holds data for finding errors.
+    std::ifstream in(file, std::ios::binary);
+    std::string content;
+    if (in) {
+        std::error_code ec;
+        const auto size = std::filesystem::file_size(file, ec);
+        content.resize(static_cast<std::size_t>(std::min<std::uintmax_t>(ec ? 0 : size, kMostBytes)));
+        in.read(content.data(), static_cast<std::streamsize>(content.size()));
+        content.resize(static_cast<std::size_t>(in.gcount()));
+    }
+    if (content.empty()) {
+        return kernel::Result<std::string>::Failure("The file could not be opened");
+    }
+    const auto* esp32 = Esp32ChipNamed(chip);
+    return esp32 && !content.starts_with(':') ? HexFromEsp32File(*esp32, content, file) : ReadProgramFile(content, chip);
 }
 
 kernel::Result<std::string> ReadProgramFile(std::string_view content, std::string_view chip) {
     using Res = kernel::Result<std::string>;
+    if (chip == kPlcChip) {
+        auto error = CheckPlcProgram(content);
+        return error.empty() ? Res::Success(std::string(content)) : Res::Failure(std::move(error));
+    }
+    if (const auto* esp32 = Esp32ChipNamed(chip)) {
+        if (!content.starts_with(':')) {
+            return HexFromEsp32File(*esp32, content, {});
+        }
+        const auto image = ReadProgramImage(content);
+        const auto flash = image ? Esp32Flash(*esp32, image.value) : kernel::Result<std::vector<unsigned char>>::Failure(image.error);
+        return flash ? Res::Success(std::string(content)) : Res::Failure(flash.error);
+    }
     std::string hex(content);
     if (content.starts_with("\x7F" "ELF")) {
         auto converted = HexFromElf(content);
@@ -228,6 +302,20 @@ kernel::Result<std::string> ReadProgramFile(std::string_view content, std::strin
             return converted;
         }
         hex = std::move(converted.value);
+    } else if (content.starts_with("UF2\n")) {
+        auto converted = HexFromUf2(content);
+        if (!converted) {
+            return converted;
+        }
+        hex = std::move(converted.value);
+    }
+    if (chip == kPicoChip) {
+        const auto image = ReadProgramImage(hex);
+        if (!image) {
+            return Res::Failure(image.error);
+        }
+        const auto flash = PicoFlash(image.value);
+        return flash ? Res::Success(std::move(hex)) : Res::Failure(flash.error);
     }
     if (const auto* renode = RenodeChipNamed(chip)) {
         const auto image = ReadProgramImage(hex);
@@ -248,13 +336,20 @@ void AddController(
     int number,
     const std::map<std::string, int>& pinCount,
     const std::function<std::string(const Pin&)>& node) {
+    if (IsPlc(component)) {
+        AddPlc(circuit, component, firmware, number, pinCount, node);
+        return;
+    }
     const auto leaveOut = [&](std::string reason) { circuit.leftOut.push_back({component.reference, std::move(reason)}); };
     const Pin* ground = FirstPin(component, {"GND", "VSS", "AGND"});
     const auto* renode = RenodeChipNamed(ChipOf(component).value_or(""));
-    const Pin* supply = renode ? FirstPin(component, {"VDD", "3V3", "+3V3", "3.3V", "IVDD", "IOVDD", "VDDIO", "VCC"})
+    const bool isPico = ChipOf(component) == kPicoChip;
+    const auto* esp32 = Esp32ChipNamed(ChipOf(component).value_or(""));
+    const bool isLow = renode || isPico || esp32; // For 3.3 V
+    const Pin* supply = isLow ? FirstPin(component, {"VDD", "VDD33", "VDD3P3", "VDDA", "3V3", "+3V3", "3.3V", "IVDD", "IOVDD", "VDDIO", "VCC", "3V3_OUT", "3V3(OUT)", "3V3 OUT"})
                                : FirstPin(component, {"VCC", "+5V", "5V", "VDD", "AVCC"});
     if (!ground || !supply) {
-        leaveOut(renode ? "Its supply pins are not named VDD and VSS" : "Its supply pins are not named VCC and GND");
+        leaveOut(isLow ? "Its supply pins are not named VDD and VSS" : "Its supply pins are not named VCC and GND");
         return;
     }
     Controller out;
@@ -262,14 +357,14 @@ void AddController(
     out.chip = ChipOf(component).value_or("");
     out.hertz = firmware.hertz;
     auto program = ReadProgramFile(firmware.hex, out.chip).value;
-    if (renode) {
+    if (isLow) {
         out.hex = std::move(program);
     } else {
         out.program = ReadIntelHex(program).value;
     }
     out.supply = node(*supply);
     out.ground = node(*ground);
-    if (const Pin* reference = FirstPin(component, {"AREF", "VREF+"}); reference && pinCount.at(reference->net) > 1) {
+    if (const Pin* reference = FirstPin(component, {"AREF", "VREF+", "ADC_VREF", "ADC_AVDD"}); reference && pinCount.at(reference->net) > 1) {
         out.analogReference = node(*reference);
     }
 
@@ -278,7 +373,7 @@ void AddController(
     // Everything the chip takes goes through this source, which measures it.
     const std::string inside = name + "v";
     lines.push_back("v" + name + "s " + out.supply + " " + inside + " 0");
-    lines.push_back("b" + name + "s " + inside + " " + out.ground + " i=0.01*min(1,max(0,v(" + inside + "," + out.ground + ")-1.8))");
+    lines.push_back("b" + name + "s " + inside + " " + out.ground + " i=" + (esp32 ? "0.045" : "0.01") + "*min(1,max(0,v(" + inside + "," + out.ground + ")-1.8))");
     CircuitPart chip;
     chip.reference = component.reference;
     chip.description = "Microcontroller " + component.value;
@@ -287,26 +382,50 @@ void AddController(
     chip.current = "v" + name + "s#branch";
     chip.power = CircuitPart::Power::Partial; // Part of the current goes to what its pins feed.
     chip.limitOf = CircuitPart::Limit::Voltage;
-    chip.limit = renode ? 3.6 : 6.0;
+    chip.limit = isLow ? 3.6 : 6.0;
     circuit.parts.push_back(std::move(chip));
 
-    const bool isArduino = !renode && IsArduino(component) && !Lower(component.value).starts_with("at");
-    const Pin* usb = renode ? FirstPin(component, {"5V", "+5V", "VBUS"}) : nullptr; // Only boards with a chip have it.
-    if (isArduino || usb) {
+    const bool isArduino = !isLow && IsArduino(component) && !Lower(component.value).starts_with("at");
+    const Pin* usb = isLow ? FirstPin(component, {"5V", "+5V", "VBUS", "VIN", "5V0", "EXT_5V"}) : nullptr; // Only boards with a chip have it.
+    const Pin* system = isPico ? FirstPin(component, {"VSYS"}) : nullptr; // Only the Pico itself has it.
+    if (isArduino || usb || system) {
         // The regulators on the board, and the capacitors beside them.
-        lines.push_back("c" + name + "s " + out.supply + " " + out.ground + (usb ? " 10u" : " 47u"));
+        lines.push_back("c" + name + "s " + out.supply + " " + out.ground + (isLow ? " 10u" : " 47u"));
         const auto regulator = [&](const std::string& from, const std::string& to, const std::string& volts, const char* amps, const char* suffix) {
             lines.push_back("b" + name + suffix + " " + from + " " + to + " i=min(" + amps + ",max(0,50*(min(" + volts + ",v(" + from + "," +
                             out.ground + ")-1)-v(" + to + "," + out.ground + "))))");
         };
-        if (usb) {
-            regulator(node(*usb), out.supply, "3.3", "0.15", "r3");
+        if (system) {
+            // USB feeds VSYS through a diode, and the regulator behind it also works with less than 3.3 V.
+            const std::string from = node(*system);
+            if (usb) {
+                const std::string plug = node(*usb);
+                lines.push_back("b" + name + "ru " + plug + " " + from + " i=max(0,20*(v(" + plug + "," + from + ")-0.3))");
+            }
+            lines.push_back("b" + name + "r3 " + from + " " + out.supply + " i=min(0.8,max(0,50*(min(3.3,2*v(" + from + "," + out.ground + "))-v(" +
+                            out.supply + "," + out.ground + "))))");
+            lines.push_back("c" + name + "y " + from + " " + out.ground + " 10u");
+            if (!out.analogReference.empty()) {
+                lines.push_back("r" + name + "a " + out.supply + " " + out.analogReference + " 200");
+            }
+        } else if (usb) {
+            regulator(node(*usb), out.supply, "3.3", esp32 ? "0.8" : "0.15", "r3");
         } else if (const Pin* in = FirstPin(component, {"VIN"})) {
             regulator(node(*in), out.supply, "5", "0.8", "r5");
         }
-        if (const Pin* low = usb ? nullptr : FirstPin(component, {"3V3", "+3V3", "3.3V"})) {
+        if (const Pin* low = isLow ? nullptr : FirstPin(component, {"3V3", "+3V3", "3.3V"})) {
             regulator(out.supply, node(*low), "3.3", "0.15", "r3");
             lines.push_back("c" + name + "l " + node(*low) + " " + out.ground + " 1u");
+        }
+    }
+
+    if (const Pin* enable = esp32 ? FirstPin(component, {"EN", "CHIP_PU", "CHIP_EN", "RST", "RESET", "~{RST}", "~{RESET}"}) : nullptr) {
+        if (pinCount.contains(enable->net) && pinCount.at(enable->net) > 1) {
+            out.enable = node(*enable);
+            if (usb) { // Boards have these two parts. A module or a chip needs them beside it.
+                lines.push_back("r" + name + "e " + out.supply + " " + out.enable + " 10k");
+                lines.push_back("c" + name + "e " + out.enable + " " + out.ground + " 100n");
+            }
         }
     }
 
@@ -315,9 +434,48 @@ void AddController(
     static const std::regex stm32Name(R"((?:^|[^A-Z0-9])P?([A-K])(\d{1,2})(?:$|[^0-9]))"); // "PA0", or "A0" on a small board
     static const std::regex nordicName(R"((?:^|[^A-Z0-9])P?([01])\.(\d{1,2})(?:$|[^0-9]))");
     static const std::regex siFiveName(R"((?:^|[^A-Z0-9])GPIO_?(\d{1,2})(?:$|[^0-9]))");
+    static const std::regex picoName(R"((?:^|[^A-Z0-9])(?:GPIO|GP|IO)_?(\d{1,2})(?:$|[^0-9]))");
+    static const std::regex esp32Name(R"((?:^|[^A-Z0-9])(?:GPIO|IO|D|G)_?(\d{1,2})(?:$|[^0-9]))");
     static const std::regex analogName(R"((?:^|[^A-Z0-9])ADC(\d{1,2})(?:$|[^0-9]))");
     std::map<std::pair<char, int>, std::string> used;
     int count = 0;
+    const auto connect = [&](Controller::Pin p, const std::string& label) {
+        const std::string own = name + "p" + std::to_string(count++);
+        if (const auto [first, isNew] = used.try_emplace({p.port, p.bit}, p.node); !isNew) {
+            if (first->second != p.node) { // The same pin of the chip at two places of an Arduino
+                lines.push_back("r" + own + " " + first->second + " " + p.node + " 0.01");
+            }
+            return;
+        }
+        // The pin conducts to the supply, to ground, weakly to the supply or not at all. The
+        // program sets how well, through two sources that carry a conductance instead of a voltage.
+        p.high = "v" + own + "h";
+        p.low = "v" + own + "l";
+        lines.push_back(p.high + " " + own + "h 0 dc 0 external");
+        lines.push_back(p.low + " " + own + "l 0 dc 0 external");
+        lines.push_back("b" + own + "h " + inside + " " + own + " i=v(" + own + "h)*v(" + inside + "," + own + ")");
+        lines.push_back("b" + own + "l " + own + " " + out.ground + " i=v(" + own + "l)*v(" + own + "," + out.ground + ")");
+        lines.push_back("v" + own + " " + own + " " + p.node + " 0");
+        lines.push_back("r" + own + " " + own + " 0 1e8");
+        CircuitPart part;
+        part.reference = component.reference;
+        part.description = std::string("Pin P") + p.port + std::to_string(p.bit) + (isArduino ? " (" + label + ")" : "");
+        if (isPico || esp32) {
+            part.description = "Pin GPIO" + std::to_string(p.bit);
+        } else if (renode && renode->ports == RenodeChip::Ports::Nrf52) {
+            part.description = std::string("Pin P") + p.port + (p.bit < 10 ? ".0" : ".") + std::to_string(p.bit);
+        } else if (renode && renode->ports == RenodeChip::Ports::SiFive) {
+            part.description = "Pin GPIO_" + std::to_string(p.bit);
+        }
+        part.plus = p.node;
+        part.minus = out.ground;
+        part.current = "v" + own + "#branch";
+        part.power = CircuitPart::Power::Partial;
+        part.limitOf = CircuitPart::Limit::Current;
+        part.limit = isPico ? 0.012 : renode ? renode->pinAmps : 0.04;
+        circuit.parts.push_back(std::move(part));
+        out.pins.push_back(std::move(p));
+    };
     for (const auto& pin : component.pins) {
         const auto pins = pinCount.find(pin.net);
         if (pins == pinCount.end() || pins->second < 2) {
@@ -327,7 +485,19 @@ void AddController(
         Controller::Pin p;
         p.node = node(pin);
         std::smatch m;
-        if (renode) {
+        if (esp32) {
+            p.port = '0';
+            p.bit = std::regex_search(label, m, esp32Name) ? std::stoi(m[1]) : Esp32Pin(*esp32, label);
+            if (p.bit < 0 || p.bit >= esp32->pins) {
+                continue;
+            }
+        } else if (isPico) {
+            if (!std::regex_search(label, m, picoName) || std::stoi(m[1]) >= kPicoPins) {
+                continue;
+            }
+            p.port = '0';
+            p.bit = std::stoi(m[1]);
+        } else if (renode) {
             const bool isSiFive = renode->ports == RenodeChip::Ports::SiFive;
             const auto& pattern = isSiFive ? siFiveName : renode->ports == RenodeChip::Ports::Nrf52 ? nordicName : stm32Name;
             if (!std::regex_search(label, m, pattern)) {
@@ -354,7 +524,7 @@ void AddController(
         } else if (std::regex_search(label, m, analogName)) {
             p.channel = std::stoi(m[1]);
         }
-        const bool isClock = label.find("XTAL") != std::string::npos && !isArduino && !renode;
+        const bool isClock = label.find("XTAL") != std::string::npos && !isArduino && !isLow;
         if ((p.bit < 0 && p.channel < 0) || label.find("RESET") != std::string::npos || (isClock && firmware.hertz != 8e6)) {
             continue;
         }
@@ -362,40 +532,29 @@ void AddController(
             out.pins.push_back(std::move(p));
             continue;
         }
-        p.channel = renode ? AnalogChannel(*renode, p.port, p.bit) : AnalogChannel(out.chip, p.port, p.bit);
-        const std::string own = name + "p" + std::to_string(count++);
-        if (const auto [first, isNew] = used.try_emplace({p.port, p.bit}, p.node); !isNew) {
-            if (first->second != p.node) { // The same pin of the chip at two places of an Arduino
-                lines.push_back("r" + own + " " + first->second + " " + p.node + " 0.01");
-            }
-            continue;
-        }
-        // The pin conducts to the supply, to ground, weakly to the supply or not at all. The
-        // program sets how well, through two sources that carry a conductance instead of a voltage.
-        p.high = "v" + own + "h";
-        p.low = "v" + own + "l";
-        lines.push_back(p.high + " " + own + "h 0 dc 0 external");
-        lines.push_back(p.low + " " + own + "l 0 dc 0 external");
-        lines.push_back("b" + own + "h " + inside + " " + own + " i=v(" + own + "h)*v(" + inside + "," + own + ")");
-        lines.push_back("b" + own + "l " + own + " " + out.ground + " i=v(" + own + "l)*v(" + own + "," + out.ground + ")");
-        lines.push_back("v" + own + " " + own + " " + p.node + " 0");
-        lines.push_back("r" + own + " " + own + " 0 1e8");
-        CircuitPart part;
-        part.reference = component.reference;
-        part.description = std::string("Pin P") + p.port + std::to_string(p.bit) + (isArduino ? " (" + pin.name + ")" : "");
-        if (renode && renode->ports == RenodeChip::Ports::Nrf52) {
-            part.description = std::string("Pin P") + p.port + (p.bit < 10 ? ".0" : ".") + std::to_string(p.bit);
-        } else if (renode && renode->ports == RenodeChip::Ports::SiFive) {
-            part.description = "Pin GPIO_" + std::to_string(p.bit);
-        }
-        part.plus = p.node;
-        part.minus = out.ground;
-        part.current = "v" + own + "#branch";
-        part.power = CircuitPart::Power::Partial;
-        part.limitOf = CircuitPart::Limit::Current;
-        part.limit = !renode ? 0.04 : renode->pinAmps;
-        circuit.parts.push_back(std::move(part));
-        out.pins.push_back(std::move(p));
+        p.channel = esp32 ? (IsEsp32Analog(*esp32, p.bit) ? 0 : -1) : isPico ? (p.bit >= 26 ? p.bit - 26 : -1) : renode ? AnalogChannel(*renode, p.port, p.bit) : AnalogChannel(out.chip, p.port, p.bit);
+        connect(std::move(p), pin.name);
+    }
+    if (system && !HasWireless(component.value) && !used.contains({'0', kPicoLed})) {
+        // The LED on the board, which most first programs blink
+        Controller::Pin p;
+        p.port = '0';
+        p.bit = kPicoLed;
+        p.node = name + "led";
+        connect(p, {});
+        lines.push_back("r" + name + "led " + p.node + " " + name + "leda 470");
+        lines.push_back("d" + name + "led " + name + "leda " + name + "ledk " + name + "ledm");
+        lines.push_back("v" + name + "led " + name + "ledk " + out.ground + " 0");
+        lines.push_back(".model " + name + "ledm d(is=1e-19 n=2)");
+        CircuitPart led;
+        led.reference = component.reference;
+        led.description = "LED on the board";
+        led.plus = name + "leda";
+        led.minus = name + "ledk";
+        led.current = "v" + name + "led#branch";
+        led.power = CircuitPart::Power::Heat;
+        led.shows = CircuitPart::Shows::Led;
+        circuit.parts.push_back(std::move(led));
     }
     circuit.controllers.push_back(std::move(out));
 }

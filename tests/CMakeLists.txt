@@ -256,12 +256,15 @@ if(TARGET spark3d::electronics)
         arm_firmware_tests.cpp
         circuit_tests.cpp
         electronics_tests.cpp
+        esp32_firmware_tests.cpp
+        plc_tests.cpp
         wiring_tests.cpp
     )
     target_link_libraries(spark3d_electronics_tests
         PRIVATE
             spark3d_compile_options
             spark3d::electronics
+            spark3d::plc
             GTest::gtest
             GTest::gtest_main
     )
@@ -272,6 +275,9 @@ if(TARGET spark3d::electronics)
         add_dependencies(spark3d_electronics_tests spark3d_circuit_program)
         target_compile_definitions(spark3d_electronics_tests
             PRIVATE SPARK3D_CIRCUIT_PROGRAM="$<TARGET_FILE:spark3d_circuit_program>")
+        if(TARGET spark3d_esp32_library)
+            target_compile_definitions(spark3d_electronics_tests PRIVATE SPARK3D_ESP32_SIMULATION=1)
+        endif()
     endif()
     # Lets the tests find a Renode that scripts/setup_tools installed.
     gtest_discover_tests(spark3d_electronics_tests DISCOVERY_TIMEOUT 60
@@ -758,6 +764,9 @@ if(TARGET spark3d::ui_desktop)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_circuit_program)
         target_compile_definitions(spark3d_desktop_workspace_tests
             PRIVATE SPARK3D_CIRCUIT_PROGRAM="$<TARGET_FILE:spark3d_circuit_program>")
+        if(TARGET spark3d_esp32_library)
+            target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_ESP32_SIMULATION=1)
+        endif()
     endif()
     gtest_discover_tests(spark3d_desktop_workspace_tests DISCOVERY_TIMEOUT 60 ${_desktop_environment})
 endif()

@@ -501,6 +501,7 @@ private:
     /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
     [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
     void OnOpenKicadBoard();
+    void OnNewPlc();
     /// Lists the connectors, components and connections of the board in this document.
     void OnShowDevice();
     void OnSimulateCircuit();

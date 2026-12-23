@@ -52,6 +52,8 @@ public:
     Q_INVOKABLE bool LoadProgram(const QString& component, const QString& file);
     /// Uses the Renode in this folder from now on. Says why when it is not there.
     Q_INVOKABLE bool UseRenode(const QString& folder);
+    /// The same for Node.js.
+    Q_INVOKABLE bool UseNode(const QString& folder);
 
 public slots:
     /// Closing waits until a running simulation has ended.
@@ -65,7 +67,8 @@ private:
 
     void AddPrograms(QFormLayout* form, const electronics::CircuitSetup& setup);
     void ShowPrograms();
-    void ShowRenode();
+    void AddSimulator(QFormLayout* form, electronics::ChipSimulator simulator, const QString& explanation);
+    void ShowSimulators();
     void AddOperations(QFormLayout* form, const electronics::CircuitSetup& setup);
     [[nodiscard]] electronics::Operation OperationIn(int row) const;
     [[nodiscard]] QWidget* MakeScreens();
@@ -87,6 +90,7 @@ private:
     QTableWidget* programs_ = nullptr; // Only when the device has a microcontroller
     std::vector<electronics::Programmable> chips_; // One for each row
     QWidget* renodeRow_ = nullptr; // Only when a chip needs Renode. Hidden once that is found
+    QWidget* nodeRow_ = nullptr;   // The same for Node.js
     std::vector<electronics::Firmware> firmware_; // One for each row, with an empty program until one is chosen
     QTableWidget* operations_ = nullptr; // Only when the device has something to move
     std::vector<electronics::Operable> operable_; // One for each row

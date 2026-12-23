@@ -90,6 +90,8 @@ protected:
         return {at(supplyPlace_) - ground, at(referencePlace_) - ground};
     }
 
+    [[nodiscard]] double Ground(const std::vector<double>& values) const { return groundPlace_ < values.size() ? values[groundPlace_] : 0.0; }
+
     void Release() {
         for (auto& pin : pins_) {
             pin.highConducts = pin.lowConducts = 0.0;

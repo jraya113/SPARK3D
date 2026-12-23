@@ -12,23 +12,25 @@ namespace {
 
 #ifdef _WIN32
 constexpr const wchar_t* kRenode = L"renode.exe";
+constexpr const wchar_t* kNode = L"node.exe";
 #else
 constexpr const char* kRenode = "renode";
+constexpr const char* kNode = "bin/node";
 #endif
 
 /// Looks in a folder and one level below, because an unpacked download has a folder of its own.
-fs::path FindIn(const fs::path& folder) {
+fs::path FindIn(const fs::path& folder, const fs::path& name) {
     std::error_code ec;
     if (!folder.is_absolute() || !fs::is_directory(folder, ec)) {
         return {};
     }
-    if (fs::is_regular_file(folder / kRenode, ec)) {
-        return folder / kRenode;
+    if (fs::is_regular_file(folder / name, ec)) {
+        return folder / name;
     }
     fs::path best;
     for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code missing;
-        const fs::path program = it->path() / kRenode;
+        const fs::path program = it->path() / name;
         if (fs::is_regular_file(program, missing) && program > best) { // The newest version
             best = program;
         }
@@ -39,7 +41,7 @@ fs::path FindIn(const fs::path& folder) {
 } // namespace
 
 bool HasRenode(const fs::path& folder) {
-    return !FindIn(folder).empty();
+    return !FindIn(folder, kRenode).empty();
 }
 
 fs::path FindRenode(const fs::path& chosen) {
@@ -66,11 +68,46 @@ fs::path FindRenode(const fs::path& chosen) {
     folders.emplace_back("/Applications/Renode.app/Contents/MacOS");
 #endif
     for (const auto& folder : folders) {
-        if (auto found = FindIn(folder); !found.empty()) {
+        if (auto found = FindIn(folder, kRenode); !found.empty()) {
             return found;
         }
     }
     return FindOnPath(kRenode);
+}
+
+bool HasNode(const fs::path& folder) {
+    return !FindIn(folder, kNode).empty();
+}
+
+fs::path FindNode(const fs::path& chosen) {
+    if (auto found = FindIn(chosen, kNode); !found.empty()) {
+        return found;
+    }
+#ifdef _WIN32
+    if (auto found = FindOnPath(kNode); !found.empty()) {
+        return found;
+    }
+    // The installer changes PATH, but only for programs that start afterwards.
+    std::vector<fs::path> folders;
+    if (const auto place = Environment(L"ProgramFiles"); !place.empty()) {
+        folders.push_back(fs::path(place) / L"nodejs");
+    }
+    if (const auto place = Environment(L"LOCALAPPDATA"); !place.empty()) {
+        folders.push_back(fs::path(place) / L"Programs" / L"nodejs");
+    }
+#else
+    if (auto found = FindOnPath("node"); !found.empty()) {
+        return found;
+    }
+    const std::vector<fs::path> folders{"/usr/local", "/opt/homebrew"};
+#endif
+    for (const auto& folder : folders) {
+        std::error_code ec;
+        if (fs::is_regular_file(folder / kNode, ec)) {
+            return folder / kNode;
+        }
+    }
+    return {};
 }
 
 } // namespace spark3d::electronics

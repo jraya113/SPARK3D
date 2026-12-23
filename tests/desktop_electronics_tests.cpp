@@ -2,6 +2,7 @@
 #include "arm_programs.hpp"
 #include "device_program.hpp"
 #include "display_program.hpp"
+#include "esp32_programs.hpp"
 #include "kicad_test_board.hpp"
 #include "sketch_model_fixture.hpp"
 
@@ -19,6 +20,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QSlider>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -618,6 +620,179 @@ TEST_F(DesktopElectronicsTest, ArmChipAsksForRenodeAndRunsAProgram) {
         dialog.reject();
     });
 }
+
+TEST_F(DesktopElectronicsTest, PicoAsksForNodeAndRunsItsProgram) {
+    workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    spark3d::electronics::Device device;
+    device.name = "Blinker";
+    auto& pico = device.components.emplace_back();
+    pico.reference = "U1";
+    pico.value = "Raspberry Pi Pico";
+    pico.pins = {{"40", "VBUS", "USB", {}}, {"39", "VSYS", "VSYS", {}}, {"36", "3V3", "+3V3", {}}, {"38", "GND", "GND", {}}, {"20", "GP15", "ECHO", {}}};
+    while (pico.pins.size() < 40) {
+        pico.pins.push_back({"", "", "", {}});
+    }
+    auto& resistor = device.components.emplace_back();
+    resistor.reference = "R1";
+    resistor.value = "1k";
+    resistor.pins = {{"1", "", "ECHO", {}}, {"2", "", "GND", {}}};
+    auto& plug = device.components.emplace_back();
+    plug.reference = "J1";
+    plug.value = "Supply";
+    plug.pins = {{"1", "", "USB", {}}, {"2", "", "GND", {}}};
+    ASSERT_TRUE(workspace.OpenFile(DeviceFile(Serialize(device)))) << Error();
+
+    const QString program = folder.filePath(QStringLiteral("pico.hex"));
+    {
+        QFile out(program);
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(kRP2040Program);
+    }
+    QDir(folder.path()).mkpath(QStringLiteral("empty"));
+    QDir(folder.path()).mkpath(QStringLiteral("unpacked/node-v24/bin"));
+    for (const char* name : {"bin/node", "node.exe"}) {
+        QFile out(folder.filePath(QStringLiteral("unpacked/node-v24/") + QLatin1String(name)));
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+    }
+    const QByteArray path = qgetenv("PATH");
+    qputenv("PATH", QFile::encodeName(folder.filePath(QStringLiteral("empty"))));
+    if (spark3d::electronics::FindNode().empty()) { // Unless it is in a usual folder
+        ClickAndUse(QStringLiteral("simulateCircuitButton"), [&](QDialog& dialog) {
+            EXPECT_EQ(dialog.findChild<QWidget*>(QStringLiteral("renodeRow")), nullptr);
+            const auto* row = dialog.findChild<QWidget*>(QStringLiteral("nodeRow"));
+            ASSERT_NE(row, nullptr);
+            EXPECT_FALSE(row->isHidden());
+            const auto use = [&](const char* name) {
+                bool done = false;
+                QMetaObject::invokeMethod(&dialog, "UseNode", Q_RETURN_ARG(bool, done), Q_ARG(QString, folder.filePath(QLatin1String(name))));
+                return done;
+            };
+            EXPECT_FALSE(use("empty"));
+            EXPECT_FALSE(row->isHidden());
+            EXPECT_TRUE(use("unpacked"));
+            EXPECT_TRUE(row->isHidden());
+            dialog.reject();
+        });
+    }
+    qputenv("PATH", path);
+    const QTemporaryDir settings; // Without the choice made above
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    if (spark3d::electronics::FindNode().empty()) {
+        GTEST_SKIP() << "Node.js is not installed";
+    }
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [&](QDialog& dialog) {
+        EXPECT_TRUE(dialog.findChild<QWidget*>(QStringLiteral("nodeRow"))->isHidden());
+        bool loaded = false;
+        QMetaObject::invokeMethod(&dialog, "LoadProgram", Q_RETURN_ARG(bool, loaded), Q_ARG(QString, QStringLiteral("U1")), Q_ARG(QString, program));
+        EXPECT_TRUE(loaded);
+        dialog.findChild<QDoubleSpinBox*>(QStringLiteral("circuitTime"))->setValue(5.0);
+        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+        start->click();
+        QElapsedTimer waited;
+        for (waited.start(); !start->isEnabled() && waited.elapsed() < 120000;) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("circuitMessage"));
+        EXPECT_TRUE(message->text().startsWith(QStringLiteral("Done"))) << message->text().toStdString();
+        const auto serial = dialog.findChild<QPlainTextEdit*>(QStringLiteral("circuitSerial"))->toPlainText().toStdString();
+        EXPECT_NE(serial.find("Ready"), std::string::npos) << serial;
+        dialog.reject();
+    });
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, folder.path());
+}
+
+#ifdef SPARK3D_CIRCUIT_PROGRAM
+TEST_F(DesktopElectronicsTest, PlcIsMadeAndRunsItsProgram) {
+    workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    ClickAndUse(QStringLiteral("newPlcButton"), [](QDialog& panel) {
+        panel.findChild<QSpinBox*>(QStringLiteral("plcInputs"))->setValue(4);
+        panel.findChild<QSpinBox*>(QStringLiteral("plcOutputs"))->setValue(3);
+        panel.accept();
+    });
+    EXPECT_EQ(session.ListBodies().size(), 3u) << Error();
+
+    const auto write = [&](const char* name, const char* content) {
+        const QString path = folder.filePath(QLatin1String(name));
+        QFile out(path);
+        EXPECT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(content);
+        return path;
+    };
+    const QString bad = write("bad.st", "PROGRAM Main\nx := 1;\nEND_PROGRAM");
+    const QString good = write("good.st", "PROGRAM Main VAR q AT %QX0.1 : BOOL; END_VAR q := TRUE; END_PROGRAM\n"
+                                          "CONFIGURATION C RESOURCE R ON PLC TASK T(INTERVAL := T#20ms, PRIORITY := 1); PROGRAM P WITH T : Main; END_RESOURCE END_CONFIGURATION");
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [&](QDialog& dialog) {
+        const auto load = [&dialog](const QString& file) {
+            bool loaded = false;
+            QMetaObject::invokeMethod(&dialog, "LoadProgram", Q_RETURN_ARG(bool, loaded), Q_ARG(QString, QStringLiteral("PLC1")), Q_ARG(QString, file));
+            return loaded;
+        };
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("circuitMessage"));
+        EXPECT_FALSE(load(bad));
+        EXPECT_TRUE(message->text().contains(QStringLiteral("Line 2"))) << message->text().toStdString();
+        EXPECT_TRUE(load(good));
+        EXPECT_EQ(dialog.findChild<QWidget*>(QStringLiteral("boardHeat")), nullptr);
+        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+        start->click();
+        QElapsedTimer waited;
+        for (waited.start(); !start->isEnabled() && waited.elapsed() < 60000;) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        EXPECT_TRUE(message->text().startsWith(QStringLiteral("Done"))) << message->text().toStdString();
+        if (const QString file = qEnvironmentVariable("SPARK3D_PLC_PICTURE"); !file.isEmpty()) {
+            dialog.grab().save(file);
+        }
+        dialog.reject();
+    });
+}
+#endif
+
+#ifdef SPARK3D_ESP32_SIMULATION
+TEST_F(DesktopElectronicsTest, Esp32RunsItsProgram) {
+    workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    spark3d::electronics::Component chip;
+    chip.reference = "U1";
+    chip.value = "ESP32-C3-WROOM-02";
+    chip.pins = {{"1", "3V3", "+3V3", {}}, {"2", "GND", "GND", {}}, {"3", "IO5", "LED", {}}};
+    while (chip.pins.size() < 19) {
+        chip.pins.push_back({"", "", "", {}});
+    }
+    spark3d::electronics::Component resistor;
+    resistor.reference = "R1";
+    resistor.value = "1k";
+    resistor.pins = {{"1", "", "LED", {}}, {"2", "", "GND", {}}};
+    ASSERT_TRUE(workspace.OpenFile(DeviceFile(Serialize(Plug({"+3V3", "GND"}, {chip, resistor}))))) << Error();
+
+    const auto write = [&](const char* name, const char* content) {
+        const QString path = folder.filePath(QLatin1String(name));
+        QFile out(path);
+        EXPECT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(content);
+        return path;
+    };
+    const QString program = write("esp32.hex", kESP32C3Program);
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [&](QDialog& dialog) {
+        // Nothing has to be installed for it.
+        EXPECT_EQ(dialog.findChild<QWidget*>(QStringLiteral("renodeRow")), nullptr);
+        EXPECT_EQ(dialog.findChild<QWidget*>(QStringLiteral("nodeRow")), nullptr);
+        bool loaded = false;
+        QMetaObject::invokeMethod(&dialog, "LoadProgram", Q_RETURN_ARG(bool, loaded), Q_ARG(QString, QStringLiteral("U1")), Q_ARG(QString, program));
+        EXPECT_TRUE(loaded);
+        dialog.findChild<QDoubleSpinBox*>(QStringLiteral("circuitTime"))->setValue(20.0);
+        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+        start->click();
+        QElapsedTimer waited;
+        for (waited.start(); !start->isEnabled() && waited.elapsed() < 120000;) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("circuitMessage"));
+        EXPECT_TRUE(message->text().startsWith(QStringLiteral("Done"))) << message->text().toStdString();
+        const auto serial = dialog.findChild<QPlainTextEdit*>(QStringLiteral("circuitSerial"))->toPlainText().toStdString();
+        EXPECT_NE(serial.find("Ready"), std::string::npos) << serial;
+        dialog.reject();
+    });
+}
+#endif
 #endif
 
 TEST_F(DesktopElectronicsTest, KicadBoardOpensAsADevice) {

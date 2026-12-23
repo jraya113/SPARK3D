@@ -2331,7 +2331,7 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 ## Electronics tab {#electronics}
 
-An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer.
+An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer. A PLC can be made without KiCad, with [New PLC](#newPlcButton).
 
 #### Open Board {#openKicadBoardButton icon=circuit-board}
 
@@ -2344,6 +2344,16 @@ Makes a 3D device from a KiCad board, with the board and every component as a bo
 The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import** adds only the shape of a board to the document that is open.
 
 SPARK3D does not follow later changes in KiCad. Open the board again to get them.
+
+#### New PLC {#newPlcButton icon=plc}
+
+Makes a programmable logic controller (PLC) as a new document: a housing for a mounting rail with two rows of terminals. It is of no maker.
+
+1. Enter how many inputs and outputs it has. The digital ones are for 24 V, the analog ones for 0 to 10 V.
+2. Click **OK**, and save the document.
+3. Choose its program in [Simulate Circuit](#simulateCircuitButton), or place it in an assembly first and connect it with [Wiring](#wiringButton).
+
+X1 has the supply (24V and GND) and the inputs, X2 has the outputs.
 
 #### Device Contents {#deviceContentsButton icon=device-contents}
 
@@ -2390,10 +2400,12 @@ Text and OLED displays need a microcontroller with a program. I2C works on the I
 | AVR, such as an ATmega328P or ATtiny85, and the Arduino Uno, Nano, Mini and Mega | Pins, PWM, analog inputs, serial port, displays | Nothing else |
 | STM32 F0, F1, F4, F7 and G0, and boards such as the Blue Pill and Black Pill | Pins, PWM, analog inputs, serial ports | Renode |
 | nRF52840 and FE310 | Pins and serial ports | Renode |
+| ESP32, ESP32-S3, ESP32-C3 and ESP32-C6, and boards with them such as the ESP32 DevKit | Pins, PWM, analog inputs, the two analog outputs of the first ESP32, serial port and USB serial | Nothing else |
+| Raspberry Pi Pico and Pico W, and other boards with an RP2040 | Pins, PWM, PIO, analog inputs, serial ports and USB serial, the LED on the Pico | Node.js |
 
-Chips with Wi-Fi such as the ESP32, and the RP2040 of the Raspberry Pi Pico, can't run a program.
+The Raspberry Pi Pico 2 and the ESP32-S2, C2, H2 and P4 can't run a program.
 
-1. Make the compiled program, a `.hex` or `.elf` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name. STM32CubeIDE and PlatformIO put an `.elf` file into the folder of the build.
+1. Make the compiled program, a `.hex`, `.elf`, `.uf2` or `.bin` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name. STM32CubeIDE and PlatformIO put an `.elf` file into the folder of the build. For a Pico, take the `.uf2` file that you would copy to it. For an ESP32, see below.
 2. Click **Choose…** beside the chip and choose the file.
 3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
 4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
@@ -2406,6 +2418,59 @@ The digital pins, PWM, analog inputs and pull-up resistors of the chip act on th
 2. Click **Choose Folder…** and choose the unpacked folder. SPARK3D remembers it.
 
 These simulations are slow: a hundredth of a second of the circuit takes some seconds. The clock beside the chip must be the one that the program sets, for example 72 MHz for most programs of a Blue Pill. SPARK3D and the chip exchange the state of their pins up to 10,000 times in one simulation and never more often than every 5 microseconds, so shorter pulses are lost. Simulate a shorter time to see fast signals better. Conversions of analog values with DMA or interrupts don't work on the F1, F4 and F7.
+
+**Node.js** is a free program that SPARK3D uses for the RP2040, the chip of the Raspberry Pi Pico. When it is missing, click **Download Node.js** in the window and install it, version 18 or later. If you unpacked it instead, click **Choose Folder…**.
+
+These simulations are much faster than those with Renode, and the pins are exchanged up to 50,000 times and never more often than every 2 microseconds. The clock of the chip is the one that the program sets. Some things are different from a real Pico:
+
+- Only the first of the two cores is simulated. SPARK3D says so when the program starts the second one.
+- The LED, Wi-Fi and Bluetooth of a Pico W hang on another chip, which is not simulated.
+- Text that the program sends over USB in its first hundredths of a second is lost, as with a real one, because the computer has not opened the connection yet. A serial port on pins shows it.
+- MicroPython and CircuitPython programs can't be loaded, only compiled ones.
+
+**For an ESP32**, take the `.bin` file whose name ends in `.merged.bin`, which the Arduino IDE makes with **Sketch > Export Compiled Binary**. The `.bin` file of the program itself, such as `firmware.bin` of PlatformIO, works too while the files of the bootloader and the partitions stay where the build put them. These simulations are about as fast as those of a Pico. Some things are different from a real ESP32:
+
+- Wi-Fi and Bluetooth are not simulated. A program that waits for a connection keeps waiting.
+- The signals of I2C, SPI, addressable LEDs and additional serial ports don't reach the pins, so displays and sensors on them don't work.
+- The S3, C3 and C6 always run at their highest clock. If the program sets a lower one, short waits that count clock cycles end too early.
+- Boards whose pins have other names than `GPIO4`, `IO4` or `D4` of the chip, such as the XIAO and Nano ESP32, are not recognized.
+- If BOOT (GPIO0, or GPIO9 on the C3 and C6) is low at the start, the chip waits for a new program, as a real one does. SPARK3D says so.
+
+**Programs of PLCs:** a PLC from [New PLC](#newPlcButton), or a component of a board with "PLC" in its value and terminals such as `24V`, `GND`, `I0.0` and `Q0.0`, runs a program in Structured Text, one of the languages of the standard IEC 61131-3. Nothing else has to be installed to run it. The free [OpenPLC Editor](https://github.com/Autonomy-Logic/openplc-editor) also draws ladder diagrams and function blocks, and turns them into Structured Text:
+
+1. Give the inputs and outputs of the program their places, as in the table. Build the project in the OpenPLC Editor. It writes the file `program.st` into a folder inside `build` in the folder of the project. You can also write an `.st` file in any text editor.
+2. Click **Choose…** beside the PLC and choose the file. A mistake in the program is shown with its line.
+3. Enter a time of some seconds, set the switches, and click **Simulate**.
+
+| Terminal | Place in the program | Meaning |
+|---|---|---|
+| `I0.0` or `DI0` | `%IX0.0` | Input: on above 15 V, off below 5 V, and as before in between |
+| `Q0.0` or `DO0` | `%QX0.0` | Output: connects the 24 V supply, up to 0.5 A |
+| `AI0` | `%IW0` | Analog input: 0 to 10 V is 0 to 65535 |
+| `AQ0` or `AO0` | `%QW0` | Analog output: 0 to 65535 is 0 to 10 V |
+
+This program switches a lamp on half a second after a button is pressed:
+
+```
+PROGRAM Main
+VAR
+  Button AT %IX0.0 : BOOL;
+  Lamp AT %QX0.0 : BOOL;
+  Wait : TON;
+END_VAR
+  Wait(IN := Button, PT := T#500ms);
+  Lamp := Wait.Q;
+END_PROGRAM
+
+CONFIGURATION Config
+  RESOURCE Controller ON PLC
+    TASK Main_Task(INTERVAL := T#20ms, PRIORITY := 1);
+    PROGRAM Main_Run WITH Main_Task : Main;
+  END_RESOURCE
+END_CONFIGURATION
+```
+
+SPARK3D runs each task at its interval, with the standard timers, counters and functions. The time that a real PLC needs for its calculations is not simulated. Classes, methods, references, tasks that start with an event, and communication such as Modbus are not supported. Project files of Siemens, Allen-Bradley and other makers can't be opened: write the program again in the OpenPLC Editor, or export its Structured Text and adapt it. Test a program on the real machine with all its safety devices before you rely on it.
 
 **How warm the board gets:** after a simulation, click **Board Heat…** to make a heat study of the board. It has a [Heat Spot](#heatSpotLoadButton) below each component, with the average power that the component turned into heat.
 
