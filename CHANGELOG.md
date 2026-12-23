@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Real round faces from meshes**: Convert to Solid and mesh imports turn the facets of holes, shafts, cones, balls, rings and rounded edges back into exact round faces with their exact size. Scans and other free shapes keep their facets.
 - **Forms can be joined and closed**: Edit Form bridges two openings or two faces with an arch, fills holes, welds open edges together and merges edges or faces to a point.
 - **More part commands**: Slot cuts plain, stepped and T-slots. Rule Fillet rounds every edge that fits a rule, also new ones. Bend Part bends a finished body along a line, and Unwrap flattens curved faces. Grill makes an opening for air with ribs. Sculpt fills the space between surfaces or cuts with them. Copy Object makes a body or surface that follows its original. Mark draws a sketch on faces, and Finish notes paint, plating and other treatments and shows their color.
 - **Holes placed by clicks**: A click on a face puts the hole there. Clicks on edges give its distances, with arrows to drag, and a round edge gives the center. Clearance holes follow the fastener, its size and fit, with the right counterbore or countersink. New are spotfaces, NPT and Rc pipe threads, and classes such as 6H and 2B for threads.
