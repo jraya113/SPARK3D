@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <string>
 #include <utility>
 
 namespace spark3d::document {
@@ -148,6 +150,56 @@ Outcome Replace(const FeatureNode& f, const FeatureContext& context) {
     });
 }
 
+Outcome UndoTrim(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape || !body.faces || !body.edges) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    const auto faces = IndicesOf(*body.faces, f.targetFaceIds, "Face");
+    const auto edges = IndicesOf(*body.edges, f.targetEdgeIds, "Edge");
+    if (!faces || !edges) {
+        return Fail(faces ? edges.error : faces.error);
+    }
+    return Done(kernel::Untrim(*body.shape, {faces.value, edges.value, IsOn(f, param::kOutline)}));
+}
+
+Outcome TakeApart(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape || !body.faces) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    const auto faces = IndicesOf(*body.faces, f.targetFaceIds, "Face");
+    if (!faces) {
+        return Fail(faces.error);
+    }
+    const auto parts = kernel::Unstitch(*body.shape, faces.value, IsOn(f, param::kEach));
+    if (!parts) {
+        return Fail(parts.error);
+    }
+    FeatureOutcome outcome;
+    outcome.changedTarget = parts.value.front();
+    for (std::size_t i = 1; i < parts.value.size(); ++i) {
+        if (i == 1) {
+            outcome.shape = parts.value[i];
+        } else {
+            outcome.others.push_back({f.outputBodyId + ".s" + std::to_string(i), f.name, parts.value[i], std::nullopt});
+        }
+    }
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome Reverse(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    auto outcome = Done(kernel::TurnOver(*body.shape));
+    if (outcome) {
+        outcome.value.onlyMoved = true;
+    }
+    return outcome;
+}
+
 } // namespace
 
 kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const FeatureContext& context) {
@@ -178,6 +230,9 @@ kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const Featu
     case FeatureType::RuledSurface: return Ruled(f, context);
     case FeatureType::TrimSurface: return Trim(f, context);
     case FeatureType::ReplaceFace: return Replace(f, context);
+    case FeatureType::Untrim: return UndoTrim(f, context);
+    case FeatureType::Unstitch: return TakeApart(f, context);
+    case FeatureType::ReverseNormal: return Reverse(f, context);
     default: return Fail("Not a surface operation");
     }
 }

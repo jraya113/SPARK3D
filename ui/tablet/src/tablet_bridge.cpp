@@ -245,6 +245,9 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::ExtendSurface: return "extend-surface";
     case FeatureType::TrimSurface: return "trim-surface";
     case FeatureType::StitchSurfaces: return "stitch";
+    case FeatureType::Untrim: return "untrim";
+    case FeatureType::Unstitch: return "unstitch";
+    case FeatureType::ReverseNormal: return "reverse-normal";
     case FeatureType::ThickenFace: return "thicken";
     case FeatureType::MoveFace:
         return "move";

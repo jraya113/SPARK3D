@@ -107,6 +107,9 @@ bool FeatureForm::AddInputs() {
     case Type::ThickenFace: Thicken(); return true;
     case Type::OffsetSurface: OffsetSurfaces(); return true;
     case Type::ExtendEdges: ExtendSurfaceEdges(); return true;
+    case Type::Untrim: UndoTrim(); return true;
+    case Type::Unstitch: TakeApart(); return true;
+    case Type::ReverseNormal: TurnOver(); return true;
     case Type::RuledSurface: Ruled(); return true;
     case Type::TrimSurface: Trim(); return true;
     case Type::ReplaceFace: ReplaceFaces(); return true;

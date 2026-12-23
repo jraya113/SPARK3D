@@ -202,6 +202,9 @@ private:
     void Thicken();
     void OffsetSurfaces();
     void ExtendSurfaceEdges();
+    void UndoTrim();
+    void TakeApart();
+    void TurnOver();
     void Ruled();
     void Trim();
     void ReplaceFaces();

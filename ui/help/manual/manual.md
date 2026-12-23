@@ -1462,6 +1462,27 @@ Cuts a part of a surface away.
 - **Cut with:** an origin plane, a work plane, a flat face, a sketch, or another body that crosses the surface. A closed sketch cuts a hole.
 - **Keep the other part:** swaps what stays and what goes.
 
+#### Untrim {#untrimButton surface.untrim icon=untrim}
+
+Fills openings in a surface, or gives it back the outline that it had before it was cut.
+
+- Select a face to fill all openings in it. Select an edge of an opening to fill only that one.
+- **Restore the outline of the faces, too:** a curved surface goes back to the size in which it was made. A flat or round one fills the rectangle around what is left of it. An edge at the outline does the same.
+
+An edge that joins two faces can't be restored. Take the face off with [Unstitch](#unstitchButton) first.
+
+#### Unstitch {#unstitchButton surface.unstitch icon=unstitch}
+
+Takes faces off a body as surfaces of their own. A solid becomes a surface.
+
+Select the faces, or a whole surface. With **Separate the faces from each other** off, faces that touch stay together. [Stitch](#stitchButton) joins them again.
+
+#### Reverse Normal {#reverseNormalButton surface.reverse icon=reverse-normal}
+
+Turns a surface over, so that its front points the other way. The arrows show the new front.
+
+The front decides to which side [Thicken](#thickenButton) and [Offset](#offsetSurfaceButton) go. The shape stays the same.
+
 #### Ruled Surface {#ruledSurfaceButton surface.ruled icon=ruled-surface}
 
 Makes a straight strip that starts at the edges you select.
@@ -1943,6 +1964,26 @@ Colors a body by how strongly its surface bends at each spot. Red bends outwards
 - **Full color at a radius of:** spots with this radius or a smaller one get the full color. A larger radius makes faint bends visible.
 
 The panel also gives the smallest radius outwards and inwards. An end mill has to be smaller than the inward one. It is in the **Inspect** tab, on the desktop only.
+
+#### Curvature Comb {#combButton icon=curvature-comb}
+
+Draws lines along edges or a sketch. The more the curve bends at a spot, the longer the line is.
+
+Select edges, or choose a sketch. Then look at the line that joins the ends:
+
+| The joining line | The curve |
+| --- | --- |
+| Goes on evenly | Bends evenly |
+| Has a step | Goes on in the same direction, but suddenly bends more or less, like a line into an arc |
+| Changes the side | Swings from one side to the other |
+
+**Longest line** sets the size of the drawing, and the panel gives the smallest radius. It is in the **Inspect** tab, on the desktop only.
+
+#### Reflection {#reflectionButton icon=reflection-check}
+
+Lets a body mirror its surroundings like chrome. Dents and uneven transitions bend the picture.
+
+Choose the lamps of a studio, or sky and land. Turn the view, or turn the surroundings with **Turn**. It is in the **Inspect** tab, on the desktop only.
 
 ## Annotate tab {#annotate}
 
@@ -4347,7 +4388,7 @@ The tools work as in Desktop mode.
 ### What is only in Desktop mode {#tablet-differences}
 
 - The [Simulate tab](#simulate).
-- The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
+- The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes, curvature, curvature combs and reflections.
 - The [PDM tab](#pdm).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
 - [Selecting](#select) with a window, **Select Other** and **Select More**, and measuring into a value of a command panel.

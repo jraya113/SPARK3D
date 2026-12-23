@@ -41,7 +41,11 @@ enum class SelectionKind {
     Sketch, // A finished sketch that is drawn in the 3D view. `bodyId` is the ID of its feature
 };
 
-/// A surface to draw over a body. It has a color for every triangle or for every point, or stripes.
+/// What a painting can mirror. It stands still in the model while the view turns.
+enum class Surroundings { None, Studio, Landscape };
+
+/// A surface to draw over a body. It has a color for every triangle or for every point, stripes, or
+/// it mirrors its surroundings.
 struct Painting {
     std::vector<std::array<float, 3>> points;
     std::vector<std::array<std::uint32_t, 3>> triangles;
@@ -52,6 +56,8 @@ struct Painting {
     /// This many from one side of the view to the other, or 0 for none.
     double stripes = 0.0;
     bool uprightStripes = false;
+    Surroundings mirrors = Surroundings::None; // Needs normals
+    double turnDegrees = 0.0;                  // Of the surroundings, around Z
 };
 
 /// Something that is drawn instead of the bodies and can move, such as a sheet that unfolds. It looks

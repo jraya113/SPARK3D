@@ -1804,6 +1804,9 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::OffsetSurface:
     case FeatureType::RuledSurface:
     case FeatureType::ExtendEdges:
+    case FeatureType::Untrim:
+    case FeatureType::Unstitch:
+    case FeatureType::ReverseNormal:
     case FeatureType::ReplaceFace: return EvaluateSurface(f, context);
     case FeatureType::ImportedBody: return Imported(f);
     case FeatureType::Sketch:

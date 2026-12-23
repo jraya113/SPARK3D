@@ -144,8 +144,11 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Mark, "Draws the lines of a sketch on faces, for a laser or a pen. It cuts nothing", "body faces sketch"},
     TypeText{FeatureType::Finish, "Says how a body, or some of its faces, are treated, such as painted. color is 0xRRGGBB as a number, and text describes it. It changes no shape", "body faces text"},
     TypeText{FeatureType::Sketch3D, "Curves in space, for paths, guide rails and patches. Drawn takes its points, lines and splines from space. Helix winds around an axis, a work axis in reference, or the round toolFace. Projected lays the sketch in references on faces of the body, or on all of it. Crossing is where the body meets a plane or toolBody, or where two sketches in references meet when they are extruded", "body faces reference references toolBody toolFace space"},
+    TypeText{FeatureType::Untrim, "Undoes cuts in a surface: every opening in faces, and the opening or outline that edges belong to. outline 1 gives the faces back their outline, too", "body faces edges"},
+    TypeText{FeatureType::Unstitch, "Takes faces off a body as surfaces of their own. A solid becomes a surface. each 1 separates the faces from each other", "body faces"},
+    TypeText{FeatureType::ReverseNormal, "Turns a surface over, so that its front points the other way", "body"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Sketch3D) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ReverseNormal) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -310,12 +313,12 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 43> kSwitches{param::kCentered, param::kTaperThread, param::kPartFromEnd, param::kTotal, param::kTotal2, param::kBothSides, param::kBothSides2,
+    constexpr std::array<std::string_view, 45> kSwitches{param::kCentered, param::kTaperThread, param::kPartFromEnd, param::kTotal, param::kTotal2, param::kBothSides, param::kBothSides2,
                                                         param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kAsBuilt, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
-                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage, param::kStaysOn,
+                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kOutline, param::kEach, param::kNewStage, param::kStaysOn,
                                                         param::kChord, param::kScaleToRail, param::kHollow, param::kOutside, param::kClearAbove};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }

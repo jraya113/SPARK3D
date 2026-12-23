@@ -154,9 +154,48 @@ TEST_F(SurfaceHistoryTest, AFaceTakesTheShapeOfASurface) {
     EXPECT_NEAR(Volume(box), 40 * 30 * (low + 35) / 2, 0.01);
     EXPECT_FALSE(IsSolid(surface)) << "the surface stays";
 
-
     ASSERT_TRUE(session.Rebuild().ok);
     EXPECT_NEAR(Volume(box), 40 * 30 * (low + 35) / 2, 0.01);
+}
+
+TEST_F(SurfaceHistoryTest, SurfacesAreRestoredTakenApartAndTurned) {
+    const auto plate = Plate(50, 30);
+    auto trim = On(FeatureType::TrimSurface, plate);
+    trim.referenceFeatureId = Sketch(Drawing().Circle({20, 15}, 5));
+    const auto cut = Add(trim);
+    if (Area(plate) < 100.0) {
+        ASSERT_TRUE(session.SetParameter(cut, param::kFlipped, 1).ok);
+    }
+    ASSERT_NEAR(Area(plate), 1500.0 - 25 * kPi, 1.0e-3);
+    auto untrim = On(FeatureType::Untrim, plate);
+    EXPECT_NE(Fails(untrim).find("Select a face"), std::string::npos);
+    untrim.targetFaceIds = {session.ListFaces(plate).front().id};
+    Add(untrim);
+    EXPECT_NEAR(Area(plate), 1500.0, 1.0e-3);
+
+    const auto normal = session.ListFaces(plate).front();
+    Add(On(FeatureType::ReverseNormal, plate));
+    EXPECT_NEAR(session.ListFaces(plate).front().info.normal.z, -normal.info.normal.z, 1.0e-9);
+    EXPECT_EQ(session.ListFaces(plate).front().id, normal.id);
+
+    auto solid = Extrude(Sketch(Drawing().Rect({100, 0}, {140, 30})), ExtrudeExtent::Distance);
+    solid.parameters[param::kDistance] = 20;
+    const auto box = BodyOf(Add(solid));
+    EXPECT_NE(Fails(On(FeatureType::ReverseNormal, box)).find("Only surfaces"), std::string::npos);
+    auto apart = On(FeatureType::Unstitch, box);
+    for (const auto& face : session.ListFaces(box)) {
+        if (std::abs(face.info.normal.z) > 0.9) {
+            apart.targetFaceIds.push_back(face.id);
+        }
+    }
+    const auto id = Add(apart);
+    EXPECT_NEAR(Area(box), 2800.0, 1.0e-3);
+    EXPECT_FALSE(IsSolid(box));
+    EXPECT_NEAR(Area(BodyOf(id)), 1200.0, 1.0e-3);
+    ASSERT_EQ(session.ListBodies().size(), 4u);
+    ASSERT_TRUE(session.Rebuild().ok);
+    EXPECT_EQ(session.ListBodies().size(), 4u);
+    EXPECT_NEAR(Area(box), 2800.0, 1.0e-3);
 }
 
 } // namespace

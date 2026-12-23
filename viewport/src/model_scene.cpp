@@ -3332,6 +3332,51 @@ std::string StripeShader(double count, bool upright) {
     return code.str();
 }
 
+/// Colors each pixel by what its surface would mirror. The program shares `normalMatrix` with the
+/// vertex shader. It turns the model into the view, and used from the other side, back again.
+std::string MirrorShader(Surroundings around, double turnDegrees) {
+    const double turn = turnDegrees * vtkMath::Pi() / 180.0;
+    std::ostringstream code;
+    code.imbue(std::locale::classic());
+    code << std::fixed
+         << "//VTK::Light::Impl\n"
+            "  vec3 mirrorRay = cameraParallel != 0 ? vec3(0.0, 0.0, -1.0) : normalize(vertexVC.xyz);\n"
+            "  vec3 mirrorWay = normalize(reflect(mirrorRay, normalize(normalVCVSOutput)) * normalMatrix);\n"
+         << "  mirrorWay.xy = mat2(" << std::cos(turn) << ", " << -std::sin(turn) << ", " << std::sin(turn) << ", " << std::cos(turn)
+         << ") * mirrorWay.xy;\n"
+            "  float mirrorAround = atan(mirrorWay.y, mirrorWay.x);\n"
+            "  float mirrorUp = asin(clamp(mirrorWay.z, -1.0, 1.0));\n";
+    if (around == Surroundings::Studio) {
+        // A dark room with a long lamp above, upright lamps at the walls, and a window with four panes
+        code << "  vec3 mirrored = mix(vec3(0.05), vec3(0.24), smoothstep(-0.9, 1.0, mirrorWay.z));\n"
+                "  float mirrorLamp = 0.0;\n"
+                "  if (mirrorWay.z > 0.05) {\n"
+                "    vec2 mirrorAt = abs(mirrorWay.xy / mirrorWay.z);\n"
+                "    mirrorLamp = (1.0 - smoothstep(1.15, 1.2, mirrorAt.x)) * (1.0 - smoothstep(0.28, 0.32, mirrorAt.y));\n"
+                "  }\n"
+                "  float mirrorTall = smoothstep(-0.35, -0.32, mirrorUp) * (1.0 - smoothstep(0.62, 0.65, mirrorUp));\n"
+                "  for (int i = 0; i < 3; ++i) {\n"
+                "    float mirrorSide = abs(mirrorAround - (float(i) * 1.5 - 0.4));\n"
+                "    mirrorLamp = max(mirrorLamp, mirrorTall * (1.0 - smoothstep(0.09, 0.11, mirrorSide)));\n"
+                "  }\n"
+                "  vec2 mirrorPane = abs(vec2(mirrorAround + 1.7, mirrorUp - 0.25));\n"
+                "  float mirrorGlass = smoothstep(0.02, 0.03, min(mirrorPane.x, mirrorPane.y)) * (1.0 - smoothstep(0.36, 0.38, max(mirrorPane.x, mirrorPane.y)));\n"
+                "  mirrorLamp = max(mirrorLamp, 0.9 * mirrorGlass);\n"
+                "  mirrored = mix(mirrored, vec3(1.0, 0.99, 0.96), mirrorLamp);\n";
+    } else {
+        // A clear sky with the sun, hills at the horizon, and land that gets darker towards the viewer
+        code << "  float mirrorHills = 0.05 + 0.035 * sin(mirrorAround * 5.0) + 0.02 * sin(mirrorAround * 13.0 + 1.0);\n"
+                "  vec3 mirrored = mix(vec3(0.93, 0.95, 0.97), vec3(0.16, 0.40, 0.76), smoothstep(0.0, 1.1, mirrorUp));\n"
+                "  vec3 mirrorSun = normalize(vec3(-0.5, -0.6, 0.62));\n"
+                "  mirrored = mix(mirrored, vec3(1.0, 0.98, 0.88), smoothstep(0.985, 0.99, dot(mirrorWay, mirrorSun)));\n"
+                "  mirrored = mix(vec3(0.25, 0.33, 0.36), mirrored, smoothstep(mirrorHills - 0.005, mirrorHills + 0.005, mirrorUp));\n"
+                "  vec3 mirrorLand = mix(vec3(0.46, 0.42, 0.32), vec3(0.14, 0.12, 0.09), smoothstep(0.0, 1.2, -mirrorUp));\n"
+                "  mirrored = mix(mirrorLand, mirrored, smoothstep(-0.004, 0.004, mirrorUp));\n";
+    }
+    code << "  gl_FragData[0].rgb = mirrored;\n";
+    return code.str();
+}
+
 } // namespace
 
 void ModelScene::SetPainting(const std::optional<Painting>& painting) {
@@ -3345,8 +3390,10 @@ void ModelScene::SetPainting(const std::optional<Painting>& painting) {
     const std::size_t count = painting->points.size();
     const bool isSmooth = painting->normals.size() == count;
     const bool hasStripes = painting->stripes > 0.0 && isSmooth;
+    const bool isMirror = painting->mirrors != Surroundings::None && isSmooth;
+    const bool hasShader = hasStripes || isMirror; // It makes the colors.
     const bool byPoint = painting->pointColors.size() == count;
-    if (!hasStripes && !byPoint && painting->colors.size() != painting->triangles.size()) {
+    if (!hasShader && !byPoint && painting->colors.size() != painting->triangles.size()) {
         return;
     }
     vtkNew<vtkPoints> points;
@@ -3362,7 +3409,7 @@ void ModelScene::SetPainting(const std::optional<Painting>& painting) {
         for (const auto corner : painting->triangles[i]) {
             cells->InsertCellPoint(static_cast<vtkIdType>(corner));
         }
-        if (!hasStripes && !byPoint) {
+        if (!hasShader && !byPoint) {
             colors->InsertNextTypedTuple(painting->colors[i].data());
         }
     }
@@ -3379,7 +3426,7 @@ void ModelScene::SetPainting(const std::optional<Painting>& painting) {
     }
     vtkNew<vtkPolyDataMapper> mapper;
     mapper->SetInputData(data);
-    if (hasStripes) {
+    if (hasShader) {
         mapper->ScalarVisibilityOff();
     } else if (byPoint) {
         for (const auto& color : painting->pointColors) {
@@ -3407,6 +3454,9 @@ void ModelScene::SetPainting(const std::optional<Painting>& painting) {
     if (hasStripes) {
         impl_->painting->GetShaderProperty()->AddFragmentShaderReplacement(
             "//VTK::Light::Impl", true, StripeShader(painting->stripes, painting->uprightStripes), false);
+    } else if (isMirror) {
+        impl_->painting->GetShaderProperty()->AddFragmentShaderReplacement(
+            "//VTK::Light::Impl", true, MirrorShader(painting->mirrors, painting->turnDegrees), false);
     }
     impl_->renderer->AddActor(impl_->painting);
 }

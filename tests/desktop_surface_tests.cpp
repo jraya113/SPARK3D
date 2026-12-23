@@ -152,4 +152,57 @@ TEST_F(DesktopSurfaceTest, SurfaceFeaturesCanBeEdited) {
     EXPECT_FALSE(IsSolid(plate));
 }
 
+TEST_F(DesktopSurfaceTest, ASurfaceIsRestoredTakenApartAndTurned) {
+    const auto plate = AddPlate(50, 30);
+    AddSketch(Drawing().Circle({-20, 15}, 5));
+    ClickAndAccept(QStringLiteral("trimButton"), {{"plane", 4}, {"flipped", 1}});
+    if (Area(plate) < 100.0) { // The sketch cut out the disk
+        ClickAndUse(QStringLiteral("untrimButton"), [&](QDialog& panel) {
+            panel.findChild<QCheckBox*>(QStringLiteral("outline"))->setChecked(true);
+            Accept(panel, {});
+        });
+        EXPECT_NEAR(Area(plate), 100.0, 1.0e-3) << "the square around it";
+    } else {
+        ClickAndAccept(QStringLiteral("untrimButton"));
+        EXPECT_NEAR(Area(plate), 1500.0, 1.0e-3);
+    }
+    ExpectAdded(FeatureType::Untrim, 5);
+    const double front = session.ListFaces(plate).front().info.normal.z;
+    ClickAndUse(QStringLiteral("reverseNormalButton"), [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QLabel*>(QStringLiteral("front"))->isHidden());
+        Accept(panel, {});
+    });
+    ExpectAdded(FeatureType::ReverseNormal, 6);
+    EXPECT_NEAR(session.ListFaces(plate).front().info.normal.z, -front, 1.0e-9);
+
+    const auto box = AddBox(40, 30, 20);
+    Select(Face(box, {0, 0, 1}));
+    ClickAndAccept(QStringLiteral("unstitchButton"));
+    ExpectAdded(FeatureType::Unstitch, 8);
+    EXPECT_FALSE(IsSolid(box));
+    EXPECT_NEAR(Area(box), 5200.0 - 1200.0, 1.0e-3);
+    EXPECT_NEAR(Area(LastBody()), 1200.0, 1.0e-3);
+}
+
+TEST_F(DesktopSurfaceTest, CombsAndReflectionsOnlyShow) {
+    AddSketch(Drawing().Circle({0, 0}, 20));
+    ClickAndUse(QStringLiteral("combButton"), [&](QDialog& panel) {
+        const auto* facts = panel.findChild<QLabel*>(QStringLiteral("facts"));
+        EXPECT_TRUE(facts->text().contains("20 mm")) << facts->text().toStdString();
+        EXPECT_GT(panel.findChild<QDoubleSpinBox*>(QStringLiteral("longest"))->value(), 5.0);
+        panel.findChild<QComboBox*>(QStringLiteral("sketch"))->setCurrentIndex(0);
+        EXPECT_TRUE(facts->text().contains("Select edges")) << facts->text().toStdString();
+        panel.accept();
+    });
+    const auto box = AddBox(40, 30, 20);
+    Select(EdgeAt(box, {20, 0, 0}));
+    ClickAndUse(QStringLiteral("combButton"), [&](QDialog& panel) {
+        const auto* facts = panel.findChild<QLabel*>(QStringLiteral("facts"));
+        EXPECT_TRUE(facts->text().contains("Straight")) << facts->text().toStdString();
+        panel.reject();
+    });
+    ClickAndAccept(QStringLiteral("reflectionButton"), {{"around", 1}, {"turn", 40}});
+    EXPECT_EQ(session.ListFeatures().size(), 2U);
+}
+
 } // namespace

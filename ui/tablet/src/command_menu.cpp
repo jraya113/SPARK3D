@@ -133,6 +133,9 @@ constexpr Place kPlaces[] = {
     {"extendButton", "extend-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Extend Surface")},
     {"trimButton", "trim-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Trim Surface")},
     {"stitchButton", "stitch", "More"},
+    {"untrimButton", "untrim", "More"},
+    {"unstitchButton", "unstitch", "More"},
+    {"reverseNormalButton", "reverse-normal", "More"},
     {"offsetSurfaceButton", "offset-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Offset Surface")},
     {"ruledSurfaceButton", "ruled-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Ruled Surface")},
     {"replaceFaceButton", "replace-face", "More"},
@@ -232,6 +235,8 @@ constexpr Place kPlaces[] = {
     {"wallThicknessButton", "", nullptr},
     {"zebraButton", "", nullptr},
     {"curvatureButton", "", nullptr},
+    {"combButton", "", nullptr},
+    {"reflectionButton", "", nullptr},
     // These stand around an open drawing.
     {"baseViewsButton", "", nullptr},
     {"projectedViewButton", "", nullptr},

@@ -140,7 +140,13 @@ void DesktopWorkspace::BuildPartTab() {
                small({CommandItem("sculptButton", tr("Sculpt"), "model.sculpt",
                                   tr("Fills the space between surfaces, or cuts with them")),
                       CommandItem("unwrapButton", tr("Unwrap"), "model.unwrap",
-                                  tr("Flattens curved faces into a flat surface"))})}}}),
+                                  tr("Flattens curved faces into a flat surface")),
+                      CommandItem("untrimButton", tr("Untrim"), "surface.untrim",
+                                  tr("Fills openings in a surface, or gives it back its outline"))}),
+               small({CommandItem("unstitchButton", tr("Unstitch"), "surface.unstitch",
+                                  tr("Takes faces off a body as surfaces of their own")),
+                      CommandItem("reverseNormalButton", tr("Reverse Normal"), "surface.reverse",
+                                  tr("Turns a surface over, so that its front points the other way"))})}}}),
         tr("3D Model"));
 }
 

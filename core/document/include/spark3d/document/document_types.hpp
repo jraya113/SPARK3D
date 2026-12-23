@@ -150,6 +150,9 @@ enum class FeatureType {
     Mark,       // Draws the lines of a sketch on faces, for a laser or a pen
     Finish,     // Says how faces are treated, or all of a body. It changes no shape
     Sketch3D, // Curves in space. The parameter "kind" is a SpaceSource
+    Untrim,   // Fills openings in a surface, or gives it back its outline
+    Unstitch, // Takes faces off a body as surfaces
+    ReverseNormal,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

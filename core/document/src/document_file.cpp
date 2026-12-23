@@ -155,6 +155,9 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Mark, "Mark"},
     NamedValue{FeatureType::Finish, "Finish"},
     NamedValue{FeatureType::Sketch3D, "Sketch3D"},
+    NamedValue{FeatureType::Untrim, "Untrim"},
+    NamedValue{FeatureType::Unstitch, "Unstitch"},
+    NamedValue{FeatureType::ReverseNormal, "ReverseNormal"},
 };
 
 constexpr std::array kBooleanOps{

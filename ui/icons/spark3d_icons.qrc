@@ -4,6 +4,7 @@
         <file>svg/boss-head.svg</file>
         <file>svg/boss-thread.svg</file>
         <file>svg/boss.svg</file>
+        <file>svg/curvature-comb.svg</file>
         <file>svg/draft-both-sides.svg</file>
         <file>svg/draft-from-base.svg</file>
         <file>svg/draft-from-plane.svg</file>
@@ -11,6 +12,8 @@
         <file>svg/lip-raised.svg</file>
         <file>svg/lip.svg</file>
         <file>svg/plastic-rule.svg</file>
+        <file>svg/reflection-check.svg</file>
+        <file>svg/reverse-normal.svg</file>
         <file>svg/sketch-3d.svg</file>
         <file>svg/helix-curve.svg</file>
         <file>svg/project-surface.svg</file>
@@ -104,6 +107,8 @@
         <file>svg/ejector-pins.svg</file>
         <file>svg/mold-base.svg</file>
         <file>svg/documents.svg</file>
+        <file>svg/unstitch.svg</file>
+        <file>svg/untrim.svg</file>
         <file>svg/windows-side-by-side.svg</file>
         <file>svg/windows-stacked.svg</file>
         <file>svg/draft-analysis.svg</file>
