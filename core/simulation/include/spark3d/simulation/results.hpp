@@ -26,6 +26,7 @@ struct ResultStep {
     // Of a printed part: how much of the strength is used along the layers and between them. 1 breaks
     std::vector<double> use;
     std::vector<double> layerUse;
+    std::vector<double> stretch;            // The share by which the material stretched for good, when it can yield
     std::vector<kernel::Vec3> force;        // N, at the nodes
     std::vector<double> temperature;        // Celsius
     std::vector<kernel::Vec3> heatFlux;     // W/m2
@@ -48,6 +49,7 @@ enum class Quantity {
     DisplacementY,
     DisplacementZ,
     Safety,    // Yield strength divided by the von Mises stress, at most kMaxSafety
+    Stretch,   // For good, in percent
     LayerLoad, // Of a printed part: how much of the strength between the layers is used
     Temperature,
     HeatFlux,

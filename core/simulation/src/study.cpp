@@ -84,13 +84,17 @@ double Number(const json& j) {
 }
 
 json Write(const Material& m) {
-    return {{"name", m.name},
+    json out{{"name", m.name},
             {"young", m.youngMPa},
             {"poisson", m.poisson},
             {"density", m.densityKgM3},
             {"yield", m.yieldMPa},
             {"conductivity", m.conductivityWmK},
             {"expansion", m.expansionPerK}};
+    if (m.breakMPa > 0.0 || m.breakStretch > 0.0) {
+        out["breaks"] = {m.breakMPa, m.breakStretch};
+    }
+    return out;
 }
 
 Material ReadMaterial(const json& j) {
@@ -102,6 +106,10 @@ Material ReadMaterial(const json& j) {
     m.yieldMPa = Number(j.at("yield"));
     m.conductivityWmK = Number(j.at("conductivity"));
     m.expansionPerK = Number(j.at("expansion"));
+    if (j.contains("breaks")) {
+        m.breakMPa = std::max(0.0, Number(j.at("breaks").at(0)));
+        m.breakStretch = std::max(0.0, Number(j.at("breaks").at(1)));
+    }
     return m;
 }
 
@@ -226,6 +234,12 @@ json Write(const Study& s) {
     if (!s.rocketId.empty()) {
         out["rocket"] = s.rocketId;
     }
+    if (s.largeMovement) {
+        out["largeMovement"] = true;
+    }
+    if (s.yields) {
+        out["yields"] = true;
+    }
     if (!s.others.empty()) {
         json parts = json::array();
         for (const auto& part : s.others) {
@@ -309,6 +323,8 @@ Study ReadStudy(const json& j) {
         s.fluid = {fluid.at("name").get<std::string>(), Number(fluid.at("density")), Number(fluid.at("viscosity"))};
     }
     s.rocketId = j.value("rocket", std::string());
+    s.largeMovement = j.value("largeMovement", false);
+    s.yields = j.value("yields", false);
     if (j.contains("others")) {
         for (const auto& entry : j.at("others")) {
             s.others.push_back({entry.at("body").get<std::string>(), ReadMaterial(entry.at("material"))});
@@ -407,6 +423,8 @@ Material FromLibrary(const materials::Material& known) {
     m.yieldMPa = known.yieldStrength.value_or(breaks ? known.tensileStrength.value_or(0.0) : 0.0);
     m.conductivityWmK = known.conductivity.value_or(0.0);
     m.expansionPerK = known.expansion.value_or(0.0);
+    m.breakMPa = known.tensileStrength.value_or(0.0);
+    m.breakStretch = 0.01 * known.elongation.value_or(0.0);
     return m;
 }
 
@@ -650,6 +668,15 @@ Contact ContactBetween(const Study& study, std::size_t a, std::size_t b) {
     return usual;
 }
 
+bool ShowsUnloaded(const Study& study) {
+    // A moved support is no load that can be taken away.
+    return study.kind == StudyKind::Stress && study.yields &&
+           std::none_of(study.supports.begin(), study.supports.end(), [](const Support& s) {
+               return s.kind == SupportKind::Displacement &&
+                      std::any_of(s.displacement.begin(), s.displacement.end(), [](const auto& d) { return d.value_or(0.0) != 0.0; });
+           });
+}
+
 bool TakesMoreParts(StudyKind kind) {
     return kind != StudyKind::Flow && kind != StudyKind::Warping;
 }
@@ -737,6 +764,18 @@ std::string MissingInput(const Study& study) {
     }
     if (!study.others.empty() && study.printing.on && UsesPrinting(study.kind)) {
         return "Studies of several parts take each part as solid. Turn off 3D Printing, or take the other parts out of the study";
+    }
+    if (study.kind == StudyKind::Stress && (study.yields || study.largeMovement)) {
+        if (study.printing.on) {
+            return "Large movements and yielding cannot be calculated for a 3D printed part. Turn off one of the two";
+        }
+        bool strong = m.yieldMPa > 0.0;
+        for (const auto& part : study.others) {
+            strong = strong || part.material.yieldMPa > 0.0;
+        }
+        if (study.yields && !strong) {
+            return NotKnown(m, "strength");
+        }
     }
     for (std::size_t i = 0; i <= study.others.size(); ++i) {
         if (auto lacks = MissingInMaterial(study, MaterialOf(study, i)); !lacks.empty()) {

@@ -25,6 +25,7 @@ constexpr double kTonPerMm3 = 1.0e-12; // From kg/m3
 constexpr double kMmPerM = 1000.0;
 constexpr double kMilliwatt = 1000.0;  // From W
 constexpr int kTemperatureDof = 11;
+constexpr double kUnknownHardening = 1.0e-3; // Of Young's modulus
 constexpr double kWeakSpring = 1.0e-8;     // Compared with the stiffness of the part
 constexpr double kContactStiffness = 20.0; // Of the surfaces that press on each other, compared with one element
 constexpr double kPullBeforeOpening = 1.0e-7; // Smooths the moment at which a contact opens, compared with Young's modulus
@@ -352,7 +353,7 @@ public:
             reason = "The body has no elements";
         }
         if (reason.empty() && parts_.size() > 1) {
-            FindContacts();
+            reason = FindContacts();
         }
         if (reason.empty() && moves_) {
             reason = AddSupports();
@@ -467,7 +468,7 @@ private:
 
     // --- Parts that touch ---
 
-    void FindContacts() {
+    std::string FindContacts() {
         bool slides = false;
         for (auto& pair : FindTouchingParts(mesh_, parts_, study_.contactGap)) {
             auto contact = ContactBetween(study_, pair.follower, pair.leader);
@@ -482,9 +483,14 @@ private:
             friction_.push_back(contact.friction);
             touching_.push_back(std::move(pair));
         }
+        if (study_.kind == StudyKind::Stress && study_.largeMovement &&
+            std::any_of(deck_.pairs.begin(), deck_.pairs.end(), [](const Deck::Pair& p) { return p.kind == ContactKind::Sliding; })) {
+            return "Parts that slide cannot make large movements. Set the contact to Touching, or turn off large movements";
+        }
         if (slides) {
             deck_.warnings.push_back("Parts that can come apart were calculated as sliding, because only stress studies can open a contact");
         }
+        return {};
     }
 
     /// Lets the nodes of one part follow the surface of the other.
@@ -937,6 +943,9 @@ private:
             out_ << '\n';
         } else if (moves_) {
             out_ << "*ELASTIC\n" << m.youngMPa << ", " << m.poisson << '\n';
+            if (study_.kind == StudyKind::Stress && study_.yields && m.yieldMPa > 0.0) {
+                WriteYielding(m);
+            }
         }
         if (m.densityKgM3 > 0.0) {
             out_ << "*DENSITY\n" << share * m.densityKgM3 * kTonPerMm3 << '\n';
@@ -947,6 +956,19 @@ private:
         if (Expands()) {
             out_ << "*EXPANSION, ZERO=" << study_.freeTemperature << '\n' << m.expansionPerK << '\n';
         }
+    }
+
+    /// The stress that it takes to stretch the material further, by how much it has stretched for good.
+    void WriteYielding(const Material& m) {
+        // About half of the stretch at break is even. The rest is in the neck that forms before it breaks.
+        const double even = std::min(0.5 * m.breakStretch, 0.25);
+        double stretch = std::log1p(even);
+        double stress = m.breakMPa * (1.0 + even); // For the area as it is then
+        if (!(even > 0.0) || !(stress > m.yieldMPa)) {
+            stretch = 0.1; // Not known: hardly any more than the strength
+            stress = m.yieldMPa + stretch * kUnknownHardening * m.youngMPa;
+        }
+        out_ << "*PLASTIC\n" << m.yieldMPa << ", 0.0\n" << stress << ", " << stretch << '\n';
     }
 
     [[nodiscard]] bool Expands() const { return study_.kind == StudyKind::HeatStress || warming_ != 0.0; }
@@ -1051,10 +1073,14 @@ private:
     }
 
     void WriteStep() {
-        const bool steps = SolvesContacts();
-        out_ << (steps ? "*STEP, INC=1000\n" : "*STEP\n");
+        const bool stress = study_.kind == StudyKind::Stress;
+        const bool curved = stress && (study_.yields || study_.largeMovement);
+        const bool steps = stress && (curved || SolvesContacts());
+        const std::string begin = steps ? std::string("*STEP, INC=1000") + (study_.largeMovement ? ", NLGEOM\n" : "\n") : "*STEP\n";
+        const char* sizes = !steps ? "*STATIC\n" : curved ? "*STATIC\n0.1, 1.0, 1.0e-6, 0.25\n" : "*STATIC\n1.0, 1.0, 1.0e-5, 1.0\n";
+        out_ << begin;
         switch (study_.kind) {
-        case StudyKind::Stress: out_ << (steps ? "*STATIC\n1.0, 1.0, 1.0e-5, 1.0\n" : "*STATIC\n"); break;
+        case StudyKind::Stress: out_ << sizes; break;
         case StudyKind::Vibration: out_ << "*FREQUENCY\n" << study_.modes << '\n'; break;
         case StudyKind::Buckling: out_ << "*BUCKLE\n" << study_.modes << ", 1.0e-3\n"; break;
         case StudyKind::Heat: out_ << "*HEAT TRANSFER, STEADY STATE\n"; break;
@@ -1105,7 +1131,13 @@ private:
         case StudyKind::Stress: // The stress in printed plastic is calculated from the displacements.
             out_ << "*NODE FILE" << (steps ? ", FREQUENCY=1000" : "") << "\nU, RF\n";
             if (!print_) {
-                out_ << "*EL FILE" << (steps ? ", FREQUENCY=1000" : "") << "\nS\n";
+                out_ << "*EL FILE" << (steps ? ", FREQUENCY=1000" : "") << (study_.yields ? "\nS, PEEQ\n" : "\nS\n");
+            }
+            if (ShowsUnloaded(study_)) {
+                out_ << "*END STEP\n" << begin << sizes << "*CLOAD, OP=NEW\n1, 1, 0.0\n";
+                if (warming_ != 0.0) {
+                    out_ << "*TEMPERATURE\nNALL, " << study_.freeTemperature << '\n';
+                }
             }
             break;
         case StudyKind::Vibration: out_ << "*NODE FILE\nU\n"; break;

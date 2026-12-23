@@ -302,14 +302,27 @@ void AddWarnings(StudyResult& result) {
                                           : "The plastic would break in places. Use more infill or thicker walls, or make the "
                                             "part thicker there");
         }
+    } else if (!first.stretch.empty()) {
+        for (std::size_t p = 0; p < std::max<std::size_t>(result.parts.size(), 1); ++p) {
+            const Material& m = MaterialOf(result.study, p);
+            const auto range = result.parts.empty() ? MeshPart::Range{0, first.stretch.size()} : result.parts[p].nodes;
+            double most = 0.0;
+            for (std::size_t n = range.begin; n < range.end; ++n) {
+                most = std::max(most, first.stretch[n]);
+            }
+            if (m.breakStretch > 0.0 && most > std::log1p(m.breakStretch)) {
+                result.warnings.push_back((result.parts.size() > 1 ? result.parts[p].bodyId : std::string("The part")) +
+                                          " stretches more than its material can take, so it would break there");
+            }
+        }
     } else if (const auto safety = ValuesOf(result, 0, Quantity::Safety); !safety.empty() && RangeOf(safety).low.value < 1.0) {
         result.warnings.push_back(
             "The stress is higher than the strength of the material in places. The part would bend for good or break "
             "there, and the real stress differs from the one shown");
     }
-    if (SuggestedScale(result, 0) < 1.0) {
-        result.warnings.push_back(
-            "The part moves a lot compared with its size. The results are only exact for small movements");
+    if (SuggestedScale(result, 0) < 1.0 && !result.study.largeMovement) {
+        result.warnings.push_back("The part moves a lot compared with its size. The results are only exact for small movements. Turn on "
+                                  "large movements in Edit Study");
     }
 }
 
@@ -455,8 +468,13 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     if (!steps) {
         return Out::Failure(steps.error);
     }
-    if (request.study.kind == StudyKind::Stress && steps.value.size() > 1) {
-        steps.value.erase(steps.value.begin(), steps.value.end() - 1); // Only the state with all of the load counts.
+    if (request.study.kind == StudyKind::Stress) {
+        // Only the states with all of the load count, and without it.
+        const std::size_t wanted = ShowsUnloaded(request.study) ? 2 : 1;
+        if (steps.value.size() < wanted) {
+            return Out::Failure("CalculiX stopped before all of the load was on the part");
+        }
+        steps.value.erase(steps.value.begin(), steps.value.end() - static_cast<std::ptrdiff_t>(wanted));
     }
     if (request.study.kind == StudyKind::Buckling) {
         steps.value.erase(steps.value.begin()); // The state before buckling comes first.

@@ -1159,4 +1159,49 @@ TEST_F(SolveTest, ShrinkFreePinFillsItsHole) {
     }
 }
 
+// --- Large movements and yielding ---
+
+TEST_F(SolveTest, AThinBeamBendsFarAsTheExactSolutionSays) {
+    const Shape beam = KernelAdapter::MakeBox(100.0, 10.0, 2.0).value;
+    Study s = NewStudy(StudyKind::Stress, 4.0);
+    s.material.poisson = 0.0; // As a beam, not as a wide plate
+    AddSupport(s, SupportKind::Fixed, FlatAt(beam, &Vec3::x, 0.0));
+    const double stiffness = 200000.0 * 10.0 * 8.0 / 12.0;
+    Along(AddLoad(s, LoadKind::Force, stiffness / 1.0e4, FlatAt(beam, &Vec3::x, 100.0)), {0, 0, 1});
+    SOLVE(small, beam, s);
+    EXPECT_NEAR(Highest(small.value, Quantity::DisplacementZ), 100.0 / 3.0, 0.7);
+    s.largeMovement = true;
+    SOLVE(large, beam, s);
+    // The bending of a beam whose load times its length squared is as large as its stiffness
+    EXPECT_NEAR(Highest(large.value, Quantity::DisplacementZ), 30.17, 0.5);
+    // The middle of the end comes back by 5.64 mm, and its upper edge leans back by 1 mm times sin(26.4 degrees).
+    EXPECT_NEAR(-Lowest(large.value, Quantity::DisplacementX), 5.64 + 0.445, 0.1);
+    EXPECT_EQ(large.value.steps.size(), 1U);
+}
+
+TEST_F(SolveTest, ABarThatYieldsStaysLonger) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Stress, 6.0);
+    s.yields = true;
+    s.material.breakMPa = 400.0;
+    s.material.breakStretch = 0.2;
+    AddSupport(s, SupportKind::Frictionless, FlatAt(bar, &Vec3::x, 0.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(bar, &Vec3::y, 0.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(bar, &Vec3::z, 0.0));
+    AddLoad(s, LoadKind::Force, -30000.0, FlatAt(bar, &Vec3::x, 100.0)); // 300 MPa
+    SOLVE(r, bar, s);
+    ASSERT_EQ(r.value.steps.size(), 2U);
+    const double kept = std::log(1.1) * 50.0 / (400.0 * 1.1 - 250.0);
+    EXPECT_NEAR(Highest(r.value, Quantity::Stretch), 100.0 * kept, 0.05);
+    EXPECT_NEAR(Highest(r.value, Quantity::DisplacementX), 100.0 * kept + 0.15, 0.02);
+    EXPECT_NEAR(Highest(r.value, Quantity::DisplacementX, 1), 100.0 * kept, 0.02);
+    EXPECT_NEAR(Highest(r.value, Quantity::VonMises, 1), 0.0, 1.0);
+    EXPECT_TRUE(r.value.warnings.empty());
+
+    s.loads[0].magnitude = -20000.0; // Below the strength nothing stays.
+    SOLVE(less, bar, s);
+    EXPECT_NEAR(Highest(less.value, Quantity::Stretch), 0.0, 1.0e-9);
+    EXPECT_NEAR(Highest(less.value, Quantity::DisplacementX, 1), 0.0, 1.0e-4);
+}
+
 } // namespace

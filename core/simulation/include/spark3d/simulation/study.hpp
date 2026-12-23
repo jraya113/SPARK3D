@@ -21,6 +21,8 @@ struct Material {
     double yieldMPa = 0.0;            // Strength of a brittle material. 0 when unknown
     double conductivityWmK = 0.0;     // W/(m K)
     double expansionPerK = 0.0;       // Thermal expansion, 1/K
+    double breakMPa = 0.0;            // Tensile strength. 0 when unknown
+    double breakStretch = 0.0;        // How much longer it is when it breaks, 0.2 for 20 %. 0 when unknown
 
     friend bool operator==(const Material&, const Material&) = default;
 };
@@ -163,6 +165,8 @@ struct Study {
     ContactKind contact = ContactKind::Glued; // Where parts touch and `contacts` has nothing about them
     double friction = 0.0;                    // The same, for parts that are only touching
     std::vector<Contact> contacts;
+    bool largeMovement = false; // Stress only: the shape changes so much that the load acts in another way
+    bool yields = false;        // Stress only: above its strength, the material bends for good
     double contactGap = 0.0; // mm. Parts that are this close count as touching. 0 picks a small distance
     Printing printing;
     std::vector<Support> supports;
@@ -220,6 +224,8 @@ struct FaceOfBody {
 [[nodiscard]] FaceOfBody BodyAndFace(const Study& study, std::string_view key);
 /// What happens between two parts, by their place in BodiesOf.
 [[nodiscard]] Contact ContactBetween(const Study& study, std::size_t a, std::size_t b);
+/// True when the study shows the part with the load and once more after it is taken away.
+[[nodiscard]] bool ShowsUnloaded(const Study& study);
 /// False for studies about one body only.
 [[nodiscard]] bool TakesMoreParts(StudyKind kind);
 /// Takes a body out of `others`, with the contacts and faces that belong to it.
