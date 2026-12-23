@@ -4,6 +4,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/fastener_stack.hpp"
 #include "spark3d/viewport/measurement.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -43,7 +44,10 @@ void DesktopWorkspace::OnFastenerStacks() {
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("fastenerStackDialog"));
     dialog.setWindowTitle(tr("Fastener Stacks"));
-    dialog.resize(1040, 380);
+    dialog.resize(1040, 230);
+    if (viewport_) { // At the lower edge, so that the model stays in sight
+        dialog.move(viewport_->mapToGlobal(QPoint((viewport_->width() - dialog.width()) / 2, viewport_->height() - dialog.height() - 40)));
+    }
     auto* column = new QVBoxLayout(&dialog);
     auto* summary = new QLabel(&dialog);
     summary->setObjectName(QStringLiteral("fastenerStackSummary"));
