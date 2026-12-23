@@ -210,6 +210,11 @@ TEST(DrawingViews, PartsAreDrawnApart) {
     const auto trail = std::find_if(geometry->curves.begin(), geometry->curves.end(), [](const DrawnCurve& c) { return c.line == LineClass::Trail; });
     EXPECT_NEAR(trail->curve.points.front().v, 15.0, 0.01);
     EXPECT_NEAR(trail->curve.points.back().v, 30.0, 0.01);
+    // The colors follow the parts.
+    const auto apartColors = model.Shading(sheet, *FindView(sheet, exploded));
+    const auto togetherColors = model.Shading(sheet, *FindView(sheet, together));
+    ASSERT_TRUE(apartColors && togetherColors);
+    EXPECT_NEAR(static_cast<double>(apartColors->height) / togetherColors->height, 2.0, 0.1);
     ExpectSize(*model.Geometry(sheet, *FindView(sheet, show(4))), 10.0, 10.0);
 
     // A view made from it shows the parts apart as well, and from above the line is a point.
