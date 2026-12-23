@@ -156,6 +156,7 @@ const char* TitleOf(Quantity quantity) {
     case Quantity::DisplacementY: return "Y displacement";
     case Quantity::DisplacementZ: return "Z displacement";
     case Quantity::Safety: return "Safety factor";
+    case Quantity::LayerLoad: return "Load between layers";
     case Quantity::Temperature: return "Temperature";
     case Quantity::HeatFlux: return "Heat flux";
     case Quantity::FlowSpeed: return "Speed";
@@ -174,6 +175,7 @@ const char* UnitOf(Quantity quantity) {
     case Quantity::DisplacementY:
     case Quantity::DisplacementZ: return "mm";
     case Quantity::Safety: return "";
+    case Quantity::LayerLoad: return "%";
     case Quantity::Temperature: return "\u00B0C";
     case Quantity::HeatFlux: return "W/m\u00B2";
     case Quantity::FlowSpeed: return "m/s";
@@ -195,10 +197,16 @@ std::vector<Quantity> QuantitiesOf(const StudyResult& result, std::size_t step) 
         out.push_back(Quantity::VonMises);
         if (result.study.material.yieldMPa > 0.0) {
             out.push_back(Quantity::Safety);
+            if (!s.layerUse.empty()) {
+                out.push_back(Quantity::LayerLoad);
+            }
         }
         out.insert(out.end(), {Quantity::MaxPrincipal, Quantity::MinPrincipal});
     }
-    if (!s.displacement.empty()) {
+    if (result.warp) {
+        out.insert(out.begin(), Quantity::Displacement);
+        out.insert(out.end(), {Quantity::DisplacementX, Quantity::DisplacementY, Quantity::DisplacementZ});
+    } else if (!s.displacement.empty()) {
         out.push_back(Quantity::Displacement);
         if (!s.stress.empty()) {
             out.insert(out.end(), {Quantity::DisplacementX, Quantity::DisplacementY, Quantity::DisplacementZ});
@@ -229,7 +237,14 @@ std::vector<double> ValuesOf(const StudyResult& result, std::size_t step, Quanti
     case Quantity::VonMises: collect(s.stress, VonMises); break;
     case Quantity::MaxPrincipal: collect(s.stress, [](const Stress& v) { return PrincipalStresses(v)[0]; }); break;
     case Quantity::MinPrincipal: collect(s.stress, [](const Stress& v) { return PrincipalStresses(v)[2]; }); break;
+    case Quantity::LayerLoad: collect(s.layerUse, [](double v) { return 100.0 * v; }); break;
     case Quantity::Safety:
+        if (!s.use.empty()) {
+            for (std::size_t n = 0; n < s.use.size(); ++n) {
+                out.push_back(std::min(kMaxSafety, 1.0 / std::max({s.use[n], s.layerUse[n], 1.0e-30})));
+            }
+            break;
+        }
         collect(s.stress, [yield = result.study.material.yieldMPa](const Stress& v) {
             return std::min(kMaxSafety, yield / std::max(VonMises(v), 1.0e-30));
         });

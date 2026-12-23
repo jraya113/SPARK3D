@@ -1,5 +1,8 @@
 #include "spark3d/sketch/sketch_shapes.hpp"
 
+#include "spark3d/document/curve_equation.hpp"
+#include "spark3d/document/document_file.hpp"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -10,6 +13,8 @@ namespace spark3d::sketch {
 namespace {
 
 using document::SketchConstraintKind;
+using document::SketchCurve;
+using document::SketchData;
 using kernel::SketchCurveKind;
 using kernel::Vec2;
 
@@ -281,6 +286,252 @@ TEST(SketchShapeTest, SaysWhyAShapeIsImpossible) {
     outside.circumscribed = true;
     ASSERT_EQ(DrawShape(editor, Shape::Polygon, At({{0, 0}, {5, 0}}), outside), "");
     EXPECT_NEAR(AreaOf(editor.Data()), 100.0, 1.0e-6); // A square around a circle of 10
+}
+
+TEST(SketchDimensionTest, SizesAlongTheAxesKeepTheirSide) {
+    SketchEditor editor;
+    int a = 0;
+    int b = 0;
+    ASSERT_EQ(editor.Edit([&]() -> std::string {
+        a = editor.AddPoint({10, 10});
+        b = editor.AddPoint({-5, 2});
+        editor.AddLine(a, b);
+        return {};
+    }), "");
+    ASSERT_NE(editor.AddDimension({0, SketchConstraintKind::HorizontalDistance, {a, b}, {}, 20.0, false}), 0);
+    ASSERT_NE(editor.AddDimension({0, SketchConstraintKind::VerticalDistance, {a, b}, {}, 6.0, false}), 0);
+    const auto at = [&](int id) { return spark3d::document::FindPoint(editor.Data(), id)->at; };
+    EXPECT_NEAR(at(a).u - at(b).u, 20.0, 1.0e-6);
+    EXPECT_NEAR(at(a).v - at(b).v, 6.0, 1.0e-6);
+    EXPECT_EQ(editor.Status().dof, 2); // Where the line is
+
+    // The length follows from both, so it only shows, and changes with them.
+    const int length = editor.AddDimension({0, SketchConstraintKind::Distance, {a, b}, {}, 1.0, false});
+    ASSERT_NE(length, 0);
+    EXPECT_TRUE(editor.Data().constraints.back().driven);
+    EXPECT_NEAR(editor.Data().constraints.back().value, std::hypot(20.0, 6.0), 1.0e-6);
+    EXPECT_NE(editor.SetDimension(length, 5.0), "");
+    EXPECT_NE(editor.ToggleDriven({length}), "");
+    const int height = editor.Data().constraints[1].id;
+    ASSERT_EQ(editor.ToggleDriven({height}), "");
+    EXPECT_EQ(editor.ToggleDriven({length}), "");
+    ASSERT_EQ(editor.SetDimension(length, 25.0), "");
+    EXPECT_NEAR(editor.Data().constraints[1].value, 15.0, 1.0e-6);
+    EXPECT_EQ(spark3d::document::CheckSketch(editor.Data()), "");
+}
+
+TEST(SketchDimensionTest, CirclesAreMeasuredFromTheirCenters) {
+    SketchEditor editor;
+    int circles[2] = {};
+    ASSERT_EQ(editor.Edit([&]() -> std::string {
+        circles[0] = editor.AddCircle(editor.AddPoint({0, 0}), 3.0);
+        circles[1] = editor.AddCircle(editor.AddPoint({12, 5}), 4.0);
+        return {};
+    }), "");
+    const auto between = editor.DimensionOf({{}, {circles[0], circles[1]}, {}});
+    ASSERT_TRUE(between.has_value());
+    EXPECT_EQ(between->constraint.kind, SketchConstraintKind::Distance);
+    EXPECT_NEAR(between->constraint.value, 13.0, 1.0e-9);
+}
+
+TEST(SketchDimensionTest, OnlyLinesBecomeCenterlines) {
+    SketchEditor editor;
+    int line = 0;
+    int circle = 0;
+    ASSERT_EQ(editor.Edit([&]() -> std::string {
+        const int a = editor.AddPoint({0, 0});
+        line = editor.AddLine(a, editor.AddPoint({0, 9}));
+        circle = editor.AddCircle(a, 3.0);
+        return {};
+    }), "");
+    EXPECT_NE(editor.ToggleCenterline({circle}), "");
+    ASSERT_EQ(editor.ToggleCenterline({line}), "");
+    EXPECT_TRUE(editor.Data().curves[0].centerline && editor.Data().curves[0].construction);
+    ASSERT_EQ(editor.ToggleConstruction({line}), "");
+    EXPECT_FALSE(editor.Data().curves[0].centerline || editor.Data().curves[0].construction);
+}
+
+
+TEST(SketchCurveTest, AnArcLeavesALineSmoothlyOrAtARightAngle) {
+    for (const bool square : {false, true}) {
+        SCOPED_TRACE(square);
+        SketchEditor editor;
+        int end = 0;
+        ASSERT_EQ(DrawShape(editor, Shape::Line, At({{0, 0}, {20, 0}}), {}, {}, &end), "");
+        const auto beyond = DirectionBeyond(editor.Data(), end);
+        ASSERT_TRUE(beyond);
+        EXPECT_NEAR(beyond->u, 1.0, 1.0e-9);
+        EXPECT_FALSE(DirectionBeyond(editor.Data(), 0));
+        ShapeOptions options;
+        options.square = square;
+        ASSERT_EQ(DrawShape(editor, Shape::ArcTangent, {{{20, 0}, end}, {{30, 10}}}, options), "");
+        const auto& drawn = editor.Data();
+        const auto arc = document::GeometryOf(drawn, drawn.curves.back());
+        ASSERT_EQ(arc.kind, SketchCurveKind::Arc);
+        EXPECT_NEAR(arc.points[0].u, square ? 30.0 : 20.0, 1.0e-6);
+        EXPECT_NEAR(arc.points[0].v, square ? 0.0 : 10.0, 1.0e-6);
+        EXPECT_EQ(editor.Status().dof, 5); // 3 of the level line, and 2 of the arc
+    }
+}
+
+TEST(SketchCurveTest, ControlPointsPullTheCurve) {
+    SketchEditor editor;
+    ASSERT_EQ(editor.Edit([&]() -> std::string {
+        std::vector<int> points;
+        for (const auto& at : {Vec2{0, 0}, Vec2{0, 30}, Vec2{30, 30}, Vec2{30, 0}}) {
+            points.push_back(editor.AddPoint(at));
+        }
+        editor.AddControlSpline(points);
+        editor.AddLine(points.back(), points.front());
+        return {};
+    }), "");
+    EXPECT_EQ(document::CheckSketch(editor.Data()), "");
+    EXPECT_TRUE(document::IsClosedProfile(editor.Data()));
+    const auto samples = kernel::SampleCurve(document::GeometryOf(editor.Data(), editor.Data().curves[0]), 12);
+    EXPECT_NEAR(samples[6].u, 15.0, 1.0e-9); // With four points it is a Bezier curve.
+    EXPECT_NEAR(samples[6].v, 22.5, 1.0e-9);
+    EXPECT_NEAR(AreaOf(editor.Data()), 540.0, 0.1);
+    ASSERT_EQ(editor.MovePoint(editor.Data().points[1].id, {0, 60}), "");
+    EXPECT_GT(AreaOf(editor.Data()), 700.0);
+}
+
+TEST(SketchCurveTest, EquationsGiveCurves) {
+    using document::CurveEquation;
+    document::ParameterTable parameters;
+    ASSERT_TRUE(parameters.SetExpression("Radius", "20"));
+    ASSERT_TRUE(parameters.SetExpression("t", "7")); // The running value hides it.
+    const auto circle = document::PlacesOf({CurveEquation::Kind::Parametric, "radius * cos(t)", "Radius * sin(t)", "0", "2 * pi"}, parameters);
+    ASSERT_TRUE(circle.ok) << circle.error;
+    EXPECT_NEAR(circle.value.front().u, circle.value.back().u, 1.0e-9);
+    for (const auto& at : kernel::SampleCurve({SketchCurveKind::Spline, circle.value, 0.0}, 500)) {
+        EXPECT_NEAR(std::hypot(at.u, at.v), 20.0, 0.01);
+    }
+    const auto spiral = document::PlacesOf({CurveEquation::Kind::Polar, "5 + 2 * t", "360 * t", "0", "10"}, parameters);
+    ASSERT_TRUE(spiral.ok) << spiral.error;
+    EXPECT_NEAR(spiral.value.back().u, 25.0, 1.0e-6);
+    EXPECT_GT(spiral.value.size(), circle.value.size());
+    const auto parabola = document::PlacesOf({CurveEquation::Kind::Explicit, "", "x^2 / 10", "-t", "t"}, parameters);
+    ASSERT_TRUE(parabola.ok) << parabola.error;
+    EXPECT_NEAR(parabola.value.front().v, 4.9, 1.0e-9);
+    for (const auto& bad : {CurveEquation{CurveEquation::Kind::Explicit, "", "1 / x", "0", "1"},
+                            CurveEquation{CurveEquation::Kind::Explicit, "", "nothing * x", "0", "1"},
+                            CurveEquation{CurveEquation::Kind::Explicit, "", "x", "1", "1"},
+                            CurveEquation{CurveEquation::Kind::Parametric, "", "t", "0", "1"},
+                            CurveEquation{CurveEquation::Kind::Parametric, "3", "4", "0", "1"}}) {
+        const auto refused = document::PlacesOf(bad, parameters);
+        EXPECT_FALSE(refused.ok);
+        EXPECT_FALSE(refused.error.empty());
+    }
+}
+
+TEST(SketchCurveTest, AnEquationCurveStaysInPlaceAndItsCopyIsFree) {
+    SketchEditor editor;
+    document::CurveEquation equation{document::CurveEquation::Kind::Explicit, "", "x^2", "0", "4"};
+    const std::vector<Vec2> places{{0, 0}, {1, 1}, {2, 4}, {4, 16}};
+    ASSERT_EQ(editor.SetEquation(0, equation, places), "");
+    const auto curve = editor.Data().curves.back();
+    EXPECT_EQ(document::HiddenPointsOf(editor.Data()).size(), 2u);
+    EXPECT_EQ(editor.Status().dof, 0);
+    EXPECT_NE(editor.MovePoint(curve.points.back(), {9, 9}), "");
+    EXPECT_NE(editor.Transform({{}, {curve.id}, {}}, {{5, 0}}, false), "");
+
+    // Its ends stay the same points when it gets another number of places.
+    ASSERT_EQ(editor.SetEquation(curve.id, equation, {{0, 0}, {5, 25}}), "");
+    EXPECT_EQ(editor.Data().curves.back().points, (std::vector<int>{curve.points.front(), curve.points.back()}));
+    EXPECT_EQ(editor.Data().points.size(), 2u);
+    ASSERT_EQ(editor.SetEquation(curve.id, equation, places), "");
+    EXPECT_EQ(document::CheckSketch(editor.Data()), "");
+
+    ASSERT_EQ(editor.Transform({{}, {curve.id}, {}}, {{50, 0}}, true), "");
+    const auto copy = editor.Data().curves.back();
+    EXPECT_TRUE(copy.equation.Empty());
+    EXPECT_EQ(editor.MovePoint(copy.points.back(), {60, 20}), "");
+}
+
+TEST(SketchCurveTest, ArcsHaveARadiusAndTurnedPartsADiameter) {
+    SketchData drawn;
+    drawn.points = {{1, {0, 0}}, {2, {10, 0}}, {3, {0, 10}}, {4, {30, -10}}, {5, {30, 30}}, {6, {38, 0}}, {7, {38, 20}}};
+    drawn.curves = {{8, SketchCurveKind::Arc, {1, 2, 3}, 0.0, false, false, {}, {}},
+                    {9, SketchCurveKind::Line, {4, 5}, 0.0, true, false, {}, {}},
+                    {10, SketchCurveKind::Line, {6, 7}, 0.0, false, false, {}, {}}};
+    drawn.curves[1].centerline = true;
+    drawn.nextId = 11;
+    SketchEditor editor(drawn);
+    ASSERT_EQ(editor.Constrain({0, SketchConstraintKind::Vertical, {}, {9}, 0.0, false}), "");
+    ASSERT_EQ(editor.Constrain({0, SketchConstraintKind::Vertical, {}, {10}, 0.0, false}), "");
+
+    auto radius = editor.DimensionOf({{}, {8}, {}});
+    ASSERT_TRUE(radius);
+    EXPECT_EQ(radius->constraint.kind, SketchConstraintKind::Radius);
+    EXPECT_NEAR(radius->constraint.value, 10.0, 1.0e-9);
+    radius->constraint.value = 12.0;
+    ASSERT_EQ(editor.Constrain(radius->constraint), "");
+    const auto arc = document::GeometryOf(editor.Data(), editor.Data().curves[0]).points;
+    EXPECT_NEAR(std::hypot(arc[1].u - arc[0].u, arc[1].v - arc[0].v), 12.0, 1.0e-6);
+
+    for (const auto& picked : {std::vector<int>{9, 10}, std::vector<int>{10, 9}}) {
+        const auto across = editor.DimensionOf({{}, picked, {}});
+        ASSERT_TRUE(across);
+        EXPECT_EQ(across->constraint.kind, SketchConstraintKind::LineDiameter);
+        EXPECT_NEAR(across->constraint.value, 16.0, 1.0e-6);
+    }
+    auto across = editor.DimensionOf({{}, {9, 10}, {}})->constraint;
+    across.value = 50.0;
+    ASSERT_EQ(editor.Constrain(across), "");
+    const auto line = document::GeometryOf(editor.Data(), editor.Data().curves[1]).points;
+    const auto side = document::GeometryOf(editor.Data(), editor.Data().curves[2]).points;
+    EXPECT_NEAR(std::abs(side[0].u - line[0].u), 25.0, 1.0e-6);
+    EXPECT_GT(side[0].u, line[0].u); // It stays on its side.
+
+    const auto saved = document::ParseSketch(document::SerializeSketch(editor.Data()));
+    ASSERT_TRUE(saved.ok) << saved.error;
+    EXPECT_EQ(saved.value.constraints.back().kind, SketchConstraintKind::LineDiameter);
+}
+
+TEST(SketchCurveTest, OpenEndsAreFound) {
+    SketchEditor editor;
+    ASSERT_EQ(editor.Insert({{SketchCurveKind::Line, {{0, 0}, {20, 0}}, 0.0},
+                             {SketchCurveKind::Line, {{20, 0}, {20, 10}}, 0.0},
+                             {SketchCurveKind::Line, {{10, 0}, {10, 5}}, 0.0}, // Starts on the first line
+                             {SketchCurveKind::Circle, {{50, 5}}, 2.0}},
+                            {}),
+              "");
+    ASSERT_EQ(editor.OpenEnds().size(), 3u);
+    EXPECT_NEAR(editor.OpenEnds()[0].u, 0.0, 1.0e-9);
+    ASSERT_EQ(editor.Insert({{SketchCurveKind::Line, {{0, 0}, {20, 10}}, 0.0}}, {}), "");
+    EXPECT_EQ(editor.OpenEnds().size(), 0u); // It also runs through the end of the short line.
+    ASSERT_EQ(editor.Insert({{SketchCurveKind::Line, {{100, 0}, {120, 0}}, 0.0}}, {}, true), "");
+    EXPECT_TRUE(editor.OpenEnds().empty()); // Helper lines may end anywhere.
+}
+
+TEST(SketchCurveTest, InsertedDrawingsJoinWhereTheirEndsMeet) {
+    SketchEditor editor;
+    const std::vector<kernel::ProfileCurve> curves{
+        {SketchCurveKind::Line, {{0, 0}, {20, 0}}, 0.0},
+        {SketchCurveKind::Arc, {{20, 5}, {20.0002, 0}, {20, 10}}, 0.0},
+        {SketchCurveKind::Line, {{20, 10}, {0, 10}}, 0.0},
+        {SketchCurveKind::Line, {{0, 10}, {0, 0.0003}}, 0.0},
+        {SketchCurveKind::Line, {{20, 0}, {0, 0}}, 0.0}, // The first one again
+        {SketchCurveKind::Line, {{3, 3}, {3, 3}}, 0.0},
+        {SketchCurveKind::Circle, {{5, 5}}, 2.0},
+    };
+    bool fixed = true;
+    ASSERT_EQ(editor.Insert(curves, {{50, 50}}, false, &fixed), "");
+    EXPECT_FALSE(fixed);
+    EXPECT_EQ(editor.Data().curves.size(), 5u);
+    EXPECT_TRUE(document::IsClosedProfile(editor.Data()));
+    EXPECT_EQ(document::LoosePointsOf(editor.Data()).size(), 1u);
+    EXPECT_EQ(document::CheckSketch(editor.Data()), "");
+    EXPECT_NE(SketchEditor().Insert({}, {}), "");
+
+    std::vector<kernel::ProfileCurve> many;
+    for (int i = 0; i < 5000; ++i) {
+        many.push_back({SketchCurveKind::Circle, {{i * 10.0, 0}}, 3.0});
+    }
+    SketchEditor large;
+    ASSERT_EQ(large.Insert(many, {}, false, &fixed), "");
+    EXPECT_TRUE(fixed);
+    EXPECT_EQ(large.Data().curves.size(), 5000u);
 }
 
 } // namespace

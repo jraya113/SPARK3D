@@ -28,6 +28,8 @@ struct BodySection {
     double shapeParameter = 1.0;
     /// Stages count from the nose. Stage 0 flies to the top, and the last one drops off first.
     int stage = 0;
+    double youngsModulus = 0.0; ///< Of the material along the axis, in pascal. 0 when it is not known.
+    double crushStrength = 0.0; ///< The pressure that crushes the material, in pascal. 0 when it is not known.
 
     /// Outer radius at a distance from the front of the piece.
     [[nodiscard]] double RadiusAt(double x) const;

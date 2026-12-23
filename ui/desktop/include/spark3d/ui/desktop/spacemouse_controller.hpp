@@ -72,13 +72,22 @@ struct SpaceMousePacket {
 /// User-configurable 3Dconnexion SpaceMouse behavior & button mappings.
 struct SpaceMouseConfig {
     double overallSpeed = 1.0;     // 0.1 .. 5.0
-    double translationSpeed = 1.0; // 0.1 .. 5.0
-    double rotationSpeed = 1.0;    // 0.1 .. 5.0
-    double zoomSpeed = 1.0;        // 0.1 .. 5.0
     int16_t deadzone = 8;          // 0 .. 80 raw HID counts
     double responseExponent = 1.4; // >= 1.0 (precision near center, fast at full deflection)
 
-    // By the movement of the cap
+    // By the movement of the cap. The speeds are 0.1 .. 5.0 and multiply the overall speed.
+    bool activeRight = true;
+    bool activeForward = true;
+    bool activeUp = true;
+    bool activeTilt = true;
+    bool activeRoll = true;
+    bool activeSpin = true;
+    double speedRight = 1.0;
+    double speedForward = 1.0;
+    double speedUp = 1.0;
+    double speedTilt = 1.0;
+    double speedRoll = 1.0;
+    double speedSpin = 1.0;
     bool reverseRight = false;   // To the right and left
     bool reverseForward = false; // Away and towards the user
     bool reverseUp = false;      // Up and down
@@ -151,6 +160,18 @@ public:
     void SetActiveModel(SpaceMouseModel model) noexcept { activeModel_ = model; }
     [[nodiscard]] SpaceMouseModel ActiveModel() const noexcept { return activeModel_; }
     [[nodiscard]] uint32_t LastButtonMask() const noexcept { return lastButtonMask_; }
+    /// How many buttons this model has, or 2 when that is not certain.
+    [[nodiscard]] static int ButtonCount(SpaceMouseModel model) noexcept;
+
+    // --- For the window that tests the device ---
+    /// While it is tested, it neither moves the view nor runs commands.
+    void SetTested(bool on) noexcept { tested_ = on; }
+    [[nodiscard]] bool IsTested() const noexcept { return tested_; }
+    /// Counts all reports of movements since the program started.
+    [[nodiscard]] uint64_t ReportCount() const noexcept { return reports_; }
+    /// Counts the mouse wheel events that came while the cap was held, and were left out.
+    void CountWheel() noexcept { ++wheels_; }
+    [[nodiscard]] uint64_t WheelCount() const noexcept { return wheels_; }
 
 private:
     SpaceMouseConfig config_;
@@ -159,6 +180,9 @@ private:
     SpaceMousePacket held_;
     double heldSince_ = 0.0;    // When the last report came
     bool splitReports_ = false; // Movements and turns come in reports of their own
+    bool tested_ = false;
+    uint64_t reports_ = 0;
+    uint64_t wheels_ = 0;
 };
 
 /// The point that the model turns around: its middle while all of it can be seen, otherwise what is

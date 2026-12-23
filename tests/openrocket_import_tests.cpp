@@ -382,6 +382,14 @@ TEST(OpenRocketImport, FinsKeepTheStiffnessOfTheirMaterial) {
     EXPECT_DOUBLE_EQ(Built(unknown).fins[0].shearModulus, 0.0);
 }
 
+TEST(OpenRocketImport, TubesKeepTheStrengthOfTheirMaterial) {
+    const auto design = Built(Import(Design()));
+    const auto tube = std::ranges::find_if(design.body, [](const auto& s) { return s.foreRadius == s.aftRadius; });
+    ASSERT_NE(tube, design.body.end());
+    EXPECT_DOUBLE_EQ(tube->youngsModulus, 2.0e9);
+    EXPECT_DOUBLE_EQ(tube->crushStrength, 11.0e6);
+}
+
 TEST(OpenRocketImport, NeedsANoseCone) {
     auto text = test::With(Design(), "<nosecone>", "<something>");
     text = test::With(text, "</nosecone>", "</something>");

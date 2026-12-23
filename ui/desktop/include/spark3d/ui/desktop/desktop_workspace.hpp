@@ -74,6 +74,7 @@ namespace spark3d::ui::desktop {
 class AssistantConnection;
 class VoiceControl;
 class DrawingCanvas;
+class PdmPage;
 class RecoveryStore;
 struct RecoveredDocument;
 class RenderPage;
@@ -125,6 +126,10 @@ public:
     void SaveForRecovery();
     /// For tests.
     void SetRecoveryFolder(const QString& folder);
+    /// Adds the curves of a DXF or SVG file to the open sketch, after asking how.
+    bool InsertDrawing(const QString& path);
+    /// Puts a picture under the open sketch, after asking for its size.
+    bool InsertPicture(const QString& path);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard(bool forgetsRecovery = true);
     /// The same for every open document, before the program ends.
@@ -218,10 +223,18 @@ private:
     void OnRocketFlight();
     void PlayRocketFlight();
     void OnFinStrength();
+    void OnRocketAirflow();
     void StopRocketFlight();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
     void BuildRenderTab();
+    void BuildPdmTab();
+    void MakePdmPage();
+    void ShowPdm(bool show);
+    void RunPdm(int command); // A PdmCommand
+    void UpdatePdmButtons();
+    /// Asks before a save changes a copy from a vault that is not checked out.
+    [[nodiscard]] bool MayWriteTo(const QString& file);
     void BuildInspectTab();
     void BuildAnnotateTab();
     void BuildManageTab();
@@ -470,6 +483,12 @@ private:
     void SetDocumentAside();
     void TakeDocument(const std::shared_ptr<OpenDocument>& next);
     void ShowTakenDocument();
+    /// Runs `action` while another open document is held, and then shows the present one again.
+    bool WithDocument(const std::shared_ptr<OpenDocument>& document, const std::function<bool()>& action);
+    void UpdateParts();      // Of the shown document, if it is an assembly
+    void UpdatePartsOfAll(); // Of those set aside when they are shown again
+    [[nodiscard]] std::vector<QString> OpenFiles(bool onlyModified) const;
+    void MoveOpenFile(const QString& from, const QString& to);
     bool ShowDocument(const std::shared_ptr<OpenDocument>& next);
     /// Runs `open`, which replaces the document, in a new tab. When that fails, the document that was
     /// shown before comes back.
@@ -515,6 +534,7 @@ private:
     /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
     [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
     void OnOpenKicadBoard();
+    void OnNewPlc();
     /// Lists the connectors, components and connections of the board in this document.
     void OnShowDevice();
     void OnSimulateCircuit();
@@ -534,8 +554,11 @@ private:
     void OnAddBox();
     void OnAddCylinder();
     void OnNewPart();
+    /// Without asking for the unit.
+    void StartPart();
     void OnNewAssembly();
     void OnNewDrawing();
+    void OpenDrawing();
     void OnNewPresentation();
     void OnMaterialChanged(int index);
     void OnShowMaterials();
@@ -593,6 +616,8 @@ private:
     void OnDocumentUnits();
     /// Gives an empty document the unit that new ones start with.
     void UseUnitOfNewDocuments();
+    /// Asks for metric or inch, and starts new documents with it from now on. False when canceled.
+    bool AskForUnit(const QString& title);
     void ShowUnit();
     /// The table with one row for each version of the part.
     void OnShowConfigurations();
@@ -681,7 +706,7 @@ private:
     void OnSketchDimension();
     /// Puts a constraint on the selection, or asks for what it needs.
     void OnSketchConstraint(const std::string& id);
-    void OnSketchPicked(bool beside);
+    void OnSketchPicked();
     /// Asks for the size of what is selected. False when it has none.
     bool AskDimension();
     void OnEditDimension(int constraintId);
@@ -692,6 +717,12 @@ private:
     /// For number fields that take formulas with the parameters of the document.
     [[nodiscard]] std::function<std::optional<double>(const QString&)> FormulaEvaluator() const;
     void OnSketchOffset();
+    /// Asks for the formulas of a new curve, or of this one.
+    void OnSketchEquation(int curveId);
+    void OnInsertDrawing();
+    void OnSketchSlice();
+    void OnInsertPicture();
+    void OnSketchPicture(int imageId);
     void OnSketchMove(bool copyByDefault);
     void OnSketchRotate();
     void OnSketchPatternRectangular();
@@ -763,6 +794,8 @@ private:
     void EditDrawingSymbol(drawing::Symbol symbol);
     void OnPartsList();
     void OnWeldTable();
+    void OnHarnessSheet();
+    void EditHarnessScale(int id);
     /// A table that follows the model. Selects the one that is there already.
     void AddModelTable(drawing::TableKind kind, const QString& title);
     /// Adds a line to the revision table of the sheet, or changes one.
@@ -775,7 +808,7 @@ private:
     void OnSaveTemplate();
     void OnTitleBlock();
     /// The sheet of a new document: the standard one, or from the template that the user chose for it.
-    [[nodiscard]] static drawing::Drawing FreshDrawing();
+    [[nodiscard]] drawing::Drawing FreshDrawing() const;
     void PlaceDrawingCanvas();
 
     /// True when a finished sketch can be used.
@@ -851,9 +884,12 @@ private:
     bool inSketch_ = false;
     bool byTouch_ = false; // The tablet shows the sketch and the drawing sheet
     std::optional<viewport::CameraState> viewBeforeSketch_;
+    std::optional<kernel::Plane3> sectionBeforeSketch_;
+    bool sketchSliced_ = false;
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;
+    int tabBeforeSketch_ = 0; // Where closing the sketch returns to
     std::vector<QToolButton*> sketchButtons_;
     std::vector<QWidget*> modelControls_; // Switched off while sketching
 
@@ -898,6 +934,10 @@ private:
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;
     bool renderShown_ = false;
+    PdmPage* pdmPage_ = nullptr; // Created when the PDM tab is first opened
+    int pdmTabIndex_ = -1;
+    bool pdmShown_ = false;
+    std::vector<std::pair<QToolButton*, int>> pdmButtons_; // With their PdmCommand
     std::shared_ptr<const RenderSettings> render_; // Of the document. Never null
     std::shared_ptr<const RenderSettings> savedRender_;
 
@@ -915,7 +955,7 @@ private:
     QToolBar* documentTabs_ = nullptr;
     std::vector<std::shared_ptr<OpenDocument>> documents_; // In the order of their tabs
     std::shared_ptr<OpenDocument> shown_;                  // The one that the members of this class hold
-    bool isReplaceable_ = true;                            // Started empty or as a sample
+    bool isReplaceable_ = true;                            // The empty document of the start, which nobody asked for
     QString recoveryKey_;
     int recoveryCounter_ = 0;
     std::string rocketSetupToShow_; // On its way to the rocket panel

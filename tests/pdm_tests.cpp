@@ -1,0 +1,696 @@
+#include "spark3d/document/component.hpp"
+#include "spark3d/document/document_file.hpp"
+#include "spark3d/document/document_session.hpp"
+#include "spark3d/services/pdm/vault_client.hpp"
+#include "spark3d/services/pdm/vault_server.hpp"
+#include "spark3d/services/pdm/workspace.hpp"
+
+#include <gtest/gtest.h>
+
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QEventLoop>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QSslSocket>
+#include <QTemporaryDir>
+#include <QThread>
+
+#include <memory>
+
+using namespace spark3d::services::pdm;
+namespace fs = std::filesystem;
+
+namespace {
+
+fs::path ToPath(const QString& text) {
+    return fs::path(text.toStdU16String());
+}
+
+std::string Contents(const fs::path& path) {
+    QFile file(QString::fromStdU16String(path.u16string()));
+    return file.open(QIODevice::ReadOnly) ? file.readAll().toStdString() : "<missing>";
+}
+
+void Write(const fs::path& path, const std::string& text) {
+    fs::create_directories(path.parent_path());
+    QFile file(QString::fromStdU16String(path.u16string()));
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly)) << path;
+    file.write(QByteArray::fromStdString(text));
+}
+
+bool IsWritable(const fs::path& path) {
+    return (fs::status(path).permissions() & fs::perms::owner_write) != fs::perms::none;
+}
+
+/// The text of the error, or nothing when none came.
+template <typename Run>
+std::string ErrorOf(Run&& run) {
+    try {
+        run();
+    } catch (const VaultError& error) {
+        return error.what();
+    }
+    return {};
+}
+
+#define EXPECT_REFUSED(expression, part)                                       \
+    do {                                                                       \
+        const std::string reason = ErrorOf([&] { static_cast<void>(expression); }); \
+        EXPECT_FALSE(reason.empty());                                          \
+        EXPECT_NE(reason.find(part), std::string::npos) << reason;             \
+    } while (false)
+
+// --- The vault itself -------------------------------------------------------------------------------
+
+class VaultTest : public testing::Test {
+protected:
+    void SetUp() override {
+        Vault::Create(Folder(), "Test vault", "Admin", "long password");
+        vault = std::make_unique<Vault>(Folder());
+    }
+
+    fs::path Folder() const { return ToPath(folder.filePath(QStringLiteral("vault"))); }
+
+    std::string Store(const std::string& text) {
+        const std::string hash = QCryptographicHash::hash(QByteArray::fromStdString(text), QCryptographicHash::Sha256).toHex().toStdString();
+        const fs::path upload = vault->IncomingFolder() / "upload";
+        Write(upload, text);
+        vault->AcceptContent(upload, hash);
+        return hash;
+    }
+
+    Id Add(const std::string& path, const std::string& text, std::vector<std::string> uses = {}) {
+        return vault->CommitFiles(editor, {{{0, 0, path, Store(text), std::move(uses), {}}}, "First", false, "PC"}).front();
+    }
+
+    void Change(Id file, const std::string& text, std::vector<std::string> uses = {}) {
+        vault->CheckOut(editor, {file}, "PC");
+        vault->CommitFiles(editor, {{{file, Get(file).version, {}, Store(text), std::move(uses), {}}}, "Changed", false, "PC"});
+    }
+
+    FileInfo Get(Id file) { return vault->Files({file}).at(0); }
+
+    QTemporaryDir folder;
+    std::unique_ptr<Vault> vault;
+    const Vault::User admin{"Admin", Role::Administrator};
+    const Vault::User approver{"Ada", Role::Approver};
+    const Vault::User editor{"Ed", Role::Editor};
+    const Vault::User other{"Otto", Role::Editor};
+    const Vault::User viewer{"Vera", Role::Viewer};
+};
+
+TEST_F(VaultTest, KeepsEveryVersion) {
+    const Id part = Add("Pump/housing.spark3d", "one");
+    Change(part, "two");
+    Change(part, "three");
+    const auto details = vault->Details(part);
+    EXPECT_EQ(details.file.version, 3);
+    EXPECT_EQ(details.file.path, "Pump/housing.spark3d");
+    ASSERT_EQ(details.versions.size(), 3U);
+    EXPECT_EQ(details.versions[2].comment, "First");
+    EXPECT_EQ(details.versions[0].author, "Ed");
+    const auto old = vault->FetchList({part}, 1);
+    ASSERT_EQ(old.size(), 1U);
+    EXPECT_EQ(Contents(vault->ContentPath(old[0].content)), "one");
+    EXPECT_REFUSED(vault->FetchList({part}, 9), "does not have version 9");
+
+    vault->RollBack(editor, part, 1, "It was better");
+    EXPECT_EQ(Get(part).version, 4);
+    EXPECT_EQ(Contents(vault->ContentPath(Get(part).content)), "one");
+    EXPECT_EQ(Get(part).comment, "Back to version 1: It was better");
+    // Everything is there after a restart.
+    vault = std::make_unique<Vault>(Folder());
+    EXPECT_EQ(Get(part).version, 4);
+}
+
+TEST_F(VaultTest, OnlyOneUserChangesAFileAtATime) {
+    const Id part = Add("part.spark3d", "one");
+    EXPECT_REFUSED(vault->CommitFiles(editor, {{{part, 1, {}, Store("two"), {}, {}}}, {}, false, "PC"}), "not checked out");
+    vault->CheckOut(editor, {part}, "PC");
+    EXPECT_EQ(Get(part).checkedOutBy, "Ed");
+    vault->CheckOut(editor, {part}, "PC"); // Again does no harm.
+    EXPECT_REFUSED(vault->CheckOut(editor, {part}, "Laptop"), "on the computer PC");
+    EXPECT_REFUSED(vault->CheckOut(other, {part}, "PC 2"), "checked out by Ed");
+    EXPECT_REFUSED(vault->CommitFiles(other, {{{part, 1, {}, Store("two"), {}, {}}}, {}, false, "PC"}), "checked out by Ed");
+    EXPECT_REFUSED(vault->UndoCheckOut(other, {part}), "Only that user or an administrator");
+    EXPECT_REFUSED(vault->CommitFiles(editor, {{{part, 0, {}, Store("two"), {}, {}}}, {}, false, "PC"}), "newer version");
+    EXPECT_EQ(Get(part).version, 1);
+    vault->UndoCheckOut(admin, {part});
+    EXPECT_EQ(Get(part).checkedOutBy, "");
+    // Contents that did not change make no version.
+    vault->CheckOut(other, {part}, "PC 2");
+    vault->CommitFiles(other, {{{part, 1, {}, Store("one"), {}, {}}}, {}, false, "PC 2"});
+    EXPECT_EQ(Get(part).version, 1);
+    EXPECT_EQ(Get(part).checkedOutBy, "");
+}
+
+TEST_F(VaultTest, ACheckOutOfSeveralFilesIsAllOrNothing) {
+    const Id a = Add("a.spark3d", "a");
+    const Id b = Add("b.spark3d", "b");
+    vault->CheckOut(other, {b}, "PC 2");
+    EXPECT_REFUSED(vault->CheckOut(editor, {a, b}, "PC"), "b.spark3d is checked out by Otto");
+    EXPECT_EQ(Get(a).checkedOutBy, "");
+}
+
+TEST_F(VaultTest, KnowsWhatUsesWhat) {
+    const Id bolt = Add("parts/bolt.spark3d", "bolt");
+    const Id pump = Add("pump.spark3d", "pump", {"parts/bolt.spark3d"});
+    ASSERT_EQ(vault->Details(pump).uses.size(), 1U);
+    ASSERT_EQ(vault->Details(bolt).usedIn.size(), 1U);
+    EXPECT_EQ(vault->Details(bolt).usedIn[0].path, "pump.spark3d");
+    EXPECT_REFUSED(Add("bad.spark3d", "bad", {"parts/nut.spark3d"}), "uses parts/nut.spark3d, which is not in the vault");
+    EXPECT_TRUE(vault->FilesAt({"bad.spark3d"}).empty()); // Nothing of a refused commit stays.
+
+    Change(bolt, "better bolt");
+    const auto latest = vault->FetchList({pump});
+    ASSERT_EQ(latest.size(), 2U);
+    EXPECT_EQ(latest[1].version, 2);
+    const auto built = vault->FetchList({pump}, 1);
+    ASSERT_EQ(built.size(), 2U);
+    EXPECT_EQ(built[1].version, 1); // The bolt that the pump had then
+
+    EXPECT_REFUSED(vault->DeleteFiles(editor, {bolt}), "pump.spark3d uses it");
+    EXPECT_REFUSED(vault->RenameFile(editor, bolt, "screw.spark3d"), "pump.spark3d uses it");
+    EXPECT_REFUSED(vault->MoveFile(editor, pump, vault->Folders()[0].id), "finds its parts by their folder");
+    EXPECT_REFUSED(vault->RenameFolder(editor, vault->Folders()[0].id, "bolts"), "pump.spark3d uses a part in it");
+    vault->DeleteFiles(editor, {bolt, pump}); // Together they may go.
+    EXPECT_EQ(vault->DeletedFiles().size(), 2U);
+    EXPECT_REFUSED(vault->RestoreFile(editor, pump), "Restore parts/bolt.spark3d first");
+    vault->RestoreFile(editor, bolt);
+    vault->RestoreFile(editor, pump);
+    EXPECT_EQ(Get(pump).version, 1);
+}
+
+TEST_F(VaultTest, ReleasedFilesStayAsTheyAre) {
+    const Id bolt = Add("bolt.spark3d", "bolt");
+    const Id pump = Add("pump.spark3d", "pump", {"bolt.spark3d"});
+    Change(bolt, "better bolt");
+    EXPECT_EQ(Get(pump).revision, "A");
+    vault->SetState(editor, {pump, bolt}, State::InReview, "Please look");
+    EXPECT_REFUSED(vault->CheckOut(editor, {pump}, "PC"), "In Review");
+    EXPECT_REFUSED(vault->SetState(editor, {pump}, State::Released, {}), "needs the role Approver");
+    EXPECT_REFUSED(vault->SetState(approver, {pump}, State::Released, {}), "uses bolt.spark3d, which is In Review");
+    vault->SetState(approver, {pump, bolt}, State::Released, "Good");
+    EXPECT_EQ(Get(pump).state, State::Released);
+    EXPECT_TRUE(vault->Details(pump).versions[0].released);
+    EXPECT_EQ(vault->FetchList({pump}, 1)[1].version, 2); // As it was approved
+    EXPECT_REFUSED(vault->CheckOut(editor, {pump}, "PC"), "Choose New Revision");
+    EXPECT_REFUSED(vault->RollBack(editor, bolt, 1, {}), "Released");
+    EXPECT_REFUSED(vault->RenameFile(editor, pump, "other.spark3d"), "Released");
+    EXPECT_REFUSED(vault->DeleteFiles(editor, {pump}), "needs the role Administrator");
+    EXPECT_REFUSED(vault->SetState(approver, {pump}, State::InWork, {}), "cannot become In Work");
+
+    vault->Revise(editor, {bolt}, "Longer");
+    EXPECT_EQ(Get(bolt).revision, "B");
+    EXPECT_EQ(Get(bolt).state, State::InWork);
+    Change(bolt, "longer bolt");
+    EXPECT_EQ(vault->Details(bolt).versions[0].revision, "B");
+    EXPECT_FALSE(vault->Details(bolt).versions[0].released);
+    EXPECT_EQ(vault->FetchList({pump}, 1)[1].version, 2);
+    vault->SetState(approver, {pump}, State::Obsolete, {});
+    EXPECT_REFUSED(vault->CheckOut(editor, {pump}, "PC"), "Obsolete");
+}
+
+TEST_F(VaultTest, RolesLimitWhatUsersDo) {
+    const Id part = Add("part.spark3d", "one");
+    EXPECT_REFUSED(vault->CheckOut(viewer, {part}, "PC"), "needs the role Editor");
+    EXPECT_REFUSED(vault->DeleteFiles(viewer, {part}), "needs the role Editor");
+    EXPECT_REFUSED(vault->SetState(viewer, {part}, State::InReview, {}), "needs the role Editor");
+    EXPECT_REFUSED(vault->AddUser(approver, {"New", Role::Administrator, true}, "long password"), "needs the role Administrator");
+    EXPECT_REFUSED(vault->SetPassword(editor, "Admin", "long password"), "needs the role Administrator");
+}
+
+TEST_F(VaultTest, UsersSignInWithTheirPassword) {
+    EXPECT_TRUE(vault->SignIn("admin", "long password")); // The case of a name does not matter.
+    EXPECT_FALSE(vault->SignIn("Admin", "Long password"));
+    EXPECT_FALSE(vault->SignIn("Nobody", "long password"));
+    EXPECT_REFUSED(vault->AddUser(admin, {"Ed", Role::Editor, true}, "short"), "at least 8 characters");
+    vault->AddUser(admin, {"Ed", Role::Editor, true}, "password of Ed");
+    EXPECT_REFUSED(vault->AddUser(admin, {"ED", Role::Editor, true}, "password of Ed"), "already");
+    ASSERT_TRUE(vault->SignIn("Ed", "password of Ed"));
+    vault->SetPassword(editor, "Ed", "another password");
+    EXPECT_FALSE(vault->SignIn("Ed", "password of Ed"));
+    vault->ChangeUser(admin, {"Ed", Role::Editor, false});
+    EXPECT_FALSE(vault->SignIn("Ed", "another password"));
+    EXPECT_REFUSED(vault->ChangeUser(admin, {"Admin", Role::Viewer, true}), "at least one administrator");
+    EXPECT_REFUSED(vault->ChangeUser(admin, {"Admin", Role::Administrator, false}), "at least one administrator");
+    EXPECT_EQ(Contents(Folder() / "vault.db").find("another password"), std::string::npos);
+}
+
+TEST_F(VaultTest, NamesWorkOnEverySystem) {
+    for (const char* name : {"", "..", ".", "a/b", "a\\b", "C:", "nul", "NUL.spark3d", "com1.txt", "end.", "end ", "new\nline", "what?"}) {
+        EXPECT_TRUE(NameProblem(name)) << name;
+    }
+    EXPECT_FALSE(NameProblem("Gehäuse 2 (neu).spark3d"));
+    EXPECT_FALSE(NameProblem("console.spark3d"));
+    EXPECT_REFUSED(Add("../outside.spark3d", "x"), "must not");
+    EXPECT_REFUSED(Add("/top.spark3d", "x"), "Enter a name");
+    Add("Part.spark3d", "x");
+    EXPECT_REFUSED(Add("PART.spark3d", "y"), "already"); // Windows would mix them up.
+    Add("Folder/x.spark3d", "x");
+    EXPECT_REFUSED(Add("folder", "y"), "already");
+}
+
+TEST_F(VaultTest, RevisionLettersSkipTheConfusingOnes) {
+    EXPECT_EQ(NextRevision("A"), "B");
+    EXPECT_EQ(NextRevision("H"), "J");
+    EXPECT_EQ(NextRevision("Y"), "AA");
+    EXPECT_EQ(NextRevision("AY"), "BA");
+    EXPECT_EQ(NextRevision("YY"), "AAA");
+}
+
+TEST_F(VaultTest, SearchLooksAtNamesAndProperties) {
+    vault->CommitFiles(editor, {{{0, 0, "Pump/housing.spark3d", Store("a"), {}, {{"Material", "Aluminum 6061"}}}}, {}, false, "PC"});
+    Add("Pump/cover.spark3d", "b");
+    EXPECT_EQ(vault->Search("pump").size(), 2U);
+    ASSERT_EQ(vault->Search("ALUMINUM pump").size(), 1U);
+    EXPECT_EQ(vault->Search("aluminum")[0].properties.at("Material"), "Aluminum 6061");
+    EXPECT_TRUE(vault->Search("steel").empty());
+}
+
+TEST_F(VaultTest, FoldersAreMadeRenamedAndDeleted) {
+    const Id top = vault->AddFolder(editor, 0, "Old");
+    vault->AddFolder(editor, top, "Inner");
+    EXPECT_REFUSED(vault->AddFolder(editor, 0, "old"), "already");
+    EXPECT_REFUSED(vault->DeleteFolder(editor, top), "not empty");
+    const Id part = Add("Old/Inner/part.spark3d", "x");
+    vault->RenameFolder(editor, top, "New");
+    EXPECT_EQ(Get(part).path, "New/Inner/part.spark3d");
+    vault->MoveFile(editor, part, 0);
+    EXPECT_EQ(Get(part).path, "part.spark3d");
+    vault->RenameFile(editor, part, "Part 2.spark3d");
+    EXPECT_REFUSED(vault->RenameFile(editor, part, "part.txt"), "ending");
+    EXPECT_EQ(Get(part).name, "Part 2.spark3d");
+}
+
+TEST_F(VaultTest, ABackupIsAVaultOfItsOwn) {
+    const Id part = Add("part.spark3d", "one");
+    const fs::path backup = ToPath(folder.filePath(QStringLiteral("backup")));
+    vault->BackUp(backup);
+    Change(part, "two");
+    vault->BackUp(backup); // Brings the same backup up to date.
+    {
+        const Vault copy(backup);
+        EXPECT_EQ(copy.Files({part}).at(0).version, 2);
+        EXPECT_EQ(Contents(copy.ContentPath(copy.FetchList({part}, 1)[0].content)), "one");
+        EXPECT_TRUE(copy.SignIn("Admin", "long password"));
+    }
+    const fs::path foreign = ToPath(folder.filePath(QStringLiteral("foreign")));
+    Vault::Create(foreign, "Another", "Admin", "long password");
+    EXPECT_REFUSED(vault->BackUp(foreign), "another vault");
+    Write(ToPath(folder.filePath(QStringLiteral("papers/letter.txt"))), "Dear");
+    EXPECT_REFUSED(vault->BackUp(ToPath(folder.filePath(QStringLiteral("papers")))), "must be empty");
+}
+
+TEST_F(VaultTest, ContentsHaveOnlyTheirOwnNames) {
+    EXPECT_REFUSED(vault->ContentPath("../vault.db"), "not the name");
+    EXPECT_REFUSED(vault->ContentPath(std::string(64, 'G')), "not the name");
+}
+
+// --- Over the network ---------------------------------------------------------------------------------
+
+class ServerTest : public testing::Test {
+protected:
+    void SetUp() override {
+        const fs::path place = ToPath(folder.filePath(QStringLiteral("vault")));
+        Vault::Create(place, "Shop", "Admin", "long password");
+        // On its own thread, because the client waits for the answers.
+        thread.start();
+        QMetaObject::invokeMethod(&context, [&]() {
+            server = new VaultServer(place);
+            server->Files().AddUser({"Admin", Role::Administrator}, {"Ed", Role::Editor, true}, "password of Ed");
+            server->Files().AddUser({"Admin", Role::Administrator}, {"Otto", Role::Editor, true}, "password of Otto");
+            server->Files().AddUser({"Admin", Role::Administrator}, {"Vera", Role::Viewer, true}, "password of Vera");
+            server->Listen(0, false);
+            address = {QStringLiteral("127.0.0.1"), server->Port(), server->CertificateFingerprint()};
+        }, Qt::BlockingQueuedConnection);
+    }
+
+    void TearDown() override {
+        QMetaObject::invokeMethod(&context, [&]() { delete server; }, Qt::BlockingQueuedConnection);
+        thread.quit();
+        thread.wait();
+    }
+
+    struct Person {
+        Person(const ServerAddress& address, const std::string& name, const fs::path& root) : client(address) {
+            about = client.Connect();
+            client.SignIn(name, "password of " + name);
+            files = std::make_unique<Workspace>(client, about, root, "PC of " + name);
+        }
+        VaultClient client;
+        VaultClient::About about;
+        std::unique_ptr<Workspace> files;
+        FileInfo At(const std::string& path) { return client.FilesAt({path}).at(0); }
+        LocalState State(const std::string& path) { return files->StateOf(At(path)); }
+    };
+
+    Person Join(const std::string& name) { return Person(address, name, Root(name)); }
+    fs::path Root(const std::string& name) const { return ToPath(folder.filePath(QStringLiteral("copies/") + QString::fromStdString(name))); }
+
+    /// A block, or an assembly of the parts in `uses`.
+    void Save(const fs::path& path, double height, const std::vector<fs::path>& uses = {}) {
+        using namespace spark3d::document;
+        fs::create_directories(path.parent_path());
+        DocumentSession session;
+        FeatureNode box;
+        box.type = FeatureType::Box;
+        box.parameters = {{"dx", 10}, {"dy", 10}, {"dz", height}};
+        ASSERT_TRUE(session.AddFeature(box).ok);
+        ComponentLibrary library;
+        for (const auto& use : uses) {
+            FeatureNode part;
+            part.type = FeatureType::Component;
+            part.componentFile = ComponentFileName(use);
+            part.component = library.Load(part.componentFile);
+            const auto added = session.AddFeature(part);
+            ASSERT_TRUE(added.ok) << added.error;
+        }
+        auto state = session.ExportState();
+        state.properties["material"] = "Steel";
+        const auto saved = SaveDocument(state, path);
+        ASSERT_TRUE(saved.ok) << saved.error;
+    }
+
+    QTemporaryDir folder;
+    QThread thread;
+    struct Context : QObject {
+        explicit Context(QThread& to) { moveToThread(&to); }
+    } context{thread};
+    VaultServer* server = nullptr;
+    ServerAddress address;
+};
+
+TEST_F(ServerTest, ItNeedsAPassword) {
+    VaultClient client(address);
+    EXPECT_EQ(client.Connect().name, "Shop");
+    EXPECT_REFUSED(client.Folders(), "Sign in");
+    EXPECT_REFUSED(client.SignIn("Ed", "wrong password"), "is wrong");
+    EXPECT_EQ(client.SignIn("ed", "password of Ed").name, "Ed");
+    EXPECT_TRUE(client.Folders().empty());
+    EXPECT_REFUSED(client.AddUser({"New", Role::Editor, true}, "long password"), "needs the role Administrator");
+    client.SignOut();
+    EXPECT_REFUSED(client.Folders(), "Sign in");
+}
+
+TEST_F(ServerTest, GuessingPasswordsIsSlow) {
+    VaultClient client(address);
+    for (int i = 0; i < 5; ++i) {
+        EXPECT_REFUSED(client.SignIn("Ed", "guess"), "");
+    }
+    EXPECT_REFUSED(client.SignIn("Ed", "password of Ed"), "too many wrong passwords");
+}
+
+TEST_F(ServerTest, AnotherCertificateIsRefused) {
+    EXPECT_EQ(VaultClient::AskFingerprint(address), address.fingerprint);
+    ServerAddress wrong = address;
+    wrong.fingerprint.replace(0, 4, QStringLiteral("0000"));
+    VaultClient client(wrong);
+    try {
+        client.Connect();
+        ADD_FAILURE() << "it connected";
+    } catch (const VaultError& error) {
+        EXPECT_EQ(error.What(), VaultError::Kind::Certificate) << error.what();
+    }
+    wrong.fingerprint.clear();
+    EXPECT_REFUSED(VaultClient(wrong).Connect(), "another certificate");
+}
+
+TEST_F(ServerTest, AUserWhoIsTurnedOffIsOutAtOnce) {
+    auto ed = Join("Ed");
+    VaultClient admin(address);
+    admin.SignIn("Admin", "long password");
+    admin.ChangeUser({"Ed", Role::Viewer, true});
+    EXPECT_REFUSED(ed.client.AddFolder(0, "New"), "needs the role Editor");
+    admin.ChangeUser({"Ed", Role::Viewer, false});
+    EXPECT_REFUSED(ed.client.Folders(), "can no longer sign in");
+}
+
+TEST_F(ServerTest, StrangeRequestsDoNoHarm) {
+    const auto ask = [&](const QByteArray& text) {
+        QSslSocket socket;
+        socket.setPeerVerifyMode(QSslSocket::VerifyNone);
+        socket.connectToHostEncrypted(address.host, static_cast<quint16>(address.port));
+        EXPECT_TRUE(socket.waitForEncrypted(10000)) << socket.errorString().toStdString();
+        socket.write(text);
+        QByteArray answer;
+        while (!answer.contains("\r\n\r\n") && socket.waitForReadyRead(10000)) {
+            answer += socket.readAll();
+        }
+        return answer.left(12).toStdString();
+    };
+    EXPECT_EQ(ask("GET / HTTP/1.1\r\n\r\n"), "HTTP/1.1 404");
+    EXPECT_EQ(ask("nonsense\r\n\r\n"), "HTTP/1.1 400");
+    EXPECT_EQ(ask(QByteArray(20000, 'x')), "HTTP/1.1 431");
+    EXPECT_EQ(ask("POST /api/about HTTP/1.1\r\nContent-Length: -5\r\n\r\n"), "HTTP/1.1 400");
+    EXPECT_EQ(ask("POST /api/about HTTP/1.1\r\nContent-Length: 99999999999\r\n\r\n"), "HTTP/1.1 413");
+    EXPECT_EQ(ask("POST /api/sign-in HTTP/1.1\r\nContent-Length: 3\r\n\r\n[1]"), "HTTP/1.1 400");
+    EXPECT_EQ(ask("POST /api/about HTTP/1.1\r\nOrigin: https://example.com\r\nContent-Length: 2\r\n\r\n{}"), "HTTP/1.1 403");
+    EXPECT_EQ(ask("GET /content/../../vault.db HTTP/1.1\r\n\r\n"), "HTTP/1.1 401");
+    EXPECT_EQ(ask("PUT /content/abc HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc"), "HTTP/1.1 401");
+    EXPECT_EQ(Join("Ed").about.name, "Shop"); // And it still works.
+}
+
+TEST_F(ServerTest, TwoPeopleWorkOnAnAssembly) {
+    auto ed = Join("Ed");
+    auto otto = Join("Otto");
+    // Ed has a pump with a bolt beside it, somewhere on the disk.
+    const fs::path mine = ToPath(folder.filePath(QStringLiteral("mine")));
+    Save(mine / "parts" / "bolt.spark3d", 5);
+    Save(mine / "pump.spark3d", 20, {mine / "parts" / "bolt.spark3d"});
+    const auto plan = ed.files->PlanAdd({mine / "pump.spark3d"}, "Products");
+    ASSERT_EQ(plan.size(), 2U);
+    EXPECT_EQ(plan[1].path, "Products/parts/bolt.spark3d");
+    ed.files->Add(plan, "Start", false);
+    EXPECT_EQ(ed.At("Products/pump.spark3d").properties.at("Material"), "Steel");
+    EXPECT_EQ(ed.State("Products/pump.spark3d"), LocalState::Current);
+    EXPECT_FALSE(IsWritable(Root("Ed") / "Products" / "pump.spark3d"));
+    EXPECT_REFUSED(ed.files->PlanAdd({mine / "pump.spark3d"}, "Products"), "already");
+
+    // Otto gets the pump, and the bolt comes along.
+    const Id pump = otto.At("Products/pump.spark3d").id;
+    const Id bolt = otto.At("Products/parts/bolt.spark3d").id;
+    EXPECT_EQ(otto.State("Products/pump.spark3d"), LocalState::Missing);
+    EXPECT_EQ(otto.files->Get({pump}).changed.size(), 2U);
+    const auto opened = spark3d::document::LoadDocument(Root("Otto") / "Products" / "pump.spark3d");
+    ASSERT_TRUE(opened);
+    EXPECT_FALSE(opened.value.features[1].component->shape.IsNull()) << opened.value.features[1].component->error;
+
+    // Otto makes the bolt longer.
+    otto.files->CheckOut({bolt});
+    const fs::path ottosBolt = Root("Otto") / "Products" / "parts" / "bolt.spark3d";
+    EXPECT_TRUE(IsWritable(ottosBolt));
+    EXPECT_REFUSED(ed.files->CheckOut({bolt}), "checked out by Otto");
+    Save(ottosBolt, 8);
+    EXPECT_EQ(otto.State("Products/parts/bolt.spark3d"), LocalState::Changed);
+    EXPECT_EQ(otto.files->CheckedOutParts({pump}).size(), 1U);
+    EXPECT_TRUE(otto.files->CheckIn({bolt}, "Longer", false).empty());
+    EXPECT_EQ(otto.State("Products/parts/bolt.spark3d"), LocalState::Current);
+    EXPECT_FALSE(IsWritable(ottosBolt));
+
+    // Ed sees it and gets it.
+    EXPECT_EQ(ed.State("Products/parts/bolt.spark3d"), LocalState::Outdated);
+    EXPECT_EQ(ed.files->Get({pump}).changed.size(), 1U);
+    EXPECT_EQ(Contents(Root("Ed") / "Products" / "parts" / "bolt.spark3d"), Contents(ottosBolt));
+    // The first pump comes with the first bolt.
+    EXPECT_EQ(ed.files->Get({pump}, 1).changed.size(), 1U);
+    EXPECT_EQ(Contents(Root("Ed") / "Products" / "parts" / "bolt.spark3d"), Contents(mine / "parts" / "bolt.spark3d"));
+}
+
+TEST_F(ServerTest, CheckingOutStartsFromTheNewestVersion) {
+    auto ed = Join("Ed");
+    auto otto = Join("Otto");
+    const fs::path source = ToPath(folder.filePath(QStringLiteral("part.txt")));
+    Write(source, "one");
+    ed.files->Add(ed.files->PlanAdd({source}, {}), {}, false);
+    const Id part = ed.At("part.txt").id;
+    otto.files->Get({part});
+    ed.files->CheckOut({part});
+    Write(Root("Ed") / "part.txt", "two");
+    ed.files->CheckIn({part}, {}, false);
+    ASSERT_EQ(otto.State("part.txt"), LocalState::Outdated);
+
+    // A file that is open with changes stays, and nothing stays reserved.
+    otto.files->Protect({Root("Otto") / "part.txt"});
+    EXPECT_REFUSED(otto.files->CheckOut({part}), "is open with changes");
+    EXPECT_EQ(otto.At("part.txt").checkedOutBy, "");
+    EXPECT_EQ(Contents(Root("Otto") / "part.txt"), "one");
+    otto.files->Protect({});
+
+    const auto fetched = otto.files->CheckOut({part});
+    EXPECT_EQ(fetched.changed.size(), 1U);
+    EXPECT_TRUE(fetched.kept.empty());
+    EXPECT_EQ(Contents(Root("Otto") / "part.txt"), "two");
+    EXPECT_TRUE(IsWritable(Root("Otto") / "part.txt"));
+    EXPECT_EQ(otto.State("part.txt"), LocalState::Current);
+    Write(Root("Otto") / "part.txt", "three");
+    otto.files->CheckIn({part}, {}, false);
+    EXPECT_EQ(ed.At("part.txt").version, 3);
+}
+
+TEST_F(ServerTest, ChangesWithoutACheckOutAreNotLost) {
+    auto ed = Join("Ed");
+    auto otto = Join("Otto");
+    const fs::path source = ToPath(folder.filePath(QStringLiteral("part.txt")));
+    Write(source, "one");
+    ed.files->Add(ed.files->PlanAdd({source}, {}), {}, false);
+    const Id part = ed.At("part.txt").id;
+    const fs::path copy = Root("Ed") / "part.txt";
+    fs::permissions(copy, fs::perms::owner_write, fs::perm_options::add);
+    Write(copy, "mine");
+    EXPECT_EQ(ed.State("part.txt"), LocalState::Unlocked);
+    EXPECT_EQ(ed.files->Get({part}).kept, std::vector<std::string>{"part.txt"});
+    EXPECT_EQ(Contents(copy), "mine");
+    // The user can go on with them while nobody else changed the file.
+    ed.files->CheckOut({part});
+    EXPECT_EQ(ed.State("part.txt"), LocalState::Changed);
+    ed.files->CheckIn({part}, {}, true);
+    EXPECT_TRUE(IsWritable(copy)); // Kept checked out
+    Write(copy, "mine again");
+    ed.files->UndoCheckOut({part});
+    EXPECT_EQ(Contents(copy), "mine");
+    EXPECT_FALSE(IsWritable(copy));
+
+    otto.files->CheckOut({part});
+    Write(Root("Otto") / "part.txt", "Otto's");
+    otto.files->CheckIn({part}, {}, false);
+    fs::permissions(copy, fs::perms::owner_write, fs::perm_options::add);
+    Write(copy, "too late");
+    EXPECT_REFUSED(ed.files->CheckOut({part}), "was changed here without a check-out");
+    EXPECT_EQ(ed.At("part.txt").checkedOutBy, "");
+    EXPECT_TRUE(ed.files->Get({part}, 0, true).kept.empty());
+    EXPECT_EQ(Contents(copy), "Otto's");
+}
+
+TEST_F(ServerTest, AFileThatIsInTheWayStays) {
+    auto ed = Join("Ed");
+    auto otto = Join("Otto");
+    const fs::path source = ToPath(folder.filePath(QStringLiteral("part.txt")));
+    Write(source, "one");
+    ed.files->Add(ed.files->PlanAdd({source}, {}), {}, false);
+    Write(Root("Otto") / "part.txt", "something else");
+    EXPECT_EQ(otto.files->Get({otto.At("part.txt").id}).kept.size(), 1U);
+    EXPECT_EQ(Contents(Root("Otto") / "part.txt"), "something else");
+}
+
+TEST_F(ServerTest, NewPartsGoInWithTheirAssembly) {
+    auto ed = Join("Ed");
+    const fs::path root = Root("Ed");
+    Save(root / "pump.spark3d", 20);
+    ed.files->Add(ed.files->PlanAdd({root / "pump.spark3d"}, "Ignored"), {}, true); // It has its place already.
+    Save(root / "new" / "nut.spark3d", 3);
+    Save(root / "pump.spark3d", 20, {root / "new" / "nut.spark3d"});
+    EXPECT_EQ(ed.files->CheckIn({ed.At("pump.spark3d").id}, {}, false), std::vector<std::string>{"new/nut.spark3d"});
+    EXPECT_EQ(ed.client.Details(ed.At("pump.spark3d").id).uses.size(), 1U);
+    EXPECT_EQ(ed.State("new/nut.spark3d"), LocalState::Current);
+    // A part outside would be missing on every other computer.
+    const fs::path outside = ToPath(folder.filePath(QStringLiteral("far/away.spark3d")));
+    Save(outside, 3);
+    ed.files->CheckOut({ed.At("pump.spark3d").id});
+    Save(root / "pump.spark3d", 20, {outside});
+    EXPECT_REFUSED(ed.files->CheckIn({ed.At("pump.spark3d").id}, {}, false), "outside the folder of the vault");
+}
+
+TEST_F(ServerTest, ARenamedFileIsRenamedHere) {
+    auto ed = Join("Ed");
+    auto otto = Join("Otto");
+    const fs::path source = ToPath(folder.filePath(QStringLiteral("part.txt")));
+    Write(source, "one");
+    ed.files->Add(ed.files->PlanAdd({source}, {}), {}, false);
+    const Id part = ed.At("part.txt").id;
+    otto.files->Get({part});
+    ed.client.RenameFile(part, "better.txt");
+    otto.files->Get({part});
+    EXPECT_EQ(Contents(Root("Otto") / "better.txt"), "one");
+    EXPECT_FALSE(fs::exists(Root("Otto") / "part.txt"));
+}
+
+TEST_F(ServerTest, AnAdministratorTakesAFileBack) {
+    auto ed = Join("Ed");
+    const fs::path source = ToPath(folder.filePath(QStringLiteral("part.txt")));
+    Write(source, "one");
+    ed.files->Add(ed.files->PlanAdd({source}, {}), {}, true);
+    const fs::path copy = Root("Ed") / "part.txt";
+    ASSERT_TRUE(Workspace::Find(copy) && Workspace::Find(copy)->checkedOut);
+    VaultClient admin(address);
+    admin.SignIn("Admin", "long password");
+    admin.UndoCheckOut({ed.At("part.txt").id});
+    EXPECT_EQ(ed.State("part.txt"), LocalState::Current);
+    EXPECT_FALSE(IsWritable(copy));
+    ASSERT_TRUE(Workspace::Find(copy));
+    EXPECT_FALSE(Workspace::Find(copy)->checkedOut);
+    EXPECT_FALSE(Workspace::Find(source));
+}
+
+TEST_F(ServerTest, AFolderBelongsToOneVault) {
+    auto ed = Join("Ed");
+    VaultClient::About other = ed.about;
+    other.id = "another";
+    EXPECT_REFUSED(Workspace(ed.client, other, Root("Ed"), "PC"), "another vault");
+}
+
+TEST_F(ServerTest, LargeFilesArriveWhole) {
+    auto ed = Join("Ed");
+    auto otto = Join("Otto");
+    std::string large(30U << 20U, 'x');
+    for (std::size_t i = 0; i < large.size(); i += 997) {
+        large[i] = static_cast<char>('a' + i % 26);
+    }
+    const fs::path source = ToPath(folder.filePath(QStringLiteral("scan.stl")));
+    Write(source, large);
+    ed.files->Add(ed.files->PlanAdd({source}, {}), {}, false);
+    otto.files->Get({otto.At("scan.stl").id});
+    EXPECT_EQ(Contents(Root("Otto") / "scan.stl"), large);
+}
+
+TEST(PdmAddress, IsReadAsPeopleTypeIt) {
+    EXPECT_EQ(ParseAddress(QStringLiteral(" shop-server "))->host, QStringLiteral("shop-server"));
+    EXPECT_EQ(ParseAddress(QStringLiteral("192.0.2.5:4000"))->port, 4000);
+    EXPECT_EQ(ToText(*ParseAddress(QStringLiteral("[2001:db8::1]:4000"))), QStringLiteral("[2001:db8::1]:4000"));
+    for (const char* text : {"", "a b", "server/path", "user@server", "server:x"}) {
+        EXPECT_FALSE(ParseAddress(QString::fromLatin1(text))) << text;
+    }
+}
+
+TEST(PdmServerProgram, MakesRunsAndBacksUpAVault) {
+    QTemporaryDir folder;
+    const QString program = QStringLiteral(SPARK3D_PDM_SERVER);
+    const QString vault = folder.filePath(QStringLiteral("vault"));
+    const auto run = [&](const QStringList& arguments, const QByteArray& input) {
+        QProcess process;
+        process.start(program, arguments);
+        process.write(input);
+        process.closeWriteChannel();
+        EXPECT_TRUE(process.waitForFinished(30000));
+        return process.exitCode();
+    };
+    EXPECT_EQ(run({QStringLiteral("--vault"), vault}, {}), 1); // There is none yet.
+    EXPECT_EQ(run({QStringLiteral("--vault"), vault, QStringLiteral("--create"), QStringLiteral("Shop"), QStringLiteral("--administrator"),
+                   QStringLiteral("Admin")}, "long password\n"), 0);
+    EXPECT_FALSE(FingerprintOf(ToPath(vault)).isEmpty());
+
+    QProcess server;
+    server.start(program, {QStringLiteral("--vault"), vault, QStringLiteral("--port"), QStringLiteral("0")});
+    QByteArray text;
+    while (!text.contains("Fingerprint") && server.waitForReadyRead(30000)) {
+        text += server.readAllStandardOutput();
+    }
+    const int port = QString::fromUtf8(text).section(QStringLiteral("on port "), 1).section(QLatin1Char('.'), 0, 0).toInt();
+    ASSERT_GT(port, 0) << text.toStdString();
+    EXPECT_EQ(run({QStringLiteral("--vault"), vault, QStringLiteral("--backup"), folder.filePath(QStringLiteral("backup"))}, {}), 0);
+    VaultClient client({QStringLiteral("localhost"), port, FingerprintOf(ToPath(vault))});
+    client.SignIn("Admin", "long password");
+    client.StopServer();
+    EXPECT_TRUE(server.waitForFinished(30000));
+    EXPECT_TRUE(Vault::IsVault(ToPath(folder.filePath(QStringLiteral("backup")))));
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
+    testing::InitGoogleTest(&argc, argv);
+    return RUN_ALL_TESTS();
+}

@@ -73,6 +73,9 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"sheet.corner", {FeatureType::SheetMetalCorner, "Corner"}},
         {"sheet.convert", {FeatureType::SheetMetalConvert, "Convert to Sheet Metal"}},
         {"design.mold", {FeatureType::MoldSplit, "Mold"}},
+        {"design.mold_cooling", {FeatureType::MoldCooling, "Mold Cooling"}},
+        {"design.ejector_pins", {FeatureType::EjectorPins, "Ejector Pins"}},
+        {"design.mold_base", {FeatureType::MoldBase, "Mold Base"}},
         {"sheet.unfold", {FeatureType::SheetMetalUnfold, "Unfold"}},
         {"sheet.refold", {FeatureType::SheetMetalRefold, "Refold"}},
         {"sheet.punch", {FeatureType::SheetMetalPunch, "Punch"}},
@@ -112,6 +115,8 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::EndCap:
     case FeatureType::Gusset:
     case FeatureType::MoldSplit:
+    case FeatureType::EjectorPins:
+    case FeatureType::MoldBase:
     case FeatureType::BoundaryPatch:
     case FeatureType::StitchSurfaces:
     case FeatureType::ThickenFace:

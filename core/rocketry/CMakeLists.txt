@@ -13,6 +13,7 @@ add_library(spark3d_rocketry STATIC
     src/recovery.cpp
     src/rocket_design.cpp
     src/staging.cpp
+    src/tubes.cpp
     src/vertical_flight.cpp
     src/xml_reader.cpp
     src/xml_reader.hpp

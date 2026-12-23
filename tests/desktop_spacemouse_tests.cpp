@@ -6,7 +6,12 @@
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QLineEdit>
+#include <QRadioButton>
+#include <QSlider>
 #include <QWheelEvent>
+
+#include <cmath>
 
 namespace {
 
@@ -132,38 +137,103 @@ TEST_F(DesktopSpaceMouseTest, IgnoresTheWheelOfTheDriverWhileTheCapIsHeld) {
     EXPECT_NE(viewport->CaptureCameraState(), before);
 }
 
-TEST_F(DesktopSpaceMouseTest, SettingsAreKeptAndCanBeCancelled) {
-    SpaceMouseController device;
-    const auto open = [&](const std::function<void(QDialog&)>& use) {
-        QTimer::singleShot(0, [&use]() {
-            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-            ASSERT_NE(dialog, nullptr);
-            use(*dialog);
+TEST_F(DesktopSpaceMouseTest, TestWindowShowsTheDeviceAndLeavesTheViewAlone) {
+    const auto dialogCalled = [](const char* name) {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        return dialog && dialog->objectName() == QLatin1String(name) ? dialog : nullptr;
+    };
+    bool tested = false;
+    const CameraState before = viewport->CaptureCameraState();
+    QTimer::singleShot(0, [&]() {
+        auto* settings = dialogCalled("spaceMouseSettings");
+        ASSERT_NE(settings, nullptr);
+        QTimer::singleShot(0, [&]() {
+            auto* window = dialogCalled("spaceMouseTest");
+            ASSERT_NE(window, nullptr);
+            auto* status = window->findChild<QLabel*>(QStringLiteral("spaceMouseStatus"));
+            EXPECT_TRUE(status->text().contains(QStringLiteral("Move the cap")));
+            const QImage part = window->findChild<QWidget*>(QStringLiteral("spaceMousePart"))->grab().toImage();
+            auto* light = window->findChild<QLabel*>(QStringLiteral("spaceMouseLight1"));
+            const QString off = light->styleSheet();
+            Hold(Pushed(&SpaceMousePacket::rz), [&]() {
+                SpaceMousePacket button;
+                button.hasButtons = true;
+                button.buttonMask = 2; // Shows the whole model, but not here
+                workspace.OnSpaceMouseReport(button);
+                QTest::qWait(40);
+                EXPECT_NE(light->styleSheet(), off);
+            });
+            EXPECT_NE(window->findChild<QWidget*>(QStringLiteral("spaceMousePart"))->grab().toImage(), part);
+            EXPECT_FALSE(status->text().contains(QStringLiteral("Move the cap")));
+            tested = true;
+            window->reject();
         });
-        return spark3d::ui::desktop::EditSpaceMouseSettings(device, &workspace);
-    };
-    const auto change = [](QDialog& dialog) {
-        dialog.findChild<QDoubleSpinBox*>(QStringLiteral("turnSpeed"))->setValue(2.5);
-        dialog.findChild<QCheckBox*>(QStringLiteral("reverseForward"))->setChecked(true);
-        dialog.findChild<QComboBox*>(QStringLiteral("spaceMouseZoom"))->setCurrentIndex(1);
-    };
-    EXPECT_FALSE(open([&](QDialog& dialog) {
-        change(dialog);
-        EXPECT_DOUBLE_EQ(device.Config().rotationSpeed, 2.5); // Can be tried at once
-        dialog.reject();
-    }));
-    EXPECT_DOUBLE_EQ(device.Config().rotationSpeed, 1.0);
-    EXPECT_FALSE(LoadSpaceMouseConfig().reverseForward);
+        settings->findChild<QPushButton*>(QStringLiteral("spaceMouseTestButton"))->click();
+        settings->reject();
+    });
+    Click(QStringLiteral("spaceMouseButton"));
+    EXPECT_TRUE(tested);
+    EXPECT_EQ(viewport->CaptureCameraState(), before);
+    Hold(Pushed(&SpaceMousePacket::tx)); // Moves it again afterwards
+    EXPECT_NE(viewport->CaptureCameraState(), before);
+}
 
-    EXPECT_TRUE(open([&](QDialog& dialog) {
-        change(dialog);
-        dialog.accept();
-    }));
-    const SpaceMouseConfig kept = LoadSpaceMouseConfig();
-    EXPECT_DOUBLE_EQ(kept.rotationSpeed, 2.5);
+TEST_F(DesktopSpaceMouseTest, SettingsWorkAtOnceAndAreKept) {
+    SpaceMouseController device;
+    // Opens the settings, then the window behind `button`, and uses that.
+    const auto use = [&](const char* button, const std::function<void(QDialog&)>& work) {
+        bool used = false;
+        QTimer::singleShot(0, [&]() {
+            auto* settings = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(settings, nullptr);
+            QTimer::singleShot(0, [&]() {
+                auto* window = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                ASSERT_NE(window, nullptr);
+                ASSERT_NE(window, settings);
+                work(*window);
+                used = true;
+                window->findChild<QPushButton*>(QStringLiteral("spaceMouseClose"))->click();
+            });
+            settings->findChild<QPushButton*>(QLatin1String(button))->click();
+            settings->findChild<QPushButton*>(QStringLiteral("spaceMouseClose"))->click();
+        });
+        spark3d::ui::desktop::EditSpaceMouseSettings(device, &workspace);
+        EXPECT_TRUE(used);
+    };
+    use("spaceMouseAdvancedButton", [&](QDialog& dialog) {
+        dialog.findChild<QSlider*>(QStringLiteral("speedSpin"))->setValue(50);
+        dialog.findChild<QCheckBox*>(QStringLiteral("reverseForward"))->setChecked(true);
+        dialog.findChild<QCheckBox*>(QStringLiteral("activeUp"))->setChecked(false);
+        dialog.findChild<QRadioButton*>(QStringLiteral("spaceMouseZoom"))->setChecked(true);
+        EXPECT_DOUBLE_EQ(device.Config().speedSpin, std::sqrt(5.0)); // Can be tried at once
+    });
+    use("spaceMouseButtonsButton", [&](QDialog& dialog) {
+        auto* field = dialog.findChild<QPushButton*>(QStringLiteral("spaceMouseField1"));
+        ASSERT_NE(field, nullptr);
+        field->click();
+        auto* flyout = dialog.findChild<QWidget*>(QStringLiteral("spaceMouseCommands"));
+        ASSERT_NE(flyout, nullptr);
+        auto* search = flyout->findChild<QLineEdit*>();
+        search->setText(QStringLiteral("top v"));
+        QTest::keyClick(search, Qt::Key_Return);
+        EXPECT_EQ(field->text(), QStringLiteral("Top View"));
+    });
+    SpaceMouseConfig kept = LoadSpaceMouseConfig();
+    EXPECT_NEAR(kept.speedSpin, std::sqrt(5.0), 1.0e-9);
+    EXPECT_DOUBLE_EQ(kept.speedTilt, 1.0);
     EXPECT_TRUE(kept.reverseForward);
     EXPECT_FALSE(kept.reverseUp);
+    EXPECT_FALSE(kept.activeUp);
     EXPECT_EQ(kept.zoomBy, SpaceMouseZoom::UpDown);
     EXPECT_EQ(kept.navigationMode, SpaceMouseNavigationMode::ObjectMode);
-    EXPECT_FALSE(kept.buttonBindings.empty());
+    EXPECT_EQ(kept.buttonBindings.at(0), "ui.marking_menu");
+    EXPECT_EQ(kept.buttonBindings.at(1), "view.top");
+
+    use("spaceMouseAdvancedButton", [](QDialog& dialog) {
+        dialog.findChild<QPushButton*>(QStringLiteral("spaceMouseRestore"))->click();
+    });
+    kept = LoadSpaceMouseConfig();
+    EXPECT_DOUBLE_EQ(kept.speedSpin, 1.0);
+    EXPECT_TRUE(kept.activeUp);
+    EXPECT_EQ(kept.buttonBindings.at(1), "view.top"); // Has its own Restore Defaults
 }

@@ -5,6 +5,8 @@
 #include "spark3d/sketch/sketch_shapes.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
+#include <QImage>
+#include <QPainterPath>
 #include <QPointF>
 #include <QPointer>
 #include <QString>
@@ -12,12 +14,15 @@
 #include <QWidget>
 
 #include <functional>
+#include <map>
+#include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
+class QLineEdit;
 class QPainter;
-class QPainterPath;
 
 namespace spark3d::viewport {
 class ViewportWidget;
@@ -54,6 +59,7 @@ public:
         SlotCenterArc,
         Polygon,
         Spline,
+        ControlSpline,
         Point,
         Text,
         Project,
@@ -98,6 +104,21 @@ public:
     /// New lines become construction lines while this is on.
     void SetConstructionMode(bool on) { construction_ = on; }
     [[nodiscard]] bool ConstructionMode() const { return construction_; }
+
+    /// New lines become centerlines while this is on.
+    void SetCenterlineMode(bool on) { options_.centerline = on; }
+    [[nodiscard]] bool CenterlineMode() const { return options_.centerline; }
+    /// New dimensions only show a size while this is on.
+    void SetDrivenMode(bool on) { drivenMode_ = on; }
+    [[nodiscard]] bool DrivenMode() const { return drivenMode_; }
+    /// Whether the signs of constraints show. Dimensions always do.
+    void SetConstraintsShown(bool on);
+    [[nodiscard]] bool ConstraintsShown() const { return constraintsShown_; }
+    /// Marks the places where the profile is open.
+    void SetOpenEndsShown(bool on);
+    [[nodiscard]] bool OpenEndsShown() const { return openEndsShown_; }
+    /// Opens a box at a dimension to type its size into.
+    void EditSize(int constraint);
 
     /// What the polygon tool draws.
     void SetPolygon(int sides, bool circumscribed) {
@@ -152,13 +173,16 @@ signals:
     /// A line, circle, rectangle or another shape was drawn, and is in the sketch now.
     void ShapePlaced();
     void ToolChanged();
-    /// The Dimension or Constrain tool has added to the selection, or was clicked beside everything.
-    void Picked(bool beside);
+    /// The Constrain tool has added to the selection.
+    void Picked();
     void Message(const QString& text);
+    /// A dimension was double-clicked on a canvas that shows somewhere else, where no box can open.
     void DimensionActivated(int constraintId);
     /// The user clicked where a new text goes. `place` puts its anchor there, within an edit.
     void TextPlaced(const std::function<int()>& place);
     void TextActivated(int textId);
+    void EquationActivated(int curveId);
+    void ImageActivated(int imageId);
     void MenuRequested(const QPoint& globalPosition);
 
 protected:
@@ -202,6 +226,7 @@ private:
     [[nodiscard]] std::vector<kernel::Vec2> WholeAxis(const document::SketchCurve& axis) const;
     [[nodiscard]] bool IsAxisEnd(int point) const;
     [[nodiscard]] static std::optional<sketch::Shape> ShapeOf(Tool tool);
+    [[nodiscard]] bool IsSplineTool() const { return tool_ == Tool::Spline || tool_ == Tool::ControlSpline; }
     /// The end of a line from the first click, straightened when it is nearly level or upright.
     [[nodiscard]] Snap Straightened(const Snap& end) const;
     [[nodiscard]] const document::SketchText* TextAt(const QPointF& screen) const;
@@ -213,16 +238,48 @@ private:
     /// Where the next click of the shape goes, with the sizes that are typed.
     [[nodiscard]] Snap Aim(const QPointF& screen) const;
     void TakeClick(const QPointF& screen);
+    /// The shape of the tool, or the arc that is dragged out of the end of a line.
+    [[nodiscard]] std::optional<sketch::Shape> CurrentShape() const;
+    /// Starts an arc when the Line tool is dragged away from the end of a line or an arc.
+    void TryArcDrag();
     void EndShape();
     [[nodiscard]] QString Prompt() const;
     [[nodiscard]] std::vector<sketch::ShapeSize> NextSizes(const kernel::Vec2& at) const;
     /// What is typed for each size. Nothing for one that is not typed or makes no sense yet.
+    /// A size in millimeters or degrees.
+    struct TypedSize {
+        double value = 0.0;
+        std::string formula; // Empty for a plain number
+    };
+    [[nodiscard]] std::optional<TypedSize> ReadSize(QString text, bool isAngle) const;
+    [[nodiscard]] std::vector<std::optional<TypedSize>> ReadSizes() const;
     [[nodiscard]] std::vector<std::optional<double>> TypedValues() const;
+    /// Reads a plain number, also with a decimal comma or a unit behind it.
+    [[nodiscard]] static std::optional<double> PlainNumber(QString text);
     [[nodiscard]] bool HasTyped() const;
     [[nodiscard]] bool TakesKey(const QKeyEvent& event) const;
     void TypeKey(const QKeyEvent& event);
     void DrawShapePreview(QPainter& painter, const Snap& end) const;
     void DrawSizes(QPainter& painter, const kernel::Vec2& at) const;
+
+    // --- Dimensions, in sketch_canvas_dimensions.cpp ---
+    /// Where a dimension shows, on the screen.
+    struct SizeDrawing {
+        QPointF label;
+        QPainterPath lines;
+    };
+    [[nodiscard]] SizeDrawing LayOut(const document::SketchConstraint& dimension) const;
+    /// The middle of what a dimension measures. Its place is counted from here.
+    [[nodiscard]] kernel::Vec2 MiddleOf(const document::SketchConstraint& dimension) const;
+    [[nodiscard]] QString SizeText(const document::SketchConstraint& dimension) const;
+    /// The dimension of the selection when its text goes to `at`. Between two points that are not
+    /// level, the side decides what it measures: across, upwards or straight.
+    [[nodiscard]] std::optional<document::SketchConstraint> DimensionAt(const kernel::Vec2& at) const;
+    void ClickDimension(const Snap& snap);
+    void DrawDimensions(QPainter& painter) const;
+    void PlaceSizeBox();
+    /// Takes over what is typed in the box, and closes it.
+    void TakeSizeBox();
 
     void Press(const QPointF& at);
     void Move(const QPointF& at, bool pressed);
@@ -241,7 +298,6 @@ private:
     [[nodiscard]] std::vector<Label> Labels() const;
     void DrawCurve(QPainter& painter, const kernel::ProfileCurve& curve) const;
     void DrawPreview(QPainter& painter) const;
-    void DrawDimensionLines(QPainter& painter) const;
 
     sketch::SketchEditor editor_;
     document::LengthUnit unit_ = document::LengthUnit::Millimeter;
@@ -255,6 +311,13 @@ private:
     std::size_t field_ = 0; // The size that takes what is typed
     Evaluator evaluator_;
 
+    QLineEdit* sizeBox_ = nullptr; // Open while a dimension is typed
+    int sizeBoxFor_ = 0;
+    bool drivenMode_ = false;
+    bool constraintsShown_ = true;
+    bool openEndsShown_ = false;
+    int draggedSize_ = 0; // The dimension whose text is dragged
+
     sketch::ShapeOptions options_;
     double cornerSize_ = 2.0;
     double reach_ = 1.0;
@@ -263,6 +326,8 @@ private:
     kernel::Plane3 plane_{};
     std::vector<kernel::Vec3> around_;
     viewport::CameraState camera_{};
+    void DrawImages(QPainter& painter);
+    std::map<int, std::pair<std::shared_ptr<const std::string>, QImage>> images_; // By ID, unpacked
     mutable QTransform lens_;
     mutable QSize lensSize_; // Of the widget when lens_ was computed. Empty when it is out of date.
     /// Set by the first click or zoom. Until then, a canvas without a 3D view follows the window.
@@ -275,6 +340,7 @@ private:
     int draggedPoint_ = 0;
     bool dragging_ = false;
     bool drawingByDrag_ = false;
+    bool arcDrag_ = false;
 };
 
 } // namespace spark3d::ui::desktop

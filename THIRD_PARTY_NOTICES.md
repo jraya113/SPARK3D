@@ -24,6 +24,8 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | Open Image Denoise (`oidn`), as published by Intel | Apache-2.0 | https://github.com/RenderKit/oidn |
 | oneTBB (part of Open Image Denoise) | Apache-2.0 | https://github.com/uxlfoundation/oneTBB |
 | libharu | Zlib | https://github.com/libharu/libharu |
+| OpenSSL | Apache-2.0 | https://www.openssl.org |
+| SQLite (`sqlite3`) | Public domain | https://sqlite.org |
 | ExprTk | MIT | https://github.com/ArashPartow/exprtk |
 | JSON for Modern C++ | MIT | https://github.com/nlohmann/json |
 | zlib | Zlib | https://www.zlib.net |
@@ -62,6 +64,11 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | ngspice (`ngspice`, on Linux `libngspice`), in the program `spark3d-circuit` that comes with SPARK3D | BSD-3-Clause, with parts under LGPL-2.0-or-later, MPL-2.0 and MIT | https://ngspice.sourceforge.io |
 | simavr, in the library `spark3d-avr` that `spark3d-circuit` loads | GPL-3.0-or-later | https://github.com/buserror/simavr |
 | Renode, installed by the user | MIT | https://renode.io |
+| rp2040js, which comes with SPARK3D. Copyright (c) 2021 Uri Shaked | MIT | https://github.com/wokwi/rp2040js |
+| Python, installed by the user, which runs programs of a Raspberry Pi | PSF-2.0 | https://www.python.org |
+| Node.js, installed by the user, which runs rp2040js | MIT, with parts under other licenses | https://nodejs.org |
+| esp32sim, in the library `spark3d-esp32` that `spark3d-circuit` loads | MIT | https://github.com/mikroverk/esp32sim |
+| Start programs of the ESP32 chips (esp-rom-elfs), unchanged, which come with SPARK3D. Copyright Espressif Systems | Apache-2.0 | https://github.com/espressif/esp-rom-elfs |
 | CalculiX CrunchiX (`ccx`) | GPL-2.0-or-later | https://github.com/Dhondtguido/CalculiX |
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |
@@ -86,6 +93,13 @@ The physical properties in `core/materials/data/materials.csv` come from the ope
 | OpenRocket, material database | GPL-3.0-or-later | https://github.com/openrocket/openrocket |
 | PyNE, Compendium of Material Composition Data of PNNL | BSD-2-Clause | https://github.com/pyne/pyne |
 | Ultimaker generic materials | CC0-1.0 | https://github.com/Ultimaker/fdm_materials |
+| MIL-HDBK-5J, Metallic Materials and Elements for Aerospace Vehicle Structures, U.S. Department of Defense, 2003 | Public domain | https://everyspec.com/MIL-HDBK/MIL-HDBK-0001-0099/MIL_HDBK_5J_139/ |
+| MIL-HDBK-700A, Plastics, U.S. Department of Defense, 1975 | Public domain | https://everyspec.com/MIL-HDBK/MIL-HDBK-0700-0799/ |
+| Wood Handbook (FPL-GTR-190), elastic ratios and heat equations, U.S. Forest Products Laboratory, 2010 | Public domain | https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr190/ |
+| metku, heat values of EN 1993-1-2 | MIT | https://github.com/kuisidu/metku |
+| AgentCAD materials library, values from data sheets and standards | Apache-2.0 | https://github.com/n3r/AgentCAD |
+| solidcraft material cards, values from data sheets | MIT or Apache-2.0 | https://github.com/tangency-labs/solidcraft |
+| mendeleev, table of the elements | MIT | https://github.com/lmmentel/mendeleev |
 
 Creative Commons allows using CC-BY-SA-4.0 material under GPL-3.0.
 

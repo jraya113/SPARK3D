@@ -1,0 +1,29 @@
+# CMake fills in the folder of esp32sim, which comes from tools-manifest.json.
+[package]
+name = "spark3d-esp32"
+version = "0.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "spark3d_esp32"
+path = "@SPARK3D_ESP32_SOURCE@/src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+esp-soc = { path = "@SPARK3D_ESP32SIM_DIR@/esp-soc" }
+esp-periph = { path = "@SPARK3D_ESP32SIM_DIR@/esp-periph" }
+esp32 = { path = "@SPARK3D_ESP32SIM_DIR@/esp32" }
+esp32s3 = { path = "@SPARK3D_ESP32SIM_DIR@/esp32s3" }
+esp32c3 = { path = "@SPARK3D_ESP32SIM_DIR@/esp32c3" }
+esp32c6 = { path = "@SPARK3D_ESP32SIM_DIR@/esp32c6" }
+
+[profile.release]
+opt-level = 3
+debug = false
+strip = true
+lto = "thin"
+codegen-units = 16
+
+[workspace]

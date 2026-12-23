@@ -1,11 +1,19 @@
 #include "desktop_test_fixture.hpp"
 #include "sketch_canvas.hpp"
+#include "spark3d/document/document_file.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QFile>
+#include <QImage>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
+#include <QPainter>
 #include <QTabWidget>
+#include <QTemporaryDir>
+
+#include <numbers>
 
 #include <vtkGenericOpenGLRenderWindow.h>
 
@@ -73,6 +81,19 @@ protected:
     void ClickCurve(int curve) {
         const auto ends = Ends(curve);
         ClickAt((2.0 * ends[0].u + ends[1].u) / 3.0, (2.0 * ends[0].v + ends[1].v) / 3.0);
+    }
+
+    QLineEdit* SizeBox() { return Canvas()->findChild<QLineEdit*>(QStringLiteral("sketchSize")); }
+
+    /// Clicks where a dimension goes and types its size into the box that opens there.
+    void PlaceSize(double u, double v, const char* text) {
+        ClickAt(u, v);
+        ASSERT_NE(SizeBox(), nullptr) << status;
+        ASSERT_TRUE(SizeBox()->isVisibleTo(&workspace)) << status;
+        SizeBox()->selectAll();
+        QTest::keyClicks(SizeBox(), QString::fromLatin1(text));
+        QTest::keyClick(SizeBox(), Qt::Key_Return);
+        EXPECT_FALSE(SizeBox()->isVisibleTo(&workspace)) << status;
     }
 
     void HoverAt(double u, double v) { QTest::mouseMove(Canvas(), Canvas()->ToScreen({u, v}).toPoint()); }
@@ -369,11 +390,17 @@ TEST_F(DesktopSketchTest, AConstraintTakesTheLinesThatAreClickedAfterIt) {
     Click(QStringLiteral("sketch.horiz"));
     ClickCurve(0);
     EXPECT_NEAR(std::sin(Direction(1)), 0.0, 1.0e-9) << Error();
+    // Two new lines, because the ones above may have become too short to click between their ends.
+    DrawLine({-30, -25}, {-5, -20});
+    DrawLine({5, -25}, {30, -12});
     Click(QStringLiteral("sketch.collinear"));
-    ClickCurve(0);
-    ClickCurve(1);
-    const auto first = Ends(0);
-    EXPECT_NEAR(first[0].v, Ends(1)[0].v, 1.0e-9) << Error();
+    ClickCurve(2);
+    ClickCurve(3);
+    const auto first = Ends(2);
+    const Vec2 along{first[1].u - first[0].u, first[1].v - first[0].v};
+    for (const auto& end : Ends(3)) {
+        EXPECT_NEAR((end.u - first[0].u) * along.v - (end.v - first[0].v) * along.u, 0.0, 1.0e-6) << Error();
+    }
 }
 
 TEST_F(DesktopSketchTest, ADimensionTakesWhatIsClickedAfterIt) {
@@ -381,16 +408,124 @@ TEST_F(DesktopSketchTest, ADimensionTakesWhatIsClickedAfterIt) {
     DrawLine({-30, 5}, {-5, 20});
     Click(QStringLiteral("sketch.dimension"));
     ClickCurve(0);
-    EXPECT_EQ(OpenDialog(), nullptr);
-    QTimer::singleShot(0, [this]() {
-        auto* dialog = OpenDialog();
-        ASSERT_NE(dialog, nullptr);
-        Accept(*dialog, {{"value", 33}});
-    });
-    ClickAt(-20, 25);
-    const auto ends = Ends(0);
-    EXPECT_NEAR(std::hypot(ends[1].u - ends[0].u, ends[1].v - ends[0].v), 33.0, 1.0e-6) << Error();
+    EXPECT_TRUE(Drawn().constraints.empty());
+    PlaceSize(-35, 25, "33"); // Beside the box around the line, so along the line
+    const auto length = [this]() {
+        const auto ends = Ends(0);
+        return std::hypot(ends[1].u - ends[0].u, ends[1].v - ends[0].v);
+    };
+    EXPECT_NEAR(length(), 33.0, 1.0e-6) << status;
     EXPECT_EQ(Canvas()->CurrentTool(), SketchCanvas::Tool::Dimension);
+
+    // Above the line it measures the width, and beside it the height.
+    ClickCurve(0);
+    auto ends = Ends(0);
+    PlaceSize(0.5 * (ends[0].u + ends[1].u), 32, "2*10");
+    ends = Ends(0);
+    EXPECT_EQ(Drawn().constraints.back().kind, SketchConstraintKind::HorizontalDistance);
+    EXPECT_EQ(Drawn().constraints.back().formula, "2*10");
+    EXPECT_NEAR(std::abs(ends[1].u - ends[0].u), 20.0, 1.0e-6) << status;
+    EXPECT_NEAR(length(), 33.0, 1.0e-6);
+
+    // The height follows from both, so this dimension only shows it, and no box opens.
+    ClickCurve(0);
+    ends = Ends(0);
+    ClickAt(8, 0.5 * (ends[0].v + ends[1].v));
+    ASSERT_TRUE(Drawn().constraints.back().driven) << status;
+    EXPECT_EQ(Drawn().constraints.back().kind, SketchConstraintKind::VerticalDistance);
+    EXPECT_NEAR(Drawn().constraints.back().value, std::sqrt(33.0 * 33.0 - 400.0), 1.0e-6);
+    EXPECT_FALSE(SizeBox()->isVisibleTo(&workspace));
+}
+
+TEST_F(DesktopSketchTest, TheBoxOfADimensionCanBeLeftAndOpenedAgain) {
+    StartOn("XY Plane");
+    DrawLine({-30, 5}, {-5, 5});
+    const double before = Ends(0)[1].u - Ends(0)[0].u;
+    Click(QStringLiteral("sketch.dimension"));
+    ClickCurve(0);
+    ClickAt(-20, 15);
+    ASSERT_NE(SizeBox(), nullptr);
+    ASSERT_TRUE(SizeBox()->isVisibleTo(&workspace)) << status;
+    SizeBox()->selectAll();
+    QTest::keyClicks(SizeBox(), QStringLiteral("nothing"));
+    QTest::keyClick(SizeBox(), Qt::Key_Return);
+    EXPECT_NE(status.find("not a size"), std::string::npos) << status;
+    EXPECT_TRUE(Canvas()->CancelTool());
+    EXPECT_FALSE(SizeBox()->isVisibleTo(&workspace));
+    EXPECT_NEAR(Ends(0)[1].u - Ends(0)[0].u, before, 1.0e-9);
+    EXPECT_EQ(Drawn().constraints.size(), 2u); // Level, and the length
+
+    Canvas()->SetTool(SketchCanvas::Tool::Select);
+    Canvas()->DoubleTap(Canvas()->ToScreen({-20, 15}));
+    ASSERT_TRUE(SizeBox()->isVisibleTo(&workspace));
+    SizeBox()->selectAll();
+    QTest::keyClicks(SizeBox(), QStringLiteral("12,5 mm"));
+    QTest::keyClick(SizeBox(), Qt::Key_Return);
+    EXPECT_NEAR(std::abs(Ends(0)[1].u - Ends(0)[0].u), 12.5, 1.0e-6) << status;
+
+    // Its text can be dragged away.
+    const auto place = Drawn().constraints.back().place;
+    const auto middle = 0.5 * (Ends(0)[0].u + Ends(0)[1].u);
+    const auto from = Canvas()->ToScreen({middle + place.u, Ends(0)[0].v + place.v});
+    Canvas()->DragStart(from);
+    Canvas()->DragMove(from + QPointF(0, 60));
+    Canvas()->DragEnd(from + QPointF(0, 60));
+    EXPECT_LT(Drawn().constraints.back().place.v, place.v - 1.0);
+    Run("edit.undo");
+    EXPECT_NEAR(Drawn().constraints.back().place.v, place.v, 1.0e-9);
+}
+
+TEST_F(DesktopSketchTest, CenterlinesAndDrivenDimensionsAreDrawnAndToggled) {
+    StartOn("XY Plane");
+    Click(QStringLiteral("sketch.centerline"));
+    DrawLine({0, -10}, {0, 30});
+    Click(QStringLiteral("sketch.centerline"));
+    DrawRect(10, 0, 20, 15);
+    ASSERT_EQ(Drawn().curves.size(), 5u);
+    EXPECT_TRUE(Drawn().curves[0].centerline);
+    EXPECT_TRUE(Drawn().curves[0].construction);
+    EXPECT_FALSE(Drawn().curves[1].construction);
+    EXPECT_TRUE(spark3d::document::IsClosedProfile(Drawn()));
+
+    Click(QStringLiteral("sketch.driven"));
+    EXPECT_TRUE(workspace.findChild<QToolButton*>(QStringLiteral("sketch.driven"))->isChecked());
+    Click(QStringLiteral("sketch.dimension"));
+    ClickCurve(1);
+    ClickAt(15, -8);
+    ASSERT_TRUE(Drawn().constraints.back().driven) << status;
+    const int size = Drawn().constraints.back().id;
+    Click(QStringLiteral("sketch.driven"));
+    EXPECT_EQ(Canvas()->Editor().ToggleDriven({size}), "");
+    EXPECT_FALSE(Drawn().constraints.back().driven);
+}
+
+TEST_F(DesktopSketchTest, ConstraintsCanBeHiddenAndOpenEndsMarked) {
+    StartOn("XY Plane");
+    DrawRect(0, 0, 30, 15);
+    const auto signs = [this]() {
+        QImage page(Canvas()->size(), QImage::Format_ARGB32);
+        page.fill(Qt::white);
+        QPainter painter(&page);
+        Canvas()->PaintCopy(painter, page.size());
+        painter.end();
+        return page;
+    };
+    const auto shown = signs();
+    Click(QStringLiteral("sketch.hide_constraints"));
+    EXPECT_FALSE(Canvas()->ConstraintsShown());
+    const auto hidden = signs();
+    EXPECT_NE(shown, hidden);
+    Click(QStringLiteral("sketch.show_constraints"));
+    EXPECT_EQ(signs(), shown);
+
+    Click(QStringLiteral("sketch.open_ends"));
+    EXPECT_EQ(status, "The sketch has no open ends.");
+    EXPECT_EQ(signs(), shown);
+    DrawLine({40, 0}, {60, 10});
+    EXPECT_EQ(Canvas()->Editor().OpenEnds().size(), 2u);
+    EXPECT_TRUE(workspace.findChild<QToolButton*>(QStringLiteral("sketch.open_ends"))->isChecked());
+    Click(QStringLiteral("sketch.open_ends"));
+    EXPECT_FALSE(Canvas()->OpenEndsShown());
 }
 
 TEST_F(DesktopSketchTest, SizesAreTypedWhileDrawing) {
@@ -424,6 +559,38 @@ TEST_F(DesktopSketchTest, SizesAreTypedWhileDrawing) {
     QTest::keyClick(Canvas(), Qt::Key_Return);
     ASSERT_EQ(Drawn().curves.size(), 5u) << status;
     EXPECT_NEAR(Drawn().curves.back().radius, 10.0, 1.0e-6);
+}
+
+TEST_F(DesktopSketchTest, SizesAreTypedInTheUnitOfTheDocument) {
+    ClickAndAccept(QStringLiteral("unitsButton"), {{"unit", 1}});
+    StartOn("XY Plane");
+    const auto circle = [&](const char* typed) {
+        Click(QStringLiteral("sketch.circle"));
+        ClickAt(-30, 20);
+        HoverAt(-20, 20);
+        EXPECT_TRUE(Canvas()->ShownSizes().join(' ').endsWith("in")) << Canvas()->ShownSizes().join(' ').toStdString();
+        Type(typed);
+        QTest::keyClick(Canvas(), Qt::Key_Return);
+        EXPECT_TRUE(Error().empty()) << Error();
+        const double radius = Drawn().curves.empty() ? 0.0 : Drawn().curves.back().radius;
+        Canvas()->CancelTool();
+        return 2.0 * radius;
+    };
+    EXPECT_NEAR(circle("1"), 25.4, 1.0e-6);
+    EXPECT_NEAR(circle("1 1/2"), 38.1, 1.0e-6);
+    EXPECT_NEAR(circle("12 mm"), 12.0, 1.0e-6);
+    EXPECT_NEAR(circle("2*(1+0.5)"), 76.2, 1.0e-6);
+
+    // The box on a dimension shows and takes inches too.
+    const auto dimension = Drawn().constraints.back();
+    ASSERT_TRUE(spark3d::document::IsDimension(dimension.kind));
+    Canvas()->EditSize(dimension.id);
+    auto* box = Canvas()->findChild<QLineEdit*>(QStringLiteral("sketchSize"));
+    ASSERT_NE(box, nullptr);
+    EXPECT_EQ(box->text(), "3");
+    QTest::keyClicks(box, QStringLiteral("2"));
+    QTest::keyClick(box, Qt::Key_Return);
+    EXPECT_NEAR(2.0 * Drawn().curves.back().radius, 50.8, 1.0e-6) << status;
 }
 
 TEST_F(DesktopSketchTest, EscapeEndsTheToolAndLeavesTheSketchOpen) {
@@ -731,6 +898,173 @@ TEST_F(DesktopSketchTest, DimensionsTakeFormulasAndFollowParameters) {
     EXPECT_NEAR(Volume(LastBody()), 30.0 * 10.0 * 5.0, 1.0e-3);
 }
 
+TEST_F(DesktopSketchTest, TheLineToolDragsArcs) {
+    StartOn("XY Plane");
+    ASSERT_NE(Canvas(), nullptr) << status;
+    Click(QStringLiteral("sketch.line"));
+    ClickAt(-20, 0);
+    ClickAt(0, 0.1);
+    const auto drag = [&](const Vec2& from, const Vec2& by, const Vec2& to) {
+        const auto place = [&](const Vec2& at) { return Canvas()->ToScreen(at).toPoint(); };
+        QTest::mousePress(Canvas(), Qt::LeftButton, {}, place(from));
+        for (const auto& at : {by, to}) {
+            QMouseEvent move(QEvent::MouseMove, place(at), Canvas()->mapToGlobal(place(at)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(Canvas(), &move);
+        }
+        QTest::mouseRelease(Canvas(), Qt::LeftButton, {}, place(to));
+    };
+    drag({0, 0}, {5, 0}, {10, 10}); // Along the line, so it goes on smoothly.
+    ASSERT_EQ(Drawn().curves.back().kind, spark3d::kernel::SketchCurveKind::Arc) << status;
+    const auto arc = Ends(static_cast<int>(Drawn().curves.size()) - 1);
+    EXPECT_NEAR(arc[0].u, 0.0, 0.5);
+    EXPECT_NEAR(arc[0].v, 10.0, 0.5);
+    ClickAt(10, 25); // A line goes on from the end of the arc.
+    EXPECT_EQ(Drawn().curves.back().kind, spark3d::kernel::SketchCurveKind::Line);
+    EXPECT_EQ(Drawn().curves.back().points[0], Drawn().curves[Drawn().curves.size() - 2].points[2]);
+    drag({10, 25}, {5, 25}, {0, 35}); // Across the line, so it leaves at a right angle.
+    ASSERT_EQ(Drawn().curves.back().kind, spark3d::kernel::SketchCurveKind::Arc) << status;
+    const auto square = Ends(static_cast<int>(Drawn().curves.size()) - 1);
+    EXPECT_NEAR(square[0].u, 10.0, 0.5);
+    EXPECT_NEAR(square[0].v, 35.0, 0.5);
+}
+
+TEST_F(DesktopSketchTest, ControlPointSplineIsDrawnByClicks) {
+    StartOn("XY Plane");
+    Click(QStringLiteral("sketch.spline_control"));
+    ClickAt(-20, 0);
+    ClickAt(-10, 20);
+    ClickAt(10, 20);
+    ClickAt(20, 0);
+    QTest::keyClick(Canvas(), Qt::Key_Return);
+    ASSERT_EQ(Drawn().curves.size(), 1u) << status;
+    EXPECT_EQ(Drawn().curves[0].kind, spark3d::kernel::SketchCurveKind::ControlSpline);
+    EXPECT_EQ(Drawn().curves[0].points.size(), 4u);
+}
+
+TEST_F(DesktopSketchTest, EquationCurvesFollowParameters) {
+    session.SetSketchSolver(spark3d::sketch::SolveConstraints);
+    ASSERT_TRUE(session.SetGlobalParameter("size", "10").ok);
+    StartOn("XY Plane");
+    const auto type = [this](const char* first, const char* second, const char* to) {
+        return [=, this](QDialog& panel) {
+            panel.findChild<QLineEdit*>(QStringLiteral("first"))->setText(QString::fromLatin1(first));
+            panel.findChild<QLineEdit*>(QStringLiteral("second"))->setText(QString::fromLatin1(second));
+            panel.findChild<QLineEdit*>(QStringLiteral("to"))->setText(QString::fromLatin1(to));
+            Accept(panel);
+        };
+    };
+    ClickAndUse(QStringLiteral("sketch.equation"), type("2 * size * cos(t)", "size * sin(t)", "2 * pi"));
+    ASSERT_EQ(Drawn().curves.size(), 1u) << status << Error();
+    // Double-click it to change the formulas.
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        type("size * cos(t)", "size * sin(t)", "2 * pi")(*panel);
+    });
+    QTest::mouseDClick(Canvas(), Qt::LeftButton, {}, Canvas()->ToScreen({0, 10}).toPoint());
+    QCoreApplication::processEvents();
+    EXPECT_EQ(Drawn().curves[0].equation.first, "size * cos(t)");
+    Click(QStringLiteral("sketch.finish"));
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 5}});
+    EXPECT_NEAR(Volume(LastBody()), 500.0 * std::numbers::pi, 1.0);
+    EXPECT_FALSE(session.RemoveGlobalParameter("size").ok);
+    ASSERT_TRUE(session.RenameGlobalParameter("size", "radius").ok);
+    const auto wider = session.SetGlobalParameter("radius", "20");
+    ASSERT_TRUE(wider.ok) << wider.error;
+    EXPECT_NEAR(Volume(LastBody()), 2000.0 * std::numbers::pi, 4.0);
+
+    const auto saved = spark3d::document::SerializeSketch(*session.ListFeatures()[0].sketch);
+    const auto read = spark3d::document::ParseSketch(saved);
+    ASSERT_TRUE(read.ok) << read.error;
+    EXPECT_EQ(read.value.curves[0].equation.first, "radius * cos(t)");
+}
+
+TEST_F(DesktopSketchTest, DrawingFilesBecomeCurvesOfTheSketch) {
+    QTemporaryDir files;
+    const QString file = files.filePath(QStringLiteral("plate.dxf"));
+    {
+        QFile out(file);
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"
+                  "0\nLWPOLYLINE\n8\nOUTLINE\n90\n4\n70\n1\n10\n5\n20\n5\n10\n7\n20\n5\n10\n7\n20\n6\n10\n5\n20\n6\n"
+                  "0\nLINE\n8\nNOTES\n10\n0\n20\n0\n11\n50\n21\n50\n"
+                  "0\nTEXT\n8\nNOTES\n10\n0\n20\n0\n40\n1\n1\nPlate\n0\nENDSEC\n0\nEOF\n");
+    }
+    EXPECT_FALSE(workspace.InsertDrawing(file)); // No sketch is open.
+    StartOn("XY Plane");
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        auto* layers = panel->findChild<QListWidget*>(QStringLiteral("layers"));
+        ASSERT_NE(layers, nullptr);
+        ASSERT_EQ(layers->count(), 2);
+        layers->item(0)->setCheckState(Qt::Unchecked);
+        EXPECT_EQ(layers->item(0)->text().toStdString(), "NOTES");
+        Accept(*panel);
+    });
+    ASSERT_TRUE(workspace.InsertDrawing(file)) << Error();
+    EXPECT_NE(Error().find("TEXT"), std::string::npos) << Error();
+    ASSERT_EQ(Drawn().curves.size(), 4u);
+    Click(QStringLiteral("sketch.finish"));
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 10}});
+    EXPECT_NEAR(Volume(LastBody()), 2.0 * 25.4 * 25.4 * 10.0, 0.1); // The file is in inches.
+    EXPECT_NEAR(session.ListBodies().front().bounds.min.x, 0.0, 1.0e-3);
+}
+
+TEST_F(DesktopSketchTest, PicturesToTraceStandOnALineAndAreSaved) {
+    QTemporaryDir files;
+    const QString file = files.filePath(QStringLiteral("photo.png"));
+    QImage red(80, 40, QImage::Format_RGB32);
+    red.fill(Qt::red);
+    red.setText(QStringLiteral("Author"), QStringLiteral("Somebody"));
+    ASSERT_TRUE(red.save(file));
+    StartOn("XY Plane");
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        Accept(*panel);
+    });
+    ASSERT_TRUE(workspace.InsertPicture(file)) << Error();
+    ASSERT_EQ(Drawn().images.size(), 1u);
+    EXPECT_DOUBLE_EQ(Drawn().images[0].aspect, 0.5);
+    EXPECT_EQ(Drawn().images[0].data->find("Somebody"), std::string::npos);
+    ASSERT_EQ(Drawn().curves.size(), 1u);
+    EXPECT_TRUE(Drawn().curves[0].construction);
+
+    const auto colorAt = [&](double u, double v) {
+        QImage page(Canvas()->size(), QImage::Format_ARGB32);
+        page.fill(Qt::white);
+        QPainter painter(&page);
+        Canvas()->PaintCopy(painter, page.size());
+        painter.end();
+        return page.pixelColor(Canvas()->ToScreen({u, v}).toPoint());
+    };
+    EXPECT_GT(colorAt(50, 25).red(), colorAt(50, 25).green() + 100);
+    EXPECT_LT(colorAt(50, -3).red(), colorAt(50, -3).green() + 50); // Below the picture
+
+    const auto saved = spark3d::document::SerializeSketch(Drawn());
+    const auto read = spark3d::document::ParseSketch(saved);
+    ASSERT_TRUE(read.ok) << read.error;
+    ASSERT_EQ(read.value.images.size(), 1u);
+    EXPECT_EQ(*read.value.images[0].data, *Drawn().images[0].data);
+
+    // Double-click the lower edge to change how strongly the picture shows.
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        Accept(*panel);
+    });
+    QTest::mouseDClick(Canvas(), Qt::LeftButton, {}, Canvas()->ToScreen({30, 0}).toPoint());
+    QCoreApplication::processEvents();
+    EXPECT_EQ(status, "Changed the picture.");
+
+    ClickCurve(0);
+    workspace.ExecuteRegistryCommand(QStringLiteral("sketch.delete"));
+    EXPECT_TRUE(Drawn().images.empty()); // It goes with its line.
+    Canvas()->Editor().Undo();
+    EXPECT_EQ(Drawn().images.size(), 1u);
+}
+
 TEST_F(DesktopSketchTest, AChangeThatBreaksTheSolidIsAskedAbout) {
     FinishRect();
     ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 5}});
@@ -747,6 +1081,46 @@ TEST_F(DesktopSketchTest, AChangeThatBreaksTheSolidIsAskedAbout) {
     Click(QStringLiteral("sketch.finish"));
     EXPECT_FALSE(Canvas()->isVisible());
     EXPECT_FALSE(session.ListFeatures().back().error.empty());
+}
+
+TEST_F(DesktopSketchTest, ClosingTheSketchReturnsToTheTabItWasStartedFrom) {
+    auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    const auto tab = [&]() { return ribbon->tabText(ribbon->currentIndex()); };
+    const auto open = [&](const char* name) {
+        for (int i = 0; i < ribbon->count(); ++i) {
+            if (ribbon->tabText(i) == QLatin1String(name)) {
+                ribbon->setCurrentIndex(i);
+            }
+        }
+        ASSERT_EQ(tab(), QLatin1String(name));
+    };
+
+    open("Sheet Metal");
+    Click(QStringLiteral("sheetSketchButton"));
+    ClickRow("XY Plane");
+    ASSERT_TRUE(Canvas()->isVisible());
+    EXPECT_EQ(tab(), "Sketch");
+    DrawRect(0, 0, 40, 20);
+    Click(QStringLiteral("sketch.finish"));
+    EXPECT_FALSE(Canvas()->isVisible());
+    EXPECT_EQ(tab(), "Sheet Metal");
+
+    Click(QStringLiteral("sheetSketchButton"));
+    ClickRow("XY Plane");
+    open("View"); // Looking at the View tab on the way changes nothing.
+    Click(QStringLiteral("sketch.cancel"));
+    EXPECT_EQ(tab(), "Sheet Metal");
+
+    open("3D Model");
+    StartOn("XY Plane");
+    Click(QStringLiteral("sketch.finish"));
+    EXPECT_EQ(tab(), "3D Model");
+
+    open("Sketch");
+    Click(QStringLiteral("sketchTabStartButton"));
+    ClickRow("XY Plane");
+    Click(QStringLiteral("sketch.finish"));
+    EXPECT_EQ(tab(), "3D Model");
 }
 
 } // namespace
@@ -788,6 +1162,20 @@ protected:
     spark3d::viewport::ViewportWidget* view = nullptr; // Owned by the workspace
     Vec3 before;
 };
+
+TEST_F(SketchViewTest, SliceLeavesOutWhatIsInFrontOfTheSketch) {
+    StartOn("XZ Plane");
+    view->FinishTurn();
+    Click(QStringLiteral("sketch.slice"));
+    ASSERT_TRUE(view->Section()) << status;
+    const auto& normal = view->Section()->normal;
+    EXPECT_NEAR(normal.x * Side().x + normal.y * Side().y + normal.z * Side().z, 1.0, 1.0e-6);
+    Click(QStringLiteral("sketch.slice"));
+    EXPECT_FALSE(view->Section());
+    Click(QStringLiteral("sketch.slice"));
+    Click(QStringLiteral("sketch.cancel"));
+    EXPECT_FALSE(view->Section()); // The whole model is back after the sketch.
+}
 
 TEST_F(SketchViewTest, StartingASketchTurnsTheViewToItsPlane) {
     for (const Vec3 side : {Vec3{0, -1, 0}, Vec3{1, 0, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}}) {

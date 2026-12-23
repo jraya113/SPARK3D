@@ -31,7 +31,7 @@ file(GLOB_RECURSE _qml "${_qt}/@SPARK3D_QT_QML@/*@CMAKE_SHARED_LIBRARY_SUFFIX@")
 set(_msvc_runtime "^([Mm][Ss][Vv][Cc][Pp]|[Vv][Cc][Rr][Uu][Nn][Tt][Ii][Mm][Ee]|[Cc][Oo][Nn][Cc][Rr][Tt]|[Vv][Cc][Oo][Mm][Pp]|[Vv][Cc][Aa][Mm][Pp]|[Mm][Ff][Cc])[0-9]+.*\\.[Dd][Ll][Ll]$")
 
 file(GET_RUNTIME_DEPENDENCIES
-    EXECUTABLES "$<TARGET_FILE:spark3d_app>" @SPARK3D_CIRCUIT_PROGRAM@ @SPARK3D_AERODYNAMICS_PROGRAM@
+    EXECUTABLES "$<TARGET_FILE:spark3d_app>" @SPARK3D_CIRCUIT_PROGRAM@ @SPARK3D_AERODYNAMICS_PROGRAM@ @SPARK3D_PDM_SERVER_PROGRAM@
     MODULES ${_plugins} ${_qml} @SPARK3D_DENOISER_PART@
     DIRECTORIES
         "$<TARGET_FILE_DIR:spark3d_app>"

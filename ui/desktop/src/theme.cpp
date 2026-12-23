@@ -12,20 +12,6 @@ bool& IsDark() {
     return dark;
 }
 
-/// Replaces every @name in `style` by a color of the theme.
-QString Fill(QString style, const Theme& t) {
-    // Longer names come first, so that @accentText is not read as @accent.
-    const std::initializer_list<std::pair<const char*, QColor>> names{
-        {"@titleBar", t.titleBar}, {"@tabRow", t.tabRow},   {"@surface", t.surface},
-        {"@field", t.field},       {"@border", t.border},   {"@text", t.text},
-        {"@faintText", t.faintText}, {"@hover", t.hover},   {"@pressed", t.pressed},
-        {"@accentText", t.accentText}, {"@accent", t.accent}, {"@error", t.error}};
-    for (const auto& [name, color] : names) {
-        style.replace(QLatin1String(name), color.name());
-    }
-    return style;
-}
-
 QString Fields() {
     return QStringLiteral(R"(
         QAbstractSpinBox, QComboBox, QLineEdit {
@@ -45,6 +31,19 @@ QString Fields() {
 }
 
 } // namespace
+
+QString Filled(QString style, const Theme& t) {
+    // Longer names come first, so that @accentText is not read as @accent.
+    const std::initializer_list<std::pair<const char*, QColor>> names{
+        {"@titleBar", t.titleBar}, {"@tabRow", t.tabRow},   {"@surface", t.surface},
+        {"@field", t.field},       {"@border", t.border},   {"@text", t.text},
+        {"@faintText", t.faintText}, {"@hover", t.hover},   {"@pressed", t.pressed},
+        {"@accentText", t.accentText}, {"@accent", t.accent}, {"@error", t.error}};
+    for (const auto& [name, color] : names) {
+        style.replace(QLatin1String(name), color.name());
+    }
+    return style;
+}
 
 const Theme& LightTheme() {
     static const Theme kTheme{
@@ -100,7 +99,7 @@ QPalette PaletteOf(const Theme& t) {
 }
 
 QString WorkspaceStyle(const Theme& theme) {
-    return Fill(Fields() + QStringLiteral(R"(
+    return Filled(Fields() + QStringLiteral(R"(
         QMainWindow { background: @tabRow; color: @text; }
         QMainWindow::separator { background: @border; width: 3px; height: 3px; }
         QLabel { color: @text; background: transparent; }
@@ -122,10 +121,7 @@ QString WorkspaceStyle(const Theme& theme) {
         QToolBar#InventorQAT QToolButton:hover { background: @hover; border-color: @accent; }
         QToolBar#InventorQAT QToolButton:pressed { background: @pressed; }
         QToolBar#InventorQAT::separator { background: @border; width: 1px; margin: 4px 4px; }
-        QLabel#appBadge {
-            background: #ea580c; color: #ffffff; font-weight: 800; font-size: 13px;
-            border-radius: 3px; padding: 2px 7px; margin-right: 6px;
-        }
+        QLabel#appBadge { margin-left: 2px; margin-right: 6px; }
         QLabel#documentTitle { color: @text; font-size: 12px; }
 
         QToolBar#ribbonBar { background: @tabRow; border: none; padding: 0; spacing: 0; }
@@ -212,13 +208,14 @@ QString WorkspaceStyle(const Theme& theme) {
             border-radius: 3px; padding: 7px 12px; font-size: 12px;
         }
 
-        QWidget#homePage { background: @surface; }
+        QWidget#homePage, QWidget#pdmPage { background: @surface; }
         QLabel#homeHeading { font-size: 15px; font-weight: 600; }
         QWidget#homePage QToolButton {
             background: @field; color: @text; border: 1px solid @border; border-radius: 3px;
             padding: 12px; font-size: 12px;
         }
         QWidget#homePage QToolButton:hover { background: @hover; border-color: @accent; }
+        QWidget#pdmPage QTreeWidget { background: @field; border: 1px solid @border; }
         QWidget#homePage QListWidget { background: @field; color: @text; border: 1px solid @border; font-size: 12px; }
         QWidget#homePage QListWidget::item { padding: 6px; }
         QWidget#homePage QListWidget::item:hover { background: @hover; }
@@ -226,7 +223,7 @@ QString WorkspaceStyle(const Theme& theme) {
 }
 
 QString PanelStyle(const Theme& theme) {
-    return Fill(Fields() + QStringLiteral(R"(
+    return Filled(Fields() + QStringLiteral(R"(
         QDialog#commandPanel { background: @surface; border: 1px solid @border; }
         QLabel { color: @text; background: transparent; font-size: 12px; }
         QWidget#panelHeader { background: @tabRow; }

@@ -190,6 +190,9 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Pipe: return "pipe";
     case FeatureType::Harness: return "harness";
     case FeatureType::MoldSplit: return "mold";
+    case FeatureType::MoldCooling: return "mold-cooling";
+    case FeatureType::EjectorPins: return "ejector-pins";
+    case FeatureType::MoldBase: return "mold-base";
     case FeatureType::RocketNose: return "nose-cone";
     case FeatureType::RocketTube: return "body-tube";
     case FeatureType::RocketTransition: return "rocket-transition";

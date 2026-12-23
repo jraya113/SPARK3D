@@ -32,6 +32,7 @@
 #include <Geom_Curve.hxx>
 #include <Geom_Plane.hxx>
 #include <IntTools_Context.hxx>
+#include <NCollection_Array1.hxx>
 #include <NCollection_HArray1.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -76,6 +77,17 @@ gp_Pnt2d ToPoint(const Vec2& p) {
 }
 double Distance(const Vec2& a, const Vec2& b) {
     return std::hypot(a.u - b.u, a.v - b.v);
+}
+
+/// The points without those that repeat the one before.
+std::vector<Vec2> Distinct(const std::vector<Vec2>& points) {
+    std::vector<Vec2> distinct;
+    for (const auto& at : points) {
+        if (distinct.empty() || Distance(distinct.back(), at) > kMinSize) {
+            distinct.push_back(at);
+        }
+    }
+    return distinct;
 }
 
 /// Null when the curve has no length.
@@ -128,12 +140,7 @@ Handle(Geom2d_Curve) ToGeometry(const ProfileCurve& c) {
                                       : gp_Elips2d(gp_Ax22d(ToPoint(p[0]), across, along.Reversed()), c.radius, other));
     }
     case SketchCurveKind::Spline: {
-        std::vector<Vec2> distinct;
-        for (const auto& at : p) {
-            if (distinct.empty() || Distance(distinct.back(), at) > kMinSize) {
-                distinct.push_back(at);
-            }
-        }
+        std::vector<Vec2> distinct = Distinct(p);
         const bool closed = distinct.size() > 3 && Distance(distinct.front(), distinct.back()) < kMinSize;
         if (closed) {
             distinct.pop_back();
@@ -152,6 +159,26 @@ Handle(Geom2d_Curve) ToGeometry(const ProfileCurve& c) {
             return {};
         }
         return Handle(Geom2d_Curve)(interpolate.Curve());
+    }
+    case SketchCurveKind::ControlSpline: {
+        const std::vector<Vec2> distinct = Distinct(p);
+        const int count = static_cast<int>(distinct.size());
+        if (count < 2) {
+            return {};
+        }
+        NCollection_Array1<gp_Pnt2d> poles(1, count);
+        for (int i = 0; i < count; ++i) {
+            poles.SetValue(i + 1, ToPoint(distinct[static_cast<std::size_t>(i)]));
+        }
+        const int degree = std::min(3, count - 1);
+        const int knotCount = count - degree + 1;
+        NCollection_Array1<double> knots(1, knotCount);
+        NCollection_Array1<int> multiplicities(1, knotCount);
+        for (int i = 1; i <= knotCount; ++i) {
+            knots.SetValue(i, i - 1.0);
+            multiplicities.SetValue(i, i == 1 || i == knotCount ? degree + 1 : 1);
+        }
+        return new Geom2d_BSplineCurve(poles, knots, multiplicities, degree);
     }
     }
     return {};
@@ -420,6 +447,9 @@ std::vector<Vec2> SampleCurve(const ProfileCurve& curve, int segments) {
         const auto geometry = ToGeometry(curve);
         if (geometry.IsNull()) {
             return curve.points;
+        }
+        if (curve.kind == SketchCurveKind::Spline || curve.kind == SketchCurveKind::ControlSpline) {
+            segments = std::max(segments, 4 * (static_cast<int>(curve.points.size()) - 1)); // It can turn at each point.
         }
         const double first = geometry->FirstParameter();
         const double step = (geometry->LastParameter() - first) / segments;

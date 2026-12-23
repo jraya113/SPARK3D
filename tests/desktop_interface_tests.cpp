@@ -2,6 +2,7 @@
 
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QTabWidget>
@@ -195,6 +196,7 @@ TEST_F(DesktopInterfaceTest, HomePageListsRecentFiles) {
     auto* home = workspace.findChild<QWidget*>(QStringLiteral("homePage"));
     auto* recent = workspace.findChild<QListWidget*>(QStringLiteral("recentFiles"));
     EXPECT_TRUE(home->isVisible());
+    EXPECT_FALSE(home->findChild<QLabel*>(QStringLiteral("homeLogo"))->pixmap().isNull());
     ASSERT_GE(recent->count(), 1);
     EXPECT_TRUE(recent->item(0)->text().startsWith(QStringLiteral("bracket.spark3d")));
 

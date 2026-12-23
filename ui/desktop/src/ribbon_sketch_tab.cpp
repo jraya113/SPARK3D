@@ -72,8 +72,10 @@ void DesktopWorkspace::BuildSketchTab() {
             {{tr("Sketch"), {start}},
              {tr("Create"),
               {list(tr("Line"),
-                    {{"sketch.line", tr("Line"), "line", tr("Click the start, then every next corner (L)")},
-                     {"sketch.spline", tr("Spline"), "spline", tr("Click points, and double-click the last one")}}),
+                    {{"sketch.line", tr("Line"), "line", tr("Click the start, then every next corner. Drag from an end for an arc (L)")},
+                     {"sketch.spline", tr("Spline"), "spline", tr("Click points, and double-click the last one")},
+                     {"sketch.spline_control", tr("Control Point Spline"), "spline-control", tr("Click points that pull the curve towards them, and double-click the last one")},
+                     {"sketch.equation", tr("Equation Curve"), "equation-curve", tr("Draws a curve from formulas for x and y")}}),
                list(tr("Circle"),
                     {{"sketch.circle", tr("Center Point Circle"), "circle", tr("Click the center, then the edge (C)")},
                      {"sketch.circle_two_point", tr("Two Point Circle"), "circle-two-point", tr("Click two points across from each other")},
@@ -115,7 +117,7 @@ void DesktopWorkspace::BuildSketchTab() {
                       {"sketch.mirror", tr("Mirror"), "sketch-mirror",
                        tr("Select what to mirror, and the mirror line last")}})}},
              {tr("Constrain"),
-              {large({"sketch.dimension", tr("Dimension"), "dimension", tr("Click what to measure, then beside it, and type the size (D)")}),
+              {large({"sketch.dimension", tr("Dimension"), "dimension", tr("Click what to measure, then where the size goes, and type it (D)")}),
                small({{"sketch.coincident", tr("Coincident"), "coincident", tr("Click two points, or a point and a curve")},
                       {"sketch.fix", tr("Fix"), "fix-point", tr("Click what has to stay where it is")},
                       {"sketch.horiz", tr("Horizontal"), "horizontal", tr("Click a line, or two points")}}, true),
@@ -128,11 +130,23 @@ void DesktopWorkspace::BuildSketchTab() {
                small({{"sketch.symmetric", tr("Symmetric"), "symmetric", tr("Click two points or lines, then the line between them")},
                       {"sketch.equal", tr("Equal"), "equal", tr("Click two lines, or two circles or arcs")},
                       {"sketch.midpoint", tr("Midpoint"), "sketch-midpoint", tr("Click a point, then the line that has it in the middle")}}, true)}},
+             {tr("Insert"),
+              {small({{"sketch.insert_picture", tr("Picture"), "insert-picture", tr("Puts a photo or a scan under the sketch, to trace it")},
+                      {"sketch.insert_drawing", tr("Drawing"), "insert-drawing", tr("Adds the lines and curves of a DXF or SVG file")}})}},
              {tr("Format"),
-              {large({"sketch.construction", tr("Construct"), "construction-line",
-                      tr("Turns the selection into construction lines, or draws new ones that way")})}},
+              {small({{"sketch.construction", tr("Construction"), "construction-line",
+                       tr("Turns the selection into construction lines, or draws new ones that way")},
+                      {"sketch.centerline", tr("Centerline"), "centerline",
+                       tr("Turns the selected lines into centerlines, or draws new ones that way")},
+                      {"sketch.driven", tr("Driven"), "driven-dimension",
+                       tr("Makes the selected dimensions only show a size, or adds new ones that way")}})}},
+             {tr("Show"),
+              {small({{"sketch.slice", tr("Slice"), "sketch-slice", tr("Leaves out what lies in front of the sketch (F7)")},
+                      {"sketch.open_ends", tr("Open Ends"), "open-ends", tr("Marks where the outline is not closed")}}, true),
+               small({{"sketch.show_constraints", tr("Show Constraints"), "constraints-show", tr("Shows the signs of constraints (F8)")},
+                      {"sketch.hide_constraints", tr("Hide Constraints"), "constraints-hide", tr("Hides the signs of constraints (F9)")}}, true)}},
              {tr("Exit"),
-              {large({"sketch.finish", tr("Finish\nSketch"), "finish-sketch", tr("Keeps the sketch and returns to the model (Esc)")}),
+              {large({"sketch.finish", tr("Finish\nSketch"), "finish-sketch", tr("Keeps the sketch and returns to the tab you came from (Ctrl+Enter)")}),
                large({"sketch.cancel", tr("Cancel\nSketch"), "cancel-sketch", tr("Closes the sketch without its changes")})},
               true}}),
         tr("Sketch"));
@@ -140,6 +154,7 @@ void DesktopWorkspace::BuildSketchTab() {
 
 void DesktopWorkspace::EnterSketchMode() {
     inSketch_ = true;
+    tabBeforeSketch_ = ribbon_->currentIndex() == sketchTabIndex_ ? 0 : ribbon_->currentIndex();
     lastCommand_.clear();
     for (int i = 0; i < ribbon_->count(); ++i) {
         ribbon_->setTabEnabled(i, i == sketchTabIndex_ || ribbon_->tabText(i) == tr("View"));
@@ -172,7 +187,7 @@ void DesktopWorkspace::ExitSketchMode() {
         ribbon_->setTabEnabled(i, true);
     }
     ribbon_->tabBar()->setTabTextColor(sketchTabIndex_, QColor());
-    ribbon_->setCurrentIndex(0);
+    ribbon_->setCurrentIndex(tabBeforeSketch_);
     for (auto* action : sketchShortcuts_) {
         action->setEnabled(false);
     }

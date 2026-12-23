@@ -47,6 +47,10 @@ public:
     /// The value of a formula that may use every parameter in the table.
     [[nodiscard]] kernel::Result<double> Evaluate(std::string_view formula) const;
 
+    /// The value of a formula for each value of `variable`, which hides a parameter of that name.
+    [[nodiscard]] kernel::Result<std::vector<double>> EvaluateOver(
+        std::string_view formula, const std::string& variable, const std::vector<double>& values) const;
+
     /// Re-evaluates every expression after the ones it depends on. Fails on unknown names
     /// and circular references. Names are case-insensitive inside expressions.
     bool EvaluateAll(std::string* errorOut = nullptr);

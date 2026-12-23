@@ -358,7 +358,7 @@ TEST(SketchEditorTest, ShapesKeepTheirFormWhenTheyChange) {
     ASSERT_EQ(slot.AddSlot({0, 0}, {30, 10}, 4), "");
     const double length = std::hypot(30.0, 10.0);
     EXPECT_NEAR(ProfileArea(slot.Data()), 8 * length + 16 * kPi, 1e-3);
-    ASSERT_EQ(Dimension(slot, {{}, {slot.Data().curves[1].id}, {}}, 6.0), "");
+    ASSERT_EQ(Dimension(slot, {{}, {slot.Data().curves[1].id}, {}}, 3.0), ""); // An arc has a radius.
     EXPECT_NEAR(ProfileArea(slot.Data()), 6 * length + 9 * kPi, 1e-2);
 
     SketchEditor arc;

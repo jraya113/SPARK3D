@@ -77,6 +77,8 @@ public:
     /// Counter-clockwise from start to end.
     int AddArc(int center, int start, int end, bool construction = false);
     int AddSpline(const std::vector<int>& through, bool construction = false);
+    /// A smooth curve that these points pull towards them. It starts at the first one and ends at the last one.
+    int AddControlSpline(const std::vector<int>& controls, bool construction = false);
 
     /// `along` is the end of one half axis, and `other` the length of the other one.
     int AddEllipse(int center, int along, double other, bool construction = false);
@@ -104,7 +106,20 @@ public:
     /// Adds a text, or replaces the one with the same ID and keeps its anchor. The anchor of a new
     /// one is a point that must exist.
     EditError SetText(document::SketchText text);
+    /// Draws a curve that follows an equation, at places that were computed from it. `curve` is one
+    /// that is already there and changes, or 0.
+    EditError SetEquation(int curve, const document::CurveEquation& equation, const std::vector<kernel::Vec2>& places,
+                          bool construction = false);
     EditError RemoveText(int id);
+
+    /// Adds a picture with its lower left corner at `at`, or replaces the one with the same ID and keeps
+    /// its line. It goes when its line is deleted.
+    EditError SetImage(document::SketchImage image, const kernel::Vec2& at = {}, double width = 100.0);
+
+    /// Adds curves and points of a drawing. Ends that meet become one point. A drawing that is too
+    /// large to solve is fixed in place, and `fixed` says so.
+    EditError Insert(const std::vector<kernel::ProfileCurve>& curves, const std::vector<kernel::Vec2>& points,
+                     bool construction = false, bool* fixed = nullptr);
 
     /// Adds an edge of the model, or moves the copy that is already there to where the edge is now.
     EditError Project(const ProjectedEdge2D& edge);
@@ -129,6 +144,15 @@ public:
     [[nodiscard]] std::optional<Dimension> DimensionOf(const SketchSelection& selection) const;
     /// `formula` says where the value comes from, or is empty for a plain number.
     EditError SetDimension(int constraintId, double value, const std::string& formula = {});
+    /// Adds a dimension with its present size. When the other constraints already set that size, it
+    /// becomes driven. Returns its ID, or 0 when that failed.
+    int AddDimension(document::SketchConstraint dimension);
+    /// Where curves of the profile end without meeting another one.
+    [[nodiscard]] std::vector<kernel::Vec2> OpenEnds() const;
+    /// Turns dimensions into ones that only show a size, and back.
+    EditError ToggleDriven(const std::vector<int>& constraints);
+    /// Shows a dimension somewhere else. Repeated moves join into one undo step, as with MovePoint.
+    void PlaceDimension(int constraintId, const kernel::Vec2& place);
 
     // --- Changes ---
     /// Moves a point as far as the constraints allow. Repeated moves join into one undo step until
@@ -137,6 +161,8 @@ public:
     void EndMove() { moving_ = false; }
     EditError Remove(const SketchSelection& selection);
     EditError ToggleConstruction(const std::vector<int>& curves);
+    /// Turns lines into centerlines, which are construction lines too, and back.
+    EditError ToggleCenterline(const std::vector<int>& curves);
     /// Removes the piece of a line, circle or arc at `at`, up to the curves that cross it.
     EditError Trim(int curve, const kernel::Vec2& at);
     /// Lengthens the end nearest to `at` up to the next curve.

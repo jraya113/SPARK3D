@@ -82,4 +82,9 @@ void DrawAnnotations(const Model& model, const View& view, SheetGraphics& out);
 void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info,
                const std::vector<ModelAnnotation>& annotations, SheetGraphics& out);
 
+/// Draws rows of text with lines around them. Each row has as many cells as the header.
+void DrawCells(Painter& paint, const Table& table, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows, SheetGraphics& out);
+/// Draws the cable of a table that belongs to a harness, or its lists.
+void DrawHarness(Painter& paint, const Table& table, const DocumentInfo& info, SheetGraphics& out);
+
 } // namespace spark3d::drawing

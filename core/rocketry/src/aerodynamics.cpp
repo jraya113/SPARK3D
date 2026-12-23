@@ -462,6 +462,18 @@ NormalForce RocketAerodynamics::Normal(double mach, double tilt) const {
     return result;
 }
 
+std::vector<NormalForce> RocketAerodynamics::NormalParts(double mach) const {
+    std::vector<NormalForce> parts;
+    for (const Section& s : sections_) {
+        parts.push_back({s.copies * s.slope, s.center});
+    }
+    for (const Fins& f : fins_) {
+        const double body = 1.0 + f.bodyRadius / (f.span + f.bodyRadius);
+        parts.push_back({FinSlope(f, mach, 0.0) / referenceArea_ * f.Total() * 0.5 * f.interference * body, FinCenter(f, mach)});
+    }
+    return parts;
+}
+
 double RocketAerodynamics::TurnDamping(double mach, double around) const {
     double damping = 0.0;
     for (const Section& s : sections_) {

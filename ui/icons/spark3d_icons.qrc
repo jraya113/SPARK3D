@@ -61,7 +61,11 @@
         <file>svg/cut-list.svg</file>
         <file>svg/pipe.svg</file>
         <file>svg/harness.svg</file>
+        <file>svg/harness-drawing.svg</file>
         <file>svg/mold.svg</file>
+        <file>svg/mold-cooling.svg</file>
+        <file>svg/ejector-pins.svg</file>
+        <file>svg/mold-base.svg</file>
         <file>svg/documents.svg</file>
         <file>svg/draft-analysis.svg</file>
         <file>svg/units.svg</file>
@@ -102,6 +106,7 @@
         <file>svg/flow-speed.svg</file>
         <file>svg/flow-volume.svg</file>
         <file>svg/flow-wind.svg</file>
+        <file>svg/plc.svg</file>
         <file>svg/simulate-circuit.svg</file>
         <file>svg/wiring.svg</file>
         <file>svg/dimension.svg</file>
@@ -226,6 +231,30 @@
         <file>svg/part.svg</file>
         <file>svg/part-colors.svg</file>
         <file>svg/parts-list.svg</file>
+        <file>svg/pdm-add-document.svg</file>
+        <file>svg/pdm-add-files.svg</file>
+        <file>svg/pdm-check-in.svg</file>
+        <file>svg/pdm-check-out.svg</file>
+        <file>svg/pdm-connect.svg</file>
+        <file>svg/pdm-delete.svg</file>
+        <file>svg/pdm-get-latest.svg</file>
+        <file>svg/pdm-get-version.svg</file>
+        <file>svg/pdm-move.svg</file>
+        <file>svg/pdm-new-folder.svg</file>
+        <file>svg/pdm-new-revision.svg</file>
+        <file>svg/pdm-obsolete.svg</file>
+        <file>svg/pdm-open.svg</file>
+        <file>svg/pdm-place.svg</file>
+        <file>svg/pdm-refresh.svg</file>
+        <file>svg/pdm-release.svg</file>
+        <file>svg/pdm-rename.svg</file>
+        <file>svg/pdm-restore.svg</file>
+        <file>svg/pdm-roll-back.svg</file>
+        <file>svg/pdm-server-info.svg</file>
+        <file>svg/pdm-to-review.svg</file>
+        <file>svg/pdm-to-work.svg</file>
+        <file>svg/pdm-undo-check-out.svg</file>
+        <file>svg/pdm-users.svg</file>
         <file>svg/pattern-circ.svg</file>
         <file>svg/pattern-path.svg</file>
         <file>svg/pattern-rect.svg</file>
@@ -247,6 +276,8 @@
         <file>svg/properties.svg</file>
         <file>svg/push-pull.svg</file>
         <file>svg/rectangle.svg</file>
+        <file>svg/centerline.svg</file>
+        <file>svg/driven-dimension.svg</file>
         <file>svg/sketch-midpoint.svg</file>
         <file>svg/fix-point.svg</file>
         <file>svg/slot-arc-center.svg</file>
@@ -320,6 +351,10 @@
         <file>svg/save-template.svg</file>
         <file>svg/simulate.svg</file>
         <file>svg/study-material.svg</file>
+        <file>svg/study-printing.svg</file>
+        <file>svg/print-direction.svg</file>
+        <file>svg/print-reinforce.svg</file>
+        <file>svg/print-slicer.svg</file>
         <file>svg/study-report.svg</file>
         <file>svg/study-settings.svg</file>
         <file>svg/support-displacement.svg</file>
@@ -383,6 +418,14 @@
         <file>svg/spacemouse.svg</file>
         <file>svg/sphere.svg</file>
         <file>svg/spline.svg</file>
+        <file>svg/spline-control.svg</file>
+        <file>svg/equation-curve.svg</file>
+        <file>svg/insert-drawing.svg</file>
+        <file>svg/sketch-slice.svg</file>
+        <file>svg/constraints-show.svg</file>
+        <file>svg/constraints-hide.svg</file>
+        <file>svg/open-ends.svg</file>
+        <file>svg/insert-picture.svg</file>
         <file>svg/spring.svg</file>
         <file>svg/split-body.svg</file>
         <file>svg/split.svg</file>
@@ -422,5 +465,10 @@
         <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>
         <file>svg/zoom.svg</file>
+    </qresource>
+    <qresource prefix="/spark3d/ui/icons">
+        <file>logo.svg</file>
+        <file alias="app-icon.svg">../../packaging/app-icon.svg</file>
+        <file alias="app-icon-small.svg">../../packaging/app-icon-small.svg</file>
     </qresource>
 </RCC>

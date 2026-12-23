@@ -13,6 +13,7 @@ enum class SketchCurveKind {
     Arc,    // points: center, start, end; counter-clockwise from start to end
     Spline, // points: at least two that the curve passes through
     Ellipse, // points: center, end of one half axis; `radius` is the length of the other
+    ControlSpline, // points: at least two that pull the curve; it starts and ends on the first and last one
 };
 
 /// A curve in sketch coordinates.
@@ -25,7 +26,8 @@ struct ProfileCurve {
 /// Where two curves cross or touch, in no fixed order. Curves that lie on each other give nothing.
 [[nodiscard]] std::vector<Vec2> IntersectCurves(const ProfileCurve& a, const ProfileCurve& b);
 
-/// Points along a curve from its start to its end, close enough to draw it.
+/// Points along a curve from its start to its end, close enough to draw it. A spline through many
+/// points gets more pieces than `segments`.
 [[nodiscard]] std::vector<Vec2> SampleCurve(const ProfileCurve& curve, int segments = 48);
 
 /// The flat faces that the curves enclose on `plane`. A loop inside another one is a hole, and a

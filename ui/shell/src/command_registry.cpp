@@ -150,6 +150,9 @@ void CommandRegistry::RegisterDefaults() {
         {"design.pipe", "Pipe", "pipe", "", false, false, InRibbonOnly},
         {"design.harness", "Harness", "harness", "", false, false, InRibbonOnly},
         {"design.mold", "Mold", "mold", "", false, false, InRibbonOnly},
+        {"design.mold_cooling", "Mold Cooling", "mold-cooling", "", false, false, InRibbonOnly},
+        {"design.ejector_pins", "Ejector Pins", "ejector-pins", "", false, false, InRibbonOnly},
+        {"design.mold_base", "Mold Base", "mold-base", "", false, false, InRibbonOnly},
 
         // Rockets
         {"rocket.nose", "Nose Cone", "nose-cone", "", false, false, InRibbonOnly},
@@ -171,6 +174,14 @@ void CommandRegistry::RegisterDefaults() {
         {"sketch.circle_three_point", "Three Point Circle", "circle-three-point", "", true, false, InRibbonOnly},
         {"sketch.circle_tangent", "Tangent Circle", "circle-tangent", "", true, false, InRibbonOnly},
         {"sketch.ellipse", "Ellipse", "ellipse", "", true, false, InRibbonOnly},
+        {"sketch.spline_control", "Control Point Spline", "spline-control", "", true, false, InRibbonOnly},
+        {"sketch.equation", "Equation Curve", "equation-curve", "", true, false, InRibbonOnly},
+        {"sketch.insert_drawing", "Insert Drawing", "insert-drawing", "", true, false, InRibbonOnly},
+        {"sketch.insert_picture", "Insert Picture", "insert-picture", "", true, false, InRibbonOnly},
+        {"sketch.slice", "Slice Graphics", "sketch-slice", "F7", true, false, InRibbonOnly},
+        {"sketch.show_constraints", "Show Constraints", "constraints-show", "F8", true, false, InRibbonOnly},
+        {"sketch.hide_constraints", "Hide Constraints", "constraints-hide", "F9", true, false, InRibbonOnly},
+        {"sketch.open_ends", "Show Open Ends", "open-ends", "", true, false, InRibbonOnly},
         {"sketch.arc3", "Three Point Arc", "arc-3-point", "", true, false, InRibbonOnly},
         {"sketch.arc_tangent", "Tangent Arc", "arc-tangent", "", true, false, InRibbonOnly},
         {"sketch.rect_three_point", "Three Point Rectangle", "rectangle-three-point", "", true, false, InRibbonOnly},
@@ -184,9 +195,11 @@ void CommandRegistry::RegisterDefaults() {
         {"sketch.polygon", "Polygon", "polygon", "", true, false, InRibbonOnly},
         {"sketch.project", "Project Geometry", "project-edge", "P", true, false, InSketchOnly},
         {"sketch.dimension", "Dimension", "dimension", "D", true, false, InSketchOnly},
+        {"sketch.centerline", "Centerline", "centerline", "", true, false, InRibbonOnly},
+        {"sketch.driven", "Driven Dimension", "driven-dimension", "", true, false, InRibbonOnly},
         {"sketch.trim", "Trim", "trim", "X", true, false, InRibbonOnly},
         {"sketch.offset", "Offset", "offset", "O", true, false, InRibbonOnly},
-        {"sketch.finish", "Finish Sketch", "finish-sketch", "Esc", true, false, InSketchOnly},
+        {"sketch.finish", "Finish Sketch", "finish-sketch", "Ctrl+Return", true, false, InSketchOnly},
 
         // Assembly actions
         {"asm.place", "Place Component", "insert-component", "P", false, false,

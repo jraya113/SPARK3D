@@ -21,8 +21,8 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
-#include <QStyle>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -118,7 +118,8 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
     setAttribute(Qt::WA_StyledBackground);
     setStyleSheet(PanelStyle(CurrentTheme()));
-    setFixedWidth(kWidth);
+    width_ = kWidth;
+    setFixedWidth(width_);
 
     auto* column = new QVBoxLayout(this);
     column->setContentsMargins(1, 1, 1, 1);
@@ -176,19 +177,19 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     ok_ = new QPushButton(tr("OK"), this);
     ok_->setObjectName(QStringLiteral("okButton"));
     ok_->setDefault(true);
-    auto* cancel = new QPushButton(tr("Cancel"), this);
-    cancel->setObjectName(QStringLiteral("cancelButton"));
+    cancel_ = new QPushButton(tr("Cancel"), this);
+    cancel_->setObjectName(QStringLiteral("cancelButton"));
     repeat_ = new QPushButton(QStringLiteral("+"), this);
     repeat_->setObjectName(QStringLiteral("repeatButton"));
     repeat_->setToolTip(tr("Apply and start the same command again"));
-    for (auto* button : {cancel, repeat_}) {
+    for (auto* button : {cancel_, repeat_}) {
         button->setAutoDefault(false);
     }
     connect(ok_, &QPushButton::clicked, this, &QDialog::accept);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+    connect(cancel_, &QPushButton::clicked, this, &QDialog::reject);
     connect(repeat_, &QPushButton::clicked, this, &ParameterDialog::ApplyAndRepeat);
     footer->addWidget(ok_);
-    footer->addWidget(cancel);
+    footer->addWidget(cancel_);
     footer->addWidget(repeat_);
     column->addLayout(footer);
 }
@@ -452,6 +453,12 @@ void ParameterDialog::AddWidget(QWidget* widget) {
     Form()->addRow(widget);
 }
 
+void ParameterDialog::OnlyClose() {
+    ok_->setText(tr("Close"));
+    findChild<QPushButton*>(QStringLiteral("cancelButton"))->hide();
+    repeat_->hide();
+}
+
 void ParameterDialog::AddPick(
     const QString& label, const QString& request, std::function<QString()> current) {
     const Section before = std::exchange(section_, Section::Input);
@@ -617,6 +624,14 @@ void ParameterDialog::SetShown(QWidget* input, bool shown) {
     QTimer::singleShot(0, this, &ParameterDialog::PlaceInHost);
 }
 
+void ParameterDialog::SetOnlyButton(const QString& text, std::function<void()> action) {
+    ok_->setText(text);
+    disconnect(ok_, &QPushButton::clicked, this, nullptr);
+    connect(ok_, &QPushButton::clicked, this, [action = std::move(action)]() { action(); });
+    cancel_->hide();
+    repeat_->hide();
+}
+
 void ParameterDialog::SetMessage(const QString& message) {
     if (message_->text() == message) {
         return;
@@ -703,19 +718,24 @@ void ParameterDialog::PlaceInHost() {
         }
         slots_[i]->setVisible(used); // No heading over nothing
     }
+    if (fitsWidth_) {
+        ensurePolished();
+        width_ = std::max(width_, scroll_->widget()->minimumSizeHint().width() + scroll_->verticalScrollBar()->sizeHint().width() + 2);
+        setFixedWidth(width_);
+    }
     // Long labels wrap, so the height follows from the width.
     const auto heightOf = [](QLayout* column, int width) {
         column->activate();
         const int wrapped = column->totalHeightForWidth(width);
         return wrapped > 0 ? wrapped : column->totalSizeHint().height();
     };
-    const int around = heightOf(layout(), kWidth) - scroll_->minimumHeight();
-    const int inputs = heightOf(scroll_->widget()->layout(), kWidth - 2);
+    const int around = heightOf(layout(), width_) - scroll_->minimumHeight();
+    const int inputs = heightOf(scroll_->widget()->layout(), width_ - 2);
     const int room = std::max(kLeastInputs, area.height() - 2 * kMargin - around);
     // The area would keep a scroll bar that it once had, because the inputs are taller beside one.
     scroll_->setVerticalScrollBarPolicy(inputs > room ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
     scroll_->setFixedHeight(std::min(inputs, room));
-    resize(kWidth, around + scroll_->minimumHeight());
+    resize(width_, around + scroll_->minimumHeight());
     if (!moved_) {
         const bool right = State().host && State().atRightEdge;
         move(std::max(0, right ? area.right() + 1 - width() - kMargin : area.left() + kMargin), area.top() + kMargin);
