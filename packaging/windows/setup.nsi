@@ -145,6 +145,7 @@ Section "SPARK3D" SectionProgram
     !macroend
     !insertmacro AddFileType "spark3d" "SPARK3D.Document" "SPARK3D Document"
     !insertmacro AddFileType "spark3dshow" "SPARK3D.Presentation" "SPARK3D Presentation"
+    !insertmacro AddFileType "spark3ddraw" "SPARK3D.Drawing" "SPARK3D Drawing"
     ; "Open with" offers SPARK3D for the files of other programs, which keep their own program.
     WriteRegStr HKCU "${CLASSES}\Applications\SPARK3D.exe" "FriendlyAppName" "SPARK3D"
     WriteRegStr HKCU "${CLASSES}\Applications\SPARK3D.exe\shell\open\command" "" '"$INSTDIR\SPARK3D.exe" "%1"'
@@ -153,6 +154,7 @@ Section "SPARK3D" SectionProgram
     !macroend
     !insertmacro OfferFor "spark3d"
     !insertmacro OfferFor "spark3dshow"
+    !insertmacro OfferFor "spark3ddraw"
     !insertmacro OfferFor "step"
     !insertmacro OfferFor "stp"
     !insertmacro OfferFor "iges"
@@ -284,6 +286,7 @@ Section "Uninstall"
     !macroend
     !insertmacro RemoveFileType "spark3d" "SPARK3D.Document"
     !insertmacro RemoveFileType "spark3dshow" "SPARK3D.Presentation"
+    !insertmacro RemoveFileType "spark3ddraw" "SPARK3D.Drawing"
     DeleteRegKey HKCU "${UNINSTALL_KEY}"
     Call un.TellWindows
 SectionEnd

@@ -191,9 +191,9 @@ bool FacesView(const ModelAnnotation& annotation, const View& view) {
            Dot(TowardViewer(annotation.frame), TowardViewer(view.frame)) > 1.0 - kFlat;
 }
 
-void DrawAnnotations(const Model& model, const View& view, DimensionStandard standard, SheetGraphics& out) {
+void DrawAnnotations(const std::vector<ModelAnnotation>& annotations, const View& view, DimensionStandard standard, SheetGraphics& out) {
     Painter paint(out, view.id);
-    for (auto annotation : model.Annotations()) {
+    for (auto annotation : annotations) {
         if (FacesView(annotation, view)) {
             annotation.standard = standard;
             if (auto* size = std::get_if<ModelSize>(&annotation.content)) {

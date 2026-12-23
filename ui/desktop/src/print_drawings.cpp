@@ -15,6 +15,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSignalBlocker>
+#include <QThread>
 
 #ifdef SPARK3D_HAS_PRINTER
 #include <QPainter>
@@ -96,8 +97,14 @@ std::vector<drawing::SheetGraphics> DesktopWorkspace::ComposeSheets() {
         if (!model) {
             model = DrawingModel();
             info = DrawingInfo();
+            model->Continue();
         }
-        sheets.push_back(drawing::Compose(drawing, i, *model, info));
+        auto graphics = drawing::Compose(drawing, i, *model, info);
+        while (graphics.pending) { // Large models need a while, and the paper cannot be painted again later.
+            QThread::msleep(20);
+            graphics = drawing::Compose(drawing, i, *model, info);
+        }
+        sheets.push_back(std::move(graphics));
     }
     return sheets;
 }
@@ -125,7 +132,7 @@ void DesktopWorkspace::OnPrintDrawings() {
     }
     auto* files = panel.AddButton(QStringLiteral("addFiles"), tr("Add Files..."));
     connect(files, &QPushButton::clicked, &panel, [&]() {
-        for (const auto& file : QFileDialog::getOpenFileNames(this, tr("Drawings to Print"), QString(), tr("SPARK3D Documents (*.spark3d)"))) {
+        for (const auto& file : QFileDialog::getOpenFileNames(this, tr("Drawings to Print"), QString(), tr("SPARK3D Documents and Drawings (*.spark3d *.spark3ddraw)"))) {
             bool isThere = false;
             for (int row = 0; row < list->count(); ++row) {
                 isThere = isThere || list->item(row)->data(Qt::UserRole).toString() == file;

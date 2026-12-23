@@ -1,0 +1,300 @@
+// Drawings in files of their own, which show several parts
+#include "desktop_test_fixture.hpp"
+
+#include "drawing_canvas.hpp"
+#include "spark3d/document/document_file.hpp"
+#include "spark3d/document/sheet_file.hpp"
+
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
+#include <QPushButton>
+#include <QTabBar>
+#include <QTabWidget>
+
+namespace {
+
+using spark3d::document::LoadSheetFile;
+using spark3d::drawing::FindView;
+using spark3d::drawing::Sheet;
+using spark3d::ui::desktop::DrawingCanvas;
+
+class DrawingFileTest : public DesktopWorkspaceTest {
+protected:
+    DrawingFileTest() {
+        workspace.resize(1400, 900);
+        workspace.show();
+        QApplication::processEvents();
+    }
+
+    QString Place(const char* name) const { return folder.filePath(QString::fromLatin1(name)); }
+
+    /// Saves a box as a document of its own, which stays open.
+    void SavePart(const char* name, double width) {
+        Run("file.new");
+        AddBox(width, 40, 20);
+        PickFile(Place(name));
+        Run("file.save_as");
+        ASSERT_TRUE(QFile::exists(Place(name))) << status;
+    }
+
+    void NewDrawing() {
+        QTimer::singleShot(50, &workspace, [&]() {
+            auto* ask = workspace.findChild<QDialog*>(QStringLiteral("newDocumentDialog"));
+            ASSERT_NE(ask, nullptr);
+            ask->accept();
+        });
+        Click(QStringLiteral("newDrawingAction"));
+        QApplication::processEvents();
+    }
+
+    DrawingCanvas& Canvas() { return *workspace.findChild<DrawingCanvas*>(QStringLiteral("drawingCanvas")); }
+    const Sheet& TheSheet() { return Canvas().CurrentSheet(); }
+
+    void AddBase(const char* file) {
+        ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+            auto* files = panel.findChild<QComboBox*>(QStringLiteral("file"));
+            ASSERT_NE(files, nullptr);
+            if (const int known = files->findText(QFileInfo(Place(file)).completeBaseName()); known >= 0) {
+                files->setCurrentIndex(known);
+            } else {
+                PickFile(Place(file));
+                panel.findChild<QPushButton*>(QStringLiteral("chooseFile"))->click();
+            }
+            Accept(panel);
+        });
+    }
+
+    double WidthOf(std::size_t view) {
+        const auto geometry = Canvas().CurrentModel().Geometry(TheSheet(), TheSheet().views.at(view));
+        EXPECT_TRUE(geometry->error.empty()) << geometry->error;
+        return geometry->high.u - geometry->low.u;
+    }
+
+    void SaveDrawing(const char* name) {
+        PickFile(Place(name));
+        Run("file.save_as");
+        ASSERT_TRUE(QFile::exists(Place(name))) << status;
+    }
+
+    void ShowDocument(const QString& name) {
+        for (auto* tab : workspace.findChildren<QToolButton*>(QStringLiteral("otherDocumentTab"))) {
+            if (tab->text().contains(name)) { // An unsaved change is marked in front of the name.
+                tab->click();
+                return;
+            }
+        }
+        FAIL() << "no document " << name.toStdString();
+    }
+
+    QStringList Tabs() const {
+        const auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+        QStringList out;
+        for (int i = 0; i < ribbon->count(); ++i) {
+            if (ribbon->isTabVisible(i)) {
+                out << ribbon->tabText(i);
+            }
+        }
+        return out;
+    }
+
+    QTreeWidgetItem* SheetRow(const QString& text) {
+        const auto rows = workspace.findChild<QTreeWidget*>(QStringLiteral("drawingBrowser"))->findItems(text, Qt::MatchExactly | Qt::MatchRecursive);
+        return rows.isEmpty() ? nullptr : rows.front();
+    }
+
+    void ChooseInMenu(const QString& row, const QString& entry, const QString& file = {}) {
+        auto* tree = workspace.findChild<QTreeWidget*>(QStringLiteral("drawingBrowser"));
+        auto* item = SheetRow(row);
+        ASSERT_NE(item, nullptr) << row.toStdString();
+        QTimer::singleShot(0, [&]() {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            ASSERT_NE(menu, nullptr);
+            for (auto* action : menu->actions()) {
+                if (action->text() == entry) {
+                    menu->close();
+                    if (!file.isEmpty()) {
+                        PickFile(file);
+                    }
+                    action->trigger();
+                    return;
+                }
+            }
+            menu->close();
+            ADD_FAILURE() << "no " << entry.toStdString();
+        });
+        tree->scrollToItem(item);
+        emit tree->customContextMenuRequested(tree->visualItemRect(item).center());
+        QApplication::processEvents();
+    }
+};
+
+} // namespace
+
+TEST_F(DrawingFileTest, OneDrawingShowsSeveralParts) {
+    SavePart("plate.spark3d", 60);
+    SavePart("bar.spark3d", 30);
+    NewDrawing();
+    ASSERT_EQ(title, "Drawing4") << status;
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_TRUE(session.ListFeatures().empty());
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("file"))->currentText(), QStringLiteral("bar")) << "the part that was open comes first";
+        panel.findChild<QLineEdit*>(QStringLiteral("name"))->setText(QStringLiteral("BAR"));
+        Accept(panel, {{"label", 1}});
+    });
+    ASSERT_EQ(TheSheet().views.size(), 1U) << refusal;
+    AddBase("plate.spark3d");
+    ASSERT_EQ(TheSheet().views.size(), 2U) << refusal;
+    EXPECT_DOUBLE_EQ(WidthOf(0), 30.0);
+    EXPECT_DOUBLE_EQ(WidthOf(1), 60.0);
+    const auto& labels = Canvas().Graphics().labels;
+    EXPECT_TRUE(std::any_of(labels.begin(), labels.end(), [](const auto& each) { return each.text.starts_with("BAR"); }));
+    EXPECT_NE(SheetRow(QStringLiteral("BAR")), nullptr);
+    EXPECT_NE(SheetRow(QStringLiteral("plate")), nullptr);
+    EXPECT_TRUE(workspace.IsModified());
+
+    Run("edit.undo");
+    EXPECT_EQ(SheetRow(QStringLiteral("plate")), nullptr);
+    Run("edit.redo");
+    EXPECT_DOUBLE_EQ(WidthOf(1), 60.0);
+}
+
+TEST_F(DrawingFileTest, OnlyTheTabsOfDrawingsAreThere) {
+    SavePart("plate.spark3d", 60);
+    NewDrawing();
+    for (const char* gone : {"3D Model", "Sketch", "Inspect", "Environments", "Presentation", "Render"}) {
+        EXPECT_FALSE(Tabs().contains(QLatin1String(gone))) << gone;
+    }
+    for (const char* here : {"Place Views", "Annotate", "View", "Tools"}) {
+        EXPECT_TRUE(Tabs().contains(QLatin1String(here))) << here;
+    }
+    auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    for (int i = 0; i < ribbon->count(); ++i) {
+        if (ribbon->tabText(i) == QStringLiteral("View")) {
+            ribbon->setCurrentIndex(i);
+        }
+    }
+    EXPECT_TRUE(Canvas().isVisible()) << "there is nothing else to look at";
+    Run("model.box");
+    EXPECT_NE(Error().find("cannot change its models"), std::string::npos) << Error();
+    EXPECT_FALSE(session.AddFeature({}).ok);
+
+    ShowDocument(QStringLiteral("plate"));
+    EXPECT_FALSE(Canvas().isVisible());
+    EXPECT_TRUE(Tabs().contains(QStringLiteral("3D Model")));
+    ShowDocument(QStringLiteral("Drawing3"));
+    EXPECT_TRUE(Canvas().isVisible());
+}
+
+TEST_F(DrawingFileTest, TheFileIsSavedAndOpenedAgain) {
+    SavePart("plate.spark3d", 60);
+    SavePart("bar.spark3d", 30);
+    NewDrawing();
+    AddBase("bar.spark3d");
+    AddBase("plate.spark3d");
+    Click(QStringLiteral("partsListButton"));
+    SaveDrawing("press.spark3ddraw");
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_EQ(title, "press");
+    const auto saved = LoadSheetFile(Place("press.spark3ddraw").toStdString());
+    ASSERT_TRUE(saved) << saved.error;
+    EXPECT_EQ(saved.value.models.size(), 2U);
+    EXPECT_EQ(saved.value.properties.at("drawing").find(folder.path().toStdString()), std::string::npos) << "no folder names in the text";
+
+    // Without the parts in other tabs
+    while (workspace.findChild<QToolButton*>(QStringLiteral("otherDocumentTab"))) {
+        Click(QStringLiteral("closeAction"));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+    Click(QStringLiteral("closeAction"));
+    ASSERT_TRUE(workspace.OpenInTab(Place("press.spark3ddraw"))) << status;
+    EXPECT_EQ(title, "press");
+    EXPECT_TRUE(Canvas().isVisible());
+    ASSERT_EQ(TheSheet().views.size(), 2U);
+    EXPECT_DOUBLE_EQ(WidthOf(0), 30.0);
+    EXPECT_DOUBLE_EQ(WidthOf(1), 60.0);
+    EXPECT_FALSE(workspace.IsModified());
+}
+
+TEST_F(DrawingFileTest, TheDrawingFollowsItsParts) {
+    SavePart("plate.spark3d", 60);
+    NewDrawing();
+    AddBase("plate.spark3d");
+    ChooseInMenu(QStringLiteral("plate"), QStringLiteral("Open"));
+    ASSERT_EQ(title, "plate");
+    AddBox(100, 40, 20);
+    ShowDocument(QStringLiteral("Drawing3"));
+    EXPECT_DOUBLE_EQ(WidthOf(0), 100.0) << "also before it is saved";
+}
+
+TEST_F(DrawingFileTest, AMissingPartCanBeReplaced) {
+    SavePart("plate.spark3d", 60);
+    SavePart("bar.spark3d", 30);
+    NewDrawing();
+    AddBase("plate.spark3d");
+    SaveDrawing("press.spark3ddraw");
+    Click(QStringLiteral("closeAction"));
+    ShowDocument(QStringLiteral("plate"));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    Click(QStringLiteral("closeAction"));
+    ASSERT_TRUE(QFile::remove(Place("plate.spark3d")));
+    ASSERT_TRUE(workspace.OpenInTab(Place("press.spark3ddraw"))) << status;
+    EXPECT_NE(Error().find("plate.spark3d is not where"), std::string::npos) << Error();
+    ASSERT_EQ(TheSheet().views.size(), 1U) << "the view waits for the part";
+
+    ChooseInMenu(QStringLiteral("plate (missing)"), QStringLiteral("Replace Model..."), Place("bar.spark3d"));
+    EXPECT_DOUBLE_EQ(WidthOf(0), 30.0) << Error();
+    EXPECT_TRUE(workspace.IsModified());
+    EXPECT_NE(SheetRow(QStringLiteral("bar")), nullptr);
+}
+
+TEST_F(DrawingFileTest, ADrawingInsideAPartMovesIntoItsOwnFile) {
+    SavePart("plate.spark3d", 60);
+    QTimer::singleShot(50, &workspace, [&]() { workspace.findChild<QDialog*>(QStringLiteral("newDocumentDialog"))->accept(); });
+    Click(QStringLiteral("openDrawingButton"));
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("file")), nullptr);
+        Accept(panel, {{"dimensions", 1}});
+    });
+    const auto dimensions = TheSheet().dimensions.size();
+    ASSERT_GT(dimensions, 0U);
+    PickFile(Place("plate.spark3ddraw"));
+    Click(QStringLiteral("saveDrawingAsFileAction"));
+    ASSERT_TRUE(QFile::exists(Place("plate.spark3ddraw"))) << status;
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_EQ(TheSheet().dimensions.size(), dimensions);
+    EXPECT_TRUE(Canvas().Graphics().lost.empty()) << "the dimensions still find their edges";
+    EXPECT_DOUBLE_EQ(WidthOf(0), 60.0);
+}
+
+TEST_F(DrawingFileTest, APartWithoutAFileIsSavedFirst) {
+    AddBox(60, 40, 20);
+    Answer(QMessageBox::Cancel);
+    Click(QStringLiteral("newDrawingAction"));
+    EXPECT_NE(title.rfind("Drawing", 0), 0U);
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+}
+
+TEST_F(DrawingFileTest, DrawingFilesArePrinted) {
+    SavePart("plate.spark3d", 60);
+    NewDrawing();
+    AddBase("plate.spark3d");
+    SaveDrawing("press.spark3ddraw");
+    EXPECT_TRUE(Export(QStringLiteral("exportDrawingButton"), QStringLiteral("press.pdf")).startsWith("%PDF")) << status;
+    // From another document, so that the drawing is read from its file
+    Click(QStringLiteral("closeAction"));
+    ASSERT_EQ(title, "plate");
+    const QString all = Place("all.pdf");
+    ClickAndUse(QStringLiteral("printDrawingsButton"), [&](QDialog& panel) {
+        PickFile(Place("press.spark3ddraw"));
+        panel.findChild<QPushButton*>(QStringLiteral("addFiles"))->click();
+        EXPECT_EQ(panel.findChild<QListWidget*>(QStringLiteral("documents"))->count(), 3) << "two are open";
+        PickFile(all);
+        Accept(panel, {{"target", 1}});
+    });
+    QFile pdf(all);
+    ASSERT_TRUE(pdf.open(QIODevice::ReadOnly)) << status << Error();
+    EXPECT_TRUE(pdf.readAll().contains("/Count 1")) << "the parts have no drawing of its own";
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+}

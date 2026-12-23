@@ -70,6 +70,8 @@
         <file>svg/ejector-pins.svg</file>
         <file>svg/mold-base.svg</file>
         <file>svg/documents.svg</file>
+        <file>svg/windows-side-by-side.svg</file>
+        <file>svg/windows-stacked.svg</file>
         <file>svg/draft-analysis.svg</file>
         <file>svg/units.svg</file>
         <file>svg/wall-thickness.svg</file>

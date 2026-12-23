@@ -792,6 +792,23 @@ TEST_F(TabletControlsTest, MenuRunsADesktopCommand) {
     EXPECT_EQ(session_.ListBodies().size(), 2u) << Toast();
 }
 
+TEST_F(TabletControlsTest, EveryDesktopCommandHasAPlaceAndOnlyOne) {
+    // A new button of the ribbon needs an entry in kPlaces of command_menu.cpp.
+    QStringList seen;
+    for (const char* menu : {"Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
+        for (const auto& group : Bridge()->menu(QString::fromLatin1(menu))) {
+            for (const auto& each : group.toMap().value("commands").toList()) {
+                const auto command = each.toMap();
+                const QString label = command.value("label").toString();
+                EXPECT_NE(command.value("icon").toString(), "feature") << command.value("id").toString().toStdString() << " (" << label.toStdString() << ") has no place";
+                EXPECT_FALSE(seen.contains(label)) << command.value("id").toString().toStdString() << " repeats " << label.toStdString();
+                seen << label;
+            }
+        }
+    }
+    EXPECT_GT(seen.size(), 80);
+}
+
 TEST_F(TabletControlsTest, OpensAnOpenRocketDesignAndFliesIt) {
     QTemporaryDir folder;
     const auto write = [&folder](const QString& name, const QByteArray& text) {

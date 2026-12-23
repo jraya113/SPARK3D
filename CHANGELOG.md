@@ -5,6 +5,9 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Drawings in files of their own**: New Drawing makes a `.spark3ddraw` file, which can show several parts and assemblies. Base View chooses what to draw and gives the view a name, which can stand on the sheet. The drawing follows its models, also while they are open in another tab, and a model that was moved can be found again or replaced. Drawings inside a part still work and can be saved as a file.
+- **Tidier command menus on the tablet**: Every command has its own icon and one place. What only concerns the desktop is no longer listed.
+- **Documents side by side**: View > Side by Side and Stacked show all open documents at once, for example a part and its drawing. A click on one goes on there.
 - **Home page and tabs that fit**: SPARK3D starts with a Home page that offers every kind of document and shows recent files as pictures, with a search. The ribbon only has the tabs that a part, an assembly or a presentation needs. The Sketch tab is there while a sketch is drawn. Simulate, Electronics, Aircraft, Rocket, Drawing and Render open from the new Environments tab.
 - **Model browser**: Bodies are called Solid1 and can be renamed, and extrusions are called Extrusion1. Features can be put into folders, and a filter leaves rows out. An assembly lists the relationships below each part, with a warning on those that no longer work. The right-click menus can show, isolate, color, measure and export a body, share and redefine a sketch and show its sizes on the model, and ground or replace a part.
 - **Properties**: A document keeps its part number, revision, title, description and comments, and shows its mass and size. Assemblies use the part number in their bill of materials.

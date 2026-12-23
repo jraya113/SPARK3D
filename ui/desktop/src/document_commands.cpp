@@ -56,6 +56,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("openAction", tr("Open..."), "open", [this]() { OnOpen(); });
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
     add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
+    add("saveDrawingAsFileAction", tr("Save Drawing as File..."), "new-drawing", [this]() { OnSaveDrawingAsFile(); });
     add("saveAsPresentationAction", tr("Save as Presentation..."), "new-presentation", [this]() { OnSaveAsPresentation(); });
     add("closeAction", tr("Close"), "close-document", [this]() { OnCloseDocument(); });
     add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
@@ -341,6 +342,10 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         Refuse(tr("A presentation cannot change its model. Choose Open Model on the Presentation tab."));
         return;
     }
+    if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id == "file.import")) {
+        Refuse(tr("A drawing cannot change its models. Right-click a model in the browser and choose Open."));
+        return;
+    }
     if (inSketch_) {
         if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
         if (id == "sketch.finish") { FinishAndResume(); return; }
@@ -373,6 +378,9 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         }
         drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
         drawingCanvas_->AfterEdit();
+        if (drawingFile_) {
+            RefreshDrawing(); // Another model can be back.
+        }
         return;
     }
     if ((id == "edit.undo" || id == "edit.redo") && UndoSimulation(id == "edit.redo")) {
@@ -429,23 +437,6 @@ void DesktopWorkspace::OnNewAssembly() {
         RefreshFromDocument();
         GoToTab(FirstTab());
     }
-}
-
-void DesktopWorkspace::OnNewDrawing() {
-    if (!OnFinishSketch()) {
-        return;
-    }
-    if (atHome_) {
-        const QString model = QFileDialog::getOpenFileName(this, tr("Choose What to Draw"), QString(), OpenFilter(true));
-        if (model.isEmpty() || !OpenInTab(model)) {
-            return;
-        }
-    }
-    // A drawing that was started already is shown as it is.
-    if (IsDrawingUntouched() && !StartDrawing()) {
-        return;
-    }
-    OpenDrawing();
 }
 
 void DesktopWorkspace::OpenDrawing() {

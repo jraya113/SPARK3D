@@ -128,6 +128,12 @@ struct HarnessSheet {
     std::string problem{}; // Why it cannot be laid flat
 };
 
+/// What one of the files of a drawing knows, see Source.
+struct SourceInfo {
+    std::vector<Part> parts{};
+    double density = 0.0;
+};
+
 /// What the document knows, for the title block and the parts list.
 struct DocumentInfo {
     std::string title;
@@ -139,7 +145,16 @@ struct DocumentInfo {
     DimensionStandard standard = DimensionStandard::Asme; // Comes from the drawing
     std::string tolerances{};                             // The general tolerance of the model, as TitleBlock has it
     std::vector<HarnessSheet> harnesses{};
+    std::map<int, SourceInfo> sources{}; // Of a drawing in a file of its own. Its parts and density are here
 };
+
+/// The same with the parts and the density of one source, or of the first one when `source` is empty.
+/// Nothing changes for a drawing inside a document.
+[[nodiscard]] DocumentInfo InfoOf(DocumentInfo info, std::optional<int> source);
+
+/// Gives all IDs the prefix of the source, so that they differ from those of the other files.
+void SetSource(int source, std::vector<ModelBody>& bodies, std::vector<Arrangement>& arrangements, std::vector<FlatSheet>& flats);
+void SetSource(int source, DocumentInfo& info);
 
 inline constexpr double kTextHeight = 3.5;
 inline constexpr double kFrameMargin = 10.0;

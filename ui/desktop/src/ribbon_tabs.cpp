@@ -34,7 +34,7 @@ void DesktopWorkspace::BuildEnvironmentsTab() {
     std::vector<QWidget*> present{open({"openRenderButton", tr("Render"), "render-picture", tr("Render"),
                                         tr("Makes a picture that looks like a photo")})};
     present.push_back(MakeLargeButton(this, {QStringLiteral("openDrawingButton"), tr("Drawing"), QStringLiteral("drawing"),
-                                             [this]() { OnNewDrawing(); }, tr("Opens the drawing of this model, or starts one")}));
+                                             [this]() { OnDrawingOfDocument(); }, tr("Opens the drawing of this model, or starts one")}));
     std::vector<QWidget*> fields{open({"openElectronicsButton", tr("Electronics"), "circuit-board", tr("Electronics"),
                                        tr("Circuit boards, controllers, wires and what their circuit does")})};
 #ifdef SPARK3D_HAS_AIRCRAFT
@@ -107,6 +107,10 @@ bool DesktopWorkspace::HasContentsFor(int tab) const {
 
 bool DesktopWorkspace::ShowsTab(int tab) const {
     const bool model = !presentation_;
+    if (drawingFile_ && !atHome_) {
+        const auto use = tabUses_[static_cast<std::size_t>(tab)];
+        return tab == drawingTabIndex_ || use == TabUse::Sheet || use == TabUse::Tools || (use == TabUse::Always && ribbon_->tabText(tab) != tr("Inspect"));
+    }
     if (atHome_) {
         return tabUses_[static_cast<std::size_t>(tab)] == TabUse::Tools;
     }
@@ -127,6 +131,9 @@ bool DesktopWorkspace::ShowsTab(int tab) const {
 }
 
 int DesktopWorkspace::FirstTab() const {
+    if (drawingFile_) {
+        return drawingTabIndex_;
+    }
     const TabUse wanted = presentation_ ? TabUse::Presentation : IsAssembly() ? TabUse::Assembly : TabUse::Model;
     const auto found = std::find(tabUses_.begin(), tabUses_.end(), wanted);
     return found == tabUses_.end() ? 0 : static_cast<int>(found - tabUses_.begin());
@@ -136,7 +143,7 @@ void DesktopWorkspace::ShowUsableTabs() {
     if (tabUses_.empty()) {
         return; // The window is still being built.
     }
-    const bool all = !presentation_;
+    const bool all = !presentation_ && !drawingFile_;
     materialCombo_->setEnabled(all);
     appearanceCombo_->setEnabled(all);
     if (viewport_) {
@@ -144,6 +151,13 @@ void DesktopWorkspace::ShowUsableTabs() {
     }
     if (!atHome_ && !ShowsTab(ribbon_->currentIndex())) {
         GoToTab(FirstTab());
+    }
+    // The tab can stay the same while another kind of document comes.
+    if (const bool isSheet = IsSheetTab(ribbon_->currentIndex()); drawingFile_ ? isSheet && !drawingShown_ : drawingShown_ && !isSheet) {
+        ShowDrawing(isSheet);
+    }
+    if (auto* finish = ribbon_->widget(drawingTabIndex_)->findChild<QToolButton*>(QString::fromLatin1(kFinishEnvironment))) {
+        finish->setVisible(!drawingFile_);
     }
     // New ones first, because Qt opens another tab by itself when the last one goes.
     for (const bool shows : {true, false}) {
@@ -153,6 +167,11 @@ void DesktopWorkspace::ShowUsableTabs() {
             }
         }
     }
+}
+
+bool DesktopWorkspace::IsSheetTab(int tab) const {
+    // In a drawing file there is nothing else to show.
+    return tab == drawingTabIndex_ || tab == sheetAnnotateTabIndex_ || (drawingFile_ && tab != pdmTabIndex_);
 }
 
 void DesktopWorkspace::GoToTab(int tab) {

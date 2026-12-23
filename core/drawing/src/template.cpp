@@ -35,6 +35,7 @@ Drawing MakeTemplate(const Drawing& drawing, const Sheet& sheet) {
     for (Table table : sheet.tables) {
         if (table.kind != TableKind::Holes && table.kind != TableKind::Bends && !IsOfHarness(table.kind)) { // Those belong to one model.
             table.revisions.clear();
+            table.view = 0;
             AddTable(out, empty, std::move(table));
         }
     }

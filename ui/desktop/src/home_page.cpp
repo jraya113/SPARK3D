@@ -100,6 +100,7 @@ void DesktopWorkspace::BuildHomePage() {
     kinds->addItem(tr("All kinds"));
     kinds->addItem(tr("Parts and assemblies"), QStringLiteral("spark3d"));
     kinds->addItem(tr("Presentations"), QStringLiteral("spark3dshow"));
+    kinds->addItem(tr("Drawings"), QStringLiteral("spark3ddraw"));
     recentRow->addWidget(kinds);
     auto* search = new QLineEdit(homePage_);
     search->setObjectName(QStringLiteral("recentSearch"));
@@ -153,6 +154,7 @@ void DesktopWorkspace::ShowHome(bool show) {
     // The empty document of the start is only there once somebody asks for it.
     SetShownTabVisible(!show || !isReplaceable_ || IsModified() || !documentPath_.isEmpty());
     if (homePage_->isHidden() != show) {
+        ShowDocumentWindows();
         return;
     }
     if (show) {
@@ -183,6 +185,8 @@ void DesktopWorkspace::ShowHome(bool show) {
     }
     // As in Autodesk Inventor, only the tools that need no document are left.
     atHome_ = show;
+    ShowDocumentWindows();
+    homePage_->setGeometry(viewportHost_->rect());
     if (show) {
         tabBeforeHome_ = ribbon_->currentIndex();
         const auto tools = std::find(tabUses_.begin(), tabUses_.end(), TabUse::Tools);
@@ -213,7 +217,9 @@ QIcon DesktopWorkspace::PictureOf(const QString& file) {
     QPixmap empty(kPicture);
     empty.fill(Qt::transparent);
     QPainter painter(&empty);
-    const QString icon = file.endsWith(QStringLiteral(".spark3dshow"), Qt::CaseInsensitive) ? QStringLiteral("new-presentation") : QStringLiteral("part");
+    const QString icon = file.endsWith(QStringLiteral(".spark3dshow"), Qt::CaseInsensitive) ? QStringLiteral("new-presentation")
+                         : file.endsWith(QStringLiteral(".spark3ddraw"), Qt::CaseInsensitive) ? QStringLiteral("new-drawing")
+                                                                                              : QStringLiteral("part");
     constexpr int kSide = 64;
     painter.drawPixmap((kPicture.width() - kSide) / 2, (kPicture.height() - kSide) / 2, MakeCadIcon(icon, kSide).pixmap(kSide, kSide));
     return QIcon(empty);

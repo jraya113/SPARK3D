@@ -64,17 +64,27 @@ bool DesktopWorkspace::IsDrawingUntouched() const {
     return !drawingStarted_ && !drawing_.CanUndo() && drawing::Serialize(drawing_.Get()) == drawing::Serialize(FreshDrawing());
 }
 
-bool DesktopWorkspace::StartDrawing() {
-    const bool isEmpty = session_.ListFeatures().empty(); // Otherwise the drawing has the unit of the model.
+std::optional<Drawing> DesktopWorkspace::AskForPaper(bool isEmpty) {
     NewDrawingDialog dialog(drawing::NewDrawing(), StartTemplate(), isEmpty ? UnitOfNewDocuments() : Unit(), isEmpty, byTouch_, ParameterDialog::HostOr(this));
     if (dialog.exec() != QDialog::Accepted) {
-        return false;
+        return std::nullopt;
     }
     if (isEmpty) {
         RememberUnit(dialog.Unit());
+    }
+    return dialog.Chosen();
+}
+
+bool DesktopWorkspace::StartDrawing() {
+    const bool isEmpty = session_.ListFeatures().empty(); // Otherwise the drawing has the unit of the model.
+    const auto paper = AskForPaper(isEmpty);
+    if (!paper) {
+        return false;
+    }
+    if (isEmpty) {
         UseUnitOfNewDocuments();
     }
-    drawing_.Reset(dialog.Chosen());
+    drawing_.Reset(*paper);
     drawingStarted_ = true;
     if (drawingCanvas_) {
         drawingCanvas_->ShowSheet(0);

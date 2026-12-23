@@ -171,7 +171,9 @@ Vec2 FromSheet(const View& view, const Vec2& at) {
     return view.breaks.empty() ? shown : Vec2{Shifted(view, true, shown.u, true), Shifted(view, false, shown.v, true)};
 }
 
-int ArrangementOf(const Sheet& sheet, const View& view) {
+namespace {
+
+const View& BaseOf(const Sheet& sheet, const View& view) {
     const View* base = &view;
     // A damaged file can have views that are made from each other.
     for (std::size_t steps = 0; steps < sheet.views.size(); ++steps) {
@@ -181,7 +183,54 @@ int ArrangementOf(const Sheet& sheet, const View& view) {
         }
         base = parent;
     }
-    return base->arrangement;
+    return *base;
+}
+
+} // namespace
+
+int ArrangementOf(const Sheet& sheet, const View& view) {
+    return BaseOf(sheet, view).arrangement;
+}
+
+int SourceOf(const Sheet& sheet, const View& view) {
+    return BaseOf(sheet, view).source;
+}
+
+std::string SourcePrefix(int source) {
+    return source == 0 ? std::string() : "@" + std::to_string(source) + ":";
+}
+
+const Source* FindSource(const Drawing& drawing, int id) {
+    const auto it = std::find_if(drawing.sources.begin(), drawing.sources.end(), [id](const Source& each) { return each.id == id; });
+    return it == drawing.sources.end() ? nullptr : &*it;
+}
+
+int AddSource(Drawing& drawing, const std::string& file) {
+    int next = 0;
+    for (const auto& source : drawing.sources) {
+        if (source.file == file) {
+            return source.id;
+        }
+        next = std::max(next, source.id + 1);
+    }
+    // Something can still belong to a file that is no longer in the list.
+    for (const auto& sheet : drawing.sheets) {
+        for (const auto& view : sheet.views) {
+            next = std::max(next, view.source + 1);
+        }
+    }
+    drawing.sources.push_back({next, file});
+    return next;
+}
+
+void DropUnusedSources(Drawing& drawing) {
+    std::set<int> used;
+    for (const auto& sheet : drawing.sheets) {
+        for (const auto& view : sheet.views) {
+            used.insert(SourceOf(sheet, view));
+        }
+    }
+    std::erase_if(drawing.sources, [&](const Source& source) { return !used.contains(source.id); });
 }
 
 std::vector<ViewBreak> BreaksOf(const View& view, bool upright) {
@@ -491,6 +540,16 @@ void Remove(Sheet& sheet, int id) {
         if (view.parent != 0 && gone.contains(view.parent)) {
             gone.insert(view.id);
         }
+    }
+    // A list of the model's parts stays while another view shows the same file.
+    for (auto& table : sheet.tables) {
+        const View* of = FindView(std::as_const(sheet), table.view);
+        if (!of || !gone.contains(of->id) || (table.kind != TableKind::Parts && table.kind != TableKind::Welds)) {
+            continue;
+        }
+        const int source = SourceOf(sheet, *of);
+        const auto other = std::find_if(sheet.views.begin(), sheet.views.end(), [&](const View& view) { return !gone.contains(view.id) && SourceOf(sheet, view) == source; });
+        table.view = other == sheet.views.end() ? table.view : other->id;
     }
     std::erase_if(sheet.views, [&](const View& view) { return gone.contains(view.id); });
     for (auto& view : sheet.views) {
