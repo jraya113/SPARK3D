@@ -58,8 +58,12 @@ run_test() {
 }
 if ! run_test; then
   # On a slow computer the test's own app can fail to start in time. Try again only when no test
-  # began. A test that began and failed says something about SPARK3D.
-  if grep -q "^Test Case .* started" "$out/smoke-test.log"; then
+  # began, or when the simulator gave no picture in time. Any other failure says something about
+  # SPARK3D.
+  if grep -q "Timed out while requesting screenshot" "$out/smoke-test.log"; then
+    echo "The simulator was too slow to take a picture. Trying once more."
+    run_test || status=1
+  elif grep -q "^Test Case .* started" "$out/smoke-test.log"; then
     status=1
   else
     echo "The test did not begin. Trying once more."
