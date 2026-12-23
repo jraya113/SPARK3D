@@ -1,19 +1,10 @@
 # Builds the iPad app and starts it on a simulated iPad. Windows and Linux are built by ci.yml.
-# GitHub lends few Macs and a run takes about an hour, so pull requests only run it when they change
-# how the iPad app is built. Every change to main and every release runs it.
+# The iPad app is paused, so this only runs when it is started by hand, or by a release that asks for
+# the iPad file. To resume, run it again on every push to main and on pull requests that change
+# cmake/, ios/, CMakePresets.json, tools-manifest.json, vcpkg.json or this file.
 name: iPad app
 
 on:
-  pull_request:
-    paths:
-      - "cmake/**"
-      - "ios/**"
-      - "CMakePresets.json"
-      - "tools-manifest.json"
-      - "vcpkg.json"
-      - ".github/workflows/ipad.yml"
-  push:
-    branches: [main]
   workflow_dispatch:
   workflow_call: # by release.yml
     inputs:
