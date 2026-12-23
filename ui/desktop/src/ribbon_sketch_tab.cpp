@@ -147,6 +147,7 @@ void DesktopWorkspace::BuildSketchTab() {
                        tr("Makes the selected dimensions only show a size, or adds new ones that way")}})}},
              {tr("Show"),
               {small({{"sketch.slice", tr("Slice"), "sketch-slice", tr("Leaves out what lies in front of the sketch")},
+                      {"sketch.keep_relations", tr("Keep Relations"), "keep-relations", tr("Keeps lines level, parallel and tangent while you drag, also without constraints")},
                       {"sketch.open_ends", tr("Open Ends"), "open-ends", tr("Marks where the outline is not closed")}}, true),
                small({{"sketch.show_constraints", tr("Show Constraints"), "constraints-show", tr("Shows the signs of constraints")},
                       {"sketch.hide_constraints", tr("Hide Constraints"), "constraints-hide", tr("Hides the signs of constraints")}}, true)}},

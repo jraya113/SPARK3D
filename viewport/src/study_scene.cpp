@@ -379,7 +379,9 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
     impl_->actor->SetVisibility(!surface.triangles.empty());
     impl_->pathActor->SetVisibility(!surface.lines.empty());
     impl_->plainActor->SetVisibility(!surface.plainLines.empty());
-    impl_->scale->VisibilityOn();
+    impl_->scale->SetVisibility(!surface.isPlain);
+    impl_->mapper->SetScalarVisibility(!surface.isPlain);
+    impl_->actor->GetProperty()->SetColor(0.72, 0.76, 0.81); // Only seen without the colors of a result
     return true;
 }
 
@@ -413,6 +415,11 @@ void StudyScene::ShowSymbols(const std::vector<StudySymbol>& symbols, double siz
     }
     impl_->symbolMapper->SetInputData(mesh.Data());
     impl_->symbols->SetVisibility(!symbols.empty());
+}
+
+void StudyScene::SetScalePlace(double left, double width) {
+    impl_->scale->SetPosition(left, impl_->scale->GetPosition()[1]);
+    impl_->scale->SetPosition2(width, impl_->scale->GetPosition2()[1]);
 }
 
 void StudyScene::SetTextColor(double r, double g, double b) {

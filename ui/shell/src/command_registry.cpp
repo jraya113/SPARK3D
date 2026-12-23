@@ -195,6 +195,7 @@ void CommandRegistry::RegisterDefaults() {
         {"select.bodies", "Select Bodies", "select-body", "", false, false, InRibbonOnly},
 
         // Generated parts
+        {"design.fill_holes", "Fill Holes", "fill-holes", "", false, false, InRibbonOnly},
         {"design.bolts", "Bolted Joint", "bolted-joint", "", false, false, InRibbonOnly},
         {"design.gears", "Gears", "gear-pair", "", false, false, InRibbonOnly},
         {"design.shaft", "Shaft", "shaft", "", false, false, InRibbonOnly},
@@ -246,6 +247,7 @@ void CommandRegistry::RegisterDefaults() {
         {"sketch.slice", "Slice Graphics", "sketch-slice", "F7", true, false, InRibbonOnly},
         {"sketch.show_constraints", "Show Constraints", "constraints-show", "F8", true, false, InRibbonOnly},
         {"sketch.hide_constraints", "Hide Constraints", "constraints-hide", "F9", true, false, InRibbonOnly},
+        {"sketch.keep_relations", "Keep Relations", "keep-relations", "", true, false, InRibbonOnly},
         {"sketch.open_ends", "Show Open Ends", "open-ends", "", true, false, InRibbonOnly},
         {"sketch.arc3", "Three Point Arc", "arc-3-point", "A3", true, false, InRibbonOnly},
         {"sketch.arc_tangent", "Tangent Arc", "arc-tangent", "", true, false, InRibbonOnly},
@@ -276,6 +278,7 @@ void CommandRegistry::RegisterDefaults() {
         {"asm.contact_set", "Contact Set", "contact-set", "", false, false, InRibbonOnly},
         {"asm.joint_origin", "Joint Origin", "joint-origin", "", false, false, InRibbonOnly},
         {"asm.copy_with_joints", "Copy with Joints", "copy-with-joints", "", false, false, InRibbonOnly},
+        {"asm.suggest", "Suggest Constraints", "suggest-constraints", "", false, false, InRibbonOnly},
         {"asm.fastener_stack", "Fastener Stacks", "fastener-stack", "", false, false, InRibbonOnly},
         {"asm.create", "Create Part in Place", "create-part", "", false, false, InRibbonOnly},
         {"asm.edit_in_place", "Edit in Place", "edit-in-place", "", false, false, InRibbonOnly},

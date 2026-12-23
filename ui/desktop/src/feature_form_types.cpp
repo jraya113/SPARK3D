@@ -167,6 +167,7 @@ bool FeatureForm::AddInputs() {
     case Type::Lip: Lip(); return true;
     case Type::Rest: Rest(); return true;
     case Type::MoldedPart: MoldedPart(); return true;
+    case Type::EditFaces: EditFaces(); return true;
     case Type::MoldedElement: MoldedElement(); return true;
     case Type::Slot: Slot(); return true;
     case Type::Grill: Grill(); return true;

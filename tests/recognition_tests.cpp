@@ -7,6 +7,7 @@
 #include "spark3d/kernel/sketch_profile.hpp"
 #include "spark3d/kernel/solid_features.hpp"
 #include "spark3d/recognition/feature_recognition.hpp"
+#include "spark3d/recognition/shape_signature.hpp"
 #include "spark3d/sketch/sketch_editor.hpp"
 
 #include <BRepBuilderAPI_NurbsConvert.hxx>
@@ -123,6 +124,48 @@ std::string Import(DocumentSession& session, const Shape& part) {
     const auto added = session.AddFeature(f);
     EXPECT_TRUE(added.ok) << added.error;
     return session.ListFeatures().back().id;
+}
+
+double Alike(const Shape& a, const Shape& b) {
+    const auto first = recognition::DescribeShape(a);
+    const auto second = recognition::DescribeShape(b);
+    EXPECT_TRUE(first.ok && second.ok) << first.error << second.error;
+    return recognition::Similarity(first.value, second.value);
+}
+
+TEST(ShapeSignatureTest, FindsTheSameFormAtAnotherPlaceAndSize) {
+    const Shape plate = Drill(Box(80, 50, 10), Through(12, {20, 25, 10}));
+    const Shape moved = kernel::PlaceOnFrame(plate, {{40, -7, 3}, {1, 0, 0}, {0, 1, 0}}).value;
+    EXPECT_GT(Alike(plate, moved), 0.97);
+    const Shape twice = Drill(Box(160, 100, 20), Through(24, {40, 50, 20}));
+    EXPECT_GT(Alike(plate, twice), 0.97);
+    EXPECT_NEAR(recognition::SizeRatio(recognition::DescribeShape(plate).value, recognition::DescribeShape(twice).value), 2.0, 1e-3);
+}
+
+TEST(ShapeSignatureTest, RanksShapesByHowMuchTheyDiffer) {
+    const Shape plate = Drill(Box(80, 50, 10), Through(12, {20, 25, 10}));
+    const double otherHole = Alike(plate, Drill(Box(80, 50, 10), Through(8, {60, 25, 10})));
+    const double thicker = Alike(plate, Box(80, 50, 20));
+    const double shaft = Alike(plate, Cylinder(8, 120));
+    EXPECT_GT(otherHole, 0.85);
+    EXPECT_LT(otherHole, 0.999);
+    EXPECT_GT(otherHole, thicker + 0.05);
+    EXPECT_GT(thicker, shaft + 0.1);
+    EXPECT_LT(shaft, 0.4);
+}
+
+TEST(ShapeSignatureTest, KeepsAsText) {
+    const auto made = recognition::DescribeShape(Join(Box(20, 20, 5), Cylinder(4, 30, {10, 10, 0})));
+    ASSERT_TRUE(made) << made.error;
+    const auto read = recognition::SignatureFrom(recognition::ToText(made.value));
+    ASSERT_TRUE(read);
+    EXPECT_NEAR(recognition::Similarity(made.value, *read), 1.0, 1e-6);
+    EXPECT_NEAR(read->volume, made.value.volume, made.value.volume * 1e-5);
+    EXPECT_FALSE(recognition::SignatureFrom(""));
+    EXPECT_FALSE(recognition::SignatureFrom("shape0 1 2 3"));
+    EXPECT_FALSE(recognition::SignatureFrom("shape1 1 2 nan"));
+    EXPECT_FALSE(recognition::SignatureFrom(recognition::ToText(made.value).substr(0, 80)));
+    EXPECT_FALSE(recognition::DescribeShape({}));
 }
 
 } // namespace

@@ -312,4 +312,90 @@ kernel::Result<ThicknessCheck> CheckThickness(const Surface& mesh) {
     return Out::Success(std::move(check));
 }
 
+kernel::Result<OverhangCheck> CheckOverhang(const Surface& mesh, const Vec3& up, double mostDegrees) {
+    using Out = kernel::Result<OverhangCheck>;
+    const double length = Norm(up);
+    if (length < 1.0e-12) {
+        return Out::Failure("The print direction has no length");
+    }
+    if (mesh.triangles.empty()) {
+        return Out::Failure("The body has no surface");
+    }
+    const Vec3 above{up.x / length, up.y / length, up.z / length};
+    const Vec3 below{-above.x, -above.y, -above.z};
+    double low = std::numeric_limits<double>::max();
+    double high = -low;
+    for (std::uint32_t i = 0; i < mesh.points.size(); ++i) {
+        const double at = Dot(At(mesh.points, i), above);
+        low = std::min(low, at);
+        high = std::max(high, at);
+    }
+    const double limit = std::clamp(mostDegrees, 0.0, 90.0);
+    // The sine of the angle by which a wall leans over is how much its normal points down.
+    const double most = std::sin(limit * std::numbers::pi / 180.0) + 1.0e-4;
+    const double close = std::sin(std::max(0.0, limit - 10.0) * std::numbers::pi / 180.0) + 1.0e-4;
+    const double aside = 1.0e-4 * SizeOf(mesh);
+    const Tree tree(mesh);
+    OverhangCheck check;
+    check.surface = Divide(mesh);
+    check.height = high - low;
+    check.printing.reserve(check.surface.triangles.size());
+    for (std::size_t i = 0; i < check.surface.triangles.size(); ++i) {
+        const Spot spot = SpotOf(check.surface, i);
+        const double down = Dot(spot.normal, below);
+        const double over = Dot(spot.middle, above) - low;
+        Printing printing = Printing::Good;
+        if (down > 0.999 && over < 0.05) {
+            printing = Printing::Bed;
+        } else if (down > most) {
+            printing = Printing::Overhang;
+            const double reach = tree.Hit(Add(spot.middle, spot.normal, aside), below); // The support may stand on the part.
+            check.support += spot.area * down * std::min(over, reach == kFar ? over : reach);
+        } else if (down > close) {
+            printing = Printing::Steep;
+        }
+        check.printing.push_back(printing);
+        check.areas[static_cast<std::size_t>(printing)] += spot.area;
+    }
+    return Out::Success(std::move(check));
+}
+
+std::vector<PrintPlace> RankPrintPlaces(const Surface& mesh, double mostDegrees, std::size_t most) {
+    // The largest flat sides, each with the area that could lie on the bed
+    std::vector<std::pair<Vec3, double>> sides;
+    for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
+        const Spot spot = SpotOf(mesh, i);
+        const auto same = std::find_if(sides.begin(), sides.end(), [&](const auto& side) { return Dot(side.first, spot.normal) > 0.9999; });
+        if (same != sides.end()) {
+            same->second += spot.area;
+        } else if (spot.area > 0.0 && sides.size() < 2000) {
+            sides.emplace_back(spot.normal, spot.area);
+        }
+    }
+    std::sort(sides.begin(), sides.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    if (sides.size() > 14) {
+        sides.resize(14);
+    }
+    std::vector<PrintPlace> out;
+    for (const auto& [normal, area] : sides) {
+        const Vec3 up{-normal.x, -normal.y, -normal.z};
+        const auto check = CheckOverhang(mesh, up, mostDegrees);
+        if (check && check.value.Area(Printing::Bed) > 1.0e-3 * area) {
+            out.push_back({up, check.value.support, check.value.Area(Printing::Bed), check.value.height});
+        }
+    }
+    double volume = 1.0; // Of the space that the part fills, for the scale of the comparison
+    for (const auto& place : out) {
+        volume = std::max(volume, place.bed * place.height);
+    }
+    std::stable_sort(out.begin(), out.end(), [volume](const PrintPlace& a, const PrintPlace& b) {
+        const auto cost = [volume](const PrintPlace& p) { return p.support / volume + 0.02 * p.height / std::max(1.0, std::sqrt(p.bed)); };
+        return cost(a) < cost(b);
+    });
+    if (out.size() > most) {
+        out.resize(most);
+    }
+    return out;
+}
+
 } // namespace spark3d::inspection

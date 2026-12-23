@@ -1,6 +1,7 @@
 #include "app_options.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "settings.hpp"
 #include "sketch_canvas.hpp"
 #include "text_outlines.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -197,6 +198,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         sketchCanvas_->installEventFilter(this);
         sketchCanvas_->SetProjector([this](const viewport::CameraState& camera) { return InProjection(camera); });
         sketchCanvas_->SetConstraintsShown(Options().showConstraints);
+        sketchCanvas_->SetRelationsKept(Settings().value(QStringLiteral("sketch/keepRelations"), false).toBool());
         PlaceSketchCanvas();
         connect(sketchCanvas_, &SketchCanvas::Changed, this, [this]() {
             ClearError();
@@ -463,6 +465,7 @@ void DesktopWorkspace::UpdateSketchButtons() {
                                                             (id == "sketch.centerline" && sketchCanvas_->CenterlineMode()) ||
                                                             (id == "sketch.driven" && sketchCanvas_->DrivenMode()) ||
                                                             (id == "sketch.open_ends" && sketchCanvas_->OpenEndsShown()) ||
+                                                            (id == "sketch.keep_relations" && sketchCanvas_->RelationsKept()) ||
                                                             (id == "sketch.slice" && sketchSliced_) ||
                                                             (sketchCanvas_->CurrentTool() == Tool::Constrain && id == constraintTool_));
         button->setChecked(isOn);
@@ -571,6 +574,14 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
         const bool on = id == "sketch.show_constraints";
         sketchCanvas_->SetConstraintsShown(on);
         emit StatusMessage(on ? tr("Constraints are shown.") : tr("Constraints are hidden. They still hold. F8 shows them again."));
+        UpdateSketchButtons();
+        return true;
+    }
+    if (id == "sketch.keep_relations") {
+        const bool on = !sketchCanvas_->RelationsKept();
+        sketchCanvas_->SetRelationsKept(on);
+        Settings().setValue(QStringLiteral("sketch/keepRelations"), on);
+        emit StatusMessage(on ? tr("Drags keep level, parallel, tangent and equal curves so, also without constraints.") : tr("Drags only keep the constraints."));
         UpdateSketchButtons();
         return true;
     }

@@ -2,11 +2,13 @@
 
 #include "file_path.hpp"
 #include "pdm_dialogs.hpp"
+#include "pdm_views.hpp"
 #include "settings.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 
 #include <QBoxLayout>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -26,6 +28,8 @@
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QTabWidget>
+#include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QTableWidget>
 #include <QTimer>
 #include <QTreeWidget>
@@ -846,6 +850,8 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::Move: return MayEdit() && one && !deleted;
     case PdmCommand::Delete: return MayEdit() && (any || folder_ != 0) && !deleted;
     case PdmCommand::Restore: return MayEdit() && one && deleted;
+    case PdmCommand::ShareView: return MayEdit();
+    case PdmCommand::SharedViews: return true;
     case PdmCommand::RollBack: return MayEdit() && one && !deleted && inState(State::InWork);
     }
     return false;
@@ -941,7 +947,95 @@ void PdmPage::Do(PdmCommand command) {
              tr("Restored %1.").arg(Q(Selected().front()->file.path)));
         break;
     case PdmCommand::RollBack: PickVersion(true); break;
+    case PdmCommand::ShareView: ShareView(); break;
+    case PdmCommand::SharedViews: ShowViews(0); break;
     }
+}
+
+void PdmPage::OpenFromVault(Id file, const QString& path) {
+    Fetch(tr("Getting %1").arg(path), [file](Workspace& files) { return files.Get({file}); }, {},
+          [this, path]() { host_.open(root_ + QLatin1Char('/') + path); });
+}
+
+void PdmPage::DescribeShapes(const std::vector<std::string>& endings, std::function<std::string(const std::filesystem::path&)> describe,
+                             std::function<bool(const std::string&)> isKnown, std::function<void(const std::vector<ShapeInfo>&)> done,
+                             std::function<void(const QString&)> failed) {
+    session_.Run<std::vector<ShapeInfo>>(
+        tr("Looking at the shapes in the vault"),
+        [this, endings, describe = std::move(describe), isKnown = std::move(isKnown), mayStore = MayEdit()](PdmSession::Access& access) {
+            auto shapes = access.client->Shapes(endings);
+            std::map<std::string, std::string> fresh; // By contents, because copies of a file have the same
+            std::map<std::string, std::string> unsaved;
+            const auto save = [&]() {
+                if (mayStore && !unsaved.empty()) {
+                    access.client->StoreShapes(unsaved);
+                }
+                unsaved.clear();
+            };
+            const QTemporaryDir folder;
+            if (!folder.isValid()) {
+                throw VaultError("There is no place for temporary files. " + folder.errorString().toStdString());
+            }
+            for (std::size_t i = 0; i < shapes.size(); ++i) {
+                auto& shape = shapes[i];
+                emit ShapeProgress(static_cast<int>(i), static_cast<int>(shapes.size()));
+                if (isKnown(shape.shape)) {
+                    continue;
+                }
+                auto known = fresh.find(shape.content);
+                if (known == fresh.end()) {
+                    const auto name = std::filesystem::path(std::u8string(shape.path.begin(), shape.path.end())).extension();
+                    auto copy = ToPath(folder.path()) / ("shape" + std::to_string(i));
+                    copy += name;
+                    access.client->Download(shape.content, copy);
+                    known = fresh.emplace(shape.content, describe(copy)).first;
+                    unsaved.insert(*known);
+                    std::error_code left;
+                    std::filesystem::remove(copy, left);
+                    if (unsaved.size() >= 20) {
+                        save(); // Stopping the search does not lose these.
+                    }
+                }
+                shape.shape = known->second;
+            }
+            save();
+            return shapes;
+        },
+        std::move(done), [failed = std::move(failed)](const Problem& problem) { failed(QString::fromUtf8(problem.what())); });
+}
+
+void PdmPage::ShareView() {
+    QString problem;
+    const QByteArray view = host_.makeView(problem);
+    if (view.isEmpty()) {
+        emit Refused(problem);
+        return;
+    }
+    PdmShareDialog dialog(host_.viewName(), login_.local && !login_.local->network, this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    session_.Run<SharedView>(
+        tr("Sharing the view"),
+        [view, name = dialog.Name().toStdString(), days = dialog.Days()](PdmSession::Access& access) {
+            QTemporaryFile file;
+            if (!file.open() || file.write(view) != view.size() || !file.flush()) {
+                throw VaultError("The view cannot be written. " + file.errorString().toStdString());
+            }
+            const std::string content = QCryptographicHash::hash(view, QCryptographicHash::Sha256).toHex().toStdString();
+            access.client->Upload(ToPath(file.fileName()), content);
+            return access.client->ShareView(name, content, days);
+        },
+        [this](const SharedView& shared) {
+            Tell(tr("Shared the view %1. Copy its link and send it to others.").arg(Q(shared.name)));
+            ShowViews(shared.id);
+        },
+        [this](const Problem& failed) { Fail(failed); });
+}
+
+void PdmPage::ShowViews(Id select) {
+    PdmViewsDialog dialog(session_, login_, select, this);
+    dialog.exec();
 }
 
 void PdmPage::Send(const QString& title, std::function<void(PdmSession::Access&)> work, const QString& done) {

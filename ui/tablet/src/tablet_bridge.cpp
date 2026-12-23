@@ -163,6 +163,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Chamfer: return "chamfer";
     case FeatureType::Shell: return "shell";
     case FeatureType::DeleteFaces: return "delete-face";
+    case FeatureType::EditFaces:
     case FeatureType::OffsetFace: return "offset-face";
     case FeatureType::Hole: return "hole";
     case FeatureType::Thread: return "thread";
@@ -259,8 +260,8 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Unwrap: return "unwrap";
     case FeatureType::Mark: return "mark";
     case FeatureType::Finish: return "finish";
-    case FeatureType::MeshEdit: return document::IconOfMeshEdit(feature);
     case FeatureType::Decal: return "decal";
+    case FeatureType::MeshEdit: return document::IconOfMeshEdit(feature);
     case FeatureType::Sketch3D: return document::IconOfSpaceSketch(feature);
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";

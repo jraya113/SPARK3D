@@ -93,6 +93,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Fillet: return QStringLiteral("fillet");
     case FeatureType::Chamfer: return QStringLiteral("chamfer");
     case FeatureType::PushPullFace: return QStringLiteral("push-pull");
+    case FeatureType::EditFaces:
     case FeatureType::OffsetFace: return QStringLiteral("offset-face");
     case FeatureType::MoveFace: return QStringLiteral("move-body");
     case FeatureType::RotateFace:
@@ -133,8 +134,8 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Unwrap: return QStringLiteral("unwrap");
     case FeatureType::Mark: return QStringLiteral("mark");
     case FeatureType::Finish: return QStringLiteral("finish");
-    case FeatureType::MeshEdit: return QString::fromLatin1(document::IconOfMeshEdit(feature));
     case FeatureType::Decal: return QStringLiteral("decal");
+    case FeatureType::MeshEdit: return QString::fromLatin1(document::IconOfMeshEdit(feature));
     case FeatureType::Sketch3D: return QString::fromLatin1(document::IconOfSpaceSketch(feature));
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");

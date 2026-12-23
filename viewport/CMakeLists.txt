@@ -154,8 +154,10 @@ if(SPARK3D_BUILD_UI AND Qt6_FOUND AND _spark3d_has_tkivtk)
     find_package(VTK COMPONENTS GUISupportQt REQUIRED)
 
     add_library(spark3d_viewport STATIC
+        include/spark3d/viewport/compare_view.hpp
         include/spark3d/viewport/measurement.hpp
         include/spark3d/viewport/viewport_widget.hpp
+        src/compare_view.cpp
         src/measurement.cpp
         src/viewport_widget.cpp
     )

@@ -1,3 +1,4 @@
+#include "database.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -20,6 +21,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 
+#include <algorithm>
 #include <memory>
 
 using namespace spark3d::services::pdm;
@@ -307,6 +309,165 @@ TEST_F(VaultTest, ABackupIsAVaultOfItsOwn) {
     EXPECT_REFUSED(vault->BackUp(ToPath(folder.filePath(QStringLiteral("papers")))), "must be empty");
 }
 
+TEST_F(VaultTest, AViewIsSharedByItsLink) {
+    const std::string content = Store("a picture of the pump");
+    EXPECT_REFUSED(vault->ShareView({"Vera", Role::Viewer}, "Pump", content, 7), "needs the role Editor");
+    EXPECT_REFUSED(vault->ShareView({"Ed", Role::Editor}, "Pump", std::string(64, 'a'), 7), "did not arrive");
+    EXPECT_REFUSED(vault->ShareView({"Ed", Role::Editor}, " ", content, 7), "a name");
+    const auto view = vault->ShareView({"Ed", Role::Editor}, "Pump", content, 7);
+    EXPECT_EQ(view.token.size(), 64U);
+    EXPECT_NE(vault->ShareView({"Ed", Role::Editor}, "Pump again", content, 0).token, view.token);
+    ASSERT_TRUE(vault->FindSharedView(view.token));
+    EXPECT_FALSE(vault->FindSharedView(std::string(64, '0')));
+    EXPECT_EQ(Contents(vault->SharedViewPath(view.token)), "a picture of the pump");
+
+    vault->AddViewComment(view.token, {0, "Guest\n", "Too \u202ethin\u0007 here", 0, "{\"strokes\":[]}"});
+    EXPECT_REFUSED(vault->AddViewComment(view.token, {0, "", "Hello", 0, ""}), "your name");
+    EXPECT_REFUSED(vault->AddViewComment(view.token, {0, "Guest", " ", 0, ""}), "Write a comment");
+    EXPECT_REFUSED(vault->AddViewComment(view.token, {0, "Guest", std::string(5000, 'x'), 0, ""}), "too long");
+    EXPECT_REFUSED(vault->AddViewComment(view.token, {0, "Guest", "Hi", 0, std::string(30000, 'x')}), "too large");
+    const auto comments = vault->FindSharedView(view.token)->comments;
+    ASSERT_EQ(comments.size(), 1U);
+    EXPECT_EQ(comments[0].name, "Guest");
+    EXPECT_EQ(comments[0].text, "Too thin here");
+    EXPECT_EQ(comments[0].mark, "{\"strokes\":[]}");
+
+    // Each visitor gets all comments, so they have a limit together.
+    const auto large = vault->ShareView({"Ed", Role::Editor}, "Large", content, 7);
+    int count = 0;
+    try {
+        for (; count < 1000; ++count) {
+            vault->AddViewComment(large.token, {0, "Guest", "", 0, std::string(20000, 'x')});
+        }
+    } catch (const VaultError& problem) {
+        EXPECT_NE(std::string(problem.what()).find("full"), std::string::npos) << problem.what();
+    }
+    EXPECT_GT(count, 200);
+    EXPECT_LT(count, 220);
+    vault->DeleteSharedView({"Ed", Role::Editor}, large.id);
+
+    // A backup takes the views along.
+    const fs::path place = ToPath(folder.filePath(QStringLiteral("backup of views")));
+    vault->BackUp(place);
+    {
+        const Vault copy(place);
+        EXPECT_EQ(Contents(copy.SharedViewPath(view.token)), "a picture of the pump");
+    }
+
+    EXPECT_REFUSED(vault->DeleteViewComment({"Otto", Role::Editor}, comments[0].id), "Only Ed");
+    vault->DeleteViewComment({"Ed", Role::Editor}, comments[0].id);
+    EXPECT_TRUE(vault->FindSharedView(view.token)->comments.empty());
+    EXPECT_REFUSED(vault->DeleteSharedView({"Otto", Role::Editor}, view.id), "Only Ed");
+    vault->DeleteSharedView({"Admin", Role::Administrator}, view.id);
+    EXPECT_FALSE(vault->FindSharedView(view.token));
+    EXPECT_TRUE(vault->HasContent(content)) << "the other view still needs it";
+    vault->DeleteSharedView({"Ed", Role::Editor}, vault->SharedViews({"Ed", Role::Editor}).at(0).id);
+    EXPECT_FALSE(vault->HasContent(content));
+}
+
+TEST_F(VaultTest, AnEndedViewIsDeletedForGood) {
+    const Vault::User ed{"Ed", Role::Editor};
+    const Vault::User otto{"Otto", Role::Editor};
+    const std::string content = Store("the secret pump");
+    const auto view = vault->ShareView(ed, "Pump", content, 1);
+    const auto open = vault->ShareView(ed, "Open", content, 0);
+    vault->AddViewComment(view.token, {0, "Guest", "remarkable-comment", 0, ""});
+    const std::string file = (Folder() / "vault.db").string();
+    Database(file).Run("UPDATE shared_views SET expires = 5 WHERE id = ?", view.id);
+
+    // It opens for nobody, and only those who may delete it see that it is still there.
+    EXPECT_FALSE(vault->FindSharedView(view.token));
+    EXPECT_EQ(vault->SharedViews(otto).size(), 1U);
+    EXPECT_EQ(vault->SharedViews({"Ed", Role::Viewer}).size(), 1U);
+    ASSERT_EQ(vault->SharedViews(ed).size(), 2U);
+    const auto ended = vault->SharedViews(admin).at(1);
+    EXPECT_EQ(ended.name, "Pump");
+    EXPECT_TRUE(ended.token.empty());
+    EXPECT_EQ(ended.comments.size(), 1U);
+
+    EXPECT_REFUSED(vault->DeleteSharedView(otto, view.id), "Only Ed");
+    vault->DeleteSharedView(admin, view.id);
+    EXPECT_EQ(vault->SharedViews(admin).size(), 1U);
+    EXPECT_TRUE(vault->HasContent(content)) << "the open view still needs it";
+    for (const char* end : {"", "-wal"}) {
+        const fs::path part = file + end;
+        EXPECT_TRUE(!fs::exists(part) || Contents(part).find("remarkable-comment") == std::string::npos) << end;
+    }
+
+    // A model that cannot be removed now goes the next time. A folder in its place stands for a file in use.
+    fs::remove(vault->ContentPath(content));
+    fs::create_directories(vault->ContentPath(content) / "in use");
+    vault->DeleteSharedView(ed, open.id);
+    EXPECT_TRUE(fs::exists(vault->ContentPath(content)));
+    fs::remove(vault->ContentPath(content) / "in use");
+    vault.reset();
+    vault = std::make_unique<Vault>(Folder());
+    EXPECT_FALSE(fs::exists(vault->ContentPath(content)));
+}
+
+TEST_F(VaultTest, EndedViewsAreDeletedAfterThirtyDays) {
+    const Vault::User ed{"Ed", Role::Editor};
+    const Id pump = Add("pump.spark3d", "the pump itself");
+    const std::string content = Store("a look at the pump");
+    const auto ended = vault->ShareView(ed, "Ended", content, 7);
+    const auto later = vault->ShareView(ed, "Later", Store("another look"), 8);
+    const auto endless = vault->ShareView(ed, "Endless", Store("a look for ever"), 0);
+    const auto same = vault->ShareView(ed, "The file of the pump", Get(pump).content, 7); // A model that is in the vault too
+    vault->AddViewComment(ended.token, {0, "Guest", "remarkable-comment", 0, ""});
+
+    const std::int64_t limit = std::max(ended.expires, same.expires) + 30 * 86400;
+    EXPECT_EQ(vault->DeleteOldViews(ended.expires), 0);
+    EXPECT_EQ(vault->DeleteOldViews(std::min(ended.expires, same.expires) + 30 * 86400 - 1), 0) << "one second too early";
+    EXPECT_EQ(vault->SharedViews(admin).size(), 4U);
+    EXPECT_TRUE(vault->HasContent(content));
+    EXPECT_EQ(vault->DeleteOldViews(limit), 2);
+    const auto left = vault->SharedViews(admin);
+    ASSERT_EQ(left.size(), 2U);
+    EXPECT_EQ(left[0].id, endless.id);
+    EXPECT_EQ(left[1].id, later.id);
+    EXPECT_FALSE(vault->HasContent(content));
+    EXPECT_EQ(Contents(vault->ContentPath(Get(pump).content)), "the pump itself") << "files of the vault stay";
+    for (const char* end : {"", "-wal"}) {
+        const fs::path part = (Folder() / "vault.db").string() + end;
+        EXPECT_TRUE(!fs::exists(part) || Contents(part).find("remarkable-comment") == std::string::npos) << end;
+    }
+
+    EXPECT_EQ(vault->DeleteOldViews(limit + 100LL * 365 * 86400), 1);
+    ASSERT_EQ(vault->SharedViews(admin).size(), 1U) << "one without an end stays";
+    EXPECT_EQ(Contents(vault->SharedViewPath(endless.token)), "a look for ever");
+}
+
+TEST_F(VaultTest, TheServerDeletesOldViewsWhenItStarts) {
+    const auto old = vault->ShareView({"Ed", Role::Editor}, "Old", Store("old look"), 1);
+    const auto recent = vault->ShareView({"Ed", Role::Editor}, "Recent", Store("recent look"), 1);
+    const std::int64_t now = old.time;
+    {
+        Database database((Folder() / "vault.db").string());
+        database.Run("UPDATE shared_views SET expires = ? WHERE id = ?", now - 31 * std::int64_t{86400}, old.id);
+        database.Run("UPDATE shared_views SET expires = ? WHERE id = ?", now - 29 * std::int64_t{86400}, recent.id);
+    }
+    vault.reset();
+    VaultServer server(Folder());
+    const auto left = server.Files().SharedViews(admin);
+    ASSERT_EQ(left.size(), 1U);
+    EXPECT_EQ(left[0].id, recent.id);
+}
+
+TEST_F(VaultTest, ShapesBelongToContents) {
+    const Id bolt = Add("Parts/bolt.spark3d", "bolt");
+    Add("Parts/letter.txt", "letter");
+    const auto shapes = vault->Shapes({".spark3d"});
+    ASSERT_EQ(shapes.size(), 1U);
+    EXPECT_EQ(shapes[0].file, bolt);
+    EXPECT_EQ(shapes[0].path, "Parts/bolt.spark3d");
+    EXPECT_TRUE(shapes[0].shape.empty());
+    EXPECT_REFUSED(vault->StoreShapes({"Vera", Role::Viewer}, {{shapes[0].content, "round"}}), "needs the role Editor");
+    vault->StoreShapes({"Ed", Role::Editor}, {{shapes[0].content, "round"}, {std::string(64, 'a'), "unknown"}});
+    EXPECT_EQ(vault->Shapes({".spark3d"})[0].shape, "round");
+    vault->DeleteFiles({"Ed", Role::Editor}, {bolt});
+    EXPECT_TRUE(vault->Shapes({".spark3d"}).empty());
+}
+
 TEST_F(VaultTest, ContentsHaveOnlyTheirOwnNames) {
     EXPECT_REFUSED(vault->ContentPath("../vault.db"), "not the name");
     EXPECT_REFUSED(vault->ContentPath(std::string(64, 'G')), "not the name");
@@ -484,6 +645,71 @@ TEST_F(ServerTest, StrangeRequestsDoNoHarm) {
     EXPECT_EQ(ask("GET /content/../../vault.db HTTP/1.1\r\n\r\n"), "HTTP/1.1 401");
     EXPECT_EQ(ask("PUT /content/abc HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc"), "HTTP/1.1 401");
     EXPECT_EQ(Join("Ed").about.name, "Shop"); // And it still works.
+}
+
+TEST_F(ServerTest, OnlyNamesOfContentsAreDownloaded) {
+    auto ed = Join("Ed");
+    const fs::path file = ToPath(folder.filePath(QStringLiteral("mine.txt")));
+    Write(file, "mine");
+    for (const auto& name : {std::string("../../mine.txt"), std::string(), std::string(63, 'a') + "/", std::string(64, 'A')}) {
+        EXPECT_REFUSED(ed.client.Download(name, file), "not one of any contents");
+    }
+    EXPECT_EQ(Contents(file), "mine");
+}
+
+TEST_F(ServerTest, AWebBrowserSeesOnlySharedViews) {
+    auto ed = Join("Ed");
+    const fs::path file = ToPath(folder.filePath(QStringLiteral("view.bin")));
+    Write(file, "the model");
+    const std::string content = QCryptographicHash::hash("the model", QCryptographicHash::Sha256).toHex().toStdString();
+    ed.client.Upload(file, content);
+    const auto view = ed.client.ShareView("Pump <b>", content, 1);
+
+    const QByteArray host = "Host: 127.0.0.1:" + QByteArray::number(address.port) + "\r\n";
+    const auto ask = [&](const QByteArray& first, const QByteArray& fields = {}, const QByteArray& body = {}) {
+        QSslSocket socket;
+        socket.setPeerVerifyMode(QSslSocket::VerifyNone);
+        socket.connectToHostEncrypted(address.host, static_cast<quint16>(address.port));
+        EXPECT_TRUE(socket.waitForEncrypted(10000)) << socket.errorString().toStdString();
+        socket.write(first + " HTTP/1.1\r\nConnection: close\r\n" + host + fields + "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+        QByteArray answer;
+        while (socket.state() == QAbstractSocket::ConnectedState && socket.waitForReadyRead(10000)) {
+            answer += socket.readAll();
+        }
+        return (answer + socket.readAll()).toStdString();
+    };
+    const auto has = [](const std::string& answer, const char* part) { return answer.find(part) != std::string::npos; };
+    const QByteArray place = "/view/" + QByteArray::fromStdString(view.token);
+    const QByteArray own = "Origin: https://127.0.0.1:" + QByteArray::number(address.port) + "\r\nSec-Fetch-Site: same-origin\r\n";
+    const QByteArray other = "Origin: https://example.com\r\nSec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: cors\r\n";
+
+    const auto page = ask("GET " + place, "Sec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: navigate\r\n"); // A link in a mail
+    EXPECT_TRUE(page.starts_with("HTTP/1.1 200")) << page;
+    EXPECT_TRUE(has(page, "script-src 'self'"));
+    EXPECT_FALSE(has(page, "Pump")) << "the name only comes as text";
+    EXPECT_TRUE(ask("GET /view-files/viewer.js", "Sec-Fetch-Site: same-origin\r\n").starts_with("HTTP/1.1 200"));
+    EXPECT_TRUE(ask("GET /view-files/../vault.db").starts_with("HTTP/1.1 404"));
+    EXPECT_TRUE(ask("GET " + place + "/model", own).ends_with("the model"));
+    EXPECT_TRUE(ask("GET " + place + "/model", other).starts_with("HTTP/1.1 403"));
+    EXPECT_TRUE(ask("GET " + place + "/other", own).starts_with("HTTP/1.1 404"));
+    EXPECT_TRUE(ask("GET /view/" + QByteArray(64, '0')).starts_with("HTTP/1.1 404"));
+    EXPECT_TRUE(ask("GET /view/").starts_with("HTTP/1.1 404"));
+    EXPECT_TRUE(ask("POST /api/folders", own, "{}").starts_with("HTTP/1.1 403"));
+
+    const QByteArray comment = R"({"name":"Guest","text":"Too thin","mark":""})";
+    EXPECT_TRUE(ask("POST " + place + "/comments", other, comment).starts_with("HTTP/1.1 403"));
+    EXPECT_TRUE(ask("POST " + place + "/comments", own, "[1").starts_with("HTTP/1.1 400"));
+    EXPECT_TRUE(ask("POST " + place + "/comments", own, QByteArray(200000, ' ')).starts_with("HTTP/1.1 413"));
+    EXPECT_TRUE(has(ask("POST " + place + "/comments", own, comment), "Too thin"));
+    ASSERT_EQ(ed.client.SharedViews().at(0).comments.size(), 1U);
+    std::string last;
+    for (int i = 0; i < 12; ++i) {
+        last = ask("POST " + place + "/comments", own, comment);
+    }
+    EXPECT_TRUE(last.starts_with("HTTP/1.1 429")) << last;
+    ed.client.DeleteSharedView(view.id);
+    EXPECT_TRUE(ask("GET " + place).starts_with("HTTP/1.1 404"));
+    EXPECT_TRUE(ask("GET " + place + "/model", own).starts_with("HTTP/1.1 404"));
 }
 
 TEST_F(ServerTest, TwoPeopleWorkOnAnAssembly) {

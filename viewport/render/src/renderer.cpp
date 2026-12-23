@@ -308,7 +308,9 @@ public:
                     continue;
                 }
                 seen = seen || !direct;
-                const Bounce bounce = SampleGlass(surface, out, fromBehind, random.Next(), random.Next2());
+                // One after the other: compilers differ in which argument of a call they work out first.
+                const float choice = random.Next();
+                const Bounce bounce = SampleGlass(surface, out, fromBehind, choice, random.Next2());
                 if (!bounce.valid || ++bounces > kMostBounces) {
                     return sight;
                 }
@@ -433,7 +435,8 @@ private:
         if (++bounces > kMostBounces) {
             return false;
         }
-        const Bounce bounce = SampleReflection(surface, out, random.Next(), random.Next2());
+        const float choice = random.Next(); // First, as above.
+        const Bounce bounce = SampleReflection(surface, out, choice, random.Next2());
         if (!bounce.valid) {
             return false;
         }

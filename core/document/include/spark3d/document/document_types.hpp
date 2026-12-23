@@ -187,6 +187,9 @@ enum class FeatureType {
     SplineCut, // The teeth of a splined shaft on a round face, or those of its hub in a hole
     ORing,     // A groove on a round or flat face, with its ring as a new body
     CutParts,  // Cuts a sketch out of targetBodyId and toolBodyIds together, as after welding. Placed parts keep their files
+    /// Changes `targetFaceIds` of a finished body, and lets the faces around them follow. `kKind` is a FaceEdit,
+    /// see face_edits.hpp.
+    EditFaces,
     MeshEdit, // Changes a mesh. The parameter "kind" is a MeshOperation
     /// Fills the target body with a lattice, which makes a mesh of it. The kind is a meshedit::LatticeCell.
     /// `targetFaceIds` has the faces with another share of material, and then those that get no skin.

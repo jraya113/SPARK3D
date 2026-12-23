@@ -173,6 +173,8 @@ drawing::CenterOf Centers(const drawing::Model& model) {
     return [&model](const Sheet& sheet, const View& view) { return model.Geometry(sheet, view)->Center(); };
 }
 
+} // namespace
+
 /// Shows a window until no view is being worked out. False when the user cancels.
 bool WaitForViews(const drawing::Model& model, QWidget* parent) {
     if (model.Waiting() == 0) {
@@ -194,8 +196,6 @@ bool WaitForViews(const drawing::Model& model, QWidget* parent) {
     loop.exec();
     return !progress.wasCanceled();
 }
-
-} // namespace
 
 bool DesktopWorkspace::WaitUntilDrawn() {
     const auto& model = drawingCanvas_->CurrentModel();

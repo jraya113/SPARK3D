@@ -261,6 +261,18 @@ void VaultClient::SetPassword(const std::string& name, const std::string& old, c
 }
 void VaultClient::StopServer() { Call("stop", json::object()); }
 
+SharedView VaultClient::ShareView(const std::string& name, const std::string& content, int days) {
+    return As<SharedView>(Call("share-view", {{"name", name}, {"content", content}, {"days", days}}));
+}
+std::vector<SharedView> VaultClient::SharedViews() { return As<std::vector<SharedView>>(Call("shared-views", json::object())); }
+void VaultClient::DeleteSharedView(Id view) { Call("delete-shared-view", {{"view", view}}); }
+void VaultClient::DeleteViewComment(Id comment) { Call("delete-view-comment", {{"comment", comment}}); }
+
+std::vector<ShapeInfo> VaultClient::Shapes(const std::vector<std::string>& endings) {
+    return As<std::vector<ShapeInfo>>(Call("shapes", {{"endings", endings}}));
+}
+void VaultClient::StoreShapes(const std::map<std::string, std::string>& shapes) { Call("store-shapes", {{"shapes", shapes}}); }
+
 std::vector<std::string> VaultClient::Missing(const std::vector<std::string>& contents) {
     return As<std::vector<std::string>>(Call("missing", {{"contents", contents}}));
 }
@@ -285,6 +297,9 @@ void VaultClient::Upload(const std::filesystem::path& path, const std::string& h
 }
 
 void VaultClient::Download(const std::string& hash, const std::filesystem::path& path, const Progress& progress) {
+    if (hash.size() != 64 || hash.find_first_not_of("0123456789abcdef") != std::string::npos) {
+        throw VaultError("The server sent a name that is not one of any contents.");
+    }
     QNetworkRequest http(UrlOf(address_, QStringLiteral("/content/") + QString::fromStdString(hash)));
     http.setRawHeader("Authorization", "Bearer " + QByteArray::fromStdString(token_));
     http.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);

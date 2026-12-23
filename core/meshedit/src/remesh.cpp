@@ -5,6 +5,7 @@
 #include "spark3d/meshedit/mesh_edit.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <memory>
 #include <unordered_set>
 

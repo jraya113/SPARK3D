@@ -5,6 +5,8 @@ add_library(spark3d_sketch STATIC
     src/sketch_editor.cpp
     src/sketch_geometry.cpp
     src/sketch_edit_shapes.cpp
+    src/sketch_relations.cpp
+    src/sketch_relations.hpp
     src/sketch_shapes.cpp
     src/sketch_geometry.hpp
     src/sketch_solve.cpp

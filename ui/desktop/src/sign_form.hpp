@@ -20,6 +20,8 @@ struct SignForm {
 
 /// The name of what a sign is.
 [[nodiscard]] QString SignTitle(const drawing::Sign& sign);
+/// The name of what a tolerance limits.
+[[nodiscard]] QString CharacteristicTitle(drawing::Characteristic what, drawing::DimensionStandard standard);
 /// Adds the inputs to a panel, which must outlive the form.
 [[nodiscard]] SignForm AddSignFields(ParameterDialog& panel, const drawing::Sign& sign, drawing::DimensionStandard standard);
 

@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "spark3d/mbd/advice.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
 
 #include "annotation_model.hpp"
@@ -584,6 +585,80 @@ void DesktopWorkspace::OnCheckAnnotations() {
     static_cast<void>(panel.Run());
 }
 
+void DesktopWorkspace::OnSuggestTolerances() {
+    if (!MayAnnotate() || !RequireBodies()) {
+        return;
+    }
+    const auto model = annotations_; // Stays while the panel is open.
+    auto set = model->set;
+    if (set.items.empty()) {
+        set.textHeight = mbd::SuggestTextHeight(model->part.Box());
+    }
+    set.shown = true;
+    ParameterDialog panel(tr("Suggest Tolerances"), this);
+    auto* body = AddCheckedBody(panel);
+    auto* accuracy = panel.AddChoice(QStringLiteral("accuracy"), tr("How exact:"), {tr("Fine"), tr("Medium"), tr("Coarse")});
+    accuracy->setCurrentIndex(1);
+    auto* datums = panel.AddCheck(QStringLiteral("datums"), tr("Datums to measure from"), true);
+    auto* holes = panel.AddCheck(QStringLiteral("holes"), tr("Where the holes are"), true);
+    auto* faces = panel.AddCheck(QStringLiteral("faces"), tr("Form and direction of the main faces"), true);
+    auto* list = panel.AddList(QStringLiteral("suggestions"), tr("Suggestions:"), false);
+    list->setWordWrap(true);
+    list->setFixedHeight(260);
+    const auto sight = viewport_ ? SightOf(viewport_->CaptureCameraState()) : mbd::Sight{};
+    std::vector<mbd::Advice> advice;
+    // The set with what is checked in the list
+    const auto chosen = [&]() {
+        auto out = set;
+        for (int i = 0; i < list->count(); ++i) {
+            if (list->item(i)->checkState() == Qt::Checked) {
+                auto item = advice[static_cast<std::size_t>(i)].item;
+                item.id = out.nextId++;
+                out.items.push_back(std::move(item));
+            }
+        }
+        return out;
+    };
+    const auto show = [&]() {
+        if (viewport_) {
+            ShowOnModel(mbd::Shown(chosen(), model->part), 0);
+        }
+    };
+    const auto suggest = [&]() {
+        mbd::AdviceOptions options;
+        options.accuracy = static_cast<mbd::AdviceOptions::Accuracy>(std::max(0, accuracy->currentIndex()));
+        options.datums = datums->isChecked();
+        options.holes = holes->isChecked();
+        options.faces = faces->isChecked();
+        options.sight = sight;
+        advice = body->items.empty() ? std::vector<mbd::Advice>{} : mbd::SuggestTolerances(set, model->part, body->BodyId(), options);
+        {
+            const QSignalBlocker quiet(list);
+            list->clear();
+            for (const auto& each : advice) {
+                const auto& sign = std::get<drawing::Sign>(each.item.content);
+                const auto* tolerance = std::get_if<drawing::GeometricTolerance>(&sign);
+                const QString kind = tolerance ? CharacteristicTitle(tolerance->characteristic, set.standard) : SignTitle(sign);
+                auto* row = new QListWidgetItem(tr("%1 %2. %3").arg(kind, QString::fromStdString(mbd::Describe(each.item, model->part, set.standard)).simplified(), QString::fromStdString(each.reason)), list);
+                row->setCheckState(Qt::Checked);
+            }
+        }
+        panel.SetMessage(advice.empty() && !body->items.empty() ? tr("Nothing to add here.") : QString());
+        show();
+    };
+    connect(&panel, &ParameterDialog::ValueChanged, &panel, suggest);
+    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
+    connect(list, &QListWidget::itemChanged, &panel, show);
+    suggest();
+    const bool accepted = panel.Run();
+    ResetPicking();
+    if (const auto result = chosen(); accepted && result.items.size() > set.items.size()) {
+        const auto count = static_cast<int>(result.items.size() - set.items.size());
+        StoreAnnotations(result, count == 1 ? tr("Added one annotation.") : tr("Added %1 annotations.").arg(count));
+    }
+    RefreshAnnotations();
+}
+
 void DesktopWorkspace::OnShowAnnotations() {
     if (!MayAnnotate()) {
         return;
@@ -628,7 +703,9 @@ void DesktopWorkspace::BuildAnnotateTab() {
     auto* stackUp = MakeLargeButton(this, command("stackUpButton", tr("Tolerance\nStack-up"), "stack-up",
                                                   tr("Works out how far a gap or distance can be off, through all sizes and parts between"), [this]() { OnStackUp(); }));
     auto* others = MakeSmallButtons(
-        this, {command("annotationSettingsButton", tr("Settings"), "annotation-settings", tr("Sets the general tolerance and the size of the letters"),
+        this, {command("suggestTolerancesButton", tr("Suggest"), "tolerance-advice", tr("Suggests datums and geometric tolerances for a part"),
+                       [this]() { OnSuggestTolerances(); }),
+               command("annotationSettingsButton", tr("Settings"), "annotation-settings", tr("Sets the general tolerance and the size of the letters"),
                        [this]() { OnAnnotationSettings(); }),
                command("showAnnotationsButton", tr("Show or Hide"), "annotations-show", tr("Shows or hides all annotations in the 3D view"),
                        [this]() { OnShowAnnotations(); })});

@@ -2,6 +2,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 # What is annotated on the model: sizes, tolerances, datums, surface texture and welds.
 add_library(spark3d_mbd STATIC
+    src/advice.cpp
     src/annotations.cpp
     src/checks.cpp
     src/part_features.cpp

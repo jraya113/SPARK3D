@@ -401,8 +401,16 @@ void FeatureForm::BoltedJoint() {
         const bool hasPoints = chosen && chosen->sketch && !document::LoosePointsOf(*chosen->sketch).empty();
         place->setCurrentIndex((IsNew() ? hasPoints : !start_.referenceFeatureId.empty()) ? 1 : 0);
     }
-    OnRead([place, sketch, at](FeatureNode& f) {
-        f.referenceFeatureId = place->currentIndex() == 1 ? sketch->currentData().toString().toStdString() : std::string();
+    place->addItem(Tr("In holes that are there"), true);
+    auto* holes = Pick("holes", Tr("Holes:"), Tr("Select the walls of holes in the part under the heads"), {Kind::Face}, true);
+    if (!start_.targetFaceIds.empty()) {
+        Fill(holes, Kind::Face, start_.targetBodyId, start_.targetFaceIds);
+        place->setCurrentIndex(place->count() - 1);
+    }
+    const auto inHoles = [place]() { return place->currentData().toBool(); };
+    OnRead([place, sketch, at, holes, inHoles](FeatureNode& f) {
+        f.targetFaceIds = inHoles() ? holes->Ids(Kind::Face) : std::vector<std::string>();
+        f.referenceFeatureId = place->currentIndex() == 1 && sketch ? sketch->currentData().toString().toStdString() : std::string();
         ReadHolePlace(at, f);
     });
     PickField others;
@@ -459,9 +467,10 @@ void FeatureForm::BoltedJoint() {
     }
     OnChange([=, this]() {
         const bool atPoint = place->currentIndex() == 0;
+        panel_.SetShown(holes->button, inHoles());
         const bool nut = end->currentIndex() == static_cast<int>(document::BoltEnd::Nut);
         if (sketch) {
-            panel_.SetShown(sketch, !atPoint);
+            panel_.SetShown(sketch, !atPoint && !inHoles());
         }
         ShowHolePlace(at);
         panel_.SetShown(washer, head->currentIndex() != static_cast<int>(BoltHead::Countersunk));

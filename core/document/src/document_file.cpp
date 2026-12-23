@@ -5,12 +5,14 @@
 #include "body_record.hpp"
 #include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/document_session.hpp"
 #include "spark3d/document/linked_file.hpp"
 #include "spark3d/document/point_clouds.hpp"
 #include "spark3d/document/layup.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/meshedit/mesh_edit.hpp"
 #include "spark3d/package/package.hpp"
 #include "stored_bodies.hpp"
@@ -181,6 +183,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::SplineCut, "SplineCut"},
     NamedValue{FeatureType::ORing, "ORing"},
     NamedValue{FeatureType::CutParts, "CutParts"},
+    NamedValue{FeatureType::EditFaces, "EditFaces"},
     NamedValue{FeatureType::MeshEdit, "MeshEdit"},
     NamedValue{FeatureType::Lattice, "Lattice"},
     NamedValue{FeatureType::FacePattern, "FacePattern"},
@@ -1170,6 +1173,53 @@ kernel::Result<DocumentState> LoadDocumentWithoutParts(const std::filesystem::pa
         }
     }
     return state;
+}
+
+kernel::Result<kernel::Shape> ReadPartShape(const std::filesystem::path& path) {
+    using Out = kernel::Result<kernel::Shape>;
+    const auto bytes = ReadBytes(path);
+    if (!bytes) {
+        return Out::Failure(bytes.error);
+    }
+    std::string error;
+    const auto text = package::DocumentText(bytes.value, error);
+    if (!text) {
+        return Out::Failure(error);
+    }
+    const json j = json::parse(*text, nullptr, false);
+    auto state = DocumentFromJson(j);
+    if (!state) {
+        return Out::Failure(state.error);
+    }
+    std::vector<kernel::Shape> shapes;
+    if (const auto package = package::Reader::Open(bytes.value)) {
+        if (const auto stored = ReadBodies(*package, HistoryOf(j), state.value)) {
+            for (const auto& body : stored->bodies) {
+                shapes.push_back(body.shape);
+            }
+        }
+    }
+    if (shapes.empty()) {
+        ComponentLibrary library;
+        for (auto& f : state.value.features) {
+            if (!f.componentFile.empty()) {
+                if (!generators::IsLibraryKey(f.componentFile)) {
+                    return Out::Failure("The document uses other files");
+                }
+                f.component = library.Load(f);
+            }
+        }
+        DocumentSession session;
+        if (const auto opened = session.LoadState(state.value); !opened.ok) {
+            return Out::Failure(opened.error);
+        }
+        for (const auto& body : session.ListBodies()) {
+            if (auto shape = session.GetBodyShape(body.id)) {
+                shapes.push_back(std::move(shape.value));
+            }
+        }
+    }
+    return shapes.empty() ? Out::Failure("The document has no bodies") : kernel::MakeCompound(shapes);
 }
 
 void LeaveOutParts(DocumentState& state, const std::set<std::string>& featureIds, ComponentLibrary& library) {

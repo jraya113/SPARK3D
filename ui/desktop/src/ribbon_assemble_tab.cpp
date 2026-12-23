@@ -70,6 +70,8 @@ void DesktopWorkspace::BuildAssembleTab() {
                                   tr("Adds a place for joints, also where there is no face or edge"))}),
                large(CommandItem("connectIMatesButton", tr("Connect\niMates"), "asm.connect_imates",
                                  tr("Holds parts together wherever their iMates have the same name"))),
+               large(CommandItem("suggestButton", tr("Suggest"), "asm.suggest",
+                                 tr("Finds constraints for parts as they lie, and places where a part fits"))),
                large(CommandItem("contactSetButton", tr("Contact\nSet"), "asm.contact_set",
                                  tr("Lets moving parts stop when they touch"))),
                small({CommandItem("showRelationsButton", tr("Show"), "asm.show_relationships",

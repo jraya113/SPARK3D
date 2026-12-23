@@ -67,6 +67,7 @@ struct DesktopWorkspace::OpenDocument {
     bool drawingStarted = false;
     std::shared_ptr<DrawingFile> drawingFile;
     std::optional<electronics::Device> device;
+    std::string boardRecord;
     std::string circuitSetup;
     std::string savedCircuitSetup;
     std::string wiring;
@@ -226,6 +227,7 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(drawingStarted_, with.drawingStarted);
     swap(drawingFile_, with.drawingFile);
     swap(device_, with.device);
+    swap(boardRecord_, with.boardRecord);
     swap(circuitSetup_, with.circuitSetup);
     swap(savedCircuitSetup_, with.savedCircuitSetup);
     swap(wiring_, with.wiring);

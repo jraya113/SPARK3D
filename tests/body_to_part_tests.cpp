@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 namespace {
@@ -161,6 +162,29 @@ TEST_F(BodyToPartTest, EdgesAroundASketchAreCopiedWithoutALink) {
     const auto edges = plane.ProjectShape(session.GetBodyShape(first).value);
     EXPECT_EQ(edges.size(), 12u);
     EXPECT_TRUE(std::all_of(edges.begin(), edges.end(), [](const auto& e) { return e.valid && e.edgeId.empty() && e.bodyId.empty(); }));
+}
+
+TEST_F(BodyToPartTest, TheShapeOfAFileIsReadWithoutItsLinkedFiles) {
+    const auto part = folder / "alone.spark3d";
+    ASSERT_TRUE(SaveDocument(session.ExportState(), part));
+    const auto shape = ReadPartShape(part);
+    ASSERT_TRUE(shape) << shape.error;
+    EXPECT_FALSE(ReadPartShape(folder / "missing.spark3d"));
+
+    DocumentSession assembly;
+    FeatureNode f;
+    f.type = FeatureType::Component;
+    f.name = "alone:1";
+    f.componentFile = ComponentFileName(part);
+    f.component = library.Load(f);
+    ASSERT_TRUE(IsUsable(*f.component)) << f.component->error;
+    ASSERT_TRUE(assembly.AddFeature(f).ok);
+    const auto path = folder / "assembly.spark3d";
+    ASSERT_TRUE(SaveDocument(assembly.ExportState(), path));
+    EXPECT_FALSE(ReadPartShape(path)) << "It would look at another file";
+
+    std::ofstream(folder / "broken.spark3d") << std::string(200000, '[');
+    EXPECT_FALSE(ReadPartShape(folder / "broken.spark3d"));
 }
 
 } // namespace
