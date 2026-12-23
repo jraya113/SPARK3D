@@ -112,7 +112,7 @@ void DesktopWorkspace::OnBodyMaterial() {
         }
     }
     panel.Activate(field);
-    panel.SetCheck([this, choice]() {
+    panel.SetCheck([choice]() {
         const int found = choice->findText(choice->currentText().trimmed(), Qt::MatchFixedString);
         if (found < 0) {
             return tr("There is no material with this name. Type a part of a name and choose one from the list.");
