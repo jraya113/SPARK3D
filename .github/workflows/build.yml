@@ -343,7 +343,7 @@ jobs:
 
       # The programs of a Raspberry Pi in the tests use it.
       - name: Install GPIO Zero
-        run: python -m pip install gpiozero==2.0.1.post3
+        run: python -m pip install --require-hashes -r .github/gpiozero-requirements.txt
 
       - name: Install Open Image Denoise
         run: ./scripts/setup_tools.sh --tools oidn
