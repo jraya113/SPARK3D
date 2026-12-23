@@ -167,8 +167,9 @@ TopoDS_Shape FoldedStrip(const SheetEdge& edge, const EdgeFoldSpec& spec, double
     for (const auto& step : spec.steps) {
         const double radius = std::max(step.radiusMm, kSmallestRadius);
         const double angle = step.angleDeg * std::numbers::pi / 180.0;
-        const gp_Ax1 axis(inner.Translated(inward * radius), turn);
         const gp_Pnt outer = outerOf();
+        // A fold back has its center on the other side of the sheet.
+        const gp_Ax1 axis(angle > 0.0 ? inner.Translated(inward * radius) : outer.Translated(inward * -radius), turn);
         const auto arc = [&](const gp_Pnt& from) {
             return BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(from, from.Rotated(axis, 0.5 * angle),
                                                               from.Rotated(axis, angle))
@@ -425,9 +426,12 @@ kernel::Result<EdgeFold> SheetMetalEngine::FoldAtEdges(
     if (spec.edges.empty() || spec.steps.empty()) {
         return Out::Failure("Pick at least one edge");
     }
+    if (spec.steps.front().angleDeg <= 0.0) {
+        return Out::Failure("The first fold must have an angle of more than 0 degrees");
+    }
     for (const auto& step : spec.steps) {
-        if (step.angleDeg <= 0.0 || step.angleDeg >= 360.0 || step.radiusMm < 0.0 || step.legMm < 0.0) {
-            return Out::Failure("The angle must be from 0 to 360 degrees, and lengths cannot be negative");
+        if (step.angleDeg == 0.0 || std::abs(step.angleDeg) >= 360.0 || step.radiusMm < 0.0 || step.legMm < 0.0) {
+            return Out::Failure("The angle must be less than 360 degrees and not 0, and lengths cannot be negative");
         }
     }
     return Guarded("The sheet could not be folded", [&] {

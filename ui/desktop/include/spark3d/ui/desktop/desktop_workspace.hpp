@@ -410,7 +410,7 @@ private:
     [[nodiscard]] bool HasProfile();
     /// What a sheet metal command needs to have been drawn.
     struct SheetSketch {
-        enum class Kind { Closed, Open, Points };
+        enum class Kind { Closed, Open, Lines, Points };
         const char* command;
         Kind kind;
         int count = 1;

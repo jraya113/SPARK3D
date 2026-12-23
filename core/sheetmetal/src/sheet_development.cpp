@@ -600,6 +600,41 @@ bool SamePoint(const Vec2& a, const Vec2& b) {
     return Distance(a, b) < 10.0 * kLengthTolerance;
 }
 
+/// Puts the ends of lines and splines exactly on the ends that they meet. Edges of a solid may miss
+/// their corner by a little where a slanted cut goes through a bend.
+void CloseGaps(std::vector<ProfileCurve>& curves) {
+    constexpr double kLargestGap = 1.0e-4;
+    const auto canMove = [](const ProfileCurve& c) {
+        return c.kind == SketchCurveKind::Line || c.kind == SketchCurveKind::Spline;
+    };
+    const auto tips = [](ProfileCurve& c) -> std::vector<Vec2*> {
+        if (c.kind == SketchCurveKind::Circle || c.points.size() < 2) {
+            return {};
+        }
+        return {c.kind == SketchCurveKind::Arc ? &c.points[1] : &c.points.front(), &c.points.back()};
+    };
+    for (std::size_t i = 0; i < curves.size(); ++i) {
+        if (!canMove(curves[i])) {
+            continue;
+        }
+        for (Vec2* tip : tips(curves[i])) {
+            const Vec2* nearest = nullptr;
+            double gap = kLargestGap;
+            for (std::size_t j = 0; j < curves.size(); ++j) {
+                for (const Vec2* other : i == j ? std::vector<Vec2*>{} : tips(curves[j])) {
+                    if (Distance(*tip, *other) < gap) {
+                        gap = Distance(*tip, *other);
+                        nearest = other;
+                    }
+                }
+            }
+            if (nearest) {
+                *tip = *nearest;
+            }
+        }
+    }
+}
+
 /// Joins lines that go on in the same direction, where nothing else ends between them.
 void JoinLines(std::vector<ProfileCurve>& curves) {
     const auto isLine = [](const ProfileCurve& c) { return c.kind == SketchCurveKind::Line; };
@@ -780,6 +815,7 @@ kernel::Result<FlatPattern> SheetMetalEngine::MakeFlatPattern(const DevelopmentP
         pattern.thicknessMm = sheet.thickness;
         pattern.outline = sheet.outline;
         pattern.forms = sheet.forms;
+        CloseGaps(pattern.outline);
         JoinLines(pattern.outline);
 
         const std::vector<int> numbers = NumberBends(sheet.regions);

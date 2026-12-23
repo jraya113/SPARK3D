@@ -305,6 +305,11 @@ TEST(SheetMetalTest, HemsHaveTheirLengthAndGap) {
     box = size(HemKind::Rolled, 0.0, 0.0, 4.0, 270.0);
     EXPECT_NEAR(box.SizeZ(), 2.0 * (4.0 + kT), 1.0e-3);
     size(HemKind::Teardrop, 15.0, 0.2, 2.0, 0.0);
+    box = size(HemKind::Rope, 25.0, 0.5, 3.0, 0.0);
+    EXPECT_NEAR(box.SizeX(), 100.0 + 3.0 + kT, 1.0e-3);
+    EXPECT_NEAR(box.SizeZ(), 2.0 * (3.0 + kT), 1.0e-3);
+    EXPECT_FALSE(SheetMetalEngine::HemSteps(HemKind::Rope, 25.0, 7.0, 3.0, 0.0, kT).ok) << "the gap is wider than the roll";
+    EXPECT_FALSE(SheetMetalEngine::HemSteps(HemKind::Rope, 8.0, 0.5, 3.0, 0.0, kT).ok);
     EXPECT_FALSE(SheetMetalEngine::HemSteps(HemKind::Rolled, 0.0, 0.0, 4.0, 330.0, kT).ok);
 }
 

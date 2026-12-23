@@ -156,7 +156,7 @@ void FeatureForm::EdgeFold(bool hem) {
     PickField* endFace = nullptr;
     if (hem) {
         kind = Choice(param::kKind, "kind", Tr("Kind:"),
-                      {Tr("Single"), Tr("Teardrop"), Tr("Rolled"), Tr("Double")}, 0);
+                      {Tr("Single"), Tr("Teardrop"), Tr("Rolled"), Tr("Double"), Tr("Rope")}, 0);
         length = Positive(param::kLength, "length", Tr("Length:"), 12.0);
         gap = Length(param::kGap, "gap", Tr("Gap:"), 0.5, 0.0);
         radius = Positive(param::kRadius, "radius", Tr("Radius:"), rule.thicknessMm);
@@ -215,7 +215,7 @@ void FeatureForm::EdgeFold(bool hem) {
             const bool isRolled = now == sheetmetal::HemKind::Rolled;
             panel_.SetShown(length, !isRolled);
             panel_.SetShown(gap, !isRolled);
-            panel_.SetShown(radius, isRolled || now == sheetmetal::HemKind::Teardrop);
+            panel_.SetShown(radius, isRolled || now == sheetmetal::HemKind::Teardrop || now == sheetmetal::HemKind::Rope);
             panel_.SetShown(angle, isRolled);
         }
         panel_.SetShown(width, extent->currentIndex() == static_cast<int>(sheetmetal::FlangeWidth::Centered));
@@ -574,12 +574,17 @@ void FeatureForm::SheetLoft() {
     const auto given = [this](std::size_t i) {
         return i < start_.referenceFeatureIds.size() ? start_.referenceFeatureIds[i] : std::string();
     };
-    auto* first = SketchChoice("sketch", Tr("First end:"), Shape::Closed, given(0));
-    auto* second = SketchChoice("secondSketch", Tr("Second end:"), Shape::Closed, given(1));
-    // The last two closed sketches, in the order in which they were drawn
+    auto* first = SketchChoice("sketch", Tr("First end:"), Shape::Lines, given(0));
+    auto* second = SketchChoice("secondSketch", Tr("Second end:"), Shape::Lines, given(1));
+    const auto isOpen = [this](const QString& id) {
+        const auto f = workspace_.session_.GetFeature(id.toStdString());
+        return f && f->sketch && !document::ProfileOf(*f->sketch).empty() ? std::optional(!document::IsClosedProfile(*f->sketch))
+                                                                          : std::nullopt;
+    };
+    // The last two sketches that are both closed or both open, in the order in which they were drawn
     for (int i = second->currentIndex() - 1; IsNew() && i >= 0; --i) {
-        const auto f = workspace_.session_.GetFeature(second->itemData(i).toString().toStdString());
-        if (f && f->sketch && document::IsClosedProfile(*f->sketch)) {
+        const auto open = isOpen(second->itemData(i).toString());
+        if (open && open == isOpen(second->currentData().toString())) {
             first->setCurrentIndex(i);
             break;
         }
@@ -592,8 +597,10 @@ void FeatureForm::SheetLoft() {
     auto* kFactor = Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
     NewSheetFollowsRule({{thickness, document::kSheetThickness}, {radius, document::kSheetBendRadius}, {kFactor, document::kSheetKFactor}});
     Number(param::kCount, "facets", Tr("Flat pieces:"), Unit::Count, 6, 1, 24)->setToolTip(Tr("In a quarter of a round end"));
-    NewSheetFollowsRule({{Positive(param::kGap, "gap", Tr("Seam gap:"), 0.5), document::kSheetGap}});
+    auto* gap = Positive(param::kGap, "gap", Tr("Seam gap:"), 0.5);
+    NewSheetFollowsRule({{gap, document::kSheetGap}});
     Check(param::kFlipped, "flipped", Tr("Put the sheet around the sketches"));
+    OnChange([this, first, gap, isOpen]() { panel_.SetShown(gap, !isOpen(first->currentData().toString()).value_or(false)); });
 }
 
 } // namespace spark3d::ui::desktop

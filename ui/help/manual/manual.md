@@ -2696,6 +2696,7 @@ Choose the kind:
 - **Teardrop** folds it over until its end comes down on the sheet.
 - **Rolled** rolls the edge up by the angle you type.
 - **Double** folds it over twice.
+- **Rope** rolls it around a space for a rope or a wire, and then lets it run along the sheet. The radius is that of the roll.
 
 The length is measured from the outside of the fold.
 
@@ -2709,11 +2710,13 @@ The sheet lies inside the solid, or around it with **Put the sheet around the so
 
 #### Lofted Flange {#sheetLoftButton sheet.loft icon=sheet-loft}
 
-Makes a folded duct between two closed sketches, such as a rectangle and a circle.
+Makes a folded duct between two closed sketches, such as a rectangle and a circle, or an open chute between two open ones.
 
 Draw the two ends on parallel planes, for example with a work plane. Both must bulge outwards everywhere. SPARK3D joins them with flat pieces and a bend between each two, so the duct can be unfolded and made on a press brake. More **Flat pieces** follow a round end more closely. Sharp corners get a small radius for the bends.
 
-The seam lies in the middle of the widest piece. The sheet lies inside the sketches, or around them with **Put the sheet around the sketches**.
+Open sketches, such as a U and an arc, must turn one way only, and their ends must point the same way.
+
+The seam of a closed duct lies in the middle of the widest piece. The sheet lies inside the sketches, or around them with **Put the sheet around the sketches**.
 
 #### Contour Roll {#sheetRollButton sheet.roll icon=sheet-roll}
 
