@@ -31,7 +31,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::Fillet: {
-        static const Names kNames{param::kRadius, param::kRadius2, param::kFlipped};
+        static const Names kNames{param::kRadius, param::kRadius2, param::kFlipped, param::kChord,
+                                  param::kMiddleRadius, param::kMiddleAt};
         return kNames;
     }
     case FeatureType::Sphere: {
@@ -103,7 +104,12 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::Draft: {
-        static const Names kNames{param::kAngleDeg, param::kAxis};
+        static const Names kNames{param::kAngleDeg, param::kAxis, param::kKind, param::kPlane,
+                                  param::kOffset, param::kAngle2Deg, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::AlignBody: {
+        static const Names kNames{param::kOffset, param::kAngleDeg, param::kFlipped};
         return kNames;
     }
     case FeatureType::Sweep: {
@@ -241,7 +247,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::ExtrudeSketch: {
         static const Names kNames{param::kDistance, param::kSide, param::kDistance2,
-                                  param::kExtent, param::kTaperDeg, param::kSurface};
+                                  param::kExtent, param::kTaperDeg, param::kSurface,
+                                  param::kThickness, param::kWallSide, param::kStart, param::kOffset};
         return kNames;
     }
     case FeatureType::RevolveSketch: {
@@ -249,11 +256,12 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::SweepSketch: {
-        static const Names kNames{param::kParallel, param::kSurface};
+        static const Names kNames{param::kParallel, param::kSurface, param::kTwistDeg, param::kTaperDeg,
+                                  param::kRails, param::kScaleToRail};
         return kNames;
     }
     case FeatureType::LoftSketch: {
-        static const Names kNames{param::kRuled, param::kSurface};
+        static const Names kNames{param::kRuled, param::kSurface, param::kRails, param::kStartWeight, param::kEndWeight};
         return kNames;
     }
     case FeatureType::RibSketch: {
@@ -529,6 +537,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::ExtendEdges:
     case FeatureType::ReplaceFace:
     case FeatureType::SplitFace:
+    case FeatureType::AlignBody:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:

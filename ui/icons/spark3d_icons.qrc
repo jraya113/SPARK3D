@@ -1,6 +1,12 @@
 <RCC>
     <qresource prefix="/spark3d/ui/icons">
         <file>svg/about.svg</file>
+        <file>svg/draft-both-sides.svg</file>
+        <file>svg/draft-from-base.svg</file>
+        <file>svg/draft-from-plane.svg</file>
+        <file>svg/start-face.svg</file>
+        <file>svg/start-offset.svg</file>
+        <file>svg/start-sketch.svg</file>
         <file>svg/sweep-parallel.svg</file>
         <file>svg/sweep-follow-path.svg</file>
         <file>svg/shell-outside.svg</file>
@@ -74,6 +80,9 @@
         <file>svg/windows-stacked.svg</file>
         <file>svg/draft-analysis.svg</file>
         <file>svg/units.svg</file>
+        <file>svg/wall-inside.svg</file>
+        <file>svg/wall-middle.svg</file>
+        <file>svg/wall-outside.svg</file>
         <file>svg/wall-thickness.svg</file>
         <file>svg/boundary-patch.svg</file>
         <file>svg/box.svg</file>

@@ -131,6 +131,7 @@ enum class FeatureType {
     /// body, and moved and turned from there. The document keeps `plane` there.
     JointOrigin,
     SplitFace,  // Divides targetFaceIds at a plane, a flat face or the lines of a sketch
+    AlignBody,  // Moves the target body so that its targetFaceId meets toolFaceId, which stays in place
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -156,6 +157,11 @@ enum class ThreadStandard { IsoMetric, AnsiUnified };
 enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
+/// Offset starts at a distance from the sketch, Face at the flat face in targetFaceIds, on any body.
+enum class ExtrudeStart { Sketch, Offset, Face };
+/// What a Draft turns the faces around: the lowest plane of the body along `axis`, or a chosen plane.
+/// With BothSides, they get smaller on both sides of it.
+enum class DraftKind { FromBase, FromPlane, BothSides };
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
 enum class RuledKind { Normal, Tangent, AlongAxis }; // Which way a RuledSurface leaves its edges
 enum class GearsMade { Both, First, Second };
@@ -189,8 +195,9 @@ struct FeatureNode {
     std::vector<std::string> toolBodyIds; // Further bodies used by a feature with many inputs. A Component takes their place
     std::string toolFaceId;               // Face on toolBodyId
     std::string referenceFeatureId;       // Work plane, work axis or sketch used by this feature
-    /// The path sketch of a SweepSketch, the section sketches of a LoftSketch in order, or the
-    /// features that a pattern or mirror repeats. Without any, those repeat the whole body.
+    /// The path sketch of a SweepSketch, the section sketches of a LoftSketch in order, both with the
+    /// sketches of their guide rails at the end (the parameter "rails" counts them), or the features that
+    /// a pattern or mirror repeats. Without any, those repeat the whole body.
     std::vector<std::string> referenceFeatureIds;
     /// The areas of the sketch `referenceFeatureId` that the feature uses. Without any, all of it.
     std::vector<AreaRef> areas;
