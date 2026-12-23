@@ -22,9 +22,16 @@ void CutActor(vtkActor* actor, const Cut& cut) {
         mapper->AddClippingPlane(plane);
     }
     if (cut.either && cut.planes.size() == 2) {
-        // VTK leaves out what any of the planes cuts away.
-        actor->GetShaderProperty()->AddFragmentShaderReplacement(
-            "//VTK::Clip::Impl", true, "  if (clipDistancesVSOutput[0] < 0.0 && clipDistancesVSOutput[1] < 0.0) discard;\n", false);
+        // VTK leaves out what any of the planes cuts away. This goes through the planes in a loop as VTK
+        // does. With the distances read one by one, the Mesa that tests on Windows cuts nothing away.
+        actor->GetShaderProperty()->AddFragmentShaderReplacement("//VTK::Clip::Impl", true,
+                                                                 "  bool isKept = false;\n"
+                                                                 "  for (int planeNum = 0; planeNum < numClipPlanes; planeNum++)\n"
+                                                                 "    {\n"
+                                                                 "    if (clipDistancesVSOutput[planeNum] >= 0.0) isKept = true;\n"
+                                                                 "    }\n"
+                                                                 "  if (!isKept) discard;\n",
+                                                                 false);
     }
     // VTK 9.3 declares the number of planes in both of its shaders. On tablets and phones (OpenGL
     // ES) a whole number is less precise in the second one, and then the two don't fit together:
