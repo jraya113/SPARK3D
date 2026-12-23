@@ -1,6 +1,7 @@
 #include "controllers.hpp"
 
 #include "esp32_chips.hpp"
+#include "pi_computer.hpp"
 #include "pico_chip.hpp"
 #include "plc.hpp"
 #include "renode_chips.hpp"
@@ -131,6 +132,9 @@ std::optional<std::string> ChipOf(const Component& component) {
     if (component.pins.size() > 20 && IsPico(value + " " + component.package)) {
         return std::string(kPicoChip);
     }
+    if (component.pins.size() > 25 && IsPiComputer(component.value + " " + component.package)) {
+        return std::string(kPiComputer);
+    }
     if (const auto* chip = FindRenodeChip(value)) {
         return std::string(chip->name);
     }
@@ -167,7 +171,7 @@ std::vector<Programmable> FindProgrammable(const Device& device) {
         // The clock of these chips is a multiple of the crystal, which the program chooses.
         const auto* renode = RenodeChipNamed(*chip);
         const auto* esp32 = Esp32ChipNamed(*chip);
-        double hertz = esp32 ? esp32->hertz : *chip == kPicoChip ? kPicoHertz : renode ? renode->hertz : IsArduino(component) ? 16e6 : 0.0;
+        double hertz = esp32 ? esp32->hertz : *chip == kPicoChip ? kPicoHertz : *chip == kPiComputer ? kPiHertz : renode ? renode->hertz : IsArduino(component) ? 16e6 : 0.0;
         for (const auto& other : device.components) {
             if (hertz > 0.0 || !(other.reference.starts_with("Y") || other.reference.starts_with("X"))) {
                 continue;
@@ -244,6 +248,9 @@ double MostHertz(std::string_view chip) {
     if (chip == kPicoChip) {
         return kPicoMostHertz;
     }
+    if (chip == kPiComputer) {
+        return kPiHertz;
+    }
     if (const auto* esp32 = Esp32ChipNamed(chip)) {
         return esp32->hertz;
     }
@@ -252,11 +259,11 @@ double MostHertz(std::string_view chip) {
 }
 
 ChipSimulator SimulatorOf(std::string_view chip) {
-    return chip == kPicoChip ? ChipSimulator::Node : RenodeChipNamed(chip) ? ChipSimulator::Renode : ChipSimulator::BuiltIn;
+    return chip == kPiComputer ? ChipSimulator::Python : chip == kPicoChip ? ChipSimulator::Node : RenodeChipNamed(chip) ? ChipSimulator::Renode : ChipSimulator::BuiltIn;
 }
 
 bool SetsOwnClock(std::string_view chip) {
-    return chip == kPicoChip || chip == kPlcChip || Esp32ChipNamed(chip);
+    return chip == kPicoChip || chip == kPlcChip || chip == kPiComputer || Esp32ChipNamed(chip);
 }
 
 bool IsLogicController(std::string_view chip) {
@@ -285,6 +292,10 @@ kernel::Result<std::string> ReadProgramFile(std::string_view content, std::strin
     using Res = kernel::Result<std::string>;
     if (chip == kPlcChip) {
         auto error = CheckPlcProgram(content);
+        return error.empty() ? Res::Success(std::string(content)) : Res::Failure(std::move(error));
+    }
+    if (chip == kPiComputer) {
+        auto error = CheckPiProgram(content);
         return error.empty() ? Res::Success(std::string(content)) : Res::Failure(std::move(error));
     }
     if (const auto* esp32 = Esp32ChipNamed(chip)) {
@@ -331,11 +342,13 @@ kernel::Result<std::string> ReadProgramFile(std::string_view content, std::strin
 
 void AddController(
     Circuit& circuit,
-    const Component& component,
+    const Component& drawn,
     const Firmware& firmware,
     int number,
     const std::map<std::string, int>& pinCount,
     const std::function<std::string(const Pin&)>& node) {
+    const bool isPi = ChipOf(drawn) == kPiComputer;
+    const Component component = isPi ? WithPiNames(drawn) : drawn;
     if (IsPlc(component)) {
         AddPlc(circuit, component, firmware, number, pinCount, node);
         return;
@@ -345,7 +358,7 @@ void AddController(
     const auto* renode = RenodeChipNamed(ChipOf(component).value_or(""));
     const bool isPico = ChipOf(component) == kPicoChip;
     const auto* esp32 = Esp32ChipNamed(ChipOf(component).value_or(""));
-    const bool isLow = renode || isPico || esp32; // For 3.3 V
+    const bool isLow = renode || isPico || esp32 || isPi; // For 3.3 V
     const Pin* supply = isLow ? FirstPin(component, {"VDD", "VDD33", "VDD3P3", "VDDA", "3V3", "+3V3", "3.3V", "IVDD", "IOVDD", "VDDIO", "VCC", "3V3_OUT", "3V3(OUT)", "3V3 OUT"})
                                : FirstPin(component, {"VCC", "+5V", "5V", "VDD", "AVCC"});
     if (!ground || !supply) {
@@ -356,6 +369,10 @@ void AddController(
     out.reference = component.reference;
     out.chip = ChipOf(component).value_or("");
     out.hertz = firmware.hertz;
+    if (isPi) {
+        out.name = firmware.name;
+        out.revision = PiRevision(component.value + " " + component.package);
+    }
     auto program = ReadProgramFile(firmware.hex, out.chip).value;
     if (isLow) {
         out.hex = std::move(program);
@@ -376,7 +393,7 @@ void AddController(
     lines.push_back("b" + name + "s " + inside + " " + out.ground + " i=" + (esp32 ? "0.045" : "0.01") + "*min(1,max(0,v(" + inside + "," + out.ground + ")-1.8))");
     CircuitPart chip;
     chip.reference = component.reference;
-    chip.description = "Microcontroller " + component.value;
+    chip.description = (isPi ? "" : "Microcontroller ") + component.value;
     chip.plus = out.supply;
     chip.minus = out.ground;
     chip.current = "v" + name + "s#branch";
@@ -392,8 +409,13 @@ void AddController(
         // The regulators on the board, and the capacitors beside them.
         lines.push_back("c" + name + "s " + out.supply + " " + out.ground + (isLow ? " 10u" : " 47u"));
         const auto regulator = [&](const std::string& from, const std::string& to, const std::string& volts, const char* amps, const char* suffix) {
-            lines.push_back("b" + name + suffix + " " + from + " " + to + " i=min(" + amps + ",max(0,50*(min(" + volts + ",v(" + from + "," +
-                            out.ground + ")-1)-v(" + to + "," + out.ground + "))))");
+            // The smaller of two voltages, and no current backwards. Both are without a corner, where
+            // the simulator could get stuck. It has no good slope for "^", so there are products.
+            const auto smooth = [](const std::string& value, const char* width) { return "sqrt(" + value + "*" + value + "+" + width + ")"; };
+            const std::string most = "(v(" + from + "," + out.ground + ")-1)";
+            const std::string target = "0.5*(" + volts + "+" + most + "-" + smooth("(" + volts + "-" + most + ")", "1e-3") + ")";
+            const std::string wanted = "(50*(" + target + "-v(" + to + "," + out.ground + ")))";
+            lines.push_back("b" + name + suffix + " " + from + " " + to + " i=min(" + amps + ",0.5*(" + wanted + "+" + smooth(wanted, "1e-5") + "))");
         };
         if (system) {
             // USB feeds VSYS through a diode, and the regulator behind it also works with less than 3.3 V.
@@ -409,7 +431,7 @@ void AddController(
                 lines.push_back("r" + name + "a " + out.supply + " " + out.analogReference + " 200");
             }
         } else if (usb) {
-            regulator(node(*usb), out.supply, "3.3", esp32 ? "0.8" : "0.15", "r3");
+            regulator(node(*usb), out.supply, "3.3", esp32 ? "0.8" : isPi ? "0.5" : "0.15", "r3");
         } else if (const Pin* in = FirstPin(component, {"VIN"})) {
             regulator(node(*in), out.supply, "5", "0.8", "r5");
         }
@@ -417,6 +439,14 @@ void AddController(
             regulator(out.supply, node(*low), "3.3", "0.15", "r3");
             lines.push_back("c" + name + "l " + node(*low) + " " + out.ground + " 1u");
         }
+    }
+
+    if (isPi && usb) {
+        // The computer takes its power from 5 V. How much depends on the model and on what it does.
+        const std::string from = node(*usb);
+        lines.push_back("b" + name + "pi " + from + " " + out.ground + " i=0.6*min(1,max(0,v(" + from + "," + out.ground + ")-3.5))");
+        lines.push_back("c" + name + "pi " + from + " " + out.ground + " 10u");
+        circuit.assumptions.push_back(component.reference + " takes 0.6 A from 5 V, as a Raspberry Pi 4 does without much to do.");
     }
 
     if (const Pin* enable = esp32 ? FirstPin(component, {"EN", "CHIP_PU", "CHIP_EN", "RST", "RESET", "~{RST}", "~{RESET}"}) : nullptr) {
@@ -460,7 +490,7 @@ void AddController(
         CircuitPart part;
         part.reference = component.reference;
         part.description = std::string("Pin P") + p.port + std::to_string(p.bit) + (isArduino ? " (" + label + ")" : "");
-        if (isPico || esp32) {
+        if (isPico || esp32 || isPi) {
             part.description = "Pin GPIO" + std::to_string(p.bit);
         } else if (renode && renode->ports == RenodeChip::Ports::Nrf52) {
             part.description = std::string("Pin P") + p.port + (p.bit < 10 ? ".0" : ".") + std::to_string(p.bit);
@@ -472,13 +502,13 @@ void AddController(
         part.current = "v" + own + "#branch";
         part.power = CircuitPart::Power::Partial;
         part.limitOf = CircuitPart::Limit::Current;
-        part.limit = isPico ? 0.012 : renode ? renode->pinAmps : 0.04;
+        part.limit = isPi ? 0.016 : isPico ? 0.012 : renode ? renode->pinAmps : 0.04;
         circuit.parts.push_back(std::move(part));
         out.pins.push_back(std::move(p));
     };
     for (const auto& pin : component.pins) {
         const auto pins = pinCount.find(pin.net);
-        if (pins == pinCount.end() || pins->second < 2) {
+        if (pin.net.empty() || pins == pinCount.end() || pins->second < 2) {
             continue;
         }
         const std::string label = Upper(pin.name);
@@ -491,8 +521,8 @@ void AddController(
             if (p.bit < 0 || p.bit >= esp32->pins) {
                 continue;
             }
-        } else if (isPico) {
-            if (!std::regex_search(label, m, picoName) || std::stoi(m[1]) >= kPicoPins) {
+        } else if (isPico || isPi) {
+            if (!std::regex_search(label, m, picoName) || std::stoi(m[1]) >= (isPi ? kPiPins : kPicoPins)) {
                 continue;
             }
             p.port = '0';
@@ -532,7 +562,10 @@ void AddController(
             out.pins.push_back(std::move(p));
             continue;
         }
-        p.channel = esp32 ? (IsEsp32Analog(*esp32, p.bit) ? 0 : -1) : isPico ? (p.bit >= 26 ? p.bit - 26 : -1) : renode ? AnalogChannel(*renode, p.port, p.bit) : AnalogChannel(out.chip, p.port, p.bit);
+        p.channel = esp32 ? (IsEsp32Analog(*esp32, p.bit) ? 0 : -1) : isPi ? -1 : isPico ? (p.bit >= 26 ? p.bit - 26 : -1) : renode ? AnalogChannel(*renode, p.port, p.bit) : AnalogChannel(out.chip, p.port, p.bit);
+        if (isPi && (p.bit == 2 || p.bit == 3)) { // For I2C, the board has these.
+            lines.push_back("r" + name + "u" + std::to_string(p.bit) + " " + out.supply + " " + p.node + " 1.8k");
+        }
         connect(std::move(p), pin.name);
     }
     if (system && !HasWireless(component.value) && !used.contains({'0', kPicoLed})) {

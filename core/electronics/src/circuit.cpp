@@ -3,6 +3,7 @@
 #include "component_models.hpp"
 #include "controllers.hpp"
 #include "displays.hpp"
+#include "pi_computer.hpp"
 #include "plc.hpp"
 
 #include <nlohmann/json.hpp>
@@ -108,8 +109,8 @@ CircuitSetup SuggestSetup(const Device& device) {
         if (const Pin* output = RegulatorOutput(component)) {
             regulated.insert(output->net);
         }
-        if (IsPlc(component)) {
-            out.seconds = 5.0; // What such a controller does takes seconds.
+        if (IsPlc(component) || ChipOf(component) == kPiComputer) {
+            out.seconds = 5.0; // What these do takes seconds.
         }
     }
     std::size_t most = 0;
@@ -226,6 +227,7 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
         }
     }
     std::vector<const Component*> displays;
+    std::vector<const Component*> converters;
     int id = 0;
     for (const auto& component : device.components) {
         if (HasNoFunction(component)) {
@@ -252,6 +254,10 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
             displays.push_back(&component);
             continue;
         }
+        if (IsProgramConverter(component)) {
+            converters.push_back(&component);
+            continue;
+        }
         if (component.isConnector) {
             continue;
         }
@@ -268,6 +274,9 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
     }
     for (const Component* display : displays) {
         AddProgramDisplay(out, device, *display);
+    }
+    for (const Component* converter : converters) {
+        AddProgramConverter(out, device, *converter, ++id);
     }
     for (int i = 1; i <= free; ++i) {
         out.netlist.push_back("rfree" + std::to_string(i) + " free" + std::to_string(i) + " 0 1e9");
@@ -325,7 +334,9 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
     if (std::ranges::any_of(out.controllers, [](const Controller& c) { return !c.hex.empty() && !IsLogicController(c.chip); })) {
         // Each exchange with Renode takes about a millisecond, and one with a Pico or an ESP32 much less.
         const bool isRenode = std::ranges::any_of(out.controllers, [](const Controller& c) { return SimulatorOf(c.chip) == ChipSimulator::Renode; });
-        step = isRenode ? std::max(5e-6, setup.seconds / 10000.0) : std::max(2e-6, setup.seconds / 50000.0);
+        // A Raspberry Pi is only asked when something happens.
+        const bool isPi = std::ranges::all_of(out.controllers, [](const Controller& c) { return SimulatorOf(c.chip) == ChipSimulator::Python || IsLogicController(c.chip); });
+        step = isPi ? std::max(2e-6, setup.seconds / 200000.0) : isRenode ? std::max(5e-6, setup.seconds / 10000.0) : std::max(2e-6, setup.seconds / 50000.0);
         for (auto& controller : out.controllers) {
             controller.interval = step;
         }

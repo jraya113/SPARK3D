@@ -30,6 +30,7 @@ add_library(spark3d_electronics STATIC
     src/kicad_board.cpp
     src/kicad_cli.cpp
     src/loads.cpp
+    src/pi_computer.cpp
     src/pico_chip.cpp
     src/plc.cpp
     src/plc_device.cpp
@@ -90,6 +91,7 @@ if(SPARK3D_NGSPICE_INCLUDE_DIR AND SPARK3D_NGSPICE_LIBRARY)
     endif()
     include(AvrLibrary.cmake)
     include(PicoFiles.cmake)
+    include(PiFiles.cmake)
     include(Esp32Library.cmake)
 elseif(SPARK3D_REQUIRE_DEPS AND NOT SPARK3D_MOBILE)
     message(FATAL_ERROR "ngspice was not found (SPARK3D_REQUIRE_DEPS)")

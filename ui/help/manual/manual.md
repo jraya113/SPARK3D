@@ -2433,7 +2433,7 @@ A servo turns to the angle that the length of its pulses asks for. The current i
 - Text displays with an HD44780 or a compatible chip, on wires or behind an I2C adapter with "I2C" and "LCD" in its value. The size comes from the value, such as `LCD2004`.
 - OLED displays with an SSD1306 or SH1106 on I2C, with 128 × 64 or 128 × 32 dots.
 
-Text and OLED displays need a microcontroller with a program. I2C works on the I2C pins of the chip. The usual addresses are 0x27 for text and 0x3C for OLED, and another one can be in the value, such as `LCD1602 I2C 0x3F`. Characters that a program draws itself appear as ▒.
+Text and OLED displays need an AVR chip or a Raspberry Pi computer with a program. I2C works on the I2C pins of the chip. The usual addresses are 0x27 for text and 0x3C for OLED, and another one can be in the value, such as `LCD1602 I2C 0x3F`. Characters that a program draws itself appear as ▒.
 
 **Programs of microcontrollers:** a board with one of these microcontrollers can run its real program in the simulation:
 
@@ -2444,6 +2444,7 @@ Text and OLED displays need a microcontroller with a program. I2C works on the I
 | nRF52840 and FE310 | Pins and serial ports | Renode |
 | ESP32, ESP32-S3, ESP32-C3 and ESP32-C6, and boards with them such as the ESP32 DevKit | Pins, PWM, analog inputs, the two analog outputs of the first ESP32, serial port and USB serial | Nothing else |
 | Raspberry Pi Pico and Pico W, and other boards with an RP2040 | Pins, PWM, PIO, analog inputs, serial ports and USB serial, the LED on the Pico | Node.js |
+| Raspberry Pi computers with a 40-pin connector, such as the Pi 3, 4, 5 and Zero | Pins, PWM, displays, analog converters, serial output of a program in Python | Python |
 
 The Raspberry Pi Pico 2 and the ESP32-S2, C2, H2 and P4 can't run a program.
 
@@ -2477,6 +2478,20 @@ These simulations are much faster than those with Renode, and the pins are excha
 - The S3, C3 and C6 always run at their highest clock. If the program sets a lower one, short waits that count clock cycles end too early.
 - Boards whose pins have other names than `GPIO4`, `IO4` or `D4` of the chip, such as the XIAO and Nano ESP32, are not recognized.
 - If BOOT (GPIO0, or GPIO9 on the C3 and C6) is low at the start, the chip waits for a new program, as a real one does. SPARK3D says so.
+
+**For a Raspberry Pi computer**, choose a program in Python, a `.py` file. A component is recognized by its value, such as `Raspberry Pi 5`, and its 40 pins, as KiCad's library has it. The program is not simulated: it really runs on your computer, with simulated pins and a simulated clock.
+
+1. Install [Python](https://www.python.org/downloads/), version 3.9 or later. SPARK3D says so when it is missing. If your program uses GPIO Zero, also enter `py -m pip install gpiozero` in a terminal, or `python3 -m pip install gpiozero` on Linux.
+2. Choose the program. Read it with **Show Program…** if it is not your own, because it can do what any other program on your computer can, such as change files.
+3. Turn on **Allow this program**. SPARK3D remembers this for exactly this text, on this computer only. Without it, the simulation does not start.
+
+Programs can use GPIO Zero, RPi.GPIO, spidev, smbus, smbus2 and serial. A Raspberry Pi has no analog inputs, so programs often read an MCP3008. That chip and the MCP3004, MCP3204 and MCP3208 work on the SPI pins GPIO9, GPIO10 and GPIO11, with GPIO8 or GPIO7 at CS. Text and OLED displays work too. Some things are different from a real Raspberry Pi:
+
+- Only the time that the program waits passes in the circuit, because the speed of the computer is not simulated. A program that calculates for more than 3 seconds without a pause gets out of step, and SPARK3D says so.
+- The program starts at once when the power comes on. A real one takes many seconds to start Linux.
+- Linux itself, the camera, the screen, sound, and the libraries pigpio, lgpio and Blinka are not there. Other sensors on I2C don't answer.
+- The network and the files that the program uses are those of your computer.
+- A program can only be one file. Packages from the internet must be installed in the same Python.
 
 **Programs of PLCs:** a PLC from [New PLC](#newPlcButton), or a component of a board with "PLC" in its value and terminals such as `24V`, `GND`, `I0.0` and `Q0.0`, runs a program in Structured Text, one of the languages of the standard IEC 61131-3. Nothing else has to be installed to run it. The free [OpenPLC Editor](https://github.com/Autonomy-Logic/openplc-editor) also draws ladder diagrams and function blocks, and turns them into Structured Text:
 
@@ -2522,7 +2537,7 @@ SPARK3D runs each task at its interval, with the standard timers, counters and f
 
 The heat of a chip is what the other parts leave of the power from the supplies. If there are several such chips, SPARK3D shares that heat equally among them and says so. All heat goes into the board, and the components themselves are not cooled by the air, so the real board is usually a little cooler. The inside of a component is hotter than the board below it: its data sheet says by how much for each watt. The copper is spread evenly over the board, so wide copper areas below a hot part cool better than shown. Holes of up to 2 mm are left out, which [Mesh Settings](#meshSettingsButton) can change. The heat of motors is left out, and so are devices in an assembly. Simulate a time that is typical for the device, because the study uses the average power and shows the temperatures after they have settled.
 
-The ground, the voltages, the switches, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
+The ground, the voltages, the switches, the time and the programs are saved in the document. Anyone who gets the document also gets the programs, those in Python as readable text.
 
 #### Wiring {#wiringButton icon=wiring}
 

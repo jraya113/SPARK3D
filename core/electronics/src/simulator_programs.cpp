@@ -13,9 +13,11 @@ namespace {
 #ifdef _WIN32
 constexpr const wchar_t* kRenode = L"renode.exe";
 constexpr const wchar_t* kNode = L"node.exe";
+constexpr const wchar_t* kPython = L"python.exe";
 #else
 constexpr const char* kRenode = "renode";
 constexpr const char* kNode = "bin/node";
+constexpr const char* kPython = "bin/python3";
 #endif
 
 /// Looks in a folder and one level below, because an unpacked download has a folder of its own.
@@ -108,6 +110,54 @@ fs::path FindNode(const fs::path& chosen) {
         }
     }
     return {};
+}
+
+bool HasPython(const fs::path& folder) {
+    return !FindIn(folder, kPython).empty();
+}
+
+fs::path FindPython(const fs::path& chosen) {
+    if (auto found = FindIn(chosen, kPython); !found.empty()) {
+        return found;
+    }
+#ifdef _WIN32
+    // The folder "WindowsApps" in PATH can hold a python.exe that only opens the store. So PATH
+    // comes last, and that one is left out.
+    if (const auto place = Environment(L"LOCALAPPDATA"); !place.empty()) {
+        for (const auto* folder : {L"Programs\\Python", L"Python"}) {
+            if (auto found = FindIn(fs::path(place) / folder, kPython); !found.empty()) {
+                return found;
+            }
+        }
+        // From the store. The folder is there only when it is installed, and the file in it is a kind of link.
+        std::error_code ec;
+        for (fs::directory_iterator it(fs::path(place) / L"Microsoft" / L"WindowsApps", ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code missing;
+            if (it->path().filename().wstring().starts_with(L"PythonSoftwareFoundation.Python.3") &&
+                fs::exists(fs::symlink_status(it->path() / kPython, missing))) {
+                return it->path() / kPython;
+            }
+        }
+    }
+    if (const auto place = Environment(L"ProgramFiles"); !place.empty()) {
+        if (auto found = FindIn(place, kPython); !found.empty()) {
+            return found;
+        }
+    }
+    const auto found = FindOnPath(kPython);
+    return found.parent_path().filename() == L"WindowsApps" ? fs::path() : found;
+#else
+    if (auto found = FindOnPath("python3"); !found.empty()) {
+        return found;
+    }
+    for (const char* folder : {"/usr/local", "/opt/homebrew", "/usr"}) {
+        std::error_code ec;
+        if (fs::is_regular_file(fs::path(folder) / kPython, ec)) {
+            return fs::path(folder) / kPython;
+        }
+    }
+    return {};
+#endif
 }
 
 } // namespace spark3d::electronics

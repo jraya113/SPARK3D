@@ -65,6 +65,7 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | simavr, in the library `spark3d-avr` that `spark3d-circuit` loads | GPL-3.0-or-later | https://github.com/buserror/simavr |
 | Renode, installed by the user | MIT | https://renode.io |
 | rp2040js, which comes with SPARK3D. Copyright (c) 2021 Uri Shaked | MIT | https://github.com/wokwi/rp2040js |
+| Python, installed by the user, which runs programs of a Raspberry Pi | PSF-2.0 | https://www.python.org |
 | Node.js, installed by the user, which runs rp2040js | MIT, with parts under other licenses | https://nodejs.org |
 | esp32sim, in the library `spark3d-esp32` that `spark3d-circuit` loads | MIT | https://github.com/mikroverk/esp32sim |
 | Start programs of the ESP32 chips (esp-rom-elfs), unchanged, which come with SPARK3D. Copyright Espressif Systems | Apache-2.0 | https://github.com/espressif/esp-rom-elfs |

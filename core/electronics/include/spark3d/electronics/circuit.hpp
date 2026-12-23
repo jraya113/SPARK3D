@@ -23,7 +23,7 @@ struct Supply {
 struct Firmware {
     std::string reference; // The component that runs it, such as "U1"
     std::string name;      // Of the file it came from, without the folder
-    std::string hex;       // In the Intel HEX format, which Arduino and other compilers write. Of a logic controller its text
+    std::string hex;       // In the Intel HEX format, which Arduino and other compilers write. Of a logic controller or a Raspberry Pi its text
     double hertz = 0.0;    // Clock of the chip
 };
 
@@ -71,7 +71,7 @@ struct Programmable {
 
 /// Checks the content of a program file for a chip and gives it in the Intel HEX format. The file
 /// can be in that format already, or in the ELF or UF2 format that compilers make. The program of a
-/// logic controller is Structured Text and stays as it is.
+/// logic controller is Structured Text, that of a Raspberry Pi is Python, and both stay as they are.
 [[nodiscard]] kernel::Result<std::string> ReadProgramFile(std::string_view content, std::string_view chip);
 /// The same for a file. An ESP32 needs more than its program, and compilers put the rest into files beside it.
 [[nodiscard]] kernel::Result<std::string> OpenProgramFile(const std::filesystem::path& file, std::string_view chip);
@@ -81,6 +81,7 @@ enum class ChipSimulator {
     BuiltIn, // Comes with SPARK3D: for AVR chips, the ESP32 and logic controllers
     Renode,  // A separate program: for most ARM and RISC-V chips
     Node,    // Node.js, another one: for the chip of the Raspberry Pi Pico
+    Python,  // And another one. It really runs the program of a Raspberry Pi on this computer
 };
 [[nodiscard]] ChipSimulator SimulatorOf(std::string_view chip);
 /// Whether this is a programmable logic controller and not a chip.
@@ -99,6 +100,10 @@ enum class ChipSimulator {
 /// The same for Node.js.
 [[nodiscard]] std::filesystem::path FindNode(const std::filesystem::path& chosen = {});
 [[nodiscard]] bool HasNode(const std::filesystem::path& folder);
+
+/// The same for Python.
+[[nodiscard]] std::filesystem::path FindPython(const std::filesystem::path& chosen = {});
+[[nodiscard]] bool HasPython(const std::filesystem::path& folder);
 
 /// Proposes the ground and the supplies from the names of the connections, such as GND and +5V.
 /// Connections that a voltage regulator on the board feeds are left alone.
@@ -158,6 +163,8 @@ struct Controller {
     double hertz = 0.0;
     std::vector<unsigned char> program;
     std::string hex;       // The program instead, when another program runs it: see SimulatorOf
+    std::string name{};    // Of the file with the program of a Raspberry Pi
+    unsigned revision = 0; // What a Raspberry Pi tells programs about its model
     double interval = 0.0; // Then the time between two exchanges with that, in seconds
     std::string supply;    // Nodes
     std::string ground;
@@ -192,6 +199,17 @@ struct ProgramDisplay {
     std::string ground;
 };
 
+/// A converter of analog values, such as an MCP3008, that a program reads. The two talk directly.
+struct ProgramConverter {
+    std::string reference;
+    std::string controller; // The reference of the Raspberry Pi
+    int select = 0;         // The pin of that which chooses the converter
+    int bits = 10;
+    std::vector<std::string> inputs; // Nodes
+    std::string analogReference;
+    std::string ground;
+};
+
 struct LeftOut {
     std::string reference;
     std::string reason;
@@ -205,6 +223,7 @@ struct Circuit {
     std::vector<Controller> controllers;
     std::vector<DigitDisplay> digits;
     std::vector<ProgramDisplay> displays;
+    std::vector<ProgramConverter> converters;
     std::vector<LeftOut> leftOut;         // Components that take no part in the simulation
     std::vector<std::string> assumptions; // What the board does not say
 };
@@ -258,6 +277,10 @@ struct CircuitResult {
 struct SimulatorPlaces {
     std::filesystem::path renode; // See FindRenode
     std::filesystem::path node;   // See FindNode
+    std::filesystem::path python{}; // See FindPython
+    /// Whether the user allows the Python programs in the circuit. They can do on this computer
+    /// what any other program can, and a document from somebody else may hold them.
+    bool allowsPrograms = false;
 };
 
 /// Runs a circuit in SPARK3D's own simulation program, a separate process that contains ngspice.

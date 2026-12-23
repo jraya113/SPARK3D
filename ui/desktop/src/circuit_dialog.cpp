@@ -4,7 +4,9 @@
 #include "circuit_screen.hpp"
 #include "settings.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
+#include <QCryptographicHash>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
@@ -45,9 +47,28 @@ QString Text(const std::string& text) {
 constexpr auto kRenodeFolder = "electronics/renodeFolder"; // In the settings
 constexpr auto kNodeFolder = "electronics/nodeFolder";
 
-electronics::SimulatorPlaces SimulatorFolders() {
-    const auto folder = [](const char* key) { return Settings().value(QLatin1String(key)).toString().toStdU16String(); };
-    return {folder(kRenodeFolder), folder(kNodeFolder)};
+constexpr auto kPythonFolder = "electronics/pythonFolder";
+constexpr auto kAllowedPrograms = "electronics/allowedPrograms";
+
+/// A separate program that runs the programs of some chips.
+struct SimulatorNames {
+    const char* program;
+    const char* row; // Names of the widgets
+    const char* button;
+    const char* folder; // In the settings
+    std::filesystem::path (*find)(const std::filesystem::path&);
+    bool (*isIn)(const std::filesystem::path&);
+};
+
+const SimulatorNames& NamesOf(electronics::ChipSimulator simulator) {
+    static const SimulatorNames renode{"Renode", "renodeRow", "chooseRenode", kRenodeFolder, electronics::FindRenode, electronics::HasRenode};
+    static const SimulatorNames node{"Node.js", "nodeRow", "chooseNode", kNodeFolder, electronics::FindNode, electronics::HasNode};
+    static const SimulatorNames python{"Python", "pythonRow", "choosePython", kPythonFolder, electronics::FindPython, electronics::HasPython};
+    return simulator == electronics::ChipSimulator::Renode ? renode : simulator == electronics::ChipSimulator::Node ? node : python;
+}
+
+std::filesystem::path SimulatorFolder(const char* key) {
+    return Settings().value(QLatin1String(key)).toString().toStdU16String();
 }
 
 /// A number with a prefix that fits its size, such as "12.5 mA".
@@ -233,9 +254,10 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
         choose->setObjectName(QStringLiteral("chooseProgram"));
         choose->setAutoDefault(false);
         programs_->setCellWidget(row, 1, choose);
-        connect(choose, &QPushButton::clicked, this, [this, reference = Text(chip.reference), isPlc = electronics::IsLogicController(chip.chip)]() {
+        connect(choose, &QPushButton::clicked, this, [this, reference = Text(chip.reference), isPlc = electronics::IsLogicController(chip.chip),
+                                                      isPi = electronics::SimulatorOf(chip.chip) == electronics::ChipSimulator::Python]() {
             const auto file = QFileDialog::getOpenFileName(this, tr("Choose the Program of %1").arg(reference), QString(),
-                                                           isPlc ? tr("PLC Programs (*.st *.iecst *.txt)") : tr("Programs (*.hex *.ihx *.elf *.axf *.out *.uf2 *.bin)"));
+                                                           isPi ? tr("Python Programs (*.py)") : isPlc ? tr("PLC Programs (*.st *.iecst *.txt)") : tr("Programs (*.hex *.ihx *.elf *.axf *.out *.uf2 *.bin)"));
             if (!file.isEmpty()) {
                 LoadProgram(reference, file);
             }
@@ -250,6 +272,11 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
             clock->setEnabled(false);
             clock->setToolTip(tr("The program of this chip sets its clock itself."));
         }
+        if (electronics::SimulatorOf(chip.chip) == electronics::ChipSimulator::Python) {
+            clock->setSpecialValueText(QStringLiteral("–"));
+            clock->setMinimum(clock->value());
+            clock->setToolTip(tr("How fast the computer is, is not simulated. A program only takes the time that it waits."));
+        }
         if (electronics::IsLogicController(chip.chip)) { // It has tasks instead of a clock.
             clock->setSpecialValueText(tr("Tasks"));
             clock->setMinimum(clock->value());
@@ -257,7 +284,7 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
         }
         programs_->setCellWidget(row, 2, clock);
     }
-    form->addRow(tr("Programs of microcontrollers and PLCs:"), programs_);
+    form->addRow(tr("Programs of microcontrollers, computers and PLCs:"), programs_);
     ShowPrograms();
     using Simulator = electronics::ChipSimulator;
     AddSimulator(form, Simulator::Renode,
@@ -266,17 +293,27 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
     AddSimulator(form, Simulator::Node,
                  tr("The chip of a Raspberry Pi Pico needs Node.js, a free program. "
                     "<a href=\"https://nodejs.org/en/download\">Download Node.js</a> and install it, or unpack it and choose its folder."));
+    AddSimulator(form, Simulator::Python,
+                 tr("The programs of a Raspberry Pi need Python, which is free. "
+                    "<a href=\"https://www.python.org/downloads/\">Download Python</a> and install it, or choose its folder. "
+                    "Programs that use GPIO Zero also need that: enter <b>%1 -m pip install gpiozero</b> in a terminal.")
+#ifdef Q_OS_WIN
+                     .arg(QStringLiteral("py")));
+#else
+                     .arg(QStringLiteral("python3")));
+#endif
     ShowSimulators();
+    AddPermission(form);
 }
 
 void CircuitDialog::AddSimulator(QFormLayout* form, electronics::ChipSimulator simulator, const QString& explanation) {
+    const auto& names = NamesOf(simulator);
     if (std::ranges::none_of(chips_, [simulator](const auto& chip) { return electronics::SimulatorOf(chip.chip) == simulator; })) {
         return;
     }
-    const bool isRenode = simulator == electronics::ChipSimulator::Renode;
-    auto*& shown = isRenode ? renodeRow_ : nodeRow_;
-    shown = new QWidget(form->parentWidget());
-    shown->setObjectName(isRenode ? QStringLiteral("renodeRow") : QStringLiteral("nodeRow"));
+    auto* shown = new QWidget(form->parentWidget());
+    simulatorRows_[simulator] = shown;
+    shown->setObjectName(QLatin1String(names.row));
     auto* row = new QHBoxLayout(shown);
     row->setContentsMargins(0, 0, 0, 0);
     auto* text = new QLabel(explanation, shown);
@@ -284,48 +321,132 @@ void CircuitDialog::AddSimulator(QFormLayout* form, electronics::ChipSimulator s
     text->setOpenExternalLinks(true);
     row->addWidget(text, 1);
     auto* choose = new QPushButton(tr("Choose Folder…"), shown);
-    choose->setObjectName(isRenode ? QStringLiteral("chooseRenode") : QStringLiteral("chooseNode"));
+    choose->setObjectName(QLatin1String(names.button));
     choose->setAutoDefault(false);
     row->addWidget(choose);
-    connect(choose, &QPushButton::clicked, this, [this, isRenode]() {
-        const auto folder = QFileDialog::getExistingDirectory(this, isRenode ? tr("Choose the Folder of Renode") : tr("Choose the Folder of Node.js"));
+    connect(choose, &QPushButton::clicked, this, [this, simulator]() {
+        const auto folder = QFileDialog::getExistingDirectory(this, tr("Choose the Folder of %1").arg(QLatin1String(NamesOf(simulator).program)));
         if (!folder.isEmpty()) {
-            isRenode ? UseRenode(folder) : UseNode(folder);
+            UseSimulator(simulator, folder);
         }
     });
     form->addRow(shown);
 }
 
 void CircuitDialog::ShowSimulators() {
-    const auto places = SimulatorFolders();
-    if (renodeRow_) {
-        renodeRow_->setVisible(electronics::FindRenode(places.renode).empty());
+    for (const auto& [simulator, row] : simulatorRows_) {
+        const auto& names = NamesOf(simulator);
+        row->setVisible(names.find(SimulatorFolder(names.folder)).empty());
     }
-    if (nodeRow_) {
-        nodeRow_->setVisible(electronics::FindNode(places.node).empty());
+}
+
+bool CircuitDialog::UseSimulator(electronics::ChipSimulator simulator, const QString& folder) {
+    const auto& names = NamesOf(simulator);
+    if (!simulatorRows_.contains(simulator) || !names.isIn(folder.toStdU16String())) {
+        message_->setText(tr("%1 is not in this folder.").arg(QLatin1String(names.program)));
+        return false;
     }
+    Settings().setValue(QLatin1String(names.folder), folder);
+    message_->clear();
+    ShowSimulators();
+    return true;
 }
 
 bool CircuitDialog::UseRenode(const QString& folder) {
-    if (!renodeRow_ || !electronics::HasRenode(folder.toStdU16String())) {
-        message_->setText(tr("Renode is not in this folder."));
-        return false;
-    }
-    Settings().setValue(QLatin1String(kRenodeFolder), folder);
-    message_->clear();
-    ShowSimulators();
-    return true;
+    return UseSimulator(electronics::ChipSimulator::Renode, folder);
 }
 
 bool CircuitDialog::UseNode(const QString& folder) {
-    if (!nodeRow_ || !electronics::HasNode(folder.toStdU16String())) {
-        message_->setText(tr("Node.js is not in this folder."));
-        return false;
+    return UseSimulator(electronics::ChipSimulator::Node, folder);
+}
+
+bool CircuitDialog::UsePython(const QString& folder) {
+    return UseSimulator(electronics::ChipSimulator::Python, folder);
+}
+
+void CircuitDialog::AddPermission(QFormLayout* form) {
+    if (!simulatorRows_.contains(electronics::ChipSimulator::Python)) {
+        return;
     }
-    Settings().setValue(QLatin1String(kNodeFolder), folder);
-    message_->clear();
-    ShowSimulators();
-    return true;
+    permission_ = new QWidget(form->parentWidget());
+    permission_->setObjectName(QStringLiteral("permissionRow"));
+    auto* layout = new QVBoxLayout(permission_);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto* text = new QLabel(tr("The program of a Raspberry Pi is not simulated. It really runs on this computer and can do what any other program can, "
+                               "such as change your files. Only allow programs that you trust."),
+                            permission_);
+    text->setWordWrap(true);
+    layout->addWidget(text);
+    auto* row = new QHBoxLayout;
+    allow_ = new QCheckBox(tr("Allow this program"), permission_);
+    allow_->setObjectName(QStringLiteral("allowProgram"));
+    row->addWidget(allow_, 1);
+    auto* show = new QPushButton(tr("Show Program…"), permission_);
+    show->setObjectName(QStringLiteral("showProgram"));
+    show->setAutoDefault(false);
+    row->addWidget(show);
+    layout->addLayout(row);
+    form->addRow(permission_);
+    connect(allow_, &QCheckBox::clicked, this, [this](bool isAllowed) {
+        // Kept for exactly this text, so another program needs another yes.
+        constexpr qsizetype kMostPrograms = 200;
+        auto known = Settings().value(QLatin1String(kAllowedPrograms)).toStringList();
+        for (const auto& mark : MarksOfPrograms()) {
+            known.removeAll(mark);
+            if (isAllowed) {
+                known.append(mark);
+            }
+        }
+        Settings().setValue(QLatin1String(kAllowedPrograms), known.mid(std::max<qsizetype>(0, known.size() - kMostPrograms)));
+        message_->clear();
+    });
+    connect(show, &QPushButton::clicked, this, &CircuitDialog::ShowSource);
+    ShowPermission();
+}
+
+QStringList CircuitDialog::MarksOfPrograms() const {
+    QStringList out;
+    for (std::size_t i = 0; i < chips_.size(); ++i) {
+        if (electronics::SimulatorOf(chips_[i].chip) == electronics::ChipSimulator::Python && !firmware_[i].hex.empty()) {
+            out << QString::fromLatin1(QCryptographicHash::hash(QByteArrayView(firmware_[i].hex), QCryptographicHash::Sha256).toHex());
+        }
+    }
+    return out;
+}
+
+bool CircuitDialog::IsAllowed() const {
+    const auto known = Settings().value(QLatin1String(kAllowedPrograms)).toStringList();
+    return std::ranges::all_of(MarksOfPrograms(), [&known](const QString& mark) { return known.contains(mark); });
+}
+
+void CircuitDialog::ShowPermission() {
+    if (permission_) {
+        permission_->setVisible(!MarksOfPrograms().isEmpty());
+        allow_->setChecked(IsAllowed());
+    }
+}
+
+void CircuitDialog::ShowSource() {
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("programSource"));
+    dialog.setWindowTitle(tr("Program of the Raspberry Pi"));
+    dialog.resize(720, 560);
+    auto* layout = new QVBoxLayout(&dialog);
+    QString text;
+    for (std::size_t i = 0; i < chips_.size(); ++i) {
+        if (electronics::SimulatorOf(chips_[i].chip) == electronics::ChipSimulator::Python && !firmware_[i].hex.empty()) {
+            text += QStringLiteral("# %1: %2\n%3\n").arg(Text(chips_[i].reference), Text(firmware_[i].name), Text(firmware_[i].hex));
+        }
+    }
+    auto* view = new QPlainTextEdit(text, &dialog);
+    view->setReadOnly(true);
+    view->setLineWrapMode(QPlainTextEdit::NoWrap);
+    view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    layout->addWidget(view);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.exec();
 }
 
 void CircuitDialog::ShowPrograms() {
@@ -336,6 +457,11 @@ void CircuitDialog::ShowPrograms() {
         if (electronics::IsLogicController(chips_[static_cast<std::size_t>(row)].chip)) {
             choose->setToolTip((firmware.hex.empty() ? QString() : Text(firmware.name) + QLatin1Char('\n')) +
                                tr("Choose a program in Structured Text, an .st file. The OpenPLC Editor writes one for every project that it builds, also from ladder diagrams."));
+            continue;
+        }
+        if (electronics::SimulatorOf(chips_[static_cast<std::size_t>(row)].chip) == electronics::ChipSimulator::Python) {
+            choose->setToolTip((firmware.hex.empty() ? QString() : Text(firmware.name) + QLatin1Char('\n')) +
+                               tr("Choose a Python program, a .py file. It can use GPIO Zero, RPi.GPIO, spidev, smbus and serial."));
             continue;
         }
         choose->setToolTip((firmware.hex.empty() ? QString() : Text(firmware.name) + QLatin1Char('\n')) +
@@ -359,6 +485,7 @@ bool CircuitDialog::LoadProgram(const QString& component, const QString& file) {
     // Only the name. The folder could hold the name of a person.
     firmware->name = QFileInfo(file).fileName().toStdString();
     ShowPrograms();
+    ShowPermission();
     message_->clear();
     return true;
 }
@@ -517,6 +644,10 @@ void CircuitDialog::Start() {
             return;
         }
     }
+    if (permission_ && !IsAllowed()) {
+        message_->setText(tr("The program of the Raspberry Pi would really run on this computer. Read it with Show Program, and allow it if you trust it."));
+        return;
+    }
     auto circuit = electronics::BuildCircuit(device_, Setup());
     if (!circuit) {
         message_->setText(Text(circuit.error) + QLatin1Char('.'));
@@ -530,7 +661,10 @@ void CircuitDialog::Start() {
     // Another program takes much longer than the circuit alone.
     const bool isSlow = std::ranges::any_of(circuit.value.controllers, [](const auto& c) { return !c.hex.empty(); });
     const auto limit = std::chrono::minutes(isSlow ? 10 : 2);
-    running_ = std::async(std::launch::async, [circuit = std::move(circuit.value), program = program_, limit, places = SimulatorFolders()]() mutable {
+    using Simulator = electronics::ChipSimulator;
+    const auto folder = [](Simulator simulator) { return SimulatorFolder(NamesOf(simulator).folder); };
+    const electronics::SimulatorPlaces places{folder(Simulator::Renode), folder(Simulator::Node), folder(Simulator::Python), permission_ != nullptr};
+    running_ = std::async(std::launch::async, [circuit = std::move(circuit.value), program = program_, limit, places]() mutable {
         auto result = electronics::RunCircuit(program, circuit, limit, places);
         return Run{std::move(circuit), std::move(result)};
     });

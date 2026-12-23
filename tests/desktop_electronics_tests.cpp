@@ -11,6 +11,7 @@
 #include "spark3d/electronics/circuit.hpp"
 #include "spark3d/electronics/kicad.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -617,6 +618,77 @@ TEST_F(DesktopElectronicsTest, ArmChipAsksForRenodeAndRunsAProgram) {
         const auto* message = dialog.findChild<QLabel*>(QStringLiteral("circuitMessage"));
         EXPECT_TRUE(message->text().startsWith(QStringLiteral("Done"))) << message->text().toStdString();
         EXPECT_FALSE(dialog.findChild<QPlainTextEdit*>(QStringLiteral("circuitSerial"))->toPlainText().trimmed().isEmpty());
+        dialog.reject();
+    });
+}
+
+TEST_F(DesktopElectronicsTest, ProgramOfARaspberryPiRunsOnlyWhenItIsAllowed) {
+    workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    const QTemporaryDir settings;
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    spark3d::electronics::Device device;
+    device.name = "Blinker";
+    auto& pi = device.components.emplace_back();
+    pi.reference = "J1";
+    pi.value = "Raspberry Pi 5";
+    for (int i = 1; i <= 40; ++i) {
+        pi.pins.push_back({std::to_string(i), "", i == 2 ? "+5V" : i == 6 ? "GND" : i == 11 ? "LED" : "", {}});
+    }
+    auto& resistor = device.components.emplace_back();
+    resistor.reference = "R1";
+    resistor.value = "1k";
+    resistor.pins = {{"1", "", "LED", {}}, {"2", "", "GND", {}}};
+    auto& plug = device.components.emplace_back();
+    plug.reference = "J2";
+    plug.value = "Supply";
+    plug.pins = {{"1", "", "+5V", {}}, {"2", "", "GND", {}}};
+    ASSERT_TRUE(workspace.OpenFile(DeviceFile(Serialize(device)))) << Error();
+    const auto write = [this](const char* name, const char* text) {
+        QFile out(folder.filePath(QLatin1String(name)));
+        EXPECT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(text);
+        return out.fileName();
+    };
+    const QString first = write("blink.py", "import RPi.GPIO as GPIO\nGPIO.setmode(GPIO.BCM)\nGPIO.setup(17, GPIO.OUT, initial=1)\nprint('Ready')\n");
+    const QString second = write("other.py", "print('Other')\n");
+
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [&](QDialog& dialog) {
+        const auto load = [&](const QString& file) {
+            bool loaded = false;
+            QMetaObject::invokeMethod(&dialog, "LoadProgram", Q_RETURN_ARG(bool, loaded), Q_ARG(QString, QStringLiteral("J1")), Q_ARG(QString, file));
+            return loaded;
+        };
+        const auto* permission = dialog.findChild<QWidget*>(QStringLiteral("permissionRow"));
+        ASSERT_NE(permission, nullptr);
+        EXPECT_TRUE(permission->isHidden());
+        ASSERT_TRUE(load(first));
+        EXPECT_FALSE(permission->isHidden());
+        auto* allow = dialog.findChild<QCheckBox*>(QStringLiteral("allowProgram"));
+        EXPECT_FALSE(allow->isChecked());
+        dialog.findChild<QDoubleSpinBox*>(QStringLiteral("circuitTime"))->setValue(20.0);
+        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("circuitMessage"));
+        start->click();
+        EXPECT_TRUE(start->isEnabled());
+        EXPECT_TRUE(message->text().contains(QStringLiteral("really run"))) << message->text().toStdString();
+
+        allow->click();
+        ASSERT_TRUE(load(second)); // The yes was for the first one.
+        EXPECT_FALSE(allow->isChecked());
+        ASSERT_TRUE(load(first));
+        EXPECT_TRUE(allow->isChecked());
+        if (!spark3d::electronics::FindPython().empty()) {
+            start->click();
+            QElapsedTimer waited;
+            for (waited.start(); !start->isEnabled() && waited.elapsed() < 120000;) {
+                QApplication::processEvents(QEventLoop::AllEvents, 20);
+            }
+            EXPECT_TRUE(message->text().startsWith(QStringLiteral("Done"))) << message->text().toStdString();
+            EXPECT_EQ(dialog.findChild<QPlainTextEdit*>(QStringLiteral("circuitSerial"))->toPlainText().trimmed().toStdString(), "Ready");
+        }
+        allow->click();
+        ASSERT_TRUE(load(first));
+        EXPECT_FALSE(allow->isChecked());
         dialog.reject();
     });
 }

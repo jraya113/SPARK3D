@@ -84,15 +84,7 @@ private:
     static constexpr double kPull = 1.0 / 55000.0;
 
     nlohmann::json Ask(const nlohmann::json& request) {
-        const std::string line = request.dump() + '\n';
-        program_.Send({reinterpret_cast<const std::uint8_t*>(line.data()), line.size()});
-        std::string answer;
-        std::array<std::uint8_t, 4096> part{};
-        while (!answer.ends_with('\n')) {
-            const auto got = program_.Read(part.data(), part.size());
-            answer.append(reinterpret_cast<const char*>(part.data()), got);
-        }
-        auto out = nlohmann::json::parse(answer);
+        auto out = program_.Ask(request);
         if (const auto error = out.find("error"); error != out.end()) {
             throw std::runtime_error("The program of " + Reference() + " did something that cannot be simulated: " + error->get<std::string>());
         }
