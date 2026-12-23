@@ -74,7 +74,6 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     manual->setContext(Qt::WidgetWithChildrenShortcut);
     connect(manual, &QShortcut::activated, tablet_->Bridge(), &tablet::TabletBridge::openManual);
 
-    SeedTestSolid();
     // Also needed for a start in tablet mode, whose commands act on the desktop's selection.
     SetMode(UiMode::Desktop);
 #if defined(SPARK3D_DEFAULT_TABLET_MODE)
@@ -82,17 +81,6 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
 #endif
     SyncAllViews();
     desktop_->GoHome(false);
-}
-
-void SparkShellWindow::SeedTestSolid() {
-    document::FeatureNode baseBlock;
-    baseBlock.id = "seed_block";
-    baseBlock.name = "Test Solid Block";
-    baseBlock.type = document::FeatureType::Box;
-    baseBlock.outputBodyId = "body_1";
-    baseBlock.parameters = {{"dx", 100.0}, {"dy", 60.0}, {"dz", 40.0}};
-    session_.AddFeature(baseBlock);
-    desktop_->MarkSaved(); // Nothing is lost when the user leaves the sample block behind.
 }
 
 void SparkShellWindow::closeEvent(QCloseEvent* event) {

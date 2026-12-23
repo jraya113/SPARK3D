@@ -284,7 +284,7 @@ bool DesktopWorkspace::InNewTab(const std::function<bool()>& open) {
         return false;
     }
     if (isReplaceable_ && !IsModified() && documentPath_.isEmpty()) {
-        return open(); // Nobody misses an empty document.
+        return open(); // Nobody misses the empty document that the program started with.
     }
     const auto before = shown_;
     SetDocumentAside();
@@ -336,6 +336,7 @@ void DesktopWorkspace::OnCloseDocument() {
     ForgetRecovery();
     if (documents_.size() == 1) {
         ClearDocument(tr("Part%1"));
+        isReplaceable_ = true; // The user did not ask for this one.
         ShowHome(true);
         return;
     }

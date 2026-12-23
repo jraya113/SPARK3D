@@ -114,6 +114,9 @@ bool DesktopWorkspace::ConfirmDiscard(bool forgetsRecovery) {
 }
 
 bool DesktopWorkspace::StartNewDocument(const QString& name) {
+    if (!homeTab_->isChecked()) {
+        isReplaceable_ = false; // It is on show, so it must not vanish.
+    }
     return InNewTab([this, &name]() {
         ClearDocument(name);
         return true;
@@ -139,7 +142,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     RestoreMaterial({});
     rocketPanel_->SetSetupText({});
     documentPath_.clear();
-    isReplaceable_ = true;
+    isReplaceable_ = false;
     returnTo_.clear();
     exploded_ = {};
     LeaveExplodedView();

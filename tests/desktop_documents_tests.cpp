@@ -64,9 +64,10 @@ TEST_F(DesktopDocumentsTest, ANewDocumentLeavesTheOthersOpen) {
     EXPECT_NEAR(session.ListBodies().at(0).volume, 125.0, 1e-6);
 }
 
-TEST_F(DesktopDocumentsTest, AnEmptyDocumentMakesWayForTheNext) {
-    Run("file.new");
-    EXPECT_EQ(Tabs().size(), 1);
+TEST_F(DesktopDocumentsTest, NewAndOpenedDocumentsNeverReplaceAnother) {
+    Run("file.new"); // Also not an empty one
+    EXPECT_EQ(Tabs().size(), 2);
+    Run("file.close");
     AddBox(10, 10, 10);
     Save(QStringLiteral("first.spark3d"));
     Run("file.new");
