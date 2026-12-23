@@ -4,6 +4,7 @@
 
 #include "feature_operations.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/sketch_data.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
@@ -180,6 +181,18 @@ inline const FeatureNode* FindReference(
 
 inline std::string SketchMissing(const std::string& id) {
     return id.empty() ? "Select a sketch first" : "Sketch not found: '" + id + "'";
+}
+/// The loose points of a sketch, or without any, the centers of its circles.
+inline std::vector<kernel::Vec2> MarkedPlaces(const SketchData& sketch) {
+    std::vector<kernel::Vec2> places = LoosePointsOf(sketch);
+    if (places.empty()) {
+        for (const auto& curve : ProfileOf(sketch)) {
+            if (curve.kind == kernel::SketchCurveKind::Circle) {
+                places.push_back(curve.points.front());
+            }
+        }
+    }
+    return places;
 }
 inline Vec3 InSpace(const Plane3& plane, const kernel::Vec2& p) {
     return plane.origin + plane.xDir * p.u + Cross(plane.normal, plane.xDir) * p.v;

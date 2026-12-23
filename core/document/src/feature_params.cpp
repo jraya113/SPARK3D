@@ -112,6 +112,29 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kOffset, param::kAngleDeg, param::kFlipped};
         return kNames;
     }
+    case FeatureType::Boss: {
+        static const Names kNames{param::kKind, param::kFlipped, param::kOffset, param::kDiameter, param::kBore,
+                                  param::kSeat, param::kHeadDiameter, param::kHeadDepth, param::kDiameterEnd,
+                                  param::kBore2, param::kDepth, param::kTaperDeg, param::kFillet, param::kCollar,
+                                  param::kClearance, param::kCount, param::kThickness, param::kLength,
+                                  param::kStartOffset, param::kAngleDeg};
+        return kNames;
+    }
+    case FeatureType::SnapFit: {
+        static const Names kNames{param::kKind, param::kFlipped, param::kOffset, param::kParallel, param::kAngleDeg,
+                                  param::kWidth, param::kThickness, param::kReach, param::kDepth, param::kLanding,
+                                  param::kEntryDeg, param::kHoldDeg, param::kClearance, param::kFillet};
+        return kNames;
+    }
+    case FeatureType::Lip: {
+        static const Names kNames{param::kKind, param::kOutside, param::kWidth, param::kHeight, param::kTaperDeg, param::kClearance};
+        return kNames;
+    }
+    case FeatureType::Rest: {
+        static const Names kNames{param::kFlipped, param::kOffset, param::kThickness, param::kTaperDeg,
+                                  param::kHollow, param::kClearAbove};
+        return kNames;
+    }
     case FeatureType::Sweep: {
         static const Names kNames{param::kRadius, param::kLength, param::kRise};
         return kNames;
@@ -551,6 +574,10 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::ReplaceFace:
     case FeatureType::SplitFace:
     case FeatureType::AlignBody:
+    case FeatureType::Boss:
+    case FeatureType::SnapFit:
+    case FeatureType::Lip:
+    case FeatureType::Rest:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:

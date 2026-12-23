@@ -102,6 +102,16 @@ protected:
         return names;
     }
 
+    /// The flat rim of a shell with 2 mm walls that is open at z = 20.
+    std::string Rim(const std::string& body) const {
+        for (const auto& f : session.ListFaces(body)) {
+            if (f.info.normal.z > 0.999 && std::abs(f.info.centroid.z - 20.0) < 1.0e-6) {
+                return f.id;
+            }
+        }
+        return {};
+    }
+
     std::string EdgeWhere(const std::string& body, const std::function<bool(const spark3d::kernel::EdgeInfo&)>& test) {
         for (const auto& e : session.ListEdges(body)) {
             if (test(e.info)) {
@@ -720,6 +730,68 @@ TEST_F(DesktopFeatureTest, AlignPutsABodyOnAnother) {
     const auto box = session.GetBodyBoundingBox(moving).value;
     EXPECT_NEAR(box.min.z, 12.0, 1.0e-6);
     EXPECT_NEAR(0.5 * (box.min.x + box.max.x), 10.0, 1.0e-6);
+}
+
+TEST_F(DesktopFeatureTest, PlasticPartsFollowTheirRule) {
+    ClickAndUse(QStringLiteral("plasticRuleButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("plastic"))->setCurrentText(QStringLiteral("Polycarbonate (PC)"));
+        Accept(panel, {{"wall", 2}, {"draft", 0}, {"radius", 0}});
+    });
+    EXPECT_EQ(session.GetGlobalParameterValue("PlasticWall"), 2.0) << status;
+    EXPECT_NEAR(session.GetGlobalParameterValue("PlasticWallMost").value_or(0.0), 3.81, 1.0e-9);
+
+    // Two shells that meet at z = 20.
+    const auto lower = AddBox(60, 40, 20);
+    Select(Face(lower, up));
+    ClickAndAccept(QStringLiteral("shellButton"));
+    ExpectAdded(FeatureType::Shell, 2);
+    EXPECT_EQ(session.ListFeatures().back().formulas.at(param::kThickness), "-(PlasticWall)");
+    const auto upper = AddBox(60, 40, 20, {0, 0, 20});
+    Select(Face(upper, {0, 0, -1}));
+    ClickAndAccept(QStringLiteral("shellButton"));
+    ExpectAdded(FeatureType::Shell, 4);
+    const double shell = 60 * 40 * 20 - 56 * 36 * 18;
+    ASSERT_NEAR(Volume(lower), shell, 1.0e-6);
+    ASSERT_NEAR(Volume(upper), shell, 1.0e-6);
+
+    AddSketch("Screws", Drawing().Mark({15, 20}).Mark({45, 20}), StandardPlane::XY, 20.0);
+    Select(upper);
+    ClickAndUse(QStringLiteral("bossButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QComboBox*>(QStringLiteral("kind"))->isHidden()) << "both bodies are filled in";
+        panel.findChild<QComboBox*>(QStringLiteral("screw"))->setCurrentIndex(3);
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("threadHole"))->value(), 3 * 0.85, 1.0e-6);
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Boss, 6);
+    EXPECT_EQ(session.ListFeatures().back().toolBodyId, lower);
+    EXPECT_NEAR(Volume(lower), shell + 2 * kPi / 4 * (36 * 18 - 2.55 * 2.55 * 7.5), 1.0e-2);
+    EXPECT_GT(Volume(upper), shell + 100);
+
+    const double before = Volume(lower);
+    Select(Rim(lower));
+    ClickAndAccept(QStringLiteral("lipButton"));
+    ExpectAdded(FeatureType::Lip, 7);
+    EXPECT_GT(Volume(lower), before + 150);
+    EXPECT_EQ(session.ListFeatures().back().formulas.at(param::kWidth), "PlasticWall * 0.5");
+
+    AddSketch("Hooks", Drawing().Mark({30, 38}), StandardPlane::XY, 20.0);
+    Select(lower);
+    ClickAndAccept(QStringLiteral("snapFitButton"), {{"depth", 0.8}});
+    ExpectAdded(FeatureType::SnapFit, 9);
+    EXPECT_NEAR(session.GetBodyBoundingBox(lower).value.max.z, 20 + 6 + 0.5 + 0.8 / std::tan(kPi / 6), 0.01);
+
+    // The whole part follows the rule.
+    const auto thin = Volume(upper);
+    ASSERT_TRUE(session.SetGlobalParameter("PlasticWall", "2.5").ok);
+    EXPECT_GT(Volume(upper), thin + 500);
+}
+
+TEST_F(DesktopFeatureTest, ARestStandsOnAWall) {
+    const auto box = AddBox(60, 40, 10);
+    AddSketch("Seat", Drawing().Rect({10, 10}, {30, 30}), StandardPlane::XY, 14.0);
+    ClickAndAccept(QStringLiteral("restButton"), {{"thickness", 3}});
+    ExpectAdded(FeatureType::Rest, 3);
+    EXPECT_NEAR(Volume(box), 24000.0 + 400 * 4 - 14 * 14 * 11, 1.0e-3) << "hollow from below";
 }
 
 TEST_F(DesktopFeatureTest, SketchesDriveHolesRibsAndEmboss) {

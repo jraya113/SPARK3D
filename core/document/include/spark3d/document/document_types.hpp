@@ -136,6 +136,11 @@ enum class FeatureType {
     /// same sheet. Another sheet becomes part of the target body.
     SheetMetalJoin,
     SheetMetalCut, // Cuts a sketch out of a sheet, also across its bends
+    // Plastic parts. Each can shape a second body, toolBodyId, that fits onto the target body.
+    Boss,    // Screw posts at the points of a sketch in the parting plane. The screw head is in the target body
+    SnapFit, // Springy arms on the target body, at the points of a sketch in the parting plane
+    Lip,     // A raised strip along targetEdgeIds, or around the opening of the flat rim targetFaceId
+    Rest,    // A flat landing, areas of a sketch, on a wall that is not flat
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -166,6 +171,9 @@ enum class ExtrudeStart { Sketch, Offset, Face };
 /// What a Draft turns the faces around: the lowest plane of the body along `axis`, or a chosen plane.
 /// With BothSides, they get smaller on both sides of it.
 enum class DraftKind { FromBase, FromPlane, BothSides };
+enum class BossKind { Head, Thread }; // Of a Boss on one body only
+enum class SnapKind { Hook, Loop };
+enum class LipKind { Lip, Groove }; // A Lip with a second body has the groove there
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
 enum class RuledKind { Normal, Tangent, AlongAxis }; // Which way a RuledSurface leaves its edges
 enum class GearsMade { Both, First, Second };

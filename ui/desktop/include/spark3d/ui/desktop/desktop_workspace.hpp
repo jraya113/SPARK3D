@@ -577,6 +577,7 @@ private:
     [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadPart(
         const std::string& file, const std::string& configuration = {}, bool needsBodies = true);
     void OnDerive();
+    void OnPlasticRule();
     /// The selected body, sketch or parameters that come from another file.
     [[nodiscard]] std::optional<document::FeatureNode> SelectedDerived() const;
     void OnOpenPart();

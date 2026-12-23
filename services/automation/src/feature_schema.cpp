@@ -131,8 +131,12 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::AlignBody, "Moves a body so that the center of its face meets the center of toolFace on another body. Flat faces look at each other, or the same way with flipped", "body face toolBody toolFace"},
     TypeText{FeatureType::SheetMetalJoin, "Joins an edge of a sheet with one of another sheet, or of the same one, by a bend or two. The second edge is toolFace on toolBody, whose sheet becomes part of body. kind is only used for sheets that are parallel", "body edges toolBody toolFace"},
     TypeText{FeatureType::SheetMetalCut, "Cuts a sketch out of a sheet, from a flat face inwards. With acrossBends it cuts the flat pattern, so that the cut goes over bends", "body face sketch"},
+    TypeText{FeatureType::Boss, "Screw posts at the loose points of a sketch that lies in the parting plane of two shells. The body gets the hole for the screw and the seat for its head, and toolBody the hole for the thread. Without toolBody, kind says which of the two the body gets. Its count is the number of ribs around each post", "body toolBody sketch"},
+    TypeText{FeatureType::SnapFit, "Springy arms on the body at the loose points of a sketch in the parting plane. A Hook snaps into a groove that toolBody gets, and a Loop over a wedge on the wall of toolBody. They face away from the middle of the body, or all along the first axis of the sketch when parallel", "body toolBody sketch"},
+    TypeText{FeatureType::Lip, "A raised strip along edges of a flat rim, with a matching groove in toolBody. Kind Groove sinks the strip into the body instead. With the face of the rim and no edges, it goes around the opening, or along the outside with outside", "body edges face toolBody"},
+    TypeText{FeatureType::Rest, "A flat landing, the closed profile of a sketch, on a wall that is not flat. It grows against the normal of the sketch until it meets the wall, or along it with flipped", "body sketch"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalCut) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Rest) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -200,6 +204,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kFit) {
         return {"Close", "Normal", "Loose"};
     }
+    if (parameter == param::kSeat) {
+        return {"None", "Flat", "Countersunk"};
+    }
     if (parameter == param::kKeep) {
         return {"Both", "Front", "Back"};
     }
@@ -251,6 +258,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::RocketLoad: return {"Parachute", "Electronics", "Ballast", "Other"};
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance", "Spotface"};
         case FeatureType::Draft: return {"FromBase", "FromPlane", "BothSides"};
+        case FeatureType::Boss: return {"Head", "Thread"};
+        case FeatureType::SnapFit: return {"Hook", "Loop"};
+        case FeatureType::Lip: return {"Lip", "Groove"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
         case FeatureType::WorkAxis: return {"Standard", "Edge", "TwoPoints", "TwoPlanes"};
@@ -286,13 +296,13 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 40> kSwitches{param::kTaperThread, param::kPartFromEnd, param::kTotal, param::kTotal2, param::kBothSides, param::kBothSides2,
+    constexpr std::array<std::string_view, 43> kSwitches{param::kTaperThread, param::kPartFromEnd, param::kTotal, param::kTotal2, param::kBothSides, param::kBothSides2,
                                                         param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kAsBuilt, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
                                                         param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage, param::kStaysOn,
-                                                        param::kChord, param::kScaleToRail, param::kAcrossBends};
+                                                        param::kChord, param::kScaleToRail, param::kAcrossBends, param::kHollow, param::kOutside, param::kClearAbove};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 

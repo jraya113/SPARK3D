@@ -1,5 +1,6 @@
 // The inputs of each type of feature. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "spark3d/document/plastic_rule.hpp"
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/generators/threads.hpp"
@@ -141,6 +142,10 @@ bool FeatureForm::AddInputs() {
     }
     case Type::Draft: Draft(); return true;
     case Type::AlignBody: Align(); return true;
+    case Type::Boss: Boss(); return true;
+    case Type::SnapFit: SnapFit(); return true;
+    case Type::Lip: Lip(); return true;
+    case Type::Rest: Rest(); return true;
     case Type::Rib:
         TargetFace(Tr("Select the flat face the rib stands on"));
         Positive(param::kLength, "length", Tr("Length:"), 30.0);
@@ -737,7 +742,7 @@ void FeatureForm::Draft() {
     auto* kind = Choice(param::kKind, "kind", Tr("Type:"),
                         {Tr("From the base of the body"), Tr("From a plane"), Tr("Both sides of a parting plane")}, 0);
     AsIcons(kind, {"draft-from-base", "draft-from-plane", "draft-both-sides"});
-    Angle(param::kAngleDeg, "angle", Tr("Draft angle:"), 3.0, 0.01, 80.0);
+    UseRule(Angle(param::kAngleDeg, "angle", Tr("Draft angle:"), 3.0, 0.01, 80.0), document::kPlasticDraft);
     auto* other = panel_.AddCheck(QStringLiteral("twoAngles"), Tr("Another angle behind the plane"),
                                   Value(param::kAngle2Deg, 0.0) > 0.0 &&
                                       Value(param::kAngle2Deg, 0.0) != Value(param::kAngleDeg, 0.0));
@@ -834,6 +839,7 @@ void FeatureForm::Shell() {
         }
         thickness->SetFormula(formula);
     }
+    UseRule(thickness, document::kPlasticWall);
     OnRead([=](FeatureNode& f) {
         const bool inside = side->currentIndex() != 1;
         if (side->currentIndex() != 2) {
