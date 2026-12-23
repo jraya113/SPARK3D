@@ -6,6 +6,11 @@
 #include "spark3d/ui/phone/phone_window.hpp"
 #endif
 
+#ifdef Q_OS_ANDROID
+#include "android_surface_guard.hpp"
+
+#include <memory>
+#endif
 #ifdef SPARK3D_START_DIAGNOSIS
 #include "start_diagnosis.hpp"
 #define DIAG(call) spark3d::ui::shell::diagnosis::call
@@ -94,6 +99,15 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     DIAG(Step("application made"));
     DIAG(WatchEventLoop());
+#ifdef Q_OS_ANDROID
+    // Qt can miss the surface that Android makes for a window, and then waits for it for ever.
+    // TEMPORARY: the system property debug.spark3d.guard switches the guard on, to compare.
+    std::unique_ptr<spark3d::ui::shell::AndroidSurfaceGuard> surfaceGuard;
+    if (spark3d::ui::shell::diagnosis::GuardWanted()) {
+        surfaceGuard = std::make_unique<spark3d::ui::shell::AndroidSurfaceGuard>(&app);
+        DIAG(Step("the surface guard is on"));
+    }
+#endif
     app.setApplicationName(QStringLiteral("SPARK3D"));
     app.setWindowIcon(spark3d::ui::icons::AppIcon());
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));

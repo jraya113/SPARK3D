@@ -10,11 +10,13 @@
 #include <QString>
 #include <QTimer>
 #include <QVariant>
+#include <QtLogging>
 #include <QWindow>
 
 #include <android/log.h>
 #include <dirent.h>
 #include <dlfcn.h>
+#include <time.h>
 #include <pthread.h>
 #include <signal.h>
 #include <sys/resource.h>
@@ -65,7 +67,21 @@ bool SafeRead(std::uintptr_t address, void* into, std::size_t size) {
     return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
 }
 
+std::atomic<bool> freezing{false};
+std::atomic<bool> frozen{false};
+std::atomic<bool> waitSeen{false};
+std::atomic<long> freezes{0};
+
 void OnSignal(int /*signal*/, siginfo_t* /*info*/, void* context) {
+    if (freezing.load(std::memory_order_acquire)) {
+        // Holds the thread still for as long as the other thread says.
+        freezes.fetch_add(1, std::memory_order_relaxed);
+        while (frozen.load(std::memory_order_acquire)) {
+            timespec nap{0, 100000};
+            nanosleep(&nap, nullptr);
+        }
+        return;
+    }
     const auto* user = static_cast<const ucontext_t*>(context);
     int count = 0;
 #if defined(__aarch64__)
@@ -267,12 +283,46 @@ void Watch() {
         still = now == last ? still + 1 : 0;
         last = now;
         // The first turn of the event loop comes after the window has shown its first picture.
-        if (still >= 30 && dumps < 2) {
+        if (still >= 30 && dumps < 4) {
             ++dumps;
             DumpEverything(now == 0 ? "no turn of the event loop yet" : "the event loop stopped turning");
             still = 0;
         }
     }
+}
+
+QtMessageHandler earlier = nullptr;
+
+/// Sees when Qt's main thread begins to wait for the surface of a window.
+void OnMessage(QtMsgType type, const QMessageLogContext& context, const QString& text) {
+    if (text.contains(QLatin1String("waiting for Surface"))) {
+        waitSeen.store(true);
+    }
+    if (earlier) {
+        earlier(type, context, text);
+    } else {
+        __android_log_print(ANDROID_LOG_INFO, "Qt", "%s", text.toUtf8().constData());
+    }
+}
+
+/// Stops the main thread for 25 ms again and again, with half a millisecond of work in between,
+/// until it begins to wait for the surface. Android's own thread goes on meanwhile.
+void Freeze() {
+    pthread_setname_np(pthread_self(), "spark3d-freeze");
+    const auto start = std::chrono::steady_clock::now();
+    freezing.store(true);
+    while (!waitSeen.load() && std::chrono::steady_clock::now() - start < std::chrono::seconds(70)) {
+        frozen.store(true);
+        syscall(SYS_tgkill, getpid(), guiTid.load(), SIGUSR2);
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        frozen.store(false);
+        std::this_thread::sleep_for(std::chrono::microseconds(500));
+    }
+    frozen.store(false);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50)); // A signal may still be on its way.
+    freezing.store(false);
+    Log("freezing ended at %lld ms after %ld stops, the main thread %s", SinceStartMs(), freezes.load(),
+        waitSeen.load() ? "waits for a surface" : "never asked for a surface");
 }
 
 void Hog() {
@@ -294,6 +344,7 @@ void Begin() {
     sigemptyset(&action.sa_mask);
     sigaction(SIGUSR2, &action, nullptr);
     QLoggingCategory::setFilterRules(QStringLiteral("qt.qpa.window.debug=true"));
+    earlier = qInstallMessageHandler(OnMessage);
     std::thread(Watch).detach();
     Step("main() began");
 }
@@ -316,7 +367,20 @@ void WatchEventLoop() {
     timer->start(250);
 }
 
+bool GuardWanted() {
+    char value[PROP_VALUE_MAX] = {0};
+    __system_property_get("debug.spark3d.guard", value);
+    return std::atoi(value) > 0;
+}
+
 void StarveMainThread() {
+    char freeze[PROP_VALUE_MAX] = {0};
+    __system_property_get("debug.spark3d.freeze", freeze);
+    if (std::atoi(freeze) > 0) {
+        Step("stopping the main thread again and again");
+        std::thread(Freeze).detach();
+        return;
+    }
     char value[PROP_VALUE_MAX] = {0};
     __system_property_get("debug.spark3d.starve", value);
     const int hogs = std::atoi(value);

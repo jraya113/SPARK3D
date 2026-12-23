@@ -15,4 +15,7 @@ void WatchEventLoop();
 /// property debug.spark3d.starve is 1. Call just before the window shows.
 void StarveMainThread();
 
+/// True when the system property debug.spark3d.guard is 1.
+bool GuardWanted();
+
 } // namespace spark3d::ui::shell::diagnosis

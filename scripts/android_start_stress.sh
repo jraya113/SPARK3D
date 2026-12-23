@@ -11,6 +11,10 @@
 #   starve  a start whose main thread has the lowest priority, beside two busy threads, while the
 #           window shows
 #   hogs    a start with twelve busy threads beside the main thread while the window shows
+#   freeze  a start whose main thread is stopped for 25 ms again and again while the window shows,
+#           so that Android's own thread is ahead of it
+#   guarded       as freeze, with the surface guard of the fix switched on
+#   plainguarded  a normal start with the surface guard switched on
 set -uo pipefail
 
 shots="${1:?Give a folder for the pictures}"
@@ -60,11 +64,15 @@ for word in $plan; do
   for _ in $(seq "$count"); do
     n=$((n + 1))
     adb shell am force-stop $app
+    starve=0; nice=0; freeze=0; guard=0; limit=75
     case "$mode" in
-      starve) adb shell setprop debug.spark3d.starve 2; adb shell setprop debug.spark3d.nice 19; limit=110 ;;
-      hogs) adb shell setprop debug.spark3d.starve 12; adb shell setprop debug.spark3d.nice 0; limit=100 ;;
-      *) adb shell setprop debug.spark3d.starve 0; limit=75 ;;
+      starve) starve=2; nice=19; limit=110 ;;
+      hogs) starve=12; limit=100 ;;
+      freeze) freeze=1; limit=130 ;;
+      guarded) freeze=1; guard=1; limit=130 ;;
+      plainguarded) guard=1 ;;
     esac
+    adb shell "setprop debug.spark3d.starve $starve; setprop debug.spark3d.nice $nice; setprop debug.spark3d.freeze $freeze; setprop debug.spark3d.guard $guard"
     # Every fifth start is the first one of a newly installed app.
     if [ $((n % 5)) = 0 ]; then
       adb uninstall $app > /dev/null
@@ -75,19 +83,27 @@ for word in $plan; do
     adb shell am start -W -n $activity > /dev/null
     began=$SECONDS
     size=0
+    waits=""
     while [ $((SECONDS - began)) -lt $limit ]; do
       sleep 2
       size=$(picture_size)
       [ "$size" -lt 100000 ] || break
+      # Qt waits for a surface and has not got one for 30 s: that start will not finish.
+      window="$(adb logcat -d -s qt.qpa.window:D 2> /dev/null || true)"
+      if grep -q 'waiting for Surface' <<< "$window" && ! grep -q 'valid Surface received true' <<< "$window"; then
+        [ -n "$waits" ] || waits=$SECONDS
+        [ $((SECONDS - waits)) -lt 30 ] || break
+      fi
     done
     pid="$(adb shell pidof $app | tr -d '\r')"
     adb logcat -d --pid="$pid" > "$shots/log.txt" 2> /dev/null || true
     asked=$(grep -c 'waiting for Surface' "$shots/log.txt" || true)
     got=$(grep -c 'valid Surface received true' "$shots/log.txt" || true)
     tried[$mode]=$((${tried[$mode]} + 1))
-    echo "START $n $mode: $size bytes after $((SECONDS - began)) s, pid $pid, asked for a surface $asked times, got one $got times"
+    again=$(grep -c 'asked for it again' "$shots/log.txt" || true)
+    echo "START $n $mode: $size bytes after $((SECONDS - began)) s, pid $pid, asked for a surface $asked times, got one $got times, the guard asked again $again times"
     if [ "${tried[$mode]}" -le 2 ] || [ "$size" -lt 100000 ]; then
-      grep -E 'SPARK3D-DIAG: (step|starving)|Surface' "$shots/log.txt" | cut -c1-220 | head -n 40 | sed "s/^/STEPS $n /"
+      grep -E 'SPARK3D-DIAG: (step|starving|freezing)|Surface|asked for it again' "$shots/log.txt" | cut -c1-220 | head -n 40 | sed "s/^/STEPS $n /"
     fi
     [ "$size" -lt 100000 ] || continue
 
@@ -96,8 +112,8 @@ for word in $plan; do
     [ "$detailed" -le 6 ] || continue
     cp "$shots/now.png" "$shots/hang-$n.png"
     # The app writes its threads to the log by itself, 30 s after its event loop stopped.
-    for _ in $(seq 30); do
-      adb logcat -d --pid="$pid" 2> /dev/null | grep -q 'DUMP END' && break
+    for _ in $(seq 40); do
+      adb logcat -d --pid="$pid" 2> /dev/null | sed -n '/waiting for Surface/,$p' | grep -q 'DUMP END' && break
       sleep 2
     done
     echo "::group::HANG $n: what the app wrote"
