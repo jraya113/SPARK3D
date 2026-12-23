@@ -392,6 +392,9 @@ TEST(AboutTest, EveryPinnedDependencyIsListed) {
 TEST(AboutTest, WindowShowsALicenseAndReturns) {
     const auto* window = OpenAbout();
     ASSERT_NE(window, nullptr);
+    const auto* logo = window->findChild<QLabel*>(QStringLiteral("aboutLogo"));
+    ASSERT_NE(logo, nullptr);
+    EXPECT_FALSE(logo->pixmap().isNull());
     auto* text = window->findChild<QTextBrowser*>(QStringLiteral("aboutText"));
     ASSERT_NE(text, nullptr);
     EXPECT_TRUE(text->toPlainText().contains(QStringLiteral("Open CASCADE")));

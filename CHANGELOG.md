@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Logo**: SPARK3D has a new logo with gold letters on royal blue, whose D is a burst of sparks. It is on the Home page, in the About window, on the start screen of phones and in the Windows installer. Its D is the icon of the app on every system, now also on Android.
 - **Installers**: Every version comes with an installer for Windows and one for Ubuntu and similar Linux systems. They add SPARK3D to the menu, open `.spark3d` files with a double-click, replace an earlier version and can be uninstalled. The Windows one needs no administrator rights and offers to download Microsoft's Visual C++ runtime if it is missing. SPARK3D also has its own icon on Windows, and no longer opens a text window beside it. The zip and tar.gz files stay.
 - **Opening files from outside**: SPARK3D opens the file that it is started with, for example by a double-click.
 - **iPad app**: The tablet interface runs on iPads with iPadOS 17 or later, and opens, saves and exports through the Files app. GitHub builds an unsigned app, and `ios/README.md` explains how to install it. Meshing is not available on iPad.

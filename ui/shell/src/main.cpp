@@ -1,3 +1,4 @@
+#include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 #include "spark3d/ui/shell/startup_options.hpp"
 
@@ -84,6 +85,7 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("SPARK3D"));
+    app.setWindowIcon(spark3d::ui::icons::AppIcon());
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));
 #ifdef Q_OS_LINUX
     app.setDesktopFileName(QStringLiteral("spark3d")); // Links the window to its icon in the menu.

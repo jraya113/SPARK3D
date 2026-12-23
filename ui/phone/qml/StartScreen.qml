@@ -21,11 +21,16 @@ Rectangle {
             spacing: 12
             topPadding: screen.height > 560 ? 48 : 16
             bottomPadding: 12
-            Text {
-                text: "SPARK3D"
-                color: Theme.ink
-                font.pixelSize: 30
-                font.weight: Font.DemiBold
+            Image {
+                objectName: "logo"
+                width: Math.min(parent.width, 300)
+                height: Math.round(width * implicitHeight / Math.max(1, implicitWidth))
+                source: "image://spark-icons/logo"
+                sourceSize.height: Math.ceil(80 * Screen.devicePixelRatio)
+                smooth: true
+                mipmap: true
+                Accessible.role: Accessible.Graphic
+                Accessible.name: "SPARK3D"
             }
             Text {
                 width: parent.width

@@ -8,6 +8,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
+#include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -83,7 +84,8 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
                 [this, id]() { ExecuteRegistryCommand(id); });
     };
 
-    auto* badge = new QLabel(QStringLiteral("S"), qat);
+    auto* badge = new QLabel(qat);
+    badge->setPixmap(icons::AppIcon().pixmap(QSize(24, 24), devicePixelRatioF()));
     badge->setObjectName(QStringLiteral("appBadge"));
     qat->addWidget(badge);
     auto* newButton = addButton("newButton", "new", tr("New document"));
