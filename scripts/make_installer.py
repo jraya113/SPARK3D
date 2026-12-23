@@ -146,7 +146,8 @@ def make_linux(folder, output, version):
         size = sum(f.stat().st_size for f in root.rglob("*") if f.is_file() and not f.is_symlink())
         (root / "DEBIAN").mkdir(mode=0o755) # dpkg-shlibdeps looks for it to find the top of the package.
         # A program finds these only while it runs, so dpkg-shlibdeps cannot see them.
-        needs = f"{system_packages(root)}, libgl1, libegl1"
+        # CalculiX is a program of its own that the app starts.
+        needs = f"{system_packages(root)}, libgl1, libegl1, calculix-ccx"
         (root / "DEBIAN/control").write_text(
             "Package: spark3d\n"
             f"Version: {debian_version(version)}\n"

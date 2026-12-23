@@ -23,6 +23,11 @@ echo "[OK] a double-click on a .spark3d file starts SPARK3D"
 xvfb-run -a timeout 120 spark3d --self-test /opt/spark3d/designs/openframe-5f/Top.step
 echo "[OK] the installed app starts and opens a file"
 
+# Only for the test: Python runs the check.
+apt-get install -y -qq --no-install-recommends python3 > /dev/null
+python3 "$(dirname "$0")/check_solver.py"
+echo "[OK] CalculiX came along and works"
+
 apt-get remove -y -qq spark3d > /dev/null
 [ ! -e /opt/spark3d ] && [ ! -e /usr/bin/spark3d ]
 echo "[OK] removed"
