@@ -583,7 +583,12 @@ const char* UnitOf(LoadKind kind) {
 std::string NumberText(double value) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
-    out << std::setprecision(4) << value;
+    if (const double size = std::abs(value); size >= 9999.5 && size < 1.0e7) { // 22030 reads better than 2.203e+04
+        const double step = std::pow(10.0, std::floor(std::log10(size)) - 3.0);
+        out << std::fixed << std::setprecision(0) << std::round(value / step) * step;
+    } else {
+        out << std::setprecision(4) << value;
+    }
     return out.str();
 }
 

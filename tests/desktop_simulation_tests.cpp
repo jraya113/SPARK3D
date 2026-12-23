@@ -587,7 +587,10 @@ TEST_F(DesktopSolveTest, LighterShapesCanBeAddedToTheDocument) {
         window->reject();
     });
     look.start(100);
-    ClickAndAccept(QStringLiteral("lighterShapesButton"), {{"mostMaterial", 60.0}, {"shapeCount", 1}, {"shapeDetail", 0}, {"cutDirection", 2}});
+    ClickAndUse(QStringLiteral("lighterShapesButton"), [this](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QPushButton*>(QStringLiteral("okButton"))->isEnabled()) << "faces that stay as well are a choice";
+        Accept(panel, {{"mostMaterial", 60.0}, {"shapeCount", 1}, {"shapeDetail", 0}, {"cutDirection", 2}});
+    });
     EXPECT_TRUE(seen) << Error();
     EXPECT_EQ(session.ListBodies().size(), before + 1);
     EXPECT_TRUE(session.Undo().ok);
@@ -599,7 +602,6 @@ TEST_F(DesktopSolveTest, LighterShapesCanBeAddedToTheDocument) {
 }
 
 TEST_F(DesktopSolveTest, AFallShowsItsMomentsAndItsForce) {
-    AddBox(40, 20, 10);
     ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 7}});
     ClickAndAccept(QStringLiteral("impactButton"), {{"dropHeight", 1000.0}});
     EXPECT_NE(Row("Impact 1"), nullptr) << Error();

@@ -903,7 +903,7 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
     QComboBox* given = nullptr;
     if (hits) {
         target = panel.AddChoice(QStringLiteral("impactTarget"), tr("Hits:"), {tr("A hard floor"), tr("Another part of the study"), tr("Its own supports, which stop it")});
-        target->setCurrentIndex(load.hitsFloor ? 0 : bodies.size() > 1 ? 1 : 2);
+        target->setCurrentIndex(load.hitsFloor || (isNew && bodies.size() < 2 && study.supports.empty()) ? 0 : bodies.size() > 1 ? 1 : 2);
         QStringList names;
         for (const auto& id : bodies) {
             names << workspace_.NameOfPart(id);

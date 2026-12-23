@@ -76,9 +76,11 @@ void Simulation::OnForceCurve() {
     layout->addWidget(graph, 1);
     const auto text = [](double value) { return QString::fromStdString(simulation::NumberText(value)); };
     auto* facts = new QLabel(tr("Highest force: %1 N after %2 ms, which is %3 times the weight.\n"
-                                "The parts touch for %4 ms. Energy of the movement: %5 J before, %6 J after. %7 J bent the material for good.")
+                                "The parts touch for %4 ms. Energy of the movement: %5 J before, %6 J after.")
                                  .arg(text(impact.force), text(impact.atMs), text(impact.highestG), text(impact.lastsMs), text(impact.energyBefore),
-                                      text(impact.energyAfter), text(impact.bent)),
+                                      text(impact.energyAfter)) +
+                                 QLatin1Char(' ') +
+                                 (impact.bent > 1.0e-3 * impact.energyBefore ? tr("%1 J bent the material for good.").arg(text(impact.bent)) : tr("Nothing stays bent.")),
                              &window);
     facts->setObjectName(QStringLiteral("forceCurveFacts"));
     facts->setWordWrap(true);

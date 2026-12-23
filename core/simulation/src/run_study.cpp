@@ -114,6 +114,11 @@ kernel::Result<meshing::VolumeMesh> MeshParts(const RunRequest& request, std::ve
         const auto& name = part < request.names.size() ? request.names[part] : bodies[part];
         meshing::VolumeMeshOptions options;
         options.size = request.study.elementSize > 0.0 ? request.study.elementSize : AutomaticElementSize(shape);
+        if (request.study.kind == StudyKind::Impact) {
+            // The smallest element sets the step in time for all of them, so small rounds get few.
+            options.minSize = 0.4 * options.size;
+            options.elementsAroundCircle = 8;
+        }
         for (const auto& local : request.study.localSizes) {
             meshing::FaceMeshSize faces{{}, local.size};
             for (const auto& key : local.faceIds) {
