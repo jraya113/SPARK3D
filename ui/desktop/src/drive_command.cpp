@@ -2,6 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
+#include "relation_marks.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -45,6 +46,15 @@ void DesktopWorkspace::ShowPlaces(const std::vector<document::ComponentPlace>& p
     }
     if (viewport_) {
         viewport_->SetBodyShifts(shifts);
+    }
+    if (shownRelations_ == Relations::None && !showsFreedom_) {
+        return;
+    }
+    if (places.empty()) {
+        ShowRelations();
+    } else { // Signs and arrows stand where the parts are in the document, so they wait until the parts are back.
+        relationMarks_->Show({});
+        relationMarks_->ShowFreedom({});
     }
 }
 

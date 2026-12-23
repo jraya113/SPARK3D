@@ -14,6 +14,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QLabel>
 
 #include <optional>
 
@@ -37,6 +38,7 @@ void DesktopWorkspace::OnSimplify() {
     const auto* holes = panel.AddLength(QStringLiteral("holes"), tr("Fill holes up to:"), 0.0, 0.0, 1.0e4);
     const auto* voids = panel.AddCheck(QStringLiteral("voids"), tr("Fill closed spaces inside"), true);
     const auto* result = panel.AddChoice(QStringLiteral("result"), tr("Result:"), {tr("One body"), tr("A body for each part")});
+    auto* kept = panel.AddNote(QStringLiteral("kept"));
     const auto optionsNow = [&]() {
         return document::SimplifyOptions{unseen->isChecked(), smallest->value(), holes->value(), voids->isChecked(), result->currentIndex() == 0};
     };
@@ -56,7 +58,7 @@ void DesktopWorkspace::OnSimplify() {
             hidden.insert(hidden.end(), leftOut.begin(), leftOut.end());
             viewport_->SetHiddenBodies(hidden);
         }
-        panel.SetMessage(tr("Keeps %1 of %2 parts.").arg(bodies.size() - leftOut.size()).arg(bodies.size()));
+        kept->setText(tr("Keeps %1 of %2 parts.").arg(bodies.size() - leftOut.size()).arg(bodies.size()));
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, preview);
     preview();

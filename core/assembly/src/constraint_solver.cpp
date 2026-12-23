@@ -297,6 +297,8 @@ void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, c
     };
     const auto align = [&]() { vector(b.direction - a.direction * sense, 1.0); };
     const auto onAxis = [&]() { vector(Cross(between, a.direction), 1.0 / size); };
+    // Axes and points have no side, so only the size of an offset counts between them.
+    const auto apart = [&](const Vec3& way) { length(Length(way) - std::abs(c.offset)); };
     // The flat side, the other one, and the way from the flat one to the other
     const bool flatFirst = a.form == Form::Plane;
     const Datum& flat = flatFirst ? a : b;
@@ -316,14 +318,15 @@ void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, c
                 length(height - c.offset);
             }
         } else if (a.form == Form::Point && b.form == Form::Point) {
-            vector(between, 1.0 / size);
+            c.offset == 0.0 ? vector(between, 1.0 / size) : apart(between);
         } else if (a.form == Form::Point) {
-            vector(Cross(between, b.direction), 1.0 / size);
+            const Vec3 way = Cross(between, b.direction);
+            c.offset == 0.0 ? vector(way, 1.0 / size) : apart(way);
         } else {
             if (b.form != Form::Point) {
                 align();
             }
-            onAxis();
+            c.offset == 0.0 ? onAxis() : apart(Cross(between, a.direction));
         }
         break;
     case ConstraintKind::Flush:
@@ -648,6 +651,7 @@ public:
 
     /// Levenberg and Marquardt's method. Its short steps keep the parts near where they were.
     [[nodiscard]] bool Settle(int iterations) {
+        PartCoincident();
         double damping = 1.0e-3;
         auto residuals = Residuals();
         const auto cost = [](const std::vector<double>& r) {
@@ -683,7 +687,8 @@ public:
             while (!better && damping < 1.0e8) {
                 Matrix damped = normal;
                 for (std::size_t c = 0; c < n; ++c) {
-                    damped(c, c) += damping;
+                    // A part would rather move than turn, as a hand would put it there. The last, short steps are exact.
+                    damped(c, c) += c % 6 < 3 || damping < 1.0e-6 ? damping : 100.0 * damping;
                 }
                 auto step = SolveSymmetric(std::move(damped), gradient);
                 if (!step.empty()) {
@@ -721,6 +726,28 @@ public:
     }
 
 private:
+    /// Axes or points that lie in one place and should have a distance show no way to go. This gives them one.
+    void PartCoincident() {
+        for (const std::size_t i : used_) {
+            const auto& c = constraints_[i];
+            if (c.kind != ConstraintKind::Mate || c.offset == 0.0 || c.first.form == Form::Plane || c.second.form == Form::Plane) {
+                continue;
+            }
+            const Datum a = ToModel(PlaceOf(c.a), c.first);
+            const Datum b = ToModel(PlaceOf(c.b), c.second);
+            const Vec3 between = b.point - a.point;
+            const Vec3 along = a.form != Form::Point ? a.direction : b.form != Form::Point ? b.direction : Vec3{};
+            if (Length(between - along * Dot(between, along)) > 1.0e-6 * size_) {
+                continue;
+            }
+            const auto part = std::find_if(moving_.begin(), moving_.end(), [&](int p) { return p == c.a || p == c.b; });
+            if (part != moving_.end()) {
+                const Datum& axis = a.form != Form::Point ? a : b;
+                auto& origin = parts_[static_cast<std::size_t>(*part)].place.origin;
+                origin = origin + (axis.xDir + Cross(axis.direction, axis.xDir)) * (1.0e-3 * size_);
+            }
+        }
+    }
     [[nodiscard]] const Plane3& PlaceOf(int part) const { return parts_[static_cast<std::size_t>(part)].place; }
     void Add(std::size_t i, bool withLimits, std::vector<double>& out) const {
         const auto& c = constraints_[used_[i]];

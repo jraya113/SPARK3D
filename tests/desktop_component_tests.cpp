@@ -325,6 +325,51 @@ TEST_F(DesktopComponentTest, DesignViewsKeepWhatIsHidden) {
     EXPECT_NE(rowOf(QStringLiteral("Position: Main")), nullptr);
 }
 
+TEST_F(DesktopComponentTest, APartFollowsThePatternOfTheClickedPart) {
+    const QString strip = folder.filePath(QStringLiteral("strip.spark3d"));
+    {
+        DocumentSession part;
+        FeatureNode f;
+        f.type = FeatureType::Box;
+        f.parameters = {{"dx", 60}, {"dy", 60}, {"dz", 5}};
+        const auto body = part.AddFeature(f).affectedBodyIds.at(0);
+        FeatureNode hole;
+        hole.type = FeatureType::Hole;
+        hole.targetBodyId = body;
+        for (const auto& face : part.ListFaces(body)) {
+            hole.targetFaceId = face.info.normal.z > 0.99 ? face.id : hole.targetFaceId;
+        }
+        hole.parameters = {{"diameter", 4}, {"throughAll", 1}};
+        const auto drilled = part.AddFeature(hole);
+        ASSERT_TRUE(drilled.ok) << drilled.error;
+        FeatureNode row;
+        row.type = FeatureType::PatternRectangular;
+        row.name = "Row";
+        row.targetBodyId = body;
+        row.referenceFeatureIds = {drilled.affectedFeatureIds.at(0)};
+        row.parameters = {{"countX", 2}, {"countY", 1}, {"spacingX", 20}};
+        const auto repeated = part.AddFeature(row);
+        ASSERT_TRUE(repeated.ok) << repeated.error;
+        ASSERT_TRUE(spark3d::document::SaveDocument(part.ExportState(), strip.toStdString()).ok);
+    }
+    Place(SaveBlock("block", 10));
+    Place(strip, {{"y", 100}});
+    Place(strip, {{"y", 200}});
+    const auto bodies = session.ListBodies();
+    ASSERT_EQ(bodies.size(), 3U);
+    ClickAndUse(QStringLiteral("patternFollowButton"), [&](QDialog& panel) {
+        Select(bodies[0].id);
+        Select(bodies[2].id);
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("pattern"))->currentIndex(), 1);
+        Accept(panel);
+    });
+    const auto made = session.ListFeatures().back();
+    ASSERT_EQ(made.type, FeatureType::PatternFollow) << Error();
+    EXPECT_EQ(made.targetBodyId, bodies[0].id);
+    EXPECT_EQ(made.toolBodyId, bodies[2].id);
+    EXPECT_EQ(session.ListBodies().size(), 4U);
+}
+
 TEST_F(DesktopComponentTest, SimplifySavesALightPart) {
     Place(SaveBlock("block", 10));
     Place(SaveBlock("plate", 40), {{"y", 100}});

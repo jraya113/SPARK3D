@@ -240,7 +240,7 @@ void CommandRegistry::RegisterDefaults() {
         {"asm.open_part", "Open Part", "open-part", "", false, false, InRibbonOnly},
         {"asm.assemble", "Assemble", "assemble", "", false, false, InRibbonOnly},
         {"asm.show_relationships", "Show Relationships", "relations-show", "", false, false, InRibbonOnly},
-        {"asm.pattern_follow", "Associative Pattern", "pattern-follow", "", false, false, InRibbonOnly},
+        {"asm.pattern_follow", "Follow Pattern", "pattern-follow", "", false, false, InRibbonOnly},
         {"asm.simplify", "Simplify", "simplify", "", false, false, InRibbonOnly},
         {"asm.new_view", "New Design View", "save-view", "", false, false, InRibbonOnly},
         {"asm.new_position", "New Position", "position", "", false, false, InRibbonOnly},

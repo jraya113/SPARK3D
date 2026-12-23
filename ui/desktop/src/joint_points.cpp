@@ -59,6 +59,9 @@ std::optional<DesktopWorkspace::SnapPoint> DesktopWorkspace::SnapAt(const QPoint
     if (!shape) {
         return std::nullopt;
     }
+    const auto faces = session_.ListFaces(item.bodyId);
+    const auto face = std::find_if(faces.begin(), faces.end(), [&](const auto& f) { return item.kind == SelectionKind::Face && f.currentIndex == item.occtIndex; });
+    const bool isFlat = face != faces.end() && face->info.surfaceType == kernel::FaceSurfaceType::Plane;
     const auto around = item.kind == SelectionKind::Edge ? std::vector<int>{item.occtIndex} : kernel::EdgesOfFace(shape.value, item.occtIndex);
     const auto loose = loose_.find(item.bodyId);
     std::optional<SnapPoint> best;
@@ -75,12 +78,14 @@ std::optional<DesktopWorkspace::SnapPoint> DesktopWorkspace::SnapAt(const QPoint
         }
     };
     for (const auto& edge : session_.ListEdges(item.bodyId)) {
-        if (std::find(around.begin(), around.end(), edge.currentIndex) == around.end()) {
+        if (std::find(around.begin(), around.end(), edge.currentIndex) == around.end() ||
+            (item.kind == SelectionKind::Face && kernel::IsSeam(shape.value, item.occtIndex, edge.currentIndex))) {
             continue;
         }
         const auto& e = edge.info;
         const auto place = [&](const kernel::Vec3& point, EdgePoint which) { offer(point, document::PointOnItem(item.subId, edge.id, which)); };
-        if (e.curveType == kernel::EdgeCurveType::Circle) {
+        // A click on a round edge or a round face means its axis too, and not only the point in the middle.
+        if (e.curveType == kernel::EdgeCurveType::Circle && (always || isFlat)) {
             place(e.center, EdgePoint::Center);
         }
         if (!e.closed) {

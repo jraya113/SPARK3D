@@ -409,8 +409,8 @@ void FeatureForm::BoltedJoint() {
             }
             if (behind != *filled) {
                 *filled = behind;
+                bodies->items.clear();
                 Fill(bodies, Kind::Body, {}, behind);
-                panel_.SetItems(bodies, bodies->items);
             }
         });
     }

@@ -48,7 +48,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.work_point", {FeatureType::WorkPoint, "Work Point"}},
         {"model.pattern_rect", {FeatureType::PatternRectangular, "Rectangular Pattern"}},
         {"model.pattern_circ", {FeatureType::PatternCircular, "Circular Pattern"}},
-        {"asm.pattern_follow", {FeatureType::PatternFollow, "Associative Pattern"}},
+        {"asm.pattern_follow", {FeatureType::PatternFollow, "Follow Pattern"}},
         {"model.pattern_path", {FeatureType::PatternPath, "Path Pattern"}},
         {"model.pattern_sketch", {FeatureType::PatternSketch, "Sketch Pattern"}},
         {"model.mirror", {FeatureType::Mirror, "Mirror"}},

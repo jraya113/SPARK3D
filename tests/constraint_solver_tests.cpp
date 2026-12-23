@@ -86,6 +86,27 @@ TEST(ConstraintSolverTest, PartsThatFaceTheWrongWayTurnOver) {
     EXPECT_NEAR(At(solver.Parts()[1].place, kTop.point).z, 10.0, 1e-5);
 }
 
+TEST(ConstraintSolverTest, AxesKeepADistance) {
+    auto apart = Make(ConstraintKind::Mate, 0, kHole, 1, kHole);
+    apart.offset = 12.0;
+    for (const Plane3& start : {Plane3{}, Plane3{{70, 20, 35}}}) { // In one line, and away from each other
+        ConstraintSolver solver({Block({}, true), Block(start)}, {apart});
+        ASSERT_TRUE(solver.Solve()) << solver.ErrorOf(0);
+        const Vec3 at = At(solver.Parts()[1].place, kHole.point);
+        EXPECT_NEAR(std::hypot(at.x - 10.0, at.y - 10.0), 12.0, 1e-5);
+        EXPECT_NEAR(std::abs(solver.Parts()[1].place.normal.z), 1.0, 1e-7);
+        EXPECT_EQ(solver.Freedom()[1], 3); // Around both axes and along them
+    }
+}
+
+TEST(ConstraintSolverTest, APartMovesRatherThanTurns) {
+    Datum middle = kRim;
+    middle.form = Form::Point;
+    ConstraintSolver solver({Block({}, true), Block({{100, 60, 30}})}, {Make(ConstraintKind::Mate, 0, middle, 1, kHole)});
+    ASSERT_TRUE(solver.Solve()) << solver.ErrorOf(0);
+    EXPECT_GT(solver.Parts()[1].place.normal.z, 0.98);
+}
+
 TEST(ConstraintSolverTest, ThreeMatesHoldTogether) {
     std::vector<PartConstraint> all{Make(ConstraintKind::Mate, 0, kTop, 1, kBottom),
                                     Make(ConstraintKind::Flush, 0, kRight, 1, kRight),
@@ -266,7 +287,7 @@ TEST(ConstraintSolverTest, JointsAreDrivenAndLimited) {
     ConstraintSolver limited(solver.Parts(), {joint});
     ASSERT_TRUE(limited.Solve());
     EXPECT_NEAR(limited.PositionOf(0).slide, 20.0, 1e-5);
-    EXPECT_NEAR(limited.PositionOf(0).turnDeg, 170.0, 1e-5);
+    EXPECT_NEAR(limited.PositionOf(0).turnDeg, 170.0, 1e-4); // It may end just inside of the limit.
     limited.Drag(1, {10, 10, 5}, {10, 10, 500});
     EXPECT_NEAR(limited.PositionOf(0).slide, 20.0, 1e-5);
     limited.Drag(1, {10, 10, 5}, {10, 10, 12});

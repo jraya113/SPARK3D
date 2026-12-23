@@ -166,7 +166,7 @@ void DesktopWorkspace::OnShowBom() {
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("bomDialog"));
     dialog.setWindowTitle(tr("Bill of Materials"));
-    dialog.resize(980, 440);
+    dialog.resize(1180, 440);
     auto* column = new QVBoxLayout(&dialog);
     auto* top = new QHBoxLayout;
     auto* view = new QComboBox(&dialog);

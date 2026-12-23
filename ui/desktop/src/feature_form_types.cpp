@@ -227,6 +227,30 @@ bool FeatureForm::AddInputs() {
             workspace_.Refuse(Tr("No placed part has a pattern inside. Open a part and add one, such as a circular pattern of a hole."));
             return false;
         }
+        // A click on the other part takes its pattern. The list is there for parts with more than one.
+        auto* holder = Pick("patternPart", Tr("Pattern in:"), Tr("Click the part whose pattern it follows"), {Kind::Body});
+        const auto partNow = [pattern]() { return pattern->currentData().toStringList().value(0).toStdString(); };
+        if (!IsNew()) {
+            Fill(holder, Kind::Body, {}, {partNow()});
+        }
+        OnChange([this, pattern, holder, partNow]() {
+            if (holder->items.empty() || holder->BodyId() == partNow()) {
+                return;
+            }
+            for (int i = 0; i < pattern->count(); ++i) {
+                if (pattern->itemData(i).toStringList().value(0).toStdString() == holder->BodyId()) {
+                    pattern->setCurrentIndex(i);
+                    return;
+                }
+            }
+            workspace_.Refuse(Tr("%1 has no pattern inside.").arg(workspace_.NameOfPart(holder->BodyId())));
+            holder->items.clear();
+            Fill(holder, Kind::Body, {}, {partNow()});
+        });
+        QObject::connect(pattern, &QComboBox::activated, &panel_, [this, holder, partNow]() {
+            holder->items.clear();
+            Fill(holder, Kind::Body, {}, {partNow()});
+        });
         OnRead([pattern](FeatureNode& f) {
             const auto chosen = pattern->currentData().toStringList();
             f.toolBodyId = chosen.value(0).toStdString();

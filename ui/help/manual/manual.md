@@ -2434,13 +2434,13 @@ Use it when a machine is only a small piece of a larger model, or to give someon
 
 The new part does not follow later changes of the assembly: run **Simplify** again and choose the same file. Its mass is that of one material, so take the mass from the assembly.
 
-#### Associative Pattern {#patternFollowButton asm.pattern_follow icon=pattern-follow}
+#### Follow Pattern {#patternFollowButton asm.pattern_follow icon=pattern-follow}
 
 Repeats a part at every place of a pattern that another part has inside, such as a screw at every hole of a flange.
 
 1. Place the screw and hold it in the first hole.
 2. Choose **Follow Pattern** and select the screw.
-3. Choose the pattern under **Follows**. The list has the patterns of all placed parts.
+3. Click the flange. When it has several patterns, choose one under **Follows**.
 
 When the screw sits in another hole than the first one, change **The part is at place**. The preview shows where the copies go. When the flange gets more holes later, **Update Parts** also adds the screws.
 

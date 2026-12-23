@@ -45,6 +45,8 @@ struct CylinderFace {
 
 /// Indices of the edges around a face, holes included.
 [[nodiscard]] std::vector<int> EdgesOfFace(const Shape& shape, int faceIndex);
+/// True for the line along which a round face closes on itself. It is no edge that anyone sees.
+[[nodiscard]] bool IsSeam(const Shape& shape, int faceIndex, int edgeIndex);
 
 /// What two steps in a row did.
 [[nodiscard]] TopologyHistory JoinHistories(const TopologyHistory& first, const TopologyHistory& second);
