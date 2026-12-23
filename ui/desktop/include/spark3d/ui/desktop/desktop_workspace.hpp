@@ -136,6 +136,8 @@ public:
     void OnSpaceMouseReport(const SpaceMousePacket& packet);
     /// Moves the shared ViewportWidget into this workspace without recreating it.
     void AttachViewport(viewport::ViewportWidget* viewport);
+    /// Replaces what shows a file in the file manager of the computer, such as in a test.
+    void SetFolderOpener(std::function<bool(const QString& file)> open) { openFolder_ = std::move(open); }
     /// Gives the mouse and the background of the shared viewport back to its next owner.
     void ReleaseViewport();
     /// Reads a part, or takes the one that was read before when its file is still the same.
@@ -340,6 +342,9 @@ private:
     void AddSketchActions(QMenu& menu, const document::FeatureNode& sketch);
     void AddPartActions(QMenu& menu, const document::FeatureNode& part);
     void AddDocumentActions(QMenu& menu);
+    /// Offers to show a file in the file manager. The entry is gray while `file` is empty.
+    void AddLocationAction(QMenu& menu, const QString& file);
+    void OnOpenFileLocation(const QString& file);
     /// Changes names, folders or colors as one step for Undo. True when there was nothing to change.
     bool ChangeBrowserNotes(const std::function<void(document::BrowserNotes&)>& change, const QString& success);
     void RenameBody(const std::string& body, const QString& name);
@@ -1618,6 +1623,7 @@ private:
     QString activeAppearanceId_ = QStringLiteral("default");
     int docCounter_ = 1;
     QString documentPath_; // Empty until the document is saved
+    std::function<bool(const QString&)> openFolder_; // Shows a file in the file manager
     QString documentName_ = QStringLiteral("Part1");
     QString documentTitle_;
     QString sheetPath_; // The spreadsheet that sets the parameters, or empty

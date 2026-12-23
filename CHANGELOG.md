@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Open File Location**: A right-click on a part in the model browser opens the folder of its file, on Windows with the file selected. It works for the open part, for the parts of an assembly and for the models of a drawing.
 - **Cooling with air**: A study of this kind says how hot boards, chips and cases get in still air, wind or the air of a fan. It follows the air and the heat together, also the heat that surfaces radiate, and shows the temperature of the parts and the way, speed and temperature of the air. Board Heat makes such a study from a circuit. It needs no other program.
 - **Lattices, geometric patterns and shapes between faces**: Lattice fills a body with one of 8 kinds of cells, with more material at one end or near chosen faces, and with or without a closed skin. Geometric spreads domes, cylinders, boxes, hexagons or cones over a flat or curved face, in rows, triangles, honeycombs, rings or spokes, and their size changes on the way. Connect Faces suggests six kinds of shapes that join faces of one or more bodies and go around others.
 - **Direct**: Moves, turns, offsets, resizes, aligns and copies faces of any finished or imported body. Related faces, such as equal holes, faces in one plane or the mirror image, follow when they are checked.

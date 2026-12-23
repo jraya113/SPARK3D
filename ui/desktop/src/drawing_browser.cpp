@@ -217,6 +217,8 @@ void DesktopWorkspace::ShowDrawingBrowserMenu(const QPoint& at) {
                                OpenInTab(QString::fromStdString(source->file));
                            }
                        }));
+        const auto* source = drawing::FindSource(drawing_.Get(), id);
+        AddLocationAction(menu, source ? QString::fromStdString(source->file) : QString());
         menu.addAction(tr("Replace Model..."), this, run([this, id]() { OnReplaceDrawnModel(id); }));
         menu.addSeparator();
     }

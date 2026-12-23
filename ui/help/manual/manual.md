@@ -1718,10 +1718,10 @@ Right-click a row to see what you can do with it. The most important entries are
 
 | Row | What its menu has |
 | --- | --- |
-| The document, at the top | **Properties**, **Measure**, **Export**, and opening or closing all rows |
+| The document, at the top | **Open File Location**, which shows its file in its folder, **Properties**, **Measure**, **Export**, and opening or closing all rows |
 | A body, such as **Solid1** | **Visibility**, **Isolate**, **Color**, **Material**, **Export** for this body alone, **Rename** and **Properties** |
 | A sketch | **Edit Sketch**, **Share Sketch**, **Redefine**, **Visibility** and **Dimension Visibility** |
-| A placed part | **Open Part**, **Edit in Place**, **Replace Part**, **Grounded**, **Relationships**, **Visibility** and **Isolate** |
+| A placed part | **Open Part**, **Edit in Place**, **Open File Location**, **Replace Part**, **Grounded**, **Relationships**, **Visibility** and **Isolate** |
 | A feature | **Edit Feature**, **Rename**, **Suppress Feature** and **Delete** |
 
 ### Sketches in the browser {#browser-sketches}

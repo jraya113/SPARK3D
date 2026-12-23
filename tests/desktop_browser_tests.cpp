@@ -5,6 +5,7 @@
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/document/project_properties.hpp"
 
 #include <QLineEdit>
@@ -450,6 +451,60 @@ TEST_F(DesktopBrowserTest, RelationshipsAreListedBelowTheirParts) {
     const auto lines = spark3d::document::BillOfMaterials(session, "", "Plain", [](const std::string&, const auto*) { return 1000.0; });
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_EQ(lines[0].partNumber, "B-7") << "from the properties of the part";
+}
+
+TEST_F(DesktopBrowserTest, TheFolderOfAPartIsOpened) {
+    QStringList opened;
+    workspace.SetFolderOpener([&opened](const QString& file) {
+        opened << file;
+        return true;
+    });
+    const QString entry = QStringLiteral("Open File Location");
+    AddAssembly();
+    const std::string top = Tree()->topLevelItem(0)->text(0).toStdString();
+    RightClick(top, [&](QMenu& menu) {
+        const auto* action = menu.findChild<QAction*>(QStringLiteral("openLocationAction"));
+        ASSERT_NE(action, nullptr);
+        EXPECT_FALSE(action->isEnabled()) << "it has no file yet";
+    });
+    const QString block = QString::fromStdString(session.ListFeatures()[1].componentFile);
+    Choose("block:2", entry);
+    EXPECT_EQ(opened, QStringList{block});
+    ASSERT_TRUE(QFile::remove(block));
+    Choose("block:2", entry);
+    EXPECT_EQ(opened.size(), 2) << "the folder is still there";
+    EXPECT_NE(status.find("not there any more"), std::string::npos) << status;
+
+    // A file on another computer is not even looked at before a yes.
+    auto state = session.ExportState();
+    state.features[1].componentFile = "//server/parts/block.spark3d";
+    state.features[1].notLoaded = true;
+    ASSERT_TRUE(session.LoadState(state).ok);
+    workspace.RefreshFromDocument();
+    int asked = 0;
+    spark3d::document::SetServerQuestion([&asked](const std::string& server) {
+        EXPECT_EQ(server, "server");
+        ++asked;
+        return false;
+    });
+    Choose("block:2", entry);
+    spark3d::document::SetServerQuestion({});
+    EXPECT_EQ(asked, 1);
+    EXPECT_EQ(opened.size(), 2);
+}
+
+TEST_F(DesktopBrowserTest, TheFolderOfTheOpenDocumentIsOpened) {
+    QStringList opened;
+    workspace.SetFolderOpener([&opened](const QString& file) {
+        opened << file;
+        return true;
+    });
+    AddBox(20, 20, 20);
+    const QString file = folder.filePath(QStringLiteral("plate, 5 & 6.spark3d"));
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), file.toStdString()));
+    ASSERT_TRUE(workspace.OpenFile(file)) << Error();
+    Choose(Tree()->topLevelItem(0)->text(0).toStdString(), QStringLiteral("Open File Location"));
+    EXPECT_EQ(opened, QStringList{file});
 }
 
 } // namespace

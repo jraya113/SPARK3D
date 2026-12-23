@@ -2,7 +2,9 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "browser_rows.hpp"
+#include "file_path.hpp"
 #include "parameter_dialog.hpp"
+#include "show_in_folder.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"
 #endif
@@ -10,11 +12,15 @@
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/generators/library.hpp"
+#include "spark3d/package/linked_file.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 
 #include <QColorDialog>
+#include <QDir>
+#include <QFileInfo>
 #include <QMenu>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -310,6 +316,7 @@ void DesktopWorkspace::AddPartActions(QMenu& menu, const FeatureNode& part) {
     if (!generators::IsLibraryKey(part.componentFile)) {
         menu.addAction(tr("Open Part"), this, onPart(&DesktopWorkspace::OnOpenPart));
         menu.addAction(tr("Edit in Place"), this, onPart(&DesktopWorkspace::OnEditInPlace));
+        AddLocationAction(menu, QString::fromStdString(part.componentFile));
     }
     menu.addAction(tr("Replace Part..."), this, onPart(&DesktopWorkspace::OnReplaceComponent));
     const auto grounded = part.parameters.find(document::param::kGrounded);
@@ -342,7 +349,39 @@ void DesktopWorkspace::AddPartActions(QMenu& menu, const FeatureNode& part) {
     menu.addSeparator();
 }
 
+void DesktopWorkspace::AddLocationAction(QMenu& menu, const QString& file) {
+    auto* action = menu.addAction(tr("Open File Location"), this, [this, file]() {
+        ParameterDialog::RunCommand(this, [this, file]() { OnOpenFileLocation(file); });
+    });
+    action->setObjectName(QStringLiteral("openLocationAction"));
+    action->setEnabled(!file.isEmpty());
+}
+
+void DesktopWorkspace::OnOpenFileLocation(const QString& file) {
+    const QString name = file.mid(file.lastIndexOf(QLatin1Char('/')) + 1);
+    // On Windows, only looking at a file on a server signs in there. So the question comes before anything else.
+    const std::string wanted = file.toStdString();
+    const QString user = documentPath_.isEmpty() ? QDir::home().filePath(QStringLiteral("new")) : documentPath_;
+    if (package::ServerOf(document::LinkedFile(ToPath(user), wanted)) != package::ServerOf(wanted)) {
+        Refuse(tr("%1 is on another computer in the network that you did not want to use.").arg(name));
+        return;
+    }
+    const QFileInfo info(file);
+    if (!QFileInfo(info.absolutePath()).isDir()) {
+        Refuse(tr("The folder of %1 is not there any more: %2").arg(name, QDir::toNativeSeparators(info.absolutePath())));
+        return;
+    }
+    const bool isThere = info.isFile();
+    if (!(openFolder_ ? openFolder_(file) : ShowInFolder(file))) {
+        Refuse(tr("The folder could not be opened: %1").arg(QDir::toNativeSeparators(info.absolutePath())));
+        return;
+    }
+    emit StatusMessage(isThere ? tr("Opened the folder of %1.").arg(name)
+                               : tr("%1 is not there any more. This is the folder where it was.").arg(name));
+}
+
 void DesktopWorkspace::AddDocumentActions(QMenu& menu) {
+    AddLocationAction(menu, documentPath_);
     menu.addAction(tr("Properties..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { ShowDocumentProperties(); }); });
     const auto command = [this](const QString& id) { return [this, id]() { ExecuteRegistryCommand(id); }; };
     const bool hasBodies = !session_.ListBodies().empty();
@@ -429,6 +468,7 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
             AddSketchActions(menu, *f);
         } else if (document::IsDerived(*f)) {
             menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
+            AddLocationAction(menu, QString::fromStdString(f->componentFile));
         }
         if (hasBody) {
             AddBodyActions(menu, {placed});

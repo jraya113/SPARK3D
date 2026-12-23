@@ -21,6 +21,7 @@ add_library(spark3d_ui_desktop STATIC
     src/part_from_drawing.cpp
     src/composite_commands.cpp
     src/server_question.cpp
+    src/show_in_folder.cpp
     src/derive_commands.cpp
     src/edit_in_place.cpp
     src/joint_forms.cpp
