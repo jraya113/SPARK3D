@@ -185,6 +185,16 @@ void ViewportWidget::ShowPreview(const document::FeaturePreview& preview) {
     emit PreviewShown(preview);
 }
 
+void ViewportWidget::SetFrames(const std::vector<kernel::Plane3>& frames) {
+    impl_->scene->SetFrames(frames);
+    RefreshView();
+}
+
+void ViewportWidget::SetSurroundings(const std::vector<kernel::Shape>& shapes) {
+    impl_->scene->SetSurroundings(shapes);
+    RefreshView();
+}
+
 void ViewportWidget::SetBodyShifts(const std::vector<BodyShift>& shifts) {
     impl_->scene->SetBodyShifts(shifts);
     RefreshView();
@@ -489,6 +499,10 @@ void ViewportWidget::PanByPixels(double dx, double dy) {
 void ViewportWidget::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
     impl_->scene->SetHiddenBodies(bodyIds);
     RefreshView();
+}
+
+std::vector<std::string> ViewportWidget::HiddenBodies() const {
+    return impl_->scene->HiddenBodies();
 }
 
 void ViewportWidget::SetStyle(SceneStyle style) {

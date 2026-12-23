@@ -200,6 +200,9 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::RocketMotorMount: return "motor-mount";
     case FeatureType::RocketLug: return "launch-lug";
     case FeatureType::RocketLoad: return "parachute";
+    case FeatureType::Derive:
+    case FeatureType::DerivedParameters: return "derive";
+    case FeatureType::JointOrigin: return "joint-origin";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
     case FeatureType::Constraint: return "constrain";

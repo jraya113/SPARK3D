@@ -81,6 +81,7 @@ private:
     flight::Quaternion toFlight_{};
     aircraft::PlannedFlight flight_;
     Values values_;
+    std::vector<std::string> hiddenBefore_;
     viewport::CameraState before_; // The view when the flight was started
     kernel::Vec3 cameraAt_{};      // Where the aircraft was when the camera last followed it, in mm
     double time_ = 0.0;

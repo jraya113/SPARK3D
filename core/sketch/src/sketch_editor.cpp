@@ -328,7 +328,7 @@ EditError SketchEditor::Project(const ProjectedEdge2D& edge) {
             return "This edge points straight at the sketch. Project an edge that crosses it";
         }
         for (auto& existing : data_.curves) {
-            if (existing.sourceBodyId != edge.bodyId || existing.sourceEdgeId != edge.edgeId) {
+            if (edge.edgeId.empty() || existing.sourceBodyId != edge.bodyId || existing.sourceEdgeId != edge.edgeId) {
                 continue;
             }
             if (existing.kind != curve.kind || existing.points.size() != places.size()) {

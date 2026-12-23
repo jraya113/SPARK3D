@@ -138,8 +138,15 @@ public:
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
 
+    /// Draws these shapes faintly around the bodies, in place of the earlier ones, such as the assembly around a
+    /// part. They cannot be picked.
+    void SetSurroundings(const std::vector<kernel::Shape>& shapes);
+    /// Draws three short axes at each place, red, green and blue for X, Y and Z.
+    void SetFrames(const std::vector<kernel::Plane3>& frames);
+
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+    [[nodiscard]] std::vector<std::string> HiddenBodies() const; // In alphabetical order
 
     /// Draws only the edges of the bodies, because something else is drawn in place of this one. An empty ID
     /// brings them back.

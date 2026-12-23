@@ -138,6 +138,17 @@
         <file>svg/horizontal.svg</file>
         <file>svg/import.svg</file>
         <file>svg/import-model.svg</file>
+        <file>svg/as-built-joint.svg</file>
+        <file>svg/rigid-group.svg</file>
+        <file>svg/contact-set.svg</file>
+        <file>svg/fastener-stack.svg</file>
+        <file>svg/joint-origin.svg</file>
+        <file>svg/copy-with-joints.svg</file>
+        <file>svg/create-part.svg</file>
+        <file>svg/edit-in-place.svg</file>
+        <file>svg/make-part.svg</file>
+        <file>svg/show-assembly.svg</file>
+        <file>svg/derive.svg</file>
         <file>svg/insert-component.svg</file>
         <file>svg/insert.svg</file>
         <file>svg/interference.svg</file>
@@ -203,6 +214,7 @@
         <file>svg/configurations.svg</file>
         <file>svg/parameters.svg</file>
         <file>svg/part.svg</file>
+        <file>svg/part-colors.svg</file>
         <file>svg/parts-list.svg</file>
         <file>svg/pdm-add-document.svg</file>
         <file>svg/pdm-add-files.svg</file>

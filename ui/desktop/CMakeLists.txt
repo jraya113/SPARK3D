@@ -16,6 +16,9 @@ add_library(spark3d_ui_desktop STATIC
     src/circuit_screen.cpp
     src/circuit_screen.hpp
     src/component_commands.cpp
+    src/derive_commands.cpp
+    src/edit_in_place.cpp
+    src/joint_forms.cpp
     src/body_material_commands.cpp
     src/bom_commands.cpp
     src/constraint_commands.cpp
@@ -37,6 +40,7 @@ add_library(spark3d_ui_desktop STATIC
     src/harness_sheets.cpp
     src/harness_sheets.hpp
     src/wiring_dialog.cpp
+    src/fastener_stack_window.cpp
     src/feature_commands.cpp
     src/feature_form.cpp
     src/feature_form.hpp
@@ -108,6 +112,7 @@ add_library(spark3d_ui_desktop STATIC
     src/sign_form.hpp
     src/surface_commands.cpp
     src/surface_forms.cpp
+    src/body_visibility.cpp
     src/ribbon_view_tab.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp

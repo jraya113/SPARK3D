@@ -24,11 +24,12 @@ namespace spark3d::ui::desktop {
 using document::FeatureNode;
 using document::FeatureType;
 
-std::shared_ptr<const document::ComponentPart> DesktopWorkspace::LoadPart(const std::string& file) {
+std::shared_ptr<const document::ComponentPart> DesktopWorkspace::LoadPart(const std::string& file, const std::string& configuration,
+                                                                          bool needsBodies) {
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    auto part = components_.Load(file);
+    auto part = components_.Load(file, configuration);
     QGuiApplication::restoreOverrideCursor();
-    if (part->shape.IsNull()) {
+    if (needsBodies ? part->shape.IsNull() : !document::IsUsable(*part)) {
         Refuse(QString::fromStdString(part->error));
         return nullptr;
     }
@@ -41,7 +42,7 @@ std::shared_ptr<const document::ComponentPart> DesktopWorkspace::LoadPart(const 
 
 void DesktopWorkspace::OnPlaceComponent() {
     // "+" in the panel places the same part again.
-    std::string file = std::exchange(placeAgain_, {});
+    auto [file, version] = std::exchange(placeAgain_, {});
     if (file.empty()) {
         const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).absolutePath();
         const QString chosen = QFileDialog::getOpenFileName(this, tr("Place Component"), folder,
@@ -51,7 +52,7 @@ void DesktopWorkspace::OnPlaceComponent() {
         }
         file = document::ComponentFileName(ToPath(chosen));
     }
-    const auto part = LoadPart(file);
+    const auto part = LoadPart(file, version);
     if (!part) {
         return;
     }
@@ -59,6 +60,7 @@ void DesktopWorkspace::OnPlaceComponent() {
     FeatureNode f = NewFeature(FeatureType::Component, "");
     f.name = part->name + ":";
     f.componentFile = file;
+    f.componentConfiguration = version;
     f.component = part;
     const auto features = session_.ListFeatures();
     const bool first = std::none_of(features.begin(), features.end(),
@@ -75,7 +77,7 @@ void DesktopWorkspace::OnPlaceComponent() {
         }
         f = form.Read();
         if (ParameterDialog::WillRepeat()) {
-            placeAgain_ = file;
+            placeAgain_ = {file, f.componentConfiguration};
         }
     }
     Commit(f, tr("Placed %1.").arg(QString::fromStdString(part->name)));
@@ -121,9 +123,18 @@ void DesktopWorkspace::OnReplaceComponent() {
     if (chosen.isEmpty()) {
         return;
     }
-    const auto part = LoadPart(document::ComponentFileName(ToPath(chosen)));
+    auto part = LoadPart(document::ComponentFileName(ToPath(chosen)));
     if (!part) {
         return;
+    }
+    if (!part->shownConfiguration.empty()) {
+        // The same version when the new file has it, or else the one that it shows now.
+        const auto& all = part->configurations;
+        const bool hasIt = std::find(all.begin(), all.end(), selected->componentConfiguration) != all.end();
+        part = LoadPart(part->file, hasIt ? selected->componentConfiguration : part->shownConfiguration);
+        if (!part) {
+            return;
+        }
     }
     std::vector<std::string> all;
     for (const auto& f : session_.ListFeatures()) {
@@ -151,7 +162,10 @@ void DesktopWorkspace::OnReplaceComponent() {
 }
 
 void DesktopWorkspace::OnOpenPart() {
-    const auto selected = SelectedComponent();
+    auto selected = SelectedDerived();
+    if (!selected) {
+        selected = SelectedComponent();
+    }
     if (!selected) {
         Refuse(tr("Select a placed part first."));
         return;
@@ -178,6 +192,9 @@ void DesktopWorkspace::OnReturnToAssembly() {
     }
     QStringList back = returnTo_;
     const QString assembly = back.takeLast();
+    if (!FinishInPlace()) {
+        return;
+    }
     const bool wasOpen = !byTouch_ && DocumentAt(assembly);
     if (!OpenInTab(assembly)) {
         return;
@@ -192,7 +209,7 @@ void DesktopWorkspace::OnReturnToAssembly() {
 QStringList DesktopWorkspace::MissingComponents() const {
     QStringList missing;
     for (const auto& f : session_.ListFeatures()) {
-        if (f.type == FeatureType::Component && (!f.component || f.component->shape.IsNull())) {
+        if (!f.componentFile.empty() && (!f.component || !document::IsUsable(*f.component))) {
             const QString reason = f.component ? QString::fromStdString(f.component->error) : QString::fromStdString(f.name);
             if (!missing.contains(reason)) {
                 missing << reason;

@@ -213,6 +213,7 @@ void DesktopWorkspace::ApplyTheme(bool dark) {
 
 void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_ = vp;
+    shownSurroundings_.reset();
     if (!viewport_) {
         return;
     }

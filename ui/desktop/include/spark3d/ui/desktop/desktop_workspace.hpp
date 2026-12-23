@@ -47,6 +47,7 @@ class QTabBar;
 class QTabWidget;
 class QToolBar;
 class QToolButton;
+class QAction;
 class QTreeWidget;
 class QTreeWidgetItem;
 class QVBoxLayout;
@@ -137,6 +138,10 @@ public:
     /// The same for every open document, before the program ends.
     [[nodiscard]] bool ConfirmDiscardAll();
     [[nodiscard]] bool IsModified() const;
+    /// Of the shown document. They are only left out of the 3D view.
+    [[nodiscard]] const std::set<std::string>& HiddenBodies() const noexcept { return hiddenBodies_; }
+    /// The bodies that do not look like the rest of the document.
+    [[nodiscard]] const std::vector<viewport::BodyLook>& BodyLooks() const noexcept { return bodyLooks_; }
     /// How the document shows lengths and takes them when they are typed.
     [[nodiscard]] document::LengthUnit Unit() const;
     /// The program that simulates circuits, when it is not beside the app.
@@ -389,8 +394,25 @@ private:
     void OnUpdateComponents();
     void OnReplaceComponent();
     /// The part in this file, or null after a message when it cannot be used here.
-    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadPart(const std::string& file);
+    /// `configuration` is as in FeatureNode::componentConfiguration.
+    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadPart(
+        const std::string& file, const std::string& configuration = {}, bool needsBodies = true);
+    void OnDerive();
+    /// The selected body, sketch or parameters that come from another file.
+    [[nodiscard]] std::optional<document::FeatureNode> SelectedDerived() const;
     void OnOpenPart();
+    void OnCreateComponent();
+    void OnEditInPlace();
+    void EditInPlace(const document::FeatureNode& component);
+    /// Saves the part that was edited in place, before going back. False when the user has to do something first.
+    bool FinishInPlace();
+    void ShowSurroundings();
+    void OnToggleSurroundings();
+    void OnMakePart();
+    void BuildReturnButton();
+    /// False after a message when the assembly has no folder yet.
+    bool HasPlaceForParts();
+    [[nodiscard]] double IsFirstPart() const; // 1 when no part was placed yet, so that this one is grounded
     void OnExplodedView();
     /// Draws the parts apart, or together when the exploded view is off.
     void ShowExploded();
@@ -409,13 +431,24 @@ private:
     void OnMotion();
     [[nodiscard]] bool HasComponents() const;
     /// Asks for a constraint or a joint between placed parts.
-    void HoldParts(document::ConstraintKind kind);
+    /// `asBuilt` joins the parts where they are.
+    void HoldParts(document::ConstraintKind kind, bool asBuilt = false);
+    void OnAsBuiltJoint();
+    void OnRigidGroup();
+    void OnContactSet();
+    void OnJointOrigin();
+    void OnCopyWithJoints();
+    /// Draws the joint origins of the document and of its parts.
+    void ShowJointOrigins();
+    /// What a part is called in the browser.
+    [[nodiscard]] QString NameOfPart(const std::string& bodyId) const;
     void StartBodyDrag(const std::string& bodyId, const kernel::Vec3& grabbed);
     void DragBodyTo(const kernel::Vec3& target);
     void FinishBodyDrag();
     /// Puts the values that a joint has now into its free motions.
     void ShowPosition(document::FeatureNode& joint) const;
     void OnAnalyzeInterference();
+    void OnFastenerStacks();
     void OnShowBom();
     void OnShowCutList();
     [[nodiscard]] std::vector<document::BomLine> PartLines() const;
@@ -544,9 +577,27 @@ private:
     [[nodiscard]] kernel::Result<document::MassReport> MassOfBodies(const std::vector<std::string>& bodyIds) const;
     /// Draws the bodies with a material of their own in its usual finish.
     void ShowBodyLooks();
+    /// The bodies that the selected items belong to, each one once.
+    [[nodiscard]] std::vector<std::string> SelectedBodies() const;
+    /// Hidden bodies stay in the model, in drawings and in files. A document does not save them.
+    void SetHiddenBodies(std::set<std::string> bodyIds);
+    void ShowHiddenBodies();
+    void HideBodies(const std::vector<std::string>& bodyIds);
+    void IsolateBodies(const std::vector<std::string>& bodyIds);
+    void ShowBody(const std::string& bodyId);
+    /// Draws the row of a hidden body faintly.
+    void MarkHiddenBody(QTreeWidgetItem* item) const;
+    void TogglePartColors();
+    [[nodiscard]] std::vector<viewport::BodyLook> PartColors() const;
+    /// False when `id` is another command.
+    bool RunVisibilityCommand(const std::string& id);
     void ShowCenterOfMass();
     /// Gives the document this material, with its usual finish.
     void SetMaterial(const materials::Material& material);
+    /// Takes the material and the finish of the version that the model shows, when they are columns of the table.
+    void FollowConfiguration();
+    /// The user chose another material or finish. Writes it into that version.
+    void KeepMaterialInConfiguration();
     /// Fills the list above the 3D view with the favorites and the material of the document.
     void FillMaterialChoice();
     /// Writes the material and the finish to the document. An own material goes in whole.
@@ -793,6 +844,8 @@ private:
     std::string lastStandardPart_; // The key of the one that was placed last
     std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
     std::vector<document::ComponentPlace> dragged_;
+    QString stoppedAt_; // What the status bar says about a part that touches another one
+    bool showsJointOrigins_ = false;
     /// The exploded view. A document keeps it, but opens with its parts together.
     struct ExplodedView {
         bool on = false;
@@ -817,8 +870,21 @@ private:
     std::function<void(const std::string&, const kernel::Vec3&, bool)> formDrag_;
     std::string formDragBody_;
     std::vector<viewport::SelectionInfo> keptSelection_; // What was selected before EditFeature
+    /// What is drawn around a part that is edited in its assembly, as the assembly was at the start.
+    struct Surroundings {
+        QString assembly;
+        std::vector<kernel::Shape> shapes; // Where the part has its own origin
+        std::string version;               // Shown for the editing. Empty when the file showed it already
+        std::string versionBefore;
+        bool opened = false; // The part was not open before
+    };
+    std::shared_ptr<const Surroundings> surroundings_;
+    std::shared_ptr<const Surroundings> shownSurroundings_; // In the 3D view
+    bool hidesSurroundings_ = false;
+    QToolButton* returnButton_ = nullptr;
+    QAction* returnAction_ = nullptr;
     QStringList returnTo_;   // The assemblies that a part was opened from, the outer one first
-    std::string placeAgain_; // The part file that "+" in the panel places next
+    std::pair<std::string, std::string> placeAgain_; // The part file that "+" in the panel places next, and its version
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_;                 // Picked last
     std::vector<viewport::SelectionInfo> selectedItems_; // Everything that is selected
@@ -926,6 +992,8 @@ private:
     std::vector<materials::Material> materialsInFile_;    // Those of single bodies, with the values that the file has
     std::vector<viewport::BodyLook> bodyLooks_;
     bool showsCenterOfMass_ = false;
+    std::set<std::string> hiddenBodies_;
+    bool partColors_ = false;
     QString activeMaterialName_ = QStringLiteral("Generic");
     double activeMaterialDensityKgM3_ = 1000.0;
     QString activeAppearanceId_ = QStringLiteral("default");

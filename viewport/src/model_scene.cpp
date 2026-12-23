@@ -41,6 +41,7 @@
 #include <vtkActor.h>
 #include <vtkActor2D.h>
 #include <vtkAppendPolyData.h>
+#include <vtkBoundingBox.h>
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
 #include <vtkCellData.h>
@@ -79,6 +80,7 @@
 #include <numbers>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -245,6 +247,7 @@ struct ModelScene::Impl {
     std::vector<BodyShift> exploded;
     LineActor trails; // Of the exploded view
     std::vector<BodyRenderEntry> preview;
+    std::vector<BodyRenderEntry> surroundings;
     std::vector<std::string> ghosts;
 
     std::vector<SketchGeometry> sketches;
@@ -279,6 +282,55 @@ struct ModelScene::Impl {
     const PbrMaterialSpec* appearance = nullptr; // Null for the plain appearance
     std::unordered_map<std::string, BodyLook> looks;
     std::array<vtkSmartPointer<vtkActor2D>, 2> centerMark; // Null without one
+    vtkSmartPointer<vtkActor> frames;                      // The same
+    std::vector<kernel::Plane3> framePlaces;
+    vtkSmartPointer<vtkActor> previewFrame;
+
+    /// Replaces the axes in `actor`.
+    void DrawFrames(vtkSmartPointer<vtkActor>& actor, const std::vector<kernel::Plane3>& places) {
+        if (actor) {
+            renderer->RemoveActor(actor);
+            actor = nullptr;
+        }
+        if (places.empty()) {
+            return;
+        }
+        vtkBoundingBox all;
+        for (const auto& [id, entry] : bodies) {
+            all.AddBounds(entry.shadedActor->GetBounds());
+        }
+        const double length = std::max(0.08 * (all.IsValid() ? all.GetDiagonalLength() : 0.0), 1.0);
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> lines;
+        vtkNew<vtkUnsignedCharArray> colors;
+        colors->SetNumberOfComponents(3);
+        for (const auto& place : places) {
+            const auto& x = place.xDir;
+            const auto& z = place.normal;
+            const kernel::Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+            const auto& o = place.origin;
+            const vtkIdType start = points->InsertNextPoint(o.x, o.y, o.z);
+            for (const auto& [axis, color, factor] : {std::tuple{x, std::array{214, 48, 49}, 1.0}, std::tuple{y, std::array{39, 158, 80}, 1.0},
+                                                      std::tuple{z, std::array{21, 101, 216}, 1.5}}) { // Z is the axis of a joint.
+                const double reach = length * factor;
+                const vtkIdType end = points->InsertNextPoint(o.x + axis.x * reach, o.y + axis.y * reach, o.z + axis.z * reach);
+                lines->InsertNextCell({start, end});
+                colors->InsertNextTuple3(color[0], color[1], color[2]);
+            }
+        }
+        vtkNew<vtkPolyData> data;
+        data->SetPoints(points);
+        data->SetLines(lines);
+        data->GetCellData()->SetScalars(colors);
+        vtkNew<vtkPolyDataMapper> mapper;
+        mapper->SetInputData(data);
+        actor = vtkSmartPointer<vtkActor>::New();
+        actor->SetMapper(mapper);
+        actor->GetProperty()->SetLineWidth(3.0);
+        actor->GetProperty()->LightingOff();
+        actor->PickableOff();
+        renderer->AddActor(actor);
+    }
     IVtk_IdType nextShapeId = 1;
     bool hasCamera = false;
     bool originFramed = false; // Of a scene without bodies
@@ -596,6 +648,7 @@ struct ModelScene::Impl {
             RemoveCut(entry);
         }
         preview.clear();
+        DrawFrames(previewFrame, {});
         for (const auto& id : ghosts) {
             if (const auto it = bodies.find(id); it != bodies.end()) {
                 it->second.edgeActor->GetProperty()->SetOpacity(1.0);
@@ -1161,6 +1214,9 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     result.selectionChanged = impl_->items != selectedBefore;
     SetBodyShifts({}); // Also places the new actors of an exploded view.
     impl_->UpdateHighlightForSelection();
+    if (!impl_->framePlaces.empty()) {
+        impl_->DrawFrames(impl_->frames, impl_->framePlaces); // As long as the model needs it
+    }
     return result;
 }
 
@@ -1276,8 +1332,39 @@ void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
     for (const auto& id : preview.removedBodyIds) {
         impl_->MakeGhost(id);
     }
+    if (preview.jointOrigin) {
+        impl_->DrawFrames(impl_->previewFrame, {*preview.jointOrigin});
+    }
     if (!impl_->hasCamera && !impl_->preview.empty()) {
         SetStandardView(StandardView::Isometric); // The first body of the document
+    }
+}
+
+void ModelScene::SetFrames(const std::vector<kernel::Plane3>& frames) {
+    impl_->framePlaces = frames;
+    impl_->DrawFrames(impl_->frames, frames);
+}
+
+void ModelScene::SetSurroundings(const std::vector<kernel::Shape>& shapes) {
+    for (auto& entry : impl_->surroundings) {
+        impl_->renderer->RemoveActor(entry.shadedActor);
+        impl_->renderer->RemoveActor(entry.edgeActor);
+        impl_->RemoveCut(entry);
+    }
+    impl_->surroundings.clear();
+    for (const auto& shape : shapes) {
+        const TopoDS_Shape occt = CopyForDisplay(shape);
+        if (occt.IsNull()) {
+            continue;
+        }
+        auto entry = impl_->BuildEntry({{}, shape, {}, {}, {}}, occt);
+        for (vtkActor* actor : {entry.shadedActor.Get(), entry.edgeActor.Get()}) {
+            actor->PickableOff();
+        }
+        entry.shadedActor->GetProperty()->SetColor(0.72, 0.76, 0.82);
+        entry.shadedActor->GetProperty()->SetOpacity(0.22);
+        entry.edgeActor->GetProperty()->SetOpacity(0.35);
+        impl_->surroundings.push_back(std::move(entry));
     }
 }
 
@@ -1291,6 +1378,12 @@ void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
         impl_->ApplyDisplayMode(id, entry);
     }
     impl_->UpdateHighlightForSelection();
+}
+
+std::vector<std::string> ModelScene::HiddenBodies() const {
+    std::vector<std::string> ids(impl_->hidden.begin(), impl_->hidden.end());
+    std::sort(ids.begin(), ids.end());
+    return ids;
 }
 
 void ModelScene::SetReplacedBody(const std::string& bodyId) {
@@ -1423,8 +1516,10 @@ void ModelScene::SetSection(const std::optional<kernel::Plane3>& plane) {
     for (auto& [id, entry] : impl_->bodies) {
         impl_->CutBody(entry);
     }
-    for (auto& entry : impl_->preview) {
-        impl_->CutBody(entry);
+    for (auto* others : {&impl_->preview, &impl_->surroundings}) {
+        for (auto& entry : *others) {
+            impl_->CutBody(entry);
+        }
     }
     CutActor(impl_->highlightActor, plane ? impl_->cutPlane.Get() : nullptr);
     CutActor(impl_->hoverActor, plane ? impl_->cutPlane.Get() : nullptr);

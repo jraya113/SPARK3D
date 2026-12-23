@@ -103,7 +103,9 @@ double WantedSense(const PartConstraint& c, double current) {
     case ConstraintKind::Ball:
     case ConstraintKind::Gear:
     case ConstraintKind::Rack:
-    case ConstraintKind::Screw: return 0.0;
+    case ConstraintKind::Screw:
+    case ConstraintKind::RigidGroup:
+    case ConstraintKind::ContactSet: return 0.0;
     case ConstraintKind::Cam: return c.second.form == Form::Axis ? nearest : 0.0;
     case ConstraintKind::Slot: return nearest;
     case ConstraintKind::Rigid:
@@ -375,7 +377,9 @@ void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, c
     }
     case ConstraintKind::Gear:
     case ConstraintKind::Rack:
-    case ConstraintKind::Screw: return; // See LinkResidual.
+    case ConstraintKind::Screw:
+    case ConstraintKind::RigidGroup:
+    case ConstraintKind::ContactSet: return; // See LinkResidual. Sets do not come here.
     }
 
     const double turn = TurnBetween(a, b);

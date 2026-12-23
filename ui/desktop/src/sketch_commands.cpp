@@ -222,6 +222,12 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
             lost << QString::fromStdString(curve.sourceEdgeId);
         }
     }
+    if (surroundings_ && !hidesSurroundings_) {
+        for (const auto& shape : surroundings_->shapes) {
+            auto edges = projection.ProjectShape(shape);
+            model.insert(model.end(), std::make_move_iterator(edges.begin()), std::make_move_iterator(edges.end()));
+        }
+    }
     std::vector<kernel::Vec3> corners;
     for (const auto& body : session_.ListBodies()) {
         const auto& box = body.bounds;

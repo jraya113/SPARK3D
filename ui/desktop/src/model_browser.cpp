@@ -161,6 +161,10 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Constraint: {
         const auto kind = feature.parameters.find(document::param::kKind);
         const int value = kind == feature.parameters.end() ? 0 : static_cast<int>(kind->second);
+        if (document::IsSetOfParts(feature)) {
+            return static_cast<document::ConstraintKind>(value) == document::ConstraintKind::RigidGroup ? QStringLiteral("rigid-group")
+                                                                                                        : QStringLiteral("contact-set");
+        }
         if (assembly::IsMotion(static_cast<document::ConstraintKind>(value))) {
             return QStringLiteral("motion");
         }
@@ -175,6 +179,9 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::RocketMotorMount: return QStringLiteral("motor-mount");
     case FeatureType::RocketLug: return QStringLiteral("launch-lug");
     case FeatureType::RocketLoad: return QStringLiteral("parachute");
+    case FeatureType::Derive:
+    case FeatureType::DerivedParameters: return QStringLiteral("derive");
+    case FeatureType::JointOrigin: return QStringLiteral("joint-origin");
     case FeatureType::Component:
         if (const auto item = generators::ReadLibraryKey(feature.componentFile)) {
             const auto* family = generators::FindLibraryFamily(item->family);
@@ -295,6 +302,9 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 }
 
 void DesktopWorkspace::RefreshFromDocument() {
+    FollowConfiguration();
+    ShowSurroundings();
+    ShowJointOrigins();
     UpdateDocumentTitle();
     RefreshDrawing();
     RefreshRender();
@@ -302,6 +312,7 @@ void DesktopWorkspace::RefreshFromDocument() {
         ShowExploded();
     }
     ShowBodyLooks();
+    ShowHiddenBodies();
     ShowCenterOfMass();
     rocketPanel_->Refresh();
     if (selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
@@ -328,7 +339,7 @@ void DesktopWorkspace::RefreshFromDocument() {
         item->setFlags(on ? item->flags() | Qt::ItemIsDragEnabled : item->flags() & ~Qt::ItemIsDragEnabled);
         return item;
     };
-    auto* root = dragging(new QTreeWidgetItem(modelBrowser_, {documentName_}), false);
+    auto* root = dragging(new QTreeWidgetItem(modelBrowser_, {surroundings_ ? tr("%1 in %2").arg(documentName_, surroundings_->assembly) : documentName_}), false);
     const auto features = session_.ListFeatures();
     const bool isAssembly = std::any_of(features.begin(), features.end(),
                                         [](const auto& f) { return f.type == FeatureType::Component; });
@@ -360,6 +371,7 @@ void DesktopWorkspace::RefreshFromDocument() {
         auto* item = add(bodiesRoot, label, QStringLiteral("part"));
         item->setData(0, kRoleBodyId, QString::fromStdString(body.id));
         item->setToolTip(0, tr("%1 faces, %2 edges").arg(body.faceCount).arg(body.edgeCount));
+        MarkHiddenBody(item);
     }
 
     if (const auto table = session_.Configurations(); !table.rows.empty()) {
@@ -444,7 +456,13 @@ void DesktopWorkspace::RefreshFromDocument() {
                                        ? tr("%1\n%2\nDouble-click to change its size or place")
                                              .arg(QString::fromStdString(f.component->name), FreedomText(f, motion))
                                        : tr("%1\n%2\nDouble-click to change its place")
-                                             .arg(QString::fromStdString(f.componentFile), FreedomText(f, motion)))
+                                             .arg(f.componentConfiguration.empty()
+                                                      ? QString::fromStdString(f.componentFile)
+                                                      : tr("%1, version %2").arg(QString::fromStdString(f.componentFile),
+                                                                                 QString::fromStdString(f.componentConfiguration)),
+                                                  FreedomText(f, motion)))
+                            : document::IsDerived(f)
+                                ? tr("From %1\nRight-click to open that file").arg(QString::fromStdString(f.componentFile))
                                 : tr("Double-click to edit, drag to move in the history"));
         if (f.type == FeatureType::WorkPlane) {
             const auto datum = std::find_if(datums.begin(), datums.end(), [&](const auto& d) { return d.id == f.id; });
@@ -512,6 +530,16 @@ void DesktopWorkspace::RefreshFromDocument() {
         FilterBrowser(search->text());
     }
     UpdateBodyCount(static_cast<int>(bodies.size()));
+}
+
+void DesktopWorkspace::MarkHiddenBody(QTreeWidgetItem* item) const {
+    const QString body = item->data(0, kRoleBodyId).toString();
+    if (body.isEmpty()) {
+        return;
+    }
+    const bool isHidden = hiddenBodies_.contains(body.toStdString());
+    item->setData(0, Qt::ForegroundRole, isHidden ? QVariant(QBrush(CurrentTheme().faintText)) : QVariant());
+    item->setIcon(0, MakeCadIcon(isHidden ? QStringLiteral("hide") : QStringLiteral("part"), 16));
 }
 
 void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
@@ -588,11 +616,14 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         menu.addSeparator();
     }
     if (const auto f = session_.GetFeature(feature.toStdString())) {
-        const bool isSketch = f->type == FeatureType::Sketch;
+        const bool isSketch = f->type == FeatureType::Sketch && !document::IsDerived(*f);
         menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
         if (f->type == FeatureType::Component) {
+            menu.addAction(tr("Edit in Place"), this, run([this]() { OnEditInPlace(); }));
             menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
             menu.addAction(tr("Replace Part..."), this, run([this]() { OnReplaceComponent(); }));
+        } else if (document::IsDerived(*f)) {
+            menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
         }
         menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
         menu.addSeparator();
@@ -622,6 +653,21 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         menu.addAction(tr("Edit Annotation"), this, [this, annotation]() { OnAnnotationActivated(annotation); });
         menu.addAction(isHidden ? tr("Show") : tr("Hide"), this, run([this, annotation, isHidden]() { HideAnnotation(annotation, !isHidden); }));
         menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, run([this, annotation]() { DeleteAnnotation(annotation); }));
+        menu.addSeparator();
+    } else if (const std::string body = item ? item->data(0, kRoleBodyId).toString().toStdString() : std::string(); !body.empty()) {
+        // The row under the pointer, or all selected bodies when it is one of them.
+        auto bodies = SelectedBodies();
+        if (std::find(bodies.begin(), bodies.end(), body) == bodies.end()) {
+            bodies = {body};
+        }
+        if (hiddenBodies_.contains(body)) {
+            menu.addAction(tr("Show"), this, [this, body]() { ShowBody(body); });
+        } else {
+            menu.addAction(tr("Hide"), this, [this, bodies]() { HideBodies(bodies); });
+        }
+        menu.addAction(tr("Isolate"), this, [this, bodies]() { IsolateBodies(bodies); });
+        auto* all = menu.addAction(tr("Show All"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("view.show_all")); });
+        all->setEnabled(!hiddenBodies_.empty());
         menu.addSeparator();
     }
     menu.addAction(tr("Zoom All"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("view.fit_all")); });

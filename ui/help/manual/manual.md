@@ -230,6 +230,32 @@ Chooses the finish of the bodies, such as polished or brushed. Only finishes tha
 
 It changes how the whole document looks, not its mass. The same list is in the quick access bar.
 
+### Visibility {#view-visibility}
+
+#### Isolate {#isolateButton view.isolate icon=isolate}
+
+Hides every body except the selected ones, so that you can work on a part inside an assembly.
+
+**Show All** brings the others back.
+
+#### Hide {#hideBodyButton view.hide icon=hide}
+
+Hides the selected bodies, so that you can see what is behind them. The shortcut is **Alt+V**.
+
+Hidden bodies stay in the model. Drawings, mass properties, simulations and exported files still have them. In the model browser, they are grey: right-click one and choose **Show** to bring it back alone.
+
+Each document remembers its hidden bodies until you close it. They are not saved in the file.
+
+#### Show All {#showAllButton view.show_all icon=show}
+
+Shows every body that is hidden.
+
+#### Part Colors {#partColorsButton view.part_colors icon=part-colors}
+
+Gives every part a color of its own, so that you can tell the parts of an assembly apart. Choose it again to see the materials.
+
+Copies of the same part share a color. There are ten colors, so they repeat in a larger assembly.
+
 ### Navigate {#view-navigate}
 
 #### Pan {#nav.view.pan view.pan icon=pan}
@@ -830,6 +856,21 @@ Set the pitch, the number of turns and the taper.
 
 Raises or engraves a sketch or text on a flat or round face. It needs a sketch.
 
+#### Derive {#deriveButton model.derive icon=derive}
+
+Takes over bodies, sketches or parameters of another document, and follows them when they change there.
+
+1. Choose the file. If it has a [Table of Sizes](#configurationsButton), choose the version.
+2. Tick what you need under **Bodies**, **Sketches** and **Parameters**, and choose **OK**.
+3. Use it like your own: cut into the body, extrude the sketch, or write the parameter in a formula.
+
+This keeps parts in step that belong together, such as a cover and its housing, or several parts with the same width.
+
+- When the other file has changed, choose [Update Parts](#updateComponentsButton). Opening the document takes over the changes as well.
+- What was derived can only be changed in its own file. Right-click it in the browser and choose **Open Part**.
+- A parameter whose name is taken here gets the name of the file behind its own.
+- Two files cannot derive from each other.
+
 ### Freeform shapes {#freeform}
 
 A form is a smooth body, such as a grip or a housing with soft curves. It starts as a simple shape, and you pull its faces and edges until it is right. The surface stays smooth by itself. A form is a step in the history like any other, so you can drill, shell, round or combine it afterwards.
@@ -1124,6 +1165,8 @@ Keeps several versions of a part in one document, such as its sizes. Each row of
 4. Click **Show in the Model** to change the model to the selected row, or double-click the version in the model browser.
 
 - When you change a parameter or suppress a feature that has a column, the change goes into the row that the model shows. Everything without a column is the same in all versions.
+- **Material** and **Appearance** can be columns too, so that one version is made of brass and another one of steel. When you choose another material for the document, it goes into the row that the model shows.
+- In an assembly you choose which version to [place](#placeButton).
 - **Check All** builds every version and shows its size and volume, or why it does not work. **Export All** writes each one to its own STEP, STL, 3MF or SPARK3D file.
 - **Save as Spreadsheet** writes the table to an Excel or CSV file, and **Read Spreadsheet** replaces the table by the one in a file.
 
@@ -1132,7 +1175,7 @@ Keeps several versions of a part in one document, such as its sizes. Each row of
 | Small | 40 | 6 | yes |
 | Large | 80 | width / 8 | no |
 
-In the file, a heading such as `width [in]` gives the unit. An empty cell takes the value that the model has now.
+In the file, a heading such as `width [in]` gives the unit. The headings **Material** and **Appearance** stand for these columns. An empty cell takes the value that the model has now.
 
 #### Rules {#rulesButton icon=rules}
 
@@ -1546,7 +1589,42 @@ Adds a part, or another assembly, that is saved in its own file.
 2. Type where the part goes and how it is turned. The 3D view shows it.
 3. Choose **OK**, or **+** to place the same part again.
 
+When the file has a [Table of Sizes](#configurationsButton), choose the **Version** too. Each copy keeps its own version, and the bill of materials lists the versions apart. To change it later, double-click the part in the browser.
+
 The first part is **Grounded**: it stays where it is, and other parts are moved to fit it. To change a place later, double-click the part in the browser.
+
+#### Create {#createPartButton asm.create icon=create-part}
+
+Makes a new part right in the assembly, where you can see what it has to fit to.
+
+1. Save the assembly once. Its new parts go into the same folder.
+2. Select the flat face that the part starts on, if there is one, and click **Create**.
+3. Type the name of the part, and choose **OK**. The part opens, still empty, with the assembly drawn faintly around it.
+4. Model the part. Then choose [Return](#returnToAssemblyButton).
+
+The XY plane of the part lies on the face or the plane that you chose. The part does not stay on that face when the face moves later: hold it with [Constrain](#constrainButton) if it should.
+
+#### Edit in Place {#editInPlaceButton asm.edit_in_place icon=edit-in-place}
+
+Changes the selected part with the assembly drawn faintly around it.
+
+All tools for parts work as usual, and only the part can be changed. **Return to** at the bottom of the window saves the part and goes back to the assembly, where all copies of the part show the change.
+
+- In a sketch, [Project Geometry](#sketch.project) also takes edges of the assembly. They are copied: they do not follow the other part when it changes.
+- A part with a [Table of Sizes](#configurationsButton) opens in the version that is placed. Your changes go into that version.
+- The faint parts are where they were when you started.
+
+#### Show Assembly {#surroundingsButton asm.surroundings icon=show-assembly}
+
+Shows or hides the assembly around the part that you edit in place.
+
+#### Make Part {#makePartButton asm.make_part icon=make-part}
+
+Turns a body that you modeled in the assembly into a part with a file of its own.
+
+Select the body, click **Make Part** and choose the file. The features of the body move into the part, with the parameters that they use, so the part can still be changed. The assembly keeps one placed part in the same place.
+
+When another body needs the same features, they stay in the assembly, and the part has only the finished solid. SPARK3D says which of the two it did.
 
 #### Update Parts {#updateComponentsButton asm.update icon=update-parts}
 
@@ -1558,11 +1636,15 @@ Opening an assembly always reads the newest parts. When a file is missing, the p
 
 Opens the file of the selected part, so that you can change it.
 
+To see the assembly around the part, use [Edit in Place](#editInPlaceButton) instead.
+
 The part opens in its own [tab](#documentTab). Save the part when it is done, and choose **Return**.
 
 #### Return {#returnToAssemblyButton asm.return icon=return-to-assembly}
 
 Goes back to the assembly that the part was opened from. All its copies there show the saved changes.
+
+After [Edit in Place](#editInPlaceButton) it saves the part first.
 
 #### Replace {#replaceComponentButton asm.replace icon=replace-component}
 
@@ -1674,6 +1756,50 @@ Drag one of the parts with the mouse, or hold its joint at a position, and the o
 - Gears, racks and screws follow the numbers that you enter, not the shape of the teeth or the thread.
 - A cam must be flat, with the same outline all the way through. The follower stays on the cam even where a real one would lift off.
 
+#### As-built Joint {#asBuiltJointButton asm.as_built_joint icon=as-built-joint}
+
+Joins two parts where they are, without moving them. Use it when the parts already lie in the right place, such as in an imported assembly.
+
+1. Choose how the parts can move, as for [Joint](#jointButton).
+2. Click the face or the edge that the joint turns about or slides along.
+3. Click the other part, and choose **OK**.
+
+The present position counts as 0, for **Hold it at a position** and for the limits. When you pick another face later, the joint starts again from where the parts are then.
+
+#### Rigid Group {#rigidGroupButton asm.rigid_group icon=rigid-group}
+
+Keeps two or more parts in their places to each other, so that they move as one.
+
+Select the parts and click **Rigid Group**. With a grounded part or a body that was modeled in the assembly, the whole group stands still.
+
+#### Joint Origin {#jointOriginButton asm.joint_origin icon=joint-origin}
+
+Adds a place for joints where a part has no fitting face or edge, such as the middle between two walls.
+
+1. Click a face or an edge. The origin lies at its middle.
+2. For a place halfway to a second face of the same part, click that one too.
+3. Move or turn it from there, and choose **OK**.
+
+The blue axis is the one that a joint turns about. [Constrain](#constrainButton), [Joint](#jointButton) and [As-built Joint](#asBuiltJointButton) now have a list with the joint origins above the field for the face. An origin that you add in the file of a part comes along wherever the part is placed.
+
+#### Contact Set {#contactSetButton asm.contact_set icon=contact-set}
+
+Lets parts stop when they touch, while you drag them with the mouse.
+
+Select the parts that can hit each other and click **Contact Set**. Parts outside of a set pass through each other. To switch a set off for a while, right-click it in the browser and suppress it.
+
+- The parts stop within about a tenth of a millimeter, or closer for small parts.
+- Parts that are in each other when you start to drag do not stop each other. The status bar says which ones.
+- Contact works for dragging. Joints that are held at a position or run in an [Animation](#animationButton) do not look for it.
+
+#### Copy with Joints {#copyWithJointsButton asm.copy_with_joints icon=copy-with-joints}
+
+Copies the selected parts together with the joints, constraints and groups among them.
+
+1. Select the parts. Hold **Ctrl** to select more than one.
+2. Click **Copy with Joints**. The panel lists what holds the parts to others. For each of these, click a new face or edge, such as the next hole for a bolt, or leave it out.
+3. Set how far the copy moves, and choose **OK**.
+
 #### Exploded View {#explodeButton presentationExplodeButton asm.explode icon=explode}
 
 Draws the parts apart, to show how they go together. The model itself does not change.
@@ -1687,6 +1813,25 @@ While the parts are apart, you can select their faces, but not their edges.
 #### Interference {#interferenceButton icon=interference}
 
 Lists which bodies overlap or touch.
+
+#### Fastener Stacks {#fastenerStackButton asm.fastener_stack icon=fastener-stack}
+
+Checks each screw that was placed from the Content Center: its length, its washers and nut, and the holes around it.
+
+Each row is one screw:
+
+- **Grip** is the thickness that it holds together, with the washers.
+- **Thread** is how much of its thread is in the nut or in the threaded hole.
+- **Sticks Out** is how much comes out of the nut.
+- **Result** says what is wrong. **OK** means that nothing was found.
+
+Click a row to see that screw in the model. **Better Length** shows the shortest usual length that fits, where it differs. Select one or more rows and choose **Use Better Length** to change those screws. Copies that a pattern or mirror made change with them.
+
+A screw with a nut should stick out by at least one thread. A new length leaves two. In a threaded hole, the thread should hold over at least the diameter of the screw. That is right for steel. Aluminum and plastic need more.
+
+Model the holes at their real size: a threaded hole as it is drilled, or as wide as the screw, and a hole that the screw passes through a little wider.
+
+Not checked are screws inside subassemblies, Bolted Joints, shoulder screws, lag screws and eye bolts.
 
 #### Bill of Materials {#bomButton icon=bill-of-materials}
 

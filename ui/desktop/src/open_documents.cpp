@@ -41,6 +41,7 @@ struct DesktopWorkspace::OpenDocument {
     bool isReplaceable = true;
     QString recoveryKey;
     QStringList returnTo;
+    std::shared_ptr<const Surroundings> surroundings;
     DocumentView documentView;
     DocumentView savedDocumentView;
     std::optional<ViewCenter> viewLock;
@@ -67,6 +68,8 @@ struct DesktopWorkspace::OpenDocument {
     std::optional<materials::Material> documentMaterial;
     std::vector<materials::Material> materialsInFile;
     bool showsCenterOfMass = false;
+    std::set<std::string> hiddenBodies;
+    bool partColors = false;
     QString appearanceId = QStringLiteral("default");
     materials::Material savedMaterial = material;
     QString savedAppearanceId = appearanceId;
@@ -93,6 +96,7 @@ void DesktopWorkspace::BuildDocumentTabs() {
     documentTabs_->addWidget(homeTab_);
     connect(homeTab_, &QToolButton::clicked, this, [this]() { ShowHome(true); });
     modelControls_.push_back(homeTab_);
+    BuildReturnButton();
     AddDocumentTab();
     shown_ = documents_.front();
     recoveryKey_ = NextRecoveryKey();
@@ -176,6 +180,7 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(isReplaceable_, with.isReplaceable);
     swap(recoveryKey_, with.recoveryKey);
     swap(returnTo_, with.returnTo);
+    swap(surroundings_, with.surroundings);
     swap(documentView_, with.documentView);
     swap(savedDocumentView_, with.savedDocumentView);
     swap(viewLock_, with.viewLock);
@@ -202,6 +207,8 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(documentMaterial_, with.documentMaterial);
     swap(materialsInFile_, with.materialsInFile);
     swap(showsCenterOfMass_, with.showsCenterOfMass);
+    swap(hiddenBodies_, with.hiddenBodies);
+    swap(partColors_, with.partColors);
     swap(activeAppearanceId_, with.appearanceId);
     swap(savedMaterial_, with.savedMaterial);
     swap(savedAppearanceId_, with.savedAppearanceId);

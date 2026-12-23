@@ -28,12 +28,15 @@
 #include <TopoDS_Shape.hxx>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <charconv>
 #include <cmath>
 #include <iterator>
 #include <limits>
 #include <map>
 #include <set>
+#include <tuple>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -711,8 +714,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
 
         if (f.type == FeatureType::Constraint) {
             // The parts are where it wants them already. A link has joints in place of bodies.
-            for (const auto& id : {f.toolBodyId, f.targetBodyId}) {
-                if (!IsLinkOfJoints(f) && !findTargetBody(id)) {
+            const std::vector<std::string> held = IsLinkOfJoints(f) ? std::vector<std::string>()
+                                                  : IsSetOfParts(f) ? f.toolBodyIds
+                                                                    : std::vector{f.toolBodyId, f.targetBodyId};
+            for (const auto& id : held) {
+                if (!findTargetBody(id)) {
                     return CommandResult::Failure(f.name, "Body not found: '" + id + "'");
                 }
             }
@@ -1127,6 +1133,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (IsLinkOfJoints(f) && IsActive(f) && !f.parameters.contains(param::kAngleDeg) && !constraintErrors.contains(f.id)) {
                 f.parameters[param::kAngleDeg] = model.PhaseOf(f.id).value_or(0.0);
             }
+            if (const auto frames = model.NewFrames().find(f.id); frames != model.NewFrames().end() && !constraintErrors.contains(f.id)) {
+                f.frames = frames->second;
+            }
         }
         const auto moved = model.Moved();
         for (const auto& part : moved) {
@@ -1203,7 +1212,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
             const auto evaluated = again        ? std::move(*again)
                                    : isRepeated ? EvaluateSteps(f, rebuiltBodies)
                                                 : EvaluateFeature(f, rebuiltBodies);
-            if (isPart && !again && evaluated.ok) {
+            if (isPart && !again && evaluated.ok && !evaluated.affectedBodyIds.empty()) {
                 placedBodies[f.id] = {f, rebuiltBodies.back()};
             }
             if (!evaluated.ok) {
@@ -1275,6 +1284,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
         if (auto error = ApplyFormulas(feature); !error.empty()) {
             return CommandResult::Failure("AddFeature", std::move(error));
         }
+        if (auto error = TakeSource(feature); !error.empty()) {
+            return CommandResult::Failure("AddFeature", std::move(error));
+        }
         ++nextFeatureNum;
         const BodyEffect effect = BodyEffectOf(feature.type);
         if ((effect == BodyEffect::Creates || effect == BodyEffect::AddsNew) &&
@@ -1305,6 +1317,14 @@ struct DocumentSession::Impl : DocumentSnapshot {
         f = Prepared(std::move(f));
         f.rolledBack = current.rolledBack;
         f.error = current.error;
+        const auto joins = [](const FeatureNode& node) {
+            const auto asBuilt = node.parameters.find(param::kAsBuilt);
+            return std::make_tuple(node.toolBodyId, node.toolFaceId, node.targetBodyId, node.toolBodyIds,
+                                   asBuilt != node.parameters.end() && asBuilt->second != 0.0);
+        };
+        if (joins(f) != joins(current)) {
+            f.frames.clear(); // It takes the parts as they are now.
+        }
         return f;
     }
 
@@ -1335,6 +1355,63 @@ struct DocumentSession::Impl : DocumentSnapshot {
             preview.bodies.push_back({part.bodyId, placed.value});
         }
         return Out::Success(std::move(preview));
+    }
+
+    /// The feature that takes this parameter from another file, or null.
+    [[nodiscard]] const FeatureNode* SourceOf(std::string_view parameter) const {
+        const auto found = std::find_if(features.begin(), features.end(), [&](const auto& f) {
+            return f.type == FeatureType::DerivedParameters && !f.suppressed && f.derivedParameters.contains(std::string(parameter));
+        });
+        return found == features.end() ? nullptr : &*found;
+    }
+
+    /// Why this parameter cannot be changed here, or nothing.
+    [[nodiscard]] std::string Locked(std::string_view parameter) const {
+        const auto* source = SourceOf(parameter);
+        return source ? "'" + std::string(parameter) + "' comes from " + (source->component ? source->component->name : source->componentFile) +
+                            ". Change it there, or delete " + NameOf(*source) + " first"
+                      : std::string();
+    }
+
+    /// Takes what a derived feature shows from its file. Something that is gone there stays as it was,
+    /// and the feature gets an error when it is evaluated. Returns why it cannot be used, or nothing.
+    [[nodiscard]] std::string TakeSource(FeatureNode& f, bool* parametersChanged = nullptr) {
+        if (!f.component || !IsDerived(f)) {
+            return {};
+        }
+        if (f.type == FeatureType::Sketch) {
+            const auto& all = f.component->sketches;
+            const auto found = std::find_if(all.begin(), all.end(), [&](const auto& s) { return s.id == f.sourceId; });
+            if (found != all.end()) {
+                f.sketch = found->sketch;
+                f.plane = found->plane;
+                f.parameters[param::kPlane] = static_cast<double>(StandardPlane::Free);
+            }
+            return {};
+        }
+        std::vector<ParameterInput> values;
+        for (const auto& [name, source] : f.derivedParameters) {
+            const auto* other = SourceOf(name);
+            const bool isHere = globalParams.GetExpression(name).has_value();
+            if (isHere && (!other || other->id != f.id)) {
+                return "There is already a parameter '" + name + "'";
+            }
+            const auto value = f.component->parameters.find(source);
+            if (value == f.component->parameters.end() || (isHere && globalParams.GetValue(name) == value->second)) {
+                continue;
+            }
+            std::array<char, 40> text{};
+            const auto end = std::to_chars(text.data(), text.data() + text.size(), value->second).ptr;
+            values.push_back({name, std::string(text.data(), end)});
+        }
+        std::string error;
+        if (!values.empty() && !globalParams.SetExpressions(values, &error)) {
+            return error;
+        }
+        if (parametersChanged && !values.empty()) {
+            *parametersChanged = true;
+        }
+        return {};
     }
 
     /// Counts a body ID as used, so that no later feature gets it.
@@ -1465,6 +1542,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (!globalParams.GetExpression(name)) {
                 return "There is no parameter '" + name + "'";
             }
+            if (auto locked = Locked(name); !locked.empty()) {
+                return locked;
+            }
             if (!columns.insert(name).second) {
                 return "The table has two columns for " + name;
             }
@@ -1476,6 +1556,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
             }
             if (!columns.insert("/" + id).second) {
                 return "The table has two columns for " + NameOf(*feature);
+            }
+        }
+        for (const auto& name : table.properties) {
+            if ((name != kMaterialColumn && name != kAppearanceColumn) || !columns.insert("=" + name).second) {
+                return "The table cannot have the column '" + name + "'";
             }
         }
         if (!table.Find(table.active)) {
@@ -1494,6 +1579,10 @@ struct DocumentSession::Impl : DocumentSnapshot {
             for (const auto& id : table.features) {
                 const auto cell = row.suppressed.find(id);
                 full.suppressed[id] = cell == row.suppressed.end() ? FindFeature(id)->suppressed : cell->second;
+            }
+            for (const auto& name : table.properties) {
+                const auto cell = row.properties.find(name);
+                full.properties[name] = cell == row.properties.end() ? std::string() : cell->second;
             }
             // Finds a formula that cannot work now, and not only when the configuration is used.
             ParameterTable trial = globalParams;
@@ -1619,6 +1708,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 }
                 result.notes.insert(result.notes.end(), outcome.value.notes.begin(), outcome.value.notes.end());
                 std::string error;
+                for (const auto& p : outcome.value.parameters) {
+                    if (error = Locked(p.name); !error.empty()) {
+                        return CommandResult::Failure("Rules", "Rule " + rule.name + ": " + error);
+                    }
+                }
                 if (!outcome.value.parameters.empty()) {
                     settled = false;
                     if (!globalParams.SetExpressions(outcome.value.parameters, &error)) {
@@ -1662,6 +1756,26 @@ struct DocumentSession::Impl : DocumentSnapshot {
         auto result = RebuildWithSuppressed();
         result.notes = std::move(ruled.notes);
         return result;
+    }
+
+    [[nodiscard]] std::string ApplyAllFormulas() {
+        for (auto& f : features) {
+            if (auto error = ApplyFormulas(f); !error.empty()) {
+                return error;
+            }
+        }
+        return {};
+    }
+
+    /// Takes everything that is derived from other files as it is there now, and all that depends on it.
+    [[nodiscard]] std::string TakeAllSources() {
+        bool parametersChanged = false;
+        for (auto& f : features) {
+            if (auto error = f.suppressed ? std::string() : TakeSource(f, &parametersChanged); !error.empty()) {
+                return NameOf(f) + ": " + error;
+            }
+        }
+        return parametersChanged ? ApplyAllFormulas() : std::string();
     }
 
     CommandResult ParametersChanged() {
@@ -1864,6 +1978,10 @@ CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFa
         if (auto error = impl_->ApplyFormulas(updated); !error.empty()) {
             return CommandResult::Failure("UpdateFeature", std::move(error));
         }
+        bool parametersChanged = false;
+        if (auto error = impl_->TakeSource(updated, &parametersChanged); !error.empty()) {
+            return CommandResult::Failure("UpdateFeature", std::move(error));
+        }
         impl_->Claim(updated.outputBodyId);
         if (updated.name != f->name && !f->name.empty()) {
             for (auto& rule : impl_->rules) {
@@ -1871,6 +1989,11 @@ CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFa
             }
         }
         *f = std::move(updated);
+        if (parametersChanged) {
+            if (auto error = impl_->ApplyAllFormulas(); !error.empty()) {
+                return CommandResult::Failure("UpdateFeature", std::move(error));
+            }
+        }
         auto result = impl_->RebuildAllBodies(later);
         if (result.ok && !f->error.empty()) {
             return impl_->Failed({f->id});
@@ -1882,9 +2005,9 @@ CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFa
 CommandResult DocumentSession::ReloadComponents(ComponentLibrary& library) {
     std::map<std::string, std::shared_ptr<const ComponentPart>> changed;
     for (const auto& f : impl_->features) {
-        if (f.type == FeatureType::Component) {
-            auto part = library.Load(f.componentFile);
-            const bool stillMissing = part->shape.IsNull() && f.component && f.component->shape.IsNull();
+        if (!f.componentFile.empty()) {
+            auto part = library.Load(f);
+            const bool stillMissing = f.component && !IsUsable(*part) && !IsUsable(*f.component) && part->error == f.component->error;
             if (part != f.component && !stillMissing) {
                 changed[f.id] = std::move(part);
             }
@@ -1898,6 +2021,9 @@ CommandResult DocumentSession::ReloadComponents(ComponentLibrary& library) {
             if (const auto part = changed.find(f.id); part != changed.end()) {
                 f.component = part->second;
             }
+        }
+        if (auto error = impl_->TakeAllSources(); !error.empty()) {
+            return CommandResult::Failure("ReloadComponents", std::move(error));
         }
         return impl_->RebuildAllBodies(LaterFailures::Keep);
     });
@@ -1919,9 +2045,31 @@ CommandResult DocumentSession::ReplaceComponents(const std::vector<std::string>&
                 f->name = part->name + f->name.substr(f->component->name.size());
             }
             f->componentFile = part->file;
+            f->componentConfiguration = part->configuration;
             f->component = part;
         }
         return impl_->RebuildAllBodies(LaterFailures::Keep);
+    });
+}
+
+CommandResult DocumentSession::PutComponentForBody(std::string_view bodyId, const std::vector<std::string>& movedFeatureIds,
+                                                   const FeatureNode& component) {
+    return ExecuteTransaction("PutComponentForBody:" + std::string(bodyId), [&]() -> CommandResult {
+        if (!impl_->FindBody(bodyId)) {
+            return CommandResult::Failure("PutComponentForBody", "Body not found: '" + std::string(bodyId) + "'");
+        }
+        FeatureNode placed = component;
+        if (movedFeatureIds.empty()) {
+            placed.toolBodyIds = {std::string(bodyId)};
+        } else {
+            std::erase_if(impl_->features, [&](const FeatureNode& f) {
+                return std::find(movedFeatureIds.begin(), movedFeatureIds.end(), f.id) != movedFeatureIds.end();
+            });
+            if (auto rebuilt = impl_->RebuildAllBodies(); !rebuilt.ok) {
+                return rebuilt;
+            }
+        }
+        return impl_->Append(impl_->Prepared(placed));
     });
 }
 
@@ -2116,6 +2264,9 @@ CommandResult DocumentSession::SetSuppressed(std::string_view featureId, bool su
                     other.suppressedWith.clear();
                 }
             }
+            if (auto error = impl_->TakeAllSources(); !error.empty()) {
+                return CommandResult::Failure("SetSuppressed", std::move(error));
+            }
             return impl_->RebuildAllBodies();
         }
         auto result = impl_->RebuildAllBodies(LaterFailures::Keep);
@@ -2252,6 +2403,9 @@ kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode
             return Out::Failure(result.error);
         }
         FeaturePreview preview;
+        if (probe.type == FeatureType::JointOrigin) {
+            preview.jointOrigin = probe.plane;
+        }
         for (const auto& body : bodies) {
             const BodyRecord* before = impl_->FindBody(body.id);
             if (!before || before->shape.Impl() != body.shape.Impl()) {
@@ -2274,6 +2428,9 @@ CommandResult DocumentSession::SetSketch(std::string_view featureId, const Sketc
         FeatureNode* f = impl_->FindFeature(featureId);
         if (!f || f->type != FeatureType::Sketch) {
             return CommandResult::Failure("SetSketch", "Sketch not found: '" + std::string(featureId) + "'");
+        }
+        if (IsDerived(*f)) {
+            return CommandResult::Failure("SetSketch", NameOf(*f) + " comes from another file. Change it there");
         }
         f->sketch = std::make_shared<const SketchData>(sketch);
         if (auto error = impl_->ApplyFormulas(*f); !error.empty()) {
@@ -2396,6 +2553,9 @@ CommandResult DocumentSession::SetGlobalParameter(
     std::string_view expression) {
     return ExecuteTransaction("SetGlobalParameter:" + std::string(name), [&]() -> CommandResult {
         std::string err;
+        if (auto locked = impl_->Locked(name); !locked.empty()) {
+            return CommandResult::Failure("SetGlobalParameter", std::move(locked));
+        }
         if (!impl_->globalParams.SetExpression(name, expression, &err)) {
             return CommandResult::Failure("SetGlobalParameter", err);
         }
@@ -2406,6 +2566,14 @@ CommandResult DocumentSession::SetGlobalParameter(
 CommandResult DocumentSession::SetGlobalParameters(const std::vector<ParameterInput>& parameters) {
     return ExecuteTransaction("SetGlobalParameters", [&]() -> CommandResult {
         std::string error;
+        for (const auto& p : parameters) {
+            if (impl_->globalParams.GetExpression(p.name) == p.expression) {
+                continue;
+            }
+            if (auto locked = impl_->Locked(p.name); !locked.empty()) {
+                return CommandResult::Failure("SetGlobalParameters", std::move(locked));
+            }
+        }
         if (!impl_->globalParams.SetExpressions(parameters, &error)) {
             return CommandResult::Failure("SetGlobalParameters", error);
         }
@@ -2416,6 +2584,9 @@ CommandResult DocumentSession::SetGlobalParameters(const std::vector<ParameterIn
 CommandResult DocumentSession::RemoveGlobalParameter(std::string_view name) {
     return ExecuteTransaction("RemoveGlobalParameter:" + std::string(name), [&]() -> CommandResult {
         std::string error;
+        if (auto locked = impl_->Locked(name); !locked.empty()) {
+            return CommandResult::Failure("RemoveGlobalParameter", std::move(locked));
+        }
         if (!impl_->globalParams.Remove(name)) {
             error = "there is no such parameter";
         } else if (impl_->globalParams.EvaluateAll(&error)) {
@@ -2459,6 +2630,12 @@ CommandResult DocumentSession::RenameGlobalParameter(std::string_view name, std:
         }
         impl_->globalParams = std::move(renamed);
         impl_->RenameInConfigurations(name, newName);
+        for (auto& f : impl_->features) {
+            if (auto entry = f.derivedParameters.extract(std::string(name))) {
+                entry.key() = std::string(newName);
+                f.derivedParameters.insert(std::move(entry));
+            }
+        }
         for (auto& rule : impl_->rules) {
             rule.text = RenameInFormula(rule.text, name, newName);
         }
@@ -2707,7 +2884,11 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
         // A part file may be missing, or no longer have the face that a constraint needs. The assembly
         // opens all the same and marks what does not work.
         const bool isAssembly = std::any_of(loaded->features.begin(), loaded->features.end(),
-                                            [](const auto& f) { return f.type == FeatureType::Component; });
+                                            [](const auto& f) { return !f.componentFile.empty(); });
+        if (isAssembly) {
+            // A dimension that no longer fits to a changed file is no reason to keep the document closed.
+            static_cast<void>(loaded->TakeAllSources());
+        }
         if (state.finished && SameFeatures(state.finished->features, state.features)) {
             loaded->bodies = state.finished->bodies;
             result = CommandResult::Success(name);

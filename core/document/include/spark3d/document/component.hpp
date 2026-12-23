@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace spark3d::document {
@@ -22,10 +23,35 @@ struct ComponentPart {
         bool mirrored = false; // Its opposite hand
     };
 
+    /// One body of the file, for documents that derive it.
+    struct Body {
+        std::string id;
+        std::string name;
+        kernel::Shape shape;
+        std::vector<std::string> faceIds; // In the order of `shape`
+        std::vector<std::string> edgeIds;
+    };
+    /// One sketch of the file. Its lines and dimensions no longer depend on anything else there.
+    struct Sketch {
+        std::string id;
+        std::string name;
+        kernel::Plane3 plane{};
+        std::shared_ptr<const SketchData> sketch;
+    };
+
+    /// A place for joints that the file has. See FeatureType::JointOrigin.
+    struct Origin {
+        std::string id;
+        std::string name;
+        kernel::Plane3 frame{};
+    };
+
     std::string file; // As in FeatureNode::componentFile
+    std::vector<Origin> jointOrigins{};
     std::string name; // The file name without its extension
     kernel::Shape shape; // All bodies, around the origin of the part. Null when the file cannot be used
     std::string error;   // Why `shape` is null
+    bool isEmpty = false; // The file can be used, but it has no bodies yet. `shape` is null
     kernel::BoundingBox bounds{};
     /// IDs that the faces and edges have in the part, in the order of `shape`. A constraint on such
     /// a face still finds it after the part has changed. Empty when the order is not known.
@@ -37,13 +63,29 @@ struct ComponentPart {
     /// How much of `ownVolume` has another material than the rest, by its name. See BodyMaterials.
     std::map<std::string, double> otherMaterials;
     std::vector<Child> children;
+    std::string configuration;               // As in FeatureNode::componentConfiguration
+    std::string shownConfiguration;          // The one that this is. Empty when the file has none
+    std::vector<std::string> configurations; // All that the file has
+    bool hasVersionLook = false;             // Its version says which material or appearance it has
+    std::vector<Body> bodies;
+    std::vector<Sketch> sketches;
+    std::map<std::string, double> parameters;
+    std::vector<std::shared_ptr<const ComponentPart>> sources; // Files that this one derives something from
 };
+
+/// True when an assembly can place this part. It may still be empty.
+[[nodiscard]] inline bool IsUsable(const ComponentPart& part) { return !part.shape.IsNull() || part.isEmpty; }
 
 /// Reads the files that an assembly uses, each one once until it changes on the disk.
 class ComponentLibrary {
 public:
     /// Never null. A part that cannot be used has no shape and says why.
-    [[nodiscard]] std::shared_ptr<const ComponentPart> Load(const std::string& file);
+    /// `configuration` is as in FeatureNode::componentConfiguration.
+    [[nodiscard]] std::shared_ptr<const ComponentPart> Load(const std::string& file, const std::string& configuration = {});
+    /// The part that a component or a derived feature uses.
+    [[nodiscard]] std::shared_ptr<const ComponentPart> Load(const FeatureNode& f) {
+        return Load(f.componentFile, f.componentConfiguration);
+    }
 
 private:
     struct Entry {
@@ -51,9 +93,10 @@ private:
         std::uintmax_t size = 0;
         std::shared_ptr<const ComponentPart> part;
     };
-    [[nodiscard]] bool IsCurrent(const std::string& file) const;
+    using Key = std::pair<std::string, std::string>; // The file and its configuration
+    [[nodiscard]] bool IsCurrent(const Key& key) const;
 
-    std::map<std::string, Entry> entries_;
+    std::map<Key, Entry> entries_;
     std::vector<std::string> loading_; // From the outer assembly to the file being read
 };
 

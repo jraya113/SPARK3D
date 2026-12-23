@@ -138,12 +138,15 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     wiring_.clear();
     aircraftData_.clear();
     viewLock_.reset();
+    hiddenBodies_.clear();
+    partColors_ = false;
     ChangeDocumentView(NewDocumentView(viewOptions_));
     RestoreMaterial({});
     rocketPanel_->SetSetupText({});
     documentPath_.clear();
     isReplaceable_ = false;
     returnTo_.clear();
+    surroundings_.reset();
     exploded_ = {};
     LeaveExplodedView();
     documentName_ = name.arg(++docCounter_);
@@ -365,6 +368,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     rocketPanel_->SetSetupText(property(kRocketFlight).toStdString());
     documentName_ = recovered ? recovered->name : info.completeBaseName();
     returnTo_.clear();
+    surroundings_.reset();
     exploded_ = ExplodedView::FromText(property(kExploded));
     LeaveExplodedView();
     isReplaceable_ = false;

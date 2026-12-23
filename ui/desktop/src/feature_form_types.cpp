@@ -47,8 +47,15 @@ bool FeatureForm::Build() {
     case Type::SheetMetalCorner: SheetCorner(); return true;
     case Type::SheetMetalConvert: SheetConvert(); return true;
     case Type::Component:
-        generators::IsLibraryKey(start_.componentFile) ? StandardPart() : static_cast<void>(Placement());
+        if (start_.componentFile.empty()) {
+            NewPart();
+            return true;
+        }
+        generators::IsLibraryKey(start_.componentFile) ? StandardPart() : static_cast<void>((Version(), Placement()));
         return true;
+    case Type::Derive:
+    case Type::DerivedParameters: Derived(); return true;
+    case Type::Sketch: Derived(); return document::IsDerived(start_);
     case Type::GearPair: GearPair(); return true;
     case Type::Shaft: Shaft(); return true;
     case Type::Spring: Spring(); return true;
@@ -60,7 +67,12 @@ bool FeatureForm::Build() {
     case Type::Gusset: Gusset(); return true;
     case Type::Pipe: Pipe(); return true;
     case Type::Harness: Harness(); return true;
-    case Type::Constraint: assembly::IsMotion(static_cast<document::ConstraintKind>(Whole(param::kKind, 0))) ? Motion() : Hold(); return true;
+    case Type::Constraint: {
+        const auto kind = static_cast<document::ConstraintKind>(Whole(param::kKind, 0));
+        assembly::IsSet(kind) ? PartSet() : assembly::IsMotion(kind) ? Motion() : Hold();
+        return true;
+    }
+    case Type::JointOrigin: JointOrigin(); return true;
     case Type::Freeform: start_.cage ? EditForm() : NewForm(); return true;
     case Type::MoldSplit: MoldSplit(); return true;
     case Type::MoldCooling: MoldCooling(); return true;
