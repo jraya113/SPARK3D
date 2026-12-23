@@ -22,6 +22,7 @@ add_library(spark3d_document STATIC
     src/feature_operations.cpp
     src/feature_params.cpp
     src/cut_list.cpp
+    src/datums.cpp
     src/frame_features.cpp
     src/generated_features.cpp
     src/imported_body.cpp

@@ -197,6 +197,9 @@ QString WorkspaceStyle(const Theme& theme) {
             background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 4px;
         }
         QFrame#miniToolbar QToolButton:hover { background: @hover; border-color: @accent; }
+        QLabel#planeHint {
+            background: @surface; border: 1px solid @accent; border-radius: 4px; padding: 6px 12px;
+        }
         QLabel#errorLabel {
             background: @surface; color: @error; border: 1px solid @error; border-left: 4px solid @error;
             border-radius: 3px; padding: 7px 12px; font-size: 12px;

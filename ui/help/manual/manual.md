@@ -349,8 +349,10 @@ When the window is not wide enough, the constraints and Construct are in the **C
 
 Opens a flat drawing on a face or on a plane, and turns the view to look straight at it. Other commands turn it into a solid.
 
-- **On a face:** select a flat face first.
-- **On a plane:** select nothing, start the command, and choose the YZ, XZ or XY plane or one of your work planes.
+- **Select first:** click a flat face of the part, a plane in the 3D view, or a plane in the model browser. Then start the command. The sketch opens there.
+- **Start first:** with nothing selected, all planes appear in the 3D view. Click a flat face or a plane, there or in the model browser. **Esc** cancels.
+
+You can also right-click a plane in the model browser and choose **New Sketch**.
 
 #### Edit Sketch {#tablet.edit_sketch icon=edit-sketch}
 
@@ -367,6 +369,15 @@ Keeps the sketch and goes back to the model. The view turns back to where it was
 #### Cancel Sketch {#sketch.cancel icon=cancel-sketch}
 
 Closes the sketch without keeping your changes to it.
+
+### Origin planes and axes {#origin}
+
+Every part has the X axis (red), the Y axis (green), the Z axis (blue), the YZ, XZ and XY planes, and the center point where they meet. They are listed in the model browser under **Origin**. Work planes are in the list of features.
+
+- **Show or hide one:** right-click it and choose **Visibility**. Hidden ones have a gray name.
+- **Show or hide several:** right-click **Origin** and choose **Show Planes**, **Hide Planes**, **Show All** or **Hide All**.
+
+At first the axes, the center point and work planes are visible, and the three origin planes are hidden. The choice is saved with the document. Selecting a hidden one shows it until you select something else.
 
 ### Draw {#sketch-draw}
 
@@ -735,7 +746,7 @@ Whatever the command can't explain stays as a fixed shape at the start of the hi
 
 ### Work planes, axes and points {#work-features}
 
-Work features are references for other commands. They appear in the model browser and are not drawn in the 3D view.
+Work features are references for other commands. They appear in the model browser. Work planes are also drawn in the 3D view, and [Visibility](#origin) hides them.
 
 #### Work Plane {#workPlaneButton model.work_plane icon=work-plane}
 
@@ -2928,7 +2939,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Leave out single copies of a pattern.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
-- Show work planes, axes and points in the 3D view.
+- Show work axes and work points in the 3D view.
 - Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Add center lines by hand, or put a shaded view on a drawing.

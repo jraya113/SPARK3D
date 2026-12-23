@@ -262,6 +262,9 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
 
 void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     miniToolbar_->hide();
+    if (id != "sketch.on_face") {
+        ChoosePlane(false);
+    }
     static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
         {"file.new", &DesktopWorkspace::OnNewPart},
         {"file.open", &DesktopWorkspace::OnOpen},
