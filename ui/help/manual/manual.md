@@ -61,6 +61,7 @@ These came with v0.8.0-review.6, after v0.8.0-review.5:
 - **Sketches:** there are more [kinds of shapes](#sketch-draw), sizes that you type while you draw, [dimensions](#sketch.dimension) that go where you click, and curves from [control points](#sketch.spline_control) and [formulas](#sketch.equation). You can insert [drawings](#sketch.insert_drawing) and [pictures](#sketch.insert_picture). [Slice Graphics](#sketch.slice) lets you look into the part.
 - **Sheet metal:** the [flat pattern](#flatPatternButton) unfolds in the 3D view, and the tab has its own button to start a sketch.
 - **Molds, pipes and cables:** molds have [cooling](#moldCoolingButton), [ejector pins](#ejectorPinsButton) and a [mold base](#moldBaseButton). [Pipe](#pipeButton) makes hoses, slopes and more fittings. A [harness](#harnessButton) has named pins, a wire list and a [drawing](#harnessSheetButton).
+- **Drawings:** you can keep working while the views of a large model are [drawn](#drawings).
 - **3D printing:** studies count with the [layers and the infill](#studyPrintingButton) of a printed part, and show how it warps.
 - **Electronics:** [Simulate Circuit](#simulateCircuitButton) runs programs of the Raspberry Pi Pico, the ESP32 and Raspberry Pi computers, and of a [PLC](#newPlcButton).
 - **Rockets:** [Rocket Flight](#rocketFlightButton) looks motors up online, checks the body tubes, prepares a study of the air around the rocket, and works in Tablet mode.
