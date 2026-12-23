@@ -184,6 +184,13 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kAxis, param::kFlipped};
         return kNames;
     }
+    case FeatureType::EditFaces: {
+        static const Names kNames{param::kKind, param::kOffset, param::kDx, param::kDy, param::kDz,
+                                  param::kAngleDeg, param::kAxis, param::kDiameter, param::kCount,
+                                  param::kFollowPlane, param::kFollowAxis, param::kFollowParallel, param::kFollowSize, param::kFollowSmooth,
+                                  param::kMirrored};
+        return kNames;
+    }
     case FeatureType::GlueJoint: {
         static const Names kNames{param::kThickness, param::kShearStrength, param::kSurplus};
         return kNames;
@@ -676,6 +683,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::OffsetFace:
     case FeatureType::MoveFace:
     case FeatureType::RotateFace:
+    case FeatureType::EditFaces:
     case FeatureType::MoldCooling:
     case FeatureType::Hole:
     case FeatureType::Thread:

@@ -203,6 +203,19 @@ bool IsSame(const ViewGeometry& geometry, const Dimension& a, const Dimension& b
 
 } // namespace
 
+bool IsSeam(const ViewGeometry& geometry, const SourceEdge& edge) {
+    if (edge.kind != SourceEdge::Kind::Line) {
+        return false;
+    }
+    const auto ends = [&](const Vec2& at) { // At a rim, which looks like a line from this side
+        return std::any_of(geometry.edges.begin(), geometry.edges.end(), [&](const SourceEdge& rim) {
+            return rim.body == edge.body && rim.kind == SourceEdge::Kind::SideCircle && rim.sweep > 2.0 * kPi - 1.0e-6 &&
+                   std::abs(Distance(rim.low, at) + Distance(at, rim.high) - Distance(rim.low, rim.high)) < kSame;
+        });
+    };
+    return ends(edge.start) && ends(edge.end);
+}
+
 std::vector<Dimension> AutoDimensions(const View& view, const ViewGeometry& geometry, const std::vector<Dimension>& have,
                                       const AutoOptions& options) {
     std::vector<Dimension> out;
@@ -234,8 +247,10 @@ std::vector<Dimension> AutoDimensions(const View& view, const ViewGeometry& geom
                 }
                 if (edge.kind == SourceEdge::Kind::Circle && edge.sweep > 2.0 * kPi - 1.0e-6) {
                     collect(holes, Along(edge.center, level), {edge.body, edge.edge, AnchorKind::Center, edge.center});
-                } else if (edge.kind == SourceEdge::Kind::Line && std::abs(Along(edge.start, level) - Along(edge.end, level)) < kSame) {
+                } else if (edge.kind == SourceEdge::Kind::Line && std::abs(Along(edge.start, level) - Along(edge.end, level)) < kSame && !IsSeam(geometry, edge)) {
                     collect(steps, Along(edge.start, level), {edge.body, edge.edge, AnchorKind::Start, edge.start});
+                } else if (edge.kind == SourceEdge::Kind::SideCircle && edge.sweep > 2.0 * kPi - 1.0e-6 && std::abs(Along(edge.low, level) - Along(edge.high, level)) < kSame) {
+                    collect(steps, Along(edge.low, level), {edge.body, edge.edge, AnchorKind::Low, edge.low});
                 }
             }
             const double low = Along(geometry.low, level);

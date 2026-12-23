@@ -180,6 +180,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::SplineCut, "SplineCut"},
     NamedValue{FeatureType::ORing, "ORing"},
     NamedValue{FeatureType::CutParts, "CutParts"},
+    NamedValue{FeatureType::EditFaces, "EditFaces"},
 };
 
 constexpr std::array kBooleanOps{

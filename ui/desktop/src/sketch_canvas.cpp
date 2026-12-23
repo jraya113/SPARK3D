@@ -140,7 +140,9 @@ SketchCanvas::SketchCanvas(QWidget* parent) : QWidget(parent) {
 
 void SketchCanvas::Open(document::SketchData sketch, const kernel::Plane3& plane,
                         std::vector<sketch::ProjectedEdge2D> model, std::vector<Vec3> around) {
+    const bool keepsRelations = editor_.KeepsRelations(); // A setting, not a part of the sketch
     editor_ = sketch::SketchEditor(std::move(sketch));
+    editor_.SetKeepRelations(keepsRelations);
     plane_ = plane;
     model_ = std::move(model);
     around_ = std::move(around);

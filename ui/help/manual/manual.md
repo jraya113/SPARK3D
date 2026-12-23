@@ -836,6 +836,12 @@ Leaves out the part of the model that lies in front of the sketch, so that you c
 
 Only the view changes, not the model. Finishing the sketch shows everything again.
 
+#### Keep Relations {#sketch.keep_relations icon=keep-relations}
+
+Keeps the drawing in shape while you drag a point, also where it has no constraints.
+
+Lines that are level, upright, parallel or square stay so, and tangent, concentric and equal curves too. The sketch stores nothing of this, so you can draw freely again when it is off.
+
 #### Show Open Ends {#sketch.open_ends icon=open-ends}
 
 Puts a red ring around every place where the outline is not closed. Click it again to take the rings away.
@@ -1202,9 +1208,9 @@ Turn on **Cut the thread into the solid** to model it.
 
 #### Direct {#directEditButton model.offset_face mini.model.offset_face edit.offset icon=offset-face}
 
-Moves a flat or round face in or out by a distance.
+Moves, turns, resizes, aligns or copies faces of any solid, also of an imported one. Fillets and faces beside them follow.
 
-Select the face, start the command, and drag the arrow or type the distance. **Move Face** in the small toolbar beside a selected face does the same. A negative distance pushes the face in.
+Select faces, start the command, and choose the change. Drag an arrow or type the value. **Move Face** in the small toolbar beside a selected face does the same. A negative distance pushes a face in. The boxes below let faces in the same plane, around the same axis, of the same size or on the mirrored side change too.
 
 #### Delete Face {#deleteFaceButton model.delete_heal tablet.delete_face icon=delete-face}
 
@@ -2142,6 +2148,36 @@ Colors a body by the thickness of its walls, and shows where they are too thin o
 
 Set both limits. The thickness is measured from each spot of the surface straight through the wall. The panel also gives the thinnest and the thickest place. Beside a corner it looks along the next wall, so an edge shows up as thick. It is in the **Inspect** tab, on the desktop only.
 
+#### Overhang Analysis {#overhangButton icon=overhang}
+
+Colors a body by how it comes out of a 3D printer, and shows which places need support below them.
+
+**Up in the printer** also lists the flat sides that the part can stand on, best first. Red needs support, and yellow is just within the angle. It is in the **Inspect** tab, on the desktop only.
+
+#### Send to 3D Printing {#sendToPrinterButton icon=send-to-printer}
+
+Opens a body in the program of your 3D printer, such as PrusaSlicer, OrcaSlicer, Bambu Studio or Cura.
+
+SPARK3D lists the programs that it finds. Choose **Another program** for any other. It is in the **Inspect** tab, on the desktop only.
+
+#### Model Rules {#modelRulesButton icon=model-rules}
+
+Checks the model against your own rules, such as the hole sizes that your shop can drill.
+
+**Edit Rules** changes the list, and exports it for others. The rules stay for all documents on this computer. Click a line to see where the model breaks a rule. It is in the **Inspect** tab, on the desktop only.
+
+#### Compare Versions {#compareVersionsButton icon=compare-versions}
+
+Shows what is different between this model and another version of it from a file.
+
+Green was added and red was taken away. The panel also lists the sizes and features that changed, when both files have a history. It is in the **Inspect** tab, on the desktop only.
+
+#### Cost Estimate {#costButton icon=cost-estimate}
+
+Works out roughly what a part costs to make, from its sizes and the prices and speeds of your shop.
+
+The prices have no currency, so use yours everywhere. SPARK3D remembers them. The result is a rough figure, not a quotation. It is in the **Inspect** tab, on the desktop only.
+
 #### Zebra Stripes {#zebraButton icon=zebra-stripes}
 
 Draws black and white stripes on a body, like the reflection of a wall of lamps.
@@ -2293,6 +2329,12 @@ Fillets appear as solid beads in the 3D view and in the views of a drawing. They
 Looks for annotations that are missing, wrong or in conflict with each other.
 
 It finds, for example, a tolerance that names a datum that does not exist, an exact size without a geometric tolerance, a flatness that allows more than the size does, a tolerance on the wrong kind of face, and faces that nothing says anything about. Click a line to see where it is. It does not replace a review by someone who knows the part.
+
+#### Suggest {#suggestTolerancesButton icon=tolerance-advice}
+
+Suggests datums and geometric tolerances for a part, each with the reason for it.
+
+Uncheck what you do not want, then choose **OK**. The values come from the size of the part and the clearance of its screw holes. Someone who knows what the part is for has to review them. On the desktop only.
 
 #### Tolerance Stack-up {#stackUpButton icon=stack-up}
 
@@ -2779,6 +2821,12 @@ Finds a way to take parts out without hitting the others.
 
 Select the parts that come out and choose **Find a Way**. Then play the motion, or drag the slider. Hidden parts do not count, so hide what you take off first. When no way is found, there may still be a very narrow one.
 
+#### Suggest {#suggestButton asm.suggest icon=suggest-constraints}
+
+Finds constraints that hold parts where they lie now, such as in an imported assembly. Uncheck what you don't want.
+
+Select one part to see also the places where its holes or pins line up with those of the other parts.
+
 #### Fastener Stacks {#fastenerStackButton asm.fastener_stack icon=fastener-stack}
 
 Checks each screw that was placed from the Content Center: its length, its washers and nut, and the holes around it.
@@ -2897,6 +2945,12 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
 
 The bolt length follows the thickness of the bodies and takes the next standard length. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. Threads are not modeled: a threaded hole has the diameter of its drill.
+
+#### Fill Holes {#fillHolesButton design.fill_holes icon=fill-holes}
+
+Puts fitting screws into all holes that go through two or more parts, with washers and nuts.
+
+The size follows the hole, and a seat decides about the head. A smaller hole for a thread in the last part takes the place of a nut. Select parts first to fill only their holes.
 
 #### Frame {#frameButton design.frame icon=frame}
 
@@ -4017,6 +4071,19 @@ Puts one view of a part or an assembly on the sheet. While the panel is open:
 **Shaded** colors the faces. Bodies are gray, or have the colors of [Part Colors](#partColorsButton) while that is on. **Dimensions** adds the sizes as [Automatic Dimensions](#autoDimensionButton) does. A shaded view keeps its colors in a PDF file, but a DXF file only gets the lines.
 
 With two or more bodies, **Parts** can draw them apart, as [Exploded View](#explodeButton) shows them. In a [presentation](#savePresentationButton), it offers the views of the presentation. Views made from this one show the parts the same way, and all of them follow when you move a part or change the spacing. Thin lines lead from where a part belongs to where it is drawn. Annotations of the model are not shown in such a view. To change a view that is on the sheet already, double-click it.
+
+#### Automatic {#autoDrawingButton icon=auto-drawing}
+
+Fills an empty sheet by itself. It picks the front view, adds the views that show something new, and writes the sizes.
+
+A sheet that already has views stays as it is, and the drawing gets a new one. The panel shows the result before you accept it, and you choose what it adds:
+
+- **Isometric view** and **Hidden lines**.
+- **Dimensions**, as [Automatic Dimensions](#autoDimensionButton) makes them.
+- **Notes at holes** with the size, the depth, the thread and how many there are.
+- **Parts list and balloons** for an assembly. An assembly only gets its overall dimensions, because its parts have drawings of their own.
+
+A long round part lies level, as in a lathe. The scale is the largest usual one at which nothing overlaps. Check the drawing before you give it to someone: the program does not know which sizes matter for the function of the part.
 
 #### Projected View {#projectedViewButton icon=projected-view}
 

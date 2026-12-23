@@ -72,7 +72,7 @@ void DesktopWorkspace::BuildPartTab() {
                       CommandItem("shellButton", tr("Shell"), "model.shell", tr("Hollows a body out, open at the picked faces")),
                       CommandItem("draftButton", tr("Draft"), "model.draft", tr("Tilts side faces"))}),
                small({CommandItem("threadButton", tr("Thread"), "model.thread", tr("Notes a thread on a round face, or cuts it")),
-                      CommandItem("directEditButton", tr("Direct"), "model.offset_face", tr("Moves a face in or out")),
+                      CommandItem("directEditButton", tr("Direct"), "model.offset_face", tr("Moves, turns, resizes, aligns or copies faces")),
                       CommandItem("deleteFaceButton", tr("Delete Face"), "model.delete_heal",
                                   tr("Removes faces and closes the gap"))}),
                small({CommandItem("splitFaceButton", tr("Split Face"), "model.split_face",

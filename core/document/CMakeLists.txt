@@ -63,10 +63,17 @@ add_library(spark3d_document STATIC
     src/plastic_features.cpp
     src/molded_features.cpp
     src/layup.cpp
+    src/face_edits.cpp
+    src/fastener_fill.cpp
     src/glue_joints.cpp
+    src/goal_seek.cpp
+    src/model_checks.cpp
+    src/part_cost.cpp
+    src/version_compare.cpp
     src/part_from_views.cpp
     src/space_sketch.cpp
     src/space_sketch_features.cpp
+    src/part_fit.cpp
     src/plastic_rule.cpp
     src/rocket_features.cpp
     src/rocket_outside.cpp

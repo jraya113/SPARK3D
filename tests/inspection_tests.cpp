@@ -97,4 +97,38 @@ TEST(ThicknessCheckTest, TubeAndBall) {
     EXPECT_FALSE(CheckThickness({}));
 }
 
+TEST(OverhangTest, ATableNeedsSupportUnderItsTop) {
+    // A post of 10 x 10 x 20 with a top of 30 x 30 x 5
+    const auto table = KernelAdapter::Boolean(Box(10, 10, 20), Box(30, 30, 5, {-10, -10, 20}), BooleanOp::Fuse);
+    ASSERT_TRUE(table) << table.error;
+    const auto mesh = MeshOf(table.value);
+    const auto check = CheckOverhang(mesh, {0, 0, 2}, 45.0);
+    ASSERT_TRUE(check) << check.error;
+    EXPECT_NEAR(check.value.Area(Printing::Bed), 100.0, 0.5);
+    EXPECT_NEAR(check.value.Area(Printing::Overhang), 800.0, 2.0);
+    EXPECT_NEAR(check.value.support, 16000.0, 300.0);
+    EXPECT_NEAR(check.value.height, 25.0, 1.0e-6);
+    // On its head it needs none, and that is what the ranking finds.
+    const auto turned = CheckOverhang(mesh, {0, 0, -1}, 45.0);
+    EXPECT_NEAR(turned.value.Area(Printing::Bed), 900.0, 1.0);
+    EXPECT_NEAR(turned.value.Area(Printing::Overhang), 0.0, 0.5);
+    EXPECT_NEAR(turned.value.support, 0.0, 1.0);
+    const auto places = RankPrintPlaces(mesh, 45.0);
+    ASSERT_GE(places.size(), 2U);
+    EXPECT_NEAR(places.front().up.z, -1.0, 1.0e-6);
+    EXPECT_NEAR(places.front().support, 0.0, 1.0);
+    EXPECT_NEAR(places.front().bed, 900.0, 1.0);
+}
+
+TEST(OverhangTest, TheAngleDecides) {
+    // The wall leans over by 26.6 degrees from upright.
+    const auto cone = KernelAdapter::MakeCone(10.0, 20.0, 20.0);
+    ASSERT_TRUE(cone) << cone.error;
+    const auto mesh = MeshOf(cone.value);
+    EXPECT_NEAR(CheckOverhang(mesh, {0, 0, 1}, 45.0).value.Area(Printing::Overhang), 0.0, 1.0);
+    EXPECT_GT(CheckOverhang(mesh, {0, 0, 1}, 20.0).value.Area(Printing::Overhang), 1500.0);
+    EXPECT_FALSE(CheckOverhang(mesh, {0, 0, 0}, 45.0));
+    EXPECT_FALSE(CheckOverhang({}, {0, 0, 1}, 45.0));
+}
+
 } // namespace

@@ -529,6 +529,20 @@ TEST_F(DesktopSketchTest, ConstraintsCanBeHiddenAndOpenEndsMarked) {
     EXPECT_FALSE(Canvas()->OpenEndsShown());
 }
 
+TEST_F(DesktopSketchTest, KeepRelationsStaysOnForTheNextSketch) {
+    StartOn("XY Plane");
+    EXPECT_FALSE(Canvas()->RelationsKept());
+    Click(QStringLiteral("sketch.keep_relations"));
+    EXPECT_TRUE(Canvas()->RelationsKept());
+    EXPECT_TRUE(workspace.findChild<QToolButton*>(QStringLiteral("sketch.keep_relations"))->isChecked());
+    DrawRect(0, 0, 30, 15);
+    Click(QStringLiteral("sketch.finish"));
+    StartOn("XY Plane");
+    EXPECT_TRUE(Canvas()->RelationsKept());
+    Click(QStringLiteral("sketch.keep_relations"));
+    EXPECT_FALSE(Canvas()->RelationsKept());
+}
+
 TEST_F(DesktopSketchTest, SizesAreTypedWhileDrawing) {
     StartOn("XY Plane");
     Click(QStringLiteral("sketch.rect"));

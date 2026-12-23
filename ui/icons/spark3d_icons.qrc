@@ -202,6 +202,7 @@
         <file>svg/center-mark.svg</file>
         <file>svg/arrange-dimensions.svg</file>
         <file>svg/auto-dimension.svg</file>
+        <file>svg/auto-drawing.svg</file>
         <file>svg/ordinate-dimension.svg</file>
         <file>svg/chain-dimension.svg</file>
         <file>svg/baseline-dimension.svg</file>
@@ -272,6 +273,14 @@
         <file>svg/rigid-group.svg</file>
         <file>svg/contact-set.svg</file>
         <file>svg/fastener-stack.svg</file>
+        <file>svg/model-rules.svg</file>
+        <file>svg/compare-versions.svg</file>
+        <file>svg/cost-estimate.svg</file>
+        <file>svg/overhang.svg</file>
+        <file>svg/send-to-printer.svg</file>
+        <file>svg/tolerance-advice.svg</file>
+        <file>svg/fill-holes.svg</file>
+        <file>svg/suggest-constraints.svg</file>
         <file>svg/joint-origin.svg</file>
         <file>svg/copy-with-joints.svg</file>
         <file>svg/create-part.svg</file>
@@ -590,6 +599,7 @@
         <file>svg/sketch-slice.svg</file>
         <file>svg/constraints-show.svg</file>
         <file>svg/constraints-hide.svg</file>
+        <file>svg/keep-relations.svg</file>
         <file>svg/open-ends.svg</file>
         <file>svg/insert-picture.svg</file>
         <file>svg/spring.svg</file>

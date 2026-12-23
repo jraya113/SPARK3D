@@ -5,6 +5,12 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Direct**: Moves, turns, offsets, resizes, aligns and copies faces of any finished or imported body. Related faces, such as equal holes, faces in one plane or the mirror image, follow when they are checked.
+- **Fewer clicks for common work**: Automatic makes a first drawing with views, sizes, hole notes and a parts list. Fill Holes puts fasteners into all fitting holes of an assembly. Suggest Constraints finds how a part fits. Suggest Tolerances proposes datums and tolerances, each with its reason.
+- **Find Sizes**: The Parameters window finds the sizes that give a wanted volume, mass or length.
+- **Reviews**: Compare Versions shows what was added and taken away since another file. Model Rules checks a part against rules of your own or of your company. Cost Estimate gives a rough price for milling, turning, 3D printing and sheet metal.
+- **3D printing**: Overhang Analysis colors what needs support and finds the best side to stand on. Send to 3D Printing opens the part in the program of the printer.
+- **Keep Relations**: While a sketch is dragged, lines stay level, parallel, square or tangent as they are drawn, without stored constraints.
 - **Decals**: Decal puts a picture or a logo from a PNG or JPEG file on a face. It can be moved, turned, mirrored and made see-through, wraps around round faces, and shows in the 3D view, in assemblies and in rendered pictures. The document keeps the picture.
 - **Lamps in rendered pictures**: The Lighting panel adds lamps that shine to all sides or as a spot with a beam. Each has a color, a brightness and a size, which sets how soft its shadows are. Lamps and what they shine at are dragged in the picture, and Only your own lamps switches all other light off.
 - **Parts in animations**: An animation can move, turn, fade, show and hide single parts, together with the view, joints, parameters and the exploded view.
