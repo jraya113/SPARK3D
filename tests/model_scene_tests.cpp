@@ -450,6 +450,40 @@ TEST_F(ModelSceneTest, PaintingIsReplacedAndRemoved) {
     EXPECT_TRUE(scene_.HasPainting());
 }
 
+TEST_F(ModelSceneTest, AStandInTakesThePlaceOfTheBodies) {
+    scene_.Sync(CaptureBodies(session_));
+    viewport::StandIn standIn;
+    standIn.bodyId = "body_1";
+    standIn.points = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}};
+    standIn.normals.assign(3, {0, 0, 1});
+    standIn.triangles = {{0, 1, 2}};
+    standIn.edges = {{0, 1, 2, 0}};
+    standIn.marks = {{0, 1, {255, 0, 0}, true}};
+    const int before = renderer_->GetActors()->GetNumberOfItems();
+    scene_.SetStandIn(standIn);
+    EXPECT_TRUE(scene_.HasStandIn());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before + 1);
+    EXPECT_EQ(scene_.BodyActor("body_1")->GetVisibility(), 0);
+
+    auto moved = standIn.points;
+    moved[1] = {90, 0, 0};
+    scene_.MoveStandIn(moved, standIn.normals);
+    std::array<double, 6> bounds{};
+    renderer_->ComputeVisiblePropBounds(bounds.data());
+    EXPECT_NEAR(bounds[1], 90.0, 1.0e-6);
+    scene_.MoveStandIn({}, {}); // Another number of points is not the same thing.
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_EQ(scene_.BodyActor("body_1")->GetVisibility(), 0);
+
+    scene_.SetStandIn(std::nullopt);
+    EXPECT_FALSE(scene_.HasStandIn());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
+    EXPECT_EQ(scene_.BodyActor("body_1")->GetVisibility(), 1);
+    standIn.normals.clear();
+    scene_.SetStandIn(standIn);
+    EXPECT_FALSE(scene_.HasStandIn());
+}
+
 TEST_F(ModelSceneTest, FollowsEverySelectedItemThroughAnEdit) {
     AddBox("body_2", 200.0, 50.0);
     scene_.Sync(CaptureBodies(session_));

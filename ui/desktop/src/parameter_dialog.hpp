@@ -123,6 +123,10 @@ public:
     /// Asked when the user accepts. The panel stays open and shows the text unless it is empty.
     void SetCheck(std::function<QString()> check) { check_ = std::move(check); }
 
+    /// For a panel that shows something and changes nothing: leaves only this button in place of OK,
+    /// Cancel and "+". `action` has to close the panel.
+    void SetOnlyButton(const QString& text, std::function<void()> action);
+
     /// Where the inputs added from now on go. Behavior is the default.
     void SetSection(Section section) { section_ = section; }
 
@@ -186,6 +190,7 @@ private:
     std::function<QString()> check_;
     QLabel* message_ = nullptr;
     QPushButton* ok_ = nullptr;
+    QPushButton* cancel_ = nullptr;
     QPushButton* repeat_ = nullptr;
     QWidget* header_ = nullptr;
     QScrollArea* scroll_ = nullptr; // Holds the sections

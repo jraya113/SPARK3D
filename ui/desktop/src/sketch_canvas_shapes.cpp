@@ -2,6 +2,8 @@
 
 #include "theme.hpp"
 
+#include "spark3d/viewport/measurement.hpp"
+
 #include <QCoreApplication>
 #include <QPainterPath>
 #include <QKeyEvent>
@@ -35,11 +37,6 @@ QString Number(double value) {
 std::optional<double> PlainNumber(QString text) {
     bool isNumber = false;
     text = text.trimmed();
-    for (const auto& unit : {QStringLiteral("mm"), QString(QChar(0x00B0))}) {
-        if (text.endsWith(unit)) {
-            text.chop(unit.size());
-        }
-    }
     const double value = text.replace(QLatin1Char(','), QLatin1Char('.')).toDouble(&isNumber);
     return isNumber && std::isfinite(value) ? std::optional(value) : std::nullopt;
 }
@@ -131,14 +128,55 @@ bool SketchCanvas::HasTyped() const {
     return std::any_of(typed_.begin(), typed_.end(), [](const auto& text) { return !text.isEmpty(); });
 }
 
+std::optional<SketchCanvas::TypedSize> SketchCanvas::ReadSize(QString text, bool isAngle) const {
+    using document::LengthUnit;
+    text = text.trimmed();
+    if (text.isEmpty()) {
+        return std::nullopt;
+    }
+    if (isAngle && text.endsWith(QChar(0x00B0))) {
+        text.chop(1);
+    }
+    if (const auto number = PlainNumber(text)) {
+        return TypedSize{*number * (isAngle ? 1.0 : document::MillimetersIn(unit_)), {}};
+    }
+    QString formula = text;
+    bool keepsFormula = true;
+    if (!isAngle) {
+        for (const auto unit : {LengthUnit::Millimeter, LengthUnit::Inch}) {
+            const QString symbol = QLatin1String(document::SymbolOf(unit));
+            if (const auto number = text.endsWith(symbol) ? PlainNumber(text.chopped(symbol.size())) : std::nullopt) {
+                return TypedSize{*number * document::MillimetersIn(unit), {}};
+            }
+        }
+        const auto length = document::ParseLength(text.toStdString(), unit_);
+        if (!length) {
+            return std::nullopt;
+        }
+        formula = QString::fromStdString(length->formula);
+        // Without a parameter, "1/2 in" is just a number.
+        keepsFormula = length->isLinked || (unit_ == LengthUnit::Millimeter && !length->hasUnits);
+    }
+    const auto value = evaluator_ ? evaluator_(formula) : std::nullopt;
+    return value ? std::optional(TypedSize{*value, keepsFormula ? formula.toStdString() : std::string()}) : std::nullopt;
+}
+
+std::vector<std::optional<SketchCanvas::TypedSize>> SketchCanvas::ReadSizes() const {
+    std::vector<std::optional<TypedSize>> out;
+    if (typed_.empty() || !ShapeOf(tool_)) {
+        return out;
+    }
+    const auto sizes = NextSizes({});
+    for (std::size_t i = 0; i < typed_.size(); ++i) {
+        out.push_back(ReadSize(typed_[i], i < sizes.size() && sizes[i].isAngle));
+    }
+    return out;
+}
+
 std::vector<std::optional<double>> SketchCanvas::TypedValues() const {
     std::vector<std::optional<double>> values;
-    for (const auto& text : typed_) {
-        auto value = PlainNumber(text);
-        if (!value && !text.isEmpty() && evaluator_) {
-            value = evaluator_(text);
-        }
-        values.push_back(value);
+    for (const auto& size : ReadSizes()) {
+        values.push_back(size ? std::optional(size->value) : std::nullopt);
     }
     return values;
 }
@@ -193,9 +231,11 @@ QStringList SketchCanvas::ShownSizes() const {
     const auto sizes = NextSizes(Aim(cursor_).at);
     for (std::size_t i = 0; i < sizes.size(); ++i) {
         const bool isTyped = i < typed_.size() && !typed_[i].isEmpty();
-        const QString unit = sizes[i].isAngle ? QString(QChar(0x00B0)) : QStringLiteral(" mm");
+        const QString number = sizes[i].isAngle                       ? Number(sizes[i].value) + QChar(0x00B0)
+                               : unit_ == document::LengthUnit::Inch ? viewport::LengthText(sizes[i].value, unit_)
+                                                                     : Number(sizes[i].value) + QStringLiteral(" mm");
         shown << QCoreApplication::translate("SketchSizes", sizes[i].label.c_str()) + QLatin1Char(' ') +
-                     (isTyped ? typed_[i] : Number(sizes[i].value) + unit);
+                     (isTyped ? typed_[i] : number);
     }
     return shown;
 }
@@ -238,6 +278,7 @@ void SketchCanvas::EndShape() {
 void SketchCanvas::TakeClick(const QPointF& screen) {
     const Shape shape = *ShapeOf(tool_);
     const auto values = TypedValues();
+    const auto typedSizes = ReadSizes();
     std::vector<Vec2> places;
     for (const auto& click : clicks_) {
         places.push_back(click.at);
@@ -268,8 +309,8 @@ void SketchCanvas::TakeClick(const QPointF& screen) {
         return;
     }
     for (std::size_t i = 0; i < values.size(); ++i) {
-        if (values[i]) {
-            sizes_.push_back({clicks_.size(), i, *values[i], PlainNumber(typed_[i]) ? std::string() : typed_[i].toStdString()});
+        if (typedSizes[i]) {
+            sizes_.push_back({clicks_.size(), i, typedSizes[i]->value, typedSizes[i]->formula});
         }
     }
     clicks_.push_back(click);

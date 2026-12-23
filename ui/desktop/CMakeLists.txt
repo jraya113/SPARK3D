@@ -43,7 +43,8 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_rocket.cpp
     src/feature_form_types.cpp
     src/form_commands.cpp
-    src/flat_pattern_window.cpp
+    src/flat_pattern_panel.cpp
+    src/flat_sheet_view.cpp
     src/sheet_metal_forms.cpp
     src/file_path.hpp
     src/find_features_command.cpp

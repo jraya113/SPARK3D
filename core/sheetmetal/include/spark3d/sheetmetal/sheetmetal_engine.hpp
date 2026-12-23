@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/sheetmetal/sheet_motion.hpp"
 #include "spark3d/sheetmetal/sheetmetal_types.hpp"
 
 #include <filesystem>
@@ -87,6 +88,9 @@ public:
         const kernel::Shape& sheet, const UnfoldOptions& options);
 
     [[nodiscard]] static kernel::Result<FlatPattern> MakeFlatPattern(const DevelopmentPtr& development);
+
+    /// The part on its way to the flat sheet, for a picture that moves.
+    [[nodiscard]] static kernel::Result<SheetMotion> MakeMotion(const DevelopmentPtr& development);
 
     // --- Export ---
     /// A 1:1 DXF with the layers OUTLINE, BEND_UP, BEND_DOWN and FORM.

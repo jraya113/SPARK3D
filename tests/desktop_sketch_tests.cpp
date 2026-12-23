@@ -426,6 +426,27 @@ TEST_F(DesktopSketchTest, SizesAreTypedWhileDrawing) {
     EXPECT_NEAR(Drawn().curves.back().radius, 10.0, 1.0e-6);
 }
 
+TEST_F(DesktopSketchTest, SizesAreTypedInTheUnitOfTheDocument) {
+    ClickAndAccept(QStringLiteral("unitsButton"), {{"unit", 1}});
+    StartOn("XY Plane");
+    const auto circle = [&](const char* typed) {
+        Click(QStringLiteral("sketch.circle"));
+        ClickAt(-30, 20);
+        HoverAt(-20, 20);
+        EXPECT_TRUE(Canvas()->ShownSizes().join(' ').endsWith("in")) << Canvas()->ShownSizes().join(' ').toStdString();
+        Type(typed);
+        QTest::keyClick(Canvas(), Qt::Key_Return);
+        EXPECT_TRUE(Error().empty()) << Error();
+        const double radius = Drawn().curves.empty() ? 0.0 : Drawn().curves.back().radius;
+        Canvas()->CancelTool();
+        return 2.0 * radius;
+    };
+    EXPECT_NEAR(circle("1"), 25.4, 1.0e-6);
+    EXPECT_NEAR(circle("1 1/2"), 38.1, 1.0e-6);
+    EXPECT_NEAR(circle("12 mm"), 12.0, 1.0e-6);
+    EXPECT_NEAR(circle("2*(1+0.5)"), 76.2, 1.0e-6);
+}
+
 TEST_F(DesktopSketchTest, EscapeEndsTheToolAndLeavesTheSketchOpen) {
     StartOn("XY Plane");
     Click(QStringLiteral("sketch.rect"));

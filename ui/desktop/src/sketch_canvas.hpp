@@ -217,6 +217,13 @@ private:
     [[nodiscard]] QString Prompt() const;
     [[nodiscard]] std::vector<sketch::ShapeSize> NextSizes(const kernel::Vec2& at) const;
     /// What is typed for each size. Nothing for one that is not typed or makes no sense yet.
+    /// A size in millimeters or degrees.
+    struct TypedSize {
+        double value = 0.0;
+        std::string formula; // Empty for a plain number
+    };
+    [[nodiscard]] std::optional<TypedSize> ReadSize(QString text, bool isAngle) const;
+    [[nodiscard]] std::vector<std::optional<TypedSize>> ReadSizes() const;
     [[nodiscard]] std::vector<std::optional<double>> TypedValues() const;
     [[nodiscard]] bool HasTyped() const;
     [[nodiscard]] bool TakesKey(const QKeyEvent& event) const;

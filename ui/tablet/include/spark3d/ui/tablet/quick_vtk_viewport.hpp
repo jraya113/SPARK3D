@@ -35,6 +35,9 @@ public:
     void SetSection(const std::optional<kernel::Plane3>& plane);
     void SetBodyShifts(const std::vector<viewport::BodyShift>& shifts);
     void SetExplodedView(const std::vector<viewport::BodyShift>& shifts);
+    /// See ModelScene::SetStandIn.
+    void SetStandIn(const std::optional<viewport::StandIn>& standIn);
+    void MoveStandIn(const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals);
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
     /// See ModelScene::SetOpenSketch.
@@ -91,6 +94,7 @@ private:
     std::vector<viewport::SelectionInfo> items_;
     std::optional<kernel::Plane3> section_;
     std::vector<viewport::BodyShift> exploded_;
+    std::optional<viewport::StandIn> standIn_;
     std::optional<document::FeaturePreview> preview_;
     std::optional<viewport::CameraState> camera_;
 };
