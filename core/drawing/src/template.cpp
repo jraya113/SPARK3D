@@ -20,6 +20,10 @@ Drawing MakeTemplate(const Drawing& drawing, const Sheet& sheet) {
     out.projection = drawing.projection;
     out.standard = drawing.standard;
     out.zones = drawing.zones;
+    out.styles = drawing.styles;
+    for (const auto& symbol : drawing.symbols) {
+        AddOwnSymbol(out, symbol.name, *symbol.shape);
+    }
     out.titleBlock.tolerances = drawing.titleBlock.tolerances;
     Sheet empty;
     empty.id = out.nextId++;
@@ -34,7 +38,7 @@ Drawing MakeTemplate(const Drawing& drawing, const Sheet& sheet) {
         }
     }
     for (Table table : sheet.tables) {
-        if (table.kind != TableKind::Holes && table.kind != TableKind::Bends && !IsOfHarness(table.kind)) { // Those belong to one model.
+        if (table.kind != TableKind::Holes && table.kind != TableKind::Bends && table.kind != TableKind::Versions && !IsOfHarness(table.kind)) { // Those belong to one model.
             table.revisions.clear();
             table.view = 0;
             AddTable(out, empty, std::move(table));
@@ -92,11 +96,47 @@ void SetCorner(Sheet& sheet, BlockCorner corner) {
     }
 }
 
+namespace {
+
+/// The styles and layers of a template take the place of those with the same name. Others stay, because something may use them.
+/// Returns the new ID of each one.
+std::map<int, int> TakeStyles(Drawing& drawing, const Styles& from) {
+    auto& styles = drawing.styles;
+    styles.pens = from.pens;
+    styles.clearsTexts = from.clearsTexts;
+    std::map<int, int> ids;
+    const auto take = [&](auto& own, const auto& others) {
+        for (const auto& other : others) {
+            const auto same = std::find_if(own.begin(), own.end(), [&](const auto& each) { return each.name == other.name; });
+            auto taken = other;
+            taken.id = same == own.end() ? NextStyleId(styles) : same->id;
+            ids[other.id] = taken.id;
+            if (same == own.end()) {
+                own.push_back(std::move(taken));
+            } else {
+                *same = std::move(taken);
+            }
+        }
+    };
+    take(styles.dimensions, from.dimensions);
+    take(styles.texts, from.texts);
+    take(styles.layers, from.layers);
+    return ids;
+}
+
+} // namespace
+
 void UseTemplate(Drawing& drawing, Sheet& sheet, const Drawing& from, const CenterOf& centerOf) {
     const Sheet& model = from.sheets.front();
     SetProjection(drawing, from.projection, centerOf);
     drawing.standard = from.standard;
     drawing.zones = from.zones;
+    const auto ids = TakeStyles(drawing, from.styles);
+    for (const auto& symbol : from.symbols) {
+        if (std::none_of(drawing.symbols.begin(), drawing.symbols.end(), [&](const OwnSymbol& own) { return own.name == symbol.name; })) {
+            AddOwnSymbol(drawing, symbol.name, *symbol.shape);
+        }
+    }
     if (!from.titleBlock.tolerances.empty()) {
         drawing.titleBlock.tolerances = from.titleBlock.tolerances;
     }
@@ -106,7 +146,10 @@ void UseTemplate(Drawing& drawing, Sheet& sheet, const Drawing& from, const Cent
     for (const auto& note : model.notes) {
         const bool isThere = std::any_of(sheet.notes.begin(), sheet.notes.end(), [&](const Note& other) { return other.view == 0 && other.text == note.text; });
         if (note.view == 0 && !isThere) {
-            AddNote(drawing, sheet, note);
+            Note taken = note;
+            const auto style = ids.find(note.style);
+            taken.style = style == ids.end() ? 0 : style->second;
+            AddNote(drawing, sheet, std::move(taken));
         }
     }
     for (const auto& table : model.tables) {

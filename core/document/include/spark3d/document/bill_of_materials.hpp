@@ -22,6 +22,8 @@ struct BomLine {
     double ownVolume = 0.0;          // Without the children
     double ownMassKg = 0.0;
     std::string partNumber{};    // What the file of the part says, see ProjectProperties
+    std::string description{};   // The same
+    std::string revision{};      // The same
     std::string configuration{}; // Of the part in the file, when it has several
     std::string description{};   // Also from its file
     std::string revision{};

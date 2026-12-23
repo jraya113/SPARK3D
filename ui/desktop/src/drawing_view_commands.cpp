@@ -298,6 +298,7 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
     }
     menu.addAction(tr("Edit..."), this, [this, id]() { OnEditDrawingItem(id); });
     menu.addAction(tr("Delete"), this, [this]() { drawingCanvas_->DeleteSelected(); });
+    AddLookMenus(menu, id);
     if (drawing::FindDimension(sheet, id)) {
         menu.addSeparator();
         command(menu, tr("Arrange Dimensions"), [this]() { OnArrangeDimensions(); });

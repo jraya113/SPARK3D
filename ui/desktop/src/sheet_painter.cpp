@@ -44,6 +44,11 @@ QPainterPath PathOf(const Curve& curve, double height) {
     return path;
 }
 
+/// The color of the style, or the usual one.
+QColor OwnColor(const drawing::LineLook& style, const QColor& usual) {
+    return style.color ? QColor(style.color->red, style.color->green, style.color->blue) : usual;
+}
+
 /// The picture in a file. The last ones are kept, because a sheet is painted at every move of the mouse.
 QImage ImageOf(const std::shared_ptr<const std::string>& file) {
     struct Known {
@@ -91,11 +96,11 @@ void PaintSheet(QPainter& painter, const SheetGraphics& sheet, const SheetLook& 
         }
     }
     for (const auto& stroke : sheet.strokes) {
-        const auto& style = drawing::StyleOf(stroke.pen);
+        const auto style = drawing::LookOf(sheet.styles, stroke.pen, stroke.layer);
         const bool isModel = stroke.pen == Pen::Outline || stroke.pen == Pen::Tangent || stroke.pen == Pen::Hidden ||
                              stroke.pen == Pen::Frame || stroke.pen == Pen::Phantom || stroke.owner == 0;
         const double width = std::max(style.width, look.thinnest);
-        QPen pen(colorOf(stroke.owner, isModel ? look.lines : look.annotation), width);
+        QPen pen(colorOf(stroke.owner, OwnColor(style, isModel ? look.lines : look.annotation)), width);
         pen.setCapStyle(style.pattern.empty() ? Qt::RoundCap : Qt::FlatCap);
         pen.setJoinStyle(Qt::RoundJoin);
         if (!style.pattern.empty()) {
@@ -113,14 +118,15 @@ void PaintSheet(QPainter& painter, const SheetGraphics& sheet, const SheetLook& 
         for (const auto& p : fill.points) {
             shape << QPointF(p.u, sheet.height - p.v);
         }
-        painter.setBrush(colorOf(fill.owner, look.annotation));
+        painter.setBrush(colorOf(fill.owner, OwnColor(drawing::LookOf(sheet.styles, Pen::Thin, fill.layer), look.annotation)));
         painter.drawPolygon(shape);
     }
     for (const auto& label : sheet.labels) {
-        QFont font(QStringLiteral("Arial"));
+        QFont font(label.font.empty() ? QStringLiteral("Arial") : QString::fromStdString(label.font));
         font.setStyleHint(QFont::SansSerif);
         font.setPixelSize(kFontPixels);
         font.setBold(label.bold);
+        font.setItalic(label.italic);
         const QFontMetricsF metrics(font);
         const QString text = QString::fromStdString(label.text);
         const double scale = label.height / metrics.capHeight();
@@ -128,9 +134,11 @@ void PaintSheet(QPainter& painter, const SheetGraphics& sheet, const SheetLook& 
         painter.save();
         painter.translate(label.at.u, sheet.height - label.at.v);
         painter.rotate(-label.angle * kDegrees);
-        painter.scale(scale, scale);
+        // The room for a text is that of Arial. A wider font is made narrower, so that it stays within the lines around it.
+        const double room = label.font.empty() ? width : drawing::TextWidth(label.text, label.height, label.bold) / scale;
+        painter.scale(width > room ? scale * room / width : scale, scale);
         painter.setFont(font);
-        painter.setPen(colorOf(label.owner, label.owner == 0 ? look.lines : look.annotation));
+        painter.setPen(colorOf(label.owner, OwnColor(drawing::LookOf(sheet.styles, Pen::Text, label.layer), label.owner == 0 ? look.lines : look.annotation)));
         const double start = label.align == drawing::Align::Left ? 0.0 : label.align == drawing::Align::Center ? -0.5 * width
                                                                                                                : -width;
         painter.drawText(QPointF(start, 0.0), text);

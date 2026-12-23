@@ -298,6 +298,9 @@ void DesktopWorkspace::ShowDrawing(bool show) {
         connect(drawingCanvas_, &DrawingCanvas::SymbolPlaced, this, [this](const drawing::Symbol& symbol) {
             ParameterDialog::RunCommand(this, [this, symbol]() { EditDrawingSymbol(symbol); });
         });
+        connect(drawingCanvas_, &DrawingCanvas::SymbolFramed, this, [this](const kernel::Vec2& corner, const kernel::Vec2& other) {
+            ParameterDialog::RunCommand(this, [this, corner, other]() { MakeOwnSymbol(drawing::ShapeFrom(drawingCanvas_->CurrentSheet(), corner, other, drawing_.Get().styles)); });
+        });
         connect(drawingCanvas_, &DrawingCanvas::BreakOutDrawn, this, [this](int view, const drawing::BreakOut& breakOut) {
             ParameterDialog::RunCommand(this, [this, view, breakOut]() {
                 if (const auto* opened = drawing::FindView(drawingCanvas_->CurrentSheet(), view)) {
@@ -518,8 +521,10 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     const auto settings = document::ReadBomSettings(session_);
     for (const auto& row : document::BomRows(PartLines(), settings, document::BomView::Structured)) {
         const auto& line = row.line;
-        info.parts.push_back({line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material, line.count, row.item});
+        auto& part = info.parts.emplace_back(drawing::Part{line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material, line.count, row.item});
+        part.values = {{"description", line.description}, {"revision", line.revision}, {"configuration", line.configuration}, {"mass", MassText(line.massKg)}, {"totalMass", MassText(line.massKg * line.count)}};
     }
+    info.versions = VersionRows();
     info.density = activeMaterial_.density;
     info.unit = document::MillimetersIn(Unit());
     if (const auto annotations = mbd::Parse(session_.Record(mbd::kAnnotationsRecord))) {
@@ -772,9 +777,13 @@ void DesktopWorkspace::OnEditDrawingItem(int id) {
                 EditHarnessScale(id);
             } else if (table->kind == drawing::TableKind::Custom) {
                 EditCustomTable(id);
+            } else if (table->kind == drawing::TableKind::Parts) {
+                EditPartsList(id);
             } else {
                 emit StatusMessage(tr("This table follows the model. Drag it to move it."));
             }
+        } else if (drawing::FindMagnet(sheet, id)) {
+            EditMagneticLine(id);
         } else if (drawing::FindSketch(sheet, id)) {
             EditDrawingSketch(id);
         } else if (drawing::FindPicture(sheet, id)) {
@@ -996,6 +1005,10 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
         return drawingCanvas_->CurrentModel().Geometry(sheet, *drawing::FindView(sheet, old.view));
     }();
     ParameterDialog panel(tr("Edit Dimension"), this);
+    std::vector<std::pair<int, std::string>> styles;
+    for (const auto& style : drawing_.Get().styles.dimensions) {
+        styles.emplace_back(style.id, style.name);
+    }
     // A size that the part was made with changes the part.
     const std::string sizeId = drawing::ModelSizeOf(old);
     const int source = [&]() {
@@ -1058,7 +1071,11 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
         text->setToolTip(tr("ASME signs: (CB) counterbore, (CS) countersink, (SF) spotface, (DEEP) depth, (SQ) square, (ST) statistical "
                             "tolerance, (CF) continuous feature, (E) and other letters in a circle. Write a count as 4X."));
     }
+    auto* style = AddStyleChoice(panel, styles, old.style);
     auto* decimals = panel.AddCount(QStringLiteral("decimals"), tr("Decimals:"), old.decimals, 0, 6);
+    connect(style, &QComboBox::currentIndexChanged, &panel, [&]() {
+        decimals->setValue(drawing::DimensionStyleOf(drawing_.Get().styles, style->currentData().toInt()).decimals);
+    });
     auto* tolerance = panel.AddChoice(QStringLiteral("tolerance"), tr("Tolerance:"),
                                       {tr("None"), tr("Symmetric (±)"), tr("Upper and lower"), tr("Limits")});
     tolerance->setCurrentIndex(static_cast<int>(old.tolerance));
@@ -1089,6 +1106,7 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
         }
         d.clear = gaps && gaps->isChecked();
         d.suffix = suffix->text().toStdString();
+        d.style = style->currentData().toInt();
         d.decimals = decimals->value();
         d.tolerance = static_cast<ToleranceKind>(tolerance->currentIndex());
         d.upper = upper->value();
@@ -1140,13 +1158,21 @@ void DesktopWorkspace::EditDrawingNote(drawing::Note note) {
     if (isMeasured) {
         panel.AddNote(QStringLiteral("measuredHelp"))->setText(tr("%1 stands for the size, which follows the model. Write around it.").arg(QString::fromLatin1(drawing::kMeasuredText)));
     }
-    auto* height = panel.AddLength(QStringLiteral("height"), tr("Letter height:"), note.height, 1.0, 50.0);
+    std::vector<std::pair<int, std::string>> styles;
+    for (const auto& each : drawing_.Get().styles.texts) {
+        styles.emplace_back(each.id, each.name);
+    }
+    auto* style = AddStyleChoice(panel, styles, note.style);
+    const auto heightOfStyle = [&]() { return drawing::TextStyleOf(drawing_.Get().styles, style->currentData().toInt()).height; };
+    auto* height = panel.AddLength(QStringLiteral("height"), tr("Letter height:"), note.height > 0.0 ? note.height : heightOfStyle(), 1.0, 50.0);
+    connect(style, &QComboBox::currentIndexChanged, &panel, [&]() { height->setValue(heightOfStyle()); });
     text->setFocus();
     const auto change = [&](Drawing& drawing, Sheet& sheet) {
         note.text = text->toPlainText().trimmed().toStdString();
-        note.height = height->value();
+        note.style = style->currentData().toInt();
+        note.height = std::abs(height->value() - heightOfStyle()) < 1.0e-4 ? 0.0 : height->value(); // 0 follows the style from now on.
         if (note.id == 0) {
-            drawing::AddNote(drawing, sheet, note);
+            drawingCanvas_->Stick(sheet, drawing::AddNote(drawing, sheet, note));
         } else {
             *drawing::FindNote(sheet, note.id) = note;
         }
@@ -1167,7 +1193,11 @@ void DesktopWorkspace::EditDrawingNote(drawing::Note note) {
 
 void DesktopWorkspace::EditDrawingSymbol(drawing::Symbol symbol) {
     if (std::holds_alternative<drawing::Balloon>(symbol.sign)) {
-        emit StatusMessage(tr("The number comes from the parts list. Drag the balloon or its arrow to move it."));
+        EditBalloon(symbol);
+        return;
+    }
+    if (std::holds_alternative<drawing::OwnSign>(symbol.sign)) {
+        EditOwnSign(symbol);
         return;
     }
     const QString title = SignTitle(symbol.sign);
@@ -1176,7 +1206,7 @@ void DesktopWorkspace::EditDrawingSymbol(drawing::Symbol symbol) {
     const auto change = [&](Drawing& drawing, Sheet& sheet) {
         symbol.sign = form.read();
         if (symbol.id == 0) {
-            drawing::AddSymbol(drawing, sheet, symbol);
+            drawingCanvas_->Stick(sheet, drawing::AddSymbol(drawing, sheet, symbol));
         } else {
             *drawing::FindSymbol(sheet, symbol.id) = symbol;
         }

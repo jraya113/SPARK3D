@@ -39,7 +39,7 @@ struct AutoOptions {
 /// with their texts in the middle. `clear` also makes gaps in extension lines that cross other dimensions.
 /// Level numbers in upright lines need more room when they are long, so they depend on the standard and the unit.
 void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, const ViewGeometry& geometry, bool clear,
-                       DimensionStandard standard = DimensionStandard::Asme, double unit = 1.0);
+                       DimensionStandard standard = DimensionStandard::Asme, double unit = 1.0, const Styles& styles = {});
 
 /// Adds the automatic dimensions of these views to the sheet and arranges what is around them. What another view
 /// of the sheet already says is left out. Returns how many it added.
@@ -73,5 +73,8 @@ void NumberByBalloons(Drawing& drawing, const Sheet& sheet, const View& view, co
 
 /// The number of a part in the parts list and in its balloon.
 [[nodiscard]] std::string ItemOf(const std::vector<Part>& parts, std::size_t index);
+
+/// How many there are of a part.
+[[nodiscard]] int QuantityOf(const Part& part);
 
 } // namespace spark3d::drawing

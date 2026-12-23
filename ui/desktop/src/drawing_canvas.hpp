@@ -62,7 +62,10 @@ public:
         ChamferNote,
         BendNote,
         PunchNote,
-        Overlay
+        Overlay,
+        OwnSymbol,
+        Magnet,
+        SymbolFrame // Around what becomes a symbol
     };
 
     explicit DrawingCanvas(drawing::DrawingEditor& editor, QWidget* parent = nullptr);
@@ -115,6 +118,13 @@ public:
     /// New detail views show a rectangle instead of a circle.
     void SetRectangularDetails(bool on);
     [[nodiscard]] bool HasRectangularDetails() const { return rectangularDetails_; }
+    /// Lets clicks place this symbol of the user's own.
+    void PlaceOwnSymbol(int symbol);
+    /// New balloons have this shape.
+    void SetBalloonShape(drawing::BalloonShape shape) { balloonShape_ = shape; }
+    [[nodiscard]] drawing::BalloonShape CurrentBalloonShape() const { return balloonShape_; }
+    /// Lets a note or a symbol stick to the magnetic line close to it, or takes it off when there is none.
+    void Stick(drawing::Sheet& sheet, int item) const;
     /// Goes one step back in the running tool, or ends it, or clears the selection.
     void Cancel();
 
@@ -168,6 +178,8 @@ signals:
     void BreakOutDrawn(int view, const drawing::BreakOut& breakOut);
     /// The user clicked the view that should show another position of the parts.
     void OverlayWanted(int view);
+    /// The user drew a frame around what should become a symbol.
+    void SymbolFramed(const kernel::Vec2& corner, const kernel::Vec2& other);
     void MenuRequested(const QPoint& globalPosition);
     /// The same while a tool runs that has something to choose.
     void ToolMenuRequested(const QPoint& globalPosition);
@@ -229,6 +241,9 @@ private:
     /// The sign that the running tool places with a click at `at`, or nothing.
     [[nodiscard]] std::optional<drawing::Symbol> BuildSymbol(const kernel::Vec2& at) const;
     void ClickSymbol(const kernel::Vec2& at);
+    /// Tools that need two places on the sheet
+    void ClickCorners(const kernel::Vec2& at);
+    [[nodiscard]] drawing::Dimension InDefaultStyle(drawing::Dimension dimension) const;
     /// Tools that collect edges and points until a click beside them
     void ClickSet(const kernel::Vec2& at);
     void ClickCenter(const kernel::Vec2& at);
@@ -286,6 +301,8 @@ private:
     std::vector<kernel::Vec2> clicks_; // In the coordinates of the tool's view
     std::vector<drawing::Anchor> picked_;
     std::string pickedBody_; // For a balloon
+    drawing::OwnSign ownSign_;
+    drawing::BalloonShape balloonShape_ = drawing::BalloonShape::Circle;
     bool isLineDone_ = false; // Of a section
     bool rectangularDetails_ = false;
     int selected_ = 0;

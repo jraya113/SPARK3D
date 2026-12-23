@@ -447,7 +447,7 @@ SheetPicture* FindPicture(Sheet& sheet, int id) { return FindById(sheet.pictures
 
 bool HasItem(const Sheet& sheet, int id) {
     return FindView(sheet, id) || FindDimension(sheet, id) || FindNote(sheet, id) || FindSymbol(sheet, id) || FindTable(sheet, id) ||
-           FindCenter(sheet, id) || FindSketch(sheet, id) || FindPicture(sheet, id);
+           FindCenter(sheet, id) || FindSketch(sheet, id) || FindPicture(sheet, id) || FindMagnet(sheet, id);
 }
 
 std::string LastRevision(const Drawing& drawing) {
@@ -584,6 +584,10 @@ void ResizeSheet(Sheet& sheet, double width, double height) {
     for (auto& picture : sheet.pictures) {
         picture.at = Add(picture.at, middle);
     }
+    for (auto& line : sheet.magnets) {
+        line.from = Add(line.from, middle);
+        line.to = Add(line.to, middle);
+    }
     sheet.width = width;
     sheet.height = height;
 }
@@ -599,7 +603,7 @@ void Remove(Sheet& sheet, int id) {
     // A list of the model's parts stays while another view shows the same file.
     for (auto& table : sheet.tables) {
         const View* of = FindView(std::as_const(sheet), table.view);
-        if (!of || !gone.contains(of->id) || (table.kind != TableKind::Parts && table.kind != TableKind::Welds)) {
+        if (!of || !gone.contains(of->id) || (table.kind != TableKind::Parts && table.kind != TableKind::Welds && table.kind != TableKind::Versions)) {
             continue;
         }
         const int source = SourceOf(sheet, *of);
@@ -619,6 +623,12 @@ void Remove(Sheet& sheet, int id) {
     std::erase_if(sheet.centers, [&](const CenterItem& c) { return gone.contains(c.id) || gone.contains(c.view); });
     std::erase_if(sheet.sketches, [&](const SheetSketch& s) { return gone.contains(s.id) || (s.view != 0 && gone.contains(s.view)); });
     std::erase_if(sheet.pictures, [&](const SheetPicture& p) { return gone.contains(p.id); });
+    std::erase_if(sheet.magnets, [&](const MagneticLine& m) { return gone.contains(m.id); });
+    for (auto& line : sheet.magnets) {
+        std::erase_if(line.items, [&](int item) { return !HasItem(sheet, item); });
+    }
+    PutOnMagnets(sheet);
+    std::erase_if(sheet.layers, [&](const auto& pair) { return !HasItem(sheet, pair.first); });
 }
 
 void UpdateDependents(const Drawing& drawing, Sheet& sheet) {
@@ -681,6 +691,19 @@ void MoveView(Sheet& sheet, int id, const Vec2& by) {
             symbol.at = Add(symbol.at, step);
         }
     }
+    // A magnetic line goes along when all that sticks to it does.
+    const auto goesAlong = [&](int item) {
+        const auto* note = FindNote(std::as_const(sheet), item);
+        const auto* symbol = FindSymbol(std::as_const(sheet), item);
+        return along.contains(note ? note->view : symbol ? symbol->view : 0);
+    };
+    for (auto& line : sheet.magnets) {
+        if (!line.items.empty() && std::all_of(line.items.begin(), line.items.end(), goesAlong)) {
+            line.from = Add(line.from, step);
+            line.to = Add(line.to, step);
+        }
+    }
+    PutOnMagnets(sheet);
 }
 
 void ChangeInPlace(const Drawing& drawing, Sheet& sheet, const CenterOf& centerOf, const std::function<void()>& change) {

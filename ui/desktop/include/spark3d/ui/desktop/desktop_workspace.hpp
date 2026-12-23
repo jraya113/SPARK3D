@@ -1174,6 +1174,25 @@ private:
     [[nodiscard]] drawing::Poser PoserFor(int source) const;
     void OnOverlayView(int id);
     void OnAutoCenters();
+    // In drawing_style_commands.cpp
+    /// How dimensions and texts look, under names of their own.
+    void OnDrawingStyles();
+    /// Colors and widths of the lines. With an item, it starts with a new layer for it.
+    void OnDrawingLayers(int item = 0);
+    /// Lets the user choose a layer and a style in the menu of an item.
+    void AddLookMenus(QMenu& menu, int id);
+    // In drawing_symbol_commands.cpp
+    void OnOwnSymbol();
+    /// Asks for the name of a new symbol, and lets the user place it. Refuses when there is no shape.
+    void MakeOwnSymbol(std::optional<drawing::OwnTitleBlock> shape);
+    void EditOwnSign(drawing::Symbol symbol);
+    void EditBalloon(drawing::Symbol symbol);
+    void EditMagneticLine(int id);
+    void EditPartsList(int id);
+    void OnVersionsTable();
+    /// The rows of the Table of Sizes, below their headings. None without such a table.
+    [[nodiscard]] std::vector<std::vector<std::string>> VersionRows() const;
+    [[nodiscard]] static std::string MassText(double kilograms);
     /// Puts the sizes that the part was made with on the sheet.
     void OnRetrieveDimensions();
     /// Lets `use` work on the document that a view shows. Says why when it is not open.

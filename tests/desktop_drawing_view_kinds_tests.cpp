@@ -37,47 +37,10 @@ protected:
     }
     Vec2 Middle(int view) { return Lines(view).Center(); }
 
-    /// Every entry of a menu, with those of the menus in it.
-    static void Collect(const QMenu& menu, QList<QAction*>& into) {
-        for (auto* action : menu.actions()) {
-            if (action->menu()) {
-                Collect(*action->menu(), into);
-            } else if (!action->isSeparator()) {
-                into << action;
-            }
-        }
-    }
-    /// Right-clicks, notes what the menu offers and chooses `entry`, if any.
-    void RightClick(const Vec2& at, const QString& entry = {}) {
-        offered.clear();
-        Move(at);
-        QTimer::singleShot(0, [this, entry]() {
-            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
-            ASSERT_NE(menu, nullptr);
-            QList<QAction*> actions;
-            Collect(*menu, actions);
-            QAction* chosen = nullptr;
-            for (auto* action : actions) {
-                offered << action->text();
-                chosen = action->text() == entry ? action : chosen;
-            }
-            if (chosen) {
-                chosen->trigger();
-            }
-            menu->close();
-            EXPECT_TRUE(chosen || entry.isEmpty()) << entry.toStdString() << " is not in " << offered.join(QStringLiteral(", ")).toStdString();
-        });
-        const QPointF place = Canvas().ToScreen(at);
-        QMouseEvent press(QEvent::MouseButtonPress, place, Canvas().mapToGlobal(place), Qt::RightButton, Qt::RightButton, Qt::NoModifier);
-        QApplication::sendEvent(&Canvas(), &press);
-        QApplication::processEvents();
-    }
     bool HasOverlay(int view) {
         const auto& curves = Lines(view).curves;
         return std::any_of(curves.begin(), curves.end(), [](const auto& curve) { return curve.line == LineClass::Overlay; });
     }
-
-    QStringList offered;
 
 private:
     std::shared_ptr<const spark3d::drawing::ViewGeometry> lines_;

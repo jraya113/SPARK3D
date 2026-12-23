@@ -54,17 +54,20 @@ Item {
                 { id: "surfaceTextureButton", label: qsTr("Surface"), icon: "surface-texture" },
                 { id: "geometricToleranceButton", label: qsTr("Tolerance"), icon: "geometric-tolerance" },
                 { id: "datumButton", label: qsTr("Datum"), icon: "datum" },
-                { id: "weldSymbolButton", label: qsTr("Weld"), icon: "weld-symbol" }
+                { id: "weldSymbolButton", label: qsTr("Weld"), icon: "weld-symbol" },
+                { id: "ownSymbolButton", label: qsTr("My Own"), icon: "own-symbol" }
             ] },
             { label: qsTr("Balloons"), icon: "balloon", tools: [
                 { id: "balloonButton", label: qsTr("Balloon"), icon: "balloon" },
                 { id: "autoBalloonButton", label: qsTr("Auto Balloon"), icon: "auto-balloon" },
-                { id: "alignBalloonsButton", label: qsTr("Align"), icon: "align-balloons" }
+                { id: "alignBalloonsButton", label: qsTr("Align"), icon: "align-balloons" },
+                { id: "magneticLineButton", label: qsTr("Magnetic"), icon: "magnetic-line" }
             ] },
             { label: qsTr("Tables"), icon: "custom-table", tools: [
                 { id: "partsListButton", label: qsTr("Parts List"), icon: "parts-list" },
                 { id: "holeTableButton", label: qsTr("Hole Table"), icon: "hole-table" },
                 { id: "bendTableButton", label: qsTr("Bends"), icon: "bend-table" },
+                { id: "versionsTableButton", label: qsTr("Sizes"), icon: "versions-table" },
                 { id: "customTableButton", label: qsTr("Table"), icon: "custom-table" }
             ] },
             { label: qsTr("Revisions"), icon: "revision-table", tools: [
@@ -84,6 +87,10 @@ Item {
                 { id: "titleBlockButton", label: qsTr("Title Block"), icon: "title-block" },
                 { id: "openTemplateButton", label: qsTr("Template"), icon: "open-template" },
                 { id: "saveTemplateButton", label: qsTr("Save templ."), icon: "save-template" }
+            ] },
+            { label: qsTr("Format"), icon: "drawing-styles", tools: [
+                { id: "drawingStylesButton", label: qsTr("Styles"), icon: "drawing-styles" },
+                { id: "drawingLayersButton", label: qsTr("Layers"), icon: "drawing-layers" }
             ] },
             { label: qsTr("Export"), icon: "export-pdf", tools: [
                 { id: "exportDrawingButton", label: qsTr("PDF"), icon: "export-pdf" },

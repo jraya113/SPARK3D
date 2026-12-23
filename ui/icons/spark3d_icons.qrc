@@ -623,6 +623,11 @@
         <file>svg/auto-centers.svg</file>
         <file>svg/bend-note.svg</file>
         <file>svg/punch-note.svg</file>
+        <file>svg/own-symbol.svg</file>
+        <file>svg/magnetic-line.svg</file>
+        <file>svg/versions-table.svg</file>
+        <file>svg/drawing-styles.svg</file>
+        <file>svg/drawing-layers.svg</file>
         <file>svg/retrieve-dimensions.svg</file>
         <file>svg/hole-note.svg</file>
         <file>svg/chamfer-note.svg</file>

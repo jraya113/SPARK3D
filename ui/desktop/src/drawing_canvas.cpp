@@ -61,7 +61,8 @@ Vec2 Across(const Vec2& from, const Vec2& to, const Vec2& at) {
 using Tool = DrawingCanvas::Tool;
 
 bool PlacesSymbol(Tool tool) {
-    return tool == Tool::Balloon || tool == Tool::Datum || tool == Tool::SurfaceTexture || tool == Tool::GeometricTolerance || tool == Tool::Weld;
+    return tool == Tool::Balloon || tool == Tool::Datum || tool == Tool::SurfaceTexture || tool == Tool::GeometricTolerance || tool == Tool::Weld ||
+           tool == Tool::OwnSymbol;
 }
 
 std::optional<drawing::SetKind> SetOf(Tool tool) {
@@ -391,6 +392,15 @@ void DrawingCanvas::Prompt() {
     case Tool::Weld:
         text = started == 0 ? tr("Click the edge that the symbol belongs to.") : tr("Click where the symbol goes.");
         break;
+    case Tool::OwnSymbol:
+        text = started == 0 ? tr("Click where the symbol goes, or click an edge first for a symbol with an arrow.") : tr("Click where the symbol goes.");
+        break;
+    case Tool::Magnet:
+        text = started == 0 ? tr("Click where the line starts. Notes, balloons and symbols close to it will stick to it.") : tr("Click where the line ends.");
+        break;
+    case Tool::SymbolFrame:
+        text = started == 0 ? tr("Click one corner around the lines and texts that make the symbol.") : tr("Click the opposite corner.");
+        break;
     case Tool::HoleTable:
         text = toolView_ == 0 ? tr("Click the view with the holes.")
                : started == 0 ? tr("Click the corner to measure the holes from.")
@@ -541,6 +551,12 @@ int DrawingCanvas::ItemAt(const Vec2& at) const {
             }
         }
     }
+    for (const auto& guide : graphics_.guides) {
+        if (const double distance = DistanceToSegment(at, guide.from, guide.to); distance < closest) {
+            closest = distance;
+            best = guide.owner;
+        }
+    }
     if (best != 0) {
         return best;
     }
@@ -683,16 +699,32 @@ kernel::Result<drawing::Dimension> DrawingCanvas::BuildDimension(const Vec2& at)
 }
 
 std::optional<drawing::Symbol> DrawingCanvas::BuildSymbol(const Vec2& at) const {
+    drawing::Symbol symbol;
+    if (tool_ == Tool::OwnSymbol && clicks_.empty()) { // Beside every edge it stands for itself.
+        const View* view = ViewAt(at);
+        if (view && AnchorAt(*view, at)) {
+            return std::nullopt;
+        }
+        auto sign = ownSign_;
+        sign.hasLeader = false;
+        symbol.view = view ? view->id : 0;
+        symbol.tip = view ? drawing::FromSheet(*view, at) : at;
+        symbol.at = at;
+        symbol.sign = std::move(sign);
+        return symbol;
+    }
     if (clicks_.empty() || !PlacesSymbol(tool_)) {
         return std::nullopt;
     }
-    drawing::Symbol symbol;
     symbol.view = toolView_;
     symbol.tip = clicks_.front();
     symbol.at = at;
     switch (tool_) {
     case Tool::Balloon:
-        symbol.sign = drawing::Balloon{pickedBody_};
+        symbol.sign = drawing::Balloon{pickedBody_, balloonShape_};
+        break;
+    case Tool::OwnSymbol:
+        symbol.sign = ownSign_;
         break;
     case Tool::Datum:
         symbol.sign = drawing::Datum{};
@@ -713,7 +745,7 @@ std::optional<drawing::Symbol> DrawingCanvas::BuildSymbol(const Vec2& at) const 
 void DrawingCanvas::ClickSymbol(const Vec2& at) {
     if (const auto symbol = BuildSymbol(at)) {
         if (tool_ == Tool::Balloon || tool_ == Tool::Datum) { // There is nothing to ask, and usually more than one is wanted.
-            Edit(tool_ == Tool::Balloon ? tr("Balloon") : tr("Datum"), [&](Drawing& drawing, Sheet& sheet) { drawing::AddSymbol(drawing, sheet, *symbol); });
+            Edit(tool_ == Tool::Balloon ? tr("Balloon") : tr("Datum"), [&](Drawing& drawing, Sheet& sheet) { Stick(sheet, drawing::AddSymbol(drawing, sheet, *symbol)); });
             ResetTool();
             Prompt();
             return;
@@ -747,10 +779,57 @@ std::optional<Vec2> DrawingCanvas::TipOf(int id) const {
     if (const auto* note = drawing::FindNote(sheet, id); note && note->tip) {
         return drawing::ToSheet(*drawing::FindView(sheet, note->view), *note->tip);
     }
-    if (const auto* symbol = drawing::FindSymbol(sheet, id)) {
+    if (const auto* symbol = drawing::FindSymbol(sheet, id); symbol && symbol->view != 0) {
+        if (const auto* own = std::get_if<drawing::OwnSign>(&symbol->sign); own && !own->hasLeader) {
+            return std::nullopt;
+        }
         return drawing::ToSheet(*drawing::FindView(sheet, symbol->view), symbol->tip);
     }
     return std::nullopt;
+}
+
+void DrawingCanvas::PlaceOwnSymbol(int symbol) {
+    ownSign_ = drawing::OwnSign{symbol};
+    SetTool(Tool::OwnSymbol);
+}
+
+void DrawingCanvas::ClickCorners(const Vec2& at) {
+    const Vec2 next = tool_ == Tool::Magnet ? SnapSketch(at) : at;
+    if (clicks_.empty()) {
+        clicks_.push_back(at);
+        Prompt();
+        Redraw();
+        return;
+    }
+    const Vec2 first = clicks_.front();
+    if (Length(Minus(next, first)) < 1.0) {
+        return; // The second click of a double-click
+    }
+    if (tool_ == Tool::Magnet) {
+        ResetTool();
+        Edit(tr("Magnetic Line"), [&](Drawing& drawing, Sheet& sheet) {
+            const int added = drawing::AddMagnet(drawing, sheet, {0, first, next});
+            for (const auto& note : std::vector(sheet.notes)) { // What is close already sticks to it at once.
+                if (drawing::MagnetAt(sheet, note.at, 4.0) == added) {
+                    drawing::StickTo(sheet, note.id, added);
+                }
+            }
+            for (const auto& symbol : std::vector(sheet.symbols)) {
+                if (drawing::MagnetAt(sheet, symbol.at, 4.0) == added) {
+                    drawing::StickTo(sheet, symbol.id, added);
+                }
+            }
+        });
+        Prompt();
+        return;
+    }
+    SetTool(Tool::Select);
+    emit SymbolFramed(first, next);
+}
+
+drawing::Dimension DrawingCanvas::InDefaultStyle(drawing::Dimension dimension) const {
+    dimension.decimals = editor_.Get().styles.dimensions.front().decimals;
+    return dimension;
 }
 
 void DrawingCanvas::PlaceBuilt(const Vec2& at) {
@@ -817,7 +896,7 @@ void DrawingCanvas::ClickDimension(const Vec2& at) {
         emit Message(QString::fromStdString(made.error));
         return;
     }
-    Edit(tr("Dimension"), [&](Drawing& drawing, Sheet& sheet) { drawing::AddDimension(drawing, sheet, made.value); });
+    Edit(tr("Dimension"), [&](Drawing& drawing, Sheet& sheet) { drawing::AddDimension(drawing, sheet, InDefaultStyle(made.value)); });
     ResetTool();
     Prompt();
 }
@@ -854,7 +933,7 @@ void DrawingCanvas::ClickSet(const Vec2& at) {
                                                                                                     : tr("Ordinate Dimensions");
     Edit(name, [&](Drawing& drawing, Sheet& sheet) {
         for (const auto& each : made.value) {
-            drawing::AddDimension(drawing, sheet, each);
+            drawing::AddDimension(drawing, sheet, InDefaultStyle(each));
         }
     });
     ResetTool();
@@ -924,7 +1003,7 @@ Vec2 DrawingCanvas::SnapSketch(const Vec2& at) const {
             return anchor->last;
         }
     }
-    if (!clicks_.empty() && (tool_ == Tool::SheetLine || tool_ == Tool::SheetArc)) {
+    if (!clicks_.empty() && (tool_ == Tool::SheetLine || tool_ == Tool::SheetArc || tool_ == Tool::Magnet)) {
         if (tool_ == Tool::SheetLine && Length(Minus(raw, clicks_.front())) < reach) {
             return clicks_.front(); // Closes the shape
         }
@@ -1055,6 +1134,10 @@ void DrawingCanvas::Click(const Vec2& at) {
         UpdatePreview(at);
         return;
     }
+    if (tool_ == Tool::Magnet || tool_ == Tool::SymbolFrame) {
+        ClickCorners(at);
+        return;
+    }
     if (PlacesSymbol(tool_)) {
         ClickSymbol(at);
         UpdatePreview(at);
@@ -1063,6 +1146,7 @@ void DrawingCanvas::Click(const Vec2& at) {
     if (tool_ == Tool::Text) {
         drawing::Note note;
         note.at = at;
+        note.height = 0.0; // As its style says
         SetTool(Tool::Select);
         emit NotePlaced(note);
         return;
@@ -1072,6 +1156,7 @@ void DrawingCanvas::Click(const Vec2& at) {
         note.view = toolView_;
         note.tip = clicks_.front();
         note.at = at;
+        note.height = 0.0;
         SetTool(Tool::Select);
         emit NotePlaced(note);
         return;
@@ -1177,7 +1262,7 @@ void DrawingCanvas::Click(const Vec2& at) {
 }
 
 void DrawingCanvas::UpdatePreview(const Vec2& at) {
-    if (tool_ == Tool::Select || tool_ == Tool::Break || CutsView(tool_) || (toolView_ == 0 && !SketchOf(tool_))) {
+    if (tool_ == Tool::Select || tool_ == Tool::Break || CutsView(tool_) || (toolView_ == 0 && !SketchOf(tool_) && tool_ != Tool::OwnSymbol)) {
         return; // A view that gets shorter under the cursor would be hard to click on.
     }
     if (tool_ == Tool::Section && GoesOnCutting(at)) {
@@ -1190,14 +1275,14 @@ void DrawingCanvas::UpdatePreview(const Vec2& at) {
     bool built = false;
     if (tool_ == Tool::Dimension) {
         if (const auto made = BuildDimension(at)) {
-            drawing::AddDimension(next, next.sheets[static_cast<std::size_t>(sheet_)], made.value);
+            drawing::AddDimension(next, next.sheets[static_cast<std::size_t>(sheet_)], InDefaultStyle(made.value));
             built = true;
         }
     } else if (const auto kind = SetOf(tool_)) {
         const View& view = *ToolView();
         if (const auto made = drawing::MakeDimensionSet(view, *GeometryOf(view), picked_, drawing::FromSheet(view, at), *kind)) {
             for (const auto& each : made.value) {
-                drawing::AddDimension(next, next.sheets[static_cast<std::size_t>(sheet_)], each);
+                drawing::AddDimension(next, next.sheets[static_cast<std::size_t>(sheet_)], InDefaultStyle(each));
             }
             built = true;
         }
@@ -1244,15 +1329,32 @@ void DrawingCanvas::DragTo(Sheet& sheet, const Vec2& at) const {
             note->tip = drawing::FromSheet(*drawing::FindView(sheet, note->view), at);
         } else {
             note->at = {note->at.u + by.u, note->at.v + by.v};
+            Stick(sheet, note->id);
         }
     } else if (auto* symbol = drawing::FindSymbol(sheet, selected_)) {
         if (dragTip_) {
             symbol->tip = drawing::FromSheet(*drawing::FindView(sheet, symbol->view), at);
         } else {
             symbol->at = {symbol->at.u + by.u, symbol->at.v + by.v};
+            Stick(sheet, symbol->id);
         }
     } else if (auto* table = drawing::FindTable(sheet, selected_)) {
         table->at = {table->at.u + by.u, table->at.v + by.v};
+    } else if (auto* line = drawing::FindMagnet(sheet, selected_)) {
+        if (dragPoint_ != 1) {
+            line->from = {line->from.u + by.u, line->from.v + by.v};
+        }
+        if (dragPoint_ != 0) {
+            line->to = {line->to.u + by.u, line->to.v + by.v};
+        }
+        for (const int id : dragPoint_ < 0 ? line->items : std::vector<int>{}) { // They go along with the whole line.
+            auto* text = drawing::FindNote(sheet, id);
+            auto* sign = drawing::FindSymbol(sheet, id);
+            if (Vec2* place = text ? &text->at : sign ? &sign->at : nullptr) {
+                *place = {place->u + by.u, place->v + by.v};
+            }
+        }
+        drawing::PutOnMagnets(sheet);
     } else if (auto* picture = drawing::FindPicture(sheet, selected_)) {
         picture->at = {picture->at.u + by.u, picture->at.v + by.v};
     } else if (auto* sketch = drawing::FindSketch(sheet, selected_)) {
@@ -1266,6 +1368,15 @@ void DrawingCanvas::DragTo(Sheet& sheet, const Vec2& at) const {
             const Vec2 moved{place.u + by.u, place.v + by.v};
             p = view ? drawing::FromSheet(*view, moved) : moved;
         }
+    }
+}
+
+void DrawingCanvas::Stick(Sheet& sheet, int item) const {
+    const auto* note = drawing::FindNote(std::as_const(sheet), item);
+    const auto* symbol = drawing::FindSymbol(std::as_const(sheet), item);
+    if (note || symbol) {
+        constexpr double kPull = 4.0; // mm
+        drawing::StickTo(sheet, item, drawing::MagnetAt(sheet, note ? note->at : symbol->at, std::max(kPull, Reach())));
     }
 }
 
@@ -1341,6 +1452,11 @@ void DrawingCanvas::Press(const QPointF& position) {
     const auto tip = TipOf(selected_);
     dragTip_ = tip && Length(Minus(at, *tip)) < 1.5 * Reach();
     dragPoint_ = -1;
+    if (const auto* line = drawing::FindMagnet(CurrentSheet(), selected_)) {
+        const double first = Length(Minus(at, line->from));
+        const double second = Length(Minus(at, line->to));
+        dragPoint_ = std::min(first, second) > 1.2 * Reach() ? -1 : first < second ? 0 : 1;
+    }
     if (const auto* sketch = drawing::FindSketch(CurrentSheet(), selected_); sketch && sketch->points.size() > 1) {
         const View* view = drawing::FindView(CurrentSheet(), sketch->view);
         double closest = 1.2 * Reach();
@@ -1722,6 +1838,16 @@ void DrawingCanvas::Paint(QPainter& painter) {
         painter.drawRect(QRectF(ToScreen(drawing::ToSheet(*view, SnapCut(*view, cursor_))) - QPointF(4, 4), QSizeF(8, 8)));
     }
     PaintCut(painter, chosen);
+    for (const auto& guide : graphics_.guides) {
+        const bool isMarked = guide.owner == selected_ || guide.owner == hovered_;
+        painter.setPen(QPen(guide.owner == selected_ ? chosen : isMarked ? under : QColor(0x35, 0x9a, 0x59), isMarked ? 2.0 : 1.2, Qt::DashDotLine));
+        painter.drawLine(ToScreen(guide.from), ToScreen(guide.to));
+    }
+    if ((tool_ == Tool::Magnet || tool_ == Tool::SymbolFrame) && !clicks_.empty()) {
+        painter.setPen(QPen(chosen, 1.5, Qt::DashLine));
+        const QPointF first = ToScreen(clicks_.front());
+        tool_ == Tool::Magnet ? painter.drawLine(first, ToScreen(SnapSketch(cursor_))) : painter.drawRect(QRectF(first, ToScreen(cursor_)).normalized());
+    }
     const auto showAnchor = [&](const View& on, const Anchor& anchor) {
         const auto geometry = GeometryOf(on);
         const auto place = drawing::Locate(*geometry, anchor);
