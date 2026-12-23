@@ -1,5 +1,6 @@
 // The inputs of each type of feature. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "feature_form_loft.hpp"
 #include "sweep_table.hpp"
 #include "spark3d/document/plastic_rule.hpp"
 #include "spark3d/document/route_lines.hpp"
@@ -595,6 +596,10 @@ void FeatureForm::Loft() {
             Drop(f, {param::kEndWeight});
         }
     });
+    panel_.SetSection(ParameterDialog::Section::Behavior);
+    loftPoints_ = std::make_shared<LoftPoints>(
+        *this, sections, [center]() { return center->currentIndex() <= 0; },
+        [result]() { return result->currentIndex() == result->count() - 1; });
     if (IsNew() && onlyOpen) {
         result->setCurrentIndex(result->count() - 1);
     }

@@ -699,6 +699,40 @@ TEST_F(DesktopFeatureTest, ASweepTakesATable) {
     EXPECT_NEAR(Volume(LastBody()), 64 * 50, 0.5) << status;
 }
 
+TEST_F(DesktopFeatureTest, ALoftJoinsPointsThatBelongTogether) {
+    AddSketch("Bottom", Drawing().Rect({-10, -10}, {10, 10}));
+    AddSketch("Top", Drawing().Rect({-10, -10}, {10, 10}), StandardPlane::XY, 30.0);
+    const auto button = [](QDialog& panel, const char* name) { return panel.findChild<QPushButton*>(QString::fromLatin1(name)); };
+    ClickAndUse(QStringLiteral("loftButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("ruled"))->setCurrentIndex(1);
+        auto* sets = panel.findChild<QListWidget*>(QStringLiteral("matchSets"));
+        EXPECT_TRUE(sets->isHidden());
+        button(panel, "addSet")->click();
+        button(panel, "addSet")->click();
+        EXPECT_FALSE(sets->isHidden());
+        EXPECT_EQ(sets->count(), 2);
+        button(panel, "removeSet")->click();
+        EXPECT_EQ(sets->count(), 1);
+        auto* section = panel.findChild<QComboBox*>(QStringLiteral("matchSection"));
+        EXPECT_EQ(section->count(), 2);
+        section->setCurrentIndex(1);
+        auto* place = panel.findChild<QDoubleSpinBox*>(QStringLiteral("matchPlace"));
+        EXPECT_NEAR(place->value(), 0.0, 1.0e-9) << "the corner above the first one";
+        Accept(panel, {{"matchPlace", 1}});
+    });
+    ExpectAdded(FeatureType::LoftSketch, 3);
+    const auto loft = session.ListFeatures().back();
+    EXPECT_EQ(loft.matchedPlaces, (std::vector<spark3d::kernel::MatchedPlaces>{{0.0, 1.0}}));
+    EXPECT_NEAR(Volume(LastBody()), 8000, 0.5);
+    Edit(loft.name, [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QListWidget*>(QStringLiteral("matchSets"))->count(), 1);
+        button(panel, "removeSet")->click();
+        Accept(panel, {});
+    });
+    EXPECT_TRUE(session.ListFeatures().back().matchedPlaces.empty());
+    EXPECT_NEAR(Volume(LastBody()), 12000, 0.5) << status;
+}
+
 TEST_F(DesktopFeatureTest, LoftsFollowRailsAndEndStraight) {
     AddSketch("Bottom", Drawing().Rect({-10, -10}, {10, 10}));
     AddSketch("Top", Drawing().Rect({-10, -10}, {10, 10}), StandardPlane::XY, 30.0);

@@ -1040,6 +1040,7 @@ Drag the sketches in the list to change the order. Another sketch can guide the 
 
 - **Guide rails:** lines that the sides follow from the first section to the last one. Draw each as an open sketch that touches every section, then tick it in the list. The side between two rails moves along with them.
 - **First section** and **Last section:** choose **At a right angle** to let the sides leave the end straight. **Strength** sets how far this reaches. At a section that is a single point, it makes a rounded tip like a dome.
+- **Match Points:** says which points of the sections belong together, for example to take a twist out. Click the line of a section to put the point there. It snaps to corners and to the middle of a side.
 
 Guide rails and these ends work for smooth solids, and not together with a centerline. Without a sketch, it makes a solid between two circles.
 

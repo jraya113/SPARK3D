@@ -595,6 +595,9 @@ json ToJson(const FeatureNode& f) {
     for (const auto& row : f.law) {
         j["law"].push_back({{"at", row.at}, {"scale", row.scale}, {"twistDeg", row.twistDegrees}});
     }
+    if (!f.matchedPlaces.empty()) {
+        j["matchedPlaces"] = f.matchedPlaces;
+    }
     for (const auto& move : f.pointMoves) {
         j["pointMoves"].push_back({{"row", move.row}, {"column", move.column}, {"by", ToJson(move.offset)}});
     }
@@ -685,6 +688,7 @@ FeatureNode FeatureFrom(const json& j) {
     f.parameters = j.at("parameters").get<std::map<std::string, double>>();
     f.suppressed = j.at("suppressed").get<bool>();
     f.skippedCopies = j.value("skippedCopies", std::vector<int>());
+    f.matchedPlaces = j.value("matchedPlaces", std::vector<kernel::MatchedPlaces>());
     if (const auto law = j.find("law"); law != j.end()) {
         for (const auto& row : *law) {
             f.law.push_back({row.at("at").get<double>(), row.at("scale").get<double>(), row.at("twistDeg").get<double>()});

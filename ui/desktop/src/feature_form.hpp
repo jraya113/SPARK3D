@@ -370,6 +370,8 @@ private:
     std::shared_ptr<SpaceDrawing> drawing_; // While the user draws a 3D sketch
     class PointNetEditing;
     std::shared_ptr<SweepTable> sweepTable_;     // Size and twist of a sweep
+    class LoftPoints;
+    std::shared_ptr<LoftPoints> loftPoints_;     // Points of a loft that belong together
     std::shared_ptr<PointNetEditing> pointNet_; // While the user moves control points
 };
 

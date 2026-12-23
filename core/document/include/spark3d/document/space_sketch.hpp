@@ -87,6 +87,8 @@ void Remove(SpaceSketch& sketch, const std::vector<int>& ids);
 
 /// The line of a sketch or 3D sketch as one wire, for sweeps and everything else that follows it.
 [[nodiscard]] kernel::Result<kernel::Shape> PathOf(const FeatureNode& sketch);
+/// The section of a loft that a sketch draws: a flat face or a point, or lines for a surface.
+[[nodiscard]] kernel::Result<kernel::Shape> LoftSectionOf(const FeatureNode& sketch, bool forSurface);
 
 [[nodiscard]] std::string SerializeSpaceSketch(const SpaceSketch& sketch);
 [[nodiscard]] kernel::Result<SpaceSketch> ParseSpaceSketch(std::string_view text);

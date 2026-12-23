@@ -40,6 +40,7 @@ struct LoftSpec {
     double endWeight = 0.0;
     Vec3 startNormal{0.0, 0.0, 1.0}; // Of the planes of the first and the last section
     Vec3 endNormal{0.0, 0.0, 1.0};
+    bool matched = false; // MatchSections divided the sections, so their sides join in order
 };
 /// A smooth solid through sections, each a profile with one loop. The first and the last can be points.
 [[nodiscard]] Result<Shape> LoftSectionsWith(const std::vector<Shape>& sections, const LoftSpec& spec);

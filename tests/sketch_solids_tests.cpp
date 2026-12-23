@@ -332,6 +332,29 @@ TEST_F(SketchSolidsTest, SweepFollowsAGuideRail) {
     Fails(f);
 }
 
+TEST_F(SketchSolidsTest, LoftJoinsPointsThatBelongTogether) {
+    FeatureNode f = From(FeatureType::LoftSketch, {});
+    f.referenceFeatureIds = {Sketch(Drawing().Rect({-10, -10}, {10, 10})), Sketch(Drawing().Rect({-10, -10}, {10, 10}), StandardPlane::XY, 30)};
+    f.parameters = {{param::kRuled, 1}};
+    f.matchedPlaces = {{0.0, 0.0}};
+    EXPECT_NEAR(Volume(BodyOf(Add(f))), 12000, 0.1);
+    f.matchedPlaces = {{0.0, 1.0}};
+    const auto turned = Add(f);
+    EXPECT_NEAR(Volume(BodyOf(turned)), 8000, 0.5);
+
+    // The points are part of the file.
+    const auto text = SerializeDocument(session.ExportState());
+    const auto read = ParseDocument(text.value);
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value.features.back().matchedPlaces, f.matchedPlaces);
+
+    f.matchedPlaces = {{0.0}};
+    EXPECT_NE(Fails(f).find("every section"), std::string::npos);
+    f.matchedPlaces = {{0.0, 0.0}};
+    f.referenceFeatureId = Sketch(Drawing().Chain({{0, 0}, {0, 30}}, false), StandardPlane::XZ);
+    EXPECT_NE(Fails(f).find("centerline"), std::string::npos);
+}
+
 TEST_F(SketchSolidsTest, LoftFollowsGuideRails) {
     const auto low = Sketch(Drawing().Circle({0, 0}, 10));
     const auto high = Sketch(Drawing().Circle({0, 0}, 10), StandardPlane::XY, 40);
