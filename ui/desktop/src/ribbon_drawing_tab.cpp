@@ -104,7 +104,7 @@ void DesktopWorkspace::BuildDrawingTab() {
                tool("sheetCircleButton", tr("Circle"), "sheet-circle", tr("Draws a circle on the sheet"))});
     auto* moreLines = MakeSmallButtons(
         this, {tool("sheetArcButton", tr("Arc"), "sheet-arc", tr("Draws an arc on the sheet through three points")),
-               command("insertPictureButton", tr("Picture"), "insert-picture", tr("Puts a picture from a file on the sheet"), [this]() { OnInsertSheetPicture(); })});
+               command("insertPictureButton", tr("Picture"), "sheet-picture", tr("Puts a picture from a file on the sheet"), [this]() { OnInsertSheetPicture(); })});
     auto* tables = MakeSmallButtons(
         this, {command("partsListButton", tr("Parts List"), "parts-list", tr("Lists the parts of the model on the sheet"), [this]() { OnPartsList(); }),
                tool("holeTableButton", tr("Hole Table"), "hole-table", tr("Lists the places and sizes of the holes in a view")),

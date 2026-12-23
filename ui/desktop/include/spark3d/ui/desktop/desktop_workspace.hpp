@@ -825,6 +825,8 @@ private:
     [[nodiscard]] std::vector<int> ViewsToChange(bool pictorial = false) const;
     void OnFlatView();
     void OnBendTable();
+    /// Waits for the views of the sheet, so that a command can measure them. False when the user cancels.
+    bool WaitUntilDrawn();
     void OnAutoDimension();
     void OnArrangeDimensions();
     void OnAutoBalloon();

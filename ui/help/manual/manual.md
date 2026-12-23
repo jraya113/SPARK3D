@@ -2894,7 +2894,7 @@ Draws a circle on the sheet. Click its middle, then how large it is.
 
 Draws an arc on the sheet. Click where it starts, where it ends, and a point on it.
 
-#### Insert Picture {#insertPictureButton icon=insert-picture}
+#### Picture on a Sheet {#insertPictureButton icon=sheet-picture}
 
 Puts a picture from a file on the sheet, such as a logo or a photo.
 

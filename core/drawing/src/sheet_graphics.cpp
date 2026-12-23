@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <sstream>
 
 namespace spark3d::drawing {
@@ -901,6 +902,38 @@ double SuggestScale(const Sheet& sheet, const Model& model, const View& base, bo
 Vec2 FreeCenter(const Sheet& sheet) {
     const Room room = FreeRoom(sheet);
     return {0.5 * sheet.width, TitleBlockArea(sheet)[1].v + 0.5 * room.height};
+}
+
+Vec2 FreeCenter(const Sheet& sheet, const Model& model, const View& view) {
+    const Vec2 middle = FreeCenter(sheet);
+    const Vec2 size = Mul(SizeOf(*model.Geometry(sheet, view)), view.scale);
+    std::vector<std::array<Vec2, 2>> taken; // Middle and size of each view
+    for (const auto& other : sheet.views) {
+        const auto geometry = model.Geometry(sheet, other);
+        const Vec2 a = ToSheet(other, geometry->low);
+        const Vec2 b = ToSheet(other, geometry->high);
+        taken.push_back({Middle(a, b), {std::abs(b.u - a.u), std::abs(b.v - a.v)}});
+    }
+    const Room room = FreeRoom(sheet);
+    const Vec2 reach{0.5 * (room.width - size.u), 0.5 * (room.height - size.v)}; // How far it can go from the middle
+    Vec2 best = middle;
+    double nearest = std::numeric_limits<double>::max();
+    constexpr int kSteps = 20;
+    for (int i = -kSteps; i <= kSteps; ++i) {
+        for (int j = -kSteps; j <= kSteps; ++j) {
+            const Vec2 way{std::max(0.0, reach.u) * i / kSteps, std::max(0.0, reach.v) * j / kSteps};
+            const Vec2 at = Add(middle, way);
+            const double distance = std::hypot(way.u, way.v);
+            const bool isFree = std::all_of(taken.begin(), taken.end(), [&](const auto& other) {
+                return std::abs(at.u - other[0].u) >= 0.5 * (size.u + other[1].u) + kApart || std::abs(at.v - other[0].v) >= 0.5 * (size.v + other[1].v) + kApart;
+            });
+            if (isFree && distance < nearest) {
+                nearest = distance;
+                best = at;
+            }
+        }
+    }
+    return best;
 }
 
 double DetailScale(double parentScale) {

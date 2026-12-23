@@ -215,6 +215,12 @@ if(TARGET spark3d::voice AND TARGET spark3d::automation AND TARGET spark3d::sket
     endif()
 endif()
 
+# Tablets have no printers for Qt to print on, and drawings go to a PDF file there.
+if(TARGET Qt6::PrintSupport AND NOT SPARK3D_MOBILE)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRINTER=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE Qt6::PrintSupport)
+endif()
+
 if(TARGET spark3d::pdm)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM=1)
     target_sources(spark3d_ui_desktop PRIVATE
@@ -227,11 +233,6 @@ if(TARGET spark3d::pdm)
         src/ribbon_pdm_tab.cpp
     )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)
-endif()
-# Tablets have no printers for Qt to print on, and drawings go to a PDF file there.
-if(TARGET Qt6::PrintSupport AND NOT SPARK3D_MOBILE)
-    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRINTER=1)
-    target_link_libraries(spark3d_ui_desktop PRIVATE Qt6::PrintSupport)
 endif()
 
 if(TARGET spark3d::io)

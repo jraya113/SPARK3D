@@ -147,9 +147,12 @@ drawing::CenterOf Centers(const drawing::Model& model) {
 
 /// Shows a window until no view is being worked out. False when the user cancels.
 bool WaitForViews(const drawing::Model& model, QWidget* parent) {
+    if (model.Waiting() == 0) {
+        return true;
+    }
     QProgressDialog progress(DesktopWorkspace::tr("Drawing the views…"), DesktopWorkspace::tr("Cancel"), 0, 0, parent);
     progress.setObjectName(QStringLiteral("drawingViewsProgress"));
-    progress.setWindowTitle(DesktopWorkspace::tr("Export"));
+    progress.setWindowTitle(DesktopWorkspace::tr("Drawing"));
     progress.setWindowModality(Qt::WindowModal); // Keeps the document unchanged meanwhile.
     QEventLoop loop;
     QTimer poll;
@@ -165,6 +168,24 @@ bool WaitForViews(const drawing::Model& model, QWidget* parent) {
 }
 
 } // namespace
+
+bool DesktopWorkspace::WaitUntilDrawn() {
+    const auto& model = drawingCanvas_->CurrentModel();
+    const auto& sheet = drawingCanvas_->CurrentSheet();
+    const auto isDrawn = [&]() {
+        return std::none_of(sheet.views.begin(), sheet.views.end(), [&](const View& view) { return model.Geometry(sheet, view)->pending; });
+    };
+    while (!isDrawn()) {
+        if (model.IsStopped()) {
+            Refuse(tr("Some views are not finished. Click Continue above the sheet first."));
+            return false;
+        }
+        if (!WaitForViews(model, this)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 // --- Showing the sheet ---
 
@@ -481,10 +502,8 @@ void DesktopWorkspace::OnBaseView() {
     drawing::Frame frame = drawing::FrameOf(kSides[side->currentIndex()]);
     bool isPictorial = side->currentIndex() == kIsometric;
 
-    const auto build = [&](Drawing& drawing, bool withNext) {
-        using Out = kernel::Result<bool>;
-        Sheet& sheet = drawing.sheets[index];
-        const auto& placing = *drawingCanvas_->CurrentPlacing();
+    // Nothing when the scale cannot be read.
+    const auto baseFor = [&](const Sheet& sheet) -> std::optional<View> {
         View view;
         view.frame = frame;
         view.pictorial = isPictorial;
@@ -494,13 +513,23 @@ void DesktopWorkspace::OnBaseView() {
         const auto typed = ScaleOf(scale);
         const bool isAutomatic = scale->currentText() == scale->itemText(0);
         if (!typed && !isAutomatic) {
-            return Out::Failure(ScaleHelp().toStdString());
+            return std::nullopt;
         }
         // The first view leaves room for others beside it.
         view.scale = typed          ? *typed
                      : sheet.views.empty() ? drawing::SuggestScale(sheet, model, view, !isPictorial)
                                            : drawing::MainScale(sheet);
-        const int id = drawing::PlaceView(drawing, sheet, model, view, placing.base);
+        return view;
+    };
+    const auto build = [&](Drawing& drawing, bool withNext) {
+        using Out = kernel::Result<bool>;
+        Sheet& sheet = drawing.sheets[index];
+        const auto view = baseFor(sheet);
+        if (!view) {
+            return Out::Failure(ScaleHelp().toStdString());
+        }
+        const auto& placing = *drawingCanvas_->CurrentPlacing();
+        const int id = drawing::PlaceView(drawing, sheet, model, *view, placing.base);
         std::vector<int> added{id};
         PlaceBeside(drawing, sheet, model, id, placing, withNext, added);
         if (sizes->isChecked()) {
@@ -538,9 +567,9 @@ void DesktopWorkspace::OnBaseView() {
         const auto built = build(next, false);
         return built ? QString() : QString::fromStdString(built.error);
     });
-    drawingCanvas_->StartPlacing(drawing_.Get().nextId, drawing::FreeCenter(drawingCanvas_->CurrentSheet()));
+    drawingCanvas_->StartPlacing(drawing_.Get().nextId, drawing::FreeCenter(drawingCanvas_->CurrentSheet(), model, *baseFor(drawingCanvas_->CurrentSheet())));
     preview();
-    const bool accepted = panel.Run();
+    const bool accepted = panel.Run() && (!sizes->isChecked() || WaitForViews(model, this)); // Only a finished view can be measured.
     if (accepted) {
         Drawing done = drawing_.Get();
         static_cast<void>(build(done, false));
