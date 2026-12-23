@@ -264,12 +264,12 @@ void DesktopWorkspace::ShowDrawing(bool show) {
             RefreshDrawingBrowser();
         });
         connect(sheetTabs_, &QTabBar::tabBarDoubleClicked, this,
-                [this](int) { ParameterDialog::RunCommand(this, [this]() { OnSheetSetup(); }); });
+                [this](int) { ParameterDialog::RunCommand(this, [this]() { OnEditSheet(); }); });
         connect(sheetTabs_, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
             if (const int index = sheetTabs_->tabAt(at); index >= 0) {
                 sheetTabs_->setCurrentIndex(index);
                 QMenu menu;
-                menu.addAction(tr("Sheet Setup..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnSheetSetup(); }); });
+                menu.addAction(tr("Edit Sheet..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnEditSheet(); }); });
                 menu.addAction(tr("Delete Sheet"), this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnDeleteSheet(); }); })
                     ->setEnabled(drawing_.Get().sheets.size() > 1);
                 menu.exec(sheetTabs_->mapToGlobal(at));
@@ -561,6 +561,7 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
         }
     } else {
         menu.addAction(tr("Fit Sheet"), this, [this]() { drawingCanvas_->FitAll(); });
+        menu.addAction(tr("Edit Sheet..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnEditSheet(); }); });
         menu.addAction(tr("Sheet Setup..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnSheetSetup(); }); });
     }
     menu.exec(at);
@@ -1358,14 +1359,20 @@ void DesktopWorkspace::OnDeleteSheet() {
     drawingCanvas_->Edit(tr("Delete Sheet"), [index](Drawing& drawing, Sheet&) { drawing.sheets.erase(drawing.sheets.begin() + index); });
 }
 
-void DesktopWorkspace::OnSheetSetup() {
+void DesktopWorkspace::OnSheetSetup() { EditSheet(true); }
+
+void DesktopWorkspace::OnEditSheet() { EditSheet(false); }
+
+/// The panel of the sheet that is shown, with or without what all sheets share.
+void DesktopWorkspace::EditSheet(bool withDrawing) {
     GoToSheet();
     const Drawing old = drawing_.Get();
     const Sheet& sheet = drawingCanvas_->CurrentSheet();
     const auto info = DrawingInfo();
     const auto& model = drawingCanvas_->CurrentModel();
 
-    ParameterDialog panel(tr("Sheet Setup"), this);
+    const QString command = withDrawing ? tr("Sheet Setup") : tr("Edit Sheet");
+    ParameterDialog panel(command, this);
     auto* name = panel.AddText(QStringLiteral("sheetName"), tr("Sheet name:"), QString::fromStdString(sheet.name));
     QStringList sizes;
     std::vector<drawing::SheetSize> papers;
@@ -1385,6 +1392,13 @@ void DesktopWorkspace::OnSheetSetup() {
     size->setCurrentIndex(current);
     auto* way = panel.AddChoice(QStringLiteral("paperOrientation"), tr("Orientation:"), {tr("Landscape"), tr("Portrait")});
     way->setCurrentIndex(sheet.height > sheet.width ? 1 : 0);
+    auto* corner = panel.AddChoice(QStringLiteral("blockCorner"), tr("Title block:"), {tr("Lower right"), tr("Lower left"), tr("Upper right"), tr("Upper left")});
+    corner->setCurrentIndex(static_cast<int>(sheet.corner));
+    auto* ownRevision = panel.AddText(QStringLiteral("sheetRevision"), tr("Sheet revision:"), QString::fromStdString(sheet.revision));
+    ownRevision->setToolTip(tr("Only for this sheet. An empty field takes the revision of the drawing."));
+    ownRevision->setPlaceholderText(QString::fromStdString(old.titleBlock.revision.empty() ? drawing::LastRevision(old) : old.titleBlock.revision));
+    auto* uncounted = panel.AddCheck(QStringLiteral("uncounted"), tr("Leave out of the count"), !sheet.isCounted);
+    auto* unprinted = panel.AddCheck(QStringLiteral("unprinted"), tr("Leave out of prints and PDF files"), !sheet.isPrinted);
     auto* projection = panel.AddChoice(QStringLiteral("projection"), tr("Projection:"),
                                        {tr("Third angle (ASME)"), tr("First angle (ISO)")});
     projection->setCurrentIndex(static_cast<int>(old.projection));
@@ -1415,10 +1429,23 @@ void DesktopWorkspace::OnSheetSetup() {
         }
     }
 
+    if (!withDrawing) {
+        for (QWidget* shared : std::initializer_list<QWidget*>{projection, standard, zones, title, number, author, revision, date, tolerances}) {
+            panel.SetShown(shared, false);
+        }
+        for (const auto& [own, line] : others) {
+            panel.SetShown(line, false);
+        }
+    }
+
     const auto change = [&](Drawing& drawing, Sheet& shown) {
         if (!name->text().trimmed().isEmpty()) {
             shown.name = name->text().trimmed().toStdString();
         }
+        drawing::SetCorner(shown, static_cast<drawing::BlockCorner>(corner->currentIndex()));
+        shown.revision = ownRevision->text().trimmed().toStdString();
+        shown.isCounted = !uncounted->isChecked();
+        shown.isPrinted = !unprinted->isChecked();
         drawing::SetProjection(drawing, static_cast<drawing::Projection>(projection->currentIndex()), Centers(model));
         drawing.standard = static_cast<drawing::DimensionStandard>(standard->currentIndex());
         drawing.zones = zones->isChecked();
@@ -1443,7 +1470,7 @@ void DesktopWorkspace::OnSheetSetup() {
     const bool accepted = panel.Run();
     drawingCanvas_->SetPreview(std::nullopt);
     if (accepted) {
-        drawingCanvas_->Edit(tr("Sheet Setup"), change);
+        drawingCanvas_->Edit(command, change);
     }
 }
 
@@ -1454,6 +1481,11 @@ void DesktopWorkspace::OnExportDrawing(DrawingFormat format) {
         return;
     }
     const bool onlyOne = format != DrawingFormat::Pdf; // The other files hold one sheet.
+    const auto& all = drawing_.Get().sheets;
+    if (!onlyOne && std::none_of(all.begin(), all.end(), [](const Sheet& sheet) { return sheet.isPrinted; })) {
+        Refuse(tr("All sheets are left out of PDF files. Right-click a sheet and choose Edit Sheet to change that."));
+        return;
+    }
     const bool dwg = format == DrawingFormat::Dwg;
     auto program = dwgProgram_;
     if (dwg && program.empty()) {
@@ -1493,6 +1525,7 @@ void DesktopWorkspace::OnExportDrawing(DrawingFormat format) {
         error.clear();
         if (isEmpty) { // Nobody has made a drawing yet, so make a simple one.
             Sheet& sheet = shown.sheets.front();
+            sheet.isPrinted = true;
             if (const auto made = drawing::AddStandardViews(shown, sheet, *model); !made) {
                 Refuse(QString::fromStdString(made.error));
                 return;
@@ -1507,6 +1540,9 @@ void DesktopWorkspace::OnExportDrawing(DrawingFormat format) {
         const std::size_t last = onlyOne ? first + 1 : shown.sheets.size();
         isFinished = true;
         for (std::size_t i = first; i < last; ++i) {
+            if (!onlyOne && !shown.sheets[i].isPrinted) {
+                continue;
+            }
             sheets.push_back(drawing::Compose(shown, i, *model, DrawingInfo()));
             isFinished = isFinished && !sheets.back().pending;
             lost += sheets.back().lost.size();

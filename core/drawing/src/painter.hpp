@@ -99,8 +99,13 @@ void DrawAnnotations(const std::vector<ModelAnnotation>& annotations, const View
 void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info,
                const std::vector<ModelAnnotation>& annotations, SheetGraphics& out);
 
-/// Draws rows of text with lines around them. Each row has as many cells as the header.
-void DrawCells(Painter& paint, const Table& table, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows, SheetGraphics& out);
+inline bool IsRight(BlockCorner corner) { return corner == BlockCorner::LowerRight || corner == BlockCorner::UpperRight; }
+inline bool IsUpper(BlockCorner corner) { return corner == BlockCorner::UpperRight || corner == BlockCorner::UpperLeft; }
+
+/// Draws rows of text with lines around them. Each row has as many cells as the header. `corner` is where
+/// the title block of the sheet is.
+void DrawCells(Painter& paint, const Table& table, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows, SheetGraphics& out,
+               BlockCorner corner = BlockCorner::LowerRight);
 /// Draws the cable of a table that belongs to a harness, or its lists.
 void DrawHarness(Painter& paint, const Table& table, const DocumentInfo& info, SheetGraphics& out);
 

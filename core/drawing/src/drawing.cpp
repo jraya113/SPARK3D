@@ -417,6 +417,12 @@ std::string LastRevision(const Drawing& drawing) {
     return last;
 }
 
+std::string RevisionOf(const Drawing& drawing, const Sheet& sheet) {
+    return !sheet.revision.empty()                ? sheet.revision
+           : !drawing.titleBlock.revision.empty() ? drawing.titleBlock.revision
+                                                  : LastRevision(drawing);
+}
+
 Drawing NewDrawing() {
     Drawing drawing;
     drawing.zones = true;
@@ -430,6 +436,7 @@ Sheet& AddSheet(Drawing& drawing) {
         sheet.width = drawing.sheets.back().width;
         sheet.height = drawing.sheets.back().height;
         sheet.block = drawing.sheets.back().block;
+        sheet.corner = drawing.sheets.back().corner;
     }
     int number = static_cast<int>(drawing.sheets.size()) + 1;
     const auto taken = [&](const std::string& name) {
@@ -506,6 +513,9 @@ int AddPicture(Drawing& drawing, Sheet& sheet, SheetPicture picture) {
 void ResizeSheet(Sheet& sheet, double width, double height) {
     const Vec2 grown{width - sheet.width, height - sheet.height};
     const Vec2 middle = Mul(grown, 0.5);
+    const bool isRight = sheet.corner == BlockCorner::LowerRight || sheet.corner == BlockCorner::UpperRight;
+    const bool isUpper = sheet.corner == BlockCorner::UpperRight || sheet.corner == BlockCorner::UpperLeft;
+    const Vec2 withBlock{isRight ? grown.u : 0.0, isUpper ? grown.v : 0.0};
     for (auto& view : sheet.views) {
         view.at = Add(view.at, middle);
     }
@@ -516,8 +526,8 @@ void ResizeSheet(Sheet& sheet, double width, double height) {
         symbol.at = Add(symbol.at, middle);
     }
     for (auto& table : sheet.tables) {
-        table.at = Add(table.at, table.kind == TableKind::Parts       ? Vec2{grown.u, 0.0}
-                                 : table.kind == TableKind::Revisions ? grown
+        table.at = Add(table.at, table.kind == TableKind::Parts       ? withBlock
+                                 : table.kind == TableKind::Revisions ? Vec2{grown.u, isUpper ? 0.0 : grown.v}
                                  : table.kind == TableKind::Holes     ? middle
                                                                       : Vec2{0.0, grown.v});
     }

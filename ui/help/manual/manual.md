@@ -3558,6 +3558,13 @@ Choose **ISO** for numbers along the lines and the style of ISO drawings. Drawin
 
 **Zones along the border** are the letters and numbers that say where something is on the sheet, such as B3. ASME drawings count from the lower right corner, ISO drawings from the upper left one. New drawings have them, and drawings from earlier versions do not until you turn them on.
 
+**Edit Sheet** has only what belongs to one sheet. Right-click the sheet in the browser or its tab, or double-click the tab. Sheet Setup has these fields too:
+
+- **Title block** says in which corner the title block stands. The parts list goes with it, and the views stay where they are.
+- **Sheet revision** is for this sheet only. While it is empty, the sheet shows the revision of the drawing.
+- **Leave out of the count** takes the sheet out of the numbers in the title block, such as 2 / 3. The sheet itself shows a dash.
+- **Leave out of prints and PDF files** keeps the sheet in the drawing only. The browser marks it as not printed. It can still be exported as DXF or DWG.
+
 Third angle projection is usual in North America, first angle in Europe and Asia. It applies to all sheets, and so does the title block.
 
 Gray texts come from the document and are used while the field is empty. SPARK3D never fills in **Drawn by**.
