@@ -6,9 +6,11 @@
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QDialog>
 #include <QLineEdit>
 #include <QRadioButton>
 #include <QSlider>
+#include <QTimer>
 #include <QWheelEvent>
 
 #include <cmath>
@@ -107,6 +109,11 @@ TEST_F(DesktopSpaceMouseTest, MovesTheModelWithTheCapAndStops) {
 TEST_F(DesktopSpaceMouseTest, MovesADrawingSheetInsteadOfTheModelBehindIt) {
     auto* action = workspace.findChild<QAction*>(QStringLiteral("newDrawingAction"));
     ASSERT_NE(action, nullptr);
+    QTimer::singleShot(0, &workspace, [&]() {
+        auto* ask = workspace.findChild<QDialog*>(QStringLiteral("newDocumentDialog"));
+        ASSERT_NE(ask, nullptr);
+        ask->accept();
+    });
     action->trigger();
     auto* canvas = workspace.findChild<spark3d::ui::desktop::DrawingCanvas*>();
     ASSERT_NE(canvas, nullptr);

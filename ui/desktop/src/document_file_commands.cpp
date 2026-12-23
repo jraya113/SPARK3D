@@ -1,6 +1,7 @@
 #include "section_tool.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "drawing_panel.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
@@ -35,7 +36,7 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-constexpr const char* kDrawing = "drawing";
+constexpr const char* kDrawing = kDrawingProperty;
 constexpr const char* kSimulation = "simulation";
 constexpr const char* kRender = "render";
 constexpr const char* kDevice = "device";
@@ -44,7 +45,7 @@ constexpr const char* kWiring = "wiring";
 constexpr const char* kAircraft = "aircraft";
 constexpr const char* kView = "view";
 constexpr const char* kSheet = "parameterSheet";
-constexpr const char* kExploded = "explodedView";
+constexpr const char* kExploded = kExplodedProperty;
 constexpr const char* kRocketFlight = "rocketFlight";
 // Only in the automatic copy of a presentation, which holds the model too
 constexpr const char* kPresentedModel = "presentationModel";
@@ -142,6 +143,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     UseUnitOfNewDocuments();
     SetSheet({});
     drawing_.Reset(FreshDrawing());
+    drawingStarted_ = false;
     static_cast<void>(LoadSimulation({}));
     ResetRender({});
     device_.reset();
@@ -387,6 +389,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(FreshDrawing())
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
+    drawingStarted_ = !sheets.isEmpty();
     const std::string simulationError = LoadSimulation(property(kSimulation).toStdString());
     ResetRender(FromText(property(kRender).toStdString(), place).value_or(RenderSettings{}));
     std::string deviceError;

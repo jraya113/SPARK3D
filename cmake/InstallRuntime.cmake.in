@@ -12,7 +12,8 @@ set(_qt "@SPARK3D_QT_PREFIX@")
 # Only the plugin types the app can use. The others drag in databases and developer tools.
 set(_plugins "")
 foreach(_type IN ITEMS platforms platforminputcontexts platformthemes xcbglintegrations
-        egldeviceintegrations imageformats iconengines styles tls networkinformation multimedia)
+        egldeviceintegrations imageformats iconengines styles tls networkinformation multimedia
+        printsupport)
     file(GLOB _found "${_qt}/@SPARK3D_QT_PLUGINS@/${_type}/*@CMAKE_SHARED_LIBRARY_SUFFIX@")
     if(_found)
         file(INSTALL ${_found} DESTINATION "${_prefix}/@SPARK3D_QT_PLUGINS@/${_type}")

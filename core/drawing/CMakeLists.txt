@@ -13,21 +13,30 @@ set(SPARK3D_DRAWING_OCCT_LIBS
     TKPrim
     TKBO
     TKHLR
+    TKMesh
 )
 
 add_library(spark3d_drawing STATIC
+    src/arrange.cpp
+    src/dimension_sets.cpp
+    src/dimension_text.cpp
     src/dimensions.cpp
     src/drawing.cpp
     src/drawing_editor.cpp
     src/drawing_file.cpp
     src/dxf_export.cpp
+    src/glyphs.cpp
+    src/glyphs.hpp
     src/harness.cpp
     src/hidden_lines.cpp
     src/hidden_lines.hpp
     src/model.cpp
     src/model_annotations.cpp
     src/painter.hpp
+    src/shading.cpp
+    src/shading.hpp
     src/sheet_graphics.cpp
+    src/sheet_items.cpp
     src/symbols.cpp
     src/tables.cpp
     src/template.cpp

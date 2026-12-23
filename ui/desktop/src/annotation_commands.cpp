@@ -21,6 +21,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 #include <utility>
@@ -128,7 +129,7 @@ struct SizeForm {
         size.suffix = suffix->text().toStdString();
         return size;
     }
-    void Show(ParameterDialog& panel, std::optional<double> nominal, mbd::GeneralTolerance general) const {
+    void Show(ParameterDialog& panel, std::optional<double> nominal, const mbd::AnnotationSet& set) const {
         const auto now = Tolerance();
         const bool isAngle = kind->currentIndex() >= 0 && kind->currentData().toInt() == static_cast<int>(SizeKind::Angle);
         const bool hasBoth = now == SizeTolerance::Deviation || now == SizeTolerance::Limits;
@@ -142,7 +143,7 @@ struct SizeForm {
         QString text;
         if (nominal && (now == SizeTolerance::General || now == SizeTolerance::Fit)) {
             const auto size = Read(SizeKind::Distance);
-            const auto found = mbd::LimitsOf(size, *nominal, general);
+            const auto found = mbd::LimitsOf(size, *nominal, set, document::MillimetersIn(panel.Unit()));
             const auto number = [&](double value) {
                 return QString::number(isAngle ? value : value / document::MillimetersIn(panel.Unit()), 'f',
                                        isAngle || panel.Unit() == document::LengthUnit::Millimeter ? 3 : 4);
@@ -150,7 +151,7 @@ struct SizeForm {
             if (found) {
                 text = DesktopWorkspace::tr("From %1 to %2").arg(number(*nominal + found->lower), number(*nominal + found->upper));
             } else if (now == SizeTolerance::General) {
-                text = general == mbd::GeneralTolerance::None
+                text = set.general == mbd::GeneralTolerance::None
                            ? DesktopWorkspace::tr("The part has no general tolerance yet. Choose one under Annotate > Settings.")
                            : DesktopWorkspace::tr("The general tolerance does not cover this size.");
             }
@@ -193,7 +194,7 @@ std::vector<DesktopWorkspace::AnnotationRow> DesktopWorkspace::AnnotationRows() 
     for (const auto& item : model.set.items) {
         AnnotationRow row;
         row.id = item.id;
-        row.text = QString::fromStdString(mbd::Describe(item, model.part)).simplified();
+        row.text = QString::fromStdString(mbd::Describe(item, model.part, model.set.standard)).simplified();
         row.hidden = item.hidden;
         row.lost = std::any_of(item.on.begin(), item.on.end(), [&](const auto& on) { return !model.part.Find(on); });
         if (const auto* sign = std::get_if<drawing::Sign>(&item.content)) {
@@ -258,7 +259,7 @@ void DesktopWorkspace::SelectAnnotation(int id) {
     selectedAnnotation_ = item ? id : 0;
     RefreshAnnotations();
     if (item) {
-        emit StatusMessage(QString::fromStdString(mbd::Describe(*item, Annotations().part)).simplified());
+        emit StatusMessage(QString::fromStdString(mbd::Describe(*item, Annotations().part, Annotations().set.standard)).simplified());
     }
 }
 
@@ -354,7 +355,7 @@ void DesktopWorkspace::EditAnnotation(Annotation item) {
     if (size) {
         sizes.AddTo(panel, *size);
     } else if (sign) {
-        signs = AddSignFields(panel, *sign);
+        signs = AddSignFields(panel, *sign, set.standard);
     } else {
         text = panel.AddLines(QStringLiteral("text"), tr("Text:"), QString::fromStdString(std::get<mbd::Note>(item.content).text));
     }
@@ -408,7 +409,7 @@ void DesktopWorkspace::EditAnnotation(Annotation item) {
             item.offset = before.offset;
         }
         if (size) {
-            sizes.Show(panel, mbd::Nominal(item, part), set.general);
+            sizes.Show(panel, mbd::Nominal(item, part), set);
         }
         if (made) {
             made->setText(item.on.size() == 2 ? WeldText(mbd::WeldOf(std::get<drawing::Weld>(std::get<drawing::Sign>(item.content)), item.on, part), activeMaterialDensityKgM3_, Unit())
@@ -462,7 +463,7 @@ void DesktopWorkspace::EditAnnotation(Annotation item) {
     if (accepted) {
         *set.Find(item.id) = item;
         selectedAnnotation_ = item.id;
-        StoreAnnotations(set, tr("%1: %2").arg(title, QString::fromStdString(mbd::Describe(item, part)).simplified()));
+        StoreAnnotations(set, tr("%1: %2").arg(title, QString::fromStdString(mbd::Describe(item, part, set.standard)).simplified()));
     }
     RefreshAnnotations();
 }
@@ -476,21 +477,47 @@ void DesktopWorkspace::OnAnnotationSettings() {
         set.textHeight = mbd::SuggestTextHeight(Annotations().part.Box());
     }
     ParameterDialog panel(tr("Annotation Settings"), this);
+    auto* standard = panel.AddChoice(QStringLiteral("standard"), tr("Standard:"), {QStringLiteral("ASME Y14.5-2018"), QStringLiteral("ISO")});
+    standard->setCurrentIndex(static_cast<int>(set.standard));
     QStringList names;
     for (const auto value : mbd::kGeneralTolerances) {
-        names << (value == mbd::GeneralTolerance::None ? tr("None") : QString::fromUtf8(mbd::GeneralToleranceText(value)));
+        names << (value == mbd::GeneralTolerance::None         ? tr("None")
+                  : value == mbd::GeneralTolerance::ByDecimals ? tr("By the number of decimals")
+                                                              : QString::fromUtf8(mbd::GeneralToleranceText(value)));
     }
     auto* general = panel.AddChoice(QStringLiteral("general"), tr("General tolerance:"), names);
     general->setCurrentIndex(static_cast<int>(std::find(mbd::kGeneralTolerances.begin(), mbd::kGeneralTolerances.end(), set.general) -
                                               mbd::kGeneralTolerances.begin()));
-    panel.AddNote(QStringLiteral("generalHelp"))->setText(tr("It applies to every size without a tolerance of its own. ISO 13920 is for welded parts."));
+    panel.AddNote(QStringLiteral("generalHelp"))
+        ->setText(tr("It applies to every size without a tolerance of its own. ISO 13920 is for welded parts. "
+                     "With a tolerance by the number of decimals, 5.25 has the one for X.XX. A 0 means none."));
+    std::array<ValueBox*, 4> lengths{};
+    const std::array labels{tr("X ±"), tr("X.X ±"), tr("X.XX ±"), tr("X.XXX ±")};
+    for (std::size_t i = 0; i < lengths.size(); ++i) {
+        lengths[i] = panel.AddLength(QStringLiteral("decimals%1").arg(i), labels[i], set.byDecimals.lengths[i], 0.0, 1000.0);
+    }
+    auto* angle = panel.AddAngle(QStringLiteral("angleTolerance"), tr("Angles ±"), set.byDecimals.angle, 0.0, 90.0);
+    const auto show = [&]() {
+        const bool isShown = mbd::kGeneralTolerances[static_cast<std::size_t>(general->currentIndex())] == mbd::GeneralTolerance::ByDecimals;
+        for (auto* box : lengths) {
+            panel.SetShown(box, isShown);
+        }
+        panel.SetShown(angle, isShown);
+    };
+    show();
     auto* height = panel.AddLength(QStringLiteral("textHeight"), tr("Letter height:"), set.textHeight, 0.01, 10000.0);
     const auto read = [&]() {
         set.general = mbd::kGeneralTolerances[static_cast<std::size_t>(general->currentIndex())];
+        for (std::size_t i = 0; i < lengths.size(); ++i) {
+            set.byDecimals.lengths[i] = lengths[i]->value();
+        }
+        set.byDecimals.angle = angle->value();
+        set.standard = static_cast<drawing::DimensionStandard>(standard->currentIndex());
         set.textHeight = height->value();
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
         read();
+        show();
         if (viewport_ && set.shown) {
             viewport_->ShowAnnotations(mbd::Shown(set, Annotations().part), selectedAnnotation_);
         }
@@ -596,7 +623,7 @@ void DesktopWorkspace::BuildAnnotateTab() {
                        [this]() { OnAnnotationSettings(); }),
                command("showAnnotationsButton", tr("Show or Hide"), "annotations-show", tr("Shows or hides all annotations in the 3D view"),
                        [this]() { OnShowAnnotations(); })});
-    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Sizes"), {size, note}, true},
+    modelAnnotateTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Sizes"), {size, note}, true},
                                             {tr("Tolerances"), {datum, tolerance, surface}, true},
                                             {tr("Welding"), {weld}},
                                             {tr("Analyze"), {check, stackUp}, true},

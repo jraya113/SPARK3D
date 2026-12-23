@@ -446,6 +446,7 @@ private:
     void ShowExploded();
     /// Where the exploded view draws the bodies, also while it is off.
     [[nodiscard]] std::vector<viewport::BodyShift> ExplodedShifts() const;
+    [[nodiscard]] std::vector<viewport::BodyShift> ExplodedShifts(double spacing, const std::map<std::string, kernel::Vec3>& moved) const;
     void LeaveExplodedView();
     void DragExploded(const kernel::Vec3& target);
     /// The panel of the exploded view. Changes `exploded_`, or puts it back and returns false.
@@ -551,6 +552,8 @@ private:
     void MarkShownTab();
     /// Exchanges what the workspace holds with what was set aside there.
     void ExchangeDocument(OpenDocument& with);
+    /// The same for what a drawing needs only. A second call brings everything back.
+    void ExchangeForDrawing(OpenDocument& with);
     /// Ends open commands and the sketch. False when the sketch cannot be finished.
     bool LeaveDocument();
     void SetDocumentAside();
@@ -705,6 +708,8 @@ private:
     void OnDocumentUnits();
     /// Gives an empty document the unit that new ones start with.
     void UseUnitOfNewDocuments();
+    [[nodiscard]] document::LengthUnit UnitOfNewDocuments() const;
+    void RememberUnit(document::LengthUnit unit);
     /// Asks for metric or inch, and starts new documents with it from now on. False when canceled.
     bool AskForUnit(const QString& title);
     void ShowUnit();
@@ -874,13 +879,54 @@ private:
     /// Brings the sheet up to date with the model and the document.
     void RefreshDrawing();
     [[nodiscard]] std::shared_ptr<const drawing::Model> DrawingModel();
+    /// How a view on the sheet can show the parts, as names and the IDs of drawing::Arrangement.
+    [[nodiscard]] std::vector<std::pair<QString, int>> DrawingArrangements() const;
     [[nodiscard]] drawing::DocumentInfo DrawingInfo() const;
+    /// The sheet metal parts of the model, unfolded.
+    [[nodiscard]] std::vector<drawing::FlatSheet> FlatSheets() const;
+    /// All sheets of the document that the members hold now.
+    [[nodiscard]] std::vector<drawing::SheetGraphics> ComposeSheets();
+    /// Runs `use` while the members hold another document: an open one, or the one in a file. Nothing on the screen
+    /// changes. Gives the reason when the file cannot be read.
+    void WithDocument(OpenDocument& other, const std::function<void()>& use);
+    /// The documents that are open, with their names. The one that is shown comes first.
+    [[nodiscard]] std::vector<std::pair<QString, std::shared_ptr<OpenDocument>>> OpenDocuments() const;
+    QString WithDocumentIn(const QString& file, const std::function<void()>& use);
     void StartDrawingTool(const QString& button);
     void UpdateDrawingButtons();
     void UpdateSheetTabs();
+    /// Goes to the sheet, and leaves the tab of the ribbon alone when it belongs to the sheet.
+    void GoToSheet();
+    void ShowDrawingTabs();
+    [[nodiscard]] QString TabName(int index) const;
+    void BuildDrawingBrowser(QWidget* pane);
+    void RefreshDrawingBrowser();
+    /// Marks what is selected on the sheet.
+    void MarkInDrawingBrowser();
+    void ShowDrawingBrowserMenu(const QPoint& at);
     void ShowDrawingMenu(const QPoint& at);
     void OnBaseView();
     void OnEditDrawingItem(int id);
+    /// Runs a panel about the sheet that is shown. The sheet shows what `change` does while the panel is open, and
+    /// the change becomes one step when the user accepts. `show` runs first, after every change in the panel.
+    bool RunDrawingPanel(ParameterDialog& panel, const QString& step, const std::function<void(drawing::Drawing&, drawing::Sheet&)>& change,
+                         const std::function<void()>& show = {});
+    /// The straight views that a command works on: the selected one, or else all of them.
+    [[nodiscard]] std::vector<int> ViewsToChange(bool pictorial = false) const;
+    void OnFlatView();
+    void OnBendTable();
+    /// Waits for the views of the sheet, so that a command can measure them. False when the user cancels.
+    bool WaitUntilDrawn();
+    void OnAutoDimension();
+    void OnArrangeDimensions();
+    void OnAutoBalloon();
+    void OnAlignBalloons();
+    void OnInsertSheetPicture();
+    void EditDrawingPicture(int id);
+    void EditDrawingSketch(int id);
+    /// Asks for the cells of a table. 0 makes a new one.
+    void EditCustomTable(int id);
+    void OnPrintDrawings();
     void EditDrawingView(int id);
     void EditDrawingDimension(int id);
     /// Asks for the text of a note. One without an ID is new.
@@ -904,6 +950,12 @@ private:
     void OnTitleBlock();
     /// The sheet of a new document: the standard one, or from the template that the user chose for it.
     [[nodiscard]] drawing::Drawing FreshDrawing() const;
+    /// The template that the user starts new drawings with, or nothing.
+    [[nodiscard]] std::optional<drawing::Drawing> StartTemplate() const;
+    /// Nothing was asked about the drawing yet, and nothing is on it.
+    [[nodiscard]] bool IsDrawingUntouched() const;
+    /// Asks for the paper and makes the drawing new. False when the user cancels.
+    bool StartDrawing();
     void PlaceDrawingCanvas();
 
     /// True when a finished sketch can be used.
@@ -1047,13 +1099,18 @@ private:
     int aircraftTabIndex_ = -1;
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
+    bool drawingHasPartColors_ = false;
+    QString drawingExploded_;          // The exploded view that drawingModel_ shows, see ExplodedView::ToText
     std::uint64_t savedDrawingId_ = 0;
     QWidget* drawingPage_ = nullptr; // Created when the Drawing tab is first opened
     DrawingCanvas* drawingCanvas_ = nullptr;
     QTabBar* sheetTabs_ = nullptr;
     std::vector<QToolButton*> drawingButtons_;
     int drawingTabIndex_ = -1;
+    int sheetAnnotateTabIndex_ = -1;
+    int modelAnnotateTabIndex_ = -1;
     bool drawingShown_ = false;
+    bool drawingStarted_ = false; // The user has chosen the paper
 
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;
@@ -1067,6 +1124,7 @@ private:
 
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;
+    QTreeWidget* drawingBrowser_ = nullptr; // Sheets and views, in place of the model while a sheet is shown
     QDockWidget* browserDock_ = nullptr;
     QDockWidget* rocketDock_ = nullptr;
     RocketPanel* rocketPanel_ = nullptr;

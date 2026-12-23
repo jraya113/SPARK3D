@@ -306,6 +306,7 @@ gtest_discover_tests(spark3d_material_tests DISCOVERY_TIMEOUT 60)
 if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
+        drawing_arrange_tests.cpp
         drawing_template_tests.cpp
     )
     target_link_libraries(spark3d_drawing_tests
@@ -687,6 +688,7 @@ if(TARGET spark3d::ui_desktop)
     add_executable(spark3d_desktop_workspace_tests
         desktop_annotation_tests.cpp
         desktop_drawing_tests.cpp
+        desktop_drawing_tools_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
         $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>

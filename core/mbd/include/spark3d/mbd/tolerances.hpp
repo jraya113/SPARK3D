@@ -34,17 +34,28 @@ enum class GeneralTolerance {
     WeldedB,
     WeldedC,
     WeldedD,
+    ByDecimals, // As many as the size is written with, see DecimalTolerances
+};
+
+/// Plus and minus this much for sizes with 0, 1, 2 and 3 digits after the point, in millimetres, and for
+/// angles in degrees. 0 for no tolerance.
+struct DecimalTolerances {
+    std::array<double, 4> lengths{};
+    double angle = 0.0;
+    bool operator==(const DecimalTolerances&) const = default;
 };
 inline constexpr std::array kGeneralTolerances{
     GeneralTolerance::None, GeneralTolerance::Fine, GeneralTolerance::Medium, GeneralTolerance::Coarse,
     GeneralTolerance::VeryCoarse, GeneralTolerance::WeldedA, GeneralTolerance::WeldedB, GeneralTolerance::WeldedC,
-    GeneralTolerance::WeldedD};
+    GeneralTolerance::WeldedD, GeneralTolerance::ByDecimals};
 
 /// The name in files, such as "medium".
 [[nodiscard]] const char* GeneralToleranceKey(GeneralTolerance value);
-/// How a drawing names it, such as "ISO 2768-m". Empty for None.
+/// How a drawing names it, such as "ISO 2768-m". Empty for None
+/// and ByDecimals.
 [[nodiscard]] const char* GeneralToleranceText(GeneralTolerance value);
-/// Plus and minus this many millimetres. Nothing outside the sizes that the class covers.
+/// Plus and minus this many millimetres. Nothing outside the sizes that the class covers,
+/// and for ByDecimals.
 [[nodiscard]] std::optional<double> GeneralLength(GeneralTolerance value, double length);
 /// Plus and minus this many degrees. `leg` is the length of the shorter side of the angle.
 [[nodiscard]] std::optional<double> GeneralAngle(GeneralTolerance value, double leg);

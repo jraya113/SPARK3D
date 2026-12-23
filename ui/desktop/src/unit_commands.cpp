@@ -55,7 +55,7 @@ bool DesktopWorkspace::AskForUnit(const QString& title) {
     metric->setObjectName(QStringLiteral("metric"));
     auto* inch = new QRadioButton(tr("Inch"), &dialog);
     inch->setObjectName(QStringLiteral("inch"));
-    const bool wasInch = Settings().value(QLatin1String(kInchesSetting), false).toBool();
+    const bool wasInch = UnitOfNewDocuments() == LengthUnit::Inch;
     (wasInch ? inch : metric)->setChecked(true);
     layout->addWidget(metric);
     layout->addWidget(inch);
@@ -66,12 +66,20 @@ bool DesktopWorkspace::AskForUnit(const QString& title) {
     if (dialog.exec() != QDialog::Accepted) {
         return false;
     }
-    Settings().setValue(QLatin1String(kInchesSetting), inch->isChecked());
+    RememberUnit(inch->isChecked() ? LengthUnit::Inch : LengthUnit::Millimeter);
     return true;
 }
 
+LengthUnit DesktopWorkspace::UnitOfNewDocuments() const {
+    return Settings().value(QLatin1String(kInchesSetting), false).toBool() ? LengthUnit::Inch : LengthUnit::Millimeter;
+}
+
+void DesktopWorkspace::RememberUnit(LengthUnit unit) {
+    Settings().setValue(QLatin1String(kInchesSetting), unit == LengthUnit::Inch);
+}
+
 void DesktopWorkspace::UseUnitOfNewDocuments() {
-    const auto unit = Settings().value(QLatin1String(kInchesSetting), false).toBool() ? LengthUnit::Inch : LengthUnit::Millimeter;
+    const auto unit = UnitOfNewDocuments();
     if (unit == Unit() || !session_.ListFeatures().empty()) {
         return;
     }

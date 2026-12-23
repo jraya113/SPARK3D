@@ -27,8 +27,18 @@ struct Cells {
     std::vector<std::vector<std::string>> rows;
 };
 
-std::string SizeText(const Hole& hole, double unit) {
-    const auto number = [unit](double value) { return LengthNumber(value, unit, 2); };
+std::string SizeText(const Hole& hole, double unit, DimensionStandard standard) {
+    const auto number = [&](double value) { return LengthNumber(value, unit, 2, standard); };
+    if (standard == DimensionStandard::Asme) { // With the signs for a depth, a counterbore and a countersink
+        std::string text = "Ø" + number(hole.diameter) + (hole.depth > 0.0 ? " \u21a7" + number(hole.depth) : " THRU");
+        if (hole.boreDiameter > 0.0) {
+            text += " \u2334Ø" + number(hole.boreDiameter) + " \u21a7" + number(hole.boreDepth);
+        }
+        if (hole.sinkDiameter > 0.0) {
+            text += " \u2335Ø" + number(hole.sinkDiameter);
+        }
+        return text;
+    }
     std::string text = "Ø" + number(hole.diameter) + (hole.depth > 0.0 ? " x " + number(hole.depth) + " DEEP" : " THRU");
     if (hole.boreDiameter > 0.0) {
         text += ", C'BORE Ø" + number(hole.boreDiameter) + " x " + number(hole.boreDepth);
@@ -71,6 +81,8 @@ Vec2 LowCorner(const Table& table, double width, double height) {
     case TableKind::Harness:
     case TableKind::HarnessWires:
     case TableKind::HarnessPins:
+    case TableKind::Bends:
+    case TableKind::Custom:
         break;
     }
     return {table.at.u, table.at.v - height};
@@ -128,19 +140,19 @@ void DrawCells(Painter& paint, const Table& table, const std::vector<std::string
 
 Vec2 TablePlace(const Sheet& sheet, TableKind kind) {
     const auto [low, high] = TitleBlockArea(sheet);
-    if (kind == TableKind::Welds || IsOfHarness(kind)) {
+    if (kind == TableKind::Welds || kind == TableKind::Bends || kind == TableKind::Custom || IsOfHarness(kind)) {
         return {kFrameMargin, sheet.height - kFrameMargin};
     }
     return kind == TableKind::Parts ? high : Vec2{high.u, sheet.height - kFrameMargin};
 }
 
-std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin, double unit) {
+std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin, double unit, DimensionStandard standard) {
     // Small holes come first. Within a size, from left to right.
     std::vector<Hole> sorted = holes;
     const auto rounded = [](double value) { return std::llround(value * 1.0e3); };
     std::sort(sorted.begin(), sorted.end(), [&](const Hole& a, const Hole& b) {
         const auto key = [&](const Hole& h) {
-            return std::tuple(rounded(h.diameter), rounded(h.depth), SizeText(h, 1.0), rounded(h.at.u), rounded(h.at.v));
+            return std::tuple(rounded(h.diameter), rounded(h.depth), SizeText(h, 1.0, standard), rounded(h.at.u), rounded(h.at.v));
         };
         return key(a) < key(b);
     });
@@ -149,14 +161,14 @@ std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin
     int letter = -1;
     int number = 0;
     for (const auto& hole : sorted) {
-        const std::string text = SizeText(hole, 1.0);
+        const std::string text = SizeText(hole, 1.0, standard);
         if (rows.empty() || text != size) {
             size = text;
             ++letter;
             number = 0;
         }
         const std::string round = letter >= 26 ? std::string(1, static_cast<char>('A' + letter / 26 - 1)) : std::string();
-        rows.push_back({round + static_cast<char>('A' + letter % 26) + std::to_string(++number), hole.at, Sub(hole.at, origin), SizeText(hole, unit)});
+        rows.push_back({round + static_cast<char>('A' + letter % 26) + std::to_string(++number), hole.at, Sub(hole.at, origin), SizeText(hole, unit, standard)});
     }
     return rows;
 }
@@ -201,13 +213,24 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
             length += annotation.weld->length;
             weight += own;
             cells.rows.push_back({"W" + std::to_string(cells.rows.size() + 1), kinds + (weld->arrow && weld->arrow == weld->other ? ", BOTH SIDES" : ""), sizes,
-                                  LengthNumber(annotation.weld->length, info.unit, 1), weld->tail, grams(own)});
+                                  LengthNumber(annotation.weld->length, info.unit, 1, info.standard), weld->tail, grams(own)});
         }
         if (cells.rows.size() > 1) {
-            cells.rows.push_back({"TOTAL", "", "", LengthNumber(length, info.unit, 1), "", grams(weight)});
+            cells.rows.push_back({"TOTAL", "", "", LengthNumber(length, info.unit, 1, info.standard), "", grams(weight)});
         }
         break;
     }
+    case TableKind::Custom:
+        cells.header = table.cells.front();
+        cells.rows.assign(table.cells.begin() + 1, table.cells.end());
+        break;
+    case TableKind::Bends:
+        cells.header = {"BEND", "DIRECTION", "ANGLE", "RADIUS", "K FACTOR", "ALLOWANCE"};
+        for (const auto& bend : geometry ? geometry->bends : std::vector<FlatBend>{}) {
+            cells.rows.push_back({"B" + std::to_string(cells.rows.size() + 1), bend.up ? "UP" : "DOWN", NumberText(bend.angle, 1) + "°",
+                                  LengthNumber(bend.radius, info.unit, 2, info.standard), NumberText(bend.kFactor, 3), LengthNumber(bend.allowance, info.unit, 2, info.standard)});
+        }
+        break;
     case TableKind::Harness:
     case TableKind::HarnessWires:
     case TableKind::HarnessPins:
@@ -224,8 +247,8 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         for (const auto& hole : geometry->holes) {
             widest[{std::llround(hole.at.u * 1.0e3), std::llround(hole.at.v * 1.0e3)}] = std::max({hole.diameter, hole.boreDiameter, hole.sinkDiameter});
         }
-        for (const auto& row : HoleRows(geometry->holes, table.origin, info.unit)) {
-            cells.rows.push_back({row.tag, LengthNumber(row.distance.u, info.unit, 2), LengthNumber(row.distance.v, info.unit, 2), row.size});
+        for (const auto& row : HoleRows(geometry->holes, table.origin, info.unit, info.standard)) {
+            cells.rows.push_back({row.tag, LengthNumber(row.distance.u, info.unit, 2, info.standard), LengthNumber(row.distance.v, info.unit, 2, info.standard), row.size});
             if (IsLeftOut(*view, row.at)) {
                 continue; // The table still lists it.
             }

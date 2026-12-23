@@ -2,6 +2,7 @@
 
 #include <QFont>
 #include <QFontMetricsF>
+#include <QImage>
 #include <QPageLayout>
 #include <QPageSize>
 #include <QPainter>
@@ -11,7 +12,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <numbers>
+#include <string>
 
 namespace spark3d::ui::desktop {
 
@@ -41,6 +44,24 @@ QPainterPath PathOf(const Curve& curve, double height) {
     return path;
 }
 
+/// The picture in a file. The last ones are kept, because a sheet is painted at every move of the mouse.
+QImage ImageOf(const std::shared_ptr<const std::string>& file) {
+    struct Known {
+        std::weak_ptr<const std::string> file;
+        QImage image;
+    };
+    static std::vector<Known> known;
+    std::erase_if(known, [](const Known& each) { return each.file.expired(); });
+    for (const auto& each : known) {
+        if (each.file.lock() == file) {
+            return each.image;
+        }
+    }
+    const QByteArray bytes = file ? QByteArray::fromBase64(QByteArray::fromStdString(*file)) : QByteArray();
+    known.push_back({file, QImage::fromData(bytes)});
+    return known.back().image;
+}
+
 } // namespace
 
 void PaintSheet(QPainter& painter, const SheetGraphics& sheet, const SheetLook& look) {
@@ -49,6 +70,26 @@ void PaintSheet(QPainter& painter, const SheetGraphics& sheet, const SheetLook& 
         return other.isValid() ? other : usual;
     };
     painter.save();
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    for (const auto& picture : sheet.pictures) {
+        const QRectF place(QPointF(picture.low.u, sheet.height - picture.high.v), QPointF(picture.high.u, sheet.height - picture.low.v));
+        if (picture.pixels) {
+            const auto& pixels = *picture.pixels;
+            painter.drawImage(place, QImage(pixels.pixels.data(), pixels.width, pixels.height, 4 * pixels.width, QImage::Format_RGBA8888));
+        } else if (const QImage image = ImageOf(picture.file); !image.isNull()) {
+            painter.drawImage(place, image);
+        } else {
+            painter.setPen(QPen(look.annotation, 0.25));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(place); // The picture is damaged, but its place shows that there is one.
+            painter.drawLine(place.topLeft(), place.bottomRight());
+        }
+        if (const QColor color = colorOf(picture.owner, QColor()); picture.file && color.isValid()) {
+            painter.setPen(QPen(color, 0.5));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(place);
+        }
+    }
     for (const auto& stroke : sheet.strokes) {
         const auto& style = drawing::StyleOf(stroke.pen);
         const bool isModel = stroke.pen == Pen::Outline || stroke.pen == Pen::Tangent || stroke.pen == Pen::Hidden ||
@@ -96,6 +137,17 @@ void PaintSheet(QPainter& painter, const SheetGraphics& sheet, const SheetLook& 
         painter.restore();
     }
     painter.restore();
+}
+
+QTransform OnPaper(const SheetGraphics& sheet, const QRectF& paper, const QRectF& printable) {
+    constexpr double kTolerance = 0.5; // Printers round the sizes of paper.
+    const bool fits = sheet.width <= paper.width() + kTolerance && sheet.height <= paper.height() + kTolerance;
+    const QRectF room = fits ? paper : printable;
+    const double scale = fits ? 1.0 : std::min(room.width() / sheet.width, room.height() / sheet.height);
+    QTransform place;
+    place.translate(room.center().x() - 0.5 * scale * sheet.width, room.center().y() - 0.5 * scale * sheet.height);
+    place.scale(scale, scale);
+    return place;
 }
 
 kernel::Result<bool> WriteSheetsPdf(const std::vector<SheetGraphics>& sheets, const QString& file, const QString& title) {

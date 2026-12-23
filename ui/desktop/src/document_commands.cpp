@@ -204,6 +204,9 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
             const bool forDrawing = ribbon_->widget(drawingTabIndex_)->isAncestorOf(match->second);
             if (forDrawing) {
                 ribbon_->setCurrentIndex(drawingTabIndex_);
+            } else if (ribbon_->widget(sheetAnnotateTabIndex_)->isAncestorOf(match->second)) {
+                ribbon_->setCurrentIndex(drawingTabIndex_); // The other tab comes with the sheet.
+                ribbon_->setCurrentIndex(sheetAnnotateTabIndex_);
             } else if (ribbon_->widget(renderTabIndex_)->isAncestorOf(match->second)) {
                 ribbon_->setCurrentIndex(renderTabIndex_);
             } else if (pdmTabIndex_ >= 0 && ribbon_->widget(pdmTabIndex_)->isAncestorOf(match->second)) {
@@ -488,15 +491,9 @@ void DesktopWorkspace::OnNewDrawing() {
     if (!OnFinishSketch()) {
         return;
     }
-    if (session_.ListFeatures().empty()) { // Otherwise the drawing follows the model.
-        if (!AskForUnit(tr("New Drawing"))) {
-            return;
-        }
-        UseUnitOfNewDocuments();
-        if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty()) {
-            drawing_.Reset(FreshDrawing());
-        }
-        emit DocumentMutated();
+    // A drawing that was started already is shown as it is.
+    if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty() && !StartDrawing()) {
+        return;
     }
     OpenDrawing();
 }
@@ -506,7 +503,9 @@ void DesktopWorkspace::OpenDrawing() {
         return;
     }
     ShowHome(false);
-    SelectRibbonTabByName(tr("Drawing"));
+    if (!drawingShown_) {
+        ribbon_->setCurrentIndex(drawingTabIndex_);
+    }
     emit StatusMessage(Unit() == document::LengthUnit::Inch
                            ? tr("Use Base View to put the model on the sheet. Dimensions are in inches, like the model.")
                            : tr("Use Base View to put the model on the sheet. Dimensions are in millimeters, like the model."));
