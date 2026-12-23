@@ -157,6 +157,12 @@ target_link_libraries(spark3d_ui_desktop
         Qt6::Widgets
 )
 
+if(TARGET spark3d::motors)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MOTOR_LOOKUP=1)
+    target_sources(spark3d_ui_desktop PRIVATE src/motor_lookup.cpp src/motor_lookup.hpp)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::motors)
+endif()
+
 if(TARGET spark3d::scripting)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SCRIPTING=1)
     target_sources(spark3d_ui_desktop PRIVATE src/script_window.cpp)

@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/simulation/run_study.hpp"
 #include "theme.hpp"
@@ -22,6 +23,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <future>
 #include <set>
 #include <utility>
@@ -38,6 +40,7 @@ constexpr int kRoleStudy = Qt::UserRole + 20; // The study of a row in the brows
 constexpr int kRoleItem = Qt::UserRole + 21;  // The support, load or local size of the study
 constexpr int kFrameMs = 40;
 constexpr int kFlowLines = 60;
+constexpr int kCutAcrossY = 3;                // In the list of places where a flow is shown
 
 /// The study without what does not change its results.
 simulation::Study WithoutNames(simulation::Study s) {
@@ -447,13 +450,14 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
     const QString gone = tr("A face of this no longer exists. Double-click and pick the faces again.");
     for (const auto& study : book.studies) {
         auto* top = row(root, Text(study.name), QStringLiteral("new-study"), study.id, 0);
-        top->setToolTip(0, tr("%1 study of %2").arg(tr(simulation::TitleOf(study.kind)), Text(study.bodyId)));
+        top->setToolTip(0, tr("%1 study of %2").arg(tr(simulation::TitleOf(study.kind)),
+                                                    study.rocketId.empty() ? Text(study.bodyId) : tr("the whole rocket")));
         if (study.id == book.active) {
             QFont font = top->font(0);
             font.setBold(true);
             top->setFont(0, font);
         }
-        if (!workspace_.session_.GetBodyShape(study.bodyId)) {
+        if (!HasShape(study)) {
             warn(top, tr("The body of this study no longer exists. Right-click and choose Edit Study."));
         }
         if (study.kind == StudyKind::Flow) {
@@ -493,6 +497,9 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
         if (results_.contains(study.id)) {
             const bool old = IsOutOfDate(study.id);
             auto* item = row(top, old ? tr("Results (out of date)") : tr("Results"), QStringLiteral("results-show"), study.id, -2);
+            if (const auto drag = simulation::DragOf(results_.at(study.id).result); drag && !study.rocketId.empty()) {
+                item->setText(0, tr("%1: %2 N of drag").arg(item->text(0), Text(simulation::NumberText(drag->force))));
+            }
             if (old) {
                 warn(item, tr("The study or the body has changed. Press Simulate again."));
             }
@@ -567,6 +574,60 @@ bool Simulation::ShowBrowserMenu(const QTreeWidgetItem* item, const QPoint& at) 
     return true;
 }
 
+// --- What a study is about ---
+
+std::vector<std::string> Simulation::RocketBodies(const Study& study) const {
+    std::vector<std::string> bodies;
+    if (study.rocketId.empty()) {
+        return bodies;
+    }
+    const auto features = workspace_.session_.ListFeatures();
+    const auto rockets = document::RocketsOf(features);
+    const auto rocket = std::ranges::find(rockets, study.rocketId, &document::Rocket::noseFeatureId);
+    if (rocket == rockets.end()) {
+        return bodies;
+    }
+    const auto all = workspace_.session_.ListBodies();
+    for (const auto& feature : features) {
+        if (feature.outputBodyId.empty() || std::ranges::find(rocket->featureIds, feature.id) == rocket->featureIds.end()) {
+            continue;
+        }
+        for (const auto& body : all) {
+            if (body.id == feature.outputBodyId || body.id.starts_with(feature.outputBodyId + ".")) {
+                bodies.push_back(body.id);
+            }
+        }
+    }
+    return bodies;
+}
+
+bool Simulation::HasShape(const Study& study) const {
+    return study.rocketId.empty() ? static_cast<bool>(workspace_.session_.GetBodyShape(study.bodyId)) : !RocketBodies(study).empty();
+}
+
+kernel::Result<kernel::Shape> Simulation::ShapeOf(const Study& study) const {
+    if (study.rocketId.empty()) {
+        return workspace_.session_.GetBodyShape(study.bodyId);
+    }
+    std::vector<std::shared_ptr<const kernel::ShapeImpl>> bodies;
+    for (const auto& id : RocketBodies(study)) {
+        if (const auto shape = workspace_.session_.GetBodyShape(id)) {
+            bodies.push_back(shape.value.Impl());
+        }
+    }
+    if (bodies.empty()) {
+        return kernel::Result<kernel::Shape>::Failure("The rocket no longer exists");
+    }
+    if (const auto known = outsides_.find(study.rocketId); known != outsides_.end() && known->second.bodies == bodies) {
+        return known->second.shape;
+    }
+    const auto rockets = document::RocketsOf(workspace_.session_.ListFeatures());
+    const auto rocket = std::ranges::find(rockets, study.rocketId, &document::Rocket::noseFeatureId);
+    auto& made = outsides_[study.rocketId];
+    made = {std::move(bodies), document::OutsideOf(*rocket)};
+    return made.shape;
+}
+
 // --- Solving ---
 
 bool Simulation::IsOutOfDate(int studyId) const {
@@ -575,7 +636,7 @@ bool Simulation::IsOutOfDate(int studyId) const {
     if (it == results_.end() || !study) {
         return true;
     }
-    const auto shape = workspace_.session_.GetBodyShape(study->bodyId);
+    const auto shape = ShapeOf(*study);
     return !shape || shape.value.Impl() != it->second.shape || WithoutNames(*study) != WithoutNames(it->second.result.study);
 }
 
@@ -595,9 +656,10 @@ void Simulation::OnSolve() {
     }
     simulation::RunRequest request;
     request.study = *study;
-    const auto shape = workspace_.session_.GetBodyShape(study->bodyId);
+    const auto shape = ShapeOf(*study);
     if (!shape) {
-        workspace_.Refuse(tr("The body of this study no longer exists. Choose another one with Edit Study."));
+        workspace_.Refuse(HasShape(*study) ? tr("%1.").arg(Text(shape.error))
+                                           : tr("The body of this study no longer exists. Choose another one with Edit Study."));
         return;
     }
     if (kernel::IsMesh(shape.value)) {
@@ -677,6 +739,18 @@ void Simulation::OnSolve() {
         const QSignalBlocker quiet(show_);
         show_->setChecked(true);
     }
+    const auto nose = study->rocketId.empty() ? kernel::Result<kernel::BoundingBox>::Failure({})
+                                              : workspace_.session_.GetBodyBoundingBox(study->bodyId);
+    if (nose) {
+        // The lines close to a slender rocket would hide it. A cut through its axis shows the air beside
+        // and behind it.
+        const auto region = FlowRegion(results_[study->id]);
+        const double axis = 0.5 * (nose.value.min.y + nose.value.max.y);
+        const QSignalBlocker quietView(flowView_);
+        const QSignalBlocker quietCut(cut_);
+        flowView_->setCurrentIndex(kCutAcrossY);
+        cut_->setValue(static_cast<int>(std::lround(100.0 * (axis - region.min.y) / region.SizeY())));
+    }
     workspace_.ClearError();
     Changed();
     const auto& solved = results_[study->id].result;
@@ -684,10 +758,12 @@ void Simulation::OnSolve() {
         workspace_.Refuse(tr("%1.").arg(Text(solved.warnings.front())));
         return;
     }
+    const auto drag = simulation::DragOf(solved);
     emit workspace_.StatusMessage((flows ? tr("Solved %1 with %2 cells in %3 s.") : tr("Solved %1 with %2 elements in %3 s."))
                                       .arg(Text(study->name))
                                       .arg(solved.flow ? solved.flow->mesh.cellCount : solved.mesh.elements.size())
-                                      .arg(Text(simulation::NumberText(solved.seconds))));
+                                      .arg(Text(simulation::NumberText(solved.seconds))) +
+                                  (drag ? QLatin1Char(' ') + tr("The drag is %1 N.").arg(Text(simulation::NumberText(drag->force))) : QString()));
 }
 
 } // namespace spark3d::ui::desktop

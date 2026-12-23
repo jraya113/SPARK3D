@@ -42,6 +42,13 @@ struct VerticalFlight {
     std::vector<Stage> sides;
     std::vector<double> highestPressures; ///< In each phase of `StagedRocket`, in pascal.
 
+    struct Moment {
+        double time = 0.0;
+        double height = 0.0; ///< Above the launch site.
+        double speed = 0.0;
+    };
+    std::vector<Moment> moments; ///< Every hundredth of a second on the way up.
+
     /// Seconds from burnout to the highest point: the ejection delay to look for.
     [[nodiscard]] double IdealDelay() const { return timeToApogee - burnTime; }
 };

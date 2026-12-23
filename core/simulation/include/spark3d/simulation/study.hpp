@@ -136,6 +136,9 @@ struct Study {
     int modes = 6;                 // Vibration and buckling: how many shapes to find
     double freeTemperature = 20.0; // Celsius, at which the body is free of stress
     Fluid fluid;                   // Flow only
+    /// Flow only: the nose cone feature of a rocket. The study is then about the closed outside of
+    /// the whole rocket, and `bodyId` is its nose cone.
+    std::string rocketId;
 
     friend bool operator==(const Study&, const Study&) = default;
 };

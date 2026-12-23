@@ -1,6 +1,9 @@
 #include "rocket_panel.hpp"
 
 #include "rocket_lists.hpp"
+#ifdef SPARK3D_HAS_MOTOR_LOOKUP
+#include "motor_lookup.hpp"
+#endif
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
 #include "landing_map.hpp"
 #endif
@@ -8,6 +11,7 @@
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/flutter.hpp"
+#include "spark3d/rocketry/tubes.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/materials.hpp"
 #include "spark3d/rocketry/recovery.hpp"
@@ -130,6 +134,13 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     buttons->addWidget(removeMotor_);
     buttons->addStretch();
     column->addLayout(buttons);
+#ifdef SPARK3D_HAS_MOTOR_LOOKUP
+    auto* lookUp = new QPushButton(tr("Look Up Online..."), content);
+    lookUp->setObjectName(QStringLiteral("lookUpMotorButton"));
+    lookUp->setToolTip(tr("Searches ThrustCurve.org for a motor and downloads its thrust"));
+    connect(lookUp, &QPushButton::clicked, this, &RocketPanel::LookUpMotorOnline);
+    column->addWidget(lookUp);
+#endif
     connect(read, &QPushButton::clicked, this, &RocketPanel::AskForMotorFile);
     connect(removeMotor_, &QPushButton::clicked, this,
             [this]() { TakeMotor(std::nullopt); });
@@ -194,6 +205,9 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     AddValue(form, "rocketSpeed", tr("Top speed:"), {});
     AddValue(form, "rocketFlutter", tr("Fins flutter at:"),
              tr("At this speed the weakest fins start to swing by themselves and break. An estimate for firmly glued fins"));
+    AddValue(form, "rocketTubes", tr("Body tubes hold:"),
+             tr("The force along the tube at which the most loaded one buckles or is crushed, and how much of its strength the "
+                "flight uses, with the air coming %1° from the side. An estimate for dry tubes without holes").arg(rocketry::kTubeLoadAngle));
     AddValue(form, "rocketRailExit", tr("Speed off the rail:"), {});
     AddValue(form, "rocketDelay", tr("Best ejection delay:"), tr("Seconds from the last burnout to the highest point"));
     AddValue(form, "rocketDescent", tr("Landing speed:"), tr("With every parachute open"));
@@ -209,8 +223,14 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
                               .arg(kFinLoadAngle));
     connect(strength_, &QPushButton::clicked, this, &RocketPanel::StrengthRequested);
     column->addWidget(strength_);
+    airflow_ = new QPushButton(tr("Detailed Airflow..."), content);
+    airflow_->setObjectName(QStringLiteral("rocketAirflowButton"));
+    airflow_->setToolTip(tr("Prepares a study of the air around the whole rocket, to check the quick estimate of its drag"));
+    connect(airflow_, &QPushButton::clicked, this, &RocketPanel::AirflowRequested);
+    column->addWidget(airflow_);
 #ifndef SPARK3D_HAS_SIMULATION
     strength_->hide();
+    airflow_->hide();
 #endif
     BuildWind(content, column);
     column->addStretch();
@@ -365,6 +385,34 @@ void RocketPanel::FlyInWind() {
     emit FlightOutdated(); // The one before
     flight_ = flight;
 #endif
+}
+
+std::optional<RocketWind> RocketPanel::StudyWind() const {
+    if (rockets_.empty()) {
+        return {};
+    }
+    const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
+    if (!rocket.design.Problems().empty()) {
+        return {};
+    }
+    const auto features = session_.ListFeatures();
+    const auto nose = std::ranges::find(features, rocket.noseFeatureId, &document::FeatureNode::id);
+    if (nose == features.end()) {
+        return {};
+    }
+    RocketWind wind{rocket.noseFeatureId, rocket.name, nose->outputBodyId, kFastestStudyWind};
+    if (const auto motors = setup_.Plan(rocket.design); motors && MotorProblem(rocket.design).isEmpty()) {
+        const auto flight = rocketry::EstimateVerticalFlight(rocket.design, *motors, setup_.Conditions());
+        if (flight.liftsOff) {
+            wind.speed = std::min(wind.speed, flight.maxSpeed);
+        }
+    }
+    const auto air = rocketry::StandardAir(setup_.siteHeight);
+    wind.density = air.density;
+    wind.viscosity = air.density * air.kinematicViscosity;
+    const rocketry::RocketAerodynamics aerodynamics(rocket.design);
+    wind.drag = 0.5 * air.density * wind.speed * wind.speed * aerodynamics.ReferenceArea() * aerodynamics.Drag(wind.speed, air).Total();
+    return wind;
 }
 
 std::optional<FinLoad> RocketPanel::ChooseFin() {
@@ -577,6 +625,16 @@ void RocketPanel::ChooseMotor() {
     }
 }
 
+void RocketPanel::LookUpMotorOnline() {
+#ifdef SPARK3D_HAS_MOTOR_LOOKUP
+    const double room = MountHere().diameter;
+    // Tests set the address of their own server.
+    if (auto motor = LookUpMotor(this, room > 0.0 ? room + kMotorPlay : 0.0, property("motorLookupAddress").toUrl())) {
+        TakeMotor(std::move(motor));
+    }
+#endif
+}
+
 void RocketPanel::TakeMotor(std::optional<Motor> motor) {
     ChangeSetup([&](rocketry::FlightSetup& s) {
         (Stage() == 0 ? s.motor : StageOf(s).motor) = std::move(motor);
@@ -709,6 +767,7 @@ void RocketPanel::Refresh() {
     fly_->setEnabled(false);
     map_->setEnabled(false);
     strength_->setEnabled(false);
+    airflow_->setEnabled(StudyWind().has_value());
     flown_->clear(); // It was about the rocket before the change.
     play_->hide();
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
@@ -780,6 +839,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
     values_.at("rocketStages")->setVisible(drops);
     stagesLabel_->setVisible(drops);
     auto fins = rocketry::CheckFins(design, setup_.Conditions());
+    auto tubes = rocketry::CheckTubes(design);
     if (motors) {
         const Motor& motor = motors->top;
         const auto flight = rocketry::EstimateVerticalFlight(design, *motors, setup_.Conditions());
@@ -820,6 +880,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
             SetValue("rocketSpeed", tr("%1 m/s (Mach %2)").arg(Fixed(flight.maxSpeed, 0), Fixed(flight.maxMach, 2)));
             SetValue("rocketRailExit", tr("%1 m/s").arg(Fixed(flight.railExitSpeed, 1)));
             fins = rocketry::CheckFins(design, *motors, flight, setup_.Conditions());
+            tubes = rocketry::CheckTubes(design, *motors, flight, setup_.Conditions());
             QString delay = tr("%1 s").arg(Fixed(flight.IdealDelay(), 1));
             if (!motor.delays.empty()) {
                 const double nearest = *std::ranges::min_element(motor.delays, {}, [&](double d) {
@@ -861,6 +922,35 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
     }
     if (isAnyUnknown) {
         notes << tr("The flutter speed of some fins is not known, because the stiffness of their material is not known.");
+    }
+
+    const rocketry::TubeCheck* softest = nullptr;
+    for (const auto& check : tubes) {
+        if (!check.strength) {
+            continue;
+        }
+        if (!softest || std::pair(check.share, -check.strength->force) > std::pair(softest->share, -softest->strength->force)) {
+            softest = &check;
+        }
+        if (check.share > rocketry::kSafeTubeShare) {
+            notes << (check.share >= 1.0
+                          ? tr("%1 would buckle in the flight. Use a thicker wall, a stiffer material or a weaker motor.")
+                          : tr("%1 comes close to buckling in the flight. Use a thicker wall, a stiffer material or a weaker motor."))
+                         .arg(QString::fromStdString(check.name));
+        }
+    }
+    if (softest) {
+        QString text = tr("%1 N").arg(Fixed(softest->strength->force, 0));
+        if (tubes.size() > 1) {
+            text += tr(" (%1)").arg(QString::fromStdString(softest->name));
+        }
+        if (softest->share > 0.0) {
+            text += tr(", %1 % used").arg(Fixed(100.0 * softest->share, 0));
+        }
+        SetValue("rocketTubes", text);
+    }
+    if (std::ranges::any_of(tubes, [](const auto& check) { return !check.strength; })) {
+        notes << tr("The strength of some body tubes is not known, because that of their material is not known.");
     }
 
     // All canopies open at once act like one with the sum of their areas.

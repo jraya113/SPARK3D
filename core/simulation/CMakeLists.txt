@@ -29,6 +29,7 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/flow_case.cpp
         src/flow_mesh.cpp
         src/flow_results.cpp
+        src/flow_sizes.cpp
         src/flow_space.cpp
         src/integrate.hpp
         src/report.cpp
@@ -53,8 +54,10 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
             TKGeomBase
             TKBRep
             TKTopAlgo
+            TKMesh
             TKPrim
             TKBO
+            TKShHealing
     )
     target_include_directories(spark3d_simulation_run SYSTEM
         PRIVATE

@@ -209,7 +209,10 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
         case StudyKind::Buckling: note->setText(tr("How much larger the loads may get before a slender body gives way.")); break;
         case StudyKind::Heat: note->setText(tr("How warm each place gets when temperatures no longer change.")); break;
         case StudyKind::HeatStress: note->setText(tr("The temperatures, and the stress that they and the loads cause.")); break;
-        case StudyKind::Flow: note->setText(tr("How a gas or a liquid flows around the body, or through its holes.")); break;
+        case StudyKind::Flow:
+            note->setText(study.rocketId.empty() ? tr("How a gas or a liquid flows around the body, or through its holes.")
+                                                 : tr("How the air flows around the whole rocket. Select another body to study that one instead."));
+            break;
         }
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
@@ -232,8 +235,12 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
                 l.faceIds.clear();
             }
         }
+        const auto chosen = kStudyKinds.at(static_cast<std::size_t>(kind->currentIndex()));
+        if (body2 != study.bodyId || chosen != StudyKind::Flow) {
+            study.rocketId.clear();
+        }
         study.bodyId = body2;
-        study.kind = kStudyKinds.at(static_cast<std::size_t>(kind->currentIndex()));
+        study.kind = chosen;
         study.modes = modes->value();
         if (const auto text = name->text().trimmed(); !text.isEmpty()) {
             study.name = text.toStdString();
