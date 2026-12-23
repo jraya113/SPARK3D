@@ -115,10 +115,11 @@ TEST_F(DesktopInterfaceTest, RibbonFoldsInsteadOfCuttingButtonsOff) {
         return count;
     };
     auto* last = workspace.findChild<QToolButton*>(QStringLiteral("trimButton"));
-    constexpr int kRoomy = 3000; // Enough for every panel, whatever font the system has
+    // Windows may give the new size a moment later.
+    const auto shows = [&]() { return QTest::qWaitFor([&]() { return last->isVisible(); }, 3000); };
+    constexpr int kRoomy = 6000; // Enough for every panel, also with the wide font of a Windows server
     workspace.resize(kRoomy, 800);
-    QApplication::processEvents();
-    EXPECT_TRUE(last->isVisible());
+    EXPECT_TRUE(shows()) << page->sizeHint().width() << " needed, " << page->width() << " there";
     EXPECT_EQ(cutOff(), 0);
     workspace.resize(800, 700);
     QApplication::processEvents();
@@ -126,8 +127,7 @@ TEST_F(DesktopInterfaceTest, RibbonFoldsInsteadOfCuttingButtonsOff) {
     EXPECT_EQ(cutOff(), 0);
     EXPECT_LE(workspace.width(), 800);
     workspace.resize(kRoomy, 800);
-    QApplication::processEvents();
-    EXPECT_TRUE(last->isVisible());
+    EXPECT_TRUE(shows()) << page->sizeHint().width() << " needed, " << page->width() << " there";
 }
 
 TEST_F(DesktopInterfaceTest, EveryRibbonButtonHasAnIconAndATip) {

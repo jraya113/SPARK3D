@@ -1,0 +1,209 @@
+// Break Out, Slice and Crop with real clicks, and the notes that measure holes, threads and chamfers.
+
+#include "desktop_drawing_fixture.hpp"
+
+#include "spark3d/drawing/feature_notes.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
+
+#include <QDialog>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <string>
+
+namespace {
+
+using spark3d::document::FeatureNode;
+using spark3d::document::FeatureType;
+using spark3d::drawing::DimensionStandard;
+using spark3d::drawing::NoteKind;
+
+class DrawingCutTest : public DesktopDrawingTest {
+protected:
+    DrawingCutTest() { Canvas().resize(1200, 850); }
+
+    void Key(int key) {
+        QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+        QApplication::sendEvent(&Canvas(), &press);
+    }
+    const auto& Lines(int view) {
+        lines_ = Canvas().CurrentModel().Geometry(TheSheet(), *FindView(TheSheet(), view));
+        return *lines_;
+    }
+    std::string NoteText(std::size_t index) {
+        const auto& note = TheSheet().notes.at(index);
+        return spark3d::drawing::TextOf(note, Lines(note.view), 1.0, DimensionStandard::Asme).value_or("lost");
+    }
+    /// The middle of a view in its own coordinates.
+    Vec2 Middle(int view) { return Lines(view).Center(); }
+
+private:
+    std::shared_ptr<const spark3d::drawing::ViewGeometry> lines_;
+};
+
+TEST_F(DrawingCutTest, BreakOutAsksForItsDepth) {
+    const int top = AddTopView();
+    const Vec2 middle = Middle(top);
+    const auto draw = [&]() {
+        Click(QStringLiteral("breakOutButton"));
+        ClickAt(At(top, middle.u, middle.v)); // The view
+        ClickAt(At(top, middle.u - 10, middle.v - 8));
+        ClickAt(At(top, middle.u + 10, middle.v - 8));
+        ClickAt(At(top, middle.u + 10, middle.v + 8));
+        ClickAt(At(top, middle.u - 10, middle.v + 8));
+    };
+    draw();
+    WithPanel([&]() { ClickAt(At(top, middle.u - 10, middle.v - 8)); QApplication::processEvents(); }, // The first point closes it.
+              [&](QDialog& panel) {
+                  EXPECT_FALSE(Canvas().Graphics().strokes.empty());
+                  Accept(panel, {{"how", 1}, {"depth", 5.0}});
+              });
+    ASSERT_EQ(FindView(TheSheet(), top)->breakOuts.size(), 1U);
+    EXPECT_EQ(FindView(TheSheet(), top)->breakOuts[0].depth, 5.0);
+    EXPECT_FALSE(Lines(top).cuts.empty());
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::Select);
+
+    draw();
+    WithPanel([&]() { Key(Qt::Key_Return); QApplication::processEvents(); }, [&](QDialog& panel) { panel.reject(); });
+    EXPECT_EQ(FindView(TheSheet(), top)->breakOuts.size(), 1U) << "Cancel leaves the sheet as it was";
+
+    Edit(top, {{"breakOuts", 0}});
+    EXPECT_TRUE(FindView(TheSheet(), top)->breakOuts.empty());
+}
+
+TEST_F(DrawingCutTest, EscapeTakesPointsOfABreakOutBack) {
+    const int top = AddTopView();
+    const Vec2 middle = Middle(top);
+    Click(QStringLiteral("breakOutButton"));
+    ClickAt(At(top, middle.u, middle.v));
+    ClickAt(At(top, middle.u, middle.v));
+    ClickAt(At(top, middle.u + 9, middle.v));
+    Key(Qt::Key_Return);
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::BreakOut) << "Two points enclose nothing";
+    for (int i = 0; i < 4; ++i) {
+        Key(Qt::Key_Escape);
+    }
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::Select);
+    EXPECT_TRUE(FindView(TheSheet(), top)->breakOuts.empty());
+}
+
+TEST_F(DrawingCutTest, CropKeepsWhatIsInsideTheFrame) {
+    const int top = AddTopView();
+    const Vec2 middle = Middle(top);
+    Click(QStringLiteral("cropViewButton"));
+    ClickAt(At(top, middle.u, middle.v));
+    ClickAt(At(top, middle.u, middle.v));
+    ClickAt(At(top, middle.u + 0.5, middle.v + 0.5));
+    EXPECT_FALSE(FindView(TheSheet(), top)->crop) << "Too small";
+    ClickAt(At(top, middle.u + 40, middle.v + 25));
+    ASSERT_TRUE(FindView(TheSheet(), top)->crop) << status;
+    EXPECT_NEAR(Lines(top).low.u, middle.u, 0.2);
+    EXPECT_NEAR(Lines(top).high.v, middle.v + 25, 0.2);
+    Edit(top, {{"crop", 0}});
+    EXPECT_FALSE(FindView(TheSheet(), top)->crop);
+}
+
+TEST_F(DrawingCutTest, SlicesComeFromLinesInAnotherView) {
+    AddFourViews();
+    const auto views = TheSheet().views;
+    const int front = views[0].id;
+    const auto side = std::find_if(views.begin(), views.end(), [](const View& view) { return view.direction.u > 0.9; });
+    ASSERT_NE(side, views.end());
+    const Vec2 middle = Middle(front);
+    Click(QStringLiteral("sliceViewButton"));
+    ClickAt(At(side->id, Middle(side->id).u, Middle(side->id).v));
+    ClickAt(At(side->id, Middle(side->id).u, Middle(side->id).v));
+    EXPECT_TRUE(FindView(TheSheet(), side->id)->slices.empty()) << "The line belongs in another view";
+    ClickAt(At(front, middle.u, middle.v + 15));
+    ClickAt(At(front, middle.u, middle.v - 15));
+    ASSERT_EQ(FindView(TheSheet(), side->id)->slices.size(), 1U) << status;
+    EXPECT_EQ(Lines(side->id).error, "");
+    EXPECT_EQ(Lines(side->id).cuts.size(), 1U);
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::Slice) << "More lines may follow";
+    Key(Qt::Key_Return);
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::Select);
+    Edit(side->id, {{"slices", 0}});
+    EXPECT_TRUE(FindView(TheSheet(), side->id)->slices.empty());
+}
+
+TEST_F(DrawingCutTest, HoleNotesNameTheThread) {
+    // A hole for M8 from above, with the thread only noted.
+    const auto body = session.ListBodies().front().id;
+    const auto faces = session.ListFaces(body);
+    const auto highest = std::max_element(faces.begin(), faces.end(), [](const auto& a, const auto& b) { return a.info.centroid.z < b.info.centroid.z; });
+    FeatureNode hole;
+    hole.type = FeatureType::Hole;
+    hole.name = "Hole";
+    hole.targetBodyId = body;
+    hole.targetFaceId = highest->id;
+    hole.parameters = {{"diameter", 6.8}, {"depth", 15.0}};
+    ASSERT_TRUE(session.AddFeature(hole).ok);
+    std::string wall;
+    for (const auto& face : session.ListFaces(body)) {
+        const auto cylinder = spark3d::kernel::DescribeCylinderFace(session.GetBodyShape(body).value, face.currentIndex);
+        if (cylinder && std::abs(cylinder.value.radius - 3.4) < 1.0e-6) {
+            wall = face.id;
+        }
+    }
+    ASSERT_FALSE(wall.empty());
+    FeatureNode thread;
+    thread.type = FeatureType::Thread;
+    thread.name = "Thread";
+    thread.targetBodyId = body;
+    thread.targetFaceId = wall;
+    thread.parameters = {{"pitch", 1.25}, {"length", 12.0}, {"modeled", 0.0}};
+    const auto threaded = session.AddFeature(thread);
+    ASSERT_TRUE(threaded.ok) << threaded.error;
+    workspace.RefreshFromDocument();
+
+    const int top = AddTopView();
+    ASSERT_EQ(Lines(top).holes.size(), 1U);
+    const Vec2 at = Lines(top).holes[0].at;
+    Click(QStringLiteral("holeNoteButton"));
+    ClickAt(At(top, at.u + 20.0, at.v)); // Nothing is here.
+    ClickAt(At(top, at.u + 3.4, at.v));
+    ClickAt(At(top, at.u + 50.0, at.v + 40.0));
+    ASSERT_EQ(TheSheet().notes.size(), 1U) << status;
+    EXPECT_EQ(TheSheet().notes[0].kind, NoteKind::Hole);
+    EXPECT_NE(NoteText(0).find("Ø6.8"), std::string::npos) << NoteText(0);
+    EXPECT_NE(NoteText(0).find("\nM8x1.25"), std::string::npos) << NoteText(0);
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::HoleNote);
+}
+
+TEST_F(DrawingCutTest, ChamferNotesAreMeasured) {
+    const auto body = session.ListBodies().front().id;
+    const auto edges = session.ListEdges(body);
+    // The upper edge at the right, along y
+    const auto corner = std::max_element(edges.begin(), edges.end(), [](const auto& a, const auto& b) {
+        return a.info.midpoint.x + a.info.midpoint.z < b.info.midpoint.x + b.info.midpoint.z;
+    });
+    FeatureNode chamfer;
+    chamfer.type = FeatureType::Chamfer;
+    chamfer.name = "Chamfer";
+    chamfer.targetBodyId = body;
+    chamfer.targetEdgeIds = {corner->id};
+    chamfer.parameters = {{"distance", 3.0}};
+    const auto made = session.AddFeature(chamfer);
+    ASSERT_TRUE(made.ok) << made.error;
+    workspace.RefreshFromDocument();
+
+    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 0}, {"scale", 6}});
+    const int front = TheSheet().views.back().id;
+    const Vec2 high = Lines(front).high;
+    Click(QStringLiteral("chamferNoteButton"));
+    ClickAt(At(front, high.u - 1.5, high.v - 1.5));
+    ClickAt(At(front, high.u - 20.0, high.v));
+    ClickAt(At(front, high.u + 25.0, high.v + 25.0));
+    ASSERT_EQ(TheSheet().notes.size(), 1U) << status;
+    EXPECT_EQ(NoteText(0), "3 X 45°");
+
+    // Words can stand around the size.
+    WithPanel([&]() { emit Canvas().EditRequested(TheSheet().notes[0].id); }, [&](QDialog& panel) {
+        panel.findChild<QPlainTextEdit*>(QStringLiteral("text"))->setPlainText(QStringLiteral("<NOTE> TYP"));
+        panel.accept();
+    });
+    EXPECT_EQ(NoteText(0), "3 X 45° TYP");
+}
+
+} // namespace

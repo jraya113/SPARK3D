@@ -8,6 +8,8 @@
 #include <QMenu>
 #include <QToolButton>
 
+#include <algorithm>
+#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -205,6 +207,25 @@ void DesktopWorkspace::SetVisualStyle(DisplayMode mode) {
         }
     }
     ShowViewLook();
+}
+
+QStringList DesktopWorkspace::StyleNames() {
+    QStringList names;
+    for (const auto& style : kStyles) {
+        names << tr(style.label);
+    }
+    return names;
+}
+
+int DesktopWorkspace::CurrentStyle() const {
+    const auto it = std::find_if(std::begin(kStyles), std::end(kStyles), [this](const auto& style) { return style.mode == visualStyle_; });
+    return static_cast<int>(it - std::begin(kStyles));
+}
+
+void DesktopWorkspace::ChooseStyle(int style) {
+    if (style >= 0 && style < static_cast<int>(std::size(kStyles))) {
+        SetVisualStyle(kStyles[style].mode);
+    }
 }
 
 void DesktopWorkspace::SetGroundAndShadows(const GroundAndShadows& wanted) {

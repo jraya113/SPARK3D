@@ -27,6 +27,7 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
     src/drawing_browser.cpp
+    src/drawing_cut_tools.cpp
     src/drawing_placing.cpp
     src/new_drawing_dialog.cpp
     src/new_drawing_dialog.hpp
@@ -70,6 +71,9 @@ add_library(spark3d_ui_desktop STATIC
     src/file_path.hpp
     src/find_features_command.cpp
     src/home_page.cpp
+    src/ribbon_tabs.cpp
+    src/browser_menu.cpp
+    src/properties_window.cpp
     src/library_commands.cpp
     src/marking_menu_widget.cpp
     src/mold_checks.cpp
@@ -128,6 +132,16 @@ add_library(spark3d_ui_desktop STATIC
     src/body_visibility.cpp
     src/presentation_commands.cpp
     src/ribbon_view_tab.cpp
+    src/alias_box.cpp
+    src/alias_box.hpp
+    src/app_options.cpp
+    src/app_options.hpp
+    src/command_catalog.cpp
+    src/command_catalog.hpp
+    src/command_keys.cpp
+    src/customize_window.cpp
+    src/customize_window.hpp
+    src/options_commands.cpp
     src/section_tool.cpp
     src/section_tool.hpp
     src/view_look_commands.cpp

@@ -45,6 +45,7 @@ constexpr const char* kWiring = "wiring";
 constexpr const char* kAircraft = "aircraft";
 constexpr const char* kView = "view";
 constexpr const char* kSheet = "parameterSheet";
+constexpr const char* kAssembly = "assembly"; // It was started as one
 constexpr const char* kExploded = kExplodedProperty;
 constexpr const char* kRocketFlight = "rocketFlight";
 // Only in the automatic copy of a presentation, which holds the model too
@@ -154,6 +155,8 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     sectionTool_->EndSection();
     SetObjectVisibility({});
     hiddenBodies_.clear();
+    openEnvironments_.clear();
+    isAssembly_ = false;
     partColors_ = false;
     ChangeDocumentView(NewDocumentView(viewOptions_));
     RestoreMaterial({});
@@ -218,6 +221,9 @@ document::DocumentState DesktopWorkspace::WholeState(const QString& file, QStrin
     } else if (const QString exploded = exploded_.ToText(); !exploded.isEmpty()) {
         state.properties[kExploded] = exploded.toStdString();
     }
+    if (isAssembly_) {
+        state.properties[kAssembly] = "1";
+    }
     if (device_) {
         state.properties[kDevice] = electronics::Serialize(*device_);
     }
@@ -268,6 +274,7 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     documentPath_ = file;
     documentName_ = QFileInfo(file).completeBaseName();
     AddRecentFile(file);
+    KeepPicture(file);
     ClearError();
     MarkSaved();
     RefreshDrawing(); // The title block shows the name of the document.
@@ -401,6 +408,8 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         }
     }
     device_ = std::move(device);
+    openEnvironments_.clear();
+    isAssembly_ = !property(kAssembly).isEmpty();
     circuitSetup_ = property(kCircuit).toStdString();
     wiring_ = property(kWiring).toStdString();
     aircraftData_ = property(kAircraft).toStdString();

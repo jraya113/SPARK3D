@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
+#include "model_files.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "render_page.hpp"
@@ -86,8 +87,9 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     };
     const auto addCommand = [this, addButton](const char* name, const char* icon, const char* command) {
         const QString id = QString::fromLatin1(command);
-        connect(addButton(name, icon, CommandTip(id)), &QToolButton::clicked, this,
-                [this, id]() { ExecuteRegistryCommand(id); });
+        auto* button = addButton(name, icon, CommandLabel(id));
+        button->setProperty("command", id); // ApplyCustomization adds the keys.
+        connect(button, &QToolButton::clicked, this, [this, id]() { ExecuteRegistryCommand(id); });
     };
 
     auto* badge = new QLabel(qat);
@@ -194,26 +196,7 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
         }
         // The completer writes the name into the field after this.
         QTimer::singleShot(0, search, &QLineEdit::clear);
-        viewportHost_->setFocus();
-        if (match->second->isEnabled() && ribbon_->isEnabled()) {
-            // A drawing command needs the sheet, a render command the picture, and all others need the model.
-            const bool forDrawing = ribbon_->widget(drawingTabIndex_)->isAncestorOf(match->second);
-            if (forDrawing) {
-                ribbon_->setCurrentIndex(drawingTabIndex_);
-            } else if (ribbon_->widget(sheetAnnotateTabIndex_)->isAncestorOf(match->second)) {
-                ribbon_->setCurrentIndex(drawingTabIndex_); // The other tab comes with the sheet.
-                ribbon_->setCurrentIndex(sheetAnnotateTabIndex_);
-            } else if (ribbon_->widget(renderTabIndex_)->isAncestorOf(match->second)) {
-                ribbon_->setCurrentIndex(renderTabIndex_);
-            } else if (pdmTabIndex_ >= 0 && ribbon_->widget(pdmTabIndex_)->isAncestorOf(match->second)) {
-                ribbon_->setCurrentIndex(pdmTabIndex_);
-            } else {
-                LeaveDrawing();
-            }
-            match->second->click();
-        } else {
-            Refuse(tr("%1 cannot be used right now.").arg(name));
-        }
+        PressInRibbon(match->second, name);
     };
     connect(completer, qOverload<const QString&>(&QCompleter::activated), this, run);
     connect(search, &QLineEdit::returnPressed, this, [completer, search, run]() {
@@ -228,14 +211,6 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
 QString DesktopWorkspace::CommandLabel(const QString& commandId) {
     const auto* command = shell::CommandRegistry::Instance().FindById(commandId.toStdString());
     return command ? QString::fromStdString(command->label) : commandId;
-}
-
-QString DesktopWorkspace::CommandTip(const QString& commandId) {
-    const auto* command = shell::CommandRegistry::Instance().FindById(commandId.toStdString());
-    if (!command || command->shortcut.empty()) {
-        return CommandLabel(commandId);
-    }
-    return tr("%1 (%2)").arg(CommandLabel(commandId), QString::fromStdString(command->shortcut));
 }
 
 void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
@@ -373,8 +348,14 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         lastCommand_ = QString::fromStdString(id);
         if (RunSketchCommand(id)) { return; }
         if (!id.starts_with("file.")) {
-            Refuse(tr("Finish the sketch first."));
-            return;
+            if (OnTablet() || id.starts_with("view.") || id.starts_with("select.") || id.starts_with("tools.")) {
+                Refuse(tr("Finish the sketch first."));
+                return;
+            }
+            // As in Autodesk Inventor, a command of the model finishes the sketch and uses it.
+            if (!OnFinishSketch()) {
+                return;
+            }
         }
     }
     if (renderShown_ && (id == "edit.undo" || id == "edit.redo")) {
@@ -424,53 +405,6 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     (this->*command->second)();
 }
 
-void DesktopWorkspace::BuildShortcuts() {
-    auto* escape = new QAction(tr("Stop the tool"), this);
-    escape->setShortcut(Qt::Key_Escape);
-    escape->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-    escape->setEnabled(false);
-    connect(escape, &QAction::triggered, this, &DesktopWorkspace::OnSketchEscape);
-    addAction(escape);
-    sketchShortcuts_.push_back(escape);
-    for (const auto& command : shell::CommandRegistry::Instance().AllCommands()) {
-        if (command.shortcut.empty() || command.id == "ui.toggle_mode") {
-            continue; // The shell owns the mode switch, because it must work in tablet mode too.
-        }
-        const QString id = QString::fromStdString(command.id);
-        auto* action = new QAction(QString::fromStdString(command.label), this);
-        action->setObjectName(id);
-        action->setShortcut(QKeySequence(QString::fromStdString(command.shortcut)));
-        // The tablet workspace is in the same window, so stay silent while it is shown.
-        action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-        if (command.id == "model.delete_heal") {
-            connect(action, &QAction::triggered, this, [this, id]() {
-                if (DeleteInSimulation()) {
-                    return;
-                }
-                if (const int view = FocusedView(); view != 0) {
-                    ParameterDialog::RunCommand(this, [this, view]() { DeleteView(view); });
-                } else if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
-                    ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
-                } else if (const int annotation = FocusedAnnotation(); annotation != 0) {
-                    ParameterDialog::RunCommand(this, [this, annotation]() { DeleteAnnotation(annotation); });
-                } else {
-                    ExecuteRegistryCommand(id);
-                }
-            });
-        } else {
-            connect(action, &QAction::triggered, this, [this, id]() { ExecuteRegistryCommand(id); });
-        }
-        addAction(action);
-        if (command.sketchOnly) {
-            action->setEnabled(false);
-            sketchShortcuts_.push_back(action);
-        } else if (!command.id.starts_with("file.") && !command.id.starts_with("edit.") &&
-                   command.id != "view.fit_all") {
-            modelShortcuts_.push_back(action); // Delete, for one, belongs to the sketch while one is open.
-        }
-    }
-}
-
 void DesktopWorkspace::OnNewPart() {
     if (AskForUnit(tr("New Part"))) {
         StartPart();
@@ -483,9 +417,17 @@ void DesktopWorkspace::StartPart() {
     }
 }
 
+void DesktopWorkspace::OnNewSheetMetal() {
+    if (AskForUnit(tr("New Sheet Metal Part")) && StartNewDocument(tr("Part%1"))) {
+        SelectRibbonTabByName(tr("Sheet Metal"));
+    }
+}
+
 void DesktopWorkspace::OnNewAssembly() {
     if (AskForUnit(tr("New Assembly")) && StartNewDocument(tr("Assembly%1"))) {
-        SelectRibbonTabByName(tr("Assemble"));
+        isAssembly_ = true;
+        RefreshFromDocument();
+        GoToTab(FirstTab());
     }
 }
 
@@ -493,8 +435,14 @@ void DesktopWorkspace::OnNewDrawing() {
     if (!OnFinishSketch()) {
         return;
     }
+    if (atHome_) {
+        const QString model = QFileDialog::getOpenFileName(this, tr("Choose What to Draw"), QString(), OpenFilter(true));
+        if (model.isEmpty() || !OpenInTab(model)) {
+            return;
+        }
+    }
     // A drawing that was started already is shown as it is.
-    if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty() && !StartDrawing()) {
+    if (IsDrawingUntouched() && !StartDrawing()) {
         return;
     }
     OpenDrawing();
@@ -506,7 +454,7 @@ void DesktopWorkspace::OpenDrawing() {
     }
     ShowHome(false);
     if (!drawingShown_) {
-        ribbon_->setCurrentIndex(drawingTabIndex_);
+        GoToTab(drawingTabIndex_);
     }
     emit StatusMessage(Unit() == document::LengthUnit::Inch
                            ? tr("Use Base View to put the model on the sheet. Dimensions are in inches, like the model.")

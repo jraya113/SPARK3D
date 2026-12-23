@@ -1,3 +1,4 @@
+#include "app_options.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "sketch_canvas.hpp"
@@ -166,6 +167,14 @@ void DesktopWorkspace::PlaceSketch(document::FeatureNode place) {
         Refuse(QString::fromStdString(plane.error));
         return;
     }
+    if (const auto moved = session_.GetFeature(std::exchange(redefineSketch_, {}))) {
+        auto changed = place;
+        changed.id = moved->id;
+        changed.name = moved->name;
+        changed.sketch = moved->sketch;
+        ChangeFeature(changed, tr("Moved %1 to the plane.").arg(QString::fromStdString(moved->name)));
+        return;
+    }
     place.plane = plane.value;
     OpenSketch(place, {});
 }
@@ -186,6 +195,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         sketchCanvas_->hide();
         sketchCanvas_->installEventFilter(this);
         sketchCanvas_->SetProjector([this](const viewport::CameraState& camera) { return InProjection(camera); });
+        sketchCanvas_->SetConstraintsShown(Options().showConstraints);
         PlaceSketchCanvas();
         connect(sketchCanvas_, &SketchCanvas::Changed, this, [this]() {
             ClearError();
@@ -253,7 +263,9 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         viewport_->SetDatumsVisible(false); // The sketch draws its own axes.
     }
     EnterSketchMode();
-    sketchCanvas_->FaceSketch(viewOptions_.animate);
+    if (Options().faceSketch) {
+        sketchCanvas_->FaceSketch(viewOptions_.animate);
+    }
     UpdateSketchDofStatus();
     if (!lost.isEmpty()) {
         Refuse(tr("These projected edges no longer match the model and keep their old place: %1")

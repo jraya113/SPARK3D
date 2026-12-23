@@ -20,7 +20,7 @@ UTF-8 JSON. `format` is `"SPARK3D document"`, and `version` is 1. The version go
 
 - `features` is the history of the model, in order. Each one has a `type`, `parameters`, and the bodies, faces and edges that it works on. An imported body has its shape in `brep`, and a part of an assembly has the path of its file in `component`, relative to this document. A solid from a sketch can have `areas`: the closed areas of the sketch that it uses, each with a point `inside` and the numbers of the curves around it in `border`. Without them it uses the whole sketch.
 - `parameters` are the global parameters with their formulas.
-- `boundaryGroups`, `configurations`, `rules`, `records` and `animation` belong to the features with the same names in the user manual.
+- `boundaryGroups`, `configurations`, `rules`, `records` and `animation` belong to the features with the same names in the user manual. Each of the `records` is a text by name. `project` has the part number, revision, title, description and comments, and `browser` the names and colors of bodies, the folders, and which sketches are shared, shown or show their sizes. Both are JSON, and leaving them out changes no shape.
 - `properties` are settings by name. `material` is the name of the material, and `materialData` is a CSV table with all values of each material that the document uses, so that the document keeps the numbers it was designed with.
 
 Lengths are in millimeters and angles in degrees, unless the name of the value says otherwise.

@@ -1,7 +1,9 @@
 #include "spark3d/document/bill_of_materials.hpp"
 
 #include "spark3d/document/body_materials.hpp"
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/project_properties.hpp"
 #include "spark3d/generators/library.hpp"
 
 #include <algorithm>
@@ -37,6 +39,9 @@ BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fall
     BomLine line;
     line.name = part.shownConfiguration.empty() ? part.name : part.name + " (" + part.shownConfiguration + ")";
     line.file = part.file;
+    if (const auto project = part.records.find(std::string(kProjectRecord)); project != part.records.end()) {
+        line.partNumber = ParseProjectProperties(project->second).partNumber;
+    }
     line.configuration = part.shownConfiguration;
     line.mirrored = mirrored && !generators::IsLibraryKey(part.file); // A mirrored bolt is the same bolt
     line.count = 1;
@@ -92,6 +97,7 @@ std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::
                                      const std::string& fallback, const DensityOf& density) {
     const auto features = session.ListFeatures();
     const auto materials = BodyMaterials(session);
+    const auto notes = ReadBrowserNotes(session);
     std::vector<BomLine> lines;
     for (const auto& body : session.ListBodies()) {
         const auto placed = ComponentOfBody(features, body.id);
@@ -99,7 +105,8 @@ std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::
         if (placed.component && placed.component->component) {
             line = LineOf(*placed.component->component, placed.mirrored, fallback, density);
         } else {
-            line.name = body.name.empty() ? body.id : body.name;
+            const auto named = notes.bodyNames.find(body.id);
+            line.name = named != notes.bodyNames.end() ? named->second : body.name.empty() ? body.id : body.name;
             const auto own = materials.find(body.id);
             line.material = own == materials.end() ? material : own->second;
             line.count = 1;
