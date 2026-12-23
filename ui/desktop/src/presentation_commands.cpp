@@ -262,11 +262,14 @@ void DesktopWorkspace::ShowUsableTabs() {
         viewport_->SetDatumsVisible(all && !inSketch_); // Axes and work planes are for building the model.
     }
     const QStringList usable{tr("Presentation"), tr("Drawing"), tr("Render"), tr("Inspect"), tr("View"), tr("PDM")};
-    if (!all && !usable.contains(ribbon_->tabText(ribbon_->currentIndex()))) {
+    if (!all && !usable.contains(TabName(ribbon_->currentIndex()))) {
         SelectRibbonTabByName(tr("Presentation"));
     }
     for (int i = 0; i < ribbon_->count(); ++i) {
-        const bool shows = all || usable.contains(ribbon_->tabText(i));
+        if (i == sheetAnnotateTabIndex_ || (i == modelAnnotateTabIndex_ && drawingShown_)) {
+            continue; // ShowDrawingTabs decides about these.
+        }
+        const bool shows = all || usable.contains(TabName(i));
         if (ribbon_->isTabVisible(i) != shows) {
             ribbon_->setTabVisible(i, shows);
         }

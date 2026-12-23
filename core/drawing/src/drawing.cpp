@@ -70,7 +70,18 @@ bool FollowsParent(const View& view) {
 
 } // namespace
 
-std::string NextLetter(const Drawing& drawing) {
+std::string LetterAt(int index, bool forDatum) {
+    // S, X and Z look like other marks beside a section line.
+    const std::string_view letters = forDatum ? "ABCDEFGHJKLMNPRSTUVWXYZ" : "ABCDEFGHJKLMNPRTUVWY";
+    const int count = static_cast<int>(letters.size());
+    std::string out;
+    for (int rest = index; rest >= 0; rest = rest / count - 1) {
+        out.insert(out.begin(), letters[static_cast<std::size_t>(rest % count)]);
+    }
+    return out;
+}
+
+std::string NextLetter(const Drawing& drawing, bool forDatum) {
     std::set<std::string> used;
     for (const auto& sheet : drawing.sheets) {
         for (const auto& view : sheet.views) {
@@ -82,13 +93,10 @@ std::string NextLetter(const Drawing& drawing) {
             }
         }
     }
-    for (int round = 0;; ++round) {
-        // I, O, Q and X look like digits or marks, so drawings leave them out.
-        for (const char c : std::string("ABCDEFGHJKLMNPRSTUVWYZ")) {
-            const std::string name = std::string(1, c) + (round == 0 ? std::string() : std::to_string(round));
-            if (!used.contains(name)) {
-                return name;
-            }
+    for (int i = 0;; ++i) {
+        const std::string name = LetterAt(i, forDatum);
+        if (!used.contains(name)) {
+            return name;
         }
     }
 }
@@ -243,6 +251,7 @@ std::string LastRevision(const Drawing& drawing) {
 
 Drawing NewDrawing() {
     Drawing drawing;
+    drawing.zones = true;
     AddSheet(drawing);
     return drawing;
 }
@@ -295,7 +304,7 @@ int AddNote(Drawing& drawing, Sheet& sheet, Note note) {
 
 int AddSymbol(Drawing& drawing, Sheet& sheet, Symbol symbol) {
     if (auto* datum = std::get_if<Datum>(&symbol.sign); datum && datum->letter.empty()) {
-        datum->letter = NextLetter(drawing);
+        datum->letter = NextLetter(drawing, true);
     }
     symbol.id = drawing.nextId++;
     sheet.symbols.push_back(std::move(symbol));
@@ -458,6 +467,20 @@ Placement PlacementTowards(const Vec2& parentCenter, const Vec2& to) {
     static constexpr std::array<Vec2, 8> kDirections{
         Vec2{1, 0}, {kHalf, kHalf}, {0, 1}, {-kHalf, kHalf}, {-1, 0}, {-kHalf, -kHalf}, {0, -1}, {kHalf, -kHalf}};
     return {kDirections[static_cast<std::size_t>(eighth)], eighth % 2 == 1};
+}
+
+View ProjectedFrom(const View& parent, const Placement& placement) {
+    View view;
+    view.kind = ViewKind::Projected;
+    view.parent = parent.id;
+    view.scaleOfParent = true;
+    view.scale = parent.scale;
+    view.tangentEdges = parent.tangentEdges;
+    view.shaded = parent.shaded;
+    view.direction = placement.direction;
+    view.pictorial = placement.pictorial;
+    view.hiddenLines = parent.hiddenLines && !placement.pictorial;
+    return view;
 }
 
 } // namespace spark3d::drawing

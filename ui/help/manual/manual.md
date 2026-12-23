@@ -1472,7 +1472,8 @@ It gets the next free letter. I, O and Q are left out. Pick two faces for a datu
 
 Limits the form, the direction or the place of a face, a hole or a shaft.
 
-Choose what it limits, and type the tolerance and up to three datums. **Round zone** is for the axis of a hole or shaft. Write `(M)` or `(L)` after a value for the letter in a circle.
+Choose what it limits, and type the tolerance and up to three datums. **Round zone** is for the axis of a hole or shaft. 
+Letters in brackets become signs: `(M)` and `(L)` for the most and the least material, `(P)`, `(F)`, `(T)`, `(U)`, and `(ST)` for a statistical tolerance. **Goes** puts the circle for all around or all over at the arrow. **Second row** adds a tighter tolerance below the first: *Composite* shares its sign, and any other choice has its own.
 
 #### Surface Texture on the model {#modelSurfaceButton icon=model-surface}
 
@@ -1514,9 +1515,11 @@ The chain runs along one direction. Angles, bending, and flatness or squareness 
 
 #### Annotation Settings {#annotationSettingsButton icon=annotation-settings}
 
-Sets the general tolerance of the part and the height of the letters.
+Sets the standard, the general tolerance of the part and the height of the letters.
 
-The general tolerance applies to every size without one of its own. The classes f, m, c and v are from ISO 2768-1, and A to D from ISO 13920 for welded parts.
+**Standard** is ASME Y14.5-2018 for new parts, or ISO. It decides how numbers and signs are written and what **Check Annotations** looks for.
+
+The general tolerance applies to every size without one of its own. The classes f, m, c and v are from ISO 2768-1, and A to D from ISO 13920 for welded parts. **By the number of decimals** is usual with ASME: a size written as 5.25 gets the tolerance for X.XX. The title block of the drawing shows these tolerances.
 
 #### Show or Hide Annotations {#showAnnotationsButton icon=annotations-show}
 
@@ -2666,11 +2669,13 @@ The propellers do not turn in the picture. The winged drone Peregrine only hover
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.
 
+While the sheet is shown, the tab is called **Place Views**, and **Annotate** beside it has the dimensions, texts, symbols, tables and balloons.
+
 ![A sheet with three views and an isometric view of the plate, and a title block in the lower right corner.](images/drawing-sheet.png)
 
-To make a drawing:
+The first click on the **Drawing** tab asks for the paper, as [New Drawing](#newDrawingAction) does. Then make the drawing:
 
-1. Click **Base View**, choose the side of the model and click **OK**.
+1. Click **Base View**. Drag the view to its place, and click beside it for each other view you want. Then click **OK**.
 2. Add more views with **Projected View**, **Section** or **Detail**.
 3. Add sizes with **Dimension**, and notes with **Text**.
 4. Double-click the title block to fill it in.
@@ -2683,16 +2688,27 @@ On the sheet:
 - **Delete** removes what is selected, together with the views made from it. **Esc** goes one step back.
 - The wheel zooms, the middle button moves the sheet, and a double click with the middle button fits it.
 - Undo and Redo work on the drawing while the sheet is shown.
+- A view of a large model is a dashed box until it is finished. You can keep working meanwhile. **Cancel** in the bar above the sheet stops the work, and **Continue** takes it up again.
 
 The drawing is saved in the document. A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
+
+The browser at the left lists the sheets with their views and tables, and a view stands below the one that it comes from. Click a view to select it, and double-click it to change it. Double-click a sheet to show it, or right-click it for **Edit Sheet** and **Delete Sheet**.
+
+The paper on the screen is cream. It prints white.
 
 On the tablet, tap **Drawing** in the menu. See [Make a drawing](#tablet-drawing).
 
 #### Base View {#baseViewsButton icon=base-views}
 
-Puts a view of the model on the sheet, seen from the side you choose.
+Puts one view of the model on the sheet. While the panel is open:
 
-On an empty sheet, it also adds the top, side and isometric views. Clear that box for a single view. **Automatic** takes the largest usual scale that fits. You can also type a scale, such as `1:4`.
+- Drag the view to where it belongs.
+- Turn it with the small cube beside it: the four arrows show the next side, the round arrows turn it on the paper, and a click on the cube changes to the isometric view and back. **Orientation** in the panel does the same.
+- Move the mouse beside the view to see what the model looks like from there, and click to add that view. To the left, right, top and bottom are straight views, and in the corners isometric ones. Drag them to adjust their distance. **Backspace** takes the last one back.
+
+**OK**, **Enter** or the right mouse button puts all of them on the sheet, and **Esc** none. To change them later, double-click the base view: the same panel opens. A double click on one of the others changes only that one.
+
+**Automatic** takes the largest usual scale that leaves room for other views. You can also type a scale, such as `1:4`.
 
 **Shaded** colors the faces. Bodies are gray, or have the colors of [Part Colors](#partColorsButton) while that is on. **Dimensions** adds the sizes as [Automatic Dimensions](#autoDimensionButton) does. A shaded view keeps its colors in a PDF file, but a DXF file only gets the lines.
 
@@ -2790,7 +2806,7 @@ It works on the selected view, or on all straight views. Several views do not re
 
 Puts the dimensions around a view at even distances, the short ones closest to the part.
 
-It works on the selected view, or on all views. Dimensions inside a view stay where they are.
+Numbers that need more room get it. Use it again after you add tolerances. It works on the selected view, or on all views. Dimensions inside a view stay where they are.
 
 #### Center Mark {#centerMarkButton icon=center-mark}
 
@@ -2814,6 +2830,8 @@ Click at least three holes, then click beside them or press **Enter**. They have
 
 Writes a note on the sheet. Click where it goes and type the text.
 
+In an ASME drawing, these become signs: `(CB)` counterbore, `(SF)` spotface, `(CS)` countersink, `(DEEP)` depth, `(SQ)` square, `(CF)` continuous feature and `(ST)` statistical tolerance.
+
 #### Leader Text {#leaderTextButton icon=leader-text}
 
 Writes a note with an arrow. Click what the arrow points at, then where the text goes.
@@ -2830,7 +2848,11 @@ Click the edge of the face and then where the symbol goes. Close to the edge, it
 
 Limits the form, direction or place of a face or a hole, with a frame after ISO 1101 or ASME Y14.5.
 
-Click the edge and then where the frame goes. Choose what it limits, and type the tolerance and up to three datums. Write `(M)` or `(L)` after a value for the letter in a circle.
+Click the edge and then where the frame goes. Choose what it limits, and type the tolerance and up to three datums. Type numbers in the unit of the document.
+
+Letters in brackets become signs: `(M)` and `(L)` for the most and the least material, `(P)`, `(F)`, `(T)`, `(U)`, and `(ST)` for a statistical tolerance. **Goes** puts the circle for all around or all over at the arrow. **Second row** adds a tighter tolerance below the first: *Composite* shares its sign, and any other choice has its own.
+
+Concentricity and symmetry are no longer part of ASME Y14.5, so they are only offered with ISO. Use position, profile or runout instead.
 
 #### Datum {#datumButton icon=datum}
 
@@ -2960,7 +2982,20 @@ Right-click a tab to delete its sheet.
 
 #### Sheet Setup {#sheetSetupButton icon=sheet-setup}
 
-Sets the paper size, the projection and the texts of the title block.
+Sets the paper size, landscape or portrait, the projection, the standard for dimensions and the texts of the title block.
+
+**Dimensions** follow ASME Y14.5-2018 in new drawings:
+
+- All numbers are level, and lines have a gap for them.
+- Sizes in inches have no zero before the point, such as .500, and as many decimals as their tolerance. Sizes in millimeters have the zero, such as 0.5, and no zeros at the end.
+- Counterbores, countersinks and depths have their signs, and repeated holes are written as 4X.
+- A box beside the title block says the unit, the tolerances for sizes without one of their own, and the standard.
+
+Choose **ISO** for numbers along the lines and the style of ISO drawings. Drawings from earlier versions stay ISO until you change them.
+
+**Tolerances** is the text for that box. Separate several with a semicolon. While it is empty, the general tolerance from [Annotation Settings](#annotationSettingsButton) is used. If there is none either, the box leaves tolerances out, so fill it in before you send a drawing to a shop.
+
+**Zones along the border** are the letters and numbers that say where something is on the sheet, such as B3. ASME drawings count from the lower right corner, ISO drawings from the upper left one. New drawings have them, and drawings from earlier versions do not until you turn them on.
 
 Third angle projection is usual in North America, first angle in Europe and Asia. It applies to all sheets, and so does the title block.
 
@@ -3383,9 +3418,16 @@ Choose **Metric (millimeters)** or **Inch** in the window that opens. Parts keep
 
 #### New Drawing {#newDrawingAction menu.newDrawing icon=new-drawing}
 
-Opens the **Drawing** tab with a sheet for the current model.
+Opens the **Drawing** tab with an empty sheet for the current model. A window asks for the paper first:
 
-The dimensions use the unit of the model, metric or inch, and change with it. Without a model, a window asks for the unit. An inch document starts with an ANSI B sheet, and a metric one with A3.
+1. Choose metric or inch paper, then a size: A4 to A0, or ANSI A to E.
+2. Choose **Landscape** or **Portrait**.
+3. Choose the standard, which decides about the projection and the style of the dimensions.
+4. Click **Create**.
+
+The size that you chose last is selected the next time. If you have a start template, it comes first as **My template**. [Sheet Setup](#sheetSetupButton) changes all of this later.
+
+The dimensions use the unit of the model, whatever the paper is, and change with it. Without a model, the choice of metric or inch is also the unit of the document.
 
 #### New Presentation {#newPresentationAction menu.newPresentation icon=new-presentation}
 
@@ -3523,11 +3565,12 @@ On a Windows tablet or a laptop, tap **Desktop** to use them.
 
 ### Make a drawing {#tablet-drawing}
 
-1. Tap **Drawing**, then **Base View**, and choose the side of the model.
-2. Choose a tool at the left and tap the sheet. A message says what to tap next.
-3. Tap **PDF** or **DXF** at the right to export, or **Done** to go back to the model.
+1. Tap **Drawing**, and choose the paper the first time.
+2. Tap **Base View**. Drag the view to its place, and tap beside it for each other view you want. Then tap **OK**.
+3. Tap a group at the left, such as **Dimensions**, choose a tool and tap the sheet. A message says what to tap next.
+4. Tap **Export** at the right for a PDF or DXF file, or **Done** to go back to the model.
 
-Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it.
+Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it, or tap it and choose **Edit** or **Delete** at the bottom.
 
 To place something exactly, keep the finger down and move it. The sheet shows the result, and lifting the finger puts it there.
 

@@ -9,6 +9,7 @@ set(SPARK3D_DRAWING_OCCT_LIBS
     TKGeomAlgo
     TKBRep
     TKTopAlgo
+    TKMesh
     TKPrim
     TKBO
     TKHLR
@@ -18,13 +19,18 @@ set(SPARK3D_DRAWING_OCCT_LIBS
 add_library(spark3d_drawing STATIC
     src/arrange.cpp
     src/dimension_sets.cpp
+    src/dimension_text.cpp
     src/dimensions.cpp
     src/drawing.cpp
     src/drawing_editor.cpp
     src/drawing_file.cpp
     src/dwg_export.cpp
     src/dxf_export.cpp
+    src/glyphs.cpp
+    src/glyphs.hpp
     src/harness.cpp
+    src/hidden_lines.cpp
+    src/hidden_lines.hpp
     src/model.cpp
     src/model_annotations.cpp
     src/painter.hpp
@@ -39,6 +45,8 @@ add_library(spark3d_drawing STATIC
     src/title_block_dxf.cpp
     src/vec.hpp
     src/view_geometry.cpp
+    src/worker.cpp
+    src/worker.hpp
 )
 add_library(spark3d::drawing ALIAS spark3d_drawing)
 
@@ -57,6 +65,8 @@ target_link_directories(spark3d_drawing
         ${OpenCASCADE_LIBRARY_DIR}
 )
 
+find_package(Threads REQUIRED)
+
 target_link_libraries(spark3d_drawing
     PUBLIC
         spark3d_compile_options
@@ -64,6 +74,7 @@ target_link_libraries(spark3d_drawing
     PRIVATE
         spark3d::process
         nlohmann_json::nlohmann_json
+        Threads::Threads
         ${SPARK3D_DRAWING_OCCT_LIBS}
 )
 

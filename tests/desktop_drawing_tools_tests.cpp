@@ -69,7 +69,7 @@ TEST_F(DrawingToolsTest, SetsOfDimensionsAreClickedIntoPlace) {
 }
 
 TEST_F(DrawingToolsTest, AutomaticDimensionsAreAddedOnceAndArranged) {
-    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"dimensions", 1}});
+    AddFourViews({{"dimensions", 1}});
     EXPECT_EQ(TheSheet().views.size(), 4U);
     EXPECT_EQ(TheSheet().dimensions.size(), 3U) << "width, height and depth, each of them once";
     AddHole(8, 5, 5);
@@ -282,7 +282,7 @@ TEST_F(DrawingToolsTest, BalloonsAreAddedAlignedAndNumbered) {
 }
 
 TEST_F(DrawingToolsTest, ShadedViewsHavePictures) {
-    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"shaded", 1}});
+    AddFourViews({{"shaded", 1}});
     EXPECT_EQ(Canvas().Graphics().pictures.size(), 4U);
     const auto sheet = Canvas().Graphics();
     QImage page(420, 297, QImage::Format_RGB32);
@@ -311,7 +311,7 @@ TEST_F(DrawingToolsTest, PrintsOpenDocumentsAndFilesTogether) {
     ASSERT_TRUE(QFile::exists(file)) << status << Error();
     // The document on the screen goes on with two sheets, and the file has one.
     Click(QStringLiteral("newSheetButton"));
-    ClickAndAccept(QStringLiteral("baseViewsButton"));
+    AddFourViews();
     ASSERT_EQ(TheSheet().views.size(), 4U);
     const auto content = session.ContentId();
 

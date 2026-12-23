@@ -297,12 +297,18 @@ std::vector<Dimension> AutoDimensions(const View& view, const ViewGeometry& geom
                 same.push_back(&edge);
             }
         }
+        std::vector<Vec2> centers;
         for (const auto& [size, edges] : sizes) {
             // The one that is closest to the upper right corner, where the text has room.
             const auto* edge = *std::max_element(edges.begin(), edges.end(), [](const SourceEdge* a, const SourceEdge* b) {
                 return a->center.u + a->center.v < b->center.u + b->center.v;
             });
-            const Vec2 way = size.first ? Unit(Vec2{1.0, 1.0}) : Unit(Sub(edge->middle, edge->center));
+            Vec2 way = size.first ? Unit(Vec2{1.0, 1.0}) : Unit(Sub(edge->middle, edge->center));
+            if (size.first) { // Circles around one center, such as of a counterbore, point their sizes to different sides.
+                const auto turns = static_cast<double>(std::count_if(centers.begin(), centers.end(), [&](const Vec2& c) { return Distance(c, edge->center) < kSame; }));
+                way = Polar({0.0, 0.0}, 1.0, 0.25 * kPi - 0.4 * kPi * turns);
+                centers.push_back(edge->center);
+            }
             const double reach = edge->radius + (size.first ? 11.0 : 9.0) / view.scale;
             auto made = MakeDimension(view, geometry, {{edge->body, edge->edge, AnchorKind::Whole, edge->center}}, Add(edge->center, Mul(way, reach)));
             if (made) {

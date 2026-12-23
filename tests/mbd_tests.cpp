@@ -178,7 +178,7 @@ TEST_F(Annotations, MeasureTheModelAndAreDrawn) {
 
     const PartFeatures part(session);
     const double expected[] = {10.0, 20.0, 12.0, 90.0, 10.0};
-    const char* texts[] = {"\u00d810 H7 +0.015/0", "[20]", "12", "90\u00b0", "\u00d810 H7 +0.015/0"};
+    const char* texts[] = {"\u00d810 H7 (10.000-10.015)", "[20]", "12", "90\u00b0", "\u00d810 H7 (10.000-10.015)"};
     const auto shown = Shown(set, part);
     ASSERT_EQ(shown.size(), 5U);
     for (std::size_t i = 0; i < shown.size(); ++i) {
@@ -190,6 +190,7 @@ TEST_F(Annotations, MeasureTheModelAndAreDrawn) {
         EXPECT_FALSE(drawn.labels.empty()) << i;
         EXPECT_NEAR(drawing::ShownValue(shown[i]).value_or(-1.0), expected[i], 1.0e-9) << i;
     }
+    EXPECT_EQ(Describe(set.items[0], part, drawing::DimensionStandard::Iso), "\u00d810 H7 +0.015/0");
     // Faces the viewer who placed it, with the text upright.
     EXPECT_GT(drawing::TowardViewer(set.items[0].frame).z, 0.999);
     EXPECT_LT(drawing::TowardViewer(set.items[4].frame).y, -0.999);
@@ -312,6 +313,55 @@ TEST_F(Annotations, CheckAcceptsAGoodPart) {
     for (const auto& finding : Check(set, PartFeatures(session))) {
         EXPECT_EQ(finding.level, Finding::Level::Hint) << finding.annotation << ": " << finding.text;
     }
+}
+
+TEST_F(Annotations, GeneralTolerancesCanFollowTheDecimals) {
+    set.general = GeneralTolerance::ByDecimals;
+    set.byDecimals = {{0.0, 0.3, 0.1, 0.02}, 0.5};
+    Size size;
+    EXPECT_FALSE(LimitsOf(size, 12.0, set, 1.0)) << "Nothing is said about whole numbers";
+    EXPECT_EQ(LimitsOf(size, 12.5, set, 1.0), (Limits{0.3, -0.3}));
+    EXPECT_EQ(LimitsOf(size, 12.25, set, 1.0), (Limits{0.1, -0.1}));
+    EXPECT_EQ(LimitsOf(size, 25.4, set, 25.4), (Limits{0.02, -0.02})) << "1.000 has three";
+    size.kind = SizeKind::Angle;
+    EXPECT_EQ(LimitsOf(size, 45.0, set, 1.0), (Limits{0.5, -0.5}));
+    EXPECT_EQ(GeneralNote(set, 1.0), "X.X \u00b10.3; X.XX \u00b10.1; X.XXX \u00b10.02; ANGLES \u00b10.5\u00b0");
+    set.byDecimals.lengths = {0.0, 0.0, 0.254, 0.127};
+    EXPECT_EQ(GeneralNote(set, 25.4), ".XX \u00b1.01; .XXX \u00b1.005; ANGLES \u00b10.5\u00b0");
+
+    const auto read = Parse(Serialize(set));
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value.byDecimals, set.byDecimals);
+    EXPECT_EQ(read.value.general, set.general);
+    EXPECT_EQ(read.value.standard, drawing::DimensionStandard::Asme);
+    std::string old = Serialize(set);
+    const std::string own = "\"standard\":\"asme\",";
+    ASSERT_NE(old.find(own), std::string::npos);
+    old.erase(old.find(own), own.size());
+    EXPECT_EQ(Parse(old).value.standard, drawing::DimensionStandard::Iso) << "Older annotations keep their look";
+    EXPECT_EQ(Parse("").value.standard, drawing::DimensionStandard::Asme);
+}
+
+TEST_F(Annotations, CheckKnowsTheRowsOfAFrame) {
+    AddDatum(Flat({0, 0, -1}), "A");
+    AddDatum(Flat({-1, 0, 0}), "B");
+    const auto add = [&](GeometricTolerance frame) { return Add({HoleFace()}, drawing::Sign(std::move(frame))).id; };
+    GeometricTolerance good{Characteristic::Position, true, "0.5(M)", {"A", "B"}};
+    good.more = {{std::nullopt, true, "0.1(M)", {"A"}}};
+    const auto isAboutRows = [](const std::string& text) { return text.find("row") != std::string::npos; };
+    const auto fine = Problems(add(good));
+    EXPECT_TRUE(std::none_of(fine.begin(), fine.end(), isAboutRows));
+    auto bad = good;
+    bad.more[0].value = "0.6(M)";
+    ExpectProblem(add(bad), "less than the one above");
+    bad = good;
+    bad.more[0].datums = {"B"};
+    ExpectProblem(add(bad), "repeats the datums");
+    bad = good;
+    bad.reach = drawing::ToleranceReach::AllAround;
+    ExpectProblem(add(bad), "Only a profile goes all around");
+    const int old = AddTolerance(HoleFace(), Characteristic::Concentricity, "0.1", {"A"}, true).id;
+    ExpectProblem(old, "no longer has this tolerance");
 }
 
 TEST_F(Annotations, CheckFindsMistakes) {

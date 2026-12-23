@@ -220,7 +220,7 @@ void DrawSketch(const View* view, const SheetSketch& sketch, SheetGraphics& out)
     }
 }
 
-void DrawBendNotes(const View& view, const ViewGeometry& geometry, double unit, bool numbers, SheetGraphics& out) {
+void DrawBendNotes(const View& view, const ViewGeometry& geometry, const DocumentInfo& info, bool numbers, SheetGraphics& out) {
     constexpr double kText = 2.8;
     Painter paint(out, view.id);
     for (std::size_t i = 0; i < geometry.bends.size(); ++i) {
@@ -236,7 +236,7 @@ void DrawBendNotes(const View& view, const ViewGeometry& geometry, double unit, 
             continue;
         }
         const std::string text = numbers ? "B" + std::to_string(i + 1)
-                                         : std::string(bend.up ? "UP " : "DOWN ") + NumberText(bend.angle, 1) + "° R" + LengthNumber(bend.radius, unit, 2);
+                                         : std::string(bend.up ? "UP " : "DOWN ") + NumberText(bend.angle, 1) + "° R" + LengthNumber(bend.radius, info.unit, 2, info.standard);
         const Vec2 way = Sub(longest.second, longest.first);
         const double angle = Readable(std::atan2(way.v, way.u));
         const Vec2 up{-std::sin(angle), std::cos(angle)};

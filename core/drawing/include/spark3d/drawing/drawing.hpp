@@ -119,6 +119,10 @@ enum class DimensionKind { Horizontal,
     return kind == DimensionKind::OrdinateX || kind == DimensionKind::OrdinateY;
 }
 
+/// The rules for how sizes are written and drawn.
+enum class DimensionStandard { Asme, // ASME Y14.5-2018, in inches or millimeters
+                               Iso };
+
 enum class ToleranceKind { None,
                            Symmetric, // 20 ±0.1
                            Deviation, // 20 with +0.2 above -0.1
@@ -140,6 +144,8 @@ struct Dimension {
     bool basic = false;
     bool reference = false; // For information only, in parentheses
     double unit = 1.0;      // Millimeters in the unit of the text. Comes from the document, so files leave it out
+    DimensionStandard standard = DimensionStandard::Asme; // Comes from the drawing, so files leave it out
+    std::string fit{};      // Such as "H7", which the tolerance follows from. Only for sizes on the model
     bool jog = false;       // The line of a radius has a fold, because the center is far away
     bool clear = false;     // Its extension lines leave a gap where they cross other dimensions
 };
@@ -200,12 +206,29 @@ enum class Characteristic { Straightness,
                             Runout,
                             TotalRunout };
 
-/// "(M)" and "(L)" in the texts become letters in a circle.
+/// Another row of a feature control frame, below the first one.
+struct ToleranceRow {
+    /// Nothing in a composite frame: the row refines the one above and shares its sign.
+    std::optional<Characteristic> characteristic;
+    bool diameter = false;
+    std::string value;
+    std::vector<std::string> datums;
+    bool operator==(const ToleranceRow&) const = default;
+};
+
+/// How far a tolerance goes around the part from where its arrow points.
+enum class ToleranceReach { Feature,
+                            AllAround, // Along the outline in this view: a circle on the bend of the arrow
+                            AllOver }; // The whole surface: two circles
+
+/// "(M)", "(L)" and the other modifiers in the texts become letters in a circle.
 struct GeometricTolerance {
     Characteristic characteristic = Characteristic::Position;
     bool diameter = false; // The zone is round
     std::string value;
     std::vector<std::string> datums; // Up to three, the most important one first
+    std::vector<ToleranceRow> more{};
+    ToleranceReach reach = ToleranceReach::Feature;
 };
 
 enum class WeldKind { Fillet,
@@ -378,12 +401,15 @@ struct TitleBlock {
     std::string author;
     std::string revision;
     std::string date;
+    std::string tolerances{};                // The general ones, such as "X.X ±0.2; X.XX ±0.1"
     std::map<std::string, std::string> more; // For other names in the user's own title block
 };
 
 struct Drawing {
     int nextId = 1;
     Projection projection = Projection::ThirdAngle;
+    DimensionStandard standard = DimensionStandard::Asme;
+    bool zones = false; // Letters and numbers along the border, to say where something is on the sheet
     TitleBlock titleBlock;
     std::vector<Sheet> sheets;
     /// One body of each part, in the order of the numbers in the parts list. Other parts come after them.
@@ -446,8 +472,10 @@ bool AddBreak(View& view, const Vec2& from, const Vec2& to);
 [[nodiscard]] SheetPicture* FindPicture(Sheet& sheet, int id);
 /// Any of them.
 [[nodiscard]] bool HasItem(const Sheet& sheet, int id);
-/// The first letter that no section, detail or datum has.
-[[nodiscard]] std::string NextLetter(const Drawing& drawing);
+/// The first letter that no section, detail or datum has. Views also leave out S, X and Z.
+[[nodiscard]] std::string NextLetter(const Drawing& drawing, bool forDatum = false);
+/// The names A to Y that drawings use, then AA, AB and so on. Without I, O and Q, which look like digits.
+[[nodiscard]] std::string LetterAt(int index, bool forDatum = true);
 /// What the newest revision table says last, or nothing.
 [[nodiscard]] std::string LastRevision(const Drawing& drawing);
 
@@ -489,5 +517,7 @@ struct Placement {
     bool pictorial = false;
 };
 [[nodiscard]] Placement PlacementTowards(const Vec2& parentCenter, const Vec2& to);
+/// A view of the model from that side of `parent`, for AddView. Isometric views have no hidden lines.
+[[nodiscard]] View ProjectedFrom(const View& parent, const Placement& placement);
 
 } // namespace spark3d::drawing

@@ -144,6 +144,7 @@ int main(int argc, char* argv[]) {
     if (!selfTest) {
         QTimer::singleShot(0, &window, [&window]() { window.OfferRecovery(); });
     }
+
     QString startFile;
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     startFile = spark3d::ui::shell::FileToOpen(QCoreApplication::arguments());

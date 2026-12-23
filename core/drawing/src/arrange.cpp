@@ -1,6 +1,7 @@
 #include "spark3d/drawing/arrange.hpp"
 
 #include "spark3d/drawing/dimensions.hpp"
+#include "painter.hpp"
 #include "vec.hpp"
 
 #include <algorithm>
@@ -16,7 +17,8 @@ namespace spark3d::drawing {
 
 using namespace detail;
 
-void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, const ViewGeometry& geometry, bool clear) {
+void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, const ViewGeometry& geometry, bool clear,
+                       DimensionStandard standard, double unit) {
     struct Line {
         Dimension* dimension;
         double low;
@@ -54,8 +56,40 @@ void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, con
                 }
                 count = std::max(count, rows[i] + 1);
             }
-            const auto place = [&](double at, double row) {
-                const double away = edge + side * (kDimensionStart + row * kDimensionStep) / view.scale;
+            // How far each row is from the part. Numbers stay clear of the part, of the next line and of each other.
+            std::vector<double> levels{kDimensionStart};
+            for (int row = 1; row <= count; ++row) {
+                levels.push_back(levels.back() + kDimensionStep);
+            }
+            if (!level && standard == DimensionStandard::Asme) {
+                constexpr double kClear = 1.5;
+                std::vector<Vec2> halves;
+                for (const auto& line : lines) {
+                    auto shown = *line.dimension;
+                    shown.standard = standard;
+                    shown.unit = unit;
+                    halves.push_back(HalfOfText(shown, line.high - line.low));
+                }
+                for (std::size_t row = 0; row < levels.size(); ++row) {
+                    double least = row == 0 ? kDimensionStart : levels[row - 1] + kDimensionStep;
+                    for (std::size_t i = 0; i < lines.size(); ++i) {
+                        if (static_cast<std::size_t>(rows[i]) == row && row == 0) {
+                            least = std::max(least, halves[i].u + kClear);
+                        }
+                        for (std::size_t k = 0; row > 0 && k < lines.size(); ++k) {
+                            if (static_cast<std::size_t>(rows[k]) + 1 != row || static_cast<std::size_t>(rows[i]) != row) {
+                                continue;
+                            }
+                            const double apart = 0.5 * std::abs(lines[i].low + lines[i].high - lines[k].low - lines[k].high) * view.scale;
+                            const bool beside = apart < halves[i].v + halves[k].v + 0.5;
+                            least = std::max(least, levels[row - 1] + kClear + (beside ? halves[i].u + halves[k].u : std::max(halves[i].u, halves[k].u)));
+                        }
+                    }
+                    levels[row] = least;
+                }
+            }
+            const auto place = [&](double at, int row) {
+                const double away = edge + side * levels[static_cast<std::size_t>(row)] / view.scale;
                 return level ? Vec2{at, away} : Vec2{away, at};
             };
             for (std::size_t i = 0; i < lines.size(); ++i) {
@@ -140,7 +174,7 @@ int DimensionViews(Drawing& drawing, Sheet& sheet, const std::vector<int>& views
             ++added;
         }
         if (added > before) {
-            ArrangeDimensions(sheet.dimensions, *view, *geometry, false);
+            ArrangeDimensions(sheet.dimensions, *view, *geometry, false, drawing.standard, options.unit);
         }
     }
     return added;

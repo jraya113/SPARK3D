@@ -279,6 +279,8 @@ void DesktopWorkspace::BuildModelBrowser() {
     });
     modelControls_.push_back(modelBrowser_);
     column->addWidget(modelBrowser_);
+    BuildDrawingBrowser(pane);
+    column->addWidget(drawingBrowser_);
 
     browserDock_->setWidget(pane);
     addDockWidget(Qt::LeftDockWidgetArea, browserDock_);
@@ -296,6 +298,10 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
         }
         return any;
     };
+    if (drawingBrowser_->topLevelItemCount() > 0) {
+        show(drawingBrowser_->topLevelItem(0));
+        drawingBrowser_->topLevelItem(0)->setHidden(false);
+    }
     for (int i = 0; i < modelBrowser_->topLevelItemCount(); ++i) {
         show(modelBrowser_->topLevelItem(i));
     }

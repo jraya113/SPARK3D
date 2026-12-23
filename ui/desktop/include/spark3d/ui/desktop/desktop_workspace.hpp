@@ -636,6 +636,8 @@ private:
     void OnDocumentUnits();
     /// Gives an empty document the unit that new ones start with.
     void UseUnitOfNewDocuments();
+    [[nodiscard]] document::LengthUnit UnitOfNewDocuments() const;
+    void RememberUnit(document::LengthUnit unit);
     /// Asks for metric or inch, and starts new documents with it from now on. False when canceled.
     bool AskForUnit(const QString& title);
     void ShowUnit();
@@ -815,6 +817,15 @@ private:
     void StartDrawingTool(const QString& button);
     void UpdateDrawingButtons();
     void UpdateSheetTabs();
+    /// Goes to the sheet, and leaves the tab of the ribbon alone when it belongs to the sheet.
+    void GoToSheet();
+    void ShowDrawingTabs();
+    [[nodiscard]] QString TabName(int index) const;
+    void BuildDrawingBrowser(QWidget* pane);
+    void RefreshDrawingBrowser();
+    /// Marks what is selected on the sheet.
+    void MarkInDrawingBrowser();
+    void ShowDrawingBrowserMenu(const QPoint& at);
     void ShowDrawingMenu(const QPoint& at);
     void OnBaseView();
     void OnEditDrawingItem(int id);
@@ -826,6 +837,8 @@ private:
     [[nodiscard]] std::vector<int> ViewsToChange(bool pictorial = false) const;
     void OnFlatView();
     void OnBendTable();
+    /// Waits for the views of the sheet, so that a command can measure them. False when the user cancels.
+    bool WaitUntilDrawn();
     void OnAutoDimension();
     void OnArrangeDimensions();
     void OnAutoBalloon();
@@ -862,6 +875,12 @@ private:
     void OnTitleBlock();
     /// The sheet of a new document: the standard one, or from the template that the user chose for it.
     [[nodiscard]] drawing::Drawing FreshDrawing() const;
+    /// The template that the user starts new drawings with, or nothing.
+    [[nodiscard]] std::optional<drawing::Drawing> StartTemplate() const;
+    /// Nothing was asked about the drawing yet, and nothing is on it.
+    [[nodiscard]] bool IsDrawingUntouched() const;
+    /// Asks for the paper and makes the drawing new. False when the user cancels.
+    bool StartDrawing();
     void PlaceDrawingCanvas();
 
     /// True when a finished sketch can be used.
@@ -990,7 +1009,10 @@ private:
     QTabBar* sheetTabs_ = nullptr;
     std::vector<QToolButton*> drawingButtons_;
     int drawingTabIndex_ = -1;
+    int sheetAnnotateTabIndex_ = -1;
+    int modelAnnotateTabIndex_ = -1;
     bool drawingShown_ = false;
+    bool drawingStarted_ = false; // The user has chosen the paper
 
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;
@@ -1004,6 +1026,7 @@ private:
 
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;
+    QTreeWidget* drawingBrowser_ = nullptr; // Sheets and views, in place of the model while a sheet is shown
     QDockWidget* browserDock_ = nullptr;
     QDockWidget* rocketDock_ = nullptr;
     RocketPanel* rocketPanel_ = nullptr;

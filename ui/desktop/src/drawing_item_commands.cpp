@@ -140,8 +140,7 @@ void DesktopWorkspace::OnFlatView() {
         Refuse(tr("The model has no sheet metal part that can be unfolded. Make one in the Sheet Metal tab first."));
         return;
     }
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
 
     ParameterDialog panel(tr("Flat Pattern"), this);
@@ -203,8 +202,7 @@ void DesktopWorkspace::OnFlatView() {
 }
 
 void DesktopWorkspace::OnBendTable() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     const auto kind = drawing::TableKind::Bends;
     const auto& sheet = drawingCanvas_->CurrentSheet();
     const View* view = nullptr;
@@ -247,12 +245,14 @@ void DesktopWorkspace::OnBendTable() {
 // --- Dimensions ---
 
 void DesktopWorkspace::OnAutoDimension() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     const auto views = ViewsToChange();
     if (views.empty()) {
         Refuse(tr("Add a base view first."));
+        return;
+    }
+    if (!WaitUntilDrawn()) {
         return;
     }
     ParameterDialog panel(tr("Automatic Dimensions"), this);
@@ -267,6 +267,7 @@ void DesktopWorkspace::OnAutoDimension() {
         options.overall = overall->isChecked();
         options.holes = holes->isChecked();
         options.radii = radii->isChecked();
+        options.unit = DrawingInfo().unit;
         static constexpr drawing::SetKind kKinds[] = {drawing::SetKind::Baseline, drawing::SetKind::Chain, drawing::SetKind::Ordinate};
         options.places = places->currentIndex() < 3 ? std::optional(kKinds[std::max(0, places->currentIndex())]) : std::nullopt;
         added = drawing::DimensionViews(drawing, sheet, views, drawingCanvas_->CurrentModel(), options);
@@ -278,22 +279,25 @@ void DesktopWorkspace::OnAutoDimension() {
 }
 
 void DesktopWorkspace::OnArrangeDimensions() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     const auto& shown = drawingCanvas_->CurrentSheet();
     if (shown.dimensions.empty()) {
         Refuse(tr("This sheet has no dimensions."));
         return;
     }
+    if (!WaitUntilDrawn()) {
+        return;
+    }
     const auto views = ViewsToChange();
     ParameterDialog panel(tr("Arrange Dimensions"), this);
     const bool hasGaps = std::any_of(shown.dimensions.begin(), shown.dimensions.end(), [](const auto& each) { return each.clear; });
     auto* gaps = panel.AddCheck(QStringLiteral("clear"), tr("Gaps where lines cross other dimensions"), hasGaps);
-    RunDrawingPanel(panel, tr("Arrange Dimensions"), [&](Drawing&, Sheet& sheet) {
+    RunDrawingPanel(panel, tr("Arrange Dimensions"), [&](Drawing& drawing, Sheet& sheet) {
         for (const int id : views) {
             const View& view = *drawing::FindView(std::as_const(sheet), id);
-            drawing::ArrangeDimensions(sheet.dimensions, view, *drawingCanvas_->CurrentModel().Geometry(sheet, view), gaps->isChecked());
+            drawing::ArrangeDimensions(sheet.dimensions, view, *drawingCanvas_->CurrentModel().Geometry(sheet, view), gaps->isChecked(),
+                                       drawing.standard, document::MillimetersIn(Unit()));
         }
     });
 }
@@ -304,12 +308,14 @@ void DesktopWorkspace::OnAutoBalloon() {
     if (!RequireBodiesToDraw()) {
         return;
     }
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     const auto views = ViewsToChange(true);
     if (views.empty()) {
         Refuse(tr("Add a base view first."));
+        return;
+    }
+    if (!WaitUntilDrawn()) {
         return;
     }
     const auto& model = drawingCanvas_->CurrentModel();
@@ -339,8 +345,7 @@ void DesktopWorkspace::OnAutoBalloon() {
 }
 
 void DesktopWorkspace::OnAlignBalloons() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     const auto& shown = drawingCanvas_->CurrentSheet();
     std::vector<int> views;
@@ -352,6 +357,9 @@ void DesktopWorkspace::OnAlignBalloons() {
     }
     if (views.empty()) {
         Refuse(tr("There are no balloons here. Add them with Drawing > Auto Balloon first."));
+        return;
+    }
+    if (!WaitUntilDrawn()) {
         return;
     }
     ParameterDialog panel(tr("Align Balloons"), this);
@@ -401,8 +409,7 @@ void DesktopWorkspace::EditDrawingSketch(int id) {
 }
 
 void DesktopWorkspace::OnInsertSheetPicture() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     const QString file = QFileDialog::getOpenFileName(this, tr("Insert Picture"), QString(), tr("Pictures (*.png *.jpg *.jpeg *.bmp *.gif *.webp)"));
     if (file.isEmpty()) {
@@ -445,8 +452,7 @@ void DesktopWorkspace::EditDrawingPicture(int id) {
 }
 
 void DesktopWorkspace::EditCustomTable(int id) {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     ParameterDialog panel(id == 0 ? tr("Custom Table") : tr("Edit Table"), this);
     auto* table = new QTableWidget(4, 3, &panel);

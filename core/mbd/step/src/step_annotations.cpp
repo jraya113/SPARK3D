@@ -66,7 +66,10 @@ const char* TextOf(MaterialCondition condition) {
 }
 
 /// Nothing when the text says more than a number and a condition, such as "0.1/100".
-std::optional<io::StepTolerance> ToFile(const drawing::GeometricTolerance& from) {
+std::optional<io::StepTolerance> ToFile(const drawing::GeometricTolerance& from, double unit) {
+    if (!from.more.empty() || from.reach != drawing::ToleranceReach::Feature) {
+        return std::nullopt; // The file still shows it and says it in words.
+    }
     io::StepTolerance out;
     out.kind = static_cast<io::ToleranceKind>(from.characteristic);
     out.diameter = from.diameter;
@@ -78,6 +81,7 @@ std::optional<io::StepTolerance> ToFile(const drawing::GeometricTolerance& from)
     if (!(in >> out.value) || !in.eof() || out.value < 0.0) {
         return std::nullopt;
     }
+    out.value *= unit;
     for (const auto& name : from.datums) {
         auto& together = out.datums.emplace_back();
         std::istringstream letters(name);
@@ -359,7 +363,7 @@ std::optional<Size> SizeFromFile(const StepSize& from, Annotation& annotation, c
 void AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLines& textLines, io::AssemblyDocument& file) {
     if (set.general != GeneralTolerance::None) {
         for (auto& root : file.roots) {
-            root.pmi.push_back({kGeneral, GeneralToleranceText(set.general)});
+            root.pmi.push_back({kGeneral, GeneralNote(set, part.Unit())});
         }
     }
     for (const auto& shown : Shown(set, part, true)) {
@@ -373,7 +377,7 @@ void AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLin
         if (!item.on.empty()) {
             out.on = ItemsOf(item.on.front(), part);
         }
-        const auto describe = [&]() { return Describe(item, part); };
+        const auto describe = [&]() { return Describe(item, part, set.standard); };
         if (const auto* size = std::get_if<Size>(&item.content)) {
             const auto nominal = Nominal(item, part);
             if (!nominal) {
@@ -397,7 +401,7 @@ void AddToFile(const AnnotationSet& set, const PartFeatures& part, const TextLin
                 out.text = datum->letter;
             } else if (const auto* tolerance = std::get_if<drawing::GeometricTolerance>(&sign)) {
                 out.text = std::string(kNames[static_cast<std::size_t>(tolerance->characteristic)]) + " " + describe();
-                if (auto exact = ToFile(*tolerance)) {
+                if (auto exact = ToFile(*tolerance, part.Unit())) {
                     out.kind = StepAnnotation::Kind::Tolerance;
                     out.tolerance = std::move(*exact);
                 }
@@ -426,7 +430,7 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
         for (const auto& root : file.roots) {
             for (const auto& entry : root.pmi) {
                 const auto known = std::find_if(kGeneralTolerances.begin(), kGeneralTolerances.end(), [&](auto value) {
-                    return value != GeneralTolerance::None && entry.name == kGeneral && entry.text == GeneralToleranceText(value);
+                    return *GeneralToleranceText(value) != '\0' && entry.name == kGeneral && entry.text == GeneralToleranceText(value);
                 });
                 set.general = known == kGeneralTolerances.end() ? set.general : *known;
             }
@@ -485,7 +489,7 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
             drawing::GeometricTolerance tolerance;
             tolerance.characteristic = static_cast<drawing::Characteristic>(from.tolerance.kind);
             tolerance.diameter = from.tolerance.diameter;
-            tolerance.value = drawing::NumberText(from.tolerance.value, 4) + TextOf(from.tolerance.condition);
+            tolerance.value = drawing::ToleranceNumber(drawing::NumberText(from.tolerance.value / part.Unit(), part.Unit() > 1.0 ? 5 : 4), part.Unit(), set.standard) + TextOf(from.tolerance.condition);
             for (const auto& together : from.tolerance.datums) {
                 std::string name;
                 for (const auto& datum : together) {

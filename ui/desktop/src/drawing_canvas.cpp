@@ -5,10 +5,14 @@
 #include "theme.hpp"
 
 #include <QApplication>
+#include <QFrame>
 #include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPushButton>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -104,7 +108,31 @@ DrawingCanvas::DrawingCanvas(drawing::DrawingEditor& editor, QWidget* parent)
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(200, 150);
+
+    progress_ = new QFrame(this);
+    progress_->setObjectName(QStringLiteral("drawingProgress"));
+    progress_->setFrameShape(QFrame::StyledPanel);
+    progress_->setAutoFillBackground(true);
+    progress_->setCursor(Qt::ArrowCursor);
+    auto* row = new QHBoxLayout(progress_);
+    row->setContentsMargins(12, 6, 8, 6);
+    progressText_ = new QLabel(progress_);
+    row->addWidget(progressText_);
+    progressButton_ = new QPushButton(progress_);
+    progressButton_->setObjectName(QStringLiteral("drawingProgressButton"));
+    progressButton_->setFocusPolicy(Qt::NoFocus);
+    row->addWidget(progressButton_);
+    progress_->hide();
+    connect(progressButton_, &QPushButton::clicked, this, [this]() {
+        model_->IsStopped() ? model_->Continue() : model_->Stop();
+        Compose();
+    });
+    connect(this, &DrawingCanvas::ViewFinished, this, &DrawingCanvas::Compose);
     Compose();
+}
+
+DrawingCanvas::~DrawingCanvas() {
+    model_->OnFinished(nullptr);
 }
 
 const Sheet& DrawingCanvas::CurrentSheet() const {
@@ -112,13 +140,14 @@ const Sheet& DrawingCanvas::CurrentSheet() const {
 }
 
 void DrawingCanvas::SetModel(std::shared_ptr<const drawing::Model> model, drawing::DocumentInfo info) {
+    model_->OnFinished(nullptr);
     model_ = std::move(model);
     info_ = std::move(info);
+    // The call comes from another thread.
+    model_->OnFinished([this]() { QMetaObject::invokeMethod(this, &DrawingCanvas::ViewFinished, Qt::QueuedConnection); });
+    model_->Continue();
     ResetTool();
-    // Finding the hidden lines of every view takes a moment.
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     AfterEdit();
-    QGuiApplication::restoreOverrideCursor();
 }
 
 void DrawingCanvas::ShowSheet(int index) {
@@ -138,7 +167,7 @@ void DrawingCanvas::Edit(const QString& name, const std::function<void(Drawing&,
         for (auto& sheet : drawing.sheets) {
             for (auto& dimension : sheet.dimensions) {
                 if (const View* view = drawing::FindView(std::as_const(sheet), dimension.view)) {
-                    drawing::RememberPlaces(*model_->Geometry(sheet, *view), dimension.anchors);
+                    drawing::RememberPlaces(*model_->Geometry(sheet, *view), dimension.anchors); // Changes nothing while the view is pending
                 }
             }
             for (auto& center : sheet.centers) {
@@ -181,7 +210,23 @@ void DrawingCanvas::Redraw() {
 void DrawingCanvas::Compose() {
     const Drawing& shown = preview_ ? *preview_ : editor_.Get();
     graphics_ = drawing::Compose(shown, static_cast<std::size_t>(sheet_), *model_, info_);
+    ShowProgress();
     Redraw();
+}
+
+void DrawingCanvas::ShowProgress() {
+    const int waiting = model_->Waiting();
+    const bool isStopped = model_->IsStopped();
+    progressText_->setText(isStopped ? tr("Stopped. Some views are not finished.") : waiting == 1 ? tr("Drawing 1 view…")
+                                                                                                  : tr("Drawing %1 views…").arg(waiting));
+    progressButton_->setText(isStopped ? tr("Continue") : tr("Cancel"));
+    progress_->setVisible(!byTouch_ && (isStopped ? graphics_.pending : waiting > 0)); // The tablet shows a copy, without buttons.
+    PlaceProgress();
+}
+
+void DrawingCanvas::PlaceProgress() {
+    progress_->adjustSize();
+    progress_->move((width() - progress_->width()) / 2, 12);
 }
 
 // --- Tools ---
@@ -487,11 +532,7 @@ bool DrawingCanvas::Build(Drawing& drawing, const Vec2& at) const {
     view.tangentEdges = parent->tangentEdges;
     switch (tool_) {
     case Tool::Projected: {
-        const auto placement = drawing::PlacementTowards(drawing::ToSheet(*parent, GeometryOf(*parent)->Center()), at);
-        view.kind = ViewKind::Projected;
-        view.direction = placement.direction;
-        view.pictorial = placement.pictorial;
-        view.hiddenLines = parent->hiddenLines && !placement.pictorial;
+        view = drawing::ProjectedFrom(*parent, drawing::PlacementTowards(drawing::ToSheet(*parent, GeometryOf(*parent)->Center()), at));
         break;
     }
     case Tool::Auxiliary:
@@ -1115,6 +1156,14 @@ void DrawingCanvas::mousePressEvent(QMouseEvent* event) {
         panFrom_ = event->position();
         return;
     }
+    if (placing_) {
+        if (event->button() == Qt::LeftButton) {
+            PressPlacing(event->position());
+        } else if (event->button() == Qt::RightButton) {
+            emit PlacingEnded(true);
+        }
+        return;
+    }
     if (event->button() == Qt::RightButton) {
         if (tool_ != Tool::Select) {
             SetTool(Tool::Select);
@@ -1174,6 +1223,10 @@ void DrawingCanvas::PanBy(const QPointF& distance) {
 }
 
 void DrawingCanvas::Move(const QPointF& position) {
+    if (placing_) {
+        MovePlacing(position);
+        return;
+    }
     cursor_ = FromScreen(position);
     if (pressed_ && selected_ != 0) {
         if (!dragging_ && (position - *pressed_).manhattanLength() < QApplication::startDragDistance()) {
@@ -1220,6 +1273,10 @@ void DrawingCanvas::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void DrawingCanvas::Release(const QPointF& position) {
+    if (placing_) {
+        ReleasePlacing();
+        return;
+    }
     pressed_.reset();
     if (std::exchange(dragging_, false)) {
         const Vec2 at = FromScreen(position);
@@ -1232,7 +1289,7 @@ void DrawingCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
         FitAll();
         return;
     }
-    if (tool_ != Tool::Select) {
+    if (tool_ != Tool::Select || placing_) {
         mousePressEvent(event); // Two quick clicks are two clicks.
         return;
     }
@@ -1278,6 +1335,11 @@ void DrawingCanvas::SetByTouch(bool on) {
 }
 
 void DrawingCanvas::Tap(const QPointF& at) {
+    if (placing_) {
+        PressPlacing(at);
+        ReleasePlacing();
+        return;
+    }
     if (tool_ == Tool::Select) {
         if (!preview_) {
             SelectItem(ItemAt(FromScreen(at)));
@@ -1298,7 +1360,14 @@ void DrawingCanvas::DoubleTap(const QPointF& at) {
 }
 
 void DrawingCanvas::DragStart(const QPointF& at) {
-    if (tool_ != Tool::Select) {
+    if (placing_) {
+        const auto frames = FramesOfPlacing();
+        if (std::any_of(frames.begin(), frames.end(), [&](const QRectF& frame) { return frame.contains(at); })) {
+            PressPlacing(at);
+        } else {
+            panFrom_ = at;
+        }
+    } else if (tool_ != Tool::Select) {
         Move(at); // Shows what lifting the finger will do.
     } else if (!preview_ && ItemAt(FromScreen(at)) != 0) {
         Press(at);
@@ -1320,6 +1389,10 @@ void DrawingCanvas::DragEnd(const QPointF& at) {
     if (std::exchange(panFrom_, std::nullopt)) {
         return;
     }
+    if (placing_) {
+        ReleasePlacing();
+        return;
+    }
     if (tool_ == Tool::Select) {
         Release(at);
     } else {
@@ -1330,6 +1403,7 @@ void DrawingCanvas::DragEnd(const QPointF& at) {
 void DrawingCanvas::DragCancel(const QPointF&) {
     panFrom_.reset();
     pressed_.reset();
+    ReleasePlacing();
     if (std::exchange(dragging_, false)) {
         SetPreview(std::nullopt);
     }
@@ -1343,6 +1417,9 @@ void DrawingCanvas::ForgetHover() {
 }
 
 void DrawingCanvas::keyPressEvent(QKeyEvent* event) {
+    if (KeyWhilePlacing(event->key())) {
+        return;
+    }
     switch (event->key()) {
     case Qt::Key_Return:
     case Qt::Key_Enter:
@@ -1368,6 +1445,7 @@ void DrawingCanvas::resizeEvent(QResizeEvent* event) {
     if (fitted_) {
         FitAll();
     }
+    PlaceProgress();
 }
 
 // --- Painting ---
@@ -1391,10 +1469,11 @@ void DrawingCanvas::PaintCopy(QPainter& painter, const QSize& wanted) {
 void DrawingCanvas::Paint(QPainter& painter) {
     const Theme& theme = CurrentTheme();
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.fillRect(rect(), theme.dark ? QColor(0x2b, 0x2f, 0x36) : QColor(0xb4, 0xbb, 0xc4));
+    painter.fillRect(rect(), theme.dark ? QColor(0x2b, 0x2f, 0x36) : byTouch_ ? QColor(0xe4, 0xe7, 0xeb) : QColor(0xb4, 0xbb, 0xc4));
     const QRectF paper(origin_, scale_ * QSizeF(graphics_.width, graphics_.height));
     painter.fillRect(paper.translated(3, 3), QColor(0, 0, 0, 60));
-    painter.fillRect(paper, Qt::white); // Paper is white in the dark theme too.
+    // The paper is light in the dark theme too. On the desktop it is cream, as in Inventor. It prints white.
+    painter.fillRect(paper, byTouch_ ? QColor(Qt::white) : QColor(0xfb, 0xfa, 0xee));
 
     // The colors have to be readable on white, whatever the theme is.
     const QColor chosen(0x0a, 0x6e, 0xd1);
@@ -1430,6 +1509,11 @@ void DrawingCanvas::Paint(QPainter& painter) {
         painter.drawRect(QRectF(ToScreen(drawing::ToSheet(*view, geometry->low)), ToScreen(drawing::ToSheet(*view, geometry->high)))
                              .normalized()
                              .adjusted(-8, -8, 8, 8));
+    }
+    // The frame that a view is dragged with
+    if (const View* view = drawing::FindView(CurrentSheet(), hovered_); view && view->id != selected_ && !preview_) {
+        painter.setPen(QPen(under, 1.0, Qt::DotLine));
+        painter.drawRect(FrameAround(*view));
     }
     if (const auto& sheet = CurrentSheet(); sheet.views.empty() && sheet.tables.empty() && sheet.sketches.empty() && sheet.pictures.empty() && !preview_) {
         painter.setPen(QColor(0x5b, 0x64, 0x70));
@@ -1492,6 +1576,7 @@ void DrawingCanvas::Paint(QPainter& painter) {
     if (hoverView && hoveredAnchor_) {
         showAnchor(*hoverView, *hoveredAnchor_);
     }
+    PaintPlacing(painter);
 }
 
 } // namespace spark3d::ui::desktop

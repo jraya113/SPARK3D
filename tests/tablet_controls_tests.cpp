@@ -170,6 +170,18 @@ protected:
         ClickAt(item->mapToScene(QPointF(item->width() / 2, item->height() / 2)));
     }
 
+    /// Opens the sheet with the paper that the window offers.
+    void StartDrawing() {
+        QTimer::singleShot(200, [this]() {
+            auto* ask = workspace_->findChild<QDialog*>("newDocumentDialog");
+            ASSERT_NE(ask, nullptr);
+            EXPECT_TRUE(ask->isVisible());
+            ask->accept();
+        });
+        Click("Drawing");
+        QTest::qWait(250);
+    }
+
     void Drag(QPointF from, QPointF to) {
         QTest::mousePress(overlay_, Qt::LeftButton, Qt::NoModifier, from.toPoint());
         for (int step = 1; step <= 10; ++step) {
@@ -1181,7 +1193,7 @@ TEST_F(TabletControlsTest, PanelsOfThePictureSetEverythingTheDesktopCan) {
 
 TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
     SelectTopFace();
-    Click("Drawing");
+    StartDrawing();
     ASSERT_TRUE(Bridge()->Sheet().value("open").toBool()) << Toast();
     EXPECT_EQ(Bridge()->SelectionKindString(), "none");
     EXPECT_FALSE(Shows("Items"));
@@ -1192,10 +1204,11 @@ TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
         auto* panel = workspace_->findChild<QDialog*>("commandPanel");
         ASSERT_NE(panel, nullptr) << Toast();
         panel->findChild<QComboBox*>("orientation")->setCurrentIndex(4); // Top
-        panel->findChild<QCheckBox*>("otherViews")->setChecked(false);
         panel->accept();
     });
+    Click("Views");
     Click("Base View");
+    EXPECT_FALSE(Shows("Projected")) << "the group closes";
     QTest::qWait(400);
     const auto& canvas = *desktop_->findChild<ui::desktop::DrawingCanvas*>("drawingCanvas");
     ASSERT_EQ(canvas.CurrentSheet().views.size(), 1u) << Toast();
@@ -1208,6 +1221,7 @@ TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
     const auto low = canvas.CurrentModel().Geometry(canvas.CurrentSheet(), view())->low;
     const auto high = canvas.CurrentModel().Geometry(canvas.CurrentSheet(), view())->high;
     const double middle = 0.5 * (low.u + high.u);
+    Click("Dimensions");
     Click("Dimension");
     EXPECT_EQ(Bridge()->Sheet().value("tool").toString(), "drawingDimensionButton");
     const QPointF edge = place(middle, high.v) + QPointF(0, 14);
@@ -1239,6 +1253,7 @@ TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
     Bridge()->drawCancel(again.x() + 60, again.y());
     EXPECT_NEAR(view().at.u, moved.u, 1.0e-9);
 
+    Click("Sheets");
     Click("New Sheet");
     ASSERT_TRUE(Shows("Sheet 2"));
     Click("Sheet 1");
@@ -1346,7 +1361,8 @@ TEST_F(TabletControlsTest, ShowsNoQmlErrors) {
     QTest::qWait(50);
     Bridge()->run("sketch.cancel");
     QTest::qWait(50);
-    Click("Drawing");
+    StartDrawing();
+    Click("Sheets");
     Click("New Sheet");
     Click("Done");
     Click("Render");
