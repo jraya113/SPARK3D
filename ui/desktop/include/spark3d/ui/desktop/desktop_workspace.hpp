@@ -593,6 +593,7 @@ private:
     void ShowSurroundings();
     void OnToggleSurroundings();
     void OnMakePart();
+    void OnMakeComponents();
     void BuildReturnButton();
     /// False after a message when the assembly has no folder yet.
     bool HasPlaceForParts();

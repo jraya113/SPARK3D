@@ -466,8 +466,8 @@ void DesktopWorkspace::UpdateParts() {
         return;
     }
     const auto features = session_.ListFeatures();
-    if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.type == document::FeatureType::Component; })) {
-        OnUpdateComponents();
+    if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.component != nullptr; })) {
+        OnUpdateComponents(); // Also what is derived from a file
     }
 }
 

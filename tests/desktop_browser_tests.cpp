@@ -13,6 +13,7 @@
 #include <QPlainTextEdit>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTableWidget>
 
 namespace {
 
@@ -387,6 +388,37 @@ TEST_F(DesktopBrowserTest, PropertiesAreKeptWithTheDocument) {
         window.accept();
     });
     EXPECT_EQ(NameOf(body), "Lid");
+}
+
+TEST_F(DesktopBrowserTest, OwnPropertiesAreTyped) {
+    AddBox(10, 10, 10);
+    const std::string document = Tree()->topLevelItem(0)->text(0).toStdString();
+    WithWindow("propertiesWindow", [&]() { Choose(document, QStringLiteral("Properties...")); }, [&](QDialog& window) {
+        auto* table = window.findChild<QTableWidget*>(QStringLiteral("ownProperties"));
+        ASSERT_NE(table, nullptr);
+        for (QWidget* page = table; page; page = page->parentWidget()) {
+            if (auto* pages = qobject_cast<QTabWidget*>(page->parentWidget() ? page->parentWidget()->parentWidget() : nullptr)) {
+                pages->setCurrentWidget(page);
+                break;
+            }
+        }
+        window.findChild<QPushButton*>(QStringLiteral("addProperty"))->click();
+        ASSERT_EQ(table->rowCount(), 1);
+        for (int column = 0; column < 2; ++column) {
+            table->setCurrentCell(0, column);
+            table->editItem(table->item(0, column));
+            auto* editor = table->viewport()->findChildren<QLineEdit*>().value(table->viewport()->findChildren<QLineEdit*>().size() - 1);
+            ASSERT_NE(editor, nullptr);
+            editor->setText(column == 0 ? QStringLiteral("Coating") : QStringLiteral("Zinc"));
+            QTest::keyClick(editor, Qt::Key_Return);
+            QApplication::processEvents();
+        }
+        window.accept();
+    });
+    const auto kept = spark3d::document::ParseProjectProperties(session.Record(spark3d::document::kProjectRecord));
+    ASSERT_EQ(kept.own.size(), 1u) << status;
+    EXPECT_EQ(kept.own[0].name, "Coating");
+    EXPECT_EQ(kept.own[0].value, "Zinc");
 }
 
 TEST_F(DesktopBrowserTest, RelationshipsAreListedBelowTheirParts) {

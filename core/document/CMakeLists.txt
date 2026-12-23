@@ -23,6 +23,7 @@ add_library(spark3d_document STATIC
     src/body_materials.cpp
     src/sheet_metal_style.cpp
     src/body_to_part.cpp
+    src/linked_parts.cpp
     src/browser_notes.cpp
     src/component.cpp
     src/component_copy.cpp
