@@ -106,6 +106,11 @@ void DesktopWorkspace::OnSaveAsPresentation() {
         Refuse(tr("%1 is open in another tab. Close it there first, or choose another name.").arg(QFileInfo(file).fileName()));
         return;
     }
+#ifdef SPARK3D_HAS_PDM
+    if (!MayWriteTo(file)) {
+        return;
+    }
+#endif
     const document::PresentationFile presentation{document::ComponentFileName(ToPath(documentPath_)), std::move(views), shown, {}};
     if (const auto saved = document::SavePresentation(presentation, ToPath(file)); !saved) {
         Refuse(QString::fromStdString(saved.error));
@@ -253,6 +258,9 @@ void DesktopWorkspace::ShowUsableTabs() {
     const bool all = !presentation_;
     materialCombo_->setEnabled(all);
     appearanceCombo_->setEnabled(all);
+    if (viewport_) {
+        viewport_->SetDatumsVisible(all && !inSketch_); // Axes and work planes are for building the model.
+    }
     const QStringList usable{tr("Presentation"), tr("Drawing"), tr("Render"), tr("Inspect"), tr("View"), tr("PDM")};
     if (!all && !usable.contains(ribbon_->tabText(ribbon_->currentIndex()))) {
         SelectRibbonTabByName(tr("Presentation"));

@@ -414,6 +414,10 @@ void DesktopWorkspace::UpdatePartsOfAll() {
 }
 
 void DesktopWorkspace::UpdateParts() {
+    if (presentation_) {
+        UpdateFromChangedModel();
+        return;
+    }
     const auto features = session_.ListFeatures();
     if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.type == document::FeatureType::Component; })) {
         OnUpdateComponents();

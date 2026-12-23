@@ -74,6 +74,7 @@ public:
     void SetChoosingPlane(bool on);
     /// See ModelScene::SetDatumsVisible.
     void SetDatumsVisible(bool on);
+    [[nodiscard]] bool DatumsVisible() const noexcept;
     /// Selects a plane, axis or point of the origin or a work plane, and nothing else. An empty ID
     /// only takes that selection back.
     void SelectDatum(const std::string& id);
