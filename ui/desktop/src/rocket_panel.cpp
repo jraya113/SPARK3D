@@ -1,6 +1,9 @@
 #include "rocket_panel.hpp"
 
 #include "rocket_lists.hpp"
+#ifdef SPARK3D_HAS_MOTOR_LOOKUP
+#include "motor_lookup.hpp"
+#endif
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
 #include "landing_map.hpp"
 #endif
@@ -131,6 +134,13 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     buttons->addWidget(removeMotor_);
     buttons->addStretch();
     column->addLayout(buttons);
+#ifdef SPARK3D_HAS_MOTOR_LOOKUP
+    auto* lookUp = new QPushButton(tr("Look Up Online..."), content);
+    lookUp->setObjectName(QStringLiteral("lookUpMotorButton"));
+    lookUp->setToolTip(tr("Searches ThrustCurve.org for a motor and downloads its thrust"));
+    connect(lookUp, &QPushButton::clicked, this, &RocketPanel::LookUpMotorOnline);
+    column->addWidget(lookUp);
+#endif
     connect(read, &QPushButton::clicked, this, &RocketPanel::AskForMotorFile);
     connect(removeMotor_, &QPushButton::clicked, this,
             [this]() { TakeMotor(std::nullopt); });
@@ -613,6 +623,16 @@ void RocketPanel::ChooseMotor() {
     if (const Motor* motor = ChooseReadyMotor(this, largest)) {
         TakeMotor(*motor);
     }
+}
+
+void RocketPanel::LookUpMotorOnline() {
+#ifdef SPARK3D_HAS_MOTOR_LOOKUP
+    const double room = MountHere().diameter;
+    // Tests set the address of their own server.
+    if (auto motor = LookUpMotor(this, room > 0.0 ? room + kMotorPlay : 0.0, property("motorLookupAddress").toUrl())) {
+        TakeMotor(std::move(motor));
+    }
+#endif
 }
 
 void RocketPanel::TakeMotor(std::optional<Motor> motor) {

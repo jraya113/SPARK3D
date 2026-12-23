@@ -104,6 +104,7 @@ signals:
 
 private:
     void ChooseMotor();
+    void LookUpMotorOnline();
     void TakeMotor(std::optional<rocketry::Motor> motor);
     [[nodiscard]] std::vector<std::string> BodiesOf(const std::function<bool(std::size_t)>& wanted) const;
     /// Nothing while the document has no rocket.

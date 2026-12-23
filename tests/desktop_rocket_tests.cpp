@@ -1,9 +1,12 @@
 #include "desktop_test_fixture.hpp"
+#include "motor_site.hpp"
 #include "openrocket_test_design.hpp"
+#include "rocket_panel.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/rocketry/motor.hpp"
 #include "spark3d/rocketry/parts_catalog.hpp"
 
+#include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QInputDialog>
 #include <QLineEdit>
@@ -13,6 +16,8 @@
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTimer>
+#include <QTreeWidget>
 
 #include <cmath>
 
@@ -663,6 +668,50 @@ TEST_F(DesktopRocketListTest, ReadyPartsFillThePanels) {
     });
     ExpectAdded(FeatureType::RocketLoad, 5);
     EXPECT_NEAR(session.ListFeatures().back().parameters.at("canopy"), 609.6, 1e-6);
+}
+
+TEST_F(DesktopRocketTest, AMotorIsLookedUpOnline) {
+    BuildRocket();
+    auto* button = workspace.findChild<QPushButton*>("lookUpMotorButton");
+    if (!button) {
+        GTEST_SKIP() << "Built without the lookup";
+    }
+    spark3d::test::MotorSite site;
+    workspace.findChild<spark3d::ui::desktop::RocketPanel*>()->setProperty("motorLookupAddress", site.Address());
+    int step = 0;
+    int waits = 0;
+    QString note;
+    QTimer timer;
+    QObject::connect(&timer, &QTimer::timeout, [&] {
+        auto* dialog = workspace.findChild<QDialog*>("motorLookup");
+        if (!dialog) {
+            return;
+        }
+        auto* rows = dialog->findChild<QTreeWidget*>("lookupRows");
+        auto* ok = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+        note = dialog->findChild<QLabel*>("lookupNote")->text();
+        if (step == 0) {
+            EXPECT_FALSE(ok->isEnabled());
+            dialog->findChild<QLineEdit*>("lookupText")->setText("c6");
+            dialog->findChild<QPushButton*>("lookupSearch")->click();
+            ++step;
+        } else if (step == 1 && rows->topLevelItemCount() > 0) {
+            EXPECT_EQ(rows->topLevelItemCount(), 2);
+            EXPECT_TRUE(note.contains("Too thick for this rocket: 1")) << note.toStdString();
+            rows->topLevelItem(0)->setSelected(true);
+            EXPECT_TRUE(ok->isEnabled());
+            ok->click();
+            ++step;
+        } else if (++waits > 500) { // Never wait forever
+            dialog->reject();
+        }
+    });
+    timer.start(20);
+    button->click();
+    EXPECT_TRUE(Shown("rocketMotor").contains("C6")) << Shown("rocketMotor").toStdString() << note.toStdString();
+    EXPECT_GT(Value("rocketHeight"), 50.0);
+    EXPECT_EQ(site.requests.size(), 2U);
+    EXPECT_TRUE(workspace.IsModified());
 }
 
 TEST_F(DesktopRocketListTest, OnlyMotorsThatFitAreListed) {

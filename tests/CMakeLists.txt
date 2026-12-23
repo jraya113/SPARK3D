@@ -657,6 +657,12 @@ if(TARGET spark3d::ui_desktop)
     )
     gtest_discover_tests(spark3d_spacemouse_tests DISCOVERY_TIMEOUT 60)
 
+    if(TARGET spark3d::motors)
+        add_executable(spark3d_motor_lookup_tests motor_lookup_tests.cpp motor_site.hpp)
+        target_link_libraries(spark3d_motor_lookup_tests PRIVATE spark3d_compile_options spark3d::motors GTest::gtest)
+        gtest_discover_tests(spark3d_motor_lookup_tests DISCOVERY_TIMEOUT 60)
+    endif()
+
     find_package(Qt6 COMPONENTS Network Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
         desktop_annotation_tests.cpp

@@ -1673,7 +1673,7 @@ It isn't drawn in the model. A parachute also needs its diameter when open, whic
 
 Opens a panel with the weight, the stability and the expected flight. It follows every change of the rocket.
 
-**Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
+**Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Look Up Online** searches ThrustCurve.org, which knows most motors. Type a motor such as `C6` or a class such as `H`, and the maker if you like, then pick a motor. Only what you type is sent. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
 
 A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first. Side boosters are in the same list. All motors of a group are equal. They light with the stage that carries them, or later if you enter a delay.
 

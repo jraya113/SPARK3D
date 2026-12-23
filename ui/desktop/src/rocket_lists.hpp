@@ -9,6 +9,7 @@
 #include <optional>
 #include <vector>
 
+class QTreeWidgetItem;
 class QWidget;
 
 namespace spark3d::ui::desktop {
@@ -25,6 +26,9 @@ struct ListRow {
     std::size_t index = 0; ///< In the list that the row comes from.
     QStringList cells;
 };
+
+/// A row whose columns sort numbers by value.
+[[nodiscard]] QTreeWidgetItem* NewRow(const QStringList& cells);
 
 /// Shows rows with a search field and returns the index of the chosen one.
 [[nodiscard]] std::optional<std::size_t> ChooseRow(QWidget* parent, const QString& title, const QStringList& columns,

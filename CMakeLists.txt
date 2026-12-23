@@ -354,7 +354,7 @@ if(SPARK3D_REQUIRE_DEPS AND NOT SPARK3D_MOBILE)
         postproc automation mcp voice
     )
     if(SPARK3D_BUILD_UI)
-        list(APPEND _spark3d_expected scripting ai cloud viewport ui_registry ui_desktop ui_tablet)
+        list(APPEND _spark3d_expected scripting ai cloud motors viewport ui_registry ui_desktop ui_tablet)
     endif()
     set(_spark3d_missing "")
     foreach(_component IN LISTS _spark3d_expected)

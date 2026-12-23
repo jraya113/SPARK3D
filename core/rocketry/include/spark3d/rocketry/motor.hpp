@@ -37,6 +37,12 @@ struct Motor {
     [[nodiscard]] std::string ImpulseClass() const;
 };
 
+/// "3-5-7" or "3,5,7". Letters such as "P" (plugged, no charge) give no delay.
+[[nodiscard]] std::vector<double> ReadDelays(std::string_view text);
+
+/// Puts the thrust curve in order and checks the numbers. Returns what is wrong, or nothing.
+[[nodiscard]] std::string CompleteMotor(Motor& motor);
+
 struct MotorFile {
     std::vector<Motor> motors;
     /// What could not be read, with the line where it is known. A bad motor does not stop the
