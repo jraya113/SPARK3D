@@ -15,6 +15,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -36,13 +37,15 @@ public:
     [[nodiscard]] bool Run();
     /// The feature as the user has filled it in.
     [[nodiscard]] document::FeatureNode Read() const;
+    /// Lets the arrows of a placed part jump by a length and an angle that the user can type.
+    void MoveInSteps(bool on) { inSteps_ = on; }
     /// The user touched an input.
     [[nodiscard]] bool WasChanged() const { return changed_; }
 
 private:
     using Kind = viewport::SelectionKind;
     using FeatureType = document::FeatureType;
-    enum class Shape { Any, Closed, Open, Points, Outline }; // Which sketches to offer first
+    enum class Shape { Any, Closed, Open, Lines, Points, Outline }; // Which sketches to offer first
     enum class Unit { Length, Angle, Ratio, Count };
 
     [[nodiscard]] bool IsNew() const { return start_.id.empty(); }
@@ -74,7 +77,8 @@ private:
     /// A face that is stored as toolBodyId and toolFaceId.
     PickField* ToolFace(const char* name, const QString& label, const QString& request);
 
-    QComboBox* SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current);
+    /// With `inSpace`, 3D sketches are offered too.
+    QComboBox* SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current, bool inSpace = false);
     /// The sketch that is stored as referenceFeatureId.
     QComboBox* Profile(Shape shape = Shape::Closed);
     void AxisLine(QComboBox* sketch);
@@ -95,6 +99,8 @@ private:
     void ArrowsAlongAxes(const std::array<ValueBox*, 3>& boxes, const std::function<std::optional<kernel::Vec3>()>& from);
     /// An arrow away from the body in the middle of the first edge, for its radius or distance.
     void ArrowAtEdge(const char* id, ValueBox* box, const PickField* edges);
+    /// The arrows of a flange or hem: its height, its angle and how much of the edge it takes.
+    void FoldArrows(ValueBox* length, ValueBox* angle, const QCheckBox* upright, ValueBox* width, ValueBox* start, ValueBox* end);
     /// An arrow that turns around an axis, starting at `from`.
     [[nodiscard]] static std::optional<viewport::Handle> AroundAxis(const kernel::Axis3& axis, const kernel::Vec3& from, double degrees);
     /// An arrow at a place on a plane: along its first or second direction for 0 and 1, or down for -1.
@@ -135,9 +141,40 @@ private:
     void Coil();
     void Emboss();
     void Hole();
+    struct HolePlaceInputs;
+    /// Lets clicks on the face and on edges place the hole, with arrows for its distances.
+    void PlaceByClicks(const HolePlaceInputs& in);
+    /// The edges of the model that a field holds.
+    [[nodiscard]] std::vector<kernel::EdgeInfo> EdgesIn(const PickField* field) const;
     void EdgeRound(bool chamfer);
     void Draft();
     void Align();
+    void Boss();
+    void SnapFit();
+    void Lip();
+    void Rest();
+    void SpaceSketchInputs();
+    void HelixInputs();
+    void ProjectedInputs();
+    void CrossingInputs();
+    /// A whole body or some of its faces, stored as targetBodyId and targetFaceIds. Returns the inputs, with
+    /// the choice between the two first.
+    std::vector<QWidget*> BodyOrFaces(const QString& label);
+    /// Lets a new feature follow a value of the plastic rule, when the document has one.
+    void UseRule(ValueBox* box, const char* parameter, double factor = 1.0);
+    /// A second body, stored as toolBodyId, which may stay empty.
+    PickField* MatingBody(const PickField* body, const QString& label, const QString& request);
+    void Slot();
+    void Grill();
+    void RuleFillet();
+    void Sculpt();
+    /// Whether the feature works on a whole body or on faces of it. The entries of `items` in this order.
+    QComboBox* BodyOrFaces(const QString& label, const QStringList& items);
+    void CopyObject();
+    void BendPart();
+    void Unwrap();
+    void Mark();
+    void Finish();
     void Shell();
     void Thread();
     void Combine();
@@ -157,11 +194,15 @@ private:
     void SheetContour();
     void SheetFold();
     void SheetRip();
+    void SheetJoin();
+    void SheetCut();
     void SheetCorner();
     void SheetConvert();
     void SheetUnfold();
     void SheetRefold();
     void SheetPunch();
+    void SheetSideFace();
+    void SheetMark();
     void SheetRoll();
     void SheetLoft();
     void Patch();
@@ -172,11 +213,21 @@ private:
     void Ruled();
     void Trim();
     void ReplaceFaces();
+    void Blend();
+    void Match();
+    /// One edge for each field, when two were selected before the command.
+    void FillTwoEdges(PickField* first, PickField* second);
+    QComboBox* SmoothnessInput(const char* param, const char* name, const QString& label);
     [[nodiscard]] std::vector<std::string> SurfaceBodies() const;
     /// A body that is stored as toolBodyId.
     PickField* ToolBody(const char* name, const QString& label, const QString& request);
     PickField* SurfaceFaces(const QString& request);
     PickField* SurfaceEdges(const QString& request);
+    /// Lets a new value follow a parameter of the sheet metal rule, when this sheet does so too. The
+    /// newest sheet counts when `bodyId` is empty.
+    void FollowRule(const std::string& bodyId, std::initializer_list<std::pair<ValueBox*, const char*>> values);
+    /// The same for a new sheet.
+    void NewSheetFollowsRule(std::initializer_list<std::pair<ValueBox*, const char*>> values);
     /// The values of the sheet with this body, or of the newest sheet.
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.
@@ -189,6 +240,8 @@ private:
     void Derived();
     /// Where a component lies. Returns the fields of the place and the turns.
     std::array<QDoubleSpinBox*, 6> Placement();
+    /// Arrows for these fields: the place, and the turns around X, Y and Z.
+    void PlacementArrows(const std::array<ValueBox*, 6>& boxes);
     /// Where a generated part stands. `reach` is about half its size. Returns the field of the face.
     PickField* Stand(double reach);
     /// Of a round face in the field. 0 when it holds none.
@@ -228,7 +281,7 @@ private:
         [[nodiscard]] std::string ItemId() const;
     };
     Place PlaceOnPart(const char* name, const QString& label, const QString& request, const std::string& bodyId,
-                      const std::string& itemId);
+                      const std::string& itemId, PickField::Points points);
     /// How joints are linked, or how a part follows a cam or a slot.
     void Motion();
     /// The form that a freeform body starts with.
@@ -236,8 +289,11 @@ private:
     /// Pulls a freeform body into shape.
     void EditForm();
     /// One of the two places that a constraint holds on to.
+    /// With `points`, it also takes planes, axes and points of the origin and work features.
     PickField* Side(const char* name, const QString& label, const QString& request, const std::string& bodyId,
-                    const std::string& itemId);
+                    const std::string& itemId, PickField::Points points = PickField::Points::None);
+    /// The plane of a symmetry.
+    PickField* PickMiddlePlane();
     /// The lower and the upper end of a motion.
     void Limits(const char* limited, const char* min, const char* max, const QString& label, Unit unit,
                 const std::function<bool()>& applies);
@@ -299,9 +355,14 @@ private:
     };
     std::vector<Arrow> arrows_;
     std::string shownArrow_; // The one with its box in the view
+    bool inSteps_ = false;
+    ValueBox* lengthStep_ = nullptr; // Only while the arrows jump
+    ValueBox* angleStep_ = nullptr;
     bool copying_ = false;   // From one box to the other
     std::map<std::string, std::vector<document::SketchArea>> areas_; // By sketch
     bool updating_ = false;
+    class SpaceDrawing;
+    std::shared_ptr<SpaceDrawing> drawing_; // While the user draws a 3D sketch
 };
 
 } // namespace spark3d::ui::desktop

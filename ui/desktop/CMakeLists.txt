@@ -63,6 +63,8 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_rocket.cpp
     src/feature_form_construction.cpp
     src/feature_form_types.cpp
+    src/feature_form_holes.cpp
+    src/feature_form_parts.cpp
     src/feature_form_view.cpp
     src/panel_presets.cpp
     src/panel_presets.hpp
@@ -70,6 +72,9 @@ add_library(spark3d_ui_desktop STATIC
     src/form_commands.cpp
     src/flat_pattern_panel.cpp
     src/flat_sheet_view.cpp
+    src/flat_drawing.cpp
+    src/punch_library.cpp
+    src/sheet_metal_defaults.cpp
     src/sheet_metal_forms.cpp
     src/file_path.hpp
     src/find_features_command.cpp
@@ -84,6 +89,8 @@ add_library(spark3d_ui_desktop STATIC
     src/mold_checks.cpp
     src/surface_analysis.cpp
     src/feature_form_mold.cpp
+    src/feature_form_plastic.cpp
+    src/feature_form_space.cpp
     src/material_catalog.cpp
     src/material_catalog.hpp
     src/material_commands.cpp
@@ -147,6 +154,16 @@ add_library(spark3d_ui_desktop STATIC
     src/customize_window.cpp
     src/customize_window.hpp
     src/options_commands.cpp
+    src/move_tool.cpp
+    src/assemble_tool.cpp
+    src/joint_points.cpp
+    src/move_tool.hpp
+    src/numbered_name.hpp
+    src/assemble_tool.hpp
+    src/constraint_names.hpp
+    src/part_tools.cpp
+    src/place_tool.cpp
+    src/place_tool.hpp
     src/section_tool.cpp
     src/section_tool.hpp
     src/view_look_commands.cpp

@@ -6,6 +6,7 @@
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <array>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -85,6 +86,7 @@ struct BodyLook {
     std::string bodyId;
     std::string preset;                          // See ModelScene::ApplyAppearance. Not used with a color
     std::optional<std::array<double, 3>> color{}; // Red, green and blue from 0 to 1, on the plain appearance
+    std::map<int, std::array<double, 3>> faces{}; // Faces with a color of their own, by index in the body
 
     bool operator==(const BodyLook&) const = default;
 };
@@ -122,6 +124,8 @@ public:
     bool SetSketches(const std::vector<SketchGeometry>& sketches);
     /// Shades these areas, so that they can be picked with SelectionFilter::Areas. Empty takes them away.
     void SetAreas(const std::vector<AreaGeometry>& areas);
+    /// Empty takes them away.
+    void SetGuides(const Guides& guides);
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
     void SetOpenSketch(const std::string& id);
 
@@ -165,6 +169,11 @@ public:
     /// Draws these shapes faintly around the bodies, in place of the earlier ones, such as the assembly around a
     /// part. They cannot be picked.
     void SetSurroundings(const std::vector<kernel::Shape>& shapes);
+    /// Draws these shapes at `place`, over and above the bodies, such as a part that hangs on the pointer. They
+    /// cannot be picked. Empty takes them away.
+    void SetHanging(const std::vector<kernel::Shape>& shapes, const kernel::Plane3& place = {});
+    /// Moves them. `place` is where the origin and the axes of the shapes go.
+    void MoveHanging(const kernel::Plane3& place);
     /// Draws three short axes at each place, red, green and blue for X, Y and Z.
     void SetFrames(const std::vector<kernel::Plane3>& frames);
 

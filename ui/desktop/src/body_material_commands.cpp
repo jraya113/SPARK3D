@@ -2,11 +2,13 @@
 #include "parameter_dialog.hpp"
 
 #include "spark3d/document/body_materials.hpp"
+#include "spark3d/document/finishes.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
 #include <QToolButton>
 #include <QCheckBox>
+#include <QColor>
 #include <QComboBox>
 #include <QCompleter>
 #include <QLabel>
@@ -159,6 +161,16 @@ void DesktopWorkspace::ShowBodyLooks() {
         for (const auto& [body, color] : document::ReadBrowserNotes(session_).bodyColors) {
             std::erase_if(looks, [&, id = body](const auto& look) { return look.bodyId == id; });
             looks.push_back({body, {}, color});
+        }
+        for (const auto& finish : document::FinishesOf(session_)) {
+            const QColor color = QColor::fromRgb(static_cast<QRgb>(finish.color));
+            auto look = std::find_if(looks.begin(), looks.end(), [&](const auto& each) { return each.bodyId == finish.bodyId; });
+            if (look == looks.end()) {
+                look = looks.insert(looks.end(), {finish.bodyId, {}});
+            }
+            for (const int face : finish.faces) {
+                look->faces[face] = {color.redF(), color.greenF(), color.blueF()};
+            }
         }
     }
     if (auto* button = findChild<QToolButton*>(QStringLiteral("partColorsButton"))) {

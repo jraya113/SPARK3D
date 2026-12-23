@@ -17,6 +17,7 @@
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/feature_notes.hpp"
 #include "spark3d/drawing/template.hpp"
+#include "spark3d/generators/hole_sizes.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -111,7 +112,12 @@ void AddThreads(const document::ICommandSession& session, std::vector<drawing::M
             const double length = value(param::kLength, cylinder.value.length);
             const bool isWhole = length > cylinder.value.length - 1.0e-3;
             body->threads.push_back({face.currentIndex, pitch, isWhole ? 0.0 : length, value(param::kStandard, 0.0) == static_cast<double>(document::ThreadStandard::AnsiUnified),
-                                     value(param::kLeftHanded, 0.0) != 0.0});
+                                     value(param::kLeftHanded, 0.0) != 0.0, std::string()});
+            if (const int grade = static_cast<int>(value(param::kThreadClass, -1.0)); grade >= 0) {
+                auto& thread = body->threads.back();
+                const auto& classes = generators::ThreadClasses(thread.unified, kernel::IsHoleWall(body->shape, face.currentIndex));
+                thread.tolerance = classes.at(std::min(static_cast<std::size_t>(grade), classes.size() - 1));
+            }
         }
     }
 }

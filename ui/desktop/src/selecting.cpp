@@ -1,6 +1,7 @@
 // What a click in the 3D view can select, the lists for choosing something that lies behind, and the
 // rules that select what belongs with an item.
 #include "app_options.hpp"
+#include "assemble_tool.hpp"
 #include "parameter_dialog.hpp"
 #include "section_tool.hpp"
 #include "spark3d/document/component.hpp"
@@ -144,7 +145,7 @@ std::vector<SelectionInfo> DesktopWorkspace::WithWholeFeatures(const std::vector
 
 void DesktopWorkspace::UpdateBodyDrags() {
     if (viewport_ && !OnTablet()) {
-        const bool alone = !ParameterDialog::Current();
+        const bool alone = !ParameterDialog::Current() && !assembleTool_->IsRunning();
         viewport_->SetBodiesDraggable(formDrag_ != nullptr || (alone && (exploded_.on || HasComponents())));
     }
 }
@@ -193,6 +194,7 @@ QString DesktopWorkspace::ItemName(const SelectionInfo& item) const {
     case SelectionKind::Sketch: return named(item.bodyId);
     case SelectionKind::Vertex: return tr("Corner point of %1").arg(body);
     case SelectionKind::Area: return tr("Profile");
+    case SelectionKind::Datum: return QString::fromStdString(item.label);
     case SelectionKind::Face: {
         const std::string source = component ? std::string() : SourceOf(session_, item);
         return withSize(tr("Face of %1").arg(source.empty() ? body : named(source)));
@@ -277,7 +279,7 @@ void DesktopWorkspace::StopPause() {
 }
 
 void DesktopWorkspace::OfferSelectOther() {
-    if (!viewport_ || inSketch_ || sectionTool_->IsRunning() || viewport_->CurrentNavigationTool() != viewport::NavigationTool::None ||
+    if (!viewport_ || inSketch_ || IsToolRunning() || viewport_->CurrentNavigationTool() != viewport::NavigationTool::None ||
         viewport_->ItemsUnder(restedAt_.x(), restedAt_.y(), viewport_->CurrentSelectionFilter()).size() < 2) {
         return;
     }
@@ -292,7 +294,7 @@ void DesktopWorkspace::OfferSelectOther() {
 // --- A double-click ---
 
 void DesktopWorkspace::OnItemActivated(const SelectionInfo& item) {
-    if (ParameterDialog::Current() || inSketch_ || choosingPlane_ || sectionTool_->IsRunning()) {
+    if (ParameterDialog::Current() || inSketch_ || choosingPlane_ || IsToolRunning()) {
         return;
     }
     miniToolbar_->hide();

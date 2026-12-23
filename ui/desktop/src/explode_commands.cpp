@@ -48,7 +48,15 @@ void DesktopWorkspace::ShowExploded() {
         return;
     }
     exploded_.on = exploded_.on && session_.ListBodies().size() > 1;
-    viewport_->SetExplodedView(exploded_.on ? ExplodedShifts() : std::vector<viewport::BodyShift>{}, exploded_.trails);
+    std::vector<viewport::BodyShift> shifts;
+    if (exploded_.on) {
+        shifts = ExplodedShifts();
+    } else {
+        for (const auto& [body, motion] : loose_) {
+            shifts.push_back({body, motion});
+        }
+    }
+    viewport_->SetExplodedView(shifts, exploded_.on && exploded_.trails);
     UpdateBodyDrags();
 }
 
@@ -69,6 +77,7 @@ std::vector<viewport::BodyShift> DesktopWorkspace::ExplodedShifts(double spacing
 
 void DesktopWorkspace::LeaveExplodedView() {
     exploded_.on = false;
+    loose_.clear();
     explodedDrag_.reset();
     ShowExploded();
 }

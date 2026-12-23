@@ -118,6 +118,27 @@ TEST_F(DesktopCommandTest, ExtrudeInAnEmptyPartAsksForAPlaneAndGoesOnAfterTheSke
     EXPECT_GT(Volume(LastBody()), 100.0);
 }
 
+TEST_F(DesktopCommandTest, ASheetMetalFaceStartsWithItsSketch) {
+    Click(QStringLiteral("sheetFaceButton"));
+    ClickRow("XY Plane");
+    ASSERT_NE(Canvas(), nullptr);
+    Canvas()->SetTool(SketchCanvas::Tool::Rect);
+    ClickAt(0, 0);
+    ClickAt(30, 20);
+    ThenPanel([&]() { Click(QStringLiteral("sketch.finish")); }, [&](QDialog& panel) { Accept(panel, {{"thickness", 1}}); });
+    ExpectAdded(FeatureType::SheetMetalFace, 2);
+
+    Click(QStringLiteral("sheetContourButton"));
+    ClickRow("XY Plane");
+    Canvas()->SetTool(SketchCanvas::Tool::Rect);
+    ClickAt(0, 0);
+    ClickAt(30, 20);
+    Click(QStringLiteral("sketch.finish"));
+    EXPECT_NE(Error().find("do not close"), std::string::npos) << Error();
+    QTest::qWait(30);
+    EXPECT_EQ(OpenDialog(), nullptr);
+}
+
 TEST_F(DesktopCommandTest, EscForgetsWhatTheSketchWasFor) {
     auto* view = AttachView();
     Click(QStringLiteral("revolveButton"));

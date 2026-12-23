@@ -1,9 +1,13 @@
-#include "section_tool.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "assemble_tool.hpp"
+#include "move_tool.hpp"
+#include "numbered_name.hpp"
 #include "parameter_dialog.hpp"
+#include "place_tool.hpp"
 #include "render_settings.hpp"
 #include "ribbon_builder.hpp"
+#include "section_tool.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -34,20 +38,6 @@ namespace spark3d::ui::desktop {
 namespace {
 
 constexpr int kErrorSeconds = 8;
-
-/// "Extrude" becomes "Extrude1", or the next free number.
-std::string NumberedName(const std::string& name, const std::vector<document::FeatureNode>& features) {
-    if (name.empty()) {
-        return name;
-    }
-    int highest = 0;
-    for (const auto& f : features) {
-        if (f.name.starts_with(name)) {
-            highest = std::max(highest, QString::fromStdString(f.name.substr(name.size())).toInt());
-        }
-    }
-    return name + std::to_string(highest + 1);
-}
 
 } // namespace
 
@@ -252,6 +242,8 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     }
     PositionOverlays();
     sectionTool_->SetViewport(viewport_);
+    placeTool_->SetViewport(viewport_);
+    moveTool_->SetViewport(viewport_);
     ShowViewLook();
     if (!ParameterDialog::Current() && !choosingPlane_) {
         ResetPicking();
@@ -294,6 +286,8 @@ void DesktopWorkspace::ReleaseViewport() {
         panel->reject();
     }
     sectionTool_->SetViewport(nullptr);
+    placeTool_->SetViewport(nullptr);
+    moveTool_->SetViewport(nullptr);
     ChoosePlane(false);
     ShowSimulation(false);
     ShowAircraft(false);
@@ -402,6 +396,7 @@ bool DesktopWorkspace::Report(const document::CommandResult& result, const QStri
         return false;
     }
     ClearError();
+    loose_.clear(); // The relationships have put every part in its place again.
     emit DocumentMutated();
     if (!result.lostReferences.empty()) {
         QStringList lost;

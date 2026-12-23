@@ -1,5 +1,7 @@
 #include "feature_form.hpp"
 
+#include "spark3d/document/constraint_items.hpp"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QElapsedTimer>
@@ -36,6 +38,7 @@ bool CanRepeat(const FeatureNode& f) {
     case FeatureType::SheetMetalHem:
     case FeatureType::SheetMetalFace:
     case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalCut:
     case FeatureType::SheetMetalPunch:
     case FeatureType::Hole: return !f.targetBodyId.empty();
     case FeatureType::Thread: return f.parameters.contains(param::kModeled) && f.parameters.at(param::kModeled) != 0.0;
@@ -68,6 +71,7 @@ FeatureForm::FeatureForm(DesktopWorkspace& workspace, ParameterDialog& panel, Fe
 }
 
 FeatureForm::~FeatureForm() {
+    drawing_.reset();
     if (workspace_.viewport_) {
         workspace_.viewport_->ClearPreview();
         workspace_.viewport_->SetAreas({});
@@ -263,8 +267,8 @@ void FeatureForm::Fill(PickField* field, Kind kind, const std::string& bodyId, c
     for (const auto& id : ids) {
         viewport::SelectionInfo item{kind, kind == Kind::Body ? id : bodyId, kind == Kind::Body ? std::string() : id, -1, id};
         if (kind != Kind::Body) {
-            const auto index = kind == Kind::Face ? workspace_.session_.ResolveFaceIndex(bodyId, id)
-                                                  : workspace_.session_.ResolveEdgeIndex(bodyId, id);
+            const auto index = kind == Kind::Face ? workspace_.session_.ResolveFaceIndex(bodyId, document::WithoutPoint(id))
+                                                  : workspace_.session_.ResolveEdgeIndex(bodyId, document::WithoutPoint(id));
             if (!index) {
                 continue; // The model has changed. The user can pick another one.
             }
@@ -336,13 +340,20 @@ PickField* FeatureForm::ToolFace(const char* name, const QString& label, const Q
 
 // --- Sketches ---
 
-QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current) {
+QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current,
+                                     bool inSpace) {
     panel_.SetSection(ParameterDialog::Section::Input);
     auto* choice = panel_.AddChoice(QString::fromLatin1(name), label, {});
     panel_.SetSection(ParameterDialog::Section::Behavior);
     workspace_.AddReferences(choice, FeatureType::Sketch);
+    if (inSpace) {
+        workspace_.AddReferences(choice, FeatureType::Sketch3D);
+    }
     const auto fits = [&](const std::string& id) {
         const auto f = workspace_.session_.GetFeature(id);
+        if (f && f->type == FeatureType::Sketch3D) {
+            return !f->curves.IsNull();
+        }
         if (!f || !f->sketch) {
             return false;
         }
@@ -350,6 +361,7 @@ QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Sha
         case Shape::Any: break;
         case Shape::Closed: return document::IsClosedProfile(*f->sketch);
         case Shape::Open: return !document::ProfileOf(*f->sketch).empty() && !document::IsClosedProfile(*f->sketch);
+        case Shape::Lines: return !document::ProfileOf(*f->sketch).empty();
         case Shape::Points: return !document::LoosePointsOf(*f->sketch).empty();
         case Shape::Outline: // Closed, or the lines that were drawn just now
             return document::IsClosedProfile(*f->sketch) ||
@@ -364,7 +376,7 @@ QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Sha
         }
     }
     // A sketch that nothing was made from yet is more likely meant than one that is used up.
-    if (current.empty() && (shape == Shape::Closed || shape == Shape::Outline) && workspace_.IsSketchUsed(best) &&
+    if (current.empty() && (shape == Shape::Closed || shape == Shape::Lines || shape == Shape::Outline) && workspace_.IsSketchUsed(best) &&
         workspace_.FocusedFeature().toStdString() != best) {
         for (int i = choice->count() - 1; i >= 0; --i) {
             if (const auto id = choice->itemData(i).toString().toStdString(); fits(id) && !workspace_.IsSketchUsed(id)) {
@@ -633,7 +645,10 @@ void FeatureForm::DirectionInputs(int which, int fallbackCount) {
         axis->setCurrentIndex(edge->items.empty() ? Whole(axisName, which) : 3);
     }
     Count(first ? param::kCountX : param::kCountY, first ? "countX" : "countY", Tr("Count:"), fallbackCount);
-    Length(first ? param::kSpacingX : param::kSpacingY, first ? "spacingX" : "spacingY", Tr("Spacing:"), 50.0);
+    Length(first ? param::kSpacingX : param::kSpacingY, first ? "spacingX" : "spacingY", Tr("Distance:"), 50.0);
+    AsIcons(Choice(first ? param::kTotal : param::kTotal2, first ? "total" : "total2", Tr("Distance is:"), {Tr("From one copy to the next"), Tr("Over the whole row")}, 0),
+            {"spacing-each", "spacing-total"});
+    Check(first ? param::kBothSides : param::kBothSides2, first ? "bothSides" : "bothSides2", Tr("To both sides of the original"));
     OnChange([this, axis, edge]() { panel_.SetShown(edge->button, axis->currentIndex() == 3); });
     OnRead([axis, edge, axisName, index](FeatureNode& f) {
         f.targetEdgeIds.resize(2);

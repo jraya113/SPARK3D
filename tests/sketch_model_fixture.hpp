@@ -66,7 +66,7 @@ private:
         c.kind = kind;
         c.points = std::move(points);
         c.radius = radius;
-        data_.curves.push_back(c);
+        data_.curves.push_back(std::move(c)); // GCC 13 warns about the copy at -O2, wrongly.
     }
     SketchData data_;
 };

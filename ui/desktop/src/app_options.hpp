@@ -31,6 +31,8 @@ struct AppOptions {
     // Sketch
     bool faceSketch = true;       // Turn the view to look straight at a sketch
     bool showConstraints = true;
+    // Assembly
+    bool groundFirst = false; // The first part goes to the origin and stays there
     // New documents
     bool inches = false;
 

@@ -1,5 +1,6 @@
 #include "sheet_metal_features.hpp"
 
+#include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/document/sketch_data.hpp"
@@ -11,6 +12,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <numbers>
 #include <utility>
 
 namespace spark3d::document {
@@ -205,7 +208,46 @@ int EndOfSheet(const FeatureNode& f, const FeatureContext& context, const BodyVi
     return best;
 }
 
-Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
+struct ReadyFold {
+    sheetmetal::EdgeFoldSpec spec;
+    SheetMetalRule rule;
+};
+
+/// The length of the flat piece of a flange that ends at a face.
+kernel::Result<double> LegToFace(
+    const FeatureNode& f, const FeatureContext& context, const Shape& sheet, sheetmetal::EdgeFoldSpec spec) {
+    using Out = kernel::Result<double>;
+    const BodyView other = context.findBody(f.toolBodyId);
+    const int index = other.shape && other.faces ? IndexOf(*other.faces, f.toolFaceId) : -1;
+    if (index < 0) {
+        return Out::Failure("Select the flat face to end at");
+    }
+    const auto face = std::find_if(other.faces->begin(), other.faces->end(), [&](const auto& ref) { return ref.currentIndex == index; });
+    if (face->info.surfaceType != kernel::FaceSurfaceType::Plane) {
+        return Out::Failure("The flange can only end at a flat face");
+    }
+    spec.steps.front().legMm = 0.0;
+    const auto path = SheetMetalEngine::PathOfFold(sheet, spec);
+    if (!path) {
+        return Out::Failure(path.error);
+    }
+    const auto& n = face->info.normal;
+    const auto& at = face->info.centroid;
+    const auto& way = path.value.way;
+    const double along = way.x * n.x + way.y * n.y + way.z * n.z;
+    if (std::abs(along) < 1.0e-6) {
+        return Out::Failure("The flange runs along that face and never gets to it");
+    }
+    double leg = std::numeric_limits<double>::max();
+    for (const auto& tip : {path.value.insideTip, path.value.outsideTip}) {
+        leg = std::min(leg, ((at.x - tip.x) * n.x + (at.y - tip.y) * n.y + (at.z - tip.z) * n.z) / along);
+    }
+    return leg > 1.0e-3 ? Out::Success(leg) : Out::Failure("That face lies before the end of the bend");
+}
+
+kernel::Result<ReadyFold> ReadFold(const FeatureNode& f, const FeatureContext& context) {
+    using Out = kernel::Result<ReadyFold>;
+    const auto Fail = [](std::string message) { return Out::Failure(std::move(message)); };
     const BodyView body = context.findBody(f.targetBodyId);
     if (!body.shape) {
         return Fail(f.targetBodyId.empty() ? "Select an edge of a sheet metal part first"
@@ -235,6 +277,12 @@ Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
     SheetMetalRule rule;
     if (known) {
         rule = *known;
+        for (const int edge : spec.edges) {
+            const auto depth = SheetMetalEngine::MeasureThickness(*body.shape, edge);
+            if (depth && depth.value > rule.thicknessMm + 0.01) {
+                return Fail("Select a long edge of the sheet, not one that crosses its thickness");
+            }
+        }
     } else {
         const auto thickness = SheetMetalEngine::MeasureThickness(*body.shape, spec.edges.front());
         if (!thickness) {
@@ -259,7 +307,7 @@ Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
             spec.steps = {step.value};
         } else {
             const int kind = GetInt(f, param::kKind, 0);
-            if (kind < 0 || kind > static_cast<int>(sheetmetal::HemKind::Double)) {
+            if (kind < 0 || kind > static_cast<int>(sheetmetal::HemKind::Rope)) {
                 return Fail("Unknown kind of hem");
             }
             auto steps = SheetMetalEngine::HemSteps(static_cast<sheetmetal::HemKind>(kind),
@@ -271,8 +319,23 @@ Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
             spec.steps = std::move(steps.value);
         }
     } else {
-        const auto step = SheetMetalEngine::FlangeStep(Get(f, param::kLength, 30.0), Get(f, param::kAngleDeg, 90.0),
-                                                       radius, t);
+        const int from = GetInt(f, param::kHeightFrom, 0);
+        if (from < 0 || from > static_cast<int>(sheetmetal::HeightFrom::BendEnd)) {
+            return Fail("Unknown way to measure the height");
+        }
+        const double angle = Get(f, param::kAngleDeg, 90.0);
+        double height = Get(f, param::kLength, 30.0);
+        if (GetInt(f, param::kUpright, 0) != 0) {
+            const double rise = std::sin(angle * std::numbers::pi / 180.0);
+            if (rise < 0.01) {
+                return Fail("A flange that lies flat has no height above the sheet. Measure it along the wall");
+            }
+            height /= rise;
+        }
+        const bool toFace = GetInt(f, param::kHeightExtent, 0) != 0;
+        const auto step = toFace ? kernel::Result<sheetmetal::FoldStep>::Success({angle, radius, 0.0})
+                                 : SheetMetalEngine::FlangeStep(height, angle, radius, t,
+                                                                static_cast<sheetmetal::HeightFrom>(from));
         if (!step) {
             return Fail(step.error);
         }
@@ -292,8 +355,30 @@ Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
     spec.startOffsetMm = Get(f, param::kStartOffset, 0.0);
     spec.endOffsetMm = Get(f, param::kEndOffset, 0.0);
     spec.miterGapMm = Get(f, param::kMiterGap, 0.5);
+    const int corner = GetInt(f, param::kCornerRelief, 0);
+    if (corner < 0 || corner > static_cast<int>(sheetmetal::CornerRelief::Square)) {
+        return Fail("Unknown option for a fold");
+    }
+    spec.cornerRelief = static_cast<sheetmetal::CornerRelief>(corner);
+    spec.cornerSizeMm = Get(f, param::kCornerSize, 4.0 * t);
     spec.flipped = GetInt(f, param::kFlipped, 0) != 0;
+    if (!isHem && GetInt(f, param::kHeightExtent, 0) != 0) {
+        const auto leg = LegToFace(f, context, *body.shape, spec);
+        if (!leg) {
+            return Fail(leg.error);
+        }
+        spec.steps.front().legMm = leg.value;
+    }
+    return Out::Success({std::move(spec), rule});
+}
 
+Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
+    const auto read = ReadFold(f, context);
+    if (!read) {
+        return Fail(read.error);
+    }
+    const auto& [spec, rule] = read.value;
+    const BodyView body = context.findBody(f.targetBodyId);
     const auto fold = SheetMetalEngine::FoldAtEdges(*body.shape, spec, rule);
     if (!fold) {
         return Fail(fold.error);
@@ -418,8 +503,148 @@ Outcome Corner(const FeatureNode& f, const FeatureContext& context) {
     }
     spec.kind = static_cast<sheetmetal::CornerKind>(kind);
     spec.gapMm = Get(f, param::kGap, 0.5);
+    spec.overlap = Get(f, param::kOverlap, 1.0);
     const auto fold = SheetMetalEngine::CloseCorner(*body.shape, spec);
     return fold ? ApplySteps(*body.shape, {{BooleanOp::Fuse, fold.value.added}}) : Fail(fold.error);
+}
+
+Outcome Join(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f));
+    }
+    const bool isSame = f.toolBodyId == f.targetBodyId;
+    const BodyView other = context.findBody(f.toolBodyId);
+    if (f.targetEdgeIds.empty() || f.toolFaceId.empty() || !other.shape) {
+        return Fail("Select an edge of each sheet");
+    }
+    sheetmetal::JoinSpec spec;
+    spec.firstEdge = IndexOf(*body.edges, f.targetEdgeIds.front());
+    spec.secondEdge = IndexOf(*other.edges, f.toolFaceId);
+    if (spec.firstEdge < 0 || spec.secondEdge < 0) {
+        return Fail("Edge not found: '" + (spec.firstEdge < 0 ? f.targetEdgeIds.front() : f.toolFaceId) + "'");
+    }
+    auto rule = RuleFor(f, context, *body.shape);
+    if (!rule) {
+        return Fail(rule.error);
+    }
+    const int kind = GetInt(f, param::kKind, 0);
+    const int relief = GetInt(f, param::kRelief, 1);
+    if (kind < 0 || kind > static_cast<int>(sheetmetal::JoinShape::FullRadius) || relief < 0 ||
+        relief > static_cast<int>(sheetmetal::BendReliefType::Round)) {
+        return Fail("Unknown option for a bend");
+    }
+    spec.shape = static_cast<sheetmetal::JoinShape>(kind);
+    spec.relief = static_cast<sheetmetal::BendReliefType>(relief);
+    spec.radiusMm = Get(f, param::kBendRadius, rule.value.bendRadiusMm);
+    rule.value.reliefWidthMm = Get(f, param::kReliefWidth, rule.value.reliefWidthMm);
+    rule.value.reliefDepthMm = Get(f, param::kReliefDepth, rule.value.reliefDepthMm);
+    const auto join = SheetMetalEngine::JoinEdges(*body.shape, isSame ? Shape() : *other.shape, spec, rule.value);
+    if (!join) {
+        return Fail(join.error);
+    }
+    std::vector<ToolStep> steps;
+    if (join.value.removedFirst) {
+        steps.push_back({BooleanOp::Cut, join.value.removedFirst});
+    }
+    Shape rest = isSame ? Shape() : *other.shape;
+    if (join.value.removedSecond) {
+        if (isSame) {
+            steps.push_back({BooleanOp::Cut, join.value.removedSecond});
+        } else {
+            const auto cut = KernelAdapter::Boolean(rest, join.value.removedSecond, BooleanOp::Cut);
+            if (!cut) {
+                return Fail(cut.error);
+            }
+            rest = cut.value;
+        }
+    }
+    steps.push_back({BooleanOp::Fuse, join.value.added});
+    if (rest) {
+        steps.push_back({BooleanOp::Fuse, rest});
+    }
+    auto outcome = ApplySteps(*body.shape, std::move(steps));
+    if (outcome && !isSame) {
+        outcome.value.removedBodyIds = {f.toolBodyId};
+    }
+    return outcome;
+}
+
+Outcome Cut(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f));
+    }
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(kNoSketch);
+    }
+    const auto face = std::find_if(body.faces->begin(), body.faces->end(), [&](const auto& ref) { return ref.id == f.targetFaceId; });
+    if (face == body.faces->end()) {
+        return Fail(FaceMissing(f.targetFaceId));
+    }
+    const auto& n = face->info.normal;
+    const auto& s = sketch->plane.normal;
+    if (face->info.surfaceType != kernel::FaceSurfaceType::Plane || std::abs(n.x * s.x + n.y * s.y + n.z * s.z) < 1.0 - 1.0e-6) {
+        return Fail("Select a flat face that is parallel to the sketch");
+    }
+    const auto rule = RuleFor(f, context, *body.shape);
+    if (!rule) {
+        return Fail(rule.error);
+    }
+    enum class Depth { Thickness, Distance, All };
+    const int extent = GetInt(f, param::kExtent, 0);
+    if (extent < 0 || extent > static_cast<int>(Depth::All)) {
+        return Fail("Unknown depth for a cut");
+    }
+    const auto depth = static_cast<Depth>(extent);
+    const double t = rule.value.thicknessMm;
+    const double margin = 0.01 * t; // Above the face, so that the cut opens it cleanly
+    double distance = t + margin;
+    if (depth == Depth::Distance) {
+        distance = Get(f, param::kDepth, t);
+        if (distance <= 0.0) {
+            return Fail("The depth of the cut must be positive");
+        }
+    } else if (depth == Depth::All) {
+        const auto box = KernelAdapter::ComputeBoundingBox(*body.shape);
+        if (!box) {
+            return Fail(box.error);
+        }
+        distance = 2.0 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ());
+    }
+    // The sketch, moved to just above the face
+    kernel::Plane3 plane = sketch->plane;
+    const auto& c = face->info.centroid;
+    const double lift = (c.x - plane.origin.x) * n.x + (c.y - plane.origin.y) * n.y + (c.z - plane.origin.z) * n.z + margin;
+    plane.origin = {plane.origin.x + n.x * lift, plane.origin.y + n.y * lift, plane.origin.z + n.z * lift};
+    const auto profile = ProfileFaces(*sketch->sketch, plane, f.areas);
+    if (!profile) {
+        return Fail(profile.error);
+    }
+    const double way = -(distance + margin);
+    const auto tool = kernel::ExtrudeFaces(profile.value, {n.x * way, n.y * way, n.z * way});
+    if (!tool) {
+        return Fail(tool.error);
+    }
+    const double before = KernelAdapter::ComputeVolume(*body.shape).value;
+    auto outcome = Fail("");
+    if (GetInt(f, param::kAcrossBends, 0) != 0 && depth == Depth::Thickness) {
+        if (body.openBends) {
+            return Fail("Some bends of this sheet lie flat already, so a plain cut goes across them. Refold the sheet first, "
+                        "or turn off the cut across bends");
+        }
+        sheetmetal::UnfoldOptions options;
+        options.kFactor = rule.value.kFactor;
+        options.stationaryFace = face->currentIndex;
+        outcome = Edited(SheetMetalEngine::CutAcrossBends(*body.shape, tool.value, options));
+    } else {
+        outcome = ApplySteps(*body.shape, {{BooleanOp::Cut, tool.value}});
+    }
+    if (outcome && KernelAdapter::ComputeVolume(outcome.value.shape).value > before - 1.0e-6 * before) {
+        return Fail("The sketch does not lie on the sheet, so nothing would be cut");
+    }
+    return outcome;
 }
 
 Outcome Convert(const FeatureNode& f, const FeatureContext& context) {
@@ -511,7 +736,7 @@ Outcome Punch(const FeatureNode& f, const FeatureContext& context) {
         return Fail(kNoSketch);
     }
     const int kind = GetInt(f, param::kKind, 0);
-    if (kind < 0 || kind > static_cast<int>(sheetmetal::PunchKind::Dimple)) {
+    if (kind < 0 || kind > static_cast<int>(sheetmetal::PunchKind::Outline)) {
         return Fail("Unknown kind of punch");
     }
     sheetmetal::PunchSpec spec;
@@ -528,6 +753,13 @@ Outcome Punch(const FeatureNode& f, const FeatureContext& context) {
     spec.widthMm = Get(f, param::kWidth, 5.0);
     spec.heightMm = Get(f, param::kHeight, 2.0);
     spec.down = GetInt(f, param::kFlipped, 0) != 0;
+    spec.angleDeg = Get(f, param::kAngleDeg, 0.0);
+    if (spec.kind == sheetmetal::PunchKind::Outline) {
+        spec.outline = f.sketch ? PunchOutline(*f.sketch) : std::vector<kernel::ProfileCurve>{};
+        if (spec.outline.empty()) {
+            return Fail("Select the shape of the punch");
+        }
+    }
     const auto punch = SheetMetalEngine::Punch(*body.shape, spec);
     if (!punch) {
         return Fail(punch.error);
@@ -537,6 +769,60 @@ Outcome Punch(const FeatureNode& f, const FeatureContext& context) {
         steps.push_back({BooleanOp::Fuse, punch.value.added});
     }
     return ApplySteps(*body.shape, std::move(steps));
+}
+
+/// A flat face of the target body, for a feature that changes nothing but the flat pattern.
+kernel::Result<kernel::Plane3> FlatFaceOf(const FeatureNode& f, const FeatureContext& context) {
+    using Out = kernel::Result<kernel::Plane3>;
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Out::Failure(BodyMissing(f));
+    }
+    const auto face = std::find_if(body.faces->begin(), body.faces->end(), [&](const FaceRef& ref) { return ref.id == f.targetFaceId; });
+    if (face == body.faces->end()) {
+        return Out::Failure(FaceMissing(f.targetFaceId));
+    }
+    if (face->info.surfaceType != kernel::FaceSurfaceType::Plane) {
+        return Out::Failure("Select a flat face of the sheet");
+    }
+    return Out::Success(PlaneOfFace(face->info));
+}
+
+Outcome Side(const FeatureNode& f, const FeatureContext& context) {
+    const auto face = FlatFaceOf(f, context);
+    if (!face) {
+        return Fail(face.error);
+    }
+    FeatureOutcome outcome;
+    outcome.plane = face.value;
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome Mark(const FeatureNode& f, const FeatureContext& context) {
+    const auto face = FlatFaceOf(f, context);
+    if (!face) {
+        return Fail(face.error);
+    }
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(kNoSketch);
+    }
+    const auto lines = LinesOf(*sketch);
+    if (lines.empty()) {
+        return Fail("The sketch has no straight lines");
+    }
+    const auto& [origin, normal, x] = face.value;
+    for (const auto& [a, b] : lines) {
+        for (const auto& p : {a, b}) {
+            const double off = (p.x - origin.x) * normal.x + (p.y - origin.y) * normal.y + (p.z - origin.z) * normal.z;
+            if (std::abs(off) > 1.0e-3) {
+                return Fail("The sketch must lie on the face");
+            }
+        }
+    }
+    FeatureOutcome outcome;
+    outcome.plane = face.value;
+    return Outcome::Success(std::move(outcome));
 }
 
 Outcome Unfold(const FeatureNode& f, const FeatureContext& context) {
@@ -599,8 +885,75 @@ Outcome EvaluateSheetMetal(const FeatureNode& f, const FeatureContext& context) 
     case FeatureType::SheetMetalPunch: return Punch(f, context);
     case FeatureType::SheetMetalRoll: return Roll(f, context);
     case FeatureType::SheetMetalLoft: return Loft(f, context);
+    case FeatureType::SheetMetalJoin: return Join(f, context);
+    case FeatureType::SheetMetalCut: return Cut(f, context);
+    case FeatureType::SheetMetalSide: return Side(f, context);
+    case FeatureType::SheetMetalMark: return Mark(f, context);
     default: return Fail("Not a sheet metal feature");
     }
+}
+
+std::vector<std::pair<kernel::Vec3, kernel::Vec3>> LinesOf(const FeatureNode& sketch) {
+    std::vector<std::pair<kernel::Vec3, kernel::Vec3>> lines;
+    for (const auto& curve : ProfileOf(*sketch.sketch)) {
+        if (curve.kind == kernel::SketchCurveKind::Line) {
+            lines.emplace_back(InSpace(sketch.plane, curve.points[0]), InSpace(sketch.plane, curve.points[1]));
+        }
+    }
+    return lines;
+}
+
+std::vector<kernel::ProfileCurve> PunchOutline(const SketchData& sketch) {
+    if (!IsClosedProfile(sketch)) {
+        return {};
+    }
+    auto curves = ProfileOf(sketch);
+    kernel::Vec2 center{};
+    if (const auto points = LoosePointsOf(sketch); !points.empty()) {
+        center = points.front();
+    } else {
+        kernel::Vec2 low{std::numeric_limits<double>::max(), std::numeric_limits<double>::max()};
+        kernel::Vec2 high{std::numeric_limits<double>::lowest(), std::numeric_limits<double>::lowest()};
+        for (const auto& curve : curves) {
+            for (const auto& p : kernel::SampleCurve(curve, 180)) {
+                low = {std::min(low.u, p.u), std::min(low.v, p.v)};
+                high = {std::max(high.u, p.u), std::max(high.v, p.v)};
+            }
+        }
+        center = {0.5 * (low.u + high.u), 0.5 * (low.v + high.v)};
+    }
+    for (auto& curve : curves) {
+        for (auto& p : curve.points) {
+            p = {p.u - center.u, p.v - center.v};
+        }
+    }
+    return curves;
+}
+
+kernel::Result<sheetmetal::FoldPath> FoldPathOf(const ICommandSession& session, const FeatureNode& f) {
+    using Out = kernel::Result<sheetmetal::FoldPath>;
+    struct Parts {
+        Shape shape;
+        std::vector<FaceRef> faces;
+        std::vector<EdgeRef> edges;
+    };
+    std::map<std::string, Parts, std::less<>> bodies;
+    FeatureContext context;
+    context.earlierFeatures = session.ListFeatures();
+    context.findBody = [&](std::string_view id) {
+        auto it = bodies.find(id);
+        if (it == bodies.end()) {
+            const auto shape = session.GetBodyShape(id);
+            if (!shape) {
+                return BodyView{};
+            }
+            it = bodies.emplace(std::string(id), Parts{shape.value, session.ListFaces(id), session.ListEdges(id)}).first;
+        }
+        return BodyView{&it->second.shape, &it->second.faces, &it->second.edges};
+    };
+    const auto read = ReadFold(f, context);
+    return read ? SheetMetalEngine::PathOfFold(*context.findBody(f.targetBodyId).shape, read.value.spec)
+                : Out::Failure(read.error);
 }
 
 } // namespace spark3d::document

@@ -398,6 +398,12 @@ ConstraintId SketchSolver::AddParallel(EntityId lineA, EntityId lineB, EntityId 
     return h;
 }
 
+ConstraintId SketchSolver::AddProjectedDistance(EntityId ptA, EntityId ptB, EntityId line, double value) {
+    const Slvs_hConstraint h = impl_->nextConstraint++;
+    impl_->constraints.push_back(Slvs_MakeConstraint(h, kDefaultGroup, SLVS_C_PROJ_PT_DISTANCE, 0, value, ptA, ptB, line, 0));
+    return h;
+}
+
 ConstraintId SketchSolver::AddPerpendicular(EntityId lineA, EntityId lineB, EntityId workplane) {
     const Slvs_hConstraint h = impl_->nextConstraint++;
     impl_->constraints.push_back(Slvs_MakeConstraint(

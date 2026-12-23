@@ -1,6 +1,7 @@
 // The sheet metal features in the history of a document. The geometry is tested in sheet_metal_tests.cpp.
 #include "sketch_model_fixture.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
+#include "spark3d/document/sheet_metal_style.hpp"
 
 #include <algorithm>
 #include <map>
@@ -105,6 +106,125 @@ TEST_F(SheetMetalFeatureTest, ContourFlangeMakesASheetThatTakesMoreFolds) {
     Fails(Sheet(FeatureType::SheetMetalContour, "feat_99"));
 }
 
+TEST_F(SheetMetalFeatureTest, SheetsFollowTheRuleOfThePart) {
+    const auto id = Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40}))));
+    const auto body = BodyOf(id);
+    FeatureNode f;
+    f.type = FeatureType::SheetMetalFlange;
+    f.targetBodyId = body;
+    f.targetEdgeIds = {EdgeNear(body, {100, 20, 2})};
+    f.parameters = {{"length", 20}, {param::kBendRadius, FindSheetMetalRule(session.ListFeatures(), body)->bendRadiusMm}};
+    const auto flange = Add(f);
+    const double before = session.GetBodyVolume(body).value;
+    EXPECT_FALSE(SheetMetalStyleOf(session));
+    EXPECT_FALSE(FollowsSheetMetalStyle(session.ListFeatures(), body));
+    EXPECT_EQ(SheetsWithoutStyle(session).size(), 1u);
+
+    auto style = CommonSheetMetalStyles().at(1);
+    style.values[kSheetThickness] = "3";
+    style.values[kSheetBendRadius] = "SheetThickness * 2";
+    // A rule alone leaves the sheets as they are.
+    ASSERT_TRUE(UseSheetMetalStyle(session, style, false).ok);
+    EXPECT_NEAR(session.GetBodyVolume(body).value, before, 1.0e-6);
+    ASSERT_TRUE(session.Undo());
+    EXPECT_FALSE(SheetMetalStyleOf(session)) << "one step takes back the parameters and the rule";
+
+    const auto used = UseSheetMetalStyle(session, style, true);
+    ASSERT_TRUE(used.ok) << used.error;
+    EXPECT_EQ(SheetMetalStyleOf(session), style);
+    EXPECT_TRUE(SheetsWithoutStyle(session).empty());
+    EXPECT_TRUE(FollowsSheetMetalStyle(session.ListFeatures(), body));
+    const auto rule = FindSheetMetalRule(session.ListFeatures(), body);
+    ASSERT_TRUE(rule);
+    EXPECT_NEAR(rule->thicknessMm, 3, 1.0e-9);
+    EXPECT_NEAR(rule->bendRadiusMm, 6, 1.0e-9);
+    EXPECT_NEAR(rule->kFactor, 0.41, 1.0e-9);
+    EXPECT_NEAR(session.GetFeature(flange)->parameters.at(param::kBendRadius), 6, 1.0e-9);
+    auto flat = FlatPatternOf(session, body);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_NEAR(flat.value.bends.at(0).radiusMm, 6, 1.0e-6);
+
+    // Later changes of a parameter belong to the rule.
+    ASSERT_TRUE(session.SetGlobalParameters({{kSheetThickness, "1"}}).ok);
+    EXPECT_EQ(SheetMetalStyleOf(session)->values.at(kSheetThickness), "1");
+    EXPECT_NEAR(FindSheetMetalRule(session.ListFeatures(), body)->bendRadiusMm, 2, 1.0e-9);
+    ASSERT_TRUE(session.Undo());
+    ASSERT_TRUE(session.Undo());
+    EXPECT_NEAR(session.GetBodyVolume(body).value, before, 1.0e-6);
+
+    style.values.erase(kSheetGap);
+    EXPECT_FALSE(UseSheetMetalStyle(session, style, true).ok);
+}
+
+TEST(SheetMetalStyleTest, RulesAreKeptAsText) {
+    const auto styles = CommonSheetMetalStyles();
+    EXPECT_EQ(ReadSheetMetalStyles(WriteSheetMetalStyles(styles)), styles);
+    EXPECT_TRUE(ReadSheetMetalStyles("").empty());
+    EXPECT_TRUE(ReadSheetMetalStyles("[{\"name\": 3}, 7]").empty());
+    auto broken = styles;
+    broken[0].relief = 9;
+    broken[1].values.clear();
+    EXPECT_EQ(ReadSheetMetalStyles(WriteSheetMetalStyles(broken)).size(), styles.size() - 2);
+}
+
+TEST_F(SheetMetalFeatureTest, FlangeHeightIsMeasuredAsChosen) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40})))));
+    FeatureNode f;
+    f.type = FeatureType::SheetMetalFlange;
+    f.targetBodyId = body;
+    f.targetEdgeIds = {EdgeNear(body, {100, 20, 2})};
+    f.parameters = {{"length", 20}};
+    const auto id = Add(f);
+    const auto top = [&]() { return session.GetBodyBoundingBox(body).value.max.z; };
+    EXPECT_NEAR(top(), 20, 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kHeightFrom, 1).ok);
+    EXPECT_NEAR(top(), 22, 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kHeightFrom, 2).ok);
+    EXPECT_NEAR(top(), 24, 1.0e-3);
+
+    // Along the wall or square to the sheet: the highest point is the inner corner of a wall that leans outwards.
+    ASSERT_TRUE(session.SetParameter(id, param::kHeightFrom, 0).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kAngleDeg, 60).ok);
+    const double rise = std::sin(kPi / 3);
+    EXPECT_NEAR(top(), 20 * rise + 2 * std::cos(kPi / 3), 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kUpright, 1).ok);
+    EXPECT_NEAR(top(), 20 + 2 * std::cos(kPi / 3), 1.0e-3);
+    EXPECT_FALSE(session.SetParameter(id, param::kHeightFrom, 3).ok);
+
+    f.targetEdgeIds = {EdgeNear(body, {0, 0, 1})};
+    EXPECT_NE(Fails(f).find("crosses its thickness"), std::string::npos);
+}
+
+TEST_F(SheetMetalFeatureTest, FlangeGoesUpToAFace) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40})))));
+    const auto roof = Add(Extrude(Sketch(Drawing().Rect({200, 0}, {240, 40}), StandardPlane::XY, 50), ExtrudeExtent::Distance));
+    const auto other = BodyOf(roof);
+    FeatureNode f;
+    f.type = FeatureType::SheetMetalFlange;
+    f.targetBodyId = body;
+    f.targetEdgeIds = {EdgeNear(body, {100, 20, 2})};
+    f.parameters = {{param::kHeightExtent, 1}};
+    Fails(f);
+    f.toolBodyId = other;
+    f.toolFaceId = FaceNear(other, {200, 20, 55}, {-1, 0, 0});
+    EXPECT_NE(Fails(f).find("never gets to it"), std::string::npos);
+    f.toolFaceId = FaceNear(other, {220, 20, 50}, {0, 0, -1});
+    const auto path = FoldPathOf(session, f);
+    ASSERT_TRUE(path.ok) << path.error;
+    EXPECT_NEAR(path.value.outsideTip.z, 50, 1.0e-6);
+    EXPECT_NEAR(path.value.outsideTip.y, 20, 1.0e-6);
+    const auto id = Add(f);
+    const auto top = [&]() { return session.GetBodyBoundingBox(body).value.max.z; };
+    EXPECT_NEAR(top(), 50, 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kAngleDeg, 60).ok);
+    EXPECT_NEAR(top(), 50, 1.0e-3) << "no corner goes through the face";
+    // It follows the face.
+    const auto sketch = session.GetFeature(roof)->referenceFeatureId;
+    ASSERT_TRUE(session.SetParameter(sketch, param::kOffset, 40).ok);
+    EXPECT_NEAR(top(), 40, 1.0e-3);
+    ASSERT_TRUE(session.Rebuild().ok);
+}
+
 TEST_F(SheetMetalFeatureTest, FoldKeepsTheFlatPatternAndItsFaces) {
     const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40})))));
     const auto line = Sketch(Drawing().Chain({{60, 0}, {60, 40}}, false), StandardPlane::XY, 2);
@@ -175,6 +295,121 @@ TEST_F(SheetMetalFeatureTest, CornerClosesTwoWalls) {
     EXPECT_TRUE(flat.ok) << flat.error;
 }
 
+TEST_F(SheetMetalFeatureTest, CornerOverlapsAsFarAsAsked) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 50})))));
+    for (const Vec3 at : {Vec3{100, 25, 2}, Vec3{50, 0, 2}}) {
+        FeatureNode flange;
+        flange.type = FeatureType::SheetMetalFlange;
+        flange.targetBodyId = body;
+        flange.targetEdgeIds = {EdgeNear(body, at)};
+        flange.parameters = {{"length", 25}};
+        Add(flange);
+    }
+    FeatureNode corner;
+    corner.type = FeatureType::SheetMetalCorner;
+    corner.targetBodyId = body;
+    corner.targetFaceIds = {FaceNear(body, {103, 0, 14}, {0, -1, 0}), FaceNear(body, {100, -3, 14}, {1, 0, 0})};
+    corner.parameters = {{"kind", 1}};
+    const auto id = Add(corner);
+    const double whole = Volume(body);
+    ASSERT_TRUE(session.SetParameter(id, param::kOverlap, 0.5).ok);
+    const double half = Volume(body);
+    ASSERT_TRUE(session.SetParameter(id, param::kOverlap, 0).ok);
+    EXPECT_LT(half, whole - 1);
+    EXPECT_LT(Volume(body), half - 1);
+    EXPECT_FALSE(session.SetParameter(id, param::kOverlap, 1.5).ok);
+}
+
+TEST_F(SheetMetalFeatureTest, FlangesAtACornerCanHaveARelief) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 50})))));
+    FeatureNode flange;
+    flange.type = FeatureType::SheetMetalFlange;
+    flange.targetBodyId = body;
+    flange.targetEdgeIds = {EdgeNear(body, {100, 25, 2}), EdgeNear(body, {50, 0, 2})};
+    flange.parameters = {{"length", 25}};
+    const auto id = Add(flange);
+    const double plain = Volume(body);
+    ASSERT_TRUE(session.SetParameter(id, param::kCornerRelief, 1).ok);
+    EXPECT_LT(Volume(body), plain - 1);
+    const double round = Volume(body);
+    ASSERT_TRUE(session.SetParameter(id, param::kCornerSize, 12).ok);
+    EXPECT_LT(Volume(body), round - 1);
+    const auto flat = FlatPatternOf(session, body);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_EQ(flat.value.bends.size(), 2u);
+}
+
+TEST_F(SheetMetalFeatureTest, BendJoinsTwoBodies) {
+    const auto first = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 50})))));
+    const auto second = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({140, 0}, {200, 50}), StandardPlane::XY, 20))));
+    FeatureNode bend;
+    bend.type = FeatureType::SheetMetalJoin;
+    EXPECT_NE(Fails(bend).find("Select a sheet metal part"), std::string::npos);
+    bend.targetBodyId = first;
+    EXPECT_NE(Fails(bend).find("an edge of each sheet"), std::string::npos);
+    bend.targetEdgeIds = {EdgeNear(first, {100, 25, 2})};
+    bend.toolBodyId = second;
+    bend.toolFaceId = EdgeNear(second, {140, 25, 20});
+    bend.parameters = {{"bendRadius", 3}};
+    const auto id = Add(bend);
+    ASSERT_EQ(session.ListBodies().size(), 1u);
+    EXPECT_EQ(session.ListBodies().front().id, first);
+    const auto flat = FlatPatternOf(session, first);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    ASSERT_EQ(flat.value.bends.size(), 2u);
+    EXPECT_NEAR(flat.value.bends[0].radiusMm, 3, 1.0e-6);
+    ASSERT_TRUE(session.SetParameter(id, param::kKind, 1).ok);
+    EXPECT_NEAR(FlatPatternOf(session, first).value.bends[0].angleDeg, 45, 1.0e-3);
+    EXPECT_FALSE(session.SetParameter(id, param::kKind, 3).ok) << "they do not lie above each other";
+}
+
+TEST_F(SheetMetalFeatureTest, BendClosesTwoEdgesOfOneSheet) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalContour, Sketch(Drawing().Chain({{0, 0}, {60, 0}, {60, 30}, {0, 30}}, false)),
+                                       {{"thickness", 2}, {"width", 40}, {"bendRadius", 2}})));
+    FeatureNode bend;
+    bend.type = FeatureType::SheetMetalJoin;
+    bend.targetBodyId = bend.toolBodyId = body;
+    bend.targetEdgeIds = {EdgeNear(body, {0, 2, 20})};
+    bend.toolFaceId = EdgeNear(body, {0, 28, 20});
+    bend.parameters = {{"kind", 3}};
+    const double before = Volume(body);
+    Add(bend);
+    EXPECT_GT(Volume(body), before + 1);
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+}
+
+TEST_F(SheetMetalFeatureTest, CutGoesThroughTheSheetOrAcrossItsBends) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 50})))));
+    FeatureNode flange;
+    flange.type = FeatureType::SheetMetalFlange;
+    flange.targetBodyId = body;
+    flange.targetEdgeIds = {EdgeNear(body, {100, 25, 2})};
+    flange.parameters = {{"length", 40}};
+    Add(flange);
+    const double before = Volume(body);
+    const double whole = FlatPatternOf(session, body).value.areaMm2;
+    FeatureNode cut = Sheet(FeatureType::SheetMetalCut, Sketch(Drawing().Rect({80, 15}, {120, 35}), StandardPlane::XY, 2), {}, body,
+                            FaceNear(body, {50, 25, 2}, {0, 0, 1}));
+    const auto id = Add(cut);
+    EXPECT_LT(Volume(body), before - 20 * 20 * 2 + 1) << "the flat piece from 80 to 100";
+    EXPECT_NEAR(session.GetBodyBoundingBox(body).value.max.z, 40, 1.0e-3);
+
+    ASSERT_TRUE(session.SetParameter(id, param::kAcrossBends, 1).ok);
+    const auto across = FlatPatternOf(session, body);
+    ASSERT_TRUE(across.ok) << across.error;
+    EXPECT_NEAR(across.value.areaMm2, whole - 40 * 20, 0.1);
+    EXPECT_EQ(across.value.bends.size(), 1u);
+
+    ASSERT_TRUE(session.SetParameter(id, param::kExtent, 1).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kDepth, 1).ok);
+    EXPECT_NEAR(before - Volume(body), 20 * 20 * 1, 80);
+    cut.referenceFeatureId = Sketch(Drawing().Rect({200, 200}, {210, 210}), StandardPlane::XY, 2);
+    cut.targetFaceId = FaceNear(body, {20, 25, 2}, {0, 0, 1});
+    EXPECT_NE(Fails(cut).find("nothing would be cut"), std::string::npos);
+    cut.targetFaceId = FaceNear(body, {106, 25, 20}, {1, 0, 0});
+    EXPECT_NE(Fails(cut).find("parallel to the sketch"), std::string::npos);
+}
+
 TEST_F(SheetMetalFeatureTest, ConvertedSolidIsASheetInTheFile) {
     const auto body = Box(80, 60, 30);
     FeatureNode convert;
@@ -241,6 +476,140 @@ TEST_F(SheetMetalFeatureTest, PunchHitsEveryPointOfItsSketch) {
               std::string::npos);
 }
 
+TEST_F(SheetMetalFeatureTest, PunchTakesItsOwnShape) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40})), {{"thickness", 2}})));
+    const auto places = Sketch(Drawing().Mark({20, 20}).Mark({60, 20}), StandardPlane::XY, 2);
+    auto f = Sheet(FeatureType::SheetMetalPunch, places, {{param::kKind, 4}}, body, FaceNear(body, {50, 20, 2}, up));
+    EXPECT_NE(Fails(f).find("shape of the punch"), std::string::npos);
+    f.sketch = std::make_shared<const SketchData>(Drawing().Chain({{0, 0}, {5, 0}}, false).Data());
+    Fails(f);
+    // A triangle beside the origin, whose center is the loose point.
+    f.sketch = std::make_shared<const SketchData>(Drawing().Chain({{100, 100}, {112, 100}, {100, 106}}, true).Mark({100, 100}).Data());
+    const auto punch = Add(f);
+    EXPECT_NEAR(Volume(body), 8000 - 2 * 36 * 2, 1.0e-3);
+    const auto hasEdge = [&](Vec3 at) {
+        const auto edges = session.ListEdges(body);
+        return std::any_of(edges.begin(), edges.end(), [&](const EdgeRef& e) {
+            const auto& m = e.info.midpoint;
+            return std::hypot(m.x - at.x, m.y - at.y, m.z - at.z) < 1.0e-6;
+        });
+    };
+    EXPECT_TRUE(hasEdge({26, 20, 2}));
+    ASSERT_TRUE(session.SetParameter(punch, param::kAngleDeg, 90).ok);
+    EXPECT_FALSE(hasEdge({26, 20, 2}));
+    EXPECT_TRUE(hasEdge({20, 26, 2})) << "counter-clockwise, seen from outside";
+    ExpectFlat(body, 100, 40, 0);
+
+    // The shape is saved with the part.
+    const auto loaded = ParseDocument(SerializeDocument(session.ExportState()).value);
+    ASSERT_TRUE(loaded.ok) << loaded.error;
+    DocumentSession other;
+    ASSERT_TRUE(other.LoadState(loaded.value).ok);
+    EXPECT_NEAR(other.GetBodyVolume(body).value, 8000 - 2 * 36 * 2, 1.0e-3);
+
+    // Shapes that cross make one hole.
+    auto crossed = *session.GetFeature(punch);
+    crossed.sketch = std::make_shared<const SketchData>(Drawing().Rect({-5, -1}, {5, 1}).Rect({-1, -5}, {1, 5}).Data());
+    ASSERT_TRUE(session.UpdateFeature(crossed).ok);
+    EXPECT_NEAR(Volume(body), 8000 - 2 * 36 * 2, 1.0e-3);
+    ExpectFlat(body, 100, 40, 0);
+
+    // Without a loose point, the middle of the outline.
+    const auto outline = PunchOutline(Drawing().Rect({10, 10}, {20, 14}).Data());
+    ASSERT_EQ(outline.size(), 4u);
+    EXPECT_NEAR(std::abs(outline[0].points[0].u), 5, 1.0e-9);
+    EXPECT_NEAR(std::abs(outline[0].points[0].v), 2, 1.0e-9);
+}
+
+TEST_F(SheetMetalFeatureTest, FrontSideAndFormingLinesChangeTheFlatPattern) {
+    const auto section = Sketch(Drawing().Chain({{0, 30}, {0, 0}, {60, 0}}, false));
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalContour, section, {{"thickness", 2}, {"width", 40}, {"bendRadius", 3}, {"kFactor", 0.5}})));
+    const auto before = FlatPatternOf(session, body);
+    ASSERT_TRUE(before.ok) << before.error;
+    const double volume = Volume(body);
+
+    // The two large sides of the longer leg, one inside of the bend and one outside.
+    std::vector<std::string> sides;
+    for (const auto& face : session.ListFaces(body)) {
+        if (face.info.surfaceType == kernel::FaceSurfaceType::Plane && std::abs(face.info.normal.y) > 0.99 && face.info.area > 1000) {
+            sides.push_back(face.id);
+        }
+    }
+    ASSERT_EQ(sides.size(), 2u);
+    std::vector<bool> bendsUp;
+    for (const auto& side : sides) {
+        FeatureNode f;
+        f.type = FeatureType::SheetMetalSide;
+        f.targetBodyId = body;
+        f.targetFaceId = side;
+        Add(f);
+        const auto flat = FlatPatternOf(session, body);
+        ASSERT_TRUE(flat.ok) << flat.error;
+        EXPECT_NEAR(flat.value.lengthMm, before.value.lengthMm, 1.0e-6);
+        bendsUp.push_back(flat.value.bends.at(0).up);
+    }
+    EXPECT_NE(bendsUp[0], bendsUp[1]);
+    EXPECT_NEAR(Volume(body), volume, 1.0e-9);
+    FeatureNode bad;
+    bad.type = FeatureType::SheetMetalSide;
+    bad.targetBodyId = body;
+    Fails(bad);
+
+    // A line across the longer leg, on the side that shows.
+    FeatureNode sketch;
+    sketch.type = FeatureType::Sketch;
+    sketch.targetBodyId = body;
+    sketch.targetFaceId = sides[1];
+    sketch.parameters = {{param::kPlane, 0}};
+    const auto plane = session.PlaneForSketch(sketch);
+    ASSERT_TRUE(plane.ok) << plane.error;
+    const auto box = session.GetBodyBoundingBox(body).value;
+    const auto onPlane = [&](double z) {
+        const auto& [o, n, x] = plane.value;
+        const Vec3 y{n.y * x.z - n.z * x.y, n.z * x.x - n.x * x.z, n.x * x.y - n.y * x.x};
+        const Vec3 d{40 - o.x, -o.y, z - o.z};
+        return Vec2{d.x * x.x + d.y * x.y + d.z * x.z, d.x * y.x + d.y * y.y + d.z * y.z};
+    };
+    const double middle = 0.5 * (box.min.z + box.max.z);
+    sketch.sketch = std::make_shared<const SketchData>(Drawing().Chain({onPlane(middle - 10), onPlane(middle + 10)}, false).Data());
+    const auto lines = Add(sketch);
+    const auto mark = Add(Sheet(FeatureType::SheetMetalMark, lines, {{param::kAngleDeg, 30}, {param::kBendRadius, 4}}, body, sides[1]));
+    auto flat = FlatPatternOf(session, body);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    ASSERT_EQ(flat.value.bends.size(), 2u);
+    const auto& line = flat.value.bends[1];
+    EXPECT_TRUE(line.isMark);
+    EXPECT_TRUE(line.up);
+    EXPECT_NEAR(line.angleDeg, 30, 1.0e-9);
+    EXPECT_NEAR(line.radiusMm, 4, 1.0e-9);
+    ASSERT_EQ(line.lines.size(), 1u);
+    EXPECT_NEAR(std::hypot(line.lines[0].first.u - line.lines[0].second.u, line.lines[0].first.v - line.lines[0].second.v), 20, 1.0e-6);
+    EXPECT_NEAR(flat.value.lengthMm, before.value.lengthMm, 1.0e-6);
+    const auto motion = UnfoldingOf(session, body);
+    ASSERT_TRUE(motion.ok) << motion.error;
+    EXPECT_EQ(motion.value.BendLines().back().bend, 1);
+
+    // Seen from the other side, the same line goes down.
+    FeatureNode turned;
+    turned.type = FeatureType::SheetMetalSide;
+    turned.targetBodyId = body;
+    turned.targetFaceId = sides[0];
+    Add(turned);
+    flat = FlatPatternOf(session, body);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_FALSE(flat.value.bends.at(1).up);
+    EXPECT_EQ(flat.value.lostMarks, 0);
+    ASSERT_TRUE(session.SetParameter(mark, param::kFlipped, 1).ok);
+    EXPECT_TRUE(FlatPatternOf(session, body).value.bends.at(1).up);
+
+    // A line that leaves the sheet is counted.
+    auto away = *session.GetFeature(lines);
+    away.sketch = std::make_shared<const SketchData>(Drawing().Chain({{500, -10}, {500, 10}}, false).Data());
+    ASSERT_TRUE(session.UpdateFeature(away).ok);
+    EXPECT_EQ(FlatPatternOf(session, body).value.lostMarks, 1);
+    Fails(Sheet(FeatureType::SheetMetalMark, section, {}, body, sides[1]));
+}
+
 TEST_F(SheetMetalFeatureTest, RollAndLoftMakeSheets) {
     const auto line = Sketch(Drawing().Chain({{20, 0}, {20, 30}}, false));
     const auto rolled = BodyOf(Add(Sheet(FeatureType::SheetMetalRoll, line, {{"thickness", 1}, {"angleDeg", 180}, {"kFactor", 0.5}, {"side", 1}})));
@@ -264,6 +633,14 @@ TEST_F(SheetMetalFeatureTest, RollAndLoftMakeSheets) {
     const auto rule = FindSheetMetalRule(session.ListFeatures(), duct);
     ASSERT_TRUE(rule.has_value());
     EXPECT_DOUBLE_EQ(rule->thicknessMm, 1.0);
+
+    // Two open sketches make a chute.
+    loft.referenceFeatureIds = {Sketch(Drawing().Chain({{160, 40}, {160, 0}, {240, 0}, {240, 40}}, false)),
+                                Sketch(Drawing().Chain({{175, 40}, {175, 10}, {225, 10}, {225, 40}}, false), StandardPlane::XY, 60)};
+    const auto chute = BodyOf(Add(loft));
+    flat = FlatPatternOf(session, chute);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_EQ(flat.value.bends.size(), 2u);
 }
 
 } // namespace

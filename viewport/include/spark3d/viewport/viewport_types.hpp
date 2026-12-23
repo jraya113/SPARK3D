@@ -39,6 +39,7 @@ enum class SelectionKind {
     Area, // Of a sketch. `bodyId` is the ID of the sketch, and `occtIndex` the number of the area
     Vertex, // A corner point of a body. `occtIndex` counts the corners of the body, and `subId` is "vertex/<index>"
     Sketch, // A finished sketch that is drawn in the 3D view. `bodyId` is the ID of its feature
+    Datum,  // A plane, axis or point that a command asked for. The view itself never selects one as an item
 };
 
 /// A surface to draw over a body. It has a color for every triangle or for every point, or stripes.
@@ -79,6 +80,14 @@ struct SelectionInfo {
     std::string label;
 
     friend bool operator==(const SelectionInfo&, const SelectionInfo&) = default;
+};
+
+/// Points and lines that a command draws over the model, such as those of a 3D sketch.
+struct Guides {
+    std::vector<kernel::Vec3> points;
+    std::vector<kernel::Vec3> chosenPoints;
+    std::vector<std::vector<kernel::Vec3>> chosenLines;
+    std::vector<std::vector<kernel::Vec3>> helperLines;
 };
 
 /// What a click or the pointer can pick.

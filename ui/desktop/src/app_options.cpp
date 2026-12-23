@@ -28,6 +28,7 @@ constexpr auto kStartAtHome = "options/startAtHome";
 constexpr auto kRecentCount = "options/recentFiles";
 constexpr auto kFaceSketch = "options/faceSketch";
 constexpr auto kShowConstraints = "options/showConstraints";
+constexpr auto kGroundFirst = "options/groundFirst";
 // Named by the parts of the program that had them first
 constexpr auto kCopyUnsaved = "automaticSaving";
 constexpr auto kCopyMinutes = "automaticSavingMinutes";
@@ -119,6 +120,7 @@ AppOptions LoadAppOptions() {
     flag(kReverseZoom, out.reverseZoom);
     flag(kFaceSketch, out.faceSketch);
     flag(kShowConstraints, out.showConstraints);
+    flag(kGroundFirst, out.groundFirst);
     flag(kInches, out.inches);
     out.view = LoadViewOptions();
     return out;
@@ -140,6 +142,7 @@ void SaveAppOptions(const AppOptions& options) {
     save(kReverseZoom, options.reverseZoom);
     save(kFaceSketch, options.faceSketch);
     save(kShowConstraints, options.showConstraints);
+    save(kGroundFirst, options.groundFirst);
     save(kInches, options.inches);
     SaveViewOptions(options.view);
 }
@@ -184,6 +187,9 @@ OptionsWindow::OptionsWindow(const AppOptions& options, const QStringList& style
     Page sketch(tabs, tr("Sketch"));
     sketch.Check("faceSketch", tr("Look straight at a sketch when it opens"), options_.faceSketch);
     sketch.Check("showConstraints", tr("Show the signs of constraints"), options_.showConstraints);
+
+    Page assembly(tabs, tr("Assembly"));
+    assembly.Check("groundFirst", tr("Place the first part at the origin and ground it"), options_.groundFirst);
 
     Page fresh(tabs, tr("New Documents"));
     fresh.Choice("units", tr("Lengths:"), {tr("Millimeters"), tr("Inches")}, options_.inches ? 1 : 0,

@@ -16,11 +16,17 @@ add_executable(spark3d_core_tests
     modeling_features_tests.cpp
     sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
+    surface_blend_tests.cpp
     surface_features_tests.cpp
     small_holes_tests.cpp
     surface_samples_tests.cpp
     surface_history_tests.cpp
     body_features_tests.cpp
+    plastic_features_tests.cpp
+    part_command_tests.cpp
+    bend_part_tests.cpp
+    unwrap_tests.cpp
+    space_sketch_tests.cpp
     compare_tests.cpp
     measure_tests.cpp
     related_items_tests.cpp
@@ -502,6 +508,7 @@ if(TARGET spark3d::sheetmetal AND TARGET spark3d::io)
     gtest_discover_tests(spark3d_v050_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_sheet_metal_tests
+        sheet_metal_join_tests.cpp
         sheet_metal_shape_tests.cpp
         sheet_metal_tests.cpp
         sheet_motion_tests.cpp
@@ -715,6 +722,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_browser_tests.cpp
         desktop_component_tests.cpp
+        desktop_part_tools_tests.cpp
         desktop_derive_tests.cpp
         desktop_in_place_tests.cpp
         desktop_presentation_tests.cpp
@@ -722,6 +730,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_documents_tests.cpp
         desktop_visibility_tests.cpp
         desktop_feature_tests.cpp
+        desktop_part_command_tests.cpp
         desktop_frame_tests.cpp
         desktop_generator_tests.cpp
         desktop_render_tests.cpp

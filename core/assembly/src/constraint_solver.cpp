@@ -63,6 +63,16 @@ Vec3 Turned(const Vec3& v, const Vec3& turn) {
     return v * std::cos(angle) + Cross(axis, v) * std::sin(angle) + axis * (Dot(axis, v) * (1.0 - std::cos(angle)));
 }
 
+/// The mirror image in a plane. A direction that points out of the material still does.
+Datum Mirrored(Datum datum, const Datum& plane) {
+    const Vec3& n = plane.direction;
+    const auto across = [&](const Vec3& v) { return v - n * (2.0 * Dot(v, n)); };
+    datum.point = plane.point + across(datum.point - plane.point);
+    datum.direction = across(datum.direction);
+    datum.xDir = across(datum.xDir);
+    return datum;
+}
+
 /// Turns a part around a point of the model and then moves it.
 Plane3 Moved(const Plane3& place, const Vec3& pivot, const Vec3& turn, const Vec3& move) {
     Plane3 out;
@@ -108,6 +118,8 @@ double WantedSense(const PartConstraint& c, double current) {
     case ConstraintKind::ContactSet: return 0.0;
     case ConstraintKind::Cam: return c.second.form == Form::Axis ? nearest : 0.0;
     case ConstraintKind::Slot: return nearest;
+    case ConstraintKind::Symmetry:
+        return c.first.form == Form::Point ? 0.0 : flat ? (c.flipped ? -1.0 : 1.0) : nearest;
     case ConstraintKind::Rigid:
     case ConstraintKind::Rotational:
     case ConstraintKind::Slider:
@@ -163,6 +175,15 @@ std::string Problem(const PartConstraint& c) {
             return "The pin in a slot needs a cylinder or a straight edge";
         }
         break;
+    case ConstraintKind::Symmetry:
+        if (c.third.form != Form::Plane) {
+            return "The middle of a symmetry has to be a plane or a flat face";
+        }
+        if (IsFlat(c.first.form) != IsFlat(c.second.form) ||
+            (c.first.form == Form::Point) != (c.second.form == Form::Point)) {
+            return "Symmetry needs two of the same: flat faces, axes or points";
+        }
+        break;
     default:
         if (points) {
             return "Only a ball joint can hold a sphere. Select flat faces, edges or cylinders";
@@ -212,7 +233,7 @@ std::string LinkProblem(const PartConstraint& c, const std::vector<PartConstrain
 /// The parts that a constraint moves, also through the joints that it links. -1 stands for none.
 std::array<int, 4> PartsOf(const PartConstraint& c, const std::vector<PartConstraint>& all) {
     if (!IsLink(c.kind)) {
-        return {c.a, c.b, -1, -1};
+        return {c.a, c.b, c.c, -1};
     }
     const auto& first = all[static_cast<std::size_t>(c.firstJoint)];
     if (c.kind == ConstraintKind::Screw) {
@@ -262,9 +283,10 @@ double LinkResidual(const PartConstraint& c, const Link& link, const std::vector
 
 /// How far a constraint is from being met, as a list of numbers that all have to be 0. The list has
 /// the same length at every place.
-void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, const Plane3& placeB, double size,
-                  bool withLimits, std::vector<double>& out) {
-    const Datum a = ToModel(placeA, c.first);
+void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, const Plane3& placeB, const Plane3& placeC,
+                  double size, bool withLimits, std::vector<double>& out) {
+    const Datum a = c.kind == ConstraintKind::Symmetry ? Mirrored(ToModel(placeA, c.first), ToModel(placeC, c.third))
+                                                       : ToModel(placeA, c.first);
     const Datum b = ToModel(placeB, c.second);
     const Vec3 between = b.point - a.point;
     const auto length = [&](double value) { out.push_back(value / size); };
@@ -307,6 +329,14 @@ void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, c
     case ConstraintKind::Flush:
         align();
         length(Dot(between, a.direction) - c.offset);
+        break;
+    case ConstraintKind::Symmetry:
+        if (a.form == Form::Point) {
+            vector(between, 1.0 / size);
+            break;
+        }
+        align();
+        IsFlat(a.form) ? length(Dot(between, a.direction)) : onAxis();
         break;
     case ConstraintKind::Angle: {
         const double wanted = c.angleDeg * kRadians;
@@ -396,6 +426,15 @@ void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, c
     } else if (CanSlide(c.kind) && c.slideLimits && withLimits) {
         length(Beyond(slide, *c.slideLimits));
     }
+}
+
+/// The direction that `second` has to follow, in the model.
+Vec3 Along(const PartConstraint& c, const std::vector<RigidPart>& parts) {
+    const Plane3& place = parts[static_cast<std::size_t>(c.a)].place;
+    if (c.kind == ConstraintKind::Symmetry) {
+        return Mirrored(ToModel(place, c.first), ToModel(parts[static_cast<std::size_t>(c.c)].place, c.third)).direction;
+    }
+    return TurnBy(place, c.outline ? c.outline->frame.direction : c.first.direction);
 }
 
 class Matrix {
@@ -532,9 +571,7 @@ public:
                 sense_.push_back(0.0);
                 continue;
             }
-            const Vec3& first = c.outline ? c.outline->frame.direction : c.first.direction;
-            sense_.push_back(WantedSense(c, Dot(TurnBy(PlaceOf(c.a), first),
-                                                TurnBy(PlaceOf(c.b), c.second.direction))));
+            sense_.push_back(WantedSense(c, Dot(Along(c, parts_), TurnBy(PlaceOf(c.b), c.second.direction))));
         }
     }
 
@@ -691,7 +728,7 @@ private:
             out.push_back(LinkResidual(c, links_[used_[i]], constraints_, parts_, size_));
             return;
         }
-        AddResiduals(c, sense_[i], PlaceOf(c.a), PlaceOf(c.b), size_, withLimits, out);
+        AddResiduals(c, sense_[i], PlaceOf(c.a), PlaceOf(c.b), c.c < 0 ? Plane3{} : PlaceOf(c.c), size_, withLimits, out);
     }
     [[nodiscard]] Plane3 Stepped(int part, const std::array<double, 6>& x) const {
         return Moved(PlaceOf(part), CenterOf(parts_[static_cast<std::size_t>(part)]), {x[3], x[4], x[5]},
@@ -716,13 +753,13 @@ ConstraintSolver::ConstraintSolver(std::vector<RigidPart> parts, std::vector<Par
         if (IsLink(c.kind)) {
             continue;
         }
-        for (auto* datum : {&c.first, &c.second}) {
+        for (auto* datum : {&c.first, &c.second, &c.third}) {
             datum->direction = Unit(datum->direction);
             const Vec3 x = datum->xDir - datum->direction * Dot(datum->xDir, datum->direction);
             datum->xDir = Length(x) > 1.0e-6 ? Unit(x) : Square(datum->direction);
         }
         const auto exists = [&](int part) { return part >= 0 && static_cast<std::size_t>(part) < parts_.size(); };
-        if (!exists(c.a) || !exists(c.b)) {
+        if (!exists(c.a) || !exists(c.b) || (c.kind == ConstraintKind::Symmetry && !exists(c.c))) {
             errors_[i] = "The part is not there";
         } else if (c.a == c.b) {
             errors_[i] = "Select faces of two different parts";
@@ -871,7 +908,7 @@ void ConstraintSolver::TurnOpposites(const Group& group) {
         const Datum first = ToModel(a.place, c.first);
         const Datum second = ToModel(b.place, c.second);
         // Right against the wanted way, no small turn looks better than another.
-        if (equations.SenseOf(i) * Dot(first.direction, second.direction) > -0.996) {
+        if (equations.SenseOf(i) * Dot(Along(c, parts_), second.direction) > -0.996) {
             continue;
         }
         const bool turnFirst = b.fixed || (!a.fixed && uses(c.a) < uses(c.b));
@@ -892,6 +929,20 @@ bool ConstraintSolver::SolveGroup(const Group& group) {
         if (Largest(equations.Residuals()) < kHolds) {
             return true; // Nothing moves, not even by rounding.
         }
+    }
+    if (group.parts.size() > 1) {
+        // Without a grounded part, the first one stays where it is and the others come to it. Otherwise
+        // each of them would give way a little, and turn for no visible reason.
+        auto& first = parts_[static_cast<std::size_t>(group.parts.front())];
+        const Group others{{group.parts.begin() + 1, group.parts.end()}, group.constraints};
+        first.fixed = true;
+        TurnOpposites(others);
+        const bool holds = Settle(others, 60);
+        first.fixed = false;
+        if (holds) {
+            return true;
+        }
+        parts_ = before;
     }
     TurnOpposites(group);
     if (Settle(group, 60)) {
@@ -925,7 +976,7 @@ bool ConstraintSolver::Solve() {
     for (std::size_t i = 0; i < constraints_.size(); ++i) {
         const auto& c = constraints_[i];
         if (errors_[i].empty() && !IsLink(c.kind) && parts_[static_cast<std::size_t>(c.a)].fixed &&
-            parts_[static_cast<std::size_t>(c.b)].fixed &&
+            parts_[static_cast<std::size_t>(c.b)].fixed && (c.c < 0 || parts_[static_cast<std::size_t>(c.c)].fixed) &&
             Largest(Equations(parts_, constraints_, links_, {}, {i}).Residuals()) >= kHolds) {
             errors_[i] = "Neither of these parts can move. One of them must not be grounded";
         }

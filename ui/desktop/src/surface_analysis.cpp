@@ -1,6 +1,7 @@
-// Zebra Stripes and Curvature. Both paint the body while their panel is open.
+// Zebra Stripes, Curvature and Edge Smoothness. They paint the body while their panel is open.
 #include "parameter_dialog.hpp"
 #include "spark3d/kernel/surface_samples.hpp"
+#include "spark3d/kernel/surface_smoothness.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
@@ -9,11 +10,13 @@
 #include <QLabel>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QVector3D>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
@@ -91,6 +94,54 @@ double UsualRadius(const std::vector<kernel::Bend>& bends) {
 QString Legend(const Color& color, const QString& text) {
     return QStringLiteral("<span style=\"color:%1\">&#9632;</span> %2")
         .arg(QColor(color[0], color[1], color[2]).name(), text.toHtmlEscaped());
+}
+
+constexpr std::array<Color, 5> kSeamColors{{{206, 44, 44}, {230, 126, 20}, {222, 186, 20}, {46, 150, 70}, {34, 92, 204}}};
+
+/// 0 for a gap, then by kernel::Smoothness.
+std::size_t GradeOf(const kernel::Seam& seam) {
+    return seam.smoothness ? 1U + static_cast<std::size_t>(*seam.smoothness) : 0U;
+}
+
+/// Draws a line as a thin tube.
+void AddTube(viewport::Painting& painting, const std::vector<kernel::Vec3>& line, double radius, const Color& color) {
+    constexpr std::uint32_t kSides = 8;
+    std::vector<QVector3D> points;
+    for (const auto& p : line) {
+        const QVector3D at(static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z));
+        if (points.empty() || (at - points.back()).length() > 1.0e-4F) {
+            points.push_back(at);
+        }
+    }
+    if (points.size() < 2) {
+        return;
+    }
+    const auto base = static_cast<std::uint32_t>(painting.points.size());
+    QVector3D side;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const QVector3D run = (points[std::min(i + 1, points.size() - 1)] - points[i == 0 ? 0 : i - 1]).normalized();
+        if (i == 0) {
+            side = QVector3D::crossProduct(run, std::abs(run.z()) < 0.9F ? QVector3D(0, 0, 1) : QVector3D(1, 0, 0));
+        }
+        side = (side - run * QVector3D::dotProduct(side, run)).normalized(); // Goes along without a twist
+        const QVector3D up = QVector3D::crossProduct(run, side);
+        for (std::uint32_t k = 0; k < kSides; ++k) {
+            const double angle = 2.0 * std::numbers::pi * k / kSides;
+            const QVector3D at = points[i] + (side * static_cast<float>(std::cos(angle)) + up * static_cast<float>(std::sin(angle))) *
+                                                 static_cast<float>(radius);
+            painting.points.push_back({at.x(), at.y(), at.z()});
+        }
+    }
+    for (std::uint32_t i = 0; i + 1 < static_cast<std::uint32_t>(points.size()); ++i) {
+        for (std::uint32_t k = 0; k < kSides; ++k) {
+            const std::uint32_t a = base + i * kSides + k;
+            const std::uint32_t b = base + i * kSides + (k + 1) % kSides;
+            painting.triangles.push_back({a, b, a + kSides});
+            painting.triangles.push_back({b, b + kSides, a + kSides});
+            painting.colors.push_back(color);
+            painting.colors.push_back(color);
+        }
+    }
 }
 
 } // namespace
@@ -177,6 +228,107 @@ void DesktopWorkspace::OnShowCurvature() {
                                   tr("Smallest radius outwards: %1").arg(radius(outwards)),
                                   tr("Smallest radius inwards: %1").arg(radius(inwards))}
                           .join(QStringLiteral("<br>")));
+    });
+}
+
+void DesktopWorkspace::OnCheckSmoothness() {
+    if (!RequireBodies()) {
+        return;
+    }
+    ParameterDialog panel(tr("Edge Smoothness"), this);
+    PickField wanted;
+    wanted.request = tr("Select one or more bodies");
+    wanted.kinds = {viewport::SelectionKind::Body};
+    wanted.many = wanted.manyBodies = true;
+    auto* field = panel.AddPickField(QStringLiteral("bodies"), tr("Bodies:"), wanted);
+    auto* gap = panel.AddLength(QStringLiteral("gap"), tr("Gap from:"), 0.01, 0.0001, 10.0);
+    auto* angle = panel.AddAngle(QStringLiteral("angle"), tr("Tangent up to:"), 0.1, 0.001, 10.0);
+    auto* sharp = panel.AddAngle(QStringLiteral("sharp"), tr("Leave out edges sharper than:"), 30.0, 0.1, 180.0);
+    sharp->setToolTip(tr("Edges like those of a box are meant to be sharp"));
+    auto* note = panel.AddNote(QStringLiteral("facts"));
+    note->setTextFormat(Qt::RichText);
+    std::vector<viewport::SelectionInfo> items;
+    for (const auto& item : selectedItems_) {
+        if (item.kind == viewport::SelectionKind::Body) {
+            items.push_back(item);
+        }
+    }
+    if (items.empty()) {
+        for (const auto& body : session_.ListBodies()) {
+            items.push_back({viewport::SelectionKind::Body, body.id, {}, -1, body.id});
+        }
+    }
+    panel.SetItems(field, items);
+
+    std::vector<std::string> checked;
+    kernel::SmoothnessLimits limits;
+    kernel::Result<std::vector<kernel::Seam>> seams;
+    double size = 0.0;
+    RunCheck(panel, [&]() {
+        const auto ids = field->Ids(viewport::SelectionKind::Body);
+        if (ids != checked || gap->value() != limits.gap || angle->value() != limits.angleDegrees) {
+            checked = ids;
+            limits.gap = gap->value();
+            limits.angleDegrees = angle->value();
+            limits.nearby = std::max(0.5, 5.0 * limits.gap);
+            std::vector<kernel::Shape> shapes;
+            size = 0.0;
+            for (const auto& id : ids) {
+                if (const auto shape = session_.GetBodyShape(id)) {
+                    shapes.push_back(shape.value);
+                }
+                if (const auto box = session_.GetBodyBoundingBox(id)) {
+                    size = std::max(size, std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()));
+                }
+            }
+            seams = kernel::CheckSmoothness(shapes, limits);
+        }
+        panel.SetMessage(seams.ok ? QString() : QString::fromStdString(seams.error));
+        note->setVisible(seams.ok && !ids.empty());
+        if (viewport_) {
+            viewport_->SetPainting(std::nullopt);
+        }
+        if (!seams.ok) {
+            return;
+        }
+        viewport::Painting painting;
+        std::array<int, 5> counts{};
+        int leftOut = 0;
+        double widest = 0.0;
+        double steepest = 0.0;
+        for (const auto& seam : seams.value) {
+            const std::size_t grade = GradeOf(seam);
+            if (grade == 1 && seam.angleDegrees > sharp->value()) {
+                ++leftOut;
+                continue;
+            }
+            ++counts[grade];
+            if (grade == 0) {
+                widest = std::max(widest, seam.gap);
+            } else {
+                steepest = std::max(steepest, seam.angleDegrees);
+            }
+            AddTube(painting, seam.line, size / 110.0, kSeamColors[grade]);
+        }
+        if (viewport_ && !painting.triangles.empty()) {
+            viewport_->SetPainting(painting);
+        }
+        const std::array<QString, 5> texts{tr("Gap: %1"), tr("Touching only (G0): %1"), tr("Tangent (G1): %1"),
+                                           tr("Same curvature (G2): %1"), tr("Flowing (G3): %1")};
+        QStringList lines;
+        for (std::size_t i = 0; i < texts.size(); ++i) {
+            lines << Legend(kSeamColors[i], texts[i].arg(counts[i]));
+        }
+        if (counts[0] > 0) {
+            lines << tr("Widest gap: %1").arg(viewport::LengthText(widest, Unit(), 4));
+        }
+        if (steepest > angle->value()) {
+            lines << tr("Largest angle: %1°").arg(steepest, 0, 'f', 2);
+        }
+        if (leftOut > 0) {
+            lines << tr("Sharp edges left out: %1").arg(leftOut);
+        }
+        note->setText(lines.join(QStringLiteral("<br>")));
     });
 }
 

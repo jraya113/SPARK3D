@@ -52,6 +52,14 @@ struct SheetRegion {
 /// bend into several faces.
 [[nodiscard]] std::vector<int> NumberBends(const std::vector<SheetRegion>& regions);
 
+/// A line for forming on one of the flat pieces, on the side that faces the viewer.
+struct PlacedMark {
+    int mark = 0; // In SheetDevelopment::marks
+    int region = 0;
+    gp_Pnt from;
+    gp_Pnt to;
+};
+
 struct SheetDevelopment {
     TopoDS_Solid solid;
     double thickness = 0.0;
@@ -59,6 +67,9 @@ struct SheetDevelopment {
     std::vector<SheetRegion> regions; // The first one stays in place
     std::vector<kernel::ProfileCurve> outline;
     std::vector<kernel::ProfileCurve> forms;
+    std::vector<FormingMark> marks; // With `up` as the viewer of the flat sheet sees it
+    std::vector<PlacedMark> placedMarks;
+    int lostMarks = 0;
     std::map<int, int> walls; // Of openings and raised shapes: the index of the face and of its region
 };
 
