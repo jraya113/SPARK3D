@@ -2230,8 +2230,13 @@ CommandResult DocumentSession::KeepDriven(const ConstraintDrive& drive) {
 
 CommandResult DocumentSession::SetAssemblyValues(const AssemblyValues& values, std::string_view record, std::string text) {
     return ExecuteTransaction("SetAssemblyValues", [&]() -> CommandResult {
-        for (const auto& [id, own] : values.values) {
+        // The values can come from a file, so they reach nothing but constraints and placed parts.
+        const auto find = [&](const std::string& id, FeatureType type) {
             FeatureNode* f = impl_->FindFeature(id);
+            return f && f->type == type ? f : nullptr;
+        };
+        for (const auto& [id, own] : values.values) {
+            FeatureNode* f = find(id, FeatureType::Constraint);
             if (!f) {
                 continue; // It was deleted.
             }
@@ -2247,12 +2252,12 @@ CommandResult DocumentSession::SetAssemblyValues(const AssemblyValues& values, s
             }
         }
         for (const auto& [id, isSuppressed] : values.suppressed) {
-            if (FeatureNode* f = impl_->FindFeature(id); f && f->suppressedWith.empty()) {
+            if (FeatureNode* f = find(id, FeatureType::Constraint); f && f->suppressedWith.empty()) {
                 f->suppressed = isSuppressed;
             }
         }
         for (const auto& [id, place] : values.places) {
-            if (FeatureNode* f = impl_->FindFeature(id)) {
+            if (FeatureNode* f = find(id, FeatureType::Component)) {
                 f->plane = place;
             }
         }

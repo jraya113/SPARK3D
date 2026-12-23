@@ -106,7 +106,14 @@ void Overwrite(std::vector<BomLine>& lines, const document::BomSettings& setting
     }
 }
 
+/// A name in a file from somebody else can look like a formula, which a spreadsheet would run. An apostrophe
+/// in front makes it text.
 QString Quoted(QString text) {
+    bool isNumber = false;
+    text.toDouble(&isNumber);
+    if (!isNumber && !text.isEmpty() && QStringLiteral("=+-@\t\r").contains(text.front())) {
+        text.prepend(QLatin1Char('\''));
+    }
     return QLatin1Char('"') + text.replace(QLatin1Char('"'), QStringLiteral("\"\"")) + QLatin1Char('"');
 }
 

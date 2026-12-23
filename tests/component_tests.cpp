@@ -1402,6 +1402,27 @@ TEST_F(ConstraintTest, EveryPositionHasValuesOfItsOwn) {
     EXPECT_TRUE(session.Record(kRepresentationsRecord).empty());
 }
 
+TEST_F(ConstraintTest, APositionReachesOnlyConstraintsAndPlacedParts) {
+    const auto body = AddBox(session, 5, 5, 5, {0, 0, 200});
+    const auto features = session.ListFeatures();
+    const auto& box = features.back();
+    spark3d::document::AssemblyValues values;
+    values.values[box.id]["dx"] = {50.0, {}};
+    values.suppressed[box.id] = true;
+    values.places[box.id] = {{0, 0, 900}, {0, 0, 1}, {1, 0, 0}};
+    ASSERT_TRUE(session.SetAssemblyValues(values, spark3d::document::kRepresentationsRecord, {}).ok);
+    EXPECT_EQ(session.GetFeature(box.id)->parameters, box.parameters);
+    EXPECT_FALSE(session.GetFeature(box.id)->suppressed);
+    EXPECT_NEAR(session.GetFeature(box.id)->plane.origin.z, box.plane.origin.z, 1e-9);
+    // A place without directions, from a damaged file, changes nothing.
+    values = {};
+    values.places[features[1].id] = {{}, {0, 0, 0}, {0, 0, 0}};
+    const auto before = Second();
+    EXPECT_FALSE(session.SetAssemblyValues(values, spark3d::document::kRepresentationsRecord, {}).ok);
+    EXPECT_NEAR(Second().min.z, before.min.z, 1e-9);
+    EXPECT_FALSE(body.empty());
+}
+
 TEST_F(ConstraintTest, DesignViewsAreSaved) {
     using namespace spark3d::document;
     Representations r;

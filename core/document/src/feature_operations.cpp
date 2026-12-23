@@ -445,17 +445,17 @@ Motion Shift(const Vec3& by) {
     return {[by](const Shape& shape) { return kernel::TranslateShape(shape, by); }, Plane3{by}};
 }
 
-/// A vector turned around the direction `axis`
+/// `v` turned around `axis`, which has the length 1
 Vec3 Turned(const Vec3& v, const Vec3& axis, double angleDeg) {
-    const Vec3 a = UnitOr(axis, {0, 0, 1});
     const double c = std::cos(angleDeg / kDegrees);
     const double s = std::sin(angleDeg / kDegrees);
-    return v * c + Cross(a, v) * s + a * (Dot(a, v) * (1.0 - c));
+    return v * c + Cross(axis, v) * s + axis * (Dot(axis, v) * (1.0 - c));
 }
 
 /// A turn around `axis`, and then a move
 Motion TurnAndShift(const Axis3& axis, double angleDeg, const Vec3& by) {
-    const auto turned = [&](const Vec3& v) { return Turned(v, axis.direction, angleDeg); };
+    const Vec3 a = UnitOr(axis.direction, {0, 0, 1});
+    const auto turned = [&](const Vec3& v) { return Turned(v, a, angleDeg); };
     const Plane3 to{axis.origin + turned(axis.origin * -1.0) + by, turned({0, 0, 1}), turned({1, 0, 0})};
     return {[axis, angleDeg, by](const Shape& shape) {
                 const auto moved = kernel::RotateShape(shape, axis, angleDeg);
@@ -641,22 +641,23 @@ Outcome PatternPath(const FeatureNode& f, const FeatureContext& context) {
         // In space there is no normal to turn around, so each copy turns only as far as the line bends
         // since the one before.
         std::vector<std::pair<Vec3, double>> turns;
-        Plane3 frame{first.at * -1.0, {0, 0, 1}, {1, 0, 0}}; // The origin and the axes, seen from the start
         for (std::size_t i = 1; i < places.value.size(); ++i) {
             const Vec3& from = places.value[i - 1].direction;
             const Vec3& to = places.value[i].direction;
             turns.emplace_back(UnitOr(Cross(from, to), AnyPerpendicular(from)), AngleBetweenDeg(from, to));
-            for (Vec3* v : {&frame.origin, &frame.normal, &frame.xDir}) {
-                *v = Turned(*v, turns.back().first, turns.back().second);
+            Plane3 frame{first.at * -1.0, {0, 0, 1}, {1, 0, 0}};
+            for (const auto& [axis, angle] : turns) {
+                frame = {Turned(frame.origin, axis, angle), Turned(frame.normal, axis, angle), Turned(frame.xDir, axis, angle)};
             }
-            const auto move = [turns, at = places.value[i].at, start = first.at](const Shape& shape) {
-                auto turned = kernel::Result<Shape>::Success(shape);
-                for (const auto& [axis, angle] : turns) {
-                    turned = turned ? kernel::RotateShape(turned.value, {start, axis}, angle) : turned;
-                }
-                return turned ? kernel::TranslateShape(turned.value, at - start) : turned;
-            };
-            motions.push_back({move, Plane3{frame.origin + places.value[i].at, frame.normal, frame.xDir}});
+            frame.origin = frame.origin + places.value[i].at;
+            motions.push_back({[turns, at = places.value[i].at, start = first.at](const Shape& shape) {
+                                   auto turned = kernel::Result<Shape>::Success(shape);
+                                   for (const auto& [axis, angle] : turns) {
+                                       turned = turned ? kernel::RotateShape(turned.value, {start, axis}, angle) : turned;
+                                   }
+                                   return turned ? kernel::TranslateShape(turned.value, at - start) : turned;
+                               },
+                               frame});
         }
         return Repeat(f, context, motions);
     }
