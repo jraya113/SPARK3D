@@ -445,5 +445,35 @@ TEST(SketchCurveTest, AnEquationCurveStaysInPlaceAndItsCopyIsFree) {
     EXPECT_EQ(editor.MovePoint(copy.points.back(), {60, 20}), "");
 }
 
+TEST(SketchCurveTest, InsertedDrawingsJoinWhereTheirEndsMeet) {
+    SketchEditor editor;
+    const std::vector<kernel::ProfileCurve> curves{
+        {SketchCurveKind::Line, {{0, 0}, {20, 0}}, 0.0},
+        {SketchCurveKind::Arc, {{20, 5}, {20.0002, 0}, {20, 10}}, 0.0},
+        {SketchCurveKind::Line, {{20, 10}, {0, 10}}, 0.0},
+        {SketchCurveKind::Line, {{0, 10}, {0, 0.0003}}, 0.0},
+        {SketchCurveKind::Line, {{20, 0}, {0, 0}}, 0.0}, // The first one again
+        {SketchCurveKind::Line, {{3, 3}, {3, 3}}, 0.0},
+        {SketchCurveKind::Circle, {{5, 5}}, 2.0},
+    };
+    bool fixed = true;
+    ASSERT_EQ(editor.Insert(curves, {{50, 50}}, false, &fixed), "");
+    EXPECT_FALSE(fixed);
+    EXPECT_EQ(editor.Data().curves.size(), 5u);
+    EXPECT_TRUE(document::IsClosedProfile(editor.Data()));
+    EXPECT_EQ(document::LoosePointsOf(editor.Data()).size(), 1u);
+    EXPECT_EQ(document::CheckSketch(editor.Data()), "");
+    EXPECT_NE(SketchEditor().Insert({}, {}), "");
+
+    std::vector<kernel::ProfileCurve> many;
+    for (int i = 0; i < 5000; ++i) {
+        many.push_back({SketchCurveKind::Circle, {{i * 10.0, 0}}, 3.0});
+    }
+    SketchEditor large;
+    ASSERT_EQ(large.Insert(many, {}, false, &fixed), "");
+    EXPECT_TRUE(fixed);
+    EXPECT_EQ(large.Data().curves.size(), 5000u);
+}
+
 } // namespace
 } // namespace spark3d::sketch

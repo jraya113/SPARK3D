@@ -107,6 +107,10 @@ public:
     /// Opens a SPARK3D document or imports a STEP, IGES or BREP file, without asking about
     /// unsaved changes. Shows the reason and keeps the current document when that fails.
     bool OpenFile(const QString& file);
+    /// Adds the curves of a DXF or SVG file to the open sketch, after asking how.
+    bool InsertDrawing(const QString& path);
+    /// Puts a picture under the open sketch, after asking for its size.
+    bool InsertPicture(const QString& path);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard();
     [[nodiscard]] bool IsModified() const;
@@ -575,6 +579,9 @@ private:
     void OnSketchOffset();
     /// Asks for the formulas of a new curve, or of this one.
     void OnSketchEquation(int curveId);
+    void OnInsertDrawing();
+    void OnInsertPicture();
+    void OnSketchPicture(int imageId);
     void OnSketchMove(bool copyByDefault);
     void OnSketchRotate();
     void OnSketchPatternRectangular();

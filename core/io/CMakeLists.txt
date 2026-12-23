@@ -36,6 +36,10 @@ add_library(spark3d_io STATIC
     src/threemf_io.cpp
     src/file_formats.cpp
     src/drawing_io.cpp
+    src/dxf_reader.cpp
+    src/flat_curves.cpp
+    src/flat_curves.hpp
+    src/svg_reader.cpp
 )
 add_library(spark3d::io ALIAS spark3d_io)
 

@@ -235,6 +235,13 @@ std::string CheckSketch(const SketchData& sketch) {
             return "The sketch has a damaged text";
         }
     }
+    for (const auto& image : sketch.images) {
+        const auto* line = FindCurve(sketch, image.line);
+        if (!isNew(image.id) || !line || line->kind != kernel::SketchCurveKind::Line || !image.data || !(image.aspect > 0.0) ||
+            !std::isfinite(image.aspect)) {
+            return "The sketch has a damaged picture";
+        }
+    }
     for (const auto& constraint : sketch.constraints) {
         if (!isNew(constraint.id) || !HasRightInputs(constraint) || !pointsExist(constraint.points) ||
             !std::all_of(constraint.curves.begin(), constraint.curves.end(),

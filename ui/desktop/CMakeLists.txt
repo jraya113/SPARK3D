@@ -203,6 +203,7 @@ if(TARGET spark3d::sketch)
         src/sketch_canvas_shapes.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp
+        src/sketch_insert.cpp
     )
     target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)

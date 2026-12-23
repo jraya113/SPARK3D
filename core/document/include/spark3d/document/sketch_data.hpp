@@ -3,6 +3,7 @@
 #include "spark3d/kernel/sketch_profile.hpp"
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -93,11 +94,22 @@ struct SketchText {
     std::vector<kernel::ProfileCurve> outlines; // Seen from the anchor, before turning. Lines and splines
 };
 
+/// A picture to trace. It stands on a line of the sketch, which says where it is and how wide.
+struct SketchImage {
+    int id = 0;
+    int line = 0; // From the lower left corner to the lower right one
+    std::string name{};
+    std::shared_ptr<const std::string> data{}; // The bytes of a PNG or JPEG file
+    double aspect = 1.0;                       // Height by width
+    double opacity = 0.6;
+};
+
 struct SketchData {
     std::vector<SketchPoint> points;
     std::vector<SketchCurve> curves;
     std::vector<SketchConstraint> constraints;
     std::vector<SketchText> texts;
+    std::vector<SketchImage> images;
     int nextId = 1;
 };
 

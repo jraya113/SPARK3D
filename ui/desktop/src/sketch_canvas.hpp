@@ -3,6 +3,7 @@
 #include "spark3d/sketch/sketch_shapes.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
+#include <QImage>
 #include <QPainterPath>
 #include <QPointF>
 #include <QPointer>
@@ -11,7 +12,10 @@
 #include <QWidget>
 
 #include <functional>
+#include <map>
+#include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -165,6 +169,7 @@ signals:
     void TextPlaced(const std::function<int()>& place);
     void TextActivated(int textId);
     void EquationActivated(int curveId);
+    void ImageActivated(int imageId);
     void MenuRequested(const QPoint& globalPosition);
 
 protected:
@@ -298,6 +303,8 @@ private:
     kernel::Plane3 plane_{};
     std::vector<kernel::Vec3> around_;
     viewport::CameraState camera_{};
+    void DrawImages(QPainter& painter);
+    std::map<int, std::pair<std::shared_ptr<const std::string>, QImage>> images_; // By ID, unpacked
     mutable QTransform lens_;
     mutable QSize lensSize_; // Of the widget when lens_ was computed. Empty when it is out of date.
     /// Set by the first click or zoom. Until then, a canvas without a 3D view follows the window.

@@ -112,6 +112,15 @@ public:
                           bool construction = false);
     EditError RemoveText(int id);
 
+    /// Adds a picture with its lower left corner at `at`, or replaces the one with the same ID and keeps
+    /// its line. It goes when its line is deleted.
+    EditError SetImage(document::SketchImage image, const kernel::Vec2& at = {}, double width = 100.0);
+
+    /// Adds curves and points of a drawing. Ends that meet become one point. A drawing that is too
+    /// large to solve is fixed in place, and `fixed` says so.
+    EditError Insert(const std::vector<kernel::ProfileCurve>& curves, const std::vector<kernel::Vec2>& points,
+                     bool construction = false, bool* fixed = nullptr);
+
     /// Adds an edge of the model, or moves the copy that is already there to where the edge is now.
     EditError Project(const ProjectedEdge2D& edge);
 

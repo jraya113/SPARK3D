@@ -948,6 +948,14 @@ void SketchCanvas::DoubleTap(const QPointF& at) {
     if (curve && !curve->equation.Empty()) {
         selection_ = {};
         emit EquationActivated(curve->id);
+        return;
+    }
+    for (const auto& image : editor_.Data().images) {
+        if (curve && image.line == curve->id) {
+            selection_ = {};
+            emit ImageActivated(image.id);
+            return;
+        }
     }
 }
 
@@ -1132,12 +1140,51 @@ void SketchCanvas::PaintCopy(QPainter& painter, const QSize& wanted) {
     Paint(painter);
 }
 
+void SketchCanvas::DrawImages(QPainter& painter) {
+    const auto& drawn = editor_.Data();
+    std::erase_if(images_, [&](const auto& known) {
+        return std::none_of(drawn.images.begin(), drawn.images.end(), [&](const auto& i) { return i.id == known.first; });
+    });
+    for (const auto& image : drawn.images) {
+        auto& [bytes, picture] = images_[image.id];
+        if (bytes != image.data) {
+            bytes = image.data;
+            picture = QImage::fromData(QByteArrayView(bytes->data(), static_cast<qsizetype>(bytes->size())));
+        }
+        const auto* line = document::FindCurve(drawn, image.line);
+        if (!line || picture.isNull()) {
+            continue;
+        }
+        const auto ends = document::GeometryOf(drawn, *line).points;
+        const Vec2 side{ends[1].u - ends[0].u, ends[1].v - ends[0].v};
+        const Vec2 up{-side.v * image.aspect, side.u * image.aspect};
+        const QTransform& lens = Lens();
+        const auto isBehind = [&](const Vec2& at) { return lens.m13() * at.u + lens.m23() * at.v + lens.m33() < kNearest; };
+        if (isBehind(ends[0]) || isBehind(ends[1]) || isBehind({ends[0].u + up.u, ends[0].v + up.v}) ||
+            isBehind({ends[1].u + up.u, ends[1].v + up.v})) {
+            continue;
+        }
+        // The first row of the picture is its upper edge.
+        const double w = picture.width();
+        const double h = picture.height();
+        const QTransform place(side.u / w, side.v / w, -up.u / h, -up.v / h, ends[0].u + up.u, ends[0].v + up.v);
+        painter.save();
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        painter.setOpacity(image.opacity);
+        painter.setTransform(place * lens, true);
+        painter.drawImage(QPointF(0.0, 0.0), picture);
+        painter.restore();
+    }
+}
+
 void SketchCanvas::Paint(QPainter& painter) {
     painter.setRenderHint(QPainter::Antialiasing, true);
     const Theme& theme = CurrentTheme();
     if (!view_) {
         painter.fillRect(rect(), theme.canvasBottom.lighter(theme.dark ? 60 : 102));
     }
+
+    DrawImages(painter);
 
     painter.setPen(QPen(theme.dark ? QColor(0xc8, 0x55, 0x55) : QColor(0xd9, 0x4a, 0x4a), 1.2));
     const double reach = AxisReach();
