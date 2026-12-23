@@ -172,7 +172,6 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::ControlPoints, "ControlPoints"},
     NamedValue{FeatureType::Untrim, "Untrim"},
     NamedValue{FeatureType::Unstitch, "Unstitch"},
-    NamedValue{FeatureType::MeshEdit, "MeshEdit"},
     NamedValue{FeatureType::ReverseNormal, "ReverseNormal"},
     NamedValue{FeatureType::MoldedPart, "MoldedPart"},
     NamedValue{FeatureType::MoldedElement, "MoldedElement"},
@@ -185,6 +184,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::ORing, "ORing"},
     NamedValue{FeatureType::CutParts, "CutParts"},
     NamedValue{FeatureType::EditFaces, "EditFaces"},
+    NamedValue{FeatureType::MeshEdit, "MeshEdit"},
 };
 
 constexpr std::array kBooleanOps{
