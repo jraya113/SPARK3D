@@ -69,6 +69,8 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.offset", {FeatureType::OffsetSurface, "Offset Surface"}},
         {"surface.ruled", {FeatureType::RuledSurface, "Ruled Surface"}},
         {"surface.replace_face", {FeatureType::ReplaceFace, "Replace Face"}},
+        {"surface.blend", {FeatureType::BlendSurface, "Blend Surface"}},
+        {"surface.match", {FeatureType::MatchSurface, "Match Surface"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
         {"design.shaft", {FeatureType::Shaft, "Shaft"}},
         {"design.spring", {FeatureType::Spring, "Spring"}},
@@ -85,6 +87,8 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"sheet.hem", {FeatureType::SheetMetalHem, "Hem"}},
         {"sheet.contour", {FeatureType::SheetMetalContour, "Contour Flange"}},
         {"sheet.fold", {FeatureType::SheetMetalFold, "Fold"}},
+        {"sheet.join", {FeatureType::SheetMetalJoin, "Bend"}},
+        {"sheet.cut", {FeatureType::SheetMetalCut, "Sheet Metal Cut"}},
         {"sheet.rip", {FeatureType::SheetMetalRip, "Rip"}},
         {"sheet.corner", {FeatureType::SheetMetalCorner, "Corner"}},
         {"sheet.convert", {FeatureType::SheetMetalConvert, "Convert to Sheet Metal"}},
@@ -95,6 +99,8 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"sheet.unfold", {FeatureType::SheetMetalUnfold, "Unfold"}},
         {"sheet.refold", {FeatureType::SheetMetalRefold, "Refold"}},
         {"sheet.punch", {FeatureType::SheetMetalPunch, "Punch"}},
+        {"sheet.side", {FeatureType::SheetMetalSide, "Front Side"}},
+        {"sheet.mark", {FeatureType::SheetMetalMark, "Forming Line"}},
         {"sheet.roll", {FeatureType::SheetMetalRoll, "Contour Roll"}},
         {"sheet.loft", {FeatureType::SheetMetalLoft, "Lofted Flange"}},
         {"rocket.nose", {FeatureType::RocketNose, "Nose Cone"}},
@@ -118,7 +124,9 @@ bool NeedsSketch(FeatureType type) {
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalFold:
     case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalCut:
     case FeatureType::SheetMetalPunch:
+    case FeatureType::SheetMetalMark:
     case FeatureType::SheetMetalRoll:
     case FeatureType::SheetMetalLoft:
     case FeatureType::PatternPath:
@@ -137,6 +145,7 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::EjectorPins:
     case FeatureType::MoldBase:
     case FeatureType::BoundaryPatch:
+    case FeatureType::BlendSurface:
     case FeatureType::StitchSurfaces:
     case FeatureType::ThickenFace:
     case FeatureType::OffsetSurface:
@@ -159,6 +168,29 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
         CreateFeature(FeatureType::RocketNose, "Side Booster", {{document::param::kCount, 2.0}});
         return true;
     }
+    using document::SpaceSource;
+    static const std::map<std::string, std::pair<SpaceSource, const char*>> kSpaceSketches{
+        {"sketch.space", {SpaceSource::Drawn, "3D Sketch"}},
+        {"sketch.helix", {SpaceSource::Helix, "Helix"}},
+        {"sketch.project_surface", {SpaceSource::Projected, "Projected Curve"}},
+        {"sketch.crossing", {SpaceSource::Crossing, "Intersection Curve"}},
+    };
+    if (const auto space = kSpaceSketches.find(id); space != kSpaceSketches.end()) {
+        const auto [source, name] = space->second;
+        if (source == SpaceSource::Projected && !RequireBodies()) {
+            return true;
+        }
+        if (source == SpaceSource::Projected && !HasSketch() && !HasSpaceSketch()) {
+            Refuse(tr("Draw a sketch first."));
+            return true;
+        }
+        if (source == SpaceSource::Crossing && session_.ListBodies().empty() && !HasSketch()) {
+            Refuse(tr("Add a body, or draw two sketches first."));
+            return true;
+        }
+        CreateFeature(FeatureType::Sketch3D, name, {{document::param::kKind, static_cast<double>(source)}});
+        return true;
+    }
     const auto command = FeatureCommands().find(id);
     if (command == FeatureCommands().end()) {
         return false;
@@ -168,7 +200,8 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
 }
 
 void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const std::map<std::string, double>& values) {
-    if (NeedsBody(type) && !RequireBodies()) {
+    const bool fromLine = HasSpaceSketch() && (type == FeatureType::BoundaryPatch || type == FeatureType::PatternPath);
+    if (NeedsBody(type) && !(fromLine && type == FeatureType::BoundaryPatch) && !RequireBodies()) {
         return;
     }
     const bool isBeside = type == FeatureType::RocketNose && !values.empty();
@@ -178,13 +211,23 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
     }
     const bool followsLines = type == FeatureType::Frame || type == FeatureType::Pipe || type == FeatureType::Harness;
     const bool noLines = followsLines && session_.ListBodies().empty();
-    if ((NeedsSketch(type) || noLines) && !HasSketch()) {
+    if ((NeedsSketch(type) || noLines) && !HasSketch() && !fromLine) {
         if (!OnTablet() && (type == FeatureType::Coil || type == FeatureType::Emboss)) {
             StartWithSketch(type == FeatureType::Coil ? "model.coil" : "model.emboss");
+        } else if (!OnTablet() && SheetSketchOf(type)) {
+            StartWithSketch(SheetSketchOf(type)->command);
         } else {
             Refuse(tr("Draw a sketch first."));
         }
         return;
+    }
+    if (const auto wanted = SheetSketchOf(type); wanted && !OnTablet() && !HasSketchFor(*wanted)) {
+        StartWithSketch(wanted->command);
+        return;
+    }
+    if (type == FeatureType::SheetMetalConvert || type == FeatureType::SheetMetalFace || type == FeatureType::SheetMetalContour ||
+        type == FeatureType::SheetMetalRoll || type == FeatureType::SheetMetalLoft) {
+        UseRuleOfNewParts();
     }
     FeatureNode made;
     {
@@ -231,9 +274,9 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
                            : tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
 }
 
-void DesktopWorkspace::EditFeature(const QString& featureId) {
+void DesktopWorkspace::EditFeature(const QString& featureId, bool inSteps) {
     ChoosePlane(false);
-    ParameterDialog::RunCommand(this, [this, featureId]() {
+    ParameterDialog::RunCommand(this, [this, featureId, inSteps]() {
         auto feature = session_.GetFeature(featureId.toStdString());
         if (!feature || inSketch_) {
             return;
@@ -258,8 +301,9 @@ void DesktopWorkspace::EditFeature(const QString& featureId) {
         std::optional<FeatureNode> edited;
         bool hasInputs = false;
         {
-            ParameterDialog panel(tr("Edit %1").arg(QString::fromStdString(feature->name)), this);
+            ParameterDialog panel((inSteps ? tr("Grid Snap %1") : tr("Edit %1")).arg(QString::fromStdString(feature->name)), this);
             FeatureForm form(*this, panel, *feature);
+            form.MoveInSteps(inSteps);
             hasInputs = form.Build();
             if (hasInputs && form.Run() && form.WasChanged()) {
                 edited = form.Read();
@@ -361,6 +405,12 @@ void DesktopWorkspace::MoveInHistory(const QString& featureId, const QString& be
 }
 
 // --- Commands that depend on what there is ---
+
+bool DesktopWorkspace::HasSpaceSketch() const {
+    const auto features = session_.ListFeatures();
+    return std::any_of(features.begin(), features.end(),
+                       [](const auto& f) { return f.type == FeatureType::Sketch3D && document::IsActive(f); });
+}
 
 bool DesktopWorkspace::HasSketch() const {
     const auto features = session_.ListFeatures();

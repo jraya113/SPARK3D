@@ -32,7 +32,14 @@ void DesktopWorkspace::BuildPartTab() {
             ribbon_,
             {{tr("Sketch"),
               {large(CommandItem("startSketchButton", tr("Start 2D\nSketch"), "sketch.on_face",
-                                 tr("Draws on a flat face or on a plane")))}},
+                                 tr("Draws on a flat face or on a plane"))),
+               new DropButton(this, tr("3D Sketch"),
+                              {CommandItem("sketch3dButton", tr("3D Sketch"), "sketch.space", tr("Draws lines and curves anywhere in space")),
+                               CommandItem("helixCurveButton", tr("Helical Curve"), "sketch.helix", tr("Adds a line that winds around an axis")),
+                               CommandItem("projectSurfaceButton", tr("Project to Surface"), "sketch.project_surface",
+                                           tr("Lays the lines of a sketch on the faces of a body")),
+                               CommandItem("intersectionCurveButton", tr("Intersection Curve"), "sketch.crossing",
+                                           tr("Adds the line where two shapes cross"))})}},
              {tr("Primitives"),
               {small({{QStringLiteral("boxButton"), tr("Box"), QStringLiteral("box"), [this]() { OnAddBox(); },
                        tr("Click a plane, the center and a corner, then set the height")},
@@ -133,7 +140,11 @@ void DesktopWorkspace::BuildPartTab() {
                small({CommandItem("sculptButton", tr("Sculpt"), "model.sculpt",
                                   tr("Fills the space between surfaces, or cuts with them")),
                       CommandItem("unwrapButton", tr("Unwrap"), "model.unwrap",
-                                  tr("Flattens curved faces into a flat surface"))})}}}),
+                                  tr("Flattens curved faces into a flat surface"))}),
+               small({CommandItem("blendSurfaceButton", tr("Blend"), "surface.blend",
+                                  tr("Joins two edges with a smooth surface")),
+                      CommandItem("matchSurfaceButton", tr("Match"), "surface.match",
+                                  tr("Bends a surface so that it meets another one smoothly"))})}}}),
         tr("3D Model"));
 }
 

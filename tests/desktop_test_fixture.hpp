@@ -192,6 +192,10 @@ protected:
     std::string AddNamedBox() {
         return AddBody(FeatureType::Box, "Box1", {{"dx", 40}, {"dy", 40}, {"dz", 30}}, 0.0);
     }
+    /// Adds a flat sheet beside the model, 2 mm thick and `length` long along X.
+    std::string AddSheet(double width, double length) {
+        return AddBody(FeatureType::SheetMetalFace, "Sheet1", {{"width", width}, {"length", length}, {"thickness", 2}}, 0.0);
+    }
     /// Adds a cylinder with a radius of 18 and a height of 45 beside the model, called "Cylinder1".
     std::string AddCylinder() {
         return AddBody(FeatureType::Cylinder, "Cylinder1", {{"radius", 18}, {"height", 45}}, 18.0);

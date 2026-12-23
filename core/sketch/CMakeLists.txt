@@ -9,6 +9,8 @@ add_library(spark3d_sketch STATIC
     src/sketch_geometry.hpp
     src/sketch_solve.cpp
     src/sketch_solve.hpp
+    src/space_editor.cpp
+    src/space_solver.cpp
 )
 add_library(spark3d::sketch ALIAS spark3d_sketch)
 

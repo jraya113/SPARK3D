@@ -17,6 +17,7 @@
 
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
+#include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -444,12 +445,40 @@ struct LineActor {
         data->SetLines(cells);
         mapper->SetInputData(data);
     }
+
+    void SetDots(const std::vector<kernel::Vec3>& dots) {
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> cells;
+        for (const auto& p : dots) {
+            cells->InsertNextCell(1);
+            cells->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
+        }
+        vtkNew<vtkPolyData> data;
+        data->SetPoints(points);
+        data->SetVerts(cells);
+        mapper->SetInputData(data);
+    }
 };
 
 /// The finish of Realistic for bodies without one of their own.
 const PbrMaterialSpec& PlainFinish() {
     static const PbrMaterialSpec finish{"plain", "Plain", {0.62, 0.67, 0.73}, 0.35, 0.34, 1.0, 0.25, 0.1, {}};
     return finish;
+}
+
+/// Turns and moves something from the origin and the axes of the model to this place.
+vtkSmartPointer<vtkMatrix4x4> MatrixOf(const kernel::Plane3& place) {
+    const auto& [o, z, x] = place;
+    const kernel::Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+    auto matrix = vtkSmartPointer<vtkMatrix4x4>::New();
+    int column = 0;
+    for (const kernel::Vec3& axis : {x, y, z, o}) {
+        matrix->SetElement(0, column, axis.x);
+        matrix->SetElement(1, column, axis.y);
+        matrix->SetElement(2, column, axis.z);
+        ++column;
+    }
+    return matrix;
 }
 
 } // namespace
@@ -473,6 +502,7 @@ struct ModelScene::Impl {
     LineActor trails; // Of the exploded view
     std::vector<BodyRenderEntry> preview;
     std::vector<BodyRenderEntry> surroundings;
+    std::vector<BodyRenderEntry> hanging; // On the pointer
     std::vector<std::string> ghosts;
     std::vector<AreaGeometry> areas;
     std::vector<TopoDS_Face> areaFaces; // As drawn, one for each of `areas`
@@ -482,6 +512,11 @@ struct ModelScene::Impl {
     std::vector<SketchGeometry> sketches;
     std::string openSketch;
     LineActor sketchLines;
+    LineActor previewLines; // Of a 3D sketch
+    LineActor helperLines;
+    LineActor chosenLines;
+    LineActor guideDots;
+    LineActor chosenDots;
     std::unique_ptr<AnnotationLayer> annotations;
     std::unique_ptr<DatumLayer> datums;
     std::unique_ptr<LineLayer> bodyLines;
@@ -685,6 +720,23 @@ struct ModelScene::Impl {
         trails.actor->GetProperty()->SetLineWidth(1.5);
         standInLines[1].actor->GetProperty()->SetLineWidth(2.0);
         standInLines[2].actor->GetProperty()->SetLineWidth(5.0);
+        previewLines.actor->GetProperty()->SetColor(0.08, 0.40, 0.85);
+        previewLines.actor->GetProperty()->SetLineWidth(3.0);
+        helperLines.actor->GetProperty()->SetColor(0.72, 0.43, 0.0);
+        helperLines.actor->GetProperty()->SetLineWidth(1.5);
+        chosenLines.actor->GetProperty()->SetColor(0.93, 0.45, 0.05);
+        chosenLines.actor->GetProperty()->SetLineWidth(5.0);
+        guideDots.actor->GetProperty()->SetColor(0.08, 0.40, 0.85);
+        guideDots.actor->GetProperty()->SetPointSize(8.0);
+        chosenDots.actor->GetProperty()->SetColor(0.93, 0.45, 0.05);
+        chosenDots.actor->GetProperty()->SetPointSize(11.0);
+        for (LineActor* line : {&previewLines, &helperLines, &chosenLines, &guideDots, &chosenDots}) {
+            // In front of the body that they lie on or in
+            line->mapper->SetResolveCoincidentTopologyToPolygonOffset();
+            line->mapper->SetRelativeCoincidentTopologyLineOffsetParameters(0.0, -33000.0);
+            line->mapper->SetRelativeCoincidentTopologyPointOffsetParameter(-33000.0);
+            renderer->AddActor(line->actor);
+        }
         for (LineActor* line : {&gridLines, &gridAxes, &sketchLines, &trails, &standInLines[0], &standInLines[1], &standInLines[2]}) {
             renderer->AddActor(line->actor);
         }
@@ -1171,6 +1223,7 @@ struct ModelScene::Impl {
             renderer->RemoveActor(entry.edgeActor);
             RemoveCut(entry);
         }
+        previewLines.actor->VisibilityOff();
         const bool hadPreview = !preview.empty();
         preview.clear();
         DrawFrames(previewFrame, {});
@@ -2382,6 +2435,11 @@ std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& ses
     const auto notes = document::ReadBrowserNotes(session);
     std::vector<SketchGeometry> out;
     for (const auto& feature : features) {
+        if (feature.type == document::FeatureType::Sketch3D && document::IsActive(feature) &&
+            document::IsSketchShown(notes, features, feature.id)) {
+            out.push_back({feature.id, kernel::SampleEdges(feature.curves)});
+            continue;
+        }
         if (feature.type != document::FeatureType::Sketch || !feature.sketch || feature.suppressed ||
             !document::IsSketchShown(notes, features, feature.id)) {
             continue;
@@ -2513,6 +2571,17 @@ bool ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
     impl_->sketches = sketches;
     impl_->DrawSketches();
     return impl_->DropLostSketches();
+}
+
+void ModelScene::SetGuides(const Guides& guides) {
+    impl_->guideDots.SetDots(guides.points);
+    impl_->chosenDots.SetDots(guides.chosenPoints);
+    impl_->chosenLines.SetLines(guides.chosenLines);
+    impl_->helperLines.SetLines(guides.helperLines);
+    impl_->guideDots.actor->SetVisibility(!guides.points.empty());
+    impl_->chosenDots.actor->SetVisibility(!guides.chosenPoints.empty());
+    impl_->chosenLines.actor->SetVisibility(!guides.chosenLines.empty());
+    impl_->helperLines.actor->SetVisibility(!guides.helperLines.empty());
 }
 
 void ModelScene::SetAreas(const std::vector<AreaGeometry>& areas) {
@@ -2681,6 +2750,10 @@ void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
     if (preview.jointOrigin) {
         impl_->DrawFrames(impl_->previewFrame, {*preview.jointOrigin});
     }
+    if (!preview.lines.empty()) {
+        impl_->previewLines.SetLines(preview.lines);
+        impl_->previewLines.actor->VisibilityOn();
+    }
     if (preview.place) {
         using document::DatumKind;
         using document::FeatureType;
@@ -2720,6 +2793,39 @@ void ModelScene::SetSurroundings(const std::vector<kernel::Shape>& shapes) {
         entry.shadedActor->GetProperty()->SetOpacity(0.22);
         entry.edgeActor->GetProperty()->SetOpacity(0.35);
         impl_->surroundings.push_back(std::move(entry));
+    }
+}
+
+void ModelScene::SetHanging(const std::vector<kernel::Shape>& shapes, const kernel::Plane3& place) {
+    for (auto& entry : impl_->hanging) {
+        impl_->renderer->RemoveActor(entry.shadedActor);
+        impl_->renderer->RemoveActor(entry.edgeActor);
+        impl_->RemoveCut(entry);
+    }
+    impl_->hanging.clear();
+    for (const auto& shape : shapes) {
+        const TopoDS_Shape occt = CopyForDisplay(shape);
+        if (occt.IsNull()) {
+            continue;
+        }
+        auto entry = impl_->BuildEntry({{}, shape, {}, {}, {}}, occt);
+        entry.shadedActor->PickableOff();
+        entry.edgeActor->PickableOff();
+        entry.shadedActor->GetProperty()->SetOpacity(0.7);
+        impl_->hanging.push_back(std::move(entry));
+    }
+    MoveHanging(place);
+}
+
+void ModelScene::MoveHanging(const kernel::Plane3& place) {
+    if (impl_->hanging.empty()) {
+        return;
+    }
+    impl_->layersChanged = true;
+    const auto matrix = MatrixOf(place);
+    for (auto& entry : impl_->hanging) {
+        entry.shadedActor->SetUserMatrix(matrix);
+        entry.edgeActor->SetUserMatrix(matrix);
     }
 }
 
@@ -2780,15 +2886,7 @@ void ModelScene::SetBodyShifts(const std::vector<BodyShift>& wanted) {
     for (const auto& shift : shifts) {
         const auto& [o, z, x] = shift.motion;
         const kernel::Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
-        vtkNew<vtkMatrix4x4> matrix;
-        int column = 0;
-        for (const kernel::Vec3& axis : {x, y, z, o}) {
-            matrix->SetElement(0, column, axis.x);
-            matrix->SetElement(1, column, axis.y);
-            matrix->SetElement(2, column, axis.z);
-            ++column;
-        }
-        place(shift.bodyId, matrix);
+        place(shift.bodyId, MatrixOf(shift.motion));
         gp_Trsf motion;
         motion.SetValues(x.x, y.x, z.x, o.x, x.y, y.y, z.y, o.y, x.z, y.z, z.z, o.z);
         impl_->shifted[shift.bodyId] = motion;

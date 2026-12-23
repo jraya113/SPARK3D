@@ -181,7 +181,7 @@ std::string FeatureForm::Place::ItemId() const {
 }
 
 FeatureForm::Place FeatureForm::PlaceOnPart(const char* name, const QString& label, const QString& request, const std::string& bodyId,
-                                            const std::string& itemId) {
+                                            const std::string& itemId, PickField::Points points) {
     std::vector<std::pair<QString, std::string>> origins;
     for (const auto& f : workspace_.session_.ListFeatures()) {
         if (!document::IsActive(f)) {
@@ -209,7 +209,7 @@ FeatureForm::Place FeatureForm::PlaceOnPart(const char* name, const QString& lab
             place.origin->setCurrentIndex(place.origin->findData(QString::fromStdString(itemId)));
         }
     }
-    place.pick = Side(name, origins.empty() ? label : Tr("Face or edge:"), request, bodyId, onOrigin ? std::string() : itemId);
+    place.pick = Side(name, origins.empty() ? label : Tr("Face or edge:"), request, bodyId, onOrigin ? std::string() : itemId, points);
     if (place.origin) {
         OnChange([this, place]() { panel_.SetShown(place.pick->button, place.origin->currentIndex() == 0); });
     }

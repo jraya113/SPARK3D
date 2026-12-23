@@ -16,6 +16,7 @@ constexpr int kRoleView = Qt::UserRole + 7;          // The ID of a view of a pr
 constexpr int kRoleFolder = Qt::UserRole + 8;        // The ID of a folder
 constexpr int kRoleTraits = Qt::UserRole + 9;        // Of RowTrait, for the filter
 constexpr int kRoleSuffix = Qt::UserRole + 10;       // What follows the name in the text, such as the material
+constexpr int kRolePartDatum = Qt::UserRole + 12;    // Of a placed part. See document::PartDatumId
 constexpr int kRoleIcon = Qt::UserRole + 11;         // Name of the icon while the body is visible
 
 /// What the filter of the browser goes by.

@@ -86,13 +86,15 @@ double SheetMetalEngine::ComputeBendDeduction(
 }
 
 kernel::Result<FoldStep> SheetMetalEngine::FlangeStep(
-    double lengthMm, double angleDeg, double bendRadiusMm, double thicknessMm) {
+    double lengthMm, double angleDeg, double bendRadiusMm, double thicknessMm, HeightFrom from) {
     using Out = kernel::Result<FoldStep>;
     if (lengthMm <= 0.0 || angleDeg <= 0.0 || angleDeg > kHemAngleDeg || bendRadiusMm < 0.0) {
         return Out::Failure("The length must be positive, the angle from 0 to 180 degrees and the bend radius "
                             "not negative");
     }
-    const double setback = ComputeOutsideSetback(bendRadiusMm, thicknessMm, angleDeg);
+    const double setback = from == HeightFrom::BendEnd
+                               ? 0.0
+                               : ComputeOutsideSetback(bendRadiusMm, from == HeightFrom::InnerFaces ? 0.0 : thicknessMm, angleDeg);
     if (lengthMm - setback <= kSmallest) {
         return Out::Failure(TooShort(lengthMm, setback));
     }
@@ -158,6 +160,22 @@ kernel::Result<std::vector<FoldStep>> SheetMetalEngine::HemSteps(
             (heightAt(middle) > 0.0 ? low : high) = middle;
         }
         return Out::Success({{kHemAngleDeg + low * 180.0 / std::numbers::pi, radiusMm, legAt(low)}});
+    }
+    case HemKind::Rope: {
+        if (radiusMm <= 0.0) {
+            return Out::Failure("The radius must be positive");
+        }
+        if (gapMm >= 2.0 * radiusMm) {
+            return Out::Failure("The gap must be smaller than twice the radius");
+        }
+        // The roll goes on until a bend back, of the same radius, ends level with the sheet.
+        const double past = std::acos((gapMm + t) / (2.0 * radiusMm + t));
+        const double used = radiusMm + t + (2.0 * radiusMm + t) * std::sin(past);
+        if (lengthMm - used <= kSmallest) {
+            return Out::Failure(TooShort(lengthMm, used));
+        }
+        const double pastDeg = past * 180.0 / std::numbers::pi;
+        return Out::Success({{kHemAngleDeg + pastDeg, radiusMm, 0.0}, {-pastDeg, radiusMm, lengthMm - used}});
     }
     }
     return Out::Failure("Unknown kind of hem");

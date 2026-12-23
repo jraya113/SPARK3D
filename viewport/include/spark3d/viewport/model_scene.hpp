@@ -124,6 +124,8 @@ public:
     bool SetSketches(const std::vector<SketchGeometry>& sketches);
     /// Shades these areas, so that they can be picked with SelectionFilter::Areas. Empty takes them away.
     void SetAreas(const std::vector<AreaGeometry>& areas);
+    /// Empty takes them away.
+    void SetGuides(const Guides& guides);
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
     void SetOpenSketch(const std::string& id);
 
@@ -167,6 +169,11 @@ public:
     /// Draws these shapes faintly around the bodies, in place of the earlier ones, such as the assembly around a
     /// part. They cannot be picked.
     void SetSurroundings(const std::vector<kernel::Shape>& shapes);
+    /// Draws these shapes at `place`, over and above the bodies, such as a part that hangs on the pointer. They
+    /// cannot be picked. Empty takes them away.
+    void SetHanging(const std::vector<kernel::Shape>& shapes, const kernel::Plane3& place = {});
+    /// Moves them. `place` is where the origin and the axes of the shapes go.
+    void MoveHanging(const kernel::Plane3& place);
     /// Draws three short axes at each place, red, green and blue for X, Y and Z.
     void SetFrames(const std::vector<kernel::Plane3>& frames);
 

@@ -25,8 +25,12 @@ add_library(spark3d_kernel STATIC
     src/smooth_fillets.cpp
     src/solid_loft.cpp
     src/solid_options.cpp
+    src/space_curves.cpp
     src/surface_features.cpp
+    src/surface_blend.cpp
+    src/surface_jet.cpp
     src/surface_samples.cpp
+    src/surface_smoothness.cpp
     src/tube_sweep.cpp
     src/helical_features.cpp
     src/compare.cpp

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/datums.hpp"
 #include "spark3d/document/document_types.hpp"
 
 #include <filesystem>
@@ -46,6 +47,14 @@ struct ComponentPart {
         kernel::Plane3 frame{};
     };
 
+    /// A work plane, axis or point that the file has. Constraints can hold on to them.
+    struct WorkFeature {
+        std::string id;
+        std::string name;
+        DatumKind kind = DatumKind::Plane;
+        kernel::Plane3 place{}; // An axis runs along the normal
+    };
+
     std::string file; // As in FeatureNode::componentFile
     std::vector<Origin> jointOrigins{};
     std::string name; // The file name without its extension
@@ -71,6 +80,7 @@ struct ComponentPart {
     std::vector<Sketch> sketches;
     std::map<std::string, double> parameters;
     std::vector<std::shared_ptr<const ComponentPart>> sources; // Files that this one derives something from
+    std::vector<WorkFeature> workFeatures{};
 };
 
 /// True when an assembly can place this part. It may still be empty.
@@ -132,6 +142,8 @@ struct PlacedPart {
 [[nodiscard]] kernel::Plane3 PlaceFromAngles(const kernel::Vec3& origin, const kernel::Vec3& anglesDeg);
 /// Where the origin and the axes of the model go when a part moves between these places.
 [[nodiscard]] kernel::Plane3 MotionBetween(const kernel::Plane3& from, const kernel::Plane3& to);
+/// Where a place or a motion brings a point, which counts from the origin along the axes.
+[[nodiscard]] kernel::Vec3 PointIn(const kernel::Plane3& place, const kernel::Vec3& point);
 /// The angles that PlaceFromAngles turns into this place.
 [[nodiscard]] kernel::Vec3 AnglesOf(const kernel::Plane3& place);
 

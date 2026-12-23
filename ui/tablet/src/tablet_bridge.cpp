@@ -1,6 +1,7 @@
 #include "spark3d/ui/tablet/tablet_bridge.hpp"
 
 #include "command_menu.hpp"
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/ui/help/about_window.hpp"
@@ -211,6 +212,10 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::SheetMetalHem: return "sheet-hem";
     case FeatureType::SheetMetalContour: return "sheet-contour";
     case FeatureType::SheetMetalFold: return "sheet-bend";
+    case FeatureType::SheetMetalJoin: return "sheet-join";
+    case FeatureType::SheetMetalCut: return "sheet-cut";
+    case FeatureType::SheetMetalSide: return "sheet-side";
+    case FeatureType::SheetMetalMark: return "sheet-mark";
     case FeatureType::SheetMetalRip: return "sheet-rip";
     case FeatureType::SheetMetalCorner: return "sheet-corner";
     case FeatureType::SheetMetalConvert: return "sheet-convert";
@@ -224,6 +229,8 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::OffsetSurface: return "offset-surface";
     case FeatureType::RuledSurface: return "ruled-surface";
     case FeatureType::ReplaceFace: return "replace-face";
+    case FeatureType::BlendSurface: return "blend-surface";
+    case FeatureType::MatchSurface: return "match-surface";
     case FeatureType::SplitFace: return "split-face";
     case FeatureType::AlignBody: return "align";
     case FeatureType::Boss: return "boss";
@@ -239,6 +246,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Unwrap: return "unwrap";
     case FeatureType::Mark: return "mark";
     case FeatureType::Finish: return "finish";
+    case FeatureType::Sketch3D: return document::IconOfSpaceSketch(feature);
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";
     case FeatureType::TrimSurface: return "trim-surface";
@@ -667,6 +675,7 @@ QString TabletBridge::SelectionKindString() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None: break;
     }
     return QStringLiteral("none");
@@ -695,6 +704,7 @@ QString TabletBridge::SelectionLabel() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None: break;
     }
     return {};
@@ -810,6 +820,7 @@ QVariantList TabletBridge::Actions() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None:
         break;
     }

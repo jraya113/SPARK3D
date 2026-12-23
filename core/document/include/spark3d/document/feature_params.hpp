@@ -59,6 +59,14 @@ inline constexpr char kParallel[] = "parallel";   // 1 keeps the direction of a 
 inline constexpr char kRuled[] = "ruled";         // 1 joins loft sections by straight pieces
 inline constexpr char kSurface[] = "surface";     // 1 makes a surface from the lines of a sketch
 inline constexpr char kTangent[] = "tangent";     // 1 lets a patch go on smoothly from its neighbors
+/// Of a blend or a match: a kernel::Smoothness. The ones with a 2 are for the second side of a blend.
+inline constexpr char kSmoothness[] = "smoothness";
+inline constexpr char kSmoothness2[] = "smoothness2";
+inline constexpr char kTension[] = "tension";
+inline constexpr char kTension2[] = "tension2";
+inline constexpr char kOtherSide2[] = "otherSide2";
+inline constexpr char kReachPercent[] = "reachPercent"; // How much of a matched surface may change
+inline constexpr char kNearest[] = "nearest";           // 1 matches the nearest points and not the whole edge
 inline constexpr char kGrow[] = "grow";           // A RibDirection
 inline constexpr char kWallSide[] = "wallSide";   // A kernel::WallSide. An extrusion with a thickness is a thin wall
 inline constexpr char kStart[] = "start";         // An ExtrudeStart. With Offset, `kOffset` is the distance
@@ -134,12 +142,19 @@ inline constexpr char kFrameHeight[] = "frameHeight";
 inline constexpr char kEngrave[] = "engrave"; // 1 sinks a profile into the face, 0 raises it
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
 inline constexpr char kPosition[] = "position"; // A sheetmetal::BendPosition, or a PlaceOnEdge of a WorkPoint
+inline constexpr char kHeightFrom[] = "heightFrom"; // A sheetmetal::HeightFrom
+inline constexpr char kHeightExtent[] = "heightExtent"; // 1 ends a flange at the face `toolFaceId`
+inline constexpr char kUpright[] = "upright"; // 1 measures the height of a flange square to the sheet
 inline constexpr char kStartOffset[] = "startOffset"; // From the ends of an edge
 inline constexpr char kEndOffset[] = "endOffset";
 inline constexpr char kRelief[] = "relief"; // A sheetmetal::BendReliefType
 inline constexpr char kReliefWidth[] = "reliefWidth";
 inline constexpr char kReliefDepth[] = "reliefDepth";
 inline constexpr char kMiterGap[] = "miterGap";
+inline constexpr char kCornerRelief[] = "cornerRelief"; // A sheetmetal::CornerRelief
+inline constexpr char kCornerSize[] = "cornerSize";
+inline constexpr char kOverlap[] = "overlap"; // How much of the thickness one wall covers of another, up to 1
+inline constexpr char kAcrossBends[] = "acrossBends"; // 1 cuts the flat pattern, so that a cut goes over the bends
 inline constexpr char kSymmetric[] = "symmetric"; // 1 goes half to each side of the sketch
 inline constexpr char kOtherSide[] = "otherSide"; // 1 moves the part on the other side of a fold line
 inline constexpr char kGrounded[] = "grounded"; // 1 keeps a component where it is
@@ -311,6 +326,11 @@ inline constexpr char kHoldDeg[] = "holdDeg"; // 90 never opens by itself
 inline constexpr char kOutside[] = "outside"; // 1 puts a Lip without edges along the outside of its rim
 inline constexpr char kHollow[] = "hollow";
 inline constexpr char kClearAbove[] = "clearAbove"; // 1 takes away what the body has over a Rest
+
+// Curves in space.
+inline constexpr char kHelixBy[] = "helixBy";       // A HelixBy
+inline constexpr char kProjection[] = "projection"; // A kernel::CurveProjection
+inline constexpr char kCrossing[] = "crossing";     // A CrossingOf
 
 // Mold bases. A width of 0 takes the smallest common size that fits.
 inline constexpr char kClampPlate[] = "clampPlate";
