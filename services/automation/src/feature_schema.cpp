@@ -341,13 +341,61 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 50> kSwitches{param::kMergeFaces, param::kSmooth, param::kAllRounds, param::kAllFillets, param::kNearest, param::kOtherSide2, param::kCentered, param::kTaperThread, param::kPartFromEnd, param::kTotal, param::kTotal2, param::kBothSides, param::kBothSides2,
-                                                        param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
-                                                        param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kAsBuilt, param::kSlideLimited, param::kTurnLimited,
-                                                        param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
-                                                        param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
-                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage, param::kStaysOn,
-                                                        param::kChord, param::kScaleToRail, param::kAcrossBends, param::kHollow, param::kOutside, param::kClearAbove};
+    // One in each line and in alphabetical order, so that branches rarely add at the same place.
+    constexpr std::array kSwitches{
+        // clang-format off
+        param::kAcrossBends,
+        param::kAllFillets,
+        param::kAllRounds,
+        param::kAsBuilt,
+        param::kBothSides,
+        param::kBothSides2,
+        param::kCentered,
+        param::kChord,
+        param::kClearAbove,
+        param::kDriven,
+        param::kEngrave,
+        param::kFlanges,
+        param::kFlipped,
+        param::kGrounded,
+        param::kHeadWasher,
+        param::kHollow,
+        param::kKeepTools,
+        param::kKeys,
+        param::kKeyway,
+        param::kKeyway2,
+        param::kLeftHanded,
+        param::kMergeFaces,
+        param::kModeled,
+        param::kNearest,
+        param::kNewStage,
+        param::kNutWasher,
+        param::kOtherSide,
+        param::kOtherSide2,
+        param::kOutside,
+        param::kParallel,
+        param::kPartFromEnd,
+        param::kRuled,
+        param::kScaleToRail,
+        param::kShortElbows,
+        param::kShorten,
+        param::kSleeves,
+        param::kSlideLimited,
+        param::kSmooth,
+        param::kStaysOn,
+        param::kSurface,
+        param::kSymmetric,
+        param::kTangent,
+        param::kTaperThread,
+        param::kTees,
+        param::kThroughAll,
+        param::kTotal,
+        param::kTotal2,
+        param::kTurnLimited,
+        param::kTurned,
+        param::kWallsToCore,
+        // clang-format on
+    };
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 
