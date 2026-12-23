@@ -49,6 +49,8 @@ public:
     /// See ModelScene::SetOpenSketch.
     void SetOpenSketch(const std::string& id);
 
+    /// See ModelScene::SetSurroundings.
+    void SetSurroundings(const std::vector<kernel::Shape>& shapes);
     /// See ModelScene::SetBodyShifts.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);
     void SetExplodedView(const std::vector<BodyShift>& shifts);

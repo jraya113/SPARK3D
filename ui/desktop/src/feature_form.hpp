@@ -129,6 +129,8 @@ private:
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.
     void StandardPart();
+    /// Name and place of a part that is made in the assembly.
+    void NewPart();
     /// Which version of its file a part is. Null when the file has only one.
     QComboBox* Version();
     /// Something that comes from another file.

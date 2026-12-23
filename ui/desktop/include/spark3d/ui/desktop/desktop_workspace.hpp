@@ -46,6 +46,7 @@ class QTabBar;
 class QTabWidget;
 class QToolBar;
 class QToolButton;
+class QAction;
 class QTreeWidget;
 class QTreeWidgetItem;
 class QVBoxLayout;
@@ -381,6 +382,18 @@ private:
     /// The selected body, sketch or parameters that come from another file.
     [[nodiscard]] std::optional<document::FeatureNode> SelectedDerived() const;
     void OnOpenPart();
+    void OnCreateComponent();
+    void OnEditInPlace();
+    void EditInPlace(const document::FeatureNode& component);
+    /// Saves the part that was edited in place, before going back. False when the user has to do something first.
+    bool FinishInPlace();
+    void ShowSurroundings();
+    void OnToggleSurroundings();
+    void OnMakePart();
+    void BuildReturnButton();
+    /// False after a message when the assembly has no folder yet.
+    bool HasPlaceForParts();
+    [[nodiscard]] double IsFirstPart() const; // 1 when no part was placed yet, so that this one is grounded
     void OnExplodedView();
     /// Draws the parts apart, or together when the exploded view is off.
     void ShowExploded();
@@ -782,6 +795,19 @@ private:
     std::function<void(const std::string&, const kernel::Vec3&, bool)> formDrag_;
     std::string formDragBody_;
     std::vector<viewport::SelectionInfo> keptSelection_; // What was selected before EditFeature
+    /// What is drawn around a part that is edited in its assembly, as the assembly was at the start.
+    struct Surroundings {
+        QString assembly;
+        std::vector<kernel::Shape> shapes; // Where the part has its own origin
+        std::string version;               // Shown for the editing. Empty when the file showed it already
+        std::string versionBefore;
+        bool opened = false; // The part was not open before
+    };
+    std::shared_ptr<const Surroundings> surroundings_;
+    std::shared_ptr<const Surroundings> shownSurroundings_; // In the 3D view
+    bool hidesSurroundings_ = false;
+    QToolButton* returnButton_ = nullptr;
+    QAction* returnAction_ = nullptr;
     QStringList returnTo_;   // The assemblies that a part was opened from, the outer one first
     std::pair<std::string, std::string> placeAgain_; // The part file that "+" in the panel places next, and its version
     viewport::ViewportWidget* viewport_ = nullptr;

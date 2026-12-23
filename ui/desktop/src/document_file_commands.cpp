@@ -143,6 +143,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     documentPath_.clear();
     isReplaceable_ = true;
     returnTo_.clear();
+    surroundings_.reset();
     exploded_ = {};
     LeaveExplodedView();
     documentName_ = name.arg(++docCounter_);
@@ -359,6 +360,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     rocketPanel_->SetSetupText(property(kRocketFlight).toStdString());
     documentName_ = recovered ? recovered->name : info.completeBaseName();
     returnTo_.clear();
+    surroundings_.reset();
     exploded_ = ExplodedView::FromText(property(kExploded));
     LeaveExplodedView();
     isReplaceable_ = false;

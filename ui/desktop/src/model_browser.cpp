@@ -295,6 +295,7 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 
 void DesktopWorkspace::RefreshFromDocument() {
     FollowConfiguration();
+    ShowSurroundings();
     UpdateDocumentTitle();
     RefreshDrawing();
     RefreshRender();
@@ -329,7 +330,7 @@ void DesktopWorkspace::RefreshFromDocument() {
         item->setFlags(on ? item->flags() | Qt::ItemIsDragEnabled : item->flags() & ~Qt::ItemIsDragEnabled);
         return item;
     };
-    auto* root = dragging(new QTreeWidgetItem(modelBrowser_, {documentName_}), false);
+    auto* root = dragging(new QTreeWidgetItem(modelBrowser_, {surroundings_ ? tr("%1 in %2").arg(documentName_, surroundings_->assembly) : documentName_}), false);
     const auto features = session_.ListFeatures();
     const bool isAssembly = std::any_of(features.begin(), features.end(),
                                         [](const auto& f) { return f.type == FeatureType::Component; });
@@ -548,6 +549,7 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         const bool isSketch = f->type == FeatureType::Sketch && !document::IsDerived(*f);
         menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
         if (f->type == FeatureType::Component) {
+            menu.addAction(tr("Edit in Place"), this, run([this]() { OnEditInPlace(); }));
             menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
             menu.addAction(tr("Replace Part..."), this, run([this]() { OnReplaceComponent(); }));
         } else if (document::IsDerived(*f)) {

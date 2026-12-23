@@ -98,6 +98,32 @@ TEST_F(ModelSceneTest, ShowsBodiesWhenNoMesherRegisteredItself) {
     EXPECT_NEAR(actor->GetBounds()[1] - actor->GetBounds()[0], 100.0, 1.0e-6);
 }
 
+TEST_F(ModelSceneTest, SurroundingsAreDrawnButNotPicked) {
+    scene_.Sync(CaptureBodies(session_));
+    const auto count = [this]() { return renderer_->GetViewProps()->GetNumberOfItems(); };
+    const int before = count();
+    document::DocumentSession around;
+    document::FeatureNode box;
+    box.type = document::FeatureType::Box;
+    box.origin = {0.0, 0.0, 200.0};
+    box.parameters = {{"dx", 100.0}, {"dy", 60.0}, {"dz", 40.0}};
+    ASSERT_TRUE(around.AddFeature(box).ok);
+    scene_.SetSurroundings({around.GetBodyShape("body_1").value});
+    EXPECT_EQ(count(), before + 2);
+    auto* props = renderer_->GetViewProps();
+    for (int i = before; i < count(); ++i) {
+        EXPECT_FALSE(vtkProp::SafeDownCast(props->GetItemAsObject(i))->GetPickable());
+    }
+    scene_.SetStandardView(StandardView::Top); // The surroundings lie over the body.
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).bodyId, "body_1");
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_EQ(count(), before + 2) << "they stay when the part changes";
+    scene_.SetSection(kernel::Plane3{{0, 0, 220}, {0, 0, 1}, {1, 0, 0}});
+    EXPECT_EQ(count(), before + 3) << "a section cuts them too";
+    scene_.SetSurroundings({});
+    EXPECT_EQ(count(), before);
+}
+
 TEST_F(ModelSceneTest, EditRebuildsOnlyTheChangedBody) {
     AddBox("body_2", 200.0, 50.0);
     scene_.Sync(CaptureBodies(session_));

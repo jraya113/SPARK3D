@@ -160,7 +160,7 @@ struct FeatureNode {
     std::string outputBodyId;
     std::string targetBodyId;
     std::string toolBodyId;
-    std::vector<std::string> toolBodyIds; // Further bodies used by a feature with many inputs
+    std::vector<std::string> toolBodyIds; // Further bodies used by a feature with many inputs. A Component takes their place
     std::string toolFaceId;               // Face on toolBodyId
     std::string referenceFeatureId;       // Work plane, work axis or sketch used by this feature
     /// The path sketch of a SweepSketch, the section sketches of a LoftSketch in order, or the

@@ -181,6 +181,11 @@ void ViewportWidget::ShowPreview(const document::FeaturePreview& preview) {
     emit PreviewShown(preview);
 }
 
+void ViewportWidget::SetSurroundings(const std::vector<kernel::Shape>& shapes) {
+    impl_->scene->SetSurroundings(shapes);
+    RefreshView();
+}
+
 void ViewportWidget::SetBodyShifts(const std::vector<BodyShift>& shifts) {
     impl_->scene->SetBodyShifts(shifts);
     RefreshView();

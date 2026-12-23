@@ -38,6 +38,7 @@ struct DesktopWorkspace::OpenDocument {
     bool isReplaceable = true;
     QString recoveryKey;
     QStringList returnTo;
+    std::shared_ptr<const Surroundings> surroundings;
     DocumentView documentView;
     DocumentView savedDocumentView;
     std::optional<ViewCenter> viewLock;
@@ -92,6 +93,7 @@ void DesktopWorkspace::BuildDocumentTabs() {
     documentTabs_->addWidget(homeTab_);
     connect(homeTab_, &QToolButton::clicked, this, [this]() { ShowHome(true); });
     modelControls_.push_back(homeTab_);
+    BuildReturnButton();
     AddDocumentTab();
     shown_ = documents_.front();
     recoveryKey_ = NextRecoveryKey();
@@ -175,6 +177,7 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(isReplaceable_, with.isReplaceable);
     swap(recoveryKey_, with.recoveryKey);
     swap(returnTo_, with.returnTo);
+    swap(surroundings_, with.surroundings);
     swap(documentView_, with.documentView);
     swap(savedDocumentView_, with.savedDocumentView);
     swap(viewLock_, with.viewLock);

@@ -192,6 +192,9 @@ void DesktopWorkspace::OnReturnToAssembly() {
     }
     QStringList back = returnTo_;
     const QString assembly = back.takeLast();
+    if (!FinishInPlace()) {
+        return;
+    }
     const bool wasOpen = !byTouch_ && DocumentAt(assembly);
     if (!OpenInTab(assembly)) {
         return;

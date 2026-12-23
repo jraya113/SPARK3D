@@ -47,6 +47,10 @@ bool FeatureForm::Build() {
     case Type::SheetMetalCorner: SheetCorner(); return true;
     case Type::SheetMetalConvert: SheetConvert(); return true;
     case Type::Component:
+        if (start_.componentFile.empty()) {
+            NewPart();
+            return true;
+        }
         generators::IsLibraryKey(start_.componentFile) ? StandardPart() : static_cast<void>((Version(), Placement()));
         return true;
     case Type::Derive:

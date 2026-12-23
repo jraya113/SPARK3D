@@ -1380,6 +1380,39 @@ When the file has a [Table of Sizes](#configurationsButton), choose the **Versio
 
 The first part is **Grounded**: it stays where it is, and other parts are moved to fit it. To change a place later, double-click the part in the browser.
 
+#### Create {#createPartButton asm.create icon=create-part}
+
+Makes a new part right in the assembly, where you can see what it has to fit to.
+
+1. Save the assembly once. Its new parts go into the same folder.
+2. Select the flat face that the part starts on, if there is one, and click **Create**.
+3. Type the name of the part, and choose **OK**. The part opens, still empty, with the assembly drawn faintly around it.
+4. Model the part. Then choose [Return](#returnToAssemblyButton).
+
+The XY plane of the part lies on the face or the plane that you chose. The part does not stay on that face when the face moves later: hold it with [Constrain](#constrainButton) if it should.
+
+#### Edit in Place {#editInPlaceButton asm.edit_in_place icon=edit-in-place}
+
+Changes the selected part with the assembly drawn faintly around it.
+
+All tools for parts work as usual, and only the part can be changed. **Return to** at the bottom of the window saves the part and goes back to the assembly, where all copies of the part show the change.
+
+- In a sketch, [Project Geometry](#sketch.project) also takes edges of the assembly. They are copied: they do not follow the other part when it changes.
+- A part with a [Table of Sizes](#configurationsButton) opens in the version that is placed. Your changes go into that version.
+- The faint parts are where they were when you started.
+
+#### Show Assembly {#surroundingsButton asm.surroundings icon=show-assembly}
+
+Shows or hides the assembly around the part that you edit in place.
+
+#### Make Part {#makePartButton asm.make_part icon=make-part}
+
+Turns a body that you modeled in the assembly into a part with a file of its own.
+
+Select the body, click **Make Part** and choose the file. The features of the body move into the part, with the parameters that they use, so the part can still be changed. The assembly keeps one placed part in the same place.
+
+When another body needs the same features, they stay in the assembly, and the part has only the finished solid. SPARK3D says which of the two it did.
+
 #### Update Parts {#updateComponentsButton asm.update icon=update-parts}
 
 Reads the part files again and takes over what has changed since the assembly was opened.
@@ -1390,11 +1423,15 @@ Opening an assembly always reads the newest parts. When a file is missing, the p
 
 Opens the file of the selected part, so that you can change it.
 
+To see the assembly around the part, use [Edit in Place](#editInPlaceButton) instead.
+
 The part opens in its own [tab](#documentTab). Save the part when it is done, and choose **Return**.
 
 #### Return {#returnToAssemblyButton asm.return icon=return-to-assembly}
 
 Goes back to the assembly that the part was opened from. All its copies there show the saved changes.
+
+After [Edit in Place](#editInPlaceButton) it saves the part first.
 
 #### Replace {#replaceComponentButton asm.replace icon=replace-component}
 

@@ -120,6 +120,10 @@ public:
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
 
+    /// Draws these shapes faintly around the bodies, in place of the earlier ones, such as the assembly around a
+    /// part. They cannot be picked.
+    void SetSurroundings(const std::vector<kernel::Shape>& shapes);
+
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
     [[nodiscard]] std::vector<std::string> HiddenBodies() const; // In alphabetical order

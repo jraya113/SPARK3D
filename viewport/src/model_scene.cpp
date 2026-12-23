@@ -244,6 +244,7 @@ struct ModelScene::Impl {
     std::vector<BodyShift> exploded;
     LineActor trails; // Of the exploded view
     std::vector<BodyRenderEntry> preview;
+    std::vector<BodyRenderEntry> surroundings;
     std::vector<std::string> ghosts;
 
     std::vector<SketchGeometry> sketches;
@@ -1146,6 +1147,29 @@ void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
     }
 }
 
+void ModelScene::SetSurroundings(const std::vector<kernel::Shape>& shapes) {
+    for (auto& entry : impl_->surroundings) {
+        impl_->renderer->RemoveActor(entry.shadedActor);
+        impl_->renderer->RemoveActor(entry.edgeActor);
+        impl_->RemoveCut(entry);
+    }
+    impl_->surroundings.clear();
+    for (const auto& shape : shapes) {
+        const TopoDS_Shape occt = CopyForDisplay(shape);
+        if (occt.IsNull()) {
+            continue;
+        }
+        auto entry = impl_->BuildEntry({{}, shape, {}, {}, {}}, occt);
+        for (vtkActor* actor : {entry.shadedActor.Get(), entry.edgeActor.Get()}) {
+            actor->PickableOff();
+        }
+        entry.shadedActor->GetProperty()->SetColor(0.72, 0.76, 0.82);
+        entry.shadedActor->GetProperty()->SetOpacity(0.22);
+        entry.edgeActor->GetProperty()->SetOpacity(0.35);
+        impl_->surroundings.push_back(std::move(entry));
+    }
+}
+
 void ModelScene::ClearPreview() {
     impl_->ClearPreview();
 }
@@ -1293,8 +1317,10 @@ void ModelScene::SetSection(const std::optional<kernel::Plane3>& plane) {
     for (auto& [id, entry] : impl_->bodies) {
         impl_->CutBody(entry);
     }
-    for (auto& entry : impl_->preview) {
-        impl_->CutBody(entry);
+    for (auto* others : {&impl_->preview, &impl_->surroundings}) {
+        for (auto& entry : *others) {
+            impl_->CutBody(entry);
+        }
     }
     CutActor(impl_->highlightActor, plane ? impl_->cutPlane.Get() : nullptr);
     CutActor(impl_->hoverActor, plane ? impl_->cutPlane.Get() : nullptr);

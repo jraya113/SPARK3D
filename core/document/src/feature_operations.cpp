@@ -1220,7 +1220,12 @@ Outcome MakeForm(const FeatureNode& f) {
     return Done(kernel::Result<kernel::Shape>::Success(std::move(form.value.shape)));
 }
 
-Outcome Place(const FeatureNode& f) {
+Outcome Place(const FeatureNode& f, const FeatureContext& context) {
+    for (const auto& id : f.toolBodyIds) {
+        if (!context.findBody(id).shape) {
+            return Fail(BodyMissing(id));
+        }
+    }
     if (!f.component) {
         return Fail("The component has no part file");
     }
@@ -1234,6 +1239,7 @@ Outcome Place(const FeatureNode& f) {
     if (placed) {
         placed.value.faceIds = &f.component->faceIds;
         placed.value.edgeIds = &f.component->edgeIds;
+        placed.value.removedBodyIds = f.toolBodyIds;
     }
     return placed;
 }
@@ -1377,7 +1383,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::PatternPath: return PatternPath(f, context);
     case FeatureType::Coil: return TurnSketch(f, context);
     case FeatureType::Emboss: return Emboss(f, context);
-    case FeatureType::Component: return Place(f);
+    case FeatureType::Component: return Place(f, context);
     case FeatureType::Derive: return Derive(f);
     case FeatureType::DerivedParameters: return CheckDerivedParameters(f);
     case FeatureType::Freeform: return MakeForm(f);

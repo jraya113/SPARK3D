@@ -720,7 +720,8 @@ void SketchCanvas::ProjectAt(const QPointF& screen) {
     if (!nearest) {
         emit Message(tr("There is no edge of the model here."));
     } else if (Done(editor_.Project(*nearest))) {
-        emit Message(tr("Projected edge %1.").arg(QString::fromStdString(nearest->edgeId)));
+        emit Message(nearest->edgeId.empty() ? tr("Copied an edge of another part. It does not follow that part.")
+                                             : tr("Projected edge %1.").arg(QString::fromStdString(nearest->edgeId)));
     }
 }
 

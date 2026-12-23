@@ -1,0 +1,131 @@
+// Parts that are made and changed with their assembly around them.
+#include "desktop_test_fixture.hpp"
+#include "spark3d/document/component.hpp"
+#include "spark3d/document/configuration_table.hpp"
+#include "spark3d/document/document_file.hpp"
+
+#include <QLineEdit>
+#include <QToolBar>
+
+#include <algorithm>
+
+namespace {
+
+class DesktopInPlaceTest : public DesktopWorkspaceTest {
+protected:
+    DesktopInPlaceTest() {
+        AddBox(100, 100, 10);
+        PickFile(assembly);
+        Run("file.save_as");
+    }
+
+    /// Makes a part on top of the plate. The workspace shows it afterwards.
+    void Create(const char* name) {
+        Select(Face("body_1", up));
+        ClickAndUse(QStringLiteral("createPartButton"), [&](QDialog& panel) {
+            panel.findChild<QLineEdit*>(QStringLiteral("partName"))->setText(QString::fromLatin1(name));
+            Accept(panel);
+        });
+    }
+
+    bool ReturnIsShown() {
+        auto* tabs = workspace.findChild<QToolBar*>(QStringLiteral("documentTabs"));
+        auto* button = tabs->findChild<QToolButton*>(QStringLiteral("returnToButton"));
+        const auto actions = tabs->actions();
+        return std::any_of(actions.begin(), actions.end(), [&](auto* a) { return tabs->widgetForAction(a) == button && a->isVisible(); });
+    }
+
+    const QString assembly = folder.filePath(QStringLiteral("table.spark3d"));
+};
+
+} // namespace
+
+TEST_F(DesktopInPlaceTest, APartIsMadeInTheAssembly) {
+    Create("leg");
+    EXPECT_EQ(title, "leg") << Error();
+    EXPECT_TRUE(session.ListBodies().empty());
+    EXPECT_NE(Row("leg in table"), nullptr);
+    EXPECT_TRUE(ReturnIsShown());
+
+    AddBox(10, 10, 50); // From the origin of the part
+    Run("asm.return");
+    EXPECT_EQ(title, "table *") << Error();
+    EXPECT_FALSE(ReturnIsShown());
+    ASSERT_EQ(session.ListBodies().size(), 2u) << Error();
+    const auto leg = session.ListBodies()[1];
+    EXPECT_NEAR(leg.volume, 5000, 1e-6);
+    EXPECT_NEAR(leg.bounds.min.z, 10, 1e-6) << "it stands on the plate";
+    EXPECT_EQ(session.ListFeatures().back().name, "leg:1");
+    EXPECT_TRUE(QFile::exists(folder.filePath(QStringLiteral("leg.spark3d"))));
+    EXPECT_EQ(workspace.findChildren<QToolButton*>(QStringLiteral("otherDocumentTab")).size(), 0) << "the tab of the part closes";
+
+    // The name is taken now.
+    Create("leg");
+    EXPECT_NE(Error().find("already"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopInPlaceTest, TheVersionThatIsPlacedIsEdited) {
+    Create("bar");
+    ASSERT_TRUE(session.SetGlobalParameter("Length", "20").ok);
+    FeatureNode f;
+    f.type = FeatureType::Box;
+    f.parameters = {{"dx", 20}, {"dy", 5}, {"dz", 5}};
+    f.formulas = {{"dx", "Length"}};
+    ASSERT_TRUE(session.AddFeature(f).ok);
+    spark3d::document::ConfigurationTable table;
+    table.parameters = {"Length"};
+    table.rows = {{"Short", {{"Length", "20"}}, {}}, {"Long", {{"Length", "40"}}, {}}};
+    table.active = "Short";
+    ASSERT_TRUE(session.SetConfigurations(table).ok);
+    workspace.RefreshFromDocument();
+    Run("asm.return");
+    ASSERT_EQ(session.ListBodies().size(), 2u) << Error();
+
+    auto placed = session.ListFeatures().back();
+    placed.componentConfiguration = "Long";
+    spark3d::document::ComponentLibrary library;
+    placed.component = library.Load(placed);
+    ASSERT_TRUE(session.UpdateFeature(placed).ok);
+    workspace.RefreshFromDocument();
+    Select(LastBody());
+    Click(QStringLiteral("editInPlaceButton"));
+    EXPECT_EQ(session.Configurations().active, "Long") << Error();
+    ASSERT_TRUE(session.SetGlobalParameter("Length", "60").ok);
+    Run("asm.return");
+    EXPECT_NEAR(Volume(LastBody()), 60 * 25, 1e-6) << Error();
+    const auto saved = spark3d::document::LoadDocument(folder.filePath(QStringLiteral("bar.spark3d")).toStdString());
+    EXPECT_EQ(saved.value.configurations.active, "Short") << "the file still shows its own version";
+    EXPECT_EQ(saved.value.configurations.Find("Long")->parameters.at("Length"), "60");
+}
+
+TEST_F(DesktopInPlaceTest, ABodyBecomesAPart) {
+    const auto body = AddBox(20, 20, 20, {200, 0, 0});
+    Select(body);
+    PickFile(folder.filePath(QStringLiteral("cube.spark3d")));
+    Click(QStringLiteral("makePartButton"));
+    ASSERT_EQ(session.ListFeatures().size(), 2u) << Error();
+    const auto made = session.ListFeatures().back();
+    EXPECT_EQ(made.type, FeatureType::Component);
+    EXPECT_EQ(made.name, "cube:1");
+    EXPECT_NEAR(session.ListBodies().back().bounds.min.x, 200, 1e-6);
+    EXPECT_NE(status.find("with its features"), std::string::npos) << status;
+
+    // The new part is one like any other.
+    Select(LastBody());
+    Click(QStringLiteral("editInPlaceButton"));
+    EXPECT_EQ(title, "cube") << Error();
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+    Click(QStringLiteral("surroundingsButton"));
+    EXPECT_NE(status.find("Only the part"), std::string::npos) << status;
+    Click(QStringLiteral("surroundingsButton"));
+    Run("asm.return");
+    EXPECT_EQ(title, "table *") << Error();
+    Click(QStringLiteral("surroundingsButton"));
+    EXPECT_NE(Error().find("while you edit"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopInPlaceTest, AnUnsavedAssemblyHasNoPlaceForParts) {
+    Run("file.new");
+    Click(QStringLiteral("createPartButton"));
+    EXPECT_NE(Error().find("Save the assembly first"), std::string::npos) << Error();
+}

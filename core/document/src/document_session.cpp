@@ -2001,6 +2001,27 @@ CommandResult DocumentSession::ReplaceComponents(const std::vector<std::string>&
     });
 }
 
+CommandResult DocumentSession::PutComponentForBody(std::string_view bodyId, const std::vector<std::string>& movedFeatureIds,
+                                                   const FeatureNode& component) {
+    return ExecuteTransaction("PutComponentForBody:" + std::string(bodyId), [&]() -> CommandResult {
+        if (!impl_->FindBody(bodyId)) {
+            return CommandResult::Failure("PutComponentForBody", "Body not found: '" + std::string(bodyId) + "'");
+        }
+        FeatureNode placed = component;
+        if (movedFeatureIds.empty()) {
+            placed.toolBodyIds = {std::string(bodyId)};
+        } else {
+            std::erase_if(impl_->features, [&](const FeatureNode& f) {
+                return std::find(movedFeatureIds.begin(), movedFeatureIds.end(), f.id) != movedFeatureIds.end();
+            });
+            if (auto rebuilt = impl_->RebuildAllBodies(); !rebuilt.ok) {
+                return rebuilt;
+            }
+        }
+        return impl_->Append(impl_->Prepared(placed));
+    });
+}
+
 CommandResult DocumentSession::SetComponentPlaces(const std::vector<ComponentPlace>& places) {
     return ExecuteTransaction("SetComponentPlaces", [&]() -> CommandResult {
         for (const auto& part : places) {
