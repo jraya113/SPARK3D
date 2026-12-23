@@ -1,6 +1,7 @@
 #pragma once
 
 #include "parameter_dialog.hpp"
+#include "spark3d/document/sheet_metal_style.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/sheetmetal/sheetmetal_types.hpp"
 #include "spark3d/document/rocket_parts.hpp"
@@ -265,6 +266,9 @@ private:
     void FollowRule(const std::string& bodyId, std::initializer_list<std::pair<ValueBox*, const char*>> values);
     /// The same for a new sheet.
     void NewSheetFollowsRule(std::initializer_list<std::pair<ValueBox*, const char*>> values);
+    /// Lets the values of a sheet change with its thickness, until the user types one of them.
+    void SheetFollowsThickness(ValueBox* thickness, std::vector<std::pair<ValueBox*, const char*>> values);
+    [[nodiscard]] document::FormulaValue SheetFormulas() const;
     /// The values of the sheet with this body, or of the newest sheet.
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.

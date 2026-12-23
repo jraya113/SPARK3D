@@ -24,6 +24,8 @@ public:
     [[nodiscard]] QString Formula() const;
     /// Uses `formula`, if it can be evaluated.
     void SetFormula(const QString& formula);
+    /// Sets a plain number, also when there is a formula with the same result.
+    void SetNumber(double number);
 
     /// Shows and takes a length in this unit. The value stays in millimeters.
     void ShowAsLength(document::LengthUnit unit);
