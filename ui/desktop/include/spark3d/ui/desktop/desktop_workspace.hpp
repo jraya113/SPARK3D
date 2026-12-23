@@ -521,8 +521,11 @@ private:
     void OnAddBox();
     void OnAddCylinder();
     void OnNewPart();
+    /// Without asking for the unit.
+    void StartPart();
     void OnNewAssembly();
     void OnNewDrawing();
+    void OpenDrawing();
     void OnNewPresentation();
     void OnMaterialChanged(int index);
     void OnShowMaterials();
@@ -566,6 +569,8 @@ private:
     void OnDocumentUnits();
     /// Gives an empty document the unit that new ones start with.
     void UseUnitOfNewDocuments();
+    /// Asks for metric or inch, and starts new documents with it from now on. False when canceled.
+    bool AskForUnit(const QString& title);
     void ShowUnit();
     /// The table with one row for each version of the part.
     void OnShowConfigurations();
@@ -752,7 +757,7 @@ private:
     void OnSaveTemplate();
     void OnTitleBlock();
     /// The sheet of a new document: the standard one, or from the template that the user chose for it.
-    [[nodiscard]] static drawing::Drawing FreshDrawing();
+    [[nodiscard]] drawing::Drawing FreshDrawing() const;
     void PlaceDrawingCanvas();
 
     /// True when a finished sketch can be used.

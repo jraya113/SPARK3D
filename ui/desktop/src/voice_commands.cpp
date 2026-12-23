@@ -171,8 +171,8 @@ VoiceControl::Answer VoiceControl::Run(const Command& command) {
         case Action::View: return Look(command.name);
         case Action::Undo: return RunRegistered("edit.undo");
         case Action::Redo: return RunRegistered("edit.redo");
-        case Action::NewPart: // It may ask about changes that are not saved.
-            QTimer::singleShot(0, &workspace_, [this]() { workspace_.ExecuteRegistryCommand(QStringLiteral("file.new")); });
+        case Action::NewPart: // In the unit of the last one, because there is no way to answer a question by voice.
+            QTimer::singleShot(0, &workspace_, [this]() { workspace_.StartPart(); });
             return {true, tr("Starting a new part.")};
         case Action::Save:
             QTimer::singleShot(0, &workspace_, [this]() { workspace_.ExecuteRegistryCommand(QStringLiteral("file.save")); });

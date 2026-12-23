@@ -999,7 +999,7 @@ This tab holds what steers the whole document: its parameters and versions, its 
 Shows and takes lengths in millimeters or inches. The model keeps its size.
 
 1. Click **Document Units**, or the unit at the bottom right of the window.
-2. Choose **Millimeters** or **Inches**. Check **Also for new documents** to start with this unit from now on.
+2. Choose **Millimeters** or **Inches**. Check **Also for new documents** to have this unit offered first from now on.
 
 The unit is saved with the document. Panels, sketch dimensions, drawings, sizes on the model and **Measure** all follow it.
 
@@ -3108,23 +3108,25 @@ Holds the commands that start, open, save and export a document.
 
 Starts a new part or assembly, or makes a drawing or presentation of the current model.
 
-SPARK3D asks about unsaved changes before it starts a new part or assembly.
+A small window asks for **Metric** or **Inch** dimensions first. It starts with your last choice.
 
 #### New Part {#newPartAction menu.newPart homeNewPart icon=new-part}
 
 Starts an empty document in the **3D Model** tab.
 
-SPARK3D asks about unsaved changes first.
+Choose **Metric (millimeters)** or **Inch** in the window that opens. You can change it later with [Document Units](#unitsButton).
 
 #### New Assembly {#newAssemblyAction menu.newAssembly homeNewAssembly icon=new-assembly}
 
 Starts an empty document in the **Assemble** tab.
 
-SPARK3D asks about unsaved changes first.
+Choose **Metric (millimeters)** or **Inch** in the window that opens. Parts keep their size, whichever unit they were made in.
 
 #### New Drawing {#newDrawingAction menu.newDrawing icon=new-drawing}
 
 Opens the **Drawing** tab with a sheet for the current model.
+
+The dimensions use the unit of the model, metric or inch, and change with it. Without a model, a window asks for the unit. An inch document starts with an ANSI B sheet, and a metric one with A3.
 
 #### New Presentation {#newPresentationAction menu.newPresentation icon=new-presentation}
 
