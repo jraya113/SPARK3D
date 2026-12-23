@@ -161,6 +161,22 @@ kernel::Result<std::vector<FoldStep>> SheetMetalEngine::HemSteps(
         }
         return Out::Success({{kHemAngleDeg + low * 180.0 / std::numbers::pi, radiusMm, legAt(low)}});
     }
+    case HemKind::Rope: {
+        if (radiusMm <= 0.0) {
+            return Out::Failure("The radius must be positive");
+        }
+        if (gapMm >= 2.0 * radiusMm) {
+            return Out::Failure("The gap must be smaller than twice the radius");
+        }
+        // The roll goes on until a bend back, of the same radius, ends level with the sheet.
+        const double past = std::acos((gapMm + t) / (2.0 * radiusMm + t));
+        const double used = radiusMm + t + (2.0 * radiusMm + t) * std::sin(past);
+        if (lengthMm - used <= kSmallest) {
+            return Out::Failure(TooShort(lengthMm, used));
+        }
+        const double pastDeg = past * 180.0 / std::numbers::pi;
+        return Out::Success({{kHemAngleDeg + pastDeg, radiusMm, 0.0}, {-pastDeg, radiusMm, lengthMm - used}});
+    }
     }
     return Out::Failure("Unknown kind of hem");
 }

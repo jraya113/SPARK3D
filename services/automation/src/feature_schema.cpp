@@ -111,7 +111,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SheetMetalRefold, "Folds the bends again that SheetMetalUnfold laid flat", "body"},
     TypeText{FeatureType::SheetMetalPunch, "Punches a hole or a dimple into a flat face of a sheet, at each loose point of a sketch. For kind Outline, geometry holds the closed outline as a sketch does", "body face sketch geometry"},
     TypeText{FeatureType::SheetMetalRoll, "Turns an open sketch of lines and arcs around an axis into a sheet", "sketch"},
-    TypeText{FeatureType::SheetMetalLoft, "A folded duct between two closed sketches on parallel planes, given in references", "references"},
+    TypeText{FeatureType::SheetMetalLoft, "A folded sheet between two sketches on parallel planes, both closed or both open, given in references", "references"},
     TypeText{FeatureType::Freeform, "A smooth body that a cage of points pulls into shape", "cage"},
     TypeText{FeatureType::OffsetSurface, "A surface at a distance from faces that hang together. A distance of 0 copies them", "body faces"},
     TypeText{FeatureType::RuledSurface, "A surface that starts at edges of a body and runs straight from there", "body edges"},
@@ -259,7 +259,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Pipe: return {"Tube", "EN10220", "ASME", "Hose"};
         case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
-        case FeatureType::SheetMetalHem: return {"Single", "Teardrop", "Rolled", "Double"};
+        case FeatureType::SheetMetalHem: return {"Single", "Teardrop", "Rolled", "Double", "Rope"};
         case FeatureType::SheetMetalPunch: return {"Round", "Rectangle", "Slot", "Dimple", "Outline"};
         case FeatureType::RuledSurface: return {"Normal", "Tangent", "AlongAxis"};
         case FeatureType::SheetMetalCorner: return {"Miter", "FirstOverSecond", "SecondOverFirst"};

@@ -423,6 +423,22 @@ TEST_F(DesktopSheetMetalTest, FlatPatternShowsFormingLinesAndAFlatDrawing) {
     });
 }
 
+TEST_F(DesktopSheetMetalTest, LoftTakesTwoOpenSketches) {
+    AddSketch(Drawing().Chain({{0, 40}, {0, 0}, {80, 0}, {80, 40}}, false));
+    AddSketch(Drawing().Rect({200, 0}, {220, 20})); // Closed, so it is not the partner of an open one
+    AddSketch(Drawing().Chain({{15, 40}, {15, 10}, {65, 10}, {65, 40}}, false), 60.0);
+    ClickAndUse(QStringLiteral("sheetLoftButton"), [](QDialog& panel) {
+        EXPECT_NE(panel.findChild<QComboBox*>(QStringLiteral("sketch"))->currentData(),
+                  panel.findChild<QComboBox*>(QStringLiteral("secondSketch"))->currentData());
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("gap"))->isHidden());
+        panel.accept();
+    });
+    ExpectAdded(FeatureType::SheetMetalLoft, 4);
+    const auto flat = spark3d::document::FlatPatternOf(session, LastBody());
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_EQ(flat.value.bends.size(), 2u);
+}
+
 TEST_F(DesktopSheetMetalTest, RollAndLoftUseSketches) {
     AddSketch(Drawing().Chain({{20, 0}, {20, 30}}, false));
     ClickAndAccept(QStringLiteral("sheetRollButton"), {{"angle", 270}});

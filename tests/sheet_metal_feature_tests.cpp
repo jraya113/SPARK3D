@@ -633,6 +633,14 @@ TEST_F(SheetMetalFeatureTest, RollAndLoftMakeSheets) {
     const auto rule = FindSheetMetalRule(session.ListFeatures(), duct);
     ASSERT_TRUE(rule.has_value());
     EXPECT_DOUBLE_EQ(rule->thicknessMm, 1.0);
+
+    // Two open sketches make a chute.
+    loft.referenceFeatureIds = {Sketch(Drawing().Chain({{160, 40}, {160, 0}, {240, 0}, {240, 40}}, false)),
+                                Sketch(Drawing().Chain({{175, 40}, {175, 10}, {225, 10}, {225, 40}}, false), StandardPlane::XY, 60)};
+    const auto chute = BodyOf(Add(loft));
+    flat = FlatPatternOf(session, chute);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_EQ(flat.value.bends.size(), 2u);
 }
 
 } // namespace

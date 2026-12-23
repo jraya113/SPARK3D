@@ -42,7 +42,7 @@ public:
 private:
     using Kind = viewport::SelectionKind;
     using FeatureType = document::FeatureType;
-    enum class Shape { Any, Closed, Open, Points, Outline }; // Which sketches to offer first
+    enum class Shape { Any, Closed, Open, Lines, Points, Outline }; // Which sketches to offer first
     enum class Unit { Length, Angle, Ratio, Count };
 
     [[nodiscard]] bool IsNew() const { return start_.id.empty(); }
