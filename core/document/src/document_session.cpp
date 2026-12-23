@@ -727,7 +727,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
                                                   : IsSetOfParts(f) ? f.toolBodyIds
                                                                     : std::vector{f.toolBodyId, f.targetBodyId};
             for (const auto& id : held) {
-                if (!findTargetBody(id)) {
+                if (!id.empty() && !findTargetBody(id)) { // A plane of the assembly has no body.
                     return CommandResult::Failure(f.name, "Body not found: '" + id + "'");
                 }
             }
@@ -990,8 +990,14 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (!edges) {
                 return CommandResult::Failure("Chamfer", edges.error);
             }
-            const kernel::ChamferSpec spec{edges.value, ParamOr(f, param::kDistance, 1.0), ParamOr(f, param::kDistance2, 0.0),
-                                        ParamOr(f, param::kAngleDeg, 0.0), ParamOr(f, param::kFlipped, 0.0) != 0.0};
+            const kernel::ChamferSpec spec{edges.value,
+                                           ParamOr(f, param::kDistance, 1.0),
+                                           ParamOr(f, param::kDistance2, 0.0),
+                                           ParamOr(f, param::kAngleDeg, 0.0),
+                                           ParamOr(f, param::kFlipped, 0.0) != 0.0,
+                                           ParamOr(f, param::kPartLength, 0.0),
+                                           ParamOr(f, param::kPartStart, 0.0),
+                                           ParamOr(f, param::kPartFromEnd, 0.0) != 0.0};
             auto res = kernel::KernelAdapter::ChamferEdges(target->shape, spec, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Chamfer", res.error);
@@ -1031,8 +1037,18 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     return CommandResult::Failure("Shell", "Face ID not found: '" + fid + "'");
                 }
             }
-            const double thickness = ParamOr(f, "thickness", -1.0);
-            auto res = kernel::KernelAdapter::MakeShell(target->shape, openIndices, thickness, &shapeHistory);
+            const double thickness = ParamOr(f, param::kThickness, -1.0);
+            kernel::HollowSpec walls;
+            (thickness < 0.0 ? walls.inside : walls.outside) = std::abs(thickness);
+            if (const double other = ParamOr(f, param::kThickness2, 0.0); other > 0.0) {
+                walls.outside = other;
+            }
+            const auto others = std::min(openIndices.size(), static_cast<std::size_t>(std::max(0.0, ParamOr(f, param::kOtherWalls, 0.0))));
+            walls.otherFaces.assign(openIndices.end() - static_cast<std::ptrdiff_t>(others), openIndices.end());
+            openIndices.resize(openIndices.size() - others);
+            walls.openFaces = openIndices;
+            walls.otherThickness = ParamOr(f, param::kOtherThickness, 0.0);
+            auto res = kernel::KernelAdapter::HollowSolid(target->shape, walls, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Shell", res.error);
             }
@@ -2591,6 +2607,11 @@ CommandResult DocumentSession::SetGlobalParameter(
 }
 
 CommandResult DocumentSession::SetGlobalParameters(const std::vector<ParameterInput>& parameters) {
+    return ChangeParameters({parameters, {}, {}});
+}
+
+CommandResult DocumentSession::ChangeParameters(const ParameterChange& change) {
+    const auto& parameters = change.parameters;
     return ExecuteTransaction("SetGlobalParameters", [&]() -> CommandResult {
         std::string error;
         for (const auto& p : parameters) {
@@ -2603,6 +2624,16 @@ CommandResult DocumentSession::SetGlobalParameters(const std::vector<ParameterIn
         }
         if (!impl_->globalParams.SetExpressions(parameters, &error)) {
             return CommandResult::Failure("SetGlobalParameters", error);
+        }
+        for (const auto& [name, text] : change.records) {
+            impl_->records.insert_or_assign(name, std::make_shared<const std::string>(text));
+        }
+        for (const auto& link : change.links) {
+            auto* f = impl_->FindFeature(link.featureId);
+            if (!f) {
+                return CommandResult::Failure("SetGlobalParameters", "Feature not found: '" + link.featureId + "'");
+            }
+            f->formulas[link.parameter] = link.formula;
         }
         return impl_->ParametersChanged();
     });

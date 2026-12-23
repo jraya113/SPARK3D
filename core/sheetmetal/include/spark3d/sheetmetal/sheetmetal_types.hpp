@@ -37,6 +37,8 @@ struct FlatBend {
     double bendAllowanceMm = 0.0;
     double bendDeductionMm = 0.0;
     bool up = true; // Folds towards the viewer of the flat pattern
+    /// Only a line for whoever forms the sheet. The part has no bend there, and no face.
+    bool isMark = false;
     /// The center line of the bend, in pieces where a cutout interrupts it.
     std::vector<std::pair<kernel::Vec2, kernel::Vec2>> lines;
 };
@@ -52,11 +54,22 @@ struct FlatPattern {
     kernel::Plane3 place{};
     double thicknessMm = 0.0;
     double areaMm2 = 0.0;
+    int lostMarks = 0; // Lines for forming that do not lie on a flat face of the sheet
+};
+
+/// Lines on flat faces of the part that the flat pattern shows like the middle of a bend.
+struct FormingMark {
+    std::string id;
+    std::vector<std::pair<kernel::Vec3, kernel::Vec3>> lines;
+    double angleDeg = 90.0;
+    double radiusMm = 2.0;
+    bool up = true; // Towards the side of the sheet that the lines were drawn on
 };
 
 struct UnfoldOptions {
     double kFactor = 0.44;
     int stationaryFace = -1; // The flat face that stays in place. -1 takes the largest one
+    std::vector<FormingMark> marks;
 };
 
 /// A part taken apart into flat pieces and bends, with the place of each in the flat sheet.
@@ -65,9 +78,16 @@ using DevelopmentPtr = std::shared_ptr<const SheetDevelopment>;
 
 /// One fold of a flange or hem, seen along the edge: a bend, then a straight piece.
 struct FoldStep {
-    double angleDeg = 90.0;
-    double radiusMm = 2.0; // Inside
+    double angleDeg = 90.0; // Negative turns back the other way. Not for the first step
+    double radiusMm = 2.0;  // Inside
     double legMm = 0.0;    // Length of the straight piece. 0 ends with the bend
+};
+
+/// Where the height of a flange starts. Stored in documents.
+enum class HeightFrom {
+    OuterFaces, // Where the outer sides of the wall and the sheet would meet
+    InnerFaces, // Where their inner sides would meet
+    BendEnd,    // Where the bend ends, so it is the length of the flat piece
 };
 
 /// Where the bend lies, seen from the edge that was picked. Stored in documents.
@@ -84,6 +104,13 @@ enum class FlangeWidth {
     Offsets,  // All but `startOffsetMm` and `endOffsetMm` at the ends
 };
 
+/// The hole where two bends meet at a corner of the sheet. Stored in documents.
+enum class CornerRelief {
+    None,
+    Round,
+    Square,
+};
+
 struct EdgeFoldSpec {
     std::vector<int> edges;       // Straight edges of the sheet
     std::vector<FoldStep> steps;  // At least one
@@ -96,6 +123,8 @@ struct EdgeFoldSpec {
     BendReliefType relief = BendReliefType::Rectangular; // Where the sheet goes on beside the bend
     /// Half a relief in each corner of the sheet, as the first versions of SPARK3D cut them.
     bool cornerReliefs = false;
+    CornerRelief cornerRelief = CornerRelief::None;
+    double cornerSizeMm = 8.0; // The diameter of the hole, or its side
     double miterGapMm = 0.5; // Between two flanges that would run into each other at a corner
 };
 
@@ -105,11 +134,24 @@ struct EdgeFold {
     kernel::Shape added;
 };
 
+/// Where a fold goes, in the middle of its width, for the arrows that drag it.
+struct FoldPath {
+    kernel::Axis3 axis{};     // Of the first bend. The wall turns around it counter-clockwise
+    kernel::Vec3 flat{};      // The way that the wall would go without a bend, of length one
+    kernel::Vec3 way{};       // The way of the first flat piece, of length one
+    kernel::Vec3 insideTip{}; // Its end, on the inside and on the outside of the bend
+    kernel::Vec3 outsideTip{};
+    kernel::Vec3 up{};        // Square to the sheet, to the side that it folds to
+    kernel::Vec3 edgeStart{};
+    kernel::Vec3 edgeEnd{};
+};
+
 enum class HemKind {
     Single,   // Folded back flat
     Teardrop, // Folded back until its end meets the sheet
     Rolled,   // Only rolled up
     Double,   // Folded back twice
+    Rope,     // Rolled around a rope, then along the sheet
 };
 
 /// Where the material lies, seen along the section. Stored in documents.
@@ -166,6 +208,31 @@ struct CornerSpec {
     int secondFace = -1;
     CornerKind kind = CornerKind::Miter;
     double gapMm = 0.5;
+    double overlap = 1.0; // How much of the thickness of the lower wall the other one covers, from 0 to 1
+};
+
+/// How two sheets are joined that lie beside each other. Sheets at an angle always get one bend.
+/// Stored in documents.
+enum class JoinShape {
+    RightAngles, // Two bends with a wall square to the sheets
+    Slanted,     // Two bends of 45 degrees
+    EdgeToEdge,  // A wall from one edge straight to the other
+    FullRadius,  // One round bend of 180 degrees
+};
+
+struct JoinSpec {
+    int firstEdge = -1;  // Of the first sheet
+    int secondEdge = -1; // Of the second sheet, or of the same one
+    double radiusMm = 2.0;
+    JoinShape shape = JoinShape::RightAngles;
+    BendReliefType relief = BendReliefType::Rectangular; // Where a sheet is cut back and goes on beside the bend
+};
+
+/// What a join takes away from each sheet and what it puts between them. Null for nothing.
+struct SheetJoin {
+    kernel::Shape removedFirst;
+    kernel::Shape removedSecond;
+    kernel::Shape added;
 };
 
 struct ConvertSpec {
@@ -198,6 +265,7 @@ enum class PunchKind {
     Rectangle,
     Slot,   // With round ends
     Dimple, // Raises the sheet and leaves it whole
+    Outline, // Any closed outline
 };
 
 struct PunchSpec {
@@ -209,6 +277,8 @@ struct PunchSpec {
     double widthMm = 5.0;
     double heightMm = 2.0;  // Dimple only
     bool down = false;      // Dimple only
+    double angleDeg = 0.0;  // Turns the punch, counter-clockwise seen from outside
+    std::vector<kernel::ProfileCurve> outline; // Outline only. The origin comes to lie at each place
 };
 
 struct RollFlangeSpec {
@@ -223,7 +293,7 @@ struct LoftFlangeSpec {
     double thicknessMm = 2.0;
     double radiusMm = 2.0;
     int facets = 6;        // Flat pieces in a quarter turn of a round section
-    double gapMm = 0.5;    // Of the open seam
+    double gapMm = 0.5;    // Of the open seam. Open sections have none
     bool outwards = false; // The sheet lies around the sections instead of inside them
 };
 

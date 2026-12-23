@@ -83,15 +83,45 @@ inline constexpr char kLeftHanded[] = "leftHanded";
 inline constexpr char kModeled[] = "modeled"; // 1 cuts a thread into the body, 0 only notes it
 inline constexpr char kTapped[] = "tapped"; // 1 makes a hole for a screw thread, whose size is `kDiameter`
 inline constexpr char kThreadDepth[] = "threadDepth"; // 0 threads the whole hole
+inline constexpr char kThreadClass[] = "threadClass"; // The place in generators::ThreadClasses
+inline constexpr char kTaperThread[] = "taperThread"; // 1 makes the thread of a hole a pipe thread with a taper
+inline constexpr char kScrew[] = "screw"; // The diameter of the screw that a hole is for. 0 for any other hole
+inline constexpr char kFastener[] = "fastener"; // A generators::HoleFastener, or -1 for a screw without a seat
+inline constexpr char kFit[] = "fit"; // A generators::HoleFit
+inline constexpr char kEdgeDistance1[] = "edgeDistance1"; // From the first and second edge that place a hole
+inline constexpr char kEdgeDistance2[] = "edgeDistance2";
+inline constexpr char kPartLength[] = "partLength"; // Of an edge. 0 is all of it
+inline constexpr char kPartStart[] = "partStart";
+inline constexpr char kPartFromEnd[] = "partFromEnd"; // 1 counts from the other end
+inline constexpr char kThickness2[] = "thickness2"; // Of the walls on the outside, when a shell goes to both sides
+/// The last faces of `targetFaceIds` that are not open, but have a wall of their own thickness
+inline constexpr char kOtherWalls[] = "otherWalls";
+inline constexpr char kOtherThickness[] = "otherThickness";
+inline constexpr char kTotal[] = "total"; // 1 makes a spacing the distance from the first copy to the last
+inline constexpr char kTotal2[] = "total2"; // For the second direction
+inline constexpr char kBothSides[] = "bothSides"; // 1 puts the copies to both sides of the original
+inline constexpr char kBothSides2[] = "bothSides2";
+inline constexpr char kMethod[] = "method"; // A CoilMethod
+inline constexpr char kStartFade[] = "startFade"; // Degrees over which the rise of a coil fades out
+inline constexpr char kStartFlat[] = "startFlat"; // Degrees that it then goes on without any
+inline constexpr char kEndFade[] = "endFade";
+inline constexpr char kEndFlat[] = "endFlat";
 inline constexpr char kEngrave[] = "engrave"; // 1 sinks a profile into the face, 0 raises it
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
 inline constexpr char kPosition[] = "position"; // A sheetmetal::BendPosition, or a PlaceOnEdge of a WorkPoint
+inline constexpr char kHeightFrom[] = "heightFrom"; // A sheetmetal::HeightFrom
+inline constexpr char kHeightExtent[] = "heightExtent"; // 1 ends a flange at the face `toolFaceId`
+inline constexpr char kUpright[] = "upright"; // 1 measures the height of a flange square to the sheet
 inline constexpr char kStartOffset[] = "startOffset"; // From the ends of an edge
 inline constexpr char kEndOffset[] = "endOffset";
 inline constexpr char kRelief[] = "relief"; // A sheetmetal::BendReliefType
 inline constexpr char kReliefWidth[] = "reliefWidth";
 inline constexpr char kReliefDepth[] = "reliefDepth";
 inline constexpr char kMiterGap[] = "miterGap";
+inline constexpr char kCornerRelief[] = "cornerRelief"; // A sheetmetal::CornerRelief
+inline constexpr char kCornerSize[] = "cornerSize";
+inline constexpr char kOverlap[] = "overlap"; // How much of the thickness one wall covers of another, up to 1
+inline constexpr char kAcrossBends[] = "acrossBends"; // 1 cuts the flat pattern, so that a cut goes over the bends
 inline constexpr char kSymmetric[] = "symmetric"; // 1 goes half to each side of the sketch
 inline constexpr char kOtherSide[] = "otherSide"; // 1 moves the part on the other side of a fold line
 inline constexpr char kGrounded[] = "grounded"; // 1 keeps a component where it is
@@ -251,6 +281,18 @@ inline constexpr char kMotorTubes[] = "motorTubes"; // Equal tubes side by side,
 inline constexpr char kOverhang[] = "overhang"; // How far the motor sticks out of its mount
 inline constexpr char kCanopy[] = "canopy"; // Diameter of an open parachute
 inline constexpr char kDragCoefficient[] = "dragCoefficient";
+
+// Plastic parts. The `kDiameter` and `kBore` of a Boss are for the screw head, `kDiameterEnd`, `kBore2`
+// and `kDepth` for its thread. `kCount`, `kThickness`, `kLength` and `kStartOffset` are for its ribs.
+inline constexpr char kSeat[] = "seat";       // A kernel::ScrewSeat
+inline constexpr char kCollar[] = "collar";   // Height of the ring that centers one boss in the other. 0 is none
+inline constexpr char kReach[] = "reach";     // Of an arm, from the parting plane to where it holds
+inline constexpr char kLanding[] = "landing"; // The flat top of a hook, which is `kDepth` high
+inline constexpr char kEntryDeg[] = "entryDeg";
+inline constexpr char kHoldDeg[] = "holdDeg"; // 90 never opens by itself
+inline constexpr char kOutside[] = "outside"; // 1 puts a Lip without edges along the outside of its rim
+inline constexpr char kHollow[] = "hollow";
+inline constexpr char kClearAbove[] = "clearAbove"; // 1 takes away what the body has over a Rest
 
 // Mold bases. A width of 0 takes the smallest common size that fits.
 inline constexpr char kClampPlate[] = "clampPlate";

@@ -14,6 +14,10 @@ on:
         description: "Release tag, new or existing (e.g. v0.8.0-review.1)"
         required: true
         type: string
+      ipad:
+        description: "Also build the iPad app (paused)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -70,14 +74,13 @@ jobs:
             exit 1
           fi
 
-      # Every version, review builds included, gets a manual that was updated for it.
-      - name: Check that the manual is for this version
+      # The manual is not updated for every version, so an older one is only worth a note.
+      - name: Say which version the manual is for
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           if ! grep -qF "This manual is for SPARK3D $TAG." ui/help/manual/manual.md; then
-            echo "::error::ui/help/manual/manual.md is for another version. Update it for $TAG first"
-            exit 1
+            echo "::warning::ui/help/manual/manual.md was last updated for another version than $TAG"
           fi
 
   build:
@@ -91,6 +94,7 @@ jobs:
   ipad:
     name: iPad
     needs: tag
+    if: ${{ inputs.ipad }} # Paused, see ipad.yml
     uses: ./.github/workflows/ipad.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}

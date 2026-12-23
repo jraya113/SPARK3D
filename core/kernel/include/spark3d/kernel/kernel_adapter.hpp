@@ -127,6 +127,7 @@ public:
         const Shape& replacementFace);
 
     /// Uniform shell/thick-solid offset via BRepOffsetAPI_MakeThickSolid.
+    [[nodiscard]] static Result<Shape> HollowSolid(const Shape& solid, const HollowSpec& spec, TopologyHistory* history = nullptr);
     [[nodiscard]] static Result<Shape> HollowSolid(
         const Shape& solid,
         const std::vector<int>& openFaceIndices,

@@ -33,6 +33,8 @@ enum class ConstraintKind {
     // Sets of parts
     RigidGroup, // They keep their places to each other
     ContactSet, // They stop when they touch. Does not hold anything
+    // More constraints
+    Symmetry, // One is the mirror image of the other in a third plane
 };
 
 [[nodiscard]] constexpr bool IsJoint(ConstraintKind kind) { 
@@ -94,6 +96,9 @@ struct PartConstraint {
     int b = 0;
     Datum first;
     Datum second;
+    /// The plane of a Symmetry, on part `c`, which may also be one of the two.
+    int c = -1;
+    Datum third{};
     std::shared_ptr<const Outline> outline; // For a Cam or a Slot, on part `a` in place of `first`
     double offset = 0.0;   // Distance along `first`, in mm
     double angleDeg = 0.0; // Of an Angle, and the turn of a joint around its axis

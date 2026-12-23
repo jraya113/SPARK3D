@@ -211,6 +211,10 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::SheetMetalHem: return "sheet-hem";
     case FeatureType::SheetMetalContour: return "sheet-contour";
     case FeatureType::SheetMetalFold: return "sheet-bend";
+    case FeatureType::SheetMetalJoin: return "sheet-join";
+    case FeatureType::SheetMetalCut: return "sheet-cut";
+    case FeatureType::SheetMetalSide: return "sheet-side";
+    case FeatureType::SheetMetalMark: return "sheet-mark";
     case FeatureType::SheetMetalRip: return "sheet-rip";
     case FeatureType::SheetMetalCorner: return "sheet-corner";
     case FeatureType::SheetMetalConvert: return "sheet-convert";
@@ -226,6 +230,10 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::ReplaceFace: return "replace-face";
     case FeatureType::SplitFace: return "split-face";
     case FeatureType::AlignBody: return "align";
+    case FeatureType::Boss: return "boss";
+    case FeatureType::SnapFit: return "snap-fit";
+    case FeatureType::Lip: return "lip";
+    case FeatureType::Rest: return "rest";
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";
     case FeatureType::TrimSurface: return "trim-surface";
@@ -654,6 +662,7 @@ QString TabletBridge::SelectionKindString() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None: break;
     }
     return QStringLiteral("none");
@@ -682,6 +691,7 @@ QString TabletBridge::SelectionLabel() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None: break;
     }
     return {};
@@ -797,6 +807,7 @@ QVariantList TabletBridge::Actions() const {
     case SelectionKind::Area:
     case SelectionKind::Vertex:
     case SelectionKind::Sketch:
+    case SelectionKind::Datum:
     case SelectionKind::None:
         break;
     }

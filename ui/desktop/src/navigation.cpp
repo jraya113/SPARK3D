@@ -1,10 +1,14 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "assemble_tool.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "section_tool.hpp"
+#include "spark3d/document/constraint_items.hpp"
 #include "spark3d/document/related_parts.hpp"
 #include "command_catalog.hpp"
+#include "move_tool.hpp"
+#include "place_tool.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
@@ -238,6 +242,10 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
             panel->reject();
         } else if (sectionTool_->IsRunning()) {
             sectionTool_->Cancel();
+        } else if (placeTool_->IsRunning() || moveTool_->IsRunning()) {
+            FinishTools();
+        } else if (assembleTool_->IsRunning()) {
+            assembleTool_->Cancel();
         } else if (choosingPlane_) {
             ForgetStart();
             ChoosePlane(false);
@@ -252,6 +260,10 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
     }
     if (pressed && !inSketch_ && sectionTool_->IsRunning() && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
         sectionTool_->Continue();
+        return true;
+    }
+    if (pressed && (placeTool_->IsRunning() || moveTool_->IsRunning() || assembleTool_->IsRunning()) && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+        FinishTools();
         return true;
     }
     if (pressed && !inSketch_ && panel && typeValue_ && typeValue_(*event)) {
@@ -288,6 +300,11 @@ bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
     if (watched != viewport_ || !viewport_ || viewport_->parentWidget() != viewportHost_) {
         return QMainWindow::eventFilter(watched, event); // Borrowed by the tablet workspace
     }
+    if (const auto type = event->type(); (type == QEvent::MouseMove || type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick ||
+                                          type == QEvent::MouseButtonRelease) &&
+                                         placeTool_->OnMouse(*static_cast<const QMouseEvent*>(event))) {
+        return true;
+    }
     switch (event->type()) {
     case QEvent::MouseButtonPress: {
         const auto* mouse = static_cast<const QMouseEvent*>(event);
@@ -295,16 +312,26 @@ bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
         StopPause();
         if (mouse->button() == Qt::RightButton) {
             const QPoint at = mouse->globalPosition().toPoint();
-            sectionTool_->IsRunning() ? sectionTool_->ShowMenu(at) : ShowMarkingMenu(at);
+            if (sectionTool_->IsRunning()) {
+                sectionTool_->ShowMenu(at);
+            } else if (placeTool_->IsRunning()) {
+                placeTool_->ShowMenu(at);
+            } else if (moveTool_->IsRunning()) {
+                moveTool_->ShowMenu(at);
+            } else {
+                ShowMarkingMenu(at);
+            }
             return true;
         }
         pickedByMouse_ = mouse->button() == Qt::LeftButton;
+        pressedAt_ = mouse->position();
         break;
     }
     case QEvent::MouseMove: {
         const auto* mouse = static_cast<const QMouseEvent*>(event);
         mouse->buttons() == Qt::NoButton ? ShowPickHint(viewport_->mapTo(viewportHost_, mouse->position().toPoint())) : HidePickHint();
         mouse->buttons() == Qt::NoButton ? WaitForPause(mouse->position().toPoint()) : StopPause();
+        mouse->buttons() == Qt::NoButton ? WaitForSnap(mouse->position().toPoint()) : HideSnap();
         break;
     }
     case QEvent::Leave:
@@ -388,13 +415,26 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
     }
     if (auto* panel = ParameterDialog::Current()) {
         if (!showingPicks_) {
-            panel->TakeSelection(selectedItems_);
+            auto items = selectedItems_;
+            if (items.size() == 1) {
+                items.front() = Snapped(items.front());
+            }
+            pickedByMouse_ = false;
+            panel->TakeSelection(items);
         }
         panel->RefreshPicks();
         miniToolbar_->hide();
         ShowPrompt();
         return;
-    } else if (std::exchange(pickedByMouse_, false) && !sectionTool_->IsRunning()) {
+    } else if (assembleTool_->IsRunning()) {
+        miniToolbar_->hide();
+        if (!showingPicks_ && pickedByMouse_) {
+            const auto item = Snapped(selection);
+            pickedByMouse_ = false;
+            assembleTool_->Pick(item, pressedAt_.toPoint());
+        }
+        return;
+    } else if (std::exchange(pickedByMouse_, false) && !IsToolRunning()) {
         const QSignalBlocker quiet(modelBrowser_);
         modelBrowser_->clearSelection();
         modelBrowser_->setCurrentItem(nullptr); // The row of an earlier choice no longer counts.
@@ -402,6 +442,7 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
     } else {
         miniToolbar_->hide();
     }
+    moveTool_->Choose(selection.bodyId);
     // The tablet shows the selection in a panel of its own.
     if (selection_.kind != SelectionKind::None && isVisible()) {
         emit StatusMessage(SelectionText());
@@ -427,6 +468,7 @@ QString DesktopWorkspace::SelectionText() const {
     case SelectionKind::Area: return count == 1 ? tr("1 profile") : tr("%1 profiles").arg(count);
     case SelectionKind::Vertex: return count == 1 ? tr("1 corner point of %1").arg(body) : tr("%1 corner points").arg(count);
     case SelectionKind::Sketch: return count == 1 ? ItemName(selection_) : tr("%1 sketches").arg(count);
+    case SelectionKind::Datum: return ItemName(selection_);
     }
     return {};
 }
@@ -495,8 +537,9 @@ void DesktopWorkspace::AddPick(ParameterDialog& dialog, SelectionKind kind, cons
 void DesktopWorkspace::ResetPicking() {
     if (viewport_) {
         viewport_->SetClicksAdd(false);
-        viewport_->SetWindowSelect(!sectionTool_->IsRunning());
+        viewport_->SetWindowSelect(!IsToolRunning());
         viewport_->SetAnnotationsPickable(true);
+        viewport_->SetDatumsPickable(false);
         viewport_->SetSelectionFilter(ChosenFilter());
         UpdateBodyDrags();
     }
@@ -506,7 +549,11 @@ void DesktopWorkspace::ShowPickField(const PickField& field) {
     const bool faces = field.Takes(SelectionKind::Face);
     const bool edges = field.Takes(SelectionKind::Edge);
     const bool areas = field.Takes(SelectionKind::Area);
-    const auto items = field.items; // The field follows the selection, which changes now.
+    auto items = field.items; // The field follows the selection, which changes now.
+    std::erase_if(items, [](const auto& item) { return item.kind == SelectionKind::Datum; });
+    for (auto& item : items) {
+        item.subId = document::WithoutPoint(item.subId); // The view knows only the whole face or edge.
+    }
     showingPicks_ = true;
     if (viewport_) {
         const bool corners = field.Takes(SelectionKind::Vertex);
@@ -519,6 +566,7 @@ void DesktopWorkspace::ShowPickField(const PickField& field) {
                                                      : viewport::SelectionFilter::Bodies);
         viewport_->SetClicksAdd(field.many, field.mixed);
         viewport_->SetAnnotationsPickable(false);
+        viewport_->SetDatumsPickable(field.Takes(SelectionKind::Datum));
         UpdateBodyDrags();
         viewport_->SetSelectedItems(items);
     } else {

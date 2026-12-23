@@ -34,6 +34,9 @@ void DesktopWorkspace::SelectDatum(const std::string& id) {
 }
 
 void DesktopWorkspace::OnDatumPicked(const std::string& id, bool inView) {
+    if (inView && TakeDatum(id)) {
+        return;
+    }
     selectedDatum_ = id;
     if (choosingPlane_) {
         UseChosenPlane();

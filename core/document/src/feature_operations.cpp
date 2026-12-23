@@ -5,12 +5,14 @@
 #include "frame_features.hpp"
 #include "generated_features.hpp"
 #include "mold_features.hpp"
+#include "plastic_features.hpp"
 #include "rocket_features.hpp"
 #include "route_features.hpp"
 
 #include "sheet_metal_features.hpp"
 #include "spark3d/assembly/assembly_engine.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/hole_place.hpp"
 #include "spark3d/generators/threads.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/helical_features.hpp"
@@ -51,6 +53,19 @@ std::optional<double> ClearanceDiameter(double screwDiameter) {
     return it->second;
 }
 
+/// Where a hole on a face starts: at the offsets, or where the edges put it.
+kernel::Result<Vec3> HolePlace(const FeatureNode& f, const BodyView& body, const Plane3& plane) {
+    std::vector<EdgeDistance> edges;
+    for (const auto& id : f.targetEdgeIds) {
+        const auto edge = std::find_if(body.edges->begin(), body.edges->end(), [&](const auto& each) { return each.id == id; });
+        if (edge == body.edges->end()) {
+            return kernel::Result<Vec3>::Failure("Edge not found: '" + id + "'");
+        }
+        edges.push_back({edge->info, Get(f, edges.empty() ? param::kEdgeDistance1 : param::kEdgeDistance2, 10.0)});
+    }
+    return PlaceHole(plane, PointOnFace(f, plane), edges);
+}
+
 /// Where the holes start and which way they go.
 kernel::Result<std::vector<Axis3>> HoleAxes(const FeatureNode& f, const FeatureContext& context) {
     using Out = kernel::Result<std::vector<Axis3>>;
@@ -60,20 +75,14 @@ kernel::Result<std::vector<Axis3>> HoleAxes(const FeatureNode& f, const FeatureC
             return Out::Failure(target.error);
         }
         const Plane3 plane = PlaneOfFace(target.face->info);
-        return Out::Success({{PointOnFace(f, plane), plane.normal * -1.0}});
+        const auto at = HolePlace(f, target.body, plane);
+        return at ? Out::Success({{at.value, plane.normal * -1.0}}) : Out::Failure(at.error);
     }
     const auto* sketch = FindReference(f, context, FeatureType::Sketch);
     if (!sketch) {
         return Out::Failure(SketchMissing(f.referenceFeatureId));
     }
-    std::vector<kernel::Vec2> places = LoosePointsOf(*sketch->sketch);
-    if (places.empty()) {
-        for (const auto& curve : ProfileOf(*sketch->sketch)) {
-            if (curve.kind == kernel::SketchCurveKind::Circle) {
-                places.push_back(curve.points.front());
-            }
-        }
-    }
+    const auto places = MarkedPlaces(*sketch->sketch);
     if (places.empty()) {
         return Out::Failure("The sketch has no points or circles that say where the holes go");
     }
@@ -166,11 +175,11 @@ Outcome Hole(const FeatureNode& f, const FeatureContext& context) {
         return Fail(axes.error);
     }
     const int kind = GetInt(f, param::kKind, 0);
-    if (kind < 0 || kind > static_cast<int>(kernel::HoleType::Clearance)) {
+    if (kind < 0 || kind > kSpotfaceHole) {
         return Fail("Unknown hole type");
     }
     kernel::HoleSpec spec;
-    spec.type = static_cast<kernel::HoleType>(kind);
+    spec.type = kind == kSpotfaceHole ? kernel::HoleType::Counterbore : static_cast<kernel::HoleType>(kind);
     spec.diameter = Get(f, param::kDiameter, 6.0);
     spec.depth = Get(f, param::kDepth, 12.0);
     spec.throughAll = GetInt(f, param::kThroughAll, 0) != 0;
@@ -186,7 +195,16 @@ Outcome Hole(const FeatureNode& f, const FeatureContext& context) {
     const double pitch = Get(f, param::kPitch, 1.0);
     const double threadDepth = Get(f, param::kThreadDepth, 0.0);
     const double widest = spec.diameter; // Of the hole or its thread
-    if (tapped) {
+    if (tapped && GetInt(f, param::kTaperThread, 0) != 0) {
+        // The diameter is that of the hole at the face. The thread is a note.
+        if (GetInt(f, param::kModeled, 0) != 0) {
+            return Fail("A thread with a taper cannot be cut into the solid. The hole gets the right taper without it");
+        }
+        spec.taperDepth = threadDepth > 0.0 ? threadDepth : spec.throughAll ? 1.0e4 : spec.depth;
+        if (threadDepth < 0.0 || (!spec.throughAll && threadDepth > spec.depth + kTolerance)) {
+            return Fail("The thread is deeper than the hole");
+        }
+    } else if (tapped) {
         if (pitch <= 0.0 || pitch > 0.35 * spec.diameter) {
             return Fail("The thread pitch does not fit the thread diameter");
         }
@@ -202,6 +220,9 @@ Outcome Hole(const FeatureNode& f, const FeatureContext& context) {
     }
     spec.cboreDiameter = headDiameter;
     spec.cboreDepth = Get(f, param::kHeadDepth, spec.diameter);
+    if (kind == kSpotfaceHole) {
+        spec.depth += spec.cboreDepth;
+    }
     spec.csinkDiameter = headDiameter;
     spec.csinkAngleDeg = Get(f, param::kHeadAngleDeg, 90.0);
     spec.pointAngleDeg = Get(f, param::kPointAngleDeg, 0.0);
@@ -435,6 +456,17 @@ kernel::Result<Vec3> PatternDirection(const FeatureNode& f, const FeatureContext
     return Out::Failure("Edge not found: '" + f.targetEdgeIds[which] + "'");
 }
 
+/// How many of the copies in a row lie before the original.
+int CopiesBefore(int count, bool bothSides) {
+    return bothSides ? (count - 1) / 2 : 0;
+}
+
+/// How many steps a copy is away from the original. Those after it count first, so that the numbers of
+/// the copies stay the same when some move to the other side.
+int PlaceOfCopy(int copy, int before) {
+    return copy <= 2 * before ? (copy % 2 == 1 ? (copy + 1) / 2 : -copy / 2) : copy - before;
+}
+
 Outcome PatternRectangular(const FeatureNode& f, const FeatureContext& context) {
     const int countX = GetInt(f, param::kCountX, 2);
     const int countY = GetInt(f, param::kCountY, 1);
@@ -452,14 +484,20 @@ Outcome PatternRectangular(const FeatureNode& f, const FeatureContext& context) 
     if (countX > 1 && countY > 1 && Length(Cross(first.value, second.value)) < 1.0e-6) {
         return Fail("The two directions of the pattern are the same");
     }
-    const Vec3 stepX = first.value * Get(f, param::kSpacingX, 50.0);
-    const Vec3 stepY = second.value * Get(f, param::kSpacingY, 50.0);
+    const auto steps = [&f](int count, const char* spacing, const char* total) {
+        const double value = Get(f, spacing, 50.0);
+        return GetInt(f, total, 0) != 0 && count > 1 ? value / (count - 1) : value;
+    };
+    const Vec3 stepX = first.value * steps(countX, param::kSpacingX, param::kTotal);
+    const Vec3 stepY = second.value * steps(countY, param::kSpacingY, param::kTotal2);
+    const int beforeX = CopiesBefore(countX, GetInt(f, param::kBothSides, 0) != 0);
+    const int beforeY = CopiesBefore(countY, GetInt(f, param::kBothSides2, 0) != 0);
     std::vector<Motion> motions;
     std::vector<int> numbers;
     for (int j = 0; j < countY; ++j) {
         for (int i = 0; i < countX; ++i) {
             if (i + j > 0) {
-                motions.push_back(Shift(stepX * i + stepY * j));
+                motions.push_back(Shift(stepX * PlaceOfCopy(i, beforeX) + stepY * PlaceOfCopy(j, beforeY)));
                 numbers.push_back(PatternCopy(i, j));
             }
         }
@@ -497,10 +535,12 @@ Outcome PatternCircular(const FeatureNode& f, const FeatureContext& context) {
     }
     const double total = Get(f, param::kAngleDeg, 360.0);
     // In a full circle the last copy must not land on the first.
-    const double step = total / (std::abs(std::abs(total) - 360.0) < kTolerance ? count : count - 1);
+    const bool fullTurn = std::abs(std::abs(total) - 360.0) < kTolerance;
+    const double step = GetInt(f, param::kTotal, 1) == 0 ? total : total / (fullTurn ? count : count - 1);
+    const int before = CopiesBefore(count, GetInt(f, param::kBothSides, 0) != 0);
     std::vector<Motion> motions;
     for (int i = 1; i < count; ++i) {
-        motions.push_back([axis = axis.value, angle = step * i](const Shape& shape) {
+        motions.push_back([axis = axis.value, angle = step * PlaceOfCopy(i, before)](const Shape& shape) {
             return kernel::RotateShape(shape, axis, angle);
         });
     }
@@ -964,6 +1004,7 @@ Outcome RibSketch(const FeatureNode& f, const FeatureContext& context) {
     rib.thickness = Get(f, param::kThickness, 3.0);
     rib.withinPlane = GetInt(f, param::kGrow, 0) == static_cast<int>(RibDirection::WithinSketch);
     rib.flipped = GetInt(f, param::kFlipped, 0) != 0;
+    rib.draftDegrees = Get(f, param::kTaperDeg, 0.0);
     FeatureNode join = f;
     join.booleanOp = kernel::BooleanOp::Fuse;
     return Combine(join, context, kernel::MakeRibFromCurves(*body.shape, rib));
@@ -997,6 +1038,21 @@ Outcome TurnSketch(const FeatureNode& f, const FeatureContext& context) {
     helix.turns = Get(f, param::kTurns, 5.0);
     helix.taperDegrees = Get(f, param::kTaperDeg, 0.0);
     helix.leftHanded = GetInt(f, param::kLeftHanded, 0) != 0;
+    const double height = Get(f, param::kHeight, 25.0);
+    switch (static_cast<CoilMethod>(GetInt(f, param::kMethod, 0))) {
+    case CoilMethod::PitchTurns: break;
+    case CoilMethod::TurnsHeight: helix.pitch = helix.turns > 0.0 ? height / helix.turns : 0.0; break;
+    case CoilMethod::PitchHeight: helix.turns = helix.pitch != 0.0 ? std::abs(height / helix.pitch) : 0.0; break;
+    case CoilMethod::Spiral:
+        helix.spiral = true;
+        helix.taperDegrees = 0.0;
+        break;
+    default: return Fail("Unknown kind of coil");
+    }
+    if (!helix.spiral) {
+        helix.start = {Get(f, param::kStartFade, 0.0), Get(f, param::kStartFlat, 0.0)};
+        helix.end = {Get(f, param::kEndFade, 0.0), Get(f, param::kEndFlat, 0.0)};
+    }
     return Combine(f, context, kernel::SweepHelix(profile.value, helix));
 }
 
@@ -1018,7 +1074,7 @@ Outcome Emboss(const FeatureNode& f, const FeatureContext& context) {
     change.booleanOp = engrave ? kernel::BooleanOp::Cut : kernel::BooleanOp::Fuse;
     return Combine(change, context,
                    kernel::MakeEmboss(profile.value, *target.body.shape, target.face->currentIndex,
-                                      Get(f, param::kDepth, 1.0), engrave));
+                                      Get(f, param::kDepth, 1.0), engrave, Get(f, param::kTaperDeg, 0.0)));
 }
 
 // --- Bodies ---
@@ -1707,6 +1763,10 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::SheetMetalRefold:
     case FeatureType::SheetMetalPunch:
     case FeatureType::SheetMetalRoll:
+    case FeatureType::SheetMetalJoin:
+    case FeatureType::SheetMetalCut:
+    case FeatureType::SheetMetalSide:
+    case FeatureType::SheetMetalMark:
     case FeatureType::SheetMetalLoft: return EvaluateSheetMetal(f, context);
     case FeatureType::BoundaryPatch: return Patch(f, context);
     case FeatureType::LoftSurface: return LoftSurface(f);
@@ -1733,6 +1793,10 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::SplitBody: return SplitBody(f, context);
     case FeatureType::SplitFace: return SplitFace(f, context);
     case FeatureType::AlignBody: return AlignBody(f, context);
+    case FeatureType::Boss:
+    case FeatureType::SnapFit:
+    case FeatureType::Lip:
+    case FeatureType::Rest: return EvaluatePlastic(f, context);
     case FeatureType::MoveBody: return MoveWholeBody(f, context);
     case FeatureType::ScaleBody: return ScaleBody(f, context);
     case FeatureType::PatternSketch: return PatternSketch(f, context);

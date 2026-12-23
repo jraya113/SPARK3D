@@ -408,8 +408,10 @@ TEST_F(SketchSolidsTest, RibCrossesAPocket) {
     FeatureNode rib = From(FeatureType::RibSketch,
                            Sketch(Drawing().Chain({{10, 20}, {30, 20}}, false), StandardPlane::XY, 15), body);
     rib.parameters = {{param::kThickness, 2}, {param::kGrow, 1}, {param::kFlipped, 1}};
-    Add(rib);
+    const auto id = Add(rib);
     EXPECT_NEAR(Volume(body), before + 30 * 2 * 10, 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kTaperDeg, 5).ok); // Wider at the bottom, on both sides
+    EXPECT_NEAR(Volume(body), before + 30 * (2 * 10 + 100 * std::tan(5 * kPi / 180)), 1.0e-3);
 }
 
 TEST_F(SketchSolidsTest, RibWithABendCrossesAPocket) {
@@ -470,6 +472,51 @@ TEST_F(SketchSolidsTest, CoilWindsAroundAnAxis) {
     EXPECT_FALSE(session.SetParameter(id, param::kTaperDeg, 0).ok && session.SetParameter(id, param::kPitch, 1.5).ok);
     f.referenceFeatureId = Sketch(Drawing().Circle({0, 0}, 1));
     Fails(f);
+}
+
+TEST_F(SketchSolidsTest, CoilsHaveAHeightFlatEndsAndSpirals) {
+    FeatureNode f = From(FeatureType::Coil, Sketch(Drawing().Circle({10, 0}, 1)));
+    f.parameters = {{param::kPitch, 4}, {param::kTurns, 5}, {param::kAxisLine, kSketchAxisV}, {param::kHeight, 30}};
+    f.parameters[param::kMethod] = static_cast<double>(CoilMethod::TurnsHeight);
+    const auto id = Add(f);
+    const auto tall = [&]() {
+        const auto box = session.GetBodyBoundingBox(BodyOf(id)).value;
+        return box.max.y - box.min.y;
+    };
+    EXPECT_NEAR(tall(), 32, 0.05);
+    ASSERT_TRUE(session.SetParameter(id, param::kMethod, static_cast<double>(CoilMethod::PitchHeight)).ok);
+    EXPECT_NEAR(tall(), 32, 0.05);
+    EXPECT_NEAR(Volume(BodyOf(id)), kPi * std::hypot(20 * kPi, 4) * 7.5, 5);
+
+    ASSERT_TRUE(session.SetParameter(id, param::kMethod, 0).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kEndFade, 90).ok);
+    EXPECT_NEAR(tall(), 22 + 0.5, 0.05); // A quarter turn with half of the rise
+    ASSERT_TRUE(session.SetParameter(id, param::kEndFlat, 45).ok);
+    EXPECT_NEAR(tall(), 22 + 0.5, 0.05);
+    EXPECT_NEAR(Volume(BodyOf(id)), kPi * std::hypot(20 * kPi, 4) * (5 + 0.375), 5);
+    EXPECT_TRUE(session.ValidateBody(BodyOf(id)).isValid);
+    EXPECT_FALSE(session.SetParameter(id, param::kEndFlat, 270).ok); // It would touch the turn below.
+
+    f.parameters[param::kMethod] = static_cast<double>(CoilMethod::Spiral);
+    const auto flat = Add(f);
+    const auto box = session.GetBodyBoundingBox(BodyOf(flat)).value;
+    EXPECT_NEAR(box.max.y - box.min.y, 2, 0.05);
+    EXPECT_NEAR(box.max.x, 10 + 5 * 4 + 1, 0.05);
+    EXPECT_NEAR(Volume(BodyOf(flat)), kPi * 2 * kPi * 20 * 5, 30);
+    f.parameters[param::kPitch] = 1.5;
+    Fails(f);
+}
+
+TEST_F(SketchSolidsTest, EmbossLeansItsSides) {
+    const auto body = Box(40, 40, 10);
+    FeatureNode f = From(FeatureType::Emboss, Sketch(Drawing().Rect({10, 10}, {20, 20}), StandardPlane::XY, 30), body);
+    f.targetFaceId = FaceWhere(body, [](const auto& face) { return face.normal.z > 0.9; });
+    f.parameters = {{param::kDepth, 2}, {param::kTaperDeg, 45}};
+    const auto id = Add(f);
+    const double pyramid = 2.0 / 3.0 * (100.0 + 60.0 + 36.0);
+    EXPECT_NEAR(Volume(body), 16000 + pyramid, 1e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kEngrave, 1).ok);
+    EXPECT_NEAR(Volume(body), 16000 - pyramid, 1e-3);
 }
 
 TEST_F(SketchSolidsTest, ThreadsCanBeModeled) {

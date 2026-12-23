@@ -55,7 +55,7 @@ std::string DepthText(double depth, const std::string& number, DimensionStandard
 
 std::string ThreadName(double faceDiameter, bool isHole, const ModelThread& thread) {
     const auto [least, most] = OutsideOf(faceDiameter, isHole, thread);
-    const std::string left = thread.leftHanded ? thread.unified ? " LH" : "-LH" : "";
+    const std::string left = (thread.tolerance.empty() ? "" : "-" + thread.tolerance) + (thread.leftHanded ? thread.unified ? " LH" : "-LH" : "");
     if (thread.unified) {
         const double count = kInch / thread.pitch;
         const auto size = std::find_if(kUnified.begin(), kUnified.end(), [&, low = least, high = most](const UnifiedSize& each) {

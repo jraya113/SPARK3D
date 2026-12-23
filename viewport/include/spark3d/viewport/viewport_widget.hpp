@@ -62,6 +62,13 @@ public:
 
     /// See ModelScene::SetSurroundings.
     void SetSurroundings(const std::vector<kernel::Shape>& shapes);
+    /// See ModelScene::SetHanging. Shows the whole of it when there is nothing else in the view.
+    void SetHanging(const std::vector<kernel::Shape>& shapes, const kernel::Plane3& place = {});
+    void MoveHanging(const kernel::Plane3& place);
+    /// The place in the model that is under a point given in widget pixels, as far from the eye as `depth`.
+    [[nodiscard]] kernel::Vec3 PointAtDepthOf(const QPointF& at, const kernel::Vec3& depth) const;
+    /// Where a point of the model is drawn, in widget pixels. Empty when it is behind the camera.
+    [[nodiscard]] std::optional<QPointF> PixelOf(const kernel::Vec3& point) const;
     /// See ModelScene::SetFrames.
     void SetFrames(const std::vector<kernel::Plane3>& frames);
     /// See ModelScene::SetBodyShifts.
@@ -81,6 +88,8 @@ public:
     /// Whether clicks can select and drag annotations, and select planes and axes. They cannot while a
     /// command asks for faces.
     void SetAnnotationsPickable(bool on);
+    /// Lets clicks pick planes and axes also while they cannot pick annotations.
+    void SetDatumsPickable(bool on);
     /// Which annotation is under a point given in widget pixels. 0 for none.
     [[nodiscard]] int AnnotationAt(double x, double y);
 
@@ -119,6 +128,8 @@ public:
     /// Used by both mouse/touch click handlers and automated smoke tests.
     SelectionInfo PickAtPixel(int x, int y);
     /// What is at a point given in widget pixels, without selecting it.
+    /// Where the last click that selects met a body. It is known when SelectionChanged is emitted.
+    [[nodiscard]] std::optional<kernel::Vec3> ClickedPoint() const;
     [[nodiscard]] SelectionInfo ItemAt(double x, double y, SelectionFilter filter);
     /// Everything under a point given in widget pixels, through the whole model and the nearest
     /// first, for a list to choose from. See ModelScene::ItemsUnder.
@@ -303,11 +314,14 @@ private:
     /// Moves the camera with a mouse drag from the last position to `to`.
     void Drag(NavigationTool tool, const QPointF& to);
     void DragBody(const QPointF& to);
+    void NoteClick(const QPointF& at);
     void PickUnderPointer(const QPointF& at, bool add);
     void ShowWindow(const QPointF& to);
     void SelectInWindow(const QPointF& to, bool add);
     void CancelWindow();
     void PrepareToPick();
+    /// Gives a view that was not drawn yet its size, so that pixels have places in the model.
+    void SizePicture() const;
     void EndTurn();
     void ShowCamera(const CameraState& state);
     void UpdatePickRadius();
