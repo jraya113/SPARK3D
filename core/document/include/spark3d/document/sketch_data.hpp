@@ -15,6 +15,22 @@ struct SketchPoint {
     bool fixed = false; // Projected from the model, or the origin, so the solver must not move it
 };
 
+/// The formulas of a curve that is given by an equation. They may use the parameters of the document.
+struct CurveEquation {
+    enum class Kind {
+        Parametric, // x and y from `t`
+        Polar,      // The radius and the angle in degrees from `t`
+        Explicit,   // y from `x`
+    };
+    Kind kind = Kind::Parametric;
+    std::string first{};  // x, or the radius. Not used by Explicit
+    std::string second{}; // y, or the angle
+    std::string from{};   // Where `t` or `x` starts
+    std::string to{};
+
+    [[nodiscard]] bool Empty() const { return second.empty(); }
+};
+
 struct SketchCurve {
     int id = 0;
     kernel::SketchCurveKind kind = kernel::SketchCurveKind::Line;
@@ -25,6 +41,7 @@ struct SketchCurve {
     std::string sourceBodyId; // The edge that a projected curve follows
     std::string sourceEdgeId;
     bool centerline = false; // A construction line that is meant as an axis
+    CurveEquation equation{}; // Of a spline that follows an equation. Its points are fixed.
 };
 
 enum class SketchConstraintKind {
@@ -92,6 +109,12 @@ using SketchSolveFunction = std::function<std::string(SketchData&)>;
 
 /// The curve with the positions of its points filled in.
 [[nodiscard]] kernel::ProfileCurve GeometryOf(const SketchData& sketch, const SketchCurve& curve);
+
+/// Puts the points of the curve at these places, and adds or drops some in its middle. Its two ends stay the same points.
+void SetCurvePlaces(SketchData& sketch, int curve, const std::vector<kernel::Vec2>& places);
+
+/// The points inside a curve that follows an equation. They only carry its form.
+[[nodiscard]] std::vector<int> HiddenPointsOf(const SketchData& sketch);
 
 /// The outlines of a text at its place in the sketch.
 [[nodiscard]] std::vector<kernel::ProfileCurve> OutlinesOf(const SketchData& sketch, const SketchText& text);

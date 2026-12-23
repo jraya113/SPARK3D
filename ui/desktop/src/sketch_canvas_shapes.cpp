@@ -21,6 +21,12 @@ using kernel::Vec2;
 using sketch::Shape;
 
 constexpr double kTooNear = 2.0; // Pixels between two clicks that count as one
+constexpr double kPointReach = 9.0;
+constexpr double kArcStart = 12.0; // Pixels until the direction of a drag is clear
+
+double Distance(const QPointF& a, const QPointF& b) {
+    return std::hypot(a.x() - b.x(), a.y() - b.y());
+}
 
 QString Number(double value) {
     QString text = QString::number(value, 'f', 2);
@@ -67,8 +73,31 @@ std::optional<Shape> SketchCanvas::ShapeOf(Tool tool) {
     }
 }
 
+std::optional<Shape> SketchCanvas::CurrentShape() const {
+    return arcDrag_ ? Shape::ArcTangent : ShapeOf(tool_);
+}
+
+void SketchCanvas::TryArcDrag() {
+    if (tool_ != Tool::Line || arcDrag_ || drawingByDrag_ || clicks_.size() != 1 || HasTyped() ||
+        Distance(ToScreen(clicks_[0].at), pressed_) > reach_ * kPointReach || Distance(cursor_, pressed_) < kArcStart) {
+        return;
+    }
+    const auto beyond = sketch::DirectionBeyond(editor_.Data(), clicks_[0].point);
+    const auto at = ToSketch(cursor_);
+    if (!beyond || !at) {
+        return;
+    }
+    const Vec2 way{at->u - clicks_[0].at.u, at->v - clicks_[0].at.v};
+    const double along = way.u * beyond->u + way.v * beyond->v;
+    const double across = way.v * beyond->u - way.u * beyond->v;
+    arcDrag_ = true;
+    options_.square = std::abs(across) > std::abs(along);
+    emit Message(options_.square ? tr("Drag to the end of the arc. It leaves at a right angle.")
+                                 : tr("Drag to the end of the arc. It continues the line smoothly."));
+}
+
 QString SketchCanvas::Prompt() const {
-    const auto shape = ShapeOf(tool_);
+    const auto shape = CurrentShape();
     if (!shape) {
         return {};
     }
@@ -120,7 +149,7 @@ std::vector<sketch::ShapeSize> SketchCanvas::NextSizes(const Vec2& at) const {
     for (const auto& click : clicks_) {
         places.push_back(click.at);
     }
-    return sketch::SizesOf(*ShapeOf(tool_), places, at);
+    return sketch::SizesOf(*CurrentShape(), places, at);
 }
 
 bool SketchCanvas::HasTyped() const {
@@ -181,7 +210,7 @@ std::vector<std::optional<double>> SketchCanvas::TypedValues() const {
 }
 
 bool SketchCanvas::TakesKey(const QKeyEvent& event) const {
-    if (!ShapeOf(tool_) || (event.modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
+    if (!CurrentShape() || (event.modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
         return false;
     }
     const bool hasSizes = !NextSizes({}).empty();
@@ -224,7 +253,7 @@ void SketchCanvas::TypeKey(const QKeyEvent& event) {
 
 QStringList SketchCanvas::ShownSizes() const {
     QStringList shown;
-    if (!ShapeOf(tool_)) {
+    if (!CurrentShape()) {
         return shown;
     }
     const auto sizes = NextSizes(Aim(cursor_).at);
@@ -258,7 +287,7 @@ SketchCanvas::Snap SketchCanvas::Aim(const QPointF& screen) const {
     for (const auto& click : clicks_) {
         places.push_back(click.at);
     }
-    const auto place = sketch::PlaceOf(*ShapeOf(tool_), places, snap.at, typed);
+    const auto place = sketch::PlaceOf(*CurrentShape(), places, snap.at, typed);
     if (!place) {
         return snap;
     }
@@ -272,10 +301,12 @@ void SketchCanvas::EndShape() {
     sizes_.clear();
     typed_.clear();
     field_ = 0;
+    arcDrag_ = false;
+    options_.square = false;
 }
 
 void SketchCanvas::TakeClick(const QPointF& screen) {
-    const Shape shape = *ShapeOf(tool_);
+    const Shape shape = *CurrentShape();
     const auto values = TypedValues();
     const auto typedSizes = ReadSizes();
     std::vector<Vec2> places;
@@ -331,7 +362,7 @@ void SketchCanvas::TakeClick(const QPointF& screen) {
     if (tool_ == Tool::Line && !drawingByDrag_ && click.point == 0 && last != 0) {
         // The next line continues here, until one ends on a point that was already there.
         clicks_.push_back({document::FindPoint(editor_.Data(), last)->at, last});
-        emit Message(tr("Click the end of the next line. Press Esc to stop."));
+        emit Message(tr("Click the end of the next line, or drag from here for an arc. Press Esc to stop."));
     }
     update();
     emit ShapePlaced();
@@ -343,7 +374,7 @@ void SketchCanvas::DrawShapePreview(QPainter& painter, const Snap& end) const {
     if (clicks_.empty()) {
         return;
     }
-    const Shape shape = *ShapeOf(tool_);
+    const Shape shape = *CurrentShape();
     auto clicks = clicks_;
     clicks.push_back(end);
     painter.setPen(QPen(CurrentTheme().accent, 1.5, Qt::DashLine));

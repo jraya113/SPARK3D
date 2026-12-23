@@ -36,7 +36,6 @@ constexpr double kPointReach = 9.0; // Pixels
 constexpr double kCurveReach = 7.0;
 constexpr double kDragStart = 4.0;
 constexpr double kStraightDegrees = 3.0;
-constexpr double kDimensionGap = 26.0;
 constexpr double kFill = 0.75;       // Of the view, by what is in it after a fit
 constexpr double kEmptyHalf = 45.0;  // Millimetres to each side of the origin in an empty document
 constexpr double kNearest = 0.5;     // Depth in millimetres. Closer points count as behind the camera.
@@ -189,6 +188,7 @@ void SketchCanvas::SetTool(Tool tool) {
     case Tool::Select: emit Message(tr("Click to select. Drag a point to move it.")); break;
     case Tool::Point: emit Message(tr("Click where to put points, for example for holes.")); break;
     case Tool::Text: emit Message(tr("Click where the text starts.")); break;
+    case Tool::ControlSpline: emit Message(tr("Click the points that pull the spline towards them. Double-click the last one.")); break;
     case Tool::Spline: emit Message(tr("Click the points of the spline. Double-click the last one.")); break;
     case Tool::Project: emit Message(tr("Click a grey edge of the model to project it.")); break;
     case Tool::Trim: emit Message(tr("Click the piece to remove.")); break;
@@ -505,9 +505,10 @@ SketchCanvas::Snap SketchCanvas::SnapAt(const QPointF& screen) const {
     Snap snap;
     snap.at = ToSketch(screen).value_or(Vec2{});
     double reach = reach_ * kPointReach;
+    const auto hidden = document::HiddenPointsOf(editor_.Data());
     for (const auto& point : editor_.Data().points) {
         const double distance = Distance(ToScreen(point.at), screen);
-        if (distance < reach && !IsAxisEnd(point.id)) {
+        if (distance < reach && !IsAxisEnd(point.id) && !Contains(hidden, point.id)) {
             reach = distance;
             snap = {point.at, point.id};
         }
@@ -627,7 +628,7 @@ void SketchCanvas::FinishSpline() {
                                 Pixels(clicks[i].at, clicks[0].at) < kPointReach;
             through.push_back(closes ? through.front() : editor_.PointFor(clicks[i]));
         }
-        editor_.AddSpline(through, construction_);
+        tool_ == Tool::ControlSpline ? editor_.AddControlSpline(through, construction_) : editor_.AddSpline(through, construction_);
         return {};
     }));
 }
@@ -672,7 +673,7 @@ void SketchCanvas::Click(const QPointF& screen) {
         emit Message(tr("The sketch is seen from the side here. Turn the view to it first, for example with Look At."));
         return;
     }
-    if (ShapeOf(tool_)) {
+    if (CurrentShape()) {
         TakeClick(screen);
         return;
     }
@@ -714,6 +715,7 @@ void SketchCanvas::Click(const QPointF& screen) {
         }
         break;
     case Tool::Spline:
+    case Tool::ControlSpline:
         if (clicks_.empty() || Pixels(clicks_.back().at, snap.at) >= 2.0) {
             clicks_.push_back(snap);
         }
@@ -793,7 +795,7 @@ void SketchCanvas::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() == Qt::RightButton) {
-        if (tool_ == Tool::Spline && clicks_.size() > 1) {
+        if (IsSplineTool() && clicks_.size() > 1) {
             FinishSpline();
         } else if (!CancelTool()) {
             emit MenuRequested(event->globalPosition().toPoint());
@@ -863,6 +865,8 @@ void SketchCanvas::Move(const QPointF& at, bool pressed) {
                 emit Message(QString::fromStdString(error));
             }
         }
+    } else if (pressed) {
+        TryArcDrag();
     }
     update();
 }
@@ -882,6 +886,12 @@ void SketchCanvas::mouseReleaseEvent(QMouseEvent* event) {
 
 void SketchCanvas::Release(const QPointF& at) {
     if (tool_ != Tool::Select) {
+        if (arcDrag_) {
+            Click(at);
+            arcDrag_ = false; // After an arc that failed, lines go on.
+            options_.square = false;
+            update();
+        }
         return;
     }
     if (!dragging_) {
@@ -907,7 +917,7 @@ void SketchCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 void SketchCanvas::DoubleTap(const QPointF& at) {
-    if (tool_ == Tool::Spline) {
+    if (IsSplineTool()) {
         FinishSpline(); // The first click of the pair has already added the point.
         return;
     }
@@ -933,6 +943,12 @@ void SketchCanvas::DoubleTap(const QPointF& at) {
     if (const auto* text = TextAt(at)) {
         selection_ = {};
         emit TextActivated(text->id);
+        return;
+    }
+    const auto* curve = document::FindCurve(editor_.Data(), CurveAt(at));
+    if (curve && !curve->equation.Empty()) {
+        selection_ = {};
+        emit EquationActivated(curve->id);
     }
 }
 
@@ -1008,7 +1024,7 @@ bool SketchCanvas::event(QEvent* event) {
 void SketchCanvas::keyPressEvent(QKeyEvent* event) {
     if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace) && !selection_.Empty()) {
         Done(editor_.Remove(selection_));
-    } else if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && tool_ == Tool::Spline) {
+    } else if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && IsSplineTool()) {
         FinishSpline();
     } else {
         QWidget::keyPressEvent(event);
@@ -1042,17 +1058,12 @@ std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
             add(c, LayOut(c).label, SizeText(c), true);
             continue;
         }
-        switch (c.kind) {
-        default: {
-            const int carrier = c.curves.empty() ? -c.points[0] : c.curves[0];
-            const QPointF at = ToScreen(c.curves.empty() || c.kind == SketchConstraintKind::PointOnCurve ||
-                                            c.kind == SketchConstraintKind::Midpoint
-                                            ? point(c.points[0])
-                                            : onCurve(c.curves[0]));
-            add(c, at + QPointF(14.0 + 17.0 * glyphsOn[carrier]++, 13.0), Glyph(c.kind), false);
-            break;
-        }
-        }
+        const int carrier = c.curves.empty() ? -c.points[0] : c.curves[0];
+        const QPointF at = ToScreen(c.curves.empty() || c.kind == SketchConstraintKind::PointOnCurve ||
+                                        c.kind == SketchConstraintKind::Midpoint
+                                        ? point(c.points[0])
+                                        : onCurve(c.curves[0]));
+        add(c, at + QPointF(14.0 + 17.0 * glyphsOn[carrier]++, 13.0), Glyph(c.kind), false);
     }
     return out;
 }
@@ -1077,7 +1088,7 @@ void SketchCanvas::DrawPreview(QPainter& painter) const {
         }
         return;
     }
-    const bool isShape = ShapeOf(tool_).has_value();
+    const bool isShape = CurrentShape().has_value();
     const Snap end = isShape ? Aim(cursor_) : SnapAt(cursor_);
     painter.setPen(QPen(QColor(QStringLiteral("#16a34a")), 1.5));
     painter.setBrush(Qt::NoBrush);
@@ -1090,14 +1101,18 @@ void SketchCanvas::DrawPreview(QPainter& painter) const {
     if (isShape) {
         DrawShapePreview(painter, end);
         DrawSizes(painter, end.at);
-    } else if (tool_ == Tool::Spline && !clicks_.empty()) {
+    } else if (IsSplineTool() && !clicks_.empty()) {
         painter.setPen(QPen(CurrentTheme().accent, 1.2, Qt::DashLine));
         std::vector<Vec2> through;
         for (const auto& click : clicks_) {
             through.push_back(click.at);
         }
         through.push_back(end.at);
-        DrawCurve(painter, {SketchCurveKind::Spline, through, 0.0});
+        DrawCurve(painter, {tool_ == Tool::ControlSpline ? SketchCurveKind::ControlSpline : SketchCurveKind::Spline, through, 0.0});
+        if (tool_ == Tool::ControlSpline) {
+            painter.setPen(QPen(CurrentTheme().faintText, 1.0, Qt::DotLine));
+            painter.drawPath(PathThrough(through));
+        }
     }
 }
 
@@ -1156,6 +1171,10 @@ void SketchCanvas::Paint(QPainter& painter) {
         painter.setPen(QPen(isSelected ? selected : curve.fixed ? projected : ink, isSelected ? 3.0 : 2.0,
                             curve.centerline ? Qt::DashDotLine : curve.construction ? Qt::DashLine : Qt::SolidLine));
         DrawCurve(painter, document::GeometryOf(drawn, curve));
+        if (curve.kind == SketchCurveKind::ControlSpline) {
+            painter.setPen(QPen(theme.faintText, 1.0, Qt::DotLine));
+            painter.drawPath(PathThrough(document::GeometryOf(drawn, curve).points));
+        }
     }
     for (const auto& text : drawn.texts) {
         const QColor color = Contains(selection_.points, text.anchor) ? selected : ink;
@@ -1170,8 +1189,9 @@ void SketchCanvas::Paint(QPainter& painter) {
         painter.drawLine(center - QPointF(0.0, 6.0), center + QPointF(0.0, 6.0));
     }
     painter.setPen(Qt::NoPen);
+    const auto hidden = document::HiddenPointsOf(drawn);
     for (const auto& point : drawn.points) {
-        if (IsAxisEnd(point.id)) {
+        if (IsAxisEnd(point.id) || Contains(hidden, point.id)) {
             continue;
         }
         const bool isSelected = Contains(selection_.points, point.id);

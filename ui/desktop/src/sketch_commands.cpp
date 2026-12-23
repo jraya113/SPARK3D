@@ -53,6 +53,7 @@ const std::map<std::string, Tool>& DrawingTools() {
         {"sketch.slot_arc_three_point", Tool::SlotThreePointArc},
         {"sketch.slot_arc_center", Tool::SlotCenterArc},
         {"sketch.dimension", Tool::Dimension},
+        {"sketch.spline_control", Tool::ControlSpline},
     };
     return kTools;
 }
@@ -196,6 +197,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         connect(sketchCanvas_, &SketchCanvas::TextPlaced, this,
                 [this](const std::function<int()>& putAnchor) { OnSketchText(0, putAnchor); });
         connect(sketchCanvas_, &SketchCanvas::TextActivated, this, [this](int text) { OnSketchText(text, {}); });
+        connect(sketchCanvas_, &SketchCanvas::EquationActivated, this, &DesktopWorkspace::OnSketchEquation);
         connect(sketchCanvas_, &SketchCanvas::MenuRequested, this, &DesktopWorkspace::ShowMarkingMenu);
     }
     openSketch_ = place;
@@ -447,6 +449,7 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
     if (id == "sketch.polygon") { OnSketchPolygon(); return true; }
     if (id == "sketch.fillet") { OnSketchCorner(true); return true; }
     if (id == "sketch.chamfer") { OnSketchCorner(false); return true; }
+    if (id == "sketch.equation") { OnSketchEquation(0); return true; }
     if (id == "sketch.dimension") { OnSketchDimension(); return true; }
     if (const auto tool = DrawingTools().find(id); tool != DrawingTools().end()) {
         sketchCanvas_->SetTool(tool->second);
@@ -674,6 +677,44 @@ void DesktopWorkspace::OnSketchText(int textId, const std::function<int()>& plac
         return editor.SetText(text);
     }),
                  place ? tr("Added the text. Double-click it to change it.") : tr("Changed the text."));
+}
+
+void DesktopWorkspace::OnSketchEquation(int curveId) {
+    using Kind = document::CurveEquation::Kind;
+    auto& editor = sketchCanvas_->Editor();
+    const auto* drawn = document::FindCurve(editor.Data(), curveId);
+    document::CurveEquation equation = drawn ? drawn->equation
+                                             : document::CurveEquation{Kind::Parametric, "10 * t", "5 * sin(2 * pi * t)", "0", "1"};
+    ParameterDialog dlg(tr("Equation Curve"), this);
+    auto* kind = dlg.AddChoice(QStringLiteral("kind"), tr("Given by:"), {tr("x(t) and y(t)"), tr("Radius and angle, r(t) and a(t)"), tr("y(x)")});
+    kind->setCurrentIndex(static_cast<int>(equation.kind));
+    auto* first = dlg.AddText(QStringLiteral("first"), tr("x(t) in mm, or r(t):"), QString::fromStdString(equation.first));
+    const auto* second = dlg.AddText(QStringLiteral("second"), tr("y in mm, or a(t) in degrees:"), QString::fromStdString(equation.second));
+    const auto* from = dlg.AddText(QStringLiteral("from"), tr("Start of t or x:"), QString::fromStdString(equation.from));
+    const auto* to = dlg.AddText(QStringLiteral("to"), tr("End of t or x:"), QString::fromStdString(equation.to));
+    dlg.AddNote(QStringLiteral("note"))->setText(tr("Formulas may use parameters, sin, cos, sqrt, exp and pi. sin and cos take radians."));
+    const auto typed = [&]() {
+        const auto text = [](const QLineEdit* line) { return line->text().trimmed().toStdString(); };
+        return document::CurveEquation{static_cast<Kind>(kind->currentIndex()), text(first), text(second), text(from), text(to)};
+    };
+    const auto enable = [first](int index) { first->setEnabled(index != static_cast<int>(Kind::Explicit)); };
+    enable(kind->currentIndex());
+    connect(kind, &QComboBox::currentIndexChanged, first, enable);
+    dlg.SetCheck([&]() {
+        const auto places = session_.EvaluateCurve(typed());
+        return places ? QString() : QString::fromStdString(places.error);
+    });
+    if (!dlg.Run()) {
+        return;
+    }
+    equation = typed();
+    const auto places = session_.EvaluateCurve(equation);
+    if (!places) {
+        Refuse(QString::fromStdString(places.error));
+        return;
+    }
+    EditedSketch(editor.SetEquation(curveId, equation, places.value, sketchCanvas_->ConstructionMode()),
+                 drawn ? tr("Changed the curve.") : tr("Added the curve. Double-click it to change its equation."));
 }
 
 void DesktopWorkspace::OnSketchOffset() {

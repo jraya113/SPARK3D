@@ -1,11 +1,14 @@
 #include "desktop_test_fixture.hpp"
 #include "sketch_canvas.hpp"
+#include "spark3d/document/document_file.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QLineEdit>
 #include <QMenu>
 #include <QTabWidget>
+
+#include <numbers>
 
 #include <vtkGenericOpenGLRenderWindow.h>
 
@@ -859,6 +862,87 @@ TEST_F(DesktopSketchTest, DimensionsTakeFormulasAndFollowParameters) {
     const auto widened = session.SetGlobalParameter("width", "60");
     ASSERT_TRUE(widened.ok) << widened.error;
     EXPECT_NEAR(Volume(LastBody()), 30.0 * 10.0 * 5.0, 1.0e-3);
+}
+
+TEST_F(DesktopSketchTest, TheLineToolDragsArcs) {
+    StartOn("XY Plane");
+    ASSERT_NE(Canvas(), nullptr) << status;
+    Click(QStringLiteral("sketch.line"));
+    ClickAt(-20, 0);
+    ClickAt(0, 0.1);
+    const auto drag = [&](const Vec2& from, const Vec2& by, const Vec2& to) {
+        const auto place = [&](const Vec2& at) { return Canvas()->ToScreen(at).toPoint(); };
+        QTest::mousePress(Canvas(), Qt::LeftButton, {}, place(from));
+        for (const auto& at : {by, to}) {
+            QMouseEvent move(QEvent::MouseMove, place(at), Canvas()->mapToGlobal(place(at)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(Canvas(), &move);
+        }
+        QTest::mouseRelease(Canvas(), Qt::LeftButton, {}, place(to));
+    };
+    drag({0, 0}, {5, 0}, {10, 10}); // Along the line, so it goes on smoothly.
+    ASSERT_EQ(Drawn().curves.back().kind, spark3d::kernel::SketchCurveKind::Arc) << status;
+    const auto arc = Ends(static_cast<int>(Drawn().curves.size()) - 1);
+    EXPECT_NEAR(arc[0].u, 0.0, 0.5);
+    EXPECT_NEAR(arc[0].v, 10.0, 0.5);
+    ClickAt(10, 25); // A line goes on from the end of the arc.
+    EXPECT_EQ(Drawn().curves.back().kind, spark3d::kernel::SketchCurveKind::Line);
+    EXPECT_EQ(Drawn().curves.back().points[0], Drawn().curves[Drawn().curves.size() - 2].points[2]);
+    drag({10, 25}, {5, 25}, {0, 35}); // Across the line, so it leaves at a right angle.
+    ASSERT_EQ(Drawn().curves.back().kind, spark3d::kernel::SketchCurveKind::Arc) << status;
+    const auto square = Ends(static_cast<int>(Drawn().curves.size()) - 1);
+    EXPECT_NEAR(square[0].u, 10.0, 0.5);
+    EXPECT_NEAR(square[0].v, 35.0, 0.5);
+}
+
+TEST_F(DesktopSketchTest, ControlPointSplineIsDrawnByClicks) {
+    StartOn("XY Plane");
+    Click(QStringLiteral("sketch.spline_control"));
+    ClickAt(-20, 0);
+    ClickAt(-10, 20);
+    ClickAt(10, 20);
+    ClickAt(20, 0);
+    QTest::keyClick(Canvas(), Qt::Key_Return);
+    ASSERT_EQ(Drawn().curves.size(), 1u) << status;
+    EXPECT_EQ(Drawn().curves[0].kind, spark3d::kernel::SketchCurveKind::ControlSpline);
+    EXPECT_EQ(Drawn().curves[0].points.size(), 4u);
+}
+
+TEST_F(DesktopSketchTest, EquationCurvesFollowParameters) {
+    session.SetSketchSolver(spark3d::sketch::SolveConstraints);
+    ASSERT_TRUE(session.SetGlobalParameter("size", "10").ok);
+    StartOn("XY Plane");
+    const auto type = [this](const char* first, const char* second, const char* to) {
+        return [=, this](QDialog& panel) {
+            panel.findChild<QLineEdit*>(QStringLiteral("first"))->setText(QString::fromLatin1(first));
+            panel.findChild<QLineEdit*>(QStringLiteral("second"))->setText(QString::fromLatin1(second));
+            panel.findChild<QLineEdit*>(QStringLiteral("to"))->setText(QString::fromLatin1(to));
+            Accept(panel);
+        };
+    };
+    ClickAndUse(QStringLiteral("sketch.equation"), type("2 * size * cos(t)", "size * sin(t)", "2 * pi"));
+    ASSERT_EQ(Drawn().curves.size(), 1u) << status << Error();
+    // Double-click it to change the formulas.
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        type("size * cos(t)", "size * sin(t)", "2 * pi")(*panel);
+    });
+    QTest::mouseDClick(Canvas(), Qt::LeftButton, {}, Canvas()->ToScreen({0, 10}).toPoint());
+    QCoreApplication::processEvents();
+    EXPECT_EQ(Drawn().curves[0].equation.first, "size * cos(t)");
+    Click(QStringLiteral("sketch.finish"));
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 5}});
+    EXPECT_NEAR(Volume(LastBody()), 500.0 * std::numbers::pi, 1.0);
+    EXPECT_FALSE(session.RemoveGlobalParameter("size").ok);
+    ASSERT_TRUE(session.RenameGlobalParameter("size", "radius").ok);
+    const auto wider = session.SetGlobalParameter("radius", "20");
+    ASSERT_TRUE(wider.ok) << wider.error;
+    EXPECT_NEAR(Volume(LastBody()), 2000.0 * std::numbers::pi, 4.0);
+
+    const auto saved = spark3d::document::SerializeSketch(*session.ListFeatures()[0].sketch);
+    const auto read = spark3d::document::ParseSketch(saved);
+    ASSERT_TRUE(read.ok) << read.error;
+    EXPECT_EQ(read.value.curves[0].equation.first, "radius * cos(t)");
 }
 
 TEST_F(DesktopSketchTest, AChangeThatBreaksTheSolidIsAskedAbout) {

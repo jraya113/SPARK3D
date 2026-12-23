@@ -410,11 +410,33 @@ Draws straight lines. Click the start, then each next corner.
 
 Press **Esc** to stop. Lines that are nearly level or upright snap straight.
 
+**Draw an arc without leaving the tool:** press the mouse button on the end of a line and drag. Drag along the line for an arc that continues it smoothly, or to the side for one that leaves at a right angle. Let go where the arc ends. Lines go on from there.
+
 #### Spline {#sketch.spline icon=spline}
 
 Draws a smooth curve through the points you click. Double-click the last point.
 
 Click the first point again to close the curve.
+
+#### Control Point Spline {#sketch.spline_control icon=spline-control}
+
+Draws a smooth curve that the points you click pull towards them. Double-click the last point.
+
+The curve starts at the first point and ends at the last one. A dotted line joins the points while the sketch is open. Drag a point to change the form.
+
+#### Equation Curve {#sketch.equation icon=equation-curve}
+
+Draws a curve from formulas. Double-click the curve to change them.
+
+Choose how the curve is given:
+
+- **x(t) and y(t):** the place for each value of t, in mm.
+- **Radius and angle:** the distance from the center point in mm and the angle in degrees, for spirals and cams.
+- **y(x):** the height for each x.
+
+Then enter where t or x starts and ends. The formulas may use the parameters of the part, and the curve follows when a parameter changes. **sin** and **cos** take radians, so a full turn is 2 * pi.
+
+The curve stays where its formulas put it. A copy of it is a normal spline that can be moved.
 
 #### Center Point Circle {#sketch.circle icon=circle}
 

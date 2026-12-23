@@ -23,7 +23,7 @@ namespace {
 constexpr double kTolerance = 1.0e-6;
 constexpr std::size_t kUndoLimit = 200;
 constexpr const char* kOnlyPoints = "Splines and ellipses cannot be constrained. Constrain their points instead";
-constexpr const char* kProjected = "Projected edges and the origin stay where they are";
+constexpr const char* kProjected = "Projected edges, curves from equations and the origin stay where they are";
 constexpr const char* kHeld = "This point is fixed. Delete its Fix constraint to move it";
 
 bool IsRound(const SketchCurve& c) {
@@ -175,6 +175,30 @@ int SketchEditor::AddSpline(const std::vector<int>& through, bool construction) 
     return AddCurve({0, SketchCurveKind::Spline, through, 0.0, construction, false, {}, {}});
 }
 
+int SketchEditor::AddControlSpline(const std::vector<int>& controls, bool construction) {
+    return AddCurve({0, SketchCurveKind::ControlSpline, controls, 0.0, construction, false, {}, {}});
+}
+
+EditError SketchEditor::SetEquation(int curve, const document::CurveEquation& equation, const std::vector<Vec2>& places,
+                                    bool construction) {
+    if (places.size() < 2) {
+        return "The equation gives no curve";
+    }
+    return Edit([&]() -> EditError {
+        int id = curve;
+        if (id == 0) {
+            SketchCurve added{0, SketchCurveKind::Spline, {AddPoint(places.front()), AddPoint(places.back())}, 0.0, construction, true, {}, {}};
+            for (const int end : added.points) {
+                PointRef(end).fixed = true;
+            }
+            id = AddCurve(std::move(added));
+        }
+        document::SetCurvePlaces(data_, id, places);
+        CurveRef(id).equation = equation;
+        return {};
+    });
+}
+
 EditError SketchEditor::Project(const ProjectedEdge2D& edge) {
     if (!edge.valid) {
         return "This edge cannot be projected";
@@ -219,10 +243,16 @@ EditError SketchEditor::Project(const ProjectedEdge2D& edge) {
             }
             return {};
         }
+        std::set<int> onEquations; // Those move when a parameter changes.
+        for (const auto& c : data_.curves) {
+            if (!c.equation.Empty()) {
+                onEquations.insert(c.points.begin(), c.points.end());
+            }
+        }
         for (const auto& at : places) {
             // Neighboring edges share their corner, and lines that end there join both.
             const auto shared = std::find_if(data_.points.begin(), data_.points.end(), [&](const auto& p) {
-                return p.fixed && Distance(p.at, at) < kTolerance;
+                return p.fixed && !onEquations.contains(p.id) && Distance(p.at, at) < kTolerance;
             });
             if (shared != data_.points.end()) {
                 curve.points.push_back(shared->id);
@@ -810,6 +840,7 @@ EditError SketchEditor::Offset(const std::vector<int>& curves, double distance) 
             const SketchCurve source = CurveRef(chain->curves[i]);
             SketchCurve copy = source;
             copy.fixed = false;
+            copy.equation = {};
             copy.construction = source.construction && !source.fixed;
             copy.sourceBodyId.clear();
             copy.sourceEdgeId.clear();
@@ -892,6 +923,7 @@ EditError SketchEditor::Copy(const SketchSelection& selection, const SketchTrans
         SketchCurve copy = CurveRef(id);
         copy.construction = copy.construction && !copy.fixed;
         copy.fixed = false;
+        copy.equation = {};
         copy.sourceBodyId.clear();
         copy.sourceEdgeId.clear();
         copy.radius *= transform.scale;
@@ -1002,6 +1034,7 @@ EditError SketchEditor::Mirror(const SketchSelection& selection) {
             SketchCurve copy = CurveRef(id);
             copy.construction = copy.construction && !copy.fixed;
             copy.fixed = false;
+            copy.equation = {};
             copy.sourceBodyId.clear();
             copy.sourceEdgeId.clear();
             for (int& point : copy.points) {

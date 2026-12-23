@@ -341,26 +341,29 @@ EditError DrawArc(SketchEditor& editor, Drawing& draw, Shape shape) {
 }
 
 /// Continues a line or an arc without a corner.
-EditError DrawTangentArc(SketchEditor& editor, Drawing& draw, const SketchClick& start) {
-    const auto& drawn = editor.Data();
-    const auto before = std::find_if(drawn.curves.begin(), drawn.curves.end(), [&](const auto& c) {
-        const bool isLine = c.kind == SketchCurveKind::Line && (c.points[0] == start.point || c.points[1] == start.point);
-        const bool isArc = c.kind == SketchCurveKind::Arc && (c.points[1] == start.point || c.points[2] == start.point);
+/// The line or arc that ends at this point.
+const document::SketchCurve* EndingAt(const document::SketchData& sketch, int point) {
+    const auto found = std::find_if(sketch.curves.begin(), sketch.curves.end(), [&](const auto& c) {
+        const bool isLine = c.kind == SketchCurveKind::Line && (c.points[0] == point || c.points[1] == point);
+        const bool isArc = c.kind == SketchCurveKind::Arc && (c.points[1] == point || c.points[2] == point);
         return isLine || isArc;
     });
-    if (start.point == 0 || before == drawn.curves.end()) {
+    return point == 0 || found == sketch.curves.end() ? nullptr : &*found;
+}
+
+EditError DrawTangentArc(SketchEditor& editor, Drawing& draw, const SketchClick& start, bool square) {
+    const auto* before = EndingAt(editor.Data(), start.point);
+    const auto beyond = DirectionBeyond(editor.Data(), start.point);
+    if (!before || !beyond) {
         return "Click the end of a line or an arc first";
     }
     const int curve = before->id;
-    const auto points = document::GeometryOf(drawn, *before).points;
-    Vec2 way{};
-    if (before->kind == SketchCurveKind::Line) {
-        way = Unit(before->points[1] == start.point ? Minus(points[1], points[0]) : Minus(points[0], points[1]));
-    } else {
-        const Vec2 forward = Left(Unit(Minus(start.at, points[0])));
-        way = before->points[2] == start.point ? forward : Vec2{-forward.u, -forward.v};
-    }
+    const bool isLine = before->kind == SketchCurveKind::Line;
     const Vec2 chord = Minus(draw.At(1), draw.At(0));
+    Vec2 way = *beyond;
+    if (square) {
+        way = Dot(chord, Left(way)) >= 0.0 ? Left(way) : Vec2{way.v, -way.u};
+    }
     const double side = Dot(chord, Left(way));
     if (std::abs(side) < 1.0e-6 * std::hypot(chord.u, chord.v)) {
         return "This continues the line straight on. Click to one side of it";
@@ -369,7 +372,11 @@ EditError DrawTangentArc(SketchEditor& editor, Drawing& draw, const SketchClick&
     const int center = editor.AddPoint(Plus(draw.At(0), Left(way), reach));
     const int end = draw.Click(1);
     const int arc = reach > 0.0 ? editor.AddArc(center, start.point, end) : editor.AddArc(center, end, start.point);
-    draw.Touch(curve, arc);
+    if (!square) {
+        draw.Touch(curve, arc);
+    } else if (isLine) {
+        draw.Relate(SketchConstraintKind::PointOnCurve, {center}, {curve}); // The line points at the center.
+    }
     return {};
 }
 
@@ -588,6 +595,20 @@ EditError DrawPolygon(SketchEditor& editor, Drawing& draw, const ShapeOptions& o
 
 } // namespace
 
+std::optional<Vec2> DirectionBeyond(const document::SketchData& sketch, int point) {
+    const auto* curve = EndingAt(sketch, point);
+    if (!curve) {
+        return std::nullopt;
+    }
+    const auto points = document::GeometryOf(sketch, *curve).points;
+    if (curve->kind == SketchCurveKind::Line) {
+        return Unit(curve->points[1] == point ? Minus(points[1], points[0]) : Minus(points[0], points[1]));
+    }
+    const bool atEnd = curve->points[2] == point;
+    const Vec2 forward = Left(Unit(Minus(points[atEnd ? 2 : 1], points[0])));
+    return atEnd ? forward : Vec2{-forward.u, -forward.v};
+}
+
 std::size_t ClicksOf(Shape shape) {
     switch (shape) {
     case Shape::Line:
@@ -745,7 +766,7 @@ EditError DrawShape(SketchEditor& editor, Shape shape, const std::vector<SketchC
         }
         case Shape::ArcThreePoint:
         case Shape::ArcCenter: return DrawArc(editor, draw, shape);
-        case Shape::ArcTangent: return DrawTangentArc(editor, draw, clicks[0]);
+        case Shape::ArcTangent: return DrawTangentArc(editor, draw, clicks[0], options.square);
         case Shape::RectTwoPoint:
         case Shape::RectThreePoint:
         case Shape::RectCenter:

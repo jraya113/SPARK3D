@@ -77,6 +77,8 @@ public:
     /// Counter-clockwise from start to end.
     int AddArc(int center, int start, int end, bool construction = false);
     int AddSpline(const std::vector<int>& through, bool construction = false);
+    /// A smooth curve that these points pull towards them. It starts at the first one and ends at the last one.
+    int AddControlSpline(const std::vector<int>& controls, bool construction = false);
 
     /// `along` is the end of one half axis, and `other` the length of the other one.
     int AddEllipse(int center, int along, double other, bool construction = false);
@@ -104,6 +106,10 @@ public:
     /// Adds a text, or replaces the one with the same ID and keeps its anchor. The anchor of a new
     /// one is a point that must exist.
     EditError SetText(document::SketchText text);
+    /// Draws a curve that follows an equation, at places that were computed from it. `curve` is one
+    /// that is already there and changes, or 0.
+    EditError SetEquation(int curve, const document::CurveEquation& equation, const std::vector<kernel::Vec2>& places,
+                          bool construction = false);
     EditError RemoveText(int id);
 
     /// Adds an edge of the model, or moves the copy that is already there to where the edge is now.
