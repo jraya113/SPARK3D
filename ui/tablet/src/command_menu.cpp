@@ -168,6 +168,8 @@ constexpr Place kPlaces[] = {
     {"editInPlaceButton", "edit-in-place", "More"},
     {"makePartButton", "make-part", "More"},
     {"makeComponentsButton", "make-components", "More"},
+    {"saveFeatureButton", "save-feature", "More"},
+    {"insertFeatureButton", "insert-feature", "More"},
     {"surroundingsButton", "show-assembly", "More"},
     {"copyWithJointsButton", "copy-with-joints", "More"},
     {"asBuiltJointButton", "as-built-joint", "More"},

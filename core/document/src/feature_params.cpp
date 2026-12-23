@@ -337,7 +337,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::Sketch: {
-        static const Names kNames{param::kPlane, param::kOffset};
+        static const Names kNames{param::kPlane, param::kOffset, param::kPlaceU, param::kPlaceV, param::kPlaceDeg};
         return kNames;
     }
     case FeatureType::ExtrudeSketch: {

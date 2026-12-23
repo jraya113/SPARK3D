@@ -299,6 +299,8 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.surroundings", &DesktopWorkspace::OnToggleSurroundings},
         {"asm.make_part", &DesktopWorkspace::OnMakePart},
         {"model.make_components", &DesktopWorkspace::OnMakeComponents},
+        {"model.save_feature", &DesktopWorkspace::OnSaveFeature},
+        {"model.insert_feature", &DesktopWorkspace::OnInsertFeature},
         {"asm.assemble", &DesktopWorkspace::OnAssemble},
         {"asm.free_move", &DesktopWorkspace::OnFreeMove},
         {"asm.free_rotate", &DesktopWorkspace::OnFreeRotate},

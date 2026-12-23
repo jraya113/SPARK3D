@@ -1708,6 +1708,26 @@ Turns the bodies of this part into parts with files of their own. They keep foll
 
 Go on with each part on its own, for example with holes and fillets. When you change this part and save it, the new parts and the assembly follow.
 
+#### Insert Feature {#insertFeatureButton model.insert_feature icon=insert-feature}
+
+Puts a boss, pocket or other feature from a file onto this part, with the sizes that you type.
+
+1. Click **Insert Feature** and choose a file that **Save Feature** made.
+2. Click the flat face, right where the feature goes. You can also choose a plane.
+3. Change the offsets, the angle and the sizes. The model shows the result. Click **OK**.
+
+The features and their sketches are now part of this model, in a folder of the browser, and can be changed like any others.
+
+#### Save Feature {#saveFeatureButton model.save_feature icon=save-feature}
+
+Keeps features of this part in a file, so that you can use them again in other parts.
+
+1. Select the features in the browser, then click **Save Feature**. The sketches they need come along by themselves.
+2. Tick the sizes that should be asked each time. Double-click one to give it a clear name.
+3. Give the feature a name and choose where to save it.
+
+The first of the features must begin with a sketch. Its middle is what goes to the clicked point later. To change a saved feature, open its file.
+
 #### Forms {#formsButton icon=forms}
 
 Makes windows with the values that matter, for people who only use the part.

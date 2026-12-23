@@ -665,7 +665,16 @@ Outcome PlaceSketch(const FeatureNode& f, const FeatureContext& context) {
         return Fail(found.error);
     }
     FeatureOutcome outcome;
-    outcome.plane = SketchPlane(found.value);
+    Plane3 plane = SketchPlane(found.value);
+    if (const double u = Get(f, param::kPlaceU, 0.0), v = Get(f, param::kPlaceV, 0.0),
+        turn = Get(f, param::kPlaceDeg, 0.0) * std::numbers::pi / 180.0;
+        u != 0.0 || v != 0.0 || turn != 0.0) {
+        const Vec3 x = plane.xDir;
+        const Vec3 y = Cross(plane.normal, x);
+        plane.origin = plane.origin + x * u + y * v;
+        plane.xDir = x * std::cos(turn) + y * std::sin(turn);
+    }
+    outcome.plane = plane;
     return Outcome::Success(std::move(outcome));
 }
 

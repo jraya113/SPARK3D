@@ -250,6 +250,8 @@ void CommandRegistry::RegisterDefaults() {
         {"asm.edit_in_place", "Edit in Place", "edit-in-place", "", false, false, InRibbonOnly},
         {"asm.surroundings", "Show Assembly", "show-assembly", "", false, false, InRibbonOnly},
         {"model.make_components", "Make Components", "make-components", "", false, false, InRibbonOnly},
+        {"model.save_feature", "Save Feature", "save-feature", "", false, false, InRibbonOnly},
+        {"model.insert_feature", "Insert Feature", "insert-feature", "", false, false, InRibbonOnly},
         {"asm.make_part", "Make Part", "make-part", "", false, false, InRibbonOnly},
         {"asm.update", "Update Parts", "update-parts", "", false, false, InRibbonOnly},
         {"asm.replace", "Replace Part", "replace-component", "Ctrl+H", false, false, InRibbonOnly},

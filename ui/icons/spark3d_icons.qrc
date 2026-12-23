@@ -256,6 +256,8 @@
         <file>svg/create-part.svg</file>
         <file>svg/edit-in-place.svg</file>
         <file>svg/make-components.svg</file>
+        <file>svg/save-feature.svg</file>
+        <file>svg/insert-feature.svg</file>
         <file>svg/make-part.svg</file>
         <file>svg/show-assembly.svg</file>
         <file>svg/derive.svg</file>

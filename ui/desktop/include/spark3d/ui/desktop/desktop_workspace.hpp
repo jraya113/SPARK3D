@@ -598,6 +598,8 @@ private:
     void OnToggleSurroundings();
     void OnMakePart();
     void OnMakeComponents();
+    void OnSaveFeature();
+    void OnInsertFeature();
     void BuildReturnButton();
     /// False after a message when the assembly has no folder yet.
     bool HasPlaceForParts();
