@@ -131,6 +131,17 @@ protected:
     }
 };
 
+TEST_F(DesktopSketchTest, AMeshSectionBecomesLinesAndArcs) {
+    AddBody(FeatureType::Cylinder, "Post", {{spark3d::document::param::kRadius, 10.0}, {spark3d::document::param::kHeight, 20.0}}, 10.0);
+    Select(LastBody());
+    ClickAndAccept(QStringLiteral("solidToMeshButton"));
+    ASSERT_TRUE(Error().empty()) << Error();
+    StartOn("XZ Plane");
+    ASSERT_NE(Canvas(), nullptr);
+    ClickAndAccept(QStringLiteral("sketch.mesh_section"));
+    EXPECT_EQ(Drawn().curves.size(), 4U) << "a post cut along its axis is a rectangle";
+}
+
 TEST_F(DesktopSketchTest, SketchInAnEmptyPartBecomesASolid) {
     FinishRect();
     ASSERT_EQ(session.ListFeatures().size(), 1u);

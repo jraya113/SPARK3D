@@ -75,6 +75,12 @@ struct CageShape {
 
 [[nodiscard]] kernel::Result<CageShape> ShapeOf(const Cage& cage);
 
+/// A cage whose body goes through all `points`, with sharp edges along `sharp`.
+[[nodiscard]] kernel::Result<Cage> CageThrough(std::vector<kernel::Vec3> points, std::vector<std::vector<int>> faces, std::vector<CageEdge> sharp);
+
+/// Points on the body: at each point of the cage, and in the middle of each face and edge.
+[[nodiscard]] std::vector<kernel::Vec3> PointsOnBody(const Cage& cage);
+
 /// The largest angle, in degrees, between the faces of the body at an edge that should be smooth.
 [[nodiscard]] double LargestKink(const Cage& cage);
 

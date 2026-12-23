@@ -2013,12 +2013,6 @@ Turns an imported mesh into a solid that you can model with.
 
 Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
 
-#### Point Cloud {#pointCloudButton icon=point-cloud}
-
-Shows the points of a 3D scanner beside the model, with their colors. It reads XYZ, TXT, CSV, ASC, PTS, PTX, PLY and LAS files.
-
-Choose the unit of the file and the place. The points stay in their own file, so keep it with the document. When a file has more than 10 million points, some are left out evenly. Right-click the cloud in the browser to change, hide or remove it.
-
 #### Combine Meshes {#meshCombineButton mesh.combine icon=mesh-combine}
 
 Joins meshes, cuts one out of another, or keeps only the overlap. Solids can take part too.
@@ -2064,6 +2058,12 @@ Click where the middle goes. The texture follows curved surfaces and ends at sha
 #### Convert to Mesh {#solidToMeshButton mesh.from_solid icon=solid-to-mesh}
 
 Turns a solid into triangles, to work on it with the mesh commands.
+
+#### Point Cloud {#pointCloudButton icon=point-cloud}
+
+Shows the points of a 3D scanner beside the model, with their colors. It reads XYZ, TXT, CSV, ASC, PTS, PTX, PLY and LAS files.
+
+Choose the unit of the file and the place. The points stay in their own file, so keep it with the document. When a file has more than 10 million points, some are left out evenly. Right-click the cloud in the browser to change, hide or remove it.
 
 #### Export {#exportButton exportAction file.export icon=export}
 

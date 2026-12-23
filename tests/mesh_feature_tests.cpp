@@ -1,6 +1,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/form_from_mesh.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/meshedit/mesh_edit.hpp"
@@ -133,6 +134,23 @@ TEST_F(MeshFeatureTest, PlacesAreSavedWithTheDocument) {
     ASSERT_EQ(last.places.size(), 1u);
     EXPECT_DOUBLE_EQ(last.places.front().z, 20.0);
     EXPECT_NEAR(VolumeOf(other.GetBodyShape(body).value), 8000.0, 1.0);
+}
+
+TEST(FormFromMeshTest, FollowsABoxAndABall) {
+    const auto box = kernel::KernelAdapter::MakeBox(40, 20, 10);
+    ASSERT_TRUE(box.ok);
+    const auto boxForm = document::FormFromMesh(box.value, 112, true);
+    ASSERT_TRUE(boxForm.ok) << boxForm.error;
+    EXPECT_LT(boxForm.value.farthest, 0.01);
+    const auto body = freeform::ShapeOf(boxForm.value.cage);
+    ASSERT_TRUE(body.ok) << body.error;
+    EXPECT_NEAR(kernel::KernelAdapter::ComputeVolume(body.value.shape).value, 8000.0, 8.0);
+
+    const auto ball = document::FormFromMesh(kernel::KernelAdapter::MakeSphere(10).value, 150, true);
+    ASSERT_TRUE(ball.ok) << ball.error;
+    EXPECT_TRUE(freeform::IsClosed(ball.value.cage));
+    EXPECT_LT(ball.value.farthest, 0.15);
+    EXPECT_FALSE(document::FormFromMesh(box.value, 2, true).ok);
 }
 
 } // namespace

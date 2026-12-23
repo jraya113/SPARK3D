@@ -424,10 +424,11 @@ Out Bridge(const Cage& cage, const CageEdit& edit, const CageSelection& across) 
         for (std::size_t s = 0; s + 1 < rows.size(); ++s) {
             for (std::size_t i = 0; i < a.EdgeCount(); ++i) {
                 const std::size_t j = (i + 1) % a.points.size();
-                std::vector<int> face{rows[s][i], rows[s][j], rows[s + 1][j], rows[s + 1][i]};
-                face.erase(std::unique(face.begin(), face.end()), face.end()); // Both sides can start at one point.
-                if (face.front() == face.back()) {
-                    face.pop_back();
+                std::vector<int> face;
+                for (const int p : {rows[s][i], rows[s][j], rows[s + 1][j], rows[s + 1][i]}) {
+                    if (face.empty() || (p != face.back() && p != face.front())) { // Both sides can start at one point.
+                        face.push_back(p);
+                    }
                 }
                 changed.faces.push_back(std::move(face));
             }

@@ -96,6 +96,16 @@ struct Texture {
 };
 [[nodiscard]] Result<Triangles> AddTexture(const Triangles& mesh, const Texture& texture);
 
+/// A net of mostly four-sided faces, for a freeform body.
+struct QuadNet {
+    std::vector<Vec3> points; // On the mesh
+    std::vector<std::vector<int>> faces;
+    std::vector<std::array<int, 2>> sharp; // Edges along the sharp edges of the mesh. The smaller index first
+};
+/// Lays a net of about `faces` faces over a mesh. It follows the sharp edges when `keepEdges`, and has the
+/// same openings as the mesh.
+[[nodiscard]] Result<QuadNet> QuadsOver(const Triangles& mesh, int faces, bool keepEdges);
+
 /// A line of a section: its points in the plane. The first point of a closed one is not repeated.
 struct SectionLine {
     std::vector<Vec2> points;

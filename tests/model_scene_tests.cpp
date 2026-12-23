@@ -738,6 +738,16 @@ TEST_F(ModelSceneTest, MeshBodyIsPickedAndCutOpen) {
     EXPECT_EQ(scene_.Pick(400.0, 300.0).subId, session.ListFaces("scan").front().id);
     EXPECT_EQ(scene_.Pick(2.0, 2.0).kind, SelectionKind::None);
 
+    // The triangles share their corners, but the sides of the box still look flat.
+    auto* mapper = scene_.BodyActor("scan")->GetMapper();
+    mapper->Update();
+    auto* normals = vtkPolyData::SafeDownCast(mapper->GetInput())->GetPointData()->GetNormals();
+    ASSERT_NE(normals, nullptr);
+    for (vtkIdType i = 0; i < normals->GetNumberOfTuples(); ++i) {
+        const auto* n = normals->GetTuple3(i);
+        EXPECT_NEAR(std::max({std::abs(n[0]), std::abs(n[1]), std::abs(n[2])}), 1.0, 1.0e-6);
+    }
+
     scene_.SetSection(kernel::Plane3{{0.0, 30.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}});
     EXPECT_NEAR(scene_.CutArea("scan"), 4000.0, 1.0);
     EXPECT_EQ(scene_.Pick(400.0, 300.0).kind, SelectionKind::None) << "a cut surface is no face";

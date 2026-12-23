@@ -275,6 +275,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         UseRuleOfNewParts();
     }
     FeatureNode made;
+    std::string hideAfter;
     {
         ParameterDialog panel(QString::fromLatin1(name), this);
         auto start = NewFeature(type, name);
@@ -287,6 +288,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
             return;
         }
         made = form.Read();
+        hideAfter = form.HideAfter();
     }
     const bool onlyNoted = type == FeatureType::Thread && made.parameters[document::param::kModeled] == 0.0;
     if (type == FeatureType::StitchSurfaces) {
@@ -325,8 +327,13 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         }
         return;
     }
-    Commit(made, onlyNoted ? tr("Added the thread to the history. The solid keeps its smooth face.")
+    const bool added = Commit(made, onlyNoted ? tr("Added the thread to the history. The solid keeps its smooth face.")
                            : tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
+    if (added && !hideAfter.empty()) {
+        auto hidden = hiddenBodies_;
+        hidden.insert(hideAfter);
+        SetHiddenBodies(std::move(hidden));
+    }
 }
 
 void DesktopWorkspace::EditFeature(const QString& featureId, bool inSteps) {

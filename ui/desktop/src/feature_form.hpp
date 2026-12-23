@@ -41,6 +41,8 @@ public:
     [[nodiscard]] document::FeatureNode Read() const;
     /// Lets the arrows of a placed part jump by a length and an angle that the user can type.
     void MoveInSteps(bool on) { inSteps_ = on; }
+    /// The body that the new one takes the place of in the view, or nothing.
+    [[nodiscard]] const std::string& HideAfter() const { return hideAfter_; }
     /// The user touched an input.
     [[nodiscard]] bool WasChanged() const { return changed_; }
 
@@ -233,7 +235,7 @@ private:
     void ControlPoints();
     /// All changes of a mesh. The parameter "kind" says which.
     void ChangeMesh();
-    void MeshCombine();
+    void MeshCombine(const std::string& first);
     void MeshTexture(PickField* body);
     void Thicken();
     void OffsetSurfaces();
@@ -384,6 +386,7 @@ private:
     bool fresh_ = false; // `problem_` belongs to the current inputs
     QString problem_;
     std::function<QString()> problemOfInputs_; // Why Read() could not use the inputs, or nothing
+    mutable std::string hideAfter_; // Set by Read()
     bool dragging_ = false; // The mouse sets the inputs, so the preview keeps up with it
     bool changed_ = false;
     struct Arrow {

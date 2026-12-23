@@ -1,13 +1,17 @@
 // Freeform bodies: the panel that makes one, and the panel that pulls it into shape.
 #include "feature_form.hpp"
 
+#include "spark3d/document/form_from_mesh.hpp"
 #include "spark3d/document/space_sketch.hpp"
 #include "spark3d/freeform/cage_edit.hpp"
 #include "spark3d/freeform/cage_sections.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QLabel>
 #include <QListWidget>
 #include <QToolButton>
 
@@ -15,6 +19,8 @@
 #include <cmath>
 #include <memory>
 #include <optional>
+#include <string>
+#include <tuple>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -25,7 +31,7 @@ using freeform::CageAction;
 
 namespace {
 
-enum class StartForm { Box, Cylinder, Sphere, Ring, Sheet, Extrusion, Revolution, Sweep, Loft };
+enum class StartForm { Box, Cylinder, Sphere, Ring, Sheet, Extrusion, Revolution, Sweep, Loft, Mesh };
 
 /// The plane through the middle of a form that lies across an axis: 0 for X, 1 for Y, 2 for Z.
 kernel::Plane3 MiddlePlane(const freeform::Cage& cage, int axis) {
@@ -73,7 +79,7 @@ void DesktopWorkspace::OnEditForm() {
 void FeatureForm::NewForm() {
     auto* type = panel_.AddChoice(QStringLiteral("type"), Tr("Start with:"),
                                   {Tr("Box"), Tr("Cylinder"), Tr("Sphere"), Tr("Ring"), Tr("Flat sheet"), Tr("Extrusion"), Tr("Revolution"), Tr("Sweep"),
-                                   Tr("Loft")});
+                                   Tr("Loft"), Tr("Mesh")});
     const auto isSketch = [](const std::optional<FeatureNode>& f) {
         return f && (f->type == FeatureType::Sketch || f->type == FeatureType::Sketch3D);
     };
@@ -81,6 +87,20 @@ void FeatureForm::NewForm() {
     auto* sketch = SketchChoice("sketch", Tr("Sketch:"), Shape::Lines, start_.referenceFeatureId, true);
     auto* axis = AxisLine(sketch);
     auto* path = SketchChoice("path", Tr("Path:"), Shape::Open, {}, true);
+    auto* mesh = Pick("mesh", Tr("Mesh:"), Tr("Select the mesh to follow"), {Kind::Body});
+    const auto isMesh = [this](const std::string& body) {
+        const auto shape = workspace_.session_.GetBodyShape(body);
+        return shape && kernel::IsMesh(shape.value);
+    };
+    if (mesh->items.empty()) {
+        const auto bodies = workspace_.session_.ListBodies();
+        const auto first = std::find_if(bodies.begin(), bodies.end(), [&](const auto& body) { return isMesh(body.id); });
+        if (first != bodies.end()) {
+            Fill(mesh, Kind::Body, {}, {first->id});
+        }
+    } else if (isMesh(mesh->BodyId())) {
+        type->setCurrentIndex(static_cast<int>(StartForm::Mesh));
+    }
     panel_.SetSection(ParameterDialog::Section::Input);
     auto* sections = panel_.AddList(QStringLiteral("sections"), Tr("Outlines, in order:"), true);
     panel_.SetSection(ParameterDialog::Section::Behavior);
@@ -124,6 +144,20 @@ void FeatureForm::NewForm() {
     rows->setToolTip(Tr("Along the way of the sketch, or between two outlines of a loft"));
     auto* closeEnds = panel_.AddCheck(QStringLiteral("closeEnds"), Tr("Close the ends"), true);
 
+    auto* faces = panel_.AddWholeNumber(QStringLiteral("facesOfMesh"), Tr("Faces, about:"), 200, 6, 2000);
+    faces->setToolTip(Tr("More faces follow the mesh closer, fewer are easier to shape"));
+    auto* keepEdges = panel_.AddCheck(QStringLiteral("keepEdges"), Tr("Keep sharp edges"), true);
+    auto* hideMesh = panel_.AddCheck(QStringLiteral("hideMesh"), Tr("Hide the mesh"), true);
+    auto* apart = panel_.AddNote(QStringLiteral("apart"));
+
+    // Following a mesh takes a while, so the last result is kept.
+    struct Followed {
+        std::tuple<std::string, int, bool> from;
+        kernel::Result<document::FormOfMesh> made;
+    };
+    auto followed = std::make_shared<Followed>();
+    const auto whole = [](const ValueBox* box) { return static_cast<int>(box->value()); };
+    const auto meshInputs = [=]() { return std::tuple{mesh->BodyId(), whole(faces), keepEdges->isChecked()}; };
     const auto form = [type]() { return static_cast<StartForm>(type->currentIndex()); };
     OnChange([=, this]() {
         const auto k = form();
@@ -147,6 +181,12 @@ void FeatureForm::NewForm() {
         panel_.SetShown(sections, k == StartForm::Loft);
         panel_.SetShown(length, k == StartForm::Extrusion);
         panel_.SetShown(angle, k == StartForm::Revolution);
+        for (QWidget* input : std::initializer_list<QWidget*>{mesh->button, faces, keepEdges, hideMesh, apart}) {
+            panel_.SetShown(input, k == StartForm::Mesh);
+        }
+        if (meshInputs() != followed->from) {
+            apart->clear(); // It is about the last result.
+        }
         for (QWidget* input : std::initializer_list<QWidget*>{outline, rows, closeEnds}) {
             panel_.SetShown(input, one || k == StartForm::Loft);
         }
@@ -154,7 +194,6 @@ void FeatureForm::NewForm() {
 
     auto problem = std::make_shared<QString>();
     problemOfInputs_ = [problem]() { return *problem; };
-    const auto whole = [](const ValueBox* box) { return static_cast<int>(box->value()); };
     /// The form of the sketches, where they lie.
     const auto fromSketch = [=, this](const FeatureNode& f, StartForm k) {
         using Out = kernel::Result<freeform::Cage>;
@@ -203,10 +242,31 @@ void FeatureForm::NewForm() {
         const double far = length->value() / unit;
         return freeform::FormFromExtrusion(lines.value, {far * n.x, far * n.y, far * n.z}, options);
     };
+    const auto fromMesh = [=, this]() {
+        using Out = kernel::Result<freeform::Cage>;
+        if (mesh->items.empty()) {
+            return Out::Failure("Select the mesh to follow");
+        }
+        if (const auto from = meshInputs(); from != followed->from) {
+            const auto shape = workspace_.session_.GetBodyShape(mesh->BodyId());
+            *followed = {from, shape ? document::FormFromMesh(shape.value, whole(faces), keepEdges->isChecked())
+                                     : kernel::Result<document::FormOfMesh>::Failure(shape.error)};
+        }
+        const auto& made = followed->made;
+        apart->setText(made ? Tr("The form has %1 faces and is at most %2 away from the mesh.")
+                                  .arg(made.value.cage.faces.size())
+                                  .arg(viewport::LengthText(made.value.farthest, panel_.Unit()))
+                            : QString());
+        return made ? Out::Success(made.value.cage) : Out::Failure(made.error);
+    };
     OnRead([=, this](FeatureNode& f) {
         const auto k = form();
-        const bool sketched = k >= StartForm::Extrusion;
+        hideAfter_ = k == StartForm::Mesh && hideMesh->isChecked() ? mesh->BodyId() : std::string();
+        const bool sketched = k >= StartForm::Extrusion; // Or on a mesh: it is in its place already.
         const auto cage = [&]() {
+            if (k == StartForm::Mesh) {
+                return fromMesh();
+            }
             if (sketched) {
                 return fromSketch(f, k);
             }
