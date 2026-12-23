@@ -124,7 +124,10 @@ ViewportWidget::ViewportWidget(QWidget* parent)
     connect(impl_->hoverTimer, &QTimer::timeout, this, [this]() {
         UpdatePickRadius();
         const QPointF at = ToFramebuffer(impl_->hoverPos);
-        if (impl_->scene->SetHover(impl_->scene->Pick(at.x(), at.y()))) {
+        const SelectionInfo item = impl_->scene->Pick(at.x(), at.y());
+        const std::string datum = impl_->annotationsPickable ? impl_->scene->PickDatum(at.x(), at.y(), item) : std::string();
+        const bool other = impl_->scene->SetDatumHover(datum);
+        if (impl_->scene->SetHover(datum.empty() ? item : SelectionInfo{}) || other) {
             RefreshView();
         }
     });
@@ -140,6 +143,7 @@ void ViewportWidget::SyncDocument(const document::ICommandSession& session) {
     const SceneSyncResult result = impl_->scene->Sync(CaptureBodies(session));
     impl_->scene->SetSketches(CaptureSketches(session));
     impl_->scene->SetAnnotations(CaptureAnnotations(session));
+    impl_->scene->SetDatums(document::ListDatums(session));
 
     // Bodies that were rebuilt lost their simulation colors.
     impl_->scalarBar->SetVisibility(impl_->scene->HasOverlay());
@@ -254,6 +258,14 @@ bool ViewportWidget::HasPainting() const noexcept {
 
 SelectionInfo ViewportWidget::PickAtPixel(int x, int y) {
     const SelectionInfo result = ItemAt(x, y, impl_->scene->CurrentSelectionFilter());
+    if (impl_->mouseStyle == MouseStyle::Cad && impl_->annotationsPickable) {
+        const QPointF at = ToFramebuffer({static_cast<double>(x), static_cast<double>(y)});
+        if (const std::string datum = impl_->scene->PickDatum(at.x(), at.y(), result); !datum.empty()) {
+            SelectDatum(datum);
+            emit DatumPicked(datum);
+            return {};
+        }
+    }
     SetSelection(result);
     return result;
 }
@@ -292,7 +304,35 @@ void ViewportWidget::ClickItem(const SelectionInfo& item) {
     }
 }
 
+void ViewportWidget::SetChoosingPlane(bool on) {
+    impl_->scene->SetChoosingPlane(on);
+    impl_->scene->SetDatumHover({});
+    RefreshView();
+}
+
+void ViewportWidget::SetDatumsVisible(bool on) {
+    impl_->scene->SetDatumsVisible(on);
+    RefreshView();
+}
+
+void ViewportWidget::SelectDatum(const std::string& id) {
+    if (!id.empty()) {
+        SetSelection({});
+    }
+    impl_->scene->SelectDatum(id);
+    RefreshView();
+}
+
+const std::string& ViewportWidget::SelectedDatum() const noexcept {
+    return impl_->scene->SelectedDatum();
+}
+
+bool ViewportWidget::IsDatumDrawn(const std::string& id) const {
+    return impl_->scene->IsDatumDrawn(id);
+}
+
 void ViewportWidget::SetSelection(const SelectionInfo& selection) {
+    impl_->scene->SelectDatum({});
     impl_->scene->SetSelection(selection);
     RefreshView();
     emit SelectionChanged(impl_->scene->Selection());
@@ -562,6 +602,7 @@ QPointF ViewportWidget::ToFramebuffer(const QPointF& at) const {
 }
 
 void ViewportWidget::ToggleSelection(const SelectionInfo& item) {
+    impl_->scene->SelectDatum({});
     if (impl_->clicksAddAnything && item.kind != SelectionKind::None) {
         auto items = impl_->scene->SelectedItems();
         if (std::erase(items, item) == 0) {
@@ -576,6 +617,7 @@ void ViewportWidget::ToggleSelection(const SelectionInfo& item) {
 }
 
 void ViewportWidget::SetSelectedItems(const std::vector<SelectionInfo>& items) {
+    impl_->scene->SelectDatum({});
     impl_->scene->SetSelectedItems(items);
     RefreshView();
     emit SelectionChanged(impl_->scene->Selection());
@@ -612,7 +654,8 @@ void ViewportWidget::SetMouseStyle(MouseStyle style) {
     if (style != MouseStyle::Cad) {
         SetNavigationTool(NavigationTool::None);
         impl_->hoverTimer->stop();
-        if (impl_->scene->SetHover({})) {
+        const bool other = impl_->scene->SetDatumHover({});
+        if (impl_->scene->SetHover({}) || other) {
             RefreshView();
         }
     }
@@ -703,6 +746,16 @@ void ViewportWidget::EndTurn() {
     if (const auto done = std::exchange(impl_->turnDone, {})) {
         done();
     }
+}
+
+std::optional<kernel::BoundingBox> ViewportWidget::VisibleBox() const {
+    return impl_->scene->VisibleBox();
+}
+
+std::optional<kernel::Vec3> ViewportWidget::PointInMiddle() const {
+    const QPointF middle = ToFramebuffer({0.5 * width(), 0.5 * height()});
+    const auto hit = impl_->scene->BodyPointAt(middle.x(), middle.y());
+    return hit ? std::optional(hit->second) : std::nullopt;
 }
 
 CameraState ViewportWidget::FittedCamera(const CameraState& state) const {
@@ -920,7 +973,8 @@ void ViewportWidget::wheelEvent(QWheelEvent* event) {
 
 void ViewportWidget::leaveEvent(QEvent* event) {
     impl_->hoverTimer->stop();
-    if (impl_->scene->SetHover({})) {
+    const bool other = impl_->scene->SetDatumHover({});
+    if (impl_->scene->SetHover({}) || other) {
         RefreshView();
     }
     QVTKOpenGLNativeWidget::leaveEvent(event);

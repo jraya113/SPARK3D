@@ -3,6 +3,7 @@
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/datums.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/wiring.hpp"
@@ -95,6 +96,9 @@ class DesktopWorkspace : public QMainWindow, public shell::WorkspaceHost {
 public:
     explicit DesktopWorkspace(document::ICommandSession& session, QWidget* parent = nullptr);
 
+    /// Does what a report of a 3D mouse says. Movements are only remembered here, and moved by the
+    /// timer, so that the speed does not depend on how often the device reports.
+    void OnSpaceMouseReport(const SpaceMousePacket& packet);
     /// Moves the shared ViewportWidget into this workspace without recreating it.
     void AttachViewport(viewport::ViewportWidget* viewport);
     /// Gives the mouse and the background of the shared viewport back to its next owner.
@@ -517,11 +521,26 @@ private:
     void OnShowSpaceMouseSettings();
     void RegisterSpaceMouseRawInput();
     void DispatchSpaceMouseCommand(const QString& commandId);
+    void StartSpaceMouse();
+    /// Moves the page that is shown for the time since the last step.
+    void MoveBySpaceMouse();
     void OnPublishHtml();
     void OnPublishPdf();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
 
+    /// Sketches on the selected face or plane. With neither, the user picks one in the view or the tree.
     void OnStartFaceSketch();
+    /// Asks for the plane of a new sketch, or stops asking.
+    void ChoosePlane(bool on);
+    void SketchOnChosenPlane();
+
+    // The planes and axes of the origin, and the work planes
+    void SelectDatum(const std::string& id);
+    void OnDatumPicked(const std::string& id, bool inView);
+    void MarkInBrowser(const std::string& datum);
+    [[nodiscard]] std::optional<document::Datum> SelectedPlane() const;
+    void ShowDatums(const std::vector<std::string>& ids, bool shown);
+
     /// Opens a new sketch on the face or plane that `place` names.
     void PlaceSketch(document::FeatureNode place);
     void OpenSketch(const document::FeatureNode& place, document::SketchData contents);
@@ -718,6 +737,9 @@ private:
 
     std::shared_ptr<AnnotationModel> annotations_;
     int selectedAnnotation_ = 0;
+    std::string selectedDatum_;
+    bool choosingPlane_ = false; // For a new sketch
+    QLabel* planeHint_ = nullptr;
 
     Simulation* simulation_ = nullptr; // Null in builds that cannot simulate
     std::string unusedSimulation_;     // Kept for saving in such builds
@@ -798,8 +820,11 @@ private:
 #ifdef SPARK3D_HAS_VOICE
     VoiceControl* voice_ = nullptr; // Created with its window
 #endif
-    bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;
+    QTimer* spaceMouseTimer_ = nullptr; // Runs while the cap is held
+    double spaceMouseMovedAt_ = 0.0;
+    kernel::Vec3 spaceMousePivot_{};
+    bool spaceMousePivotKnown_ = false;
 };
 
 } // namespace spark3d::ui::desktop

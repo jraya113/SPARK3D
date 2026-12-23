@@ -61,6 +61,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     setCentralWidget(viewportHost_);
 
     BuildViewCube();
+    StartSpaceMouse();
     errorLabel_ = new QLabel(viewportHost_);
     errorLabel_->setObjectName(QStringLiteral("errorLabel"));
     errorLabel_->setWordWrap(true);
@@ -125,6 +126,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildPresentationTab();
     ribbon_->setCurrentIndex(0);
     connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) {
+        ChoosePlane(false);
         // The page that was open goes first, so that two of them never fight over the 3D view.
         if (index != drawingTabIndex_) {
             ShowDrawing(false);
@@ -232,6 +234,8 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
 
     connect(viewport_, &viewport::ViewportWidget::SelectionChanged,
             this, &DesktopWorkspace::OnSelectionChanged, Qt::UniqueConnection);
+    disconnect(viewport_, &viewport::ViewportWidget::DatumPicked, this, nullptr);
+    connect(viewport_, &viewport::ViewportWidget::DatumPicked, this, [this](const std::string& id) { OnDatumPicked(id, true); });
     connect(viewport_, &viewport::ViewportWidget::CameraChanged,
             this, &DesktopWorkspace::OnCameraChanged, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,
@@ -262,6 +266,7 @@ void DesktopWorkspace::ReleaseViewport() {
     if (auto* panel = ParameterDialog::Current()) {
         panel->reject();
     }
+    ChoosePlane(false);
     ShowSimulation(false);
     ShowAircraft(false);
     viewportHost_->setFocusProxy(nullptr);
@@ -286,6 +291,11 @@ void DesktopWorkspace::PositionOverlays() {
     errorLabel_->setFixedWidth(std::clamp(width - 2 * kMargin, 100, 560));
     errorLabel_->adjustSize();
     errorLabel_->move((width - errorLabel_->width()) / 2, viewportHost_->height() - errorLabel_->height() - kMargin);
+    if (planeHint_) {
+        planeHint_->adjustSize();
+        planeHint_->move((width - planeHint_->width()) / 2, kMargin);
+        planeHint_->raise();
+    }
     viewCube_->raise();
     navBar_->raise();
     errorLabel_->raise();

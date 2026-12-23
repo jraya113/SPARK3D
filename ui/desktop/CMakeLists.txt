@@ -58,6 +58,7 @@ add_library(spark3d_ui_desktop STATIC
     src/model_browser.cpp
     src/model_files.cpp
     src/model_files.hpp
+    src/datum_commands.cpp
     src/navigation.cpp
     src/parameter_dialog.cpp
     src/parameter_sheet_commands.cpp
@@ -99,6 +100,12 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_view_tab.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
+    src/spacemouse_axes.hpp
+    src/spacemouse_bar.hpp
+    src/spacemouse_settings.cpp
+    src/spacemouse_settings.hpp
+    src/spacemouse_test.cpp
+    src/spacemouse_test.hpp
     src/theme.cpp
     src/theme.hpp
     src/value_box.cpp

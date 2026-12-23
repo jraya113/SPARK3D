@@ -1,8 +1,12 @@
 #pragma once
 
+#include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/viewport/viewport_types.hpp"
+
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,22 +28,34 @@ enum class SpaceMouseModel {
 };
 
 enum class SpaceMouseNavigationMode {
-    ObjectMode, // Moving puck moves the CAD model relative to camera (Inventor default)
-    CameraMode, // Moving puck flies the camera through the scene
+    ObjectMode, // The model follows the cap, as if held in the hand (Inventor default)
+    CameraMode, // The cap flies the camera through the scene
 };
 
-/// Filtered 6-DOF motion delta ready to apply to the VTK viewport camera.
-struct SpaceMouseMotionDelta {
-    double panX = 0.0;
-    double panY = 0.0;
-    double zoomFactor = 1.0; // >1 zoom in, <1 zoom out
-    double orbitAzimuthDeg = 0.0;
-    double orbitElevationDeg = 0.0;
-    double rollDeg = 0.0;
-    bool hasMotion = false;
+/// Which movement of the cap zooms. The other one moves the model up and down.
+enum class SpaceMouseZoom {
+    ForwardBackward,
+    UpDown,
 };
 
-/// Parsed raw HID report from any 3Dconnexion SpaceMouse device.
+/// How the cap is held now, seen by someone who looks at the screen: to the right, up along the
+/// screen and out of the screen towards them. Turns follow the right-hand rule around the same
+/// three directions. Speeds are per second.
+struct SpaceMouseMotion {
+    double right = 0.0;   // In heights of the view
+    double up = 0.0;      // In heights of the view
+    double towards = 0.0; // Natural logarithm of the zoom
+    double tilt = 0.0;    // Around the direction to the right, in radians. The far edge comes up.
+    double spin = 0.0;    // Around the direction up, in radians. Counterclockwise from above.
+    double roll = 0.0;    // Around the direction towards the user, in radians. The right side comes up.
+
+    [[nodiscard]] bool IsNone() const noexcept {
+        return right == 0.0 && up == 0.0 && towards == 0.0 && tilt == 0.0 && spin == 0.0 && roll == 0.0;
+    }
+};
+
+/// Parsed raw HID report from any 3Dconnexion SpaceMouse device. The axes are those of the device:
+/// x to the right, y towards the user and z down into the desk, with turns by the right-hand rule.
 struct SpaceMousePacket {
     bool hasTranslation = false;
     bool hasRotation = false;
@@ -62,19 +78,21 @@ struct SpaceMouseConfig {
     int16_t deadzone = 8;          // 0 .. 80 raw HID counts
     double responseExponent = 1.4; // >= 1.0 (precision near center, fast at full deflection)
 
-    bool invertPanX = false;
-    bool invertPanY = false;
-    bool invertZoom = false;
-    bool invertRx = false;
-    bool invertRy = false;
-    bool invertRz = false;
+    // By the movement of the cap
+    bool reverseRight = false;   // To the right and left
+    bool reverseForward = false; // Away and towards the user
+    bool reverseUp = false;      // Up and down
+    bool reverseTilt = false;    // Forward and backward
+    bool reverseRoll = false;    // To the side
+    bool reverseSpin = false;    // Twist
 
     bool dominantMode = false;     // Move only along the single strongest axis
     bool enablePanZoom = true;
     bool enableRotation = true;
-    bool lockHorizonRoll = false;  // Prevent accidental camera roll
+    bool lockHorizonRoll = false;  // Turn around the vertical of the model, and never roll
 
     SpaceMouseNavigationMode navigationMode = SpaceMouseNavigationMode::ObjectMode;
+    SpaceMouseZoom zoomBy = SpaceMouseZoom::ForwardBackward;
 
     /// Maps SpaceMouse HID button bit index (0..31) -> SPARK3D command ID.
     std::map<int, std::string> buttonBindings;
@@ -83,7 +101,7 @@ struct SpaceMouseConfig {
 };
 
 /// Model-agnostic, cross-platform 3Dconnexion SpaceMouse HID packet decoder
-/// and motion filter. Pure C++20 (zero OS-specific headers in this interface).
+/// and motion filter. No operating system headers and no Qt.
 class SpaceMouseController {
 public:
     explicit SpaceMouseController(SpaceMouseConfig config = SpaceMouseConfig::Default());
@@ -102,9 +120,16 @@ public:
         std::size_t size,
         SpaceMousePacket& outPacket) noexcept;
 
-    /// Applies deadzone, response curve, axis inversions, Dominant Mode, lock flags,
-    /// and Object/Camera mode sign rules to produce smooth camera deltas.
-    [[nodiscard]] SpaceMouseMotionDelta ProcessMotion(const SpaceMousePacket& packet) const noexcept;
+    /// Remembers how the cap is held. The device repeats its reports until the cap is let go, and
+    /// some models send movements and turns in reports of their own. `now` is in seconds.
+    void Feed(const SpaceMousePacket& packet, double now) noexcept;
+    /// The cap was let go, or its reports no longer reach the program.
+    void Release() noexcept { held_ = {}; }
+    /// How the cap was held in the last reports, or zeros when they stopped coming.
+    [[nodiscard]] SpaceMousePacket Held(double now) const noexcept;
+    /// What the cap asks for now, after the settings. It does not depend on how often the device
+    /// reports, so it has to be multiplied by the time that has passed.
+    [[nodiscard]] SpaceMouseMotion Motion(double now) const noexcept;
 
     /// Tracks button state transitions and returns rising-edge pressed button indices (0..31).
     [[nodiscard]] std::vector<int> UpdateButtons(uint32_t newMask);
@@ -126,11 +151,45 @@ public:
     void SetActiveModel(SpaceMouseModel model) noexcept { activeModel_ = model; }
     [[nodiscard]] SpaceMouseModel ActiveModel() const noexcept { return activeModel_; }
     [[nodiscard]] uint32_t LastButtonMask() const noexcept { return lastButtonMask_; }
+    /// How many buttons this model has, or 2 when that is not certain.
+    [[nodiscard]] static int ButtonCount(SpaceMouseModel model) noexcept;
+
+    // --- For the window that tests the device ---
+    /// While it is tested, it neither moves the view nor runs commands.
+    void SetTested(bool on) noexcept { tested_ = on; }
+    [[nodiscard]] bool IsTested() const noexcept { return tested_; }
+    /// Counts all reports of movements since the program started.
+    [[nodiscard]] uint64_t ReportCount() const noexcept { return reports_; }
+    /// Counts the mouse wheel events that came while the cap was held, and were left out.
+    void CountWheel() noexcept { ++wheels_; }
+    [[nodiscard]] uint64_t WheelCount() const noexcept { return wheels_; }
 
 private:
     SpaceMouseConfig config_;
     SpaceMouseModel activeModel_ = SpaceMouseModel::Unknown;
     uint32_t lastButtonMask_ = 0;
+    SpaceMousePacket held_;
+    double heldSince_ = 0.0;    // When the last report came
+    bool splitReports_ = false; // Movements and turns come in reports of their own
+    bool tested_ = false;
+    uint64_t reports_ = 0;
+    uint64_t wheels_ = 0;
 };
+
+/// The point that the model turns around: its middle while all of it can be seen, otherwise what is
+/// in the middle of the view. `inMiddle` is the place on the model there, if there is one.
+[[nodiscard]] kernel::Vec3 SpaceMousePivot(
+    const viewport::CameraState& camera, double width, double height, const std::optional<kernel::BoundingBox>& model,
+    const std::optional<kernel::Vec3>& inMiddle);
+
+/// The camera with the point it looks at moved to the depth of `at`, so that zooming in gets there.
+/// The picture stays the same.
+[[nodiscard]] viewport::CameraState FocusedAt(const viewport::CameraState& camera, const kernel::Vec3& at);
+
+/// The camera after the cap was held like this for some seconds. With `vertical`, the view turns
+/// around that direction of the model instead of rolling.
+[[nodiscard]] viewport::CameraState MovedCamera(
+    const viewport::CameraState& camera, const SpaceMouseMotion& motion, double seconds, const kernel::Vec3& pivot,
+    SpaceMouseNavigationMode mode, const std::optional<kernel::Vec3>& vertical = std::nullopt);
 
 } // namespace spark3d::ui::desktop

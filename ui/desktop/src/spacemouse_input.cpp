@@ -1,21 +1,22 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "drawing_canvas.hpp"
+#include "render_canvas.hpp"
+#include "render_page.hpp"
+#include "spacemouse_axes.hpp"
+#include "spacemouse_settings.hpp"
+
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 
-#include <QCheckBox>
-#include <QComboBox>
+#include <QApplication>
 #include <QCursor>
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QDoubleSpinBox>
-#include <QFormLayout>
-#include <QHBoxLayout>
-#include <QHeaderView>
-#include <QLabel>
+#include <QEvent>
+#include <QFrame>
 #include <QShowEvent>
-#include <QSpinBox>
-#include <QTableWidget>
-#include <QVBoxLayout>
+#include <QTimer>
+
+#include <algorithm>
+#include <cmath>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -25,6 +26,139 @@
 #endif
 
 namespace spark3d::ui::desktop {
+
+namespace {
+
+constexpr int kStepMs = 10;
+
+// A slow picture must not make the next step a big jump.
+constexpr double kLongestStep = 0.1;
+
+/// The 3Dconnexion driver turns the cap into a mouse wheel for programs that it has no profile for.
+/// SPARK3D reads the device itself, so that wheel would move the view a second time.
+class WheelOfDriver final : public QObject {
+public:
+    WheelOfDriver(SpaceMouseController& device, QObject* parent) : QObject(parent), device_(device) {
+        qApp->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() == QEvent::Wheel && !device_.Motion(SpaceMouseNow()).IsNone()) {
+            device_.CountWheel();
+            return true;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    SpaceMouseController& device_;
+};
+
+} // namespace
+
+void DesktopWorkspace::StartSpaceMouse() {
+    spaceMouse_.SetConfig(LoadSpaceMouseConfig());
+    spaceMouseTimer_ = new QTimer(this);
+    spaceMouseTimer_->setObjectName(QStringLiteral("spaceMouseTimer"));
+    spaceMouseTimer_->setTimerType(Qt::PreciseTimer);
+    spaceMouseTimer_->setInterval(kStepMs);
+    connect(spaceMouseTimer_, &QTimer::timeout, this, &DesktopWorkspace::MoveBySpaceMouse);
+    new WheelOfDriver(spaceMouse_, this);
+}
+
+void DesktopWorkspace::OnSpaceMouseReport(const SpaceMousePacket& packet) {
+    if (packet.hasButtons) {
+        for (const int button : spaceMouse_.UpdateButtons(packet.buttonMask)) {
+            if (const auto command = spaceMouse_.CommandForButton(button); !command.empty() && !spaceMouse_.IsTested()) {
+                DispatchSpaceMouseCommand(QString::fromStdString(command));
+            }
+        }
+    }
+    const double now = SpaceMouseNow();
+    spaceMouse_.Feed(packet, now);
+    if (!spaceMouseTimer_->isActive() && !spaceMouse_.IsTested() && !spaceMouse_.Motion(now).IsNone()) {
+        spaceMouseMovedAt_ = now;
+        spaceMousePivotKnown_ = false;
+        spaceMouseTimer_->start();
+    }
+}
+
+void DesktopWorkspace::MoveBySpaceMouse() {
+    const double now = SpaceMouseNow();
+    const SpaceMouseMotion motion = spaceMouse_.Motion(now);
+    if (motion.IsNone() || !viewport_ || spaceMouse_.IsTested()) {
+        spaceMouseTimer_->stop();
+        return;
+    }
+    const double seconds = std::clamp(now - spaceMouseMovedAt_, 0.0, kLongestStep);
+    spaceMouseMovedAt_ = now;
+    const auto& config = spaceMouse_.Config();
+
+    if (drawingShown_) {
+        // A sheet lies flat on the screen, so it only moves and zooms.
+        const double sign = config.navigationMode == SpaceMouseNavigationMode::ObjectMode ? 1.0 : -1.0;
+        const double step = sign * seconds * drawingCanvas_->height();
+        drawingCanvas_->PanBy({motion.right * step, -motion.up * step});
+        drawingCanvas_->ZoomAt(QPointF(drawingCanvas_->rect().center()), std::exp(sign * motion.towards * seconds));
+        return;
+    }
+
+    RenderCanvas* picture = renderShown_ ? &renderPage_->Canvas() : nullptr;
+    if (!picture && viewport_->IsTurning()) {
+        spaceMousePivotKnown_ = false; // Pressing a button of the device also nudges its cap.
+        return;
+    }
+    viewport::CameraState camera = picture ? picture->Camera() : viewport_->CaptureCameraState();
+    if (!spaceMousePivotKnown_) {
+        // It stays the same until the cap is let go, so that the model does not wobble.
+        spaceMousePivotKnown_ = true;
+        const QSizeF size = picture ? picture->PictureRect().size() : QSizeF(viewport_->size());
+        spaceMousePivot_ = SpaceMousePivot(
+            camera, size.width(), size.height(), viewport_->VisibleBox(),
+            picture ? std::nullopt : viewport_->PointInMiddle());
+        if (viewLock_ && !picture) {
+            spaceMousePivot_ = viewLock_->at;
+        }
+        camera = FocusedAt(camera, spaceMousePivot_);
+        if (!picture) {
+            viewport_->RememberView();
+            miniToolbar_->hide();
+        }
+    }
+    const auto vertical = config.lockHorizonRoll ? std::optional(documentView_.frame.up) : std::nullopt;
+    camera = MovedCamera(camera, motion, seconds, spaceMousePivot_, config.navigationMode, vertical);
+    if (picture) {
+        picture->SetCamera(camera);
+    } else {
+        viewport_->RestoreCameraState(camera);
+    }
+}
+
+void DesktopWorkspace::OnShowSpaceMouseSettings() {
+#ifdef _WIN32
+    // Names the device before its cap is moved for the first time.
+    UINT count = 0;
+    GetRawInputDeviceList(nullptr, &count, sizeof(RAWINPUTDEVICELIST));
+    std::vector<RAWINPUTDEVICELIST> devices(count);
+    count = devices.empty() ? 0 : GetRawInputDeviceList(devices.data(), &count, sizeof(RAWINPUTDEVICELIST));
+    for (UINT i = 0; count != static_cast<UINT>(-1) && i < count; ++i) {
+        RID_DEVICE_INFO info{};
+        info.cbSize = sizeof(info);
+        UINT size = sizeof(info);
+        if (GetRawInputDeviceInfoW(devices[i].hDevice, RIDI_DEVICEINFO, &info, &size) != static_cast<UINT>(-1) &&
+            info.dwType == RIM_TYPEHID && info.hid.usUsagePage == 0x01 && info.hid.usUsage == 0x08) {
+            const auto model = SpaceMouseController::DetectModel(
+                static_cast<uint16_t>(info.hid.dwVendorId), static_cast<uint16_t>(info.hid.dwProductId));
+            if (model != SpaceMouseModel::Unknown) {
+                spaceMouse_.SetActiveModel(model);
+            }
+        }
+    }
+#endif
+    if (EditSpaceMouseSettings(spaceMouse_, this)) {
+        emit StatusMessage(tr("SpaceMouse settings updated."));
+    }
+}
 
 void DesktopWorkspace::showEvent(QShowEvent* event) {
     QMainWindow::showEvent(event);
@@ -38,9 +172,6 @@ void DesktopWorkspace::showEvent(QShowEvent* event) {
 
 void DesktopWorkspace::RegisterSpaceMouseRawInput() {
 #ifdef _WIN32
-    if (spaceMouseRegistered_) {
-        return;
-    }
     HWND hwnd = reinterpret_cast<HWND>(winId());
     if (!hwnd) {
         return;
@@ -50,9 +181,7 @@ void DesktopWorkspace::RegisterSpaceMouseRawInput() {
     rid.usUsage = 0x08;     // Multi-axis Controller (3Dconnexion SpaceMouse family)
     rid.dwFlags = 0;        // Receive input when app has focus
     rid.hwndTarget = hwnd;
-    if (RegisterRawInputDevices(&rid, 1, sizeof(rid))) {
-        spaceMouseRegistered_ = true;
-    }
+    RegisterRawInputDevices(&rid, 1, sizeof(rid)); // Again when shown, as the window may be a new one
 #endif
 }
 
@@ -110,111 +239,6 @@ void DesktopWorkspace::DispatchSpaceMouseCommand(const QString& commandId) {
     ExecuteRegistryCommand(commandId);
 }
 
-void DesktopWorkspace::OnShowSpaceMouseSettings() {
-    QDialog dlg(this);
-    dlg.setWindowTitle(tr("3Dconnexion SpaceMouse Settings"));
-    dlg.resize(520, 480);
-    auto* root = new QVBoxLayout(&dlg);
-
-    auto* devLabel = new QLabel(
-        tr("Detected Device: <b>%1</b><br/>Supported: SpaceMouse Wireless (USB / Receiver / Bluetooth), "
-           "Compact, Pro, Pro Wireless, Enterprise, Universal Receiver")
-            .arg(QString::fromLatin1(SpaceMouseController::ModelDisplayName(spaceMouse_.ActiveModel()))),
-        &dlg);
-    devLabel->setWordWrap(true);
-    root->addWidget(devLabel);
-
-    auto* form = new QFormLayout();
-    auto& cfg = spaceMouse_.Config();
-
-    auto* modeCombo = new QComboBox(&dlg);
-    modeCombo->addItems({tr("Object Mode (Inventor default)"), tr("Camera Mode (Fly-through)")});
-    modeCombo->setCurrentIndex(cfg.navigationMode == SpaceMouseNavigationMode::ObjectMode ? 0 : 1);
-
-    auto* overallSpin = new QDoubleSpinBox(&dlg);
-    overallSpin->setRange(0.1, 5.0); overallSpin->setSingleStep(0.1); overallSpin->setValue(cfg.overallSpeed);
-    auto* transSpin = new QDoubleSpinBox(&dlg);
-    transSpin->setRange(0.1, 5.0); transSpin->setSingleStep(0.1); transSpin->setValue(cfg.translationSpeed);
-    auto* rotSpin = new QDoubleSpinBox(&dlg);
-    rotSpin->setRange(0.1, 5.0); rotSpin->setSingleStep(0.1); rotSpin->setValue(cfg.rotationSpeed);
-    auto* zoomSpin = new QDoubleSpinBox(&dlg);
-    zoomSpin->setRange(0.1, 5.0); zoomSpin->setSingleStep(0.1); zoomSpin->setValue(cfg.zoomSpeed);
-    auto* dzSpin = new QSpinBox(&dlg);
-    dzSpin->setRange(0, 80); dzSpin->setValue(cfg.deadzone);
-
-    auto* chkDom = new QCheckBox(tr("Dominant Mode (single strongest axis)"), &dlg);
-    chkDom->setChecked(cfg.dominantMode);
-    auto* chkPanZoom = new QCheckBox(tr("Enable Pan / Zoom"), &dlg);
-    chkPanZoom->setChecked(cfg.enablePanZoom);
-    auto* chkRot = new QCheckBox(tr("Enable Rotation (Tilt / Spin / Roll)"), &dlg);
-    chkRot->setChecked(cfg.enableRotation);
-    auto* chkLockRoll = new QCheckBox(tr("Lock Horizon (disable camera roll)"), &dlg);
-    chkLockRoll->setChecked(cfg.lockHorizonRoll);
-
-    auto* invRow = new QHBoxLayout();
-    auto* chkInvX = new QCheckBox(tr("Inv X"), &dlg); chkInvX->setChecked(cfg.invertPanX);
-    auto* chkInvY = new QCheckBox(tr("Inv Y"), &dlg); chkInvY->setChecked(cfg.invertPanY);
-    auto* chkInvZ = new QCheckBox(tr("Inv Z"), &dlg); chkInvZ->setChecked(cfg.invertZoom);
-    auto* chkInvRx = new QCheckBox(tr("Inv Rx"), &dlg); chkInvRx->setChecked(cfg.invertRx);
-    auto* chkInvRy = new QCheckBox(tr("Inv Ry"), &dlg); chkInvRy->setChecked(cfg.invertRy);
-    auto* chkInvRz = new QCheckBox(tr("Inv Rz"), &dlg); chkInvRz->setChecked(cfg.invertRz);
-    invRow->addWidget(chkInvX); invRow->addWidget(chkInvY); invRow->addWidget(chkInvZ);
-    invRow->addWidget(chkInvRx); invRow->addWidget(chkInvRy); invRow->addWidget(chkInvRz);
-
-    form->addRow(tr("Navigation Mode:"), modeCombo);
-    form->addRow(tr("Overall Speed:"), overallSpin);
-    form->addRow(tr("Pan Speed:"), transSpin);
-    form->addRow(tr("Rotation Speed:"), rotSpin);
-    form->addRow(tr("Zoom Speed:"), zoomSpin);
-    form->addRow(tr("Deadzone (counts):"), dzSpin);
-    form->addRow(chkDom);
-    form->addRow(chkPanZoom);
-    form->addRow(chkRot);
-    form->addRow(chkLockRoll);
-    form->addRow(tr("Axis Inversion:"), invRow);
-    root->addLayout(form);
-
-    auto* btnTbl = new QTableWidget(&dlg);
-    btnTbl->setColumnCount(3);
-    btnTbl->setHorizontalHeaderLabels({tr("Bit"), tr("Hardware Button"), tr("Mapped Command")});
-    btnTbl->horizontalHeader()->setStretchLastSection(true);
-    btnTbl->setRowCount(static_cast<int>(cfg.buttonBindings.size()));
-    int r = 0;
-    for (const auto& [bit, cmdId] : cfg.buttonBindings) {
-        btnTbl->setItem(r, 0, new QTableWidgetItem(QString::number(bit)));
-        btnTbl->setItem(r, 1, new QTableWidgetItem(QString::fromLatin1(SpaceMouseController::DefaultButtonLabel(bit))));
-        btnTbl->setItem(r, 2, new QTableWidgetItem(QString::fromStdString(cmdId)));
-        ++r;
-    }
-    root->addWidget(btnTbl);
-
-    auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    root->addWidget(btns);
-
-    if (dlg.exec() != QDialog::Accepted) return;
-    cfg.navigationMode = modeCombo->currentIndex() == 0
-                             ? SpaceMouseNavigationMode::ObjectMode
-                             : SpaceMouseNavigationMode::CameraMode;
-    cfg.overallSpeed = overallSpin->value();
-    cfg.translationSpeed = transSpin->value();
-    cfg.rotationSpeed = rotSpin->value();
-    cfg.zoomSpeed = zoomSpin->value();
-    cfg.deadzone = static_cast<int16_t>(dzSpin->value());
-    cfg.dominantMode = chkDom->isChecked();
-    cfg.enablePanZoom = chkPanZoom->isChecked();
-    cfg.enableRotation = chkRot->isChecked();
-    cfg.lockHorizonRoll = chkLockRoll->isChecked();
-    cfg.invertPanX = chkInvX->isChecked();
-    cfg.invertPanY = chkInvY->isChecked();
-    cfg.invertZoom = chkInvZ->isChecked();
-    cfg.invertRx = chkInvRx->isChecked();
-    cfg.invertRy = chkInvRy->isChecked();
-    cfg.invertRz = chkInvRz->isChecked();
-    emit StatusMessage(tr("SpaceMouse settings updated."));
-}
-
 bool DesktopWorkspace::nativeEvent(const QByteArray& eventType, void* message, qintptr* result) {
 #ifdef _WIN32
     // Full 3Dconnexion SpaceMouse Raw Input handler (Usage Page 0x01 / Usage 0x08).
@@ -256,34 +280,8 @@ bool DesktopWorkspace::nativeEvent(const QByteArray& eventType, void* message, q
                             if (!SpaceMouseController::ParseRawHidReport(base + i * stride, stride, pkt)) {
                                 continue;
                             }
-                            if (pkt.hasButtons) {
-                                const auto pressed = spaceMouse_.UpdateButtons(pkt.buttonMask);
-                                for (const int bit : pressed) {
-                                    const auto cmd = spaceMouse_.CommandForButton(bit);
-                                    if (!cmd.empty()) {
-                                        DispatchSpaceMouseCommand(QString::fromStdString(cmd));
-                                    }
-                                }
-                            }
-                            if (pkt.hasTranslation || pkt.hasRotation) {
-                                const auto delta = spaceMouse_.ProcessMotion(pkt);
-                                if (delta.hasMotion) {
-                                    if (delta.panX != 0.0 || delta.panY != 0.0) {
-                                        viewport_->PanBy(delta.panX, delta.panY);
-                                    }
-                                    if (std::abs(delta.zoomFactor - 1.0) > 1.0e-6) {
-                                        viewport_->ZoomBy(delta.zoomFactor);
-                                    }
-                                    if (delta.orbitAzimuthDeg != 0.0 || delta.orbitElevationDeg != 0.0) {
-                                        viewport_->OrbitBy(delta.orbitAzimuthDeg, delta.orbitElevationDeg);
-                                    }
-                                    if (delta.rollDeg != 0.0) {
-                                        viewport_->RollBy(delta.rollDeg);
-                                    }
-                                }
-                            }
+                            OnSpaceMouseReport(pkt);
                         }
-                        return true;
                     }
                 }
             }

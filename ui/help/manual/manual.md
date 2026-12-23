@@ -327,9 +327,25 @@ The most useful ones are also under [Keyboard shortcuts](#shortcuts).
 
 #### SpaceMouse {#spaceMouseButton icon=spacemouse}
 
-Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each axis, and whether it may turn the view.
+Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each movement, and what zooms.
 
-On Windows, a SpaceMouse turns, pans and zooms the view while SPARK3D is the active window. The dialog also lists what each button does. The settings return to their defaults when you restart SPARK3D.
+On Windows, a SpaceMouse moves the view while SPARK3D is the active window. The model follows the cap as if you held it in your hand:
+
+- Push the cap right or left, or pull it up and press it down, to move the model the same way.
+- Push the cap away from you to zoom out, and pull it towards you to zoom in.
+- Tilt or twist the cap to turn the model the same way. It turns around its middle while you can see all of it, and otherwise around what is in the middle of the view.
+
+On a drawing sheet, the cap moves and zooms the sheet.
+
+The window shows what the device reports while you move the cap. If a movement goes the wrong way, select **Reverse** beside it. Changes work at once, and SPARK3D remembers them when you select **OK**. The window also lists what each button does.
+
+**Test Device** opens a window to check the SpaceMouse:
+
+- A picture of the cap moves the way you move yours, and a part beside it moves with your settings.
+- A bar for each movement shows its strength, and the lowest and highest value it has reached. A good device gets near -350 and 350.
+- Each button lights up while you press it, and keeps a colored frame afterwards.
+
+While this window is open, the SpaceMouse does not move your model and its buttons run no commands. **Start Again** clears the results.
 
 ## Sketching {#sketching}
 
@@ -349,8 +365,10 @@ When the window is not wide enough, the constraints and Construct are in the **C
 
 Opens a flat drawing on a face or on a plane, and turns the view to look straight at it. Other commands turn it into a solid.
 
-- **On a face:** select a flat face first.
-- **On a plane:** select nothing, start the command, and choose the YZ, XZ or XY plane or one of your work planes.
+- **Select first:** click a flat face of the part, a plane in the 3D view, or a plane in the model browser. Then start the command. The sketch opens there.
+- **Start first:** with nothing selected, all planes appear in the 3D view. Click a flat face or a plane, there or in the model browser. **Esc** cancels.
+
+You can also right-click a plane in the model browser and choose **New Sketch**.
 
 #### Edit Sketch {#tablet.edit_sketch icon=edit-sketch}
 
@@ -367,6 +385,15 @@ Keeps the sketch and goes back to the model. The view turns back to where it was
 #### Cancel Sketch {#sketch.cancel icon=cancel-sketch}
 
 Closes the sketch without keeping your changes to it.
+
+### Origin planes and axes {#origin}
+
+Every part has the X axis (red), the Y axis (green), the Z axis (blue), the YZ, XZ and XY planes, and the center point where they meet. They are listed in the model browser under **Origin**. Work planes are in the list of features.
+
+- **Show or hide one:** right-click it and choose **Visibility**. Hidden ones have a gray name.
+- **Show or hide several:** right-click **Origin** and choose **Show Planes**, **Hide Planes**, **Show All** or **Hide All**.
+
+At first the axes, the center point and work planes are visible, and the three origin planes are hidden. The choice is saved with the document. Selecting a hidden one shows it until you select something else.
 
 ### Draw {#sketch-draw}
 
@@ -735,7 +762,7 @@ Whatever the command can't explain stays as a fixed shape at the start of the hi
 
 ### Work planes, axes and points {#work-features}
 
-Work features are references for other commands. They appear in the model browser and are not drawn in the 3D view.
+Work features are references for other commands. They appear in the model browser. Work planes are also drawn in the 3D view, and [Visibility](#origin) hides them.
 
 #### Work Plane {#workPlaneButton model.work_plane icon=work-plane}
 
@@ -2928,7 +2955,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Leave out single copies of a pattern.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
-- Show work planes, axes and points in the 3D view.
+- Show work axes and work points in the 3D view.
 - Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Add center lines by hand, or put a shaded view on a drawing.
