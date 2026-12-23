@@ -124,6 +124,7 @@ gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 add_executable(spark3d_generator_tests
     frame_tests.cpp
     generator_tests.cpp
+    calculator_tests.cpp
     drive_tests.cpp
     library_tests.cpp
     mold_base_tests.cpp
@@ -140,6 +141,7 @@ target_link_libraries(spark3d_generator_tests
         spark3d::kernel
         spark3d::document
         spark3d::generators
+        spark3d::calculators
         GTest::gtest
         GTest::gtest_main
 )
@@ -738,6 +740,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_feature_tests.cpp
         desktop_part_command_tests.cpp
         desktop_frame_tests.cpp
+        desktop_calculator_tests.cpp
         desktop_generator_tests.cpp
         desktop_render_tests.cpp
         desktop_interface_tests.cpp

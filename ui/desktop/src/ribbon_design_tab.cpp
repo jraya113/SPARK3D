@@ -48,7 +48,10 @@ void DesktopWorkspace::BuildDesignTab() {
                                  tr("Adds the plates, guides and screws around the two halves of a mold")))}},
              {tr("Spring"),
               {large(CommandItem("springButton", tr("Spring"), "design.spring",
-                                 tr("Makes a compression, extension, torsion or disc spring")))}}}),
+                                 tr("Makes a compression, extension, torsion or disc spring")))}},
+             {tr("Calculate"),
+              {large({QStringLiteral("calculatorsButton"), tr("Calculators"), QStringLiteral("calculator"),
+                      [this]() { OnShowCalculators(); }, tr("Checks the strength and life of gears, bearings, shafts, beams, bolts, welds and more")})}}}),
         tr("Design"));
 }
 

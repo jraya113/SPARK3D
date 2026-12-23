@@ -2607,6 +2607,16 @@ Puts one or more stiffening plates into the corner between two flat faces.
 
 The plates stand in the middle of the length that both faces share. **Cut off the inner corner** leaves room for a weld.
 
+#### Calculators {#calculatorsButton icon=calculator}
+
+Checks gears, bearings, shafts, belts, chains, beams, columns, plates, bolts, welds, keys, fits and more by hand formulas.
+
+Choose what to calculate at the left and set the values in the middle. The results follow at once, with **OK** or **Not OK** where there is a limit. The strength comes from the material of the part, or from one that you choose. A round face that you click in the model gives its diameter. Every value also takes a formula with the parameters of the part.
+
+**Save the selected result as the parameter** makes a result drive the model. **Copy Report** puts the values, results and formulas on the clipboard.
+
+These are the formulas of textbooks for a first design. They don't replace the proof that a standard or an authority asks for.
+
 #### Cut List {#cutListButton icon=cut-list}
 
 Lists the members of frames, pipes, bent tubes and wires with their length, the angles of their ends and their mass.

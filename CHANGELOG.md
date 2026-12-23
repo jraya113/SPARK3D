@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Calculators**: A window with 16 calculators for gears, bearings, shafts, belts, chains, clutches, beams, columns, plates, pressure, bolts, welds, fits, press fits, keys, splines and power screws. Results can be saved as parameters or copied as a report.
 - **Belts, chains, cams, splines and O-rings**: Belt or Chain makes V-belts, toothed belts and roller chains with their wheels, and finds the distance that fits a standard length. Cam makes a disc, plate or drum from the motion of its follower. Spline cuts the teeth of a shaft or hub, and O-Ring cuts the groove and adds the ring.
 - **Saved features**: Save Feature keeps a boss, pocket or other group of features in a file. Insert Feature puts it onto a face of another part, where you click, with new sizes.
 - **Families of parts and assemblies**: The Table of Sizes can give each version its own part number and other properties, and an assembly can have versions that take other versions of its parts.

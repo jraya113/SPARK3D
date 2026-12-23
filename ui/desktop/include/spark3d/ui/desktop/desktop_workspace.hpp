@@ -643,6 +643,8 @@ private:
     void OnFastenerStacks();
     void OnShowBom();
     void OnShowCutList();
+    /// Strength and life of machine parts, in a window beside the model.
+    void OnShowCalculators();
     [[nodiscard]] std::vector<document::BomLine> PartLines() const;
     [[nodiscard]] static QString PartNumberOf(const document::BomLine& line);
     [[nodiscard]] static QString PartNameOf(const document::BomLine& line);

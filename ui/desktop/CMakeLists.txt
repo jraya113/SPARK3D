@@ -57,6 +57,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form.hpp
     src/cut_list_dialog.cpp
     src/feature_form_frames.cpp
+    src/calculator_window.cpp
     src/feature_form_drives.cpp
     src/feature_form_generated.cpp
     src/feature_form_routes.cpp
@@ -223,6 +224,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::rocketry
         spark3d::drawing
         spark3d::mbd
+        spark3d::calculators
         spark3d::materials
         spark3d::inspection
         spark3d::electronics
