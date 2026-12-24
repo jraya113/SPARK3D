@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -495,7 +496,7 @@ void DesktopWorkspace::OnShowConfigurations() {
         build(tr("Building every configuration..."), [](const auto&, const auto&) { return QString(); });
     });
     const auto exportTo = [&](const QString& ending) {
-        const QString folder = QFileDialog::getExistingDirectory(&dialog, tr("Export All"), QFileInfo(documentPath_).path());
+        const QString folder = files::ExistingDirectory(&dialog, tr("Export All"), QFileInfo(documentPath_).path());
         if (folder.isEmpty()) {
             return;
         }
@@ -554,7 +555,7 @@ void DesktopWorkspace::OnShowConfigurations() {
 
     const QString kinds = document::CanUseExcelFiles() ? tr("Spreadsheets (*.xlsx *.csv)") : tr("CSV Files (*.csv)");
     connect(read, &QPushButton::clicked, &dialog, [&]() {
-        const QString file = QFileDialog::getOpenFileName(&dialog, tr("Read Spreadsheet"), QFileInfo(documentPath_).path(), kinds);
+        const QString file = files::OpenFileName(&dialog, tr("Read Spreadsheet"), QFileInfo(documentPath_).path(), kinds);
         if (file.isEmpty()) {
             return;
         }
@@ -567,8 +568,8 @@ void DesktopWorkspace::OnShowConfigurations() {
         changed(session_.SetConfigurations(found.value));
     });
     connect(save, &QPushButton::clicked, &dialog, [&]() {
-        QFileDialog files(&dialog, tr("Save as Spreadsheet"), QFileInfo(documentPath_).path(),
-                          document::CanUseExcelFiles() ? tr("Excel Files (*.xlsx);;CSV Files (*.csv)") : tr("CSV Files (*.csv)"));
+        files::Dialog files(&dialog, tr("Save as Spreadsheet"), QFileInfo(documentPath_).path(),
+                            document::CanUseExcelFiles() ? tr("Excel Files (*.xlsx);;CSV Files (*.csv)") : tr("CSV Files (*.csv)"));
         files.setAcceptMode(QFileDialog::AcceptSave);
         const QString usual = document::CanUseExcelFiles() ? QStringLiteral("xlsx") : QStringLiteral("csv");
         files.setDefaultSuffix(usual);

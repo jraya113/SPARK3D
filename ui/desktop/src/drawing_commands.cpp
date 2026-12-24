@@ -3,6 +3,7 @@
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "harness_sheets.hpp"
 #include "parameter_dialog.hpp"
@@ -11,6 +12,7 @@
 #include "sign_form.hpp"
 #include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/noted_threads.hpp"
 #include "spark3d/document/project_properties.hpp"
@@ -20,6 +22,7 @@
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/feature_notes.hpp"
 #include "spark3d/drawing/template.hpp"
+#include "spark3d/generators/library.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -35,6 +38,7 @@
 #include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QProgressDialog>
@@ -51,6 +55,7 @@
 #include <filesystem>
 #include <map>
 #include <numbers>
+#include <set>
 #include <system_error>
 #include <utility>
 
@@ -85,6 +90,19 @@ QComboBox* AddArrangement(ParameterDialog& panel, const std::vector<std::pair<QS
     auto* choice = panel.AddChoice(QStringLiteral("arrangement"), DesktopWorkspace::tr("Parts:"), names);
     choice->setCurrentIndex(index);
     return choice;
+}
+
+/// Whether this is a standard part that drawing standards do not cut along its length.
+bool StaysWhole(const std::string& file) {
+    using generators::LibraryGroup;
+    const auto item = generators::ReadLibraryKey(file);
+    const auto* family = item ? generators::FindLibraryFamily(item->family) : nullptr;
+    if (!family) {
+        return false;
+    }
+    const auto group = family->group;
+    return group == LibraryGroup::Bolts || group == LibraryGroup::SetScrews || group == LibraryGroup::Nuts || group == LibraryGroup::Washers ||
+           group == LibraryGroup::Pins || group == LibraryGroup::Rivets;
 }
 
 /// Gives the bodies the threads that are noted on their round faces.
@@ -376,6 +394,7 @@ std::shared_ptr<drawing::Model> DesktopWorkspace::MakeDrawingModel(int source) {
         }
     }
     std::vector<drawing::ModelBody> bodies;
+    const auto features = session_.ListFeatures();
     for (const auto& body : session_.ListBodies()) {
         auto shape = session_.GetBodyShape(body.id);
         if (!shape) {
@@ -392,6 +411,8 @@ std::shared_ptr<drawing::Model> DesktopWorkspace::MakeDrawingModel(int source) {
         if (const auto color = colors.find(body.id); color != colors.end()) {
             part.color = color->second;
         }
+        const auto placed = document::ComponentOfBody(features, body.id);
+        part.staysWhole = placed.component && StaysWhole(placed.component->componentFile);
         bodies.push_back(std::move(part));
     }
     AddThreads(session_, bodies);
@@ -837,6 +858,24 @@ void DesktopWorkspace::EditDrawingView(int id) {
         method = panel.AddChoice(QStringLiteral("method"), tr("Slanted parts of the line:"), {tr("Aligned, turned flat in true size"), tr("Projected, as seen from the front")});
         method->setCurrentIndex(old.cutUnfolds ? 0 : 1);
     }
+    // A section can leave some of the parts whole.
+    QListWidget* whole = nullptr;
+    const auto known = drawing::InfoOf(drawingCanvas_->Info(), source);
+    if ((old.kind == ViewKind::Section || !old.breakOuts.empty()) && CountOfBodies(source) > 1) {
+        whole = panel.AddList(QStringLiteral("whole"), tr("Checked parts are not cut:"), false);
+        const std::set<std::string> uncut(old.whole.begin(), old.whole.end());
+        for (std::size_t i = 0; i < known.parts.size(); ++i) {
+            const auto& part = known.parts[i];
+            if (part.bodies.empty()) {
+                continue;
+            }
+            auto* row = new QListWidgetItem(QString::fromStdString(part.name), whole);
+            row->setData(Qt::UserRole, static_cast<int>(i));
+            const auto count = std::count_if(part.bodies.begin(), part.bodies.end(), [&](const std::string& body) { return uncut.contains(body); });
+            row->setCheckState(count == static_cast<std::ptrdiff_t>(part.bodies.size()) ? Qt::Checked : count > 0 ? Qt::PartiallyChecked
+                                                                                                                  : Qt::Unchecked);
+        }
+    }
     QComboBox* fence = nullptr;
     if (old.kind == ViewKind::Detail) {
         fence = panel.AddChoice(QStringLiteral("fence"), tr("Shape:"), {tr("Circle"), tr("Rectangle")});
@@ -860,6 +899,20 @@ void DesktopWorkspace::EditDrawingView(int id) {
             view.threads = threads->isChecked();
             if (method) {
                 view.cutUnfolds = method->currentIndex() == 0;
+            }
+            if (whole) {
+                std::set<std::string> uncut(old.whole.begin(), old.whole.end());
+                for (int i = 0; i < whole->count(); ++i) {
+                    const auto state = whole->item(i)->checkState();
+                    for (const auto& body : known.parts[static_cast<std::size_t>(whole->item(i)->data(Qt::UserRole).toInt())].bodies) {
+                        if (state == Qt::Checked) {
+                            uncut.insert(body);
+                        } else if (state == Qt::Unchecked) {
+                            uncut.erase(body);
+                        }
+                    }
+                }
+                view.whole.assign(uncut.begin(), uncut.end());
             }
             view.centerMarks = marks->isChecked();
             view.annotations = annotations->isChecked();
@@ -942,7 +995,11 @@ void DesktopWorkspace::EditBreakOut(int viewId, std::size_t index, drawing::Brea
     const auto& model = drawingCanvas_->CurrentModel();
     const bool isNew = index >= drawing::FindView(drawingCanvas_->CurrentSheet(), viewId)->breakOuts.size();
     const auto change = [&](Drawing&, Sheet& sheet) {
-        auto& all = drawing::FindView(sheet, viewId)->breakOuts;
+        auto& view = *drawing::FindView(sheet, viewId);
+        auto& all = view.breakOuts;
+        if (all.empty() && view.kind != ViewKind::Section) {
+            view.whole = model.StayingWhole(drawing::SourceOf(sheet, view)); // Bolts and the like are never cut.
+        }
         if (index < all.size()) {
             all[index] = breakOut;
         } else {
@@ -1061,6 +1118,15 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
                      ? nullptr
                      : panel.AddCheck(QStringLiteral("clear"), tr("Gaps where its lines cross other dimensions"), old.clear);
     auto* prefix = panel.AddText(QStringLiteral("prefix"), tr("Text before:"), QString::fromStdString(old.prefix));
+    if (!drawing::IsRound(old.kind) && old.kind != Kind::Angle) {
+        auto* diameter = panel.AddButton(QStringLiteral("diameterSign"), tr("\u00d8 before the size"));
+        diameter->setToolTip(tr("Says that the size is a diameter. A second click takes the sign away."));
+        connect(diameter, &QPushButton::clicked, &panel, [prefix]() {
+            const QString sign(QChar(0x00d8));
+            const QString text = prefix->text();
+            prefix->setText(text.contains(sign) ? QString(text).remove(sign) : text + sign);
+        });
+    }
     auto* suffix = panel.AddText(QStringLiteral("suffix"), tr("Text after:"), QString::fromStdString(old.suffix));
     for (auto* text : {prefix, suffix}) {
         text->setToolTip(tr("ASME signs: (CB) counterbore, (CS) countersink, (SF) spotface, (DEEP) depth, (SQ) square, (ST) statistical "
@@ -1577,11 +1643,11 @@ void DesktopWorkspace::OnExportDrawing(DrawingFormat format) {
     }
     const QString kind = dwg ? QStringLiteral(".dwg") : onlyOne ? QStringLiteral(".dxf")
                                                                 : QStringLiteral(".pdf");
-    QString file = QFileDialog::getSaveFileName(this, dwg ? tr("Export Sheet as DWG") : onlyOne ? tr("Export Sheet as DXF")
-                                                                                                : tr("Export Drawing as PDF"),
-                                                documentName_ + kind,
-                                                dwg ? tr("DWG Files (*.dwg)") : onlyOne ? tr("DXF Files (*.dxf)")
-                                                                                        : tr("PDF Files (*.pdf)"));
+    QString file = files::SaveFileName(this, dwg ? tr("Export Sheet as DWG") : onlyOne ? tr("Export Sheet as DXF")
+                                                                                       : tr("Export Drawing as PDF"),
+                                       documentName_ + kind,
+                                       dwg ? tr("DWG Files (*.dwg)") : onlyOne ? tr("DXF Files (*.dxf)")
+                                                                               : tr("PDF Files (*.pdf)"));
     if (file.isEmpty()) {
         return;
     }

@@ -203,6 +203,8 @@ private:
     [[nodiscard]] int ItemAt(const kernel::Vec2& at) const;
     [[nodiscard]] std::shared_ptr<const drawing::ViewGeometry> GeometryOf(const drawing::View& view) const;
     [[nodiscard]] std::optional<drawing::Anchor> AnchorAt(const drawing::View& view, const kernel::Vec2& at) const;
+    /// Whether the view draws a line here, also one that a dimension cannot use.
+    [[nodiscard]] bool IsOnLine(const drawing::View& view, const drawing::Vec2& at) const;
     /// The view that the running tool works on, or null.
     [[nodiscard]] const drawing::View* ToolView() const;
     /// A place for the cutting line, in the coordinates of the view. It snaps to points of the

@@ -2,6 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "feature_form.hpp"
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
@@ -286,7 +287,7 @@ void DesktopWorkspace::OnMakePart() {
     const auto summary = std::find_if(summaries.begin(), summaries.end(), [&](const auto& b) { return b.id == body; });
     const QString suggestion = QDir(QFileInfo(documentPath_).absolutePath())
                                    .filePath(QString::fromStdString(summary->name.empty() ? body : summary->name) + QStringLiteral(".spark3d"));
-    QFileDialog dialog(this, tr("Make Part"), suggestion, tr("SPARK3D Documents (*.spark3d)"));
+    files::Dialog dialog(this, tr("Make Part"), suggestion, tr("SPARK3D Documents (*.spark3d)"));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setDefaultSuffix(QStringLiteral("spark3d"));
     dialog.selectFile(suggestion);

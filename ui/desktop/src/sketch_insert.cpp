@@ -1,5 +1,6 @@
 // Puts drawing files and pictures into the open sketch.
 #include "parameter_dialog.hpp"
+#include "file_dialogs.hpp"
 #include "picture_file.hpp"
 #include "sketch_canvas.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
@@ -67,6 +68,13 @@ std::vector<Drawn> ThingsIn(const io::Sketch2DData& file) {
     return things;
 }
 
+/// Whether the name of a layer says that it holds what belongs to the sheet and not to the part.
+bool IsOfTheSheet(const std::string& layer) {
+    const QString name = QString::fromStdString(layer).toLower();
+    constexpr std::array kWords{"border", "frame", "title", "dim", "text", "note", "annot", "center", "centre"};
+    return std::any_of(kWords.begin(), kWords.end(), [&](const char* word) { return name.contains(QLatin1String(word)); });
+}
+
 /// The lower left and the upper right corner around the things.
 std::pair<Vec2, Vec2> CornersOf(const std::vector<Drawn>& things) {
     Vec2 low{1.0e300, 1.0e300};
@@ -86,8 +94,8 @@ std::pair<Vec2, Vec2> CornersOf(const std::vector<Drawn>& things) {
 } // namespace
 
 void DesktopWorkspace::OnInsertDrawing() {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Insert Drawing"), QFileInfo(documentPath_).path(),
-                                                      tr("2D drawings (*.dxf *.svg *.pdf)"));
+    const QString file = files::OpenFileName(this, tr("Insert Drawing"), QFileInfo(documentPath_).path(),
+                                             tr("2D drawings (*.dxf *.svg *.pdf)"));
     if (!file.isEmpty()) {
         InsertDrawing(file);
     }
@@ -167,10 +175,19 @@ bool DesktopWorkspace::InsertDrawing(const QString& path) {
     const QListWidget* list = nullptr;
     if (layers.size() > 1) {
         auto* added = dlg.AddList(QStringLiteral("layers"), tr("Layers:"), false);
+        const bool hasOthers = !std::all_of(layers.begin(), layers.end(), IsOfTheSheet);
+        QStringList leftOut;
         for (const auto& layer : layers) {
             auto* row = new QListWidgetItem(layer.empty() ? tr("(no layer)") : QString::fromStdString(layer), added);
             row->setData(Qt::UserRole, QString::fromStdString(layer));
-            row->setCheckState(Qt::Checked);
+            const bool isLeftOut = hasOthers && IsOfTheSheet(layer);
+            row->setCheckState(isLeftOut ? Qt::Unchecked : Qt::Checked);
+            if (isLeftOut) {
+                leftOut << row->text();
+            }
+        }
+        if (!leftOut.isEmpty()) {
+            dlg.AddNote(QStringLiteral("leftOut"))->setText(tr("Not checked, because they look like the border, texts or dimensions of a sheet: %1").arg(leftOut.join(QStringLiteral(", "))));
         }
         list = added;
     }
@@ -281,8 +298,8 @@ bool DesktopWorkspace::InsertDrawing(const QString&) {
 #endif
 
 void DesktopWorkspace::OnInsertPoints() {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Insert Points"), QFileInfo(documentPath_).path(),
-                                                      document::CanUseExcelFiles() ? tr("Spreadsheets (*.xlsx *.csv)") : tr("CSV Files (*.csv)"));
+    const QString file = files::OpenFileName(this, tr("Insert Points"), QFileInfo(documentPath_).path(),
+                                             document::CanUseExcelFiles() ? tr("Spreadsheets (*.xlsx *.csv)") : tr("CSV Files (*.csv)"));
     if (!file.isEmpty()) {
         InsertPoints(file);
     }

@@ -133,6 +133,9 @@ struct View {
     /// Stretches of the line on a slant are turned flat, so that the section shows their true size. Otherwise
     /// they look shorter.
     bool cutUnfolds = true;
+    /// The IDs of the bodies that are drawn whole where a section or a break-out cuts the others, such as bolts,
+    /// nuts and shafts.
+    std::vector<std::string> whole{};
     /// Detail views: the circle in the parent view that is enlarged.
     Vec2 detailCenter{};
     double detailRadius = 0.0;

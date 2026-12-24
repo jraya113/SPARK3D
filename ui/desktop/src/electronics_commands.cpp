@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "circuit_dialog.hpp"
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
@@ -109,7 +110,7 @@ void DesktopWorkspace::BuildElectronicsTab() {
 }
 
 void DesktopWorkspace::OnOpenKicadBoard() {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Open Board"), QString(), tr("KiCad Boards (*.kicad_pcb)"));
+    const QString file = files::OpenFileName(this, tr("Open Board"), QString(), tr("KiCad Boards (*.kicad_pcb)"));
     if (!file.isEmpty()) {
         OpenInTab(file);
     }

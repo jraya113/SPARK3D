@@ -1,4 +1,5 @@
 #include "picked_file.hpp"
+#include "file_dialogs.hpp"
 #include "spark3d/document/cut_list.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
@@ -85,8 +86,8 @@ void DesktopWorkspace::OnShowCutList() {
     save->setObjectName(QStringLiteral("saveCutList"));
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(save, &QPushButton::clicked, &dialog, [&]() {
-        QString path = QFileDialog::getSaveFileName(&dialog, tr("Save Cut List"), QStringLiteral("cut-list.csv"),
-                                                    tr("Table (*.csv)"));
+        QString path = files::SaveFileName(&dialog, tr("Save Cut List"), QStringLiteral("cut-list.csv"),
+                                           tr("Table (*.csv)"));
         if (path.isEmpty()) {
             return;
         }

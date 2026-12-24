@@ -3,6 +3,8 @@
 #include "spark3d/ui/desktop/cad_icons.hpp"
 
 #include <QContextMenuEvent>
+#include <QFocusEvent>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QMenu>
 
@@ -15,6 +17,25 @@ namespace {
 
 constexpr int kInchDecimals = 6; // In mm, enough for a 64th of an inch
 constexpr int kTextMargin = 6; // The border and side padding that the theme gives to fields
+
+/// Whether the field shows its word for the lowest value, such as "Automatic".
+bool IsWord(const QAbstractSpinBox& box, const QString& text) { return !box.specialValueText().isEmpty() && text == box.specialValueText(); }
+
+/// Runs `act`, in which Qt replaces a text that it cannot use, and puts such a text back. Returns whether it did.
+template <typename Act>
+bool KeepingText(const QAbstractSpinBox& box, QLineEdit& edit, const Act& act) {
+    const QString typed = edit.text();
+    QString text = typed;
+    int position = edit.cursorPosition();
+    const bool isWrong = !IsWord(box, typed) && box.validate(text, position) != QValidator::Acceptable;
+    act();
+    if (isWrong) {
+        edit.setText(typed);
+    }
+    return isWrong;
+}
+
+bool IsEnter(const QKeyEvent& event) { return event.key() == Qt::Key_Return || event.key() == Qt::Key_Enter; }
 
 } // namespace
 
@@ -62,6 +83,65 @@ void ValueBox::changeEvent(QEvent* event) {
 void ValueBox::showEvent(QShowEvent* event) {
     QDoubleSpinBox::showEvent(event);
     PlaceText();
+}
+
+void ValueBox::focusOutEvent(QFocusEvent* event) {
+    const auto leave = [&]() { QDoubleSpinBox::focusOutEvent(event); };
+    if (!keepsWrongText_) {
+        leave();
+    } else if (KeepingText(*this, *lineEdit(), leave)) {
+        emit WrongTextKept();
+    }
+}
+
+void ValueBox::keyPressEvent(QKeyEvent* event) {
+    const auto press = [&]() { QDoubleSpinBox::keyPressEvent(event); };
+    if (!keepsWrongText_ || !IsEnter(*event)) {
+        press();
+    } else if (KeepingText(*this, *lineEdit(), press)) {
+        emit WrongTextKept();
+    }
+}
+
+QString ValueBox::Problem() const {
+    if (IsWord(*this, lineEdit()->text())) {
+        return {};
+    }
+    const QString typed = Typed(lineEdit()->text());
+    if (typed.isEmpty()) {
+        return tr("Type a number.");
+    }
+    const auto value = Evaluate(typed);
+    if (!value || !std::isfinite(*value)) {
+        return tr("\"%1\" is not a number or a formula that can be used.").arg(typed);
+    }
+    if (*value < minimum() - 1.0e-9) {
+        return tr("The value must be at least %1.").arg(NumberText(minimum()) + suffix());
+    }
+    if (*value > maximum() + 1.0e-9) {
+        return tr("The value must be at most %1.").arg(NumberText(maximum()) + suffix());
+    }
+    return {};
+}
+
+QString CountBox::Problem() const {
+    QString text = lineEdit()->text();
+    int position = 0;
+    return IsWord(*this, text) || validate(text, position) == QValidator::Acceptable ? QString() : tr("Type a whole number from %1 to %2.").arg(minimum()).arg(maximum());
+}
+
+void CountBox::focusOutEvent(QFocusEvent* event) {
+    if (KeepingText(*this, *lineEdit(), [&]() { QSpinBox::focusOutEvent(event); })) {
+        emit WrongTextKept();
+    }
+}
+
+void CountBox::keyPressEvent(QKeyEvent* event) {
+    if (!IsEnter(*event)) {
+        QSpinBox::keyPressEvent(event);
+    } else if (KeepingText(*this, *lineEdit(), [&]() { QSpinBox::keyPressEvent(event); })) {
+        emit WrongTextKept();
+    }
 }
 
 void ValueBox::ShowAsLength(document::LengthUnit unit) {
@@ -192,7 +272,7 @@ double ValueBox::valueFromText(const QString& text) const {
     return Evaluate(Typed(text)).value_or(value());
 }
 
-QString ValueBox::textFromValue(double value) const {
+QString ValueBox::NumberText(double value) const {
     const auto unit = unit_.value_or(document::LengthUnit::Millimeter);
     const int digits = unit_ ? document::DecimalsFor(value, unit, unit == document::LengthUnit::Inch ? 3 : decimals()) : decimals();
     QString number = locale().toString(value / document::MillimetersIn(unit), 'f', digits);
@@ -205,6 +285,11 @@ QString ValueBox::textFromValue(double value) const {
         }
     }
     number.remove(locale().groupSeparator());
+    return number;
+}
+
+QString ValueBox::textFromValue(double value) const {
+    QString number = NumberText(value);
     if (!formula_.isEmpty() && evaluator_) {
         const auto now = evaluator_(formula_);
         if (now && std::abs(*now - value) <= std::pow(10.0, -decimals())) {

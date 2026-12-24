@@ -1,5 +1,6 @@
 #include "render_page.hpp"
 
+#include "file_dialogs.hpp"
 #include "picked_file.hpp"
 #include "picture_file.hpp"
 #include "render_canvas.hpp"
@@ -304,7 +305,7 @@ QWidget* RenderPage::BuildMaterials() {
     });
     connect(singleFaces_, &QCheckBox::toggled, this, [this]() { Select(selectedBody_, {}); });
     connect(folder, &QPushButton::clicked, this, [this]() {
-        const QString chosen = QFileDialog::getExistingDirectory(this, tr("Folder with Pictures of a Material"));
+        const QString chosen = files::ExistingDirectory(this, tr("Folder with Pictures of a Material"));
         if (!chosen.isEmpty()) {
             UseMaterialFolder(chosen);
         }
@@ -679,8 +680,8 @@ QWidget* RenderPage::BuildPicture() {
             return;
         }
         const bool transparent = settings_.backdrop == render::Backdrop::Transparent;
-        QFileDialog dialog(this, tr("Save Picture"), QString(),
-                           transparent ? tr("PNG picture (*.png)") : tr("PNG picture (*.png);;JPG picture (*.jpg)"));
+        files::Dialog dialog(this, tr("Save Picture"), QString(),
+                             transparent ? tr("PNG picture (*.png)") : tr("PNG picture (*.png);;JPG picture (*.jpg)"));
         dialog.setAcceptMode(QFileDialog::AcceptSave);
         dialog.setDefaultSuffix(QStringLiteral("png"));
         connect(&dialog, &QFileDialog::filterSelected, &dialog, [&dialog](const QString& filter) {
@@ -977,7 +978,7 @@ bool RenderPage::Redo() {
 }
 
 void RenderPage::OpenPhoto() {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Open Surroundings"), QString(), tr("Photos of all directions (*.hdr)"));
+    const QString file = files::OpenFileName(this, tr("Open Surroundings"), QString(), tr("Photos of all directions (*.hdr)"));
     if (!file.isEmpty()) {
         UsePhoto(file);
     }

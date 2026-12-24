@@ -4,6 +4,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "theme.hpp"
 
+#include <QAbstractButton>
+#include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -300,6 +302,9 @@ ValueBox* ParameterDialog::AddNumber(
         connect(spin, &ValueBox::MeasureWanted, workspace, [this, workspace, spin]() { workspace->MeasureInto(*this, *spin); });
     }
     Form()->addRow(label, spin);
+    spin->KeepWrongText();
+    connect(spin, &ValueBox::WrongTextKept, this, &ParameterDialog::TellWrongNumber);
+    WatchNumber(spin);
     return spin;
 }
 
@@ -322,12 +327,14 @@ ValueBox* ParameterDialog::AddRatio(
 
 QSpinBox* ParameterDialog::AddCount(
     const QString& name, const QString& label, int value, int min, int max) {
-    auto* spin = new QSpinBox(this);
+    auto* spin = new CountBox(this);
     spin->setObjectName(name);
     spin->setRange(min, max);
     spin->setValue(value);
     connect(spin, &QSpinBox::valueChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(label, spin);
+    connect(spin, &CountBox::WrongTextKept, this, &ParameterDialog::TellWrongNumber);
+    WatchNumber(spin);
     return spin;
 }
 
@@ -734,8 +741,57 @@ QString ParameterDialog::Message() const {
     return message_->text();
 }
 
+std::pair<QAbstractSpinBox*, QString> ParameterDialog::WrongNumber() const {
+    for (auto* input : scroll_->widget()->findChildren<QAbstractSpinBox*>()) {
+        const auto* value = qobject_cast<const ValueBox*>(input);
+        const auto* count = qobject_cast<const CountBox*>(input);
+        QString problem = value ? value->Problem() : count ? count->Problem()
+                                                           : QString();
+        if (problem.isEmpty() || input->isHidden() || !input->isEnabled()) {
+            continue;
+        }
+        for (const auto* form : forms_) {
+            if (const auto* label = form ? qobject_cast<QLabel*>(form->labelForField(input)) : nullptr; label && !label->text().isEmpty()) {
+                const QString name = label->text().trimmed();
+                problem = tr("%1 %2").arg(name.endsWith(QLatin1Char(':')) ? name : name + QLatin1Char(':'), problem);
+            }
+        }
+        return {input, problem};
+    }
+    return {nullptr, QString()};
+}
+
+void ParameterDialog::TellWrongNumber() {
+    // A click on a button is about to be handled. The panel must not grow under the mouse.
+    if (qobject_cast<QAbstractButton*>(QApplication::focusWidget())) {
+        return;
+    }
+    if (const auto [input, wrong] = WrongNumber(); input) {
+        numberMessage_ = wrong;
+        SetMessage(wrong);
+    }
+}
+
+void ParameterDialog::WatchNumber(QAbstractSpinBox* input) {
+    connect(input->findChild<QLineEdit*>(), &QLineEdit::textChanged, this, [this]() {
+        if (!numberMessage_.isEmpty() && WrongNumber().second != numberMessage_) {
+            if (Message() == numberMessage_) {
+                SetMessage({});
+            }
+            numberMessage_.clear();
+        }
+    });
+}
+
 bool ParameterDialog::MayAccept() {
     if (!IsComplete()) {
+        return false;
+    }
+    if (const auto [input, wrong] = WrongNumber(); input) {
+        numberMessage_ = wrong;
+        SetMessage(wrong);
+        input->setFocus();
+        input->selectAll();
         return false;
     }
     const QString problem = check_ ? check_() : QString();

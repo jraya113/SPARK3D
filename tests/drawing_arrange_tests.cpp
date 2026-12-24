@@ -605,4 +605,30 @@ TEST(DrawingItems, PartsKeepTheNumbersOfTheBillOfMaterials) {
     EXPECT_EQ(spark3d::drawing::ItemOf(parts, 1), "2");
 }
 
+TEST(DrawingAutomaticSizes, AThinFootAtTheFarEndGetsItsThickness) {
+    // An L whose foot of 8 mm is at the right: the size of the step alone would only say 32.
+    const auto whole = KernelAdapter::MakeBox(40.0, 40.0, 20.0).value;
+    const auto off = KernelAdapter::MakeBox(32.0, 32.0, 20.0, {0.0, 8.0, 0.0});
+    const auto bracket = KernelAdapter::Boolean(whole, off.value, BooleanOp::Cut);
+    ASSERT_TRUE(bracket.ok) << bracket.error;
+    Model model({Body("bracket", bracket.value)});
+    Drawing drawing = NewDrawing();
+    auto& sheet = drawing.sheets[0];
+    View top;
+    top.frame = FrameOf(StandardView::Top);
+    top.at = {100.0, 100.0};
+    const int id = AddView(drawing, sheet, top);
+    const auto geometry = model.Geometry(sheet, *FindView(sheet, id));
+    std::vector<double> across;
+    for (const auto& each : AutoDimensions(*FindView(sheet, id), *geometry, {}, {})) {
+        if (each.kind == DimensionKind::Horizontal) {
+            across.push_back(Measure(*geometry, each).value_or(0.0));
+        }
+    }
+    std::sort(across.begin(), across.end());
+    ASSERT_EQ(across.size(), 2U);
+    EXPECT_NEAR(across[0], 8.0, 1.0e-6);
+    EXPECT_NEAR(across[1], 40.0, 1.0e-6);
+}
+
 } // namespace

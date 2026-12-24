@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
@@ -85,7 +86,7 @@ void DesktopWorkspace::WatchSheet() {
 
 void DesktopWorkspace::OnLinkSheet() {
     const QString filter = document::CanUseExcelFiles() ? tr("Spreadsheets (*.xlsx *.csv)") : tr("CSV Files (*.csv)");
-    const QString file = QFileDialog::getOpenFileName(this, tr("Link Spreadsheet"), QFileInfo(documentPath_).path(), filter);
+    const QString file = files::OpenFileName(this, tr("Link Spreadsheet"), QFileInfo(documentPath_).path(), filter);
     if (file.isEmpty()) {
         return;
     }
@@ -108,7 +109,7 @@ void DesktopWorkspace::OnSaveSheet() {
     const QString suffix = document::CanUseExcelFiles() ? QStringLiteral("xlsx") : QStringLiteral("csv");
     const QString filter = document::CanUseExcelFiles() ? tr("Excel Files (*.xlsx);;CSV Files (*.csv)") : tr("CSV Files (*.csv)");
     const QString name = documentName_ + tr(" Parameters") + QLatin1Char('.') + suffix;
-    QFileDialog dialog(this, tr("Save as Spreadsheet"), QFileInfo(documentPath_).path(), filter);
+    files::Dialog dialog(this, tr("Save as Spreadsheet"), QFileInfo(documentPath_).path(), filter);
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setDefaultSuffix(suffix);
     connect(&dialog, &QFileDialog::filterSelected, &dialog, [&dialog](const QString& chosen) {

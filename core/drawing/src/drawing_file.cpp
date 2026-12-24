@@ -294,6 +294,9 @@ json ToJson(const View& v) {
     if (!v.cutUnfolds) {
         out["cutUnfolds"] = false;
     }
+    if (!v.whole.empty()) {
+        out["whole"] = v.whole;
+    }
     if (!v.threads) {
         out["threads"] = false;
     }
@@ -337,6 +340,9 @@ View ViewFrom(const json& j) {
     v.flat = j.value("flat", std::string());
     v.bendNotes = !j.contains("bendNotes") || Switch(j, "bendNotes");
     v.cutUnfolds = !j.contains("cutUnfolds") || Switch(j, "cutUnfolds");
+    for (const auto& body : ListIn(j, "whole")) {
+        v.whole.push_back(body.get<std::string>());
+    }
     v.threads = !j.contains("threads") || Switch(j, "threads");
     v.arrangement = j.value("arrangement", 0);
     v.source = std::max(0, j.value("source", 0));

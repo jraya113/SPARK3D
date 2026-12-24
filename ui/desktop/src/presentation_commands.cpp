@@ -2,6 +2,7 @@
 // open, the session holds the model, which cannot be changed, and a record with the views.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
@@ -91,7 +92,7 @@ void DesktopWorkspace::OnSaveAsPresentation() {
 
     const QFileInfo model(documentPath_);
     const QString suggestion = model.absolutePath() + QLatin1Char('/') + model.completeBaseName() + QStringLiteral(".spark3dshow");
-    QFileDialog dialog(this, tr("Save as Presentation"), suggestion, tr("SPARK3D Presentations (*.spark3dshow)"));
+    files::Dialog dialog(this, tr("Save as Presentation"), suggestion, tr("SPARK3D Presentations (*.spark3dshow)"));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setDefaultSuffix(QStringLiteral("spark3dshow"));
     dialog.selectFile(suggestion);
@@ -139,8 +140,8 @@ std::optional<kernel::Result<document::DocumentState>> DesktopWorkspace::LoadPre
         if (question.exec() != QMessageBox::Yes) {
             return std::nullopt;
         }
-        found = QFileDialog::getOpenFileName(this, tr("Find %1").arg(QFileInfo(model).fileName()),
-                                                           QFileInfo(file).absolutePath(), tr("SPARK3D Documents (*.spark3d)"));
+        found = files::OpenFileName(this, tr("Find %1").arg(QFileInfo(model).fileName()),
+                                    QFileInfo(file).absolutePath(), tr("SPARK3D Documents (*.spark3d)"));
         if (found->isEmpty()) {
             return std::nullopt;
         }

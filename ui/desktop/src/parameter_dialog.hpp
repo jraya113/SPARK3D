@@ -10,8 +10,10 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
+class QAbstractSpinBox;
 class QButtonGroup;
 class QCheckBox;
 class QComboBox;
@@ -218,6 +220,12 @@ private:
     QFormLayout* Form();
     void PlaceInHost();
     [[nodiscard]] bool MayAccept();
+    /// A number field in use whose text is not a value it can take, with what is wrong. Null when all are good.
+    [[nodiscard]] std::pair<QAbstractSpinBox*, QString> WrongNumber() const;
+    /// Shows what is wrong with the number that the user has just left.
+    void TellWrongNumber();
+    /// Takes that message away as soon as the text in this field is good.
+    void WatchNumber(QAbstractSpinBox* input);
     void ShowField(PickField& field);
     void UpdateButtons();
 
@@ -235,6 +243,7 @@ private:
     document::LengthUnit unit_; // Of the document, for lengths
     std::function<QString()> check_;
     QLabel* message_ = nullptr;
+    QString numberMessage_; // About a wrong number, while it is shown
     QPushButton* ok_ = nullptr;
     QPushButton* cancel_ = nullptr;
     QPushButton* repeat_ = nullptr;

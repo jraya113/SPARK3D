@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "settings.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -146,7 +147,7 @@ public:
         column->addLayout(row);
 
         connect(browse, &QPushButton::clicked, this, [this]() {
-            const QString folder = QFileDialog::getExistingDirectory(this, tr("Search in"), folder_->text());
+            const QString folder = files::ExistingDirectory(this, tr("Search in"), folder_->text());
             if (!folder.isEmpty()) {
                 folder_->setText(QDir::toNativeSeparators(folder));
             }

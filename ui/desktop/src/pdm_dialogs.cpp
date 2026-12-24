@@ -1,5 +1,6 @@
 #include "pdm_dialogs.hpp"
 
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "theme.hpp"
 
@@ -44,7 +45,7 @@ QLineEdit* AddFolder(QFormLayout& form, const char* name, const QString& label, 
     choose->setAutoDefault(false);
     line->addWidget(choose);
     QObject::connect(choose, &QPushButton::clicked, field, [field, label]() {
-        const QString folder = QFileDialog::getExistingDirectory(field, label, field->text());
+        const QString folder = files::ExistingDirectory(field, label, field->text());
         if (!folder.isEmpty()) {
             field->setText(QDir::toNativeSeparators(folder));
         }

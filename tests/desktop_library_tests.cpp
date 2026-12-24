@@ -1,4 +1,4 @@
-#include "desktop_test_fixture.hpp"
+#include "desktop_drawing_fixture.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/generators/library.hpp"
 
@@ -222,6 +222,25 @@ TEST_F(DesktopLibraryTest, AStandardPartHasNoFileToOpen) {
     Click(QStringLiteral("openPartButton"));
     EXPECT_NE(Error().find("no file to open"), std::string::npos) << Error();
     EXPECT_EQ(session.ListFeatures().size(), 1u);
+}
+
+TEST_F(DesktopLibraryTest, SectionsLeaveStandardPartsWhole) {
+    AddBox(60, 60, 12);
+    PlaceStandard("iso-4017", [&](QDialog& panel) { Accept(panel); });
+    ASSERT_EQ(session.ListBodies().size(), 2U);
+    const auto bolt = session.ListBodies().back().id;
+    spark3d::drawing::Model::patience = std::chrono::seconds(60);
+    auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    for (int i = 0; i < ribbon->count(); ++i) {
+        if (ribbon->tabText(i) == QStringLiteral("Drawing")) {
+            ribbon->setCurrentIndex(i);
+            break;
+        }
+    }
+    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 4}, {"scale", 6}});
+    auto& canvas = *workspace.findChild<DrawingCanvas*>(QStringLiteral("drawingCanvas"));
+    ASSERT_EQ(canvas.CurrentSheet().views.size(), 1U) << refusal;
+    EXPECT_EQ(canvas.CurrentModel().StayingWhole(), std::vector<std::string>{bolt});
 }
 
 } // namespace

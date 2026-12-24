@@ -71,4 +71,6 @@ A `.spark3ddraw` file is a drawing of one or more parts, assemblies and presenta
 - `records` are texts by name, with the same meaning as in `document.json`. A drawing has `lengthUnit`, the unit of its dimensions.
 - `properties` are settings by name. `drawing` has the sheets, as in `document.json`.
 
-In `drawing`, a view that starts from a model has its `id` in `source`. Without it, the view shows model 0. A view that is made from another view shows the model of that view. Names of bodies have `@`, the `id` and `:` in front, such as `@2:body_1`, except for model 0, whose names stay as they are.
+In `drawing`, a view can have `whole`, a list of the bodies that its section and break-outs do not cut. A program that leaves it out cuts them too.
+
+A view that starts from a model has its `id` in `source`. Without it, the view shows model 0. A view that is made from another view shows the model of that view. Names of bodies have `@`, the `id` and `:` in front, such as `@2:body_1`, except for model 0, whose names stay as they are.

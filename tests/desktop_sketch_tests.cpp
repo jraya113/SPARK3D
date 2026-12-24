@@ -1056,6 +1056,34 @@ TEST_F(DesktopSketchTest, DrawingFilesBecomeCurvesOfTheSketch) {
     EXPECT_NEAR(session.ListBodies().front().bounds.min.x, 0.0, 1.0e-3);
 }
 
+TEST_F(DesktopSketchTest, LayersOfTheSheetAreNotInsertedUnasked) {
+    QTemporaryDir files;
+    const QString file = files.filePath(QStringLiteral("print.dxf"));
+    {
+        QFile out(file);
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write("0\nSECTION\n2\nENTITIES\n");
+        for (const char* layer : {"OUTLINE", "BORDER", "DIM", "CENTER"}) {
+            out.write(QByteArray("0\nLINE\n8\n") + layer + "\n10\n0\n20\n0\n11\n50\n21\n50\n");
+        }
+        out.write("0\nENDSEC\n0\nEOF\n");
+    }
+    StartOn("XY Plane");
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        auto* layers = panel->findChild<QListWidget*>(QStringLiteral("layers"));
+        ASSERT_NE(layers, nullptr);
+        for (int i = 0; i < layers->count(); ++i) {
+            EXPECT_EQ(layers->item(i)->checkState() == Qt::Checked, layers->item(i)->text() == QStringLiteral("OUTLINE")) << layers->item(i)->text().toStdString();
+        }
+        EXPECT_NE(panel->findChild<QLabel*>(QStringLiteral("leftOut")), nullptr);
+        Accept(*panel);
+    });
+    ASSERT_TRUE(workspace.InsertDrawing(file)) << Error();
+    EXPECT_EQ(Drawn().curves.size(), 1U);
+}
+
 TEST_F(DesktopSketchTest, LinesOfAPdfPageBecomeCurvesOfTheSketch) {
     QTemporaryDir files;
     const QString file = files.filePath(QStringLiteral("two.pdf"));

@@ -11,6 +11,7 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QCheckBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -69,6 +70,21 @@ void DesktopWorkspace::OnAnalyzeInterference() {
     }
     FinishTools();
     LeaveExplodedView();
+    // Without this, the check would judge the parts as they were before their files changed.
+    QString update;
+    const auto features = session_.ListFeatures();
+    if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.component != nullptr; })) {
+        const auto before = session_.ContentId();
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        const auto result = session_.ReloadComponents(components_);
+        QGuiApplication::restoreOverrideCursor();
+        if (!result.ok) {
+            update = tr("Some parts could not be updated from their files. This checks them as they are here.");
+        } else if (session_.ContentId() != before) {
+            update = tr("Parts whose files had changed were updated first.");
+            static_cast<void>(Report(result, update));
+        }
+    }
     auto settings = document::ReadClearanceSettings(session_);
 
     ParameterDialog panel(tr("Interference and Clearance"), this);
@@ -125,6 +141,9 @@ void DesktopWorkspace::OnAnalyzeInterference() {
         QStringList lines{overlaps + close + unknown == 0 ? tr("Nothing is wrong.") : tr("Overlaps: %1. Too close: %2.").arg(overlaps).arg(close)};
         if (unknown > 0) {
             lines << tr("Not checked: %1.").arg(unknown);
+        }
+        if (!update.isEmpty()) {
+            lines << update;
         }
         if (report.wasStopped) {
             lines << tr("The check was stopped before the end.");

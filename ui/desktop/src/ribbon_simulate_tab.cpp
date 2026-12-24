@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
@@ -123,7 +124,7 @@ void DesktopWorkspace::OnMesh() {
         return;
     }
     const bool calculix = format->currentIndex() == 0;
-    const QString file = QFileDialog::getSaveFileName(
+    const QString file = files::SaveFileName(
         this, tr("Save Mesh"), calculix ? QStringLiteral("mesh.inp") : QStringLiteral("mesh.msh"),
         calculix ? tr("CalculiX Mesh (*.inp)") : tr("Gmsh Mesh (*.msh)"));
     if (file.isEmpty()) {

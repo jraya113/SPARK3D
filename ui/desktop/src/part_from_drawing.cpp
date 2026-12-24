@@ -6,6 +6,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
 #include <QPainter>
@@ -104,6 +105,8 @@ void DesktopWorkspace::OnPartFromDrawing() {
     auto* inner = panel.AddChoice(QStringLiteral("inner"), tr("Lines inside a view:"),
                                   {tr("Circles are holes"), tr("Every closed line is a hole"), tr("They are only edges")});
     auto* depth = panel.AddLength(QStringLiteral("depth"), tr("Depth, which no view shows:"), 10.0, 0.001, 1.0e6);
+    auto* isPart = panel.AddCheck(QStringLiteral("borderIsPart"), tr("The outer rectangle is an edge of the part"), false);
+    auto* unused = panel.AddNote(QStringLiteral("unusedViews"));
 
     document::SketchData sketch;
     std::vector<DrawnView> views;
@@ -118,7 +121,19 @@ void DesktopWorkspace::OnPartFromDrawing() {
         }
         return all;
     };
+    bool hasBorder = false;
+    const auto showUnused = [&]() {
+        QStringList names;
+        for (std::size_t i = 0; i < views.size() && i < sides.size(); ++i) {
+            if (sides[i]->currentIndex() == 0) {
+                names << QString::number(i + 1);
+            }
+        }
+        unused->setText(tr("Not used, so nothing in it will be in the part: view %1").arg(names.join(QStringLiteral(", "))));
+        panel.SetShown(unused, !names.isEmpty());
+    };
     const auto showDepth = [&]() {
+        showUnused();
         const auto has = [&](DrawnSide a, DrawnSide b) -> int {
             for (std::size_t i = 0; i < views.size() && i < sides.size(); ++i) {
                 const auto side = static_cast<DrawnSide>(sides[i]->currentIndex());
@@ -136,6 +151,8 @@ void DesktopWorkspace::OnPartFromDrawing() {
         const auto f = session_.GetFeature(choice->currentData().toString().toStdString());
         sketch = f && f->sketch ? *f->sketch : document::SketchData{};
         views = document::FindDrawnViews(sketch, angle->currentIndex() == 1);
+        hasBorder = document::HasSheetBorder(sketch);
+        panel.SetShown(isPart, hasBorder);
         picture->setPixmap(SmallPicture(sketch, views, panel.palette(), panel.devicePixelRatioF()));
         for (std::size_t i = 0; i < sides.size(); ++i) {
             const QSignalBlocker quiet(sides[i]);
@@ -154,6 +171,10 @@ void DesktopWorkspace::OnPartFromDrawing() {
     panel.SetCheck([&]() {
         if (views.size() > kMostViews) {
             return tr("This sketch has %1 separate groups of lines. Delete what is not a view, such as a frame.").arg(views.size());
+        }
+        if (hasBorder && !isPart->isChecked()) {
+            return tr("A rectangle goes around all other lines. It looks like the border of the sheet, and the part would become as large as the sheet. "
+                      "Delete the border, the title block and the dimensions from the sketch, or insert the file again without their layers.");
         }
         auto parts = document::PartFromViews(sketch, wanted(), isTaken);
         made = parts ? std::move(parts.value) : std::vector<document::FeatureNode>();

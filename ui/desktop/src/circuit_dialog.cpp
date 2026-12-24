@@ -2,6 +2,7 @@
 
 #include "circuit_graph.hpp"
 #include "circuit_screen.hpp"
+#include "file_dialogs.hpp"
 #include "settings.hpp"
 
 #include <QCheckBox>
@@ -254,10 +255,10 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
         choose->setObjectName(QStringLiteral("chooseProgram"));
         choose->setAutoDefault(false);
         programs_->setCellWidget(row, 1, choose);
-        connect(choose, &QPushButton::clicked, this, [this, reference = Text(chip.reference), isPlc = electronics::IsLogicController(chip.chip),
-                                                      isPi = electronics::SimulatorOf(chip.chip) == electronics::ChipSimulator::Python]() {
-            const auto file = QFileDialog::getOpenFileName(this, tr("Choose the Program of %1").arg(reference), QString(),
-                                                           isPi ? tr("Python Programs (*.py)") : isPlc ? tr("PLC Programs (*.st *.iecst *.txt)") : tr("Programs (*.hex *.ihx *.elf *.axf *.out *.uf2 *.bin)"));
+        connect(choose, &QPushButton::clicked, this, [this, reference = Text(chip.reference), isPlc = electronics::IsLogicController(chip.chip), isPi = electronics::SimulatorOf(chip.chip) == electronics::ChipSimulator::Python]() {
+            const auto file = files::OpenFileName(this, tr("Choose the Program of %1").arg(reference), QString(),
+                                                  isPi ? tr("Python Programs (*.py)") : isPlc ? tr("PLC Programs (*.st *.iecst *.txt)")
+                                                                                              : tr("Programs (*.hex *.ihx *.elf *.axf *.out *.uf2 *.bin)"));
             if (!file.isEmpty()) {
                 LoadProgram(reference, file);
             }
@@ -326,7 +327,7 @@ void CircuitDialog::AddSimulator(QFormLayout* form, electronics::ChipSimulator s
     choose->setAutoDefault(false);
     row->addWidget(choose);
     connect(choose, &QPushButton::clicked, this, [this, simulator]() {
-        const auto folder = QFileDialog::getExistingDirectory(this, tr("Choose the Folder of %1").arg(QLatin1String(NamesOf(simulator).program)));
+        const auto folder = files::ExistingDirectory(this, tr("Choose the Folder of %1").arg(QLatin1String(NamesOf(simulator).program)));
         if (!folder.isEmpty()) {
             UseSimulator(simulator, folder);
         }

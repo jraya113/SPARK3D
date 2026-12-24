@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "code_editor.hpp"
+#include "file_dialogs.hpp"
 #include "picked_file.hpp"
 #include "settings.hpp"
 #include "theme.hpp"
@@ -216,7 +217,7 @@ void DesktopWorkspace::OnShowScripts() {
     });
     const QString filter = tr("Scripts (*.js)");
     connect(open, &QPushButton::clicked, &dialog, [&]() {
-        const QString path = QFileDialog::getOpenFileName(&dialog, tr("Open Script"), {}, filter);
+        const QString path = files::OpenFileName(&dialog, tr("Open Script"), {}, filter);
         if (path.isEmpty()) {
             return;
         }
@@ -229,7 +230,7 @@ void DesktopWorkspace::OnShowScripts() {
         say(QFileInfo(path).fileName());
     });
     connect(save, &QPushButton::clicked, &dialog, [&]() {
-        QString path = QFileDialog::getSaveFileName(&dialog, tr("Save Script"), {}, filter);
+        QString path = files::SaveFileName(&dialog, tr("Save Script"), {}, filter);
         if (path.isEmpty()) {
             return;
         }

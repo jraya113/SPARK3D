@@ -1,6 +1,7 @@
 // Prints the drawings of several documents at once, on paper or as PDF files
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "sheet_painter.hpp"
@@ -135,7 +136,7 @@ void DesktopWorkspace::OnPrintDrawings() {
     }
     auto* files = panel.AddButton(QStringLiteral("addFiles"), tr("Add Files..."));
     connect(files, &QPushButton::clicked, &panel, [&]() {
-        for (const auto& file : QFileDialog::getOpenFileNames(this, tr("Drawings to Print"), QString(), tr("SPARK3D Documents and Drawings (*.spark3d *.spark3ddraw)"))) {
+        for (const auto& file : files::OpenFileNames(this, tr("Drawings to Print"), QString(), tr("SPARK3D Documents and Drawings (*.spark3d *.spark3ddraw)"))) {
             bool isThere = false;
             for (int row = 0; row < list->count(); ++row) {
                 isThere = isThere || list->item(row)->data(Qt::UserRole).toString() == file;
@@ -214,7 +215,7 @@ void DesktopWorkspace::OnPrintDrawings() {
     }
 
     if (target->currentIndex() == EachPdf) {
-        const QString folder = QFileDialog::getExistingDirectory(this, tr("Folder for the PDF Files"));
+        const QString folder = files::ExistingDirectory(this, tr("Folder for the PDF Files"));
         if (folder.isEmpty()) {
             return;
         }
@@ -242,7 +243,7 @@ void DesktopWorkspace::OnPrintDrawings() {
         return;
     }
     if (target->currentIndex() == OnePdf) {
-        const QString file = QFileDialog::getSaveFileName(this, tr("Print Drawings"), tr("Drawings") + QStringLiteral(".pdf"), tr("PDF Files (*.pdf)"));
+        const QString file = files::SaveFileName(this, tr("Print Drawings"), tr("Drawings") + QStringLiteral(".pdf"), tr("PDF Files (*.pdf)"));
         if (file.isEmpty()) {
             return;
         }

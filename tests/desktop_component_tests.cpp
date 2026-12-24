@@ -335,6 +335,20 @@ TEST_F(DesktopComponentTest, PairsThatAreTooCloseAreListedAndAccepted) {
     EXPECT_TRUE(spark3d::document::ReadClearanceSettings(session).ignored.empty());
 }
 
+TEST_F(DesktopComponentTest, InterferenceChecksPartsAsTheirFilesAreNow) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 0}, {"z", 9}});
+    SaveBlock("block", 8); // Now there is a gap of 1.
+    ClickAndUse(QStringLiteral("interferenceButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QTreeWidget*>(QStringLiteral("clearanceTable"))->topLevelItemCount(), 0);
+        const QString summary = panel.findChild<QLabel*>(QStringLiteral("clearanceSummary"))->text();
+        EXPECT_TRUE(summary.contains(QStringLiteral("updated first"))) << summary.toStdString();
+        panel.reject();
+    });
+    EXPECT_NEAR(session.ListBodies().at(0).volume, 40.0 * 30.0 * 8.0, 1.0e-6);
+}
+
 TEST_F(DesktopComponentTest, APartFindsItsWayOut) {
     const QString block = SaveBlock("block", 10);
     Place(block);

@@ -1,6 +1,7 @@
 // 3D printing: which places of a part need support, and how it gets into the program of the printer.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "settings.hpp"
@@ -246,7 +247,7 @@ void DesktopWorkspace::OnSendToPrinter() {
     if (const auto index = static_cast<std::size_t>(program->currentIndex()); index < programs.size()) {
         chosen = programs[index];
     } else {
-        const QString path = QFileDialog::getOpenFileName(this, tr("Program for the 3D Printer"), {}, tr("All Files (*)"));
+        const QString path = files::OpenFileName(this, tr("Program for the 3D Printer"), {}, tr("All Files (*)"));
         if (path.isEmpty()) {
             return;
         }

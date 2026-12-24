@@ -30,6 +30,10 @@ struct AnchorPlace {
 /// What a click at `at` holds on to, within `reach`. Points come before lines. All in the
 /// coordinates of the view. `hidden` also allows edges that are only drawn as hidden lines.
 [[nodiscard]] std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden);
+/// The circle on which holes lie, when it goes through this place. Only for a view that shows such circles.
+[[nodiscard]] std::optional<Anchor> PickHoleCircle(const ViewGeometry& geometry, const Vec2& at, double reach);
+/// The edge of any kind that is nearest to this place, for what only needs to know the part, such as a balloon.
+[[nodiscard]] const SourceEdge* PickEdge(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden);
 
 /// The place on an edge that is closest to `at`.
 [[nodiscard]] Vec2 NearestOn(const SourceEdge& edge, const Vec2& at);

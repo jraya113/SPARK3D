@@ -5,6 +5,7 @@
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
@@ -49,7 +50,7 @@ void DesktopWorkspace::OnNewDrawing() {
     }
     if (byTouch_) { // A tablet has no tabs, so its drawings stay with their model.
         if (atHome_) {
-            const QString model = QFileDialog::getOpenFileName(this, tr("Choose What to Draw"), QString(), ModelFilter());
+            const QString model = files::OpenFileName(this, tr("Choose What to Draw"), QString(), ModelFilter());
             if (model.isEmpty() || !OpenInTab(model)) {
                 return;
             }
@@ -352,7 +353,7 @@ std::vector<QString> DesktopWorkspace::FilesToDraw() const {
 
 QString DesktopWorkspace::AskWhatToDraw() {
     const QString near = drawingFile_ && !drawingFile_->latest.isEmpty() ? QFileInfo(drawingFile_->latest).absolutePath() : QString();
-    const QString file = QFileDialog::getOpenFileName(this, tr("Choose What to Draw"), near, ModelFilter());
+    const QString file = files::OpenFileName(this, tr("Choose What to Draw"), near, ModelFilter());
     return file.isEmpty() ? QString() : QString::fromStdString(document::ComponentFileName(ToPath(file)));
 }
 

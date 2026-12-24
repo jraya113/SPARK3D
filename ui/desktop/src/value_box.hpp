@@ -3,6 +3,7 @@
 #include "spark3d/document/length_unit.hpp"
 
 #include <QDoubleSpinBox>
+#include <QSpinBox>
 #include <QString>
 
 #include <functional>
@@ -36,6 +37,12 @@ public:
     /// Adds "Measure" to the right-click menu.
     void OfferMeasure() { offersMeasure_ = true; }
 
+    /// Leaves a text that is no usable number in the field, instead of going back to the last good one
+    /// without a word. The owner has to ask for the Problem before it uses the value.
+    void KeepWrongText() { keepsWrongText_ = true; }
+    /// Why the text in the field cannot be used, or an empty string.
+    [[nodiscard]] QString Problem() const;
+
     QValidator::State validate(QString& text, int& position) const override;
     double valueFromText(const QString& text) const override;
     QString textFromValue(double value) const override;
@@ -43,18 +50,24 @@ public:
 signals:
     /// The user wants to click what this number is to be as long as.
     void MeasureWanted();
+    /// The user has left the field or pressed Enter, and the text cannot be used.
+    void WrongTextKept();
 
 protected:
     void contextMenuEvent(QContextMenuEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void focusOutEvent(QFocusEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
     /// Gives the text the whole width of the field.
     void PlaceText();
     /// The part before "=", without the unit.
     [[nodiscard]] QString Typed(const QString& text) const;
+    /// A number without the formula, as the field writes it.
+    [[nodiscard]] QString NumberText(double value) const;
     [[nodiscard]] std::optional<double> Evaluate(const QString& typed) const;
 
     /// The number that was typed, in the language of the user or with a point.
@@ -64,8 +77,27 @@ private:
 
     Evaluator evaluator_;
     bool offersMeasure_ = false;
+    bool keepsWrongText_ = false;
     std::optional<document::LengthUnit> unit_; // Of a length
     mutable QString formula_; // Set while Qt turns the text into a value
+};
+
+/// Field for a whole number that also keeps a wrong text, see ValueBox::KeepWrongText.
+class CountBox final : public QSpinBox {
+    Q_OBJECT
+
+public:
+    using QSpinBox::QSpinBox;
+
+    /// Why the text in the field cannot be used, or an empty string.
+    [[nodiscard]] QString Problem() const;
+
+signals:
+    void WrongTextKept();
+
+protected:
+    void focusOutEvent(QFocusEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
 };
 
 } // namespace spark3d::ui::desktop

@@ -741,6 +741,8 @@ Adds the lines and curves of a DXF, SVG or PDF file to the sketch. Choose the fi
 
 Ends that meet are joined, so closed outlines can be extruded straight away. Lines, polylines, circles, arcs, ellipses, splines and points are read. Text, dimensions and hatches are left out, and a message says how many.
 
+Layers whose names sound like a border, a title, texts, center lines or dimensions are not checked, and a note names them. Check them if you need them.
+
 Of a PDF file you choose the page. Only lines that a program drew can be read, not a scanned page, which is a picture.
 
 A drawing with more than 800 circles and arcs is fixed in place, because it is too large to move.
@@ -1101,6 +1103,8 @@ Makes a part from its views in a flat drawing. Draw the views in one sketch, or 
 1. Click **From Drawing** and choose the sketch. The picture in the panel numbers the views.
 2. Choose the **Projection** and check which side each view shows.
 3. Say what the lines inside a view are. By default, circles are holes.
+
+Views that belong together must have the same size and be in line. Otherwise a message names both sizes, and no part is made. Delete the border of the sheet from the sketch first.
 
 Each view becomes a sketch on its side of the part, and the part is what all views have in common. A pocket that no outline shows is not in it. Add that with the usual commands, and change the part with its sketches.
 
@@ -2912,7 +2916,7 @@ While the parts are apart, you can select their faces, but not their edges.
 
 Checks all visible parts against each other. Lists the ones that overlap, and those that are closer than the smallest gap.
 
-Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on, such as a screw in its thread. The document keeps the gap and the accepted pairs.
+Parts whose files have changed are updated first. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on, such as a screw in its thread. The document keeps the gap and the accepted pairs.
 
 #### Load Parts {#loadPartsButton openPartlyAction asm.load_parts icon=load-parts}
 
@@ -4312,6 +4316,8 @@ For a half section, end the line in the middle of the part and add a last click 
 
 Where the line runs on a slant, that part of the section is turned flat and shown in its true size, for example for the holes of a flange. To show it as seen from the front instead, right-click the view and clear **Slanted Parts Turned Flat**.
 
+Standard screws, nuts, washers, pins and rivets are not cut. To choose which parts of an assembly stay whole, such as a shaft, double-click the section view and check them in the list.
+
 #### Detail {#detailViewButton icon=detail-view}
 
 Enlarges a round part of a view.
@@ -4385,12 +4391,15 @@ Writes a size on the sheet. It follows the model when the model changes.
 - For a length or a hole, click the edge and then the place for the text.
 - For a distance, click two points, two parallel edges, or a point and an edge.
 - For an angle, click two edges that are not parallel.
+- For the diameter of a round part in a section, click its two sides.
+- For the circle on which holes lie, click that circle. [Automatic Center Lines](#autoCentersButton) shows it.
 
 Double-click a dimension to add text, a tolerance or more decimals, or to mark it as exact or for reference. The same panel has more ways to measure:
 
 - A circle can show its diameter, its radius or the length of the arc. A radius whose center is far away can have a folded line.
 - A distance to a circle can go to its center, or to its nearest or farthest side.
 - **Gaps where its lines cross other dimensions** interrupts the thin lines there.
+- **Ø before the size** marks a distance as a diameter.
 
 Sizes in an isometric view are not true, so it takes no dimensions.
 
@@ -5192,7 +5201,8 @@ Every open document has a tab at the bottom of the window. Click one to go on wi
 - **New** and **Open** use a new tab. What is open stays open.
 - A document keeps its undo steps, its view and its simulation results while you work on another one.
 - **View > Side by Side** shows [all of them at once](#sideBySideButton).
-- **Ctrl+Page Down** and **Ctrl+Page Up** show the next and the previous document.
+- **Ctrl+Tab** and **Ctrl+Shift+Tab**, or **Ctrl+Page Down** and **Ctrl+Page Up**, show the next and the previous document.
+- **Open**, at the left of the tabs, lists all open documents, also those whose tabs do not fit into the window.
 - **Open Part** shows a part of an assembly in its own tab. **Return** goes back to the assembly and takes over the changed part.
 
 In Tablet mode, only the document that was shown last is available. New and Open replace it there, after asking about unsaved changes.
@@ -5255,7 +5265,7 @@ Exports contain every body in the document, except a flat pattern or a mesh, whi
 
 ## Tablet mode {#tablet}
 
-Tablet mode is a layout for a touchscreen or pen. The model fills the screen, and the tools are in floating panels. Click the button at the top right corner of the desktop window, or press **Ctrl+Tab**. Your model stays the same. Tap **Desktop** to go back.
+Tablet mode is a layout for a touchscreen or pen. The model fills the screen, and the tools are in floating panels. Click the button at the top right corner of the desktop window, or press **Ctrl+Shift+T**. Your model stays the same. Tap **Desktop** to go back.
 
 ![Tablet mode with the top face of the plate selected. The tools for a face are listed at the left, and an arrow with a value of 0 mm is on the face.](images/tablet-mode.png)
 
@@ -5487,7 +5497,7 @@ Weight is shown when the document has a material.
 
 ## Keyboard shortcuts {#shortcuts}
 
-These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes. [Customize](#customizeButton) changes the keys of a command.
+These work in Desktop mode. **Ctrl+Shift+T** and **F1** work in both modes. [Customize](#customizeButton) changes the keys of a command.
 
 Type letters one after the other, for example C and then H for Chamfer. A box beside the pointer lists the commands that fit. A command starts as soon as no other one fits, or after a moment. **Enter**, **Space** or the right mouse button starts the marked one at once, the arrow keys mark another, and **Esc** closes the box.
 
@@ -5498,9 +5508,9 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | F1 | Manual |
 | Ctrl+N, Ctrl+O, Ctrl+S | New, Open, Save |
 | Ctrl+W | Close the document |
-| Ctrl+Page Down, Ctrl+Page Up | Next document, previous document |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next document, previous document. Ctrl+Page Down and Ctrl+Page Up do the same |
 | Ctrl+Z, Ctrl+Y | Undo, Redo |
-| Ctrl+Tab | Switch between Desktop and Tablet mode |
+| Ctrl+Shift+T | Switch between Desktop and Tablet mode |
 | Home | Zoom All |
 | F6, F5 | Home View, Previous View |
 | Page Up | Look At |

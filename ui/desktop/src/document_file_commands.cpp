@@ -4,6 +4,7 @@
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
+#include "file_dialogs.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
 #include "part_files.hpp"
@@ -214,7 +215,7 @@ bool DesktopWorkspace::OnSaveAs() {
     // As in Autodesk Inventor, a new drawing gets the folder of its model.
     const QString folder = drawingFile_ && !drawingFile_->latest.isEmpty() ? QFileInfo(drawingFile_->latest).absolutePath() + QLatin1Char('/') : QString();
     const QString suggestion = documentPath_.isEmpty() ? folder + documentName_ + QLatin1Char('.') + kind.ending : documentPath_;
-    QFileDialog dialog(this, kind.title, suggestion, kind.filter);
+    files::Dialog dialog(this, kind.title, suggestion, kind.filter);
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     // The dialog adds the extension itself, so that it can ask before replacing that very file.
     dialog.setDefaultSuffix(kind.ending);
@@ -334,7 +335,7 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
 }
 
 void DesktopWorkspace::OnOpen() {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Open"), QString(), OpenFilter(true));
+    const QString file = files::OpenFileName(this, tr("Open"), QString(), OpenFilter(true));
     if (!file.isEmpty()) {
         OpenInTab(file);
     }

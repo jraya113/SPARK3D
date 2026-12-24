@@ -2,8 +2,12 @@
 #include "desktop_test_fixture.hpp"
 
 #include "document_window.hpp"
+#include "file_dialogs.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QMenu>
+#include <QShortcut>
+#include <QStandardPaths>
 #include <QToolBar>
 
 namespace {
@@ -376,4 +380,59 @@ TEST_F(DesktopDocumentsTest, UndoAtHomeLeavesTheHiddenDocumentAlone) {
     Run("edit.undo");
     EXPECT_EQ(session.ListBodies().size(), 1U);
     EXPECT_NE(Error().find("not on show"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopDocumentsTest, EveryDocumentIsInTheListAndCtrlTabGoesOn) {
+    for (int i = 0; i < 11; ++i) {
+        Run("file.new");
+    }
+    EXPECT_EQ(title, "Part12");
+    auto* button = workspace.findChild<QToolButton*>(QStringLiteral("documentList"));
+    ASSERT_NE(button, nullptr);
+    emit button->menu()->aboutToShow();
+    ASSERT_EQ(button->menu()->actions().size(), 12);
+    EXPECT_TRUE(button->menu()->actions().back()->isChecked());
+    button->menu()->actions().at(2)->trigger();
+    EXPECT_EQ(title, "Part3");
+
+    const auto press = [&](const QKeySequence& keys) {
+        for (auto* shortcut : workspace.findChildren<QShortcut*>()) {
+            if (shortcut->key() == keys) {
+                emit shortcut->activated();
+                return;
+            }
+        }
+        ADD_FAILURE() << keys.toString().toStdString();
+    };
+    press(QKeySequence(Qt::CTRL | Qt::Key_Tab));
+    EXPECT_EQ(title, "Part4");
+    press(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab));
+    EXPECT_EQ(title, "Part3");
+}
+
+TEST_F(DesktopDocumentsTest, FileWindowsStartInDocumentsAndThenInTheLastFolder) {
+    namespace files = spark3d::ui::desktop::files;
+    spark3d::ui::desktop::Settings().remove(QLatin1String(files::kLastFolder));
+    EXPECT_EQ(files::StartFolder(), QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
+    const auto startOf = [&](const char* command) {
+        QString start;
+        QTimer::singleShot(0, [&]() {
+            auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(dialog, nullptr) << command;
+            start = dialog->directory().absolutePath();
+            dialog->reject();
+        });
+        Run(command);
+        return start;
+    };
+    const QString documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (QDir(documents).exists()) {
+        EXPECT_EQ(startOf("file.open"), QDir(documents).absolutePath());
+    }
+    AddBox(10, 10, 10);
+    Save(QStringLiteral("kept.spark3d"));
+    EXPECT_EQ(startOf("file.open"), QDir(folder.path()).absolutePath());
+    Run("file.new");
+    EXPECT_EQ(startOf("file.save_as"), QDir(folder.path()).absolutePath());
+    spark3d::ui::desktop::Settings().remove(QLatin1String(files::kLastFolder));
 }

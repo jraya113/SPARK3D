@@ -178,7 +178,9 @@ public:
         const auto points = document::GeometryOf(editor_.Data(), *document::FindCurve(editor_.Data(), line)).points;
         const Vec2 way = Minus(points[1], points[0]);
         const double length = std::hypot(way.u, way.v);
-        const bool isFree = clicks_[click].point == 0 && clicks_[click].curve == 0;
+        // Also a line to a point that was there, such as the one that closes an outline. It would tilt otherwise when
+        // another line gets longer. Where the direction follows already, Settle leaves this out.
+        const bool isFree = clicks_[click].point != 0 || clicks_[click].curve == 0;
         if (isFree && std::abs(way.v) < 1.0e-9 * length) {
             Relate(SketchConstraintKind::Horizontal, {}, {line});
         } else if (isFree && std::abs(way.u) < 1.0e-9 * length) {

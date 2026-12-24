@@ -1,5 +1,6 @@
 #include "model_files.hpp"
 
+#include "file_dialogs.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/imported_body.hpp"
@@ -350,14 +351,14 @@ void DesktopWorkspace::OnImport() {
         OnImportHere(); // A tablet has no tabs.
         return;
     }
-    const QString file = QFileDialog::getOpenFileName(this, tr("Import"), QString(), OpenFilter(false));
+    const QString file = files::OpenFileName(this, tr("Import"), QString(), OpenFilter(false));
     if (!file.isEmpty() && OpenInTab(file)) {
         LeaveDrawing(); // Shows the model, not its empty sheet
     }
 }
 
 void DesktopWorkspace::OnImportHere() {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Import into This Document"), QString(), OpenFilter(false));
+    const QString file = files::OpenFileName(this, tr("Import into This Document"), QString(), OpenFilter(false));
     if (file.isEmpty()) {
         return;
     }
@@ -481,7 +482,7 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending,
                                                                       : Patterns(format));
         }
     }
-    QFileDialog dialog(this, title, QString(), filters.join(QStringLiteral(";;")));
+    files::Dialog dialog(this, title, QString(), filters.join(QStringLiteral(";;")));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     // The dialog adds the ending itself, so that it can ask before replacing that very file.
     dialog.setDefaultSuffix(endings.front());

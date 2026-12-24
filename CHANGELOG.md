@@ -202,6 +202,16 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Wrong numbers in panels**: A panel ignored 0, letters or an empty field without a word and kept the old size. It now says what is wrong and goes on only with a number that fits.
+- **Parts from drawings**: A view whose size differs from the others was left out without a word, together with its holes, and the border of a sheet became part of the model. Part from Drawing now names both sizes, and asks to delete the border. Insert Drawing does not check layers for borders, texts, center lines and dimensions, and says so.
+- **Bolts in sections**: Sections no longer cut standard screws, nuts, washers, pins and rivets. Edit View chooses which parts stay whole.
+- **Dimensions of round parts**: Drawing Dimension also takes the sides of round faces and fillets in sections, a hole through a round face, and the circle on which holes lie when the view shows it. A click on a line that it cannot use no longer places the number. Edit Dimension has a button for the diameter sign.
+- **Balloons**: They can point at curved edges in isometric views.
+- **Automatic dimensions**: A thin wall or foot at the far end of a part gets its thickness.
+- **Folders of files**: Windows that open or save files started in the program's own folder, where an update can remove files. They now start in Documents and then in the folder used last.
+- **Outlines that tilted**: The line that closes an outline stays level or upright like the others when a size changes.
+- **Interference**: The check takes over parts whose files have changed before it starts, and says so.
+- **Many open documents**: The Open button beside the tabs lists all of them. Ctrl+Tab and Ctrl+Shift+Tab now go to the next and the previous document, and Ctrl+Shift+T switches between Desktop and Tablet mode.
 - **Holes that drifted apart**: Holes on one face changed their spacing a little when the part changed its size, because each one counted from the middle of the area that earlier holes had left. Holes, slots, fasteners and other features placed on a flat face now count from the middle of its outline, so they keep their spacing. Nothing moves in older documents: their features change over when they are edited. Files saved by this version do not open in v0.8.0 or older.
 - **Chip simulations at the same time**: The program of an ARM or RISC-V chip could fail to start with "Renode did not accept the chip or its program" when another Renode started at the same moment. SPARK3D no longer uses the history that all Renodes share, and leaves nothing in yours.
 - **Double tap on a slow device**: On the tablet, a double tap on a face could open the number pad instead of selecting the body when the app needed long to select the face.

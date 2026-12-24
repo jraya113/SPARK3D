@@ -1,4 +1,5 @@
 #include "customize_window.hpp"
+#include "file_dialogs.hpp"
 
 #include "spark3d/ui/desktop/cad_icons.hpp"
 
@@ -508,7 +509,7 @@ void CustomizeWindow::ShowAll() {
 }
 
 void CustomizeWindow::Import() {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Import Customization"), QString(), tr("Customization (*.json)"));
+    const QString file = files::OpenFileName(this, tr("Import Customization"), QString(), tr("Customization (*.json)"));
     if (file.isEmpty()) {
         return;
     }
@@ -523,8 +524,8 @@ void CustomizeWindow::Import() {
 }
 
 void CustomizeWindow::Export() {
-    const QString file = QFileDialog::getSaveFileName(this, tr("Export Customization"), QStringLiteral("spark3d-customization.json"),
-                                                      tr("Customization (*.json)"));
+    const QString file = files::SaveFileName(this, tr("Export Customization"), QStringLiteral("spark3d-customization.json"),
+                                             tr("Customization (*.json)"));
     if (file.isEmpty()) {
         return;
     }

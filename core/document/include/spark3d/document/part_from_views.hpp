@@ -24,8 +24,13 @@ struct DrawnView {
 
 /// The views in a sketch, from left to right. Their places beside each other say which side each one shows:
 /// in the third angle projection of ASME the top view stands above the front view, in the first angle
-/// projection of ISO below it.
+/// projection of ISO below it. A view that stands in line with the front but has another size gets its side
+/// too, so that PartFromViews tells about the sizes instead of the view being left out.
 [[nodiscard]] std::vector<DrawnView> FindDrawnViews(const SketchData& sketch, bool firstAngle);
+
+/// Whether a rectangle goes around everything else in the sketch, and there are several groups of lines in it.
+/// It is most likely the border of a sheet and no edge of the part.
+[[nodiscard]] bool HasSheetBorder(const SketchData& sketch);
 
 /// What a closed line inside of a view stands for.
 enum class InnerLoops { CirclesAreHoles, AllAreHoles, NoneAreHoles };

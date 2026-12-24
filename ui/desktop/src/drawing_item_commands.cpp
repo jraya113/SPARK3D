@@ -4,6 +4,7 @@
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
@@ -431,7 +432,7 @@ void DesktopWorkspace::EditDrawingSketch(int id) {
 void DesktopWorkspace::OnInsertSheetPicture() {
     GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
-    const QString file = QFileDialog::getOpenFileName(this, tr("Insert Picture"), QString(), tr("Pictures (*.png *.jpg *.jpeg *.bmp *.gif *.webp)"));
+    const QString file = files::OpenFileName(this, tr("Insert Picture"), QString(), tr("Pictures (*.png *.jpg *.jpeg *.bmp *.gif *.webp)"));
     if (file.isEmpty()) {
         return;
     }
@@ -531,7 +532,7 @@ void DesktopWorkspace::EditCustomTable(int id) {
         }
     });
     button("readTable", tr("Read CSV File..."), [this, &panel, table]() {
-        const QString file = QFileDialog::getOpenFileName(this, tr("Read Table"), QString(), tr("Tables (*.csv *.txt)"));
+        const QString file = files::OpenFileName(this, tr("Read Table"), QString(), tr("Tables (*.csv *.txt)"));
         QFile source(file);
         if (file.isEmpty() || !source.open(QIODevice::ReadOnly)) {
             return;

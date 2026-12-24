@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 
 #include "spark3d/document/linked_file.hpp"
@@ -289,8 +290,8 @@ void DesktopWorkspace::OnUpdateBoard() {
     QString file = source.file.empty() ? QString() : Text(document::LinkedFile(document, source.file));
     if (file.isEmpty() || !QFileInfo::exists(file)) {
         const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).absolutePath() + QLatin1Char('/');
-        file = QFileDialog::getOpenFileName(this, tr("Find the Board of This Device"), folder + (file.isEmpty() ? QString() : QFileInfo(file).fileName()),
-                                            tr("KiCad Boards (*.kicad_pcb)"));
+        file = files::OpenFileName(this, tr("Find the Board of This Device"), folder + (file.isEmpty() ? QString() : QFileInfo(file).fileName()),
+                                   tr("KiCad Boards (*.kicad_pcb)"));
         if (file.isEmpty()) {
             return;
         }

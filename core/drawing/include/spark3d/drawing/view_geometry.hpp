@@ -58,6 +58,10 @@ struct SourceEdge {
     bool hidden = false;      // A part of it is drawn as a hidden line
 };
 
+/// What the IDs begin with that stand for lines which are no edges of the model, see ViewGeometry::sides.
+inline constexpr const char* kSideOfFace = "side ";
+inline constexpr const char* kCircleOfHoles = "holes ";
+
 struct ViewGeometry;
 /// Whether this is only the line where a round face closes, between its two rims. It is no edge of the part.
 [[nodiscard]] bool IsSeam(const ViewGeometry& geometry, const SourceEdge& edge);
@@ -199,6 +203,11 @@ struct ViewSize {
 struct ViewGeometry {
     std::vector<DrawnCurve> curves;
     std::vector<SourceEdge> edges;
+    /// The sides of round faces that are seen from the side. They are drawn, but are no edges of the model. Only
+    /// what the user picks holds on to them.
+    std::vector<SourceEdge> sides;
+    /// The circles of HoleCirclesOf. They are not `visible`, because the view decides whether it shows them.
+    std::vector<SourceEdge> holeCircles;
     std::vector<CenterMark> marks;
     std::vector<CenterMark> arcMarks; // Of arcs that are less than half a circle, such as rounded corners
     std::vector<CenterLine> centerLines;
@@ -231,6 +240,7 @@ struct ModelBody {
     std::vector<std::string> edgeIds; // By the index of the edge in the shape
     std::array<double, 3> color{0.72, 0.76, 0.81}; // Red, green and blue from 0 to 1, for shaded views
     std::vector<ModelThread> threads{};
+    bool staysWhole = false; // A bolt or the like, which sections usually do not cut
 };
 
 /// The parts of an assembly drawn apart, or some of them left out.
@@ -286,6 +296,8 @@ public:
     /// of its geometry. Null for a flat pattern and for a view that shows nothing.
     [[nodiscard]] std::shared_ptr<const Raster> Shading(const Sheet& sheet, const View& view) const;
     [[nodiscard]] const std::vector<FlatSheet>& Flats(int source = 0) const;
+    /// The IDs of the bodies that a new section should not cut, see View::whole.
+    [[nodiscard]] std::vector<std::string> StayingWhole(int source = 0) const;
 
     // --- In the background ---
     /// From now on, Geometry waits for a new view only for the time of `patience`. After that it

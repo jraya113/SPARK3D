@@ -23,6 +23,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QShortcut>
 #include <QStyle>
 #include <QTimer>
@@ -121,6 +122,34 @@ void DesktopWorkspace::BuildDocumentTabs() {
     documentTabs_->addWidget(homeTab_);
     connect(homeTab_, &QToolButton::clicked, this, [this]() { ShowHome(true); });
     modelControls_.push_back(homeTab_);
+    // Lists all documents, because the tabs of many do not fit into the window.
+    auto* all = new QToolButton(documentTabs_);
+    all->setObjectName(QStringLiteral("documentList"));
+    all->setText(tr("Open"));
+    all->setToolTip(tr("Shows a list of all open documents"));
+    all->setPopupMode(QToolButton::InstantPopup);
+    all->setFocusPolicy(Qt::NoFocus);
+    auto* list = new QMenu(all);
+    all->setMenu(list);
+    documentTabs_->addWidget(all);
+    modelControls_.push_back(all);
+    connect(list, &QMenu::aboutToShow, this, [this, list]() {
+        list->clear();
+        for (const auto& document : documents_) {
+            QString name = document->tab->text();
+            auto* entry = list->addAction(document->tab->icon(), name.replace(QLatin1Char('&'), QStringLiteral("&&")));
+            entry->setCheckable(true);
+            entry->setChecked(document == shown_);
+            const std::weak_ptr<OpenDocument> weak = document;
+            connect(entry, &QAction::triggered, this, [this, weak]() {
+                ParameterDialog::RunCommand(this, [this, weak]() {
+                    if (const auto wanted = weak.lock()) {
+                        ShowDocument(wanted);
+                    }
+                });
+            });
+        }
+    });
     BuildReturnButton();
     AddDocumentTab();
     shown_ = documents_.front();
@@ -128,8 +157,8 @@ void DesktopWorkspace::BuildDocumentTabs() {
     MarkShownTab();
     addToolBar(Qt::BottomToolBarArea, documentTabs_);
 
-    const auto step = [this](Qt::Key key, std::size_t by) {
-        auto* shortcut = new QShortcut(QKeySequence(Qt::CTRL | key), this);
+    const auto step = [this](const QKeySequence& keys, std::size_t by) {
+        auto* shortcut = new QShortcut(keys, this);
         connect(shortcut, &QShortcut::activated, this, [this, by]() {
             ParameterDialog::RunCommand(this, [this, by]() {
                 const auto at = std::find(documents_.begin(), documents_.end(), shown_) - documents_.begin();
@@ -137,8 +166,11 @@ void DesktopWorkspace::BuildDocumentTabs() {
             });
         });
     };
-    step(Qt::Key_PageDown, 1);
-    step(Qt::Key_PageUp, static_cast<std::size_t>(-1));
+    constexpr auto kBack = static_cast<std::size_t>(-1);
+    step(QKeySequence(Qt::CTRL | Qt::Key_PageDown), 1);
+    step(QKeySequence(Qt::CTRL | Qt::Key_Tab), 1);
+    step(QKeySequence(Qt::CTRL | Qt::Key_PageUp), kBack);
+    step(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab), kBack);
 }
 
 QString DesktopWorkspace::NextRecoveryKey() {

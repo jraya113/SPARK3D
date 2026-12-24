@@ -1,4 +1,5 @@
 #include "file_path.hpp"
+#include "file_dialogs.hpp"
 #include "parameter_dialog.hpp"
 #include "simulation.hpp"
 #include "spark3d/io/slicer_project.hpp"
@@ -208,7 +209,7 @@ void Simulation::OnSaveForSlicer() {
     if (!accepted) {
         return;
     }
-    const QString file = QFileDialog::getSaveFileName(&workspace_, tr("Save for Slicer"), Text(study->bodyId) + QStringLiteral(".3mf"), tr("3MF File (*.3mf)"));
+    const QString file = files::SaveFileName(&workspace_, tr("Save for Slicer"), Text(study->bodyId) + QStringLiteral(".3mf"), tr("3MF File (*.3mf)"));
     if (file.isEmpty()) {
         return;
     }

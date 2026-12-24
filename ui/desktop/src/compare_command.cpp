@@ -1,6 +1,7 @@
 // Compare Versions: what is different from an older or newer file of the same part.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
@@ -28,7 +29,7 @@ void DesktopWorkspace::OnCompareVersions() {
         return;
     }
     const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).absolutePath();
-    const QString file = QFileDialog::getOpenFileName(this, tr("Compare with Another Version"), folder, OpenFilter(true));
+    const QString file = files::OpenFileName(this, tr("Compare with Another Version"), folder, OpenFilter(true));
     if (file.isEmpty()) {
         return;
     }

@@ -1,5 +1,6 @@
 // Composite parts: the layers on a mold, and their flat patterns.
 #include "feature_form.hpp"
+#include "file_dialogs.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/layup.hpp"
 #include "spark3d/io/io_pipeline.hpp"
@@ -445,7 +446,7 @@ void DesktopWorkspace::OnPlyPatterns() {
     connect(which, &QComboBox::currentIndexChanged, &dialog, fill);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(saveList, &QPushButton::clicked, &dialog, [&]() {
-        const QString path = QFileDialog::getSaveFileName(&dialog, tr("Save List"), QStringLiteral("layers.csv"), tr("Table (*.csv)"));
+        const QString path = files::SaveFileName(&dialog, tr("Save List"), QStringLiteral("layers.csv"), tr("Table (*.csv)"));
         if (path.isEmpty()) {
             return;
         }
@@ -471,7 +472,7 @@ void DesktopWorkspace::OnPlyPatterns() {
             QMessageBox::warning(&dialog, tr("Save Patterns"), tr("The selected layers cannot be laid flat."));
             return;
         }
-        const QString path = QFileDialog::getSaveFileName(&dialog, tr("Save Patterns"), QStringLiteral("layers.dxf"), tr("DXF Files (*.dxf)"));
+        const QString path = files::SaveFileName(&dialog, tr("Save Patterns"), QStringLiteral("layers.dxf"), tr("DXF Files (*.dxf)"));
         if (path.isEmpty()) {
             return;
         }

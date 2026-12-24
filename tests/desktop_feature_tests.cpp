@@ -546,6 +546,38 @@ TEST_F(DesktopFeatureTest, APanelStaysOpenAndSaysWhatIsWrong) {
     ExpectAdded(FeatureType::Hole, 2);
 }
 
+TEST_F(DesktopFeatureTest, AWrongNumberIsRefusedAndStaysInItsField) {
+    AddSketch("Base", Drawing().Rect({0, 0}, {30, 20}));
+    ClickAndUse(QStringLiteral("extrudeButton"), [&](QDialog& panel) {
+        auto* distance = panel.findChild<QDoubleSpinBox*>(QStringLiteral("distance"));
+        ASSERT_NE(distance, nullptr);
+        const auto* text = distance->findChild<QLineEdit*>();
+        const auto* message = panel.findChild<QLabel*>(QStringLiteral("panelMessage"));
+        const auto enter = [&](const QString& typed) {
+            distance->setFocus();
+            distance->selectAll();
+            QTest::keyClick(distance, Qt::Key_Delete);
+            QTest::keyClicks(distance, typed);
+            QTest::keyClick(distance, Qt::Key_Return);
+        };
+        for (const auto* wrong : {"0", "abc", "", "-10"}) {
+            enter(QString::fromLatin1(wrong));
+            panel.accept();
+            EXPECT_NE(panel.result(), QDialog::Accepted) << wrong;
+            EXPECT_FALSE(message->text().isEmpty()) << wrong;
+            EXPECT_FALSE(message->isHidden()) << wrong;
+            EXPECT_TRUE(text->text().startsWith(QString::fromLatin1(wrong))) << text->text().toStdString();
+        }
+        EXPECT_TRUE(message->text().startsWith(QStringLiteral("Distance A: "))) << message->text().toStdString();
+        distance->selectAll();
+        QTest::keyClicks(distance, QStringLiteral("12"));
+        EXPECT_TRUE(message->text().isEmpty()) << message->text().toStdString();
+        panel.accept();
+        EXPECT_EQ(panel.result(), QDialog::Accepted);
+    });
+    EXPECT_NEAR(Volume(LastBody()), 30.0 * 20.0 * 12.0, 1.0e-3);
+}
+
 TEST_F(DesktopFeatureTest, ExtrusionsEndAtAPickedFace) {
     AddBox(40, 40, 10, {0, 0, 30});
     AddSketch("Base", Drawing().Rect({5, 5}, {15, 15}));
@@ -1055,6 +1087,37 @@ TEST_F(DesktopFeatureTest, AFlatDrawingBecomesAPart) {
     });
     ExpectAdded(FeatureType::ExtrudeSketch, 5);
     EXPECT_NEAR(Volume(session.ListBodies().at(0).id), 60 * 40 * 30 - 3.14159265 * 64 * 30, 1.0e-2);
+}
+
+TEST_F(DesktopFeatureTest, ADrawingWithViewsThatDisagreeMakesNoPart) {
+    Drawing views;
+    views.Rect({0, 0}, {80, 30});
+    views.Rect({1, 50}, {79, 90}).Circle({30, 70}, 8); // 2 mm narrower than the front
+    AddSketch("Drawing", views, StandardPlane::XY, 0.0);
+    ClickAndUse("partFromDrawingButton", [&](QDialog& panel) {
+        static_cast<QDialog&>(panel).accept();
+        EXPECT_TRUE(panel.isVisible());
+        const QString message = panel.findChild<QLabel*>("panelMessage")->text();
+        EXPECT_TRUE(message.contains("80") && message.contains("78")) << message.toStdString();
+        panel.reject();
+    });
+    EXPECT_EQ(session.ListFeatures().size(), 1U);
+}
+
+TEST_F(DesktopFeatureTest, TheBorderOfASheetIsNoPart) {
+    Drawing views;
+    views.Rect({-50, -50}, {250, 160});
+    views.Rect({0, 0}, {60, 30});
+    views.Rect({0, 50}, {60, 90});
+    AddSketch("Drawing", views, StandardPlane::XY, 0.0);
+    ClickAndUse("partFromDrawingButton", [&](QDialog& panel) {
+        static_cast<QDialog&>(panel).accept();
+        EXPECT_TRUE(panel.isVisible());
+        const QString message = panel.findChild<QLabel*>("panelMessage")->text();
+        EXPECT_TRUE(message.contains("border")) << message.toStdString();
+        panel.reject();
+    });
+    EXPECT_EQ(session.ListFeatures().size(), 1U);
 }
 
 TEST_F(DesktopFeatureTest, AMoldedPartTakesARib) {

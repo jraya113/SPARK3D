@@ -476,4 +476,129 @@ TEST(DrawingAlignment, FreeViewsLeaveTheirLine) {
     EXPECT_DOUBLE_EQ(FindView(f.sheet(), id)->at.v, 150.0) << "Back in line";
 }
 
+TEST(DrawingPicks, SidesOfRoundFacesInASectionGiveDiameters) {
+    Fixture f(Tube());
+    const int cut = AddView(f.drawing, f.sheet(), Section(f.first, {{-30.0, 0.0}, {30.0, 0.0}}, {0.0, -1.0}));
+    const auto& section = f.Of(cut);
+    const double middle = section.Center().v;
+    const auto size = [&](double a, double b) {
+        const auto one = PickAnchor(section, {a, middle + 3.0}, 0.5, false);
+        const auto two = PickAnchor(section, {b, middle + 3.0}, 0.5, false);
+        EXPECT_TRUE(one && two) << a << ", " << b;
+        const auto made = one && two ? MakeDimension(*FindView(f.sheet(), cut), section, {*one, *two}, {0.0, middle + 40.0}) : spark3d::kernel::Result<Dimension>{};
+        EXPECT_TRUE(made.ok) << made.error;
+        return std::pair(Measure(section, made.value).value_or(0.0), made.value.prefix);
+    };
+    EXPECT_NEAR(size(-20.0, 20.0).first, 40.0, 1.0e-6);
+    EXPECT_EQ(size(-20.0, 20.0).second, "\u00d8");
+    EXPECT_NEAR(size(-10.0, 10.0).first, 20.0, 1.0e-6);
+    EXPECT_EQ(size(-10.0, 10.0).second, "\u00d8");
+    EXPECT_NEAR(size(-20.0, -10.0).first, 10.0, 1.0e-6);
+    EXPECT_EQ(size(-20.0, -10.0).second, "") << "a wall is no diameter";
+}
+
+TEST(DrawingPicks, AFilletInASectionHasARadius) {
+    const auto rod = KernelAdapter::MakeCylinder(20.0, 30.0, {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}).value;
+    std::vector<int> rims;
+    for (const auto& edge : KernelAdapter::EnumerateEdges(rod)) {
+        if (edge.bounds.min.z > 29.0) {
+            rims.push_back(edge.index);
+        }
+    }
+    ASSERT_EQ(rims.size(), 1U);
+    const auto round = KernelAdapter::FilletEdges(rod, rims, 5.0);
+    ASSERT_TRUE(round.ok) << round.error;
+    Fixture f(round.value);
+    const int cut = AddView(f.drawing, f.sheet(), Section(f.first, {{-30.0, 0.0}, {30.0, 0.0}}, {0.0, -1.0}));
+    const auto& section = f.Of(cut);
+    const double top = section.Center().v + 15.0;
+    const double off = 5.0 * (1.0 - std::numbers::sqrt2 / 2.0);
+    for (const double way : {-1.0, 1.0}) {
+        const auto anchor = PickAnchor(section, {way * (20.0 - off), top - off}, 0.3, false);
+        ASSERT_TRUE(anchor) << way;
+        const auto made = MakeDimension(*FindView(f.sheet(), cut), section, {*anchor}, {way * 40.0, top + 10.0});
+        ASSERT_TRUE(made.ok) << made.error;
+        EXPECT_EQ(made.value.kind, DimensionKind::Radius);
+        EXPECT_NEAR(Measure(section, made.value).value_or(0.0), 5.0, 1.0e-6);
+    }
+}
+
+TEST(DrawingPicks, AHoleThroughARoundFaceHasADiameter) {
+    // A bushing with an oil hole of diameter 6 from the front to the middle
+    const auto drill = KernelAdapter::MakeCylinder(3.0, 30.0, {{0.0, -30.0, 15.0}, {0.0, 1.0, 0.0}});
+    const auto bushing = KernelAdapter::Boolean(Tube(), drill.value, BooleanOp::Cut);
+    ASSERT_TRUE(bushing.ok) << bushing.error;
+    Fixture f(bushing.value, StandardView::Front);
+    const auto& front = f.Of(f.first);
+    const Vec2 middle = front.Center();
+    const auto anchor = PickAnchor(front, {middle.u + 3.0 * std::cos(0.7), middle.v + 3.0 * std::sin(0.7)}, 0.3, false);
+    ASSERT_TRUE(anchor);
+    const auto made = MakeDimension(*FindView(f.sheet(), f.first), front, {*anchor}, {middle.u + 30.0, middle.v});
+    ASSERT_TRUE(made.ok) << made.error;
+    EXPECT_EQ(made.value.kind, DimensionKind::Diameter);
+    EXPECT_NEAR(Measure(front, made.value).value_or(0.0), 6.0, 1.0e-6);
+}
+
+TEST(DrawingPicks, TheCircleOfTheHolesHasADiameter) {
+    std::vector<Vec2> holes;
+    for (int i = 0; i < 6; ++i) {
+        holes.push_back({14.0 * std::cos(i * std::numbers::pi / 3.0), 14.0 * std::sin(i * std::numbers::pi / 3.0)});
+    }
+    Fixture f(Drilled(Tube(), holes, 2.0));
+    const auto& top = f.Of(f.first);
+    const Vec2 between{14.0 * std::cos(0.5), 14.0 * std::sin(0.5)};
+    EXPECT_FALSE(PickAnchor(top, between, 0.3, false)) << "only a view that shows the circle offers it";
+    const auto ring = PickHoleCircle(top, between, 0.3);
+    ASSERT_TRUE(ring);
+    const auto made = MakeDimension(*FindView(f.sheet(), f.first), top, {*ring}, {40.0, 10.0});
+    ASSERT_TRUE(made.ok) << made.error;
+    EXPECT_EQ(made.value.kind, DimensionKind::Diameter);
+    EXPECT_NEAR(Measure(top, made.value).value_or(0.0), 28.0, 1.0e-6);
+    EXPECT_FALSE(PickHoleCircle(top, {0.0, 0.0}, 0.3));
+}
+
+TEST(DrawingPicks, EveryCurveNamesItsPart) {
+    Fixture f(Tube(), StandardView::Isometric);
+    const auto& view = f.Of(f.first);
+    int curves = 0;
+    for (const auto& edge : view.edges) {
+        if (edge.visible && edge.kind == SourceEdge::Kind::Other) {
+            ++curves;
+            const auto* found = PickEdge(view, edge.points[edge.points.size() / 3], 0.1, false);
+            ASSERT_NE(found, nullptr);
+            EXPECT_EQ(found->body, "body");
+        }
+    }
+    EXPECT_GT(curves, 0);
+    EXPECT_EQ(PickEdge(view, {500.0, 500.0}, 0.1, false), nullptr);
+}
+
+TEST(DrawingWholeParts, SectionsDoNotCutThem) {
+    // A bolt in the tube, both cut through the middle
+    const auto bolt = KernelAdapter::MakeCylinder(10.0, 50.0, {{0.0, 0.0, -10.0}, {0.0, 0.0, 1.0}}).value;
+    Drawing drawing = NewDrawing();
+    ModelBody pin = Body("bolt", bolt);
+    pin.staysWhole = true;
+    Model model({Body("tube", Tube()), pin});
+    EXPECT_EQ(model.StayingWhole(), std::vector<std::string>{"bolt"});
+    auto& sheet = drawing.sheets[0];
+    const int top = AddView(drawing, sheet, Seen(StandardView::Top));
+    const auto areaOf = [&](const std::vector<Vec2>& line, const std::vector<std::string>& whole) {
+        View section = Section(top, line, {0.0, -1.0});
+        section.whole = whole;
+        const int id = AddView(drawing, sheet, section);
+        const auto geometry = model.Geometry(sheet, *FindView(sheet, id));
+        EXPECT_TRUE(std::any_of(geometry->edges.begin(), geometry->edges.end(), [](const SourceEdge& e) { return e.body == "bolt" && e.visible; }));
+        return Hatched(*geometry, -100.0, 100.0);
+    };
+    const std::vector<Vec2> straight{{-30.0, 0.0}, {30.0, 0.0}};
+    EXPECT_NEAR(areaOf(straight, {}), 2.0 * 10.0 * 30.0 + 20.0 * 50.0, 15.0);
+    EXPECT_NEAR(areaOf(straight, {"bolt"}), 2.0 * 10.0 * 30.0, 10.0) << "only the tube is hatched";
+    const std::vector<Vec2> bent{{-30.0, 0.0}, {0.0, 0.0}, {25.0, -25.0}};
+    EXPECT_NEAR(areaOf(bent, {"bolt"}), 2.0 * 10.0 * 30.0, 10.0) << "also where the section is turned flat";
+    const auto again = Parse(Serialize(drawing));
+    ASSERT_TRUE(again.ok) << again.error;
+    EXPECT_EQ(again.value.sheets[0].views.back().whole, std::vector<std::string>{"bolt"});
+}
+
 } // namespace
