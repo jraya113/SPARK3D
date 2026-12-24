@@ -3,6 +3,7 @@
 #include "feature_support.hpp"
 #include "space_sketch_features.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/kernel/fitted_surface.hpp"
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/surface_blend.hpp"
 #include "spark3d/kernel/surface_features.hpp"
@@ -248,6 +249,27 @@ Outcome Reverse(const FeatureNode& f, const FeatureContext& context) {
     return outcome;
 }
 
+Outcome Fitted(const FeatureNode& f) {
+    kernel::FittedSurface surface;
+    surface.kind = static_cast<kernel::FittedSurface::Kind>(std::clamp(GetInt(f, param::kKind, 0), 0, 4));
+    surface.place = f.plane;
+    if (surface.kind == kernel::FittedSurface::Kind::Plane) {
+        const double offset = Get(f, param::kOffset, 0.0);
+        const auto& n = f.plane.normal;
+        surface.place.origin = {f.plane.origin.x + offset * n.x, f.plane.origin.y + offset * n.y, f.plane.origin.z + offset * n.z};
+    }
+    surface.radius = 0.5 * Get(f, param::kDiameter, 10.0);
+    surface.tubeRadius = Get(f, param::kRadius, 1.0);
+    surface.angleDegrees = Get(f, param::kAngleDeg, 90.0);
+    surface.fromU = Get(f, param::kFromU, 0.0);
+    surface.toU = Get(f, param::kToU, surface.kind == kernel::FittedSurface::Kind::Plane ? 10.0 : 360.0);
+    surface.fromV = Get(f, param::kFromV, 0.0);
+    surface.toV = Get(f, param::kToV, 10.0);
+    surface.extend = Get(f, param::kExtendBy, 0.0);
+    surface.inward = IsOn(f, param::kFlipped);
+    return Done(kernel::MakeFittedSurface(surface));
+}
+
 } // namespace
 
 kernel::Result<Shape> ThroughOutline(const FeatureNode& sketch, const Shape& body) {
@@ -301,6 +323,7 @@ kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const Featu
                 body, faces.front(),
                 {GetInt(f, param::kPointsAcross, 6), GetInt(f, param::kPointsAlong, 6), static_cast<kernel::BorderHold>(borders)}, f.pointMoves);
         });
+    case FeatureType::FittedSurface: return Fitted(f);
     case FeatureType::Untrim: return UndoTrim(f, context);
     case FeatureType::Unstitch: return TakeApart(f, context);
     case FeatureType::ReverseNormal: return Reverse(f, context);

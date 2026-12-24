@@ -11,39 +11,6 @@ namespace spark3d::scan {
 
 namespace {
 
-/// Solves A x = b, or returns false. `a` has `n` rows and is symmetric.
-bool Solve(std::vector<double> a, std::vector<double>& b, std::size_t n) {
-    for (std::size_t col = 0; col < n; ++col) {
-        std::size_t best = col;
-        for (std::size_t row = col + 1; row < n; ++row) {
-            best = std::abs(a[row * n + col]) > std::abs(a[best * n + col]) ? row : best;
-        }
-        if (!(std::abs(a[best * n + col]) > 1.0e-300)) {
-            return false;
-        }
-        if (best != col) {
-            for (std::size_t k = 0; k < n; ++k) {
-                std::swap(a[col * n + k], a[best * n + k]);
-            }
-            std::swap(b[col], b[best]);
-        }
-        for (std::size_t row = col + 1; row < n; ++row) {
-            const double factor = a[row * n + col] / a[col * n + col];
-            for (std::size_t k = col; k < n; ++k) {
-                a[row * n + k] -= factor * a[col * n + k];
-            }
-            b[row] -= factor * b[col];
-        }
-    }
-    for (std::size_t row = n; row-- > 0;) {
-        for (std::size_t k = row + 1; k < n; ++k) {
-            b[row] -= a[row * n + k] * b[k];
-        }
-        b[row] /= a[row * n + row];
-    }
-    return true;
-}
-
 /// How many numbers a fit may change: tilt (2), place (2 or 3) and sizes.
 std::size_t FreedomOf(RegionKind kind) {
     switch (kind) {
@@ -71,7 +38,7 @@ FittedShape Moved(const FittedShape& from, const Frame& frame, double size, cons
         to.origin = Add(from.origin, from.axis, step[2]);
         break;
     case RegionKind::Ball:
-        to.origin = Add(from.origin, {step[0], step[1], step[2]});
+        to.origin = Add(Add(Add(from.origin, frame.u, step[0]), frame.v, step[1]), from.axis, step[2]);
         to.radius += step[3];
         break;
     case RegionKind::Cylinder:
@@ -93,6 +60,19 @@ FittedShape Moved(const FittedShape& from, const Frame& frame, double size, cons
     case RegionKind::Free: break;
     }
     return to;
+}
+
+/// Which of the numbers of `Moved` have to stay 0.
+std::array<bool, 7> StepsHeld(RegionKind kind, const Held& h) {
+    switch (kind) {
+    case RegionKind::Plane: return {h.tilt, h.tilt, h.along};
+    case RegionKind::Ball: return {h.across, h.across, h.along, h.radius};
+    case RegionKind::Cylinder: return {h.tilt, h.tilt, h.across, h.across, h.radius};
+    case RegionKind::Cone: return {h.tilt, h.tilt, h.across, h.across, h.along, h.angle};
+    case RegionKind::Ring: return {h.tilt, h.tilt, h.across, h.across, h.along, h.radius, h.tubeRadius};
+    case RegionKind::Free: break;
+    }
+    return {};
 }
 
 bool IsPossible(const FittedShape& shape) {
@@ -187,6 +167,38 @@ std::optional<std::pair<Vec3, double>> RoundThrough(const std::vector<Sample>& s
 
 } // namespace
 
+bool Solve(std::vector<double> a, std::vector<double>& b, std::size_t n) {
+    for (std::size_t col = 0; col < n; ++col) {
+        std::size_t best = col;
+        for (std::size_t row = col + 1; row < n; ++row) {
+            best = std::abs(a[row * n + col]) > std::abs(a[best * n + col]) ? row : best;
+        }
+        if (!(std::abs(a[best * n + col]) > 1.0e-300)) {
+            return false;
+        }
+        if (best != col) {
+            for (std::size_t k = 0; k < n; ++k) {
+                std::swap(a[col * n + k], a[best * n + k]);
+            }
+            std::swap(b[col], b[best]);
+        }
+        for (std::size_t row = col + 1; row < n; ++row) {
+            const double factor = a[row * n + col] / a[col * n + col];
+            for (std::size_t k = col; k < n; ++k) {
+                a[row * n + k] -= factor * a[col * n + k];
+            }
+            b[row] -= factor * b[col];
+        }
+    }
+    for (std::size_t row = n; row-- > 0;) {
+        for (std::size_t k = row + 1; k < n; ++k) {
+            b[row] -= a[row * n + k] * b[k];
+        }
+        b[row] /= a[row * n + row];
+    }
+    return true;
+}
+
 Spread SpreadOf(const std::array<double, 6>& sums) {
     // Turns the axes until nothing is left beside the diagonal (Jacobi).
     std::array<std::array<double, 3>, 3> m{{{sums[0], sums[1], sums[2]}, {sums[1], sums[3], sums[4]}, {sums[2], sums[4], sums[5]}}};
@@ -248,7 +260,7 @@ double FittedShape::Distance(const Vec3& point) const {
     return 0.0;
 }
 
-std::optional<FittedShape> Refine(const FittedShape& start, const std::vector<Sample>& samples, std::size_t most) {
+std::optional<FittedShape> Refine(const FittedShape& start, const std::vector<Sample>& samples, std::size_t most, const Held& held) {
     const std::size_t n = FreedomOf(start.kind);
     if (n == 0 || samples.size() < 2 * n) {
         return std::nullopt;
@@ -281,6 +293,7 @@ std::optional<FittedShape> Refine(const FittedShape& start, const std::vector<Sa
     double damping = 1.0e-4;
     std::vector<double> row(n);
     const double little = 1.0e-6 * size;
+    const auto stays = StepsHeld(shape.kind, held);
     for (int round = 0; round < 60; ++round) {
         const Frame frame{SquareTo(shape.axis), Cross(shape.axis, SquareTo(shape.axis))};
         std::vector<FittedShape> ahead, back;
@@ -296,7 +309,7 @@ std::optional<FittedShape> Refine(const FittedShape& start, const std::vector<Sa
         for (const auto& p : points) {
             const double d = shape.Distance(p);
             for (std::size_t i = 0; i < n; ++i) {
-                row[i] = (ahead[i].Distance(p) - back[i].Distance(p)) / (2.0 * little);
+                row[i] = stays[i] ? 0.0 : (ahead[i].Distance(p) - back[i].Distance(p)) / (2.0 * little);
             }
             for (std::size_t i = 0; i < n; ++i) {
                 for (std::size_t k = 0; k < n; ++k) {
@@ -345,6 +358,93 @@ std::optional<FittedShape> Refine(const FittedShape& start, const std::vector<Sa
         shape.axis = same < 0.0 ? Times(shape.axis, -1.0) : shape.axis;
     }
     return shape;
+}
+
+Certainty CertaintyOf(const FittedShape& shape, const std::vector<Sample>& samples, double scatter) {
+    Certainty out;
+    const std::size_t n = FreedomOf(shape.kind);
+    if (n == 0 || samples.empty()) {
+        return out;
+    }
+    const Vec3 middle = MiddleOf(samples);
+    double size = 0.0;
+    for (const auto& s : samples) {
+        size = std::max(size, Norm(Minus(s.point, middle)));
+    }
+    if (!(size > 0.0)) {
+        return out;
+    }
+    FittedShape at = shape;
+    if (shape.kind == RegionKind::Cylinder) {
+        at.origin = Add(at.origin, at.axis, Dot(Minus(middle, at.origin), at.axis));
+    } else if (shape.kind == RegionKind::Plane) {
+        at.origin = Add(middle, at.axis, -at.Distance(middle));
+    }
+    const Frame frame{SquareTo(at.axis), Cross(at.axis, SquareTo(at.axis))};
+    const double little = 1.0e-6 * size;
+    std::vector<FittedShape> ahead, back;
+    for (std::size_t i = 0; i < n; ++i) {
+        std::vector<double> step(n, 0.0);
+        step[i] = little;
+        ahead.push_back(Moved(at, frame, size, step));
+        step[i] = -little;
+        back.push_back(Moved(at, frame, size, step));
+    }
+    std::vector<double> sums(n * n, 0.0);
+    std::vector<double> row(n);
+    const std::size_t stride = samples.size() / 20000 + 1;
+    for (std::size_t s = 0; s < samples.size(); s += stride) {
+        for (std::size_t i = 0; i < n; ++i) {
+            row[i] = (ahead[i].Distance(samples[s].point) - back[i].Distance(samples[s].point)) / (2.0 * little);
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t k = 0; k < n; ++k) {
+                sums[i * n + k] += row[i] * row[k] * static_cast<double>(stride);
+            }
+        }
+    }
+    // What is left about two of the numbers when the others, from `rest` on, follow them
+    const auto about = [&](std::size_t first, std::size_t rest, double unit) {
+        const std::size_t m = n - rest;
+        std::array<double, 4> kept{sums[first * n + first], sums[first * n + first + 1], sums[(first + 1) * n + first], sums[(first + 1) * n + first + 1]};
+        for (std::size_t c = 0; m > 0 && c < 2; ++c) {
+            std::vector<double> inner(m * m), follow(m);
+            for (std::size_t i = 0; i < m; ++i) {
+                for (std::size_t k = 0; k < m; ++k) {
+                    inner[i * m + k] = sums[(rest + i) * n + rest + k] + (i == k ? 1.0e-9 * static_cast<double>(samples.size()) : 0.0);
+                }
+                follow[i] = sums[(rest + i) * n + first + c];
+            }
+            if (Solve(inner, follow, m)) {
+                for (std::size_t r = 0; r < 2; ++r) {
+                    for (std::size_t i = 0; i < m; ++i) {
+                        kept[r * 2 + c] -= sums[(first + r) * n + rest + i] * follow[i];
+                    }
+                }
+            }
+        }
+        const std::array<std::array<double, 3>, 2> ways{{{frame.u.x, frame.u.y, frame.u.z}, {frame.v.x, frame.v.y, frame.v.z}}};
+        std::array<double, 9> world{};
+        for (std::size_t r = 0; r < 2; ++r) {
+            for (std::size_t c = 0; c < 2; ++c) {
+                for (std::size_t i = 0; i < 3; ++i) {
+                    for (std::size_t k = 0; k < 3; ++k) {
+                        world[i * 3 + k] += ways[r][i] * kept[r * 2 + c] * ways[c][k] * unit * unit / (scatter * scatter);
+                    }
+                }
+            }
+        }
+        return world;
+    };
+    if (shape.kind != RegionKind::Ball) {
+        out.tilt = about(0, 2, size);
+    }
+    if (shape.kind == RegionKind::Ball) {
+        out.across = about(0, 2, 1.0);
+    } else if (shape.kind != RegionKind::Plane) {
+        out.across = about(2, 4, 1.0);
+    }
+    return out;
 }
 
 std::optional<FittedShape> Guess(RegionKind kind, const std::vector<Sample>& samples) {

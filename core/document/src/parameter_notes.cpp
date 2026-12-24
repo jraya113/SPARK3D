@@ -58,6 +58,7 @@ constexpr std::array kSizes{
     Size{param::kThreadDepth, "Thread depth"},
     Size{param::kOffset, "Offset"},
     Size{param::kOffset2, "Second offset"},
+    Size{param::kExtendBy, "Extended by"},
     Size{param::kPlaceU, "Position across"},
     Size{param::kPlaceV, "Position along"},
     Size{param::kPlaceDeg, "Angle", kAngle},

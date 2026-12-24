@@ -102,7 +102,9 @@ add_library(spark3d_ui_desktop STATIC
     src/library_commands.cpp
     src/marking_menu_widget.cpp
     src/mold_checks.cpp
+    src/fit_surfaces_command.cpp
     src/scan_commands.cpp
+    src/scan_panels.cpp
     src/surface_painting.hpp
     src/print_commands.cpp
     src/model_checks_command.cpp

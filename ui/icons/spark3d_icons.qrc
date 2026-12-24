@@ -351,6 +351,7 @@
         <file>svg/mesh-to-solid.svg</file>
         <file>svg/scan-regions.svg</file>
         <file>svg/scan-place.svg</file>
+        <file>svg/scan-surfaces.svg</file>
         <file>svg/scan-deviation.svg</file>
         <file>svg/mirror.svg</file>
         <file>svg/model-datum.svg</file>
