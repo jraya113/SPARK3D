@@ -18,6 +18,8 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | miniz (used by OpenXLSX) | MIT | https://github.com/richgel999/miniz |
 | Manifold | Apache-2.0 | https://github.com/elalish/manifold |
 | Clipper2 (used by Manifold) | BSL-1.0 | https://github.com/AngusJohnson/Clipper2 |
+| CGAL (its headers) | GPL-3.0-or-later and LGPL-3.0-or-later, some files BSL-1.0 or MIT | https://github.com/CGAL/cgal |
+| Boost (used by CGAL) | BSL-1.0 | https://www.boost.org |
 | JSBSim | LGPL-2.1-or-later | https://github.com/JSBSim-Team/jsbsim |
 | SimGear (parts of it are in JSBSim) | GPL-2.0-or-later and LGPL-2.0-or-later, some files public domain | https://gitlab.com/flightgear/simgear |
 | GeographicLib (part of JSBSim) | MIT | https://geographiclib.sourceforge.io |
@@ -33,7 +35,7 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | zlib | Zlib | https://www.zlib.net |
 | whisper.cpp and ggml | MIT | https://github.com/ggml-org/whisper.cpp |
 
-Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.
+Gmsh, libslvs and CGAL are the reason SPARK3D as a whole is distributed under the GPL.
 
 ## Designs that come with the application
 
@@ -77,6 +79,7 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | Runtime libraries of GCC and MinGW-w64, parts of that `ccx` for Windows | GPL-3.0-or-later with the GCC Runtime Library Exception, LGPL-2.1-or-later (libquadmath), and the licenses in `licenses/calculix` | https://gcc.gnu.org and https://www.mingw-w64.org |
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
 | LibreDWG (`libredwg`), in the program `spark3d-dwg` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/LibreDWG/libredwg |
+| cadmpeg, unchanged, which comes with SPARK3D and reads parts of SolidWorks and Inventor. The licenses of its libraries are in `licenses/cadmpeg-parts.txt` | Apache-2.0 | https://github.com/cadmpeg/cadmpeg |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |
 | KiCad (`kicad-cli`), installed by the user | GPL-3.0-or-later | https://www.kicad.org |
 | flow5, in the program `spark3d-aerodynamics` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/techwinder/flow5 |

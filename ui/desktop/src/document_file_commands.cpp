@@ -413,7 +413,8 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         note = parts.value.note;
         repairs = parts.value.repairs;
         device = std::move(parts.value.device);
-        state = parts ? kernel::Result<document::DocumentState>::Success(document::DocumentOf(std::move(parts.value.features)))
+        state = parts ? kernel::Result<document::DocumentState>::Success(parts.value.hasSteps ? document::DocumentWithSteps(std::move(parts.value.features))
+                                                                                              : document::DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
         if (parts) {
             AddFileLooks(parts.value, state.value);
@@ -425,11 +426,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         if (parts && parts.value.annotated) {
             document::DocumentSession trial; // The annotations need the names of the faces.
             if (trial.LoadState(state.value).ok) {
-                std::vector<std::string> bodies;
-                for (const auto& feature : state.value.features) {
-                    bodies.push_back(feature.outputBodyId);
-                }
-                const int leftOut = AddFileAnnotations(parts.value, bodies, trial);
+                const int leftOut = AddFileAnnotations(parts.value, document::BodiesMadeBy(state.value.features), trial);
                 note = leftOut > 0 && note.isEmpty() ? LeftOutAnnotations(leftOut) : note;
                 state.value.records = trial.ExportState().records;
             }

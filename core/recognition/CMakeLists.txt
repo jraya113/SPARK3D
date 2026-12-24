@@ -1,3 +1,5 @@
+find_package(nlohmann_json CONFIG REQUIRED)
+
 set(SPARK3D_RECOGNITION_OCCT_LIBS
     TKernel
     TKMath
@@ -15,7 +17,10 @@ set(SPARK3D_RECOGNITION_OCCT_LIBS
 add_library(spark3d_recognition STATIC
     src/base_shape.cpp
     src/blends.cpp
+    src/cadir.cpp
+    src/design_history.cpp
     src/face_graph.cpp
+    src/feature_list.cpp
     src/feature_recognition.cpp
     src/geometry.cpp
     src/holes.cpp
@@ -23,6 +28,7 @@ add_library(spark3d_recognition STATIC
     src/pockets.cpp
     src/profile_sketch.cpp
     src/shape_signature.cpp
+    src/sheet_bends.cpp
 )
 add_library(spark3d::recognition ALIAS spark3d_recognition)
 
@@ -47,7 +53,10 @@ target_link_libraries(spark3d_recognition
         spark3d::kernel
         spark3d::document
     PRIVATE
+        nlohmann_json::nlohmann_json
+        spark3d::generators
         spark3d::sketch
+        spark3d::sheetmetal
         ${SPARK3D_RECOGNITION_OCCT_LIBS}
 )
 

@@ -8,7 +8,7 @@ New here? Start with [your first part](#first-part). To see what else there is, 
 
 Lengths are in millimeters and angles in degrees, unless a field shows another unit. A document can also use [inches](#unitsButton).
 
-**Find help while you work:** rest the mouse on an icon to see what it does, then click **Open in the manual** for more. In Tablet mode, press and hold an icon. **F1** opens this manual, at the command whose description is showing.
+**Find help while you work:** rest the mouse on an icon to see what it does, then click **Open in the manual** for more. In Tablet mode, press and hold an icon. **F1** opens this manual, at the command whose description is showing. Click the microphone in a description to [ask a question](#askManual).
 
 ## Getting started
 
@@ -61,7 +61,7 @@ These came with v0.8.0-review.9, after v0.8.0-review.8:
 - **Plastic and composite parts:** [Boss](#bossButton), [Snap Fit](#snapFitButton), [Lip](#lipButton), [Rest](#restButton), [Molded Part](#moldedPartButton) and [Layup](#compositeButton).
 - **Sheet metal:** [rules for each material](#sheetDefaultsButton), [joined sheets](#sheetJoinButton), [cuts across bends](#sheetCutButton) and [punches of your own](#sheetPunchButton). The bend radius follows the [thickness](#sheetFaceButton).
 - **Meshes and freeform:** tools to [combine](#meshCombineButton), [repair](#meshRepairButton) and [texture](#meshTextureButton) meshes. [Convert to Solid](#meshToSolidButton) makes real round faces. A [form](#formButton) can start from sketches or a mesh.
-- **Scans and drawings from others:** [Point Cloud](#pointCloudButton), lines from PDF files, and a [part from the views of a drawing](#partFromDrawingButton).
+- **Scans and drawings from others:** [Point Cloud](#pointCloudButton), [Find Regions](#findRegionsButton) in the mesh of a scan, [Scan Deviation](#scanDeviationButton), lines from PDF files, and a [part from the views of a drawing](#partFromDrawingButton).
 - **Reuse:** more in [Parameters](#parametersButton), with **Find Sizes**, more [properties](#properties), [Forms](#formsButton), [Save Feature](#saveFeatureButton) and [Make Components](#makeComponentsButton).
 - **Assemblies:** [Assemble](#assembleButton) with two clicks, [Drive](#driveConstraint), [iMate](#imateButton), [Adapt Size](#adaptSizeButton), [Cut Parts](#cutPartsButton), [positions](#newPositionButton), [Load Parts](#loadPartsButton), [Removal Path](#removalPathButton) and [Simplify](#simplifyButton).
 - **Machine parts:** [Calculators](#calculatorsButton), [Belt or Chain](#beltButton), [Cam](#camButton), [Spline](#splineButton), [O-Ring](#oRingButton) and [Fill Holes](#fillHolesButton).
@@ -2051,6 +2051,21 @@ You can also say several commands at once, such as "Sketch on the top face, circ
 - The microphone is only on while the button says **Stop Listening**. Closing the window turns it off.
 - For work that is easier to describe as a whole, use the [AI Assistant](#assistantButton).
 
+#### Ask the Manual {#askManual icon=voice}
+
+Answers a spoken question about a command with the part of this manual that fits.
+
+1. Rest the mouse on an icon, and click the microphone or **Ask** in its description. In Tablet mode, press and hold an icon and tap **Ask a question**.
+2. Ask your question, such as "How do I use this?" or "How do I round an edge?", and pause.
+3. The window shows what the manual says. **See also** has other sections that fit.
+
+- Say "Open the manual" to go to the manual itself, at the command you asked from. "Show me chamfer in the manual" goes to another one.
+- Click **Ask** in the window for the next question, or type it and press **Enter**.
+- The microphone is on for one question at a time, and goes off after 15 seconds without speech.
+- The words are recognized on your computer, so no sound leaves it, and it works without internet. It understands English.
+- Answers are sections of this manual, found by the words you use. When none fits, name the command. For help that works on your part, use the [AI Assistant](#assistantButton).
+- The Android app has no speech recognition, so its descriptions have no microphone.
+
 #### Import {#importButton importAction file.import icon=import-model}
 
 Opens a file from another program in a new tab. See [Files from other programs](#formats) for the formats.
@@ -2079,6 +2094,51 @@ Turns an imported mesh into a solid that you can model with.
 Triangles that lie in one plane become one flat face. Facets of holes, shafts, cones, balls, rings and rounded edges become round faces with their exact size. Scans and other free shapes keep their facets.
 
 SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
+
+#### Find Regions {#findRegionsButton icon=scan-regions}
+
+Divides the mesh of a 3D scan into flat, round and freeform regions, and measures the round ones.
+
+It is the first step from a scan to a model with exact faces. It works on Windows and Linux.
+
+1. Import the scan as a **Mesh**, not as a solid.
+2. Click the button, and **Find Regions** in the panel. A scan with 300,000 triangles takes up to half a minute.
+3. Click a region on the scan or in the list. The panel shows its size, such as the diameter of a hole, and how closely the scan follows it.
+4. Correct what is wrong, and click **OK**. The document keeps the regions, and they move along with the scan.
+
+Flat regions are blue, cylinders green, cones orange, balls purple, rings turquoise and freeform ones gray. The chosen ones are yellow.
+
+- **Scan error**: how far the points may be from an exact shape. 0 finds it from the scan. When flat sides come out as freeform, the scan has slow waves: type the accuracy of your scanner here, such as 0.1 mm, and find the regions again. When a sculpted surface breaks into many round pieces, type a smaller value.
+- **Smallest region**: about how wide a region has to be. Smaller ones join their neighbors.
+- **Join** makes one region of those chosen in the list. Hold **Ctrl** to choose several.
+- **Split** looks for smaller regions inside of the chosen one.
+- **A click on the scan: Paints** gives the surface around the click to the chosen region, or starts a new one when none is chosen. **Brush radius** sets how far it reaches.
+- **Shape** treats the chosen region as another shape, such as a cylinder that was taken for freeform.
+- **Undo Last Change** takes back one step in the panel.
+
+The sizes are what fits the scan best, so a hole of 10 mm may read 9.98 mm. Check important sizes with a caliper.
+
+#### Place Scan {#placeScanButton icon=scan-place}
+
+Moves and turns a scan so that its sides lie along the axes. A scanner does not know which way is up. If the scan has no regions yet, SPARK3D finds them first.
+
+1. Click a flat region of the scan, and choose which side it is, such as **Bottom**.
+2. If you like, click a second region for the direction: a flat side, or a round one with an axis. It turns to the nearest axis. **Turn it by** goes on in steps of 90°.
+3. If you like, click a round region, such as a hole, for the center. Its axis goes through the origin. Without one, the middle of the scan does.
+4. Click **OK**.
+
+The flat side lies in an origin plane afterwards. The move is a step in the model browser, which you can delete to go back.
+
+#### Scan Deviation {#scanDeviationButton icon=scan-deviation}
+
+Shows in color how far a model is from the scan it was made from, or how far a finished part is from its model.
+
+1. Choose the **Scan**, which has to be a mesh, and the **Model**. Both have to lie at the same place.
+2. Set the **Tolerance**. What keeps it is green. Where the scan is outside of the model it turns yellow and then red, and where it is inside, light blue and then dark blue. **Full color at** sets the distance for the strongest color.
+
+The panel says how much of the scan keeps the tolerance, the largest distances to both sides and the usual one. **Leave out what is farther than** ignores points that belong to something else, such as a table. They are gray. The model is hidden meanwhile, unless you check **Show the model too**.
+
+The comparison does not move the scan to fit. A scan that lies a little beside the model shows deviations that the part does not have.
 
 #### Combine Meshes {#meshCombineButton mesh.combine icon=mesh-combine}
 
@@ -5357,11 +5417,11 @@ Makes a presentation of the current model, as with [Save as Presentation](#saveP
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a SPARK3D document, drawing or presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+Opens a SPARK3D document, drawing or presentation, or a file from another program: a SolidWorks or Inventor part, STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
 Documents end in `.spark3d`, drawings in `.spark3ddraw` and presentations in `.spark3dshow`.
 
-A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
+A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 
 #### Save {#saveButton saveAction file.save icon=save}
 
@@ -5413,6 +5473,8 @@ A copy waits until an open command panel or window is closed. When you save the 
 
 | Format | Ending | Holds | Open and import | Export |
 | --- | --- | --- | --- | --- |
+| SolidWorks part | .sldprt | Exact solids and their steps, see [Parts from SolidWorks and Inventor](#native-parts) | Yes, on Windows and Linux | No |
+| Inventor part | .ipt | Exact solids and their steps, see [Parts from SolidWorks and Inventor](#native-parts) | Yes, on Windows and Linux | No |
 | STEP | .step, .stp | Exact solids and surfaces | Yes | Yes |
 | IGES | .igs, .iges | Exact surfaces, joined into solids when they are closed | Yes | Yes |
 | BREP | .brep, .brp | Exact solids and surfaces of Open CASCADE | Yes | Yes |
@@ -5435,6 +5497,17 @@ From a STEP file, SPARK3D also takes what the file says about each part:
 A STEP file has no sketches and features. [Find Features](#findFeaturesButton) can make some from the shape. **Export STEP** writes the colors, the materials and their densities for other programs.
 
 A mesh can be shown, measured as a whole, moved, scaled and exported, and changed with the [mesh commands](#meshCombineButton). Drawings leave it out. Every other command needs a solid: use [Convert to Solid](#meshToSolidButton) first.
+
+### Parts from SolidWorks and Inventor {#native-parts}
+
+SPARK3D opens `.sldprt` and `.ipt` files without those programs. It reads the exact shape and the steps, makes the steps again as its own sketches and features, and compares the result with the shape in the file:
+
+- **Everything matches**: the part opens with all its steps in the model browser, and you can change them like your own. Steps that are switched off in the file or change nothing are left out.
+- **A step cannot be rebuilt**, or the result is not the same: the part opens with its exact shape and without steps. SPARK3D names the step and the reason. [Find Features](#findFeaturesButton) can make some features from the shape.
+
+SPARK3D rebuilds extrusions, turned bodies, holes, fillets, chamfers, shells, and mirrored, round and rectangular patterns. In sheet metal parts of SolidWorks, it also rebuilds the first sheet and rectangular walls along its edges. Walls with other outlines, bends along a sketched line, hems, corners, solids converted to sheet metal, sweeps, lofts and surfaces are not rebuilt yet. The constraints in the sketches do not come along.
+
+A window with a **Cancel** button shows while SPARK3D works. A large part can take more than a minute. Assemblies and drawings of these programs do not open: save them as STEP or DXF there. The program `cadmpeg`, which comes with SPARK3D, reads the files. They stay on your computer and are not changed.
 
 ### Which file to export {#export}
 
@@ -5787,7 +5860,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts** |
 | An imported mesh cannot be drilled or cut | Use [Convert to Solid](#meshToSolidButton) first |
 | SPARK3D does not reach the PDM server | See [When it does not connect](#pdm-problems) |
-| “No microphone was found” | Connect one, or type the commands into the field at the bottom of the Voice Control window |
+| “No microphone was found” | Connect one, or type the command or question into the field of the window |
 | “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update SPARK3D |
 
 ## What SPARK3D cannot do yet {#limits}

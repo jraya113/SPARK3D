@@ -9,6 +9,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QLabel>
 #include <QListWidget>
 #include <QToolButton>
 
@@ -319,7 +320,11 @@ bool FeatureForm::AddInputs() {
         auto* z = Length(param::kDz, "z", Tr("Z:"), 0.0);
         ArrowsAlongAxes({x, y, z}, [this, body]() { return MiddleOfBody(body); });
         Angle(param::kAngleDeg, "angle", Tr("Turn by:"), 0.0);
-        AxisInputs("axis", Tr("Around:"), true);
+        if (Whole(param::kFreeAxis, 0) == 0) {
+            AxisInputs("axis", Tr("Around:"), true);
+        } else {
+            panel_.AddNote(QStringLiteral("facts"))->setText(Tr("It turns around the axis that Place Scan found."));
+        }
         return true;
     }
     case Type::ScaleBody: {

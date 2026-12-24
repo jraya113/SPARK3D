@@ -446,7 +446,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::MoveBody: {
-        static const Names kNames{param::kDx, param::kDy, param::kDz, param::kAxis, param::kAngleDeg};
+        static const Names kNames{param::kDx, param::kDy, param::kDz, param::kAxis, param::kAngleDeg, param::kFreeAxis};
         return kNames;
     }
     case FeatureType::ScaleBody: {

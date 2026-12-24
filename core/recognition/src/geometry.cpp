@@ -157,7 +157,7 @@ double SizeOf(const TopoDS_Shape& shape) {
 
 Extent ExtentAlong(const TopoDS_Shape& shape, const gp_Dir& direction) {
     gp_Trsf turn;
-    turn.SetTransformation(gp_Ax3(gp_Pnt(0.0, 0.0, 0.0), direction), gp_Ax3());
+    turn.SetTransformation(gp_Ax3(gp_Pnt(0.0, 0.0, 0.0), direction)); // Into these axes
     Bnd_Box box;
     BRepBndLib::AddOptimal(BRepBuilderAPI_Transform(shape, turn, true).Shape(), box, false, false);
     if (box.IsVoid()) {
@@ -209,6 +209,9 @@ TopoDS_Shape Fuse(const TopoDS_Shape& a, const TopoDS_Shape& b) {
 }
 TopoDS_Shape Cut(const TopoDS_Shape& a, const TopoDS_Shape& b) {
     return RunBoolean<BRepAlgoAPI_Cut>(a, b);
+}
+TopoDS_Shape Common(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    return RunBoolean<BRepAlgoAPI_Common>(a, b);
 }
 TopoDS_Shape Extruded(const TopoDS_Shape& faces, const gp_Dir& direction, double length) {
     return Try(TopoDS_Shape(), [&]() -> TopoDS_Shape {

@@ -29,6 +29,7 @@ using kernel::SketchCurveKind;
 using kernel::Vec2;
 
 constexpr double kSamePoint = 1.0e-5;
+constexpr double kSameEnd = 1.0e-4; // Other programs leave gaps like this between the curves of an outline.
 constexpr std::size_t kMostCurves = 80; // More would keep the solver busy for a long time.
 constexpr int kSplinePoints = 40;
 
@@ -275,7 +276,7 @@ Vec2 ProfileSketch::InPlane(const gp_Pnt& p) const {
 
 int ProfileSketch::PointAt(const Vec2& at) {
     for (const auto& p : data_.points) {
-        if (!p.fixed && Distance(p.at, at) < kSamePoint) {
+        if (!p.fixed && Distance(p.at, at) < kSameEnd) {
             return p.id;
         }
     }
@@ -293,7 +294,7 @@ int ProfileSketch::AddCurve(SketchCurveKind kind, std::vector<int> points, doubl
     return data_.curves.back().id;
 }
 
-void ProfileSketch::AddEdge(const TopoDS_Edge& edge) {
+int ProfileSketch::AddEdge(const TopoDS_Edge& edge) {
     const BRepAdaptor_Curve curve(edge);
     // Edges that meet share a vertex, even where their curves miss each other by a little.
     const auto placeOf = [&](const TopoDS_Vertex& vertex, double parameter) {
@@ -303,12 +304,11 @@ void ProfileSketch::AddEdge(const TopoDS_Edge& edge) {
     const TopoDS_Edge forward = TopoDS::Edge(edge.Oriented(TopAbs_FORWARD));
     const Vec2 start = placeOf(TopExp::FirstVertex(forward), curve.FirstParameter());
     const Vec2 end = placeOf(TopExp::LastVertex(forward), curve.LastParameter());
-    const bool closed = Distance(start, end) < kSamePoint;
+    const bool closed = Distance(start, end) < kSameEnd;
     const auto normal = gp_Dir(plane_.normal.x, plane_.normal.y, plane_.normal.z);
     switch (curve.GetType()) {
     case GeomAbs_Line:
-        AddCurve(SketchCurveKind::Line, {PointAt(start), PointAt(end)});
-        return;
+        return AddCurve(SketchCurveKind::Line, {PointAt(start), PointAt(end)});
     case GeomAbs_Circle: {
         const gp_Circ circle = curve.Circle();
         const Vec2 middle = InPlane(circle.Location());
@@ -319,21 +319,19 @@ void ProfileSketch::AddEdge(const TopoDS_Edge& edge) {
             return Vec2{middle.u + (p.u - middle.u) * scale, middle.v + (p.v - middle.v) * scale};
         };
         if (closed) {
-            AddCurve(SketchCurveKind::Circle, {center}, Clean(circle.Radius()));
-        } else if (circle.Axis().Direction().Dot(normal) > 0.0) {
-            AddCurve(SketchCurveKind::Arc, {center, PointAt(onCircle(start)), PointAt(onCircle(end))});
-        } else {
-            AddCurve(SketchCurveKind::Arc, {center, PointAt(onCircle(end)), PointAt(onCircle(start))});
+            return AddCurve(SketchCurveKind::Circle, {center}, Clean(circle.Radius()));
         }
-        return;
+        if (circle.Axis().Direction().Dot(normal) > 0.0) {
+            return AddCurve(SketchCurveKind::Arc, {center, PointAt(onCircle(start)), PointAt(onCircle(end))});
+        }
+        return AddCurve(SketchCurveKind::Arc, {center, PointAt(onCircle(end)), PointAt(onCircle(start))});
     }
     case GeomAbs_Ellipse:
         if (closed) {
             const gp_Elips ellipse = curve.Ellipse();
             const gp_Pnt tip = ellipse.Location().Translated(gp_Vec(ellipse.XAxis().Direction()) * ellipse.MajorRadius());
-            AddCurve(SketchCurveKind::Ellipse, {PointAt(InPlane(ellipse.Location())), PointAt(InPlane(tip))},
-                     Clean(ellipse.MinorRadius()));
-            return;
+            return AddCurve(SketchCurveKind::Ellipse, {PointAt(InPlane(ellipse.Location())), PointAt(InPlane(tip))},
+                            Clean(ellipse.MinorRadius()));
         }
         break;
     default: break;
@@ -346,7 +344,13 @@ void ProfileSketch::AddEdge(const TopoDS_Edge& edge) {
                                   : i == places.NbPoints() ? end
                                                            : InPlane(curve.Value(places.Parameter(i)))));
     }
-    AddCurve(SketchCurveKind::Spline, std::move(through));
+    return AddCurve(SketchCurveKind::Spline, std::move(through));
+}
+
+int ProfileSketch::Draw(const TopoDS_Edge& edge, bool construction) {
+    const int id = AddEdge(edge);
+    data_.curves.back().construction = construction;
+    return id;
 }
 
 void ProfileSketch::AddFaces(const TopoDS_Shape& faces) {

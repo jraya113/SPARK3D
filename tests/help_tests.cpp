@@ -1,8 +1,10 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/help/about_window.hpp"
+#include "spark3d/ui/help/ask_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/help/manual.hpp"
+#include "spark3d/ui/help/manual_question.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
 #include "spark3d/ui/help/plain_labels.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
@@ -55,11 +57,14 @@ using namespace spark3d;
 using ui::desktop::DesktopWorkspace;
 using ui::help::AboutData;
 using ui::help::AboutMarkdown;
+using ui::help::AnswerQuestion;
+using ui::help::AskWindow;
 using ui::help::HelpPopup;
 using ui::help::LicenseText;
 using ui::help::Manual;
 using ui::help::ManualWindow;
 using ui::help::OpenAbout;
+using ui::help::QuestionListener;
 using ui::help::Topic;
 using ui::tablet::TabletBridge;
 using ui::tablet::TabletWorkspace;
@@ -92,6 +97,33 @@ ManualWindow* OpenWindow() {
     for (auto* widget : QApplication::topLevelWidgets()) {
         if (auto* manual = qobject_cast<ManualWindow*>(widget); manual && manual->isVisible()) {
             return manual;
+        }
+    }
+    return nullptr;
+}
+
+/// Stands in for the microphone.
+class FakeListener final : public QuestionListener {
+public:
+    FakeListener() : QuestionListener(nullptr) {}
+    QString Start() override {
+        on = problem.isEmpty();
+        return problem;
+    }
+    void Stop() override { on = false; }
+    void Say(const QString& words) {
+        emit Thinking();
+        emit Heard(words);
+    }
+
+    QString problem;
+    bool on = false;
+};
+
+AskWindow* OpenAskWindow() {
+    for (auto* widget : QApplication::topLevelWidgets()) {
+        if (auto* ask = qobject_cast<AskWindow*>(widget); ask && ask->isVisible()) {
+            return ask;
         }
     }
     return nullptr;
@@ -310,6 +342,46 @@ TEST(ManualTest, WindowScrollsAndSearches) {
     EXPECT_LT(shown, 10);
 }
 
+TEST(ManualTest, QuestionsLeadToTheSectionThatAnswersThem) {
+    struct Case {
+        const char* question;
+        const char* about;
+        const char* topic; // Null when nothing fits
+    };
+    for (const auto& [question, about, topic] : std::initializer_list<Case>{
+             {"How do I use this?", "extrudeButton", "Extrude"},
+             {"What does it do?", "filletButton", "Fillet"},
+             {"How deep can it go?", "holeButton", "Hole"},
+             {"How do I set the taper?", "extrudeButton", "Extrude"},
+             {"How do I make a fillet?", "extrudeButton", "Fillet"},
+             {"How do I round an edge?", "", "Fillet"},
+             {"fill it", "", "Fillet"},
+             {"How do I make a fill\u00e9?", "extrudeButton", "Fillet"},
+             {"How do I make filets?", "", "Fillet"},
+             {"How do I hollow out a part?", "", "Shell"},
+             {"How do I export to STL?", "", "Export STL"},
+             {"How do I import a STEP file?", "", "Import"},
+             {"How do I add a dimension to a drawing?", "", "Drawing Dimension"},
+             {"How do I bend sheet metal?", "", "Bend"},
+             {"How do I rotate the model?", "", "Orbit"},
+             {"What are the keyboard shortcuts?", "", "Keyboard shortcuts"},
+             {"How do I install CalculiX?", "", "CalculiX"},
+             {"What is the weather in Boston?", "", nullptr},
+             {"Bananas and purple elephants", "filletButton", nullptr},
+         }) {
+        const auto answer = AnswerQuestion(QString::fromUtf8(question), QString::fromUtf8(about));
+        EXPECT_FALSE(answer.openManual) << question;
+        EXPECT_EQ(answer.topic ? answer.topic->title.toStdString() : "nothing", topic ? topic : "nothing") << question;
+    }
+    for (const char* words : {"Open the manual", "take me to the user manual", "Manual.", "Can you show me this in the manual?"}) {
+        const auto answer = AnswerQuestion(QString::fromUtf8(words), QStringLiteral("shellButton"));
+        EXPECT_TRUE(answer.openManual) << words;
+        ASSERT_NE(answer.topic, nullptr) << words;
+        EXPECT_EQ(answer.topic->title, QStringLiteral("Shell")) << words;
+    }
+    EXPECT_FALSE(AnswerQuestion(QStringLiteral("How do I open a file?")).openManual);
+}
+
 TEST(ManualTest, EveryRegisteredCommandIsDescribed) {
     for (const auto& command : ui::shell::CommandRegistry::Instance().AllCommands()) {
         ExpectDescribed(QString::fromStdString(command.id));
@@ -377,6 +449,78 @@ TEST_F(HelpTest, PopupStaysWhileTheMouseGoesToTheLink) {
     EXPECT_TRUE(popup->isVisible()) << "a short slip must not close it";
     QTest::qWait(700);
     EXPECT_FALSE(popup->isVisible());
+}
+
+TEST_F(HelpTest, PopupListensToAQuestionAndShowsTheAnswer) {
+    FakeListener microphone;
+    Rest(Button("extrudeButton"));
+    const auto* icon = popup->findChild<QLabel*>(QStringLiteral("helpAskIcon"));
+    ASSERT_TRUE(icon->isVisible());
+    QTest::mouseClick(const_cast<QLabel*>(icon), Qt::LeftButton);
+    EXPECT_FALSE(popup->isVisible());
+    auto* window = OpenAskWindow();
+    ASSERT_NE(window, nullptr);
+    EXPECT_TRUE(microphone.on);
+    EXPECT_EQ(window->CurrentTopic(), QStringLiteral("extrudeButton"));
+
+    microphone.Say(QStringLiteral("How do I use this?"));
+    EXPECT_FALSE(microphone.on) << "one question at a time";
+    EXPECT_EQ(window->CurrentTopic(), QStringLiteral("extrudeButton"));
+    EXPECT_TRUE(window->findChild<QTextBrowser*>(QStringLiteral("askAnswer"))->toPlainText().contains(QStringLiteral("Taper")));
+
+    window->Listen(true);
+    microphone.Say(QStringLiteral("How do I round an edge?"));
+    EXPECT_EQ(window->CurrentTopic(), QStringLiteral("filletButton"));
+    EXPECT_EQ(OpenWindow(), nullptr);
+    QTest::mouseClick(window->findChild<QPushButton*>(QStringLiteral("askOpen")), Qt::LeftButton);
+    ASSERT_NE(OpenWindow(), nullptr);
+    EXPECT_EQ(OpenWindow()->CurrentTopic(), QStringLiteral("filletButton"));
+
+    window->Listen(true);
+    window->close();
+    EXPECT_FALSE(microphone.on) << "it listens unseen";
+}
+
+TEST_F(HelpTest, AskingForTheManualOpensIt) {
+    FakeListener microphone;
+    Rest(Button("extrudeButton"));
+    popup->AskHere();
+    microphone.Say(QStringLiteral("Open the manual."));
+    ASSERT_NE(OpenWindow(), nullptr);
+    EXPECT_EQ(OpenWindow()->CurrentTopic(), QStringLiteral("extrudeButton"));
+    EXPECT_EQ(OpenAskWindow(), nullptr);
+
+    Rest(Button("extrudeButton"));
+    popup->AskHere();
+    microphone.Say(QStringLiteral("Show me chamfer in the manual."));
+    EXPECT_EQ(OpenWindow()->CurrentTopic(), QStringLiteral("chamferButton"));
+}
+
+TEST_F(HelpTest, QuestionsCanBeTypedWhenTheMicrophoneFails) {
+    FakeListener microphone;
+    microphone.problem = QStringLiteral("No microphone was found.");
+    Rest(Button("extrudeButton"));
+    popup->AskHere();
+    auto* window = OpenAskWindow();
+    ASSERT_NE(window, nullptr);
+    EXPECT_FALSE(window->IsListening());
+    EXPECT_EQ(window->findChild<QLabel*>(QStringLiteral("askMessage"))->text(), microphone.problem);
+    auto* question = window->findChild<QLineEdit*>(QStringLiteral("askQuestion"));
+    question->setText(QStringLiteral("how do I make a hole"));
+    QTest::keyClick(question, Qt::Key_Return);
+    EXPECT_EQ(window->CurrentTopic(), QStringLiteral("holeButton"));
+    question->setText(QStringLiteral("bananas and elephants"));
+    QTest::keyClick(question, Qt::Key_Return);
+    EXPECT_TRUE(window->CurrentTopic().isEmpty());
+    window->close();
+}
+
+TEST_F(HelpTest, PopupHasNoMicrophoneWhereTheProgramCannotListen) {
+    { const FakeListener gone; }
+    ASSERT_EQ(QuestionListener::Current(), nullptr);
+    Rest(Button("extrudeButton"));
+    EXPECT_TRUE(popup->findChild<QLabel*>(QStringLiteral("helpLink"))->isVisible());
+    EXPECT_FALSE(popup->findChild<QLabel*>(QStringLiteral("helpAsk"))->isVisible());
 }
 
 TEST_F(HelpTest, PopupSaysWhyAButtonIsGrey) {
@@ -631,6 +775,20 @@ TEST_F(TabletHelpTest, CardLinkOpensThatSection) {
     QTest::mouseClick(overlay, Qt::LeftButton, {}, CenterOf(link));
     ASSERT_NE(OpenWindow(), nullptr);
     EXPECT_EQ(OpenWindow()->CurrentTopic(), QStringLiteral("tablet.history"));
+}
+
+TEST_F(TabletHelpTest, CardListensToAQuestion) {
+    FakeListener microphone;
+    Hold(QStringLiteral("tablet.history"));
+    const auto* ask = VisibleWith("objectName", QStringLiteral("helpAsk"));
+    ASSERT_NE(ask, nullptr);
+    QTest::mouseClick(overlay, Qt::LeftButton, {}, CenterOf(ask));
+    auto* window = OpenAskWindow();
+    ASSERT_NE(window, nullptr);
+    EXPECT_TRUE(microphone.on);
+    EXPECT_EQ(window->CurrentTopic(), QStringLiteral("tablet.history"));
+    window->close();
+    EXPECT_FALSE(microphone.on);
 }
 
 TEST_F(TabletHelpTest, GreyIconsAreDescribedButDoNotRun) {

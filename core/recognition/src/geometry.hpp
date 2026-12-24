@@ -60,6 +60,8 @@ struct Extent {
 /// Null when the operation fails. The inputs stay as they are.
 [[nodiscard]] TopoDS_Shape Fuse(const TopoDS_Shape& a, const TopoDS_Shape& b);
 [[nodiscard]] TopoDS_Shape Cut(const TopoDS_Shape& a, const TopoDS_Shape& b);
+/// What lies in both.
+[[nodiscard]] TopoDS_Shape Common(const TopoDS_Shape& a, const TopoDS_Shape& b);
 [[nodiscard]] TopoDS_Shape Extruded(const TopoDS_Shape& faces, const gp_Dir& direction, double length);
 
 /// The flat faces where the plane through `at` cuts the solid.

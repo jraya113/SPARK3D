@@ -1,5 +1,6 @@
 add_library(spark3d_process STATIC
     src/dwg_converter.cpp
+    src/native_cad_reader.cpp
     src/process_runner.cpp
     src/temporary_folder.cpp
 )

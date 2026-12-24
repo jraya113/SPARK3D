@@ -89,6 +89,7 @@ add_library(spark3d_ui_desktop STATIC
     src/sheet_metal_defaults.cpp
     src/sheet_metal_forms.cpp
     src/file_path.hpp
+    src/background_work.cpp
     src/find_features_command.cpp
     src/document_window.hpp
     src/document_windows.cpp
@@ -99,6 +100,7 @@ add_library(spark3d_ui_desktop STATIC
     src/library_commands.cpp
     src/marking_menu_widget.cpp
     src/mold_checks.cpp
+    src/scan_commands.cpp
     src/surface_painting.hpp
     src/print_commands.cpp
     src/model_checks_command.cpp
@@ -262,7 +264,9 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::calculators
         spark3d::materials
         spark3d::inspection
+        spark3d::scan
         spark3d::electronics
+        spark3d::process
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
