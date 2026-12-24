@@ -97,6 +97,8 @@ TEST_F(TouchDialogsTest, ADialogGoesUpForTypingAndHasAFrame) {
     QTest::mouseRelease(&button, Qt::LeftButton);
     text.hide();
     several.setFocus(); // A field with several lines counts too.
+    EXPECT_TRUE(several.inputMethodQuery(Qt::ImHints).toInt() & Qt::ImhNoTextHandles); // It gets no mark to begin with.
+    EXPECT_FALSE(text.inputMethodHints() & Qt::ImhNoTextHandles);
     marks = 0;
     QTest::mouseClick(&button, Qt::LeftButton);
     EXPECT_EQ(marks, 1);
