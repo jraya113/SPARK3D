@@ -946,9 +946,7 @@ bool ParameterDialog::GiveWay() {
         return true;
     }
     const auto answer = QMessageBox::question(this, tr("Keep the Changes?"),
-                                              tr("The panel \"%1\" has changes that are not in the model yet. Save "
-                                                 "keeps them.")
-                                                  .arg(windowTitle()),
+                                              tr("The panel \"%1\" has changes that are not in the model yet. Save keeps them.").arg(windowTitle()),
                                               QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (answer == QMessageBox::Cancel) {
         return false;
@@ -969,8 +967,7 @@ void ParameterDialog::RunCommand(QObject* context, const std::function<void()>& 
         }
         return;
     }
-    if (QApplication::activeModalWidget()) { // The command before this one still
-                                             // asks something.
+    if (QApplication::activeModalWidget()) { // The command before this one still asks something.
         QTimer::singleShot(100, context, [context, command]() { RunCommand(context, command); });
         return;
     }

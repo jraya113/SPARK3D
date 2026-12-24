@@ -49,7 +49,7 @@ void DesktopWorkspace::OnDraftView() {
     const auto& model = drawingCanvas_->CurrentModel();
     View view;
     view.kind = ViewKind::Draft;
-    const auto place = drawing::FreeCenter(sheet, model, view);
+    const auto place = drawing::FreeCenter(sheet, model, view, drawing::TakenAreas(drawing_.Get(), static_cast<std::size_t>(drawingCanvas_->SheetIndex()), model, DrawingInfo()));
     int added = 0;
     const auto change = [&](Drawing& drawing, Sheet& on) {
         view.scale = ScaleOf(scale).value_or(view.scale);

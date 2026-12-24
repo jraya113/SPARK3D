@@ -2,6 +2,7 @@
 
 #include "spark3d/assembly/explode.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/fastener_stack.hpp"
 #include "spark3d/document/feature_params.hpp"
 
 #include <algorithm>
@@ -17,6 +18,7 @@ std::vector<BodyShift> ExplodedShifts(const document::ICommandSession& session, 
     }
     const auto features = session.ListFeatures();
     const auto state = session.GetAssemblyState();
+    const auto fasteners = document::FastenersOf(session);
     std::vector<assembly::ExplodedPart> parts;
     kernel::BoundingBox all = bodies.front().bounds;
     bool hasBase = false;
@@ -33,6 +35,10 @@ std::vector<BodyShift> ExplodedShifts(const document::ICommandSession& session, 
             if (const auto axis = state.axes.find(placed.component->id); axis != state.axes.end()) {
                 part.axis = axis->second;
             }
+        }
+        if (const auto fastener = fasteners.find(body.id); fastener != fasteners.end()) {
+            part.axis = fastener->second.out;
+            part.role = fastener->second.group == generators::LibraryGroup::Bolts ? assembly::ExplodedPart::Role::Screw : assembly::ExplodedPart::Role::OnScrew;
         }
         parts.push_back(part);
     }

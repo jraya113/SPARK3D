@@ -4,6 +4,7 @@
 #include "feature_form.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/fastener_stack.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -72,6 +73,7 @@ struct Shown {
     std::string family;
     std::string size;
     std::string seat;
+    bool lengthChosen = false; // By the user
 };
 
 } // namespace
@@ -141,6 +143,7 @@ void FeatureForm::StandardPart() {
         return generators::FindLibraryFamily(family->currentData().toString().toStdString());
     };
     auto shown = std::make_shared<Shown>();
+    QObject::connect(length, &QComboBox::activated, &panel_, [shown]() { shown->lengthChosen = true; });
     OnChange([=, this]() {
         const bool inch = units->currentIndex() == 1;
         if (shown->units != units->currentIndex()) {
@@ -171,7 +174,8 @@ void FeatureForm::StandardPart() {
         const auto* last = generators::FindLibraryFamily(shown->family);
         const bool other = shown->family != now->id;
         const auto on = seated();
-        const std::string at = seat->items.empty() ? std::string() : seat->BodyId() + "/" + seat->FirstId();
+        const std::string at = seat->items.empty() ? std::string() : seat->BodyId() + "/" + seat->FirstId() + (over->isChecked() ? "/over" : "");
+        const bool isMoved = shown->seat != at;
         std::string wanted = shown->size.empty() ? item.size : shown->size;
         if (other) {
             std::vector<std::pair<QString, QVariant>> sizes;
@@ -189,7 +193,8 @@ void FeatureForm::StandardPart() {
         shown->seat = at;
         const std::string name = size->currentData().toString().toStdString();
         const auto* row = SizeOf(*now, name);
-        if (other || shown->size != name) {
+        const bool isNewSize = other || shown->size != name;
+        if (isNewSize) {
             double before = length->count() > 0 ? length->currentData().toDouble() : item.length;
             if (last && last->inch != now->inch) {
                 before *= last->inch ? kInch : 1.0 / kInch;
@@ -201,6 +206,16 @@ void FeatureForm::StandardPart() {
             Refill(length, lengths, {});
             if (!row->lengths.empty()) {
                 length->setCurrentIndex(length->findData(Nearest(row->lengths, before)));
+            }
+        }
+        // A new screw starts with the length that the parts under its head need.
+        if (IsNew() && on && !shown->lengthChosen && (isMoved || isNewSize)) {
+            auto under = on->place;
+            if (over->isChecked()) {
+                under.normal = {-under.normal.x, -under.normal.y, -under.normal.z};
+            }
+            if (const auto fits = document::LengthForParts(workspace_.session_, {now->id, name, 0.0}, under)) {
+                length->setCurrentIndex(length->findData(*fits));
             }
         }
         if (now->anyLength && other && !shown->family.empty()) {

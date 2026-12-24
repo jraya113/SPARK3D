@@ -152,6 +152,74 @@ TEST_F(FastenerStackTest, ABoltThatIsTooShortGetsALongerOne) {
     EXPECT_DOUBLE_EQ(*stack.betterLength, 35);
 }
 
+TEST_F(FastenerStackTest, FastenersKnowTheirWayOut) {
+    AddPlate(0, 10, 9);
+    Place("library:iso-4017?size=M8&length=35", 0, true);
+    const auto fasteners = spark3d::document::FastenersOf(session);
+    ASSERT_EQ(fasteners.size(), 1U);
+    EXPECT_EQ(fasteners.begin()->second.group, spark3d::generators::LibraryGroup::Bolts);
+    EXPECT_NEAR(fasteners.begin()->second.out.z, -1.0, 1.0e-9) << "its head is below";
+}
+
+TEST_F(FastenerStackTest, TheLengthComesFromTheParts) {
+    const auto wanted = [&](const char* family, const char* size, double z) {
+        return spark3d::document::LengthForParts(session, {family, size, 0.0}, Plane3{{0, 0, z}, {0, 0, 1}, {1, 0, 0}});
+    };
+    EXPECT_FALSE(wanted("iso-4017", "M8", 10));
+    AddPlate(0, 10, 9);
+    AddPlate(-12, 0, 9);
+    AddPlate(-60, -50, 9); // Far below, and no part of the stack
+    EXPECT_EQ(wanted("iso-4017", "M8", 10), 35.0) << "22 + 7.2 for a nut + 2 x 1.25 = 31.7";
+    Place("library:iso-7089?size=M8", 10);
+    Place("library:iso-7089?size=M8", -12, true);
+    Place("library:iso-4032?size=M8", -13.6, true);
+    EXPECT_EQ(wanted("iso-4017", "M8", 11.6), 35.0) << "25.2 + 6.8 + 2 x 1.25 = 34.5";
+    EXPECT_FALSE(wanted("iso-7089", "M8", 10)) << "a washer has no length";
+}
+
+TEST_F(FastenerStackTest, TheLengthFitsATappedHole) {
+    AddPlate(0, 16, 9);
+    AddPlate(-20, 0, 6.75, -14);
+    EXPECT_EQ(spark3d::document::LengthForParts(session, {"iso-4762", "M8", 0.0}, Plane3{{0, 0, 16}, {0, 0, 1}, {1, 0, 0}}), 25.0);
+}
+
+TEST_F(FastenerStackTest, AThreadIsNoInterference) {
+    AddPlate(0, 6, 9);
+    const auto base = AddPlate(-20, 0, 6.75, -14);
+    const auto screw = Place("library:iso-4762?size=M8&length=16", 6);
+    const auto check = [&] {
+        std::vector<spark3d::assembly::CheckedPart> parts;
+        for (const auto& body : session.ListBodies()) {
+            parts.push_back({body.id, session.GetBodyShape(body.id).value});
+        }
+        return spark3d::assembly::CheckClearances(parts, {});
+    };
+    auto report = check();
+    ASSERT_EQ(report.pairs.size(), 1U);
+    EXPECT_EQ(spark3d::document::LeaveOutThreads(report, session), 1);
+    EXPECT_TRUE(report.pairs.empty());
+
+    // A screw that is too long goes into the bottom of the hole, and that is wrong.
+    ASSERT_TRUE(session.ReplaceComponents({screw}, library.Load("library:iso-4762?size=M8&length=25")).ok);
+    report = check();
+    EXPECT_EQ(spark3d::document::LeaveOutThreads(report, session), 0);
+    ASSERT_EQ(report.pairs.size(), 1U);
+    EXPECT_TRUE(report.pairs[0].a == base || report.pairs[0].b == base);
+}
+
+TEST_F(FastenerStackTest, AHoleThatIsTooSmallForTheThreadInterferes) {
+    AddPlate(0, 6, 9);
+    AddPlate(-20, 0, 5, -14);
+    Place("library:iso-4762?size=M8&length=16", 6);
+    std::vector<spark3d::assembly::CheckedPart> parts;
+    for (const auto& body : session.ListBodies()) {
+        parts.push_back({body.id, session.GetBodyShape(body.id).value});
+    }
+    auto report = spark3d::assembly::CheckClearances(parts, {});
+    EXPECT_EQ(spark3d::document::LeaveOutThreads(report, session), 0);
+    EXPECT_EQ(report.pairs.size(), 1U);
+}
+
 TEST_F(FastenerStackTest, AScrewInAThreadedHole) {
     AddPlate(0, 6, 9);
     AddPlate(-20, 0, 6.75, -14); // Drilled for the thread, 14 mm deep

@@ -662,6 +662,7 @@ void DesktopWorkspace::OnBaseView() {
                                            : drawing::MainScale(sheet);
         return view;
     };
+    const auto taken = drawing::TakenAreas(drawing_.Get(), index, model(), DrawingInfo());
     const auto build = [&](Drawing& drawing, bool withNext) {
         using Out = kernel::Result<bool>;
         Sheet& sheet = drawing.sheets[index];
@@ -673,9 +674,19 @@ void DesktopWorkspace::OnBaseView() {
             drawing.sources.push_back({source, drawingFile_->models.at(source).file.toStdString()});
         }
         const auto& placing = *drawingCanvas_->CurrentPlacing();
-        const int id = drawing::PlaceView(drawing, sheet, model(), *view, placing.base);
-        std::vector<int> added{id};
-        PlaceBeside(drawing, sheet, model(), id, placing, withNext, added);
+        const auto place = [&](Drawing& on, double size, bool next) {
+            View sized = *view;
+            sized.scale = size;
+            std::vector<int> made{drawing::PlaceView(on, on.sheets[index], model(), std::move(sized), placing.base)};
+            PlaceBeside(on, on.sheets[index], model(), made.front(), placing, next, made);
+            return made;
+        };
+        const double size = ScaleOf(scale) ? view->scale : drawing::ScaleWithRoom(view->scale, [&](double smaller) {
+            Drawing trial = drawing;
+            const auto made = place(trial, smaller, false);
+            return drawing::HaveRoom(trial.sheets[index], model(), made, taken);
+        });
+        const auto added = place(drawing, size, withNext);
         if (sizes->isChecked()) {
             drawing::AutoOptions options;
             options.unit = document::MillimetersIn(Unit());
@@ -748,7 +759,15 @@ void DesktopWorkspace::OnBaseView() {
         const auto built = build(next, false);
         return built ? QString() : QString::fromStdString(built.error);
     });
-    drawingCanvas_->StartPlacing(drawing_.Get().nextId, drawing::FreeCenter(drawingCanvas_->CurrentSheet(), model(), *baseFor(drawingCanvas_->CurrentSheet())));
+    const Sheet& sheet = drawingCanvas_->CurrentSheet();
+    View first = *baseFor(sheet);
+    first.scale = drawing::ScaleWithRoom(first.scale, [&](double smaller) {
+        Drawing trial = drawing_.Get();
+        first.scale = smaller;
+        const int id = drawing::PlaceView(trial, trial.sheets[index], model(), first, drawing::FreeCenter(sheet, model(), first, taken));
+        return drawing::HaveRoom(trial.sheets[index], model(), {id}, taken);
+    });
+    drawingCanvas_->StartPlacing(drawing_.Get().nextId, drawing::FreeCenter(sheet, model(), first, taken));
     preview();
     const bool accepted = panel.Run() && (!sizes->isChecked() || WaitForViews(model(), this)); // Only a finished view can be measured.
     if (accepted) {
@@ -1404,6 +1423,7 @@ void DesktopWorkspace::AddModelTable(drawing::TableKind kind, const QString& tit
     int added = 0;
     drawingCanvas_->Edit(title, [&](Drawing& drawing, Sheet& sheet) {
         added = drawing::AddTable(drawing, sheet, {0, kind, drawing::TablePlace(sheet, kind), view, {}, {}});
+        drawing::MoveToFreePlace(drawing, static_cast<std::size_t>(drawingCanvas_->SheetIndex()), added, drawingCanvas_->CurrentModel(), DrawingInfo());
     });
     drawingCanvas_->SelectItem(added);
     emit StatusMessage(tr("The list follows the model. Drag it to move it."));

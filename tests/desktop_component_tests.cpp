@@ -598,6 +598,25 @@ TEST_F(DesktopComponentTest, APartFollowsThePatternOfTheClickedPart) {
     EXPECT_EQ(made.targetBodyId, bodies[0].id);
     EXPECT_EQ(made.toolBodyId, bodies[2].id);
     EXPECT_EQ(session.ListBodies().size(), 4U);
+    ASSERT_TRUE(session.Undo().ok);
+
+    // All parts that were selected before get copies, in one step for Undo.
+    const auto before = session.ListFeatures().size();
+    Select(bodies[0].id);
+    Select(bodies[1].id, true);
+    ClickAndUse(QStringLiteral("patternFollowButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QToolButton*>(QStringLiteral("patternPart"))->isChecked());
+        Select(bodies[2].id);
+        Accept(panel);
+    });
+    const auto features = session.ListFeatures();
+    ASSERT_EQ(features.size(), before + 2) << Error();
+    EXPECT_EQ(features[before].targetBodyId, bodies[0].id);
+    EXPECT_EQ(features[before + 1].targetBodyId, bodies[1].id);
+    EXPECT_NE(features[before].name, features[before + 1].name);
+    EXPECT_EQ(session.ListBodies().size(), 5U);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListFeatures().size(), before);
 }
 
 TEST_F(DesktopComponentTest, SimplifySavesALightPart) {

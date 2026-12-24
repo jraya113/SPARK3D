@@ -1104,6 +1104,8 @@ private:
 
     /// Sketches on the selected face or plane. With neither, the user picks one in the view or the tree.
     void OnStartFaceSketch();
+    /// Where the selected round face was clicked, in degrees around its axis. Nothing for any other face.
+    [[nodiscard]] std::optional<double> AngleOfSelectedFace() const;
     /// Asks for the plane of a new sketch, or stops asking.
     void ChoosePlane(bool on);
     /// Shows the planes and `request`, and lets clicks pick a flat face or a plane.

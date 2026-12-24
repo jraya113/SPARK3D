@@ -25,6 +25,20 @@ bool IsHalfCircleOrMore(const SourceEdge& edge) {
     return edge.sweep >= kPi - 1.0e-6;
 }
 
+/// How many arcs in the view have the radius of this one. In a section, one fillet around a round part shows on both sides.
+std::size_t EqualArcs(const ViewGeometry& geometry, const SourceEdge& arc) {
+    std::vector<const SourceEdge*> equal{&arc};
+    for (const auto& edge : geometry.edges) {
+        const bool isSame = edge.visible && edge.kind == SourceEdge::Kind::Circle && edge.sweep <= kPi + 1.0e-6 && std::abs(edge.radius - arc.radius) < 1.0e-4;
+        if (isSame && geometry.cuts.empty() && std::none_of(equal.begin(), equal.end(), [&](const SourceEdge* other) {
+                return Distance(other->center, edge.center) < 1.0e-3 && Distance(other->middle, edge.middle) < 1.0e-3;
+            })) {
+            equal.push_back(&edge);
+        }
+    }
+    return equal.size();
+}
+
 bool Parallel(const AnchorPlace& a, const AnchorPlace& b) {
     return std::abs(Cross(Unit(Sub(a.to, a.from)), Unit(Sub(b.to, b.from)))) < 1.0e-6;
 }
@@ -278,6 +292,9 @@ kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& ge
         if (places[0].kind == AnchorPlace::Kind::Circle) {
             out.kind = IsHalfCircleOrMore(*edge) ? DimensionKind::Diameter : DimensionKind::Radius;
             out.prefix = out.kind == DimensionKind::Diameter ? "\u00d8" : "R";
+            if (const auto count = out.kind == DimensionKind::Radius ? EqualArcs(geometry, *edge) : 1; count > 1) {
+                out.prefix = std::to_string(count) + "x " + out.prefix;
+            }
             return Result::Success(std::move(out));
         }
         if (places[0].kind == AnchorPlace::Kind::Point) {

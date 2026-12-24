@@ -44,6 +44,8 @@ public:
     void MoveInSteps(bool on) { inSteps_ = on; }
     /// The body that the new one takes the place of in the view, or nothing.
     [[nodiscard]] const std::string& HideAfter() const { return hideAfter_; }
+    /// More bodies that get a feature like this one, or nothing.
+    [[nodiscard]] const std::vector<std::string>& AlsoFor() const { return alsoFor_; }
     /// The user touched an input.
     [[nodiscard]] bool WasChanged() const { return changed_; }
 
@@ -58,7 +60,12 @@ private:
     /// It stays where it is.
     void CountFromBorder();
     /// The flat face in `field`, with its origin where the offsets of this feature count from.
+    /// For a hole, a round face also has one, which touches it at the angle in `aroundAxis_`.
     [[nodiscard]] kernel::Result<kernel::Plane3> PlacePlane(const PickField* field) const;
+    /// The index of the face in `field` when it is round, or -1.
+    [[nodiscard]] int RoundFaceIn(const PickField* field) const;
+    /// Turns `aroundAxis_` to where the user has clicked on the round face in `field`.
+    void TurnToClick(const PickField* field);
     [[nodiscard]] double Value(const char* param, double fallback) const;
     [[nodiscard]] int Whole(const char* param, int fallback) const;
     [[nodiscard]] QString Tr(const char* text) const { return DesktopWorkspace::tr(text); }
@@ -405,6 +412,8 @@ private:
     QString problem_;
     std::function<QString()> problemOfInputs_; // Why Read() could not use the inputs, or nothing
     mutable std::string hideAfter_; // Set by Read()
+    mutable std::vector<std::string> alsoFor_; // Set by Read()
+    ValueBox* aroundAxis_ = nullptr;           // Where a hole is on a round face
     bool dragging_ = false; // The mouse sets the inputs, so the preview keeps up with it
     bool changed_ = false;
     struct Arrow {

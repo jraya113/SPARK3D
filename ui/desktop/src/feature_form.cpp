@@ -1,6 +1,7 @@
 #include "feature_form.hpp"
 
 #include "spark3d/document/constraint_items.hpp"
+#include "spark3d/document/hole_place.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <memory>
 #include <utility>
 
@@ -42,6 +44,9 @@ bool CanRepeat(const FeatureNode& f) {
     case FeatureType::SheetMetalRip:
     case FeatureType::SheetMetalCut:
     case FeatureType::SheetMetalPunch:
+    case FeatureType::Slot:
+    case FeatureType::Fillet:
+    case FeatureType::Chamfer:
     case FeatureType::Hole: return !f.targetBodyId.empty();
     case FeatureType::Thread: return f.parameters.contains(param::kModeled) && f.parameters.at(param::kModeled) != 0.0;
     case FeatureType::PatternRectangular:
@@ -95,8 +100,24 @@ void FeatureForm::CountFromBorder() {
     start_.placedFromArea = false;
 }
 
+int FeatureForm::RoundFaceIn(const PickField* field) const {
+    if (field->items.empty()) {
+        return -1;
+    }
+    for (const auto& face : workspace_.session_.ListFaces(field->BodyId())) {
+        if (face.id == field->FirstId()) {
+            return face.info.surfaceType == kernel::FaceSurfaceType::Cylinder ? face.currentIndex : -1;
+        }
+    }
+    return -1;
+}
+
 kernel::Result<kernel::Plane3> FeatureForm::PlacePlane(const PickField* field) const {
     auto plane = workspace_.session_.GetFacePlane(field->BodyId(), field->FirstId());
+    if (const int round = aroundAxis_ ? RoundFaceIn(field) : -1; round >= 0) {
+        const auto shape = workspace_.session_.GetBodyShape(field->BodyId());
+        return shape ? document::PlaneOnRoundFace(shape.value, round, aroundAxis_->value()) : plane;
+    }
     if (plane && start_.placedFromArea) {
         for (const auto& face : workspace_.session_.ListFaces(field->BodyId())) {
             if (face.id == field->FirstId()) {
@@ -189,8 +210,18 @@ void FeatureForm::ShowPreview() {
     if (isSlow) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     }
-    const auto preview = problem_.isEmpty() ? workspace_.session_.PreviewFeature(feature)
-                                            : kernel::Result<document::FeaturePreview>::Failure(problem_.toStdString());
+    auto preview = problem_.isEmpty() ? workspace_.session_.PreviewFeature(feature)
+                                      : kernel::Result<document::FeaturePreview>::Failure(problem_.toStdString());
+    for (std::size_t i = 0; preview && i < alsoFor_.size(); ++i) {
+        feature.targetBodyId = alsoFor_[i];
+        auto more = workspace_.session_.PreviewFeature(feature);
+        if (!more) {
+            preview = std::move(more);
+            break;
+        }
+        std::ranges::move(more.value.bodies, std::back_inserter(preview.value.bodies));
+        std::ranges::move(more.value.changes, std::back_inserter(preview.value.changes));
+    }
     if (!preview) {
         problem_ = QString::fromStdString(preview.error);
     }

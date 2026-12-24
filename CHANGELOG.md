@@ -208,6 +208,19 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Pen and finger**: A pen hits what its tip points at, and only a finger takes things from further away. On a drawing, an edge can be picked close to its corner.
 - **Turning on a tablet**: Dragging sideways with a finger turned the model and also tilted it. It now stays upright.
 - **Changes in an open panel**: Another command closed a panel in which a feature was being edited, and its changes were gone. SPARK3D now asks whether to keep them.
+- **Holes and sketches on round faces**: Hole and Start 2D Sketch refused the outside of a shaft or tube. A hole now points at the axis, and a sketch lies on the plane that touches the face where it was clicked.
+- **Mirror and patterns of features**: Slots, fillets and chamfers were missing from the features that can be repeated.
+- **Extrude to both sides**: A new solid or cut that goes both ways, straight and by a distance or through all, is one piece without a line around the middle of its round faces. Older files keep their shape and faces.
+- **Follow Pattern with several parts**: Only the last selected part followed the pattern. Now all of them do.
+- **Radius dimensions**: The arrow could point at a place beside the arc. It now always ends on the arc.
+- **Place of new views and lists**: Base views, draft views and flat patterns stay clear of sizes, notes and tables, and a parts list or another table of the model goes to the nearest free place.
+- **Automatic scale**: Only the base view counted. The scale now gets smaller when the views that are added beside it would overlap or leave the sheet, and also for a view that is larger than the others, such as an exploded one.
+- **Equal radii and chamfers**: Their sizes on a drawing say how many the view shows, such as `4x R5` or `2X 2 X 45°`.
+- **Length of a new screw**: The Content Center starts with the length that the parts under the head and the nut or the tapped hole need, instead of 25 mm.
+- **Threads in Interference**: A screw in its nut or tapped hole was reported as an overlap. The panel now only counts such screws. A screw in a hole that is too small or too short is still listed.
+- **Parts that touch along a line**: Check Model found no fault in solids that meet only at an edge, which nobody can make. It now marks the edge in blue.
+- **Shell with a thick wall**: The message spoke of the open faces when only the wall was too thick.
+- **Order of the exploded view**: Screws from the Content Center come out toward their heads and after the parts that they hold, and nuts the other way. A screw below the surface of its cover ended up under the cover.
 - **Interference of some parts**: The check says how many of the parts it covered, and Check All Parts checks the rest.
 - **Hidden edges**: A click on a round part could pick the far side of its rim.
 - **Size of the selection**: The card on the tablet showed the old size after a change.

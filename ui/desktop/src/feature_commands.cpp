@@ -1,4 +1,5 @@
 #include "feature_form.hpp"
+#include "numbered_name.hpp"
 #include "picture_file.hpp"
 
 #include "spark3d/kernel/surface_heal.hpp"
@@ -305,6 +306,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
     }
     FeatureNode made;
     std::string hideAfter;
+    std::vector<std::string> alsoFor;
     {
         ParameterDialog panel(QString::fromLatin1(name), this);
         auto start = NewFeature(type, name);
@@ -319,6 +321,20 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         }
         made = form.Read();
         hideAfter = form.HideAfter();
+        alsoFor = form.AlsoFor();
+    }
+    if (!alsoFor.empty()) {
+        auto all = session_.ListFeatures();
+        std::vector<FeatureNode> added;
+        alsoFor.insert(alsoFor.begin(), made.targetBodyId);
+        for (const auto& body : alsoFor) {
+            made.targetBodyId = body;
+            made.name = NumberedName(name, all);
+            added.push_back(made);
+            all.push_back(made);
+        }
+        Report(session_.AddFeatures(added), tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
+        return;
     }
     const bool onlyNoted = type == FeatureType::Thread && made.parameters[document::param::kModeled] == 0.0;
     if (type == FeatureType::StitchSurfaces) {

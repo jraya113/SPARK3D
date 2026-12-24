@@ -1434,13 +1434,7 @@ bool RunsSmoothly(const TopoDS_Shape& faces) {
     return true;
 }
 
-} // namespace
-
-Result<Shape> KernelAdapter::HollowSolid(
-    const Shape& solid,
-    const std::vector<int>& openFaceIndices,
-    double thickness,
-    TopologyHistory* history) {
+Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices, double thickness, TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("HollowSolid: input solid is null");
     }
@@ -1467,7 +1461,11 @@ Result<Shape> KernelAdapter::HollowSolid(
         }
         TopologyTracker tracker(UnwrapShape(solid), history);
         const double before = VolumeOf(UnwrapShape(solid));
-        if (std::abs(VolumeOf(builder.Shape()) - before) > 1.0e-9 * before) {
+        const double after = VolumeOf(builder.Shape());
+        if (thickness < 0.0 && (after <= 0.0 || after > before * (1.0 + 1.0e-9))) {
+            return Result<Shape>::Failure("The walls run into each other");
+        }
+        if (std::abs(after - before) > 1.0e-9 * before) {
             return tracker.Finish(CheckResult("HollowSolid", builder.Shape()));
         }
         // Open CASCADE gives the solid back as it was when an open face runs smoothly into the faces
@@ -1485,11 +1483,31 @@ Result<Shape> KernelAdapter::HollowSolid(
         if (!RunsSmoothly(stays)) {
             return Result<Shape>::Failure("This body cannot be hollowed out at these faces. Open a whole flat side, or round its sharp edges first");
         }
-        const auto thick = ThickenSurface(WrapShape(stays), thickness);
+        const auto thick = KernelAdapter::ThickenSurface(WrapShape(stays), thickness);
         return thick ? tracker.Finish(thick) : thick;
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
     }
+}
+
+} // namespace
+
+Result<Shape> KernelAdapter::HollowSolid(
+    const Shape& solid,
+    const std::vector<int>& openFaceIndices,
+    double thickness,
+    TopologyHistory* history) {
+    auto made = Hollow(solid, openFaceIndices, thickness, history);
+    if (made || solid.IsNull() || thickness >= -kEps) {
+        return made;
+    }
+    // When thin walls work at these faces, only the thickness is wrong.
+    const auto box = ComputeBoundingBox(solid);
+    const double thin = box ? 0.01 * std::min({box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()}) : 0.0;
+    if (thin > kEps && thin < -thickness && Hollow(solid, openFaceIndices, -thin, nullptr)) {
+        return Result<Shape>::Failure("The wall is too thick for this body, so no room is left inside. Enter a thinner wall");
+    }
+    return made;
 }
 
 Result<Shape> KernelAdapter::HollowSolid(const Shape& solid, const HollowSpec& spec, TopologyHistory* history) {

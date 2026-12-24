@@ -7,6 +7,7 @@
 #include "spark3d/assembly/removal_path.hpp"
 #include "spark3d/document/clearance_settings.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/fastener_stack.hpp"
 #include "spark3d/viewport/measurement.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
@@ -112,6 +113,7 @@ void DesktopWorkspace::OnAnalyzeInterference() {
 
     assembly::ClearanceReport report;
     std::size_t checked = 0; // Parts
+    int threads = 0;         // Screws in their threads
     const auto size = [this](double mm) { return viewport::LengthText(mm, Unit()); };
     const auto textOf = [&](const assembly::PairCheck& pair) {
         switch (pair.state) {
@@ -154,6 +156,9 @@ void DesktopWorkspace::OnAnalyzeInterference() {
         if (report.wasStopped) {
             lines << tr("The check was stopped before the end.");
         }
+        if (threads > 0) {
+            lines << tr("Screws in their threads, which is right: %1.").arg(threads);
+        }
         if (!settings.ignored.empty()) {
             lines << tr("Accepted pairs: %1.").arg(settings.ignored.size());
         }
@@ -182,6 +187,7 @@ void DesktopWorkspace::OnAnalyzeInterference() {
         settings.withTouching = touching->isChecked();
         QProgressDialog progress(tr("Checking %1 parts…").arg(parts.size()), tr("Cancel"), 0, 1000, &panel);
         report = assembly::CheckClearances(parts, {settings.least, settings.withTouching, settings.ignored}, Reporter(progress));
+        threads = document::LeaveOutThreads(report, session_);
         show();
     };
     connect(check, &QPushButton::clicked, &panel, run);

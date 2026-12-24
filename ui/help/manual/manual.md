@@ -559,8 +559,10 @@ When the window is not wide enough, the constraints and Construct are in the **C
 
 Opens a flat drawing on a face or on a plane, and turns the view to look straight at it. Other commands turn it into a solid.
 
-- **Select first:** click a flat face of the part, a plane in the 3D view, or a plane in the model browser. Then start the command. The sketch opens there.
-- **Start first:** with nothing selected, all planes appear in the 3D view. Click a flat face or a plane, there or in the model browser. **Esc** cancels.
+- **Select first:** click a flat face of the part, the outside of a round one, a plane in the 3D view, or a plane in the model browser. Then start the command. The sketch opens there.
+- **Start first:** with nothing selected, all planes appear in the 3D view. Click a flat or a round face or a plane, there or in the model browser. **Esc** cancels.
+
+On a round face, such as a shaft, the sketch lies on the plane that touches the face where you clicked, to the nearest degree. The **Angle** of the sketch in [Parameters](#parametersButton) turns it around the axis.
 
 You can also right-click a plane in the model browser and choose **New Sketch**.
 
@@ -1174,9 +1176,9 @@ The shapes do not know the loads. Check their strength on the **Simulate** tab.
 
 #### Hole {#holeButton mini.model.hole model.hole icon=hole}
 
-Drills a hole into a flat face, or at every point of a sketch.
+Drills a hole into a flat or a round face, or at every point of a sketch.
 
-1. Click the place on a flat face. Click again to move the hole.
+1. Click the place on a flat face, or on the outside of a round one. Click again to move the hole. On a round face, the hole points at the axis, **Angle around the axis** turns it, and the first offset moves it along the axis from the middle of the face.
 2. Click one or two straight edges to give the distances from them, or a round edge to put the hole at its center. Type the distances, or drag their arrows.
 3. Under **Hole**, choose what it is for, and under **Seat**, what the head of the screw needs.
 
@@ -2240,6 +2242,7 @@ Finds faults in the geometry of one or more bodies, and colors them on the model
 | Orange | A tiny edge |
 | Yellow | A face that is narrower than the limit |
 | Purple | A damaged face, for example one that crosses itself |
+| Blue | An edge where parts of a solid touch only along a line. Nobody can make that. Let them overlap, or move them apart |
 
 **Tiny is less than** sets the limit for edges and narrow faces. [Heal Surfaces](#healButton) repairs what it finds. The command is in the **Inspect** tab. On the tablet, it checks the solids, and the result appears in the status bar.
 
@@ -2681,7 +2684,7 @@ Adds a standard part from the library: fasteners, pins, retaining rings, structu
 The library has over 100 kinds of parts in about 3,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
 
 1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1.
-2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits. Without a pick, type the place under X, Y and Z.
+2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits, and for a screw the length that the parts under its head need. Without a pick, type the place under X, Y and Z.
 3. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
 4. Choose **OK**, or **+** to place another one.
 
@@ -2906,7 +2909,7 @@ Copies the selected parts together with the joints, constraints and groups among
 
 Draws the parts apart, to show how they go together. The model itself does not change.
 
-A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part.
+A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. Screws from the [Content Center](#fastenerButton) come out toward their heads, after the parts that they hold, and nuts the other way. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part.
 
 After **OK**, drag a part to move it along the X, Y or Z axis. In Tablet mode, double-tap the part first. Choose **Exploded View** again to put the parts together. The document keeps the spacing and what you moved.
 
@@ -2916,7 +2919,7 @@ While the parts are apart, you can select their faces, but not their edges.
 
 Checks all visible parts against each other. Lists the ones that overlap, and those that are closer than the smallest gap.
 
-Parts whose files have changed are updated first. With only some parts selected, the panel says how many it checked, and **Check All Parts** checks the rest too. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on, such as a screw in its thread. The document keeps the gap and the accepted pairs.
+Parts whose files have changed are updated first. With only some parts selected, the panel says how many it checked, and **Check All Parts** checks the rest too. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on. The thread of a screw from the [Content Center](#fastenerButton) in its nut or tapped hole is not an overlap, and the panel only counts such screws. The document keeps the gap and the accepted pairs.
 
 #### Load Parts {#loadPartsButton openPartlyAction asm.load_parts icon=load-parts}
 
@@ -3033,7 +3036,7 @@ The new part does not follow later changes of the assembly: run **Simplify** aga
 Repeats a part at every place of a pattern that another part has inside, such as a screw at every hole of a flange.
 
 1. Place the screw and hold it in the first hole.
-2. Choose **Follow Pattern** and select the screw.
+2. Choose **Follow Pattern** and select the screw. To repeat more parts at once, such as a screw and its washer, select them all before the command.
 3. Click the flange. When it has several patterns, choose one under **Follows**.
 
 When the screw sits in another hole than the first one, change **The part is at place**. The preview shows where the copies go. When the flange gets more holes later, **Update Parts** also adds the screws.
@@ -4267,7 +4270,7 @@ Puts one view of a part or an assembly on the sheet. While the panel is open:
 
 **Name of the view** is what the browser calls it. **Name on the sheet** writes the name above the view, with the scale when it is not the one in the title block.
 
-**Automatic** takes the largest usual scale that leaves room for other views. You can also type a scale, such as `1:4`.
+**Automatic** takes the largest usual scale that leaves room for other views. When the views that you add would overlap or leave the sheet, it takes a smaller one for all of them. You can also type a scale, such as `1:4`.
 
 **Shaded** colors the faces. Bodies are gray, or have the colors of [Part Colors](#partColorsButton) while that is on. **Dimensions** adds the sizes as [Automatic Dimensions](#autoDimensionButton) does. A shaded view keeps its colors in a PDF file, but a DXF file only gets the lines.
 
@@ -4494,7 +4497,7 @@ Threads made with the Thread command, and those of tapped holes, are named. Thre
 
 Writes the length and the angle of a chamfer, such as `4 X 45°`.
 
-Click the slanted edge, then the edge it makes the angle with, and then where the text goes.
+Click the slanted edge, then the edge it makes the angle with, and then where the text goes. When the view shows more chamfers of this size, the note begins with their number, such as `2X`. A section does not count them.
 
 #### Bend Note {#bendNoteButton icon=bend-note}
 
@@ -4618,7 +4621,7 @@ Drag it to move it, and double-click it to change its width. The document keeps 
 
 Lists the bodies of the model above the title block, with their number, name and material.
 
-Bodies with the same name and volume share a line, and the list counts them. It follows the model. Drag it to move it.
+Bodies with the same name and volume share a line, and the list counts them. It follows the model. When a view is above the title block, the list goes to the nearest free place. Drag it to move it.
 
 Double-click the list to choose its columns, their order and their headings. Every [property](#properties) of the parts can be a column.
 

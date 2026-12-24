@@ -4,6 +4,7 @@
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/hole_place.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/manual.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
@@ -818,6 +819,12 @@ QVariantList TabletBridge::Actions() const {
         }
         if (round && one) {
             desktop("threadButton", tr("Thread"), "thread");
+            const auto face = std::find_if(faces.begin(), faces.end(), [&](const auto& f) { return f.id == items_.back().subId; });
+            const auto shape = session_.GetBodyShape(items_.back().bodyId);
+            if (shape && document::PlaneOnRoundFace(shape.value, face->currentIndex, 0.0)) { // Not inside a hole
+                desktop("sketch.on_face", tr("Sketch"), "sketch");
+                desktop("holeButton", tr("Hole"), "hole");
+            }
         }
         own("tablet.delete_face", one ? tr("Delete Face") : tr("Delete Faces"), "delete-face");
         if (flat && one) {

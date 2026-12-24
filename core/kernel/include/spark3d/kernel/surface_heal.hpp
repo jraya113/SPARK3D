@@ -10,7 +10,8 @@ enum class FaultKind {
     OpenEdge,  // Belongs to one face only
     SmallEdge, // Shorter than the limit
     Sliver,    // A face that is narrower than the limit
-    BadFace    // Crosses itself, or its border doesn't fit to it
+    BadFace,   // Crosses itself, or its border doesn't fit to it
+    LineTouch  // An edge where parts of a solid touch without a wall between them, which nobody can make
 };
 
 struct Fault {

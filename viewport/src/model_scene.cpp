@@ -2405,8 +2405,7 @@ struct ModelScene::Impl {
         return mesh.any && (!hit.any || mesh.depth < hit.depth) ? mesh : hit;
     }
 
-    /// The point of an edge that is nearest to a point of the screen, and how
-    /// deep it is there.
+    /// The point of an edge that is nearest to a point of the screen, and how deep it is there.
     std::optional<std::pair<select::ScreenPoint, double>> NearestOnEdge(const SelectionInfo& edge, double x, double y) {
         const auto body = bodies.find(edge.bodyId);
         if (body == bodies.end()) {
@@ -2436,8 +2435,7 @@ struct ModelScene::Impl {
             const double beside = std::hypot(at.x - x, at.y - y);
             if (!best || beside < closest) {
                 closest = beside;
-                // Perspective makes the far half of a line shorter on the screen than
-                // the near one.
+                // Perspective makes the far half of a line shorter on the screen than the near one.
                 const double along = t * from.w / (t * from.w + (1.0 - t) * to.w);
                 best = {at, from.depth + along * (to.depth - from.depth)};
             }
@@ -2456,14 +2454,12 @@ struct ModelScene::Impl {
         if (!hit.any) {
             return false;
         }
-        double slack = 0.002; // Of the distance to the eye: rounding, and faces
-                              // seen at an angle
+        double slack = 0.002; // Of the distance to the eye: rounding, and faces seen at an angle
         const TopoDS_Shape faceShape = ShapeOf(hit.item);
         const TopoDS_Shape edgeShape = ShapeOf(edge);
         for (TopExp_Explorer it(faceShape, TopAbs_EDGE); it.More(); it.Next()) {
             if (it.Current().IsSame(edgeShape)) {
-                slack = 0.01; // The border of this face, but a round one may hide
-                              // its own far side.
+                slack = 0.01; // The border of this face, but a round one may hide its own far side.
                 break;
             }
         }

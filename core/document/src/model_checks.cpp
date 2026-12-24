@@ -8,6 +8,7 @@
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/related_items.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/kernel/surface_heal.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -227,6 +228,10 @@ std::vector<CheckFinding> RunChecks(const ICommandSession& session, const std::v
             for (const auto& body : bodies) {
                 if (const auto valid = session.ValidateBody(body.summary.id); !valid.isValid) {
                     report("The body is damaged: " + valid.message, body.summary.id);
+                }
+                if (const auto faults = kernel::FindFaults({body.shape}, 0.0);
+                    std::any_of(faults.value.begin(), faults.value.end(), [](const auto& fault) { return fault.kind == kernel::FaultKind::LineTouch; })) {
+                    report("Parts of the body touch only along a line, and such a part cannot be made", body.summary.id);
                 }
             }
             break;

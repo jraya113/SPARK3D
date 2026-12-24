@@ -337,7 +337,7 @@ std::vector<Dimension> AutoDimensions(const View& view, const ViewGeometry& geom
             auto made = MakeDimension(view, geometry, {{edge->body, edge->edge, AnchorKind::Whole, edge->center}}, Add(edge->center, Mul(way, reach)));
             if (made) {
                 if (edges.size() > 1) {
-                    made.value.prefix = std::to_string(edges.size()) + "x " + made.value.prefix;
+                    made.value.prefix = std::to_string(edges.size()) + "x " + (made.value.kind == DimensionKind::Radius ? "R" : made.value.prefix);
                 }
                 add(std::move(made.value));
             }

@@ -311,6 +311,9 @@ struct FeatureNode {
     /// in documents of version 1. That center moves when the part changes size, so new features count from
     /// the center inside the outer border.
     bool placedFromArea = false;
+    /// An extrusion in both directions is made as two halves, as older versions did. They can leave a line on round
+    /// faces, but the faces keep the IDs that later features of an older document use.
+    bool inTwoHalves = false;
     bool suppressed = false;
     /// The feature whose suppression took this one along, because this one needs it.
     std::string suppressedWith;

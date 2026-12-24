@@ -618,6 +618,13 @@ SketchData SketchFrom(const json& j) {
     return sketch;
 }
 
+/// An extrusion or cut in both directions
+bool GoesBothWays(const FeatureNode& f) {
+    const auto side = f.parameters.find(param::kSide);
+    return (f.type == FeatureType::ExtrudeSketch || f.type == FeatureType::CutParts) && side != f.parameters.end() &&
+           side->second >= static_cast<double>(ExtrudeSide::BothSides);
+}
+
 json ToJson(const FeatureNode& f) {
     json j;
     j["id"] = f.id;
@@ -657,6 +664,9 @@ json ToJson(const FeatureNode& f) {
     }
     if (f.placedFromArea) {
         j["placedFromArea"] = true;
+    }
+    if (GoesBothWays(f) && !f.inTwoHalves) {
+        j["onePiece"] = true;
     }
     j["suppressed"] = f.suppressed;
     if (!f.skippedCopies.empty()) {
@@ -772,6 +782,7 @@ FeatureNode FeatureFrom(const json& j) {
     }
     f.parameters = j.at("parameters").get<std::map<std::string, double>>();
     f.placedFromArea = j.value("placedFromArea", false);
+    f.inTwoHalves = GoesBothWays(f) && !j.value("onePiece", false);
     f.suppressed = j.at("suppressed").get<bool>();
     f.skippedCopies = j.value("skippedCopies", std::vector<int>());
     f.matchedPlaces = j.value("matchedPlaces", std::vector<kernel::MatchedPlaces>());

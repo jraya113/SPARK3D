@@ -94,7 +94,10 @@ protected:
     /// Beside the base view that a panel is placing.
     void ClickBeside(double u, double v) {
         if (Canvas().width() < 600) {
-            Canvas().resize(1200, 850); // Nothing has laid it out yet, and the cube would cover half of a small sheet.
+            // Nothing has laid it out yet, and the cube would cover half of a small sheet. A hidden one hears of its size later.
+            QResizeEvent resize({1200, 850}, Canvas().size());
+            Canvas().resize(1200, 850);
+            QApplication::sendEvent(&Canvas(), &resize);
         }
         const Vec2 base = Canvas().CurrentPlacing()->base;
         ClickAt({base.u + u, base.v + v});

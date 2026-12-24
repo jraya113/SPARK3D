@@ -176,6 +176,9 @@ void DesktopWorkspace::OnFlatView() {
     auto* table = panel.AddCheck(QStringLiteral("bendTable"), tr("Bend table"), true);
     auto* sizes = panel.AddCheck(QStringLiteral("dimensions"), tr("Overall dimensions"), true);
     int added = 0;
+    const auto index = static_cast<std::size_t>(drawingCanvas_->SheetIndex());
+    const auto info = DrawingInfo();
+    const auto taken = drawing::TakenAreas(drawing_.Get(), index, *model, info);
     const auto change = [&](Drawing& drawing, Sheet& sheet) {
         const auto& flat = flats[static_cast<std::size_t>(std::max(0, part->currentIndex()))];
         View view;
@@ -197,7 +200,7 @@ void DesktopWorkspace::OnFlatView() {
                 }
             }
         }
-        added = drawing::PlaceView(drawing, sheet, *model, view, drawing::FreeCenter(sheet, *model, view));
+        added = drawing::PlaceView(drawing, sheet, *model, view, drawing::FreeCenter(sheet, *model, view, taken));
         if (sizes->isChecked()) {
             for (auto& dimension : drawing::OverallDimensions(*drawing::FindView(std::as_const(sheet), added), *geometry)) {
                 drawing::AddDimension(drawing, sheet, std::move(dimension));
@@ -205,7 +208,8 @@ void DesktopWorkspace::OnFlatView() {
         }
         if (table->isChecked() && !flat.bends.empty()) {
             const auto kind = drawing::TableKind::Bends;
-            drawing::AddTable(drawing, sheet, {0, kind, drawing::TablePlace(sheet, kind), added, {}, {}});
+            const int list = drawing::AddTable(drawing, sheet, {0, kind, drawing::TablePlace(sheet, kind), added, {}, {}});
+            drawing::MoveToFreePlace(drawing, index, list, *model, info);
         }
     };
     const auto isScaleGood = [&]() { return ScaleOf(scale) || scale->currentText() == scale->itemText(0); };
@@ -252,6 +256,7 @@ void DesktopWorkspace::OnBendTable() {
     const int of = view->id;
     drawingCanvas_->Edit(tr("Bend Table"), [&](Drawing& drawing, Sheet& shown) {
         added = drawing::AddTable(drawing, shown, {0, kind, drawing::TablePlace(shown, kind), of, {}, {}});
+        drawing::MoveToFreePlace(drawing, static_cast<std::size_t>(drawingCanvas_->SheetIndex()), added, drawingCanvas_->CurrentModel(), DrawingInfo());
     });
     drawingCanvas_->SelectItem(added);
     emit StatusMessage(tr("The list follows the model. Drag it to move it."));

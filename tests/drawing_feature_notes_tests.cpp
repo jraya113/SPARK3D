@@ -173,6 +173,52 @@ TEST(DrawingNotes, MeasureChamfers) {
     EXPECT_FALSE(ChamferNoteText(*lines, *upper, *lower, 1.0, DimensionStandard::Asme)) << "Parallel";
 }
 
+TEST(DrawingNotes, CountEqualChamfersAndRadii) {
+    const Shape box = KernelAdapter::MakeBox(60.0, 40.0, 20.0).value;
+    std::vector<int> upper;
+    std::vector<int> upright;
+    const auto edges = KernelAdapter::EnumerateEdges(box);
+    for (std::size_t i = 0; i < edges.size(); ++i) {
+        const auto& at = edges[i].midpoint;
+        if (std::abs(at.y - 20.0) < 1.0e-6 && std::abs(at.z - 20.0) < 1.0e-6) {
+            upper.push_back(static_cast<int>(i));
+        } else if (std::abs(at.z - 10.0) < 1.0e-6) {
+            upright.push_back(static_cast<int>(i));
+        }
+    }
+    ASSERT_EQ(upper.size(), 2U);
+    ASSERT_EQ(upright.size(), 4U);
+    const Model chamfered({Body("body", KernelAdapter::ChamferEdges(box, upper, 2.0).value)});
+    Drawing drawing = NewDrawing();
+    auto& sheet = drawing.sheets[0];
+    View view;
+    view.frame = FrameOf(StandardView::Front);
+    const int front = AddView(drawing, sheet, view);
+    view.frame = FrameOf(StandardView::Top);
+    const int top = AddView(drawing, sheet, view);
+    const auto lines = chamfered.Geometry(sheet, *FindView(sheet, front));
+    const auto slanted = PickAnchor(*lines, {58.7, 19.3}, 0.1, false);
+    const auto flat = PickAnchor(*lines, {20.0, 20.0}, 0.5, false);
+    ASSERT_TRUE(slanted && flat);
+    EXPECT_EQ(ChamferNoteText(*lines, *slanted, *flat, 1.0, DimensionStandard::Asme).value_or("none"), "2X 2 X 45\u00b0");
+
+    // Words before the size may have said already how many there are.
+    Note note;
+    note.kind = NoteKind::Chamfer;
+    note.view = front;
+    note.anchors = {*slanted, *flat};
+    note.text = std::string("4X ") + kMeasuredText;
+    EXPECT_EQ(TextOf(note, *lines, 1.0, DimensionStandard::Asme).value_or("none"), "4X 2 X 45\u00b0");
+
+    const Model rounded({Body("body", KernelAdapter::FilletEdges(box, upright, 5.0).value)});
+    const auto seen = rounded.Geometry(sheet, *FindView(sheet, top));
+    const auto arc = std::find_if(seen->edges.begin(), seen->edges.end(), [](const SourceEdge& edge) { return edge.visible && edge.kind == SourceEdge::Kind::Circle; });
+    ASSERT_NE(arc, seen->edges.end());
+    const auto size = MakeDimension(*FindView(sheet, top), *seen, {{arc->body, arc->edge, AnchorKind::Whole, arc->middle}}, {0.0, 0.0});
+    ASSERT_TRUE(size.ok) << size.error;
+    EXPECT_EQ(size.value.prefix, "4x R");
+}
+
 TEST(DrawingNotes, BendsAndPunchesOfAFlatPattern) {
     const auto line = [](Vec2 a, Vec2 b) {
         Curve curve;

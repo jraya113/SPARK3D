@@ -52,6 +52,28 @@ TEST_F(DesktopDrawingTest, ClicksBesideTheBaseViewAddOthers) {
     EXPECT_TRUE(TheSheet().views.empty()) << "one step for all of them";
 }
 
+TEST_F(DesktopDrawingTest, TheAutomaticScaleCountsTheViewsBeside) {
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+        ClickBeside(75, 0);
+        ClickBeside(0, 45);
+        Accept(panel);
+    });
+    const auto& views = TheSheet().views;
+    ASSERT_EQ(views.size(), 3U) << refusal;
+    EXPECT_LT(views[0].scale, 2.0) << "at 2:1, 120 mm and 80 mm do not fit beside each other";
+    for (std::size_t i = 0; i < views.size(); ++i) {
+        const auto one = *Canvas().CurrentModel().Geometry(TheSheet(), views[i]);
+        for (std::size_t k = 0; k < i; ++k) {
+            const auto other = *Canvas().CurrentModel().Geometry(TheSheet(), views[k]);
+            const Vec2 low = At(views[i].id, one.low.u, one.low.v);
+            const Vec2 high = At(views[i].id, one.high.u, one.high.v);
+            const Vec2 from = At(views[k].id, other.low.u, other.low.v);
+            const Vec2 to = At(views[k].id, other.high.u, other.high.v);
+            EXPECT_FALSE(low.u < to.u && from.u < high.u && low.v < to.v && from.v < high.v) << i << " on " << k;
+        }
+    }
+}
+
 TEST_F(DesktopDrawingTest, TheCubeTurnsTheBaseView) {
     const auto press = [this](std::size_t part) {
         const auto cube = Canvas().CubeOfPlacing();

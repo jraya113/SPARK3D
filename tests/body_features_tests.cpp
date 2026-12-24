@@ -1,4 +1,5 @@
 #include "sketch_model_fixture.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 
 namespace {
 
@@ -335,6 +336,101 @@ TEST_F(BodyFeaturesTest, PatternsRepeatFeatures) {
     mirror.referenceFeatureId = Add(middle);
     Add(mirror);
     EXPECT_NEAR(Volume(body), 16000 - 6 * wide, 1e-4);
+}
+
+TEST_F(BodyFeaturesTest, MirrorsRepeatFilletsAndSlots) {
+    const auto across = [&](StandardPlane plane, double offset) {
+        FeatureNode middle;
+        middle.type = FeatureType::WorkPlane;
+        middle.parameters = {{param::kPlane, static_cast<double>(plane)}, {param::kOffset, offset}};
+        return Add(middle);
+    };
+    const double corner = 1 - kPi / 4;
+    const auto body = Box(40, 40, 10);
+    FeatureNode round = On(FeatureType::Fillet, body);
+    round.targetEdgeIds = {EdgeAt(body, {20, 0, 10})};
+    round.parameters = {{param::kRadius, 3}};
+    FeatureNode mirror = On(FeatureType::Mirror, body);
+    mirror.referenceFeatureIds = {Add(round)};
+    mirror.referenceFeatureId = across(StandardPlane::XZ, 20);
+    Add(mirror);
+    EXPECT_NEAR(Volume(body), 16000 - 2 * corner * 9 * 40, 1e-2);
+
+    // A fillet in an inner corner adds material.
+    const auto base = Box(40, 40, 10, {100, 0, 0});
+    FeatureNode boss = Extrude(Sketch(Drawing().Rect({105, 5}, {110, 35}), StandardPlane::XY, 10), ExtrudeExtent::Distance, base);
+    boss.parameters[param::kDistance] = 5;
+    mirror = On(FeatureType::Mirror, base);
+    mirror.referenceFeatureIds = {Add(boss)};
+    round = On(FeatureType::Fillet, base);
+    round.targetEdgeIds = {EdgeAt(base, {110, 20, 10})};
+    round.parameters = {{param::kRadius, 2}};
+    mirror.referenceFeatureIds.push_back(Add(round));
+    mirror.referenceFeatureId = across(StandardPlane::YZ, 120);
+    Add(mirror);
+    EXPECT_NEAR(Volume(base), 16000 + 2 * (750 + corner * 4 * 30), 1e-2);
+
+    const auto plate = Box(60, 40, 10, {200, 0, 0});
+    FeatureNode slot = On(FeatureType::Slot, plate);
+    slot.targetFaceId = FaceWhere(plate, [](const auto& face) { return face.normal.z > 0.9; });
+    slot.parameters = {{param::kLength, 10}, {param::kWidth, 6}, {param::kDepth, 5}, {param::kOffsetU, 12}, {param::kOffsetV, 9}};
+    mirror = On(FeatureType::Mirror, plate);
+    mirror.referenceFeatureIds = {Add(slot)};
+    mirror.referenceFeatureId = across(StandardPlane::YZ, 230);
+    Add(mirror);
+    const double one = 5 * (60 + 9 * kPi);
+    EXPECT_NEAR(Volume(plate), 24000 - 2 * one, 1e-2);
+    FeatureNode row = On(FeatureType::PatternRectangular, plate);
+    row.referenceFeatureIds = {mirror.referenceFeatureIds[0]};
+    row.parameters = {{param::kCountX, 1}, {param::kCountY, 2}, {param::kSpacingY, -18}};
+    if (!session.AddFeature(row).ok) {
+        row.parameters[param::kSpacingY] = 18;
+        Add(row);
+    }
+    EXPECT_NEAR(Volume(plate), 24000 - 3 * one, 1e-2);
+}
+
+TEST_F(BodyFeaturesTest, HolesAndSketchesGoOnRoundFaces) {
+    FeatureNode round;
+    round.type = FeatureType::Cylinder;
+    round.parameters = {{param::kRadius, 20}, {param::kHeight, 40}};
+    ASSERT_TRUE(session.AddFeature(round).ok);
+    const auto body = session.ListBodies().back().id;
+    const auto outside = FaceWhere(body, [](const auto& face) { return face.surfaceType == kernel::FaceSurfaceType::Cylinder; });
+    const double whole = Volume(body);
+    FeatureNode hole = On(FeatureType::Hole, body);
+    hole.targetFaceId = outside;
+    hole.parameters = {{param::kDiameter, 4}, {param::kDepth, 10}, {param::kAngleDeg, 90}, {param::kOffsetU, 5}};
+    const auto id = Add(hole);
+    // It is as deep as below the plane that touches the face, so a little of it is in the air.
+    EXPECT_NEAR(whole - Volume(body), 40 * kPi - kPi * 16 / 160, 1e-2);
+    std::string wall;
+    for (const auto& face : session.ListFaces(body)) {
+        const auto cylinder = kernel::DescribeCylinderFace(session.GetBodyShape(body).value, face.currentIndex);
+        if (cylinder && std::abs(cylinder.value.radius - 2) < 1e-6) {
+            wall = face.id;
+            EXPECT_NEAR(std::abs(cylinder.value.axis.direction.x), 1, 1e-9);
+            EXPECT_NEAR(cylinder.value.axis.origin.z, 25, 1e-6);
+            EXPECT_GT(cylinder.value.axis.origin.x, 5);
+        }
+    }
+    ASSERT_FALSE(wall.empty());
+    ASSERT_TRUE(session.SetParameter(id, param::kThroughAll, 1).ok);
+    EXPECT_GT(whole - Volume(body), 150 * kPi);
+
+    FeatureNode sketch = On(FeatureType::Sketch, body);
+    sketch.targetFaceId = outside;
+    sketch.parameters = {{param::kAngleDeg, 180}};
+    const auto plane = session.PlaneForSketch(sketch);
+    ASSERT_TRUE(plane.ok) << plane.error;
+    EXPECT_NEAR(plane.value.normal.y, 1, 1e-9);
+    EXPECT_NEAR(plane.value.origin.y, 20, 1e-6);
+
+    // Inside a hole there is no place for either.
+    sketch.targetFaceId = wall;
+    EXPECT_FALSE(session.PlaneForSketch(sketch));
+    hole.targetFaceId = wall;
+    EXPECT_FALSE(session.AddFeature(hole).ok);
 }
 
 TEST_F(BodyFeaturesTest, PatternsOfJoinedFeaturesMustTouch) {

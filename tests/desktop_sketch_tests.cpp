@@ -203,7 +203,7 @@ TEST_F(DesktopSketchTest, TheButtonAsksForAPlaneInTheView) {
     Click(QStringLiteral("sketch.cancel"));
 }
 
-TEST_F(DesktopSketchTest, ARoundFaceIsRefusedAndAnotherOneAskedFor) {
+TEST_F(DesktopSketchTest, ASketchOpensBesideARoundFace) {
     FeatureNode cylinder;
     cylinder.type = FeatureType::Cylinder;
     cylinder.parameters = {{"radius", 10}, {"height", 20}};
@@ -211,9 +211,23 @@ TEST_F(DesktopSketchTest, ARoundFaceIsRefusedAndAnotherOneAskedFor) {
     workspace.RefreshFromDocument();
     Select(RoundFace(LastBody()));
     Click(QStringLiteral("startSketchButton"));
+    ASSERT_NE(Canvas(), nullptr) << status;
+    EXPECT_TRUE(Canvas()->isVisible());
+}
+
+TEST_F(DesktopSketchTest, ACurvedFaceIsRefusedAndAnotherOneAskedFor) {
+    const auto box = AddBox(20, 20, 20);
+    FeatureNode ball;
+    ball.type = FeatureType::Sphere;
+    ball.origin = {60, 0, 0};
+    ball.parameters = {{"radius", 10}};
+    ASSERT_TRUE(session.AddFeature(ball).ok);
+    workspace.RefreshFromDocument();
+    Select(session.ListFaces(LastBody()).front().id);
+    Click(QStringLiteral("startSketchButton"));
     EXPECT_NE(Error().find("not flat"), std::string::npos) << Error();
     EXPECT_EQ(Canvas(), nullptr);
-    Select(Face(LastBody(), up));
+    Select(Face(box, up));
     QCoreApplication::processEvents();
     ASSERT_NE(Canvas(), nullptr) << status;
     EXPECT_TRUE(Canvas()->isVisible());

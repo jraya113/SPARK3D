@@ -156,6 +156,9 @@ void FeatureForm::PlaceByClicks(const HolePlaceInputs& in) {
             panel_.SetItems(in.face, in.face->items);
             panel_.SetItems(in.edges, {});
         }
+        if (onSame || known->face != in.face->FirstId()) {
+            TurnToClick(in.face);
+        }
         const auto plane = planeOf();
         if (onSame || known->face != in.face->FirstId()) {
             known->face = in.face->FirstId();
@@ -243,6 +246,15 @@ void FeatureForm::PlaceByClicks(const HolePlaceInputs& in) {
     AddArrow("offsetV", in.v, offset(in.v, false));
 }
 
+void FeatureForm::TurnToClick(const PickField* field) {
+    const int round = aroundAxis_ ? RoundFaceIn(field) : -1;
+    const auto at = round >= 0 && workspace_.viewport_ ? workspace_.viewport_->ClickedPoint() : std::nullopt;
+    const auto shape = at ? workspace_.session_.GetBodyShape(field->BodyId()) : kernel::Result<kernel::Shape>::Failure("");
+    if (const auto angle = shape ? document::AngleOnRoundFace(shape.value, round, *at) : kernel::Result<double>::Failure("")) {
+        aroundAxis_->setValue(std::round(10.0 * angle.value) / 10.0);
+    }
+}
+
 FeatureForm::HolePlaceInputs FeatureForm::AddHolePlace(const QString& request) {
     HolePlaceInputs at;
     at.face = TargetFace(request);
@@ -293,7 +305,11 @@ void FeatureForm::ShowHolePlace(const HolePlaceInputs& in) {
 void FeatureForm::Hole() {
     const bool hadFace = offered_.kind == Kind::Face;
     auto* place = panel_.AddChoice(QStringLiteral("place"), Tr("Place:"), {Tr("On a face")});
-    HolePlaceInputs at = AddHolePlace(Tr("Click where the hole goes on a flat face"));
+    HolePlaceInputs at = AddHolePlace(Tr("Click where the hole goes on a flat or a round face"));
+    aroundAxis_ = Angle(param::kAngleDeg, "angle", Tr("Angle around the axis:"), 0.0, -360.0, 360.0);
+    if (IsNew()) {
+        TurnToClick(at.face);
+    }
     QComboBox* sketch = nullptr;
     PickField* body = nullptr;
     QCheckBox* flipped = nullptr;
@@ -307,10 +323,13 @@ void FeatureForm::Hole() {
         place->setCurrentIndex(IsNew() ? (!hadFace && hasPoints ? 1 : 0) : (start_.referenceFeatureId.empty() ? 0 : 1));
     }
     at.onFace = [place]() { return place->currentIndex() == 0; };
-    OnRead([place, sketch, at](FeatureNode& f) {
+    OnRead([this, place, sketch, at](FeatureNode& f) {
         const bool onFace = place->currentIndex() == 0;
         f.referenceFeatureId = onFace ? std::string() : sketch->currentData().toString().toStdString();
         ReadHolePlace(at, f);
+        if (!onFace || RoundFaceIn(at.face) < 0) {
+            Remove(f, {param::kAngleDeg});
+        }
     });
 
     // What the hole is for, and where the head goes
@@ -456,6 +475,7 @@ void FeatureForm::Hole() {
             panel_.SetShown(flipped, !onFace);
         }
         ShowHolePlace(at);
+        panel_.SetShown(aroundAxis_, at.onFace() && RoundFaceIn(at.face) >= 0);
         panel_.SetShown(depth, extent->currentIndex() == 0);
         panel_.SetShown(tip, extent->currentIndex() == 0);
 

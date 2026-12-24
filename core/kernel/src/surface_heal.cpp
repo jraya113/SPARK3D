@@ -15,6 +15,7 @@
 #include <BRep_Tool.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GeomAdaptor_Surface.hxx>
+#include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <ShapeAnalysis_CheckSmallFace.hxx>
@@ -102,6 +103,36 @@ bool IsSliver(const TopoDS_Face& face, double small) {
     return check.CheckSpotFace(face, small) || check.CheckStripFace(face, one, other, small);
 }
 
+/// The edges where more than two sides of solids meet. Solids that share a face are held by it, and not by its edges.
+ShapeMap LineTouches(const TopoDS_Shape& shape) {
+    NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> uses;
+    ShapeMap found;
+    ShapeMap faces;
+    ShapeMap held;
+    for (TopExp_Explorer solid(shape, TopAbs_SOLID); solid.More(); solid.Next()) {
+        for (TopExp_Explorer face(solid.Current(), TopAbs_FACE); face.More(); face.Next()) {
+            if (!faces.Add(face.Current())) {
+                TopExp::MapShapes(face.Current(), TopAbs_EDGE, held);
+            }
+            for (TopExp_Explorer at(face.Current(), TopAbs_EDGE); at.More(); at.Next()) {
+                const TopoDS_Shape& edge = at.Current();
+                if (BRep_Tool::Degenerated(TopoDS::Edge(edge)) || edge.Orientation() == TopAbs_INTERNAL || edge.Orientation() == TopAbs_EXTERNAL) {
+                    continue;
+                }
+                if (int* count = uses.ChangeSeek(edge); !count) {
+                    uses.Bind(edge, 1);
+                } else if (++*count > 2) {
+                    found.Add(edge);
+                }
+            }
+        }
+    }
+    for (int i = 1; i <= held.Extent(); ++i) {
+        found.RemoveKey(held(i));
+    }
+    return found;
+}
+
 void AddFaults(std::vector<Fault>& faults, const TopoDS_Shape& shape, int body, double small) {
     const auto edges = FacesAt(shape);
     for (int i = 1; i <= edges.Extent(); ++i) {
@@ -116,6 +147,13 @@ void AddFaults(std::vector<Fault>& faults, const TopoDS_Shape& shape, int body, 
             AddLine(fault.line, edge);
             faults.push_back(std::move(fault));
         }
+    }
+    const auto touches = LineTouches(shape);
+    for (int i = 1; i <= touches.Extent(); ++i) {
+        const auto& edge = TopoDS::Edge(touches(i));
+        Fault fault{FaultKind::LineTouch, body, -1, LengthOf(edge), {}};
+        AddLine(fault.line, edge);
+        faults.push_back(std::move(fault));
     }
     const auto faces = SubShapes(shape, TopAbs_FACE);
     for (int i = 1; i <= faces.Extent(); ++i) {

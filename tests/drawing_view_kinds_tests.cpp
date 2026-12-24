@@ -523,6 +523,39 @@ TEST(DrawingPicks, AFilletInASectionHasARadius) {
     }
 }
 
+TEST(DrawingPicks, TheArrowOfARadiusEndsOnTheArc) {
+    const auto box = KernelAdapter::MakeBox(60.0, 40.0, 20.0).value;
+    std::vector<int> corner;
+    for (const auto& edge : KernelAdapter::EnumerateEdges(box)) {
+        if (edge.bounds.min.x > 59.0 && edge.bounds.min.y > 39.0) {
+            corner.push_back(edge.index);
+        }
+    }
+    ASSERT_EQ(corner.size(), 1U);
+    Fixture f(KernelAdapter::FilletEdges(box, corner, 10.0).value);
+    const auto& top = f.Of(f.first);
+    const Vec2 center{top.high.u - 10.0, top.high.v - 10.0};
+    const auto anchor = PickAnchor(top, {center.u + 10.0 * std::cos(0.7), center.v + 10.0 * std::sin(0.7)}, 0.3, false);
+    ASSERT_TRUE(anchor);
+    for (const auto standard : {DimensionStandard::Iso, DimensionStandard::Asme}) {
+        f.drawing.standard = standard;
+        for (const Vec2 away : {Vec2{-25.0, -20.0}, Vec2{-4.0, -3.0}, Vec2{-25.0, 6.0}, Vec2{5.0, -30.0}, Vec2{20.0, 20.0}, Vec2{4.0, 4.0}}) {
+            auto made = MakeDimension(*FindView(f.sheet(), f.first), top, {*anchor}, {center.u + away.u, center.v + away.v});
+            ASSERT_TRUE(made.ok) << made.error;
+            ASSERT_EQ(made.value.kind, DimensionKind::Radius);
+            f.sheet().dimensions = {made.value};
+            const auto drawn = Compose(f.drawing, 0, f.model, {});
+            ASSERT_EQ(drawn.fills.size(), 1U);
+            const Vec2 middle = ToSheet(*FindView(f.sheet(), f.first), center);
+            const auto& head = drawn.fills[0].points;
+            EXPECT_TRUE(std::any_of(head.begin(), head.end(), [&](const Vec2& p) {
+                return std::abs(std::hypot(p.u - middle.u, p.v - middle.v) - 10.0) < 1.0e-6 && p.u > middle.u - 1.0e-6 && p.v > middle.v - 1.0e-6;
+            })) << "text at "
+                << away.u << ", " << away.v;
+        }
+    }
+}
+
 TEST(DrawingPicks, AHoleThroughARoundFaceHasADiameter) {
     // A bushing with an oil hole of diameter 6 from the front to the middle
     const auto drill = KernelAdapter::MakeCylinder(3.0, 30.0, {{0.0, -30.0, 15.0}, {0.0, 1.0, 0.0}});

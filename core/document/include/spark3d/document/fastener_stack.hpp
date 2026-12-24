@@ -1,7 +1,10 @@
 #pragma once
 
+#include "spark3d/assembly/clearance.hpp"
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/generators/library.hpp"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -51,5 +54,20 @@ struct FastenerStack {
 /// sub-assemblies and those of Bolted Joint features are not among them, and eye bolts, shoulder
 /// screws and lag screws neither.
 [[nodiscard]] std::vector<FastenerStack> AnalyzeFasteners(const ICommandSession& session);
+
+/// Which bodies are screws, nuts and washers from the library, with the direction in which a screw comes out.
+struct Fastener {
+    generators::LibraryGroup group{};
+    kernel::Vec3 out{};
+};
+[[nodiscard]] std::map<std::string, Fastener> FastenersOf(const ICommandSession& session);
+
+/// The shortest usual length for a screw with its head at `place`, in the unit of its family: into the threaded hole
+/// that is there, or through the parts and a nut. Nothing when there are no parts, or for a part without a length.
+[[nodiscard]] std::optional<double> LengthForParts(const ICommandSession& session, const generators::LibraryItem& item,
+                                                   const kernel::Plane3& place);
+
+/// Takes out the overlaps of a screw with its nut or tapped hole that are only the thread. Returns how many.
+int LeaveOutThreads(assembly::ClearanceReport& report, const ICommandSession& session);
 
 } // namespace spark3d::document

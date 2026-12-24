@@ -34,6 +34,59 @@ TEST_F(SketchSolidsTest, ExtrudeWithTwoDistances) {
     EXPECT_NEAR(box.min.z, -3, 1.0e-5);
 }
 
+TEST_F(SketchSolidsTest, BothDirectionsLeaveNoLineOnRoundFaces) {
+    FeatureNode bushing = Extrude(Sketch(Drawing().Circle({0, 0}, 10).Circle({0, 0}, 5)), ExtrudeExtent::Distance, {}, BooleanOp::Fuse, ExtrudeSide::BothSides);
+    bushing.parameters[param::kDistance] = 20;
+    const auto id = Add(bushing);
+    const auto body = BodyOf(id);
+    EXPECT_NEAR(Volume(body), 1500 * kPi, 1.0e-3);
+    EXPECT_NEAR(session.GetBodyBoundingBox(body).value.min.z, -10, 1.0e-5);
+    EXPECT_EQ(session.ListFaces(body).size(), 4U);
+    ASSERT_TRUE(session.SetParameter(id, param::kSide, static_cast<double>(ExtrudeSide::TwoDistances)).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kDistance2, 4).ok);
+    EXPECT_NEAR(Volume(body), 75 * 24 * kPi, 1.0e-3);
+    EXPECT_NEAR(session.GetBodyBoundingBox(body).value.min.z, -4, 1.0e-5);
+    EXPECT_EQ(session.ListFaces(body).size(), 4U);
+
+    const auto block = Box(40, 40, 10, {50, 0, 0});
+    const auto middle = Sketch(Drawing().Circle({70, 20}, 5), StandardPlane::XY, 5);
+    Add(Extrude(middle, ExtrudeExtent::ThroughAll, block, BooleanOp::Cut, ExtrudeSide::BothSides));
+    EXPECT_NEAR(Volume(block), 16000 - 250 * kPi, 1.0e-3);
+    EXPECT_EQ(session.ListFaces(block).size(), 7U);
+    FeatureNode cut = From(FeatureType::CutParts, Sketch(Drawing().Circle({55, 5}, 2), StandardPlane::XY, 5), block);
+    cut.parameters = {{param::kSide, static_cast<double>(ExtrudeSide::BothSides)}};
+    Add(cut);
+    EXPECT_EQ(session.ListFaces(block).size(), 8U);
+}
+
+TEST_F(SketchSolidsTest, OlderExtrusionsInBothDirectionsKeepTheirFaces) {
+    FeatureNode f = Extrude(Sketch(Drawing().Circle({0, 0}, 10)), ExtrudeExtent::Distance, {}, BooleanOp::Fuse, ExtrudeSide::BothSides);
+    f.parameters[param::kDistance] = 20;
+    f.inTwoHalves = true;
+    const auto old = Add(f);
+    f.inTwoHalves = false;
+    const auto made = Add(f);
+    const auto text = SerializeDocument(session.ExportState());
+    ASSERT_TRUE(text.ok) << text.error;
+    const auto state = ParseDocument(text.value);
+    ASSERT_TRUE(state.ok) << state.error;
+    DocumentSession opened;
+    ASSERT_TRUE(opened.LoadState(state.value).ok);
+    EXPECT_TRUE(opened.GetFeature(old)->inTwoHalves) << "a file without the mark is from an older version";
+    EXPECT_FALSE(opened.GetFeature(made)->inTwoHalves);
+    for (const auto& id : {old, made}) {
+        const auto before = session.ListFaces(BodyOf(id));
+        const auto after = opened.ListFaces(BodyOf(id));
+        ASSERT_EQ(before.size(), after.size());
+        for (std::size_t i = 0; i < before.size(); ++i) {
+            EXPECT_EQ(before[i].id, after[i].id);
+            EXPECT_NEAR(before[i].info.centroid.z, after[i].info.centroid.z, 1.0e-9);
+        }
+    }
+    EXPECT_GT(session.ListFaces(BodyOf(old)).size(), session.ListFaces(BodyOf(made)).size());
+    EXPECT_NEAR(Volume(BodyOf(old)), Volume(BodyOf(made)), 1.0e-6);
+}
+
 TEST_F(SketchSolidsTest, ThroughAllFollowsTheBody) {
     const auto body = Box(40, 40, 10);
     const auto sketch = Sketch(Drawing().Rect({10, 10}, {20, 20}), StandardPlane::XY, 5);

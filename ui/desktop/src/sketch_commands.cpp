@@ -5,6 +5,7 @@
 #include "sketch_canvas.hpp"
 #include "text_outlines.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/hole_place.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -22,6 +23,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -117,21 +119,37 @@ bool DesktopWorkspace::SketchHasChanges() const {
     return inSketch_ && sketchCanvas_->Editor().CanUndo();
 }
 
+std::optional<double> DesktopWorkspace::AngleOfSelectedFace() const {
+    const auto faces = session_.ListFaces(selection_.bodyId);
+    const auto face = std::find_if(faces.begin(), faces.end(), [&](const auto& each) { return each.id == selection_.subId; });
+    const auto shape = session_.GetBodyShape(selection_.bodyId);
+    if (!shape || face == faces.end() || !document::PlaneOnRoundFace(shape.value, face->currentIndex, 0.0)) {
+        return std::nullopt;
+    }
+    const auto at = viewport_ ? viewport_->ClickedPoint() : std::nullopt;
+    const auto angle = at ? document::AngleOnRoundFace(shape.value, face->currentIndex, *at) : kernel::Result<double>::Success(0.0);
+    return std::round(angle.value); // A click is not more exact than this.
+}
+
 void DesktopWorkspace::OnStartFaceSketch() {
     if (inSketch_) {
         return;
     }
     const bool onTablet = viewport_ && viewport_->parentWidget() != viewportHost_;
     document::FeatureNode place;
+    const auto angle = selection_.kind == viewport::SelectionKind::Face ? AngleOfSelectedFace() : std::nullopt;
     if (selection_.kind == viewport::SelectionKind::Face &&
-        (onTablet || session_.GetFacePlane(selection_.bodyId, selection_.subId))) {
+        (onTablet || angle || session_.GetFacePlane(selection_.bodyId, selection_.subId))) {
         place = OnSelectedFace(document::FeatureType::Sketch, "Sketch");
+        if (angle) {
+            place.parameters[document::param::kAngleDeg] = *angle;
+        }
     } else if (SelectedPlane()) {
         place = NewFeature(document::FeatureType::Sketch, "Sketch");
         document::PlaceOnDatum(place, session_, selectedDatum_);
     } else if (!onTablet) {
         if (selection_.kind == viewport::SelectionKind::Face) {
-            Refuse(tr("This face is not flat. Click a flat face or a plane."));
+            Refuse(tr("This face is not flat. Click a flat face, the outside of a round one, or a plane."));
             if (viewport_) {
                 viewport_->ClearSelection();
             } else {

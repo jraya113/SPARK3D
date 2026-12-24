@@ -140,6 +140,21 @@ TEST(SurfaceHealTest, RemovesFacesWithoutWidth) {
     EXPECT_EQ(FaceCount(merged.shape), 6);
 }
 
+TEST(SurfaceHealTest, FindsPartsThatTouchOnlyAlongALine) {
+    const Shape one = Must(KernelAdapter::MakeBox(10, 10, 10));
+    const auto touching = [&](Vec3 at, BooleanOp op = BooleanOp::Fuse) {
+        const Shape both = Must(KernelAdapter::Boolean(one, Must(KernelAdapter::MakeBox(10, 10, 10, at)), op));
+        const auto faults = FindFaults({both}, 0.01);
+        EXPECT_TRUE(faults.ok) << faults.error;
+        return Count(faults.value, FaultKind::LineTouch);
+    };
+    EXPECT_EQ(touching({10, 10, 0}), 1);
+    EXPECT_EQ(touching({10, 10, 4}), 1);
+    EXPECT_EQ(touching({10, 5, 0}), 0) << "a wall between them";
+    EXPECT_EQ(touching({9, 9, 0}), 0);
+    EXPECT_EQ(touching({30, 0, 0}), 0);
+}
+
 TEST(SurfaceHealTest, KeepsSoundBodies) {
     const Shape can = Must(KernelAdapter::MakeCylinder(5, 20));
     const auto faults = FindFaults({can}, 0.01);

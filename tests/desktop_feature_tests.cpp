@@ -1156,6 +1156,33 @@ TEST_F(DesktopFeatureTest, SketchesDriveHolesRibsAndEmboss) {
     EXPECT_NEAR(Volume(box), drilled + 200.0, 1.0e-3);
 }
 
+TEST_F(DesktopFeatureTest, AHoleGoesIntoARoundFace) {
+    FeatureNode round;
+    round.type = FeatureType::Cylinder;
+    round.parameters = {{"radius", 20}, {"height", 40}};
+    ASSERT_TRUE(session.AddFeature(round).ok);
+    workspace.RefreshFromDocument();
+    const auto body = LastBody();
+    const double whole = Volume(body);
+    Select(RoundFace(body));
+    ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("angle"))->isVisibleTo(&panel));
+        Accept(panel, {{"diameter", 4}, {"depth", 10}, {"pointAngle", 0}, {"angle", 90}, {"offsetU", 5}});
+    });
+    ExpectAdded(FeatureType::Hole, 2);
+    EXPECT_EQ(session.ListFeatures().back().parameters.at("angleDeg"), 90.0);
+    EXPECT_NEAR(whole - Volume(body), 40.0 * kPi, 0.5);
+
+    // A flat face has no angle.
+    Select(Face(body, up));
+    ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QWidget*>(QStringLiteral("angle"))->isVisibleTo(&panel));
+        Accept(panel, {{"diameter", 4}, {"depth", 5}});
+    });
+    ExpectAdded(FeatureType::Hole, 3);
+    EXPECT_FALSE(session.ListFeatures().back().parameters.contains("angleDeg"));
+}
+
 TEST_F(DesktopFeatureTest, AThreadedHoleIsChosenByItsSize) {
     const auto box = AddBox(40, 40, 20);
     Select(Face(box, up));
@@ -1319,6 +1346,36 @@ TEST_F(DesktopFeatureTest, PatternsRepeatChosenFeatures) {
     });
     ExpectAdded(FeatureType::PatternPath, 4);
     EXPECT_NEAR(Volume(box), 40000.0 - 4.0 * oneHole, 1.0e-3);
+
+    // Fillets, chamfers and slots can be repeated too.
+    std::string rim;
+    for (const auto& edge : session.ListEdges(box)) {
+        rim = edge.info.midpoint.x < 1.0e-6 && edge.info.midpoint.z > 9.9 ? edge.id : rim;
+    }
+    FeatureNode round;
+    round.type = FeatureType::Fillet;
+    round.name = "Round";
+    round.targetBodyId = box;
+    round.targetEdgeIds = {rim};
+    round.parameters = {{"radius", 2}};
+    ASSERT_TRUE(session.AddFeature(round).ok);
+    FeatureNode slot;
+    slot.type = FeatureType::Slot;
+    slot.name = "Slot1";
+    slot.targetBodyId = box;
+    slot.targetFaceId = Face(box, up);
+    slot.parameters = {{"length", 8}, {"width", 3}, {"depth", 2}};
+    ASSERT_TRUE(session.AddFeature(slot).ok);
+    workspace.RefreshFromDocument();
+    const double before = Volume(box);
+    Select(box);
+    ClickAndUse(QStringLiteral("mirrorButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("repeat"))->setCurrentIndex(1);
+        CheckInList(panel, "features", "Round");
+        EXPECT_EQ(panel.findChild<QListWidget*>(QStringLiteral("features"))->findItems(QStringLiteral("Slot1"), Qt::MatchExactly).size(), 1);
+        panel.reject();
+    });
+    EXPECT_NEAR(Volume(box), before, 1.0e-9);
 }
 
 TEST_F(DesktopFeatureTest, EditingAHoleOfAnOlderDocumentLeavesItInPlace) {

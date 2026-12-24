@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <numbers>
 
 namespace spark3d::document {
@@ -172,6 +173,33 @@ public:
         nuts_.empty() ? CheckThreadedHole() : CheckNut();
         CheckGaps();
         return std::move(out_);
+    }
+
+    /// From where to where a screw of this size may end. It has to be a long one, so that this sees the whole stack.
+    Span Wanted() {
+        FindFasteners();
+        FindParts();
+        const double d = out_.diameter;
+        if (!nuts_.empty()) {
+            return {nuts_.back().span.to + 2.0 * out_.pitch, 1.0e9};
+        }
+        double reached = 0.0;
+        for (std::size_t i = 0; i < held_.size(); ++i) {
+            const auto& held = held_[i];
+            for (const auto& washer : washers_) {
+                reached = washer.span.from < reached + kTouching ? std::max(reached, washer.span.to) : reached;
+            }
+            if (i > 0 && held.clamped.front().from > reached + kTouching) {
+                break; // Behind the air, other parts follow.
+            }
+            if ((i > 0 || held_.size() == 1) && !held.thread.empty() && !HasNoHole(held)) {
+                const double bottom = held.middle.empty() ? 1.0e9 : held.middle.front().from;
+                const double from = held.thread.front().from;
+                return {from + std::min(d, std::min(held.thread.front().to, bottom) - from), bottom};
+            }
+            reached = std::max(reached, held.clamped.back().to);
+        }
+        return reached > 0.0 ? Span{reached + 0.9 * d + 2.0 * out_.pitch, 1.0e9} : Span{}; // A nut will follow.
     }
 
 private:
@@ -452,6 +480,80 @@ std::vector<FastenerStack> AnalyzeFasteners(const ICommandSession& session) {
         }
     }
     return out;
+}
+
+std::map<std::string, Fastener> FastenersOf(const ICommandSession& session) {
+    std::map<std::string, Fastener> out;
+    for (const auto& part : PartsOf(session, session.ListFeatures())) {
+        if (part.family) {
+            out[part.id] = {part.family->group, part.axis.up};
+        }
+    }
+    return out;
+}
+
+std::optional<double> LengthForParts(const ICommandSession& session, const generators::LibraryItem& item, const kernel::Plane3& place) {
+    Part screw;
+    const FeatureNode component;
+    screw.component = &component;
+    screw.item = item;
+    screw.family = generators::FindLibraryFamily(item.family);
+    if (!screw.family) {
+        return std::nullopt;
+    }
+    const auto size = std::find_if(screw.family->sizes.begin(), screw.family->sizes.end(), [&](const auto& s) { return s.name == item.size; });
+    if (size == screw.family->sizes.end() || size->lengths.empty()) {
+        return std::nullopt;
+    }
+    screw.size = &*size;
+    screw.item.length = size->lengths.back();
+    if (!HasThreadForNut(screw)) {
+        return std::nullopt;
+    }
+    screw.axis = {place.origin, place.normal * (1.0 / Length(place.normal))};
+    const auto parts = PartsOf(session, session.ListFeatures());
+    const Span wanted = Analysis(parts, screw).Wanted();
+    if (wanted.to <= 0.0) {
+        return std::nullopt;
+    }
+    const double unit = screw.family->inch ? kInch : 1.0;
+    std::optional<double> best;
+    for (const double length : size->lengths) {
+        if (length * unit > wanted.to + 1.0e-6) {
+            break;
+        }
+        best = length;
+        if (length * unit > wanted.from - 1.0e-6) {
+            break;
+        }
+    }
+    return best;
+}
+
+int LeaveOutThreads(assembly::ClearanceReport& report, const ICommandSession& session) {
+    std::map<std::pair<std::string, std::string>, double> threads; // The most that they may overlap
+    for (const auto& stack : AnalyzeFasteners(session)) {
+        // From the outside of the thread to a little inside its core
+        const double core = stack.diameter - 1.3 * stack.pitch;
+        const double ring = 0.25 * std::numbers::pi * (stack.diameter * stack.diameter - core * core);
+        const auto isWrong = [&](const std::string& part) {
+            return std::any_of(stack.notes.begin(), stack.notes.end(), [&](const StackNote& note) {
+                return note.part == part && (note.kind == Kind::OtherNut || note.kind == Kind::HitsBottom || note.kind == Kind::NoHole);
+            });
+        };
+        if (!stack.threadedPart.empty() && !isWrong(stack.threadedPart)) {
+            threads[assembly::PairKey(stack.bodyId, stack.threadedPart)] = ring * stack.engagement;
+        }
+        for (const auto& nut : stack.nuts) {
+            if (!isWrong(nut)) {
+                threads[assembly::PairKey(stack.bodyId, nut)] = ring * std::max(stack.engagement, stack.diameter);
+            }
+        }
+    }
+    return static_cast<int>(std::erase_if(report.pairs, [&](const assembly::PairCheck& pair) {
+        const auto thread = threads.find(assembly::PairKey(pair.a, pair.b));
+        return thread != threads.end() && pair.state == assembly::PairState::Overlap && pair.volume > 0.0 && pair.volume < 1.02 * thread->second;
+    }));
 }
 
 } // namespace spark3d::document

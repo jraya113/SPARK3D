@@ -1,6 +1,7 @@
 #include "spark3d/document/hole_place.hpp"
 
 #include "feature_support.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -71,6 +72,47 @@ kernel::Result<Vec3> PlaceHole(const FeatureNode& f, const BodyView& body, const
         edges.push_back({edge->info, Get(f, edges.empty() ? param::kEdgeDistance1 : param::kEdgeDistance2, 10.0)});
     }
     return PlaceHole(face, PointOnFace(f, face), edges);
+}
+
+/// A round face with its axis pointing the same way whichever way the model was built, so that angles keep their meaning.
+static kernel::Result<kernel::CylinderFace> RoundOutside(const kernel::Shape& body, int face) {
+    auto round = kernel::DescribeCylinderFace(body, face);
+    if (!round) {
+        return kernel::Result<kernel::CylinderFace>::Failure("Select a flat face, or a round one");
+    }
+    if (kernel::IsHoleWall(body, face)) {
+        return kernel::Result<kernel::CylinderFace>::Failure("Select a flat face, or the outside of a round one");
+    }
+    auto& axis = round.value.axis;
+    const Vec3 way = UnitOr(axis.direction, {0, 0, 1});
+    constexpr double kNone = 1.0e-6;
+    const bool isBack = std::abs(way.z) > kNone ? way.z < 0.0 : std::abs(way.y) > kNone ? way.y < 0.0
+                                                                                        : way.x < 0.0;
+    axis.origin = axis.origin + way * (0.5 * round.value.length); // Now in the middle
+    axis.direction = isBack ? way * -1.0 : way;
+    return round;
+}
+
+kernel::Result<kernel::Plane3> PlaneOnRoundFace(const kernel::Shape& body, int face, double angleDeg) {
+    const auto round = RoundOutside(body, face);
+    if (!round) {
+        return kernel::Result<kernel::Plane3>::Failure(round.error);
+    }
+    const Vec3& way = round.value.axis.direction;
+    const Vec3 start = AnyPerpendicular(way);
+    const Vec3 normal = start * std::cos(angleDeg / kDegrees) + Cross(way, start) * std::sin(angleDeg / kDegrees);
+    return kernel::Result<kernel::Plane3>::Success({round.value.axis.origin + normal * round.value.radius, normal, way});
+}
+
+kernel::Result<double> AngleOnRoundFace(const kernel::Shape& body, int face, const Vec3& at) {
+    const auto round = RoundOutside(body, face);
+    if (!round) {
+        return kernel::Result<double>::Failure(round.error);
+    }
+    const Vec3& way = round.value.axis.direction;
+    const Vec3 start = AnyPerpendicular(way);
+    const Vec3 out = at - round.value.axis.origin;
+    return kernel::Result<double>::Success(std::atan2(Dot(out, Cross(way, start)), Dot(out, start)) * kDegrees);
 }
 
 } // namespace spark3d::document

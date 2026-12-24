@@ -408,6 +408,32 @@ TEST(ExplodeTest, PartsLeaveInTheOrderInWhichTheyLie) {
     EXPECT_NEAR(5.0 + out[1].z, 31.0 + 20.0 + 10.0, 1e-9); // Its tip is clear of the cover
 }
 
+TEST(ExplodeTest, ScrewsComeOutTowardTheirHeads) {
+    using Role = ExplodedPart::Role;
+    // Two hubs with flanges. The head of the bolt is below, and both ends lie between the ends of the hubs.
+    const ExplodedPart lower{{{-30, -30, -50}, {30, 30, 0}}, true, {}};
+    const ExplodedPart upper{{{-30, -30, 0}, {30, 30, 50}}, false, {}};
+    const ExplodedPart bolt{{{18, -5, -20}, {28, 5, 25}}, false, spark3d::kernel::Vec3{0, 0, -1}, Role::Screw};
+    const ExplodedPart nut{{{17, -6, 13}, {29, 6, 20}}, false, spark3d::kernel::Vec3{0, 0, 1}, Role::OnScrew};
+    const ExplodedPart washer{{{16, -7, 12}, {30, 7, 13}}, false, spark3d::kernel::Vec3{0, 0, 1}, Role::OnScrew};
+    const auto out = Explode({nut, bolt, lower, washer, upper}, 10.0);
+    EXPECT_LT(25.0 + out[1].z, -50.0) << "below the lower hub";
+    EXPECT_GT(out[4].z, 9.9);
+    EXPECT_GT(12.0 + out[3].z, 50.0 + out[4].z) << "the washer is above the upper hub";
+    EXPECT_GT(13.0 + out[0].z, 13.0 + out[3].z) << "and the nut above the washer";
+}
+
+TEST(ExplodeTest, ASunkScrewComesOutBeforeItsCover) {
+    const ExplodedPart base{{{0, 0, 0}, {100, 60, 40}}, true, {}};
+    const ExplodedPart cover{{{0, 0, 40}, {100, 60, 50}}, false, {}};
+    const ExplodedPart screw{{{5, 5, 24}, {14, 14, 49}}, false, spark3d::kernel::Vec3{0, 0, 1}, ExplodedPart::Role::Screw};
+    // This one goes on last, over the screw.
+    const ExplodedPart cap{{{0, 0, 50}, {100, 60, 55}}, false, {}};
+    const auto out = Explode({screw, base, cap, cover}, 10.0);
+    EXPECT_GT(24.0 + out[0].z, 50.0 + out[3].z) << "above the cover";
+    EXPECT_GT(50.0 + out[2].z, 49.0 + out[0].z) << "below the cap";
+}
+
 TEST(ExplodeTest, AKnownAxisDecidesTheDirection) {
     const ExplodedPart base{{{0, 0, 0}, {100, 100, 100}}, true, {}};
     ExplodedPart pin{{{90, 45, 45}, {120, 55, 55}}, false, spark3d::kernel::Vec3{-2, 0, 0}};
