@@ -30,6 +30,7 @@ public:
     [[nodiscard]] QString Start();
     void Stop();
     [[nodiscard]] bool IsListening() const { return source_ != nullptr; }
+    [[nodiscard]] int Round() const { return round_; }
     /// Takes sound as a microphone gives it. Start connects the microphone to this.
     void Add(const std::vector<std::int16_t>& samples);
 
@@ -38,8 +39,9 @@ signals:
     void Level(double level, bool speaking);
     /// A phrase ended, and its words come soon.
     void Thinking();
-    void Heard(const QString& text);
-    void Failed(const QString& error);
+    /// `round` counts the calls of Start, so words that come late still go to who asked for them.
+    void Heard(const QString& text, int round);
+    void Failed(const QString& error, int round);
 
 private:
     void Recognize(std::vector<std::int16_t> phrase);
@@ -50,6 +52,7 @@ private:
     QIODevice* sound_ = nullptr;
     std::optional<services::voice::AudioConverter> converter_;
     services::voice::PhraseDetector detector_;
+    int round_ = 0;
 };
 
 } // namespace spark3d::ui::desktop

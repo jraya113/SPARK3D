@@ -1,5 +1,6 @@
 #include "spark3d/ui/help/help_popup.hpp"
 
+#include "spark3d/ui/help/ask_window.hpp"
 #include "spark3d/ui/help/manual.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
@@ -80,8 +81,9 @@ HelpPopup::HelpPopup(QWidget* root)
         paragraph->setWordWrap(true);
         paragraph->setFixedWidth(kWidth);
     }
-    link_->setText(QStringLiteral("<a href=\"manual\">%1</a>").arg(tr("Open in the manual")));
-    // The event filter follows the link, because an open menu would keep the click from the label.
+    askIcon_ = label("helpAskIcon");
+    ask_ = label("helpAsk");
+    // The event filter follows the links, because an open menu would keep the click from the labels.
 
     auto* head = new QHBoxLayout();
     head->setSpacing(8);
@@ -95,7 +97,13 @@ HelpPopup::HelpPopup(QWidget* root)
     column->addLayout(head);
     column->addWidget(text_);
     column->addWidget(note_);
-    column->addWidget(link_);
+    auto* foot = new QHBoxLayout();
+    foot->setSpacing(5);
+    foot->addWidget(link_);
+    foot->addStretch(1);
+    foot->addWidget(askIcon_);
+    foot->addWidget(ask_);
+    column->addLayout(foot);
 
     watch_ = new QTimer(this);
     watch_->setInterval(kPollMs);
@@ -106,7 +114,7 @@ QString HelpPopup::CurrentTopic() const {
     return isVisible() ? topic_ : QString();
 }
 
-void HelpPopup::OpenManualHere() {
+QString HelpPopup::Leave() {
     const QString topic = CurrentTopic();
     hide();
     while (QWidget* menu = QApplication::activePopupWidget()) {
@@ -114,7 +122,15 @@ void HelpPopup::OpenManualHere() {
             break;
         }
     }
-    OpenManual(topic);
+    return topic;
+}
+
+void HelpPopup::OpenManualHere() {
+    OpenManual(Leave());
+}
+
+void HelpPopup::AskHere() {
+    AskManual(Leave(), root_->window());
 }
 
 bool HelpPopup::BelongsToRoot(const QWidget* widget) const {
@@ -169,6 +185,12 @@ bool HelpPopup::ShowFor(const QString& name, const QString& note, const QRect& s
     text_->setText(ToHtml(topic->summary));
     note_->setText(note.toHtmlEscaped());
     note_->setVisible(!note.isEmpty());
+    const bool canAsk = QuestionListener::Current() != nullptr;
+    constexpr int kAskPixels = 20;
+    askIcon_->setPixmap(icons::MakeIcon(QStringLiteral("voice"), icons::DesktopIconTheme())
+                            .pixmap(QSize(kAskPixels, kAskPixels), root_->devicePixelRatioF()));
+    askIcon_->setVisible(canAsk);
+    ask_->setVisible(canAsk);
     for (auto* paragraph : {text_, note_}) {
         paragraph->ensurePolished();
         paragraph->setFixedHeight(std::max(0, paragraph->heightForWidth(kWidth))); // The layout does not ask for it
@@ -222,9 +244,10 @@ void HelpPopup::UpdateColors() {
                                  "QLabel#helpShortcut, QLabel#helpNote { color: %4; }")
                       .arg(pick("#ffffff", "#2e3642"), pick("#9aa3ae", "#6d7a8c"), pick("#2b2f36", "#f0f2f5"),
                            pick("#5b636e", "#b4bdc9")));
-    QPalette colors = link_->palette();
-    colors.setColor(QPalette::Link, QColor(pick("#0067a8", "#6cb2ff")));
-    link_->setPalette(colors);
+    const QString link = QStringLiteral("<a href=\"%1\" style=\"color: %2\">%3</a>");
+    const QString color = pick("#0067a8", "#6cb2ff");
+    link_->setText(link.arg(QStringLiteral("manual"), color, tr("Open in the manual")));
+    ask_->setText(link.arg(QStringLiteral("ask"), color, tr("Ask")));
 }
 
 bool HelpPopup::eventFilter(QObject* watched, QEvent* event) {
@@ -249,6 +272,8 @@ bool HelpPopup::eventFilter(QObject* watched, QEvent* event) {
         swallowRelease_ = true; // Otherwise an open menu takes a click beside it and closes.
         if (OnScreen(*link_, link_->rect()).contains(at)) {
             OpenManualHere();
+        } else if (ask_->isVisible() && OnScreen(*askIcon_, askIcon_->rect()).united(OnScreen(*ask_, ask_->rect())).contains(at)) {
+            AskHere();
         }
         return true;
     }

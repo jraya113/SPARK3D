@@ -78,6 +78,17 @@ Item {
                 keepsHelp: true
                 onClicked: tabletBridge.openManual()
             }
+            IconButton {
+                objectName: "helpAsk"
+                visible: tabletBridge.canAsk
+                wide: true
+                x: -8
+                icon: "voice"
+                text: qsTr("Ask a question")
+                helpId: layer.open ? layer.help.id : ""
+                keepsHelp: true
+                onClicked: tabletBridge.askManual()
+            }
         }
     }
 }

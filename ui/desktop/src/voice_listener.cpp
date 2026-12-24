@@ -64,6 +64,7 @@ QString VoiceListener::Start() {
     const QAudioFormat format = device.preferredFormat();
     converter_.emplace(format.sampleRate(), format.channelCount(), FormatOf(format.sampleFormat()));
     detector_ = {};
+    ++round_;
     source_ = std::make_unique<QAudioSource>(device, format);
     sound_ = source_->start();
     if (!sound_ || source_->error() != QtAudio::NoError) {
@@ -101,14 +102,14 @@ void VoiceListener::Add(const std::vector<std::int16_t>& samples) {
 
 void VoiceListener::Recognize(std::vector<std::int16_t> phrase) {
     emit Thinking();
-    QMetaObject::invokeMethod(worker_, [this, worker = static_cast<Recognizer*>(worker_), phrase = std::move(phrase)]() {
+    QMetaObject::invokeMethod(worker_, [this, worker = static_cast<Recognizer*>(worker_), phrase = std::move(phrase), round = round_]() {
         const auto result = worker->provider.Transcribe(phrase);
         // The destructor waits for this thread, so `this` is still there.
-        QMetaObject::invokeMethod(this, [this, result]() {
+        QMetaObject::invokeMethod(this, [this, result, round]() {
             if (result.ok) {
-                emit Heard(QString::fromStdString(result.text).trimmed());
+                emit Heard(QString::fromStdString(result.text).trimmed(), round);
             } else {
-                emit Failed(QString::fromStdString(result.error));
+                emit Failed(QString::fromStdString(result.error), round);
             }
         });
     });

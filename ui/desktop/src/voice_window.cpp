@@ -29,11 +29,29 @@ constexpr int kMostLogLines = 1000;
 
 } // namespace
 
-void DesktopWorkspace::OnShowVoice() {
+VoiceControl& DesktopWorkspace::Voice() {
     if (!voice_) {
         voice_ = new VoiceControl(*this);
     }
-    voice_->ShowWindow();
+    return *voice_;
+}
+
+void DesktopWorkspace::OnShowVoice() {
+    Voice().ShowWindow();
+}
+
+void DesktopWorkspace::BuildSpokenQuestions() {
+    new SpokenQuestions(*this);
+}
+
+SpokenQuestions::SpokenQuestions(DesktopWorkspace& workspace) : QuestionListener(&workspace), workspace_(workspace) {}
+
+QString SpokenQuestions::Start() {
+    return workspace_.Voice().HearQuestion(*this);
+}
+
+void SpokenQuestions::Stop() {
+    workspace_.Voice().StopQuestion();
 }
 
 VoiceControl::VoiceControl(DesktopWorkspace& workspace) : QObject(&workspace), workspace_(workspace) {
@@ -143,15 +161,99 @@ void VoiceControl::BuildWindow() {
         log_->appendPlainText(QStringLiteral("\u201C%1\u201D\n    %2 %3").arg(heard, done ? QStringLiteral("\u2713") : QStringLiteral("\u2717"), answer));
     });
 
-#ifdef SPARK3D_HAS_MICROPHONE
-    const bool canListen = services::voice::WhisperCppProvider(model_).IsAvailable();
-#else
-    const bool canListen = false;
-#endif
+    const bool canListen = CanListen();
     listen_->setEnabled(canListen);
     message_->setText(canListen ? tr("Click Listen and speak. The sound stays on this computer.")
                                 : tr("This copy of the program has no speech model for this computer. You can type below, or dictate with the voice typing of your system."));
     words_->setFocus();
+}
+
+bool VoiceControl::CanListen() const {
+#ifdef SPARK3D_HAS_MICROPHONE
+    return services::voice::WhisperCppProvider(model_).IsAvailable();
+#else
+    return false;
+#endif
+}
+
+SpokenQuestions* VoiceControl::QuestionsNow() const {
+#ifdef SPARK3D_HAS_MICROPHONE
+    return listener_ && questionRounds_.contains(listener_->Round()) ? questions_ : nullptr;
+#else
+    return nullptr;
+#endif
+}
+
+void VoiceControl::MakeListener() {
+#ifdef SPARK3D_HAS_MICROPHONE
+    if (listener_) {
+        return;
+    }
+    listener_ = new VoiceListener(model_, this);
+    connect(listener_, &VoiceListener::Level, this, [this](double level, bool speaking) {
+        if (auto* questions = QuestionsNow()) {
+            emit questions->Level(level, speaking);
+        } else if (window_) {
+            // Speech is quiet in numbers, so the bar shows decibels.
+            level_->setValue(static_cast<int>(std::clamp(100.0 + 2.0 * 20.0 * std::log10(std::max(level, 1e-5)), 0.0, 100.0)));
+            if (listener_->IsListening() && speaking) {
+                message_->setText(tr("Hearing you..."));
+            }
+        }
+    });
+    connect(listener_, &VoiceListener::Thinking, this, [this]() {
+        if (auto* questions = QuestionsNow()) {
+            emit questions->Thinking();
+        } else if (window_) {
+            message_->setText(tr("One moment..."));
+        }
+    });
+    connect(listener_, &VoiceListener::Heard, this, [this](const QString& text, int round) {
+        if (questionRounds_.contains(round)) {
+            emit questions_->Heard(text);
+            return;
+        }
+        if (window_) {
+            message_->setText(listener_->IsListening() && !QuestionsNow() ? tr("Listening.") : tr("Not listening."));
+        }
+        Obey(text);
+    });
+    connect(listener_, &VoiceListener::Failed, this, [this](const QString& reason, int round) {
+        if (questionRounds_.contains(round)) {
+            emit questions_->Failed(reason);
+        } else if (window_) {
+            message_->setText(reason);
+        }
+    });
+#endif
+}
+
+QString VoiceControl::HearQuestion(SpokenQuestions& questions) {
+    if (!CanListen()) {
+        return tr("This copy of the program has no speech model for this computer. Type the question below.");
+    }
+#ifdef SPARK3D_HAS_MICROPHONE
+    SetListening(false); // One microphone, one listener
+    MakeListener();
+    listener_->Stop();
+    questions_ = &questions;
+    const QString error = listener_->Start();
+    if (error.isEmpty()) {
+        questionRounds_.insert(listener_->Round());
+    }
+    return error;
+#else
+    Q_UNUSED(questions);
+    return {};
+#endif
+}
+
+void VoiceControl::StopQuestion() {
+#ifdef SPARK3D_HAS_MICROPHONE
+    if (QuestionsNow()) {
+        listener_->Stop();
+    }
+#endif
 }
 
 void VoiceControl::SetListening(bool on) {
@@ -160,25 +262,11 @@ void VoiceControl::SetListening(bool on) {
     }
     QString error;
 #ifdef SPARK3D_HAS_MICROPHONE
-    if (on && !listener_) {
-        listener_ = new VoiceListener(model_, this);
-        connect(listener_, &VoiceListener::Level, this, [this](double level, bool speaking) {
-            // Speech is quiet in numbers, so the bar shows decibels.
-            level_->setValue(static_cast<int>(std::clamp(100.0 + 2.0 * 20.0 * std::log10(std::max(level, 1e-5)), 0.0, 100.0)));
-            if (listener_->IsListening() && speaking) {
-                message_->setText(tr("Hearing you..."));
-            }
-        });
-        connect(listener_, &VoiceListener::Thinking, this, [this]() { message_->setText(tr("One moment...")); });
-        connect(listener_, &VoiceListener::Heard, this, [this](const QString& text) {
-            message_->setText(listener_->IsListening() ? tr("Listening.") : tr("Not listening."));
-            Obey(text);
-        });
-        connect(listener_, &VoiceListener::Failed, this, [this](const QString& reason) { message_->setText(reason); });
-    }
     if (on) {
+        MakeListener();
+        listener_->Stop(); // It may be hearing a question.
         error = listener_->Start();
-    } else if (listener_) {
+    } else if (listener_ && !QuestionsNow()) {
         listener_->Stop();
     }
 #endif
