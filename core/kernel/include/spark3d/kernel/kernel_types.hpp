@@ -137,6 +137,9 @@ struct FaceInfo {
     Vec3 normal{};
     double area = 0.0;
     BoundingBox bounds{};
+    /// Of a flat face, the center of what its outer border encloses. Unlike `centroid`, it stays where it is
+    /// when a hole is cut into the face. The same as `centroid` for other faces.
+    Vec3 center{};
 };
 
 /// A place on a face, and the direction out of the body there.

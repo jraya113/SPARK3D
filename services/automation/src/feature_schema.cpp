@@ -48,7 +48,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::OffsetFace, "Moves a face of any shape along its normal", "body face"},
     TypeText{FeatureType::MoveFace, "Shifts a face", "body face"},
     TypeText{FeatureType::RotateFace, "Tilts a face around the axis given by origin and direction", "body face origin direction"},
-    TypeText{FeatureType::Hole, "A drilled hole in a flat face, at the point at or at an offset from the center of the face. With a sketch instead, one hole at each of its loose points. A round edge puts it at the center, and one or two straight edges at edgeDistance1 and edgeDistance2 from them", "body face at sketch edges"},
+    TypeText{FeatureType::Hole, "A drilled hole in a flat face, at the point at or at an offset from the center of the face, measured without its holes. With a sketch instead, one hole at each of its loose points. A round edge puts it at the center, and one or two straight edges at edgeDistance1 and edgeDistance2 from them", "body face at sketch edges"},
     TypeText{FeatureType::Thread, "A thread on a round face", "body face"},
     TypeText{FeatureType::Rib, "A rib on a flat face", "body face"},
     TypeText{FeatureType::Draft, "Leans faces for a mold, from the base of the body, from a plane, or away from a parting plane on both sides", "body face faces reference toolBody toolFace"},
@@ -1011,6 +1011,7 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
         const auto place = OnPlane(VectorIn(*at, "at"), plane.value);
         f.parameters[param::kOffsetU] = place.u;
         f.parameters[param::kOffsetV] = place.v;
+        f.placedFromArea = false;
         f.formulas.erase(param::kOffsetU);
         f.formulas.erase(param::kOffsetV);
     }

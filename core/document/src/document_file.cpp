@@ -6,6 +6,7 @@
 #include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/linked_file.hpp"
 #include "spark3d/document/point_clouds.hpp"
 #include "spark3d/document/layup.hpp"
@@ -654,6 +655,9 @@ json ToJson(const FeatureNode& f) {
     for (const auto& [name, value] : f.parameters) {
         j["parameters"][name] = Finite(value);
     }
+    if (f.placedFromArea) {
+        j["placedFromArea"] = true;
+    }
     j["suppressed"] = f.suppressed;
     if (!f.skippedCopies.empty()) {
         j["skippedCopies"] = f.skippedCopies;
@@ -767,6 +771,7 @@ FeatureNode FeatureFrom(const json& j) {
         f.polygon.push_back({p.at(0).get<double>(), p.at(1).get<double>()});
     }
     f.parameters = j.at("parameters").get<std::map<std::string, double>>();
+    f.placedFromArea = j.value("placedFromArea", false);
     f.suppressed = j.at("suppressed").get<bool>();
     f.skippedCopies = j.value("skippedCopies", std::vector<int>());
     f.matchedPlaces = j.value("matchedPlaces", std::vector<kernel::MatchedPlaces>());
@@ -939,7 +944,10 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
         state.nextFeatureNum = j.at("nextFeature").get<int>();
         state.nextBodyNum = j.at("nextBody").get<int>();
         for (const auto& f : j.at("features")) {
-            state.features.push_back(FeatureFrom(f));
+            auto& read = state.features.emplace_back(FeatureFrom(f));
+            if (version == 1 && !read.targetFaceId.empty() && IsKnownParameter(read.type, param::kOffsetU)) {
+                read.placedFromArea = true; // Keeps it where that version put it.
+            }
         }
         state.parameterExpressions = j.at("parameters").get<std::map<std::string, std::string>>();
         for (const auto& g : j.at("boundaryGroups")) {

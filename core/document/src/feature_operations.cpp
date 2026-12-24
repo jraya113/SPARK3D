@@ -67,7 +67,7 @@ kernel::Result<std::vector<Axis3>> HoleAxes(const FeatureNode& f, const FeatureC
         if (!target.face) {
             return Out::Failure(target.error);
         }
-        const Plane3 plane = PlaneOfFace(target.face->info);
+        const Plane3 plane = PlacePlaneOf(target.face->info, f.placedFromArea);
         const auto at = PlaceHole(f, target.body, plane);
         return at ? Out::Success({{at.value, plane.normal * -1.0}}) : Out::Failure(at.error);
     }
@@ -1496,7 +1496,7 @@ Outcome Fastener(const FeatureNode& f, const FeatureContext& context) {
     if (!target.face) {
         return Fail(target.error);
     }
-    Plane3 plane = PlaneOfFace(target.face->info);
+    Plane3 plane = PlacePlaneOf(target.face->info, f.placedFromArea);
     plane.origin = PointOnFace(f, plane);
     return Done(kernel::PlaceOnFrame(fastener.value, plane));
 }
@@ -1903,6 +1903,14 @@ Outcome PlaceForJoints(const FeatureNode& f, const FeatureContext& context) {
 Plane3 PlaneOfFace(const kernel::FaceInfo& face) {
     const Vec3 normal = UnitOr(face.normal, {0, 0, 1});
     return {face.centroid, normal, AnyPerpendicular(normal)};
+}
+
+Plane3 PlacePlaneOf(const kernel::FaceInfo& face, bool fromArea) {
+    Plane3 plane = PlaneOfFace(face);
+    if (!fromArea) {
+        plane.origin = face.center;
+    }
+    return plane;
 }
 
 Plane3 SketchPlane(const Plane3& plane) {

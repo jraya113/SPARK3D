@@ -134,7 +134,7 @@ kernel::Result<SlotPaths> PathsOfSlot(const FeatureNode& f, const FeatureContext
     if (!target.face) {
         return Out::Failure(target.error);
     }
-    Plane3 plane = PlaneOfFace(target.face->info);
+    Plane3 plane = PlacePlaneOf(target.face->info, f.placedFromArea);
     plane.origin = PointOnFace(f, plane);
     const double half = 0.5 * Get(f, param::kLength, 20.0);
     const double turn = Get(f, param::kTurnDeg, 0.0) / kDegrees;

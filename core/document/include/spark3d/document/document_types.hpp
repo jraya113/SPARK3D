@@ -307,6 +307,10 @@ struct FeatureNode {
     std::map<std::string, double> parameters;
     /// Formulas for some of `parameters`, by parameter name. The document keeps the values up to date.
     std::map<std::string, std::string> formulas;
+    /// The offsets on `targetFaceId` count from the center of what earlier holes left of the face, as they did
+    /// in documents of version 1. That center moves when the part changes size, so new features count from
+    /// the center inside the outer border.
+    bool placedFromArea = false;
     bool suppressed = false;
     /// The feature whose suppression took this one along, because this one needs it.
     std::string suppressedWith;

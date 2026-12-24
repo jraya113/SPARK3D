@@ -3576,7 +3576,7 @@ kernel::Result<kernel::Plane3> DocumentSession::GetFacePlane(
                 return kernel::Result<kernel::Plane3>::Failure(
                     "GetFacePlane: face is not planar: '" + std::string(faceId) + "'");
             }
-            return kernel::Result<kernel::Plane3>::Success(PlaneOfFace(f.info));
+            return kernel::Result<kernel::Plane3>::Success(PlacePlaneOf(f.info));
         }
     }
     return kernel::Result<kernel::Plane3>::Failure(

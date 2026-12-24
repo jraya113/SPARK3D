@@ -63,6 +63,8 @@ FeatureForm::FeatureForm(DesktopWorkspace& workspace, ParameterDialog& panel, Fe
         offered_ = workspace_.selection_;
         offeredItems_ = workspace_.selectedItems_;
         before_.items = offeredItems_;
+    } else if (start_.placedFromArea) {
+        CountFromBorder();
     }
     panel_.SetEvaluator(workspace_.FormulaEvaluator());
     panel_.SetCheck([this]() { return Problem(); });
@@ -70,6 +72,39 @@ FeatureForm::FeatureForm(DesktopWorkspace& workspace, ParameterDialog& panel, Fe
     connect(&timer_, &QTimer::timeout, this, &FeatureForm::ShowPreview);
     connect(&panel_, &ParameterDialog::ValueChanged, this, &FeatureForm::Changed);
     connect(&panel_, &ParameterDialog::FieldActivated, this, [this]() { workspace_.ShowPickField(*panel_.ActiveField()); });
+}
+
+void FeatureForm::CountFromBorder() {
+    if (start_.formulas.contains(param::kOffsetU) || start_.formulas.contains(param::kOffsetV)) {
+        return; // The formulas are only right from the old center.
+    }
+    if (const auto plane = workspace_.session_.GetFacePlane(start_.targetBodyId, start_.targetFaceId)) {
+        const auto& x = plane.value.xDir;
+        const auto& n = plane.value.normal;
+        const kernel::Vec3 y{n.y * x.z - n.z * x.y, n.z * x.x - n.x * x.z, n.x * x.y - n.y * x.x};
+        for (const auto& face : workspace_.session_.ListFaces(start_.targetBodyId)) {
+            if (face.id == start_.targetFaceId) {
+                const auto& a = face.info.centroid;
+                const auto& b = plane.value.origin;
+                const kernel::Vec3 by{a.x - b.x, a.y - b.y, a.z - b.z};
+                start_.parameters[param::kOffsetU] += by.x * x.x + by.y * x.y + by.z * x.z;
+                start_.parameters[param::kOffsetV] += by.x * y.x + by.y * y.y + by.z * y.z;
+            }
+        }
+    }
+    start_.placedFromArea = false;
+}
+
+kernel::Result<kernel::Plane3> FeatureForm::PlacePlane(const PickField* field) const {
+    auto plane = workspace_.session_.GetFacePlane(field->BodyId(), field->FirstId());
+    if (plane && start_.placedFromArea) {
+        for (const auto& face : workspace_.session_.ListFaces(field->BodyId())) {
+            if (face.id == field->FirstId()) {
+                plane.value.origin = face.info.centroid;
+            }
+        }
+    }
+    return plane;
 }
 
 FeatureForm::~FeatureForm() {

@@ -15,7 +15,7 @@ namespace spark3d::document {
 class ComponentLibrary;
 
 /// The version that this program writes. Raise it when an older program could misread a new file.
-inline constexpr int kDocumentFileVersion = 1;
+inline constexpr int kDocumentFileVersion = 2;
 
 /// Extension of SPARK3D documents, with the dot.
 inline constexpr std::string_view kDocumentFileExtension = ".spark3d";

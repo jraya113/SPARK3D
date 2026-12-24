@@ -112,7 +112,7 @@ void FeatureForm::PlaceByClicks(const HolePlaceInputs& in) {
         if (face->items.empty() || !face->shown) {
             return std::nullopt;
         }
-        const auto plane = workspace_.session_.GetFacePlane(face->BodyId(), face->FirstId());
+        const auto plane = PlacePlane(face);
         return plane ? std::optional(plane.value) : std::nullopt;
     };
     const auto start = [in](const kernel::Plane3& plane) {
@@ -266,7 +266,7 @@ std::optional<kernel::Axis3> FeatureForm::HoleAt(const HolePlaceInputs& in) cons
     if (!in.onFace() || in.face->items.empty()) {
         return std::nullopt;
     }
-    const auto plane = workspace_.session_.GetFacePlane(in.face->BodyId(), in.face->FirstId());
+    const auto plane = PlacePlane(in.face);
     if (!plane) {
         return std::nullopt;
     }
@@ -415,7 +415,7 @@ void FeatureForm::Hole() {
     PlaceByClicks(at);
     AddArrow("depth", depth, [=, this]() -> std::optional<viewport::Handle> {
         const auto plane = at.face->items.empty() || !at.face->shown ? kernel::Result<kernel::Plane3>::Failure("")
-                                                                     : workspace_.session_.GetFacePlane(at.face->BodyId(), at.face->FirstId());
+                                                                     : PlacePlane(at.face);
         if (!plane) {
             return std::nullopt;
         }

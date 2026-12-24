@@ -208,7 +208,7 @@ TEST_F(DocumentFileTest, DamagedOrForeignFilesAreRefused) {
         text.replace(text.find(from), from.size(), to);
         return text;
     };
-    EXPECT_NE(ParseDocument(replaced("\"version\": 1", "\"version\": 2")).error.find("newer version"),
+    EXPECT_NE(ParseDocument(replaced("\"version\": 2", "\"version\": 3")).error.find("newer version"),
               std::string::npos);
     EXPECT_NE(ParseDocument(replaced("\"Box\"", "\"Teapot\"")).error.find("Teapot"), std::string::npos);
     EXPECT_NE(ParseDocument(replaced("\"features\"", "\"other\"")).error.find("damaged"), std::string::npos);

@@ -130,8 +130,7 @@ void FeatureForm::Slot() {
         }
     });
     const auto planeOf = [this, face]() -> std::optional<kernel::Plane3> {
-        const auto plane = face->items.empty() || !face->shown ? kernel::Result<kernel::Plane3>::Failure("")
-                                                               : workspace_.session_.GetFacePlane(face->BodyId(), face->FirstId());
+        const auto plane = face->items.empty() || !face->shown ? kernel::Result<kernel::Plane3>::Failure("") : PlacePlane(face);
         return plane ? std::optional(plane.value) : std::nullopt;
     };
     auto known = std::make_shared<std::string>(face->FirstId());

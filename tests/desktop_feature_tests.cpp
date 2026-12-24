@@ -1258,6 +1258,42 @@ TEST_F(DesktopFeatureTest, PatternsRepeatChosenFeatures) {
     EXPECT_NEAR(Volume(box), 40000.0 - 4.0 * oneHole, 1.0e-3);
 }
 
+TEST_F(DesktopFeatureTest, EditingAHoleOfAnOlderDocumentLeavesItInPlace) {
+    const auto box = AddBox(80, 50, 8);
+    const auto drill = [&](const char* name, double diameter, double v) {
+        FeatureNode hole;
+        hole.type = FeatureType::Hole;
+        hole.name = name;
+        hole.targetBodyId = box;
+        hole.targetFaceId = Face(box, up);
+        hole.parameters = {{param::kDiameter, diameter}, {param::kThroughAll, 1.0}, {param::kOffsetV, v}};
+        hole.placedFromArea = true;
+        return Add(hole);
+    };
+    const auto placeOf = [&](double diameter) {
+        for (const auto& e : session.ListEdges(box)) {
+            if (e.info.closed && std::abs(2.0 * e.info.radius - diameter) < 1.0e-6) {
+                return e.info.center.x;
+            }
+        }
+        return -1.0;
+    };
+    drill("First", 9.0, -14.0);
+    const auto second = drill("Second", 10.0, 20.0);
+    const double before = placeOf(10.0);
+    EXPECT_GT(before, 60.1) << "the first hole moved the center of the area";
+
+    Edit("Second", [&](QDialog& panel) { Accept(panel, {{"diameter", 7}}); });
+    EXPECT_NEAR(placeOf(7.0), before, 1.0e-6) << status;
+    EXPECT_FALSE(session.GetFeature(second)->placedFromArea);
+
+    // Now it no longer depends on the first hole.
+    auto first = *session.GetFeature(session.ListFeatures().at(1).id);
+    first.parameters[param::kDiameter] = 20.0;
+    ASSERT_TRUE(session.UpdateFeature(first).ok);
+    EXPECT_NEAR(placeOf(7.0), before, 1.0e-6);
+}
+
 TEST_F(DesktopFeatureTest, EdgesOfAFilletCanBePickedAgain) {
     const auto box = AddBox(40, 40, 20);
     const auto upright = [](double x, double y) {

@@ -13,6 +13,7 @@
 #include <memory>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -108,6 +109,94 @@ TEST_F(FeatureHistoryTest, SuppressingTakesDependentsAlongAndBringsThemBack) {
     ASSERT_TRUE(session.SetSuppressed(hole, false).ok);
     EXPECT_NEAR(Volume(), whole, 1.0e-6);
     EXPECT_FALSE(Get(fillet).suppressed);
+}
+
+/// Where the holes through the top of the box are along X, in the order of their size.
+std::vector<double> HolesAlongX(const DocumentSession& session) {
+    std::map<double, double> bySize;
+    for (const auto& e : session.ListEdges("body_1")) {
+        if (e.info.closed && e.info.curveType == spark3d::kernel::EdgeCurveType::Circle && e.info.center.z > 7.0) {
+            bySize[e.info.radius] = e.info.center.x;
+        }
+    }
+    std::vector<double> places;
+    for (const auto& [radius, x] : bySize) {
+        places.push_back(x);
+    }
+    return places;
+}
+
+TEST_F(FeatureHistoryTest, HolesKeepTheirSpacingWhenThePartChangesSize) {
+    AddBox(80, 50, 8);
+    for (const auto& [diameter, v] : {std::pair{9.0, -14.0}, std::pair{10.0, 16.0}, std::pair{11.0, 28.0}}) {
+        auto hole = Hole(diameter);
+        hole.parameters["offsetV"] = v;
+        Add(hole);
+    }
+    for (const double length : {80.0, 120.0, 100.0, 80.0}) {
+        auto box = Get("feat_1");
+        box.parameters["dx"] = length;
+        ASSERT_TRUE(session.UpdateFeature(box).ok);
+        const auto at = HolesAlongX(session);
+        ASSERT_EQ(at.size(), 3u);
+        EXPECT_NEAR(at[0], 0.5 * length - 14.0, 1.0e-6) << length;
+        EXPECT_NEAR(at[1], 0.5 * length + 16.0, 1.0e-6) << length;
+        EXPECT_NEAR(at[2], 0.5 * length + 28.0, 1.0e-6) << length;
+    }
+}
+
+TEST_F(FeatureHistoryTest, ASlotKeepsItsDistanceFromAHoleWhenThePartChangesSize) {
+    AddBox(80, 50, 8);
+    auto hole = Hole(12);
+    hole.parameters["offsetV"] = -20.0;
+    Add(hole);
+    auto slot = Hole(0);
+    slot.type = FeatureType::Slot;
+    slot.name = "Slot";
+    slot.parameters = {{"length", 10}, {"width", 6}, {"throughAll", 1}, {"offsetV", 15}};
+    Add(slot);
+    for (const double length : {80.0, 120.0}) {
+        auto box = Get("feat_1");
+        box.parameters["dx"] = length;
+        ASSERT_TRUE(session.UpdateFeature(box).ok);
+        int ends = 0;
+        for (const auto& e : session.ListEdges("body_1")) {
+            if (!e.info.closed && e.info.curveType == spark3d::kernel::EdgeCurveType::Circle && e.info.center.z > 7.0) {
+                ++ends;
+                EXPECT_NEAR(e.info.center.x, 0.5 * length + 15.0, 1.0e-6) << length;
+            }
+        }
+        EXPECT_EQ(ends, 2);
+    }
+}
+
+TEST_F(FeatureHistoryTest, HolesOfOlderDocumentsStayWhereTheyWere) {
+    AddBox(80, 50, 8);
+    for (const auto& [diameter, v] : {std::pair{9.0, -14.0}, std::pair{10.0, 20.0}}) {
+        auto hole = Hole(diameter);
+        hole.parameters["offsetV"] = v;
+        Add(hole);
+    }
+    auto text = SerializeDocument(session.ExportState()).value;
+    const std::string now = "\"version\": 2";
+    ASSERT_NE(text.find(now), std::string::npos);
+    text.replace(text.find(now), now.size(), "\"version\": 1");
+
+    // The first hole moved the center of the area that was left, and the second one counted from there.
+    const double gone = kPi * 4.5 * 4.5;
+    const double second = 40.0 + 14.0 * gone / (80.0 * 50.0 - gone) + 20.0;
+    for (int saves = 0; saves < 2; ++saves) {
+        const auto state = ParseDocument(text);
+        ASSERT_TRUE(state.ok) << state.error;
+        DocumentSession opened;
+        ASSERT_TRUE(opened.LoadState(state.value).ok);
+        const auto at = HolesAlongX(opened);
+        ASSERT_EQ(at.size(), 2u);
+        EXPECT_NEAR(at[0], 26.0, 1.0e-6);
+        EXPECT_NEAR(at[1], second, 1.0e-6);
+        text = SerializeDocument(opened.ExportState()).value;
+        EXPECT_NE(text.find(now), std::string::npos);
+    }
 }
 
 TEST_F(FeatureHistoryTest, RemovingCanTakeDependentsAlong) {

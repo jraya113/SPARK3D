@@ -93,6 +93,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <sstream>
 
 namespace spark3d::kernel {
@@ -2600,6 +2601,29 @@ Result<BoundingBox> KernelAdapter::ComputeBoundingBox(const Shape& shape) {
     }
 }
 
+namespace {
+
+/// The center of a flat face as if it had no holes. Nothing for a face without holes.
+std::optional<gp_Pnt> CenterInsideBorder(const TopoDS_Face& face, const gp_Pln& plane) {
+    int wires = 0;
+    for (TopExp_Explorer it(face, TopAbs_WIRE); it.More(); it.Next()) {
+        ++wires;
+    }
+    const TopoDS_Wire border = wires > 1 ? BRepTools::OuterWire(face) : TopoDS_Wire();
+    if (border.IsNull()) {
+        return std::nullopt;
+    }
+    BRepBuilderAPI_MakeFace whole(plane, border);
+    if (!whole.IsDone()) {
+        return std::nullopt;
+    }
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(whole.Face(), props);
+    return std::abs(props.Mass()) > kEps ? std::optional(props.CentreOfMass()) : std::nullopt;
+}
+
+} // namespace
+
 std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
     std::vector<FaceInfo> result;
     if (shape.IsNull()) {
@@ -2618,6 +2642,7 @@ std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
         BRepGProp::SurfaceProperties(face, props);
         info.area = props.Mass();
         info.centroid = FromPnt(props.CentreOfMass());
+        info.center = info.centroid;
         info.bounds = ComputeBoundsForShape(face);
         if (IsMesh(WrapShape(face))) {
             result.push_back(info); // It has no direction or surface to describe.
@@ -2626,6 +2651,11 @@ std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
 
         BRepAdaptor_Surface surf(face);
         info.surfaceType = ToSurfaceType(surf.GetType());
+        if (surf.GetType() == GeomAbs_Plane) {
+            if (const auto center = CenterInsideBorder(face, surf.Plane())) {
+                info.center = FromPnt(*center);
+            }
+        }
 
         const double uMid = 0.5 * (surf.FirstUParameter() + surf.LastUParameter());
         const double vMid = 0.5 * (surf.FirstVParameter() + surf.LastVParameter());

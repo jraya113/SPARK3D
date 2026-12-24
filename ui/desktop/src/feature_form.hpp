@@ -54,6 +54,11 @@ private:
     enum class Unit { Length, Angle, Ratio, Count };
 
     [[nodiscard]] bool IsNew() const { return start_.id.empty(); }
+    /// Changes the offsets of a feature from an older document so that they no longer depend on earlier holes.
+    /// It stays where it is.
+    void CountFromBorder();
+    /// The flat face in `field`, with its origin where the offsets of this feature count from.
+    [[nodiscard]] kernel::Result<kernel::Plane3> PlacePlane(const PickField* field) const;
     [[nodiscard]] double Value(const char* param, double fallback) const;
     [[nodiscard]] int Whole(const char* param, int fallback) const;
     [[nodiscard]] QString Tr(const char* text) const { return DesktopWorkspace::tr(text); }
