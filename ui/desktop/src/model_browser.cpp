@@ -201,6 +201,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::FacePattern: return QStringLiteral("face-pattern");
     case FeatureType::ConnectFaces: return QStringLiteral("connect-faces");
     case FeatureType::FittedSurface: return QStringLiteral("scan-surfaces");
+    case FeatureType::ScanSolid: return QStringLiteral("scan-solid");
     case FeatureType::Shaft: return QStringLiteral("shaft");
     case FeatureType::Spring: return QStringLiteral("spring");
     case FeatureType::Bearing: return QStringLiteral("bearing");

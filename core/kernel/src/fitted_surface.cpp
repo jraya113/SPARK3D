@@ -36,7 +36,7 @@ struct Range {
 Range Around(const Range& degrees, double more) {
     const Range out{degrees.from * kDegree - more, degrees.to * kDegree + more};
     constexpr double kTurn = 2.0 * std::numbers::pi;
-    return out.Size() > kTurn - 1.0 * kDegree ? Range{degrees.from * kDegree, degrees.from * kDegree + kTurn} : out;
+    return out.Size() > kTurn - 1.0 * kDegree ? Range{0.0, kTurn} : out; // Booleans need the seam at 0.
 }
 
 } // namespace

@@ -729,7 +729,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
             f.type != FeatureType::Lattice) {
             std::vector<std::string> used = f.toolBodyIds;
             used.push_back(f.targetBodyId);
-            used.push_back(f.toolBodyId);
+            if (f.type != FeatureType::ScanSolid) {
+                used.push_back(f.toolBodyId);
+            }
             for (const auto& id : used) {
                 const BodyRecord* body = findTargetBody(id);
                 if (body && kernel::IsMesh(body->shape)) {

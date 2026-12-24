@@ -1,0 +1,40 @@
+#pragma once
+
+#include "spark3d/document/command_session.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/kernel/solid_from_surfaces.hpp"
+
+#include <atomic>
+#include <string>
+#include <vector>
+
+namespace spark3d::document {
+
+/// The solid that surfaces enclose around a scan. The mesh says on which side of the surfaces the part is.
+[[nodiscard]] kernel::Result<kernel::Joined> JoinAroundScan(const std::vector<kernel::Shape>& surfaces, const kernel::Triangles& scan,
+                                                            const kernel::JoinSpec& spec, const std::atomic<bool>* stop = nullptr);
+
+struct ScanSolidRequest {
+    std::string scanBodyId; // A mesh
+    std::vector<std::string> surfaceBodyIds;
+    double tolerance = 0.1; // How far the surfaces may be off, in mm
+    bool roundings = true;  // Rounded edges become Fillet steps, whose radius can be changed
+    std::vector<double> steps{1.0, 0.5, 0.25, 0.1}; // Radii that differ a little get one that is a multiple of these
+};
+
+struct ScanSolid {
+    std::string bodyId;
+    double volume = 0.0;
+    double scanVolume = 0.0;
+    double open = 0.0;                     // The share of the part, from 0 to 1, that the surfaces leave open
+    std::vector<std::string> tooNarrow{};  // Bodies of surfaces that were left out, because the solid closes better so
+    int roundings = 0;                     // Rounded edges that were made
+    int roundingsLeft = 0;                 // Those that could not be made. Their surfaces stay.
+};
+
+/// Adds the step that joins the surfaces, and one for each size of rounded edges. It tries how far the surfaces have to be
+/// extended. On an error `session` may be half changed, so work on a copy.
+[[nodiscard]] kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSolidRequest& request,
+                                                      const std::atomic<bool>* stop = nullptr);
+
+} // namespace spark3d::document

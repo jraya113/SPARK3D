@@ -467,6 +467,7 @@ if(TARGET spark3d::io)
 
     add_executable(spark3d_scan_tests
         exact_scan_tests.cpp
+        scan_solid_tests.cpp
         scan_tests.cpp
     )
     target_link_libraries(spark3d_scan_tests
