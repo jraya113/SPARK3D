@@ -24,6 +24,7 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -36,7 +37,9 @@
 #include <QScrollArea>
 #include <QSettings>
 #include <QStringList>
+#include <QStyleHints>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTimer>
 #include <QtTest/QTest>
 
@@ -549,6 +552,21 @@ TEST_F(TabletControlsTest, TapOnAnArrowTypesItsValue) {
     Click("7");
     Click("Done");
     EXPECT_NEAR(session_.GetBodyBoundingBox("body_1").value.min.x, 7.0, 1.0e-4) << Toast();
+}
+
+TEST_F(TabletControlsTest, TimeToShowTheFirstTapDoesNotPartADoubleTap) {
+    const int interval = QGuiApplication::styleHints()->mouseDoubleClickInterval();
+    const auto slow = QObject::connect(Bridge(), &TabletBridge::SelectionUpdated, Bridge(), [&]() { QThread::msleep(static_cast<unsigned long>(interval) + 100); });
+    Bridge()->tap(500.0, 740.0);
+    Bridge()->Picked(Item(SelectionKind::Face, "body_1", FaceTo(1, 0, 0)), 500.0, 740.0, false);
+    ASSERT_EQ(Bridge()->SelectionKindString(), "face");
+    EXPECT_TRUE(Bridge()->secondTap(500.0, 740.0));
+    QObject::disconnect(slow);
+
+    // The time that the person takes counts.
+    Bridge()->tap(500.0, 740.0);
+    QTest::qWait(interval + 100);
+    EXPECT_FALSE(Bridge()->secondTap(500.0, 740.0));
 }
 
 TEST_F(TabletControlsTest, MeasuresOneAndTwoItems) {
