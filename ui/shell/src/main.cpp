@@ -16,6 +16,8 @@
 
 #include <QApplication>
 #include <QDesktopServices>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
@@ -99,6 +101,13 @@ int main(int argc, char* argv[]) {
 #endif
     spark3d::ui::help::KeepLabelsPlain(app);
     app.setApplicationName(QStringLiteral("SPARK3D"));
+#ifdef Q_OS_ANDROID
+    // Android has no /tmp, and a picked file is opened and saved through a temporary copy. Qt's start in
+    // Java already names this folder, but the program must not depend on that arriving here.
+    if (const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation); !cache.isEmpty() && QDir().mkpath(cache)) {
+        qputenv("TMPDIR", QFile::encodeName(cache));
+    }
+#endif
     app.setWindowIcon(spark3d::ui::icons::AppIcon());
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));
 #ifdef Q_OS_LINUX
