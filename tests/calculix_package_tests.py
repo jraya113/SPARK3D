@@ -66,14 +66,17 @@ class CalculixPackageTest(unittest.TestCase):
         rules = (ROOT / "cmake" / "InstallApp.cmake").read_text(encoding="utf-8")
         windows = MANIFEST["platforms"]["windows-x64"]
         folder = f'toolchains/{windows["expectedSubdir"]}/{Path(windows["archiveName"]).stem}'
+        self.assertEqual(windows["archiveName"], MANIFEST["windowsBuild"]["archiveName"])
         self.assertIn(folder, rules, "the version in InstallApp.cmake is not the one in tools-manifest.json")
         self.assertIn('DESTINATION "toolchains/calculix"', rules)
         self.assertIn("calculix-ccx", (ROOT / "scripts" / "make_installer.py").read_text(encoding="utf-8"))
 
     def test_every_source_file_has_an_address_and_a_checksum(self):
-        files = list(source.sources(MANIFEST["platforms"]["windows-x64"]))
+        files = list(source.sources(MANIFEST))
         names = [name for name, _, _ in files]
-        self.assertIn(f'src/downloads/ccx_{MANIFEST["version"].removesuffix(".0")}.src.tar.bz2', names)
+        self.assertIn(f'ccx_{MANIFEST["version"].removesuffix(".0")}.src.tar.bz2', names)
+        for name in source.RECIPE:
+            self.assertTrue((ROOT / name).is_file(), name)
         self.assertEqual(len(names), len(set(names)))
         for name, url, checksum in files:
             with self.subTest(name=name):
@@ -89,6 +92,17 @@ class CalculixPackageTest(unittest.TestCase):
             self.assertEqual([e.name for e in entries],
                              ["SPARK3D-calculix-source/README.txt", "SPARK3D-calculix-source/src/build.sh"])
             self.assertEqual({(e.uname, e.gname, e.uid, e.mtime) for e in entries}, {("", "", 0, 0)})
+
+    def test_the_source_archive_is_the_same_on_windows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in source.RECIPE:
+                copy = Path(folder, name)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy.write_bytes((ROOT / name).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+            files = source.recipe(Path(folder))
+        self.assertEqual([name for name, _ in files], list(source.RECIPE))
+        self.assertFalse(any(b"\r" in data for _, data in files))
+        self.assertEqual(files, source.recipe())
 
     def test_cephes_in_the_program_is_noticed(self):
         line = "/usr/lib/gcc/x86_64-w64-mingw32/13-posix/../../../../x86_64-w64-mingw32/lib/../lib/libmingwex.a(lib64_libmingwex_a-{}.o)\n"

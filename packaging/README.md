@@ -16,7 +16,7 @@
 
 CalculiX is in the Windows package, in `toolchains/calculix`, with its license texts in `licenses/calculix`. The GPL asks for its source code beside every download that has it, so `scripts/make_calculix_source.py` packs that from the addresses in `tools-manifest.json`. On Linux, the package asks the system for `calculix-ccx`. `scripts/check_solver.py` bends, shakes, buckles and heats a beam with the CalculiX of a finished package. With `--large`, it checks a study of almost a million nodes instead.
 
-`scripts/build_calculix.py` builds an own `ccx.exe` on Ubuntu 24.04, with the recipe in `calculix`. It uses arpack-ng instead of the old ARPACK, whose license is not clear, and it stops if one of the Cephes math functions of MinGW-w64 gets into the program, for the same reason. The sources and the compiler are in `tools-manifest.json` under `windowsBuild`. The same compiler always gives the same file.
+`scripts/build_calculix.py` builds that `ccx.exe` on Ubuntu 24.04, with the recipe in `calculix`. It uses arpack-ng instead of the old ARPACK, whose license is not clear, and it stops if one of the Cephes math functions of MinGW-w64 gets into the program, for the same reason. The sources and the compiler are in `tools-manifest.json` under `windowsBuild`. The same compiler always gives the same file. After a change, raise the number at the end of `archiveName` there, store the new zip file and its source code as a release with that name, and put its checksum into `platforms`.
 
 Microsoft's Visual C++ runtime is not in the Windows installer, because the GPL may not allow shipping it with the program. The installer downloads it from Microsoft when it is missing.
 

@@ -82,60 +82,15 @@
       "executable": "ccx",
       "platforms": {
         "windows-x64": {
-          "url": "https://raw.githubusercontent.com/calculix/CalculiX-Windows/master/releases/CalculiX-2.24.0-win-x64.zip",
-          "archiveName": "CalculiX-2.24.0-win-x64.zip",
+          "url": "https://github.com/jraya113/SPARK3D/releases/download/calculix-2.24.0-spark3d.1/CalculiX-2.24.0-spark3d.1-win-x64.zip",
+          "archiveName": "CalculiX-2.24.0-spark3d.1-win-x64.zip",
           "checksum": {
             "algorithm": "sha256",
-            "value": "13b8ee667c972f75dbdcf546832e5d6188b891f05ac310a690d2c8758a0ebb7e"
+            "value": "fa719a72f7b3e8e46c1507f926a6f2e67ba291b4a3c8f9129e4df31fbe882026"
           },
-          "sizeBytes": 20649729,
-          "expectedSubdir": "calculix/2.24.0",
-          "verifyExe": "ccx.exe",
-          "sources": {
-            "description": "What ccx.exe and its libraries were built from. scripts/make_calculix_source.py packs it, because a release that contains them must offer it.",
-            "baseUrl": "https://raw.githubusercontent.com/guardino/CalculiX/904e5723efc9bef0e63e07bf57d1a26617ad71ab/",
-            "files": {
-              "LICENSE": "db296f2f7f35bca3a174efb0eb392b3b17bd94b341851429a3dff411b1c2fc73",
-              "README.md": "4064c6c73a72ccebe95319f7d3a8c8ed63d21d264649e0de9a81adae99a80c10",
-              "src/build.sh": "5b7c146c65d396cb3f2eeb85a90ef0f5d63e5a5c595313e8ac2982ee713e1cb3",
-              "src/clean.sh": "5c71f5b8c51e17d5b2a9367a6a6373769fc0956a0f36f29cd613749059c2293e",
-              "src/doc/BuildInstructions.txt": "67021c9be9ca117b5616a86ef3765fe83771793dfc47cb501aaa0e710466fc9c",
-              "src/doc/README.txt": "a6be93327053bca2506dfe09bb6ffb6803c917ba1ce41aa35bcedc159278cad2",
-              "src/doc/SOURCE_CODE.md": "558762e36aa56f5b017d7c8b72e5473e5466a039ef458a03c0e7b5913f6e89b6",
-              "src/doc/THIRD_PARTY_NOTICES.md": "0d72b1bc85eae7705d5fe0b314a6653d72b13dc8dd373368f2164d3fd169868b",
-              "src/downloads/arpack96.tar.gz": "c6a47eca30a256cbae60e69c606251b84b6a0f352ba527b2dcbd4789ce85ecfc",
-              "src/downloads/arpack96_patch.tar.gz": "af8914d60af47e49fbad55812d0a5d0a7040fba90c93e5ef1a8d88d32027d3ad",
-              "src/downloads/ccx_2.24.src.tar.bz2": "99fb4f9b0ec19b100a914c3a097ea1e7f0c22f715b96338acc4a66b63306a2e2",
-              "src/downloads/lapack-3.12.1.tar.gz": "2ca6407a001a474d4d4d35f3a61550156050c48016d949f0da0529c0aa052422",
-              "src/downloads/pthreads-w32-2-9-1-release.zip": "b9bd02958639a854461a72f72bf3e89a3c4181843b65924a54df8a50b4e5d15d",
-              "src/downloads/spooles.2.2.tgz": "a84559a0e987a1e423055ef4fdf3035d55b65bbe4bf915efaa1a35bef7f8c5dd",
-              "src/etc/bashrc.mingw": "1e4069af33e5e22c0c8f75de928fb5a5b2c6c0c82d6576e988672a8410c94734",
-              "src/release.sh": "248e9f5906816f1d427f9d07c52eb507d484a2dadf4482b355e0294333a50100",
-              "src/x64/patches/ARPACK/ARmake.inc": "5076026fc488c551cfd1d5f80aa159cece87ffe4a4ee3ee18d19b95e7bb8b397",
-              "src/x64/patches/ARPACK/UTIL/second.f": "632838416ecd8a3a2e0703bf370a1de802f4767cc8978af4f864410e9b5225dd",
-              "src/x64/patches/CalculiX/ccx_2.24/src/Makefile": "1004cfc3d0af1fa08d14848a07532952265c4e6bef753841e5051637cd42f24f",
-              "src/x64/patches/CalculiX/ccx_2.24/src/Makefile_MT": "28709753da6a0ab180b5984296b2e9d412e3be86d8c5651e6628f41c8fe77225",
-              "src/x64/patches/CalculiX/ccx_2.24/src/date.pl": "b7ff61e2d0fec2dfb1dcf60e5edd41ee3ef4e34fb15ff94e075b88dfd199caa6",
-              "src/x64/patches/CalculiX/ccx_2.24/src/move.f": "2973cbbbe16f30783ed11dc0ba5cb67332b354b83cca9523e11b2ab582ba3ed6",
-              "src/x64/patches/CalculiX/ccx_2.24/src/results.c": "7ffb98087eee752dfcef0ce7f853efa3382fcabd88849aeb85dd112d0840c81f",
-              "src/x64/patches/CalculiX/ccx_2.24/src/system.h": "cfb12f4a37149b2db9b592e2e1155180fe8a075d53c4cc0462b7e04e20b6a2c7",
-              "src/x64/patches/CalculiX/ccx_2.24/test/compare": "9c37aeba7dbd1b0cd78562efc2e3ef97ebaf8571ee178d0e69180a465047c656",
-              "src/x64/patches/SPOOLES.2.2/I2Ohash/src/util.c": "35988e9e7008362ec6d7a3a395111586ad74a4234a19e8880285aa191c95edd3",
-              "src/x64/patches/SPOOLES.2.2/Lock/Lock.h": "71f7e8d14133c15fcb3d3fa2e299e51ab1de1d30da00aa32aeb0fd4ff5a25424",
-              "src/x64/patches/SPOOLES.2.2/MT/src/QRfactorMT.c": "93ff3d29d0ab53ce4b98713fe0e735331a846d330b52dba650f4b39ac131bf6b",
-              "src/x64/patches/SPOOLES.2.2/Make.inc": "9574d54db80d018553e87039daa4574ed982fa7dadcfee83d8c5be63a314e32f",
-              "src/x64/patches/SPOOLES.2.2/makefile": "e0db7fcdb81d64d43640f97b83f3b7499f6e538d15db488dc16c7ec53031958e",
-              "src/x64/patches/lapack-3.12.1/make.inc": "3cf338007f6c91467b6d2381e3aadeefa5b1a5085591c0d09f550147b1396e71",
-              "src/x64/patches/pthreads-w32-2-9-1-release/Pre-built.2/include/sched.h": "55dc7833f6e49da0334b58d55a4921f99f069027d108f9b8732666b677ec4f6f"
-            },
-            "archives": [
-              {
-                "url": "https://codeload.github.com/gcc-mirror/gcc/tar.gz/refs/tags/releases/gcc-4.8.2",
-                "archiveName": "gcc-4.8.2.tar.gz",
-                "sha256": "c89ac72cbfc67eec36654a29e0446cf29e720741ce8fca9d5bee26a315ed5307"
-              }
-            ]
-          }
+          "sizeBytes": 3395274,
+          "expectedSubdir": "calculix/2.24.0-spark3d.1",
+          "verifyExe": "ccx.exe"
         },
         "linux-x64": {
           "sourceUrl": "https://github.com/Dhondtguido/CalculiX/archive/refs/tags/v2.24.tar.gz",
