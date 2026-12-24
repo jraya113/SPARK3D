@@ -2,6 +2,8 @@
 
 #include "pdm_session.hpp"
 
+#include <QDialog>
+#include <QPointer>
 #include <QWidget>
 
 #include <filesystem>
@@ -165,6 +167,7 @@ private:
     int listing_ = 0; // Number of the newest question, so that late answers are dropped
     int asked_ = 0;
 
+    QPointer<QDialog> code_; // While the user signs in at Google with a code
     QTimer* timer_ = nullptr;
     QLabel* title_ = nullptr;
     QLineEdit* search_ = nullptr;

@@ -230,7 +230,7 @@ private:
 };
 
 TEST_F(DesktopPdmTest, AVaultInGoogleDriveNeedsNoServer) {
-    const spark3d::test::GoogleStandIn google;
+    spark3d::test::GoogleStandIn google;
     qputenv("SPARK3D_GOOGLE_STAND_IN", google.Address().toLatin1());
     Browser browser;
     const QString client = folder.filePath(QStringLiteral("client.json"));
@@ -302,20 +302,32 @@ TEST_F(DesktopPdmTest, AVaultInGoogleDriveNeedsNoServer) {
     Next<QDialog>([](QDialog& dialog) { dialog.findChild<QPushButton*>(QStringLiteral("pdmSignOutGoogle"))->click(); });
     Click("pdmServerInfoButton");
     Settle();
+    // This time with a code, as on a tablet.
+    qputenv("SPARK3D_GOOGLE_CODE", "1");
     connect(false, true);
-    Next<QDialog>([](QDialog& dialog) {
+    const auto takeFirst = [](QDialog& dialog) {
         auto* vaults = dialog.findChild<QComboBox*>(QStringLiteral("pdmVaults"));
         ASSERT_NE(vaults, nullptr);
         EXPECT_EQ(vaults->count(), 2);
         EXPECT_TRUE(vaults->currentText().startsWith(QStringLiteral("Garage")));
         dialog.accept();
+    };
+    Next<QDialog>([this, &google, &browser, takeFirst](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmCodeDialog"));
+        EXPECT_EQ(dialog.findChild<QLabel*>(QStringLiteral("pdmGoogleCode"))->text(), QStringLiteral("ABCD-EFGH"));
+        dialog.accept();
+        EXPECT_TRUE(dialog.isVisible()); // Until Google answers
+        EXPECT_EQ(browser.visits, 2);
+        QObject::connect(&dialog, &QObject::destroyed, &workspace, [this, takeFirst]() { Next<QDialog>(takeFirst); });
+        google.AnswerCode(true);
     });
     ASSERT_TRUE(QTest::qWaitFor([this]() { return Page().IsConnected() && Page().IsIdle(); }, 20000)) << Error();
-    EXPECT_EQ(browser.visits, 2);
+    qunsetenv("SPARK3D_GOOGLE_CODE");
     // Nothing secret is in the settings.
-    QFile settings(QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("SPARK3D"), QStringLiteral("Desktop")).fileName());
+    QFile settings(QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("SPARK3D"), QStringLiteral("Google Drive")).fileName());
     ASSERT_TRUE(settings.open(QIODevice::ReadOnly));
     const QByteArray stored = settings.readAll();
+    EXPECT_TRUE(stored.contains("an id"));
     EXPECT_FALSE(stored.contains("not a secret"));
     EXPECT_FALSE(stored.contains("lasting"));
     qunsetenv("SPARK3D_GOOGLE_STAND_IN");

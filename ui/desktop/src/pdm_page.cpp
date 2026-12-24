@@ -2,9 +2,9 @@
 
 #include "file_path.hpp"
 #include "pdm_dialogs.hpp"
-#include "pdm_google.hpp"
 #include "pdm_views.hpp"
 #include "settings.hpp"
+#include "spark3d/services/pdm/google_account.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 
 #include <QBoxLayout>
@@ -370,7 +370,7 @@ void PdmPage::Connect() {
     last.user = settings.value(QStringLiteral("pdm/user")).toString().toStdString();
     last.folder = ToPath(settings.value(QStringLiteral("pdm/folder"), DefaultFolder(tr("SPARK3D Copies"))).toString());
     last.computer = ThisComputer();
-    const PdmConnectDialog::Google google{settings.value(QStringLiteral("pdm/place")).toString() == QLatin1String("drive"), PdmGoogle::Client().has_value(),
+    const PdmConnectDialog::Google google{settings.value(QStringLiteral("pdm/place")).toString() == QLatin1String("drive"), GoogleAccount::Client().has_value(),
                                           settings.contains(QStringLiteral("pdm/driveVault"))};
     PdmConnectDialog dialog(last, localName, google, this);
     if (dialog.exec() == QDialog::Accepted) {
@@ -381,13 +381,13 @@ void PdmPage::Connect() {
         }
         try {
             if (const QString file = dialog.ClientFile(); !file.isEmpty()) {
-                PdmGoogle::Remember(GoogleClient::Read(ToPath(file)));
+                GoogleAccount::Remember(GoogleClient::Read(ToPath(file)));
             }
         } catch (const Problem& problem) {
             Fail(problem);
             return;
         }
-        login.drive->client = PdmGoogle::Client().value_or(GoogleClient{});
+        login.drive->client = GoogleAccount::Client().value_or(GoogleClient{});
         login.drive->lists = ToPath(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/pdm"));
         OpenDrive(std::move(login), dialog.WantsOtherVault());
     } else if (dialog.WantsServer()) {
@@ -412,7 +412,7 @@ void PdmPage::SetUpServer() {
 }
 
 void PdmPage::OpenDrive(PdmSession::Login login, bool choose) {
-    login.drive->token = PdmGoogle::Token();
+    login.drive->token = GoogleAccount::Token();
     if (login.drive->token.empty()) {
         SignInToGoogle(login, choose);
         return;
@@ -423,7 +423,7 @@ void PdmPage::OpenDrive(PdmSession::Login login, bool choose) {
         [this, login, choose](const DriveLogin::Contents& drive) { ChooseVault(login, drive, choose); },
         [this, login, choose](const Problem& problem) {
             if (problem.What() == Problem::Kind::SignIn) { // It ended, for example because the user took it back at Google.
-                PdmGoogle::ForgetToken();
+                GoogleAccount::ForgetToken();
                 SignInToGoogle(login, choose);
                 return;
             }
@@ -433,10 +433,17 @@ void PdmPage::OpenDrive(PdmSession::Login login, bool choose) {
 
 void PdmPage::SignInToGoogle(const PdmSession::Login& login, bool choose) {
     session_.Run<std::string>(
-        tr("Sign in at Google in your web browser. SPARK3D waits"),
+        tr("Waiting for your sign-in at Google"),
         [this, client = login.drive->client](PdmSession::Access& access) {
-            return access.SignInToGoogle(client, [this](const QUrl& page) {
-                QMetaObject::invokeMethod(this, [this, page]() {
+            return access.SignInToGoogle(client, [this](const QUrl& page, const QString& code) {
+                QMetaObject::invokeMethod(this, [this, page, code]() {
+                    if (!code.isEmpty()) {
+                        delete code_;
+                        code_ = new PdmCodeDialog(page, code, this);
+                        connect(code_, &QDialog::rejected, this, [this]() { session_.Cancel(); });
+                        code_->open();
+                        return;
+                    }
                     if (!QDesktopServices::openUrl(page)) {
                         session_.Cancel();
                         emit Refused(tr("The web browser could not be opened."));
@@ -445,12 +452,16 @@ void PdmPage::SignInToGoogle(const PdmSession::Login& login, bool choose) {
             });
         },
         [this, login, choose](const std::string& token) {
-            if (!PdmGoogle::RememberToken(token)) {
+            delete code_;
+            if (!GoogleAccount::RememberToken(token)) {
                 Tell(tr("This computer has no safe place for the sign-in, so SPARK3D asks again after the next start."));
             }
             OpenDrive(login, choose);
         },
-        [this](const Problem& problem) { Fail(problem); });
+        [this](const Problem& problem) {
+            delete code_;
+            Fail(problem);
+        });
 }
 
 void PdmPage::ChooseVault(PdmSession::Login login, const DriveLogin::Contents& drive, bool choose) {
@@ -690,7 +701,7 @@ void PdmPage::ShowServerInfo() {
     }
     if (drive) {
         button("pdmSignOutGoogle", tr("Sign Out of Google"), [this]() {
-            PdmGoogle::ForgetToken();
+            GoogleAccount::ForgetToken();
             Disconnect(tr("You are signed out of Google on this device."));
         });
     }

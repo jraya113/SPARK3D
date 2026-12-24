@@ -55,6 +55,9 @@ struct DriveLogin {
     };
 };
 
+/// Whether the user signs in at Google with a code, as on phones and tablets.
+[[nodiscard]] bool UsesGoogleCode();
+
 /// The connection of the PDM tab. The work runs on a thread of its own, one job after the other, so
 /// that the window never waits for the server or the disk.
 class PdmSession final : public QObject {
@@ -81,8 +84,9 @@ public:
         Login login;
 
         void Open(const Login& with);
-        /// Waits until the user signed in with the web browser, and returns the lasting sign-in.
-        [[nodiscard]] std::string SignInToGoogle(const services::pdm::GoogleClient& client, const std::function<void(const QUrl&)>& open) const;
+        /// Waits until the user signed in with the web browser, and returns the lasting sign-in. `show` gets the page, and
+        /// a code to type there if one is needed.
+        [[nodiscard]] std::string SignInToGoogle(const services::pdm::GoogleClient& client, const std::function<void(const QUrl&, const QString&)>& show) const;
         /// Looks for vaults in the Google Drive. With a `name`, makes a new one first, which is the only one returned.
         [[nodiscard]] DriveLogin::Contents LookInDrive(const services::pdm::GoogleClient& client, const std::string& token, const std::string& name);
         void Close();

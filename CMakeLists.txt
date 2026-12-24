@@ -97,8 +97,10 @@ if(NOT SPARK3D_MOBILE)
         find_package(boost_nowide CONFIG ${_spark3d_find_mode})
     endif()
     find_package(OpenXLSX CONFIG ${_spark3d_find_mode})
-    # For the PDM server. Qt uses both of them too.
+    # For the PDM server. Qt uses it too.
     find_package(OpenSSL ${_spark3d_find_mode} COMPONENTS Crypto)
+endif()
+if(NOT IOS) # For a PDM vault. Qt uses it too.
     find_package(SQLite3 ${_spark3d_find_mode})
 endif()
 # Makes photorealistic pictures faster. Without it, the renderer uses its own code.

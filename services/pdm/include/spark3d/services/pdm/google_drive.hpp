@@ -35,6 +35,7 @@ struct GoogleClient {
 struct GoogleAddresses {
     QUrl signIn{QStringLiteral("https://accounts.google.com/o/oauth2/v2/auth")};
     QUrl token{QStringLiteral("https://oauth2.googleapis.com/token")};
+    QUrl code{QStringLiteral("https://oauth2.googleapis.com/device/code")};
     QUrl drive{QStringLiteral("https://www.googleapis.com/drive/v3")};
     QUrl upload{QStringLiteral("https://www.googleapis.com/upload/drive/v3")};
 
@@ -46,6 +47,11 @@ struct GoogleAddresses {
 /// token that opens the Google Drive from now on: a secret. SPARK3D only sees files that it made itself.
 [[nodiscard]] std::string SignInToGoogle(const GoogleClient& client, const GoogleAddresses& addresses, const std::function<void(const QUrl&)>& open,
                                          const std::function<bool()>& stopped);
+
+/// The same for a phone or tablet: `show` gets a page of Google and a code, which the user types there, on this device or
+/// on another one. The client has the type "TVs and Limited Input devices".
+[[nodiscard]] std::string SignInToGoogleWithCode(const GoogleClient& client, const GoogleAddresses& addresses,
+                                                 const std::function<void(const QUrl& page, const QString& code)>& show, const std::function<bool()>& stopped);
 
 /// The files of SPARK3D in one Google Drive. Belongs to one thread. Throws VaultError.
 class GoogleDrive {

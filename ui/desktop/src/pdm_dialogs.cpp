@@ -4,12 +4,15 @@
 #include "theme.hpp"
 
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -176,8 +179,8 @@ PdmConnectDialog::PdmConnectDialog(const PdmSession::Login& last, const QString&
         reject();
     });
     form_->addRow(setUp_);
-#ifndef SPARK3D_HAS_PDM_SERVER
-    form_->setRowVisible(place_, false); // Only a server, so far
+#ifndef SPARK3D_HAS_DRIVE_VAULT
+    form_->setRowVisible(place_, false); // Only a server
 #else
     place_->setCurrentIndex(google.first ? 1 : 0);
 #endif
@@ -214,7 +217,10 @@ void PdmConnectDialog::ShowFields() {
 
 bool PdmConnectDialog::WantsDrive() const { return place_->currentIndex() == 1; }
 bool PdmConnectDialog::WantsOtherVault() const { return otherVault_->isChecked(); }
-QString PdmConnectDialog::ClientFile() const { return QDir::cleanPath(QDir::fromNativeSeparators(clientFile_->text().trimmed())); }
+QString PdmConnectDialog::ClientFile() const {
+    const QString file = clientFile_->text().trimmed();
+    return file.startsWith(QLatin1String("content:")) ? file : QDir::fromNativeSeparators(file); // Android names files like that.
+}
 
 QString PdmConnectDialog::Problem() const {
     if (WantsDrive()) {
@@ -245,6 +251,31 @@ PdmSession::Login PdmConnectDialog::Entered() const {
     login.password = WantsDrive() ? std::string() : password_->text().toStdString();
     login.folder = ToPath(QDir::cleanPath(QDir::fromNativeSeparators(folder_->text())));
     return login;
+}
+
+PdmCodeDialog::PdmCodeDialog(const QUrl& page, const QString& code, QWidget* parent)
+    : PdmDialog("pdmCodeDialog", tr("Sign In at Google"), tr("Open Google's Page"), parent), page_(page), code_(code) {
+    AddNote(*form_, tr("1. Open Google's page here, or type %1 into the browser of any device.\n2. Give this code there, and allow SPARK3D its files. "
+                       "The code is on the clipboard too.\n3. Come back. SPARK3D goes on by itself.").arg(page.toDisplayString(QUrl::RemoveScheme).remove(QStringLiteral("//"))));
+    auto* shown = new QLabel(code, this);
+    shown->setObjectName(QStringLiteral("pdmGoogleCode"));
+    shown->setTextFormat(Qt::PlainText);
+    shown->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    shown->setAlignment(Qt::AlignCenter);
+    QFont large = shown->font();
+    large.setPointSizeF(large.pointSizeF() * 2);
+    large.setBold(true);
+    shown->setFont(large);
+    form_->addRow(shown);
+    Finish();
+    Fit();
+    if (auto* clipboard = QGuiApplication::clipboard()) {
+        clipboard->setText(code);
+    }
+}
+
+void PdmCodeDialog::accept() {
+    QDesktopServices::openUrl(page_); // The dialog stays until Google has answered.
 }
 
 PdmDriveVaultDialog::PdmDriveVaultDialog(const DriveLogin::Contents& drive, const std::string& last, QWidget* parent)

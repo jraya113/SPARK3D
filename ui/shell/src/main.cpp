@@ -16,6 +16,7 @@
 
 #include <QApplication>
 #include <QDesktopServices>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
@@ -135,6 +136,11 @@ int main(int argc, char* argv[]) {
         window.SetVault(&vault, QUrl(QStringLiteral("qrc:/spark3d/ui/vault/qml/VaultPage.qml")));
         QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::FilesReady, &window,
                          [&window](const QStringList& files) { window.Model()->Open(files); });
+#endif
+#ifdef SPARK3D_HAS_VAULT
+        QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::ClientFileWanted, &vault, [&vault]() {
+            vault.UseClientFile(QFileDialog::getOpenFileName(nullptr, QCoreApplication::translate("main", "Google client file")));
+        }, Qt::QueuedConnection); // The picker must not start inside the tap that asked for it.
 #endif
         // A file that another app opens with this one arrives as such an address.
         QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");

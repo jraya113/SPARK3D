@@ -100,7 +100,7 @@
     },
     {
       "name": "sqlite3",
-      "platform": "!(android | ios)"
+      "platform": "!ios"
     },
     "libharu",
     {

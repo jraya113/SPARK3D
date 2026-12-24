@@ -10,6 +10,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QTemporaryDir>
+#include <QTimer>
 
 #include <atomic>
 #include <map>
@@ -414,6 +415,21 @@ TEST_F(GoogleSignInTest, DecliningAndCancellingEndIt) {
     }, {}), "you declined");
     bool stop = false;
     EXPECT_REFUSED(SignInToGoogle(kClient, GoogleAddresses::Current(), [&](const QUrl&) { stop = true; }, [&stop]() { return stop; }), "Cancelled");
+}
+
+TEST_F(GoogleSignInTest, ACodeIsEnoughOnAPhone) {
+    QString seen;
+    const auto token = SignInToGoogleWithCode(kClient, GoogleAddresses::Current(), [&](const QUrl& page, const QString& code) {
+        EXPECT_EQ(page.path(), QStringLiteral("/device"));
+        seen = code;
+        QTimer::singleShot(1500, &browser, [this]() { google.AnswerCode(true); }); // After the first question
+    }, {});
+    EXPECT_EQ(token, kToken);
+    EXPECT_EQ(seen, QStringLiteral("ABCD-EFGH"));
+    const auto noShow = [](const QUrl&, const QString&) {};
+    google.AnswerCode(false);
+    EXPECT_REFUSED(SignInToGoogleWithCode(kClient, GoogleAddresses::Current(), noShow, {}), "you declined");
+    EXPECT_REFUSED(SignInToGoogleWithCode(kClient, GoogleAddresses::Current(), noShow, []() { return true; }), "Cancelled");
 }
 
 TEST_F(GoogleSignInTest, OnlyAClientFileIsAccepted) {

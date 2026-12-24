@@ -3,6 +3,7 @@
 #include "pdm_session.hpp"
 
 #include <QDialog>
+#include <QUrl>
 
 class QCheckBox;
 class QComboBox;
@@ -71,6 +72,17 @@ private:
     QLineEdit* user_ = nullptr;
     QLineEdit* password_ = nullptr;
     QLineEdit* folder_ = nullptr;
+};
+
+/// Shows the code that Google wants to have. Whoever made it closes it when Google has answered.
+class PdmCodeDialog final : public PdmDialog {
+public:
+    PdmCodeDialog(const QUrl& page, const QString& code, QWidget* parent);
+    void accept() override;
+
+private:
+    QUrl page_;
+    QString code_;
 };
 
 /// Lets the user choose one of the vaults in their Google Drive, or name a new one.

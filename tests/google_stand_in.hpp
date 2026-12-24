@@ -7,6 +7,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QThread>
+#include <QTime>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QUuid>
@@ -76,6 +77,11 @@ public:
         const QMutexLocker lock(&guard_);
         ++access_;
         signedIn_ = !forGood;
+    }
+    /// The user types the code, and allows it or not.
+    void AnswerCode(bool allow) {
+        const QMutexLocker lock(&guard_);
+        codeAnswer_ = allow ? "allowed" : "access_denied";
     }
     [[nodiscard]] std::map<std::string, File> Files() const {
         const QMutexLocker lock(&guard_);
@@ -162,6 +168,10 @@ private:
     std::string NewId() { return "id_" + run_ + "-" + std::to_string(++ids_); }
 
     Answer Do(const Request& request) {
+        if (request.path == QLatin1String("/device/code")) {
+            return Json({{"device_code", "a device"}, {"user_code", "ABCD-EFGH"}, {"verification_url", Address().toStdString() + "/device"},
+                         {"expires_in", 1800}, {"interval", 1}});
+        }
         if (request.path == QLatin1String("/token")) {
             return Token(request);
         }
@@ -203,6 +213,17 @@ private:
     Answer Token(const Request& request) {
         const QUrlQuery form(QString::fromLatin1(request.body));
         const auto value = [&form](const char* name) { return form.queryItemValue(QString::fromLatin1(name), QUrl::FullyDecoded); };
+        if (value("grant_type") == QLatin1String("urn:ietf:params:oauth:grant-type:device_code")) {
+            if (value("device_code") != QLatin1String("a device") || codeAnswer_ == "access_denied") {
+                return {403, "{\"error\":\"access_denied\"}", {}};
+            }
+            if (codeAnswer_ != "allowed") {
+                return {428, "{\"error\":\"authorization_pending\"}", {}};
+            }
+            signedIn_ = true;
+            return Json({{"access_token", "access " + std::to_string(access_)}, {"expires_in", 3599}, {"refresh_token", "1//lasting+token"},
+                         {"scope", "https://www.googleapis.com/auth/drive.file"}});
+        }
         const bool isFirst = value("grant_type") == QLatin1String("authorization_code");
         const bool fits = isFirst ? value("code") == QLatin1String("4/the code") && !value("code_verifier").isEmpty()
                                   : value("refresh_token") == QLatin1String("1//lasting+token") && signedIn_;
@@ -224,7 +245,7 @@ private:
         }
         about["id"] = id;
         about["trashed"] = false;
-        about["createdTime"] = QStringLiteral("2026-01-01T00:00:%1.000Z").arg(files_.size(), 9, 10, QLatin1Char('0')).toStdString();
+        about["createdTime"] = (QStringLiteral("2026-01-01T") + QTime(0, 0).addSecs(static_cast<int>(files_.size())).toString(QStringLiteral("HH:mm:ss.zzz")) + QLatin1Char('Z')).toStdString();
         about["size"] = std::to_string(contents.size());
         about["sha256Checksum"] = QCryptographicHash::hash(contents, QCryptographicHash::Sha256).toHex().toStdString();
         files_[id] = {about, contents};
@@ -300,6 +321,7 @@ private:
     std::function<Trouble(const Request&)> trouble_;
     int access_ = 1;
     bool signedIn_ = true;
+    std::string codeAnswer_;
     int ids_ = 0;
     /// No ID comes twice, also not in the next test: programs keep what they know about a vault.
     std::string run_ = QUuid::createUuid().toString(QUuid::Id128).toStdString();

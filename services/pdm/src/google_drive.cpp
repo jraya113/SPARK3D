@@ -90,6 +90,35 @@ GoogleDrive::Item ItemOf(const json& file) {
     return item;
 }
 
+/// Waits for the answer, and ends it when `stopped` says so.
+void WaitFor(QNetworkReply& reply, const std::function<bool()>& stopped) {
+    QEventLoop loop;
+    QObject::connect(&reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    QTimer look;
+    QObject::connect(&look, &QTimer::timeout, &reply, [&]() {
+        if (stopped && stopped()) {
+            reply.abort();
+        }
+    });
+    look.start(100);
+    if (!reply.isFinished()) {
+        loop.exec();
+    }
+}
+
+/// The lasting part of an answer of Google to a sign-in. Throws VaultError.
+std::string LastingIn(const json& answer) {
+    // The user can take away the tick for the files on Google's page.
+    if (answer.contains("scope") && !Q(Field<std::string>(answer, "scope")).split(QLatin1Char(' ')).contains(QLatin1String(kScope))) {
+        throw VaultError("SPARK3D was not allowed to keep files in Google Drive. Connect again, and leave the tick for Google Drive on Google's page.");
+    }
+    const auto token = Field<std::string>(answer, "refresh_token");
+    if (token.empty()) {
+        throw VaultError("Google gave no lasting sign-in. Connect again.");
+    }
+    return token;
+}
+
 /// Asks for a token. Throws VaultError.
 json AskForToken(QNetworkAccessManager& manager, const QUrl& address, const std::vector<std::pair<QString, QString>>& values,
                  const std::function<void(QNetworkReply&)>& wait) {
@@ -140,7 +169,7 @@ GoogleAddresses GoogleAddresses::Current() {
     GoogleAddresses addresses;
     const QUrl other(qEnvironmentVariable("SPARK3D_GOOGLE_STAND_IN")); // For tests, and only on this computer
     if (other.isValid() && other.scheme() == QLatin1String("http") && other.host() == QLatin1String("127.0.0.1")) {
-        for (QUrl* url : {&addresses.signIn, &addresses.token, &addresses.drive, &addresses.upload}) {
+        for (QUrl* url : {&addresses.signIn, &addresses.token, &addresses.code, &addresses.drive, &addresses.upload}) {
             url->setScheme(other.scheme());
             url->setHost(other.host());
             url->setPort(other.port());
@@ -235,29 +264,74 @@ std::string SignInToGoogle(const GoogleClient& client, const GoogleAddresses& ad
                                      {QStringLiteral("code_verifier"), proof},
                                      {QStringLiteral("grant_type"), QStringLiteral("authorization_code")},
                                      {QStringLiteral("redirect_uri"), back}},
-                                    [&stopped](QNetworkReply& reply) {
-                                        QEventLoop waiting;
-                                        QObject::connect(&reply, &QNetworkReply::finished, &waiting, &QEventLoop::quit);
-                                        QTimer look;
-                                        QObject::connect(&look, &QTimer::timeout, &reply, [&]() {
-                                            if (stopped && stopped()) {
-                                                reply.abort();
-                                            }
-                                        });
-                                        look.start(100);
-                                        if (!reply.isFinished()) {
-                                            waiting.exec();
-                                        }
-                                    });
-    // The user can take away the tick for the files on Google's page.
-    if (answer.contains("scope") && !Q(Field<std::string>(answer, "scope")).split(QLatin1Char(' ')).contains(QLatin1String(kScope))) {
-        throw VaultError("SPARK3D was not allowed to keep files in Google Drive. Connect again, and leave the tick for Google Drive on Google's page.");
+                                    [&stopped](QNetworkReply& reply) { WaitFor(reply, stopped); });
+    return LastingIn(answer);
+}
+
+std::string SignInToGoogleWithCode(const GoogleClient& client, const GoogleAddresses& addresses,
+                                   const std::function<void(const QUrl& page, const QString& code)>& show, const std::function<bool()>& stopped) {
+    QNetworkAccessManager manager;
+    manager.setAutoDeleteReplies(false);
+    manager.setRedirectPolicy(QNetworkRequest::ManualRedirectPolicy);
+    const auto ask = [&](const QUrl& address, const std::vector<std::pair<QString, QString>>& values) {
+        QNetworkRequest http(address);
+        http.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded"));
+        http.setTransferTimeout(kQuietMs);
+        const std::unique_ptr<QNetworkReply> reply(manager.post(http, Form(values)));
+        WaitFor(*reply, stopped);
+        if (stopped && stopped()) {
+            throw VaultError("Cancelled.");
+        }
+        return std::pair{reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), json::parse(reply->readAll().toStdString(), nullptr, false)};
+    };
+    const auto [status, asked] = ask(addresses.code, {{QStringLiteral("client_id"), Q(client.id)}, {QStringLiteral("scope"), QLatin1String(kScope)}});
+    const QUrl page(Q(Field<std::string>(asked, "verification_url")));
+    const QString code = Q(Field<std::string>(asked, "user_code"));
+    const auto device = Field<std::string>(asked, "device_code");
+    if (status == 400 || status == 401) {
+        throw VaultError("Google gives this client no code. A phone or tablet needs the file of a client of the type \"TVs and Limited Input devices\".",
+                         VaultError::Kind::SignIn);
     }
-    const auto token = Field<std::string>(answer, "refresh_token");
-    if (token.empty()) {
-        throw VaultError("Google gave no lasting sign-in. Connect again.");
+    if (status != 200 || code.isEmpty() || device.empty()) {
+        throw VaultError("Google does not answer. Check the connection to the internet.", VaultError::Kind::Connection);
     }
-    return token;
+    const bool isGoogle = page.scheme() == QLatin1String("https") && (page.host() == QLatin1String("google.com") || page.host().endsWith(QLatin1String(".google.com")));
+    if (!isGoogle && page.host() != addresses.code.host()) {
+        throw VaultError("The answer of Google cannot be read.", VaultError::Kind::Connection);
+    }
+    show(page, code);
+    qint64 wait = std::clamp<std::int64_t>(Field<std::int64_t>(asked, "interval"), 1, 60) * 1000;
+    QElapsedTimer since;
+    since.start();
+    const qint64 lasts = std::clamp<std::int64_t>(Field<std::int64_t>(asked, "expires_in"), 60, 3600) * 1000;
+    while (since.elapsed() < lasts) {
+        QElapsedTimer pause;
+        pause.start();
+        while (pause.elapsed() < wait) {
+            QEventLoop loop;
+            QTimer::singleShot(100, &loop, &QEventLoop::quit);
+            loop.exec();
+            if (stopped && stopped()) {
+                throw VaultError("Cancelled.");
+            }
+        }
+        const auto [told, answer] = ask(addresses.token, {{QStringLiteral("client_id"), Q(client.id)},
+                                                          {QStringLiteral("client_secret"), Q(client.secret)},
+                                                          {QStringLiteral("device_code"), Q(device)},
+                                                          {QStringLiteral("grant_type"), QStringLiteral("urn:ietf:params:oauth:grant-type:device_code")}});
+        if (told == 200 && answer.is_object()) {
+            return LastingIn(answer);
+        }
+        const auto error = Field<std::string>(answer, "error");
+        if (error == "slow_down") {
+            wait += 5000;
+        } else if (error == "access_denied") {
+            throw VaultError("Google did not let SPARK3D in, or you declined.");
+        } else if (told >= 400 && told < 500 && told != 429 && error != "authorization_pending") {
+            throw VaultError("The code is no longer valid. Connect again.");
+        } // Without an answer it asks again: a phone often has no connection while another app is in front.
+    }
+    throw VaultError("Nobody signed in at Google. Connect again.");
 }
 
 struct GoogleDrive::Network {
