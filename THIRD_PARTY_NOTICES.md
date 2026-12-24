@@ -77,6 +77,7 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | Runtime libraries of GCC and MinGW-w64, parts of that `ccx` for Windows | GPL-3.0-or-later with the GCC Runtime Library Exception, LGPL-2.1-or-later (libquadmath), and the licenses in `licenses/calculix` | https://gcc.gnu.org and https://www.mingw-w64.org |
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
 | LibreDWG (`libredwg`), in the program `spark3d-dwg` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/LibreDWG/libredwg |
+| cadmpeg, unchanged, which comes with SPARK3D and reads parts of SolidWorks and Inventor. The licenses of its libraries are in `licenses/cadmpeg-parts.txt` | Apache-2.0 | https://github.com/cadmpeg/cadmpeg |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |
 | KiCad (`kicad-cli`), installed by the user | GPL-3.0-or-later | https://www.kicad.org |
 | flow5, in the program `spark3d-aerodynamics` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/techwinder/flow5 |

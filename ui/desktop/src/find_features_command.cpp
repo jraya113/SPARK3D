@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "background_work.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
@@ -7,28 +8,15 @@
 #include "spark3d/recognition/feature_recognition.hpp"
 #endif
 
-#include <QEventLoop>
 #include <QLabel>
-#include <QProgressDialog>
-#include <QPushButton>
-#include <QTimer>
 
 #include <atomic>
-#include <chrono>
-#include <future>
 
 namespace spark3d::ui::desktop {
 
 namespace {
 
 #ifdef SPARK3D_HAS_RECOGNITION
-/// Large enough for a finger. A progress dialog places its button by the size hint.
-class TouchButton : public QPushButton {
-public:
-    using QPushButton::QPushButton;
-    [[nodiscard]] QSize sizeHint() const override { return QPushButton::sizeHint().expandedTo({96, 44}); }
-};
-
 QString ListOf(const recognition::FeatureCounts& counts) {
     QStringList lines;
     const auto add = [&lines](const QString& name, int count) {
@@ -72,41 +60,9 @@ void DesktopWorkspace::OnFindFeatures() {
         return;
     }
 
-    std::atomic<bool> cancelled = false;
-    QWidget* const over = ParameterDialog::HostOr(this);
-    QProgressDialog progress(tr("Finding the features of the part…"), QString(), 0, 0, over);
-    if (over != this) {
-        progress.setCancelButton(new TouchButton(tr("Cancel")));
-        progress.setMinimumSize(260, 150); // In less room it would make the button smaller.
-    } else {
-        progress.setCancelButtonText(tr("Cancel"));
-    }
-    progress.setObjectName(QStringLiteral("findFeaturesProgress"));
-    progress.setWindowTitle(tr("Find Features"));
-    progress.setWindowModality(Qt::WindowModal); // Keeps the document unchanged meanwhile.
-    connect(&progress, &QProgressDialog::canceled, this, [&]() {
-        cancelled = true;
-        // A step that has begun cannot be stopped halfway.
-        progress.setLabelText(tr("Stopping…"));
-        progress.setCancelButton(nullptr);
-        progress.show();
-    });
-    auto work = std::async(std::launch::async,
-                           [&]() { return recognition::RecognizeImport(session_, import, &cancelled); });
-    QEventLoop loop;
-    QTimer poll;
-    connect(&poll, &QTimer::timeout, &loop, [&]() {
-        if (work.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-            loop.quit();
-        }
-    });
-    poll.start(20);
-    progress.show();
-    loop.exec();
-    poll.stop();
-    progress.hide();
-    const auto found = work.get();
-    if (cancelled) {
+    auto found = kernel::Result<recognition::Recognition>::Failure("Cancelled");
+    if (!RunInBackground(this, tr("Find Features"), tr("Finding the features of the part…"), QStringLiteral("findFeaturesProgress"),
+                         [&](const std::atomic<bool>& canceled) { found = recognition::RecognizeImport(session_, import, &canceled); })) {
         emit StatusMessage(tr("Cancelled. Nothing was changed."));
         return;
     }

@@ -1,3 +1,4 @@
+#include "spark3d/document/imported_body.hpp"
 #include "spark3d/document/representations.hpp"
 #include "spark3d/document/document_session.hpp"
 
@@ -1363,7 +1364,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         if (auto error = TakeSource(feature); !error.empty()) {
             return CommandResult::Failure("AddFeature", std::move(error));
         }
-        ++nextFeatureNum;
+        nextFeatureNum = std::max(nextFeatureNum, NumberOfFeature(feature.id)) + 1; // Never gives a number twice.
         const BodyEffect effect = BodyEffectOf(feature.type);
         if ((effect == BodyEffect::Creates || effect == BodyEffect::AddsNew) &&
             !feature.outputBodyId.empty() && !FindBody(feature.outputBodyId)) {

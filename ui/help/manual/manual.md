@@ -5357,11 +5357,11 @@ Makes a presentation of the current model, as with [Save as Presentation](#saveP
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a SPARK3D document, drawing or presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+Opens a SPARK3D document, drawing or presentation, or a file from another program: a SolidWorks or Inventor part, STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
 Documents end in `.spark3d`, drawings in `.spark3ddraw` and presentations in `.spark3dshow`.
 
-A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
+A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 
 #### Save {#saveButton saveAction file.save icon=save}
 
@@ -5413,6 +5413,8 @@ A copy waits until an open command panel or window is closed. When you save the 
 
 | Format | Ending | Holds | Open and import | Export |
 | --- | --- | --- | --- | --- |
+| SolidWorks part | .sldprt | Exact solids and their steps, see [Parts from SolidWorks and Inventor](#native-parts) | Yes, on Windows and Linux | No |
+| Inventor part | .ipt | Exact solids and their steps, see [Parts from SolidWorks and Inventor](#native-parts) | Yes, on Windows and Linux | No |
 | STEP | .step, .stp | Exact solids and surfaces | Yes | Yes |
 | IGES | .igs, .iges | Exact surfaces, joined into solids when they are closed | Yes | Yes |
 | BREP | .brep, .brp | Exact solids and surfaces of Open CASCADE | Yes | Yes |
@@ -5435,6 +5437,17 @@ From a STEP file, SPARK3D also takes what the file says about each part:
 A STEP file has no sketches and features. [Find Features](#findFeaturesButton) can make some from the shape. **Export STEP** writes the colors, the materials and their densities for other programs.
 
 A mesh can be shown, measured as a whole, moved, scaled and exported, and changed with the [mesh commands](#meshCombineButton). Drawings leave it out. Every other command needs a solid: use [Convert to Solid](#meshToSolidButton) first.
+
+### Parts from SolidWorks and Inventor {#native-parts}
+
+SPARK3D opens `.sldprt` and `.ipt` files without those programs. It reads the exact shape and the steps, makes the steps again as its own sketches and features, and compares the result with the shape in the file:
+
+- **Everything matches**: the part opens with all its steps in the model browser, and you can change them like your own. Steps that are switched off in the file are left out.
+- **A step cannot be rebuilt**, or the result is not the same: the part opens with its exact shape and without steps. SPARK3D names the step and the reason. [Find Features](#findFeaturesButton) can make some features from the shape.
+
+SPARK3D rebuilds extrusions, turned bodies, holes, fillets, chamfers, shells, and mirrored, round and rectangular patterns. Sheet metal, sweeps, lofts and surfaces are not rebuilt yet. The constraints in the sketches do not come along.
+
+A window with a **Cancel** button shows while SPARK3D works. A large part can take more than a minute. Assemblies and drawings of these programs do not open: save them as STEP or DXF there. The program `cadmpeg`, which comes with SPARK3D, reads the files. They stay on your computer and are not changed.
 
 ### Which file to export {#export}
 

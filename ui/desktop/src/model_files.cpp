@@ -1,5 +1,6 @@
 #include "model_files.hpp"
 
+#include "background_work.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
@@ -8,6 +9,11 @@
 #include "spark3d/document/imported_body.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/process/native_cad_reader.hpp"
+#include "spark3d/process/temporary_folder.hpp"
+#ifdef SPARK3D_HAS_RECOGNITION
+#include "spark3d/recognition/design_history.hpp"
+#endif
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
@@ -18,6 +24,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -30,12 +37,18 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
 #include <set>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -167,6 +180,12 @@ MeshSummary Summarize(const std::vector<io::MeshPart>& parts) {
 
 } // namespace
 
+/// The parts of other programs that cadmpeg reads
+const QStringList& NativeEndings() {
+    static const QStringList kEndings{QStringLiteral("sldprt"), QStringLiteral("ipt")};
+    return kEndings;
+}
+
 QString OpenFilter(bool withDocuments) {
     QStringList all;
     QStringList single;
@@ -187,6 +206,10 @@ QString OpenFilter(bool withDocuments) {
         all << Patterns(format);
         single << Tr("%1 Files (%2)").arg(Text(format.name), Patterns(format));
     }
+    if (kCoreCanOpenPickedFiles) { // cadmpeg is a program of its own, which tablets don't allow.
+        all << QStringLiteral("*.sldprt") << QStringLiteral("*.ipt");
+        single << Tr("SolidWorks Parts (*.sldprt)") << Tr("Inventor Parts (*.ipt)");
+    }
     all << QStringLiteral("*.kicad_pcb");
     single << Tr("KiCad Boards (*.kicad_pcb)");
 #endif
@@ -194,9 +217,131 @@ QString OpenFilter(bool withDocuments) {
     return single.join(QStringLiteral(";;"));
 }
 
-kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(const QString& file) {
+#ifdef SPARK3D_HAS_PRESENTATION
+QString DesktopWorkspace::TakeLooks(const io::AssemblyDocument& file, ImportedParts& out) {
+    std::set<QString> unknown;
+    for (const auto& part : file.roots) {
+        auto& look = out.looks.emplace_back();
+        if (part.hasColor) {
+            look.color = std::array{part.color.r, part.color.g, part.color.b};
+        }
+        look.material = MaterialFromOtherProgram(part.material, part.density);
+        if (!look.material && NamesMaterial(part.material)) {
+            unknown.insert(QString::fromStdString(part.material));
+        }
+    }
+    return unknown.empty() ? QString()
+                           : tr("SPARK3D does not know these materials of the file, which has no density for them: %1.")
+                                 .arg(QStringList(unknown.begin(), unknown.end()).join(QStringLiteral(", ")));
+}
+
+kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportNativePart(const QString& file, const document::ICommandSession* into) {
+    using Out = kernel::Result<ImportedParts>;
+    auto program = cadmpegProgram_;
+    if (program.empty()) {
+#ifdef Q_OS_WIN
+        constexpr const char* kProgram = "/cadmpeg.exe";
+#else
+        constexpr const char* kProgram = "/cadmpeg";
+#endif
+        program = ToPath(QCoreApplication::applicationDirPath() + QString::fromLatin1(kProgram));
+    }
+    if (std::error_code ec; !std::filesystem::is_regular_file(program, ec)) {
+        return Out::Failure("This device cannot read files of SolidWorks and Inventor. Save the part as STEP in that program, and open the STEP file");
+    }
+
+    constexpr auto kLongest = std::chrono::minutes(2); // For cadmpeg. Usual parts take a second.
+    std::string error;
+    io::AssemblyDocument model;
+#ifdef SPARK3D_HAS_RECOGNITION
+    recognition::RecognitionOptions options;
+    options.secondsAtMost = 90.0;
+    if (into) {
+        const auto state = into->ExportState();
+        options.firstFeatureNumber = state.nextFeatureNum;
+        options.bodyId = "body_" + std::to_string(state.nextBodyNum);
+    }
+    auto history = kernel::Result<recognition::RebuiltHistory>::Failure("The file has no design history");
+#else
+    static_cast<void>(into);
+#endif
+    const auto work = [&](const std::atomic<bool>& canceled) {
+        const process::TemporaryFolder folder("spark3d_native_");
+        if (folder.Path().empty()) {
+            error = "No temporary folder could be created";
+            return;
+        }
+        process::NativeCadFiles files;
+        error = process::ReadNativeCad(program, ToPath(file), folder.Path(), kLongest, files);
+        if (!error.empty() || canceled) {
+            return;
+        }
+        auto read = io::ReadExactFile(files.shape);
+        if (!read) {
+            error = read.error;
+            return;
+        }
+        model = std::move(read.value);
+#ifdef SPARK3D_HAS_RECOGNITION
+        if (model.roots.size() != 1 || files.history.empty()) {
+            return;
+        }
+        std::ifstream in(files.history, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        options.cancelled = &canceled;
+        history = recognition::RebuildHistory(text, model.roots.front().shape, options);
+#endif
+    };
+    if (!RunInBackground(this, tr("Open Part"), tr("Reading the part and rebuilding its steps…"), QStringLiteral("nativePartProgress"), work)) {
+        return Out::Success({}); // The user changed their mind.
+    }
+    if (!error.empty()) {
+        return Out::Failure(std::move(error));
+    }
+    if (model.roots.empty()) {
+        return Out::Failure("The file has no parts");
+    }
+
+    ImportedParts out;
+    const QString materials = TakeLooks(model, out);
+    if (!model.annotations.empty()) {
+        out.annotated = std::make_shared<const io::AssemblyDocument>(model);
+    }
+#ifdef SPARK3D_HAS_RECOGNITION
+    if (history && history.value.complete) {
+        out.hasSteps = true;
+        out.features = std::move(history.value.features);
+        out.repairs = QLatin1Char(' ') + tr("Its %n step(s) can be edited, and the shape is the same as in the file.", nullptr, history.value.rebuilt);
+        if (history.value.suppressed > 0) {
+            out.repairs += QLatin1Char(' ') + tr("%n step(s) that are switched off in the file were left out.", nullptr, history.value.suppressed);
+        }
+        out.note = materials;
+        return Out::Success(std::move(out));
+    }
+    QString why = QString::fromStdString(history ? history.value.problem : history.error);
+    if (history && !history.value.problemStep.empty()) {
+        why = tr("Step \"%1\" could not be rebuilt: %2").arg(QString::fromStdString(history.value.problemStep), why);
+    }
+#else
+    const QString why = tr("This build cannot rebuild steps");
+#endif
+    const std::string name = QFileInfo(file).completeBaseName().toStdString();
+    for (const auto& part : model.roots) {
+        if (auto failed = AddBody(model.roots.size() == 1 || part.name.empty() ? name : part.name, part.shape, out.features); !failed.empty()) {
+            return Out::Failure(std::move(failed));
+        }
+    }
+    out.note = tr("The shape is exact, but its steps cannot be edited. %1.").arg(why) + (materials.isEmpty() ? QString() : QLatin1Char(' ') + materials);
+    return Out::Success(std::move(out));
+}
+#endif
+
+kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(const QString& file, const document::ICommandSession* into) {
     using Out = kernel::Result<ImportedParts>;
 #ifdef SPARK3D_HAS_PRESENTATION
+    if (NativeEndings().contains(QFileInfo(file).suffix(), Qt::CaseInsensitive)) {
+        return ImportNativePart(file, into);
+    }
     if (QFileInfo(file).suffix().compare(QStringLiteral("kicad_pcb"), Qt::CaseInsensitive) == 0) {
         return ImportKicadBoard(file);
     }
@@ -213,24 +358,12 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
         if (!read) {
             return Out::Failure(read.error);
         }
-        std::set<QString> unknown;
         for (const auto& part : read.value.roots) {
             if (auto error = AddBody(part.name, part.shape, out.features); !error.empty()) {
                 return Out::Failure(std::move(error));
             }
-            auto& look = out.looks.emplace_back();
-            if (part.hasColor) {
-                look.color = std::array{part.color.r, part.color.g, part.color.b};
-            }
-            look.material = MaterialFromOtherProgram(part.material, part.density);
-            if (!look.material && NamesMaterial(part.material)) {
-                unknown.insert(QString::fromStdString(part.material));
-            }
         }
-        if (!unknown.empty()) {
-            out.note = tr("SPARK3D does not know these materials of the file, which has no density for them: %1.")
-                           .arg(QStringList(unknown.begin(), unknown.end()).join(QStringLiteral(", ")));
-        }
+        out.note = TakeLooks(read.value, out);
         if (!read.value.annotations.empty()) {
             out.annotated = std::make_shared<const io::AssemblyDocument>(read.value);
         }
@@ -345,6 +478,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
     return Out::Success(std::move(out));
 #else
     static_cast<void>(file);
+    static_cast<void>(into);
     return Out::Failure("This build can only open SPARK3D documents");
 #endif
 }
@@ -391,9 +525,10 @@ void DesktopWorkspace::AddFileLooks(const ImportedParts& parts, document::Docume
     document::BrowserNotes notes;
     std::map<std::string, std::string> ofBodies;
     std::vector<materials::Material> used;
-    for (std::size_t i = 0; i < std::min(parts.looks.size(), state.features.size()); ++i) {
+    const auto bodies = document::BodiesMadeBy(state.features);
+    for (std::size_t i = 0; i < std::min(parts.looks.size(), bodies.size()); ++i) {
         const auto& look = parts.looks[i];
-        const auto& body = state.features[i].outputBodyId;
+        const auto& body = bodies[i];
         if (look.color) {
             notes.bodyColors[body] = *look.color;
         }
@@ -412,7 +547,7 @@ void DesktopWorkspace::AddFileLooks(const ImportedParts& parts, document::Docume
         return;
     }
     state.properties[kMaterialDataKey] = materials::WriteCsv(used);
-    if (used.size() == 1 && ofBodies.size() == state.features.size()) {
+    if (used.size() == 1 && ofBodies.size() == bodies.size()) {
         state.properties[kMaterialKey] = used.front().name; // All of the document is made of it.
     } else {
         document::SetBodyMaterials(state.records, ofBodies);
@@ -436,7 +571,7 @@ void DesktopWorkspace::OnImportHere() {
         return;
     }
     const QString name = QFileInfo(file).fileName();
-    const auto parts = ImportFile(PickedFile(file).ReadablePath());
+    const auto parts = ImportFile(PickedFile(file).ReadablePath(), &session_);
     if (parts && parts.value.features.empty()) {
         return;
     }
@@ -478,7 +613,7 @@ void DesktopWorkspace::OnImportHere() {
         Refuse(LeftOutAnnotations(leftOut));
         return;
     }
-    emit StatusMessage(tr("Imported %n part(s) from %1.", nullptr, static_cast<int>(parts.value.features.size())).arg(name) +
+    emit StatusMessage(tr("Imported %n part(s) from %1.", nullptr, static_cast<int>(document::BodiesMadeBy(parts.value.features).size())).arg(name) +
                        parts.value.repairs);
 }
 
