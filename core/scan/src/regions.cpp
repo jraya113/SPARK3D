@@ -75,6 +75,17 @@ bool IsRingEnough(const FittedShape& shape, const std::vector<Sample>& samples) 
     return 10 * wide > static_cast<std::ptrdiff_t>(turns.size());
 }
 
+/// How far two shapes are apart at the points, whichever side counts as outside
+double Apart(const FittedShape& one, const FittedShape& other, const std::vector<Sample>& samples) {
+    double same = 0.0, turned = 0.0;
+    for (const auto& s : samples) {
+        const double a = one.Distance(s.point), b = other.Distance(s.point);
+        same = std::max(same, std::abs(a - b));
+        turned = std::max(turned, std::abs(a + b));
+    }
+    return std::min(same, turned);
+}
+
 /// Whether a kind with more freedom is worth it. Any of them follows the errors of the scan a little better than
 /// a simpler one, so that a flat face would become a huge cylinder.
 bool IsBetter(const FittedShape& shape, const std::optional<FittedShape>& simpler, const std::vector<Sample>& samples, double error) {
@@ -87,13 +98,7 @@ bool IsBetter(const FittedShape& shape, const std::optional<FittedShape>& simple
     if (simpler->kind != RegionKind::Plane) {
         return true;
     }
-    double same = 0.0, turned = 0.0; // How far the two are apart, whichever side counts as outside
-    for (const auto& s : samples) {
-        const double a = simpler->Distance(s.point), b = shape.Distance(s.point);
-        same = std::max(same, std::abs(a - b));
-        turned = std::max(turned, std::abs(a + b));
-    }
-    return std::min(same, turned) > 0.8 * error;
+    return Apart(*simpler, shape, samples) > 0.8 * error;
 }
 
 } // namespace
@@ -791,18 +796,24 @@ Region ScanMesh::FitOne(const std::vector<Sample>& points, std::optional<RegionK
             best = fitted;
         }
     }
-    if (isExact_ && best && best->kind != RegionKind::Plane) {
-        // A flat face with small errors also lies on some huge ball.
+    if (best && best->kind != RegionKind::Plane) {
+        // A flat face with small errors, or one that bends a little, also lies on some huge ball.
         constexpr double kHuge = 20.0;
+        constexpr double kFlatEnough = 5.0e-4; // Of its width
         Vec3 low = points.front().point, high = low;
         for (const auto& [p, normal] : points) {
             low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
             high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
         }
-        if (std::max(best->radius, best->tubeRadius) > kHuge * Norm(Minus(high, low))) {
-            const auto start = Guess(RegionKind::Plane, points);
-            const auto flat = start ? Refine(*start, points) : std::nullopt;
-            best = flat && flat->error < error ? flat : best;
+        const double width = Norm(Minus(high, low));
+        std::vector<Sample> close; // Without crumbs that joined the face at its edges
+        std::copy_if(points.begin(), points.end(), std::back_inserter(close), [&](const Sample& s) { return std::abs(best->Distance(s.point)) < error; });
+        const auto start = close.size() < 3 ? std::nullopt : Guess(RegionKind::Plane, close);
+        if (const auto flat = start ? Refine(*start, close) : std::nullopt) {
+            const bool isHuge = isExact_ && std::max(best->radius, best->tubeRadius) > kHuge * width;
+            if ((isHuge && flat->error < error) || Apart(*flat, *best, close) < kFlatEnough * width) {
+                best = flat;
+            }
         }
     }
     region.shape = best.value_or(FittedShape{});
@@ -829,6 +840,43 @@ Regions ScanMesh::Fit(std::vector<int> of, const std::vector<std::optional<Regio
     return FitSome({}, std::move(of), all, kinds);
 }
 
+std::vector<std::vector<Sample>> ScanMesh::SamplesOf(const std::vector<int>& of, const std::vector<char>& wanted) const {
+    std::vector<std::vector<Sample>> samples(wanted.size());
+    if (isExact_) {
+        // Every corner is on the face, also at its edges, and there is often no other.
+        for (std::size_t t = 0; t < corners_.size(); ++t) {
+            if (wanted[static_cast<std::size_t>(of[t])] && areas_[t] > 0.0) {
+                const Vec3 normal = NormalOf(t);
+                for (const auto i : corners_[t]) {
+                    samples[static_cast<std::size_t>(of[t])].push_back({points_[i], normal});
+                }
+            }
+        }
+        return samples;
+    }
+    // A point whose triangles belong to several regions says little about each of them.
+    constexpr int kOpen = -2;
+    std::vector<int> owner(points_.size(), kOpen);
+    for (std::size_t t = 0; t < corners_.size(); ++t) {
+        for (const auto i : corners_[t]) {
+            owner[i] = owner[i] == kOpen || owner[i] == of[t] ? of[t] : kNone;
+        }
+    }
+    std::vector<std::vector<Sample>> rough(wanted.size());
+    for (std::size_t i = 0; i < points_.size(); ++i) {
+        if (owner[i] >= 0 && wanted[static_cast<std::size_t>(owner[i])]) {
+            auto& list = around_[i].crease ? rough : samples;
+            list[static_cast<std::size_t>(owner[i])].push_back({points_[i], around_[i].normal});
+        }
+    }
+    for (std::size_t r = 0; r < samples.size(); ++r) {
+        if (samples[r].size() < 20) {
+            samples[r] = std::move(rough[r]);
+        }
+    }
+    return samples;
+}
+
 Regions ScanMesh::FitSome(const Regions& before, std::vector<int> of, const std::vector<int>& changed,
                           const std::vector<std::optional<RegionKind>>& kinds) const {
     std::size_t count = before.regions.size();
@@ -841,35 +889,11 @@ Regions ScanMesh::FitSome(const Regions& before, std::vector<int> of, const std:
     }
     std::vector<double> areas(count, 0.0);
     std::vector<char> isThere(count, 0);
-    // A point whose triangles belong to several regions says little about each of them.
-    constexpr int kOpen = -2;
-    std::vector<int> owner(points_.size(), kOpen);
     for (std::size_t t = 0; t < corners_.size(); ++t) {
         areas[static_cast<std::size_t>(of[t])] += areas_[t];
         isThere[static_cast<std::size_t>(of[t])] = 1;
-        for (const auto i : corners_[t]) {
-            owner[i] = owner[i] == kOpen || owner[i] == of[t] ? of[t] : kNone;
-        }
     }
-    std::vector<std::vector<Sample>> samples(count);
-    std::vector<std::vector<Sample>> rough(count);
-    if (isExact_) {
-        // Every corner is on the face, also at its edges, and there is often no other.
-        for (std::size_t t = 0; t < corners_.size(); ++t) {
-            if (isChanged[static_cast<std::size_t>(of[t])] && areas_[t] > 0.0) {
-                const Vec3 normal = NormalOf(t);
-                for (const auto i : corners_[t]) {
-                    rough[static_cast<std::size_t>(of[t])].push_back({points_[i], normal});
-                }
-            }
-        }
-    }
-    for (std::size_t i = 0; !isExact_ && i < points_.size(); ++i) {
-        if (owner[i] >= 0 && isChanged[static_cast<std::size_t>(owner[i])]) {
-            auto& list = around_[i].crease ? rough : samples;
-            list[static_cast<std::size_t>(owner[i])].push_back({points_[i], around_[i].normal});
-        }
-    }
+    const auto samples = SamplesOf(of, isChanged);
     Regions out;
     out.noise = scatter_;
     std::vector<int> now(count, kNone);
@@ -882,7 +906,7 @@ Regions ScanMesh::FitSome(const Regions& before, std::vector<int> of, const std:
         if (!isChanged[r]) {
             region = before.regions[r];
         } else if (const auto kind = r < kinds.size() ? kinds[r] : std::nullopt; kind != RegionKind::Free) {
-            region = FitOne(samples[r].size() >= 20 ? samples[r] : rough[r], kind);
+            region = FitOne(samples[r], kind);
         }
         region.area = areas[r];
         out.regions.push_back(region);

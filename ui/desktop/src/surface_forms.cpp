@@ -1,5 +1,6 @@
 // The panels of the surface commands. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "spark3d/kernel/fitted_surface.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/surface_samples.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -201,6 +202,22 @@ void FeatureForm::Thicken() {
     auto* middle = Check(param::kSymmetric, "symmetric", Tr("Half on either side"));
     auto* flipped = Check(param::kFlipped, "flipped", Tr("To the other side"));
     OnChange([=, this]() { panel_.SetShown(flipped, !middle->isChecked()); });
+}
+
+void FeatureForm::EditFitted() {
+    using Fitted = kernel::FittedSurface::Kind;
+    const auto kind = static_cast<Fitted>(Whole(param::kKind, 0));
+    if (kind == Fitted::Cylinder || kind == Fitted::Ball || kind == Fitted::Ring) {
+        Positive(param::kDiameter, "diameter", Tr("Diameter:"), 10.0);
+    }
+    if (kind == Fitted::Ring) {
+        Positive(param::kRadius, "radius", Tr("Radius of the rounding:"), 1.0);
+    } else if (kind == Fitted::Cone) {
+        Angle(param::kAngleDeg, "angle", Tr("Angle, from side to side:"), 90.0, 0.2, 179.8);
+    } else if (kind == Fitted::Plane) {
+        Length(param::kOffset, "offset", Tr("Move it out by:"), 0.0);
+    }
+    Length(param::kExtendBy, "extendBy", Tr("Extend every side by:"), 0.0, 0.0);
 }
 
 void FeatureForm::OffsetSurfaces() {

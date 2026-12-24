@@ -3,8 +3,16 @@
 #include "spark3d/document/document_file.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <functional>
+#include <limits>
+#include <map>
+#include <numbers>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -290,6 +298,95 @@ TEST_F(SurfaceHistoryTest, SurfacesAreRestoredTakenApartAndTurned) {
     ASSERT_TRUE(session.Rebuild().ok);
     EXPECT_EQ(session.ListBodies().size(), 4u);
     EXPECT_NEAR(Area(box), 2800.0, 1.0e-3);
+}
+
+/// The size of a piece of an exact surface, in the numbers that a FittedSurface keeps
+struct Piece {
+    const char* what;
+    std::map<std::string, double> values;
+    double area;
+};
+
+TEST_F(SurfaceHistoryTest, ExactSurfacesKeepTheirSizes) {
+    constexpr double kPi = std::numbers::pi;
+    const std::vector<Piece> pieces{
+        {"plane", {{param::kKind, 0}, {param::kFromU, -10}, {param::kToU, 20}, {param::kFromV, 0}, {param::kToV, 5}}, 150.0},
+        {"larger plane", {{param::kKind, 0}, {param::kFromU, 0}, {param::kToU, 10}, {param::kFromV, 0}, {param::kToV, 10}, {param::kExtendBy, 5}}, 400.0},
+        {"cylinder", {{param::kKind, 1}, {param::kDiameter, 20}, {param::kFromU, 0}, {param::kToU, 180}, {param::kFromV, 0}, {param::kToV, 30}}, 300 * kPi},
+        {"whole cylinder", {{param::kKind, 1}, {param::kDiameter, 20}, {param::kFromU, 30}, {param::kToU, 390}, {param::kFromV, 0}, {param::kToV, 30}, {param::kExtendBy, 5}}, 800 * kPi},
+        {"cone", {{param::kKind, 2}, {param::kAngleDeg, 90}, {param::kFromU, 0}, {param::kToU, 360}, {param::kFromV, 10}, {param::kToV, 20}}, 300 * kPi * std::sqrt(2.0)},
+        {"cone to its tip", {{param::kKind, 2}, {param::kAngleDeg, 90}, {param::kFromU, 0}, {param::kToU, 360}, {param::kFromV, 0}, {param::kToV, 10}}, 100 * kPi * std::sqrt(2.0)},
+        {"half ball", {{param::kKind, 3}, {param::kDiameter, 20}, {param::kFromU, 0}, {param::kToU, 360}, {param::kFromV, 0}, {param::kToV, 90}}, 200 * kPi},
+        {"ring", {{param::kKind, 4}, {param::kDiameter, 40}, {param::kRadius, 5}, {param::kFromU, 0}, {param::kToU, 360}, {param::kFromV, 0}, {param::kToV, 360}}, 400 * kPi * kPi},
+        // The area of a tube is 2 pi r (R v + r sin v).
+        {"rounded pin", {{param::kKind, 4}, {param::kDiameter, 4}, {param::kRadius, 3}, {param::kFromU, 0}, {param::kToU, 360}, {param::kFromV, 360}, {param::kToV, 450}}, 6 * kPi * (kPi + 3)},
+        {"rounded pin without an end", {{param::kKind, 4}, {param::kDiameter, 6}, {param::kRadius, 3}, {param::kFromU, 0}, {param::kToU, 360}, {param::kFromV, 0}, {param::kToV, 90}}, 6 * kPi * (1.5 * kPi + 3)},
+    };
+    for (const auto& piece : pieces) {
+        for (const double inward : {0.0, 1.0}) {
+            FeatureNode f;
+            f.type = FeatureType::FittedSurface;
+            f.plane = {{5, 6, 7}, {0.6, 0, 0.8}, {0.8, 0, -0.6}};
+            f.parameters = piece.values;
+            if (inward > 0.0) {
+                f.parameters[param::kFlipped] = inward;
+            }
+            const auto made = session.AddFeature(f);
+            ASSERT_TRUE(made.ok) << piece.what << ": " << made.error;
+            EXPECT_NEAR(Area(made.affectedBodyIds.at(0)), piece.area, 1.0e-4 * piece.area) << piece.what;
+            EXPECT_FALSE(IsSolid(made.affectedBodyIds.at(0))) << piece.what;
+        }
+    }
+}
+
+TEST_F(SurfaceHistoryTest, AnExactSurfaceIsChangedAndSaved) {
+    FeatureNode f;
+    f.type = FeatureType::FittedSurface;
+    f.plane = {{1, 2, 3}, {0, 0, 1}, {1, 0, 0}};
+    f.parameters = {{param::kKind, 1}, {param::kDiameter, 7.98}, {param::kToU, 360}, {param::kToV, 10}, {param::kFlipped, 1}};
+    const auto id = Add(f);
+    const auto body = BodyOf(id);
+    ASSERT_TRUE(session.SetParameter(id, param::kDiameter, 8).ok);
+    EXPECT_NEAR(session.GetBodyBoundingBox(body).value.SizeX(), 8.0, 1.0e-3);
+    for (const auto& [name, wrong] : std::vector<std::pair<std::string_view, double>>{{param::kDiameter, 0.0}, {param::kDiameter, -3.0}, {param::kToV, -1.0}}) {
+        const auto refused = session.SetParameter(id, name, wrong);
+        EXPECT_FALSE(refused.ok) << name;
+        EXPECT_FALSE(refused.error.empty());
+    }
+    const auto path = (std::filesystem::temp_directory_path() / "spark3d_exact_surface.spark3d").string();
+    ASSERT_TRUE(SaveDocument(session.ExportState(), path).ok);
+    const auto saved = LoadDocument(path);
+    std::filesystem::remove(path);
+    ASSERT_TRUE(saved.ok) << saved.error;
+    DocumentSession again;
+    ASSERT_TRUE(again.LoadState(saved.value).ok);
+    ASSERT_TRUE(again.SetParameter(id, param::kDiameter, 12).ok);
+    const auto box = again.GetBodyBoundingBox(body).value;
+    EXPECT_NEAR(box.SizeX(), 12.0, 1.0e-3);
+    EXPECT_NEAR(box.min.z, 3.0, 1.0e-3);
+    EXPECT_NEAR(box.max.z, 13.0, 1.0e-3);
+}
+
+TEST_F(SurfaceHistoryTest, SizesOfAnExactSurfaceThatCannotBe) {
+    const std::vector<std::map<std::string, double>> wrong{
+        {{param::kKind, 2}, {param::kAngleDeg, 180}, {param::kToV, 10}},
+        {{param::kKind, 2}, {param::kAngleDeg, 0}, {param::kToV, 10}},
+        {{param::kKind, 4}, {param::kDiameter, 10}, {param::kRadius, 0}, {param::kToV, 360}},
+        {{param::kKind, 4}, {param::kDiameter, 10}, {param::kRadius, 6}, {param::kFromV, 170}, {param::kToV, 190}}, // Past the axis
+        {{param::kKind, 0}, {param::kFromU, 5}, {param::kToU, 5}},
+        {{param::kKind, 1}, {param::kDiameter, std::numeric_limits<double>::quiet_NaN()}, {param::kToV, 10}},
+        {{param::kKind, 1}, {param::kDiameter, 10}, {param::kToV, std::numeric_limits<double>::infinity()}},
+    };
+    for (std::size_t i = 0; i < wrong.size(); ++i) {
+        FeatureNode f;
+        f.type = FeatureType::FittedSurface;
+        f.plane = {{0, 0, 0}, {0, 0, 1}, {1, 0, 0}};
+        f.parameters = wrong[i];
+        const auto made = session.AddFeature(f);
+        EXPECT_FALSE(made.ok) << i;
+        EXPECT_FALSE(made.error.empty()) << i;
+    }
+    EXPECT_TRUE(session.ListFeatures().empty());
 }
 
 } // namespace

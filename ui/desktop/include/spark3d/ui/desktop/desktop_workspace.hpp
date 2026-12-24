@@ -949,6 +949,7 @@ private:
     /// Moves a scan so that its sides lie along the axes.
     void OnPlaceScan();
     /// Colors a scan by how far a model is from it.
+    void OnFitSurfaces();
     void OnScanDeviation();
     void OnExportModel();
     /// Asks for a file and writes all bodies to it, or only `bodies` when there are any. `ending` allows only that format.

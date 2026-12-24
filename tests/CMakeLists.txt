@@ -466,6 +466,7 @@ if(TARGET spark3d::io)
     gtest_discover_tests(spark3d_mesh_edit_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_scan_tests
+        exact_scan_tests.cpp
         scan_tests.cpp
     )
     target_link_libraries(spark3d_scan_tests

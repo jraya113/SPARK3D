@@ -9,6 +9,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QTimer>
 
 #include <cmath>
 #include <numbers>
@@ -172,6 +173,95 @@ TEST_F(DesktopScanTest, PlacesAScanByItsSides) {
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_EQ(session.ListFeatures().size(), 1U);
     EXPECT_TRUE(Stored(body).of.empty()) << "all in one step";
+}
+
+TEST_F(DesktopScanTest, FitsExactSurfaces) {
+    const auto body = AddScan();
+    ClickAndUse(QStringLiteral("fitSurfacesButton"), [&](QDialog& panel) {
+        auto* list = panel.findChild<QListWidget*>(QStringLiteral("surfaces"));
+        ASSERT_EQ(list->count(), 7) << "the regions are found first";
+        EXPECT_TRUE(view_->HasPainting());
+        const auto hole = [&]() {
+            const auto found = list->findItems(QStringLiteral("Cylinder, inside, ⌀ 16 mm"), Qt::MatchStartsWith);
+            return found.size() == 1 ? found.front() : nullptr;
+        };
+        ASSERT_NE(hole(), nullptr) << "a round size is suggested";
+        list->setCurrentItem(hole());
+        auto* diameter = panel.findChild<QDoubleSpinBox*>(QStringLiteral("diameter"));
+        ASSERT_FALSE(diameter->isHidden());
+        EXPECT_NEAR(diameter->value(), 16.0, 1.0e-9);
+        EXPECT_NE(Facts(panel).find("within"), std::string::npos) << Facts(panel);
+
+        // A size of one's own holds, and can be given up again.
+        diameter->setValue(15.9);
+        EXPECT_NEAR(diameter->value(), 15.9, 1.0e-9);
+        EXPECT_EQ(hole(), nullptr);
+        Press(panel, "asSuggested");
+        ASSERT_NE(hole(), nullptr);
+        EXPECT_NEAR(diameter->value(), 16.0, 1.0e-9);
+
+        // The first click shows the region, and the second one leaves it out.
+        ClickAt({5, 5, 20});
+        EXPECT_TRUE(diameter->isHidden());
+        EXPECT_EQ(list->currentItem()->checkState(), Qt::Checked);
+        ClickAt({6, 6, 20});
+        EXPECT_EQ(list->currentItem()->checkState(), Qt::Unchecked);
+
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("extendBy"))->setValue(0.0);
+        panel.accept();
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_FALSE(view_->HasPainting());
+    const auto features = session.ListFeatures();
+    ASSERT_EQ(features.size(), 7U) << "the scan, five sides and the hole";
+    std::string hole;
+    int upright = 0;
+    for (std::size_t i = 1; i < features.size(); ++i) {
+        ASSERT_EQ(features[i].type, FeatureType::FittedSurface);
+        const auto& n = features[i].plane.normal;
+        upright += std::abs(n.z) > 1.0 - 1.0e-12 ? 1 : 0;
+        if (features[i].parameters.contains("diameter")) {
+            hole = features[i].id;
+            EXPECT_NEAR(features[i].parameters.at("diameter"), 16.0, 1.0e-9);
+        }
+    }
+    EXPECT_EQ(upright, 2) << "the bottom and the hole";
+    EXPECT_EQ(Stored(body).kinds.size(), 7U);
+    EXPECT_EQ(view_->HiddenBodies(), std::vector<std::string>{body});
+
+    // The size stays open to a change.
+    ASSERT_FALSE(hole.empty());
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenPanel();
+        ASSERT_NE(panel, nullptr);
+        Accept(*panel, {{"diameter", 18.0}});
+    });
+    workspace.EditStep(hole);
+    EXPECT_TRUE(Error().empty()) << Error();
+    for (const auto& f : session.ListFeatures()) {
+        if (f.id == hole) {
+            EXPECT_NEAR(f.parameters.at("diameter"), 18.0, 1.0e-9);
+            EXPECT_NEAR(f.parameters.at("flipped"), 1.0, 1.0e-9) << "what the panel does not show stays";
+        }
+    }
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListFeatures().size(), 1U) << "all surfaces in one step";
+    EXPECT_TRUE(Stored(body).of.empty());
+}
+
+TEST_F(DesktopScanTest, FitSurfacesNeedsAChoice) {
+    AddScan();
+    const auto content = session.ContentId();
+    ClickAndUse(QStringLiteral("fitSurfacesButton"), [&](QDialog& panel) {
+        Press(panel, "none");
+        panel.accept();
+        EXPECT_TRUE(panel.isVisibleTo(&workspace)) << "nothing is chosen";
+        Press(panel, "all");
+        EXPECT_EQ(panel.findChild<QListWidget*>(QStringLiteral("surfaces"))->item(0)->checkState(), Qt::Checked);
+        panel.reject();
+    });
+    EXPECT_EQ(session.ContentId(), content);
 }
 
 TEST_F(DesktopScanTest, ColorsHowFarTheModelIs) {

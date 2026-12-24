@@ -61,7 +61,7 @@ These came with v0.8.0-review.9, after v0.8.0-review.8:
 - **Plastic and composite parts:** [Boss](#bossButton), [Snap Fit](#snapFitButton), [Lip](#lipButton), [Rest](#restButton), [Molded Part](#moldedPartButton) and [Layup](#compositeButton).
 - **Sheet metal:** [rules for each material](#sheetDefaultsButton), [joined sheets](#sheetJoinButton), [cuts across bends](#sheetCutButton) and [punches of your own](#sheetPunchButton). The bend radius follows the [thickness](#sheetFaceButton).
 - **Meshes and freeform:** tools to [combine](#meshCombineButton), [repair](#meshRepairButton) and [texture](#meshTextureButton) meshes. [Convert to Solid](#meshToSolidButton) makes real round faces. A [form](#formButton) can start from sketches or a mesh.
-- **Scans and drawings from others:** [Point Cloud](#pointCloudButton), [Find Regions](#findRegionsButton) in the mesh of a scan, [Scan Deviation](#scanDeviationButton), lines from PDF files, and a [part from the views of a drawing](#partFromDrawingButton).
+- **Scans and drawings from others:** [Point Cloud](#pointCloudButton), [Find Regions](#findRegionsButton) in the mesh of a scan, [Fit Surfaces](#fitSurfacesButton) with exact sizes, [Scan Deviation](#scanDeviationButton), lines from PDF files, and a [part from the views of a drawing](#partFromDrawingButton).
 - **Reuse:** more in [Parameters](#parametersButton), with **Find Sizes**, more [properties](#properties), [Forms](#formsButton), [Save Feature](#saveFeatureButton) and [Make Components](#makeComponentsButton).
 - **Assemblies:** [Assemble](#assembleButton) with two clicks, [Drive](#driveConstraint), [iMate](#imateButton), [Adapt Size](#adaptSizeButton), [Cut Parts](#cutPartsButton), [positions](#newPositionButton), [Load Parts](#loadPartsButton), [Removal Path](#removalPathButton) and [Simplify](#simplifyButton).
 - **Machine parts:** [Calculators](#calculatorsButton), [Belt or Chain](#beltButton), [Cam](#camButton), [Spline](#splineButton), [O-Ring](#oRingButton) and [Fill Holes](#fillHolesButton).
@@ -2130,6 +2130,28 @@ Moves and turns a scan so that its sides lie along the axes. A scanner does not 
 4. Click **OK**.
 
 The flat side lies in an origin plane afterwards. The move is a step in the model browser, which you can delete to go back.
+
+#### Fit Surfaces {#fitSurfacesButton icon=scan-surfaces}
+
+Puts exact flat and round surfaces on the regions of a scan, with sizes that you can change.
+
+They are planes, cylinders, cones, balls and rings. The rounding of a round edge is a piece of a ring. If the scan has no regions yet, SPARK3D finds them first.
+
+1. Look through the list. Each line shows the size that SPARK3D suggests, and in brackets what the scan measures. A check mark means that the region gets a surface. When there are more than 100, only the largest ones, at the top of the list, are checked at first.
+2. Click a region on the scan or in the list to see its size and how far the scan is from the surface. Type another **Diameter** or angle if you know it better. **Back to the Suggested Size** takes that back. Another click on the same region leaves it out or adds it again.
+3. Click **OK**.
+
+A part is rarely as crooked as its scan, so SPARK3D corrects the surfaces:
+
+- **Make parallel and square** straightens surfaces that are nearly parallel, square or along an axis.
+- **Share axes** gives round surfaces that nearly have the same axis exactly the same one.
+- **Round the sizes** makes 8 mm of a hole that measures 7.98 mm. In a document in inches it uses common fractions.
+- **Round the distances from the origin** does the same for places. Use it after [Place Scan](#placeScanButton).
+- **Move by at most** limits all of this. 0 follows from how rough the scan is. A side that really leans stays as it is when it is farther off than that.
+
+**Extend every side by** makes the surfaces larger, so that neighbors overlap and can be trimmed.
+
+Every surface is a step in the model browser. Double-click it to change its size. The surfaces are not joined to a solid. Freeform regions get no surface.
 
 #### Scan Deviation {#scanDeviationButton icon=scan-deviation}
 

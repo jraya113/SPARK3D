@@ -45,6 +45,9 @@ struct Regions {
 };
 
 struct Sample; // Only used inside
+struct ExactOptions; // In exact.hpp
+struct ExactSurface;
+struct GivenSize;
 
 struct FindOptions {
     double error = 0.0;    // How far the scan may be from an exact shape. 0 finds it from the scan
@@ -87,6 +90,14 @@ public:
     /// Fits a shape of another kind to a region, or the one that fits best.
     [[nodiscard]] Regions Treat(const Regions& regions, int which, std::optional<RegionKind> as) const;
 
+    /// An exact surface for every region that has a shape, in their order. They are looked at together, because
+    /// what is parallel or shares an axis shows only between them.
+    [[nodiscard]] std::vector<ExactSurface> Exact(const Regions& regions, const ExactOptions& options,
+                                                  const std::vector<GivenSize>& given) const;
+    [[nodiscard]] std::vector<ExactSurface> Exact(const Regions& regions, const ExactOptions& options) const;
+    /// How far a surface may move when the options leave it open.
+    [[nodiscard]] double UsualReach() const;
+
     /// The triangle nearest to a place, or -1 for an empty scan.
     [[nodiscard]] int TriangleAt(const Vec3& place) const;
 
@@ -95,6 +106,10 @@ private:
     [[nodiscard]] Regions FitSome(const Regions& before, std::vector<int> of, const std::vector<int>& changed,
                                   const std::vector<std::optional<RegionKind>>& kinds) const;
     [[nodiscard]] Region FitOne(const std::vector<Sample>& points, std::optional<RegionKind> kind) const;
+
+    /// The points of the regions with a mark in `wanted`, by region. Those at edges are only used when there are
+    /// hardly any others.
+    [[nodiscard]] std::vector<std::vector<Sample>> SamplesOf(const std::vector<int>& of, const std::vector<char>& wanted) const;
 
     struct Point {        // What the surface around a point tells
         Vec3 smooth{};    // Where the point would be without its scatter
