@@ -36,4 +36,8 @@ private:
     QToolButton* remove_ = nullptr;
 };
 
+/// Lets a new panel of this command begin with what the panel before it held, when the user asked for
+/// another one with "+". Where it goes is not taken along.
+void KeepWhenRepeated(ParameterDialog& panel, const QString& command);
+
 } // namespace spark3d::ui::desktop

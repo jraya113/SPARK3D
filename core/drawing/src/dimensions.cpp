@@ -96,7 +96,7 @@ std::optional<AnchorPlace> Locate(const ViewGeometry& geometry, const Anchor& an
         break;
     case AnchorKind::Low:
     case AnchorKind::High:
-        if (edge->kind == Kind::SideCircle) {
+        if (edge->kind == Kind::SideCircle || edge->kind == Kind::SideArc) {
             return point(anchor.kind == AnchorKind::Low ? edge->low : edge->high);
         }
         break;
@@ -106,6 +106,9 @@ std::optional<AnchorPlace> Locate(const ViewGeometry& geometry, const Anchor& an
         }
         if (edge->kind == Kind::SideCircle) {
             return AnchorPlace{AnchorPlace::Kind::Line, edge->low, edge->high, edge->radius};
+        }
+        if (edge->kind == Kind::SideArc) {
+            return AnchorPlace{AnchorPlace::Kind::Line, edge->low, edge->high, 0.0};
         }
         if (edge->kind == Kind::Circle) {
             // An arc goes from its start over its middle to its end, in one direction or the other.
@@ -214,6 +217,7 @@ std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, d
             tryPoint(edge, AnchorKind::Center, edge.center, reach);
             [[fallthrough]];
         case SourceEdge::Kind::Line:
+        case SourceEdge::Kind::SideArc:
         case SourceEdge::Kind::Other:
             if (edge.sweep < 2.0 * kPi - 1.0e-6) { // The seam of a full circle is no corner.
                 tryPoint(edge, AnchorKind::Start, edge.start, zoneOf(edge));
@@ -301,9 +305,10 @@ kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& ge
             return Result::Failure("Pick a second point or line");
         }
         const bool isRound = edge->kind == SourceEdge::Kind::SideCircle;
+        const bool isArc = edge->kind == SourceEdge::Kind::SideArc;
         out.anchors = {picked[0], picked[0]};
-        out.anchors[0].kind = isRound ? AnchorKind::Low : AnchorKind::Start;
-        out.anchors[1].kind = isRound ? AnchorKind::High : AnchorKind::End;
+        out.anchors[0].kind = isRound || isArc ? AnchorKind::Low : AnchorKind::Start;
+        out.anchors[1].kind = isRound || isArc ? AnchorKind::High : AnchorKind::End;
         out.kind = KindBetween(places[0].from, places[0].to, textAt);
         if (isRound) {
             out.prefix = "\u00d8";

@@ -229,19 +229,23 @@ std::optional<Anchor> DrawingCanvas::FeatureAt(const View& view, const Vec2& at)
     const Vec2 place = drawing::FromSheet(view, at);
     const drawing::SourceEdge* best = nullptr;
     double closest = Reach() / view.scale;
-    for (const auto& edge : geometry->edges) {
+    const auto look = [&](const drawing::SourceEdge& edge) {
         const Anchor whole{edge.body, edge.edge, drawing::AnchorKind::Whole, {}};
         const bool fits = tool_ == Tool::ChamferNote ? edge.kind == Kind::Line
                           : tool_ == Tool::BendNote  ? drawing::BendNoteText(*geometry, whole, 1.0, info_.standard).has_value()
                           : tool_ == Tool::PunchNote ? drawing::PunchNoteText(*geometry, whole, 1.0, info_.standard).has_value()
                                                      : edge.kind == Kind::Circle || edge.kind == Kind::SideCircle;
         if (!fits || (!edge.visible && !(edge.hidden && view.hiddenLines)) || drawing::IsLeftOut(view, place)) {
-            continue;
+            return;
         }
         if (const double distance = Between(place, drawing::NearestOn(edge, place)); distance < closest) {
             closest = distance;
             best = &edge;
         }
+    };
+    std::for_each(geometry->edges.begin(), geometry->edges.end(), look);
+    if (tool_ == Tool::ChamferNote) { // On a turned part, the slanted line is the side of a cone.
+        std::for_each(geometry->sides.begin(), geometry->sides.end(), look);
     }
     if (!best) {
         return std::nullopt;

@@ -12,6 +12,7 @@ Rectangle {
     property bool usable: true
     property string helpId: "" // The manual describes this command
     property bool keepsHelp: false // The link in the description itself
+    property int elide: Text.ElideRight
     signal clicked()
 
     implicitWidth: wide ? label.implicitWidth + (icon.length > 0 ? 58 : 32) : 60
@@ -42,7 +43,7 @@ Rectangle {
         color: button.strong ? "#ffffff" : button.active ? Theme.accent : Theme.ink
         font.pixelSize: button.wide ? 14 : 10
         font.weight: button.strong || button.active ? Font.DemiBold : Font.Normal
-        elide: Text.ElideRight
+        elide: button.elide
         horizontalAlignment: button.wide && button.icon.length > 0 ? Text.AlignLeft : Text.AlignHCenter
         x: button.wide && button.icon.length > 0 ? 46 : 1
         y: button.wide ? (button.height - height) / 2 : button.height - height - 4

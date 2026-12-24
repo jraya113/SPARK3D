@@ -3,7 +3,9 @@
 
 #include "feature_form.hpp"
 #include "parameter_dialog.hpp"
+#include "numbered_name.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/constraint_items.hpp"
 #include "spark3d/document/fastener_stack.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/generators/library.hpp"
@@ -89,6 +91,7 @@ void DesktopWorkspace::OnPlaceFastener() {
     if (const auto bounds = kernel::KernelAdapter::ComputeBoundingBox(f.component->shape)) {
         f.plane.origin = FreeSpot(-bounds.value.min.x);
     }
+    std::string seat;
     {
         ParameterDialog panel(tr("Content Center"), this);
         FeatureForm form(*this, panel, f);
@@ -96,10 +99,44 @@ void DesktopWorkspace::OnPlaceFastener() {
             return;
         }
         f = form.Read();
+        seat = form.SeatItem();
     }
-    if (Commit(f, tr("Placed %1.").arg(QString::fromStdString(f.component->name)))) {
+    if (PutOnSeat(f, seat, false, tr("Placed %1.").arg(QString::fromStdString(f.component->name)))) {
         lastStandardPart_ = f.componentFile;
     }
+}
+
+bool DesktopWorkspace::PutOnSeat(const FeatureNode& part, const std::string& seatItem, bool isTurned, const QString& success) {
+    const auto features = session_.ListFeatures();
+    const auto old = std::find_if(features.begin(), features.end(), [&](const auto& f) {
+        return !part.outputBodyId.empty() && document::HoldsOnSeat(f, part.outputBodyId);
+    });
+    const bool isHeld = old != features.end();
+    if (seatItem.empty() && !(isHeld && isTurned)) {
+        return part.id.empty() ? Commit(part, success) : ChangeFeature(part, success);
+    }
+    // The part and what holds it are one step for Undo.
+    const auto next = session_.Copy();
+    if (isHeld) {
+        if (const auto freed = next->RemoveFeature(old->id); !freed.ok) {
+            return Report(freed, {});
+        }
+    }
+    auto placed = part;
+    placed.name = part.id.empty() ? NumberedName(part.name, features) : part.name;
+    const auto put = part.id.empty() ? next->AddFeature(placed) : next->UpdateFeature(placed);
+    if (!put.ok) {
+        return Report(put, {});
+    }
+    std::string body = part.outputBodyId;
+    if (body.empty()) {
+        body = next->ListFeatures().back().outputBodyId;
+    }
+    if (auto hold = document::HoldOnSeat(*next, seatItem.empty() ? old->toolFaceId : seatItem, body)) {
+        hold->name = NumberedName(hold->name, next->ListFeatures());
+        (void)next->AddFeature(*hold); // On a copy in a pattern, the part only stands in its place.
+    }
+    return Report(session_.Adopt("PutOnSeat", *next), success);
 }
 
 void FeatureForm::StandardPart() {
@@ -249,9 +286,12 @@ void FeatureForm::StandardPart() {
         } else if (f.name.starts_with(before)) { // Unless the user gave it another name
             f.name = f.component->name + ":" + f.name.substr(before.size());
         }
-        if (const auto on = seated()) {
+        const auto on = seated();
+        if (on) {
             f.plane = on->place;
         }
+        seatItem_ = on ? seat->FirstId() : std::string();
+        isTurnedOver_ = over->isChecked();
         if (over->isChecked()) { // Around its own X axis
             auto& n = f.plane.normal;
             n = {-n.x, -n.y, -n.z};

@@ -134,6 +134,14 @@ public:
     void DeleteSelected();
 
     void FitAll();
+    /// How far the sheet is zoomed and where it lies.
+    struct Look {
+        double scale = 1.0;
+        QPointF origin;
+    };
+    /// Empty while the whole sheet is shown.
+    [[nodiscard]] std::optional<Look> CurrentLook() const { return fitted_ ? std::nullopt : std::optional(Look{scale_, origin_}); }
+    void ShowLook(const std::optional<Look>& look);
     /// In widget coordinates, for a place on the sheet in mm.
     [[nodiscard]] QPointF ToScreen(const kernel::Vec2& at) const;
     [[nodiscard]] kernel::Vec2 FromScreen(const QPointF& at) const;

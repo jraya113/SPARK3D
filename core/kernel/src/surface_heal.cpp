@@ -13,6 +13,10 @@
 #include <BRepOffsetAPI_MakeFilling.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepBndLib.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <NCollection_DataMap.hxx>
@@ -31,6 +35,8 @@
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp_Cylinder.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
 
 #include <algorithm>
@@ -133,6 +139,73 @@ ShapeMap LineTouches(const TopoDS_Shape& shape) {
     return found;
 }
 
+/// Whether a round face and a flat or round one touch along a line when both go on without end. A hole that
+/// just reaches the side of its part leaves no wall there.
+bool CanTouch(const BRepAdaptor_Surface& one, const BRepAdaptor_Surface& other) {
+    constexpr double kAngle = 1.0e-6;
+    constexpr double kNear = 1.0e-5;
+    if (one.GetType() != GeomAbs_Cylinder) {
+        return other.GetType() == GeomAbs_Cylinder && CanTouch(other, one);
+    }
+    const gp_Ax1 axis = one.Cylinder().Axis();
+    const double radius = one.Cylinder().Radius();
+    if (other.GetType() == GeomAbs_Plane) {
+        const gp_Pln plane = other.Plane();
+        return plane.Axis().IsNormal(axis, kAngle) && std::abs(plane.Distance(axis.Location()) - radius) < kNear;
+    }
+    if (other.GetType() != GeomAbs_Cylinder || !other.Cylinder().Axis().IsParallel(axis, kAngle)) {
+        return false;
+    }
+    const double apart = gp_Lin(axis).Distance(other.Cylinder().Axis().Location());
+    const double second = other.Cylinder().Radius();
+    return apart > kNear && (std::abs(apart - radius - second) < kNear || std::abs(apart - std::abs(radius - second)) < kNear);
+}
+
+/// The lines along which two faces of a solid touch without being neighbors there.
+std::vector<TopoDS_Shape> EmptyWalls(const TopoDS_Shape& shape) {
+    struct Side {
+        TopoDS_Shape face;
+        BRepAdaptor_Surface surface;
+        Bnd_Box box;
+        ShapeMap corners;
+    };
+    std::vector<TopoDS_Shape> found;
+    for (TopExp_Explorer solid(shape, TopAbs_SOLID); solid.More(); solid.Next()) {
+        std::vector<Side> sides;
+        for (TopExp_Explorer at(solid.Current(), TopAbs_FACE); at.More(); at.Next()) {
+            const auto& face = TopoDS::Face(at.Current());
+            Side side{face, BRepAdaptor_Surface(face), {}, {}};
+            if (side.surface.GetType() != GeomAbs_Cylinder && side.surface.GetType() != GeomAbs_Plane) {
+                continue;
+            }
+            BRepBndLib::Add(face, side.box);
+            TopExp::MapShapes(face, TopAbs_VERTEX, side.corners);
+            sides.push_back(std::move(side));
+        }
+        for (std::size_t i = 0; i < sides.size(); ++i) {
+            for (std::size_t k = i + 1; k < sides.size(); ++k) {
+                const Side& a = sides[i];
+                const Side& b = sides[k];
+                if (a.box.IsOut(b.box) || !CanTouch(a.surface, b.surface)) {
+                    continue;
+                }
+                bool isNeighbor = false;
+                for (int c = 1; c <= a.corners.Extent() && !isNeighbor; ++c) {
+                    isNeighbor = b.corners.Contains(a.corners(c));
+                }
+                if (isNeighbor) {
+                    continue;
+                }
+                const BRepExtrema_DistShapeShape between(a.face, b.face);
+                if (between.IsDone() && between.NbSolution() > 0 && between.Value() < 1.0e-5) {
+                    found.push_back(a.surface.GetType() == GeomAbs_Cylinder ? a.face : b.face);
+                }
+            }
+        }
+    }
+    return found;
+}
+
 void AddFaults(std::vector<Fault>& faults, const TopoDS_Shape& shape, int body, double small) {
     const auto edges = FacesAt(shape);
     for (int i = 1; i <= edges.Extent(); ++i) {
@@ -156,6 +229,9 @@ void AddFaults(std::vector<Fault>& faults, const TopoDS_Shape& shape, int body, 
         faults.push_back(std::move(fault));
     }
     const auto faces = SubShapes(shape, TopAbs_FACE);
+    for (const auto& face : EmptyWalls(shape)) {
+        faults.push_back(FaultOf(FaultKind::EmptyWall, body, faces.FindIndex(face) - 1, face));
+    }
     for (int i = 1; i <= faces.Extent(); ++i) {
         const auto& face = TopoDS::Face(faces(i));
         if (small > 0.0 && IsSliver(face, small)) {

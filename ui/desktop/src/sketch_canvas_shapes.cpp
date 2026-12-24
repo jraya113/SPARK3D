@@ -149,7 +149,17 @@ std::vector<sketch::ShapeSize> SketchCanvas::NextSizes(const Vec2& at) const {
     for (const auto& click : clicks_) {
         places.push_back(click.at);
     }
-    return sketch::SizesOf(*CurrentShape(), places, at);
+    auto sizes = sketch::SizesOf(*CurrentShape(), places, at);
+    for (std::size_t i = 0; i < sizes.size(); ++i) {
+        if (IsMirrored(i, sizes[i].isAngle)) {
+            sizes[i].value = sizes[i].isAngle ? std::remainder(180.0 - sizes[i].value, 360.0) : 0.0 - sizes[i].value;
+        }
+    }
+    return sizes;
+}
+
+bool SketchCanvas::IsMirrored(std::size_t size, bool isAngle) const {
+    return fromBehind_ && (isAngle ? size == 1 : size == 0 && clicks_.empty());
 }
 
 bool SketchCanvas::HasTyped() const {
@@ -196,7 +206,13 @@ std::vector<std::optional<SketchCanvas::TypedSize>> SketchCanvas::ReadSizes() co
     }
     const auto sizes = NextSizes({});
     for (std::size_t i = 0; i < typed_.size(); ++i) {
-        out.push_back(ReadSize(typed_[i], i < sizes.size() && sizes[i].isAngle));
+        const bool isAngle = i < sizes.size() && sizes[i].isAngle;
+        auto size = ReadSize(typed_[i], isAngle);
+        if (size && IsMirrored(i, isAngle)) {
+            size->value = (isAngle ? 180.0 : 0.0) - size->value;
+            size->formula = size->formula.empty() ? std::string() : (isAngle ? "180-(" : "-(") + size->formula + ")";
+        }
+        out.push_back(std::move(size));
     }
     return out;
 }
@@ -353,6 +369,7 @@ void SketchCanvas::TakeClick(const QPointF& screen) {
     }
     int last = 0;
     options_.construction = construction_;
+    const bool wasClosed = document::IsClosedProfile(editor_.Data());
     if (!Done(sketch::DrawShape(editor_, shape, clicks_, options_, sizes_, &last))) {
         clicks_.pop_back(); // The last click can be made again.
         std::erase_if(sizes_, [&](const auto& size) { return size.click == clicks_.size(); });
@@ -364,8 +381,30 @@ void SketchCanvas::TakeClick(const QPointF& screen) {
         clicks_.push_back({document::FindPoint(editor_.Data(), last)->at, last});
         emit Message(tr("Click the end of the next line, or drag from here for an arc. Press Esc to stop."));
     }
+    if (!wasClosed && document::IsClosedProfile(editor_.Data())) {
+        EnlargeSmallShape();
+    }
     update();
     emit ShapePlaced();
+}
+
+void SketchCanvas::EnlargeSmallShape() {
+    constexpr double kSmall = 120.0; // Pixels. In less room, the sizes and signs cover each other.
+    if (!around_.empty() || !FacesSketch()) {
+        return;
+    }
+    QPolygonF drawn;
+    for (const auto& curve : editor_.Data().curves) {
+        if (!sketch::SketchEditor::IsAxisLine(curve)) {
+            for (const auto& at : kernel::SampleCurve(document::GeometryOf(editor_.Data(), curve), 24)) {
+                drawn << ToScreen(at);
+            }
+        }
+    }
+    const QRectF room = drawn.boundingRect();
+    if (std::max(room.width(), room.height()) < kSmall) {
+        FitAll();
+    }
 }
 
 // --- Painting ---

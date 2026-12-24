@@ -1,6 +1,11 @@
 #include "desktop_drawing_fixture.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/generators/library.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
+
+#include <QAbstractItemView>
+
+#include <vtkGenericOpenGLRenderWindow.h>
 
 namespace {
 
@@ -45,6 +50,62 @@ protected:
         return {};
     }
 };
+
+TEST_F(DesktopLibraryTest, LettersTypedInAListRunNoCommand) {
+    workspace.show();
+    ClickAndUse(QStringLiteral("fastenerButton"), [&](QDialog& panel) {
+        const auto isTaken = [](QWidget* input, int key, const QString& text) {
+            QKeyEvent asked(QEvent::ShortcutOverride, key, Qt::NoModifier, text);
+            asked.ignore();
+            QCoreApplication::sendEvent(input, &asked);
+            return asked.isAccepted();
+        };
+        for (auto* choice : panel.findChildren<QComboBox*>()) {
+            choice->setFocus();
+            EXPECT_TRUE(isTaken(&panel, Qt::Key_S, QStringLiteral("s"))) << choice->objectName().toStdString();
+            EXPECT_TRUE(isTaken(choice->view(), Qt::Key_S, QStringLiteral("s"))) << "the open list of " << choice->objectName().toStdString();
+            EXPECT_TRUE(isTaken(choice->view(), Qt::Key_Home, {})) << choice->objectName().toStdString();
+        }
+        for (auto* number : panel.findChildren<QDoubleSpinBox*>()) {
+            EXPECT_TRUE(isTaken(number->findChild<QLineEdit*>(), Qt::Key_S, QStringLiteral("s"))) << number->objectName().toStdString();
+        }
+        // The real thing: open the list and type.
+        auto* group = panel.findChild<QComboBox*>(QStringLiteral("group"));
+        group->showPopup();
+        QTest::keyClicks(group->view(), QStringLiteral("S"));
+        group->hidePopup();
+        QCoreApplication::processEvents();
+        EXPECT_TRUE(panel.isVisibleTo(&workspace));
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopLibraryTest, ALargerPartIsShownAsAWhole) {
+    auto* view = new spark3d::viewport::ViewportWidget;
+    workspace.AttachViewport(view);
+    view->hide();
+    view->resize(1000, 600);
+    view->renderWindow()->SetSize(1000, 600);
+    AddBox(20, 20, 20);
+    view->SyncDocument(session);
+    view->FitAll();
+    ClickAndUse(QStringLiteral("fastenerButton"), [&](QDialog& panel) {
+        QTest::qWait(300);
+        const auto before = view->CaptureCameraState();
+        auto* length = panel.findChild<QComboBox*>(QStringLiteral("length"));
+        length->setCurrentIndex(length->count() - 1);
+        QTest::qWait(300);
+        EXPECT_EQ(view->CaptureCameraState(), before) << "another length leaves the view alone";
+        Choose(panel, "group", static_cast<int>(spark3d::generators::LibraryGroup::Steel));
+        QTest::qWait(500);
+        EXPECT_NE(view->CaptureCameraState(), before);
+        const auto shown = view->CaptureCameraState();
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("cutLength"))->setValue(1100.0);
+        QTest::qWait(500);
+        EXPECT_EQ(view->CaptureCameraState(), shown);
+        panel.reject();
+    });
+}
 
 TEST_F(DesktopLibraryTest, PartsAreChosenByTypeSizeAndLength) {
     PlaceStandard("asme-b18.2.1-hex", [&](QDialog& panel) {
@@ -94,6 +155,62 @@ TEST_F(DesktopLibraryTest, ABoltAWasherAndANutFitOnAHole) {
     EXPECT_NEAR(session.ListBodies().back().bounds.max.z, 0.0, 1.0e-3);
     EXPECT_NEAR(session.ListBodies().back().bounds.min.z, -6.8, 1.0e-3);
     EXPECT_NEAR(0.5 * (session.ListBodies().back().bounds.min.x + session.ListBodies().back().bounds.max.x), 30.0, 1.0e-3);
+}
+
+TEST_F(DesktopLibraryTest, AScrewIsHeldInTheHoleThatWasPicked) {
+    const auto plate = PlateWithHole(9);
+    const std::string hole = session.ListFeatures().back().id;
+    Select(Rim(plate, 12));
+    PlaceStandard("iso-4017", [&](QDialog& panel) { Accept(panel); });
+    ASSERT_EQ(session.ListFeatures().size(), 4u) << Error();
+    const std::string screw = session.ListFeatures()[2].id;
+    EXPECT_EQ(session.ListFeatures().back().type, FeatureType::Constraint);
+    EXPECT_EQ(session.ListFeatures().back().name, "Insert1");
+    const auto box = [&]() { return session.GetBodyBoundingBox(session.GetFeature(screw)->outputBodyId).value; };
+    const auto away = [&]() { return std::hypot(0.5 * (box().min.x + box().max.x) - 30.0, 0.5 * (box().min.y + box().max.y) - 30.0); };
+    EXPECT_NEAR(away(), 0.0, 1.0e-3);
+    const double head = box().max.z;
+    EXPECT_GT(head, 12.5);
+
+    // It goes along with the hole.
+    ASSERT_TRUE(session.SetParameter(hole, "offsetU", 8.0).ok);
+    EXPECT_NEAR(away(), 8.0, 1.0e-3);
+    EXPECT_NEAR(box().max.z, head, 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(hole, "offsetU", 0.0).ok);
+
+    // Turning it over later is not taken back.
+    const auto edit = [&](const std::function<void(QDialog&)>& use) {
+        QTimer::singleShot(0, [&]() {
+            auto* panel = OpenDialog();
+            ASSERT_NE(panel, nullptr);
+            use(*panel);
+        });
+        workspace.EditStep(screw);
+    };
+    edit([&](QDialog& panel) { Accept(panel, {{"turnOver", 1}}); });
+    EXPECT_LT(box().min.z, 12.0) << Error();
+    EXPECT_GT(box().max.z, 20.0) << "the shank points up";
+    EXPECT_EQ(session.ListFeatures().size(), 4u);
+
+    // Another place takes the place of the first one.
+    edit([&](QDialog& panel) {
+        panel.findChild<QToolButton*>(QStringLiteral("seat"))->click();
+        Select(Rim(plate, 0));
+        Accept(panel);
+    });
+    EXPECT_LT(box().min.z, -0.5) << "the head is below the plate " << Error();
+    ASSERT_EQ(session.ListFeatures().size(), 4u);
+    EXPECT_EQ(session.ListFeatures().back().toolFaceId, Rim(plate, 0));
+
+    // It goes without a question about its constraint, and comes back with it.
+    workspace.DeleteStep(screw);
+    EXPECT_EQ(session.ListFeatures().size(), 2u) << Error();
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_EQ(session.ListFeatures().size(), 4u);
+    for (int i = 0; i < 5; ++i) { // Place, move twice, turn over, other seat
+        ASSERT_TRUE(session.Undo().ok);
+    }
+    EXPECT_EQ(session.ListFeatures().size(), 2u) << "one step for the screw and its constraint";
 }
 
 TEST_F(DesktopLibraryTest, SteelTakesAnyLength) {

@@ -135,6 +135,43 @@ TEST_F(ModelSceneTest, OriginPlanesAndAxesAreDrawnAndPicked) {
     EXPECT_TRUE(scene_.IsDatumDrawn("origin/x"));
 }
 
+TEST_F(ModelSceneTest, HomeKeepsTheGridOfAnEmptyPartInSight) {
+    const document::DocumentSession empty;
+    scene_.SetStyle(viewport::SceneStyle::Paper);
+    scene_.Sync({});
+    scene_.SetDatums(document::ListDatums(empty));
+    auto lost = scene_.Camera();
+    for (int i = 0; i < 3; ++i) { // Far away from the origin
+        lost.position[i] += 100000.0;
+        lost.focalPoint[i] += 100000.0;
+    }
+    scene_.SetCamera(lost);
+    scene_.SetStandardView(StandardView::Isometric);
+    scene_.FitAll();
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_NEAR(scene_.Camera().focalPoint[i], 0.0, 1.0);
+    }
+}
+
+TEST_F(ModelSceneTest, WorkPlanesAreDrawnAndPickedOnPaper) {
+    document::FeatureNode plane;
+    plane.id = "plane";
+    plane.type = document::FeatureType::WorkPlane;
+    plane.plane.origin = {50.0, 30.0, 0.0};
+    ASSERT_TRUE(session_.AddFeature(plane).ok);
+    scene_.SetStyle(viewport::SceneStyle::Paper);
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetDatums(document::ListDatums(session_));
+    EXPECT_TRUE(scene_.IsDatumDrawn("plane"));
+    EXPECT_FALSE(scene_.IsDatumDrawn("origin/x")) << "the grid stands for the origin";
+    scene_.SetStandardView(StandardView::Top);
+    scene_.FitAll();
+    renderer_->SetWorldPoint(-10.0, -10.0, 0.0, 1.0); // Beside the box
+    renderer_->WorldToDisplay();
+    const std::array<double, 2> at{renderer_->GetDisplayPoint()[0], renderer_->GetDisplayPoint()[1]};
+    EXPECT_EQ(scene_.PickDatum(at[0], at[1], scene_.Pick(at[0], at[1])), "plane");
+}
+
 TEST_F(ModelSceneTest, AnEmptyDocumentShowsItsOrigin) {
     const document::DocumentSession empty;
     scene_.Sync({});

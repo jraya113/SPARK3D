@@ -3,6 +3,7 @@
 #include <QFrame>
 
 #include <QPlainTextEdit>
+#include <QShortcut>
 #include <QTabBar>
 
 namespace {
@@ -264,6 +265,7 @@ TEST_F(DesktopDrawingTest, NotesAreWritten) {
     Click(QStringLiteral("leaderTextButton"));
     ClickAt(At(top, 60, 40));
     WithPanel([&]() { ClickAt(At(top, 80, 60)); }, [&](QDialog& panel) {
+        EXPECT_EQ(panel.focusWidget(), panel.findChild<QPlainTextEdit*>(QStringLiteral("text")));
         panel.findChild<QPlainTextEdit*>(QStringLiteral("text"))->setPlainText(QStringLiteral("Sharp\nedge"));
         Accept(panel); });
     ASSERT_EQ(TheSheet().notes.size(), 1U) << refusal;
@@ -481,6 +483,45 @@ TEST_F(DesktopDrawingTest, ExportsDwg) {
     EXPECT_TRUE(dwg.startsWith("AC1015")) << status;
     EXPECT_GT(dwg.size(), 5000);
 #endif
+}
+
+TEST_F(DesktopDrawingTest, DeleteRemovesTheViewChosenInTheBrowser) {
+    AddFourViews();
+    auto* browser = workspace.findChild<QTreeWidget*>(QStringLiteral("drawingBrowser"));
+    emit browser->itemClicked(browser->topLevelItem(0)->child(0)->child(1)->child(2), 0);
+    QCoreApplication::processEvents();
+    auto* remove = browser->findChild<QShortcut*>();
+    ASSERT_NE(remove, nullptr);
+    EXPECT_EQ(remove->key(), QKeySequence(Qt::Key_Delete));
+    emit remove->activated();
+    EXPECT_EQ(TheSheet().views.size(), 3U);
+}
+
+TEST_F(DesktopDrawingTest, UndoGoesOnWithTheDimensionTool) {
+    const int top = AddTopView();
+    Canvas().Edit(QStringLiteral("Move"), [top](auto&, auto& sheet) { spark3d::drawing::MoveView(sheet, top, {5, 0}); });
+    Canvas().SetTool(DrawingCanvas::Tool::Dimension);
+    Run("edit.undo");
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::Dimension);
+    Run("edit.redo");
+    Canvas().SetTool(DrawingCanvas::Tool::Text);
+    Run("edit.undo");
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::Select);
+}
+
+TEST_F(DesktopDrawingTest, ANewSheetIsShownAsAWhole) {
+    Canvas().FitAll();
+    const auto corner = Canvas().ToScreen({0, 0});
+    Canvas().PanBy({5000.0, 0.0});
+    Click(QStringLiteral("newSheetButton"));
+    EXPECT_NEAR(Canvas().ToScreen({0, 0}).x(), corner.x(), 1.0);
+}
+
+TEST_F(DesktopDrawingTest, ATextStartsInItsTextBox) {
+    Click(QStringLiteral("drawingTextButton"));
+    WithPanel([&]() { ClickAt({50, 80}); }, [&](QDialog& panel) {
+        EXPECT_EQ(panel.focusWidget(), panel.findChild<QPlainTextEdit*>(QStringLiteral("text")));
+        panel.reject(); });
 }
 
 TEST_F(DesktopDrawingTest, BreakShortensTheViewAndComesOffAgain) {

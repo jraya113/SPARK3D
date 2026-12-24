@@ -11,6 +11,7 @@
 #include <QPushButton>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QWheelEvent>
 
 namespace {
 
@@ -151,6 +152,27 @@ TEST_F(DrawingFileTest, ASizeOnTheSheetChangesTheOpenPart) {
 }
 
 } // namespace
+
+TEST_F(DrawingFileTest, ANewDrawingIsShownAsAWhole) {
+    const auto width = [&]() { return Canvas().ToScreen({100.0, 0.0}).x() - Canvas().ToScreen({0.0, 0.0}).x(); };
+    const auto zoomIn = [&]() {
+        const QPointF at(300, 200);
+        QWheelEvent wheel(at, Canvas().mapToGlobal(at), {}, {0, 960}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(&Canvas(), &wheel);
+    };
+    NewDrawing();
+    const double whole = width();
+    zoomIn();
+    const double zoomed = width();
+    ASSERT_GT(zoomed, 1.5 * whole);
+    NewDrawing();
+    EXPECT_NEAR(width(), whole, 0.05 * whole);
+    ShowDocument(QStringLiteral("Drawing2"));
+    EXPECT_NEAR(width(), zoomed, 1.0e-6) << "every drawing keeps its own";
+    Run("file.close");
+    NewDrawing();
+    EXPECT_NEAR(width(), whole, 0.05 * whole);
+}
 
 TEST_F(DrawingFileTest, OneDrawingShowsSeveralParts) {
     SavePart("plate.spark3d", 60);

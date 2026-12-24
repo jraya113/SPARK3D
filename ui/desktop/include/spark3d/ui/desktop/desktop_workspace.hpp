@@ -215,6 +215,7 @@ public:
     [[nodiscard]] std::vector<shell::HostCommand> Commands() const override;
     bool RunCommand(const std::string& name) override;
     [[nodiscard]] bool WantsPicks() const override;
+    void AddStep(const std::function<document::FeatureNode()>& start) override;
     void EditStep(const std::string& featureId) override;
     void DeleteStep(const std::string& featureId) override;
     void SuppressStep(const std::string& featureId) override;
@@ -341,6 +342,8 @@ private:
     void FilterBrowser(const QString& text);
     void ShowBrowserMenu(const QPoint& at);
     void RefreshBrowser();
+    /// Which rows of the model browser are open, by their group.
+    [[nodiscard]] std::map<QString, bool> OpenRows() const;
     QToolButton* MakeBrowserFilter(QWidget* parent);
     void AddBodyActions(QMenu& menu, const std::vector<std::string>& bodies);
     void AddBodyDetails(QMenu& menu, const std::vector<std::string>& bodies);
@@ -677,6 +680,8 @@ private:
     /// Why parts of this assembly are not shown, for example because their file is gone.
     [[nodiscard]] QStringList MissingComponents() const;
     void OnPlaceFastener();
+    /// Adds or changes a standard part. With a hole or shaft that it sits on, an Insert constraint holds it there.
+    bool PutOnSeat(const document::FeatureNode& part, const std::string& seatItem, bool isTurned, const QString& success);
     void OnConstrain();
     void OnJoint();
     void OnMotion();
@@ -684,6 +689,8 @@ private:
     /// Asks for a constraint or a joint between placed parts.
     /// `asBuilt` joins the parts where they are.
     void HoldParts(document::ConstraintKind kind, bool asBuilt = false);
+    /// Says after the first constraint of an assembly that nothing in it is grounded.
+    void HintToGround();
     void OnAsBuiltJoint();
     void OnRigidGroup();
     void OnContactSet();
@@ -1101,6 +1108,8 @@ private:
     void OnPublishHtml();
     void OnPublishPdf();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
+    /// Selects the bodies of the chosen rows, or adds them to the field of the open panel.
+    void SelectBrowserBodies(const QTreeWidgetItem& clicked);
 
     /// Sketches on the selected face or plane. With neither, the user picks one in the view or the tree.
     void OnStartFaceSketch();
@@ -1134,6 +1143,7 @@ private:
     void PlaceSketchCanvas();
     /// Turns the view so that the open sketch is seen head-on.
     void FaceSketch();
+    [[nodiscard]] bool FacesOpenSketch(const viewport::CameraState& camera) const;
     /// Turns back to the view from before the sketch, unless the person has turned it since.
     void LeaveSketchView();
     void SketchUndo(bool redo);
@@ -1586,6 +1596,7 @@ private:
     int tabBeforeHome_ = -1;
     bool atHome_ = false;     // The Home page is shown
     QTreeWidget* modelBrowser_ = nullptr;
+    std::optional<std::map<QString, bool>> browserRows_; // Of a document that comes back: the rows that were open
     QTabBar* browserMode_ = nullptr; // Assembly or Modeling
     int browserFilter_ = 0;          // Of RowTrait: what to leave out
     std::string redefineSketch_;     // Waits for its new plane
@@ -1600,6 +1611,7 @@ private:
     QToolButton* homeTab_ = nullptr;
     QToolButton* activeDocTab_ = nullptr;
     QToolBar* documentTabs_ = nullptr;
+    QWidget* tabStrip_ = nullptr; // Around the tabs, see TabStrip
     std::vector<std::shared_ptr<OpenDocument>> documents_; // In the order of their tabs
     std::shared_ptr<OpenDocument> shown_;                  // The one that the members of this class hold
     bool isReplaceable_ = true;                            // The empty document of the start, which nobody asked for

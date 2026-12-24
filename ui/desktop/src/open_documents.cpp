@@ -1,4 +1,5 @@
 #include "document_window.hpp"
+#include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "file_path.hpp"
@@ -24,11 +25,15 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QPointer>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QStyle>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <iterator>
@@ -37,6 +42,72 @@
 // Several documents can be open, each with a tab at the bottom of the window. The workspace and the
 // session only hold the one that is shown. The others are set aside whole, with their undo steps.
 namespace spark3d::ui::desktop {
+
+namespace {
+
+/// The tabs in a row that scrolls to the shown one when they do not fit into the window.
+class TabStrip final : public QScrollArea {
+public:
+    TabStrip(QToolBar* tabs, QWidget* parent) : QScrollArea(parent) {
+        setObjectName(QStringLiteral("documentTabStrip"));
+        setFrameShape(QFrame::NoFrame);
+        setFocusPolicy(Qt::NoFocus);
+        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setWidget(tabs);
+    }
+    void Follow(QWidget* tab) {
+        shown_ = tab;
+        Later();
+    }
+    [[nodiscard]] QSize sizeHint() const override { return widget()->sizeHint(); }
+    [[nodiscard]] QSize minimumSizeHint() const override { return {0, widget()->sizeHint().height()}; }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == widget() && event->type() == QEvent::LayoutRequest) {
+            Later(); // A tab came, went or has another text.
+        }
+        return QScrollArea::eventFilter(watched, event);
+    }
+    void resizeEvent(QResizeEvent* event) override {
+        QScrollArea::resizeEvent(event);
+        Later();
+    }
+    void wheelEvent(QWheelEvent* event) override {
+        const QPoint by = event->angleDelta();
+        horizontalScrollBar()->setValue(horizontalScrollBar()->value() - (by.y() != 0 ? by.y() : by.x()));
+        event->accept();
+    }
+
+private:
+    void Later() {
+        if (!std::exchange(isWaiting_, true)) {
+            QMetaObject::invokeMethod(this, [this]() { Arrange(); }, Qt::QueuedConnection);
+        }
+    }
+    void Arrange() {
+        isWaiting_ = false;
+        widget()->resize(widget()->sizeHint());
+        widget()->layout()->activate();
+        updateGeometry();
+        if (shown_) {
+            const int left = shown_->mapTo(widget(), QPoint()).x();
+            auto* bar = horizontalScrollBar();
+            if (left < bar->value() || shown_->width() >= viewport()->width()) {
+                bar->setValue(left);
+            } else if (const int right = left + shown_->width(); right > bar->value() + viewport()->width()) {
+                bar->setValue(right - viewport()->width());
+            }
+        }
+    }
+
+    QPointer<QWidget> shown_;
+    bool isWaiting_ = false;
+};
+
+} // namespace
 
 struct DesktopWorkspace::OpenDocument {
     QToolButton* tab = nullptr;
@@ -47,6 +118,7 @@ struct DesktopWorkspace::OpenDocument {
 
     // Exchanged with the members of the workspace that have the same names. Empty while it is shown.
     std::unique_ptr<document::SetAsideDocument> content;
+    std::optional<std::map<QString, bool>> openRows; // Of the model browser
     ExplodedView exploded;
     QString savedExploded;
     std::optional<Presentation> presentation;
@@ -67,6 +139,7 @@ struct DesktopWorkspace::OpenDocument {
     drawing::DrawingEditor drawing;
     std::uint64_t savedDrawingId = 0;
     bool drawingStarted = false;
+    std::optional<DrawingCanvas::Look> sheetLook; // For the time that another document is shown
     std::shared_ptr<DrawingFile> drawingFile;
     std::optional<electronics::Device> device;
     std::string boardRecord;
@@ -110,20 +183,22 @@ DocumentPicture DesktopWorkspace::PictureOfAside(const OpenDocument& document) {
 std::pair<QToolButton*, QToolButton*> DesktopWorkspace::ButtonsOf(const OpenDocument& document) { return {document.tab, document.close}; }
 
 void DesktopWorkspace::BuildDocumentTabs() {
-    documentTabs_ = new QToolBar(tr("Document Tabs"), this);
+    auto* bar = new QToolBar(tr("Document Tabs"), this);
+    bar->setObjectName(QStringLiteral("documentBar"));
+    bar->setMovable(false);
+    bar->setFloatable(false);
+    documentTabs_ = new QToolBar(bar);
     documentTabs_->setObjectName(QStringLiteral("documentTabs"));
-    documentTabs_->setMovable(false);
-    documentTabs_->setFloatable(false);
-    homeTab_ = new QToolButton(documentTabs_);
+    homeTab_ = new QToolButton(bar);
     homeTab_->setObjectName(QStringLiteral("homeTab"));
     homeTab_->setText(tr("Home"));
     homeTab_->setCheckable(true);
     homeTab_->setFocusPolicy(Qt::NoFocus);
-    documentTabs_->addWidget(homeTab_);
+    bar->addWidget(homeTab_);
     connect(homeTab_, &QToolButton::clicked, this, [this]() { ShowHome(true); });
     modelControls_.push_back(homeTab_);
     // Lists all documents, because the tabs of many do not fit into the window.
-    auto* all = new QToolButton(documentTabs_);
+    auto* all = new QToolButton(bar);
     all->setObjectName(QStringLiteral("documentList"));
     all->setText(tr("Open"));
     all->setToolTip(tr("Shows a list of all open documents"));
@@ -131,7 +206,9 @@ void DesktopWorkspace::BuildDocumentTabs() {
     all->setFocusPolicy(Qt::NoFocus);
     auto* list = new QMenu(all);
     all->setMenu(list);
-    documentTabs_->addWidget(all);
+    bar->addWidget(all);
+    tabStrip_ = new TabStrip(documentTabs_, bar);
+    bar->addWidget(tabStrip_);
     modelControls_.push_back(all);
     connect(list, &QMenu::aboutToShow, this, [this, list]() {
         list->clear();
@@ -155,7 +232,7 @@ void DesktopWorkspace::BuildDocumentTabs() {
     shown_ = documents_.front();
     recoveryKey_ = NextRecoveryKey();
     MarkShownTab();
-    addToolBar(Qt::BottomToolBarArea, documentTabs_);
+    addToolBar(Qt::BottomToolBarArea, bar);
 
     const auto step = [this](const QKeySequence& keys, std::size_t by) {
         auto* shortcut = new QShortcut(keys, this);
@@ -224,6 +301,7 @@ void DesktopWorkspace::MarkShownTab() {
         document->tab->setChecked(isShown && !homeTab_->isChecked());
     }
     activeDocTab_ = shown_->tab;
+    static_cast<TabStrip*>(tabStrip_)->Follow(shown_->tab);
 }
 
 void DesktopWorkspace::SetShownTabVisible(bool visible) {
@@ -239,6 +317,7 @@ void DesktopWorkspace::RemoveDocumentTab(const std::shared_ptr<OpenDocument>& do
 void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     using std::swap;
     with.content = session_.Exchange(std::move(with.content));
+    browserRows_ = std::exchange(with.openRows, OpenRows());
     swap(exploded_, with.exploded);
     swap(savedExploded_, with.savedExploded);
     swap(presentation_, with.presentation);
@@ -428,11 +507,18 @@ void DesktopWorkspace::SetDocumentAside() {
         viewport_->SetSection(std::nullopt);
     }
     rocketSetupToShow_ = rocketPanel_->SetupText();
+    if (drawingCanvas_) {
+        shown_->sheetLook = drawingCanvas_->CurrentLook();
+    }
     ExchangeDocument(*shown_);
 }
 
 void DesktopWorkspace::TakeDocument(const std::shared_ptr<OpenDocument>& next) {
     ExchangeDocument(*next);
+    next->openRows.reset();
+    if (drawingCanvas_) {
+        drawingCanvas_->ShowLook(next->sheetLook);
+    }
     shown_ = next;
     MarkShownTab();
     rocketPanel_->SetSetupText(std::exchange(rocketSetupToShow_, {}));

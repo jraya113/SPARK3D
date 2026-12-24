@@ -173,6 +173,73 @@ TEST(DrawingNotes, MeasureChamfers) {
     EXPECT_FALSE(ChamferNoteText(*lines, *upper, *lower, 1.0, DimensionStandard::Asme)) << "Parallel";
 }
 
+/// A shaft along x with a chamfer at the left end, and a keyway that is open there and faces `side`.
+Shape KeyedShaft(const spark3d::kernel::Vec3& side) {
+    Shape shaft = KernelAdapter::MakeCylinder(10.0, 60.0, {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}}).value;
+    std::vector<int> end;
+    const auto edges = KernelAdapter::EnumerateEdges(shaft);
+    for (std::size_t i = 0; i < edges.size(); ++i) {
+        if (edges[i].radius > 0.0 && std::abs(edges[i].center.x) < 1.0e-6) {
+            end.push_back(static_cast<int>(i));
+        }
+    }
+    shaft = KernelAdapter::ChamferEdges(shaft, end, 2.0).value;
+    const auto key = KernelAdapter::MakeBox(30.0, side.y != 0.0 ? 10.0 : 6.0, side.y != 0.0 ? 6.0 : 10.0).value;
+    const spark3d::kernel::Vec3 corner = side.y < 0.0 ? spark3d::kernel::Vec3{-5.0, -16.0, -3.0} : spark3d::kernel::Vec3{-5.0, -3.0, 6.0};
+    const auto cut = KernelAdapter::Boolean(shaft, spark3d::kernel::PlaceOnFrame(key, {corner, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}).value, BooleanOp::Cut);
+    EXPECT_TRUE(cut.ok) << cut.error;
+    return cut.value;
+}
+
+TEST(DrawingNotes, MeasureTheChamferOfATurnedPart) {
+    const Model model({Body("shaft", KeyedShaft({0.0, 0.0, 1.0}))});
+    Drawing drawing = NewDrawing();
+    View view;
+    view.frame = FrameOf(StandardView::Front);
+    const int front = AddView(drawing, drawing.sheets[0], view);
+    const auto lines = model.Geometry(drawing.sheets[0], *FindView(drawing.sheets[0], front));
+    const auto slanted = PickAnchor(*lines, {0.9, -8.9}, 0.3, false);
+    const auto level = PickAnchor(*lines, {40.0, -10.0}, 0.3, false);
+    ASSERT_TRUE(slanted && level);
+    EXPECT_TRUE(slanted->edge.starts_with(kSideOfFace)) << slanted->edge;
+    EXPECT_EQ(ChamferNoteText(*lines, *slanted, *level, 1.0, DimensionStandard::Asme).value_or("none"), "2 X 45\u00b0");
+    Note note;
+    note.kind = NoteKind::Chamfer;
+    note.text = kMeasuredText;
+    note.anchors = {*slanted, *level};
+    EXPECT_EQ(TextOf(note, *lines, 1.0, DimensionStandard::Asme).value_or("lost"), "2 X 45\u00b0");
+    const auto tip = TipOf(note, *lines, {-20.0, -30.0});
+    ASSERT_TRUE(tip);
+    EXPECT_NEAR(tip->u, 1.0, 1.0e-6);
+    EXPECT_NEAR(tip->v, -9.0, 1.0e-6);
+}
+
+TEST(DrawingNotes, TheEndOfAShaftWithAKeywayCanBeMeasured) {
+    for (const spark3d::kernel::Vec3 side : {spark3d::kernel::Vec3{0.0, 0.0, 1.0}, spark3d::kernel::Vec3{0.0, -1.0, 0.0}}) {
+        SCOPED_TRACE(side.z > 0.0 ? "keyway at the top" : "keyway towards the viewer");
+        const Model model({Body("shaft", KeyedShaft(side))});
+        Drawing drawing = NewDrawing();
+        View view;
+        view.frame = FrameOf(StandardView::Front);
+        const int front = AddView(drawing, drawing.sheets[0], view);
+        const auto& shown = *FindView(drawing.sheets[0], front);
+        const auto lines = model.Geometry(drawing.sheets[0], shown);
+        const auto left = PickAnchor(*lines, {0.0, -5.0}, 0.5, false);
+        const auto right = PickAnchor(*lines, {60.0, -5.0}, 0.5, false);
+        ASSERT_TRUE(left);
+        ASSERT_TRUE(right);
+        EXPECT_EQ(left->kind, AnchorKind::Whole);
+        const auto place = Locate(*lines, *left);
+        ASSERT_TRUE(place);
+        EXPECT_NEAR(std::min(place->from.v, place->to.v), -8.0, 1.0e-6);
+        const auto length = MakeDimension(shown, *lines, {*left, *right}, {30.0, -25.0});
+        ASSERT_TRUE(length.ok) << length.error;
+        EXPECT_NEAR(Measure(*lines, length.value).value_or(0.0), 60.0, 1.0e-6);
+        EXPECT_TRUE(length.value.suffix.empty()) << "a length, no angle";
+        EXPECT_TRUE(MakeDimension(shown, *lines, {*left}, {-10.0, 0.0}).ok);
+    }
+}
+
 TEST(DrawingNotes, CountEqualChamfersAndRadii) {
     const Shape box = KernelAdapter::MakeBox(60.0, 40.0, 20.0).value;
     std::vector<int> upper;

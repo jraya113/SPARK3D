@@ -105,7 +105,7 @@ QString Legend(const Color& color, const QString& text) {
 constexpr std::array<Color, 5> kSeamColors{{{206, 44, 44}, {230, 126, 20}, {222, 186, 20}, {46, 150, 70}, {34, 92, 204}}};
 
 /// By kernel::FaultKind
-constexpr std::array<Color, 5> kFaultColors{{{206, 44, 44}, {230, 126, 20}, {222, 186, 20}, {150, 60, 190}, {34, 92, 204}}};
+constexpr std::array<Color, 6> kFaultColors{{{206, 44, 44}, {230, 126, 20}, {222, 186, 20}, {150, 60, 190}, {34, 92, 204}, {0, 150, 150}}};
 
 /// 0 for a gap, then by kernel::Smoothness.
 std::size_t GradeOf(const kernel::Seam& seam) {
@@ -309,7 +309,7 @@ void DesktopWorkspace::ShowFaults() {
             return;
         }
         const std::array<QString, kFaultColors.size()> texts{tr("Open edges: %1"), tr("Tiny edges: %1"), tr("Narrow faces: %1"),
-                                                             tr("Damaged faces: %1"), tr("Parts touch only along a line: %1")};
+                                                             tr("Damaged faces: %1"), tr("Parts touch only along a line: %1"), tr("Walls without thickness: %1")};
         QStringList lines;
         for (std::size_t i = 0; i < texts.size(); ++i) {
             lines << Legend(kFaultColors[i], texts[i].arg(counts[i]));

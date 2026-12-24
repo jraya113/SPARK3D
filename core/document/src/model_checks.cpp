@@ -229,9 +229,15 @@ std::vector<CheckFinding> RunChecks(const ICommandSession& session, const std::v
                 if (const auto valid = session.ValidateBody(body.summary.id); !valid.isValid) {
                     report("The body is damaged: " + valid.message, body.summary.id);
                 }
-                if (const auto faults = kernel::FindFaults({body.shape}, 0.0);
-                    std::any_of(faults.value.begin(), faults.value.end(), [](const auto& fault) { return fault.kind == kernel::FaultKind::LineTouch; })) {
+                const auto faults = kernel::FindFaults({body.shape}, 0.0);
+                const auto has = [&](kernel::FaultKind kind) {
+                    return std::any_of(faults.value.begin(), faults.value.end(), [kind](const auto& fault) { return fault.kind == kind; });
+                };
+                if (has(kernel::FaultKind::LineTouch)) {
                     report("Parts of the body touch only along a line, and such a part cannot be made", body.summary.id);
+                }
+                if (has(kernel::FaultKind::EmptyWall)) {
+                    report("A wall of the body has no thickness, because a round face just reaches another face", body.summary.id);
                 }
             }
             break;

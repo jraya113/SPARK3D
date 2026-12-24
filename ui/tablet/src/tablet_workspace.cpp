@@ -73,6 +73,7 @@ void TabletWorkspace::ConnectQuickViewport() {
     }
     bridge_->SetQuickViewport(quickViewport_);
     connect(quickViewport_, &QuickVtkViewport::Picked, bridge_, &TabletBridge::Picked);
+    connect(quickViewport_, &QuickVtkViewport::DatumPicked, bridge_, &TabletBridge::DatumPicked);
     connect(quickViewport_, &QuickVtkViewport::CameraMoved, this, [this](const viewport::CameraState& camera) {
         if (viewport_) {
             // Reaches the bridge through CameraChanged. It must not come back here, where the view
@@ -86,6 +87,7 @@ void TabletWorkspace::ConnectQuickViewport() {
     });
     connect(bridge_, &TabletBridge::SelectionUpdated, quickViewport_, [this]() {
         quickViewport_->SetSelectedItems(bridge_->SelectedItems());
+        quickViewport_->SelectDatum(bridge_->SelectedDatum());
     });
 #endif
 }

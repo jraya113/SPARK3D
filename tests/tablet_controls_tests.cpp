@@ -36,6 +36,7 @@
 #include <QQuickWindow>
 #include <QScrollArea>
 #include <QSettings>
+#include <QSet>
 #include <QStringList>
 #include <QStyleHints>
 #include <QTemporaryDir>
@@ -52,6 +53,8 @@
 #include <numbers>
 #include <string>
 #include <vector>
+
+#include <vtkGenericOpenGLRenderWindow.h>
 
 using namespace spark3d;
 using ui::desktop::DesktopWorkspace;
@@ -263,6 +266,15 @@ protected:
             }
         }
         return {};
+    }
+
+    /// Hands the command panel that opens next to `use`, which has to close it.
+    void WhenPanelOpens(const std::function<void(QDialog&)>& use) {
+        QTimer::singleShot(150, workspace_.get(), [this, use]() {
+            auto* panel = workspace_->findChild<QDialog*>("commandPanel");
+            ASSERT_NE(panel, nullptr) << Toast();
+            use(*panel);
+        });
     }
 
     std::string Toast() const { return Bridge()->ToastMessage().toStdString(); }
@@ -690,7 +702,9 @@ TEST_F(TabletControlsTest, OpenPanelTakesTheTaps) {
 TEST_F(TabletControlsTest, AddMenuCreatesBodiesNextToEachOther) {
     for (const char* shape : {"Box", "Cylinder", "Sphere"}) {
         Click("Add");
+        WhenPanelOpens([](QDialog& panel) { panel.accept(); });
         Click(shape);
+        QTest::qWait(200);
     }
     const auto bodies = session_.ListBodies();
     ASSERT_EQ(bodies.size(), 4u);
@@ -1070,7 +1084,9 @@ TEST_F(TabletControlsTest, SavesFromTheFileMenu) {
 
 TEST_F(TabletControlsTest, HidesAndIsolatesBodies) {
     Click("Add");
+    WhenPanelOpens([](QDialog& panel) { panel.accept(); });
     Click("Box");
+    QTest::qWait(200);
     const QString second = QString::fromStdString(session_.ListBodies().back().id);
     Bridge()->isolate(second);
     ASSERT_EQ(Bridge()->Items().size(), 2);
@@ -1084,7 +1100,7 @@ TEST_F(TabletControlsTest, HidesAndIsolatesBodies) {
 TEST_F(TabletControlsTest, HistoryChangesAnEarlierStep) {
     Click("History");
     Click(Bridge()->History().front().toMap().value("name").toString());
-    ASSERT_TRUE(Shows("Dz"));
+    ASSERT_TRUE(Shows("Length Z"));
     Bridge()->setFeatureParameter("seed", "dz", 50.0);
     EXPECT_NEAR(Volume(), 6000.0 * 50.0, 1.0) << Toast();
 }
@@ -1512,6 +1528,207 @@ TEST_F(TabletControlsTest, AFingerDragsASelectedPart) {
     Bridge()->run("explodeButton");
     QTest::qWait(50);
     EXPECT_FALSE(viewport_->ShowsExplodedView());
+}
+
+TEST_F(TabletControlsTest, AddAsksForSizeAndPosition) {
+    WhenPanelOpens([](QDialog& panel) {
+        for (const auto& [name, value] : {std::pair{"radius", 7.0}, {"height", 12.0}, {"x", 200.0}, {"y", -30.0}, {"z", 5.0}}) {
+            auto* box = panel.findChild<QDoubleSpinBox*>(name);
+            ASSERT_NE(box, nullptr) << name;
+            box->setValue(value);
+        }
+        panel.accept();
+    });
+    Click("Add");
+    Click("Cylinder");
+    QTest::qWait(300);
+    ASSERT_EQ(session_.ListBodies().size(), 2u) << Toast();
+    const auto box = session_.ListBodies().back().bounds;
+    EXPECT_NEAR(box.SizeZ(), 12.0, 0.01);
+    EXPECT_NEAR(0.5 * (box.min.x + box.max.x), 200.0, 0.01);
+    EXPECT_NEAR(0.5 * (box.min.y + box.max.y), -30.0, 0.01);
+    EXPECT_NEAR(box.min.z, 5.0, 0.01);
+
+    // The position can be changed later too.
+    WhenPanelOpens([](QDialog& panel) {
+        auto* x = panel.findChild<QDoubleSpinBox*>("x");
+        ASSERT_NE(x, nullptr);
+        EXPECT_NEAR(x->value(), 200.0, 1.0e-6);
+        x->setValue(150.0);
+        panel.accept();
+    });
+    desktop_->EditStep(session_.ListFeatures().back().id);
+    QTest::qWait(300);
+    const auto moved = session_.ListBodies().back().bounds;
+    EXPECT_NEAR(0.5 * (moved.min.x + moved.max.x), 150.0, 0.01);
+
+    WhenPanelOpens([](QDialog& panel) { panel.reject(); });
+    Click("Add");
+    Click("Box");
+    QTest::qWait(300);
+    EXPECT_EQ(session_.ListBodies().size(), 2u) << "Cancel adds nothing";
+}
+
+TEST_F(TabletControlsTest, PanelsHaveLargeRowsAndDigits) {
+    WhenPanelOpens([this](QDialog& panel) {
+        auto* dx = panel.findChild<QDoubleSpinBox*>("dx");
+        ASSERT_NE(dx, nullptr);
+        EXPECT_GE(dx->height(), 32);
+        EXPECT_LE(panel.geometry().bottom(), workspace_->height());
+        EXPECT_LE(panel.geometry().right(), workspace_->width());
+        auto* keys = panel.findChild<QWidget*>("touchKeys");
+        ASSERT_NE(keys, nullptr);
+        ASSERT_TRUE(keys->isVisible());
+        const auto press = [&](const QString& key) {
+            auto* button = keys->findChild<QPushButton*>("key" + key);
+            ASSERT_NE(button, nullptr) << key.toStdString();
+            EXPECT_GE(button->height(), 32);
+            QTest::mouseClick(button, Qt::LeftButton);
+        };
+        auto* line = dx->findChild<QLineEdit*>();
+        QTest::mouseClick(line, Qt::LeftButton);
+        QTest::qWait(20);
+        press("2");
+        press("5");
+        press("0");
+        press(QString(QChar(0x232B)));
+        press(QLocale().decimalPoint());
+        press("5");
+        panel.accept();
+    });
+    desktop_->EditStep("seed");
+    QTest::qWait(300);
+    EXPECT_NEAR(Volume(), 25.5 * 60.0 * 40.0, 1.0e-3) << Toast();
+}
+
+TEST_F(TabletControlsTest, HintsNameNoKeysThatATabletLacks) {
+    Bridge()->ShowToast("Click the next point. Press Esc to stop.");
+    EXPECT_EQ(Toast(), "Click the next point.");
+    Bridge()->ShowToast("Click a corner, or type the width and height.");
+    EXPECT_EQ(Toast(), "Click a corner.");
+    Bridge()->ShowToast("Place a screw or bolt from the Content Center first.");
+    EXPECT_EQ(Toast(), "Place a screw or bolt with Standard part first.");
+    Bridge()->ShowToast("Box added");
+    EXPECT_EQ(Toast(), "Box added");
+}
+
+TEST_F(TabletControlsTest, AWorkPlaneIsTappedAndSketchedOn) {
+    document::FeatureNode plane;
+    plane.type = document::FeatureType::WorkPlane;
+    plane.name = "Work Plane1";
+    plane.plane.origin = {0.0, 0.0, 80.0};
+    const auto added = session_.AddFeature(plane);
+    ASSERT_TRUE(added.ok) << added.error;
+    emit workspace_->DocumentMutated();
+    const std::string id = session_.ListFeatures().back().id;
+    Bridge()->DatumPicked(id, {}, 500.0, 300.0);
+    EXPECT_EQ(viewport_->SelectedDatum(), id);
+    EXPECT_EQ(Bridge()->SelectionKindString(), "datum");
+    EXPECT_EQ(Bridge()->SelectionLabel(), "Work Plane1");
+    ASSERT_TRUE(Labels(Bridge()->Actions()).contains("Sketch"));
+    Bridge()->run("sketch.on_face");
+    QTest::qWait(100);
+    ASSERT_TRUE(Bridge()->Sketch().value("open").toBool()) << Toast();
+    Bridge()->run("sketch.circle");
+    Drag({500.0, 375.0}, {540.0, 375.0});
+    Click("Done");
+    EXPECT_EQ(session_.ListFeatures().back().referenceFeatureId, id) << "the sketch lies on the plane";
+
+    // A tap on nothing lets go of the plane, and so does a second tap on it.
+    Bridge()->DatumPicked(id, {}, -1000.0, -1000.0);
+    PickNothing();
+    EXPECT_EQ(Bridge()->SelectionKindString(), "none");
+    EXPECT_TRUE(viewport_->SelectedDatum().empty());
+}
+
+TEST_F(TabletControlsTest, AUsedSketchDoesNotStaySelected) {
+    Bridge()->run("sketch:2");
+    Bridge()->run("sketch.rect");
+    QTest::qWait(50);
+    Drag({400.0, 300.0}, {600.0, 450.0});
+    Click("Done");
+    ASSERT_EQ(Bridge()->SelectionKindString(), "sketch");
+    WhenPanelOpens([](QDialog& panel) { panel.accept(); });
+    Bridge()->run("extrudeButton");
+    QTest::qWait(300);
+    ASSERT_EQ(session_.ListBodies().size(), 2u) << Toast();
+    EXPECT_NE(Bridge()->SelectionKindString(), "sketch");
+}
+
+TEST_F(TabletControlsTest, CopiesInItemsHaveNumbersAndShowTheSelection) {
+    const std::string first = AddBox(200.0, 10.0);
+    const std::string second = AddBox(300.0, 10.0);
+    QStringList names;
+    for (const auto& item : Bridge()->Items()) {
+        names << item.toMap().value("name").toString();
+    }
+    EXPECT_EQ(QSet<QString>(names.begin(), names.end()).size(), names.size()) << names.join(", ").toStdString();
+    Pick(SelectionKind::Body, second);
+    for (const auto& item : Bridge()->Items()) {
+        EXPECT_EQ(item.toMap().value("selected").toBool(), item.toMap().value("id").toString().toStdString() == second);
+    }
+}
+
+TEST_F(TabletControlsTest, HistoryUsesPlainWords) {
+    document::FeatureNode pushed;
+    pushed.type = document::FeatureType::PushPullFace;
+    pushed.targetBodyId = "body_1";
+    pushed.targetFaceId = TopFace(session_);
+    pushed.parameters = {{document::param::kOffset, 5.0}};
+    ASSERT_TRUE(session_.AddFeature(pushed).ok);
+    document::FeatureNode row;
+    row.type = document::FeatureType::PatternRectangular;
+    row.targetBodyId = "body_1";
+    row.parameters = {{"spacingX", 200.0}, {"spacingY", 100.0}, {"countX", 2.0}, {"countY", 1.0}, {document::param::kBothSides, 1.0}};
+    const auto added = session_.AddFeature(row);
+    ASSERT_TRUE(added.ok) << added.error;
+    bool sawSwitch = false;
+    for (const auto& step : Bridge()->History()) {
+        for (const auto& each : step.toMap().value("parameters").toList()) {
+            const auto parameter = each.toMap();
+            const QString label = parameter.value("label").toString();
+            EXPECT_FALSE(label.isEmpty());
+            EXPECT_NE(label, parameter.value("name").toString()) << label.toStdString();
+            if (parameter.value("name").toString() == QLatin1String(document::param::kBothSides)) {
+                sawSwitch = true;
+                EXPECT_TRUE(parameter.value("isSwitch").toBool());
+                EXPECT_EQ(parameter.value("unit").toString(), "");
+            }
+        }
+    }
+    EXPECT_TRUE(sawSwitch);
+}
+
+TEST_F(TabletControlsTest, FitAndHomeLeaveRoomForThePanels) {
+    viewport_->renderWindow()->SetSize(1000, 750);
+    for (const bool home : {false, true}) {
+        Bridge()->setCoveredRight(300.0);
+        home ? Bridge()->setView("home") : Bridge()->fitAll();
+        viewport_->FinishTurn();
+        for (int i = 0; i < 8; ++i) {
+            const kernel::Vec3 corner{i & 1 ? 100.0 : 0.0, i & 2 ? 60.0 : 0.0, i & 4 ? 40.0 : 0.0};
+            const auto at = viewport::ProjectToScreen(viewport_->CaptureCameraState(), viewport_->width(), viewport_->height(), corner);
+            ASSERT_TRUE(at);
+            EXPECT_GE(at->x, 90.0) << home;
+            EXPECT_LE(at->x, viewport_->width() - 300.0) << home;
+        }
+    }
+}
+
+TEST_F(TabletControlsTest, TheFileMenuStartsAnAssembly) {
+    QTimer::singleShot(200, workspace_.get(), [this]() {
+        auto* ask = workspace_->findChild<QDialog*>("newDocumentDialog");
+        if (!ask) {
+            ask = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        }
+        ASSERT_NE(ask, nullptr);
+        ask->accept();
+    });
+    Bridge()->UpdateTitle("Part1");
+    Click("Part1");
+    Click("New Assembly");
+    QTest::qWait(400);
+    EXPECT_TRUE(Bridge()->Title().contains("Assembly")) << Bridge()->Title().toStdString();
 }
 
 TEST_F(TabletControlsTest, ShowsNoQmlErrors) {

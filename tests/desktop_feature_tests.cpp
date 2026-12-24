@@ -1,5 +1,6 @@
 // The panels of the modeling commands, and the feature history in the model browser.
 #include "desktop_test_fixture.hpp"
+#include "parameter_dialog.hpp"
 #include "sketch_model_fixture.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/space_sketch.hpp"
@@ -1285,6 +1286,93 @@ TEST_F(DesktopFeatureTest, CopiesAreLeftOutInThePanel) {
     EXPECT_EQ(session.ListFeatures().back().skippedCopies, std::vector<int>{spark3d::document::PatternCopy(1, 1)});
 }
 
+TEST_F(DesktopFeatureTest, APatternTakesSeveralBodies) {
+    const auto bolt = AddBox(10, 10, 10);
+    const auto washer = AddBox(10, 10, 5, {0, 20, 0});
+    Select(bolt);
+    Select(washer, true);
+    ClickAndAccept(QStringLiteral("rectangularPatternButton"), {{"spacingX", 20}, {"countX", 3}, {"countY", 1}});
+    ASSERT_EQ(session.ListFeatures().size(), 4u) << Error();
+    EXPECT_NEAR(Volume(bolt), 3000.0, 1.0e-6);
+    EXPECT_NEAR(Volume(washer), 1500.0, 1.0e-6);
+    Run("edit.undo");
+    EXPECT_EQ(session.ListFeatures().size(), 2u) << "one step for both";
+}
+
+TEST_F(DesktopFeatureTest, ClicksInTheBrowserCollectBodies) {
+    std::vector<std::string> bodies;
+    for (int i = 0; i < 4; ++i) {
+        bodies.push_back(AddBox(10, 10, 10, {0, 20.0 * i, 0}));
+    }
+    workspace.RefreshFromDocument();
+    auto* tree = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"));
+    std::vector<QTreeWidgetItem*> rows;
+    for (const auto& body : bodies) {
+        const auto found = tree->findItems(workspace.NameOfPart(body), Qt::MatchExactly | Qt::MatchRecursive);
+        ASSERT_FALSE(found.isEmpty()) << body;
+        rows.push_back(found.front());
+    }
+    const auto click = [tree](QTreeWidgetItem* row, bool withCtrl = false) {
+        tree->setCurrentItem(row, 0, withCtrl ? QItemSelectionModel::Toggle : QItemSelectionModel::ClearAndSelect);
+        emit tree->itemClicked(row, 0);
+    };
+    click(rows[0]);
+    click(rows[1], true);
+    click(rows[2], true);
+    ClickAndUse(QStringLiteral("rectangularPatternButton"), [&](QDialog& panel) {
+        const auto* field = panel.findChild<QToolButton*>(QStringLiteral("targetBody"));
+        const auto count = [&]() { return static_cast<spark3d::ui::desktop::ParameterDialog&>(panel).ActiveField()->items.size(); };
+        ASSERT_TRUE(field->isChecked());
+        EXPECT_EQ(count(), 3u) << "all that were selected before";
+        click(rows[3]);
+        EXPECT_EQ(count(), 4u) << "a click adds";
+        click(rows[3]);
+        EXPECT_EQ(count(), 3u) << "and takes out again";
+        click(rows[0]);
+        EXPECT_EQ(count(), 2u);
+        click(rows[3], true);
+        EXPECT_EQ(count(), 4u) << "both rows";
+        EXPECT_TRUE(field->isChecked());
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopFeatureTest, PlusKeepsTheValuesOfAHole) {
+    const auto box = AddBox(80, 80, 20);
+    Select(Face(box, up));
+    bool sawNext = false;
+    std::function<void(int, std::function<void(QDialog&)>)> whenOpen;
+    whenOpen = [&](int tries, std::function<void(QDialog&)> use) {
+        QTimer::singleShot(50, &workspace, [&whenOpen, this, tries, use = std::move(use)]() {
+            if (auto* panel = OpenPanel()) {
+                use(*panel);
+            } else if (tries > 0) {
+                whenOpen(tries - 1, use); // The model is still being rebuilt.
+            }
+        });
+    };
+    whenOpen(100, [&](QDialog& panel) {
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("diameter"))->setValue(13.5);
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("offsetU"))->setValue(20.0);
+        whenOpen(100, [&](QDialog& next) {
+            sawNext = true;
+            EXPECT_NEAR(next.findChild<QDoubleSpinBox*>(QStringLiteral("diameter"))->value(), 13.5, 1.0e-9);
+            EXPECT_NEAR(next.findChild<QDoubleSpinBox*>(QStringLiteral("offsetU"))->value(), 0.0, 1.0e-9) << "two holes in one place";
+            next.reject();
+        });
+        panel.findChild<QPushButton*>(QStringLiteral("repeatButton"))->click();
+    });
+    Click(QStringLiteral("holeButton"));
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return sawNext; }, 6000)) << status;
+    EXPECT_EQ(session.ListFeatures().size(), 2u) << Error();
+    // A hole that is started afresh has the usual values.
+    Select(Face(box, up));
+    ClickAndUse(QStringLiteral("holeButton"), [](QDialog& panel) {
+        EXPECT_NE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("diameter"))->value(), 13.5);
+        panel.reject();
+    });
+}
+
 TEST_F(DesktopFeatureTest, SplitFaceDividesTheSelectedFace) {
     const auto box = AddBox(40, 40, 20);
     const double left = session.GetBodyBoundingBox(box).value.min.x;
@@ -1776,7 +1864,7 @@ TEST_F(DesktopFeatureTest, AFormIsAddedAndPulledIntoShape) {
     }
     Select(top);
     ClickAndUse(QStringLiteral("editFormButton"), [&](QDialog& panel) {
-        EXPECT_EQ(panel.findChild<QToolButton*>(QStringLiteral("parts"))->text(), QStringLiteral("1 item"));
+        EXPECT_EQ(panel.findChild<QToolButton*>(QStringLiteral("parts"))->text(), QStringLiteral("1 face of Solid1"));
         Accept(panel, {{"outward", 10}});
     });
     EXPECT_TRUE(Error().empty()) << Error();

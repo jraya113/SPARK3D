@@ -66,6 +66,8 @@ public:
     [[nodiscard]] bool IsDraggingHandle() const noexcept;
     /// See ModelScene::SetOpenSketch.
     void SetOpenSketch(const std::string& id);
+    /// See ModelScene::SetGridPlane.
+    void SetGridPlane(const kernel::Plane3& plane);
 
     /// See ModelScene::SetSurroundings.
     void SetSurroundings(const std::vector<kernel::Shape>& shapes);
@@ -97,6 +99,7 @@ public:
     void SetAnnotationsPickable(bool on);
     /// Lets clicks pick planes and axes also while they cannot pick annotations.
     void SetDatumsPickable(bool on);
+    [[nodiscard]] bool DatumsPickable() const noexcept;
     /// Which annotation is under a point given in widget pixels. 0 for none.
     [[nodiscard]] int AnnotationAt(double x, double y);
 
@@ -109,8 +112,12 @@ public:
     /// Selects a plane, axis or point of the origin or a work plane, and nothing else. An empty ID
     /// only takes that selection back.
     void SelectDatum(const std::string& id);
+    /// The same, and tells about it like a click.
+    void PickDatum(const std::string& id);
     [[nodiscard]] const std::string& SelectedDatum() const noexcept;
     [[nodiscard]] bool IsDatumDrawn(const std::string& id) const;
+    /// The plane, axis or point at a place in widget pixels, where ItemAt found `item`. Empty for none.
+    [[nodiscard]] std::string DatumAt(double x, double y, const SelectionInfo& item);
 
     /// See ModelScene::SetSection.
     void SetSection(const std::optional<kernel::Plane3>& plane);
@@ -164,8 +171,8 @@ public:
     void SetSelectionFilter(SelectionFilter filter);
     [[nodiscard]] SelectionFilter CurrentSelectionFilter() const noexcept;
     /// While this is on, every click adds to the selection, as if Ctrl were held. With `anything`,
-    /// the items may be of different kinds and bodies.
-    void SetClicksAdd(bool on, bool anything = false);
+    /// the items may be of different kinds and bodies, or of one body with `oneBody`.
+    void SetClicksAdd(bool on, bool anything = false, bool oneBody = false);
     /// Whether dragging the left button over the view selects with a window, in MouseStyle::Cad. To
     /// the right it takes what is inside the window, and to the left also what the window touches.
     /// Without Ctrl or Shift it replaces the selection. It is on at first. Off when one item is asked for.

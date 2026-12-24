@@ -2,6 +2,7 @@
 
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -58,6 +59,33 @@ TEST_F(DesktopInterfaceTest, EdgesPickedInTheOpenPanelAreAllRounded) {
     Select(upright.at(0));
     ClickAndAccept(QStringLiteral("filletButton"));
     EXPECT_LT(both, Volume(box) - 1.0);
+}
+
+TEST_F(DesktopInterfaceTest, EmptyTickBoxesCanBeSeen) {
+    AddBox(10, 10, 10);
+    ClickAndUse(QStringLiteral("massPropertiesButton"), [](QDialog& panel) {
+        auto* box = panel.findChild<QCheckBox*>(QStringLiteral("keepCenter"));
+        ASSERT_NE(box, nullptr);
+        const auto strongest = [&]() { // How far the box at the left stands out from what is around it
+            const QImage picture = box->grab().toImage();
+            const int around = qGray(picture.pixel(picture.width() - 1, 0));
+            int most = 0;
+            for (int y = 0; y < picture.height(); ++y) {
+                for (int x = 0; x < 12; ++x) {
+                    most = std::max(most, std::abs(qGray(picture.pixel(x, y)) - around));
+                }
+            }
+            return most;
+        };
+        box->setChecked(false);
+        EXPECT_GT(strongest(), 70);
+        box->setChecked(true);
+        EXPECT_GT(strongest(), 70);
+        panel.reject();
+    });
+    for (const char* mark : {"light", "dark"}) {
+        EXPECT_FALSE(QImage(QStringLiteral(":/spark3d/ui/icons/check-%1.png").arg(QLatin1String(mark))).isNull());
+    }
 }
 
 TEST_F(DesktopInterfaceTest, OpeningACommandClosesThePanelOfTheLastOne) {

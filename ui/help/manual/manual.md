@@ -208,7 +208,7 @@ Most modeling commands open a panel over the 3D view and show a preview of the r
 1. If the panel asks for a face, edge or body, click it in the 3D view. An item that was selected before is already filled in.
 2. Set the values. Drag an arrow on the model, type in the box beside the arrow, or type in the panel. A number field also takes a formula, such as `width / 2`.
 3. Choose the options by their icons. Point at an icon to read what it does.
-4. Click **OK** or press **Enter**. Click **+** instead to apply and start the same command again. **Cancel** or **Esc** closes the panel without a change.
+4. Click **OK** or press **Enter**. Click **+** instead to apply and start the same command again with the same settings. **Cancel** or **Esc** closes the panel without a change.
 
 ![The Extrude panel over the 3D view, with a preset list, the profile, icons for direction, extents and result, and fields for distance and taper. The preview shows the plate, with an arrow and a number box on it.](images/extrude-panel.png)
 
@@ -219,6 +219,8 @@ The status bar and a note at the pointer say what to click next. When nothing is
 Click the right mouse button while a panel is open for **OK**, **Cancel**, **Apply and New** and the options of the command.
 
 Settings that you use often can be kept as a preset. Set the values, click the disk at the top of the panel and type a name. Choose the name from the list the next time. **Last Used** brings back the values from the last time. A preset does not keep what you clicked, nor the result.
+
+In Tablet mode, the rows are larger and a number pad is at the bottom of the panel. Tap a value, then its digits.
 
 You can turn and zoom the view while a panel is open. Drag the panel by its title if it is in the way. If the feature cannot be made, the panel stays open and the reason appears at the bottom of the 3D view.
 
@@ -349,6 +351,8 @@ Shows the model without perspective. Parallel edges stay parallel, which makes s
 #### Perspective {#perspectiveButton icon=perspective}
 
 Shows the model as the eye sees it. Parts that are farther away look smaller.
+
+An open sketch that you look at squarely is always shown without perspective, so that the model lines up with it.
 
 #### Perspective with Ortho Faces {#perspectiveOrthoFacesButton icon=perspective-ortho-faces}
 
@@ -564,6 +568,8 @@ Opens a flat drawing on a face or on a plane, and turns the view to look straigh
 
 On a round face, such as a shaft, the sketch lies on the plane that touches the face where you clicked, to the nearest degree. The **Angle** of the sketch in [Parameters](#parametersButton) turns it around the axis.
 
+The XZ plane opens from the front, with Z up.
+
 You can also right-click a plane in the model browser and choose **New Sketch**.
 
 #### Edit Sketch {#tablet.edit_sketch icon=edit-sketch}
@@ -576,7 +582,7 @@ In Desktop mode, double-click the sketch in the model browser. A sketch that a s
 
 Keeps the sketch and goes back to the tab that you started it from, such as Sheet Metal.
 
-The view turns back to where it was, unless you turned it while the sketch was open.
+The view turns back to where it was, unless you turned it while the sketch was open. It zooms out if the sketch would not fit.
 
 **Esc** stops the tool and then clears the selection. It does not finish the sketch.
 
@@ -879,7 +885,7 @@ In Tablet mode, select what to measure first. To measure between two things, cli
 
 For a slanted line or two points, the place you click decides what is measured: above or below gives the width, beside gives the height, and elsewhere gives the straight length. Drag a size to move it.
 
-You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. A circle gets its diameter and an arc its radius. From a [centerline](#sketch.centerline), the size is the diameter of the turned part. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
+You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. The origin counts as a point. A circle gets its diameter and an arc its radius. From a [centerline](#sketch.centerline), the size is the diameter of the turned part. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
 
 #### Auto Dimension {#sketch.auto_dimension icon=sketch-auto-dimension}
 
@@ -1050,7 +1056,7 @@ To move a face instead, use [Direct](#directEditButton).
 
 Turns areas of a sketch around one of its axes or lines, up to 360°.
 
-Drag the round arrow or type the angle.
+It starts with a centerline of the sketch, or else with an axis that does not run through the profile. Drag the round arrow or type the angle.
 
 #### Sweep {#sweepButton model.sweep icon=sweep}
 
@@ -1207,7 +1213,7 @@ Rounds edges, or a whole face between two others. Select one or more edges, or a
 
 #### Chamfer {#chamferButton mini.model.chamfer model.chamfer edit.chamfer icon=chamfer}
 
-Bevels one or more edges.
+Bevels one or more edges. A face stands for all of its edges.
 
 Set one distance, two distances, or a distance and an angle. With **Only a part of one straight edge**, the chamfer begins at a distance from the end and has a length of its own.
 
@@ -1501,7 +1507,7 @@ Adds a helper point for work planes and work axes.
 
 ### Repeat and mirror {#pattern}
 
-Set **Repeat** to **The whole body**, or to **Chosen features** to repeat only some holes or other features. The copies become part of the same body.
+Set **Repeat** to **The whole body**, or to **Chosen features** to repeat only some holes or other features. The copies become part of the same body. Rectangular, circular and mirror also take several whole bodies: click them all in **Bodies**.
 
 #### Rectangular Pattern {#rectangularPatternButton model.pattern_rect icon=pattern-rect}
 
@@ -2243,6 +2249,7 @@ Finds faults in the geometry of one or more bodies, and colors them on the model
 | Yellow | A face that is narrower than the limit |
 | Purple | A damaged face, for example one that crosses itself |
 | Blue | An edge where parts of a solid touch only along a line. Nobody can make that. Let them overlap, or move them apart |
+| Teal | A hole or another round face that just reaches the next face, so that the wall between them has no thickness |
 
 **Tiny is less than** sets the limit for edges and narrow faces. [Heal Surfaces](#healButton) repairs what it finds. The command is in the **Inspect** tab. On the tablet, it checks the solids, and the result appears in the status bar.
 
@@ -2688,6 +2695,8 @@ The library has over 100 kinds of parts in about 3,000 sizes. SPARK3D builds eac
 3. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
 4. Choose **OK**, or **+** to place another one.
 
+On a hole or shaft, an [Insert constraint](#constrainButton) holds the part there, so it goes along when the hole or the part around it moves. To let go, delete the constraint in the browser. On a flat face, the part only stands in its place.
+
 The categories are:
 
 - **Bolts and screws**: hex, flange, structural, socket, low head, button, countersunk, shoulder, slotted, cross recessed, carriage and lag screws, and eye bolts.
@@ -2746,6 +2755,8 @@ Holds two parts together at their faces, axes or edges, and keeps them so when t
 You can also use the planes, axes and center of a part, its work features, and those of the assembly. Click them in the browser while the panel asks for a place. Those of a part are in the **Origin** folder below it.
 
 The part that is not grounded moves. Each constraint is a step in the browser: double-click it to change it, or delete it to let go. Point at a part in the browser to see in how many ways it can still move. When a new constraint contradicts the others, SPARK3D says so and leaves it out.
+
+With **+**, the next constraint starts with the same type.
 
 In a document without placed parts, Constrain moves one body once. Choose the face that stays and the face that moves from the lists.
 
@@ -3036,8 +3047,8 @@ The new part does not follow later changes of the assembly: run **Simplify** aga
 Repeats a part at every place of a pattern that another part has inside, such as a screw at every hole of a flange.
 
 1. Place the screw and hold it in the first hole.
-2. Choose **Follow Pattern** and select the screw. To repeat more parts at once, such as a screw and its washer, select them all before the command.
-3. Click the flange. When it has several patterns, choose one under **Follows**.
+2. Choose **Follow Pattern** and select the screw. To repeat more parts at once, such as a screw and its washer, click them all, in the view or in the model browser. A second click takes a part out again.
+3. Click the field **Pattern in**, then the flange. When it has several patterns, choose one under **Follows**.
 
 When the screw sits in another hole than the first one, change **The part is at place**. The preview shows where the copies go. When the flange gets more holes later, **Update Parts** also adds the screws.
 
@@ -5278,6 +5289,7 @@ Tablet mode is a layout for a touchscreen or pen. The model fills the screen, an
 | --- | --- |
 | Select a face or edge | Tap it |
 | Select a whole body | Double-tap it, or tap it in **Items** |
+| Select a work plane, axis or point | Tap it. **Sketch** then draws on a plane |
 | Turn the view | Drag with one finger. The model stays upright |
 | Move a part of an assembly | Double-tap it, then drag it with one finger |
 | Pan or zoom | Drag or pinch with two fingers |
@@ -5380,7 +5392,7 @@ Goes back to the model. The drawing stays in the document.
 
 Holds ready shapes and parts, from a box to gears and rocket parts.
 
-It has the box, cylinder and sphere, freeform shapes, placed components, standard parts, and the parts of the [Design](#design) and [Rocket](#rockets) tabs.
+A box, cylinder or sphere asks for its size and position first. The menu also has freeform shapes, placed components, standard parts, and the parts of the [Design](#design) and [Rocket](#rockets) tabs.
 
 #### Construct menu {#tablet.construct icon=construct}
 
@@ -5401,6 +5413,8 @@ Holds everything else, in one group for each desktop tab: assembly, sheet metal,
 #### Items {#tablet.items icon=items}
 
 Lists the bodies and sketches. Tap one to select it, or tap the eye to hide or show a body.
+
+Copies with the same name have a number, in the order in which they were made.
 
 #### History {#tablet.history icon=history}
 

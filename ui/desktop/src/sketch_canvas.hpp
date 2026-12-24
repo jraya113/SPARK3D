@@ -87,9 +87,10 @@ public:
     void SetProjector(Projector projector) { projector_ = std::move(projector); }
 
     /// Opens a sketch on `plane`. `model` holds the edges of the bodies to project from, and
-    /// `around` the points of the model that should be in view.
+    /// `around` the points of the model that should be in view. `fromBehind` shows the sketch from the
+    /// side that the plane faces away from, with its first axis running left.
     void Open(document::SketchData sketch, const kernel::Plane3& plane, std::vector<sketch::ProjectedEdge2D> model,
-              std::vector<kernel::Vec3> around);
+              std::vector<kernel::Vec3> around, bool fromBehind = false);
 
     [[nodiscard]] sketch::SketchEditor& Editor() { return editor_; }
     [[nodiscard]] const sketch::SketchEditor& Editor() const { return editor_; }
@@ -148,7 +149,10 @@ public:
     void FitAll();
     /// Turns the view so that the sketch is seen head-on, and shows all of it.
     void FaceSketch(bool animate);
-    [[nodiscard]] bool FacesSketch() const;
+    [[nodiscard]] bool FacesSketch() const { return FacesSketch(camera_); }
+    [[nodiscard]] bool FacesSketch(const viewport::CameraState& camera) const;
+    /// The view from before the sketch. It is made wider when what was drawn would run out of it.
+    [[nodiscard]] viewport::CameraState BackTo(const viewport::CameraState& before) const;
 
     // --- Touch and pen input, in widget coordinates ---
     void Tap(const QPointF& at);
@@ -212,8 +216,15 @@ private:
 
     void SetCamera(const viewport::CameraState& camera);
     void MoveCamera(const viewport::CameraState& camera, bool animate);
+    /// Comes closer after the first closed shape of a new part, when that is tiny on the screen.
+    void EnlargeSmallShape();
     [[nodiscard]] viewport::CameraState Fitted(const viewport::CameraState& camera) const;
     [[nodiscard]] kernel::Vec3 InModel(const kernel::Vec2& at) const;
+    /// The direction from the sketch to where it is seen from
+    [[nodiscard]] kernel::Vec3 Front() const;
+    /// Seen from behind, the first axis of the sketch and the direction of a line are mirrored, but
+    /// people type sizes as they see them.
+    [[nodiscard]] bool IsMirrored(std::size_t size, bool isAngle) const;
     /// From the sketch to the screen. The third coordinate is the depth, 1 without perspective.
     [[nodiscard]] const QTransform& Lens() const;
     /// The distance on the screen.
@@ -327,6 +338,7 @@ private:
     QPointer<viewport::ViewportWidget> view_;
     Projector projector_;
     kernel::Plane3 plane_{};
+    bool fromBehind_ = false;
     std::vector<kernel::Vec3> around_;
     viewport::CameraState camera_{};
     void DrawImages(QPainter& painter);

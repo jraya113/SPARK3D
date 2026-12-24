@@ -214,6 +214,10 @@ void DesktopWorkspace::OnValidate() {
             Refuse(tr("Parts of %1 touch only along a line. Such a part cannot be made. Let them overlap, or move them apart.").arg(NameOfPart(body.id)));
             return;
         }
+        if (std::ranges::count(faults.value, kernel::FaultKind::EmptyWall, &kernel::Fault::kind) > 0) {
+            Refuse(tr("%1 has a wall without thickness: a round face just reaches another face. Move it, or change its size.").arg(NameOfPart(body.id)));
+            return;
+        }
     }
     emit StatusMessage(tr("No faults found in the model."));
 }

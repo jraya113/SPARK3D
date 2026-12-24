@@ -41,6 +41,7 @@ struct SourceEdge {
     enum class Kind { Line,
                       Circle,     // Seen from the front, also an arc
                       SideCircle, // Seen from the side, so it looks like a line from Low to High
+                      SideArc,    // The same, but it does not reach the full width of its circle
                       Other };
     std::string body;
     std::string edge;

@@ -275,12 +275,17 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
     }
     sketchCanvas_->SetView(viewport_);
     sketchCanvas_->SetUnit(Unit());
-    sketchCanvas_->Open(refreshed.Data(), place.plane, std::move(model), std::move(corners));
+    // The XZ plane of the origin faces the back of the model.
+    const auto base = place.parameters.find(document::param::kPlane);
+    const bool fromBehind = place.targetFaceId.empty() && place.referenceFeatureId.empty() && base != place.parameters.end() &&
+                            static_cast<int>(base->second) == static_cast<int>(document::StandardPlane::XZ);
+    sketchCanvas_->Open(refreshed.Data(), place.plane, std::move(model), std::move(corners), fromBehind);
     if (viewport_) {
         viewport_->FinishTurn();
         viewBeforeSketch_ = viewport_->CaptureCameraState();
         viewport_->ClearSelection(); // Its highlight would cover the place to draw on.
         viewport_->SetOpenSketch(place.id);
+        viewport_->SetGridPlane(place.plane);
         viewport_->SetDatumsVisible(false); // The sketch draws its own axes.
     }
     EnterSketchMode();
@@ -399,20 +404,24 @@ void DesktopWorkspace::FaceSketch() {
     sketchCanvas_->FaceSketch(viewOptions_.animate);
 }
 
+bool DesktopWorkspace::FacesOpenSketch(const viewport::CameraState& camera) const {
+    return inSketch_ && viewBeforeSketch_ && sketchCanvas_->FacesSketch(camera);
+}
+
 void DesktopWorkspace::LeaveSketchView() {
     if (viewport_ && viewBeforeSketch_) {
         viewport_->FinishTurn();
-        // Someone who turned the view while sketching wants to keep it.
-        if (sketchCanvas_->FacesSketch()) {
-            viewport_->TurnTo(InProjection(*viewBeforeSketch_), viewOptions_.animate);
-        }
     }
-    viewBeforeSketch_.reset();
+    // Someone who turned the view while sketching wants to keep it.
+    if (const auto before = std::exchange(viewBeforeSketch_, {}); viewport_ && before && sketchCanvas_->FacesSketch()) {
+        viewport_->TurnTo(InProjection(sketchCanvas_->BackTo(*before)), viewOptions_.animate);
+    }
     if (viewport_) {
         if (sketchSliced_) {
             viewport_->SetSectionView(sectionBeforeSketch_);
         }
         viewport_->SetDatumsVisible(true);
+        viewport_->SetGridPlane({});
     }
     sketchSliced_ = false;
 }

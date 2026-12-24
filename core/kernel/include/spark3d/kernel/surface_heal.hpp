@@ -11,7 +11,8 @@ enum class FaultKind {
     SmallEdge, // Shorter than the limit
     Sliver,    // A face that is narrower than the limit
     BadFace,   // Crosses itself, or its border doesn't fit to it
-    LineTouch  // An edge where parts of a solid touch without a wall between them, which nobody can make
+    LineTouch, // An edge where parts of a solid touch without a wall between them, which nobody can make
+    EmptyWall  // A round face that just reaches another face, so that the wall between them has no thickness
 };
 
 struct Fault {

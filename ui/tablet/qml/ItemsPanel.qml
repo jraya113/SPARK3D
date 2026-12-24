@@ -43,6 +43,8 @@ Panel {
                 width: parent.width - (eye.visible ? 46 : 0)
                 text: row.modelData.name
                 icon: row.modelData.icon
+                active: row.modelData.selected
+                elide: Text.ElideMiddle // Copies differ at the end of their names
                 onClicked: tabletBridge.selectItem(row.modelData.id)
             }
             IconButton {

@@ -44,6 +44,7 @@ public:
     void ClearPreview();
     /// See ModelScene::SetOpenSketch.
     void SetOpenSketch(const std::string& id);
+    void SelectDatum(const std::string& id);
     void RestoreCameraState(const viewport::CameraState& camera);
     void SetStandardView(viewport::StandardView view);
     void FitAll();
@@ -74,6 +75,8 @@ signals:
     /// Result of PickAt, with the point and `twice` as they were given. Kind None means that
     /// empty space was tapped.
     void Picked(const spark3d::viewport::SelectionInfo& item, double x, double y, bool twice);
+    /// A tap found a work plane, axis or point, with what a pick finds there without it.
+    void DatumPicked(const std::string& id, const spark3d::viewport::SelectionInfo& item, double x, double y);
     /// The person orbited, panned or zoomed, or the view was reset.
     void CameraMoved(const spark3d::viewport::CameraState& camera);
     /// The same as the signals of ViewportWidget.
@@ -92,6 +95,7 @@ private:
     std::vector<viewport::BodyGeometry> bodies_;
     std::vector<viewport::SketchGeometry> sketches_;
     std::vector<drawing::ModelAnnotation> annotations_;
+    std::vector<document::Datum> datums_;
     std::string openSketch_;
     std::vector<std::string> hidden_;
     viewport::DisplayMode displayMode_ = viewport::DisplayMode::ShadedWithEdges;

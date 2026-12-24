@@ -117,7 +117,8 @@ CameraState DesktopWorkspace::InProjection(const CameraState& camera) const {
     if (viewport_ && viewport_->parentWidget() != viewportHost_) {
         return camera; // The tablet does not change the projection while the view turns.
     }
-    const bool flat = viewOptions_.projection == Projection::Orthographic ||
+    // In perspective, what lies in front of an open sketch would not line up with it.
+    const bool flat = viewOptions_.projection == Projection::Orthographic || FacesOpenSketch(camera) ||
                       (viewOptions_.projection == Projection::PerspectiveOrthoFaces &&
                        !viewport::FaceInView(camera, documentView_.frame).IsNone());
     return viewport::WithPerspective(camera, !flat);

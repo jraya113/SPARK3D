@@ -1,10 +1,15 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
 class QImage;
 class QPainter;
+
+namespace spark3d::document {
+struct FeatureNode;
+}
 
 namespace spark3d::ui::shell {
 
@@ -108,6 +113,8 @@ public:
     [[nodiscard]] virtual bool WantsPicks() const = 0;
 
     // --- Steps of the history, by feature ID. Each asks the person when other steps are affected. ---
+    /// Adds a new step after the person has set its values in its panel, which begins with those of `start`.
+    virtual void AddStep(const std::function<document::FeatureNode()>& start) = 0;
     /// Opens the panel or the sketch that the step was made with.
     virtual void EditStep(const std::string& featureId) = 0;
     virtual void DeleteStep(const std::string& featureId) = 0;

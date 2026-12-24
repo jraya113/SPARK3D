@@ -164,6 +164,11 @@ DropButton::DropButton(QWidget* parent, const QString& text, const std::vector<R
         });
     }
     connect(this, &QToolButton::clicked, this, [this, run]() { run(items_[current_]); });
+    connect(list_, &QMenu::aboutToHide, this, [this]() {
+        // The open list keeps the mouse, so the button never learns that the pointer has left it.
+        setAttribute(Qt::WA_UnderMouse, rect().contains(mapFromGlobal(QCursor::pos())));
+        update();
+    });
     for (const auto& item : items_) {
         if (Show(item.name)) {
             break;

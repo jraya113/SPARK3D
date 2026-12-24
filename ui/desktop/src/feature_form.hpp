@@ -46,6 +46,10 @@ public:
     [[nodiscard]] const std::string& HideAfter() const { return hideAfter_; }
     /// More bodies that get a feature like this one, or nothing.
     [[nodiscard]] const std::vector<std::string>& AlsoFor() const { return alsoFor_; }
+    /// The edge or face that was picked for a standard part to sit on, or nothing.
+    [[nodiscard]] const std::string& SeatItem() const { return seatItem_; }
+    /// The standard part goes in from the other side than before.
+    [[nodiscard]] bool IsTurnedOver() const { return isTurnedOver_; }
     /// The user touched an input.
     [[nodiscard]] bool WasChanged() const { return changed_; }
 
@@ -91,6 +95,8 @@ private:
     PickField* TargetFace(const QString& request);
     PickField* TargetFaces(const QString& label, const QString& request);
     PickField* TargetBody(const QString& request);
+    /// The same for a new feature that can be made for several bodies at once. See AlsoFor.
+    PickField* TargetBodies(const QString& request);
     /// A face that is stored as toolBodyId and toolFaceId.
     PickField* ToolFace(const char* name, const QString& label, const QString& request, bool optional = false);
 
@@ -138,6 +144,8 @@ private:
     bool eventFilter(QObject* watched, QEvent* event) override;
     /// The interface with a mouse, and not the tablet's
     [[nodiscard]] bool OnDesktop() const;
+    /// Whether the body has something behind the plane of the sketch, and before it.
+    [[nodiscard]] std::pair<bool, bool> SidesOfSketch(const QComboBox* sketch, const std::string& bodyId) const;
     /// Returns the choice of what the feature makes. With `surfaces`, its last item is a surface.
     QComboBox* ResultInputs(QComboBox* sketch, QComboBox* side = nullptr, bool surfaces = false);
     [[nodiscard]] bool IsOpenSketch(const QComboBox* sketch) const;
@@ -392,6 +400,8 @@ private:
     void OnChange(std::function<void()> update);
     void Changed();
     void ShowPreview();
+    /// Shows the whole part when another one was chosen from the Content Center and does not fit in the view.
+    void FitNewPart(const document::FeatureNode& feature, const document::FeaturePreview& preview);
     [[nodiscard]] QString Problem();
 
     static constexpr double kReach = 100000.0; // Farther than any part is large
@@ -413,6 +423,9 @@ private:
     std::function<QString()> problemOfInputs_; // Why Read() could not use the inputs, or nothing
     mutable std::string hideAfter_; // Set by Read()
     mutable std::vector<std::string> alsoFor_; // Set by Read()
+    mutable std::string seatItem_;             // Set by Read()
+    mutable bool isTurnedOver_ = false;        // Set by Read()
+    std::string partInPreview_;                // Type and size from the Content Center
     ValueBox* aroundAxis_ = nullptr;           // Where a hole is on a round face
     bool dragging_ = false; // The mouse sets the inputs, so the preview keeps up with it
     bool changed_ = false;

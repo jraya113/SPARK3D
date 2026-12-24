@@ -204,7 +204,7 @@ void DesktopWorkspace::OnOpenPart() {
     const QStringList back = returnTo_ + QStringList{documentPath_};
     if (OpenInTab(QString::fromStdString(selected->componentFile))) {
         returnTo_ = back;
-        emit StatusMessage(tr("Opened %1. Choose Assemble > Return to go back.").arg(documentName_));
+        emit StatusMessage(tr("Opened %1. To go back, choose the tab of the assembly.").arg(documentName_));
     }
 }
 

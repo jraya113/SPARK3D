@@ -56,6 +56,9 @@ bool FeatureForm::Build() {
     if (!AddInputs()) {
         return false;
     }
+    if (IsNew()) {
+        KeepWhenRepeated(panel_, QString::fromStdString(document::FeatureTypeName(start_.type)));
+    }
     if (OnDesktop() && !panel_.findChildren<ValueBox*>().isEmpty()) {
         panel_.AddOnTop(new PresetRow(panel_, QString::fromStdString(document::FeatureTypeName(start_.type))));
     }

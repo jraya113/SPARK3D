@@ -228,6 +228,7 @@ void DesktopWorkspace::BuildAssembleTool() {
              }
              Report(result, {});
              assembled_ = session_.ContentId();
+             QTimer::singleShot(0, this, &DesktopWorkspace::HintToGround); // After the message of the tool
              return QString();
          },
          [this]() {

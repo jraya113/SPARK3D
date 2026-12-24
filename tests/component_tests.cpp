@@ -1611,6 +1611,112 @@ TEST_F(ComponentTest, CopiesFollowAPatternInsideAPart) {
     EXPECT_EQ(session.ListBodies().size(), 7U);
 }
 
+TEST_F(ComponentTest, AStandardPartStaysInItsHole) {
+    // Two holes in a row, 20 mm apart
+    const auto path = folder / "parts" / "strip.spark3d";
+    const auto saveStrip = [&](double y) {
+        DocumentSession part;
+        const auto body = AddBox(part, 60, 40, 10, {-30, -20, 0});
+        FeatureNode hole;
+        hole.type = FeatureType::Hole;
+        hole.targetBodyId = body;
+        for (const auto& face : part.ListFaces(body)) {
+            if (face.info.normal.z > 0.99) {
+                hole.targetFaceId = face.id;
+            }
+        }
+        hole.parameters = {{param::kDiameter, 9.0}, {param::kThroughAll, 1.0}, {param::kOffsetU, y}};
+        const auto drilled = part.AddFeature(hole);
+        ASSERT_TRUE(drilled.ok) << drilled.error;
+        FeatureNode row;
+        row.type = FeatureType::PatternRectangular;
+        row.targetBodyId = body;
+        row.referenceFeatureIds = {drilled.affectedFeatureIds.at(0)};
+        row.parameters = {{param::kCountX, 2.0}, {param::kCountY, 1.0}, {param::kSpacingX, 20.0}};
+        const auto repeated = part.AddFeature(row);
+        ASSERT_TRUE(repeated.ok) << repeated.error;
+        Save(part, path);
+    };
+    for (const bool grounded : {true, false}) {
+        for (const bool below : {false, true}) {
+            SCOPED_TRACE(std::string(grounded ? "grounded" : "loose") + (below ? ", turned over" : ""));
+            saveStrip(0.0);
+            DocumentSession session;
+            auto strip = Component(path);
+            strip.parameters[param::kGrounded] = grounded ? 1.0 : 0.0;
+            const auto plate = session.AddFeature(strip).affectedBodyIds.at(0);
+            std::string rim;
+            std::string wall;
+            for (const auto& edge : session.ListEdges(plate)) {
+                if (edge.info.radius > 0.0 && std::abs(edge.info.center.z - 10.0) < 1.0e-6 && std::abs(edge.info.center.x) < 1.0e-6) {
+                    rim = edge.id;
+                }
+            }
+            for (const auto& face : session.ListFaces(plate)) {
+                if (face.info.surfaceType == spark3d::kernel::FaceSurfaceType::Cylinder && std::abs(face.info.centroid.x) < 1.0) {
+                    wall = face.id;
+                }
+            }
+            ASSERT_FALSE(rim.empty());
+            ASSERT_FALSE(wall.empty());
+            FeatureNode bolt;
+            bolt.type = FeatureType::Component;
+            bolt.componentFile = "library:iso-4017?size=M8&length=30";
+            bolt.component = library.Load(bolt.componentFile);
+            bolt.plane = spark3d::document::PlaceFromAngles({0, 0, 10}, {below ? 180.0 : 0.0, 0, 0});
+            const auto screw = session.AddFeature(bolt).affectedBodyIds.at(0);
+            const auto middle = [&](const std::string& body) {
+                const auto box = session.GetBodyBoundingBox(body).value;
+                return Vec3{0.5 * (box.min.x + box.max.x), 0.5 * (box.min.y + box.max.y), 0.5 * (box.min.z + box.max.z)};
+            };
+            const Vec3 before = middle(screw);
+            EXPECT_FALSE(spark3d::document::HoldOnSeat(session, session.ListFaces(screw).front().id, plate)) << "not on a rim";
+            const auto onWall = spark3d::document::HoldOnSeat(session, wall, screw);
+            ASSERT_TRUE(onWall);
+            EXPECT_EQ(onWall->toolFaceId, rim) << "the end where it sits";
+            const auto hold = spark3d::document::HoldOnSeat(session, rim, screw);
+            ASSERT_TRUE(hold);
+            EXPECT_TRUE(spark3d::document::HoldsOnSeat(*hold, screw));
+            EXPECT_FALSE(spark3d::document::HoldsOnSeat(*hold, plate));
+            const auto held = session.AddFeature(*hold);
+            ASSERT_TRUE(held.ok) << held.error;
+            EXPECT_NEAR(middle(screw).z, before.z, 1.0e-3) << "it stays where it was put";
+            FeatureNode follow;
+            follow.type = FeatureType::PatternFollow;
+            follow.targetBodyId = screw;
+            follow.toolBodyId = plate;
+            follow.sourceId = session.ListFeatures()[0].component->patterns.at(0).id;
+            const auto copied = session.AddFeature(follow);
+            ASSERT_TRUE(copied.ok) << copied.error;
+            const auto copy = session.ListBodies().back().id;
+            EXPECT_NEAR(middle(copy).x, 20.0, 1.0e-3);
+
+            // The hole moves in the file of the part.
+            saveStrip(7.0);
+            auto changed = session.ListFeatures()[0];
+            changed.component = library.Load(changed.componentFile);
+            const auto updated = session.UpdateFeature(changed);
+            ASSERT_TRUE(updated.ok) << updated.error;
+            EXPECT_NEAR(middle(plate).y, 0.0, 1.0e-3) << "the plate stays";
+            const double moved = middle(screw).y; // Which way U runs is up to the face.
+            EXPECT_NEAR(std::abs(moved), 7.0, 1.0e-3);
+            EXPECT_NEAR(middle(copy).y, moved, 1.0e-3);
+            EXPECT_NEAR(middle(copy).x, 20.0, 1.0e-3);
+
+            if (!grounded) { // The plate takes them along.
+                const auto drag = session.DragComponent(plate, {0, 0, 0});
+                ASSERT_TRUE(drag) << drag.error;
+                ASSERT_TRUE(session.SetComponentPlaces(drag.value->To({50, 30, 0})).ok);
+                const Vec3 now = middle(plate);
+                EXPECT_GT(now.x, 20.0);
+                EXPECT_NEAR(middle(screw).x, now.x, 1.0e-3);
+                EXPECT_NEAR(middle(screw).y, now.y + moved, 1.0e-3);
+                EXPECT_NEAR(middle(copy).x, now.x + 20.0, 1.0e-3);
+            }
+        }
+    }
+}
+
 TEST_F(ComponentTest, SomePartsCanBeLeftOut) {
     const auto plate = SavePlate();
     const auto bolt = folder / "parts" / "bolt.spark3d";

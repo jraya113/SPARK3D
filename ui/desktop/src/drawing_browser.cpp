@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMenu>
+#include <QShortcut>
 #include <QTabBar>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
@@ -101,6 +102,9 @@ void DesktopWorkspace::BuildDrawingBrowser(QWidget* pane) {
             }, Qt::QueuedConnection);
         }
     });
+    auto* remove = new QShortcut(QKeySequence(Qt::Key_Delete), drawingBrowser_);
+    remove->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(remove, &QShortcut::activated, this, [this]() { drawingCanvas_->DeleteSelected(); });
     connect(drawingBrowser_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
         const int id = item->data(0, kRoleItem).toInt();
         const QVariant sheet = item->data(0, kRoleSheet);

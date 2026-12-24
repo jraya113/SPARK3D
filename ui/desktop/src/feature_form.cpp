@@ -2,6 +2,9 @@
 
 #include "spark3d/document/constraint_items.hpp"
 #include "spark3d/document/hole_place.hpp"
+#include "spark3d/generators/library.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/viewport/camera_math.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -56,6 +59,20 @@ bool CanRepeat(const FeatureNode& f) {
     case FeatureType::Mirror: return !f.referenceFeatureIds.empty();
     default: return false;
     }
+}
+
+/// Whether the whole profile lies on one side of the vertical or the horizontal axis of its sketch.
+bool StaysBeside(const document::SketchData& sketch, bool vertical) {
+    constexpr double kNear = 1.0e-6;
+    double low = 0.0;
+    double high = 0.0;
+    for (const auto& curve : document::ProfileOf(sketch)) {
+        for (const auto& at : kernel::SampleCurve(curve, 24)) {
+            low = std::min(low, vertical ? at.u : at.v);
+            high = std::max(high, vertical ? at.u : at.v);
+        }
+    }
+    return low > -kNear || high < kNear;
 }
 
 } // namespace
@@ -227,6 +244,9 @@ void FeatureForm::ShowPreview() {
     }
     if (workspace_.viewport_) {
         preview ? workspace_.viewport_->ShowPreview(preview.value) : workspace_.viewport_->ClearPreview();
+        if (preview) {
+            FitNewPart(feature, preview.value);
+        }
     }
     if (isSlow) {
         QGuiApplication::restoreOverrideCursor();
@@ -234,6 +254,31 @@ void FeatureForm::ShowPreview() {
     previewMs_ = static_cast<int>(clock.elapsed());
     PlaceArrows();
     panel_.SetMessage(problem_);
+}
+
+void FeatureForm::FitNewPart(const FeatureNode& feature, const document::FeaturePreview& preview) {
+    auto item = generators::ReadLibraryKey(feature.componentFile);
+    if (feature.type != document::FeatureType::Component || !item) {
+        return;
+    }
+    const std::string part = item->family + "/" + item->size;
+    const std::string before = std::exchange(partInPreview_, part);
+    if (before.empty() || before == part) {
+        return; // Another length or place leaves the view alone.
+    }
+    auto& view = *workspace_.viewport_;
+    const auto camera = view.CaptureCameraState();
+    for (const auto& body : preview.bodies) {
+        const auto box = kernel::KernelAdapter::ComputeBoundingBox(body.shape);
+        for (int i = 0; box && i < 8; ++i) {
+            const auto& [low, high] = std::pair(box.value.min, box.value.max);
+            const auto at = viewport::ProjectToScreen(camera, view.width(), view.height(), {i & 1 ? high.x : low.x, i & 2 ? high.y : low.y, i & 4 ? high.z : low.z});
+            if (!at || !view.rect().contains(QPointF(at->x, at->y).toPoint())) {
+                view.FitAll();
+                return;
+            }
+        }
+    }
 }
 
 QString FeatureForm::Problem() {
@@ -416,6 +461,24 @@ PickField* FeatureForm::TargetBody(const QString& request) {
     return body;
 }
 
+PickField* FeatureForm::TargetBodies(const QString& request) {
+    PickField wanted;
+    wanted.request = request;
+    wanted.kinds = {Kind::Body};
+    wanted.many = wanted.manyBodies = true;
+    std::ranges::copy_if(offeredItems_, std::back_inserter(wanted.items), [](const auto& item) { return item.kind == Kind::Body; });
+    if (wanted.items.empty() && offered_.kind != Kind::None && !offered_.bodyId.empty()) {
+        wanted.items = {{Kind::Body, offered_.bodyId, {}, -1, offered_.bodyId}}; // The body of the selected face or edge
+    }
+    offered_ = {};
+    auto* bodies = panel_.AddPickField(QStringLiteral("targetBody"), Tr("Bodies:"), std::move(wanted));
+    if (const auto all = workspace_.session_.ListBodies(); bodies->items.empty() && all.size() == 1) {
+        Fill(bodies, Kind::Body, {}, {all.front().id});
+    }
+    OnRead([bodies](FeatureNode& f) { f.targetBodyId = bodies->BodyId(); });
+    return bodies;
+}
+
 PickField* FeatureForm::ToolFace(const char* name, const QString& label, const QString& request, bool optional) {
     auto* face = Pick(name, label, request, {Kind::Face}, false, optional);
     if (!start_.toolFaceId.empty()) {
@@ -520,6 +583,9 @@ QComboBox* FeatureForm::AxisLine(QComboBox* sketch) {
                 axis->setCurrentIndex(axis->count() - 1); // Surely drawn to be the axis
             }
         }
+        if (axis->currentData().toInt() == document::kSketchAxisV && !StaysBeside(*f->sketch, true) && StaysBeside(*f->sketch, false)) {
+            axis->setCurrentIndex(axis->findData(document::kSketchAxisU));
+        }
     };
     list();
     if (!IsNew()) {
@@ -533,6 +599,22 @@ QComboBox* FeatureForm::AxisLine(QComboBox* sketch) {
 bool FeatureForm::IsOpenSketch(const QComboBox* sketch) const {
     const auto f = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
     return f && f->sketch && !document::ProfileOf(*f->sketch).empty() && !document::IsClosedProfile(*f->sketch);
+}
+
+std::pair<bool, bool> FeatureForm::SidesOfSketch(const QComboBox* sketch, const std::string& bodyId) const {
+    constexpr double kNear = 1.0e-3;
+    const auto f = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+    const auto bodies = workspace_.session_.ListBodies();
+    const auto body = std::find_if(bodies.begin(), bodies.end(), [&](const auto& each) { return each.id == bodyId; });
+    std::pair<bool, bool> sides{false, false};
+    for (int i = 0; f && body != bodies.end() && i < 8; ++i) {
+        const auto& [low, high] = std::pair(body->bounds.min, body->bounds.max);
+        const auto& [at, n, x] = f->plane;
+        const double height = ((i & 1 ? high.x : low.x) - at.x) * n.x + ((i & 2 ? high.y : low.y) - at.y) * n.y + ((i & 4 ? high.z : low.z) - at.z) * n.z;
+        sides.first = sides.first || height < -kNear;
+        sides.second = sides.second || height > kNear;
+    }
+    return sides;
 }
 
 QComboBox* FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side, bool surfaces) {
@@ -586,10 +668,17 @@ QComboBox* FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side, bool su
             operation->setCurrentIndex(1); // A sketch on a face usually adds to that body.
         }
         if (side) {
-            // Cuts go into the face that the sketch lies on.
-            connect(operation, &QComboBox::currentIndexChanged, side, [side](int index) {
-                if (side->currentIndex() <= 1) {
-                    side->setCurrentIndex(index == 2 || index == 3 ? 1 : 0);
+            // A cut goes into the face that the sketch lies on. The direction stays when the body is there already.
+            connect(operation, &QComboBox::currentIndexChanged, side, [this, sketch, body, side, turned = false](int index) mutable {
+                if (side->currentIndex() > 1) {
+                    return;
+                }
+                const bool takesAway = index == 2 || index == 3;
+                const int now = side->currentIndex();
+                const auto [behind, before] = SidesOfSketch(sketch, body->currentData().toString().toStdString());
+                if (takesAway ? (now == 0 ? !before && behind : before && !behind) : std::exchange(turned, false)) {
+                    side->setCurrentIndex(1 - now);
+                    turned = takesAway;
                 }
             });
         }
@@ -622,7 +711,7 @@ PickField* FeatureForm::RepeatInputs() {
     if (IsNew() && wanted.isEmpty() && (offered_.kind == Kind::Face || offered_.kind == Kind::Edge)) {
         wanted = workspace_.FeatureOfSelection();
     }
-    auto* body = TargetBody(Tr("Select a body"));
+    auto* body = IsNew() ? TargetBodies(Tr("Select the bodies to repeat")) : TargetBody(Tr("Select a body"));
     panel_.SetSection(ParameterDialog::Section::Input);
     auto* what = panel_.AddChoice(QStringLiteral("repeat"), Tr("Repeat:"), {Tr("The whole body"), Tr("Chosen features")});
     auto* list = panel_.AddList(QStringLiteral("features"), Tr("Features:"), false);
@@ -658,8 +747,13 @@ PickField* FeatureForm::RepeatInputs() {
         }
         panel_.SetShown(list, what->currentIndex() == 1);
     });
-    OnRead([what, chosen](FeatureNode& f) {
+    OnRead([this, body, what, chosen](FeatureNode& f) {
         f.referenceFeatureIds = what->currentIndex() == 1 ? chosen() : std::vector<std::string>{};
+        alsoFor_.clear();
+        if (const auto bodies = body->Ids(Kind::Body); IsNew() && what->currentIndex() == 0 && bodies.size() > 1) {
+            f.targetBodyId = bodies.front(); // The rest get the same step.
+            alsoFor_.assign(bodies.begin() + 1, bodies.end());
+        }
     });
     return body;
 }

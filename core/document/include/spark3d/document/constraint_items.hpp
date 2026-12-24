@@ -33,4 +33,11 @@ enum class EdgePoint { Start, Middle, End, Center };
 /// The constraint that most likely is meant between two places, as Assemble offers it first.
 [[nodiscard]] assembly::ConstraintKind SuggestConstraint(const assembly::Datum& first, const assembly::Datum& second);
 
+/// The Insert that keeps a placed standard part in the hole or on the shaft where it sits now. `itemId` is
+/// the round edge or the round face that was picked for it, see SeatOnEdge. Empty for anything else.
+[[nodiscard]] std::optional<FeatureNode> HoldOnSeat(const ICommandSession& session, const std::string& itemId,
+                                                    const std::string& bodyId);
+/// `f` is such an Insert of this part.
+[[nodiscard]] bool HoldsOnSeat(const FeatureNode& f, std::string_view bodyId);
+
 } // namespace spark3d::document

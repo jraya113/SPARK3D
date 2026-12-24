@@ -122,6 +122,8 @@ namespace {
 
 using ShapeIndexedMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
 
+constexpr double kEmptyReach = 50.0; // How far a part without a body is shown around the origin, in mm
+
 /// Copies the topology but shares the geometry. Drawing a shape stores its triangles on the
 /// topology, and the document's own shape must stay free of them: OCCT would otherwise measure
 /// bounding boxes and export meshes from the display triangles.
@@ -550,6 +552,7 @@ struct ModelScene::Impl {
     LineActor gridLines;
     LineActor gridAxes;
     double gridSize = 0.0;
+    kernel::Plane3 gridPlane;
     bool datumsVisible = true;
     SceneStyle style = SceneStyle::Backdrop;
     double backdrop[2][3]{};
@@ -805,12 +808,12 @@ struct ModelScene::Impl {
     }
 
     void ShowDatumLayer() {
-        datums->SetVisible(datumsVisible && style != SceneStyle::Paper);
+        datums->SetVisible(datumsVisible);
+        datums->SetOriginVisible(style != SceneStyle::Paper); // The grid stands for it.
     }
 
     /// Makes the planes and axes of the origin a little larger than the model.
     void UpdateDatumReach() {
-        constexpr double kEmptyReach = 50.0;
         kernel::Vec3 low{};
         kernel::Vec3 high{};
         for (const auto& [id, entry] : bodies) {
@@ -832,8 +835,12 @@ struct ModelScene::Impl {
         renderer->ComputeVisiblePropBounds(box.data());
         if (!vtkMath::AreBoundsInitialized(box.data())) {
             datums->SetCounted(true);
+            renderer->ComputeVisiblePropBounds(box.data());
         }
-        renderer->ResetCamera();
+        if (!vtkMath::AreBoundsInitialized(box.data())) { // An empty part on paper shows only the grid.
+            box = {-kEmptyReach, kEmptyReach, -kEmptyReach, kEmptyReach, -kEmptyReach, kEmptyReach};
+        }
+        renderer->ResetCamera(box.data());
         datums->SetCounted(true); // Or the planes would be cut off where the model ends.
         renderer->ResetCameraClippingRange();
     }
@@ -856,16 +863,21 @@ struct ModelScene::Impl {
             return;
         }
         gridSize = size;
+        const auto at = [this](double u, double v) {
+            const auto& [origin, n, x] = gridPlane;
+            const kernel::Vec3 y{n.y * x.z - n.z * x.y, n.z * x.x - n.x * x.z, n.x * x.y - n.y * x.x};
+            return kernel::Vec3{origin.x + u * x.x + v * y.x, origin.y + u * x.y + v * y.y, origin.z + u * x.z + v * y.z};
+        };
         std::vector<std::vector<kernel::Vec3>> lines;
         const int count = static_cast<int>(std::lround(size / step));
         for (int i = -count; i <= count; ++i) {
             if (i != 0) {
-                lines.push_back({{i * step, -size, 0.0}, {i * step, size, 0.0}});
-                lines.push_back({{-size, i * step, 0.0}, {size, i * step, 0.0}});
+                lines.push_back({at(i * step, -size), at(i * step, size)});
+                lines.push_back({at(-size, i * step), at(size, i * step)});
             }
         }
         gridLines.SetLines(lines);
-        gridAxes.SetLines({{{0.0, -size, 0.0}, {0.0, size, 0.0}}, {{-size, 0.0, 0.0}, {size, 0.0, 0.0}}});
+        gridAxes.SetLines({{at(0.0, -size), at(0.0, size)}, {at(-size, 0.0), at(size, 0.0)}});
     }
 
     void RemoveActors(BodyRenderEntry& entry) {
@@ -2787,6 +2799,12 @@ void ModelScene::SetDatums(const std::vector<document::Datum>& datums) {
 
 void ModelScene::SetChoosingPlane(bool on) {
     impl_->datums->SetChoosing(on);
+}
+
+void ModelScene::SetGridPlane(const kernel::Plane3& plane) {
+    impl_->gridPlane = plane;
+    impl_->gridSize = 0.0; // Draws it again
+    impl_->UpdateGrid();
 }
 
 void ModelScene::SetDatumsVisible(bool on) {

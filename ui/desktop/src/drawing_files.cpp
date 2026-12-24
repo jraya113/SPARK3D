@@ -98,6 +98,9 @@ void DesktopWorkspace::StartDrawingFile(const Drawing& start, const QString& mod
     BeDrawingFile();
     drawing_.Reset(start);
     drawingStarted_ = true;
+    if (drawingCanvas_) {
+        drawingCanvas_->FitAll();
+    }
     if (!model.isEmpty()) {
         drawingFile_->latest = QString::fromStdString(document::ComponentFileName(ToPath(model)));
     }

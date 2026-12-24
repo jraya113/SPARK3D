@@ -4,6 +4,7 @@
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
+#include "drawing_canvas.hpp"
 #include "file_dialogs.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
@@ -163,6 +164,9 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     SetSheet({});
     drawing_.Reset(FreshDrawing());
     drawingStarted_ = false;
+    if (drawingCanvas_) {
+        drawingCanvas_->FitAll();
+    }
     static_cast<void>(LoadSimulation({}));
     ResetRender({});
     device_.reset();
@@ -468,6 +472,9 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
     drawingStarted_ = !sheets.isEmpty();
+    if (drawingCanvas_) {
+        drawingCanvas_->FitAll();
+    }
     const std::string simulationError = LoadSimulation(property(kSimulation).toStdString());
     ResetRender(FromText(property(kRender).toStdString(), place).value_or(RenderSettings{}));
     device_ = std::move(device);

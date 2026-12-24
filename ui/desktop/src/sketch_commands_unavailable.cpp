@@ -53,6 +53,9 @@ void DesktopWorkspace::OnSketchEscape() {}
 void DesktopWorkspace::ShowSketchCanvas(bool) {}
 void DesktopWorkspace::PlaceSketchCanvas() {}
 void DesktopWorkspace::FaceSketch() {}
+bool DesktopWorkspace::FacesOpenSketch(const viewport::CameraState&) const {
+    return false;
+}
 void DesktopWorkspace::SketchUndo(bool) {}
 void DesktopWorkspace::FitSketch() {}
 void DesktopWorkspace::UpdateSketchButtons() {}

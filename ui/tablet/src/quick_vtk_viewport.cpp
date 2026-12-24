@@ -65,6 +65,7 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
     state->scene->SetSketches(sketches_);
     state->scene->SetAnnotations(annotations_);
     state->scene->SetOpenSketch(openSketch_);
+    state->scene->SetDatums(datums_);
     state->scene->SetSelectedItems(items_);
     state->scene->SetSection(section_);
     state->scene->SetExplodedView(exploded_);
@@ -87,10 +88,12 @@ void QuickVtkViewport::SyncDocument(const document::ICommandSession& session, st
     bodies_ = std::move(bodies);
     sketches_ = viewport::CaptureSketches(session);
     annotations_ = viewport::CaptureAnnotations(session);
+    datums_ = document::ListDatums(session);
     OnScene([this](viewport::ModelScene& scene) {
         scene.Sync(bodies_);
         scene.SetSketches(sketches_);
         scene.SetAnnotations(annotations_);
+        scene.SetDatums(datums_);
     }, true); // The first bodies get framed.
 }
 
@@ -157,6 +160,10 @@ void QuickVtkViewport::SetLighting(viewport::LightingPreset preset) {
 void QuickVtkViewport::SetSelectedItems(const std::vector<viewport::SelectionInfo>& items) {
     items_ = items;
     OnScene([items](viewport::ModelScene& scene) { scene.SetSelectedItems(items); });
+}
+
+void QuickVtkViewport::SelectDatum(const std::string& id) {
+    OnScene([id](viewport::ModelScene& scene) { scene.SelectDatum(id); });
 }
 
 void QuickVtkViewport::SetOpenSketch(const std::string& id) {
@@ -229,8 +236,15 @@ void QuickVtkViewport::PickAt(double x, double y, viewport::SelectionFilter filt
         const double vtkY = (height() - y) * size[1] / height() - 1.0;
         scene->SetPickRadius(radius * size[1] / height());
         const viewport::SelectionInfo picked = scene->Pick(vtkX, vtkY, filter);
+        const std::string datum = twice ? std::string() : scene->PickDatum(vtkX, vtkY, picked);
         QMetaObject::invokeMethod(
-            this, [=, this]() { emit Picked(picked, x, y, twice); }, Qt::QueuedConnection);
+            this, [=, this]() {
+                if (datum.empty()) {
+                    emit Picked(picked, x, y, twice);
+                } else {
+                    emit DatumPicked(datum, picked, x, y);
+                }
+            }, Qt::QueuedConnection);
     });
 }
 

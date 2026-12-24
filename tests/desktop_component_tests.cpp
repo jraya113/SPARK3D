@@ -194,6 +194,60 @@ TEST_F(DesktopComponentTest, PartsAreHeldTogetherAtPickedFaces) {
     EXPECT_EQ(session.ListFeatures().size(), 3u);
 }
 
+TEST_F(DesktopComponentTest, PlusKeepsTheTypeOfAConstraint) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"y", 100}});
+    bool sawNext = false;
+    WhenPanelOpens([&](QDialog& panel) {
+        panel.findChild<QToolButton*>(QStringLiteral("first"))->click();
+        Select(Face("body_1", up));
+        panel.findChild<QToolButton*>(QStringLiteral("second"))->click();
+        Select(Face("body_2", up));
+        auto* type = panel.findChild<QComboBox*>(QStringLiteral("type"));
+        type->setCurrentIndex(type->findText(QStringLiteral("Flush"), Qt::MatchStartsWith));
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("offset"))->setValue(4.0);
+        WhenPanelOpens([&](QDialog& next) {
+            sawNext = true;
+            EXPECT_TRUE(next.findChild<QComboBox*>(QStringLiteral("type"))->currentText().startsWith(QStringLiteral("Flush")));
+            EXPECT_NEAR(next.findChild<QDoubleSpinBox*>(QStringLiteral("offset"))->value(), 0.0, 1.0e-9);
+            next.reject();
+        });
+        panel.findChild<QPushButton*>(QStringLiteral("repeatButton"))->click();
+    });
+    Click(QStringLiteral("constrainButton"));
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return sawNext; }, 6000)) << status;
+    EXPECT_EQ(session.ListFeatures().size(), 3u) << Error();
+}
+
+TEST_F(DesktopComponentTest, TheFirstConstraintSaysThatNothingIsGrounded) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"y", 100}});
+    const auto hold = [&](const spark3d::kernel::Vec3& side) {
+        ClickAndUse(QStringLiteral("constrainButton"), [&](QDialog& panel) {
+            panel.findChild<QToolButton*>(QStringLiteral("first"))->click();
+            Select(Face("body_1", side));
+            panel.findChild<QToolButton*>(QStringLiteral("second"))->click();
+            Select(Face("body_2", side));
+            Accept(panel, {{"type", 1}});
+        });
+    };
+    // With the mouse, the first part is placed without being grounded.
+    ASSERT_TRUE(session.SetParameter(session.ListFeatures()[0].id, "grounded", 0.0).ok);
+    hold(up);
+    ASSERT_EQ(session.ListFeatures().size(), 3u) << Error();
+    EXPECT_NE(status.find("No part is grounded yet"), std::string::npos) << status;
+    hold({1, 0, 0});
+    ASSERT_EQ(session.ListFeatures().size(), 4u) << Error();
+    EXPECT_EQ(status.find("No part is grounded yet"), std::string::npos) << "only once";
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_TRUE(session.SetParameter(session.ListFeatures()[0].id, "grounded", 1.0).ok);
+    hold(up);
+    EXPECT_EQ(status.find("No part is grounded yet"), std::string::npos) << status;
+}
+
 TEST_F(DesktopComponentTest, MotionLinksTheJoints) {
     Click(QStringLiteral("motionButton"));
     EXPECT_NE(Error().find("Place parts"), std::string::npos) << Error();
@@ -589,6 +643,8 @@ TEST_F(DesktopComponentTest, APartFollowsThePatternOfTheClickedPart) {
     ASSERT_EQ(bodies.size(), 3U);
     ClickAndUse(QStringLiteral("patternFollowButton"), [&](QDialog& panel) {
         Select(bodies[0].id);
+        EXPECT_TRUE(panel.findChild<QToolButton*>(QStringLiteral("targetBody"))->isChecked()) << "more parts can follow";
+        panel.findChild<QToolButton*>(QStringLiteral("patternPart"))->click();
         Select(bodies[2].id);
         EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("pattern"))->currentIndex(), 1);
         Accept(panel);
@@ -605,7 +661,8 @@ TEST_F(DesktopComponentTest, APartFollowsThePatternOfTheClickedPart) {
     Select(bodies[0].id);
     Select(bodies[1].id, true);
     ClickAndUse(QStringLiteral("patternFollowButton"), [&](QDialog& panel) {
-        EXPECT_TRUE(panel.findChild<QToolButton*>(QStringLiteral("patternPart"))->isChecked());
+        EXPECT_TRUE(panel.findChild<QToolButton*>(QStringLiteral("targetBody"))->isChecked());
+        panel.findChild<QToolButton*>(QStringLiteral("patternPart"))->click();
         Select(bodies[2].id);
         Accept(panel);
     });

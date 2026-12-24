@@ -568,6 +568,22 @@ void AddSourceEdges(const Body& body, const Frame& frame, const std::function<bo
                     kept = isLeft(center);
                 }
             }
+            if (facing < 1.0e-6 && source.kind == SourceEdge::Kind::Other) { // Such as the end of a shaft at a keyway
+                const Vec2 along = Unit(Project(frame, Cross(axis, toward)));
+                const auto place = [&](const Vec2& p) { return Dot(Sub(p, source.center), along); };
+                const auto [least, most] = std::minmax({place(source.start), place(source.end)});
+                double low = least;
+                double high = most;
+                for (const auto& p : source.points) { // Beyond its ends, it turns back at the full radius.
+                    low = place(p) < least - kSame ? -source.radius : low;
+                    high = place(p) > most + kSame ? source.radius : high;
+                }
+                if (high - low > kSame) {
+                    source.kind = SourceEdge::Kind::SideArc;
+                    source.low = Add(source.center, Mul(along, low));
+                    source.high = Add(source.center, Mul(along, high));
+                }
+            }
         }
         if (kept) {
             constexpr double kReach = 2.0e-3;

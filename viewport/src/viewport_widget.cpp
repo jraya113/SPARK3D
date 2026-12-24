@@ -103,6 +103,7 @@ struct ViewportWidget::Impl {
     bool preselected = false; // The outline is the one of Preselect, not of the pointer
     bool clicksAdd = false;
     bool clicksAddAnything = false;
+    bool clicksAddOneBody = false;
     bool reverseZoom = false;
     double pickRadius = 2.0; // In widget pixels
     std::vector<CameraState> earlierViews;
@@ -402,6 +403,11 @@ void ViewportWidget::SetOpenSketch(const std::string& id) {
     RefreshView();
 }
 
+void ViewportWidget::SetGridPlane(const kernel::Plane3& plane) {
+    impl_->scene->SetGridPlane(plane);
+    RefreshView();
+}
+
 void ViewportWidget::SetSection(const std::optional<kernel::Plane3>& plane) {
     impl_->scene->SetSection(plane);
     RefreshView();
@@ -470,8 +476,7 @@ SelectionInfo ViewportWidget::PickAtPixel(int x, int y) {
     if (impl_->mouseStyle == MouseStyle::Cad && (impl_->annotationsPickable || impl_->datumsPickable)) {
         const QPointF at = ToFramebuffer({static_cast<double>(x), static_cast<double>(y)});
         if (const std::string datum = impl_->scene->PickDatum(at.x(), at.y(), result); !datum.empty()) {
-            SelectDatum(datum);
-            emit DatumPicked(datum);
+            PickDatum(datum);
             return {};
         }
     }
@@ -649,8 +654,22 @@ void ViewportWidget::SelectDatum(const std::string& id) {
     RefreshView();
 }
 
+void ViewportWidget::PickDatum(const std::string& id) {
+    SelectDatum(id);
+    emit DatumPicked(id);
+}
+
 const std::string& ViewportWidget::SelectedDatum() const noexcept {
     return impl_->scene->SelectedDatum();
+}
+
+std::string ViewportWidget::DatumAt(double x, double y, const SelectionInfo& item) {
+    if (height() <= 0) {
+        return {};
+    }
+    PrepareToPick();
+    const QPointF at = ToFramebuffer({x, y});
+    return impl_->scene->PickDatum(at.x(), at.y(), item);
 }
 
 bool ViewportWidget::IsDatumDrawn(const std::string& id) const {
@@ -994,6 +1013,9 @@ void ViewportWidget::ToggleSelection(const SelectionInfo& item) {
     if (impl_->clicksAddAnything && item.kind != SelectionKind::None) {
         auto items = impl_->scene->SelectedItems();
         if (std::erase(items, item) == 0) {
+            if (impl_->clicksAddOneBody) {
+                std::erase_if(items, [&item](const auto& other) { return other.bodyId != item.bodyId; });
+            }
             items.push_back(item);
         }
         impl_->scene->SetSelectedItems(items);
@@ -1031,9 +1053,14 @@ void ViewportWidget::SetDatumsPickable(bool on) {
     impl_->datumsPickable = on;
 }
 
-void ViewportWidget::SetClicksAdd(bool on, bool anything) {
+bool ViewportWidget::DatumsPickable() const noexcept {
+    return impl_->datumsPickable;
+}
+
+void ViewportWidget::SetClicksAdd(bool on, bool anything, bool oneBody) {
     impl_->clicksAdd = on;
     impl_->clicksAddAnything = on && anything;
+    impl_->clicksAddOneBody = oneBody;
 }
 
 void ViewportWidget::SetMouseStyle(MouseStyle style) {

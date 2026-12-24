@@ -69,6 +69,43 @@ TEST_F(DesktopDocumentsTest, ANewDocumentLeavesTheOthersOpen) {
     EXPECT_NEAR(session.ListBodies().at(0).volume, 125.0, 1e-6);
 }
 
+TEST_F(DesktopDocumentsTest, TheShownTabIsAlwaysInSight) {
+    workspace.resize(700, 600);
+    workspace.show();
+    const auto isInSight = [&]() {
+        QCoreApplication::processEvents();
+        QCoreApplication::processEvents();
+        const auto* tab = workspace.findChild<QToolButton*>(QStringLiteral("documentTab"));
+        const auto* strip = workspace.findChild<QWidget*>(QStringLiteral("documentTabStrip"));
+        return !tab->visibleRegion().isEmpty() && tab->visibleRegion().boundingRect().width() == std::min(tab->width(), strip->width());
+    };
+    for (int i = 0; i < 14; ++i) {
+        Run("file.new");
+    }
+    EXPECT_TRUE(isInSight()) << title;
+    AddBox(10, 10, 10);
+    Save(QStringLiteral("a part with a much longer name than before.spark3d"));
+    EXPECT_TRUE(isInSight()) << title;
+    ClickTab(QStringLiteral("Part1"));
+    EXPECT_TRUE(isInSight()) << title;
+    ClickTab(QStringLiteral("Part9"));
+    EXPECT_TRUE(isInSight()) << title;
+}
+
+TEST_F(DesktopDocumentsTest, TheModelListKeepsItsOpenRows) {
+    AddBox(10, 10, 10);
+    ASSERT_NE(Row("Origin"), nullptr);
+    ASSERT_FALSE(Row("Origin")->isExpanded());
+    Row("Origin")->setExpanded(true);
+    Run("file.new");
+    ASSERT_NE(Row("Origin"), nullptr);
+    Row("Origin")->setExpanded(false);
+    ClickTab(QStringLiteral("Part1 *"));
+    EXPECT_TRUE(Row("Origin")->isExpanded());
+    ClickTab(QStringLiteral("Part2"));
+    EXPECT_FALSE(Row("Origin")->isExpanded());
+}
+
 TEST_F(DesktopDocumentsTest, NewAndOpenedDocumentsNeverReplaceAnother) {
     Run("file.new"); // Also not an empty one
     EXPECT_EQ(Tabs().size(), 2);

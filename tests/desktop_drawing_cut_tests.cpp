@@ -206,6 +206,37 @@ TEST_F(DrawingCutTest, ChamferNotesAreMeasured) {
     EXPECT_EQ(NoteText(0), "3 X 45° TYP");
 }
 
+TEST_F(DrawingCutTest, AChamferOnATurnedPartGetsANote) {
+    FeatureNode rod;
+    rod.type = FeatureType::Cylinder;
+    rod.origin = {200.0, 0.0, 0.0};
+    rod.direction = {1.0, 0.0, 0.0};
+    rod.parameters = {{"radius", 15}, {"height", 40}};
+    const auto added = session.AddFeature(rod);
+    ASSERT_TRUE(added.ok) << added.error;
+    FeatureNode chamfer;
+    chamfer.type = FeatureType::Chamfer;
+    chamfer.targetBodyId = added.affectedBodyIds.at(0);
+    for (const auto& edge : session.ListEdges(chamfer.targetBodyId)) {
+        if (edge.info.radius > 0.0 && std::abs(edge.info.center.x - 240.0) < 1.0e-6) {
+            chamfer.targetEdgeIds = {edge.id};
+        }
+    }
+    chamfer.parameters = {{"distance", 3.0}};
+    const auto made = session.AddFeature(chamfer);
+    ASSERT_TRUE(made.ok) << made.error;
+    workspace.RefreshFromDocument();
+    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 0}, {"scale", 6}});
+    const int front = TheSheet().views.back().id;
+    const double right = Lines(front).high.u; // The end of the rod
+    Click(QStringLiteral("chamferNoteButton"));
+    ClickAt(At(front, right - 1.5, -13.5));
+    ClickAt(At(front, right - 20.0, -15.0));
+    ClickAt(At(front, right + 20.0, -30.0));
+    ASSERT_EQ(TheSheet().notes.size(), 1U) << status;
+    EXPECT_EQ(NoteText(0), "3 X 45\u00b0");
+}
+
 TEST_F(DrawingCutTest, ACurveTakesABalloonButNotTheNumberOfASize) {
     // Seen at a slant, the rim of a rod is a curve that no dimension can hold on to.
     FeatureNode rod;

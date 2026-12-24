@@ -155,6 +155,24 @@ TEST(SurfaceHealTest, FindsPartsThatTouchOnlyAlongALine) {
     EXPECT_EQ(touching({30, 0, 0}), 0);
 }
 
+TEST(SurfaceHealTest, FindsWallsWithoutThickness) {
+    const Shape plate = Must(KernelAdapter::MakeBox(40, 40, 10));
+    const auto drilled = [&](std::vector<Vec3> holes, double radius) {
+        Shape part = plate;
+        for (const Vec3& at : holes) {
+            part = Must(KernelAdapter::Boolean(part, Must(KernelAdapter::MakeCylinder(radius, 30, {{at.x, at.y, -10}, {0, 0, 1}})), BooleanOp::Cut));
+        }
+        const auto faults = FindFaults({part}, 0.01);
+        EXPECT_TRUE(faults.ok) << faults.error;
+        return Count(faults.value, FaultKind::EmptyWall) + Count(faults.value, FaultKind::LineTouch);
+    };
+    EXPECT_GE(drilled({{5, 20, 0}}, 5), 1) << "the hole just reaches the side";
+    EXPECT_GE(drilled({{15, 20, 0}, {25, 20, 0}}, 5), 1) << "two holes just reach each other";
+    EXPECT_EQ(drilled({{5.5, 20, 0}}, 5), 0);
+    EXPECT_EQ(drilled({{4, 20, 0}}, 5), 0) << "open at the side";
+    EXPECT_EQ(drilled({{12, 20, 0}, {28, 20, 0}}, 5), 0);
+}
+
 TEST(SurfaceHealTest, KeepsSoundBodies) {
     const Shape can = Must(KernelAdapter::MakeCylinder(5, 20));
     const auto faults = FindFaults({can}, 0.01);

@@ -272,6 +272,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     }
     static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
         {"file.new", &DesktopWorkspace::OnNewPart},
+        {"file.new_assembly", &DesktopWorkspace::OnNewAssembly},
         {"file.open", &DesktopWorkspace::OnOpen},
         {"file.close", &DesktopWorkspace::OnCloseDocument},
         {"file.import", &DesktopWorkspace::OnImport},
@@ -409,7 +410,9 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
             emit StatusMessage(redo ? tr("There is nothing to redo in the drawing.") : tr("There is nothing to undo in the drawing."));
             return;
         }
-        drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
+        // Whoever takes back a wrong dimension wants to add the right one.
+        const bool goesOn = drawingCanvas_->CurrentTool() == DrawingCanvas::Tool::Dimension;
+        drawingCanvas_->SetTool(goesOn ? DrawingCanvas::Tool::Dimension : DrawingCanvas::Tool::Select);
         drawingCanvas_->AfterEdit();
         if (drawingFile_) {
             RefreshDrawing(); // Another model can be back.
@@ -479,6 +482,9 @@ void DesktopWorkspace::OpenDrawing() {
     ShowHome(false);
     if (!drawingShown_) {
         GoToTab(drawingTabIndex_);
+    }
+    if (!drawingCanvas_->CurrentSheet().views.empty()) {
+        return;
     }
     emit StatusMessage(Unit() == document::LengthUnit::Inch
                            ? tr("Use Base View to put the model on the sheet. Dimensions are in inches, like the model.")

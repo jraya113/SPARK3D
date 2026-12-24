@@ -202,6 +202,42 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Home and Fit on a tablet**: Home left an empty part without its grid. Fit and Home now also leave room for the menu and the open panels.
+- **Zoom after a sketch**: Finishing a sketch went back to the old zoom, and a large sketch ran off the screen. The view now zooms out when it has to.
+- **Command panels on a tablet**: The rows and buttons are larger, a number pad is below them, and a tap on a value selects all of it, so that new digits replace it.
+- **Tick boxes**: Empty ones could hardly be seen. They have an outline now.
+- **Hints on a tablet**: They no longer speak of the Esc key, of typing where there is no field, or of the Content Center, which is called Standard part there.
+- **Sketches on the XZ plane**: They opened from the back, with X running left. They now open from the front with Z up, and on a tablet the grid lies on the plane of the sketch. Sketches keep their geometry.
+- **Work planes on a tablet**: They were invisible. They are now drawn, also while one is being placed, and can be tapped to sketch on them or edit them.
+- **Add on a tablet**: Box, Cylinder and Sphere ask for size and position. The position of these shapes can also be edited later, in both modes.
+- **Used sketches on a tablet**: A sketch stayed selected after a command had used it, and the next tap on Sketch opened it again.
+- **Dimensions from the origin**: Dimension and the constraints now take the origin of a sketch. A point had to be placed there first.
+- **Apply and New**: The + button of a panel started the next one with the usual values. It now keeps yours, except for the place.
+- **New Assembly on a tablet**: It was missing from the File menu.
+- **Patterns of several parts**: Rectangular Pattern, Circular Pattern and Mirror take several bodies or parts at once.
+- **Items on a tablet**: Copies with the same name have a number, long names keep their end, and selected rows are marked.
+- **History on a tablet**: Settings have plain names, and on/off settings say Yes or No instead of a length.
+- **Walls without thickness**: Check Model now finds holes that just reach a side of the part or another hole.
+- **Model list of several documents**: Its rows folded up when another document was shown. Every document now keeps its open rows.
+- **Notes on drawings**: Text and Leader Text start in the text box and not in the letter height.
+- **Small things on drawings**: A new sheet is shown as a whole, Delete removes a view chosen in the list, Undo keeps the Dimension tool, and a sheet with views no longer asks for a base view.
+- **Several parts in one field**: In Follow Pattern and in the patterns of bodies, the field for the parts gave way to the next one after a single part, and clicks in the model browser replaced each other. Every click now adds a part or takes it out again, and rows chosen with Ctrl or Shift arrive together, also when they were chosen before the command.
+- **Direction of a cut**: Choosing Cut or Intersect in Extrude always turned the direction around, also when the body already lay that way. It now turns only when the cut would miss the body.
+- **Perspective in sketches**: Parts of the model in front of a sketch looked larger than the sketch, so nothing lined up. An open sketch that is seen head-on is now shown without perspective.
+- **Buttons with a list**: Such a button, for example Rectangle, stayed highlighted after something was chosen from its list.
+- **Faces and edges in Chamfer and Fillet**: Picking an edge after a face dropped the face. Both now count.
+- **Tiny sketches**: The first closed shape of a new part is enlarged when it is so small on the screen that its sizes would cover each other.
+- **Axis of a revolved part**: Revolve could start with an axis that runs through the profile, and so with an error. It now starts with the horizontal axis when only that one stays beside the profile.
+- **Letters in the lists of a panel**: Typing in a drop-down list to find an entry could run a command, such as Start 2D Sketch, which closed the panel. Letters and keys such as Home now go to the list.
+- **Screws stay in their holes**: A standard part that is put on a hole or shaft is now held there by an Insert constraint, so it goes along when the hole or the part moves, together with its copies from Follow Pattern. The constraint is listed with the others and can be deleted.
+- **Type of a constraint**: The + button of Constrain went back to Mate. The next constraint now starts with the same type.
+- **Nothing grounded**: After the first constraint of an assembly in which every part can move, the status bar says how to hold one in place.
+- **Chamfer notes on turned parts**: The Chamfer tool of drawings only took edges, so the chamfer of a shaft could not be clicked. It now takes the outlines of round parts too.
+- **Sizes to the end of a shaft with a keyway**: Dimension did not find the end of a shaft that a keyway, slot or flat interrupts.
+- **Zoom of a new drawing**: It opened as far zoomed in as the drawing before it. A new drawing is now shown as a whole, and every open drawing keeps its own zoom.
+- **Tabs of many documents**: The tab of the shown document could lie outside the window. The tabs now scroll to it, and the mouse wheel moves them.
+- **Large parts from the Content Center**: Going from a screw to a beam left the view far too close. The whole part is now shown when another one does not fit.
+- **Opened parts of an assembly**: The message named a tab that a part does not have.
 - **Numbers typed on a tablet**: The number pad went on taking the keys after it was closed, and could change the last value again. It now lets go of the keyboard.
 - **Panels on a tablet**: The panel of a command could open underneath History, Items or Visualize. They now make room for it.
 - **All sketch tools on a tablet**: 29 sketch commands had no button there, such as Insert Drawing, Centerline, center rectangles, arc slots, Collinear, Midpoint and Fix. They are now under More and Constrain.

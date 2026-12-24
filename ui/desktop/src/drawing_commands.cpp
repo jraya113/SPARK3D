@@ -1506,6 +1506,7 @@ void DesktopWorkspace::OnNewSheet() {
     GoToSheet();
     drawingCanvas_->Edit(tr("New Sheet"), [](Drawing& drawing, Sheet&) { drawing::AddSheet(drawing); });
     sheetTabs_->setCurrentIndex(sheetTabs_->count() - 1);
+    drawingCanvas_->FitAll();
 }
 
 void DesktopWorkspace::OnDeleteSheet() {

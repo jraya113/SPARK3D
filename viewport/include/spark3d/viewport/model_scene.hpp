@@ -132,6 +132,8 @@ public:
     void SetPointClouds(const std::vector<PointCloudGeometry>& clouds);
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
     void SetOpenSketch(const std::string& id);
+    /// Where the grid of the Paper style lies: on the plane of an open sketch, or else at the bottom.
+    void SetGridPlane(const kernel::Plane3& plane);
 
     /// Draws these annotations in place of the earlier ones.
     void SetAnnotations(const std::vector<drawing::ModelAnnotation>& annotations);

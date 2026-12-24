@@ -85,8 +85,10 @@ Panel {
                             Text {
                                 textFormat: Text.PlainText
                                 x: 46
+                                width: parent.width - x - 20 - number.parent.width
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: line.modelData.label
+                                wrapMode: Text.WordWrap
                                 color: Theme.quiet
                                 font.pixelSize: 13
                             }
@@ -102,14 +104,21 @@ Panel {
                                     textFormat: Text.PlainText
                                     id: number
                                     anchors.centerIn: parent
-                                    text: Number(line.modelData.value.toFixed(line.modelData.unit === "in" ? 4 : 3)) + " " + line.modelData.unit
+                                    text: line.modelData.isSwitch ? (line.modelData.value !== 0 ? qsTr("Yes") : qsTr("No"))
+                                          : Number(line.modelData.value.toFixed(line.modelData.unit === "in" ? 4 : 3)) + " " + line.modelData.unit
                                     color: Theme.accent
                                     font.pixelSize: 13
                                 }
                             }
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: panel.editValue(step.modelData.id, line.modelData)
+                                onClicked: {
+                                    if (line.modelData.isSwitch) {
+                                        tabletBridge.setFeatureParameter(step.modelData.id, line.modelData.name, line.modelData.value !== 0 ? 0 : 1)
+                                    } else {
+                                        panel.editValue(step.modelData.id, line.modelData)
+                                    }
+                                }
                             }
                         }
                     }

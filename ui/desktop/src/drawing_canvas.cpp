@@ -1449,6 +1449,17 @@ void DrawingCanvas::FitAll() {
     Redraw();
 }
 
+void DrawingCanvas::ShowLook(const std::optional<Look>& look) {
+    if (!look) {
+        FitAll();
+        return;
+    }
+    scale_ = look->scale;
+    origin_ = look->origin;
+    fitted_ = false;
+    Redraw();
+}
+
 void DrawingCanvas::mousePressEvent(QMouseEvent* event) {
     setFocus();
     const Vec2 at = FromScreen(event->position());

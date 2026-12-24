@@ -248,7 +248,7 @@ bool FeatureForm::AddInputs() {
         wanted.kinds = {Kind::Body};
         if (IsNew()) {
             wanted.request = Tr("Select the parts to repeat");
-            wanted.many = wanted.manyBodies = wanted.goesOn = true;
+            wanted.many = wanted.manyBodies = true;
             std::ranges::copy_if(offeredItems_, std::back_inserter(wanted.items), [](const auto& item) { return item.kind == Kind::Body; });
             if (wanted.items.empty() && offered_.kind != Kind::None && !offered_.bodyId.empty()) {
                 wanted.items = {{Kind::Body, offered_.bodyId, {}, -1, offered_.bodyId}}; // The part of the selected face or edge
@@ -280,9 +280,7 @@ bool FeatureForm::AddInputs() {
         // A click on the other part takes its pattern. The list is there for parts with more than one.
         auto* holder = Pick("patternPart", Tr("Pattern in:"), Tr("Click the part whose pattern it follows"), {Kind::Body});
         const auto partNow = [pattern]() { return pattern->currentData().toStringList().value(0).toStdString(); };
-        if (!IsNew()) {
-            Fill(holder, Kind::Body, {}, {partNow()});
-        }
+        Fill(holder, Kind::Body, {}, {partNow()}); // So the parts stay the ones to click, until someone clicks this field.
         OnChange([this, pattern, holder, partNow]() {
             if (holder->items.empty() || holder->BodyId() == partNow()) {
                 return;
@@ -1162,6 +1160,17 @@ bool FeatureForm::Values() {
         case View::Length:
         case View::Hidden: Length(name, name, view.label, 0.0); break;
         }
+    }
+    using document::FeatureType;
+    const auto type = start_.type;
+    if (type == FeatureType::Box || type == FeatureType::Cylinder || type == FeatureType::Sphere || type == FeatureType::Cone ||
+        type == FeatureType::Torus) {
+        const QString place = type == FeatureType::Box ? Tr("Corner at %1:") : Tr("Center at %1:");
+        const auto* x = panel_.AddLength(QStringLiteral("x"), place.arg(QLatin1Char('X')), start_.origin.x, -kReach, kReach);
+        const auto* y = panel_.AddLength(QStringLiteral("y"), place.arg(QLatin1Char('Y')), start_.origin.y, -kReach, kReach);
+        const auto* z = panel_.AddLength(QStringLiteral("z"), place.arg(QLatin1Char('Z')), start_.origin.z, -kReach, kReach);
+        OnRead([x, y, z](FeatureNode& f) { f.origin = {x->value(), y->value(), z->value()}; });
+        any = true;
     }
     return any;
 }
