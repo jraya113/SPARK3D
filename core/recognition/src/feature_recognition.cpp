@@ -1,8 +1,8 @@
 #include "spark3d/recognition/feature_recognition.hpp"
 
 #include "face_graph.hpp"
+#include "feature_list.hpp"
 #include "profile_sketch.hpp"
-#include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
@@ -19,7 +19,6 @@
 #include <cmath>
 #include <iterator>
 #include <map>
-#include <memory>
 #include <optional>
 #include <utility>
 
@@ -37,18 +36,6 @@ namespace param = document::param;
 
 constexpr int kMostFaces = 3000;
 constexpr std::size_t kMostSamples = 3000;
-
-gp_Dir DirectionOf(const kernel::Vec3& v) {
-    return {v.x, v.y, v.z};
-}
-gp_Pnt PointOf(const kernel::Vec3& v) {
-    return {v.x, v.y, v.z};
-}
-
-/// Whether a body has the volume that it should. Rounded dimensions move its faces by a little.
-bool HasVolume(const TopoDS_Shape& body, double wanted) {
-    return !body.IsNull() && std::abs(VolumeOf(body) - wanted) <= std::max(2.0e-6 * wanted, 3.0e-5 * AreaOf(body));
-}
 
 /// Points all over the surface: on every edge and inside every face.
 std::vector<gp_Pnt> SurfacePoints(const TopoDS_Shape& shape) {
@@ -92,10 +79,10 @@ std::vector<gp_Pnt> SurfacePoints(const TopoDS_Shape& shape) {
 }
 
 /// Turns the steps into features of a document of its own, and checks every one of them.
-class Builder {
+class Builder : public FeatureList {
 public:
     explicit Builder(const RecognitionOptions& options)
-        : options_(options), nextNumber_(options.firstFeatureNumber) {}
+        : FeatureList(options.bodyId, options.firstFeatureNumber), options_(options) {}
 
     [[nodiscard]] bool StartWithShape(const TopoDS_Shape& shape) {
         *this = Builder(options_);
@@ -124,93 +111,8 @@ public:
         return HasVolume(Body(), volume);
     }
 
-    [[nodiscard]] const std::vector<FeatureNode>& Features() const { return features_; }
     [[nodiscard]] const FeatureCounts& Counts() const { return counts_; }
-    [[nodiscard]] TopoDS_Shape Body() const {
-        const auto shape = session_->GetBodyShape(options_.bodyId);
-        return shape ? kernel::OcctShape(shape.value) : TopoDS_Shape();
-    }
-
 private:
-    FeatureNode NewFeature(FeatureType type, const std::string& name) {
-        FeatureNode f;
-        f.id = "feat_" + std::to_string(nextNumber_++);
-        f.type = type;
-        f.name = name + " " + std::to_string(++names_[name]);
-        if (features_.empty()) {
-            f.outputBodyId = type == FeatureType::Sketch ? "" : options_.bodyId;
-        } else {
-            f.targetBodyId = type == FeatureType::Sketch ? "" : options_.bodyId;
-        }
-        return f;
-    }
-    [[nodiscard]] bool HasBody() const { return !session_->ListBodies().empty(); }
-
-    void SetBody(FeatureNode& f) const {
-        f.outputBodyId = HasBody() ? "" : options_.bodyId;
-        f.targetBodyId = HasBody() ? options_.bodyId : "";
-    }
-
-    /// Adds features that belong together. Takes them back when the body gets another volume.
-    bool Add(const std::vector<FeatureNode>& nodes, std::optional<double> volume) {
-        if (!session_->AddFeatures(nodes).ok) {
-            return false;
-        }
-        if (volume && !HasVolume(Body(), *volume)) {
-            session_->Undo();
-            return false;
-        }
-        for (const auto& node : nodes) {
-            features_.push_back(*session_->GetFeature(node.id));
-        }
-        return true;
-    }
-
-    /// Puts a sketch on the face of the body that lies there, so that it moves along with the face.
-    /// Without one, it goes on a plane of its own.
-    [[nodiscard]] FeatureNode SketchAt(const gp_Pnt& at, const gp_Dir& normal, Plane3& plane) {
-        FeatureNode f = NewFeature(FeatureType::Sketch, "Sketch");
-        SetBody(f);
-        f.outputBodyId.clear();
-        f.targetBodyId.clear();
-        const TopoDS_Shape body = HasBody() ? Body() : TopoDS_Shape();
-        const ShapeMap faces = SubShapes(body, TopAbs_FACE);
-        if (HasBody()) {
-            double closest = 1.0e-4;
-            for (const auto& face : session_->ListFaces(options_.bodyId)) {
-                if (face.info.surfaceType != kernel::FaceSurfaceType::Plane ||
-                    !AreParallel(DirectionOf(face.info.normal), normal) ||
-                    std::abs(Along(normal, PointOf(face.info.centroid)) - Along(normal, at)) > 1.0e-4) {
-                    continue;
-                }
-                const double distance = DistanceToSurface(at, faces.FindKey(face.currentIndex + 1));
-                if (distance < closest) {
-                    closest = distance;
-                    f.targetBodyId = options_.bodyId;
-                    f.targetFaceId = face.id;
-                }
-            }
-        }
-        if (f.targetFaceId.empty()) {
-            const std::pair<document::StandardPlane, gp_Dir> mains[] = {
-                {document::StandardPlane::XY, gp_Dir(0, 0, 1)},
-                {document::StandardPlane::XZ, gp_Dir(0, 1, 0)},
-                {document::StandardPlane::YZ, gp_Dir(1, 0, 0)}};
-            f.parameters[param::kPlane] = static_cast<double>(document::StandardPlane::Free);
-            f.plane = {ToVec(at), ToVec(normal), ToVec(gp_Dir(gp_Ax2(at, normal).XDirection()))};
-            for (const auto& [main, direction] : mains) {
-                if (AreParallel(direction, normal)) {
-                    f.parameters[param::kPlane] = static_cast<double>(main);
-                    f.parameters[param::kOffset] = Clean(Along(direction, at));
-                }
-            }
-        }
-        f.sketch = std::make_shared<const document::SketchData>();
-        const auto found = session_->PlaneForSketch(f);
-        plane = found ? found.value : f.plane;
-        return f;
-    }
-
     bool Make(const PrismStep& step, std::optional<double> volume) {
         const Names before = Save();
         const TopoDS_Face first = TopoDS::Face(SubShapes(step.profile, TopAbs_FACE).FindKey(1));
@@ -317,7 +219,7 @@ private:
         SetBody(f);
         const TopoDS_Shape body = Body();
         const ShapeMap edges = SubShapes(body, TopAbs_EDGE);
-        for (const auto& edge : session_->ListEdges(options_.bodyId)) {
+        for (const auto& edge : Session().ListEdges(options_.bodyId)) {
             const TopoDS_Edge candidate = TopoDS::Edge(edges.FindKey(edge.currentIndex + 1));
             // The body may have an edge in several pieces.
             const bool wanted = std::any_of(step.edges.begin(), step.edges.end(), [&](const TopoDS_Edge& sharp) {
@@ -347,11 +249,6 @@ private:
         return true;
     }
 
-    [[nodiscard]] double CurrentVolume() const {
-        const TopoDS_Shape body = Body();
-        return body.IsNull() ? 0.0 : VolumeOf(body);
-    }
-
     [[nodiscard]] static gp_Pnt PointIn(const TopoDS_Face& face) {
         double u0 = 0.0;
         double u1 = 0.0;
@@ -373,16 +270,8 @@ private:
         return surface.Value(0.5 * (u0 + u1), 0.5 * (v0 + v1));
     }
 
-    using Names = std::pair<int, std::map<std::string, int>>;
-    [[nodiscard]] Names Save() const { return {nextNumber_, names_}; }
-    void Restore(const Names& names) { std::tie(nextNumber_, names_) = names; }
-
     RecognitionOptions options_;
-    std::unique_ptr<document::DocumentSession> session_ = std::make_unique<document::DocumentSession>();
-    std::vector<FeatureNode> features_;
     FeatureCounts counts_;
-    std::map<std::string, int> names_; // How often each was used
-    int nextNumber_ = 1;
 };
 
 } // namespace

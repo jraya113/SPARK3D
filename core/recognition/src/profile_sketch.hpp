@@ -18,6 +18,8 @@ public:
 
     void AddFaces(const TopoDS_Shape& faces);
     void AddMark(const gp_Pnt& at);
+    /// Adds the curve of an edge and returns its ID. A construction curve bounds no area.
+    int Draw(const TopoDS_Edge& edge, bool construction = false);
     /// Adds a construction line and returns its ID.
     int AddAxis(const gp_Ax1& axis, double length);
 
@@ -28,7 +30,7 @@ private:
     [[nodiscard]] kernel::Vec2 InPlane(const gp_Pnt& p) const;
     int PointAt(const kernel::Vec2& at);
     int AddCurve(kernel::SketchCurveKind kind, std::vector<int> points, double radius = 0.0);
-    void AddEdge(const TopoDS_Edge& edge);
+    int AddEdge(const TopoDS_Edge& edge);
 
     kernel::Plane3 plane_;
     document::SketchData data_;

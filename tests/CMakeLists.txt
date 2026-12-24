@@ -93,7 +93,8 @@ if(TARGET spark3d::recognition)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
     target_include_directories(spark3d_core_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
     target_link_directories(spark3d_core_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
-    target_sources(spark3d_core_tests PRIVATE recognition_tests.cpp)
+    target_sources(spark3d_core_tests PRIVATE recognition_tests.cpp design_history_tests.cpp)
+    target_link_libraries(spark3d_core_tests PRIVATE nlohmann_json::nlohmann_json)
 endif()
 
 # Copy runtime DLLs on Windows so ctest runs cleanly out of the box.
@@ -888,6 +889,13 @@ if(TARGET spark3d::ui_desktop)
         # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
         set(_desktop_environment ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains")
     endif()
+    # Stands in for cadmpeg, so that the tests need no files of other programs.
+    add_executable(spark3d_test_cadmpeg test_cadmpeg.cpp)
+    target_link_libraries(spark3d_test_cadmpeg PRIVATE spark3d_compile_options)
+    target_compile_features(spark3d_test_cadmpeg PRIVATE cxx_std_20)
+    add_dependencies(spark3d_desktop_workspace_tests spark3d_test_cadmpeg)
+    target_link_libraries(spark3d_desktop_workspace_tests PRIVATE nlohmann_json::nlohmann_json)
+    target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_TEST_CADMPEG="$<TARGET_FILE:spark3d_test_cadmpeg>")
     if(TARGET spark3d_dwg_program)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_dwg_program)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_DWG_PROGRAM="$<TARGET_FILE:spark3d_dwg_program>")

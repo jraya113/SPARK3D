@@ -1,3 +1,4 @@
+#include "cadir_part.hpp"
 #include "desktop_test_fixture.hpp"
 
 #include "spark3d/document/body_materials.hpp"
@@ -337,6 +338,92 @@ TEST_F(DesktopFilesTest, AKnownMaterialWithAnotherDensityIsItsOwn) {
     const auto read = workspace.MaterialOfBody(LastBody());
     EXPECT_NE(read.name, material.name);
     EXPECT_NEAR(read.density, 2.0 * material.density, 0.01);
+}
+
+/// Files of SolidWorks and Inventor, read by a stand-in for cadmpeg
+class NativePartTest : public DesktopFilesTest {
+protected:
+    NativePartTest() { workspace.SetCadmpegProgram(SPARK3D_TEST_CADMPEG); }
+
+    /// A block of 60 x 40 x 10 in orange aluminum. `height` is what the steps say.
+    QString NativeFile(const char* name, double height) {
+        spark3d::tests::CadirPart part;
+        const auto outline = part.Sketch(0);
+        part.Rectangle(outline, 0, 0, 60, 40);
+        part.Extrude("Base", outline, "new", spark3d::tests::CadirPart::Amount(height));
+        return Write(name, part.Text());
+    }
+    QString Write(const char* name, const std::string& history) {
+        spark3d::io::AssemblyNode node;
+        node.name = "Block";
+        node.shape = kernel::KernelAdapter::MakeBox(60, 40, 10).value;
+        node.hasColor = true;
+        node.color = {1.0, 0.5, 0.0, 1.0};
+        node.material = "Aluminum 6061-T6";
+        spark3d::io::AssemblyDocument doc;
+        doc.roots.push_back(std::move(node));
+        const QString step = folder.filePath(QStringLiteral("shape.step"));
+        EXPECT_TRUE(spark3d::io::IoPipeline::ExportStep(doc, step.toStdString()));
+        QFile shape(step);
+        EXPECT_TRUE(shape.open(QIODevice::ReadOnly));
+        const QString file = folder.filePath(QString::fromUtf8(name));
+        QFile out(file);
+        EXPECT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(shape.readAll() + "\n==== history ====\n" + QByteArray::fromStdString(history));
+        return file;
+    }
+};
+
+TEST_F(NativePartTest, OpensWithItsSteps) {
+    ASSERT_TRUE(workspace.OpenFile(NativeFile("Winkel \u00e4.SLDPRT", 10.0))) << Error();
+    EXPECT_TRUE(Error().empty()) << Error();
+    ASSERT_EQ(session.ListFeatures().size(), 2u);
+    EXPECT_EQ(session.ListFeatures()[1].name, "Base");
+    ASSERT_EQ(session.ListBodies().size(), 1u);
+    ExpectOrange(LastBody());
+    EXPECT_EQ(workspace.MaterialOfBody(LastBody()).name, "Aluminum 6061-T6");
+    EXPECT_FALSE(workspace.IsModified());
+    ASSERT_TRUE(session.SetParameter(session.ListFeatures()[1].id, spark3d::document::param::kDistance, 20.0).ok);
+    EXPECT_NEAR(Volume(LastBody()), 48000.0, 1.0e-3);
+}
+
+TEST_F(NativePartTest, KeepsTheExactShapeWhenTheStepsDoNotFit) {
+    ASSERT_TRUE(workspace.OpenFile(NativeFile("other.ipt", 11.0)));
+    ASSERT_EQ(session.ListFeatures().size(), 1u);
+    EXPECT_EQ(session.ListFeatures()[0].name, "other");
+    EXPECT_NEAR(Volume(LastBody()), 24000.0, 1.0e-3);
+    ExpectOrange(LastBody());
+    EXPECT_NE(Error().find("The shape is exact"), std::string::npos) << Error();
+}
+
+TEST_F(NativePartTest, StepsJoinADocumentInOneUndoStep) {
+    AddBox(5, 5, 5, {100, 0, 0});
+    const auto before = session.ContentId();
+    ImportHere(NativeFile("part.sldprt", 10.0));
+    ASSERT_EQ(session.ListBodies().size(), 2u) << Error();
+    EXPECT_EQ(session.ListFeatures().size(), 3u);
+    EXPECT_NEAR(Volume(LastBody()), 24000.0, 1.0e-3);
+    ExpectOrange(LastBody());
+    AddBox(5, 5, 5, {200, 0, 0}); // Its number is still free.
+    EXPECT_EQ(session.ListBodies().size(), 3u);
+    Run("edit.undo");
+    Run("edit.undo");
+    EXPECT_EQ(session.ContentId(), before);
+}
+
+TEST_F(NativePartTest, SaysWhyAFileDoesNotOpen) {
+    QFile broken(folder.filePath(QStringLiteral("broken.sldprt")));
+    ASSERT_TRUE(broken.open(QIODevice::WriteOnly));
+    broken.write("nothing");
+    broken.close();
+    Answer(QMessageBox::Ok);
+    ImportHere(broken.fileName());
+    EXPECT_NE(Error().find("could not read the file"), std::string::npos) << Error();
+    workspace.SetCadmpegProgram("no-such-program");
+    Answer(QMessageBox::Ok);
+    ImportHere(broken.fileName());
+    EXPECT_NE(Error().find("Save the part as STEP"), std::string::npos) << Error();
+    EXPECT_TRUE(session.ListFeatures().empty());
 }
 
 TEST_F(DesktopFilesTest, ImportingKeepsColorsAndMaterialsInOneStep) {

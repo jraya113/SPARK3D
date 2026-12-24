@@ -190,8 +190,11 @@ public:
     [[nodiscard]] const std::vector<viewport::BodyLook>& BodyLooks() const noexcept { return bodyLooks_; }
     /// How the document shows lengths and takes them when they are typed.
     [[nodiscard]] document::LengthUnit Unit() const;
-    /// The program that simulates circuits, when it is not beside the app.
+    /// The program that reads parts of SolidWorks and Inventor, when it is not beside the app.
+    void SetCadmpegProgram(std::filesystem::path program) { cadmpegProgram_ = std::move(program); }
+    /// The program that writes DWG files, when it is not beside the app.
     void SetDwgProgram(std::filesystem::path program) { dwgProgram_ = std::move(program); }
+    /// The program that simulates circuits, when it is not beside the app.
     void SetCircuitProgram(std::filesystem::path program) { circuitProgram_ = std::move(program); }
     /// The folder with the aircraft to start from, and the program that calculates the airflow. Without
     /// a call, both are looked for beside the app.
@@ -896,10 +899,17 @@ private:
             std::optional<std::array<double, 3>> color; // Red, green and blue from 0 to 1
             std::optional<materials::Material> material;
         };
-        std::vector<Look> looks{}; // For each of `features`, or none
+        std::vector<Look> looks{}; // For each body of `features`, or none
+        bool hasSteps = false;     // `features` are the steps of one body, with IDs of their own
     };
-    /// Reads such a file. Asks what to do with a mesh.
-    [[nodiscard]] kernel::Result<ImportedParts> ImportFile(const QString& file);
+    /// Reads such a file. Asks what to do with a mesh. The steps of a native file get IDs that are free
+    /// in `into`, the document that they will be added to.
+    [[nodiscard]] kernel::Result<ImportedParts> ImportFile(const QString& file, const document::ICommandSession* into = nullptr);
+    /// Puts what the file says about the looks of its parts into `out`. Returns a note about materials
+    /// that are not known, or nothing.
+    static QString TakeLooks(const io::AssemblyDocument& file, ImportedParts& out);
+    /// The same for a part of SolidWorks or Inventor.
+    [[nodiscard]] kernel::Result<ImportedParts> ImportNativePart(const QString& file, const document::ICommandSession* into);
     /// Puts what is written on the parts into `session`, where they have become `bodies`. Returns how
     /// many annotations it left out.
     static int AddFileAnnotations(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session);
@@ -1543,6 +1553,7 @@ private:
     std::string wiring_; // Wires between the devices of an assembly, or nothing
     std::string savedWiring_;
     std::filesystem::path circuitProgram_; // Empty: beside the app
+    std::filesystem::path cadmpegProgram_; // Empty: beside the app
     std::filesystem::path dwgProgram_;     // Empty: beside the app
     Aircraft* aircraft_ = nullptr;         // Null in builds without JSBSim
     std::string aircraftData_;             // The text of a design.json when the document is an aircraft

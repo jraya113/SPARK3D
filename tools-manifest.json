@@ -241,6 +241,38 @@
         }
       }
     },
+    "cadmpeg": {
+      "version": "0.7.15",
+      "upstreamTag": "v0.7.15",
+      "description": "cadmpeg, which reads parts of SolidWorks and Inventor with their steps. Shipped with the app and run as a program of its own",
+      "homepage": "https://github.com/cadmpeg/cadmpeg",
+      "license": "Apache-2.0",
+      "executable": "cadmpeg",
+      "platforms": {
+        "windows-x64": {
+          "url": "https://github.com/cadmpeg/cadmpeg/releases/download/v0.7.15/cadmpeg-x86_64-pc-windows-msvc.zip",
+          "archiveName": "cadmpeg-0.7.15-x86_64-pc-windows-msvc.zip",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "4f630745d6965aaa92a45a79dcdc105da2f3fb06f4e811cf22786a6c6be9899e"
+          },
+          "sizeBytes": 120094707,
+          "expectedSubdir": "cadmpeg/0.7.15",
+          "verifyFile": "cadmpeg.exe"
+        },
+        "linux-x64": {
+          "url": "https://github.com/cadmpeg/cadmpeg/releases/download/v0.7.15/cadmpeg-x86_64-unknown-linux-gnu.tar.xz",
+          "archiveName": "cadmpeg-0.7.15-x86_64-unknown-linux-gnu.tar.xz",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "6f1996c5275cdf866d42444784dc89e410383c54153433016033fd70b11ad742"
+          },
+          "sizeBytes": 63102852,
+          "expectedSubdir": "cadmpeg/0.7.15",
+          "verifyFile": "cadmpeg-x86_64-unknown-linux-gnu/cadmpeg"
+        }
+      }
+    },
     "renode": {
       "version": "1.17.1",
       "upstreamTag": "v1.17.1",

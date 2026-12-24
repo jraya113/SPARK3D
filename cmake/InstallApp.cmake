@@ -104,6 +104,25 @@ if(WIN32)
     endif()
 endif()
 
+# cadmpeg, which reads parts of SolidWorks and Inventor. The app starts it from its own folder.
+set(_cadmpeg "${CMAKE_SOURCE_DIR}/toolchains/cadmpeg/0.7.15")
+if(NOT WIN32)
+    string(APPEND _cadmpeg "/cadmpeg-x86_64-unknown-linux-gnu")
+endif()
+find_program(SPARK3D_CADMPEG_EXECUTABLE NAMES cadmpeg PATHS "${_cadmpeg}" NO_DEFAULT_PATH
+    DOC "Reads parts of SolidWorks and Inventor")
+if(SPARK3D_CADMPEG_EXECUTABLE)
+    get_filename_component(_cadmpeg "${SPARK3D_CADMPEG_EXECUTABLE}" DIRECTORY)
+    add_custom_command(TARGET spark3d_app POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SPARK3D_CADMPEG_EXECUTABLE}" "$<TARGET_FILE_DIR:spark3d_app>"
+        VERBATIM)
+    install(PROGRAMS "${SPARK3D_CADMPEG_EXECUTABLE}" DESTINATION "${SPARK3D_APP_DIR}")
+    install(FILES "${_cadmpeg}/LICENSE" DESTINATION "licenses" RENAME "cadmpeg.txt")
+    install(FILES "${CMAKE_SOURCE_DIR}/packaging/cadmpeg/THIRD_PARTY_LICENSES.txt" DESTINATION "licenses" RENAME "cadmpeg-parts.txt")
+elseif(SPARK3D_REQUIRE_DEPS)
+    message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but cadmpeg is missing. Run scripts/setup_tools with the tool \"cadmpeg\".")
+endif()
+
 # The program that writes DWG files, which the app starts from its own folder.
 set(SPARK3D_DWG_PROGRAM "")
 if(TARGET spark3d_dwg_program)
