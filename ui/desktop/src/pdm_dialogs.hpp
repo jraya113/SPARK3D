@@ -3,7 +3,6 @@
 #include "pdm_session.hpp"
 
 #include <QDialog>
-#include <QRect>
 #include <QUrl>
 
 class QCheckBox;
@@ -17,17 +16,10 @@ class QTableWidget;
 
 namespace spark3d::ui::desktop {
 
-/// Where a dialog goes while the keyboard of a tablet covers the screen from `keyboardTop` down, so
-/// that its buttons stay in reach. It is moved up, and only made lower when that is not enough.
-[[nodiscard]] QRect AboveKeyboard(const QRect& dialog, int screenTop, int keyboardTop);
-
 /// A dialog that says below its fields why it cannot be accepted yet.
 class PdmDialog : public QDialog {
 public:
     void accept() override;
-#ifdef Q_OS_ANDROID
-    void paintEvent(QPaintEvent* event) override;
-#endif
 
 protected:
     PdmDialog(const char* name, const QString& title, const QString& acceptText, QWidget* parent);
@@ -39,8 +31,6 @@ protected:
     QFormLayout* form_ = nullptr;
 
 private:
-    void KeepAboveKeyboard();
-
     QString acceptText_;
     QLabel* message_ = nullptr;
 };

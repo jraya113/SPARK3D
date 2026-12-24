@@ -16,15 +16,12 @@
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QInputDialog>
-#include <QInputMethod>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
-#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
-#include <QScreen>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -109,12 +106,6 @@ QLineEdit* AddPassword(QFormLayout& form, const char* name, const QString& label
     return field;
 }
 
-QRect AboveKeyboard(const QRect& dialog, int screenTop, int keyboardTop) {
-    const int room = std::max(keyboardTop - screenTop, 1);
-    const int height = std::min(dialog.height(), room);
-    return {dialog.x(), std::min(dialog.y(), keyboardTop - height), dialog.width(), height};
-}
-
 PdmDialog::PdmDialog(const char* name, const QString& title, const QString& acceptText, QWidget* parent)
     : QDialog(parent), acceptText_(acceptText) {
     setObjectName(QString::fromLatin1(name));
@@ -123,14 +114,6 @@ PdmDialog::PdmDialog(const char* name, const QString& title, const QString& acce
     auto* column = new QVBoxLayout(this);
     form_ = new QFormLayout;
     column->addLayout(form_);
-    connect(QGuiApplication::inputMethod(), &QInputMethod::keyboardRectangleChanged, this, &PdmDialog::KeepAboveKeyboard);
-}
-
-void PdmDialog::KeepAboveKeyboard() {
-    const QRect keyboard = QGuiApplication::inputMethod()->keyboardRectangle().toRect();
-    if (isVisible() && !keyboard.isEmpty()) { // Always empty with a real keyboard
-        setGeometry(AboveKeyboard(geometry(), screen()->availableGeometry().top(), keyboard.top()));
-    }
 }
 
 void PdmDialog::Finish() {
@@ -161,16 +144,6 @@ void PdmDialog::accept() {
     }
     QDialog::accept();
 }
-
-#ifdef Q_OS_ANDROID
-void PdmDialog::paintEvent(QPaintEvent* event) {
-    QDialog::paintEvent(event);
-    // Android gives a dialog no frame of its own, and it has the color of the window below.
-    QPainter painter(this);
-    painter.setPen(QPen(CurrentTheme().border, 2));
-    painter.drawRect(rect().adjusted(1, 1, -1, -1));
-}
-#endif
 
 void PdmDialog::Fit() {
     // Texts over several lines need more room than their size hints say.

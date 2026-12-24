@@ -12,6 +12,7 @@
 #endif
 #ifdef Q_OS_ANDROID
 #include "android_surface_guard.hpp"
+#include "spark3d/ui/desktop/touch_dialogs.hpp"
 #endif
 
 #include <QApplication>
@@ -160,6 +161,7 @@ int main(int argc, char* argv[]) {
 
     spark3d::ui::shell::SparkShellWindow window;
 #ifdef Q_OS_ANDROID
+    const spark3d::ui::desktop::TouchDialogs touchDialogs(app);
     KeepWide();
     QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
 #endif

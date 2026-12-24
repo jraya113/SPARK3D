@@ -1,0 +1,99 @@
+// How dialogs behave on a tablet, tried with the mouse events that Qt makes from touches.
+#include "spark3d/ui/desktop/touch_dialogs.hpp"
+
+#include <gtest/gtest.h>
+
+#include <QAbstractItemView>
+#include <QApplication>
+#include <QComboBox>
+#include <QDialog>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QScreen>
+#include <QTest>
+#include <QVBoxLayout>
+
+namespace {
+
+using spark3d::ui::desktop::AboveKeyboard;
+using spark3d::ui::desktop::TouchDialogs;
+
+class TouchDialogsTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        auto* column = new QVBoxLayout(&dialog);
+        list.addItems({QStringLiteral("On a server"), QStringLiteral("In Google Drive")});
+        column->addWidget(&list);
+        column->addWidget(&text);
+        column->addWidget(&button);
+        button.setFocus();
+    }
+    void Show() {
+        dialog.show();
+        dialog.activateWindow();
+        ASSERT_TRUE(QTest::qWaitForWindowExposed(&dialog));
+        ASSERT_TRUE(QTest::qWaitForWindowActive(&dialog)) << "fields get the keyboard only in the active window";
+    }
+
+    const TouchDialogs touch{*qApp};
+    QDialog dialog;
+    QComboBox list;
+    QLineEdit text;
+    QPushButton button;
+};
+
+TEST_F(TouchDialogsTest, AListStaysOpenWhenTheFingerIsLifted) {
+    Show();
+    const QPoint middle = list.rect().center();
+    QTest::mousePress(&list, Qt::LeftButton, {}, middle);
+    EXPECT_FALSE(list.view()->isVisible());
+    QTest::qWait(QApplication::doubleClickInterval() + 100); // From here on, Qt's own way closes the list again.
+    QTest::mouseRelease(&list, Qt::LeftButton, {}, middle);
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return list.view()->isVisible(); }));
+    QTest::qWait(QApplication::doubleClickInterval() + 100);
+    EXPECT_TRUE(list.view()->isVisible());
+
+    auto* view = list.view();
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->visualRect(view->model()->index(1, 0)).center());
+    EXPECT_TRUE(QTest::qWaitFor([view]() { return !view->isVisible(); }));
+    EXPECT_EQ(list.currentIndex(), 1);
+}
+
+TEST_F(TouchDialogsTest, AListStaysClosedWhenTheFingerLeavesItOrItIsOff) {
+    Show();
+    QTest::mousePress(&list, Qt::LeftButton, {}, list.rect().center());
+    QTest::mouseRelease(&list, Qt::LeftButton, {}, {-20, -20});
+    QTest::qWait(50);
+    EXPECT_FALSE(list.view()->isVisible());
+    list.setEnabled(false);
+    QTest::mouseClick(&list, Qt::LeftButton, {}, list.rect().center());
+    QTest::qWait(50);
+    EXPECT_FALSE(list.view()->isVisible());
+}
+
+TEST_F(TouchDialogsTest, ADialogGoesUpForTypingAndHasAFrame) {
+    Show();
+    dialog.move(100, 250);
+    QTest::qWait(50);
+    EXPECT_EQ(dialog.y(), 250); // Nothing to type yet
+    auto* frame = dialog.findChild<QWidget*>(QStringLiteral("touchDialogFrame"));
+    ASSERT_NE(frame, nullptr);
+    EXPECT_EQ(frame->geometry(), dialog.rect());
+
+    text.setFocus();
+    const int top = dialog.screen()->availableGeometry().top();
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return dialog.frameGeometry().top() == top; })) << dialog.frameGeometry().top() << ", not " << top;
+    dialog.resize(dialog.width() + 40, dialog.height() + 40);
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return frame->geometry() == dialog.rect(); }));
+    QTest::mouseClick(&button, Qt::LeftButton); // The frame lets touches through.
+    EXPECT_TRUE(button.hasFocus());
+}
+
+TEST(AboveKeyboardTest, MovesADialogUpAndMakesItLowerOnlyWhenItMust) {
+    const QRect dialog(100, 200, 480, 300);
+    EXPECT_EQ(AboveKeyboard(dialog, 20, 600), dialog); // The keyboard starts below it.
+    EXPECT_EQ(AboveKeyboard(dialog, 20, 400), QRect(100, 100, 480, 300));
+    EXPECT_EQ(AboveKeyboard(dialog, 20, 270), QRect(100, 20, 480, 250));
+}
+
+} // namespace

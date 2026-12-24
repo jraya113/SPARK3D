@@ -2,7 +2,6 @@
 #include "desktop_test_fixture.hpp"
 #include "database.hpp"
 #include "google_stand_in.hpp"
-#include "pdm_dialogs.hpp"
 #include "pdm_page.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -334,14 +333,6 @@ TEST_F(DesktopPdmTest, AVaultInGoogleDriveNeedsNoServer) {
     qunsetenv("SPARK3D_GOOGLE_STAND_IN");
 }
 
-TEST(PdmDialogTest, StaysAboveTheKeyboardOfATablet) {
-    using spark3d::ui::desktop::AboveKeyboard;
-    const QRect dialog(100, 200, 480, 300);
-    EXPECT_EQ(AboveKeyboard(dialog, 20, 600), dialog); // The keyboard starts below it.
-    EXPECT_EQ(AboveKeyboard(dialog, 20, 400), QRect(100, 100, 480, 300));
-    EXPECT_EQ(AboveKeyboard(dialog, 20, 270), QRect(100, 20, 480, 250)); // Not enough room for all of it
-}
-
 TEST_F(DesktopPdmTest, OffersOnlyConnectUntilConnected) {
     EXPECT_TRUE(Button("pdmConnectButton")->isEnabled());
     EXPECT_FALSE(Button("pdmCheckOutButton")->isEnabled());
@@ -455,7 +446,24 @@ TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
     });
     Run("file.save");
     EXPECT_TRUE(title.ends_with("*")) << title;
-    Next<QMessageBox>([](QMessageBox& box) { box.findChild<QPushButton*>(QStringLiteral("pdmCheckOutAndSave"))->click(); });
+    const auto checkOut = [](QMessageBox& box) { box.findChild<QPushButton*>(QStringLiteral("pdmCheckOutAndSave"))->click(); };
+
+    // The same user has it on another device. The message says so where the user is.
+    const pdm::Vault::User ada{"ada", pdm::Role::Administrator};
+    const auto part = vault->FilesIn(0).front().id;
+    vault->CheckOut(ada, {part}, "tablet");
+    Next<QMessageBox>(checkOut);
+    Next<QMessageBox>([](QMessageBox& box) {
+        EXPECT_TRUE(box.text().contains(QStringLiteral("bracket.spark3d was not saved"))) << box.text().toStdString();
+        EXPECT_TRUE(box.text().contains(QStringLiteral("on the computer tablet"))) << box.text().toStdString();
+        box.accept();
+    });
+    Run("file.save");
+    Settle();
+    EXPECT_TRUE(title.ends_with("*")) << title;
+    vault->UndoCheckOut(ada, {part});
+
+    Next<QMessageBox>(checkOut);
     Run("file.save");
     Settle();
     EXPECT_FALSE(title.ends_with("*")) << title << Error();
@@ -499,6 +507,10 @@ TEST_F(DesktopPdmTest, NeverReplacesUnsavedChanges) {
     EXPECT_EQ(session.ListBodies().size(), 2u);
     EXPECT_EQ(vault->FilesIn(0).front().checkedOutBy, ""); // Nothing stays reserved.
     Next<QMessageBox>([](QMessageBox& box) { box.findChild<QPushButton*>(QStringLiteral("pdmCheckOutAndSave"))->click(); });
+    Next<QMessageBox>([](QMessageBox& box) {
+        EXPECT_TRUE(box.text().contains(QStringLiteral("another version"))) << box.text().toStdString();
+        box.accept();
+    });
     Run("file.save");
     EXPECT_TRUE(title.ends_with("*")) << title;
     EXPECT_NE(Error().find("another version"), std::string::npos) << Error();

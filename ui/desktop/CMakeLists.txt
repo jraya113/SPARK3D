@@ -128,8 +128,10 @@ add_library(spark3d_ui_desktop STATIC
     src/parameter_table.cpp
     src/unit_commands.cpp
     src/parameter_dialog.hpp
+    include/spark3d/ui/desktop/touch_dialogs.hpp
     src/picked_file.cpp
     src/picked_file.hpp
+    src/touch_dialogs.cpp
     src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
     src/auto_drawing_command.cpp

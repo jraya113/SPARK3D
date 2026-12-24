@@ -61,7 +61,8 @@ public:
     [[nodiscard]] QString Root() const { return root_; }
     /// Reserves a file that has changes in the open document, and waits. Refuses when the vault has
     /// a newer version than the document started from. Returns whether it worked.
-    [[nodiscard]] bool CheckOutForSave(services::pdm::Id file);
+    /// Why it did not work, or nothing.
+    [[nodiscard]] std::optional<QString> CheckOutForSave(services::pdm::Id file);
     [[nodiscard]] QString VaultName() const { return QString::fromStdString(vault_.name); }
     /// Gets the file and its parts, and opens it.
     void OpenFromVault(services::pdm::Id file, const QString& path);

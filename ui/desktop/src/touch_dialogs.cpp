@@ -1,0 +1,147 @@
+#include "spark3d/ui/desktop/touch_dialogs.hpp"
+
+#include "theme.hpp"
+
+#include <QAbstractItemView>
+#include <QApplication>
+#include <QComboBox>
+#include <QDialog>
+#include <QEvent>
+#include <QInputMethod>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QScreen>
+#include <QTimer>
+
+#include <algorithm>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+namespace {
+
+constexpr int kFrame = 2;
+
+/// Lies over a dialog, so that no kind of dialog has to know about it.
+class DialogFrame final : public QWidget {
+public:
+    explicit DialogFrame(QWidget* dialog) : QWidget(dialog) {
+        setObjectName(QStringLiteral("touchDialogFrame"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setFocusPolicy(Qt::NoFocus);
+    }
+
+    static void Fit(QWidget* dialog, bool make) {
+        auto* frame = dialog->findChild<QWidget*>(QStringLiteral("touchDialogFrame"), Qt::FindDirectChildrenOnly);
+        if (!frame && make) {
+            frame = new DialogFrame(dialog);
+            frame->show();
+        }
+        if (frame) {
+            frame->setGeometry(dialog->rect());
+            frame->raise();
+        }
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.setPen(QPen(CurrentTheme().border, kFrame));
+        painter.drawRect(rect().adjusted(kFrame / 2, kFrame / 2, -kFrame / 2, -kFrame / 2));
+    }
+};
+
+bool IsDialog(const QWidget* widget) { return widget && widget->isWindow() && qobject_cast<const QDialog*>(widget); }
+
+bool TakesText(const QWidget* widget) {
+    return widget && widget->isEnabled() && widget->testAttribute(Qt::WA_InputMethodEnabled) &&
+           widget->inputMethodQuery(Qt::ImEnabled).toBool();
+}
+
+void MakeRoom(QWidget* dialog) {
+    if (!dialog->isVisible() || dialog->isMaximized() || dialog->isFullScreen() || !TakesText(dialog->focusWidget())) {
+        return;
+    }
+    QRect place = dialog->geometry();
+    const int top = dialog->screen()->availableGeometry().top() + place.top() - dialog->frameGeometry().top(); // Below a title bar
+    // Android does not always tell where its keyboard is.
+    if (const QRect keyboard = QGuiApplication::inputMethod()->keyboardRectangle().toRect(); !keyboard.isEmpty()) {
+        place = AboveKeyboard(place, top, keyboard.top());
+    } else {
+        place.moveTop(std::min(place.top(), top));
+    }
+    if (place != dialog->geometry()) {
+        dialog->setGeometry(place);
+    }
+}
+
+} // namespace
+
+QRect AboveKeyboard(const QRect& dialog, int screenTop, int keyboardTop) {
+    const int height = std::min(dialog.height(), std::max(keyboardTop - screenTop, 1));
+    return {dialog.x(), std::min(dialog.y(), keyboardTop - height), dialog.width(), height};
+}
+
+TouchDialogs::TouchDialogs(QApplication& app) : QObject(&app) {
+    app.installEventFilter(this);
+    connect(QGuiApplication::inputMethod(), &QInputMethod::keyboardRectangleChanged, this, [this]() {
+        if (auto* window = QApplication::activeWindow(); IsDialog(window)) {
+            MakeRoomSoon(window);
+        }
+    });
+}
+
+void TouchDialogs::MakeRoomSoon(QWidget* dialog) {
+    const bool waits = !typing_.isNull();
+    typing_ = dialog;
+    if (!waits) {
+        QTimer::singleShot(0, this, [this]() { // The dialog may be in the middle of its own layout.
+            if (const QPointer<QWidget> now = std::exchange(typing_, nullptr)) {
+                MakeRoom(now);
+            }
+        });
+    }
+}
+
+bool TouchDialogs::eventFilter(QObject* watched, QEvent* event) {
+    switch (event->type()) {
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonDblClick:
+        if (auto* list = qobject_cast<QComboBox*>(watched); list && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+            pressed_ = list;
+            return true;
+        }
+        break;
+    case QEvent::MouseButtonRelease:
+        if (auto* list = qobject_cast<QComboBox*>(watched); list && pressed_ == list) {
+            pressed_ = nullptr;
+            if (list->isEnabled() && list->rect().contains(static_cast<QMouseEvent*>(event)->position().toPoint())) {
+                list->setFocus(Qt::MouseFocusReason);
+                // After this touch has ended for everyone
+                QTimer::singleShot(0, list, [list]() {
+                    if (list->isVisible() && !list->view()->isVisible()) {
+                        list->showPopup();
+                    }
+                });
+            }
+            return true;
+        }
+        break;
+    case QEvent::Show:
+    case QEvent::Resize:
+        if (auto* dialog = qobject_cast<QWidget*>(watched); IsDialog(dialog)) {
+            DialogFrame::Fit(dialog, event->type() == QEvent::Show);
+            MakeRoomSoon(dialog);
+        }
+        break;
+    case QEvent::FocusIn:
+        if (auto* field = qobject_cast<QWidget*>(watched); field && IsDialog(field->window())) {
+            MakeRoomSoon(field->window());
+        }
+        break;
+    default: break;
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+} // namespace spark3d::ui::desktop

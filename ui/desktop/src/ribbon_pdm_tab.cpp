@@ -235,7 +235,7 @@ bool DesktopWorkspace::MayWriteTo(const QString& file) {
         return true;
     }
     const bool connected = pdmPage_ && pdmPage_->IsConnected() && QFileInfo(pdmPage_->Root()) == QFileInfo(QString::fromStdU16String(tracked->root.u16string()));
-    QMessageBox box(QMessageBox::Warning, tr("Save"), tr("%1 belongs to the vault %2 and is not checked out.")
+    QMessageBox box(QMessageBox::Warning, tr("Save"), tr("%1 belongs to the vault %2 and is not checked out on this device.")
                                                           .arg(QFileInfo(file).fileName(), QString::fromStdString(tracked->vault)),
                     QMessageBox::Cancel, this);
     box.setObjectName(QStringLiteral("pdmSaveGuard"));
@@ -247,7 +247,14 @@ bool DesktopWorkspace::MayWriteTo(const QString& file) {
         box.setDefaultButton(checkOut);
     }
     box.exec();
-    return checkOut && box.clickedButton() == checkOut && pdmPage_->CheckOutForSave(tracked->file);
+    if (!checkOut || box.clickedButton() != checkOut) {
+        return false;
+    }
+    if (const auto reason = pdmPage_->CheckOutForSave(tracked->file)) {
+        QMessageBox::critical(this, tr("Save"), tr("%1 was not saved. %2").arg(QFileInfo(file).fileName(), *reason));
+        return false;
+    }
+    return true;
 }
 
 } // namespace spark3d::ui::desktop

@@ -1531,9 +1531,9 @@ void PdmPage::Delete() {
     }
 }
 
-bool PdmPage::CheckOutForSave(Id file) {
+std::optional<QString> PdmPage::CheckOutForSave(Id file) {
     QEventLoop wait;
-    bool worked = false;
+    std::optional<QString> reason;
     session_.Run<bool>(
         tr("Checking out"),
         [file, open = OpenChanges()](PdmSession::Access& access) {
@@ -1548,17 +1548,15 @@ bool PdmPage::CheckOutForSave(Id file) {
             static_cast<void>(access.files->CheckOut({file}));
             return true;
         },
-        [&](bool) {
-            worked = true;
-            wait.quit();
-        },
+        [&](bool) { wait.quit(); },
         [&](const Problem& problem) {
+            reason = QString::fromUtf8(problem.what());
             Fail(problem);
             wait.quit();
         });
     wait.exec(QEventLoop::ExcludeUserInputEvents);
     Reload();
-    return worked;
+    return reason;
 }
 
 } // namespace spark3d::ui::desktop

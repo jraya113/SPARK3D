@@ -830,6 +830,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_units_tests.cpp
         desktop_workspace_tests.cpp
         picked_file_tests.cpp
+        touch_dialogs_tests.cpp
         viewport_select_tests.cpp
     )
     target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
