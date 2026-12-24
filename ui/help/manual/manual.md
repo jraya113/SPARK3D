@@ -5033,7 +5033,11 @@ A phone shows models and drawings from the vault. It cannot check files out or c
 4. The first time, compare the fingerprint and tap **Trust This Server**.
 5. Tap a folder to open it, or type a name into the search field. Tap a model or a drawing to look at it. The parts of an assembly come with it.
 
-![Three screens of a phone: signing in, comparing the fingerprint, and the files of the vault.](images/pdm-phone.png)
+![Three screens of a phone: the start screen with Open from PDM, signing in, and comparing the fingerprint.](images/pdm-phone.png)
+
+![Three screens of a phone: the files of the vault, an assembly and a drawing.](images/pdm-phone-open.png)
+
+[Play the video: open an assembly and a drawing on a phone](videos/pdm-phone.gif)
 
 The phone does not store your password, so it asks again after each start. It keeps the last models for a while, so that they also open without a connection. See [SPARK3D on a phone](#phone) for the tools.
 
@@ -5628,12 +5632,12 @@ Shows every body that is hidden.
 
 ## SPARK3D on a phone {#phone}
 
-On an Android phone or a foldable, SPARK3D is a viewer. The Android app is not part of every version. It opens models and assemblies, but does not change them, and it has no simulation.
+On an Android phone or a foldable, SPARK3D is a viewer. The Android app is not part of every version. It opens models, assemblies and drawings, but does not change them, and it has no simulation.
 
 ### Open a model {#phone-open}
 
-1. Tap **Open a file** and choose a SPARK3D document or a STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF file. You can also open a file from an email or a file manager and choose SPARK3D.
-2. If an assembly needs parts from other files, a message names them. Tap **Choose the folder** and pick the folder that holds them. SPARK3D also looks in the folders inside it.
+1. Tap **Open a file** and choose a SPARK3D document or drawing, or a STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF file. You can also open a file from an email or a file manager and choose SPARK3D.
+2. If an assembly or a drawing needs parts from other files, a message names them. Tap **Choose the folder** and pick the folder that holds them. SPARK3D also looks in the folders inside it.
 
 You can also choose the assembly and its part files together in **Open a file**.
 

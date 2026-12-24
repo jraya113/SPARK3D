@@ -134,7 +134,7 @@ Rectangle {
             Field {
                 id: server
                 objectName: "vaultServer"
-                placeholderText: qsTr("Address of the server, such as 192.168.1.20")
+                placeholderText: qsTr("Address, such as 192.168.1.20")
                 text: vault.server
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 onAccepted: user.forceActiveFocus()

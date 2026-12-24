@@ -27,6 +27,7 @@
         <file alias="images/pdm-fingerprint.png">manual/images/pdm-fingerprint.png</file>
         <file alias="images/pdm-overview.png">manual/images/pdm-overview.png</file>
         <file alias="images/pdm-phone.png">manual/images/pdm-phone.png</file>
+        <file alias="images/pdm-phone-open.png">manual/images/pdm-phone-open.png</file>
         <file alias="images/pdm-server-info.png">manual/images/pdm-server-info.png</file>
         <file alias="images/pdm-set-up.png">manual/images/pdm-set-up.png</file>
         <file alias="images/pdm-tablet-menu.png">manual/images/pdm-tablet-menu.png</file>
@@ -35,6 +36,7 @@
         <file alias="videos/pdm-backup.gif">manual/videos/pdm-backup.gif</file>
         <file alias="videos/pdm-check-in.gif">manual/videos/pdm-check-in.gif</file>
         <file alias="videos/pdm-connect.gif">manual/videos/pdm-connect.gif</file>
+        <file alias="videos/pdm-phone.gif">manual/videos/pdm-phone.gif</file>
         <file alias="videos/pdm-set-up.gif">manual/videos/pdm-set-up.gif</file>
         <file alias="videos/pdm-tablet.gif">manual/videos/pdm-tablet.gif</file>
         <file alias="images/drawing-sheet.png">manual/images/drawing-sheet.png</file>
