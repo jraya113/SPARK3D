@@ -511,8 +511,14 @@ void PdmPage::Disconnect(const QString& reason) {
     title_->setText(tr("PDM"));
     content_->hide();
     search_->hide();
-    welcome_->setText(reason.isEmpty() ? tr("A vault keeps every version of your models, and shows who works on what.\n\n"
-                                            "Click Connect to open a vault, or to set one up on this computer.")
+#if defined(SPARK3D_HAS_PDM_SERVER)
+    const QString first = tr("A vault keeps every version of your models, and shows who works on what.\n\n"
+                             "Click Connect to open a vault, or to set one up on this computer.");
+#else
+    const QString first = tr("A vault keeps every version of your models, and shows who works on what.\n\n"
+                             "Tap Connect to open the vault of a computer in your network.");
+#endif
+    welcome_->setText(reason.isEmpty() ? first
                                        : reason + QStringLiteral("\n\n") + tr("Click Connect to go on."));
     welcome_->show();
     emit StateChanged();

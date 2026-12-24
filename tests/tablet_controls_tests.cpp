@@ -813,7 +813,7 @@ TEST_F(TabletControlsTest, MenuRunsADesktopCommand) {
 TEST_F(TabletControlsTest, EveryDesktopCommandHasAPlaceAndOnlyOne) {
     // A new button of the ribbon needs an entry in kPlaces of command_menu.cpp.
     QStringList seen;
-    for (const char* menu : {"Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
+    for (const char* menu : {"File", "Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
         for (const auto& group : Bridge()->menu(QString::fromLatin1(menu))) {
             for (const auto& each : group.toMap().value("commands").toList()) {
                 const auto command = each.toMap();
