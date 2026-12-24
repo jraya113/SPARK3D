@@ -21,7 +21,7 @@ void DesktopWorkspace::BuildRenderTab() {
                                       [this, panel]() { OpenRenderPanel(static_cast<int>(panel)); }, tip});
     };
     auto* materials = command("renderMaterialsButton", tr("Materials"), "render-materials",
-                              tr("Gives bodies and faces the look of real materials"), Panel::Materials);
+                              tr("Gives each part, body or face the look of a real material"), Panel::Materials);
     auto* lighting = command("renderLightingButton", tr("Lighting"), "render-lighting",
                              tr("Chooses the lights: studios, sun and sky, or a photo"), Panel::Lighting);
     auto* photo = MakeLargeButton(this, {QStringLiteral("renderPhotoButton"), tr("Open\nSurroundings"), QStringLiteral("render-surroundings"),
@@ -58,6 +58,7 @@ void DesktopWorkspace::ShowRender(bool show) {
     }
     if (show && !renderPage_) {
         renderPage_ = new RenderPage(session_, viewportHost_);
+        renderPage_->NameBodies([this](const std::string& id) { return NameOfPart(id); });
         renderPage_->Reset(*render_);
         viewportLayout_->addWidget(renderPage_);
         connect(renderPage_, &RenderPage::Message, this, &DesktopWorkspace::StatusMessage);

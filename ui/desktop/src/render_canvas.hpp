@@ -37,8 +37,8 @@ public:
     void SetMargins(const QMarginsF& margins);
     /// Draws the canvas at this size, also while it is hidden.
     void PaintCopy(QPainter& painter, const QSize& wanted);
-    /// Selects what is at this place.
-    void Tap(const QPointF& at);
+    /// Selects what is at this place. With `add`, what was selected stays so.
+    void Tap(const QPointF& at, bool add = false);
     /// Turns the camera for a drag of this many pixels.
     void TurnBy(const QPointF& by);
     /// Where the picture is, in the canvas.
@@ -71,7 +71,8 @@ signals:
     void LampAimed(int lamp, double x, double y, const spark3d::kernel::Vec3& aside);
     void CameraChanged();
     /// A click on the picture. `x` and `y` run from 0 to 1, from the top left.
-    void Clicked(double x, double y);
+    /// `add` is true while Ctrl or Shift is held.
+    void Clicked(double x, double y, bool add = false);
     void Resized();
     void Redrawn();
 
