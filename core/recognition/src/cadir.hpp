@@ -40,6 +40,7 @@ struct Curve {
 struct DrawnSketch {
     gp_Pnt origin;
     gp_Dir normal;
+    gp_Dir x; // Its first axis
     std::vector<Curve> curves;
     std::vector<gp_Pnt> marks; // Points that belong to no curve
     bool whole = true;         // False when there are curves that could not be read
@@ -50,6 +51,13 @@ struct Pick {
     std::string kind; // Of its target, such as "sketch"
     const Json* target = nullptr;
     const Json* witness = nullptr; // Where it was. Null when the file does not say
+};
+
+/// What the bends of a sheet metal part share.
+struct SheetRule {
+    double thickness = 0.0;
+    double radius = 0.0; // On the inside
+    std::optional<double> kFactor;
 };
 
 /// The design history in the JSON text that cadmpeg writes. Lengths are in mm and angles in radians.
@@ -63,12 +71,19 @@ public:
     [[nodiscard]] const Json* Step(const std::string& id) const;
 
     [[nodiscard]] std::optional<double> Number(const Json& dimension) const;
+    [[nodiscard]] std::optional<SheetRule> SheetRuleOf(const std::string& id) const;
     [[nodiscard]] bool IsTrue(const Json& dimension) const;
     [[nodiscard]] std::string Words(const Json& dimension) const;
 
     /// Empty when the file does not name any.
     [[nodiscard]] static std::vector<Pick> PicksOf(const Json& selection);
     [[nodiscard]] std::optional<DrawnSketch> SketchOf(const std::string& id) const;
+
+    /// Where a point of a sketch lies in space, or nothing when it is something else.
+    [[nodiscard]] std::optional<gp_Pnt> SketchPointOf(const std::string& id) const;
+
+    /// The sketch that a point or a curve is in.
+    [[nodiscard]] std::string SketchWith(const std::string& entity) const;
 
     [[nodiscard]] static std::optional<gp_Pnt> PointIn(const Json& xyz);
     [[nodiscard]] static std::optional<gp_Dir> DirectionIn(const Json& xyz);
@@ -83,6 +98,7 @@ private:
     std::map<std::string, const Json*> parameters_;
     std::map<std::string, const Json*> features_;
     std::map<std::string, const Json*> sketches_;
+    std::map<std::string, const Json*> sheetRules_;
     std::map<std::string, std::vector<const Json*>> entities_; // By sketch
     std::vector<const Json*> steps_;
 };

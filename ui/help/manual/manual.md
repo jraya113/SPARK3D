@@ -5457,10 +5457,10 @@ A mesh can be shown, measured as a whole, moved, scaled and exported, and change
 
 SPARK3D opens `.sldprt` and `.ipt` files without those programs. It reads the exact shape and the steps, makes the steps again as its own sketches and features, and compares the result with the shape in the file:
 
-- **Everything matches**: the part opens with all its steps in the model browser, and you can change them like your own. Steps that are switched off in the file are left out.
+- **Everything matches**: the part opens with all its steps in the model browser, and you can change them like your own. Steps that are switched off in the file or change nothing are left out.
 - **A step cannot be rebuilt**, or the result is not the same: the part opens with its exact shape and without steps. SPARK3D names the step and the reason. [Find Features](#findFeaturesButton) can make some features from the shape.
 
-SPARK3D rebuilds extrusions, turned bodies, holes, fillets, chamfers, shells, and mirrored, round and rectangular patterns. Sheet metal, sweeps, lofts and surfaces are not rebuilt yet. The constraints in the sketches do not come along.
+SPARK3D rebuilds extrusions, turned bodies, holes, fillets, chamfers, shells, and mirrored, round and rectangular patterns. In sheet metal parts of SolidWorks, it also rebuilds the first sheet and rectangular walls along its edges. Walls with other outlines, bends along a sketched line, hems, corners, solids converted to sheet metal, sweeps, lofts and surfaces are not rebuilt yet. The constraints in the sketches do not come along.
 
 A window with a **Cancel** button shows while SPARK3D works. A large part can take more than a minute. Assemblies and drawings of these programs do not open: save them as STEP or DXF there. The program `cadmpeg`, which comes with SPARK3D, reads the files. They stay on your computer and are not changed.
 

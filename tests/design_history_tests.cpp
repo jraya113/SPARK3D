@@ -129,6 +129,49 @@ TEST(DesignHistoryTest, StepsThatAreSwitchedOffAreLeftOut) {
     EXPECT_EQ(history.value.suppressed, 1);
 }
 
+TEST(DesignHistoryTest, HolesThatChangeNothingAreLeftOut) {
+    auto part = PlateSteps();
+    AddHole(part);
+    const auto beside = part.Sketch(10);
+    part.Point(beside, 100, 20);
+    part.Hole("Beside", beside, 5.0, {{"kind", "through_all"}});
+    const auto history = RebuildHistory(part.Text(), Plate());
+    ASSERT_TRUE(history) << history.error;
+    EXPECT_TRUE(history.value.complete) << history.value.problemStep << ": " << history.value.problem;
+    EXPECT_EQ(history.value.steps, 2);
+    EXPECT_EQ(history.value.suppressed, 1);
+}
+
+TEST(DesignHistoryTest, FindsTheDepthOfAHoleInTheSide) {
+    auto part = PlateSteps();
+    const auto side = part.Sketch(CadirPart::Xyz(0, 0, 0), CadirPart::Xyz(1, 0, 0), CadirPart::Xyz(0, 0, 1), CadirPart::Xyz(0, -1, 0));
+    part.Point(side, 20, 5);
+    part.Hole("Side", side, 6.0, {{"kind", "unread"}});
+    kernel::HoleSpec hole;
+    hole.axis = {{20, 0, 5}, {0, 1, 0}};
+    hole.diameter = 6.0;
+    hole.depth = 15.0;
+    const auto original = KernelAdapter::MakeHole(KernelAdapter::MakeBox(60, 40, 10).value, hole);
+    ASSERT_TRUE(original) << original.error;
+    const auto history = RebuildHistory(part.Text(), original.value);
+    ASSERT_TRUE(history) << history.error;
+    EXPECT_TRUE(history.value.complete) << history.value.problemStep << ": " << history.value.problem;
+    EXPECT_NEAR(history.value.features.back().parameters.at(param::kDepth), 15.0, 1.0e-6);
+}
+
+TEST(DesignHistoryTest, ClosesTinyGapsInAnOutline) {
+    CadirPart part;
+    const auto outline = part.Sketch(0);
+    part.Line(outline, 0, 0, 60, 0);
+    part.Line(outline, 60, 0, 60, 40);
+    part.Line(outline, 60, 40.00004, 0, 40);
+    part.Line(outline, 0, 40, 0.00004, 0);
+    part.Extrude("Base", outline, "new", CadirPart::Amount(10));
+    const auto history = RebuildHistory(part.Text(), KernelAdapter::MakeBox(60, 40, 10).value);
+    ASSERT_TRUE(history) << history.error;
+    EXPECT_TRUE(history.value.complete) << history.value.problemStep << ": " << history.value.problem;
+}
+
 TEST(DesignHistoryTest, NamesTheStepThatItCannotRebuild) {
     auto part = PlateSteps();
     part.Step("Emboss 1", "emboss", CadirPart::Json::object());

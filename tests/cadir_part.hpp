@@ -17,10 +17,12 @@ public:
     static Json Xyz(double x, double y, double z) { return {{"x", x}, {"y", y}, {"z", z}}; }
 
     /// A sketch in the plane z = `height`, seen from above.
-    std::string Sketch(double height) {
+    std::string Sketch(double height) { return Sketch(Xyz(0, 0, height), Xyz(1, 0, 0), Xyz(0, 1, 0), Xyz(0, 0, 1)); }
+    /// A sketch in any plane, given by its origin and its axes.
+    std::string Sketch(Json origin, Json x, Json y, Json z) {
         const std::string id = "sketch-" + std::to_string(sketches_.size());
         sketches_.push_back({{"id", id},
-                             {"plane", {{"resolved", {{"origin", Xyz(0, 0, height)}, {"x_axis", Xyz(1, 0, 0)}, {"y_axis", Xyz(0, 1, 0)}, {"z_axis", Xyz(0, 0, 1)}}}}}});
+                             {"plane", {{"resolved", {{"origin", std::move(origin)}, {"x_axis", std::move(x)}, {"y_axis", std::move(y)}, {"z_axis", std::move(z)}}}}}});
         return id;
     }
     void Line(const std::string& sketch, double u1, double v1, double u2, double v2) {
@@ -72,10 +74,32 @@ public:
                     {{"sets", Json::array({{{"kind", "edges"}, {"edges", Picks(std::move(edges))}, {"section", {{"size", {{"kind", "radius"}, {"value", Literal(radius)}}}}}}})}});
     }
 
+    /// Shows a sketch in the list of steps, as SolidWorks does.
+    void ListSketch(const std::string& sketch) { Step("Sketch", "sketch", sketch); }
+    void SheetRule(double thickness, double radius) {
+        rules_.push_back({{"id", "rule"},
+                          {"thickness", Literal(thickness)},
+                          {"bend", {{"radius", Literal(radius)}}},
+                          {"allowance", {{"kind", "k_factor"}, {"value", Literal(0.4)}}}});
+        Step("Sheet Metal", "sheet_metal", {{"kind", {{"kind", "apply_rule"}, {"value", {{"rule", "rule"}}}}}});
+    }
+    /// A sheet metal step that only SolidWorks knows, such as "sldprt:edge_flange".
+    Json& SheetStep(const std::string& name, const std::string& kind, Json options = Json::object()) {
+        return Step(name, "sheet_metal", {{"kind", {{"kind", "native"}, {"value", kind}}}, {"native_options", std::move(options)}});
+    }
+    /// A list of steps that is not the history, such as the one of the flat pattern.
+    void OtherList() {
+        const Json last = members_.back();
+        members_.pop_back();
+        others_.push_back(last);
+    }
+
     [[nodiscard]] std::string Text() const {
         return Json{{"design",
                      {{"features", features_}, {"sketches", sketches_}, {"sketch_entities", entities_}, {"parameters", Json::array()},
-                      {"containers", Json::array({{{"kind", "ordered"}, {"value", {{"members", members_}}}}})}}}}
+                      {"sheet_metal_rules", rules_},
+                      {"containers", Json::array({{{"kind", "ordered"}, {"value", {{"members", others_}}}},
+                                                  {{"kind", "ordered"}, {"value", {{"members", members_}}}}})}}}}
             .dump();
     }
 
@@ -94,6 +118,8 @@ private:
     std::vector<Json> sketches_;
     std::vector<Json> entities_;
     std::vector<Json> members_;
+    std::vector<Json> others_;
+    std::vector<Json> rules_;
 };
 
 } // namespace spark3d::tests

@@ -143,9 +143,9 @@ bool IsNeeded(int depth, Json::parse_event_t event, Json& parsed) {
         return key == "design";
     }
     static const std::set<std::string, std::less<>> kNotNeeded{
-        "evaluations", "names",         "native_options",     "source_settings",            "sketch_constraints",
-        "native_ref",  "programs",      "spatial_sketches",   "spatial_sketch_entities",    "spatial_sketch_constraints",
-        "publications", "spreadsheets"};
+        "evaluations", "names",            "source_settings",         "sketch_constraints",         "native_ref",
+        "programs",    "spatial_sketches", "spatial_sketch_entities", "spatial_sketch_constraints", "publications",
+        "spreadsheets"};
     return !kNotNeeded.contains(key);
 }
 
@@ -195,19 +195,23 @@ Design::Design(std::string_view text) {
             entities_[Text(At(entity, "sketch"))].push_back(&entity);
         }
     }
-    // The timeline has the order. The list of the features is sorted by their names.
+    Index(At(design_, "sheet_metal_rules"), sheetRules_);
+    // The timeline has the order. The list of the features is sorted by their names. Sheet metal
+    // parts have a second, short one for the flat pattern.
+    const Json* timeline = nullptr;
     if (const Json& containers = At(design_, "containers"); containers.is_array()) {
         for (const auto& container : containers) {
             const Json& members = At(container, {"value", "members"});
-            if (Kind(container) != "ordered" || !members.is_array()) {
-                continue;
+            if (Kind(container) == "ordered" && members.is_array() && (!timeline || members.size() > timeline->size())) {
+                timeline = &members;
             }
-            for (const auto& member : members) {
-                if (const Json* step = Kind(member) == "feature" ? Step(Text(At(member, "value"))) : nullptr) {
-                    steps_.push_back(step);
-                }
+        }
+    }
+    if (timeline) {
+        for (const auto& member : *timeline) {
+            if (const Json* step = Kind(member) == "feature" ? Step(Text(At(member, "value"))) : nullptr) {
+                steps_.push_back(step);
             }
-            break;
         }
     }
 }
@@ -215,6 +219,20 @@ Design::Design(std::string_view text) {
 const Json* Design::Step(const std::string& id) const {
     const auto it = features_.find(id);
     return it == features_.end() ? nullptr : it->second;
+}
+
+std::optional<SheetRule> Design::SheetRuleOf(const std::string& id) const {
+    const auto it = sheetRules_.find(id);
+    if (it == sheetRules_.end()) {
+        return std::nullopt;
+    }
+    const auto thickness = Number(At(*it->second, "thickness"));
+    const auto radius = Number(At(*it->second, {"bend", "radius"}));
+    if (!thickness || !radius || *thickness <= 0.0 || *radius < 0.0) {
+        return std::nullopt;
+    }
+    const Json& allowance = At(*it->second, "allowance");
+    return SheetRule{*thickness, *radius, Kind(allowance) == "k_factor" ? Number(At(allowance, "value")) : std::nullopt};
 }
 
 std::optional<double> Design::Number(const Json& dimension) const {
@@ -279,6 +297,37 @@ std::optional<gp_Dir> Design::DirectionIn(const Json& xyz) {
     return p && p->Distance(gp_Pnt()) > 1.0e-9 ? std::optional(gp_Dir(p->XYZ())) : std::nullopt;
 }
 
+std::optional<gp_Pnt> Design::SketchPointOf(const std::string& id) const {
+    for (const auto& [sketch, entities] : entities_) {
+        for (const Json* entity : entities) {
+            const auto drawn = sketches_.find(sketch);
+            if (Text(At(*entity, "id")) != id || drawn == sketches_.end()) {
+                continue;
+            }
+            const Json& definition = At(*entity, "definition");
+            const Json& point = Kind(definition) == "defined" ? At(definition, {"value", "solved"}) : At(definition, "value");
+            const Json& place = At(*drawn->second, {"plane", "resolved"});
+            const auto origin = PointIn(At(place, "origin"));
+            const auto x = DirectionIn(At(place, "x_axis"));
+            const auto y = DirectionIn(At(place, "y_axis"));
+            if (Kind(point) != "point" || !origin || !x || !y) {
+                return std::nullopt;
+            }
+            return Frame{*origin, gp_Vec(*x), gp_Vec(*y)}.Place(At(point, "value"));
+        }
+    }
+    return std::nullopt;
+}
+
+std::string Design::SketchWith(const std::string& entity) const {
+    for (const auto& [sketch, entities] : entities_) {
+        if (std::any_of(entities.begin(), entities.end(), [&](const Json* one) { return Text(At(*one, "id")) == entity; })) {
+            return sketch;
+        }
+    }
+    return {};
+}
+
 std::optional<DrawnSketch> Design::SketchOf(const std::string& id) const {
     const auto it = sketches_.find(id);
     if (it == sketches_.end()) {
@@ -293,7 +342,7 @@ std::optional<DrawnSketch> Design::SketchOf(const std::string& id) const {
         return std::nullopt;
     }
     const Frame frame{*origin, gp_Vec(*x), gp_Vec(*y)};
-    DrawnSketch out{*origin, z ? *z : x->Crossed(*y), {}, {}};
+    DrawnSketch out{*origin, z ? *z : x->Crossed(*y), *x, {}, {}};
     const auto entities = entities_.find(id);
     if (entities == entities_.end()) {
         return out;

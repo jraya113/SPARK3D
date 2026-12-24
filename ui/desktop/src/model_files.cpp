@@ -313,7 +313,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportNativePa
         out.features = std::move(history.value.features);
         out.repairs = QLatin1Char(' ') + tr("Its %n step(s) can be edited, and the shape is the same as in the file.", nullptr, history.value.rebuilt);
         if (history.value.suppressed > 0) {
-            out.repairs += QLatin1Char(' ') + tr("%n step(s) that are switched off in the file were left out.", nullptr, history.value.suppressed);
+            out.repairs += QLatin1Char(' ') + tr("%n step(s) that are switched off in the file or change nothing were left out.", nullptr, history.value.suppressed);
         }
         out.note = materials;
         return Out::Success(std::move(out));
