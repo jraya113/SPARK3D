@@ -32,7 +32,7 @@ enum class IconTheme { DesktopLight, DesktopDark, TabletLight, TabletDark };
 /// The name SPARK3D in gold letters on royal blue, `height` device pixels high. The same in every theme.
 [[nodiscard]] QImage RenderLogo(int height);
 
-/// The icon of the program: the D of the logo. Sharp at every size.
+/// The icon of the program: the 3 of sparks inside the D of the logo. Sharp at every size.
 [[nodiscard]] QIcon AppIcon();
 
 /// The theme of desktop icons made from now on. Icons that exist already keep their colors.

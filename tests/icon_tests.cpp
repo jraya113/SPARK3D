@@ -116,8 +116,8 @@ TEST(IconTest, LogoIsGoldOnRoyalBlue) {
     EXPECT_GT(logo.width(), 3 * logo.height());
     EXPECT_GT(Share(logo, IsGold), 0.2);
     EXPECT_GT(Share(logo, IsRoyalBlue), 0.3);
-    // The sparks of the D reach its right end.
-    EXPECT_GT(Share(logo.copy(logo.width() * 7 / 8, 0, logo.width() / 8, 80), IsGold), 0.1);
+    // The sparks of the D reach close to its right end.
+    EXPECT_GT(Share(logo.copy(logo.width() * 5 / 6, 0, logo.width() / 10, 80), IsGold), 0.1);
     EXPECT_TRUE(RenderLogo(0).isNull());
 }
 

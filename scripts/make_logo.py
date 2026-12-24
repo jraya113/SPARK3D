@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Draws the SPARK3D logo, the app icons and the side picture of the Windows installer as SVG files.
 
-The letters are gold on royal blue. The D is a burst of sparks that starts at the middle of its
-straight left edge. Only shapes and gradients that Qt's SVG reader knows are used.
+The word SPARK is gold on royal blue. A symbol follows it that reads as 3D: two bursts of sparks form
+a 3, and their longest sparks the D around it. Only shapes and gradients that Qt's SVG reader knows are used.
 """
 import math
 import pathlib
@@ -12,10 +12,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GOLD = [(0, "#fff3b8"), (0.30, "#ffd23f"), (0.52, "#e9a90c"), (0.60, "#ffdb5c"), (1, "#c98a00")]
 BLUE = [(0, "#2f5fe8"), (1, "#1a3aae")]
 EDGE = "#0c1f66"
+SMALL_BLUE = "#2450cc"
 
 
 # The space after each letter
-GAPS = {"S": 16, "P": 1, "A": 12, "R": 13, "K": 10, "3": 17}
+GAPS = {"S": 16, "P": 1, "A": 12, "R": 13, "K": 14}
 
 # Where thick lines end, and in which direction. The dark edge goes a little farther there.
 ENDS = {
@@ -23,7 +24,6 @@ ENDS = {
     "P": [(11, 100, 0, 1)],
     "R": [(11, 100, 0, 1)],
     "K": [(11, 0, 0, -1), (11, 100, 0, 1)],
-    "3": [(8.5, 28, -0.280, 0.960), (24, 48.5, -1, 0), (7, 71, -0.270, -0.963)],
 }
 
 
@@ -41,7 +41,6 @@ LETTERS = {
     "A": (88, "", "M31 0 H57 L89 100 H65 L59.500 82 H28.500 L23 100 H-1 Z M44 27 L34.500 62 H53.500 Z"),
     "R": (76, P_LINE, "M27 58 L51 54 L77 100 H51 Z"),
     "K": (82, "M11 0 V100", "M20 47 L54 0 H81 L47 45 L84 100 H57 L32.500 63 L20 79 Z"),
-    "3": (70, "M8.500 28 C12 16 21 11 33 11 C47 11 56 18 56 29.500 C56 41.500 47 48.500 34 48.500 H24 M34 48.500 C49 48.500 59 56.500 59 69 C59 82 48.500 89 34 89 C20 89 10.500 83.500 7 71", ""),
 }
 
 
@@ -59,58 +58,82 @@ def outline_point(t, width, stem):
     return stem + flat + a * math.sin(angle), 50 - b * math.cos(angle)
 
 
-def burst(width=84, rays=19, stem=20, band=31, gap=1.0, thread=1.8, reach=(9, 1, 5, 1), shoulder=9, flash=14, sparks=True):
-    """The D: sparks that fly from (0, 50) and are thickest where a D has its lines."""
-    def polar(point):
-        return math.hypot(point[0], point[1] - 50), math.atan2(point[1] - 50, point[0])
+def polygon(points):
+    return "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in points) + " Z"
 
-    def text(points):
-        return "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in points) + " Z"
 
-    def at(r, angle, off=0.0):
-        return r * math.cos(angle) - off * math.sin(angle), 50 + r * math.sin(angle) + off * math.cos(angle)
+def star(x, y, s):
+    q = s * 0.16
+    return polygon([(x, y - s), (x + q, y - q), (x + s, y), (x + q, y + q), (x, y + s), (x - q, y + q), (x - s, y), (x - q, y - q)])
 
-    # The straight edge: sparks that fly straight up and down. Halves of them keep the edge straight.
+
+def ray(origin, r, angle, off=0.0):
+    """The point at distance r from the origin of a burst, moved sideways by off."""
+    return origin[0] + r * math.cos(angle) - off * math.sin(angle), origin[1] + r * math.sin(angle) + off * math.cos(angle)
+
+
+UPPER, LOWER = (27, 28), (26, 72)  # Where the two bursts start
+MARK_WIDTH = 98
+
+
+def bow(origin, rx, ry, first, last, band, waist):
+    """One bow of the 3: a burst whose sparks are thickest near their tips. Angles in degrees."""
+    def rim(angle):  # Distance from the origin to an ellipse whose middle is 3 to the right
+        dx, dy, e = math.cos(angle) / rx, math.sin(angle) / ry, -3 / rx
+        a, b, c = dx * dx + dy * dy, 2 * dx * e, e * e - 1
+        return (-b + math.sqrt(b * b - 4 * a * c)) / (2 * a)
+
     paths = []
-    middle = stem * 0.52
-    for y, d in ((0, -1), (100, 1)):
-        low = middle - gap / 2, y - d * 20
-        paths.append(text([(0, 50), (0, y + d * 6), (middle - gap / 2, y - d * 7), low]))
-        r, a = polar((stem, y))
-        paths.append(text([(0, 50), (low[0] + gap, low[1]), (low[0] + gap, y - d * 7), (middle * 1.45, y + d),
-                           at(r - 8, a, d * gap / 2), at(r - 20, a, d * gap / 2)]))
-    dots = []
-    for i in range(rays):
-        r1, a1 = polar(outline_point(i / rays, width, stem))
-        r2, a2 = polar(outline_point((i + 1) / rays, width, stem))
-        rm, am = polar(outline_point((i + 0.5) / rays, width, stem))
-        am = (a1 + a2) / 2
-        g = gap / 2
-        k = min(i, rays - 1 - i)
-        far = reach[k % len(reach)]
-        paths.append(text([(0, 50), at(rm - band - 8, am, -thread / 2), at(r1 - band * 0.70, a1, g), at(r1 - shoulder, a1, g), at(rm + far, am),
-                           at(r2 - shoulder, a2, -g), at(r2 - band * 0.70, a2, -g), at(rm - band - 8, am, thread / 2)]))
-        if sparks and k % 2 == 0:
-            x, y = at(rm + far + (6 if k % 4 else 5), am)
-            dots.append((x, y, 2.3 if k % 4 else 1.6))
-    q = flash * 0.2
-    star = (f"M0 {50 - flash * 1.4} L{q} {50 - q} L{flash * 1.5} 50 L{q} {50 + q} L0 {50 + flash * 1.4} L{-q} {50 + q} L{-flash * 0.6} 50 L{-q} {50 - q} Z") if flash else ""
-    return " ".join(paths), dots, star
+    sparks, gap, thread = 16, 0.7, 0.9
+    step = (last - first) / sparks
+    for i in range(sparks):
+        a1, am, a2 = (math.radians(first + step * (i + k)) for k in (0, 0.5, 1))
+        r1, rm, r2 = rim(a1), rim(am), rim(a2)
+        if math.degrees(am) * waist > 58:  # The middle bar of the 3. Threads would close the bows here.
+            paths.append(polygon([ray(origin, rm - band, am), ray(origin, r1 - band * 0.7, a1, gap / 2), ray(origin, r1 - 1.56, a1, gap / 2),
+                                  ray(origin, rm + 0.6, am), ray(origin, r2 - 1.56, a2, -gap / 2), ray(origin, r2 - band * 0.7, a2, -gap / 2)]))
+            continue
+        start = max(rm - band - 4, 2)
+        paths.append(polygon([origin, ray(origin, start, am, -thread / 2), ray(origin, r1 - band * 0.75, a1, gap / 2), ray(origin, r1 - 2.6, a1, gap / 2),
+                              ray(origin, rm + (0.4 if i % 2 else 3.2), am), ray(origin, r2 - 2.6, a2, -gap / 2),
+                              ray(origin, r2 - band * 0.75, a2, -gap / 2), ray(origin, start, am, thread / 2)]))
+    return " ".join(paths)
 
 
-def burst_svg(outline=4, **options):
-    path, dots, star = burst(**options)
-    circles = "".join(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{r}"/>' for x, y, r in dots)
-    out = f'<path d="{path}" fill="{EDGE}" stroke="{EDGE}" stroke-width="{outline}" stroke-linejoin="round"/>' if outline else ""
-    out += f'<g fill="url(#gold)"><path d="{path}"/>{circles}</g>'
-    if star:
-        out += f'<path d="{star}" fill="#fffbe6"/>'
-    return out
+def long_sparks():
+    """The D: long sparks of both bursts that end on its outline, and its straight left edge."""
+    def polar(origin, t):
+        x, y = outline_point(t, 96, 14)
+        return math.hypot(x - origin[0], y - origin[1]), math.atan2(y - origin[1], x - origin[0])
+
+    paths, count = [], 11
+    for origin, mirrored in ((UPPER, False), (LOWER, True)):
+        for i in range(count):
+            t = [(i + k) / count / 2 for k in (0, 0.5, 1)]
+            (r1, a1), (rm, am), (r2, a2) = (polar(origin, 1 - k if mirrored else k) for k in t)
+            g = 0.5 if a2 > a1 else -0.5
+            paths.append(polygon([origin, ray(origin, rm * 0.62, am, -0.6), ray(origin, r1 * 0.76, a1, g), ray(origin, r1 - 6, a1, g),
+                                  ray(origin, rm + (1 if i % 2 else 6), am), ray(origin, r2 - 6, a2, -g), ray(origin, r2 * 0.76, a2, -g),
+                                  ray(origin, rm * 0.62, am, 0.6)]))
+    edge = [[(0, -4), (6, 4), (4, 18), (0, 27)], [(7, 5), (10.5, 0), (14, 6), (9, 17), (0, 27), (5, 18)]]
+    paths += [polygon(p) for p in edge] + [polygon([(x, 100 - y) for x, y in p]) for p in edge]
+    return " ".join(paths + [polygon([(0, 27), (5, 38), (5, 62), (0, 73)])])
+
+
+def mark_svg():
+    """The 3 inside the D: two bursts of sparks make the 3, and their longest sparks the D."""
+    def painted(path, fill, edge):
+        return (f'<path d="{path}" fill="{EDGE}" stroke="{EDGE}" stroke-width="{edge}" stroke-linejoin="round"/>'
+                f'<path d="{path}" fill="{fill}"/>')
+
+    three = bow(UPPER, 29, 21, -155, 118, 11, 1) + " " + bow(LOWER, 32, 22, -118, 155, 11.5, -1)
+    return (painted(long_sparks(), "url(#gold)", 3) + painted(three, "#fff0a8", 2)
+            + f'<path d="{star(*UPPER, 10)} {star(*LOWER, 10)}" fill="#ffffff"/>')
 
 
 def word():
     x, back, front = 0, [], []
-    for letter in "SPARK3":
+    for letter in "SPARK":
         advance, line, shape = LETTERS[letter]
         b = f = ""
         if line:
@@ -124,7 +147,7 @@ def word():
         back.append(f'<g transform="translate({x} 0)">{b}</g>')
         front.append(f'<g transform="translate({x} 0)">{f}</g>')
         x += advance + GAPS[letter]
-    return "".join(back) + "".join(front) + f'<g transform="translate({x} 0)">{burst_svg()}</g>', x + 80
+    return "".join(back) + "".join(front) + f'<g transform="translate({x} 0)">{mark_svg()}</g>', x + MARK_WIDTH
 
 
 def defs(height):
@@ -139,27 +162,26 @@ def logo():
             f'<rect width="{w}" height="{h}" rx="18" fill="url(#blue)"/><g transform="translate({mx} {my})">{body}</g></svg>\n')
 
 
-def solid_d():
-    """The D for icons of up to 32 pixels: a solid letter that the sparks only cut into pieces."""
-    letter = "M0 0 H38 C68 0 86 20 86 50 C86 80 68 100 38 100 H0 Z M23 23 V77 H37 C54 77 62 67 62 50 C62 33 54 23 37 23 Z"
-    ends = [(37, -3), (82, 14), (82, 86), (37, 103)]
-    cuts = "".join(f'<path d="M0 50 L{x} {y}" stroke="#2450cc" stroke-width="6"/>' for x, y in ends)
-    rays = "".join(f'<path d="M0 50 L{x} {y}" stroke="#ffe27a" stroke-width="5"/>' for x, y in [(60, 30), (64, 50), (60, 70)])
-    star = '<path d="M0 22 L7 43 L30 50 L7 57 L0 78 Z" fill="#fffbe6"/>'
-    return f'<path d="{letter}" fill="url(#gold)" fill-rule="evenodd"/>{cuts}{rays}{star}'
+def small_mark():
+    """The symbol for icons of less than 56 pixels, where sparks blur: a solid D with a 3 in it."""
+    three = "M25 26 C30 17 38 15 45 16 C58 17 61 26 60 32 C59 41 51 47 40 48 C54 48 64 55 64 67 C64 80 54 85 43 85 C33 85 26 81 22 73"
+    rays = "".join(f'<path d="M{x1} {y1} L{x2} {y2}" stroke="{SMALL_BLUE}" stroke-width="4"/>'
+                   for x1, y1, x2, y2 in ((70, 24, 88, 14), (74, 50, 102, 50), (70, 76, 88, 86)))
+    return (f'<path d="M0 0 H44 C76 0 98 20 98 50 C98 80 76 100 44 100 H0 Z" fill="url(#gold)"/>{rays}'
+            f'<path d="{three}" fill="none" stroke="{EDGE}" stroke-width="13"/>')
 
 
 def icon(radius, small=False):
-    scale, x = (8.4, 160) if small else (7.2, 180)
+    scale, x = (8.4, 512 - 8.4 * MARK_WIDTH / 2) if small else (7.2, 512 - 7.2 * MARK_WIDTH / 2)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">{defs(1024)}'
-            f'<rect width="1024" height="1024" rx="{radius}" fill="{'#2450cc' if small else 'url(#blue)'}"/>'
-            f'<g transform="translate({x} {512 - 50 * scale:g}) scale({scale})">{solid_d() if small else burst_svg()}</g></svg>\n')
+            f'<rect width="1024" height="1024" rx="{radius}" fill="{SMALL_BLUE if small else 'url(#blue)'}"/>'
+            f'<g transform="translate({x} {512 - 50 * scale:g}) scale({scale})">{small_mark() if small else mark_svg()}</g></svg>\n')
 
 
 def android_layer():
     """The upper layer of the Android icon. Launchers may cut off all but the middle 66 of its 108 units."""
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432"><defs>{gradient("gold", GOLD, 0, 100)}</defs>'
-            f'<g transform="translate(32 29) scale(0.5)">{burst_svg()}</g></svg>\n')
+            f'<g transform="translate(31 30.5) scale(0.47)">{mark_svg()}</g></svg>\n')
 
 
 def setup_side():
@@ -168,7 +190,7 @@ def setup_side():
     lines = "".join(f'<path d="M-20 {y} L164 {y - 106} L348 {y} M-20 {y - 106} L164 {y} L348 {y - 106}"/>' for y in (520, 560, 600, 640))
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 328 628" width="328" height="628">{defs(628)}'
             f'<rect width="328" height="628" fill="url(#blue)"/><g stroke="#4a6fe0" stroke-width="2" fill="none">{lines}</g>'
-            f'<g transform="translate(80 70) scale(2)">{burst_svg()}</g>'
+            f'<g transform="translate(66 70) scale(2)">{mark_svg()}</g>'
             f'<g transform="translate(20 320) scale({280 / width:.4f})">{body}</g></svg>\n')
 
 
@@ -177,7 +199,6 @@ FILES = {
     "packaging/app-icon.svg": icon(184),
     "packaging/app-icon-small.svg": icon(184, small=True),
     "packaging/windows/setup-side.svg": setup_side(),
-    "ios/app-icon.svg": icon(0),
     "packaging/android-icon.svg": android_layer(),
 }
 

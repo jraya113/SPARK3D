@@ -11,7 +11,7 @@
 - `linux` holds the menu entry and the file type for Linux.
 - `release-notes.md` is the text of every GitHub release. The release workflow fills in the version and the commit.
 - `scripts/make_logo.py` draws the logo, the app icons and the side picture as SVG files. Change the script, not the files, and then make the pictures below again.
-- `app-icon.ico` is made from `app-icon-small.svg` in the sizes 16, 20, 24, 32, 40 and 48, and from `app-icon.svg` in 64, 128 and 256. The iPad's `icon-1024.png` is made from `ios/app-icon.svg`, Android's `ic_launcher_foreground.png` (432 pixels) from `android-icon.svg`, and `windows/setup-side.bmp` from `windows/setup-side.svg` with 256 colors.
+- `app-icon.ico` is made from `app-icon-small.svg` in the sizes 16, 20, 24, 32, 40 and 48, and from `app-icon.svg` in 64, 128 and 256. The iPad still has the icon of the first logo. Android's `ic_launcher_foreground.png` (432 pixels) is made from `android-icon.svg`, and `windows/setup-side.bmp` from `windows/setup-side.svg` with 256 colors.
 - `scripts/test_installer.ps1` tests the Windows installer. It installs into the account that runs it, so use a test computer.
 
 CalculiX is in the Windows package, in `toolchains/calculix`, with its license texts in `licenses/calculix`. The GPL asks for its source code beside every download that has it, so `scripts/make_calculix_source.py` packs that from the addresses in `tools-manifest.json`. On Linux, the package asks the system for `calculix-ccx`. `scripts/check_solver.py` bends, shakes, buckles and heats a beam with the CalculiX of a finished package. With `--large`, it checks a study of almost a million nodes instead.
