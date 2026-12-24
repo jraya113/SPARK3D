@@ -332,6 +332,9 @@ std::vector<std::pair<QString, std::shared_ptr<DesktopWorkspace::OpenDocument>>>
 
 QString DesktopWorkspace::WithDocumentIn(const QString& file, const std::function<void()>& use) {
     const PickedFile picked(file);
+    if (!picked.Error().isEmpty()) {
+        return picked.Error();
+    }
     OpenDocument other;
     kernel::Result<document::DocumentState> state;
     if (file.endsWith(kDrawingFileEnding, Qt::CaseInsensitive)) {

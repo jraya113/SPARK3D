@@ -353,6 +353,11 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     const QString place = recovered ? recovered->original : file;
     const QFileInfo info(place);
     const PickedFile picked(file);
+    if (!picked.Error().isEmpty()) {
+        Refuse(picked.Error());
+        QMessageBox::critical(this, tr("Open"), picked.Error());
+        return false;
+    }
     const QString& path = picked.ReadablePath();
     // Android's file addresses have no extension, but the copy is named like the file.
     const bool isRocket = path.endsWith(QStringLiteral(".ork"), Qt::CaseInsensitive);
