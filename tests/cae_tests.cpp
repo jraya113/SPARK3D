@@ -200,7 +200,9 @@ TEST(CaeTest, CancelEndsASolverThatDoesNotListen) {
     std::string state;
     for (int i = 0; i < 50; ++i) {
         std::ifstream file("/proc/" + child + "/stat");
-        state.assign(std::istreambuf_iterator<char>(file), {});
+        // The process can end between opening and reading. std::getline then reads nothing, but an iterator throws.
+        state.clear();
+        std::getline(file, state);
         if (state.empty() || state.find(") Z") != std::string::npos) {
             state.clear();
             break;
