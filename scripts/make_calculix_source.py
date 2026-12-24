@@ -50,6 +50,11 @@ def download(url, checksum):
     return data
 
 
+def recipe(root=ROOT):
+    """The files that say how it is built. Git gives them Windows line endings on Windows, which the archive leaves out."""
+    return [(name, (root / name).read_bytes().replace(b"\r\n", b"\n")) for name in RECIPE]
+
+
 def pack(output, files):
     """Writes a tar file without the user name or the time of this computer."""
     top = Path(output).name.removesuffix(".tar")
@@ -66,7 +71,7 @@ def main():
         raise SystemExit(__doc__)
     tool = json.loads((ROOT / "tools-manifest.json").read_text(encoding="utf-8"))["tools"]["calculix"]
     pack(sys.argv[1], [("README.txt", README.format(version=tool["version"]).encode()),
-                       *((name, (ROOT / name).read_bytes()) for name in RECIPE),
+                       *recipe(),
                        *((f"downloads/{name}", download(url, checksum)) for name, url, checksum in sources(tool))])
     print(f"{sys.argv[1]}: {Path(sys.argv[1]).stat().st_size / 1e6:.0f} MB")
 

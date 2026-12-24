@@ -93,6 +93,17 @@ class CalculixPackageTest(unittest.TestCase):
                              ["SPARK3D-calculix-source/README.txt", "SPARK3D-calculix-source/src/build.sh"])
             self.assertEqual({(e.uname, e.gname, e.uid, e.mtime) for e in entries}, {("", "", 0, 0)})
 
+    def test_the_source_archive_is_the_same_on_windows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in source.RECIPE:
+                copy = Path(folder, name)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy.write_bytes((ROOT / name).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+            files = source.recipe(Path(folder))
+        self.assertEqual([name for name, _ in files], list(source.RECIPE))
+        self.assertFalse(any(b"\r" in data for _, data in files))
+        self.assertEqual(files, source.recipe())
+
     def test_cephes_in_the_program_is_noticed(self):
         line = "/usr/lib/gcc/x86_64-w64-mingw32/13-posix/../../../../x86_64-w64-mingw32/lib/../lib/libmingwex.a(lib64_libmingwex_a-{}.o)\n"
         clean = line.format("pow") + line.format("hypot") + "/usr/lib/gcc/13-posix/libgfortran.a(write.o)\n"
