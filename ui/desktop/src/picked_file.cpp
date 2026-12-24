@@ -1,17 +1,34 @@
 #include "picked_file.hpp"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QStandardPaths>
 
 namespace spark3d::ui::desktop {
 
 namespace {
 
+/// Where a new temporary folder goes. A tablet can clear the folder for all of them away.
+QString TemporaryPlace() {
+    const QString all = QDir::tempPath();
+    QDir().mkpath(all);
+    return all + QStringLiteral("/spark3d-file-XXXXXX");
+}
+
 /// A path in `folder` with the name of the picked file, whose extension tells the core the format.
+/// QTemporaryDir gives no path at all when it could not be made. The core would then complain about
+/// the format, so this names a place where no file can be.
 QString PathFor(const QTemporaryDir& folder, const QString& file) {
     const QString name = QFileInfo(file).fileName();
-    return folder.filePath(name.isEmpty() ? QStringLiteral("file") : name);
+    const QString shown = name.isEmpty() ? QStringLiteral("file") : name;
+    return folder.isValid() ? folder.filePath(shown) : QDir::tempPath() + QStringLiteral("/no folder/") + shown;
+}
+
+QString NoFolder(const QString& file, const QTemporaryDir& folder) {
+    return QCoreApplication::translate("PickedFile", "There is no place for a temporary copy of %1. %2")
+        .arg(QFileInfo(file).fileName(), folder.errorString());
 }
 
 /// Overwrites `to` in place, because a tablet app may not create files next to a picked one.
@@ -38,16 +55,31 @@ bool CopyContents(QFile& from, QFile& to) {
 
 } // namespace
 
+bool CoreCanOpen([[maybe_unused]] const QString& file) {
+#if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
+    const QString own = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    return !own.isEmpty() && QDir::cleanPath(file).startsWith(QDir::cleanPath(own) + QLatin1Char('/'));
+#else
+    return true;
+#endif
+}
+
 PickedFile::PickedFile(const QString& file, bool direct) {
     if (direct) {
         path_ = file;
         return;
     }
-    folder_.emplace();
+    folder_.emplace(TemporaryPlace());
     path_ = PathFor(*folder_, file);
+    if (!folder_->isValid()) {
+        error_ = NoFolder(file, *folder_);
+        return;
+    }
     QFile picked(file);
     QFile copy(path_);
     if (!CopyContents(picked, copy)) {
+        const QString reason = picked.error() != QFileDevice::NoError ? picked.errorString() : copy.errorString();
+        error_ = QCoreApplication::translate("PickedFile", "%1 could not be read. %2").arg(QFileInfo(file).fileName(), reason);
         copy.remove(); // Half a file could still load, with parts missing.
     }
 }
@@ -59,7 +91,10 @@ kernel::Result<bool> WritePickedFile(
     if (direct) {
         return write(ToPath(file));
     }
-    const QTemporaryDir folder;
+    const QTemporaryDir folder(TemporaryPlace());
+    if (!folder.isValid()) {
+        return kernel::Result<bool>::Failure(NoFolder(file, folder).toStdString());
+    }
     const QString path = PathFor(folder, file);
     auto written = write(ToPath(path));
     if (!written) {
@@ -73,6 +108,12 @@ kernel::Result<bool> WritePickedFile(
         return kernel::Result<bool>::Failure(reason.toStdString());
     }
     return written;
+}
+
+kernel::Result<bool> WritePickedFile(
+    const QString& file,
+    const std::function<kernel::Result<bool>(const std::filesystem::path&)>& write) {
+    return WritePickedFile(file, write, CoreCanOpen(file));
 }
 
 } // namespace spark3d::ui::desktop
