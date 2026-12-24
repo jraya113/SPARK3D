@@ -10,7 +10,9 @@
 #include <QInputMethod>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QScreen>
+#include <QTextEdit>
 #include <QTimer>
 #include <QVariant>
 
@@ -152,6 +154,10 @@ bool TouchDialogs::eventFilter(QObject* watched, QEvent* event) {
         }
         break;
     case QEvent::FocusIn:
+        // The drop in a field with several lines sometimes outlives its dialog, whatever is hidden later. So it never comes.
+        if (auto* field = qobject_cast<QWidget*>(watched); qobject_cast<QPlainTextEdit*>(field) || qobject_cast<QTextEdit*>(field)) {
+            field->setInputMethodHints(field->inputMethodHints() | Qt::ImhNoTextHandles);
+        }
         if (auto* field = qobject_cast<QWidget*>(watched); field && IsDialog(field->window())) {
             MakeRoomSoon(field->window());
         }
