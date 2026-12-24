@@ -247,6 +247,8 @@ QString PanelStyle(const Theme& theme) {
         QLabel#panelTitle { font-weight: 600; }
         QToolButton { color: @text; background: transparent; border: none; padding: 3px; }
         QToolButton:hover { background: @hover; }
+        QToolButton#panelClose { font-size: 16px; padding: 0 4px; }
+        QLineEdit, QComboBox, QComboBox QAbstractItemView, QAbstractSpinBox { font-size: 12px; }
         QToolButton#panelSection {
             background: @tabRow; font-weight: 600; font-size: 11px; padding: 4px 6px; text-align: left;
         }

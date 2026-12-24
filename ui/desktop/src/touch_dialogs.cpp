@@ -58,6 +58,18 @@ bool TakesText(const QWidget* widget) {
            widget->inputMethodQuery(Qt::ImEnabled).toBool();
 }
 
+/// Android marks the cursor of a text field with a drop. Once the field has lost the keyboard for good, Qt no longer
+/// takes the drop away, so this does it when the finger touches anything else.
+void HideCursorMark(const QWidget* touched) {
+    const auto* field = QApplication::focusWidget();
+    if (!touched || touched == field || !TakesText(field) || field->isAncestorOf(touched) || touched->isAncestorOf(field)) {
+        return;
+    }
+    auto* method = QGuiApplication::inputMethod();
+    method->reset();                         // Forgets the mark
+    method->update(Qt::ImCursorRectangle); // Draws what is left of it
+}
+
 void MakeRoom(QWidget* dialog) {
     if (!dialog->isVisible() || dialog->isMaximized() || dialog->isFullScreen() || !TakesText(dialog->focusWidget())) {
         return;
@@ -107,6 +119,7 @@ bool TouchDialogs::eventFilter(QObject* watched, QEvent* event) {
     switch (event->type()) {
     case QEvent::MouseButtonPress:
     case QEvent::MouseButtonDblClick:
+        HideCursorMark(qobject_cast<QWidget*>(watched));
         if (auto* list = qobject_cast<QComboBox*>(watched); list && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
             pressed_ = list;
             return true;

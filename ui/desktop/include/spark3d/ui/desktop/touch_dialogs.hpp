@@ -18,6 +18,7 @@ namespace spark3d::ui::desktop {
 /// - A list opens when the finger is lifted. Qt opens it at the touch, and the same finger then
 ///   closes it again when it is lifted after a moment.
 /// - A dialog goes to the top of the screen for typing, or the keyboard would cover its buttons.
+/// - The mark at the text cursor goes when the finger touches something else.
 /// - A dialog gets a frame. Android gives it none, and it has the color of the window below.
 class TouchDialogs : public QObject {
 public:

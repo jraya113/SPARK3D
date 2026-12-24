@@ -344,6 +344,20 @@ TEST_F(DesktopPdmTest, OffersOnlyConnectUntilConnected) {
     Connect(QStringLiteral("ada"), QStringLiteral("wrong password"));
     EXPECT_FALSE(Page().IsConnected());
     EXPECT_NE(Error().find("password"), std::string::npos) << Error();
+
+    // Only the password has to be typed again.
+    Next<QDialog>([this](QDialog& dialog) {
+        const auto text = [&](const char* name) { return dialog.findChild<QLineEdit*>(QString::fromLatin1(name))->text(); };
+        EXPECT_EQ(text("pdmServer"), QStringLiteral("127.0.0.1:%1").arg(server->Port()));
+        EXPECT_EQ(text("pdmUser"), QStringLiteral("ada"));
+        EXPECT_EQ(QDir::fromNativeSeparators(text("pdmFolder")), folder.filePath(QStringLiteral("copies")));
+        EXPECT_TRUE(text("pdmPassword").isEmpty());
+        Type(dialog, "pdmPassword", QStringLiteral("correct horse"));
+        dialog.accept();
+    });
+    Click("pdmConnectButton");
+    Settle();
+    EXPECT_TRUE(Page().IsConnected()) << Error();
 }
 
 TEST_F(DesktopPdmTest, TheVaultOpensFromTheHomePage) {

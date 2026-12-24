@@ -159,6 +159,7 @@ private:
     PdmSession session_;
     bool connected_ = false;
     PdmSession::Login login_;
+    std::optional<PdmSession::Login> tried_; // What the user typed for a connection that did not come about
     services::pdm::VaultClient::About vault_;
     services::pdm::VaultClient::User me_;
     QString root_;

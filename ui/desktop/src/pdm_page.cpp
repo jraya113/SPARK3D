@@ -404,12 +404,19 @@ void PdmPage::Connect() {
     }
     last.user = settings.value(QStringLiteral("pdm/user")).toString().toStdString();
     last.folder = ToPath(settings.value(QStringLiteral("pdm/folder"), DefaultFolder(tr("SPARK3D Copies"))).toString());
+    if (tried_) { // Nobody wants to type all of it again after a wrong password.
+        last = *tried_;
+        last.drive.reset();
+    }
     last.computer = ThisComputer();
-    const PdmConnectDialog::Google google{settings.value(QStringLiteral("pdm/place")).toString() == QLatin1String("drive"), GoogleAccount::Client().has_value(),
+    const bool isDrive = tried_ ? tried_->drive.has_value() : settings.value(QStringLiteral("pdm/place")).toString() == QLatin1String("drive");
+    const PdmConnectDialog::Google google{isDrive, GoogleAccount::Client().has_value(),
                                           settings.contains(QStringLiteral("pdm/driveVault"))};
     PdmConnectDialog dialog(last, localName, google, this);
     if (dialog.exec() == QDialog::Accepted) {
         PdmSession::Login login = dialog.Entered();
+        tried_ = login;
+        tried_->password.clear();
         if (!login.drive) {
             CheckServer(std::move(login));
             return;
@@ -609,6 +616,7 @@ void PdmPage::Connected(const PdmSession::Login& login, const VaultClient::About
     settings.setValue(QStringLiteral("pdm/user"), Q(login.user));
     settings.setValue(QStringLiteral("pdm/folder"), Q(login.folder));
     connected_ = true;
+    tried_.reset();
     login_ = login;
     login_.password.clear(); // Only the connection needs it.
     if (login_.drive) {

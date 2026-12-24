@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
+#include <QInputMethod>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScreen>
@@ -85,6 +86,13 @@ TEST_F(TouchDialogsTest, ADialogGoesUpForTypingAndHasAFrame) {
     EXPECT_TRUE(QTest::qWaitFor([&]() { return dialog.frameGeometry().top() == top; })) << dialog.frameGeometry().top() << ", not " << top;
     dialog.resize(dialog.width() + 40, dialog.height() + 40);
     EXPECT_TRUE(QTest::qWaitFor([&]() { return frame->geometry() == dialog.rect(); }));
+    // The mark at the cursor is drawn again, and so goes, when something else is touched, not in the field itself.
+    int marks = 0;
+    const auto count = QObject::connect(QGuiApplication::inputMethod(), &QInputMethod::cursorRectangleChanged, [&marks]() { ++marks; });
+    QTest::mousePress(&button, Qt::LeftButton);
+    EXPECT_EQ(marks, 1);
+    QTest::mouseRelease(&button, Qt::LeftButton);
+    QObject::disconnect(count);
     QTest::mouseClick(&button, Qt::LeftButton); // The frame lets touches through.
     EXPECT_TRUE(button.hasFocus());
 }
