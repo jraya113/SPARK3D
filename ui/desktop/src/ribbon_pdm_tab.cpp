@@ -89,7 +89,8 @@ void DesktopWorkspace::BuildPdmTab() {
 void DesktopWorkspace::UpdatePdmButtons() {
     for (const auto& [button, command] : pdmButtons_) {
         const auto wanted = static_cast<PdmCommand>(command);
-        button->setEnabled(pdmPage_ ? pdmPage_->Can(wanted) : wanted == PdmCommand::Connect);
+        const bool needsDocument = wanted == PdmCommand::AddDocument || wanted == PdmCommand::Place || wanted == PdmCommand::ShareView;
+        button->setEnabled(pdmPage_ ? pdmPage_->Can(wanted) && !(atHome_ && needsDocument) : wanted == PdmCommand::Connect);
     }
 }
 
@@ -216,7 +217,7 @@ void DesktopWorkspace::ShowPdm(bool show) {
     for (auto* action : modelShortcuts_) {
         action->setEnabled(!show && !inSketch_);
     }
-    browserDock_->setVisible(!show);
+    browserDock_->setVisible(!show && !atHome_);
     navBar_->setVisible(!show);
     miniToolbar_->hide();
     pdmPage_->setVisible(show);

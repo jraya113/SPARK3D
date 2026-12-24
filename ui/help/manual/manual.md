@@ -4956,8 +4956,8 @@ A cloud service such as OneDrive, Google Drive or Dropbox is the right place for
 
 ### Set up the computer with the vault {#pdm-set-up-desktop}
 
-1. Open a model, or start a new part. The [Home page](#home) does not have the **PDM** tab.
-2. Open the **PDM** tab and click [Connect](#pdmConnectButton).
+1. Open the **PDM** tab, at the right end of the ribbon. The [Home page](#home) has it too.
+2. Click [Connect](#pdmConnectButton).
 3. Click **Set Up a Server on This Computer**.
 4. Give the vault a name, such as `Workshop`. It cannot be changed later.
 5. **Folder of the vault:** choose a new, empty folder on a disk of this computer, such as `C:\SPARK3D Vault`. Do not use a folder that OneDrive or another cloud service copies, or a network drive. On many Windows computers the suggested folder, **Documents**, belongs to OneDrive. A cloud or a green check mark beside the files there shows it.
@@ -4993,7 +4993,7 @@ Tablets and phones often cannot find a computer by its name. They need its numbe
 
 ### Connect another computer {#pdm-connect-desktop}
 
-1. Install SPARK3D and start a new part. Then open the **PDM** tab and click [Connect](#pdmConnectButton).
+1. Install SPARK3D and start it. Then open the **PDM** tab and click [Connect](#pdmConnectButton).
 2. **Server:** type the address from **Server Info**, such as `workshop-pc` or `192.168.1.20`.
 3. Type your user name and password.
 4. Choose a folder for the copies on this computer. It must not be a folder that a cloud service or another computer shares.

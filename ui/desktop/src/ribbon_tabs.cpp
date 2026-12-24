@@ -112,7 +112,8 @@ bool DesktopWorkspace::ShowsTab(int tab) const {
         return tab == drawingTabIndex_ || use == TabUse::Sheet || use == TabUse::Tools || (use == TabUse::Always && ribbon_->tabText(tab) != tr("Inspect"));
     }
     if (atHome_) {
-        return tabUses_[static_cast<std::size_t>(tab)] == TabUse::Tools;
+        // The vault is where models come from, so it needs none to be open.
+        return tab == pdmTabIndex_ || tabUses_[static_cast<std::size_t>(tab)] == TabUse::Tools;
     }
     switch (tabUses_[static_cast<std::size_t>(tab)]) {
     case TabUse::Always:

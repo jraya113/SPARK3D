@@ -342,6 +342,61 @@ TEST_F(DesktopPdmTest, OffersOnlyConnectUntilConnected) {
     EXPECT_NE(Error().find("password"), std::string::npos) << Error();
 }
 
+TEST_F(DesktopPdmTest, TheVaultOpensFromTheHomePage) {
+    auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    auto* home = workspace.findChild<QWidget*>(QStringLiteral("homePage"));
+    auto* browser = workspace.findChild<QWidget*>(QStringLiteral("browserDock"));
+    ASSERT_NE(browser, nullptr);
+    const auto onTop = [&]() {
+        auto* under = Page().parentWidget();
+        const QWidget* seen = under->childAt(under->rect().center());
+        return seen && (seen == &Page() || Page().isAncestorOf(seen));
+    };
+    const int pdm = ribbon->count() - 1;
+    Connect();
+    AddPart(QStringLiteral("bracket.spark3d"), true);
+    Edit();
+
+    Click("homeTab");
+    ASSERT_TRUE(ribbon->isTabVisible(pdm));
+    EXPECT_TRUE(home->isVisible());
+    EXPECT_FALSE(Page().isVisible());
+    EXPECT_FALSE(browser->isVisible());
+    ribbon->setCurrentIndex(pdm);
+    Settle();
+    EXPECT_TRUE(onTop());
+    EXPECT_FALSE(Button("pdmAddDocumentButton")->isEnabled()) << "no document is shown";
+
+    // Checking in saves the document behind it, and the vault stays in view.
+    SelectFile(QStringLiteral("bracket.spark3d"));
+    NextCheckIn(QStringLiteral("Added a foot"), false);
+    Click("pdmCheckInButton");
+    Settle();
+    EXPECT_EQ(Error(), "");
+    EXPECT_EQ(Text("pdmTable", 0, 2), "2");
+    EXPECT_TRUE(onTop());
+
+    // Home, and the other tab, bring the Home page back.
+    Click("homeTab");
+    EXPECT_FALSE(Page().isVisible());
+    EXPECT_TRUE(home->isVisible());
+    EXPECT_FALSE(browser->isVisible());
+
+    // Opening a file from there shows the model.
+    ribbon->setCurrentIndex(pdm);
+    SelectFile(QStringLiteral("bracket.spark3d"));
+    Click("pdmOpenButton");
+    Settle();
+    QApplication::processEvents();
+    EXPECT_FALSE(home->isVisible());
+    EXPECT_FALSE(Page().isVisible());
+    EXPECT_TRUE(browser->isVisible());
+    EXPECT_EQ(session.ListBodies().size(), 2u);
+    ribbon->setCurrentIndex(pdm);
+    Settle();
+    EXPECT_TRUE(Button("pdmAddDocumentButton")->isEnabled());
+}
+
 TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
     Connect();
     ASSERT_TRUE(Page().IsConnected()) << Error();
