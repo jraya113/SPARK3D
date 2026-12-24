@@ -218,18 +218,8 @@ jobs:
             echo "Screenshot: $size bytes"
             [ "$size" -lt 100000 ] || break
           done
-          # Opens the Add menu.
-          adb shell input tap 90 720
-          sleep 6
-          adb exec-out screencap -p > shots/add-menu.png
-          # Closes the menu and selects the top face of the body.
-          adb shell input tap 1300 330
-          sleep 6
-          adb shell input tap 1300 800
-          sleep 10
-          adb exec-out screencap -p > shots/face.png
-          echo "Screenshot with a selected face: $(stat -c %s shots/face.png) bytes"
-          face=$(stat -c %s shots/face.png)
+          box=""
+          scripts/android_tablet_check.sh shots || box=missing
           # Android changes its theme now and then. The app has to stay the same process.
           before="$(adb shell pidof $app || true)"
           adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
@@ -246,9 +236,12 @@ jobs:
           if [ -z "$before" ] || [ "$before" != "$after" ]; then
             problem="The app stopped or started again by itself"
           fi
-          if [ "$size" -lt 100000 ] || [ "$face" -lt 100000 ] ||
+          if [ "$size" -lt 100000 ] ||
               grep -qE 'qrc:/.*(unavailable|not found|not installed)' shots/logcat.txt; then
             problem="The app started, but its interface did not show"
+          fi
+          if [ -z "$problem" ] && [ -n "$box" ]; then
+            problem="The app started, but a new box did not show"
           fi
           [ -n "$problem" ] || exit 0
           # What the app was doing. A lone waiting qtMainLoopThread means that main() never ran.

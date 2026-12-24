@@ -4,12 +4,16 @@
     python scripts/check_solver.py package/SPARK3D           Windows: the ccx.exe in the package
     python3 scripts/check_solver.py                          Linux: the ccx of the system
     python scripts/check_solver.py package/SPARK3D --repeat 1000
+    python scripts/check_solver.py package/SPARK3D --large
 
 It takes a steel beam that is held at one end, and calculates how far a force bends it, how fast it
 vibrates, which force buckles it, and how warm it gets. It compares each result with the formula for it.
 With --repeat, it does so many times and compares the results with each other. Version 2.21
 for Linux sometimes ended as usual with wrong results when it solved the equations on several cores.
 SPARK3D therefore always uses one core for that, and so does this check. --solver-threads tries others.
+With --large, it stretches 22,000 bars at once instead, which are almost a million nodes, and compares every
+node with the formula. SPOOLES, which solves the equations, divides them into 66,000 blocks. From about 46,000
+on, its original source calculates places in memory that do not exist. It takes a few minutes and several GB.
 """
 
 import argparse
@@ -32,6 +36,7 @@ HOT, AIR = 100.0, 20.0                    # Degrees Celsius
 INERTIA = SIDE**4 / 12.0
 NUMBER = re.compile(r"[+-]?\d\.\d+E[+-]\d{2,3}")
 ROW = ACROSS + 1
+BARS, PIECES, SIDEWAYS = 22000, 10, 0.3   # The large study: bars, elements in each, Poisson's ratio
 
 # What each calculation should give, and the largest part that it may be off. The formulas for vibration
 # and buckling leave out that a short beam also gives way sideways, which makes both about 1 % lower.
@@ -105,6 +110,60 @@ def read_results(study, text):
     return values, statistics.mean(values[-end:]) if len(values) == (ALONG + 1) * end else None
 
 
+def stretch(bar):
+    """How far the end of a bar is pulled. Neighbors differ, so that mixed up bars are noticed."""
+    return 1e-3 * (1 + bar % 97)
+
+
+def large_deck(bars):
+    """Separate bars of 1 x 1 mm, held at one end and pulled at the other."""
+    def node(bar, i, j, k):
+        return 1 + ((bar * (PIECES + 1) + i) * 2 + j) * 2 + k
+
+    corners = [(j, k) for j in (0, 1) for k in (0, 1)]
+    lines = ["*NODE, NSET=ALL"]
+    for bar in range(bars):
+        for i in range(PIECES + 1):
+            lines += [f"{node(bar, i, j, k)}, {i}, {j + 3 * (bar % 200)}, {k + 3 * (bar // 200)}" for j, k in corners]
+    lines.append("*ELEMENT, TYPE=C3D8, ELSET=BARS")
+    for bar in range(bars):
+        for i in range(PIECES):
+            around = [node(bar, i + a, j, k) for k in (0, 1) for a, j in ((0, 0), (1, 0), (1, 1), (0, 1))]
+            lines.append(", ".join(map(str, [bar * PIECES + i + 1, *around])))
+    lines += ["*MATERIAL, NAME=STEEL", "*ELASTIC", f"{YOUNG:.6g}, {SIDEWAYS}",
+              "*SOLID SECTION, ELSET=BARS, MATERIAL=STEEL", "*BOUNDARY"]
+    for bar in range(bars):
+        for j, k in corners:
+            lines += [f"{node(bar, 0, j, k)}, 1", f"{node(bar, PIECES, j, k)}, 1, 1, {stretch(bar):.6g}"]
+        lines += [f"{node(bar, 0, 0, 0)}, 2, 3", f"{node(bar, 0, 0, 1)}, 2"]
+    return "\n".join([*lines, "*STEP", "*STATIC", "*NODE PRINT, NSET=ALL", "U", "*END STEP", ""])
+
+
+def large_error(text, bars):
+    """The largest error of all nodes, as a part of the stretch of their bar, or None if nodes are missing."""
+    rows = read_rows(text, 3)
+    if len(rows) != bars * (PIECES + 1) * 4:
+        return None
+    worst = 0.0
+    for index, row in enumerate(rows):
+        pull = stretch(index // 4 // (PIECES + 1))
+        thinner = -SIDEWAYS * pull / PIECES
+        right = (pull * (index // 4 % (PIECES + 1)) / PIECES, thinner * (index // 2 % 2), thinner * (index % 2))
+        worst = max(worst, *(abs(a - b) / pull for a, b in zip(row, right)))
+    return worst
+
+
+def check_large(solver, folder, threads, solver_threads):
+    (folder / "large.inp").write_text(large_deck(BARS), encoding="ascii")
+    code, text, log = run_solver(solver, folder, "large", threads, solver_threads, 3600)
+    error = large_error(text, BARS)
+    if code != 0 or error is None:
+        raise SystemExit(f"CalculiX did not finish the large study (exit code {code}):\n{log}")
+    print(f"{BARS} stretched bars: the largest error is {error:.1g} of the stretch")
+    if not error <= 1e-5:
+        raise SystemExit("CalculiX gives wrong results in large studies")
+
+
 def find_solver(package):
     if package:
         solver = package / "toolchains" / "calculix" / "ccx.exe"
@@ -113,17 +172,22 @@ def find_solver(package):
     return Path(found) if found else None
 
 
-def solve(solver, folder, study, threads, solver_threads):
+def run_solver(solver, folder, study, threads, solver_threads, limit):
+    """The exit code, the results and the end of what CalculiX said."""
     results = folder / f"{study}.dat"
     results.unlink(missing_ok=True)
     environment = dict(os.environ, OMP_NUM_THREADS=str(threads), CCX_NPROC_EQUATION_SOLVER=str(solver_threads))
-    run = subprocess.run([str(solver), "-i", study], cwd=folder, env=environment, timeout=300,
+    run = subprocess.run([str(solver), "-i", study], cwd=folder, env=environment, timeout=limit,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     text = results.read_text(errors="replace") if results.is_file() else ""
+    return run.returncode, text, run.stdout.decode(errors="replace")[-2000:]
+
+
+def solve(solver, folder, study, threads, solver_threads):
+    code, text, log = run_solver(solver, folder, study, threads, solver_threads, 300)
     values, value = read_results(study, text)
-    if run.returncode != 0 or value is None:
-        raise SystemExit(f"CalculiX did not finish the study of {study} (exit code {run.returncode}):\n"
-                         + run.stdout.decode(errors="replace")[-2000:])
+    if code != 0 or value is None:
+        raise SystemExit(f"CalculiX did not finish the study of {study} (exit code {code}):\n{log}")
     return values, value
 
 
@@ -138,10 +202,17 @@ def main():
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--threads", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--solver-threads", type=int, default=1)
+    parser.add_argument("--large", action="store_true")
     options = parser.parse_args()
     solver = find_solver(options.package)
     if not solver:
         raise SystemExit(f"CalculiX is missing in {options.package or 'the PATH of this computer'}")
+
+    if options.large:
+        with tempfile.TemporaryDirectory() as work:
+            check_large(solver.resolve(), Path(work), options.threads, options.solver_threads)
+        print("CalculiX works")
+        return
 
     right = True
     with tempfile.TemporaryDirectory() as work:

@@ -44,6 +44,16 @@ class CalculixPackageTest(unittest.TestCase):
         self.assertLess(check.different([-1.0, -0.5], [-1.0, -0.500001]), 1e-5)
         self.assertAlmostEqual(check.different([-1.0, -0.4], [-1.0, -0.5]), 0.1)
 
+    def test_sees_a_wrong_node_in_a_large_study(self):
+        rows = []
+        for bar in range(3):
+            pull = check.stretch(bar)
+            rows += [[pull * i / 10, -0.03 * pull * j, -0.03 * pull * k] for i in range(11) for j in (0, 1) for k in (0, 1)]
+        text = "\n".join(f"{n + 1} " + " ".join(f"{value:.6E}" for value in row) for n, row in enumerate(rows))
+        self.assertLess(check.large_error(text, 3), 1e-5)
+        self.assertGreater(check.large_error(text.replace("3.000000E-03", "3.100000E-03"), 3), 1e-2)
+        self.assertIsNone(check.large_error(text[:text.rindex("\n")], 3))
+
     def test_a_package_without_calculix_is_noticed(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertIsNone(check.find_solver(Path(folder)))

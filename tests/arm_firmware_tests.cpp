@@ -5,9 +5,27 @@
 
 #include <gtest/gtest.h>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -263,6 +281,98 @@ TEST_P(ArmFirmwareSimulationTest, ProgramAndCircuitActOnEachOther) {
     const auto pressed = Run(Parts(c, "10"), SetupFor(c.program, clock, 0.003));
     EXPECT_LT(Last(pressed, "BUTTON"), 0.1);
     EXPECT_LT(Last(pressed, "ECHO"), 0.1);
+}
+
+/// Keeps every other program from the history that all Renodes of a person share, as one of them
+/// does while it reads or writes it. What the file holds stays as it is.
+class HeldRenodeHistory {
+public:
+    HeldRenodeHistory() {
+        std::error_code ec;
+#ifdef _WIN32
+        // Renode takes this folder from Windows, not from the environment, so it is the real one.
+        std::wstring root(32768, L'\0');
+        root.resize(GetEnvironmentVariableW(L"APPDATA", root.data(), static_cast<DWORD>(root.size())));
+        if (root.empty()) {
+            return;
+        }
+        folder_ = std::filesystem::path(root) / L"renode";
+        isNewFolder_ = std::filesystem::create_directory(folder_, ec);
+        isNewFile_ = !std::filesystem::exists(folder_ / L"history", ec);
+        file_ = CreateFileW((folder_ / L"history").c_str(), GENERIC_READ, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+#else
+        if (const char* old = std::getenv("XDG_CONFIG_HOME")) {
+            before_ = old;
+        }
+        settings_ = std::filesystem::temp_directory_path(ec) / ("spark3d-renode-history-" + std::to_string(getpid()));
+        folder_ = settings_ / "renode";
+        std::filesystem::create_directories(folder_, ec);
+        setenv("XDG_CONFIG_HOME", settings_.c_str(), 1);
+        file_ = open((folder_ / "history").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+        isHeld_ = file_ >= 0 && flock(file_, LOCK_EX | LOCK_NB) == 0; // Renode looks for such a lock.
+#endif
+    }
+    ~HeldRenodeHistory() {
+        std::error_code ec;
+#ifdef _WIN32
+        if (file_ != INVALID_HANDLE_VALUE) {
+            CloseHandle(file_);
+            if (isNewFile_) {
+                std::filesystem::remove(folder_ / L"history", ec);
+            }
+        }
+        if (isNewFolder_) {
+            std::filesystem::remove(folder_, ec); // Only when it is empty
+        }
+#else
+        if (file_ >= 0) {
+            close(file_);
+        }
+        if (before_.empty()) {
+            unsetenv("XDG_CONFIG_HOME");
+        } else {
+            setenv("XDG_CONFIG_HOME", before_.c_str(), 1);
+        }
+        std::filesystem::remove_all(settings_, ec);
+#endif
+    }
+    HeldRenodeHistory(const HeldRenodeHistory&) = delete;
+    HeldRenodeHistory& operator=(const HeldRenodeHistory&) = delete;
+
+    [[nodiscard]] bool IsHeld() const {
+#ifdef _WIN32
+        return file_ != INVALID_HANDLE_VALUE;
+#else
+        return isHeld_;
+#endif
+    }
+
+private:
+    std::filesystem::path folder_;
+#ifdef _WIN32
+    HANDLE file_ = INVALID_HANDLE_VALUE;
+    bool isNewFolder_ = false;
+    bool isNewFile_ = false;
+#else
+    std::filesystem::path settings_;
+    std::string before_;
+    int file_ = -1;
+    bool isHeld_ = false;
+#endif
+};
+
+TEST(RenodeStartTest, WorksWhileAnotherRenodeUsesTheSharedHistory) {
+    if (FindRenode().empty()) {
+        GTEST_SKIP() << "Renode is not installed";
+    }
+    const HeldRenodeHistory held;
+    ASSERT_TRUE(held.IsHeld());
+    const auto& c = kCases[2];
+    const auto circuit = BuildCircuit(Board(Parts(c, "10M")), SetupFor(c.program, 84e6, 0.003));
+    ASSERT_TRUE(circuit) << circuit.error;
+    const auto result = RunCircuit(SPARK3D_CIRCUIT_PROGRAM, circuit.value, std::chrono::minutes(5));
+    ASSERT_TRUE(result) << result.error;
+    EXPECT_TRUE(result.value.serial.at("U1").starts_with("Ready\n"));
 }
 
 using ArmBoardSimulationTest = ArmFirmwareSimulationTest;
