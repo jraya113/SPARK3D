@@ -20,6 +20,9 @@ namespace spark3d::ui::desktop {
 class PdmDialog : public QDialog {
 public:
     void accept() override;
+#ifdef Q_OS_ANDROID
+    void paintEvent(QPaintEvent* event) override;
+#endif
 
 protected:
     PdmDialog(const char* name, const QString& title, const QString& acceptText, QWidget* parent);

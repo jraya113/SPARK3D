@@ -19,6 +19,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
@@ -144,6 +145,16 @@ void PdmDialog::accept() {
     }
     QDialog::accept();
 }
+
+#ifdef Q_OS_ANDROID
+void PdmDialog::paintEvent(QPaintEvent* event) {
+    QDialog::paintEvent(event);
+    // Android gives a dialog no frame of its own, and it has the color of the window below.
+    QPainter painter(this);
+    painter.setPen(QPen(CurrentTheme().border, 2));
+    painter.drawRect(rect().adjusted(1, 1, -1, -1));
+}
+#endif
 
 void PdmDialog::Fit() {
     // Texts over several lines need more room than their size hints say.
