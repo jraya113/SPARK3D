@@ -1451,6 +1451,9 @@ Outcome MoveWholeBody(const FeatureNode& f, const FeatureContext& context) {
     }
     if (f.toolFaceId.empty() && f.referenceFeatureId.empty()) {
         axis.value.origin = f.origin; // A standard axis gives the direction only.
+        if (GetInt(f, param::kFreeAxis, 0) != 0) {
+            axis.value.direction = f.direction;
+        }
     }
     const auto turned = kernel::RotateShape(*body.shape, axis.value, Get(f, param::kAngleDeg, 0.0));
     if (!turned) {

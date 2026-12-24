@@ -65,6 +65,10 @@
       "platform": "!(android | ios)"
     },
     {
+      "name": "cgal",
+      "platform": "!(android | ios)"
+    },
+    {
       "name": "jsbsim",
       "platform": "!(android | ios)"
     },

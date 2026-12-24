@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Regions of 3D scans**: Find Regions divides the mesh of a scan into flat, round and freeform regions and gives the diameters of holes and shafts, although the points of a scan are never quite right. Regions can be joined, split and painted by hand. Place Scan lines a scan up with the axes. Scan Deviation shows in color how far a model is from the scan. For Windows and Linux.
 - **SolidWorks and Inventor parts**: Open and Import read `.sldprt` and `.ipt` files on Windows and Linux. When SPARK3D can rebuild all their steps and the result has the same shape, the part opens with sketches and features that can be changed. Otherwise it opens with its exact shape, and SPARK3D names the step that it could not rebuild.
 - **Colors and materials of STEP files**: Open, Import and Export STEP keep the color of each part and its material with the density. More of the dimensions, tolerances and notes in STEP files are read.
 - **Ask the manual**: The description that pops up on an icon has a microphone. A click on it, and the program listens to one question, such as "How do I use this?", and shows the part of the manual that answers it. "Open the manual" goes to the manual itself. Words are recognized on the computer, as in Voice Control, and questions can be typed too.

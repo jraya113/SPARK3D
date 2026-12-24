@@ -15,6 +15,7 @@ namespace param {
 inline constexpr char kDx[] = "dx";
 inline constexpr char kDy[] = "dy";
 inline constexpr char kDz[] = "dz";
+inline constexpr char kFreeAxis[] = "freeAxis"; // 1 turns a body around `direction` instead of a standard axis
 inline constexpr char kWidth[] = "width";
 inline constexpr char kHeight[] = "height";
 inline constexpr char kDistance[] = "distance";

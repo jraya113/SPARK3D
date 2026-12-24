@@ -944,6 +944,12 @@ private:
     /// Adds the parts of a file to the document on show.
     void OnImportHere();
     void OnMeshToSolid();
+    /// Divides the mesh of a 3D scan into flat, round and free regions, which the user can change.
+    void OnFindRegions();
+    /// Moves a scan so that its sides lie along the axes.
+    void OnPlaceScan();
+    /// Colors a scan by how far a model is from it.
+    void OnScanDeviation();
     void OnExportModel();
     /// Asks for a file and writes all bodies to it, or only `bodies` when there are any. `ending` allows only that format.
     void ExportBodies(const QString& title, const QString& ending = {}, const std::vector<std::string>& bodies = {});
