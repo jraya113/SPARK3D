@@ -3,9 +3,11 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 # The connection to a server, and the copies of its files. Tablets and phones have only this part.
 add_library(spark3d_pdm_client STATIC
+    include/spark3d/services/pdm/google_drive.hpp
     include/spark3d/services/pdm/vault_types.hpp
     include/spark3d/services/pdm/vault_client.hpp
     include/spark3d/services/pdm/workspace.hpp
+    src/google_drive.cpp
     src/vault_client.cpp
     src/vault_types.cpp
     src/wire.hpp
@@ -32,10 +34,14 @@ endif()
 # The vault and its server. Never linked to OpenCASCADE or the interface, so that the server can run
 # on a computer without graphics.
 add_library(spark3d_pdm STATIC
+    include/spark3d/services/pdm/drive_vault.hpp
     include/spark3d/services/pdm/vault.hpp
     include/spark3d/services/pdm/vault_server.hpp
+    src/commands.cpp
+    src/commands.hpp
     src/database.cpp
     src/database.hpp
+    src/drive_vault.cpp
     src/identity.cpp
     src/vault.cpp
     src/vault_server.cpp

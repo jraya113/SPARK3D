@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS view_comments (
     text TEXT NOT NULL, time INTEGER NOT NULL, mark TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS comment_views ON view_comments (view);
 CREATE TABLE IF NOT EXISTS unwanted_contents (content TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS remote_contents (content TEXT PRIMARY KEY, id TEXT NOT NULL, size INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS shapes (content TEXT PRIMARY KEY, shape TEXT NOT NULL) WITHOUT ROWID;
 )";
 constexpr std::int64_t kMostViewSize = 256LL * 1024 * 1024; // More than a web browser shows well
@@ -153,6 +154,9 @@ constexpr const char* kFileColumns =
 struct Vault::Impl {
     explicit Impl(const std::string& file) : db(file) {}
     mutable Database db;
+    std::int64_t time = 0; // Of a change that is repeated here
+
+    [[nodiscard]] std::int64_t Clock() const { return time != 0 ? time : Now(); }
 
     std::string Meta(const std::string& key) const {
         auto row = db.Query("SELECT value FROM meta WHERE key = ?", key);
@@ -160,7 +164,7 @@ struct Vault::Impl {
     }
 
     void Log(Id file, const User& by, const std::string& action, const std::string& detail = {}) {
-        db.Run("INSERT INTO events (file, time, user, action, detail) VALUES (?, ?, ?, ?, ?)", file, Now(), by.name, action, detail);
+        db.Run("INSERT INTO events (file, time, user, action, detail) VALUES (?, ?, ?, ?, ?)", file, Clock(), by.name, action, detail);
     }
 
     /// With a "/" at the end, or nothing for the top.
@@ -288,7 +292,7 @@ struct Vault::Impl {
         db.Run("UPDATE files SET version = version + 1 WHERE id = ?", file);
         db.Run("INSERT INTO versions (file, number, content, size, author, time, comment, revision) "
                "SELECT id, version, ?, ?, ?, ?, ?, revision FROM files WHERE id = ?",
-               content, size, by.name, Now(), comment, file);
+               content, size, by.name, Clock(), comment, file);
         return db.LastId();
     }
 
@@ -768,7 +772,7 @@ void Vault::CheckOut(const User& by, const std::vector<Id>& files, const std::st
             throw VaultError("You have " + f.path + " checked out on the computer " + f.checkedOutOn + ".");
         }
         impl_->NotCheckedOut(f);
-        impl_->db.Run("UPDATE files SET locked_by = ?, locked_on = ?, locked_at = ? WHERE id = ?", by.name, computer.substr(0, 200), Now(), file);
+        impl_->db.Run("UPDATE files SET locked_by = ?, locked_on = ?, locked_at = ? WHERE id = ?", by.name, computer.substr(0, 200), impl_->Clock(), file);
         impl_->Log(file, by, "Checked out", computer.substr(0, 200));
     }
     all.Commit();
@@ -802,7 +806,8 @@ std::vector<Id> Vault::CommitFiles(const User& by, const Commit& commit) {
     std::vector<Id> rows; // 0 where the contents did not change
     for (const auto& item : commit.items) {
         std::error_code failed;
-        const auto size = static_cast<std::int64_t>(fs::file_size(ContentPath(item.content), failed));
+        const auto remote = FindRemote(item.content);
+        const auto size = remote ? remote->size : static_cast<std::int64_t>(fs::file_size(ContentPath(item.content), failed));
         if (failed) {
             throw VaultError("The contents of a file did not arrive. Try again.");
         }
@@ -825,7 +830,7 @@ std::vector<Id> Vault::CommitFiles(const User& by, const Commit& commit) {
             file = impl_->db.LastId();
             if (commit.keepCheckedOut) {
                 impl_->db.Run("UPDATE files SET locked_by = ?, locked_on = ?, locked_at = ? WHERE id = ?", by.name,
-                              commit.computer.substr(0, 200), Now(), file);
+                              commit.computer.substr(0, 200), impl_->Clock(), file);
             }
             row = impl_->AddVersion(by, file, item.content, size, commit.comment);
             impl_->Log(file, by, "Added", commit.comment);
@@ -1214,7 +1219,65 @@ fs::path Vault::IncomingFolder() const {
 
 bool Vault::HasContent(const std::string& hash) const {
     std::error_code failed;
-    return fs::is_regular_file(ContentPath(hash), failed);
+    return fs::is_regular_file(ContentPath(hash), failed) || FindRemote(hash).has_value();
+}
+
+// --- A copy of a vault that lives in a cloud storage ---------------------------------------------
+
+void Vault::CreateReplica(const fs::path& folder, const std::string& name, const std::string& id, const Position& position) {
+    if (const auto problem = NameProblem(name)) { // Each computer names a folder after the vault.
+        throw VaultError(*problem);
+    }
+    std::error_code failed;
+    fs::create_directories(folder, failed);
+    if (failed || !fs::is_empty(folder, failed) || failed) {
+        throw VaultError("The folder for the copy of the vault could not be made: " + Utf8(folder));
+    }
+    fs::permissions(folder, fs::perms::owner_all, failed);
+    Impl made(Utf8(folder / kDatabaseFile));
+    Transaction all(made.db);
+    made.db.Script(kTables);
+    made.db.Script("PRAGMA user_version = " + std::to_string(kSchema));
+    made.db.Run("INSERT INTO meta VALUES ('name', ?), ('id', ?), ('entry', ?), ('next', ?)", name, id, std::to_string(position.number),
+                position.next);
+    all.Commit();
+}
+
+Vault::Position Vault::At() const {
+    const std::string number = impl_->Meta("entry");
+    return {QString::fromStdString(number).toLongLong(), impl_->Meta("next")};
+}
+
+void Vault::MoveTo(const Position& position) {
+    Transaction all(impl_->db);
+    impl_->db.Run("UPDATE meta SET value = ? WHERE key = 'entry'", std::to_string(position.number));
+    impl_->db.Run("UPDATE meta SET value = ? WHERE key = 'next'", position.next);
+    all.Commit();
+}
+
+std::optional<Vault::RemoteContent> Vault::FindRemote(const std::string& hash) const {
+    auto row = impl_->db.Query("SELECT id, size FROM remote_contents WHERE content = ?", hash);
+    return row.Next() ? std::optional(RemoteContent{row.Text(0), row.Number(1)}) : std::nullopt;
+}
+
+void Vault::AddRemote(const std::string& hash, const RemoteContent& content) {
+    static_cast<void>(ContentPath(hash)); // Refuses what is not a hash
+    impl_->db.Run("INSERT OR IGNORE INTO remote_contents (content, id, size) VALUES (?, ?, ?)", hash, content.id, content.size);
+}
+
+void Vault::SetTime(std::int64_t time) noexcept {
+    impl_->time = time;
+}
+
+struct Vault::Attempt::Changes {
+    explicit Changes(Database& database) : all(database) {}
+    Transaction all;
+};
+
+Vault::Attempt::Attempt(Vault& vault) : changes_(std::make_unique<Changes>(vault.impl_->db)) {}
+Vault::Attempt::~Attempt() = default;
+void Vault::Attempt::Commit() {
+    changes_->all.Commit();
 }
 
 void Vault::AcceptContent(const fs::path& upload, const std::string& hash) {
