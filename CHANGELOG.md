@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **What your computer needs**: The manual lists the recommended computer, and how fast assemblies, stress studies and realistic pictures were on a tested one.
 - **SolidWorks and Inventor parts**: Open and Import read `.sldprt` and `.ipt` files on Windows and Linux. When SPARK3D can rebuild all their steps and the result has the same shape, the part opens with sketches and features that can be changed. Otherwise it opens with its exact shape, and SPARK3D names the step that it could not rebuild. Sheet metal parts of SolidWorks get their first sheet and rectangular walls back as sheet metal features.
 - **Regions of 3D scans**: Find Regions divides the mesh of a scan into flat, round and freeform regions and gives the diameters of holes and shafts, although the points of a scan are never quite right. Regions can be joined, split and painted by hand. Place Scan lines a scan up with the axes. Scan Deviation shows in color how far a model is from the scan. For Windows and Linux.
 - **Colors and materials of STEP files**: Open, Import and Export STEP keep the color of each part and its material with the density. More of the dimensions, tolerances and notes in STEP files are read.
