@@ -104,6 +104,31 @@ std::optional<materials::Material> MaterialOf(const std::map<std::string, std::s
     return MaterialOf(named);
 }
 
+bool NamesMaterial(const std::string& name) {
+    const QString text = QString::fromStdString(name).simplified();
+    return !text.isEmpty() && !text.contains(QLatin1String("not specified"), Qt::CaseInsensitive);
+}
+
+std::optional<materials::Material> MaterialFromOtherProgram(const std::string& name, double density) {
+    if (!NamesMaterial(name)) {
+        return std::nullopt;
+    }
+    const QString wanted = QString::fromStdString(name).simplified();
+    auto known = FindMaterial(wanted);
+    constexpr double kSame = 0.05; // Sources differ by some percent.
+    if (known && (density <= 0.0 || std::abs(known->density - density) <= kSame * known->density)) {
+        return known;
+    }
+    materials::Material out;
+    out.name = wanted.toStdString();
+    if (known) {
+        out.name += " (" + NumberText(density).toStdString() + " kg/m\u00b3)";
+    }
+    out.category = "Other";
+    out.density = density;
+    return materials::Problem(out).empty() ? std::optional(std::move(out)) : std::nullopt;
+}
+
 QString NumberText(double value) {
     const double size = std::abs(value);
     if (size != 0.0 && (size < 1.0e-3 || size >= 1.0e7)) {

@@ -410,6 +410,9 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         device = std::move(parts.value.device);
         state = parts ? kernel::Result<document::DocumentState>::Success(document::DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
+        if (parts) {
+            AddFileLooks(parts.value, state.value);
+        }
         if (device) {
             RecordBoard(state.value, *device, &parts.value, {});
         }

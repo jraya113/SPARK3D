@@ -19,6 +19,9 @@ namespace spark3d::document {
 /// the document again.
 CommandResult SetBodyMaterials(ICommandSession& session, const std::vector<std::string>& bodyIds, const std::string& material);
 
+/// The same in the records of a document that is not open yet, for the bodies in `materials`.
+void SetBodyMaterials(std::map<std::string, std::string>& records, const std::map<std::string, std::string>& materials);
+
 /// Several bodies together, in mm and kg.
 struct MassReport {
     double kg = 0.0;

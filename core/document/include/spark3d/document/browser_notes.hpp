@@ -38,6 +38,8 @@ struct BrowserNotes {
 
 /// Leaves out what is about features and bodies that are gone. An unreadable record counts as empty.
 [[nodiscard]] BrowserNotes ReadBrowserNotes(const ICommandSession& session);
+/// The text of kBrowserRecord, for a document that is not open yet.
+[[nodiscard]] std::string BrowserRecord(const BrowserNotes& notes);
 /// One step for Undo.
 CommandResult StoreBrowserNotes(ICommandSession& session, const BrowserNotes& notes);
 

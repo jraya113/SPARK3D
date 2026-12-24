@@ -891,6 +891,12 @@ private:
         electronics::BoardSource board{};            // The same board. Its features are known once they are in a document
         std::vector<std::string> references{};       // Of the board and its components, for each of `features`
         std::shared_ptr<const io::AssemblyDocument> annotated{}; // The file itself, when it has annotations
+        /// What the file says about the looks and the material of a part.
+        struct Look {
+            std::optional<std::array<double, 3>> color; // Red, green and blue from 0 to 1
+            std::optional<materials::Material> material;
+        };
+        std::vector<Look> looks{}; // For each of `features`, or none
     };
     /// Reads such a file. Asks what to do with a mesh.
     [[nodiscard]] kernel::Result<ImportedParts> ImportFile(const QString& file);
@@ -898,6 +904,10 @@ private:
     /// many annotations it left out.
     static int AddFileAnnotations(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session);
     [[nodiscard]] static QString LeftOutAnnotations(int count);
+    /// Puts the colors and materials of the parts into the document, where they have become `bodies`.
+    document::CommandResult AddFileLooks(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session);
+    /// The same for a document that is not open yet.
+    static void AddFileLooks(const ImportedParts& parts, document::DocumentState& state);
     /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
     /// With `update`, for the board that is open already, whose places in the model stay the same.
     [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file, bool update = false);

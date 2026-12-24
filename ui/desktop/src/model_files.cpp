@@ -1,7 +1,10 @@
 #include "model_files.hpp"
 
+#include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
+#include "spark3d/document/body_materials.hpp"
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/imported_body.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -29,9 +32,12 @@
 #include <array>
 #include <cstddef>
 #include <limits>
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -207,10 +213,23 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
         if (!read) {
             return Out::Failure(read.error);
         }
+        std::set<QString> unknown;
         for (const auto& part : read.value.roots) {
             if (auto error = AddBody(part.name, part.shape, out.features); !error.empty()) {
                 return Out::Failure(std::move(error));
             }
+            auto& look = out.looks.emplace_back();
+            if (part.hasColor) {
+                look.color = std::array{part.color.r, part.color.g, part.color.b};
+            }
+            look.material = MaterialFromOtherProgram(part.material, part.density);
+            if (!look.material && NamesMaterial(part.material)) {
+                unknown.insert(QString::fromStdString(part.material));
+            }
+        }
+        if (!unknown.empty()) {
+            out.note = tr("SPARK3D does not know these materials of the file, which has no density for them: %1.")
+                           .arg(QStringList(unknown.begin(), unknown.end()).join(QStringLiteral(", ")));
         }
         if (!read.value.annotations.empty()) {
             out.annotated = std::make_shared<const io::AssemblyDocument>(read.value);
@@ -345,6 +364,61 @@ QString DesktopWorkspace::LeftOutAnnotations(int count) {
     return tr("%n annotation(s) of the file were left out, because SPARK3D cannot tell what they are about.", nullptr, count);
 }
 
+document::CommandResult DesktopWorkspace::AddFileLooks(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session) {
+    auto notes = document::ReadBrowserNotes(session);
+    std::map<std::string, std::vector<std::string>> made; // The bodies of each material
+    for (std::size_t i = 0; i < std::min(parts.looks.size(), bodies.size()); ++i) {
+        const auto& look = parts.looks[i];
+        if (look.color) {
+            notes.bodyColors[bodies[i]] = *look.color;
+        }
+        if (look.material) {
+            made[look.material->name].push_back(bodies[i]);
+            const auto same = [&look](const auto& other) { return other.name == look.material->name; };
+            if (std::none_of(materialsInFile_.begin(), materialsInFile_.end(), same)) {
+                materialsInFile_.push_back(*look.material); // Its values go into the file.
+            }
+        }
+    }
+    auto done = notes == document::ReadBrowserNotes(session) ? document::CommandResult::Success("Import") : document::StoreBrowserNotes(session, notes);
+    for (const auto& [name, of] : made) {
+        done = done.ok ? document::SetBodyMaterials(session, of, name) : done;
+    }
+    return done;
+}
+
+void DesktopWorkspace::AddFileLooks(const ImportedParts& parts, document::DocumentState& state) {
+    document::BrowserNotes notes;
+    std::map<std::string, std::string> ofBodies;
+    std::vector<materials::Material> used;
+    for (std::size_t i = 0; i < std::min(parts.looks.size(), state.features.size()); ++i) {
+        const auto& look = parts.looks[i];
+        const auto& body = state.features[i].outputBodyId;
+        if (look.color) {
+            notes.bodyColors[body] = *look.color;
+        }
+        if (look.material) {
+            ofBodies[body] = look.material->name;
+            const auto same = [&look](const auto& other) { return other.name == look.material->name; };
+            if (std::none_of(used.begin(), used.end(), same)) {
+                used.push_back(*look.material);
+            }
+        }
+    }
+    if (!notes.bodyColors.empty()) {
+        state.records[std::string(document::kBrowserRecord)] = document::BrowserRecord(notes);
+    }
+    if (used.empty()) {
+        return;
+    }
+    state.properties[kMaterialDataKey] = materials::WriteCsv(used);
+    if (used.size() == 1 && ofBodies.size() == state.features.size()) {
+        state.properties[kMaterialKey] = used.front().name; // All of the document is made of it.
+    } else {
+        document::SetBodyMaterials(state.records, ofBodies);
+    }
+}
+
 void DesktopWorkspace::OnImport() {
     if (byTouch_) {
         OnImportHere(); // A tablet has no tabs.
@@ -368,13 +442,18 @@ void DesktopWorkspace::OnImportHere() {
     }
     int leftOut = 0;
     const auto add = [&]() {
-        if (!parts.value.annotated) {
+        const auto& looks = parts.value.looks;
+        if (!parts.value.annotated && std::none_of(looks.begin(), looks.end(), [](const auto& look) { return look.color || look.material; })) {
             return session_.AddFeatures(parts.value.features);
         }
-        const auto changed = session_.Copy(); // The parts and what is written on them are one undo step.
+        const auto changed = session_.Copy(); // The parts, their looks and what is written on them are one undo step.
         const auto made = changed->AddFeatures(parts.value.features);
-        leftOut = made.ok ? AddFileAnnotations(parts.value, made.affectedBodyIds, *changed) : 0;
-        return made.ok ? session_.Adopt("Import", *changed) : made;
+        if (!made.ok) {
+            return made;
+        }
+        leftOut = AddFileAnnotations(parts.value, made.affectedBodyIds, *changed);
+        const auto looked = AddFileLooks(parts.value, made.affectedBodyIds, *changed);
+        return looked.ok ? session_.Adopt("Import", *changed) : looked;
     };
     const auto added = parts ? add() : document::CommandResult::Failure("Import", parts.error);
     if (!added.ok) {
@@ -504,7 +583,7 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending,
     const auto written = [&]() {
         const WaitCursor wait;
         return WritePickedFile(file, [&](const std::filesystem::path& path) {
-            auto result = io::WriteModelFile(AnnotatedAssemblyOf(session_, documentName_.toStdString(), bodies), path);
+            auto result = io::WriteModelFile(AnnotatedAssemblyOf(session_, documentName_.toStdString(), bodies, [this](const std::string& body) { return MaterialOfBody(body); }), path);
             leftOut = std::move(result.value);
             return result.ok ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(result.error);
         });

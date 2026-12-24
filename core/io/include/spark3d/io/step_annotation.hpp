@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace spark3d::io {
@@ -62,6 +63,9 @@ struct StepTolerance {
     /// The most important one first. Several datums in one place form a common datum.
     std::vector<std::vector<StepDatum>> datums;
 };
+
+/// How the text of a note starts, to tell its words from the name of a picture.
+inline constexpr std::string_view kNoteText = "Note: ";
 
 /// Something that is written on the model, as a STEP file of AP242 holds it. Programs can work with a
 /// size, tolerance or datum. Of a text they only show the lines.

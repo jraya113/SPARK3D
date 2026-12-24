@@ -28,8 +28,12 @@ set(SPARK3D_IO_OCCT_LIBS
 add_library(spark3d_io STATIC
     src/avi_writer.cpp
     src/brep_io.cpp
+    src/part_looks.cpp
+    src/part_looks.hpp
     src/step_annotations.cpp
     src/step_annotations.hpp
+    src/step_callouts.cpp
+    src/step_callouts.hpp
     src/mesh_io.cpp
     src/obj_io.cpp
     src/ply_io.cpp
