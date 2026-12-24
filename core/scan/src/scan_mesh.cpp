@@ -139,7 +139,79 @@ ScanMesh::ScanMesh(const Triangles& mesh) {
         next_[fill[a]++] = b;
         next_[fill[b]++] = a;
     }
-    Examine();
+    isExact_ = LooksExact();
+    if (isExact_) {
+        ExamineExact();
+    } else {
+        Examine();
+    }
+}
+
+Vec3 ScanMesh::NormalOf(std::size_t triangle) const {
+    const auto& c = corners_[triangle];
+    return Unit(Cross(Minus(points_[c[1]], points_[c[0]]), Minus(points_[c[2]], points_[c[0]])));
+}
+
+bool ScanMesh::LooksExact() const {
+    // Neighbors in one plane, up to the rounding of the file. On a scan, that happens by chance only: less than
+    // 5 % of the surface on all scans that were tried, and more than 17 % on all meshes from programs.
+    constexpr double kLeastShare = 0.12;
+    const double flat = 2.0e-6 * size_;
+    double exact = 0.0;
+    for (std::size_t t = 0; t < corners_.size(); ++t) {
+        if (!(areas_[t] > 0.0)) {
+            continue;
+        }
+        const Vec3 normal = NormalOf(t);
+        const Vec3& origin = points_[corners_[t][0]];
+        const bool goesOn = std::any_of(beside_[t].begin(), beside_[t].end(), [&](int n) {
+            if (n < 0 || Dot(normal, NormalOf(static_cast<std::size_t>(n))) < 0.99) {
+                return false;
+            }
+            const auto& c = corners_[static_cast<std::size_t>(n)];
+            return std::all_of(c.begin(), c.end(), [&](std::uint32_t i) { return std::abs(Dot(normal, Minus(points_[i], origin))) < flat; });
+        });
+        exact += goesOn ? areas_[t] : 0.0;
+    }
+    return exact > kLeastShare * area_;
+}
+
+void ScanMesh::ExamineExact() {
+    std::vector<double> sides;
+    sides.reserve(corners_.size());
+    around_.assign(points_.size(), {});
+    for (std::size_t i = 0; i < points_.size(); ++i) {
+        around_[i].smooth = points_[i];
+    }
+    const double thin = 1.0e-5 * size_; // Such narrow triangles do not know where they face
+    const auto isThin = [&](std::size_t t) {
+        const auto& c = corners_[t];
+        const double longest = std::max({Norm(Minus(points_[c[0]], points_[c[1]])), Norm(Minus(points_[c[1]], points_[c[2]])),
+                                         Norm(Minus(points_[c[2]], points_[c[0]]))});
+        return 2.0 * areas_[t] <= thin * longest;
+    };
+    for (std::size_t t = 0; t < corners_.size(); ++t) {
+        const auto& c = corners_[t];
+        sides.push_back(Norm(Minus(points_[c[0]], points_[c[1]])));
+        if (isThin(t)) {
+            continue;
+        }
+        const Vec3 normal = NormalOf(t);
+        for (std::size_t side = 0; side < 3; ++side) {
+            // By angle, because the triangles of one face have very different sizes.
+            const Vec3 a = Unit(Minus(points_[c[(side + 1) % 3]], points_[c[side]]));
+            const Vec3 b = Unit(Minus(points_[c[(side + 2) % 3]], points_[c[side]]));
+            around_[c[side]].normal = Add(around_[c[side]].normal, normal, std::acos(std::clamp(Dot(a, b), -1.0, 1.0)));
+            const int n = beside_[t][side];
+            if (n >= 0 && !isThin(static_cast<std::size_t>(n)) && Dot(normal, NormalOf(static_cast<std::size_t>(n))) < kSharpCosine) {
+                around_[c[side]].crease = around_[c[(side + 1) % 3]].crease = true;
+            }
+        }
+    }
+    for (auto& each : around_) {
+        each.normal = Unit(each.normal);
+    }
+    spacing_ = Ranked(sides, 0.5);
 }
 
 /// Fits a small bowl or saddle to the `count` points around a point. False where that is not possible.

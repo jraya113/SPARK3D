@@ -13,6 +13,9 @@ struct Sample {
     Vec3 normal{};
 };
 
+/// Programs divide round faces into triangles that turn by less than this from one to the next, 31 degrees.
+inline constexpr double kSharpCosine = 0.857;
+
 /// The directions in which points spread the least and the most, each of length 1, with how much.
 struct Spread {
     std::array<Vec3, 3> axes{};

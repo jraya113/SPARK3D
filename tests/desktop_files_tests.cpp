@@ -143,6 +143,23 @@ TEST_F(DesktopFilesTest, MeshIsConvertedLater) {
     EXPECT_NE(Error().find("is not a mesh"), std::string::npos) << Error();
 }
 
+TEST_F(DesktopFilesTest, AFineMeshBecomesASolidWhileAWindowWaits) {
+    const auto mesh = spark3d::kernel::MeshFromShape(KernelAdapter::MakeSphere(10).value, 0.002);
+    ASSERT_TRUE(mesh.ok) << mesh.error;
+    ASSERT_GT(mesh.value.corners.size(), 10000u);
+    spark3d::document::FeatureNode body;
+    body.type = spark3d::document::FeatureType::ImportedBody;
+    body.importedBrep = std::make_shared<const std::string>(
+        KernelAdapter::SerializeBrep(spark3d::kernel::MakeMeshShape(mesh.value).value).value);
+    ASSERT_TRUE(session.AddFeature(body).ok);
+    workspace.RefreshFromDocument();
+    ASSERT_TRUE(IsMesh(LastBody()));
+    Select(session.ListFaces(LastBody()).front().id);
+    ClickAndAccept(QStringLiteral("meshToSolidButton"), {});
+    EXPECT_FALSE(IsMesh(LastBody())) << Error();
+    EXPECT_EQ(session.ListFaces(LastBody()).size(), 1u);
+}
+
 TEST_F(DesktopFilesTest, MeshWithAGapStaysAMeshAndSaysWhy) {
     Import(BoxStl(11), {});
     ASSERT_EQ(session.ListBodies().size(), 1u);

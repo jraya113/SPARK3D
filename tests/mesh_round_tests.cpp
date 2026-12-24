@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <numbers>
@@ -180,6 +181,58 @@ TEST_F(MeshRoundTest, AFineBallIsNotTooLarge) {
     const auto solid = kernel::SolidFromMesh(mesh);
     ASSERT_TRUE(solid.ok) << solid.error;
     EXPECT_EQ(KernelAdapter::EnumerateFaces(solid.value).size(), 1U);
+}
+
+/// A plate that stands on an outline, which runs counter-clockwise around a middle at (0, 0).
+Triangles Plate(const std::vector<Vec2>& outline, double height) {
+    Triangles mesh;
+    const auto n = static_cast<std::uint32_t>(outline.size());
+    for (const double z : {0.0, height}) {
+        for (const auto& p : outline) {
+            mesh.points.push_back({p.u, p.v, z});
+        }
+        mesh.points.push_back({0.0, 0.0, z});
+    }
+    for (std::uint32_t i = 0; i < n; ++i) {
+        const std::uint32_t next = (i + 1) % n;
+        const std::uint32_t up = n + 1;
+        mesh.corners.push_back({n, next, i});
+        mesh.corners.push_back({up + n, up + i, up + next});
+        mesh.corners.push_back({i, next, up + next});
+        mesh.corners.push_back({i, up + next, up + i});
+    }
+    return mesh;
+}
+
+TEST_F(MeshRoundTest, ASideThatVanishesInTheExactFaceDoesNoHarm) {
+    // The last corner of the arc is a little too far out, and a tiny side leads from there to the next
+    // corner. Moving the first of them to the exact place leaves nothing of that side.
+    std::vector<Vec2> outline;
+    for (int i = 0; i < 18; ++i) {
+        const double turn = i * kPi / 36.0;
+        outline.push_back({20.0 * std::cos(turn), 20.0 * std::sin(turn)});
+    }
+    constexpr double kTiny = 0.0003;
+    outline.push_back({kTiny * std::cos(5.0 / 6.0 * kPi), 20.0 + kTiny * std::sin(5.0 / 6.0 * kPi)});
+    outline.push_back({0.0, 20.0});
+    outline.push_back({-15.0, 10.0});
+    outline.push_back({-15.0, -10.0});
+    outline.push_back({20.0, -10.0});
+    const auto solid = kernel::SolidFromMesh(Plate(outline, 10.0));
+    ASSERT_TRUE(solid.ok) << solid.error;
+    EXPECT_TRUE(KernelAdapter::Validate(solid.value).isValid);
+    const double volume = 10.0 * (100.0 * kPi + 0.5 * 15.0 * 30.0 + 15.0 * 10.0 + 20.0 * 10.0);
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(solid.value).value, volume, 0.002 * volume);
+}
+
+TEST_F(MeshRoundTest, FindsTheFacesOfAnOpenMesh) {
+    Triangles mesh = MeshOf(Cut(KernelAdapter::MakeBox(20, 20, 10).value, KernelAdapter::MakeCylinder(5, 10).value));
+    mesh.corners.pop_back();
+    const auto faces = kernel::FindMeshFaces(mesh);
+    ASSERT_EQ(faces.of.size(), mesh.corners.size());
+    EXPECT_EQ(faces.kinds.size(), 7U);
+    EXPECT_EQ(std::count(faces.kinds.begin(), faces.kinds.end(), kernel::MeshFaces::Kind::Cylinder), 1);
+    EXPECT_EQ(std::count(faces.of.begin(), faces.of.end(), -1), 0);
 }
 
 } // namespace

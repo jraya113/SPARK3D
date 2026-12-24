@@ -175,6 +175,39 @@ TEST_F(BlockScanTest, SculptedSurfacesStayInOnePiece) {
     EXPECT_GT(free, 0.4 * all) << "the waves are one region";
 }
 
+TEST(ExactMeshTest, FindsEveryFaceThatAProgramDivided) {
+    if (!scan::CanFindRegions()) {
+        GTEST_SKIP() << "built without CGAL";
+    }
+    // Only a few large triangles on the flat sides, unlike a scan
+    const auto coarse = kernel::MeshFromShape(test::BlockWithHole(), 0.05);
+    ASSERT_TRUE(coarse.ok) << coarse.error;
+    const ScanMesh mesh(coarse.value);
+    EXPECT_TRUE(mesh.IsExact());
+    const auto found = mesh.Find({});
+    ASSERT_TRUE(found.ok) << found.error;
+    ASSERT_EQ(found.value.regions.size(), 7U);
+    std::vector<std::optional<RegionKind>> kinds;
+    for (const auto& region : found.value.regions) {
+        kinds.emplace_back(region.shape.kind);
+    }
+    EXPECT_EQ(std::count(kinds.begin(), kinds.end(), std::optional(RegionKind::Plane)), 6);
+    const auto hole = static_cast<std::size_t>(RegionAt(mesh, found.value, {38, 20, 10}));
+    EXPECT_EQ(kinds[hole], RegionKind::Cylinder);
+    EXPECT_NEAR(found.value.regions[hole].shape.radius, 8.0, 1.0e-3);
+    EXPECT_TRUE(found.value.regions[hole].hollow);
+
+    // As a document opens them again
+    const auto again = mesh.Fit(found.value.of, kinds);
+    ASSERT_EQ(again.regions.size(), 7U);
+    EXPECT_EQ(again.regions[hole].shape.kind, RegionKind::Cylinder);
+    EXPECT_NEAR(again.regions[hole].shape.radius, 8.0, 1.0e-3);
+}
+
+TEST_F(BlockScanTest, AScanIsNotTakenForTheMeshOfAProgram) {
+    EXPECT_FALSE(mesh_->IsExact());
+}
+
 TEST(ScanDeviationTest, TellsInsideFromOutside) {
     const auto box = kernel::MeshFromShape(KernelAdapter::MakeBox(20, 20, 20).value);
     ASSERT_TRUE(box.ok);
@@ -270,6 +303,31 @@ TEST(ScanPlacingTest, BringsThePickedSidesToTheAxes) {
     const Vec3 front = motion.value.Moved(at(20, 10, 0));
     ExpectAt(front, {0, 0, 0});
     ExpectAt(motion.value.Moved(at(20, 10, 3)), {0, 3, 0});
+}
+
+TEST(ScanPlacingTest, TurnsOverWithoutTwisting) {
+    // The flat side faces the other way, but for a scanner's error or the last digits.
+    for (const scan::Vec3 lean : {scan::Vec3{}, scan::Vec3{1.0e-5, 2.0e-5, 0}, scan::Vec3{-0.02, 0.03, 0}, scan::Vec3{0.05, 0.05, 0}}) {
+        scan::Placing placing;
+        const double length = std::sqrt(lean.x * lean.x + lean.y * lean.y + 1.0);
+        const scan::Vec3 up{lean.x / length, lean.y / length, 1.0 / length};
+        placing.flat = Shape(RegionKind::Plane, {}, up);
+        const auto motion = scan::MotionTo(placing, {});
+        ASSERT_TRUE(motion.ok);
+        const auto down = motion.value.Moved(up);
+        EXPECT_NEAR(down.x, 0.0, 1.0e-9);
+        EXPECT_NEAR(down.y, 0.0, 1.0e-9);
+        EXPECT_NEAR(down.z, -1.0, 1.0e-9);
+        EXPECT_NEAR(motion.value.Moved({1, 0, 0}).x, 1.0, 0.01) << "X stays X";
+    }
+    // From the back to the front, the top stays on top.
+    scan::Placing placing;
+    placing.flat = Shape(RegionKind::Plane, {}, {0, 1, 0});
+    placing.side = scan::Side::Front;
+    const auto motion = scan::MotionTo(placing, {});
+    ASSERT_TRUE(motion.ok);
+    EXPECT_NEAR(motion.value.Moved({0, 1, 0}).y, -1.0, 1.0e-9);
+    EXPECT_NEAR(motion.value.Moved({0, 0, 1}).z, 1.0, 1.0e-9);
 }
 
 TEST(ScanPlacingTest, HandlesHalfTurnsAndRefusesWhatCannotWork) {

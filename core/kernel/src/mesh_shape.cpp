@@ -1048,6 +1048,54 @@ std::size_t EstimateFaces(const Triangles& in) {
     return faces;
 }
 
+MeshFaces FindMeshFaces(const Triangles& in) {
+    MeshFaces out;
+    out.of.assign(in.corners.size(), -1);
+    if (!HasValidCorners(in)) {
+        return out;
+    }
+    ClosedMesh mesh;
+    mesh.tolerance = RoundingOf(in.points);
+    const auto joined = JoinPoints(in.points, mesh.tolerance, mesh.points);
+    std::vector<std::size_t> origin; // Of each triangle with an area
+    for (std::size_t t = 0; t < in.corners.size(); ++t) {
+        const auto& [a, b, c] = in.corners[t];
+        const std::array<Index, 3> corners{joined[a], joined[b], joined[c]};
+        if (corners[0] != corners[1] && corners[1] != corners[2] && corners[2] != corners[0]) {
+            mesh.corners.push_back(corners);
+            origin.push_back(t);
+        }
+    }
+    if (mesh.corners.empty()) {
+        return out;
+    }
+    static_cast<void>(FindTwins(mesh));
+    for (Index half = 0; half < mesh.twins.size(); ++half) {
+        // A triangle is its own neighbour where no single other one follows, so that a search ends there.
+        mesh.twins[half] = mesh.twins[half] == kNone ? half : mesh.twins[half];
+    }
+    mesh.parts.assign(mesh.corners.size(), 0);
+    mesh.partCount = 1;
+    std::vector<Index> flatOf;
+    auto flats = FindFlatRegions(mesh, flatOf);
+    const auto rounds = FindRoundRegions(mesh, flats, flatOf); // Can split some of `flats`
+    std::vector<Index> places;
+    const auto regions = Mix(flats, flatOf, rounds, places);
+    out.kinds.assign(regions.flats.size(), MeshFaces::Kind::Plane);
+    for (const auto& round : regions.rounds) {
+        switch (round.surface.kind) {
+        case RoundSurface::Kind::Cylinder: out.kinds.push_back(MeshFaces::Kind::Cylinder); break;
+        case RoundSurface::Kind::Cone: out.kinds.push_back(MeshFaces::Kind::Cone); break;
+        case RoundSurface::Kind::Sphere: out.kinds.push_back(MeshFaces::Kind::Ball); break;
+        case RoundSurface::Kind::Torus: out.kinds.push_back(MeshFaces::Kind::Ring); break;
+        }
+    }
+    for (std::size_t t = 0; t < origin.size(); ++t) {
+        out.of[origin[t]] = static_cast<int>(regions.regionOf[t]);
+    }
+    return out;
+}
+
 Triangles JoinCorners(const Triangles& mesh) {
     Triangles out;
     if (!HasValidCorners(mesh)) {

@@ -206,6 +206,10 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Meshes that ended the program**: For some detailed meshes, Import and Convert to Solid closed SPARK3D or said only that the mesh could not be turned into a solid. Round faces that do not work now keep their facets.
+- **Long conversions**: While a detailed mesh becomes a solid, a window says so, instead of a program that does not answer. Cancel leaves the mesh as it was.
+- **Find Regions on meshes from other programs**: Their flat faces often have only a few large triangles, which looked like a very rough scan. Find Regions now finds their flat and round faces.
+- **Place Scan without a twist**: When the clicked side faced exactly the opposite way, the scan could also turn by an odd angle. It now turns over around a main axis.
 - **Chip simulations at the same time**: The program of an ARM or RISC-V chip could fail to start with "Renode did not accept the chip or its program" when another Renode started at the same moment. SPARK3D no longer uses the history that all Renodes share, and leaves nothing in yours.
 - **Double tap on a slow device**: On the tablet, a double tap on a face could open the number pad instead of selecting the body when the app needed long to select the face.
 - **Rounding that ended the program**: For some corners where short edges meet, Fillet, Chamfer and Connect Faces closed SPARK3D. Fillet and Chamfer now say that these edges cannot be rounded, and Connect Faces uses a smaller radius or a sharp corner.

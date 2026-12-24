@@ -65,6 +65,8 @@ public:
     [[nodiscard]] const std::vector<Vec3>& Points() const { return points_; }
     [[nodiscard]] const std::vector<std::array<std::uint32_t, 3>>& Corners() const { return corners_; }
     [[nodiscard]] double Noise() const { return scatter_; }
+    /// True when a program made the mesh and not a scanner: whole faces are exactly flat.
+    [[nodiscard]] bool IsExact() const { return isExact_; }
     /// The error that Find uses when the options leave it open.
     [[nodiscard]] double UsualError() const { return ErrorFor({}); }
 
@@ -112,6 +114,14 @@ private:
     [[nodiscard]] double ErrorFor(const FindOptions& options) const;
     [[nodiscard]] bool Bowl(std::size_t i, std::size_t count, Point& here, Group& around) const;
     void Examine();
+    /// The same for the mesh of a program, whose corners are exact, but far apart on its flat faces.
+    void ExamineExact();
+    [[nodiscard]] bool LooksExact() const;
+    /// Finds the faces that the program divided, and searches only what is left.
+    [[nodiscard]] std::vector<int> FindExact(const FindOptions& options, std::vector<FittedShape>& shapes, const Progress& progress) const;
+    /// Joins neighboring faces that lie in one plane, apart from errors that are too large for a solid.
+    void JoinFlat(kernel::MeshFaces& faces, double error) const;
+    [[nodiscard]] Vec3 NormalOf(std::size_t triangle) const;
 
     std::vector<Vec3> points_;
     std::vector<std::array<std::uint32_t, 3>> corners_;
@@ -125,6 +135,7 @@ private:
     double spacing_ = 0.0; // The usual length of a side
     double area_ = 0.0;
     double size_ = 0.0;
+    bool isExact_ = false;
 };
 
 } // namespace spark3d::scan
