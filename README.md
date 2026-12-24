@@ -1,6 +1,6 @@
 # SPARK3D
 
-<img src="ui/icons/logo.svg" alt="SPARK3D in gold letters on royal blue, with a D made of sparks" width="420">
+<img src="ui/icons/logo.svg" alt="SPARK3D in gold letters on royal blue, with a 3 made of sparks inside the D" width="420">
 
 Modular C++20 CAD/CAE platform with a headless geometry and simulation engine, unified VTK + Open CASCADE viewport, and a switchable Desktop/Tablet Qt 6 UI.
 

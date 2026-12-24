@@ -9,7 +9,7 @@ The command icons of the desktop and the tablet. They were drawn for SPARK3D and
 
 ## Logo
 
-`logo.svg` is the name SPARK3D in gold on royal blue, and `AppIcon()` its D alone. `scripts/make_logo.py` draws both, and the icons in `/packaging`, `/ios` and `/android`. They keep their colors in every theme, so the rules below are not for them.
+`logo.svg` is the name SPARK3D in gold on royal blue: the word SPARK, and a symbol in which two bursts of sparks form a 3 inside a D. `AppIcon()` is the symbol alone. `scripts/make_logo.py` draws both, and the icons in `/packaging` and `/android`. They keep their colors in every theme, so the rules below are not for them.
 
 ## Colors
 
