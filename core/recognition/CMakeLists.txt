@@ -28,6 +28,7 @@ add_library(spark3d_recognition STATIC
     src/pockets.cpp
     src/profile_sketch.cpp
     src/shape_signature.cpp
+    src/sheet_bends.cpp
 )
 add_library(spark3d::recognition ALIAS spark3d_recognition)
 
@@ -55,6 +56,7 @@ target_link_libraries(spark3d_recognition
         nlohmann_json::nlohmann_json
         spark3d::generators
         spark3d::sketch
+        spark3d::sheetmetal
         ${SPARK3D_RECOGNITION_OCCT_LIBS}
 )
 

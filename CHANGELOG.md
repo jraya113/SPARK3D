@@ -5,7 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
-- **SolidWorks and Inventor parts**: Open and Import read `.sldprt` and `.ipt` files on Windows and Linux. When SPARK3D can rebuild all their steps and the result has the same shape, the part opens with sketches and features that can be changed. Otherwise it opens with its exact shape, and SPARK3D names the step that it could not rebuild.
+- **SolidWorks and Inventor parts**: Open and Import read `.sldprt` and `.ipt` files on Windows and Linux. When SPARK3D can rebuild all their steps and the result has the same shape, the part opens with sketches and features that can be changed. Otherwise it opens with its exact shape, and SPARK3D names the step that it could not rebuild. Sheet metal parts of SolidWorks get their first sheet and rectangular walls back as sheet metal features.
 - **Colors and materials of STEP files**: Open, Import and Export STEP keep the color of each part and its material with the density. More of the dimensions, tolerances and notes in STEP files are read.
 - **CalculiX in the download**: The program that solves most studies comes with SPARK3D for Windows again, and the `.deb` file installs it on Ubuntu. It was missing in v0.8.0-review.1 to v0.8.0-review.8.
 - **Open File Location**: A right-click on a part in the model browser opens the folder of its file, on Windows with the file selected. It works for the open part, for the parts of an assembly and for the models of a drawing.

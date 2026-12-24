@@ -3,6 +3,7 @@
 #include "cadir.hpp"
 #include "feature_list.hpp"
 #include "profile_sketch.hpp"
+#include "sheet_bends.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/generators/threads.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
@@ -10,7 +11,11 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepGProp_Face.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <NCollection_IndexedDataMap.hxx>
@@ -23,9 +28,13 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <numbers>
+#include <optional>
+#include <set>
 #include <utility>
 
 namespace spark3d::recognition {
@@ -46,11 +55,15 @@ constexpr double kDegrees = 180.0 / std::numbers::pi;
 constexpr double kSamePlace = 1.0e-3;
 constexpr double kNoMatch = 1.0e99;
 constexpr std::size_t kMostOpenings = 24; // How many faces a shell is tried with
+constexpr double kLongestStrip = 15.0; // That a sheet gets on the way to a bend, times its thickness
 
 /// Why a step cannot be rebuilt.
 struct Problem {
     std::string why;
 };
+
+/// A step that does nothing to the part, such as a hole beside it.
+struct NoEffect {};
 
 /// A sketch that is in the document.
 struct PlacedSketch {
@@ -99,17 +112,33 @@ struct Blend {
 
 class Replay : public FeatureList {
 public:
-    Replay(const Design& design, TopoDS_Shape original, const RecognitionOptions& options)
+    /// `sheet` says which of the possible first sheets is taken.
+    Replay(const Design& design, TopoDS_Shape original, const RecognitionOptions& options, std::size_t sheet)
         : FeatureList(options.bodyId, options.firstFeatureNumber), design_(design), original_(std::move(original)),
-          bodyId_(options.bodyId), deadline_(options.secondsAtMost, options.cancelled) {}
+          bodyId_(options.bodyId), deadline_(options.secondsAtMost, options.cancelled), sheet_(sheet) {}
 
     RebuiltHistory Run() {
         RebuiltHistory out;
-        for (const Json* step : design_.Steps()) {
+        const auto& steps = design_.Steps();
+        for (std::size_t i = 0; i < steps.size(); ++i) {
+            const Json* step = steps[i];
             const Json& operation = At(*step, {"definition", "operation"});
             const std::string kind = Kind(operation);
-            if (kind == "sketch" || kind == "datum" || IsNote(operation)) {
+            if (kind == "sketch") {
+                lastSketch_ = Text(At(operation, "value"));
                 continue;
+            }
+            if (kind == "datum" || IsNote(operation)) {
+                continue;
+            }
+            nextSketches_.clear();
+            for (std::size_t j = i + 1; j < steps.size(); ++j) {
+                const Json& next = At(*steps[j], {"definition", "operation"});
+                if (Kind(next) == "sketch") {
+                    nextSketches_.push_back(Text(At(next, "value")));
+                } else if (Text(At(next, {"value", "kind", "value"})) != "sldprt:flatten_bend") {
+                    break;
+                }
             }
             if (design_.IsTrue(At(*step, "suppressed"))) {
                 ++out.suppressed;
@@ -127,6 +156,9 @@ public:
                 }
                 Make(kind, At(operation, "value"), Text(At(*step, "id")));
                 ++out.rebuilt;
+            } catch (const NoEffect&) {
+                --out.steps;
+                ++out.suppressed;
             } catch (const Problem& problem) {
                 out.problem = problem.why;
             } catch (const Standard_Failure&) {
@@ -140,11 +172,20 @@ public:
         return out;
     }
 
+    [[nodiscard]] bool HasOtherSheets() const { return otherSheets_; }
+
 private:
     using Candidate = std::vector<FeatureNode>;
 
-    /// A thread that is only written down, and changes no face.
+    /// A thread that is only written down and changes no face, or a part of a sheet metal step that
+    /// is listed on its own.
     [[nodiscard]] bool IsNote(const Json& operation) const {
+        if (Kind(operation) == "sheet_metal") {
+            static const std::set<std::string, std::less<>> kNotes{"sldprt:sheet_metal", "sldprt:bend", "sldprt:sketched_bend",
+                                                                  "sldprt:flatten_bend"};
+            const Json& what = At(operation, {"value", "kind"});
+            return Kind(what) == "flat_pattern" || kNotes.contains(Text(At(what, "value")));
+        }
         return Kind(operation) == "thread" && !design_.IsTrue(At(operation, {"value", "spec", "modeled"}));
     }
 
@@ -162,11 +203,13 @@ private:
         } else if (kind == "pattern") {
             Pattern(what);
         } else if (kind == "sheet_metal") {
-            throw Problem{"sheet metal steps are not supported yet"};
+            SheetMetal(what);
         } else {
             throw Problem{"steps of this kind are not supported yet"};
         }
-        made_[id] = Features().back().id;
+        if (!Features().empty()) {
+            made_[id] = Features().back().id;
+        }
     }
 
     // ---- Trying things out ------------------------------------------------------------------
@@ -651,7 +694,7 @@ private:
     }
 
     /// A sketch of hole centers can have other points too. Where the finished part has some of the
-    /// holes, the points without one are left out.
+    /// holes, the points without one are left out. Empty when it has none of them.
     [[nodiscard]] std::vector<gp_Pnt> WithoutLoosePoints(const std::vector<gp_Pnt>& places, const gp_Dir& into, double diameter) const {
         std::vector<gp_Pnt> out;
         const ShapeMap faces = SubShapes(original_, TopAbs_FACE);
@@ -665,7 +708,16 @@ private:
                 }
             }
         }
-        return out.empty() ? places : out;
+        return out;
+    }
+
+    /// How much of a shape an endless drill of this size would take away.
+    [[nodiscard]] static double VolumeInDrill(const TopoDS_Shape& shape, const gp_Pnt& at, const gp_Dir& way, double diameter) {
+        const Extent extent = ExtentAlong(shape, way);
+        const gp_Pnt start = at.Translated(gp_Vec(way) * (extent.low - 1.0 - Along(way, at)));
+        const TopoDS_Shape drill = BRepPrimAPI_MakeCylinder(gp_Ax2(start, way), 0.5 * diameter, extent.Length() + 2.0).Shape();
+        const TopoDS_Shape shared = Common(shape, drill);
+        return shared.IsNull() ? 0.0 : VolumeOf(shared);
     }
 
     void Hole(const Json& what) {
@@ -685,13 +737,24 @@ private:
         const Json& positions = At(what, "positions");
         if (Kind(positions) == "points") {
             const auto picks = Design::PicksOf(At(positions, {"value", "points"}));
-            sketchId = SketchOf(picks);
-            const auto drawn = design_.SketchOf(sketchId);
-            if (!drawn || drawn->marks.empty()) {
-                throw Problem{"the places of its holes could not be read"};
+            for (const auto& pick : picks) {
+                if (pick.kind == "sketch_entity") {
+                    if (const auto p = design_.SketchPointOf(Text(*pick.target))) {
+                        places.push_back(*p);
+                    }
+                }
             }
-            places = drawn->marks;
-            into = drawn->normal.Reversed();
+            if (places.empty()) {
+                sketchId = SketchOf(picks);
+                const auto drawn = design_.SketchOf(sketchId);
+                if (!drawn || drawn->marks.empty()) {
+                    throw Problem{"the places of its holes could not be read"};
+                }
+                places = drawn->marks;
+                into = drawn->normal.Reversed();
+            } else if (const auto drawn = design_.SketchOf(design_.SketchWith(Text(*picks.front().target)))) {
+                into = drawn->normal.Reversed();
+            }
         } else if (Kind(positions) == "placed" && At(positions, "value").is_array()) {
             for (const auto& place : At(positions, "value")) {
                 const auto p = Design::PointIn(At(place, "resolved"));
@@ -708,7 +771,17 @@ private:
         if (places.empty() || !into) {
             throw Problem{"the places of its holes could not be read"};
         }
+        const auto all = places;
         places = WithoutLoosePoints(places, *into, *diameter);
+        if (places.empty()) {
+            places = all; // The finished part shows none of the holes.
+        }
+        std::erase_if(places, [&](const gp_Pnt& at) {
+            return VolumeInDrill(original_, at, *into, *diameter) > VolumeInDrill(Body(), at, *into, *diameter) - 1.0e-6;
+        });
+        if (places.empty()) {
+            throw NoEffect{};
+        }
         const auto sketch = Marks(sketchId, places, *into);
 
         FeatureNode base = Step(FeatureType::Hole, "Hole");
@@ -995,6 +1068,428 @@ private:
             candidates.push_back({f});
         }
         AddOneOf(candidates, true, blend.chamfer ? "the edges could not be bevelled" : "the edges could not be rounded");
+    }
+
+    // ---- Sheet metal ------------------------------------------------------------------------
+
+    void SheetMetal(const Json& what) {
+        const Json& kind = At(what, "kind");
+        if (Kind(kind) == "apply_rule") {
+            rule_ = design_.SheetRuleOf(Text(At(kind, {"value", "rule"})));
+            if (!rule_) {
+                throw Problem{"the file does not say how thick the sheet is"};
+            }
+            return;
+        }
+        if (Kind(kind) == "wall" && rule_ && Kind(At(kind, {"value", "profile", "picks"})) == "named") {
+            lastSketch_ = SketchOf(Design::PicksOf(At(kind, {"value", "profile"})));
+            BaseFlange(std::nullopt);
+            return;
+        }
+        const std::string native = Text(At(kind, "value"));
+        const auto size = [&](const char* name) { return design_.Number(At(what, {"native_options", name, "value"})); };
+        if (native == "sldprt:base_flange" && rule_) {
+            BaseFlange(size("sldprt:D2"));
+        } else if (native == "sldprt:edge_flange" && rule_) {
+            EdgeFlange(size("sldprt:D7"), size("sldprt:D4"));
+        } else {
+            throw Problem{"sheet metal steps of this kind are not supported yet"};
+        }
+    }
+
+    void SetRule(FeatureNode& f) const {
+        f.parameters[param::kThickness] = Clean(rule_->thickness);
+        f.parameters[param::kBendRadius] = Clean(rule_->radius);
+        if (rule_->kFactor) {
+            f.parameters[param::kKFactor] = *rule_->kFactor;
+        }
+    }
+
+    /// The first sheet: a flat one with the outline of a sketch, or one that follows its lines.
+    void BaseFlange(std::optional<double> width) {
+        if (HasBody()) {
+            throw Problem{"flat pieces that are added later are not supported yet"};
+        }
+        if (lastSketch_.empty()) {
+            throw Problem{"the file does not say which sketch it uses"};
+        }
+        const auto sketch = Sketch(lastSketch_);
+        const auto drawn = Session().GetFeature(sketch.feature);
+        std::vector<Candidate> candidates;
+        if (document::ProfileFaces(*drawn->sketch, sketch.plane, {})) {
+            FeatureNode f = Step(FeatureType::SheetMetalFace, "Face");
+            f.referenceFeatureId = sketch.feature;
+            SetRule(f);
+            for (const double flipped : {0.0, 1.0}) {
+                f.parameters[param::kFlipped] = flipped;
+                candidates.push_back({f});
+            }
+            AddOneOf(candidates, true, "the sheet could not be made");
+            return;
+        }
+        FeatureNode f = Step(FeatureType::SheetMetalContour, "Contour Flange");
+        f.referenceFeatureId = sketch.feature;
+        SetRule(f);
+        f.parameters[param::kSymmetric] = 1.0;
+
+        // The widest sheet that is possible shows how far the finished part really goes.
+        const auto ahead = SheetEnds(sketch, true);
+        const auto behind = SheetEnds(sketch, false);
+        double farthest = width.value_or(0.0);
+        for (const auto* ends : {&ahead, &behind}) {
+            farthest = ends->empty() ? farthest : std::max(farthest, *std::max_element(ends->begin(), ends->end()));
+        }
+        if (farthest <= 0.0) {
+            throw Problem{"its width could not be found"};
+        }
+        f.parameters[param::kWidth] = Clean(2.0 * farthest);
+        double most = 0.0;
+        double side = 0.0;
+        Extent reach;
+        const gp_Dir normal = DirectionOf(sketch.plane.normal);
+        for (const auto which : {sheetmetal::SheetSide::Left, sheetmetal::SheetSide::Right}) {
+            f.parameters[param::kSide] = AsNumber(which);
+            if (!Add({f}, std::nullopt)) {
+                continue;
+            }
+            const TopoDS_Shape shared = Common(Body(), original_);
+            TakeBack(1);
+            const double volume = shared.IsNull() ? 0.0 : VolumeOf(shared);
+            if (volume > most) {
+                most = volume;
+                side = AsNumber(which);
+                const double zero = Along(normal, PointOf(sketch.plane.origin));
+                const Extent extent = ExtentAlong(shared, normal);
+                reach = {extent.low - zero, extent.high - zero};
+            }
+        }
+        if (most <= 0.0) {
+            throw Problem{"the sheet could not be made"};
+        }
+        f.parameters[param::kSide] = side;
+        f.parameters[param::kWidth] = Clean(2.0 * farthest);
+        std::vector<double> flat;
+        if (!width && Add({f}, std::nullopt)) {
+            flat = FlatEnds(sketch);
+            TakeBack(1);
+        }
+        for (const double high : EndsNear(ahead, reach.high, flat)) {
+            for (const double low : EndsNear(behind, -reach.low, flat)) {
+                const bool symmetric = std::abs(high - low) < kSamePlace;
+                if (!symmetric && high > 0.0 && low > 0.0) {
+                    continue;
+                }
+                f.parameters[param::kSymmetric] = symmetric ? 1.0 : 0.0;
+                f.parameters[param::kFlipped] = high > 0.0 ? 0.0 : 1.0;
+                f.parameters[param::kWidth] = Clean(width.value_or(high + low));
+                if (high + low > 0.0) {
+                    candidates.push_back({f});
+                }
+            }
+        }
+        if (candidates.empty()) {
+            throw Problem{"its width could not be found"};
+        }
+        otherSheets_ = candidates.size() - 1 > sheet_;
+        AddOneOf({candidates[std::min(sheet_, candidates.size() - 1)]}, false, "the sheet could not be made");
+    }
+
+    /// The ends that a sheet may have when the finished part reaches this far. A wall at its end can
+    /// begin at the sheet or take a piece of it away, so several are possible. The likeliest is first.
+    /// Ends that the finished part still has as a flat face in the sheet come before all others.
+    [[nodiscard]] std::vector<double> EndsNear(std::vector<double> ends, double reach, const std::vector<double>& flat) const {
+        if (reach < kSamePlace) {
+            return {0.0};
+        }
+        const double around = rule_->radius + rule_->thickness + kSamePlace;
+        const auto isFlat = [&](double end) {
+            return end < reach - kSamePlace && end > reach - kLongestStrip * rule_->thickness &&
+                   std::any_of(flat.begin(), flat.end(), [&](double other) { return std::abs(end - other) < kSamePlace; });
+        };
+        std::erase_if(ends, [&](double end) { return std::abs(end - reach) > around && !isFlat(end); });
+        std::sort(ends.begin(), ends.end(), [&](double a, double b) {
+            if (isFlat(a) != isFlat(b)) {
+                return isFlat(a);
+            }
+            const bool aBefore = a < reach - kSamePlace;
+            const bool bBefore = b < reach - kSamePlace;
+            return aBefore != bBefore ? bBefore : std::abs(a - reach) < std::abs(b - reach);
+        });
+        return ends;
+    }
+
+    /// How far flat faces of the finished part that cross the body, a very wide sheet, are away from
+    /// its sketch. They look away from the sketch, because the sheet ends there.
+    [[nodiscard]] std::vector<double> FlatEnds(const PlacedSketch& sketch) const {
+        std::vector<double> out;
+        const gp_Dir normal = DirectionOf(sketch.plane.normal);
+        const TopoDS_Shape body = Body();
+        const ShapeMap faces = SubShapes(original_, TopAbs_FACE);
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            const TopoDS_Face face = TopoDS::Face(faces.FindKey(i));
+            const BRepAdaptor_Surface surface(face);
+            if (surface.GetType() != GeomAbs_Plane || !AreParallel(surface.Plane().Axis().Direction(), normal)) {
+                continue;
+            }
+            const double length = Along(normal, surface.Plane().Location()) - Along(normal, PointOf(sketch.plane.origin));
+            const auto outwards = NormalAt(face, surface.Plane().Location());
+            if (!outwards || length * outwards->Dot(normal) <= 0.0) {
+                continue;
+            }
+            const TopoDS_Shape shared = SectionWith(body, face);
+            if (!shared.IsNull() && AreaOf(shared) > 0.99 * AreaOf(face)) {
+                out.push_back(std::abs(length));
+            }
+        }
+        return out;
+    }
+
+    /// How far a sheet may go from a sketch: to a flat face of the finished part, or to a bend.
+    [[nodiscard]] std::vector<double> SheetEnds(const PlacedSketch& sketch, bool ahead) const {
+        std::vector<double> out = LengthsIn(sketch, ahead);
+        const gp_Dir way = ahead ? DirectionOf(sketch.plane.normal) : DirectionOf(sketch.plane.normal).Reversed();
+        for (const auto& bend : BendsIn(original_, rule_->radius)) {
+            const double length = Along(way, bend.axis.Location()) - Along(way, PointOf(sketch.plane.origin));
+            if (ArePerpendicular(bend.axis.Direction(), way) && length > kSamePlace &&
+                std::none_of(out.begin(), out.end(), [&](double other) { return std::abs(other - length) < kSamePlace; })) {
+                out.push_back(length);
+            }
+        }
+        return out;
+    }
+
+    struct Wall {
+        double width = 0.0;
+        double height = 0.0;
+    };
+
+    /// The size of the wall that a sketch of a flange shows.
+    Wall WallOf(const std::string& id) const {
+        const auto drawn = design_.SketchOf(id);
+        std::vector<TopoDS_Shape> lines;
+        const cadir::Curve* foot = nullptr;
+        if (drawn && drawn->whole) {
+            for (const auto& curve : drawn->curves) {
+                if (!curve.construction) {
+                    lines.push_back(curve.edge);
+                    if (BRepAdaptor_Curve(curve.edge).GetType() != GeomAbs_Line) {
+                        throw Problem{"walls with round outlines are not supported yet"};
+                    }
+                }
+            }
+            for (const auto& curve : drawn->curves) { // The foot of the wall lies on the axis of the sketch.
+                const gp_Pnt a = PointOn(curve.edge, 0.0);
+                const gp_Pnt b = PointOn(curve.edge, 1.0);
+                const gp_Lin axis(drawn->origin, drawn->x);
+                if (!curve.construction && axis.Distance(a) < kSamePlace && axis.Distance(b) < kSamePlace) {
+                    foot = &curve;
+                }
+            }
+        }
+        if (lines.size() != 4 || foot == nullptr) {
+            throw Problem{"walls that are not rectangular are not supported yet"};
+        }
+        const TopoDS_Shape outline = MakeGroup(lines);
+        const gp_Dir up = drawn->normal.Crossed(drawn->x);
+        const Wall wall{ExtentAlong(outline, drawn->x).Length(), ExtentAlong(outline, up).Length()};
+        if (std::abs(PointOn(foot->edge, 0.0).Distance(PointOn(foot->edge, 1.0)) - wall.width) > kSamePlace) {
+            throw Problem{"walls that are not rectangular are not supported yet"};
+        }
+        return wall;
+    }
+
+    /// Walls along edges of the sheet. The file has a sketch of each wall, but not its edge. The
+    /// bends of the finished part show where they are.
+    void EdgeFlange(std::optional<double> height, std::optional<double> angle) {
+        if (!HasBody()) {
+            throw Problem{"there is no sheet to add it to"};
+        }
+        if (nextSketches_.empty()) {
+            throw Problem{"the file does not show its walls"};
+        }
+        const double turn = angle.value_or(0.5 * std::numbers::pi);
+        std::vector<Wall> walls;
+        for (const auto& id : nextSketches_) {
+            walls.push_back(WallOf(id));
+        }
+        // The widest ones have the fewest edges that they fit on.
+        std::sort(walls.begin(), walls.end(), [](const Wall& a, const Wall& b) { return a.width > b.width; });
+        FeatureNode f = Step(FeatureType::SheetMetalFlange, "Flange");
+        f.parameters[param::kBendRadius] = Clean(rule_->radius);
+        f.parameters[param::kAngleDeg] = Clean(turn * kDegrees);
+        const auto bends = BendsIn(original_, rule_->radius);
+        const std::string name = f.name;
+        const auto places = [&](const Wall& wall) {
+            auto found = FlangePlacesOn(Body(), Session().ListEdges(bodyId_), bends, rule_->thickness, rule_->radius, turn);
+            std::erase_if(found, [&](const FlangePlace& p) {
+                return p.extension > 0.0 || wall.width > p.edgeLength + kSamePlace || p.end - p.start > wall.width + 0.01;
+            });
+            std::stable_sort(found.begin(), found.end(), [&](const auto& a, const auto& b) {
+                return wall.width - a.end + a.start < wall.width - b.end + b.start - kSamePlace;
+            });
+            return found;
+        };
+        const auto lengthOf = [&](const Wall& wall) { return Clean(height ? *height : wall.height + rule_->thickness); };
+
+        // Walls along whole edges are made in one go, because they share the corners between them.
+        std::vector<std::string> whole;
+        std::vector<std::size_t> which;
+        sheetmetal::BendPosition position{};
+        for (std::size_t i = 0; i < walls.size(); ++i) {
+            for (const auto& p : places(walls[i])) {
+                if (std::abs(p.edgeLength - walls[i].width) < kSamePlace && (whole.empty() || p.position == position) &&
+                    std::abs(lengthOf(walls[i]) - lengthOf(walls[which.empty() ? i : which.front()])) < kSamePlace &&
+                    std::find(whole.begin(), whole.end(), p.edgeId) == whole.end()) {
+                    position = p.position;
+                    whole.push_back(p.edgeId);
+                    which.push_back(i);
+                    break;
+                }
+            }
+        }
+        bool isFirst = true;
+        if (whole.size() > 1) {
+            f.targetEdgeIds = whole;
+            f.parameters[param::kLength] = lengthOf(walls[which.front()]);
+            f.parameters[param::kPosition] = AsNumber(position);
+            f.parameters[param::kExtent] = AsNumber(sheetmetal::FlangeWidth::Full);
+            if (Add({f}, std::nullopt)) {
+                for (auto i = which.rbegin(); i != which.rend(); ++i) {
+                    walls.erase(walls.begin() + static_cast<std::ptrdiff_t>(*i));
+                }
+                isFirst = false;
+            }
+            f.targetEdgeIds.clear();
+        }
+        int number = 1;
+        for (const Wall& wall : walls) {
+            if (!isFirst) {
+                f = Again(f, name + " (" + std::to_string(++number) + ")");
+            }
+            isFirst = false;
+            f.parameters[param::kLength] = lengthOf(wall);
+            auto found = places(wall);
+            if (found.empty() && Extend(wall, bends, turn, name)) {
+                found = places(wall);
+            }
+            if (found.empty()) {
+                throw Problem{"the edge of a wall could not be found"};
+            }
+            std::vector<Candidate> candidates;
+            for (const auto& place : found) {
+                if (found.front().end - found.front().start > place.end - place.start + kSamePlace) {
+                    break;
+                }
+                OfferWall(f, place, wall, candidates);
+            }
+            AddOneOf(candidates, true, "a wall could not be made");
+        }
+    }
+
+    /// Lets the sheet grow up to a bend that is away from its edge, where the finished part shows it.
+    bool Extend(const Wall& wall, const std::vector<SheetBend>& bends, double turn, const std::string& name) {
+        const auto places = FlangePlacesOn(Body(), Session().ListEdges(bodyId_), bends, rule_->thickness, rule_->radius, turn);
+        const FlangePlace* best = nullptr;
+        for (const auto& p : places) {
+            const bool fits = p.extension > 0.0 && wall.width < p.edgeLength + kSamePlace && p.end - p.start < wall.width + 0.01;
+            if (fits && (!best || p.end - p.start > best->end - best->start + kSamePlace)) {
+                best = &p;
+            }
+        }
+        if (!best) {
+            return false;
+        }
+        const gp_Vec along(best->way);
+        const gp_Vec outwards(best->out);
+        const gp_Vec down = gp_Vec(best->up).Reversed();
+        const auto strip = [&](double from, double until) {
+            const gp_Pnt first = best->corner.Translated(along * from);
+            const std::array corners{first, first.Translated(along * (until - from)),
+                                     first.Translated(along * (until - from) + outwards * best->extension),
+                                     first.Translated(outwards * best->extension)};
+            std::vector<TopoDS_Edge> out;
+            for (std::size_t i = 0; i < corners.size(); ++i) {
+                out.push_back(BRepBuilderAPI_MakeEdge(corners[i], corners[(i + 1) % corners.size()]).Edge());
+            }
+            return out;
+        };
+        // What the finished part has between the edge and the bend.
+        double from = best->start;
+        double until = best->end;
+        BRepBuilderAPI_MakeWire wire;
+        for (const auto& edge : strip(0.0, best->edgeLength)) {
+            wire.Add(edge);
+        }
+        const TopoDS_Shape block = Extruded(BRepBuilderAPI_MakeFace(wire.Wire(), true).Face(), gp_Dir(down), rule_->thickness);
+        const TopoDS_Shape left = Common(original_, block);
+        const double zero = Along(best->way, best->corner);
+        for (const auto& piece : left.IsNull() ? std::vector<TopoDS_Shape>() : SolidsIn(left)) {
+            const Extent extent = ExtentAlong(piece, best->way);
+            if (extent.high - zero > best->start && extent.low - zero < best->end) {
+                from = std::min(from, extent.low - zero);
+                until = std::max(until, extent.high - zero);
+            }
+        }
+        if (until - from < wall.width - kSamePlace) {
+            return false;
+        }
+        const auto edges = strip(from, until);
+        Plane3 plane;
+        FeatureNode node = SketchAt(best->corner, best->up, plane);
+        ProfileSketch drawing(plane);
+        for (const auto& edge : edges) {
+            drawing.Draw(edge);
+        }
+        PlacedSketch placed;
+        placed.plane = plane;
+        placed.normal = best->up;
+        const auto sketch = Keep({}, std::move(node), drawing, std::move(placed));
+        FeatureNode f = Step(FeatureType::ExtrudeSketch, "Extrusion");
+        f.name = "Sheet for " + name;
+        f.referenceFeatureId = sketch.feature;
+        f.booleanOp = kernel::BooleanOp::Fuse;
+        f.parameters[param::kSide] =
+            AsNumber(sketch.IsTurned() ? document::ExtrudeSide::AlongNormal : document::ExtrudeSide::AgainstNormal);
+        f.parameters[param::kExtent] = AsNumber(document::ExtrudeExtent::Distance);
+        f.parameters[param::kDistance] = Clean(rule_->thickness);
+        return Add({f}, std::nullopt);
+    }
+
+    FeatureNode Again(const FeatureNode& f, std::string name) {
+        FeatureNode next = Step(f.type, "Flange");
+        next.parameters = f.parameters;
+        next.name = std::move(name);
+        return next;
+    }
+
+    void OfferWall(FeatureNode f, const FlangePlace& place, const Wall& wall, std::vector<Candidate>& out) const {
+        f.targetEdgeIds = {place.edgeId};
+        f.parameters[param::kPosition] = AsNumber(place.position);
+        if (std::abs(place.edgeLength - wall.width) < kSamePlace) {
+            f.parameters[param::kExtent] = AsNumber(sheetmetal::FlangeWidth::Full);
+            out.push_back({f});
+            return;
+        }
+        // A cut may have taken away one end of the wall, or both.
+        f.parameters[param::kExtent] = AsNumber(sheetmetal::FlangeWidth::Offsets);
+        std::vector<double> starts{place.start};
+        if (std::abs(place.end - place.start - wall.width) > kSamePlace) {
+            starts = {place.start, place.end - wall.width, 0.0, place.edgeLength - wall.width, 0.5 * (place.edgeLength - wall.width)};
+        }
+        for (const double start : starts) {
+            const double rest = place.edgeLength - wall.width - start;
+            if (start < -kSamePlace || rest < -kSamePlace) {
+                continue;
+            }
+            f.parameters[param::kStartOffset] = Clean(std::max(0.0, start));
+            f.parameters[param::kEndOffset] = Clean(std::max(0.0, rest));
+            f.parameters[param::kReliefWidth] = Clean(0.5 * rule_->thickness);
+            f.parameters[param::kReliefDepth] = Clean(0.5 * rule_->thickness);
+            for (const auto relief : {sheetmetal::BendReliefType::None, sheetmetal::BendReliefType::Rectangular, sheetmetal::BendReliefType::Round}) {
+                f.parameters[param::kRelief] = AsNumber(relief);
+                out.push_back({f});
+            }
+        }
     }
 
     void Shell(const Json& what) {
@@ -1294,6 +1789,11 @@ private:
     Deadline deadline_;
     std::string name_; // Of the step that is being made
     bool isPartlyRead_ = false; // Whether the file says more about it than could be read
+    std::string lastSketch_; // The one before the step
+    std::vector<std::string> nextSketches_; // Those between the step and the next one
+    std::optional<cadir::SheetRule> rule_;
+    std::size_t sheet_ = 0;
+    bool otherSheets_ = false;
     std::map<std::string, PlacedSketch> sketches_;
     std::map<std::string, std::string> made_; // Features by the IDs of their steps
 };
@@ -1312,25 +1812,41 @@ kernel::Result<RebuiltHistory> RebuildHistory(std::string_view cadir, const kern
         if (design.Steps().empty()) {
             return Out::Failure("The file has no design history");
         }
-        Replay replay(design, part, options);
-        auto out = replay.Run();
-        if (options.cancelled != nullptr && *options.cancelled) {
-            return Out::Failure("Cancelled");
-        }
-        if (out.steps == 0) {
-            return Out::Failure("The file has no design history");
-        }
-        if (out.problem.empty()) {
-            const auto comparison = CompareSolids(original, kernel::FromOcctShape(replay.Body()));
-            if (comparison) {
-                out.comparison = comparison.value;
-                out.complete = out.comparison.Matches();
+        const auto begin = std::chrono::steady_clock::now();
+        RebuiltHistory best;
+        for (std::size_t sheet = 0;; ++sheet) {
+            RecognitionOptions left = options;
+            left.secondsAtMost -= std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+            if (sheet > 0 && left.secondsAtMost <= 0.0) {
+                break;
             }
-            if (!out.complete) {
-                out.problem = "The rebuilt shape is not the same as the one in the file";
+            Replay replay(design, part, left, sheet);
+            auto out = replay.Run();
+            if (options.cancelled != nullptr && *options.cancelled) {
+                return Out::Failure("Cancelled");
+            }
+            if (out.steps == 0) {
+                return Out::Failure("The file has no design history");
+            }
+            if (out.problem.empty()) {
+                const auto comparison = CompareSolids(original, kernel::FromOcctShape(replay.Body()));
+                if (comparison) {
+                    out.comparison = comparison.value;
+                    out.complete = out.comparison.Matches();
+                }
+                if (!out.complete) {
+                    out.problem = "The rebuilt shape is not the same as the one in the file";
+                }
+            }
+            const bool goOn = !out.complete && replay.HasOtherSheets();
+            if (sheet == 0 || out.complete || out.rebuilt > best.rebuilt) {
+                best = std::move(out);
+            }
+            if (!goOn) {
+                break;
             }
         }
-        return Out::Success(std::move(out));
+        return Out::Success(std::move(best));
     } catch (const Json::exception&) {
         return Out::Failure("The design history could not be read");
     } catch (const Standard_Failure&) {

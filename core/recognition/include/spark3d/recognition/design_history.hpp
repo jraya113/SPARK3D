@@ -15,7 +15,7 @@ struct RebuiltHistory {
     std::vector<document::FeatureNode> features;
     int steps = 0;      // How many steps of the file shape the body
     int rebuilt = 0;    // How many of them are in `features`
-    int suppressed = 0; // Steps that the file has switched off. They are left out
+    int suppressed = 0; // Steps that the file has switched off, or that change nothing. They are left out
     /// True when all steps were rebuilt and the body is the same as the one in the file.
     bool complete = false;
     Comparison comparison; // Only filled in when all steps were rebuilt

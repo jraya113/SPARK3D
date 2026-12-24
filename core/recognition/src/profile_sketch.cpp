@@ -29,6 +29,7 @@ using kernel::SketchCurveKind;
 using kernel::Vec2;
 
 constexpr double kSamePoint = 1.0e-5;
+constexpr double kSameEnd = 1.0e-4; // Other programs leave gaps like this between the curves of an outline.
 constexpr std::size_t kMostCurves = 80; // More would keep the solver busy for a long time.
 constexpr int kSplinePoints = 40;
 
@@ -275,7 +276,7 @@ Vec2 ProfileSketch::InPlane(const gp_Pnt& p) const {
 
 int ProfileSketch::PointAt(const Vec2& at) {
     for (const auto& p : data_.points) {
-        if (!p.fixed && Distance(p.at, at) < kSamePoint) {
+        if (!p.fixed && Distance(p.at, at) < kSameEnd) {
             return p.id;
         }
     }
@@ -303,7 +304,7 @@ int ProfileSketch::AddEdge(const TopoDS_Edge& edge) {
     const TopoDS_Edge forward = TopoDS::Edge(edge.Oriented(TopAbs_FORWARD));
     const Vec2 start = placeOf(TopExp::FirstVertex(forward), curve.FirstParameter());
     const Vec2 end = placeOf(TopExp::LastVertex(forward), curve.LastParameter());
-    const bool closed = Distance(start, end) < kSamePoint;
+    const bool closed = Distance(start, end) < kSameEnd;
     const auto normal = gp_Dir(plane_.normal.x, plane_.normal.y, plane_.normal.z);
     switch (curve.GetType()) {
     case GeomAbs_Line:
