@@ -9,6 +9,7 @@
 #include <QDialog>
 #include <QInputMethod>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
 #include <QTest>
@@ -26,6 +27,7 @@ protected:
         list.addItems({QStringLiteral("On a server"), QStringLiteral("In Google Drive")});
         column->addWidget(&list);
         column->addWidget(&text);
+        column->addWidget(&several);
         column->addWidget(&button);
         button.setFocus();
     }
@@ -40,6 +42,7 @@ protected:
     QDialog dialog;
     QComboBox list;
     QLineEdit text;
+    QPlainTextEdit several;
     QPushButton button;
 };
 
@@ -92,6 +95,11 @@ TEST_F(TouchDialogsTest, ADialogGoesUpForTypingAndHasAFrame) {
     QTest::mousePress(&button, Qt::LeftButton);
     EXPECT_EQ(marks, 1);
     QTest::mouseRelease(&button, Qt::LeftButton);
+    text.hide();
+    several.setFocus(); // A field with several lines counts too.
+    marks = 0;
+    QTest::mouseClick(&button, Qt::LeftButton);
+    EXPECT_EQ(marks, 1);
     QObject::disconnect(count);
     QTest::mouseClick(&button, Qt::LeftButton); // The frame lets touches through.
     EXPECT_TRUE(button.hasFocus());

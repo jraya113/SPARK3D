@@ -376,7 +376,10 @@ PdmCheckInDialog::PdmCheckInDialog(const QString& title, const QString& acceptTe
     form_->addRow(files_);
     comment_ = new QPlainTextEdit(this);
     comment_->setObjectName(QStringLiteral("pdmComment"));
+#ifndef Q_OS_ANDROID
+    // The keyboard there keeps a word to itself until it is finished, and the field would show both on top of each other.
     comment_->setPlaceholderText(tr("What is new?"));
+#endif
     comment_->setTabChangesFocus(true);
     comment_->setMaximumHeight(80);
     form_->addRow(tr("Comment"), comment_);

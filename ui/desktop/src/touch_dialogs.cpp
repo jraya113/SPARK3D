@@ -12,6 +12,7 @@
 #include <QPainter>
 #include <QScreen>
 #include <QTimer>
+#include <QVariant>
 
 #include <algorithm>
 #include <utility>
@@ -54,8 +55,11 @@ protected:
 bool IsDialog(const QWidget* widget) { return widget && widget->isWindow() && qobject_cast<const QDialog*>(widget); }
 
 bool TakesText(const QWidget* widget) {
-    return widget && widget->isEnabled() && widget->testAttribute(Qt::WA_InputMethodEnabled) &&
-           widget->inputMethodQuery(Qt::ImEnabled).toBool();
+    if (!widget || !widget->isEnabled() || !widget->testAttribute(Qt::WA_InputMethodEnabled)) {
+        return false;
+    }
+    const QVariant takes = widget->inputMethodQuery(Qt::ImEnabled);
+    return !takes.isValid() || takes.toBool(); // Fields with several lines give no answer, and Qt takes that as a yes.
 }
 
 /// Android marks the cursor of a text field with a drop. Once the field has lost the keyboard for good, Qt no longer
