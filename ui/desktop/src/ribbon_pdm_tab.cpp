@@ -4,14 +4,19 @@
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
 #include "pdm_page.hpp"
+#include "pdm_touch_window.hpp"
 #include "ribbon_builder.hpp"
 
 #include <QDesktopServices>
+#include <QDir>
 #include <QDockWidget>
 #include <QFileInfo>
 #include <QFrame>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QUrl>
@@ -89,30 +94,88 @@ void DesktopWorkspace::UpdatePdmButtons() {
 }
 
 void DesktopWorkspace::RunPdm(int command) {
+    if (byTouch_) {
+        ShowPdmByTouch();
+        return;
+    }
     ribbon_->setCurrentIndex(pdmTabIndex_);
     ShowPdm(true);
     ClearError();
     pdmPage_->Do(static_cast<PdmCommand>(command));
 }
 
+void DesktopWorkspace::ShowPdmByTouch() {
+    if (!pdmPage_) {
+        MakePdmPage();
+        pdmPage_->hide();
+    }
+    if (!pdmTouchWindow_) {
+        pdmTouchWindow_ = new PdmTouchWindow(*pdmPage_, window());
+    }
+    ClearError();
+    pdmTouchWindow_->Open();
+}
+
+void DesktopWorkspace::LeavePdmByTouch() {
+    if (pdmTouchWindow_) {
+        pdmTouchWindow_->GiveBack(viewportHost_);
+    }
+}
+
 void DesktopWorkspace::MakePdmPage() {
     PdmHost host;
+#ifdef Q_OS_ANDROID
+    // A file that was picked in Android has no folder, and the vault needs one to work from.
+    host.documentFile = [this]() { return documentPath_.contains(QLatin1String("://")) ? QString() : documentPath_; };
+#else
     host.documentFile = [this]() { return documentPath_; };
+#endif
     host.isModified = [this]() { return IsModified(); };
+#ifdef Q_OS_ANDROID
+    host.save = [this]() {
+        if (!documentPath_.isEmpty() && !documentPath_.contains(QLatin1String("://"))) {
+            return OnSave();
+        }
+        bool ok = false;
+        const QString name = QInputDialog::getText(pdmPage_, tr("Add This Document"), tr("Name of the file in the vault"), QLineEdit::Normal,
+                                                   documentName_, &ok).trimmed();
+        if (!ok || name.isEmpty() || !OnFinishSketch()) {
+            return false;
+        }
+        if (const auto problem = services::pdm::NameProblem(name.toStdString())) {
+            Refuse(QString::fromStdString(*problem));
+            emit pdmPage_->Refused(QString::fromStdString(*problem));
+            return false;
+        }
+        const QDir folder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/For the vault"));
+        const QString ending = drawingFile_ ? QStringLiteral(".spark3ddraw") : presentation_ ? QStringLiteral(".spark3dshow") : QStringLiteral(".spark3d");
+        return folder.mkpath(QStringLiteral(".")) && SaveTo(folder.filePath(name.endsWith(ending, Qt::CaseInsensitive) ? name : name + ending));
+    };
+#else
     host.save = [this]() { return OnSave(); };
+#endif
     host.open = [this](const QString& file) {
         const QString pattern = QStringLiteral("*.") + QFileInfo(file).suffix().toLower();
         if (!OpenFilter(true).contains(pattern)) {
             // Never starts a file that someone else put into the vault. It could be a program.
+#ifdef Q_OS_ANDROID
+            emit pdmPage_->Refused(tr("SPARK3D cannot open %1.").arg(QFileInfo(file).fileName()));
+            return;
+#endif
             QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(file).absolutePath()));
             emit StatusMessage(tr("SPARK3D cannot open %1. This is its folder.").arg(QFileInfo(file).fileName()));
             return;
         }
-        OpenInTab(file);
+        if (OpenInTab(file) && byTouch_ && pdmTouchWindow_) {
+            pdmTouchWindow_->hide(); // Shows the model
+        }
     };
     host.place = [this](const QString& file) {
         LeaveDrawing();
         placeAgain_ = {document::ComponentFileName(ToPath(file)), {}};
+        if (byTouch_ && pdmTouchWindow_) {
+            pdmTouchWindow_->hide();
+        }
         ParameterDialog::RunCommand(this, [this]() { OnPlaceComponent(); });
     };
     host.openFiles = [this](bool onlyModified) { return OpenFiles(onlyModified); };

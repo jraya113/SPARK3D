@@ -229,7 +229,7 @@ public:
     /// Runs an entry of `actions` or `menu`, or a desktop command by its name.
     Q_INVOKABLE void run(const QString& command);
     /// The groups of a menu, each with a title and commands that have id, label and icon.
-    /// Knows "Sketch", "Insert", "Construct", "Transform", "Tools" and "More".
+    /// Knows "File", "Sketch", "Insert", "Construct", "Transform", "Tools" and "More".
     Q_INVOKABLE QVariantList menu(const QString& name) const;
     /// Every command whose name contains `text`.
     Q_INVOKABLE QVariantList search(const QString& text) const;

@@ -1,6 +1,7 @@
 #include "spark3d/ui/phone/phone_window.hpp"
 
 #include "spark3d/ui/phone/phone_model.hpp"
+#include "spark3d/ui/phone/sheet_view.hpp"
 #include "spark3d/ui/tablet/icon_provider.hpp"
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 #include "spark3d/ui/tablet/tablet_bridge.hpp"
@@ -38,6 +39,7 @@ PhoneWindow::PhoneWindow(const QString& folder, QWidget* parent)
     setPalette(colors);
 
     qmlRegisterType<QuickVtkViewport>("Spark3D.Viewport", 1, 0, "SparkQuickVtkViewport");
+    qmlRegisterType<SheetView>("Spark3D.Phone", 1, 0, "SheetView");
     view_ = new QQuickWidget(this);
     tablet::AddIconProvider(*view_->engine());
     // Both belong to the QML widget, which deletes its bindings before its children.
@@ -79,6 +81,11 @@ void PhoneWindow::Show(const std::vector<viewport::BodyGeometry>& bodies, const 
     if (!bodies.empty()) {
         bridge_->setView(QStringLiteral("home"));
     }
+}
+
+void PhoneWindow::SetVault(QObject* vault, const QUrl& page) {
+    view_->rootContext()->setContextProperty(QStringLiteral("vault"), vault);
+    model_->SetVaultPage(vault ? page : QUrl());
 }
 
 void PhoneWindow::OpenUrl(const QUrl& url) {

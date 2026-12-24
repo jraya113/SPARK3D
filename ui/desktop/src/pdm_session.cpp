@@ -1,8 +1,10 @@
 #include "pdm_session.hpp"
 
+#ifdef SPARK3D_HAS_PDM_SERVER
 #include "spark3d/services/pdm/vault_server.hpp"
 
 #include <QProcess>
+#endif
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -14,6 +16,8 @@
 namespace spark3d::ui::desktop {
 
 using namespace services::pdm;
+
+#ifdef SPARK3D_HAS_PDM_SERVER
 
 namespace {
 
@@ -102,6 +106,19 @@ void LocalPdmServer::Start() const {
     }
     throw VaultError("The PDM server of this computer does not answer. Another program may use its port, " + std::to_string(port) + ".");
 }
+
+#else
+
+namespace {
+[[noreturn]] void NoServerHere() { throw VaultError("This device cannot keep a vault. Connect to a server instead."); }
+} // namespace
+
+ServerAddress LocalPdmServer::Address() const { NoServerHere(); }
+void LocalPdmServer::Create(const std::string&, const std::string&, const std::string&) const { NoServerHere(); }
+void LocalPdmServer::BackUp(const std::filesystem::path&) const { NoServerHere(); }
+void LocalPdmServer::Start() const { NoServerHere(); }
+
+#endif
 
 void PdmSession::Access::Open(const Login& with) {
     Close();

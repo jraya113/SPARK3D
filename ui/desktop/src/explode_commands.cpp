@@ -2,7 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
-#include "spark3d/viewport/exploded_view.hpp"
+#include "spark3d/ui/sheets/drawn_document.hpp"
 
 #include <QCheckBox>
 #include <QDoubleSpinBox>
@@ -32,14 +32,10 @@ QString DesktopWorkspace::ExplodedView::ToText() const {
 }
 
 DesktopWorkspace::ExplodedView DesktopWorkspace::ExplodedView::FromText(const QString& text) {
+    auto spread = sheets::ReadSpread(text.toStdString());
     ExplodedView view;
-    const auto all = QJsonDocument::fromJson(text.toUtf8()).object();
-    view.spacing = std::clamp(all.value(QStringLiteral("spacing")).toDouble(100.0), 0.0, 1000.0);
-    const auto bodies = all.value(QStringLiteral("moved")).toObject();
-    for (auto it = bodies.begin(); it != bodies.end(); ++it) {
-        const auto by = it.value().toArray();
-        view.moved[it.key().toStdString()] = {by.at(0).toDouble(), by.at(1).toDouble(), by.at(2).toDouble()};
-    }
+    view.spacing = spread.spacing;
+    view.moved = std::move(spread.moved);
     return view;
 }
 
@@ -65,14 +61,7 @@ std::vector<viewport::BodyShift> DesktopWorkspace::ExplodedShifts() const {
 }
 
 std::vector<viewport::BodyShift> DesktopWorkspace::ExplodedShifts(double spacing, const std::map<std::string, Vec3>& moved) const {
-    auto shifts = viewport::ExplodedShifts(session_, spacing);
-    for (auto& shift : shifts) {
-        if (const auto hand = moved.find(shift.bodyId); hand != moved.end()) {
-            const Vec3& by = shift.motion.origin;
-            shift.motion.origin = {by.x + hand->second.x, by.y + hand->second.y, by.z + hand->second.z};
-        }
-    }
-    return shifts;
+    return sheets::ShiftsOf(session_, {spacing, moved});
 }
 
 void DesktopWorkspace::LeaveExplodedView() {

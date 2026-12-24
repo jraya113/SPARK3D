@@ -4,7 +4,6 @@
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "file_path.hpp"
-#include "harness_sheets.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "sheet_painter.hpp"
@@ -23,6 +22,7 @@
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
+#include "spark3d/ui/sheets/drawn_document.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -68,9 +68,7 @@ namespace {
 constexpr StandardView kSides[] = {StandardView::Front, StandardView::Back, StandardView::Left, StandardView::Right,
                                    StandardView::Top, StandardView::Bottom, StandardView::Isometric};
 constexpr int kIsometric = 6; // In kSides
-/// drawing::Arrangement::id of the exploded view of a part or an assembly. A presentation uses the
-/// IDs of its views.
-constexpr int kExplodedParts = 1;
+using sheets::kExplodedParts;
 
 /// A list of what DrawingArrangements returns, with `chosen` selected.
 QComboBox* AddArrangement(ParameterDialog& panel, const std::vector<std::pair<QString, int>>& choices, int chosen) {
@@ -85,46 +83,6 @@ QComboBox* AddArrangement(ParameterDialog& panel, const std::vector<std::pair<QS
     auto* choice = panel.AddChoice(QStringLiteral("arrangement"), DesktopWorkspace::tr("Parts:"), names);
     choice->setCurrentIndex(index);
     return choice;
-}
-
-/// Gives the bodies the threads that are noted on their round faces.
-void AddThreads(const document::ICommandSession& session, std::vector<drawing::ModelBody>& bodies) {
-    const auto threads = document::NotedThreads(session);
-    for (auto& body : bodies) {
-        const auto found = threads.find(body.id);
-        if (found == threads.end()) {
-            continue;
-        }
-        for (const auto& thread : found->second) {
-            body.threads.push_back({thread.face, thread.pitch, thread.length, thread.unified, thread.leftHanded, thread.tolerance, thread.fromFarEnd, thread.depth, thread.isCut});
-        }
-    }
-}
-
-/// A curve of a flat pattern, as a drawing keeps it.
-drawing::Curve CurveOf(const kernel::ProfileCurve& curve) {
-    const auto angle = [&](const kernel::Vec2& p) { return std::atan2(p.v - curve.points[0].v, p.u - curve.points[0].u); };
-    constexpr double kTurn = 2.0 * std::numbers::pi;
-    switch (curve.kind) {
-    case kernel::SketchCurveKind::Line:
-        return drawing::Line(curve.points[0], curve.points[1]);
-    case kernel::SketchCurveKind::Circle:
-        return drawing::Arc(curve.points[0], curve.radius, 0.0, kTurn);
-    case kernel::SketchCurveKind::Arc: {
-        const double start = angle(curve.points[1]);
-        double sweep = std::fmod(angle(curve.points[2]) - start + 2.0 * kTurn, kTurn);
-        if (sweep < 1.0e-9) {
-            sweep = kTurn;
-        }
-        return drawing::Arc(curve.points[0], std::hypot(curve.points[1].u - curve.points[0].u, curve.points[1].v - curve.points[0].v), start, sweep);
-    }
-    default:
-        break;
-    }
-    drawing::Curve line;
-    line.kind = drawing::Curve::Kind::Polyline;
-    line.points = kernel::SampleCurve(curve);
-    return line;
 }
 
 QStringList SideNames() {
@@ -367,91 +325,20 @@ std::shared_ptr<const drawing::Model> DesktopWorkspace::DrawingModel() {
 }
 
 std::shared_ptr<drawing::Model> DesktopWorkspace::MakeDrawingModel(int source) {
-    std::map<std::string, std::array<double, 3>> colors;
+    sheets::Arranged arranged{{exploded_.spacing, exploded_.moved}, {}, {}};
     if (partColors_) {
         for (const auto& look : PartColors()) {
             if (look.color) {
-                colors[look.bodyId] = *look.color;
+                arranged.colors[look.bodyId] = *look.color;
             }
         }
     }
-    std::vector<drawing::ModelBody> bodies;
-    for (const auto& body : session_.ListBodies()) {
-        auto shape = session_.GetBodyShape(body.id);
-        if (!shape) {
-            continue;
-        }
-        drawing::ModelBody part{body.id, std::move(shape.value), {}};
-        for (const auto& edge : session_.ListEdges(body.id)) {
-            const auto index = static_cast<std::size_t>(std::max(0, edge.currentIndex));
-            if (index >= part.edgeIds.size()) {
-                part.edgeIds.resize(index + 1);
-            }
-            part.edgeIds[index] = edge.id;
-        }
-        if (const auto color = colors.find(body.id); color != colors.end()) {
-            part.color = color->second;
-        }
-        bodies.push_back(std::move(part));
-    }
-    AddThreads(session_, bodies);
-    std::vector<drawing::Arrangement> arrangements;
-    const auto add = [&](int id, double spacing, const std::map<std::string, kernel::Vec3>& moved) -> drawing::Arrangement& {
-        auto& arrangement = arrangements.emplace_back();
-        arrangement.id = id;
-        for (const auto& shift : ExplodedShifts(spacing, moved)) {
-            arrangement.moved[shift.bodyId] = shift.motion.origin;
-        }
-        return arrangement;
-    };
     if (presentation_) {
-        for (const auto& view : PresentedViews().views) {
-            auto& arrangement = add(view.id, view.spacing, view.moved);
-            arrangement.hidden = {view.hidden.begin(), view.hidden.end()};
-            arrangement.trails = view.trails;
-        }
-    } else {
-        add(kExplodedParts, exploded_.spacing, exploded_.moved);
+        arranged.views = PresentedViews();
     }
-    auto flats = FlatSheets();
-    drawing::SetSource(source, bodies, arrangements, flats);
-    auto model = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations(), std::move(arrangements), std::move(flats));
-    model->SetDimensions(mbd::ModelDimensions(session_));
-    model->SetPoser(PoserFor(source));
+    auto model = sheets::MakeModel(session_, arranged, source, ShownAnnotations());
     model->WorkInBackground(); // Large models take a while, and the window must not freeze meanwhile.
     return model;
-}
-
-std::vector<drawing::FlatSheet> DesktopWorkspace::FlatSheets() const {
-    std::vector<drawing::FlatSheet> sheets;
-    const auto features = session_.ListFeatures();
-    for (const auto& body : session_.ListBodies()) {
-        if (!document::FindSheetMetalRule(features, body.id)) {
-            continue;
-        }
-        const auto pattern = document::FlatPatternOf(session_, body.id);
-        if (!pattern) {
-            continue; // It has a shape that cannot be unfolded.
-        }
-        drawing::FlatSheet sheet;
-        sheet.body = body.id;
-        for (const auto& curve : pattern.value.outline) {
-            sheet.outline.push_back(CurveOf(curve));
-        }
-        for (const auto& curve : pattern.value.forms) {
-            sheet.forms.push_back(CurveOf(curve));
-        }
-        for (const auto& bend : pattern.value.bends) {
-            sheet.bends.push_back({bend.id, bend.angleDeg, bend.radiusMm, bend.up, bend.kFactor, bend.bendAllowanceMm, bend.lines});
-        }
-        for (const auto& [punch, places] : pattern.value.punches) {
-            using Kind = drawing::FlatPunch::Kind;
-            static constexpr Kind kKinds[] = {Kind::Round, Kind::Rectangle, Kind::Slot, Kind::Dimple, Kind::Outline};
-            sheet.punches.push_back({punch.id, kKinds[static_cast<std::size_t>(punch.kind)], punch.lengthMm, punch.widthMm, punch.heightMm, punch.up, punch.reachMm, places});
-        }
-        sheets.push_back(std::move(sheet));
-    }
-    return sheets;
 }
 
 std::size_t DesktopWorkspace::CountOfBodies(int source) const {
@@ -492,29 +379,7 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     if (drawingFile_) {
         return DrawingFileInfo();
     }
-    // The document does not know who drew it, and the program must not guess.
-    drawing::DocumentInfo info{documentName_.toStdString(), activeMaterial_.name,
-                               QDate::currentDate().toString(Qt::ISODate).toStdString()};
-    const auto settings = document::ReadBomSettings(session_);
-    for (const auto& row : document::BomRows(PartLines(), settings, document::BomView::Structured)) {
-        const auto& line = row.line;
-        auto& part = info.parts.emplace_back(drawing::Part{line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material, line.count, row.item});
-        part.values = {{"description", line.description}, {"revision", line.revision}, {"configuration", line.configuration}, {"mass", MassText(line.massKg)}, {"totalMass", MassText(line.massKg * line.count)}};
-        for (const auto& [name, text] : line.properties) {
-            part.values[std::string(drawing::kPropertyColumn) + QString::fromStdString(name).toUpper().toStdString()] = text;
-        }
-    }
-    info.versions = VersionRows();
-    info.density = activeMaterial_.density;
-    info.unit = document::MillimetersIn(Unit());
-    if (const auto annotations = mbd::Parse(session_.Record(mbd::kAnnotationsRecord))) {
-        info.tolerances = mbd::GeneralNote(annotations.value, info.unit);
-    }
-    info.harnesses = HarnessSheetsOf(session_);
-    for (const auto& [name, text] : document::PropertiesOf(session_)) {
-        info.properties[QString::fromStdString(name).toUpper().toStdString()] = text;
-    }
-    return info;
+    return sheets::InfoOf(session_, documentName_.toStdString(), activeMaterial_.name, activeMaterial_.density, PartLines());
 }
 
 void DesktopWorkspace::RefreshDrawing() {

@@ -72,6 +72,21 @@ VaultClient::VaultClient(ServerAddress address) : address_(std::move(address)), 
 
 VaultClient::~VaultClient() = default;
 
+QString Fingerprint(const QSslCertificate& certificate) {
+    if (certificate.isNull()) {
+        return {};
+    }
+    const QString hex = QString::fromLatin1(certificate.digest(QCryptographicHash::Sha256).toHex()).toUpper();
+    QString text;
+    for (qsizetype i = 0; i < hex.size(); i += 4) {
+        if (i > 0) {
+            text += QLatin1Char(' ');
+        }
+        text += hex.mid(i, 4);
+    }
+    return text;
+}
+
 QString VaultClient::AskFingerprint(const ServerAddress& address) {
     QSslSocket socket;
     socket.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));

@@ -343,7 +343,8 @@ Item {
                 { id: "file.import", label: qsTr("Import into this document"), icon: "import-model" },
                 { id: "file.save", label: qsTr("Save"), icon: "save" },
                 { id: "file.save_as", label: qsTr("Save as"), icon: "save-as" }
-            ] },
+            ] }
+        ].concat(tabletBridge.menu("File"), [
             { title: qsTr("Export"), commands: [
                 { id: "file.export_step", label: qsTr("STEP"), icon: "export-step" },
                 { id: "file.export_stl", label: qsTr("STL"), icon: "export-stl" },
@@ -353,7 +354,7 @@ Item {
                 { id: "help.manual", label: qsTr("Manual"), icon: "help" },
                 { id: "help.about", label: qsTr("About SPARK3D"), icon: "about" }
             ] }
-        ] : root.menu === "" ? [] : tabletBridge.menu(root.menu)
+        ]) : root.menu === "" ? [] : tabletBridge.menu(root.menu)
         onChosen: function(command) {
             root.menu = ""
             tabletBridge.run(command)

@@ -23,6 +23,8 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QRandomGenerator>
+#include <QScroller>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStandardPaths>
@@ -119,10 +121,27 @@ std::filesystem::path ServerProgram() {
 }
 
 QString DefaultFolder(const QString& name) {
-    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QLatin1Char('/') + name;
+#ifdef Q_OS_ANDROID
+    constexpr auto kPlace = QStandardPaths::AppDataLocation; // Android keeps apps out of the other folders.
+#else
+    constexpr auto kPlace = QStandardPaths::DocumentsLocation;
+#endif
+    return QStandardPaths::writableLocation(kPlace) + QLatin1Char('/') + name;
 }
 
-std::string ThisComputer() { return QSysInfo::machineHostName().toStdString(); }
+std::string ThisComputer() {
+#ifdef Q_OS_ANDROID
+    // Every device calls itself localhost there, so this one gets a name of its own.
+    auto settings = Settings();
+    const QString key = QStringLiteral("pdm/device");
+    if (!settings.contains(key)) {
+        settings.setValue(key, QStringLiteral("android-%1").arg(QRandomGenerator::global()->bounded(0x10000), 4, 16, QLatin1Char('0')));
+    }
+    return settings.value(key).toString().toStdString();
+#else
+    return QSysInfo::machineHostName().toStdString();
+#endif
+}
 
 /// Where the fingerprint of a server is remembered.
 QString KnownKey(const ServerAddress& address) {
@@ -282,6 +301,33 @@ void PdmPage::Build() {
     });
 }
 
+void PdmPage::UseByTouch(int rowHeight) {
+    const bool touch = rowHeight > 0;
+    for (auto* table : {table_, properties_, versions_, uses_, usedIn_, history_}) {
+        table->verticalHeader()->setDefaultSectionSize(touch ? rowHeight : table->fontMetrics().height() + 8);
+        for (int i = 0; i < table->rowCount(); ++i) {
+            table->setRowHeight(i, table->verticalHeader()->defaultSectionSize());
+        }
+        table->setHorizontalScrollMode(touch ? QAbstractItemView::ScrollPerPixel : QAbstractItemView::ScrollPerItem);
+        table->setVerticalScrollMode(touch ? QAbstractItemView::ScrollPerPixel : QAbstractItemView::ScrollPerItem);
+    }
+    // A finger has no Ctrl key, so each tap adds or takes away one file.
+    table_->setSelectionMode(touch ? QAbstractItemView::MultiSelection : QAbstractItemView::ExtendedSelection);
+    tree_->setStyleSheet(touch ? QStringLiteral("QTreeView::item { min-height: %1px; }").arg(rowHeight) : QString());
+    for (QAbstractItemView* view : {static_cast<QAbstractItemView*>(tree_), static_cast<QAbstractItemView*>(table_), static_cast<QAbstractItemView*>(versions_),
+                                    static_cast<QAbstractItemView*>(properties_), static_cast<QAbstractItemView*>(history_)}) {
+        if (touch) {
+            QScroller::grabGesture(view->viewport(), QScroller::TouchGesture);
+        } else {
+            QScroller::ungrabGesture(view->viewport());
+        }
+    }
+    search_->setMinimumHeight(touch ? rowHeight : 0);
+    // Narrower, so that the names, the state and who works on a file fit beside the folders.
+    table_->setColumnHidden(kBy, touch);
+    table_->setColumnHidden(kRevision, touch);
+}
+
 void PdmPage::Tell(const QString& text) {
     if (!text.isEmpty()) {
         emit Message(text);
@@ -402,9 +448,13 @@ void PdmPage::SignIn(const PdmSession::Login& login, const QString& makeVault) {
         },
         [this](const Result& result) { Connected(result.login, result.vault, result.me, result.root); },
         [this, login](const Problem& problem) {
+#ifdef SPARK3D_HAS_PDM_SERVER
             if (login.local && Vault::IsVault(login.local->vault)) {
                 Settings().setValue(QStringLiteral("pdm/localVault"), Q(login.local->vault)); // It was made, only not reached yet.
             }
+#else
+            static_cast<void>(login);
+#endif
             Fail(problem);
         });
 }
@@ -461,8 +511,14 @@ void PdmPage::Disconnect(const QString& reason) {
     title_->setText(tr("PDM"));
     content_->hide();
     search_->hide();
-    welcome_->setText(reason.isEmpty() ? tr("A vault keeps every version of your models, and shows who works on what.\n\n"
-                                            "Click Connect to open a vault, or to set one up on this computer.")
+#if defined(SPARK3D_HAS_PDM_SERVER)
+    const QString first = tr("A vault keeps every version of your models, and shows who works on what.\n\n"
+                             "Click Connect to open a vault, or to set one up on this computer.");
+#else
+    const QString first = tr("A vault keeps every version of your models, and shows who works on what.\n\n"
+                             "Tap Connect to open the vault of a computer in your network.");
+#endif
+    welcome_->setText(reason.isEmpty() ? first
                                        : reason + QStringLiteral("\n\n") + tr("Click Connect to go on."));
     welcome_->show();
     emit StateChanged();

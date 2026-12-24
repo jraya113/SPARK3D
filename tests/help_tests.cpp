@@ -17,6 +17,7 @@
 #include <QDialog>
 #include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QHash>
 #include <QHelpEvent>
 #include <QImage>
@@ -29,6 +30,8 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QMovie>
+#include <QPushButton>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QQuickWindow>
@@ -243,6 +246,32 @@ TEST(ManualTest, LinksAndPicturesInTheTextExist) {
         }
     }
     EXPECT_GT(links, 10);
+}
+
+TEST(ManualTest, PlaysItsVideos) {
+    ManualWindow window;
+    window.show();
+    auto* text = window.findChild<QTextBrowser*>();
+    int videos = 0;
+    for (QDirIterator it(QStringLiteral(":/spark3d/ui/help/videos")); it.hasNext(); ++videos) {
+        const QString name = QStringLiteral("videos/") + QFileInfo(it.next()).fileName();
+        EXPECT_TRUE(Manual::Instance().Markdown().contains(QStringLiteral("](%1)").arg(name))) << name.toStdString();
+        Q_EMIT text->anchorClicked(QUrl(name));
+        const auto open = window.findChildren<QWidget*>(QStringLiteral("manualVideo"));
+        ASSERT_EQ(open.size(), 1) << name.toStdString(); // The next video takes the place of the last one.
+        auto* movie = open.front()->findChild<QMovie*>();
+        ASSERT_NE(movie, nullptr);
+        EXPECT_TRUE(movie->isValid()) << name.toStdString();
+        EXPECT_EQ(movie->frameRect().size(), QSize(1200, 720)) << name.toStdString();
+        EXPECT_GT(movie->frameCount(), 20) << name.toStdString();
+        EXPECT_EQ(movie->state(), QMovie::Running);
+        QTest::mouseClick(open.front()->findChild<QPushButton*>(QStringLiteral("playVideo")), Qt::LeftButton);
+        EXPECT_EQ(movie->state(), QMovie::Paused);
+    }
+    EXPECT_GT(videos, 0);
+    QTest::keyClick(window.findChild<QWidget*>(QStringLiteral("manualVideo")), Qt::Key_Escape);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    EXPECT_EQ(window.findChild<QWidget*>(QStringLiteral("manualVideo")), nullptr);
 }
 
 TEST(ManualTest, WindowCanScrollToEveryTopic) {
@@ -560,7 +589,7 @@ TEST_F(TabletHelpTest, EveryTabletIconIsDescribed) {
             }
         }
     };
-    for (const char* menu : {"Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
+    for (const char* menu : {"File", "Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
         check(tablet->Bridge()->menu(QString::fromLatin1(menu)));
     }
     EXPECT_GT(checked, 50);

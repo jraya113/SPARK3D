@@ -1,12 +1,14 @@
 # ui/phone
 
-The interface on phones and foldables: a viewer for models and assemblies. It has no modeling, sketches or simulation.
+The interface on phones and foldables: a viewer for models, assemblies and drawings. It has no modeling, sketches or simulation.
 
-- **Boundary**: Depends on `/ui/tablet` (3D view, gestures and small QML parts), `/viewport` and `/core`. It never depends on `/ui/desktop`.
+- **Boundary**: Depends on `/ui/tablet` (3D view, gestures and small QML parts), `/ui/sheets` (drawings), `/viewport` and `/core`. It never depends on `/ui/desktop`.
 - **`PhoneWindow`**: The app on a phone. `/ui/shell` starts it instead of `SparkShellWindow` when the smallest screen width is below 600 dp or the device has a hinge. On a computer, `SPARK3D --phone` shows it.
 - **`PhoneModel`**: Which model is open. Files load on another thread, so the interface never stops.
 - **`ModelShelf`**: Copies of the last opened files. Android gives a picked file to Qt only, and an assembly needs its part files beside it. Missing ones are copied to where the assembly looks for them, never outside the entry.
 - **`model_loader`**: Reads documents and files of other programs, without Qt Quick.
+- **`SheetView`**: Shows a sheet of a drawing, which `/ui/sheets` reads and paints. A `.spark3ddraw` file shows its sheets at once. A document that holds a drawing gets a button for it.
+- **`PhoneWindow::SetVault`**: Lets the app add "Open from PDM" with a page of its own. This folder knows nothing about the PDM.
 - **`TabletBridge::SetViewOnly`**: Turns off everything that changes the document.
 
 ## Layouts

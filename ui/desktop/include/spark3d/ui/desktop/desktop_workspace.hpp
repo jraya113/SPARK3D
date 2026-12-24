@@ -92,6 +92,7 @@ class AssistantConnection;
 class VoiceControl;
 class DrawingCanvas;
 class PdmPage;
+class PdmTouchWindow;
 class AliasBox;
 class CommandCatalog;
 class DecalImages;
@@ -302,6 +303,8 @@ private:
     void BuildPdmTab();
     void MakePdmPage();
     void ShowPdm(bool show);
+    void ShowPdmByTouch();
+    void LeavePdmByTouch();
     void RunPdm(int command); // A PdmCommand
     void UpdatePdmButtons();
     /// Asks before a save changes a copy from a vault that is not checked out.
@@ -1232,8 +1235,6 @@ private:
     [[nodiscard]] int ArrangementToStart(int source) const;
     [[nodiscard]] std::size_t CountOfBodies(int source) const;
     [[nodiscard]] drawing::DocumentInfo DrawingInfo() const;
-    /// The sheet metal parts of the model, unfolded.
-    [[nodiscard]] std::vector<drawing::FlatSheet> FlatSheets() const;
     /// All sheets of the document that the members hold now.
     [[nodiscard]] std::vector<drawing::SheetGraphics> ComposeSheets();
     /// Runs `use` while the members hold another document: an open one, or the one in a file. Nothing on the screen
@@ -1262,8 +1263,6 @@ private:
     struct OverlayChoice;
     /// What an overlay can move in the model with this drawing::Source.
     [[nodiscard]] std::vector<OverlayChoice> OverlayChoices(int source = 0) const;
-    /// Works out other positions of the parts of the document in the session. Empty when nothing in it can move.
-    [[nodiscard]] drawing::Poser PoserFor(int source) const;
     void OnOverlayView(int id);
     void OnAutoCenters();
     // In drawing_style_commands.cpp
@@ -1282,9 +1281,6 @@ private:
     void EditMagneticLine(int id);
     void EditPartsList(int id);
     void OnVersionsTable();
-    /// The rows of the Table of Sizes, below their headings. None without such a table.
-    [[nodiscard]] std::vector<std::vector<std::string>> VersionRows() const;
-    [[nodiscard]] static std::string MassText(double kilograms);
     /// Puts the sizes that the part was made with on the sheet.
     void OnRetrieveDimensions();
     /// Lets `use` work on the document that a view shows. Says why when it is not open.
@@ -1560,6 +1556,7 @@ private:
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;
     bool renderShown_ = false;
+    PdmTouchWindow* pdmTouchWindow_ = nullptr; // Created when the tablet first shows the vault
     PdmPage* pdmPage_ = nullptr; // Created when the PDM tab is first opened
     int pdmTabIndex_ = -1;
     bool pdmShown_ = false;

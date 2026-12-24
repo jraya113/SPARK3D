@@ -4,7 +4,11 @@
 #include "spark3d/ui/shell/startup_options.hpp"
 
 #ifdef SPARK3D_HAS_PHONE
+#include "spark3d/ui/phone/phone_model.hpp"
 #include "spark3d/ui/phone/phone_window.hpp"
+#endif
+#ifdef SPARK3D_HAS_VAULT
+#include "spark3d/ui/vault/vault_viewer.hpp"
 #endif
 #ifdef Q_OS_ANDROID
 #include "android_surface_guard.hpp"
@@ -15,6 +19,7 @@
 #include <QFileInfo>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
+#include <QStandardPaths>
 #include <QStyleFactory>
 #include <QSurfaceFormat>
 #include <QTimer>
@@ -120,7 +125,17 @@ int main(int argc, char* argv[]) {
     phone = QCoreApplication::arguments().contains(QStringLiteral("--phone"));
 #endif
     if (phone) {
+#ifdef SPARK3D_HAS_VAULT
+        // The start screen uses it as long as the window exists, so it has to come first.
+        spark3d::ui::vault::VaultViewer vault(
+            QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/vault"));
+#endif
         spark3d::ui::phone::PhoneWindow window;
+#ifdef SPARK3D_HAS_VAULT
+        window.SetVault(&vault, QUrl(QStringLiteral("qrc:/spark3d/ui/vault/qml/VaultPage.qml")));
+        QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::FilesReady, &window,
+                         [&window](const QStringList& files) { window.Model()->Open(files); });
+#endif
         // A file that another app opens with this one arrives as such an address.
         QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
         window.show();
