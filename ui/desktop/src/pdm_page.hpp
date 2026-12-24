@@ -102,6 +102,10 @@ private:
     // Connection
     void Connect();
     void SetUpServer();
+    /// Signs in at Google if needed, and finds the vault that `login` leaves open.
+    void OpenDrive(PdmSession::Login login, bool choose);
+    void SignInToGoogle(const PdmSession::Login& login, bool choose);
+    void ChooseVault(PdmSession::Login login, const DriveLogin::Contents& drive, bool choose);
     void CheckServer(PdmSession::Login login);
     void SignIn(const PdmSession::Login& login, const QString& makeVault);
     void Connected(const PdmSession::Login& login, const services::pdm::VaultClient::About& vault, const services::pdm::VaultClient::User& me,

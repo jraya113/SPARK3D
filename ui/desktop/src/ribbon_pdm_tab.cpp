@@ -37,7 +37,7 @@ void DesktopWorkspace::BuildPdmTab() {
     const auto large = [&](const char* name, const QString& text, const char* icon, C command, const QString& tip) {
         return MakeLargeButton(this, item(name, text, icon, command, tip));
     };
-    auto* connectButton = large("pdmConnectButton", tr("Connect"), "pdm-connect", C::Connect, tr("Opens a vault on this computer or on a server"));
+    auto* connectButton = large("pdmConnectButton", tr("Connect"), "pdm-connect", C::Connect, tr("Opens a vault in Google Drive, on this computer or on a server"));
     auto* server = MakeSmallButtons(this, {item("pdmUsersButton", tr("Users"), "pdm-users", C::Users, tr("Sets who may use the vault, and what they may do")),
                                            item("pdmServerInfoButton", tr("Server Info"), "pdm-server-info", C::ServerInfo,
                                                 tr("Shows the server, and backs up or stops the one on this computer"))});

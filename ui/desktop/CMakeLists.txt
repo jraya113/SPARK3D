@@ -317,6 +317,8 @@ if(TARGET spark3d::pdm_client)
     target_sources(spark3d_ui_desktop PRIVATE
         src/pdm_dialogs.cpp
         src/pdm_dialogs.hpp
+        src/pdm_google.cpp
+        src/pdm_google.hpp
         src/pdm_page.cpp
         src/pdm_page.hpp
         src/pdm_session.cpp
@@ -334,6 +336,10 @@ endif()
 if(TARGET spark3d::pdm) # This device can also keep a vault for others.
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM_SERVER=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)
+endif()
+if(TARGET spark3d::cloud)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SECRET_STORE=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::cloud)
 endif()
 
 if(TARGET spark3d::io)

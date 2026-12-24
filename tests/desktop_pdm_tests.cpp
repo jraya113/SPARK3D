@@ -1,6 +1,7 @@
 // The PDM tab together with a real server on this computer.
 #include "desktop_test_fixture.hpp"
 #include "database.hpp"
+#include "google_stand_in.hpp"
 #include "pdm_page.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -8,14 +9,18 @@
 #include "spark3d/services/pdm/vault_server.hpp"
 
 #include <QCryptographicHash>
+#include <QDesktopServices>
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QPlainTextEdit>
 #include <QSettings>
 #include <QTabWidget>
+#include <QTextBrowser>
 #include <QTcpServer>
 #include <QtEndian>
 
@@ -206,6 +211,115 @@ protected:
     int polls = 0; // Of the first awaited dialog
     bool polling = false;
 };
+
+/// The web browser of the user, who allows everything. QTextBrowser has the slot that Qt needs for this.
+class Browser final : public QTextBrowser {
+public:
+    Browser() { QDesktopServices::setUrlHandler(QStringLiteral("http"), this, "setSource"); }
+    ~Browser() override { QDesktopServices::unsetUrlHandler(QStringLiteral("http")); }
+    int visits = 0;
+
+protected:
+    void doSetSource(const QUrl& page, QTextDocument::ResourceType) override {
+        ++visits;
+        network.get(QNetworkRequest(spark3d::test::GoogleStandIn::Allow(page)));
+    }
+
+private:
+    QNetworkAccessManager network;
+};
+
+TEST_F(DesktopPdmTest, AVaultInGoogleDriveNeedsNoServer) {
+    const spark3d::test::GoogleStandIn google;
+    qputenv("SPARK3D_GOOGLE_STAND_IN", google.Address().toLatin1());
+    Browser browser;
+    const QString client = folder.filePath(QStringLiteral("client.json"));
+    {
+        QFile file(client);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write(R"({"installed": {"client_id": "an id", "client_secret": "not a secret"}})");
+    }
+    const auto connect = [&](bool first, bool other) {
+        Next<QDialog>([this, client, first, other](QDialog& dialog) {
+            ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmConnectDialog"));
+            auto* place = dialog.findChild<QComboBox*>(QStringLiteral("pdmPlace"));
+            EXPECT_EQ(place->currentIndex(), first ? 0 : 1); // The last choice is offered again.
+            place->setCurrentIndex(1);
+            EXPECT_FALSE(dialog.findChild<QLineEdit*>(QStringLiteral("pdmServer"))->isVisible());
+            EXPECT_FALSE(dialog.findChild<QLineEdit*>(QStringLiteral("pdmPassword"))->isVisible());
+            Type(dialog, "pdmUser", QStringLiteral("ada"));
+            Type(dialog, "pdmFolder", folder.filePath(QStringLiteral("copies")));
+            if (first) {
+                dialog.accept();
+                EXPECT_TRUE(dialog.isVisible()); // The client file is missing.
+                Type(dialog, "pdmGoogleClient", client);
+            }
+            auto* choose = dialog.findChild<QCheckBox*>(QStringLiteral("pdmOtherVault"));
+            EXPECT_EQ(choose->isVisible(), !first);
+            choose->setChecked(other);
+            dialog.accept();
+        });
+        Click("pdmConnectButton");
+    };
+    connect(true, false);
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmDriveVaultDialog"));
+        EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("pdmVaults"))->count(), 1); // Only a new one
+        Type(dialog, "pdmVaultName", QStringLiteral("Garage"));
+        dialog.accept();
+    });
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return Page().IsConnected() && Page().IsIdle(); }, 20000)) << Error();
+    EXPECT_EQ(browser.visits, 1);
+    EXPECT_EQ(google.Count("spark3dVault", "1"), 1);
+    EXPECT_FALSE(Button("pdmUsersButton")->isEnabled()); // Only a server has users.
+
+    AddPart(QStringLiteral("housing.spark3d"), false);
+    ASSERT_EQ(Table()->rowCount(), 1) << Error();
+    EXPECT_EQ(Text("pdmTable", 0, 0), "housing.spark3d");
+    EXPECT_TRUE(QFile::exists(folder.filePath(QStringLiteral("copies/Garage/housing.spark3d"))));
+    EXPECT_EQ(google.Count("spark3d", "content"), 1);
+    SelectFile(QStringLiteral("housing.spark3d"));
+    Click("pdmCheckOutButton");
+    Settle();
+    EXPECT_EQ(Text("pdmTable", 0, 5), "ada");
+
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmServerInfo"));
+        EXPECT_TRUE(dialog.findChild<QLabel*>(QStringLiteral("pdmServerText"))->text().contains(QStringLiteral("someone@example.com")));
+        EXPECT_EQ(dialog.findChild<QPushButton*>(QStringLiteral("pdmChangePassword")), nullptr);
+        dialog.findChild<QPushButton*>(QStringLiteral("pdmDisconnect"))->click();
+    });
+    Click("pdmServerInfoButton");
+    Settle();
+    EXPECT_FALSE(Page().IsConnected());
+
+    // The next time neither the browser nor the choice is needed.
+    connect(false, false);
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return Page().IsConnected() && Page().IsIdle(); }, 20000)) << Error();
+    EXPECT_EQ(browser.visits, 1);
+    EXPECT_EQ(Table()->rowCount(), 1);
+
+    Next<QDialog>([](QDialog& dialog) { dialog.findChild<QPushButton*>(QStringLiteral("pdmSignOutGoogle"))->click(); });
+    Click("pdmServerInfoButton");
+    Settle();
+    connect(false, true);
+    Next<QDialog>([](QDialog& dialog) {
+        auto* vaults = dialog.findChild<QComboBox*>(QStringLiteral("pdmVaults"));
+        ASSERT_NE(vaults, nullptr);
+        EXPECT_EQ(vaults->count(), 2);
+        EXPECT_TRUE(vaults->currentText().startsWith(QStringLiteral("Garage")));
+        dialog.accept();
+    });
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return Page().IsConnected() && Page().IsIdle(); }, 20000)) << Error();
+    EXPECT_EQ(browser.visits, 2);
+    // Nothing secret is in the settings.
+    QFile settings(QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("SPARK3D"), QStringLiteral("Desktop")).fileName());
+    ASSERT_TRUE(settings.open(QIODevice::ReadOnly));
+    const QByteArray stored = settings.readAll();
+    EXPECT_FALSE(stored.contains("not a secret"));
+    EXPECT_FALSE(stored.contains("lasting"));
+    qunsetenv("SPARK3D_GOOGLE_STAND_IN");
+}
 
 TEST_F(DesktopPdmTest, OffersOnlyConnectUntilConnected) {
     EXPECT_TRUE(Button("pdmConnectButton")->isEnabled());

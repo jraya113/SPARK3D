@@ -9,6 +9,7 @@
 #include <QThread>
 #include <QUrl>
 #include <QUrlQuery>
+#include <QUuid>
 
 #include <nlohmann/json.hpp>
 
@@ -158,7 +159,7 @@ private:
     }
     static Answer Json(const nlohmann::json& body) { return {200, QByteArray::fromStdString(body.dump()), {}}; }
 
-    std::string NewId() { return "id_" + std::to_string(++ids_) + "-x"; }
+    std::string NewId() { return "id_" + run_ + "-" + std::to_string(++ids_); }
 
     Answer Do(const Request& request) {
         if (request.path == QLatin1String("/token")) {
@@ -300,6 +301,8 @@ private:
     int access_ = 1;
     bool signedIn_ = true;
     int ids_ = 0;
+    /// No ID comes twice, also not in the next test: programs keep what they know about a vault.
+    std::string run_ = QUuid::createUuid().toString(QUuid::Id128).toStdString();
     int requests_ = 0;
     QThread thread_;
     QTcpServer* server_ = nullptr;
