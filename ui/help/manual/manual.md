@@ -4770,19 +4770,26 @@ Click **Render** in the [Environments tab](#environments) to open it.
 | Move the picture | Drag with the middle or the right mouse button |
 | Zoom | Roll the mouse wheel |
 | See everything | Press **Home** |
-| Select a body for its material | Click it. Click beside the model to select all bodies |
+| Select a part for its material | Click it in the picture or in the list of parts. Click beside the model to select all parts |
+| Select several parts | Hold **Ctrl** and click them |
 | Take back a change | Press **Ctrl+Z** |
 
 On the tablet, tap **Render** at the top right. See [Make a photorealistic picture](#tablet-render).
 
-A quick start: choose a material for each body, choose a light under **Lighting**, then click **Save Picture**. The document keeps these settings.
+A quick start: choose a material for each part, choose a light under **Lighting**, then click **Save Picture**. The document keeps these settings.
 
 #### Materials {#renderMaterialsButton icon=render-materials}
 
-Gives bodies and faces the look of metal, plastic, paint, wood, stone, glass and more.
+Gives parts, bodies and faces the look of metal, plastic, paint, wood, stone, glass and more.
 
-1. Click a body in the picture, or none to change all bodies. For one face, switch on **Select single faces** first.
-2. Click a material in the list. **As in the model** goes back to the appearance that the body has in the other tabs.
+1. Click a part in the picture or in the list of parts, or **All parts** to change everything. For one face, switch on **Select single faces** first.
+2. Click a material in the list. **As in the model** goes back to the appearance that the part has in the other tabs.
+
+In an assembly, every part can look different. The list of parts shows the material of each one.
+
+- **Several parts:** hold **Ctrl** and click them, in the list or in the picture. **Select several parts** does the same without the key.
+- **Equal parts:** select one bolt, then click **Select All Copies** to give all of them the same look.
+- **An assembly inside the assembly:** open its row to see the parts in it. Its own row changes all of them at once. When a cut in the outer assembly goes through it, only the whole can be selected.
 
 **Add Material Folder** makes a material from pictures of a real surface. Sites such as [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com/textures) offer them for free. Download one as JPG or PNG, unpack it into its own folder and choose that folder. **Picture width** sets how large the pattern is on the model.
 
@@ -5512,7 +5519,7 @@ The tools are described in [Drawing tab](#drawings).
 ### Make a photorealistic picture {#tablet-render}
 
 1. Tap **Render** at the top right. The picture is grainy at first and gets clearer by itself.
-2. Tap a body in the picture, then a material. Tap beside the model to change all bodies.
+2. Tap a part in the picture, or choose it from the list under **Part**, then tap a material. Tap beside the model to change all parts. Switch on **Select several parts** to change more than one at once.
 3. Choose the light under **Lighting**, and what is around the model under **Background**.
 4. Tap **Picture**, choose the size and the quality, then tap **Save Picture**.
 5. Tap **Done** to go back to the model.

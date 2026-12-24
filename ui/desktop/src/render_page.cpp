@@ -3,6 +3,7 @@
 #include "picked_file.hpp"
 #include "picture_file.hpp"
 #include "render_canvas.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/decals.hpp"
 #include "spark3d/render/shape_mesh.hpp"
 
@@ -16,6 +17,7 @@
 #include <QFormLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QImageWriter>
 #include <QLabel>
 #include <QLineEdit>
@@ -27,6 +29,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -49,10 +52,14 @@ constexpr int kThumbnail = 44;
 constexpr int kTouchThumbnail = 64;
 constexpr int kThumbnailDelayMs = 700;
 constexpr int kPanelWidth = 290;
+constexpr int kPartListHeight = 120;
 constexpr std::size_t kMostUndo = 100;
 constexpr const char* kLampDrag = "lampDrag";
 constexpr auto kOneChange = std::chrono::milliseconds(1200);
 constexpr int kIdRole = Qt::UserRole;
+constexpr int kBodyRole = Qt::UserRole; // Of a row in the list of parts. Empty for all parts
+constexpr int kPartRole = Qt::UserRole + 1;
+constexpr const char* kMixed = "*"; // No material has this ID
 
 struct PictureSize {
     const char* name;
@@ -84,6 +91,11 @@ QSlider* MakeSlider(QWidget* parent, const char* name, int least, int most) {
     return slider;
 }
 
+int IndexOf(const std::vector<std::string>& ids, const std::string& id) {
+    const auto found = std::find(ids.begin(), ids.end(), id);
+    return found == ids.end() ? -1 : static_cast<int>(found - ids.begin());
+}
+
 /// A form in its own page.
 QFormLayout* MakeForm(QWidget* page) {
     auto* form = new QFormLayout(page);
@@ -103,6 +115,10 @@ QLabel* MakeNote(QWidget* parent, const QString& text) {
 
 void Choose(QComboBox* box, const QVariant& data) {
     box->setCurrentIndex(std::max(0, box->findData(data)));
+}
+
+RenderTarget TargetOf(const QTreeWidgetItem& item) {
+    return {item.data(0, kBodyRole).toString().toStdString(), item.data(0, kPartRole).toString().toStdString()};
 }
 
 /// Pictures of balls made of each material. They are the same in every document.
@@ -257,6 +273,26 @@ QWidget* RenderPage::BuildMaterials() {
     selectionLabel_->setObjectName(QStringLiteral("renderSelection"));
     selectionLabel_->setWordWrap(true);
     column->addWidget(selectionLabel_);
+    parts_ = new QTreeWidget(page);
+    parts_->setObjectName(QStringLiteral("renderParts"));
+    parts_->setAccessibleName(tr("Part"));
+    parts_->setHeaderLabels({tr("Part"), tr("Material")});
+    parts_->header()->setStretchLastSection(true);
+    parts_->setColumnWidth(0, kPanelWidth / 2);
+    parts_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    parts_->setUniformRowHeights(true);
+    parts_->setIndentation(14);
+    parts_->setMinimumHeight(kPartListHeight);
+    parts_->setToolTip(tr("Hold Ctrl or Shift to select several parts"));
+    column->addWidget(parts_, 2);
+    copies_ = new QPushButton(tr("Select All Copies"), page);
+    copies_->setObjectName(QStringLiteral("renderCopies"));
+    copies_->setToolTip(tr("Also selects the other copies of the selected parts"));
+    column->addWidget(copies_);
+    several_ = new QCheckBox(tr("Select several parts"), page);
+    several_->setObjectName(QStringLiteral("renderSeveral"));
+    several_->setToolTip(tr("Each click in the picture adds a part or takes it away, as with Ctrl"));
+    column->addWidget(several_);
     singleFaces_ = new QCheckBox(tr("Select single faces"), page);
     singleFaces_->setObjectName(QStringLiteral("renderSingleFaces"));
     column->addWidget(singleFaces_);
@@ -280,7 +316,8 @@ QWidget* RenderPage::BuildMaterials() {
     materials_->setObjectName(QStringLiteral("renderMaterials"));
     materials_->setIconSize({kThumbnail, kThumbnail});
     materials_->setUniformItemSizes(true);
-    column->addWidget(materials_, 1);
+    materials_->setMinimumHeight(kPartListHeight);
+    column->addWidget(materials_, 3);
 
     auto* folder = new QPushButton(tr("Add Material Folder..."), page);
     folder->setObjectName(QStringLiteral("renderAddFolder"));
@@ -302,7 +339,16 @@ QWidget* RenderPage::BuildMaterials() {
     connect(materials_, &QListWidget::itemClicked, this, [this](const QListWidgetItem* item) {
         ApplyMaterial(item->data(kIdRole).toString().toStdString());
     });
-    connect(singleFaces_, &QCheckBox::toggled, this, [this]() { Select(selectedBody_, {}); });
+    connect(parts_, &QTreeWidget::itemSelectionChanged, this, &RenderPage::OnPartListClicked);
+    connect(copies_, &QPushButton::clicked, this, &RenderPage::SelectCopies);
+    connect(singleFaces_, &QCheckBox::toggled, this, [this]() {
+        std::set<RenderTarget> whole;
+        for (const auto& target : selected_) {
+            const auto* body = FindBody(target.body);
+            whole.insert(body && !target.face.empty() ? PartWithFace(*body, IndexOf(body->faces, target.face)) : target);
+        }
+        Select(std::move(whole));
+    });
     connect(folder, &QPushButton::clicked, this, [this]() {
         const QString chosen = QFileDialog::getExistingDirectory(this, tr("Folder with Pictures of a Material"));
         if (!chosen.isEmpty()) {
@@ -818,11 +864,14 @@ void RenderPage::ShowSettings() {
     pictureWidth_->setEnabled(material.starts_with(kFolderMaterial));
     const auto size = s.folderSizes.find(material);
     pictureWidth_->setValue(size == s.folderSizes.end() ? 100.0 : size->second);
+    int row = -1; // None for parts with different materials
     for (int i = 0; i < materials_->count(); ++i) {
         if (materials_->item(i)->data(kIdRole).toString().toStdString() == material) {
-            materials_->setCurrentRow(i);
+            row = i;
         }
     }
+    materials_->setCurrentRow(row);
+    ShowPartList();
     filling_ = false;
     emit Changed(shell::RenderChange::State);
 }
@@ -905,8 +954,7 @@ void RenderPage::Reset(const RenderSettings& settings) {
     lastKind_.clear();
     folders_.clear();
     missing_.clear();
-    selectedBody_.clear();
-    selectedFace_.clear();
+    selected_.clear();
     lamp_ = -1;
     framed_ = false;
     ShowSettings();
@@ -1056,18 +1104,27 @@ void RenderPage::SyncDocument(const std::string& appearanceId) {
     bool changed = appearanceId != appearance_;
     appearance_ = appearanceId;
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto features = session_.ListFeatures();
     for (const auto& summary : session_.ListBodies()) {
         const auto shape = session_.GetBodyShape(summary.id);
         if (!shape) {
             continue;
         }
-        Body body{summary.id, QString::fromStdString(summary.name), shape.value, summary.bounds, nullptr, {}};
+        Body body{summary.id, nameOf_ ? nameOf_(summary.id) : QString::fromStdString(summary.name), shape.value, summary.bounds, nullptr, {}, {}, {}};
         for (const auto& face : session_.ListFaces(summary.id)) {
             if (face.currentIndex >= 0) {
                 const auto index = static_cast<std::size_t>(face.currentIndex);
                 body.faces.resize(std::max(body.faces.size(), index + 1));
                 body.faces[index] = face.id;
             }
+        }
+        if (const auto placed = document::ComponentOfBody(features, summary.id); placed.component && placed.component->component) {
+            body.parts = PartsWithin(*placed.component->component, body.faces);
+            body.kind = KindOf(*placed.component->component);
+        } else {
+            // Imported files have equal parts, too. Only their names and sizes tell.
+            body.kind = QStringLiteral("%1\n%2\n%3\n%4").arg(QString::fromStdString(summary.name)).arg(summary.faceCount).arg(summary.edgeCount)
+                            .arg(summary.volume, 0, 'g', 6).toStdString();
         }
         const auto old = std::find_if(bodies_.begin(), bodies_.end(), [&](const Body& b) { return b.id == body.id; });
         if (old != bodies_.end() && old->shape.Impl() == body.shape.Impl()) {
@@ -1086,10 +1143,13 @@ void RenderPage::SyncDocument(const std::string& appearanceId) {
     QGuiApplication::restoreOverrideCursor();
     changed = SyncDecals() || changed || bodies.size() != bodies_.size();
     bodies_ = std::move(bodies);
-    if (std::none_of(bodies_.begin(), bodies_.end(), [this](const Body& b) { return b.id == selectedBody_; })) {
-        selectedBody_.clear();
-        selectedFace_.clear();
-    }
+    std::erase_if(selected_, [this](const RenderTarget& target) {
+        const auto* body = FindBody(target.body);
+        const auto isPart = [&target](const RenderPart& part) { return part.path == target.part; };
+        return !body || (!target.part.empty() && std::none_of(body->parts.begin(), body->parts.end(), isPart)) ||
+               (!target.face.empty() && IndexOf(body->faces, target.face) < 0);
+    });
+    FillPartList();
     ShowSettings();
     if (changed) {
         Restart(true, false);
@@ -1174,12 +1234,26 @@ void RenderPage::FitAll() {
 std::shared_ptr<const render::PreparedScene> RenderPage::Prepare() {
     const RenderSettings& s = settings_;
     render::Scene scene;
+    std::map<std::string, render::Material> known;
+    const auto materialOf = [&](const std::string& id) -> const render::Material& {
+        const auto found = known.find(id);
+        return found != known.end() ? found->second : known.emplace(id, MaterialOf(id)).first->second;
+    };
     for (const auto& body : bodies_) {
         const auto own = s.bodyMaterials.find(body.id);
-        render::Object object{body.mesh, MaterialOf(own == s.bodyMaterials.end() ? s.material : own->second), {}};
+        render::Object object{body.mesh, materialOf(own == s.bodyMaterials.end() ? s.material : own->second), {}};
+        std::vector<const std::string*> ofFace(body.faces.size(), nullptr);
+        for (const auto& part : body.parts) { // The inner ones come later and win.
+            if (const auto material = s.partMaterials.find({body.id, part.path}); material != s.partMaterials.end()) {
+                std::fill(ofFace.begin() + part.firstFace, ofFace.begin() + part.endFace, &material->second);
+            }
+        }
         for (std::size_t i = 0; i < body.faces.size(); ++i) {
             if (const auto face = s.faceMaterials.find({body.id, body.faces[i]}); face != s.faceMaterials.end()) {
-                object.faceMaterials.emplace_back(static_cast<int>(i), MaterialOf(face->second));
+                ofFace[i] = &face->second;
+            }
+            if (ofFace[i]) {
+                object.faceMaterials.emplace_back(static_cast<int>(i), materialOf(*ofFace[i]));
             }
         }
         for (const auto& print : prints_) {
@@ -1429,79 +1503,286 @@ void RenderPage::CancelSaving() {
 
 // --- Selection ---
 
-void RenderPage::OnClicked(double x, double y) {
+const RenderPage::Body* RenderPage::FindBody(const std::string& id) const {
+    const auto body = std::find_if(bodies_.begin(), bodies_.end(), [&id](const Body& b) { return b.id == id; });
+    return body == bodies_.end() ? nullptr : &*body;
+}
+
+RenderTarget RenderPage::PartWithFace(const Body& body, int face) {
+    RenderTarget target{body.id};
+    for (const auto& part : body.parts) { // The inner ones come later.
+        if (face >= part.firstFace && face < part.endFace) {
+            target.part = part.path;
+        }
+    }
+    return target;
+}
+
+void RenderPage::OnClicked(double x, double y, bool add) {
     if (!prepared_) {
         return;
     }
     const QRectF place = canvas_->PictureRect();
     const auto hit = render::PickInPicture(*prepared_, CurrentCamera(), place.width() / place.height(), x, y);
-    if (!hit) {
-        Select({}, {});
+    const auto* body = hit ? FindBody(hit->bodyId) : nullptr;
+    if (!body) {
+        if (!add) {
+            Select({});
+        }
         return;
     }
-    std::string face;
-    if (singleFaces_->isChecked()) {
-        const auto body = std::find_if(bodies_.begin(), bodies_.end(), [&](const Body& b) { return b.id == hit->bodyId; });
-        const auto index = static_cast<std::size_t>(std::max(0, hit->face));
-        if (body != bodies_.end() && index < body->faces.size()) {
-            face = body->faces[index];
-        }
+    RenderTarget target = PartWithFace(*body, hit->face);
+    if (const auto index = static_cast<std::size_t>(std::max(0, hit->face)); singleFaces_->isChecked() && index < body->faces.size()) {
+        target = {body->id, {}, body->faces[index]};
     }
-    Select(hit->bodyId, face);
+    if (add || several_->isChecked()) {
+        Toggle(target);
+    } else {
+        Select({target});
+    }
+}
+
+void RenderPage::Toggle(const RenderTarget& target) {
+    auto targets = selected_;
+    if (targets.erase(target) == 0) {
+        targets.insert(target);
+    }
+    Select(std::move(targets));
 }
 
 void RenderPage::Select(const std::string& bodyId, const std::string& faceId) {
-    selectedBody_ = bodyId;
-    selectedFace_ = faceId;
+    Select(bodyId.empty() ? std::set<RenderTarget>{} : std::set<RenderTarget>{{bodyId, {}, faceId}});
+}
+
+void RenderPage::Select(std::set<RenderTarget> targets) {
+    selected_ = std::move(targets);
     ShowSettings();
     MarkSelection();
 }
 
-QString RenderPage::NameOfSelection() const {
-    const auto body = std::find_if(bodies_.begin(), bodies_.end(), [this](const Body& b) { return b.id == selectedBody_; });
-    if (body == bodies_.end()) {
-        return tr("all bodies. Select one in the picture to change only that one");
+std::set<RenderTarget> RenderPage::CopiesOfSelection() const {
+    std::set<std::string> kinds;
+    const auto each = [this](const auto& use) {
+        for (const auto& body : bodies_) {
+            use(RenderTarget{body.id}, body.kind);
+            for (const auto& part : body.parts) {
+                use(RenderTarget{body.id, part.path}, part.kind);
+            }
+        }
+    };
+    each([&](const RenderTarget& target, const std::string& kind) {
+        if (selected_.contains(target)) {
+            kinds.insert(kind);
+        }
+    });
+    std::set<RenderTarget> out;
+    if (!kinds.empty()) {
+        each([&](const RenderTarget& target, const std::string& kind) {
+            if (kinds.contains(kind)) {
+                out.insert(target);
+            }
+        });
     }
-    return selectedFace_.empty() ? body->name : tr("one face of %1").arg(body->name);
+    return out;
+}
+
+void RenderPage::SelectCopies() {
+    auto targets = selected_;
+    targets.merge(CopiesOfSelection());
+    Select(std::move(targets));
+}
+
+// --- The list of parts ---
+
+void RenderPage::FillPartList() {
+    const bool wasFilling = std::exchange(filling_, true);
+    std::vector<std::pair<RenderTarget, QString>> rows{{{}, tr("All parts")}};
+    std::vector<int> depths{0};
+    for (const auto& body : bodies_) {
+        rows.push_back({{body.id}, body.name});
+        depths.push_back(0);
+        for (const auto& part : body.parts) {
+            rows.push_back({{body.id, part.path}, part.name});
+            depths.push_back(part.depth + 1);
+        }
+    }
+    const bool same = std::equal(rows.begin(), rows.end(), partItems_.begin(), partItems_.end(), [](const auto& row, const QTreeWidgetItem* item) {
+        return row.first == TargetOf(*item) && row.second == item->text(0);
+    });
+    if (!same) {
+        partItems_.clear();
+        parts_->clear();
+        std::vector<QTreeWidgetItem*> around; // The last row of each depth
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            const auto depth = static_cast<std::size_t>(depths[i]);
+            around.resize(std::min(around.size(), depth));
+            auto* item = around.empty() ? new QTreeWidgetItem(parts_) : new QTreeWidgetItem(around.back());
+            item->setText(0, rows[i].second);
+            item->setToolTip(0, rows[i].second);
+            item->setData(0, kBodyRole, QString::fromStdString(rows[i].first.body));
+            item->setData(0, kPartRole, QString::fromStdString(rows[i].first.part));
+            around.push_back(item);
+            partItems_.push_back(item);
+        }
+    }
+    // A single part needs no list.
+    const bool several = rows.size() > 2;
+    for (QWidget* input : {static_cast<QWidget*>(parts_), static_cast<QWidget*>(copies_), static_cast<QWidget*>(several_)}) {
+        input->setVisible(several);
+    }
+    if (!several) {
+        several_->setChecked(false);
+    }
+    filling_ = wasFilling;
+}
+
+void RenderPage::ShowPartList() {
+    const bool wasFilling = std::exchange(filling_, true);
+    QTreeWidgetItem* first = nullptr;
+    for (auto* item : partItems_) {
+        const RenderTarget target = TargetOf(*item);
+        const QString material = NameOfMaterial(MaterialIdOf(settings_, target));
+        if (item->text(1) != material) {
+            item->setText(1, material);
+            item->setToolTip(1, material);
+        }
+        const bool selected = target.body.empty() ? selected_.empty() : selected_.contains(target);
+        if (item->isSelected() != selected) {
+            item->setSelected(selected);
+        }
+        first = !first && selected ? item : first;
+    }
+    if (first && parts_->currentItem() && !parts_->currentItem()->isSelected()) {
+        parts_->setCurrentItem(first, 0, QItemSelectionModel::NoUpdate);
+        parts_->scrollToItem(first);
+    }
+    copies_->setEnabled(CopiesOfSelection().size() > selected_.size());
+    filling_ = wasFilling;
+}
+
+void RenderPage::OnPartListClicked() {
+    if (filling_) {
+        return;
+    }
+    std::set<RenderTarget> targets;
+    for (const auto* item : parts_->selectedItems()) {
+        targets.insert(TargetOf(*item));
+    }
+    // "All parts" goes with nothing else. The row that was clicked last counts.
+    const auto* current = parts_->currentItem();
+    if (current && current->isSelected() && TargetOf(*current).body.empty()) {
+        targets.clear();
+    }
+    targets.erase(RenderTarget{});
+    Select(std::move(targets));
+}
+
+QString RenderPage::NameOfSelection() const {
+    if (selected_.empty()) {
+        return bodies_.size() > 1 ? tr("all parts. Select one in the list or the picture to change only that one")
+                                  : tr("all bodies. Select one in the picture to change only that one");
+    }
+    if (selected_.size() > 1) {
+        const bool faces = std::any_of(selected_.begin(), selected_.end(), [](const RenderTarget& t) { return !t.face.empty(); });
+        return faces ? tr("%1 faces and parts").arg(selected_.size()) : tr("%1 parts").arg(selected_.size());
+    }
+    const auto& target = *selected_.begin();
+    const auto* body = FindBody(target.body);
+    if (!body) {
+        return {};
+    }
+    const auto part = std::find_if(body->parts.begin(), body->parts.end(), [&](const RenderPart& p) { return p.path == target.part; });
+    if (part != body->parts.end()) {
+        return tr("%1 in %2").arg(part->name, body->name);
+    }
+    return target.face.empty() ? body->name : tr("one face of %1").arg(body->name);
+}
+
+std::string RenderPage::MaterialIdOf(const RenderSettings& settings, const RenderTarget& target) const {
+    const auto usual = [](const std::string& id) { return id == kModelMaterial ? std::string() : id; };
+    if (target.body.empty()) {
+        return usual(settings.material);
+    }
+    std::string path = target.part;
+    if (!target.face.empty()) {
+        if (const auto face = settings.faceMaterials.find({target.body, target.face}); face != settings.faceMaterials.end()) {
+            return usual(face->second);
+        }
+        const auto* body = FindBody(target.body);
+        path = body ? PartWithFace(*body, IndexOf(body->faces, target.face)).part : std::string();
+    }
+    while (!path.empty()) {
+        if (const auto part = settings.partMaterials.find({target.body, path}); part != settings.partMaterials.end()) {
+            return usual(part->second);
+        }
+        const auto slash = path.rfind('/');
+        path = slash == std::string::npos ? std::string() : path.substr(0, slash);
+    }
+    const auto body = settings.bodyMaterials.find(target.body);
+    return usual(body == settings.bodyMaterials.end() ? settings.material : body->second);
 }
 
 std::string RenderPage::MaterialOfSelection() const {
-    if (selectedBody_.empty()) {
-        return settings_.material;
+    if (selected_.empty()) {
+        return MaterialIdOf(settings_, {});
     }
-    if (const auto face = settings_.faceMaterials.find({selectedBody_, selectedFace_}); face != settings_.faceMaterials.end()) {
-        return face->second;
+    const std::string first = MaterialIdOf(settings_, *selected_.begin());
+    const bool same = std::all_of(selected_.begin(), selected_.end(), [&](const RenderTarget& target) { return MaterialIdOf(settings_, target) == first; });
+    return same ? first : kMixed;
+}
+
+QString RenderPage::NameOfMaterial(const std::string& id) const {
+    if (id.starts_with(kFolderMaterial)) {
+        return QFileInfo(QString::fromStdString(id.substr(std::string_view(kFolderMaterial).size()))).fileName();
     }
-    const auto body = settings_.bodyMaterials.find(selectedBody_);
-    return body == settings_.bodyMaterials.end() ? settings_.material : body->second;
+    const auto* known = id.empty() ? nullptr : render::FindMaterial(id);
+    return known ? QString::fromStdString(known->name) : tr("As in the model");
 }
 
 void RenderPage::ApplyMaterial(const std::string& materialId) {
     RenderSettings changed = settings_;
-    const auto forget = [&](const std::string& body) {
-        std::erase_if(changed.faceMaterials, [&](const auto& entry) { return body.empty() || entry.first.first == body; });
-    };
-    if (selectedBody_.empty()) {
+    if (selected_.empty()) {
         changed.material = materialId;
         changed.bodyMaterials.clear();
-        forget({});
-    } else if (selectedFace_.empty()) {
-        forget(selectedBody_);
-        changed.bodyMaterials[selectedBody_] = materialId;
-        if (materialId.empty()) {
-            changed.bodyMaterials.erase(selectedBody_);
+        changed.partMaterials.clear();
+        changed.faceMaterials.clear();
+    }
+    for (const auto& target : selected_) { // A part comes after what it is in.
+        if (target.face.empty()) {
+            const auto* body = FindBody(target.body);
+            std::erase_if(changed.partMaterials, [&](const auto& entry) {
+                return entry.first.first == target.body && (target.part.empty() || IsWithin(entry.first.second, target.part));
+            });
+            std::erase_if(changed.faceMaterials, [&](const auto& entry) {
+                return entry.first.first == target.body &&
+                       (target.part.empty() || (body && IsWithin(PartWithFace(*body, IndexOf(body->faces, entry.first.second)).part, target.part)));
+            });
         }
-    } else {
-        changed.faceMaterials[{selectedBody_, selectedFace_}] = materialId;
-        if (materialId.empty()) {
-            changed.faceMaterials.erase({selectedBody_, selectedFace_});
+        const auto set = [&](const std::string& id) {
+            const auto put = [&id](auto& materials, const auto& key) {
+                materials.erase(key);
+                if (!id.empty()) {
+                    materials[key] = id;
+                }
+            };
+            if (!target.face.empty()) {
+                put(changed.faceMaterials, std::pair(target.body, target.face));
+            } else if (!target.part.empty()) {
+                put(changed.partMaterials, std::pair(target.body, target.part));
+            } else {
+                put(changed.bodyMaterials, target.body);
+            }
+        };
+        set(materialId);
+        if (materialId.empty() && !MaterialIdOf(changed, target).empty()) {
+            set(kModelMaterial); // Otherwise it would get the material of what is around it.
         }
     }
     Change(changed, {});
 }
 
 void RenderPage::MarkSelection() {
-    if (selectedBody_.empty() || !prepared_ || quick_) {
+    if (selected_.empty() || !prepared_ || quick_) {
         canvas_->ShowMark({});
         return;
     }
@@ -1512,18 +1793,38 @@ void RenderPage::MarkSelection() {
     if (width < 3 || height < 3) {
         return;
     }
-    int wantedFace = -1;
-    const auto body = std::find_if(bodies_.begin(), bodies_.end(), [this](const Body& b) { return b.id == selectedBody_; });
-    if (!selectedFace_.empty() && body != bodies_.end()) {
-        wantedFace = static_cast<int>(std::find(body->faces.begin(), body->faces.end(), selectedFace_) - body->faces.begin());
+    // Which of the selected things each face belongs to, from 1
+    std::map<std::string, std::vector<int>> wanted;
+    int count = 0;
+    for (const auto& target : selected_) {
+        ++count;
+        const auto* body = FindBody(target.body);
+        if (!body) {
+            continue;
+        }
+        auto& faces = wanted.try_emplace(body->id, body->faces.size(), 0).first->second;
+        const auto fill = [&](int first, int end) { std::fill(faces.begin() + first, faces.begin() + end, count); };
+        if (const int face = IndexOf(body->faces, target.face); face >= 0) {
+            fill(face, face + 1);
+        } else if (target.part.empty()) {
+            fill(0, static_cast<int>(faces.size()));
+        }
+        for (const auto& part : body->parts) {
+            if (part.path == target.part) {
+                fill(part.firstFace, part.endFace);
+            }
+        }
     }
-    std::vector<char> inside(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    std::vector<int> inside(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
     const auto at = [width](int x, int y) { return static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x); };
     const auto camera = CurrentCamera();
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
             const auto hit = render::PickInPicture(*prepared_, camera, place.width() / place.height(), (x + 0.5) / width, (y + 0.5) / height);
-            inside[at(x, y)] = hit && hit->bodyId == selectedBody_ && (wantedFace < 0 || hit->face == wantedFace) ? 1 : 0;
+            if (const auto body = hit ? wanted.find(hit->bodyId) : wanted.end(); body != wanted.end() && hit->face >= 0) {
+                const auto face = static_cast<std::size_t>(hit->face);
+                inside[at(x, y)] = face < body->second.size() ? body->second[face] : 0;
+            }
         }
     }
     QImage mark(width, height, QImage::Format_ARGB32_Premultiplied);
@@ -1531,8 +1832,8 @@ void RenderPage::MarkSelection() {
     const QRgb color = qPremultiply(qRgba(0x1e, 0x88, 0xff, 230));
     for (int y = 1; y + 1 < height; ++y) {
         for (int x = 1; x + 1 < width; ++x) {
-            if (inside[at(x, y)] != 0 &&
-                (inside[at(x - 1, y)] == 0 || inside[at(x + 1, y)] == 0 || inside[at(x, y - 1)] == 0 || inside[at(x, y + 1)] == 0)) {
+            const int own = inside[at(x, y)];
+            if (own != 0 && (inside[at(x - 1, y)] != own || inside[at(x + 1, y)] != own || inside[at(x, y - 1)] != own || inside[at(x, y + 1)] != own)) {
                 mark.setPixel(x, y, color);
             }
         }
@@ -1665,6 +1966,19 @@ std::vector<shell::HostControl> RenderPage::Controls(Panel panel) const {
             for (int i = 0; i < box->count(); ++i) {
                 control.choices.push_back(box->itemText(i).toStdString());
             }
+        } else if (input == parts_) {
+            control.kind = Kind::Choice;
+            for (std::size_t i = 0; i < partItems_.size(); ++i) {
+                int depth = 0;
+                for (const auto* around = partItems_[i]->parent(); around; around = around->parent()) {
+                    ++depth;
+                }
+                control.choices.push_back((QString(4 * depth, QChar(0x00A0)) + partItems_[i]->text(0)).toStdString());
+                if (control.text.empty() && partItems_[i]->isSelected()) {
+                    control.value = static_cast<double>(i);
+                    control.text = (selected_.size() > 1 ? tr("%1 parts").arg(selected_.size()) : partItems_[i]->text(0)).toStdString();
+                }
+            }
         } else if (const auto* number = qobject_cast<QDoubleSpinBox*>(input)) {
             control = {Kind::Number, {}, {}, number->text().toStdString(), number->value(), number->minimum(), number->maximum(),
                        number->suffix().trimmed().toStdString(), {}, true};
@@ -1707,6 +2021,17 @@ void RenderPage::SetControl(const QString& name, double value) {
     } else if (value >= 0.0 && IsColor(input)) {
         const QColor color = QColor::fromRgb(static_cast<QRgb>(value));
         Set(QString(), [&](RenderSettings& s) { (input == topColor_ ? s.backdropTop : s.backdropBottom) = color; });
+    } else if (input == parts_) {
+        if (value >= 0.0 && value < static_cast<double>(partItems_.size())) {
+            const RenderTarget target = TargetOf(*partItems_[static_cast<std::size_t>(value)]);
+            if (target.body.empty()) {
+                Select({});
+            } else if (several_->isChecked()) {
+                Toggle(target);
+            } else {
+                Select({target});
+            }
+        }
     } else if (auto* box = qobject_cast<QComboBox*>(input)) {
         box->setCurrentIndex(static_cast<int>(value));
     } else if (auto* number = qobject_cast<QDoubleSpinBox*>(input)) {
