@@ -29,15 +29,15 @@ struct AnchorPlace {
 
 /// Whether a click near the end of an edge means the end, or the edge when it
 /// is nearer to the click.
-enum class PickFirst { Nearest, Points };
+enum class PickFirst { Nearest,
+                       Points };
 
 /// What a click at `at` holds on to, within `reach`. An end of an edge comes
 /// before the edge only close to it, unless `first` is Points. Centers always
 /// come before lines. All in the coordinates of the view. `hidden` also allows
 /// edges that are only drawn as hidden lines.
-[[nodiscard]] std::optional<Anchor>
-PickAnchor(const ViewGeometry &geometry, const Vec2 &at, double reach,
-           bool hidden, PickFirst first = PickFirst::Nearest);
+[[nodiscard]] std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden,
+                                               PickFirst first = PickFirst::Nearest);
 /// The circle on which holes lie, when it goes through this place. Only for a view that shows such circles.
 [[nodiscard]] std::optional<Anchor> PickHoleCircle(const ViewGeometry& geometry, const Vec2& at, double reach);
 /// The edge of any kind that is nearest to this place, for what only needs to know the part, such as a balloon.

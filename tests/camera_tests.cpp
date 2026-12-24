@@ -72,27 +72,25 @@ TEST(CameraTest, TurnedCameraKeepsThePivotInPlaceOnTheScreen) {
 }
 
 TEST(CameraTest, UprightCameraNeverTiltsTheModel) {
-  CameraState camera = Looking({1, -1, 0.8}, {0, 0, 1});
-  const double high = viewport::DirectionToCamera(camera).z;
-  for (int i = 0; i < 7; ++i) {
-    camera = viewport::UprightCamera(camera, 40.0, 0.0);
-    EXPECT_NEAR(viewport::DirectionToCamera(camera).z, high, 1.0e-9)
-        << "a level drag looks from the same height";
-    EXPECT_NEAR(viewport::AxesOf(camera).right.z, 0.0, 1.0e-9);
-  }
-  camera = viewport::UprightCamera(camera, 0.0, 300.0); // Stops right above
-  ExpectNear(viewport::DirectionToCamera(camera), {0, 0, 1}, 1.0e-6);
-  camera = viewport::UprightCamera(camera, 0.0, -30.0);
-  EXPECT_NEAR(viewport::DirectionToCamera(camera).z, std::sin(kPi / 3), 1.0e-6);
-  EXPECT_GT(UpOnScreen(camera).z, 0.0);
+    CameraState camera = Looking({1, -1, 0.8}, {0, 0, 1});
+    const double high = viewport::DirectionToCamera(camera).z;
+    for (int i = 0; i < 7; ++i) {
+        camera = viewport::UprightCamera(camera, 40.0, 0.0);
+        EXPECT_NEAR(viewport::DirectionToCamera(camera).z, high, 1.0e-9) << "a level drag looks from the same height";
+        EXPECT_NEAR(viewport::AxesOf(camera).right.z, 0.0, 1.0e-9);
+    }
+    camera = viewport::UprightCamera(camera, 0.0, 300.0); // Stops right above
+    ExpectNear(viewport::DirectionToCamera(camera), {0, 0, 1}, 1.0e-6);
+    camera = viewport::UprightCamera(camera, 0.0, -30.0);
+    EXPECT_NEAR(viewport::DirectionToCamera(camera).z, std::sin(kPi / 3), 1.0e-6);
+    EXPECT_GT(UpOnScreen(camera).z, 0.0);
 
-  // From above, a level drag turns the model on the screen.
-  const CameraState above =
-      viewport::UprightCamera(Looking({0, 0, 1}, {0, 1, 0}), 90.0, 0.0);
-  ExpectNear(viewport::DirectionToCamera(above), {0, 0, 1}, 1.0e-6);
-  ExpectNear(UpOnScreen(above), {-1, 0, 0}, 1.0e-6);
-  ExpectNear(ToVec(above.focalPoint), {10, 20, 30});
-  EXPECT_NEAR(Distance(above), Distance(camera), 1.0e-9);
+    // From above, a level drag turns the model on the screen.
+    const CameraState above = viewport::UprightCamera(Looking({0, 0, 1}, {0, 1, 0}), 90.0, 0.0);
+    ExpectNear(viewport::DirectionToCamera(above), {0, 0, 1}, 1.0e-6);
+    ExpectNear(UpOnScreen(above), {-1, 0, 0}, 1.0e-6);
+    ExpectNear(ToVec(above.focalPoint), {10, 20, 30});
+    EXPECT_NEAR(Distance(above), Distance(camera), 1.0e-9);
 }
 
 TEST(CameraTest, OrbitedCameraGoesAroundThePivot) {

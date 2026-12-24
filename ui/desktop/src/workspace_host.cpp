@@ -227,22 +227,21 @@ void DesktopWorkspace::UseByTouch(bool on) {
 }
 
 double DesktopWorkspace::PointerReach() const {
-  constexpr double kFingerReach = 2.5;
-  constexpr double kFineReach = 1.2;
-  return !byTouch_                            ? 1.0
-         : pointer_ == shell::Pointer::Finger ? kFingerReach
-                                              : kFineReach;
+    constexpr double kFingerReach = 2.5;
+    constexpr double kFineReach = 1.2;
+    return !byTouch_ ? 1.0 : pointer_ == shell::Pointer::Finger ? kFingerReach
+                                                                : kFineReach;
 }
 
 void DesktopWorkspace::PointWith(shell::Pointer pointer) {
-  pointer_ = pointer;
-  if (drawingCanvas_) {
-    drawingCanvas_->SetReach(PointerReach());
-  }
+    pointer_ = pointer;
+    if (drawingCanvas_) {
+        drawingCanvas_->SetReach(PointerReach());
+    }
 #ifdef SPARK3D_HAS_SKETCH
-  if (sketchCanvas_) {
-    sketchCanvas_->SetReach(PointerReach());
-  }
+    if (sketchCanvas_) {
+        sketchCanvas_->SetReach(PointerReach());
+    }
 #endif
 }
 

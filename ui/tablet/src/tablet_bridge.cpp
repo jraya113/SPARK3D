@@ -537,9 +537,9 @@ void TabletBridge::UpdateSketch() {
 }
 
 void TabletBridge::UpdatePanel() {
-  emit SelectionUpdated();
-  emit EditUpdated();
-  emit HandleUpdated();
+    emit SelectionUpdated();
+    emit EditUpdated();
+    emit HandleUpdated();
 }
 
 void TabletBridge::UpdateSheet() {
@@ -1129,7 +1129,7 @@ std::string TabletBridge::SketchAt(double x, double y, const viewport::Selection
             }
         }
         if (inside && closed) {
-          distance = std::min(distance, 0.5 * PickRadius());
+            distance = std::min(distance, 0.5 * PickRadius());
         }
         if (distance < best) {
             best = distance;
@@ -1560,25 +1560,23 @@ void TabletBridge::setViewSize(double width, double height) {
     emit HandleUpdated();
 }
 
-double TabletBridge::PickRadius() const {
-  return finePointer_ ? kPenRadius : kFingerRadius;
-}
+double TabletBridge::PickRadius() const { return finePointer_ ? kPenRadius : kFingerRadius; }
 
 void TabletBridge::pointWith(bool fine) {
-  if (finePointer_ == fine) {
-    return;
-  }
-  finePointer_ = fine;
-  if (host_) {
-    host_->PointWith(fine ? shell::Pointer::Fine : shell::Pointer::Finger);
-  }
-  if (viewport_ && shown_) {
-    viewport_->SetPickRadius(PickRadius());
-  }
+    if (finePointer_ == fine) {
+        return;
+    }
+    finePointer_ = fine;
+    if (host_) {
+        host_->PointWith(fine ? shell::Pointer::Fine : shell::Pointer::Finger);
+    }
+    if (viewport_ && shown_) {
+        viewport_->SetPickRadius(PickRadius());
+    }
 #if defined(SPARK3D_HAS_QUICK_VTK)
-  if (quick_) {
-    quick_->SetPickRadius(PickRadius());
-  }
+    if (quick_) {
+        quick_->SetPickRadius(PickRadius());
+    }
 #endif
 }
 
@@ -1645,9 +1643,7 @@ void TabletBridge::orbit(double dx, double dy) {
     if (RenderOpen()) {
         host_->TurnRender(dx, dy);
     } else if (!SheetOpen()) {
-      OnView([=](auto &view) {
-        view.OrbitUpright(-dx * kDegreesPerPixel, dy * kDegreesPerPixel);
-      });
+        OnView([=](auto& view) { view.OrbitUpright(-dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
     }
 }
 

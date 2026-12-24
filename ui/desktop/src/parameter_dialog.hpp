@@ -161,9 +161,7 @@ public:
 
     /// Tells whether the panel holds changes that would be missed. Another
     /// command then asks what to do with them before it closes the panel.
-    void SetUnsaved(std::function<bool()> unsaved) {
-      unsaved_ = std::move(unsaved);
-    }
+    void SetUnsaved(std::function<bool()> unsaved) { unsaved_ = std::move(unsaved); }
 
     /// For a panel that shows something and changes nothing: leaves only this button in place of OK,
     /// Cancel and "+". `action` has to close the panel.

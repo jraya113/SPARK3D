@@ -89,7 +89,8 @@ enum class PageTouch { Tap, DoubleTap, DragStart, DragMove, DragEnd, DragCancel 
 
 /// What touches the page. A pen or a mouse hits what it points at. A finger
 /// covers it.
-enum class Pointer { Finger, Fine };
+enum class Pointer { Finger,
+                     Fine };
 
 /// Gives the tablet interface the commands, files and sketches of the desktop workspace, so that
 /// both work on the same document in the same way and every command is written only once.

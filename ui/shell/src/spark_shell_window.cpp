@@ -53,8 +53,7 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     tablet_->Bridge()->SetHost(desktop_);
     connect(desktop_, &desktop::DesktopWorkspace::SketchStateChanged,
             tablet_->Bridge(), &tablet::TabletBridge::UpdateSketch);
-    connect(desktop_, &desktop::DesktopWorkspace::PanelStateChanged,
-            tablet_->Bridge(), &tablet::TabletBridge::UpdatePanel);
+    connect(desktop_, &desktop::DesktopWorkspace::PanelStateChanged, tablet_->Bridge(), &tablet::TabletBridge::UpdatePanel);
     connect(desktop_, &desktop::DesktopWorkspace::SheetStateChanged,
             tablet_->Bridge(), &tablet::TabletBridge::UpdateSheet);
     connect(desktop_, &desktop::DesktopWorkspace::SheetRedrawn,

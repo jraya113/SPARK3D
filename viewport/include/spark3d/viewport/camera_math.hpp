@@ -54,9 +54,7 @@ struct CameraAxes {
 /// The camera moved around the vertical axis through its focal point, and up or
 /// down by an angle that ends right above and right below. The vertical axis
 /// always points up on the screen.
-[[nodiscard]] CameraState UprightCamera(const CameraState &camera,
-                                        double azimuthDegrees,
-                                        double elevationDegrees);
+[[nodiscard]] CameraState UprightCamera(const CameraState& camera, double azimuthDegrees, double elevationDegrees);
 
 /// The camera moved along its line of sight until a ball of this size around its focal point
 /// fills the view.

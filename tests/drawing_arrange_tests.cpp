@@ -79,20 +79,17 @@ protected:
 using DrawingSets = SheetTest;
 
 TEST_F(DrawingSets, AnEdgeCanBePickedNearItsEnd) {
-  // The lower edge goes from 0, 0 to 80, 0.
-  const auto isWhole = [&](double u, double v, double reach,
-                           PickFirst first = PickFirst::Nearest) {
-    const auto anchor = PickAnchor(geometry(), {u, v}, reach, false, first);
-    return anchor && anchor->kind == AnchorKind::Whole;
-  };
-  EXPECT_FALSE(isWhole(1.0, 0.1, 5.0))
-      << "close to the corner, the corner is meant";
-  EXPECT_TRUE(isWhole(4.0, 0.1, 5.0));
-  EXPECT_FALSE(isWhole(4.0, 0.1, 5.0, PickFirst::Points))
-      << "what is drawn still snaps to the corner";
-  // The edge at the left is 50 long. However far a click reaches, its corners
-  // leave the middle of it.
-  EXPECT_TRUE(isWhole(-0.1, 17.0, 6.0));
+    // The lower edge goes from 0, 0 to 80, 0.
+    const auto isWhole = [&](double u, double v, double reach, PickFirst first = PickFirst::Nearest) {
+        const auto anchor = PickAnchor(geometry(), {u, v}, reach, false, first);
+        return anchor && anchor->kind == AnchorKind::Whole;
+    };
+    EXPECT_FALSE(isWhole(1.0, 0.1, 5.0)) << "close to the corner, the corner is meant";
+    EXPECT_TRUE(isWhole(4.0, 0.1, 5.0));
+    EXPECT_FALSE(isWhole(4.0, 0.1, 5.0, PickFirst::Points)) << "what is drawn still snaps to the corner";
+    // The edge at the left is 50 long. However far a click reaches, its corners
+    // leave the middle of it.
+    EXPECT_TRUE(isWhole(-0.1, 17.0, 6.0));
 }
 
 TEST_F(DrawingSets, BaselineStacksFromTheFirstPick) {

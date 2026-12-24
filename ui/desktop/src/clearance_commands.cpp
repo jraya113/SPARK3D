@@ -97,8 +97,7 @@ void DesktopWorkspace::OnAnalyzeInterference() {
     auto* least = panel.AddLength(QStringLiteral("least"), tr("Smallest gap:"), settings.least, 0.0, 1.0e5);
     auto* touching = panel.AddCheck(QStringLiteral("touching"), tr("List parts that touch"), settings.withTouching);
     auto* check = panel.AddButton(QStringLiteral("clearanceCheck"), tr("Check"));
-    auto *checkAll = panel.AddButton(QStringLiteral("clearanceCheckAll"),
-                                     tr("Check All Parts"));
+    auto* checkAll = panel.AddButton(QStringLiteral("clearanceCheckAll"), tr("Check All Parts"));
     auto* summary = panel.AddNote(QStringLiteral("clearanceSummary"));
     auto* table = new QTreeWidget(&panel);
     table->setObjectName(QStringLiteral("clearanceTable"));
@@ -146,8 +145,7 @@ void DesktopWorkspace::OnAnalyzeInterference() {
             lines << tr("Not checked: %1.").arg(unknown);
         }
         if (const auto all = session_.ListBodies().size(); checked < all) {
-          lines.prepend(
-              tr("Checked only %1 of %2 parts.").arg(checked).arg(all));
+            lines.prepend(tr("Checked only %1 of %2 parts.").arg(checked).arg(all));
         }
         checkAll->setEnabled(!field->items.empty());
         if (!update.isEmpty()) {
@@ -188,8 +186,8 @@ void DesktopWorkspace::OnAnalyzeInterference() {
     };
     connect(check, &QPushButton::clicked, &panel, run);
     connect(checkAll, &QPushButton::clicked, &panel, [&]() {
-      panel.SetItems(field, {});
-      run();
+        panel.SetItems(field, {});
+        run();
     });
     const auto selected = [&]() -> const assembly::PairCheck* {
         const auto row = table->indexOfTopLevelItem(table->currentItem());

@@ -1044,12 +1044,10 @@ Vec2 DrawingCanvas::SnapSketch(const Vec2& at) const {
     const double reach = Reach() / (view ? view->scale : 1.0);
     const Vec2 raw = view ? drawing::FromSheet(*view, at) : at;
     if (view) {
-      const auto anchor =
-          drawing::PickAnchor(*GeometryOf(*view), raw, reach, view->hiddenLines,
-                              drawing::PickFirst::Points);
-      if (anchor && anchor->kind != AnchorKind::Whole) {
-        return anchor->last;
-      }
+        const auto anchor = drawing::PickAnchor(*GeometryOf(*view), raw, reach, view->hiddenLines, drawing::PickFirst::Points);
+        if (anchor && anchor->kind != AnchorKind::Whole) {
+            return anchor->last;
+        }
     }
     if (!clicks_.empty() && (tool_ == Tool::SheetLine || tool_ == Tool::SheetArc || tool_ == Tool::Magnet)) {
         if (tool_ == Tool::SheetLine && Length(Minus(raw, clicks_.front())) < reach) {
