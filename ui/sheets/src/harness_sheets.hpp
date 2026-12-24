@@ -5,9 +5,9 @@
 
 #include <vector>
 
-namespace spark3d::ui::desktop {
+namespace spark3d::ui::sheets {
 
 /// Every cable harness of the model, the way drawings show it.
 [[nodiscard]] std::vector<drawing::HarnessSheet> HarnessSheetsOf(const document::ICommandSession& session);
 
-} // namespace spark3d::ui::desktop
+} // namespace spark3d::ui::sheets

@@ -38,6 +38,12 @@ public:
     [[nodiscard]] tablet::QuickVtkViewport* Viewport() const noexcept { return viewport_; }
     [[nodiscard]] const document::DocumentSession& Session() const noexcept { return session_; }
 
+    /// Adds "Open from PDM" to the start screen. It shows the QML `page` over the start screen, and the
+    /// page finds `vault` under that name. The page goes away when a file opens or when it emits its
+    /// signal closed(). Its function goBack(), if it has one, returns false when the back button may
+    /// close it. `vault` must outlive the window. Null takes the button away.
+    void SetVault(QObject* vault, const QUrl& page);
+
 public slots:
     /// A file that another app shows with this one.
     void OpenUrl(const QUrl& url);

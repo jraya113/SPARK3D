@@ -6,7 +6,6 @@
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "parameter_dialog.hpp"
-#include "spark3d/document/animation.hpp"
 #include "spark3d/drawing/arrange.hpp"
 
 #include <QActionGroup>
@@ -102,34 +101,6 @@ std::vector<DesktopWorkspace::OverlayChoice> DesktopWorkspace::OverlayChoices(in
         choices.push_back({tr("Parameter %1").arg(QString::fromStdString(p.name)), {Overlay::Kind::Parameter, 0, p.name, p.value}});
     }
     return choices;
-}
-
-drawing::Poser DesktopWorkspace::PoserFor(int source) const {
-    const auto choices = drawingFile_ ? std::vector<OverlayChoice>{} : OverlayChoices();
-    if (std::all_of(choices.begin(), choices.end(), [](const OverlayChoice& each) { return each.now.kind == Overlay::Kind::Arrangement; })) {
-        return {};
-    }
-    // The document can change or close before a view asks for another position.
-    return [copy = std::shared_ptr<const document::ICommandSession>(session_.Copy()), source](const Overlay& overlay) {
-        using Out = kernel::Result<std::vector<drawing::ModelBody>>;
-        using Kind = document::AnimationAction::Kind;
-        document::AnimationAction action;
-        action.kind = overlay.kind == Overlay::Kind::Turn ? Kind::TurnJoint : overlay.kind == Overlay::Kind::Slide ? Kind::SlideJoint
-                                                                                                                   : Kind::Parameter;
-        action.target = overlay.target;
-        action.from = action.to = overlay.value;
-        const auto moved = copy->Copy();
-        if (const auto result = document::ShowAt(*moved, {{action}}, 0.0); !result.ok) {
-            return Out::Failure(result.error);
-        }
-        std::vector<drawing::ModelBody> bodies;
-        for (const auto& body : moved->ListBodies()) {
-            if (auto shape = moved->GetBodyShape(body.id)) {
-                bodies.push_back({drawing::SourcePrefix(source) + body.id, std::move(shape.value), {}});
-            }
-        }
-        return Out::Success(std::move(bodies));
-    };
 }
 
 void DesktopWorkspace::OnOverlayView(int id) {

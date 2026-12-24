@@ -26,8 +26,12 @@ std::filesystem::path NameAsPath(const QString& file) {
     return std::filesystem::path(QFileInfo(file).fileName().toStdU16String());
 }
 
+bool IsDrawing(const QString& file) {
+    return sheets::IsDrawingFile(NameAsPath(file));
+}
+
 QString KindOf(const QString& file) {
-    return QFileInfo(file).suffix().toUpper();
+    return IsDrawing(file) ? PhoneModel::tr("Drawing") : QFileInfo(file).suffix().toUpper();
 }
 
 /// "420 g" or "1.35 kg"
@@ -58,6 +62,7 @@ void PhoneModel::ReadShelf() {
         recents_ << QVariantMap{{QStringLiteral("id"), entry.id},
                                 {QStringLiteral("name"), QFileInfo(entry.file).completeBaseName()},
                                 {QStringLiteral("kind"), KindOf(entry.file)},
+                                {QStringLiteral("icon"), IsDrawing(entry.file) ? QStringLiteral("drawing") : QStringLiteral("part")},
                                 {QStringLiteral("opened"), QLocale().toString(entry.opened.toLocalTime().date(), QLocale::ShortFormat)}};
     }
 }
@@ -80,24 +85,64 @@ PhoneModel::Outcome PhoneModel::Load(const ModelShelf::Entry& entry) {
     Outcome out;
     out.entry = entry;
     out.title = QFileInfo(entry.file).completeBaseName();
-    out.model = LoadModel(entry.path);
+    if (sheets::IsDrawingFile(entry.path)) {
+        LoadSheets(entry.path, out);
+    } else {
+        out.model = LoadModel(entry.path);
+    }
     for (const auto& part : MissingParts(entry.path)) {
         const QString name = QString::fromStdU16String(part.filename().u16string());
         if (!out.missing.contains(name)) {
             out.missing << name;
         }
     }
-    if (*out.model && out.model->value.failedSteps > 0) {
+    if (!out.missing.isEmpty()) {
+        out.message.clear(); // The interface shows them anyway.
+    }
+    if (out.model && *out.model && out.model->value.failedSteps > 0) {
         out.message = tr("Some steps of this model could not be rebuilt, so it may look incomplete.");
     }
     return out;
 }
 
+void PhoneModel::LoadSheets(const std::filesystem::path& file, Outcome& out) {
+    auto read = sheets::LoadDrawing(file);
+    if (!read) {
+        out.error = read.error;
+        return;
+    }
+    if (!read.value.problems.empty()) {
+        out.message = Text(read.value.problems.front());
+    }
+    const auto& all = read.value.drawing.sheets;
+    if (all.empty()) {
+        out.error = tr("The drawing has no sheets.").toStdString();
+        return;
+    }
+    const auto first = std::find_if(all.begin(), all.end(), sheets::HasContent);
+    const int index = first == all.end() ? 0 : static_cast<int>(first - all.begin());
+    out.drawing = std::make_shared<const sheets::ReadDrawing>(std::move(read.value));
+    Compose(index, out);
+}
+
+void PhoneModel::Compose(int sheet, Outcome& out) {
+    out.sheetIndex = sheet;
+    out.sheet = std::make_shared<const drawing::SheetGraphics>(out.drawing->Compose(static_cast<std::size_t>(sheet)));
+}
+
+void PhoneModel::LeaveDrawing() {
+    hasDrawing_ = onlyDrawing_ = false;
+    drawing_.reset();
+    sheet_.reset();
+    sheets_.clear();
+    sheetIndex_ = 0;
+}
+
 void PhoneModel::Take(Outcome& outcome) {
     busy_ = false;
     ReadShelf();
-    if (outcome.model && !*outcome.model) {
-        const QString reason = Text(outcome.model->error);
+    if (!outcome.error.empty() || (outcome.model && !*outcome.model)) {
+        const QString reason = Text(outcome.model ? outcome.model->error : outcome.error);
         error_ = outcome.title.isEmpty() ? reason : tr("%1 was not opened. %2").arg(outcome.title, reason);
         if (outcome.entry && (!entry_ || entry_->id != outcome.entry->id)) {
             shelf_.Remove(outcome.entry->id); // It would fail again.
@@ -113,7 +158,29 @@ void PhoneModel::Take(Outcome& outcome) {
             materialData_ = std::move(model.materialData);
             missing_ = outcome.missing;
             opened_ = true;
+            LeaveDrawing();
+            hasDrawing_ = model.hasDrawing;
             emit loaded(model.bodies, model.finish);
+        } else if (outcome.entry) { // A drawing in a file of its own
+            session_ = document::DocumentSession();
+            entry_ = std::move(outcome.entry);
+            title_ = outcome.title;
+            material_.clear();
+            materialData_.clear();
+            missing_ = outcome.missing;
+            opened_ = true;
+            LeaveDrawing();
+            hasDrawing_ = onlyDrawing_ = true;
+            emit loaded({}, {});
+        }
+        if (outcome.drawing) {
+            drawing_ = std::move(outcome.drawing);
+            sheet_ = std::move(outcome.sheet);
+            sheetIndex_ = outcome.sheetIndex;
+            sheets_.clear();
+            for (const auto& each : drawing_->drawing.sheets) {
+                sheets_ << Text(each.name);
+            }
         }
         if (!outcome.message.isEmpty()) {
             emit Message(outcome.message);
@@ -142,12 +209,14 @@ void PhoneModel::Open(const QStringList& files) {
         QStringList documents;
         std::vector<FoundFile> parts;
         for (const auto& file : files) {
-            if (IsDocument(NameAsPath(file))) {
-                documents << file;
+            if (IsOwnFile(NameAsPath(file))) {
                 parts.push_back({file, QFileInfo(file).fileName(), {}});
+                if (CanLoad(NameAsPath(file))) { // A presentation only belongs to a drawing here.
+                    documents << file;
+                }
             }
         }
-        if (documents.size() < 2) {
+        if (parts.size() < 2 || documents.isEmpty()) {
             const auto entry = shelf_.Add(documents.isEmpty() ? files.front() : documents.front());
             if (!entry) {
                 return fail(entry.error);
@@ -211,7 +280,7 @@ void PhoneModel::pickFiles() {
     // The picker runs its own event loop, which must not start inside the tap that asked for it.
     QTimer::singleShot(0, this, [this]() {
         // Android knows few of these endings, so a filter would grey out files that open well.
-        Open(QFileDialog::getOpenFileNames(nullptr, tr("Open a model")));
+        Open(QFileDialog::getOpenFileNames(nullptr, tr("Open a model or a drawing")));
     });
 }
 
@@ -247,6 +316,42 @@ void PhoneModel::removeRecent(const QString& id) {
     }
 }
 
+void PhoneModel::SetVaultPage(const QUrl& page) {
+    vaultPage_ = page;
+    emit Changed();
+}
+
+void PhoneModel::showDrawing() {
+    if (hasDrawing_ && drawing_ && !sheet_) {
+        showSheet(sheetIndex_);
+    } else if (hasDrawing_ && !sheet_ && entry_) {
+        Run(tr("Drawing the views"), [file = entry_->path]() {
+            Outcome out;
+            LoadSheets(file, out);
+            return out;
+        });
+    }
+}
+
+void PhoneModel::showSheet(int index) {
+    if (!drawing_ || index < 0 || index >= sheets_.size() || (sheet_ && index == sheetIndex_)) {
+        return;
+    }
+    Run(tr("Drawing the views"), [drawing = drawing_, index]() {
+        Outcome out;
+        out.drawing = drawing;
+        Compose(index, out);
+        return out;
+    });
+}
+
+void PhoneModel::showModel() {
+    if (sheet_ && !onlyDrawing_ && !busy_) {
+        sheet_.reset();
+        emit Changed();
+    }
+}
+
 void PhoneModel::openExample() {
     Run(tr("Building the example"), []() {
         Outcome out;
@@ -264,6 +369,7 @@ void PhoneModel::close() {
     entry_.reset();
     title_.clear();
     missing_.clear();
+    LeaveDrawing();
     session_ = document::DocumentSession();
     emit Closed();
     emit Changed();

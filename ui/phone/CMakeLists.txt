@@ -8,10 +8,12 @@ add_library(spark3d_ui_phone STATIC
     include/spark3d/ui/phone/model_shelf.hpp
     include/spark3d/ui/phone/phone_model.hpp
     include/spark3d/ui/phone/phone_window.hpp
+    include/spark3d/ui/phone/sheet_view.hpp
     src/model_loader.cpp
     src/model_shelf.cpp
     src/phone_model.cpp
     src/phone_window.cpp
+    src/sheet_view.cpp
     phone_resources.qrc
 )
 add_library(spark3d::ui_phone ALIAS spark3d_ui_phone)
@@ -29,6 +31,7 @@ target_include_directories(spark3d_ui_phone
 target_link_libraries(spark3d_ui_phone
     PUBLIC
         spark3d_compile_options
+        spark3d::ui_sheets
         spark3d::ui_tablet
         spark3d::viewport
         spark3d::document

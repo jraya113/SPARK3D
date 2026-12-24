@@ -11,6 +11,7 @@ Rectangle {
     color: "#ffffff"
     property string sheet: "" // "parts", "views" or "look"
     property bool partsLater: false // The note about missing parts was closed
+    property bool vaultOpen: false // The page of phone.vaultPage covers the start screen
     readonly property bool unfolded: width >= 600 && height >= 480
     readonly property bool sideways: !unfolded && width > height
     readonly property bool exploded: tabletBridge.spread > 0
@@ -52,8 +53,20 @@ Rectangle {
         }
         if (phone.error.length > 0) {
             phone.dismissError()
+        } else if (vaultOpen) {
+            // The page may have steps of its own to go back.
+            const page = vaultLoader.item
+            if (!page || typeof page.goBack !== "function" || !page.goBack()) {
+                vaultOpen = false
+            }
         } else if (!phone.opened) {
             return false
+        } else if (phone.showsSheet) {
+            if (phone.onlyDrawing) {
+                phone.close()
+            } else {
+                phone.showModel()
+            }
         } else if (sheet.length > 0) {
             sheet = ""
         } else if (tabletBridge.measure.on) {
@@ -88,6 +101,7 @@ Rectangle {
         function onLoaded() {
             root.sheet = ""
             root.partsLater = false
+            root.vaultOpen = false
         }
     }
 
@@ -119,46 +133,11 @@ Rectangle {
             height: 76
         }
 
-        Panel {
+        MissingNote {
             id: note
             objectName: "missingNote"
             visible: phone.missing.length > 0 && !root.partsLater
-            x: 8
-            y: 8
-            width: Math.min(parent.width - 16, 440)
-            height: noteText.implicitHeight + 64
-            Text {
-                textFormat: Text.PlainText
-                id: noteText
-                x: 14
-                y: 12
-                width: parent.width - 28
-                text: phone.missing.length === 1 ? qsTr("The part %1 is in another file.").arg(phone.missing[0])
-                                                 : qsTr("%1 parts are in other files, such as %2.").arg(phone.missing.length).arg(phone.missing[0])
-                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                maximumLineCount: 3
-                elide: Text.ElideRight
-                color: Theme.ink
-                font.pixelSize: 14
-            }
-            Row {
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: 6
-                IconButton {
-                    height: 40
-                    wide: true
-                    text: qsTr("Not now")
-                    onClicked: root.partsLater = true
-                }
-                IconButton {
-                    height: 40
-                    wide: true
-                    active: true
-                    text: qsTr("Choose the folder")
-                    onClicked: phone.pickPartFolder()
-                }
-            }
+            onLater: root.partsLater = true
         }
 
         // Panels of the tools that are on. They leave the model free above them, or beside them.
@@ -394,7 +373,7 @@ Rectangle {
     }
     Rectangle {
         id: topBar
-        width: root.width - (root.sideways ? toolbar.width : 0)
+        width: root.width - (root.sideways && !phone.showsSheet ? toolbar.width : 0)
         height: root.sideways ? 46 : 52
         color: "#ffffff"
         IconButton {
@@ -411,7 +390,7 @@ Rectangle {
         Text {
             textFormat: Text.PlainText
             x: closeButton.x + closeButton.width + 4
-            width: openButton.x - x - 6
+            width: (drawingButton.visible ? drawingButton.x : openButton.x) - x - 6
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideMiddle
             text: phone.title
@@ -420,6 +399,25 @@ Rectangle {
             color: Theme.ink
             font.pixelSize: 17
             font.weight: Font.DemiBold
+        }
+        IconButton {
+            id: drawingButton
+            objectName: "drawingButton"
+            visible: phone.hasDrawing && !phone.onlyDrawing
+            anchors.right: openButton.left
+            anchors.verticalCenter: parent.verticalCenter
+            height: 42
+            wide: true
+            icon: phone.showsSheet ? "part" : "drawing"
+            text: phone.showsSheet ? qsTr("Model") : qsTr("Drawing")
+            onClicked: {
+                if (phone.showsSheet) {
+                    phone.showModel()
+                } else {
+                    root.sheet = ""
+                    phone.showDrawing()
+                }
+            }
         }
         IconButton {
             id: openButton
@@ -442,6 +440,7 @@ Rectangle {
     Rectangle {
         id: toolbar
         objectName: "toolbar"
+        visible: !phone.showsSheet
         readonly property real share: root.sideways ? height / root.tools.length : width / root.tools.length
         x: root.sideways ? root.width - width : stage.x
         y: root.sideways ? 0 : root.height - height
@@ -471,10 +470,34 @@ Rectangle {
         }
     }
 
+    SheetStage {
+        objectName: "sheetStage"
+        visible: phone.showsSheet
+        y: topBar.height
+        width: root.width
+        height: root.height - y
+        noteVisible: phone.missing.length > 0 && !root.partsLater
+        onLater: root.partsLater = true
+    }
+
     StartScreen {
         objectName: "startScreen"
         anchors.fill: parent
         visible: !phone.opened
+        onVaultWanted: root.vaultOpen = true
+    }
+    // A page of the app that opens files from somewhere else. It ends with its signal closed().
+    Loader {
+        id: vaultLoader
+        objectName: "vaultPage"
+        anchors.fill: parent
+        active: root.vaultOpen && !phone.opened
+        source: phone.vaultPage
+    }
+    Connections {
+        target: vaultLoader.item
+        ignoreUnknownSignals: true
+        function onClosed() { root.vaultOpen = false }
     }
 
     Rectangle {
