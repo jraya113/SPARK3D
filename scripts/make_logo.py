@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Draws the SPARK3D logo, the app icons and the side picture of the Windows installer as SVG files.
 
-The word SPARK is gold on royal blue. A symbol follows it that reads as 3D: two bursts of sparks form
-a 3, and their longest sparks the D around it. Only shapes and gradients that Qt's SVG reader knows are used.
+The word SPARK is gold on royal blue. A symbol follows it that reads as 3D: two bursts of sparks start
+on the straight edge of a D, and their thick ends form its round edge, which is the right side of a 3 too. Only shapes and gradients that Qt's SVG reader knows are used.
 """
 import math
 import pathlib
@@ -44,20 +44,6 @@ LETTERS = {
 }
 
 
-def outline_point(t, width, stem):
-    """A point on the outline of a D without its left edge; t runs from 0 (top) to 1 (bottom)."""
-    flat = width * 0.44 - stem
-    a, b = width - stem - flat, 50
-    arc = math.pi * math.sqrt((a * a + b * b) / 2)
-    s = t * (2 * flat + arc)
-    if s < flat:
-        return stem + s, 0
-    if s > flat + arc:
-        return stem + 2 * flat + arc - s, 100
-    angle = (s - flat) / arc * math.pi
-    return stem + flat + a * math.sin(angle), 50 - b * math.cos(angle)
-
-
 def polygon(points):
     return "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in points) + " Z"
 
@@ -67,68 +53,86 @@ def star(x, y, s):
     return polygon([(x, y - s), (x + q, y - q), (x + s, y), (x + q, y + q), (x, y + s), (x - q, y + q), (x - s, y), (x - q, y - q)])
 
 
-def ray(origin, r, angle, off=0.0):
-    """The point at distance r from the origin of a burst, moved sideways by off."""
-    return origin[0] + r * math.cos(angle) - off * math.sin(angle), origin[1] + r * math.sin(angle) + off * math.cos(angle)
-
-
-UPPER, LOWER = (27, 28), (26, 72)  # Where the two bursts start
+BURST = (4, 27)  # Where the upper burst starts, on the straight edge. The lower one is its mirror image.
 MARK_WIDTH = 98
+BAR = 49.4  # Where the sparks of the upper burst end that form the middle bar of the 3
 
 
-def bow(origin, rx, ry, first, last, band, waist):
-    """One bow of the 3: a burst whose sparks are thickest near their tips. Angles in degrees."""
-    def rim(angle):  # Distance from the origin to an ellipse whose middle is 3 to the right
-        dx, dy, e = math.cos(angle) / rx, math.sin(angle) / ry, -3 / rx
-        a, b, c = dx * dx + dy * dy, 2 * dx * e, e * e - 1
-        return (-b + math.sqrt(b * b - 4 * a * c)) / (2 * a)
-
-    paths = []
-    sparks, gap, thread = 16, 0.7, 0.9
-    step = (last - first) / sparks
-    for i in range(sparks):
-        a1, am, a2 = (math.radians(first + step * (i + k)) for k in (0, 0.5, 1))
-        r1, rm, r2 = rim(a1), rim(am), rim(a2)
-        if math.degrees(am) * waist > 58:  # The middle bar of the 3. Threads would close the bows here.
-            paths.append(polygon([ray(origin, rm - band, am), ray(origin, r1 - band * 0.7, a1, gap / 2), ray(origin, r1 - 1.56, a1, gap / 2),
-                                  ray(origin, rm + 0.6, am), ray(origin, r2 - 1.56, a2, -gap / 2), ray(origin, r2 - band * 0.7, a2, -gap / 2)]))
-            continue
-        start = max(rm - band - 4, 2)
-        paths.append(polygon([origin, ray(origin, start, am, -thread / 2), ray(origin, r1 - band * 0.75, a1, gap / 2), ray(origin, r1 - 2.6, a1, gap / 2),
-                              ray(origin, rm + (0.4 if i % 2 else 3.2), am), ray(origin, r2 - 2.6, a2, -gap / 2),
-                              ray(origin, r2 - band * 0.75, a2, -gap / 2), ray(origin, start, am, thread / 2)]))
-    return " ".join(paths)
+def edge_line():
+    """The line where the sparks of the upper burst end: top, round edge and middle bar, as many short steps."""
+    line = [(x, 0) for x in range(47)]
+    for i in range(1, 181):
+        y = i * 50 / 180
+        if y <= BAR:  # The round edge steps back a little in the middle.
+            line.append((46 + 50 * math.sqrt(1 - ((y - 50) / 50) ** 2) - 4 * math.exp(-(((y - 50) / 11) ** 2)), y))
+    right = line[-1][0]
+    steps = int(right - 38)
+    return line + [(right - (right - 38) * k / steps, BAR) for k in range(1, steps + 1)]
 
 
-def long_sparks():
-    """The D: long sparks of both bursts that end on its outline, and its straight left edge."""
-    def polar(origin, t):
-        x, y = outline_point(t, 96, 14)
-        return math.hypot(x - origin[0], y - origin[1]), math.atan2(y - origin[1], x - origin[0])
+def from_burst(point, further=0.0, aside=0.0):
+    """The point moved away from the start of the burst, and across that direction."""
+    dx, dy = point[0] - BURST[0], point[1] - BURST[1]
+    d = math.hypot(dx, dy)
+    return point[0] + (dx * further - dy * aside) / d, point[1] + (dy * further + dx * aside) / d
 
-    paths, count = [], 11
-    for origin, mirrored in ((UPPER, False), (LOWER, True)):
-        for i in range(count):
-            t = [(i + k) / count / 2 for k in (0, 0.5, 1)]
-            (r1, a1), (rm, am), (r2, a2) = (polar(origin, 1 - k if mirrored else k) for k in t)
-            g = 0.5 if a2 > a1 else -0.5
-            paths.append(polygon([origin, ray(origin, rm * 0.62, am, -0.6), ray(origin, r1 * 0.76, a1, g), ray(origin, r1 - 6, a1, g),
-                                  ray(origin, rm + (1 if i % 2 else 6), am), ray(origin, r2 - 6, a2, -g), ray(origin, r2 * 0.76, a2, -g),
-                                  ray(origin, rm * 0.62, am, 0.6)]))
-    edge = [[(0, -4), (6, 4), (4, 18), (0, 27)], [(7, 5), (10.5, 0), (14, 6), (9, 17), (0, 27), (5, 18)]]
-    paths += [polygon(p) for p in edge] + [polygon([(x, 100 - y) for x, y in p]) for p in edge]
-    return " ".join(paths + [polygon([(0, 27), (5, 38), (5, 62), (0, 73)])])
+
+def sparks():
+    """The upper burst: the thick ends of its sparks, their thin starts, and short sparks around its middle."""
+    line = edge_line()
+    ways = [0]
+    for a, b in zip(line, line[1:]):
+        ways.append(ways[-1] + math.dist(a, b))
+    bar = ways[max(i for i, q in enumerate(line) if q[1] < BAR - 0.01)]  # The middle bar starts here.
+
+    def at(way):
+        i = max(1, next((k for k, w in enumerate(ways) if w >= way), len(ways) - 1))
+        k = min(1, (way - ways[i - 1]) / (ways[i] - ways[i - 1]))
+        return tuple(a + (b - a) * k for a, b in zip(line[i - 1], line[i]))
+
+    def inside(point, depth):
+        """The point on the way back to the burst that is this deep inside the edge."""
+        back = 0
+        while back < math.dist(point, BURST) - 6 and min(math.dist(from_burst(point, -back), q) for q in line[::2]) < depth:
+            back += 0.5
+        return from_burst(point, -back)
+
+    ends, starts, count, wide = [], [], 18, 2.2  # The sparks of the bar are wider.
+    total = bar + (ways[-1] - bar) / wide
+    for i in range(count):
+        first, middle, last = (w if w < bar else bar + (w - bar) * wide for w in (total * (i + k) / count for k in (0, 0.5, 1)))
+        in_bar = middle > bar
+        depth = 14 - 6.5 * min(1, max(0, (middle - bar + 12) / 24))
+        short, long = (-0.5, 0) if in_bar else (-2, 3.5 if i % 2 else 0.3)
+        a, m, b = at(first), at(middle), at(last)
+        start = inside(m, depth + 3)
+        ends.append([start, from_burst(inside(a, depth), 0, 0.5), from_burst(from_burst(a, short), 0, 0.5), from_burst(m, long),
+                     from_burst(from_burst(b, short), 0, -0.5), from_burst(inside(b, depth), 0, -0.5)])
+        if not in_bar:
+            half = (0.75 if i % 2 else 0.5)
+            thick = tuple(o + (q - o) * 0.55 for o, q in zip(BURST, start))
+            starts.append([BURST, from_burst(thick, 0, -half), start, from_burst(thick, 0, half)])
+    around = []
+    for k in range(9):
+        angle, r = math.radians(-78 + k * 19.5), (15, 10)[k % 2]
+        around.append([BURST] + [(BURST[0] + q * r * math.cos(angle + t), BURST[1] + q * r * math.sin(angle + t)) for q, t in ((0.45, -0.16), (1, 0), (0.45, 0.16))])
+    return ends, starts, around
 
 
 def mark_svg():
-    """The 3 inside the D: two bursts of sparks make the 3, and their longest sparks the D."""
+    """The 3 and the D that share their round edge of sparks."""
+    def twice(shapes):
+        return " ".join(polygon(q) + " " + polygon([(x, 100 - y) for x, y in q]) for q in shapes)
+
     def painted(path, fill, edge):
         return (f'<path d="{path}" fill="{EDGE}" stroke="{EDGE}" stroke-width="{edge}" stroke-linejoin="round"/>'
                 f'<path d="{path}" fill="{fill}"/>')
 
-    three = bow(UPPER, 29, 21, -155, 118, 11, 1) + " " + bow(LOWER, 32, 22, -118, 155, 11.5, -1)
-    return (painted(long_sparks(), "url(#gold)", 3) + painted(three, "#fff0a8", 2)
-            + f'<path d="{star(*UPPER, 10)} {star(*LOWER, 10)}" fill="#ffffff"/>')
+    ends, starts, around = sparks()
+    x, y = BURST
+    return (painted(polygon([(0, -1), (7, 2), (7, 98), (0, 101)]), "url(#gold)", 3) + f'<path d="{twice(starts)}" fill="#ffd54a"/>'
+            + painted(twice(around), "url(#gold)", 1) + painted(twice(ends), "#fff0a8", 2.4)
+            + f'<path d="{star(x, y, 11)} {star(x, 100 - y, 11)}" fill="#ffffff"/>')
 
 
 def word():
@@ -185,7 +189,7 @@ def android_layer():
 
 
 def setup_side():
-    """The picture on the left of the Windows installer: the D above, the name below."""
+    """The picture on the left of the Windows installer: the symbol above, the name below."""
     body, width = word()
     lines = "".join(f'<path d="M-20 {y} L164 {y - 106} L348 {y} M-20 {y - 106} L164 {y} L348 {y - 106}"/>' for y in (520, 560, 600, 640))
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 328 628" width="328" height="628">{defs(628)}'
