@@ -20,6 +20,7 @@
 #include <QLocale>
 #include <QPainter>
 #include <QRegion>
+#include <QScopeGuard>
 #include <QStyleHints>
 #include <QTimer>
 
@@ -1028,9 +1029,12 @@ void TabletBridge::UpdateSelection(const viewport::SelectionInfo&) {
 }
 
 void TabletBridge::Picked(const viewport::SelectionInfo& item, double x, double y, bool twice) {
-    if (lastTap_) {
-        sinceTap_.restart(); // Looking up the item took a moment that is not the person's.
-    }
+    // Looking up the item and showing it as selected takes a moment that is not the person's.
+    const auto restart = qScopeGuard([this]() {
+        if (lastTap_) {
+            sinceTap_.restart();
+        }
+    });
     if (PanelOpen()) {
         if (!twice && viewport_) {
             viewport_->ClickItem(item);

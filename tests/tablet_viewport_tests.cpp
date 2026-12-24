@@ -15,6 +15,7 @@
 #include <QQuickItem>
 #include <QQuickVTKItem.h>
 #include <QQuickWidget>
+#include <QScopeGuard>
 #include <QStyleHints>
 #include <QTest>
 #include <QtTest/qtesttouch.h>
@@ -252,6 +253,12 @@ TEST_F(TabletViewportTest, TapsCollectFacesAndASectionOpensTheModel) {
 }
 
 TEST_F(TabletViewportTest, DoubleTapWhereTheArrowAppearsSelectsTheBody) {
+    // The second tap comes only after the picture was shown. The graphics driver can hold that up
+    // for more than a second, seen while the screen was locked and off, which is longer than a
+    // double tap may take. This test is about what the taps do, so it gives them more time. That
+    // the app's own work does not count is tested in tablet_controls_tests.cpp.
+    const auto oldInterval = qScopeGuard([before = QApplication::doubleClickInterval()]() { QApplication::setDoubleClickInterval(before); });
+    QApplication::setDoubleClickInterval(3000);
     SyncAll();
     ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
     auto* bridge = workspace_->Bridge();

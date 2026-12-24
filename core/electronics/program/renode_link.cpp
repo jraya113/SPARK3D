@@ -53,6 +53,7 @@ std::string Word(const std::filesystem::path& path) {
 RenodeLink::RenodeLink(const std::filesystem::path& program, const std::filesystem::path& script) {
     const auto folder = script.parent_path();
     const auto first = folder / "start.resc";
+    const auto settings = folder / "renode.cfg";
     {
         std::ofstream out(first, std::ios::binary);
         out << "include " << Word(script) << "\nemulation CreateExternalControlClient \"spark3d\" " << program_.Port() << "\n";
@@ -60,15 +61,23 @@ RenodeLink::RenodeLink(const std::filesystem::path& program, const std::filesyst
             Fail("The files for Renode could not be written");
         }
     }
-    // The settings and the history that Renode keeps go into the folder too, not to those of the person.
+    {
+        // The settings and the history that Renode keeps go into the folder too, not to those of the
+        // person. All Renodes would share that history, and one that finds it in use ends at once.
+        std::ofstream out(settings, std::ios::binary);
+        out << "[general]\nhistory-path = " << Utf8(folder / "history") << "\n";
+        if (!out) {
+            Fail("The files for Renode could not be written");
+        }
+    }
     const std::string command = "include " + Word(first);
 #ifdef _WIN32
     const std::vector<std::wstring> arguments{L"--plain", L"--disable-gui", L"--hide-log", L"--port", L"-1", L"--config",
-                                              (folder / "renode.cfg").wstring(), L"--execute",
+                                              settings.wstring(), L"--execute",
                                               std::filesystem::path(std::u8string(command.begin(), command.end())).wstring()};
 #else
     const std::vector<std::string> arguments{"--plain", "--disable-gui", "--hide-log", "--port", "-1", "--config",
-                                             (folder / "renode.cfg").string(), "--execute", command};
+                                             settings.string(), "--execute", command};
 #endif
     program_.Start(program, arguments, folder, "Renode did not accept the chip or its program. SPARK3D needs Renode 1.17");
 
