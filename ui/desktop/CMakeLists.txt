@@ -152,6 +152,8 @@ add_library(spark3d_ui_desktop STATIC
     src/render_canvas.hpp
     src/render_page.cpp
     src/render_page.hpp
+    src/render_parts.cpp
+    src/render_parts.hpp
     src/render_settings.cpp
     src/render_settings.hpp
     src/ribbon_part_tab.cpp

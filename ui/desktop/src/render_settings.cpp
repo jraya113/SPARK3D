@@ -135,6 +135,17 @@ std::string ToText(const RenderSettings& s, const QString& document, QStringList
         }
     }
     out[QLatin1String("materials")] = bodies;
+    QJsonArray parts;
+    for (const auto& [part, id] : s.partMaterials) {
+        if (const QString kept = material(id); !kept.isEmpty()) {
+            parts.append(QJsonObject{{QStringLiteral("body"), QString::fromStdString(part.first)},
+                                     {QStringLiteral("part"), QString::fromStdString(part.second)},
+                                     {QStringLiteral("material"), kept}});
+        }
+    }
+    if (!parts.isEmpty()) {
+        out[QLatin1String("partMaterials")] = parts;
+    }
     QJsonObject sizes;
     for (const auto& [id, size] : s.folderSizes) {
         const QString folder = QString::fromStdString(id).mid(static_cast<int>(QLatin1String(kFolderMaterial).size()));
@@ -205,6 +216,15 @@ std::optional<RenderSettings> FromText(const std::string& text, const QString& d
             s.bodyMaterials[body] = id;
         } else {
             s.faceMaterials[{body, face}] = id;
+        }
+    }
+    for (const auto& value : in.value(QLatin1String("partMaterials")).toArray()) {
+        const QJsonObject entry = value.toObject();
+        const std::string body = entry.value(QLatin1String("body")).toString().toStdString();
+        const std::string part = entry.value(QLatin1String("part")).toString().toStdString();
+        const std::string id = material(entry.value(QLatin1String("material")).toString());
+        if (!body.empty() && !part.empty() && !id.empty()) {
+            s.partMaterials[{body, part}] = id;
         }
     }
     const QJsonObject sizes = in.value(QLatin1String("folderSizes")).toObject();

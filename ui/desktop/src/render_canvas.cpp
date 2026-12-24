@@ -367,12 +367,12 @@ void RenderCanvas::TurnBy(const QPointF& by) {
 
 void RenderCanvas::mouseReleaseEvent(QMouseEvent* event) {
     if (!dragged_ && event->button() == Qt::LeftButton && grip_.lamp < 0) {
-        Tap(event->position());
+        Tap(event->position(), (event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier)) != 0);
     }
     grip_ = {};
 }
 
-void RenderCanvas::Tap(const QPointF& at) {
+void RenderCanvas::Tap(const QPointF& at, bool add) {
     if (const Grip grip = GripAt(at); grip.lamp >= 0) {
         emit LampPicked(grip.lamp);
         return;
@@ -380,7 +380,7 @@ void RenderCanvas::Tap(const QPointF& at) {
     const QRectF place = PictureRect();
     if (place.contains(at)) {
         const QPointF inside = at - place.topLeft();
-        emit Clicked(inside.x() / place.width(), inside.y() / place.height());
+        emit Clicked(inside.x() / place.width(), inside.y() / place.height(), add);
     }
 }
 
