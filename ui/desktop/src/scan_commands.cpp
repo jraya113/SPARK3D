@@ -298,9 +298,9 @@ void DesktopWorkspace::OnFindRegions() {
 
     const auto chosen = [&]() {
         std::vector<int> rows;
-        for (int row = 0; row < list->count(); ++row) {
-            if (list->item(row)->isSelected()) {
-                rows.push_back(row);
+        for (int i = 0; i < list->count(); ++i) {
+            if (list->item(i)->isSelected()) {
+                rows.push_back(i);
             }
         }
         return rows;
@@ -345,8 +345,8 @@ void DesktopWorkspace::OnFindRegions() {
         for (std::size_t i = 0; i < open.regions.regions.size(); ++i) {
             QPixmap color(14, 14);
             color.fill(QColor(colors[i][0], colors[i][1], colors[i][2]));
-            auto* row = new QListWidgetItem(QIcon(color), Describe(open.regions.regions[i], Unit()), list);
-            row->setSelected(std::find(select.begin(), select.end(), static_cast<int>(i)) != select.end());
+            auto* item = new QListWidgetItem(QIcon(color), Describe(open.regions.regions[i], Unit()), list);
+            item->setSelected(std::find(select.begin(), select.end(), static_cast<int>(i)) != select.end());
         }
         if (!select.empty()) {
             list->scrollToItem(list->item(select.back()));
