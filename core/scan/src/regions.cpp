@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <limits>
+#include <map>
 #include <numbers>
 #include <numeric>
 #include <queue>
@@ -97,7 +99,7 @@ bool IsBetter(const FittedShape& shape, const std::optional<FittedShape>& simple
 } // namespace
 
 double ScanMesh::ErrorFor(const FindOptions& options) const {
-    return options.error > 0.0 ? options.error : std::max(3.0 * scatter_, 2.0e-5 * size_);
+    return options.error > 0.0 ? options.error : std::max(3.0 * scatter_, (isExact_ ? 2.0e-4 : 2.0e-5) * size_);
 }
 
 namespace {
@@ -482,12 +484,231 @@ void ScanMesh::JoinCrumbs(std::vector<int>& of, const std::vector<FittedShape>& 
     }
 }
 
+void ScanMesh::JoinFlat(kernel::MeshFaces& faces, double error) const {
+    constexpr double kSameWay = 0.9995; // 1.8 degrees
+    std::vector<std::vector<std::size_t>> triangles(faces.kinds.size());
+    std::vector<double> areas(faces.kinds.size(), 0.0);
+    std::vector<Vec3> normals(faces.kinds.size());
+    for (std::size_t t = 0; t < corners_.size(); ++t) {
+        if (faces.of[t] >= 0) {
+            const auto face = static_cast<std::size_t>(faces.of[t]);
+            triangles[face].push_back(t);
+            areas[face] += areas_[t];
+            normals[face] = Add(normals[face], NormalOf(t), areas_[t]);
+        }
+    }
+    std::vector<std::size_t> order(faces.kinds.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&areas](std::size_t a, std::size_t b) { return areas[a] > areas[b]; });
+    std::vector<char> done(faces.kinds.size(), 0);
+    std::vector<std::size_t> group;
+    for (const auto seed : order) {
+        if (done[seed] != 0 || faces.kinds[seed] != kernel::MeshFaces::Kind::Plane || triangles[seed].empty()) {
+            continue;
+        }
+        done[seed] = 1;
+        const Vec3 normal = Unit(normals[seed]);
+        const Vec3 origin = points_[corners_[triangles[seed].front()][0]];
+        const auto fits = [&](std::size_t face) {
+            return Dot(Unit(normals[face]), normal) > kSameWay && std::all_of(triangles[face].begin(), triangles[face].end(), [&](std::size_t t) {
+                       return std::all_of(corners_[t].begin(), corners_[t].end(),
+                                          [&](std::uint32_t i) { return std::abs(Dot(Minus(points_[i], origin), normal)) < error; });
+                   });
+        };
+        group.assign(1, seed);
+        for (std::size_t at = 0; at < group.size(); ++at) {
+            for (const auto t : triangles[group[at]]) {
+                for (const int n : beside_[t]) {
+                    const int other = n < 0 ? kNone : faces.of[static_cast<std::size_t>(n)];
+                    if (other != kNone && done[static_cast<std::size_t>(other)] == 0 && fits(static_cast<std::size_t>(other))) {
+                        done[static_cast<std::size_t>(other)] = 1;
+                        group.push_back(static_cast<std::size_t>(other));
+                    }
+                }
+            }
+        }
+        for (const auto face : group) {
+            for (const auto t : triangles[face]) {
+                faces.of[t] = static_cast<int>(seed);
+            }
+        }
+    }
+}
+
+std::vector<int> ScanMesh::FindExact(const FindOptions& options, std::vector<FittedShape>& shapes, const Progress& progress) const {
+    auto faces = kernel::FindMeshFaces({points_, corners_});
+    JoinFlat(faces, ErrorFor(options));
+    if (progress && !progress(0.4)) {
+        return {};
+    }
+    using Kind = kernel::MeshFaces::Kind;
+    const auto isFlat = [&](int face) { return faces.kinds[static_cast<std::size_t>(face)] == Kind::Plane; };
+    std::vector<double> areas(faces.kinds.size(), 0.0);
+    std::vector<std::vector<int>> smooth(faces.kinds.size()); // The flat faces that go on without an edge
+    std::vector<Vec3> normals(faces.kinds.size());
+    for (std::size_t t = 0; t < corners_.size(); ++t) {
+        if (faces.of[t] >= 0) {
+            const auto face = static_cast<std::size_t>(faces.of[t]);
+            areas[face] += areas_[t];
+            normals[face] = Add(normals[face], NormalOf(t), areas_[t]);
+        }
+    }
+    for (auto& normal : normals) {
+        normal = Unit(normal);
+    }
+    for (std::size_t t = 0; t < corners_.size(); ++t) {
+        const int face = faces.of[t];
+        for (const int n : beside_[t]) {
+            const int other = n < 0 ? kNone : faces.of[static_cast<std::size_t>(n)];
+            if (face >= 0 && other >= 0 && other != face && isFlat(face) && isFlat(other) &&
+                Dot(normals[static_cast<std::size_t>(face)], normals[static_cast<std::size_t>(other)]) > kSharpCosine) {
+                smooth[static_cast<std::size_t>(face)].push_back(other);
+            }
+        }
+    }
+    // The facets of a sculpted surface go on into others of about the same size. A face that was drawn flat
+    // has edges around it, or only a few flat neighbors, or is much larger than they are.
+    constexpr std::size_t kFew = 4;
+    constexpr double kMuchLarger = 8.0;
+    constexpr double kLeastFace = 0.15; // Even a small hole counts, but not a single splinter
+    std::vector<int> now(faces.kinds.size(), kNone);
+    std::vector<char> known(faces.kinds.size(), 0);
+    std::vector<int> group;
+    for (std::size_t f = 0; f < faces.kinds.size(); ++f) {
+        auto& beside = smooth[f];
+        std::sort(beside.begin(), beside.end());
+        beside.erase(std::unique(beside.begin(), beside.end()), beside.end());
+    }
+    for (std::size_t f = 0; f < faces.kinds.size(); ++f) {
+        if (known[f] != 0) {
+            continue;
+        }
+        group.assign(1, static_cast<int>(f));
+        known[f] = 1;
+        for (std::size_t at = 0; at < group.size(); ++at) {
+            for (const int n : smooth[static_cast<std::size_t>(group[at])]) {
+                if (known[static_cast<std::size_t>(n)] == 0) {
+                    known[static_cast<std::size_t>(n)] = 1;
+                    group.push_back(n);
+                }
+            }
+        }
+        for (const int member : group) {
+            const auto m = static_cast<std::size_t>(member);
+            double around = 0.0;
+            for (const int n : smooth[m]) {
+                around += areas[static_cast<std::size_t>(n)] / static_cast<double>(smooth[m].size());
+            }
+            if (areas[m] > kLeastFace * options.smallest && (group.size() <= kFew || (areas[m] > options.smallest && areas[m] > kMuchLarger * around))) {
+                now[m] = static_cast<int>(shapes.size());
+                FittedShape shape;
+                switch (faces.kinds[m]) {
+                case Kind::Plane: shape.kind = RegionKind::Plane; break;
+                case Kind::Cylinder: shape.kind = RegionKind::Cylinder; break;
+                case Kind::Cone: shape.kind = RegionKind::Cone; break;
+                case Kind::Ball: shape.kind = RegionKind::Ball; break;
+                case Kind::Ring: shape.kind = RegionKind::Ring; break;
+                }
+                shapes.push_back(shape);
+            }
+        }
+    }
+    std::vector<int> of(corners_.size(), kNone);
+    std::vector<char> left(points_.size(), 0);
+    std::size_t open = 0;
+    for (std::size_t t = 0; t < corners_.size(); ++t) {
+        of[t] = faces.of[t] < 0 ? kNone : now[static_cast<std::size_t>(faces.of[t])];
+        if (of[t] == kNone) {
+            for (const auto i : corners_[t]) {
+                open += left[i] == 0 ? 1 : 0;
+                left[i] = 1;
+            }
+        }
+    }
+
+    // Other programs lay an even grid over round faces, which the search for scans finds better.
+    constexpr std::size_t kEnoughToSearch = 200;
+    if (open > kEnoughToSearch) {
+        std::vector<FittedShape> more;
+        const auto found = FindIn(left, options, ErrorFor(options), more, [&](double share) { return !progress || progress(0.4 + 0.6 * share); });
+        if (found.empty()) {
+            return {};
+        }
+        const int first = static_cast<int>(shapes.size());
+        for (std::size_t t = 0; t < of.size(); ++t) {
+            if (of[t] == kNone && found[t] != kNone && more[static_cast<std::size_t>(found[t])].kind != RegionKind::Free) {
+                of[t] = first + found[t];
+            }
+        }
+        shapes.insert(shapes.end(), more.begin(), more.end());
+    }
+
+    // What nothing explains stays together up to the next edge. Crumbs go to the neighbor with the longest side.
+    std::vector<std::size_t> piece;
+    std::vector<std::vector<std::size_t>> crumbs;
+    for (std::size_t start = 0; start < of.size(); ++start) {
+        if (of[start] != kNone) {
+            continue;
+        }
+        const int mine = static_cast<int>(shapes.size());
+        shapes.push_back({});
+        piece.assign(1, start);
+        of[start] = mine;
+        for (std::size_t at = 0; at < piece.size(); ++at) {
+            const Vec3 normal = NormalOf(piece[at]);
+            for (const int n : beside_[piece[at]]) {
+                if (n >= 0 && of[static_cast<std::size_t>(n)] == kNone && Dot(normal, NormalOf(static_cast<std::size_t>(n))) > kSharpCosine) {
+                    of[static_cast<std::size_t>(n)] = mine;
+                    piece.push_back(static_cast<std::size_t>(n));
+                }
+            }
+        }
+        double area = 0.0;
+        for (const auto t : piece) {
+            area += areas_[t];
+        }
+        if (area < options.smallest) {
+            crumbs.push_back(piece);
+        }
+    }
+    std::vector<char> isCrumb(shapes.size(), 0);
+    for (const auto& crumb : crumbs) {
+        isCrumb[static_cast<std::size_t>(of[crumb.front()])] = 1;
+    }
+    for (bool goesOn = true; goesOn;) { // Crumbs beside crumbs wait until those have a place.
+        goesOn = false;
+        for (const auto& crumb : crumbs) {
+            const int mine = of[crumb.front()];
+            if (isCrumb[static_cast<std::size_t>(mine)] == 0) {
+                continue;
+            }
+            std::map<int, double> sides;
+            for (const auto t : crumb) {
+                for (std::size_t side = 0; side < 3; ++side) {
+                    const int other = beside_[t][side] < 0 ? kNone : of[static_cast<std::size_t>(beside_[t][side])];
+                    if (other != kNone && isCrumb[static_cast<std::size_t>(other)] == 0) {
+                        sides[other] += Norm(Minus(points_[corners_[t][side]], points_[corners_[t][(side + 1) % 3]]));
+                    }
+                }
+            }
+            const auto longest = std::max_element(sides.begin(), sides.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+            if (longest != sides.end()) {
+                for (const auto t : crumb) {
+                    of[t] = longest->first;
+                }
+                goesOn = true;
+            }
+        }
+    }
+    return of;
+}
+
 Result<Regions> ScanMesh::Find(const FindOptions& options, const Progress& progress) const {
     using Out = Result<Regions>;
     if (!CanFindRegions()) {
         return Out::Failure("This build cannot find regions in a scan");
     }
-    if (points_.size() < 100 || !(size_ > 0.0)) {
+    if ((points_.size() < 100 && !isExact_) || !(size_ > 0.0)) {
         return Out::Failure("This mesh has too few points to be a scan");
     }
     FindOptions all = options;
@@ -495,7 +716,8 @@ Result<Regions> ScanMesh::Find(const FindOptions& options, const Progress& progr
         all.smallest = 0.0005 * area_;
     }
     std::vector<FittedShape> shapes;
-    auto of = FindIn(std::vector<char>(points_.size(), 1), all, ErrorFor(options), shapes, progress);
+    auto of = isExact_ ? FindExact(all, shapes, progress)
+                       : FindIn(std::vector<char>(points_.size(), 1), all, ErrorFor(options), shapes, progress);
     if (of.empty()) {
         return Out::Failure("Stopped");
     }
@@ -521,7 +743,7 @@ Result<Regions> ScanMesh::Find(const FindOptions& options, const Progress& progr
 
 Region ScanMesh::FitOne(const std::vector<Sample>& points, std::optional<RegionKind> kind) const {
     Region region;
-    if (points.size() < 20) {
+    if (points.size() < (isExact_ ? 3 : 20)) {
         return region;
     }
     const double error = ErrorFor({});
@@ -547,9 +769,40 @@ Region ScanMesh::FitOne(const std::vector<Sample>& points, std::optional<RegionK
             const auto found = best && best->error < 0.5 * error ? std::vector<FoundShape>{} : SearchShapes(some, search, {});
             start = found.empty() ? std::nullopt : std::optional(found.front().shape);
         }
-        const auto fitted = start ? Refine(*start, points) : std::nullopt;
+        auto fitted = start ? Refine(*start, points) : std::nullopt;
+        if (!fitted && start && isExact_ && each == RegionKind::Plane) {
+            fitted = start; // A single triangle is too little to refine, but its plane is exact.
+        }
+        if (fitted && isExact_ && kind) {
+            // Crumbs that joined the face at its edges would pull it aside.
+            for (const double reach : {4.0 * error, error}) {
+                std::vector<Sample> close;
+                std::copy_if(points.begin(), points.end(), std::back_inserter(close),
+                             [&](const Sample& s) { return std::abs(fitted->Distance(s.point)) < reach; });
+                if (close.size() == points.size() || 2 * close.size() < points.size() || close.size() < 3) {
+                    break;
+                }
+                if (const auto better = Refine(*fitted, close)) {
+                    fitted = better;
+                }
+            }
+        }
         if (fitted && (kind || (fitted->error < 0.5 * error && IsRingEnough(*fitted, points))) && (kind || IsBetter(*fitted, best, points, error))) {
             best = fitted;
+        }
+    }
+    if (isExact_ && best && best->kind != RegionKind::Plane) {
+        // A flat face with small errors also lies on some huge ball.
+        constexpr double kHuge = 20.0;
+        Vec3 low = points.front().point, high = low;
+        for (const auto& [p, normal] : points) {
+            low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+            high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+        }
+        if (std::max(best->radius, best->tubeRadius) > kHuge * Norm(Minus(high, low))) {
+            const auto start = Guess(RegionKind::Plane, points);
+            const auto flat = start ? Refine(*start, points) : std::nullopt;
+            best = flat && flat->error < error ? flat : best;
         }
     }
     region.shape = best.value_or(FittedShape{});
@@ -600,7 +853,18 @@ Regions ScanMesh::FitSome(const Regions& before, std::vector<int> of, const std:
     }
     std::vector<std::vector<Sample>> samples(count);
     std::vector<std::vector<Sample>> rough(count);
-    for (std::size_t i = 0; i < points_.size(); ++i) {
+    if (isExact_) {
+        // Every corner is on the face, also at its edges, and there is often no other.
+        for (std::size_t t = 0; t < corners_.size(); ++t) {
+            if (isChanged[static_cast<std::size_t>(of[t])] && areas_[t] > 0.0) {
+                const Vec3 normal = NormalOf(t);
+                for (const auto i : corners_[t]) {
+                    rough[static_cast<std::size_t>(of[t])].push_back({points_[i], normal});
+                }
+            }
+        }
+    }
+    for (std::size_t i = 0; !isExact_ && i < points_.size(); ++i) {
         if (owner[i] >= 0 && isChanged[static_cast<std::size_t>(owner[i])]) {
             auto& list = around_[i].crease ? rough : samples;
             list[static_cast<std::size_t>(owner[i])].push_back({points_[i], around_[i].normal});

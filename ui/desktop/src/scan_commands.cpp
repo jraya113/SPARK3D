@@ -333,7 +333,9 @@ void DesktopWorkspace::OnFindRegions() {
             text = paints ? tr("Regions: %1. Choose the one to paint, or click to start a new one.").arg(list->count())
                           : tr("Regions: %1. Click one on the scan or in the list. Ctrl adds another in the list.").arg(list->count());
         } else if (!has && open.mesh) {
-            text = tr("The points are scattered by about %1.").arg(viewport::LengthText(open.mesh->Noise(), Unit(), 3));
+            text = open.mesh->IsExact()
+                       ? tr("This mesh comes from a program, not from a scanner. If you want a solid, try Convert to Solid first.")
+                       : tr("The points are scattered by about %1.").arg(viewport::LengthText(open.mesh->Noise(), Unit(), 3));
         }
         facts->setText(text);
         facts->setVisible(!text.isEmpty());

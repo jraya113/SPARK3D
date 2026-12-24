@@ -2116,6 +2116,8 @@ Flat regions are blue, cylinders green, cones orange, balls purple, rings turquo
 - **Shape** treats the chosen region as another shape, such as a cylinder that was taken for freeform.
 - **Undo Last Change** takes back one step in the panel.
 
+It also works on a mesh that a CAD program or another program exported, and says so in the panel. The faces of such a mesh are exact. If you want a solid from it, try [Convert to Solid](#meshToSolidButton) first.
+
 The sizes are what fits the scan best, so a hole of 10 mm may read 9.98 mm. Check important sizes with a caliper.
 
 #### Place Scan {#placeScanButton icon=scan-place}

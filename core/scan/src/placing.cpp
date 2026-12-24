@@ -22,6 +22,14 @@ Vec3 WayOf(Side side) {
     return {1.0, 0.0, 0.0};
 }
 
+/// An axis that brings `from` to `to`, which point almost opposite ways, and lies as near as it can to X, or to Z for the sides.
+/// The shortest turn would do as well, but its axis then hangs on the last digits, and the scan would come out askew.
+Vec3 HalfTurnAxis(const Vec3& from, const Vec3& to) {
+    const Vec3 wanted = std::abs(to.z) > 0.5 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 0.0, 1.0};
+    const Vec3 between = Unit(Minus(from, to));
+    return Unit(Add(wanted, between, -Dot(wanted, between)));
+}
+
 /// `v` turned around `axis`, which has length 1.
 Vec3 Turned(const Vec3& v, const Vec3& axis, double angle) {
     return Add(Add(Times(v, std::cos(angle)), Cross(axis, v), std::sin(angle)), axis, Dot(axis, v) * (1.0 - std::cos(angle)));
@@ -40,10 +48,11 @@ Result<Motion> MotionTo(const Placing& placing, const std::vector<Vec3>& points)
     }
     const Vec3 from = Unit(placing.flat.axis);
     const Vec3 to = WayOf(placing.side);
-    // The shortest turn that brings the flat side to where it belongs
+    // The shortest turn that brings the flat side to where it belongs, or about half a turn around a main axis
     const double cosine = Dot(from, to);
-    const Vec3 hinge = std::abs(cosine) > 1.0 - 1.0e-12 ? SquareTo(from) : Unit(Cross(from, to));
-    const double first = std::atan2(Norm(Cross(from, to)), cosine);
+    const Vec3 hinge = cosine < -0.99 ? HalfTurnAxis(from, to) : cosine > 1.0 - 1.0e-12 ? SquareTo(from) : Unit(Cross(from, to));
+    const double along = Dot(from, hinge); // Not zero only for the half turn
+    const double first = std::atan2(Dot(hinge, Cross(from, to)), cosine - along * along);
 
     // Seen from the positive end of the axis, whichever way the flat side faces
     double second = (to.x + to.y + to.z) * placing.quarterTurns * 0.5 * std::numbers::pi;

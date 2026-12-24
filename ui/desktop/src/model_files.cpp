@@ -42,6 +42,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -111,6 +112,19 @@ QString DescribeTooManyFaces(std::size_t faces) {
 QString DescribeSimplified(std::size_t before, std::size_t after) {
     return Tr(" Simplified from %1 to %2 triangles.")
         .arg(QLocale().toString(static_cast<qulonglong>(before)), QLocale().toString(static_cast<qulonglong>(after)));
+}
+
+/// Runs what turns meshes into solids. With many triangles that can take a minute, so a window shows that it
+/// goes on. Returns false when the user canceled.
+bool BuildSolids(QWidget* parent, const QString& title, std::size_t triangles, const std::function<void(const std::atomic<bool>&)>& build) {
+    constexpr std::size_t kQuick = 10000;
+    if (triangles > kQuick) {
+        return RunInBackground(parent, title, Tr("Turning the mesh into a solid…"), QStringLiteral("meshToSolidProgress"), build);
+    }
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    build(std::atomic<bool>(false));
+    QGuiApplication::restoreOverrideCursor();
+    return true;
 }
 
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -426,7 +440,6 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
         return Out::Success({});
     }
 
-    const WaitCursor wait;
     const bool wantsSolid = result->currentIndex() == 0;
     const double factor = scale();
     const std::size_t target = simplify.Target();
@@ -435,34 +448,46 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
     int kept = 0;
     kernel::ClosedGaps gaps;
     std::string reason;
-    for (auto& part : read.value) {
-        for (auto& p : part.mesh.points) {
-            p = {p.x * factor, p.y * factor, p.z * factor};
-        }
-        if (target > 0) {
-            // Each part keeps its share, and enough for a simple shape.
-            constexpr double kFewestOfPart = 12.0;
-            const double share = static_cast<double>(part.mesh.corners.size()) / static_cast<double>(summary.triangles);
-            part.mesh = kernel::SimplifyMesh(
-                part.mesh, static_cast<std::size_t>(std::max(kFewestOfPart, share * static_cast<double>(target))));
-            trianglesAfter += part.mesh.corners.size();
-        }
-        kernel::Result<kernel::Shape> shape;
-        if (wantsSolid) {
-            kernel::ClosedGaps closed;
-            shape = kernel::SolidFromMesh(part.mesh, facesLeft, &closed);
-            if (shape) {
-                gaps.count += closed.count;
-                gaps.largest = std::max(gaps.largest, closed.largest);
-                facesLeft -= std::min(facesLeft, kernel::KernelAdapter::EnumerateFaces(shape.value).size());
-            } else {
-                ++kept;
-                reason = reason.empty() ? shape.error : reason;
+    std::vector<kernel::Result<kernel::Shape>> shapes;
+    const auto build = [&](const std::atomic<bool>& stop) {
+        for (auto& part : read.value) {
+            if (stop) {
+                return;
             }
+            for (auto& p : part.mesh.points) {
+                p = {p.x * factor, p.y * factor, p.z * factor};
+            }
+            if (target > 0) {
+                // Each part keeps its share, and enough for a simple shape.
+                constexpr double kFewestOfPart = 12.0;
+                const double share = static_cast<double>(part.mesh.corners.size()) / static_cast<double>(summary.triangles);
+                part.mesh = kernel::SimplifyMesh(
+                    part.mesh, static_cast<std::size_t>(std::max(kFewestOfPart, share * static_cast<double>(target))));
+                trianglesAfter += part.mesh.corners.size();
+            }
+            kernel::Result<kernel::Shape> shape;
+            if (wantsSolid) {
+                kernel::ClosedGaps closed;
+                shape = kernel::SolidFromMesh(part.mesh, facesLeft, &closed);
+                if (shape) {
+                    gaps.count += closed.count;
+                    gaps.largest = std::max(gaps.largest, closed.largest);
+                    facesLeft -= std::min(facesLeft, kernel::KernelAdapter::EnumerateFaces(shape.value).size());
+                } else {
+                    ++kept;
+                    reason = reason.empty() ? shape.error : reason;
+                }
+            }
+            shapes.push_back(shape ? std::move(shape) : kernel::MakeMeshShape(part.mesh));
         }
-        if (!shape) {
-            shape = kernel::MakeMeshShape(part.mesh);
-        }
+    };
+    if (!BuildSolids(this, tr("Import Mesh"), wantsSolid ? summary.triangles : 0, build)) {
+        return Out::Success({});
+    }
+    const WaitCursor wait;
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+        const auto& part = read.value[i];
+        const auto& shape = shapes[i];
         auto error = shape ? AddBody(part.name.empty() ? fileName : part.name, shape.value, out.features) : shape.error;
         if (!error.empty()) {
             return Out::Failure(std::move(error));
@@ -653,14 +678,19 @@ void DesktopWorkspace::OnMeshToSolid() {
         target = simplify.Target();
     }
 
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    if (target > 0) {
-        mesh = kernel::SimplifyMesh(mesh, target);
-    }
     kernel::ClosedGaps gaps;
-    const auto solid = kernel::SolidFromMesh(mesh, kernel::kMaxFacesOfMeshSolid, &gaps);
-    const auto brep = solid ? kernel::KernelAdapter::SerializeBrep(solid.value)
-                            : kernel::Result<std::string>::Failure(solid.error);
+    auto brep = kernel::Result<std::string>::Failure({});
+    const auto build = [&](const std::atomic<bool>&) {
+        if (target > 0) {
+            mesh = kernel::SimplifyMesh(mesh, target);
+        }
+        const auto solid = kernel::SolidFromMesh(mesh, kernel::kMaxFacesOfMeshSolid, &gaps);
+        brep = solid ? kernel::KernelAdapter::SerializeBrep(solid.value) : kernel::Result<std::string>::Failure(solid.error);
+    };
+    if (!BuildSolids(this, tr("Convert to Solid"), before, build)) {
+        return;
+    }
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     auto changed = document::CommandResult::Failure("Convert to Solid", brep.error);
     if (brep) {
         auto f = *source;
