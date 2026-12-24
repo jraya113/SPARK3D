@@ -315,6 +315,25 @@ TEST(IoTest, StlExportWritesBothFormats) {
     }
     // 80-byte header, triangle count, then 50 bytes for each of the 12 triangles.
     EXPECT_EQ(std::filesystem::file_size(tmp.File("binary.stl")), 84U + 12U * 50U);
+
+    // A file that is written in several pieces.
+    const auto ball = KernelAdapter::MakeSphere(20.0);
+    ASSERT_TRUE(ball.ok);
+    const auto path = tmp.File("ball.stl");
+    ASSERT_TRUE(IoPipeline::ExportStl(ball.value, path, true, 0.005).ok);
+    const auto mesh = IoPipeline::TessellateShape(ball.value, 0.005);
+    ASSERT_TRUE(mesh.ok);
+    ASSERT_GT(mesh.value.triangles.size(), 11000U);
+    std::array<unsigned char, 84> start{};
+    std::ifstream(path, std::ios::binary).read(reinterpret_cast<char*>(start.data()), start.size());
+    const std::size_t count = start[80] + start[81] * 256U + start[82] * 65536U;
+    EXPECT_GT(count, 11000U);
+    EXPECT_EQ(std::filesystem::file_size(path), 84U + count * 50U);
+    const auto loaded = IoPipeline::ImportStl(path);
+    ASSERT_TRUE(loaded.ok) << loaded.error;
+    const auto again = IoPipeline::TessellateShape(loaded.value);
+    ASSERT_TRUE(again.ok);
+    EXPECT_NEAR(IoPipeline::ComputeMeshVolume(again.value), IoPipeline::ComputeMeshVolume(mesh.value), 0.1);
 }
 
 TEST(IoTest, StlExportReportsUnwritableFile) {

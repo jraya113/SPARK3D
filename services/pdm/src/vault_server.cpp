@@ -9,6 +9,7 @@
 #include <QHostAddress>
 #include <QPointer>
 #include <QRandomGenerator>
+#include <QSet>
 #include <QSslConfiguration>
 #include <QSslServer>
 #include <QSslSocket>
@@ -43,6 +44,7 @@ constexpr qint64 kSessionSeconds = 12 * 3600; // Without a request
 constexpr qint64 kMostComment = 96 * 1024; // Of someone without a password
 constexpr int kCommentsPerMinute = 10;     // Of one address
 constexpr int kFreeTries = 5;
+constexpr int kFreeTriesOfName = 20; // From all addresses. More, so that nobody is locked out by someone else's typing errors
 constexpr qint64 kWaitSeconds = 60;
 
 qint64 Now() {
@@ -66,7 +68,7 @@ struct VaultServer::Sessions {
         qint64 last = 0;
     };
     QHash<QByteArray, Session> open; // By the hash of the token
-    QHash<QString, Tries> tries;     // By address, and by user for a new password
+    QHash<QString, Tries> tries;     // By address, by name, and by user for a new password
     QHash<QString, Tries> comments;  // By address, for people without a password
 
     /// Counts a comment on a shared view. False when there were too many in a short time.
@@ -79,9 +81,9 @@ struct VaultServer::Sessions {
         return ++mine.failed <= kCommentsPerMinute;
     }
 
-    bool MayTry(const QString& who) {
+    bool MayTry(const QString& who, int most = kFreeTries) {
         tries.removeIf([](const auto& entry) { return Now() - entry.value().last > kWaitSeconds; });
-        return tries.value(who).failed < kFreeTries;
+        return tries.value(who).failed < most;
     }
 
     void Failed(const QString& who) {
@@ -162,7 +164,8 @@ private:
             Answer(refusal.status, json{{"error", refusal.text.toStdString()}});
         } catch (const std::exception& problem) { // Such as a full disk. The others go on working.
             closeAfter_ = true;
-            Answer(500, json{{"error", std::string("The server has a problem: ") + problem.what()}});
+            qWarning("A request failed: %s", problem.what()); // It can name folders of the server.
+            Answer(500, json{{"error", "The server has a problem. Its own messages say more."}});
         }
     }
 
@@ -184,11 +187,17 @@ private:
         }
         method_ = first[0];
         target_ = first[1];
+        static const QSet<QByteArray> kOnlyOnce{"host", "content-length", "transfer-encoding", "authorization", "origin", "sec-fetch-site", "sec-fetch-mode"};
         QHash<QByteArray, QByteArray> fields;
         for (const auto& line : lines.mid(1)) {
             const qsizetype colon = line.indexOf(':');
             if (colon > 0) {
-                fields.insert(line.left(colon).trimmed().toLower(), line.mid(colon + 1).trimmed());
+                const QByteArray name = line.left(colon).trimmed().toLower();
+                // A program in between could go by the other one.
+                if (fields.contains(name) && kOnlyOnce.contains(name)) {
+                    throw Refusal{400, QStringLiteral("The request says something twice.")};
+                }
+                fields.insert(name, line.mid(colon + 1).trimmed());
             }
         }
         // Only the pages of shared views are for web browsers.
@@ -389,8 +398,8 @@ private:
         Answer(200, json::object());
     }
 
-    void CheckTries(const QString& who) {
-        if (!server_.sessions_->MayTry(who)) {
+    void CheckTries(const QString& who, int most = kFreeTries) {
+        if (!server_.sessions_->MayTry(who, most)) {
             throw Refusal{429, QStringLiteral("There were too many wrong passwords. Wait a minute and try again.")};
         }
     }
@@ -398,10 +407,16 @@ private:
     json SignIn(const json& request) {
         auto& sessions = *server_.sessions_;
         const QString address = socket_->peerAddress().toString();
+        const std::string wanted = request.value("user", "");
+        // Someone with many addresses guesses for one name. A hash, because anyone can send a long name.
+        const QString name = QStringLiteral("name ") +
+                             QString::fromLatin1(Sessions::HashOf(QString::fromStdString(wanted).normalized(QString::NormalizationForm_C).toCaseFolded().toUtf8()).toHex());
         CheckTries(address);
-        const auto user = server_.vault_.SignIn(request.value("user", ""), request.value("password", ""));
+        CheckTries(name, kFreeTriesOfName);
+        const auto user = server_.vault_.SignIn(wanted, request.value("password", ""));
         if (!user) {
             sessions.Failed(address);
+            sessions.Failed(name);
             throw Refusal{401, QStringLiteral("The user name or the password is wrong.")};
         }
         sessions.tries.remove(address);

@@ -83,6 +83,22 @@ class CalculixPackageTest(unittest.TestCase):
                 self.assertTrue(url.startswith("https://"))
                 self.assertRegex(checksum, r"^[0-9a-f]{64}$")
 
+    def test_every_download_is_checked_with_sha256(self):
+        def checksums(value):
+            if isinstance(value, list):
+                value = dict(enumerate(value))
+            if isinstance(value, dict):
+                if "algorithm" in value:
+                    yield value
+                for each in value.values():
+                    yield from checksums(each)
+
+        found = list(checksums(json.loads((ROOT / "tools-manifest.json").read_text(encoding="utf-8"))))
+        self.assertGreater(len(found), 5)
+        for checksum in found:
+            self.assertEqual(checksum["algorithm"], "sha256")
+            self.assertRegex(checksum["value"], r"^[0-9a-f]{64}$")
+
     def test_the_source_archive_names_no_user(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder, "SPARK3D-calculix-source.tar")

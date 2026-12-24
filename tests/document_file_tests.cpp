@@ -92,6 +92,19 @@ TEST_F(DocumentFileTest, VeryDeepTextIsAnError) {
         EXPECT_FALSE(spark3d::package::Reader::Open(*packed)->Read(spark3d::package::kDocumentEntry));
     }
     EXPECT_FALSE(spark3d::package::IsTooDeep(std::string(900, '{') + "\"[[[\\\"[[\""));
+    const auto repeated = [](const std::string& part, int count) {
+        std::string all;
+        for (int i = 0; i < count; ++i) {
+            all += part;
+        }
+        return all;
+    };
+    // Brackets in a text do not close a list, and a bracket can be written as a number.
+    EXPECT_TRUE(spark3d::package::IsTooDeep("{\"a\":\"" + repeated(R"([\"]\",)", 1500) + "\"}"));
+    EXPECT_TRUE(spark3d::package::IsTooDeep("{\"a\":\"" + repeated(R"([\"\\\"]\",)", 1500) + "\"}"));
+    EXPECT_TRUE(spark3d::package::IsTooDeep("{\"a\":\"" + repeated(R"(\u005B)", 1500) + "\"}"));
+    EXPECT_TRUE(spark3d::package::IsTooDeep(repeated("]", 2000) + repeated("[", 1500)));
+    EXPECT_FALSE(spark3d::package::IsTooDeep("{\"a\":\"" + repeated(R"([\"[\"],)", 1500) + "\"}"));
 }
 
 TEST_F(DocumentFileTest, ReopenedDocumentIsTheSameAndCanBeEdited) {

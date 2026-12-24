@@ -16,6 +16,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QHostAddress>
 #include <QProcess>
 #include <QSslSocket>
 #include <QTemporaryDir>
@@ -567,6 +568,28 @@ TEST_F(ServerTest, GuessingPasswordsIsSlow) {
     EXPECT_REFUSED(client.SignIn("Ed", "password of Ed"), "too many wrong passwords");
 }
 
+TEST_F(ServerTest, GuessingFromManyAddressesIsSlow) {
+    const auto signIn = [&](int from, const std::string& name, const std::string& password) {
+        QSslSocket socket;
+        socket.setPeerVerifyMode(QSslSocket::VerifyNone);
+        EXPECT_TRUE(socket.bind(QHostAddress(QStringLiteral("127.0.0.%1").arg(from))));
+        socket.connectToHostEncrypted(address.host, static_cast<quint16>(address.port));
+        EXPECT_TRUE(socket.waitForEncrypted(10000)) << socket.errorString().toStdString();
+        const std::string body = R"({"user":")" + name + R"(","password":")" + password + "\"}";
+        socket.write(QByteArray::fromStdString("POST /api/sign-in HTTP/1.1\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body));
+        QByteArray answer;
+        while (!answer.contains("\r\n\r\n") && socket.waitForReadyRead(10000)) {
+            answer += socket.readAll();
+        }
+        return answer.left(12).toStdString();
+    };
+    for (int i = 0; i < 20; ++i) {
+        ASSERT_EQ(signIn(2 + i / 4, i % 2 == 0 ? "Ed" : "ED", "guess"), "HTTP/1.1 401") << i;
+    }
+    EXPECT_EQ(signIn(9, "Ed", "password of Ed"), "HTTP/1.1 429");
+    EXPECT_EQ(signIn(9, "Otto", "password of Otto"), "HTTP/1.1 200") << "the others are not affected";
+}
+
 TEST_F(ServerTest, GuessingTheOldPasswordIsSlow) {
     auto ed = Join("Ed");
     for (int i = 0; i < 5; ++i) {
@@ -637,6 +660,9 @@ TEST_F(ServerTest, StrangeRequestsDoNoHarm) {
     };
     EXPECT_EQ(ask("GET / HTTP/1.1\r\n\r\n"), "HTTP/1.1 404");
     EXPECT_EQ(ask("nonsense\r\n\r\n"), "HTTP/1.1 400");
+    EXPECT_EQ(ask("POST /api/about HTTP/1.1\r\nContent-Length: 0\r\n\r\n"), "HTTP/1.1 200");
+    EXPECT_EQ(ask("POST /api/about HTTP/1.1\r\nContent-Length: 0\r\ncontent-length: 2\r\n\r\n{}"), "HTTP/1.1 400");
+    EXPECT_EQ(ask("POST /api/about HTTP/1.1\r\nAccept: a\r\nAccept: b\r\nContent-Length: 0\r\n\r\n"), "HTTP/1.1 200");
     EXPECT_EQ(ask(QByteArray(20000, 'x')), "HTTP/1.1 431");
     EXPECT_EQ(ask("POST /api/about HTTP/1.1\r\nContent-Length: -5\r\n\r\n"), "HTTP/1.1 400");
     EXPECT_EQ(ask("POST /api/about HTTP/1.1\r\nContent-Length: 99999999999\r\n\r\n"), "HTTP/1.1 413");

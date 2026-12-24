@@ -191,6 +191,10 @@ TEST(ServicesTest, McpAsksTheProgramBeforeChangesAndUsesItsTools) {
     EXPECT_EQ(picture["mimeType"], "image/png");
     EXPECT_EQ(log, (std::vector<std::string>{"add_feature failed", "list_bodies ok", "add_feature ok", "look ok"}));
 
+    server.AddTool({"plain", "Takes anything", R"({"type":"object"})", false,
+                    [](const std::string&) { return spark3d::services::mcp::ToolAnswer{true, "fine", {}}; }});
+    EXPECT_FALSE(CallTool(server, "plain", {{"any", 1}})["result"]["isError"].get<bool>());
+
     server.SetDocumentThread([](const std::function<void()>&) { return false; });
     EXPECT_TRUE(CallTool(server, "list_bodies", json::object())["result"]["isError"].get<bool>());
 }
@@ -275,6 +279,7 @@ TEST(ServicesTest, McpReturnsErrorsForBadlyTypedInput) {
         {"cross_section", {{"normal", {1, 2}}}},
         {"mesh_assign_boundary", {{"face_ids", json::array()}}},
         {"automation_trade_study", {{"feature_id", "f"}, {"values", {"a"}}}},
+        {"automation_trade_study", {{"feature_id", "f"}, {"values", std::vector<double>(201, 1.0)}}},
         {"automation_trade_study", {{"feature_id", "f"}, {"values", {1}}, {"rules", {5}}}},
     };
     for (const auto& [tool, arguments] : badCalls) {

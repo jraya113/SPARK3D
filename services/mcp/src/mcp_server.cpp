@@ -27,8 +27,8 @@
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
-#include <sys/select.h>
 #include <sys/time.h>
 #include <unistd.h>
 #endif
@@ -79,14 +79,20 @@ public:
 
     void WriteProtocolLine(const std::string& line) const {
         const std::string framed = line + "\n";
-        if (redirectOsFd_ && savedStdoutFd_ >= 0) {
+        if (redirectOsFd_) {
+            // Without a copy, the output was not redirected and still goes where it should.
+#ifdef _WIN32
+            const int out = savedStdoutFd_ >= 0 ? savedStdoutFd_ : _fileno(stdout);
+#else
+            const int out = savedStdoutFd_ >= 0 ? savedStdoutFd_ : STDOUT_FILENO;
+#endif
             const char* ptr = framed.data();
             std::size_t remaining = framed.size();
             while (remaining > 0) {
 #ifdef _WIN32
-                const int written = _write(savedStdoutFd_, ptr, static_cast<unsigned int>(remaining));
+                const int written = _write(out, ptr, static_cast<unsigned int>(remaining));
 #else
-                const ssize_t written = write(savedStdoutFd_, ptr, remaining);
+                const ssize_t written = write(out, ptr, remaining);
 #endif
                 if (written <= 0) {
                     break;
@@ -331,6 +337,8 @@ std::vector<ToolDefinition> SimulationTools() {
             {"expression", Property("string", "Formula, for example dx * 0.1")},
         },
         {"target", "expression"});
+    json values = ArrayOf(number, "Values to try, in order. At most 200, because SPARK3D waits until all are done");
+    values["maxItems"] = 200;
     return {
         {"mesh_assign_boundary", "Assign named CAD faces to a Gmsh 2D Physical Group boundary condition",
          ObjectSchema(
@@ -349,7 +357,7 @@ std::vector<ToolDefinition> SimulationTools() {
                  {"feature_id", Property("string", "Feature to vary")},
                  {"body_id", body},
                  {"param_name", Property("string", "Parameter to vary (default dz)")},
-                 {"values", ArrayOf(number, "Values to try, in order")},
+                 {"values", values},
                  {"rules", ArrayOf(rule, "Formulas that set dependent parameters")},
                  {"density_kg_m3", Property("number", "Material density (default 2700)")},
                  {"load_n", Property("number", "Tip load in N (default 1000)")},
@@ -439,7 +447,8 @@ std::string CheckAgainstSchema(const json& value, const json& schema, const std:
                 return where + "." + name.get<std::string>() + " is required";
             }
         }
-        for (const auto& [name, propertySchema] : schema.at("properties").items()) {
+        const json properties = schema.value("properties", json::object());
+        for (const auto& [name, propertySchema] : properties.items()) {
             if (value.contains(name)) {
                 const auto error = CheckAgainstSchema(value[name], propertySchema, where + "." + name);
                 if (!error.empty()) {
@@ -879,11 +888,18 @@ bool McpServer::RunHttpServer(int port, std::atomic<bool>& stopFlag, const std::
 
     while (!stopFlag.load()) {
         // On Windows a receive timeout does not end accept(), so wait for a client first.
+        constexpr int kWaitMs = 200;
+#ifdef _WIN32
         fd_set waiting;
         FD_ZERO(&waiting);
         FD_SET(listenSock, &waiting);
-        timeval interval{0, 200000};
-        if (select(static_cast<int>(listenSock) + 1, &waiting, nullptr, nullptr, &interval) <= 0) {
+        const timeval interval{0, kWaitMs * 1000};
+        const int ready = select(0, &waiting, nullptr, nullptr, &interval);
+#else
+        pollfd waiting{listenSock, POLLIN, 0}; // select() takes no numbers above 1023.
+        const int ready = poll(&waiting, 1, kWaitMs);
+#endif
+        if (ready <= 0) {
             continue;
         }
         SocketT client = accept(listenSock, nullptr, nullptr);
