@@ -308,7 +308,6 @@ struct Piece {
 };
 
 TEST_F(SurfaceHistoryTest, ExactSurfacesKeepTheirSizes) {
-    constexpr double kPi = std::numbers::pi;
     const std::vector<Piece> pieces{
         {"plane", {{param::kKind, 0}, {param::kFromU, -10}, {param::kToU, 20}, {param::kFromV, 0}, {param::kToV, 5}}, 150.0},
         {"larger plane", {{param::kKind, 0}, {param::kFromU, 0}, {param::kToU, 10}, {param::kFromV, 0}, {param::kToV, 10}, {param::kExtendBy, 5}}, 400.0},
