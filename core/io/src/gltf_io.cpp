@@ -461,6 +461,16 @@ private:
 
 } // namespace
 
+namespace {
+
+/// glTF has colors as amounts of light.
+ColorRGBA Linear(const ColorRGBA& color) {
+    const auto light = [](double shown) { return shown <= 0.04045 ? shown / 12.92 : std::pow((shown + 0.055) / 1.055, 2.4); };
+    return {light(color.r), light(color.g), light(color.b), color.a};
+}
+
+} // namespace
+
 kernel::Result<bool> IoPipeline::ExportGltf(
     const AssemblyDocument& doc, const std::filesystem::path& path, const MeshOptions& options) {
     using Res = kernel::Result<bool>;
@@ -476,7 +486,7 @@ kernel::Result<bool> IoPipeline::ExportGltf(
                                {"matrix", {0.001, 0, 0, 0, 0, 0, -0.001, 0, 0, 0.001, 0, 0, 0, 0, 0, 1}},
                                {"children", json::array()}}});
     for (const auto& part : parts) {
-        const ColorRGBA color = part.color.value_or(ColorRGBA{});
+        const ColorRGBA color = part.color ? Linear(*part.color) : ColorRGBA{};
         materials.push_back({{"name", part.name},
                              {"pbrMetallicRoughness",
                               {{"baseColorFactor", {color.r, color.g, color.b, color.a}},

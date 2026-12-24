@@ -253,6 +253,62 @@ TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
     EXPECT_EQ(session.ListBodies().size(), 2u);
 }
 
+TEST_F(DesktopPdmTest, TabletWorksInAWindowOfItsOwn) {
+    workspace.UseByTouch(true);
+    Click("pdmConnectButton"); // In Tablet mode, this only opens the window.
+    auto* window = workspace.window()->findChild<QWidget*>(QStringLiteral("pdmTouchWindow"));
+    ASSERT_NE(window, nullptr);
+    EXPECT_TRUE(window->isVisible());
+    EXPECT_TRUE(window->isAncestorOf(&Page()));
+    const auto button = [window](const char* name) { return window->findChild<QToolButton*>(QString::fromLatin1(name)); };
+    EXPECT_FALSE(button("pdmTouchCheckOut")->isEnabled());
+
+    Next<QDialog>([this](QDialog& dialog) {
+        Type(dialog, "pdmServer", QStringLiteral("127.0.0.1:%1").arg(server->Port()));
+        Type(dialog, "pdmUser", QStringLiteral("ada"));
+        Type(dialog, "pdmPassword", QStringLiteral("correct horse"));
+        Type(dialog, "pdmFolder", folder.filePath(QStringLiteral("copies")));
+        Next<QMessageBox>([](QMessageBox& box) { box.button(QMessageBox::Yes)->click(); });
+        dialog.accept();
+    });
+    button("pdmTouchConnect")->click();
+    Settle();
+    ASSERT_TRUE(Page().IsConnected()) << Error();
+
+    AddBox(10, 20, 30);
+    const QString file = folder.filePath(QStringLiteral("bracket.spark3d"));
+    QTimer::singleShot(0, [file]() {
+        auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(save, nullptr);
+        NameFile(*save, file);
+        static_cast<QDialog*>(save)->accept();
+    });
+    NextCheckIn(QStringLiteral("First"), false);
+    button("pdmTouchAdd")->click();
+    Settle();
+    ASSERT_EQ(vault->FilesIn(0).size(), 1u) << Error();
+
+    // One tap selects, and opening shows the model again.
+    auto* table = window->findChild<QTableWidget*>(QStringLiteral("pdmTable"));
+    ASSERT_NE(table, nullptr);
+    table->clearSelection();
+    QTest::mouseClick(table->viewport(), Qt::LeftButton, {}, table->visualItemRect(table->item(0, 0)).center());
+    Settle();
+    EXPECT_TRUE(button("pdmTouchCheckOut")->isEnabled());
+    button("pdmTouchCheckOut")->click();
+    Settle();
+    EXPECT_EQ(vault->FilesIn(0).front().checkedOutBy, "ada") << Error();
+    button("pdmTouchOpen")->click();
+    Settle();
+    EXPECT_FALSE(window->isVisible()) << Error();
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+
+    // Desktop mode gets the page back.
+    workspace.UseByTouch(false);
+    EXPECT_FALSE(window->isAncestorOf(&Page()));
+    EXPECT_TRUE(workspace.isAncestorOf(&Page()));
+}
+
 TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
     Connect();
     AddPart(QStringLiteral("bracket.spark3d"), false);

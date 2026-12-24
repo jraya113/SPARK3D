@@ -2,6 +2,7 @@
 
 #include "spark3d/io/step_annotation.hpp"
 
+#include <Interface_InterfaceModel.hxx>
 #include <StepData_StepModel.hxx>
 #include <TDF_Label.hxx>
 #include <TDocStd_Document.hxx>
@@ -29,6 +30,7 @@ std::vector<std::string> AddAnnotations(const std::vector<StepAnnotation>& annot
 void CorrectWrittenAnnotations(const opencascade::handle<StepData_StepModel>& file, const std::vector<std::string>& grades);
 /// A part that is in the file once and stands in several places has its annotations only in the first.
 [[nodiscard]] std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts,
-                                                          const opencascade::handle<TDocStd_Document>& document);
+                                                          const opencascade::handle<TDocStd_Document>& document,
+                                                          const opencascade::handle<Interface_InterfaceModel>& file);
 
 } // namespace spark3d::io

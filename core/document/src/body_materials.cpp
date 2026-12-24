@@ -86,6 +86,16 @@ CommandResult SetBodyMaterials(ICommandSession& session, const std::vector<std::
     return session.SetRecord(kRecord, all.empty() ? std::string() : nlohmann::json(all).dump());
 }
 
+void SetBodyMaterials(std::map<std::string, std::string>& records, const std::map<std::string, std::string>& materials) {
+    auto all = BodyMaterials(records);
+    for (const auto& [body, name] : materials) {
+        all[body] = name;
+    }
+    if (!all.empty()) {
+        records[kRecord] = nlohmann::json(all).dump();
+    }
+}
+
 kernel::Result<MassReport> MassOf(const ICommandSession& session, const std::vector<std::string>& bodyIds,
                                   const std::function<double(const std::string& bodyId)>& densityOf) {
     using Out = kernel::Result<MassReport>;

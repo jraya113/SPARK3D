@@ -1,4 +1,4 @@
-#include "sheet_painter.hpp"
+#include "spark3d/ui/sheets/sheet_painter.hpp"
 
 #include <QFont>
 #include <QFontMetricsF>
@@ -16,7 +16,7 @@
 #include <numbers>
 #include <string>
 
-namespace spark3d::ui::desktop {
+namespace spark3d::ui::sheets {
 
 namespace {
 
@@ -193,4 +193,4 @@ kernel::Result<bool> WriteSheetsPdf(const std::vector<SheetGraphics>& sheets, co
     return Out::Success(true);
 }
 
-} // namespace spark3d::ui::desktop
+} // namespace spark3d::ui::sheets

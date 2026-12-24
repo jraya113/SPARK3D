@@ -87,45 +87,6 @@ bool IsUsed(const Drawing& drawing, int symbol) {
 
 } // namespace
 
-std::string DesktopWorkspace::MassText(double kilograms) {
-    return kilograms <= 0.0 ? std::string() : kilograms < 1.0 ? drawing::NumberText(1000.0 * kilograms, 1) + " g"
-                                                              : drawing::NumberText(kilograms, 3) + " kg";
-}
-
-std::vector<std::vector<std::string>> DesktopWorkspace::VersionRows() const {
-    const auto table = session_.Configurations();
-    if (table.rows.empty()) {
-        return {};
-    }
-    const auto features = session_.ListFeatures();
-    std::vector<std::vector<std::string>> rows{{"SIZE"}};
-    auto& headings = rows.front();
-    headings.insert(headings.end(), table.parameters.begin(), table.parameters.end());
-    for (const auto& id : table.features) {
-        const auto feature = std::find_if(features.begin(), features.end(), [&](const auto& each) { return each.id == id; });
-        headings.push_back(feature == features.end() || feature->name.empty() ? id : feature->name);
-    }
-    for (const auto& property : table.properties) {
-        headings.push_back(property == document::kMaterialColumn ? "MATERIAL" : property == document::kAppearanceColumn ? "APPEARANCE" : property);
-    }
-    for (const auto& version : table.rows) {
-        auto& row = rows.emplace_back(std::vector<std::string>{version.name});
-        for (const auto& name : table.parameters) {
-            const auto value = version.parameters.find(name);
-            row.push_back(value == version.parameters.end() ? std::string("-") : value->second);
-        }
-        for (const auto& id : table.features) {
-            const auto isOff = version.suppressed.find(id);
-            row.push_back(isOff != version.suppressed.end() && isOff->second ? "NO" : "YES");
-        }
-        for (const auto& name : table.properties) {
-            const auto value = version.properties.find(name);
-            row.push_back(value == version.properties.end() || value->second.empty() ? std::string("-") : value->second);
-        }
-    }
-    return rows;
-}
-
 void DesktopWorkspace::OnVersionsTable() {
     GoToSheet();
     const auto& info = drawingCanvas_->Info();

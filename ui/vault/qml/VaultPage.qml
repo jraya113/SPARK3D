@@ -1,0 +1,323 @@
+import QtQuick
+import QtQuick.Controls.Basic // As in the tablet interface
+import "qrc:/spark3d/ui/tablet/qml"
+
+// Finds a model or a drawing in the vault of a PDM server, for looking only. `vault` is a VaultViewer.
+Rectangle {
+    id: page
+    signal closed()
+    color: "#f4f6f9"
+
+    // What the back gesture does. False when the page itself should go.
+    function goBack() {
+        if (vault.step === "files" && !vault.top) {
+            vault.goUp()
+            return true
+        }
+        return false
+    }
+
+    component Field: TextField {
+        width: parent ? parent.width : 200
+        height: 50
+        leftPadding: 14
+        font.pixelSize: 16
+        color: Theme.ink
+        placeholderTextColor: Theme.quiet
+        inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+        background: Rectangle {
+            radius: Theme.radius
+            color: "#ffffff"
+            border.color: parent.activeFocus ? Theme.accent : Theme.line
+        }
+    }
+    component Words: Text {
+        width: parent ? parent.width : 200
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: Theme.ink
+        font.pixelSize: 15
+    }
+
+    MouseArea { anchors.fill: parent } // What lies underneath gets no touches.
+
+    Item {
+        id: bar
+        width: Math.min(parent.width - 24, 560)
+        height: 60
+        anchors.horizontalCenter: parent.horizontalCenter
+        IconButton {
+            id: back
+            objectName: "vaultBack"
+            anchors.verticalCenter: parent.verticalCenter
+            wide: true
+            text: qsTr("Back")
+            onClicked: if (!page.goBack()) page.closed()
+        }
+        Words {
+            objectName: "vaultTitle"
+            anchors.left: back.right
+            anchors.leftMargin: 8
+            anchors.right: out.visible ? out.left : parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            wrapMode: Text.NoWrap
+            elide: Text.ElideRight
+            font.pixelSize: 18
+            font.weight: Font.DemiBold
+            text: vault.step === "files" ? vault.title : qsTr("Open from PDM")
+        }
+        IconButton {
+            id: out
+            objectName: "vaultSignOut"
+            visible: vault.step === "files"
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            wide: true
+            text: qsTr("Sign Out")
+            onClicked: vault.leave()
+        }
+    }
+
+    // A message, and what is being done
+    Column {
+        id: notes
+        anchors.top: bar.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: bar.width
+        spacing: 8
+        Words {
+            objectName: "vaultError"
+            visible: vault.error.length > 0
+            text: vault.error
+            color: "#b3261e"
+            bottomPadding: 8
+        }
+        Rectangle {
+            width: parent.width
+            height: 3
+            radius: 2
+            color: vault.busy ? Theme.accentSoft : "transparent"
+            Rectangle {
+                visible: vault.busy
+                width: parent.width / 4
+                height: parent.height
+                radius: 2
+                color: Theme.accent
+                NumberAnimation on x {
+                    running: vault.busy
+                    loops: Animation.Infinite
+                    from: 0
+                    to: notes.width * 3 / 4
+                    duration: 900
+                    easing.type: Easing.InOutSine
+                }
+            }
+        }
+    }
+
+    Flickable {
+        visible: vault.step === "signin"
+        anchors { top: notes.bottom; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+        width: bar.width
+        contentHeight: form.height + 24
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        Column {
+            id: form
+            width: parent.width
+            spacing: 12
+            topPadding: 8
+            Words {
+                color: Theme.quiet
+                text: qsTr("Look at the models and drawings in the vault of your PDM server. This device has to be in the same network, or in its VPN.")
+            }
+            Field {
+                id: server
+                objectName: "vaultServer"
+                placeholderText: qsTr("Address, such as 192.168.1.20")
+                text: vault.server
+                inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                onAccepted: user.forceActiveFocus()
+            }
+            Field {
+                id: user
+                objectName: "vaultUser"
+                placeholderText: qsTr("User name")
+                text: vault.user
+                onAccepted: password.forceActiveFocus()
+            }
+            Field {
+                id: password
+                objectName: "vaultPassword"
+                placeholderText: qsTr("Password")
+                echoMode: TextInput.Password
+                inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                onAccepted: go.clicked()
+            }
+            IconButton {
+                id: go
+                objectName: "vaultConnect"
+                width: parent.width
+                height: 52
+                wide: true
+                strong: true
+                usable: !vault.busy
+                text: qsTr("Connect")
+                onClicked: {
+                    Qt.inputMethod.hide()
+                    vault.connectTo(server.text, user.text, password.text)
+                    password.clear()
+                }
+            }
+        }
+    }
+
+    Flickable {
+        visible: vault.step === "fingerprint"
+        anchors { top: notes.bottom; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+        width: bar.width
+        contentHeight: question.height + 24
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        Column {
+            id: question
+            width: parent.width
+            spacing: 14
+            topPadding: 8
+            Words {
+                font.pixelSize: 19
+                font.weight: Font.DemiBold
+                color: vault.changedServer ? "#b3261e" : Theme.ink
+                text: vault.changedServer ? qsTr("This is not the server that you used before.") : qsTr("Is this the right server?")
+            }
+            Words {
+                text: vault.changedServer
+                      ? qsTr("%1 shows another fingerprint than before. Someone may be between you and the server, or it was set up again. Go on only if you know why.").arg(vault.server)
+                      : qsTr("%1 shows this fingerprint. Compare it with the one under Server Info on a computer that is connected, or ask whoever runs the server.").arg(vault.server)
+            }
+            Rectangle {
+                width: parent.width
+                height: fingerprintLabel.height + 24
+                radius: Theme.radius
+                color: "#ffffff"
+                border.color: Theme.line
+                Words {
+                    id: fingerprintLabel
+                    objectName: "vaultFingerprint"
+                    x: 14
+                    y: 12
+                    width: parent.width - 28
+                    font.family: "monospace"
+                    text: vault.fingerprint
+                }
+            }
+            Row {
+                width: parent.width
+                spacing: 10
+                IconButton {
+                    objectName: "vaultTrust"
+                    width: (parent.width - 10) / 2
+                    height: 52
+                    wide: true
+                    strong: true
+                    text: qsTr("Trust This Server")
+                    onClicked: vault.trust()
+                }
+                IconButton {
+                    width: (parent.width - 10) / 2
+                    height: 52
+                    wide: true
+                    color: "#ffffff"
+                    border.color: Theme.line
+                    text: qsTr("Cancel")
+                    onClicked: vault.leave()
+                }
+            }
+        }
+    }
+
+    Item {
+        visible: vault.step === "files"
+        anchors { top: notes.bottom; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+        width: bar.width
+        Field {
+            id: find
+            objectName: "vaultSearch"
+            placeholderText: qsTr("Search the vault")
+            inputMethodHints: Qt.ImhNoPredictiveText
+            onAccepted: vault.search(text)
+            onTextChanged: if (text.length === 0 && !vault.top) vault.search("")
+        }
+        Words {
+            id: place
+            objectName: "vaultPlace"
+            anchors.top: find.bottom
+            anchors.topMargin: 10
+            visible: text.length > 0
+            wrapMode: Text.NoWrap
+            elide: Text.ElideMiddle
+            color: Theme.quiet
+            text: vault.place
+        }
+        ListView {
+            id: list
+            objectName: "vaultEntries"
+            anchors { top: place.visible ? place.bottom : find.bottom; topMargin: 10; bottom: parent.bottom; left: parent.left; right: parent.right }
+            clip: true
+            spacing: 8
+            boundsBehavior: Flickable.StopAtBounds
+            model: vault.entries
+            footer: Words {
+                visible: list.count === 0 && !vault.busy
+                height: visible ? implicitHeight + 24 : 12
+                horizontalAlignment: Text.AlignHCenter
+                topPadding: 24
+                color: Theme.quiet
+                text: qsTr("Nothing here")
+            }
+            delegate: Rectangle {
+                id: row
+                required property var modelData
+                objectName: "entry " + modelData.name
+                width: list.width
+                height: 64
+                radius: Theme.radius
+                opacity: modelData.canOpen ? 1.0 : 0.5
+                color: area.pressed ? Theme.pressed : "#ffffff"
+                border.color: Theme.line
+                Accessible.role: Accessible.Button
+                Accessible.name: modelData.name
+                MouseArea {
+                    id: area
+                    anchors.fill: parent
+                    enabled: row.modelData.canOpen && !vault.busy
+                    onClicked: row.modelData.folder ? vault.openFolder(row.modelData.id) : vault.openFile(row.modelData.id)
+                }
+                CommandIcon {
+                    x: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: row.modelData.folder ? "folder" : row.modelData.name.endsWith(".spark3ddraw") ? "drawing" : "part"
+                }
+                Words {
+                    x: 54
+                    y: 12
+                    width: parent.width - x - 14
+                    wrapMode: Text.NoWrap
+                    elide: Text.ElideMiddle
+                    font.pixelSize: 16
+                    text: row.modelData.name
+                }
+                Words {
+                    x: 54
+                    y: 36
+                    width: parent.width - x - 14
+                    wrapMode: Text.NoWrap
+                    elide: Text.ElideRight
+                    color: Theme.quiet
+                    font.pixelSize: 12
+                    text: row.modelData.detail
+                }
+            }
+        }
+    }
+}

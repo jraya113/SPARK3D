@@ -813,7 +813,7 @@ TEST_F(TabletControlsTest, MenuRunsADesktopCommand) {
 TEST_F(TabletControlsTest, EveryDesktopCommandHasAPlaceAndOnlyOne) {
     // A new button of the ribbon needs an entry in kPlaces of command_menu.cpp.
     QStringList seen;
-    for (const char* menu : {"Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
+    for (const char* menu : {"File", "Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
         for (const auto& group : Bridge()->menu(QString::fromLatin1(menu))) {
             for (const auto& each : group.toMap().value("commands").toList()) {
                 const auto command = each.toMap();
@@ -1185,6 +1185,28 @@ TEST_F(TabletControlsTest, PanelsOfThePictureSetEverythingTheDesktopCan) {
         }
         return QVariantMap{};
     };
+    // A list of parts, once there is more than one
+    EXPECT_TRUE(control("renderParts").isEmpty());
+    document::FeatureNode block;
+    block.type = document::FeatureType::Box;
+    block.origin = {200, 0, 0};
+    block.parameters = {{"dx", 20}, {"dy", 20}, {"dz", 20}};
+    ASSERT_TRUE(session_.AddFeature(block).ok);
+    desktop_->RefreshFromDocument();
+    Bridge()->UpdateRender(ui::shell::RenderChange::State);
+    EXPECT_EQ(control("renderParts").value("kind").toString(), "choice");
+    ASSERT_EQ(control("renderParts").value("choices").toStringList().size(), 3);
+    Bridge()->setRenderControl("renderParts", 2);
+    QTest::qWait(50);
+    EXPECT_EQ(page.Selected().size(), 1U);
+    EXPECT_EQ(control("renderParts").value("value").toInt(), 2);
+    Bridge()->setRenderControl("renderSeveral", 1);
+    Bridge()->setRenderControl("renderParts", 1);
+    QTest::qWait(50);
+    EXPECT_EQ(page.Selected().size(), 2U);
+    Bridge()->useMaterial("gold");
+    EXPECT_EQ(settings.bodyMaterials.size(), 2U);
+
     Click("Lighting");
     EXPECT_EQ(control("renderLighting").value("text").toString(), "Soft studio");
     EXPECT_FALSE(control("renderSunHeight").value("usable").toBool());

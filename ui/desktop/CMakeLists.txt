@@ -48,7 +48,6 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_item_commands.cpp
     src/print_drawings.cpp
     src/drawing_template_commands.cpp
-    src/sheet_painter.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
     src/recovery_commands.cpp
@@ -58,8 +57,6 @@ add_library(spark3d_ui_desktop STATIC
     src/electronics_commands.cpp
     src/harness_dialog.cpp
     src/harness_dialog.hpp
-    src/harness_sheets.cpp
-    src/harness_sheets.hpp
     src/wiring_dialog.cpp
     src/fastener_stack_window.cpp
     src/feature_commands.cpp
@@ -152,6 +149,8 @@ add_library(spark3d_ui_desktop STATIC
     src/render_canvas.hpp
     src/render_page.cpp
     src/render_page.hpp
+    src/render_parts.cpp
+    src/render_parts.hpp
     src/render_settings.cpp
     src/render_settings.hpp
     src/ribbon_part_tab.cpp
@@ -252,6 +251,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::ui_icons
         spark3d::ui_help
         spark3d::ui_registry
+        spark3d::ui_sheets
         spark3d::viewport
         spark3d::render
         spark3d::document
@@ -314,7 +314,7 @@ if(TARGET Qt6::PrintSupport AND NOT SPARK3D_MOBILE)
     target_link_libraries(spark3d_ui_desktop PRIVATE Qt6::PrintSupport)
 endif()
 
-if(TARGET spark3d::pdm)
+if(TARGET spark3d::pdm_client)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM=1)
     target_sources(spark3d_ui_desktop PRIVATE
         src/pdm_dialogs.cpp
@@ -323,12 +323,18 @@ if(TARGET spark3d::pdm)
         src/pdm_page.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
+        src/pdm_touch_window.cpp
+        src/pdm_touch_window.hpp
     src/pdm_views.cpp
     src/pdm_views.hpp
     src/shared_view.cpp
     src/shared_view.hpp
         src/ribbon_pdm_tab.cpp
     )
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm_client)
+endif()
+if(TARGET spark3d::pdm) # This device can also keep a vault for others.
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM_SERVER=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)
 endif()
 

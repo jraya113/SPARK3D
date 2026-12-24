@@ -1083,3 +1083,21 @@ if(TARGET spark3d::pdm)
     target_compile_definitions(spark3d_pdm_tests PRIVATE SPARK3D_PDM_SERVER="$<TARGET_FILE:spark3d_pdm_server>")
     gtest_discover_tests(spark3d_pdm_tests DISCOVERY_TIMEOUT 60)
 endif()
+
+if(TARGET spark3d::pdm AND TARGET spark3d::ui_vault AND TARGET spark3d::ui_tablet)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    add_executable(spark3d_vault_viewer_tests vault_viewer_tests.cpp)
+    target_link_libraries(spark3d_vault_viewer_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::pdm
+            spark3d::ui_vault
+            spark3d::ui_tablet
+            spark3d::document
+            GTest::gtest
+            Qt6::Test
+    )
+    gtest_discover_tests(spark3d_vault_viewer_tests DISCOVERY_TIMEOUT 60
+        PROPERTIES ${_spark3d_qml_test_properties}
+    )
+endif()

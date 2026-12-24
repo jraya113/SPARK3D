@@ -4,6 +4,8 @@
 #include "drawing_canvas.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/sheet_file.hpp"
+#include "spark3d/drawing/drawing_file.hpp"
+#include "spark3d/ui/sheets/drawing_reader.hpp"
 
 #include <QLineEdit>
 #include <QListWidget>
@@ -236,6 +238,28 @@ TEST_F(DrawingFileTest, TheFileIsSavedAndOpenedAgain) {
     EXPECT_DOUBLE_EQ(WidthOf(0), 30.0);
     EXPECT_DOUBLE_EQ(WidthOf(1), 60.0);
     EXPECT_FALSE(workspace.IsModified());
+}
+
+TEST_F(DrawingFileTest, AViewerReadsTheSameSheet) {
+    // The phone shows drawings without this workspace.
+    SavePart("plate.spark3d", 60);
+    SavePart("bar.spark3d", 30);
+    NewDrawing();
+    AddBase("bar.spark3d");
+    AddBase("plate.spark3d");
+    Click(QStringLiteral("partsListButton"));
+    ClickAndAccept(QStringLiteral("retrieveDimensionsButton"));
+    SaveDrawing("press.spark3ddraw");
+    const auto shown = Export(QStringLiteral("exportDrawingDxfButton"), QStringLiteral("here.dxf"));
+
+    const auto read = spark3d::ui::sheets::LoadDrawing(Place("press.spark3ddraw").toStdString());
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_TRUE(read.value.problems.empty()) << read.value.problems.front();
+    ASSERT_TRUE(spark3d::drawing::ExportDxf(read.value.Compose(0), Place("there.dxf").toStdString()));
+    QFile there(Place("there.dxf"));
+    ASSERT_TRUE(there.open(QIODevice::ReadOnly));
+    EXPECT_GT(shown.count("LINE"), 20);
+    EXPECT_EQ(shown, there.readAll());
 }
 
 TEST_F(DrawingFileTest, TheDrawingFollowsItsParts) {

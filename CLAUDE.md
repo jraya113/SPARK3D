@@ -70,11 +70,12 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP | Headless; zero Qt headers |
 | `/viewport` | Unified VTK + OCCT IVtk rendering & ParaView filters | Depends on `/core`; no `/ui` deps |
 | `/viewport/render` | Photorealistic pictures: path tracer, material library, lighting | Depends on `/core`; no VTK, Qt or `/ui` |
+| `/ui/sheets` | Reads the drawings of files and paints their sheets | Qt 6 Gui only; shared by desktop, tablet and phone |
 | `/ui/icons` | Original SVG command icons and their light and dark themes | Qt 6 Gui/Svg only; shared by desktop and tablet |
 | `/ui/help` | User manual, help pop-ups of icons and the About window | Qt 6 UI library; shared by desktop and tablet |
 | `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks | Qt 6 desktop UI layer |
 | `/ui/tablet` | Shapr3D-style minimalist touch/stylus floating menus | Qt 6 tablet UI layer |
-| `/ui/phone` | Viewer for models and assemblies on phones and foldables | Qt 6 phone UI layer; reuses parts of the tablet, never depends on `/ui/desktop` |
+| `/ui/phone` | Viewer for models, assemblies and drawings on phones and foldables | Qt 6 phone UI layer; reuses parts of the tablet, never depends on `/ui/desktop` |
 | `/ui/shell` | Shared Qt 6 host with live Desktop <-> Tablet switch button | Qt 6 host shell |
 | `/services/mcp` | Model Context Protocol JSON-RPC server | Clean interface boundary |
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |

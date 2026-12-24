@@ -353,6 +353,11 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     const QString place = recovered ? recovered->original : file;
     const QFileInfo info(place);
     const PickedFile picked(file);
+    if (!picked.Error().isEmpty()) {
+        Refuse(picked.Error());
+        QMessageBox::critical(this, tr("Open"), picked.Error());
+        return false;
+    }
     const QString& path = picked.ReadablePath();
     // Android's file addresses have no extension, but the copy is named like the file.
     const bool isRocket = path.endsWith(QStringLiteral(".ork"), Qt::CaseInsensitive);
@@ -410,6 +415,9 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         device = std::move(parts.value.device);
         state = parts ? kernel::Result<document::DocumentState>::Success(document::DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
+        if (parts) {
+            AddFileLooks(parts.value, state.value);
+        }
         if (device) {
             RecordBoard(state.value, *device, &parts.value, {});
         }

@@ -66,6 +66,7 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | ngspice (`ngspice`, on Linux `libngspice`), in the program `spark3d-circuit` that comes with SPARK3D | BSD-3-Clause, with parts under LGPL-2.0-or-later, MPL-2.0 and MIT | https://ngspice.sourceforge.io |
 | simavr, in the library `spark3d-avr` that `spark3d-circuit` loads | GPL-3.0-or-later | https://github.com/buserror/simavr |
 | Renode, installed by the user | MIT | https://renode.io |
+| android-openssl: OpenSSL 3.1.8 built for Android by KDAB, only in the Android app | Apache-2.0 | https://github.com/KDAB/android_openssl |
 | rp2040js, which comes with SPARK3D. Copyright (c) 2021 Uri Shaked | MIT | https://github.com/wokwi/rp2040js |
 | Python, installed by the user, which runs programs of a Raspberry Pi | PSF-2.0 | https://www.python.org |
 | Node.js, installed by the user, which runs rp2040js | MIT, with parts under other licenses | https://nodejs.org |

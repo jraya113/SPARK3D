@@ -3,6 +3,7 @@
 #include "help_colors.hpp"
 #include "spark3d/ui/help/manual.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
+#include "video_window.hpp"
 
 #include <QAbstractTextDocumentLayout>
 #include <QCoreApplication>
@@ -119,6 +120,8 @@ ManualWindow::ManualWindow() {
     connect(text_, &QTextBrowser::anchorClicked, this, [this](const QUrl& link) {
         if (link.scheme() == QLatin1String("https")) {
             QDesktopServices::openUrl(link);
+        } else if (link.path().startsWith(QLatin1String("videos/"))) {
+            PlayVideo(link.path());
         } else {
             GoTo(link.fragment());
         }
@@ -249,6 +252,17 @@ void ManualWindow::GoTo(const QString& topicId) {
         }
     }
     contents_->setCurrentItem(nullptr);
+}
+
+void ManualWindow::PlayVideo(const QString& name) {
+    delete findChild<VideoWindow*>(); // One at a time
+    auto* video = new VideoWindow(name, this);
+    video->setPalette(palette());
+#if defined(Q_OS_ANDROID)
+    video->showMaximized(); // The back button closes it.
+#else
+    video->show();
+#endif
 }
 
 void ManualWindow::Filter(const QString& text) {

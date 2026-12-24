@@ -293,6 +293,26 @@
         }
       }
     },
+    "android-openssl": {
+      "version": "3.1.8",
+      "upstreamCommit": "b71f1470962019bd89534a2919f5925f93bc5779",
+      "description": "OpenSSL built for Android, the files that Qt's documentation names. Qt opens them for encrypted connections, such as the one to a PDM server. Only the Android app has them",
+      "homepage": "https://github.com/KDAB/android_openssl",
+      "license": "Apache-2.0",
+      "platforms": {
+        "any": {
+          "url": "https://codeload.github.com/KDAB/android_openssl/tar.gz/b71f1470962019bd89534a2919f5925f93bc5779",
+          "archiveName": "android_openssl-b71f147.tar.gz",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "6c1dfff0af367bba2f2c2a27f1c2061019537524dc7892ee8efbdc8e1c6224fa"
+          },
+          "sizeBytes": 60671421,
+          "expectedSubdir": "android-openssl/3.1.8",
+          "verifyFile": "android_openssl-b71f1470962019bd89534a2919f5925f93bc5779/ssl_3/arm64-v8a/libssl_3.so"
+        }
+      }
+    },
     "esp32sim": {
       "version": "0.4.0-5f5bc34",
       "description": "esp32sim, which simulates the ESP32, ESP32-S3, ESP32-C3 and ESP32-C6 in circuit simulations. Source, built into the library spark3d-esp32 with Rust",

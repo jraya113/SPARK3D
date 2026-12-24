@@ -1,5 +1,7 @@
 #include "spark3d/services/pdm/vault_types.hpp"
 
+#include "spark3d/services/pdm/vault.hpp"
+
 #include <QString>
 
 #include <algorithm>
@@ -69,6 +71,19 @@ std::vector<std::string> PathParts(const std::string& path) {
         throw VaultError("There are too many folders inside each other.");
     }
     return parts;
+}
+
+// Here, because the devices that only connect to a server do not have the rest of the vault.
+bool Vault::MayMove(State from, State to, Role role) {
+    if (from == State::InWork && to == State::InReview) {
+        return role >= Role::Editor;
+    }
+    if (from == State::InReview && to == State::InWork) {
+        return role >= Role::Editor;
+    }
+    const bool approves = (from == State::InWork || from == State::InReview) && to == State::Released;
+    const bool retires = (from == State::Released && to == State::Obsolete) || (from == State::Obsolete && to == State::Released);
+    return (approves || retires) && role >= Role::Approver;
 }
 
 std::string NextRevision(const std::string& revision) {

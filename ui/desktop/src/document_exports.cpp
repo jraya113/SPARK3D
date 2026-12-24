@@ -13,6 +13,12 @@
 
 namespace spark3d::ui::desktop {
 
+namespace {
+
+constexpr const char* kNoMaterial = "Generic"; // What a new document has
+
+} // namespace
+
 kernel::Result<kernel::Shape> AllBodies(const document::ICommandSession& session) {
     std::vector<kernel::Shape> shapes;
     for (const auto& body : session.ListBodies()) {
@@ -25,10 +31,12 @@ kernel::Result<kernel::Shape> AllBodies(const document::ICommandSession& session
     return kernel::MakeCompound(shapes);
 }
 
-io::AssemblyDocument AssemblyOf(const document::ICommandSession& session, const std::string& name, const std::vector<std::string>& bodies) {
+io::AssemblyDocument AssemblyOf(const document::ICommandSession& session, const std::string& name, const std::vector<std::string>& bodies,
+                                const MaterialByBody& materialOf) {
     io::AssemblyDocument assembly;
     assembly.name = name;
-    const auto names = document::ReadBrowserNotes(session).bodyNames;
+    const auto notes = document::ReadBrowserNotes(session);
+    const auto& names = notes.bodyNames;
     for (const auto& body : session.ListBodies()) {
         if (!bodies.empty() && std::find(bodies.begin(), bodies.end(), body.id) == bodies.end()) {
             continue;
@@ -36,13 +44,23 @@ io::AssemblyDocument AssemblyOf(const document::ICommandSession& session, const 
         if (auto shape = session.GetBodyShape(body.id)) {
             const auto own = names.find(body.id);
             assembly.roots.push_back({own != names.end() ? own->second : body.name.empty() ? body.id : body.name, std::move(shape.value), {}, false, {}, {}});
+            auto& part = assembly.roots.back();
+            if (const auto color = notes.bodyColors.find(body.id); color != notes.bodyColors.end()) {
+                part.hasColor = true;
+                part.color = {color->second[0], color->second[1], color->second[2], 1.0};
+            }
+            if (const auto material = materialOf ? materialOf(body.id) : materials::Material{}; !material.name.empty() && material.name != kNoMaterial) {
+                part.material = material.name;
+                part.density = material.density;
+            }
         }
     }
     return assembly;
 }
 
-io::AssemblyDocument AnnotatedAssemblyOf(const document::ICommandSession& session, const std::string& name, const std::vector<std::string>& bodies) {
-    auto assembly = AssemblyOf(session, name, bodies);
+io::AssemblyDocument AnnotatedAssemblyOf(const document::ICommandSession& session, const std::string& name, const std::vector<std::string>& bodies,
+                                         const MaterialByBody& materialOf) {
+    auto assembly = AssemblyOf(session, name, bodies, materialOf);
     if (!bodies.empty()) {
         return assembly; // The annotations are about the whole model.
     }

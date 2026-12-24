@@ -35,6 +35,23 @@ protected:
     QTemporaryDir folder;
 };
 
+#ifdef Q_OS_UNIX
+/// Moves the system's folder for temporary files.
+class TemporaryPlace {
+public:
+    explicit TemporaryPlace(const QString& path) : had_(qEnvironmentVariableIsSet("TMPDIR")), before_(qgetenv("TMPDIR")) {
+        qputenv("TMPDIR", path.toUtf8());
+    }
+    ~TemporaryPlace() { had_ ? qputenv("TMPDIR", before_) : qunsetenv("TMPDIR"); }
+    TemporaryPlace(const TemporaryPlace&) = delete;
+    TemporaryPlace& operator=(const TemporaryPlace&) = delete;
+
+private:
+    bool had_;
+    QByteArray before_;
+};
+#endif
+
 TEST_F(PickedFileTest, ReadsACopyWithTheSameNameAndRemovesItAfterwards) {
     // More than one block, and a name that needs Unicode.
     const QByteArray text = QByteArray("part\0data", 9).repeated(300'000);
@@ -65,7 +82,37 @@ TEST_F(PickedFileTest, ReadsAFileThatDoesNotTellItsSize) {
 TEST_F(PickedFileTest, LeavesNoFileToReadWhenThePickedOneIsGone) {
     const PickedFile picked(Path(QStringLiteral("gone.spark3d")), kThroughACopy);
     EXPECT_FALSE(QFileInfo::exists(picked.ReadablePath()));
+    EXPECT_TRUE(picked.Error().contains(QStringLiteral("gone.spark3d"))) << picked.Error().toStdString();
 }
+
+#ifdef Q_OS_UNIX
+TEST_F(PickedFileTest, WorksAfterTheTemporaryFolderWasClearedAway) {
+    const QString file = Path(QStringLiteral("part.spark3d"));
+    Put(file, "model");
+    const TemporaryPlace place(Path(QStringLiteral("cleared")));
+
+    const PickedFile picked(file, kThroughACopy);
+    EXPECT_TRUE(picked.Error().isEmpty()) << picked.Error().toStdString();
+    EXPECT_EQ(Get(picked.ReadablePath()), "model");
+}
+
+TEST_F(PickedFileTest, SaysThatThereIsNoPlaceForACopy) {
+    const QString file = Path(QStringLiteral("part.spark3d"));
+    Put(file, "model");
+    const TemporaryPlace place(file + QStringLiteral("/never")); // No folder can be made in a file.
+
+    const PickedFile picked(file, kThroughACopy);
+    EXPECT_TRUE(picked.Error().contains(QStringLiteral("temporary copy of part.spark3d"))) << picked.Error().toStdString();
+    // Keeps its name, or the core would complain about the kind of file.
+    EXPECT_TRUE(picked.ReadablePath().endsWith(QStringLiteral("part.spark3d")));
+    EXPECT_FALSE(QFileInfo::exists(picked.ReadablePath()));
+
+    const auto written = WritePickedFile(
+        file, [](const std::filesystem::path&) { return Result<bool>::Success(true); }, kThroughACopy);
+    EXPECT_NE(written.error.find("temporary copy of part.spark3d"), std::string::npos) << written.error;
+    EXPECT_EQ(Get(file), "model");
+}
+#endif
 
 TEST_F(PickedFileTest, ReplacesTheWholePickedFile) {
     const QString file = Path(QStringLiteral("part.stl"));

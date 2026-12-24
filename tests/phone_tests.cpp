@@ -1,11 +1,16 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/sheet_file.hpp"
+#include "spark3d/drawing/arrange.hpp"
+#include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/ui/phone/model_loader.hpp"
 #include "spark3d/ui/phone/model_shelf.hpp"
 #include "spark3d/ui/phone/phone_model.hpp"
 #include "spark3d/ui/phone/phone_window.hpp"
+#include "spark3d/ui/phone/sheet_view.hpp"
+#include "spark3d/ui/sheets/drawing_reader.hpp"
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 #include "spark3d/ui/tablet/tablet_bridge.hpp"
 
@@ -30,6 +35,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <thread>
@@ -87,8 +93,9 @@ FeatureNode Placed(const std::string& file, int number) {
 }
 
 /// Writes the JSON itself, because SaveDocument names part files by where they are now.
-QString Write(const QString& file, std::vector<FeatureNode> features) {
+QString Write(const QString& file, std::vector<FeatureNode> features, std::map<std::string, std::string> properties = {}) {
     DocumentState state;
+    state.properties = std::move(properties);
     state.features = std::move(features);
     state.nextFeatureNum = state.nextBodyNum = 100;
     const auto text = document::SerializeDocument(state);
@@ -97,6 +104,46 @@ QString Write(const QString& file, std::vector<FeatureNode> features) {
     QFile out(file);
     EXPECT_TRUE(out.open(QIODevice::WriteOnly));
     out.write(QByteArray::fromStdString(text.value));
+    return file;
+}
+
+/// A drawing with a base view of every model on the first sheet, and an enlarged one on the second.
+std::string DrawingOf(const std::vector<int>& models) {
+    auto drawing = drawing::NewDrawing();
+    drawing.sheets.push_back(drawing.sheets.front());
+    drawing.sheets[0].id = 1;
+    drawing.sheets[0].name = "Overview";
+    drawing.sheets[1].id = 2;
+    drawing.sheets[1].name = "Close look";
+    int id = 10;
+    for (auto& sheet : drawing.sheets) {
+        for (const int model : models) {
+            drawing::View view;
+            view.id = ++id;
+            view.frame = drawing::FrameOf(drawing::StandardView::Isometric);
+            view.pictorial = true;
+            view.at = {100.0 + 120.0 * static_cast<double>(sheet.views.size()), 170.0};
+            view.scale = &sheet == &drawing.sheets.front() ? 1.0 : 2.0;
+            view.source = model;
+            sheet.views.push_back(view);
+        }
+    }
+    drawing.nextId = 100;
+    return drawing::Serialize(drawing);
+}
+
+/// A drawing in a file of its own.
+QString WriteDrawing(const QString& file, const std::vector<QString>& models) {
+    document::SheetFile sheets;
+    std::vector<int> ids;
+    for (const auto& model : models) {
+        ids.push_back(static_cast<int>(ids.size()) + 1);
+        sheets.models[ids.back()] = model.toStdString();
+    }
+    sheets.properties["drawing"] = DrawingOf(ids);
+    QDir().mkpath(QFileInfo(file).path());
+    const auto saved = document::SaveSheetFile(sheets, ToPath(file));
+    EXPECT_TRUE(saved) << saved.error;
     return file;
 }
 
@@ -447,6 +494,203 @@ TEST_F(PhoneWindowTest, OpensAnAssemblyWithItsPartsAndAnotherOneAfterIt) {
     ASSERT_TRUE(WaitFor([this]() { return !window_->Model()->Busy(); }));
     EXPECT_FALSE(window_->Model()->Error().isEmpty());
     EXPECT_EQ(window_->Model()->Title(), "door") << "A file that does not open leaves the last one on show.";
+}
+
+TEST_F(PhoneWindowTest, ADrawingShowsItsSheetsAndCannotChange) {
+    const QString arm = Write(At("p/arm.spark3d"), {Box(30.0)});
+    const QString press = WriteDrawing(At("p/press.spark3ddraw"), {arm});
+    auto* model = window_->Model();
+    model->Open({press, arm});
+    ASSERT_TRUE(WaitFor([&]() { return !model->Busy(); }));
+    ASSERT_TRUE(model->ShowsSheet()) << model->Error().toStdString();
+    EXPECT_EQ(model->Title(), "press");
+    EXPECT_TRUE(model->Missing().isEmpty());
+    EXPECT_EQ(model->Sheets(), (QStringList{"Overview", "Close look"}));
+    EXPECT_FALSE(model->Sheet()->strokes.empty());
+    const auto* sheet = qobject_cast<ui::phone::SheetView*>(Find("sheetView"));
+    ASSERT_NE(sheet, nullptr);
+    struct Screen {
+        const char* name;
+        int width;
+        int height;
+    };
+    for (const auto& [name, width, height] : std::vector<Screen>{{"small phone", 320, 568}, {"phone", 412, 892}, {"phone on its side", 892, 380},
+             {"small phone on its side", 568, 320}, {"folded foldable", 344, 832}, {"cover of a flip phone", 360, 380},
+             {"open foldable", 673, 841}, {"open foldable on its side", 841, 673}}) {
+        SCOPED_TRACE(name);
+        SetSize(width, height);
+        Shot(QStringLiteral("drawing ") + QLatin1String(name));
+        EXPECT_FALSE(Find("toolbar")->isVisible());
+        EXPECT_FALSE(Find("drawingButton")->isVisible()) << "There is no model behind it.";
+        EXPECT_TRUE(QRectF(0, 0, sheet->width(), sheet->height()).contains(sheet->Paper()));
+        QRectF last;
+        for (const char* button : {"sheetFit", "sheetName", "sheetPrevious", "sheetNext"}) {
+            const auto* item = Find(button);
+            const QRectF place = item->mapRectToScene(item->boundingRect());
+            EXPECT_TRUE(QRectF(0, 0, width, height).contains(place)) << button;
+            EXPECT_GT(place.width(), 40.0) << button;
+            EXPECT_FALSE(place.adjusted(1, 1, -1, -1).intersects(last)) << button;
+            last = place;
+        }
+    }
+
+    // The paper is white with dark lines on it.
+    const QImage image = view_->grabFramebuffer();
+    const QRectF paper = sheet->mapRectToScene(sheet->Paper());
+    int dark = 0;
+    for (int x = static_cast<int>(paper.left()) + 1; x < static_cast<int>(paper.right()); ++x) {
+        for (int y = static_cast<int>(paper.top()) + 1; y < static_cast<int>(paper.bottom()); ++y) {
+            dark += qGray(image.pixel(x, y)) < 128 ? 1 : 0;
+        }
+    }
+    EXPECT_GT(dark, 100);
+
+    Click(Find("sheetNext"));
+    ASSERT_TRUE(WaitFor([&]() { return model->SheetIndex() == 1; }));
+    Draw();
+    Shot("drawing second sheet");
+    Click(Find("sheetNext"));
+    EXPECT_FALSE(model->Busy()) << "There is no third sheet.";
+    Click(Find("sheetPrevious"));
+    ASSERT_TRUE(WaitFor([&]() { return model->SheetIndex() == 0; }));
+
+    QTest::keyClick(window_->windowHandle(), Qt::Key_Escape);
+    Draw();
+    EXPECT_FALSE(model->Opened());
+    EXPECT_TRUE(Find("startScreen")->isVisible());
+    ASSERT_EQ(model->Recents().size(), 1);
+    EXPECT_EQ(model->Recents().front().toMap().value("kind").toString(), "Drawing");
+    Shot("start with a drawing");
+}
+
+TEST_F(PhoneWindowTest, FingersMoveAndEnlargeASheet) {
+    window_->Model()->Open({WriteDrawing(At("p/press.spark3ddraw"), {Write(At("p/arm.spark3d"), {Box(30.0)})})});
+    ASSERT_TRUE(WaitFor([this]() { return window_->Model()->ShowsSheet(); }));
+    Draw();
+    auto* sheet = qobject_cast<ui::phone::SheetView*>(Find("sheetView"));
+    const QRectF whole = sheet->Paper();
+    sheet->enlarge(4.0, 100.0, 300.0);
+    const QRectF large = sheet->Paper();
+    EXPECT_NEAR(large.width(), 4.0 * whole.width(), 1e-6);
+    EXPECT_NEAR((100.0 - large.x()) / large.width(), (100.0 - whole.x()) / whole.width(), 1e-6) << "The place under the fingers stays.";
+    Draw();
+    Shot("drawing enlarged");
+    sheet->move(-20.0, 0.0);
+    EXPECT_NEAR(sheet->Paper().x(), large.x() - 20.0, 1e-6);
+    sheet->move(1e6, 1e6);
+    EXPECT_LT(sheet->Paper().x(), 0.5 * sheet->width()) << "It never leaves the screen.";
+    sheet->enlarge(1e-3, 0.0, 0.0);
+    EXPECT_NEAR(sheet->Paper().center().x(), whole.center().x(), 1e-6);
+    EXPECT_DOUBLE_EQ(sheet->Zoom(), 1.0);
+
+    const auto at = view_->mapTo(window_.get(), sheet->mapToScene({200.0, 300.0}).toPoint());
+    QTest::mouseDClick(window_->windowHandle(), Qt::LeftButton, {}, at);
+    Draw();
+    EXPECT_GT(sheet->Zoom(), 2.0);
+    QTest::qWait(QApplication::doubleClickInterval() + 50);
+    const double x = sheet->Paper().x();
+    QTest::mousePress(window_->windowHandle(), Qt::LeftButton, {}, at);
+    QTest::mouseMove(window_->windowHandle(), at - QPoint(40, 0));
+    QTest::mouseRelease(window_->windowHandle(), Qt::LeftButton, {}, at - QPoint(40, 0));
+    Draw();
+    EXPECT_NEAR(sheet->Paper().x(), x - 40.0, 1.0);
+}
+
+TEST_F(PhoneWindowTest, ADrawingWaitsForItsParts) {
+    const QString press = WriteDrawing(At("p/press.spark3ddraw"), {Write(At("p/arm.spark3d"), {Box(30.0)})});
+    auto* model = window_->Model();
+    model->Open({press});
+    ASSERT_TRUE(WaitFor([&]() { return !model->Busy(); }));
+    ASSERT_TRUE(model->ShowsSheet()) << model->Error().toStdString();
+    EXPECT_EQ(model->Missing(), QStringList{"arm.spark3d"});
+    const auto before = model->Sheet()->strokes.size();
+    Draw();
+    Shot("drawing without its part");
+    EXPECT_TRUE(Find("missingSheetNote")->isVisible());
+    model->FindPartsIn(At("p"));
+    ASSERT_TRUE(WaitFor([&]() { return !model->Busy(); }));
+    EXPECT_TRUE(model->Missing().isEmpty());
+    ASSERT_TRUE(model->ShowsSheet());
+    EXPECT_GT(model->Sheet()->strokes.size(), before);
+    Draw();
+    EXPECT_FALSE(Find("missingSheetNote")->isVisible());
+}
+
+TEST_F(PhoneWindowTest, ADrawingInsideAPartIsOneTapAway) {
+    auto* model = window_->Model();
+    OpenExample();
+    EXPECT_FALSE(Find("drawingButton")->isVisible());
+    model->Open({Write(At("p/arm.spark3d"), {Box(30.0)}, {{"drawing", DrawingOf({0})}})});
+    ASSERT_TRUE(WaitFor([&]() { return !model->Busy(); }));
+    Draw();
+    EXPECT_TRUE(model->HasDrawing());
+    EXPECT_FALSE(model->ShowsSheet()) << "The model comes first.";
+    for (const int width : {320, 412, 892}) {
+        SetSize(width, width > 500 ? 380 : 800);
+        Shot(QStringLiteral("part with a drawing %1").arg(width));
+        EXPECT_TRUE(Find("drawingButton")->isVisible());
+        EXPECT_GT(Find("drawingButton")->x(), 90.0);
+    }
+    Click(Find("drawingButton"));
+    ASSERT_TRUE(WaitFor([&]() { return model->ShowsSheet(); })) << model->Error().toStdString();
+    EXPECT_FALSE(model->Sheet()->strokes.empty());
+    Draw();
+    Shot("drawing inside a part");
+    QTest::keyClick(window_->windowHandle(), Qt::Key_Escape);
+    Draw();
+    EXPECT_FALSE(model->ShowsSheet());
+    EXPECT_TRUE(model->Opened());
+    EXPECT_TRUE(ShowsModel());
+}
+
+TEST_F(PhoneWindowTest, TheAppCanAddAVault) {
+    EXPECT_FALSE(Find("openVault")->isVisible());
+    QFile page(At("Vault.qml"));
+    ASSERT_TRUE(page.open(QIODevice::WriteOnly));
+    page.write("import QtQuick\n"
+               "Rectangle {\n"
+               "    objectName: \"thePage\"\n"
+               "    property string found: vault.objectName\n"
+               "    property int steps: 1\n"
+               "    signal closed()\n"
+               "    function goBack() { return steps-- > 0 }\n"
+               "}\n");
+    page.close();
+    QObject vault;
+    vault.setObjectName("a vault");
+    window_->SetVault(&vault, QUrl::fromLocalFile(page.fileName()));
+    Draw();
+    Shot("start with a vault");
+    ASSERT_TRUE(Find("openVault")->isVisible());
+    const auto shown = [this]() { return Find("vaultPage")->childItems().value(0); };
+    Click(Find("openVault"));
+    ASSERT_NE(shown(), nullptr);
+    EXPECT_EQ(shown()->property("found").toString(), "a vault");
+    EXPECT_DOUBLE_EQ(shown()->width(), window_->width());
+
+    const auto back = [this]() {
+        QTest::keyClick(window_->windowHandle(), Qt::Key_Escape);
+        Draw();
+    };
+    back();
+    EXPECT_NE(shown(), nullptr) << "The page went back itself.";
+    back();
+    EXPECT_EQ(shown(), nullptr);
+
+    Click(Find("openVault"));
+    ASSERT_TRUE(QMetaObject::invokeMethod(shown(), "closed"));
+    Draw();
+    EXPECT_EQ(shown(), nullptr);
+
+    Click(Find("openVault"));
+    window_->Model()->Open({Write(At("p/arm.spark3d"), {Box(30.0)})});
+    ASSERT_TRUE(WaitFor([this]() { return window_->Model()->Opened(); }));
+    window_->Model()->close();
+    Draw();
+    EXPECT_EQ(shown(), nullptr) << "A file that opens ends the page.";
+    window_->SetVault(nullptr, {});
+    Draw();
+    EXPECT_FALSE(Find("openVault")->isVisible());
 }
 
 int main(int argc, char** argv) {

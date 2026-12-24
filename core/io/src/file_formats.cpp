@@ -104,7 +104,7 @@ TopoDS_Shape FreeCopy(const kernel::Shape& shape) {
 
 void ListParts(const AssemblyNode& node, std::vector<AssemblyNode>& out) {
     if (!node.shape.IsNull()) {
-        out.push_back({node.name, node.shape, node.color, node.hasColor, node.pmi, {}});
+        out.push_back({node.name, node.shape, node.color, node.hasColor, node.pmi, {}, node.material, node.density});
     }
     for (const auto& child : node.children) {
         ListParts(child, out);
@@ -119,7 +119,7 @@ kernel::Result<std::vector<AssemblyNode>> MakeSolids(const std::vector<AssemblyN
     const auto add = [&out](const AssemblyNode& like, const TopoDS_Shape& shape) {
         auto made = ToKernel(shape);
         if (made) {
-            out.push_back({like.name, std::move(made.value), like.color, like.hasColor, like.pmi, {}});
+            out.push_back({like.name, std::move(made.value), like.color, like.hasColor, like.pmi, {}, like.material, like.density});
         }
         return made.ok;
     };

@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/spark3d/ui/vault">
+        <file>qml/VaultPage.qml</file>
+    </qresource>
+</RCC>
