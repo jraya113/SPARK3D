@@ -62,6 +62,9 @@ function Test-Checksum {
         [Parameter(Mandatory)][string]$Algorithm,
         [Parameter(Mandatory)][string]$Expected
     )
+    if ($Algorithm -ne 'sha256') {
+        throw "Unsupported checksum algorithm: $Algorithm"
+    }
     $actual = (Get-FileHash -Path $FilePath -Algorithm $Algorithm.ToUpperInvariant()).Hash.ToLowerInvariant()
     $want = $Expected.ToLowerInvariant()
     if ($actual -ne $want) {

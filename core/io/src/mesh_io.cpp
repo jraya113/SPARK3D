@@ -90,7 +90,12 @@ void WriteBinaryStl(std::ostream& os, const TriangleMesh& mesh) {
     std::vector<std::uint8_t> out(80, std::uint8_t{0});
     constexpr std::string_view kTitle = "STL exported by SPARK3D";
     std::copy(kTitle.begin(), kTitle.end(), out.begin());
-    out.reserve(84 + mesh.triangles.size() * 50);
+    constexpr std::size_t kPiece = 256 * 1024;
+    out.reserve(kPiece + 50);
+    const auto write = [&]() {
+        os.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
+        out.clear();
+    };
     AppendLe32(out, static_cast<std::uint32_t>(mesh.triangles.size()));
     for (const auto& triangle : mesh.triangles) {
         for (const auto& vector : StlFacet(mesh, triangle)) {
@@ -101,8 +106,11 @@ void WriteBinaryStl(std::ostream& os, const TriangleMesh& mesh) {
             }
         }
         out.insert(out.end(), 2, std::uint8_t{0});
+        if (out.size() >= kPiece) {
+            write();
+        }
     }
-    os.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
+    write();
 }
 
 void WriteAsciiStl(std::ostream& os, const TriangleMesh& mesh) {
@@ -220,8 +228,7 @@ kernel::Result<TriangleMesh> IoPipeline::TessellateShape(
         return kernel::Result<TriangleMesh>::Failure("TessellateShape: shape is null");
     }
 
-    BRepMesh_IncrementalMesh mesher(occt, linearDeflection, false, angularDeflection, true);
-    mesher.Perform();
+    const BRepMesh_IncrementalMesh mesher(occt, linearDeflection, false, angularDeflection, true);
 
     TriangleMesh mesh;
     for (TopExp_Explorer exp(occt, TopAbs_FACE); exp.More(); exp.Next()) {

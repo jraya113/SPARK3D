@@ -7,6 +7,11 @@
 #include <QListWidget>
 #include <QLocale>
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <utility>
+
 namespace {
 
 using spark3d::document::FaceEdit;
@@ -215,6 +220,14 @@ TEST_F(DesktopSmartEditTest, APartGoesToTheProgramOfThePrinter) {
     script.write("#!/bin/sh\ncp \"$1\" '" + seen.toUtf8() + ".part' && mv '" + seen.toUtf8() + ".part' '" + seen.toUtf8() + "' && rm -r \"$(dirname \"$1\")\"\n");
     script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     script.close();
+    // Folders of earlier parts go after a week.
+    const auto old = std::filesystem::temp_directory_path() / "SPARK3D-print-test-old";
+    const auto recent = std::filesystem::temp_directory_path() / "SPARK3D-print-test-recent";
+    for (const auto& [place, days] : {std::pair{old, 8}, std::pair{recent, 6}}) {
+        std::filesystem::create_directories(place);
+        std::ofstream(place / "part.3mf") << "x";
+        std::filesystem::last_write_time(place, std::filesystem::file_time_type::clock::now() - std::chrono::hours(24 * days));
+    }
     ClickAndUse(QStringLiteral("sendToPrinterButton"), [&](QDialog& panel) {
         auto* choice = panel.findChild<QComboBox*>(QStringLiteral("program"));
         choice->setCurrentIndex(choice->count() - 1);
@@ -222,6 +235,9 @@ TEST_F(DesktopSmartEditTest, APartGoesToTheProgramOfThePrinter) {
         Accept(panel);
     });
     EXPECT_NE(status.find("test-slicer"), std::string::npos) << status;
+    EXPECT_FALSE(std::filesystem::exists(old));
+    EXPECT_TRUE(std::filesystem::exists(recent));
+    std::filesystem::remove_all(recent);
     for (int i = 0; i < 200 && !QFile::exists(seen); ++i) {
         QTest::qWait(25);
     }

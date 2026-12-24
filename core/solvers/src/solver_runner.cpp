@@ -3,6 +3,7 @@
 #include "spark3d/process/process_runner.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <map>
@@ -154,6 +155,7 @@ SolverRunResult RunProcessStreaming(
     while (true) {
         if (cancelToken && cancelToken->load()) {
             TerminateProcess(pi.hProcess, 130);
+            WaitForSingleObject(pi.hProcess, 5000); // Until then it can keep files open.
             res.cancelled = true;
             res.error = "Solver run cancelled by user";
             break;
@@ -221,6 +223,7 @@ SolverRunResult RunProcessStreaming(
     }
 
     if (pid == 0) {
+        setpgid(0, 0); // A start script and the solver that it runs are ended together.
         close(pipeFds[0]);
         dup2(pipeFds[1], STDOUT_FILENO);
         dup2(pipeFds[1], STDERR_FILENO);
@@ -236,6 +239,7 @@ SolverRunResult RunProcessStreaming(
         _exit(127);
     }
 
+    setpgid(pid, pid); // Here too, because either of the two can come first.
     close(pipeFds[1]);
     const int flags = fcntl(pipeFds[0], F_GETFL, 0);
     if (flags >= 0) {
@@ -246,12 +250,17 @@ SolverRunResult RunProcessStreaming(
     char buffer[4096];
     int waitStatus = 0;
     bool childExited = false;
+    constexpr auto kTimeToEnd = std::chrono::seconds(3);
+    std::chrono::steady_clock::time_point cancelledAt;
 
     while (true) {
         if (cancelToken && cancelToken->load() && !res.cancelled) {
-            kill(pid, SIGTERM);
+            kill(-pid, SIGTERM);
+            cancelledAt = std::chrono::steady_clock::now();
             res.cancelled = true;
             res.error = "Solver run cancelled by user";
+        } else if (res.cancelled && std::chrono::steady_clock::now() - cancelledAt > kTimeToEnd) {
+            kill(-pid, SIGKILL);
         }
 
         pollfd pfd{};
@@ -275,6 +284,9 @@ SolverRunResult RunProcessStreaming(
             const pid_t w = waitpid(pid, &waitStatus, WNOHANG);
             if (w == pid) {
                 childExited = true;
+                if (res.cancelled) {
+                    kill(-pid, SIGKILL); // Programs that it started and that go on
+                }
             }
         }
 

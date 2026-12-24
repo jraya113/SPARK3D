@@ -61,8 +61,6 @@ verify_checksum() {
   local actual=""
   case "${algo}" in
     sha256) actual="$(sha256sum "${file}" | awk '{print tolower($1)}')" ;;
-    sha1)   actual="$(sha1sum "${file}"   | awk '{print tolower($1)}')" ;;
-    md5)    actual="$(md5sum "${file}"    | awk '{print tolower($1)}')" ;;
     *) echo "ERROR: Unsupported checksum algorithm: ${algo}" >&2; exit 1 ;;
   esac
   if [[ "${actual}" != "${expected,,}" ]]; then
