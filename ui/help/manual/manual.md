@@ -14,6 +14,8 @@ Lengths are in millimeters and angles in degrees, unless a field shows another u
 
 ### Install and start the program {#start-program}
 
+See [what your computer needs](#computer) first.
+
 **On Windows 10 or 11:**
 
 1. Open the file that ends in `-setup.exe`. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed.
@@ -31,6 +33,36 @@ You can also use SPARK3D without installing it: unpack the whole zip file into a
 [CalculiX](#calculix), which solves most simulations, comes with SPARK3D on Windows and with the `.deb` file on Ubuntu. Only the simulation of flows needs a program that you install yourself, [OpenFOAM](#newStudyButton).
 
 SPARK3D opens with the [Home page](#home). Click **Part** to start. To practice, add a block with **Box** in the **3D Model** tab.
+
+### What your computer needs {#computer}
+
+The versions of Windows, Ubuntu and OpenGL in this table are fixed by how SPARK3D is made. Everything else in it is an estimate, and was not tested on different computers.
+
+| | Minimum | Recommended | Large assemblies, simulations, realistic pictures |
+| --- | --- | --- | --- |
+| System, 64-bit | Windows 10 or Ubuntu 24.04 | Windows 11 | Windows 11 |
+| Processor | 4 cores | 8 cores, a recent Core i7 or Ryzen 7 | 12 to 16 fast cores |
+| Memory | 8 GB | 32 GB | 64 GB |
+| Graphics | Built into the processor, with OpenGL 3.2 | Separate card with 6 to 8 GB | Separate card with 8 to 12 GB |
+| Storage | SSD with 10 GB free | SSD with 512 GB | NVMe SSD with 1 TB |
+
+The processor and the memory matter most. [Realistic pictures](#render) and [simulations](#simulate) are calculated on the processor, not on the graphics card.
+
+**Measured numbers.** These were measured on one computer with Windows 11, a Ryzen 9 6900HX processor (8 cores), 32 GB of memory and the graphics of the processor. SPARK3D itself starts in about 1.6 seconds there, or 4 seconds the first time, and takes about 415 MB of memory.
+
+| Assembly | Time to open | Most memory | Pictures per second while the view turns |
+| --- | --- | --- | --- |
+| 10 parts | 0.3 s | 465 MB | 169 to 185 |
+| 100 parts | 2 s | 623 MB | 47 to 59 |
+| 1,000 parts | 22 s | 1.9 GB | 5 to 6, which looks jerky |
+
+| Calculation | Time | Most memory |
+| --- | --- | --- |
+| Stress study with 8,455 elements | 3 s | 253 MB, and SPARK3D itself |
+| Stress study with 24,032 elements | 14 s | 788 MB, and SPARK3D itself |
+| Realistic picture of 10 parts, 1920 × 1080, 128 passes | 43 s | 2.2 GB |
+
+The assemblies were simple: plain housings, all fixed in place and without joints. Real assemblies take longer. Except for the start, a test program with the same window and libraries did the measuring, and the files had been opened before. Computers with a separate graphics card or less memory were not measured.
 
 ### Make your first part {#first-part}
 
