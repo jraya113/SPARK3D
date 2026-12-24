@@ -103,8 +103,12 @@ std::string Load(const char* name) {
 } // namespace
 
 std::optional<GoogleClient> GoogleAccount::Client() {
-    const GoogleClient client{Settings().value(kClientKey).toString().toStdString(), Load(kSecret)};
-    return client.id.empty() || client.secret.empty() ? std::nullopt : std::optional(client);
+    const std::string id = Settings().value(kClientKey).toString().toStdString();
+    if (id.empty()) { // Then the store of the system is not asked.
+        return std::nullopt;
+    }
+    const GoogleClient client{id, Load(kSecret)};
+    return client.secret.empty() ? std::nullopt : std::optional(client);
 }
 
 bool GoogleAccount::Remember(const GoogleClient& client) {

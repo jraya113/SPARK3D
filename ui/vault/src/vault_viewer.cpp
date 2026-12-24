@@ -78,6 +78,7 @@ struct VaultViewer::State {
     std::vector<FileInfo> files;
     // Google Drive
     bool drive = false;
+    bool hasClient = false; // Kept here, because the store of the system can answer slowly and lets other events run meanwhile
     QString code;
     QUrl codePage;
     struct Place { // As in DriveVault::Found
@@ -218,6 +219,7 @@ VaultViewer::VaultViewer(const QString& copies, QObject* parent) : QObject(paren
     state_->server = settings.value(QStringLiteral("server")).toString();
     state_->user = settings.value(QStringLiteral("user")).toString();
     state_->drive = HasDrive() && settings.value(QStringLiteral("drive")).toBool();
+    state_->hasClient = HasDrive() && GoogleAccount::Client().has_value();
     state_->worker->moveToThread(&state_->thread);
     connect(&state_->thread, &QThread::finished, &state_->thread, [state = state_.get()]() {
         state->Drop(); // The network belongs to the thread.
@@ -318,7 +320,7 @@ void VaultViewer::connectTo(const QString& server, const QString& user, const QS
 }
 
 bool VaultViewer::Drive() const { return state_->drive; }
-bool VaultViewer::HasClient() const { return HasDrive() && GoogleAccount::Client().has_value(); }
+bool VaultViewer::HasClient() const { return state_->hasClient; }
 QString VaultViewer::Code() const { return state_->code; }
 QString VaultViewer::CodePage() const { return state_->codePage.toDisplayString(QUrl::RemoveScheme).remove(QStringLiteral("//")); }
 
@@ -352,6 +354,7 @@ void VaultViewer::UseClientFile(const QString& file) {
     state_->error.clear();
     try {
         GoogleAccount::Remember(GoogleClient::Read(ToPath(file)));
+        state_->hasClient = HasDrive() && GoogleAccount::Client().has_value();
     } catch (const VaultError& problem) {
         state_->error = QString::fromUtf8(problem.what());
     }
