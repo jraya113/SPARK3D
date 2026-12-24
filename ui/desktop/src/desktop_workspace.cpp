@@ -77,6 +77,9 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     render_ = savedRender_ = std::make_shared<const RenderSettings>();
 
     help_ = help::HelpPopup::Install(this);
+#ifdef SPARK3D_HAS_VOICE
+    BuildSpokenQuestions();
+#endif
     BuildNavigationBar();
     BuildMiniToolbar();
     BuildSectionTool();

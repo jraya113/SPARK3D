@@ -74,6 +74,7 @@ Manual::Manual() {
         }
         Topic& topic = topics_.last();
         topic.text += line.toLower() + QLatin1Char('\n');
+        topic.body += line + QLatin1Char('\n');
         if (inSummary && !line.isEmpty()) {
             topic.summary = line;
             inSummary = false;

@@ -1095,6 +1095,9 @@ private:
 #endif
 #ifdef SPARK3D_HAS_VOICE
     void OnShowVoice();
+    VoiceControl& Voice();
+    /// Lets the pop-ups of the icons hear questions to the manual.
+    void BuildSpokenQuestions();
 #endif
     /// Asks for a spreadsheet that sets the parameters from now on.
     void OnLinkSheet();
@@ -1396,6 +1399,7 @@ private:
     friend class Simulation;  // The Simulate tab
     friend class Aircraft;    // The Aircraft tab
     friend class VoiceControl; // Spoken commands
+    friend class SpokenQuestions;
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

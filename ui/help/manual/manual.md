@@ -8,7 +8,7 @@ New here? Start with [your first part](#first-part). To see what else there is, 
 
 Lengths are in millimeters and angles in degrees, unless a field shows another unit. A document can also use [inches](#unitsButton).
 
-**Find help while you work:** rest the mouse on an icon to see what it does, then click **Open in the manual** for more. In Tablet mode, press and hold an icon. **F1** opens this manual, at the command whose description is showing.
+**Find help while you work:** rest the mouse on an icon to see what it does, then click **Open in the manual** for more. In Tablet mode, press and hold an icon. **F1** opens this manual, at the command whose description is showing. Click the microphone in a description to [ask a question](#askManual).
 
 ## Getting started
 
@@ -2050,6 +2050,21 @@ You can also say several commands at once, such as "Sketch on the top face, circ
 - "Fillet 2" without saying which edges takes the edges that are selected.
 - The microphone is only on while the button says **Stop Listening**. Closing the window turns it off.
 - For work that is easier to describe as a whole, use the [AI Assistant](#assistantButton).
+
+#### Ask the Manual {#askManual icon=voice}
+
+Answers a spoken question about a command with the part of this manual that fits.
+
+1. Rest the mouse on an icon, and click the microphone or **Ask** in its description. In Tablet mode, press and hold an icon and tap **Ask a question**.
+2. Ask your question, such as "How do I use this?" or "How do I round an edge?", and pause.
+3. The window shows what the manual says. **See also** has other sections that fit.
+
+- Say "Open the manual" to go to the manual itself, at the command you asked from. "Show me chamfer in the manual" goes to another one.
+- Click **Ask** in the window for the next question, or type it and press **Enter**.
+- The microphone is on for one question at a time, and goes off after 15 seconds without speech.
+- The words are recognized on your computer, so no sound leaves it, and it works without internet. It understands English.
+- Answers are sections of this manual, found by the words you use. When none fits, name the command. For help that works on your part, use the [AI Assistant](#assistantButton).
+- The Android app has no speech recognition, so its descriptions have no microphone.
 
 #### Import {#importButton importAction file.import icon=import-model}
 
@@ -5800,7 +5815,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts** |
 | An imported mesh cannot be drilled or cut | Use [Convert to Solid](#meshToSolidButton) first |
 | SPARK3D does not reach the PDM server | See [When it does not connect](#pdm-problems) |
-| “No microphone was found” | Connect one, or type the commands into the field at the bottom of the Voice Control window |
+| “No microphone was found” | Connect one, or type the command or question into the field of the window |
 | “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update SPARK3D |
 
 ## What SPARK3D cannot do yet {#limits}
