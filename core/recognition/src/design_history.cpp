@@ -27,14 +27,16 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <functional>
 #include <iterator>
+#include <locale>
 #include <numbers>
 #include <optional>
 #include <set>
+#include <sstream>
+#include <string>
 #include <utility>
 
 namespace spark3d::recognition {
@@ -667,7 +669,10 @@ private:
             return std::nullopt;
         }
         const auto read = [&](std::size_t at, double& value) {
-            return std::from_chars(size.data() + at, size.data() + size.size(), value).ec == std::errc();
+            // std::from_chars for double is missing on Android and iPad.
+            std::istringstream number(size.substr(at, size.find_first_not_of("0123456789.", at) - at));
+            number.imbue(std::locale::classic());
+            return static_cast<bool>(number >> value);
         };
         if (!read(1, major) || !read(second, pitch) || pitch <= 0.0 ||
             std::abs(generators::TapDrill(major, pitch) - drill) > 1.0e-6) {
