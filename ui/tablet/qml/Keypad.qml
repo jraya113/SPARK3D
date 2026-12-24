@@ -12,6 +12,7 @@ Panel {
     readonly property bool valid: entry.length > 0 && entry !== "-" && entry !== "." && !isNaN(number)
 
     visible: false
+    onVisibleChanged: if (!visible) focus = false // Or it would go on taking the keys
     width: 232
     height: column.height + 20
 
@@ -44,6 +45,10 @@ Panel {
     }
 
     Keys.onPressed: function(event) {
+        if (!visible) {
+            event.accepted = false
+            return
+        }
         event.accepted = true
         if (event.text >= "0" && event.text <= "9" && event.text.length === 1) {
             press(event.text)

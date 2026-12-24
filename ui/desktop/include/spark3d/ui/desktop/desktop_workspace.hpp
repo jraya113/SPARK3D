@@ -237,6 +237,7 @@ public:
     void SetRenderMargins(double left, double top, double right, double bottom) override;
     void TurnRender(double dx, double dy) override;
     void UseByTouch(bool on) override;
+    void PointWith(shell::Pointer pointer) override;
     void PaintPage(QPainter& painter, int width, int height) override;
     void TouchPage(shell::PageTouch touch, double x, double y) override;
     void PanPage(double dx, double dy) override;
@@ -252,6 +253,8 @@ signals:
     void DocumentTitleChanged(const QString& title);
     /// A sketch was opened or closed, or its tool, selection or constraint status changed.
     void SketchStateChanged();
+    /// The panel of a command was opened or closed.
+    void PanelStateChanged();
     /// The drawing sheet was opened or closed, or its tool, selection or sheets changed.
     void SheetStateChanged();
     /// The drawing sheet looks different now.
@@ -1479,7 +1482,11 @@ private:
 
     SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
     bool inSketch_ = false;
+    /// How far beside something a click may land, as a multiple of what the
+    /// mouse needs.
+    [[nodiscard]] double PointerReach() const;
     bool byTouch_ = false; // The tablet shows the sketch and the drawing sheet
+    shell::Pointer pointer_ = shell::Pointer::Finger;
     std::optional<viewport::CameraState> viewBeforeSketch_;
     std::optional<viewport::SectionView> sectionBeforeSketch_;
     bool sketchSliced_ = false;

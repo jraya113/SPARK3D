@@ -18,6 +18,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMainWindow>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -25,9 +26,9 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSpinBox>
-#include <QTimer>
 #include <QStyleOptionToolButton>
 #include <QStylePainter>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -154,88 +155,91 @@ std::vector<std::string> PickField::Ids(viewport::SelectionKind kind) const {
     return ids;
 }
 
-ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
+ParameterDialog::ParameterDialog(const QString &title, QWidget *parent)
     : QDialog(HostOr(parent)),
+      workspace_(const_cast<DesktopWorkspace *>(WorkspaceOf(parent))),
       unit_(UnitOf(parent)) {
-    setObjectName(QStringLiteral("commandPanel"));
-    setWindowTitle(title);
-    setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
-    setAttribute(Qt::WA_StyledBackground);
-    setStyleSheet(PanelStyle(CurrentTheme()));
-    width_ = kWidth;
-    setFixedWidth(width_);
+  setObjectName(QStringLiteral("commandPanel"));
+  setWindowTitle(title);
+  setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
+  setAttribute(Qt::WA_StyledBackground);
+  setStyleSheet(PanelStyle(CurrentTheme()));
+  width_ = kWidth;
+  setFixedWidth(width_);
 
-    auto* column = new QVBoxLayout(this);
-    column->setContentsMargins(1, 1, 1, 1);
-    column->setSpacing(0);
+  auto *column = new QVBoxLayout(this);
+  column->setContentsMargins(1, 1, 1, 1);
+  column->setSpacing(0);
 
-    header_ = new QWidget(this);
-    header_->setObjectName(QStringLiteral("panelHeader"));
-    header_->setCursor(Qt::SizeAllCursor);
-    header_->installEventFilter(this);
-    auto* headerRow = new QHBoxLayout(header_);
-    headerRow->setContentsMargins(8, 3, 3, 3);
-    auto* caption = new QLabel(title, header_);
-    caption->setObjectName(QStringLiteral("panelTitle"));
-    caption->setAttribute(Qt::WA_TransparentForMouseEvents);
-    headerRow->addWidget(caption, 1);
-    auto* close = new QToolButton(header_);
-    close->setText(QStringLiteral("✕"));
-    close->setCursor(Qt::ArrowCursor);
-    close->setToolTip(tr("Cancel (Esc)"));
-    connect(close, &QToolButton::clicked, this, &QDialog::reject);
-    headerRow->addWidget(close);
-    column->addWidget(header_);
+  header_ = new QWidget(this);
+  header_->setObjectName(QStringLiteral("panelHeader"));
+  header_->setCursor(Qt::SizeAllCursor);
+  header_->installEventFilter(this);
+  auto *headerRow = new QHBoxLayout(header_);
+  headerRow->setContentsMargins(8, 3, 3, 3);
+  auto *caption = new QLabel(title, header_);
+  caption->setObjectName(QStringLiteral("panelTitle"));
+  caption->setAttribute(Qt::WA_TransparentForMouseEvents);
+  headerRow->addWidget(caption, 1);
+  auto *close = new QToolButton(header_);
+  close->setText(QStringLiteral("✕"));
+  close->setCursor(Qt::ArrowCursor);
+  close->setToolTip(tr("Cancel (Esc)"));
+  connect(close, &QToolButton::clicked, this, &QDialog::reject);
+  headerRow->addWidget(close);
+  column->addWidget(header_);
 
-    // The inputs scroll when the panel would be taller than the view. The buttons stay in sight.
-    scroll_ = new QScrollArea(this);
-    scroll_->setObjectName(QStringLiteral("panelScroll"));
-    scroll_->setFrameShape(QFrame::NoFrame);
-    scroll_->setWidgetResizable(true);
-    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll_->setFocusPolicy(Qt::NoFocus);
-    scroll_->setFixedHeight(0);
-    auto* inputs = new QWidget(scroll_);
-    inputs->setObjectName(QStringLiteral("panelInputs"));
-    auto* inputColumn = new QVBoxLayout(inputs);
-    inputColumn->setContentsMargins(0, 0, 0, 0);
-    inputColumn->setSpacing(0);
-    for (auto*& slot : slots_) {
-        slot = new QWidget(inputs);
-        slot->hide();
-        inputColumn->addWidget(slot);
-    }
-    inputColumn->addStretch(1);
-    scroll_->setWidget(inputs);
-    column->addWidget(scroll_);
+  // The inputs scroll when the panel would be taller than the view. The buttons
+  // stay in sight.
+  scroll_ = new QScrollArea(this);
+  scroll_->setObjectName(QStringLiteral("panelScroll"));
+  scroll_->setFrameShape(QFrame::NoFrame);
+  scroll_->setWidgetResizable(true);
+  scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  scroll_->setFocusPolicy(Qt::NoFocus);
+  scroll_->setFixedHeight(0);
+  auto *inputs = new QWidget(scroll_);
+  inputs->setObjectName(QStringLiteral("panelInputs"));
+  auto *inputColumn = new QVBoxLayout(inputs);
+  inputColumn->setContentsMargins(0, 0, 0, 0);
+  inputColumn->setSpacing(0);
+  for (auto *&slot : slots_) {
+    slot = new QWidget(inputs);
+    slot->hide();
+    inputColumn->addWidget(slot);
+  }
+  inputColumn->addStretch(1);
+  scroll_->setWidget(inputs);
+  column->addWidget(scroll_);
 
-    column->addStretch(1);
-    message_ = new QLabel(this);
-    message_->setObjectName(QStringLiteral("panelMessage"));
-    message_->setWordWrap(true);
-    message_->hide();
-    column->addWidget(message_);
-    auto* footer = new QHBoxLayout();
-    footer->setContentsMargins(8, 8, 8, 8);
-    footer->addStretch(1);
-    ok_ = new QPushButton(tr("OK"), this);
-    ok_->setObjectName(QStringLiteral("okButton"));
-    ok_->setDefault(true);
-    cancel_ = new QPushButton(tr("Cancel"), this);
-    cancel_->setObjectName(QStringLiteral("cancelButton"));
-    repeat_ = new QPushButton(QStringLiteral("+"), this);
-    repeat_->setObjectName(QStringLiteral("repeatButton"));
-    repeat_->setToolTip(tr("Apply and start the same command again"));
-    for (auto* button : {cancel_, repeat_}) {
-        button->setAutoDefault(false);
-    }
-    connect(ok_, &QPushButton::clicked, this, &QDialog::accept);
-    connect(cancel_, &QPushButton::clicked, this, &QDialog::reject);
-    connect(repeat_, &QPushButton::clicked, this, &ParameterDialog::ApplyAndRepeat);
-    footer->addWidget(ok_);
-    footer->addWidget(cancel_);
-    footer->addWidget(repeat_);
-    column->addLayout(footer);
+  column->addStretch(1);
+  message_ = new QLabel(this);
+  message_->setObjectName(QStringLiteral("panelMessage"));
+  message_->setWordWrap(true);
+  message_->hide();
+  column->addWidget(message_);
+  auto *footer = new QHBoxLayout();
+  footer->setContentsMargins(8, 8, 8, 8);
+  footer->addStretch(1);
+  ok_ = new QPushButton(tr("OK"), this);
+  ok_->setObjectName(QStringLiteral("okButton"));
+  ok_->setDefault(true);
+  cancel_ = new QPushButton(tr("Cancel"), this);
+  cancel_->setObjectName(QStringLiteral("cancelButton"));
+  repeat_ = new QPushButton(QStringLiteral("+"), this);
+  repeat_->setObjectName(QStringLiteral("repeatButton"));
+  repeat_->setToolTip(tr("Apply and start the same command again"));
+  for (auto *button : {cancel_, repeat_}) {
+    button->setAutoDefault(false);
+  }
+  connect(ok_, &QPushButton::clicked, this, &QDialog::accept);
+  connect(cancel_, &QPushButton::clicked, this, &QDialog::reject);
+  connect(repeat_, &QPushButton::clicked, this,
+          &ParameterDialog::ApplyAndRepeat);
+  footer->addWidget(ok_);
+  footer->addWidget(cancel_);
+  footer->addWidget(repeat_);
+  column->addLayout(footer);
 }
 
 ParameterDialog::~ParameterDialog() = default;
@@ -838,11 +842,17 @@ bool ParameterDialog::Run() {
     } else {
         ok_->setFocus();
     }
+    if (workspace_) {
+      emit workspace_->PanelStateChanged();
+    }
     QEventLoop loop;
     connect(this, &QDialog::finished, &loop, &QEventLoop::quit);
     loop.exec();
     if (State().open == this) {
         State().open = nullptr;
+    }
+    if (workspace_) {
+      emit workspace_->PanelStateChanged();
     }
     const bool accepted = result() == Accepted;
     hide();
@@ -934,13 +944,44 @@ ParameterDialog* ParameterDialog::Current() {
     return State().open.data();
 }
 
+bool ParameterDialog::GiveWay() {
+  if (!unsaved_ || !unsaved_()) {
+    reject();
+    return true;
+  }
+  const auto answer = QMessageBox::question(
+      this, tr("Keep the Changes?"),
+      tr("The panel \"%1\" has changes that are not in the model yet. Save "
+         "keeps them.")
+          .arg(windowTitle()),
+      QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+      QMessageBox::Save);
+  if (answer == QMessageBox::Cancel) {
+    return false;
+  }
+  if (answer == QMessageBox::Discard) {
+    reject();
+    return true;
+  }
+  accept();
+  return result() == Accepted; // A wrong value keeps it open, with the reason.
+}
+
 void ParameterDialog::RunCommand(QObject* context, const std::function<void()>& command) {
-    if (auto* open = Current()) {
-        open->reject();
-        // The command that opened the panel must return first.
-        QTimer::singleShot(0, context, [context, command]() { RunCommand(context, command); });
-        return;
+  if (QPointer<ParameterDialog> open = Current()) {
+    if (open->GiveWay()) {
+      // The command that opened the panel must return first.
+      QTimer::singleShot(
+          0, context, [context, command]() { RunCommand(context, command); });
     }
+    return;
+  }
+  if (QApplication::activeModalWidget()) { // The command before this one still
+                                           // asks something.
+    QTimer::singleShot(100, context,
+                       [context, command]() { RunCommand(context, command); });
+    return;
+  }
     State().repeat = false;
     command();
     if (std::exchange(State().repeat, false)) {

@@ -113,8 +113,13 @@ void QuickVtkViewport::FitAll() {
     OnScene([](viewport::ModelScene& scene) { scene.FitAll(); }, true);
 }
 
-void QuickVtkViewport::OrbitBy(double azimuthDegrees, double elevationDegrees) {
-    OnScene([=](viewport::ModelScene& scene) { scene.OrbitBy(azimuthDegrees, elevationDegrees); }, true);
+void QuickVtkViewport::OrbitUpright(double azimuthDegrees,
+                                    double elevationDegrees) {
+  OnScene(
+      [=](viewport::ModelScene &scene) {
+        scene.OrbitUpright(azimuthDegrees, elevationDegrees);
+      },
+      true);
 }
 
 void QuickVtkViewport::SetDisplayMode(viewport::DisplayMode mode) {
@@ -218,20 +223,22 @@ void QuickVtkViewport::RestoreCameraState(const viewport::CameraState& camera) {
 }
 
 void QuickVtkViewport::PickAt(double x, double y, viewport::SelectionFilter filter, bool twice) {
-    dispatch_async([this, x, y, filter, twice](vtkRenderWindow* renderWindow, vtkUserData userData) {
+  dispatch_async(
+      [this, x, y, filter, twice, radius = pickRadius_](
+          vtkRenderWindow *renderWindow, vtkUserData userData) {
         auto* scene = SceneOf(userData);
         if (!scene || width() <= 0.0 || height() <= 0.0) {
-            return;
+          return;
         }
         // Item coordinates start at the top left, VTK framebuffer pixels at the bottom left.
         const int* size = renderWindow->GetSize();
         const double vtkX = x * size[0] / width();
         const double vtkY = (height() - y) * size[1] / height() - 1.0;
-        scene->SetPickRadius(kFingerRadius * size[1] / height());
+        scene->SetPickRadius(radius * size[1] / height());
         const viewport::SelectionInfo picked = scene->Pick(vtkX, vtkY, filter);
         QMetaObject::invokeMethod(
             this, [=, this]() { emit Picked(picked, x, y, twice); }, Qt::QueuedConnection);
-    });
+      });
 }
 
 void QuickVtkViewport::ZoomAt(double x, double y, double factor) {
@@ -284,9 +291,9 @@ void QuickVtkViewport::DragOrOrbit(double x, double y, double azimuthDegrees, do
             return;
         }
         if (!state->grabbed) {
-            state->scene->OrbitBy(azimuthDegrees, elevationDegrees);
-            ReportCamera(*state->scene);
-            return;
+          state->scene->OrbitUpright(azimuthDegrees, elevationDegrees);
+          ReportCamera(*state->scene);
+          return;
         }
         const int* size = renderWindow->GetSize();
         const kernel::Vec3 to = state->scene->PointAtDepthOf(

@@ -2916,7 +2916,7 @@ While the parts are apart, you can select their faces, but not their edges.
 
 Checks all visible parts against each other. Lists the ones that overlap, and those that are closer than the smallest gap.
 
-Parts whose files have changed are updated first. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on, such as a screw in its thread. The document keeps the gap and the accepted pairs.
+Parts whose files have changed are updated first. With only some parts selected, the panel says how many it checked, and **Check All Parts** checks the rest too. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on, such as a screw in its thread. The document keeps the gap and the accepted pairs.
 
 #### Load Parts {#loadPartsButton openPartlyAction asm.load_parts icon=load-parts}
 
@@ -5275,7 +5275,7 @@ Tablet mode is a layout for a touchscreen or pen. The model fills the screen, an
 | --- | --- |
 | Select a face or edge | Tap it |
 | Select a whole body | Double-tap it, or tap it in **Items** |
-| Turn the view | Drag with one finger |
+| Turn the view | Drag with one finger. The model stays upright |
 | Move a part of an assembly | Double-tap it, then drag it with one finger |
 | Pan or zoom | Drag or pinch with two fingers |
 | See everything, or go to the home view | Tap **Fit** or **Home** |
@@ -5283,6 +5283,8 @@ Tablet mode is a layout for a touchscreen or pen. The model fills the screen, an
 | See what an icon does | Press and hold it |
 
 Tap more faces or edges to select them together. Tap one again to take it out, or tap beside the model to clear the selection.
+
+Use a pen for small edges and corners. It hits what its tip points at, while a finger takes the nearest thing under it.
 
 ### Change a face, edge or sketch {#tablet-edit}
 
@@ -5299,6 +5301,8 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 1. Tap **Sketch**, then a plane. To sketch on a face, tap the face first, then **Sketch** in its list.
 2. Choose a tool and draw with a finger or a pen. Once you use a pen, one finger turns the view instead of drawing. **Look at** turns it back to the sketch.
 3. Tap **Done** to finish, or **Cancel** to leave without keeping the changes.
+
+**More** in the drawing tools holds the rest of them, such as center rectangles, arc slots, centerlines and equation curves. To trace a 2D print, tap **More**, then **Drawing**, and choose a DXF, SVG or PDF file.
 
 The tools work as in Desktop mode.
 

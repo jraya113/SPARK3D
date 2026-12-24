@@ -194,6 +194,8 @@ public:
     void SetStandardView(StandardView view);
     void FitAll();
     void OrbitBy(double deltaAzimuthDeg, double deltaElevationDeg);
+    /// Turns around the vertical axis and never tips over.
+    void OrbitUpright(double azimuthDegrees, double elevationDegrees);
     void RollBy(double deltaRollDeg);
     void PanBy(double deltaX, double deltaY);
     void ZoomBy(double factor);

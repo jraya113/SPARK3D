@@ -446,7 +446,7 @@ void TabletBridge::SetShown(bool shown) {
     }
     if (viewport_) {
         viewport_->SetStyle(shown ? viewport::SceneStyle::Paper : viewport::SceneStyle::Backdrop);
-        viewport_->SetPickRadius(shown ? kFingerRadius : kMouseRadius);
+        viewport_->SetPickRadius(shown ? PickRadius() : kMouseRadius);
     }
     ApplyHidden();
     if (shown && viewport_) {
@@ -505,8 +505,8 @@ void TabletBridge::UpdateDocument() {
     }
     if (measuring_) {
         UpdateMeasurement();
-        emit SelectionUpdated();
     }
+    emit SelectionUpdated(); // What is selected may have another size now.
 #if defined(SPARK3D_HAS_QUICK_VTK)
     if (quick_ && host_ && quickAppearance_ != host_->Appearance()) {
         quickAppearance_ = host_->Appearance();
@@ -534,6 +534,12 @@ void TabletBridge::UpdateSketch() {
     emit SketchUpdated();
     emit PageRedrawn();
     emit DocumentUpdated(); // Undo and Redo now belong to the sketch, or to the model again.
+}
+
+void TabletBridge::UpdatePanel() {
+  emit SelectionUpdated();
+  emit EditUpdated();
+  emit HandleUpdated();
 }
 
 void TabletBridge::UpdateSheet() {
@@ -1092,7 +1098,7 @@ std::string TabletBridge::SketchAt(double x, double y, const viewport::Selection
         return {};
     }
     std::string nearest;
-    double best = kFingerRadius;
+    double best = PickRadius();
     for (const auto& sketch : viewport::CaptureSketches(session_)) {
         const auto feature = session_.GetFeature(sketch.id);
         if (!feature || !feature->sketch) {
@@ -1108,7 +1114,7 @@ std::string TabletBridge::SketchAt(double x, double y, const viewport::Selection
         }
         const bool closed = document::IsClosedProfile(*feature->sketch);
         bool inside = false;
-        double distance = 2.0 * kFingerRadius;
+        double distance = 2.0 * PickRadius();
         for (const auto& line : sketch.lines) {
             for (std::size_t i = 1; i < line.size(); ++i) {
                 const auto a = OnScreen(line[i - 1]);
@@ -1123,7 +1129,7 @@ std::string TabletBridge::SketchAt(double x, double y, const viewport::Selection
             }
         }
         if (inside && closed) {
-            distance = std::min(distance, 0.5 * kFingerRadius);
+          distance = std::min(distance, 0.5 * PickRadius());
         }
         if (distance < best) {
             best = distance;
@@ -1554,6 +1560,28 @@ void TabletBridge::setViewSize(double width, double height) {
     emit HandleUpdated();
 }
 
+double TabletBridge::PickRadius() const {
+  return finePointer_ ? kPenRadius : kFingerRadius;
+}
+
+void TabletBridge::pointWith(bool fine) {
+  if (finePointer_ == fine) {
+    return;
+  }
+  finePointer_ = fine;
+  if (host_) {
+    host_->PointWith(fine ? shell::Pointer::Fine : shell::Pointer::Finger);
+  }
+  if (viewport_ && shown_) {
+    viewport_->SetPickRadius(PickRadius());
+  }
+#if defined(SPARK3D_HAS_QUICK_VTK)
+  if (quick_) {
+    quick_->SetPickRadius(PickRadius());
+  }
+#endif
+}
+
 void TabletBridge::tap(double x, double y) {
     if (PageOpen()) {
         host_->TouchPage(shell::PageTouch::Tap, x, y);
@@ -1617,7 +1645,9 @@ void TabletBridge::orbit(double dx, double dy) {
     if (RenderOpen()) {
         host_->TurnRender(dx, dy);
     } else if (!SheetOpen()) {
-        OnView([=](auto& view) { view.OrbitBy(-dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
+      OnView([=](auto &view) {
+        view.OrbitUpright(-dx * kDegreesPerPixel, dy * kDegreesPerPixel);
+      });
     }
 }
 

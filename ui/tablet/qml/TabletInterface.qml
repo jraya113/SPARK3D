@@ -19,6 +19,8 @@ Item {
     }
     readonly property string renderPanel: tabletBridge.renderPanel
     onRenderPanelChanged: keypad.visible = false
+    onSidePanelChanged: keypad.visible = false
+    onRightSideChanged: keypad.visible = false
     onOnPageChanged: {
         menu = ""
         keypad.visible = false

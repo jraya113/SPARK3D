@@ -198,6 +198,28 @@ CameraState OrbitedCamera(const CameraState& camera, const Vec3& pivot, const Ve
     return out;
 }
 
+CameraState UprightCamera(const CameraState &camera, double azimuthDegrees,
+                          double elevationDegrees) {
+  constexpr double kRadians = std::numbers::pi / 180.0;
+  constexpr double kLevel = 1.0e-6;
+  const Vec3 side = DirectionToCamera(camera);
+  const Vec3 up = AxesOf(camera).up;
+  double around = std::atan2(side.y, side.x);
+  if (std::hypot(side.x, side.y) < kLevel) { // From right above or below, only
+                                             // the top of the screen tells it.
+    around = side.z > 0.0 ? std::atan2(-up.y, -up.x) : std::atan2(up.y, up.x);
+  }
+  around += azimuthDegrees * kRadians;
+  const double high = std::clamp(
+      std::asin(std::clamp(side.z, -1.0, 1.0)) + elevationDegrees * kRadians,
+      -0.5 * std::numbers::pi, 0.5 * std::numbers::pi);
+  const Vec3 direction{std::cos(high) * std::cos(around),
+                       std::cos(high) * std::sin(around), std::sin(high)};
+  const Vec3 top{-std::sin(high) * std::cos(around),
+                 -std::sin(high) * std::sin(around), std::cos(high)};
+  return FacingCamera(camera, ToVec(camera.focalPoint), direction, top);
+}
+
 CameraState FramingCamera(const CameraState& camera, double radius) {
     if (radius <= 0.0) {
         return camera;

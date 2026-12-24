@@ -358,6 +358,7 @@ void DesktopWorkspace::PlaceDrawingCanvas() {
         column->insertWidget(0, drawingCanvas_, 1);
     }
     drawingCanvas_->SetByTouch(byTouch_);
+    drawingCanvas_->SetReach(PointerReach());
 }
 
 void DesktopWorkspace::LeaveDrawing() {

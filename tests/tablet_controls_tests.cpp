@@ -42,9 +42,11 @@
 #include <QThread>
 #include <QTimer>
 #include <QtTest/QTest>
+#include <set>
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <numbers>
 #include <string>
@@ -112,6 +114,8 @@ protected:
         QObject::connect(desktop_.get(), &DesktopWorkspace::DocumentMutated, workspace_.get(), sync);
         QObject::connect(desktop_.get(), &DesktopWorkspace::SketchStateChanged,
                          Bridge(), &TabletBridge::UpdateSketch);
+        QObject::connect(desktop_.get(), &DesktopWorkspace::PanelStateChanged,
+                         Bridge(), &TabletBridge::UpdatePanel);
         QObject::connect(desktop_.get(), &DesktopWorkspace::SheetStateChanged,
                          Bridge(), &TabletBridge::UpdateSheet);
         QObject::connect(desktop_.get(), &DesktopWorkspace::SheetRedrawn,
@@ -1083,6 +1087,130 @@ TEST_F(TabletControlsTest, HistoryChangesAnEarlierStep) {
     ASSERT_TRUE(Shows("Dz"));
     Bridge()->setFeatureParameter("seed", "dz", 50.0);
     EXPECT_NEAR(Volume(), 6000.0 * 50.0, 1.0) << Toast();
+}
+
+TEST_F(TabletControlsTest, AClosedKeypadLeavesTheKeysAlone) {
+  Bridge()->setFeatureParameter("seed", "dz", 40.0);
+  Click("History");
+  Click(Bridge()->History().front().toMap().value("name").toString());
+  Click("40 mm");
+  QTest::keyClicks(overlay_, "50");
+  QTest::keyClick(overlay_, Qt::Key_Return);
+  ASSERT_NEAR(Volume(), 6000.0 * 50.0, 1.0) << Toast();
+  QTest::keyClicks(overlay_, "30");
+  QTest::keyClick(overlay_, Qt::Key_Return);
+  EXPECT_NEAR(Volume(), 6000.0 * 50.0, 1.0)
+      << "the keys went into the closed keypad";
+
+  Click("50 mm");
+  Click("History"); // Closes the panel, and the keypad with it
+  EXPECT_FALSE(
+      overlay_->rootObject()->findChild<QQuickItem *>("keypad")->isVisible());
+}
+
+TEST_F(TabletControlsTest, APanelThatFollowsAnotherIsNotCovered) {
+  Click("History");
+  ASSERT_TRUE(Shows("Items"));
+  bool sawSecond = false;
+  QTimer::singleShot(150, [&]() {
+    ASSERT_NE(workspace_->findChild<QDialog *>("commandPanel"), nullptr);
+    EXPECT_FALSE(Shows("Items"));
+    desktop_->RunCommand(
+        "chamferButton"); // Closes the panel and opens its own a little later
+  });
+  QTimer::singleShot(500, [&]() {
+    auto *panel = workspace_->findChild<QDialog *>("commandPanel");
+    ASSERT_NE(panel, nullptr);
+    sawSecond = panel->isVisible();
+    EXPECT_TRUE(Bridge()->PanelOpen());
+    EXPECT_FALSE(Shows("Items")) << "History lies over the panel";
+    panel->reject();
+  });
+  Bridge()->run("filletButton");
+  QTest::qWait(800);
+  EXPECT_TRUE(sawSecond);
+  EXPECT_FALSE(Bridge()->PanelOpen());
+  EXPECT_TRUE(Shows("Items"));
+}
+
+TEST_F(TabletControlsTest, AnotherCommandAsksAboutUnsavedChanges) {
+  const auto edit = [&](QMessageBox::StandardButton answer) {
+    QTimer::singleShot(150, [&, answer]() {
+      auto *panel = workspace_->findChild<QDialog *>("commandPanel");
+      ASSERT_NE(panel, nullptr);
+      panel->findChild<QDoubleSpinBox *>("dz")->setValue(70.0);
+      QTimer::singleShot(100, [answer]() {
+        auto *box =
+            qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        ASSERT_NE(box, nullptr);
+        box->button(answer)->click();
+      });
+      desktop_->RunCommand("edit.undo");
+      if (answer == QMessageBox::Cancel) {
+        EXPECT_TRUE(panel->isVisible());
+        panel->reject();
+      }
+    });
+    desktop_->EditStep("seed");
+    QTest::qWait(400);
+  };
+  edit(QMessageBox::Cancel);
+  EXPECT_NEAR(Volume(), kBlock, 1.0);
+  ASSERT_TRUE(session_.SetParameter("seed", "dx", 100.0).ok);
+  edit(QMessageBox::Save);
+  // The change was kept, and then the undo that had asked for it took it back.
+  EXPECT_TRUE(session_.CanRedo());
+  ASSERT_TRUE(session_.Redo().ok);
+  EXPECT_NEAR(Volume(), 6000.0 * 70.0, 1.0) << Toast();
+}
+
+TEST_F(TabletControlsTest, TheCardShowsTheNewSize) {
+  Select(SelectionKind::Body, {});
+  const QString before = Bridge()->SelectionSize();
+  ASSERT_FALSE(before.isEmpty());
+  ASSERT_TRUE(Shows(before));
+  ASSERT_TRUE(session_.SetParameter("seed", "dz", 55.0).ok);
+  emit workspace_->DocumentMutated();
+  QTest::qWait(50);
+  ASSERT_NE(Bridge()->SelectionSize(), before);
+  EXPECT_TRUE(Shows(Bridge()->SelectionSize()));
+  EXPECT_FALSE(Shows(before));
+}
+
+TEST_F(TabletControlsTest, EverySketchCommandHasAButton) {
+  // The ones that need no open sketch are in the menus.
+  const std::set<QString> elsewhere{"sketch.space",           "sketch.helix",
+                                    "sketch.project_surface", "sketch.crossing",
+                                    "sketch.bridge",          "sketch.on_face"};
+  desktop_->StartSketch(2);
+  QTest::qWait(50);
+  ASSERT_TRUE(Bridge()->Sketch().value("open").toBool());
+  Click("More");
+  const std::function<bool(QQuickItem *, const QString &)> holds =
+      [&](QQuickItem *parent, const QString &id) {
+        const auto children = parent->childItems();
+        return std::any_of(
+            children.begin(), children.end(), [&](QQuickItem *child) {
+              return child->isVisible() &&
+                     (child->property("helpId").toString() == id ||
+                      holds(child, id));
+            });
+      };
+  const auto has = [&](const QString &id) {
+    return holds(overlay_->quickWindow()->contentItem(), id);
+  };
+  int seen = 0;
+  for (const auto *control : desktop_->findChildren<QObject *>()) {
+    const QString id = control->objectName();
+    if (id.startsWith("sketch.") && !elsewhere.contains(id)) {
+      ++seen;
+      EXPECT_TRUE(has(id)) << id.toStdString();
+    }
+  }
+  EXPECT_GT(seen, 40);
+  Click("Center rect");
+  EXPECT_EQ(Bridge()->Sketch().value("tool").toString(), "sketch.rect_center");
+  EXPECT_FALSE(Shows("Center rect")) << "the group closes";
 }
 
 TEST_F(TabletControlsTest, InchesAreShownAndTyped) {

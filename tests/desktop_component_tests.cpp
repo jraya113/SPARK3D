@@ -349,6 +349,37 @@ TEST_F(DesktopComponentTest, InterferenceChecksPartsAsTheirFilesAreNow) {
     EXPECT_NEAR(session.ListBodies().at(0).volume, 40.0 * 30.0 * 8.0, 1.0e-6);
 }
 
+TEST_F(DesktopComponentTest, InterferenceSaysHowManyPartsItChecked) {
+  const QString block = SaveBlock("block", 10);
+  Place(block);
+  Place(block, {{"x", 0}, {"z", 9}});
+  Place(block, {{"x", 200}});
+  ClickAndUse(QStringLiteral("interferenceButton"), [&](QDialog &panel) {
+    const auto summary = [&]() {
+      return panel.findChild<QLabel *>(QStringLiteral("clearanceSummary"))
+          ->text();
+    };
+    auto *table =
+        panel.findChild<QTreeWidget *>(QStringLiteral("clearanceTable"));
+    auto *all =
+        panel.findChild<QPushButton *>(QStringLiteral("clearanceCheckAll"));
+    EXPECT_FALSE(summary().contains(QStringLiteral("Checked only")));
+    EXPECT_FALSE(all->isEnabled());
+    panel.findChild<QToolButton *>(QStringLiteral("parts"))->click();
+    Select("body_3");
+    panel.findChild<QPushButton *>(QStringLiteral("clearanceCheck"))->click();
+    EXPECT_TRUE(
+        summary().startsWith(QStringLiteral("Checked only 1 of 3 parts.")))
+        << summary().toStdString();
+    EXPECT_EQ(table->topLevelItemCount(), 0);
+    ASSERT_TRUE(all->isEnabled());
+    all->click();
+    EXPECT_FALSE(summary().contains(QStringLiteral("Checked only")));
+    EXPECT_EQ(table->topLevelItemCount(), 1);
+    panel.reject();
+  });
+}
+
 TEST_F(DesktopComponentTest, APartFindsItsWayOut) {
     const QString block = SaveBlock("block", 10);
     Place(block);

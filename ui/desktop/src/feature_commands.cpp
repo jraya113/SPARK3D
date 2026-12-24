@@ -397,6 +397,7 @@ void DesktopWorkspace::EditFeature(const QString& featureId, bool inSteps) {
             FeatureForm form(*this, panel, *feature);
             form.MoveInSteps(inSteps);
             hasInputs = form.Build();
+            panel.SetUnsaved([&form]() { return form.WasChanged(); });
             if (hasInputs && form.Run() && form.WasChanged()) {
                 edited = form.Read();
             }

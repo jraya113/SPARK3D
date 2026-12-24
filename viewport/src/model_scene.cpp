@@ -1,5 +1,7 @@
 #include "spark3d/viewport/model_scene.hpp"
 
+#include "spark3d/viewport/camera_math.hpp"
+
 #include "actor_cut.hpp"
 #include "annotation_layer.hpp"
 #include "datum_layer.hpp"
@@ -2403,25 +2405,78 @@ struct ModelScene::Impl {
         return mesh.any && (!hit.any || mesh.depth < hit.depth) ? mesh : hit;
     }
 
-    /// True for an edge that was just picked but lies behind the face under the same point.
+    /// The point of an edge that is nearest to a point of the screen, and how
+    /// deep it is there.
+    std::optional<std::pair<select::ScreenPoint, double>>
+    NearestOnEdge(const SelectionInfo &edge, double x, double y) {
+      const auto body = bodies.find(edge.bodyId);
+      if (body == bodies.end()) {
+        return std::nullopt;
+      }
+      const PickShapes &shapes = ShapesOf(body->second);
+      const auto index = static_cast<std::size_t>(edge.occtIndex);
+      if (edge.occtIndex < 0 || index >= shapes.edges.size()) {
+        return std::nullopt;
+      }
+      const select::View view = CurrentView();
+      const gp_Trsf *move = ShiftOf(edge.bodyId);
+      std::optional<std::pair<select::ScreenPoint, double>> best;
+      double closest = 0.0;
+      const auto &points = shapes.edges[index].points;
+      for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+        const select::Seen from = view.See(Moved(points[i], move));
+        const select::Seen to = view.See(Moved(points[i + 1], move));
+        if (!view.Shows(from) || !view.Shows(to)) {
+          continue;
+        }
+        const select::ScreenPoint a = view.OnScreen(from);
+        const select::ScreenPoint b = view.OnScreen(to);
+        const double length =
+            (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y);
+        const double t = length > 0.0 ? std::clamp(((x - a.x) * (b.x - a.x) +
+                                                    (y - a.y) * (b.y - a.y)) /
+                                                       length,
+                                                   0.0, 1.0)
+                                      : 0.0;
+        const select::ScreenPoint at{a.x + t * (b.x - a.x),
+                                     a.y + t * (b.y - a.y)};
+        const double beside = std::hypot(at.x - x, at.y - y);
+        if (!best || beside < closest) {
+          closest = beside;
+          // Perspective makes the far half of a line shorter on the screen than
+          // the near one.
+          const double along = t * from.w / (t * from.w + (1.0 - t) * to.w);
+          best = {at, from.depth + along * (to.depth - from.depth)};
+        }
+      }
+      return best;
+    }
+
+    /// True for an edge near a point of the screen that lies behind a face.
     bool IsCovered(const SelectionInfo& edge, double x, double y) {
         if (SeesThrough()) {
             return false;
         }
-        const double edgeDepth = PickedDepth();
-        const RayHit hit = PickFace(x, y);
+        const auto nearest = NearestOnEdge(edge, x, y);
+        const double edgeDepth = nearest ? nearest->second : PickedDepth();
+        const RayHit hit = nearest
+                               ? PickFace(nearest->first.x, nearest->first.y)
+                               : PickFace(x, y);
         if (!hit.any) {
             return false;
         }
+        double slack = 0.002; // Of the distance to the eye: rounding, and faces
+                              // seen at an angle
         const TopoDS_Shape faceShape = ShapeOf(hit.item);
         const TopoDS_Shape edgeShape = ShapeOf(edge);
         for (TopExp_Explorer it(faceShape, TopAbs_EDGE); it.More(); it.Next()) {
             if (it.Current().IsSame(edgeShape)) {
-                return false; // The border of a visible face
+              slack = 0.01; // The border of this face, but a round one may hide
+                            // its own far side.
+              break;
             }
         }
-        constexpr double kSlack = 0.002; // Of the distance to the eye: rounding, and faces seen at an angle
-        return edgeDepth - hit.depth > kSlack * std::abs(hit.depth);
+        return edgeDepth - hit.depth > slack * std::abs(hit.depth);
     }
 
     int ResolveSubShapeIndex(const BodyRenderEntry& entry, IVtk_IdType subId, bool isFace) const {
@@ -3787,6 +3842,10 @@ void ModelScene::OrbitBy(double azimuthDegrees, double elevationDegrees) {
     cam->Elevation(elevationDegrees);
     cam->OrthogonalizeViewUp();
     impl_->renderer->ResetCameraClippingRange();
+}
+
+void ModelScene::OrbitUpright(double azimuthDegrees, double elevationDegrees) {
+  SetCamera(UprightCamera(Camera(), azimuthDegrees, elevationDegrees));
 }
 
 void ModelScene::PanByPixels(double right, double up) {

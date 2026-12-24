@@ -1,4 +1,5 @@
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <gtest/gtest.h>
@@ -259,6 +260,33 @@ TEST_F(ViewportSelectTest, ADragOnABodyMovesItOnlyWhereBodiesAreDragged) {
     view.DragOrOrbit(At(60, 30).x(), At(60, 30).y(), 5.0, 0.0);
     view.DropBody();
     EXPECT_EQ(dragged.size(), 2u);
+}
+
+TEST_F(ViewportSelectTest, TheFarRimOfARoundPartCannotBePicked) {
+  document::FeatureNode round;
+  round.id = "feature_round";
+  round.type = document::FeatureType::Cylinder;
+  round.outputBodyId = "round";
+  round.origin = {300.0, 0.0, 0.0};
+  round.parameters = {{"radius", 30.0}, {"height", 40.0}};
+  const auto made = session.AddFeature(round);
+  ASSERT_TRUE(made.ok) << made.error;
+  view.SyncDocument(session);
+  view.RestoreCameraState(
+      viewport::FacingCamera(view.CaptureCameraState(), {300.0, 0.0, 20.0},
+                             {0.0, -1.0, 0.7}, {0.0, 0.0, 1.0}));
+  view.SetPickRadius(4.0);
+  const auto kindAt = [&](double y, double z) {
+    const QPoint at = At(300.0, y, z);
+    return view.ItemAt(at.x(), at.y(), SelectionFilter::FacesAndEdges).kind;
+  };
+  EXPECT_EQ(kindAt(-30.0, 0.0), SelectionKind::Edge)
+      << "the near side of the lower rim";
+  EXPECT_EQ(kindAt(30.0, 0.0), SelectionKind::Face)
+      << "its far side is behind the part";
+  EXPECT_EQ(kindAt(30.0, 40.0), SelectionKind::Edge)
+      << "all of the upper rim is seen";
+  EXPECT_EQ(kindAt(-30.0, 40.0), SelectionKind::Edge);
 }
 
 TEST_F(ViewportSelectTest, ANavigationToolKeepsTheDrag) {

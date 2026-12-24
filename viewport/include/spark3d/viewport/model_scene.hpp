@@ -302,6 +302,8 @@ public:
     void SetStandardView(StandardView view);
     void FitAll();
     void OrbitBy(double azimuthDegrees, double elevationDegrees);
+    /// Turns around the vertical axis and never tips over.
+    void OrbitUpright(double azimuthDegrees, double elevationDegrees);
     /// Moves the camera so the model follows a drag of this many framebuffer pixels.
     void PanByPixels(double right, double up);
     /// Zooms by a factor while the model stays put under a point given in framebuffer pixels

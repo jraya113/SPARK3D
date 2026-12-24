@@ -370,8 +370,7 @@ void DesktopWorkspace::PlaceSketchCanvas() {
     if (!sketchCanvas_) {
         return;
     }
-    constexpr double kFingerReach = 2.5;
-    sketchCanvas_->SetReach(byTouch_ ? kFingerReach : 1.0);
+    sketchCanvas_->SetReach(PointerReach());
     // PaintPage gives the canvas the size of the tablet's view.
     if (!byTouch_) {
         sketchCanvas_->setGeometry(viewportHost_->rect());

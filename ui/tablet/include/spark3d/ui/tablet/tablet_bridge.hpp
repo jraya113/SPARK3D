@@ -134,6 +134,8 @@ public:
     void UpdateDocument();
     /// Call when the open sketch changed.
     void UpdateSketch();
+    /// Call when the panel of a command was opened or closed.
+    void UpdatePanel();
     /// Call when the open drawing sheet changed.
     void UpdateSheet();
     /// Call when something on the page with the photorealistic picture changed.
@@ -192,6 +194,9 @@ public:
 
     // --- Gestures, in view coordinates. While a sketch or a sheet is open they go to it. ---
     Q_INVOKABLE void setViewSize(double width, double height);
+    /// Whether the next touches come from a pen or a mouse, which hit what they
+    /// point at, or from a finger.
+    Q_INVOKABLE void pointWith(bool fine);
     Q_INVOKABLE void tap(double x, double y);
     Q_INVOKABLE void doubleTap(double x, double y);
     /// A tap on a handle that belongs to a double tap on the model: the first tap was here a moment
@@ -343,6 +348,7 @@ private:
     /// The sketch that shows at a place in the view, where the model shows `behind`.
     [[nodiscard]] std::string SketchAt(double x, double y, const viewport::SelectionInfo& behind) const;
     void PickAt(double x, double y, bool twice);
+    [[nodiscard]] double PickRadius() const;
     void UpdateMeasurement();
     void ApplySection();
     [[nodiscard]] bool Exploded() const;
@@ -378,6 +384,7 @@ private:
     viewport::ViewportWidget* viewport_ = nullptr;
     QuickVtkViewport* quick_ = nullptr;
     bool shown_ = true;
+    bool finePointer_ = false;
     bool viewOnly_ = false;
 
     std::vector<viewport::SelectionInfo> items_;

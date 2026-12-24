@@ -167,53 +167,71 @@ Vec2 NearestOn(const SourceEdge& edge, const Vec2& at) {
     return best;
 }
 
-std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden) {
-    std::optional<Anchor> best;
-    double closest = reach;
-    const auto tryPoint = [&](const SourceEdge& edge, AnchorKind kind, const Vec2& place) {
-        if (const double distance = Distance(at, place); distance < closest) {
-            closest = distance;
-            best = Anchor{edge.body, edge.edge, kind, place};
-        }
-    };
-    const auto usable = [hidden](const SourceEdge& edge) { return edge.visible || (hidden && edge.hidden); };
-    for (const auto& edge : geometry.edges) {
-        if (!usable(edge)) {
-            continue;
-        }
-        switch (edge.kind) {
-        case SourceEdge::Kind::SideCircle:
-            tryPoint(edge, AnchorKind::Low, edge.low);
-            tryPoint(edge, AnchorKind::High, edge.high);
-            break;
-        case SourceEdge::Kind::Circle:
-            tryPoint(edge, AnchorKind::Center, edge.center);
-            [[fallthrough]];
-        case SourceEdge::Kind::Line:
-        case SourceEdge::Kind::Other:
-            if (edge.sweep < 2.0 * kPi - 1.0e-6) { // The seam of a full circle is no corner.
-                tryPoint(edge, AnchorKind::Start, edge.start);
-                tryPoint(edge, AnchorKind::End, edge.end);
-            }
-            break;
-        }
+std::optional<Anchor> PickAnchor(const ViewGeometry &geometry, const Vec2 &at,
+                                 double reach, bool hidden, PickFirst first) {
+  std::optional<Anchor> best;
+  double closest = reach;
+  // A point of an edge takes at most this much of what is around it. Without a
+  // limit, the ends of a short edge would leave nothing of the edge to pick.
+  const auto zoneOf = [&](const SourceEdge &edge) {
+    constexpr double kShare = 0.6;
+    constexpr double kOfEdge = 0.3;
+    if (first == PickFirst::Points) {
+      return reach;
     }
-    if (best) {
-        return best;
+    return std::min(kShare * reach, kOfEdge * Distance(edge.start, edge.end));
+  };
+  const auto tryPoint = [&](const SourceEdge &edge, AnchorKind kind,
+                            const Vec2 &place, double zone) {
+    if (const double distance = Distance(at, place);
+        distance < closest && distance < zone) {
+      closest = distance;
+      best = Anchor{edge.body, edge.edge, kind, place};
     }
-    for (const auto* edges : {&geometry.edges, &geometry.sides}) { // An edge wins over a side in the same place.
-        for (const auto& edge : *edges) {
-            if (!usable(edge) || edge.kind == SourceEdge::Kind::Other) {
-                continue;
-            }
-            const Vec2 place = NearestOn(edge, at);
-            if (const double distance = Distance(at, place); distance < closest) {
-                closest = distance;
-                best = Anchor{edge.body, edge.edge, AnchorKind::Whole, place};
-            }
-        }
+  };
+  const auto usable = [hidden](const SourceEdge &edge) {
+    return edge.visible || (hidden && edge.hidden);
+  };
+  for (const auto &edge : geometry.edges) {
+    if (!usable(edge)) {
+      continue;
     }
+    switch (edge.kind) {
+    case SourceEdge::Kind::SideCircle:
+      tryPoint(edge, AnchorKind::Low, edge.low, reach);
+      tryPoint(edge, AnchorKind::High, edge.high, reach);
+      break;
+    case SourceEdge::Kind::Circle:
+      tryPoint(edge, AnchorKind::Center, edge.center, reach);
+      [[fallthrough]];
+    case SourceEdge::Kind::Line:
+    case SourceEdge::Kind::Other:
+      if (edge.sweep <
+          2.0 * kPi - 1.0e-6) { // The seam of a full circle is no corner.
+        tryPoint(edge, AnchorKind::Start, edge.start, zoneOf(edge));
+        tryPoint(edge, AnchorKind::End, edge.end, zoneOf(edge));
+      }
+      break;
+    }
+  }
+  if (best) {
     return best;
+  }
+  for (const auto *edges :
+       {&geometry.edges,
+        &geometry.sides}) { // An edge wins over a side in the same place.
+    for (const auto &edge : *edges) {
+      if (!usable(edge) || edge.kind == SourceEdge::Kind::Other) {
+        continue;
+      }
+      const Vec2 place = NearestOn(edge, at);
+      if (const double distance = Distance(at, place); distance < closest) {
+        closest = distance;
+        best = Anchor{edge.body, edge.edge, AnchorKind::Whole, place};
+      }
+    }
+  }
+  return best;
 }
 
 std::optional<Anchor> PickHoleCircle(const ViewGeometry& geometry, const Vec2& at, double reach) {

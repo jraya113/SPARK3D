@@ -319,7 +319,7 @@ void ViewportWidget::DragOrOrbit(double x, double y, double azimuthDegrees, doub
     if (impl_->pressedBody) {
         DragBody({x, y});
     } else {
-        OrbitBy(azimuthDegrees, elevationDegrees);
+      OrbitUpright(azimuthDegrees, elevationDegrees);
     }
 }
 
@@ -712,6 +712,14 @@ void ViewportWidget::OrbitBy(double deltaAzimuthDeg, double deltaElevationDeg) {
     impl_->scene->OrbitBy(deltaAzimuthDeg, deltaElevationDeg);
     RefreshView();
     emit CameraChanged(CaptureCameraState());
+}
+
+void ViewportWidget::OrbitUpright(double azimuthDegrees,
+                                  double elevationDegrees) {
+  StopTurn();
+  impl_->scene->OrbitUpright(azimuthDegrees, elevationDegrees);
+  RefreshView();
+  emit CameraChanged(CaptureCameraState());
 }
 
 void ViewportWidget::RollBy(double deltaRollDeg) {

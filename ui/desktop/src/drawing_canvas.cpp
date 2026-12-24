@@ -34,7 +34,6 @@ using kernel::Vec2;
 namespace {
 
 constexpr double kReachPixels = 9.0;
-constexpr double kFingerReach = 2.5; // Times as far as with the mouse
 constexpr double kMargin = 18.0;     // Around the paper, in pixels
 
 Vec2 Minus(const Vec2& a, const Vec2& b) { return {a.u - b.u, a.v - b.v}; }
@@ -497,9 +496,7 @@ std::shared_ptr<const drawing::ViewGeometry> DrawingCanvas::GeometryOf(const Vie
     return model_->Geometry(CurrentSheet(), view);
 }
 
-double DrawingCanvas::Reach() const {
-    return (byTouch_ ? kFingerReach : 1.0) * kReachPixels / scale_;
-}
+double DrawingCanvas::Reach() const { return reach_ * kReachPixels / scale_; }
 
 const View* DrawingCanvas::ViewAt(const Vec2& at) const {
     constexpr double kAround = 4.0; // mm
@@ -1047,10 +1044,12 @@ Vec2 DrawingCanvas::SnapSketch(const Vec2& at) const {
     const double reach = Reach() / (view ? view->scale : 1.0);
     const Vec2 raw = view ? drawing::FromSheet(*view, at) : at;
     if (view) {
-        const auto anchor = drawing::PickAnchor(*GeometryOf(*view), raw, reach, view->hiddenLines);
-        if (anchor && anchor->kind != AnchorKind::Whole) {
-            return anchor->last;
-        }
+      const auto anchor =
+          drawing::PickAnchor(*GeometryOf(*view), raw, reach, view->hiddenLines,
+                              drawing::PickFirst::Points);
+      if (anchor && anchor->kind != AnchorKind::Whole) {
+        return anchor->last;
+      }
     }
     if (!clicks_.empty() && (tool_ == Tool::SheetLine || tool_ == Tool::SheetArc || tool_ == Tool::Magnet)) {
         if (tool_ == Tool::SheetLine && Length(Minus(raw, clicks_.front())) < reach) {

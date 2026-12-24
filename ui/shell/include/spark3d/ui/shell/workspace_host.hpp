@@ -87,6 +87,10 @@ enum class RenderChange {
 
 enum class PageTouch { Tap, DoubleTap, DragStart, DragMove, DragEnd, DragCancel };
 
+/// What touches the page. A pen or a mouse hits what it points at. A finger
+/// covers it.
+enum class Pointer { Finger, Fine };
+
 /// Gives the tablet interface the commands, files and sketches of the desktop workspace, so that
 /// both work on the same document in the same way and every command is written only once.
 class WorkspaceHost {
@@ -146,6 +150,8 @@ public:
     // --- The page that takes the place of the 3D view: the picture, the drawing sheet or else the sketch ---
     /// With `on`, the page is shown by PaintPage and fingers hit things from further away.
     virtual void UseByTouch(bool on) = 0;
+    /// What the next touches of the page come from.
+    virtual void PointWith(Pointer pointer) = 0;
     /// Draws the page at this size. Touch input uses the same coordinates.
     virtual void PaintPage(QPainter& painter, int width, int height) = 0;
     virtual void TouchPage(PageTouch touch, double x, double y) = 0;

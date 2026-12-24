@@ -141,6 +141,8 @@ public:
     // --- For the tablet, in widget coordinates ---
     /// Fingers hit things from further away, and the tablet's buttons lie over the edges.
     void SetByTouch(bool on);
+    /// Times as far as with the mouse that a click may land beside something.
+    void SetReach(double factor) { reach_ = factor; }
     void Tap(const QPointF& at);
     void DoubleTap(const QPointF& at);
     /// A drag moves the item under the finger, or else the sheet. With a tool it shows what a tap at
@@ -322,6 +324,7 @@ private:
     int dragPoint_ = -1;   // Of a sketch, instead of all of it
     bool dragging_ = false;
     bool byTouch_ = false;
+    double reach_ = 1.0;
 
     QFrame* progress_ = nullptr;
     QLabel* progressText_ = nullptr;

@@ -202,6 +202,15 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Numbers typed on a tablet**: The number pad went on taking the keys after it was closed, and could change the last value again. It now lets go of the keyboard.
+- **Panels on a tablet**: The panel of a command could open underneath History, Items or Visualize. They now make room for it.
+- **All sketch tools on a tablet**: 29 sketch commands had no button there, such as Insert Drawing, Centerline, center rectangles, arc slots, Collinear, Midpoint and Fix. They are now under More and Constrain.
+- **Pen and finger**: A pen hits what its tip points at, and only a finger takes things from further away. On a drawing, an edge can be picked close to its corner.
+- **Turning on a tablet**: Dragging sideways with a finger turned the model and also tilted it. It now stays upright.
+- **Changes in an open panel**: Another command closed a panel in which a feature was being edited, and its changes were gone. SPARK3D now asks whether to keep them.
+- **Interference of some parts**: The check says how many of the parts it covered, and Check All Parts checks the rest.
+- **Hidden edges**: A click on a round part could pick the far side of its rim.
+- **Size of the selection**: The card on the tablet showed the old size after a change.
 - **Wrong numbers in panels**: A panel ignored 0, letters or an empty field without a word and kept the old size. It now says what is wrong and goes on only with a number that fits.
 - **Parts from drawings**: A view whose size differs from the others was left out without a word, together with its holes, and the border of a sheet became part of the model. Part from Drawing now names both sizes, and asks to delete the border. Insert Drawing does not check layers for borders, texts, center lines and dimensions, and says so.
 - **Bolts in sections**: Sections no longer cut standard screws, nuts, washers, pins and rivets. Edit View chooses which parts stay whole.

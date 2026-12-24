@@ -4,6 +4,7 @@
 #include "value_box.hpp"
 
 #include <QDialog>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 
@@ -29,6 +30,8 @@ class QSpinBox;
 class QToolButton;
 
 namespace spark3d::ui::desktop {
+
+class DesktopWorkspace;
 
 /// A field of a panel that holds faces, edges or bodies of the model. One of them at a time takes
 /// what the user selects in the 3D view.
@@ -156,6 +159,12 @@ public:
     /// Asked when the user accepts. The panel stays open and shows the text unless it is empty.
     void SetCheck(std::function<QString()> check) { check_ = std::move(check); }
 
+    /// Tells whether the panel holds changes that would be missed. Another
+    /// command then asks what to do with them before it closes the panel.
+    void SetUnsaved(std::function<bool()> unsaved) {
+      unsaved_ = std::move(unsaved);
+    }
+
     /// For a panel that shows something and changes nothing: leaves only this button in place of OK,
     /// Cancel and "+". `action` has to close the panel.
     void SetOnlyButton(const QString& text, std::function<void()> action);
@@ -220,6 +229,9 @@ private:
     QFormLayout* Form();
     void PlaceInHost();
     [[nodiscard]] bool MayAccept();
+    /// Closes the panel for another command, after asking about changes. False
+    /// when the user wants to go on with it.
+    [[nodiscard]] bool GiveWay();
     /// A number field in use whose text is not a value it can take, with what is wrong. Null when all are good.
     [[nodiscard]] std::pair<QAbstractSpinBox*, QString> WrongNumber() const;
     /// Shows what is wrong with the number that the user has just left.
@@ -242,6 +254,8 @@ private:
     ValueBox::Evaluator evaluator_;
     document::LengthUnit unit_; // Of the document, for lengths
     std::function<QString()> check_;
+    std::function<bool()> unsaved_;
+    QPointer<DesktopWorkspace> workspace_; // That opened the panel, or null
     QLabel* message_ = nullptr;
     QString numberMessage_; // About a wrong number, while it is shown
     QPushButton* ok_ = nullptr;
