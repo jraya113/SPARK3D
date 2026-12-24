@@ -28,6 +28,9 @@
 
 #include <memory>
 
+// The page uses buttons of the tablet. Q_INIT_RESOURCE declares a global symbol, so it must be expanded outside every namespace.
+static void LoadTabletResources() { Q_INIT_RESOURCE(tablet_resources); }
+
 namespace {
 
 using namespace spark3d;
@@ -108,6 +111,7 @@ protected:
     }
 
     void ShowPage() {
+        LoadTabletResources();
         page = std::make_unique<QQuickWidget>();
         page->resize(412, 760);
         ui::tablet::AddIconProvider(*page->engine());
@@ -124,6 +128,9 @@ protected:
         ASSERT_TRUE(QTest::qWaitForWindowExposed(page.get()));
     }
     static QQuickItem* Find(QQuickItem* at, const QString& name) {
+        if (!at) { // The page has errors, which are reported already.
+            return nullptr;
+        }
         if (at->objectName() == name && at->isVisible()) {
             return at;
         }

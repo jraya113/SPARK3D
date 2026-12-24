@@ -332,7 +332,7 @@ void VaultViewer::openFile(qint64 file) {
             const auto asked = state_->client->Files({file});
             QStringList files;
             const auto add = [&](const std::string& path) {
-                const QString here = QString::fromStdU16String(state_->workspace->PathOf(path).u16string());
+                const QString here = QString::fromStdU16String(state_->workspace->PathOf(path).generic_u16string());
                 if (!files.contains(here)) {
                     files << here;
                 }
