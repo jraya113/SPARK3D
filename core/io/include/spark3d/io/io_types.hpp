@@ -14,6 +14,7 @@
 
 namespace spark3d::io {
 
+/// As a screen shows it (sRGB), from 0 to 1.
 struct ColorRGBA {
     double r = 0.76;
     double g = 0.80;
@@ -33,6 +34,8 @@ struct AssemblyNode {
     bool hasColor = false;
     std::vector<PmiAnnotation> pmi;
     std::vector<AssemblyNode> children;
+    std::string material{}; // Its name, or nothing
+    double density = 0.0;   // Of the material in kg/m3, or 0
 };
 
 struct AssemblyDocument {

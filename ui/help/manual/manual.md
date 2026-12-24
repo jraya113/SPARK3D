@@ -2386,7 +2386,8 @@ To show the annotations on a drawing, double-click a view there and check **Anno
 - Hidden annotations are in the file as well.
 - A tolerance that needs more than a number, such as `0.1/100`, or a datum that is not on the model, is written as a picture only.
 - Weld beads are not in the file.
-- SPARK3D leaves out what it cannot tell the face of, and says how many annotations that were.
+- A size without a number gets the one of the model. A note without a face stands where the file puts it.
+- SPARK3D leaves out what it cannot find the face or the words of, and sizes that do not fit the model. It says how many annotations that were.
 - When a part of a file stands in several places, only the first one gets the annotations.
 
 #### Size {#modelSizeButton icon=model-size}
@@ -5417,6 +5418,14 @@ A copy waits until an open command panel or window is closed. When you save the 
 | KiCad board | .kicad_pcb | A circuit board, see [Electronics](#electronics) | Yes, with KiCad installed | No |
 
 Colors, textures and materials are not imported from mesh files.
+
+From a STEP file, SPARK3D also takes what the file says about each part:
+
+- **Color**: a body has one color. When the faces of a part have several, it gets the one that covers the most of it. Right-click the body in the model browser and choose **Color** to change it.
+- **Material**: a name that the [materials](#materialsButton) of SPARK3D have gets their values. Any other name becomes a material with the density of the file and no other values, so choose one from the list before a simulation. SPARK3D names the materials that it left out because the file has no density for them.
+- **Annotations**: see [Annotations in STEP files](#annotations-step).
+
+A STEP file has no sketches and features. [Find Features](#findFeaturesButton) can make some from the shape. **Export STEP** writes the colors, the materials and their densities for other programs.
 
 A mesh can be shown, measured as a whole, moved, scaled and exported, and changed with the [mesh commands](#meshCombineButton). Drawings leave it out. Every other command needs a solid: use [Convert to Solid](#meshToSolidButton) first.
 

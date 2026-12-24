@@ -43,6 +43,13 @@ void SaveFavoriteMaterials(const QStringList& names);
 [[nodiscard]] std::optional<materials::Material> MaterialOf(const std::map<std::string, std::string>& properties,
                                                             const std::string& name);
 
+/// False for nothing, and for what SolidWorks writes when a part has no material.
+[[nodiscard]] bool NamesMaterial(const std::string& name);
+/// A material that a file of another program names. Its density in kg/m3 is 0 when the file has none.
+/// Nothing for a name that says nothing here and has no density. A material that is known, but weighs
+/// something else in the file, becomes one of its own.
+[[nodiscard]] std::optional<materials::Material> MaterialFromOtherProgram(const std::string& name, double density);
+
 /// The keys of the material in the properties of a document
 inline constexpr const char* kMaterialKey = "material";
 inline constexpr const char* kMaterialDataKey = "materialData"; // A table of materials::WriteCsv

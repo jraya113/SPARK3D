@@ -32,6 +32,8 @@ TEST_F(BrowserNotesTest, BodiesHaveANameThatCanBeChanged) {
     DocumentSession other;
     ASSERT_TRUE(other.LoadState(session.ExportState()).ok);
     EXPECT_EQ(ReadBrowserNotes(other), notes);
+    EXPECT_EQ(session.Record(kBrowserRecord), BrowserRecord(notes));
+    EXPECT_TRUE(BrowserRecord({}).empty());
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_EQ(Notes(), BrowserNotes{});
 }

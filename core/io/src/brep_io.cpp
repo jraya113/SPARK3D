@@ -1,5 +1,6 @@
 #include "spark3d/io/io_pipeline.hpp"
 
+#include "part_looks.hpp"
 #include "step_annotations.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -15,8 +16,6 @@
 #include <IGESData_IGESModel.hxx>
 #include <Interface_Static.hxx>
 #include <NCollection_Sequence.hxx>
-#include <Quantity_Color.hxx>
-#include <Quantity_ColorRGBA.hxx>
 #include <STEPCAFControl_Reader.hxx>
 #include <STEPCAFControl_Writer.hxx>
 #include <STEPConstruct_ExternRefs.hxx>
@@ -34,13 +33,15 @@
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Shape.hxx>
 #include <XCAFApp_Application.hxx>
-#include <XCAFDoc_ColorTool.hxx>
 #include <XCAFDoc_ColorType.hxx>
 #include <XCAFDoc_DocumentTool.hxx>
 #include <XCAFDoc_ShapeTool.hxx>
 #include <XSControl_WorkSession.hxx>
 
+#include <algorithm>
 #include <fstream>
+#include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -108,7 +109,6 @@ const char* SchemaString(StepSchema schema) {
 void AddNodeToXcaf(
     const AssemblyNode& node,
     const opencascade::handle<XCAFDoc_ShapeTool>& shapeTool,
-    const opencascade::handle<XCAFDoc_ColorTool>& colorTool,
     const TDF_Label& parentLabel,
     bool isRoot,
     std::vector<PartInFile>* parts = nullptr) {
@@ -120,7 +120,7 @@ void AddNodeToXcaf(
         label = shapeTool->NewShape();
         TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str()));
         for (const auto& child : node.children) {
-            AddNodeToXcaf(child, shapeTool, colorTool, label, false, parts);
+            AddNodeToXcaf(child, shapeTool, label, false, parts);
         }
         if (!isRoot && !parentLabel.IsNull()) {
             const TDF_Label compLbl = shapeTool->AddComponent(parentLabel, label, TopLoc_Location());
@@ -143,10 +143,9 @@ void AddNodeToXcaf(
             TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str()));
         }
         if (node.hasColor) {
-            const Quantity_Color col(node.color.r, node.color.g, node.color.b, Quantity_TOC_RGB);
-            colorTool->SetColor(label, col, XCAFDoc_ColorSurf);
-            colorTool->SetColor(label, col, XCAFDoc_ColorGen);
+            SetColorOfPart(label, node.color);
         }
+        SetMaterialOfPart(label, node);
         if (!node.pmi.empty()) {
             // Persist PMI/metadata via TDataStd_NamedData so OCCT STEPCAFControl_Writer
             // serializes them as STEP GENERAL_PROPERTY / PROPERTY_DEFINITION metadata.
@@ -170,8 +169,8 @@ AssemblyNode ReadXcafLabel(
     const TDF_Label& label,
     const TopLoc_Location& parentLoc,
     const opencascade::handle<XCAFDoc_ShapeTool>& shapeTool,
-    const opencascade::handle<XCAFDoc_ColorTool>& colorTool,
-    std::vector<PartInFile>* parts = nullptr) {
+    std::vector<PartInFile>* parts = nullptr,
+    const std::optional<ColorRGBA>& inherited = std::nullopt) {
     AssemblyNode node;
     opencascade::handle<TDataStd_Name> nameAttr;
     if (label.FindAttribute(TDataStd_Name::GetID(), nameAttr)) {
@@ -188,26 +187,22 @@ AssemblyNode ReadXcafLabel(
             const TCollection_AsciiString refAscii(nameAttr->Get());
             const std::string refName = refAscii.ToCString();
             if (!refName.empty() &&
-                (node.name.empty() || node.name == "SOLID" || node.name == "COMPOUND" ||
+                (node.name.empty() || node.name.starts_with("=>[") || node.name == "SOLID" || node.name == "COMPOUND" ||
                  node.name.rfind("NAUO", 0) == 0)) {
                 node.name = refName;
             }
         }
     }
 
-    Quantity_ColorRGBA rgba;
-    Quantity_Color rgb;
-    if (colorTool->GetColor(refLabel, XCAFDoc_ColorSurf, rgba) ||
-        colorTool->GetColor(refLabel, XCAFDoc_ColorGen, rgba) ||
-        colorTool->GetColor(label, XCAFDoc_ColorSurf, rgba)) {
+    // What one copy of a part looks like goes before the part itself, and that before its assembly.
+    auto color = refLabel == label ? std::nullopt : ColorOfPart(label);
+    color = color ? color : ColorOfPart(refLabel);
+    color = color ? color : inherited;
+    if (color) {
         node.hasColor = true;
-        node.color = {rgba.GetRGB().Red(), rgba.GetRGB().Green(), rgba.GetRGB().Blue(), rgba.Alpha()};
-    } else if (colorTool->GetColor(refLabel, XCAFDoc_ColorSurf, rgb) ||
-               colorTool->GetColor(refLabel, XCAFDoc_ColorGen, rgb) ||
-               colorTool->GetColor(label, XCAFDoc_ColorSurf, rgb)) {
-        node.hasColor = true;
-        node.color = {rgb.Red(), rgb.Green(), rgb.Blue(), 1.0};
+        node.color = *color;
     }
+    ReadMaterialOfPart(refLabel, node);
 
     auto readNamedData = [&](const TDF_Label& lbl) {
         opencascade::handle<TDataStd_NamedData> namedData;
@@ -237,12 +232,22 @@ AssemblyNode ReadXcafLabel(
     if (refLabel != label) {
         readNamedData(label);
     }
+    if (node.material.empty()) { // Many programs only write it as a property.
+        const auto named = std::find_if(node.pmi.begin(), node.pmi.end(), [](const auto& note) {
+            return (note.name == "Material" || note.name == "MATERIAL" || note.name == "material") && !note.text.empty();
+        });
+        node.material = named == node.pmi.end() ? std::string() : named->text;
+    }
 
     if (shapeTool->IsAssembly(refLabel)) {
         NCollection_Sequence<TDF_Label> components;
         shapeTool->GetComponents(refLabel, components);
         for (int i = 1; i <= components.Length(); ++i) {
-            node.children.push_back(ReadXcafLabel(components.Value(i), worldLoc, shapeTool, colorTool, parts));
+            auto child = ReadXcafLabel(components.Value(i), worldLoc, shapeTool, parts, color);
+            if (child.children.empty() && (child.name.empty() || child.name == "SOLID" || child.name == "COMPOUND" || child.name == "SHELL")) {
+                child.name = node.name; // The file names only the product that the shape belongs to.
+            }
+            node.children.push_back(std::move(child));
         }
     } else {
         TopoDS_Shape shape;
@@ -258,6 +263,14 @@ AssemblyNode ReadXcafLabel(
         }
     }
     return node;
+}
+
+void SetDensities(AssemblyNode& node, const std::map<std::string, double>& densities) {
+    const auto found = densities.find(node.material);
+    node.density = found == densities.end() ? 0.0 : found->second;
+    for (auto& child : node.children) {
+        SetDensities(child, densities);
+    }
 }
 
 } // namespace
@@ -278,11 +291,10 @@ kernel::Result<bool> IoPipeline::ExportStep(
         const opencascade::handle<TDocStd_Document>& xcafDoc = scopedDoc.Get();
 
         const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
-        const auto colorTool = XCAFDoc_DocumentTool::ColorTool(xcafDoc->Main());
 
         std::vector<PartInFile> parts;
         for (const auto& root : doc.roots) {
-            AddNodeToXcaf(root, shapeTool, colorTool, TDF_Label(), true, &parts);
+            AddNodeToXcaf(root, shapeTool, TDF_Label(), true, &parts);
         }
         shapeTool->UpdateAssemblies();
         std::vector<std::string> grades;
@@ -295,6 +307,7 @@ kernel::Result<bool> IoPipeline::ExportStep(
         writer.SetNameMode(true);
         writer.SetPropsMode(true);
         writer.SetMetadataMode(true);
+        writer.SetMaterialMode(true);
         if (schema == StepSchema::AP242) {
             writer.SetDimTolMode(true);
         }
@@ -302,6 +315,7 @@ kernel::Result<bool> IoPipeline::ExportStep(
             return kernel::Result<bool>::Failure("ExportStep: XCAF transfer failed");
         }
         CorrectWrittenAnnotations(writer.ChangeWriter().Model(), grades);
+        CorrectWrittenDensities(writer.ChangeWriter().Model());
         const auto status = writer.Write(process::PathToUtf8(path).c_str());
         if (status != IFSelect_RetDone) {
             return kernel::Result<bool>::Failure("ExportStep: failed to write STEP file");
@@ -359,6 +373,7 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         reader.SetPropsMode(true);
         reader.SetMetaMode(true);
         reader.SetProductMetaMode(true);
+        reader.SetMatMode(true);
         reader.SetGDTMode(true);
 
         if (reader.ReadFile(process::PathToUtf8(path).c_str()) != IFSelect_RetDone) {
@@ -375,7 +390,6 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         }
 
         const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
-        const auto colorTool = XCAFDoc_DocumentTool::ColorTool(xcafDoc->Main());
 
         NCollection_Sequence<TDF_Label> freeShapes;
         shapeTool->GetFreeShapes(freeShapes);
@@ -384,9 +398,13 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         std::vector<PartInFile> parts;
         doc.name = process::PathToUtf8(path.stem());
         for (int i = 1; i <= freeShapes.Length(); ++i) {
-            doc.roots.push_back(ReadXcafLabel(freeShapes.Value(i), TopLoc_Location(), shapeTool, colorTool, &parts));
+            doc.roots.push_back(ReadXcafLabel(freeShapes.Value(i), TopLoc_Location(), shapeTool, &parts));
         }
-        doc.annotations = ReadAnnotations(parts, xcafDoc);
+        const auto densities = ReadDensities(reader.Reader().WS()->Model());
+        for (auto& root : doc.roots) {
+            SetDensities(root, densities);
+        }
+        doc.annotations = ReadAnnotations(parts, xcafDoc, reader.Reader().WS()->Model());
         return kernel::Result<AssemblyDocument>::Success(std::move(doc));
     } catch (const Standard_Failure& ex) {
         return kernel::Result<AssemblyDocument>::Failure(
@@ -405,9 +423,8 @@ kernel::Result<bool> IoPipeline::ExportIges(
         const opencascade::handle<TDocStd_Document>& xcafDoc = scopedDoc.Get();
 
         const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
-        const auto colorTool = XCAFDoc_DocumentTool::ColorTool(xcafDoc->Main());
         for (const auto& root : doc.roots) {
-            AddNodeToXcaf(root, shapeTool, colorTool, TDF_Label(), true);
+            AddNodeToXcaf(root, shapeTool, TDF_Label(), true);
         }
         shapeTool->UpdateAssemblies();
 
@@ -451,14 +468,13 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportIges(const std::filesystem::p
         }
 
         const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
-        const auto colorTool = XCAFDoc_DocumentTool::ColorTool(xcafDoc->Main());
         NCollection_Sequence<TDF_Label> freeShapes;
         shapeTool->GetFreeShapes(freeShapes);
 
         AssemblyDocument doc;
         doc.name = process::PathToUtf8(path.stem());
         for (int i = 1; i <= freeShapes.Length(); ++i) {
-            doc.roots.push_back(ReadXcafLabel(freeShapes.Value(i), TopLoc_Location(), shapeTool, colorTool));
+            doc.roots.push_back(ReadXcafLabel(freeShapes.Value(i), TopLoc_Location(), shapeTool));
         }
         return kernel::Result<AssemblyDocument>::Success(std::move(doc));
     } catch (const Standard_Failure& ex) {

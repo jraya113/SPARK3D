@@ -3,10 +3,13 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <Quantity_Color.hxx>
 #include <STEPCAFControl_Writer.hxx>
 #include <TDocStd_Document.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <XCAFApp_Application.hxx>
+#include <XCAFDoc_ColorTool.hxx>
 #include <XCAFDoc_DocumentTool.hxx>
 #include <XCAFDoc_ShapeTool.hxx>
 
@@ -89,6 +92,95 @@ void ReplaceIn(const std::string& file, const std::string& from, const std::stri
         text.replace(at, from.size(), to);
     }
     std::ofstream(file, std::ios::binary) << text;
+}
+
+TEST(XcafTest, APartKeepsItsColorAndMaterial) {
+    const WorkingFolder folder;
+    auto doc = BoxDocument();
+    auto& box = doc.roots.front();
+    box.hasColor = true;
+    box.color = {0.2, 0.5, 0.9, 1.0};
+    box.material = "Aluminum 6061-T6";
+    box.density = 2700.0;
+    for (const auto schema : {spark3d::io::StepSchema::AP214, spark3d::io::StepSchema::AP242}) {
+        ASSERT_TRUE(IoPipeline::ExportStep(doc, "looks.step", schema));
+        const auto read = IoPipeline::ImportStep("looks.step");
+        ASSERT_TRUE(read) << read.error;
+        ASSERT_EQ(read.value.roots.size(), 1u);
+        const auto& back = read.value.roots.front();
+        ASSERT_TRUE(back.hasColor);
+        EXPECT_NEAR(back.color.r, 0.2, 0.002);
+        EXPECT_NEAR(back.color.g, 0.5, 0.002);
+        EXPECT_NEAR(back.color.b, 0.9, 0.002);
+        EXPECT_EQ(back.material, "Aluminum 6061-T6");
+        EXPECT_NEAR(back.density, 2700.0, 0.01);
+    }
+    // The file has the color as a screen shows it, as other programs write it.
+    std::ifstream in("looks.step", std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(in), {}};
+    const auto at = text.find("COLOUR_RGB('',");
+    ASSERT_NE(at, std::string::npos);
+    EXPECT_NEAR(std::stod(text.substr(at + 14)), 0.2, 0.002);
+}
+
+TEST(XcafTest, DensitiesFollowTheUnitOfTheFile) {
+    const WorkingFolder folder;
+    auto doc = BoxDocument();
+    doc.roots.front().material = "Steel";
+    doc.roots.front().density = 7850.0;
+    ASSERT_TRUE(IoPipeline::ExportStep(doc, "density.step"));
+    const auto read = []() {
+        const auto file = IoPipeline::ImportStep("density.step");
+        EXPECT_TRUE(file) << file.error;
+        return file.value.roots.front().density;
+    };
+    EXPECT_NEAR(read(), 7850.0, 0.01);
+    // Grams per cubic centimeter, and what other programs write
+    ReplaceIn("density.step", "SI_UNIT($,.GRAM.)", "SI_UNIT(.KILO.,.GRAM.)");
+    ReplaceIn("density.step", "SI_UNIT(.CENTI.,.METRE.)", "SI_UNIT($,.METRE.)");
+    ReplaceIn("density.step", "MEASURE(7.85)", "MEASURE(7850.)");
+    EXPECT_NEAR(read(), 7850.0, 0.01);
+    ReplaceIn("density.step", "SI_UNIT($,.METRE.)", "SI_UNIT(.MILLI.,.METRE.)");
+    ReplaceIn("density.step", "MEASURE(7850.)", "MEASURE(7.85E-06)");
+    EXPECT_NEAR(read(), 7850.0, 0.01);
+}
+
+TEST(XcafTest, APartWithoutLooksHasNone) {
+    const WorkingFolder folder;
+    ASSERT_TRUE(IoPipeline::ExportStep(BoxDocument(), "plain.step"));
+    const auto read = IoPipeline::ImportStep("plain.step");
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_FALSE(read.value.roots.front().hasColor);
+    EXPECT_TRUE(read.value.roots.front().material.empty());
+    EXPECT_EQ(read.value.roots.front().density, 0.0);
+}
+
+/// A box of 10 x 20 x 30 whose two smallest faces are red. The others are blue.
+TEST(XcafTest, APartHasTheColorOfMostOfItsFaces) {
+    const WorkingFolder folder;
+    const auto application = XCAFApp_Application::GetApplication();
+    opencascade::handle<TDocStd_Document> document;
+    application->NewDocument("BinXCAF", document);
+    const auto shape = BRepPrimAPI_MakeBox(10.0, 20.0, 30.0).Shape();
+    const auto label = XCAFDoc_DocumentTool::ShapeTool(document->Main())->AddShape(shape, false);
+    const auto colors = XCAFDoc_DocumentTool::ColorTool(document->Main());
+    int face = 0;
+    for (TopExp_Explorer faces(shape, TopAbs_FACE); faces.More(); faces.Next(), ++face) {
+        const bool isSmall = face >= 4; // The last two are 10 x 20.
+        const auto piece = XCAFDoc_DocumentTool::ShapeTool(document->Main())->AddSubShape(label, faces.Current());
+        colors->SetColor(piece, Quantity_Color(isSmall ? 1.0 : 0.0, 0.0, isSmall ? 0.0 : 1.0, Quantity_TOC_sRGB), XCAFDoc_ColorSurf);
+    }
+    STEPCAFControl_Writer writer;
+    ASSERT_TRUE(writer.Transfer(document));
+    ASSERT_EQ(writer.Write("faces.step"), IFSelect_RetDone);
+    application->Close(document);
+
+    const auto read = IoPipeline::ImportStep("faces.step");
+    ASSERT_TRUE(read) << read.error;
+    const auto& part = read.value.roots.front();
+    ASSERT_TRUE(part.hasColor);
+    EXPECT_NEAR(part.color.r, 0.0, 0.002);
+    EXPECT_NEAR(part.color.b, 1.0, 0.002);
 }
 
 TEST(XcafTest, StepPartsInOtherFilesAreReadFromThisComputerOnly) {

@@ -1,5 +1,9 @@
 #include "desktop_test_fixture.hpp"
 
+#include "spark3d/document/body_materials.hpp"
+#include "spark3d/document/browser_notes.hpp"
+#include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
 #include <QCheckBox>
@@ -50,6 +54,38 @@ protected:
     void Import(const QString& file, const std::map<QString, double>& values) {
         WithDialog([this, values](QDialog& dialog) { Accept(dialog, values); });
         ImportHere(file);
+    }
+
+    struct Part {
+        const char* material;
+        double density;
+    };
+    /// Writes orange boxes of 10 x 10 x 10 next to each other.
+    QString LooksStep(const std::vector<Part>& parts) {
+        spark3d::io::AssemblyDocument doc;
+        double x = 0.0;
+        for (const auto& part : parts) {
+            spark3d::io::AssemblyNode node;
+            node.name = "Block";
+            node.shape = kernel::KernelAdapter::MakeBox(10.0, 10.0, 10.0, {x, 0.0, 0.0}).value;
+            node.hasColor = true;
+            node.color = {1.0, 0.5, 0.0, 1.0};
+            node.material = part.material;
+            node.density = part.density;
+            doc.roots.push_back(std::move(node));
+            x += 20.0;
+        }
+        const QString file = folder.filePath(QStringLiteral("looks.step"));
+        const auto written = spark3d::io::IoPipeline::ExportStep(doc, file.toStdString());
+        EXPECT_TRUE(written) << written.error;
+        return file;
+    }
+    void ExpectOrange(const std::string& body) const {
+        const auto colors = spark3d::document::ReadBrowserNotes(session).bodyColors;
+        ASSERT_TRUE(colors.contains(body));
+        EXPECT_NEAR(colors.at(body)[0], 1.0, 0.002);
+        EXPECT_NEAR(colors.at(body)[1], 0.5, 0.002);
+        EXPECT_NEAR(colors.at(body)[2], 0.0, 0.002);
     }
 
     bool IsMesh(const std::string& body) const { return kernel::IsMesh(session.GetBodyShape(body).value); }
@@ -258,6 +294,62 @@ TEST_F(DesktopFilesTest, EveryFormatIsExportedAndReadAgain) {
         EXPECT_NEAR(Volume(LastBody()), 6000.0, 0.01);
         Run("edit.undo");
     }
+}
+
+TEST_F(DesktopFilesTest, OpeningKeepsColorsAndMaterials) {
+    const auto material = *spark3d::materials::Find("Aluminum 6061-T6");
+    ASSERT_TRUE(workspace.OpenFile(LooksStep({{material.name.c_str(), material.density}, {material.name.c_str(), 0.0}}))) << Error();
+    ASSERT_EQ(session.ListBodies().size(), 2u);
+    for (const auto& body : session.ListBodies()) {
+        ExpectOrange(body.id);
+        EXPECT_EQ(workspace.MaterialOfBody(body.id).name, material.name);
+    }
+    EXPECT_TRUE(spark3d::document::BodyMaterials(session).empty()); // The document has it.
+    EXPECT_FALSE(workspace.IsModified());
+
+    // And out again.
+    EXPECT_FALSE(Export(QStringLiteral("exportStepButton"), QStringLiteral("again.step")).isEmpty());
+    const auto again = spark3d::io::IoPipeline::ImportStep(folder.filePath(QStringLiteral("again.step")).toStdString());
+    ASSERT_TRUE(again) << again.error;
+    ASSERT_EQ(again.value.roots.size(), 2u);
+    EXPECT_TRUE(again.value.roots[1].hasColor);
+    EXPECT_NEAR(again.value.roots[1].color.g, 0.5, 0.002);
+    EXPECT_EQ(again.value.roots[1].material, material.name);
+    EXPECT_NEAR(again.value.roots[1].density, material.density, 0.01);
+}
+
+TEST_F(DesktopFilesTest, OpeningKeepsSeveralAndUnknownMaterials) {
+    const auto material = *spark3d::materials::Find("Aluminum 6061-T6");
+    ASSERT_TRUE(workspace.OpenFile(LooksStep({{material.name.c_str(), 0.0}, {"Unobtainium", 1234.0}, {"Nothing known", 0.0}}))) << Error();
+    const auto bodies = session.ListBodies();
+    ASSERT_EQ(bodies.size(), 3u);
+    EXPECT_EQ(workspace.MaterialOfBody(bodies[0].id), material);
+    EXPECT_EQ(workspace.MaterialOfBody(bodies[1].id).name, "Unobtainium");
+    EXPECT_NEAR(workspace.MaterialOfBody(bodies[1].id).density, 1234.0, 0.01);
+    EXPECT_EQ(workspace.MaterialOfBody(bodies[2].id).name, "Generic");
+    EXPECT_NE(Error().find("Nothing known"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopFilesTest, AKnownMaterialWithAnotherDensityIsItsOwn) {
+    const auto material = *spark3d::materials::Find("Aluminum 6061-T6");
+    ASSERT_TRUE(workspace.OpenFile(LooksStep({{material.name.c_str(), 2.0 * material.density}}))) << Error();
+    ASSERT_EQ(session.ListBodies().size(), 1u);
+    const auto read = workspace.MaterialOfBody(LastBody());
+    EXPECT_NE(read.name, material.name);
+    EXPECT_NEAR(read.density, 2.0 * material.density, 0.01);
+}
+
+TEST_F(DesktopFilesTest, ImportingKeepsColorsAndMaterialsInOneStep) {
+    AddBox(5, 5, 5, {100, 0, 0});
+    const auto own = LastBody();
+    const auto steps = session.ContentId();
+    ImportHere(LooksStep({{"Unobtainium", 1234.0}}));
+    ASSERT_EQ(session.ListBodies().size(), 2u) << Error();
+    ExpectOrange(LastBody());
+    EXPECT_NEAR(workspace.MaterialOfBody(LastBody()).density, 1234.0, 0.01);
+    EXPECT_EQ(workspace.MaterialOfBody(own).name, "Generic");
+    Run("edit.undo");
+    EXPECT_EQ(session.ContentId(), steps);
 }
 
 TEST_F(DesktopFilesTest, ExportNamesTheMeshesItLeavesOut) {

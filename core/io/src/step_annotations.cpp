@@ -1,5 +1,7 @@
 #include "step_annotations.hpp"
 
+#include "step_callouts.hpp"
+
 #include "spark3d/kernel/occt_shape.hpp"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -437,6 +439,74 @@ std::optional<StepAnnotation> ReadSize(const XCAFDimTolObjects_DimensionObject& 
     return out;
 }
 
+bool HasFacesOf(const StepAnnotation& picture, const StepAnnotation& data) {
+    const auto isThere = [&picture](const kernel::Shape& item) {
+        return std::any_of(picture.on.begin(), picture.on.end(), [&](const auto& face) { return kernel::OcctShape(face).IsSame(kernel::OcctShape(item)); });
+    };
+    return !data.on.empty() && std::all_of(data.on.begin(), data.on.end(), isThere) && std::all_of(data.to.begin(), data.to.end(), isThere);
+}
+
+/// Gives sizes, tolerances and datums the place of their pictures, and texts their words. What is left
+/// as a text without words is a picture of something unknown.
+void JoinPictures(std::vector<StepAnnotation>& all, const std::map<std::string, Callout>& callouts) {
+    using Kind = StepAnnotation::Kind;
+    std::vector<StepAnnotation> pictures;
+    std::vector<StepAnnotation> data;
+    for (auto& one : all) {
+        (one.kind == Kind::Text && callouts.contains(one.text) ? pictures : data).push_back(std::move(one));
+    }
+    const auto look = [](const StepAnnotation& from, StepAnnotation& to) {
+        if (from.hasPlane && !to.hasPlane) {
+            to.hasPlane = true;
+            to.at = from.at;
+            to.right = from.right;
+            to.up = from.up;
+        }
+    };
+    const auto datum = [&data](const std::string& letter) {
+        return std::find_if(data.begin(), data.end(), [&](const auto& one) { return one.kind == Kind::Datum && one.text == letter; });
+    };
+    for (auto& picture : pictures) {
+        const auto& means = callouts.at(picture.text);
+        switch (means.kind) {
+        case Callout::Kind::Datum:
+            if (const auto found = datum(means.text); found == data.end()) {
+                picture.kind = Kind::Datum;
+                picture.text = means.text;
+                data.push_back(std::move(picture));
+            } else {
+                found->on = found->on.empty() ? picture.on : found->on;
+                look(picture, *found);
+            }
+            break;
+        case Callout::Kind::Text:
+            if (datum(means.text) == data.end()) { // Not only the letter once more
+                picture.text = std::string(kNoteText) + means.text;
+                data.push_back(std::move(picture));
+            }
+            break;
+        case Callout::Kind::Size:
+        case Callout::Kind::Tolerance: {
+            const auto kind = means.kind == Callout::Kind::Size ? Kind::Size : Kind::Tolerance;
+            const auto found = std::find_if(data.begin(), data.end(), [&](const auto& one) {
+                return one.kind == kind && (one.text == picture.text || (one.text.empty() && !one.hasPlane && HasFacesOf(picture, one)));
+            });
+            if (found == data.end()) {
+                data.push_back(std::move(picture));
+            } else {
+                found->text = picture.text;
+                look(picture, *found);
+            }
+            break;
+        }
+        case Callout::Kind::Unknown:
+            data.push_back(std::move(picture));
+            break;
+        }
+    }
+    all = std::move(data);
+}
+
 } // namespace
 
 std::vector<std::string> AddAnnotations(const std::vector<StepAnnotation>& annotations, const std::vector<PartInFile>& parts,
@@ -550,7 +620,8 @@ void CorrectWrittenAnnotations(const handle<StepData_StepModel>& file, const std
     }
 }
 
-std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts, const handle<TDocStd_Document>& document) {
+std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts, const handle<TDocStd_Document>& document,
+                                            const handle<Interface_InterfaceModel>& file) {
     std::vector<StepAnnotation> out;
     const auto tool = XCAFDoc_DocumentTool::DimTolTool(document->Main());
     const Topology topology(parts);
@@ -651,6 +722,7 @@ std::vector<StepAnnotation> ReadAnnotations(const std::vector<PartInFile>& parts
         ReadLook(*object, place, annotation);
         out.push_back(std::move(annotation));
     }
+    JoinPictures(out, ReadCallouts(file));
     return out;
 }
 
