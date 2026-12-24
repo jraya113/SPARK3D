@@ -151,7 +151,7 @@ const Scan& Askew() {
 double Angle(const Vec3& a, const Vec3& b) { return std::atan2(Norm(Cross(a, b)), std::abs(Dot(a, b))); }
 double Off(const Vec3& point, const FittedShape& axis) { return Norm(Cross(Minus(point, axis.origin), axis.axis)); }
 
-TEST(ExactScanTest, MeasuresWithinATenthOfTheScatter) {
+TEST(ExactScanTest, MeasuresFarFinerThanTheScatter) {
     for (const Scan* scan : {&Straight(), &Askew()}) {
         ASSERT_EQ(scan->regions.regions.size(), scan->truth.size());
         for (std::size_t i = 0; i < scan->truth.size(); ++i) {
@@ -159,14 +159,16 @@ TEST(ExactScanTest, MeasuresWithinATenthOfTheScatter) {
             const auto& got = scan->regions.regions[i].shape;
             const auto& truth = scan->truth[i];
             ASSERT_EQ(got.kind, truth.kind);
-            EXPECT_NEAR(got.radius, truth.radius, 0.1 * kNoise);
-            EXPECT_NEAR(got.tubeRadius, truth.tubeRadius, 0.3 * kNoise) << "a narrow groove says less";
+            // The limits hold for other random errors of the same size too, which came up to 0.13 for flat and round faces.
+            // Half a ball leaves its radius less certain, and so does a narrow groove.
+            EXPECT_NEAR(got.radius, truth.radius, (i == Ball || i == Ring ? 0.3 : 0.15) * kNoise);
+            EXPECT_NEAR(got.tubeRadius, truth.tubeRadius, 0.3 * kNoise);
             if (truth.kind == RegionKind::Plane) {
-                EXPECT_NEAR(got.Distance(truth.origin), 0.0, 0.1 * kNoise);
+                EXPECT_NEAR(got.Distance(truth.origin), 0.0, 0.15 * kNoise);
             } else if (truth.kind != RegionKind::Ball && truth.kind != RegionKind::Cone) { // A short cone says little about its axis.
                 const double up = i == Bore || i == Small ? 7.0 : i == Counterbore ? 3.0 : 0.0; // The middle of the face
                 const Vec3 middle{truth.origin.x + up * truth.axis.x, truth.origin.y + up * truth.axis.y, truth.origin.z + up * truth.axis.z};
-                EXPECT_LT(Off(middle, got), (i == Ring ? 0.3 : 0.1) * kNoise);
+                EXPECT_LT(Off(middle, got), (i == Ring ? 0.3 : 0.15) * kNoise);
             }
         }
     }
@@ -242,7 +244,7 @@ TEST(ExactScanTest, KeepsWhatIsNotNearlySo) {
         if (each.shape.kind == RegionKind::Plane && std::abs(each.shape.axis.z) > 0.9 && each.shape.axis.z > 0.0) {
             leaning += 1;
             EXPECT_NEAR(Angle(each.shape.axis, {0, 0, 1}) * 180.0 / std::numbers::pi, 1.0, 0.02);
-            EXPECT_EQ(each.shape.axis.y, 0.0) << "still square to the front";
+            EXPECT_NEAR(each.shape.axis.y, 0.0, 1.0e-12) << "still square to the front";
         }
     }
     EXPECT_EQ(leaning, 1);
@@ -298,7 +300,8 @@ TEST(ExactScanTest, TakesTypedSizesAndLeavesTheRestAlone) {
     options.directions = options.axes = options.sizes = false;
     const auto exact = Askew().mesh->Exact(Askew().regions, options, {{Bore, 8.5, {}, {}}, {Sunk, {}, {}, 0.7}});
     EXPECT_EQ(exact[Bore].shape.radius, 8.5);
-    EXPECT_NEAR(exact[Bore].moved, 0.5, 0.02);
+    EXPECT_NEAR(exact[Bore].moved, 0.5, 0.01);
+    EXPECT_LT(Off(exact[Bore].shape.origin, exact[Bore].measured), 1.0e-9) << "only the size changes";
     EXPECT_EQ(exact[Sunk].shape.halfAngle, 0.7);
     EXPECT_NEAR(exact[Small].moved, 0.0, 1.0e-4);
     EXPECT_FALSE(exact[Small].isTurned || exact[Small].isCentered || exact[Small].isRounded);

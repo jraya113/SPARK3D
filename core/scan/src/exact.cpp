@@ -73,6 +73,34 @@ std::optional<double> RoundNear(double value, double reach, const std::vector<do
     return std::nullopt;
 }
 
+/// The smallest range of angles, in degrees, that has all of `angles`. A gap of less than `closes` counts as
+/// covered, because scanners miss parts of holes. Then the range is the whole turn.
+std::pair<double, double> RangeAround(std::vector<double> angles, double closes) {
+    if (angles.empty()) {
+        return {0.0, 360.0};
+    }
+    std::sort(angles.begin(), angles.end());
+    double widest = angles.front() + 360.0 - angles.back();
+    std::size_t after = 0;
+    for (std::size_t i = 1; i < angles.size(); ++i) {
+        if (angles[i] - angles[i - 1] > widest) {
+            widest = angles[i] - angles[i - 1];
+            after = i;
+        }
+    }
+    if (widest < closes) {
+        return {0.0, 360.0};
+    }
+    double first = angles[after];
+    first = first >= 360.0 - 1.0e-9 ? first - 360.0 : first;
+    return {first, first + 360.0 - widest};
+}
+
+double DegreesOf(double y, double x) {
+    const double angle = std::atan2(y, x) / kDegree;
+    return angle < 0.0 ? angle + 360.0 : angle;
+}
+
 class Designer {
 public:
     Designer(std::vector<Item> items, const ExactOptions& options, double reach) : items_(std::move(items)), options_(options), reach_(reach) {}
@@ -496,8 +524,25 @@ private:
         }
     }
 
+    /// Whether the points are all around the axis, so that they say where it is, whatever the size.
+    [[nodiscard]] static bool GoesAround(const Item& item) {
+        const auto& shape = item.Shape();
+        if (shape.kind != RegionKind::Cylinder && shape.kind != RegionKind::Ring) {
+            return false;
+        }
+        const Vec3 x = SquareTo(shape.axis), y = Cross(shape.axis, x);
+        std::vector<double> angles;
+        for (const auto& s : *item.samples) {
+            const Vec3 d = Minus(s.point, shape.origin);
+            angles.push_back(DegreesOf(Dot(d, y), Dot(d, x)));
+        }
+        const auto [from, to] = RangeAround(std::move(angles), 100.0);
+        return to - from >= 360.0;
+    }
+
     void RoundSizes(Item& item, const GivenSize& given) const {
         const auto kind = item.Shape().kind;
+        const bool goesAround = GoesAround(item);
         const auto set = [&](double FittedShape::*size, bool Held::*hold, const std::optional<double>& typed, const std::optional<double>& round) {
             if (!typed && !(options_.sizes && round && *round > 0.0)) {
                 return;
@@ -506,6 +551,9 @@ private:
             wanted.*size = typed.value_or(round.value_or(0.0));
             Held held = item.held;
             held.*hold = true;
+            if (goesAround) { // It would only move to where the scan has fewer points.
+                held.tilt = held.across = true;
+            }
             if (Take(item, wanted, held, typed.has_value())) {
                 item.surface->isRounded = true;
             }
@@ -522,11 +570,15 @@ private:
             set(&FittedShape::tubeRadius, &Held::tubeRadius, given.tubeRadius, RoundNear(item.Shape().tubeRadius, 0.5 * reach_, options_.steps));
         }
         if (kind == RegionKind::Cone) {
-            double longest = 1.0e-9;
+            // A short piece of a cone says little about its angle, however far away the tip is.
+            double nearest = std::numeric_limits<double>::max(), farthest = 0.0;
             for (const auto& s : *item.samples) {
-                longest = std::max(longest, Norm(Minus(s.point, item.Shape().origin)));
+                const double away = Norm(Minus(s.point, item.Shape().origin));
+                nearest = std::min(nearest, away);
+                farthest = std::max(farthest, away);
             }
-            const auto whole = RoundNear(2.0 * item.Shape().halfAngle / kDegree, 2.0 * std::min(reach_ / longest, kMostTurn) / kDegree, {15.0, 5.0, 1.0, 0.5});
+            const double length = std::max(farthest - nearest, 1.0e-9);
+            const auto whole = RoundNear(2.0 * item.Shape().halfAngle / kDegree, 2.0 * std::min(reach_ / length, kMostTurn) / kDegree, {15.0, 5.0, 1.0, 0.5});
             set(&FittedShape::halfAngle, &Held::angle, given.halfAngle, whole ? std::optional(0.5 * *whole * kDegree) : std::nullopt);
         }
     }
@@ -538,34 +590,6 @@ private:
     std::vector<Axis> axes_;
     std::optional<std::array<Vec3, 3>> frame_;
 };
-
-/// The smallest range of angles, in degrees, that has all of `angles`. A gap of less than `closes` counts as
-/// covered, because scanners miss parts of holes. Then the range is the whole turn.
-std::pair<double, double> RangeAround(std::vector<double> angles, double closes) {
-    if (angles.empty()) {
-        return {0.0, 360.0};
-    }
-    std::sort(angles.begin(), angles.end());
-    double widest = angles.front() + 360.0 - angles.back();
-    std::size_t after = 0;
-    for (std::size_t i = 1; i < angles.size(); ++i) {
-        if (angles[i] - angles[i - 1] > widest) {
-            widest = angles[i] - angles[i - 1];
-            after = i;
-        }
-    }
-    if (widest < closes) {
-        return {0.0, 360.0};
-    }
-    double first = angles[after];
-    first = first >= 360.0 - 1.0e-9 ? first - 360.0 : first;
-    return {first, first + 360.0 - widest};
-}
-
-double DegreesOf(double y, double x) {
-    const double angle = std::atan2(y, x) / kDegree;
-    return angle < 0.0 ? angle + 360.0 : angle;
-}
 
 /// Lays out the part of the shape that the points cover.
 void Cover(ExactSurface& surface, const std::vector<Vec3>& points, const std::optional<std::array<Vec3, 3>>& frame) {
