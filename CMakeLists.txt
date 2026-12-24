@@ -19,8 +19,20 @@ add_library(spark3d_compile_options INTERFACE)
 if(MSVC)
     # Without /utf-8, "\u00b1" becomes one byte of the computer's own code page.
     target_compile_options(spark3d_compile_options INTERFACE /W4 /WX /permissive- /Zc:__cplusplus /utf-8)
+    # Stops calls to addresses that are not the start of a function. The other protections are on already.
+    target_compile_options(spark3d_compile_options INTERFACE $<$<CONFIG:Release>:/guard:cf>)
+    target_link_options(spark3d_compile_options INTERFACE $<$<CONFIG:Release>:/guard:cf>)
 else()
     target_compile_options(spark3d_compile_options INTERFACE -Wall -Wextra -Wpedantic -Werror)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Ubuntu's GCC does this by itself, other compilers don't. Some of them set _FORTIFY_SOURCE
+    # already, and setting it twice is a warning.
+    target_compile_options(spark3d_compile_options INTERFACE
+        -fstack-protector-strong
+        "$<$<CONFIG:Release,RelWithDebInfo>:SHELL:-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3>"
+    )
+    target_link_options(spark3d_compile_options INTERFACE "LINKER:-z,relro,-z,now")
 endif()
 
 # ------------------------------------------------------------------------------

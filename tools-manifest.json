@@ -344,10 +344,10 @@
           "url": "https://sourceforge.net/projects/openfoam/files/v2512/OpenFOAM-v2512-windows-mingw.exe/download",
           "archiveName": "OpenFOAM-v2512-windows-mingw.exe",
           "checksum": {
-            "algorithm": "sha1",
-            "value": "510813c8ce5aa6757d7f9e3c458596c8b97c104b"
+            "algorithm": "sha256",
+            "value": "5fd48b65b77efffa3a773b9cba4160e0a9edabc592ead83264252126f88751eb"
           },
-          "md5": "84cb7222456a8ed45b7a1cfdcf5017cb",
+          "sizeBytes": 206030706,
           "expectedSubdir": "openfoam/v2512",
           "verifyExe": "simpleFoam.exe",
           "note": "Official OpenCFD MinGW Windows installer. scripts/setup_tools.ps1 runs it silently, and it must not run as administrator."
@@ -356,10 +356,10 @@
           "url": "https://sourceforge.net/projects/openfoam/files/v2512/OpenFOAM-v2512.tgz/download",
           "archiveName": "OpenFOAM-v2512.tgz",
           "checksum": {
-            "algorithm": "sha1",
-            "value": "f1dd4e778a5edd7c73c8a6d8c855643866c87102"
+            "algorithm": "sha256",
+            "value": "ae9a0a133a2e996b88bd1d0f3cc229e3c49968c368feae61bd3ec63deaf337aa"
           },
-          "md5": "8a1abe3864851902bb77809efa94ba3e",
+          "sizeBytes": 54700141,
           "packageHint": "https://dl.openfoam.com/add-debian-repo.sh (install openfoam2512-default)",
           "expectedSubdir": "openfoam/v2512",
           "verifyExe": "simpleFoam"
