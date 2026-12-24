@@ -255,8 +255,8 @@ constexpr Place kPlaces[] = {
     {"customizeButton", "", nullptr},
     {"sideBySideButton", "", nullptr},
     {"stackWindowsButton", "", nullptr},
-    // The page of the vault is part of the desktop.
-    {"pdmConnectButton", "", nullptr},
+    // Opens the page of the vault, which has the other commands in a bar of its own.
+    {"pdmConnectButton", "pdm-connect", "Insert", QT_TRANSLATE_NOOP("TabletMenu", "PDM Vault")},
     {"pdmUsersButton", "", nullptr},
     {"pdmServerInfoButton", "", nullptr},
     {"pdmShareViewButton", "", nullptr},

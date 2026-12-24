@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|openfoam|speech|rp2040js|esp32sim|renode]
+Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|openfoam|speech|rp2040js|esp32sim|renode|android-openssl]
 "all" leaves out renode, which only the simulation of ARM and RISC-V chips needs.
 esp32sim includes the start programs of the ESP32 chips. Building with it needs Rust.
 EOF
@@ -243,6 +243,10 @@ install_archive() {
 }
 if has_tool "rp2040js"; then
   install_archive "rp2040js"
+fi
+# Only for building the Android app, so "all" leaves it out.
+if [[ ",${TOOLS}," == *",android-openssl,"* ]]; then
+  install_archive "android-openssl"
 fi
 if has_tool "esp32sim"; then
   install_archive "esp32sim"

@@ -92,6 +92,7 @@ class AssistantConnection;
 class VoiceControl;
 class DrawingCanvas;
 class PdmPage;
+class PdmTouchWindow;
 class AliasBox;
 class CommandCatalog;
 class DecalImages;
@@ -302,6 +303,8 @@ private:
     void BuildPdmTab();
     void MakePdmPage();
     void ShowPdm(bool show);
+    void ShowPdmByTouch();
+    void LeavePdmByTouch();
     void RunPdm(int command); // A PdmCommand
     void UpdatePdmButtons();
     /// Asks before a save changes a copy from a vault that is not checked out.
@@ -1560,6 +1563,7 @@ private:
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;
     bool renderShown_ = false;
+    PdmTouchWindow* pdmTouchWindow_ = nullptr; // Created when the tablet first shows the vault
     PdmPage* pdmPage_ = nullptr; // Created when the PDM tab is first opened
     int pdmTabIndex_ = -1;
     bool pdmShown_ = false;

@@ -314,7 +314,7 @@ if(TARGET Qt6::PrintSupport AND NOT SPARK3D_MOBILE)
     target_link_libraries(spark3d_ui_desktop PRIVATE Qt6::PrintSupport)
 endif()
 
-if(TARGET spark3d::pdm)
+if(TARGET spark3d::pdm_client)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM=1)
     target_sources(spark3d_ui_desktop PRIVATE
         src/pdm_dialogs.cpp
@@ -323,12 +323,18 @@ if(TARGET spark3d::pdm)
         src/pdm_page.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
+        src/pdm_touch_window.cpp
+        src/pdm_touch_window.hpp
     src/pdm_views.cpp
     src/pdm_views.hpp
     src/shared_view.cpp
     src/shared_view.hpp
         src/ribbon_pdm_tab.cpp
     )
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm_client)
+endif()
+if(TARGET spark3d::pdm) # This device can also keep a vault for others.
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM_SERVER=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)
 endif()
 

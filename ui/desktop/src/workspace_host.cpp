@@ -217,6 +217,11 @@ void DesktopWorkspace::TurnRender(double dx, double dy) {
 
 void DesktopWorkspace::UseByTouch(bool on) {
     byTouch_ = on;
+#ifdef SPARK3D_HAS_PDM
+    if (!on) {
+        LeavePdmByTouch();
+    }
+#endif
     ShowDocumentWindows();
     PlaceSketchCanvas();
     PlaceDrawingCanvas();

@@ -69,6 +69,8 @@ public:
                         std::function<bool(const std::string&)> isKnown,
                         std::function<void(const std::vector<services::pdm::ShapeInfo>&)> done, std::function<void(const QString&)> failed);
     void CancelShapes() { session_.Cancel(); }
+    /// Rows of this height that a finger can hit and drag, or 0 for the mouse.
+    void UseByTouch(int rowHeight);
     /// Reads the vault again soon, for example because a file here was saved.
     void ReloadSoon();
 

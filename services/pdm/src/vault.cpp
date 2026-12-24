@@ -902,18 +902,6 @@ void Vault::RollBack(const User& by, Id file, int version, const std::string& co
     all.Commit();
 }
 
-bool Vault::MayMove(State from, State to, Role role) {
-    if (from == State::InWork && to == State::InReview) {
-        return role >= Role::Editor;
-    }
-    if (from == State::InReview && to == State::InWork) {
-        return role >= Role::Editor;
-    }
-    const bool approves = (from == State::InWork || from == State::InReview) && to == State::Released;
-    const bool retires = (from == State::Released && to == State::Obsolete) || (from == State::Obsolete && to == State::Released);
-    return (approves || retires) && role >= Role::Approver;
-}
-
 void Vault::SetState(const User& by, const std::vector<Id>& files, State state, const std::string& comment) {
     Need(by, Role::Editor);
     CheckComment(comment);

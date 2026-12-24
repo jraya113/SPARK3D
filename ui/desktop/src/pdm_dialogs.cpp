@@ -124,7 +124,7 @@ PdmConnectDialog::PdmConnectDialog(const PdmSession::Login& last, const QString&
     user_ = AddText(*form_, "pdmUser", tr("User"), QString::fromStdString(last.user));
     password_ = AddPassword(*form_, "pdmPassword", tr("Password"));
     folder_ = AddFolder(*form_, "pdmFolder", tr("Folder for the copies"), QString::fromStdU16String(last.folder.u16string()));
-    AddNote(*form_, tr("No server yet? SPARK3D can keep a vault on this computer, for you alone or for others in your network too."));
+    [[maybe_unused]] auto* note = AddNote(*form_, tr("No server yet? SPARK3D can keep a vault on this computer, for you alone or for others in your network too."));
     auto* setUp = new QPushButton(tr("Set Up a Server on This Computer..."), this);
     setUp->setObjectName(QStringLiteral("pdmSetUp"));
     setUp->setAutoDefault(false);
@@ -133,6 +133,13 @@ PdmConnectDialog::PdmConnectDialog(const PdmSession::Login& last, const QString&
         reject();
     });
     form_->addRow(setUp);
+#ifndef SPARK3D_HAS_PDM_SERVER
+    form_->setRowVisible(note, false);
+    form_->setRowVisible(setUp, false);
+#endif
+#ifdef Q_OS_ANDROID
+    form_->setRowVisible(folder_->parentWidget(), false); // Android gives each app its own folder.
+#endif
     Finish();
     (last.user.empty() ? (server_->text().isEmpty() ? server_ : user_) : password_)->setFocus();
 }
