@@ -21,18 +21,28 @@ inline constexpr bool kCoreCanOpenPickedFiles = false;
 inline constexpr bool kCoreCanOpenPickedFiles = true;
 #endif
 
+/// Whether the core may open this file. On tablets it may as long as the file lies in the app's own
+/// folder, like the copies of a vault do.
+[[nodiscard]] bool CoreCanOpen(const QString& file);
+
 /// A file that the user picked to open, at a path that the core can read.
 class PickedFile {
 public:
-    explicit PickedFile(const QString& file, bool direct = kCoreCanOpenPickedFiles);
+    explicit PickedFile(const QString& file) : PickedFile(file, CoreCanOpen(file)) {
+    }
+    PickedFile(const QString& file, bool direct);
 
     /// The path for the core. It has the same file name as the picked file, and is valid for as
     /// long as this object. When the file could not be read, nothing exists there.
     [[nodiscard]] const QString& ReadablePath() const noexcept { return path_; }
 
+    /// Why the copy for the core could not be made, or empty.
+    [[nodiscard]] const QString& Error() const noexcept { return error_; }
+
 private:
     std::optional<QTemporaryDir> folder_;
     QString path_;
+    QString error_;
 };
 
 /// Lets `write` create the file that the user picked to save. `write` gets the path to use, and
@@ -40,6 +50,9 @@ private:
 [[nodiscard]] kernel::Result<bool> WritePickedFile(
     const QString& file,
     const std::function<kernel::Result<bool>(const std::filesystem::path&)>& write,
-    bool direct = kCoreCanOpenPickedFiles);
+    bool direct);
+[[nodiscard]] kernel::Result<bool> WritePickedFile(
+    const QString& file,
+    const std::function<kernel::Result<bool>(const std::filesystem::path&)>& write);
 
 } // namespace spark3d::ui::desktop

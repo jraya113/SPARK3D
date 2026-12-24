@@ -362,7 +362,9 @@ void DesktopWorkspace::OnImportHere() {
         return;
     }
     const QString name = QFileInfo(file).fileName();
-    const auto parts = ImportFile(PickedFile(file).ReadablePath());
+    const PickedFile picked(file);
+    const auto parts = picked.Error().isEmpty() ? ImportFile(picked.ReadablePath())
+                                                : kernel::Result<ImportedParts>::Failure(picked.Error().toStdString());
     if (parts && parts.value.features.empty()) {
         return;
     }
