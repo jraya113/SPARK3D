@@ -50,6 +50,8 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_template_commands.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
+    src/file_preview.cpp
+    src/file_preview.hpp
     src/recovery_commands.cpp
     src/recovery_store.cpp
     src/recovery_store.hpp
@@ -323,6 +325,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_dialogs.hpp
         src/pdm_page.cpp
         src/pdm_page.hpp
+        src/pdm_preview.cpp
+        src/pdm_preview.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
         src/pdm_touch_window.cpp

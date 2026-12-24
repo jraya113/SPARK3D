@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pdm_preview.hpp"
 #include "pdm_session.hpp"
 
 #include <QDialog>
@@ -77,6 +78,9 @@ public:
     /// Reads the vault again soon, for example because a file here was saved.
     void ReloadSoon();
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override; // The pointer over the list
+
 signals:
     void StateChanged(); // Other commands can be used now
     void Message(const QString& text);
@@ -120,6 +124,8 @@ private:
     void Reload();
     void Show(const Listing& listing);
     void ShowDetails();
+    /// Shows what this file looks like, or the selected one for 0.
+    void ShowPreview(Id file);
     void Show(const services::pdm::FileDetails& details);
     void ClearDetails();
     void Changed(); // The selection
@@ -167,6 +173,11 @@ private:
     bool reloadSoon_ = false;
     int listing_ = 0; // Number of the newest question, so that late answers are dropped
     int asked_ = 0;
+    int previewed_ = 0;   // The same for the preview
+    Id previewOf_ = 0;    // The file in the preview
+    Id pointed_ = 0;      // The file under the pointer
+    QTimer* resting_ = nullptr;
+    PdmPreview* preview_ = nullptr;
 
     QPointer<QDialog> code_; // While the user signs in at Google with a code
     QTimer* timer_ = nullptr;

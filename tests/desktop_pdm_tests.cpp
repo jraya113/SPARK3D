@@ -1,6 +1,7 @@
 // The PDM tab together with a real server on this computer.
 #include "desktop_test_fixture.hpp"
 #include "database.hpp"
+#include "file_preview.hpp"
 #include "google_stand_in.hpp"
 #include "pdm_page.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -33,7 +34,10 @@
 namespace {
 
 namespace pdm = spark3d::services::pdm;
+using spark3d::ui::desktop::HasPreview;
 using spark3d::ui::desktop::PdmPage;
+using spark3d::ui::desktop::PdmPreview;
+using spark3d::ui::desktop::PreviewOf;
 
 class DesktopPdmTest : public DesktopWorkspaceTest {
 protected:
@@ -281,7 +285,7 @@ TEST_F(DesktopPdmTest, AVaultInGoogleDriveNeedsNoServer) {
     SelectFile(QStringLiteral("housing.spark3d"));
     Click("pdmCheckOutButton");
     Settle();
-    EXPECT_EQ(Text("pdmTable", 0, 5), "ada");
+    EXPECT_EQ(Text("pdmTable", 0, 6), "ada");
 
     Next<QDialog>([](QDialog& dialog) {
         ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmServerInfo"));
@@ -373,7 +377,7 @@ TEST_F(DesktopPdmTest, TheVaultOpensFromTheHomePage) {
     Click("pdmCheckInButton");
     Settle();
     EXPECT_EQ(Error(), "");
-    EXPECT_EQ(Text("pdmTable", 0, 2), "2");
+    EXPECT_EQ(Text("pdmTable", 0, 3), "2");
     EXPECT_TRUE(onTop());
 
     // Home, and the other tab, bring the Home page back.
@@ -402,8 +406,8 @@ TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
     ASSERT_TRUE(Page().IsConnected()) << Error();
     AddPart(QStringLiteral("bracket.spark3d"), true);
     ASSERT_EQ(Table()->rowCount(), 1) << Error();
-    EXPECT_EQ(Text("pdmTable", 0, 2), "1");
-    EXPECT_EQ(Text("pdmTable", 0, 5), "ada");
+    EXPECT_EQ(Text("pdmTable", 0, 3), "1");
+    EXPECT_EQ(Text("pdmTable", 0, 6), "ada");
     ASSERT_TRUE(QFile::exists(Copy("bracket.spark3d")));
 
     // The document is the copy now, so checking in saves it first.
@@ -413,9 +417,9 @@ TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
     Click("pdmCheckInButton");
     Settle();
     EXPECT_EQ(Error(), "");
-    EXPECT_EQ(Text("pdmTable", 0, 2), "2");
-    EXPECT_EQ(Text("pdmTable", 0, 5), "");
-    EXPECT_EQ(Text("pdmTable", 0, 6), "Up to date");
+    EXPECT_EQ(Text("pdmTable", 0, 3), "2");
+    EXPECT_EQ(Text("pdmTable", 0, 6), "");
+    EXPECT_EQ(Text("pdmTable", 0, 7), "Up to date");
     ASSERT_EQ(Table("pdmVersions")->rowCount(), 2);
     EXPECT_EQ(Text("pdmVersions", 0, 5), "Added a foot");
 
@@ -428,7 +432,7 @@ TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
     Click("pdmGetVersionButton");
     Settle();
     EXPECT_EQ(session.ListBodies().size(), 1u);
-    EXPECT_EQ(Text("pdmTable", 0, 6), "Older version");
+    EXPECT_EQ(Text("pdmTable", 0, 7), "Older version");
     Click("pdmGetLatestButton");
     Settle();
     EXPECT_EQ(session.ListBodies().size(), 2u);
@@ -522,8 +526,8 @@ TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
     Run("file.save");
     Settle();
     EXPECT_FALSE(title.ends_with("*")) << title << Error();
-    EXPECT_EQ(Text("pdmTable", 0, 5), "ada");
-    EXPECT_EQ(Text("pdmTable", 0, 6), "Changed, not checked in");
+    EXPECT_EQ(Text("pdmTable", 0, 6), "ada");
+    EXPECT_EQ(Text("pdmTable", 0, 7), "Changed, not checked in");
 
     // Undoing drops the saved change, in the 3D view too.
     SelectFile(QStringLiteral("bracket.spark3d"));
@@ -531,7 +535,7 @@ TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
     Click("pdmUndoCheckOutButton");
     Settle();
     EXPECT_EQ(session.ListBodies().size(), 1u);
-    EXPECT_EQ(Text("pdmTable", 0, 5), "");
+    EXPECT_EQ(Text("pdmTable", 0, 6), "");
 }
 
 TEST_F(DesktopPdmTest, NeverReplacesUnsavedChanges) {
@@ -599,7 +603,7 @@ TEST_F(DesktopPdmTest, WorksWithDocumentsInOtherTabs) {
     Click("pdmCheckInButton");
     Settle();
     EXPECT_EQ(Error(), "");
-    EXPECT_EQ(Text("pdmTable", 0, 2), "2");
+    EXPECT_EQ(Text("pdmTable", 0, 3), "2");
     EXPECT_FALSE(tab(QStringLiteral("bracket *")));
     EXPECT_EQ(session.ListBodies().size(), 1u);
     EXPECT_TRUE(title.ends_with("*")) << title;
@@ -633,10 +637,10 @@ TEST_F(DesktopPdmTest, ReleasesAndRevises) {
         NextText(QStringLiteral("Checked"));
         Click(QString::fromLatin1(button));
         Settle();
-        EXPECT_EQ(Text("pdmTable", 0, 4), state) << Error();
+        EXPECT_EQ(Text("pdmTable", 0, 5), state) << Error();
         EXPECT_EQ(Button("pdmCheckOutButton")->isEnabled(), std::string(state) == "In Work");
     }
-    EXPECT_EQ(Text("pdmTable", 0, 3), "B");
+    EXPECT_EQ(Text("pdmTable", 0, 4), "B");
 }
 
 TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
@@ -670,6 +674,52 @@ TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     SelectFile(QStringLiteral("frame.spark3d"));
     ASSERT_EQ(Table("pdmUses")->rowCount(), 1);
     EXPECT_EQ(Text("pdmUses", 0, 0), "bracket.spark3d");
+
+    // The list says what is what, and the preview shows the selected file, or the one under the pointer.
+    EXPECT_EQ(Text("pdmTable", 0, 1), "Part");
+    EXPECT_EQ(Text("pdmTable", 1, 1), "Assembly");
+    auto* preview = workspace.findChild<PdmPreview*>();
+    const auto shows = [&](const QString& name) {
+        return QTest::qWaitFor([&]() { return preview->Name() == name && !preview->Picture().isNull(); }, 20000);
+    };
+    ASSERT_TRUE(shows(QStringLiteral("frame.spark3d"))) << preview->Text().toStdString();
+    if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+        workspace.grab().save(pictures + QStringLiteral("/pdm-preview.png"));
+    }
+    auto* list = Table();
+    QTest::mouseMove(list->viewport(), list->visualItemRect(list->item(0, 0)).center());
+    ASSERT_TRUE(shows(QStringLiteral("bracket.spark3d"))) << preview->Text().toStdString();
+    EXPECT_EQ(Table("pdmUses")->rowCount(), 1) << "the other file stays selected";
+    QEvent leave(QEvent::Leave);
+    QApplication::sendEvent(list->viewport(), &leave);
+    EXPECT_TRUE(shows(QStringLiteral("frame.spark3d")));
+}
+
+TEST_F(DesktopPdmTest, PreviewsDrawingsAndPicturesAndSaysWhenItCannot) {
+    AddBox(10, 20, 30);
+    const auto model = folder.filePath(QStringLiteral("box.spark3d"));
+    PickFile(model);
+    Run("file.save_as");
+    QString problem;
+    const QImage box = PreviewOf(PathIn("box.spark3d"), 100, problem);
+    ASSERT_EQ(box.size(), QSize(100, 100)) << problem.toStdString();
+    EXPECT_EQ(box.pixelColor(1, 1).alpha(), 0) << "beside the model";
+    EXPECT_EQ(box.pixelColor(50, 50).alpha(), 255);
+    EXPECT_NE(box.pixelColor(35, 60), box.pixelColor(62, 60)) << "two sides in different light";
+
+    QImage wide(400, 100, QImage::Format_RGB32);
+    wide.fill(Qt::red);
+    ASSERT_TRUE(wide.save(folder.filePath(QStringLiteral("photo.png"))));
+    EXPECT_EQ(PreviewOf(PathIn("photo.png"), 100, problem).size(), QSize(100, 25));
+
+    EXPECT_TRUE(HasPreview(QStringLiteral("Sheet.SPARK3DDRAW")));
+    EXPECT_FALSE(HasPreview(QStringLiteral("notes.pdf")));
+    QFile damaged(folder.filePath(QStringLiteral("damaged.spark3d")));
+    ASSERT_TRUE(damaged.open(QIODevice::WriteOnly) && damaged.write("nothing") == 7);
+    damaged.close();
+    problem.clear();
+    EXPECT_TRUE(PreviewOf(PathIn("damaged.spark3d"), 100, problem).isNull());
+    EXPECT_FALSE(problem.isEmpty());
 }
 
 TEST_F(DesktopPdmTest, AwaitedDialogsAreAnsweredInTheOrderAskedFor) {

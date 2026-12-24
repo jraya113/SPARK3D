@@ -207,6 +207,7 @@ struct Vault::Impl {
             while (properties.Next()) {
                 f.properties[properties.Text(0)] = properties.Text(1);
             }
+            f.usesModels = db.Query("SELECT 1 FROM links l JOIN files t ON t.id = l.target WHERE l.version = ? AND t.key LIKE '%.spark3d' LIMIT 1", rows.Number(15)).Next();
             auto known = folders.find(f.folder);
             if (known == folders.end()) {
                 known = folders.emplace(f.folder, FolderPath(f.folder)).first;

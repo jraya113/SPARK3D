@@ -1,6 +1,7 @@
 #include "pdm_page.hpp"
 
 #include "file_path.hpp"
+#include "file_preview.hpp"
 #include "pdm_dialogs.hpp"
 #include "pdm_views.hpp"
 #include "settings.hpp"
@@ -13,6 +14,7 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QEvent>
 #include <QEventLoop>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -21,6 +23,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMouseEvent>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
@@ -52,8 +55,10 @@ constexpr int kLookEvery = 20'000; // Milliseconds
 constexpr Id kCheckedOutView = -1;
 constexpr Id kDeletedView = -2;
 constexpr int kIdRole = Qt::UserRole + 1;
+constexpr int kRest = 350; // Milliseconds that the pointer stays on a file before its preview comes
+constexpr std::int64_t kMostForPreview = 100 * 1024 * 1024; // Bytes, of a file and all its parts
 
-enum Column { kName, kFolder, kVersion, kRevision, kState, kUser, kHere, kTime, kBy, kComment, kColumns };
+enum Column { kName, kType, kFolder, kVersion, kRevision, kState, kUser, kHere, kTime, kBy, kComment, kColumns };
 
 QString Q(const std::string& text) { return QString::fromStdString(text); }
 QString Q(const std::filesystem::path& path) { return QString::fromStdU16String(path.u16string()); }
@@ -67,6 +72,24 @@ QString SizeText(std::int64_t bytes) { return QLocale().formattedDataSize(bytes)
 QString CountText(int files) { return files == 1 ? PdmPage::tr("1 file") : PdmPage::tr("%1 files").arg(files); }
 
 QString StateText(State state) { return Q(NameOf(state)); }
+
+/// What a file is. Other programs' files go by the ending of their name.
+QString TypeText(const FileInfo& file) {
+    const QString ending = QFileInfo(Q(file.name)).suffix().toLower();
+    if (ending == QLatin1String("spark3ddraw")) {
+        return PdmPage::tr("Drawing");
+    }
+    if (ending == QLatin1String("spark3dshow")) {
+        return PdmPage::tr("Presentation");
+    }
+    if (ending != QLatin1String("spark3d")) {
+        return ending.isEmpty() ? PdmPage::tr("File") : ending.toUpper();
+    }
+    // Files that an older version stored do not say what they are, but the vault knows whether they use models.
+    const auto type = file.properties.find(kTypeProperty);
+    const bool isAssembly = type != file.properties.end() ? type->second == kAssemblyType : file.usesModels;
+    return isAssembly ? PdmPage::tr("Assembly") : PdmPage::tr("Part");
+}
 
 QString HereText(LocalState state) {
     switch (state) {
@@ -216,17 +239,20 @@ void PdmPage::Build() {
     tree_->setHeaderHidden(true);
     auto* right = new QSplitter(Qt::Vertical, content);
     table_ = MakeTable("pdmTable",
-                       {tr("Name"), tr("Folder"), tr("Version"), tr("Revision"), tr("State"), tr("Checked out by"), tr("On this computer"),
+                       {tr("Name"), tr("Type"), tr("Folder"), tr("Version"), tr("Revision"), tr("State"), tr("Checked out by"), tr("On this computer"),
                         tr("Changed"), tr("By"), tr("Comment")},
                        kComment, right);
     table_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    const int widths[] = {200, 140, 70, 75, 80, 110, 160, 130, 90};
+    const int widths[] = {200, 90, 140, 70, 75, 80, 110, 160, 130, 90};
     for (int i = 0; i < kComment; ++i) {
         table_->setColumnWidth(i, widths[i]);
     }
     table_->setSortingEnabled(true);
     table_->sortByColumn(kName, Qt::AscendingOrder);
-    tabs_ = new QTabWidget(right);
+    table_->viewport()->installEventFilter(this);
+    table_->viewport()->setMouseTracking(true);
+    auto* below = new QSplitter(Qt::Horizontal, right);
+    tabs_ = new QTabWidget(below);
     tabs_->setObjectName(QStringLiteral("pdmDetails"));
     properties_ = MakeTable("pdmProperties", {tr("Property"), tr("Value")}, 1, tabs_);
     properties_->setColumnWidth(0, 180);
@@ -244,6 +270,9 @@ void PdmPage::Build() {
     tabs_->addTab(uses_, tr("Uses"));
     tabs_->addTab(usedIn_, tr("Used In"));
     tabs_->addTab(history_, tr("History"));
+    preview_ = new PdmPreview(below);
+    below->setStretchFactor(0, 1);
+    below->setSizes({620, 280});
     right->setStretchFactor(0, 3);
     right->setStretchFactor(1, 2);
     content->setStretchFactor(1, 1);
@@ -267,6 +296,11 @@ void PdmPage::Build() {
     line->addWidget(cancel);
     busy_->hide();
     column->addWidget(busy_);
+
+    resting_ = new QTimer(this);
+    resting_->setSingleShot(true);
+    resting_->setInterval(kRest);
+    connect(resting_, &QTimer::timeout, this, [this]() { ShowPreview(pointed_); });
 
     auto* typing = new QTimer(this);
     typing->setSingleShot(true);
@@ -312,6 +346,7 @@ void PdmPage::UseByTouch(int rowHeight) {
         table->setHorizontalScrollMode(touch ? QAbstractItemView::ScrollPerPixel : QAbstractItemView::ScrollPerItem);
         table->setVerticalScrollMode(touch ? QAbstractItemView::ScrollPerPixel : QAbstractItemView::ScrollPerItem);
     }
+    table_->viewport()->setMouseTracking(!touch); // A finger does not rest over the list.
     // A finger has no Ctrl key, so each tap adds or takes away one file.
     table_->setSelectionMode(touch ? QAbstractItemView::MultiSelection : QAbstractItemView::ExtendedSelection);
     tree_->setStyleSheet(touch ? QStringLiteral("QTreeView::item { min-height: %1px; }").arg(rowHeight) : QString());
@@ -852,6 +887,7 @@ void PdmPage::Show(const Listing& listing) {
             auto* name = Cell(Q(file.name));
             name->setData(kIdRole, QVariant::fromValue(file.id));
             table_->setItem(i, kName, name);
+            table_->setItem(i, kType, Cell(TypeText(file)));
             table_->setItem(i, kFolder, Cell(FolderOf(Q(file.path))));
             table_->setItem(i, kVersion, Number(file.version));
             auto* revision = Cell(Q(file.revision));
@@ -901,6 +937,9 @@ std::vector<Id> PdmPage::SelectedIds() const {
 
 void PdmPage::Changed() {
     ShowDetails();
+    pointed_ = 0;
+    resting_->stop();
+    ShowPreview(0);
     emit StateChanged();
 }
 
@@ -931,6 +970,103 @@ void PdmPage::ShowDetails() {
                 Fail(problem);
             }
         });
+}
+
+bool PdmPage::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == table_->viewport() && table_->viewport()->hasMouseTracking() &&
+        (event->type() == QEvent::MouseMove || event->type() == QEvent::Leave)) {
+        Id now = 0;
+        if (event->type() == QEvent::MouseMove) {
+            const auto* mouse = static_cast<const QMouseEvent*>(event);
+            const auto at = table_->indexAt(mouse->position().toPoint());
+            now = mouse->buttons() == Qt::NoButton && at.isValid() ? at.siblingAtColumn(kName).data(kIdRole).toLongLong() : Id{0};
+        }
+        if (now != pointed_) {
+            pointed_ = now;
+            resting_->start();
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void PdmPage::ShowPreview(Id file) {
+    const auto selected = Selected();
+    const Id wanted = file != 0 ? file : selected.size() == 1 ? selected.front()->file.id : Id{0};
+    const auto row = std::ranges::find_if(rows_, [wanted](const Row& other) { return other.file.id == wanted; });
+    const int number = ++previewed_;
+    if (wanted == 0 || row == rows_.end()) {
+        previewOf_ = 0;
+        preview_->Say({}, rows_.empty() ? QString() : tr("Select a file to see it here."));
+        return;
+    }
+    const QString name = Q(row->file.name);
+    const bool isNew = wanted != previewOf_;
+    previewOf_ = wanted;
+    if (row->file.deleted) {
+        preview_->Say(name, tr("Restore the file to see it."));
+        return;
+    }
+    if (!HasPreview(name)) {
+        preview_->Say(name, tr("There is no preview for this kind of file."));
+        return;
+    }
+    if (isNew) {
+        preview_->Say(name, tr("Getting the file..."));
+    }
+    struct Found {
+        QString key;
+        std::vector<FetchItem> list;
+        std::int64_t size = 0;
+    };
+    const auto fail = [this, number, name](const Problem& problem) {
+        if (number == previewed_) {
+            preview_->Say(name, tr("No preview. %1").arg(QString::fromUtf8(problem.what())));
+        }
+    };
+    session_.Run<Found>(
+        {},
+        [wanted](PdmSession::Access& access) {
+            Found found;
+            found.list = access.client->FetchList({wanted});
+            QCryptographicHash all(QCryptographicHash::Sha256);
+            for (const auto& item : found.list) {
+                all.addData(QByteArray::fromStdString(item.path + '\n' + item.content + '\n'));
+                found.size += item.size;
+            }
+            found.key = QString::fromLatin1(all.result().toHex());
+            return found;
+        },
+        [this, number, name, fail](const Found& found) {
+            if (number != previewed_ || preview_->ShowKnown(name, found.key)) {
+                return;
+            }
+            if (found.list.empty() || found.size > kMostForPreview) {
+                preview_->Say(name, tr("This is too large for a preview. Open it to see it."));
+                return;
+            }
+            session_.Run<PdmPreview::Copies>(
+                {},
+                [list = found.list](PdmSession::Access& access) {
+                    PdmPreview::Copies copies{std::make_shared<QTemporaryDir>(), {}};
+                    if (!copies.folder->isValid()) {
+                        throw VaultError("There is no place for temporary files. " + copies.folder->errorString().toStdString());
+                    }
+                    for (const auto& item : list) { // The file itself comes first.
+                        const auto file = access.files->CopyTo(item, ToPath(copies.folder->path()));
+                        if (copies.file.empty()) {
+                            copies.file = file;
+                        }
+                    }
+                    return copies;
+                },
+                [this, number, name, key = found.key](const PdmPreview::Copies& copies) {
+                    if (number == previewed_) {
+                        preview_->Make(name, key, copies);
+                    }
+                },
+                fail);
+        },
+        fail);
 }
 
 void PdmPage::Show(const FileDetails& details) {

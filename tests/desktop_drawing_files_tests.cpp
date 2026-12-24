@@ -1,5 +1,6 @@
 // Drawings in files of their own, which show several parts
 #include "desktop_test_fixture.hpp"
+#include "file_preview.hpp"
 
 #include "drawing_canvas.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -252,6 +253,10 @@ TEST_F(DrawingFileTest, AViewerReadsTheSameSheet) {
     SaveDrawing("press.spark3ddraw");
     const auto shown = Export(QStringLiteral("exportDrawingDxfButton"), QStringLiteral("here.dxf"));
 
+    QString problem;
+    const QImage preview = spark3d::ui::desktop::PreviewOf(Place("press.spark3ddraw").toStdString(), 300, problem);
+    EXPECT_EQ(std::max(preview.width(), preview.height()), 300) << problem.toStdString();
+    EXPECT_NE(preview.width(), preview.height()) << "a sheet of paper";
     const auto read = spark3d::ui::sheets::LoadDrawing(Place("press.spark3ddraw").toStdString());
     ASSERT_TRUE(read) << read.error;
     EXPECT_TRUE(read.value.problems.empty()) << read.value.problems.front();

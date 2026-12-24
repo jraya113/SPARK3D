@@ -4938,6 +4938,10 @@ The vault is on a **server**: this computer, or another one in your network. You
 
 If you save a copy that is not checked out, SPARK3D offers to check it out first.
 
+**Type** in the list tells parts, assemblies, drawings and presentations apart. Parts and assemblies both end in `.spark3d`.
+
+**The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
+
 **Below the list of files** you find the properties of the selected file, all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties.
 
 ### Set up a vault {#pdm-set-up}
