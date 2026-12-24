@@ -50,6 +50,8 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_template_commands.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
+    src/file_preview.cpp
+    src/file_preview.hpp
     src/recovery_commands.cpp
     src/recovery_store.cpp
     src/recovery_store.hpp
@@ -130,8 +132,10 @@ add_library(spark3d_ui_desktop STATIC
     src/parameter_table.cpp
     src/unit_commands.cpp
     src/parameter_dialog.hpp
+    include/spark3d/ui/desktop/touch_dialogs.hpp
     src/picked_file.cpp
     src/picked_file.hpp
+    src/touch_dialogs.cpp
     src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
     src/auto_drawing_command.cpp
@@ -325,6 +329,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_dialogs.hpp
         src/pdm_page.cpp
         src/pdm_page.hpp
+        src/pdm_preview.cpp
+        src/pdm_preview.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
         src/pdm_touch_window.cpp
@@ -340,6 +346,10 @@ endif()
 if(TARGET spark3d::pdm) # This device can also keep a vault for others.
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM_SERVER=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)
+endif()
+if(TARGET spark3d::pdm_vault) # A vault in Google Drive
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_DRIVE_VAULT=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm_vault)
 endif()
 
 if(TARGET spark3d::io)

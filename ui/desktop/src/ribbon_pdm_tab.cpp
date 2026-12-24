@@ -37,7 +37,7 @@ void DesktopWorkspace::BuildPdmTab() {
     const auto large = [&](const char* name, const QString& text, const char* icon, C command, const QString& tip) {
         return MakeLargeButton(this, item(name, text, icon, command, tip));
     };
-    auto* connectButton = large("pdmConnectButton", tr("Connect"), "pdm-connect", C::Connect, tr("Opens a vault on this computer or on a server"));
+    auto* connectButton = large("pdmConnectButton", tr("Connect"), "pdm-connect", C::Connect, tr("Opens a vault in Google Drive, on this computer or on a server"));
     auto* server = MakeSmallButtons(this, {item("pdmUsersButton", tr("Users"), "pdm-users", C::Users, tr("Sets who may use the vault, and what they may do")),
                                            item("pdmServerInfoButton", tr("Server Info"), "pdm-server-info", C::ServerInfo,
                                                 tr("Shows the server, and backs up or stops the one on this computer"))});
@@ -89,7 +89,8 @@ void DesktopWorkspace::BuildPdmTab() {
 void DesktopWorkspace::UpdatePdmButtons() {
     for (const auto& [button, command] : pdmButtons_) {
         const auto wanted = static_cast<PdmCommand>(command);
-        button->setEnabled(pdmPage_ ? pdmPage_->Can(wanted) : wanted == PdmCommand::Connect);
+        const bool needsDocument = wanted == PdmCommand::AddDocument || wanted == PdmCommand::Place || wanted == PdmCommand::ShareView;
+        button->setEnabled(pdmPage_ ? pdmPage_->Can(wanted) && !(atHome_ && needsDocument) : wanted == PdmCommand::Connect);
     }
 }
 
@@ -216,7 +217,7 @@ void DesktopWorkspace::ShowPdm(bool show) {
     for (auto* action : modelShortcuts_) {
         action->setEnabled(!show && !inSketch_);
     }
-    browserDock_->setVisible(!show);
+    browserDock_->setVisible(!show && !atHome_);
     navBar_->setVisible(!show);
     miniToolbar_->hide();
     pdmPage_->setVisible(show);
@@ -235,7 +236,7 @@ bool DesktopWorkspace::MayWriteTo(const QString& file) {
         return true;
     }
     const bool connected = pdmPage_ && pdmPage_->IsConnected() && QFileInfo(pdmPage_->Root()) == QFileInfo(QString::fromStdU16String(tracked->root.u16string()));
-    QMessageBox box(QMessageBox::Warning, tr("Save"), tr("%1 belongs to the vault %2 and is not checked out.")
+    QMessageBox box(QMessageBox::Warning, tr("Save"), tr("%1 belongs to the vault %2 and is not checked out on this device.")
                                                           .arg(QFileInfo(file).fileName(), QString::fromStdString(tracked->vault)),
                     QMessageBox::Cancel, this);
     box.setObjectName(QStringLiteral("pdmSaveGuard"));
@@ -247,7 +248,14 @@ bool DesktopWorkspace::MayWriteTo(const QString& file) {
         box.setDefaultButton(checkOut);
     }
     box.exec();
-    return checkOut && box.clickedButton() == checkOut && pdmPage_->CheckOutForSave(tracked->file);
+    if (!checkOut || box.clickedButton() != checkOut) {
+        return false;
+    }
+    if (const auto reason = pdmPage_->CheckOutForSave(tracked->file)) {
+        QMessageBox::critical(this, tr("Save"), tr("%1 was not saved. %2").arg(QFileInfo(file).fileName(), *reason));
+        return false;
+    }
+    return true;
 }
 
 } // namespace spark3d::ui::desktop

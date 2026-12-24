@@ -143,6 +143,7 @@ ModelFacts ReadFacts(const fs::path& path) {
         throw VaultError(Utf8(path) + " is damaged. Save it again before you put it into the vault.");
     }
     std::set<std::string> uses;
+    bool isAssembly = false;
     if (const std::string model = TextIn(document, "model"); isPresentation && !model.empty()) {
         uses.insert(model);
     }
@@ -156,6 +157,7 @@ ModelFacts ReadFacts(const fs::path& path) {
     if (const auto features = document.find("features"); features != document.end() && features->is_array()) {
         for (const auto& feature : *features) {
             const std::string part = TextIn(feature, "component");
+            isAssembly = isAssembly || TextIn(feature, "type") == "Component";
             if (!part.empty() && !part.starts_with(kLibraryPart)) {
                 uses.insert(part);
             }
@@ -165,6 +167,7 @@ ModelFacts ReadFacts(const fs::path& path) {
         if (const std::string sheet = TextIn(*properties, "parameterSheet"); !sheet.empty()) {
             uses.insert(sheet);
         }
+        isAssembly = isAssembly || !TextIn(*properties, "assembly").empty(); // One that has no parts yet
         const json render = json::parse(TextIn(*properties, "render"), nullptr, false);
         if (const std::string photo = TextIn(render, "photo"); !photo.empty()) {
             uses.insert(photo);
@@ -180,6 +183,9 @@ ModelFacts ReadFacts(const fs::path& path) {
             add("Title", TextIn(drawing["titleBlock"], "title"));
             add("Part number", TextIn(drawing["titleBlock"], "number"));
         }
+    }
+    if (!isPresentation && !isDrawing) {
+        facts.properties[kTypeProperty] = isAssembly ? kAssemblyType : kPartType;
     }
     facts.uses.assign(uses.begin(), uses.end());
     return facts;
@@ -269,6 +275,20 @@ fs::path Workspace::PathOf(const std::string& vaultPath) const {
         throw VaultError("The name " + std::string(kIndexFile) + " is used by SPARK3D itself.");
     }
     return path;
+}
+
+fs::path Workspace::CopyTo(const FetchItem& item, const fs::path& folder) {
+    const fs::path here = PathOf(item.path); // Checks what the server sent
+    const fs::path target = folder / here.lexically_relative(root_);
+    MakeFolder(target.parent_path());
+    const auto entry = entries_.find(item.file);
+    std::error_code failed;
+    if (ContentOf(here, entry == entries_.end() ? nullptr : &entry->second) != item.content || !fs::copy_file(here, target, failed)) {
+        client_.Download(item.content, target);
+    } else {
+        SetWritable(target, true); // Windows does not delete a read-only file.
+    }
+    return target;
 }
 
 std::string Workspace::ContentOf(const fs::path& file, Entry* entry) {

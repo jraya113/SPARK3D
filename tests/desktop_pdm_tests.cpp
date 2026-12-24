@@ -1,6 +1,8 @@
 // The PDM tab together with a real server on this computer.
 #include "desktop_test_fixture.hpp"
 #include "database.hpp"
+#include "file_preview.hpp"
+#include "google_stand_in.hpp"
 #include "pdm_page.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -8,14 +10,18 @@
 #include "spark3d/services/pdm/vault_server.hpp"
 
 #include <QCryptographicHash>
+#include <QDesktopServices>
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QPlainTextEdit>
 #include <QSettings>
 #include <QTabWidget>
+#include <QTextBrowser>
 #include <QTcpServer>
 #include <QtEndian>
 
@@ -28,7 +34,10 @@
 namespace {
 
 namespace pdm = spark3d::services::pdm;
+using spark3d::ui::desktop::HasPreview;
 using spark3d::ui::desktop::PdmPage;
+using spark3d::ui::desktop::PdmPreview;
+using spark3d::ui::desktop::PreviewOf;
 
 class DesktopPdmTest : public DesktopWorkspaceTest {
 protected:
@@ -207,6 +216,127 @@ protected:
     bool polling = false;
 };
 
+/// The web browser of the user, who allows everything. QTextBrowser has the slot that Qt needs for this.
+class Browser final : public QTextBrowser {
+public:
+    Browser() { QDesktopServices::setUrlHandler(QStringLiteral("http"), this, "setSource"); }
+    ~Browser() override { QDesktopServices::unsetUrlHandler(QStringLiteral("http")); }
+    int visits = 0;
+
+protected:
+    void doSetSource(const QUrl& page, QTextDocument::ResourceType) override {
+        ++visits;
+        network.get(QNetworkRequest(spark3d::test::GoogleStandIn::Allow(page)));
+    }
+
+private:
+    QNetworkAccessManager network;
+};
+
+TEST_F(DesktopPdmTest, AVaultInGoogleDriveNeedsNoServer) {
+    spark3d::test::GoogleStandIn google;
+    qputenv("SPARK3D_GOOGLE_STAND_IN", google.Address().toLatin1());
+    Browser browser;
+    const QString client = folder.filePath(QStringLiteral("client.json"));
+    {
+        QFile file(client);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write(R"({"installed": {"client_id": "an id", "client_secret": "not a secret"}})");
+    }
+    const auto connect = [&](bool first, bool other) {
+        Next<QDialog>([this, client, first, other](QDialog& dialog) {
+            ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmConnectDialog"));
+            auto* place = dialog.findChild<QComboBox*>(QStringLiteral("pdmPlace"));
+            EXPECT_EQ(place->currentIndex(), first ? 0 : 1); // The last choice is offered again.
+            place->setCurrentIndex(1);
+            EXPECT_FALSE(dialog.findChild<QLineEdit*>(QStringLiteral("pdmServer"))->isVisible());
+            EXPECT_FALSE(dialog.findChild<QLineEdit*>(QStringLiteral("pdmPassword"))->isVisible());
+            Type(dialog, "pdmUser", QStringLiteral("ada"));
+            Type(dialog, "pdmFolder", folder.filePath(QStringLiteral("copies")));
+            if (first) {
+                dialog.accept();
+                EXPECT_TRUE(dialog.isVisible()); // The client file is missing.
+                Type(dialog, "pdmGoogleClient", client);
+            }
+            auto* choose = dialog.findChild<QCheckBox*>(QStringLiteral("pdmOtherVault"));
+            EXPECT_EQ(choose->isVisible(), !first);
+            choose->setChecked(other);
+            dialog.accept();
+        });
+        Click("pdmConnectButton");
+    };
+    connect(true, false);
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmDriveVaultDialog"));
+        EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("pdmVaults"))->count(), 1); // Only a new one
+        Type(dialog, "pdmVaultName", QStringLiteral("Garage"));
+        dialog.accept();
+    });
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return Page().IsConnected() && Page().IsIdle(); }, 20000)) << Error();
+    EXPECT_EQ(browser.visits, 1);
+    EXPECT_EQ(google.Count("spark3dVault", "1"), 1);
+    EXPECT_FALSE(Button("pdmUsersButton")->isEnabled()); // Only a server has users.
+
+    AddPart(QStringLiteral("housing.spark3d"), false);
+    ASSERT_EQ(Table()->rowCount(), 1) << Error();
+    EXPECT_EQ(Text("pdmTable", 0, 0), "housing.spark3d");
+    EXPECT_TRUE(QFile::exists(folder.filePath(QStringLiteral("copies/Garage/housing.spark3d"))));
+    EXPECT_EQ(google.Count("spark3d", "content"), 1);
+    SelectFile(QStringLiteral("housing.spark3d"));
+    Click("pdmCheckOutButton");
+    Settle();
+    EXPECT_EQ(Text("pdmTable", 0, 6), "ada");
+
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmServerInfo"));
+        EXPECT_TRUE(dialog.findChild<QLabel*>(QStringLiteral("pdmServerText"))->text().contains(QStringLiteral("someone@example.com")));
+        EXPECT_EQ(dialog.findChild<QPushButton*>(QStringLiteral("pdmChangePassword")), nullptr);
+        dialog.findChild<QPushButton*>(QStringLiteral("pdmDisconnect"))->click();
+    });
+    Click("pdmServerInfoButton");
+    Settle();
+    EXPECT_FALSE(Page().IsConnected());
+
+    // The next time neither the browser nor the choice is needed.
+    connect(false, false);
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return Page().IsConnected() && Page().IsIdle(); }, 20000)) << Error();
+    EXPECT_EQ(browser.visits, 1);
+    EXPECT_EQ(Table()->rowCount(), 1);
+
+    Next<QDialog>([](QDialog& dialog) { dialog.findChild<QPushButton*>(QStringLiteral("pdmSignOutGoogle"))->click(); });
+    Click("pdmServerInfoButton");
+    Settle();
+    // This time with a code, as on a tablet.
+    qputenv("SPARK3D_GOOGLE_CODE", "1");
+    connect(false, true);
+    const auto takeFirst = [](QDialog& dialog) {
+        auto* vaults = dialog.findChild<QComboBox*>(QStringLiteral("pdmVaults"));
+        ASSERT_NE(vaults, nullptr);
+        EXPECT_EQ(vaults->count(), 2);
+        EXPECT_TRUE(vaults->currentText().startsWith(QStringLiteral("Garage")));
+        dialog.accept();
+    };
+    Next<QDialog>([this, &google, &browser, takeFirst](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmCodeDialog"));
+        EXPECT_EQ(dialog.findChild<QLabel*>(QStringLiteral("pdmGoogleCode"))->text(), QStringLiteral("ABCD-EFGH"));
+        dialog.accept();
+        EXPECT_TRUE(dialog.isVisible()); // Until Google answers
+        EXPECT_EQ(browser.visits, 2);
+        QObject::connect(&dialog, &QObject::destroyed, &workspace, [this, takeFirst]() { Next<QDialog>(takeFirst); });
+        google.AnswerCode(true);
+    });
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return Page().IsConnected() && Page().IsIdle(); }, 20000)) << Error();
+    qunsetenv("SPARK3D_GOOGLE_CODE");
+    // Nothing secret is in the settings.
+    QFile settings(QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("SPARK3D"), QStringLiteral("Google Drive")).fileName());
+    ASSERT_TRUE(settings.open(QIODevice::ReadOnly));
+    const QByteArray stored = settings.readAll();
+    EXPECT_TRUE(stored.contains("an id"));
+    EXPECT_FALSE(stored.contains("not a secret"));
+    EXPECT_FALSE(stored.contains("lasting"));
+    qunsetenv("SPARK3D_GOOGLE_STAND_IN");
+}
+
 TEST_F(DesktopPdmTest, OffersOnlyConnectUntilConnected) {
     EXPECT_TRUE(Button("pdmConnectButton")->isEnabled());
     EXPECT_FALSE(Button("pdmCheckOutButton")->isEnabled());
@@ -214,6 +344,75 @@ TEST_F(DesktopPdmTest, OffersOnlyConnectUntilConnected) {
     Connect(QStringLiteral("ada"), QStringLiteral("wrong password"));
     EXPECT_FALSE(Page().IsConnected());
     EXPECT_NE(Error().find("password"), std::string::npos) << Error();
+
+    // Only the password has to be typed again.
+    Next<QDialog>([this](QDialog& dialog) {
+        const auto text = [&](const char* name) { return dialog.findChild<QLineEdit*>(QString::fromLatin1(name))->text(); };
+        EXPECT_EQ(text("pdmServer"), QStringLiteral("127.0.0.1:%1").arg(server->Port()));
+        EXPECT_EQ(text("pdmUser"), QStringLiteral("ada"));
+        EXPECT_EQ(QDir::fromNativeSeparators(text("pdmFolder")), folder.filePath(QStringLiteral("copies")));
+        EXPECT_TRUE(text("pdmPassword").isEmpty());
+        Type(dialog, "pdmPassword", QStringLiteral("correct horse"));
+        dialog.accept();
+    });
+    Click("pdmConnectButton");
+    Settle();
+    EXPECT_TRUE(Page().IsConnected()) << Error();
+}
+
+TEST_F(DesktopPdmTest, TheVaultOpensFromTheHomePage) {
+    auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    auto* home = workspace.findChild<QWidget*>(QStringLiteral("homePage"));
+    auto* browser = workspace.findChild<QWidget*>(QStringLiteral("browserDock"));
+    ASSERT_NE(browser, nullptr);
+    const auto onTop = [&]() {
+        auto* under = Page().parentWidget();
+        const QWidget* seen = under->childAt(under->rect().center());
+        return seen && (seen == &Page() || Page().isAncestorOf(seen));
+    };
+    const int pdm = ribbon->count() - 1;
+    Connect();
+    AddPart(QStringLiteral("bracket.spark3d"), true);
+    Edit();
+
+    Click("homeTab");
+    ASSERT_TRUE(ribbon->isTabVisible(pdm));
+    EXPECT_TRUE(home->isVisible());
+    EXPECT_FALSE(Page().isVisible());
+    EXPECT_FALSE(browser->isVisible());
+    ribbon->setCurrentIndex(pdm);
+    Settle();
+    EXPECT_TRUE(onTop());
+    EXPECT_FALSE(Button("pdmAddDocumentButton")->isEnabled()) << "no document is shown";
+
+    // Checking in saves the document behind it, and the vault stays in view.
+    SelectFile(QStringLiteral("bracket.spark3d"));
+    NextCheckIn(QStringLiteral("Added a foot"), false);
+    Click("pdmCheckInButton");
+    Settle();
+    EXPECT_EQ(Error(), "");
+    EXPECT_EQ(Text("pdmTable", 0, 3), "2");
+    EXPECT_TRUE(onTop());
+
+    // Home, and the other tab, bring the Home page back.
+    Click("homeTab");
+    EXPECT_FALSE(Page().isVisible());
+    EXPECT_TRUE(home->isVisible());
+    EXPECT_FALSE(browser->isVisible());
+
+    // Opening a file from there shows the model.
+    ribbon->setCurrentIndex(pdm);
+    SelectFile(QStringLiteral("bracket.spark3d"));
+    Click("pdmOpenButton");
+    Settle();
+    QApplication::processEvents();
+    EXPECT_FALSE(home->isVisible());
+    EXPECT_FALSE(Page().isVisible());
+    EXPECT_TRUE(browser->isVisible());
+    EXPECT_EQ(session.ListBodies().size(), 2u);
+    ribbon->setCurrentIndex(pdm);
+    Settle();
+    EXPECT_TRUE(Button("pdmAddDocumentButton")->isEnabled());
 }
 
 TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
@@ -221,8 +420,8 @@ TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
     ASSERT_TRUE(Page().IsConnected()) << Error();
     AddPart(QStringLiteral("bracket.spark3d"), true);
     ASSERT_EQ(Table()->rowCount(), 1) << Error();
-    EXPECT_EQ(Text("pdmTable", 0, 2), "1");
-    EXPECT_EQ(Text("pdmTable", 0, 5), "ada");
+    EXPECT_EQ(Text("pdmTable", 0, 3), "1");
+    EXPECT_EQ(Text("pdmTable", 0, 6), "ada");
     ASSERT_TRUE(QFile::exists(Copy("bracket.spark3d")));
 
     // The document is the copy now, so checking in saves it first.
@@ -232,9 +431,9 @@ TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
     Click("pdmCheckInButton");
     Settle();
     EXPECT_EQ(Error(), "");
-    EXPECT_EQ(Text("pdmTable", 0, 2), "2");
-    EXPECT_EQ(Text("pdmTable", 0, 5), "");
-    EXPECT_EQ(Text("pdmTable", 0, 6), "Up to date");
+    EXPECT_EQ(Text("pdmTable", 0, 3), "2");
+    EXPECT_EQ(Text("pdmTable", 0, 6), "");
+    EXPECT_EQ(Text("pdmTable", 0, 7), "Up to date");
     ASSERT_EQ(Table("pdmVersions")->rowCount(), 2);
     EXPECT_EQ(Text("pdmVersions", 0, 5), "Added a foot");
 
@@ -247,7 +446,7 @@ TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
     Click("pdmGetVersionButton");
     Settle();
     EXPECT_EQ(session.ListBodies().size(), 1u);
-    EXPECT_EQ(Text("pdmTable", 0, 6), "Older version");
+    EXPECT_EQ(Text("pdmTable", 0, 7), "Older version");
     Click("pdmGetLatestButton");
     Settle();
     EXPECT_EQ(session.ListBodies().size(), 2u);
@@ -320,12 +519,29 @@ TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
     });
     Run("file.save");
     EXPECT_TRUE(title.ends_with("*")) << title;
-    Next<QMessageBox>([](QMessageBox& box) { box.findChild<QPushButton*>(QStringLiteral("pdmCheckOutAndSave"))->click(); });
+    const auto checkOut = [](QMessageBox& box) { box.findChild<QPushButton*>(QStringLiteral("pdmCheckOutAndSave"))->click(); };
+
+    // The same user has it on another device. The message says so where the user is.
+    const pdm::Vault::User ada{"ada", pdm::Role::Administrator};
+    const auto part = vault->FilesIn(0).front().id;
+    vault->CheckOut(ada, {part}, "tablet");
+    Next<QMessageBox>(checkOut);
+    Next<QMessageBox>([](QMessageBox& box) {
+        EXPECT_TRUE(box.text().contains(QStringLiteral("bracket.spark3d was not saved"))) << box.text().toStdString();
+        EXPECT_TRUE(box.text().contains(QStringLiteral("on the computer tablet"))) << box.text().toStdString();
+        box.accept();
+    });
+    Run("file.save");
+    Settle();
+    EXPECT_TRUE(title.ends_with("*")) << title;
+    vault->UndoCheckOut(ada, {part});
+
+    Next<QMessageBox>(checkOut);
     Run("file.save");
     Settle();
     EXPECT_FALSE(title.ends_with("*")) << title << Error();
-    EXPECT_EQ(Text("pdmTable", 0, 5), "ada");
-    EXPECT_EQ(Text("pdmTable", 0, 6), "Changed, not checked in");
+    EXPECT_EQ(Text("pdmTable", 0, 6), "ada");
+    EXPECT_EQ(Text("pdmTable", 0, 7), "Changed, not checked in");
 
     // Undoing drops the saved change, in the 3D view too.
     SelectFile(QStringLiteral("bracket.spark3d"));
@@ -333,7 +549,7 @@ TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
     Click("pdmUndoCheckOutButton");
     Settle();
     EXPECT_EQ(session.ListBodies().size(), 1u);
-    EXPECT_EQ(Text("pdmTable", 0, 5), "");
+    EXPECT_EQ(Text("pdmTable", 0, 6), "");
 }
 
 TEST_F(DesktopPdmTest, NeverReplacesUnsavedChanges) {
@@ -364,6 +580,10 @@ TEST_F(DesktopPdmTest, NeverReplacesUnsavedChanges) {
     EXPECT_EQ(session.ListBodies().size(), 2u);
     EXPECT_EQ(vault->FilesIn(0).front().checkedOutBy, ""); // Nothing stays reserved.
     Next<QMessageBox>([](QMessageBox& box) { box.findChild<QPushButton*>(QStringLiteral("pdmCheckOutAndSave"))->click(); });
+    Next<QMessageBox>([](QMessageBox& box) {
+        EXPECT_TRUE(box.text().contains(QStringLiteral("another version"))) << box.text().toStdString();
+        box.accept();
+    });
     Run("file.save");
     EXPECT_TRUE(title.ends_with("*")) << title;
     EXPECT_NE(Error().find("another version"), std::string::npos) << Error();
@@ -397,7 +617,7 @@ TEST_F(DesktopPdmTest, WorksWithDocumentsInOtherTabs) {
     Click("pdmCheckInButton");
     Settle();
     EXPECT_EQ(Error(), "");
-    EXPECT_EQ(Text("pdmTable", 0, 2), "2");
+    EXPECT_EQ(Text("pdmTable", 0, 3), "2");
     EXPECT_FALSE(tab(QStringLiteral("bracket *")));
     EXPECT_EQ(session.ListBodies().size(), 1u);
     EXPECT_TRUE(title.ends_with("*")) << title;
@@ -431,10 +651,10 @@ TEST_F(DesktopPdmTest, ReleasesAndRevises) {
         NextText(QStringLiteral("Checked"));
         Click(QString::fromLatin1(button));
         Settle();
-        EXPECT_EQ(Text("pdmTable", 0, 4), state) << Error();
+        EXPECT_EQ(Text("pdmTable", 0, 5), state) << Error();
         EXPECT_EQ(Button("pdmCheckOutButton")->isEnabled(), std::string(state) == "In Work");
     }
-    EXPECT_EQ(Text("pdmTable", 0, 3), "B");
+    EXPECT_EQ(Text("pdmTable", 0, 4), "B");
 }
 
 TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
@@ -468,6 +688,52 @@ TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     SelectFile(QStringLiteral("frame.spark3d"));
     ASSERT_EQ(Table("pdmUses")->rowCount(), 1);
     EXPECT_EQ(Text("pdmUses", 0, 0), "bracket.spark3d");
+
+    // The list says what is what, and the preview shows the selected file, or the one under the pointer.
+    EXPECT_EQ(Text("pdmTable", 0, 1), "Part");
+    EXPECT_EQ(Text("pdmTable", 1, 1), "Assembly");
+    auto* preview = workspace.findChild<PdmPreview*>();
+    const auto shows = [&](const QString& name) {
+        return QTest::qWaitFor([&]() { return preview->Name() == name && !preview->Picture().isNull(); }, 20000);
+    };
+    ASSERT_TRUE(shows(QStringLiteral("frame.spark3d"))) << preview->Text().toStdString();
+    if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+        workspace.grab().save(pictures + QStringLiteral("/pdm-preview.png"));
+    }
+    auto* list = Table();
+    QTest::mouseMove(list->viewport(), list->visualItemRect(list->item(0, 0)).center());
+    ASSERT_TRUE(shows(QStringLiteral("bracket.spark3d"))) << preview->Text().toStdString();
+    EXPECT_EQ(Table("pdmUses")->rowCount(), 1) << "the other file stays selected";
+    QEvent leave(QEvent::Leave);
+    QApplication::sendEvent(list->viewport(), &leave);
+    EXPECT_TRUE(shows(QStringLiteral("frame.spark3d")));
+}
+
+TEST_F(DesktopPdmTest, PreviewsDrawingsAndPicturesAndSaysWhenItCannot) {
+    AddBox(10, 20, 30);
+    const auto model = folder.filePath(QStringLiteral("box.spark3d"));
+    PickFile(model);
+    Run("file.save_as");
+    QString problem;
+    const QImage box = PreviewOf(PathIn("box.spark3d"), 100, problem);
+    ASSERT_EQ(box.size(), QSize(100, 100)) << problem.toStdString();
+    EXPECT_EQ(box.pixelColor(1, 1).alpha(), 0) << "beside the model";
+    EXPECT_EQ(box.pixelColor(50, 50).alpha(), 255);
+    EXPECT_NE(box.pixelColor(35, 60), box.pixelColor(62, 60)) << "two sides in different light";
+
+    QImage wide(400, 100, QImage::Format_RGB32);
+    wide.fill(Qt::red);
+    ASSERT_TRUE(wide.save(folder.filePath(QStringLiteral("photo.png"))));
+    EXPECT_EQ(PreviewOf(PathIn("photo.png"), 100, problem).size(), QSize(100, 25));
+
+    EXPECT_TRUE(HasPreview(QStringLiteral("Sheet.SPARK3DDRAW")));
+    EXPECT_FALSE(HasPreview(QStringLiteral("notes.pdf")));
+    QFile damaged(folder.filePath(QStringLiteral("damaged.spark3d")));
+    ASSERT_TRUE(damaged.open(QIODevice::WriteOnly) && damaged.write("nothing") == 7);
+    damaged.close();
+    problem.clear();
+    EXPECT_TRUE(PreviewOf(PathIn("damaged.spark3d"), 100, problem).isNull());
+    EXPECT_FALSE(problem.isEmpty());
 }
 
 TEST_F(DesktopPdmTest, AwaitedDialogsAreAnsweredInTheOrderAskedFor) {

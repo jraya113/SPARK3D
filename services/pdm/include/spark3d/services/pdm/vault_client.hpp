@@ -25,7 +25,22 @@ struct ServerAddress {
 [[nodiscard]] std::optional<ServerAddress> ParseAddress(const QString& text);
 [[nodiscard]] QString ToText(const ServerAddress& address);
 
-/// The connection to a PDM server. Every call waits for the answer, so it belongs on a thread of its
+/// Another way to a vault than a PDM server, such as a cloud storage. Takes the commands of the server. Throws VaultError.
+class VaultChannel {
+public:
+    using Progress = std::function<void(std::int64_t done, std::int64_t all)>;
+    VaultChannel() = default;
+    virtual ~VaultChannel() = default;
+    VaultChannel(const VaultChannel&) = delete;
+    VaultChannel& operator=(const VaultChannel&) = delete;
+    virtual nlohmann::json Call(const std::string& command, const nlohmann::json& request) = 0;
+    virtual void Upload(const std::filesystem::path& file, const std::string& hash, const Progress& progress) = 0;
+    virtual void Download(const std::string& hash, const std::filesystem::path& file, const Progress& progress) = 0;
+    /// Ends the call that is waiting, from any thread, or allows calls again.
+    virtual void SetCancelled(bool cancelled) noexcept = 0;
+};
+
+/// The connection to a vault, through a PDM server or a channel. Every call waits for the answer, so it belongs on a thread of its
 /// own, and must always be used from the same one. Throws VaultError.
 class VaultClient {
 public:
@@ -33,6 +48,7 @@ public:
         std::string name;
         std::string id;
         std::string version; // Of the server
+        bool isCloud = false; // Without a server, so without users, passwords and views for the web browser
     };
     struct User {
         std::string name;
@@ -42,6 +58,7 @@ public:
     using Progress = std::function<void(std::int64_t done, std::int64_t all)>;
 
     explicit VaultClient(ServerAddress address);
+    explicit VaultClient(std::unique_ptr<VaultChannel> channel);
     ~VaultClient();
     VaultClient(const VaultClient&) = delete;
     VaultClient& operator=(const VaultClient&) = delete;
@@ -102,11 +119,12 @@ public:
     void Download(const std::string& hash, const std::filesystem::path& file, const Progress& progress = {});
 
     /// Ends the call that is waiting, from any thread.
-    void Cancel() noexcept { cancelled_ = true; }
+    void Cancel() noexcept { SetCancelled(true); }
     /// Allows calls again after Cancel.
-    void Resume() noexcept { cancelled_ = false; }
+    void Resume() noexcept { SetCancelled(false); }
 
 private:
+    void SetCancelled(bool cancelled) noexcept;
     nlohmann::json Call(const char* command, const nlohmann::json& request);
     void Wait(QNetworkReply& reply);
     void Check(QNetworkReply& reply, const std::string& body);
@@ -114,6 +132,7 @@ private:
     struct Network;
     ServerAddress address_;
     std::unique_ptr<Network> network_;
+    std::unique_ptr<VaultChannel> channel_; // Used in place of the server
     std::string token_;
     User user_;
     std::atomic<bool> cancelled_{false};

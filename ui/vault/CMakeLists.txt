@@ -13,6 +13,11 @@ target_link_libraries(spark3d_ui_vault
         spark3d_compile_options
         Qt6::Core
     PRIVATE
+        Qt6::Gui
         spark3d::pdm_client
 )
+if(TARGET spark3d::pdm_vault) # A vault in Google Drive
+    target_compile_definitions(spark3d_ui_vault PRIVATE SPARK3D_HAS_DRIVE_VAULT=1)
+    target_link_libraries(spark3d_ui_vault PRIVATE spark3d::pdm_vault)
+endif()
 target_compile_features(spark3d_ui_vault PUBLIC cxx_std_20)

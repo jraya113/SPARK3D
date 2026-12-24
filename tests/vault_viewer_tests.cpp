@@ -1,7 +1,9 @@
 // The page of the vault on a phone, together with a real server on this computer.
+#include "google_stand_in.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/services/pdm/drive_vault.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 #include "spark3d/services/pdm/vault_client.hpp"
 #include "spark3d/services/pdm/vault_server.hpp"
@@ -219,6 +221,69 @@ TEST_F(VaultViewerTest, GetsAnAssemblyWithItsParts) {
     static_cast<void>(client.Connect());
     client.SignIn("Admin", "long password");
     EXPECT_TRUE(client.CheckedOutFiles().empty()); // Looking reserves nothing.
+}
+
+TEST_F(VaultViewerTest, LooksIntoAVaultInGoogleDrive) {
+    test::GoogleStandIn google;
+    qputenv("SPARK3D_GOOGLE_STAND_IN", google.Address().toLatin1());
+    const GoogleClient known{"an id", "not a secret"};
+    const auto drive = [&known]() { return std::make_unique<GoogleDrive>(known, "1//lasting+token", GoogleAddresses::Current()); };
+    const auto made = DriveVault::Make(*drive(), "Garage");
+    {
+        VaultClient client(std::make_unique<DriveVault>(drive(), made, ToPath(folder.filePath(QStringLiteral("lists"))), "desk"));
+        const auto about = client.Connect();
+        client.SignIn("Ada", {});
+        Workspace files(client, about, ToPath(folder.filePath(QStringLiteral("ada"))), "desk");
+        files.Add(files.PlanAdd({ToPath(folder.filePath(QStringLiteral("source/Machine.spark3d")))}, {}), "First", false);
+    }
+    const QString file = folder.filePath(QStringLiteral("client.json"));
+    QFile client(file);
+    ASSERT_TRUE(client.open(QIODevice::WriteOnly));
+    client.write(R"({"installed": {"client_id": "an id", "client_secret": "not a secret"}})");
+    client.close();
+    QObject::connect(viewer.get(), &VaultViewer::ClientFileWanted, viewer.get(), [this, file]() { viewer->UseClientFile(file); });
+
+    ShowPage();
+    Tap(QStringLiteral("vaultInDrive"));
+    EXPECT_TRUE(viewer->Drive());
+    Tap(QStringLiteral("vaultConnectDrive"));
+    EXPECT_FALSE(viewer->Error().isEmpty()); // The client file is missing.
+    Tap(QStringLiteral("vaultClientFile"));
+    EXPECT_TRUE(viewer->HasClient());
+    Picture("phone-drive");
+    Tap(QStringLiteral("vaultConnectDrive"));
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return viewer->Step() == QStringLiteral("code"); }, 10000)) << viewer->Error().toStdString();
+    EXPECT_EQ(viewer->Code(), QStringLiteral("ABCD-EFGH"));
+    Picture("phone-code");
+    google.AnswerCode(true);
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return viewer->Step() == QStringLiteral("files") && !viewer->Busy(); }, 10000)) << viewer->Error().toStdString();
+    EXPECT_EQ(viewer->Title(), QStringLiteral("Garage"));
+    QSignalSpy ready(viewer.get(), &VaultViewer::FilesReady);
+    viewer->openFile(IdOf(QStringLiteral("Machine.spark3d")));
+    Wait();
+    ASSERT_EQ(ready.size(), 1) << viewer->Error().toStdString();
+    EXPECT_EQ(ready.front().front().toStringList().size(), 2); // With its part
+    const int entries = google.Count("spark3d", "entry");
+
+    // With two vaults it asks which one. The sign-in lasts.
+    static_cast<void>(DriveVault::Make(*drive(), "Attic"));
+    viewer->leave();
+    viewer->connectToDrive();
+    Wait();
+    EXPECT_EQ(viewer->Step(), QStringLiteral("vaults"));
+    Picture("phone-vaults");
+    Tap(QStringLiteral("vault 0"));
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return viewer->Step() == QStringLiteral("files") && !viewer->Busy(); }, 10000)) << viewer->Error().toStdString();
+    EXPECT_EQ(viewer->Title(), QStringLiteral("Attic"));
+    EXPECT_EQ(google.Count("spark3d", "entry"), entries + 1); // Looking changed nothing.
+
+    // Nobody waits any more for a code after going back.
+    Tap(QStringLiteral("vaultSignOut"));
+    google.AnswerCode(false);
+    viewer->connectToDrive();
+    Wait();
+    EXPECT_FALSE(viewer->Error().isEmpty());
+    qunsetenv("SPARK3D_GOOGLE_STAND_IN");
 }
 
 TEST_F(VaultViewerTest, SearchesAndGoesBack) {

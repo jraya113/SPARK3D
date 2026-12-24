@@ -1,5 +1,9 @@
 #include "pdm_session.hpp"
 
+#ifdef SPARK3D_HAS_DRIVE_VAULT
+#include "spark3d/services/pdm/drive_vault.hpp"
+#endif
+
 #ifdef SPARK3D_HAS_PDM_SERVER
 #include "spark3d/services/pdm/vault_server.hpp"
 
@@ -120,6 +124,66 @@ void LocalPdmServer::Start() const { NoServerHere(); }
 
 #endif
 
+#ifdef SPARK3D_HAS_DRIVE_VAULT
+
+namespace {
+
+std::unique_ptr<VaultClient> OpenDrive(const DriveLogin& drive, const std::string& computer) {
+    return std::make_unique<VaultClient>(std::make_unique<DriveVault>(
+        std::make_unique<GoogleDrive>(drive.client, drive.token, GoogleAddresses::Current()),
+        DriveVault::Found{drive.vault.id, drive.vault.name, drive.vault.created, drive.vault.first}, drive.lists, computer));
+}
+
+} // namespace
+
+DriveLogin::Contents PdmSession::Access::LookInDrive(const GoogleClient& with, const std::string& token, const std::string& name) {
+    GoogleDrive drive(with, token, GoogleAddresses::Current());
+    struct Asking { // Cancel reaches the drive only as long as it is here.
+        Access& access;
+        Asking(Access& to, GoogleDrive& asked) : access(to) {
+            const std::lock_guard lock(access.guard);
+            access.asked = &asked;
+            asked.SetCancelled(access.stopped);
+        }
+        ~Asking() {
+            const std::lock_guard lock(access.guard);
+            access.asked = nullptr;
+        }
+    } const asking(*this, drive);
+    DriveLogin::Contents contents{drive.Account(), {}};
+    for (const auto& found : name.empty() ? DriveVault::List(drive) : std::vector{DriveVault::Make(drive, name)}) {
+        contents.vaults.push_back({found.id, found.name, found.created, found.first});
+    }
+    return contents;
+}
+
+#else
+
+namespace {
+[[noreturn]] void NoDriveHere() { throw VaultError("This device cannot use a vault in Google Drive. Connect to a server instead."); }
+std::unique_ptr<VaultClient> OpenDrive(const DriveLogin&, const std::string&) { NoDriveHere(); }
+} // namespace
+
+DriveLogin::Contents PdmSession::Access::LookInDrive(const GoogleClient&, const std::string&, const std::string&) { NoDriveHere(); }
+
+#endif
+
+std::string PdmSession::Access::SignInToGoogle(const GoogleClient& with, const std::function<void(const QUrl&, const QString&)>& show) const {
+    const auto isStopped = [this]() { return stopped.load(); };
+    if (UsesGoogleCode()) {
+        return SignInToGoogleWithCode(with, GoogleAddresses::Current(), show, isStopped);
+    }
+    return services::pdm::SignInToGoogle(with, GoogleAddresses::Current(), [&show](const QUrl& page) { show(page, {}); }, isStopped);
+}
+
+bool UsesGoogleCode() {
+#ifdef Q_OS_ANDROID
+    return true; // Google does not send the browser of a phone or tablet back to an app like this one.
+#else
+    return qEnvironmentVariableIsSet("SPARK3D_GOOGLE_CODE"); // For tests
+#endif
+}
+
 void PdmSession::Access::Open(const Login& with) {
     Close();
     login = with;
@@ -129,7 +193,7 @@ void PdmSession::Access::Open(const Login& with) {
     }
     {
         const std::lock_guard lock(guard);
-        client = std::make_unique<VaultClient>(login.address);
+        client = login.drive ? OpenDrive(*login.drive, login.computer) : std::make_unique<VaultClient>(login.address);
     }
     try {
         vault = client->Connect();
@@ -181,6 +245,10 @@ PdmSession::~PdmSession() {
 
 void PdmSession::Cancel() {
     const std::lock_guard lock(access_.guard);
+    access_.stopped = true;
+    if (access_.asked) {
+        access_.asked->SetCancelled(true);
+    }
     if (access_.client) {
         access_.client->Cancel();
     }
@@ -189,6 +257,9 @@ void PdmSession::Cancel() {
 bool PdmSession::Repair(const Problem& error) {
     auto& client = *access_.client;
     const auto& login = access_.login;
+    if (login.drive) {
+        return false; // It has renewed what it could.
+    }
     if (error.What() == Problem::Kind::SignIn) {
         client.SignIn(login.user, login.password);
         return true;

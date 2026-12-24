@@ -3,9 +3,13 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 # The connection to a server, and the copies of its files. Tablets and phones have only this part.
 add_library(spark3d_pdm_client STATIC
+    include/spark3d/services/pdm/google_account.hpp
+    include/spark3d/services/pdm/google_drive.hpp
     include/spark3d/services/pdm/vault_types.hpp
     include/spark3d/services/pdm/vault_client.hpp
     include/spark3d/services/pdm/workspace.hpp
+    src/google_account.cpp
+    src/google_drive.cpp
     src/vault_client.cpp
     src/vault_types.cpp
     src/wire.hpp
@@ -25,19 +29,46 @@ target_link_libraries(spark3d_pdm_client
 target_compile_definitions(spark3d_pdm_client PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
 target_compile_features(spark3d_pdm_client PUBLIC cxx_std_20)
 
+if(TARGET spark3d::cloud AND NOT SPARK3D_MOBILE) # The system's store for passwords
+    target_compile_definitions(spark3d_pdm_client PRIVATE SPARK3D_HAS_SECRET_STORE=1)
+    target_link_libraries(spark3d_pdm_client PRIVATE spark3d::cloud)
+endif()
+
+if(NOT SQLite3_FOUND)
+    return()
+endif()
+
+# The vault itself: on the computer with the server, and on each device that uses a vault in Google Drive.
+add_library(spark3d_pdm_vault STATIC
+    include/spark3d/services/pdm/drive_vault.hpp
+    include/spark3d/services/pdm/vault.hpp
+    src/commands.cpp
+    src/commands.hpp
+    src/database.cpp
+    src/database.hpp
+    src/drive_vault.cpp
+    src/vault.cpp
+)
+add_library(spark3d::pdm_vault ALIAS spark3d_pdm_vault)
+target_link_libraries(spark3d_pdm_vault
+    PUBLIC
+        spark3d::pdm_client
+    PRIVATE
+        spark3d::package
+        SQLite::SQLite3
+)
+target_compile_definitions(spark3d_pdm_vault PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
+target_compile_features(spark3d_pdm_vault PUBLIC cxx_std_20)
+
 if(SPARK3D_MOBILE)
     return()
 endif()
 
-# The vault and its server. Never linked to OpenCASCADE or the interface, so that the server can run
+# The server for a vault. Never linked to OpenCASCADE or the interface, so that the server can run
 # on a computer without graphics.
 add_library(spark3d_pdm STATIC
-    include/spark3d/services/pdm/vault.hpp
     include/spark3d/services/pdm/vault_server.hpp
-    src/database.cpp
-    src/database.hpp
     src/identity.cpp
-    src/vault.cpp
     src/vault_server.cpp
     web/web.qrc
 )
@@ -46,10 +77,9 @@ set_target_properties(spark3d_pdm PROPERTIES AUTOMOC ON AUTORCC ON)
 target_include_directories(spark3d_pdm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(spark3d_pdm
     PUBLIC
-        spark3d::pdm_client
+        spark3d::pdm_vault
     PRIVATE
         spark3d::package
-        SQLite::SQLite3
         OpenSSL::Crypto
 )
 target_compile_definitions(spark3d_pdm PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")

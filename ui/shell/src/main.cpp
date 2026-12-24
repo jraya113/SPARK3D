@@ -12,12 +12,14 @@
 #endif
 #ifdef Q_OS_ANDROID
 #include "android_surface_guard.hpp"
+#include "spark3d/ui/desktop/touch_dialogs.hpp"
 #endif
 
 #include <QApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
@@ -145,6 +147,11 @@ int main(int argc, char* argv[]) {
         QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::FilesReady, &window,
                          [&window](const QStringList& files) { window.Model()->Open(files); });
 #endif
+#ifdef SPARK3D_HAS_VAULT
+        QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::ClientFileWanted, &vault, [&vault]() {
+            vault.UseClientFile(QFileDialog::getOpenFileName(nullptr, QCoreApplication::translate("main", "Google client file")));
+        }, Qt::QueuedConnection); // The picker must not start inside the tap that asked for it.
+#endif
         // A file that another app opens with this one arrives as such an address.
         QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
         window.show();
@@ -154,6 +161,7 @@ int main(int argc, char* argv[]) {
 
     spark3d::ui::shell::SparkShellWindow window;
 #ifdef Q_OS_ANDROID
+    const spark3d::ui::desktop::TouchDialogs touchDialogs(app);
     KeepWide();
     QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
 #endif

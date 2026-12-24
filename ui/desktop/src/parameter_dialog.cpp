@@ -178,7 +178,8 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     caption->setAttribute(Qt::WA_TransparentForMouseEvents);
     headerRow->addWidget(caption, 1);
     auto* close = new QToolButton(header_);
-    close->setText(QStringLiteral("✕"));
+    close->setText(QStringLiteral("\u00d7"));
+    close->setObjectName(QStringLiteral("panelClose"));
     close->setCursor(Qt::ArrowCursor);
     close->setToolTip(tr("Cancel (Esc)"));
     connect(close, &QToolButton::clicked, this, &QDialog::reject);
