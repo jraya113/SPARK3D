@@ -3,10 +3,13 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/imported_body.hpp"
+#include "spark3d/document/presentation_file.hpp"
+#include "spark3d/document/sheet_file.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/ui/sheets/drawing_reader.hpp"
 
 #ifdef SPARK3D_HAS_SKETCH
 #include "spark3d/sketch/sketch_editor.hpp"
@@ -33,6 +36,20 @@ namespace {
 std::string NameOf(const fs::path& file) {
     const auto name = file.stem().u8string();
     return {name.begin(), name.end()};
+}
+
+std::string EndingOf(const fs::path& file) {
+    std::string ending = file.extension().string();
+    std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ending;
+}
+
+bool IsDocument(const fs::path& file) {
+    return EndingOf(file) == document::kDocumentFileExtension;
+}
+
+bool IsPresentation(const fs::path& file) {
+    return EndingOf(file) == document::kPresentationFileExtension;
 }
 
 kernel::Result<DocumentState> ReadForeign(const fs::path& file) {
@@ -95,6 +112,7 @@ kernel::Result<LoadedModel> Show(const DocumentState& state) {
     model.finish = property("appearance");
     model.material = property("material");
     model.materialData = property("materialData");
+    model.hasDrawing = sheets::HasDrawing(state.properties);
     return Out::Success(std::move(model));
 }
 
@@ -110,14 +128,12 @@ std::vector<fs::path> PartsIn(const DocumentState& state, const fs::path& folder
 
 } // namespace
 
-bool IsDocument(const fs::path& file) {
-    std::string ending = file.extension().string();
-    std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return ending == document::kDocumentFileExtension;
+bool IsOwnFile(const fs::path& file) {
+    return IsDocument(file) || IsPresentation(file) || sheets::IsDrawingFile(file);
 }
 
 bool CanLoad(const fs::path& file) {
-    return IsDocument(file) || io::FormatOf(file);
+    return IsDocument(file) || sheets::IsDrawingFile(file) || io::FormatOf(file);
 }
 
 kernel::Result<LoadedModel> LoadModel(const fs::path& file) {
@@ -125,13 +141,26 @@ kernel::Result<LoadedModel> LoadModel(const fs::path& file) {
     return state ? Show(state.value) : kernel::Result<LoadedModel>::Failure(state.error);
 }
 
-std::vector<fs::path> PartFiles(const fs::path& document) {
-    if (!IsDocument(document)) {
+std::vector<fs::path> PartFiles(const fs::path& file) {
+    if (sheets::IsDrawingFile(file)) {
+        std::vector<fs::path> out;
+        if (const auto drawing = document::LoadSheetFile(file)) {
+            for (const auto& [id, model] : drawing.value.models) {
+                out.push_back(document::ComponentPath(model).lexically_normal());
+            }
+        }
+        return out;
+    }
+    if (IsPresentation(file)) {
+        const auto presentation = document::LoadPresentation(file);
+        return presentation ? std::vector<fs::path>{document::ComponentPath(presentation.value.model).lexically_normal()} : std::vector<fs::path>{};
+    }
+    if (!IsDocument(file)) {
         return {};
     }
-    const auto text = document::ReadDocumentText(document);
+    const auto text = document::ReadDocumentText(file);
     const auto state = document::ParseDocument(text ? text.value : std::string());
-    return state ? PartsIn(state.value, document.parent_path()) : std::vector<fs::path>{};
+    return state ? PartsIn(state.value, file.parent_path()) : std::vector<fs::path>{};
 }
 
 std::vector<fs::path> MissingParts(const fs::path& assembly) {

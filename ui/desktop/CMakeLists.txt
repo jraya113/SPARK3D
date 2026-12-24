@@ -48,7 +48,6 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_item_commands.cpp
     src/print_drawings.cpp
     src/drawing_template_commands.cpp
-    src/sheet_painter.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
     src/recovery_commands.cpp
@@ -58,8 +57,6 @@ add_library(spark3d_ui_desktop STATIC
     src/electronics_commands.cpp
     src/harness_dialog.cpp
     src/harness_dialog.hpp
-    src/harness_sheets.cpp
-    src/harness_sheets.hpp
     src/wiring_dialog.cpp
     src/fastener_stack_window.cpp
     src/feature_commands.cpp
@@ -252,6 +249,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::ui_icons
         spark3d::ui_help
         spark3d::ui_registry
+        spark3d::ui_sheets
         spark3d::viewport
         spark3d::render
         spark3d::document

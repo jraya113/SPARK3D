@@ -82,7 +82,7 @@ void Collect(const QString& folder, const QStringList& above, std::vector<FoundF
             if (above.size() < kDeepestFolder && !entry.isSymLink()) {
                 Collect(entry.filePath(), above + QStringList{entry.fileName()}, out);
             }
-        } else if (IsDocument(ToPath(entry.fileName()))) {
+        } else if (IsOwnFile(ToPath(entry.fileName()))) {
             out.push_back({entry.filePath(), entry.fileName(), above});
         }
     }
@@ -173,7 +173,7 @@ int ModelShelf::AddParts(const Entry& assembly, const std::vector<FoundFile>& ca
         more = false; // A part that just came may need parts itself.
         for (const auto& wanted : MissingParts(assembly.path)) {
             const auto inside = wanted.lexically_relative(root);
-            if (inside.empty() || *inside.begin() == ".." || !IsDocument(wanted)) {
+            if (inside.empty() || *inside.begin() == ".." || !IsOwnFile(wanted)) {
                 continue;
             }
             const QString name = ToText(wanted.filename());

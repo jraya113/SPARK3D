@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace spark3d::ui::desktop {
+namespace spark3d::ui::sheets {
 
 namespace {
 
@@ -75,4 +75,4 @@ std::vector<drawing::HarnessSheet> HarnessSheetsOf(const document::ICommandSessi
     return sheets;
 }
 
-} // namespace spark3d::ui::desktop
+} // namespace spark3d::ui::sheets

@@ -2,10 +2,10 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "material_catalog.hpp"
-#include "part_number.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/project_properties.hpp"
+#include "spark3d/ui/sheets/drawn_document.hpp"
 
 #include <QComboBox>
 #include <QCoreApplication>
@@ -94,19 +94,6 @@ bool ComesBefore(const QString& a, const QString& b) {
     return isNumber && isOther ? first < second : QString::localeAwareCompare(a, b) < 0;
 }
 
-/// Puts what the user typed in the place of what the files say.
-void Overwrite(std::vector<BomLine>& lines, const document::BomSettings& settings) {
-    for (auto& line : lines) {
-        for (const auto& [name, value] : {std::pair(document::kPartNumberCell, &line.partNumber), std::pair(document::kDescriptionCell, &line.description),
-                                          std::pair(document::kRevisionCell, &line.revision)}) {
-            if (auto text = settings.Cell(line, name); !text.empty()) {
-                *value = std::move(text);
-            }
-        }
-        Overwrite(line.children, settings);
-    }
-}
-
 /// A name in a file from somebody else can look like a formula, which a spreadsheet would run. An apostrophe
 /// in front makes it text.
 QString Quoted(QString text) {
@@ -146,28 +133,21 @@ QByteArray AsCsv(const QTreeWidget& tree) {
 
 std::vector<BomLine> DesktopWorkspace::PartLines() const {
     const auto& plain = *materials::Find("Generic");
-    auto lines = document::BillOfMaterials(
-        session_, activeMaterial_.name, plain.name, [&](const std::string& name, const document::ComponentPart* part) {
-            if (!part) {
-                return MaterialNamed(name).density;
-            }
-            const auto material = MaterialOf(part->properties, name); // Can be one that only the file of the part has
-            return material ? material->density : plain.density;
-        });
-    Overwrite(lines, document::ReadBomSettings(session_));
-    return lines;
+    return sheets::PartLines(session_, activeMaterial_.name, [&](const std::string& name, const document::ComponentPart* part) {
+        if (!part) {
+            return MaterialNamed(name).density;
+        }
+        const auto material = MaterialOf(part->properties, name); // Can be one that only the file of the part has
+        return material ? material->density : plain.density;
+    });
 }
 
 QString DesktopWorkspace::PartNumberOf(const BomLine& line) {
-    if (!line.partNumber.empty()) {
-        return QString::fromStdString(line.partNumber);
-    }
-    return QString::fromStdString(line.file.empty() ? PartNumber(line.bodies.front()) : line.name);
+    return sheets::PartNumberOf(line);
 }
 
 QString DesktopWorkspace::PartNameOf(const BomLine& line) {
-    const QString name = QString::fromStdString(line.name);
-    return line.mirrored ? tr("%1 (opposite hand)").arg(name) : name;
+    return sheets::PartNameOf(line);
 }
 
 void DesktopWorkspace::OnShowBom() {
