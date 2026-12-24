@@ -428,10 +428,10 @@ void VaultViewer::State::FindVaults(VaultViewer* owner) {
     Run<Places>(
         owner,
         [with = GoogleAccount::Client().value_or(GoogleClient{}), token = GoogleAccount::Token()]() -> Places {
-            GoogleDrive drive(with, token, GoogleAddresses::Current());
+            GoogleDrive google(with, token, GoogleAddresses::Current());
             std::vector<Place> found;
             try {
-                for (const auto& vault : DriveVault::List(drive)) {
+                for (const auto& vault : DriveVault::List(google)) {
                     found.push_back({vault.id, vault.name, vault.created, vault.first});
                 }
             } catch (const VaultError& problem) {

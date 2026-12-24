@@ -1060,9 +1060,9 @@ void PdmPage::ShowPreview(Id file) {
                         throw VaultError("There is no place for temporary files. " + copies.folder->errorString().toStdString());
                     }
                     for (const auto& item : list) { // The file itself comes first.
-                        const auto file = access.files->CopyTo(item, ToPath(copies.folder->path()));
+                        const auto copy = access.files->CopyTo(item, ToPath(copies.folder->path()));
                         if (copies.file.empty()) {
-                            copies.file = file;
+                            copies.file = copy;
                         }
                     }
                     return copies;
