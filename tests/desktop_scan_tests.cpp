@@ -1,0 +1,197 @@
+// The panels for the mesh of a 3D scanner.
+#include "desktop_test_fixture.hpp"
+#include "scan_test_parts.hpp"
+#include "spark3d/document/scan_regions.hpp"
+#include "spark3d/scan/regions.hpp"
+#include "spark3d/viewport/measurement.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
+
+#include <QListWidget>
+#include <QPushButton>
+#include <QRegularExpression>
+
+#include <cmath>
+#include <numbers>
+
+namespace {
+
+namespace kernel = spark3d::kernel;
+namespace document = spark3d::document;
+using spark3d::kernel::KernelAdapter;
+using spark3d::viewport::ViewportWidget;
+
+class DesktopScanTest : public DesktopWorkspaceTest {
+protected:
+    void SetUp() override {
+        if (!spark3d::scan::CanFindRegions()) {
+            GTEST_SKIP() << "built without CGAL";
+        }
+        view_ = new ViewportWidget;
+        workspace.AttachViewport(view_);
+        view_->resize(800, 600);
+    }
+    std::string AddShape(const kernel::Shape& shape) {
+        FeatureNode f;
+        f.type = FeatureType::ImportedBody;
+        f.importedBrep = std::make_shared<const std::string>(KernelAdapter::SerializeBrep(shape).value);
+        const auto made = session.AddFeature(f);
+        EXPECT_TRUE(made.ok) << made.error;
+        workspace.RefreshFromDocument();
+        view_->SyncDocument(session);
+        view_->FitAll();
+        return made.affectedBodyIds.at(0);
+    }
+    /// The block with the hole, moved to where a scanner may have seen it.
+    std::string AddScan(bool turned = false) {
+        auto shape = spark3d::test::BlockWithHole();
+        if (turned) {
+            shape = kernel::RotateShape(shape, {{0, 0, 0}, {0.6, 0.8, 0}}, 14.0).value;
+            shape = kernel::TranslateShape(shape, {31, -12, 8}).value;
+        }
+        // Few triangles, so that the panel finds the regions at once
+        return AddShape(kernel::MakeMeshShape(spark3d::test::Scanned(shape, 1.3, 0.02)).value);
+    }
+    void ClickAt(const Vec3& p) {
+        const auto at = spark3d::viewport::ProjectToScreen(view_->CaptureCameraState(), view_->width(), view_->height(), p);
+        ASSERT_TRUE(at);
+        emit view_->PlaceClicked(at->x, at->y);
+    }
+    static QListWidget* List(QDialog& panel) { return panel.findChild<QListWidget*>(QStringLiteral("regions")); }
+    static void Press(QDialog& panel, const char* name) {
+        auto* button = panel.findChild<QPushButton*>(QLatin1String(name));
+        ASSERT_NE(button, nullptr) << name;
+        ASSERT_TRUE(button->isEnabled()) << name;
+        button->click();
+    }
+    static std::string Facts(QDialog& panel) { return panel.findChild<QLabel*>(QStringLiteral("facts"))->text().toStdString(); }
+    document::ScanRegions Stored(const std::string& body) const {
+        return document::RegionsOf(session, body, kernel::TrianglesOf(session.GetBodyShape(body).value));
+    }
+
+    ViewportWidget* view_ = nullptr;
+};
+
+TEST_F(DesktopScanTest, FindsJoinsPaintsAndKeepsRegions) {
+    const auto body = AddScan();
+    ClickAndUse(QStringLiteral("findRegionsButton"), [&](QDialog& panel) {
+        panel.accept();
+        EXPECT_TRUE(panel.isVisibleTo(&workspace)) << "there is nothing to keep yet";
+        Press(panel, "find");
+        auto* list = List(panel);
+        ASSERT_EQ(list->count(), 7);
+        EXPECT_TRUE(view_->HasPainting());
+        QStringList names;
+        for (int i = 0; i < list->count(); ++i) {
+            names << list->item(i)->text();
+        }
+        EXPECT_EQ(names.filter(QStringLiteral("Flat")).size(), 6);
+        EXPECT_EQ(names.filter(QRegularExpression(QStringLiteral("^Cylinder, inside, ⌀ (15\\.9|16)"))).size(), 1)
+            << names.join(u'|').toStdString();
+
+        ClickAt({5, 5, 20});
+        ASSERT_EQ(list->selectedItems().size(), 1);
+        EXPECT_TRUE(list->selectedItems().front()->text().startsWith(QStringLiteral("Flat")));
+        EXPECT_NE(Facts(panel).find("within"), std::string::npos) << Facts(panel);
+
+        list->clearSelection();
+        list->item(0)->setSelected(true);
+        list->item(1)->setSelected(true);
+        Press(panel, "join");
+        EXPECT_EQ(list->count(), 6);
+        Press(panel, "takeBack");
+        EXPECT_EQ(list->count(), 7);
+
+        panel.findChild<QComboBox*>(QStringLiteral("clicks"))->setCurrentIndex(1);
+        list->clearSelection();
+        ClickAt({8, 8, 20});
+        ASSERT_EQ(list->count(), 8);
+        ASSERT_EQ(list->selectedItems().size(), 1) << "the next click goes on with it";
+        ClickAt({12, 8, 20});
+        EXPECT_EQ(list->count(), 8);
+        panel.accept();
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_FALSE(view_->HasPainting());
+    EXPECT_EQ(Stored(body).kinds.size(), 8U);
+
+    ClickAndUse(QStringLiteral("findRegionsButton"), [&](QDialog& panel) {
+        EXPECT_EQ(List(panel)->count(), 8) << "they are there again";
+        panel.accept();
+    });
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_TRUE(Stored(body).of.empty()) << "one step back, and closing without a change was none";
+}
+
+TEST_F(DesktopScanTest, CancelKeepsNothing) {
+    const auto body = AddScan();
+    const auto content = session.ContentId();
+    ClickAndUse(QStringLiteral("findRegionsButton"), [&](QDialog& panel) {
+        Press(panel, "find");
+        panel.reject();
+    });
+    EXPECT_EQ(session.ContentId(), content);
+    EXPECT_TRUE(Stored(body).of.empty());
+}
+
+TEST_F(DesktopScanTest, ASolidIsNoScan) {
+    AddBox(10, 10, 10);
+    Select(LastBody());
+    ClickAndUse(QStringLiteral("findRegionsButton"), [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QPushButton*>(QStringLiteral("find"))->isEnabled());
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopScanTest, PlacesAScanByItsSides) {
+    const auto body = AddScan(true);
+    const auto from = [](Vec3 p) { // Where a point of the block is in the scan
+        const double c = std::cos(14.0 * std::numbers::pi / 180.0), s = std::sin(14.0 * std::numbers::pi / 180.0);
+        const Vec3 k{0.6, 0.8, 0};
+        const double along = (k.x * p.x + k.y * p.y + k.z * p.z) * (1 - c);
+        return Vec3{p.x * c + (k.y * p.z - k.z * p.y) * s + k.x * along + 31, p.y * c + (k.z * p.x - k.x * p.z) * s + k.y * along - 12,
+                    p.z * c + (k.x * p.y - k.y * p.x) * s + k.z * along + 8};
+    };
+    ClickAndUse(QStringLiteral("placeScanButton"), [&](QDialog& panel) {
+        panel.accept();
+        EXPECT_TRUE(panel.isVisibleTo(&workspace)) << "no flat side was clicked";
+        ClickAt(from({5, 5, 20}));
+        panel.findChild<QComboBox*>(QStringLiteral("side"))->setCurrentIndex(1); // Top
+        ClickAt(from({30, 0, 10}));
+        EXPECT_NE(Facts(panel).find("Direction: Flat"), std::string::npos) << Facts(panel);
+        panel.accept();
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    ExpectAdded(FeatureType::MoveBody, 2);
+    const auto box = session.GetBodyBoundingBox(body).value;
+    EXPECT_NEAR(box.max.z, 0.0, 0.15);
+    EXPECT_NEAR(box.min.z, -20.0, 0.15);
+    EXPECT_NEAR(box.SizeX(), 60.0, 0.25);
+    EXPECT_NEAR(box.SizeY(), 40.0, 0.25);
+    EXPECT_NEAR(box.min.x + box.max.x, 0.0, 0.3);
+    EXPECT_EQ(Stored(body).kinds.size(), 7U) << "the regions stay for the next command";
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListFeatures().size(), 1U);
+    EXPECT_TRUE(Stored(body).of.empty()) << "all in one step";
+}
+
+TEST_F(DesktopScanTest, ColorsHowFarTheModelIs) {
+    const auto scan = AddScan();
+    const auto model = AddShape(kernel::TranslateShape(spark3d::test::BlockWithHole(), {0, 0, -0.4}).value);
+    const auto content = session.ContentId();
+    ClickAndUse(QStringLiteral("scanDeviationButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(view_->HasPainting());
+        EXPECT_EQ(view_->HiddenBodies(), std::vector<std::string>{model});
+        EXPECT_NE(Facts(panel).find("at most by 0.4"), std::string::npos) << Facts(panel);
+        panel.findChild<QCheckBox*>(QStringLiteral("showModel"))->setChecked(true);
+        EXPECT_TRUE(view_->HiddenBodies().empty());
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("tolerance"))->setValue(1.0);
+        EXPECT_NE(Facts(panel).find("100.0 %"), std::string::npos) << Facts(panel);
+        panel.accept();
+    });
+    EXPECT_FALSE(view_->HasPainting());
+    EXPECT_TRUE(view_->HiddenBodies().empty());
+    EXPECT_EQ(session.ContentId(), content);
+    EXPECT_FALSE(scan.empty());
+}
+
+} // namespace

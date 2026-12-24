@@ -364,6 +364,10 @@ constexpr Place kPlaces[] = {
     {"renderBackgroundButton", "", nullptr},
     {"renderCameraButton", "", nullptr},
     {"renderPictureButton", "", nullptr},
+    // Phones and tablets have no CGAL, and a large scan needs the memory of a computer.
+    {"findRegionsButton", "", nullptr},
+    {"placeScanButton", "", nullptr},
+    {"scanDeviationButton", "", nullptr},
     {"meshToSolidButton", "mesh-to-solid", "Tools", QT_TRANSLATE_NOOP("TabletMenu", "Convert to Solid")},
     {"solidToMeshButton", "solid-to-mesh", "Tools"},
     {"meshCombineButton", "mesh-combine", "More", QT_TRANSLATE_NOOP("TabletMenu", "Combine Meshes")},

@@ -88,6 +88,13 @@ if(NOT SPARK3D_MOBILE)
     find_package(gmsh CONFIG ${_spark3d_find_mode})
     # Joins and cuts meshes. Without it, the commands that need it say so.
     find_package(manifold CONFIG ${_spark3d_find_mode})
+    # Only headers, for finding shapes in 3D scans. Without them, Find Regions says so. Its own package
+    # would also look for GMP and MPFR, which nothing here needs.
+    find_path(SPARK3D_CGAL_INCLUDE_DIR CGAL/Shape_detection/Efficient_RANSAC.h)
+    find_path(SPARK3D_BOOST_INCLUDE_DIR boost/version.hpp)
+    if(SPARK3D_REQUIRE_DEPS AND NOT (SPARK3D_CGAL_INCLUDE_DIR AND SPARK3D_BOOST_INCLUDE_DIR))
+        message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but the headers of CGAL and Boost were not found")
+    endif()
     find_package(JSBSim CONFIG ${_spark3d_find_mode})
     find_package(flow5 CONFIG ${_spark3d_find_mode})
     # Reads and writes Excel files. Its package names these libraries but does not look for them.

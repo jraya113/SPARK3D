@@ -465,6 +465,20 @@ if(TARGET spark3d::io)
     )
     gtest_discover_tests(spark3d_mesh_edit_tests DISCOVERY_TIMEOUT 60)
 
+    add_executable(spark3d_scan_tests
+        scan_tests.cpp
+    )
+    target_link_libraries(spark3d_scan_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::scan
+            spark3d::meshedit
+            spark3d::document
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_scan_tests DISCOVERY_TIMEOUT 60)
+
     add_executable(spark3d_connect_faces_tests
         connect_tests.cpp
     )
@@ -818,6 +832,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_lightweight_tests.cpp
         desktop_material_tests.cpp
         desktop_mesh_tests.cpp
+        desktop_scan_tests.cpp
         desktop_sheet_metal_tests.cpp
         desktop_spacemouse_tests.cpp
         desktop_surface_tests.cpp
