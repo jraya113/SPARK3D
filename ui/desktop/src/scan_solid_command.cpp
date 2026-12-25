@@ -148,7 +148,7 @@ void DesktopWorkspace::OnScanSolid() {
         return;
     }
     if (!made) {
-        Refuse(tr("%1. Make Solid shows the places without a surface in red. Freeform places cannot be closed yet.").arg(QString::fromStdString(made.error)));
+        Refuse(tr("%1. Make Solid shows the places without a surface in red. Fit Freeform Surface covers sculpted places.").arg(QString::fromStdString(made.error)));
         return;
     }
     const auto& solid = made.value;
@@ -163,6 +163,9 @@ void DesktopWorkspace::OnScanSolid() {
     QString text = done.join(QStringLiteral(", ")) + u'.';
     if (solid.roundingsLeft > 0) {
         text += u' ' + tr("Rounded edges that could not be made: %1. Their surfaces are still there.").arg(solid.roundingsLeft);
+    }
+    if (solid.freeLeft > 0) {
+        text += u' ' + tr("Freeform surfaces that did not fit and were left out: %1.").arg(solid.freeLeft);
     }
     if (solid.open > 0.01) {
         text += u' ' + tr("The surfaces left about %1 % of the part open, so compare it with Scan Deviation.").arg(std::lround(100.0 * solid.open));

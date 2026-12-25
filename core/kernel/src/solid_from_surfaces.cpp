@@ -5,24 +5,31 @@
 
 #include <BOPAlgo_BuilderSolid.hxx>
 #include <BOPAlgo_MakerVolume.hxx>
+#include <BOPTools_AlgoTools3D.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepTools.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <Geom2d_Curve.hxx>
 #include <Geom_ConicalSurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_Plane.hxx>
 #include <Geom_SphericalSurface.hxx>
+#include <Geom_Surface.hxx>
 #include <Geom_ToroidalSurface.hxx>
+#include <IntTools_Context.hxx>
 #include <Message_ProgressIndicator.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
+#include <ShapeAnalysis_Surface.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -34,6 +41,7 @@
 #include <gp_Ax3.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Pnt2d.hxx>
 
 #include <algorithm>
 #include <cmath>
@@ -53,6 +61,7 @@ namespace {
 
 constexpr const char* kFailure = "The surfaces could not be joined to a solid";
 constexpr double kPi = std::numbers::pi;
+constexpr double kSmoothJoint = 0.005; // In mm. Below 0.003, narrow slivers stay between the two surfaces.
 
 /// A flat or round face, by its numbers
 struct Piece {
@@ -569,6 +578,95 @@ void NameItems(Joined& joined, const std::vector<Piece>& pieces) {
     joined.edgeNames = Unique(edgeNames, besideEdges, edgePlaces);
 }
 
+/// The edges of a freeform face at which it runs into a basic surface without a bend.
+std::vector<TopoDS_Shape> SmoothEdges(const TopoDS_Face& freeform, const TopoDS_Face& basic) {
+    std::vector<TopoDS_Shape> edges;
+    const BRepAdaptor_Surface own(freeform);
+    const occ::handle<Geom_Surface> other = BRep_Tool::Surface(basic);
+    ShapeAnalysis_Surface on(other);
+    for (TopExp_Explorer it(freeform, TopAbs_EDGE); it.More(); it.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+        double from = 0.0, to = 0.0;
+        const auto line = BRep_Tool::CurveOnSurface(edge, freeform, from, to);
+        if (line.IsNull()) {
+            continue;
+        }
+        constexpr int kPlaces = 16;
+        bool isSmooth = true;
+        for (int i = 0; i <= kPlaces && isSmooth; ++i) {
+            const gp_Pnt2d at = line->Value(from + (to - from) * i / kPlaces);
+            gp_Pnt p, q;
+            gp_Vec u, v, s, t;
+            own.D1(at.X(), at.Y(), p, u, v);
+            const gp_Pnt2d foot = on.ValueOfUV(p, Precision::Confusion());
+            other->D1(foot.X(), foot.Y(), q, s, t);
+            const gp_Vec a = u.Crossed(v), b = s.Crossed(t);
+            constexpr double kAlike = 0.9995; // 1.8 degrees
+            isSmooth = p.Distance(q) < 2.0 * kSmoothJoint && std::abs(a.Dot(b)) > kAlike * a.Magnitude() * b.Magnitude();
+        }
+        if (isSmooth) {
+            edges.push_back(edge);
+        }
+    }
+    return edges;
+}
+
+/// A place inside a face
+std::optional<gp_Pnt> PlaceIn(const TopoDS_Face& face) {
+    gp_Pnt place;
+    gp_Pnt2d at;
+    if (BOPTools_AlgoTools3D::PointInFace(face, place, at, new IntTools_Context) != 0) {
+        return std::nullopt;
+    }
+    return place;
+}
+
+/// The parts of a basic face that stay where freeform faces run into it. What lies behind them would only cover them.
+std::vector<TopoDS_Shape> WithoutCovered(const TopoDS_Face& face, const std::vector<Piece>& pieces) {
+    std::vector<TopoDS_Shape> parts{face};
+    for (const auto& piece : pieces) {
+        if (piece.IsBasic()) {
+            continue;
+        }
+        const auto edges = SmoothEdges(piece.face, face);
+        if (edges.empty()) {
+            continue;
+        }
+        NCollection_List<TopoDS_Shape> arguments, tools;
+        for (const auto& part : parts) {
+            arguments.Append(part);
+        }
+        for (const auto& edge : edges) {
+            tools.Append(edge);
+        }
+        BRepAlgoAPI_Splitter splitter;
+        splitter.SetArguments(arguments);
+        splitter.SetTools(tools);
+        splitter.SetFuzzyValue(2.0 * kSmoothJoint);
+        splitter.Build();
+        if (!splitter.IsDone() || splitter.HasErrors()) {
+            continue;
+        }
+        const ShapeMap faces = SubShapes(splitter.Shape(), TopAbs_FACE);
+        if (faces.Extent() <= static_cast<int>(parts.size())) {
+            continue; // The edges don't go around anything.
+        }
+        BRepTopAdaptor_FClass2d inside(piece.face, Precision::PConfusion());
+        ShapeAnalysis_Surface surface(BRep_Tool::Surface(piece.face));
+        std::vector<TopoDS_Shape> kept;
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            const auto place = PlaceIn(TopoDS::Face(faces(i)));
+            if (!place || inside.Perform(surface.ValueOfUV(*place, Precision::Confusion())) != TopAbs_IN) {
+                kept.push_back(faces(i));
+            }
+        }
+        if (!kept.empty()) {
+            parts = std::move(kept);
+        }
+    }
+    return parts;
+}
+
 double VolumeOf(const Shape& shape) {
     const auto volume = KernelAdapter::ComputeVolume(shape);
     return volume ? std::abs(volume.value) : 0.0;
@@ -587,28 +685,45 @@ Result<Joined> JoinSurfaces(const std::vector<Shape>& surfaces, const JoinSpec& 
         pieces = Gathered(std::move(pieces), std::max(spec.tolerance, Precision::Confusion()));
         NCollection_List<TopoDS_Shape> arguments;
         for (const auto& piece : pieces) {
-            arguments.Append(piece.IsBasic() ? FaceOf(piece) : CopyOf(piece.face));
+            if (!piece.IsBasic()) {
+                arguments.Append(piece.face);
+                continue;
+            }
+            for (const auto& part : WithoutCovered(FaceOf(piece), pieces)) {
+                arguments.Append(part);
+            }
         }
         if (arguments.Size() < 1) {
             return Out::Failure("Select the surfaces that enclose the solid");
         }
-        BOPAlgo_MakerVolume maker;
-        maker.SetArguments(arguments);
-        maker.SetIntersect(true);
-        maker.SetAvoidInternalShapes(true);
-        maker.SetRunParallel(true);
+        // A freeform surface that runs smoothly into another one lies on it for a while, but only nearly. That can also fail
+        // where it does not matter, on parts with fine detail.
+        const bool isFree = std::any_of(pieces.begin(), pieces.end(), [](const Piece& piece) { return !piece.IsBasic(); });
         const Handle(Stopper) stopper = new Stopper(stop);
-        maker.Perform(stopper->Start());
-        if (stop && *stop) {
-            return Out::Failure("Cancelled");
+        TopoDS_Shape closed;
+        for (const double nearly : isFree ? std::vector<double>{kSmoothJoint, 0.0} : std::vector<double>{0.0}) {
+            BOPAlgo_MakerVolume maker;
+            maker.SetArguments(arguments);
+            maker.SetIntersect(true);
+            maker.SetAvoidInternalShapes(true);
+            maker.SetRunParallel(true);
+            maker.SetFuzzyValue(nearly);
+            maker.Perform(stopper->Start());
+            if (stop && *stop) {
+                return Out::Failure("Cancelled");
+            }
+            if (!maker.HasErrors()) {
+                closed = maker.Shape();
+                break;
+            }
         }
-        if (maker.HasErrors()) {
+        if (closed.IsNull()) {
             return Out::Failure(kFailure);
         }
         Joined joined;
         std::vector<TopoDS_Shape> kept;
         std::set<std::uint64_t> unclear; // Two spaces with one key, of which only one belongs to the part
-        const ShapeMap spaces = SubShapes(maker.Shape(), TopAbs_SOLID);
+        const ShapeMap spaces = SubShapes(closed, TopAbs_SOLID);
         for (int i = 1; i <= spaces.Extent(); ++i) {
             if (stop && *stop) {
                 return Out::Failure("Cancelled");

@@ -354,6 +354,7 @@
         <file>svg/scan-regions.svg</file>
         <file>svg/scan-place.svg</file>
         <file>svg/scan-surfaces.svg</file>
+        <file>svg/scan-freeform.svg</file>
         <file>svg/scan-solid.svg</file>
         <file>svg/scan-deviation.svg</file>
         <file>svg/mirror.svg</file>

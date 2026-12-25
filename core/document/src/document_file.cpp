@@ -191,6 +191,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::ConnectFaces, "ConnectFaces"},
     NamedValue{FeatureType::FittedSurface, "FittedSurface"},
     NamedValue{FeatureType::ScanSolid, "ScanSolid"},
+    NamedValue{FeatureType::FreeSurface, "FreeSurface"},
 };
 
 constexpr std::array kBooleanOps{

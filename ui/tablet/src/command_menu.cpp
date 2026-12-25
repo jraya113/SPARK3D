@@ -369,6 +369,7 @@ constexpr Place kPlaces[] = {
     {"findRegionsButton", "", nullptr},
     {"placeScanButton", "", nullptr},
     {"fitSurfacesButton", "", nullptr},
+    {"fitFreeformButton", "", nullptr},
     {"scanSolidButton", "", nullptr},
     {"scanDeviationButton", "", nullptr},
     {"meshToSolidButton", "mesh-to-solid", "Tools", QT_TRANSLATE_NOOP("TabletMenu", "Convert to Solid")},

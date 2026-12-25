@@ -264,6 +264,7 @@ private:
     void MeshTexture(PickField* body);
     void Thicken();
     void EditFitted();
+    void EditFreeform();
     void EditScanSolid();
     void OffsetSurfaces();
     void ExtendSurfaceEdges();

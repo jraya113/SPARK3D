@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <utility>
 #include <vector>
 
 /// Works on the mesh of a 3D scanner, whose points are never quite where the surface was.
@@ -48,6 +49,9 @@ struct Sample; // Only used inside
 struct ExactOptions; // In exact.hpp
 struct ExactSurface;
 struct GivenSize;
+struct Freeform; // In freeform.hpp
+struct FreeformOptions;
+struct Neighbor;
 
 struct FindOptions {
     double error = 0.0;    // How far the scan may be from an exact shape. 0 finds it from the scan
@@ -98,6 +102,13 @@ public:
     /// How far a surface may move when the options leave it open.
     [[nodiscard]] double UsualReach() const;
 
+    /// Divides a part of the scan into pieces that one smooth surface can cover each, because they don't turn over.
+    /// Most regions stay whole. The largest piece comes first.
+    [[nodiscard]] std::vector<std::vector<int>> FreePieces(const std::vector<int>& triangles) const;
+    /// The smoothest surface that follows these triangles within the limit.
+    [[nodiscard]] Result<Freeform> FitFreeform(const std::vector<int>& triangles, const std::vector<Neighbor>& neighbors,
+                                               const FreeformOptions& options, const Progress& progress = {}) const;
+
     /// The triangle nearest to a place, or -1 for an empty scan.
     [[nodiscard]] int TriangleAt(const Vec3& place) const;
 
@@ -137,6 +148,14 @@ private:
     /// Joins neighboring faces that lie in one plane, apart from errors that are too large for a solid.
     void JoinFlat(kernel::MeshFaces& faces, double error) const;
     [[nodiscard]] Vec3 NormalOf(std::size_t triangle) const;
+    /// The way up from which these triangles can be seen best, and how much of their area turns too far away from it.
+    [[nodiscard]] std::pair<Vec3, double> ViewOf(const std::vector<int>& triangles) const;
+    /// Whether two triangles of an exact mesh meet at an edge.
+    [[nodiscard]] bool IsSharp(std::size_t t, std::size_t n) const;
+    /// Divided along the edges.
+    [[nodiscard]] std::vector<std::vector<int>> SmoothParts(const std::vector<int>& triangles) const;
+    [[nodiscard]] bool IsOnePiece(const std::vector<int>& triangles) const;
+    [[nodiscard]] std::vector<std::vector<int>> Halves(const std::vector<int>& triangles) const;
 
     std::vector<Vec3> points_;
     std::vector<std::array<std::uint32_t, 3>> corners_;

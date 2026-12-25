@@ -42,6 +42,7 @@ struct ScanSolid {
     double scanVolume = 0.0;
     double open = 0.0;                     // The share of the part, from 0 to 1, that the surfaces leave open
     std::vector<std::string> tooNarrow{};  // Bodies of surfaces that were left out, because the solid closes better so
+    int freeLeft = 0;                      // Freeform surfaces that were left out for the same reason
     int roundings = 0;                     // Rounded edges that were made
     int roundingsLeft = 0;                 // Those that could not be made. Their surfaces stay.
 };

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <mutex>
@@ -30,6 +31,8 @@ namespace {
 constexpr double kClosed = 0.005;      // A solid with less than this share open is good. Rounded edges alone leave about 0.003.
 constexpr double kMostOpen = 0.1;      // With more than this it would not be the part any more.
 constexpr double kWorse = 0.002;       // A rounded edge brings the volume closer to that of the scan, or hardly changes it.
+constexpr double kHelps = 0.0005;     // A freeform surface that closes less than this share is left out.
+constexpr double kMostSeconds = 60.0; // For trying freeform surfaces one by one
 constexpr double kSlowSeconds = 20.0;  // After a try that took this long, no further one is made.
 
 double SizeOf(const Vec3& low, const Vec3& high) { return std::hypot(high.x - low.x, high.y - low.y, high.z - low.z); }
@@ -147,7 +150,8 @@ struct Item {
     std::string featureId; // Only of an exact surface that nothing has changed since
     Shape shape;           // As it is in the document
     Shape own;             // Without the part that it was extended by
-    double width = 0.0;
+    double width = 0.0, area = 0.0;
+    bool isFree = false; // Not flat or round
 };
 
 kernel::Result<std::vector<Item>> ItemsOf(const ICommandSession& session, const std::vector<std::string>& bodyIds) {
@@ -159,10 +163,11 @@ kernel::Result<std::vector<Item>> ItemsOf(const ICommandSession& session, const 
         if (!shape) {
             return Out::Failure(shape.error);
         }
-        Item item{id, {}, shape.value, shape.value, 0.0};
+        Item item{id, {}, shape.value, shape.value, 0.0, 0.0, false};
         const FeatureNode* maker = nullptr;
         bool isChanged = false;
         for (const auto& f : features) {
+            item.isFree = item.isFree || (f.outputBodyId == id && f.type == FeatureType::FreeSurface);
             maker = f.outputBodyId == id && f.type == FeatureType::FittedSurface ? &f : maker;
             isChanged = isChanged || f.targetBodyId == id || f.toolBodyId == id || std::find(f.toolBodyIds.begin(), f.toolBodyIds.end(), id) != f.toolBodyIds.end();
         }
@@ -177,6 +182,7 @@ kernel::Result<std::vector<Item>> ItemsOf(const ICommandSession& session, const 
         const auto area = kernel::KernelAdapter::ComputeSurfaceArea(item.own);
         const auto box = kernel::KernelAdapter::ComputeBoundingBox(item.own);
         if (area && box) {
+            item.area = area.value;
             item.width = area.value / std::max(SizeOf(box.value.min, box.value.max), 1.0e-9);
         }
         items.push_back(std::move(item));
@@ -466,13 +472,16 @@ kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSoli
         kernel::KnownSpaces spaces;
     } best;
     std::string problem = "Select the surfaces of the scan";
-    std::set<std::pair<double, std::size_t>> done;
-    for (const Try how : {Try{0.02, 0.0}, Try{0.05, 0.0}, Try{0.02, 0.01}, Try{0.05, 0.01}, Try{0.1, 0.0}, Try{0.1, 0.01}, Try{0.2, 0.01}}) {
+    std::set<std::pair<double, std::vector<std::string>>> done;
+    using Clock = std::chrono::steady_clock;
+    const auto since = [](Clock::time_point start) { return std::chrono::duration<double>(Clock::now() - start).count(); };
+    /// Joins what `isUsed` says. Returns whether that closes the solid better than `atLeast` over the best one so far.
+    const auto attempt = [&](const Try how, const std::function<bool(const Item&)>& isUsed, double atLeast) {
         std::vector<Shape> shapes;
         std::vector<std::string> used, narrow;
         for (std::size_t i = 0; i < items.value.size(); ++i) {
             const auto& item = items.value[i];
-            if (isRounding.contains(static_cast<int>(i))) {
+            if (isRounding.contains(static_cast<int>(i)) || !isUsed(item)) {
                 continue;
             }
             if (item.width < how.narrowest * space.Size()) {
@@ -482,26 +491,60 @@ kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSoli
             shapes.push_back(item.shape);
             used.push_back(item.bodyId);
         }
-        if (shapes.empty() || !done.emplace(how.extend, used.size()).second) {
-            continue;
+        if (shapes.empty() || !done.emplace(how.extend, used).second) {
+            return false;
         }
-        const auto started = std::chrono::steady_clock::now();
         const auto joined = space.Join(shapes, {how.extend * space.Size(), request.tolerance, used}, stop);
-        if (IsStopped(stop)) {
-            return Out::Failure("Cancelled");
-        }
-        if (joined) {
-            const double open = (joined.value.doubtful + std::max(0.0, space.Volume() - joined.value.covered)) / space.Volume();
-            if (open < best.open) {
-                best = {how, open, std::move(used), std::move(narrow), joined.value.spaces};
-            }
-        } else {
+        if (!joined) {
             problem = joined.error;
+            return false;
         }
-        const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
-        if (best.open < kClosed || took.count() > kSlowSeconds) {
-            break;
+        const double open = (joined.value.doubtful + std::max(0.0, space.Volume() - joined.value.covered)) / space.Volume();
+        if (!(open < best.open - atLeast)) {
+            return false;
         }
+        best = {how, open, std::move(used), std::move(narrow), joined.value.spaces};
+        return true;
+    };
+    const auto search = [&](const std::function<bool(const Item&)>& isUsed, std::size_t most) {
+        const std::array<Try, 7> tries{Try{0.02, 0.0}, Try{0.05, 0.0}, Try{0.02, 0.01}, Try{0.05, 0.01}, Try{0.1, 0.0}, Try{0.1, 0.01}, Try{0.2, 0.01}};
+        for (std::size_t i = 0; i < std::min(most, tries.size()) && !IsStopped(stop); ++i) {
+            const auto started = Clock::now();
+            static_cast<void>(attempt(tries[i], isUsed, 0.0));
+            if (best.open < kClosed || since(started) > kSlowSeconds) {
+                break;
+            }
+        }
+    };
+    std::vector<const Item*> freeform;
+    for (const auto& item : items.value) {
+        if (item.isFree) {
+            freeform.push_back(&item);
+        }
+    }
+    constexpr std::size_t kFewFree = 10; // More than that hardly ever fit together at once.
+    if (freeform.size() <= kFewFree) {
+        search([](const Item&) { return true; }, freeform.empty() ? 7 : 2);
+    }
+    if (!freeform.empty() && best.open >= kClosed && !IsStopped(stop)) {
+        // One freeform surface that does not fit can keep all others from closing. So start without them, and add those that help.
+        search([](const Item& item) { return !item.isFree; }, 7);
+        std::stable_sort(freeform.begin(), freeform.end(), [](const Item* a, const Item* b) { return a->area > b->area; });
+        const auto started = Clock::now();
+        for (const auto* one : freeform) {
+            if (best.open < kClosed || since(started) > kMostSeconds || IsStopped(stop)) {
+                break;
+            }
+            const std::set<std::string> now(best.used.begin(), best.used.end());
+            if (!now.contains(one->bodyId)) {
+                const Try how = best.used.empty() ? Try{0.05, 0.0} : best.how;
+                static_cast<void>(attempt(
+                    how, [&](const Item& item) { return now.contains(item.bodyId) || (now.empty() && !item.isFree) || &item == one; }, kHelps));
+            }
+        }
+    }
+    if (IsStopped(stop)) {
+        return Out::Failure("Cancelled");
     }
     if (best.used.empty()) {
         return Out::Failure(problem);
@@ -526,6 +569,9 @@ kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSoli
     out.scanVolume = space.Volume();
     out.open = best.open;
     out.tooNarrow = std::move(best.narrow);
+    for (const auto* one : freeform) {
+        out.freeLeft += std::find(best.used.begin(), best.used.end(), one->bodyId) == best.used.end() ? 1 : 0;
+    }
     for (const auto& body : session.ListBodies()) {
         if (std::find(added.affectedBodyIds.begin(), added.affectedBodyIds.end(), body.id) != added.affectedBodyIds.end() &&
             body.id != request.scanBodyId) {

@@ -754,7 +754,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
             f.type != FeatureType::Lattice) {
             std::vector<std::string> used = f.toolBodyIds;
             used.push_back(f.targetBodyId);
-            if (f.type != FeatureType::ScanSolid) {
+            if (f.type != FeatureType::ScanSolid && f.type != FeatureType::FreeSurface) {
                 used.push_back(f.toolBodyId);
             }
             for (const auto& id : used) {

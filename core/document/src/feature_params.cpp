@@ -394,6 +394,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kShare, param::kClearance};
         return kNames;
     }
+    case FeatureType::FreeSurface: {
+        static const Names kNames{param::kKind, param::kLimit, param::kExtendBy};
+        return kNames;
+    }
     case FeatureType::ScanSolid: {
         static const Names kNames{param::kExtendBy, param::kGap};
         return kNames;
@@ -852,6 +856,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::ConnectFaces:
     case FeatureType::FittedSurface:
     case FeatureType::ScanSolid:
+    case FeatureType::FreeSurface:
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalRoll:
     case FeatureType::SheetMetalLoft:
