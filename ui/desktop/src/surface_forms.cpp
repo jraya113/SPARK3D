@@ -220,6 +220,13 @@ void FeatureForm::EditFitted() {
     Length(param::kExtendBy, "extendBy", Tr("Extend every side by:"), 0.0, 0.0);
 }
 
+void FeatureForm::EditFreeform() {
+    Length(param::kLimit, "limit", Tr("Stay within (0 = automatic):"), 0.0, 0.0)
+        ->setToolTip(Tr("How far the scan may be from the surface. A larger distance gives a smoother surface."));
+    Choice(param::kKind, "meeting", Tr("Meet other surfaces:"), {Tr("Not smoothly"), Tr("Smoothly (tangent)"), Tr("Very smoothly (same curvature)")}, 1);
+    Length(param::kExtendBy, "extendBy", Tr("Extend past edges by:"), 1.0, 0.0);
+}
+
 void FeatureForm::EditScanSolid() {
     auto* scan = panel_.AddPickField(QStringLiteral("toolBody"), Tr("Scan:"), {nullptr, Tr("Select a mesh"), {Kind::Body}, false, false, false, true, {}});
     auto* surfaces = panel_.AddPickField(QStringLiteral("toolBodies"), Tr("Surfaces:"),

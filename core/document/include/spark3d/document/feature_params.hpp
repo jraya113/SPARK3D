@@ -61,6 +61,8 @@ inline constexpr char kSpacingY[] = "spacingY";
 inline constexpr char kBendRadius[] = "bendRadius";
 inline constexpr char kKFactor[] = "kFactor";
 inline constexpr char kGap[] = "gap";
+/// How far a scan may be from its FreeSurface
+inline constexpr char kLimit[] = "limit";
 inline constexpr char kKind[] = "kind"; // Which variant of the feature: a HoleType, MateKind, ...
 inline constexpr char kStandard[] = "standard";
 inline constexpr char kPlane[] = "plane"; // A StandardPlane

@@ -2181,7 +2181,29 @@ A part is rarely as crooked as its scan, so SPARK3D corrects the surfaces:
 
 **Extend every side by** makes the surfaces larger, so that neighbors overlap and can be trimmed.
 
-Every surface is a step in the model browser. Double-click it to change its size. [Make Solid](#scanSolidButton) joins them. Freeform regions get no surface.
+Every surface is a step in the model browser. Double-click it to change its size. [Make Solid](#scanSolidButton) joins them. Sculpted regions get their surfaces from [Fit Freeform Surface](#fitFreeformButton).
+
+#### Fit Freeform Surface {#fitFreeformButton icon=scan-freeform}
+
+Lays smooth surfaces over the sculpted regions of a scan, and lets them run into the surfaces around them.
+
+Use it after [Fit Surfaces](#fitSurfacesButton), because a freeform surface can only run into surfaces that are there already. A region with edges, or one that turns over like the outside of a bottle, is divided into pieces. Each piece gets a surface of its own.
+
+1. Look through the list, with the largest pieces at the top. Only pieces with a check mark get a surface. Very small ones are left out at first.
+2. Click a piece on the scan or in the list to try it. Green places are within the limit. Yellow and red ones lie outside of the surface, and blue ones inside. Another click on the same piece leaves it out or adds it again.
+3. Click **OK**. **Cancel** in the window that follows stops the work and changes nothing.
+
+**Stay within** is how far the scan may be from the surface. 0 follows from how rough the scan is. A larger distance gives a smoother surface that is easier to work with, and a smaller one follows more detail. Not every piece can keep the limit. SPARK3D says so when it doesn't.
+
+**Meet other surfaces** says what happens where the scan has no edge between a piece and its neighbor:
+
+- **Smoothly (tangent)** goes from one to the other without a bend.
+- **Very smoothly (same curvature)** also keeps reflections even. Use it for faces that shine.
+- **Not smoothly** follows only the scan.
+
+At edges, and where the scan ends, the surface goes on a little. **Extend past edges by** sets how far, so that [Make Solid](#scanSolidButton) can cut it off where surfaces cross.
+
+Every surface is a step in the model browser. Double-click it to change the limit or how it meets its neighbors. It follows when a neighbor changes. If you change the mesh itself, fit the surfaces again.
 
 #### Make Solid {#scanSolidButton icon=scan-solid}
 
@@ -2197,7 +2219,9 @@ Joins the surfaces of a scan to one solid with sharp and rounded edges, ready fo
 
 The surfaces go into the solid, but stay as steps in the model browser. Double-click one to change its size, and the solid follows. The scan stays, because the solid needs it to know where its inside is. If you delete it, the solid goes with it.
 
-When SPARK3D says that the surfaces do not close, a side of the part has no surface. Go back to [Fit Surfaces](#fitSurfacesButton) and check more regions, or correct them in [Find Regions](#findRegionsButton). Parts with large freeform areas cannot be closed yet.
+When SPARK3D says that the surfaces do not close, a side of the part has no surface. Go back to [Fit Surfaces](#fitSurfacesButton) and check more regions, or correct them in [Find Regions](#findRegionsButton). Sculpted places need [Fit Freeform Surface](#fitFreeformButton).
+
+A freeform surface that does not fit to the others can keep the whole part from closing. SPARK3D then tries them one after the other and leaves out those that don't help, which can take some minutes. Parts with many sculpted areas and fine edges often stay open.
 
 #### Scan Deviation {#scanDeviationButton icon=scan-deviation}
 

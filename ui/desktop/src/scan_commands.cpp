@@ -536,23 +536,10 @@ void DesktopWorkspace::OnScanDeviation() {
         if (distances.empty()) {
             return;
         }
-        static constexpr Color kNearlyOut{240, 214, 70}, kOut{214, 52, 52}, kNearlyIn{90, 200, 220}, kIn{40, 70, 200};
         const double good = tolerance->value();
         const double most = std::max(full->value(), good + 1.0e-6);
         const auto colorOf = [&](double d) {
-            if (!(std::abs(d) <= farthest->value())) {
-                return kLeftOut;
-            }
-            if (std::abs(d) <= good) {
-                return kGood;
-            }
-            const double t = std::min(1.0, (std::abs(d) - good) / (most - good));
-            const Color &from = d > 0.0 ? kNearlyOut : kNearlyIn, &to = d > 0.0 ? kOut : kIn;
-            Color color{};
-            for (std::size_t i = 0; i < color.size(); ++i) {
-                color[i] = static_cast<std::uint8_t>(from[i] + t * (to[i] - from[i]));
-            }
-            return color;
+            return std::abs(d) <= farthest->value() ? DeviationColor(d, good, most) : kLeftOut;
         };
         if (viewport_) {
             viewport::Painting painting;
@@ -577,8 +564,8 @@ void DesktopWorkspace::OnScanDeviation() {
         }
         const auto leftOut = 1.0 - static_cast<double>(found.compared) / static_cast<double>(distances.size());
         QStringList lines{Legend(kGood, tr("Within the tolerance: %1").arg(Percent(found.within))),
-                          Legend(kOut, tr("The scan is outside of the model, at most by %1").arg(length(std::max(0.0, found.highest)))),
-                          Legend(kIn, tr("The scan is inside of the model, at most by %1").arg(length(std::max(0.0, -found.lowest)))),
+                          Legend(kBad, tr("The scan is outside of the model, at most by %1").arg(length(std::max(0.0, found.highest)))),
+                          Legend(kInside, tr("The scan is inside of the model, at most by %1").arg(length(std::max(0.0, -found.lowest)))),
                           tr("Usual distance: %1, average: %2").arg(length(found.usual), length(found.mean)).toHtmlEscaped()};
         if (leftOut > 0.0) {
             lines << Legend(kLeftOut, tr("Left out: %1").arg(Percent(leftOut)));

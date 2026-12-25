@@ -2,6 +2,10 @@
 add_library(spark3d_scan STATIC
     src/deviation.cpp
     src/exact.cpp
+    src/free_pieces.cpp
+    src/freeform.cpp
+    src/outline.cpp
+    src/outline.hpp
     src/placing.cpp
     src/regions.cpp
     src/scan_mesh.cpp
