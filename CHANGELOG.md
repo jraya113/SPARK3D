@@ -214,6 +214,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ### Fixed
 - **Mirrored frame members**: The cut list counts copies made with Mirror or a pattern one by one instead of as one bent tube, and Trim Member keeps all of them.
 - **Plates of End Cap**: A rectangle of its own size lies in the middle of the end instead of beside it.
+- **Welds all around**: At a long post on a small plate, the weld covered one side. It now goes all the way around, leaves out the inside of a square tube, and does not count mirrored copies.
 - **From a drawing back to its part**: The model shows again. From the Annotate tab, an empty sheet came up instead.
 - **Sizes of steel sections**: The lists of Frame and Content Center go from small to large. Files keep the sizes they were saved with.
 - **Sketches on planes along XZ**: They open from the front, like those on the XZ plane itself.

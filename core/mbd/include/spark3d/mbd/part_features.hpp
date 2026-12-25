@@ -63,6 +63,8 @@ public:
     /// The face or edge itself. Null when the document no longer has it.
     [[nodiscard]] kernel::Shape ShapeOf(const Reference& reference) const;
     [[nodiscard]] const std::vector<Reference>& Faces() const { return faces_; }
+    /// Whether two faces belong to one piece. A body holds several when Mirror or a pattern repeats it.
+    [[nodiscard]] bool AreOnOnePiece(const Reference& face, const Reference& other) const;
     /// Around all bodies.
     [[nodiscard]] const kernel::BoundingBox& Box() const { return box_; }
     /// Millimeters in the unit that the document shows.

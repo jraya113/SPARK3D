@@ -283,6 +283,53 @@ bool Lies(const Feature& a, const Feature& b) {
            FromAxis(b.point, a.point, a.direction) < kTouch;
 }
 
+/// The joints of a wall all the way around it.
+struct Loop {
+    std::vector<Joint> arrow;
+    std::vector<Joint> other; // On the inside of a tube, or the outside if that is where the arrow points
+    bool isClosed = false;
+
+    [[nodiscard]] double Length() const {
+        return std::accumulate(arrow.begin(), arrow.end(), 0.0, [](double sum, const Joint& joint) { return sum + joint.Length(); });
+    }
+};
+
+/// Follows the seam from `start` through the joints of the other faces.
+Loop LoopOf(const Joint& start, std::vector<Joint> rest) {
+    Loop out{{start}, {}, false};
+    std::vector<gp_Pnt> ends;
+    const auto endsOf = [](const Joint& joint) {
+        std::vector<gp_Pnt> points;
+        for (const auto& edge : joint.edges) {
+            const BRepAdaptor_Curve curve(edge);
+            points.push_back(curve.Value(curve.FirstParameter()));
+            points.push_back(curve.Value(curve.LastParameter()));
+        }
+        return points;
+    };
+    const auto meeting = [&](const gp_Pnt& at) {
+        return std::count_if(ends.begin(), ends.end(), [&](const gp_Pnt& end) { return end.Distance(at) < kTouch; });
+    };
+    ends = endsOf(start);
+    for (bool found = true; found;) {
+        found = false;
+        for (auto it = rest.begin(); it != rest.end() && !found; ++it) {
+            const auto own = endsOf(*it);
+            if (std::any_of(own.begin(), own.end(), [&](const gp_Pnt& at) { return meeting(at) > 0; })) {
+                ends.insert(ends.end(), own.begin(), own.end());
+                out.arrow.push_back(std::move(*it));
+                rest.erase(it);
+                found = true;
+            }
+        }
+    }
+    out.isClosed = std::all_of(ends.begin(), ends.end(), [&](const gp_Pnt& at) { return meeting(at) > 1; });
+    // A wall from edge to edge of its plate has a seam on each side.
+    auto& to = out.isClosed ? out.other : out.arrow;
+    to.insert(to.end(), std::make_move_iterator(rest.begin()), std::make_move_iterator(rest.end()));
+    return out;
+}
+
 /// Adds the weld on one side. A text in `problem` says what is wrong.
 void AddSide(const WeldSign& sign, const std::vector<Joint>& joints, bool shift, ModelWeld& out) {
     const auto pieces = PiecesOf(sign.length);
@@ -370,27 +417,33 @@ ModelWeld Work(const Weld& weld, const std::vector<Reference>& on, const PartFea
     if (corner.edges.empty()) {
         other = arrow; // The other side of a butt joint is as long.
     } else if (weld.allAround) {
-        const std::size_t wall = 1 - base;
-        for (const auto& face : part.Faces()) {
-            const Feature* feature = face.body == on[wall].body ? part.Find(face) : nullptr;
-            if (!feature || face == on[wall] || face == on[base]) {
-                continue;
+        const auto around = [&](std::size_t wall) {
+            std::vector<Joint> more;
+            for (const auto& face : part.Faces()) {
+                if (face != on[wall] && face != on[1 - wall] && part.AreOnOnePiece(face, on[wall])) {
+                    if (Joint next = withWall(FaceOf(face, part), 1 - wall); !next.edges.empty()) {
+                        more.push_back(std::move(next));
+                    }
+                }
             }
-            Joint more = withWall(FaceOf(face, part), base);
-            if (more.edges.empty()) {
-                continue;
+            return LoopOf(joint, std::move(more));
+        };
+        Loop loop = around(1 - base);
+        if (!loop.isClosed) {
+            // The side of a long post is larger than the plate under it.
+            if (Loop swapped = around(base); swapped.isClosed || swapped.Length() > loop.Length() + kTouch) {
+                loop = std::move(swapped);
             }
-            // The inside of a tube is its other side.
-            const bool isInside = features[wall]->shape == Feature::Shape::Cylinder && feature->shape == Feature::Shape::Cylinder && feature->inside != features[wall]->inside;
-            (isInside ? other : arrow).push_back(std::move(more));
         }
+        arrow = std::move(loop.arrow);
+        other = std::move(loop.other);
     }
     if (weld.other && other.empty() && !weld.allAround) {
         // The face at the back of the wall. If that does not meet the plate, the faces have the other roles.
         for (const std::size_t wall : {1 - base, base}) {
             double nearest = 1.0e9;
             for (const auto& face : part.Faces()) {
-                const Feature* feature = face.body == on[wall].body && face != on[wall] ? part.Find(face) : nullptr;
+                const Feature* feature = face != on[wall] && part.AreOnOnePiece(face, on[wall]) ? part.Find(face) : nullptr;
                 if (!feature || !Lies(*features[wall], *feature)) {
                     continue;
                 }
