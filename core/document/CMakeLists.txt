@@ -33,6 +33,7 @@ add_library(spark3d_document STATIC
     src/point_clouds.cpp
     src/scan_regions.cpp
     src/scan_solid.cpp
+    src/free_surfaces.cpp
     src/simplify.cpp
     src/clearance_settings.cpp
     src/component.cpp
@@ -137,6 +138,7 @@ target_link_libraries(spark3d_document
         spark3d::freeform
         spark3d::meshedit
         spark3d::rocketry
+        spark3d::scan
         spark3d::sheetmetal
         spark3d::package
     PRIVATE

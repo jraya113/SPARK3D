@@ -37,6 +37,7 @@ add_library(spark3d_kernel STATIC
     src/space_curves.cpp
     src/curve_bends.cpp
     src/fitted_surface.cpp
+    src/free_surface.cpp
     src/surface_features.cpp
     src/surface_blend.cpp
     src/surface_jet.cpp
