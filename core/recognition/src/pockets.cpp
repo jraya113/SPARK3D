@@ -143,7 +143,7 @@ std::optional<Peeled> TakeOff(const TopoDS_Shape& part, const Island& island) {
 
 } // namespace
 
-std::vector<Peeled> PeelPockets(const TopoDS_Shape& part, const Deadline& deadline) {
+std::vector<Peeled> PeelPockets(const TopoDS_Shape& part, const Deadline& deadline, double /*slack*/) {
     std::vector<Peeled> out;
     TopoDS_Shape current = part;
     for (bool progress = true; progress && !deadline.Passed();) {

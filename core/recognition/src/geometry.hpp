@@ -12,6 +12,7 @@
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 
+#include <functional>
 #include <vector>
 
 namespace spark3d::recognition {
@@ -50,7 +51,8 @@ struct Extent {
 [[nodiscard]] Extent ExtentAlong(const TopoDS_Shape& shape, const gp_Dir& direction);
 
 /// Whether two solids are the same, going by volume, surface, center and moments of inertia.
-[[nodiscard]] bool AreSame(const TopoDS_Shape& a, const TopoDS_Shape& b);
+/// `apart` is how much the volumes of measured solids may differ besides, in mm3.
+[[nodiscard]] bool AreSame(const TopoDS_Shape& a, const TopoDS_Shape& b, double apart = 0.0);
 
 /// The distance to the surface of a shape, also for a point inside.
 [[nodiscard]] double DistanceToSurface(const gp_Pnt& p, const TopoDS_Shape& shape);
@@ -58,6 +60,20 @@ struct Extent {
 [[nodiscard]] gp_Pnt PointOn(const TopoDS_Edge& edge, double fraction);
 
 /// Null when the operation fails. The inputs stay as they are.
+/// While one of these lives, Fuse, Cut and Common on this thread give up as soon as `isOver` says so, and return
+/// a null shape. On a solid with hundreds of faces, a single one can take a minute.
+class StopBooleans {
+public:
+    explicit StopBooleans(std::function<bool()> isOver);
+    ~StopBooleans();
+    StopBooleans(const StopBooleans&) = delete;
+    StopBooleans& operator=(const StopBooleans&) = delete;
+
+private:
+    std::function<bool()> isOver_;
+    const std::function<bool()>* before_;
+};
+
 [[nodiscard]] TopoDS_Shape Fuse(const TopoDS_Shape& a, const TopoDS_Shape& b);
 [[nodiscard]] TopoDS_Shape Cut(const TopoDS_Shape& a, const TopoDS_Shape& b);
 /// What lies in both.

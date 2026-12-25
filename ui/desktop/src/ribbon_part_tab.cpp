@@ -96,7 +96,7 @@ void DesktopWorkspace::BuildPartTab() {
                       CommandItem("scaleBodyButton", tr("Scale Body"), "model.scale_body",
                                   tr("Makes a body larger or smaller")),
                       CommandItem("findFeaturesButton", tr("Find Features"), "model.find_features",
-                                  tr("Turns an imported part into features that you can edit"))}),
+                                  tr("Turns an imported part, or a solid made from a scan, into features that you can edit"))}),
                small({CommandItem("copyObjectButton", tr("Copy Object"), "model.copy_object",
                                   tr("Copies a body, or faces as a surface, and follows the original")),
                       CommandItem("bendPartButton", tr("Bend Part"), "model.bend_part",

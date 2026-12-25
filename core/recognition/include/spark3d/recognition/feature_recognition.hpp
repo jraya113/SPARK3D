@@ -34,8 +34,9 @@ struct FeatureCounts {
     int holes = 0;   // Single ones, also when one feature drills several
     int fillets = 0; // Features, each of which may round many edges
     int chamfers = 0;
+    int patterns = 0; // Also mirrors. What they repeat counts once
 
-    [[nodiscard]] int Total() const { return extrusions + revolutions + pockets + holes + fillets + chamfers; }
+    [[nodiscard]] int Total() const { return extrusions + revolutions + pockets + holes + fillets + chamfers; } // Without patterns
 };
 
 struct Recognition {
@@ -53,6 +54,10 @@ struct RecognitionOptions {
     int firstFeatureNumber = 1;      // For "feat_<number>"
     double secondsAtMost = 40.0;     // After this, whatever has not been explained stays as it is
     const std::atomic<bool>* cancelled = nullptr; // Set it to true to stop. The search then fails
+    /// For measured solids: sizes may change by this much, in mm, to become multiples of `roundTo`, the
+    /// coarsest first, and equal shapes in equal steps become patterns. 0 keeps the solid exactly.
+    double slack = 0.0;
+    std::vector<double> roundTo{1.0, 0.5, 0.25, 0.1, 0.05, 0.01};
 };
 
 /// Finds holes, extrusions, pockets, fillets and chamfers in a single solid. Fails when there are

@@ -361,7 +361,7 @@ std::optional<std::vector<Peeled>> TakeOff(const TopoDS_Shape& part, const std::
 
 } // namespace
 
-std::vector<Peeled> PeelHoles(const TopoDS_Shape& part, const Deadline& deadline) {
+std::vector<Peeled> PeelHoles(const TopoDS_Shape& part, const Deadline& deadline, double /*slack*/) {
     std::vector<Peeled> out;
     TopoDS_Shape current = part;
     std::vector<std::vector<Drilled>> failed;

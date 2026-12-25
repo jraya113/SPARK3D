@@ -4,6 +4,8 @@
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <gp_Ax1.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
 
 #include <atomic>
 #include <chrono>
@@ -20,6 +22,18 @@ struct BlendStep {
     double secondSize = 0.0; // On the other face of a chamfer. 0 means the same
     bool flipped = false;
     std::vector<TopoDS_Edge> edges; // The sharp ones, as they were before
+};
+
+/// Copies of a shape in equal steps.
+struct Repeat {
+    enum class Kind { Circle,
+                      Grid,
+                      Mirror };
+    Kind kind = Kind::Grid;
+    int countX = 1, countY = 1; // With the original. A circle and a mirror only have the first
+    double stepX = 0.0, stepY = 0.0;
+    gp_Dir alongX{1.0, 0.0, 0.0}, alongY{0.0, 1.0, 0.0};
+    gp_Ax1 axis{}; // Of the circle, or the normal of the mirror at a point on it
 };
 
 /// Equal holes that start in one plane.
@@ -74,10 +88,10 @@ private:
 
 // Each of these looks for one kind of feature that was made last, takes it off and checks that
 // putting it back gives the same part. They return the steps in the order in which they came off,
-// or nothing.
-[[nodiscard]] std::vector<Peeled> PeelBlends(const TopoDS_Shape& part, const Deadline& deadline);
-[[nodiscard]] std::vector<Peeled> PeelHoles(const TopoDS_Shape& part, const Deadline& deadline);
-[[nodiscard]] std::vector<Peeled> PeelPockets(const TopoDS_Shape& part, const Deadline& deadline);
+// or nothing. `slack` is how far measured surfaces may be off, in mm, or 0.
+[[nodiscard]] std::vector<Peeled> PeelBlends(const TopoDS_Shape& part, const Deadline& deadline, double slack);
+[[nodiscard]] std::vector<Peeled> PeelHoles(const TopoDS_Shape& part, const Deadline& deadline, double slack);
+[[nodiscard]] std::vector<Peeled> PeelPockets(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 
 /// Steps that build the whole part from nothing. Empty when there is no sensible way.
 [[nodiscard]] std::vector<Step> ExplainBase(const TopoDS_Shape& part, const Deadline& deadline);

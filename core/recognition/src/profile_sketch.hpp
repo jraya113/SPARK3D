@@ -1,20 +1,18 @@
 #pragma once
 
 #include "geometry.hpp"
+#include "size_rule.hpp"
 #include "spark3d/document/sketch_data.hpp"
 
 #include <gp_Ax1.hxx>
 
 namespace spark3d::recognition {
 
-/// A number without the rounding errors that files bring along.
-[[nodiscard]] double Clean(double value);
-
 /// Draws the outlines of flat faces and the marks for holes, and gives them dimensions from the
 /// origin of the sketch.
 class ProfileSketch {
 public:
-    explicit ProfileSketch(const kernel::Plane3& plane);
+    explicit ProfileSketch(const kernel::Plane3& plane, SizeRule rule = {});
 
     void AddFaces(const TopoDS_Shape& faces);
     void AddMark(const gp_Pnt& at);
@@ -33,6 +31,7 @@ private:
     int AddEdge(const TopoDS_Edge& edge);
 
     kernel::Plane3 plane_;
+    SizeRule rule_;
     document::SketchData data_;
     int axisU_ = 0; // Lines through the origin that dimensions start from
     int axisV_ = 0;
