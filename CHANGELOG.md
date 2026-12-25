@@ -211,6 +211,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Search in a vault on a phone or tablet**: The search box still showed the old text after going back or signing in again, while the list showed all files.
 - **Leaving a vault on a phone or tablet**: The app could close by itself when someone left a PDM vault and signed in again at once, or left while files were still loading.
 - **Large assemblies**: An assembly with many parts opens much faster, turns smoothly and needs less memory. On the tested computer, 1,000 simple parts open in 3.5 instead of 22 seconds. Parts that are used several times gain the most.
 - **Checking in a file without changes**: The message on the PDM tab now says that there is no new version and that the comment was not kept.

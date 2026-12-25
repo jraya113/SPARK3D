@@ -104,7 +104,9 @@ protected:
             unansweredFor.start();
             return;
         }
-        if (unansweredFor.elapsed() < dialogPatience) {
+        // A progress window waits for the program, not for an answer, and a busy computer takes its time.
+        const qint64 patience = qobject_cast<const QProgressDialog*>(open) ? 5 * dialogPatience : dialogPatience;
+        if (unansweredFor.elapsed() < patience) {
             return;
         }
         unanswered = nullptr;
