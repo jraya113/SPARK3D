@@ -92,6 +92,39 @@ TEST_F(DrawingSets, AnEdgeCanBePickedNearItsEnd) {
     EXPECT_TRUE(isWhole(-0.1, 17.0, 6.0));
 }
 
+TEST(DrawingPick, TheOutsideOfATubeWinsOverItsHiddenInside) {
+    // An upright square tube, 60 wide, with a wall of 4: its inside is a hidden line right beside the outside.
+    const auto outside = KernelAdapter::MakeBox(60.0, 60.0, 200.0);
+    const auto inside = KernelAdapter::MakeBox(52.0, 52.0, 200.0, {4.0, 4.0, 0.0});
+    ASSERT_TRUE(outside.ok && inside.ok);
+    const auto tube = KernelAdapter::Boolean(outside.value, inside.value, BooleanOp::Cut);
+    ASSERT_TRUE(tube.ok) << tube.error;
+    Model model({Body("tube", tube.value)});
+    Drawing drawing = NewDrawing();
+    View front;
+    front.frame = FrameOf(StandardView::Front);
+    front.at = {100.0, 100.0};
+    front.hiddenLines = true;
+    const int id = AddView(drawing, drawing.sheets[0], front);
+    const auto& geometry = *model.Geometry(drawing.sheets[0], *FindView(drawing.sheets[0], id));
+
+    const auto widthAt = [&](double u, double reach) {
+        const auto anchor = PickAnchor(geometry, {u, 100.0}, reach, true);
+        return anchor ? anchor->last.u : -1.0;
+    };
+    // From afar, both lines are within reach.
+    EXPECT_NEAR(widthAt(0.0, 6.0), 0.0, 1.0e-6);
+    EXPECT_NEAR(widthAt(2.5, 6.0), 0.0, 1.0e-6) << "a little closer to the inside, the outside is still meant";
+    EXPECT_NEAR(widthAt(57.5, 6.0), 60.0, 1.0e-6);
+    EXPECT_NEAR(widthAt(4.0, 6.0), 4.0, 1.0e-6) << "right on the hidden line";
+    EXPECT_NEAR(widthAt(4.5, 1.0), 4.0, 1.0e-6) << "zoomed in, only the inside is in reach";
+
+    const auto* edge = PickEdge(geometry, {57.5, 100.0}, 6.0, true);
+    ASSERT_NE(edge, nullptr);
+    EXPECT_TRUE(edge->visible);
+    EXPECT_NEAR(NearestOn(*edge, {57.5, 100.0}).u, 60.0, 1.0e-6);
+}
+
 TEST_F(DrawingSets, BaselineStacksFromTheFirstPick) {
     const auto made = MakeDimensionSet(top(), geometry(), {Pick(0, 0), Pick(70, 10), Pick(10, 10), Pick(40, 25)}, {40.0, -12.0}, SetKind::Baseline);
     ASSERT_TRUE(made.ok) << made.error;

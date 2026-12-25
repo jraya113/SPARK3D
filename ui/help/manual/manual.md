@@ -4567,6 +4567,8 @@ Writes a size on the sheet. It follows the model when the model changes.
 - For the diameter of a round part in a section, click its two sides.
 - For the circle on which holes lie, click that circle. [Automatic Center Lines](#autoCentersButton) shows it.
 
+Where a hidden line runs close beside a visible one, such as the inside of a tube, a click takes the visible one. Zoom in to pick the hidden line.
+
 Double-click a dimension to add text, a tolerance or more decimals, or to mark it as exact or for reference. The same panel has more ways to measure:
 
 - A circle can show its diameter, its radius or the length of the arc. A radius whose center is far away can have a folded line.

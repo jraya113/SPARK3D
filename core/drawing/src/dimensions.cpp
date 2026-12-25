@@ -184,9 +184,42 @@ Vec2 NearestOn(const SourceEdge& edge, const Vec2& at) {
     return best;
 }
 
+namespace {
+
+/// Keeps what is closest to a click. Hidden lines often run right beside visible ones, such as the inside
+/// of a tube, and cannot be told apart on the screen. So a visible line wins unless a hidden one is much closer.
+template <typename T>
+class ClosestPick {
+public:
+    explicit ClosestPick(double reach) : reach_(reach), visible_{reach, {}}, hidden_{reach, {}} {}
+
+    void Offer(bool visible, double distance, const T& what) {
+        auto& pick = visible ? visible_ : hidden_;
+        if (distance < pick.distance) {
+            pick = {distance, what};
+        }
+    }
+
+    [[nodiscard]] const std::optional<T>& Best() const {
+        constexpr double kMuchCloser = 0.5; // Of the reach
+        const bool isHidden = !visible_.what || (hidden_.what && hidden_.distance + kMuchCloser * reach_ < visible_.distance);
+        return isHidden ? hidden_.what : visible_.what;
+    }
+
+private:
+    struct Pick {
+        double distance;
+        std::optional<T> what;
+    };
+    double reach_;
+    Pick visible_;
+    Pick hidden_;
+};
+
+} // namespace
+
 std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden, PickFirst first) {
-    std::optional<Anchor> best;
-    double closest = reach;
+    ClosestPick<Anchor> points(reach);
     // A point of an edge takes at most this much of what is around it. Without a
     // limit, the ends of a short edge would leave nothing of the edge to pick.
     const auto zoneOf = [&](const SourceEdge& edge) {
@@ -198,9 +231,8 @@ std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, d
         return std::min(kShare * reach, kOfEdge * Distance(edge.start, edge.end));
     };
     const auto tryPoint = [&](const SourceEdge& edge, AnchorKind kind, const Vec2& place, double zone) {
-        if (const double distance = Distance(at, place); distance < closest && distance < zone) {
-            closest = distance;
-            best = Anchor{edge.body, edge.edge, kind, place};
+        if (const double distance = Distance(at, place); distance < zone) {
+            points.Offer(edge.visible, distance, Anchor{edge.body, edge.edge, kind, place});
         }
     };
     const auto usable = [hidden](const SourceEdge& edge) { return edge.visible || (hidden && edge.hidden); };
@@ -226,22 +258,20 @@ std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, d
             break;
         }
     }
-    if (best) {
-        return best;
+    if (points.Best()) {
+        return points.Best();
     }
+    ClosestPick<Anchor> lines(reach);
     for (const auto* edges : {&geometry.edges, &geometry.sides}) { // An edge wins over a side in the same place.
         for (const auto& edge : *edges) {
             if (!usable(edge) || edge.kind == SourceEdge::Kind::Other) {
                 continue;
             }
             const Vec2 place = NearestOn(edge, at);
-            if (const double distance = Distance(at, place); distance < closest) {
-                closest = distance;
-                best = Anchor{edge.body, edge.edge, AnchorKind::Whole, place};
-            }
+            lines.Offer(edge.visible, Distance(at, place), Anchor{edge.body, edge.edge, AnchorKind::Whole, place});
         }
     }
-    return best;
+    return lines.Best();
 }
 
 std::optional<Anchor> PickHoleCircle(const ViewGeometry& geometry, const Vec2& at, double reach) {
@@ -257,20 +287,15 @@ std::optional<Anchor> PickHoleCircle(const ViewGeometry& geometry, const Vec2& a
 }
 
 const SourceEdge* PickEdge(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden) {
-    const SourceEdge* best = nullptr;
-    double closest = reach;
+    ClosestPick<const SourceEdge*> lines(reach);
     for (const auto* edges : {&geometry.edges, &geometry.sides}) {
         for (const auto& edge : *edges) {
-            if (!edge.visible && !(hidden && edge.hidden)) {
-                continue;
-            }
-            if (const double distance = Distance(at, NearestOn(edge, at)); distance < closest) {
-                closest = distance;
-                best = &edge;
+            if (edge.visible || (hidden && edge.hidden)) {
+                lines.Offer(edge.visible, Distance(at, NearestOn(edge, at)), &edge);
             }
         }
     }
-    return best;
+    return lines.Best().value_or(nullptr);
 }
 
 kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& geometry,
