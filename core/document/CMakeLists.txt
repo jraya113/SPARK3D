@@ -32,6 +32,7 @@ add_library(spark3d_document STATIC
     src/representations.cpp
     src/point_clouds.cpp
     src/scan_regions.cpp
+    src/scan_solid.cpp
     src/simplify.cpp
     src/clearance_settings.cpp
     src/component.cpp

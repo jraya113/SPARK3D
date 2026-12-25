@@ -95,8 +95,16 @@ bool IsBetter(const FittedShape& shape, const std::optional<FittedShape>& simple
     if (shape.error > 0.95 * simpler->error) {
         return false;
     }
+    if (simpler->kind == RegionKind::Cylinder && shape.kind == RegionKind::Cone) {
+        return Apart(*simpler, shape, samples) > 0.8 * error; // A short rounded edge also lies on a slim cone.
+    }
     if (simpler->kind != RegionKind::Plane) {
         return true;
+    }
+    // Rounded edges beside a flat face pull it to a cone that is hardly one.
+    constexpr double kNearlyFlat = 1.5; // Half of the angle, 86 degrees
+    if (shape.kind == RegionKind::Cone && shape.halfAngle > kNearlyFlat) {
+        return false;
     }
     return Apart(*simpler, shape, samples) > 0.8 * error;
 }

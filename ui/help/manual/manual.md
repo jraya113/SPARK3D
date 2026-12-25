@@ -93,7 +93,7 @@ These came with v0.8.0-review.9, after v0.8.0-review.8:
 - **Plastic and composite parts:** [Boss](#bossButton), [Snap Fit](#snapFitButton), [Lip](#lipButton), [Rest](#restButton), [Molded Part](#moldedPartButton) and [Layup](#compositeButton).
 - **Sheet metal:** [rules for each material](#sheetDefaultsButton), [joined sheets](#sheetJoinButton), [cuts across bends](#sheetCutButton) and [punches of your own](#sheetPunchButton). The bend radius follows the [thickness](#sheetFaceButton).
 - **Meshes and freeform:** tools to [combine](#meshCombineButton), [repair](#meshRepairButton) and [texture](#meshTextureButton) meshes. [Convert to Solid](#meshToSolidButton) makes real round faces. A [form](#formButton) can start from sketches or a mesh.
-- **Scans and drawings from others:** [Point Cloud](#pointCloudButton), [Find Regions](#findRegionsButton) in the mesh of a scan, [Fit Surfaces](#fitSurfacesButton) with exact sizes, [Scan Deviation](#scanDeviationButton), lines from PDF files, and a [part from the views of a drawing](#partFromDrawingButton).
+- **Scans and drawings from others:** [Point Cloud](#pointCloudButton), [Find Regions](#findRegionsButton) in the mesh of a scan, [Fit Surfaces](#fitSurfacesButton) with exact sizes, [Make Solid](#scanSolidButton) from them, [Scan Deviation](#scanDeviationButton), lines from PDF files, and a [part from the views of a drawing](#partFromDrawingButton).
 - **Reuse:** more in [Parameters](#parametersButton), with **Find Sizes**, more [properties](#properties), [Forms](#formsButton), [Save Feature](#saveFeatureButton) and [Make Components](#makeComponentsButton).
 - **Assemblies:** [Assemble](#assembleButton) with two clicks, [Drive](#driveConstraint), [iMate](#imateButton), [Adapt Size](#adaptSizeButton), [Cut Parts](#cutPartsButton), [positions](#newPositionButton), [Load Parts](#loadPartsButton), [Removal Path](#removalPathButton) and [Simplify](#simplifyButton).
 - **Machine parts:** [Calculators](#calculatorsButton), [Belt or Chain](#beltButton), [Cam](#camButton), [Spline](#splineButton), [O-Ring](#oRingButton) and [Fill Holes](#fillHolesButton).
@@ -2183,7 +2183,23 @@ A part is rarely as crooked as its scan, so SPARK3D corrects the surfaces:
 
 **Extend every side by** makes the surfaces larger, so that neighbors overlap and can be trimmed.
 
-Every surface is a step in the model browser. Double-click it to change its size. The surfaces are not joined to a solid. Freeform regions get no surface.
+Every surface is a step in the model browser. Double-click it to change its size. [Make Solid](#scanSolidButton) joins them. Freeform regions get no surface.
+
+#### Make Solid {#scanSolidButton icon=scan-solid}
+
+Joins the surfaces of a scan to one solid with sharp and rounded edges, ready for STEP files, drawings and studies.
+
+1. Choose the **Scan** and the **Surfaces**. SPARK3D offers all surfaces of the document. What has a surface is blue on the scan, and what has none is red.
+2. Click **OK**. SPARK3D extends the surfaces until they cross, cuts off what sticks out, and keeps what lies inside the scan. Large parts take a while. **Cancel** stops it.
+3. Read in the status bar how close the volume is to that of the scan. [Scan Deviation](#scanDeviationButton) shows the differences in color.
+
+**Rounded edges as Fillet steps** leaves out the surfaces of rounded edges and rounds the sharp edges of the solid instead. Edges with nearly the same radius share one step. Double-click it to change the radius.
+
+**Join surfaces closer than** makes one surface of pieces that differ by less, such as a floor that a rib divides. 0 follows from how rough the scan is.
+
+The surfaces go into the solid, but stay as steps in the model browser. Double-click one to change its size, and the solid follows. The scan stays, because the solid needs it to know where its inside is. If you delete it, the solid goes with it.
+
+When SPARK3D says that the surfaces do not close, a side of the part has no surface. Go back to [Fit Surfaces](#fitSurfacesButton) and check more regions, or correct them in [Find Regions](#findRegionsButton). Parts with large freeform areas cannot be closed yet.
 
 #### Scan Deviation {#scanDeviationButton icon=scan-deviation}
 

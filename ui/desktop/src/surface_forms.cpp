@@ -220,6 +220,20 @@ void FeatureForm::EditFitted() {
     Length(param::kExtendBy, "extendBy", Tr("Extend every side by:"), 0.0, 0.0);
 }
 
+void FeatureForm::EditScanSolid() {
+    auto* scan = panel_.AddPickField(QStringLiteral("toolBody"), Tr("Scan:"), {nullptr, Tr("Select a mesh"), {Kind::Body}, false, false, false, true, {}});
+    auto* surfaces = panel_.AddPickField(QStringLiteral("toolBodies"), Tr("Surfaces:"),
+                                         {nullptr, Tr("Select the surfaces of the scan"), {Kind::Body}, true, true, false, true, {}});
+    Fill(scan, Kind::Body, {}, {start_.toolBodyId});
+    Fill(surfaces, Kind::Body, {}, start_.toolBodyIds);
+    OnRead([scan, surfaces](FeatureNode& f) {
+        f.toolBodyId = scan->BodyId();
+        f.toolBodyIds = surfaces->Ids(Kind::Body);
+    });
+    Length(param::kExtendBy, "extendBy", Tr("Extend every surface by:"), 1.0, 0.0)->setToolTip(Tr("Surfaces have to cross to close the solid"));
+    Positive(param::kGap, "gap", Tr("Join surfaces closer than:"), 0.1)->setToolTip(Tr("Pieces of the same surface that differ by less become one"));
+}
+
 void FeatureForm::OffsetSurfaces() {
     SurfaceFaces(Tr("Select one or more faces that touch"));
     Length(param::kDistance, "distance", Tr("Distance:"), 5.0)

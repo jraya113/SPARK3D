@@ -1986,6 +1986,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::ControlPoints:
     case FeatureType::Untrim:
     case FeatureType::FittedSurface:
+    case FeatureType::ScanSolid:
     case FeatureType::Unstitch:
     case FeatureType::ReverseNormal:
     case FeatureType::ReplaceFace: return EvaluateSurface(f, context);
