@@ -213,6 +213,11 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Typing over a value**: The first click into a number of a command panel now selects all of it, so typing replaces it. Before, a slow preview could undo the selection, and the new digits were added to the old ones without a warning. The next click sets the cursor.
+- **Fields that moved**: In a long command panel that was scrolled down, all fields moved when an error message went away, so the next click could land in the wrong one. They stay in place now.
+- **Material of fasteners**: Bolts, screws, washers and nuts from Bolted Joint, Fill Holes and Fastener are of steel unless they get another material. They had that of the document, or Generic. Lists of parts show their name, such as Hex bolt M16 x 55, as the part number.
+- **Edges on drawings that lie behind each other**: Where a short edge lies exactly behind a longer one, such as the web of a beam behind its flange, Dimension takes the whole line that one sees.
+- **Unfinished 3D sketches**: Another command asks before it closes a new 3D sketch with points in it.
 - **Bolts through beams**: Fill Holes and Bolted Joint end the bolt at the first flange of a beam or channel. They took a bolt that went on to the flange on the other side and drilled that one too. A bolt through a tube still goes through both walls.
 - **Dimensions of tubes on drawings**: Next to the outside of a tube, Dimension could take the hidden line of its inside and write a size that is too small. The visible line now wins.
 - **Mirrored frame members**: The cut list counts copies made with Mirror or a pattern one by one instead of as one bent tube, and Trim Member keeps all of them.

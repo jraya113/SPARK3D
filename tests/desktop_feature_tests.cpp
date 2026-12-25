@@ -532,6 +532,81 @@ TEST_F(DesktopFeatureTest, NumberFieldsHaveRoomForTheirText) {
     });
 }
 
+TEST_F(DesktopFeatureTest, TheFirstClickIntoANumberSelectsAllOfIt) {
+    const auto box = AddBox(80, 80, 20);
+    Select(Face(box, up));
+    ClickAndUse(QStringLiteral("holeButton"), [](QDialog& panel) {
+        QApplication::processEvents();
+        std::vector<QDoubleSpinBox*> fields;
+        for (auto* field : panel.findChildren<QDoubleSpinBox*>()) {
+            if (field->isVisible() && field->isEnabled()) {
+                fields.push_back(field);
+            }
+        }
+        ASSERT_GE(fields.size(), 2U);
+        const auto click = [](QDoubleSpinBox* field) {
+            auto* line = field->findChild<QLineEdit*>();
+            QTest::mouseClick(line, Qt::LeftButton, {}, {20, line->height() / 2});
+        };
+        const auto number = [](QDoubleSpinBox* field) { return field->cleanText().toStdString(); };
+        for (auto* field : {fields[0], fields[1], fields[0]}) {
+            field->setValue(12.0);
+            click(field);
+            QTest::keyClicks(field, QStringLiteral("7"));
+            EXPECT_EQ(number(field), "7") << "typing replaces the value after one click";
+        }
+        // A second click sets the cursor.
+        click(fields[1]);
+        EXPECT_TRUE(fields[1]->findChild<QLineEdit*>()->hasSelectedText());
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        click(fields[1]);
+        EXPECT_FALSE(fields[1]->findChild<QLineEdit*>()->hasSelectedText());
+        // Neither does a click into what is being typed select anything.
+        QTest::keyClicks(fields[1], QStringLiteral("3"));
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        click(fields[1]);
+        EXPECT_FALSE(fields[1]->findChild<QLineEdit*>()->hasSelectedText());
+        // Three clicks select all of it, however long the third one takes to arrive.
+        auto* line = fields[1]->findChild<QLineEdit*>();
+        QTest::mouseDClick(line, Qt::LeftButton, {}, {20, line->height() / 2});
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        click(fields[1]);
+        QTest::keyClicks(fields[1], QStringLiteral("9"));
+        EXPECT_EQ(number(fields[1]), "9");
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopFeatureTest, AMessageLeavesTheFieldsWhereTheyAre) {
+    const auto box = AddBox(80, 80, 20);
+    Select(Face(box, up));
+    ClickAndUse(QStringLiteral("holeButton"), [](QDialog& panel) {
+        QApplication::processEvents();
+        const auto places = [&]() {
+            std::map<std::string, int> out;
+            for (const auto* field : panel.findChildren<QAbstractSpinBox*>()) {
+                if (field->isVisible()) {
+                    out[field->objectName().toStdString()] = field->mapTo(panel.window(), QPoint()).y();
+                }
+            }
+            return out;
+        };
+        const auto before = places();
+        ASSERT_GE(before.size(), 2U);
+        const auto* message = panel.findChild<QLabel*>(QStringLiteral("panelMessage"));
+        auto* wrong = panel.findChild<QDoubleSpinBox*>(QStringLiteral("offsetU"));
+        ASSERT_NE(wrong, nullptr);
+        wrong->setFocus();
+        wrong->selectAll();
+        QTest::keyClicks(wrong, QStringLiteral("abc"));
+        QTest::keyClick(wrong, Qt::Key_Return);
+        EXPECT_FALSE(message->isHidden());
+        QTest::qWait(50);
+        EXPECT_EQ(places(), before);
+        panel.reject();
+    });
+}
+
 TEST_F(DesktopFeatureTest, APanelStaysOpenAndSaysWhatIsWrong) {
     const auto box = AddBox(40, 40, 20);
     Select(Face(box, up));
@@ -895,6 +970,22 @@ TEST_F(DesktopFeatureTest, PlasticPartsFollowTheirRule) {
     const auto thin = Volume(upper);
     ASSERT_TRUE(session.SetGlobalParameter("PlasticWall", "2.5").ok);
     EXPECT_GT(Volume(upper), thin + 500);
+}
+
+TEST_F(DesktopFeatureTest, AnUnfinished3DSketchIsNotDroppedWithoutAQuestion) {
+    AddBox(40, 40, 20);
+    ClickAndUse(QStringLiteral("sketch3dButton"), [&](QDialog& panel) {
+        for (const double z : {0.0, 40.0}) {
+            panel.findChild<QDoubleSpinBox*>(QStringLiteral("nextZ"))->setValue(z);
+            panel.findChild<QPushButton*>(QStringLiteral("addPoint"))->click();
+        }
+        Answer(QMessageBox::Cancel);
+        Click(QStringLiteral("filletButton"));
+        EXPECT_EQ(OpenDialog(), &panel) << "the sketch stays open";
+        panel.accept();
+        EXPECT_EQ(panel.result(), QDialog::Accepted);
+    });
+    ExpectAdded(FeatureType::Sketch3D, 2);
 }
 
 #ifdef SPARK3D_HAS_SKETCH

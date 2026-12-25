@@ -316,6 +316,9 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         }
         start.picture = std::move(picture);
         FeatureForm form(*this, panel, start);
+        if (type == FeatureType::Sketch3D) { // Every point in it was drawn by hand.
+            panel.SetUnsaved([&form]() { return form.WasChanged(); });
+        }
         if (!form.Build() || !form.Run()) {
             emit StatusMessage(tr("Ready"));
             return;

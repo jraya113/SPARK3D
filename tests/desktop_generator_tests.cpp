@@ -1,6 +1,7 @@
 #include "desktop_test_fixture.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
+#include <map>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTest>
@@ -60,6 +61,49 @@ TEST_F(DesktopGeneratorTest, LongPanelScrollsAndKeepsItsButtonsInSight) {
         EXPECT_GT(scroll->verticalScrollBar()->value(), 0);
         panel.reject();
     });
+}
+
+TEST_F(DesktopGeneratorTest, AMessageDoesNotMoveTheFieldsOfALongPanel) {
+    workspace.show();
+    for (const int height : {700, 760, 820, 880, 940}) {
+        workspace.resize(1200, height);
+        QApplication::processEvents();
+        ClickAndUse("gearsButton", [&](QDialog& panel) {
+            QTest::qWait(50);
+            auto* scroll = panel.findChild<QScrollArea*>("panelScroll");
+            const auto places = [&]() {
+                std::map<std::string, int> out;
+                for (const auto* field : panel.findChildren<QAbstractSpinBox*>()) {
+                    if (field->isVisible()) {
+                        out[field->objectName().toStdString()] = field->mapTo(&workspace, QPoint()).y();
+                    }
+                }
+                return out;
+            };
+            auto* bore = panel.findChild<QDoubleSpinBox*>("bore2");
+            auto* hub = panel.findChild<QDoubleSpinBox*>("hubDiameter2");
+            const auto type = [&](const QString& text) {
+                bore->setFocus();
+                bore->selectAll();
+                QTest::keyClicks(bore, text);
+                hub->setFocus();
+                QTest::qWait(50);
+            };
+            scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+            bore->setFocus();
+            QTest::qWait(50);
+            const auto before = places();
+            type(QStringLiteral("abc"));
+            EXPECT_FALSE(panel.findChild<QLabel*>("panelMessage")->isHidden()) << height;
+            EXPECT_EQ(places(), before) << height << ": the message has come";
+            scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+            const auto scrolled = places();
+            type(QStringLiteral("0")); // As before, so that nothing else in the panel changes
+            EXPECT_TRUE(panel.findChild<QLabel*>("panelMessage")->text().isEmpty()) << height;
+            EXPECT_EQ(places(), scrolled) << height << ": the message has gone";
+            panel.reject();
+        });
+    }
 }
 
 TEST_F(DesktopGeneratorTest, ShaftShowsOneSectionAtATime) {

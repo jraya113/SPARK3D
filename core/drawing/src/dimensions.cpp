@@ -216,6 +216,20 @@ private:
     Pick hidden_;
 };
 
+/// Whether a longer line runs over all of this one, such as the edge of a flange over that of the web behind it.
+/// On the sheet nothing shows that there are two.
+bool IsCovered(const ViewGeometry& geometry, const SourceEdge& edge) {
+    constexpr double kOn = 1.0e-4;
+    if (edge.kind != SourceEdge::Kind::Line) {
+        return false;
+    }
+    const double length = Distance(edge.start, edge.end);
+    return std::any_of(geometry.edges.begin(), geometry.edges.end(), [&](const SourceEdge& other) {
+        return other.visible && other.kind == SourceEdge::Kind::Line && Distance(other.start, other.end) > length + kOn &&
+               Distance(NearestOn(other, edge.start), edge.start) < kOn && Distance(NearestOn(other, edge.end), edge.end) < kOn;
+    });
+}
+
 } // namespace
 
 std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden, PickFirst first) {
@@ -231,7 +245,7 @@ std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, d
         return std::min(kShare * reach, kOfEdge * Distance(edge.start, edge.end));
     };
     const auto tryPoint = [&](const SourceEdge& edge, AnchorKind kind, const Vec2& place, double zone) {
-        if (const double distance = Distance(at, place); distance < zone) {
+        if (const double distance = Distance(at, place); distance < zone && !IsCovered(geometry, edge)) {
             points.Offer(edge.visible, distance, Anchor{edge.body, edge.edge, kind, place});
         }
     };
@@ -268,7 +282,9 @@ std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, d
                 continue;
             }
             const Vec2 place = NearestOn(edge, at);
-            lines.Offer(edge.visible, Distance(at, place), Anchor{edge.body, edge.edge, AnchorKind::Whole, place});
+            if (const double distance = Distance(at, place); distance < reach && !IsCovered(geometry, edge)) {
+                lines.Offer(edge.visible, distance, Anchor{edge.body, edge.edge, AnchorKind::Whole, place});
+            }
         }
     }
     return lines.Best();

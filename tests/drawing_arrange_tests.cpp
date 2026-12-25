@@ -125,6 +125,31 @@ TEST(DrawingPick, TheOutsideOfATubeWinsOverItsHiddenInside) {
     EXPECT_NEAR(NearestOn(*edge, {57.5, 100.0}).u, 60.0, 1.0e-6);
 }
 
+TEST(DrawingPick, TheEdgeOfAFlangeIsOneLineOverTheWebBehindIt) {
+    // The flange of a column, 200 wide, with its web of 9 behind it. Their lower edges lie on one line.
+    const auto flange = KernelAdapter::MakeBox(200.0, 15.0, 800.0);
+    const auto web = KernelAdapter::MakeBox(9.0, 170.0, 800.0, {95.5, 15.0, 0.0});
+    ASSERT_TRUE(flange.ok && web.ok);
+    const auto column = KernelAdapter::Boolean(flange.value, web.value, BooleanOp::Fuse);
+    ASSERT_TRUE(column.ok) << column.error;
+    Model model({Body("column", column.value)});
+    Drawing drawing = NewDrawing();
+    View front;
+    front.frame = FrameOf(StandardView::Front);
+    front.at = {100.0, 100.0};
+    const int id = AddView(drawing, drawing.sheets[0], front);
+    const auto& view = *FindView(drawing.sheets[0], id);
+    const auto& geometry = *model.Geometry(drawing.sheets[0], view);
+    for (const double u : {40.0, 94.0, 100.0, 160.0}) {
+        const auto anchor = PickAnchor(geometry, {u, 0.0}, 6.0, false);
+        ASSERT_TRUE(anchor) << u;
+        EXPECT_EQ(anchor->kind, AnchorKind::Whole) << u;
+        const auto made = MakeDimension(view, geometry, {*anchor}, {100.0, -50.0});
+        ASSERT_TRUE(made.ok) << u << ": " << made.error;
+        EXPECT_NEAR(Measure(geometry, made.value).value_or(0.0), 200.0, 1.0e-6) << u;
+    }
+}
+
 TEST_F(DrawingSets, BaselineStacksFromTheFirstPick) {
     const auto made = MakeDimensionSet(top(), geometry(), {Pick(0, 0), Pick(70, 10), Pick(10, 10), Pick(40, 25)}, {40.0, -12.0}, SetKind::Baseline);
     ASSERT_TRUE(made.ok) << made.error;

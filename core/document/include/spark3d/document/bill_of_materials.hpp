@@ -27,6 +27,7 @@ struct BomLine {
     std::string revision{};      // The same
     std::string configuration{}; // Of the part in the file, when it has several
     PropertyTexts properties{};  // Of the file of the part
+    bool isFastener = false;     // A bolt, washer or nut that was made in the document
 };
 
 /// Two lines that belong together.

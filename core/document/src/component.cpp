@@ -67,7 +67,7 @@ std::shared_ptr<const ComponentPart> StandardPart(const std::string& key) {
         part.ownVolume = volume.value;
     }
     part.threads = ThreadsOfStandardPart(part.shape, *item);
-    part.properties["material"] = "Steel, Mild";
+    part.properties["material"] = kStandardPartMaterial;
     return std::make_shared<const ComponentPart>(std::move(part));
 }
 
@@ -78,7 +78,7 @@ bool IsNoPlace(const kernel::Plane3& frame) {
 /// Joins the bodies of an open part into one shape and keeps the IDs of their faces and edges.
 std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     const auto features = session.ListFeatures();
-    const auto materials = BodyMaterials(part.records);
+    const auto materials = BodyMaterials(session);
     for (const auto& f : features) {
         if (f.type == FeatureType::Sketch && f.sketch && IsActive(f)) {
             // Formulas and projected edges belong to the file. Here only their result counts.

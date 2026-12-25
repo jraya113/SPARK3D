@@ -1,4 +1,6 @@
 #include "sketch_model_fixture.hpp"
+#include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/generated_parts.hpp"
 #include "spark3d/generators/hole_sizes.hpp"
 #include "spark3d/generators/keyways.hpp"
@@ -442,6 +444,33 @@ TEST_F(GeneratedPartTest, ABoltHoldsTheNearFlangeOfABeamAndBothWallsOfATube) {
             ASSERT_TRUE(session.RemoveFeature(session.ListFeatures().back().id).ok);
         }
     }
+}
+
+TEST_F(GeneratedPartTest, BoltsWashersAndNutsAreOfSteel) {
+    const auto lower = Box(60, 40, 10);
+    const auto upper = Box(60, 40, 12, {0, 0, 10});
+    const auto bolt = session.GetFeature(Add(Bolts(lower, upper)))->outputBodyId;
+    const auto materials = document::BodyMaterials(session);
+    EXPECT_EQ(document::FastenerBodies(session).size(), session.ListBodies().size() - 2);
+    EXPECT_EQ(materials.size(), session.ListBodies().size() - 2) << "the plates have the material of the document";
+    EXPECT_EQ(materials.at(bolt), document::kStandardPartMaterial);
+    EXPECT_EQ(materials.at(bolt + ".nut1"), document::kStandardPartMaterial);
+
+    const auto density = [](const std::string& material, const document::ComponentPart*) { return material == "Brass" ? 8500.0 : 1000.0; };
+    int fasteners = 0;
+    for (const auto& line : document::BillOfMaterials(session, "Wood", "Generic", density)) {
+        const bool isPlate = line.bodies.front() == lower || line.bodies.front() == upper;
+        EXPECT_EQ(line.isFastener, !isPlate) << line.name;
+        EXPECT_EQ(line.material, isPlate ? "Wood" : document::kStandardPartMaterial) << line.name;
+        fasteners += line.isFastener ? line.count : 0;
+    }
+    EXPECT_EQ(fasteners, static_cast<int>(materials.size()));
+
+    ASSERT_TRUE(document::SetBodyMaterials(session, {bolt}, "Brass").ok);
+    EXPECT_EQ(document::BodyMaterials(session).at(bolt), "Brass") << "a chosen material comes first";
+    EXPECT_EQ(session.Record("bodyMaterials").find("nut"), std::string::npos) << "only what was chosen is saved";
+    ASSERT_TRUE(document::SetBodyMaterials(session, {bolt}, "").ok);
+    EXPECT_EQ(document::BodyMaterials(session).at(bolt), document::kStandardPartMaterial);
 }
 
 TEST_F(GeneratedPartTest, EdgesPlaceABolt) {

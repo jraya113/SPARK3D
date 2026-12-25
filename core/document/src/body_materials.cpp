@@ -47,6 +47,11 @@ std::array<double, 3> Eigenvalues(const Matrix& m) {
     return out;
 }
 
+/// Without those that follow from what a body is.
+std::map<std::string, std::string> OwnMaterials(const ICommandSession& session) {
+    return BodyMaterials({{kRecord, session.Record(kRecord)}});
+}
+
 } // namespace
 
 std::map<std::string, std::string> BodyMaterials(const std::map<std::string, std::string>& records) {
@@ -67,11 +72,31 @@ std::map<std::string, std::string> BodyMaterials(const std::map<std::string, std
 }
 
 std::map<std::string, std::string> BodyMaterials(const ICommandSession& session) {
-    return BodyMaterials({{kRecord, session.Record(kRecord)}});
+    auto all = OwnMaterials(session);
+    for (const auto& body : FastenerBodies(session)) {
+        all.try_emplace(body, kStandardPartMaterial);
+    }
+    return all;
+}
+
+std::set<std::string> FastenerBodies(const ICommandSession& session) {
+    std::set<std::string> out;
+    const auto bodies = session.ListBodies();
+    for (const auto& f : session.ListFeatures()) {
+        if ((f.type != FeatureType::BoltedJoint && f.type != FeatureType::Fastener) || !IsActive(f) || f.outputBodyId.empty()) {
+            continue;
+        }
+        for (const auto& body : bodies) {
+            if (body.id == f.outputBodyId || body.id.starts_with(f.outputBodyId + ".")) {
+                out.insert(body.id);
+            }
+        }
+    }
+    return out;
 }
 
 CommandResult SetBodyMaterials(ICommandSession& session, const std::vector<std::string>& bodyIds, const std::string& material) {
-    auto all = BodyMaterials(session);
+    auto all = OwnMaterials(session);
     const auto features = session.ListFeatures();
     for (const auto& body : bodyIds) {
         if (const auto placed = ComponentOfBody(features, body); placed.component) {

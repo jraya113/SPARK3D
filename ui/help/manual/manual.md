@@ -236,7 +236,7 @@ Selects bodies, or the parts of an assembly, by their size, position or relation
 Most modeling commands open a panel over the 3D view and show a preview of the result.
 
 1. If the panel asks for a face, edge or body, click it in the 3D view. An item that was selected before is already filled in.
-2. Set the values. Drag an arrow on the model, type in the box beside the arrow, or type in the panel. A number field also takes a formula, such as `width / 2`.
+2. Set the values. Drag an arrow on the model, type in the box beside the arrow, or type in the panel. The first click into a number field selects the whole value, so just type the new one. Click again to change a single digit. A number field also takes a formula, such as `width / 2`.
 3. Choose the options by their icons. Point at an icon to read what it does.
 4. Click **OK** or press **Enter**. Click **+** instead to apply and start the same command again with the same settings. **Cancel** or **Esc** closes the panel without a change.
 
@@ -3265,6 +3265,8 @@ A member that is too short for the face gets longer. The larger part of the memb
 #### End Cap {#endCapButton design.end_cap icon=end-cap}
 
 Closes the ends of a member with plates in the shape of its section, or with rectangular foot plates.
+
+For a rectangular plate, **Width** runs along the longest edge of the end and **Height** across it. On a beam with flanges, Width usually goes up along the web. The preview shows which way each one runs.
 
 Turn on **Shorten the member by the thickness** to keep the total length the same.
 
