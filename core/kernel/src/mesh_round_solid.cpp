@@ -72,6 +72,7 @@ struct SharedRun {
     double first = 0.0;
     double last = 0.0;
     double deviation = 0.0;
+    bool plain = false;         // Straight from one corner of the mesh to the next
     std::vector<double> breaks; // Where it needs a corner for the seam of a round face
     std::vector<Piece> pieces;
 };
@@ -110,20 +111,25 @@ struct Layout {
 
 class RoundBuilder {
 public:
-    RoundBuilder(const ClosedMesh& mesh, const MixedRegions& regions, const std::vector<int>& owners)
-        : mesh_(mesh), regions_(regions), owners_(owners), tolerance_(RoundTolerance(mesh)), points_(mesh.points),
+    RoundBuilder(const ClosedMesh& mesh, const MixedRegions& regions, const std::vector<int>& owners, const RoundAccuracy& accuracy)
+        : mesh_(mesh), regions_(regions), owners_(owners), accuracy_(accuracy), tolerance_(accuracy.tolerance), points_(mesh.points),
           flatCount_(regions.flats.size()), bad_(regions.flats.size() + regions.rounds.size(), 0), vertices_(mesh.points.size()) {}
 
     RoundSolid Run() {
         FindRuns();
         PlaceCorners();
         for (auto& run : runs_) {
-            if (!MakeCurve(run)) {
+            bool made = false;
+            try {
+                made = MakeCurve(run);
+            } catch (const Standard_Failure&) { // Places too close to each other for a curve
+            }
+            if (!made) {
                 MarkBad(run);
             }
         }
         if (IsAnyBad()) {
-            return {TopoDS_Shape(), bad_};
+            return {TopoDS_Shape(), bad_, {}};
         }
         FindLoops();
         std::vector<std::optional<Layout>> layouts(regions_.rounds.size());
@@ -134,7 +140,7 @@ public:
             }
         }
         if (IsAnyBad()) {
-            return {TopoDS_Shape(), bad_};
+            return {TopoDS_Shape(), bad_, {}};
         }
         for (auto& run : runs_) {
             Cut(run);
@@ -151,7 +157,7 @@ public:
             }
         }
         if (IsAnyBad()) {
-            return {TopoDS_Shape(), bad_};
+            return {TopoDS_Shape(), bad_, {}};
         }
         const TopoDS_Shape solid = Assemble(faces);
         BRepLib::UpdateTolerances(solid);
@@ -163,15 +169,21 @@ public:
             }
         }
         if (IsAnyBad() || !check.IsValid()) {
-            return {TopoDS_Shape(), bad_};
+            return {TopoDS_Shape(), bad_, {}};
         }
         BRepLib::EncodeRegularity(solid);
-        return {solid, {}};
+        return {solid, {}, std::move(faces)};
     }
 
 private:
     [[nodiscard]] bool IsRound(Index region) const { return region >= flatCount_; }
     [[nodiscard]] const RoundSurface& SurfaceOf(Index region) const { return regions_.rounds[region - flatCount_].surface; }
+    /// Whether the outline between two regions follows the sides of the triangles. Beside a facet it always
+    /// does, because a facet can be too narrow for a curve.
+    [[nodiscard]] bool IsPlain(const std::array<Index, 2>& regions) const {
+        const bool sides = accuracy_.straightFacets && IsRound(regions[0]) != IsRound(regions[1]);
+        return sides || std::any_of(regions.begin(), regions.end(), [this](Index r) { return IsRound(r) && regions_.rounds[r - flatCount_].plain; });
+    }
     [[nodiscard]] bool IsAnyBad() const {
         return std::any_of(bad_.begin(), bad_.end(), [](char b) { return b != 0; });
     }
@@ -238,6 +250,9 @@ private:
             }
         }
         for (std::size_t p = 0; p < points_.size(); ++p) {
+            if (accuracy_.straightFacets && std::any_of(around[p].begin(), around[p].end(), [this](Index r) { return !IsRound(r) || regions_.rounds[r - flatCount_].plain; })) {
+                continue;
+            }
             if (around[p].size() > 2 && std::any_of(around[p].begin(), around[p].end(), [this](Index r) { return IsRound(r); })) {
                 points_[p] = MeetingPoint(around[p], points_[p]);
             }
@@ -329,13 +344,15 @@ private:
                 half = Following(half);
             } while (half != first);
             run.closed = half != kNone;
-            if (IsRound(run.regions[0]) || IsRound(run.regions[1]) || (!run.closed && IsStraight(run))) {
+            run.plain = IsPlain(run.regions);
+            if ((!run.plain && (IsRound(run.regions[0]) || IsRound(run.regions[1]))) || (!run.closed && IsStraight(run))) {
                 store(std::move(run));
                 return;
             }
             for (const Index single : run.halves) { // Two planes that hardly differ can meet along a bent line.
                 SharedRun part;
                 part.regions = run.regions;
+                part.plain = run.plain;
                 part.halves = {single};
                 store(std::move(part));
             }
@@ -436,11 +453,12 @@ private:
         const bool flat = !IsRound(run.regions[0]) && !IsRound(run.regions[1]);
         if (const gp_Vec along(points.front(), points.back()); !run.closed && (flat ? along.Magnitude() > mesh_.tolerance : IsStraight(run))) {
             const Handle(Geom_Line) line = new Geom_Line(points.front(), gp_Dir(along));
-            if (keep(line, 0.0, along.Magnitude(), flat ? 1.0e100 : tolerance_)) {
+            constexpr double kMostBeside = 8.0; // Times the tolerance
+            if (keep(line, 0.0, along.Magnitude(), flat ? 1.0e100 : run.plain ? kMostBeside * tolerance_ : tolerance_)) {
                 return true;
             }
         }
-        if (flat) {
+        if (flat || run.plain) {
             return false;
         }
 
@@ -671,18 +689,18 @@ private:
             t.corners = CornersOf(loop);
             for (const Index p : t.corners) {
                 const auto [u, v] = surface.Coordinates(points_[p]);
-                t.at[0].push_back(t.at[0].empty() ? u : Unwrapped(u, t.at[0].back()));
-                t.at[1].push_back(surface.kind == Kind::Torus && !t.at[1].empty() ? Unwrapped(v, t.at[1].back()) : v);
+                t.at[0].push_back(surface.Turns(0) && !t.at[0].empty() ? Unwrapped(u, t.at[0].back()) : u);
+                t.at[1].push_back(surface.Turns(1) && !t.at[1].empty() ? Unwrapped(v, t.at[1].back()) : v);
             }
             for (std::size_t k = 0; k < 2; ++k) {
-                t.turns[k] = static_cast<int>(std::lround((t.at[k].back() - t.at[k].front()) / kTurn));
+                t.turns[k] = !surface.Turns(k) ? 0 : static_cast<int>(std::lround((t.at[k].back() - t.at[k].front()) / kTurn));
             }
             all.push_back(std::move(t));
         }
         const auto turning = [&all](std::size_t k) {
             return std::count_if(all.begin(), all.end(), [k](const Turns& t) { return t.turns[k] != 0; });
         };
-        layout.full = all.empty() && surface.kind != Kind::Cylinder && surface.kind != Kind::Cone;
+        layout.full = all.empty() && (surface.kind == Kind::Sphere || surface.kind == Kind::Torus);
         if (layout.full) {
             return true;
         }
@@ -819,7 +837,10 @@ private:
             const auto& run = runs_[index];
             if (!run.closed) {
                 const Index corner = mesh_.From((forward ? run.halves.front() : mesh_.twins[run.halves.back()]));
-                if (std::abs(from(points_[corner])) * layout.surface.radius < tolerance_) {
+                // A cone can have its place at its tip, so the distance around it follows from the corner.
+                const gp_Vec to(layout.surface.place.Location(), points_[corner]);
+                const double away = layout.around == 0 ? to.Crossed(gp_Vec(layout.surface.place.Direction())).Magnitude() : layout.surface.radius;
+                if (std::abs(from(points_[corner])) * away < tolerance_) {
                     end.corner = corner;
                     return true;
                 }
@@ -961,12 +982,15 @@ private:
         double last = 0.0;
         const Handle(Geom_Curve) curve = BRep_Tool::Curve(piece.edge, first, last);
         std::vector<gp_Pnt2d> places(count + 1);
+        double away = 0.0; // How far the edge is from the surface anyway
         for (int i = 0; i <= count; ++i) {
             const int at = forward ? i : count - i;
             const double t = piece.first + (piece.last - piece.first) * at / count;
-            auto [u, v] = layout.surface.Coordinates(curve->Value(t));
-            u = Unwrapped(u, start.first);
-            v = layout.surface.kind == Kind::Torus ? Unwrapped(v, start.second) : v;
+            const gp_Pnt spot = curve->Value(t);
+            away = std::max(away, std::abs(layout.surface.Distance(spot)));
+            auto [u, v] = layout.surface.Coordinates(spot);
+            u = layout.surface.Turns(0) ? Unwrapped(u, start.first) : u;
+            v = layout.surface.Turns(1) ? Unwrapped(v, start.second) : v;
             start = {u, v};
             places[static_cast<std::size_t>(at)] = {u, v};
             outline.emplace_back(u, v);
@@ -989,7 +1013,7 @@ private:
             flat = new Geom2d_Line(middle.Translated(gp_Vec2d(direction) * (-0.5 * (piece.first + piece.last))), direction);
             measure();
         }
-        if (flat.IsNull() || deviation > 0.2 * tolerance_) {
+        if (flat.IsNull() || deviation > std::max(0.2 * tolerance_, 1.01 * away)) {
             const Handle(NCollection_HArray1<gp_Pnt2d>) through = new NCollection_HArray1<gp_Pnt2d>(1, count + 1);
             const Handle(NCollection_HArray1<double>) at = new NCollection_HArray1<double>(1, count + 1);
             for (int i = 0; i <= count; ++i) {
@@ -1003,7 +1027,7 @@ private:
             }
             flat = spline.Curve();
             measure();
-            if (deviation > 0.1 * tolerance_ && !isLast) {
+            if (deviation > std::max(0.1 * tolerance_, 1.01 * away) && !isLast) {
                 return false;
             }
         }
@@ -1069,8 +1093,8 @@ private:
                 const double t = forward ? first + (last - first) * i / 32 : last - (last - first) * i / 32;
                 auto [u, v] = layout.surface.Coordinates(curve->Value(t));
                 if (!outline.empty()) {
-                    u = Unwrapped(u, outline.back().X());
-                    v = layout.surface.kind == Kind::Torus ? Unwrapped(v, outline.back().Y()) : v;
+                    u = layout.surface.Turns(0) ? Unwrapped(u, outline.back().X()) : u;
+                    v = layout.surface.Turns(1) ? Unwrapped(v, outline.back().Y()) : v;
                 }
                 outline.emplace_back(u, v);
             }
@@ -1120,8 +1144,7 @@ private:
         }
         // Into the part of the layout that the outer outline covers
         const auto shift = [&](std::size_t k, double value) {
-            const bool turns = k == 0 || layout.surface.kind == Kind::Torus;
-            return turns && low[k] > -1.0e99 ? Unwrapped(value, 0.5 * (low[k] + high[k])) - value : 0.0;
+            return layout.surface.Turns(k) && low[k] > -1.0e99 ? Unwrapped(value, 0.5 * (low[k] + high[k])) - value : 0.0;
         };
         std::pair<double, double> at{outline.front().X() + shift(0, middle.X()), outline.front().Y() + shift(1, middle.Y())};
         std::vector<gp_Pnt2d> laid;
@@ -1259,7 +1282,7 @@ private:
             GProp_GProps properties;
             BRepGProp::SurfaceProperties(faces[i], properties);
             const double ratio = properties.Mass() / areas[i];
-            if (!(ratio > 0.97 && ratio < 1.35)) {
+            if (!(ratio > accuracy_.leastArea && ratio < accuracy_.mostArea)) {
                 bad_[i] = 1;
             }
         }
@@ -1268,6 +1291,7 @@ private:
     const ClosedMesh& mesh_;
     const MixedRegions& regions_;
     const std::vector<int>& owners_;
+    RoundAccuracy accuracy_;
     double tolerance_;
     std::vector<gp_Pnt> points_; // The corners of the mesh, moved to where their surfaces meet
     std::size_t flatCount_;
@@ -1281,8 +1305,9 @@ private:
 
 } // namespace
 
-RoundSolid BuildRoundSolid(const ClosedMesh& mesh, const MixedRegions& regions, const std::vector<int>& owners) {
-    return RoundBuilder(mesh, regions, owners).Run();
+RoundSolid BuildRoundSolid(const ClosedMesh& mesh, const MixedRegions& regions, const std::vector<int>& owners,
+                           const RoundAccuracy& accuracy) {
+    return RoundBuilder(mesh, regions, owners, accuracy).Run();
 }
 
 } // namespace spark3d::kernel

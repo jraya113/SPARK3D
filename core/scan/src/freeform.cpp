@@ -260,6 +260,7 @@ Result<Freeform> ScanMesh::FitFreeform(const std::vector<int>& triangles, const 
 
     // What the surface has to follow. Points at edges are rounded off by the scanner and don't count.
     std::vector<Height> data, check;
+    std::vector<Height> between; // Places inside of large triangles, which are a little off a bent surface themselves
     double lowX = 1.0e300, lowY = 1.0e300, highX = -1.0e300, highY = -1.0e300;
     const auto measure = [&](const Vec3& p) {
         lowX = std::min(lowX, p.x);
@@ -285,11 +286,15 @@ Result<Freeform> ScanMesh::FitFreeform(const std::vector<int>& triangles, const 
             const auto& c = corners_[static_cast<std::size_t>(each)];
             const Vec3 a = flat(points_[c[0]]), b = flat(points_[c[1]]), d = flat(points_[c[2]]);
             const double longest = std::max({Norm(Minus(a, b)), Norm(Minus(b, d)), Norm(Minus(d, a))});
-            const int parts = std::min(12, static_cast<int>(longest / (0.04 * width)) + 1);
-            for (int i = 1; i < parts; ++i) {
-                for (int k = 1; i + k < parts; ++k) {
+            const int parts = std::min(24, static_cast<int>(longest / (0.04 * width)) + 1);
+            for (int i = 0; i <= parts; ++i) {
+                for (int k = 0; i + k <= parts; ++k) {
+                    if (i == parts || k == parts || i + k == 0) {
+                        continue; // The corners count in full.
+                    }
                     const Vec3 p = Add(Add(Times(a, static_cast<double>(parts - i - k) / parts), b, static_cast<double>(i) / parts), d, static_cast<double>(k) / parts);
                     data.push_back({p.x, p.y, p.z, 0.1 * areas_[static_cast<std::size_t>(each)] / (area * parts * parts)});
+                    between.push_back({p.x, p.y, p.z});
                 }
             }
         }
@@ -373,7 +378,12 @@ Result<Freeform> ScanMesh::FitFreeform(const std::vector<int>& triangles, const 
         }
         out.usual = distances.empty() ? 0.0 : std::sqrt(squares / static_cast<double>(distances.size()));
         out.most = Ranked(std::move(distances), 0.98);
-        out.keepsLimit = out.most <= within;
+        std::vector<double> swings;
+        for (const auto& each : between) {
+            const auto at = surface.At(each.x, each.y);
+            swings.push_back(std::abs(at.height - each.z) / std::sqrt(1.0 + at.slopeX * at.slopeX + at.slopeY * at.slopeY));
+        }
+        out.keepsLimit = out.most <= within && Ranked(std::move(swings), 0.98) <= 2.0 * within;
         return out.keepsLimit;
     };
     const double finest = std::max(width / kMostPieces, (isExact_ ? 0.7 : 1.5) * usualSide);

@@ -521,17 +521,16 @@ std::optional<std::uint64_t> KeyOf(const TopoDS_Shape& space, const std::vector<
     return key;
 }
 
-void NameItems(Joined& joined, const std::vector<Piece>& pieces) {
+void NameItemsAs(Joined& joined, std::vector<std::string> faceNames) {
     using Owners = NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
     const TopoDS_Shape& solid = UnwrapShape(joined.shape);
     const ShapeMap faces = SubShapes(solid, TopAbs_FACE), edges = SubShapes(solid, TopAbs_EDGE);
-    std::vector<std::string> faceNames, besideFaces, edgeNames, besideEdges;
+    std::vector<std::string> besideFaces, edgeNames, besideEdges;
     std::vector<gp_Pnt> facePlaces, edgePlaces;
+    faceNames.resize(static_cast<std::size_t>(faces.Extent()), "other");
     for (int i = 1; i <= faces.Extent(); ++i) {
         const TopoDS_Face face = TopoDS::Face(faces.FindKey(i));
         const Piece own = PieceOf(face);
-        const Piece* const from = SourceOf(face, own, pieces);
-        faceNames.push_back(from ? from->name : "other");
         const BRepAdaptor_Surface surface(face);
         facePlaces.push_back(surface.Value(0.5 * (own.u0 + own.u1), 0.5 * (own.v0 + own.v1)));
     }
@@ -576,6 +575,17 @@ void NameItems(Joined& joined, const std::vector<Piece>& pieces) {
     }
     joined.faceNames = Unique(faceNames, besideFaces, facePlaces);
     joined.edgeNames = Unique(edgeNames, besideEdges, edgePlaces);
+}
+
+void NameItems(Joined& joined, const std::vector<Piece>& pieces) {
+    const ShapeMap faces = SubShapes(UnwrapShape(joined.shape), TopAbs_FACE);
+    std::vector<std::string> names;
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        const TopoDS_Face face = TopoDS::Face(faces.FindKey(i));
+        const Piece* const from = SourceOf(face, PieceOf(face), pieces);
+        names.push_back(from ? from->name : "other");
+    }
+    NameItemsAs(joined, std::move(names));
 }
 
 /// The edges of a freeform face at which it runs into a basic surface without a bend.
@@ -673,6 +683,8 @@ double VolumeOf(const Shape& shape) {
 }
 
 } // namespace
+
+void NameBySurfaces(Joined& joined, std::vector<std::string> surfaceOfFace) { NameItemsAs(joined, std::move(surfaceOfFace)); }
 
 Result<Joined> JoinSurfaces(const std::vector<Shape>& surfaces, const JoinSpec& spec, const std::function<double(const Shape&)>& shareInside,
                             const std::atomic<bool>* stop) {

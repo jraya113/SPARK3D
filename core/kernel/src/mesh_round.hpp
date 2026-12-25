@@ -1,8 +1,10 @@
 #pragma once
 
+#include "spark3d/kernel/free_surface.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
 #include <Geom_Surface.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Pnt.hxx>
@@ -11,7 +13,9 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -50,13 +54,19 @@ struct FlatRegion {
 };
 
 /// A round surface around the main direction of `place`. Its own normal points away from the axis,
-/// or away from the middle of a ball or tube.
+/// or away from the middle of a ball or tube. A plane and a height surface look along that direction.
 struct RoundSurface {
-    enum class Kind { Cylinder, Cone, Sphere, Torus };
+    enum class Kind { Cylinder, Cone, Sphere, Torus, Plane, Heights };
     Kind kind = Kind::Cylinder;
     gp_Ax3 place;
     double radius = 0.0; // Of a cone, at the origin of `place`. Of a torus, to the middle of the tube
     double second = 0.0; // The half angle of a cone, or the radius of the tube of a torus
+    std::shared_ptr<const HeightSurface> heights{}; // Only of a height surface
+
+    /// Whether a coordinate, 0 or 1, comes back to its start after a full turn.
+    [[nodiscard]] bool Turns(std::size_t coordinate) const {
+        return coordinate == 0 ? kind != Kind::Plane && kind != Kind::Heights : kind == Kind::Torus;
+    }
 
     /// The nearest place on the surface, and the direction that the surface faces there.
     [[nodiscard]] std::pair<gp_Pnt, gp_Vec> Nearest(const gp_Pnt& p) const;
@@ -72,6 +82,7 @@ struct RoundRegion {
     RoundSurface surface;
     bool inward = false;       // The mesh faces against the normal of the surface, as in a hole.
     std::vector<Index> facets; // The flat regions that it takes the place of
+    bool plain = false;        // Its outline follows the sides of the triangles
 };
 
 /// About how many groups of triangles that face the same way a mesh has, also when it is not closed
@@ -91,13 +102,38 @@ struct MixedRegions {
     std::vector<Index> regionOf; // Of each triangle. The round ones count on from the flat ones.
 };
 
+/// How well the faces have to follow the mesh.
+struct RoundAccuracy {
+    double tolerance = 0.0;                  // How far the corners may lie from the surfaces
+    double leastArea = 0.97, mostArea = 1.35; // Of a face, as a share of its triangles
+    bool straightFacets = false;             // Flat regions keep straight sides where they meet round ones
+};
+
 /// Builds a solid from every part, with exact round faces. `owners` says which part each hollow space
 /// belongs to. When it fails, the shape is null and `bad` marks the round regions that did not work,
 /// or all of them.
 struct RoundSolid {
     TopoDS_Shape shape;
     std::vector<char> bad;
+    std::vector<TopoDS_Face> faces{}; // By region
 };
-[[nodiscard]] RoundSolid BuildRoundSolid(const ClosedMesh& mesh, const MixedRegions& regions, const std::vector<int>& owners);
+[[nodiscard]] RoundSolid BuildRoundSolid(const ClosedMesh& mesh, const MixedRegions& regions, const std::vector<int>& owners,
+                                         const RoundAccuracy& accuracy);
+
+// What mesh_shape.cpp shares
+
+[[nodiscard]] bool HasValidCorners(const Triangles& mesh);
+/// The size of the rounding errors in a file with these points
+[[nodiscard]] double RoundingOf(const std::vector<Vec3>& points);
+/// Joins points up to `tolerance` apart. Returns the new number of each.
+[[nodiscard]] std::vector<Index> JoinPoints(const std::vector<Vec3>& in, double tolerance, std::vector<gp_Pnt>& out);
+/// Joins corners up to `tolerance` apart, and makes the triangles of `mesh` neighbours. Closes gaps only
+/// when `closed` is given. Returns why the mesh cannot be a solid, or nothing.
+[[nodiscard]] std::string JoinIntoClosedMesh(const Triangles& in, double tolerance, ClosedGaps* closed, ClosedMesh& mesh);
+/// Turns every part so that it faces outside, and hollow spaces inside. Returns which part each hollow one belongs to, or -1.
+[[nodiscard]] std::vector<int> FindCavities(ClosedMesh& mesh);
+[[nodiscard]] std::vector<FlatRegion> FindFlatRegions(const ClosedMesh& mesh, std::vector<Index>& regionOf);
+/// Makes a region of each triangle in the `bad` regions. False when there was nothing to take apart.
+bool TakeApart(const ClosedMesh& mesh, const std::vector<char>& bad, std::vector<FlatRegion>& regions, std::vector<Index>& regionOf);
 
 } // namespace spark3d::kernel

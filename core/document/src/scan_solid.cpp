@@ -1,7 +1,9 @@
 #include "spark3d/document/scan_solid.hpp"
 
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/scan_cover.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/solid_on_mesh.hpp"
 #include "spark3d/meshedit/distance_field.hpp"
 #include "surface_operations.hpp"
 
@@ -31,6 +33,7 @@ namespace {
 constexpr double kClosed = 0.005;      // A solid with less than this share open is good. Rounded edges alone leave about 0.003.
 constexpr double kMostOpen = 0.1;      // With more than this it would not be the part any more.
 constexpr double kWorse = 0.002;       // A rounded edge brings the volume closer to that of the scan, or hardly changes it.
+constexpr double kFills = 0.01;        // From this share on, the solid follows the scan instead.
 constexpr double kHelps = 0.0005;     // A freeform surface that closes less than this share is left out.
 constexpr double kMostSeconds = 60.0; // For trying freeform surfaces one by one
 constexpr double kSlowSeconds = 20.0;  // After a try that took this long, no further one is made.
@@ -367,6 +370,46 @@ kernel::Result<kernel::Joined> JoinAroundScan(const std::vector<Shape>& surfaces
     return joined;
 }
 
+namespace {
+
+/// The key of a solid in the cache. Nothing when a surface can't be written.
+std::string KeyOf(const std::vector<Shape>& surfaces, const std::vector<std::string>& names, const std::string& text) {
+    std::string key = text;
+    for (std::size_t i = 0; i < surfaces.size(); ++i) {
+        const auto shape = kernel::KernelAdapter::SerializeBrep(surfaces[i]);
+        if (!shape) {
+            return {};
+        }
+        key += "\n" + (i < names.size() ? names[i] : std::string()) + "\n" + shape.value;
+    }
+    return key;
+}
+
+} // namespace
+
+kernel::Result<kernel::Joined> FollowScan(const std::vector<Shape>& surfaces, const std::vector<std::string>& names, const kernel::Triangles& scan,
+                                          const std::string& text, const std::atomic<bool>* stop) {
+    using Out = kernel::Result<kernel::Joined>;
+    auto key = KeyOf(surfaces, names, text);
+    if (!key.empty()) {
+        if (auto known = LastSolids::Get().Find(key, scan)) {
+            return Out::Success(std::move(*known));
+        }
+    }
+    const auto cover = ScanCoverOf(text, scan);
+    if (!cover) {
+        return Out::Failure("The scan has changed. Make the solid again");
+    }
+    auto made = MakeSolidAlongScan(scan, *cover, surfaces, names, stop);
+    if (!made) {
+        return Out::Failure(made.error);
+    }
+    if (!key.empty()) {
+        LastSolids::Get().Keep({std::move(key), scan, made.value.solid});
+    }
+    return Out::Success(std::move(made.value.solid));
+}
+
 std::string TextOf(const kernel::KnownSpaces& spaces) {
     std::string text;
     for (const auto& [key, isPart] : spaces) {
@@ -434,6 +477,67 @@ kernel::Result<OpenPlaces> FindOpenPlaces(const kernel::Triangles& scan, const s
     return Out::Success(std::move(out));
 }
 
+namespace {
+
+/// Adds a solid that follows the scan where it has no surface.
+kernel::Result<ScanSolid> MakeFilled(ICommandSession& session, const ScanSolidRequest& request, const kernel::Triangles& scan, double scanVolume,
+                                     const std::atomic<bool>* stop) {
+    using Out = kernel::Result<ScanSolid>;
+    if (auto reason = kernel::WhyNotClosed(scan); !reason.empty()) {
+        return Out::Failure(std::move(reason));
+    }
+    auto covered = CoverScan(session, request.scanBodyId, request.surfaceBodyIds, [stop](double) { return !IsStopped(stop); });
+    if (!covered) {
+        return Out::Failure(covered.error);
+    }
+    auto& [cover, used] = covered.value;
+    if (used.empty()) {
+        return Out::Failure("None of the surfaces lies on the scan");
+    }
+    std::vector<Shape> surfaces;
+    for (const auto& id : used) {
+        const auto shape = session.GetBodyShape(id);
+        if (!shape) {
+            return Out::Failure(shape.error);
+        }
+        surfaces.push_back(shape.value);
+    }
+    auto made = MakeSolidAlongScan(scan, cover, surfaces, used, stop);
+    if (!made) {
+        return Out::Failure(made.error);
+    }
+    cover.covering.of = std::move(made.value.of); // So that a rebuild does not try again what failed.
+    const auto text = TextOf(cover, scan);
+    ScanSolid out;
+    out.scanVolume = scanVolume;
+    out.volume = made.value.solid.volume;
+    out.isFilled = true;
+    out.faces = made.value.solid.faceNames.size();
+    out.facets = made.value.facets;
+    out.surfacesLeft = static_cast<int>(request.surfaceBodyIds.size() - used.size());
+    if (auto key = KeyOf(surfaces, used, text); !key.empty()) { // The new step asks for it right away.
+        LastSolids::Get().Keep({std::move(key), scan, std::move(made.value.solid)});
+    }
+    FeatureNode solid;
+    solid.type = FeatureType::ScanSolid;
+    solid.name = "Solid from Scan";
+    solid.toolBodyId = request.scanBodyId;
+    solid.toolBodyIds = used;
+    solid.text = text;
+    const auto added = session.AddFeature(solid);
+    if (!added.ok) {
+        return Out::Failure(added.error);
+    }
+    for (const auto& id : added.affectedBodyIds) {
+        if (id != request.scanBodyId && std::find(used.begin(), used.end(), id) == used.end()) {
+            out.bodyId = id;
+        }
+    }
+    return Out::Success(std::move(out));
+}
+
+} // namespace
+
 kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSolidRequest& request, const std::atomic<bool>* stop) {
     using Out = kernel::Result<ScanSolid>;
     const auto scanBody = session.GetBodyShape(request.scanBodyId);
@@ -444,7 +548,8 @@ kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSoli
     if (!items) {
         return Out::Failure(items.error);
     }
-    const ScanSpace space(kernel::TrianglesOf(scanBody.value));
+    const auto scan = kernel::TrianglesOf(scanBody.value);
+    const ScanSpace space(scan);
     if (!(space.Volume() > 0.0)) {
         return Out::Failure("The scan encloses no volume");
     }
@@ -506,12 +611,13 @@ kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSoli
         best = {how, open, std::move(used), std::move(narrow), joined.value.spaces};
         return true;
     };
+    const auto begun = Clock::now();
     const auto search = [&](const std::function<bool(const Item&)>& isUsed, std::size_t most) {
         const std::array<Try, 7> tries{Try{0.02, 0.0}, Try{0.05, 0.0}, Try{0.02, 0.01}, Try{0.05, 0.01}, Try{0.1, 0.0}, Try{0.1, 0.01}, Try{0.2, 0.01}};
         for (std::size_t i = 0; i < std::min(most, tries.size()) && !IsStopped(stop); ++i) {
             const auto started = Clock::now();
             static_cast<void>(attempt(tries[i], isUsed, 0.0));
-            if (best.open < kClosed || since(started) > kSlowSeconds) {
+            if (best.open < kClosed || since(started) > kSlowSeconds || (request.fill && since(begun) > kSlowSeconds)) {
                 break;
             }
         }
@@ -532,7 +638,7 @@ kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSoli
         std::stable_sort(freeform.begin(), freeform.end(), [](const Item* a, const Item* b) { return a->area > b->area; });
         const auto started = Clock::now();
         for (const auto* one : freeform) {
-            if (best.open < kClosed || since(started) > kMostSeconds || IsStopped(stop)) {
+            if (request.fill || best.open < kClosed || since(started) > kMostSeconds || IsStopped(stop)) { // Filling is faster.
                 break;
             }
             const std::set<std::string> now(best.used.begin(), best.used.end());
@@ -546,12 +652,21 @@ kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSoli
     if (IsStopped(stop)) {
         return Out::Failure("Cancelled");
     }
+    std::string notFilled;
+    if (request.fill && !request.surfaceBodyIds.empty() && (best.used.empty() || best.open > kFills)) {
+        auto filled = MakeFilled(session, request, scan, space.Volume(), stop);
+        if (filled || IsStopped(stop)) {
+            return filled;
+        }
+        problem = best.used.empty() ? filled.error : problem;
+        notFilled = ". The solid can't follow the scan there: " + filled.error;
+    }
     if (best.used.empty()) {
         return Out::Failure(problem);
     }
     if (best.open > kMostOpen) {
         return Out::Failure("The surfaces leave too much of the part open: about " +
-                            std::to_string(static_cast<int>(std::lround(100.0 * std::min(1.0, best.open)))) + " % of it");
+                            std::to_string(static_cast<int>(std::lround(100.0 * std::min(1.0, best.open)))) + " % of it" + notFilled);
     }
 
     FeatureNode solid;

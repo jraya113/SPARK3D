@@ -3,6 +3,7 @@
 #include "feature_support.hpp"
 #include "space_sketch_features.hpp"
 #include "spark3d/document/free_surfaces.hpp"
+#include "spark3d/document/scan_cover.hpp"
 #include "spark3d/document/scan_solid.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/kernel/fitted_surface.hpp"
@@ -271,8 +272,9 @@ Outcome FromScan(const FeatureNode& f, const FeatureContext& context) {
         }
         surfaces.push_back(*body.shape);
     }
-    auto joined = JoinAroundScan(surfaces, kernel::TrianglesOf(*scan.shape),
-                                 {Get(f, param::kExtendBy, 1.0), Get(f, param::kGap, 0.1), f.toolBodyIds, KnownSpacesOf(f.text)});
+    const auto mesh = kernel::TrianglesOf(*scan.shape);
+    auto joined = IsScanCover(f.text) ? FollowScan(surfaces, f.toolBodyIds, mesh, f.text)
+                                      : JoinAroundScan(surfaces, mesh, {Get(f, param::kExtendBy, 1.0), Get(f, param::kGap, 0.1), f.toolBodyIds, KnownSpacesOf(f.text)});
     if (!joined) {
         return Fail(joined.error);
     }
