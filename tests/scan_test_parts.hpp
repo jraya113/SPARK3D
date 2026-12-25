@@ -15,8 +15,8 @@
 namespace spark3d::test {
 
 /// Moves each point by an error of about this size. The same on every computer, unlike std::normal_distribution.
-inline void Scatter(kernel::Triangles& mesh, double error) {
-    std::mt19937 numbers(7);
+inline void Scatter(kernel::Triangles& mesh, double error, unsigned int seed = 7) {
+    std::mt19937 numbers(seed);
     const auto next = [&numbers]() { return (static_cast<double>(numbers()) + 0.5) / 4294967296.0; };
     const auto draw = [&]() {
         const double first = next(); // One after the other, because C++ leaves the order within one product open

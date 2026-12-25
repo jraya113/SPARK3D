@@ -1,0 +1,571 @@
+#include "spark3d/document/scan_solid.hpp"
+
+#include "spark3d/document/feature_params.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/meshedit/distance_field.hpp"
+#include "surface_operations.hpp"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <limits>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <utility>
+
+namespace spark3d::document {
+
+using kernel::Shape;
+using kernel::Vec3;
+
+namespace {
+
+constexpr double kClosed = 0.005;      // A solid with less than this share open is good. Rounded edges alone leave about 0.003.
+constexpr double kMostOpen = 0.1;      // With more than this it would not be the part any more.
+constexpr double kWorse = 0.002;       // A rounded edge brings the volume closer to that of the scan, or hardly changes it.
+constexpr double kSlowSeconds = 20.0;  // After a try that took this long, no further one is made.
+
+double SizeOf(const Vec3& low, const Vec3& high) { return std::hypot(high.x - low.x, high.y - low.y, high.z - low.z); }
+
+bool IsStopped(const std::atomic<bool>* stop) { return stop && *stop; }
+
+double VolumeOf(const kernel::Triangles& mesh, const Vec3& from) {
+    double sum = 0.0;
+    for (const auto& corner : mesh.corners) {
+        const auto at = [&](std::size_t i) {
+            const Vec3& p = mesh.points[static_cast<std::size_t>(corner[i])];
+            return Vec3{p.x - from.x, p.y - from.y, p.z - from.z};
+        };
+        const Vec3 a = at(0), b = at(1), c = at(2);
+        sum += (a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)) / 6.0;
+    }
+    return sum;
+}
+
+class ScanSpace {
+public:
+    explicit ScanSpace(const kernel::Triangles& mesh)
+        : field_(mesh), size_(SizeOf(field_.Low(), field_.High())),
+          volume_(VolumeOf(mesh, {0.5 * (field_.Low().x + field_.High().x), 0.5 * (field_.Low().y + field_.High().y),
+                                  0.5 * (field_.Low().z + field_.High().z)})) {}
+
+    [[nodiscard]] double Size() const { return size_; }
+    [[nodiscard]] double Volume() const { return std::abs(volume_); }
+
+    /// How much of a closed space is inside the scan, from 0 to 1.
+    [[nodiscard]] double ShareInside(const Shape& space) const {
+        const auto mesh = kernel::MeshFromShape(space, 1.0e-3 * size_);
+        if (!mesh) {
+            return 0.0;
+        }
+        const meshedit::DistanceField own(mesh.value);
+        const Vec3 low = own.Low(), high = own.High();
+        constexpr int kEnough = 30;
+        int inside = 0, all = 0;
+        for (const int n : {8, 16, 32}) {
+            inside = all = 0;
+            const auto at = [n](double from, double to, int i) { return from + (to - from) * (i + 0.5) / n; };
+            for (int i = 0; i < n * n * n; ++i) {
+                const Vec3 p{at(low.x, high.x, i % n), at(low.y, high.y, i / n % n), at(low.z, high.z, i / (n * n))};
+                if (own.Winding(p) > 0.5) {
+                    ++all;
+                    inside += std::abs(field_.Winding(p)) > 0.5 ? 1 : 0; // Below 0 when the triangles are inside out
+                }
+            }
+            if (all >= kEnough) {
+                break;
+            }
+        }
+        return all > 0 ? static_cast<double>(inside) / all : 0.0;
+    }
+
+    /// How far the farthest surface has been moved away from the scan as a whole.
+    [[nodiscard]] double FarthestFrom(const std::vector<Shape>& surfaces) const {
+        double farthest = 0.0;
+        for (const auto& surface : surfaces) {
+            const auto mesh = kernel::MeshFromShape(surface, 1.0e-2 * size_);
+            if (!mesh || mesh.value.corners.empty()) {
+                continue;
+            }
+            double nearest = 2.0 * size_;
+            for (const auto& corner : mesh.value.corners) {
+                const auto at = [&](std::size_t k) { return mesh.value.points[static_cast<std::size_t>(corner[k])]; };
+                const Vec3 a = at(0), b = at(1), c = at(2);
+                for (const Vec3& p : {a, b, c, Vec3{(a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0, (a.z + b.z + c.z) / 3.0}}) {
+                    nearest = std::min(nearest, field_.NearestTo(p, nearest).distance);
+                }
+            }
+            farthest = std::max(farthest, nearest);
+        }
+        return farthest;
+    }
+
+    /// Like Join, for surfaces that may have changed since the known spaces were found.
+    [[nodiscard]] kernel::Result<kernel::Joined> JoinAgain(const std::vector<Shape>& surfaces, const kernel::JoinSpec& spec,
+                                                           const std::atomic<bool>* stop) const {
+        auto joined = Join(surfaces, spec, stop);
+        const auto lost = [&spec](const kernel::Result<kernel::Joined>& each) {
+            return std::count_if(spec.known.begin(), spec.known.end(), [&each](const auto& space) {
+                return space.second && !(each.ok && each.value.spaces.contains(space.first));
+            });
+        };
+        const auto before = lost(joined);
+        if (before == 0 || IsStopped(stop)) {
+            return joined;
+        }
+        // The others may no longer reach a surface that was moved outwards.
+        const double moved = FarthestFrom(surfaces);
+        if (moved <= spec.tolerance) {
+            return joined;
+        }
+        auto wider = spec;
+        wider.extend += moved;
+        auto again = Join(surfaces, wider, stop);
+        return again.ok && lost(again) < before ? again : joined;
+    }
+
+    [[nodiscard]] kernel::Result<kernel::Joined> Join(const std::vector<Shape>& surfaces, const kernel::JoinSpec& spec,
+                                                      const std::atomic<bool>* stop) const {
+        return kernel::JoinSurfaces(surfaces, spec, [this](const Shape& space) { return ShareInside(space); }, stop);
+    }
+
+private:
+    meshedit::DistanceField field_;
+    double size_ = 0.0, volume_ = 0.0;
+};
+
+/// One body of a surface, and the step that made it
+struct Item {
+    std::string bodyId;
+    std::string featureId; // Only of an exact surface that nothing has changed since
+    Shape shape;           // As it is in the document
+    Shape own;             // Without the part that it was extended by
+    double width = 0.0;
+};
+
+kernel::Result<std::vector<Item>> ItemsOf(const ICommandSession& session, const std::vector<std::string>& bodyIds) {
+    using Out = kernel::Result<std::vector<Item>>;
+    const auto features = session.ListFeatures();
+    std::vector<Item> items;
+    for (const auto& id : bodyIds) {
+        const auto shape = session.GetBodyShape(id);
+        if (!shape) {
+            return Out::Failure(shape.error);
+        }
+        Item item{id, {}, shape.value, shape.value, 0.0};
+        const FeatureNode* maker = nullptr;
+        bool isChanged = false;
+        for (const auto& f : features) {
+            maker = f.outputBodyId == id && f.type == FeatureType::FittedSurface ? &f : maker;
+            isChanged = isChanged || f.targetBodyId == id || f.toolBodyId == id || std::find(f.toolBodyIds.begin(), f.toolBodyIds.end(), id) != f.toolBodyIds.end();
+        }
+        if (maker && !isChanged) {
+            item.featureId = maker->id;
+            auto plain = *maker;
+            plain.parameters[param::kExtendBy] = 0.0;
+            if (const auto made = ShapeOfFitted(plain)) {
+                item.own = made.value;
+            }
+        }
+        const auto area = kernel::KernelAdapter::ComputeSurfaceArea(item.own);
+        const auto box = kernel::KernelAdapter::ComputeBoundingBox(item.own);
+        if (area && box) {
+            item.width = area.value / std::max(SizeOf(box.value.min, box.value.max), 1.0e-9);
+        }
+        items.push_back(std::move(item));
+    }
+    return Out::Success(std::move(items));
+}
+
+std::vector<Shape> OwnShapes(const std::vector<Item>& items) {
+    std::vector<Shape> shapes;
+    for (const auto& item : items) {
+        shapes.push_back(item.own);
+    }
+    return shapes;
+}
+
+/// Edges that differ only by the error of the scan get one radius.
+double RadiusFor(const std::vector<double>& radii, double tolerance, const std::vector<double>& steps) {
+    double sum = 0.0;
+    for (const double radius : radii) {
+        sum += radius;
+    }
+    const double mean = sum / static_cast<double>(radii.size());
+    if (radii.front() - radii.back() < 1.0e-6) {
+        return radii.front();
+    }
+    for (const double step : steps) {
+        const double round = step > 0.0 ? std::round(mean / step) * step : 0.0;
+        if (round > 0.0 && std::abs(round - mean) <= std::max(0.02 * mean, 0.5 * tolerance)) {
+            return round;
+        }
+    }
+    return mean;
+}
+
+class EdgeRounder {
+public:
+    EdgeRounder(ICommandSession& session, std::string bodyId, std::vector<Shape> surfaces, double tolerance, double scanVolume)
+        : session_(session), bodyId_(std::move(bodyId)), surfaces_(std::move(surfaces)), tolerance_(tolerance), scanVolume_(scanVolume) {}
+
+    /// Rounds the edges together, or one after the other when that fails. Returns those that were made.
+    std::vector<kernel::Rounding> Round(const std::vector<kernel::Rounding>& group, double radius) {
+        if (Add(group, radius)) {
+            return group;
+        }
+        std::vector<kernel::Rounding> made;
+        std::vector<std::string> steps;
+        for (const auto& one : group) {
+            if (group.size() > 1 && Add({one}, radius)) {
+                made.push_back(one);
+                steps.push_back(last_);
+            }
+        }
+        if (made.size() > 1) { // Those that work also share one step, unless that fails.
+            Remove(steps);
+            if (!Add(made, radius)) {
+                std::erase_if(made, [&](const auto& one) { return !Add({one}, radius); });
+            }
+        }
+        return made;
+    }
+
+private:
+    bool Add(const std::vector<kernel::Rounding>& group, double radius) {
+        const auto solid = session_.GetBodyShape(bodyId_);
+        if (!solid) {
+            return false;
+        }
+        std::set<int> edges;
+        for (const auto& rounding : group) {
+            const auto found = kernel::EdgesOfRounding(solid.value, surfaces_, rounding, tolerance_);
+            if (!found || found.value.empty()) {
+                return false;
+            }
+            edges.insert(found.value.begin(), found.value.end());
+        }
+        FeatureNode fillet;
+        fillet.type = FeatureType::Fillet;
+        fillet.name = "Fillet";
+        fillet.targetBodyId = bodyId_;
+        fillet.parameters[param::kRadius] = radius;
+        for (const auto& edge : session_.ListEdges(bodyId_)) {
+            if (edges.contains(edge.currentIndex)) {
+                fillet.targetEdgeIds.push_back(edge.id);
+            }
+        }
+        const double before = Apart();
+        if (fillet.targetEdgeIds.size() != edges.size()) {
+            return false;
+        }
+        const auto added = session_.AddFeature(fillet);
+        if (!added.ok || added.affectedFeatureIds.empty()) {
+            return false;
+        }
+        last_ = added.affectedFeatureIds.front();
+        if (Apart() <= before + kWorse * scanVolume_) {
+            return true;
+        }
+        Remove({last_}); // It was no rounding of an edge after all.
+        return false;
+    }
+    void Remove(const std::vector<std::string>& steps) {
+        for (auto it = steps.rbegin(); it != steps.rend(); ++it) {
+            static_cast<void>(session_.RemoveFeature(*it));
+        }
+    }
+    [[nodiscard]] double Apart() const {
+        const auto volume = session_.GetBodyVolume(bodyId_);
+        return volume ? std::abs(volume.value - scanVolume_) : std::numeric_limits<double>::max();
+    }
+
+    ICommandSession& session_;
+    std::string bodyId_;
+    std::vector<Shape> surfaces_;
+    double tolerance_, scanVolume_;
+    std::string last_; // The step that was added last
+};
+
+bool IsSame(const kernel::Triangles& a, const kernel::Triangles& b) {
+    return a.corners == b.corners && a.points.size() == b.points.size() &&
+           std::equal(a.points.begin(), a.points.end(), b.points.begin(),
+                      [](const Vec3& p, const Vec3& q) { return p.x == q.x && p.y == q.y && p.z == q.z; });
+}
+
+/// The last solids. Every change of a document rebuilds all of its steps, and joining takes seconds for a large part.
+class LastSolids {
+public:
+    struct Entry {
+        std::string surfaces; // All that the result depends on, besides the scan
+        kernel::Triangles scan;
+        kernel::Joined joined;
+    };
+    static LastSolids& Get() {
+        static LastSolids all;
+        return all;
+    }
+    std::optional<kernel::Joined> Find(const std::string& surfaces, const kernel::Triangles& scan) {
+        const std::scoped_lock lock(mutex_);
+        const auto found = std::find_if(entries_.begin(), entries_.end(), [&](const Entry& e) { return e.surfaces == surfaces && IsSame(e.scan, scan); });
+        if (found == entries_.end()) {
+            return std::nullopt;
+        }
+        std::rotate(entries_.begin(), found, found + 1);
+        return entries_.front().joined;
+    }
+    void Keep(Entry entry) {
+        const std::scoped_lock lock(mutex_);
+        entries_.insert(entries_.begin(), std::move(entry));
+        if (entries_.size() > kMost) {
+            entries_.pop_back();
+        }
+    }
+
+private:
+    static constexpr std::size_t kMost = 4;
+    std::mutex mutex_;
+    std::vector<Entry> entries_;
+};
+
+} // namespace
+
+kernel::Result<kernel::Joined> JoinAroundScan(const std::vector<Shape>& surfaces, const kernel::Triangles& scan,
+                                              const kernel::JoinSpec& spec, const std::atomic<bool>* stop) {
+    if (scan.corners.empty()) {
+        return kernel::Result<kernel::Joined>::Failure("The scan has to be a mesh");
+    }
+    std::string key = std::to_string(std::bit_cast<std::uint64_t>(spec.extend)) + " " + std::to_string(std::bit_cast<std::uint64_t>(spec.tolerance)) + " " +
+                      TextOf(spec.known);
+    for (std::size_t i = 0; i < surfaces.size(); ++i) {
+        const auto text = kernel::KernelAdapter::SerializeBrep(surfaces[i]);
+        if (!text) {
+            return ScanSpace(scan).JoinAgain(surfaces, spec, stop);
+        }
+        key += "\n" + (i < spec.names.size() ? spec.names[i] : std::string()) + "\n" + text.value;
+    }
+    if (auto known = LastSolids::Get().Find(key, scan)) {
+        return kernel::Result<kernel::Joined>::Success(std::move(*known));
+    }
+    auto joined = ScanSpace(scan).JoinAgain(surfaces, spec, stop);
+    if (joined) {
+        LastSolids::Get().Keep({std::move(key), scan, joined.value});
+    }
+    return joined;
+}
+
+std::string TextOf(const kernel::KnownSpaces& spaces) {
+    std::string text;
+    for (const auto& [key, isPart] : spaces) {
+        std::array<char, 16> digits{};
+        const auto end = std::to_chars(digits.data(), digits.data() + digits.size(), key, 16).ptr;
+        text += (text.empty() ? "" : " ") + std::string(isPart ? "+" : "-") + std::string(digits.data(), end);
+    }
+    return text;
+}
+
+kernel::KnownSpaces KnownSpacesOf(std::string_view text) {
+    kernel::KnownSpaces spaces;
+    while (!text.empty()) {
+        const auto word = text.substr(0, text.find(' '));
+        text.remove_prefix(std::min(text.size(), word.size() + 1));
+        std::uint64_t key = 0;
+        if (word.size() > 1 && (word.front() == '+' || word.front() == '-') &&
+            std::from_chars(word.data() + 1, word.data() + word.size(), key, 16).ptr == word.data() + word.size()) {
+            spaces[key] = word.front() == '+';
+        }
+    }
+    return spaces;
+}
+
+kernel::Result<OpenPlaces> FindOpenPlaces(const kernel::Triangles& scan, const std::vector<Shape>& surfaces, double reach,
+                                          const std::atomic<bool>* stop) {
+    using Out = kernel::Result<OpenPlaces>;
+    kernel::Triangles all;
+    for (const auto& surface : surfaces) {
+        if (IsStopped(stop)) {
+            return Out::Failure("Cancelled");
+        }
+        const auto mesh = kernel::MeshFromShape(surface, 0.25 * reach);
+        if (!mesh) {
+            continue;
+        }
+        const auto first = static_cast<std::uint32_t>(all.points.size());
+        all.points.insert(all.points.end(), mesh.value.points.begin(), mesh.value.points.end());
+        for (const auto& corner : mesh.value.corners) {
+            all.corners.push_back({corner[0] + first, corner[1] + first, corner[2] + first});
+        }
+    }
+    OpenPlaces out;
+    out.isOpen.assign(scan.corners.size(), 1);
+    out.share = scan.corners.empty() ? 0.0 : 1.0;
+    if (all.corners.empty()) {
+        return Out::Success(std::move(out));
+    }
+    const meshedit::DistanceField field(all);
+    double open = 0.0, whole = 0.0;
+    for (std::size_t i = 0; i < scan.corners.size(); ++i) {
+        if (i % 1024 == 0 && IsStopped(stop)) {
+            return Out::Failure("Cancelled");
+        }
+        const auto at = [&](std::size_t k) { return scan.points[static_cast<std::size_t>(scan.corners[i][k])]; };
+        const Vec3 a = at(0), b = at(1), c = at(2);
+        const Vec3 u{b.x - a.x, b.y - a.y, b.z - a.z}, v{c.x - a.x, c.y - a.y, c.z - a.z};
+        const double area = 0.5 * std::hypot(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
+        const Vec3 middle{(a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0, (a.z + b.z + c.z) / 3.0};
+        out.isOpen[i] = field.NearestTo(middle, 1.01 * reach).distance > reach ? 1 : 0;
+        whole += area;
+        open += out.isOpen[i] ? area : 0.0;
+    }
+    out.share = whole > 0.0 ? open / whole : 0.0;
+    return Out::Success(std::move(out));
+}
+
+kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSolidRequest& request, const std::atomic<bool>* stop) {
+    using Out = kernel::Result<ScanSolid>;
+    const auto scanBody = session.GetBodyShape(request.scanBodyId);
+    if (!scanBody || !kernel::IsMesh(scanBody.value)) {
+        return Out::Failure(scanBody ? "The scan has to be a mesh" : scanBody.error);
+    }
+    const auto items = ItemsOf(session, request.surfaceBodyIds);
+    if (!items) {
+        return Out::Failure(items.error);
+    }
+    const ScanSpace space(kernel::TrianglesOf(scanBody.value));
+    if (!(space.Volume() > 0.0)) {
+        return Out::Failure("The scan encloses no volume");
+    }
+
+    std::vector<kernel::Rounding> roundings;
+    if (request.roundings) {
+        if (auto found = kernel::FindRoundings(OwnShapes(items.value), request.tolerance)) {
+            roundings = std::move(found.value);
+        }
+        std::erase_if(roundings, [&](const auto& r) { return items.value[static_cast<std::size_t>(r.surface)].featureId.empty(); });
+    }
+    std::set<int> isRounding;
+    for (const auto& rounding : roundings) {
+        isRounding.insert(rounding.surface);
+    }
+
+    // Surfaces have to cross to close a solid, but far ones cut the space into many narrow parts.
+    struct Try {
+        double extend, narrowest; // As shares of the size of the scan
+    };
+    struct Best {
+        Try how{};
+        double open = std::numeric_limits<double>::max();
+        std::vector<std::string> used, narrow;
+        kernel::KnownSpaces spaces;
+    } best;
+    std::string problem = "Select the surfaces of the scan";
+    std::set<std::pair<double, std::size_t>> done;
+    for (const Try how : {Try{0.02, 0.0}, Try{0.05, 0.0}, Try{0.02, 0.01}, Try{0.05, 0.01}, Try{0.1, 0.0}, Try{0.1, 0.01}, Try{0.2, 0.01}}) {
+        std::vector<Shape> shapes;
+        std::vector<std::string> used, narrow;
+        for (std::size_t i = 0; i < items.value.size(); ++i) {
+            const auto& item = items.value[i];
+            if (isRounding.contains(static_cast<int>(i))) {
+                continue;
+            }
+            if (item.width < how.narrowest * space.Size()) {
+                narrow.push_back(item.bodyId);
+                continue;
+            }
+            shapes.push_back(item.shape);
+            used.push_back(item.bodyId);
+        }
+        if (shapes.empty() || !done.emplace(how.extend, used.size()).second) {
+            continue;
+        }
+        const auto started = std::chrono::steady_clock::now();
+        const auto joined = space.Join(shapes, {how.extend * space.Size(), request.tolerance, used}, stop);
+        if (IsStopped(stop)) {
+            return Out::Failure("Cancelled");
+        }
+        if (joined) {
+            const double open = (joined.value.doubtful + std::max(0.0, space.Volume() - joined.value.covered)) / space.Volume();
+            if (open < best.open) {
+                best = {how, open, std::move(used), std::move(narrow), joined.value.spaces};
+            }
+        } else {
+            problem = joined.error;
+        }
+        const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+        if (best.open < kClosed || took.count() > kSlowSeconds) {
+            break;
+        }
+    }
+    if (best.used.empty()) {
+        return Out::Failure(problem);
+    }
+    if (best.open > kMostOpen) {
+        return Out::Failure("The surfaces leave too much of the part open: about " +
+                            std::to_string(static_cast<int>(std::lround(100.0 * std::min(1.0, best.open)))) + " % of it");
+    }
+
+    FeatureNode solid;
+    solid.type = FeatureType::ScanSolid;
+    solid.name = "Solid from Scan";
+    solid.toolBodyId = request.scanBodyId;
+    solid.toolBodyIds = best.used;
+    solid.parameters = {{param::kExtendBy, best.how.extend * space.Size()}, {param::kGap, request.tolerance}};
+    solid.text = TextOf(best.spaces); // The scan can't tell any more once a surface is far from it.
+    const auto added = session.AddFeature(solid);
+    if (!added.ok || added.affectedBodyIds.empty()) {
+        return Out::Failure(added.error);
+    }
+    ScanSolid out;
+    out.scanVolume = space.Volume();
+    out.open = best.open;
+    out.tooNarrow = std::move(best.narrow);
+    for (const auto& body : session.ListBodies()) {
+        if (std::find(added.affectedBodyIds.begin(), added.affectedBodyIds.end(), body.id) != added.affectedBodyIds.end() &&
+            body.id != request.scanBodyId) {
+            out.bodyId = body.id;
+        }
+    }
+
+    // Large ones first, because a small rounding can run around a large one, but not the other way.
+    std::vector<kernel::Rounding> edges, corners;
+    std::partition_copy(roundings.begin(), roundings.end(), std::back_inserter(corners), std::back_inserter(edges),
+                        [](const auto& r) { return r.second < 0; });
+    std::stable_sort(edges.begin(), edges.end(), [](const auto& a, const auto& b) { return a.radius > b.radius; });
+    EdgeRounder rounder(session, out.bodyId, OwnShapes(items.value), request.tolerance, space.Volume());
+    std::vector<kernel::Rounding> made;
+    for (std::size_t from = 0; from < edges.size();) {
+        if (IsStopped(stop)) {
+            return Out::Failure("Cancelled");
+        }
+        std::vector<kernel::Rounding> group;
+        std::vector<double> radii;
+        const double largest = edges[from].radius;
+        for (; from < edges.size() && largest - edges[from].radius <= std::max(0.08 * largest, request.tolerance); ++from) {
+            group.push_back(edges[from]);
+            radii.push_back(edges[from].radius);
+        }
+        const auto rounded = rounder.Round(group, RadiusFor(radii, request.tolerance, request.steps));
+        made.insert(made.end(), rounded.begin(), rounded.end());
+    }
+    out.roundings = static_cast<int>(made.size());
+    out.roundingsLeft = static_cast<int>(edges.size() - made.size());
+    if (out.roundingsLeft == 0) {
+        made.insert(made.end(), corners.begin(), corners.end());
+    }
+    for (const auto& rounding : made) { // The Fillet step holds the size now.
+        static_cast<void>(session.RemoveFeature(items.value[static_cast<std::size_t>(rounding.surface)].featureId));
+    }
+    if (const auto volume = session.GetBodyVolume(out.bodyId)) {
+        out.volume = volume.value;
+    }
+    return Out::Success(std::move(out));
+}
+
+} // namespace spark3d::document

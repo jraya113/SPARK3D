@@ -64,6 +64,7 @@ struct FeatureOutcome {
     /// IDs for the faces and edges of a new body, by index. They follow the ID of the body.
     const std::vector<std::string>* faceIds = nullptr;
     const std::vector<std::string>* edgeIds = nullptr;
+    std::vector<std::string> newFaceIds{}, newEdgeIds{}; // The same for a feature that makes them itself
     std::vector<OtherBody> others{};
     std::vector<kernel::Plane3> frames{}; // For FeatureNode::frames. Of a pattern: where the copies are
     std::string bodyName{}; // Of `shape`, when it is new. Empty takes the name of the feature

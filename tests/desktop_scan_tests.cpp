@@ -250,6 +250,68 @@ TEST_F(DesktopScanTest, FitsExactSurfaces) {
     EXPECT_TRUE(Stored(body).of.empty());
 }
 
+TEST_F(DesktopScanTest, MakesASolidFromTheSurfaces) {
+    const auto scan = AddScan();
+    ClickAndUse(QStringLiteral("scanSolidButton"), [&](QDialog& panel) {
+        EXPECT_NE(Facts(panel).find("no surface yet"), std::string::npos) << Facts(panel);
+        panel.accept();
+        EXPECT_TRUE(panel.isVisibleTo(&workspace)) << "there are no surfaces";
+        panel.reject();
+    });
+    ClickAndUse(QStringLiteral("fitSurfacesButton"), [&](QDialog& panel) { panel.accept(); });
+    EXPECT_TRUE(Error().empty()) << Error();
+    ASSERT_EQ(session.ListBodies().size(), 8U);
+    const auto before = session.ListFeatures().size();
+    ClickAndUse(QStringLiteral("scanSolidButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(view_->HasPainting());
+        EXPECT_NE(Facts(panel).find("whole scan"), std::string::npos) << Facts(panel);
+        panel.accept();
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_FALSE(view_->HasPainting());
+    const auto bodies = session.ListBodies();
+    ASSERT_EQ(bodies.size(), 2U) << "the scan and the solid";
+    EXPECT_EQ(view_->HiddenBodies(), std::vector<std::string>{scan});
+    const auto& solid = bodies.front().id == scan ? bodies.back() : bodies.front();
+    const double truth = kernel::KernelAdapter::ComputeVolume(spark3d::test::BlockWithHole()).value;
+    EXPECT_NEAR(session.GetBodyVolume(solid.id).value, truth, 3.0e-3 * truth);
+    EXPECT_EQ(solid.faceCount, 7);
+
+    // Its step opens and keeps what it uses.
+    const auto step = session.ListFeatures().back();
+    ASSERT_EQ(step.type, FeatureType::ScanSolid);
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenPanel();
+        ASSERT_NE(panel, nullptr);
+        Accept(*panel, {{"extendBy", 3.0}});
+    });
+    workspace.EditStep(step.id);
+    EXPECT_TRUE(Error().empty()) << Error();
+    const auto edited = session.ListFeatures().back();
+    EXPECT_NEAR(edited.parameters.at("extendBy"), 3.0, 1.0e-9);
+    EXPECT_EQ(edited.toolBodyId, step.toolBodyId);
+    EXPECT_EQ(edited.toolBodyIds, step.toolBodyIds);
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListFeatures().size(), before) << "all in one step";
+}
+
+TEST_F(DesktopScanTest, MakeSolidShowsWhereASurfaceIsMissing) {
+    AddScan();
+    ClickAndUse(QStringLiteral("fitSurfacesButton"), [&](QDialog& panel) {
+        panel.findChild<QListWidget*>(QStringLiteral("surfaces"))->item(0)->setCheckState(Qt::Unchecked);
+        panel.accept();
+    });
+    const auto content = session.ContentId();
+    ClickAndUse(QStringLiteral("scanSolidButton"), [&](QDialog& panel) {
+        EXPECT_NE(Facts(panel).find("has no surface"), std::string::npos) << Facts(panel);
+        Answer(QMessageBox::Ok);
+        panel.accept();
+    });
+    EXPECT_NE(Error().find("close"), std::string::npos) << Error();
+    EXPECT_EQ(session.ContentId(), content);
+}
+
 TEST_F(DesktopScanTest, FitSurfacesNeedsAChoice) {
     AddScan();
     const auto content = session.ContentId();

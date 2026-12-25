@@ -25,6 +25,7 @@ add_library(spark3d_kernel STATIC
     src/molded_part.cpp
     src/bonded_area.cpp
     src/ply.cpp
+    src/solid_from_surfaces.cpp
     src/solid_features.cpp
     src/smooth_fillets.cpp
     src/solid_loft.cpp
