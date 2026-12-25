@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <span>
 #include <string>
 
 namespace spark3d::document {
@@ -126,12 +127,12 @@ kernel::Result<sheetmetal::DevelopmentPtr> DevelopmentOf(const ICommandSession& 
 } // namespace
 
 std::optional<sheetmetal::SheetMetalRule> FindSheetMetalRule(
-    const std::vector<FeatureNode>& features, std::string_view bodyId) {
+    std::span<const FeatureNode> features, std::string_view bodyId) {
     const auto* maker = SheetMakerOf(features, bodyId);
     return maker ? std::optional(RuleOf(*maker)) : std::nullopt;
 }
 
-const FeatureNode* SheetMakerOf(const std::vector<FeatureNode>& features, std::string_view bodyId) {
+const FeatureNode* SheetMakerOf(std::span<const FeatureNode> features, std::string_view bodyId) {
     // Backwards, because a later feature can make a new body from an earlier one.
     std::string body(bodyId);
     for (auto f = features.rbegin(); f != features.rend(); ++f) {

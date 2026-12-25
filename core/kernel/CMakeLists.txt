@@ -1,3 +1,5 @@
+find_package(Threads REQUIRED)
+
 set(SPARK3D_OCCT_LIBS
     TKernel
     TKMath
@@ -18,6 +20,8 @@ set(SPARK3D_OCCT_LIBS
 
 add_library(spark3d_kernel STATIC
     src/kernel_adapter.cpp
+    src/placed_copy.cpp
+    src/placed_copy.hpp
     src/shape_placement.cpp
     src/decal_place.cpp
     src/sketch_profile.cpp
@@ -25,6 +29,7 @@ add_library(spark3d_kernel STATIC
     src/molded_part.cpp
     src/bonded_area.cpp
     src/ply.cpp
+    src/solid_from_surfaces.cpp
     src/solid_features.cpp
     src/smooth_fillets.cpp
     src/solid_loft.cpp
@@ -95,6 +100,7 @@ target_link_libraries(spark3d_kernel
     PUBLIC
         spark3d_compile_options
     PRIVATE
+        Threads::Threads
         ${SPARK3D_OCCT_LIBS}
 )
 

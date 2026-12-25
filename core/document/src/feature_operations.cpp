@@ -702,7 +702,7 @@ Outcome PatternFollow(const FeatureNode& f, const FeatureContext& context) {
     for (int i = 0; i < static_cast<int>(places.size()); ++i) {
         if (i != seed) {
             const auto to = MotionBetween(places[static_cast<std::size_t>(seed)], places[static_cast<std::size_t>(i)]);
-            motions.push_back({[to](const Shape& shape) { return kernel::PlaceOnFrame(shape, to); }, to});
+            motions.push_back({[to](const Shape& shape) { return kernel::PlaceCopy(shape, to); }, to});
         }
     }
     return Repeat(f, context, motions);
@@ -1830,7 +1830,7 @@ Outcome Place(const FeatureNode& f, const FeatureContext& context) {
     if (f.component->shape.IsNull()) {
         return Fail(f.component->error);
     }
-    auto placed = Done(kernel::PlaceOnFrame(f.component->shape, f.plane));
+    auto placed = Done(context.placed ? kernel::Result<kernel::Shape>::Success(context.placed) : kernel::PlaceCopy(f.component->shape, f.plane));
     if (placed) {
         placed.value.faceIds = &f.component->faceIds;
         placed.value.edgeIds = &f.component->edgeIds;
@@ -1986,6 +1986,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::ControlPoints:
     case FeatureType::Untrim:
     case FeatureType::FittedSurface:
+    case FeatureType::ScanSolid:
     case FeatureType::Unstitch:
     case FeatureType::ReverseNormal:
     case FeatureType::ReplaceFace: return EvaluateSurface(f, context);

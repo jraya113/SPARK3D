@@ -194,6 +194,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::FacePattern: return "face-pattern";
     case FeatureType::ConnectFaces: return "connect-faces";
     case FeatureType::FittedSurface: return "scan-surfaces";
+    case FeatureType::ScanSolid: return "scan-solid";
     case FeatureType::Shaft: return "shaft";
     case FeatureType::Spring: return "spring";
     case FeatureType::Bearing: return "bearing";

@@ -98,6 +98,8 @@ void DesktopWorkspace::BuildManageTab() {
                                       [this]() { OnPlaceScan(); }, tr("Lines a 3D scan up with the axes")}),
                MakeLargeButton(this, {QStringLiteral("fitSurfacesButton"), tr("Fit\nSurfaces"), QStringLiteral("scan-surfaces"),
                                       [this]() { OnFitSurfaces(); }, tr("Puts exact flat and round surfaces on the regions of a 3D scan")}),
+               MakeLargeButton(this, {QStringLiteral("scanSolidButton"), tr("Make\nSolid"), QStringLiteral("scan-solid"),
+                                      [this]() { OnScanSolid(); }, tr("Joins the surfaces of a 3D scan to one solid")}),
                MakeLargeButton(this, {QStringLiteral("scanDeviationButton"), tr("Scan\nDeviation"), QStringLiteral("scan-deviation"),
                                       [this]() { OnScanDeviation(); }, tr("Shows in color how far a model is from a scan")})}},
              {tr("Export"),

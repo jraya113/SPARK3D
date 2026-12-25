@@ -3,6 +3,7 @@
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <TopoDS_Shape.hxx>
+#include <gp_Trsf.hxx>
 
 namespace spark3d::kernel {
 
@@ -14,5 +15,14 @@ namespace spark3d::kernel {
 
 /// The other way round. The shape must not be changed afterwards.
 [[nodiscard]] Shape FromOcctShape(const TopoDS_Shape& shape);
+
+/// Where a shape comes from that PlaceCopy made.
+struct CopyOrigin {
+    Shape original; // Never a copy itself
+    gp_Trsf place;
+};
+
+/// Null for a shape that is no such copy. Its faces and edges are in the same order as those of the original.
+[[nodiscard]] const CopyOrigin* OriginOf(const Shape& shape) noexcept;
 
 } // namespace spark3d::kernel

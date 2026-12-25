@@ -5,6 +5,7 @@
 #include "spark3d/kernel/occt_shape.hpp"
 
 #include "mass_properties.hpp"
+#include "placed_copy.hpp"
 #include "shape_impl.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -92,6 +93,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <mutex>
 #include <numbers>
 #include <sstream>
 
@@ -632,6 +634,10 @@ double ThroughDepth(const TopoDS_Shape& shape, const Vec3& origin) {
 }
 
 } // namespace
+
+BoundingBox BoundsOf(const TopoDS_Shape& shape) {
+    return ComputeBoundsForShape(shape);
+}
 
 Shape::Shape(std::shared_ptr<const ShapeImpl> impl) noexcept
     : impl_(std::move(impl)) {}
@@ -2563,8 +2569,16 @@ Result<double> KernelAdapter::ComputeVolume(const Shape& shape) {
     if (shape.IsNull()) {
         return Result<double>::Failure("ComputeVolume: shape is null");
     }
+    if (const auto known = VolumeOfCopy(shape)) {
+        return Result<double>::Success(*known);
+    }
     try {
-        return Result<double>::Success(VolumeProperties(UnwrapShape(shape)).Mass());
+        ShapeMeasures& measures = shape.Impl()->measures;
+        const std::scoped_lock lock(measures.busy);
+        if (!measures.volume) {
+            measures.volume = VolumeProperties(UnwrapShape(shape)).Mass();
+        }
+        return Result<double>::Success(*measures.volume);
     } catch (const Standard_Failure& ex) {
         return Result<double>::Failure(FormatFailure("ComputeVolume", ex));
     }
@@ -2602,8 +2616,16 @@ Result<BoundingBox> KernelAdapter::ComputeBoundingBox(const Shape& shape) {
     if (shape.IsNull()) {
         return Result<BoundingBox>::Failure("ComputeBoundingBox: shape is null");
     }
+    if (const auto known = BoundsOfCopy(shape)) {
+        return Result<BoundingBox>::Success(*known);
+    }
     try {
-        return Result<BoundingBox>::Success(ComputeBoundsForShape(UnwrapShape(shape)));
+        ShapeMeasures& measures = shape.Impl()->measures;
+        const std::scoped_lock lock(measures.busy);
+        if (!measures.whole) {
+            measures.whole = ComputeBoundsForShape(UnwrapShape(shape));
+        }
+        return Result<BoundingBox>::Success(*measures.whole);
     } catch (const Standard_Failure& ex) {
         return Result<BoundingBox>::Failure(FormatFailure("ComputeBoundingBox", ex));
     }
@@ -2613,6 +2635,15 @@ std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
     std::vector<FaceInfo> result;
     if (shape.IsNull()) {
         return result;
+    }
+    if (auto known = FacesOfCopy(shape)) {
+        return std::move(*known);
+    }
+    // A shape never changes, and opening a file asks for its faces several times.
+    ShapeMeasures& measures = shape.Impl()->measures;
+    const std::scoped_lock lock(measures.busy);
+    if (measures.faces) {
+        return *measures.faces;
     }
     ShapeIndexedMap faceMap;
     TopExp::MapShapes(UnwrapShape(shape), TopAbs_FACE, faceMap);
@@ -2648,6 +2679,7 @@ std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
         }
         result.push_back(info);
     }
+    measures.faces = result;
     return result;
 }
 
@@ -2655,6 +2687,14 @@ std::vector<EdgeInfo> KernelAdapter::EnumerateEdges(const Shape& shape) {
     std::vector<EdgeInfo> result;
     if (shape.IsNull()) {
         return result;
+    }
+    if (auto known = EdgesOfCopy(shape)) {
+        return std::move(*known);
+    }
+    ShapeMeasures& measures = shape.Impl()->measures;
+    const std::scoped_lock lock(measures.busy);
+    if (measures.edges) {
+        return *measures.edges;
     }
     ShapeIndexedMap edgeMap;
     TopExp::MapShapes(UnwrapShape(shape), TopAbs_EDGE, edgeMap);
@@ -2690,6 +2730,7 @@ std::vector<EdgeInfo> KernelAdapter::EnumerateEdges(const Shape& shape) {
         }
         result.push_back(info);
     }
+    measures.edges = result;
     return result;
 }
 

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <map>
+#include <span>
 
 namespace spark3d::document {
 
@@ -613,7 +614,7 @@ private:
     std::map<std::string, Part> parts_; // By the body of the nose, tube or transition
 };
 
-Builder Build(const std::vector<FeatureNode>& features) {
+Builder Build(std::span<const FeatureNode> features) {
     Builder builder;
     for (const auto& f : features) {
         if (IsRocketPart(f.type) && IsActive(f)) {
@@ -645,15 +646,15 @@ double UsualShapeParameter(NoseShape shape) {
     }
 }
 
-std::vector<Rocket> RocketsOf(const std::vector<FeatureNode>& features) {
+std::vector<Rocket> RocketsOf(std::span<const FeatureNode> features) {
     return Build(features).Take();
 }
 
-std::string RocketPartProblem(const std::vector<FeatureNode>& earlier, const FeatureNode& part) {
+std::string RocketPartProblem(std::span<const FeatureNode> earlier, const FeatureNode& part) {
     return Build(earlier).Add(part).error;
 }
 
-std::optional<RocketJoint> RocketJointOf(const std::vector<FeatureNode>& features, const std::string& bodyId) {
+std::optional<RocketJoint> RocketJointOf(std::span<const FeatureNode> features, const std::string& bodyId) {
     const Builder builder = Build(features);
     const Part* part = builder.Find(bodyId);
     if (!part) {

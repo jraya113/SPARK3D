@@ -939,7 +939,8 @@ kernel::Result<sheetmetal::FoldPath> FoldPathOf(const ICommandSession& session, 
     };
     std::map<std::string, Parts, std::less<>> bodies;
     FeatureContext context;
-    context.earlierFeatures = session.ListFeatures();
+    const auto features = session.ListFeatures();
+    context.earlierFeatures = features;
     context.findBody = [&](std::string_view id) {
         auto it = bodies.find(id);
         if (it == bodies.end()) {

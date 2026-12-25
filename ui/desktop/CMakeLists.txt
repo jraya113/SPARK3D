@@ -104,6 +104,7 @@ add_library(spark3d_ui_desktop STATIC
     src/mold_checks.cpp
     src/fit_surfaces_command.cpp
     src/scan_commands.cpp
+    src/scan_solid_command.cpp
     src/scan_panels.cpp
     src/surface_painting.hpp
     src/print_commands.cpp

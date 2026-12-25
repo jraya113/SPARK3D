@@ -575,7 +575,8 @@ void Workspace::Send(const std::vector<std::pair<fs::path, std::string>>& conten
     }
 }
 
-std::vector<std::string> Workspace::CheckIn(const std::vector<Id>& files, const std::string& comment, bool keepCheckedOut) {
+std::vector<std::string> Workspace::CheckIn(const std::vector<Id>& files, const std::string& comment, bool keepCheckedOut,
+                                            std::vector<std::string>* unchanged) {
     Commit commit;
     commit.comment = comment;
     commit.keepCheckedOut = keepCheckedOut;
@@ -604,7 +605,11 @@ std::vector<std::string> Workspace::CheckIn(const std::vector<Id>& files, const 
         CommitItem item = ItemFor(path, file.path);
         item.file = file.id;
         item.baseVersion = entry->second.version;
-        versions.push_back(file.version + (item.content != file.content ? 1 : 0));
+        const bool changed = item.content != file.content;
+        versions.push_back(file.version + (changed ? 1 : 0));
+        if (!changed && unchanged) {
+            unchanged->push_back(file.path);
+        }
         take(std::move(item), path);
     }
     // Parts that were made next to the assembly go into the vault with it. The list grows on the way.

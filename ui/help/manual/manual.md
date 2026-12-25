@@ -55,8 +55,8 @@ The processor and the memory matter most. [Realistic pictures](#render) and [sim
 | Assembly | Time to open | Most memory | Pictures per second while the view turns |
 | --- | --- | --- | --- |
 | 10 parts | 0.3 s | 465 MB | 169 to 185 |
-| 100 parts | 2 s | 623 MB | 47 to 59 |
-| 1,000 parts | 22 s | 1.9 GB | 5 to 6, which looks jerky |
+| 100 parts | 1 s | 579 MB | 127 to 143 |
+| 1,000 parts | 3.5 s | 1.4 GB | 42 to 49 |
 
 | Calculation | Time | Most memory |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ The processor and the memory matter most. [Realistic pictures](#render) and [sim
 | Stress study with 24,032 elements | 14 s | 788 MB, and SPARK3D itself |
 | Realistic picture of 10 parts, 1920 × 1080, 128 passes | 43 s | 2.2 GB |
 
-The assemblies were simple: plain housings, all fixed in place and without joints. Real assemblies take longer. Except for the start, a test program with the same window and libraries did the measuring, and the files had been opened before. Computers with a separate graphics card or less memory were not measured.
+The assemblies were simple: plain housings, many of them alike, all fixed in place and without joints. Real assemblies take longer, above all when every part is different. Except for the start, a test program with the same window and libraries did the measuring, and the files had been opened before. Computers with a separate graphics card or less memory were not measured.
 
 ### Make your first part {#first-part}
 
@@ -2181,7 +2181,23 @@ A part is rarely as crooked as its scan, so SPARK3D corrects the surfaces:
 
 **Extend every side by** makes the surfaces larger, so that neighbors overlap and can be trimmed.
 
-Every surface is a step in the model browser. Double-click it to change its size. The surfaces are not joined to a solid. Freeform regions get no surface.
+Every surface is a step in the model browser. Double-click it to change its size. [Make Solid](#scanSolidButton) joins them. Freeform regions get no surface.
+
+#### Make Solid {#scanSolidButton icon=scan-solid}
+
+Joins the surfaces of a scan to one solid with sharp and rounded edges, ready for STEP files, drawings and studies.
+
+1. Choose the **Scan** and the **Surfaces**. SPARK3D offers all surfaces of the document. What has a surface is blue on the scan, and what has none is red.
+2. Click **OK**. SPARK3D extends the surfaces until they cross, cuts off what sticks out, and keeps what lies inside the scan. Large parts take a while. **Cancel** stops it.
+3. Read in the status bar how close the volume is to that of the scan. [Scan Deviation](#scanDeviationButton) shows the differences in color.
+
+**Rounded edges as Fillet steps** leaves out the surfaces of rounded edges and rounds the sharp edges of the solid instead. Edges with nearly the same radius share one step. Double-click it to change the radius.
+
+**Join surfaces closer than** makes one surface of pieces that differ by less, such as a floor that a rib divides. 0 follows from how rough the scan is.
+
+The surfaces go into the solid, but stay as steps in the model browser. Double-click one to change its size, and the solid follows. The scan stays, because the solid needs it to know where its inside is. If you delete it, the solid goes with it.
+
+When SPARK3D says that the surfaces do not close, a side of the part has no surface. Go back to [Fit Surfaces](#fitSurfacesButton) and check more regions, or correct them in [Find Regions](#findRegionsButton). Parts with large freeform areas cannot be closed yet.
 
 #### Scan Deviation {#scanDeviationButton icon=scan-deviation}
 
@@ -5420,7 +5436,7 @@ Others can still open the last version, but not change it. Files that are not ch
 
 Stores your changes as a new version, and lets others change the files again.
 
-The open document is saved first. Other parts of an assembly that you have checked out are listed too, and you can leave them out. Turn on **Keep the files checked out** to store a version and go on working.
+The open document is saved first. Other parts of an assembly that you have checked out are listed too, and you can leave them out. Turn on **Keep the files checked out** to store a version and go on working. A file that you didn't change gets no new version, and its comment isn't kept. SPARK3D names such files afterwards.
 
 #### Undo Check-Out {#pdmUndoCheckOutButton icon=pdm-undo-check-out}
 

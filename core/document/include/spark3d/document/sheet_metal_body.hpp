@@ -6,6 +6,7 @@
 #include "spark3d/sheetmetal/sheetmetal_types.hpp"
 
 #include <optional>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -17,10 +18,10 @@ class ICommandSession;
 /// The sheet metal rule that a body was made with, also after it was split, moved or mirrored.
 /// Nothing when it was not made as sheet metal, such as an imported part.
 [[nodiscard]] std::optional<sheetmetal::SheetMetalRule> FindSheetMetalRule(
-    const std::vector<FeatureNode>& features, std::string_view bodyId);
+    std::span<const FeatureNode> features, std::string_view bodyId);
 
 /// The feature that made the sheet of this body, or null.
-[[nodiscard]] const FeatureNode* SheetMakerOf(const std::vector<FeatureNode>& features, std::string_view bodyId);
+[[nodiscard]] const FeatureNode* SheetMakerOf(std::span<const FeatureNode> features, std::string_view bodyId);
 
 /// Unfolds a body. Each bend has the name of the feature that made it.
 [[nodiscard]] kernel::Result<sheetmetal::FlatPattern> FlatPatternOf(

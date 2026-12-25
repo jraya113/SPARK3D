@@ -73,6 +73,8 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/actor_cut.cpp
         src/annotation_layer.cpp
         src/annotation_layer.hpp
+        src/body_groups.cpp
+        src/body_groups.hpp
         src/datum_layer.cpp
         src/datum_layer.hpp
         include/spark3d/viewport/handle.hpp
