@@ -16,7 +16,9 @@
 #include <QAction>
 #include <QApplication>
 #include <QCursor>
+#include <QDesktopServices>
 #include <QDialog>
+#include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
@@ -50,6 +52,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <memory>
 #include <set>
 
@@ -70,6 +73,15 @@ using ui::tablet::TabletBridge;
 using ui::tablet::TabletWorkspace;
 
 namespace {
+
+/// Takes the files that would open in another program.
+class OpenedFiles : public QObject {
+    Q_OBJECT
+public:
+    QStringList files;
+public Q_SLOTS:
+    void Open(const QUrl& url) { files << url.toLocalFile(); }
+};
 
 /// Every command needs a description that a pop-up can show.
 void ExpectDescribed(const QString& id) {
@@ -268,16 +280,38 @@ TEST(ManualTest, EveryIdLeadsToOnePlaceAndEveryIconExists) {
 
 TEST(ManualTest, LinksAndPicturesInTheTextExist) {
     static const QRegularExpression kLink(QStringLiteral("\\]\\(([^)]+)\\)"));
+    QFile list(QStringLiteral(":/spark3d/ui/help/videos.csv"));
+    ASSERT_TRUE(list.open(QIODevice::ReadOnly));
+    const QString recorded = QString::fromUtf8(list.readAll());
     int links = 0;
     for (auto it = kLink.globalMatch(Manual::Instance().Markdown()); it.hasNext(); ++links) {
         const QString target = it.next().captured(1);
         if (target.startsWith(QLatin1Char('#'))) {
             EXPECT_NE(Manual::Instance().Find(target.sliced(1)), nullptr) << target.toStdString();
+        } else if (target.startsWith(QStringLiteral("watch/"))) {
+            EXPECT_TRUE(recorded.contains(target.sliced(6) + QLatin1Char(';'))) << target.toStdString();
         } else if (!target.startsWith(QStringLiteral("https://"))) { // The browser opens those
             EXPECT_TRUE(QFile::exists(QStringLiteral(":/spark3d/ui/help/") + target)) << target.toStdString();
         }
     }
     EXPECT_GT(links, 10);
+}
+
+TEST(ManualTest, StepsNameTheKeysOfTheirCommands) {
+    QFile file(QStringLiteral(":/spark3d/ui/help/manual.md"));
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    static const QRegularExpression kKey(QStringLiteral("\\{key:([^}]+)\\}"));
+    int found = 0;
+    for (auto it = kKey.globalMatch(QString::fromUtf8(file.readAll())); it.hasNext(); ++found) {
+        const QString id = it.next().captured(1);
+        EXPECT_FALSE(ui::shell::StandardKeysOf(id.toStdString()).empty()) << id.toStdString() << " has no keys";
+        EXPECT_NE(Manual::Instance().Find(id), nullptr) << id.toStdString();
+    }
+    EXPECT_GT(found, 50);
+    const QString shown = Manual::Instance().Markdown();
+    EXPECT_FALSE(shown.contains(QStringLiteral("{key:")));
+    EXPECT_TRUE(shown.contains(QStringLiteral("3D Model > Extrude (**E**)")));
+    EXPECT_EQ(Manual::Instance().Find(QStringLiteral("baseViewsButton"))->shortcut, QStringLiteral("BV")) << "It is not in the registry";
 }
 
 TEST(ManualTest, PlaysItsVideos) {
@@ -305,6 +339,56 @@ TEST(ManualTest, PlaysItsVideos) {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     EXPECT_EQ(window.findChild<QWidget*>(QStringLiteral("manualVideo")), nullptr);
 }
+
+TEST(ManualTest, EveryRecordedVideoHasALink) {
+    QFile list(QStringLiteral(":/spark3d/ui/help/videos.csv"));
+    ASSERT_TRUE(list.open(QIODevice::ReadOnly));
+    const auto lines = QString::fromUtf8(list.readAll()).trimmed().split(QLatin1Char('\n'));
+    ASSERT_GT(lines.size(), 1);
+    for (const auto& line : lines.sliced(1)) {
+        const auto cells = line.trimmed().split(QLatin1Char(';'));
+        ASSERT_EQ(cells.size(), 3) << line.toStdString();
+        EXPECT_FALSE(cells[1].isEmpty()) << line.toStdString();
+        EXPECT_TRUE(cells[2].isEmpty() || cells[2].startsWith(QStringLiteral("https://"))) << line.toStdString();
+        EXPECT_TRUE(Manual::Instance().Markdown().contains(QStringLiteral("](watch/%1)").arg(cells[0]))) << line.toStdString();
+    }
+}
+
+#if !defined(Q_OS_ANDROID)
+TEST(ManualTest, OpensARecordedVideoFromTheChosenFolder) {
+    const QTemporaryDir settings;
+    const QTemporaryDir videos;
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    ASSERT_TRUE(QDir(videos.path()).mkdir(QStringLiteral("Desktop")));
+    const QString page = videos.filePath(QStringLiteral("Desktop/SPK-D-018 Frame.html"));
+    for (const auto& name : {page, videos.filePath(QStringLiteral("Desktop/SPK-D-018 Frame.mp4"))}) {
+        QFile file(name);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    }
+    OpenedFiles opened;
+    QDesktopServices::setUrlHandler(QStringLiteral("file"), &opened, "Open");
+    ManualWindow window;
+    window.show();
+    auto* text = window.findChild<QTextBrowser*>();
+
+    // Without a folder it asks, and can be left.
+    bool asked = false;
+    QTimer::singleShot(0, &window, [&]() {
+        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        ASSERT_NE(box, nullptr);
+        asked = box->text().contains(QStringLiteral("SPK-D-018"));
+        box->button(QMessageBox::Cancel)->click();
+    });
+    Q_EMIT text->anchorClicked(QUrl(QStringLiteral("watch/SPK-D-018")));
+    EXPECT_TRUE(asked);
+    EXPECT_TRUE(opened.files.isEmpty());
+
+    QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("SPARK3D"), QStringLiteral("Desktop")).setValue(QStringLiteral("manual/videoFolder"), videos.path());
+    Q_EMIT text->anchorClicked(QUrl(QStringLiteral("watch/SPK-D-018")));
+    EXPECT_EQ(opened.files, QStringList{page}) << "the page with the steps comes before the plain video";
+    QDesktopServices::unsetUrlHandler(QStringLiteral("file"));
+}
+#endif
 
 TEST(ManualTest, WindowCanScrollToEveryTopic) {
     const ManualWindow window;
@@ -430,6 +514,44 @@ TEST_F(HelpTest, PopupDescribesTheIconAndItsLinkOpensThatSection) {
     const auto* manual = OpenWindow();
     ASSERT_NE(manual, nullptr);
     EXPECT_EQ(manual->CurrentTopic(), QStringLiteral("extrudeButton"));
+}
+
+TEST_F(HelpTest, PopupShowsTheKeysOfEveryCommandThatHasSome) {
+    const auto keysOf = [](const QObject& control) {
+        const QString command = control.property("command").toString();
+        return QString::fromStdString(std::string(ui::shell::StandardKeysOf((command.isEmpty() ? control.objectName() : command).toStdString())));
+    };
+    const auto* shown = popup->findChild<QLabel*>(QStringLiteral("helpShortcut"));
+    int buttons = 0;
+    for (auto* button : desktop.findChildren<QToolButton*>()) {
+        if (!keysOf(*button).isEmpty() && Manual::Instance().Find(button->objectName())) {
+            popup->hide();
+            Rest(button);
+            EXPECT_TRUE(popup->isVisible()) << button->objectName().toStdString();
+            EXPECT_FALSE(shown->text().isEmpty()) << button->objectName().toStdString();
+            ++buttons;
+        }
+    }
+    EXPECT_GT(buttons, 40);
+    int entries = 0;
+    for (auto* menu : desktop.findChildren<QMenu*>()) {
+        const auto actions = menu->actions();
+        if (std::none_of(actions.begin(), actions.end(), [&](const auto* action) { return !keysOf(*action).isEmpty(); })) {
+            continue;
+        }
+        menu->popup(QPoint(10, 60)); // A closed menu has no places to rest on.
+        for (auto* action : actions) {
+            if (!keysOf(*action).isEmpty()) {
+                popup->hide();
+                Rest(menu, menu->actionGeometry(action).center());
+                EXPECT_TRUE(popup->isVisible()) << action->objectName().toStdString();
+                EXPECT_FALSE(shown->text().isEmpty()) << action->objectName().toStdString();
+                ++entries;
+            }
+        }
+        menu->close();
+    }
+    EXPECT_GT(entries, 5);
 }
 
 TEST_F(HelpTest, PopupStaysWhileTheMouseGoesToTheLink) {
@@ -846,3 +968,5 @@ int main(int argc, char** argv) {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     return RUN_ALL_TESTS();
 }
+
+#include "help_tests.moc"

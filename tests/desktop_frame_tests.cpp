@@ -65,6 +65,30 @@ TEST_F(DesktopFrameTest, FrameAlongASketchGetsACutList) {
     });
 }
 
+TEST_F(DesktopFrameTest, A3DSketchAloneIsEnough) {
+    using namespace spark3d::document;
+    SpaceSketch post;
+    post.points.push_back({post.nextId++, {0, 0, 0}});
+    post.points.push_back({post.nextId++, {0, 0, 800}});
+    post.curves.push_back({post.nextId++, SpaceCurveKind::Line, {1, 2}});
+    FeatureNode drawn;
+    drawn.type = FeatureType::Sketch3D;
+    drawn.name = "Post";
+    drawn.space = std::make_shared<const SpaceSketch>(post);
+    for (const auto& [button, type] : {std::pair{"frameButton", FeatureType::Frame}, std::pair{"pipeButton", FeatureType::Pipe}}) {
+        const auto result = session.AddFeature(drawn);
+        ASSERT_TRUE(result.ok) << result.error;
+        workspace.RefreshFromDocument();
+        ClickAndAccept(button);
+        ExpectAdded(type, 2);
+        ASSERT_EQ(Bodies(), 1U) << button << ": " << Error();
+        EXPECT_NEAR(session.ListBodies().front().bounds.max.z, 800.0, 1.0e-3) << button;
+        ASSERT_TRUE(session.Undo().ok);
+        ASSERT_TRUE(session.Undo().ok);
+        workspace.RefreshFromDocument();
+        ASSERT_TRUE(session.ListFeatures().empty());
+    }
+}
 TEST_F(DesktopFrameTest, ADrawingListsWhatToCut) {
     AddBox(10, 10, 10);
     Click("cutTableButton");

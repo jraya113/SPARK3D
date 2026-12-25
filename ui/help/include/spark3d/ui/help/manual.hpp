@@ -12,7 +12,7 @@ struct Topic {
     QStringList ids; // Never empty. The first one names the topic, the others lead to it.
     QString title;
     QString icon;     // Only commands have one
-    QString shortcut; // From the command registry
+    QString shortcut; // From the command registry, as people read it
     QString summary;  // The first paragraph of a command, as Markdown. The pop-ups show it.
     QString text;     // Title and text in lower case, for the search
     QString body;     // The text as Markdown, without the heading

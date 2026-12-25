@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <regex>
+#include <string>
 #include <vector>
 
 namespace spark3d::drawing {
@@ -348,6 +350,23 @@ void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const Weld& weld) {
 }
 
 } // namespace
+
+WeldTail SplitTail(const std::string& tail) {
+    static const std::regex kPlaces(R"((?:^|[\s,;(]+)(?:TYP(?:ICAL)?\.?\s*)?(\d{1,4})\s*(?:PLACES|PLCS?|PL)\b[.)]*)", std::regex::icase);
+    std::smatch found;
+    if (!std::regex_search(tail, found, kPlaces)) {
+        return {tail, 1};
+    }
+    const int places = std::stoi(found[1].str());
+    return places < 1 ? WeldTail{tail, 1} : WeldTail{found.prefix().str() + found.suffix().str(), places};
+}
+
+std::string JoinTail(const WeldTail& tail) {
+    if (tail.places <= 1) {
+        return tail.text;
+    }
+    return tail.text + (tail.text.empty() ? "" : " ") + "TYP " + std::to_string(tail.places) + " PLACES";
+}
 
 void DrawSign(Painter& paint, const Vec2& tip, const Vec2& at, const Sign& what, double unit, DimensionStandard standard) {
     std::visit([&](const auto& sign) {

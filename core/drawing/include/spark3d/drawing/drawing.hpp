@@ -400,6 +400,15 @@ struct Weld {
     WeldStandard standard = WeldStandard::Aws;
 };
 
+/// The tail of a weld symbol without its number of places. A symbol that stands for several equal welds
+/// says so in its tail, as in "135 TYP 4 PLACES", so that a printed sheet and an older file say it too.
+struct WeldTail {
+    std::string text;
+    int places = 1;
+};
+[[nodiscard]] WeldTail SplitTail(const std::string& tail);
+[[nodiscard]] std::string JoinTail(const WeldTail& tail);
+
 /// What a symbol shows.
 using Sign = std::variant<Balloon, Datum, SurfaceTexture, GeometricTolerance, Weld, OwnSign>;
 

@@ -225,9 +225,10 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         }
         break;
     case TableKind::Welds: {
-        cells.header = {"WELD", "TYPE", "SIZE", "LENGTH", "PROCESS", "WEIGHT"};
+        cells.header = {"WELD", "QTY", "TYPE", "SIZE", "LENGTH", "PROCESS", "WEIGHT"};
         double length = 0.0;
         double weight = 0.0;
+        int welds = 0;
         const auto grams = [](double value) { return value > 0.0 ? value < 1000.0 ? NumberText(value, 1) + " g" : NumberText(0.001 * value, 3) + " kg" : std::string("-"); };
         for (const auto& annotation : annotations) {
             const auto* sign = std::get_if<Sign>(&annotation.content);
@@ -243,14 +244,16 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
                     sizes += (sizes.empty() ? "" : " / ") + (*side)->size;
                 }
             }
-            const double own = annotation.weld->volume * info.density * 1.0e-6;
-            length += annotation.weld->length;
+            const auto tail = SplitTail(weld->tail);
+            const double own = tail.places * annotation.weld->volume * info.density * 1.0e-6;
+            length += tail.places * annotation.weld->length;
+            welds += tail.places;
             weight += own;
-            cells.rows.push_back({"W" + std::to_string(cells.rows.size() + 1), kinds + (weld->arrow && weld->arrow == weld->other ? ", BOTH SIDES" : ""), sizes,
-                                  LengthNumber(annotation.weld->length, info.unit, 1, info.standard), weld->tail, grams(own)});
+            cells.rows.push_back({"W" + std::to_string(cells.rows.size() + 1), std::to_string(tail.places), kinds + (weld->arrow && weld->arrow == weld->other ? ", BOTH SIDES" : ""), sizes,
+                                  LengthNumber(annotation.weld->length, info.unit, 1, info.standard), tail.text, grams(own)});
         }
         if (cells.rows.size() > 1) {
-            cells.rows.push_back({"TOTAL", "", "", LengthNumber(length, info.unit, 1, info.standard), "", grams(weight)});
+            cells.rows.push_back({"TOTAL", std::to_string(welds), "", "", LengthNumber(length, info.unit, 1, info.standard), "", grams(weight)});
         }
         break;
     }

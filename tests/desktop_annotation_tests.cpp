@@ -4,11 +4,13 @@
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/stack_up.hpp"
 
+#include <QCheckBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QPlainTextEdit>
+#include <QSpinBox>
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkRenderWindowInteractor.h>
 
@@ -166,9 +168,12 @@ TEST_F(DesktopAnnotationTest, WeldBetweenTwoFacesHasALengthAndGoesIntoATable) {
         panel.findChild<QLineEdit*>(QStringLiteral("size"))->setText(QStringLiteral("big"));
         EXPECT_TRUE(result->text().contains(QStringLiteral("6x8"))) << result->text().toStdString();
         panel.findChild<QLineEdit*>(QStringLiteral("size"))->setText(QStringLiteral("6"));
+        panel.findChild<QSpinBox*>(QStringLiteral("places"))->setValue(4);
+        EXPECT_TRUE(result->text().contains(QStringLiteral("In all 4 places: 240 mm"))) << result->text().toStdString();
         Accept(panel);
     });
     ASSERT_EQ(Set().items.size(), 1U) << refusal;
+    EXPECT_EQ(std::get<drawing::Weld>(std::get<drawing::Sign>(Set().items[0].content)).tail, "TYP 4 PLACES");
     EXPECT_EQ(Set().items[0].on.size(), 2U);
     EXPECT_EQ(session.ListBodies().size(), 2U) << "A weld is not a body";
     Click(QStringLiteral("weldTableButton"));
@@ -177,6 +182,16 @@ TEST_F(DesktopAnnotationTest, WeldBetweenTwoFacesHasALengthAndGoesIntoATable) {
     EXPECT_EQ(canvas.CurrentSheet().tables[0].kind, drawing::TableKind::Welds);
     Click(QStringLiteral("weldTableButton"));
     EXPECT_EQ(canvas.CurrentSheet().tables.size(), 1U) << "One table is enough";
+
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+        auto* annotations = panel.findChild<QCheckBox*>(QStringLiteral("annotations"));
+        ASSERT_NE(annotations, nullptr);
+        EXPECT_FALSE(annotations->isHidden());
+        annotations->setChecked(true);
+        Accept(panel);
+    });
+    ASSERT_FALSE(canvas.CurrentSheet().views.empty());
+    EXPECT_TRUE(canvas.CurrentSheet().views.back().annotations);
 }
 
 TEST_F(DesktopAnnotationTest, StackUpIsSavedChangedAndDeleted) {

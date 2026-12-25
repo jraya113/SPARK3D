@@ -236,7 +236,7 @@ Selects bodies, or the parts of an assembly, by their size, position or relation
 Most modeling commands open a panel over the 3D view and show a preview of the result.
 
 1. If the panel asks for a face, edge or body, click it in the 3D view. An item that was selected before is already filled in.
-2. Set the values. Drag an arrow on the model, type in the box beside the arrow, or type in the panel. A number field also takes a formula, such as `width / 2`.
+2. Set the values. Drag an arrow on the model, type in the box beside the arrow, or type in the panel. The first click into a number field selects the whole value, so just type the new one. Click again to change a single digit. A number field also takes a formula, such as `width / 2`.
 3. Choose the options by their icons. Point at an icon to read what it does.
 4. Click **OK** or press **Enter**. Click **+** instead to apply and start the same command again with the same settings. **Cancel** or **Esc** closes the panel without a change.
 
@@ -297,6 +297,573 @@ When the description of an icon is showing, the shortcut opens the manual at tha
 Shows the version and date of SPARK3D, its license, and the open source software in it.
 
 Each entry has a link to the website of the project and to the text of its license. In Tablet mode, open the **File** menu and tap **About SPARK3D**.
+
+## Learn by example {#examples}
+
+Five examples show every step from an empty document to the finished drawing. Each step names what to click under **Where** and what to type or choose under **Enter**. Sizes are in millimeters unless another unit is given. The letters in brackets after a command are its keys: type them instead of clicking.
+
+The examples use Desktop mode. Each one has videos, too. A video opens on the internet once it is there. Until then, SPARK3D asks once for the folder with the videos. The page that opens can play a video more slowly, or stop after each step until you click.
+
+### Steel from the library {#example-steel}
+
+The Content Center makes standard parts: steel sections in any length, bolts, screws, washers and nuts.
+
+#### Content Center - steel beam {#example-001 icon=fastener}
+
+How to place a structural steel beam from the library of standard parts in SPARK3D.
+
+1. Place a steel beam from the Content Center. Start in an assembly. **Where:** Assemble tab.
+2. Open the library of standard parts. **Where:** Assemble > Content Center.
+3. Choose the kind of part: structural steel. **Where:** Category. **Enter:** Structural steel.
+4. Choose the section. HEA is a European wide flange beam. **Where:** Type. **Enter:** HEA beam, EN 10365.
+5. Choose the size. **Where:** Size. **Enter:** HEA 200.
+6. Type the length of the beam and press Tab. **Where:** Length. **Enter:** 2000 mm.
+7. The beam is larger than the view. Fit the view to see all of it. **Where:** Zoom All {key:view.fit_all}, at the right edge.
+8. Add the beam to the assembly. It appears in the model browser. **Where:** OK.
+
+![Content Center - steel beam: the panel of step 6](images/example-001-panel.png)
+
+![Content Center - steel beam](images/example-001.png)
+
+[Watch the video: Content Center - steel beam (0:29)](watch/SPK-D-001)
+
+### Flange coupling {#example-coupling}
+
+Two flanges, two shafts with keys and four M10 bolts. The bore is 25 mm, and the bolts sit on a circle of 85 mm.
+
+#### Sketch and extrude - shaft key {#example-002 icon=extrude}
+
+How to sketch a rectangle with exact sizes and extrude it into a solid in SPARK3D.
+
+1. Model a shaft key, 8 x 7 x 36 mm. Start with a sketch. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}.
+2. Click the plane to draw on. **Where:** YZ Plane, in the view.
+3. Choose a rectangle that is drawn from its center. **Where:** Sketch > Rectangle > Two Point Center Rectangle.
+4. Click the center, then type the width, press Tab, type the height and press Enter. **Where:** Origin, in the view. **Enter:** 8  Tab  7  Enter.
+5. The status bar says Fully constrained: every size is set. Close the sketch. **Where:** Finish Sketch {key:sketch.finish}.
+6. Pull the rectangle into a solid. Type the length and click OK. **Where:** 3D Model > Extrude {key:model.extrude}. **Enter:** Distance A: 36 mm.
+7. Fit the view. The key is finished. **Where:** Zoom All {key:view.fit_all}, at the right edge.
+
+![Sketch and extrude - shaft key](images/example-002.png)
+
+[Watch the video: Sketch and extrude - shaft key (0:34)](watch/SPK-D-002)
+
+#### Chamfer and cut - shaft with a keyway {#example-003 icon=chamfer}
+
+How to model a shaft with beveled ends and a keyway in SPARK3D.
+
+1. Model a shaft with a keyway. Start a sketch and click the YZ plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** YZ Plane.
+2. Draw a circle. Click the origin, type the diameter and press Enter. **Where:** Sketch > Circle {key:sketch.circle}. **Enter:** 25  Enter.
+3. Pull the circle into a round bar. Type the length and click OK. **Where:** 3D Model > Extrude {key:model.extrude}. **Enter:** Distance A: 100 mm.
+4. Bevel both ends. Click the round edge at each end, then type the size. **Where:** 3D Model > Chamfer {key:model.chamfer}. **Enter:** Distance: 1 mm.
+5. Sketch the keyway on the same plane, at the end of the shaft. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** YZ Plane.
+6. Type where the center goes: 0 across and 11 up. Then type the width and the height. **Where:** Sketch > Rectangle > Two Point Center Rectangle. **Enter:** 0  Tab  11  Enter,  8  Tab  5  Enter.
+7. Extrude the rectangle, choose Cut, and point the arrow into the shaft. Red shows what is removed. **Where:** 3D Model > Extrude {key:model.extrude} > Result: Cut. **Enter:** Distance A: 40 mm.
+
+![Chamfer and cut - shaft with a keyway](images/example-003.png)
+
+[Watch the video: Chamfer and cut - shaft with a keyway (1:07)](watch/SPK-D-003)
+
+#### Revolve, hole and pattern - coupling flange {#example-004 icon=revolve}
+
+How to model a coupling flange with a bolt circle, a rounded corner and a keyway in SPARK3D.
+
+1. Model a coupling flange. Start a sketch and click the YZ plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** YZ Plane.
+2. Draw half of the cross-section with Line. First type the start point: across, Tab, up, Enter. **Where:** Sketch > Line {key:sketch.line}. **Enter:** -3  Tab  12.5  Enter.
+3. Type each line: length, Tab, angle, Enter. 0 is right, 90 is up, -90 is down. **Where:** Boxes beside the pointer. **Enter:** 7.5/90, 3/0, 40/90, 15/0, 35/-90, 25/0, 12.5/-90.
+4. Click the start point to close the outline. Press Esc, then fit the view. **Where:** Zoom All {key:view.fit_all}, at the right edge.
+5. Finish the sketch and spin it around the center line. Set Around to the horizontal axis. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Revolve {key:model.revolve}. **Enter:** Around: Horizontal axis of the sketch; Angle: 360 deg.
+6. Add the first bolt hole. Click the flange face, then set the position, diameter and Through All. **Where:** 3D Model > Hole {key:model.hole}. **Enter:** Offset along 1: 0; Offset along 2: 42.5 mm; Diameter: 11 mm.
+7. Click OK. Then repeat the hole around the center: choose Circular and tick Hole1. **Where:** 3D Model > Pattern > Circular {key:model.pattern_circ}. **Enter:** Repeat: Chosen features; Features: Hole1.
+8. Choose the axis through the bore and type how many holes. Click OK. **Where:** Circular Pattern panel. **Enter:** Around: Y Axis; Count: 4; Angle: 360 deg.
+9. Turn to the back: click RIGHT on the view cube, then its upper right corner. **Where:** View cube. **Enter:** RIGHT, then the corner.
+10. Round the inside corner. Type the radius, then click the edge where the hub meets the flange. **Where:** 3D Model > Fillet {key:model.fillet}. **Enter:** Radius: 5 mm.
+11. Sketch the keyway on the end of the hub. Type the center, then the width and height. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}, Sketch > Rectangle > Two Point Center Rectangle. **Enter:** Center 0  Tab  7.9  Enter; Size 8  Tab  15.8  Enter.
+12. Finish the sketch and cut it through the hub: Extrude, then Cut and Through All. Click OK. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}. **Enter:** Result: Cut; Extents: Through All.
+13. Check the finished flange. Its volume is 195,364.364 mm3. **Where:** Inspect > Mass Properties.
+
+![Revolve, hole and pattern - coupling flange](images/example-004.png)
+
+[Watch the video: Revolve, hole and pattern - coupling flange (2:09)](watch/SPK-D-004)
+
+#### Revolve with a recess - mating flange {#example-005 icon=revolve}
+
+How to model the mating flange of a coupling, with a recess, bolt circle and keyway, in SPARK3D.
+
+1. Model the mating flange. It has a recess instead of a raised ring. Sketch on the YZ plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** YZ Plane.
+2. Draw half of the cross-section with Line. Type the start point, then each length and angle. **Where:** Sketch > Line {key:sketch.line}. **Enter:** Start 3 Tab 12.5, then 7.5/90, 3/180, 40/90, 15/0, 35/-90, 25/0, 12.5/-90.
+3. Click the start point to close the outline. Press Esc, then fit the view. **Where:** Zoom All {key:view.fit_all}, at the right edge.
+4. Finish the sketch and spin it around the horizontal axis. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Revolve {key:model.revolve}. **Enter:** Around: Horizontal axis of the sketch; Angle: 360 deg.
+5. Add the first bolt hole on the flange face. Use the same position as on the first flange. **Where:** 3D Model > Hole {key:model.hole}. **Enter:** Offset along 1: 0; Offset along 2: 42.5 mm; Diameter: 11 mm; Through All.
+6. Repeat the hole four times around the bore. **Where:** 3D Model > Pattern > Circular {key:model.pattern_circ}. **Enter:** Repeat: Chosen features, Hole1; Around: Y Axis; Count: 4.
+7. Turn to the back: click RIGHT on the view cube, then its upper right corner. **Where:** View cube. **Enter:** RIGHT, then the corner.
+8. Round the inside corner between the hub and the flange. **Where:** 3D Model > Fillet {key:model.fillet}. **Enter:** Radius: 5 mm.
+9. Sketch the keyway on the end of the hub. Type the center, then the width and height. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}, Sketch > Rectangle > Two Point Center Rectangle. **Enter:** Center 0  Tab  7.9  Enter; Size 8  Tab  15.8  Enter.
+10. Finish the sketch and cut it through the hub: Extrude, then Cut and Through All. Click OK. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}. **Enter:** Result: Cut; Extents: Through All.
+11. Check the finished flange. Its volume is 190,938.588 mm3. **Where:** Inspect > Mass Properties.
+
+![Revolve with a recess - mating flange](images/example-005.png)
+
+[Watch the video: Revolve with a recess - mating flange (2:05)](watch/SPK-D-005)
+
+#### Place and constrain - join two flanges {#example-006 icon=constrain}
+
+How to place parts in an assembly and join them with Insert and Flush constraints in SPARK3D.
+
+1. Place the first part: click Place, choose the file, then click in the view. Press Esc. **Where:** Assemble > Place {key:asm.place}. **Enter:** FC01\_flange\_male.SPARK.
+2. Place the mating flange beside it. Press Esc, then fit the view. **Where:** Assemble > Place {key:asm.place}, Zoom All {key:view.fit_all}. **Enter:** FC02\_flange\_female.SPARK.
+3. Join them with Insert. Click the ring edge on one flange, then the recess edge on the other. **Where:** Assemble > Relationships > Constrain {key:asm.align}. **Enter:** Type: Insert (bolt in a hole).
+4. The + button keeps the panel open. In the browser, open each flange, then its Origin. **Where:** +, then the browser arrows.
+5. Stop it from turning: set Type to Flush, then click the XY Plane of both flanges. Click OK. **Where:** Place Constraint panel, browser. **Enter:** Type: Flush (level); XY Plane, XY Plane.
+
+![Place and constrain - join two flanges](images/example-006.png)
+
+[Watch the video: Place and constrain - join two flanges (1:01)](watch/SPK-D-006)
+
+#### Content Center - generate a bolt, washers and nut {#example-007 icon=fastener}
+
+How to generate a standard bolt, washers and nut and place them in a hole in SPARK3D.
+
+1. Generate a washer: set Category to Washers, then click the edge of a bolt hole. **Where:** Assemble > Content Center. **Enter:** Category: Washers; Type: Plain washer, ISO 7089.
+2. + keeps the panel open. Generate the bolt: set Category and Type, then click the hole edge of the washer. **Where:** +, then Content Center panel. **Enter:** Category: Bolts and screws; Type: ISO 4014; Length: 50 mm.
+3. Turn to the back: click RIGHT on the view cube, then its upper right corner. Add a washer there. **Where:** View cube, then Content Center panel. **Enter:** Category: Washers; Type: Plain washer, ISO 7089.
+4. Generate the nut: set Category to Nuts, then click the hole edge of the washer. Click OK. **Where:** Content Center panel. **Enter:** Category: Nuts; Type: Hex nut, ISO 4032.
+
+![Content Center - generate a bolt, washers and nut: the panel of step 2](images/example-007-panel.png)
+
+![Content Center - generate a bolt, washers and nut](images/example-007.png)
+
+[Watch the video: Content Center - generate a bolt, washers and nut (0:54)](watch/SPK-D-007)
+
+#### Ground, Mate and Flush - fit a shaft in a hub {#example-008 icon=constrain}
+
+How to hold the first part in place, center a shaft in a bore, set its depth and stop it from turning in SPARK3D.
+
+1. Hold the first part in place: right-click it in the browser and choose Grounded. **Where:** Model browser > right-click > Grounded. **Enter:** FC01\_flange\_male.
+2. Place the shaft. Before you click, right-click and turn it so that it points along the bore. **Where:** Assemble > Place {key:asm.place}, then right-click. **Enter:** FC03\_shaft.SPARK; Rotate Z 90°.
+3. Center the shaft with Mate. Click the round face of the shaft, then the inside of the bore. Click +. **Where:** Assemble > Relationships > Constrain {key:asm.align}. **Enter:** Type: Mate (against each other).
+4. Set the depth with Flush. In the browser, pick the YZ Plane of the shaft, then the XZ Plane of the first flange. Click +. **Where:** Constrain panel, then Model browser > part > Origin. **Enter:** Type: Flush; Distance: 1 mm.
+5. Stop the shaft from turning: set Flush again and pick the XY Plane of the flange, then of the shaft. Click OK. **Where:** Constrain panel, then Model browser > part > Origin. **Enter:** Type: Flush; Distance: 0 mm.
+
+![Ground, Mate and Flush - fit a shaft in a hub](images/example-008.png)
+
+[Watch the video: Ground, Mate and Flush - fit a shaft in a hub (1:16)](watch/SPK-D-008)
+
+#### Interference - find overlaps and tight gaps {#example-009 icon=interference}
+
+How to check an assembly for overlapping parts and for gaps that are too small in SPARK3D.
+
+1. Check that no parts overlap. With nothing selected, SPARK3D checks every part against every other. **Where:** Assemble > Inspect > Interference {key:interferenceButton}.
+2. Find tight spots: type the smallest gap that you allow and click Check. Click a row to see the two parts. **Where:** Interference and Clearance panel. **Enter:** Smallest gap: 0.4 mm.
+
+![Interference - find overlaps and tight gaps](images/example-009.png)
+
+[Watch the video: Interference - find overlaps and tight gaps (0:31)](watch/SPK-D-009)
+
+#### Drawing - views and dimensions of a shaft {#example-010 icon=base-views}
+
+How to make a part drawing in SPARK3D by hand: a base view, a projected view, dimensions, a note and a PDF.
+
+1. Start a drawing: on the Home tab, click Drawing. Keep the A3 metric sheet and click Create. **Where:** Home > Drawing > Create. **Enter:** Sheet: A3 landscape, millimeters.
+2. Click Base View. Choose the part in the File list. The view goes on the sheet and its scale is set for you. Click OK. **Where:** Place Views > Base View {key:baseViewsButton}. **Enter:** File: FC03\_shaft; Scale: automatic, 2:1.
+3. Click Projected View, then the shaft. Move left until the end view shows, click to place it and press Esc. **Where:** Place Views > Projected View {key:projectedViewButton}.
+4. Overall length: click Annotate, then Dimension. Click the two ends of the shaft, then click below it to place the size. **Where:** Annotate > Dimension {key:drawingDimensionButton}. **Enter:** Result: 100 mm.
+5. Dimension stays on. Roll the wheel to zoom in. Diameter: click the outer circle once, then click where the size goes. **Where:** Dimension. **Enter:** Result: 25 mm diameter.
+6. Keyway: click both sides of the slot and place the 8. Click the slot line at the right and place the 40. **Where:** Dimension. **Enter:** Results: 8 mm and 40 mm.
+7. Keyway depth: click the slot bottom, then the outer circle, and place it. This size goes to the center of the circle. **Where:** Dimension. **Enter:** Result: 8.5 mm to the center.
+8. Shops measure to the far side: double-click the 8.5, choose Farthest side and click OK. It becomes 21. **Where:** Double-click the dimension. **Enter:** To the circle's: Farthest side; Result: 21 mm.
+9. Beveled ends: click Leader Text, click the bevel, then click where the note goes. Type the note and click OK. **Where:** Annotate > Leader Text {key:leaderTextButton}. **Enter:** Text: 2X 1 X 45°.
+10. Click Save and give the drawing a name. Export PDF on the Place Views tab makes a file to send or print. **Where:** Save {key:file.save}, then Place Views > Export PDF.
+
+![Drawing - views and dimensions of a shaft](images/example-010.png)
+
+[Watch the video: Drawing - views and dimensions of a shaft (1:28)](watch/SPK-D-010)
+
+#### Drawing - assembly with section, parts list and balloons {#example-011 icon=parts-list}
+
+How to make an assembly drawing in SPARK3D by hand: a base view, a section view, parts that are not cut, a parts list and balloons.
+
+1. In a new drawing, click Base View and choose the assembly in the File list. **Where:** Place Views > Base View {key:baseViewsButton}. **Enter:** File: FC00\_coupling.
+2. Set the scale to 1:1 and turn off Hidden lines. Drag the view to the upper left corner and click OK. **Where:** Base View panel. **Enter:** Scale: 1:1; Hidden lines: off.
+3. Click Section, then the view. Click above and below it for the cutting line, then click at the right. **Where:** Place Views > Section {key:drawingSectionButton}.
+4. Bolts stay whole. To keep shafts and keys whole too, double-click the cut view and check them. **Where:** Double-click the section view. **Enter:** Checked parts are not cut: FC03\_shaft, FC04\_key.
+5. Click Annotate, then Table > Parts List. It counts every part and goes above the title block. **Where:** Annotate > Table > Parts List {key:partsListButton}.
+6. Click Balloon > Balloon. Click an edge of a part, then click where its number goes. **Where:** Annotate > Balloon > Balloon {key:balloonButton}.
+7. Roll the wheel to zoom in and number the other parts. The numbers match the parts list. Press Esc. **Where:** Balloon.
+8. Click Save and name the drawing. The title block takes the name. Export PDF makes a file to print. **Where:** Save {key:file.save}, then Place Views > Export PDF.
+
+![Drawing - assembly with section, parts list and balloons](images/example-011.png)
+
+[Watch the video: Drawing - assembly with section, parts list and balloons (1:25)](watch/SPK-D-011)
+
+### Bearing housing {#example-housing}
+
+A base and a cap hold a bushing. Two M10 screws with washers join them.
+
+#### Hole, slot and mirror - bearing housing base {#example-012 icon=hole}
+
+How to model a bearing housing base with a bore, threaded holes, mounting slots and rounded corners in SPARK3D.
+
+1. Model a bearing housing base. Start a sketch and click the XY plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** XY Plane.
+2. Draw the foot around the origin. Click the center, then type the width, Tab, the height, Enter. **Where:** Sketch > Rectangle > Two Point Center Rectangle. **Enter:** 160  Tab  50  Enter.
+3. Finish the sketch and give the foot its thickness: click Extrude and type 15. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}. **Enter:** Distance: 15 mm.
+4. Add the block on top. Click Start 2D Sketch, then the top face of the foot. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** Top face.
+5. Draw a second center rectangle on the origin: 90 wide and 50 high. **Where:** Sketch > Rectangle > Two Point Center Rectangle. **Enter:** 90  Tab  50  Enter.
+6. Finish the sketch and extrude it 30. SPARK3D joins it to the foot by itself. Then fit the view. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}, Zoom All {key:view.fit_all}. **Enter:** Distance: 30 mm; Result: Join.
+7. Sketch the bore on the front face. Click Start 2D Sketch, then the front of the block. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** Front face.
+8. Draw the circle. Type its center first: 0 across, Tab, 45 up, Enter. Then type the diameter. **Where:** Sketch > Circle {key:sketch.circle}. **Enter:** 0  Tab  45  Enter; 40  Enter.
+9. Finish the sketch and cut it through: click Extrude, then Cut and Through All. Click OK. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}. **Enter:** Result: Cut; Extents: Through All.
+10. Add a threaded hole for the screw. Click Hole, the top of the right block, then two edges to measure from. **Where:** 3D Model > Hole {key:model.hole}. **Enter:** Top face, back edge, outer edge.
+11. Type both distances: 25 and 12.5. Then choose Tapped and the thread size M10 x 1.5. **Where:** Hole panel. **Enter:** From the 1st edge: 25 mm; From the 2nd edge: 12.5 mm; Hole: Tapped, M10x1.5.
+12. Scroll down. Set the hole 25 deep and the thread 20 deep. Click OK. **Where:** Hole panel. **Enter:** Depth: 25 mm; Thread depth: 20 mm.
+13. Cut a slot in the foot for the mounting bolt. Click Slot, then the top of the right foot. **Where:** 3D Model > Slot. **Enter:** Length between centers: 9 mm; Turned by: 90 deg; Offsets: 0.
+14. Type 9 between centers, 90 deg, offsets 0 and 0, and width 11. Choose Through All and click OK. **Where:** Slot panel. **Enter:** 9  Tab  90  Tab  0  Tab  0  Tab  11; Termination: Through All.
+15. Copy the hole and the slot to the other side. Click Pattern, Mirror, and choose Chosen features. **Where:** 3D Model > Pattern > Mirror {key:model.mirror}. **Enter:** Repeat: Chosen features.
+16. Tick Hole1 and Slot1, keep the YZ plane, and click OK. **Where:** Mirror panel. **Enter:** Features: Hole1, Slot1; Mirror plane: YZ Plane.
+17. Round the inside corners. Click Fillet, type 5, and click the edge where the block meets the foot. **Where:** 3D Model > Fillet {key:model.fillet}. **Enter:** Radius: 5 mm.
+18. Turn to the other side: click the left upper corner of the view cube. Click the second edge, then OK. **Where:** View cube, then the edge. **Enter:** Edges: 2.
+19. Go back to the home view and check the part. Its volume is 215,365.727 mm3. **Where:** Home {key:view.iso}, above the view cube, then Inspect > Mass Properties.
+
+![Hole, slot and mirror - bearing housing base: the panel of step 12](images/example-012-panel.png)
+
+![Hole, slot and mirror - bearing housing base](images/example-012.png)
+
+[Watch the video: Hole, slot and mirror - bearing housing base (2:30)](watch/SPK-D-012)
+
+#### Clearance holes and rounded edges - bearing housing cap {#example-013 icon=hole}
+
+How to model the cap of a bearing housing with a bore, screw holes, an oil hole and rounded edges in SPARK3D.
+
+1. Model the cap of the bearing housing. Start a sketch and click the XY plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** XY Plane.
+2. Draw a center rectangle on the origin. Type 90, Tab, 50, Enter. **Where:** Sketch > Rectangle > Two Point Center Rectangle. **Enter:** 90  Tab  50  Enter.
+3. Finish the sketch and extrude it 30 up. Then fit the view. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}, Zoom All {key:view.fit_all}. **Enter:** Distance: 30 mm.
+4. Start a sketch on the front face for the bore. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** Front face.
+5. Draw a circle on the origin. Click the center, type the diameter 40, and press Enter. **Where:** Sketch > Circle {key:sketch.circle}. **Enter:** 40  Enter.
+6. Finish the sketch and cut it through: click Extrude, then Cut and Through All. Click OK. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}. **Enter:** Result: Cut; Extents: Through All.
+7. Add the screw hole. Click Hole and the top face, then the back edge and the right edge. **Where:** 3D Model > Hole {key:model.hole}. **Enter:** Top face, back edge, right edge.
+8. Type the distances: 25, Tab, 12.5. Then choose Clearance to size the hole for a screw. **Where:** Hole panel. **Enter:** From the 1st edge: 25 mm; From the 2nd edge: 12.5 mm; Hole: Clearance.
+9. Choose M10. SPARK3D sets the hole to 11 mm. Choose Through All and click OK. **Where:** Hole panel. **Enter:** Size: M10; Fit: Normal; Termination: Through All.
+10. Copy the hole to the other side: Pattern, Mirror, Chosen features. Tick Hole1 and click OK. **Where:** 3D Model > Pattern > Mirror {key:model.mirror}. **Enter:** Repeat: Chosen features; Features: Hole1; Mirror plane: YZ Plane.
+11. Add the oil hole in the middle: Hole, the top face, offsets 0 and 0, diameter 6, Through All. **Where:** 3D Model > Hole {key:model.hole}. **Enter:** Offset along 1: 0; Offset along 2: 0; Diameter: 6 mm.
+12. Round the two short top edges. Click Fillet, type 2, click both edges, and click OK. **Where:** 3D Model > Fillet {key:model.fillet}. **Enter:** Radius: 2 mm; Edges: 2.
+13. Check the finished cap. Its volume is 97,511.904 mm3. **Where:** Inspect > Mass Properties.
+
+![Clearance holes and rounded edges - bearing housing cap](images/example-013.png)
+
+[Watch the video: Clearance holes and rounded edges - bearing housing cap (1:53)](watch/SPK-D-013)
+
+#### Symmetric extrusion and centered hole - bushing {#example-014 icon=extrude}
+
+How to model a bushing with a centered bore and an oil hole in SPARK3D.
+
+1. Model the bushing. Start a sketch and click the XZ plane, which faces the front. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** XZ Plane.
+2. Draw a circle on the origin. Click the center, type the diameter 40, and press Enter. **Where:** Sketch > Circle {key:sketch.circle}. **Enter:** 40  Enter.
+3. Finish the sketch and click Extrude. Choose Symmetric and type the full length, 50. Click OK. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}. **Enter:** Direction: Symmetric; Distance: 50 mm.
+4. Add the bore. Click Hole and the front end. Then click its round edge to center the hole. **Where:** 3D Model > Hole {key:model.hole}. **Enter:** End face, round edge.
+5. Type the diameter 30, choose Through All, and click OK. **Where:** Hole panel. **Enter:** Diameter: 30 mm; Termination: Through All.
+6. Add the oil hole at the top. Start a sketch on the XY plane, which runs through the middle. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** XY Plane.
+7. Draw a circle on the origin with the diameter 6. **Where:** Sketch > Circle {key:sketch.circle}. **Enter:** 6  Enter.
+8. Finish the sketch and click Extrude. Choose Cut and Through All, with the arrow pointing up. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}. **Enter:** Result: Cut; Extents: Through All; Direction: up only.
+9. Check the finished bushing. Its volume is 27,347.028 mm3. **Where:** Inspect > Mass Properties.
+
+![Symmetric extrusion and centered hole - bushing](images/example-014.png)
+
+[Watch the video: Symmetric extrusion and centered hole - bushing (1:29)](watch/SPK-D-014)
+
+#### Place, Mate and Flush - assemble a bearing housing {#example-015 icon=constrain}
+
+How to place parts, hold the first one, and join round faces, ends and screw holes with Mate and Flush in SPARK3D.
+
+1. Start a new assembly. Click Place, choose the base, and click in the view. Press Esc. **Where:** Assemble > Place {key:asm.place}. **Enter:** PB01\_base.SPARK.
+2. Hold the base in place: right-click it in the browser and choose Grounded. **Where:** Model browser > right-click > Grounded. **Enter:** PB01\_base.
+3. Place the bushing and the cap beside the base. Then click Zoom All to see everything. **Where:** Assemble > Place {key:asm.place}, Zoom All {key:view.fit_all}. **Enter:** PB03\_bushing.SPARK, PB02\_cap.SPARK.
+4. Center the bushing with Mate. Click its round face, then the bore of the base. Click +. **Where:** Assemble > Relationships > Constrain {key:asm.align}. **Enter:** Type: Mate (against each other).
+5. Level the ends: set Type to Flush. Click the end of the bushing, then the front of the base. Click +. **Where:** Place Constraint panel. **Enter:** Type: Flush (level); Distance: 0 mm.
+6. Stop the bushing from turning. In the browser, open both parts and their Origin. **Where:** Model browser, small arrows. **Enter:** PB03\_bushing > Origin, PB01\_base > Origin.
+7. Click the YZ Plane of the bushing, then the YZ Plane of the base. Click +. **Where:** Model browser > part > Origin. **Enter:** Type: Flush; YZ Plane, YZ Plane.
+8. Now the cap. Set Type to Mate, then roll the mouse wheel to zoom in on its bore. **Where:** Place Constraint panel, mouse wheel. **Enter:** Type: Mate (against each other).
+9. Click the round face of the bore, not the straight edge below it. Then click the bushing. Click +. **Where:** Place Constraint panel. **Enter:** Bore of the cap, round face of the bushing.
+10. Line up the screw holes: click inside the hole of the cap, then the threaded hole below it. Click OK. **Where:** Place Constraint panel. **Enter:** Type: Mate; Hole of the cap, hole of the base.
+
+![Place, Mate and Flush - assemble a bearing housing](images/example-015.png)
+
+[Watch the video: Place, Mate and Flush - assemble a bearing housing (1:37)](watch/SPK-D-015)
+
+#### Content Center - washers and socket head screws {#example-016 icon=fastener}
+
+How to generate washers and socket head cap screws and place them in several holes in SPARK3D.
+
+1. Open the Content Center. Roll the mouse wheel over the cap to zoom in on the screw holes. **Where:** Assemble > Content Center, mouse wheel.
+2. Generate a washer: click the edge of a screw hole and set Category to Washers. Click +. **Where:** Content Center panel. **Enter:** Category: Washers; Type: Plain washer, ISO 7089; Size: M10.
+3. The panel stays open and keeps your choices. Click the edge of the other screw hole. Click +. **Where:** Content Center panel, +. **Enter:** Plain washer, ISO 7089; Size: M10.
+4. Generate a screw: click the inner edge of a washer, then set Category and Type. **Where:** Content Center panel. **Enter:** Category: Bolts and screws; Type: Socket head cap screw, ISO 4762.
+5. SPARK3D chooses the size and length that fit the hole: M10 x 45. Click +. **Where:** Content Center panel, +. **Enter:** Size: M10; Length: 45 mm.
+6. Click the inner edge of the other washer and click OK. Then click Zoom All. **Where:** Content Center panel, Zoom All {key:view.fit_all}. **Enter:** Socket head cap screw, ISO 4762; M10 x 45.
+
+![Content Center - washers and socket head screws](images/example-016.png)
+
+[Watch the video: Content Center - washers and socket head screws (0:39)](watch/SPK-D-016)
+
+#### Drawing - hole distances, slots and a thread note {#example-017 icon=hole-note}
+
+How to dimension a bearing housing base by hand in SPARK3D: views, center distances, slots, radii and a thread note.
+
+1. In a new A3 drawing, click Base View. Drag the front view down a little and click OK. **Where:** Place Views > Base View {key:baseViewsButton}. **Enter:** File: PB01\_base; Orientation: Front; Scale: automatic, 1:1.
+2. Click Projected View, then the front view. Move up, click to place the top view, and press Esc. **Where:** Place Views > Projected View {key:projectedViewButton}.
+3. Click Annotate, then Dimension. Overall sizes: click both ends, then click where the size goes. **Where:** Annotate > Dimension {key:drawingDimensionButton}. **Enter:** Results: 160 mm, 45 mm, 15 mm and 50 mm.
+4. Center distance: zoom in with the wheel. Click both threaded holes, then click above the view. **Where:** Dimension, mouse wheel. **Enter:** Result: 65 mm between the centers.
+5. Slots: click the round ends for the center sizes. Click both long sides for the width. **Where:** Dimension. **Enter:** Results: 9 mm, 134 mm and 11 mm.
+6. Click a round line once for its size. Add the pillar width and the distance from hole to edge. **Where:** Dimension. **Enter:** Results: 40 mm diameter, 2X R5, 90 mm and 25 mm.
+7. Thread: click Hole and Thread, then the circle of the hole. Click where the note goes. **Where:** Annotate > Hole and Thread. **Enter:** Result: 2X M10x1.5 with drill and thread depth.
+8. Press Esc and zoom out. Click Save and name the drawing, then click Export PDF for a file to print. **Where:** Save {key:file.save}, then Place Views > Export PDF.
+
+![Drawing - hole distances, slots and a thread note](images/example-017.png)
+
+[Watch the video: Drawing - hole distances, slots and a thread note (1:39)](watch/SPK-D-017)
+
+### Welded machine base {#example-base}
+
+A frame of square tube, 860 x 560 mm and 640 mm high. The legs stand completely under the top frame, flush with its outside. Each leg gets a foot plate and a gusset, and everything is welded.
+
+#### Frame - square tube with mitered corners {#example-018 icon=frame}
+
+How to generate structural steel along the lines of a sketch in SPARK3D: section, size and mitered corners.
+
+1. Build a frame from square tube. In a new part, first choose the steel in the material list. **Where:** Material list. **Enter:** Steel, Mild (A36).
+2. Members follow the lines of a sketch. Click Start 2D Sketch, then the XY plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** XY Plane.
+3. Open the Rectangle list and choose Two Point Center Rectangle. Click the origin for the middle. **Where:** Sketch > Rectangle > Two Point Center Rectangle. **Enter:** Middle on the origin.
+4. Type 800, press Tab, type 500 and press Enter. These lines will be the middle of the tubes. **Where:** Keyboard. **Enter:** 800, Tab, 500, Enter.
+5. The sketch is fully constrained. Click Finish Sketch, then open Frame on the Design tab. **Where:** Design > Frame.
+6. The new sketch is ticked. Choose the section Square tube and the size SHS 60x60x4. **Where:** Frame > Size. **Enter:** SHS 60x60x4.
+7. Corners: Mitered cuts both ends at 45 degrees. The line runs through the middle of the tube. Click OK. **Where:** Frame > Corners, OK. **Enter:** Mitered.
+8. Each tube is a body of its own, named after its size. Next come the legs under the corners.
+
+![Frame - square tube with mitered corners: the panel of step 6](images/example-018-panel.png)
+
+![Frame - square tube with mitered corners](images/example-018.png)
+
+[Watch the video: Frame - square tube with mitered corners (1:01)](watch/SPK-D-018)
+
+#### Work plane and Frame - put a leg flush under a frame {#example-019 icon=frame}
+
+How to add a work plane through the middle of a tube, sketch the leg line and generate a leg that sits completely under the frame with flush sides in SPARK3D.
+
+1. Put a leg under the frame. It needs a sketch plane through the middle of the front tube. Click Plane. **Where:** 3D Model > Plane {key:model.work_plane}.
+2. Choose the XZ plane and type the offset -250, half the width of the frame. Minus goes to the front. **Where:** Work Plane > Parallel to, Offset. **Enter:** XZ Plane, -250.
+3. Click Start 2D Sketch, then Work Plane1 in the model browser. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** Work Plane1.
+4. Draw an upright line below the frame, near its right end. Type the length 570 and press Enter. **Where:** Sketch > Line {key:sketch.line}. **Enter:** 570.
+5. Click Dimension, the origin and the lower end. Type 400: the leg stands flush under the frame corner. **Where:** Sketch > Dimension {key:sketch.dimension}. **Enter:** 400.
+6. Now the origin and the upper end. Type 30, half a tube: the leg starts right at the underside of the frame. **Where:** Sketch > Dimension {key:sketch.dimension}. **Enter:** 30.
+7. Click Finish Sketch, open Frame again and choose the same size, SHS 60x60x4. **Where:** Design > Frame. **Enter:** SHS 60x60x4.
+8. Check the corner: the leg is completely under the frame, and both outer sides are flush. **Where:** Mouse wheel. **Enter:** Zoom in on the corner.
+
+![Work plane and Frame - put a leg flush under a frame: the panel of step 2](images/example-019-panel.png)
+
+![Work plane and Frame - put a leg flush under a frame](images/example-019.png)
+
+[Watch the video: Work plane and Frame - put a leg flush under a frame (1:30)](watch/SPK-D-019)
+
+#### End Cap - foot plate on a leg {#example-020 icon=end-cap}
+
+How to close the end of a steel tube with a rectangular plate that is larger than the tube in SPARK3D.
+
+1. Put a foot plate on the leg. Click the bottom corner of the view cube to look from below, and zoom in. **Where:** View cube, mouse wheel. **Enter:** Bottom corner.
+2. Open End Cap on the Design tab and click the narrow end face of the tube, not its inside wall. **Where:** Design > End Cap. **Enter:** End of the leg.
+3. Choose the shape Rectangle. Type the thickness 10, the width 120 and the height 120, with Tab between. **Where:** End Cap > Shape, sizes. **Enter:** Rectangle, 10 x 120 x 120.
+4. Click OK. The plate sits centered on the leg and is named after its size in the browser. **Where:** End Cap > OK.
+
+![End Cap - foot plate on a leg](images/example-020.png)
+
+[Watch the video: End Cap - foot plate on a leg (0:56)](watch/SPK-D-020)
+
+#### Gusset - stiffen a corner of a frame {#example-021 icon=gusset}
+
+How to put a gusset plate between a tube and a leg in SPARK3D, with its inner corner cut off for the weld.
+
+1. A gusset stiffens the corner. Turn the view with the cube until you see the tube and the leg from below. **Where:** View cube, mouse wheel. **Enter:** Lower corners.
+2. Open Gusset on the Design tab. Click the underside of the tube, then the inner side of the leg. **Where:** Design > Gusset. **Enter:** Two faces that stand at an angle.
+3. Type both lengths 100, the thickness 8 and cut off the inner corner by 15. That leaves room for the weld. **Where:** Gusset > sizes. **Enter:** 100, 100, 8, 15.
+4. Click OK. The gusset sits in the middle of the tube and is a body of its own. **Where:** Gusset > OK.
+
+![Gusset - stiffen a corner of a frame](images/example-021.png)
+
+[Watch the video: Gusset - stiffen a corner of a frame (0:59)](watch/SPK-D-021)
+
+#### Mirror - four legs from one {#example-022 icon=mirror}
+
+How to mirror several bodies together, twice, so that one finished leg becomes four in SPARK3D.
+
+1. One leg is ready. Mirror makes the other three. Open the Pattern list and choose Mirror. **Where:** 3D Model > Pattern > Mirror {key:model.mirror}.
+2. Click the leg, the foot plate and the gusset. The YZ plane in the middle is right. Click OK. **Where:** Mirror > Bodies, OK. **Enter:** Leg, plate, gusset; YZ Plane.
+3. Open Mirror again and click the same three bodies. The mirrored leg belongs to them and comes along. **Where:** 3D Model > Pattern > Mirror {key:model.mirror}. **Enter:** Leg, plate, gusset.
+4. Choose the XZ plane as the mirror plane and click OK. The base now stands on four legs. **Where:** Mirror > Mirror plane, OK. **Enter:** XZ Plane.
+
+![Mirror - four legs from one](images/example-022.png)
+
+[Watch the video: Mirror - four legs from one (0:42)](watch/SPK-D-022)
+
+#### Weld Symbol - fillet welds on a frame {#example-023 icon=model-weld}
+
+How to add fillet welds and their symbols to a model in SPARK3D: foot plate, gusset and leg, with All around and a note for places that repeat.
+
+1. Weld the foot plate to the leg. Zoom in on the foot and open Weld Symbol on the Annotate tab. **Where:** Annotate > Weld Symbol.
+2. Click the two faces that meet: a side of the leg and the top of the plate. **Where:** Weld Symbol > On. **Enter:** Leg side, plate top.
+3. Type the size 4 and tick All around. The note TYP 4 PLACES covers the other three legs. **Where:** Weld Symbol > Size, note, All around. **Enter:** 4, TYP 4 PLACES.
+4. The weld symbol appears on the model. Now turn the view and zoom in to weld the gusset. **Where:** View cube, mouse wheel. **Enter:** Lower corners.
+5. Open Weld Symbol again. Click the side of the gusset and the underside of the tube. Size 5, All around. **Where:** Annotate > Weld Symbol. **Enter:** 5, TYP 4 PLACES, All around.
+6. Weld the gusset to the leg in the same way: click its side and the inner side of the leg. **Where:** Annotate > Weld Symbol. **Enter:** 5, TYP 4 PLACES, All around.
+7. Weld the leg to the frame. The outer sides are flush, so only the inner sides get a fillet, size 4. **Where:** Annotate > Weld Symbol. **Enter:** 4, INNER SIDES TYP 4 PLACES.
+8. All four symbols are in the browser under Annotations. A drawing can list them in a Weld Table. **Where:** View cube > Home {key:view.iso}, Zoom All {key:view.fit_all}.
+
+![Weld Symbol - fillet welds on a frame](images/example-023.png)
+
+[Watch the video: Weld Symbol - fillet welds on a frame (1:43)](watch/SPK-D-023)
+
+#### Cut List - lengths, angles and mass {#example-024 icon=cut-list}
+
+How to list the steel members, plates and gussets of a frame with length, end angles and mass in SPARK3D.
+
+1. The saw needs lengths and angles. Open Cut List on the Design tab. **Where:** Design > Cut List.
+2. Equal pieces share a line. 45 degrees at both ends is a miter; 0 degrees is a square cut. **Where:** Cut List.
+3. Below are the total length and mass. Save as CSV writes the list for a spreadsheet. Click Close. **Where:** Cut List > Save as CSV, Close.
+
+![Cut List - lengths, angles and mass](images/example-024.png)
+
+[Watch the video: Cut List - lengths, angles and mass (0:18)](watch/SPK-D-024)
+
+#### Base View - front, side and 3D view of a frame {#example-025 icon=base-views}
+
+How to put a front view, a side view and a smaller isometric view of a welded frame on a drawing in SPARK3D.
+
+1. Draw the welded base. In a new drawing, size A2, click Base View. The open part is already chosen. **Where:** Place Views > Base View {key:baseViewsButton}. **Enter:** MB01\_base, Front.
+2. Drag the front view to the left. Click to the right of it to add the side view, then click OK. **Where:** Base View > OK. **Enter:** Front and right side.
+3. Add a small 3D view: open Base View again, choose Isometric and untick Hidden lines. Drag it to the corner. **Where:** Base View > Orientation. **Enter:** Isometric.
+
+![Base View - front, side and 3D view of a frame](images/example-025.png)
+
+[Watch the video: Base View - front, side and 3D view of a frame (0:28)](watch/SPK-D-025)
+
+#### Dimensions and weld symbols on a drawing {#example-026 icon=weld-symbol}
+
+How to add length, height and width by hand and put weld symbols on the drawing of a frame in SPARK3D.
+
+1. Click Dimension. For the length, click the outer lines of both legs, then the place above the view. **Where:** Annotate > Dimension {key:drawingDimensionButton}. **Enter:** 860.
+2. The height goes from the top of the frame to the underside of the foot plate. Then add the width at the side view. **Where:** Annotate > Dimension {key:drawingDimensionButton}. **Enter:** 640, 560.
+3. Zoom in and check: 860 and 560. A smaller number means that a dashed inside line was picked. **Where:** Mouse wheel. **Enter:** 860, 560.
+4. Now the welds. Click Weld, then the joint of leg and foot plate, then the place for the symbol. **Where:** Annotate > Weld {key:weldSymbolButton}.
+5. Type the size 4 and the note TYP 4 PLACES, tick All around and click OK. **Where:** Weld Symbol > Size, note, All around. **Enter:** 4, TYP 4 PLACES.
+6. Do the same at the gusset: size 5, All around. TYP 8 PLACES: four gussets, two welded edges each. **Where:** Annotate > Weld {key:weldSymbolButton}. **Enter:** 5, TYP 8 PLACES.
+7. The last symbol goes to the joint of leg and frame: size 4, inner sides only. Keep it clear of the view. **Where:** Annotate > Weld {key:weldSymbolButton}. **Enter:** 4, INNER SIDES TYP 4 PLACES.
+
+![Dimensions and weld symbols on a drawing](images/example-026.png)
+
+[Watch the video: Dimensions and weld symbols on a drawing (1:09)](watch/SPK-D-026)
+
+#### Cut List and Weld Table on a drawing {#example-027 icon=cut-list}
+
+How to put the cut list and the weld table of a frame on its drawing in SPARK3D.
+
+1. The shop also needs lists. Open the Table list and choose Cut List. It finds a free place by itself. **Where:** Annotate > Table > Cut List.
+2. Choose Weld Table for the welds of the model with size, length and weight. Both tables follow the model. **Where:** Annotate > Table > Weld Table.
+3. Drag a table to where you want it. Zoom in with the mouse wheel to read it. **Where:** Drag, mouse wheel.
+4. Note: the weld total counts each symbol once. For TYP 4 PLACES, multiply it by four yourself. **Where:** Weld Table.
+
+![Cut List and Weld Table on a drawing](images/example-027.png)
+
+[Watch the video: Cut List and Weld Table on a drawing (0:22)](watch/SPK-D-027)
+
+### Bolted beam joint {#example-joint}
+
+A steel beam with a welded end plate is bolted to a column with four M16 bolts.
+
+#### Frame - steel column from a 3D sketch {#example-028 icon=frame}
+
+How to generate a wide flange steel column in SPARK3D: type two points in a 3D sketch, then choose section and size in Frame.
+
+1. Choose the material from the list at the top. Here it is mild steel (A36). **Where:** Material list. **Enter:** Steel, Mild (A36).
+2. Click 3D Sketch on the 3D Model tab. Then click Add Point to put the first point at 0, 0, 0. **Where:** 3D Model > 3D Sketch > Add Point. **Enter:** 0, 0, 0.
+3. Type 800 for Next point Z and click Add Point again. This makes a line 800 mm tall. Click OK. **Where:** Next point Z > Add Point > OK. **Enter:** Z 800 mm.
+4. On the Design tab, click Frame. It takes the line of the 3D sketch and shows a preview. **Where:** Design > Frame. **Enter:** 3D Sketch1.
+5. For Section choose HEB beam, a wide flange beam. For Size choose HEB 200. Click OK. **Where:** Section > Size > OK. **Enter:** HEB beam, HEB 200.
+
+![Frame - steel column from a 3D sketch: the panel of step 5](images/example-028-panel.png)
+
+![Frame - steel column from a 3D sketch](images/example-028.png)
+
+[Watch the video: Frame - steel column from a 3D sketch (0:47)](watch/SPK-D-028)
+
+#### Hole and Rectangular Pattern - bolt holes in a beam {#example-029 icon=pattern-rect}
+
+How to drill bolt holes in the flange of a steel beam in SPARK3D: place one hole from two edges, then repeat it in two directions.
+
+1. On the 3D Model tab, click Hole. Then click the outside of the flange. **Where:** 3D Model > Hole {key:model.hole}. **Enter:** Flange face.
+2. Click the side edge and the bottom edge of the flange. The hole is now measured from them. **Where:** From edges. **Enter:** Side edge, bottom edge.
+3. Type 50 and 430 for the distances, 18 for the diameter and 25 for the depth. Click OK. **Where:** From the 1st edge, 2nd edge, Diameter, Depth > OK. **Enter:** 50, 430, 18, 25 mm.
+4. Open Pattern and click Rectangular. For Repeat choose Chosen features and tick Hole1. **Where:** 3D Model > Pattern > Rectangular {key:model.pattern_rect} > Repeat. **Enter:** Chosen features, Hole1.
+5. For the 1st direction choose Z Axis. Type 2 for Count and 140 for Distance. **Where:** 1st direction, Count, Distance. **Enter:** Z Axis, 2, 140 mm.
+6. Scroll down. The 2nd direction is Y Axis with 2 copies. Type 100 for its Distance. Click OK. **Where:** 2nd direction, Count, Distance > OK. **Enter:** Y Axis, 2, 100 mm.
+
+![Hole and Rectangular Pattern - bolt holes in a beam: the panel of step 6](images/example-029-panel.png)
+
+![Hole and Rectangular Pattern - bolt holes in a beam](images/example-029.png)
+
+[Watch the video: Hole and Rectangular Pattern - bolt holes in a beam (1:23)](watch/SPK-D-029)
+
+#### End Cap and Weld Symbol - welded end plate on a beam {#example-030 icon=end-cap}
+
+How to put an end plate on a steel beam in SPARK3D and weld it all around, with the length and weight of the weld.
+
+1. On the Design tab, click End Cap. Then click the end of the beam. For Shape choose Rectangle. **Where:** Design > End Cap > Shape. **Enter:** Beam end, Rectangle.
+2. Type 15 for Thickness, 280 for Width and 160 for Height. The preview shows which way each one runs. **Where:** Thickness, Width, Height. **Enter:** 15, 280, 160 mm.
+3. Tick Shorten the member by the thickness, so the total length stays 600 mm. Click OK. **Where:** Shorten the member by the thickness > OK. **Enter:** On.
+4. On the Annotate tab, click Weld Symbol. Click a corner of the view cube to see the back of the plate. **Where:** Annotate > Weld Symbol, view cube. **Enter:** Left corner.
+5. Click the top of the beam, then the back of the plate. These are the two faces of the weld. **Where:** On. **Enter:** Top of beam, back of plate.
+6. Type 6 for the size and tick All around. The weld goes around the whole beam. Click OK. **Where:** Size, All around > OK. **Enter:** 6 mm, on.
+
+![End Cap and Weld Symbol - welded end plate on a beam: the panel of step 3](images/example-030-panel.png)
+
+![End Cap and Weld Symbol - welded end plate on a beam](images/example-030.png)
+
+[Watch the video: End Cap and Weld Symbol - welded end plate on a beam (1:01)](watch/SPK-D-030)
+
+#### Place - ground the first part and turn the second {#example-031 icon=insert-component}
+
+How to start an assembly in SPARK3D: place the first part grounded at the origin, then turn the second part while placing it.
+
+1. Click Place and open the column. Right-click and choose Place Grounded at Origin. **Where:** Assemble > Place {key:asm.place}, right-click menu. **Enter:** BJ01\_column.
+2. Click Place again and open the beam. Right-click and choose Rotate Z 90°. Do this twice. **Where:** Assemble > Place {key:asm.place}, right-click > Rotate Z 90°. **Enter:** BJ02\_beam, 2 times.
+3. Click beside the column to put the beam down. Press Esc, because each click would add one more. **Where:** Click in the view, Esc.
+
+![Place - ground the first part and turn the second](images/example-031.png)
+
+[Watch the video: Place - ground the first part and turn the second (0:22)](watch/SPK-D-031)
+
+#### Constrain - fit a beam to a column with Insert and Angle {#example-032 icon=constrain}
+
+How to join two parts at their bolt holes in SPARK3D with an Insert constraint, then stop the part from turning with an Angle constraint.
+
+1. Click Relationships, then Constrain. For Type, choose Insert (bolt in a hole). **Where:** Assemble > Relationships > Constrain {key:asm.align}, Type. **Enter:** Insert (bolt in a hole).
+2. Zoom in with the mouse wheel. Click the edge of the upper front hole of the column. **Where:** On the 1st part. **Enter:** Edge of the upper front hole.
+3. Turn the view with a corner of the view cube. Click the matching hole on the plate's contact side. **Where:** View cube corner, On the 2nd part. **Enter:** Edge of the matching hole.
+4. Click +. It keeps this constraint and leaves the panel open. Now choose Angle for Type. **Where:** +, Type. **Enter:** Angle.
+5. Turn to the front view. Click the web of the column and the web of the beam. Leave 0 deg. Click OK. **Where:** View cube FRONT, both parts, Angle > OK. **Enter:** 0 deg.
+
+![Constrain - fit a beam to a column with Insert and Angle](images/example-032.png)
+
+[Watch the video: Constrain - fit a beam to a column with Insert and Angle (1:05)](watch/SPK-D-032)
+
+#### Fill Holes - bolts, washers and nuts in one step {#example-033 icon=fill-holes}
+
+How to put bolts, washers and nuts into all matching holes of an assembly in SPARK3D with one command.
+
+1. Open the Design tab and click Fill Holes. SPARK3D finds the holes and the size that fits: 4 x M16. **Where:** Design > Fill Holes. **Enter:** Hex head, What fits best.
+2. Click OK. Every hole gets a bolt, two washers and a nut. The length follows the thickness. **Where:** OK.
+3. Turn the view with a corner of the view cube. Zoom in to see the washers and nuts behind the flange. **Where:** View cube corner, mouse wheel.
+
+![Fill Holes - bolts, washers and nuts in one step: the panel of step 1](images/example-033-panel.png)
+
+![Fill Holes - bolts, washers and nuts in one step](images/example-033.png)
+
+[Watch the video: Fill Holes - bolts, washers and nuts in one step (0:20)](watch/SPK-D-033)
 
 ## View tab {#view-tab}
 
@@ -1082,11 +1649,15 @@ Pulls areas of a sketch into a solid. With a flat face selected and no sketch to
 
 To move a face instead, use [Direct](#directEditButton).
 
+See it done step by step: [Sketch and extrude - shaft key](#example-002), [Symmetric extrusion and centered hole - bushing](#example-014).
+
 #### Revolve {#revolveButton model.revolve icon=revolve}
 
 Turns areas of a sketch around one of its axes or lines, up to 360°.
 
 It starts with a centerline of the sketch, or else with an axis that does not run through the profile. Drag the round arrow or type the angle.
+
+See it done step by step: [Revolve, hole and pattern - coupling flange](#example-004), [Revolve with a recess - mating flange](#example-005).
 
 #### Sweep {#sweepButton model.sweep icon=sweep}
 
@@ -1229,6 +1800,8 @@ The seat is a counterbore, a countersink or a spotface. The depth of a hole with
 
 To drill several holes at once, draw a sketch with points and set **Place** to **At the points of a sketch**.
 
+See it done step by step: [Hole, slot and mirror - bearing housing base](#example-012), [Clearance holes and rounded edges - bearing housing cap](#example-013).
+
 #### Fillet {#filletButton mini.model.fillet model.fillet edit.fillet icon=fillet}
 
 Rounds edges, or a whole face between two others. Select one or more edges, or a face to use all its edges.
@@ -1246,6 +1819,8 @@ Rounds edges, or a whole face between two others. Select one or more edges, or a
 Bevels one or more edges. A face stands for all of its edges.
 
 Set one distance, two distances, or a distance and an angle. With **Only a part of one straight edge**, the chamfer begins at a distance from the end and has a length of its own.
+
+See it done step by step: [Chamfer and cut - shaft with a keyway](#example-003).
 
 #### Shell {#shellButton model.shell edit.shell icon=shell}
 
@@ -1560,6 +2135,8 @@ The distance is that from one copy to the next, or that over the whole row. **To
 
 To leave out single copies, check **Leave out single copies** and clear the ones that you don't need. All patterns have this. The places stay left out when you change the number of copies.
 
+See it done step by step: [Hole and Rectangular Pattern - bolt holes in a beam](#example-029).
+
 #### Circular Pattern {#circularPatternButton model.pattern_circ icon=pattern-circ}
 
 Repeats a body or features around X, Y, Z, a work axis or a round face.
@@ -1569,6 +2146,8 @@ The angle is that over all copies, or that from one copy to the next. **To both 
 #### Mirror {#mirrorButton model.mirror icon=mirror}
 
 Mirrors a body or features across a main plane, a work plane or a flat face.
+
+See it done step by step: [Mirror - four legs from one](#example-022).
 
 #### Along Path {#pathPatternButton model.pattern_path icon=pattern-path}
 
@@ -2556,7 +3135,7 @@ On the model:
 - Click it to see which faces it is about. **Delete** removes it.
 - The model browser lists all of them under **Annotations**. Right-click one there to hide it. A warning sign means that its face or edge is gone.
 
-To show the annotations on a drawing, double-click a view there and check **Annotations of the model**. The view shows those that face the viewer.
+To show the annotations on a drawing, check **Annotations of the model** in [Base View](#baseViewsButton), or double-click a view that is there already. The view shows those that face the viewer.
 
 ### Annotations in STEP files {#annotations-step}
 
@@ -2615,6 +3194,8 @@ Says how the parts are welded at an edge or a face.
 
 The inputs are those of [Weld Symbol](#weldSymbolButton) on a drawing.
 
+**Places** is the number of equal welds that the symbol stands for, such as 4 for the feet of a table. The symbol then says TYP 4 PLACES, and the Weld Table counts all four.
+
 Pick **both faces of the joint** to get the weld itself. The faces must form an inside corner for a fillet, or lie edge to edge for a groove. The panel then shows the length and the weight of the weld, with the density of the document's material.
 
 - **Size** of a fillet: `6` for both legs, `6x8` for two different ones in the order of the faces, or `a4` for the thickness from the root to the face.
@@ -2622,6 +3203,8 @@ Pick **both faces of the joint** to get the weld itself. The faces must form an 
 - **Other side** is the back of the same wall. **All around** welds every wall of the part that meets the larger face.
 
 Fillets appear as solid beads in the 3D view and in the views of a drawing. They are not part of the bodies, so they do not change the weight or the export of the model. Grooves have a length, and a weight for square, V and bevel grooves with a depth, but no bead. At corners, beads end square.
+
+See it done step by step: [Weld Symbol - fillet welds on a frame](#example-023).
 
 #### Check Annotations {#checkAnnotationsButton icon=annotation-check}
 
@@ -2752,6 +3335,8 @@ Right-click before you click to turn the part by 90° around X, Y or Z, or to ch
 A **Grounded** part stays where it is, and other parts are moved to fit it. Ground at least one part: right-click it in the browser and choose **Grounded**. To always start with the first part grounded at the origin, turn that on in the [Application Options](#optionsButton), on the page **Assembly**.
 
 To type the place of a part, or to change its version, double-click the part in the browser. On the tablet, Place opens that panel right away.
+
+See it done step by step: [Place - ground the first part and turn the second](#example-031).
 
 #### Create {#createPartButton asm.create icon=create-part}
 
@@ -2889,6 +3474,8 @@ To put a washer under a bolt, place the washer on the hole first, then place the
 
 To change the size, length or place, double-click the part in the browser.
 
+See it done step by step: [Content Center - steel beam](#example-001), [Content Center - generate a bolt, washers and nut](#example-007), [Content Center - washers and socket head screws](#example-016).
+
 #### Assemble {#assembleButton asm.assemble assembleFlip assembleApply assembleOk assembleCancel icon=assemble}
 
 Holds two parts together with two clicks. SPARK3D picks the constraint that fits, and a small box beside the pointer changes it.
@@ -2933,6 +3520,8 @@ The part that is not grounded moves. Each constraint is a step in the browser: d
 With **+**, the next constraint starts with the same type.
 
 In a document without placed parts, Constrain moves one body once. Choose the face that stays and the face that moves from the lists.
+
+See it done step by step: [Place and constrain - join two flanges](#example-006), [Ground, Mate and Flush - fit a shaft in a hub](#example-008), [Place, Mate and Flush - assemble a bearing housing](#example-015), [Constrain - fit a beam to a column with Insert and Angle](#example-032).
 
 #### Joint {#jointButton asm.joint icon=joint}
 
@@ -3106,6 +3695,8 @@ Checks all visible parts against each other. Lists the ones that overlap, and th
 
 Parts whose files have changed are updated first. With only some parts selected, the panel says how many it checked, and **Check All Parts** checks the rest too. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on. The thread of a screw from the [Content Center](#fastenerButton) in its nut or tapped hole is not an overlap, and the panel only counts such screws. The document keeps the gap and the accepted pairs.
 
+See it done step by step: [Interference - find overlaps and tight gaps](#example-009).
+
 #### Load Parts {#loadPartsButton openPartlyAction asm.load_parts icon=load-parts}
 
 Takes parts out of a large assembly to make it faster, or loads them again. The bill of materials still counts them.
@@ -3251,13 +3842,15 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
 
-The bolt length follows the thickness of the bodies and takes the next standard length. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. Threads are not modeled: a threaded hole has the diameter of its drill.
+The bolt length follows the thickness of the bodies and takes the next standard length. On a beam or a channel, the bolt ends at the first flange. Through a tube it goes through both walls, because a nut inside could not be reached. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. Threads are not modeled: a threaded hole has the diameter of its drill.
 
 #### Fill Holes {#fillHolesButton design.fill_holes icon=fill-holes}
 
 Puts fitting screws into all holes that go through two or more parts, with washers and nuts.
 
 The size follows the hole, and a seat decides about the head. A smaller hole for a thread in the last part takes the place of a nut. Select parts first to fill only their holes.
+
+See it done step by step: [Fill Holes - bolts, washers and nuts in one step](#example-033).
 
 #### Frame {#frameButton design.frame icon=frame}
 
@@ -3271,6 +3864,8 @@ Every member is a body of its own. A line that ends on another line stops at the
 
 Use **Line runs through** to put an edge of the section on the line instead of its middle, and **Turn section by** to turn an angle or a channel.
 
+See it done step by step: [Frame - square tube with mitered corners](#example-018), [Work plane and Frame - put a leg flush under a frame](#example-019), [Frame - steel column from a 3D sketch](#example-028).
+
 #### Trim Member {#trimMemberButton design.trim_member icon=trim-member}
 
 Ends a member of a frame at a flat face, or cuts it so that it fits around another body.
@@ -3281,13 +3876,19 @@ A member that is too short for the face gets longer. The larger part of the memb
 
 Closes the ends of a member with plates in the shape of its section, or with rectangular foot plates.
 
+For a rectangular plate, **Width** runs along the longest edge of the end and **Height** across it. On a beam with flanges, Width usually goes up along the web. The preview shows which way each one runs.
+
 Turn on **Shorten the member by the thickness** to keep the total length the same.
+
+See it done step by step: [End Cap - foot plate on a leg](#example-020), [End Cap and Weld Symbol - welded end plate on a beam](#example-030).
 
 #### Gusset {#gussetButton design.gusset icon=gusset}
 
 Puts one or more stiffening plates into the corner between two flat faces.
 
 The plates stand in the middle of the length that both faces share. **Cut off the inner corner** leaves room for a weld.
+
+See it done step by step: [Gusset - stiffen a corner of a frame](#example-021).
 
 #### Calculators {#calculatorsButton icon=calculator}
 
@@ -3306,6 +3907,8 @@ Lists the members of frames, pipes, bent tubes and wires with their length, the 
 Members that are the same share a line, and copies made with Mirror or a pattern count one by one. The length is measured from tip to tip, on the body as it is now, so it includes trimmed ends. Plates, elbows and flanges are counted. Save the list as a CSV file to open it in a spreadsheet.
 
 A bent tube also shows its **Bends**, in the order in which a bending machine takes them. Each has the straight length before it, how far to turn the tube, and the angle. The last number is the straight length that is left.
+
+See it done step by step: [Cut List - lengths, angles and mass](#example-024).
 
 #### Pipe {#pipeButton design.pipe icon=pipe}
 
@@ -4459,9 +5062,11 @@ Puts one view of a part or an assembly on the sheet. While the panel is open:
 
 **Automatic** takes the largest usual scale that leaves room for other views. When the views that you add would overlap or leave the sheet, it takes a smaller one for all of them. You can also type a scale, such as `1:4`.
 
-**Shaded** colors the faces. Bodies are gray, or have the colors of [Part Colors](#partColorsButton) while that is on. **Dimensions** adds the sizes as [Automatic Dimensions](#autoDimensionButton) does. A shaded view keeps its colors in a PDF file, but a DXF file only gets the lines.
+**Shaded** colors the faces. Bodies are gray, or have the colors of [Part Colors](#partColorsButton) while that is on. **Dimensions** adds the sizes as [Automatic Dimensions](#autoDimensionButton) does. A shaded view keeps its colors in a PDF file, but a DXF file only gets the lines. **Annotations of the model** shows the sizes, notes and [weld symbols](#modelWeldButton) that were put on the model, each in the view that it faces.
 
 With two or more bodies, **Parts** can draw them apart, as [Exploded View](#explodeButton) shows them. In a [presentation](#savePresentationButton), it offers the views of the presentation. Views made from this one show the parts the same way, and all of them follow when you move a part or change the spacing. Thin lines lead from where a part belongs to where it is drawn. Annotations of the model are not shown in such a view. To change a view that is on the sheet already, double-click it.
+
+See it done step by step: [Drawing - views and dimensions of a shaft](#example-010), [Base View - front, side and 3D view of a frame](#example-025).
 
 #### Automatic {#autoDrawingButton icon=auto-drawing}
 
@@ -4682,6 +5287,8 @@ Click the circle of the hole, then where the text goes. The note follows the mod
 
 Threads made with the Thread command, and those of tapped holes, are named. Threads that are cut into the solid are not.
 
+See it done step by step: [Drawing - hole distances, slots and a thread note](#example-017).
+
 #### Chamfer Note {#chamferNoteButton icon=chamfer-note}
 
 Writes the length and the angle of a chamfer, such as `4 X 45°`.
@@ -4760,6 +5367,8 @@ Click the joint and then where the symbol goes. Choose the weld and its side, an
 
 With **AWS A2.4**, a sign below the line stands for the side that the arrow points at. With **ISO 2553**, that side is on the solid line, and the other one on the dashed line.
 
+See it done step by step: [Dimensions and weld symbols on a drawing](#example-026).
+
 #### Balloon {#balloonButton icon=balloon}
 
 Shows the number that a part has in the parts list.
@@ -4814,17 +5423,21 @@ Bodies with the same name and volume share a line, and the list counts them. It 
 
 Double-click the list to choose its columns, their order and their headings. Every [property](#properties) of the parts can be a column.
 
+See it done step by step: [Drawing - assembly with section, parts list and balloons](#example-011).
+
 #### Weld Table {#weldTableButton icon=weld-table}
 
 Lists the welds of the model with their type, size, length, process and weight.
 
-It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
+It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. **QTY** is the number of places of each symbol. **LENGTH** is that of one weld, and the weights and the total count all places. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
 
 #### Cut List on a drawing {#cutTableButton icon=cut-list}
 
 Lists the pieces to cut for the frames, pipes and wires of the model.
 
 Each line has the quantity, the length from tip to tip, how far the ends are off a square cut, and the mass. Pieces that are the same share a line, and plates and gussets are counted. The table follows the model. The [Cut List](#cutListButton) command on the Design tab shows the same list for the model and saves it for a spreadsheet.
+
+See it done step by step: [Cut List and Weld Table on a drawing](#example-027).
 
 #### Harness {#harnessSheetButton icon=harness-drawing}
 

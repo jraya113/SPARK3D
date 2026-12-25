@@ -23,6 +23,8 @@ add_library(spark3d_ui_help STATIC
     src/manual_question.cpp
     src/plain_labels.cpp
     src/manual_window.cpp
+    src/recorded_video.cpp
+    src/recorded_video.hpp
     src/video_window.cpp
     src/video_window.hpp
     help_resources.qrc

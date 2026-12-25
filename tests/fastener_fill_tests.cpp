@@ -83,6 +83,34 @@ TEST_F(FastenerFillTest, ThreadsSeatsAndSinksAreSeen) {
     EXPECT_NEAR(Volume(lower), before, 1.0);
 }
 
+TEST_F(FastenerFillTest, BoltsEndAtTheFlangeOfABeam) {
+    const auto beam = Box(80, 40, 100, {200, 0, 0});
+    const auto plate = Box(80, 40, 15, {200, 0, 100});
+    FeatureNode cut;
+    cut.type = FeatureType::CombineBodies;
+    cut.targetBodyId = beam;
+    cut.toolBodyIds = {Box(100, 20, 70, {190, 25, 15})}; // Open on one side
+    cut.booleanOp = BooleanOp::Cut;
+    Add(cut);
+    for (const auto& body : {beam, plate}) {
+        FeatureNode rod;
+        rod.type = FeatureType::Cylinder;
+        rod.origin = {240, 32, 80};
+        rod.parameters = {{"height", 50.0}, {"radius", 4.5}};
+        cut.targetBodyId = body;
+        cut.toolBodyIds = {session.GetFeature(Add(rod))->outputBodyId};
+        Add(cut);
+    }
+    const double before = Volume(beam);
+    const auto plan = PlanFasteners(session);
+    ASSERT_EQ(plan.bolts, 1);
+    ASSERT_TRUE(session.AddFeatures(plan.joints).ok);
+    // 30 mm of steel, 3.2 of washers, 6.8 of nut and two turns of thread make 42.5.
+    const auto bodies = session.ListBodies();
+    EXPECT_TRUE(std::any_of(bodies.begin(), bodies.end(), [](const auto& b) { return b.name == "Hex bolt M8 x 45"; }));
+    EXPECT_NEAR(Volume(beam), before, 1e-6) << "the other flange stays whole";
+}
+
 TEST_F(FastenerFillTest, InchSizesOnRequestAndOddHolesAreCounted) {
     Drill(lower, 20, 6.8, -1, 22);
     Drill(upper, 20, 6.8, 19, 12);

@@ -1,4 +1,6 @@
 #include "sketch_model_fixture.hpp"
+#include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/generated_parts.hpp"
 #include "spark3d/generators/hole_sizes.hpp"
 #include "spark3d/generators/keyways.hpp"
@@ -411,6 +413,64 @@ TEST_F(GeneratedPartTest, BoltedJointDrillsBothPlates) {
             }
         }
     }
+}
+
+TEST_F(GeneratedPartTest, ABoltHoldsTheNearFlangeOfABeamAndBothWallsOfATube) {
+    // A channel and a tube lie under the same plate: 100 mm wide, walls of 10 mm.
+    const auto hollow = [&](double x, double width) {
+        const auto outside = Box(100, 400, 100, {x, 0, 0});
+        FeatureNode cut;
+        cut.type = FeatureType::CombineBodies;
+        cut.targetBodyId = outside;
+        cut.toolBodyIds = {Box(width, 420, 80, {x + 10, -10, 10})};
+        cut.booleanOp = BooleanOp::Cut;
+        Add(cut);
+        return outside;
+    };
+    struct Case {
+        double width;
+        const char* bolt;
+        double walls;
+    };
+    for (const auto& c : {Case{100.0, "Hex bolt M8 x 35", 10.0}, Case{80.0, "Hex bolt M8 x 130", 20.0}}) {
+        const auto profile = hollow(0, c.width);
+        const auto plate = Box(100, 400, 12, {0, 0, 100});
+        const double before = Volume(profile);
+        const auto made = session.GetFeature(Add(Bolts(profile, plate)))->outputBodyId;
+        EXPECT_EQ(Names().at(made), c.bolt);
+        EXPECT_NEAR(before - Volume(profile), 0.25 * spark3d::tests::kPi * 81.0 * c.walls, 0.1) << c.bolt;
+        EXPECT_LT(Shared(session.GetBodyShape(profile).value, session.GetBodyShape(made + ".nut1").value), 1.0e-3);
+        while (!session.ListFeatures().empty()) {
+            ASSERT_TRUE(session.RemoveFeature(session.ListFeatures().back().id).ok);
+        }
+    }
+}
+
+TEST_F(GeneratedPartTest, BoltsWashersAndNutsAreOfSteel) {
+    const auto lower = Box(60, 40, 10);
+    const auto upper = Box(60, 40, 12, {0, 0, 10});
+    const auto bolt = session.GetFeature(Add(Bolts(lower, upper)))->outputBodyId;
+    const auto materials = document::BodyMaterials(session);
+    EXPECT_EQ(document::FastenerBodies(session).size(), session.ListBodies().size() - 2);
+    EXPECT_EQ(materials.size(), session.ListBodies().size() - 2) << "the plates have the material of the document";
+    EXPECT_EQ(materials.at(bolt), document::kStandardPartMaterial);
+    EXPECT_EQ(materials.at(bolt + ".nut1"), document::kStandardPartMaterial);
+
+    const auto density = [](const std::string& material, const document::ComponentPart*) { return material == "Brass" ? 8500.0 : 1000.0; };
+    int fasteners = 0;
+    for (const auto& line : document::BillOfMaterials(session, "Wood", "Generic", density)) {
+        const bool isPlate = line.bodies.front() == lower || line.bodies.front() == upper;
+        EXPECT_EQ(line.isFastener, !isPlate) << line.name;
+        EXPECT_EQ(line.material, isPlate ? "Wood" : document::kStandardPartMaterial) << line.name;
+        fasteners += line.isFastener ? line.count : 0;
+    }
+    EXPECT_EQ(fasteners, static_cast<int>(materials.size()));
+
+    ASSERT_TRUE(document::SetBodyMaterials(session, {bolt}, "Brass").ok);
+    EXPECT_EQ(document::BodyMaterials(session).at(bolt), "Brass") << "a chosen material comes first";
+    EXPECT_EQ(session.Record("bodyMaterials").find("nut"), std::string::npos) << "only what was chosen is saved";
+    ASSERT_TRUE(document::SetBodyMaterials(session, {bolt}, "").ok);
+    EXPECT_EQ(document::BodyMaterials(session).at(bolt), document::kStandardPartMaterial);
 }
 
 TEST_F(GeneratedPartTest, EdgesPlaceABolt) {

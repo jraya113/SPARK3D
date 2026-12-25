@@ -29,6 +29,8 @@ private:
     void FillText();
     void Filter(const QString& text);
     void PlayVideo(const QString& name);
+    /// Opens a video that is not built in, online or from the folder that the user chose.
+    void OpenRecording(const QString& number);
 
     QLineEdit* search_ = nullptr;
     QTreeWidget* contents_ = nullptr;

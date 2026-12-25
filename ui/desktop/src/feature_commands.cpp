@@ -286,7 +286,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         return;
     }
     const bool followsLines = type == FeatureType::Frame || type == FeatureType::Pipe || type == FeatureType::Harness;
-    const bool noLines = followsLines && session_.ListBodies().empty();
+    const bool noLines = followsLines && session_.ListBodies().empty() && !HasSpaceSketch();
     if ((NeedsSketch(type) || noLines) && !HasSketch() && !fromLine) {
         if (!OnTablet() && (type == FeatureType::Coil || type == FeatureType::Emboss)) {
             StartWithSketch(type == FeatureType::Coil ? "model.coil" : "model.emboss");
@@ -316,6 +316,9 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         }
         start.picture = std::move(picture);
         FeatureForm form(*this, panel, start);
+        if (type == FeatureType::Sketch3D) { // Every point in it was drawn by hand.
+            panel.SetUnsaved([&form]() { return form.WasChanged(); });
+        }
         if (!form.Build() || !form.Run()) {
             emit StatusMessage(tr("Ready"));
             return;

@@ -223,7 +223,10 @@ SignForm WeldForm(ParameterDialog& panel, const drawing::Weld& weld) {
     const auto first = weld.arrow ? *weld.arrow : weld.other.value_or(drawing::WeldSign{});
     const auto one = AddWeldSide(panel, first, {}, Tr("Weld:"));
     const auto two = AddWeldSide(panel, weld.other.value_or(first), QStringLiteral("2"), Tr("Other side:"));
-    auto* tail = AddLine(panel, QStringLiteral("tail"), Tr("Process or note:"), weld.tail);
+    const auto before = drawing::SplitTail(weld.tail);
+    auto* tail = AddLine(panel, QStringLiteral("tail"), Tr("Process or note:"), before.text);
+    auto* places = panel.AddCount(QStringLiteral("places"), Tr("Places:"), before.places, 1, 9999);
+    places->setToolTip(Tr("How many equal welds this symbol stands for. The Weld Table counts all of them"));
     auto* around = panel.AddCheck(QStringLiteral("allAround"), Tr("All around"), weld.allAround);
     auto* onSite = panel.AddCheck(QStringLiteral("onSite"), Tr("Welded on site"), weld.onSite);
     auto* staggered = panel.AddCheck(QStringLiteral("staggered"), Tr("Staggered pieces"), weld.staggered);
@@ -240,7 +243,11 @@ SignForm WeldForm(ParameterDialog& panel, const drawing::Weld& weld) {
                 if (sides->currentIndex() != Arrow) {
                     out.other = sides->currentIndex() == BothDifferent ? two.Read() : sign;
                 }
-                out.tail = Written(tail);
+                auto note = drawing::SplitTail(Written(tail));
+                if (note.places == 1) { // Unless the note was typed with its number
+                    note.places = places->value();
+                }
+                out.tail = drawing::JoinTail(note);
                 out.allAround = around->isChecked();
                 out.onSite = onSite->isChecked();
                 out.staggered = isBoth() && staggered->isChecked();
