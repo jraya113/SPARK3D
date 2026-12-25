@@ -413,6 +413,37 @@ TEST_F(GeneratedPartTest, BoltedJointDrillsBothPlates) {
     }
 }
 
+TEST_F(GeneratedPartTest, ABoltHoldsTheNearFlangeOfABeamAndBothWallsOfATube) {
+    // A channel and a tube lie under the same plate: 100 mm wide, walls of 10 mm.
+    const auto hollow = [&](double x, double width) {
+        const auto outside = Box(100, 400, 100, {x, 0, 0});
+        FeatureNode cut;
+        cut.type = FeatureType::CombineBodies;
+        cut.targetBodyId = outside;
+        cut.toolBodyIds = {Box(width, 420, 80, {x + 10, -10, 10})};
+        cut.booleanOp = BooleanOp::Cut;
+        Add(cut);
+        return outside;
+    };
+    struct Case {
+        double width;
+        const char* bolt;
+        double walls;
+    };
+    for (const auto& c : {Case{100.0, "Hex bolt M8 x 35", 10.0}, Case{80.0, "Hex bolt M8 x 130", 20.0}}) {
+        const auto profile = hollow(0, c.width);
+        const auto plate = Box(100, 400, 12, {0, 0, 100});
+        const double before = Volume(profile);
+        const auto made = session.GetFeature(Add(Bolts(profile, plate)))->outputBodyId;
+        EXPECT_EQ(Names().at(made), c.bolt);
+        EXPECT_NEAR(before - Volume(profile), 0.25 * spark3d::tests::kPi * 81.0 * c.walls, 0.1) << c.bolt;
+        EXPECT_LT(Shared(session.GetBodyShape(profile).value, session.GetBodyShape(made + ".nut1").value), 1.0e-3);
+        while (!session.ListFeatures().empty()) {
+            ASSERT_TRUE(session.RemoveFeature(session.ListFeatures().back().id).ok);
+        }
+    }
+}
+
 TEST_F(GeneratedPartTest, EdgesPlaceABolt) {
     const auto lower = Box(60, 40, 10);
     const auto upper = Box(60, 40, 12, {0, 0, 10});

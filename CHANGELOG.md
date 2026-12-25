@@ -213,6 +213,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Bolts through beams**: Fill Holes and Bolted Joint end the bolt at the first flange of a beam or channel. They took a bolt that went on to the flange on the other side and drilled that one too. A bolt through a tube still goes through both walls.
 - **Dimensions of tubes on drawings**: Next to the outside of a tube, Dimension could take the hidden line of its inside and write a size that is too small. The visible line now wins.
 - **Mirrored frame members**: The cut list counts copies made with Mirror or a pattern one by one instead of as one bent tube, and Trim Member keeps all of them.
 - **Plates of End Cap**: A rectangle of its own size lies in the middle of the end instead of beside it.

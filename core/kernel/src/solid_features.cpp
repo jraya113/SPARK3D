@@ -31,10 +31,12 @@
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GeomAbs_JoinType.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_HSequence.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
 #include <ShapeAnalysis_FreeBounds.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
@@ -242,6 +244,53 @@ double ReachAlong(const Shape& body, const Vec3& origin, const Vec3& direction) 
         return SpanAlong(UnwrapShape(body), ToPoint(origin), ToDirection(direction)).second;
     } catch (const Standard_Failure&) {
         return 0.0;
+    }
+}
+
+std::vector<std::pair<double, double>> StretchesAlong(const Shape& shape, const Vec3& origin, const Vec3& direction) {
+    constexpr double touching = 1.0e-3;
+    try {
+        std::vector<std::pair<double, double>> all;
+        for (TopExp_Explorer solids(UnwrapShape(shape), TopAbs_SOLID); solids.More(); solids.Next()) {
+            all.push_back(SpanAlong(solids.Current(), ToPoint(origin), ToDirection(direction)));
+        }
+        std::sort(all.begin(), all.end());
+        std::vector<std::pair<double, double>> out;
+        for (const auto& next : all) {
+            if (!out.empty() && next.first < out.back().second + touching) {
+                out.back().second = std::max(out.back().second, next.second);
+            } else {
+                out.push_back(next);
+            }
+        }
+        return out;
+    } catch (const Standard_Failure&) {
+        return {};
+    }
+}
+
+bool IsWalledIn(const Shape& body, const Vec3& at, const Vec3& axis) {
+    constexpr int directions = 16;
+    constexpr int openSide = 6; // So many free directions side by side, 135 degrees, leave room for a hand
+    try {
+        const gp_Pnt from = ToPoint(at);
+        const gp_Ax2 frame(from, ToDirection(axis));
+        IntCurvesFace_ShapeIntersector rays;
+        rays.Load(UnwrapShape(body), Precision::Confusion());
+        int free = 0;
+        // Around twice, for an open side that lies across the first direction.
+        for (int i = 0; i < 2 * directions; ++i) {
+            const double turn = (i + 0.5) * 2.0 * std::numbers::pi / directions;
+            const gp_Dir way(gp_Vec(frame.XDirection()) * std::cos(turn) + gp_Vec(frame.YDirection()) * std::sin(turn));
+            rays.PerformNearest(gp_Lin(from, way), 0.0, Precision::Infinite());
+            free = rays.IsDone() && rays.NbPnt() > 0 ? 0 : free + 1;
+            if (free >= openSide) {
+                return false;
+            }
+        }
+        return true;
+    } catch (const Standard_Failure&) {
+        return true;
     }
 }
 

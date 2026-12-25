@@ -3,6 +3,7 @@
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/kernel/sketch_profile.hpp"
 
+#include <utility>
 #include <vector>
 
 namespace spark3d::kernel {
@@ -16,6 +17,15 @@ namespace spark3d::kernel {
 
 /// How far a body reaches from `origin` along `direction`. Negative when it lies behind.
 [[nodiscard]] double ReachAlong(const Shape& body, const Vec3& origin, const Vec3& direction);
+
+/// The stretches along `direction`, from the nearest to the farthest, where the solids of `shape` lie.
+/// Solids that touch make one stretch.
+[[nodiscard]] std::vector<std::pair<double, double>> StretchesAlong(
+    const Shape& shape, const Vec3& origin, const Vec3& direction);
+
+/// True when the material of `body` stands around `at` on nearly all sides, like the walls of a tube,
+/// seen across `axis`. The space between the flanges of a beam is open on one side.
+[[nodiscard]] bool IsWalledIn(const Shape& body, const Vec3& at, const Vec3& axis);
 
 /// Extrudes up to a face of `body`. A flat face counts as endless, any other must cover the profile.
 [[nodiscard]] Result<Shape> ExtrudeToFace(

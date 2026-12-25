@@ -443,22 +443,25 @@ struct Span {
     double from = 0.0;
     double to = 0.0;
 };
-/// The depths between which a body has material around the screw. Nothing when it is not there.
-std::optional<Span> SpanUnder(const Shape& body, const BoltPlace& place, double diameter) {
+/// The depths between which a body has material around the screw, one span for each of its walls.
+std::vector<Span> SpansUnder(const Shape& body, const BoltPlace& place, double diameter) {
     const double reach = kernel::ReachAlong(body, place.at, place.into);
     if (reach <= kTolerance) {
-        return std::nullopt;
+        return {};
     }
     const auto drill = KernelAdapter::MakeCylinder(0.5 * diameter, reach + 1.0, {place.at, place.into});
     if (!drill) {
-        return std::nullopt;
+        return {};
     }
     const auto core = KernelAdapter::Boolean(body, drill.value, kernel::BooleanOp::Common);
     if (!core || Volume(core.value) <= kTolerance) {
-        return std::nullopt;
+        return {};
     }
-    return Span{-kernel::ReachAlong(core.value, place.at, place.into * -1.0),
-                kernel::ReachAlong(core.value, place.at, place.into)};
+    std::vector<Span> out;
+    for (const auto& [from, to] : kernel::StretchesAlong(core.value, place.at, place.into)) {
+        out.push_back({from, to});
+    }
+    return out;
 }
 
 /// True when a body has next to nothing where this shape goes.
@@ -470,12 +473,52 @@ bool HasRoomFor(const Shape& body, const kernel::Result<Shape>& part, double dia
     return !shared || Volume(shared.value) < 1.0e-3 * diameter * diameter * diameter;
 }
 
+struct Clamped;
+
+/// What one bolt holds of a body.
+struct Layer {
+    Span span;
+    Clamped* body = nullptr;
+    double free = 0.0; // The way to the next wall of the body, which the bolt leaves alone. 0 without one
+};
+
 struct Clamped {
     std::string id;
     BodyView body;
     std::vector<kernel::HoleSpec> holes;
     bool isHeld = false;
 };
+
+/// The bodies under one bolt, from its head on. The bolt ends at the first wall of a beam, whose other
+/// flange nobody wants to clamp. It goes on through a tube, where no hand gets at the nut, and to a
+/// further wall when another body lies in between or behind.
+std::vector<Layer> LayersUnder(std::vector<Clamped>& bodies, const BoltPlace& place, double diameter) {
+    std::vector<std::pair<Clamped*, std::vector<Span>>> found;
+    for (auto& body : bodies) {
+        if (auto spans = SpansUnder(*body.body.shape, place, diameter); !spans.empty()) {
+            found.push_back({&body, std::move(spans)});
+        }
+    }
+    std::vector<Layer> stack;
+    for (const auto& [body, spans] : found) {
+        Layer layer{spans.front(), body};
+        for (std::size_t next = 1; next < spans.size(); ++next) {
+            const double end = layer.span.to;
+            const bool isShared = std::any_of(found.begin(), found.end(), [&](const auto& other) {
+                return other.first != body && other.second.front().from > end - kTolerance;
+            });
+            const Vec3 middle = place.at + place.into * (0.5 * (end + spans[next].from));
+            if (!isShared && !kernel::IsWalledIn(*body->body.shape, middle, place.into)) {
+                layer.free = spans[next].from - end;
+                break;
+            }
+            layer.span.to = spans[next].to;
+        }
+        stack.push_back(layer);
+    }
+    std::sort(stack.begin(), stack.end(), [](const Layer& a, const Layer& b) { return a.span.from < b.span.from; });
+    return stack;
+}
 
 Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
     const BoltSize* size = generators::FindBoltSize(Get(f, param::kDiameter, 8.0));
@@ -526,26 +569,20 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
     };
     for (std::size_t i = 0; i < places.value.size(); ++i) {
         const BoltPlace& place = places.value[i];
-        std::vector<std::pair<Span, Clamped*>> stack;
-        for (auto& body : bodies) {
-            // Around a hole that is there, the material begins behind its wall.
-            const double around = place.hole > 0.0 ? 1.15 * std::max(place.hole, size->clearance) : size->clearance;
-            if (const auto span = SpanUnder(*body.body.shape, place, around)) {
-                stack.push_back({*span, &body});
-            }
-        }
+        // Around a hole that is there, the material begins behind its wall.
+        const double around = place.hole > 0.0 ? 1.15 * std::max(place.hole, size->clearance) : size->clearance;
+        const auto stack = LayersUnder(bodies, place, around);
         if (stack.empty()) {
             return Fail("There is no material under one of the bolts");
         }
-        std::sort(stack.begin(), stack.end(), [](const auto& a, const auto& b) { return a.first.from < b.first.from; });
         if (threaded && stack.size() < 2 && bodies.size() > 1) {
             return Fail("One of the bolts reaches only one of the bodies");
         }
         const double washer = headWasher ? size->washerThickness : 0.0;
-        const Span last = stack.back().first;
+        const Span last = stack.back().span;
         double grip = 0.0;
-        for (const auto& entry : stack) {
-            grip = std::max(grip, entry.first.to);
+        for (const auto& layer : stack) {
+            grip = std::max(grip, layer.span.to);
         }
         const double wanted = Get(f, param::kEngagement, 0.0);
         const double engaged = wanted > 0.0 ? wanted : 1.25 * size->diameter;
@@ -574,13 +611,14 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
         }
 
         const double thickness = last.to - last.from;
-        for (const auto& [span, body] : stack) {
-            const bool tapped = threaded && body == stack.back().second;
+        for (const auto& [span, body, free] : stack) {
+            const bool tapped = threaded && body == stack.back().body;
             kernel::HoleSpec hole;
             hole.axis = {place.at, place.into};
             hole.diameter = tapped ? generators::TapDrill(*size) : size->clearance;
-            hole.throughAll = true;
-            if (head == BoltHead::Countersunk && body == stack.front().second) {
+            hole.throughAll = free <= 0.0;
+            hole.depth = span.to + 0.5 * free; // Ends in the space before the next wall
+            if (head == BoltHead::Countersunk && body == stack.front().body) {
                 hole.type = kernel::HoleType::Countersink;
                 // Wide enough for the straight edge of the head, which lies below the face.
                 hole.csinkDiameter = 1.02 * size->sinkDiameter + 2.0 * generators::SinkRim(*size) *
@@ -590,6 +628,7 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
             if (tapped) {
                 const double depth = length - washer - last.from + 3.0 * size->pitch;
                 hole.axis.origin = place.at + place.into * last.from;
+                hole.depth = thickness + 0.5 * free;
                 if (depth + 0.35 * hole.diameter < thickness) {
                     hole.throughAll = false;
                     hole.depth = depth;
