@@ -1320,7 +1320,7 @@ Result<Shape> KernelAdapter::PushPullFace(
         if (surf.GetType() != GeomAbs_Plane) {
             // Non-planar fallback via BRepOffsetAPI_MakeOffsetShape on the face.
             BRepOffsetAPI_MakeOffsetShape offsetBuilder;
-            offsetBuilder.PerformByJoin(face, offsetDistance, 1.0e-4);
+            GuardLibrary([&] { offsetBuilder.PerformByJoin(face, offsetDistance, 1.0e-4); });
             if (!offsetBuilder.IsDone()) {
                 return Result<Shape>::Failure(
                     "PushPullFace: non-planar offset failed for face index " +
@@ -1433,6 +1433,10 @@ bool RunsSmoothly(const TopoDS_Shape& faces) {
     return true;
 }
 
+constexpr const char* kNoWalls =
+    "These walls cannot be made on this body. Try another thickness or other faces. If the body has a modeled thread, "
+    "use Shell before the thread is cut";
+
 } // namespace
 
 Result<Shape> KernelAdapter::HollowSolid(
@@ -1451,23 +1455,47 @@ Result<Shape> KernelAdapter::HollowSolid(
         TopExp::MapShapes(UnwrapShape(solid), TopAbs_FACE, faceMap);
 
         ShapeList facesToRemove;
+        ShapeIndexedMap open;
         for (int idx : openFaceIndices) {
             if (idx < 0 || idx >= faceMap.Extent()) {
                 return Result<Shape>::Failure("HollowSolid: face index out of range");
             }
             facesToRemove.Append(faceMap.FindKey(idx + 1));
+            open.Add(faceMap.FindKey(idx + 1));
+        }
+        if (open.Extent() == faceMap.Extent()) {
+            return Result<Shape>::Failure("Every face is open, so no wall is left. Leave at least one face closed");
         }
 
+        // Walls that meet in rounded edges crash the library for some bodies. Sharp edges can work there.
         BRepOffsetAPI_MakeThickSolid builder;
-        builder.MakeThickSolidByJoin(UnwrapShape(solid), facesToRemove, thickness, 1.0e-4);
-        builder.Build();
+        const auto build = [&](GeomAbs_JoinType join) {
+            try {
+                GuardLibrary([&] {
+                    builder.MakeThickSolidByJoin(UnwrapShape(solid), facesToRemove, thickness, 1.0e-4, BRepOffset_Skin, false, false, join);
+                    builder.Build();
+                });
+            } catch (const Standard_Failure&) {
+                return false;
+            }
+            return true;
+        };
+        if (!build(GeomAbs_Arc)) {
+            builder = {};
+            if (!build(GeomAbs_Intersection)) {
+                return Result<Shape>::Failure(kNoWalls);
+            }
+        }
         if (!builder.IsDone()) {
-            return Result<Shape>::Failure("HollowSolid: BRepOffsetAPI_MakeThickSolid failed");
+            return Result<Shape>::Failure(kNoWalls);
         }
         TopologyTracker tracker(UnwrapShape(solid), history);
         const double before = VolumeOf(UnwrapShape(solid));
-        if (std::abs(VolumeOf(builder.Shape()) - before) > 1.0e-9 * before) {
-            return tracker.Finish(CheckResult("HollowSolid", builder.Shape()));
+        const double after = VolumeOf(builder.Shape());
+        if (std::abs(after - before) > 1.0e-9 * before) {
+            // Walls inside the body cannot hold more than the body itself, but the library makes such ones.
+            const auto walls = CheckResult("HollowSolid", builder.Shape());
+            return walls && (thickness > 0.0 || after < before) ? tracker.Finish(walls) : Result<Shape>::Failure(kNoWalls);
         }
         // Open CASCADE gives the solid back as it was when an open face runs smoothly into the faces
         // around it. The faces that stay can be thickened instead, as long as they have no sharp edge.
@@ -1537,7 +1565,11 @@ Result<Shape> KernelAdapter::HollowSolid(const Shape& solid, const HollowSpec& s
             }
             builder.SetOffsetOnFace(TopoDS::Face(faces.FindKey(index + 1)), thickness < 0.0 ? -spec.otherThickness : spec.otherThickness);
         }
-        builder.MakeThickSolid();
+        try {
+            GuardLibrary([&builder] { builder.MakeThickSolid(); });
+        } catch (const Standard_Failure&) {
+            return Result<Shape>::Failure(kNoWalls);
+        }
         if (!builder.IsDone()) {
             return Result<Shape>::Failure("Walls of different thickness do not work at these faces. Choose whole flat sides");
         }
@@ -2446,7 +2478,7 @@ Result<Shape> KernelAdapter::ThickenSurface(const Shape& surface, double thickne
     }
     try {
         BRepOffsetAPI_MakeThickSolid maker;
-        maker.MakeThickSolidBySimple(UnwrapShape(surface), thickness);
+        GuardLibrary([&] { maker.MakeThickSolidBySimple(UnwrapShape(surface), thickness); });
         if (!maker.IsDone() || maker.Shape().IsNull()) {
             return Result<Shape>::Failure("ThickenSurface: offset thicken failed");
         }

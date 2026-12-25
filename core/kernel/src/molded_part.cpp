@@ -2,6 +2,7 @@
 
 #include "solid_helpers.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/library_faults.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <BRepBuilderAPI_MakeSolid.hxx>
@@ -48,7 +49,9 @@ Result<Shape> Offset(const Shape& of, double distance, const char* failure) {
     for (const auto join : {GeomAbs_Arc, GeomAbs_Intersection}) {
         try {
             BRepOffsetAPI_MakeOffsetShape offset;
-            offset.PerformByJoin(CopyOf(UnwrapShape(of)), distance, 1.0e-4, BRepOffset_Skin, join == GeomAbs_Intersection, false, join);
+            GuardLibrary([&] {
+                offset.PerformByJoin(CopyOf(UnwrapShape(of)), distance, 1.0e-4, BRepOffset_Skin, join == GeomAbs_Intersection, false, join);
+            });
             if (!offset.IsDone() || offset.Shape().IsNull()) {
                 continue;
             }

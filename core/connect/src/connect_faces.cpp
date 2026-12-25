@@ -887,7 +887,9 @@ TopoDS_Shape Grown(const Shape& body, double distance) {
     if (!kernel::IsMesh(body)) {
         try {
             BRepOffsetAPI_MakeOffsetShape offset;
-            offset.PerformByJoin(shape, distance, 1.0e-3, BRepOffset_Skin, false, false, GeomAbs_Arc);
+            kernel::GuardLibrary([&] {
+                offset.PerformByJoin(shape, distance, 1.0e-3, BRepOffset_Skin, false, false, GeomAbs_Arc);
+            });
             if (offset.IsDone() && !offset.Shape().IsNull() && TopExp_Explorer(offset.Shape(), TopAbs_SOLID).More() &&
                 BRepCheck_Analyzer(offset.Shape()).IsValid() && VolumeOf(offset.Shape()) > VolumeOf(shape)) {
                 return offset.Shape();

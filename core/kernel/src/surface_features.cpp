@@ -2,6 +2,7 @@
 
 #include "occt_helpers.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/library_faults.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <BRepAdaptor_CompCurve.hxx>
@@ -526,8 +527,10 @@ Result<Shape> OffsetFaces(const Shape& body, const std::vector<int>& faces, doub
         }
         const char* failure = "The faces cannot be moved this far. A curve in them may be too tight";
         BRepOffsetAPI_MakeOffsetShape offset;
-        offset.PerformByJoin(ShellOf(UnwrapShape(joined.value)), distance, 1.0e-4, BRepOffset_Skin, false, false,
-                             GeomAbs_Intersection);
+        GuardLibrary([&] {
+            offset.PerformByJoin(ShellOf(UnwrapShape(joined.value)), distance, 1.0e-4, BRepOffset_Skin, false, false,
+                                 GeomAbs_Intersection);
+        });
         if (!offset.IsDone()) {
             return Out::Failure(failure);
         }
@@ -555,7 +558,7 @@ Result<Shape> ThickenFaces(const Shape& body, const std::vector<int>& faces, dou
         BRepOffset_MakeOffset maker;
         maker.Initialize(ShellOf(UnwrapShape(base.value)), thickness, 1.0e-4, BRepOffset_Skin, false, false,
                          GeomAbs_Intersection, true);
-        maker.MakeOffsetShape();
+        GuardLibrary([&maker] { maker.MakeOffsetShape(); });
         if (!maker.IsDone()) {
             return Out::Failure(failure);
         }
