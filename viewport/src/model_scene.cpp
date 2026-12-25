@@ -9,6 +9,7 @@
 #include "cloud_layer.hpp"
 #include "ground_layer.hpp"
 #include "line_layer.hpp"
+#include "near_plane.hpp"
 #include "section_handle.hpp"
 #include "shadow_maps.hpp"
 #include "view_styles.hpp"
@@ -27,6 +28,8 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepMesh_IncrementalMeshFactory.hxx>
+#include <BRep_CurveRepresentation.hxx>
+#include <BRep_TEdge.hxx>
 #include <BRep_Tool.hxx>
 #include <IVtkOCC_Shape.hxx>
 #include <IVtkTools_DisplayModeFilter.hxx>
@@ -44,6 +47,7 @@
 #include <Precision.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs_ShapeEnum.hxx>
+#include <Geom_BSplineSurface.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
@@ -262,8 +266,45 @@ vtkSmartPointer<vtkAlgorithm> FacesOf(IVtkTools_ShapeDataSource* source, bool is
     return normals.Get();
 }
 
+/// Whether a surface goes on behind an edge as if there was none, such as where one turn of a thread
+/// meets the next. Simple surfaces are left out, because the parts of a divided one are meant to be seen.
+bool IsContinued(const TopoDS_Edge& edge) {
+    if (BRep_Tool::MaxContinuity(edge) != GeomAbs_CN) {
+        return false;
+    }
+    const auto& lines = Handle(BRep_TEdge)::DownCast(edge.TShape())->Curves();
+    return std::any_of(lines.begin(), lines.end(), [](const auto& line) {
+        return line->IsRegularity() && line->Continuity() == GeomAbs_CN && !line->Surface().IsNull() &&
+               line->Surface()->IsKind(STANDARD_TYPE(Geom_BSplineSurface));
+    });
+}
+
+/// Turns the edges of `IsContinued` into seams, which are not drawn.
+void MarkContinuedEdges(IVtkTools_ShapeDataSource* source) {
+    source->Update();
+    const auto& shape = source->GetShape();
+    vtkPolyData* mesh = source->GetOutput();
+    auto* types = vtkArrayDownCast<vtkIdTypeArray>(mesh->GetCellData()->GetArray(IVtkVTK_ShapeData::ARRNAME_MESH_TYPES()));
+    const auto* parts = vtkArrayDownCast<vtkIdTypeArray>(mesh->GetCellData()->GetArray(IVtkVTK_ShapeData::ARRNAME_SUBSHAPE_IDS()));
+    if (shape.IsNull() || types == nullptr || parts == nullptr) {
+        return;
+    }
+    std::unordered_set<vtkIdType> continued;
+    for (TopExp_Explorer it(shape->GetShape(), TopAbs_EDGE); it.More(); it.Next()) {
+        if (IsContinued(TopoDS::Edge(it.Current()))) {
+            continued.insert(shape->GetSubShapeId(it.Current()));
+        }
+    }
+    for (vtkIdType i = 0; !continued.empty() && i < types->GetNumberOfValues(); ++i) {
+        if (types->GetValue(i) == MT_SharedEdge && continued.contains(parts->GetValue(i))) {
+            types->SetValue(i, MT_SeamEdge);
+        }
+    }
+}
+
 /// The lines of its edges.
 vtkSmartPointer<vtkAlgorithm> EdgesOf(IVtkTools_ShapeDataSource* source) {
+    MarkContinuedEdges(source);
     // Crisp topological edge overlay (negative polygon offset to prevent Z-fighting)
     vtkNew<IVtkTools_DisplayModeFilter> wire;
     wire->SetInputConnection(source->GetOutputPort());
@@ -431,7 +472,7 @@ std::shared_ptr<const PickShapes> MakePickShapes(const ShapeIndexedMap& faceMap,
     }
     for (int i = 1; i <= edgeMap.Extent(); ++i) {
         const TopoDS_Edge edge = TopoDS::Edge(edgeMap.FindKey(i));
-        const bool drawn = !BRep_Tool::Degenerated(edge) && !seams.contains(i);
+        const bool drawn = !BRep_Tool::Degenerated(edge) && !seams.contains(i) && !IsContinued(edge);
         shapes->edges.push_back(drawn ? PartOfEdge(edge) : PickPart{});
     }
     for (const auto* parts : {&shapes->faces, &shapes->edges}) {
@@ -1613,6 +1654,7 @@ struct ModelScene::Impl {
         handle->BeforeRender();
         maps->Set(shadows.objectShadows, shadows.ambientShadows);
         maps->BeforeRender();
+        RaiseNearPlane(renderer);
         if (ground->BeforeRender()) {
             MakeRoomForGround();
         }
