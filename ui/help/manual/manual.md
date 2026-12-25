@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.9. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.10. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -28,7 +28,9 @@ You can also use SPARK3D without installing it: unpack the whole zip file into a
 
 **On Linux:** it needs Ubuntu 24.04 or a system at least as new. On Ubuntu and systems based on it, open the `.deb` file with the software center, then start SPARK3D from the menu. On others, unpack the `.tar.gz` file and start `bin/SPARK3D`.
 
-**On other systems:** this version is only for Windows and Linux. There is no app for Mac, iPhone or iPad, and the Android app is not part of this version.
+**On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. If Android refuses because an older SPARK3D is installed, remove that one first. This also deletes the files that are kept inside the app, so save them elsewhere before. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
+
+**On other systems:** there is no app for Mac, iPhone or iPad.
 
 [CalculiX](#calculix), which solves most simulations, comes with SPARK3D on Windows and with the `.deb` file on Ubuntu. Only the simulation of flows needs a program that you install yourself, [OpenFOAM](#newStudyButton).
 
@@ -85,22 +87,18 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.9, after v0.8.0-review.8:
+These came with v0.8.0-review.10, after v0.8.0-review.9:
 
-- **Files and tabs:** [Import](#importButton) opens every model in a tab of its own, and [Import into This Document](#importHereAction) adds to the open one. [Side by Side](#sideBySideButton) shows all documents at once. A right-click in the model browser has **Open File Location**.
-- **Parts:** [Direct](#directEditButton) changes faces of any body. New are [Slot](#cutSlotButton), [Rule Fillet](#ruleFilletButton), [Bend Part](#bendPartButton), [Grill](#grillButton), [Lattice](#latticeButton), [Geometric](#facePatternButton), [Connect Faces](#connectFacesButton) and [Decal](#decalButton). [Extrude](#extrudeButton), [Sweep](#sweepButton), [Loft](#loftButton), [Fillet](#filletButton) and [Hole](#holeButton) can do more.
-- **Curves and surfaces:** [3D Sketch](#sketch3dButton), [Helical Curve](#helixCurveButton), [Bridge Curve](#bridgeCurveButton), [Blend Surface](#blendSurfaceButton), [Match Surface](#matchSurfaceButton), [Control Points](#controlPointsButton) and [Heal Surfaces](#healButton).
-- **Plastic and composite parts:** [Boss](#bossButton), [Snap Fit](#snapFitButton), [Lip](#lipButton), [Rest](#restButton), [Molded Part](#moldedPartButton) and [Layup](#compositeButton).
-- **Sheet metal:** [rules for each material](#sheetDefaultsButton), [joined sheets](#sheetJoinButton), [cuts across bends](#sheetCutButton) and [punches of your own](#sheetPunchButton). The bend radius follows the [thickness](#sheetFaceButton).
-- **Meshes and freeform:** tools to [combine](#meshCombineButton), [repair](#meshRepairButton) and [texture](#meshTextureButton) meshes. [Convert to Solid](#meshToSolidButton) makes real round faces. A [form](#formButton) can start from sketches or a mesh.
-- **Scans and drawings from others:** [Point Cloud](#pointCloudButton), [Find Regions](#findRegionsButton) in the mesh of a scan, [Fit Surfaces](#fitSurfacesButton) with exact sizes, [Make Solid](#scanSolidButton) from them, [Scan Deviation](#scanDeviationButton), lines from PDF files, and a [part from the views of a drawing](#partFromDrawingButton).
-- **Reuse:** more in [Parameters](#parametersButton), with **Find Sizes**, more [properties](#properties), [Forms](#formsButton), [Save Feature](#saveFeatureButton) and [Make Components](#makeComponentsButton).
-- **Assemblies:** [Assemble](#assembleButton) with two clicks, [Drive](#driveConstraint), [iMate](#imateButton), [Adapt Size](#adaptSizeButton), [Cut Parts](#cutPartsButton), [positions](#newPositionButton), [Load Parts](#loadPartsButton), [Removal Path](#removalPathButton) and [Simplify](#simplifyButton).
-- **Machine parts:** [Calculators](#calculatorsButton), [Belt or Chain](#beltButton), [Cam](#camButton), [Spline](#splineButton), [O-Ring](#oRingButton) and [Fill Holes](#fillHolesButton).
-- **Simulation:** studies of [parts that touch](#contactsButton), [Impact](#impactButton), [cooling with air](#newStudyButton), [Lighter Shapes](#lighterShapesButton) and [Compare](#compareStudiesButton). [CalculiX](#calculix), which solves most studies, is in the Windows download again.
-- **Checks:** [Compare Versions](#compareVersionsButton), [Model Rules](#modelRulesButton), [Cost Estimate](#costButton), [Overhang Analysis](#overhangButton), [Edge Smoothness](#smoothnessButton) and [Find Similar](#findSimilarButton). [Send to 3D Printing](#sendToPrinterButton) opens your slicer.
-- **Drawings:** [files of their own](#newDrawingAction), an [Automatic](#autoDrawingButton) first drawing, [sizes of the model](#retrieveDimensionsButton) on the sheet, [Styles](#drawingStylesButton), [Layers](#drawingLayersButton), [symbols of your own](#ownSymbolButton), and [overlay](#overlayViewButton) and [draft](#draftViewButton) views.
-- **Pictures, boards and sharing:** [lamps](#renderLightingButton) in rendered pictures, moving parts in an [Animation](#animationButton), [Update Board](#updateBoardButton) for changes from KiCad, and [Share View](#pdmShareViewButton) for a link that opens in a web browser.
+- **PDM vault in Google Drive:** a [vault](#pdm-drive) can be kept there instead of on a computer of yours, and opens on computers, Android tablets and phones. The list of the PDM tab shows the type of each file and a preview.
+- **SolidWorks and Inventor parts:** SPARK3D opens [`.sldprt` and `.ipt` files](#native-parts). When it can rebuild all their steps, you can change them like your own.
+- **STEP files:** the [colors and materials](#formats) of the parts stay when you open and export them.
+- **3D scans:** [Find Regions](#findRegionsButton) divides the mesh of a scan into its faces, [Fit Surfaces](#fitSurfacesButton) puts exact surfaces with sizes on them, [Place Scan](#placeScanButton) lines a scan up with the axes, and [Scan Deviation](#scanDeviationButton) shows how far a model is from it. These are for Windows and Linux.
+- **Detailed meshes:** [Import](#importButton) and [Convert to Solid](#meshToSolidButton) no longer end the program with some of them. A window with **Cancel** shows while they work.
+- **Realistic pictures:** each part of an assembly can have its own [material](#renderMaterialsButton).
+- **Android:** the app is part of this version. [Phones](#phone) show drawings too, and tablets and phones open files from a [vault](#pdm-tablet).
+- **Questions by voice:** click the microphone in the description of an icon to [ask the manual](#askManual). This is for Windows and Linux.
+- **This manual:** chapters on [setting up a vault](#pdm-set-up), with videos, and on [what your computer needs](#computer).
+- **Logo:** SPARK3D has a new logo and app icon.
 
 ## The window {#window}
 
@@ -5885,7 +5883,7 @@ Shows every body that is hidden.
 
 ## SPARK3D on a phone {#phone}
 
-On an Android phone or a foldable, SPARK3D is a viewer. The Android app is not part of every version. It opens models, assemblies and drawings, but does not change them, and it has no simulation.
+On an Android phone or a foldable, SPARK3D is a viewer. It opens models, assemblies and drawings, but does not change them, and it has no simulation.
 
 ### Open a model {#phone-open}
 
