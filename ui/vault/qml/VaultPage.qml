@@ -12,6 +12,7 @@ Rectangle {
     function goBack() {
         if (vault.step === "files" && !vault.top) {
             vault.goUp()
+            find.clear()
             return true
         }
         if (vault.step === "code" || vault.step === "vaults") {
@@ -363,7 +364,9 @@ Rectangle {
     }
 
     Item {
-        visible: vault.step === "files"
+        readonly property bool isOpen: vault.step === "files"
+        visible: isOpen
+        onIsOpenChanged: if (!isOpen) find.clear() // The next visit starts with all files.
         anchors { top: notes.bottom; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
         width: bar.width
         Field {
