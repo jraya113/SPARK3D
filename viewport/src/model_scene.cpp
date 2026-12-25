@@ -2,6 +2,7 @@
 
 #include "actor_cut.hpp"
 #include "annotation_layer.hpp"
+#include "body_groups.hpp"
 #include "datum_layer.hpp"
 #include "decal_actor.hpp"
 #include "face_actor.hpp"
@@ -58,6 +59,7 @@
 
 #include <vtkActor.h>
 #include <vtkActor2D.h>
+#include <vtkAlgorithm.h>
 #include <vtkAppendPolyData.h>
 #include <vtkBoundingBox.h>
 #include <vtkCamera.h>
@@ -197,15 +199,93 @@ struct PickShapes {
     Box box;
 };
 
+/// What all copies of one part share in the picture.
+struct SharedLook {
+    kernel::Shape original; // Kept alive so a new shape can never reuse its address
+    TopoDS_Shape occtShape; // With its triangles
+    vtkSmartPointer<vtkPolyData> faces;
+    vtkSmartPointer<vtkPolyData> edges;
+};
+
+/// The same triangles or lines at another place. Only the points and the normals take memory again.
+vtkSmartPointer<vtkPolyData> MovedMesh(vtkPolyData* mesh, const gp_Trsf& to) {
+    auto moved = vtkSmartPointer<vtkPolyData>::New();
+    moved->ShallowCopy(mesh);
+    const auto move = [&to](vtkDataArray* from, bool isDirection) {
+        vtkNew<vtkFloatArray> out;
+        out->SetName(from->GetName());
+        out->SetNumberOfComponents(3);
+        out->SetNumberOfTuples(from->GetNumberOfTuples());
+        float* next = out->GetPointer(0);
+        Point p{};
+        for (vtkIdType i = 0; i < from->GetNumberOfTuples(); ++i) {
+            from->GetTuple(i, p.data());
+            gp_XYZ at(p[0], p[1], p[2]);
+            if (isDirection) {
+                at.Multiply(to.HVectorialPart());
+            } else {
+                to.Transforms(at);
+            }
+            for (int axis = 1; axis <= 3; ++axis) {
+                *next++ = static_cast<float>(at.Coord(axis));
+            }
+        }
+        return vtkSmartPointer<vtkFloatArray>(out);
+    };
+    if (mesh->GetPoints()) {
+        vtkNew<vtkPoints> points;
+        points->SetData(move(mesh->GetPoints()->GetData(), false));
+        moved->SetPoints(points);
+    }
+    if (auto* normals = mesh->GetPointData()->GetNormals()) {
+        moved->GetPointData()->SetNormals(move(normals, true));
+    }
+    return moved;
+}
+
+/// The triangles that a body is drawn with.
+vtkSmartPointer<vtkAlgorithm> FacesOf(IVtkTools_ShapeDataSource* source, bool isMesh) {
+    // Shaded B-Rep face pipeline (polygon offset +1.0 to sit behind edges)
+    vtkNew<IVtkTools_DisplayModeFilter> shaded;
+    shaded->SetInputConnection(source->GetOutputPort());
+    shaded->SetDisplayMode(DM_Shading);
+    shaded->SetSmoothShading(true);
+    if (!isMesh) {
+        return shaded.Get();
+    }
+    // The triangles of a mesh share their corners, so without this its sharp edges would look round.
+    vtkNew<vtkPolyDataNormals> normals;
+    normals->SetInputConnection(shaded->GetOutputPort());
+    normals->SetFeatureAngle(30.0); // As the lines of BodyLines
+    normals->SplittingOn();
+    normals->ConsistencyOff();
+    return normals.Get();
+}
+
+/// The lines of its edges.
+vtkSmartPointer<vtkAlgorithm> EdgesOf(IVtkTools_ShapeDataSource* source) {
+    // Crisp topological edge overlay (negative polygon offset to prevent Z-fighting)
+    vtkNew<IVtkTools_DisplayModeFilter> wire;
+    wire->SetInputConnection(source->GetOutputPort());
+    wire->SetDisplayMode(DM_Wireframe);
+    // Only real edges: no helper lines across faces and no seams around cylinders.
+    auto edgeTypes = wire->MeshTypesForMode(DM_Wireframe);
+    edgeTypes.Remove(MT_IsoLine);
+    edgeTypes.Remove(MT_SeamEdge);
+    wire->SetMeshTypesForMode(DM_Wireframe, edgeTypes);
+    return wire.Get();
+}
+
 struct BodyRenderEntry {
     kernel::Shape source; // Kept alive so a new shape can never reuse its address
+    std::shared_ptr<const SharedLook> shared; // With the other copies of a part, or null
     TopoDS_Shape occtShape;
     IVtkOCC_Shape::Handle ivtkShape;
     vtkSmartPointer<IVtkTools_ShapeDataSource> dataSource;
     vtkSmartPointer<vtkPolyDataMapper> shadedMapper;
     vtkSmartPointer<FaceActor> shadedActor;
     vtkSmartPointer<vtkPolyDataMapper> edgeMapper;
-    vtkSmartPointer<vtkActor> edgeActor;
+    vtkSmartPointer<FaceActor> edgeActor;
     vtkSmartPointer<vtkActor> cutActor; // The cut surface of a section, or null
     vtkSmartPointer<vtkActor> cutBorder; // The lines around it, or null
     std::vector<DecalLook> decals;       // Pictures on its faces, as drawn
@@ -500,6 +580,7 @@ struct ModelScene::Impl {
     vtkSmartPointer<vtkPolyDataMapper> hoverMapper;
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
+    std::unordered_map<const kernel::ShapeImpl*, std::weak_ptr<const SharedLook>> sharedLooks; // By the original
     std::unordered_set<std::string> hidden; // Those in `askedToHide`, and surfaces when none are shown
     std::unordered_set<std::string> askedToHide;
     ObjectVisibility kinds;
@@ -528,6 +609,8 @@ struct ModelScene::Impl {
     std::unique_ptr<AnnotationLayer> annotations;
     std::unique_ptr<DatumLayer> datums;
     std::unique_ptr<LineLayer> bodyLines;
+    std::unique_ptr<BodyGroups> faceGroups;
+    std::unique_ptr<BodyGroups> edgeGroups;
     std::unique_ptr<GroundLayer> ground;
     std::unique_ptr<CloudLayer> clouds;
     std::unique_ptr<SectionHandle> handle;
@@ -1225,8 +1308,37 @@ struct ModelScene::Impl {
         }
     }
 
-    BodyRenderEntry BuildEntry(const BodyGeometry& body, const TopoDS_Shape& occt) {
+    /// What the copies of a part have in common. The first one makes it.
+    std::shared_ptr<const SharedLook> SharedBy(const BodyGeometry& body) {
+        const auto* origin = kernel::OriginOf(body.shape);
+        if (!origin) {
+            return nullptr;
+        }
+        auto& known = sharedLooks[origin->original.Impl().get()];
+        if (auto shared = known.lock()) {
+            return shared;
+        }
+        auto made = std::make_shared<SharedLook>();
+        made->original = origin->original;
+        made->occtShape = body.display ? kernel::OcctShape(body.display) : CopyForDisplay(origin->original);
+        if (made->occtShape.IsNull()) {
+            return nullptr;
+        }
+        vtkNew<IVtkTools_ShapeDataSource> source;
+        source->SetShape(new IVtkOCC_Shape(made->occtShape));
+        const auto faces = FacesOf(source, kernel::IsMesh(origin->original));
+        const auto edges = EdgesOf(source);
+        faces->Update();
+        edges->Update();
+        made->faces = vtkPolyData::SafeDownCast(faces->GetOutputDataObject(0));
+        made->edges = vtkPolyData::SafeDownCast(edges->GetOutputDataObject(0));
+        known = made;
+        return made;
+    }
+
+    BodyRenderEntry BuildEntry(const BodyGeometry& body, const TopoDS_Shape& occt, const std::shared_ptr<const SharedLook>& shared = nullptr) {
         BodyRenderEntry entry;
+        entry.shared = shared;
         entry.source = body.shape;
         entry.occtShape = occt;
         entry.isMesh = kernel::IsMesh(body.shape);
@@ -1244,24 +1356,15 @@ struct ModelScene::Impl {
 
         entry.dataSource = vtkSmartPointer<IVtkTools_ShapeDataSource>::New();
         entry.dataSource->SetShape(entry.ivtkShape);
-        entry.dataSource->Update();
-
-        // Shaded B-Rep face pipeline (polygon offset +1.0 to sit behind edges)
-        vtkNew<IVtkTools_DisplayModeFilter> shadedFilter;
-        shadedFilter->SetInputConnection(entry.dataSource->GetOutputPort());
-        shadedFilter->SetDisplayMode(DM_Shading);
-        shadedFilter->SetSmoothShading(true);
+        if (!shared) {
+            entry.dataSource->Update();
+        }
 
         entry.shadedMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-        entry.shadedMapper->SetInputConnection(shadedFilter->GetOutputPort());
-        if (entry.isMesh) {
-            // The triangles of a mesh share their corners, so without this its sharp edges would look round.
-            vtkNew<vtkPolyDataNormals> normals;
-            normals->SetInputConnection(shadedFilter->GetOutputPort());
-            normals->SetFeatureAngle(30.0); // As the lines of BodyLines
-            normals->SplittingOn();
-            normals->ConsistencyOff();
-            entry.shadedMapper->SetInputConnection(normals->GetOutputPort());
+        if (shared) {
+            entry.shadedMapper->SetInputData(MovedMesh(shared->faces, kernel::OriginOf(body.shape)->place));
+        } else {
+            entry.shadedMapper->SetInputConnection(FacesOf(entry.dataSource, entry.isMesh)->GetOutputPort());
         }
         entry.shadedMapper->SetResolveCoincidentTopologyToPolygonOffset();
         entry.shadedMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(1.0, 1.0);
@@ -1271,23 +1374,17 @@ struct ModelScene::Impl {
         ApplyCurrentAppearance(body.id, entry);
         IVtkTools_ShapeObject::SetShapeSource(entry.dataSource, entry.shadedActor);
 
-        // Crisp topological edge overlay (negative polygon offset to prevent Z-fighting)
-        vtkNew<IVtkTools_DisplayModeFilter> wireFilter;
-        wireFilter->SetInputConnection(entry.dataSource->GetOutputPort());
-        wireFilter->SetDisplayMode(DM_Wireframe);
-        // Only real edges: no helper lines across faces and no seams around cylinders.
-        auto edgeTypes = wireFilter->MeshTypesForMode(DM_Wireframe);
-        edgeTypes.Remove(MT_IsoLine);
-        edgeTypes.Remove(MT_SeamEdge);
-        wireFilter->SetMeshTypesForMode(DM_Wireframe, edgeTypes);
-
         entry.edgeMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-        entry.edgeMapper->SetInputConnection(wireFilter->GetOutputPort());
+        if (shared) {
+            entry.edgeMapper->SetInputData(MovedMesh(shared->edges, kernel::OriginOf(body.shape)->place));
+        } else {
+            entry.edgeMapper->SetInputConnection(EdgesOf(entry.dataSource)->GetOutputPort());
+        }
         entry.edgeMapper->SetResolveCoincidentTopologyToPolygonOffset();
         entry.edgeMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-1.5, -1.5);
         entry.edgeMapper->SetRelativeCoincidentTopologyLineOffsetParameters(-2.0, -2.0);
 
-        entry.edgeActor = vtkSmartPointer<vtkActor>::New();
+        entry.edgeActor = vtkSmartPointer<FaceActor>::New();
         entry.edgeActor->SetMapper(entry.edgeMapper);
         entry.edgeActor->GetProperty()->SetColor(0.12, 0.16, 0.22);
         entry.edgeActor->GetProperty()->SetLineWidth(1.25);
@@ -1465,7 +1562,11 @@ struct ModelScene::Impl {
             }
             lined.push_back(std::move(body));
         };
+        std::vector<vtkSmartPointer<FaceActor>> faces;
+        std::vector<vtkSmartPointer<FaceActor>> edges;
         for (auto& [id, entry] : bodies) {
+            faces.push_back(entry.shadedActor);
+            edges.push_back(entry.edgeActor);
             add(entry, std::find(ghosts.begin(), ghosts.end(), id) != ghosts.end(), false);
         }
         for (auto& entry : preview) {
@@ -1473,6 +1574,8 @@ struct ModelScene::Impl {
                 add(entry, false, true);
             }
         }
+        faceGroups->Set(faces);
+        edgeGroups->Set(edges);
         const Cut cut = CurrentCut();
         bodyLines->SetCut(cut);
         bodyLines->Set(std::move(lined), parts);
@@ -1513,6 +1616,8 @@ struct ModelScene::Impl {
         if (ground->BeforeRender()) {
             MakeRoomForGround();
         }
+        faceGroups->BeforeRender();
+        edgeGroups->BeforeRender();
     }
 
     /// Lets the camera see the floor as well, which reaches beyond the model. It takes no more depth than
@@ -2469,8 +2574,14 @@ std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session
 
 void PrepareForDisplay(std::vector<BodyGeometry>& bodies) {
     EnsureMesher();
+    std::unordered_map<const kernel::ShapeImpl*, kernel::Shape> originals;
     for (auto& body : bodies) {
-        const TopoDS_Shape occt = CopyForDisplay(body.shape);
+        const auto* origin = kernel::OriginOf(body.shape);
+        if (origin && originals.contains(origin->original.Impl().get())) {
+            body.display = originals.at(origin->original.Impl().get());
+            continue;
+        }
+        const TopoDS_Shape occt = CopyForDisplay(origin ? origin->original : body.shape);
         if (occt.IsNull()) {
             continue;
         }
@@ -2479,6 +2590,9 @@ void PrepareForDisplay(std::vector<BodyGeometry>& bodies) {
         source->SetShape(new IVtkOCC_Shape(occt));
         source->Update();
         body.display = kernel::FromOcctShape(occt);
+        if (origin) {
+            originals.emplace(origin->original.Impl().get(), body.display);
+        }
     }
 }
 
@@ -2574,6 +2688,8 @@ ModelScene::ModelScene(vtkRenderer* renderer)
     impl_->annotations = std::make_unique<AnnotationLayer>(renderer);
     impl_->datums = std::make_unique<DatumLayer>(renderer);
     impl_->bodyLines = std::make_unique<LineLayer>(renderer);
+    impl_->faceGroups = std::make_unique<BodyGroups>(renderer);
+    impl_->edgeGroups = std::make_unique<BodyGroups>(renderer);
     impl_->ground = std::make_unique<GroundLayer>(renderer);
     impl_->clouds = std::make_unique<CloudLayer>(renderer);
     impl_->handle = std::make_unique<SectionHandle>(renderer);
@@ -2625,15 +2741,20 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
             impl_->bodies.erase(it);
         }
         rebuilt.insert(body.id);
-        const TopoDS_Shape occt = body.display ? kernel::OcctShape(body.display) : CopyForDisplay(body.shape);
+        const auto shared = impl_->SharedBy(body);
+        const TopoDS_Shape occt = shared         ? shared->occtShape.Moved(TopLoc_Location(kernel::OriginOf(body.shape)->place))
+                                  : body.display ? kernel::OcctShape(body.display)
+                                                 : CopyForDisplay(body.shape);
         if (occt.IsNull()) {
             continue;
         }
-        auto entry = impl_->BuildEntry(body, occt);
+        auto entry = impl_->BuildEntry(body, occt, shared);
         impl_->MakePickable(entry);
         impl_->bodies[body.id] = std::move(entry);
         ++result.rebuilt;
     }
+
+    std::erase_if(impl_->sharedLooks, [](const auto& known) { return known.second.expired(); });
 
     impl_->layersChanged = true;
     impl_->UpdateHidden();

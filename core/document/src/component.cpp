@@ -23,7 +23,7 @@ namespace spark3d::document {
 namespace {
 
 constexpr double kDegrees = 180.0 / std::numbers::pi;
-constexpr char kCopy[] = "_copy";
+constexpr std::string_view kCopy = "_copy";
 
 std::shared_ptr<const ComponentPart> Unusable(ComponentPart part, std::string error) {
     part.shape = {};
@@ -189,8 +189,9 @@ PlacedPart Among(std::span<const FeatureNode> features, std::string_view bodyId)
         if (f.type == FeatureType::Component && f.outputBodyId == bodyId) {
             return {&f, nullptr, false};
         }
-        const std::string prefix = f.id + kCopy;
-        if (bodyId.starts_with(prefix) && bodyId.find_first_not_of("0123456789", prefix.size()) == std::string_view::npos) {
+        // Asked for every body of a large assembly, so nothing is put together here.
+        if (bodyId.starts_with(f.id) && bodyId.substr(f.id.size()).starts_with(kCopy) &&
+            bodyId.find_first_not_of("0123456789", f.id.size() + kCopy.size()) == std::string_view::npos) {
             // Only older features can hold the original, so this ends.
             PlacedPart original = Among(features.first(i), f.targetBodyId);
             original.pattern = original.component ? &f : nullptr;
@@ -410,12 +411,12 @@ std::optional<Seat> SeatOnFace(const kernel::Shape& body, int faceIndex) {
     return best ? best : Seat{{axis.origin, axis.direction, AnyAcross(axis.direction)}, 2.0 * cylinder.value.radius};
 }
 
-PlacedPart ComponentOfBody(const std::vector<FeatureNode>& features, std::string_view bodyId) {
+PlacedPart ComponentOfBody(std::span<const FeatureNode> features, std::string_view bodyId) {
     return Among(features, bodyId);
 }
 
 std::string CopyBodyId(const FeatureNode& pattern, std::size_t index) {
-    return pattern.id + kCopy + std::to_string(index + 1);
+    return pattern.id + std::string(kCopy) + std::to_string(index + 1);
 }
 
 kernel::Plane3 PlaceFromAngles(const kernel::Vec3& origin, const kernel::Vec3& anglesDeg) {

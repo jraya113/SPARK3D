@@ -18,6 +18,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <BRepTools.hxx>
@@ -33,6 +34,7 @@
 #include <TNaming_Builder.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS_Shape.hxx>
 
@@ -45,8 +47,10 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <span>
 #include <tuple>
 #include <sstream>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -402,6 +406,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         TopoDS_Shape shape;
     };
     std::unordered_map<std::string, OcafShape> ocafShapes;
+    std::unordered_map<const kernel::ShapeImpl*, OcafShape> ocafOriginals; // Of the bodies that are copies
 
     /// What features did to their bodies, for the patterns that repeat them. Filled when asked for
     /// and emptied whenever the model is built again.
@@ -418,6 +423,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         BodyRecord body;
     };
     std::map<std::string, PlacedBody> placedBodies; // By feature ID
+    std::map<std::string, kernel::Shape> madeAhead; // The same, only during a rebuild
 
     Impl() {
         app = new TDocStd_Application();
@@ -471,13 +477,32 @@ struct DocumentSession::Impl : DocumentSnapshot {
     const TopoDS_Shape& OcafShapeOf(const BodyRecord& body) {
         OcafShape& cached = ocafShapes[body.id];
         if (cached.source != body.shape.Impl()) {
-            cached = {body.shape.Impl(), ShapeToOcctViaBrep(body.shape)};
+            cached.source = body.shape.Impl();
+            if (const auto* origin = kernel::OriginOf(body.shape)) {
+                // The copies of a part share their geometry here as well.
+                OcafShape& original = ocafOriginals[origin->original.Impl().get()];
+                if (!original.source) {
+                    original = {origin->original.Impl(), ShapeToOcctViaBrep(origin->original)};
+                }
+                cached.shape = original.shape.IsNull() ? original.shape : original.shape.Moved(TopLoc_Location(origin->place));
+            } else {
+                cached.shape = ShapeToOcctViaBrep(body.shape);
+            }
         }
         return cached.shape;
     }
 
     void SyncToOcaf() {
-        std::erase_if(ocafShapes, [&](const auto& entry) { return !FindBody(entry.first); });
+        std::unordered_set<std::string_view> present;
+        std::unordered_set<const kernel::ShapeImpl*> originals;
+        for (const auto& body : bodies) {
+            present.insert(body.id);
+            if (const auto* origin = kernel::OriginOf(body.shape)) {
+                originals.insert(origin->original.Impl().get());
+            }
+        }
+        std::erase_if(ocafShapes, [&](const auto& entry) { return !present.contains(entry.first); });
+        std::erase_if(ocafOriginals, [&](const auto& entry) { return !originals.contains(entry.first); });
 
         const TDF_Label root = doc->Main();
         // OCAF records no undo step for a command that leaves its labels alone, such as a
@@ -774,7 +799,10 @@ struct DocumentSession::Impl : DocumentSnapshot {
             const auto self = std::find_if(
                 features.begin(), features.end(), [&](const auto& other) { return other.id == f.id; });
             // A new feature is not in the list yet. It goes in after every active one.
-            context.earlierFeatures.assign(features.begin(), self);
+            context.earlierFeatures = std::span(features.begin(), self);
+            if (const auto made = madeAhead.find(f.id); made != madeAhead.end()) {
+                context.placed = made->second;
+            }
             context.stepsOf = [&](const std::string& id) {
                 const bool usable =
                     std::any_of(context.earlierFeatures.begin(), context.earlierFeatures.end(),
@@ -1217,9 +1245,19 @@ struct DocumentSession::Impl : DocumentSnapshot {
 
     /// Puts a component where it was in the last rebuild, if it has not changed since.
     std::optional<CommandResult> PlaceAgain(const FeatureNode& f, std::vector<BodyRecord>& targetBodies) const {
+        const BodyRecord* last = LastPlaced(f);
+        if (!last) {
+            return std::nullopt;
+        }
+        targetBodies.push_back(*last);
+        return CommandResult::Success(f.name, {f.outputBodyId}, {f.id});
+    }
+
+    /// The body of a component in the last rebuild, or null when it has changed since.
+    const BodyRecord* LastPlaced(const FeatureNode& f) const {
         const auto last = placedBodies.find(f.id);
         if (last == placedBodies.end()) {
-            return std::nullopt;
+            return nullptr;
         }
         const auto same = [](const kernel::Vec3& a, const kernel::Vec3& b) {
             return a.x == b.x && a.y == b.y && a.z == b.z;
@@ -1228,10 +1266,27 @@ struct DocumentSession::Impl : DocumentSnapshot {
         if (old.component != f.component || old.name != f.name || old.outputBodyId != f.outputBodyId ||
             !same(old.plane.origin, f.plane.origin) || !same(old.plane.normal, f.plane.normal) ||
             !same(old.plane.xDir, f.plane.xDir)) {
-            return std::nullopt;
+            return nullptr;
         }
-        targetBodies.push_back(last->second.body);
-        return CommandResult::Success(f.name, {f.outputBodyId}, {f.id});
+        return &last->second.body;
+    }
+
+    /// Places the components that are new or have moved, all at once.
+    void PlaceAhead() {
+        std::vector<std::string> ids;
+        std::vector<kernel::CopyToPlace> wanted;
+        for (const auto& f : features) {
+            if (f.type == FeatureType::Component && !f.suppressed && !f.rolledBack && f.component && !f.component->shape.IsNull() && !LastPlaced(f)) {
+                ids.push_back(f.id);
+                wanted.push_back({f.component->shape, f.plane});
+            }
+        }
+        auto made = kernel::PlaceCopies(wanted);
+        for (std::size_t i = 0; i < made.size(); ++i) {
+            if (made[i]) {
+                madeAhead.emplace(std::move(ids[i]), std::move(made[i].value));
+            }
+        }
     }
 
     /// Evaluates every active feature again. A feature that fails leaves the bodies as they are and
@@ -1273,6 +1328,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
     CommandResult EvaluateAll(std::vector<BodyRecord>& rebuiltBodies) {
         CommandResult result = CommandResult::Success("Rebuild");
         steps.clear();
+        PlaceAhead();
         std::set<std::string> repeated;
         for (const auto& f : features) {
             repeated.insert(f.referenceFeatureIds.begin(), f.referenceFeatureIds.end());
@@ -1305,6 +1361,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 }
             }
         }
+        madeAhead.clear();
         return result;
     }
 
@@ -1455,7 +1512,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         }
         FeaturePreview preview;
         for (const auto& part : model.Moved()) {
-            const auto placed = kernel::PlaceOnFrame(FindFeature(part.featureId)->component->shape, part.place);
+            const auto placed = kernel::PlaceCopy(FindFeature(part.featureId)->component->shape, part.place);
             if (!placed) {
                 return Out::Failure(placed.error);
             }

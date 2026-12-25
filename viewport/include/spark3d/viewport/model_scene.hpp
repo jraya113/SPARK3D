@@ -28,7 +28,7 @@ struct BodyGeometry {
     kernel::Shape shape;
     std::vector<document::FaceRef> faces;
     std::vector<document::EdgeRef> edges;
-    kernel::Shape display; // See PrepareForDisplay. Null: the scene makes it
+    kernel::Shape display; // See PrepareForDisplay. Of a copy: its original. Null: the scene makes it
 };
 
 [[nodiscard]] std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session);

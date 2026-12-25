@@ -5,6 +5,7 @@
 #include "spark3d/rocketry/rocket_design.hpp"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -37,7 +38,7 @@ struct Rocket {
 
 /// The rockets that the features make. Each nose cone starts one, and the parts that follow it name
 /// the part that they join. A nose cone that names a body tube starts side boosters instead. Features that take no part in the model now are left out.
-[[nodiscard]] std::vector<Rocket> RocketsOf(const std::vector<FeatureNode>& features);
+[[nodiscard]] std::vector<Rocket> RocketsOf(std::span<const FeatureNode> features);
 
 /// The space that a rocket takes up in the air, as one solid in the model: its closed outside with the
 /// fins and everything beside it. The tubes are filled, and launch lugs are left out.
@@ -46,7 +47,7 @@ struct Rocket {
 [[nodiscard]] bool IsRocketPart(FeatureType type);
 
 /// What keeps a rocket part from joining the parts before it, in plain words. Empty when it fits.
-[[nodiscard]] std::string RocketPartProblem(const std::vector<FeatureNode>& earlier, const FeatureNode& part);
+[[nodiscard]] std::string RocketPartProblem(std::span<const FeatureNode> earlier, const FeatureNode& part);
 
 /// The shape parameter that a nose or a transition gets when it names none.
 [[nodiscard]] double UsualShapeParameter(rocketry::NoseShape shape);
@@ -62,7 +63,7 @@ struct RocketJoint {
     bool isBeside = false; ///< On a side booster
 };
 /// Nothing when the body is not a nose cone, a body tube or a transition.
-[[nodiscard]] std::optional<RocketJoint> RocketJointOf(const std::vector<FeatureNode>& features,
+[[nodiscard]] std::optional<RocketJoint> RocketJointOf(std::span<const FeatureNode> features,
                                                        const std::string& bodyId);
 
 } // namespace spark3d::document
