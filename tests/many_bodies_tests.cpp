@@ -204,11 +204,11 @@ TEST_F(ManyBodiesTest, EveryStyleLooksTheSame) {
 
 TEST_F(ManyBodiesTest, SurroundingsLightGroupsToo) {
     ExpectSamePicture([](ModelScene& scene) {
-        scene.SetSurroundings(viewport::LightingPreset::StudioNeutral);
-        scene.ApplyAppearance("copper_brushed");
-    }, "copper");
+        scene.SetFinishLight(viewport::LightingPreset::OutdoorHdri);
+        scene.ApplyAppearance("steel_machined");
+    }, "steel");
     EXPECT_LE(many_.DrawnProps(), 12);
-    ExpectSamePicture([](ModelScene& scene) { scene.SetSurroundings(viewport::LightingPreset::HighContrastLab); }, "another light");
+    ExpectSamePicture([](ModelScene& scene) { scene.SetFinishLight(viewport::LightingPreset::WarmShowroom); }, "another light");
 }
 
 TEST_F(ManyBodiesTest, SectionsCutGroupsToo) {

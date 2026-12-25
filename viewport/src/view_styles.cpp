@@ -92,27 +92,27 @@ std::string SurroundingsOf(LightingPreset preset) {
     const char* colors = "";
     switch (preset) {
     case LightingPreset::StudioNeutral:
-        colors = "  vec3 floorLight = vec3(0.16, 0.17, 0.19);\n"
-                 "  vec3 wallLight = vec3(0.46, 0.49, 0.54);\n"
-                 "  vec3 topLight = vec3(0.86, 0.90, 0.95);\n"
+        colors = "  vec3 floorLight = vec3(0.42, 0.44, 0.47);\n"
+                 "  vec3 wallLight = vec3(0.70, 0.73, 0.78);\n"
+                 "  vec3 topLight = vec3(1.00, 1.03, 1.08);\n"
                  "  vec3 lampLight = vec3(1.30, 1.30, 1.30);\n";
         break;
     case LightingPreset::WarmShowroom:
-        colors = "  vec3 floorLight = vec3(0.20, 0.16, 0.12);\n"
-                 "  vec3 wallLight = vec3(0.54, 0.45, 0.35);\n"
-                 "  vec3 topLight = vec3(0.98, 0.84, 0.67);\n"
+        colors = "  vec3 floorLight = vec3(0.46, 0.37, 0.28);\n"
+                 "  vec3 wallLight = vec3(0.76, 0.63, 0.48);\n"
+                 "  vec3 topLight = vec3(1.10, 0.94, 0.74);\n"
                  "  vec3 lampLight = vec3(1.45, 1.24, 0.98);\n";
         break;
     case LightingPreset::HighContrastLab:
-        colors = "  vec3 floorLight = vec3(0.06, 0.07, 0.08);\n"
-                 "  vec3 wallLight = vec3(0.22, 0.25, 0.29);\n"
-                 "  vec3 topLight = vec3(0.92, 0.96, 1.00);\n"
+        colors = "  vec3 floorLight = vec3(0.24, 0.26, 0.28);\n"
+                 "  vec3 wallLight = vec3(0.60, 0.64, 0.69);\n"
+                 "  vec3 topLight = vec3(1.12, 1.16, 1.20);\n"
                  "  vec3 lampLight = vec3(2.10, 2.15, 2.20);\n";
         break;
     case LightingPreset::OutdoorHdri:
-        colors = "  vec3 floorLight = vec3(0.17, 0.18, 0.13);\n"
-                 "  vec3 wallLight = vec3(0.62, 0.68, 0.74);\n"
-                 "  vec3 topLight = vec3(0.46, 0.68, 1.00);\n"
+        colors = "  vec3 floorLight = vec3(0.36, 0.38, 0.30);\n"
+                 "  vec3 wallLight = vec3(0.76, 0.82, 0.88);\n"
+                 "  vec3 topLight = vec3(0.66, 0.86, 1.15);\n"
                  "  vec3 lampLight = vec3(1.80, 1.70, 1.50);\n";
         break;
     }
@@ -143,7 +143,7 @@ const std::string kSurround = "//VTK::Light::Impl\n"
                               "  vec3 surroundMirror = mix(vec3(0.04), diffuseColor, metallicUniform);\n"
                               "  vec2 surroundPart = surroundShare(surroundFacing, roughnessUniform);\n"
                               "  vec3 surroundSum = pow(max(gl_FragData[0].rgb, vec3(0.0)), vec3(2.2));\n"
-                              "  surroundSum += 0.85 * (1.0 - metallicUniform) * diffuseColor * surroundLight(surroundN, 1.0);\n"
+                              "  surroundSum += 0.60 * (1.0 - metallicUniform) * diffuseColor * surroundLight(surroundN, 1.0);\n"
                               "  surroundSum += (surroundMirror * surroundPart.x + surroundPart.y) * surroundLight(surroundTo, roughnessUniform);\n"
                               "#ifdef CLEAR_COAT\n"
                               "  vec2 surroundCoat = surroundShare(surroundFacing, coatRoughnessUniform);\n"

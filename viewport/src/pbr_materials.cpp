@@ -186,6 +186,7 @@ void ApplyPbrMaterial(vtkProperty* prop, const PbrMaterialSpec& mat) {
         return;
     }
     prop->SetInterpolationToPBR();
+    prop->SetDiffuse(1.0); // The plain look leaves a smaller share here, which would darken the color.
     prop->SetColor(mat.baseColorRgb[0], mat.baseColorRgb[1], mat.baseColorRgb[2]);
     prop->SetMetallic(std::clamp(mat.metallic, 0.0, 1.0));
     prop->SetRoughness(std::clamp(mat.roughness, 0.0, 1.0));

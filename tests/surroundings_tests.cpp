@@ -67,7 +67,7 @@ protected:
 
 TEST_F(SurroundingsTest, NoFinishIsBlackInAnyLight) {
     for (const auto light : kLights) {
-        scene_->SetSurroundings(light);
+        scene_->SetFinishLight(light);
         for (const auto& finish : viewport::GetMaterialPresets()) {
             ASSERT_TRUE(scene_->ApplyAppearance(finish.id));
             const double own = Gray(finish.baseColorRgb[0], finish.baseColorRgb[1], finish.baseColorRgb[2]);
@@ -79,7 +79,7 @@ TEST_F(SurroundingsTest, NoFinishIsBlackInAnyLight) {
 }
 
 TEST_F(SurroundingsTest, AFinishKeepsItsColor) {
-    scene_->SetSurroundings(LightingPreset::StudioNeutral);
+    scene_->SetFinishLight(LightingPreset::StudioNeutral);
     ASSERT_TRUE(scene_->ApplyAppearance("anodized_red"));
     for (const auto& [red, green, blue] : Faces()) {
         EXPECT_GT(red, 1.5 * green);
@@ -92,15 +92,16 @@ TEST_F(SurroundingsTest, AFinishKeepsItsColor) {
 }
 
 TEST_F(SurroundingsTest, TheLightChangesAFinishAndPlainPartsStay) {
-    scene_->SetSurroundings(LightingPreset::StudioNeutral);
+    scene_->SetFinishLight(LightingPreset::StudioNeutral);
     const auto plain = Faces();
     ASSERT_TRUE(scene_->ApplyAppearance("steel_machined"));
     const auto studio = Faces();
-    scene_->SetSurroundings(LightingPreset::WarmShowroom);
+    scene_->SetFinishLight(LightingPreset::WarmShowroom);
     const auto warm = Faces();
     EXPECT_GT(warm[2][0] - warm[2][2], studio[2][0] - studio[2][2] + 0.05);
-    scene_->SetSurroundings(LightingPreset::HighContrastLab);
-    EXPECT_LT(Gray(Faces()[0][0], Faces()[0][1], Faces()[0][2]), Gray(studio[0][0], studio[0][1], studio[0][2]) - 0.03);
+    scene_->SetFinishLight(LightingPreset::HighContrastLab);
+    const auto contrast = [](const auto& faces) { return Gray(faces[2][0], faces[2][1], faces[2][2]) - Gray(faces[0][0], faces[0][1], faces[0][2]); };
+    EXPECT_GT(contrast(Faces()), contrast(studio) + 0.02);
     ASSERT_TRUE(scene_->ApplyAppearance("default"));
     EXPECT_EQ(Faces(), plain);
 }

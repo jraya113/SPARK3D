@@ -633,7 +633,7 @@ struct ModelScene::Impl {
     double gridSize = 0.0;
     bool datumsVisible = true;
     SceneStyle style = SceneStyle::Backdrop;
-    std::optional<LightingPreset> surroundings;
+    std::optional<LightingPreset> finishLight; // See SetFinishLight
     double backdrop[2][3]{};
     bool backdropGradient = false;
 
@@ -1276,7 +1276,7 @@ struct ModelScene::Impl {
         }
         const FaceLook look = PartsOf(displayMode).faces;
         const bool isFinish = look == FaceLook::Realistic || (look == FaceLook::Plain && preset);
-        ShadeFaces(entry.shadedActor, look, isFinish ? surroundings : std::nullopt);
+        ShadeFaces(entry.shadedActor, look, isFinish ? finishLight : std::nullopt);
         if (isFinish) {
             ApplyPbrMaterial(prop, preset ? *preset : PlainFinish());
             if (colored) {
@@ -3185,11 +3185,11 @@ void ModelScene::SetStyle(SceneStyle style) {
     impl_->UpdateHighlightForSelection();
 }
 
-void ModelScene::SetSurroundings(LightingPreset preset) {
-    if (impl_->surroundings == preset) {
+void ModelScene::SetFinishLight(LightingPreset preset) {
+    if (impl_->finishLight == preset) {
         return;
     }
-    impl_->surroundings = preset;
+    impl_->finishLight = preset;
     for (auto& [id, entry] : impl_->bodies) {
         impl_->ApplyCurrentAppearance(id, entry);
     }

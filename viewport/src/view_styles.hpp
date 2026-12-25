@@ -40,7 +40,7 @@ struct StyleParts {
 [[nodiscard]] StyleParts PartsOf(DisplayMode mode) noexcept;
 
 /// Colors the faces with a shader of their own, or as usual for the looks that need none.
-/// `surroundings` light the finish of a material, see ModelScene::SetSurroundings.
+/// `surroundings` light the finish of a material, see ModelScene::SetFinishLight.
 void ShadeFaces(vtkActor* actor, FaceLook look, std::optional<LightingPreset> surroundings = std::nullopt);
 
 /// Paper to draw on, light and with a fine grain.

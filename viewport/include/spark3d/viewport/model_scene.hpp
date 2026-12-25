@@ -208,7 +208,7 @@ public:
     /// Lights finishes with surroundings that a shader works out by itself, in place of those of
     /// ConfigureHdriEnvironment. VTK can't prepare the pictures that those need on phones and tablets
     /// (OpenGL ES), and without surroundings metal is black.
-    void SetSurroundings(LightingPreset preset);
+    void SetFinishLight(LightingPreset preset);
 
     /// Cuts the bodies open at a plane, and leaves out what lies on the side that its normal points
     /// to. The cut surfaces are drawn in a color of their own. This only changes the picture.

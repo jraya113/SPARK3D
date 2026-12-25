@@ -52,7 +52,7 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
     renderWindow->AddRenderer(state->renderer);
 
     state->scene = std::make_unique<viewport::ModelScene>(state->renderer);
-    state->scene->SetSurroundings(lighting_);
+    state->scene->SetFinishLight(lighting_);
     state->scene->SetStyle(viewport::SceneStyle::Paper);
     state->scene->SetDisplayMode(displayMode_);
     state->scene->ApplyAppearance(appearance_);
@@ -142,7 +142,7 @@ void QuickVtkViewport::SetHiddenBodies(const std::vector<std::string>& bodyIds) 
 
 void QuickVtkViewport::SetLighting(viewport::LightingPreset preset) {
     lighting_ = preset;
-    OnScene([preset](viewport::ModelScene& scene) { scene.SetSurroundings(preset); });
+    OnScene([preset](viewport::ModelScene& scene) { scene.SetFinishLight(preset); });
 }
 
 void QuickVtkViewport::SetSelectedItems(const std::vector<viewport::SelectionInfo>& items) {
