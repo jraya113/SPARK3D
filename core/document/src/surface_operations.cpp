@@ -2,6 +2,7 @@
 
 #include "feature_support.hpp"
 #include "space_sketch_features.hpp"
+#include "spark3d/document/free_surfaces.hpp"
 #include "spark3d/document/scan_solid.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/kernel/fitted_surface.hpp"
@@ -283,6 +284,28 @@ Outcome FromScan(const FeatureNode& f, const FeatureContext& context) {
     return Outcome::Success(std::move(outcome));
 }
 
+Outcome OverScan(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView scan = context.findBody(f.toolBodyId);
+    if (!scan.shape) {
+        return Fail(BodyMissing(f.toolBodyId));
+    }
+    if (!kernel::IsMesh(*scan.shape)) {
+        return Fail("The scan has to be a mesh");
+    }
+    std::vector<Shape> neighbors;
+    for (const auto& id : f.toolBodyIds) {
+        const BodyView body = context.findBody(id);
+        if (!body.shape) {
+            return Fail(BodyMissing(id));
+        }
+        neighbors.push_back(*body.shape);
+    }
+    const auto fitted = FitFreeSurface(*scan.shape, f.text, neighbors,
+                                       {Get(f, param::kLimit, 0.0), static_cast<scan::Meeting>(std::clamp(GetInt(f, param::kKind, 1), 0, 2)),
+                                        Get(f, param::kExtendBy, -1.0)});
+    return fitted ? Done(kernel::Result<Shape>::Success(fitted.value.shape)) : Fail(fitted.error);
+}
+
 } // namespace
 
 kernel::Result<Shape> ShapeOfFitted(const FeatureNode& f) {
@@ -359,6 +382,7 @@ kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const Featu
         });
     case FeatureType::FittedSurface: return Done(ShapeOfFitted(f));
     case FeatureType::ScanSolid: return FromScan(f, context);
+    case FeatureType::FreeSurface: return OverScan(f, context);
     case FeatureType::Untrim: return UndoTrim(f, context);
     case FeatureType::Unstitch: return TakeApart(f, context);
     case FeatureType::ReverseNormal: return Reverse(f, context);

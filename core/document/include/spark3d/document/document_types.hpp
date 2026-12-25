@@ -200,6 +200,9 @@ enum class FeatureType {
     ConnectFaces,
     FittedSurface, // A flat or round surface at `plane`, usually fitted to a scan. The kind is a kernel::FittedSurface::Kind
     ScanSolid, // The solid that the surfaces `toolBodyIds` enclose. The mesh `toolBodyId` says where the inside is, and stays
+    /// A smooth surface over the triangles of the mesh `toolBodyId` that `text` names. It runs into the surfaces `toolBodyIds`.
+    /// The kind is a scan::Meeting.
+    FreeSurface,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -30,6 +32,23 @@ inline constexpr Color kCore{122, 96, 190};
 inline constexpr Color kWarning{240, 190, 48};
 inline constexpr Color kBad{214, 52, 52};
 inline constexpr Color kGood{96, 176, 128};
+inline constexpr Color kInside{40, 70, 200};
+
+/// Green up to `good`, then yellow to red outside, and light to dark blue inside. The color is full at `most`.
+[[nodiscard]] inline Color DeviationColor(double distance, double good, double most) {
+    constexpr Color kNearlyOut{240, 214, 70}, kNearlyIn{90, 200, 220};
+    const double away = std::abs(distance);
+    if (away <= good) {
+        return kGood;
+    }
+    const double t = std::min(1.0, (away - good) / (most - good));
+    const Color &from = distance > 0.0 ? kNearlyOut : kNearlyIn, &to = distance > 0.0 ? kBad : kInside;
+    Color color{};
+    for (std::size_t i = 0; i < color.size(); ++i) {
+        color[i] = static_cast<std::uint8_t>(from[i] + t * (to[i] - from[i]));
+    }
+    return color;
+}
 
 /// The triangles of a body. Fails in a build without the exports, which make them.
 [[nodiscard]] inline kernel::Result<inspection::Surface> SurfaceOf(const kernel::Shape& shape) {

@@ -76,6 +76,7 @@ constexpr std::array kSizes{
     Size{param::kCornerSize, "Corner size"},
     Size{param::kMiterGap, "Miter gap"},
     Size{param::kGap, "Gap"},
+    Size{param::kLimit, "Limit"},
     Size{param::kPitch, "Pitch"},
     Size{param::kRise, "Rise"},
     Size{param::kSpacing, "Spacing"},

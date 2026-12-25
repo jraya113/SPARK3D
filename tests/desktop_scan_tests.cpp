@@ -312,6 +312,58 @@ TEST_F(DesktopScanTest, MakeSolidShowsWhereASurfaceIsMissing) {
     EXPECT_EQ(session.ContentId(), content);
 }
 
+TEST_F(DesktopScanTest, FitsFreeformSurfacesAndClosesThePart) {
+    const auto scan = AddShape(kernel::MakeMeshShape(spark3d::test::Block(spark3d::test::Wavy, 0.02, 7, 1.6)).value);
+    ClickAndUse(QStringLiteral("fitSurfacesButton"), [&](QDialog& panel) { panel.accept(); });
+    EXPECT_TRUE(Error().empty()) << Error();
+    const auto before = session.ListFeatures().size();
+    ClickAndUse(QStringLiteral("fitFreeformButton"), [&](QDialog& panel) {
+        auto* list = panel.findChild<QListWidget*>(QStringLiteral("pieces"));
+        ASSERT_EQ(list->count(), 1);
+        EXPECT_EQ(list->item(0)->checkState(), Qt::Checked);
+        EXPECT_NE(Facts(panel).find("1 of 1"), std::string::npos) << Facts(panel);
+        EXPECT_TRUE(view_->HasPainting());
+        list->setCurrentRow(0); // Tries it
+        EXPECT_NE(Facts(panel).find("usually within"), std::string::npos) << Facts(panel);
+        EXPECT_EQ(Facts(panel).find("not kept"), std::string::npos) << Facts(panel);
+        Press(panel, "none");
+        panel.accept();
+        EXPECT_TRUE(panel.isVisibleTo(&workspace)) << "nothing is chosen";
+        Press(panel, "all");
+        panel.accept();
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_FALSE(view_->HasPainting());
+    ASSERT_EQ(session.ListFeatures().size(), before + 1);
+    const auto step = session.ListFeatures().back();
+    ASSERT_EQ(step.type, FeatureType::FreeSurface);
+    EXPECT_EQ(step.toolBodyId, scan);
+
+    // Its limit can be changed later.
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenPanel();
+        ASSERT_NE(panel, nullptr);
+        Accept(*panel, {{"limit", 0.03}});
+    });
+    workspace.EditStep(step.id);
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_NEAR(session.ListFeatures().back().parameters.at("limit"), 0.03, 1.0e-9);
+    EXPECT_EQ(session.ListFeatures().back().text, step.text);
+
+    ClickAndUse(QStringLiteral("scanSolidButton"), [&](QDialog& panel) { panel.accept(); });
+    EXPECT_TRUE(Error().empty()) << Error();
+    const auto bodies = session.ListBodies();
+    ASSERT_EQ(bodies.size(), 2U) << "the scan and the solid";
+    const auto& solid = bodies.front().id == scan ? bodies.back() : bodies.front();
+    double truth = 0.0;
+    for (double x = 0.5; x < 100.0; x += 1.0) {
+        for (double y = 0.5; y < 70.0; y += 1.0) {
+            truth += spark3d::test::Wavy(x, y);
+        }
+    }
+    EXPECT_NEAR(session.GetBodyVolume(solid.id).value, truth, 2.0e-3 * truth);
+}
+
 TEST_F(DesktopScanTest, FitSurfacesNeedsAChoice) {
     AddScan();
     const auto content = session.ContentId();

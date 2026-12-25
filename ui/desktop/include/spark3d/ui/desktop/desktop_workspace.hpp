@@ -950,6 +950,7 @@ private:
     void OnPlaceScan();
     /// Colors a scan by how far a model is from it.
     void OnFitSurfaces();
+    void OnFitFreeform();
     void OnScanSolid();
     void OnScanDeviation();
     void OnExportModel();
