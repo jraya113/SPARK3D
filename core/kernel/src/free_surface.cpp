@@ -1,5 +1,6 @@
 #include "spark3d/kernel/free_surface.hpp"
 
+#include "height_spline.hpp"
 #include "occt_helpers.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
@@ -52,6 +53,25 @@ Vec3 Across(const Plane3& p) {
 }
 double DotOf(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
+occ::handle<Geom2d_BSplineCurve> LineThrough(const std::vector<Vec2>& points, double tolerance) {
+    NCollection_Array1<gp_Pnt2d> all(1, static_cast<int>(points.size()));
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        all.SetValue(static_cast<int>(i) + 1, gp_Pnt2d(points[i].u, points[i].v));
+    }
+    if (points.size() == 2) {
+        NCollection_Array1<double> knots(1, 2);
+        knots.SetValue(1, 0.0);
+        knots.SetValue(2, 1.0);
+        NCollection_Array1<int> counts(1, 2);
+        counts.Init(2);
+        return new Geom2d_BSplineCurve(all, knots, counts, 1);
+    }
+    const Geom2dAPI_PointsToBSpline line(all, 3, 5, GeomAbs_C2, tolerance);
+    return line.IsDone() ? line.Curve() : occ::handle<Geom2d_BSplineCurve>{};
+}
+
+} // namespace
+
 occ::handle<Geom_BSplineSurface> SplineOf(const HeightSurface& s) {
     const int nx = s.piecesX + 3, ny = s.piecesY + 3;
     NCollection_Array2<gp_Pnt> poles(1, nx, 1, ny);
@@ -80,25 +100,6 @@ occ::handle<Geom_BSplineSurface> SplineOf(const HeightSurface& s) {
     made->Segment(s.fromX, s.fromX + s.piecesX * s.stepX, s.fromY, s.fromY + s.piecesY * s.stepY);
     return made;
 }
-
-occ::handle<Geom2d_BSplineCurve> LineThrough(const std::vector<Vec2>& points, double tolerance) {
-    NCollection_Array1<gp_Pnt2d> all(1, static_cast<int>(points.size()));
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        all.SetValue(static_cast<int>(i) + 1, gp_Pnt2d(points[i].u, points[i].v));
-    }
-    if (points.size() == 2) {
-        NCollection_Array1<double> knots(1, 2);
-        knots.SetValue(1, 0.0);
-        knots.SetValue(2, 1.0);
-        NCollection_Array1<int> counts(1, 2);
-        counts.Init(2);
-        return new Geom2d_BSplineCurve(all, knots, counts, 1);
-    }
-    const Geom2dAPI_PointsToBSpline line(all, 3, 5, GeomAbs_C2, tolerance);
-    return line.IsDone() ? line.Curve() : occ::handle<Geom2d_BSplineCurve>{};
-}
-
-} // namespace
 
 HeightSurface::Values HeightSurface::At(double x, double y) const {
     const double insideX = std::clamp(x, fromX, fromX + piecesX * stepX), insideY = std::clamp(y, fromY, fromY + piecesY * stepY);

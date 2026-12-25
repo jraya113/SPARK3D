@@ -34,6 +34,9 @@ struct Joined {
     KnownSpaces spaces{};
 };
 
+/// Fills in `faceNames` and `edgeNames` from the name of the surface that each face of the shape lies on.
+void NameBySurfaces(Joined& joined, std::vector<std::string> surfaceOfFace);
+
 /// Surfaces that cross divide the space into closed ones. `shareInside` says how much of such a space belongs to
 /// the part, from 0 to 1, and the solid is made of those with more than half. It is not asked for `known` ones.
 [[nodiscard]] Result<Joined> JoinSurfaces(const std::vector<Shape>& surfaces, const JoinSpec& spec,

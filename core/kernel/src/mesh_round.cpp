@@ -1,8 +1,12 @@
 // Finds the round surfaces that a mesh was made from.
 #include "mesh_round.hpp"
 
+#include "height_spline.hpp"
+
+#include <Geom_BSplineSurface.hxx>
 #include <Geom_ConicalSurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
+#include <Geom_Plane.hxx>
 #include <Geom_SphericalSurface.hxx>
 #include <Geom_ToroidalSurface.hxx>
 #include <gp_Dir.hxx>
@@ -228,7 +232,7 @@ private:
                     if (regionOf[other] == kNone) {
                         return false;
                     }
-                    const auto& [surface, inward, facets] = regions[regionOf[other]];
+                    const auto& [surface, inward, facets, plain] = regions[regionOf[other]];
                     return TiltOn(surface, inward ? -1.0 : 1.0, single, TiltLimit(surface.kind)).has_value();
                 };
                 const auto to = std::find_if(facet.neighbours.begin(), facet.neighbours.end(), fits);
@@ -267,7 +271,7 @@ private:
                 free[f] = 0;
             }
         }
-        for (auto& [surface, inward, facets] : regions) {
+        for (auto& [surface, inward, facets, plain] : regions) {
             for (std::size_t i = 0; facets.size() >= kEnough && i < facets.size(); ++i) { // Grows on the way
                 for (const Index other : facets_[facets[i]].neighbours) {
                     if (free[other] != 0 && facets_[other].triangles.size() == 1 &&
@@ -1072,6 +1076,17 @@ private:
 } // namespace
 
 std::pair<gp_Pnt, gp_Vec> RoundSurface::Nearest(const gp_Pnt& p) const {
+    if (kind == Kind::Plane) {
+        const gp_Vec up(place.Direction());
+        return {p.Translated(up * -gp_Vec(place.Location(), p).Dot(up)), up};
+    }
+    if (kind == Kind::Heights) {
+        const auto [x, y] = Coordinates(p);
+        const auto at = heights->At(x, y);
+        const Vec3 foot = heights->PointAt(x, y);
+        const gp_Vec normal = gp_Vec(place.Direction()) - gp_Vec(place.XDirection()) * at.slopeX - gp_Vec(place.YDirection()) * at.slopeY;
+        return {gp_Pnt(foot.x, foot.y, foot.z), normal.Normalized()};
+    }
     const gp_Vec z(place.Direction());
     const gp_Vec from(place.Location(), p);
     if (kind == Kind::Sphere) {
@@ -1107,6 +1122,13 @@ std::pair<gp_Pnt, gp_Vec> RoundSurface::Nearest(const gp_Pnt& p) const {
 }
 
 double RoundSurface::Distance(const gp_Pnt& p) const {
+    if (kind == Kind::Plane) {
+        return gp_Vec(place.Location(), p).Dot(gp_Vec(place.Direction()));
+    }
+    if (kind == Kind::Heights) {
+        const auto [foot, normal] = Nearest(p);
+        return gp_Vec(foot, p).Dot(normal);
+    }
     if (kind == Kind::Sphere) {
         return place.Location().Distance(p) - radius;
     }
@@ -1123,6 +1145,26 @@ std::pair<double, double> RoundSurface::Coordinates(const gp_Pnt& p) const {
     const double height = from.Dot(gp_Vec(place.Direction()));
     const double x = from.Dot(gp_Vec(place.XDirection()));
     const double y = from.Dot(gp_Vec(place.YDirection()));
+    if (kind == Kind::Plane) {
+        return {x, y};
+    }
+    if (kind == Kind::Heights) {
+        // From the place below the point, along the slope there, until the surface looks at the point.
+        double atX = x, atY = y;
+        for (int pass = 0; pass < 60; ++pass) {
+            const auto at = heights->At(atX, atY);
+            const double share = 1.0 / (1.0 + at.slopeX * at.slopeX + at.slopeY * at.slopeY);
+            const double off = ((x - atX) * -at.slopeX + (y - atY) * -at.slopeY + height - at.height) * share;
+            const double nextX = x + at.slopeX * off, nextY = y + at.slopeY * off;
+            const double moved = std::abs(nextX - atX) + std::abs(nextY - atY);
+            atX = nextX;
+            atY = nextY;
+            if (moved < 1.0e-11) {
+                break;
+            }
+        }
+        return {atX, atY};
+    }
     const double u = std::atan2(y, x);
     const double away = std::hypot(x, y);
     switch (kind) {
@@ -1138,6 +1180,8 @@ Handle(Geom_Surface) RoundSurface::Make() const {
     case Kind::Cone: return new Geom_ConicalSurface(place, second, radius);
     case Kind::Sphere: return new Geom_SphericalSurface(place, radius);
     case Kind::Torus: return new Geom_ToroidalSurface(place, radius, second);
+    case Kind::Plane: return new Geom_Plane(place);
+    case Kind::Heights: return SplineOf(*heights);
     default: return new Geom_CylindricalSurface(place, radius);
     }
 }

@@ -1,5 +1,6 @@
 // The panels of the surface commands. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "spark3d/document/scan_cover.hpp"
 #include "spark3d/kernel/fitted_surface.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/surface_samples.hpp"
@@ -228,6 +229,11 @@ void FeatureForm::EditFreeform() {
 }
 
 void FeatureForm::EditScanSolid() {
+    if (document::IsScanCover(start_.text)) {
+        panel_.AddNote(QStringLiteral("follows"))->setText(Tr("This solid follows the scan where it had no surface. Change the size of its surfaces in their own steps. "
+                                                     "For other surfaces, delete this step and use Make Solid again."));
+        return;
+    }
     auto* scan = panel_.AddPickField(QStringLiteral("toolBody"), Tr("Scan:"), {nullptr, Tr("Select a mesh"), {Kind::Body}, false, false, false, true, {}});
     auto* surfaces = panel_.AddPickField(QStringLiteral("toolBodies"), Tr("Surfaces:"),
                                          {nullptr, Tr("Select the surfaces of the scan"), {Kind::Body}, true, true, false, true, {}});

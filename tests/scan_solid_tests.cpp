@@ -3,9 +3,11 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/scan_cover.hpp"
 #include "spark3d/document/scan_solid.hpp"
 #include "spark3d/kernel/fitted_surface.hpp"
 #include "spark3d/kernel/solid_from_surfaces.hpp"
+#include "spark3d/kernel/solid_on_mesh.hpp"
 #include "spark3d/scan/exact.hpp"
 #include "spark3d/scan/regions.hpp"
 
@@ -92,8 +94,8 @@ protected:
         }
     }
     /// Scans the part and fits the surfaces.
-    void Scan(const Shape& part, double error = 0.03) {
-        const auto triangles = spark3d::test::Scanned(part, 0.9, error);
+    void Scan(const Shape& part, double error = 0.03) { FitTo(spark3d::test::Scanned(part, 0.9, error)); }
+    void FitTo(const kernel::Triangles& triangles) {
         const scan::ScanMesh mesh(triangles);
         const auto regions = mesh.Find({});
         ASSERT_TRUE(regions.ok) << regions.error;
@@ -300,11 +302,142 @@ TEST_F(ScanSolidTest, SaysWhenSurfacesAreMissing) {
         return box.SizeZ() < 0.1 && box.min.z > 9.0;
     };
     std::erase_if(request.surfaceBodyIds, isTop);
+    request.fill = false;
     const auto made = MakeScanSolid(session, request);
     ASSERT_FALSE(made.ok);
     EXPECT_NE(made.error.find("close"), std::string::npos) << made.error;
     request.surfaceBodyIds.clear();
     EXPECT_FALSE(MakeScanSolid(session, request).ok);
+}
+
+TEST_F(ScanSolidTest, FollowsTheScanWhereASurfaceIsMissing) {
+    const auto part = Plate(false);
+    Scan(part);
+    std::erase_if(request.surfaceBodyIds, [&](const std::string& id) { // The top of the plate, and the end of the boss
+        const auto box = session.GetBodyBoundingBox(id).value;
+        return box.SizeZ() < 0.1 && box.min.z > 9.0;
+    });
+    const auto used = request.surfaceBodyIds.size();
+    ASSERT_EQ(used, 7U);
+    const auto made = MakeScanSolid(session, request);
+    ASSERT_TRUE(made.ok) << made.error;
+    EXPECT_TRUE(made.value.isFilled);
+    EXPECT_EQ(made.value.facets, 0U);
+    EXPECT_EQ(made.value.surfacesLeft, 0);
+    const double truth = KernelAdapter::ComputeVolume(part).value;
+    EXPECT_NEAR(made.value.volume, truth, 2.0e-3 * truth);
+    const auto body = made.value.bodyId;
+    EXPECT_TRUE(session.ValidateBody(body).isValid);
+    EXPECT_EQ(session.ValidateBody(body).solidCount, 1);
+    EXPECT_EQ(session.ListFaces(body).size(), 9U);
+    EXPECT_EQ(session.ListBodies().size(), 4U) << "the scan and the two surfaces that were not selected";
+
+    // The solid follows a surface that changes.
+    std::string hole;
+    for (const auto& f : session.ListFeatures()) {
+        if (f.parameters.contains(param::kDiameter) && std::abs(f.parameters.at(param::kDiameter) - 10.0) < 0.2) {
+            hole = f.id;
+        }
+    }
+    ASSERT_FALSE(hole.empty());
+    const double before = Volume(body);
+    for (const double diameter : {12.0, 16.0, 6.0}) {
+        const auto changed = session.SetParameter(hole, param::kDiameter, diameter);
+        ASSERT_TRUE(changed.ok) << changed.error;
+        const double more = kPi * (0.25 * diameter * diameter - 25) * 28;
+        EXPECT_NEAR(before - Volume(body), more, 0.02 * std::abs(more)) << diameter;
+        EXPECT_TRUE(session.ValidateBody(body).isValid);
+    }
+
+    const auto path = (std::filesystem::temp_directory_path() / "spark3d_scan_filled.spark3d").string();
+    ASSERT_TRUE(SaveDocument(session.ExportState(), path).ok);
+    const auto saved = LoadDocument(path);
+    std::filesystem::remove(path);
+    ASSERT_TRUE(saved.ok) << saved.error;
+    DocumentSession again;
+    ASSERT_TRUE(again.LoadState(saved.value).ok);
+    ASSERT_TRUE(again.SetParameter(hole, param::kDiameter, 10).ok);
+    EXPECT_NEAR(again.GetBodyVolume(body).value, before, 1.0);
+}
+
+TEST_F(ScanSolidTest, AFilledSolidFollowsASurfaceBesideRoundedEdges) {
+    Scan(Plate(true));
+    std::erase_if(request.surfaceBodyIds, [&](const std::string& id) { // The top of the plate
+        const auto box = session.GetBodyBoundingBox(id).value;
+        return box.SizeZ() < 0.1 && box.min.z > 9.0 && box.min.z < 11.0;
+    });
+    const auto made = MakeScanSolid(session, request);
+    ASSERT_TRUE(made.ok) << made.error;
+    ASSERT_TRUE(made.value.isFilled);
+    EXPECT_EQ(Count(FeatureType::Fillet), 0);
+    const double before = Volume(made.value.bodyId);
+    EXPECT_NEAR(before, made.value.scanVolume, 3.0e-3 * before);
+    for (const auto& f : session.ListFeatures()) {
+        if (f.type == FeatureType::FittedSurface && f.parameters.at(param::kKind) == 1.0 && std::abs(f.parameters.at(param::kDiameter) - 22.0) < 0.3) {
+            // The boss. The rounded edge at its foot no longer reaches it.
+            const auto changed = session.SetParameter(f.id, param::kDiameter, 20.0);
+            ASSERT_TRUE(changed.ok) << changed.error;
+        }
+    }
+    EXPECT_LT(Volume(made.value.bodyId), before - 0.6 * kPi * (121 - 100) * 13);
+    EXPECT_TRUE(session.ValidateBody(made.value.bodyId).isValid);
+}
+
+TEST_F(ScanSolidTest, FollowsTheScanOverSculptedPlaces) {
+    for (const unsigned int seed : {1U, 2U, 3U}) {
+        session.Reset();
+        request = {};
+        FitTo(spark3d::test::Block(spark3d::test::Wavy, 0.03, seed));
+        const auto made = MakeScanSolid(session, request);
+        ASSERT_TRUE(made.ok) << seed << ": " << made.error;
+        EXPECT_TRUE(made.value.isFilled) << seed;
+        EXPECT_NEAR(made.value.volume, made.value.scanVolume, 1.0e-3 * made.value.scanVolume) << seed;
+        EXPECT_LE(100 * made.value.facets, kernel::TrianglesOf(session.GetBodyShape(request.scanBodyId).value).corners.size()) << seed;
+        EXPECT_TRUE(session.ValidateBody(made.value.bodyId).isValid) << seed;
+    }
+}
+
+TEST_F(ScanSolidTest, SaysWhyItCannotFollowAnOpenScan) {
+    auto open = spark3d::test::Scanned(Plate(false), 0.9, 0.03);
+    std::erase_if(open.corners, [&](const auto& corner) { return open.points[corner[0]].z > 27.0; }); // No end on the boss
+    EXPECT_FALSE(kernel::WhyNotClosed(open).empty());
+    FitTo(open);
+    const auto made = MakeScanSolid(session, request);
+    ASSERT_FALSE(made.ok);
+    EXPECT_FALSE(made.error.empty());
+}
+
+TEST_F(ScanSolidTest, AStepWithDamagedNumbersFailsWithAMessage) {
+    Scan(Plate(false));
+    request.surfaceBodyIds.pop_back();
+    const auto covered = CoverScan(session, request.scanBodyId, request.surfaceBodyIds, {});
+    ASSERT_TRUE(covered.ok) << covered.error;
+    const auto mesh = kernel::TrianglesOf(session.GetBodyShape(request.scanBodyId).value);
+    const auto text = TextOf(covered.value.cover, mesh);
+    const auto same = ScanCoverOf(text, mesh);
+    ASSERT_TRUE(same.has_value());
+    EXPECT_EQ(same->covering.of, covered.value.cover.covering.of);
+    EXPECT_EQ(TextOf(*same, mesh), text);
+    auto other = mesh;
+    other.corners.pop_back();
+    EXPECT_FALSE(ScanCoverOf(text, other).has_value()) << "another mesh";
+    const auto with = [&text](const std::string& from, const std::string& to) {
+        auto changed = text;
+        const auto at = changed.find(from);
+        EXPECT_NE(at, std::string::npos) << from;
+        return at == std::string::npos ? changed : changed.replace(at, from.size(), to);
+    };
+    for (const auto& wrong : {with("\"runs\":[", "\"runs\":[999,1,"), with("\"runs\":[", "\"runs\":[-5,1,"), with("\"runs\":[", "\"runs\":[0,99999999,"),
+                              with("\"surfaces\":[[", "\"surfaces\":[[7,"), with("\"surfaces\":[[", "\"surfaces\":[[1e300,"), with("\"limit\":", "\"limit\":-"),
+                              with("\"format\":1", "\"format\":2"), text.substr(0, text.size() / 2), std::string("{}"), std::string("{")}) {
+        EXPECT_FALSE(ScanCoverOf(wrong, mesh).has_value()) << wrong.substr(0, 60);
+    }
+    FeatureNode f;
+    f.type = FeatureType::ScanSolid;
+    f.toolBodyId = request.scanBodyId;
+    f.toolBodyIds = request.surfaceBodyIds;
+    f.text = text.substr(0, text.size() / 2);
+    EXPECT_FALSE(session.AddFeature(f).ok);
 }
 
 TEST_F(ScanSolidTest, StopsAndRefusesWhatIsNoScan) {

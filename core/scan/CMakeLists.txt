@@ -1,5 +1,6 @@
 # Finds the flat, round and free parts of the mesh of a 3D scanner, and compares a model with it.
 add_library(spark3d_scan STATIC
+    src/cover.cpp
     src/deviation.cpp
     src/exact.cpp
     src/free_pieces.cpp

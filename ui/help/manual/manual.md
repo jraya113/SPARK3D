@@ -2215,13 +2215,15 @@ Joins the surfaces of a scan to one solid with sharp and rounded edges, ready fo
 
 **Rounded edges as Fillet steps** leaves out the surfaces of rounded edges and rounds the sharp edges of the solid instead. Edges with nearly the same radius share one step. Double-click it to change the radius.
 
+**Follow the scan where surfaces are missing** closes parts whose surfaces leave something open. SPARK3D then keeps your surfaces, lays smooth ones over the rest of the scan by itself, and uses small flat faces where nothing smooth fits. The status bar says how many. Such a solid has no Fillet steps: rounded edges have the shape of the scan. It needs a mesh without holes, so use [Repair Mesh](#meshRepairButton) first if necessary.
+
 **Join surfaces closer than** makes one surface of pieces that differ by less, such as a floor that a rib divides. 0 follows from how rough the scan is.
 
 The surfaces go into the solid, but stay as steps in the model browser. Double-click one to change its size, and the solid follows. The scan stays, because the solid needs it to know where its inside is. If you delete it, the solid goes with it.
 
-When SPARK3D says that the surfaces do not close, a side of the part has no surface. Go back to [Fit Surfaces](#fitSurfacesButton) and check more regions, or correct them in [Find Regions](#findRegionsButton). Sculpted places need [Fit Freeform Surface](#fitFreeformButton).
+A solid that follows the scan can take a minute to change when the part is large. Where a changed surface no longer reaches a rounded edge beside it, small flat faces fill the way. A surface that changes too much gives an error, and the size can be set back.
 
-A freeform surface that does not fit to the others can keep the whole part from closing. SPARK3D then tries them one after the other and leaves out those that don't help, which can take some minutes. Parts with many sculpted areas and fine edges often stay open.
+Without **Follow the scan where surfaces are missing**, a side without a surface keeps the part open. Go back to [Fit Surfaces](#fitSurfacesButton) and check more regions, or correct them in [Find Regions](#findRegionsButton). Sculpted places need [Fit Freeform Surface](#fitFreeformButton). A freeform surface that does not fit to the others can also keep the part from closing. SPARK3D then tries them one after the other and leaves out those that don't help, which can take some minutes.
 
 #### Scan Deviation {#scanDeviationButton icon=scan-deviation}
 
