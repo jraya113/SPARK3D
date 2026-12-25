@@ -166,7 +166,7 @@ TEST_F(DesktopMaterialTest, OwnMaterialStaysWithTheDocument) {
     ASSERT_TRUE(desktop::FindMaterial("Shop Resin"));
     EXPECT_NEAR(desktop::FindMaterial("Shop Resin")->youngsModulus.value_or(0), 2500.0, 1.0e-9);
 
-    const QString path = folder.filePath(QStringLiteral("own.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("own.SPARK"));
     PickFile(path);
     Run("file.save");
     ASSERT_TRUE(QFileInfo::exists(path)) << status;
@@ -193,7 +193,7 @@ TEST_F(DesktopMaterialTest, DocumentKeepsTheValuesOfALibraryMaterial) {
     AddBox(100, 100, 100);
     choice->setCurrentText(QStringLiteral("ABS"));
     const auto abs = *materials::Find("ABS");
-    const QString path = folder.filePath(QStringLiteral("kept.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("kept.SPARK"));
     PickFile(path);
     Run("file.save");
     auto state = spark3d::document::LoadDocument(path.toStdString());
@@ -277,7 +277,7 @@ TEST_F(DesktopMaterialTest, OlderDocumentsOpenWithTheirMaterial) {
     const auto open = [&](const char* material) {
         auto state = session.ExportState();
         state.properties = {{"material", material}, {"appearance", "default"}};
-        const QString path = folder.filePath(QStringLiteral("old.spark3d"));
+        const QString path = folder.filePath(QStringLiteral("old.SPARK"));
         ASSERT_TRUE(spark3d::document::SaveDocument(state, path.toStdString()));
         Run("file.close");
         PickFile(path);
@@ -338,7 +338,7 @@ TEST_F(DesktopMaterialTest, OwnMaterialsOfBodiesTravelWithTheFile) {
         panel.accept();
     });
     desktop::SaveOwnMaterials({}); // As on another computer
-    const auto path = folder.filePath(QStringLiteral("alloy.spark3d"));
+    const auto path = folder.filePath(QStringLiteral("alloy.SPARK"));
     PickFile(path);
     Run("file.save");
     ASSERT_TRUE(QFile::exists(path)) << status;

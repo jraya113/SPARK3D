@@ -9,6 +9,7 @@
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/mbd/annotations.hpp"
+#include "spark3d/package/file_names.hpp"
 #include "spark3d/ui/sheets/drawn_document.hpp"
 
 #ifdef SPARK3D_HAS_SKETCH
@@ -20,7 +21,6 @@
 #include <QDate>
 
 #include <algorithm>
-#include <cctype>
 #include <optional>
 #include <utility>
 
@@ -32,12 +32,6 @@ using document::DocumentState;
 namespace {
 
 using Properties = std::map<std::string, std::string>;
-
-std::string EndingOf(const fs::path& file) {
-    std::string ending = file.extension().string();
-    std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return ending;
-}
 
 std::string TextOf(const fs::path& name) {
     const auto text = name.u8string();
@@ -77,7 +71,7 @@ kernel::Result<Document> Read(const fs::path& file, document::ComponentLibrary& 
     using Out = kernel::Result<Document>;
     Document out;
     auto model = file;
-    if (EndingOf(file) == document::kPresentationFileExtension) {
+    if (package::OwnFileAt(file) == package::OwnFile::Presentation) {
         auto presentation = document::LoadPresentation(file);
         if (!presentation) {
             return Out::Failure(presentation.error);
@@ -202,7 +196,7 @@ bool HasContent(const drawing::Sheet& sheet) {
 }
 
 bool IsDrawingFile(const fs::path& file) {
-    return EndingOf(file) == document::kSheetFileExtension;
+    return package::OwnFileAt(file) == package::OwnFile::Drawing;
 }
 
 bool HasDrawing(const Properties& properties) {

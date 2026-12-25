@@ -12,6 +12,7 @@
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/package/file_names.hpp"
 #include "spark3d/ui/sheets/drawing_reader.hpp"
 
 #ifdef SPARK3D_HAS_SKETCH
@@ -21,7 +22,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <deque>
 #include <map>
 #include <optional>
@@ -43,18 +43,12 @@ std::string NameOf(const fs::path& file) {
     return {name.begin(), name.end()};
 }
 
-std::string EndingOf(const fs::path& file) {
-    std::string ending = file.extension().string();
-    std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return ending;
-}
-
 bool IsDocument(const fs::path& file) {
-    return EndingOf(file) == document::kDocumentFileExtension;
+    return package::IsModel(package::OwnFileAt(file));
 }
 
 bool IsPresentation(const fs::path& file) {
-    return EndingOf(file) == document::kPresentationFileExtension;
+    return package::OwnFileAt(file) == package::OwnFile::Presentation;
 }
 
 kernel::Result<DocumentState> ReadForeign(const fs::path& file) {
@@ -168,7 +162,7 @@ std::vector<fs::path> PartsIn(const DocumentState& state, const fs::path& folder
     std::vector<fs::path> out;
     for (const auto& feature : state.features) {
         if (!feature.componentFile.empty() && !generators::IsLibraryKey(feature.componentFile)) {
-            out.push_back((folder / document::ComponentPath(feature.componentFile)).lexically_normal());
+            out.push_back(package::PresentFile((folder / document::ComponentPath(feature.componentFile)).lexically_normal()));
         }
     }
     return out;

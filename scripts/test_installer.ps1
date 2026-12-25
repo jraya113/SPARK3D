@@ -73,22 +73,27 @@ $part = Join-Path $App "designs\openframe-5f\Top.step"
 Assert-That ((Invoke-Program $Exe @("--self-test", "`"$part`"") 120) -eq 0) "the installed app starts and opens a file"
 
 Write-Host "==> Open a document with a double-click"
-$document = Join-Path ([IO.Path]::GetTempPath()) "not really a part.spark3d"
+$document = Join-Path ([IO.Path]::GetTempPath()) "not really a part.SPARK"
 Set-Content -LiteralPath $document "test"
 Start-Process -FilePath $document
 $isOpen = { @(Get-Process SPARK3D -ErrorAction SilentlyContinue | Where-Object Path -eq $Exe).Count -gt 0 }
-Assert-That (Wait-Until $isOpen 60) "a double-click on a .spark3d file starts SPARK3D"
+Assert-That (Wait-Until $isOpen 60) "a double-click on a .SPARK file starts SPARK3D"
 Assert-That ((Invoke-Program $Setup "/S") -eq 2) "the setup changes nothing while SPARK3D is open"
 Get-Process SPARK3D | Where-Object Path -eq $Exe | Stop-Process -Force
 Assert-That (Wait-Until { -not (& $isOpen) } 30) "SPARK3D is closed again"
 Remove-Item -LiteralPath $document
 
-Assert-That ((Get-ItemProperty "$Classes\.spark3dshow")."(default)" -eq "SPARK3D.Presentation") "presentations open with SPARK3D too"
-Assert-That ((Get-ItemProperty "$Classes\.spark3ddraw")."(default)" -eq "SPARK3D.Drawing") "drawings open with SPARK3D too"
+$types = [ordered]@{
+    ".SPARK" = "SPARK3D.Part"; ".SPARKS" = "SPARK3D.Assembly"; ".SPARKD" = "SPARK3D.Drawing"; ".SPARKP" = "SPARK3D.Presentation"
+    ".spark3d" = "SPARK3D.Document"; ".spark3ddraw" = "SPARK3D.Drawing"; ".spark3dshow" = "SPARK3D.Presentation" # From older versions
+}
+foreach ($type in $types.GetEnumerator()) {
+    Assert-That ((Get-ItemProperty "$Classes\$($type.Key)")."(default)" -eq $type.Value) "$($type.Key) files open with SPARK3D"
+}
 
 Write-Host "==> Update"
 $openGL | Remove-Item
-$own = Join-Path $App "my own part.spark3d"
+$own = Join-Path $App "my own part.SPARK"
 Set-Content -LiteralPath $own "mine"
 Remove-Item $Desktop
 Assert-That ((Invoke-Program $Setup "/S") -eq 0) "the setup updates an installed version"
@@ -100,10 +105,10 @@ $null = Invoke-Program (Join-Path $App "Uninstall.exe") "/S"
 # The uninstaller goes on in a copy of itself, because a running program cannot be deleted.
 Assert-That (Wait-Until { -not (Test-Path $Entry) } 120) "the app is no longer listed in Windows"
 $left = @(Get-ChildItem $App -Recurse -Force | ForEach-Object Name)
-Assert-That ($left.Count -eq 1 -and $left[0] -eq "my own part.spark3d") "only the file of the user is left (found: $left)"
+Assert-That ($left.Count -eq 1 -and $left[0] -eq "my own part.SPARK") "only the file of the user is left (found: $left)"
 Assert-That (-not (Test-Path $Menu)) "the Start menu entry is gone"
-Assert-That (-not (Test-Path "$Classes\.spark3d") -and -not (Test-Path "$Classes\SPARK3D.Document")) "the file type is gone"
-Assert-That (-not (Test-Path "$Classes\.spark3dshow") -and -not (Test-Path "$Classes\SPARK3D.Presentation")) "the file type of presentations is gone"
-Assert-That (-not (Test-Path "$Classes\.spark3ddraw") -and -not (Test-Path "$Classes\SPARK3D.Drawing")) "the file type of drawings is gone"
+foreach ($type in $types.GetEnumerator()) {
+    Assert-That (-not (Test-Path "$Classes\$($type.Key)") -and -not (Test-Path "$Classes\$($type.Value)")) "the file type $($type.Key) is gone"
+}
 Remove-Item $App -Recurse
 Write-Host "The installer works."

@@ -20,7 +20,7 @@ See [what your computer needs](#computer) first.
 
 1. Open the file that ends in `-setup.exe`. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed.
 2. Follow the steps. If the free Visual C++ runtime from Microsoft is missing, choose **Yes** to download and install it.
-3. Start SPARK3D from the Start menu. A double-click on a `.spark3d` file opens it too.
+3. Start SPARK3D from the Start menu. A double-click on a SPARK3D file, such as `bracket.SPARK`, opens it too.
 
 A newer version replaces the installed one, and your files and settings stay. To remove SPARK3D, open **Settings > Apps > Installed apps** in Windows.
 
@@ -5062,7 +5062,7 @@ A **presentation** is a file of its own that shows a part or an assembly in one 
 
 #### Save as Presentation {#savePresentationButton saveAsPresentationAction icon=new-presentation}
 
-Saves the model or assembly as a presentation, a `.spark3dshow` file with views of it, and opens that in a tab of its own.
+Saves the model or assembly as a presentation, a `.SPARKP` file with views of it, and opens that in a tab of its own.
 
 1. Open the part or assembly and save it.
 2. Click **Save as Presentation** in the **File** menu, and choose a name.
@@ -5144,7 +5144,7 @@ The vault is in your **Google Drive**, or on a **PDM server**: this computer, or
 
 If you save a copy that is not checked out, SPARK3D offers to check it out first.
 
-**Type** in the list tells parts, assemblies, drawings and presentations apart. Parts and assemblies both end in `.spark3d`.
+**Type** in the list tells parts, assemblies, drawings and presentations apart. Parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`. Files that are in the vault keep the endings of older versions.
 
 **The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
 
@@ -5600,7 +5600,7 @@ The versions in between stay in the vault.
 
 ## Files {#files}
 
-SPARK3D documents end in `.spark3d`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. [Several documents](#documentTab) can be open at once.
+Parts end in `.SPARK` and assemblies in `.SPARKS`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. [Several documents](#documentTab) can be open at once.
 
 A document also holds the finished bodies. A large part opens faster that way, because SPARK3D does not have to calculate every step of its history again. Assemblies take the bodies from the files of their parts.
 
@@ -5645,7 +5645,7 @@ The size that you chose last is selected the next time. If you have a start temp
 
 Then click [Base View](#baseViewsButton), which starts with the model that was open. A model that has no file yet has to be saved first. The choice of metric or inch is also the unit of the dimensions.
 
-A drawing is saved as a `.spark3ddraw` file. See [Models of a drawing](#drawingBrowser).
+A drawing is saved as a `.SPARKD` file. See [Models of a drawing](#drawingBrowser).
 
 In Tablet mode, the drawing stays in the document of its model, and its dimensions use the unit of the model.
 
@@ -5657,9 +5657,11 @@ Makes a presentation of the current model, as with [Save as Presentation](#saveP
 
 Opens a SPARK3D document, drawing or presentation, or a file from another program: a SolidWorks or Inventor part, STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
-Documents end in `.spark3d`, drawings in `.spark3ddraw` and presentations in `.spark3dshow`.
+Parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`.
 
-A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
+Files from older versions end in `.spark3d`, `.spark3ddraw` or `.spark3dshow`. SPARK3D opens them and gives them the new ending: `bracket.spark3d` becomes `bracket.SPARK`. Assemblies, drawings and presentations that use the file still find it. A file keeps its old ending when it cannot be renamed, when there is a file with the new name already, when it is in a PDM vault, and on tablets when it is outside the app. Older versions of SPARK3D do not open the new endings.
+
+A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.SPARK` file and leaves the original alone.
 
 #### Save {#saveButton saveAction file.save icon=save}
 

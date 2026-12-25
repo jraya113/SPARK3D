@@ -111,7 +111,7 @@ public:
     void AddViewComment(const std::string& token, const ViewComment& comment);
 
     // --- Shapes, to find similar ones ---
-    /// The files whose names end in one of these, such as ".spark3d".
+    /// The files whose names end in one of these, such as ".step", in small letters.
     [[nodiscard]] std::vector<ShapeInfo> Shapes(const std::vector<std::string>& endings) const;
     /// Keeps the descriptions of shapes, by the contents that they are of.
     void StoreShapes(const User& by, const std::map<std::string, std::string>& shapes);

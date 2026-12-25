@@ -1,5 +1,6 @@
 #include "spark3d/services/pdm/workspace.hpp"
 
+#include "spark3d/package/file_names.hpp"
 #include "spark3d/package/linked_file.hpp"
 #include "spark3d/package/package.hpp"
 
@@ -123,10 +124,10 @@ bool IsInside(const fs::path& path, const fs::path& folder) {
 
 ModelFacts ReadFacts(const fs::path& path) {
     ModelFacts facts;
-    const std::string ending = KeyOf(Utf8(path.extension()));
-    const bool isPresentation = ending == ".spark3dshow";
-    const bool isDrawing = ending == ".spark3ddraw";
-    if (!isPresentation && !isDrawing && ending != ".spark3d") {
+    const auto kind = package::OwnFileAt(path);
+    const bool isPresentation = kind == package::OwnFile::Presentation;
+    const bool isDrawing = kind == package::OwnFile::Drawing;
+    if (kind == package::OwnFile::None) {
         return facts;
     }
     QFile file(Name(path));

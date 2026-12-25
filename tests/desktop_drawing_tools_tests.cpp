@@ -345,7 +345,7 @@ TEST_F(DrawingToolsTest, ShadedViewsHavePictures) {
 
 TEST_F(DrawingToolsTest, PrintsOpenDocumentsAndFilesTogether) {
     AddTopView();
-    const QString file = folder.filePath(QStringLiteral("saved.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("saved.SPARK"));
     QTimer::singleShot(0, [&]() {
         auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(save, nullptr);

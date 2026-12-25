@@ -131,6 +131,8 @@ add_library(spark3d_ui_desktop STATIC
     src/datum_commands.cpp
     src/navigation.cpp
     src/open_documents.cpp
+    src/own_files.cpp
+    src/own_files.hpp
     src/parameter_dialog.cpp
     src/parameter_sheet_commands.cpp
     src/parameter_table.cpp

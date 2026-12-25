@@ -48,7 +48,7 @@ kernel::Result<bool> WriteBytes(const std::filesystem::path& path, std::string_v
 
 std::string NameFrom(const std::filesystem::path& folder, const std::string& file) {
     std::error_code failed;
-    const auto relative = std::filesystem::proximate(ComponentPath(file), folder, failed);
+    const auto relative = std::filesystem::proximate(PresentPath(file), folder, failed);
     if (failed) {
         return file;
     }

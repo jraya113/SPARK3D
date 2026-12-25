@@ -3,6 +3,7 @@
 #include "background_work.hpp"
 #include "file_dialogs.hpp"
 #include "material_catalog.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/body_materials.hpp"
@@ -205,13 +206,13 @@ QString OpenFilter(bool withDocuments) {
     QStringList all;
     QStringList single;
     if (withDocuments) {
-        all << QStringLiteral("*.spark3d");
-        single << Tr("SPARK3D Documents (*.spark3d)");
+        all << ModelPatterns();
+        single << ModelFilter();
         if (kCoreCanOpenPickedFiles) { // Its model is in another file.
-            all << QStringLiteral("*.spark3dshow");
-            single << Tr("SPARK3D Presentations (*.spark3dshow)");
-            all << QStringLiteral("*.spark3ddraw");
-            single << Tr("SPARK3D Drawings (*.spark3ddraw)");
+            all << PresentationPatterns();
+            single << Tr("SPARK3D Presentations (%1)").arg(PresentationPatterns());
+            all << DrawingPatterns();
+            single << Tr("SPARK3D Drawings (%1)").arg(DrawingPatterns());
         }
         all << QStringLiteral("*.ork");
         single << Tr("OpenRocket Designs (*.ork)");

@@ -40,7 +40,7 @@ struct FolderInfo {
 };
 
 using Properties = std::map<std::string, std::string>; // Such as "Material"
-/// The property that says what a .spark3d file is, with its values.
+/// The property that says whether a model is a part or an assembly, with its values.
 inline constexpr const char* kTypeProperty = "Type";
 inline constexpr const char* kPartType = "Part";
 inline constexpr const char* kAssemblyType = "Assembly";
@@ -62,7 +62,7 @@ struct FileInfo {
     std::int64_t changedAt = 0;
     std::string comment;
     Properties properties;
-    bool usesModels = false; // Of other .spark3d files
+    bool usesModels = false; // Of other parts and assemblies
     bool deleted = false;
 };
 

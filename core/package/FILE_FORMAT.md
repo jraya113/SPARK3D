@@ -1,6 +1,15 @@
 # The SPARK3D document format
 
-A `.spark3d` file is an ordinary ZIP file. Rename a copy to `.zip`, or open it with any ZIP program, to look inside. Anyone may read and write this format.
+| Ending | File |
+| --- | --- |
+| `.SPARK` | A part |
+| `.SPARKS` | An assembly |
+| `.SPARKD` | A [drawing](#drawings) |
+| `.SPARKP` | A [presentation](#presentations) |
+
+Capital and small letters are the same. Older versions of SPARK3D used `.spark3d` for parts and assemblies, `.spark3ddraw` for drawings and `.spark3dshow` for presentations. SPARK3D still opens those and then renames them to the new endings, without changing what is inside. So a file can still name another one with its old ending. When there is no such file, look for the same name with the new ending.
+
+A part or an assembly is an ordinary ZIP file. Rename a copy to `.zip`, or open it with any ZIP program, to look inside. Anyone may read and write this format.
 
 | Entry | What it is |
 | --- | --- |
@@ -46,7 +55,7 @@ SPARK3D does not store finished bodies in these cases, and builds them when it o
 
 ## Presentations
 
-A `.spark3dshow` file shows a part or an assembly that stays in its own `.spark3d` file. It is a ZIP file of the same kind, with one entry, `presentation.json`: UTF-8 JSON, where `format` is `"SPARK3D presentation"` and `version` is 1. The rules for the version are those of `document.json`.
+A `.SPARKP` file shows a part or an assembly that stays in its own file. It is a ZIP file of the same kind, with one entry, `presentation.json`: UTF-8 JSON, where `format` is `"SPARK3D presentation"` and `version` is 1. The rules for the version are those of `document.json`.
 
 - `model` is the path of the model, relative to the presentation.
 - `views` is a list with at least one view. `shown` is the `id` of the view that it opens with.
@@ -66,7 +75,7 @@ The names of the bodies are those of the model. A program must keep the ones tha
 
 ## Drawings
 
-A `.spark3ddraw` file is a drawing of one or more parts, assemblies and presentations that stay in their own files. It is a ZIP file of the same kind, with one entry, `drawing.json`: UTF-8 JSON, where `format` is `"SPARK3D drawing"` and `version` is 1. The rules for the version are those of `document.json`.
+A `.SPARKD` file is a drawing of one or more parts, assemblies and presentations that stay in their own files. It is a ZIP file of the same kind, with one entry, `drawing.json`: UTF-8 JSON, where `format` is `"SPARK3D drawing"` and `version` is 1. The rules for the version are those of `document.json`.
 
 - `models` is a list with the `id` and the `file` of each model. `id` is a number from 0 that no other model has, and `file` is a path relative to the drawing.
 - `records` are texts by name, with the same meaning as in `document.json`. A drawing has `lengthUnit`, the unit of its dimensions.

@@ -4,6 +4,7 @@
 #include "feature_form.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -48,7 +49,7 @@ void DesktopWorkspace::OnPlaceComponent() {
     if (file.empty()) {
         const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).absolutePath();
         const QString chosen = files::OpenFileName(this, tr("Place Component"), folder,
-                                                   tr("SPARK3D Documents (*.spark3d)"));
+                                                   ModelFilter());
         if (chosen.isEmpty()) {
             return;
         }
@@ -142,7 +143,7 @@ void DesktopWorkspace::OnReplaceComponent() {
                                                                            : QString::fromStdString(selected->componentFile);
     const QString chosen = files::OpenFileName(
         this, tr("Replace %1").arg(QString::fromStdString(selected->name)),
-        beside.isEmpty() ? QString() : QFileInfo(beside).absolutePath(), tr("SPARK3D Documents (*.spark3d)"));
+        beside.isEmpty() ? QString() : QFileInfo(beside).absolutePath(), ModelFilter());
     if (chosen.isEmpty()) {
         return;
     }

@@ -2,6 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "file_dialogs.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "sheet_painter.hpp"
@@ -136,7 +137,7 @@ void DesktopWorkspace::OnPrintDrawings() {
     }
     auto* files = panel.AddButton(QStringLiteral("addFiles"), tr("Add Files..."));
     connect(files, &QPushButton::clicked, &panel, [&]() {
-        for (const auto& file : files::OpenFileNames(this, tr("Drawings to Print"), QString(), tr("SPARK3D Documents and Drawings (*.spark3d *.spark3ddraw)"))) {
+        for (const auto& file : files::OpenFileNames(this, tr("Drawings to Print"), QString(), tr("SPARK3D Documents and Drawings (%1)").arg(ModelPatterns() + QLatin1Char(' ') + DrawingPatterns()))) {
             bool isThere = false;
             for (int row = 0; row < list->count(); ++row) {
                 isThere = isThere || list->item(row)->data(Qt::UserRole).toString() == file;

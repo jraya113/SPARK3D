@@ -3,6 +3,7 @@
 
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -81,7 +82,7 @@ std::optional<std::set<std::string>> AskPartsToLeaveOut(QWidget* parent, const Q
 } // namespace
 
 void DesktopWorkspace::OnOpenPartly() {
-    const QString file = files::OpenFileName(this, tr("Open Partly"), QString(), tr("SPARK3D Documents (*.spark3d)"));
+    const QString file = files::OpenFileName(this, tr("Open Partly"), QString(), ModelFilter());
     if (!file.isEmpty()) {
         OpenPartly(file);
     }

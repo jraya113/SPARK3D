@@ -10,6 +10,7 @@
 #include "spark3d/document/datums.hpp"
 #include "spark3d/document/presentation_file.hpp"
 #include "spark3d/document/sheet_file.hpp"
+#include "spark3d/package/file_names.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/electronics/board_update.hpp"
 #include "spark3d/electronics/device.hpp"
@@ -337,6 +338,8 @@ private:
     void BuildHomePage();
     void ShowHome(bool show);
     void AddRecentFile(const QString& file);
+    /// After the file got another name.
+    static void MoveRecentFile(const QString& from, const QString& to);
     /// Where the picture of a document for the Home page is kept, on this computer only.
     [[nodiscard]] static QString PicturePath(const QString& file);
     [[nodiscard]] static QIcon PictureOf(const QString& file);
@@ -802,6 +805,8 @@ private:
     void CloseEnvironment(int tab);
     /// It was started as one, or has a placed part.
     [[nodiscard]] bool IsAssembly() const;
+    /// What the file of this document is, or will be.
+    [[nodiscard]] package::OwnFile KindOfFile() const;
     /// The model has a newer file, or one of its parts has.
     [[nodiscard]] QDateTime PresentedFileTime() const;
     void UpdateFromChangedModel();
@@ -887,6 +892,9 @@ private:
     /// Everything that belongs into the file of the document. `file` is where it will be, and `left`
     /// gets the pictures that cannot be found from there.
     [[nodiscard]] document::DocumentState WholeState(const QString& file, QStringList* left) const;
+    /// Gives a file with an old ending the new one, and returns its name. A file that cannot be renamed keeps
+    /// its name. `note` tells the user about both.
+    QString WithNewEnding(const QString& file, package::OwnFile kind, QString& note);
     /// Opens `file`. `recovered` says which document it is a copy of.
     bool ReadDocument(const QString& file, const RecoveredDocument* recovered);
     bool OpenRecovered(const RecoveredDocument& left);

@@ -509,7 +509,7 @@ void DesktopWorkspace::OnShowConfigurations() {
             for (int number = 2; !used.insert(name.toLower()).second; ++number) {
                 name = base + QStringLiteral(" (%1)").arg(number);
             }
-            const auto file = ToPath(QDir(folder).filePath(name + QLatin1Char('.') + ending));
+            auto file = ToPath(QDir(folder).filePath(name + QLatin1Char('.') + ending));
             auto written = kernel::Result<bool>::Failure(tr("This build cannot export files.").toStdString());
             if (ending == QLatin1String("spark3d")) {
                 auto state = part.ExportState();
@@ -528,6 +528,7 @@ void DesktopWorkspace::OnShowConfigurations() {
                     }
                 }
                 state.configurations = {};
+                file.replace_extension(document::EndingFor(state));
                 written = document::SaveDocument(state, file);
             }
 #ifdef SPARK3D_HAS_PRESENTATION

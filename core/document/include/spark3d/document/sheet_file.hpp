@@ -14,9 +14,6 @@ namespace spark3d::document {
 /// The version that this program writes. Raise it when an older program could misread a new file.
 inline constexpr int kSheetFileVersion = 1;
 
-/// Extension of drawings, with the dot.
-inline constexpr std::string_view kSheetFileExtension = ".spark3ddraw";
-
 struct SheetFile {
     /// What the drawing shows, by the number that its views have for it. Like ComponentFileName. Beside
     /// the drawing, all can move together.

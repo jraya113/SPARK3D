@@ -128,7 +128,7 @@ TEST(StartupOptionsTest, TakesTheFileThatTheProgramWasStartedWith) {
     EXPECT_TRUE(FileToOpen({"SPARK3D", "--self-test"}).isEmpty());
     EXPECT_TRUE(FileToOpen({}).isEmpty());
 
-    const QString file = QDir::temp().absoluteFilePath(QStringLiteral("my door 100%.spark3d"));
+    const QString file = QDir::temp().absoluteFilePath(QStringLiteral("my door 100%.SPARK"));
     EXPECT_EQ(FileToOpen({"SPARK3D", file}), file);
     EXPECT_EQ(FileToOpen({"SPARK3D", "--self-test", file, "second.step"}), file);
     EXPECT_EQ(FileToOpen({"SPARK3D", QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded)}), file);

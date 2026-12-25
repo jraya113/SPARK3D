@@ -17,8 +17,8 @@ using spark3d::document::PresentationViews;
 
 class DesktopPresentationTest : public DesktopWorkspaceTest {
 protected:
-    QString Model() const { return folder.filePath(QStringLiteral("press.spark3d")); }
-    QString Show() const { return folder.filePath(QStringLiteral("press.spark3dshow")); }
+    QString Model() const { return folder.filePath(QStringLiteral("press.SPARK")); }
+    QString Show() const { return folder.filePath(QStringLiteral("press.SPARKP")); }
 
     void SaveModel(int boxes) {
         for (int i = 0; i < boxes; ++i) {
@@ -224,7 +224,7 @@ TEST_F(DesktopPresentationTest, FollowsTheChangesOfTheModel) {
     // Changes to the views stay when the model is read again.
     Click(QStringLiteral("newViewButton"));
     Click(QStringLiteral("updatePresentationButton"));
-    EXPECT_NE(status.find("press.spark3d"), std::string::npos) << status;
+    EXPECT_NE(status.find("press.SPARK"), std::string::npos) << status;
     EXPECT_EQ(Views().views.size(), 3u);
     EXPECT_TRUE(workspace.IsModified());
 }
@@ -233,7 +233,7 @@ TEST_F(DesktopPresentationTest, AMissingModelIsLookedFor) {
     MakePresentation();
     Run("file.close");
     Run("file.close");
-    const QString moved = folder.filePath(QStringLiteral("other.spark3d"));
+    const QString moved = folder.filePath(QStringLiteral("other.SPARK"));
     ASSERT_TRUE(QFile::rename(Model(), moved));
     Answer(QMessageBox::Cancel);
     EXPECT_FALSE(workspace.OpenInTab(Show()));

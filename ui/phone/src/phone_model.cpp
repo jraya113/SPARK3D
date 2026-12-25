@@ -2,6 +2,7 @@
 
 #include "spark3d/document/component.hpp"
 #include "spark3d/materials/material_library.hpp"
+#include "spark3d/package/file_names.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
 #include <QFileDialog>
@@ -31,7 +32,12 @@ bool IsDrawing(const QString& file) {
 }
 
 QString KindOf(const QString& file) {
-    return IsDrawing(file) ? PhoneModel::tr("Drawing") : QFileInfo(file).suffix().toUpper();
+    switch (package::OwnFileOf(file.toStdString())) {
+    case package::OwnFile::Part: return PhoneModel::tr("Part");
+    case package::OwnFile::Assembly: return PhoneModel::tr("Assembly");
+    case package::OwnFile::Drawing: return PhoneModel::tr("Drawing");
+    default: return QFileInfo(file).suffix().toUpper();
+    }
 }
 
 /// "420 g" or "1.35 kg"

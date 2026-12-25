@@ -798,7 +798,7 @@ TEST_F(DesktopSketchTest, AnOpenSketchIsSavedOrAskedAbout) {
     EXPECT_TRUE(Canvas()->isVisible());
     ASSERT_EQ(Drawn().curves.size(), 4u);
 
-    const QString path = folder.filePath(QStringLiteral("sketch.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("sketch.SPARK"));
     PickFile(path);
     Run("file.save");
     EXPECT_FALSE(workspace.IsModified()) << status;

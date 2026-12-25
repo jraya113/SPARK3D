@@ -7,6 +7,7 @@
 #include "drawing_panel.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/imported_body.hpp"
@@ -36,8 +37,8 @@ namespace {
 /// Settings of the drawing that its file keeps. Everything else belongs to the models.
 constexpr std::array kOwnProperties{kDrawingProperty};
 
-QString ModelFilter() {
-    return DesktopWorkspace::tr("Parts, Assemblies and Presentations (*.spark3d *.spark3dshow)");
+QString DrawableFilter() {
+    return DesktopWorkspace::tr("Parts, Assemblies and Presentations (%1)").arg(ModelPatterns() + QLatin1Char(' ') + PresentationPatterns());
 }
 
 } // namespace
@@ -50,7 +51,7 @@ void DesktopWorkspace::OnNewDrawing() {
     }
     if (byTouch_) { // A tablet has no tabs, so its drawings stay with their model.
         if (atHome_) {
-            const QString model = files::OpenFileName(this, tr("Choose What to Draw"), QString(), ModelFilter());
+            const QString model = files::OpenFileName(this, tr("Choose What to Draw"), QString(), DrawableFilter());
             if (model.isEmpty() || !OpenInTab(model)) {
                 return;
             }
@@ -210,7 +211,7 @@ void DesktopWorkspace::TakeDrawnModel(int id, DrawnModel& into, double unit) {
         into.bodies.emplace_back(drawing::SourcePrefix(id) + body.id, NameOfPart(body.id));
     }
     into.files.clear();
-    const auto add = [&](const QString& file) { into.files.emplace_back(file, QFileInfo(file).lastModified()); };
+    const auto add = [&](const QString& file) { into.files.emplace_back(file, QFileInfo(PresentFile(file)).lastModified()); };
     add(into.file);
     if (presentation_) {
         add(presentation_->model);
@@ -244,20 +245,21 @@ bool DesktopWorkspace::UpdateDrawnModel(int id, DrawnModel& drawn) {
         return false; // Taken from an open document, which may be newer than its file.
     }
     const bool isSame = drawn.stamp.isEmpty() && !drawn.files.empty() &&
-                        std::all_of(drawn.files.begin(), drawn.files.end(), [](const auto& each) { return QFileInfo(each.first).lastModified() == each.second; });
+                        std::all_of(drawn.files.begin(), drawn.files.end(), [](const auto& each) { return QFileInfo(PresentFile(each.first)).lastModified() == each.second; });
     if (isSame) {
         return false;
     }
-    const QString name = QFileInfo(drawn.file).fileName();
+    const QString place = PresentFile(drawn.file);
+    const QString name = QFileInfo(place).fileName();
     const auto model = std::exchange(drawn.model, nullptr);
-    drawn.files = {{drawn.file, QFileInfo(drawn.file).lastModified()}};
+    drawn.files = {{drawn.file, QFileInfo(place).lastModified()}};
     drawn.stamp.clear();
-    if (!QFileInfo::exists(drawn.file)) {
+    if (!QFileInfo::exists(place)) {
         drawn.error = tr("%1 is not where the drawing expects it").arg(name);
         return true;
     }
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const QString error = WithDocumentIn(drawn.file, [&]() { TakeDrawnModel(id, drawn, unit); });
+    const QString error = WithDocumentIn(place, [&]() { TakeDrawnModel(id, drawn, unit); });
     QGuiApplication::restoreOverrideCursor();
     if (!error.isEmpty()) {
         drawn.error = tr("%1 cannot be used: %2").arg(name, error);
@@ -340,13 +342,13 @@ int DesktopWorkspace::DrawnIdInUse() const {
 std::vector<QString> DesktopWorkspace::FilesToDraw() const {
     std::vector<QString> files;
     const auto add = [&files](const QString& file) {
-        if (!file.isEmpty() && !file.endsWith(kDrawingFileEnding, Qt::CaseInsensitive) && std::find(files.begin(), files.end(), file) == files.end()) {
+        if (!file.isEmpty() && OwnFileOf(file) != package::OwnFile::Drawing && std::find(files.begin(), files.end(), file) == files.end()) {
             files.push_back(file);
         }
     };
     add(drawingFile_->latest);
     for (const auto& source : drawing_.Get().sources) {
-        add(QString::fromStdString(source.file));
+        add(PresentFile(QString::fromStdString(source.file)));
     }
     for (const auto& file : OpenFiles(false)) {
         add(QString::fromStdString(document::ComponentFileName(ToPath(file))));
@@ -365,11 +367,11 @@ std::optional<int> DesktopWorkspace::DrawnIdOf(const QString& file) {
     std::optional<int> id;
     int next = 0;
     for (const auto& source : drawing_.Get().sources) {
-        id = QString::fromStdString(source.file) == file ? std::optional(source.id) : id;
+        id = PresentFile(QString::fromStdString(source.file)) == PresentFile(file) ? std::optional(source.id) : id;
         next = std::max(next, source.id + 1);
     }
     for (const auto& [known, drawn] : models) {
-        id = !id && drawn.file == file ? std::optional(known) : id;
+        id = !id && PresentFile(drawn.file) == PresentFile(file) ? std::optional(known) : id;
         next = std::max(next, known + 1);
     }
     const bool isNew = !id;

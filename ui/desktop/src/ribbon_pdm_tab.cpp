@@ -2,6 +2,7 @@
 
 #include "file_path.hpp"
 #include "model_files.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "pdm_page.hpp"
 #include "pdm_touch_window.hpp"
@@ -149,15 +150,14 @@ void DesktopWorkspace::MakePdmPage() {
             return false;
         }
         const QDir folder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/For the vault"));
-        const QString ending = drawingFile_ ? QStringLiteral(".spark3ddraw") : presentation_ ? QStringLiteral(".spark3dshow") : QStringLiteral(".spark3d");
-        return folder.mkpath(QStringLiteral(".")) && SaveTo(folder.filePath(name.endsWith(ending, Qt::CaseInsensitive) ? name : name + ending));
+        return folder.mkpath(QStringLiteral(".")) && SaveTo(folder.filePath(WithEndingOfNew(name, KindOfFile())));
     };
 #else
     host.save = [this]() { return OnSave(); };
 #endif
     host.open = [this](const QString& file) {
         const QString pattern = QStringLiteral("*.") + QFileInfo(file).suffix().toLower();
-        if (!OpenFilter(true).contains(pattern)) {
+        if (!OpenFilter(true).contains(pattern, Qt::CaseInsensitive)) {
             // Never starts a file that someone else put into the vault. It could be a program.
 #ifdef Q_OS_ANDROID
             emit pdmPage_->Refused(tr("SPARK3D cannot open %1.").arg(QFileInfo(file).fileName()));

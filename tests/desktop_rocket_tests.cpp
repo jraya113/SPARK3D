@@ -565,7 +565,7 @@ TEST_F(DesktopRocketTest, MotorAndSiteAreSavedWithTheDocument) {
     workspace.findChild<QDoubleSpinBox*>("railLength")->setValue(1.8);
     workspace.findChild<QDoubleSpinBox*>("siteHeight")->setValue(1200.0);
     const QString height = Shown("rocketHeight");
-    const QString path = folder.filePath("rocket.spark3d");
+    const QString path = folder.filePath("rocket.SPARK");
     PickFile(path);
     Run("file.save_as");
     ASSERT_TRUE(QFile::exists(path)) << status;

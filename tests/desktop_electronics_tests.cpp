@@ -46,7 +46,7 @@ protected:
         AddBox(40, 20, 1.2);
         auto state = session.ExportState();
         state.properties["device"] = device;
-        const QString path = folder.filePath(QStringLiteral("device.spark3d"));
+        const QString path = folder.filePath(QStringLiteral("device.SPARK"));
         const auto saved = spark3d::document::SaveDocument(state, std::filesystem::path(path.toStdU16String()));
         EXPECT_TRUE(saved) << saved.error;
         return path;
@@ -74,7 +74,7 @@ protected:
         ASSERT_TRUE(part.AddFeature(box).ok);
         auto state = part.ExportState();
         state.properties["device"] = Serialize(device);
-        const std::filesystem::path path(folder.filePath(QString::fromStdString(name) + QStringLiteral(".spark3d")).toStdU16String());
+        const std::filesystem::path path(folder.filePath(QString::fromStdString(name) + QStringLiteral(".SPARK")).toStdU16String());
         const auto saved = spark3d::document::SaveDocument(state, path);
         ASSERT_TRUE(saved) << saved.error;
         FeatureNode f;
@@ -90,7 +90,7 @@ protected:
 
     /// Saves the assembly as it is now and opens it, so that Save knows its file.
     QString OpenAssembly() {
-        const QString path = folder.filePath(QStringLiteral("assembly.spark3d"));
+        const QString path = folder.filePath(QStringLiteral("assembly.SPARKS"));
         const auto saved = spark3d::document::SaveDocument(session.ExportState(), std::filesystem::path(path.toStdU16String()));
         EXPECT_TRUE(saved) << saved.error;
         EXPECT_TRUE(workspace.OpenFile(path)) << Error();
@@ -349,7 +349,7 @@ TEST_F(DesktopElectronicsTest, PowerOfTheComponentsWarmsTheBoard) {
     resistor("R3", "10M", "GND", 0, false); // Makes no heat worth mentioning
     auto state = session.ExportState();
     state.properties["device"] = Serialize(device);
-    const QString path = folder.filePath(QStringLiteral("warm.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("warm.SPARK"));
     ASSERT_TRUE(spark3d::document::SaveDocument(state, std::filesystem::path(path.toStdU16String())));
     ASSERT_TRUE(workspace.OpenFile(path)) << Error();
 
@@ -1036,7 +1036,7 @@ TEST_F(DesktopBoardUpdateTest, ChangesFromKicadComeInAndCanBeUndone) {
     ASSERT_TRUE(rounded.ok) << rounded.error;
     workspace.RefreshFromDocument();
     const double volume = session.GetBodyVolume(board.id).value;
-    const QString file = folder.filePath(QStringLiteral("device.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("device.SPARK"));
     SaveAs(file);
     const auto saved = spark3d::document::LoadDocument(std::filesystem::path(file.toStdU16String()));
     ASSERT_TRUE(saved) << saved.error;
@@ -1081,7 +1081,7 @@ TEST_F(DesktopBoardUpdateTest, DeletedShapesStayAwayAndMissingBoardsAreAskedFor)
     const auto features = session.ListFeatures();
     ASSERT_TRUE(session.RemoveFeature(features[1].id).ok);
     workspace.RefreshFromDocument();
-    const QString file = folder.filePath(QStringLiteral("device.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("device.SPARK"));
     SaveAs(file);
 
     // Only the 3D model of R1 changes, and the board is called differently now.

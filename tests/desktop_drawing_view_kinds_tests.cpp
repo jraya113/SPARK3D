@@ -213,7 +213,7 @@ TEST_F(DrawingViewKindsTest, OverlayTurnsAJoint) {
     bar.type = FeatureType::Box;
     bar.parameters = {{"dx", 80}, {"dy", 10}, {"dz", 5}};
     ASSERT_TRUE(part.AddFeature(bar).ok);
-    const auto file = folder.filePath(QStringLiteral("bar.spark3d"));
+    const auto file = folder.filePath(QStringLiteral("bar.SPARK"));
     ASSERT_TRUE(spark3d::document::SaveDocument(part.ExportState(), file.toStdString()).ok);
     spark3d::document::ComponentLibrary library;
     std::vector<std::string> bodies;

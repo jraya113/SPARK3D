@@ -1,9 +1,9 @@
 // Simplify: saves one light part made from an assembly.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "material_catalog.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/simplify.hpp"
@@ -13,7 +13,6 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
 
@@ -76,15 +75,11 @@ void DesktopWorkspace::OnSimplify() {
         return;
     }
     const QString folder = documentPath_.isEmpty() ? QDir::homePath() : QFileInfo(documentPath_).absolutePath();
-    const QString suggestion = QDir(folder).filePath(tr("%1 simplified").arg(documentName_) + QStringLiteral(".spark3d"));
-    files::Dialog dialog(this, tr("Simplify"), suggestion, tr("SPARK3D Documents (*.spark3d)"));
-    dialog.setAcceptMode(QFileDialog::AcceptSave);
-    dialog.setDefaultSuffix(QStringLiteral("spark3d"));
-    dialog.selectFile(suggestion);
-    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
+    const QString suggestion = QDir(folder).filePath(tr("%1 simplified").arg(documentName_) + EndingOfNew(package::OwnFile::Part));
+    const QString file = AskWhereToSave(this, tr("Simplify"), suggestion, package::OwnFile::Part);
+    if (file.isEmpty()) {
         return;
     }
-    const QString file = dialog.selectedFiles().front();
     if (DocumentAt(file)) {
         Refuse(tr("%1 is open. Close it first, or choose another name.").arg(QFileInfo(file).fileName()));
         return;

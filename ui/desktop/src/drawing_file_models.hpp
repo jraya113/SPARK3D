@@ -16,7 +16,6 @@ namespace spark3d::ui::desktop {
 
 /// Only in the state of a drawing in a file of its own, so that an automatic copy is known as one.
 inline constexpr const char* kDrawingFileProperty = "drawingFile";
-inline const QString kDrawingFileEnding = QStringLiteral(".spark3ddraw");
 
 /// Something that an overlay view can move: an exploded view, a joint or a parameter.
 struct DesktopWorkspace::OverlayChoice {
