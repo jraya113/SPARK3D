@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -30,10 +31,11 @@ struct ToolStep {
 
 struct FeatureContext {
     std::function<BodyView(std::string_view bodyId)> findBody; // Null shape when there is none
-    std::vector<FeatureNode> earlierFeatures;                  // In history order
+    std::span<const FeatureNode> earlierFeatures;              // In history order
     /// The changes that an earlier feature made, for the features that repeat them.
     std::function<kernel::Result<std::vector<ToolStep>>(const std::string& featureId)> stepsOf;
     SpaceSolveFunction solveSpace{}; // For a 3D sketch with constraints
+    kernel::Shape placed{};          // Of a component, when it was made ahead with others
     bool targetIsComponent = false; // Copies of it stay bodies of their own
 };
 
@@ -64,6 +66,7 @@ struct FeatureOutcome {
     /// IDs for the faces and edges of a new body, by index. They follow the ID of the body.
     const std::vector<std::string>* faceIds = nullptr;
     const std::vector<std::string>* edgeIds = nullptr;
+    std::vector<std::string> newFaceIds{}, newEdgeIds{}; // The same for a feature that makes them itself
     std::vector<OtherBody> others{};
     std::vector<kernel::Plane3> frames{}; // For FeatureNode::frames. Of a pattern: where the copies are
     std::string bodyName{}; // Of `shape`, when it is new. Empty takes the name of the feature

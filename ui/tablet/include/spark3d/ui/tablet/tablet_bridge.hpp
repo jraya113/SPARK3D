@@ -326,6 +326,7 @@ signals:
     /// The open sketch or sheet looks different now.
     void PageRedrawn();
     void AppearanceUpdated();
+    void FinishChosen(const QString& id);
     void HostUpdated();
     void HelpUpdated();
     /// The document changed for good, and other views must follow.

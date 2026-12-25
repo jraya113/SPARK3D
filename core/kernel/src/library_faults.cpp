@@ -26,21 +26,27 @@
 namespace spark3d::kernel {
 namespace {
 
-constexpr const char* kFault = "Open CASCADE used a null pointer";
+constexpr const char* kFault = "Open CASCADE used memory that does not exist";
 constexpr std::uintptr_t kNearZero = 65536; // No system gives out memory below this address.
+
+/// Whether the access met no memory at all, so that it cannot have changed anything. Linux says 0 for an address that
+/// the processor cannot even form, Windows says -1.
+bool MetNothing(std::uintptr_t address) {
+    return address < kNearZero || address == UINTPTR_MAX;
+}
 
 #ifdef _WIN32
 
-class NullFault : public Standard_Failure {
+class MemoryFault : public Standard_Failure {
 public:
-    NullFault() : Standard_Failure(kFault) {}
+    MemoryFault() : Standard_Failure(kFault) {}
 };
 
 /// Windows can turn a fault into an exception, on this thread only.
 void Translate(unsigned int code, EXCEPTION_POINTERS* fault) {
     const EXCEPTION_RECORD& record = *fault->ExceptionRecord;
-    if (code == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters > 1 && record.ExceptionInformation[1] < kNearZero) {
-        throw NullFault();
+    if (code == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters > 1 && MetNothing(record.ExceptionInformation[1])) {
+        throw MemoryFault();
     }
     // Returning leaves the fault as it is.
 }
@@ -66,7 +72,7 @@ thread_local int tScopes = 0;
 /// Signals belong to the whole program, so this passes on all that is not meant.
 void OnFault(int number, siginfo_t* info, void* /*context*/) {
     const bool isFault = info != nullptr && info->si_code > 0;
-    if (isFault && tScopes > 0 && reinterpret_cast<std::uintptr_t>(info->si_addr) < kNearZero && Standard_ErrorHandler::IsInTryBlock()) {
+    if (isFault && tScopes > 0 && MetNothing(reinterpret_cast<std::uintptr_t>(info->si_addr)) && Standard_ErrorHandler::IsInTryBlock()) {
         Standard_ErrorHandler::Abort(OSD_SIGSEGV(kFault)); // Does not come back
     }
     sigaction(number, &gBefore, nullptr);
@@ -108,7 +114,7 @@ void GuardLibrary(const std::function<void()>& work) {
 #ifdef _WIN32
     try {
         work();
-    } catch (const NullFault&) {
+    } catch (const MemoryFault&) {
         // Only code built with /EHa sees the exception of a fault, and "throw;" would send on the fault itself.
         throw Standard_Failure(kFault);
     }

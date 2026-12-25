@@ -851,7 +851,15 @@ TEST_F(ServerTest, ChangesWithoutACheckOutAreNotLost) {
 
     otto.files->CheckOut({part});
     Write(Root("Otto") / "part.txt", "Otto's");
-    otto.files->CheckIn({part}, {}, false);
+    std::vector<std::string> unchanged;
+    otto.files->CheckIn({part}, {}, false, &unchanged);
+    EXPECT_TRUE(unchanged.empty());
+    // Without changes there is no new version, and the caller learns that.
+    const int before = otto.At("part.txt").version;
+    otto.files->CheckOut({part});
+    otto.files->CheckIn({part}, "Nothing new", false, &unchanged);
+    EXPECT_EQ(unchanged, std::vector<std::string>{"part.txt"});
+    EXPECT_EQ(otto.At("part.txt").version, before);
     fs::permissions(copy, fs::perms::owner_write, fs::perm_options::add);
     Write(copy, "too late");
     EXPECT_REFUSED(ed.files->CheckOut({part}), "was changed here without a check-out");

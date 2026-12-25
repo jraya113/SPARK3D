@@ -217,6 +217,33 @@ TEST_F(TabletViewportTest, SelectedFaceIsTintedAndTheRestStays) {
     EXPECT_GT(qBlue(after.pixel(center)), 100);
 }
 
+TEST_F(TabletViewportTest, NoChoiceOfLookTurnsTheModelBlack) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    auto* view = workspace_->findChild<QQuickWidget*>();
+    const auto middle = [view]() {
+        const QImage image = view->grabFramebuffer();
+        return image.pixel(image.rect().center());
+    };
+    QRgb before = middle();
+    const auto isBrightAfterChange = [&](const char* what) {
+        EXPECT_TRUE(WaitFor([&]() { return middle() != before; })) << what;
+        before = middle();
+        EXPECT_GT(qGray(before), 90) << what;
+    };
+    // Metal first, before any light was chosen
+    workspace_->Bridge()->applyAppearance(QStringLiteral("anodized_aluminum"));
+    isBrightAfterChange("aluminum");
+    workspace_->Bridge()->applyLighting(QStringLiteral("warm"));
+    isBrightAfterChange("warm light");
+    workspace_->Bridge()->applyLighting(QStringLiteral("lab"));
+    isBrightAfterChange("lab light");
+    workspace_->Bridge()->applyAppearance(QStringLiteral("gold"));
+    isBrightAfterChange("gold");
+    workspace_->Bridge()->applyAppearance(QStringLiteral("default"));
+    isBrightAfterChange("plain");
+}
+
 TEST_F(TabletViewportTest, TapsCollectFacesAndASectionOpensTheModel) {
     SyncAll();
     ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));

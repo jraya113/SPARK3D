@@ -29,6 +29,16 @@ tap "Explode"
 tap "Section" 4
 shot phone-section
 tap "Section"
+# Every finish and light needs a shader that this phone accepts.
+tap "Look" 3
+tap "Anodized Aluminum" 4
+shot phone-metal
+tap "Warm" 4
+shot phone-metal-warm
+tap "Lab" 4
+shot phone-metal-lab
+tap "Plain" 3
+tap "Look" 2
 
 # The same app goes on while the screen changes.
 adb shell wm size 2400x1080

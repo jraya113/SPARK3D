@@ -18,6 +18,7 @@
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
@@ -31,6 +32,10 @@
 #include <Geom_ConicalSurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <NCollection_Array1.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_List.hxx>
+#include <TopExp.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Solid.hxx>
@@ -55,7 +60,8 @@ using Out = Result<Shape>;
 constexpr double kTurn = 2.0 * std::numbers::pi;
 
 /// A helix that starts on the X axis of `frame`, at `radius` from its Z axis.
-TopoDS_Wire MakeHelix(const gp_Ax3& frame, double radius, const HelixSpec& helix) {
+/// With `isDivided`, every turn is an edge of its own.
+TopoDS_Wire MakeHelix(const gp_Ax3& frame, double radius, const HelixSpec& helix, bool isDivided = false) {
     const double slope = helix.taperDegrees * std::numbers::pi / 180.0;
     const double around = kTurn * helix.turns * (helix.leftHanded ? -1.0 : 1.0);
     const double along = std::abs(helix.pitch) * helix.turns / std::cos(slope);
@@ -105,10 +111,16 @@ TopoDS_Wire MakeHelix(const gp_Ax3& frame, double radius, const HelixSpec& helix
         return wire.Wire();
     }
     const Handle(Geom2d_Line) line = new Geom2d_Line(gp_Pnt2d(0.0, 0.0), gp_Dir2d(around, along));
-    const TopoDS_Edge edge =
-        BRepBuilderAPI_MakeEdge(line, surface, 0.0, std::hypot(around, along)).Edge();
-    BRepLib::BuildCurves3d(edge);
-    return BRepBuilderAPI_MakeWire(edge).Wire();
+    const double length = std::hypot(around, along);
+    const int pieces = isDivided ? std::max(1, static_cast<int>(std::ceil(helix.turns - 1.0e-6))) : 1;
+    BRepBuilderAPI_MakeWire wire;
+    for (int i = 0; i < pieces; ++i) {
+        const TopoDS_Edge edge =
+            BRepBuilderAPI_MakeEdge(line, surface, length * i / pieces, length * (i + 1) / pieces).Edge();
+        BRepLib::BuildCurves3d(edge);
+        wire.Add(edge);
+    }
+    return wire.Wire();
 }
 
 /// A line that winds outwards from the X axis of `frame`, in its XY plane.
@@ -150,6 +162,23 @@ Out SweepAround(const TopoDS_Wire& section, const TopoDS_Wire& helix, const gp_D
     TopoDS_Solid solid = TopoDS::Solid(pipe.Shape());
     BRepLib::OrientClosedSolid(solid);
     return BRepCheck_Analyzer(solid, true).IsValid() ? Out::Success(WrapShape(solid)) : Out::Failure(failed);
+}
+
+/// Marks the edges where one turn of a divided helix goes on into the next: one surface to the eye, so
+/// that nothing draws a line there.
+void MarkContinuedTurns(const Shape& winding) {
+    const TopoDS_Shape& shape = UnwrapShape(winding);
+    BRepLib::EncodeRegularity(shape, 1.0e-3);
+    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> facesOf;
+    TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, facesOf);
+    const BRep_Builder builder;
+    for (int i = 1; i <= facesOf.Extent(); ++i) {
+        const TopoDS_Edge edge = TopoDS::Edge(facesOf.FindKey(i));
+        const auto& faces = facesOf(i);
+        if (faces.Extent() == 2 && BRep_Tool::MaxContinuity(edge) != GeomAbs_C0) {
+            builder.Continuity(edge, TopoDS::Face(faces.First()), TopoDS::Face(faces.Last()), GeomAbs_CN);
+        }
+    }
 }
 
 } // namespace
@@ -295,11 +324,14 @@ Result<Shape> CutThread(const Shape& body, const ThreadCut& thread, TopologyHist
             };
             BRepBuilderAPI_MakePolygon section(corner(surfaceSide, -wide), corner(rootSide, -narrow),
                                                corner(rootSide, narrow), corner(surfaceSide, wide), true);
-            const auto winding = SweepAround(section.Wire(), MakeHelix(frame, radius, helix), up);
+            // Open CASCADE makes wrong triangles for some faces that wind around many times, and booleans
+            // with them are slow or fail. So every turn gets faces of its own.
+            const auto winding = SweepAround(section.Wire(), MakeHelix(frame, radius, helix, true), up);
             if (!winding) {
                 problem = winding.error;
                 continue;
             }
+            MarkContinuedTurns(winding.value);
             const auto cutter = KernelAdapter::Boolean(winding.value, WrapShape(limits), BooleanOp::Common);
             if (!cutter) {
                 continue;

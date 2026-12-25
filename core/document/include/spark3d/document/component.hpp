@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -164,7 +165,7 @@ struct PlacedPart {
     bool mirrored = false;
 };
 /// The pointers are into `features`.
-[[nodiscard]] PlacedPart ComponentOfBody(const std::vector<FeatureNode>& features, std::string_view bodyId);
+[[nodiscard]] PlacedPart ComponentOfBody(std::span<const FeatureNode> features, std::string_view bodyId);
 /// The body of a copy that a pattern or mirror makes of a component.
 [[nodiscard]] std::string CopyBodyId(const FeatureNode& pattern, std::size_t index);
 

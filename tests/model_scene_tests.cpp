@@ -281,6 +281,7 @@ TEST_F(ModelSceneTest, MaterialSurvivesEditsAndCoversNewBodies) {
     for (const char* id : {"body_1", "body_2"}) {
         EXPECT_NEAR(scene_.BodyActor(id)->GetProperty()->GetOpacity(), 0.28, 1.0e-6) << id;
         EXPECT_EQ(scene_.BodyActor(id)->GetProperty()->GetInterpolation(), VTK_PBR) << id;
+        EXPECT_EQ(scene_.BodyActor(id)->GetProperty()->GetDiffuse(), 1.0) << id << " would be darker after a plain look.";
     }
     ASSERT_TRUE(scene_.ApplyAppearance("default"));
     EXPECT_NEAR(scene_.BodyActor("body_1")->GetProperty()->GetOpacity(), 1.0, 1.0e-6);

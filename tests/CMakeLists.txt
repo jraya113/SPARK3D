@@ -93,7 +93,7 @@ if(TARGET spark3d::recognition)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
     target_include_directories(spark3d_core_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
     target_link_directories(spark3d_core_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
-    target_sources(spark3d_core_tests PRIVATE recognition_tests.cpp design_history_tests.cpp
+    target_sources(spark3d_core_tests PRIVATE placed_copy_tests.cpp recognition_tests.cpp design_history_tests.cpp
         sheet_metal_history_tests.cpp)
     target_link_libraries(spark3d_core_tests PRIVATE nlohmann_json::nlohmann_json)
 endif()
@@ -421,6 +421,7 @@ if(TARGET spark3d::io)
 
     add_executable(spark3d_io_tests
         avi_writer_tests.cpp
+        cut_thread_tests.cpp
         io_tests.cpp
     )
     target_include_directories(spark3d_io_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/io/src)
@@ -467,6 +468,7 @@ if(TARGET spark3d::io)
 
     add_executable(spark3d_scan_tests
         exact_scan_tests.cpp
+        scan_solid_tests.cpp
         scan_tests.cpp
     )
     target_link_libraries(spark3d_scan_tests
@@ -478,6 +480,10 @@ if(TARGET spark3d::io)
             GTest::gtest
             GTest::gtest_main
     )
+    if(TARGET spark3d::io)
+        target_link_libraries(spark3d_scan_tests PRIVATE spark3d::io)
+        target_compile_definitions(spark3d_scan_tests PRIVATE SPARK3D_READS_STEP)
+    endif()
     gtest_discover_tests(spark3d_scan_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_connect_faces_tests
@@ -639,9 +645,11 @@ if(TARGET spark3d::scene)
     add_executable(spark3d_model_scene_tests
         actor_cut_tests.cpp
         camera_tests.cpp
+        many_bodies_tests.cpp
         model_scene_select_tests.cpp
         model_scene_tests.cpp
         render_image_tests.cpp
+        surroundings_tests.cpp
     )
     target_link_libraries(spark3d_model_scene_tests
         PRIVATE

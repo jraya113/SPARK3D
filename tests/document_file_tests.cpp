@@ -453,6 +453,32 @@ TEST_F(DocumentFileTest, DamagedPackagesAreRefused) {
     EXPECT_NE(spark3d::document::LoadDocument(path).error.find("not a SPARK3D document"), std::string::npos);
 }
 
+/// Older programs cut threads that were often drawn wrong, and their files do not say how they were cut.
+TEST_F(DocumentFileTest, OldCutThreadsAreBuiltAgain) {
+    DocumentSession session;
+    MakePlate(session);
+    FeatureNode hole;
+    hole.type = FeatureType::Hole;
+    hole.targetBodyId = "body_1";
+    for (const auto& face : session.ListFaces("body_1")) {
+        if (face.info.normal.z > 0.99) {
+            hole.targetFaceId = face.id;
+        }
+    }
+    hole.parameters = {{param::kDiameter, 6.0}, {param::kPitch, 1.0}, {param::kTapped, 1.0}, {param::kThroughAll, 1.0}, {param::kModeled, 1.0}, {param::kOffsetU, 10.0}};
+    const auto made = session.AddFeature(hole);
+    ASSERT_TRUE(made.ok) << made.error;
+    ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), path).ok);
+    EXPECT_TRUE(spark3d::document::LoadDocument(path).value.finished);
+    ChangeEntry(path, "shapes/shapes.json", [](std::string& text) { Replace(text, "\"threads\": 2", "\"other\": 2"); });
+    const auto old = spark3d::document::LoadDocument(path);
+    ASSERT_TRUE(old.ok) << old.error;
+    EXPECT_FALSE(old.value.finished);
+    DocumentSession opened;
+    ASSERT_TRUE(opened.LoadState(old.value).ok);
+    ExpectSameModel(opened, session);
+}
+
 TEST_F(DocumentFileTest, OnlyImportedShapesAreNotStoredTwice) {
     FeatureNode f;
     f.type = FeatureType::ImportedBody;

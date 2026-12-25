@@ -245,6 +245,8 @@ TEST_F(PhoneFilesTest, OpensFilesOfOtherPrograms) {
     io::AssemblyNode part;
     part.name = "Block";
     part.shape = box.value;
+    part.color = {0.9, 0.1, 0.2, 1.0};
+    part.hasColor = true;
     doc.roots = {part};
     for (const char* name : {"block.step", "block.stl", "block.3mf", "block.obj"}) {
         const QString file = At(QLatin1String(name));
@@ -255,6 +257,13 @@ TEST_F(PhoneFilesTest, OpensFilesOfOtherPrograms) {
         const auto bodies = model.value.session.ListBodies();
         ASSERT_EQ(bodies.size(), 1U) << name;
         EXPECT_NEAR(bodies.front().bounds.SizeZ(), 30.0, 1e-3) << name;
+        if (QLatin1String(name) == QLatin1String("block.step")) {
+            ASSERT_EQ(model.value.looks.size(), 1U);
+            EXPECT_EQ(model.value.looks.front().bodyId, bodies.front().id);
+            ASSERT_TRUE(model.value.looks.front().color);
+            EXPECT_NEAR(model.value.looks.front().color->at(0), 0.9, 0.01);
+            EXPECT_NEAR(model.value.looks.front().color->at(1), 0.1, 0.01);
+        }
     }
 }
 
@@ -419,6 +428,26 @@ TEST_F(PhoneWindowTest, ATapShowsAPartAndNothingChangesIt) {
     EXPECT_EQ(window_->Session().ListFeatures().size(), before);
 }
 
+TEST_F(PhoneWindowTest, MetalIsBrightInEveryLight) {
+    OpenExample();
+    window_->Bridge()->applyAppearance(QStringLiteral("anodized_aluminum"));
+    for (const char* light : {"", "studio", "warm", "lab"}) { // First without choosing one
+        if (*light) {
+            window_->Bridge()->applyLighting(QLatin1String(light));
+        }
+        Draw();
+        Shot(QStringLiteral("metal ") + QLatin1String(light));
+        const QImage image = view_->grabFramebuffer();
+        int dark = 0;
+        for (int y = image.height() / 4; y < image.height() * 3 / 4; ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                dark += qGray(image.pixel(x, y)) < 60 ? 1 : 0;
+            }
+        }
+        EXPECT_LT(dark, image.width() * image.height() / 40) << "Only edges are this dark. Light: " << light;
+    }
+}
+
 TEST_F(PhoneWindowTest, SectionAndExplodedViewTakeTurns) {
     OpenExample();
     Click(Tool("explode"));
@@ -466,6 +495,36 @@ TEST_F(PhoneWindowTest, OpensAFileThatArrivesOnAnotherThread) {
     EXPECT_FALSE(window_->Model()->Busy()); // Nothing happens before the window's own thread turns to it.
     ASSERT_TRUE(WaitFor([this]() { return window_->Model()->Opened(); })) << window_->Model()->Error().toStdString();
     EXPECT_EQ(window_->Model()->Title(), "arm");
+}
+
+TEST_F(PhoneWindowTest, ShowsTheColorsOfAFileUntilAFinishCoversThem) {
+    const auto box = kernel::KernelAdapter::MakeBox(30.0, 30.0, 30.0);
+    ASSERT_TRUE(box);
+    io::AssemblyNode part;
+    part.name = "Block";
+    part.shape = box.value;
+    part.color = {0.9, 0.1, 0.1, 1.0};
+    part.hasColor = true;
+    io::AssemblyDocument doc;
+    doc.roots = {part};
+    const QString file = At("red.step");
+    ASSERT_TRUE(io::WriteModelFile(doc, ToPath(file)));
+    window_->Model()->Open({file});
+    ASSERT_TRUE(WaitFor([this]() { return window_->Model()->Opened(); })) << window_->Model()->Error().toStdString();
+    const auto isRed = [this]() {
+        const QImage image = view_->grabFramebuffer();
+        const QRgb face = image.pixel(image.width() / 3, image.height() / 2); // The middle is an edge.
+        return qRed(face) > qGreen(face) + 60;
+    };
+    Draw();
+    Shot("red");
+    EXPECT_TRUE(WaitFor(isRed));
+    auto* bridge = window_->Bridge();
+    ASSERT_NE(bridge, nullptr);
+    bridge->applyAppearance(QStringLiteral("steel_machined"));
+    EXPECT_TRUE(WaitFor([&]() { return !isRed(); }));
+    bridge->applyAppearance(QStringLiteral("default"));
+    EXPECT_TRUE(WaitFor(isRed));
 }
 
 TEST_F(PhoneWindowTest, OpensAnAssemblyWithItsPartsAndAnotherOneAfterIt) {

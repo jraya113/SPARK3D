@@ -6,8 +6,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <vector>
 
 using namespace spark3d;
@@ -254,6 +256,53 @@ TEST(RenderImageTest, OnePartThrowsAShadowOntoAnother) {
     viewport::GroundAndShadows ambient;
     ambient.ambientShadows = true;
     EXPECT_GT(darker(ambient), 100);
+}
+
+/// A 3/8-24 hole through a plate, seen from near by. VTK had left hardly any depth for the model, and the
+/// thread below the surface shone through the face around the hole.
+TEST(RenderImageTest, AThreadStaysInsideItsHole) {
+    document::DocumentSession session;
+    auto plate = Box("body_1", -100.0);
+    plate.origin = {-100.0, -100.0, 0.0};
+    plate.parameters = {{"dx", 200.0}, {"dy", 200.0}, {"dz", 20.0}};
+    ASSERT_TRUE(session.AddFeature(plate).ok);
+    document::FeatureNode hole;
+    hole.type = document::FeatureType::Hole;
+    hole.targetBodyId = "body_1";
+    for (const auto& face : session.ListFaces("body_1")) {
+        if (face.info.normal.z > 0.99) {
+            hole.targetFaceId = face.id;
+        }
+    }
+    hole.parameters = {{"diameter", 9.525}, {"pitch", 25.4 / 24.0}, {"tapped", 1.0}, {"modeled", 1.0}, {"throughAll", 1.0}};
+    const auto made = session.AddFeature(hole);
+    ASSERT_TRUE(made.ok) << made.error;
+
+    PicturePainter painter;
+    PictureOptions options;
+    options.width = 500;
+    options.height = 500;
+    viewport::CameraState camera;
+    camera.focalPoint = {0.0, 0.0, 20.0};
+    camera.position = {-15.0, -22.0, 70.0};
+    options.camera = camera;
+    const auto picture = painter.Draw(session, options);
+    ASSERT_TRUE(picture) << picture.error;
+    const auto face = At(picture.value, 20, 20);
+    // The rim of the hole is an ellipse in this picture.
+    int lines = 0;
+    int dark = 0;
+    for (int y = 0; y < options.height; ++y) {
+        for (int x = 0; x < options.width; ++x) {
+            const double r = std::hypot((x - 245.0) / 75.0, (y - 251.5) / 68.0);
+            const auto color = At(picture.value, x, y);
+            lines += r > 1.05 && std::abs(color[0] - face[0]) > 30 ? 1 : 0;
+            dark += r < 0.6 && color[0] < 60 ? 1 : 0;
+        }
+    }
+    EXPECT_EQ(lines, 0);
+    EXPECT_GT(dark, 0); // The edges of the thread are drawn,
+    EXPECT_LT(dark, 2000); // but no wrong triangles, which are dark.
 }
 
 } // namespace

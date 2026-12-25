@@ -73,6 +73,8 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/actor_cut.cpp
         src/annotation_layer.cpp
         src/annotation_layer.hpp
+        src/body_groups.cpp
+        src/body_groups.hpp
         src/datum_layer.cpp
         src/datum_layer.hpp
         include/spark3d/viewport/handle.hpp
@@ -91,6 +93,8 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/line_layer.cpp
         src/line_layer.hpp
         src/model_scene.cpp
+        src/near_plane.cpp
+        src/near_plane.hpp
         src/overlay_prop.cpp
         src/overlay_prop.hpp
         src/render_image.cpp

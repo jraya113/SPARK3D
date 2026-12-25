@@ -5,6 +5,7 @@
 #include "spark3d/kernel/occt_shape.hpp"
 
 #include "mass_properties.hpp"
+#include "placed_copy.hpp"
 #include "shape_impl.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -92,6 +93,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <mutex>
 #include <numbers>
 #include <optional>
 #include <sstream>
@@ -633,6 +635,10 @@ double ThroughDepth(const TopoDS_Shape& shape, const Vec3& origin) {
 }
 
 } // namespace
+
+BoundingBox BoundsOf(const TopoDS_Shape& shape) {
+    return ComputeBoundsForShape(shape);
+}
 
 Shape::Shape(std::shared_ptr<const ShapeImpl> impl) noexcept
     : impl_(std::move(impl)) {}
@@ -1321,7 +1327,7 @@ Result<Shape> KernelAdapter::PushPullFace(
         if (surf.GetType() != GeomAbs_Plane) {
             // Non-planar fallback via BRepOffsetAPI_MakeOffsetShape on the face.
             BRepOffsetAPI_MakeOffsetShape offsetBuilder;
-            offsetBuilder.PerformByJoin(face, offsetDistance, 1.0e-4);
+            GuardLibrary([&] { offsetBuilder.PerformByJoin(face, offsetDistance, 1.0e-4); });
             if (!offsetBuilder.IsDone()) {
                 return Result<Shape>::Failure(
                     "PushPullFace: non-planar offset failed for face index " +
@@ -1434,6 +1440,10 @@ bool RunsSmoothly(const TopoDS_Shape& faces) {
     return true;
 }
 
+constexpr const char* kNoWalls =
+    "These walls cannot be made on this body. Try another thickness or other faces. If the body has a modeled thread, "
+    "use Shell before the thread is cut";
+
 Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices, double thickness, TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("HollowSolid: input solid is null");
@@ -1446,27 +1456,50 @@ Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices
         TopExp::MapShapes(UnwrapShape(solid), TopAbs_FACE, faceMap);
 
         ShapeList facesToRemove;
+        ShapeIndexedMap open;
         for (int idx : openFaceIndices) {
             if (idx < 0 || idx >= faceMap.Extent()) {
                 return Result<Shape>::Failure("HollowSolid: face index out of range");
             }
             facesToRemove.Append(faceMap.FindKey(idx + 1));
+            open.Add(faceMap.FindKey(idx + 1));
+        }
+        if (open.Extent() == faceMap.Extent()) {
+            return Result<Shape>::Failure("Every face is open, so no wall is left. Leave at least one face closed");
         }
 
+        // Walls that meet in rounded edges crash the library for some bodies. Sharp edges can work there.
         BRepOffsetAPI_MakeThickSolid builder;
-        builder.MakeThickSolidByJoin(UnwrapShape(solid), facesToRemove, thickness, 1.0e-4);
-        builder.Build();
+        const auto build = [&](GeomAbs_JoinType join) {
+            try {
+                GuardLibrary([&] {
+                    builder.MakeThickSolidByJoin(UnwrapShape(solid), facesToRemove, thickness, 1.0e-4, BRepOffset_Skin, false, false, join);
+                    builder.Build();
+                });
+            } catch (const Standard_Failure&) {
+                return false;
+            }
+            return true;
+        };
+        if (!build(GeomAbs_Arc)) {
+            builder = {};
+            if (!build(GeomAbs_Intersection)) {
+                return Result<Shape>::Failure(kNoWalls);
+            }
+        }
         if (!builder.IsDone()) {
-            return Result<Shape>::Failure("HollowSolid: BRepOffsetAPI_MakeThickSolid failed");
+            return Result<Shape>::Failure(kNoWalls);
         }
         TopologyTracker tracker(UnwrapShape(solid), history);
         const double before = VolumeOf(UnwrapShape(solid));
         const double after = VolumeOf(builder.Shape());
+        // Walls inside the body cannot hold more than the body itself, but the library makes such ones.
         if (thickness < 0.0 && (after <= 0.0 || after > before * (1.0 + 1.0e-9))) {
-            return Result<Shape>::Failure("The walls run into each other");
+            return Result<Shape>::Failure(kNoWalls);
         }
         if (std::abs(after - before) > 1.0e-9 * before) {
-            return tracker.Finish(CheckResult("HollowSolid", builder.Shape()));
+            const auto walls = CheckResult("HollowSolid", builder.Shape());
+            return walls ? tracker.Finish(walls) : Result<Shape>::Failure(kNoWalls);
         }
         // Open CASCADE gives the solid back as it was when an open face runs smoothly into the faces
         // around it. The faces that stay can be thickened instead, as long as they have no sharp edge.
@@ -1475,13 +1508,14 @@ Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices
         shells.MakeShell(stays);
         for (TopExp_Explorer face(UnwrapShape(solid), TopAbs_FACE); face.More(); face.Next()) {
             const bool opens = std::any_of(facesToRemove.begin(), facesToRemove.end(),
-                                           [&](const TopoDS_Shape& open) { return open.IsSame(face.Current()); });
+                                           [&](const TopoDS_Shape& opened) { return opened.IsSame(face.Current()); });
             if (!opens) {
                 shells.Add(stays, face.Current());
             }
         }
         if (!RunsSmoothly(stays)) {
-            return Result<Shape>::Failure("This body cannot be hollowed out at these faces. Open a whole flat side, or round its sharp edges first");
+            return Result<Shape>::Failure("This body cannot be hollowed out at these faces. Open a whole flat side, or round its sharp edges "
+                                          "first. If the body has a modeled thread, use Shell before the thread is cut");
         }
         const auto thick = KernelAdapter::ThickenSurface(WrapShape(stays), thickness);
         return thick ? tracker.Finish(thick) : thick;
@@ -1556,7 +1590,11 @@ Result<Shape> KernelAdapter::HollowSolid(const Shape& solid, const HollowSpec& s
             }
             builder.SetOffsetOnFace(TopoDS::Face(faces.FindKey(index + 1)), thickness < 0.0 ? -spec.otherThickness : spec.otherThickness);
         }
-        builder.MakeThickSolid();
+        try {
+            GuardLibrary([&builder] { builder.MakeThickSolid(); });
+        } catch (const Standard_Failure&) {
+            return Result<Shape>::Failure(kNoWalls);
+        }
         if (!builder.IsDone()) {
             return Result<Shape>::Failure("Walls of different thickness do not work at these faces. Choose whole flat sides");
         }
@@ -2465,7 +2503,7 @@ Result<Shape> KernelAdapter::ThickenSurface(const Shape& surface, double thickne
     }
     try {
         BRepOffsetAPI_MakeThickSolid maker;
-        maker.MakeThickSolidBySimple(UnwrapShape(surface), thickness);
+        GuardLibrary([&] { maker.MakeThickSolidBySimple(UnwrapShape(surface), thickness); });
         if (!maker.IsDone() || maker.Shape().IsNull()) {
             return Result<Shape>::Failure("ThickenSurface: offset thicken failed");
         }
@@ -2582,8 +2620,16 @@ Result<double> KernelAdapter::ComputeVolume(const Shape& shape) {
     if (shape.IsNull()) {
         return Result<double>::Failure("ComputeVolume: shape is null");
     }
+    if (const auto known = VolumeOfCopy(shape)) {
+        return Result<double>::Success(*known);
+    }
     try {
-        return Result<double>::Success(VolumeProperties(UnwrapShape(shape)).Mass());
+        ShapeMeasures& measures = shape.Impl()->measures;
+        const std::scoped_lock lock(measures.busy);
+        if (!measures.volume) {
+            measures.volume = VolumeProperties(UnwrapShape(shape)).Mass();
+        }
+        return Result<double>::Success(*measures.volume);
     } catch (const Standard_Failure& ex) {
         return Result<double>::Failure(FormatFailure("ComputeVolume", ex));
     }
@@ -2621,8 +2667,16 @@ Result<BoundingBox> KernelAdapter::ComputeBoundingBox(const Shape& shape) {
     if (shape.IsNull()) {
         return Result<BoundingBox>::Failure("ComputeBoundingBox: shape is null");
     }
+    if (const auto known = BoundsOfCopy(shape)) {
+        return Result<BoundingBox>::Success(*known);
+    }
     try {
-        return Result<BoundingBox>::Success(ComputeBoundsForShape(UnwrapShape(shape)));
+        ShapeMeasures& measures = shape.Impl()->measures;
+        const std::scoped_lock lock(measures.busy);
+        if (!measures.whole) {
+            measures.whole = ComputeBoundsForShape(UnwrapShape(shape));
+        }
+        return Result<BoundingBox>::Success(*measures.whole);
     } catch (const Standard_Failure& ex) {
         return Result<BoundingBox>::Failure(FormatFailure("ComputeBoundingBox", ex));
     }
@@ -2655,6 +2709,15 @@ std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
     std::vector<FaceInfo> result;
     if (shape.IsNull()) {
         return result;
+    }
+    if (auto known = FacesOfCopy(shape)) {
+        return std::move(*known);
+    }
+    // A shape never changes, and opening a file asks for its faces several times.
+    ShapeMeasures& measures = shape.Impl()->measures;
+    const std::scoped_lock lock(measures.busy);
+    if (measures.faces) {
+        return *measures.faces;
     }
     ShapeIndexedMap faceMap;
     TopExp::MapShapes(UnwrapShape(shape), TopAbs_FACE, faceMap);
@@ -2696,6 +2759,7 @@ std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
         }
         result.push_back(info);
     }
+    measures.faces = result;
     return result;
 }
 
@@ -2703,6 +2767,14 @@ std::vector<EdgeInfo> KernelAdapter::EnumerateEdges(const Shape& shape) {
     std::vector<EdgeInfo> result;
     if (shape.IsNull()) {
         return result;
+    }
+    if (auto known = EdgesOfCopy(shape)) {
+        return std::move(*known);
+    }
+    ShapeMeasures& measures = shape.Impl()->measures;
+    const std::scoped_lock lock(measures.busy);
+    if (measures.edges) {
+        return *measures.edges;
     }
     ShapeIndexedMap edgeMap;
     TopExp::MapShapes(UnwrapShape(shape), TopAbs_EDGE, edgeMap);
@@ -2738,6 +2810,7 @@ std::vector<EdgeInfo> KernelAdapter::EnumerateEdges(const Shape& shape) {
         }
         result.push_back(info);
     }
+    measures.edges = result;
     return result;
 }
 

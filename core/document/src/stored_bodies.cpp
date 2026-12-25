@@ -1,5 +1,6 @@
 #include "stored_bodies.hpp"
 
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <nlohmann/json.hpp>
@@ -18,6 +19,8 @@ using nlohmann::json;
 
 /// Raise it when an older program could misread the entries. It then builds the bodies itself.
 constexpr int kVersion = 1;
+/// Threads that were cut before are built again, because many of them were drawn wrong.
+constexpr int kThreads = 2;
 constexpr const char* kFolder = "shapes/";
 constexpr std::array kRoles{"generated", "modified", "split"}; // In the order of TopoRole
 
@@ -67,6 +70,14 @@ void DescribeTopology(BodyRecord& body) {
     describe(body.edges, kernel::KernelAdapter::EnumerateEdges(body.shape));
 }
 
+bool HasCutThread(const std::vector<FeatureNode>& features) {
+    return std::any_of(features.begin(), features.end(), [](const FeatureNode& f) {
+        const auto modeled = f.parameters.find(param::kModeled);
+        return (f.type == FeatureType::Hole || f.type == FeatureType::Thread) && IsActive(f) &&
+               modeled != f.parameters.end() && modeled->second != 0.0;
+    });
+}
+
 } // namespace
 
 bool CanKeepBodies(const FinishedBodies& finished) {
@@ -107,8 +118,11 @@ std::vector<package::Entry> StoreBodies(const FinishedBodies& finished, const st
         bodies.push_back(std::move(item));
         entries.push_back({file, std::move(shape.value)});
     }
-    entries.front() = {std::string(package::kShapesEntry),
-                       json{{"version", kVersion}, {"history", history}, {"bodies", std::move(bodies)}}.dump(1)};
+    json shapes{{"version", kVersion}, {"history", history}, {"bodies", std::move(bodies)}};
+    if (HasCutThread(finished.features)) {
+        shapes["threads"] = kThreads;
+    }
+    entries.front() = {std::string(package::kShapesEntry), shapes.dump(1)};
     return entries;
 }
 
@@ -121,6 +135,9 @@ std::shared_ptr<const FinishedBodies> ReadBodies(
     try {
         const json j = json::parse(*text);
         if (j.at("version").get<int>() != kVersion || j.at("history").get<std::string>() != history) {
+            return nullptr;
+        }
+        if (HasCutThread(state.features) && j.value("threads", 1) < kThreads) {
             return nullptr;
         }
         auto finished = std::make_shared<FinishedBodies>();

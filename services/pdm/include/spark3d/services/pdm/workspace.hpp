@@ -70,8 +70,10 @@ public:
     /// Other files that these use, that are checked out here too.
     [[nodiscard]] std::vector<FileInfo> CheckedOutParts(const std::vector<Id>& files);
     /// Stores new versions. Parts that are not in the vault yet are added too, and named in the
-    /// result, by their paths in the vault.
-    std::vector<std::string> CheckIn(const std::vector<Id>& files, const std::string& comment, bool keepCheckedOut);
+    /// result, by their paths in the vault. A file without changes gets no new version and no comment;
+    /// its path goes into `unchanged`.
+    std::vector<std::string> CheckIn(const std::vector<Id>& files, const std::string& comment, bool keepCheckedOut,
+                                     std::vector<std::string>* unchanged = nullptr);
 
     struct NewFile {
         std::filesystem::path source;

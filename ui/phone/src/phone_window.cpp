@@ -68,15 +68,22 @@ PhoneWindow::PhoneWindow(const QString& folder, QWidget* parent)
     connect(bridge_, &TabletBridge::SelectionUpdated, viewport_, [this]() {
         viewport_->SetSelectedItems(bridge_->SelectedItems());
     });
+    // A finish covers the colors of the file, and Plain brings them back.
+    connect(bridge_, &TabletBridge::FinishChosen, viewport_, [this](const QString& id) {
+        viewport_->SetBodyLooks(id == QLatin1String("default") ? looks_ : std::vector<viewport::BodyLook>{});
+    });
     connect(model_, &PhoneModel::loaded, this, &PhoneWindow::Show);
-    connect(model_, &PhoneModel::Closed, this, [this]() { Show({}, {}); });
+    connect(model_, &PhoneModel::Closed, this, [this]() { Show({}, {}, {}); });
     connect(model_, &PhoneModel::Message, bridge_, &TabletBridge::ShowToast);
 }
 
-void PhoneWindow::Show(const std::vector<viewport::BodyGeometry>& bodies, const std::string& finish) {
+void PhoneWindow::Show(const std::vector<viewport::BodyGeometry>& bodies, const std::string& finish,
+                       const std::vector<viewport::BodyLook>& looks) {
     bridge_->StartOver();
     viewport_->SyncDocument(session_, bodies);
     viewport_->ApplyAppearancePreset(finish);
+    looks_ = looks;
+    viewport_->SetBodyLooks(looks_);
     bridge_->UpdateDocument();
     if (!bodies.empty()) {
         bridge_->setView(QStringLiteral("home"));

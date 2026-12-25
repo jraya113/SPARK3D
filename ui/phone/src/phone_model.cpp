@@ -160,7 +160,7 @@ void PhoneModel::Take(Outcome& outcome) {
             opened_ = true;
             LeaveDrawing();
             hasDrawing_ = model.hasDrawing;
-            emit loaded(model.bodies, model.finish);
+            emit loaded(model.bodies, model.finish, model.looks);
         } else if (outcome.entry) { // A drawing in a file of its own
             session_ = document::DocumentSession();
             entry_ = std::move(outcome.entry);
@@ -171,7 +171,7 @@ void PhoneModel::Take(Outcome& outcome) {
             opened_ = true;
             LeaveDrawing();
             hasDrawing_ = onlyDrawing_ = true;
-            emit loaded({}, {});
+            emit loaded({}, {}, {});
         }
         if (outcome.drawing) {
             drawing_ = std::move(outcome.drawing);

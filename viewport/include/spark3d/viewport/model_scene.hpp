@@ -3,6 +3,7 @@
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/document/datums.hpp"
 #include "spark3d/drawing/model_annotations.hpp"
+#include "spark3d/viewport/pbr_materials.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <array>
@@ -28,7 +29,7 @@ struct BodyGeometry {
     kernel::Shape shape;
     std::vector<document::FaceRef> faces;
     std::vector<document::EdgeRef> edges;
-    kernel::Shape display; // See PrepareForDisplay. Null: the scene makes it
+    kernel::Shape display; // See PrepareForDisplay. Of a copy: its original. Null: the scene makes it
 };
 
 [[nodiscard]] std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session);
@@ -205,6 +206,11 @@ public:
 
     void SetStyle(SceneStyle style);
     [[nodiscard]] SceneStyle Style() const noexcept;
+
+    /// Lights finishes with surroundings that a shader works out by itself, in place of those of
+    /// ConfigureHdriEnvironment. VTK can't prepare the pictures that those need on phones and tablets
+    /// (OpenGL ES), and without surroundings metal is black.
+    void SetFinishLight(LightingPreset preset);
 
     /// Cuts the bodies open at a plane, and leaves out what lies on the side that its normal points
     /// to. The cut surfaces are drawn in a color of their own. This only changes the picture.
