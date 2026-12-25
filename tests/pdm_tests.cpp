@@ -276,6 +276,17 @@ TEST_F(VaultTest, SearchLooksAtNamesAndProperties) {
     EXPECT_TRUE(vault->Search("steel").empty());
 }
 
+TEST_F(VaultTest, ListsWhichFilesUseModels) {
+    vault->CommitFiles(editor, {{{0, 0, "part.spark3d", Store("a"), {"sizes.xlsx"}, {}},
+                                 {0, 0, "sizes.xlsx", Store("b"), {}, {}},
+                                 {0, 0, "frame.spark3d", Store("c"), {"part.spark3d"}, {}}}, {}, false, "PC"});
+    std::map<std::string, bool> uses;
+    for (const auto& file : vault->FilesIn(0)) {
+        uses[file.name] = file.usesModels;
+    }
+    EXPECT_EQ(uses, (std::map<std::string, bool>{{"part.spark3d", false}, {"sizes.xlsx", false}, {"frame.spark3d", true}}));
+}
+
 TEST_F(VaultTest, FoldersAreMadeRenamedAndDeleted) {
     const Id top = vault->AddFolder(editor, 0, "Old");
     vault->AddFolder(editor, top, "Inner");

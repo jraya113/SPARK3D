@@ -188,6 +188,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Lattice, "Lattice"},
     NamedValue{FeatureType::FacePattern, "FacePattern"},
     NamedValue{FeatureType::ConnectFaces, "ConnectFaces"},
+    NamedValue{FeatureType::FittedSurface, "FittedSurface"},
 };
 
 constexpr std::array kBooleanOps{

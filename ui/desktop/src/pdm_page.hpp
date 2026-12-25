@@ -1,7 +1,10 @@
 #pragma once
 
+#include "pdm_preview.hpp"
 #include "pdm_session.hpp"
 
+#include <QDialog>
+#include <QPointer>
 #include <QWidget>
 
 #include <filesystem>
@@ -59,7 +62,8 @@ public:
     [[nodiscard]] QString Root() const { return root_; }
     /// Reserves a file that has changes in the open document, and waits. Refuses when the vault has
     /// a newer version than the document started from. Returns whether it worked.
-    [[nodiscard]] bool CheckOutForSave(services::pdm::Id file);
+    /// Why it did not work, or nothing.
+    [[nodiscard]] std::optional<QString> CheckOutForSave(services::pdm::Id file);
     [[nodiscard]] QString VaultName() const { return QString::fromStdString(vault_.name); }
     /// Gets the file and its parts, and opens it.
     void OpenFromVault(services::pdm::Id file, const QString& path);
@@ -73,6 +77,9 @@ public:
     void UseByTouch(int rowHeight);
     /// Reads the vault again soon, for example because a file here was saved.
     void ReloadSoon();
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override; // The pointer over the list
 
 signals:
     void StateChanged(); // Other commands can be used now
@@ -102,6 +109,10 @@ private:
     // Connection
     void Connect();
     void SetUpServer();
+    /// Signs in at Google if needed, and finds the vault that `login` leaves open.
+    void OpenDrive(PdmSession::Login login, bool choose);
+    void SignInToGoogle(const PdmSession::Login& login, bool choose);
+    void ChooseVault(PdmSession::Login login, const DriveLogin::Contents& drive, bool choose);
     void CheckServer(PdmSession::Login login);
     void SignIn(const PdmSession::Login& login, const QString& makeVault);
     void Connected(const PdmSession::Login& login, const services::pdm::VaultClient::About& vault, const services::pdm::VaultClient::User& me,
@@ -113,6 +124,8 @@ private:
     void Reload();
     void Show(const Listing& listing);
     void ShowDetails();
+    /// Shows what this file looks like, or the selected one for 0.
+    void ShowPreview(Id file);
     void Show(const services::pdm::FileDetails& details);
     void ClearDetails();
     void Changed(); // The selection
@@ -146,6 +159,7 @@ private:
     PdmSession session_;
     bool connected_ = false;
     PdmSession::Login login_;
+    std::optional<PdmSession::Login> tried_; // What the user typed for a connection that did not come about
     services::pdm::VaultClient::About vault_;
     services::pdm::VaultClient::User me_;
     QString root_;
@@ -160,7 +174,13 @@ private:
     bool reloadSoon_ = false;
     int listing_ = 0; // Number of the newest question, so that late answers are dropped
     int asked_ = 0;
+    int previewed_ = 0;   // The same for the preview
+    Id previewOf_ = 0;    // The file in the preview
+    Id pointed_ = 0;      // The file under the pointer
+    QTimer* resting_ = nullptr;
+    PdmPreview* preview_ = nullptr;
 
+    QPointer<QDialog> code_; // While the user signs in at Google with a code
     QTimer* timer_ = nullptr;
     QLabel* title_ = nullptr;
     QLineEdit* search_ = nullptr;

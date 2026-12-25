@@ -24,6 +24,10 @@
         <file alias="images/pdm-tab.png">manual/images/pdm-tab.png</file>
         <file alias="images/pdm-backup.png">manual/images/pdm-backup.png</file>
         <file alias="images/pdm-connect.png">manual/images/pdm-connect.png</file>
+        <file alias="images/pdm-drive-code.png">manual/images/pdm-drive-code.png</file>
+        <file alias="images/pdm-drive-connect.png">manual/images/pdm-drive-connect.png</file>
+        <file alias="images/pdm-drive-vault.png">manual/images/pdm-drive-vault.png</file>
+        <file alias="images/pdm-drive-phone.png">manual/images/pdm-drive-phone.png</file>
         <file alias="images/pdm-fingerprint.png">manual/images/pdm-fingerprint.png</file>
         <file alias="images/pdm-overview.png">manual/images/pdm-overview.png</file>
         <file alias="images/pdm-phone.png">manual/images/pdm-phone.png</file>
@@ -36,6 +40,7 @@
         <file alias="videos/pdm-backup.gif">manual/videos/pdm-backup.gif</file>
         <file alias="videos/pdm-check-in.gif">manual/videos/pdm-check-in.gif</file>
         <file alias="videos/pdm-connect.gif">manual/videos/pdm-connect.gif</file>
+        <file alias="videos/pdm-drive.gif">manual/videos/pdm-drive.gif</file>
         <file alias="videos/pdm-phone.gif">manual/videos/pdm-phone.gif</file>
         <file alias="videos/pdm-set-up.gif">manual/videos/pdm-set-up.gif</file>
         <file alias="videos/pdm-tablet.gif">manual/videos/pdm-tablet.gif</file>

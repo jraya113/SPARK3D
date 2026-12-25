@@ -1,11 +1,13 @@
 #pragma once
 
+#include "spark3d/services/pdm/google_drive.hpp"
 #include "spark3d/services/pdm/workspace.hpp"
 
 #include <QObject>
 #include <QString>
 #include <QThread>
 
+#include <atomic>
 #include <deque>
 #include <filesystem>
 #include <functional>
@@ -32,6 +34,30 @@ struct LocalPdmServer {
     void BackUp(const std::filesystem::path& folder) const;
 };
 
+/// A vault in the user's Google Drive, which needs no server.
+struct DriveLogin {
+    struct Place { // As in DriveVault::Found
+        std::string id;
+        std::string name;
+        std::string created;
+        std::string first;
+    };
+    services::pdm::GoogleClient client;
+    std::string token;
+    std::string account; // The mail address, to show it
+    Place vault;
+    std::filesystem::path lists; // The folder of this program for the lists of the vaults
+
+    /// What is in this Google Drive: its account and its vaults.
+    struct Contents {
+        std::string account;
+        std::vector<Place> vaults;
+    };
+};
+
+/// Whether the user signs in at Google with a code, as on phones and tablets.
+[[nodiscard]] bool UsesGoogleCode();
+
 /// The connection of the PDM tab. The work runs on a thread of its own, one job after the other, so
 /// that the window never waits for the server or the disk.
 class PdmSession final : public QObject {
@@ -41,6 +67,7 @@ public:
     struct Login {
         services::pdm::ServerAddress address;
         std::optional<LocalPdmServer> local; // Started when it does not answer
+        std::optional<DriveLogin> drive;     // Used in place of a server
         std::string user;
         std::string password;
         std::filesystem::path folder; // Of the copies. Each vault has a folder of its own in it
@@ -48,13 +75,20 @@ public:
     };
     /// What the jobs work with. Only touched on the thread.
     struct Access {
-        std::mutex guard; // For `client`, which Cancel uses from the other thread
+        std::mutex guard; // For `client` and `asked`, which Cancel uses from the other thread
+        std::atomic<bool> stopped{false};
+        services::pdm::GoogleDrive* asked = nullptr; // While no vault is open yet
         std::unique_ptr<services::pdm::VaultClient> client;
         std::unique_ptr<services::pdm::Workspace> files;
         services::pdm::VaultClient::About vault;
         Login login;
 
         void Open(const Login& with);
+        /// Waits until the user signed in with the web browser, and returns the lasting sign-in. `show` gets the page, and
+        /// a code to type there if one is needed.
+        [[nodiscard]] std::string SignInToGoogle(const services::pdm::GoogleClient& client, const std::function<void(const QUrl&, const QString&)>& show) const;
+        /// Looks for vaults in the Google Drive. With a `name`, makes a new one first, which is the only one returned.
+        [[nodiscard]] DriveLogin::Contents LookInDrive(const services::pdm::GoogleClient& client, const std::string& token, const std::string& name);
         void Close();
     };
     using Problem = services::pdm::VaultError;
@@ -106,6 +140,7 @@ private:
 
     template <typename Result>
     Result Try(const std::function<Result(Access&)>& work) {
+        access_.stopped = false;
         if (access_.client) {
             access_.client->Resume();
         }

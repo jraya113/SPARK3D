@@ -466,6 +466,7 @@ if(TARGET spark3d::io)
     gtest_discover_tests(spark3d_mesh_edit_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_scan_tests
+        exact_scan_tests.cpp
         scan_tests.cpp
     )
     target_link_libraries(spark3d_scan_tests
@@ -847,6 +848,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_units_tests.cpp
         desktop_workspace_tests.cpp
         picked_file_tests.cpp
+        touch_dialogs_tests.cpp
         viewport_select_tests.cpp
     )
     target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
@@ -1106,6 +1108,10 @@ if(TARGET spark3d::pdm)
     add_dependencies(spark3d_pdm_tests spark3d_pdm_server)
     target_compile_definitions(spark3d_pdm_tests PRIVATE SPARK3D_PDM_SERVER="$<TARGET_FILE:spark3d_pdm_server>")
     gtest_discover_tests(spark3d_pdm_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_drive_vault_tests drive_vault_tests.cpp google_stand_in.hpp)
+    target_link_libraries(spark3d_drive_vault_tests PRIVATE spark3d_compile_options spark3d::pdm GTest::gtest)
+    gtest_discover_tests(spark3d_drive_vault_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::pdm AND TARGET spark3d::ui_vault AND TARGET spark3d::ui_tablet)

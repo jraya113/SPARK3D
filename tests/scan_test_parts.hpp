@@ -18,7 +18,11 @@ namespace spark3d::test {
 inline void Scatter(kernel::Triangles& mesh, double error) {
     std::mt19937 numbers(7);
     const auto next = [&numbers]() { return (static_cast<double>(numbers()) + 0.5) / 4294967296.0; };
-    const auto draw = [&]() { return error * std::sqrt(-2.0 * std::log(next())) * std::cos(2.0 * std::numbers::pi * next()); };
+    const auto draw = [&]() {
+        const double first = next(); // One after the other, because C++ leaves the order within one product open
+        const double second = next();
+        return error * std::sqrt(-2.0 * std::log(first)) * std::cos(2.0 * std::numbers::pi * second);
+    };
     for (auto& p : mesh.points) {
         p.x += draw();
         p.y += draw();

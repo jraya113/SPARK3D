@@ -1,17 +1,28 @@
 #include "spark3d/ui/vault/vault_viewer.hpp"
 
+#include "spark3d/services/pdm/google_account.hpp"
+#include "spark3d/services/pdm/google_drive.hpp"
 #include "spark3d/services/pdm/vault_client.hpp"
 #include "spark3d/services/pdm/workspace.hpp"
 
+#ifdef SPARK3D_HAS_DRIVE_VAULT
+#include "spark3d/services/pdm/drive_vault.hpp"
+#endif
+
+#include <QClipboard>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QLocale>
 #include <QMutex>
 #include <QSettings>
 #include <QThread>
+#include <QStandardPaths>
 #include <QUrl>
 
 #include <algorithm>
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -65,6 +76,18 @@ struct VaultViewer::State {
     QString searched;
     std::vector<FolderInfo> folders;
     std::vector<FileInfo> files;
+    // Google Drive
+    bool drive = false;
+    bool hasClient = false; // Kept here, because the store of the system can answer slowly and lets other events run meanwhile
+    QString code;
+    QUrl codePage;
+    struct Place { // As in DriveVault::Found
+        std::string id;
+        std::string name;
+        std::string created;
+        std::string first;
+    };
+    std::vector<Place> places;
     int visit = 0; // Counts the sign-ins, so that late answers of an earlier one are dropped
 
     // The connection. Only the thread touches it, but Cancel comes from outside.
@@ -73,6 +96,7 @@ struct VaultViewer::State {
     QMutex guard;
     std::unique_ptr<VaultClient> client;
     std::unique_ptr<Workspace> workspace;
+    std::atomic<int> stopped{-1}; // The visit whose sign-in at Google nobody waits for any more
 
     void Drop() {
         workspace.reset();
@@ -117,20 +141,35 @@ struct VaultViewer::State {
     }
 
     void SignIn(VaultViewer* owner);
+    /// Opens the vault of the client that `make` returns, and shows its files.
+    void Enter(VaultViewer* owner, std::function<std::unique_ptr<VaultClient>()> make, std::function<void()> remember);
+#ifdef SPARK3D_HAS_DRIVE_VAULT
+    void AskForCode(VaultViewer* owner);
+    void FindVaults(VaultViewer* owner);
+    void OpenPlace(VaultViewer* owner, const Place& place);
+#endif
     void List(VaultViewer* owner);
 };
 
 void VaultViewer::State::SignIn(VaultViewer* owner) {
+    Enter(owner, [address = address]() { return std::make_unique<VaultClient>(address); }, [this]() {
+        auto settings = Settings();
+        settings.setValue(QStringLiteral("server"), server);
+        settings.setValue(QStringLiteral("user"), user);
+    });
+}
+
+void VaultViewer::State::Enter(VaultViewer* owner, std::function<std::unique_ptr<VaultClient>()> make, std::function<void()> remember) {
     struct Result {
         QString name;
     };
     Run<Result>(
         owner,
-        [this, address = address, name = user.toStdString(), secret = password.toStdString(), root = copies]() {
+        [this, make = std::move(make), name = drive ? std::string("Viewer") : user.toStdString(), secret = password.toStdString(), root = copies]() {
             Drop();
             {
                 const QMutexLocker lock(&guard);
-                client = std::make_unique<VaultClient>(address);
+                client = make();
             }
             const auto about = client->Connect();
             client->SignIn(name, secret);
@@ -140,10 +179,9 @@ void VaultViewer::State::SignIn(VaultViewer* owner) {
             workspace = std::make_unique<Workspace>(*client, about, ToPath(root + QLatin1Char('/') + Q(about.name)), "viewer");
             return Result{Q(about.name)};
         },
-        [this, owner](const Result& result) {
-            auto settings = Settings();
-            settings.setValue(QStringLiteral("server"), server);
-            settings.setValue(QStringLiteral("user"), user);
+        [this, owner, remember = std::move(remember)](const Result& result) {
+            Settings().setValue(QStringLiteral("drive"), drive);
+            remember();
             password.clear();
             title = result.name;
             step = QStringLiteral("files");
@@ -180,6 +218,8 @@ VaultViewer::VaultViewer(const QString& copies, QObject* parent) : QObject(paren
     const auto settings = Settings();
     state_->server = settings.value(QStringLiteral("server")).toString();
     state_->user = settings.value(QStringLiteral("user")).toString();
+    state_->drive = HasDrive() && settings.value(QStringLiteral("drive")).toBool();
+    state_->hasClient = HasDrive() && GoogleAccount::Client().has_value();
     state_->worker->moveToThread(&state_->thread);
     connect(&state_->thread, &QThread::finished, &state_->thread, [state = state_.get()]() {
         state->Drop(); // The network belongs to the thread.
@@ -190,6 +230,7 @@ VaultViewer::VaultViewer(const QString& copies, QObject* parent) : QObject(paren
 }
 
 VaultViewer::~VaultViewer() {
+    state_->stopped = state_->visit;
     {
         const QMutexLocker lock(&state_->guard);
         if (state_->client) {
@@ -278,6 +319,165 @@ void VaultViewer::connectTo(const QString& server, const QString& user, const QS
     });
 }
 
+bool VaultViewer::Drive() const { return state_->drive; }
+bool VaultViewer::HasClient() const { return state_->hasClient; }
+QString VaultViewer::Code() const { return state_->code; }
+QString VaultViewer::CodePage() const { return state_->codePage.toDisplayString(QUrl::RemoveScheme).remove(QStringLiteral("//")); }
+
+QStringList VaultViewer::Vaults() const {
+    QStringList names;
+    for (const auto& place : state_->places) {
+        const QDateTime made = QDateTime::fromString(Q(place.created), Qt::ISODateWithMs).toLocalTime();
+        names << tr("%1, made on %2").arg(Q(place.name), QLocale().toString(made.date(), QLocale::ShortFormat));
+    }
+    return names;
+}
+
+void VaultViewer::SetDrive(bool drive) {
+    if (!state_->busy && state_->step == QLatin1String("signin") && state_->drive != (drive && HasDrive())) {
+        state_->drive = !state_->drive;
+        state_->error.clear();
+        emit Changed();
+    }
+}
+
+void VaultViewer::pickClientFile() {
+    if (!state_->busy) {
+        emit ClientFileWanted();
+    }
+}
+
+void VaultViewer::UseClientFile(const QString& file) {
+    if (file.isEmpty()) {
+        return;
+    }
+    state_->error.clear();
+    try {
+        GoogleAccount::Remember(GoogleClient::Read(ToPath(file)));
+        state_->hasClient = HasDrive() && GoogleAccount::Client().has_value();
+    } catch (const VaultError& problem) {
+        state_->error = QString::fromUtf8(problem.what());
+    }
+    emit Changed();
+}
+
+void VaultViewer::openCodePage() {
+    if (state_->step == QLatin1String("code")) {
+        QDesktopServices::openUrl(state_->codePage);
+    }
+}
+
+void VaultViewer::signOutOfGoogle() {
+    GoogleAccount::ForgetToken();
+    leave();
+}
+
+#ifdef SPARK3D_HAS_DRIVE_VAULT
+
+bool VaultViewer::HasDrive() const { return true; }
+
+void VaultViewer::connectToDrive() {
+    if (state_->busy) {
+        return;
+    }
+    if (!HasClient()) {
+        state_->error = tr("Choose the client file that you got from Google Cloud.");
+        emit Changed();
+        return;
+    }
+    ++state_->visit;
+    if (GoogleAccount::Token().empty()) {
+        state_->AskForCode(this);
+    } else {
+        state_->FindVaults(this);
+    }
+}
+
+void VaultViewer::chooseVault(int number) {
+    if (!state_->busy && state_->step == QLatin1String("vaults") && number >= 0 && number < static_cast<int>(state_->places.size())) {
+        state_->OpenPlace(this, state_->places[static_cast<std::size_t>(number)]);
+    }
+}
+
+void VaultViewer::State::AskForCode(VaultViewer* owner) {
+    const int asked = visit;
+    Run<std::string>(
+        owner,
+        [this, owner, asked, with = GoogleAccount::Client().value_or(GoogleClient{})]() {
+            return SignInToGoogleWithCode(with, GoogleAddresses::Current(), [this, owner, asked](const QUrl& page, const QString& shown) {
+                QMetaObject::invokeMethod(owner, [this, owner, asked, page, shown]() {
+                    if (asked != visit) {
+                        return;
+                    }
+                    code = shown;
+                    codePage = page;
+                    step = QStringLiteral("code");
+                    if (auto* clipboard = QGuiApplication::clipboard()) {
+                        clipboard->setText(shown);
+                    }
+                    emit owner->Changed();
+                }, Qt::QueuedConnection);
+            }, [this, asked]() { return stopped >= asked; });
+        },
+        [this, owner](const std::string& token) {
+            GoogleAccount::RememberToken(token);
+            step = QStringLiteral("signin");
+            FindVaults(owner);
+        });
+}
+
+void VaultViewer::State::FindVaults(VaultViewer* owner) {
+    using Places = std::optional<std::vector<Place>>; // Nothing when Google wants a new sign-in
+    Run<Places>(
+        owner,
+        [with = GoogleAccount::Client().value_or(GoogleClient{}), token = GoogleAccount::Token()]() -> Places {
+            GoogleDrive google(with, token, GoogleAddresses::Current());
+            std::vector<Place> found;
+            try {
+                for (const auto& vault : DriveVault::List(google)) {
+                    found.push_back({vault.id, vault.name, vault.created, vault.first});
+                }
+            } catch (const VaultError& problem) {
+                if (problem.What() == VaultError::Kind::SignIn) {
+                    return std::nullopt;
+                }
+                throw;
+            }
+            return found;
+        },
+        [this, owner](const Places& found) {
+            if (!found) {
+                GoogleAccount::ForgetToken();
+                AskForCode(owner);
+                return;
+            }
+            places = *found;
+            if (places.empty()) {
+                error = tr("There is no vault in this Google Drive. Make one with SPARK3D on a computer, with the same Google account.");
+            } else if (places.size() == 1) {
+                OpenPlace(owner, places.front());
+            } else {
+                step = QStringLiteral("vaults");
+            }
+        });
+}
+
+void VaultViewer::State::OpenPlace(VaultViewer* owner, const Place& place) {
+    Enter(owner, [place, with = GoogleAccount::Client().value_or(GoogleClient{}), token = GoogleAccount::Token()]() {
+        return std::make_unique<VaultClient>(std::make_unique<DriveVault>(
+            std::make_unique<GoogleDrive>(with, token, GoogleAddresses::Current()), DriveVault::Found{place.id, place.name, place.created, place.first},
+            ToPath(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/pdm")), "viewer"));
+    }, []() {});
+}
+
+#else
+
+bool VaultViewer::HasDrive() const { return false; }
+void VaultViewer::connectToDrive() {}
+void VaultViewer::chooseVault(int) {}
+
+#endif
+
 void VaultViewer::trust() {
     if (state_->step != QLatin1String("fingerprint") || state_->busy) {
         return;
@@ -349,6 +549,7 @@ void VaultViewer::openFile(qint64 file) {
 }
 
 void VaultViewer::leave() {
+    state_->stopped = state_->visit;
     ++state_->visit;
     {
         const QMutexLocker lock(&state_->guard);
@@ -374,6 +575,8 @@ void VaultViewer::leave() {
     state_->folders.clear();
     state_->searched.clear();
     state_->folder = 0;
+    state_->code.clear();
+    state_->places.clear();
     state_->step = QStringLiteral("signin");
     emit Changed();
 }

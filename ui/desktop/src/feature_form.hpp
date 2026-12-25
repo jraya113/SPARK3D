@@ -243,6 +243,7 @@ private:
     void MeshCombine(const std::string& first);
     void MeshTexture(PickField* body);
     void Thicken();
+    void EditFitted();
     void OffsetSurfaces();
     void ExtendSurfaceEdges();
     void UndoTrim();

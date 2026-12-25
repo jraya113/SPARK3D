@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace spark3d;
@@ -75,6 +76,32 @@ TEST(DesignHistoryTest, StepsBecomeFeaturesThatCanBeChanged) {
     EXPECT_NEAR(session.GetBodyVolume(session.ListBodies().front().id).value, 60.0 * 40.0 * 20.0 - 3.14159265 * 4.0 * 20.0, 0.01);
     // The next feature gets a number of its own.
     EXPECT_EQ(session.NextFeatureNumber(), 5);
+}
+
+TEST(DesignHistoryTest, AScrewSizeMakesATappedHole) {
+    kernel::HoleSpec hole;
+    hole.axis = {{30, 20, 10}, {0, 0, -1}};
+    hole.diameter = 3.3;
+    hole.throughAll = true;
+    const auto original = KernelAdapter::MakeHole(KernelAdapter::MakeBox(60, 40, 10).value, hole);
+    ASSERT_TRUE(original) << original.error;
+
+    // The size is read only when it fits the drill. A word after the size does no harm.
+    for (const auto& [size, isTapped] : {std::pair("M4x0.7", true), std::pair("M4x0.7 - 6H", true), std::pair("M8x1.25", false)}) {
+        auto part = PlateSteps();
+        const auto center = part.Sketch(10);
+        part.Point(center, 30, 20);
+        part.Hole("Thread", center, 3.3, {{"kind", "through_all"}})["definition"]["operation"]["value"]["thread"]["standard"]["size"] = {{"kind", "literal"}, {"value", size}};
+        const auto history = RebuildHistory(part.Text(), original.value);
+        ASSERT_TRUE(history) << history.error;
+        ASSERT_EQ(history.value.features.size(), 4u) << size;
+        const auto& values = history.value.features[3].parameters;
+        EXPECT_EQ(values.contains(param::kTapped), isTapped) << size;
+        EXPECT_NEAR(values.at(param::kDiameter), isTapped ? 4.0 : 3.3, 1.0e-9) << size;
+        if (isTapped) {
+            EXPECT_NEAR(values.at(param::kPitch), 0.7, 1.0e-9) << size;
+        }
+    }
 }
 
 TEST(DesignHistoryTest, StepsGetTheIdsThatAreAskedFor) {

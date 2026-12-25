@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic // As in the tablet interface
 import "qrc:/spark3d/ui/tablet/qml"
 
-// Finds a model or a drawing in the vault of a PDM server, for looking only. `vault` is a VaultViewer.
+// Finds a model or a drawing in a vault, on a PDM server or in Google Drive, for looking only. `vault` is a VaultViewer.
 Rectangle {
     id: page
     signal closed()
@@ -12,6 +12,10 @@ Rectangle {
     function goBack() {
         if (vault.step === "files" && !vault.top) {
             vault.goUp()
+            return true
+        }
+        if (vault.step === "code" || vault.step === "vaults") {
+            vault.leave()
             return true
         }
         return false
@@ -74,7 +78,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             wide: true
             text: qsTr("Sign Out")
-            onClicked: vault.leave()
+            onClicked: vault.drive ? vault.signOutOfGoogle() : vault.leave()
         }
     }
 
@@ -127,13 +131,68 @@ Rectangle {
             width: parent.width
             spacing: 12
             topPadding: 8
+            Row {
+                width: parent.width
+                spacing: 10
+                visible: vault.hasDrive
+                IconButton {
+                    objectName: "vaultOnServer"
+                    width: (parent.width - 10) / 2
+                    height: 48
+                    wide: true
+                    strong: !vault.drive
+                    border.color: Theme.line
+                    text: qsTr("PDM server")
+                    onClicked: vault.drive = false
+                }
+                IconButton {
+                    objectName: "vaultInDrive"
+                    width: (parent.width - 10) / 2
+                    height: 48
+                    wide: true
+                    strong: vault.drive
+                    border.color: Theme.line
+                    text: qsTr("Google Drive")
+                    onClicked: vault.drive = true
+                }
+            }
             Words {
+                visible: vault.drive
+                color: Theme.quiet
+                text: qsTr("Look at the models and drawings in the vault in your Google Drive. Use the same Google account as on your computer. The user manual says how to get the client file for phones and tablets.")
+            }
+            IconButton {
+                objectName: "vaultClientFile"
+                visible: vault.drive
+                width: parent.width
+                height: 52
+                wide: true
+                color: "#ffffff"
+                border.color: Theme.line
+                usable: !vault.busy
+                text: vault.hasClient ? qsTr("Change the Google Client File") : qsTr("Choose the Google Client File")
+                onClicked: vault.pickClientFile()
+            }
+            IconButton {
+                objectName: "vaultConnectDrive"
+                visible: vault.drive
+                width: parent.width
+                height: 52
+                wide: true
+                strong: true
+                usable: !vault.busy
+                text: qsTr("Connect")
+                onClicked: vault.connectToDrive()
+            }
+            Words {
+                visible: !vault.drive
                 color: Theme.quiet
                 text: qsTr("Look at the models and drawings in the vault of your PDM server. This device has to be in the same network, or in its VPN.")
             }
             Field {
                 id: server
                 objectName: "vaultServer"
+                visible: !vault.drive
                 placeholderText: qsTr("Address, such as 192.168.1.20")
                 text: vault.server
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
@@ -142,6 +201,7 @@ Rectangle {
             Field {
                 id: user
                 objectName: "vaultUser"
+                visible: !vault.drive
                 placeholderText: qsTr("User name")
                 text: vault.user
                 onAccepted: password.forceActiveFocus()
@@ -149,6 +209,7 @@ Rectangle {
             Field {
                 id: password
                 objectName: "vaultPassword"
+                visible: !vault.drive
                 placeholderText: qsTr("Password")
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
@@ -157,6 +218,7 @@ Rectangle {
             IconButton {
                 id: go
                 objectName: "vaultConnect"
+                visible: !vault.drive
                 width: parent.width
                 height: 52
                 wide: true
@@ -168,6 +230,70 @@ Rectangle {
                     vault.connectTo(server.text, user.text, password.text)
                     password.clear()
                 }
+            }
+        }
+    }
+
+    Column {
+        visible: vault.step === "code"
+        anchors { top: notes.bottom; horizontalCenter: parent.horizontalCenter }
+        width: bar.width
+        spacing: 16
+        topPadding: 8
+        Words {
+            text: qsTr("Google wants to know that it is you. Open its page, sign in, and give this code. It is on the clipboard too.")
+        }
+        Rectangle {
+            width: parent.width
+            height: 84
+            radius: Theme.radius
+            color: "#ffffff"
+            border.color: Theme.line
+            Words {
+                objectName: "vaultCode"
+                anchors.verticalCenter: parent.verticalCenter
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: 30
+                font.weight: Font.DemiBold
+                text: vault.code
+            }
+        }
+        IconButton {
+            objectName: "vaultCodePage"
+            width: parent.width
+            height: 52
+            wide: true
+            strong: true
+            text: qsTr("Open Google's Page")
+            onClicked: vault.openCodePage()
+        }
+        Words {
+            color: Theme.quiet
+            text: qsTr("Or type %1 into the browser of another device. Then come back here. SPARK3D goes on by itself.").arg(vault.codePage)
+        }
+    }
+
+    Column {
+        visible: vault.step === "vaults"
+        anchors { top: notes.bottom; horizontalCenter: parent.horizontalCenter }
+        width: bar.width
+        spacing: 12
+        topPadding: 8
+        Words { text: qsTr("Which vault do you want to open?") }
+        Repeater {
+            model: vault.vaults
+            IconButton {
+                required property int index
+                required property string modelData
+                objectName: "vault " + index
+                width: parent.width
+                height: 52
+                wide: true
+                color: "#ffffff"
+                border.color: Theme.line
+                usable: !vault.busy
+                text: modelData
+                onClicked: vault.chooseVault(index)
             }
         }
     }

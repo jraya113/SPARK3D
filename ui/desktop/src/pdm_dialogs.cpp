@@ -4,21 +4,28 @@
 #include "theme.hpp"
 
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
+#include <QDateTime>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace spark3d::ui::desktop {
 
@@ -47,6 +54,26 @@ QLineEdit* AddFolder(QFormLayout& form, const char* name, const QString& label, 
         const QString folder = QFileDialog::getExistingDirectory(field, label, field->text());
         if (!folder.isEmpty()) {
             field->setText(QDir::toNativeSeparators(folder));
+        }
+    });
+    form.addRow(label, row);
+    return field;
+}
+
+QLineEdit* AddFile(QFormLayout& form, const char* name, const QString& label, const QString& filter) {
+    auto* row = new QWidget(form.parentWidget());
+    auto* line = new QHBoxLayout(row);
+    line->setContentsMargins(0, 0, 0, 0);
+    auto* field = new QLineEdit(row);
+    field->setObjectName(QString::fromLatin1(name));
+    line->addWidget(field, 1);
+    auto* choose = new QPushButton(QObject::tr("Browse..."), row);
+    choose->setAutoDefault(false);
+    line->addWidget(choose);
+    QObject::connect(choose, &QPushButton::clicked, field, [field, label, filter]() {
+        const QString file = QFileDialog::getOpenFileName(field, label, field->text(), filter);
+        if (!file.isEmpty()) {
+            field->setText(QDir::toNativeSeparators(file));
         }
     });
     form.addRow(label, row);
@@ -112,39 +139,96 @@ void PdmDialog::accept() {
     if (const QString problem = Problem(); !problem.isEmpty()) {
         message_->setText(problem);
         message_->show();
+        Fit();
         return;
     }
     QDialog::accept();
 }
 
-PdmConnectDialog::PdmConnectDialog(const PdmSession::Login& last, const QString& localName, QWidget* parent)
-    : PdmDialog("pdmConnectDialog", tr("Connect to a Vault"), tr("Connect"), parent), last_(last), localName_(localName) {
+void PdmDialog::Fit() {
+    // Texts over several lines need more room than their size hints say.
+    layout()->activate();
+    const int wide = std::max(isVisible() ? width() : minimumWidth(), sizeHint().width());
+    resize(wide, layout()->hasHeightForWidth() ? layout()->totalHeightForWidth(wide) : sizeHint().height());
+}
+
+PdmConnectDialog::PdmConnectDialog(const PdmSession::Login& last, const QString& localName, const Google& google, QWidget* parent)
+    : PdmDialog("pdmConnectDialog", tr("Connect to a Vault"), tr("Connect"), parent), last_(last), localName_(localName), google_(google) {
+    place_ = new QComboBox(this);
+    place_->setObjectName(QStringLiteral("pdmPlace"));
+    place_->addItems({tr("On a PDM server"), tr("In Google Drive")});
+    form_->addRow(tr("The vault is"), place_);
     server_ = AddText(*form_, "pdmServer", tr("Server"), last.local ? localName_ : ToText(last.address));
     server_->setPlaceholderText(tr("Name or address of the computer with the vault"));
+    clientFile_ = AddFile(*form_, "pdmGoogleClient", tr("Google client file"), tr("Client file of Google (*.json)"));
+    clientFile_->setPlaceholderText(google.hasClient ? tr("Known already") : tr("The file that you got from Google Cloud"));
     user_ = AddText(*form_, "pdmUser", tr("User"), QString::fromStdString(last.user));
     password_ = AddPassword(*form_, "pdmPassword", tr("Password"));
     folder_ = AddFolder(*form_, "pdmFolder", tr("Folder for the copies"), QString::fromStdU16String(last.folder.u16string()));
-    [[maybe_unused]] auto* note = AddNote(*form_, tr("No server yet? SPARK3D can keep a vault on this computer, for you alone or for others in your network too."));
-    auto* setUp = new QPushButton(tr("Set Up a Server on This Computer..."), this);
-    setUp->setObjectName(QStringLiteral("pdmSetUp"));
-    setUp->setAutoDefault(false);
-    connect(setUp, &QPushButton::clicked, this, [this]() {
+    otherVault_ = new QCheckBox(tr("Choose another vault, or make a new one"), this);
+    otherVault_->setObjectName(QStringLiteral("pdmOtherVault"));
+    form_->addRow(otherVault_);
+    driveNote_ = AddNote(*form_, tr("No server is needed. You sign in at Google in your web browser, and SPARK3D sees only the files in your Google Drive "
+                                    "that it made itself. Use the same Google account on all your devices. The user manual says how to get the client file."));
+    serverNote_ = AddNote(*form_, tr("No server yet? SPARK3D can keep a vault on this computer, for you alone or for others in your network too."));
+    setUp_ = new QPushButton(tr("Set Up a Server on This Computer..."), this);
+    setUp_->setObjectName(QStringLiteral("pdmSetUp"));
+    setUp_->setAutoDefault(false);
+    connect(setUp_, &QPushButton::clicked, this, [this]() {
         wantsServer_ = true;
         reject();
     });
-    form_->addRow(setUp);
-#ifndef SPARK3D_HAS_PDM_SERVER
-    form_->setRowVisible(note, false);
-    form_->setRowVisible(setUp, false);
+    form_->addRow(setUp_);
+#ifndef SPARK3D_HAS_DRIVE_VAULT
+    form_->setRowVisible(place_, false); // Only a server
+#else
+    place_->setCurrentIndex(google.first ? 1 : 0);
 #endif
 #ifdef Q_OS_ANDROID
     form_->setRowVisible(folder_->parentWidget(), false); // Android gives each app its own folder.
 #endif
+    connect(place_, &QComboBox::currentIndexChanged, this, &PdmConnectDialog::ShowFields);
     Finish();
-    (last.user.empty() ? (server_->text().isEmpty() ? server_ : user_) : password_)->setFocus();
+    ShowFields();
+}
+
+void PdmConnectDialog::ShowFields() {
+    const bool drive = WantsDrive();
+    form_->setRowVisible(server_, !drive);
+    form_->setRowVisible(password_, !drive);
+    form_->setRowVisible(clientFile_->parentWidget(), drive);
+    form_->setRowVisible(otherVault_, drive && google_.hasVault);
+    form_->setRowVisible(driveNote_, drive);
+#ifdef SPARK3D_HAS_PDM_SERVER
+    form_->setRowVisible(serverNote_, !drive);
+    form_->setRowVisible(setUp_, !drive);
+#else
+    form_->setRowVisible(serverNote_, false);
+    form_->setRowVisible(setUp_, false);
+#endif
+    if (auto* label = qobject_cast<QLabel*>(form_->labelForField(user_))) {
+        label->setText(drive ? tr("Your name") : tr("User"));
+    }
+    user_->setPlaceholderText(drive ? tr("Shown beside your changes, the same on all your devices") : QString());
+    QLineEdit* next = drive ? (google_.hasClient ? user_ : clientFile_) : user_->text().isEmpty() ? (server_->text().isEmpty() ? server_ : user_) : password_;
+    next->setFocus();
+    Fit();
+}
+
+bool PdmConnectDialog::WantsDrive() const { return place_->currentIndex() == 1; }
+bool PdmConnectDialog::WantsOtherVault() const { return otherVault_->isChecked(); }
+QString PdmConnectDialog::ClientFile() const {
+    const QString file = clientFile_->text().trimmed();
+    return file.startsWith(QLatin1String("content:")) ? file : QDir::fromNativeSeparators(file); // Android names files like that.
 }
 
 QString PdmConnectDialog::Problem() const {
+    if (WantsDrive()) {
+        if (clientFile_->text().trimmed().isEmpty() && !google_.hasClient) {
+            return tr("Choose the client file that you got from Google Cloud. The user manual says how, under PDM.");
+        }
+        return user_->text().trimmed().isEmpty() ? tr("Give your name.") : FolderProblem(*folder_);
+    }
     if (!(last_.local && server_->text() == localName_) && !ParseAddress(server_->text().trimmed())) {
         return tr("Give the server as a name or an address, such as workshop or 192.168.1.20:47820.");
     }
@@ -156,14 +240,74 @@ QString PdmConnectDialog::Problem() const {
 
 PdmSession::Login PdmConnectDialog::Entered() const {
     PdmSession::Login login = last_;
-    if (!login.local || server_->text() != localName_) {
+    if (WantsDrive()) {
+        login.local.reset();
+        login.drive.emplace();
+    } else if (!login.local || server_->text() != localName_) {
         login.local.reset();
         login.address = ParseAddress(server_->text().trimmed()).value_or(ServerAddress{});
     }
     login.user = user_->text().trimmed().toStdString();
-    login.password = password_->text().toStdString();
+    login.password = WantsDrive() ? std::string() : password_->text().toStdString();
     login.folder = ToPath(QDir::cleanPath(QDir::fromNativeSeparators(folder_->text())));
     return login;
+}
+
+PdmCodeDialog::PdmCodeDialog(const QUrl& page, const QString& code, QWidget* parent)
+    : PdmDialog("pdmCodeDialog", tr("Sign In at Google"), tr("Open Google's Page"), parent), page_(page), code_(code) {
+    AddNote(*form_, tr("1. Open Google's page here, or type %1 into the browser of any device.\n2. Give this code there, and allow SPARK3D its files. "
+                       "The code is on the clipboard too.\n3. Come back. SPARK3D goes on by itself.").arg(page.toDisplayString(QUrl::RemoveScheme).remove(QStringLiteral("//"))));
+    auto* shown = new QLabel(code, this);
+    shown->setObjectName(QStringLiteral("pdmGoogleCode"));
+    shown->setTextFormat(Qt::PlainText);
+    shown->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    shown->setAlignment(Qt::AlignCenter);
+    QFont large = shown->font();
+    large.setPointSizeF(large.pointSizeF() * 2);
+    large.setBold(true);
+    shown->setFont(large);
+    form_->addRow(shown);
+    Finish();
+    Fit();
+    if (auto* clipboard = QGuiApplication::clipboard()) {
+        clipboard->setText(code);
+    }
+}
+
+void PdmCodeDialog::accept() {
+    QDesktopServices::openUrl(page_); // The dialog stays until Google has answered.
+}
+
+PdmDriveVaultDialog::PdmDriveVaultDialog(const DriveLogin::Contents& drive, const std::string& last, QWidget* parent)
+    : PdmDialog("pdmDriveVaultDialog", tr("Vault in Google Drive"), tr("Open"), parent) {
+    vaults_ = new QComboBox(this);
+    vaults_->setObjectName(QStringLiteral("pdmVaults"));
+    for (const auto& vault : drive.vaults) {
+        const QDateTime made = QDateTime::fromString(QString::fromStdString(vault.created), Qt::ISODateWithMs).toLocalTime();
+        vaults_->addItem(tr("%1, made on %2").arg(QString::fromStdString(vault.name), QLocale().toString(made.date(), QLocale::ShortFormat)));
+        if (vault.id == last) {
+            vaults_->setCurrentIndex(vaults_->count() - 1);
+        }
+    }
+    vaults_->addItem(tr("A new vault"));
+    form_->addRow(tr("Vault"), vaults_);
+    name_ = AddText(*form_, "pdmVaultName", tr("Name of the vault"), tr("Models"));
+    AddNote(*form_, drive.vaults.empty()
+                        ? tr("There is no vault in the Google Drive of %1 yet. If you made one on another device, cancel, and sign in there and here "
+                             "with the same Google account and the same client file.").arg(QString::fromStdString(drive.account))
+                        : tr("In the Google Drive of %1. Do not rename, move or delete the files of a vault by hand.").arg(QString::fromStdString(drive.account)));
+    const auto show = [this]() { form_->setRowVisible(name_, Chosen() < 0); };
+    connect(vaults_, &QComboBox::currentIndexChanged, this, show);
+    show();
+    Finish();
+}
+
+int PdmDriveVaultDialog::Chosen() const { return vaults_->currentIndex() == vaults_->count() - 1 ? -1 : vaults_->currentIndex(); }
+QString PdmDriveVaultDialog::Name() const { return name_->text().trimmed(); }
+
+QString PdmDriveVaultDialog::Problem() const {
+    const auto problem = Chosen() < 0 ? NameProblem(Name().toStdString()) : std::nullopt;
+    return problem ? QString::fromStdString(*problem) : QString();
 }
 
 PdmServerDialog::PdmServerDialog(const QString& vault, const QString& copies, QWidget* parent)
@@ -232,7 +376,10 @@ PdmCheckInDialog::PdmCheckInDialog(const QString& title, const QString& acceptTe
     form_->addRow(files_);
     comment_ = new QPlainTextEdit(this);
     comment_->setObjectName(QStringLiteral("pdmComment"));
+#ifndef Q_OS_ANDROID
+    // The keyboard there keeps a word to itself until it is finished, and the field would show both on top of each other.
     comment_->setPlaceholderText(tr("What is new?"));
+#endif
     comment_->setTabChangesFocus(true);
     comment_->setMaximumHeight(80);
     form_->addRow(tr("Comment"), comment_);

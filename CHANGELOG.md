@@ -5,9 +5,12 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **What your computer needs**: The manual lists the recommended computer, and how fast assemblies, stress studies and realistic pictures were on a tested one.
 - **SolidWorks and Inventor parts**: Open and Import read `.sldprt` and `.ipt` files on Windows and Linux. When SPARK3D can rebuild all their steps and the result has the same shape, the part opens with sketches and features that can be changed. Otherwise it opens with its exact shape, and SPARK3D names the step that it could not rebuild. Sheet metal parts of SolidWorks get their first sheet and rectangular walls back as sheet metal features.
 - **Regions of 3D scans**: Find Regions divides the mesh of a scan into flat, round and freeform regions and gives the diameters of holes and shafts, although the points of a scan are never quite right. Regions can be joined, split and painted by hand. Place Scan lines a scan up with the axes. Scan Deviation shows in color how far a model is from the scan. For Windows and Linux.
+- **Exact surfaces from 3D scans**: Fit Surfaces puts planes, cylinders, cones, balls and rings on the regions of a scan. It straightens what is nearly parallel, square or on one axis, and suggests round sizes. Each surface is a step whose size can be changed. For Windows and Linux.
 - **Colors and materials of STEP files**: Open, Import and Export STEP keep the color of each part and its material with the density. More of the dimensions, tolerances and notes in STEP files are read.
+- **PDM vault in Google Drive**: A vault can be kept in Google Drive instead of on a PDM server, and is then the same on computers, Android tablets and phones. SPARK3D sees only the files that it made there itself. The PDM tab is on the Home page too, and its list shows the type of each file and a preview.
 - **Ask the manual**: The description that pops up on an icon has a microphone. A click on it, and the program listens to one question, such as "How do I use this?", and shows the part of the manual that answers it. "Open the manual" goes to the manual itself. Words are recognized on the computer, as in Voice Control, and questions can be typed too.
 - **CalculiX in the download**: The program that solves most studies comes with SPARK3D for Windows again, and the `.deb` file installs it on Ubuntu. It was missing in v0.8.0-review.1 to v0.8.0-review.8.
 - **Open File Location**: A right-click on a part in the model browser opens the folder of its file, on Windows with the file selected. It works for the open part, for the parts of an assembly and for the models of a drawing.
@@ -206,6 +209,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Lists on Android tablets**: A list in a dialog or panel stays open when the finger is lifted, and the keyboard no longer covers the buttons of the PDM dialogs.
 - **Meshes that ended the program**: For some detailed meshes, Import and Convert to Solid closed SPARK3D or said only that the mesh could not be turned into a solid. Round faces that do not work now keep their facets.
 - **Long conversions**: While a detailed mesh becomes a solid, a window says so, instead of a program that does not answer. Cancel leaves the mesh as it was.
 - **Find Regions on meshes from other programs**: Their flat faces often have only a few large triangles, which looked like a very rough scan. Find Regions now finds their flat and round faces.

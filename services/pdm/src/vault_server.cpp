@@ -1,5 +1,6 @@
 #include "spark3d/services/pdm/vault_server.hpp"
 
+#include "commands.hpp"
 #include "wire.hpp"
 
 #include <QCryptographicHash>
@@ -432,9 +433,10 @@ private:
             return SignIn(request);
         }
         const Vault::User user = SignedIn();
-        const auto number = [&request](const char* name) { return request.value(name, Id{0}); };
+        if (auto answer = RunCommand(vault, user, command, request)) {
+            return std::move(*answer);
+        }
         const auto text = [&request](const char* name) { return request.value(name, std::string()); };
-        const auto files = [&request]() { return request.value("files", std::vector<Id>{}); };
         const auto done = [](auto&&... run) {
             (run(), ...);
             return json::object();
@@ -449,52 +451,6 @@ private:
                  QTimer::singleShot(200, &server_, &VaultServer::StopRequested); // After the answer
                  return json::object();
              }},
-            {"folders", [&] { return json(vault.Folders()); }},
-            {"files-in", [&] { return json(vault.FilesIn(number("folder"))); }},
-            {"files", [&] { return json(vault.Files(files())); }},
-            {"files-at", [&] { return json(vault.FilesAt(request.value("paths", std::vector<std::string>{}))); }},
-            {"search", [&] { return json(vault.Search(text("text"))); }},
-            {"checked-out", [&] { return json(vault.CheckedOutFiles()); }},
-            {"deleted", [&] { return json(vault.DeletedFiles()); }},
-            {"details", [&] { return json(vault.Details(number("file"))); }},
-            {"last-change", [&] { return json{{"id", vault.LastChange()}}; }},
-            {"fetch-list", [&] { return json(vault.FetchList(files(), request.value("version", 0))); }},
-            {"missing",
-             [&] {
-                 json missing = json::array();
-                 for (const auto& hash : request.value("contents", std::vector<std::string>{})) {
-                     if (!vault.HasContent(hash)) {
-                         missing.push_back(hash);
-                     }
-                 }
-                 return missing;
-             }},
-            {"add-folder", [&] { return json{{"id", vault.AddFolder(user, number("folder"), text("name"))}}; }},
-            {"rename-folder", [&] { return done([&] { vault.RenameFolder(user, number("folder"), text("name")); }); }},
-            {"delete-folder", [&] { return done([&] { vault.DeleteFolder(user, number("folder")); }); }},
-            {"rename-file", [&] { return done([&] { vault.RenameFile(user, number("file"), text("name")); }); }},
-            {"move-file", [&] { return done([&] { vault.MoveFile(user, number("file"), number("folder")); }); }},
-            {"delete-files", [&] { return done([&] { vault.DeleteFiles(user, files()); }); }},
-            {"restore-file", [&] { return done([&] { vault.RestoreFile(user, number("file")); }); }},
-            {"check-out", [&] { return done([&] { vault.CheckOut(user, files(), text("computer")); }); }},
-            {"undo-check-out", [&] { return done([&] { vault.UndoCheckOut(user, files()); }); }},
-            {"commit", [&] { return json(vault.CommitFiles(user, request.get<Commit>())); }},
-            {"roll-back", [&] { return done([&] { vault.RollBack(user, number("file"), request.value("version", 0), text("comment")); }); }},
-            {"set-state",
-             [&] {
-                 const int state = request.value("state", -1);
-                 if (state < 0 || state > static_cast<int>(State::Obsolete)) {
-                     throw VaultError("There is no such state.");
-                 }
-                 return done([&] { vault.SetState(user, files(), static_cast<State>(state), text("comment")); });
-             }},
-            {"revise", [&] { return done([&] { vault.Revise(user, files(), text("comment")); }); }},
-            {"share-view", [&] { return json(vault.ShareView(user, text("name"), text("content"), request.value("days", 0))); }},
-            {"shared-views", [&] { return json(vault.SharedViews(user)); }},
-            {"delete-shared-view", [&] { return done([&] { vault.DeleteSharedView(user, number("view")); }); }},
-            {"delete-view-comment", [&] { return done([&] { vault.DeleteViewComment(user, number("comment")); }); }},
-            {"shapes", [&] { return json(vault.Shapes(request.value("endings", std::vector<std::string>{}))); }},
-            {"store-shapes", [&] { return done([&] { vault.StoreShapes(user, request.value("shapes", std::map<std::string, std::string>{})); }); }},
             {"users", [&] { return json(vault.Users()); }},
             {"add-user", [&] { return done([&] { vault.AddUser(user, CheckedUser(request), text("password")); }); }},
             {"change-user", [&] { return done([&] { vault.ChangeUser(user, CheckedUser(request)); }); }},

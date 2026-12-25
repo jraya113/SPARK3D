@@ -153,7 +153,14 @@ void DesktopWorkspace::ShowHome(bool show) {
     MarkShownTab();
     // The empty document of the start is only there once somebody asks for it.
     SetShownTabVisible(!show || !isReplaceable_ || IsModified() || !documentPath_.isEmpty());
+    const auto showTools = [this]() {
+        const auto tools = std::find(tabUses_.begin(), tabUses_.end(), TabUse::Tools);
+        GoToTab(static_cast<int>(tools - tabUses_.begin()));
+    };
     if (homePage_->isHidden() != show) {
+        if (show && pdmShown_) {
+            showTools(); // The page of the vault lies over the Home page.
+        }
         ShowDocumentWindows();
         return;
     }
@@ -183,17 +190,17 @@ void DesktopWorkspace::ShowHome(bool show) {
     if (show) {
         rocketDock_->hide();
     }
-    // As in Autodesk Inventor, only the tools that need no document are left.
+    // As in Autodesk Inventor, only the tools that need no document are left, and the vault.
     atHome_ = show;
     ShowDocumentWindows();
     homePage_->setGeometry(viewportHost_->rect());
     if (show) {
         tabBeforeHome_ = ribbon_->currentIndex();
-        const auto tools = std::find(tabUses_.begin(), tabUses_.end(), TabUse::Tools);
-        GoToTab(static_cast<int>(tools - tabUses_.begin()));
+        showTools();
     } else if (tabBeforeHome_ >= 0) {
         const int before = std::exchange(tabBeforeHome_, -1);
         GoToTab(ShowsTab(before) ? before : FirstTab()); // Another document may be shown now.
+        browserDock_->setVisible(!pdmShown_);
     }
     for (const char* name : {"toolsMeasureButton", "documentSettingsButton"}) {
         if (auto* button = ribbon_->findChild<QToolButton*>(QString::fromLatin1(name))) {
@@ -201,6 +208,9 @@ void DesktopWorkspace::ShowHome(bool show) {
         }
     }
     ShowUsableTabs();
+#ifdef SPARK3D_HAS_PDM
+    UpdatePdmButtons();
+#endif
 }
 
 QString DesktopWorkspace::PicturePath(const QString& file) {

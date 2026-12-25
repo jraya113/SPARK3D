@@ -14,6 +14,8 @@ Lengths are in millimeters and angles in degrees, unless a field shows another u
 
 ### Install and start the program {#start-program}
 
+See [what your computer needs](#computer) first.
+
 **On Windows 10 or 11:**
 
 1. Open the file that ends in `-setup.exe`. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed.
@@ -31,6 +33,36 @@ You can also use SPARK3D without installing it: unpack the whole zip file into a
 [CalculiX](#calculix), which solves most simulations, comes with SPARK3D on Windows and with the `.deb` file on Ubuntu. Only the simulation of flows needs a program that you install yourself, [OpenFOAM](#newStudyButton).
 
 SPARK3D opens with the [Home page](#home). Click **Part** to start. To practice, add a block with **Box** in the **3D Model** tab.
+
+### What your computer needs {#computer}
+
+The versions of Windows, Ubuntu and OpenGL in this table are fixed by how SPARK3D is made. Everything else in it is an estimate, and was not tested on different computers.
+
+| | Minimum | Recommended | Large assemblies, simulations, realistic pictures |
+| --- | --- | --- | --- |
+| System, 64-bit | Windows 10 or Ubuntu 24.04 | Windows 11 | Windows 11 |
+| Processor | 4 cores | 8 cores, a recent Core i7 or Ryzen 7 | 12 to 16 fast cores |
+| Memory | 8 GB | 32 GB | 64 GB |
+| Graphics | Built into the processor, with OpenGL 3.2 | Separate card with 6 to 8 GB | Separate card with 8 to 12 GB |
+| Storage | SSD with 10 GB free | SSD with 512 GB | NVMe SSD with 1 TB |
+
+The processor and the memory matter most. [Realistic pictures](#render) and [simulations](#simulate) are calculated on the processor, not on the graphics card.
+
+**Measured numbers.** These were measured on one computer with Windows 11, a Ryzen 9 6900HX processor (8 cores), 32 GB of memory and the graphics of the processor. SPARK3D itself starts in about 1.6 seconds there, or 4 seconds the first time, and takes about 415 MB of memory.
+
+| Assembly | Time to open | Most memory | Pictures per second while the view turns |
+| --- | --- | --- | --- |
+| 10 parts | 0.3 s | 465 MB | 169 to 185 |
+| 100 parts | 2 s | 623 MB | 47 to 59 |
+| 1,000 parts | 22 s | 1.9 GB | 5 to 6, which looks jerky |
+
+| Calculation | Time | Most memory |
+| --- | --- | --- |
+| Stress study with 8,455 elements | 3 s | 253 MB, and SPARK3D itself |
+| Stress study with 24,032 elements | 14 s | 788 MB, and SPARK3D itself |
+| Realistic picture of 10 parts, 1920 × 1080, 128 passes | 43 s | 2.2 GB |
+
+The assemblies were simple: plain housings, all fixed in place and without joints. Real assemblies take longer. Except for the start, a test program with the same window and libraries did the measuring, and the files had been opened before. Computers with a separate graphics card or less memory were not measured.
 
 ### Make your first part {#first-part}
 
@@ -61,7 +93,7 @@ These came with v0.8.0-review.9, after v0.8.0-review.8:
 - **Plastic and composite parts:** [Boss](#bossButton), [Snap Fit](#snapFitButton), [Lip](#lipButton), [Rest](#restButton), [Molded Part](#moldedPartButton) and [Layup](#compositeButton).
 - **Sheet metal:** [rules for each material](#sheetDefaultsButton), [joined sheets](#sheetJoinButton), [cuts across bends](#sheetCutButton) and [punches of your own](#sheetPunchButton). The bend radius follows the [thickness](#sheetFaceButton).
 - **Meshes and freeform:** tools to [combine](#meshCombineButton), [repair](#meshRepairButton) and [texture](#meshTextureButton) meshes. [Convert to Solid](#meshToSolidButton) makes real round faces. A [form](#formButton) can start from sketches or a mesh.
-- **Scans and drawings from others:** [Point Cloud](#pointCloudButton), [Find Regions](#findRegionsButton) in the mesh of a scan, [Scan Deviation](#scanDeviationButton), lines from PDF files, and a [part from the views of a drawing](#partFromDrawingButton).
+- **Scans and drawings from others:** [Point Cloud](#pointCloudButton), [Find Regions](#findRegionsButton) in the mesh of a scan, [Fit Surfaces](#fitSurfacesButton) with exact sizes, [Scan Deviation](#scanDeviationButton), lines from PDF files, and a [part from the views of a drawing](#partFromDrawingButton).
 - **Reuse:** more in [Parameters](#parametersButton), with **Find Sizes**, more [properties](#properties), [Forms](#formsButton), [Save Feature](#saveFeatureButton) and [Make Components](#makeComponentsButton).
 - **Assemblies:** [Assemble](#assembleButton) with two clicks, [Drive](#driveConstraint), [iMate](#imateButton), [Adapt Size](#adaptSizeButton), [Cut Parts](#cutPartsButton), [positions](#newPositionButton), [Load Parts](#loadPartsButton), [Removal Path](#removalPathButton) and [Simplify](#simplifyButton).
 - **Machine parts:** [Calculators](#calculatorsButton), [Belt or Chain](#beltButton), [Cam](#camButton), [Spline](#splineButton), [O-Ring](#oRingButton) and [Fill Holes](#fillHolesButton).
@@ -2130,6 +2162,28 @@ Moves and turns a scan so that its sides lie along the axes. A scanner does not 
 4. Click **OK**.
 
 The flat side lies in an origin plane afterwards. The move is a step in the model browser, which you can delete to go back.
+
+#### Fit Surfaces {#fitSurfacesButton icon=scan-surfaces}
+
+Puts exact flat and round surfaces on the regions of a scan, with sizes that you can change.
+
+They are planes, cylinders, cones, balls and rings. The rounding of a round edge is a piece of a ring. If the scan has no regions yet, SPARK3D finds them first.
+
+1. Look through the list. Each line shows the size that SPARK3D suggests, and in brackets what the scan measures. A check mark means that the region gets a surface. When there are more than 100, only the largest ones, at the top of the list, are checked at first.
+2. Click a region on the scan or in the list to see its size and how far the scan is from the surface. Type another **Diameter** or angle if you know it better. **Back to the Suggested Size** takes that back. Another click on the same region leaves it out or adds it again.
+3. Click **OK**.
+
+A part is rarely as crooked as its scan, so SPARK3D corrects the surfaces:
+
+- **Make parallel and square** straightens surfaces that are nearly parallel, square or along an axis.
+- **Share axes** gives round surfaces that nearly have the same axis exactly the same one.
+- **Round the sizes** makes 8 mm of a hole that measures 7.98 mm. In a document in inches it uses common fractions.
+- **Round the distances from the origin** does the same for places. Use it after [Place Scan](#placeScanButton).
+- **Move by at most** limits all of this. 0 follows from how rough the scan is. A side that really leans stays as it is when it is farther off than that.
+
+**Extend every side by** makes the surfaces larger, so that neighbors overlap and can be trimmed.
+
+Every surface is a step in the model browser. Double-click it to change its size. The surfaces are not joined to a solid. Freeform regions get no surface.
 
 #### Scan Deviation {#scanDeviationButton icon=scan-deviation}
 
@@ -4988,9 +5042,9 @@ Saves the assembly instructions as a PDF file.
 
 PDM stands for product data management. A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
 
-![A vault in the PDM tab. The folders of the vault are at the left, the files in the middle, and the versions of the selected file below them.](images/pdm-tab.png)
+![A vault in the PDM tab. The folders of the vault are at the left and the files in the middle. The properties and a preview of the selected file are below them.](images/pdm-tab.png)
 
-The vault is on a **server**: this computer, or another one in your network. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
+The vault is in your **Google Drive**, or on a **PDM server**: this computer, or another one in your network. You choose it when you connect. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
 
 **How it works from day to day:**
 
@@ -5000,11 +5054,29 @@ The vault is on a **server**: this computer, or another one in your network. You
 
 If you save a copy that is not checked out, SPARK3D offers to check it out first.
 
+**Type** in the list tells parts, assemblies, drawings and presentations apart. Parts and assemblies both end in `.spark3d`.
+
+**The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
+
 **Below the list of files** you find the properties of the selected file, all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties.
 
 ### Set up a vault {#pdm-set-up}
 
-You set up the vault once, on one computer with Windows or Linux. Everyone else only connects to it.
+First choose where the vault is. The rest works the same way in both, and you can use one vault of each kind.
+
+| | In Google Drive | On a PDM server |
+| --- | --- | --- |
+| Made for | One person with several devices | A team, or one person |
+| A computer that stays on | Not needed | Needed as soon as others connect |
+| Away from your network | Works anywhere with internet | Needs a VPN |
+| Without internet | Only with files that are already on the device | Works in your own network |
+| Users and what they may do | Whoever can open the Google account can do everything | [Users](#pdmUsersButton) with roles |
+| [Share View](#pdmShareViewButton) | Not possible | Possible |
+| Where the models are | At Google, not encrypted by SPARK3D, and every version counts toward your storage | On your computer |
+
+**In Google Drive:** go on with [Set up a vault in Google Drive](#pdm-drive).
+
+**On a PDM server:** you set up the vault once, on one computer with Windows or Linux. Everyone else only connects to it.
 
 ![The computer with the vault in the middle. Other computers, tablets and phones connect to it. A copy of the vault goes into the folder of a cloud service.](images/pdm-overview.png)
 
@@ -5014,12 +5086,80 @@ You set up the vault once, on one computer with Windows or Linux. Everyone else 
 | You on several devices, or a team | Choose the computer that is on whenever someone works, [set up the vault](#pdm-set-up-desktop) there, and turn that option on. Then connect the [computers](#pdm-connect-desktop), [tablets](#pdm-tablet) and [phones](#pdm-phone) |
 | Everyone | [Back it up](#pdm-backup) into a cloud folder or onto another disk |
 
-A cloud service such as OneDrive, Google Drive or Dropbox is the right place for the **backup**, but not for the vault itself. The vault is a database that changes while people work. A cloud service copies it piece by piece and can damage it.
+Never put the folder of a server's vault into the folder of OneDrive, Google Drive or Dropbox. It is a database that changes while people work, and a cloud service that copies it piece by piece can damage it. Such a folder is the right place for the **backup**. A vault made with **In Google Drive** is built differently and has no such folder.
+
+### Set up a vault in Google Drive {#pdm-drive}
+
+SPARK3D signs in to Google Drive itself. No server and no other program from Google is needed. It can only see the files that it made there itself, not the rest of your Google Drive.
+
+**Get the client files from Google.** Google wants to know which program signs in. You tell it once, with a free project of your own, and get a small file for it. The names on Google's pages can change a little.
+
+1. Open [Google's page for a personal project](https://console.cloud.google.com/auth/overview/personal) in your web browser, with the Google account that will hold the vault. **Personal** means that only this account can sign in, and that Google does not check the program first. It cannot be changed later.
+2. Let it make a new project. Choose **Desktop app** as the type of the application, and finish.
+3. Download the file with **Download JSON** before you close the window. Google shows the whole secret only this once. This is the file for **computers**.
+4. Open [the page of the Google Drive API](https://console.cloud.google.com/apis/enableflow;apiid=drive.googleapis.com), check that your new project is chosen, and click **Enable**.
+5. For an Android tablet or phone, open [Clients](https://console.cloud.google.com/auth/clients) in the same project and click **Create client**. Choose the type **TVs and Limited Input devices**, give it a name, and download its file too. This is the file for **Android**.
+
+The names of the files start with `client_secret`. They work like a key, so do not send or publish them. If you lose one, open the client under **Clients** and add a new secret.
+
+**Make the vault** on your first computer:
+
+1. Open the **PDM** tab and click [Connect](#pdmConnectButton).
+2. At **The vault is**, choose **In Google Drive**.
+3. **Google client file:** choose the file for computers. SPARK3D remembers it.
+4. **Your name** is shown beside your changes. Use the same one on all your devices.
+5. **Folder for the copies:** choose a folder on this computer, such as `C:\SPARK3D Copies`. It must not be a folder that Google Drive or another cloud service copies.
+6. Click **Connect**. Your web browser opens. Choose your Google account and allow SPARK3D to use its files. Then go back to SPARK3D.
+7. Choose **A new vault**, give it a name and click **Open**.
+8. Put your first models into it with [Add Files](#pdmAddFilesButton), or with [Add This Document](#pdmAddDocumentButton) for the one that is open.
+
+![The window Connect to a Vault for a vault in Google Drive, with the client file, a name and the folder for the copies.](images/pdm-drive-connect.png)
+
+![The window Vault in Google Drive with a new vault that gets the name Workshop.](images/pdm-drive-vault.png)
+
+[Play the video: make a vault in Google Drive and add the first models](videos/pdm-drive.gif)
+
+**On another computer**, do steps 1 to 6 with the same client file and the same Google account. Choose the vault from the list and click **Open**. There is no address, password or firewall to set up.
+
+### Use a vault in Google Drive on Android {#pdm-drive-android}
+
+Copy the client file for Android to the device first, for example with a USB cable. Do not mail it.
+
+**On a tablet:**
+
+1. In Tablet mode, tap the name of the document at the top left, then **PDM Vault**, then **Connect**.
+2. Choose **In Google Drive** and the client file for Android. Type your name and tap **Connect**.
+3. SPARK3D shows a code. Tap **Open Google's Page**, sign in with the same Google account as on the computer, and give the code there. You can also open `www.google.com/device` on another device.
+4. Go back to SPARK3D. Choose the vault and tap **Open**.
+
+![The window Sign In at Google with a code and the button Open Google's Page.](images/pdm-drive-code.png)
+
+Then [work on the files](#pdm-tablet) as with a server.
+
+**On a phone:**
+
+1. On the start screen of SPARK3D, tap **Open from PDM**, then **Google Drive**.
+2. Tap **Choose the Google Client File** and choose the file for Android. Then tap **Connect**.
+3. Tap **Open Google's Page**, sign in with the same Google account, and give the code that SPARK3D shows.
+4. Go back to SPARK3D. If you have several vaults, choose one. Tap a model or a drawing to look at it.
+
+![Three screens of a phone: choosing Google Drive, the code for Google's page, and the files of the vault.](images/pdm-drive-phone.png)
+
+### Work safely with a vault in Google Drive {#pdm-drive-rules}
+
+- **Check in when you stop.** Other devices only see what is checked in.
+- **Check out while you have internet.** You can then work without it, and check in when you are back.
+- **Leave the folder of the vault in Google Drive alone.** Do not rename, move or delete anything in it, not even the folder. Use SPARK3D for that.
+- **Use the same version of SPARK3D on all devices.**
+- **Keep a second copy elsewhere.** From time to time, select all files in each folder of the vault, click [Get Latest](#pdmGetLatestButton), and copy the folder for the copies to another disk. It holds the newest versions, not the older ones.
+- **When you give a device away**, click [Server Info](#pdmServerInfoButton), then **Sign Out of Google**. On a phone, tap **Sign Out**. If a device is lost, take its access back in your Google account, under the programs that are connected to it.
+
+If a part was changed on two devices, only the one that had it checked out can check it in. On the other one, save your work under another name.
 
 ### Set up the computer with the vault {#pdm-set-up-desktop}
 
-1. Open a model, or start a new part. The [Home page](#home) does not have the **PDM** tab.
-2. Open the **PDM** tab and click [Connect](#pdmConnectButton).
+1. Open the **PDM** tab, at the right end of the ribbon. The [Home page](#home) has it too.
+2. Click [Connect](#pdmConnectButton).
 3. Click **Set Up a Server on This Computer**.
 4. Give the vault a name, such as `Workshop`. It cannot be changed later.
 5. **Folder of the vault:** choose a new, empty folder on a disk of this computer, such as `C:\SPARK3D Vault`. Do not use a folder that OneDrive or another cloud service copies, or a network drive. On many Windows computers the suggested folder, **Documents**, belongs to OneDrive. A cloud or a green check mark beside the files there shows it.
@@ -5055,7 +5195,7 @@ Tablets and phones often cannot find a computer by its name. They need its numbe
 
 ### Connect another computer {#pdm-connect-desktop}
 
-1. Install SPARK3D and start a new part. Then open the **PDM** tab and click [Connect](#pdmConnectButton).
+1. Install SPARK3D and start it. Then open the **PDM** tab and click [Connect](#pdmConnectButton).
 2. **Server:** type the address from **Server Info**, such as `workshop-pc` or `192.168.1.20`.
 3. Type your user name and password.
 4. Choose a folder for the copies on this computer. It must not be a folder that a cloud service or another computer shares.
@@ -5203,6 +5343,12 @@ The server then has a new fingerprint. Everyone sees **This is not the server th
 | “This is not the server that you used before” | The vault was brought back from a backup, or the address now belongs to another computer. Compare the fingerprint before you trust it |
 | The password is refused again and again | After five wrong tries, wait a minute. An administrator can set a new one under [Users](#pdmUsersButton) |
 | The administrator lost the password | On the computer with the vault, run `spark3d-pdm-server --vault "C:\SPARK3D Vault" --reset-password name` |
+| “Google gives this client no code” | On Android, choose the file of the client with the type **TVs and Limited Input devices** |
+| “The Google Drive API is not turned on” | Turn it on, as in step 4 of [Set up a vault in Google Drive](#pdm-drive), and wait a few minutes |
+| “SPARK3D was not allowed to keep files in Google Drive” | Connect again, and leave the tick for Google Drive on Google's page |
+| “The sign-in at Google has ended” | Connect again. Google ends it when you take the access back, for example |
+| There is no vault in the list, but you made one | Sign in with the same Google account, with client files from the same Google project |
+| “Your Google Drive is full” | Make room in it. The bin of Google Drive counts too |
 | Another program uses the port | Start the server with `--port 47821`, and connect to `workshop-pc:47821` |
 
 ### Versions and revisions {#pdm-states}
@@ -5222,21 +5368,21 @@ Each user has one of four roles: view and get files, change files, change and re
 
 #### Connect {#pdmConnectButton icon=pdm-connect}
 
-Opens a vault on this computer or on a server, or sets up a new one.
+Opens a vault in Google Drive or on a server, or sets up a new one.
 
-See [Set up a vault](#pdm-set-up). SPARK3D remembers the server and your user name, and asks for the password each time.
+See [Set up a vault](#pdm-set-up). SPARK3D remembers the place and your name. It asks for the password of a server each time, but keeps the sign-in at Google in the password store of your computer.
 
 #### Users {#pdmUsersButton icon=pdm-users}
 
 Adds people to the vault, and sets what each of them may do.
 
-Only administrators can use it. Turn off **Can sign in** for someone who has left: their name stays in the history.
+Only administrators can use it, and only with a PDM server. Turn off **Can sign in** for someone who has left: their name stays in the history.
 
 #### Server Info {#pdmServerInfoButton icon=pdm-server-info}
 
-Shows the address and fingerprint of the server, and where your copies are.
+Shows where the vault is and where your copies are, with the address and fingerprint of a server.
 
-You can also change your password and disconnect here. For a vault on this computer, you can back it up and stop its server.
+You can disconnect here, sign out of Google, or change your password on a server. For a vault on this computer, you can back it up and stop its server.
 
 #### Share View {#pdmShareViewButton icon=pdm-share-view}
 
@@ -5732,7 +5878,7 @@ On an Android phone or a foldable, SPARK3D is a viewer. The Android app is not p
 
 You can also choose the assembly and its part files together in **Open a file**.
 
-**Open from PDM** opens models and drawings from the [vault of your team](#pdm-phone).
+**Open from PDM** opens models and drawings from a [vault in Google Drive](#pdm-drive-android) or [on a PDM server](#pdm-phone).
 
 The start screen lists the last 12 models. They are copies on the phone, so they also open without a connection. Android can clear them away when space runs out.
 

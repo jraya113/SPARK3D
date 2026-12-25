@@ -13,7 +13,7 @@ inline constexpr int kDefaultPort = 47820;
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FolderInfo, id, parent, name)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FileInfo, id, folder, name, path, version, content, size, state, revision, checkedOutBy,
-                                                checkedOutOn, checkedOutAt, changedBy, changedAt, comment, properties, deleted)
+                                                checkedOutOn, checkedOutAt, changedBy, changedAt, comment, properties, usesModels, deleted)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VersionInfo, number, revision, released, size, author, time, comment)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Link, file, path, version, latest, state, revision)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Event, time, user, action, detail)

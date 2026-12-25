@@ -451,6 +451,7 @@ bool DesktopWorkspace::WithDocument(const std::shared_ptr<OpenDocument>& documen
     }
     const auto before = shown_;
     const bool atHome = homeTab_->isChecked();
+    const bool isVaultAtHome = atHome && pdmShown_;
     SetDocumentAside();
     TakeDocument(document);
     const bool done = action();
@@ -459,6 +460,9 @@ bool DesktopWorkspace::WithDocument(const std::shared_ptr<OpenDocument>& documen
     TakeDocument(before);
     ShowTakenDocument();
     ShowHome(atHome);
+    if (isVaultAtHome) {
+        GoToTab(pdmTabIndex_);
+    }
     if (!done && !reason.isEmpty()) {
         Refuse(reason);
     }
