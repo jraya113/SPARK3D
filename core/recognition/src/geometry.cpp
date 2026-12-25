@@ -18,6 +18,8 @@
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <GProp_PrincipalProps.hxx>
+#include <Message_ProgressIndicator.hxx>
+#include <Message_ProgressScope.hxx>
 #include <NCollection_List.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp.hxx>
@@ -31,6 +33,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <utility>
 
 namespace spark3d::recognition {
 
@@ -48,6 +52,14 @@ TopoDS_Shape Unified(const TopoDS_Shape& shape) {
     return unify.Shape();
 }
 
+thread_local const std::function<bool()>* isOver = nullptr;
+
+class UntilOver : public Message_ProgressIndicator {
+protected:
+    bool UserBreak() override { return isOver != nullptr && (*isOver)(); }
+    void Show(const Message_ProgressScope& /*scope*/, const bool /*isForced*/) override {}
+};
+
 template <typename Algorithm>
 TopoDS_Shape RunBoolean(const TopoDS_Shape& a, const TopoDS_Shape& b) {
     return Try(TopoDS_Shape(), [&]() -> TopoDS_Shape {
@@ -59,7 +71,15 @@ TopoDS_Shape RunBoolean(const TopoDS_Shape& a, const TopoDS_Shape& b) {
         Algorithm algorithm;
         algorithm.SetArguments(objects);
         algorithm.SetTools(tools);
-        algorithm.Build();
+        if (isOver == nullptr) {
+            algorithm.Build();
+        } else {
+            const occ::handle<UntilOver> progress = new UntilOver;
+            algorithm.Build(progress->Start());
+            if ((*isOver)()) {
+                return {};
+            }
+        }
         return algorithm.IsDone() ? algorithm.Shape() : TopoDS_Shape();
     });
 }
@@ -166,19 +186,27 @@ Extent ExtentAlong(const TopoDS_Shape& shape, const gp_Dir& direction) {
     return {box.CornerMin().Z(), box.CornerMax().Z()};
 }
 
-bool AreSame(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+StopBooleans::StopBooleans(std::function<bool()> isOverNow) : isOver_(std::move(isOverNow)), before_(isOver) {
+    isOver = &isOver_;
+}
+StopBooleans::~StopBooleans() {
+    isOver = before_;
+}
+
+bool AreSame(const TopoDS_Shape& a, const TopoDS_Shape& b, double apart) {
     if (a.IsNull() || b.IsNull()) {
         return false;
     }
     return Try(false, [&] {
         const Mass first = MassOf(a);
         const Mass second = MassOf(b);
-        const auto near = [](double x, double y, double tolerance) {
-            return std::abs(x - y) <= tolerance * std::max(std::abs(x), std::abs(y));
+        const double looser = std::max(1.0, apart / (1.0e-6 * std::max(std::abs(first.volume), 1.0e-9)));
+        const auto near = [looser](double x, double y, double tolerance) {
+            return std::abs(x - y) <= looser * tolerance * std::max(std::abs(x), std::abs(y));
         };
         const double size = SizeOf(a);
         return near(first.volume, second.volume, 1.0e-6) && near(first.area, second.area, 1.0e-5) &&
-               first.center.Distance(second.center) <= 1.0e-6 * size + 1.0e-7 &&
+               first.center.Distance(second.center) <= looser * (1.0e-6 * size + 1.0e-7) &&
                near(first.inertia[0], second.inertia[0], 1.0e-5) &&
                near(first.inertia[1], second.inertia[1], 1.0e-5) &&
                near(first.inertia[2], second.inertia[2], 1.0e-5);

@@ -7,6 +7,7 @@
 
 #ifdef SPARK3D_HAS_RECOGNITION
 #include "spark3d/recognition/feature_recognition.hpp"
+#include "spark3d/recognition/scan_features.hpp"
 #endif
 
 #include <QBuffer>
@@ -189,8 +190,8 @@ void AssistantConnection::AddTools(services::mcp::McpServer& server) {
                     kScriptSchema, true, [this](const std::string& arguments) { return RunScript(arguments); }});
 #ifdef SPARK3D_HAS_RECOGNITION
     server.AddTool({"find_features",
-                    "Finds the holes, extrusions, pockets, fillets and chamfers of a body that was imported from a file, and puts them in the place of "
-                    "the import as features that can be edited. Answers with what it found and how far the result is from the original. When complete "
+                    "Finds the holes, extrusions, pockets, fillets and chamfers of a body that was imported from a file or made from a 3D scan, and puts them "
+                    "in its place as features that can be edited. Answers with what it found and how far the result is from the original. When complete "
                     "is false, the first feature is a fixed shape that holds what could not be explained. Can take a minute",
                     kBodySchema, true, [this](const std::string& arguments) { return FindFeatures(arguments); }});
 #endif
@@ -373,7 +374,8 @@ ToolAnswer AssistantConnection::FindFeatures([[maybe_unused]] const std::string&
         return Failed(tr("Give the ID of a body from list_bodies"));
     }
     const std::string import = recognition::ImportOf(*copy, body);
-    if (import.empty()) {
+    const std::string scanSolid = import.empty() ? recognition::ScanSolidOf(*copy, body) : std::string();
+    if (import.empty() && scanSolid.empty()) {
         return Failed(tr("This body was made here and already has its features"));
     }
 
@@ -386,13 +388,26 @@ ToolAnswer AssistantConnection::FindFeatures([[maybe_unused]] const std::string&
             }
         }
     });
-    const auto found = recognition::RecognizeImport(*copy, import, &cancelled); // This thread has the stack that it needs.
+    auto found = kernel::Result<recognition::Recognition>::Failure({}); // This thread has the stack that it needs.
+    recognition::ScanRecognition scan;
+    if (scanSolid.empty()) {
+        found = recognition::RecognizeImport(*copy, import, &cancelled);
+    } else {
+        recognition::ScanRecognitionOptions options;
+        options.cancelled = &cancelled;
+        if (auto fromScan = recognition::RecognizeScan(*copy, scanSolid, options)) {
+            scan = std::move(fromScan.value);
+            found = kernel::Result<recognition::Recognition>::Success(scan.found);
+        } else {
+            found.error = fromScan.error;
+        }
+    }
     finished.set_value();
     watch.join();
     if (!found) {
         return Failed(QString::fromStdString(found.error));
     }
-    if (const auto replaced = copy->ReplaceFeature(import, found.value.features); !replaced.ok) {
+    if (const auto replaced = scanSolid.empty() ? copy->ReplaceFeature(import, found.value.features) : recognition::UseScanFeatures(*copy, scan); !replaced.ok) {
         return Failed(QString::fromStdString(replaced.error));
     }
     if (const QString problem = TakeOver(*copy, before, "Find Features"); !problem.isEmpty()) {
@@ -401,7 +416,7 @@ ToolAnswer AssistantConnection::FindFeatures([[maybe_unused]] const std::string&
     const auto& counts = found.value.counts;
     const auto& difference = found.value.comparison;
     const QJsonObject answer{
-        {"found", QJsonObject{{"extrusions", counts.extrusions}, {"revolutions", counts.revolutions}, {"pockets", counts.pockets}, {"holes", counts.holes}, {"fillets", counts.fillets}, {"chamfers", counts.chamfers}}},
+        {"found", QJsonObject{{"extrusions", counts.extrusions}, {"revolutions", counts.revolutions}, {"pockets", counts.pockets}, {"holes", counts.holes}, {"fillets", counts.fillets}, {"chamfers", counts.chamfers}, {"patterns", counts.patterns}}},
         {"complete", found.value.complete}, // Else the first feature is a fixed shape with the rest.
         {"matches", difference.Matches()},
         {"originalVolume", difference.originalVolume},

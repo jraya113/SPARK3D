@@ -26,6 +26,8 @@ constexpr double kReach = 0.6;                // How far a shape reaches, as a p
 constexpr double kLittleBias = 0.05;          // As a part of the allowed error, see Judge
 constexpr double kMostGrowth = 1.12;        // When its reach is twice as wide
 constexpr double kMostGrowthOfPlane = 1.25; // Slow waves of a scan let a wide face grow in patches
+constexpr double kMostErrorOfRing = 0.55;    // As a part of the allowed error, which is three times what chance explains
+constexpr std::size_t kLeastOfFlat = 20;     // Points that show a flat face between edges
 constexpr double kMostGrowthOfGood = 1.2;   // For a shape without any bias
 
 double CosineTo(const FittedShape& shape, const Vec3& point, const Vec3& normal) {
@@ -91,6 +93,9 @@ double Apart(const FittedShape& one, const FittedShape& other, const std::vector
 bool IsBetter(const FittedShape& shape, const std::optional<FittedShape>& simpler, const std::vector<Sample>& samples, double error) {
     if (!simpler) {
         return true;
+    }
+    if (simpler->kind == RegionKind::Ball && (shape.kind == RegionKind::Cylinder || shape.kind == RegionKind::Cone)) {
+        return shape.error < 1.05 * simpler->error; // A narrow band around an axis fits a ball just as well, but is hardly ever one.
     }
     if (shape.error > 0.95 * simpler->error) {
         return false;
@@ -243,7 +248,9 @@ std::vector<int> ScanMesh::FindIn(const std::vector<char>& inside, const FindOpt
         for (const auto kind : kKinds) {
             const auto start = kind == found.kind ? std::optional(found) : Guess(kind, samples);
             const auto fitted = start ? Refine(*start, samples, 6000) : std::nullopt;
-            if (fitted && judge.Accepts(*fitted) && IsRingEnough(*fitted, samples) && IsBetter(*fitted, best, samples, error)) {
+            // A ring also comes close to a bevel together with the round face below it.
+            const bool isLoose = fitted && kind == RegionKind::Ring && fitted->error > kMostErrorOfRing * error;
+            if (fitted && !isLoose && judge.Accepts(*fitted) && IsRingEnough(*fitted, samples) && IsBetter(*fitted, best, samples, error)) {
                 best = fitted;
             }
         }
@@ -253,6 +260,48 @@ std::vector<int> ScanMesh::FindIn(const std::vector<char>& inside, const FindOpt
     const auto bias = [&](const std::vector<std::uint32_t>& group, const FittedShape& shape) {
         const auto samples = samplesOf(group);
         return Judge(samples, patchesOf(group), error).Bias(shape);
+    };
+
+    /// Low walls that meet at edges also lie close to one cone. When flat faces explain such pieces better, this
+    /// returns the pieces with their planes.
+    const auto flatPieces = [&](const std::vector<std::uint32_t>& group, const FittedShape& shape) {
+        std::vector<std::pair<std::vector<std::uint32_t>, FittedShape>> out;
+        if (shape.kind == RegionKind::Plane) {
+            return out;
+        }
+        const int mine = ++marks;
+        for (const auto i : group) {
+            mark[i] = mine;
+        }
+        double squares = 0.0, before = 0.0;
+        for (const auto start : group) {
+            if (mark[start] != mine) {
+                continue;
+            }
+            std::vector<std::uint32_t> piece{start};
+            mark[start] = 0;
+            for (std::size_t at = 0; at < piece.size(); ++at) {
+                for (std::size_t k = firstNext_[piece[at]]; k < firstNext_[piece[at] + 1]; ++k) {
+                    if (const auto n = next_[k]; mark[n] == mine) {
+                        mark[n] = 0;
+                        piece.push_back(n);
+                    }
+                }
+            }
+            if (piece.size() < kLeastOfFlat) {
+                continue; // Decides nothing
+            }
+            const auto flat = explain(piece, {});
+            if (!flat || flat->kind != RegionKind::Plane) {
+                return decltype(out){};
+            }
+            for (const auto i : piece) {
+                squares += std::pow(flat->Distance(points_[i]), 2);
+                before += std::pow(shape.Distance(points_[i]), 2);
+            }
+            out.emplace_back(std::move(piece), *flat);
+        }
+        return out.size() > 1 && std::sqrt(squares) < std::sqrt(before) ? out : decltype(out){};
     };
 
     const double pointArea = area_ / static_cast<double>(std::max<std::size_t>(points_.size(), 1));
@@ -326,6 +375,22 @@ std::vector<int> ScanMesh::FindIn(const std::vector<char>& inside, const FindOpt
             if (!shape) {
                 continue;
             }
+            if (auto pieces = flatPieces(group, *shape); !pieces.empty()) {
+                for (auto& [piece, flat] : pieces) {
+                    group = std::move(piece);
+                    auto whole = grow(flat, kReach * error); // The cone may have covered only a part of it.
+                    if (const auto again = explain(whole, flat); again && again->kind == RegionKind::Plane) {
+                        flat = *again;
+                        group = std::move(whole);
+                    }
+                    for (const auto i : group) {
+                        label[i] = static_cast<int>(shapes.size());
+                    }
+                    shapes.push_back(flat);
+                }
+                isNew = true;
+                continue;
+            }
             // A piece of a sculpted surface also looks flat or round for a while. But there, a wider limit takes
             // in more and more of the surface, while a real face ends at its edges.
             auto wide = grow(*shape, 2.0 * kReach * error);
@@ -365,8 +430,11 @@ std::vector<int> ScanMesh::FindIn(const std::vector<char>& inside, const FindOpt
                 }
             }
         }
-        shapes.push_back({});
-        if (piece.size() < least) {
+        // The search now and then misses a small face that has edges all around.
+        const auto shape = piece.size() < kLeastOfFlat ? std::nullopt : explain(piece, {});
+        const bool isFlat = shape && shape->kind == RegionKind::Plane;
+        shapes.push_back(shape && (isFlat || piece.size() >= least) ? *shape : FittedShape{});
+        if (piece.size() < least && !isFlat) {
             for (const auto k : piece) {
                 label[k] = -2; // Joins a neighbor
             }

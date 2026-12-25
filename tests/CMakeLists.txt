@@ -485,6 +485,10 @@ if(TARGET spark3d::io)
         target_link_libraries(spark3d_scan_tests PRIVATE spark3d::io)
         target_compile_definitions(spark3d_scan_tests PRIVATE SPARK3D_READS_STEP)
     endif()
+    if(TARGET spark3d::recognition)
+        target_link_libraries(spark3d_scan_tests PRIVATE spark3d::recognition)
+        target_compile_definitions(spark3d_scan_tests PRIVATE SPARK3D_HAS_RECOGNITION)
+    endif()
     gtest_discover_tests(spark3d_scan_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_connect_faces_tests

@@ -24,11 +24,12 @@ gp_Pnt PointOf(const kernel::Vec3& v) {
     return {v.x, v.y, v.z};
 }
 
-bool HasVolume(const TopoDS_Shape& body, double wanted) {
-    return !body.IsNull() && std::abs(VolumeOf(body) - wanted) <= std::max(2.0e-6 * wanted, 3.0e-5 * AreaOf(body));
+bool HasVolume(const TopoDS_Shape& body, double wanted, double slack) {
+    return !body.IsNull() && std::abs(VolumeOf(body) - wanted) <= std::max(2.0e-6 * wanted, (3.0e-5 + slack) * AreaOf(body));
 }
 
-FeatureList::FeatureList(std::string bodyId, int firstNumber) : bodyId_(std::move(bodyId)), nextNumber_(firstNumber) {}
+FeatureList::FeatureList(std::string bodyId, int firstNumber, SizeRule rule)
+    : bodyId_(std::move(bodyId)), nextNumber_(firstNumber), rule_(std::move(rule)) {}
 
 TopoDS_Shape FeatureList::Body() const {
     const auto shape = session_->GetBodyShape(bodyId_);
@@ -68,7 +69,7 @@ bool FeatureList::Add(const std::vector<FeatureNode>& nodes, std::optional<doubl
     if (!added.ok) {
         return false;
     }
-    if (volume && !HasVolume(Body(), *volume)) {
+    if (volume && !HasVolume(Body(), *volume, rule_.slack)) {
         session_->Undo();
         return false;
     }
@@ -91,11 +92,12 @@ FeatureNode FeatureList::SketchAt(const gp_Pnt& at, const gp_Dir& normal, Plane3
     const TopoDS_Shape body = HasBody() ? Body() : TopoDS_Shape();
     const ShapeMap faces = SubShapes(body, TopAbs_FACE);
     if (HasBody()) {
-        double closest = 1.0e-4;
+        const double reach = 1.0e-4 + 2.0 * rule_.slack;
+        double closest = reach;
         for (const auto& face : session_->ListFaces(bodyId_)) {
             if (face.info.surfaceType != kernel::FaceSurfaceType::Plane ||
                 !AreParallel(DirectionOf(face.info.normal), normal) ||
-                std::abs(Along(normal, PointOf(face.info.centroid)) - Along(normal, at)) > 1.0e-4) {
+                std::abs(Along(normal, PointOf(face.info.centroid)) - Along(normal, at)) > reach) {
                 continue;
             }
             const double distance = DistanceToSurface(at, faces.FindKey(face.currentIndex + 1));
@@ -116,7 +118,7 @@ FeatureNode FeatureList::SketchAt(const gp_Pnt& at, const gp_Dir& normal, Plane3
         for (const auto& [main, direction] : mains) {
             if (AreParallel(direction, normal)) {
                 f.parameters[param::kPlane] = static_cast<double>(main);
-                f.parameters[param::kOffset] = Clean(Along(direction, at));
+                f.parameters[param::kOffset] = rule_.Round(Along(direction, at), true);
             }
         }
     }

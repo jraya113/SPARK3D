@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <numbers>
 
 using namespace spark3d;
 using document::DocumentSession;
@@ -330,6 +331,77 @@ TEST(Recognition, ShaftWithKeywayFlatAndPin) {
     EXPECT_EQ(found.counts.revolutions, 1);
     EXPECT_EQ(found.counts.pockets, 2);
     EXPECT_EQ(found.counts.extrusions, 1);
+}
+
+/// A flange whose sizes are a little off, as if it had been measured.
+Shape MeasuredFlange() {
+    Shape flange = Join(Cylinder(40.008, 9.995), Cylinder(19.993, 30.007));
+    flange = Drill(flange, Through(20.011, {0.004, -0.003, 40}));
+    for (int i = 0; i < 6; ++i) {
+        const double turn = i * std::numbers::pi / 3.0, off = 0.004 * (i % 3 - 1);
+        flange = Drill(flange, Through(8.0 + off, {31.0 * std::cos(turn) + off, 31.0 * std::sin(turn) - off, 9.995}));
+    }
+    return flange;
+}
+
+TEST(Recognition, MeasuredSizesBecomeRoundAndEqualHolesAPattern) {
+    recognition::RecognitionOptions options;
+    options.slack = 0.03;
+    const auto found = recognition::RecognizeFeatures(MeasuredFlange(), options);
+    ASSERT_TRUE(found.ok) << found.error;
+    const auto text = Describe(found.value);
+    EXPECT_TRUE(found.value.complete) << text;
+    EXPECT_EQ(found.value.counts.holes, 2) << text; // The one in the middle, and one of the six
+    EXPECT_EQ(found.value.counts.patterns, 1) << text;
+    const auto* pattern = Find(found.value, FeatureType::PatternCircular);
+    ASSERT_NE(pattern, nullptr) << text;
+    EXPECT_NEAR(Value(pattern, param::kCount), 6.0, 1.0e-9);
+
+    // Exactly the part that was meant
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeatures(found.value.features).ok);
+    const double meant = std::numbers::pi * (40 * 40 * 10 + 20 * 20 * 20 - 10 * 10 * 30 - 6 * 4 * 4 * 10);
+    EXPECT_NEAR(session.GetBodyVolume(session.ListBodies().front().id).value, meant, 1.0e-3) << text;
+}
+
+TEST(Recognition, WithoutSlackEverySizeAndHoleStaysAsItIs) {
+    const auto found = Recognize(MeasuredFlange());
+    EXPECT_TRUE(found.complete);
+    EXPECT_EQ(found.counts.holes, 7);
+    EXPECT_EQ(found.counts.patterns, 0);
+}
+
+TEST(Recognition, HolesInRowsAndPairsOfPocketsRepeat) {
+    Shape plate = Box(100, 60, 8, {-50, -30, 0});
+    for (const double x : {-20.0, 0.0, 20.0}) {
+        for (const double y : {-15.0, 15.0}) {
+            plate = Drill(plate, Through(6, {x, y, 8}));
+        }
+    }
+    for (const double x : {-45.0, 35.0}) {
+        plate = Minus(plate, Box(10, 40, 5, {x, -20, 5}));
+    }
+    recognition::RecognitionOptions options;
+    options.slack = 0.02;
+    const auto found = recognition::RecognizeFeatures(plate, options);
+    ASSERT_TRUE(found.ok) << found.error;
+    const auto text = Describe(found.value);
+    EXPECT_TRUE(found.value.complete) << text;
+    EXPECT_EQ(found.value.counts.holes, 1) << text;
+    EXPECT_NE(Find(found.value, FeatureType::PatternRectangular), nullptr) << text;
+    EXPECT_NE(Find(found.value, FeatureType::Mirror), nullptr) << text;
+    EXPECT_LT(found.value.comparison.largestGap, 1.0e-4) << text;
+}
+
+TEST(Recognition, APinWithConesAndAFlatSide) {
+    // The flat side cuts both cones, where its border is a curve without a size.
+    const auto cone = [](double z, double from, double to) { return KernelAdapter::MakeCone(from, to, 2, {{0, 0, z}, {0, 0, 1}}).value; };
+    Shape pin = Join(Join(Cylinder(5, 12), cone(12, 5, 3)), cone(-2, 3, 5));
+    pin = Minus(pin, Box(4, 20, 40, {4, -10, -10}));
+    const auto found = Recognize(pin);
+    EXPECT_TRUE(found.complete) << Describe(found);
+    EXPECT_EQ(found.counts.revolutions, 1);
+    EXPECT_EQ(found.counts.pockets, 1);
 }
 
 TEST(Recognition, SplinesThatAreReallyPlanesAndCylinders) {

@@ -411,6 +411,50 @@ std::optional<PrismStep> AsLongerPrism(const TopoDS_Shape& piece, const FaceGrap
     return std::nullopt;
 }
 
+/// A flat side on a body whose ends are cones or balls: everything beyond one plane is cut away.
+std::optional<PrismStep> AsFlatSide(const TopoDS_Shape& piece, const FaceGraph& graph, const TopoDS_Shape& cover) {
+    const GraphFace* inner = nullptr;
+    for (const auto& face : graph.faces) {
+        if (DistanceToSurface(face.middle, cover) > 1.0e-4) {
+            if (inner != nullptr || face.type != GeomAbs_Plane) {
+                return std::nullopt;
+            }
+            inner = &face;
+        }
+    }
+    if (inner == nullptr) {
+        return std::nullopt;
+    }
+    const gp_Dir away = inner->normal.Reversed(); // Into the piece, which means out of the part
+    gp_Dir x = gp_Ax2(inner->middle, away).XDirection();
+    double longest = 0.0;
+    for (const int e : inner->edges) {
+        const auto& edge = graph.Edge(e);
+        if (edge.type == GeomAbs_Line && edge.length > longest) {
+            longest = edge.length;
+            x = edge.direction;
+        }
+    }
+    const gp_Ax3 place(inner->middle, away, x);
+    const double margin = 0.05 * SizeOf(piece);
+    const auto span = [&](const gp_Dir& direction) {
+        const Extent reach = ExtentAlong(piece, direction);
+        const double middle = Along(direction, inner->middle);
+        return Extent{reach.low - middle - margin, reach.high - middle + margin};
+    };
+    const Extent u = span(place.XDirection()), v = span(place.YDirection());
+    PrismStep step;
+    step.op = kernel::BooleanOp::Cut;
+    step.length = span(away).high;
+    step.profile = MovedAlong(BRepBuilderAPI_MakeFace(gp_Pln(place), u.low, u.high, v.low, v.high).Face(), away, step.length);
+    step.direction = away.Reversed(); // From the open side down to the floor
+    const TopoDS_Shape common = Common(cover, Extruded(step.profile, step.direction, step.length));
+    if (common.IsNull() || !CloseTo(VolumeOf(common), VolumeOf(piece), 1.0e-6)) {
+        return std::nullopt;
+    }
+    return step;
+}
+
 /// Steps for one piece that is added to or cut from the cover.
 std::vector<Step> ExplainPiece(const TopoDS_Shape& solid, kernel::BooleanOp op, const TopoDS_Shape& cover,
                                const TopoDS_Shape& part) {
@@ -427,8 +471,19 @@ std::vector<Step> ExplainPiece(const TopoDS_Shape& solid, kernel::BooleanOp op, 
             out.push_back({*turned});
             return out;
         }
+        // Where a plane meets a cone, the border is no curve that a sketch could give a size.
+        const auto isPlain = [](const auto& edge) { return edge.type == GeomAbs_Line || edge.type == GeomAbs_Circle; };
+        auto side = op == kernel::BooleanOp::Cut ? AsFlatSide(piece, graph, cover) : std::nullopt;
+        if (side && !std::all_of(graph.edges.begin(), graph.edges.end(), isPlain)) {
+            out.push_back({std::move(*side)});
+            return out;
+        }
         if (auto longer = AsLongerPrism(piece, graph, op, part)) {
             out.push_back({std::move(*longer)});
+            return out;
+        }
+        if (side) {
+            out.push_back({std::move(*side)});
             return out;
         }
         prisms = AsPrisms(piece, graph, 6);
