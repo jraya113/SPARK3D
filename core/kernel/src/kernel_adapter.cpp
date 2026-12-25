@@ -1516,7 +1516,8 @@ Result<Shape> KernelAdapter::HollowSolid(
             }
         }
         if (!RunsSmoothly(stays)) {
-            return Result<Shape>::Failure("This body cannot be hollowed out at these faces. Open a whole flat side, or round its sharp edges first");
+            return Result<Shape>::Failure("This body cannot be hollowed out at these faces. Open a whole flat side, or round its sharp edges "
+                                          "first. If the body has a modeled thread, use Shell before the thread is cut");
         }
         const auto thick = ThickenSurface(WrapShape(stays), thickness);
         return thick ? tracker.Finish(thick) : thick;
