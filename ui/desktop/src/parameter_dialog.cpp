@@ -171,7 +171,7 @@ std::vector<std::string> PickField::Ids(viewport::SelectionKind kind) const {
 }
 
 ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
-    : QDialog(HostOr(parent)), workspace_(const_cast<DesktopWorkspace*>(WorkspaceOf(parent))), unit_(UnitOf(parent)) {
+    : QDialog(HostOr(parent)), unit_(UnitOf(parent)), workspace_(const_cast<DesktopWorkspace*>(WorkspaceOf(parent))) {
     setObjectName(QStringLiteral("commandPanel"));
     setWindowTitle(title);
     setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
