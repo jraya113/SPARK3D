@@ -33,6 +33,7 @@ The features are what counts. The finished bodies only save the time to build th
 
 - `version` is 1. A program that does not know the version ignores the folder.
 - `history` stands for the features that the bodies were made from: the 64-bit FNV-1a hash, as 16 hexadecimal digits, of the array `features` written without spaces and with sorted keys, the way JSON for Modern C++ writes it. When it does not fit, SPARK3D builds the bodies again.
+- `threads` is 2 when a thread is cut into a body. SPARK3D builds the bodies again when such a thread comes without this number, because earlier versions made threads that could not always be drawn right.
 - `bodies` has an `id`, a `name` and the `file` of each body. `faces` and `edges` list the names of its faces and edges, in the order in which `TopExp::MapShapes` finds them. `from` is the feature that made or last changed the item, `role` is `generated`, `modified` or `split`, and `parent` is the item that a piece was split from. `lostIds` are names that no longer exist and must not be used again.
 
 SPARK3D does not store finished bodies in these cases, and builds them when it opens the document:

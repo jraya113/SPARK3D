@@ -421,6 +421,7 @@ if(TARGET spark3d::io)
 
     add_executable(spark3d_io_tests
         avi_writer_tests.cpp
+        cut_thread_tests.cpp
         io_tests.cpp
     )
     target_include_directories(spark3d_io_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/io/src)

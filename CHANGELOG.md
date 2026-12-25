@@ -210,6 +210,8 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Cut threads**: Some threads that are cut into the solid, such as 3/8-24 through a thick plate, were drawn with flat patches, dark shapes and missing turns, and long fine threads could not be cut at all. Parts that were saved with such threads are built again when they are opened.
+- **Lines that shone through faces**: Near a large part, the edges below a face, such as those of a thread, could be seen through it.
 - **Lists on Android tablets**: A list in a dialog or panel stays open when the finger is lifted, and the keyboard no longer covers the buttons of the PDM dialogs.
 - **Meshes that ended the program**: For some detailed meshes, Import and Convert to Solid closed SPARK3D or said only that the mesh could not be turned into a solid. Round faces that do not work now keep their facets.
 - **Long conversions**: While a detailed mesh becomes a solid, a window says so, instead of a program that does not answer. Cancel leaves the mesh as it was.
