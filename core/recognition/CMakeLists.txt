@@ -27,6 +27,8 @@ add_library(spark3d_recognition STATIC
     src/plain_geometry.cpp
     src/pockets.cpp
     src/profile_sketch.cpp
+    src/repeats.cpp
+    src/scan_features.cpp
     src/shape_signature.cpp
     src/sheet_bends.cpp
 )

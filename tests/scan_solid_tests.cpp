@@ -17,6 +17,10 @@
 #include "spark3d/io/io_pipeline.hpp"
 #endif
 
+#if defined(SPARK3D_HAS_RECOGNITION)
+#include "spark3d/recognition/scan_features.hpp"
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -24,6 +28,7 @@
 #include <map>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -457,6 +462,139 @@ TEST_F(ScanSolidTest, StopsAndRefusesWhatIsNoScan) {
     f.toolBodyId = "missing";
     EXPECT_FALSE(session.AddFeature(f).ok);
 }
+
+#if defined(SPARK3D_HAS_RECOGNITION)
+
+/// An angle of 80 x 50 x 45 whose sides are 10 thick, with four holes of 8
+Shape Bracket() {
+    auto part = With(KernelAdapter::MakeBox(80, 50, 10).value, KernelAdapter::MakeBox(10, 50, 45).value, {0, 0, 0}, BooleanOp::Fuse);
+    for (const double x : {30.0, 65.0}) {
+        for (const double y : {12.0, 38.0}) {
+            part = With(part, Rod(4, 30), {x, y, -5}, BooleanOp::Cut);
+        }
+    }
+    return part;
+}
+
+class ScanFeaturesTest : public ScanSolidTest {
+protected:
+    /// Returns the body that the surfaces of the scan make, or an empty text.
+    std::string Solid() {
+        const auto made = MakeScanSolid(session, request);
+        EXPECT_TRUE(made.ok) << made.error;
+        return made.value.bodyId;
+    }
+    kernel::Result<recognition::ScanRecognition> Find(const std::string& body) {
+        return recognition::RecognizeScan(session, recognition::ScanSolidOf(session, body));
+    }
+    std::optional<FeatureNode> First(FeatureType type) {
+        for (const auto& f : session.ListFeatures()) {
+            if (f.type == type) {
+                return f;
+            }
+        }
+        return std::nullopt;
+    }
+};
+
+TEST_F(ScanFeaturesTest, AScannedBracketBecomesAPartWhoseHolesCanBeChanged) {
+    Scan(Bracket());
+    const auto body = Solid();
+    const auto found = Find(body);
+    ASSERT_TRUE(found.ok) << found.error;
+    const auto& [what, slack, replaced, fromScan] = found.value;
+    EXPECT_TRUE(what.complete);
+    EXPECT_EQ(what.counts.extrusions, 1);
+    EXPECT_EQ(what.counts.holes, 1); // The other three repeat it.
+    EXPECT_EQ(what.counts.patterns, 1);
+    EXPECT_GT(slack, 0.0);
+    EXPECT_LT(slack, 0.1);
+    EXPECT_GT(fromScan, 0.03); // The errors of the scan
+    EXPECT_LT(fromScan, 0.12);
+
+    ASSERT_TRUE(recognition::UseScanFeatures(session, found.value).ok);
+    EXPECT_EQ(Count(FeatureType::ScanSolid), 0);
+    EXPECT_EQ(Count(FeatureType::FittedSurface), 0);
+    EXPECT_TRUE(session.GetBodyShape(request.scanBodyId).ok); // To compare with
+    EXPECT_EQ(session.ListBodies().size(), 2U);
+    const double before = KernelAdapter::ComputeVolume(Bracket()).value;
+    EXPECT_NEAR(Volume(body), before, 1.0e-3); // All sizes are the ones it was made with.
+
+    auto hole = First(FeatureType::Hole);
+    ASSERT_TRUE(hole);
+    EXPECT_NEAR(hole->parameters.at(param::kDiameter), 8.0, 1.0e-9);
+    ASSERT_TRUE(session.SetParameter(hole->id, param::kDiameter, 10.0).ok);
+    EXPECT_NEAR(Volume(body), before - 4 * 10 * kPi * (25 - 16), 1.0e-3);
+}
+
+TEST_F(ScanFeaturesTest, FindsTheSizesWithOtherErrorsOfTheScanToo) {
+    const auto part = Bracket();
+    const double truth = KernelAdapter::ComputeVolume(part).value;
+    for (const unsigned int seed : {1U, 2U, 3U}) {
+        session.Reset();
+        request = {};
+        auto mesh = spark3d::test::Scanned(part, 0.9, 0.0);
+        spark3d::test::Scatter(mesh, 0.05, seed);
+        FitTo(mesh);
+        const auto body = Solid();
+        const auto found = Find(body);
+        ASSERT_TRUE(found.ok) << seed << ": " << found.error;
+        EXPECT_TRUE(found.value.found.complete) << seed;
+        ASSERT_TRUE(recognition::UseScanFeatures(session, found.value).ok) << seed;
+        EXPECT_NEAR(Volume(body), truth, 2.0e-3 * truth) << seed;
+    }
+}
+
+TEST_F(ScanFeaturesTest, TakesTheRoundedEdgesOfTheSolidAlong) {
+    Scan(Plate(true));
+    const auto body = Solid();
+    ASSERT_GT(Count(FeatureType::Fillet), 0);
+    const auto found = Find(body);
+    ASSERT_TRUE(found.ok) << found.error;
+    EXPECT_TRUE(found.value.found.complete);
+    EXPECT_GT(found.value.replacedFeatureIds.size(), 1U);
+    EXPECT_GT(found.value.fromScan, 0.03);
+    EXPECT_LT(found.value.fromScan, 0.15);
+    const auto used = recognition::UseScanFeatures(session, found.value);
+    ASSERT_TRUE(used.ok) << used.error;
+    EXPECT_EQ(Count(FeatureType::Fillet), found.value.found.counts.fillets);
+    const double truth = KernelAdapter::ComputeVolume(Plate(true)).value;
+    EXPECT_NEAR(Volume(body), truth, 2.0e-3 * truth);
+}
+
+TEST_F(ScanFeaturesTest, KeepsWhatWasAddedAfterTheSolid) {
+    Scan(Bracket());
+    const auto body = Solid();
+    const auto edges = session.ListEdges(body);
+    const auto edge = std::find_if(edges.begin(), edges.end(), [](const auto& e) {
+        return std::abs(e.info.start.x - 80) < 0.2 && std::abs(e.info.end.x - 80) < 0.2 && std::abs(e.info.start.z - e.info.end.z) > 9;
+    });
+    ASSERT_NE(edge, edges.end());
+    ASSERT_TRUE(session.ChamferEdges(body, {edge->id}, 3.0).ok);
+    const double before = Volume(body);
+    const auto found = Find(body);
+    ASSERT_TRUE(found.ok) << found.error;
+    EXPECT_EQ(found.value.found.counts.chamfers, 0);
+    const auto used = recognition::UseScanFeatures(session, found.value);
+    ASSERT_TRUE(used.ok) << used.error;
+    EXPECT_EQ(Count(FeatureType::Chamfer), 1);
+    EXPECT_NEAR(Volume(body), before, 2.0e-3 * before);
+}
+
+TEST_F(ScanFeaturesTest, StopsAndSaysWhatItCannotUse) {
+    Scan(Plate(false));
+    const auto body = Solid();
+    EXPECT_TRUE(recognition::ScanSolidOf(session, request.scanBodyId).empty());
+    EXPECT_FALSE(recognition::RecognizeScan(session, "nothing").ok);
+    const std::atomic<bool> stop{true};
+    recognition::ScanRecognitionOptions options;
+    options.cancelled = &stop;
+    const auto found = recognition::RecognizeScan(session, recognition::ScanSolidOf(session, body), options);
+    EXPECT_FALSE(found.ok);
+    EXPECT_EQ(Count(FeatureType::ScanSolid), 1);
+}
+
+#endif
 
 /// A tube whose seam does not lie at the start, as fitted ones do
 TEST(SolidFromSurfaces, ClosesARodWhereverItsSeamIs) {

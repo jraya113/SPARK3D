@@ -232,7 +232,17 @@ TopoDS_Shape Blended(const Sharp& sharp, const BlendStep& blend) {
     return made ? kernel::OcctShape(made.value) : TopoDS_Shape();
 }
 
-std::optional<Peeled> TakeOff(const TopoDS_Shape& part, const Candidate& candidate, const std::vector<int>& faces) {
+/// How much the volume may change when these faces move by `slack`.
+double ApartBy(double slack, const FaceGraph& graph, const std::vector<int>& faces) {
+    double area = 0.0;
+    for (const int f : faces) {
+        area += graph.Face(f).area;
+    }
+    return slack * area;
+}
+
+std::optional<Peeled> TakeOff(const TopoDS_Shape& part, const FaceGraph& graph, const Candidate& candidate, const std::vector<int>& faces,
+                              double slack) {
     const auto sharp = WithoutFaces(part, faces, candidate.size);
     if (!sharp) {
         return std::nullopt;
@@ -241,20 +251,34 @@ std::optional<Peeled> TakeOff(const TopoDS_Shape& part, const Candidate& candida
     if (candidate.chamfer && !SameSize(candidate.size, candidate.secondSize)) {
         blend.secondSize = candidate.secondSize;
     }
+    const double volume = VolumeOf(part);
+    std::optional<Peeled> best;
+    double off = 0.0;
     for (const bool flipped : {false, true}) {
         blend.flipped = flipped;
-        if (AreSame(part, Blended(*sharp, blend))) {
-            return Peeled{{blend, VolumeOf(part), part}, sharp->part};
+        if (const auto made = Blended(*sharp, blend); AreSame(part, made, ApartBy(slack, graph, faces))) {
+            // Both ways can have the volume of a measured part, so the borders decide.
+            double now = 0.0;
+            for (const int f : slack > 0.0 && blend.secondSize > 0.0 ? faces : std::vector<int>()) {
+                for (const int e : graph.Face(f).edges) {
+                    now = std::max(now, DistanceToSurface(graph.Edge(e).middle, made));
+                }
+            }
+            if (!best || now < off) {
+                best = Peeled{{blend, volume, part}, sharp->part};
+                off = now;
+            }
         }
-        if (blend.secondSize == 0.0) {
+        if (blend.secondSize == 0.0 || (best && slack <= 0.0)) {
             break;
         }
     }
-    return std::nullopt;
+    return best;
 }
 
 /// Takes all fillets off at once, for corners where different radii run into each other.
-std::vector<Peeled> TakeAllOff(const TopoDS_Shape& part, const FaceGraph& graph, const std::vector<Candidate>& all) {
+std::vector<Peeled> TakeAllOff(const TopoDS_Shape& part, const FaceGraph& graph, const std::vector<Candidate>& all,
+                               double slack) {
     std::vector<int> faces;
     for (const auto& c : all) {
         faces.insert(faces.end(), c.faces.begin(), c.faces.end());
@@ -311,7 +335,7 @@ std::vector<Peeled> TakeAllOff(const TopoDS_Shape& part, const FaceGraph& graph,
         out.push_back({{blend, VolumeOf(next), next}, current.part});
         current.part = next;
     }
-    if (out.empty() || !AreSame(part, current.part)) {
+    if (out.empty() || !AreSame(part, current.part, ApartBy(slack, graph, faces))) {
         return {};
     }
     std::reverse(out.begin(), out.end());
@@ -320,7 +344,7 @@ std::vector<Peeled> TakeAllOff(const TopoDS_Shape& part, const FaceGraph& graph,
 
 } // namespace
 
-std::vector<Peeled> PeelBlends(const TopoDS_Shape& part, const Deadline& deadline) {
+std::vector<Peeled> PeelBlends(const TopoDS_Shape& part, const Deadline& deadline, double slack) {
     std::vector<Peeled> out;
     TopoDS_Shape current = part;
     for (bool progress = true; progress && !deadline.Passed();) {
@@ -329,10 +353,10 @@ std::vector<Peeled> PeelBlends(const TopoDS_Shape& part, const Deadline& deadlin
         const auto candidates = FindCandidates(graph);
         std::optional<Peeled> found;
         for (std::size_t i = 0; i < candidates.size() && !found && !deadline.Passed(); ++i) {
-            found = Try(std::optional<Peeled>(), [&] { return TakeOff(current, candidates[i], candidates[i].faces); });
+            found = Try(std::optional<Peeled>(), [&] { return TakeOff(current, graph, candidates[i], candidates[i].faces, slack); });
         }
         if (!found && candidates.size() > 1 && !deadline.Passed()) {
-            auto all = Try(std::vector<Peeled>(), [&] { return TakeAllOff(current, graph, candidates); });
+            auto all = Try(std::vector<Peeled>(), [&] { return TakeAllOff(current, graph, candidates, slack); });
             if (!all.empty()) {
                 current = all.back().rest;
                 std::move(all.begin(), all.end(), std::back_inserter(out));
@@ -344,7 +368,7 @@ std::vector<Peeled> PeelBlends(const TopoDS_Shape& part, const Deadline& deadlin
         for (std::size_t i = 0; i < candidates.size() && !found; ++i) {
             const auto groups = ConnectedGroups(graph, candidates[i].faces);
             for (std::size_t g = 0; g < groups.size() && groups.size() > 1 && !found && !deadline.Passed(); ++g) {
-                found = Try(std::optional<Peeled>(), [&] { return TakeOff(current, candidates[i], groups[g]); });
+                found = Try(std::optional<Peeled>(), [&] { return TakeOff(current, graph, candidates[i], groups[g], slack); });
             }
         }
         if (found) {
