@@ -26,6 +26,17 @@ struct CylinderFace {
 /// and world X its xDir.
 [[nodiscard]] Result<Shape> PlaceOnFrame(const Shape& shape, const Plane3& frame);
 
+/// The same, for a part that is there many times. The copy remembers its original, so that measuring its
+/// faces, its volume and its size takes next to no time, and so that the 3D view can share its triangles.
+[[nodiscard]] Result<Shape> PlaceCopy(const Shape& shape, const Plane3& frame);
+
+struct CopyToPlace {
+    Shape shape;
+    Plane3 place{};
+};
+/// Many copies at once, on all processors.
+[[nodiscard]] std::vector<Result<Shape>> PlaceCopies(const std::vector<CopyToPlace>& wanted);
+
 /// Unites every solid in `shapes`. Overlapping or touching solids become one, separate ones stay
 /// separate, so the volume of the result never counts shared space twice.
 [[nodiscard]] Result<Shape> UniteSolids(const std::vector<Shape>& shapes);

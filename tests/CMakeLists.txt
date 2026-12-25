@@ -93,7 +93,7 @@ if(TARGET spark3d::recognition)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
     target_include_directories(spark3d_core_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
     target_link_directories(spark3d_core_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
-    target_sources(spark3d_core_tests PRIVATE recognition_tests.cpp design_history_tests.cpp
+    target_sources(spark3d_core_tests PRIVATE placed_copy_tests.cpp recognition_tests.cpp design_history_tests.cpp
         sheet_metal_history_tests.cpp)
     target_link_libraries(spark3d_core_tests PRIVATE nlohmann_json::nlohmann_json)
 endif()
@@ -639,6 +639,7 @@ if(TARGET spark3d::scene)
     add_executable(spark3d_model_scene_tests
         actor_cut_tests.cpp
         camera_tests.cpp
+        many_bodies_tests.cpp
         model_scene_select_tests.cpp
         model_scene_tests.cpp
         render_image_tests.cpp
