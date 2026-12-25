@@ -1510,7 +1510,7 @@ Result<Shape> KernelAdapter::HollowSolid(
         shells.MakeShell(stays);
         for (TopExp_Explorer face(UnwrapShape(solid), TopAbs_FACE); face.More(); face.Next()) {
             const bool opens = std::any_of(facesToRemove.begin(), facesToRemove.end(),
-                                           [&](const TopoDS_Shape& open) { return open.IsSame(face.Current()); });
+                                           [&](const TopoDS_Shape& opened) { return opened.IsSame(face.Current()); });
             if (!opens) {
                 shells.Add(stays, face.Current());
             }
