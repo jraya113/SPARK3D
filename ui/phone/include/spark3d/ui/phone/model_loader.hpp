@@ -13,6 +13,7 @@ namespace spark3d::ui::phone {
 struct LoadedModel {
     document::DocumentSession session;
     std::vector<viewport::BodyGeometry> bodies; // Prepared for the view
+    std::vector<viewport::BodyLook> looks;      // Bodies and faces with a color of their own
     std::string finish;                         // Id of the saved finish in the view, or empty
     std::string material;                       // Name of the saved material, or empty
     std::string materialData;                   // Its values, see materials::ReadCsv

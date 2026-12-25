@@ -2297,6 +2297,7 @@ void TabletBridge::applyAppearance(const QString& presetId) {
         host_->SetAppearance(id); // Saves it with the document
         quickAppearance_ = id;
     }
+    emit FinishChosen(presetId);
     const auto* preset = viewport::FindMaterialPreset(id);
     ShowToast(tr("Finish: %1").arg(preset ? QString::fromStdString(preset->displayName) : tr("Plain")));
 }

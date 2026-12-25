@@ -89,7 +89,8 @@ public:
 signals:
     void Changed();
     /// Another model is in the session now. `bodies` are ready for the view.
-    void loaded(const std::vector<spark3d::viewport::BodyGeometry>& bodies, const std::string& finish);
+    void loaded(const std::vector<spark3d::viewport::BodyGeometry>& bodies, const std::string& finish,
+                const std::vector<spark3d::viewport::BodyLook>& looks);
     void Closed();
     void Message(const QString& text);
 

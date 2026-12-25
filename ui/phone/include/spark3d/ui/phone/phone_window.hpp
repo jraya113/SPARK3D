@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/viewport/model_scene.hpp"
 
 #include <QMainWindow>
 #include <QString>
@@ -10,10 +11,6 @@
 
 class QQuickWidget;
 class QUrl;
-
-namespace spark3d::viewport {
-struct BodyGeometry;
-}
 
 namespace spark3d::ui::tablet {
 class QuickVtkViewport;
@@ -53,9 +50,11 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    void Show(const std::vector<viewport::BodyGeometry>& bodies, const std::string& finish);
+    void Show(const std::vector<viewport::BodyGeometry>& bodies, const std::string& finish,
+              const std::vector<viewport::BodyLook>& looks);
 
     document::DocumentSession session_;
+    std::vector<viewport::BodyLook> looks_; // Colors from the file on show
     QQuickWidget* view_ = nullptr;
     tablet::TabletBridge* bridge_ = nullptr;
     PhoneModel* model_ = nullptr;
