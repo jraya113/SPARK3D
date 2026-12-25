@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Learn by example**: The manual builds a flange coupling, a bearing housing, a welded machine base and a bolted beam joint step by step, from the first sketch to the drawing. Every task has pictures and a link to its video.
 - **Cut list on drawings**: The new Cut List table on a drawing lists the pieces of frames, pipes and cables with their lengths, end angles and mass. The tablet has it too, and also the Weld Table.
 - **Frames along 3D sketches**: Frame, Pipe and Harness follow the lines and arcs of a 3D Sketch.
 - **What your computer needs**: The manual lists the recommended computer, and how fast assemblies, stress studies and realistic pictures were on a tested one.

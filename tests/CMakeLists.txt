@@ -749,6 +749,7 @@ if(TARGET spark3d::ui_help AND TARGET spark3d::ui_tablet)
     add_executable(spark3d_help_tests
         help_tests.cpp
     )
+    set_target_properties(spark3d_help_tests PROPERTIES AUTOMOC ON)
     target_link_libraries(spark3d_help_tests
         PRIVATE
             spark3d_compile_options
