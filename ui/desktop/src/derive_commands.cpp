@@ -4,6 +4,7 @@
 #include "feature_form.hpp"
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -72,7 +73,7 @@ std::optional<FeatureNode> DesktopWorkspace::SelectedDerived() const {
 
 void DesktopWorkspace::OnDerive() {
     const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).absolutePath();
-    const QString chosen = files::OpenFileName(this, tr("Derive"), folder, tr("SPARK3D Documents (*.spark3d)"));
+    const QString chosen = files::OpenFileName(this, tr("Derive"), folder, ModelFilter());
     if (chosen.isEmpty()) {
         return;
     }

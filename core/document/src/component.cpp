@@ -9,6 +9,7 @@
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/package/file_names.hpp"
 
 #include <algorithm>
 #include <array>
@@ -227,6 +228,10 @@ std::filesystem::path ComponentPath(std::string_view file) {
     return {std::u8string(file.begin(), file.end())};
 }
 
+std::filesystem::path PresentPath(std::string_view file) {
+    return package::PresentFile(ComponentPath(file));
+}
+
 bool ComponentLibrary::IsCurrent(const Key& key) const {
     const auto& file = key.first;
     const auto entry = store_->entries.find(key);
@@ -237,7 +242,7 @@ bool ComponentLibrary::IsCurrent(const Key& key) const {
         return true;
     }
     std::error_code failed;
-    const auto path = ComponentPath(file);
+    const auto path = PresentPath(file);
     if (std::filesystem::last_write_time(path, failed) != entry->second.changed || failed ||
         std::filesystem::file_size(path, failed) != entry->second.size || failed) {
         return false;
@@ -265,7 +270,7 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         return store_->entries.insert_or_assign(key, Entry{{}, 0, StandardPart(file)}).first->second.part;
     }
 
-    const auto path = ComponentPath(file);
+    const auto path = PresentPath(file);
     ComponentPart part;
     part.file = file;
     part.configuration = configuration;
@@ -346,7 +351,7 @@ bool ComponentLibrary::HasChanged(const ComponentPart& part) const {
         return false;
     }
     std::error_code failed;
-    const auto path = ComponentPath(part.file);
+    const auto path = PresentPath(part.file);
     const auto changed = std::filesystem::last_write_time(path, failed);
     const auto size = failed ? 0 : std::filesystem::file_size(path, failed);
     if (failed) {
@@ -383,7 +388,7 @@ bool UsesFile(const ComponentPart& part, const std::filesystem::path& file) {
         return false;
     }
     std::error_code failed;
-    if (part.file == ComponentFileName(file) || std::filesystem::equivalent(ComponentPath(part.file), file, failed)) {
+    if (part.file == ComponentFileName(file) || std::filesystem::equivalent(PresentPath(part.file), file, failed)) {
         return true;
     }
     return std::any_of(part.children.begin(), part.children.end(), [&](const auto& child) {

@@ -64,7 +64,7 @@ protected:
             PutInto(file, part, {0, 0, height});
             height += 30.0;
         }
-        const auto path = folder.filePath(QString::fromLatin1(name) + QStringLiteral(".spark3d")).toStdString();
+        const auto path = folder.filePath(QString::fromLatin1(name) + QStringLiteral(".SPARK")).toStdString();
         EXPECT_TRUE(spark3d::document::SaveDocument(file.ExportState(), path).ok);
         return path;
     }
@@ -437,7 +437,7 @@ TEST_F(DesktopRenderTest, TheDocumentKeepsTheSettings) {
     Page().Select(first, {});
     Page().ApplyMaterial("wood_oak");
     const RenderSettings before = Page().Settings();
-    const QString file = folder.filePath(QStringLiteral("part.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("part.SPARK"));
     PickFile(file);
     workspace.ExecuteRegistryCommand(QStringLiteral("file.save"));
     ASSERT_FALSE(workspace.IsModified()) << status;
@@ -458,18 +458,18 @@ TEST(RenderSettingsTest, FilesInOtherFoldersAreLeftOut) {
     settings.lighting = render::Lighting::Photo;
     settings.bodyMaterials["body_1"] = std::string(kFolderMaterial) + "/somewhere/else/Wood01";
     QStringList left;
-    const auto text = ToText(settings, QStringLiteral("/models/part.spark3d"), &left);
+    const auto text = ToText(settings, QStringLiteral("/models/part.SPARK"), &left);
     EXPECT_EQ(text.find("somewhere"), std::string::npos);
     EXPECT_EQ(left.size(), 2);
 
-    const auto back = FromText(R"({"photo":"../../secret.hdr","material":"folder:/etc"})", QStringLiteral("/models/part.spark3d"));
+    const auto back = FromText(R"({"photo":"../../secret.hdr","material":"folder:/etc"})", QStringLiteral("/models/part.SPARK"));
     ASSERT_TRUE(back.has_value());
     EXPECT_TRUE(back->photo.isEmpty());
     EXPECT_TRUE(back->material.empty());
 }
 
 TEST(RenderSettingsTest, DamagedTextGivesUsableSettings) {
-    const QString file = QStringLiteral("/models/part.spark3d");
+    const QString file = QStringLiteral("/models/part.SPARK");
     EXPECT_FALSE(FromText("no json", file).has_value());
     const auto odd = FromText(R"({"lighting":99,"width":-5,"height":1e12,"passes":0,"groundMaterial":"?","backdropTop":"x"})", file);
     ASSERT_TRUE(odd.has_value());

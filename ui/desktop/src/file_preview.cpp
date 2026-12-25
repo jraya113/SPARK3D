@@ -1,6 +1,7 @@
 #include "file_preview.hpp"
 
 #include "file_path.hpp"
+#include "own_files.hpp"
 #include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -276,15 +277,16 @@ QImage PreviewOfPicture(const std::filesystem::path& file, int size, QString& pr
 
 bool HasPreview(const QString& name) {
     const QString ending = EndingOf(name);
-    return ending == QLatin1String("spark3d") || ending == QLatin1String("spark3ddraw") || ending == QLatin1String("spark3dshow") || IsPicture(ending);
+    return OwnFileOf(name) != package::OwnFile::None || IsPicture(ending);
 }
 
 QImage PreviewOf(const std::filesystem::path& file, int size, QString& problem) {
     const QString ending = EndingOf(QString::fromStdU16String(file.filename().u16string()));
-    if (ending == QLatin1String("spark3ddraw")) {
+    const auto kind = package::OwnFileAt(file);
+    if (kind == package::OwnFile::Drawing) {
         return PreviewOfDrawing(file, size, problem);
     }
-    if (ending == QLatin1String("spark3dshow")) {
+    if (kind == package::OwnFile::Presentation) {
         const auto presentation = document::LoadPresentation(file);
         if (!presentation) {
             problem = QString::fromStdString(presentation.error);
@@ -292,7 +294,7 @@ QImage PreviewOf(const std::filesystem::path& file, int size, QString& problem) 
         }
         return PreviewOfModel(document::ComponentPath(presentation.value.model), size, problem);
     }
-    if (ending == QLatin1String("spark3d")) {
+    if (package::IsModel(kind)) {
         return PreviewOfModel(file, size, problem);
     }
     if (IsPicture(ending)) {

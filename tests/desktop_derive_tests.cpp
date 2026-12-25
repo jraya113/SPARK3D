@@ -39,7 +39,7 @@ protected:
         table.rows = {{"Short", {{"Length", "30"}}, {}, {{"material", "ABS"}}}, {"Long", {{"Length", "60"}}, {}, {{"material", "PLA"}}}};
         table.active = "Short";
         EXPECT_TRUE(part.SetConfigurations(table).ok);
-        const QString path = folder.filePath(QStringLiteral("plate.spark3d"));
+        const QString path = folder.filePath(QStringLiteral("plate.SPARK"));
         EXPECT_TRUE(spark3d::document::SaveDocument(part.ExportState(), path.toStdString()).ok);
         return path;
     }
@@ -161,7 +161,7 @@ TEST_F(DesktopDeriveTest, BodiesSketchesAndParametersAreTakenOver) {
 TEST_F(DesktopDeriveTest, TheFileOfADerivedBodyIsOpened) {
     WithFile("deriveButton", SavePlate(), [this](QDialog& panel) { Accept(panel); });
     ASSERT_EQ(session.ListFeatures().size(), 1u) << Error();
-    PickFile(folder.filePath(QStringLiteral("cover.spark3d")));
+    PickFile(folder.filePath(QStringLiteral("cover.SPARK")));
     Run("file.save_as");
     Select(LastBody());
     Run("asm.open_part");

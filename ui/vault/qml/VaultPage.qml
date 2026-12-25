@@ -425,7 +425,7 @@ Rectangle {
                 CommandIcon {
                     x: 16
                     anchors.verticalCenter: parent.verticalCenter
-                    name: row.modelData.folder ? "folder" : row.modelData.name.endsWith(".spark3ddraw") ? "drawing" : "part"
+                    name: row.modelData.folder ? "folder" : /\.(sparkd|spark3ddraw)$/i.test(row.modelData.name) ? "drawing" : "part"
                 }
                 Words {
                     x: 54

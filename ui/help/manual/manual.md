@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.10. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.11. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -20,7 +20,7 @@ See [what your computer needs](#computer) first.
 
 1. Open the file that ends in `-setup.exe`. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed.
 2. Follow the steps. If the free Visual C++ runtime from Microsoft is missing, choose **Yes** to download and install it.
-3. Start SPARK3D from the Start menu. A double-click on a `.spark3d` file opens it too.
+3. Start SPARK3D from the Start menu. A double-click on a SPARK3D file, such as `bracket.SPARK`, opens it too.
 
 A newer version replaces the installed one, and your files and settings stay. To remove SPARK3D, open **Settings > Apps > Installed apps** in Windows.
 
@@ -87,18 +87,16 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.10, after v0.8.0-review.9:
+These came with v0.8.0-review.11, after v0.8.0-review.10:
 
-- **PDM vault in Google Drive:** a [vault](#pdm-drive) can be kept there instead of on a computer of yours, and opens on computers, Android tablets and phones. The list of the PDM tab shows the type of each file and a preview.
-- **SolidWorks and Inventor parts:** SPARK3D opens [`.sldprt` and `.ipt` files](#native-parts). When it can rebuild all their steps, you can change them like your own.
-- **STEP files:** the [colors and materials](#formats) of the parts stay when you open and export them.
-- **3D scans:** [Find Regions](#findRegionsButton) divides the mesh of a scan into its faces, [Fit Surfaces](#fitSurfacesButton) puts exact surfaces with sizes on them, [Place Scan](#placeScanButton) lines a scan up with the axes, and [Scan Deviation](#scanDeviationButton) shows how far a model is from it. These are for Windows and Linux.
-- **Detailed meshes:** [Import](#importButton) and [Convert to Solid](#meshToSolidButton) no longer end the program with some of them. A window with **Cancel** shows while they work.
-- **Realistic pictures:** each part of an assembly can have its own [material](#renderMaterialsButton).
-- **Android:** the app is part of this version. [Phones](#phone) show drawings too, and tablets and phones open files from a [vault](#pdm-tablet).
-- **Questions by voice:** click the microphone in the description of an icon to [ask the manual](#askManual). This is for Windows and Linux.
-- **This manual:** chapters on [setting up a vault](#pdm-set-up), with videos, and on [what your computer needs](#computer).
-- **Logo:** SPARK3D has a new logo and app icon.
+- **New file endings:** parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`. SPARK3D still opens your old files and [gives them the new ending](#files). Older versions cannot open files that this version has saved, so update all your devices together.
+- **Learn by example:** four [examples](#examples) go step by step from the first sketch to the drawing, with pictures. Their videos are not on the internet yet.
+- **Parts from 3D scans:** [Fit Freeform Surface](#fitFreeformButton) follows sculpted places, [Make Solid](#scanSolidButton) closes the surfaces to a solid, and [Find Features](#findFeaturesButton) turns that into a part with sizes you can change.
+- **Frames and welds:** a [Cut List](#cutListButton) with lengths and end angles, also on drawings, and frames along the lines of a 3D sketch.
+- **Large assemblies:** they open much faster and turn smoothly.
+- **Tablets:** larger rows and a number pad in the panels, all sketch tools, and work planes that you can see and tap.
+- **Android:** metal and other finishes of the Look menu are no longer black, and phones show the colors of files.
+- **Corrections:** many in sketches, holes, patterns, assemblies and drawings.
 
 ## The window {#window}
 
@@ -409,8 +407,8 @@ How to model the mating flange of a coupling, with a recess, bolt circle and key
 
 How to place parts in an assembly and join them with Insert and Flush constraints in SPARK3D.
 
-1. Place the first part: click Place, choose the file, then click in the view. Press Esc. **Where:** Assemble > Place {key:asm.place}. **Enter:** FC01\_flange\_male.spark3d.
-2. Place the mating flange beside it. Press Esc, then fit the view. **Where:** Assemble > Place {key:asm.place}, Zoom All {key:view.fit_all}. **Enter:** FC02\_flange\_female.spark3d.
+1. Place the first part: click Place, choose the file, then click in the view. Press Esc. **Where:** Assemble > Place {key:asm.place}. **Enter:** FC01\_flange\_male.SPARK.
+2. Place the mating flange beside it. Press Esc, then fit the view. **Where:** Assemble > Place {key:asm.place}, Zoom All {key:view.fit_all}. **Enter:** FC02\_flange\_female.SPARK.
 3. Join them with Insert. Click the ring edge on one flange, then the recess edge on the other. **Where:** Assemble > Relationships > Constrain {key:asm.align}. **Enter:** Type: Insert (bolt in a hole).
 4. The + button keeps the panel open. In the browser, open each flange, then its Origin. **Where:** +, then the browser arrows.
 5. Stop it from turning: set Type to Flush, then click the XY Plane of both flanges. Click OK. **Where:** Place Constraint panel, browser. **Enter:** Type: Flush (level); XY Plane, XY Plane.
@@ -439,7 +437,7 @@ How to generate a standard bolt, washers and nut and place them in a hole in SPA
 How to hold the first part in place, center a shaft in a bore, set its depth and stop it from turning in SPARK3D.
 
 1. Hold the first part in place: right-click it in the browser and choose Grounded. **Where:** Model browser > right-click > Grounded. **Enter:** FC01\_flange\_male.
-2. Place the shaft. Before you click, right-click and turn it so that it points along the bore. **Where:** Assemble > Place {key:asm.place}, then right-click. **Enter:** FC03\_shaft.spark3d; Rotate Z 90°.
+2. Place the shaft. Before you click, right-click and turn it so that it points along the bore. **Where:** Assemble > Place {key:asm.place}, then right-click. **Enter:** FC03\_shaft.SPARK; Rotate Z 90°.
 3. Center the shaft with Mate. Click the round face of the shaft, then the inside of the bore. Click +. **Where:** Assemble > Relationships > Constrain {key:asm.align}. **Enter:** Type: Mate (against each other).
 4. Set the depth with Flush. In the browser, pick the YZ Plane of the shaft, then the XZ Plane of the first flange. Click +. **Where:** Constrain panel, then Model browser > part > Origin. **Enter:** Type: Flush; Distance: 1 mm.
 5. Stop the shaft from turning: set Flush again and pick the XY Plane of the flange, then of the shaft. Click OK. **Where:** Constrain panel, then Model browser > part > Origin. **Enter:** Type: Flush; Distance: 0 mm.
@@ -573,9 +571,9 @@ How to model a bushing with a centered bore and an oil hole in SPARK3D.
 
 How to place parts, hold the first one, and join round faces, ends and screw holes with Mate and Flush in SPARK3D.
 
-1. Start a new assembly. Click Place, choose the base, and click in the view. Press Esc. **Where:** Assemble > Place {key:asm.place}. **Enter:** PB01\_base.spark3d.
+1. Start a new assembly. Click Place, choose the base, and click in the view. Press Esc. **Where:** Assemble > Place {key:asm.place}. **Enter:** PB01\_base.SPARK.
 2. Hold the base in place: right-click it in the browser and choose Grounded. **Where:** Model browser > right-click > Grounded. **Enter:** PB01\_base.
-3. Place the bushing and the cap beside the base. Then click Zoom All to see everything. **Where:** Assemble > Place {key:asm.place}, Zoom All {key:view.fit_all}. **Enter:** PB03\_bushing.spark3d, PB02\_cap.spark3d.
+3. Place the bushing and the cap beside the base. Then click Zoom All to see everything. **Where:** Assemble > Place {key:asm.place}, Zoom All {key:view.fit_all}. **Enter:** PB03\_bushing.SPARK, PB02\_cap.SPARK.
 4. Center the bushing with Mate. Click its round face, then the bore of the base. Click +. **Where:** Assemble > Relationships > Constrain {key:asm.align}. **Enter:** Type: Mate (against each other).
 5. Level the ends: set Type to Flush. Click the end of the bushing, then the front of the base. Click +. **Where:** Place Constraint panel. **Enter:** Type: Flush (level); Distance: 0 mm.
 6. Stop the bushing from turning. In the browser, open both parts and their Origin. **Where:** Model browser, small arrows. **Enter:** PB03\_bushing > Origin, PB01\_base > Origin.
@@ -5675,7 +5673,7 @@ A **presentation** is a file of its own that shows a part or an assembly in one 
 
 #### Save as Presentation {#savePresentationButton saveAsPresentationAction icon=new-presentation}
 
-Saves the model or assembly as a presentation, a `.spark3dshow` file with views of it, and opens that in a tab of its own.
+Saves the model or assembly as a presentation, a `.SPARKP` file with views of it, and opens that in a tab of its own.
 
 1. Open the part or assembly and save it.
 2. Click **Save as Presentation** in the **File** menu, and choose a name.
@@ -5757,7 +5755,7 @@ The vault is in your **Google Drive**, or on a **PDM server**: this computer, or
 
 If you save a copy that is not checked out, SPARK3D offers to check it out first.
 
-**Type** in the list tells parts, assemblies, drawings and presentations apart. Parts and assemblies both end in `.spark3d`.
+**Type** in the list tells parts, assemblies, drawings and presentations apart. Parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`. Files that are in the vault keep the endings of older versions.
 
 **The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
 
@@ -6213,7 +6211,7 @@ The versions in between stay in the vault.
 
 ## Files {#files}
 
-SPARK3D documents end in `.spark3d`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. [Several documents](#documentTab) can be open at once.
+Parts end in `.SPARK` and assemblies in `.SPARKS`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. [Several documents](#documentTab) can be open at once.
 
 A document also holds the finished bodies. A large part opens faster that way, because SPARK3D does not have to calculate every step of its history again. Assemblies take the bodies from the files of their parts.
 
@@ -6258,7 +6256,7 @@ The size that you chose last is selected the next time. If you have a start temp
 
 Then click [Base View](#baseViewsButton), which starts with the model that was open. A model that has no file yet has to be saved first. The choice of metric or inch is also the unit of the dimensions.
 
-A drawing is saved as a `.spark3ddraw` file. See [Models of a drawing](#drawingBrowser).
+A drawing is saved as a `.SPARKD` file. See [Models of a drawing](#drawingBrowser).
 
 In Tablet mode, the drawing stays in the document of its model, and its dimensions use the unit of the model.
 
@@ -6270,9 +6268,11 @@ Makes a presentation of the current model, as with [Save as Presentation](#saveP
 
 Opens a SPARK3D document, drawing or presentation, or a file from another program: a SolidWorks or Inventor part, STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
-Documents end in `.spark3d`, drawings in `.spark3ddraw` and presentations in `.spark3dshow`.
+Parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`.
 
-A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
+Files from older versions end in `.spark3d`, `.spark3ddraw` or `.spark3dshow`. SPARK3D opens them and gives them the new ending: `bracket.spark3d` becomes `bracket.SPARK`. Assemblies, drawings and presentations that use the file still find it. A file keeps its old ending when it cannot be renamed, when there is a file with the new name already, when it is in a PDM vault, and on tablets when it is outside the app. Older versions of SPARK3D do not open the new endings.
+
+A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.SPARK` file and leaves the original alone.
 
 #### Save {#saveButton saveAction file.save icon=save}
 

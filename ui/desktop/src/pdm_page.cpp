@@ -3,6 +3,7 @@
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "file_preview.hpp"
+#include "own_files.hpp"
 #include "pdm_dialogs.hpp"
 #include "pdm_views.hpp"
 #include "settings.hpp"
@@ -76,19 +77,20 @@ QString StateText(State state) { return Q(NameOf(state)); }
 
 /// What a file is. Other programs' files go by the ending of their name.
 QString TypeText(const FileInfo& file) {
-    const QString ending = QFileInfo(Q(file.name)).suffix().toLower();
-    if (ending == QLatin1String("spark3ddraw")) {
+    const auto kind = package::OwnFileOf(file.name);
+    if (kind == package::OwnFile::Drawing) {
         return PdmPage::tr("Drawing");
     }
-    if (ending == QLatin1String("spark3dshow")) {
+    if (kind == package::OwnFile::Presentation) {
         return PdmPage::tr("Presentation");
     }
-    if (ending != QLatin1String("spark3d")) {
+    if (!package::IsModel(kind)) {
+        const QString ending = QFileInfo(Q(file.name)).suffix();
         return ending.isEmpty() ? PdmPage::tr("File") : ending.toUpper();
     }
     // Files that an older version stored do not say what they are, but the vault knows whether they use models.
     const auto type = file.properties.find(kTypeProperty);
-    const bool isAssembly = type != file.properties.end() ? type->second == kAssemblyType : file.usesModels;
+    const bool isAssembly = type != file.properties.end() ? type->second == kAssemblyType : kind == package::OwnFile::Assembly || file.usesModels;
     return isAssembly ? PdmPage::tr("Assembly") : PdmPage::tr("Part");
 }
 
@@ -1160,7 +1162,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::UndoCheckOut:
         return MayEdit() && all([&](const Row* row) { return isMine(row) || (me_.role == Role::Administrator && !row->file.checkedOutBy.empty()); });
     case PdmCommand::Open: return one && !deleted;
-    case PdmCommand::Place: return one && !deleted && Q(selected.front()->file.name).endsWith(QStringLiteral(".spark3d"), Qt::CaseInsensitive);
+    case PdmCommand::Place: return one && !deleted && package::IsModel(package::OwnFileOf(selected.front()->file.name));
     case PdmCommand::ToInWork: return mayMove(State::InWork);
     case PdmCommand::ToReview: return mayMove(State::InReview);
     case PdmCommand::Release: return mayMove(State::Released);

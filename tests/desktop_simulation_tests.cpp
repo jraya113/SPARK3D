@@ -382,7 +382,7 @@ TEST_F(DesktopSimulationTest, CopyAndDelete) {
 
 TEST_F(DesktopSimulationTest, StudiesAreSavedInTheDocument) {
     MakeBar();
-    const QString path = folder.filePath(QStringLiteral("bar.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("bar.SPARK"));
     PickFile(path);
     Run("file.save");
     ASSERT_TRUE(QFile::exists(path)) << status << Error();

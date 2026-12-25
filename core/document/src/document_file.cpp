@@ -15,11 +15,13 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/meshedit/mesh_edit.hpp"
+#include "spark3d/package/file_names.hpp"
 #include "spark3d/package/package.hpp"
 #include "stored_bodies.hpp"
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -1034,6 +1036,13 @@ bool SameFeatures(const std::vector<FeatureNode>& a, const std::vector<FeatureNo
         }
     }
     return true;
+}
+
+std::string_view EndingFor(const DocumentState& state) {
+    const auto started = state.properties.find(kAssemblyProperty);
+    const bool isAssembly = (started != state.properties.end() && !started->second.empty()) ||
+                            std::any_of(state.features.begin(), state.features.end(), [](const auto& f) { return f.type == FeatureType::Component; });
+    return isAssembly ? package::kAssemblyEnding : package::kPartEnding;
 }
 
 kernel::Result<std::string> SerializeDocument(const DocumentState& state) {

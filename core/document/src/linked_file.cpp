@@ -1,6 +1,7 @@
 #include "spark3d/document/linked_file.hpp"
 
 #include "spark3d/document/component.hpp"
+#include "spark3d/package/file_names.hpp"
 #include "spark3d/package/linked_file.hpp"
 
 #include <utility>
@@ -26,9 +27,9 @@ std::string LinkedFile(const std::filesystem::path& document, std::string_view f
     const auto server = package::ServerOf(file);
     if (!server.empty() && server != package::ServerOf(ComponentFileName(whole)) &&
         (server == "?" || !Question() || !Question()(server))) {
-        return ComponentFileName(folder / ComponentPath(file.substr(file.find_last_of("/\\") + 1)));
+        return ComponentFileName(package::PresentFile(folder / ComponentPath(file.substr(file.find_last_of("/\\") + 1))));
     }
-    return ComponentFileName(folder / ComponentPath(file));
+    return ComponentFileName(package::PresentFile(folder / ComponentPath(file)));
 }
 
 } // namespace spark3d::document

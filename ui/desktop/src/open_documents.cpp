@@ -4,6 +4,7 @@
 #include "drawing_panel.hpp"
 #include "file_path.hpp"
 #include "material_catalog.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "recovery_store.hpp"
@@ -448,10 +449,10 @@ QString DesktopWorkspace::WithDocumentIn(const QString& file, const std::functio
     }
     OpenDocument other;
     kernel::Result<document::DocumentState> state;
-    if (file.endsWith(kDrawingFileEnding, Qt::CaseInsensitive)) {
+    if (OwnFileOf(file) == package::OwnFile::Drawing) {
         state = LoadDrawingFile(picked.ReadablePath());
         other.drawingFile = std::make_shared<DrawingFile>();
-    } else if (file.endsWith(QStringLiteral(".spark3dshow"), Qt::CaseInsensitive)) {
+    } else if (OwnFileOf(file) == package::OwnFile::Presentation) {
         other.presentation = Presentation{};
         state = PresentedState(picked.ReadablePath(), *other.presentation);
     } else {
@@ -692,7 +693,7 @@ bool DesktopWorkspace::InNewTab(const std::function<bool()>& open) {
 }
 
 std::shared_ptr<DesktopWorkspace::OpenDocument> DesktopWorkspace::DocumentAt(const QString& file) const {
-    const QString wanted = QFileInfo(file).canonicalFilePath();
+    const QString wanted = QFileInfo(PresentFile(file)).canonicalFilePath();
     for (const auto& document : documents_) {
         const QString& path = document == shown_ ? documentPath_ : document->path;
         if (!wanted.isEmpty() && !path.isEmpty() && QFileInfo(path).canonicalFilePath() == wanted) {
@@ -726,7 +727,7 @@ bool DesktopWorkspace::OpenInTab(const QString& file) {
         }
         return shown;
     }
-    return InNewTab([this, &file]() { return OpenFile(file); });
+    return InNewTab([this, file = PresentFile(file)]() { return OpenFile(file); });
 }
 
 void DesktopWorkspace::OnCloseDocument() {

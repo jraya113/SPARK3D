@@ -318,7 +318,7 @@ TEST_F(DrawingStylesOnSheetTest, PropertiesOfPartsAreColumnsOfTheList) {
     properties.vendor = "Acme";
     properties.own = {{"Coating", "Zinc"}};
     ASSERT_TRUE(spark3d::document::StoreProjectProperties(part, properties).ok);
-    const auto file = folder.filePath(QStringLiteral("rail.spark3d"));
+    const auto file = folder.filePath(QStringLiteral("rail.SPARK"));
     ASSERT_TRUE(spark3d::document::SaveDocument(part.ExportState(), file.toStdString()).ok);
     spark3d::document::ComponentLibrary library;
     spark3d::document::FeatureNode placed;

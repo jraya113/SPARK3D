@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "app_options.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
@@ -98,9 +99,9 @@ void DesktopWorkspace::BuildHomePage() {
     auto* kinds = new QComboBox(homePage_);
     kinds->setObjectName(QStringLiteral("recentKind"));
     kinds->addItem(tr("All kinds"));
-    kinds->addItem(tr("Parts and assemblies"), QStringLiteral("spark3d"));
-    kinds->addItem(tr("Presentations"), QStringLiteral("spark3dshow"));
-    kinds->addItem(tr("Drawings"), QStringLiteral("spark3ddraw"));
+    kinds->addItem(tr("Parts and assemblies"), QStringLiteral("model"));
+    kinds->addItem(tr("Presentations"), QStringLiteral("presentation"));
+    kinds->addItem(tr("Drawings"), QStringLiteral("drawing"));
     recentRow->addWidget(kinds);
     auto* search = new QLineEdit(homePage_);
     search->setObjectName(QStringLiteral("recentSearch"));
@@ -119,12 +120,15 @@ void DesktopWorkspace::BuildHomePage() {
     recentFiles_->setWordWrap(true);
     recentFiles_->setTextElideMode(Qt::ElideMiddle);
     const auto filter = [this, search, kinds]() {
-        const QString ending = kinds->currentData().toString();
+        const QString wanted = kinds->currentData().toString();
         for (int i = 0; i < recentFiles_->count(); ++i) {
             auto* item = recentFiles_->item(i);
             const QFileInfo info(item->data(Qt::UserRole).toString());
-            item->setHidden(!info.fileName().contains(search->text(), Qt::CaseInsensitive) ||
-                            (!ending.isEmpty() && info.suffix().compare(ending, Qt::CaseInsensitive) != 0));
+            const auto kind = OwnFileOf(info.fileName());
+            const bool fits = wanted.isEmpty() || (wanted == QLatin1String("model")          ? package::IsModel(kind)
+                                                   : wanted == QLatin1String("presentation") ? kind == package::OwnFile::Presentation
+                                                                                             : kind == package::OwnFile::Drawing);
+            item->setHidden(!info.fileName().contains(search->text(), Qt::CaseInsensitive) || !fits);
         }
     };
     connect(search, &QLineEdit::textChanged, recentFiles_, filter);
@@ -227,9 +231,11 @@ QIcon DesktopWorkspace::PictureOf(const QString& file) {
     QPixmap empty(kPicture);
     empty.fill(Qt::transparent);
     QPainter painter(&empty);
-    const QString icon = file.endsWith(QStringLiteral(".spark3dshow"), Qt::CaseInsensitive) ? QStringLiteral("new-presentation")
-                         : file.endsWith(QStringLiteral(".spark3ddraw"), Qt::CaseInsensitive) ? QStringLiteral("new-drawing")
-                                                                                              : QStringLiteral("part");
+    const auto kind = OwnFileOf(file);
+    const QString icon = kind == package::OwnFile::Presentation ? QStringLiteral("new-presentation")
+                         : kind == package::OwnFile::Drawing    ? QStringLiteral("new-drawing")
+                         : kind == package::OwnFile::Assembly   ? QStringLiteral("assembly")
+                                                                : QStringLiteral("part");
     constexpr int kSide = 64;
     painter.drawPixmap((kPicture.width() - kSide) / 2, (kPicture.height() - kSide) / 2, MakeCadIcon(icon, kSide).pixmap(kSide, kSide));
     return QIcon(empty);
@@ -250,6 +256,17 @@ void DesktopWorkspace::KeepPicture(const QString& file) {
     const QString path = PicturePath(file);
     if (QDir().mkpath(QFileInfo(path).absolutePath())) {
         picture.copy(middle).save(path); // Only decoration, so a full disk is no reason for a message.
+    }
+}
+
+void DesktopWorkspace::MoveRecentFile(const QString& from, const QString& to) {
+    QFile::rename(PicturePath(from), PicturePath(to));
+    auto settings = Settings();
+    QStringList files = settings.value(kRecentFiles).toStringList();
+    if (const auto at = files.indexOf(QFileInfo(from).absoluteFilePath()); at >= 0) {
+        files[at] = QFileInfo(to).absoluteFilePath();
+        files.removeDuplicates();
+        settings.setValue(kRecentFiles, files);
     }
 }
 

@@ -58,14 +58,14 @@ TEST_F(DesktopRecoveryTest, OnlyUnsavedChangesAreCopied) {
     AddBox(10, 20, 30);
     workspace.SaveForRecovery();
     EXPECT_TRUE(Has(1));
-    PickFile(folder.filePath(QStringLiteral("saved.spark3d")));
+    PickFile(folder.filePath(QStringLiteral("saved.SPARK")));
     Run("file.save");
     EXPECT_TRUE(Has(0)) << status;
 }
 
 TEST_F(DesktopRecoveryTest, ACrashLosesNothingThatWasCopied) {
     AddBox(10, 20, 30);
-    const QString file = folder.filePath(QStringLiteral("part.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("part.SPARK"));
     PickFile(file);
     Run("file.save");
     AddBox(5, 5, 5, {50, 0, 0});

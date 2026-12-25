@@ -3,6 +3,7 @@
 #include "file_preview.hpp"
 
 #include "drawing_canvas.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/sheet_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
@@ -134,9 +135,9 @@ protected:
 };
 
 TEST_F(DrawingFileTest, ASizeOnTheSheetChangesTheOpenPart) {
-    SavePart("plate.spark3d", 60);
+    SavePart("plate.SPARK", 60);
     NewDrawing();
-    AddBase("plate.spark3d");
+    AddBase("plate.SPARK");
     ClickAndAccept(QStringLiteral("retrieveDimensionsButton"));
     ASSERT_FALSE(TheSheet().dimensions.empty()) << refusal;
     const auto wide = std::find_if(TheSheet().dimensions.begin(), TheSheet().dimensions.end(), [](const auto& each) { return each.anchors[0].edge.ends_with("/dx"); });
@@ -178,8 +179,8 @@ TEST_F(DrawingFileTest, ANewDrawingIsShownAsAWhole) {
 }
 
 TEST_F(DrawingFileTest, OneDrawingShowsSeveralParts) {
-    SavePart("plate.spark3d", 60);
-    SavePart("bar.spark3d", 30);
+    SavePart("plate.SPARK", 60);
+    SavePart("bar.SPARK", 30);
     NewDrawing();
     ASSERT_EQ(title, "Drawing4") << status;
     EXPECT_FALSE(workspace.IsModified());
@@ -190,7 +191,7 @@ TEST_F(DrawingFileTest, OneDrawingShowsSeveralParts) {
         Accept(panel, {{"label", 1}});
     });
     ASSERT_EQ(TheSheet().views.size(), 1U) << refusal;
-    AddBase("plate.spark3d");
+    AddBase("plate.SPARK");
     ASSERT_EQ(TheSheet().views.size(), 2U) << refusal;
     EXPECT_DOUBLE_EQ(WidthOf(0), 30.0);
     EXPECT_DOUBLE_EQ(WidthOf(1), 60.0);
@@ -207,7 +208,7 @@ TEST_F(DrawingFileTest, OneDrawingShowsSeveralParts) {
 }
 
 TEST_F(DrawingFileTest, OnlyTheTabsOfDrawingsAreThere) {
-    SavePart("plate.spark3d", 60);
+    SavePart("plate.SPARK", 60);
     NewDrawing();
     for (const char* gone : {"3D Model", "Sketch", "Inspect", "Environments", "Presentation", "Render"}) {
         EXPECT_FALSE(Tabs().contains(QLatin1String(gone))) << gone;
@@ -244,16 +245,16 @@ TEST_F(DrawingFileTest, OnlyTheTabsOfDrawingsAreThere) {
 }
 
 TEST_F(DrawingFileTest, TheFileIsSavedAndOpenedAgain) {
-    SavePart("plate.spark3d", 60);
-    SavePart("bar.spark3d", 30);
+    SavePart("plate.SPARK", 60);
+    SavePart("bar.SPARK", 30);
     NewDrawing();
-    AddBase("bar.spark3d");
-    AddBase("plate.spark3d");
+    AddBase("bar.SPARK");
+    AddBase("plate.SPARK");
     Click(QStringLiteral("partsListButton"));
-    SaveDrawing("press.spark3ddraw");
+    SaveDrawing("press.SPARKD");
     EXPECT_FALSE(workspace.IsModified());
     EXPECT_EQ(title, "press");
-    const auto saved = LoadSheetFile(Place("press.spark3ddraw").toStdString());
+    const auto saved = LoadSheetFile(Place("press.SPARKD").toStdString());
     ASSERT_TRUE(saved) << saved.error;
     EXPECT_EQ(saved.value.models.size(), 2U);
     EXPECT_EQ(saved.value.properties.at("drawing").find(folder.path().toStdString()), std::string::npos) << "no folder names in the text";
@@ -264,7 +265,7 @@ TEST_F(DrawingFileTest, TheFileIsSavedAndOpenedAgain) {
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
     Click(QStringLiteral("closeAction"));
-    ASSERT_TRUE(workspace.OpenInTab(Place("press.spark3ddraw"))) << status;
+    ASSERT_TRUE(workspace.OpenInTab(Place("press.SPARKD"))) << status;
     EXPECT_EQ(title, "press");
     EXPECT_TRUE(Canvas().isVisible());
     ASSERT_EQ(TheSheet().views.size(), 2U);
@@ -273,23 +274,48 @@ TEST_F(DrawingFileTest, TheFileIsSavedAndOpenedAgain) {
     EXPECT_FALSE(workspace.IsModified());
 }
 
+TEST_F(DrawingFileTest, AnOldDrawingIsRenamedAndFindsItsRenamedPart) {
+    SavePart("bar.SPARK", 30);
+    NewDrawing();
+    AddBase("bar.SPARK");
+    SaveDrawing("press.SPARKD");
+    while (workspace.findChild<QToolButton*>(QStringLiteral("otherDocumentTab"))) {
+        Click(QStringLiteral("closeAction"));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+    Click(QStringLiteral("closeAction"));
+    // As an older version left it. The part was opened since then.
+    auto sheets = LoadSheetFile(Place("press.SPARKD").toStdString());
+    ASSERT_TRUE(sheets) << sheets.error;
+    ASSERT_EQ(sheets.value.models.size(), 1U);
+    sheets.value.models.begin()->second = spark3d::document::ComponentFileName(Place("bar.spark3d").toStdString());
+    ASSERT_TRUE(spark3d::document::SaveSheetFile(sheets.value, Place("press.spark3ddraw").toStdString()));
+    ASSERT_TRUE(QFile::remove(Place("press.SPARKD")));
+
+    ASSERT_TRUE(workspace.OpenInTab(Place("press.spark3ddraw"))) << status;
+    EXPECT_TRUE(QFile::exists(Place("press.SPARKD")));
+    EXPECT_FALSE(QFile::exists(Place("press.spark3ddraw")));
+    ASSERT_EQ(TheSheet().views.size(), 1U);
+    EXPECT_DOUBLE_EQ(WidthOf(0), 30.0);
+}
+
 TEST_F(DrawingFileTest, AViewerReadsTheSameSheet) {
     // The phone shows drawings without this workspace.
-    SavePart("plate.spark3d", 60);
-    SavePart("bar.spark3d", 30);
+    SavePart("plate.SPARK", 60);
+    SavePart("bar.SPARK", 30);
     NewDrawing();
-    AddBase("bar.spark3d");
-    AddBase("plate.spark3d");
+    AddBase("bar.SPARK");
+    AddBase("plate.SPARK");
     Click(QStringLiteral("partsListButton"));
     ClickAndAccept(QStringLiteral("retrieveDimensionsButton"));
-    SaveDrawing("press.spark3ddraw");
+    SaveDrawing("press.SPARKD");
     const auto shown = Export(QStringLiteral("exportDrawingDxfButton"), QStringLiteral("here.dxf"));
 
     QString problem;
-    const QImage preview = spark3d::ui::desktop::PreviewOf(Place("press.spark3ddraw").toStdString(), 300, problem);
+    const QImage preview = spark3d::ui::desktop::PreviewOf(Place("press.SPARKD").toStdString(), 300, problem);
     EXPECT_EQ(std::max(preview.width(), preview.height()), 300) << problem.toStdString();
     EXPECT_NE(preview.width(), preview.height()) << "a sheet of paper";
-    const auto read = spark3d::ui::sheets::LoadDrawing(Place("press.spark3ddraw").toStdString());
+    const auto read = spark3d::ui::sheets::LoadDrawing(Place("press.SPARKD").toStdString());
     ASSERT_TRUE(read) << read.error;
     EXPECT_TRUE(read.value.problems.empty()) << read.value.problems.front();
     ASSERT_TRUE(spark3d::drawing::ExportDxf(read.value.Compose(0), Place("there.dxf").toStdString()));
@@ -300,9 +326,9 @@ TEST_F(DrawingFileTest, AViewerReadsTheSameSheet) {
 }
 
 TEST_F(DrawingFileTest, TheDrawingFollowsItsParts) {
-    SavePart("plate.spark3d", 60);
+    SavePart("plate.SPARK", 60);
     NewDrawing();
-    AddBase("plate.spark3d");
+    AddBase("plate.SPARK");
     ChooseInMenu(QStringLiteral("plate"), QStringLiteral("Open"));
     ASSERT_EQ(title, "plate");
     AddBox(100, 40, 20);
@@ -311,28 +337,28 @@ TEST_F(DrawingFileTest, TheDrawingFollowsItsParts) {
 }
 
 TEST_F(DrawingFileTest, AMissingPartCanBeReplaced) {
-    SavePart("plate.spark3d", 60);
-    SavePart("bar.spark3d", 30);
+    SavePart("plate.SPARK", 60);
+    SavePart("bar.SPARK", 30);
     NewDrawing();
-    AddBase("plate.spark3d");
-    SaveDrawing("press.spark3ddraw");
+    AddBase("plate.SPARK");
+    SaveDrawing("press.SPARKD");
     Click(QStringLiteral("closeAction"));
     ShowDocument(QStringLiteral("plate"));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     Click(QStringLiteral("closeAction"));
-    ASSERT_TRUE(QFile::remove(Place("plate.spark3d")));
-    ASSERT_TRUE(workspace.OpenInTab(Place("press.spark3ddraw"))) << status;
-    EXPECT_NE(Error().find("plate.spark3d is not where"), std::string::npos) << Error();
+    ASSERT_TRUE(QFile::remove(Place("plate.SPARK")));
+    ASSERT_TRUE(workspace.OpenInTab(Place("press.SPARKD"))) << status;
+    EXPECT_NE(Error().find("plate.SPARK is not where"), std::string::npos) << Error();
     ASSERT_EQ(TheSheet().views.size(), 1U) << "the view waits for the part";
 
-    ChooseInMenu(QStringLiteral("plate (missing)"), QStringLiteral("Replace Model..."), Place("bar.spark3d"));
+    ChooseInMenu(QStringLiteral("plate (missing)"), QStringLiteral("Replace Model..."), Place("bar.SPARK"));
     EXPECT_DOUBLE_EQ(WidthOf(0), 30.0) << Error();
     EXPECT_TRUE(workspace.IsModified());
     EXPECT_NE(SheetRow(QStringLiteral("bar")), nullptr);
 }
 
 TEST_F(DrawingFileTest, ADrawingInsideAPartMovesIntoItsOwnFile) {
-    SavePart("plate.spark3d", 60);
+    SavePart("plate.SPARK", 60);
     QTimer::singleShot(50, &workspace, [&]() { workspace.findChild<QDialog*>(QStringLiteral("newDocumentDialog"))->accept(); });
     Click(QStringLiteral("openDrawingButton"));
     ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
@@ -341,9 +367,9 @@ TEST_F(DrawingFileTest, ADrawingInsideAPartMovesIntoItsOwnFile) {
     });
     const auto dimensions = TheSheet().dimensions.size();
     ASSERT_GT(dimensions, 0U);
-    PickFile(Place("plate.spark3ddraw"));
+    PickFile(Place("plate.SPARKD"));
     Click(QStringLiteral("saveDrawingAsFileAction"));
-    ASSERT_TRUE(QFile::exists(Place("plate.spark3ddraw"))) << status;
+    ASSERT_TRUE(QFile::exists(Place("plate.SPARKD"))) << status;
     EXPECT_FALSE(workspace.IsModified());
     EXPECT_EQ(TheSheet().dimensions.size(), dimensions);
     EXPECT_TRUE(Canvas().Graphics().lost.empty()) << "the dimensions still find their edges";
@@ -359,17 +385,17 @@ TEST_F(DrawingFileTest, APartWithoutAFileIsSavedFirst) {
 }
 
 TEST_F(DrawingFileTest, DrawingFilesArePrinted) {
-    SavePart("plate.spark3d", 60);
+    SavePart("plate.SPARK", 60);
     NewDrawing();
-    AddBase("plate.spark3d");
-    SaveDrawing("press.spark3ddraw");
+    AddBase("plate.SPARK");
+    SaveDrawing("press.SPARKD");
     EXPECT_TRUE(Export(QStringLiteral("exportDrawingButton"), QStringLiteral("press.pdf")).startsWith("%PDF")) << status;
     // From another document, so that the drawing is read from its file
     Click(QStringLiteral("closeAction"));
     ASSERT_EQ(title, "plate");
     const QString all = Place("all.pdf");
     ClickAndUse(QStringLiteral("printDrawingsButton"), [&](QDialog& panel) {
-        PickFile(Place("press.spark3ddraw"));
+        PickFile(Place("press.SPARKD"));
         panel.findChild<QPushButton*>(QStringLiteral("addFiles"))->click();
         EXPECT_EQ(panel.findChild<QListWidget*>(QStringLiteral("documents"))->count(), 3) << "two are open";
         PickFile(all);

@@ -133,7 +133,7 @@ void DesktopWorkspace::OnMakeComponents() {
         if (!state) {
             return state.error;
         }
-        const QString file = QDir(folder).filePath(name + QStringLiteral(".spark3d"));
+        const QString file = QDir(folder).filePath(name + QString::fromStdString(std::string(document::EndingFor(state.value))));
         if (const auto saved = document::SaveDocument(state.value, ToPath(file)); !saved) {
             return saved.error;
         }

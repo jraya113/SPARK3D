@@ -7,6 +7,7 @@
 #include "drawing_canvas.hpp"
 #include "file_dialogs.hpp"
 #include "model_files.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "part_files.hpp"
 #include "picked_file.hpp"
@@ -19,10 +20,12 @@
 #include "spark3d/document/imported_body.hpp"
 #include "spark3d/document/openrocket_import.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
+#ifdef SPARK3D_HAS_PDM
+#include "spark3d/services/pdm/workspace.hpp"
+#endif
 
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLabel>
@@ -56,16 +59,6 @@ constexpr const char* kRocketFlight = "rocketFlight";
 // Only in the automatic copy of a presentation, which holds the model too
 constexpr const char* kPresentedModel = "presentationModel";
 constexpr const char* kPresentedView = "presentationView";
-
-struct FileKind {
-    QString ending;
-    QString title;
-    QString filter;
-};
-
-QString DocumentFilter() {
-    return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
-}
 
 } // namespace
 
@@ -209,25 +202,20 @@ bool DesktopWorkspace::OnSave() {
     return documentPath_.isEmpty() ? OnSaveAs() : SaveTo(documentPath_);
 }
 
+package::OwnFile DesktopWorkspace::KindOfFile() const {
+    using package::OwnFile;
+    return presentation_ ? OwnFile::Presentation : drawingFile_ ? OwnFile::Drawing : IsAssembly() ? OwnFile::Assembly : OwnFile::Part;
+}
+
 bool DesktopWorkspace::OnSaveAs() {
     if (!OnFinishSketch()) {
         return false;
     }
-    const FileKind kind = presentation_  ? FileKind{QStringLiteral("spark3dshow"), tr("Save Presentation"), tr("SPARK3D Presentations (*.spark3dshow)")}
-                          : drawingFile_ ? FileKind{kDrawingFileEnding.mid(1), tr("Save Drawing"), tr("SPARK3D Drawings (*.spark3ddraw)")}
-                                         : FileKind{QStringLiteral("spark3d"), tr("Save Document"), DocumentFilter()};
+    const QString title = presentation_ ? tr("Save Presentation") : drawingFile_ ? tr("Save Drawing") : tr("Save Document");
     // As in Autodesk Inventor, a new drawing gets the folder of its model.
     const QString folder = drawingFile_ && !drawingFile_->latest.isEmpty() ? QFileInfo(drawingFile_->latest).absolutePath() + QLatin1Char('/') : QString();
-    const QString suggestion = documentPath_.isEmpty() ? folder + documentName_ + QLatin1Char('.') + kind.ending : documentPath_;
-    files::Dialog dialog(this, kind.title, suggestion, kind.filter);
-    dialog.setAcceptMode(QFileDialog::AcceptSave);
-    // The dialog adds the extension itself, so that it can ask before replacing that very file.
-    dialog.setDefaultSuffix(kind.ending);
-    dialog.selectFile(suggestion);
-    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
-        return false;
-    }
-    return SaveTo(dialog.selectedFiles().front());
+    const QString file = AskWhereToSave(this, title, documentPath_.isEmpty() ? folder + documentName_ + EndingOfNew(KindOfFile()) : documentPath_, KindOfFile());
+    return !file.isEmpty() && SaveTo(file);
 }
 
 document::DocumentState DesktopWorkspace::WholeState(const QString& file, QStringList* left) const {
@@ -330,6 +318,11 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
                                .arg(file, left.join(QStringLiteral(", "))));
         return true;
     }
+    if (KindOfFile() == package::OwnFile::Assembly && OwnFileOf(file) == package::OwnFile::Part) {
+        // Renaming it here would break the links of other files.
+        emit StatusMessage(tr("Saved %1. It is an assembly now. Save As gives it the ending %2.").arg(file, EndingOfNew(package::OwnFile::Assembly)));
+        return true;
+    }
     emit StatusMessage(sheetPath_.isEmpty() || !SheetBeside(file).isEmpty()
                            ? tr("Saved %1").arg(file)
                            : tr("Saved %1. It does not remember its spreadsheet, because that is in another folder. "
@@ -353,9 +346,39 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     return true;
 }
 
+QString DesktopWorkspace::WithNewEnding(const QString& file, package::OwnFile kind, QString& note) {
+    const QFileInfo info(file);
+    // A tablet lets an app write to a picked file, but not rename it.
+    if (!package::HasOldEnding(file.toStdString()) || file.contains(QStringLiteral("://")) || !CoreCanOpen(file) || info.isSymLink()) {
+        return file;
+    }
+#ifdef SPARK3D_HAS_PDM
+    if (services::pdm::Workspace::Find(ToPath(file))) {
+        return file; // The vault knows it by its name.
+    }
+#endif
+    const QString named = WithEndingOfNew(file, kind);
+    // Other files ask for the old name, which could mean the part or the assembly when both are there.
+    const auto other = kind == package::OwnFile::Part ? package::OwnFile::Assembly : kind == package::OwnFile::Assembly ? package::OwnFile::Part : kind;
+    for (const QString& taken : {named, WithEndingOfNew(file, other)}) {
+        if (QFileInfo::exists(taken)) {
+            note = tr("Opened %1. It keeps its old ending, because there is a file %2 already.").arg(file, QFileInfo(taken).fileName());
+            return file;
+        }
+    }
+    // Never replaces a file, also not one that came just now.
+    if (!info.isWritable() || !QFile::rename(file, named)) {
+        note = tr("Opened %1. It keeps its old ending, because it cannot be renamed.").arg(file);
+        return file;
+    }
+    MoveRecentFile(file, named);
+    note = tr("Opened %1. SPARK3D gave it the new ending.").arg(named);
+    return named;
+}
+
 bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument* recovered) {
     // A copy names its pictures and its spreadsheet from the place of the document.
-    const QString place = recovered ? recovered->original : file;
+    QString place = recovered ? PresentFile(recovered->original) : file;
     const QFileInfo info(place);
     const PickedFile picked(file);
     if (!picked.Error().isEmpty()) {
@@ -366,9 +389,9 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     const QString& path = picked.ReadablePath();
     // Android's file addresses have no extension, but the copy is named like the file.
     const bool isRocket = path.endsWith(QStringLiteral(".ork"), Qt::CaseInsensitive);
-    const bool isOwn = path.endsWith(QStringLiteral(".spark3d"), Qt::CaseInsensitive);
-    const bool isPresentation = path.endsWith(QStringLiteral(".spark3dshow"), Qt::CaseInsensitive);
-    bool isDrawing = path.endsWith(kDrawingFileEnding, Qt::CaseInsensitive);
+    const bool isOwn = IsModelFile(path);
+    const bool isPresentation = OwnFileOf(path) == package::OwnFile::Presentation;
+    bool isDrawing = OwnFileOf(path) == package::OwnFile::Drawing;
     std::optional<Presentation> presentation;
     kernel::Result<document::DocumentState> state;
     QString note;
@@ -455,6 +478,11 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         QMessageBox::critical(this, tr("Open"), reason);
         return false;
     }
+    QString renaming;
+    if (!recovered && (isOwn || isPresentation || isDrawing)) {
+        const auto kind = isPresentation ? package::OwnFile::Presentation : isDrawing ? package::OwnFile::Drawing : package::OwnFileOf(document::EndingFor(state.value));
+        place = WithNewEnding(file, kind, renaming);
+    }
 
     if (inSketch_) {
         ExitSketchMode();
@@ -512,7 +540,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         }
     }
     if (!recovered) {
-        AddRecentFile(file);
+        AddRecentFile(place);
     }
     ShowHome(false);
     ClearError();
@@ -564,7 +592,10 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         box->open();
         emit StatusMessage(text);
     } else {
-        emit StatusMessage(recovered ? tr("Recovered %1. Save it to keep the changes.").arg(shownName) : repairs.isEmpty() ? tr("Opened %1").arg(file) : tr("Opened %1.").arg(file) + repairs);
+        emit StatusMessage(recovered             ? tr("Recovered %1. Save it to keep the changes.").arg(shownName)
+                           : !renaming.isEmpty() ? renaming
+                           : repairs.isEmpty()   ? tr("Opened %1").arg(file)
+                                                 : tr("Opened %1.").arg(file) + repairs);
         if (!sheetPath_.isEmpty()) {
             UpdateFromSheet();
         }

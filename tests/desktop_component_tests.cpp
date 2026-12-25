@@ -24,7 +24,7 @@ protected:
         f.type = FeatureType::Box;
         f.parameters = {{"dx", 40}, {"dy", 30}, {"dz", height}};
         EXPECT_TRUE(part.AddFeature(f).ok);
-        const QString path = folder.filePath(QString::fromLatin1(name) + QStringLiteral(".spark3d"));
+        const QString path = folder.filePath(QString::fromLatin1(name) + QStringLiteral(".SPARK"));
         EXPECT_TRUE(spark3d::document::SaveDocument(part.ExportState(), path.toStdString()).ok);
         return path;
     }
@@ -60,7 +60,7 @@ TEST_F(DesktopComponentTest, PartsOnAnotherComputerAreAskedAboutOnce) {
     DocumentSession assembly;
     FeatureNode placed;
     placed.type = FeatureType::Component;
-    placed.componentFile = "//server/parts/block.spark3d";
+    placed.componentFile = "//server/parts/block.SPARK";
     placed.component = std::make_shared<const document::ComponentPart>();
     auto state = assembly.ExportState();
     placed.id = "feature_1";
@@ -72,7 +72,7 @@ TEST_F(DesktopComponentTest, PartsOnAnotherComputerAreAskedAboutOnce) {
     const auto text = document::SerializeDocument(state);
     ASSERT_TRUE(text.ok) << text.error;
     const package::Entry entry{std::string(package::kDocumentEntry), text.value};
-    const QString file = folder.filePath(QStringLiteral("press.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("press.SPARK"));
     QFile out(file);
     ASSERT_TRUE(out.open(QIODevice::WriteOnly));
     out.write(QByteArray::fromStdString(package::Write({&entry, 1}).value()));
@@ -89,7 +89,7 @@ TEST_F(DesktopComponentTest, PartsOnAnotherComputerAreAskedAboutOnce) {
     ASSERT_TRUE(workspace.OpenFile(file)) << Error();
     EXPECT_TRUE(question.contains(QStringLiteral("\"server\""))) << question.toStdString();
     ASSERT_EQ(session.ListFeatures().size(), 2u);
-    EXPECT_EQ(session.ListFeatures()[1].componentFile, document::ComponentFileName(folder.filePath(QStringLiteral("block.spark3d")).toStdString()));
+    EXPECT_EQ(session.ListFeatures()[1].componentFile, document::ComponentFileName(folder.filePath(QStringLiteral("block.SPARK")).toStdString()));
     EXPECT_EQ(session.ListBodies().size(), 2u) << Error();
     ASSERT_TRUE(workspace.OpenFile(file)) << "and nothing is asked again: " << Error();
 }
@@ -147,7 +147,7 @@ TEST_F(DesktopComponentTest, ChangedPartFilesAreTakenOver) {
 
 TEST_F(DesktopComponentTest, AnAssemblySaysThatAPartHasChanged) {
     Place(SaveBlock("block", 10));
-    PickFile(folder.filePath(QStringLiteral("frame.spark3d")));
+    PickFile(folder.filePath(QStringLiteral("frame.SPARK")));
     Run("file.save_as");
     const auto leaveAndComeBack = [this]() {
         Run("file.new");
@@ -178,14 +178,14 @@ TEST_F(DesktopComponentTest, AnAssemblySaysThatAPartHasChanged) {
 
 TEST_F(DesktopComponentTest, OpeningNamesTheMissingParts) {
     const QString block = SaveBlock("block", 10);
-    const QString assembly = folder.filePath(QStringLiteral("assembly.spark3d"));
+    const QString assembly = folder.filePath(QStringLiteral("assembly.SPARKS"));
     Place(block);
     PickFile(assembly);
     Run("file.save_as");
     EXPECT_NE(Row("assembly"), nullptr) << "the browser shows the new name";
     ASSERT_TRUE(QFile::remove(block));
     ASSERT_TRUE(workspace.OpenFile(assembly));
-    EXPECT_NE(Error().find("block.spark3d was not found"), std::string::npos) << Error();
+    EXPECT_NE(Error().find("block.SPARK was not found"), std::string::npos) << Error();
     ASSERT_EQ(session.ListFeatures().size(), 1u);
 
     // The assembly cannot be placed in itself.
@@ -349,7 +349,7 @@ TEST_F(DesktopComponentTest, AnotherPartIsPutInTheSamePlace) {
 
 TEST_F(DesktopComponentTest, APartIsOpenedFromItsAssemblyAndBack) {
     const QString block = SaveBlock("block", 10);
-    const QString assembly = folder.filePath(QStringLiteral("assembly.spark3d"));
+    const QString assembly = folder.filePath(QStringLiteral("assembly.SPARKS"));
     Place(block);
     Place(block, {{"y", 100}});
     PickFile(assembly);
@@ -486,7 +486,7 @@ TEST_F(DesktopComponentTest, SomePartsOfAnAssemblyAreLoadedLater) {
         Accept(panel);
     });
     EXPECT_EQ(session.ListBodies().size(), 1U);
-    const QString file = folder.filePath(QStringLiteral("large.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("large.SPARK"));
     ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), file.toStdString()));
 
     // It opens with the same choice as before.
@@ -537,7 +537,7 @@ TEST_F(DesktopComponentTest, APointCloudIsAttachedAndHidden) {
     ASSERT_NE(Row("scan"), nullptr);
 
     // The document names the file from its own folder, whatever that is called.
-    const QString saved = folder.filePath(QStringLiteral("site.spark3d"));
+    const QString saved = folder.filePath(QStringLiteral("site.SPARK"));
     ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), saved.toStdString()));
     const auto text = spark3d::document::ReadDocumentText(saved.toStdString());
     ASSERT_TRUE(text);
@@ -641,7 +641,7 @@ TEST_F(DesktopComponentTest, DesignViewsKeepWhatIsHidden) {
 }
 
 TEST_F(DesktopComponentTest, APartFollowsThePatternOfTheClickedPart) {
-    const QString strip = folder.filePath(QStringLiteral("strip.spark3d"));
+    const QString strip = folder.filePath(QStringLiteral("strip.SPARK"));
     {
         DocumentSession part;
         FeatureNode f;
@@ -710,7 +710,7 @@ TEST_F(DesktopComponentTest, APartFollowsThePatternOfTheClickedPart) {
 TEST_F(DesktopComponentTest, SimplifySavesALightPart) {
     Place(SaveBlock("block", 10));
     Place(SaveBlock("plate", 40), {{"y", 100}});
-    const QString file = folder.filePath(QStringLiteral("light.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("light.SPARK"));
     ClickAndUse(QStringLiteral("simplifyButton"), [&](QDialog& panel) {
         panel.findChild<QDoubleSpinBox*>(QStringLiteral("smallest"))->setValue(20.0);
         PickFile(file);
@@ -938,7 +938,7 @@ TEST_F(DesktopComponentTest, TheExplodedViewIsDraggedAndSaved) {
     EXPECT_NEAR(lowest("body_2"), start - 40, 2);
     EXPECT_EQ(session.ContentId(), content); // Only the view
 
-    const QString file = folder.filePath(QStringLiteral("assembly.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("assembly.SPARKS"));
     PickFile(file);
     Run("file.save_as");
     Click(QStringLiteral("presentationExplodeButton")); // The same view, from the other tab
@@ -975,9 +975,9 @@ TEST_F(DesktopComponentTest, IMatesConnectAPartWhenItIsPlaced) {
     });
     EXPECT_EQ(session.Record("imates"), "");
     Run("file.new");
-    Place(folder.filePath(QStringLiteral("base.spark3d")));
+    Place(folder.filePath(QStringLiteral("base.SPARK")));
     ExpectAdded(FeatureType::Component, 1);
-    Place(folder.filePath(QStringLiteral("top.spark3d")), {{"z", 80}});
+    Place(folder.filePath(QStringLiteral("top.SPARK")), {{"z", 80}});
     ASSERT_EQ(session.ListFeatures().size(), 3u) << status;
     EXPECT_EQ(session.ListFeatures().back().type, FeatureType::Constraint);
     EXPECT_EQ(status, "Connected by iMates: Seat.");
@@ -997,7 +997,7 @@ TEST_F(DesktopComponentTest, APartAdaptsToTheOnesAroundIt) {
     f.parameters = {{"dx", 30}, {"dy", 5}, {"dz", 5}};
     f.formulas = {{"dx", "Length"}};
     ASSERT_TRUE(bar.AddFeature(f).ok);
-    const QString path = folder.filePath(QStringLiteral("bar.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("bar.SPARK"));
     ASSERT_TRUE(spark3d::document::SaveDocument(bar.ExportState(), path.toStdString()).ok);
     const QString block = SaveBlock("block", 10);
     Place(block);
@@ -1036,7 +1036,7 @@ TEST_F(DesktopComponentTest, APartAdaptsToTheOnesAroundIt) {
         return file.readAll();
     };
     const QByteArray old = contents();
-    EXPECT_TRUE(update(QMessageBox::No).contains(QStringLiteral("bar.spark3d"))) << "names the file";
+    EXPECT_TRUE(update(QMessageBox::No).contains(QStringLiteral("bar.SPARK"))) << "names the file";
     EXPECT_EQ(contents(), old);
     EXPECT_NEAR(Volume(LastBody()), 59.0 * 25.0, 1e-6);
     EXPECT_NE(status.find("stay as they are"), std::string::npos) << status;
