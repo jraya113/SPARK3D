@@ -5422,7 +5422,7 @@ Others can still open the last version, but not change it. Files that are not ch
 
 Stores your changes as a new version, and lets others change the files again.
 
-The open document is saved first. Other parts of an assembly that you have checked out are listed too, and you can leave them out. Turn on **Keep the files checked out** to store a version and go on working.
+The open document is saved first. Other parts of an assembly that you have checked out are listed too, and you can leave them out. Turn on **Keep the files checked out** to store a version and go on working. A file that you didn't change gets no new version, and its comment isn't kept. SPARK3D names such files afterwards.
 
 #### Undo Check-Out {#pdmUndoCheckOutButton icon=pdm-undo-check-out}
 

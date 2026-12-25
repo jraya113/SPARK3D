@@ -1518,18 +1518,33 @@ void PdmPage::CheckIn() {
                 }
                 ids.push_back(all[i].id);
             }
-            session_.Run<std::vector<std::string>>(
+            struct Result {
+                std::vector<std::string> added;
+                std::vector<std::string> unchanged;
+            };
+            session_.Run<Result>(
                 tr("Checking in"),
                 [ids, comment = dialog.Comment().toStdString(), keep = dialog.Keeps()](PdmSession::Access& access) {
-                    return access.files->CheckIn(ids, comment, keep);
+                    Result result;
+                    result.added = access.files->CheckIn(ids, comment, keep, &result.unchanged);
+                    return result;
                 },
-                [this, count = static_cast<int>(ids.size())](const std::vector<std::string>& added) {
-                    QStringList names;
-                    for (const auto& file : added) {
-                        names << Q(file);
+                [this, count = static_cast<int>(ids.size())](const Result& result) {
+                    const auto list = [](const std::vector<std::string>& files) {
+                        QStringList names;
+                        for (const auto& file : files) {
+                            names << Q(file);
+                        }
+                        return names.join(QStringLiteral(", "));
+                    };
+                    QString done = tr("Checked in %1.").arg(CountText(count));
+                    if (!result.added.empty()) {
+                        done += QLatin1Char(' ') + tr("New in the vault: %1.").arg(list(result.added));
                     }
-                    const QString done = tr("Checked in %1.").arg(CountText(count));
-                    Tell(names.isEmpty() ? done : done + QLatin1Char(' ') + tr("New in the vault: %1.").arg(names.join(QStringLiteral(", "))));
+                    if (!result.unchanged.empty()) {
+                        done += QLatin1Char(' ') + tr("No changes, so no new version and no comment: %1.").arg(list(result.unchanged));
+                    }
+                    Tell(done);
                     Reload();
                 },
                 [this](const Problem& problem) {

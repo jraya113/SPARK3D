@@ -437,6 +437,19 @@ TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
     ASSERT_EQ(Table("pdmVersions")->rowCount(), 2);
     EXPECT_EQ(Text("pdmVersions", 0, 5), "Added a foot");
 
+    // Without changes there is no new version, and the user is told so.
+    Click("pdmCheckOutButton");
+    Settle();
+    QString told;
+    const auto listening = QObject::connect(&Page(), &PdmPage::Message, [&](const QString& text) { told = text; });
+    NextCheckIn(QStringLiteral("Nothing new"), false);
+    Click("pdmCheckInButton");
+    Settle();
+    QObject::disconnect(listening);
+    EXPECT_EQ(told, QStringLiteral("Checked in 1 file. No changes, so no new version and no comment: bracket.spark3d."));
+    EXPECT_EQ(Text("pdmTable", 0, 3), "2");
+    EXPECT_EQ(Text("pdmTable", 0, 6), "");
+
     // The old version comes back into the 3D view.
     EXPECT_EQ(session.ListBodies().size(), 2u);
     Next<QInputDialog>([](QInputDialog& dialog) {
