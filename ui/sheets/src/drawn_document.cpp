@@ -4,6 +4,7 @@
 #include "spark3d/document/animation.hpp"
 #include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/cut_list.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/noted_threads.hpp"
 #include "spark3d/document/project_properties.hpp"
@@ -295,7 +296,7 @@ QString PartNameOf(const document::BomLine& line) {
 }
 
 drawing::DocumentInfo InfoOf(const document::ICommandSession& session, const std::string& name, const std::string& material, double density,
-                             const std::vector<document::BomLine>& lines) {
+                             const std::vector<document::BomLine>& lines, const document::DensityOf& densityOf) {
     // The document does not know who drew it, and the program must not guess.
     drawing::DocumentInfo info{name, material, QDate::currentDate().toString(Qt::ISODate).toStdString()};
     for (const auto& row : document::BomRows(lines, document::ReadBomSettings(session), document::BomView::Structured)) {
@@ -307,6 +308,16 @@ drawing::DocumentInfo InfoOf(const document::ICommandSession& session, const std
         }
     }
     info.versions = VersionRows(session);
+    for (const auto& row : document::CutListOf(session)) {
+        auto& cut = info.cuts.emplace_back();
+        cut.name = row.name + (row.bent ? QCoreApplication::translate("Sheets", ", bent").toStdString() : std::string()) + (row.material.empty() ? "" : ", " + row.material);
+        cut.quantity = row.quantity;
+        cut.length = row.length;
+        if (row.angles) {
+            cut.angles = {row.startAngle, row.endAngle};
+        }
+        cut.mass = row.volume * 1.0e-9 * (row.material.empty() ? density : densityOf(row.material, nullptr));
+    }
     info.density = density;
     info.unit = document::MillimetersIn(document::UnitOf(session));
     if (const auto annotations = mbd::Parse(session.Record(mbd::kAnnotationsRecord))) {

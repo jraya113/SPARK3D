@@ -18,7 +18,7 @@ using nlohmann::json;
 // and reference sizes, and the annotations of the model. 5 added cable harnesses, and parts that are
 // drawn apart. 6 added ordinates, arc lengths, centers by hand, flat patterns, shading, sketches,
 // pictures, custom tables and the standard of the dimensions.
-constexpr int kVersion = 6;
+constexpr int kVersion = 7;
 
 template <typename Enum>
 struct NamedValue {
@@ -135,7 +135,8 @@ constexpr std::array kTableKinds{NamedValue<TableKind>{TableKind::Parts, "parts"
                                  NamedValue<TableKind>{TableKind::HarnessPins, "harnessPins"},
                                  NamedValue<TableKind>{TableKind::Bends, "bends"},
                                  NamedValue<TableKind>{TableKind::Custom, "custom"},
-                                 NamedValue<TableKind>{TableKind::Versions, "versions"}};
+                                 NamedValue<TableKind>{TableKind::Versions, "versions"},
+                                 NamedValue<TableKind>{TableKind::Cuts, "cuts"}};
 constexpr std::array kNoteKinds{NamedValue<NoteKind>{NoteKind::Hole, "hole"}, NamedValue<NoteKind>{NoteKind::Chamfer, "chamfer"},
                                 NamedValue<NoteKind>{NoteKind::Bend, "bend"}, NamedValue<NoteKind>{NoteKind::Punch, "punch"}};
 
@@ -863,7 +864,7 @@ void Check(const Drawing& drawing) {
             take(table.id);
             // Lists of parts and welds name a view when the drawing shows several files.
             const bool ofView = table.kind == TableKind::Holes || table.kind == TableKind::Bends;
-            const bool ofFile = table.kind == TableKind::Parts || table.kind == TableKind::Welds || table.kind == TableKind::Versions;
+            const bool ofFile = table.kind == TableKind::Parts || table.kind == TableKind::Welds || table.kind == TableKind::Versions || table.kind == TableKind::Cuts;
             if (ofView || (ofFile && table.view != 0) ? !views.contains(table.view) : table.view != 0) {
                 throw std::runtime_error("a table has no view");
             }

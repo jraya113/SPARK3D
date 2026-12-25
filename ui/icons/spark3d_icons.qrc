@@ -641,6 +641,7 @@
         <file>svg/trim-surface.svg</file>
         <file>svg/trim.svg</file>
         <file>svg/undo.svg</file>
+        <file>svg/backspace.svg</file>
         <file>svg/union.svg</file>
         <file>svg/validate.svg</file>
         <file>svg/replace-component.svg</file>

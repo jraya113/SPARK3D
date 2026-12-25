@@ -1,5 +1,7 @@
 #include "touch_keys.hpp"
 
+#include "spark3d/ui/desktop/cad_icons.hpp"
+
 #include <QApplication>
 #include <QGridLayout>
 #include <QKeyEvent>
@@ -37,7 +39,13 @@ TouchKeys::TouchKeys(QWidget* parent)
     const QString point = locale().decimalPoint();
     add(QStringLiteral("0"), Qt::Key_0, QStringLiteral("0"), 2, 3);
     add(point, Qt::Key_Period, point, 1, 3);
-    add(QString(QChar(0x232B)), Qt::Key_Backspace, {}, 0, 3); // A sign for deleting backwards
+    add({}, Qt::Key_Backspace, {}, 0, 3);
+    // Not a character, because the fonts of Android have none for it
+    auto* back = findChild<QPushButton*>(QStringLiteral("key"));
+    back->setObjectName(QStringLiteral("keyBackspace"));
+    back->setAccessibleName(tr("Backspace"));
+    back->setIcon(MakeCadIcon(QStringLiteral("backspace"), 20));
+    back->setIconSize({20, 20});
     add(QStringLiteral("-"), Qt::Key_Minus, QStringLiteral("-"), 0, 4);
     add(QStringLiteral("/"), Qt::Key_Slash, QStringLiteral("/"), 1, 4);
     add(QStringLiteral("*"), Qt::Key_Asterisk, QStringLiteral("*"), 2, 4);

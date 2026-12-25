@@ -385,7 +385,8 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     if (drawingFile_) {
         return DrawingFileInfo();
     }
-    return sheets::InfoOf(session_, documentName_.toStdString(), activeMaterial_.name, activeMaterial_.density, PartLines());
+    return sheets::InfoOf(session_, documentName_.toStdString(), activeMaterial_.name, activeMaterial_.density, PartLines(),
+                          [this](const std::string& name, const document::ComponentPart*) { return MaterialNamed(name).density; });
 }
 
 void DesktopWorkspace::RefreshDrawing() {
@@ -1173,6 +1174,15 @@ void DesktopWorkspace::OnWeldTable() {
         return;
     }
     AddModelTable(drawing::TableKind::Welds, tr("Weld Table"));
+}
+
+void DesktopWorkspace::OnCutTable() {
+    GoToSheet();
+    if (drawing::InfoOf(DrawingInfo(), DrawnIdInUse()).cuts.empty()) {
+        Refuse(tr("The cut list is for frames, pipes and cables. The model has none of them."));
+        return;
+    }
+    AddModelTable(drawing::TableKind::Cuts, tr("Cut List"));
 }
 
 void DesktopWorkspace::OnHarnessSheet() {

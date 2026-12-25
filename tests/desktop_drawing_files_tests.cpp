@@ -231,6 +231,16 @@ TEST_F(DrawingFileTest, OnlyTheTabsOfDrawingsAreThere) {
     EXPECT_TRUE(Tabs().contains(QStringLiteral("3D Model")));
     ShowDocument(QStringLiteral("Drawing3"));
     EXPECT_TRUE(Canvas().isVisible());
+
+    // Parts have a tab with this name too.
+    for (int i = 0; i < ribbon->count(); ++i) {
+        if (ribbon->isTabVisible(i) && ribbon->tabText(i) == QStringLiteral("Annotate")) {
+            ribbon->setCurrentIndex(i);
+        }
+    }
+    ShowDocument(QStringLiteral("plate"));
+    EXPECT_FALSE(Canvas().isVisible()) << "The model shows, and not an empty sheet";
+    EXPECT_EQ(ribbon->tabText(ribbon->currentIndex()), QStringLiteral("3D Model"));
 }
 
 TEST_F(DrawingFileTest, TheFileIsSavedAndOpenedAgain) {

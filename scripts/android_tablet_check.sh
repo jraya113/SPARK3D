@@ -8,16 +8,22 @@ mkdir -p "$shots"
 # shellcheck source=scripts/android_screen.sh
 . "$(dirname "$0")/android_screen.sh"
 
-size_of() { stat -c %s "$shots/$1.png"; }
-
 shot empty
+colors empty
 tap "Add" 6
 shot add-menu
 tap "Box" 6
+shot box-panel
+# The panel asks for the size. Its preview goes with it, so only the new body stays.
+tap "OK" 6
 tap "Fit" 8
 shot box
-# A new part is empty, without a grid. A shaded box on its grid makes the picture more than twice as large.
-if [ "$(size_of box)" -lt $(($(size_of empty) * 3 / 2)) ]; then
+colors box
+# An empty part shows its grid in the middle. The box covers it.
+part="$(changed empty box)"
+rm -f "$shots/empty.raw" "$shots/box.raw"
+echo "The middle changed by $part %"
+if [ "$part" -lt 90 ]; then
   echo "::error::The 3D view does not show the box"
   exit 1
 fi

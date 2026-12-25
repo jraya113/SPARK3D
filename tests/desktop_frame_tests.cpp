@@ -9,6 +9,8 @@
 #include <QPushButton>
 #include <QTableWidget>
 
+#include <algorithm>
+
 namespace {
 
 using spark3d::tests::Drawing;
@@ -38,8 +40,9 @@ TEST_F(DesktopFrameTest, FrameAlongASketchGetsACutList) {
     ClickAndUse("frameButton", [&](QDialog& panel) {
         EXPECT_EQ(panel.findChild<QListWidget*>("sketches")->count(), 1);
         auto* family = panel.findChild<QComboBox*>("family");
-        auto* size = panel.findChild<QComboBox*>("size");
+        auto* size = panel.findChild<QComboBox*>("memberSize");
         EXPECT_EQ(size->currentText(), "SHS 40x40x3");
+        EXPECT_EQ(size->itemText(0), "SHS 15x15x1.5") << "The list goes from small to large";
         family->setCurrentIndex(0);
         EXPECT_EQ(size->currentText(), "IPE 80");
         EXPECT_TRUE(panel.findChild<QLabel*>("facts")->text().contains("7.64"))
@@ -60,6 +63,20 @@ TEST_F(DesktopFrameTest, FrameAlongASketchGetsACutList) {
         EXPECT_EQ(table->item(0, 2)->text(), "IPE 80");
         dialog.reject();
     });
+}
+
+TEST_F(DesktopFrameTest, ADrawingListsWhatToCut) {
+    AddBox(10, 10, 10);
+    Click("cutTableButton");
+    EXPECT_NE(Error().find("frames, pipes and cables"), std::string::npos) << Error();
+    AddSketch(Drawing().Rect({0, 0}, {600, 400}));
+    ClickAndAccept("frameButton");
+    Click("cutTableButton");
+    const auto& canvas = *workspace.findChild<spark3d::ui::desktop::DrawingCanvas*>("drawingCanvas");
+    ASSERT_EQ(canvas.CurrentSheet().tables.size(), 1U) << Error();
+    EXPECT_EQ(canvas.CurrentSheet().tables[0].kind, spark3d::drawing::TableKind::Cuts);
+    const auto& labels = canvas.Graphics().labels;
+    EXPECT_TRUE(std::any_of(labels.begin(), labels.end(), [](const auto& label) { return label.text == "640"; })) << "The long members with their miters";
 }
 
 TEST_F(DesktopFrameTest, CapsAndGussetsUseTheSelectedFaces) {

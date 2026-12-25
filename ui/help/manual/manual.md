@@ -598,7 +598,7 @@ Opens a flat drawing on a face or on a plane, and turns the view to look straigh
 
 On a round face, such as a shaft, the sketch lies on the plane that touches the face where you clicked, to the nearest degree. The **Angle** of the sketch in [Parameters](#parametersButton) turns it around the axis.
 
-The XZ plane opens from the front, with Z up.
+The XZ plane and planes offset from it open from the front, with Z up.
 
 You can also right-click a plane in the model browser and choose **New Sketch**.
 
@@ -3222,7 +3222,7 @@ The size follows the hole, and a seat decides about the head. A smaller hole for
 
 Puts beams, tubes or bars along the lines of sketches or the edges of a body, and joins them at the corners.
 
-1. Draw the frame as lines and arcs in one or more sketches, one line for each member. Or use the edges of a body.
+1. Draw the frame as lines and arcs in one or more sketches, one line for each member. A [3D Sketch](#sketch3dButton) works too, which suits legs and braces. Or use the edges of a body.
 2. Choose the **Section** and its **Size**.
 3. Choose how the **Corners** are made. A mitered corner cuts both members at half the angle. Otherwise one of them runs through and the other ends at its side.
 
@@ -3262,7 +3262,7 @@ These are the formulas of textbooks for a first design. They don't replace the p
 
 Lists the members of frames, pipes, bent tubes and wires with their length, the angles of their ends and their mass.
 
-Members that are the same share a line. The length is measured from tip to tip, on the body as it is now, so it includes trimmed ends. Plates, elbows and flanges are counted. Save the list as a CSV file to open it in a spreadsheet.
+Members that are the same share a line, and copies made with Mirror or a pattern count one by one. The length is measured from tip to tip, on the body as it is now, so it includes trimmed ends. Plates, elbows and flanges are counted. Save the list as a CSV file to open it in a spreadsheet.
 
 A bent tube also shows its **Bends**, in the order in which a bending machine takes them. Each has the straight length before it, how far to turn the tube, and the angle. The last number is the straight length that is left.
 
@@ -4776,6 +4776,12 @@ Double-click the list to choose its columns, their order and their headings. Eve
 Lists the welds of the model with their type, size, length, process and weight.
 
 It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
+
+#### Cut List on a drawing {#cutTableButton icon=cut-list}
+
+Lists the pieces to cut for the frames, pipes and wires of the model.
+
+Each line has the quantity, the length from tip to tip, how far the ends are off a square cut, and the mass. Pieces that are the same share a line, and plates and gussets are counted. The table follows the model. The [Cut List](#cutListButton) command on the Design tab shows the same list for the model and saves it for a spreadsheet.
 
 #### Harness {#harnessSheetButton icon=harness-drawing}
 

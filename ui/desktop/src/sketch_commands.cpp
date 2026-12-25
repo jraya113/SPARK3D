@@ -275,10 +275,8 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
     }
     sketchCanvas_->SetView(viewport_);
     sketchCanvas_->SetUnit(Unit());
-    // The XZ plane of the origin faces the back of the model.
-    const auto base = place.parameters.find(document::param::kPlane);
-    const bool fromBehind = place.targetFaceId.empty() && place.referenceFeatureId.empty() && base != place.parameters.end() &&
-                            static_cast<int>(base->second) == static_cast<int>(document::StandardPlane::XZ);
+    // The XZ plane of the origin, and the planes along it, face the back of the model.
+    const bool fromBehind = place.targetFaceId.empty() && place.plane.normal.y > 0.99999;
     sketchCanvas_->Open(refreshed.Data(), place.plane, std::move(model), std::move(corners), fromBehind);
     if (viewport_) {
         viewport_->FinishTurn();

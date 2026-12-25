@@ -5,6 +5,7 @@
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/routes.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -47,6 +48,15 @@ bool IsSkeleton(const document::SketchData& sketch) {
     return any;
 }
 
+/// The same for a 3D sketch. A spline is no line or arc.
+bool IsSkeleton(const kernel::Shape& curves) {
+    const auto edges = kernel::KernelAdapter::EnumerateEdges(curves);
+    return !edges.empty() && std::ranges::all_of(edges, [](const auto& edge) {
+        return edge.curveType == kernel::EdgeCurveType::Line ||
+               (edge.curveType == kernel::EdgeCurveType::Circle && !edge.closed);
+    });
+}
+
 QString Tenths(double value) {
     return QString::number(value, 'f', 1);
 }
@@ -85,7 +95,8 @@ void FeatureForm::RouteInputs() {
     std::string newest = workspace_.lastSketchId_;
     const auto features = workspace_.session_.ListFeatures();
     const auto usable = [](const FeatureNode& f) {
-        return f.type == FeatureType::Sketch && document::IsActive(f) && f.sketch && IsSkeleton(*f.sketch);
+        return document::IsActive(f) && ((f.type == FeatureType::Sketch && f.sketch && IsSkeleton(*f.sketch)) ||
+                                         (f.type == FeatureType::Sketch3D && IsSkeleton(f.curves)));
     };
     if (std::none_of(features.begin(), features.end(), [&](const auto& f) { return usable(f) && f.id == newest; })) {
         for (const auto& f : features) {

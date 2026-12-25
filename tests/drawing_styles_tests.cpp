@@ -11,10 +11,12 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -236,6 +238,19 @@ TEST_F(DrawingStylesTest, ATableListsTheSizesOfThePart) {
     EXPECT_TRUE(Find(Draw(), id, "SIZE")) << "A part without sizes";
     info_.versions = {{"SIZE", "LENGTH"}, {"Small", "80"}, {"Large", "120"}};
     EXPECT_TRUE(Find(Draw(), id, "120"));
+}
+
+TEST_F(DrawingStylesTest, ATableListsThePiecesToCut) {
+    const int id = AddTable(drawing_, Paper(), {0, TableKind::Cuts, TablePlace(Paper(), TableKind::Cuts), 0, {}, {}});
+    EXPECT_TRUE(Find(Draw(), id, "LENGTH")) << "A part without a frame";
+    info_.cuts = {{"SHS 60x60x4", 2, 860.0, std::array{45.0, 45.0}, 5.0}, {"Plate 120x120x10", 4, 0.0, std::nullopt, 1.13}};
+    const auto graphics = Draw();
+    for (const char* text : {"860", "45°", "10 kg", "Plate 120x120x10", "4.52 kg", "TOTAL", "1720", "14.52 kg"}) {
+        EXPECT_TRUE(Find(graphics, id, text)) << text;
+    }
+    const auto read = Parse(Serialize(drawing_));
+    ASSERT_TRUE(read.ok) << read.error;
+    EXPECT_EQ(FindTable(read.value.sheets[0], id)->kind, TableKind::Cuts);
 }
 
 TEST_F(DrawingStylesTest, BalloonsHaveSeveralShapes) {

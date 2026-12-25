@@ -55,8 +55,9 @@ struct Arranged {
 [[nodiscard]] QString PartNumberOf(const document::BomLine& line);
 [[nodiscard]] QString PartNameOf(const document::BomLine& line);
 
-/// For the title block and the tables. `density` is that of the material of the document, in kg/m³.
+/// For the title block and the tables. `material` and `density` are those of the document, in kg/m³, and
+/// `densityOf` knows the materials of single bodies.
 [[nodiscard]] drawing::DocumentInfo InfoOf(const document::ICommandSession& session, const std::string& name, const std::string& material,
-                                           double density, const std::vector<document::BomLine>& lines);
+                                           double density, const std::vector<document::BomLine>& lines, const document::DensityOf& densityOf);
 
 } // namespace spark3d::ui::sheets

@@ -5,6 +5,8 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Cut list on drawings**: The new Cut List table on a drawing lists the pieces of frames, pipes and cables with their lengths, end angles and mass. The tablet has it too, and also the Weld Table.
+- **Frames along 3D sketches**: Frame, Pipe and Harness follow the lines and arcs of a 3D Sketch.
 - **What your computer needs**: The manual lists the recommended computer, and how fast assemblies, stress studies and realistic pictures were on a tested one.
 - **SolidWorks and Inventor parts**: Open and Import read `.sldprt` and `.ipt` files on Windows and Linux. When SPARK3D can rebuild all their steps and the result has the same shape, the part opens with sketches and features that can be changed. Otherwise it opens with its exact shape, and SPARK3D names the step that it could not rebuild. Sheet metal parts of SolidWorks get their first sheet and rectangular walls back as sheet metal features.
 - **Regions of 3D scans**: Find Regions divides the mesh of a scan into flat, round and freeform regions and gives the diameters of holes and shafts, although the points of a scan are never quite right. Regions can be joined, split and painted by hand. Place Scan lines a scan up with the axes. Scan Deviation shows in color how far a model is from the scan. For Windows and Linux.
@@ -210,6 +212,12 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Mirrored frame members**: The cut list counts copies made with Mirror or a pattern one by one instead of as one bent tube, and Trim Member keeps all of them.
+- **Plates of End Cap**: A rectangle of its own size lies in the middle of the end instead of beside it.
+- **From a drawing back to its part**: The model shows again. From the Annotate tab, an empty sheet came up instead.
+- **Sizes of steel sections**: The lists of Frame and Content Center go from small to large. Files keep the sizes they were saved with.
+- **Sketches on planes along XZ**: They open from the front, like those on the XZ plane itself.
+- **Number pad on Android**: The key that deletes a digit shows its sign instead of an empty square.
 - **Home and Fit on a tablet**: Home left an empty part without its grid. Fit and Home now also leave room for the menu and the open panels.
 - **Zoom after a sketch**: Finishing a sketch went back to the old zoom, and a large sketch ran off the screen. The view now zooms out when it has to.
 - **Command panels on a tablet**: The rows and buttons are larger, a number pad is below them, and a tap on a value selects all of it, so that new digits replace it.

@@ -1299,7 +1299,7 @@ TEST(DrawingFile, ReadsVersionOne) {
     drop("\"sketches\":[],");
     drop("\"pictures\":[],");
     drop("\"partOrder\":[],");
-    text.replace(text.find("\"version\":6"), 11, "\"version\":1");
+    text.replace(text.find("\"version\":7"), 11, "\"version\":1");
     const auto read = Parse(text);
     ASSERT_TRUE(read.ok) << read.error;
     EXPECT_EQ(read.value.sheets.size(), 1U);

@@ -130,11 +130,21 @@ struct HarnessSheet {
     std::string problem{}; // Why it cannot be laid flat
 };
 
+/// A line of the cut list: pieces that are the same.
+struct CutPart {
+    std::string name; // "SHS 60x60x4"
+    int quantity = 1;
+    double length = 0.0;                         // In mm. 0 for plates and fittings
+    std::optional<std::array<double, 2>> angles; // How far the ends are off a square cut, in degrees
+    double mass = 0.0;                           // Of one of them, in kg. 0 when it is not known
+};
+
 /// What one of the files of a drawing knows, see Source.
 struct SourceInfo {
     std::vector<Part> parts{};
     double density = 0.0;
     std::vector<std::vector<std::string>> versions{};
+    std::vector<CutPart> cuts{};
 };
 
 /// What the document knows, for the title block and the parts list.
@@ -149,6 +159,7 @@ struct DocumentInfo {
     std::string tolerances{};                             // The general tolerance of the model, as TitleBlock has it
     std::vector<HarnessSheet> harnesses{};
     std::vector<std::vector<std::string>> versions{};     // The sizes of the part. The first row has the headings
+    std::vector<CutPart> cuts{};
     /// The properties of the document by their names in capital letters, such as "PART NUMBER". A title block can
     /// have each of them in angle brackets, and the title, the number, the author and the revision come from here
     /// unless the drawing has its own.

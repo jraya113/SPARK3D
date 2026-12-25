@@ -270,11 +270,25 @@ protected:
 
     /// Hands the command panel that opens next to `use`, which has to close it.
     void WhenPanelOpens(const std::function<void(QDialog&)>& use) {
-        QTimer::singleShot(150, workspace_.get(), [this, use]() {
-            auto* panel = workspace_->findChild<QDialog*>("commandPanel");
-            ASSERT_NE(panel, nullptr) << Toast();
-            use(*panel);
+        auto* poll = new QTimer(workspace_.get());
+        QObject::connect(poll, &QTimer::timeout, workspace_.get(), [this, poll, use, shown = 0, waited = 0]() mutable {
+            const auto panels = workspace_->findChildren<QDialog*>("commandPanel");
+            const auto panel = std::ranges::find_if(panels, [](const QDialog* each) { return each->isVisible(); });
+            if (panel == panels.end()) {
+                shown = 0;
+                if (++waited > 1200) {
+                    poll->stop();
+                    ADD_FAILURE() << "no panel opened. " << Toast();
+                }
+                return;
+            }
+            if (++shown < 3) { // Its place and the page around it settle first.
+                return;
+            }
+            poll->stop();
+            use(**panel);
         });
+        poll->start(50);
     }
 
     std::string Toast() const { return Bridge()->ToastMessage().toStdString(); }
@@ -659,13 +673,11 @@ TEST_F(TabletControlsTest, HistoryEditsSuppressesMovesAndDeletesSteps) {
     Click("To the end");
     EXPECT_FALSE(session_.ListFeatures().back().rolledBack);
 
-    QTimer::singleShot(150, [&]() {
-        if (auto* panel = workspace_->findChild<QDialog*>("commandPanel")) {
-            EXPECT_TRUE(Bridge()->PanelOpen());
-            EXPECT_TRUE(Bridge()->Handles().isEmpty());
-            panel->findChild<QDoubleSpinBox*>("dx")->setValue(25.0);
-            panel->accept();
-        }
+    WhenPanelOpens([&](QDialog& panel) {
+        EXPECT_TRUE(Bridge()->PanelOpen());
+        EXPECT_TRUE(Bridge()->Handles().isEmpty());
+        panel.findChild<QDoubleSpinBox*>("dx")->setValue(25.0);
+        panel.accept();
     });
     Click("Edit");
     QTest::qWait(200);
@@ -681,16 +693,14 @@ TEST_F(TabletControlsTest, OpenPanelTakesTheTaps) {
         edges.push_back(edge.id);
     }
     int picked = 0;
-    QTimer::singleShot(150, [&]() {
-        auto* panel = workspace_->findChild<QDialog*>("commandPanel");
-        ASSERT_NE(panel, nullptr);
+    WhenPanelOpens([&](QDialog& panel) {
         // The same feature as with the arrow, but from the desktop's command
         Pick(SelectionKind::Edge, "body_1", edges[0]);
         Pick(SelectionKind::Edge, "body_1", edges[1]);
         picked = static_cast<int>(viewport_->SelectedItems().size());
         EXPECT_TRUE(Bridge()->Handles().isEmpty());
         EXPECT_TRUE(Bridge()->Actions().isEmpty());
-        panel->accept();
+        panel.accept();
     });
     Bridge()->run("filletButton");
     QTest::qWait(400);
@@ -815,12 +825,10 @@ TEST_F(TabletControlsTest, EveryDesktopCommandIsReachable) {
 
 TEST_F(TabletControlsTest, MenuRunsADesktopCommand) {
     bool sawDialog = false;
-    QTimer::singleShot(150, [&]() {
-        // The panel of the command lies over the tablet interface, not over the hidden desktop.
-        if (auto* panel = workspace_->findChild<QDialog*>("commandPanel")) {
-            sawDialog = panel->isVisible();
-            panel->accept();
-        }
+    // The panel of the command lies over the tablet interface, not over the hidden desktop.
+    WhenPanelOpens([&](QDialog& panel) {
+        sawDialog = true;
+        panel.accept();
     });
     Click("Tools");
     Click("Sweep");
@@ -1027,14 +1035,13 @@ TEST_F(TabletControlsTest, SketchLeavesRoomForThePanelOfACommand) {
     Bridge()->tap(625.0, 700.0);
     ASSERT_TRUE(Bridge()->Sketch().value("hasSelection").toBool());
     bool seen = false;
-    QTimer::singleShot(300, [&]() {
-        auto* panel = workspace_->findChild<QDialog*>("commandPanel");
-        ASSERT_NE(panel, nullptr) << Toast();
+    WhenPanelOpens([&](QDialog& panel) {
+        QTest::qWait(150); // The page is drawn again.
         seen = true;
         EXPECT_TRUE(Bridge()->PageCovered());
         EXPECT_FALSE(Shows("Horizontal")) << "it lies over the panel";
         const QImage page = overlay_->grabFramebuffer();
-        const QRect place = panel->geometry();
+        const QRect place = panel.geometry();
         int drawn = 0;
         for (int y = place.top() + 2; y < place.bottom() - 2; ++y) {
             for (int x = place.left() + 2; x < place.right() - 2; ++x) {
@@ -1042,7 +1049,7 @@ TEST_F(TabletControlsTest, SketchLeavesRoomForThePanelOfACommand) {
             }
         }
         EXPECT_EQ(drawn, 0);
-        panel->reject();
+        panel.reject();
     });
     Bridge()->run("sketch.dimension");
     QTest::qWait(600);
@@ -1126,21 +1133,20 @@ TEST_F(TabletControlsTest, APanelThatFollowsAnotherIsNotCovered) {
     Click("History");
     ASSERT_TRUE(Shows("Items"));
     bool sawSecond = false;
-    QTimer::singleShot(150, [&]() {
-        ASSERT_NE(workspace_->findChild<QDialog*>("commandPanel"), nullptr);
+    WhenPanelOpens([&](QDialog& first) {
         EXPECT_FALSE(Shows("Items"));
+        const QString title = first.windowTitle();
+        WhenPanelOpens([&, title](QDialog& second) {
+            sawSecond = second.windowTitle() != title;
+            EXPECT_TRUE(Bridge()->PanelOpen());
+            EXPECT_FALSE(Shows("Items")) << "History lies over the panel";
+            second.reject();
+        });
         desktop_->RunCommand("chamferButton"); // Closes the panel and opens its own a little later
     });
-    QTimer::singleShot(500, [&]() {
-        auto* panel = workspace_->findChild<QDialog*>("commandPanel");
-        ASSERT_NE(panel, nullptr);
-        sawSecond = panel->isVisible();
-        EXPECT_TRUE(Bridge()->PanelOpen());
-        EXPECT_FALSE(Shows("Items")) << "History lies over the panel";
-        panel->reject();
-    });
     Bridge()->run("filletButton");
-    QTest::qWait(800);
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return sawSecond; }, 60000));
+    QTest::qWait(100);
     EXPECT_TRUE(sawSecond);
     EXPECT_FALSE(Bridge()->PanelOpen());
     EXPECT_TRUE(Shows("Items"));
@@ -1148,10 +1154,8 @@ TEST_F(TabletControlsTest, APanelThatFollowsAnotherIsNotCovered) {
 
 TEST_F(TabletControlsTest, AnotherCommandAsksAboutUnsavedChanges) {
     const auto edit = [&](QMessageBox::StandardButton answer) {
-        QTimer::singleShot(150, [&, answer]() {
-            auto* panel = workspace_->findChild<QDialog*>("commandPanel");
-            ASSERT_NE(panel, nullptr);
-            panel->findChild<QDoubleSpinBox*>("dz")->setValue(70.0);
+        WhenPanelOpens([&, answer](QDialog& panel) {
+            panel.findChild<QDoubleSpinBox*>("dz")->setValue(70.0);
             QTimer::singleShot(100, [answer]() {
                 auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
                 ASSERT_NE(box, nullptr);
@@ -1159,8 +1163,8 @@ TEST_F(TabletControlsTest, AnotherCommandAsksAboutUnsavedChanges) {
             });
             desktop_->RunCommand("edit.undo");
             if (answer == QMessageBox::Cancel) {
-                EXPECT_TRUE(panel->isVisible());
-                panel->reject();
+                EXPECT_TRUE(panel.isVisible());
+                panel.reject();
             }
         });
         desktop_->EditStep("seed");
@@ -1402,11 +1406,9 @@ TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
     EXPECT_FALSE(overlay_->testAttribute(Qt::WA_AlwaysStackOnTop)) << "it would hide the panels of the commands";
     EXPECT_FALSE(Bridge()->CanUndo()) << "the steps of the model are not those of the drawing";
 
-    QTimer::singleShot(200, [&]() {
-        auto* panel = workspace_->findChild<QDialog*>("commandPanel");
-        ASSERT_NE(panel, nullptr) << Toast();
-        panel->findChild<QComboBox*>("orientation")->setCurrentIndex(4); // Top
-        panel->accept();
+    WhenPanelOpens([](QDialog& panel) {
+        panel.findChild<QComboBox*>("orientation")->setCurrentIndex(4); // Top
+        panel.accept();
     });
     Click("Views");
     Click("Base View");
@@ -1529,11 +1531,7 @@ TEST_F(TabletControlsTest, AFingerDragsASelectedPart) {
     EXPECT_NEAR(leftOf(bodies[1].id).y, before.y, 1.0e-6) << "one step";
 
     // The arrows go away while the parts are apart, and a finger moves only the picture.
-    QTimer::singleShot(150, [&]() {
-        if (auto* panel = workspace_->findChild<QDialog*>("commandPanel")) {
-            panel->accept();
-        }
-    });
+    WhenPanelOpens([](QDialog& panel) { panel.accept(); });
     Bridge()->run("explodeButton");
     QTest::qWait(300);
     ASSERT_TRUE(viewport_->ShowsExplodedView()) << Toast();
@@ -1613,7 +1611,10 @@ TEST_F(TabletControlsTest, PanelsHaveLargeRowsAndDigits) {
         press("2");
         press("5");
         press("0");
-        press(QString(QChar(0x232B)));
+        const auto* back = keys->findChild<QPushButton*>("keyBackspace");
+        ASSERT_NE(back, nullptr);
+        EXPECT_FALSE(back->icon().isNull()) << "the fonts of Android have no character for it";
+        press("Backspace");
         press(QLocale().decimalPoint());
         press("5");
         panel.accept();

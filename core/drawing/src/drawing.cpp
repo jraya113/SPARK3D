@@ -618,7 +618,7 @@ void Remove(Sheet& sheet, int id) {
     // A list of the model's parts stays while another view shows the same file.
     for (auto& table : sheet.tables) {
         const View* of = FindView(std::as_const(sheet), table.view);
-        if (!of || !gone.contains(of->id) || (table.kind != TableKind::Parts && table.kind != TableKind::Welds && table.kind != TableKind::Versions)) {
+        if (!of || !gone.contains(of->id) || (table.kind != TableKind::Parts && table.kind != TableKind::Welds && table.kind != TableKind::Versions && table.kind != TableKind::Cuts)) {
             continue;
         }
         const int source = SourceOf(sheet, *of);

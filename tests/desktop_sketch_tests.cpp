@@ -1392,6 +1392,18 @@ TEST_F(SketchViewTest, TheXZPlaneOpensFromTheFrontAndUpright) {
     EXPECT_NEAR(session.ListFeatures().back().plane.normal.y, 1.0, 1.0e-9);
 }
 
+TEST_F(SketchViewTest, APlaneAlongXZOpensFromTheFrontToo) {
+    FeatureNode plane;
+    plane.type = FeatureType::WorkPlane;
+    plane.name = "Front of the frame";
+    plane.parameters = {{spark3d::document::param::kPlane, static_cast<double>(spark3d::document::StandardPlane::XZ)}, {spark3d::document::param::kOffset, -250.0}};
+    ASSERT_TRUE(session.AddFeature(plane).ok);
+    workspace.RefreshFromDocument();
+    StartOn("Front of the frame");
+    ASSERT_NE(Canvas(), nullptr) << status;
+    ExpectSide({0, -1, 0});
+}
+
 TEST_F(SketchViewTest, AnOpenSketchIsSeenWithoutPerspective) {
     LookFrom({0, 0, 1});
     ASSERT_FALSE(view->CaptureCameraState().parallelProjection);

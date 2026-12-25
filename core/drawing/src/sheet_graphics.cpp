@@ -976,6 +976,7 @@ DocumentInfo InfoOf(DocumentInfo info, std::optional<int> source) {
         info.parts = std::move(it->second.parts);
         info.density = it->second.density;
         info.versions = std::move(it->second.versions);
+        info.cuts = std::move(it->second.cuts);
     }
     info.sources.clear();
     return info;

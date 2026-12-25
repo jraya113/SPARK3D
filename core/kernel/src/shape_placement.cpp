@@ -286,6 +286,19 @@ Result<CylinderFace> DescribeCylinderFace(const Shape& shape, int faceIndex) {
     });
 }
 
+std::vector<Shape> SolidsIn(const Shape& shape) {
+    std::vector<Shape> found;
+    if (shape.IsNull()) {
+        return found;
+    }
+    ShapeMap solids;
+    TopExp::MapShapes(UnwrapShape(shape), TopAbs_SOLID, solids);
+    for (int i = 1; i <= solids.Extent(); ++i) {
+        found.push_back(WrapShape(solids.FindKey(i)));
+    }
+    return found;
+}
+
 Result<Shape> MakeCompound(const std::vector<Shape>& shapes) {
     if (shapes.empty()) {
         return Result<Shape>::Failure("There are no shapes to group");

@@ -110,7 +110,7 @@ Panel {
                     id: key
                     required property string modelData
                     readonly property bool isOk: modelData === "ok"
-                    property string text: modelData === "back" ? "⌫" : modelData === "sign" ? "±"
+                    property string text: modelData === "back" ? "" : modelData === "sign" ? "±"
                                         : isOk ? qsTr("Done") : modelData
                     visible: modelData.length > 0
                     width: (column.width - 18) / 4
@@ -118,6 +118,10 @@ Panel {
                     radius: 9
                     color: isOk ? Theme.accent : keyArea.pressed ? Theme.line : Theme.pressed
                     opacity: isOk && !keypad.valid ? 0.4 : 1.0
+                    CommandIcon { // The fonts of Android have no character for it
+                        anchors.centerIn: parent
+                        name: key.modelData === "back" ? "backspace" : ""
+                    }
                     Text {
                         textFormat: Text.PlainText
                         anchors.centerIn: parent

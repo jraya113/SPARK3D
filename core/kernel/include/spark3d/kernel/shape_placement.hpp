@@ -41,6 +41,9 @@ struct CopyToPlace {
 /// separate, so the volume of the result never counts shared space twice.
 [[nodiscard]] Result<Shape> UniteSolids(const std::vector<Shape>& shapes);
 
+/// Every solid of the shape on its own. A mirrored or repeated body can hold several.
+[[nodiscard]] std::vector<Shape> SolidsIn(const Shape& shape);
+
 /// Groups shapes without changing them, so overlapping solids stay separate.
 [[nodiscard]] Result<Shape> MakeCompound(const std::vector<Shape>& shapes);
 

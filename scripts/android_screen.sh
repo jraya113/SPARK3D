@@ -7,6 +7,27 @@ shot() {
   echo "$1: $(stat -c %s "$shots/$1.png") bytes"
 }
 
+# The colors of the screen as they are, for `changed`.
+colors() { adb exec-out screencap > "$shots/$1.raw"; }
+
+# How many percent of the middle of the screen changed between two `colors`.
+changed() {
+  python3 -I -c '
+import struct, sys
+a, b = (open(name, "rb").read() for name in sys.argv[1:])
+width, height = struct.unpack("<II", a[:8])
+start = len(a) - 4 * width * height
+if start < 0 or len(a) != len(b) or a[:8] != b[:8]:
+    sys.exit("The two pictures do not fit together")
+other = total = 0
+for y in range(height // 2 - 100, height // 2 + 100, 4):
+    for x in range(width // 2 - 100, width // 2 + 100, 4):
+        at = start + 4 * (y * width + x)
+        other += max(abs(a[at + i] - b[at + i]) for i in range(3)) > 20
+        total += 1
+print(100 * other // total)' "$shots/$1.raw" "$shots/$2.raw"
+}
+
 # The place of a button by its name, or nothing. Android reads the names to people who cannot see.
 place_of() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true

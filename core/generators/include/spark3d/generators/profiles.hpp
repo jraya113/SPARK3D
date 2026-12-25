@@ -57,6 +57,8 @@ struct ProfileSize {
 
 /// The sizes of a family. Saved documents hold their place in this list, so append and never reorder.
 [[nodiscard]] const std::vector<ProfileSize>& ProfileSizes(ProfileFamily family);
+/// Their places in that list from the smallest to the largest, by the numbers in their names.
+[[nodiscard]] std::vector<std::size_t> SizesInOrder(ProfileFamily family);
 
 /// The edges of the section, with u across and v up, around the middle of its width and height.
 struct ProfileOutline {

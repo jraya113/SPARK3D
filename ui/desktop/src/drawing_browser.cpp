@@ -71,6 +71,8 @@ QString NameOf(TableKind kind) {
     case TableKind::Revisions: return DesktopWorkspace::tr("Revision Table");
     case TableKind::Bends: return DesktopWorkspace::tr("Bend Table");
     case TableKind::Welds: return DesktopWorkspace::tr("Weld Table");
+    case TableKind::Cuts:
+        return DesktopWorkspace::tr("Cut List");
     case TableKind::Harness: return DesktopWorkspace::tr("Harness");
     case TableKind::HarnessWires: return DesktopWorkspace::tr("Wire List");
     case TableKind::HarnessPins: return DesktopWorkspace::tr("Connector List");

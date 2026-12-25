@@ -1378,6 +1378,7 @@ private:
     void EditDrawingSymbol(drawing::Symbol symbol);
     void OnPartsList();
     void OnWeldTable();
+    void OnCutTable();
     void OnHarnessSheet();
     void EditHarnessScale(int id);
     /// A table that follows the model. Selects the one that is there already.
@@ -1602,6 +1603,7 @@ private:
     int sheetAnnotateTabIndex_ = -1;
     int modelAnnotateTabIndex_ = -1;
     bool drawingShown_ = false;
+    bool ribbonOfDrawingFile_ = false; // The tabs were last chosen for a drawing in a file of its own
     bool drawingStarted_ = false; // The user has chosen the paper
     std::shared_ptr<DrawingFile> drawingFile_; // Null unless the document is a drawing in a file of its own
     int withDocument_ = 0;                     // How often WithDocument is running
