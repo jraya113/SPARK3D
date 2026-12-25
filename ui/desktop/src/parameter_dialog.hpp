@@ -226,6 +226,8 @@ private:
     /// The form of the current section, created on first use.
     QFormLayout* Form();
     void PlaceInHost();
+    /// The first click into a number selects all of it, so that typing replaces it. The next click sets the cursor.
+    void SelectWholeNumber(QObject* watched, QEvent* event);
     [[nodiscard]] bool MayAccept();
     /// Closes the panel for another command, after asking about changes. False
     /// when the user wants to go on with it.
@@ -262,6 +264,8 @@ private:
     QWidget* header_ = nullptr;
     QWidget* keys_ = nullptr; // For numbers, when there may be no keyboard
     QScrollArea* scroll_ = nullptr; // Holds the sections
+    QPointer<QAbstractSpinBox> untouched_;    // Has the focus, and nobody has clicked or typed in it since
+    QPointer<QAbstractSpinBox> clickedTwice_; // By the last click
     QPoint dragFrom_;
     int width_ = 0;
     bool fitsWidth_ = true; // Wide fonts make a check box wider than a panel usually is

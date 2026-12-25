@@ -103,6 +103,30 @@ TEST(WeldTexts, SizesAndLengthsAreRead) {
     }
 }
 
+TEST(WeldTexts, TheTailSaysHowManyPlaces) {
+    struct Case {
+        const char* tail;
+        const char* text;
+        int places;
+    };
+    for (const auto& [tail, text, places] : std::initializer_list<Case>{{"TYP 4 PLACES", "", 4},
+                                                                        {"INNER SIDES TYP 4 PLACES", "INNER SIDES", 4},
+                                                                        {"135, typ. 12 plcs", "135", 12},
+                                                                        {"4 PL", "", 4},
+                                                                        {"135", "135", 1},
+                                                                        {"TYP", "TYP", 1},
+                                                                        {"4 PLATES", "4 PLATES", 1},
+                                                                        {"0 PLACES", "0 PLACES", 1},
+                                                                        {"", "", 1}}) {
+        const auto split = drawing::SplitTail(tail);
+        EXPECT_EQ(split.text, text) << tail;
+        EXPECT_EQ(split.places, places) << tail;
+    }
+    EXPECT_EQ(drawing::JoinTail({"INNER SIDES", 4}), "INNER SIDES TYP 4 PLACES");
+    EXPECT_EQ(drawing::JoinTail({"", 4}), "TYP 4 PLACES");
+    EXPECT_EQ(drawing::JoinTail({"135", 1}), "135");
+}
+
 TEST(WeldTexts, GroovesHaveAnArea) {
     WeldSign sign{WeldKind::V, "10 (12)", "", "60\u00b0", "2", {}, {}};
     EXPECT_NEAR(*GrooveArea(sign), 100.0 * std::tan(kPi / 6.0) + 20.0, 1.0e-9);
@@ -293,6 +317,19 @@ TEST_F(WeldedWall, DrawingsShowTheBeadAndListTheWeld) {
         texts.push_back(label.text);
     }
     for (const char* wanted : {"W1", "FILLET, BOTH SIDES", "160", "135", "22.6 g"}) {
+        EXPECT_NE(std::find(texts.begin(), texts.end(), wanted), texts.end()) << wanted;
+    }
+
+    // Two symbols, one of them for four places: 5 welds of 160 mm.
+    both.tail = "135 TYP 4 PLACES";
+    item.id = 2;
+    item.content = drawing::Sign{both};
+    set.items.push_back(item);
+    texts.clear();
+    for (const auto& label : lines(Shown(set, part), true).labels) {
+        texts.push_back(label.text);
+    }
+    for (const char* wanted : {"QTY", "4", "90.4 g", "TOTAL", "5", "800", "113 g"}) {
         EXPECT_NE(std::find(texts.begin(), texts.end(), wanted), texts.end()) << wanted;
     }
 }

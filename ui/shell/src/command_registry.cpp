@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace spark3d::ui::shell {
 
@@ -41,6 +42,64 @@ bool InSketchOnly(SelectionContext, WorkbenchContext w) {
 }
 
 } // namespace
+
+std::string_view StandardKeysOf(std::string_view id) {
+    if (const auto* command = CommandRegistry::Instance().FindById(id); command && !command->shortcut.empty()) {
+        return command->shortcut;
+    }
+    static constexpr std::pair<std::string_view, std::string_view> kButtons[] = {
+        {"sketch.fillet", "F"},
+        {"sketch.chamfer", "CH"},
+        {"sketch.extend", "EX"},
+        {"sketch.move", "MO"},
+        {"sketch.rotate", "RO"},
+        {"sketch.pattern_rect", "RP"},
+        {"sketch.pattern_circ", "CP"},
+        {"sketch.mirror", "MI"},
+        {"sketch.text", "T"},
+        {"sketch.point", "PO"},
+        {"sketch.spline", "SP"},
+        {"sketch.equal", "="},
+        {"sketch.horiz", "-"},
+        {"sketch.vert", "I"},
+        {"directEditButton", "DE"},
+        {"boxButton", "BOX"},
+        {"cylinderButton", "CYL"},
+        {"interferenceButton", "IA"},
+        {"assemblyPatternButton", "PC"},
+        {"baseViewsButton", "BV"},
+        {"projectedViewButton", "PV"},
+        {"auxiliaryViewButton", "AV"},
+        {"drawingSectionButton", "SV"},
+        {"detailViewButton", "DV"},
+        {"breakViewButton", "BRV"},
+        {"drawingDimensionButton", "D"},
+        {"drawingTextButton", "T"},
+        {"leaderTextButton", "LE"},
+        {"balloonButton", "B"},
+        {"datumButton", "DI"},
+        {"surfaceTextureButton", "ST"},
+        {"geometricToleranceButton", "FC"},
+        {"weldSymbolButton", "WS"},
+        {"partsListButton", "PL"},
+        {"holeTableButton", "HTV"},
+        {"revisionTableButton", "RTB"},
+        {"autoBalloonButton", "BA"},
+        {"centerMarkButton", "CM"},
+        {"centerLineButton", "CL"},
+        {"ordinateDimensionButton", "ODS"},
+        {"baselineDimensionButton", "BDA"},
+        {"revisionMarkButton", "RT"},
+        {"customTableButton", "TB"},
+        {"newSheetButton", "Ctrl+Shift+N"},
+    };
+    for (const auto& [name, keys] : kButtons) {
+        if (name == id) {
+            return keys;
+        }
+    }
+    return {};
+}
 
 CommandRegistry::CommandRegistry() {
     RegisterDefaults();

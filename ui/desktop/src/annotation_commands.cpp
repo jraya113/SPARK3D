@@ -70,7 +70,7 @@ std::vector<mbd::Reference> ReferencesOf(const std::vector<SelectionInfo>& items
 }
 
 /// What a weld comes to, or why there is none.
-QString WeldText(const drawing::ModelWeld& weld, double density, document::LengthUnit unit) {
+QString WeldText(const drawing::ModelWeld& weld, int places, double density, document::LengthUnit unit) {
     const QString problem = QString::fromStdString(weld.problem);
     if (weld.length <= 0.0) {
         return problem + QStringLiteral(".");
@@ -79,6 +79,10 @@ QString WeldText(const drawing::ModelWeld& weld, double density, document::Lengt
     QString text = DesktopWorkspace::tr("Length: %1").arg(viewport::LengthText(weld.length, unit, 1));
     if (grams > 0.0) {
         text += QStringLiteral("\n") + DesktopWorkspace::tr("Weight: %1 g").arg(QString::number(grams, 'f', 1));
+    }
+    if (places > 1) {
+        text += QStringLiteral("\n") + DesktopWorkspace::tr("In all %1 places: %2").arg(QString::number(places), viewport::LengthText(places * weld.length, unit, 1));
+        text += grams > 0.0 ? QStringLiteral(", %1 g").arg(QString::number(places * grams, 'f', 1)) : QString();
     }
     return problem.isEmpty() ? text : text + QStringLiteral("\n") + problem + QStringLiteral(".");
 }
@@ -422,7 +426,8 @@ void DesktopWorkspace::EditAnnotation(Annotation item) {
             sizes.Show(panel, mbd::Nominal(item, part), set);
         }
         if (made) {
-            made->setText(item.on.size() == 2 ? WeldText(mbd::WeldOf(std::get<drawing::Weld>(std::get<drawing::Sign>(item.content)), item.on, part), activeMaterialDensityKgM3_, Unit())
+            const auto& weldSign = std::get<drawing::Weld>(std::get<drawing::Sign>(item.content));
+            made->setText(item.on.size() == 2 ? WeldText(mbd::WeldOf(weldSign, item.on, part), drawing::SplitTail(weldSign.tail).places, activeMaterialDensityKgM3_, Unit())
                                               : tr("Pick both faces of the joint to see the weld with its length and weight."));
         }
         auto shown = set;

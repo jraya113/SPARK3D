@@ -3,16 +3,21 @@
 #include "help_colors.hpp"
 #include "spark3d/ui/help/manual.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
+#include "recorded_video.hpp"
 #include "video_window.hpp"
 
 #include <QAbstractTextDocumentLayout>
 #include <QCoreApplication>
 #include <QDesktopServices>
+#include <QFileDialog>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPalette>
 #include <QPixmap>
 #include <QPointer>
+#include <QPushButton>
 #include <QScrollBar>
+#include <QSettings>
 #include <QSplitter>
 #include <QTextBlock>
 #include <QTextBrowser>
@@ -98,9 +103,14 @@ ManualWindow::ManualWindow() {
 
     connect(search_, &QLineEdit::textChanged, this, &ManualWindow::Filter);
     connect(search_, &QLineEdit::returnPressed, this, [this]() {
-        // Prefer a topic with the text in its name to one that only mentions it.
+        // Prefer a topic with the text in its name to one that only mentions it, and a command to an example of its use.
         QTreeWidgetItem* first = nullptr;
+        QTreeWidgetItem* example = nullptr;
         for (QTreeWidgetItemIterator it(contents_, QTreeWidgetItemIterator::NotHidden); *it; ++it) {
+            if ((*it)->data(0, Qt::UserRole).toString().startsWith(QLatin1String("example"))) {
+                example = example ? example : *it;
+                continue;
+            }
             if ((*it)->text(0).contains(search_->text().trimmed(), Qt::CaseInsensitive)) {
                 first = *it;
                 break;
@@ -109,6 +119,7 @@ ManualWindow::ManualWindow() {
                 first = *it;
             }
         }
+        first = first ? first : example;
         if (first) {
             GoTo(first->data(0, Qt::UserRole).toString());
         }
@@ -122,6 +133,8 @@ ManualWindow::ManualWindow() {
             QDesktopServices::openUrl(link);
         } else if (link.path().startsWith(QLatin1String("videos/"))) {
             PlayVideo(link.path());
+        } else if (link.path().startsWith(QLatin1String("watch/"))) {
+            OpenRecording(link.path().section(QLatin1Char('/'), 1));
         } else {
             GoTo(link.fragment());
         }
@@ -262,6 +275,46 @@ void ManualWindow::PlayVideo(const QString& name) {
     video->showMaximized(); // The back button closes it.
 #else
     video->show();
+#endif
+}
+
+void ManualWindow::OpenRecording(const QString& number) {
+    const auto video = FindRecordedVideo(number);
+    if (!video) {
+        return;
+    }
+    if (!video->address.isEmpty()) {
+        QDesktopServices::openUrl(video->address);
+        return;
+    }
+#if defined(Q_OS_ANDROID)
+    QMessageBox::information(this, tr("Video"), tr("The video \"%1\" (%2) is not online yet. The steps in the text show the same.").arg(video->title, number));
+#else
+    QSettings settings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("SPARK3D"), QStringLiteral("Desktop"));
+    const QString key = QStringLiteral("manual/videoFolder");
+    QString file = FindVideoFile(settings.value(key).toString(), number);
+    if (file.isEmpty()) {
+        QMessageBox ask(QMessageBox::Information, tr("Video"),
+                        tr("The video \"%1\" (%2) is not online yet. If you have the folder with the videos, choose it. The steps in the text show the same.").arg(video->title, number),
+                        QMessageBox::Cancel, this);
+        ask.setObjectName(QStringLiteral("videoFolderQuestion"));
+        const auto* choose = ask.addButton(tr("Choose Folder..."), QMessageBox::AcceptRole);
+        ask.exec();
+        if (ask.clickedButton() != choose) {
+            return;
+        }
+        const QString folder = QFileDialog::getExistingDirectory(this, tr("Folder with the Videos"));
+        if (folder.isEmpty()) {
+            return;
+        }
+        file = FindVideoFile(folder, number);
+        if (file.isEmpty()) {
+            QMessageBox::information(this, tr("Video"), tr("This folder has no video with the number %1.").arg(number));
+            return;
+        }
+        settings.setValue(key, folder);
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(file));
 #endif
 }
 

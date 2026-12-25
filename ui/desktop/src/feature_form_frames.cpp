@@ -110,6 +110,8 @@ void FeatureForm::EndCap() {
     auto* margin = Length(param::kMargin, "margin", Tr("Larger on all sides by:"), 0.0, -100.0, 500.0);
     auto* width = Positive(param::kWidth, "width", Tr("Width:"), 100.0);
     auto* height = Positive(param::kHeight, "height", Tr("Height:"), 100.0);
+    width->setToolTip(Tr("Along the longest edge of the end. On a beam with flanges that is usually up along the web"));
+    height->setToolTip(Tr("Across the longest edge of the end"));
     Check(param::kShorten, "shorten", Tr("Shorten the member by the thickness"));
     OnChange([=, this]() {
         const bool rectangle = kind->currentIndex() == static_cast<int>(document::CapShape::Rectangle);

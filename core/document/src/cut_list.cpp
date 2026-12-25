@@ -175,7 +175,7 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
                     }
                     row.volume = body.volume;
                     row.bodyIds = {body.id};
-            row.material = materialOf(body.id);
+                    row.material = materialOf(body.id);
                     Append(rows, std::move(row));
                 }
             }

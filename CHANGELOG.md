@@ -5,6 +5,9 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Weld symbols of the model on drawings**: Base View can show the annotations of the model right away, and the views made from it do the same.
+- **Shortcuts in the manual**: the steps of the examples name the keys of their commands, and the sections of all commands with keys show them. Those of the drawing commands were missing.
+- **Learn by example**: The manual builds a flange coupling, a bearing housing, a welded machine base and a bolted beam joint step by step, from the first sketch to the drawing. Every task has pictures and a link to its video.
 - **Cut list on drawings**: The new Cut List table on a drawing lists the pieces of frames, pipes and cables with their lengths, end angles and mass. The tablet has it too, and also the Weld Table.
 - **Frames along 3D sketches**: Frame, Pipe and Harness follow the lines and arcs of a 3D Sketch.
 - **What your computer needs**: The manual lists the recommended computer, and how fast assemblies, stress studies and realistic pictures were on a tested one.
@@ -214,6 +217,13 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Welds that repeat**: Weld Symbol has the number of places, and the Weld Table counts all of them. It took a symbol with TYP 4 PLACES for one weld, so the total was too low.
+- **Typing over a value**: The first click into a number of a command panel now selects all of it, so typing replaces it. Before, a slow preview could undo the selection, and the new digits were added to the old ones without a warning. The next click sets the cursor.
+- **Fields that moved**: In a long command panel that was scrolled down, all fields moved when an error message went away, so the next click could land in the wrong one. They stay in place now.
+- **Material of fasteners**: Bolts, screws, washers and nuts from Bolted Joint, Fill Holes and Fastener are of steel unless they get another material. They had that of the document, or Generic. Lists of parts show their name, such as Hex bolt M16 x 55, as the part number.
+- **Edges on drawings that lie behind each other**: Where a short edge lies exactly behind a longer one, such as the web of a beam behind its flange, Dimension takes the whole line that one sees.
+- **Unfinished 3D sketches**: Another command asks before it closes a new 3D sketch with points in it.
+- **Bolts through beams**: Fill Holes and Bolted Joint end the bolt at the first flange of a beam or channel. They took a bolt that went on to the flange on the other side and drilled that one too. A bolt through a tube still goes through both walls.
 - **Search in a vault on a phone or tablet**: The search box still showed the old text after going back or signing in again, while the list showed all files.
 - **Dimensions of tubes on drawings**: Next to the outside of a tube, Dimension could take the hidden line of its inside and write a size that is too small. The visible line now wins.
 - **Mirrored frame members**: The cut list counts copies made with Mirror or a pattern one by one instead of as one bent tube, and Trim Member keeps all of them.

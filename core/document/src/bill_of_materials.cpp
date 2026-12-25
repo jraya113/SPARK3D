@@ -98,6 +98,7 @@ std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::
     const auto features = session.ListFeatures();
     const auto materials = BodyMaterials(session);
     const auto notes = ReadBrowserNotes(session);
+    const auto fasteners = FastenerBodies(session);
     std::vector<BomLine> lines;
     for (const auto& body : session.ListBodies()) {
         const auto placed = ComponentOfBody(features, body.id);
@@ -109,6 +110,7 @@ std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::
             line.name = named != notes.bodyNames.end() ? named->second : body.name.empty() ? body.id : body.name;
             const auto own = materials.find(body.id);
             line.material = own == materials.end() ? material : own->second;
+            line.isFastener = fasteners.contains(body.id);
             line.count = 1;
             line.volume = line.ownVolume = body.volume;
             line.massKg = line.ownMassKg = body.volume * kCubicMetersPerCubicMillimeter * density(line.material, nullptr);

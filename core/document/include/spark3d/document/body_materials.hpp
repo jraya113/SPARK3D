@@ -5,6 +5,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -12,11 +13,18 @@ namespace spark3d::document {
 
 /// The bodies that have a material of their own, by ID, with its name. All others have the material
 /// of the document. A placed part has the material of its file, so it is never in here.
+/// Bolts, washers and nuts made in the document are of steel unless they have been given another material.
 [[nodiscard]] std::map<std::string, std::string> BodyMaterials(const ICommandSession& session);
+/// Only those that were chosen, from the records of a document.
 [[nodiscard]] std::map<std::string, std::string> BodyMaterials(const std::map<std::string, std::string>& records);
 
+/// What a standard part is made of, when nothing else is known.
+inline constexpr char kStandardPartMaterial[] = "Steel, Mild";
+/// The bolts, screws, washers and nuts that Bolted Joint, Fill Holes and Fastener have made.
+[[nodiscard]] std::set<std::string> FastenerBodies(const ICommandSession& session);
+
 /// Gives these bodies a material of their own, as one step for Undo. An empty name gives them that of
-/// the document again.
+/// the document again, and a fastener that of a standard part.
 CommandResult SetBodyMaterials(ICommandSession& session, const std::vector<std::string>& bodyIds, const std::string& material);
 
 /// The same in the records of a document that is not open yet, for the bodies in `materials`.

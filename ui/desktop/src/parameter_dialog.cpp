@@ -750,6 +750,12 @@ void ParameterDialog::SetMessage(const QString& message) {
     if (message_->text() == message) {
         return;
     }
+    // Where the fields scroll, giving the room of the message back to them would move them under the mouse.
+    const bool keepsRoom = message.isEmpty() && message_->isVisible() && scroll_->verticalScrollBarPolicy() != Qt::ScrollBarAlwaysOff;
+    message_->setMinimumHeight(keepsRoom ? message_->height() : 0);
+    QSizePolicy policy = message_->sizePolicy();
+    policy.setRetainSizeWhenHidden(keepsRoom);
+    message_->setSizePolicy(policy);
     message_->setText(message);
     message_->setVisible(!message.isEmpty());
     QTimer::singleShot(0, this, &ParameterDialog::PlaceInHost);
@@ -855,10 +861,10 @@ bool ParameterDialog::Run() {
         choice->view()->installEventFilter(this);
     }
     const auto numbers = scroll_->widget()->findChildren<QAbstractSpinBox*>();
+    for (auto* number : numbers) {
+        number->findChild<QLineEdit*>()->installEventFilter(this);
+    }
     if (keys_ && !numbers.isEmpty()) {
-        for (auto* number : numbers) {
-            number->findChild<QLineEdit*>()->installEventFilter(this);
-        }
         keys_->show();
     }
     show();
@@ -951,16 +957,42 @@ bool ParameterDialog::event(QEvent* event) {
     return QDialog::event(event);
 }
 
+void ParameterDialog::SelectWholeNumber(QObject* watched, QEvent* event) {
+    auto* line = qobject_cast<QLineEdit*>(watched);
+    auto* number = qobject_cast<QAbstractSpinBox*>(line ? line->parentWidget() : watched);
+    if (!number) {
+        return;
+    }
+    if (!line) {
+        if (event->type() == QEvent::FocusIn) {
+            untouched_ = number;
+        } else if (event->type() == QEvent::KeyPress) {
+            untouched_ = nullptr;
+            clickedTwice_ = nullptr;
+        }
+        return;
+    }
+    if (event->type() == QEvent::MouseButtonDblClick) {
+        clickedTwice_ = number;
+    } else if (event->type() == QEvent::MouseButtonPress && clickedTwice_) {
+        // Qt measures the time to the third click, and a preview in between can take longer than that.
+        if (clickedTwice_ == number) {
+            untouched_ = number;
+        }
+        clickedTwice_ = nullptr;
+    } else if (event->type() == QEvent::MouseButtonRelease && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+        // The keys on the screen always replace the whole value. Between two digits a finger hits nothing anyway.
+        if (keys_ || (untouched_ == number && !line->hasSelectedText())) {
+            number->selectAll();
+        }
+        untouched_ = nullptr;
+    }
+}
+
 bool ParameterDialog::eventFilter(QObject* watched, QEvent* event) {
+    SelectWholeNumber(watched, event);
     if (watched == parentWidget() && event->type() == QEvent::Resize) {
         PlaceInHost();
-    } else if (keys_ && event->type() == QEvent::MouseButtonRelease && qobject_cast<QLineEdit*>(watched)) {
-        // The keys then replace the whole value. Between two digits a finger hits nothing anyway.
-        QTimer::singleShot(0, watched, [line = static_cast<QLineEdit*>(watched)]() {
-            if (auto* number = qobject_cast<QAbstractSpinBox*>(line->parentWidget())) {
-                number->selectAll();
-            }
-        });
     } else if (event->type() == QEvent::ShortcutOverride && qobject_cast<QAbstractItemView*>(watched) &&
                IsPlain(*static_cast<QKeyEvent*>(event)) && !EndsList(*static_cast<QKeyEvent*>(event))) {
         event->accept(); // The open list of a drop-down box is a window of its own.

@@ -757,6 +757,7 @@ View ProjectedFrom(const View& parent, const Placement& placement) {
     view.direction = placement.direction;
     view.pictorial = placement.pictorial;
     view.hiddenLines = parent.hiddenLines && !placement.pictorial;
+    view.annotations = parent.annotations; // Each one shows only in the view that it faces.
     return view;
 }
 

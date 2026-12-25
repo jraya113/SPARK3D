@@ -70,4 +70,8 @@ private:
     std::vector<CommandDef> commands_;
 };
 
+/// The keys that start a command as SPARK3D comes, or nothing. Takes the id of a registered command, or the
+/// name of a button that has keys without being in the registry.
+[[nodiscard]] std::string_view StandardKeysOf(std::string_view id);
+
 } // namespace spark3d::ui::shell

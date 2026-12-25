@@ -1,4 +1,5 @@
 #include "desktop_drawing_fixture.hpp"
+#include "spark3d/ui/sheets/drawn_document.hpp"
 
 #include <QFrame>
 
@@ -636,6 +637,17 @@ TEST_F(DesktopDrawingTest, TablesFollowTheModel) {
     const auto list = TheSheet().tables[1];
     Drag({list.at.u - 3, list.at.v + 2}, {list.at.u - 43, list.at.v + 12});
     EXPECT_NEAR(TheSheet().tables[1].at.u, list.at.u - 40, 0.5);
+}
+
+TEST(DrawnDocument, AFastenerIsOrderedByItsName) {
+    spark3d::document::BomLine line;
+    line.name = "Hex bolt M16 x 55";
+    line.bodies = {"body_3"};
+    EXPECT_EQ(spark3d::ui::sheets::PartNumberOf(line), QStringLiteral("SPK-body_3"));
+    line.isFastener = true;
+    EXPECT_EQ(spark3d::ui::sheets::PartNumberOf(line), QStringLiteral("Hex bolt M16 x 55"));
+    line.partNumber = "B-100";
+    EXPECT_EQ(spark3d::ui::sheets::PartNumberOf(line), QStringLiteral("B-100"));
 }
 
 TEST_F(DesktopDrawingTest, RevisionsAreAddedChangedAndRemoved) {

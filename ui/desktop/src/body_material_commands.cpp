@@ -113,7 +113,7 @@ void DesktopWorkspace::OnBodyMaterial() {
         panel.SetItems(field, bodies);
         const auto own = document::BodyMaterials(session_);
         if (const auto found = own.find(bodies.back().bodyId); found != own.end()) {
-            choice->setCurrentIndex(std::max(0, choice->findText(QString::fromStdString(found->second), Qt::MatchExactly)));
+            choice->setCurrentIndex(std::max(0, choice->findText(QString::fromStdString(MaterialNamed(found->second).name), Qt::MatchExactly)));
         }
     }
     panel.Activate(field);
