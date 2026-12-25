@@ -637,7 +637,7 @@ How to generate structural steel along the lines of a sketch in SPARK3D: section
 7. Corners: Mitered cuts both ends at 45 degrees. The line runs through the middle of the tube. Click OK. **Where:** Frame > Corners, OK. **Enter:** Mitered.
 8. Each tube is a body of its own, named after its size. Next come the legs under the corners.
 
-![Frame - square tube with mitered corners: the panel of step 7](images/example-018-panel.png)
+![Frame - square tube with mitered corners: the panel of step 6](images/example-018-panel.png)
 
 ![Frame - square tube with mitered corners](images/example-018.png)
 
