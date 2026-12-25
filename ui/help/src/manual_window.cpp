@@ -103,9 +103,14 @@ ManualWindow::ManualWindow() {
 
     connect(search_, &QLineEdit::textChanged, this, &ManualWindow::Filter);
     connect(search_, &QLineEdit::returnPressed, this, [this]() {
-        // Prefer a topic with the text in its name to one that only mentions it.
+        // Prefer a topic with the text in its name to one that only mentions it, and a command to an example of its use.
         QTreeWidgetItem* first = nullptr;
+        QTreeWidgetItem* example = nullptr;
         for (QTreeWidgetItemIterator it(contents_, QTreeWidgetItemIterator::NotHidden); *it; ++it) {
+            if ((*it)->data(0, Qt::UserRole).toString().startsWith(QLatin1String("example"))) {
+                example = example ? example : *it;
+                continue;
+            }
             if ((*it)->text(0).contains(search_->text().trimmed(), Qt::CaseInsensitive)) {
                 first = *it;
                 break;
@@ -114,6 +119,7 @@ ManualWindow::ManualWindow() {
                 first = *it;
             }
         }
+        first = first ? first : example;
         if (first) {
             GoTo(first->data(0, Qt::UserRole).toString());
         }

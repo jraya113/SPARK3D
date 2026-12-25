@@ -5,6 +5,8 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Weld symbols of the model on drawings**: Base View can show the annotations of the model right away, and the views made from it do the same.
+- **Shortcuts in the manual**: the steps of the examples name the keys of their commands, and the sections of all commands with keys show them. Those of the drawing commands were missing.
 - **Learn by example**: The manual builds a flange coupling, a bearing housing, a welded machine base and a bolted beam joint step by step, from the first sketch to the drawing. Every task has pictures and a link to its video.
 - **Cut list on drawings**: The new Cut List table on a drawing lists the pieces of frames, pipes and cables with their lengths, end angles and mass. The tablet has it too, and also the Weld Table.
 - **Frames along 3D sketches**: Frame, Pipe and Harness follow the lines and arcs of a 3D Sketch.
@@ -214,6 +216,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Welds that repeat**: Weld Symbol has the number of places, and the Weld Table counts all of them. It took a symbol with TYP 4 PLACES for one weld, so the total was too low.
 - **Typing over a value**: The first click into a number of a command panel now selects all of it, so typing replaces it. Before, a slow preview could undo the selection, and the new digits were added to the old ones without a warning. The next click sets the cursor.
 - **Fields that moved**: In a long command panel that was scrolled down, all fields moved when an error message went away, so the next click could land in the wrong one. They stay in place now.
 - **Material of fasteners**: Bolts, screws, washers and nuts from Bolted Joint, Fill Holes and Fastener are of steel unless they get another material. They had that of the document, or Generic. Lists of parts show their name, such as Hex bolt M16 x 55, as the part number.

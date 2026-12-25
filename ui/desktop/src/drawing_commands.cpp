@@ -483,6 +483,10 @@ void DesktopWorkspace::OnBaseView() {
     auto* scale = AddScale(panel, tr("Automatic"));
     auto* hidden = panel.AddCheck(QStringLiteral("hiddenLines"), tr("Hidden lines"), !presentation_);
     auto* shaded = panel.AddCheck(QStringLiteral("shaded"), tr("Shaded"), false);
+    auto* annotations = panel.AddCheck(QStringLiteral("annotations"), tr("Annotations of the model"), false);
+    annotations->setToolTip(tr("Shows the sizes, notes and weld symbols that were put on the model, in the view that they face"));
+    const auto showAnnotations = [&]() { panel.SetShown(annotations, !model().Annotations(source).empty()); };
+    showAnnotations();
     auto* sizes = panel.AddCheck(QStringLiteral("dimensions"), tr("Dimensions"), false);
     auto* name = panel.AddText(QStringLiteral("name"), tr("Name of the view:"), {});
     auto* label = panel.AddCheck(QStringLiteral("label"), tr("Name on the sheet"), false);
@@ -497,6 +501,7 @@ void DesktopWorkspace::OnBaseView() {
         view.pictorial = isPictorial;
         view.hiddenLines = hidden->isChecked();
         view.shaded = shaded->isChecked();
+        view.annotations = annotations->isChecked();
         view.arrangement = choices[static_cast<std::size_t>(std::max(0, parts->currentIndex()))].second;
         view.source = source;
         view.name = name->text().trimmed().toStdString();
@@ -571,6 +576,7 @@ void DesktopWorkspace::OnBaseView() {
                 }
             }
             showParts();
+            showAnnotations();
             ClearError();
             preview();
         };

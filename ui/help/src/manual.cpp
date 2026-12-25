@@ -18,12 +18,21 @@ constexpr int kCommandLevel = 4;
 
 QString ShortcutOf(const QStringList& ids) {
     for (const auto& id : ids) {
-        const auto* command = shell::CommandRegistry::Instance().FindById(id.toStdString());
-        if (command && !command->shortcut.empty()) {
-            return QString::fromStdString(command->shortcut);
+        if (const auto keys = shell::StandardKeysOf(id.toStdString()); !keys.empty()) {
+            return QString::fromStdString(std::string(keys)).replace(QLatin1String("Return"), QLatin1String("Enter")).replace(QLatin1String("PgUp"), QLatin1String("Page Up"));
         }
     }
     return {};
+}
+
+/// "Extrude {key:extrudeButton}" becomes "Extrude (**E**)". A command without keys leaves nothing behind.
+QString WithKeys(QString line) {
+    static const QRegularExpression kKey(QStringLiteral(" ?\\{key:([^}]+)\\}"));
+    for (auto found = kKey.match(line); found.hasMatch(); found = kKey.match(line)) {
+        const QString keys = ShortcutOf({found.captured(1)});
+        line.replace(found.capturedStart(), found.capturedLength(), keys.isEmpty() ? QString() : QStringLiteral(" (**%1**)").arg(keys));
+    }
+    return line;
 }
 
 } // namespace
@@ -42,7 +51,8 @@ Manual::Manual() {
     // "#### Extrude {#extrudeButton model.extrude icon=extrude}"
     static const QRegularExpression kHeading(QStringLiteral("^(#{1,4}) (.+?)(?: \\{#([^}]+)\\})?$"));
     bool inSummary = false;
-    for (const auto& line : QString::fromUtf8(file.readAll()).remove(QLatin1Char('\r')).split(QLatin1Char('\n'))) {
+    for (const auto& written : QString::fromUtf8(file.readAll()).remove(QLatin1Char('\r')).split(QLatin1Char('\n'))) {
+        const QString line = WithKeys(written);
         const auto heading = kHeading.match(line);
         if (heading.hasMatch()) {
             Topic topic;

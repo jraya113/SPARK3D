@@ -35,6 +35,7 @@ Every version gets an updated manual, review builds such as `v0.8.0-review.6` in
 3. Check the first part, the table of tabs, the shortcuts, the list of what is only in Desktop mode, the common problems and the limits.
 4. Retake the videos in `manual/videos` when their steps change. They are GIF files of 1200 x 720 pixels that play once, with an entry in `help_resources.qrc`. A link such as `[Play the video: ...](videos/name.gif)` opens one.
    Longer videos are not built in. `manual/videos.csv` lists them by number, and a link such as `[Watch the video: ...](watch/SPK-D-018)` opens one: on the internet once the list has its address, and until then from a folder that the user chooses.
+   In a step, write `Extrude {key:extrudeButton}` instead of the keys themselves. The manual puts in those of the command.
 5. Retake the pictures of what looks different, without names or folders of a real person.
 
 ## How the pop-up works

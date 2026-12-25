@@ -1,5 +1,7 @@
 #include "command_catalog.hpp"
 
+#include "spark3d/ui/shell/command_registry.hpp"
+
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -210,54 +212,7 @@ QStringList CommandCatalog::FirstLetters() const {
 }
 
 QString StandardKeysOfButton(const QString& name) {
-    static const std::map<QString, QString> kKeys{
-        {QStringLiteral("sketch.fillet"), QStringLiteral("F")},
-        {QStringLiteral("sketch.chamfer"), QStringLiteral("CH")},
-        {QStringLiteral("sketch.extend"), QStringLiteral("EX")},
-        {QStringLiteral("sketch.move"), QStringLiteral("MO")},
-        {QStringLiteral("sketch.rotate"), QStringLiteral("RO")},
-        {QStringLiteral("sketch.pattern_rect"), QStringLiteral("RP")},
-        {QStringLiteral("sketch.pattern_circ"), QStringLiteral("CP")},
-        {QStringLiteral("sketch.mirror"), QStringLiteral("MI")},
-        {QStringLiteral("sketch.text"), QStringLiteral("T")},
-        {QStringLiteral("sketch.point"), QStringLiteral("PO")},
-        {QStringLiteral("sketch.spline"), QStringLiteral("SP")},
-        {QStringLiteral("sketch.equal"), QStringLiteral("=")},
-        {QStringLiteral("sketch.horiz"), QStringLiteral("-")},
-        {QStringLiteral("sketch.vert"), QStringLiteral("I")},
-        {QStringLiteral("directEditButton"), QStringLiteral("DE")},
-        {QStringLiteral("boxButton"), QStringLiteral("BOX")},
-        {QStringLiteral("cylinderButton"), QStringLiteral("CYL")},
-        {QStringLiteral("interferenceButton"), QStringLiteral("IA")},
-        {QStringLiteral("assemblyPatternButton"), QStringLiteral("PC")},
-        {QStringLiteral("baseViewsButton"), QStringLiteral("BV")},
-        {QStringLiteral("projectedViewButton"), QStringLiteral("PV")},
-        {QStringLiteral("auxiliaryViewButton"), QStringLiteral("AV")},
-        {QStringLiteral("drawingSectionButton"), QStringLiteral("SV")},
-        {QStringLiteral("detailViewButton"), QStringLiteral("DV")},
-        {QStringLiteral("breakViewButton"), QStringLiteral("BRV")},
-        {QStringLiteral("drawingDimensionButton"), QStringLiteral("D")},
-        {QStringLiteral("drawingTextButton"), QStringLiteral("T")},
-        {QStringLiteral("leaderTextButton"), QStringLiteral("LE")},
-        {QStringLiteral("balloonButton"), QStringLiteral("B")},
-        {QStringLiteral("datumButton"), QStringLiteral("DI")},
-        {QStringLiteral("surfaceTextureButton"), QStringLiteral("ST")},
-        {QStringLiteral("geometricToleranceButton"), QStringLiteral("FC")},
-        {QStringLiteral("weldSymbolButton"), QStringLiteral("WS")},
-        {QStringLiteral("partsListButton"), QStringLiteral("PL")},
-        {QStringLiteral("holeTableButton"), QStringLiteral("HTV")},
-        {QStringLiteral("revisionTableButton"), QStringLiteral("RTB")},
-        {QStringLiteral("autoBalloonButton"), QStringLiteral("BA")},
-        {QStringLiteral("centerMarkButton"), QStringLiteral("CM")},
-        {QStringLiteral("centerLineButton"), QStringLiteral("CL")},
-        {QStringLiteral("ordinateDimensionButton"), QStringLiteral("ODS")},
-        {QStringLiteral("baselineDimensionButton"), QStringLiteral("BDA")},
-        {QStringLiteral("revisionMarkButton"), QStringLiteral("RT")},
-        {QStringLiteral("customTableButton"), QStringLiteral("TB")},
-        {QStringLiteral("newSheetButton"), QStringLiteral("Ctrl+Shift+N")},
-    };
-    const auto it = kKeys.find(name);
-    return it == kKeys.end() ? QString() : it->second;
+    return QString::fromStdString(std::string(shell::StandardKeysOf(name.toStdString())));
 }
 
 } // namespace spark3d::ui::desktop

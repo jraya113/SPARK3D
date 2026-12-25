@@ -52,6 +52,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <memory>
 #include <set>
 
@@ -296,6 +297,23 @@ TEST(ManualTest, LinksAndPicturesInTheTextExist) {
     EXPECT_GT(links, 10);
 }
 
+TEST(ManualTest, StepsNameTheKeysOfTheirCommands) {
+    QFile file(QStringLiteral(":/spark3d/ui/help/manual.md"));
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    static const QRegularExpression kKey(QStringLiteral("\\{key:([^}]+)\\}"));
+    int found = 0;
+    for (auto it = kKey.globalMatch(QString::fromUtf8(file.readAll())); it.hasNext(); ++found) {
+        const QString id = it.next().captured(1);
+        EXPECT_FALSE(ui::shell::StandardKeysOf(id.toStdString()).empty()) << id.toStdString() << " has no keys";
+        EXPECT_NE(Manual::Instance().Find(id), nullptr) << id.toStdString();
+    }
+    EXPECT_GT(found, 50);
+    const QString shown = Manual::Instance().Markdown();
+    EXPECT_FALSE(shown.contains(QStringLiteral("{key:")));
+    EXPECT_TRUE(shown.contains(QStringLiteral("3D Model > Extrude (**E**)")));
+    EXPECT_EQ(Manual::Instance().Find(QStringLiteral("baseViewsButton"))->shortcut, QStringLiteral("BV")) << "It is not in the registry";
+}
+
 TEST(ManualTest, PlaysItsVideos) {
     ManualWindow window;
     window.show();
@@ -496,6 +514,44 @@ TEST_F(HelpTest, PopupDescribesTheIconAndItsLinkOpensThatSection) {
     const auto* manual = OpenWindow();
     ASSERT_NE(manual, nullptr);
     EXPECT_EQ(manual->CurrentTopic(), QStringLiteral("extrudeButton"));
+}
+
+TEST_F(HelpTest, PopupShowsTheKeysOfEveryCommandThatHasSome) {
+    const auto keysOf = [](const QObject& control) {
+        const QString command = control.property("command").toString();
+        return QString::fromStdString(std::string(ui::shell::StandardKeysOf((command.isEmpty() ? control.objectName() : command).toStdString())));
+    };
+    const auto* shown = popup->findChild<QLabel*>(QStringLiteral("helpShortcut"));
+    int buttons = 0;
+    for (auto* button : desktop.findChildren<QToolButton*>()) {
+        if (!keysOf(*button).isEmpty() && Manual::Instance().Find(button->objectName())) {
+            popup->hide();
+            Rest(button);
+            EXPECT_TRUE(popup->isVisible()) << button->objectName().toStdString();
+            EXPECT_FALSE(shown->text().isEmpty()) << button->objectName().toStdString();
+            ++buttons;
+        }
+    }
+    EXPECT_GT(buttons, 40);
+    int entries = 0;
+    for (auto* menu : desktop.findChildren<QMenu*>()) {
+        const auto actions = menu->actions();
+        if (std::none_of(actions.begin(), actions.end(), [&](const auto* action) { return !keysOf(*action).isEmpty(); })) {
+            continue;
+        }
+        menu->popup(QPoint(10, 60)); // A closed menu has no places to rest on.
+        for (auto* action : actions) {
+            if (!keysOf(*action).isEmpty()) {
+                popup->hide();
+                Rest(menu, menu->actionGeometry(action).center());
+                EXPECT_TRUE(popup->isVisible()) << action->objectName().toStdString();
+                EXPECT_FALSE(shown->text().isEmpty()) << action->objectName().toStdString();
+                ++entries;
+            }
+        }
+        menu->close();
+    }
+    EXPECT_GT(entries, 5);
 }
 
 TEST_F(HelpTest, PopupStaysWhileTheMouseGoesToTheLink) {

@@ -176,6 +176,9 @@ void DesktopWorkspace::BuildShortcuts() {
             if (const QString keys = catalog_->KeysOf(id); !keys.isEmpty()) {
                 return keys;
             }
+            if (id == QLatin1String("ui.toggle_mode")) { // The shell has this one, so it is not in the catalog.
+                return StandardKeysOfButton(id);
+            }
         }
         return QString();
     });
