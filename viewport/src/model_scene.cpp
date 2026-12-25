@@ -674,6 +674,7 @@ struct ModelScene::Impl {
     double gridSize = 0.0;
     bool datumsVisible = true;
     SceneStyle style = SceneStyle::Backdrop;
+    std::optional<LightingPreset> finishLight; // See SetFinishLight
     double backdrop[2][3]{};
     bool backdropGradient = false;
 
@@ -1315,8 +1316,9 @@ struct ModelScene::Impl {
             preset = onlyFaces ? appearance : colored || wanted.empty() || wanted == "default" ? nullptr : FindMaterialPreset(wanted);
         }
         const FaceLook look = PartsOf(displayMode).faces;
-        ShadeFaces(entry.shadedActor, look);
-        if (look == FaceLook::Realistic || (look == FaceLook::Plain && preset)) {
+        const bool isFinish = look == FaceLook::Realistic || (look == FaceLook::Plain && preset);
+        ShadeFaces(entry.shadedActor, look, isFinish ? finishLight : std::nullopt);
+        if (isFinish) {
             ApplyPbrMaterial(prop, preset ? *preset : PlainFinish());
             if (colored) {
                 const auto& [red, green, blue] = *own->second.color;
@@ -3219,6 +3221,17 @@ void ModelScene::SetStyle(SceneStyle style) {
     impl_->ShowDatumLayer();
     impl_->gridLines.actor->SetVisibility(isPaper ? 1 : 0);
     impl_->gridAxes.actor->SetVisibility(isPaper ? 1 : 0);
+    for (auto& [id, entry] : impl_->bodies) {
+        impl_->ApplyCurrentAppearance(id, entry);
+    }
+    impl_->UpdateHighlightForSelection();
+}
+
+void ModelScene::SetFinishLight(LightingPreset preset) {
+    if (impl_->finishLight == preset) {
+        return;
+    }
+    impl_->finishLight = preset;
     for (auto& [id, entry] : impl_->bodies) {
         impl_->ApplyCurrentAppearance(id, entry);
     }

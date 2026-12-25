@@ -94,7 +94,7 @@ private:
     std::string appearance_;
     std::vector<viewport::BodyLook> looks_;
     std::optional<kernel::Vec3> centerMark_;
-    std::optional<viewport::LightingPreset> lighting_;
+    viewport::LightingPreset lighting_ = viewport::LightingPreset::StudioNeutral;
     std::vector<viewport::SelectionInfo> items_;
     std::optional<kernel::Plane3> section_;
     std::vector<viewport::BodyShift> exploded_;

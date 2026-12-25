@@ -202,6 +202,15 @@ TEST_F(ManyBodiesTest, EveryStyleLooksTheSame) {
     }
 }
 
+TEST_F(ManyBodiesTest, SurroundingsLightGroupsToo) {
+    ExpectSamePicture([](ModelScene& scene) {
+        scene.SetFinishLight(viewport::LightingPreset::OutdoorHdri);
+        scene.ApplyAppearance("steel_machined");
+    }, "steel");
+    EXPECT_LE(many_.DrawnProps(), 12);
+    ExpectSamePicture([](ModelScene& scene) { scene.SetFinishLight(viewport::LightingPreset::WarmShowroom); }, "another light");
+}
+
 TEST_F(ManyBodiesTest, SectionsCutGroupsToo) {
     viewport::SectionView cut;
     cut.first.origin = {45.0, 45.0, 2.0};

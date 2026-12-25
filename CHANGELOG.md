@@ -214,6 +214,8 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Checking in a file without changes**: The message on the PDM tab now says that there is no new version and that the comment was not kept.
 - **Cut threads**: Some threads that are cut into the solid, such as 3/8-24 through a thick plate, were drawn with flat patches, dark shapes and missing turns, and long fine threads could not be cut at all. Parts that were saved with such threads are built again when they are opened.
 - **Lines that shone through faces**: Near a large part, the edges below a face, such as those of a thread, could be seen through it.
+- **Black parts on Android**: Metal and other finishes of the Look menu were black or very dark on phones and tablets, and choosing a light did not help. They now show their color, and the three lights change it.
+- **Colors of files on phones**: The phone version showed the parts of STEP files and SPARK3D documents in gray. Now they have their own colors. A finish of the Look menu covers them, and Plain brings them back.
 - **Lists on Android tablets**: A list in a dialog or panel stays open when the finger is lifted, and the keyboard no longer covers the buttons of the PDM dialogs.
 - **Meshes that ended the program**: For some detailed meshes, Import and Convert to Solid closed SPARK3D or said only that the mesh could not be turned into a solid. Round faces that do not work now keep their facets.
 - **Long conversions**: While a detailed mesh becomes a solid, a window says so, instead of a program that does not answer. Cancel leaves the mesh as it was.

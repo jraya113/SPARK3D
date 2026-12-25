@@ -649,6 +649,7 @@ if(TARGET spark3d::scene)
         model_scene_select_tests.cpp
         model_scene_tests.cpp
         render_image_tests.cpp
+        surroundings_tests.cpp
     )
     target_link_libraries(spark3d_model_scene_tests
         PRIVATE

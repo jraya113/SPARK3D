@@ -1,9 +1,12 @@
 #include "spark3d/ui/phone/model_loader.hpp"
 
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/finishes.hpp"
 #include "spark3d/document/imported_body.hpp"
 #include "spark3d/document/presentation_file.hpp"
+#include "spark3d/document/representations.hpp"
 #include "spark3d/document/sheet_file.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/io/file_formats.hpp"
@@ -20,6 +23,8 @@
 #include <array>
 #include <cctype>
 #include <deque>
+#include <map>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -59,11 +64,13 @@ kernel::Result<DocumentState> ReadForeign(const fs::path& file) {
         return Out::Failure("SPARK3D cannot open this kind of file");
     }
     std::vector<FeatureNode> parts;
+    std::vector<std::optional<std::array<double, 3>>> colors; // One for each part
     std::string error;
-    const auto add = [&](const std::string& name, const kernel::Result<kernel::Shape>& shape) {
+    const auto add = [&](const std::string& name, const kernel::Result<kernel::Shape>& shape, const std::optional<std::array<double, 3>>& color = std::nullopt) {
         auto part = shape ? document::MakeImportedBody(name, shape.value) : kernel::Result<FeatureNode>::Failure(shape.error);
         if (part) {
             parts.push_back(std::move(part.value));
+            colors.push_back(color);
         } else if (error.empty()) {
             error = part.error;
         }
@@ -82,13 +89,53 @@ kernel::Result<DocumentState> ReadForeign(const fs::path& file) {
             return Out::Failure(read.error);
         }
         for (const auto& part : read.value.roots) {
-            add(part.name, kernel::Result<kernel::Shape>::Success(part.shape));
+            add(part.name, kernel::Result<kernel::Shape>::Success(part.shape),
+                part.hasColor ? std::optional(std::array{part.color.r, part.color.g, part.color.b}) : std::nullopt);
         }
     }
     if (!error.empty()) {
         return Out::Failure(error);
     }
-    return parts.empty() ? Out::Failure("The file has no parts") : Out::Success(document::DocumentOf(std::move(parts)));
+    if (parts.empty()) {
+        return Out::Failure("The file has no parts");
+    }
+    auto state = document::DocumentOf(std::move(parts));
+    document::BrowserNotes notes;
+    for (std::size_t i = 0; i < colors.size(); ++i) {
+        if (colors[i]) {
+            notes.bodyColors[state.features[i].outputBodyId] = *colors[i];
+        }
+    }
+    if (!notes.bodyColors.empty()) {
+        state.records[std::string(document::kBrowserRecord)] = document::BrowserRecord(notes);
+    }
+    return Out::Success(std::move(state));
+}
+
+/// The colors that the desktop shows too: those of bodies, of the active view and of painted faces.
+std::vector<viewport::BodyLook> LooksOf(const document::ICommandSession& session) {
+    std::map<std::string, viewport::BodyLook> looks;
+    for (const auto& [body, color] : document::ReadBrowserNotes(session).bodyColors) {
+        looks[body].color = color;
+    }
+    const auto representations = document::ReadRepresentations(session);
+    if (const auto* view = representations.ActiveView()) {
+        for (const auto& [body, color] : view->bodyColors) {
+            looks[body].color = color;
+        }
+    }
+    for (const auto& finish : document::FinishesOf(session)) {
+        const auto part = [&finish](int shift) { return ((finish.color >> shift) & 0xFF) / 255.0; };
+        for (const int face : finish.faces) {
+            looks[finish.bodyId].faces[face] = {part(16), part(8), part(0)};
+        }
+    }
+    std::vector<viewport::BodyLook> out;
+    for (auto& [body, look] : looks) {
+        look.bodyId = body;
+        out.push_back(std::move(look));
+    }
+    return out;
 }
 
 kernel::Result<LoadedModel> Show(const DocumentState& state) {
@@ -105,6 +152,7 @@ kernel::Result<LoadedModel> Show(const DocumentState& state) {
     }
     model.bodies = viewport::CaptureBodies(model.session);
     viewport::PrepareForDisplay(model.bodies);
+    model.looks = LooksOf(model.session);
     const auto property = [&state](const char* name) {
         const auto it = state.properties.find(name);
         return it == state.properties.end() ? std::string() : it->second;
