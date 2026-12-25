@@ -46,6 +46,8 @@ void DesktopWorkspace::OnScanSolid() {
     auto* facts = panel.AddNote(QStringLiteral("facts"));
     auto* rounded = panel.AddCheck(QStringLiteral("roundings"), tr("Rounded edges as Fillet steps"), true);
     rounded->setToolTip(tr("The surfaces of rounded edges are left out. Fillet steps take their place, so that the radius can be changed."));
+    auto* fill = panel.AddCheck(QStringLiteral("fill"), tr("Follow the scan where surfaces are missing"), true);
+    fill->setToolTip(tr("When the surfaces alone do not close, smooth surfaces and small flat faces take the shape of the scan there."));
     auto* gap = panel.AddLength(QStringLiteral("gap"), tr("Join surfaces closer than (0 = automatic):"), 0.0, 0.0, 1000.0);
     gap->setToolTip(tr("Pieces of the same surface that differ by less become one"));
     auto* hide = panel.AddCheck(QStringLiteral("hideScan"), tr("Hide the scan afterwards"), true);
@@ -87,7 +89,7 @@ void DesktopWorkspace::OnScanSolid() {
             text = tr("There is no surface yet. Use Fit Surfaces first.");
         } else if (!places.isOpen.empty()) {
             text = places.share < 0.0005 ? tr("The whole scan has surfaces.")
-                                         : tr("%1 % of the scan has no surface. It is red. Small gaps close by themselves, because the surfaces are extended.")
+                                         : tr("%1 % of the scan has no surface. It is red. Small gaps close by themselves, and in larger ones the solid follows the scan.")
                                                .arg(locale().toString(100.0 * places.share, 'f', 1));
         }
         facts->setText(text);
@@ -137,6 +139,7 @@ void DesktopWorkspace::OnScanSolid() {
     request.surfaceBodyIds = surfaces->Ids(Kind::Body);
     request.tolerance = gap->value() > 0.0 ? gap->value() : open.mesh->UsualReach();
     request.roundings = rounded->isChecked();
+    request.fill = fill->isChecked();
     if (Unit() == document::LengthUnit::Inch) {
         request.steps = {25.4 / 2, 25.4 / 4, 25.4 / 8, 25.4 / 16, 25.4 / 32, 0.254};
     }
@@ -163,6 +166,15 @@ void DesktopWorkspace::OnScanSolid() {
     QString text = done.join(QStringLiteral(", ")) + u'.';
     if (solid.roundingsLeft > 0) {
         text += u' ' + tr("Rounded edges that could not be made: %1. Their surfaces are still there.").arg(solid.roundingsLeft);
+    }
+    if (solid.isFilled) {
+        text += u' ' + tr("It follows the scan where the surfaces left it open, and has %1 faces.").arg(solid.faces);
+        if (solid.facets > 0) {
+            text += u' ' + tr("%1 of them are small flat ones, where nothing smooth fits.").arg(solid.facets);
+        }
+        if (solid.surfacesLeft > 0) {
+            text += u' ' + tr("Surfaces that were not needed and are hidden: %1.").arg(solid.surfacesLeft);
+        }
     }
     if (solid.freeLeft > 0) {
         text += u' ' + tr("Freeform surfaces that did not fit and were left out: %1.").arg(solid.freeLeft);

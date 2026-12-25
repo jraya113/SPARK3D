@@ -52,6 +52,7 @@ struct GivenSize;
 struct Freeform; // In freeform.hpp
 struct FreeformOptions;
 struct Neighbor;
+struct Covering; // In cover.hpp
 
 struct FindOptions {
     double error = 0.0;    // How far the scan may be from an exact shape. 0 finds it from the scan
@@ -105,14 +106,22 @@ public:
     /// Divides a part of the scan into pieces that one smooth surface can cover each, because they don't turn over.
     /// Most regions stay whole. The largest piece comes first.
     [[nodiscard]] std::vector<std::vector<int>> FreePieces(const std::vector<int>& triangles) const;
+    /// Divides a piece in about two, each of them connected, for when no surface follows all of it.
+    [[nodiscard]] std::vector<std::vector<int>> Halves(const std::vector<int>& triangles) const;
     /// The smoothest surface that follows these triangles within the limit.
     [[nodiscard]] Result<Freeform> FitFreeform(const std::vector<int>& triangles, const std::vector<Neighbor>& neighbors,
                                                const FreeformOptions& options, const Progress& progress = {}) const;
+
+    /// Finds surfaces for all triangles that `given` has none for: exact ones for the regions, smooth ones that follow the scan
+    /// within the limit, and planes for what is left. 0 as limit takes it from the scan. Triangles too few or too rough stay open.
+    [[nodiscard]] Result<Covering> CoverAll(const Regions& regions, Covering given, double within, const Progress& progress = {}) const;
 
     /// The triangle nearest to a place, or -1 for an empty scan.
     [[nodiscard]] int TriangleAt(const Vec3& place) const;
 
 private:
+    /// Joins triangles without a surface to planes that they are not farther from than `most`.
+    void CoverFlat(Covering& out, double most) const;
     /// Fits the regions of `changed` anew. The others keep their shape from `before`, which has the same numbers.
     [[nodiscard]] Regions FitSome(const Regions& before, std::vector<int> of, const std::vector<int>& changed,
                                   const std::vector<std::optional<RegionKind>>& kinds) const;
@@ -155,7 +164,6 @@ private:
     /// Divided along the edges.
     [[nodiscard]] std::vector<std::vector<int>> SmoothParts(const std::vector<int>& triangles) const;
     [[nodiscard]] bool IsOnePiece(const std::vector<int>& triangles) const;
-    [[nodiscard]] std::vector<std::vector<int>> Halves(const std::vector<int>& triangles) const;
 
     std::vector<Vec3> points_;
     std::vector<std::array<std::uint32_t, 3>> corners_;

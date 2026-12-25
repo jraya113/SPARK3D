@@ -6,6 +6,7 @@
 #include "spark3d/viewport/measurement.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QCheckBox>
 #include <QListWidget>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -305,11 +306,29 @@ TEST_F(DesktopScanTest, MakeSolidShowsWhereASurfaceIsMissing) {
     const auto content = session.ContentId();
     ClickAndUse(QStringLiteral("scanSolidButton"), [&](QDialog& panel) {
         EXPECT_NE(Facts(panel).find("has no surface"), std::string::npos) << Facts(panel);
+        panel.findChild<QCheckBox*>(QStringLiteral("fill"))->setChecked(false);
         Answer(QMessageBox::Ok);
         panel.accept();
     });
     EXPECT_NE(Error().find("close"), std::string::npos) << Error();
     EXPECT_EQ(session.ContentId(), content);
+
+    // The solid can follow the scan there.
+    ClickAndUse(QStringLiteral("scanSolidButton"), [&](QDialog& panel) { panel.accept(); });
+    const auto step = session.ListFeatures().back();
+    ASSERT_EQ(step.type, FeatureType::ScanSolid);
+    const double truth = kernel::KernelAdapter::ComputeVolume(spark3d::test::BlockWithHole()).value;
+    const auto volume = session.GetBodyVolume(step.outputBodyId);
+    ASSERT_TRUE(volume.ok) << volume.error;
+    EXPECT_NEAR(volume.value, truth, 3.0e-3 * truth);
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenPanel();
+        ASSERT_NE(panel, nullptr);
+        EXPECT_NE(panel->findChild<QLabel*>(QStringLiteral("follows")), nullptr);
+        panel->accept();
+    });
+    workspace.EditStep(step.id);
+    EXPECT_EQ(session.ListFeatures().back().text, step.text);
 }
 
 TEST_F(DesktopScanTest, FitsFreeformSurfacesAndClosesThePart) {

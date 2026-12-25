@@ -56,7 +56,8 @@ struct CellHash {
     }
 };
 
-/// Gives corners at the same place the same index. Most files repeat a corner for every triangle.
+} // namespace
+
 std::vector<Index> JoinPoints(const std::vector<Vec3>& in, double tolerance, std::vector<gp_Pnt>& out) {
     const double size = 8.0 * tolerance;
     const auto cellOf = [size](double x, double y, double z) {
@@ -94,7 +95,6 @@ std::vector<Index> JoinPoints(const std::vector<Vec3>& in, double tolerance, std
     return joined;
 }
 
-/// How far apart two corners may be that were meant to be the same. Mesh files hold about seven digits.
 double RoundingOf(const std::vector<Vec3>& points) {
     double reach = 0.0;
     for (const auto& p : points) {
@@ -102,6 +102,8 @@ double RoundingOf(const std::vector<Vec3>& points) {
     }
     return std::max(1.0e-6 * reach, 2.0 * Precision::Confusion());
 }
+
+namespace {
 
 std::vector<std::array<Index, 3>> JoinTriangles(const Triangles& in, double tolerance, std::vector<gp_Pnt>& points) {
     const auto joined = JoinPoints(in.points, tolerance, points);
@@ -438,8 +440,8 @@ std::vector<int> CountCrossings(const ClosedMesh& mesh, const gp_Pnt& from) {
     return crossings;
 }
 
-/// For every part, the part that it is a hollow space of, or -1 when it is a solid of its own.
-/// Turns the parts around that face the wrong way for that.
+} // namespace
+
 std::vector<int> FindCavities(ClosedMesh& mesh) {
     const auto volumes = PartVolumes(mesh);
     std::vector<int> owners(volumes.size(), -1);
@@ -473,7 +475,6 @@ std::vector<int> FindCavities(ClosedMesh& mesh) {
     return owners;
 }
 
-/// Groups neighbouring triangles that lie in one plane. `regionOf` gets the group of each triangle.
 std::vector<FlatRegion> FindFlatRegions(const ClosedMesh& mesh, std::vector<Index>& regionOf) {
     const auto count = static_cast<Index>(mesh.corners.size());
     const double flat = 2.0 * mesh.tolerance;
@@ -580,7 +581,6 @@ std::vector<FlatRegion> FindFlatRegions(const ClosedMesh& mesh, std::vector<Inde
     return regions;
 }
 
-/// Makes a region of each triangle in the `bad` regions. False when there was nothing to take apart.
 bool TakeApart(const ClosedMesh& mesh, const std::vector<char>& bad, std::vector<FlatRegion>& regions,
                std::vector<Index>& regionOf) {
     std::vector<char> reused(bad.size(), 0); // The first triangle keeps the number of its region
@@ -605,6 +605,8 @@ bool TakeApart(const ClosedMesh& mesh, const std::vector<char>& bad, std::vector
     }
     return any;
 }
+
+namespace {
 
 /// The outlines of all regions, with the corners that are left out because the outline runs
 /// straight through them.
@@ -846,12 +848,16 @@ private:
     BRep_Builder builder_;
 };
 
+} // namespace
+
 bool HasValidCorners(const Triangles& mesh) {
     return !mesh.corners.empty() && mesh.points.size() < kNone / 4 && mesh.corners.size() < kNone / 4 &&
            std::all_of(mesh.corners.begin(), mesh.corners.end(), [&mesh](const auto& t) {
                return std::all_of(t.begin(), t.end(), [&mesh](Index i) { return i < mesh.points.size(); });
            });
 }
+
+namespace {
 
 bool IsMeshFace(const TopoDS_Shape& face) {
     TopLoc_Location place;
@@ -899,7 +905,7 @@ TopoDS_Shape RoundedSolid(const ClosedMesh& mesh, std::vector<FlatRegion> flats,
         if (flatCount + rounds.size() > maxFaces) {
             return {};
         }
-        auto built = BuildRoundSolid(mesh, regions, owners);
+        auto built = BuildRoundSolid(mesh, regions, owners, {RoundTolerance(mesh)});
         if (!built.shape.IsNull()) {
             return built.shape;
         }
@@ -940,8 +946,8 @@ TopoDS_Shape RoundedSolid(const ClosedMesh& mesh, std::vector<FlatRegion> flats,
     return {};
 }
 
-/// Joins corners up to `tolerance` apart, and makes the triangles of `mesh` neighbours. Closes gaps only
-/// when `closed` is given. Returns why the mesh cannot be a solid, or nothing.
+} // namespace
+
 std::string JoinIntoClosedMesh(const Triangles& in, double tolerance, ClosedGaps* closed, ClosedMesh& mesh) {
     mesh.tolerance = tolerance;
     mesh.corners = JoinTriangles(in, mesh.tolerance, mesh.points);
@@ -977,6 +983,8 @@ std::string JoinIntoClosedMesh(const Triangles& in, double tolerance, ClosedGaps
     }
     return {};
 }
+
+namespace {
 
 /// The solid of a mesh whose sizes are only right up to `tolerance`
 Result<Shape> SolidWithTolerance(const Triangles& in, double tolerance, std::size_t maxFaces, ClosedGaps* closed) {
@@ -1088,6 +1096,8 @@ MeshFaces FindMeshFaces(const Triangles& in) {
         case RoundSurface::Kind::Cone: out.kinds.push_back(MeshFaces::Kind::Cone); break;
         case RoundSurface::Kind::Sphere: out.kinds.push_back(MeshFaces::Kind::Ball); break;
         case RoundSurface::Kind::Torus: out.kinds.push_back(MeshFaces::Kind::Ring); break;
+        case RoundSurface::Kind::Plane:
+        case RoundSurface::Kind::Heights: out.kinds.push_back(MeshFaces::Kind::Plane); break; // Never found in a mesh
         }
     }
     for (std::size_t t = 0; t < origin.size(); ++t) {
