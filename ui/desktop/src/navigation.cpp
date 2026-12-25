@@ -564,7 +564,7 @@ void DesktopWorkspace::ShowPickField(const PickField& field) {
                                       : faces        ? viewport::SelectionFilter::Faces
                                       : edges        ? viewport::SelectionFilter::Edges
                                                      : viewport::SelectionFilter::Bodies);
-        viewport_->SetClicksAdd(field.many, field.mixed);
+        viewport_->SetClicksAdd(field.many, field.mixed, !field.manyBodies);
         viewport_->SetAnnotationsPickable(false);
         viewport_->SetDatumsPickable(field.Takes(SelectionKind::Datum));
         UpdateBodyDrags();

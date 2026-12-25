@@ -63,7 +63,32 @@ void DesktopWorkspace::HoldParts(ConstraintKind kind, bool asBuilt) {
              : assembly::IsMotion(kind)           ? name(kMotions)
              : assembly::IsJoint(kind)            ? name(kJoints)
                                                   : name(kConstraints);
-    Commit(f, tr("Added %1 to the history.").arg(QString::fromStdString(f.name)));
+    if (Commit(f, tr("Added %1 to the history.").arg(QString::fromStdString(f.name)))) {
+        HintToGround();
+    }
+}
+
+void DesktopWorkspace::HintToGround() {
+    int constraints = 0;
+    const auto features = session_.ListFeatures();
+    for (const auto& body : session_.ListBodies()) {
+        if (!document::ComponentOfBody(features, body.id).component) {
+            return; // A body that was modeled here stands still.
+        }
+    }
+    for (const auto& f : features) {
+        if (!document::IsActive(f)) {
+            continue;
+        }
+        if (const auto grounded = f.parameters.find(param::kGrounded);
+            f.type == FeatureType::Component && grounded != f.parameters.end() && grounded->second != 0.0) {
+            return;
+        }
+        constraints += f.type == FeatureType::Constraint && !document::HoldsOnSeat(f, f.targetBodyId) ? 1 : 0;
+    }
+    if (constraints == 1) { // Once is enough.
+        emit StatusMessage(tr("No part is grounded yet. Right-click a part in the browser and choose Grounded to hold it in place."));
+    }
 }
 
 void DesktopWorkspace::ShowPosition(FeatureNode& joint) const {

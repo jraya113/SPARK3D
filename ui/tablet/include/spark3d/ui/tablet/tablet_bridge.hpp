@@ -127,6 +127,8 @@ public:
     void UpdateSelection(const viewport::SelectionInfo& sel);
     /// Result of a tap on the model at a place in the view. `twice` is for a double tap.
     void Picked(const viewport::SelectionInfo& item, double x, double y, bool twice);
+    /// A tap found a work plane, axis or point, where the model shows `item`.
+    void DatumPicked(const std::string& id, const viewport::SelectionInfo& item, double x, double y);
     void UpdateCamera(const viewport::CameraState& camera);
     /// Puts the arrows away while an exploded view is shown.
     void PutArrowsAway();
@@ -135,6 +137,8 @@ public:
     void UpdateDocument();
     /// Call when the open sketch changed.
     void UpdateSketch();
+    /// Call when the panel of a command was opened or closed.
+    void UpdatePanel();
     /// Call when the open drawing sheet changed.
     void UpdateSheet();
     /// Call when something on the page with the photorealistic picture changed.
@@ -150,6 +154,8 @@ public:
 
     /// The selected items, in the order in which they were picked.
     [[nodiscard]] const std::vector<viewport::SelectionInfo>& SelectedItems() const noexcept { return items_; }
+    /// The selected work plane, axis or point. Empty for none.
+    [[nodiscard]] const std::string& SelectedDatum() const noexcept { return datumId_; }
     [[nodiscard]] QString Title() const { return title_; }
     [[nodiscard]] QString ToastMessage() const { return toast_; }
     [[nodiscard]] QString SelectionKindString() const;
@@ -193,6 +199,11 @@ public:
 
     // --- Gestures, in view coordinates. While a sketch or a sheet is open they go to it. ---
     Q_INVOKABLE void setViewSize(double width, double height);
+    /// How much of the view the panel at its right edge covers. Fit keeps the model beside it.
+    Q_INVOKABLE void setCoveredRight(double width);
+    /// Whether the next touches come from a pen or a mouse, which hit what they
+    /// point at, or from a finger.
+    Q_INVOKABLE void pointWith(bool fine);
     Q_INVOKABLE void tap(double x, double y);
     Q_INVOKABLE void doubleTap(double x, double y);
     /// A tap on a handle that belongs to a double tap on the model: the first tap was here a moment
@@ -348,6 +359,7 @@ private:
     /// The sketch that shows at a place in the view, where the model shows `behind`.
     [[nodiscard]] std::string SketchAt(double x, double y, const viewport::SelectionInfo& behind) const;
     void PickAt(double x, double y, bool twice);
+    [[nodiscard]] double PickRadius() const;
     void UpdateMeasurement();
     void ApplySection();
     [[nodiscard]] bool Exploded() const;
@@ -360,9 +372,13 @@ private:
     void WithHost(const std::function<void(shell::WorkspaceHost&)>& action);
     void SelectSketch(const std::string& id);
     void ClearSelection();
+    /// Moves a model that fills the view to where no panel covers it.
+    void LeaveRoom();
     void DeleteFace();
     void LookAtFace();
     void AddPrimitive(const QString& kind);
+    /// A shape of the usual size beside the bodies that are there. Nothing for an unknown one.
+    [[nodiscard]] std::optional<document::FeatureNode> PrimitiveOf(const QString& kind) const;
     void ApplyHidden();
     void Travel(bool redo);
     void RunOnHost(const std::string& command);
@@ -383,12 +399,14 @@ private:
     viewport::ViewportWidget* viewport_ = nullptr;
     QuickVtkViewport* quick_ = nullptr;
     bool shown_ = true;
+    bool finePointer_ = false;
     bool viewOnly_ = false;
 
     std::vector<viewport::SelectionInfo> items_;
     std::optional<QPointF> lastTap_; // On the model
     QElapsedTimer sinceTap_;
     std::string sketchId_; // The selected sketch
+    std::string datumId_;  // The selected work plane, axis or point
     QRect covered_;
     bool hostBusy_ = false; // A command of the desktop is running, and may have a panel open
     std::set<std::string> hidden_;
@@ -419,6 +437,7 @@ private:
 
     viewport::CameraState camera_{};
     QSizeF viewSize_;
+    double coveredRight_ = 0.0;
     viewport::DisplayMode displayMode_ = viewport::DisplayMode::ShadedWithEdges;
     std::string quickAppearance_;
     QString title_;

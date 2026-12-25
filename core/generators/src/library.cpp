@@ -116,10 +116,8 @@ LibraryFamily SteelFamily(const Steel& steel) {
                       true,     {},                              {}};
     const std::vector<double> lengths = steel.inch ? std::vector<double>{12, 24, 36, 48, 72, 96, 120, 240}
                                                    : std::vector<double>{250, 500, 1000, 1500, 2000, 3000, 6000, 12000};
-    double index = 0.0;
-    for (const auto& size : ProfileSizes(steel.family)) {
-        out.sizes.push_back({size.name, {index}, lengths});
-        index += 1.0;
+    for (const std::size_t place : SizesInOrder(steel.family)) {
+        out.sizes.push_back({ProfileSizes(steel.family)[place].name, {static_cast<double>(place)}, lengths});
     }
     out.make = [family = steel.family](const std::vector<double>& values, double length) {
         FrameSpec spec;

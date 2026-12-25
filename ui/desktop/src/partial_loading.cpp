@@ -1,6 +1,7 @@
 // Opens a large assembly with only some of its parts, and loads the others later.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
@@ -80,7 +81,7 @@ std::optional<std::set<std::string>> AskPartsToLeaveOut(QWidget* parent, const Q
 } // namespace
 
 void DesktopWorkspace::OnOpenPartly() {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Open Partly"), QString(), tr("SPARK3D Documents (*.spark3d)"));
+    const QString file = files::OpenFileName(this, tr("Open Partly"), QString(), tr("SPARK3D Documents (*.spark3d)"));
     if (!file.isEmpty()) {
         OpenPartly(file);
     }

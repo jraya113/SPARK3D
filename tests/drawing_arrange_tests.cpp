@@ -78,6 +78,53 @@ protected:
 
 using DrawingSets = SheetTest;
 
+TEST_F(DrawingSets, AnEdgeCanBePickedNearItsEnd) {
+    // The lower edge goes from 0, 0 to 80, 0.
+    const auto isWhole = [&](double u, double v, double reach, PickFirst first = PickFirst::Nearest) {
+        const auto anchor = PickAnchor(geometry(), {u, v}, reach, false, first);
+        return anchor && anchor->kind == AnchorKind::Whole;
+    };
+    EXPECT_FALSE(isWhole(1.0, 0.1, 5.0)) << "close to the corner, the corner is meant";
+    EXPECT_TRUE(isWhole(4.0, 0.1, 5.0));
+    EXPECT_FALSE(isWhole(4.0, 0.1, 5.0, PickFirst::Points)) << "what is drawn still snaps to the corner";
+    // The edge at the left is 50 long. However far a click reaches, its corners
+    // leave the middle of it.
+    EXPECT_TRUE(isWhole(-0.1, 17.0, 6.0));
+}
+
+TEST(DrawingPick, TheOutsideOfATubeWinsOverItsHiddenInside) {
+    // An upright square tube, 60 wide, with a wall of 4: its inside is a hidden line right beside the outside.
+    const auto outside = KernelAdapter::MakeBox(60.0, 60.0, 200.0);
+    const auto inside = KernelAdapter::MakeBox(52.0, 52.0, 200.0, {4.0, 4.0, 0.0});
+    ASSERT_TRUE(outside.ok && inside.ok);
+    const auto tube = KernelAdapter::Boolean(outside.value, inside.value, BooleanOp::Cut);
+    ASSERT_TRUE(tube.ok) << tube.error;
+    Model model({Body("tube", tube.value)});
+    Drawing drawing = NewDrawing();
+    View front;
+    front.frame = FrameOf(StandardView::Front);
+    front.at = {100.0, 100.0};
+    front.hiddenLines = true;
+    const int id = AddView(drawing, drawing.sheets[0], front);
+    const auto& geometry = *model.Geometry(drawing.sheets[0], *FindView(drawing.sheets[0], id));
+
+    const auto widthAt = [&](double u, double reach) {
+        const auto anchor = PickAnchor(geometry, {u, 100.0}, reach, true);
+        return anchor ? anchor->last.u : -1.0;
+    };
+    // From afar, both lines are within reach.
+    EXPECT_NEAR(widthAt(0.0, 6.0), 0.0, 1.0e-6);
+    EXPECT_NEAR(widthAt(2.5, 6.0), 0.0, 1.0e-6) << "a little closer to the inside, the outside is still meant";
+    EXPECT_NEAR(widthAt(57.5, 6.0), 60.0, 1.0e-6);
+    EXPECT_NEAR(widthAt(4.0, 6.0), 4.0, 1.0e-6) << "right on the hidden line";
+    EXPECT_NEAR(widthAt(4.5, 1.0), 4.0, 1.0e-6) << "zoomed in, only the inside is in reach";
+
+    const auto* edge = PickEdge(geometry, {57.5, 100.0}, 6.0, true);
+    ASSERT_NE(edge, nullptr);
+    EXPECT_TRUE(edge->visible);
+    EXPECT_NEAR(NearestOn(*edge, {57.5, 100.0}).u, 60.0, 1.0e-6);
+}
+
 TEST_F(DrawingSets, BaselineStacksFromTheFirstPick) {
     const auto made = MakeDimensionSet(top(), geometry(), {Pick(0, 0), Pick(70, 10), Pick(10, 10), Pick(40, 25)}, {40.0, -12.0}, SetKind::Baseline);
     ASSERT_TRUE(made.ok) << made.error;
@@ -603,6 +650,32 @@ TEST(DrawingItems, PartsKeepTheNumbersOfTheBillOfMaterials) {
     EXPECT_EQ(spark3d::drawing::ItemOf(parts, 0), "1");
     EXPECT_EQ(parts[0].name, "B");
     EXPECT_EQ(spark3d::drawing::ItemOf(parts, 1), "2");
+}
+
+TEST(DrawingAutomaticSizes, AThinFootAtTheFarEndGetsItsThickness) {
+    // An L whose foot of 8 mm is at the right: the size of the step alone would only say 32.
+    const auto whole = KernelAdapter::MakeBox(40.0, 40.0, 20.0).value;
+    const auto off = KernelAdapter::MakeBox(32.0, 32.0, 20.0, {0.0, 8.0, 0.0});
+    const auto bracket = KernelAdapter::Boolean(whole, off.value, BooleanOp::Cut);
+    ASSERT_TRUE(bracket.ok) << bracket.error;
+    Model model({Body("bracket", bracket.value)});
+    Drawing drawing = NewDrawing();
+    auto& sheet = drawing.sheets[0];
+    View top;
+    top.frame = FrameOf(StandardView::Top);
+    top.at = {100.0, 100.0};
+    const int id = AddView(drawing, sheet, top);
+    const auto geometry = model.Geometry(sheet, *FindView(sheet, id));
+    std::vector<double> across;
+    for (const auto& each : AutoDimensions(*FindView(sheet, id), *geometry, {}, {})) {
+        if (each.kind == DimensionKind::Horizontal) {
+            across.push_back(Measure(*geometry, each).value_or(0.0));
+        }
+    }
+    std::sort(across.begin(), across.end());
+    ASSERT_EQ(across.size(), 2U);
+    EXPECT_NEAR(across[0], 8.0, 1.0e-6);
+    EXPECT_NEAR(across[1], 40.0, 1.0e-6);
 }
 
 } // namespace

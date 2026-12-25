@@ -18,7 +18,7 @@ using nlohmann::json;
 // and reference sizes, and the annotations of the model. 5 added cable harnesses, and parts that are
 // drawn apart. 6 added ordinates, arc lengths, centers by hand, flat patterns, shading, sketches,
 // pictures, custom tables and the standard of the dimensions.
-constexpr int kVersion = 6;
+constexpr int kVersion = 7;
 
 template <typename Enum>
 struct NamedValue {
@@ -135,7 +135,8 @@ constexpr std::array kTableKinds{NamedValue<TableKind>{TableKind::Parts, "parts"
                                  NamedValue<TableKind>{TableKind::HarnessPins, "harnessPins"},
                                  NamedValue<TableKind>{TableKind::Bends, "bends"},
                                  NamedValue<TableKind>{TableKind::Custom, "custom"},
-                                 NamedValue<TableKind>{TableKind::Versions, "versions"}};
+                                 NamedValue<TableKind>{TableKind::Versions, "versions"},
+                                 NamedValue<TableKind>{TableKind::Cuts, "cuts"}};
 constexpr std::array kNoteKinds{NamedValue<NoteKind>{NoteKind::Hole, "hole"}, NamedValue<NoteKind>{NoteKind::Chamfer, "chamfer"},
                                 NamedValue<NoteKind>{NoteKind::Bend, "bend"}, NamedValue<NoteKind>{NoteKind::Punch, "punch"}};
 
@@ -294,6 +295,9 @@ json ToJson(const View& v) {
     if (!v.cutUnfolds) {
         out["cutUnfolds"] = false;
     }
+    if (!v.whole.empty()) {
+        out["whole"] = v.whole;
+    }
     if (!v.threads) {
         out["threads"] = false;
     }
@@ -337,6 +341,9 @@ View ViewFrom(const json& j) {
     v.flat = j.value("flat", std::string());
     v.bendNotes = !j.contains("bendNotes") || Switch(j, "bendNotes");
     v.cutUnfolds = !j.contains("cutUnfolds") || Switch(j, "cutUnfolds");
+    for (const auto& body : ListIn(j, "whole")) {
+        v.whole.push_back(body.get<std::string>());
+    }
     v.threads = !j.contains("threads") || Switch(j, "threads");
     v.arrangement = j.value("arrangement", 0);
     v.source = std::max(0, j.value("source", 0));
@@ -857,7 +864,7 @@ void Check(const Drawing& drawing) {
             take(table.id);
             // Lists of parts and welds name a view when the drawing shows several files.
             const bool ofView = table.kind == TableKind::Holes || table.kind == TableKind::Bends;
-            const bool ofFile = table.kind == TableKind::Parts || table.kind == TableKind::Welds || table.kind == TableKind::Versions;
+            const bool ofFile = table.kind == TableKind::Parts || table.kind == TableKind::Welds || table.kind == TableKind::Versions || table.kind == TableKind::Cuts;
             if (ofView || (ofFile && table.view != 0) ? !views.contains(table.view) : table.view != 0) {
                 throw std::runtime_error("a table has no view");
             }

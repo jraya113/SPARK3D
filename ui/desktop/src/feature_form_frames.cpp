@@ -23,19 +23,24 @@ void FeatureForm::Frame() {
         families << Tr(generators::ProfileFamilyName(static_cast<ProfileFamily>(i)).c_str());
     }
     auto* family = Choice(param::kKind, "family", Tr("Section:"), families, static_cast<int>(ProfileFamily::SquareTube));
-    auto* size = panel_.AddChoice(QStringLiteral("size"), Tr("Size:"), {});
-    const auto list = [family, size]() {
+    auto* size = panel_.AddChoice(QStringLiteral("memberSize"), Tr("Size:"), {});
+    /// Saved steps hold the place of a size in the list of the library, and not in the one on the screen.
+    const auto places = [family]() { return generators::SizesInOrder(static_cast<ProfileFamily>(family->currentIndex())); };
+    const auto list = [family, size, places]() {
         const QString before = size->currentText();
         size->clear();
-        for (const auto& s : generators::ProfileSizes(static_cast<ProfileFamily>(family->currentIndex()))) {
-            size->addItem(QString::fromStdString(s.name));
+        for (const std::size_t place : places()) {
+            size->addItem(QString::fromStdString(generators::ProfileSizes(static_cast<ProfileFamily>(family->currentIndex()))[place].name));
         }
         size->setCurrentIndex(std::max(0, size->findText(before)));
     };
     list();
-    size->setCurrentIndex(std::clamp(Whole(param::kSize, 5), 0, size->count() - 1));
+    const auto order = places();
+    const auto shown = std::find(order.begin(), order.end(), static_cast<std::size_t>(std::max(0, Whole(param::kSize, 5))));
+    size->setCurrentIndex(shown == order.end() ? 0 : static_cast<int>(shown - order.begin()));
     connect(family, &QComboBox::currentIndexChanged, size, list);
-    OnRead([size](FeatureNode& f) { f.parameters[param::kSize] = std::max(0, size->currentIndex()); });
+    const auto chosen = [size, places]() { return places().at(static_cast<std::size_t>(std::max(0, size->currentIndex()))); };
+    OnRead([chosen](FeatureNode& f) { f.parameters[param::kSize] = static_cast<double>(chosen()); });
 
     Choice(param::kCorner, "corner", Tr("Corners:"),
            {Tr("Mitered"), Tr("First member runs through"), Tr("Second member runs through"), Tr("Not joined")}, 0);
@@ -55,7 +60,7 @@ void FeatureForm::Frame() {
     OnChange([=, this]() {
         const auto kind = static_cast<ProfileFamily>(family->currentIndex());
         const auto& sizes = generators::ProfileSizes(kind);
-        const auto index = static_cast<std::size_t>(std::max(0, size->currentIndex()));
+        const std::size_t index = chosen();
         if (index < sizes.size()) {
             const double area = generators::SectionArea(kind, sizes[index]);
             note->setText(Tr("Section area %1 cm², %2 kg per meter in %3.")

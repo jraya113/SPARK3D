@@ -204,4 +204,50 @@ ConstraintKind SuggestConstraint(const assembly::Datum& first, const assembly::D
     return ConstraintKind::Mate;
 }
 
+std::optional<FeatureNode> HoldOnSeat(const ICommandSession& session, const std::string& itemId, const std::string& bodyId) {
+    const auto features = session.ListFeatures();
+    const auto part = std::find_if(features.begin(), features.end(), [&](const auto& f) {
+        return f.type == FeatureType::Component && f.outputBodyId == bodyId;
+    });
+    if (part == features.end()) {
+        return std::nullopt;
+    }
+    const std::string seat = BodyOfItem(itemId);
+    const auto& at = part->plane.origin;
+    const auto edges = session.ListEdges(seat);
+    // A round face holds the part at one of its ends.
+    const auto rim = std::find_if(edges.begin(), edges.end(), [&](const auto& e) {
+        const auto& c = e.info.center;
+        return e.info.curveType == kernel::EdgeCurveType::Circle && (e.id == itemId || itemId.starts_with(seat + "/face/")) &&
+               std::hypot(c.x - at.x, c.y - at.y, c.z - at.z) < 1.0e-3;
+    });
+    if (rim == edges.end()) {
+        return std::nullopt;
+    }
+    const std::string own = PartDatumId(bodyId, OriginPlaneId(2)); // Where standard parts sit
+    const auto held = FindHeldItem(session, seat, rim->id, false);
+    const auto holds = FindHeldItem(session, bodyId, own, false);
+    if (!held || !holds) {
+        return std::nullopt;
+    }
+    const auto& out = held.value.direction;
+    const auto& n = holds.value.direction;
+    FeatureNode f;
+    f.type = FeatureType::Constraint;
+    f.name = "Insert";
+    f.toolBodyId = seat;
+    f.toolFaceId = rim->id;
+    f.targetBodyId = bodyId;
+    f.targetFaceId = own;
+    f.parameters = {{param::kKind, static_cast<double>(ConstraintKind::Insert)},
+                    {param::kFlipped, out.x * n.x + out.y * n.y + out.z * n.z > 0.0 ? 1.0 : 0.0}};
+    return f;
+}
+
+bool HoldsOnSeat(const FeatureNode& f, std::string_view bodyId) {
+    const auto kind = f.parameters.find(param::kKind);
+    return f.type == FeatureType::Constraint && f.targetBodyId == bodyId && kind != f.parameters.end() &&
+           kind->second == static_cast<double>(ConstraintKind::Insert) && f.targetFaceId == PartDatumId(bodyId, OriginPlaneId(2));
+}
+
 } // namespace spark3d::document

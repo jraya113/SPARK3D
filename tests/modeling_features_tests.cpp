@@ -556,6 +556,22 @@ TEST_F(ModelingFeaturesTest, AShellHasWallsOfItsOwnOrToBothSides) {
     EXPECT_TRUE(session.ValidateBody(other).isValid);
 }
 
+TEST_F(ModelingFeaturesTest, AShellSaysThatItsWallIsTooThick) {
+    const auto box = AddBox(40, 30, 20);
+    auto shell = On(Feature(FeatureType::Shell, {{"thickness", -15}}), box);
+    shell.targetFaceIds = {Face(box, up)};
+    for (const double thickness : {-15.0, -16.0, -19.0, -20.0, -25.0, -50.0}) {
+        shell.parameters["thickness"] = thickness;
+        const auto result = session.AddFeature(shell);
+        EXPECT_FALSE(result.ok) << thickness;
+        EXPECT_NE(result.error.find("too thick"), std::string::npos) << thickness << ": " << result.error;
+    }
+    EXPECT_NEAR(Volume(box), 24000.0, 1.0e-6);
+    shell.parameters["thickness"] = -14.0;
+    Add(shell);
+    EXPECT_NEAR(Volume(box), 24000.0 - 12.0 * 2.0 * 6.0, 1.0e-3);
+}
+
 TEST_F(ModelingFeaturesTest, AChamferCoversAPartOfAnEdge) {
     const auto box = AddBox(40, 30, 20);
     std::string edge;

@@ -459,8 +459,22 @@ void DesktopWorkspace::RefreshFromDocument() {
 #endif
 }
 
+std::map<QString, bool> DesktopWorkspace::OpenRows() const {
+    if (browserRows_) {
+        return *browserRows_;
+    }
+    std::map<QString, bool> open{{QStringLiteral("root"), true}, {QStringLiteral("bodies"), true}, {QStringLiteral("views"), true}};
+    for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
+        if (const QString group = (*it)->data(0, kRoleGroup).toString(); !group.isEmpty()) {
+            open[group] = (*it)->isExpanded();
+        }
+    }
+    return open;
+}
+
 void DesktopWorkspace::RefreshBrowser() {
-    std::map<QString, bool> wasOpen{{QStringLiteral("root"), true}, {QStringLiteral("bodies"), true}, {QStringLiteral("views"), true}};
+    std::map<QString, bool> wasOpen = OpenRows();
+    browserRows_.reset();
     // The same rows stay selected.
     const auto keyOf = [](const QTreeWidgetItem* item) {
         const QTreeWidgetItem* above = item->parent();
@@ -472,11 +486,6 @@ void DesktopWorkspace::RefreshBrowser() {
         wasSelected.push_back(keyOf(item));
     }
     const QStringList wasCurrent = modelBrowser_->currentItem() ? keyOf(modelBrowser_->currentItem()) : QStringList();
-    for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
-        if (const QString group = (*it)->data(0, kRoleGroup).toString(); !group.isEmpty()) {
-            wasOpen[group] = (*it)->isExpanded();
-        }
-    }
     const QSignalBlocker quiet(modelBrowser_);
     modelBrowser_->clear();
     const auto add = [](QTreeWidgetItem* parent, const QString& text, const QString& icon) {
@@ -902,15 +911,57 @@ void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
     }
     const QString body = item ? item->data(0, kRoleBodyId).toString() : QString();
     if (!body.isEmpty()) {
-        viewport::SelectionInfo sel;
-        sel.kind = viewport::SelectionKind::Body;
-        sel.bodyId = body.toStdString();
-        sel.label = sel.bodyId;
-        Select(sel);
+        SelectBrowserBodies(*item);
     } else if (const QString datum = item ? item->data(0, kRoleDatum).toString() : QString();
                !datum.isEmpty() && !ParameterDialog::Current()) {
         SelectDatum(datum.toStdString());
     }
+}
+
+void DesktopWorkspace::SelectBrowserBodies(const QTreeWidgetItem& clicked) {
+    std::vector<viewport::SelectionInfo> chosen;
+    const auto add = [&chosen](const QTreeWidgetItem& row) {
+        const std::string id = row.data(0, kRoleBodyId).toString().toStdString();
+        if (!id.empty() && std::ranges::none_of(chosen, [&id](const auto& each) { return each.bodyId == id; })) {
+            chosen.push_back({viewport::SelectionKind::Body, id, {}, -1, id});
+        }
+    };
+    if (clicked.isSelected()) { // With Ctrl or Shift, there are more.
+        for (const auto* row : modelBrowser_->selectedItems()) {
+            add(*row);
+        }
+    }
+    const bool several = chosen.size() > 1;
+    if (!several) {
+        chosen.clear();
+        add(clicked);
+    }
+    const auto* panel = ParameterDialog::Current();
+    const auto* field = panel ? panel->ActiveField() : nullptr;
+    if (field && field->many && field->Takes(viewport::SelectionKind::Body)) {
+        // As in the view, a click adds to what the field holds, or takes it out again.
+        auto items = selectedItems_;
+        for (const auto& each : chosen) {
+            const auto isIt = [&each](const auto& item) { return item.kind == each.kind && item.bodyId == each.bodyId; };
+            const bool isIn = std::ranges::any_of(items, isIt);
+            if (!isIn) {
+                items.push_back(each);
+            } else if (!several) {
+                std::erase_if(items, isIt);
+            }
+        }
+        chosen = std::move(items);
+    } else if (!several) {
+        Select(chosen.front());
+        return;
+    }
+    pickedByMouse_ = false;
+    if (viewport_) {
+        viewport_->SetSelectedItems(chosen);
+        return;
+    }
+    selectedItems_ = chosen;
+    ShowSelection(chosen.empty() ? viewport::SelectionInfo{} : chosen.back());
 }
 
 void DesktopWorkspace::MarkFeature(const std::string& id) {

@@ -14,6 +14,7 @@
 #include <QPushButton>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QWheelEvent>
 
 namespace {
 
@@ -155,6 +156,27 @@ TEST_F(DrawingFileTest, ASizeOnTheSheetChangesTheOpenPart) {
 
 } // namespace
 
+TEST_F(DrawingFileTest, ANewDrawingIsShownAsAWhole) {
+    const auto width = [&]() { return Canvas().ToScreen({100.0, 0.0}).x() - Canvas().ToScreen({0.0, 0.0}).x(); };
+    const auto zoomIn = [&]() {
+        const QPointF at(300, 200);
+        QWheelEvent wheel(at, Canvas().mapToGlobal(at), {}, {0, 960}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(&Canvas(), &wheel);
+    };
+    NewDrawing();
+    const double whole = width();
+    zoomIn();
+    const double zoomed = width();
+    ASSERT_GT(zoomed, 1.5 * whole);
+    NewDrawing();
+    EXPECT_NEAR(width(), whole, 0.05 * whole);
+    ShowDocument(QStringLiteral("Drawing2"));
+    EXPECT_NEAR(width(), zoomed, 1.0e-6) << "every drawing keeps its own";
+    Run("file.close");
+    NewDrawing();
+    EXPECT_NEAR(width(), whole, 0.05 * whole);
+}
+
 TEST_F(DrawingFileTest, OneDrawingShowsSeveralParts) {
     SavePart("plate.spark3d", 60);
     SavePart("bar.spark3d", 30);
@@ -209,6 +231,16 @@ TEST_F(DrawingFileTest, OnlyTheTabsOfDrawingsAreThere) {
     EXPECT_TRUE(Tabs().contains(QStringLiteral("3D Model")));
     ShowDocument(QStringLiteral("Drawing3"));
     EXPECT_TRUE(Canvas().isVisible());
+
+    // Parts have a tab with this name too.
+    for (int i = 0; i < ribbon->count(); ++i) {
+        if (ribbon->isTabVisible(i) && ribbon->tabText(i) == QStringLiteral("Annotate")) {
+            ribbon->setCurrentIndex(i);
+        }
+    }
+    ShowDocument(QStringLiteral("plate"));
+    EXPECT_FALSE(Canvas().isVisible()) << "The model shows, and not an empty sheet";
+    EXPECT_EQ(ribbon->tabText(ribbon->currentIndex()), QStringLiteral("3D Model"));
 }
 
 TEST_F(DrawingFileTest, TheFileIsSavedAndOpenedAgain) {

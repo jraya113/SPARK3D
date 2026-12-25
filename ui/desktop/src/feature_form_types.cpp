@@ -17,6 +17,7 @@
 #include <array>
 #include <cmath>
 #include <initializer_list>
+#include <iterator>
 #include <map>
 #include <numbers>
 #include <utility>
@@ -246,7 +247,22 @@ bool FeatureForm::AddInputs() {
         return true;
     }
     case Type::PatternFollow: {
-        TargetBody(Tr("Select the part to repeat"));
+        PickField wanted;
+        wanted.request = Tr("Select the part to repeat");
+        wanted.kinds = {Kind::Body};
+        if (IsNew()) {
+            wanted.request = Tr("Select the parts to repeat");
+            wanted.many = wanted.manyBodies = true;
+            std::ranges::copy_if(offeredItems_, std::back_inserter(wanted.items), [](const auto& item) { return item.kind == Kind::Body; });
+            if (wanted.items.empty() && offered_.kind != Kind::None && !offered_.bodyId.empty()) {
+                wanted.items = {{Kind::Body, offered_.bodyId, {}, -1, offered_.bodyId}}; // The part of the selected face or edge
+            }
+            offered_ = {};
+        }
+        auto* parts = panel_.AddPickField(QStringLiteral("targetBody"), Tr("Parts:"), std::move(wanted));
+        if (!IsNew()) {
+            Fill(parts, Kind::Body, {}, {start_.targetBodyId});
+        }
         auto* pattern = panel_.AddChoice(QStringLiteral("pattern"), Tr("Follows:"), {});
         const auto features = workspace_.session_.ListFeatures();
         for (const auto& f : features) {
@@ -262,15 +278,13 @@ bool FeatureForm::AddInputs() {
             }
         }
         if (pattern->count() == 0) {
-            workspace_.Refuse(Tr("No placed part has a pattern inside. Open a part and add one, such as a circular pattern of a hole."));
+            workspace_.Refuse(Tr("No placed part has a pattern inside. Open a part and add one, such as a circular pattern or a mirror of a hole."));
             return false;
         }
         // A click on the other part takes its pattern. The list is there for parts with more than one.
         auto* holder = Pick("patternPart", Tr("Pattern in:"), Tr("Click the part whose pattern it follows"), {Kind::Body});
         const auto partNow = [pattern]() { return pattern->currentData().toStringList().value(0).toStdString(); };
-        if (!IsNew()) {
-            Fill(holder, Kind::Body, {}, {partNow()});
-        }
+        Fill(holder, Kind::Body, {}, {partNow()}); // So the parts stay the ones to click, until someone clicks this field.
         OnChange([this, pattern, holder, partNow]() {
             if (holder->items.empty() || holder->BodyId() == partNow()) {
                 return;
@@ -289,10 +303,16 @@ bool FeatureForm::AddInputs() {
             holder->items.clear();
             Fill(holder, Kind::Body, {}, {partNow()});
         });
-        OnRead([pattern](FeatureNode& f) {
+        OnRead([this, parts, pattern](FeatureNode& f) {
             const auto chosen = pattern->currentData().toStringList();
             f.toolBodyId = chosen.value(0).toStdString();
             f.sourceId = chosen.value(1).toStdString();
+            auto repeated = parts->Ids(Kind::Body);
+            if (repeated.size() > 1) {
+                std::erase(repeated, f.toolBodyId); // Selected along with the others
+            }
+            f.targetBodyId = repeated.empty() ? std::string() : repeated.front();
+            alsoFor_.assign(repeated.begin() + (repeated.empty() ? 0 : 1), repeated.end());
         });
         auto* at = Count(param::kCopyNumber, "copyNumber", Tr("The part is at place:"), 1);
         at->setToolTip(Tr("Place 1 is the first one of the pattern. Change it when the part sits at another one"));
@@ -1148,6 +1168,17 @@ bool FeatureForm::Values() {
         case View::Length:
         case View::Hidden: Length(name, name, view.label, 0.0); break;
         }
+    }
+    using document::FeatureType;
+    const auto type = start_.type;
+    if (type == FeatureType::Box || type == FeatureType::Cylinder || type == FeatureType::Sphere || type == FeatureType::Cone ||
+        type == FeatureType::Torus) {
+        const QString place = type == FeatureType::Box ? Tr("Corner at %1:") : Tr("Center at %1:");
+        const auto* x = panel_.AddLength(QStringLiteral("x"), place.arg(QLatin1Char('X')), start_.origin.x, -kReach, kReach);
+        const auto* y = panel_.AddLength(QStringLiteral("y"), place.arg(QLatin1Char('Y')), start_.origin.y, -kReach, kReach);
+        const auto* z = panel_.AddLength(QStringLiteral("z"), place.arg(QLatin1Char('Z')), start_.origin.z, -kReach, kReach);
+        OnRead([x, y, z](FeatureNode& f) { f.origin = {x->value(), y->value(), z->value()}; });
+        any = true;
     }
     return any;
 }

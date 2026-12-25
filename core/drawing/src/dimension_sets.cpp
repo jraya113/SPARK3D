@@ -259,27 +259,36 @@ std::vector<Dimension> AutoDimensions(const View& view, const ViewGeometry& geom
             if (start == steps.end()) {
                 continue; // Such as a round part. There is no edge to measure from.
             }
+            const auto end = std::find_if(steps.begin(), steps.end(), [&](const auto& each) { return std::abs(each.first - high) < kSame; });
             std::vector<Anchor> picked{start->second};
+            std::vector<Anchor> fromEnd; // Steps close to the other end say how thick the part is there.
             constexpr std::size_t kMost = 14; // More than these would only be a black mass of lines.
             for (const auto* group : {&holes, &steps}) {
                 for (const auto& [at, anchor] : *group) {
                     const bool isEnd = std::abs(at - high) < kSame && options.places != SetKind::Ordinate;
-                    if (at > low + kSame && !isEnd && picked.size() < kMost) {
-                        picked.push_back(anchor);
+                    if (at <= low + kSame || isEnd || picked.size() + fromEnd.size() >= kMost) {
+                        continue;
                     }
+                    const bool isNearEnd = group == &steps && options.places == SetKind::Baseline && end != steps.end() && 2.0 * (high - at) < at - low;
+                    if (isNearEnd && fromEnd.empty()) {
+                        fromEnd.push_back(end->second);
+                    }
+                    (isNearEnd ? fromEnd : picked).push_back(anchor);
                 }
-            }
-            if (picked.size() < 2) {
-                continue;
             }
             const double away = kDimensionStart / view.scale;
             const Vec2 text = level ? Vec2{geometry.Center().u, geometry.low.v - away} : Vec2{geometry.low.u - away, geometry.Center().v};
-            std::vector<AnchorPlace> places;
-            for (const auto& anchor : picked) {
-                places.push_back(*Locate(geometry, anchor));
-            }
-            for (auto& each : MakeSet(view, geometry, picked, places, level, text, *options.places).value) {
-                add(std::move(each));
+            for (const auto& set : {picked, fromEnd}) {
+                if (set.size() < 2) {
+                    continue;
+                }
+                std::vector<AnchorPlace> places;
+                for (const auto& anchor : set) {
+                    places.push_back(*Locate(geometry, anchor));
+                }
+                for (auto& each : MakeSet(view, geometry, set, places, level, text, *options.places).value) {
+                    add(std::move(each));
+                }
             }
         }
     }
@@ -328,7 +337,7 @@ std::vector<Dimension> AutoDimensions(const View& view, const ViewGeometry& geom
             auto made = MakeDimension(view, geometry, {{edge->body, edge->edge, AnchorKind::Whole, edge->center}}, Add(edge->center, Mul(way, reach)));
             if (made) {
                 if (edges.size() > 1) {
-                    made.value.prefix = std::to_string(edges.size()) + "x " + made.value.prefix;
+                    made.value.prefix = std::to_string(edges.size()) + "x " + (made.value.kind == DimensionKind::Radius ? "R" : made.value.prefix);
                 }
                 add(std::move(made.value));
             }

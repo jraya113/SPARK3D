@@ -44,6 +44,12 @@ bool SameRow(const DrawnView& a, const DrawnView& b) {
     return Same(a.min.v, b.min.v, a.Height()) && Same(a.max.v, b.max.v, a.Height());
 }
 
+/// Whether the second range covers at least half of the first one, and is not more than twice as long.
+bool IsNearlyInLine(double min, double max, double otherMin, double otherMax) {
+    const double common = std::min(max, otherMax) - std::max(min, otherMin);
+    return common >= 0.5 * std::max(max - min, otherMax - otherMin);
+}
+
 /// The size of the part along X, Y and Z that a view shows from its left to its right, and upwards.
 std::array<int, 2> AxesOf(DrawnSide side) {
     switch (side) {
@@ -143,12 +149,11 @@ kernel::Result<std::vector<AreaRef>> MaterialOf(const SketchData& view, const Pl
     return material.empty() ? Out::Failure("Nothing encloses an area") : Out::Success(std::move(material));
 }
 
-} // namespace
-
-std::vector<DrawnView> FindDrawnViews(const SketchData& sketch, bool firstAngle) {
+/// The lines that hang together or lie within each other, without those in `skipped`.
+std::vector<DrawnView> GroupsOf(const SketchData& sketch, const std::set<int>& skipped) {
     std::vector<DrawnView> views;
     for (const auto& curve : sketch.curves) {
-        if (curve.construction) {
+        if (curve.construction || skipped.contains(curve.id)) {
             continue;
         }
         const auto points = kernel::SampleCurve(GeometryOf(sketch, curve));
@@ -173,6 +178,63 @@ std::vector<DrawnView> FindDrawnViews(const SketchData& sketch, bool firstAngle)
         }
         views.push_back(std::move(one));
     }
+    return views;
+}
+
+/// How much of a line these stretches cover together. A title block often draws over the border.
+double Covered(std::vector<std::pair<double, double>> stretches) {
+    std::sort(stretches.begin(), stretches.end());
+    double length = 0.0;
+    double end = -1.0e300;
+    for (const auto& [from, to] : stretches) {
+        length += std::max(0.0, to - std::max(from, end));
+        end = std::max(end, to);
+    }
+    return length;
+}
+
+} // namespace
+
+bool HasSheetBorder(const SketchData& sketch) {
+    const auto all = GroupsOf(sketch, {});
+    if (all.empty()) {
+        return false;
+    }
+    DrawnView sheet = all.front();
+    for (const auto& group : all) {
+        Join(sheet, group);
+    }
+    std::array<std::vector<std::pair<double, double>>, 4> stretches; // Of the lines on the left, right, lower and upper side
+    std::set<int> border;
+    for (const auto& curve : sketch.curves) {
+        const auto points = curve.construction || curve.kind != kernel::SketchCurveKind::Line ? std::vector<Vec2>{} : kernel::SampleCurve(GeometryOf(sketch, curve));
+        if (points.size() < 2) {
+            continue;
+        }
+        const Vec2& a = points.front();
+        const Vec2& b = points.back();
+        const std::array<bool, 4> isOn{std::max(a.u, b.u) <= sheet.min.u + kTouch, std::min(a.u, b.u) >= sheet.max.u - kTouch,
+                                       std::max(a.v, b.v) <= sheet.min.v + kTouch, std::min(a.v, b.v) >= sheet.max.v - kTouch};
+        for (std::size_t side = 0; side < isOn.size(); ++side) {
+            if (isOn[side]) {
+                stretches[side].push_back(side < 2 ? std::minmax(a.v, b.v) : std::minmax(a.u, b.u));
+                border.insert(curve.id);
+            }
+        }
+    }
+    for (std::size_t side = 0; side < stretches.size(); ++side) {
+        const double whole = side < 2 ? sheet.Height() : sheet.Width();
+        if (!Same(Covered(stretches[side]), whole, whole)) {
+            return false;
+        }
+    }
+    // Holes in a plate are no views.
+    const auto inside = GroupsOf(sketch, border);
+    return std::count_if(inside.begin(), inside.end(), [](const auto& group) { return group.curves.size() >= 4; }) >= 2;
+}
+
+std::vector<DrawnView> FindDrawnViews(const SketchData& sketch, bool firstAngle) {
+    std::vector<DrawnView> views = GroupsOf(sketch, {});
     std::sort(views.begin(), views.end(), [](const auto& a, const auto& b) {
         return std::pair(a.min.u, a.min.v) < std::pair(b.min.u, b.min.v);
     });
@@ -216,6 +278,22 @@ std::vector<DrawnView> FindDrawnViews(const SketchData& sketch, bool firstAngle)
         view.side = &view == front ? DrawnSide::Front : view.side;
         if (view.side != DrawnSide::None && !seen.insert(view.side).second) {
             view.side = DrawnSide::None;
+        }
+    }
+    for (auto& view : views) { // Those that should fit, but do not
+        if (view.side != DrawnSide::None) {
+            continue;
+        }
+        const bool isAbove = view.min.v > front->max.v;
+        const bool isRight = view.min.u > front->max.u;
+        DrawnSide side = DrawnSide::None;
+        if ((isAbove || view.max.v < front->min.v) && IsNearlyInLine(front->min.u, front->max.u, view.min.u, view.max.u)) {
+            side = isAbove != firstAngle ? DrawnSide::Top : DrawnSide::Bottom;
+        } else if ((isRight || view.max.u < front->min.u) && IsNearlyInLine(front->min.v, front->max.v, view.min.v, view.max.v)) {
+            side = isRight != firstAngle ? DrawnSide::Right : DrawnSide::Left;
+        }
+        if (side != DrawnSide::None && seen.insert(side).second) {
+            view.side = side;
         }
     }
     return views;

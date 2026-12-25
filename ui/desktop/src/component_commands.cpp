@@ -2,6 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "feature_form.hpp"
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
@@ -46,8 +47,8 @@ void DesktopWorkspace::OnPlaceComponent() {
     auto [file, version] = std::exchange(placeAgain_, {});
     if (file.empty()) {
         const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).absolutePath();
-        const QString chosen = QFileDialog::getOpenFileName(this, tr("Place Component"), folder,
-                                                            tr("SPARK3D Documents (*.spark3d)"));
+        const QString chosen = files::OpenFileName(this, tr("Place Component"), folder,
+                                                   tr("SPARK3D Documents (*.spark3d)"));
         if (chosen.isEmpty()) {
             return;
         }
@@ -139,7 +140,7 @@ void DesktopWorkspace::OnReplaceComponent() {
     // A standard part has no folder of its own.
     const QString beside = generators::IsLibraryKey(selected->componentFile) ? documentPath_
                                                                            : QString::fromStdString(selected->componentFile);
-    const QString chosen = QFileDialog::getOpenFileName(
+    const QString chosen = files::OpenFileName(
         this, tr("Replace %1").arg(QString::fromStdString(selected->name)),
         beside.isEmpty() ? QString() : QFileInfo(beside).absolutePath(), tr("SPARK3D Documents (*.spark3d)"));
     if (chosen.isEmpty()) {
@@ -203,7 +204,7 @@ void DesktopWorkspace::OnOpenPart() {
     const QStringList back = returnTo_ + QStringList{documentPath_};
     if (OpenInTab(QString::fromStdString(selected->componentFile))) {
         returnTo_ = back;
-        emit StatusMessage(tr("Opened %1. Choose Assemble > Return to go back.").arg(documentName_));
+        emit StatusMessage(tr("Opened %1. To go back, choose the tab of the assembly.").arg(documentName_));
     }
 }
 

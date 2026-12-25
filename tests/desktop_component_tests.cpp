@@ -145,6 +145,37 @@ TEST_F(DesktopComponentTest, ChangedPartFilesAreTakenOver) {
     EXPECT_NEAR(Volume(LastBody()), 40.0 * 30.0 * 25.0, 1e-6) << status;
 }
 
+TEST_F(DesktopComponentTest, AnAssemblySaysThatAPartHasChanged) {
+    Place(SaveBlock("block", 10));
+    PickFile(folder.filePath(QStringLiteral("frame.spark3d")));
+    Run("file.save_as");
+    const auto leaveAndComeBack = [this]() {
+        Run("file.new");
+        for (auto* tab : workspace.findChildren<QToolButton*>(QStringLiteral("otherDocumentTab"))) {
+            if (tab->text().startsWith(QLatin1String("frame"))) {
+                tab->click();
+                return;
+            }
+        }
+        ADD_FAILURE() << "no tab for the assembly";
+    };
+    leaveAndComeBack();
+    ASSERT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_TRUE(Error().empty()) << Error();
+
+    QTest::qWait(20); // For another time stamp
+    SaveBlock("block", 25);
+    leaveAndComeBack();
+    EXPECT_NE(Error().find("block"), std::string::npos) << Error();
+    EXPECT_NE(Error().find("Update Parts"), std::string::npos) << Error();
+    EXPECT_NEAR(Volume(LastBody()), 40.0 * 30.0 * 10.0, 1e-6) << "nothing changes without being asked";
+    Click(QStringLiteral("updateComponentsButton"));
+    EXPECT_NEAR(Volume(LastBody()), 40.0 * 30.0 * 25.0, 1e-6);
+    EXPECT_TRUE(Error().empty()) << Error();
+    leaveAndComeBack();
+    EXPECT_TRUE(Error().empty()) << Error();
+}
+
 TEST_F(DesktopComponentTest, OpeningNamesTheMissingParts) {
     const QString block = SaveBlock("block", 10);
     const QString assembly = folder.filePath(QStringLiteral("assembly.spark3d"));
@@ -192,6 +223,60 @@ TEST_F(DesktopComponentTest, PartsAreHeldTogetherAtPickedFaces) {
     });
     EXPECT_NE(Error().find("does not fit"), std::string::npos) << Error();
     EXPECT_EQ(session.ListFeatures().size(), 3u);
+}
+
+TEST_F(DesktopComponentTest, PlusKeepsTheTypeOfAConstraint) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"y", 100}});
+    bool sawNext = false;
+    WhenPanelOpens([&](QDialog& panel) {
+        panel.findChild<QToolButton*>(QStringLiteral("first"))->click();
+        Select(Face("body_1", up));
+        panel.findChild<QToolButton*>(QStringLiteral("second"))->click();
+        Select(Face("body_2", up));
+        auto* type = panel.findChild<QComboBox*>(QStringLiteral("type"));
+        type->setCurrentIndex(type->findText(QStringLiteral("Flush"), Qt::MatchStartsWith));
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("offset"))->setValue(4.0);
+        WhenPanelOpens([&](QDialog& next) {
+            sawNext = true;
+            EXPECT_TRUE(next.findChild<QComboBox*>(QStringLiteral("type"))->currentText().startsWith(QStringLiteral("Flush")));
+            EXPECT_NEAR(next.findChild<QDoubleSpinBox*>(QStringLiteral("offset"))->value(), 0.0, 1.0e-9);
+            next.reject();
+        });
+        panel.findChild<QPushButton*>(QStringLiteral("repeatButton"))->click();
+    });
+    Click(QStringLiteral("constrainButton"));
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return sawNext; }, 6000)) << status;
+    EXPECT_EQ(session.ListFeatures().size(), 3u) << Error();
+}
+
+TEST_F(DesktopComponentTest, TheFirstConstraintSaysThatNothingIsGrounded) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"y", 100}});
+    const auto hold = [&](const spark3d::kernel::Vec3& side) {
+        ClickAndUse(QStringLiteral("constrainButton"), [&](QDialog& panel) {
+            panel.findChild<QToolButton*>(QStringLiteral("first"))->click();
+            Select(Face("body_1", side));
+            panel.findChild<QToolButton*>(QStringLiteral("second"))->click();
+            Select(Face("body_2", side));
+            Accept(panel, {{"type", 1}});
+        });
+    };
+    // With the mouse, the first part is placed without being grounded.
+    ASSERT_TRUE(session.SetParameter(session.ListFeatures()[0].id, "grounded", 0.0).ok);
+    hold(up);
+    ASSERT_EQ(session.ListFeatures().size(), 3u) << Error();
+    EXPECT_NE(status.find("No part is grounded yet"), std::string::npos) << status;
+    hold({1, 0, 0});
+    ASSERT_EQ(session.ListFeatures().size(), 4u) << Error();
+    EXPECT_EQ(status.find("No part is grounded yet"), std::string::npos) << "only once";
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_TRUE(session.SetParameter(session.ListFeatures()[0].id, "grounded", 1.0).ok);
+    hold(up);
+    EXPECT_EQ(status.find("No part is grounded yet"), std::string::npos) << status;
 }
 
 TEST_F(DesktopComponentTest, MotionLinksTheJoints) {
@@ -333,6 +418,44 @@ TEST_F(DesktopComponentTest, PairsThatAreTooCloseAreListedAndAccepted) {
     EXPECT_EQ(settings.ignored.size(), 1U);
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_TRUE(spark3d::document::ReadClearanceSettings(session).ignored.empty());
+}
+
+TEST_F(DesktopComponentTest, InterferenceChecksPartsAsTheirFilesAreNow) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 0}, {"z", 9}});
+    SaveBlock("block", 8); // Now there is a gap of 1.
+    ClickAndUse(QStringLiteral("interferenceButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QTreeWidget*>(QStringLiteral("clearanceTable"))->topLevelItemCount(), 0);
+        const QString summary = panel.findChild<QLabel*>(QStringLiteral("clearanceSummary"))->text();
+        EXPECT_TRUE(summary.contains(QStringLiteral("updated first"))) << summary.toStdString();
+        panel.reject();
+    });
+    EXPECT_NEAR(session.ListBodies().at(0).volume, 40.0 * 30.0 * 8.0, 1.0e-6);
+}
+
+TEST_F(DesktopComponentTest, InterferenceSaysHowManyPartsItChecked) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 0}, {"z", 9}});
+    Place(block, {{"x", 200}});
+    ClickAndUse(QStringLiteral("interferenceButton"), [&](QDialog& panel) {
+        const auto summary = [&]() { return panel.findChild<QLabel*>(QStringLiteral("clearanceSummary"))->text(); };
+        auto* table = panel.findChild<QTreeWidget*>(QStringLiteral("clearanceTable"));
+        auto* all = panel.findChild<QPushButton*>(QStringLiteral("clearanceCheckAll"));
+        EXPECT_FALSE(summary().contains(QStringLiteral("Checked only")));
+        EXPECT_FALSE(all->isEnabled());
+        panel.findChild<QToolButton*>(QStringLiteral("parts"))->click();
+        Select("body_3");
+        panel.findChild<QPushButton*>(QStringLiteral("clearanceCheck"))->click();
+        EXPECT_TRUE(summary().startsWith(QStringLiteral("Checked only 1 of 3 parts."))) << summary().toStdString();
+        EXPECT_EQ(table->topLevelItemCount(), 0);
+        ASSERT_TRUE(all->isEnabled());
+        all->click();
+        EXPECT_FALSE(summary().contains(QStringLiteral("Checked only")));
+        EXPECT_EQ(table->topLevelItemCount(), 1);
+        panel.reject();
+    });
 }
 
 TEST_F(DesktopComponentTest, APartFindsItsWayOut) {
@@ -551,6 +674,8 @@ TEST_F(DesktopComponentTest, APartFollowsThePatternOfTheClickedPart) {
     ASSERT_EQ(bodies.size(), 3U);
     ClickAndUse(QStringLiteral("patternFollowButton"), [&](QDialog& panel) {
         Select(bodies[0].id);
+        EXPECT_TRUE(panel.findChild<QToolButton*>(QStringLiteral("targetBody"))->isChecked()) << "more parts can follow";
+        panel.findChild<QToolButton*>(QStringLiteral("patternPart"))->click();
         Select(bodies[2].id);
         EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("pattern"))->currentIndex(), 1);
         Accept(panel);
@@ -560,6 +685,26 @@ TEST_F(DesktopComponentTest, APartFollowsThePatternOfTheClickedPart) {
     EXPECT_EQ(made.targetBodyId, bodies[0].id);
     EXPECT_EQ(made.toolBodyId, bodies[2].id);
     EXPECT_EQ(session.ListBodies().size(), 4U);
+    ASSERT_TRUE(session.Undo().ok);
+
+    // All parts that were selected before get copies, in one step for Undo.
+    const auto before = session.ListFeatures().size();
+    Select(bodies[0].id);
+    Select(bodies[1].id, true);
+    ClickAndUse(QStringLiteral("patternFollowButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QToolButton*>(QStringLiteral("targetBody"))->isChecked());
+        panel.findChild<QToolButton*>(QStringLiteral("patternPart"))->click();
+        Select(bodies[2].id);
+        Accept(panel);
+    });
+    const auto features = session.ListFeatures();
+    ASSERT_EQ(features.size(), before + 2) << Error();
+    EXPECT_EQ(features[before].targetBodyId, bodies[0].id);
+    EXPECT_EQ(features[before + 1].targetBodyId, bodies[1].id);
+    EXPECT_NE(features[before].name, features[before + 1].name);
+    EXPECT_EQ(session.ListBodies().size(), 5U);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListFeatures().size(), before);
 }
 
 TEST_F(DesktopComponentTest, SimplifySavesALightPart) {

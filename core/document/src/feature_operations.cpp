@@ -63,13 +63,18 @@ std::optional<double> ClearanceDiameter(double screwDiameter) {
 kernel::Result<std::vector<Axis3>> HoleAxes(const FeatureNode& f, const FeatureContext& context) {
     using Out = kernel::Result<std::vector<Axis3>>;
     if (f.referenceFeatureId.empty()) {
-        const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
+        const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, false);
         if (!target.face) {
             return Out::Failure(target.error);
         }
-        const Plane3 plane = PlaneOfFace(target.face->info);
-        const auto at = PlaceHole(f, target.body, plane);
-        return at ? Out::Success({{at.value, plane.normal * -1.0}}) : Out::Failure(at.error);
+        const bool isFlat = target.face->info.surfaceType == kernel::FaceSurfaceType::Plane;
+        const auto plane = isFlat ? kernel::Result<Plane3>::Success(PlacePlaneOf(target.face->info, f.placedFromArea))
+                                  : PlaneOnRoundFace(*target.body.shape, target.face->currentIndex, Get(f, param::kAngleDeg, 0.0));
+        if (!plane) {
+            return Out::Failure(plane.error);
+        }
+        const auto at = PlaceHole(f, target.body, plane.value);
+        return at ? Out::Success({{at.value, plane.value.normal * -1.0}}) : Out::Failure(at.error);
     }
     const auto* sketch = FindReference(f, context, FeatureType::Sketch);
     if (!sketch) {
@@ -595,12 +600,66 @@ kernel::Result<Plane3> ToolPlane(const FeatureNode& f, const FeatureContext& con
 
 namespace {
 
+/// The line around which a tool is round, such as that of a drill. None when it is not.
+std::optional<Axis3> RoundAxisOf(const Shape& tool) {
+    const auto faces = KernelAdapter::EnumerateFaces(tool);
+    std::optional<Axis3> axis;
+    const auto isOnAxis = [&axis](const Vec3& p) { return Length(Cross(p - axis->origin, axis->direction)) < 1.0e-4; };
+    for (const auto& face : faces) {
+        if (face.surfaceType != kernel::FaceSurfaceType::Cylinder) {
+            continue;
+        }
+        const auto cylinder = kernel::DescribeCylinderFace(tool, face.index);
+        if (!cylinder) {
+            return std::nullopt;
+        }
+        const Vec3 along = UnitOr(cylinder.value.axis.direction, {0, 0, 1});
+        if (!axis) {
+            axis = Axis3{cylinder.value.axis.origin, along};
+        } else if (!isOnAxis(cylinder.value.axis.origin) || Length(Cross(along, axis->direction)) > 1.0e-6) {
+            return std::nullopt;
+        }
+    }
+    const bool isRound = axis && std::all_of(faces.begin(), faces.end(), [&](const auto& face) {
+                             return face.surfaceType == kernel::FaceSurfaceType::Cylinder ||
+                                    (face.surfaceType == kernel::FaceSurfaceType::Plane ? Length(Cross(face.normal, axis->direction)) < 1.0e-6 : isOnAxis(face.centroid));
+                         });
+    return isRound ? axis : std::nullopt;
+}
+
+/// A screw is not mirrored: it moves to the other hole. Mirroring twice, once at a plane through the
+/// middle of the hole, is such a move, and the hole itself looks the same in that plane.
+Plane3 MoveToMirrored(const Axis3& hole, const Plane3& mirror) {
+    const Vec3 n = UnitOr(mirror.normal, {0, 0, 1});
+    const Vec3 across = n - hole.direction * Dot(n, hole.direction);
+    const Vec3 own = UnitOr(across, AnyPerpendicular(hole.direction)); // Beside the hole this gives a move without a turn.
+    const auto turned = [&](const Vec3& v) {
+        const Vec3 once = v - own * (2.0 * Dot(v, own));
+        return once - n * (2.0 * Dot(once, n));
+    };
+    const Vec3 once = own * (2.0 * Dot(hole.origin, own)); // Where the first one brings the origin
+    return {once - n * (2.0 * Dot(once - mirror.origin, n)), turned({0, 0, 1}), turned({1, 0, 0})};
+}
+
 Outcome Mirror(const FeatureNode& f, const FeatureContext& context) {
     const auto plane = ToolPlane(f, context, StandardPlane::YZ);
     if (!plane) {
         return Fail(plane.error);
     }
-    return Repeat(f, context, {Motion{[&](const Shape& shape) { return KernelAdapter::MirrorShape(shape, plane.value); }}});
+    auto outcome = Repeat(f, context, {Motion{[&](const Shape& shape) { return KernelAdapter::MirrorShape(shape, plane.value); }}});
+    if (outcome && !context.targetIsComponent) {
+        for (const auto& id : f.referenceFeatureIds) {
+            Plane3 to{{}, {}, {}};
+            const auto steps = context.stepsOf(id);
+            if (steps && steps.value.size() == 1) {
+                if (const auto axis = RoundAxisOf(steps.value.front().tool)) {
+                    to = MoveToMirrored(*axis, plane.value);
+                }
+            }
+            outcome.value.frames.push_back(to);
+        }
+    }
+    return outcome;
 }
 
 /// A copy at every loose point of a sketch. The first point stands for the original.
@@ -796,6 +855,16 @@ Outcome Combine(const FeatureNode& f, const FeatureContext& context, const kerne
 
 namespace {
 
+/// How far an extrusion through all goes.
+kernel::Result<double> ReachThrough(const FeatureNode& f, const Shape& body, const Vec3& origin, const Vec3& direction) {
+    const double reach = kernel::ReachAlong(body, origin, direction);
+    if (reach <= kTolerance) {
+        return kernel::Result<double>::Failure("The body does not lie on this side of the sketch. Try the other direction");
+    }
+    // A cut goes past the body, so that no thin skin can be left at its end.
+    return kernel::Result<double>::Success(reach + (f.booleanOp == kernel::BooleanOp::Fuse ? 0.0 : 1.0));
+}
+
 /// The solid of an extrusion to one side. `direction` is a unit vector.
 kernel::Result<Shape> ExtrudeOneSide(const FeatureNode& f, const FeatureContext& context,
                                      const Shape& profile, const Vec3& origin, const Vec3& direction,
@@ -824,13 +893,34 @@ kernel::Result<Shape> ExtrudeOneSide(const FeatureNode& f, const FeatureContext&
     if (extent != ExtrudeExtent::ThroughAll) {
         return Out::Failure("Unknown extrusion extent");
     }
-    const double reach = kernel::ReachAlong(*body.shape, origin, direction);
-    if (reach <= kTolerance) {
-        return Out::Failure("The body does not lie on this side of the sketch. Try the other direction");
+    const auto reach = ReachThrough(f, *body.shape, origin, direction);
+    return reach ? kernel::ExtrudeTapered(profile, direction * reach.value, taper) : Out::Failure(reach.error);
+}
+
+/// Both directions in one piece, so that no line is left where the halves would meet. Nothing when it has to be halves.
+std::optional<kernel::Result<Shape>> ExtrudeBothWays(const FeatureNode& f, const FeatureContext& context, const Shape& profile,
+                                                     const Plane3& plane, double first, double second) {
+    const auto extent = static_cast<ExtrudeExtent>(GetInt(f, param::kExtent, 0));
+    if (f.inTwoHalves || std::abs(Get(f, param::kTaperDeg, 0.0)) > kTolerance) {
+        return std::nullopt;
     }
-    // A cut goes past the body, so that no thin skin can be left at its end.
-    const double beyond = f.booleanOp == kernel::BooleanOp::Fuse ? 0.0 : 1.0;
-    return kernel::ExtrudeTapered(profile, direction * (reach + beyond), taper);
+    if (extent == ExtrudeExtent::ThroughAll) {
+        const BodyView body = context.findBody(f.targetBodyId);
+        if (!body.shape) {
+            return std::nullopt;
+        }
+        const auto up = ReachThrough(f, *body.shape, plane.origin, plane.normal);
+        const auto down = ReachThrough(f, *body.shape, plane.origin, plane.normal * -1.0);
+        if (!up || !down) {
+            return std::nullopt;
+        }
+        first = up.value;
+        second = down.value;
+    } else if (extent != ExtrudeExtent::Distance || first <= 0.0 || second <= 0.0) {
+        return std::nullopt;
+    }
+    const auto start = kernel::TranslateShape(profile, plane.normal * -second);
+    return start ? kernel::ExtrudeTapered(start.value, plane.normal * (first + second), 0.0) : start;
 }
 
 bool MakesSurface(const FeatureNode& f) {
@@ -960,6 +1050,9 @@ Outcome ExtrudeSketch(const FeatureNode& f, const FeatureContext& context) {
     if (GetInt(f, param::kExtent, 0) == static_cast<int>(ExtrudeExtent::ToFace)) {
         return Fail("An extrusion to a face goes to one side only");
     }
+    if (const auto whole = ExtrudeBothWays(f, context, profile.value, plane, first, second)) {
+        return Combine(f, context, *whole);
+    }
     const auto up = oneSide(1.0, first);
     const auto down = up ? oneSide(-1.0, second) : up;
     return Combine(f, context, down ? kernel::UniteSolids({up.value, down.value}) : down);
@@ -989,17 +1082,29 @@ Outcome CutParts(const FeatureNode& f, const FeatureContext& context) {
         if (!body.shape) {
             return Fail(BodyMissing(id));
         }
-        const auto cut = [&](double turn) -> kernel::Result<Shape> {
+        const auto depthOf = [&](double turn) {
             const Vec3 way = sketch->plane.normal * turn;
             double depth = side == ExtrudeSide::BothSides ? 0.5 * distance : distance;
             if (distance == 0.0) {
                 depth = kernel::ReachAlong(*body.shape, sketch->plane.origin, way) + 1.0;
             }
-            return depth > 1.0 || (distance > 0.0 && depth > kTolerance) ? kernel::ExtrudeFaces(faces.value, way * depth) : kernel::Result<Shape>::Success({});
+            return depth > 1.0 || (distance > 0.0 && depth > kTolerance) ? depth : 0.0;
+        };
+        const auto cut = [&](double turn) {
+            const double depth = depthOf(turn);
+            return depth > 0.0 ? kernel::ExtrudeFaces(faces.value, sketch->plane.normal * (turn * depth)) : kernel::Result<Shape>::Success({});
         };
         std::vector<Shape> tools;
+        if (const double down = depthOf(-1.0), up = depthOf(1.0); side == ExtrudeSide::BothSides && !f.inTwoHalves && up > 0.0 && down > 0.0) {
+            const auto start = kernel::TranslateShape(faces.value, sketch->plane.normal * -down);
+            const auto tool = start ? kernel::ExtrudeFaces(start.value, sketch->plane.normal * (up + down)) : start;
+            if (!tool) {
+                return Fail(tool.error);
+            }
+            tools.push_back(tool.value);
+        }
         for (const double turn : {1.0, -1.0}) {
-            if (side == ExtrudeSide::BothSides || (turn > 0.0) == (side == ExtrudeSide::AlongNormal)) {
+            if (tools.empty() && (side == ExtrudeSide::BothSides || (turn > 0.0) == (side == ExtrudeSide::AlongNormal))) {
                 const auto tool = cut(turn);
                 if (!tool) {
                     return Fail(tool.error);
@@ -1499,7 +1604,7 @@ Outcome Fastener(const FeatureNode& f, const FeatureContext& context) {
     if (!target.face) {
         return Fail(target.error);
     }
-    Plane3 plane = PlaneOfFace(target.face->info);
+    Plane3 plane = PlacePlaneOf(target.face->info, f.placedFromArea);
     plane.origin = PointOnFace(f, plane);
     return Done(kernel::PlaceOnFrame(fastener.value, plane));
 }
@@ -1906,6 +2011,14 @@ Outcome PlaceForJoints(const FeatureNode& f, const FeatureContext& context) {
 Plane3 PlaneOfFace(const kernel::FaceInfo& face) {
     const Vec3 normal = UnitOr(face.normal, {0, 0, 1});
     return {face.centroid, normal, AnyPerpendicular(normal)};
+}
+
+Plane3 PlacePlaneOf(const kernel::FaceInfo& face, bool fromArea) {
+    Plane3 plane = PlaneOfFace(face);
+    if (!fromArea) {
+        plane.origin = face.center;
+    }
+    return plane;
 }
 
 Plane3 SketchPlane(const Plane3& plane) {

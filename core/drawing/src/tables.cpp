@@ -72,6 +72,7 @@ Vec2 LowCorner(const Table& table, double width, double height, BlockCorner corn
     case TableKind::Bends:
     case TableKind::Custom:
     case TableKind::Versions:
+    case TableKind::Cuts:
         break;
     }
     return {table.at.u, table.at.v - height};
@@ -150,7 +151,7 @@ void DrawCells(Painter& paint, const Table& table, const std::vector<std::string
 
 Vec2 TablePlace(const Sheet& sheet, TableKind kind) {
     const auto [low, high] = TitleBlockArea(sheet);
-    if (kind == TableKind::Welds || kind == TableKind::Bends || kind == TableKind::Custom || kind == TableKind::Versions || IsOfHarness(kind)) {
+    if (kind == TableKind::Welds || kind == TableKind::Bends || kind == TableKind::Custom || kind == TableKind::Versions || kind == TableKind::Cuts || IsOfHarness(kind)) {
         return {kFrameMargin, sheet.corner == BlockCorner::UpperLeft ? low.v : sheet.height - kFrameMargin};
     }
     if (kind == TableKind::Parts) {
@@ -250,6 +251,23 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         }
         if (cells.rows.size() > 1) {
             cells.rows.push_back({"TOTAL", "", "", LengthNumber(length, info.unit, 1, info.standard), "", grams(weight)});
+        }
+        break;
+    }
+    case TableKind::Cuts: {
+        cells.header = {"ITEM", "QTY", "NAME", "LENGTH", "END 1", "END 2", "MASS"};
+        double length = 0.0;
+        double mass = 0.0;
+        const auto lengthText = [&](double value) { return value > 0.0 ? LengthNumber(value, info.unit, 1, info.standard) : std::string(); };
+        const auto massText = [](double value) { return value > 0.0 ? NumberText(value, 3) + " kg" : std::string("-"); };
+        for (const auto& cut : info.cuts) {
+            const auto angle = [&](std::size_t end) { return cut.angles ? NumberText((*cut.angles)[end], 1) + "°" : std::string(); };
+            length += cut.quantity * cut.length;
+            mass += cut.quantity * cut.mass;
+            cells.rows.push_back({std::to_string(cells.rows.size() + 1), std::to_string(cut.quantity), cut.name, lengthText(cut.length), angle(0), angle(1), massText(cut.quantity * cut.mass)});
+        }
+        if (cells.rows.size() > 1) {
+            cells.rows.push_back({"TOTAL", "", "", lengthText(length), "", "", massText(mass)});
         }
         break;
     }

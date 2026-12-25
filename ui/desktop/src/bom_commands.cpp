@@ -1,6 +1,7 @@
 // The bill of materials of the document.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "material_catalog.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/bom_settings.hpp"
@@ -370,8 +371,8 @@ void DesktopWorkspace::OnShowBom() {
     save->setAutoDefault(false);
     save->setObjectName(QStringLiteral("bomExport"));
     connect(save, &QPushButton::clicked, &dialog, [&]() {
-        const QString file = QFileDialog::getSaveFileName(&dialog, tr("Export Bill of Materials"),
-                                                          documentName_ + QStringLiteral(" parts.csv"), tr("CSV Files (*.csv)"));
+        const QString file = files::SaveFileName(&dialog, tr("Export Bill of Materials"),
+                                                 documentName_ + QStringLiteral(" parts.csv"), tr("CSV Files (*.csv)"));
         if (file.isEmpty()) {
             return;
         }

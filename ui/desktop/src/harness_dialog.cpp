@@ -1,5 +1,6 @@
 #include "harness_dialog.hpp"
 
+#include "file_dialogs.hpp"
 #include "picked_file.hpp"
 
 #include "spark3d/document/wire_list.hpp"
@@ -110,13 +111,13 @@ HarnessDialog::HarnessDialog(generators::HarnessPlan plan, QStringList ends, Len
     connect(wires_, &QTableWidget::cellChanged, this, &HarnessDialog::WireEdited);
     const QString filter = document::CanUseExcelFiles() ? tr("Spreadsheets (*.xlsx *.csv)") : tr("CSV Files (*.csv)");
     connect(load, &QPushButton::clicked, this, [this, filter]() {
-        if (const QString file = QFileDialog::getOpenFileName(this, tr("Load Wire List"), QString(), filter); !file.isEmpty()) {
+        if (const QString file = files::OpenFileName(this, tr("Load Wire List"), QString(), filter); !file.isEmpty()) {
             LoadList(file);
         }
     });
     connect(save_, &QPushButton::clicked, this, [this]() {
         const QString filters = document::CanUseExcelFiles() ? tr("CSV Files (*.csv);;Excel Files (*.xlsx)") : tr("CSV Files (*.csv)");
-        if (const QString file = QFileDialog::getSaveFileName(this, tr("Save Wire List"), QStringLiteral("wire-list.csv"), filters); !file.isEmpty()) {
+        if (const QString file = files::SaveFileName(this, tr("Save Wire List"), QStringLiteral("wire-list.csv"), filters); !file.isEmpty()) {
             SaveList(file);
         }
     });

@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QToolButton>
 
+#include <algorithm>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -95,7 +96,38 @@ void Write(const ParameterDialog& panel, const QJsonObject& values) {
     }
 }
 
+/// What the panel held that the user accepted with "+".
+struct Kept {
+    QString command;
+    QJsonObject values;
+    QVariant type; // Of a constraint or a joint
+};
+
+Kept& KeptValues() {
+    static Kept kept;
+    return kept;
+}
+
 } // namespace
+
+void KeepWhenRepeated(ParameterDialog& panel, const QString& command) {
+    if (auto [of, values, type] = std::exchange(KeptValues(), {}); of == command) {
+        if (auto* choice = panel.findChild<QComboBox*>(QStringLiteral("type")); choice && type.isValid()) {
+            values = {}; // The next one holds other faces, at a distance of its own.
+            choice->setCurrentIndex(std::max(0, choice->findData(type)));
+        }
+        for (const char* place : {"x", "y", "z", "offsetU", "offsetV", "edgeDistance1", "edgeDistance2"}) {
+            values.remove(QLatin1String(place)); // The next one goes elsewhere.
+        }
+        Write(panel, values);
+    }
+    QObject::connect(&panel, &QDialog::accepted, &panel, [&panel, command]() {
+        if (ParameterDialog::WillRepeat()) {
+            const auto* type = panel.findChild<QComboBox*>(QStringLiteral("type"));
+            KeptValues() = {command, Read(panel), type ? type->currentData() : QVariant()};
+        }
+    });
+}
 
 PresetRow::PresetRow(ParameterDialog& panel, QString command)
     : QWidget(&panel),

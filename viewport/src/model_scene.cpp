@@ -1,5 +1,7 @@
 #include "spark3d/viewport/model_scene.hpp"
 
+#include "spark3d/viewport/camera_math.hpp"
+
 #include "actor_cut.hpp"
 #include "annotation_layer.hpp"
 #include "body_groups.hpp"
@@ -125,6 +127,8 @@ namespace spark3d::viewport {
 namespace {
 
 using ShapeIndexedMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
+
+constexpr double kEmptyReach = 50.0; // How far a part without a body is shown around the origin, in mm
 
 /// Copies the topology but shares the geometry. Drawing a shape stores its triangles on the
 /// topology, and the document's own shape must stay free of them: OCCT would otherwise measure
@@ -672,6 +676,7 @@ struct ModelScene::Impl {
     LineActor gridLines;
     LineActor gridAxes;
     double gridSize = 0.0;
+    kernel::Plane3 gridPlane;
     bool datumsVisible = true;
     SceneStyle style = SceneStyle::Backdrop;
     std::optional<LightingPreset> finishLight; // See SetFinishLight
@@ -928,12 +933,12 @@ struct ModelScene::Impl {
     }
 
     void ShowDatumLayer() {
-        datums->SetVisible(datumsVisible && style != SceneStyle::Paper);
+        datums->SetVisible(datumsVisible);
+        datums->SetOriginVisible(style != SceneStyle::Paper); // The grid stands for it.
     }
 
     /// Makes the planes and axes of the origin a little larger than the model.
     void UpdateDatumReach() {
-        constexpr double kEmptyReach = 50.0;
         kernel::Vec3 low{};
         kernel::Vec3 high{};
         for (const auto& [id, entry] : bodies) {
@@ -955,8 +960,12 @@ struct ModelScene::Impl {
         renderer->ComputeVisiblePropBounds(box.data());
         if (!vtkMath::AreBoundsInitialized(box.data())) {
             datums->SetCounted(true);
+            renderer->ComputeVisiblePropBounds(box.data());
         }
-        renderer->ResetCamera();
+        if (!vtkMath::AreBoundsInitialized(box.data())) { // An empty part on paper shows only the grid.
+            box = {-kEmptyReach, kEmptyReach, -kEmptyReach, kEmptyReach, -kEmptyReach, kEmptyReach};
+        }
+        renderer->ResetCamera(box.data());
         datums->SetCounted(true); // Or the planes would be cut off where the model ends.
         renderer->ResetCameraClippingRange();
     }
@@ -979,16 +988,21 @@ struct ModelScene::Impl {
             return;
         }
         gridSize = size;
+        const auto at = [this](double u, double v) {
+            const auto& [origin, n, x] = gridPlane;
+            const kernel::Vec3 y{n.y * x.z - n.z * x.y, n.z * x.x - n.x * x.z, n.x * x.y - n.y * x.x};
+            return kernel::Vec3{origin.x + u * x.x + v * y.x, origin.y + u * x.y + v * y.y, origin.z + u * x.z + v * y.z};
+        };
         std::vector<std::vector<kernel::Vec3>> lines;
         const int count = static_cast<int>(std::lround(size / step));
         for (int i = -count; i <= count; ++i) {
             if (i != 0) {
-                lines.push_back({{i * step, -size, 0.0}, {i * step, size, 0.0}});
-                lines.push_back({{-size, i * step, 0.0}, {size, i * step, 0.0}});
+                lines.push_back({at(i * step, -size), at(i * step, size)});
+                lines.push_back({at(-size, i * step), at(size, i * step)});
             }
         }
         gridLines.SetLines(lines);
-        gridAxes.SetLines({{{0.0, -size, 0.0}, {0.0, size, 0.0}}, {{-size, 0.0, 0.0}, {size, 0.0, 0.0}}});
+        gridAxes.SetLines({{at(0.0, -size), at(0.0, size)}, {at(-size, 0.0), at(size, 0.0)}});
     }
 
     void RemoveActors(BodyRenderEntry& entry) {
@@ -2552,25 +2566,65 @@ struct ModelScene::Impl {
         return mesh.any && (!hit.any || mesh.depth < hit.depth) ? mesh : hit;
     }
 
-    /// True for an edge that was just picked but lies behind the face under the same point.
+    /// The point of an edge that is nearest to a point of the screen, and how deep it is there.
+    std::optional<std::pair<select::ScreenPoint, double>> NearestOnEdge(const SelectionInfo& edge, double x, double y) {
+        const auto body = bodies.find(edge.bodyId);
+        if (body == bodies.end()) {
+            return std::nullopt;
+        }
+        const PickShapes& shapes = ShapesOf(body->second);
+        const auto index = static_cast<std::size_t>(edge.occtIndex);
+        if (edge.occtIndex < 0 || index >= shapes.edges.size()) {
+            return std::nullopt;
+        }
+        const select::View view = CurrentView();
+        const gp_Trsf* move = ShiftOf(edge.bodyId);
+        std::optional<std::pair<select::ScreenPoint, double>> best;
+        double closest = 0.0;
+        const auto& points = shapes.edges[index].points;
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            const select::Seen from = view.See(Moved(points[i], move));
+            const select::Seen to = view.See(Moved(points[i + 1], move));
+            if (!view.Shows(from) || !view.Shows(to)) {
+                continue;
+            }
+            const select::ScreenPoint a = view.OnScreen(from);
+            const select::ScreenPoint b = view.OnScreen(to);
+            const double length = (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y);
+            const double t = length > 0.0 ? std::clamp(((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / length, 0.0, 1.0) : 0.0;
+            const select::ScreenPoint at{a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)};
+            const double beside = std::hypot(at.x - x, at.y - y);
+            if (!best || beside < closest) {
+                closest = beside;
+                // Perspective makes the far half of a line shorter on the screen than the near one.
+                const double along = t * from.w / (t * from.w + (1.0 - t) * to.w);
+                best = {at, from.depth + along * (to.depth - from.depth)};
+            }
+        }
+        return best;
+    }
+
+    /// True for an edge near a point of the screen that lies behind a face.
     bool IsCovered(const SelectionInfo& edge, double x, double y) {
         if (SeesThrough()) {
             return false;
         }
-        const double edgeDepth = PickedDepth();
-        const RayHit hit = PickFace(x, y);
+        const auto nearest = NearestOnEdge(edge, x, y);
+        const double edgeDepth = nearest ? nearest->second : PickedDepth();
+        const RayHit hit = nearest ? PickFace(nearest->first.x, nearest->first.y) : PickFace(x, y);
         if (!hit.any) {
             return false;
         }
+        double slack = 0.002; // Of the distance to the eye: rounding, and faces seen at an angle
         const TopoDS_Shape faceShape = ShapeOf(hit.item);
         const TopoDS_Shape edgeShape = ShapeOf(edge);
         for (TopExp_Explorer it(faceShape, TopAbs_EDGE); it.More(); it.Next()) {
             if (it.Current().IsSame(edgeShape)) {
-                return false; // The border of a visible face
+                slack = 0.01; // The border of this face, but a round one may hide its own far side.
+                break;
             }
         }
-        constexpr double kSlack = 0.002; // Of the distance to the eye: rounding, and faces seen at an angle
-        return edgeDepth - hit.depth > kSlack * std::abs(hit.depth);
+        return edgeDepth - hit.depth > slack * std::abs(hit.depth);
     }
 
     int ResolveSubShapeIndex(const BodyRenderEntry& entry, IVtk_IdType subId, bool isFace) const {
@@ -2910,6 +2964,12 @@ void ModelScene::SetDatums(const std::vector<document::Datum>& datums) {
 
 void ModelScene::SetChoosingPlane(bool on) {
     impl_->datums->SetChoosing(on);
+}
+
+void ModelScene::SetGridPlane(const kernel::Plane3& plane) {
+    impl_->gridPlane = plane;
+    impl_->gridSize = 0.0; // Draws it again
+    impl_->UpdateGrid();
 }
 
 void ModelScene::SetDatumsVisible(bool on) {
@@ -3963,6 +4023,10 @@ void ModelScene::OrbitBy(double azimuthDegrees, double elevationDegrees) {
     cam->Elevation(elevationDegrees);
     cam->OrthogonalizeViewUp();
     impl_->renderer->ResetCameraClippingRange();
+}
+
+void ModelScene::OrbitUpright(double azimuthDegrees, double elevationDegrees) {
+    SetCamera(UprightCamera(Camera(), azimuthDegrees, elevationDegrees));
 }
 
 void ModelScene::PanByPixels(double right, double up) {

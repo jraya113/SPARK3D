@@ -8,7 +8,11 @@ Panel {
     property string tool: "" // The command that is active
     property bool hasSelection: false
 
-    width: 136
+    property int columns: 2
+    signal more()   // "More" was tapped
+    signal chosen() // A command was tapped
+
+    width: 12 + 62 * columns
     height: Math.min(parent.height - 150, grid.implicitHeight + 38)
     Text {
         textFormat: Text.PlainText
@@ -28,7 +32,7 @@ Panel {
         boundsBehavior: Flickable.StopAtBounds
         Grid {
             id: grid
-            columns: 2
+            columns: toolGrid.columns
             Repeater {
                 model: toolGrid.tools
                 delegate: IconButton {
@@ -37,9 +41,16 @@ Panel {
                     text: modelData.label
                     icon: modelData.icon
                     active: toolGrid.tool === modelData.id
-                    helpId: modelData.id
+                    helpId: modelData.id === "more" ? "" : modelData.id
                     usable: modelData.needsSelection !== true || toolGrid.hasSelection
-                    onClicked: tabletBridge.run(modelData.id)
+                    onClicked: {
+                        if (modelData.id === "more") {
+                            toolGrid.more()
+                        } else {
+                            toolGrid.chosen()
+                            tabletBridge.run(modelData.id)
+                        }
+                    }
                 }
             }
         }

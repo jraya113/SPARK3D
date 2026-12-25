@@ -21,6 +21,15 @@ QString Fields() {
         }
         QAbstractSpinBox:focus, QComboBox:focus, QLineEdit:focus { border-color: @accent; }
         QAbstractSpinBox:disabled, QComboBox:disabled, QLineEdit:disabled { color: @faintText; }
+        QCheckBox::indicator, QAbstractItemView::indicator {
+            width: 13px; height: 13px; background: @field; border: 1px solid @faintText; border-radius: 2px;
+        }
+        QCheckBox::indicator:hover, QAbstractItemView::indicator:hover { border-color: @accent; }
+        QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {
+            background: @accent; border-color: @accent; image: url(@checkMark);
+        }
+        QCheckBox::indicator:disabled, QAbstractItemView::indicator:disabled { border-color: @border; }
+        QCheckBox::indicator:checked:disabled { background: @border; }
         QToolTip { background: @field; color: @text; border: 1px solid @border; padding: 4px; }
         QMenu { background: @field; color: @text; border: 1px solid @border; padding: 3px; }
         QMenu::item { padding: 5px 24px 5px 24px; }
@@ -33,6 +42,7 @@ QString Fields() {
 } // namespace
 
 QString Filled(QString style, const Theme& t) {
+    style.replace(QLatin1String("@checkMark"), t.dark ? QLatin1String(":/spark3d/ui/icons/check-dark.png") : QLatin1String(":/spark3d/ui/icons/check-light.png"));
     // Longer names come first, so that @accentText is not read as @accent.
     const std::initializer_list<std::pair<const char*, QColor>> names{
         {"@titleBar", t.titleBar}, {"@tabRow", t.tabRow},   {"@surface", t.surface},
@@ -170,19 +180,20 @@ QString WorkspaceStyle(const Theme& theme) {
         QTreeWidget:disabled, QTreeWidget::item:disabled { color: @faintText; }
         QHeaderView::section { background: @surface; color: @text; border: none; padding: 3px; }
 
-        QToolBar#documentTabs {
+        QToolBar#documentBar {
             background: @tabRow; border: none; border-top: 1px solid @border; padding: 0 4px; spacing: 1px;
         }
-        QToolBar#documentTabs QToolButton {
+        QToolBar#documentTabs, QScrollArea#documentTabStrip { background: @tabRow; border: none; padding: 0; spacing: 1px; }
+        QToolBar#documentBar QToolButton {
             color: @text; background: transparent; border: none; padding: 4px 14px; font-size: 11px;
         }
-        QToolBar#documentTabs QToolButton[closable="true"] { padding-right: 30px; }
-        QToolBar#documentTabs QToolButton:hover { background: @hover; }
-        QToolBar#documentTabs QToolButton:checked { background: @surface; border-bottom: 2px solid @accent; }
-        QToolBar#documentTabs QToolButton#closeDocumentTab {
+        QToolBar#documentBar QToolButton[closable="true"] { padding-right: 30px; }
+        QToolBar#documentBar QToolButton:hover { background: @hover; }
+        QToolBar#documentBar QToolButton:checked { background: @surface; border-bottom: 2px solid @accent; }
+        QToolBar#documentBar QToolButton#closeDocumentTab {
             padding: 0; border-radius: 3px; color: @faintText; font-size: 13px;
         }
-        QToolBar#documentTabs QToolButton#closeDocumentTab:hover { background: @border; color: @text; }
+        QToolBar#documentBar QToolButton#closeDocumentTab:hover { background: @border; color: @text; }
         QWidget#documentArea { background: @border; }
         QWidget#windowTitle, QWidget#shownWindowTitle { background: @tabRow; }
         QWidget#shownWindowTitle { background: @surface; border-top: 2px solid @accent; }
@@ -278,6 +289,23 @@ QString PanelStyle(const Theme& theme) {
             background: @surface; color: @faintText; border-color: @border;
         }
     )"), theme);
+}
+
+QString TouchPanelStyle() {
+    return QStringLiteral(R"(
+        QAbstractSpinBox, QComboBox, QLineEdit { min-height: 32px; font-size: 14px; }
+        QComboBox QAbstractItemView::item { min-height: 36px; }
+        QLabel, QCheckBox { font-size: 13px; }
+        QCheckBox { min-height: 34px; }
+        QCheckBox::indicator, QAbstractItemView::indicator { width: 20px; height: 20px; }
+        QListWidget { font-size: 13px; }
+        QListWidget::item { min-height: 34px; }
+        QToolButton { min-width: 26px; min-height: 26px; }
+        QToolButton#panelSection { min-height: 26px; font-size: 12px; }
+        QToolButton[pickField="true"] { min-height: 30px; font-size: 13px; }
+        QPushButton { min-height: 30px; font-size: 13px; }
+        QPushButton[touchKey="true"] { min-height: 34px; padding: 0; font-size: 16px; }
+    )");
 }
 
 } // namespace spark3d::ui::desktop

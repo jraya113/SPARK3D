@@ -205,6 +205,18 @@ TEST_F(ModelReviewTest, SharpPocketsAreFound) {
     EXPECT_EQ(found[0].edgeIds.size(), 4U) << "the edges that go up, not those of the floor";
 }
 
+TEST_F(ModelReviewTest, PartsThatTouchAlongALineAreNotHealthy) {
+    const auto block = Box(20, 20, 10);
+    Cut(block, Box(10, 10, 10, {10, 0, 0}));
+    Box(10, 10, 10, {20, 20, 0});
+    EXPECT_TRUE(Run(CheckKind::Healthy, 0).empty()) << "separate bodies may touch";
+    Cut(block, Box(10, 10, 10, {0, 10, 0}));
+    const auto found = Run(CheckKind::Healthy, 0);
+    ASSERT_EQ(found.size(), 1U);
+    EXPECT_EQ(found[0].bodyId, block);
+    EXPECT_NE(found[0].text.find("along a line"), std::string::npos);
+}
+
 TEST_F(ModelReviewTest, SizesMassMaterialAndPropertiesAreChecked) {
     const auto block = Box(60, 40, 20);
     EXPECT_TRUE(Run(CheckKind::Healthy, 0).empty());

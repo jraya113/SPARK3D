@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMenu>
+#include <QShortcut>
 #include <QTabBar>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
@@ -70,6 +71,8 @@ QString NameOf(TableKind kind) {
     case TableKind::Revisions: return DesktopWorkspace::tr("Revision Table");
     case TableKind::Bends: return DesktopWorkspace::tr("Bend Table");
     case TableKind::Welds: return DesktopWorkspace::tr("Weld Table");
+    case TableKind::Cuts:
+        return DesktopWorkspace::tr("Cut List");
     case TableKind::Harness: return DesktopWorkspace::tr("Harness");
     case TableKind::HarnessWires: return DesktopWorkspace::tr("Wire List");
     case TableKind::HarnessPins: return DesktopWorkspace::tr("Connector List");
@@ -101,6 +104,9 @@ void DesktopWorkspace::BuildDrawingBrowser(QWidget* pane) {
             }, Qt::QueuedConnection);
         }
     });
+    auto* remove = new QShortcut(QKeySequence(Qt::Key_Delete), drawingBrowser_);
+    remove->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(remove, &QShortcut::activated, this, [this]() { drawingCanvas_->DeleteSelected(); });
     connect(drawingBrowser_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
         const int id = item->data(0, kRoleItem).toInt();
         const QVariant sheet = item->data(0, kRoleSheet);

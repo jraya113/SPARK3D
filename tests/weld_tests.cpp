@@ -1,5 +1,6 @@
 // Welds that weld symbols stand for: where they are, how long and how heavy.
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/mbd/checks.hpp"
 #include "spark3d/mbd/welds.hpp"
@@ -180,6 +181,55 @@ TEST_F(Welds, RoundBarOnAPlate) {
     const auto weld = Make(Fillet("5"), {Face(plate, {0, 0, 1}), Face(bar, {})});
     // By the way of the middle of the cross-section around the axis.
     ExpectWeld(weld, 30.0 * kPi, 12.5 * 2.0 * kPi * (15.0 + 5.0 / 3.0));
+}
+
+// The side of a long post is larger than its foot plate. The weld all around then covered one side.
+TEST_F(Welds, AllAroundAPostThatIsLargerThanItsPlate) {
+    const auto plate = Box({10, 0, 0}, {50, 50, 10});
+    const auto post = Box({20, 10, 10}, {30, 30, 400});
+    auto around = Fillet("4");
+    around.allAround = true;
+    ExpectWeld(Make(around, {Face(post, {0, -1, 0}), Face(plate, {0, 0, 1})}), 120.0, 8.0 * 120.0);
+    ExpectWeld(Make(around, {Face(plate, {0, 0, 1}), Face(post, {1, 0, 0})}), 120.0, 8.0 * 120.0);
+
+    // Copies stay in the same bodies, and each of them has a weld of its own.
+    for (const auto& body : {plate, post}) {
+        FeatureNode mirror;
+        mirror.type = FeatureType::Mirror;
+        mirror.targetBodyId = body;
+        mirror.parameters = {{document::param::kPlane, static_cast<double>(document::StandardPlane::YZ)}};
+        ASSERT_TRUE(session.AddFeature(mirror).ok);
+    }
+    ASSERT_EQ(session.ListBodies().size(), 2U);
+    ExpectWeld(Make(around, {Face(post, {0, -1, 0}), Face(plate, {0, 0, 1})}), 120.0, 8.0 * 120.0);
+}
+
+TEST_F(Welds, AllAroundATubeLeavesOutItsInside) {
+    const auto plate = Box({0, 0, 0}, {50, 50, 10});
+    const auto post = Box({10, 10, 10}, {30, 30, 400});
+    const auto bore = Box({14, 14, 10}, {22, 22, 400});
+    FeatureNode cut;
+    cut.type = FeatureType::Boolean;
+    cut.booleanOp = kernel::BooleanOp::Cut;
+    cut.targetBodyId = post;
+    cut.toolBodyId = bore;
+    cut.outputBodyId = post;
+    const auto made = session.AddFeature(cut);
+    ASSERT_TRUE(made.ok) << made.error;
+    const PartFeatures part(session);
+    const Reference* outside = nullptr;
+    for (const auto& face : part.Faces()) {
+        const auto* feature = part.Find(face);
+        if (face.body == post && feature->shape == Shape::Plane && feature->direction.y < -0.999 && std::abs(feature->point.y - 10.0) < 1.0e-6) {
+            outside = &face;
+        }
+    }
+    ASSERT_NE(outside, nullptr);
+    auto around = Fillet("4");
+    around.allAround = true;
+    ExpectWeld(Make(around, {*outside, Face(plate, {0, 0, 1})}), 120.0, 8.0 * 120.0);
+    around.other = around.arrow;
+    ExpectWeld(Make(around, {*outside, Face(plate, {0, 0, 1})}), 208.0, 8.0 * 208.0);
 }
 
 TEST_F(Welds, ButtJointWithAGap) {

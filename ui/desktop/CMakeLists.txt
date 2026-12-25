@@ -232,6 +232,8 @@ add_library(spark3d_ui_desktop STATIC
     src/spacemouse_test.hpp
     src/theme.cpp
     src/theme.hpp
+    src/touch_keys.cpp
+    src/touch_keys.hpp
     src/value_box.cpp
     src/value_box.hpp
     include/spark3d/ui/desktop/view_settings.hpp

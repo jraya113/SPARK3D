@@ -2,6 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "browser_rows.hpp"
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
@@ -134,8 +135,8 @@ void DesktopWorkspace::OnAttachPointCloud() {
     for (const auto& ending : io::PointCloudEndings()) {
         endings << QStringLiteral("*") + QString::fromStdString(ending);
     }
-    const QString file = QFileDialog::getOpenFileName(this, tr("Attach Point Cloud"), QFileInfo(documentPath_).path(),
-                                                      tr("Point clouds (%1)").arg(endings.join(QLatin1Char(' '))));
+    const QString file = files::OpenFileName(this, tr("Attach Point Cloud"), QFileInfo(documentPath_).path(),
+                                             tr("Point clouds (%1)").arg(endings.join(QLatin1Char(' '))));
     if (file.isEmpty()) {
         return;
     }

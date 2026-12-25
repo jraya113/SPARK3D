@@ -16,7 +16,9 @@ SPARK3D documents used to be the text of `document.json` alone, without a ZIP fi
 
 ## document.json
 
-UTF-8 JSON. `format` is `"SPARK3D document"`, and `version` is 1. The version goes up when an older program could misread a new file, and a program must refuse a version that it does not know. A new key that an older program can leave out does not change the version.
+UTF-8 JSON. `format` is `"SPARK3D document"`, and `version` is 2. The version goes up when an older program could misread a new file, and a program must refuse a version that it does not know. A new key that an older program can leave out does not change the version.
+
+In version 2, `offsetU` and `offsetV` count from the center of what the outer border of the face encloses. In version 1 they counted from the center of the area that earlier holes had left. A feature with `placedFromArea` still does. SPARK3D sets it when it opens a document of version 1, so that nothing moves.
 
 - `features` is the history of the model, in order. Each one has a `type`, `parameters`, and the bodies, faces and edges that it works on. An imported body has its shape in `brep`, and a part of an assembly has the path of its file in `component`, relative to this document. A solid from a sketch can have `areas`: the closed areas of the sketch that it uses, each with a point `inside` and the numbers of the curves around it in `border`. Without them it uses the whole sketch.
 - `parameters` are the global parameters with their formulas.
@@ -70,4 +72,6 @@ A `.spark3ddraw` file is a drawing of one or more parts, assemblies and presenta
 - `records` are texts by name, with the same meaning as in `document.json`. A drawing has `lengthUnit`, the unit of its dimensions.
 - `properties` are settings by name. `drawing` has the sheets, as in `document.json`.
 
-In `drawing`, a view that starts from a model has its `id` in `source`. Without it, the view shows model 0. A view that is made from another view shows the model of that view. Names of bodies have `@`, the `id` and `:` in front, such as `@2:body_1`, except for model 0, whose names stay as they are.
+In `drawing`, a view can have `whole`, a list of the bodies that its section and break-outs do not cut. A program that leaves it out cuts them too.
+
+A view that starts from a model has its `id` in `source`. Without it, the view shows model 0. A view that is made from another view shows the model of that view. Names of bodies have `@`, the `id` and `:` in front, such as `@2:body_1`, except for model 0, whose names stay as they are.

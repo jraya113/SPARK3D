@@ -171,7 +171,7 @@ Lines DrawnLines(const FeatureNode& f, const RouteSource& source);
 RouteSource SourceOf(const FeatureNode& f, const ICommandSession& session) {
     auto sketches = std::make_shared<std::map<std::string, FeatureNode>>();
     for (const auto& id : f.referenceFeatureIds) {
-        if (const auto sketch = session.GetFeature(id); sketch && sketch->type == FeatureType::Sketch) {
+        if (const auto sketch = session.GetFeature(id); sketch && (sketch->type == FeatureType::Sketch || sketch->type == FeatureType::Sketch3D)) {
             sketches->emplace(id, *sketch);
         }
     }
@@ -235,7 +235,10 @@ PortResult PortOf(const std::string& itemId, const std::vector<FaceRef>& faces, 
 }
 
 RouteSource SourceOf(const FeatureContext& context) {
-    return {[&context](const std::string& id) { return FindActive(id, context, FeatureType::Sketch); },
+    return {[&context](const std::string& id) {
+                const auto* flat = FindActive(id, context, FeatureType::Sketch);
+                return flat ? flat : FindActive(id, context, FeatureType::Sketch3D);
+            },
             [&context](const std::string& bodyId, const std::string& edgeId) -> std::optional<kernel::EdgeInfo> {
                 const BodyView body = context.findBody(bodyId);
                 if (body.shape && body.edges) {
@@ -257,10 +260,31 @@ RouteSource SourceOf(const FeatureContext& context) {
 
 namespace {
 
+/// Adds a straight edge or an arc. False for any other curve.
+bool Follow(const kernel::EdgeInfo& edge, std::vector<FrameLine>& lines) {
+    if (edge.curveType == kernel::EdgeCurveType::Line) {
+        lines.push_back({edge.start, edge.end});
+        return true;
+    }
+    if (edge.curveType == kernel::EdgeCurveType::Circle && !edge.closed) {
+        lines.push_back({edge.start, edge.end, edge.axis, true, edge.center, edge.axis});
+        return true;
+    }
+    return false;
+}
+
 Lines DrawnLines(const FeatureNode& f, const RouteSource& source) {
     std::vector<FrameLine> lines;
     for (const auto& id : f.referenceFeatureIds) {
         const auto* sketch = source.sketch(id);
+        if (sketch && sketch->type == FeatureType::Sketch3D && !sketch->curves.IsNull()) {
+            for (const auto& edge : kernel::KernelAdapter::EnumerateEdges(sketch->curves)) {
+                if (!Follow(edge, lines)) {
+                    return Lines::Failure("Only lines and arcs can be followed. Make other curves construction lines");
+                }
+            }
+            continue;
+        }
         if (!sketch || !sketch->sketch) {
             return Lines::Failure(SketchMissing(id));
         }
@@ -285,11 +309,7 @@ Lines DrawnLines(const FeatureNode& f, const RouteSource& source) {
         if (!edge) {
             return Lines::Failure("Edge not found: '" + id + "'");
         }
-        if (edge->curveType == kernel::EdgeCurveType::Line) {
-            lines.push_back({edge->start, edge->end});
-        } else if (edge->curveType == kernel::EdgeCurveType::Circle && !edge->closed) {
-            lines.push_back({edge->start, edge->end, edge->axis, true, edge->center, edge->axis});
-        } else {
+        if (!Follow(*edge, lines)) {
             return Lines::Failure("Only straight edges and arcs can be followed");
         }
     }

@@ -247,6 +247,7 @@ public:
     [[nodiscard]] virtual std::optional<int> ResolveEdgeIndex(
         std::string_view bodyId,
         std::string_view edgeId) const = 0;
+    /// Its origin is the center inside the outer border, from where the offsets of new features count.
     [[nodiscard]] virtual kernel::Result<kernel::Plane3> GetFacePlane(
         std::string_view bodyId,
         std::string_view faceId) const = 0;

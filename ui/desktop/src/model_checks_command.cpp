@@ -1,6 +1,7 @@
 // Model Rules: checks that the user or the company chose, run over the whole model.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "settings.hpp"
@@ -200,7 +201,7 @@ std::optional<std::vector<ModelCheck>> EditChecks(QWidget* parent, const std::ve
     });
     QObject::connect(usual, &QPushButton::clicked, &dialog, [&]() { fill(document::UsualChecks()); });
     QObject::connect(open, &QPushButton::clicked, &dialog, [&]() {
-        const QString path = QFileDialog::getOpenFileName(&dialog, tr("Import Model Rules"), {}, files);
+        const QString path = files::OpenFileName(&dialog, tr("Import Model Rules"), {}, files);
         if (path.isEmpty()) {
             return;
         }
@@ -221,7 +222,7 @@ std::optional<std::vector<ModelCheck>> EditChecks(QWidget* parent, const std::ve
         if (!checks) {
             return;
         }
-        const QString path = QFileDialog::getSaveFileName(&dialog, tr("Export Model Rules"), QStringLiteral("model-rules.json"), files);
+        const QString path = files::SaveFileName(&dialog, tr("Export Model Rules"), QStringLiteral("model-rules.json"), files);
         if (path.isEmpty()) {
             return;
         }

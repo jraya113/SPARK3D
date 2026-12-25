@@ -9,7 +9,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
+#include <map>
+#include <optional>
 #include <sstream>
 #include <tuple>
 
@@ -431,14 +434,54 @@ void DrawLinear(Painter& paint, const Dimension& dimension, double value, Anchor
     DrawDimensionText(paint, dimension, value, Add(Add(low, Mul(along, place)), Mul(up, kTextLift)), angle);
 }
 
+/// The direction on the arc that is nearest to `way`, seen from its center.
+Vec2 NearestOnArc(const AnchorPlace& arc, const Vec2& way) {
+    if (arc.sweep <= 0.0 || arc.sweep >= 2.0 * kPi - 1.0e-6) {
+        return way;
+    }
+    const double middle = arc.start + 0.5 * arc.sweep;
+    const double off = std::remainder(std::atan2(way.v, way.u) - middle, 2.0 * kPi);
+    return std::abs(off) <= 0.5 * arc.sweep + 1.0e-6 ? way : Polar({}, 1.0, middle + std::copysign(0.5 * arc.sweep, off));
+}
+
+bool IsOnArc(const AnchorPlace& arc, const Vec2& way) {
+    return Distance(NearestOnArc(arc, way), way) < 1.0e-9;
+}
+
+/// The text is not in front of the arc. The leader goes from it through the center to the arc, or to the nearer end.
+void DrawRoundLeader(Painter& paint, const Dimension& dimension, double value, const AnchorPlace& arc, const Vec2& way, const Vec2& text) {
+    constexpr double kShoulder = 3.0;
+    const bool isLevel = IsInLine(dimension);
+    const double half = isLevel ? HalfOfText(dimension, value).u : 0.5 * DimensionTextWidth(dimension, value);
+    const Vec2 back = Mul(way, -1.0);
+    const bool isBehind = IsOnArc(arc, back);
+    const Vec2 toward = isBehind ? back : NearestOnArc(arc, way);
+    const double side = Add(arc.from, Mul(toward, arc.radius)).u >= text.u ? 1.0 : -1.0; // Where the shoulder is, seen from the text
+    const Vec2 end{text.u + side * (half + 1.0), text.v};
+    const Vec2 bend{end.u + (isLevel ? side * kShoulder : 0.0), text.v};
+    const bool isNear = Distance(bend, arc.from) < 1.0;
+    const Vec2 tip = Add(arc.from, Mul(isBehind && !isNear ? NearestOnArc(arc, Unit(Sub(arc.from, bend))) : toward, arc.radius));
+    paint.Arrow(tip, Distance(bend, tip) > 1.0e-6 ? Unit(Sub(tip, bend)) : toward);
+    paint.Line(Pen::Thin, tip, bend);
+    if (isLevel) {
+        paint.Line(Pen::Thin, bend, end);
+        DrawLevelText(paint, dimension, value, text);
+        return;
+    }
+    paint.Line(Pen::Thin, bend, {text.u - side * half, text.v});
+    DrawDimensionText(paint, dimension, value, {text.u, text.v + kTextLift}, 0.0);
+}
+
 /// ASME: the text of a round size stands in its broken line inside the circle, or beside a level
 /// shoulder outside.
-void DrawRoundLevel(Painter& paint, const Dimension& dimension, double value, const Vec2& center, double radius, const Vec2& wanted) {
+void DrawRoundLevel(Painter& paint, const Dimension& dimension, double value, const AnchorPlace& arc, const Vec2& wanted) {
     constexpr double kShoulder = 3.0;
+    const Vec2& center = arc.from;
+    const double radius = arc.radius;
     const Vec2 way = Distance(center, wanted) > 1.0e-6 ? Unit(Sub(wanted, center)) : Vec2{1.0, 0.0};
     const Vec2 half = HalfOfText(dimension, value);
     const double gap = GapFor(half, way);
-    const bool whole = dimension.kind == DimensionKind::Diameter;
+    const bool whole = dimension.kind == DimensionKind::Diameter && IsOnArc(arc, Mul(way, -1.0));
     const auto at = [&](double reach) { return Add(center, Mul(way, reach)); };
     const double most = radius - dimension.look.arrow - 1.0 - gap; // The text leaves room for the arrow.
     const double place = std::min(Distance(center, wanted), most);
@@ -469,7 +512,7 @@ void DrawRoundLevel(Painter& paint, const Dimension& dimension, double value, co
     }
     const Vec2 end{text.u + side * (half.u + 1.0), text.v};
     const Vec2 bend{end.u + side * kShoulder, text.v};
-    const Vec2 leader = Distance(bend, center) > radius ? Unit(Sub(bend, center)) : way;
+    const Vec2 leader = NearestOnArc(arc, Distance(bend, center) > radius ? Unit(Sub(bend, center)) : way);
     const Vec2 tip = Add(center, Mul(leader, radius));
     paint.Arrow(tip, Mul(leader, -1.0));
     paint.Line(Pen::Thin, tip, bend);
@@ -477,16 +520,22 @@ void DrawRoundLevel(Painter& paint, const Dimension& dimension, double value, co
     DrawLevelText(paint, dimension, value, text);
 }
 
-void DrawRound(Painter& paint, const Dimension& dimension, double value, const Vec2& center, double radius, const Vec2& text) {
-    if (IsInLine(dimension)) {
-        DrawRoundLevel(paint, dimension, value, center, radius, text);
+void DrawRound(Painter& paint, const Dimension& dimension, double value, const AnchorPlace& arc, const Vec2& text) {
+    const Vec2& center = arc.from;
+    const double radius = arc.radius;
+    const Vec2 way = Distance(center, text) > 1.0e-6 ? Unit(Sub(text, center)) : Vec2{1.0, 0.0};
+    if (!IsOnArc(arc, way)) {
+        DrawRoundLeader(paint, dimension, value, arc, way, text);
         return;
     }
-    const Vec2 way = Distance(center, text) > 1.0e-6 ? Unit(Sub(text, center)) : Vec2{1.0, 0.0};
+    if (IsInLine(dimension)) {
+        DrawRoundLevel(paint, dimension, value, arc, text);
+        return;
+    }
     const double width = DimensionTextWidth(dimension, value);
     const Vec2 rim = Add(center, Mul(way, radius));
     if (Distance(center, text) < radius) {
-        const bool whole = dimension.kind == DimensionKind::Diameter;
+        const bool whole = dimension.kind == DimensionKind::Diameter && IsOnArc(arc, Mul(way, -1.0));
         const Vec2 start = whole ? Sub(center, Mul(way, radius)) : center;
         if (dimension.jog && !whole) {
             // The line ends beside the text with a fold, because the center is too far away to show.
@@ -510,7 +559,7 @@ void DrawRound(Painter& paint, const Dimension& dimension, double value, const V
     // Outside, the arrow points at the center and the text stands on a level shoulder.
     const double side = text.u >= rim.u ? -1.0 : 1.0;
     const Vec2 shoulder{text.u + side * (0.5 * width + 1.0), text.v};
-    const Vec2 leader = Distance(shoulder, center) > radius ? Unit(Sub(shoulder, center)) : way;
+    const Vec2 leader = NearestOnArc(arc, Distance(shoulder, center) > radius ? Unit(Sub(shoulder, center)) : way);
     const Vec2 tip = Add(center, Mul(leader, radius));
     paint.Arrow(tip, Mul(leader, -1.0));
     paint.Line(Pen::Thin, tip, shoulder);
@@ -865,7 +914,7 @@ void DrawSize(Painter& paint, const Dimension& dimension, double value, const st
     switch (dimension.kind) {
     case DimensionKind::Radius:
     case DimensionKind::Diameter:
-        DrawRound(paint, dimension, value, places[0].from, places[0].radius, text);
+        DrawRound(paint, dimension, value, places[0], text);
         break;
     case DimensionKind::ArcLength:
         DrawArcLength(paint, dimension, value, places[0], text);
@@ -927,6 +976,7 @@ DocumentInfo InfoOf(DocumentInfo info, std::optional<int> source) {
         info.parts = std::move(it->second.parts);
         info.density = it->second.density;
         info.versions = std::move(it->second.versions);
+        info.cuts = std::move(it->second.cuts);
     }
     info.sources.clear();
     return info;
@@ -1066,6 +1116,7 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
 namespace {
 
 constexpr double kApart = 25.0; // Between views, with room for dimensions
+constexpr double kClear = 5.0;  // Between other things
 
 struct Room {
     double width;
@@ -1079,6 +1130,24 @@ Room FreeRoom(const Sheet& sheet) {
 
 Vec2 SizeOf(const ViewGeometry& geometry) {
     return Sub(geometry.high, geometry.low);
+}
+
+/// The place that a view takes up on the sheet.
+Area AreaOf(const Sheet& sheet, const Model& model, const View& view) {
+    const auto geometry = model.Geometry(sheet, view);
+    const Vec2 a = ToSheet(view, geometry->low);
+    const Vec2 b = ToSheet(view, geometry->high);
+    return {view.id, {std::min(a.u, b.u), std::min(a.v, b.v)}, {std::max(a.u, b.u), std::max(a.v, b.v)}};
+}
+
+/// Whether there is less than `gap` between them.
+bool AreClose(const Area& a, const Area& b, double gap) {
+    return a.low.u < b.high.u + gap && b.low.u < a.high.u + gap && a.low.v < b.high.v + gap && b.low.v < a.high.v + gap;
+}
+
+bool IsInFrame(const Sheet& sheet, const Area& area) {
+    constexpr double kEnough = kFrameMargin - 1.0e-6;
+    return area.low.u >= kEnough && area.low.v >= kEnough && area.high.u <= sheet.width - kEnough && area.high.v <= sheet.height - kEnough;
 }
 
 double LargestScale(double wide, double high, const Room& room) {
@@ -1096,6 +1165,7 @@ double SuggestScale(const Sheet& sheet, const Model& model, const View& base, bo
     Sheet scratch;
     View view;
     view.arrangement = base.arrangement;
+    view.source = base.source;
     view.frame = base.frame;
     const Vec2 size = SizeOf(*model.Geometry(scratch, view));
     Room room = FreeRoom(sheet);
@@ -1116,15 +1186,115 @@ Vec2 FreeCenter(const Sheet& sheet) {
     return Middle(low, high);
 }
 
-Vec2 FreeCenter(const Sheet& sheet, const Model& model, const View& view) {
+std::vector<Area> TakenAreas(const Drawing& drawing, std::size_t sheet, const Model& model, const DocumentInfo& info) {
+    const auto graphics = Compose(drawing, sheet, model, info);
+    std::map<int, Area> areas;
+    const auto take = [&](int owner, const Vec2& at, const Vec2& half) {
+        if (owner == 0) {
+            return; // The frame and the title block
+        }
+        const Vec2 low = Sub(at, half);
+        const Vec2 high = Add(at, half);
+        auto& area = areas.try_emplace(owner, Area{owner, low, high}).first->second;
+        area.low = {std::min(area.low.u, low.u), std::min(area.low.v, low.v)};
+        area.high = {std::max(area.high.u, high.u), std::max(area.high.v, high.v)};
+    };
+    for (const auto& stroke : graphics.strokes) {
+        for (const auto& point : stroke.curve.points) {
+            take(stroke.owner, point, {});
+        }
+    }
+    for (const auto& label : graphics.labels) {
+        const double wide = TextWidth(label.text, label.height, label.bold);
+        const double from = label.align == Align::Left ? 0.0 : label.align == Align::Right ? -wide
+                                                                                           : -0.5 * wide;
+        const Vec2 along = Polar({}, 1.0, label.angle);
+        const Vec2 half{0.5 * label.height, 0.5 * label.height};
+        const Vec2 start = Add(label.at, Mul(Left(along), 0.5 * label.height));
+        take(label.owner, Add(start, Mul(along, from)), half);
+        take(label.owner, Add(start, Mul(along, from + wide)), half);
+    }
+    for (const auto& area : graphics.areas) {
+        take(area.owner, area.low, {});
+        take(area.owner, area.high, {});
+    }
+    for (const auto& picture : graphics.pictures) {
+        take(picture.owner, picture.low, {});
+        take(picture.owner, picture.high, {});
+    }
+    std::vector<Area> out;
+    for (const auto& [owner, area] : areas) {
+        out.push_back(area);
+    }
+    return out;
+}
+
+bool HaveRoom(const Sheet& sheet, const Model& model, const std::vector<int>& views, const std::vector<Area>& taken) {
+    const auto [low, high] = TitleBlockArea(sheet);
+    std::vector<Area> others = taken;
+    others.push_back({0, low, high});
+    for (const int id : views) {
+        const auto area = AreaOf(sheet, model, *FindView(sheet, id));
+        if (!IsInFrame(sheet, area) || std::any_of(others.begin(), others.end(), [&](const Area& other) { return AreClose(area, other, kClear); })) {
+            return false;
+        }
+        others.push_back(area);
+    }
+    return true;
+}
+
+double ScaleWithRoom(double wanted, const std::function<bool(double)>& hasRoom) {
+    for (const double scale : kScales) {
+        if (scale <= wanted * (1.0 + 1.0e-9) && scale >= 0.099 * wanted && hasRoom(scale)) {
+            return scale;
+        }
+    }
+    return wanted;
+}
+
+void MoveToFreePlace(Drawing& drawing, std::size_t sheet, int table, const Model& model, const DocumentInfo& info) {
+    auto taken = TakenAreas(drawing, sheet, model, info);
+    const auto own = std::find_if(taken.begin(), taken.end(), [&](const Area& area) { return area.owner == table; });
+    if (own == taken.end()) {
+        return;
+    }
+    const Area start = *own;
+    taken.erase(own);
+    Sheet& on = drawing.sheets[sheet];
+    const auto [blockLow, blockHigh] = TitleBlockArea(on);
+    const Area block{0, blockLow, blockHigh};
+    const auto isFree = [&](const Area& area) {
+        return IsInFrame(on, area) && !AreClose(area, block, -1.0e-6) && std::none_of(taken.begin(), taken.end(), [&](const Area& other) { return AreClose(area, other, kClear); });
+    };
+    // Nothing moves a table that is too large for the frame.
+    const Vec2 size = Sub(start.high, start.low);
+    const Vec2 room{on.width - 2.0 * kFrameMargin - size.u, on.height - 2.0 * kFrameMargin - size.v};
+    if (isFree(start) || room.u < 0.0 || room.v < 0.0) {
+        return;
+    }
+    constexpr int kSteps = 60;
+    std::optional<Vec2> best;
+    for (int i = 0; i <= kSteps; ++i) {
+        for (int j = 0; j <= kSteps; ++j) {
+            const Vec2 low{kFrameMargin + room.u * i / kSteps, kFrameMargin + room.v * j / kSteps};
+            const bool isNearer = !best || Distance(low, start.low) < Distance(*best, start.low);
+            if (isNearer && isFree({table, low, Add(low, size)})) {
+                best = low;
+            }
+        }
+    }
+    if (best) {
+        auto& at = FindTable(on, table)->at;
+        at = Add(at, Sub(*best, start.low));
+    }
+}
+
+Vec2 FreeCenter(const Sheet& sheet, const Model& model, const View& view, const std::vector<Area>& taken) {
     const Vec2 middle = FreeCenter(sheet);
     const Vec2 size = Mul(SizeOf(*model.Geometry(sheet, view)), view.scale);
-    std::vector<std::array<Vec2, 2>> taken; // Middle and size of each view
+    std::vector<Area> views;
     for (const auto& other : sheet.views) {
-        const auto geometry = model.Geometry(sheet, other);
-        const Vec2 a = ToSheet(other, geometry->low);
-        const Vec2 b = ToSheet(other, geometry->high);
-        taken.push_back({Middle(a, b), {std::abs(b.u - a.u), std::abs(b.v - a.v)}});
+        views.push_back(AreaOf(sheet, model, other));
     }
     const Room room = FreeRoom(sheet);
     const Vec2 reach{0.5 * (room.width - size.u), 0.5 * (room.height - size.v)}; // How far it can go from the middle
@@ -1136,9 +1306,9 @@ Vec2 FreeCenter(const Sheet& sheet, const Model& model, const View& view) {
             const Vec2 way{std::max(0.0, reach.u) * i / kSteps, std::max(0.0, reach.v) * j / kSteps};
             const Vec2 at = Add(middle, way);
             const double distance = std::hypot(way.u, way.v);
-            const bool isFree = std::all_of(taken.begin(), taken.end(), [&](const auto& other) {
-                return std::abs(at.u - other[0].u) >= 0.5 * (size.u + other[1].u) + kApart || std::abs(at.v - other[0].v) >= 0.5 * (size.v + other[1].v) + kApart;
-            });
+            const Area area{0, Sub(at, Mul(size, 0.5)), Add(at, Mul(size, 0.5))};
+            const bool isFree = std::none_of(views.begin(), views.end(), [&](const Area& other) { return AreClose(area, other, kApart); }) &&
+                                std::none_of(taken.begin(), taken.end(), [&](const Area& other) { return AreClose(area, other, kClear); });
             if (isFree && distance < nearest) {
                 nearest = distance;
                 best = at;

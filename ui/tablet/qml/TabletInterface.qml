@@ -13,12 +13,16 @@ Item {
     readonly property bool onPage: sketching || drawing || rendering // Over the 3D view or instead of it
     readonly property bool rightSide: !onPage && !tabletBridge.panelOpen // The panel of a command goes there
     readonly property bool selecting: tabletBridge.selectionKind !== "none"
+    readonly property real coveredRight: onPage ? 0 : tabletBridge.panelOpen ? 350 : sidePanel.length > 0 ? 260 + 2 * Theme.gap : 0
+    onCoveredRightChanged: tabletBridge.setCoveredRight(coveredRight)
 
     function openMenu(name) {
         menu = menu === name ? "" : name
     }
     readonly property string renderPanel: tabletBridge.renderPanel
     onRenderPanelChanged: keypad.visible = false
+    onSidePanelChanged: keypad.visible = false
+    onRightSideChanged: keypad.visible = false
     onOnPageChanged: {
         menu = ""
         keypad.visible = false
@@ -338,7 +342,8 @@ Item {
         maximumHeight: root.height - 90
         groups: root.menu === "File" ? [
             { title: "", commands: [
-                { id: "file.new", label: qsTr("New"), icon: "new" },
+                { id: "file.new", label: qsTr("New Part"), icon: "new" },
+                { id: "file.new_assembly", label: qsTr("New Assembly"), icon: "new-assembly" },
                 { id: "file.open", label: qsTr("Open"), icon: "open" },
                 { id: "file.import", label: qsTr("Import into this document"), icon: "import-model" },
                 { id: "file.save", label: qsTr("Save"), icon: "save" },

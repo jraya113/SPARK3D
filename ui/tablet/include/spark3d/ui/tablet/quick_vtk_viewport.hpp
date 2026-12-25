@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/ui/tablet/touch_sizes.hpp"
+
 #include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
@@ -42,10 +44,11 @@ public:
     void ClearPreview();
     /// See ModelScene::SetOpenSketch.
     void SetOpenSketch(const std::string& id);
+    void SelectDatum(const std::string& id);
     void RestoreCameraState(const viewport::CameraState& camera);
     void SetStandardView(viewport::StandardView view);
     void FitAll();
-    void OrbitBy(double azimuthDegrees, double elevationDegrees);
+    void OrbitUpright(double azimuthDegrees, double elevationDegrees);
 
     void SetDisplayMode(viewport::DisplayMode mode);
     void ApplyAppearancePreset(const std::string& presetId);
@@ -56,6 +59,8 @@ public:
 
     /// Looks up what is at a point in item coordinates, then emits Picked.
     void PickAt(double x, double y, viewport::SelectionFilter filter, bool twice = false);
+    /// How far beside a target a pick may land, in pixels of this item.
+    void SetPickRadius(double pixels) { pickRadius_ = pixels; }
     /// Zooms by a factor around a point in item coordinates.
     void ZoomAt(double x, double y, double factor);
     /// Moves the model by a distance in item coordinates.
@@ -70,6 +75,8 @@ signals:
     /// Result of PickAt, with the point and `twice` as they were given. Kind None means that
     /// empty space was tapped.
     void Picked(const spark3d::viewport::SelectionInfo& item, double x, double y, bool twice);
+    /// A tap found a work plane, axis or point, with what a pick finds there without it.
+    void DatumPicked(const std::string& id, const spark3d::viewport::SelectionInfo& item, double x, double y);
     /// The person orbited, panned or zoomed, or the view was reset.
     void CameraMoved(const spark3d::viewport::CameraState& camera);
     /// The same as the signals of ViewportWidget.
@@ -88,6 +95,7 @@ private:
     std::vector<viewport::BodyGeometry> bodies_;
     std::vector<viewport::SketchGeometry> sketches_;
     std::vector<drawing::ModelAnnotation> annotations_;
+    std::vector<document::Datum> datums_;
     std::string openSketch_;
     std::vector<std::string> hidden_;
     viewport::DisplayMode displayMode_ = viewport::DisplayMode::ShadedWithEdges;
@@ -101,6 +109,7 @@ private:
     std::optional<viewport::StandIn> standIn_;
     std::optional<document::FeaturePreview> preview_;
     std::optional<viewport::CameraState> camera_;
+    double pickRadius_ = kFingerRadius;
 };
 
 } // namespace spark3d::ui::tablet

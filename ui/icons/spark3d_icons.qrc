@@ -1,5 +1,7 @@
 <RCC>
     <qresource prefix="/spark3d/ui/icons">
+        <file>check-dark.png</file>
+        <file>check-light.png</file>
         <file>svg/about.svg</file>
         <file>svg/boss-head.svg</file>
         <file>svg/boss-thread.svg</file>
@@ -640,6 +642,7 @@
         <file>svg/trim-surface.svg</file>
         <file>svg/trim.svg</file>
         <file>svg/undo.svg</file>
+        <file>svg/backspace.svg</file>
         <file>svg/union.svg</file>
         <file>svg/validate.svg</file>
         <file>svg/replace-component.svg</file>

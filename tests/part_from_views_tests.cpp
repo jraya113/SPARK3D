@@ -110,4 +110,43 @@ TEST_F(PartFromViewsTest, SaysWhatDoesNotFit) {
     EXPECT_NE(Make(wanted, d).error.find("58.00 mm"), std::string::npos) << Make(wanted, d).error;
 }
 
+TEST_F(PartFromViewsTest, AViewOfAnotherSizeIsNotLeftOut) {
+    for (const double left : {0.0, 1.0, 2.0}) { // Of the view that is 78 wide, over one of 80
+        Drawing d;
+        d.Chain({{0, 0}, {80, 0}, {80, 8}, {8, 8}, {8, 40}, {0, 40}}, true);
+        d.Rect({left, 60}, {left + 78, 100});
+        d.Circle({left + 50, 80}, 5);
+        ViewsToPart wanted;
+        wanted.views = FindDrawnViews(d.Data(), false);
+        ASSERT_EQ(wanted.views.size(), 2U);
+        const auto made = Make(wanted, d);
+        EXPECT_FALSE(made) << left;
+        EXPECT_NE(made.error.find("80.00 mm"), std::string::npos) << made.error;
+        EXPECT_NE(made.error.find("78.00 mm"), std::string::npos) << made.error;
+    }
+    // Something small beside the front view, such as a detail, is no view of the whole part.
+    Drawing d;
+    d.Rect({0, 0}, {80, 40});
+    d.Rect({10, 60}, {30, 80});
+    const auto views = FindDrawnViews(d.Data(), false);
+    ASSERT_EQ(views.size(), 2U);
+    EXPECT_EQ(views[1].side, DrawnSide::None);
+}
+
+TEST_F(PartFromViewsTest, FindsTheBorderOfASheet) {
+    EXPECT_FALSE(HasSheetBorder(Bracket().Data()));
+    auto sheet = Bracket();
+    sheet.Rect({80, -20}, {300, 130});
+    sheet.Chain({{220, -20}, {220, 0}, {300, 0}}, false); // Title block
+    EXPECT_TRUE(HasSheetBorder(sheet.Data()));
+    sheet.Rect({230, -20}, {300, 10}); // Another one, which draws over a part of the border
+    EXPECT_TRUE(HasSheetBorder(sheet.Data()));
+
+    Drawing plate; // With holes and one pocket
+    plate.Rect({0, 0}, {100, 60});
+    plate.Circle({10, 10}, 3).Circle({90, 10}, 3).Circle({90, 50}, 3).Circle({10, 50}, 3);
+    plate.Rect({40, 20}, {60, 40});
+    EXPECT_FALSE(HasSheetBorder(plate.Data()));
+}
+
 } // namespace

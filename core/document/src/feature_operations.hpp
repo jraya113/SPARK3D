@@ -92,5 +92,8 @@ struct FeatureOutcome {
 
 /// Center, normal and a fixed in-plane X direction of a planar face.
 [[nodiscard]] kernel::Plane3 PlaneOfFace(const kernel::FaceInfo& face);
+/// The same for what stands at an offset on the face. Its origin does not move when a hole is cut.
+/// `fromArea` is FeatureNode::placedFromArea.
+[[nodiscard]] kernel::Plane3 PlacePlaneOf(const kernel::FaceInfo& face, bool fromArea = false);
 
 } // namespace spark3d::document

@@ -25,6 +25,20 @@ bool IsHalfCircleOrMore(const SourceEdge& edge) {
     return edge.sweep >= kPi - 1.0e-6;
 }
 
+/// How many arcs in the view have the radius of this one. In a section, one fillet around a round part shows on both sides.
+std::size_t EqualArcs(const ViewGeometry& geometry, const SourceEdge& arc) {
+    std::vector<const SourceEdge*> equal{&arc};
+    for (const auto& edge : geometry.edges) {
+        const bool isSame = edge.visible && edge.kind == SourceEdge::Kind::Circle && edge.sweep <= kPi + 1.0e-6 && std::abs(edge.radius - arc.radius) < 1.0e-4;
+        if (isSame && geometry.cuts.empty() && std::none_of(equal.begin(), equal.end(), [&](const SourceEdge* other) {
+                return Distance(other->center, edge.center) < 1.0e-3 && Distance(other->middle, edge.middle) < 1.0e-3;
+            })) {
+            equal.push_back(&edge);
+        }
+    }
+    return equal.size();
+}
+
 bool Parallel(const AnchorPlace& a, const AnchorPlace& b) {
     return std::abs(Cross(Unit(Sub(a.to, a.from)), Unit(Sub(b.to, b.from)))) < 1.0e-6;
 }
@@ -82,7 +96,7 @@ std::optional<AnchorPlace> Locate(const ViewGeometry& geometry, const Anchor& an
         break;
     case AnchorKind::Low:
     case AnchorKind::High:
-        if (edge->kind == Kind::SideCircle) {
+        if (edge->kind == Kind::SideCircle || edge->kind == Kind::SideArc) {
             return point(anchor.kind == AnchorKind::Low ? edge->low : edge->high);
         }
         break;
@@ -92,6 +106,9 @@ std::optional<AnchorPlace> Locate(const ViewGeometry& geometry, const Anchor& an
         }
         if (edge->kind == Kind::SideCircle) {
             return AnchorPlace{AnchorPlace::Kind::Line, edge->low, edge->high, edge->radius};
+        }
+        if (edge->kind == Kind::SideArc) {
+            return AnchorPlace{AnchorPlace::Kind::Line, edge->low, edge->high, 0.0};
         }
         if (edge->kind == Kind::Circle) {
             // An arc goes from its start over its middle to its end, in one direction or the other.
@@ -167,13 +184,55 @@ Vec2 NearestOn(const SourceEdge& edge, const Vec2& at) {
     return best;
 }
 
-std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden) {
-    std::optional<Anchor> best;
-    double closest = reach;
-    const auto tryPoint = [&](const SourceEdge& edge, AnchorKind kind, const Vec2& place) {
-        if (const double distance = Distance(at, place); distance < closest) {
-            closest = distance;
-            best = Anchor{edge.body, edge.edge, kind, place};
+namespace {
+
+/// Keeps what is closest to a click. Hidden lines often run right beside visible ones, such as the inside
+/// of a tube, and cannot be told apart on the screen. So a visible line wins unless a hidden one is much closer.
+template <typename T>
+class ClosestPick {
+public:
+    explicit ClosestPick(double reach) : reach_(reach), visible_{reach, {}}, hidden_{reach, {}} {}
+
+    void Offer(bool visible, double distance, const T& what) {
+        auto& pick = visible ? visible_ : hidden_;
+        if (distance < pick.distance) {
+            pick = {distance, what};
+        }
+    }
+
+    [[nodiscard]] const std::optional<T>& Best() const {
+        constexpr double kMuchCloser = 0.5; // Of the reach
+        const bool isHidden = !visible_.what || (hidden_.what && hidden_.distance + kMuchCloser * reach_ < visible_.distance);
+        return isHidden ? hidden_.what : visible_.what;
+    }
+
+private:
+    struct Pick {
+        double distance;
+        std::optional<T> what;
+    };
+    double reach_;
+    Pick visible_;
+    Pick hidden_;
+};
+
+} // namespace
+
+std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden, PickFirst first) {
+    ClosestPick<Anchor> points(reach);
+    // A point of an edge takes at most this much of what is around it. Without a
+    // limit, the ends of a short edge would leave nothing of the edge to pick.
+    const auto zoneOf = [&](const SourceEdge& edge) {
+        constexpr double kShare = 0.6;
+        constexpr double kOfEdge = 0.3;
+        if (first == PickFirst::Points) {
+            return reach;
+        }
+        return std::min(kShare * reach, kOfEdge * Distance(edge.start, edge.end));
+    };
+    const auto tryPoint = [&](const SourceEdge& edge, AnchorKind kind, const Vec2& place, double zone) {
+        if (const double distance = Distance(at, place); distance < zone) {
+            points.Offer(edge.visible, distance, Anchor{edge.body, edge.edge, kind, place});
         }
     };
     const auto usable = [hidden](const SourceEdge& edge) { return edge.visible || (hidden && edge.hidden); };
@@ -183,37 +242,60 @@ std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, d
         }
         switch (edge.kind) {
         case SourceEdge::Kind::SideCircle:
-            tryPoint(edge, AnchorKind::Low, edge.low);
-            tryPoint(edge, AnchorKind::High, edge.high);
+            tryPoint(edge, AnchorKind::Low, edge.low, reach);
+            tryPoint(edge, AnchorKind::High, edge.high, reach);
             break;
         case SourceEdge::Kind::Circle:
-            tryPoint(edge, AnchorKind::Center, edge.center);
+            tryPoint(edge, AnchorKind::Center, edge.center, reach);
             [[fallthrough]];
         case SourceEdge::Kind::Line:
+        case SourceEdge::Kind::SideArc:
         case SourceEdge::Kind::Other:
             if (edge.sweep < 2.0 * kPi - 1.0e-6) { // The seam of a full circle is no corner.
-                tryPoint(edge, AnchorKind::Start, edge.start);
-                tryPoint(edge, AnchorKind::End, edge.end);
+                tryPoint(edge, AnchorKind::Start, edge.start, zoneOf(edge));
+                tryPoint(edge, AnchorKind::End, edge.end, zoneOf(edge));
             }
             break;
         }
     }
-    if (best) {
-        return best;
+    if (points.Best()) {
+        return points.Best();
     }
-    for (const auto& edge : geometry.edges) {
-        if (!usable(edge) || edge.kind == SourceEdge::Kind::Other) {
-            continue;
-        }
-        for (std::size_t i = 0; i + 1 < edge.points.size(); ++i) {
-            const Vec2 place = Closest(at, edge.points[i], edge.points[i + 1]);
-            if (const double distance = Distance(at, place); distance < closest) {
-                closest = distance;
-                best = Anchor{edge.body, edge.edge, AnchorKind::Whole, place};
+    ClosestPick<Anchor> lines(reach);
+    for (const auto* edges : {&geometry.edges, &geometry.sides}) { // An edge wins over a side in the same place.
+        for (const auto& edge : *edges) {
+            if (!usable(edge) || edge.kind == SourceEdge::Kind::Other) {
+                continue;
             }
+            const Vec2 place = NearestOn(edge, at);
+            lines.Offer(edge.visible, Distance(at, place), Anchor{edge.body, edge.edge, AnchorKind::Whole, place});
+        }
+    }
+    return lines.Best();
+}
+
+std::optional<Anchor> PickHoleCircle(const ViewGeometry& geometry, const Vec2& at, double reach) {
+    std::optional<Anchor> best;
+    double closest = reach;
+    for (const auto& circle : geometry.holeCircles) {
+        if (const double distance = std::abs(Distance(at, circle.center) - circle.radius); distance < closest) {
+            closest = distance;
+            best = Anchor{circle.body, circle.edge, AnchorKind::Whole, NearestOn(circle, at)};
         }
     }
     return best;
+}
+
+const SourceEdge* PickEdge(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden) {
+    ClosestPick<const SourceEdge*> lines(reach);
+    for (const auto* edges : {&geometry.edges, &geometry.sides}) {
+        for (const auto& edge : *edges) {
+            if (edge.visible || (hidden && edge.hidden)) {
+                lines.Offer(edge.visible, Distance(at, NearestOn(edge, at)), &edge);
+            }
+        }
+    }
+    return lines.Best().value_or(nullptr);
 }
 
 kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& geometry,
@@ -239,15 +321,19 @@ kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& ge
         if (places[0].kind == AnchorPlace::Kind::Circle) {
             out.kind = IsHalfCircleOrMore(*edge) ? DimensionKind::Diameter : DimensionKind::Radius;
             out.prefix = out.kind == DimensionKind::Diameter ? "\u00d8" : "R";
+            if (const auto count = out.kind == DimensionKind::Radius ? EqualArcs(geometry, *edge) : 1; count > 1) {
+                out.prefix = std::to_string(count) + "x " + out.prefix;
+            }
             return Result::Success(std::move(out));
         }
         if (places[0].kind == AnchorPlace::Kind::Point) {
             return Result::Failure("Pick a second point or line");
         }
         const bool isRound = edge->kind == SourceEdge::Kind::SideCircle;
+        const bool isArc = edge->kind == SourceEdge::Kind::SideArc;
         out.anchors = {picked[0], picked[0]};
-        out.anchors[0].kind = isRound ? AnchorKind::Low : AnchorKind::Start;
-        out.anchors[1].kind = isRound ? AnchorKind::High : AnchorKind::End;
+        out.anchors[0].kind = isRound || isArc ? AnchorKind::Low : AnchorKind::Start;
+        out.anchors[1].kind = isRound || isArc ? AnchorKind::High : AnchorKind::End;
         out.kind = KindBetween(places[0].from, places[0].to, textAt);
         if (isRound) {
             out.prefix = "\u00d8";
@@ -272,6 +358,21 @@ kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& ge
     }
     if (lineA || lineB) {
         out.kind = DimensionKind::Aligned;
+        // The two sides of one round face give its diameter. One of them can also be the edge where the face closes.
+        const auto areSides = [&](const Anchor& side, const Anchor& other) {
+            const std::string begin = kSideOfFace;
+            if (!side.edge.starts_with(begin) || side.edge.size() <= begin.size()) {
+                return false;
+            }
+            std::string name = side.edge;
+            name[begin.size()] = name[begin.size()] == '+' ? '-' : '+';
+            const auto* across = geometry.Find(side.body, name);
+            const auto* line = geometry.Find(other.body, other.edge);
+            return across && line && (across == line || (Distance(NearestOn(*across, line->start), line->start) < 1.0e-3 && Distance(NearestOn(*across, line->end), line->end) < 1.0e-3));
+        };
+        if (lineA && lineB && (areSides(picked[0], picked[1]) || areSides(picked[1], picked[0]))) {
+            out.prefix = "\u00d8";
+        }
     } else {
         // The ends of a circle seen from the side give its diameter.
         const bool isRound = out.anchors[0].edge == out.anchors[1].edge && out.anchors[0].body == out.anchors[1].body &&

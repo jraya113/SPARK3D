@@ -3,7 +3,11 @@
 #include "ribbon_builder.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "theme.hpp"
+#include "touch_keys.hpp"
 
+#include <QAbstractButton>
+#include <QAbstractItemView>
+#include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -16,6 +20,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMainWindow>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -38,6 +43,19 @@ namespace {
 
 constexpr int kMargin = 10; // Between the panel and the edge of the view
 constexpr int kWidth = 290;
+constexpr int kTouchWidth = 330;
+constexpr int kTouchRow = 36; // Of a list, for a finger
+
+/// Letters and keys such as Home find an entry in a list. Without this, they would run the command
+/// that has the letter as its shortcut.
+bool IsPlain(const QKeyEvent& key) {
+    return !(key.modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier));
+}
+
+/// The open list of a drop-down box handles these itself, and as early as this event.
+bool EndsList(const QKeyEvent& key) {
+    return key.key() == Qt::Key_Return || key.key() == Qt::Key_Enter || key.key() == Qt::Key_Escape;
+}
 constexpr int kListRows = 5;
 constexpr int kLeastInputs = 80; // Height of the inputs in a very low window
 
@@ -81,7 +99,7 @@ QString Describe(const PickField& field, const QWidget* panel) {
                                               [kind](const auto& item) { return item.kind == kind; }));
     };
     const auto tr = [](const char* text, int n) { return ParameterDialog::tr(text, nullptr, n).arg(n); };
-    if (field.mixed && field.kinds.size() > 1) {
+    if (field.mixed && field.manyBodies && field.kinds.size() > 1) {
         const int all = static_cast<int>(field.items.size());
         return all == 1 ? ParameterDialog::tr("1 item") : tr("%1 items", all);
     }
@@ -153,14 +171,14 @@ std::vector<std::string> PickField::Ids(viewport::SelectionKind kind) const {
 }
 
 ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
-    : QDialog(HostOr(parent)),
-      unit_(UnitOf(parent)) {
+    : QDialog(HostOr(parent)), unit_(UnitOf(parent)), workspace_(const_cast<DesktopWorkspace*>(WorkspaceOf(parent))) {
     setObjectName(QStringLiteral("commandPanel"));
     setWindowTitle(title);
     setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
     setAttribute(Qt::WA_StyledBackground);
-    setStyleSheet(PanelStyle(CurrentTheme()));
-    width_ = kWidth;
+    const bool byTouch = State().host != nullptr;
+    setStyleSheet(PanelStyle(CurrentTheme()) + (byTouch ? TouchPanelStyle() : QString()));
+    width_ = byTouch ? kTouchWidth : kWidth;
     setFixedWidth(width_);
 
     auto* column = new QVBoxLayout(this);
@@ -235,6 +253,11 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     footer->addWidget(cancel_);
     footer->addWidget(repeat_);
     column->addLayout(footer);
+    if (byTouch) {
+        keys_ = new TouchKeys(this); // Below the buttons, which stay where they are
+        keys_->hide();
+        column->addWidget(keys_);
+    }
 }
 
 ParameterDialog::~ParameterDialog() = default;
@@ -301,6 +324,9 @@ ValueBox* ParameterDialog::AddNumber(
         connect(spin, &ValueBox::MeasureWanted, workspace, [this, workspace, spin]() { workspace->MeasureInto(*this, *spin); });
     }
     Form()->addRow(label, spin);
+    spin->KeepWrongText();
+    connect(spin, &ValueBox::WrongTextKept, this, &ParameterDialog::TellWrongNumber);
+    WatchNumber(spin);
     return spin;
 }
 
@@ -323,12 +349,14 @@ ValueBox* ParameterDialog::AddRatio(
 
 QSpinBox* ParameterDialog::AddCount(
     const QString& name, const QString& label, int value, int min, int max) {
-    auto* spin = new QSpinBox(this);
+    auto* spin = new CountBox(this);
     spin->setObjectName(name);
     spin->setRange(min, max);
     spin->setValue(value);
     connect(spin, &QSpinBox::valueChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(label, spin);
+    connect(spin, &CountBox::WrongTextKept, this, &ParameterDialog::TellWrongNumber);
+    WatchNumber(spin);
     return spin;
 }
 
@@ -349,7 +377,7 @@ QCheckBox* ParameterDialog::AddCheck(const QString& name, const QString& label, 
 QListWidget* ParameterDialog::AddList(const QString& name, const QString& label, bool ordered) {
     auto* list = new QListWidget(this);
     list->setObjectName(name);
-    list->setFixedHeight(kListRows * (list->fontMetrics().height() + 6));
+    list->setFixedHeight(kListRows * (keys_ ? kTouchRow : list->fontMetrics().height() + 6));
     if (ordered) {
         list->setDragDropMode(QAbstractItemView::InternalMove);
         list->setToolTip(tr("Drag to change the order"));
@@ -735,8 +763,57 @@ QString ParameterDialog::Message() const {
     return message_->text();
 }
 
+std::pair<QAbstractSpinBox*, QString> ParameterDialog::WrongNumber() const {
+    for (auto* input : scroll_->widget()->findChildren<QAbstractSpinBox*>()) {
+        const auto* value = qobject_cast<const ValueBox*>(input);
+        const auto* count = qobject_cast<const CountBox*>(input);
+        QString problem = value ? value->Problem() : count ? count->Problem()
+                                                           : QString();
+        if (problem.isEmpty() || input->isHidden() || !input->isEnabled()) {
+            continue;
+        }
+        for (const auto* form : forms_) {
+            if (const auto* label = form ? qobject_cast<QLabel*>(form->labelForField(input)) : nullptr; label && !label->text().isEmpty()) {
+                const QString name = label->text().trimmed();
+                problem = tr("%1 %2").arg(name.endsWith(QLatin1Char(':')) ? name : name + QLatin1Char(':'), problem);
+            }
+        }
+        return {input, problem};
+    }
+    return {nullptr, QString()};
+}
+
+void ParameterDialog::TellWrongNumber() {
+    // A click on a button is about to be handled. The panel must not grow under the mouse.
+    if (qobject_cast<QAbstractButton*>(QApplication::focusWidget())) {
+        return;
+    }
+    if (const auto [input, wrong] = WrongNumber(); input) {
+        numberMessage_ = wrong;
+        SetMessage(wrong);
+    }
+}
+
+void ParameterDialog::WatchNumber(QAbstractSpinBox* input) {
+    connect(input->findChild<QLineEdit*>(), &QLineEdit::textChanged, this, [this]() {
+        if (!numberMessage_.isEmpty() && WrongNumber().second != numberMessage_) {
+            if (Message() == numberMessage_) {
+                SetMessage({});
+            }
+            numberMessage_.clear();
+        }
+    });
+}
+
 bool ParameterDialog::MayAccept() {
     if (!IsComplete()) {
+        return false;
+    }
+    if (const auto [input, wrong] = WrongNumber(); input) {
+        numberMessage_ = wrong;
+        SetMessage(wrong);
+        input->setFocus();
+        input->selectAll();
         return false;
     }
     const QString problem = check_ ? check_() : QString();
@@ -774,20 +851,38 @@ bool ParameterDialog::Run() {
             input->installEventFilter(this);
         }
     }
+    for (auto* choice : findChildren<QComboBox*>()) {
+        choice->view()->installEventFilter(this);
+    }
+    const auto numbers = scroll_->widget()->findChildren<QAbstractSpinBox*>();
+    if (keys_ && !numbers.isEmpty()) {
+        for (auto* number : numbers) {
+            number->findChild<QLineEdit*>()->installEventFilter(this);
+        }
+        keys_->show();
+    }
     show();
     PlaceInHost();
     raise();
-    if (auto* first = findChild<QAbstractSpinBox*>()) {
+    if (auto* text = qobject_cast<QPlainTextEdit*>(focusWidget())) {
+        text->setFocus(); // The command asked for it.
+    } else if (auto* first = findChild<QAbstractSpinBox*>()) {
         first->setFocus();
         first->selectAll();
     } else {
         ok_->setFocus();
+    }
+    if (workspace_) {
+        emit workspace_->PanelStateChanged();
     }
     QEventLoop loop;
     connect(this, &QDialog::finished, &loop, &QEventLoop::quit);
     loop.exec();
     if (State().open == this) {
         State().open = nullptr;
+    }
+    if (workspace_) {
+        emit workspace_->PanelStateChanged();
     }
     const bool accepted = result() == Accepted;
     hide();
@@ -847,7 +942,8 @@ bool ParameterDialog::event(QEvent* event) {
     if (event->type() == QEvent::ShortcutOverride) {
         // Esc and Enter belong to the panel, not to a command with the same shortcut.
         const int key = static_cast<QKeyEvent*>(event)->key();
-        if (key == Qt::Key_Escape || key == Qt::Key_Return || key == Qt::Key_Enter) {
+        if (key == Qt::Key_Escape || key == Qt::Key_Return || key == Qt::Key_Enter ||
+            (IsPlain(*static_cast<QKeyEvent*>(event)) && (qobject_cast<QComboBox*>(focusWidget()) || qobject_cast<QAbstractItemView*>(focusWidget())))) {
             event->accept();
             return true;
         }
@@ -858,6 +954,17 @@ bool ParameterDialog::event(QEvent* event) {
 bool ParameterDialog::eventFilter(QObject* watched, QEvent* event) {
     if (watched == parentWidget() && event->type() == QEvent::Resize) {
         PlaceInHost();
+    } else if (keys_ && event->type() == QEvent::MouseButtonRelease && qobject_cast<QLineEdit*>(watched)) {
+        // The keys then replace the whole value. Between two digits a finger hits nothing anyway.
+        QTimer::singleShot(0, watched, [line = static_cast<QLineEdit*>(watched)]() {
+            if (auto* number = qobject_cast<QAbstractSpinBox*>(line->parentWidget())) {
+                number->selectAll();
+            }
+        });
+    } else if (event->type() == QEvent::ShortcutOverride && qobject_cast<QAbstractItemView*>(watched) &&
+               IsPlain(*static_cast<QKeyEvent*>(event)) && !EndsList(*static_cast<QKeyEvent*>(event))) {
+        event->accept(); // The open list of a drop-down box is a window of its own.
+        return true;
     } else if (event->type() == QEvent::Wheel && watched != header_ && watched != parentWidget()) {
         if (const auto* input = qobject_cast<QWidget*>(watched); input && !input->hasFocus()) {
             event->ignore(); // Scrolls the panel instead of changing a value on the way
@@ -879,11 +986,35 @@ ParameterDialog* ParameterDialog::Current() {
     return State().open.data();
 }
 
+bool ParameterDialog::GiveWay() {
+    if (!unsaved_ || !unsaved_()) {
+        reject();
+        return true;
+    }
+    const auto answer = QMessageBox::question(this, tr("Keep the Changes?"),
+                                              tr("The panel \"%1\" has changes that are not in the model yet. Save keeps them.").arg(windowTitle()),
+                                              QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    if (answer == QMessageBox::Cancel) {
+        return false;
+    }
+    if (answer == QMessageBox::Discard) {
+        reject();
+        return true;
+    }
+    accept();
+    return result() == Accepted; // A wrong value keeps it open, with the reason.
+}
+
 void ParameterDialog::RunCommand(QObject* context, const std::function<void()>& command) {
-    if (auto* open = Current()) {
-        open->reject();
-        // The command that opened the panel must return first.
-        QTimer::singleShot(0, context, [context, command]() { RunCommand(context, command); });
+    if (QPointer<ParameterDialog> open = Current()) {
+        if (open->GiveWay()) {
+            // The command that opened the panel must return first.
+            QTimer::singleShot(0, context, [context, command]() { RunCommand(context, command); });
+        }
+        return;
+    }
+    if (QApplication::activeModalWidget()) { // The command before this one still asks something.
+        QTimer::singleShot(100, context, [context, command]() { RunCommand(context, command); });
         return;
     }
     State().repeat = false;

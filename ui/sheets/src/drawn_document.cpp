@@ -3,11 +3,14 @@
 #include "harness_sheets.hpp"
 #include "spark3d/document/animation.hpp"
 #include "spark3d/document/bom_settings.hpp"
+#include "spark3d/document/component.hpp"
+#include "spark3d/document/cut_list.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/noted_threads.hpp"
 #include "spark3d/document/project_properties.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/drawing/dimensions.hpp"
+#include "spark3d/generators/library.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
 #include "spark3d/viewport/exploded_view.hpp"
@@ -26,6 +29,19 @@
 namespace spark3d::ui::sheets {
 
 namespace {
+
+/// Whether this is a standard part that drawing standards do not cut along its length.
+bool StaysWhole(const std::string& file) {
+    using generators::LibraryGroup;
+    const auto item = generators::ReadLibraryKey(file);
+    const auto* family = item ? generators::FindLibraryFamily(item->family) : nullptr;
+    if (!family) {
+        return false;
+    }
+    const auto group = family->group;
+    return group == LibraryGroup::Bolts || group == LibraryGroup::SetScrews || group == LibraryGroup::Nuts || group == LibraryGroup::Washers ||
+           group == LibraryGroup::Pins || group == LibraryGroup::Rivets;
+}
 
 /// Gives the bodies the threads that are noted on their round faces.
 void AddThreads(const document::ICommandSession& session, std::vector<drawing::ModelBody>& bodies) {
@@ -207,6 +223,7 @@ std::vector<viewport::BodyShift> ShiftsOf(const document::ICommandSession& sessi
 std::shared_ptr<drawing::Model> MakeModel(const document::ICommandSession& session, const Arranged& arranged, int source,
                                           std::vector<drawing::ModelAnnotation> annotations) {
     std::vector<drawing::ModelBody> bodies;
+    const auto features = session.ListFeatures();
     for (const auto& body : session.ListBodies()) {
         auto shape = session.GetBodyShape(body.id);
         if (!shape) {
@@ -223,6 +240,8 @@ std::shared_ptr<drawing::Model> MakeModel(const document::ICommandSession& sessi
         if (const auto color = arranged.colors.find(body.id); color != arranged.colors.end()) {
             part.color = color->second;
         }
+        const auto placed = document::ComponentOfBody(features, body.id);
+        part.staysWhole = placed.component && StaysWhole(placed.component->componentFile);
         bodies.push_back(std::move(part));
     }
     AddThreads(session, bodies);
@@ -277,7 +296,7 @@ QString PartNameOf(const document::BomLine& line) {
 }
 
 drawing::DocumentInfo InfoOf(const document::ICommandSession& session, const std::string& name, const std::string& material, double density,
-                             const std::vector<document::BomLine>& lines) {
+                             const std::vector<document::BomLine>& lines, const document::DensityOf& densityOf) {
     // The document does not know who drew it, and the program must not guess.
     drawing::DocumentInfo info{name, material, QDate::currentDate().toString(Qt::ISODate).toStdString()};
     for (const auto& row : document::BomRows(lines, document::ReadBomSettings(session), document::BomView::Structured)) {
@@ -289,6 +308,16 @@ drawing::DocumentInfo InfoOf(const document::ICommandSession& session, const std
         }
     }
     info.versions = VersionRows(session);
+    for (const auto& row : document::CutListOf(session)) {
+        auto& cut = info.cuts.emplace_back();
+        cut.name = row.name + (row.bent ? QCoreApplication::translate("Sheets", ", bent").toStdString() : std::string()) + (row.material.empty() ? "" : ", " + row.material);
+        cut.quantity = row.quantity;
+        cut.length = row.length;
+        if (row.angles) {
+            cut.angles = {row.startAngle, row.endAngle};
+        }
+        cut.mass = row.volume * 1.0e-9 * (row.material.empty() ? density : densityOf(row.material, nullptr));
+    }
     info.density = density;
     info.unit = document::MillimetersIn(document::UnitOf(session));
     if (const auto annotations = mbd::Parse(session.Record(mbd::kAnnotationsRecord))) {

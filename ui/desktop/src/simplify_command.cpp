@@ -1,6 +1,7 @@
 // Simplify: saves one light part made from an assembly.
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
@@ -76,7 +77,7 @@ void DesktopWorkspace::OnSimplify() {
     }
     const QString folder = documentPath_.isEmpty() ? QDir::homePath() : QFileInfo(documentPath_).absolutePath();
     const QString suggestion = QDir(folder).filePath(tr("%1 simplified").arg(documentName_) + QStringLiteral(".spark3d"));
-    QFileDialog dialog(this, tr("Simplify"), suggestion, tr("SPARK3D Documents (*.spark3d)"));
+    files::Dialog dialog(this, tr("Simplify"), suggestion, tr("SPARK3D Documents (*.spark3d)"));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setDefaultSuffix(QStringLiteral("spark3d"));
     dialog.selectFile(suggestion);

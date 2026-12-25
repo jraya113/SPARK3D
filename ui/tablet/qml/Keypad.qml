@@ -12,6 +12,7 @@ Panel {
     readonly property bool valid: entry.length > 0 && entry !== "-" && entry !== "." && !isNaN(number)
 
     visible: false
+    onVisibleChanged: if (!visible) focus = false // Or it would go on taking the keys
     width: 232
     height: column.height + 20
 
@@ -44,6 +45,10 @@ Panel {
     }
 
     Keys.onPressed: function(event) {
+        if (!visible) {
+            event.accepted = false
+            return
+        }
         event.accepted = true
         if (event.text >= "0" && event.text <= "9" && event.text.length === 1) {
             press(event.text)
@@ -105,7 +110,7 @@ Panel {
                     id: key
                     required property string modelData
                     readonly property bool isOk: modelData === "ok"
-                    property string text: modelData === "back" ? "⌫" : modelData === "sign" ? "±"
+                    property string text: modelData === "back" ? "" : modelData === "sign" ? "±"
                                         : isOk ? qsTr("Done") : modelData
                     visible: modelData.length > 0
                     width: (column.width - 18) / 4
@@ -113,6 +118,10 @@ Panel {
                     radius: 9
                     color: isOk ? Theme.accent : keyArea.pressed ? Theme.line : Theme.pressed
                     opacity: isOk && !keypad.valid ? 0.4 : 1.0
+                    CommandIcon { // The fonts of Android have no character for it
+                        anchors.centerIn: parent
+                        name: key.modelData === "back" ? "backspace" : ""
+                    }
                     Text {
                         textFormat: Text.PlainText
                         anchors.centerIn: parent

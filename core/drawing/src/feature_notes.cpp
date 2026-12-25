@@ -138,7 +138,7 @@ std::optional<std::string> HoleNoteText(const ViewGeometry& geometry, const Anch
 }
 
 std::optional<std::string> ChamferNoteText(const ViewGeometry& geometry, const Anchor& slanted, const Anchor& other, double unit,
-                                           DimensionStandard standard) {
+                                           DimensionStandard standard, bool withCount) {
     const SourceEdge* edge = geometry.Find(slanted.body, slanted.edge);
     const SourceEdge* base = geometry.Find(other.body, other.edge);
     if (!edge || !base || edge->kind != SourceEdge::Kind::Line || base->kind != SourceEdge::Kind::Line) {
@@ -151,7 +151,19 @@ std::optional<std::string> ChamferNoteText(const ViewGeometry& geometry, const A
     if (length < kSame || rise < kSame) {
         return std::nullopt; // Parallel or at a right angle
     }
-    return LengthNumber(length, unit, 2, standard) + (standard == DimensionStandard::Asme ? " X " : " x ") +
+    // Equal ones in this view share the note. In a section, one chamfer around a round part shows on both sides.
+    std::vector<const SourceEdge*> equal{edge};
+    for (const auto& each : geometry.edges) {
+        const Vec2 run = Sub(each.end, each.start);
+        const bool isSame = each.visible && each.kind == SourceEdge::Kind::Line && std::abs(std::abs(Dot(run, along)) - length) < kSame &&
+                            std::abs(std::abs(Cross(run, along)) - rise) < kSame && !IsSeam(geometry, each);
+        if (isSame && geometry.cuts.empty() &&
+            std::none_of(equal.begin(), equal.end(), [&](const SourceEdge* other) { return Distance(other->middle, each.middle) < kSame; })) {
+            equal.push_back(&each);
+        }
+    }
+    const std::string count = equal.size() < 2 || !withCount ? "" : std::to_string(equal.size()) + (standard == DimensionStandard::Asme ? "X " : "x ");
+    return count + LengthNumber(length, unit, 2, standard) + (standard == DimensionStandard::Asme ? " X " : " x ") +
            NumberText(std::atan2(rise, length) * 180.0 / kPi, 1) + "°";
 }
 
@@ -205,7 +217,8 @@ std::optional<std::string> TextOf(const Note& note, const ViewGeometry& geometry
     if (note.kind == NoteKind::Hole && !note.anchors.empty()) {
         measured = HoleNoteText(geometry, note.anchors[0], unit, standard);
     } else if (note.kind == NoteKind::Chamfer && note.anchors.size() > 1) {
-        measured = ChamferNoteText(geometry, note.anchors[0], note.anchors[1], unit, standard);
+        const bool isFirst = note.text.starts_with(kMeasuredText); // Words before it may say already how many there are.
+        measured = ChamferNoteText(geometry, note.anchors[0], note.anchors[1], unit, standard, isFirst);
     } else if (note.kind == NoteKind::Bend && !note.anchors.empty()) {
         measured = BendNoteText(geometry, note.anchors[0], unit, standard);
     } else if (note.kind == NoteKind::Punch && !note.anchors.empty()) {

@@ -133,6 +133,9 @@ struct View {
     /// Stretches of the line on a slant are turned flat, so that the section shows their true size. Otherwise
     /// they look shorter.
     bool cutUnfolds = true;
+    /// The IDs of the bodies that are drawn whole where a section or a break-out cuts the others, such as bolts,
+    /// nuts and shafts.
+    std::vector<std::string> whole{};
     /// Detail views: the circle in the parent view that is enlarged.
     Vec2 detailCenter{};
     double detailRadius = 0.0;
@@ -413,12 +416,13 @@ enum class TableKind { Parts,
                        Holes,
                        Revisions,
                        Welds,
-                       Harness,       // A cable laid flat, to scale
-                       HarnessWires,  // Its wires, with their pins and lengths
-                       HarnessPins,   // Its connectors, with what is at each pin
-                       Bends,         // Of a flat pattern
-                       Custom,        // What the user writes into it
-                       Versions };    // The sizes of the part in its Table of Sizes, with what differs
+                       Harness,      // A cable laid flat, to scale
+                       HarnessWires, // Its wires, with their pins and lengths
+                       HarnessPins,  // Its connectors, with what is at each pin
+                       Bends,        // Of a flat pattern
+                       Custom,       // What the user writes into it
+                       Versions,     // The sizes of the part in its Table of Sizes, with what differs
+                       Cuts };       // The members of frames, pipes and wires with their lengths and end angles
 [[nodiscard]] constexpr bool IsOfHarness(TableKind kind) {
     return kind == TableKind::Harness || kind == TableKind::HarnessWires || kind == TableKind::HarnessPins;
 }
@@ -450,7 +454,7 @@ struct Table {
     /// the upper right one of a revision table, and the upper left one of a hole or weld table. With the
     /// title block in another corner, a parts list grows away from it, and a revision table makes room for it.
     Vec2 at{};
-    int view = 0;  // Whose holes, bends, parts or welds are listed. Without one, parts and welds are those of the first file
+    int view = 0;  // Whose holes, bends, parts, welds or cuts are listed. Without one, all but the first two are those of the first file
     Vec2 origin{}; // The holes are measured from here, in the coordinates of the view
     std::vector<Revision> revisions;
     std::string source{}; // ID of the cable that a table of a harness shows

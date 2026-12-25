@@ -596,5 +596,30 @@ TEST(SketchCurveTest, InsertedDrawingsJoinWhereTheirEndsMeet) {
     EXPECT_EQ(large.Data().curves.size(), 5000u);
 }
 
+TEST(SketchShapeTest, TheLineThatClosesAnOutlineStaysUpright) {
+    SketchEditor editor;
+    const std::vector<Vec2> corners{{0, 0}, {80, 0}, {80, 8}, {8, 8}, {8, 40}, {0, 40}};
+    int first = 0;
+    int last = 0;
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        std::vector<SketchClick> clicks = At({corners[i], corners[(i + 1) % corners.size()]});
+        clicks[0].point = last;
+        clicks[1].point = i + 1 == corners.size() ? first : 0;
+        ASSERT_EQ(DrawShape(editor, Shape::Line, clicks, {}, {}, &last), "");
+        if (i == 0) {
+            first = editor.Data().curves[0].points[0];
+        }
+    }
+    int upright = 0;
+    int level = 0;
+    for (const auto& constraint : editor.Data().constraints) {
+        upright += constraint.kind == SketchConstraintKind::Vertical;
+        level += constraint.kind == SketchConstraintKind::Horizontal;
+    }
+    EXPECT_EQ(upright, 3);
+    EXPECT_EQ(level, 3);
+    EXPECT_NE(editor.Status().dofStatus, DofStatus::OverConstrained);
+}
+
 } // namespace
 } // namespace spark3d::sketch

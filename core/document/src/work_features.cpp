@@ -1,5 +1,6 @@
 // Where work planes, work axes and work points lie.
 #include "feature_support.hpp"
+#include "spark3d/document/hole_place.hpp"
 #include "spark3d/kernel/solid_features.hpp"
 #include "surface_operations.hpp"
 
@@ -278,7 +279,9 @@ Place WorkPlaneOf(const FeatureNode& f, const FeatureContext& context) {
     }
     Plane3 plane = OriginPlane(GetInt(f, param::kPlane, static_cast<int>(StandardPlane::XY)));
     if (!f.targetFaceId.empty()) {
-        const auto face = FirstPlane(f, context);
+        const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, false);
+        const bool isRound = f.type == FeatureType::Sketch && target.face && target.face->info.surfaceType == kernel::FaceSurfaceType::Cylinder;
+        const auto face = isRound ? PlaneOnRoundFace(*target.body.shape, target.face->currentIndex, Get(f, param::kAngleDeg, 0.0)) : FirstPlane(f, context);
         if (!face) {
             return face;
         }

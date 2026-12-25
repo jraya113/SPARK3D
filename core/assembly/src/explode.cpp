@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <utility>
 
 namespace spark3d::assembly {
@@ -88,6 +89,36 @@ bool InLine(const BoundingBox& a, const BoundingBox& b, const Vec3& direction, d
     return true;
 }
 
+/// The way out of a screw is toward its head. A nut goes the other way, and a washer with the end that it is nearer to.
+std::optional<Vec3> WayOfFastener(const std::vector<ExplodedPart>& parts, std::size_t index, double slack) {
+    const auto unit = [](const Vec3& v) { return Times(v, 1.0 / std::sqrt(Dot(v, v))); };
+    const auto& part = parts[index];
+    if (!part.axis || part.role == ExplodedPart::Role::Part || Dot(*part.axis, *part.axis) <= 0.0) {
+        return std::nullopt;
+    }
+    if (part.role == ExplodedPart::Role::Screw) {
+        return unit(*part.axis);
+    }
+    const auto middle = [](const BoundingBox& box) { return Vec3{0.5 * (box.min.x + box.max.x), 0.5 * (box.min.y + box.max.y), 0.5 * (box.min.z + box.max.z)}; };
+    for (const auto& screw : parts) {
+        if (screw.role != ExplodedPart::Role::Screw || !screw.axis || Dot(*screw.axis, *screw.axis) <= 0.0) {
+            continue;
+        }
+        const Vec3 way = unit(*screw.axis);
+        const Vec3 a = middle(part.box);
+        const Vec3 b = middle(screw.box);
+        const Vec3 between{a.x - b.x, a.y - b.y, a.z - b.z};
+        const double along = Dot(between, way);
+        const double aside = Dot(between, between) - along * along;
+        const Span own = Along(part.box, way);
+        const Span shank = Along(screw.box, way);
+        if (aside < 1.0e4 * slack * slack && own.from < shank.to + slack && own.to > shank.from - slack) {
+            return along > 0.0 ? way : Times(way, -1.0);
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 std::vector<Vec3> Explode(const std::vector<ExplodedPart>& parts, double gap) {
@@ -106,7 +137,7 @@ std::vector<Vec3> Explode(const std::vector<ExplodedPart>& parts, double gap) {
     std::vector<Vec3> ways(parts.size());
     for (std::size_t i = 0; i < parts.size(); ++i) {
         if (i != first && !parts[i].base) {
-            ways[i] = WayOut(parts[i], base->box, slack);
+            ways[i] = WayOfFastener(parts, i, slack).value_or(WayOut(parts[i], base->box, slack));
         }
     }
     const auto stays = [&](std::size_t i) { return i == first || parts[i].base; };
@@ -122,6 +153,30 @@ std::vector<Vec3> Explode(const std::vector<ExplodedPart>& parts, double gap) {
         return std::pair{std::llround(s.to / slack), -std::llround(s.from / slack)};
     };
     std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return reach(a) < reach(b); });
+    // Whatever lies around a screw comes off after it only when it lies wholly behind the screw.
+    const auto isFastener = [&](std::size_t i) { return parts[i].role != ExplodedPart::Role::Part; };
+    const auto goesFirst = [&](std::size_t a, std::size_t b) {
+        if (isFastener(a) == isFastener(b)) {
+            return reach(a) < reach(b);
+        }
+        const std::size_t held = isFastener(a) ? b : a;
+        const std::size_t fastener = isFastener(a) ? a : b;
+        const bool isBehind = Along(parts[held].box, ways[held]).from >= Along(parts[fastener].box, ways[held]).to - slack;
+        return isBehind == (fastener == a);
+    };
+    std::vector<std::size_t> sorted;
+    while (!order.empty()) {
+        const auto isFree = [&](std::size_t i) {
+            return std::none_of(order.begin(), order.end(), [&](std::size_t j) {
+                return j != i && sameWay(i, j) && InLine(parts[i].box, parts[j].box, ways[i], slack) && goesFirst(j, i);
+            });
+        };
+        auto next = std::find_if(order.begin(), order.end(), isFree);
+        next = next == order.end() ? order.begin() : next;
+        sorted.push_back(*next);
+        order.erase(next);
+    }
+    order = std::move(sorted);
     std::vector<double> distance(parts.size(), 0.0);
     for (std::size_t n = 0; n < order.size(); ++n) {
         const std::size_t i = order[n];

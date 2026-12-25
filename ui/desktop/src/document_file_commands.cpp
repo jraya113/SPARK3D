@@ -4,6 +4,8 @@
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
+#include "drawing_canvas.hpp"
+#include "file_dialogs.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
 #include "part_files.hpp"
@@ -162,6 +164,9 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     SetSheet({});
     drawing_.Reset(FreshDrawing());
     drawingStarted_ = false;
+    if (drawingCanvas_) {
+        drawingCanvas_->FitAll();
+    }
     static_cast<void>(LoadSimulation({}));
     ResetRender({});
     device_.reset();
@@ -214,7 +219,7 @@ bool DesktopWorkspace::OnSaveAs() {
     // As in Autodesk Inventor, a new drawing gets the folder of its model.
     const QString folder = drawingFile_ && !drawingFile_->latest.isEmpty() ? QFileInfo(drawingFile_->latest).absolutePath() + QLatin1Char('/') : QString();
     const QString suggestion = documentPath_.isEmpty() ? folder + documentName_ + QLatin1Char('.') + kind.ending : documentPath_;
-    QFileDialog dialog(this, kind.title, suggestion, kind.filter);
+    files::Dialog dialog(this, kind.title, suggestion, kind.filter);
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     // The dialog adds the extension itself, so that it can ask before replacing that very file.
     dialog.setDefaultSuffix(kind.ending);
@@ -334,7 +339,7 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
 }
 
 void DesktopWorkspace::OnOpen() {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Open"), QString(), OpenFilter(true));
+    const QString file = files::OpenFileName(this, tr("Open"), QString(), OpenFilter(true));
     if (!file.isEmpty()) {
         OpenInTab(file);
     }
@@ -472,6 +477,9 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
     drawingStarted_ = !sheets.isEmpty();
+    if (drawingCanvas_) {
+        drawingCanvas_->FitAll();
+    }
     const std::string simulationError = LoadSimulation(property(kSimulation).toStdString());
     ResetRender(FromText(property(kRender).toStdString(), place).value_or(RenderSettings{}));
     device_ = std::move(device);

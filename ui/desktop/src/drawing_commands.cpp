@@ -3,6 +3,7 @@
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
@@ -10,6 +11,7 @@
 #include "sign_form.hpp"
 #include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/noted_threads.hpp"
 #include "spark3d/document/project_properties.hpp"
@@ -19,6 +21,7 @@
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/feature_notes.hpp"
 #include "spark3d/drawing/template.hpp"
+#include "spark3d/generators/library.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -35,6 +38,7 @@
 #include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QProgressDialog>
@@ -51,6 +55,7 @@
 #include <filesystem>
 #include <map>
 #include <numbers>
+#include <set>
 #include <system_error>
 #include <utility>
 
@@ -298,6 +303,7 @@ void DesktopWorkspace::PlaceDrawingCanvas() {
         column->insertWidget(0, drawingCanvas_, 1);
     }
     drawingCanvas_->SetByTouch(byTouch_);
+    drawingCanvas_->SetReach(PointerReach());
 }
 
 void DesktopWorkspace::LeaveDrawing() {
@@ -379,7 +385,8 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     if (drawingFile_) {
         return DrawingFileInfo();
     }
-    return sheets::InfoOf(session_, documentName_.toStdString(), activeMaterial_.name, activeMaterial_.density, PartLines());
+    return sheets::InfoOf(session_, documentName_.toStdString(), activeMaterial_.name, activeMaterial_.density, PartLines(),
+                          [this](const std::string& name, const document::ComponentPart*) { return MaterialNamed(name).density; });
 }
 
 void DesktopWorkspace::RefreshDrawing() {
@@ -505,6 +512,7 @@ void DesktopWorkspace::OnBaseView() {
                                            : drawing::MainScale(sheet);
         return view;
     };
+    const auto taken = drawing::TakenAreas(drawing_.Get(), index, model(), DrawingInfo());
     const auto build = [&](Drawing& drawing, bool withNext) {
         using Out = kernel::Result<bool>;
         Sheet& sheet = drawing.sheets[index];
@@ -516,9 +524,19 @@ void DesktopWorkspace::OnBaseView() {
             drawing.sources.push_back({source, drawingFile_->models.at(source).file.toStdString()});
         }
         const auto& placing = *drawingCanvas_->CurrentPlacing();
-        const int id = drawing::PlaceView(drawing, sheet, model(), *view, placing.base);
-        std::vector<int> added{id};
-        PlaceBeside(drawing, sheet, model(), id, placing, withNext, added);
+        const auto place = [&](Drawing& on, double size, bool next) {
+            View sized = *view;
+            sized.scale = size;
+            std::vector<int> made{drawing::PlaceView(on, on.sheets[index], model(), std::move(sized), placing.base)};
+            PlaceBeside(on, on.sheets[index], model(), made.front(), placing, next, made);
+            return made;
+        };
+        const double size = ScaleOf(scale) ? view->scale : drawing::ScaleWithRoom(view->scale, [&](double smaller) {
+            Drawing trial = drawing;
+            const auto made = place(trial, smaller, false);
+            return drawing::HaveRoom(trial.sheets[index], model(), made, taken);
+        });
+        const auto added = place(drawing, size, withNext);
         if (sizes->isChecked()) {
             drawing::AutoOptions options;
             options.unit = document::MillimetersIn(Unit());
@@ -591,7 +609,15 @@ void DesktopWorkspace::OnBaseView() {
         const auto built = build(next, false);
         return built ? QString() : QString::fromStdString(built.error);
     });
-    drawingCanvas_->StartPlacing(drawing_.Get().nextId, drawing::FreeCenter(drawingCanvas_->CurrentSheet(), model(), *baseFor(drawingCanvas_->CurrentSheet())));
+    const Sheet& sheet = drawingCanvas_->CurrentSheet();
+    View first = *baseFor(sheet);
+    first.scale = drawing::ScaleWithRoom(first.scale, [&](double smaller) {
+        Drawing trial = drawing_.Get();
+        first.scale = smaller;
+        const int id = drawing::PlaceView(trial, trial.sheets[index], model(), first, drawing::FreeCenter(sheet, model(), first, taken));
+        return drawing::HaveRoom(trial.sheets[index], model(), {id}, taken);
+    });
+    drawingCanvas_->StartPlacing(drawing_.Get().nextId, drawing::FreeCenter(sheet, model(), first, taken));
     preview();
     const bool accepted = panel.Run() && (!sizes->isChecked() || WaitForViews(model(), this)); // Only a finished view can be measured.
     if (accepted) {
@@ -702,6 +728,24 @@ void DesktopWorkspace::EditDrawingView(int id) {
         method = panel.AddChoice(QStringLiteral("method"), tr("Slanted parts of the line:"), {tr("Aligned, turned flat in true size"), tr("Projected, as seen from the front")});
         method->setCurrentIndex(old.cutUnfolds ? 0 : 1);
     }
+    // A section can leave some of the parts whole.
+    QListWidget* whole = nullptr;
+    const auto known = drawing::InfoOf(drawingCanvas_->Info(), source);
+    if ((old.kind == ViewKind::Section || !old.breakOuts.empty()) && CountOfBodies(source) > 1) {
+        whole = panel.AddList(QStringLiteral("whole"), tr("Checked parts are not cut:"), false);
+        const std::set<std::string> uncut(old.whole.begin(), old.whole.end());
+        for (std::size_t i = 0; i < known.parts.size(); ++i) {
+            const auto& part = known.parts[i];
+            if (part.bodies.empty()) {
+                continue;
+            }
+            auto* row = new QListWidgetItem(QString::fromStdString(part.name), whole);
+            row->setData(Qt::UserRole, static_cast<int>(i));
+            const auto count = std::count_if(part.bodies.begin(), part.bodies.end(), [&](const std::string& body) { return uncut.contains(body); });
+            row->setCheckState(count == static_cast<std::ptrdiff_t>(part.bodies.size()) ? Qt::Checked : count > 0 ? Qt::PartiallyChecked
+                                                                                                                  : Qt::Unchecked);
+        }
+    }
     QComboBox* fence = nullptr;
     if (old.kind == ViewKind::Detail) {
         fence = panel.AddChoice(QStringLiteral("fence"), tr("Shape:"), {tr("Circle"), tr("Rectangle")});
@@ -725,6 +769,20 @@ void DesktopWorkspace::EditDrawingView(int id) {
             view.threads = threads->isChecked();
             if (method) {
                 view.cutUnfolds = method->currentIndex() == 0;
+            }
+            if (whole) {
+                std::set<std::string> uncut(old.whole.begin(), old.whole.end());
+                for (int i = 0; i < whole->count(); ++i) {
+                    const auto state = whole->item(i)->checkState();
+                    for (const auto& body : known.parts[static_cast<std::size_t>(whole->item(i)->data(Qt::UserRole).toInt())].bodies) {
+                        if (state == Qt::Checked) {
+                            uncut.insert(body);
+                        } else if (state == Qt::Unchecked) {
+                            uncut.erase(body);
+                        }
+                    }
+                }
+                view.whole.assign(uncut.begin(), uncut.end());
             }
             view.centerMarks = marks->isChecked();
             view.annotations = annotations->isChecked();
@@ -807,7 +865,11 @@ void DesktopWorkspace::EditBreakOut(int viewId, std::size_t index, drawing::Brea
     const auto& model = drawingCanvas_->CurrentModel();
     const bool isNew = index >= drawing::FindView(drawingCanvas_->CurrentSheet(), viewId)->breakOuts.size();
     const auto change = [&](Drawing&, Sheet& sheet) {
-        auto& all = drawing::FindView(sheet, viewId)->breakOuts;
+        auto& view = *drawing::FindView(sheet, viewId);
+        auto& all = view.breakOuts;
+        if (all.empty() && view.kind != ViewKind::Section) {
+            view.whole = model.StayingWhole(drawing::SourceOf(sheet, view)); // Bolts and the like are never cut.
+        }
         if (index < all.size()) {
             all[index] = breakOut;
         } else {
@@ -926,6 +988,15 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
                      ? nullptr
                      : panel.AddCheck(QStringLiteral("clear"), tr("Gaps where its lines cross other dimensions"), old.clear);
     auto* prefix = panel.AddText(QStringLiteral("prefix"), tr("Text before:"), QString::fromStdString(old.prefix));
+    if (!drawing::IsRound(old.kind) && old.kind != Kind::Angle) {
+        auto* diameter = panel.AddButton(QStringLiteral("diameterSign"), tr("\u00d8 before the size"));
+        diameter->setToolTip(tr("Says that the size is a diameter. A second click takes the sign away."));
+        connect(diameter, &QPushButton::clicked, &panel, [prefix]() {
+            const QString sign(QChar(0x00d8));
+            const QString text = prefix->text();
+            prefix->setText(text.contains(sign) ? QString(text).remove(sign) : text + sign);
+        });
+    }
     auto* suffix = panel.AddText(QStringLiteral("suffix"), tr("Text after:"), QString::fromStdString(old.suffix));
     for (auto* text : {prefix, suffix}) {
         text->setToolTip(tr("ASME signs: (CB) counterbore, (CS) countersink, (SF) spotface, (DEEP) depth, (SQ) square, (ST) statistical "
@@ -1105,6 +1176,15 @@ void DesktopWorkspace::OnWeldTable() {
     AddModelTable(drawing::TableKind::Welds, tr("Weld Table"));
 }
 
+void DesktopWorkspace::OnCutTable() {
+    GoToSheet();
+    if (drawing::InfoOf(DrawingInfo(), DrawnIdInUse()).cuts.empty()) {
+        Refuse(tr("The cut list is for frames, pipes and cables. The model has none of them."));
+        return;
+    }
+    AddModelTable(drawing::TableKind::Cuts, tr("Cut List"));
+}
+
 void DesktopWorkspace::OnHarnessSheet() {
     const auto info = DrawingInfo();
     if (info.harnesses.empty()) {
@@ -1202,6 +1282,7 @@ void DesktopWorkspace::AddModelTable(drawing::TableKind kind, const QString& tit
     int added = 0;
     drawingCanvas_->Edit(title, [&](Drawing& drawing, Sheet& sheet) {
         added = drawing::AddTable(drawing, sheet, {0, kind, drawing::TablePlace(sheet, kind), view, {}, {}});
+        drawing::MoveToFreePlace(drawing, static_cast<std::size_t>(drawingCanvas_->SheetIndex()), added, drawingCanvas_->CurrentModel(), DrawingInfo());
     });
     drawingCanvas_->SelectItem(added);
     emit StatusMessage(tr("The list follows the model. Drag it to move it."));
@@ -1284,6 +1365,7 @@ void DesktopWorkspace::OnNewSheet() {
     GoToSheet();
     drawingCanvas_->Edit(tr("New Sheet"), [](Drawing& drawing, Sheet&) { drawing::AddSheet(drawing); });
     sheetTabs_->setCurrentIndex(sheetTabs_->count() - 1);
+    drawingCanvas_->FitAll();
 }
 
 void DesktopWorkspace::OnDeleteSheet() {
@@ -1442,11 +1524,11 @@ void DesktopWorkspace::OnExportDrawing(DrawingFormat format) {
     }
     const QString kind = dwg ? QStringLiteral(".dwg") : onlyOne ? QStringLiteral(".dxf")
                                                                 : QStringLiteral(".pdf");
-    QString file = QFileDialog::getSaveFileName(this, dwg ? tr("Export Sheet as DWG") : onlyOne ? tr("Export Sheet as DXF")
-                                                                                                : tr("Export Drawing as PDF"),
-                                                documentName_ + kind,
-                                                dwg ? tr("DWG Files (*.dwg)") : onlyOne ? tr("DXF Files (*.dxf)")
-                                                                                        : tr("PDF Files (*.pdf)"));
+    QString file = files::SaveFileName(this, dwg ? tr("Export Sheet as DWG") : onlyOne ? tr("Export Sheet as DXF")
+                                                                                       : tr("Export Drawing as PDF"),
+                                       documentName_ + kind,
+                                       dwg ? tr("DWG Files (*.dwg)") : onlyOne ? tr("DXF Files (*.dxf)")
+                                                                               : tr("PDF Files (*.pdf)"));
     if (file.isEmpty()) {
         return;
     }

@@ -7,10 +7,12 @@
 #include "spark3d/assembly/removal_path.hpp"
 #include "spark3d/document/clearance_settings.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/fastener_stack.hpp"
 #include "spark3d/viewport/measurement.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QCheckBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -69,6 +71,21 @@ void DesktopWorkspace::OnAnalyzeInterference() {
     }
     FinishTools();
     LeaveExplodedView();
+    // Without this, the check would judge the parts as they were before their files changed.
+    QString update;
+    const auto features = session_.ListFeatures();
+    if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.component != nullptr; })) {
+        const auto before = session_.ContentId();
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        const auto result = session_.ReloadComponents(components_);
+        QGuiApplication::restoreOverrideCursor();
+        if (!result.ok) {
+            update = tr("Some parts could not be updated from their files. This checks them as they are here.");
+        } else if (session_.ContentId() != before) {
+            update = tr("Parts whose files had changed were updated first.");
+            static_cast<void>(Report(result, update));
+        }
+    }
     auto settings = document::ReadClearanceSettings(session_);
 
     ParameterDialog panel(tr("Interference and Clearance"), this);
@@ -81,6 +98,7 @@ void DesktopWorkspace::OnAnalyzeInterference() {
     auto* least = panel.AddLength(QStringLiteral("least"), tr("Smallest gap:"), settings.least, 0.0, 1.0e5);
     auto* touching = panel.AddCheck(QStringLiteral("touching"), tr("List parts that touch"), settings.withTouching);
     auto* check = panel.AddButton(QStringLiteral("clearanceCheck"), tr("Check"));
+    auto* checkAll = panel.AddButton(QStringLiteral("clearanceCheckAll"), tr("Check All Parts"));
     auto* summary = panel.AddNote(QStringLiteral("clearanceSummary"));
     auto* table = new QTreeWidget(&panel);
     table->setObjectName(QStringLiteral("clearanceTable"));
@@ -94,6 +112,8 @@ void DesktopWorkspace::OnAnalyzeInterference() {
     auto* forget = panel.AddButton(QStringLiteral("clearanceForget"), tr("Check Accepted Pairs Again"));
 
     assembly::ClearanceReport report;
+    std::size_t checked = 0; // Parts
+    int threads = 0;         // Screws in their threads
     const auto size = [this](double mm) { return viewport::LengthText(mm, Unit()); };
     const auto textOf = [&](const assembly::PairCheck& pair) {
         switch (pair.state) {
@@ -126,8 +146,18 @@ void DesktopWorkspace::OnAnalyzeInterference() {
         if (unknown > 0) {
             lines << tr("Not checked: %1.").arg(unknown);
         }
+        if (const auto all = session_.ListBodies().size(); checked < all) {
+            lines.prepend(tr("Checked only %1 of %2 parts.").arg(checked).arg(all));
+        }
+        checkAll->setEnabled(!field->items.empty());
+        if (!update.isEmpty()) {
+            lines << update;
+        }
         if (report.wasStopped) {
             lines << tr("The check was stopped before the end.");
+        }
+        if (threads > 0) {
+            lines << tr("Screws in their threads, which is right: %1.").arg(threads);
         }
         if (!settings.ignored.empty()) {
             lines << tr("Accepted pairs: %1.").arg(settings.ignored.size());
@@ -152,13 +182,19 @@ void DesktopWorkspace::OnAnalyzeInterference() {
                 }
             }
         }
+        checked = parts.size();
         settings.least = least->value();
         settings.withTouching = touching->isChecked();
         QProgressDialog progress(tr("Checking %1 parts…").arg(parts.size()), tr("Cancel"), 0, 1000, &panel);
         report = assembly::CheckClearances(parts, {settings.least, settings.withTouching, settings.ignored}, Reporter(progress));
+        threads = document::LeaveOutThreads(report, session_);
         show();
     };
     connect(check, &QPushButton::clicked, &panel, run);
+    connect(checkAll, &QPushButton::clicked, &panel, [&]() {
+        panel.SetItems(field, {});
+        run();
+    });
     const auto selected = [&]() -> const assembly::PairCheck* {
         const auto row = table->indexOfTopLevelItem(table->currentItem());
         return row < 0 ? nullptr : &report.pairs.at(static_cast<std::size_t>(row));

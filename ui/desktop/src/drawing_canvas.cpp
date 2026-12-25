@@ -34,7 +34,6 @@ using kernel::Vec2;
 namespace {
 
 constexpr double kReachPixels = 9.0;
-constexpr double kFingerReach = 2.5; // Times as far as with the mouse
 constexpr double kMargin = 18.0;     // Around the paper, in pixels
 
 Vec2 Minus(const Vec2& a, const Vec2& b) { return {a.u - b.u, a.v - b.v}; }
@@ -497,9 +496,7 @@ std::shared_ptr<const drawing::ViewGeometry> DrawingCanvas::GeometryOf(const Vie
     return model_->Geometry(CurrentSheet(), view);
 }
 
-double DrawingCanvas::Reach() const {
-    return (byTouch_ ? kFingerReach : 1.0) * kReachPixels / scale_;
-}
+double DrawingCanvas::Reach() const { return reach_ * kReachPixels / scale_; }
 
 const View* DrawingCanvas::ViewAt(const Vec2& at) const {
     constexpr double kAround = 4.0; // mm
@@ -570,7 +567,44 @@ int DrawingCanvas::ItemAt(const Vec2& at) const {
 }
 
 std::optional<Anchor> DrawingCanvas::AnchorAt(const View& view, const Vec2& at) const {
-    return drawing::PickAnchor(*GeometryOf(view), drawing::FromSheet(view, at), Reach() / view.scale, view.hiddenLines);
+    const auto geometry = GeometryOf(view);
+    const Vec2 place = drawing::FromSheet(view, at);
+    const double reach = Reach() / view.scale;
+    const auto anchor = drawing::PickAnchor(*geometry, place, reach, view.hiddenLines);
+    // The circle on which holes lie runs close to them. It only wins when the pointer is on it and not at a hole.
+    if (view.pictorial || (anchor && Length(Minus(place, anchor->last)) < 0.5 * reach)) {
+        return anchor;
+    }
+    const auto ring = drawing::PickHoleCircle(*geometry, place, 0.5 * reach);
+    if (!ring) {
+        return anchor;
+    }
+    // Only where the user sees it: as a setting of the view, or drawn by hand.
+    const auto* circle = geometry->Find(ring->body, ring->edge);
+    const auto& centers = CurrentSheet().centers;
+    const bool isShown = (view.centerMarks && view.centers.patterns) || std::any_of(centers.begin(), centers.end(), [&](const drawing::CenterItem& item) {
+                             const auto hole = item.kind == drawing::CenterKind::Pattern && item.view == view.id && !item.anchors.empty() ? drawing::Locate(*geometry, item.anchors.front()) : std::nullopt;
+                             return hole && std::abs(Length(Minus(hole->from, circle->center)) - circle->radius) < 0.02;
+                         });
+    return isShown ? ring : anchor;
+}
+
+bool DrawingCanvas::IsOnLine(const View& view, const Vec2& at) const {
+    const Vec2 place = drawing::FromSheet(view, at);
+    const double reach = Reach() / view.scale;
+    const auto geometry = GeometryOf(view);
+    return std::any_of(geometry->curves.begin(), geometry->curves.end(), [&](const drawing::DrawnCurve& drawn) {
+        if ((drawn.line == drawing::LineClass::Hidden && !view.hiddenLines) || (drawn.line == drawing::LineClass::Tangent && !view.tangentEdges)) {
+            return false;
+        }
+        const auto& points = drawn.curve.points;
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            if (DistanceToSegment(place, points[i], points[i + 1]) < reach) {
+                return true;
+            }
+        }
+        return false;
+    });
 }
 
 Vec2 DrawingCanvas::SnapCut(const View& view, const Vec2& at) const {
@@ -664,6 +698,7 @@ bool DrawingCanvas::Build(Drawing& drawing, const Vec2& at) const {
             view.cutFrom = line.front();
             view.cutTo = line.back();
             view.cutBends.assign(line.begin() + 1, line.end() - 1);
+            view.whole = model_->StayingWhole(drawing::SourceOf(sheet, *parent)); // Bolts and the like are never cut.
         } else {
             view.kind = ViewKind::Auxiliary;
             view.direction = Across(clicks_[0], clicks_[1], drawing::FromSheet(*parent, at));
@@ -757,7 +792,13 @@ void DrawingCanvas::ClickSymbol(const Vec2& at) {
     }
     const View* view = ViewAt(at);
     const auto geometry = view ? GeometryOf(*view) : nullptr;
-    const auto anchor = view ? AnchorAt(*view, at) : std::nullopt;
+    auto anchor = view ? AnchorAt(*view, at) : std::nullopt;
+    if (view && !anchor && tool_ == Tool::Balloon) { // It only needs to know the part, so any curve will do.
+        const Vec2 place = drawing::FromSheet(*view, at);
+        if (const auto* edge = drawing::PickEdge(*geometry, place, Reach() / view->scale, view->hiddenLines)) {
+            anchor = Anchor{edge->body, edge->edge, AnchorKind::Middle, drawing::NearestOn(*edge, place)};
+        }
+    }
     if (!anchor) {
         emit Message(tr("There is no edge here."));
         return;
@@ -891,6 +932,10 @@ void DrawingCanvas::ClickDimension(const Vec2& at) {
             Prompt();
             return;
         }
+        if (!anchor && IsOnLine(*view, at)) { // The user meant this line, not a place for the number.
+            emit Message(tr("A dimension cannot hold on to this line. Click another edge, or a place beside the lines for the number."));
+            return;
+        }
     }
     const auto made = BuildDimension(at);
     if (!made) {
@@ -999,7 +1044,7 @@ Vec2 DrawingCanvas::SnapSketch(const Vec2& at) const {
     const double reach = Reach() / (view ? view->scale : 1.0);
     const Vec2 raw = view ? drawing::FromSheet(*view, at) : at;
     if (view) {
-        const auto anchor = drawing::PickAnchor(*GeometryOf(*view), raw, reach, view->hiddenLines);
+        const auto anchor = drawing::PickAnchor(*GeometryOf(*view), raw, reach, view->hiddenLines, drawing::PickFirst::Points);
         if (anchor && anchor->kind != AnchorKind::Whole) {
             return anchor->last;
         }
@@ -1401,6 +1446,17 @@ void DrawingCanvas::FitAll() {
     scale_ = std::min(wide / graphics_.width, high / graphics_.height);
     origin_ = {0.5 * (width() - scale_ * graphics_.width), top + 0.5 * (high - scale_ * graphics_.height)};
     fitted_ = true;
+    Redraw();
+}
+
+void DrawingCanvas::ShowLook(const std::optional<Look>& look) {
+    if (!look) {
+        FitAll();
+        return;
+    }
+    scale_ = look->scale;
+    origin_ = look->origin;
+    fitted_ = false;
     Redraw();
 }
 

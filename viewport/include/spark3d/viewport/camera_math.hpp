@@ -51,6 +51,11 @@ struct CameraAxes {
 [[nodiscard]] CameraState OrbitedCamera(
     const CameraState& camera, const kernel::Vec3& pivot, const kernel::Vec3& axis, double angle);
 
+/// The camera moved around the vertical axis through its focal point, and up or
+/// down by an angle that ends right above and right below. The vertical axis
+/// always points up on the screen.
+[[nodiscard]] CameraState UprightCamera(const CameraState& camera, double azimuthDegrees, double elevationDegrees);
+
 /// The camera moved along its line of sight until a ball of this size around its focal point
 /// fills the view.
 [[nodiscard]] CameraState FramingCamera(const CameraState& camera, double radius);

@@ -1,5 +1,6 @@
 // The panels of the commands that change meshes.
 #include "feature_form.hpp"
+#include "file_dialogs.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/meshedit/mesh_edit.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -288,7 +289,7 @@ void FeatureForm::MeshTexture(PickField* body) {
         for (const auto& format : QImageReader::supportedImageFormats()) {
             endings << QStringLiteral("*.") + QString::fromLatin1(format);
         }
-        const QString file = QFileDialog::getOpenFileName(&panel_, Tr("Choose Picture"), QString(), Tr("Pictures (%1)").arg(endings.join(QLatin1Char(' '))));
+        const QString file = files::OpenFileName(&panel_, Tr("Choose Picture"), QString(), Tr("Pictures (%1)").arg(endings.join(QLatin1Char(' '))));
         if (file.isEmpty()) {
             return;
         }

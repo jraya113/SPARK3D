@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "picked_file.hpp"
 #include "ribbon_builder.hpp"
 
@@ -157,7 +158,7 @@ void DesktopWorkspace::OnPublishHtml() {
     if (!RequireBodies()) {
         return;
     }
-    const QString file = QFileDialog::getSaveFileName(
+    const QString file = files::SaveFileName(
         this, tr("Export HTML Manual"), QStringLiteral("work_instructions.html"), tr("HTML Files (*.html)"));
     if (file.isEmpty()) {
         return;
@@ -179,7 +180,7 @@ void DesktopWorkspace::OnPublishPdf() {
     if (!RequireBodies()) {
         return;
     }
-    const QString file = QFileDialog::getSaveFileName(
+    const QString file = files::SaveFileName(
         this, tr("Export Work Instruction PDF"), QStringLiteral("work_instructions.pdf"), tr("PDF Files (*.pdf)"));
     if (file.isEmpty()) {
         return;

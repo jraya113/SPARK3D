@@ -139,6 +139,29 @@ TEST_F(ModelApiTest, PlacesCanBeGivenInSpace) {
     EXPECT_NE(Fails("add_feature", {{"type", "Hole"}, {"at", {0, 0, 0}}}).find("flat face"), std::string::npos);
 }
 
+TEST_F(ModelApiTest, APlaceInSpaceMovesAHoleOfAnOlderDocument) {
+    Do("add_feature", {{"type", "Box"}, {"dx", 80}, {"dy", 50}, {"dz", 8}});
+    Do("add_feature", {{"type", "Hole"}, {"face", "top"}, {"at", {20, 25, 8}}, {"diameter", 9}, {"throughAll", true}});
+    Do("add_feature", {{"type", "Hole"}, {"name", "Second"}, {"face", "top"}, {"at", {60, 25, 8}}, {"diameter", 5}, {"throughAll", true}});
+    const auto placeOfSecond = [&]() {
+        for (const auto& edge : Do("list_edges")) {
+            if (edge["kind"] == "circle" && std::abs(edge["radius"].get<double>() - 2.5) < 1e-6) {
+                return edge["center"][0].get<double>();
+            }
+        }
+        return 0.0;
+    };
+    EXPECT_NEAR(placeOfSecond(), 60.0, 1e-6);
+
+    auto old = session.ListFeatures().back();
+    old.placedFromArea = true;
+    ASSERT_TRUE(session.UpdateFeature(old).ok);
+    EXPECT_GT(std::abs(placeOfSecond() - 60.0), 0.1);
+    Do("change_feature", {{"feature", "Second"}, {"at", {55, 25, 8}}});
+    EXPECT_NEAR(placeOfSecond(), 55.0, 1e-6);
+    EXPECT_FALSE(session.ListFeatures().back().placedFromArea);
+}
+
 TEST_F(ModelApiTest, BendsSheetMetal) {
     Do("add_feature", {{"type", "Sketch"}, {"name", "Outline"}, {"plane", "XY"}, {"shapes", {{{"kind", "rectangle"}, {"center", {0, 0}}, {"width", 60}, {"height", 40}}}}});
     Do("add_feature", {{"type", "SheetMetalFace"}, {"sketch", "Outline"}, {"thickness", 2}});

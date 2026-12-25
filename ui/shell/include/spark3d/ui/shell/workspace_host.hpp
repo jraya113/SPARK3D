@@ -1,10 +1,15 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
 class QImage;
 class QPainter;
+
+namespace spark3d::document {
+struct FeatureNode;
+}
 
 namespace spark3d::ui::shell {
 
@@ -87,6 +92,11 @@ enum class RenderChange {
 
 enum class PageTouch { Tap, DoubleTap, DragStart, DragMove, DragEnd, DragCancel };
 
+/// What touches the page. A pen or a mouse hits what it points at. A finger
+/// covers it.
+enum class Pointer { Finger,
+                     Fine };
+
 /// Gives the tablet interface the commands, files and sketches of the desktop workspace, so that
 /// both work on the same document in the same way and every command is written only once.
 class WorkspaceHost {
@@ -103,6 +113,8 @@ public:
     [[nodiscard]] virtual bool WantsPicks() const = 0;
 
     // --- Steps of the history, by feature ID. Each asks the person when other steps are affected. ---
+    /// Adds a new step after the person has set its values in its panel, which begins with those of `start`.
+    virtual void AddStep(const std::function<document::FeatureNode()>& start) = 0;
     /// Opens the panel or the sketch that the step was made with.
     virtual void EditStep(const std::string& featureId) = 0;
     virtual void DeleteStep(const std::string& featureId) = 0;
@@ -146,6 +158,8 @@ public:
     // --- The page that takes the place of the 3D view: the picture, the drawing sheet or else the sketch ---
     /// With `on`, the page is shown by PaintPage and fingers hit things from further away.
     virtual void UseByTouch(bool on) = 0;
+    /// What the next touches of the page come from.
+    virtual void PointWith(Pointer pointer) = 0;
     /// Draws the page at this size. Touch input uses the same coordinates.
     virtual void PaintPage(QPainter& painter, int width, int height) = 0;
     virtual void TouchPage(PageTouch touch, double x, double y) = 0;

@@ -113,12 +113,13 @@ struct Drawn {
 Drawn Take(const Document& from, const std::string& name, int source, document::LengthUnit unit) {
     const auto& plain = *materials::Find("Generic");
     const auto material = MaterialOf(from.properties, PropertyOf(from.properties, "material")).value_or(plain);
-    const auto lines = PartLines(from.session, material.name, [&](const std::string& wanted, const document::ComponentPart* part) {
+    const document::DensityOf densityOf = [&](const std::string& wanted, const document::ComponentPart* part) {
         if (!part && wanted == material.name) {
             return material.density;
         }
         return MaterialOf(part ? part->properties : from.properties, wanted).value_or(plain).density;
-    });
+    };
+    const auto lines = PartLines(from.session, material.name, densityOf);
     std::vector<drawing::ModelAnnotation> annotations;
     std::string tolerances;
     if (const auto set = mbd::Parse(from.session.Record(mbd::kAnnotationsRecord))) {
@@ -127,7 +128,7 @@ Drawn Take(const Document& from, const std::string& name, int source, document::
     }
     Drawn out;
     out.model = MakeModel(from.session, {ReadSpread(PropertyOf(from.properties, kExplodedProperty)), from.views, {}}, source, std::move(annotations));
-    out.info = InfoOf(from.session, name, material.name, material.density, lines);
+    out.info = InfoOf(from.session, name, material.name, material.density, lines, densityOf);
     out.info.tolerances = std::move(tolerances);
     drawing::SetSource(source, out.info);
     return out;
@@ -183,7 +184,7 @@ kernel::Result<ReadDrawing> ReadSheetFile(const fs::path& file) {
                 out.info.tolerances = drawn.info.tolerances;
                 out.info.properties = drawn.info.properties;
             }
-            out.info.sources[id] = {std::move(drawn.info.parts), drawn.info.density, std::move(drawn.info.versions)};
+            out.info.sources[id] = {std::move(drawn.info.parts), drawn.info.density, std::move(drawn.info.versions), std::move(drawn.info.cuts)};
             out.info.harnesses.insert(out.info.harnesses.end(), drawn.info.harnesses.begin(), drawn.info.harnesses.end());
         }
         if (!source.error.empty()) {

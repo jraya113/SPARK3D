@@ -169,6 +169,9 @@ Outcome TrimToFace(const FeatureNode& f, const FeatureContext& context, const Bo
         const Range from = Along(PointsOf(member, endFace), normal * side);
         const double missing = (from.most - Dot(at, normal) * side) / slope;
         if (missing > kTolerance) {
+            if (SolidCount(shape) > 1) {
+                return Fail("This body holds several members. Make the member longer before the step that copies it");
+            }
             const auto face = KernelAdapter::GetFaceSubShape(shape, endFace->currentIndex);
             const auto more = face ? kernel::ExtrudeFaces(face.value, along * (-side * (missing + 1.0))) : face;
             const auto longer = more ? kernel::UniteSolids({shape, more.value}) : more;
@@ -222,10 +225,21 @@ Outcome TrimMember(const FeatureNode& f, const FeatureContext& context) {
     if (Volume(*member.shape) - Volume(cut.value) < 1.0e-6 * Volume(*member.shape)) {
         return Fail("The two bodies do not overlap");
     }
-    if (SolidCount(cut.value) <= 1) {
+    // A member that was mirrored or repeated holds its copies. Each of them stays.
+    const auto pieces = kernel::SolidsIn(*member.shape);
+    if (SolidCount(cut.value) <= std::max(1, static_cast<int>(pieces.size()))) {
         return Done(cut, std::move(history));
     }
-    return Done(kernel::LargestSolid(cut.value)); // The stubs on the far side go.
+    std::vector<Shape> kept;
+    for (const auto& piece : pieces) {
+        const auto rest = KernelAdapter::Boolean(piece, *other.shape, kernel::BooleanOp::Cut);
+        const auto largest = rest ? kernel::LargestSolid(rest.value) : rest; // The stubs on the far side go.
+        if (!largest) {
+            return Fail(largest.error);
+        }
+        kept.push_back(largest.value);
+    }
+    return Done(kept.size() == 1 ? kernel::Result<Shape>::Success(kept.front()) : kernel::MakeCompound(kept));
 }
 
 Outcome EndCap(const FeatureNode& f, const FeatureContext& context) {
@@ -274,8 +288,10 @@ Outcome EndCap(const FeatureNode& f, const FeatureContext& context) {
             if (width <= 0.0 || height <= 0.0) {
                 return Fail("The plate needs a width and a height");
             }
-            const Vec3 middle = x * across.Middle() + y * up.Middle() + normal * Dot(points.front(), normal);
-            plate = KernelAdapter::MakeRectangleFace(width, height, {middle, normal, x});
+            // A rectangle starts at its corner.
+            const Vec3 corner = x * (across.Middle() - 0.5 * width) + y * (up.Middle() - 0.5 * height) +
+                                normal * Dot(points.front(), normal);
+            plate = KernelAdapter::MakeRectangleFace(width, height, {corner, normal, x});
         } else {
             plate = kernel::FillFace(face.value, margin);
         }
@@ -303,7 +319,7 @@ Outcome EndCap(const FeatureNode& f, const FeatureContext& context) {
         if (!shorter) {
             return Fail(shorter.error);
         }
-        if (SolidCount(shorter.value) != 1) {
+        if (SolidCount(shorter.value) != SolidCount(*body.shape)) {
             return Fail("The member is too short for these caps");
         }
         outcome.changedTarget = shorter.value;

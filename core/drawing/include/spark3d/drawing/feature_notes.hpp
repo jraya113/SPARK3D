@@ -23,9 +23,9 @@ inline constexpr const char* kMeasuredText = "<NOTE>";
 [[nodiscard]] std::optional<std::string> HoleNoteText(const ViewGeometry& geometry, const Anchor& circle, double unit, DimensionStandard standard);
 
 /// How far the slanted edge reaches along the other one, and the angle between them, such as "2 X 45°".
-/// Nothing when they are not two straight edges at an angle.
+/// Nothing when they are not two straight edges at an angle. It begins with how many equal ones the view shows.
 [[nodiscard]] std::optional<std::string> ChamferNoteText(const ViewGeometry& geometry, const Anchor& slanted, const Anchor& other, double unit,
-                                                         DimensionStandard standard);
+                                                         DimensionStandard standard, bool withCount = true);
 
 /// How the sheet is bent, such as "UP 90° R2".
 [[nodiscard]] std::string BendText(const FlatBend& bend, double unit, DimensionStandard standard);

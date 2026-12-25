@@ -21,4 +21,10 @@ struct EdgeDistance {
 /// other edge.
 [[nodiscard]] std::optional<kernel::Vec3> AwayFromEdge(const kernel::Plane3& face, const kernel::Vec3& at, const kernel::EdgeInfo& edge);
 
+/// The plane that touches the outside of a round face, `angleDeg` around its axis, with its origin at half the length of the
+/// face and its X along the axis. Fails for a face that is not round, and inside a hole.
+[[nodiscard]] kernel::Result<kernel::Plane3> PlaneOnRoundFace(const kernel::Shape& body, int face, double angleDeg);
+/// The angle at which that plane touches the face beside `at`.
+[[nodiscard]] kernel::Result<double> AngleOnRoundFace(const kernel::Shape& body, int face, const kernel::Vec3& at);
+
 } // namespace spark3d::document

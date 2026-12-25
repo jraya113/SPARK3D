@@ -133,6 +133,8 @@ public:
     void SetPointClouds(const std::vector<PointCloudGeometry>& clouds);
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
     void SetOpenSketch(const std::string& id);
+    /// Where the grid of the Paper style lies: on the plane of an open sketch, or else at the bottom.
+    void SetGridPlane(const kernel::Plane3& plane);
 
     /// Draws these annotations in place of the earlier ones.
     void SetAnnotations(const std::vector<drawing::ModelAnnotation>& annotations);
@@ -308,6 +310,8 @@ public:
     void SetStandardView(StandardView view);
     void FitAll();
     void OrbitBy(double azimuthDegrees, double elevationDegrees);
+    /// Turns around the vertical axis and never tips over.
+    void OrbitUpright(double azimuthDegrees, double elevationDegrees);
     /// Moves the camera so the model follows a drag of this many framebuffer pixels.
     void PanByPixels(double right, double up);
     /// Zooms by a factor while the model stays put under a point given in framebuffer pixels

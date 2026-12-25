@@ -238,7 +238,7 @@ Most modeling commands open a panel over the 3D view and show a preview of the r
 1. If the panel asks for a face, edge or body, click it in the 3D view. An item that was selected before is already filled in.
 2. Set the values. Drag an arrow on the model, type in the box beside the arrow, or type in the panel. A number field also takes a formula, such as `width / 2`.
 3. Choose the options by their icons. Point at an icon to read what it does.
-4. Click **OK** or press **Enter**. Click **+** instead to apply and start the same command again. **Cancel** or **Esc** closes the panel without a change.
+4. Click **OK** or press **Enter**. Click **+** instead to apply and start the same command again with the same settings. **Cancel** or **Esc** closes the panel without a change.
 
 ![The Extrude panel over the 3D view, with a preset list, the profile, icons for direction, extents and result, and fields for distance and taper. The preview shows the plate, with an arrow and a number box on it.](images/extrude-panel.png)
 
@@ -249,6 +249,8 @@ The status bar and a note at the pointer say what to click next. When nothing is
 Click the right mouse button while a panel is open for **OK**, **Cancel**, **Apply and New** and the options of the command.
 
 Settings that you use often can be kept as a preset. Set the values, click the disk at the top of the panel and type a name. Choose the name from the list the next time. **Last Used** brings back the values from the last time. A preset does not keep what you clicked, nor the result.
+
+In Tablet mode, the rows are larger and a number pad is at the bottom of the panel. Tap a value, then its digits.
 
 You can turn and zoom the view while a panel is open. Drag the panel by its title if it is in the way. If the feature cannot be made, the panel stays open and the reason appears at the bottom of the 3D view.
 
@@ -379,6 +381,8 @@ Shows the model without perspective. Parallel edges stay parallel, which makes s
 #### Perspective {#perspectiveButton icon=perspective}
 
 Shows the model as the eye sees it. Parts that are farther away look smaller.
+
+An open sketch that you look at squarely is always shown without perspective, so that the model lines up with it.
 
 #### Perspective with Ortho Faces {#perspectiveOrthoFacesButton icon=perspective-ortho-faces}
 
@@ -589,8 +593,12 @@ When the window is not wide enough, the constraints and Construct are in the **C
 
 Opens a flat drawing on a face or on a plane, and turns the view to look straight at it. Other commands turn it into a solid.
 
-- **Select first:** click a flat face of the part, a plane in the 3D view, or a plane in the model browser. Then start the command. The sketch opens there.
-- **Start first:** with nothing selected, all planes appear in the 3D view. Click a flat face or a plane, there or in the model browser. **Esc** cancels.
+- **Select first:** click a flat face of the part, the outside of a round one, a plane in the 3D view, or a plane in the model browser. Then start the command. The sketch opens there.
+- **Start first:** with nothing selected, all planes appear in the 3D view. Click a flat or a round face or a plane, there or in the model browser. **Esc** cancels.
+
+On a round face, such as a shaft, the sketch lies on the plane that touches the face where you clicked, to the nearest degree. The **Angle** of the sketch in [Parameters](#parametersButton) turns it around the axis.
+
+The XZ plane and planes offset from it open from the front, with Z up.
 
 You can also right-click a plane in the model browser and choose **New Sketch**.
 
@@ -604,7 +612,7 @@ In Desktop mode, double-click the sketch in the model browser. A sketch that a s
 
 Keeps the sketch and goes back to the tab that you started it from, such as Sheet Metal.
 
-The view turns back to where it was, unless you turned it while the sketch was open.
+The view turns back to where it was, unless you turned it while the sketch was open. It zooms out if the sketch would not fit.
 
 **Esc** stops the tool and then clears the selection. It does not finish the sketch.
 
@@ -771,6 +779,8 @@ Adds the lines and curves of a DXF, SVG or PDF file to the sketch. Choose the fi
 
 Ends that meet are joined, so closed outlines can be extruded straight away. Lines, polylines, circles, arcs, ellipses, splines and points are read. Text, dimensions and hatches are left out, and a message says how many.
 
+Layers whose names sound like a border, a title, texts, center lines or dimensions are not checked, and a note names them. Check them if you need them.
+
 Of a PDF file you choose the page. Only lines that a program drew can be read, not a scanned page, which is a picture.
 
 A drawing with more than 800 circles and arcs is fixed in place, because it is too large to move.
@@ -905,7 +915,7 @@ In Tablet mode, select what to measure first. To measure between two things, cli
 
 For a slanted line or two points, the place you click decides what is measured: above or below gives the width, beside gives the height, and elsewhere gives the straight length. Drag a size to move it.
 
-You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. A circle gets its diameter and an arc its radius. From a [centerline](#sketch.centerline), the size is the diameter of the turned part. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
+You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. The origin counts as a point. A circle gets its diameter and an arc its radius. From a [centerline](#sketch.centerline), the size is the diameter of the turned part. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
 
 #### Auto Dimension {#sketch.auto_dimension icon=sketch-auto-dimension}
 
@@ -1076,7 +1086,7 @@ To move a face instead, use [Direct](#directEditButton).
 
 Turns areas of a sketch around one of its axes or lines, up to 360°.
 
-Drag the round arrow or type the angle.
+It starts with a centerline of the sketch, or else with an axis that does not run through the profile. Drag the round arrow or type the angle.
 
 #### Sweep {#sweepButton model.sweep icon=sweep}
 
@@ -1131,6 +1141,8 @@ Makes a part from its views in a flat drawing. Draw the views in one sketch, or 
 1. Click **From Drawing** and choose the sketch. The picture in the panel numbers the views.
 2. Choose the **Projection** and check which side each view shows.
 3. Say what the lines inside a view are. By default, circles are holes.
+
+Views that belong together must have the same size and be in line. Otherwise a message names both sizes, and no part is made. Delete the border of the sheet from the sketch first.
 
 Each view becomes a sketch on its side of the part, and the part is what all views have in common. A pocket that no outline shows is not in it. Add that with the usual commands, and change the part with its sketches.
 
@@ -1200,9 +1212,9 @@ The shapes do not know the loads. Check their strength on the **Simulate** tab.
 
 #### Hole {#holeButton mini.model.hole model.hole icon=hole}
 
-Drills a hole into a flat face, or at every point of a sketch.
+Drills a hole into a flat or a round face, or at every point of a sketch.
 
-1. Click the place on a flat face. Click again to move the hole.
+1. Click the place on a flat face, or on the outside of a round one. Click again to move the hole. On a round face, the hole points at the axis, **Angle around the axis** turns it, and the first offset moves it along the axis from the middle of the face.
 2. Click one or two straight edges to give the distances from them, or a round edge to put the hole at its center. Type the distances, or drag their arrows.
 3. Under **Hole**, choose what it is for, and under **Seat**, what the head of the screw needs.
 
@@ -1231,7 +1243,7 @@ Rounds edges, or a whole face between two others. Select one or more edges, or a
 
 #### Chamfer {#chamferButton mini.model.chamfer model.chamfer edit.chamfer icon=chamfer}
 
-Bevels one or more edges.
+Bevels one or more edges. A face stands for all of its edges.
 
 Set one distance, two distances, or a distance and an angle. With **Only a part of one straight edge**, the chamfer begins at a distance from the end and has a length of its own.
 
@@ -1525,7 +1537,7 @@ Adds a helper point for work planes and work axes.
 
 ### Repeat and mirror {#pattern}
 
-Set **Repeat** to **The whole body**, or to **Chosen features** to repeat only some holes or other features. The copies become part of the same body.
+Set **Repeat** to **The whole body**, or to **Chosen features** to repeat only some holes or other features. The copies become part of the same body. Rectangular, circular and mirror also take several whole bodies: click them all in **Bodies**.
 
 #### Rectangular Pattern {#rectangularPatternButton model.pattern_rect icon=pattern-rect}
 
@@ -2392,6 +2404,8 @@ Finds faults in the geometry of one or more bodies, and colors them on the model
 | Orange | A tiny edge |
 | Yellow | A face that is narrower than the limit |
 | Purple | A damaged face, for example one that crosses itself |
+| Blue | An edge where parts of a solid touch only along a line. Nobody can make that. Let them overlap, or move them apart |
+| Teal | A hole or another round face that just reaches the next face, so that the wall between them has no thickness |
 
 **Tiny is less than** sets the limit for edges and narrow faces. [Heal Surfaces](#healButton) repairs what it finds. The command is in the **Inspect** tab. On the tablet, it checks the solids, and the result appears in the status bar.
 
@@ -2761,7 +2775,9 @@ When another body needs the same features, they stay in the assembly, and the pa
 
 Reads the part files again and takes over what has changed since the assembly was opened.
 
-Opening an assembly always reads the newest parts. When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
+Opening an assembly always reads the newest parts. When you come back to the tab of an assembly and a part was saved in the meantime, a message names it. The assembly shows the old part until you choose **Update Parts**.
+
+When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
 
 #### Open Part {#openPartButton asm.open_part icon=open-part}
 
@@ -2834,9 +2850,11 @@ Adds a standard part from the library: fasteners, pins, retaining rings, structu
 The library has over 100 kinds of parts in about 3,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
 
 1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1.
-2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits. Without a pick, type the place under X, Y and Z.
+2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits, and for a screw the length that the parts under its head need. Without a pick, type the place under X, Y and Z.
 3. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
 4. Choose **OK**, or **+** to place another one.
+
+On a hole or shaft, an [Insert constraint](#constrainButton) holds the part there, so it goes along when the hole or the part around it moves. To let go, delete the constraint in the browser. On a flat face, the part only stands in its place.
 
 The categories are:
 
@@ -2896,6 +2914,8 @@ Holds two parts together at their faces, axes or edges, and keeps them so when t
 You can also use the planes, axes and center of a part, its work features, and those of the assembly. Click them in the browser while the panel asks for a place. Those of a part are in the **Origin** folder below it.
 
 The part that is not grounded moves. Each constraint is a step in the browser: double-click it to change it, or delete it to let go. Point at a part in the browser to see in how many ways it can still move. When a new constraint contradicts the others, SPARK3D says so and leaves it out.
+
+With **+**, the next constraint starts with the same type.
 
 In a document without placed parts, Constrain moves one body once. Choose the face that stays and the face that moves from the lists.
 
@@ -3059,7 +3079,7 @@ Copies the selected parts together with the joints, constraints and groups among
 
 Draws the parts apart, to show how they go together. The model itself does not change.
 
-A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part.
+A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. Screws from the [Content Center](#fastenerButton) come out toward their heads, after the parts that they hold, and nuts the other way. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part.
 
 After **OK**, drag a part to move it along the X, Y or Z axis. In Tablet mode, double-tap the part first. Choose **Exploded View** again to put the parts together. The document keeps the spacing and what you moved.
 
@@ -3069,7 +3089,7 @@ While the parts are apart, you can select their faces, but not their edges.
 
 Checks all visible parts against each other. Lists the ones that overlap, and those that are closer than the smallest gap.
 
-Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on, such as a screw in its thread. The document keeps the gap and the accepted pairs.
+Parts whose files have changed are updated first. With only some parts selected, the panel says how many it checked, and **Check All Parts** checks the rest too. Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on. The thread of a screw from the [Content Center](#fastenerButton) in its nut or tapped hole is not an overlap, and the panel only counts such screws. The document keeps the gap and the accepted pairs.
 
 #### Load Parts {#loadPartsButton openPartlyAction asm.load_parts icon=load-parts}
 
@@ -3186,12 +3206,14 @@ The new part does not follow later changes of the assembly: run **Simplify** aga
 Repeats a part at every place of a pattern that another part has inside, such as a screw at every hole of a flange.
 
 1. Place the screw and hold it in the first hole.
-2. Choose **Follow Pattern** and select the screw.
-3. Click the flange. When it has several patterns, choose one under **Follows**.
+2. Choose **Follow Pattern** and select the screw. To repeat more parts at once, such as a screw and its washer, click them all, in the view or in the model browser. A second click takes a part out again.
+3. Click the field **Pattern in**, then the flange. When it has several patterns, choose one under **Follows**.
 
 When the screw sits in another hole than the first one, change **The part is at place**. The preview shows where the copies go. When the flange gets more holes later, **Update Parts** also adds the screws.
 
-A pattern that is missing in the list comes from a file that was saved by an older version. Open that part, change the pattern once and save it.
+Holes that were made with **Mirror** are in the list too, each with the name of its hole. The copy is moved to the other hole, not mirrored, so a screw keeps its thread. This works for round holes, not for slots.
+
+A pattern or a mirror that is missing in the list comes from a file that was saved by an older version. Open that part, change the pattern once and save it.
 
 ### Drag parts {#drag-parts}
 
@@ -3226,7 +3248,7 @@ The size follows the hole, and a seat decides about the head. A smaller hole for
 
 Puts beams, tubes or bars along the lines of sketches or the edges of a body, and joins them at the corners.
 
-1. Draw the frame as lines and arcs in one or more sketches, one line for each member. Or use the edges of a body.
+1. Draw the frame as lines and arcs in one or more sketches, one line for each member. A [3D Sketch](#sketch3dButton) works too, which suits legs and braces. Or use the edges of a body.
 2. Choose the **Section** and its **Size**.
 3. Choose how the **Corners** are made. A mitered corner cuts both members at half the angle. Otherwise one of them runs through and the other ends at its side.
 
@@ -3266,7 +3288,7 @@ These are the formulas of textbooks for a first design. They don't replace the p
 
 Lists the members of frames, pipes, bent tubes and wires with their length, the angles of their ends and their mass.
 
-Members that are the same share a line. The length is measured from tip to tip, on the body as it is now, so it includes trimmed ends. Plates, elbows and flanges are counted. Save the list as a CSV file to open it in a spreadsheet.
+Members that are the same share a line, and copies made with Mirror or a pattern count one by one. The length is measured from tip to tip, on the body as it is now, so it includes trimmed ends. Plates, elbows and flanges are counted. Save the list as a CSV file to open it in a spreadsheet.
 
 A bent tube also shows its **Bends**, in the order in which a bending machine takes them. Each has the straight length before it, how far to turn the tube, and the angle. The last number is the straight length that is left.
 
@@ -4420,7 +4442,7 @@ Puts one view of a part or an assembly on the sheet. While the panel is open:
 
 **Name of the view** is what the browser calls it. **Name on the sheet** writes the name above the view, with the scale when it is not the one in the title block.
 
-**Automatic** takes the largest usual scale that leaves room for other views. You can also type a scale, such as `1:4`.
+**Automatic** takes the largest usual scale that leaves room for other views. When the views that you add would overlap or leave the sheet, it takes a smaller one for all of them. You can also type a scale, such as `1:4`.
 
 **Shaded** colors the faces. Bodies are gray, or have the colors of [Part Colors](#partColorsButton) while that is on. **Dimensions** adds the sizes as [Automatic Dimensions](#autoDimensionButton) does. A shaded view keeps its colors in a PDF file, but a DXF file only gets the lines.
 
@@ -4468,6 +4490,8 @@ The cutting line can have bends, so that one section goes through holes that are
 For a half section, end the line in the middle of the part and add a last click at a right angle to it, outside the part. That half is cut, and the other half shows the outside.
 
 Where the line runs on a slant, that part of the section is turned flat and shown in its true size, for example for the holes of a flange. To show it as seen from the front instead, right-click the view and clear **Slanted Parts Turned Flat**.
+
+Standard screws, nuts, washers, pins and rivets are not cut. To choose which parts of an assembly stay whole, such as a shaft, double-click the section view and check them in the list.
 
 #### Detail {#detailViewButton icon=detail-view}
 
@@ -4542,12 +4566,17 @@ Writes a size on the sheet. It follows the model when the model changes.
 - For a length or a hole, click the edge and then the place for the text.
 - For a distance, click two points, two parallel edges, or a point and an edge.
 - For an angle, click two edges that are not parallel.
+- For the diameter of a round part in a section, click its two sides.
+- For the circle on which holes lie, click that circle. [Automatic Center Lines](#autoCentersButton) shows it.
+
+Where a hidden line runs close beside a visible one, such as the inside of a tube, a click takes the visible one. Zoom in to pick the hidden line.
 
 Double-click a dimension to add text, a tolerance or more decimals, or to mark it as exact or for reference. The same panel has more ways to measure:
 
 - A circle can show its diameter, its radius or the length of the arc. A radius whose center is far away can have a folded line.
 - A distance to a circle can go to its center, or to its nearest or farthest side.
 - **Gaps where its lines cross other dimensions** interrupts the thin lines there.
+- **Ø before the size** marks a distance as a diameter.
 
 Sizes in an isometric view are not true, so it takes no dimensions.
 
@@ -4642,7 +4671,7 @@ Threads made with the Thread command, and those of tapped holes, are named. Thre
 
 Writes the length and the angle of a chamfer, such as `4 X 45°`.
 
-Click the slanted edge, then the edge it makes the angle with, and then where the text goes.
+Click the slanted edge, then the edge it makes the angle with, and then where the text goes. When the view shows more chamfers of this size, the note begins with their number, such as `2X`. A section does not count them.
 
 #### Bend Note {#bendNoteButton icon=bend-note}
 
@@ -4766,7 +4795,7 @@ Drag it to move it, and double-click it to change its width. The document keeps 
 
 Lists the bodies of the model above the title block, with their number, name and material.
 
-Bodies with the same name and volume share a line, and the list counts them. It follows the model. Drag it to move it.
+Bodies with the same name and volume share a line, and the list counts them. It follows the model. When a view is above the title block, the list goes to the nearest free place. Drag it to move it.
 
 Double-click the list to choose its columns, their order and their headings. Every [property](#properties) of the parts can be a column.
 
@@ -4775,6 +4804,12 @@ Double-click the list to choose its columns, their order and their headings. Eve
 Lists the welds of the model with their type, size, length, process and weight.
 
 It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
+
+#### Cut List on a drawing {#cutTableButton icon=cut-list}
+
+Lists the pieces to cut for the frames, pipes and wires of the model.
+
+Each line has the quantity, the length from tip to tip, how far the ends are off a square cut, and the mass. Pieces that are the same share a line, and plates and gussets are counted. The table follows the model. The [Cut List](#cutListButton) command on the Design tab shows the same list for the model and saves it for a spreadsheet.
 
 #### Harness {#harnessSheetButton icon=harness-drawing}
 
@@ -5632,7 +5667,8 @@ Every open document has a tab at the bottom of the window. Click one to go on wi
 - **New** and **Open** use a new tab. What is open stays open.
 - A document keeps its undo steps, its view and its simulation results while you work on another one.
 - **View > Side by Side** shows [all of them at once](#sideBySideButton).
-- **Ctrl+Page Down** and **Ctrl+Page Up** show the next and the previous document.
+- **Ctrl+Tab** and **Ctrl+Shift+Tab**, or **Ctrl+Page Down** and **Ctrl+Page Up**, show the next and the previous document.
+- **Open**, at the left of the tabs, lists all open documents, also those whose tabs do not fit into the window.
 - **Open Part** shows a part of an assembly in its own tab. **Return** goes back to the assembly and takes over the changed part.
 
 In Tablet mode, only the document that was shown last is available. New and Open replace it there, after asking about unsaved changes.
@@ -5716,7 +5752,7 @@ Exports contain every body in the document, except a flat pattern or a mesh, whi
 
 ## Tablet mode {#tablet}
 
-Tablet mode is a layout for a touchscreen or pen. The model fills the screen, and the tools are in floating panels. Click the button at the top right corner of the desktop window, or press **Ctrl+Tab**. Your model stays the same. Tap **Desktop** to go back.
+Tablet mode is a layout for a touchscreen or pen. The model fills the screen, and the tools are in floating panels. Click the button at the top right corner of the desktop window, or press **Ctrl+Shift+T**. Your model stays the same. Tap **Desktop** to go back.
 
 ![Tablet mode with the top face of the plate selected. The tools for a face are listed at the left, and an arrow with a value of 0 mm is on the face.](images/tablet-mode.png)
 
@@ -5726,7 +5762,8 @@ Tablet mode is a layout for a touchscreen or pen. The model fills the screen, an
 | --- | --- |
 | Select a face or edge | Tap it |
 | Select a whole body | Double-tap it, or tap it in **Items** |
-| Turn the view | Drag with one finger |
+| Select a work plane, axis or point | Tap it. **Sketch** then draws on a plane |
+| Turn the view | Drag with one finger. The model stays upright |
 | Move a part of an assembly | Double-tap it, then drag it with one finger |
 | Pan or zoom | Drag or pinch with two fingers |
 | See everything, or go to the home view | Tap **Fit** or **Home** |
@@ -5734,6 +5771,8 @@ Tablet mode is a layout for a touchscreen or pen. The model fills the screen, an
 | See what an icon does | Press and hold it |
 
 Tap more faces or edges to select them together. Tap one again to take it out, or tap beside the model to clear the selection.
+
+Use a pen for small edges and corners. It hits what its tip points at, while a finger takes the nearest thing under it.
 
 ### Change a face, edge or sketch {#tablet-edit}
 
@@ -5750,6 +5789,8 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 1. Tap **Sketch**, then a plane. To sketch on a face, tap the face first, then **Sketch** in its list.
 2. Choose a tool and draw with a finger or a pen. Once you use a pen, one finger turns the view instead of drawing. **Look at** turns it back to the sketch.
 3. Tap **Done** to finish, or **Cancel** to leave without keeping the changes.
+
+**More** in the drawing tools holds the rest of them, such as center rectangles, arc slots, centerlines and equation curves. To trace a 2D print, tap **More**, then **Drawing**, and choose a DXF, SVG or PDF file.
 
 The tools work as in Desktop mode.
 
@@ -5823,7 +5864,7 @@ Goes back to the model. The drawing stays in the document.
 
 Holds ready shapes and parts, from a box to gears and rocket parts.
 
-It has the box, cylinder and sphere, freeform shapes, placed components, standard parts, and the parts of the [Design](#design) and [Rocket](#rockets) tabs.
+A box, cylinder or sphere asks for its size and position first. The menu also has freeform shapes, placed components, standard parts, and the parts of the [Design](#design) and [Rocket](#rockets) tabs.
 
 #### Construct menu {#tablet.construct icon=construct}
 
@@ -5844,6 +5885,8 @@ Holds everything else, in one group for each desktop tab: assembly, sheet metal,
 #### Items {#tablet.items icon=items}
 
 Lists the bodies and sketches. Tap one to select it, or tap the eye to hide or show a body.
+
+Copies with the same name have a number, in the order in which they were made.
 
 #### History {#tablet.history icon=history}
 
@@ -5949,7 +5992,7 @@ Weight is shown when the document has a material.
 
 ## Keyboard shortcuts {#shortcuts}
 
-These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes. [Customize](#customizeButton) changes the keys of a command.
+These work in Desktop mode. **Ctrl+Shift+T** and **F1** work in both modes. [Customize](#customizeButton) changes the keys of a command.
 
 Type letters one after the other, for example C and then H for Chamfer. A box beside the pointer lists the commands that fit. A command starts as soon as no other one fits, or after a moment. **Enter**, **Space** or the right mouse button starts the marked one at once, the arrow keys mark another, and **Esc** closes the box.
 
@@ -5960,9 +6003,9 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | F1 | Manual |
 | Ctrl+N, Ctrl+O, Ctrl+S | New, Open, Save |
 | Ctrl+W | Close the document |
-| Ctrl+Page Down, Ctrl+Page Up | Next document, previous document |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next document, previous document. Ctrl+Page Down and Ctrl+Page Up do the same |
 | Ctrl+Z, Ctrl+Y | Undo, Redo |
-| Ctrl+Tab | Switch between Desktop and Tablet mode |
+| Ctrl+Shift+T | Switch between Desktop and Tablet mode |
 | Home | Zoom All |
 | F6, F5 | Home View, Previous View |
 | Page Up | Look At |

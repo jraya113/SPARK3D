@@ -95,6 +95,7 @@
 #include <limits>
 #include <mutex>
 #include <numbers>
+#include <optional>
 #include <sstream>
 
 namespace spark3d::kernel {
@@ -1443,13 +1444,7 @@ constexpr const char* kNoWalls =
     "These walls cannot be made on this body. Try another thickness or other faces. If the body has a modeled thread, "
     "use Shell before the thread is cut";
 
-} // namespace
-
-Result<Shape> KernelAdapter::HollowSolid(
-    const Shape& solid,
-    const std::vector<int>& openFaceIndices,
-    double thickness,
-    TopologyHistory* history) {
+Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices, double thickness, TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("HollowSolid: input solid is null");
     }
@@ -1498,10 +1493,13 @@ Result<Shape> KernelAdapter::HollowSolid(
         TopologyTracker tracker(UnwrapShape(solid), history);
         const double before = VolumeOf(UnwrapShape(solid));
         const double after = VolumeOf(builder.Shape());
+        // Walls inside the body cannot hold more than the body itself, but the library makes such ones.
+        if (thickness < 0.0 && (after <= 0.0 || after > before * (1.0 + 1.0e-9))) {
+            return Result<Shape>::Failure(kNoWalls);
+        }
         if (std::abs(after - before) > 1.0e-9 * before) {
-            // Walls inside the body cannot hold more than the body itself, but the library makes such ones.
             const auto walls = CheckResult("HollowSolid", builder.Shape());
-            return walls && (thickness > 0.0 || after < before) ? tracker.Finish(walls) : Result<Shape>::Failure(kNoWalls);
+            return walls ? tracker.Finish(walls) : Result<Shape>::Failure(kNoWalls);
         }
         // Open CASCADE gives the solid back as it was when an open face runs smoothly into the faces
         // around it. The faces that stay can be thickened instead, as long as they have no sharp edge.
@@ -1519,11 +1517,31 @@ Result<Shape> KernelAdapter::HollowSolid(
             return Result<Shape>::Failure("This body cannot be hollowed out at these faces. Open a whole flat side, or round its sharp edges "
                                           "first. If the body has a modeled thread, use Shell before the thread is cut");
         }
-        const auto thick = ThickenSurface(WrapShape(stays), thickness);
+        const auto thick = KernelAdapter::ThickenSurface(WrapShape(stays), thickness);
         return thick ? tracker.Finish(thick) : thick;
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
     }
+}
+
+} // namespace
+
+Result<Shape> KernelAdapter::HollowSolid(
+    const Shape& solid,
+    const std::vector<int>& openFaceIndices,
+    double thickness,
+    TopologyHistory* history) {
+    auto made = Hollow(solid, openFaceIndices, thickness, history);
+    if (made || solid.IsNull() || thickness >= -kEps) {
+        return made;
+    }
+    // When thin walls work at these faces, only the thickness is wrong.
+    const auto box = ComputeBoundingBox(solid);
+    const double thin = box ? 0.01 * std::min({box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()}) : 0.0;
+    if (thin > kEps && thin < -thickness && Hollow(solid, openFaceIndices, -thin, nullptr)) {
+        return Result<Shape>::Failure("The wall is too thick for this body, so no room is left inside. Enter a thinner wall");
+    }
+    return made;
 }
 
 Result<Shape> KernelAdapter::HollowSolid(const Shape& solid, const HollowSpec& spec, TopologyHistory* history) {
@@ -2664,6 +2682,29 @@ Result<BoundingBox> KernelAdapter::ComputeBoundingBox(const Shape& shape) {
     }
 }
 
+namespace {
+
+/// The center of a flat face as if it had no holes. Nothing for a face without holes.
+std::optional<gp_Pnt> CenterInsideBorder(const TopoDS_Face& face, const gp_Pln& plane) {
+    int wires = 0;
+    for (TopExp_Explorer it(face, TopAbs_WIRE); it.More(); it.Next()) {
+        ++wires;
+    }
+    const TopoDS_Wire border = wires > 1 ? BRepTools::OuterWire(face) : TopoDS_Wire();
+    if (border.IsNull()) {
+        return std::nullopt;
+    }
+    BRepBuilderAPI_MakeFace whole(plane, border);
+    if (!whole.IsDone()) {
+        return std::nullopt;
+    }
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(whole.Face(), props);
+    return std::abs(props.Mass()) > kEps ? std::optional(props.CentreOfMass()) : std::nullopt;
+}
+
+} // namespace
+
 std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
     std::vector<FaceInfo> result;
     if (shape.IsNull()) {
@@ -2691,6 +2732,7 @@ std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
         BRepGProp::SurfaceProperties(face, props);
         info.area = props.Mass();
         info.centroid = FromPnt(props.CentreOfMass());
+        info.center = info.centroid;
         info.bounds = ComputeBoundsForShape(face);
         if (IsMesh(WrapShape(face))) {
             result.push_back(info); // It has no direction or surface to describe.
@@ -2699,6 +2741,11 @@ std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
 
         BRepAdaptor_Surface surf(face);
         info.surfaceType = ToSurfaceType(surf.GetType());
+        if (surf.GetType() == GeomAbs_Plane) {
+            if (const auto center = CenterInsideBorder(face, surf.Plane())) {
+                info.center = FromPnt(*center);
+            }
+        }
 
         const double uMid = 0.5 * (surf.FirstUParameter() + surf.LastUParameter());
         const double vMid = 0.5 * (surf.FirstVParameter() + surf.LastVParameter());

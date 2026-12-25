@@ -5,6 +5,8 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Cut list on drawings**: The new Cut List table on a drawing lists the pieces of frames, pipes and cables with their lengths, end angles and mass. The tablet has it too, and also the Weld Table.
+- **Frames along 3D sketches**: Frame, Pipe and Harness follow the lines and arcs of a 3D Sketch.
 - **What your computer needs**: The manual lists the recommended computer, and how fast assemblies, stress studies and realistic pictures were on a tested one.
 - **SolidWorks and Inventor parts**: Open and Import read `.sldprt` and `.ipt` files on Windows and Linux. When SPARK3D can rebuild all their steps and the result has the same shape, the part opens with sketches and features that can be changed. Otherwise it opens with its exact shape, and SPARK3D names the step that it could not rebuild. Sheet metal parts of SolidWorks get their first sheet and rectangular walls back as sheet metal features.
 - **Regions of 3D scans**: Find Regions divides the mesh of a scan into flat, round and freeform regions and gives the diameters of holes and shafts, although the points of a scan are never quite right. Regions can be joined, split and painted by hand. Place Scan lines a scan up with the axes. Scan Deviation shows in color how far a model is from the scan. For Windows and Linux.
@@ -211,6 +213,83 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Dimensions of tubes on drawings**: Next to the outside of a tube, Dimension could take the hidden line of its inside and write a size that is too small. The visible line now wins.
+- **Mirrored frame members**: The cut list counts copies made with Mirror or a pattern one by one instead of as one bent tube, and Trim Member keeps all of them.
+- **Plates of End Cap**: A rectangle of its own size lies in the middle of the end instead of beside it.
+- **Welds all around**: At a long post on a small plate, the weld covered one side. It now goes all the way around, leaves out the inside of a square tube, and does not count mirrored copies.
+- **From a drawing back to its part**: The model shows again. From the Annotate tab, an empty sheet came up instead.
+- **Sizes of steel sections**: The lists of Frame and Content Center go from small to large. Files keep the sizes they were saved with.
+- **Sketches on planes along XZ**: They open from the front, like those on the XZ plane itself.
+- **Number pad on Android**: The key that deletes a digit shows its sign instead of an empty square.
+- **Home and Fit on a tablet**: Home left an empty part without its grid. Fit and Home now also leave room for the menu and the open panels.
+- **Zoom after a sketch**: Finishing a sketch went back to the old zoom, and a large sketch ran off the screen. The view now zooms out when it has to.
+- **Command panels on a tablet**: The rows and buttons are larger, a number pad is below them, and a tap on a value selects all of it, so that new digits replace it.
+- **Tick boxes**: Empty ones could hardly be seen. They have an outline now.
+- **Hints on a tablet**: They no longer speak of the Esc key, of typing where there is no field, or of the Content Center, which is called Standard part there.
+- **Sketches on the XZ plane**: They opened from the back, with X running left. They now open from the front with Z up, and on a tablet the grid lies on the plane of the sketch. Sketches keep their geometry.
+- **Work planes on a tablet**: They were invisible. They are now drawn, also while one is being placed, and can be tapped to sketch on them or edit them.
+- **Add on a tablet**: Box, Cylinder and Sphere ask for size and position. The position of these shapes can also be edited later, in both modes.
+- **Used sketches on a tablet**: A sketch stayed selected after a command had used it, and the next tap on Sketch opened it again.
+- **Dimensions from the origin**: Dimension and the constraints now take the origin of a sketch. A point had to be placed there first.
+- **Apply and New**: The + button of a panel started the next one with the usual values. It now keeps yours, except for the place.
+- **New Assembly on a tablet**: It was missing from the File menu.
+- **Patterns of several parts**: Rectangular Pattern, Circular Pattern and Mirror take several bodies or parts at once.
+- **Items on a tablet**: Copies with the same name have a number, long names keep their end, and selected rows are marked.
+- **History on a tablet**: Settings have plain names, and on/off settings say Yes or No instead of a length.
+- **Walls without thickness**: Check Model now finds holes that just reach a side of the part or another hole.
+- **Model list of several documents**: Its rows folded up when another document was shown. Every document now keeps its open rows.
+- **Notes on drawings**: Text and Leader Text start in the text box and not in the letter height.
+- **Small things on drawings**: A new sheet is shown as a whole, Delete removes a view chosen in the list, Undo keeps the Dimension tool, and a sheet with views no longer asks for a base view.
+- **Several parts in one field**: In Follow Pattern and in the patterns of bodies, the field for the parts gave way to the next one after a single part, and clicks in the model browser replaced each other. Every click now adds a part or takes it out again, and rows chosen with Ctrl or Shift arrive together, also when they were chosen before the command.
+- **Direction of a cut**: Choosing Cut or Intersect in Extrude always turned the direction around, also when the body already lay that way. It now turns only when the cut would miss the body.
+- **Perspective in sketches**: Parts of the model in front of a sketch looked larger than the sketch, so nothing lined up. An open sketch that is seen head-on is now shown without perspective.
+- **Buttons with a list**: Such a button, for example Rectangle, stayed highlighted after something was chosen from its list.
+- **Faces and edges in Chamfer and Fillet**: Picking an edge after a face dropped the face. Both now count.
+- **Tiny sketches**: The first closed shape of a new part is enlarged when it is so small on the screen that its sizes would cover each other.
+- **Axis of a revolved part**: Revolve could start with an axis that runs through the profile, and so with an error. It now starts with the horizontal axis when only that one stays beside the profile.
+- **Letters in the lists of a panel**: Typing in a drop-down list to find an entry could run a command, such as Start 2D Sketch, which closed the panel. Letters and keys such as Home now go to the list.
+- **Screws stay in their holes**: A standard part that is put on a hole or shaft is now held there by an Insert constraint, so it goes along when the hole or the part moves, together with its copies from Follow Pattern. The constraint is listed with the others and can be deleted.
+- **Type of a constraint**: The + button of Constrain went back to Mate. The next constraint now starts with the same type.
+- **Nothing grounded**: After the first constraint of an assembly in which every part can move, the status bar says how to hold one in place.
+- **Chamfer notes on turned parts**: The Chamfer tool of drawings only took edges, so the chamfer of a shaft could not be clicked. It now takes the outlines of round parts too.
+- **Sizes to the end of a shaft with a keyway**: Dimension did not find the end of a shaft that a keyway, slot or flat interrupts.
+- **Zoom of a new drawing**: It opened as far zoomed in as the drawing before it. A new drawing is now shown as a whole, and every open drawing keeps its own zoom.
+- **Tabs of many documents**: The tab of the shown document could lie outside the window. The tabs now scroll to it, and the mouse wheel moves them.
+- **Large parts from the Content Center**: Going from a screw to a beam left the view far too close. The whole part is now shown when another one does not fit.
+- **Opened parts of an assembly**: The message named a tab that a part does not have.
+- **Numbers typed on a tablet**: The number pad went on taking the keys after it was closed, and could change the last value again. It now lets go of the keyboard.
+- **Panels on a tablet**: The panel of a command could open underneath History, Items or Visualize. They now make room for it.
+- **All sketch tools on a tablet**: 29 sketch commands had no button there, such as Insert Drawing, Centerline, center rectangles, arc slots, Collinear, Midpoint and Fix. They are now under More and Constrain.
+- **Pen and finger**: A pen hits what its tip points at, and only a finger takes things from further away. On a drawing, an edge can be picked close to its corner.
+- **Turning on a tablet**: Dragging sideways with a finger turned the model and also tilted it. It now stays upright.
+- **Changes in an open panel**: Another command closed a panel in which a feature was being edited, and its changes were gone. SPARK3D now asks whether to keep them.
+- **Holes and sketches on round faces**: Hole and Start 2D Sketch refused the outside of a shaft or tube. A hole now points at the axis, and a sketch lies on the plane that touches the face where it was clicked.
+- **Mirror and patterns of features**: Slots, fillets and chamfers were missing from the features that can be repeated.
+- **Extrude to both sides**: A new solid or cut that goes both ways, straight and by a distance or through all, is one piece without a line around the middle of its round faces. Older files keep their shape and faces.
+- **Follow Pattern with several parts**: Only the last selected part followed the pattern. Now all of them do.
+- **Radius dimensions**: The arrow could point at a place beside the arc. It now always ends on the arc.
+- **Place of new views and lists**: Base views, draft views and flat patterns stay clear of sizes, notes and tables, and a parts list or another table of the model goes to the nearest free place.
+- **Automatic scale**: Only the base view counted. The scale now gets smaller when the views that are added beside it would overlap or leave the sheet, and also for a view that is larger than the others, such as an exploded one.
+- **Equal radii and chamfers**: Their sizes on a drawing say how many the view shows, such as `4x R5` or `2X 2 X 45°`.
+- **Length of a new screw**: The Content Center starts with the length that the parts under the head and the nut or the tapped hole need, instead of 25 mm.
+- **Threads in Interference**: A screw in its nut or tapped hole was reported as an overlap. The panel now only counts such screws. A screw in a hole that is too small or too short is still listed.
+- **Parts that touch along a line**: Check Model found no fault in solids that meet only at an edge, which nobody can make. It now marks the edge in blue.
+- **Shell with a thick wall**: The message spoke of the open faces when only the wall was too thick.
+- **Order of the exploded view**: Screws from the Content Center come out toward their heads and after the parts that they hold, and nuts the other way. A screw below the surface of its cover ended up under the cover.
+- **Interference of some parts**: The check says how many of the parts it covered, and Check All Parts checks the rest.
+- **Hidden edges**: A click on a round part could pick the far side of its rim.
+- **Size of the selection**: The card on the tablet showed the old size after a change.
+- **Wrong numbers in panels**: A panel ignored 0, letters or an empty field without a word and kept the old size. It now says what is wrong and goes on only with a number that fits.
+- **Parts from drawings**: A view whose size differs from the others was left out without a word, together with its holes, and the border of a sheet became part of the model. Part from Drawing now names both sizes, and asks to delete the border. Insert Drawing does not check layers for borders, texts, center lines and dimensions, and says so.
+- **Bolts in sections**: Sections no longer cut standard screws, nuts, washers, pins and rivets. Edit View chooses which parts stay whole.
+- **Dimensions of round parts**: Drawing Dimension also takes the sides of round faces and fillets in sections, a hole through a round face, and the circle on which holes lie when the view shows it. A click on a line that it cannot use no longer places the number. Edit Dimension has a button for the diameter sign.
+- **Balloons**: They can point at curved edges in isometric views.
+- **Automatic dimensions**: A thin wall or foot at the far end of a part gets its thickness.
+- **Folders of files**: Windows that open or save files started in the program's own folder, where an update can remove files. They now start in Documents and then in the folder used last.
+- **Outlines that tilted**: The line that closes an outline stays level or upright like the others when a size changes.
+- **Interference**: The check takes over parts whose files have changed before it starts, and says so.
+- **Many open documents**: The Open button beside the tabs lists all of them. Ctrl+Tab and Ctrl+Shift+Tab now go to the next and the previous document, and Ctrl+Shift+T switches between Desktop and Tablet mode.
+- **Holes that drifted apart**: Holes on one face changed their spacing a little when the part changed its size, because each one counted from the middle of the area that earlier holes had left. Holes, slots, fasteners and other features placed on a flat face now count from the middle of its outline, so they keep their spacing. Nothing moves in older documents: their features change over when they are edited. Files saved by this version do not open in v0.8.0 or older.
 - **Leaving a vault on a phone or tablet**: The app could close by itself when someone left a PDM vault and signed in again at once, or left while files were still loading.
 - **Large assemblies**: An assembly with many parts opens much faster, turns smoothly and needs less memory. On the tested computer, 1,000 simple parts open in 3.5 instead of 22 seconds. Parts that are used several times gain the most.
 - **Checking in a file without changes**: The message on the PDM tab now says that there is no new version and that the comment was not kept.

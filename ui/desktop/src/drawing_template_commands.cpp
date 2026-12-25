@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
+#include "file_dialogs.hpp"
 #include "new_drawing_dialog.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
@@ -42,7 +43,7 @@ QString DxfFilter() {
 
 /// Asks where to save. The dialog adds the suffix itself, so that it can ask before it replaces that very file.
 QString AskWhereToSave(QWidget* parent, const QString& title, const QString& name, const QString& filter, const QString& suffix) {
-    QFileDialog dialog(parent, title, name + QLatin1Char('.') + suffix, filter);
+    files::Dialog dialog(parent, title, name + QLatin1Char('.') + suffix, filter);
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setDefaultSuffix(suffix);
     dialog.selectFile(name + QLatin1Char('.') + suffix);
@@ -131,7 +132,7 @@ void DesktopWorkspace::OnOpenTemplate() {
     const bool isStandard = from->currentIndex() == 1;
     Drawing chosen = drawing::NewDrawing();
     if (!isStandard) {
-        const QString file = QFileDialog::getOpenFileName(this, tr("Open Template"), QString(), TemplateFilter());
+        const QString file = files::OpenFileName(this, tr("Open Template"), QString(), TemplateFilter());
         if (file.isEmpty()) {
             return;
         }
@@ -216,7 +217,7 @@ void DesktopWorkspace::OnTitleBlock() {
         return;
     }
     if (what->currentIndex() == kRead) {
-        const QString file = QFileDialog::getOpenFileName(this, tr("Open Title Block"), QString(), DxfFilter());
+        const QString file = files::OpenFileName(this, tr("Open Title Block"), QString(), DxfFilter());
         if (file.isEmpty()) {
             return;
         }

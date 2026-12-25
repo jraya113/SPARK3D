@@ -93,7 +93,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kThreadDepth, param::kModeled, param::kLeftHanded,
                                   param::kThreadClass, param::kTaperThread, param::kScrew,
                                   param::kFastener, param::kFit, param::kEdgeDistance1,
-                                  param::kEdgeDistance2};
+                                  param::kEdgeDistance2, param::kAngleDeg};
         return kNames;
     }
     case FeatureType::Thread: {
@@ -420,7 +420,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::Sketch: {
-        static const Names kNames{param::kPlane, param::kOffset, param::kPlaceU, param::kPlaceV, param::kPlaceDeg};
+        static const Names kNames{param::kPlane, param::kOffset, param::kPlaceU, param::kPlaceV, param::kPlaceDeg, param::kAngleDeg};
         return kNames;
     }
     case FeatureType::ExtrudeSketch: {

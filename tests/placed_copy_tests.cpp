@@ -91,6 +91,7 @@ void ExpectMeasuresLikeItself(const Shape& copy) {
         EXPECT_EQ(faces[i].index, facesMeasured[i].index) << what;
         EXPECT_NEAR(faces[i].area, facesMeasured[i].area, 1.0e-6 * facesMeasured[i].area) << what;
         ExpectNear(faces[i].centroid, facesMeasured[i].centroid, 1.0e-6, what + ", middle");
+        ExpectNear(faces[i].center, facesMeasured[i].center, 1.0e-6, what + ", center of the border");
         ExpectNear(faces[i].normal, facesMeasured[i].normal, 1.0e-9, what + ", direction");
         ExpectNear(faces[i].bounds, facesMeasured[i].bounds, what);
     }

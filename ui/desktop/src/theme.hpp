@@ -41,5 +41,7 @@ void SetCurrentTheme(bool dark);
 /// The style sheet of a command panel. Panels carry their own, because they can open outside
 /// the workspace.
 [[nodiscard]] QString PanelStyle(const Theme& theme);
+/// Goes behind PanelStyle where panels are used with a finger: larger rows and buttons.
+[[nodiscard]] QString TouchPanelStyle();
 
 } // namespace spark3d::ui::desktop

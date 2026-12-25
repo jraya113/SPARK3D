@@ -1,5 +1,6 @@
 #include "pdm_page.hpp"
 
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "file_preview.hpp"
 #include "pdm_dialogs.hpp"
@@ -727,7 +728,7 @@ void PdmPage::ShowServerInfo() {
     button("pdmShowCopies", tr("Show Copies"), [this]() { QDesktopServices::openUrl(QUrl::fromLocalFile(root_)); });
     if (local) {
         button("pdmBackUp", tr("Back Up..."), [this]() {
-            const QString parent = QFileDialog::getExistingDirectory(this, tr("Folder for the Backup"));
+            const QString parent = files::ExistingDirectory(this, tr("Folder for the Backup"));
             if (parent.isEmpty()) {
                 return;
             }
@@ -1193,7 +1194,7 @@ void PdmPage::Do(PdmCommand command) {
     case PdmCommand::ServerInfo: ShowServerInfo(); break;
     case PdmCommand::AddFiles: {
         std::vector<std::filesystem::path> files;
-        for (const auto& file : QFileDialog::getOpenFileNames(this, tr("Add Files to the Vault"))) {
+        for (const auto& file : files::OpenFileNames(this, tr("Add Files to the Vault"))) {
             files.push_back(ToPath(file));
         }
         if (!files.empty()) {

@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "file_dialogs.hpp"
 #include "picked_file.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
@@ -82,7 +83,7 @@ void DesktopWorkspace::OnExportFlatPattern() {
 }
 
 void DesktopWorkspace::SaveFlatPattern(const sheetmetal::FlatPattern& pattern) {
-    const QString file = QFileDialog::getSaveFileName(
+    const QString file = files::SaveFileName(
         this, tr("Export 1:1 Flat Pattern DXF"), QStringLiteral("flat_pattern.dxf"), tr("DXF Files (*.dxf)"));
     if (file.isEmpty()) {
         return;

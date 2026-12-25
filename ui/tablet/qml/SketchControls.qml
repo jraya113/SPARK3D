@@ -4,8 +4,13 @@ import QtQuick
 Item {
     id: controls
     readonly property var sketch: tabletBridge.sketch
+    property bool showsMore: false
+    onVisibleChanged: showsMore = false
 
     ToolGrid {
+        id: drawGrid
+        onMore: controls.showsMore = !controls.showsMore
+        onChosen: controls.showsMore = false
         anchors.left: parent.left
         anchors.leftMargin: Theme.gap
         anchors.verticalCenter: parent.verticalCenter
@@ -15,6 +20,7 @@ Item {
         hasSelection: controls.sketch.hasSelection
         tools: [
             { id: "sketch.select", label: qsTr("Select"), icon: "select" },
+            { id: "more", label: qsTr("More"), icon: "more" },
             { id: "sketch.line", label: qsTr("Line"), icon: "line" },
             { id: "sketch.rect", label: qsTr("Rect"), icon: "rectangle" },
             { id: "sketch.circle", label: qsTr("Circle"), icon: "circle" },
@@ -41,6 +47,46 @@ Item {
         ]
     }
     ToolGrid {
+        visible: controls.showsMore
+        z: 1
+        anchors.left: drawGrid.right
+        anchors.leftMargin: 8
+        anchors.verticalCenter: drawGrid.verticalCenter
+        columns: 4
+        caption: qsTr("More sketch tools")
+        tool: controls.sketch.tool
+        hasSelection: controls.sketch.hasSelection
+        onChosen: controls.showsMore = false
+        tools: [
+            { id: "sketch.insert_drawing", label: qsTr("Drawing"), icon: "insert-drawing" },
+            { id: "sketch.insert_picture", label: qsTr("Picture"), icon: "insert-picture" },
+            { id: "sketch.insert_points", label: qsTr("Points"), icon: "insert-points" },
+            { id: "sketch.mesh_section", label: qsTr("Mesh cut"), icon: "mesh-section" },
+            { id: "sketch.rect_center", label: qsTr("Center rect"), icon: "rectangle-center" },
+            { id: "sketch.rect_three_point", label: qsTr("3-pt rect"), icon: "rectangle-three-point" },
+            { id: "sketch.rect_center_three_point", label: qsTr("3-pt center"), icon: "rectangle-center-three-point" },
+            { id: "sketch.centerline", label: qsTr("Centerline"), icon: "centerline" },
+            { id: "sketch.circle_two_point", label: qsTr("2-pt circle"), icon: "circle-two-point" },
+            { id: "sketch.circle_three_point", label: qsTr("3-pt circle"), icon: "circle-three-point" },
+            { id: "sketch.circle_tangent", label: qsTr("Tan. circle"), icon: "circle-tangent" },
+            { id: "sketch.arc_tangent", label: qsTr("Tan. arc"), icon: "arc-tangent" },
+            { id: "sketch.slot_overall", label: qsTr("Overall slot"), icon: "slot-overall" },
+            { id: "sketch.slot_center", label: qsTr("Center slot"), icon: "slot-center" },
+            { id: "sketch.slot_arc_three_point", label: qsTr("Arc slot"), icon: "slot-arc-three-point" },
+            { id: "sketch.slot_arc_center", label: qsTr("Arc slot, c."), icon: "slot-arc-center" },
+            { id: "sketch.spline_control", label: qsTr("Ctrl spline"), icon: "spline-control" },
+            { id: "sketch.equation", label: qsTr("Equation"), icon: "equation-curve" },
+            { id: "sketch.stretch", label: qsTr("Stretch"), icon: "sketch-stretch", needsSelection: true },
+            { id: "sketch.auto_dimension", label: qsTr("Auto dim."), icon: "sketch-auto-dimension" },
+            { id: "sketch.driven", label: qsTr("Driven dim."), icon: "driven-dimension" },
+            { id: "sketch.slice", label: qsTr("Slice"), icon: "sketch-slice" },
+            { id: "sketch.open_ends", label: qsTr("Open ends"), icon: "open-ends" },
+            { id: "sketch.keep_relations", label: qsTr("Relations"), icon: "keep-relations" },
+            { id: "sketch.show_constraints", label: qsTr("Show signs"), icon: "constraints-show" },
+            { id: "sketch.hide_constraints", label: qsTr("Hide signs"), icon: "constraints-hide" }
+        ]
+    }
+    ToolGrid {
         visible: !tabletBridge.pageCovered
         anchors.right: parent.right
         anchors.rightMargin: Theme.gap
@@ -61,6 +107,9 @@ Item {
             { id: "sketch.equal", label: qsTr("Equal"), icon: "equal", needsSelection: true },
             { id: "sketch.concentric", label: qsTr("Concentric"), icon: "concentric", needsSelection: true },
             { id: "sketch.symmetric", label: qsTr("Symmetric"), icon: "symmetric", needsSelection: true },
+            { id: "sketch.collinear", label: qsTr("Collinear"), icon: "collinear", needsSelection: true },
+            { id: "sketch.midpoint", label: qsTr("Midpoint"), icon: "sketch-midpoint", needsSelection: true },
+            { id: "sketch.fix", label: qsTr("Fix"), icon: "fix-point", needsSelection: true },
             { id: "sketch.delete", label: qsTr("Delete"), icon: "delete", needsSelection: true }
         ]
     }

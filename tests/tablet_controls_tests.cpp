@@ -36,6 +36,7 @@
 #include <QQuickWindow>
 #include <QScrollArea>
 #include <QSettings>
+#include <QSet>
 #include <QStringList>
 #include <QStyleHints>
 #include <QTemporaryDir>
@@ -43,12 +44,17 @@
 #include <QTimer>
 #include <QtTest/QTest>
 
+#include <set>
+
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <numbers>
 #include <string>
 #include <vector>
+
+#include <vtkGenericOpenGLRenderWindow.h>
 
 using namespace spark3d;
 using ui::desktop::DesktopWorkspace;
@@ -112,6 +118,7 @@ protected:
         QObject::connect(desktop_.get(), &DesktopWorkspace::DocumentMutated, workspace_.get(), sync);
         QObject::connect(desktop_.get(), &DesktopWorkspace::SketchStateChanged,
                          Bridge(), &TabletBridge::UpdateSketch);
+        QObject::connect(desktop_.get(), &DesktopWorkspace::PanelStateChanged, Bridge(), &TabletBridge::UpdatePanel);
         QObject::connect(desktop_.get(), &DesktopWorkspace::SheetStateChanged,
                          Bridge(), &TabletBridge::UpdateSheet);
         QObject::connect(desktop_.get(), &DesktopWorkspace::SheetRedrawn,
@@ -259,6 +266,29 @@ protected:
             }
         }
         return {};
+    }
+
+    /// Hands the command panel that opens next to `use`, which has to close it.
+    void WhenPanelOpens(const std::function<void(QDialog&)>& use) {
+        auto* poll = new QTimer(workspace_.get());
+        QObject::connect(poll, &QTimer::timeout, workspace_.get(), [this, poll, use, shown = 0, waited = 0]() mutable {
+            const auto panels = workspace_->findChildren<QDialog*>("commandPanel");
+            const auto panel = std::ranges::find_if(panels, [](const QDialog* each) { return each->isVisible(); });
+            if (panel == panels.end()) {
+                shown = 0;
+                if (++waited > 1200) {
+                    poll->stop();
+                    ADD_FAILURE() << "no panel opened. " << Toast();
+                }
+                return;
+            }
+            if (++shown < 3) { // Its place and the page around it settle first.
+                return;
+            }
+            poll->stop();
+            use(**panel);
+        });
+        poll->start(50);
     }
 
     std::string Toast() const { return Bridge()->ToastMessage().toStdString(); }
@@ -643,13 +673,11 @@ TEST_F(TabletControlsTest, HistoryEditsSuppressesMovesAndDeletesSteps) {
     Click("To the end");
     EXPECT_FALSE(session_.ListFeatures().back().rolledBack);
 
-    QTimer::singleShot(150, [&]() {
-        if (auto* panel = workspace_->findChild<QDialog*>("commandPanel")) {
-            EXPECT_TRUE(Bridge()->PanelOpen());
-            EXPECT_TRUE(Bridge()->Handles().isEmpty());
-            panel->findChild<QDoubleSpinBox*>("dx")->setValue(25.0);
-            panel->accept();
-        }
+    WhenPanelOpens([&](QDialog& panel) {
+        EXPECT_TRUE(Bridge()->PanelOpen());
+        EXPECT_TRUE(Bridge()->Handles().isEmpty());
+        panel.findChild<QDoubleSpinBox*>("dx")->setValue(25.0);
+        panel.accept();
     });
     Click("Edit");
     QTest::qWait(200);
@@ -665,16 +693,14 @@ TEST_F(TabletControlsTest, OpenPanelTakesTheTaps) {
         edges.push_back(edge.id);
     }
     int picked = 0;
-    QTimer::singleShot(150, [&]() {
-        auto* panel = workspace_->findChild<QDialog*>("commandPanel");
-        ASSERT_NE(panel, nullptr);
+    WhenPanelOpens([&](QDialog& panel) {
         // The same feature as with the arrow, but from the desktop's command
         Pick(SelectionKind::Edge, "body_1", edges[0]);
         Pick(SelectionKind::Edge, "body_1", edges[1]);
         picked = static_cast<int>(viewport_->SelectedItems().size());
         EXPECT_TRUE(Bridge()->Handles().isEmpty());
         EXPECT_TRUE(Bridge()->Actions().isEmpty());
-        panel->accept();
+        panel.accept();
     });
     Bridge()->run("filletButton");
     QTest::qWait(400);
@@ -686,7 +712,9 @@ TEST_F(TabletControlsTest, OpenPanelTakesTheTaps) {
 TEST_F(TabletControlsTest, AddMenuCreatesBodiesNextToEachOther) {
     for (const char* shape : {"Box", "Cylinder", "Sphere"}) {
         Click("Add");
+        WhenPanelOpens([](QDialog& panel) { panel.accept(); });
         Click(shape);
+        QTest::qWait(200);
     }
     const auto bodies = session_.ListBodies();
     ASSERT_EQ(bodies.size(), 4u);
@@ -797,12 +825,10 @@ TEST_F(TabletControlsTest, EveryDesktopCommandIsReachable) {
 
 TEST_F(TabletControlsTest, MenuRunsADesktopCommand) {
     bool sawDialog = false;
-    QTimer::singleShot(150, [&]() {
-        // The panel of the command lies over the tablet interface, not over the hidden desktop.
-        if (auto* panel = workspace_->findChild<QDialog*>("commandPanel")) {
-            sawDialog = panel->isVisible();
-            panel->accept();
-        }
+    // The panel of the command lies over the tablet interface, not over the hidden desktop.
+    WhenPanelOpens([&](QDialog& panel) {
+        sawDialog = true;
+        panel.accept();
     });
     Click("Tools");
     Click("Sweep");
@@ -1009,14 +1035,13 @@ TEST_F(TabletControlsTest, SketchLeavesRoomForThePanelOfACommand) {
     Bridge()->tap(625.0, 700.0);
     ASSERT_TRUE(Bridge()->Sketch().value("hasSelection").toBool());
     bool seen = false;
-    QTimer::singleShot(300, [&]() {
-        auto* panel = workspace_->findChild<QDialog*>("commandPanel");
-        ASSERT_NE(panel, nullptr) << Toast();
+    WhenPanelOpens([&](QDialog& panel) {
+        QTest::qWait(150); // The page is drawn again.
         seen = true;
         EXPECT_TRUE(Bridge()->PageCovered());
         EXPECT_FALSE(Shows("Horizontal")) << "it lies over the panel";
         const QImage page = overlay_->grabFramebuffer();
-        const QRect place = panel->geometry();
+        const QRect place = panel.geometry();
         int drawn = 0;
         for (int y = place.top() + 2; y < place.bottom() - 2; ++y) {
             for (int x = place.left() + 2; x < place.right() - 2; ++x) {
@@ -1024,7 +1049,7 @@ TEST_F(TabletControlsTest, SketchLeavesRoomForThePanelOfACommand) {
             }
         }
         EXPECT_EQ(drawn, 0);
-        panel->reject();
+        panel.reject();
     });
     Bridge()->run("sketch.dimension");
     QTest::qWait(600);
@@ -1066,7 +1091,9 @@ TEST_F(TabletControlsTest, SavesFromTheFileMenu) {
 
 TEST_F(TabletControlsTest, HidesAndIsolatesBodies) {
     Click("Add");
+    WhenPanelOpens([](QDialog& panel) { panel.accept(); });
     Click("Box");
+    QTest::qWait(200);
     const QString second = QString::fromStdString(session_.ListBodies().back().id);
     Bridge()->isolate(second);
     ASSERT_EQ(Bridge()->Items().size(), 2);
@@ -1080,9 +1107,119 @@ TEST_F(TabletControlsTest, HidesAndIsolatesBodies) {
 TEST_F(TabletControlsTest, HistoryChangesAnEarlierStep) {
     Click("History");
     Click(Bridge()->History().front().toMap().value("name").toString());
-    ASSERT_TRUE(Shows("Dz"));
+    ASSERT_TRUE(Shows("Length Z"));
     Bridge()->setFeatureParameter("seed", "dz", 50.0);
     EXPECT_NEAR(Volume(), 6000.0 * 50.0, 1.0) << Toast();
+}
+
+TEST_F(TabletControlsTest, AClosedKeypadLeavesTheKeysAlone) {
+    Bridge()->setFeatureParameter("seed", "dz", 40.0);
+    Click("History");
+    Click(Bridge()->History().front().toMap().value("name").toString());
+    Click("40 mm");
+    QTest::keyClicks(overlay_, "50");
+    QTest::keyClick(overlay_, Qt::Key_Return);
+    ASSERT_NEAR(Volume(), 6000.0 * 50.0, 1.0) << Toast();
+    QTest::keyClicks(overlay_, "30");
+    QTest::keyClick(overlay_, Qt::Key_Return);
+    EXPECT_NEAR(Volume(), 6000.0 * 50.0, 1.0) << "the keys went into the closed keypad";
+
+    Click("50 mm");
+    Click("History"); // Closes the panel, and the keypad with it
+    EXPECT_FALSE(overlay_->rootObject()->findChild<QQuickItem*>("keypad")->isVisible());
+}
+
+TEST_F(TabletControlsTest, APanelThatFollowsAnotherIsNotCovered) {
+    Click("History");
+    ASSERT_TRUE(Shows("Items"));
+    bool sawSecond = false;
+    WhenPanelOpens([&](QDialog& first) {
+        EXPECT_FALSE(Shows("Items"));
+        const QString title = first.windowTitle();
+        WhenPanelOpens([&, title](QDialog& second) {
+            sawSecond = second.windowTitle() != title;
+            EXPECT_TRUE(Bridge()->PanelOpen());
+            EXPECT_FALSE(Shows("Items")) << "History lies over the panel";
+            second.reject();
+        });
+        desktop_->RunCommand("chamferButton"); // Closes the panel and opens its own a little later
+    });
+    Bridge()->run("filletButton");
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return sawSecond; }, 60000));
+    QTest::qWait(100);
+    EXPECT_TRUE(sawSecond);
+    EXPECT_FALSE(Bridge()->PanelOpen());
+    EXPECT_TRUE(Shows("Items"));
+}
+
+TEST_F(TabletControlsTest, AnotherCommandAsksAboutUnsavedChanges) {
+    const auto edit = [&](QMessageBox::StandardButton answer) {
+        WhenPanelOpens([&, answer](QDialog& panel) {
+            panel.findChild<QDoubleSpinBox*>("dz")->setValue(70.0);
+            QTimer::singleShot(100, [answer]() {
+                auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                ASSERT_NE(box, nullptr);
+                box->button(answer)->click();
+            });
+            desktop_->RunCommand("edit.undo");
+            if (answer == QMessageBox::Cancel) {
+                EXPECT_TRUE(panel.isVisible());
+                panel.reject();
+            }
+        });
+        desktop_->EditStep("seed");
+        QTest::qWait(400);
+    };
+    edit(QMessageBox::Cancel);
+    EXPECT_NEAR(Volume(), kBlock, 1.0);
+    ASSERT_TRUE(session_.SetParameter("seed", "dx", 100.0).ok);
+    edit(QMessageBox::Save);
+    // The change was kept, and then the undo that had asked for it took it back.
+    EXPECT_TRUE(session_.CanRedo());
+    ASSERT_TRUE(session_.Redo().ok);
+    EXPECT_NEAR(Volume(), 6000.0 * 70.0, 1.0) << Toast();
+}
+
+TEST_F(TabletControlsTest, TheCardShowsTheNewSize) {
+    Select(SelectionKind::Body, {});
+    const QString before = Bridge()->SelectionSize();
+    ASSERT_FALSE(before.isEmpty());
+    ASSERT_TRUE(Shows(before));
+    ASSERT_TRUE(session_.SetParameter("seed", "dz", 55.0).ok);
+    emit workspace_->DocumentMutated();
+    QTest::qWait(50);
+    ASSERT_NE(Bridge()->SelectionSize(), before);
+    EXPECT_TRUE(Shows(Bridge()->SelectionSize()));
+    EXPECT_FALSE(Shows(before));
+}
+
+TEST_F(TabletControlsTest, EverySketchCommandHasAButton) {
+    // The ones that need no open sketch are in the menus.
+    const std::set<QString> elsewhere{"sketch.space", "sketch.helix", "sketch.project_surface",
+                                      "sketch.crossing", "sketch.bridge", "sketch.on_face"};
+    desktop_->StartSketch(2);
+    QTest::qWait(50);
+    ASSERT_TRUE(Bridge()->Sketch().value("open").toBool());
+    Click("More");
+    const std::function<bool(QQuickItem*, const QString&)> holds = [&](QQuickItem* parent, const QString& id) {
+        const auto children = parent->childItems();
+        return std::any_of(children.begin(), children.end(), [&](QQuickItem* child) {
+            return child->isVisible() && (child->property("helpId").toString() == id || holds(child, id));
+        });
+    };
+    const auto has = [&](const QString& id) { return holds(overlay_->quickWindow()->contentItem(), id); };
+    int seen = 0;
+    for (const auto* control : desktop_->findChildren<QObject*>()) {
+        const QString id = control->objectName();
+        if (id.startsWith("sketch.") && !elsewhere.contains(id)) {
+            ++seen;
+            EXPECT_TRUE(has(id)) << id.toStdString();
+        }
+    }
+    EXPECT_GT(seen, 40);
+    Click("Center rect");
+    EXPECT_EQ(Bridge()->Sketch().value("tool").toString(), "sketch.rect_center");
+    EXPECT_FALSE(Shows("Center rect")) << "the group closes";
 }
 
 TEST_F(TabletControlsTest, InchesAreShownAndTyped) {
@@ -1269,11 +1406,9 @@ TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
     EXPECT_FALSE(overlay_->testAttribute(Qt::WA_AlwaysStackOnTop)) << "it would hide the panels of the commands";
     EXPECT_FALSE(Bridge()->CanUndo()) << "the steps of the model are not those of the drawing";
 
-    QTimer::singleShot(200, [&]() {
-        auto* panel = workspace_->findChild<QDialog*>("commandPanel");
-        ASSERT_NE(panel, nullptr) << Toast();
-        panel->findChild<QComboBox*>("orientation")->setCurrentIndex(4); // Top
-        panel->accept();
+    WhenPanelOpens([](QDialog& panel) {
+        panel.findChild<QComboBox*>("orientation")->setCurrentIndex(4); // Top
+        panel.accept();
     });
     Click("Views");
     Click("Base View");
@@ -1396,11 +1531,7 @@ TEST_F(TabletControlsTest, AFingerDragsASelectedPart) {
     EXPECT_NEAR(leftOf(bodies[1].id).y, before.y, 1.0e-6) << "one step";
 
     // The arrows go away while the parts are apart, and a finger moves only the picture.
-    QTimer::singleShot(150, [&]() {
-        if (auto* panel = workspace_->findChild<QDialog*>("commandPanel")) {
-            panel->accept();
-        }
-    });
+    WhenPanelOpens([](QDialog& panel) { panel.accept(); });
     Bridge()->run("explodeButton");
     QTest::qWait(300);
     ASSERT_TRUE(viewport_->ShowsExplodedView()) << Toast();
@@ -1417,6 +1548,210 @@ TEST_F(TabletControlsTest, AFingerDragsASelectedPart) {
     Bridge()->run("explodeButton");
     QTest::qWait(50);
     EXPECT_FALSE(viewport_->ShowsExplodedView());
+}
+
+TEST_F(TabletControlsTest, AddAsksForSizeAndPosition) {
+    WhenPanelOpens([](QDialog& panel) {
+        for (const auto& [name, value] : {std::pair{"radius", 7.0}, {"height", 12.0}, {"x", 200.0}, {"y", -30.0}, {"z", 5.0}}) {
+            auto* box = panel.findChild<QDoubleSpinBox*>(name);
+            ASSERT_NE(box, nullptr) << name;
+            box->setValue(value);
+        }
+        panel.accept();
+    });
+    Click("Add");
+    Click("Cylinder");
+    QTest::qWait(300);
+    ASSERT_EQ(session_.ListBodies().size(), 2u) << Toast();
+    const auto box = session_.ListBodies().back().bounds;
+    EXPECT_NEAR(box.SizeZ(), 12.0, 0.01);
+    EXPECT_NEAR(0.5 * (box.min.x + box.max.x), 200.0, 0.01);
+    EXPECT_NEAR(0.5 * (box.min.y + box.max.y), -30.0, 0.01);
+    EXPECT_NEAR(box.min.z, 5.0, 0.01);
+
+    // The position can be changed later too.
+    WhenPanelOpens([](QDialog& panel) {
+        auto* x = panel.findChild<QDoubleSpinBox*>("x");
+        ASSERT_NE(x, nullptr);
+        EXPECT_NEAR(x->value(), 200.0, 1.0e-6);
+        x->setValue(150.0);
+        panel.accept();
+    });
+    desktop_->EditStep(session_.ListFeatures().back().id);
+    QTest::qWait(300);
+    const auto moved = session_.ListBodies().back().bounds;
+    EXPECT_NEAR(0.5 * (moved.min.x + moved.max.x), 150.0, 0.01);
+
+    WhenPanelOpens([](QDialog& panel) { panel.reject(); });
+    Click("Add");
+    Click("Box");
+    QTest::qWait(300);
+    EXPECT_EQ(session_.ListBodies().size(), 2u) << "Cancel adds nothing";
+}
+
+TEST_F(TabletControlsTest, PanelsHaveLargeRowsAndDigits) {
+    WhenPanelOpens([this](QDialog& panel) {
+        auto* dx = panel.findChild<QDoubleSpinBox*>("dx");
+        ASSERT_NE(dx, nullptr);
+        EXPECT_GE(dx->height(), 32);
+        EXPECT_LE(panel.geometry().bottom(), workspace_->height());
+        EXPECT_LE(panel.geometry().right(), workspace_->width());
+        auto* keys = panel.findChild<QWidget*>("touchKeys");
+        ASSERT_NE(keys, nullptr);
+        ASSERT_TRUE(keys->isVisible());
+        const auto press = [&](const QString& key) {
+            auto* button = keys->findChild<QPushButton*>("key" + key);
+            ASSERT_NE(button, nullptr) << key.toStdString();
+            EXPECT_GE(button->height(), 32);
+            QTest::mouseClick(button, Qt::LeftButton);
+        };
+        auto* line = dx->findChild<QLineEdit*>();
+        QTest::mouseClick(line, Qt::LeftButton);
+        QTest::qWait(20);
+        press("2");
+        press("5");
+        press("0");
+        const auto* back = keys->findChild<QPushButton*>("keyBackspace");
+        ASSERT_NE(back, nullptr);
+        EXPECT_FALSE(back->icon().isNull()) << "the fonts of Android have no character for it";
+        press("Backspace");
+        press(QLocale().decimalPoint());
+        press("5");
+        panel.accept();
+    });
+    desktop_->EditStep("seed");
+    QTest::qWait(300);
+    EXPECT_NEAR(Volume(), 25.5 * 60.0 * 40.0, 1.0e-3) << Toast();
+}
+
+TEST_F(TabletControlsTest, HintsNameNoKeysThatATabletLacks) {
+    Bridge()->ShowToast("Click the next point. Press Esc to stop.");
+    EXPECT_EQ(Toast(), "Click the next point.");
+    Bridge()->ShowToast("Click a corner, or type the width and height.");
+    EXPECT_EQ(Toast(), "Click a corner.");
+    Bridge()->ShowToast("Place a screw or bolt from the Content Center first.");
+    EXPECT_EQ(Toast(), "Place a screw or bolt with Standard part first.");
+    Bridge()->ShowToast("Box added");
+    EXPECT_EQ(Toast(), "Box added");
+}
+
+TEST_F(TabletControlsTest, AWorkPlaneIsTappedAndSketchedOn) {
+    document::FeatureNode plane;
+    plane.type = document::FeatureType::WorkPlane;
+    plane.name = "Work Plane1";
+    plane.plane.origin = {0.0, 0.0, 80.0};
+    const auto added = session_.AddFeature(plane);
+    ASSERT_TRUE(added.ok) << added.error;
+    emit workspace_->DocumentMutated();
+    const std::string id = session_.ListFeatures().back().id;
+    Bridge()->DatumPicked(id, {}, 500.0, 300.0);
+    EXPECT_EQ(viewport_->SelectedDatum(), id);
+    EXPECT_EQ(Bridge()->SelectionKindString(), "datum");
+    EXPECT_EQ(Bridge()->SelectionLabel(), "Work Plane1");
+    ASSERT_TRUE(Labels(Bridge()->Actions()).contains("Sketch"));
+    Bridge()->run("sketch.on_face");
+    QTest::qWait(100);
+    ASSERT_TRUE(Bridge()->Sketch().value("open").toBool()) << Toast();
+    Bridge()->run("sketch.circle");
+    Drag({500.0, 375.0}, {540.0, 375.0});
+    Click("Done");
+    EXPECT_EQ(session_.ListFeatures().back().referenceFeatureId, id) << "the sketch lies on the plane";
+
+    // A tap on nothing lets go of the plane, and so does a second tap on it.
+    Bridge()->DatumPicked(id, {}, -1000.0, -1000.0);
+    PickNothing();
+    EXPECT_EQ(Bridge()->SelectionKindString(), "none");
+    EXPECT_TRUE(viewport_->SelectedDatum().empty());
+}
+
+TEST_F(TabletControlsTest, AUsedSketchDoesNotStaySelected) {
+    Bridge()->run("sketch:2");
+    Bridge()->run("sketch.rect");
+    QTest::qWait(50);
+    Drag({400.0, 300.0}, {600.0, 450.0});
+    Click("Done");
+    ASSERT_EQ(Bridge()->SelectionKindString(), "sketch");
+    WhenPanelOpens([](QDialog& panel) { panel.accept(); });
+    Bridge()->run("extrudeButton");
+    QTest::qWait(300);
+    ASSERT_EQ(session_.ListBodies().size(), 2u) << Toast();
+    EXPECT_NE(Bridge()->SelectionKindString(), "sketch");
+}
+
+TEST_F(TabletControlsTest, CopiesInItemsHaveNumbersAndShowTheSelection) {
+    const std::string first = AddBox(200.0, 10.0);
+    const std::string second = AddBox(300.0, 10.0);
+    QStringList names;
+    for (const auto& item : Bridge()->Items()) {
+        names << item.toMap().value("name").toString();
+    }
+    EXPECT_EQ(QSet<QString>(names.begin(), names.end()).size(), names.size()) << names.join(", ").toStdString();
+    Pick(SelectionKind::Body, second);
+    for (const auto& item : Bridge()->Items()) {
+        EXPECT_EQ(item.toMap().value("selected").toBool(), item.toMap().value("id").toString().toStdString() == second);
+    }
+}
+
+TEST_F(TabletControlsTest, HistoryUsesPlainWords) {
+    document::FeatureNode pushed;
+    pushed.type = document::FeatureType::PushPullFace;
+    pushed.targetBodyId = "body_1";
+    pushed.targetFaceId = TopFace(session_);
+    pushed.parameters = {{document::param::kOffset, 5.0}};
+    ASSERT_TRUE(session_.AddFeature(pushed).ok);
+    document::FeatureNode row;
+    row.type = document::FeatureType::PatternRectangular;
+    row.targetBodyId = "body_1";
+    row.parameters = {{"spacingX", 200.0}, {"spacingY", 100.0}, {"countX", 2.0}, {"countY", 1.0}, {document::param::kBothSides, 1.0}};
+    const auto added = session_.AddFeature(row);
+    ASSERT_TRUE(added.ok) << added.error;
+    bool sawSwitch = false;
+    for (const auto& step : Bridge()->History()) {
+        for (const auto& each : step.toMap().value("parameters").toList()) {
+            const auto parameter = each.toMap();
+            const QString label = parameter.value("label").toString();
+            EXPECT_FALSE(label.isEmpty());
+            EXPECT_NE(label, parameter.value("name").toString()) << label.toStdString();
+            if (parameter.value("name").toString() == QLatin1String(document::param::kBothSides)) {
+                sawSwitch = true;
+                EXPECT_TRUE(parameter.value("isSwitch").toBool());
+                EXPECT_EQ(parameter.value("unit").toString(), "");
+            }
+        }
+    }
+    EXPECT_TRUE(sawSwitch);
+}
+
+TEST_F(TabletControlsTest, FitAndHomeLeaveRoomForThePanels) {
+    viewport_->renderWindow()->SetSize(1000, 750);
+    for (const bool home : {false, true}) {
+        Bridge()->setCoveredRight(300.0);
+        home ? Bridge()->setView("home") : Bridge()->fitAll();
+        viewport_->FinishTurn();
+        for (int i = 0; i < 8; ++i) {
+            const kernel::Vec3 corner{i & 1 ? 100.0 : 0.0, i & 2 ? 60.0 : 0.0, i & 4 ? 40.0 : 0.0};
+            const auto at = viewport::ProjectToScreen(viewport_->CaptureCameraState(), viewport_->width(), viewport_->height(), corner);
+            ASSERT_TRUE(at);
+            EXPECT_GE(at->x, 90.0) << home;
+            EXPECT_LE(at->x, viewport_->width() - 300.0) << home;
+        }
+    }
+}
+
+TEST_F(TabletControlsTest, TheFileMenuStartsAnAssembly) {
+    QTimer::singleShot(200, workspace_.get(), [this]() {
+        auto* ask = workspace_->findChild<QDialog*>("newDocumentDialog");
+        if (!ask) {
+            ask = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        }
+        ASSERT_NE(ask, nullptr);
+        ask->accept();
+    });
+    Bridge()->UpdateTitle("Part1");
+    Click("Part1");
+    Click("New Assembly");
+    QTest::qWait(400);
+    EXPECT_TRUE(Bridge()->Title().contains("Assembly")) << Bridge()->Title().toStdString();
 }
 
 TEST_F(TabletControlsTest, ShowsNoQmlErrors) {

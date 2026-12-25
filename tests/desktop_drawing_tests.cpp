@@ -3,6 +3,7 @@
 #include <QFrame>
 
 #include <QPlainTextEdit>
+#include <QShortcut>
 #include <QTabBar>
 
 namespace {
@@ -50,6 +51,28 @@ TEST_F(DesktopDrawingTest, ClicksBesideTheBaseViewAddOthers) {
     EXPECT_NEAR(views[3].frame.up.y, 1.0, 1.0e-9) << "from above";
     Run("edit.undo");
     EXPECT_TRUE(TheSheet().views.empty()) << "one step for all of them";
+}
+
+TEST_F(DesktopDrawingTest, TheAutomaticScaleCountsTheViewsBeside) {
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+        ClickBeside(75, 0);
+        ClickBeside(0, 45);
+        Accept(panel);
+    });
+    const auto& views = TheSheet().views;
+    ASSERT_EQ(views.size(), 3U) << refusal;
+    EXPECT_LT(views[0].scale, 2.0) << "at 2:1, 120 mm and 80 mm do not fit beside each other";
+    for (std::size_t i = 0; i < views.size(); ++i) {
+        const auto one = *Canvas().CurrentModel().Geometry(TheSheet(), views[i]);
+        for (std::size_t k = 0; k < i; ++k) {
+            const auto other = *Canvas().CurrentModel().Geometry(TheSheet(), views[k]);
+            const Vec2 low = At(views[i].id, one.low.u, one.low.v);
+            const Vec2 high = At(views[i].id, one.high.u, one.high.v);
+            const Vec2 from = At(views[k].id, other.low.u, other.low.v);
+            const Vec2 to = At(views[k].id, other.high.u, other.high.v);
+            EXPECT_FALSE(low.u < to.u && from.u < high.u && low.v < to.v && from.v < high.v) << i << " on " << k;
+        }
+    }
 }
 
 TEST_F(DesktopDrawingTest, TheCubeTurnsTheBaseView) {
@@ -242,6 +265,7 @@ TEST_F(DesktopDrawingTest, NotesAreWritten) {
     Click(QStringLiteral("leaderTextButton"));
     ClickAt(At(top, 60, 40));
     WithPanel([&]() { ClickAt(At(top, 80, 60)); }, [&](QDialog& panel) {
+        EXPECT_EQ(panel.focusWidget(), panel.findChild<QPlainTextEdit*>(QStringLiteral("text")));
         panel.findChild<QPlainTextEdit*>(QStringLiteral("text"))->setPlainText(QStringLiteral("Sharp\nedge"));
         Accept(panel); });
     ASSERT_EQ(TheSheet().notes.size(), 1U) << refusal;
@@ -459,6 +483,45 @@ TEST_F(DesktopDrawingTest, ExportsDwg) {
     EXPECT_TRUE(dwg.startsWith("AC1015")) << status;
     EXPECT_GT(dwg.size(), 5000);
 #endif
+}
+
+TEST_F(DesktopDrawingTest, DeleteRemovesTheViewChosenInTheBrowser) {
+    AddFourViews();
+    auto* browser = workspace.findChild<QTreeWidget*>(QStringLiteral("drawingBrowser"));
+    emit browser->itemClicked(browser->topLevelItem(0)->child(0)->child(1)->child(2), 0);
+    QCoreApplication::processEvents();
+    auto* remove = browser->findChild<QShortcut*>();
+    ASSERT_NE(remove, nullptr);
+    EXPECT_EQ(remove->key(), QKeySequence(Qt::Key_Delete));
+    emit remove->activated();
+    EXPECT_EQ(TheSheet().views.size(), 3U);
+}
+
+TEST_F(DesktopDrawingTest, UndoGoesOnWithTheDimensionTool) {
+    const int top = AddTopView();
+    Canvas().Edit(QStringLiteral("Move"), [top](auto&, auto& sheet) { spark3d::drawing::MoveView(sheet, top, {5, 0}); });
+    Canvas().SetTool(DrawingCanvas::Tool::Dimension);
+    Run("edit.undo");
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::Dimension);
+    Run("edit.redo");
+    Canvas().SetTool(DrawingCanvas::Tool::Text);
+    Run("edit.undo");
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::Select);
+}
+
+TEST_F(DesktopDrawingTest, ANewSheetIsShownAsAWhole) {
+    Canvas().FitAll();
+    const auto corner = Canvas().ToScreen({0, 0});
+    Canvas().PanBy({5000.0, 0.0});
+    Click(QStringLiteral("newSheetButton"));
+    EXPECT_NEAR(Canvas().ToScreen({0, 0}).x(), corner.x(), 1.0);
+}
+
+TEST_F(DesktopDrawingTest, ATextStartsInItsTextBox) {
+    Click(QStringLiteral("drawingTextButton"));
+    WithPanel([&]() { ClickAt({50, 80}); }, [&](QDialog& panel) {
+        EXPECT_EQ(panel.focusWidget(), panel.findChild<QPlainTextEdit*>(QStringLiteral("text")));
+        panel.reject(); });
 }
 
 TEST_F(DesktopDrawingTest, BreakShortensTheViewAndComesOffAgain) {

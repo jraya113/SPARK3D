@@ -67,6 +67,8 @@ Item {
                 { id: "partsListButton", label: qsTr("Parts List"), icon: "parts-list" },
                 { id: "holeTableButton", label: qsTr("Hole Table"), icon: "hole-table" },
                 { id: "bendTableButton", label: qsTr("Bends"), icon: "bend-table" },
+                { id: "weldTableButton", label: qsTr("Welds"), icon: "weld-table" },
+                { id: "cutTableButton", label: qsTr("Cut List"), icon: "cut-list" },
                 { id: "versionsTableButton", label: qsTr("Sizes"), icon: "versions-table" },
                 { id: "customTableButton", label: qsTr("Table"), icon: "custom-table" }
             ] },

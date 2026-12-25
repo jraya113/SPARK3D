@@ -106,9 +106,13 @@ std::vector<Curve> WithoutBreaks(const View& view, const Curve& curve) {
 }
 
 const SourceEdge* ViewGeometry::Find(const std::string& body, const std::string& edge) const {
-    const auto it = std::find_if(edges.begin(), edges.end(),
-                                 [&](const SourceEdge& e) { return e.edge == edge && e.body == body; });
-    return it == edges.end() ? nullptr : &*it;
+    for (const auto* all : {&edges, &sides, &holeCircles}) {
+        const auto it = std::find_if(all->begin(), all->end(), [&](const SourceEdge& e) { return e.edge == edge && e.body == body; });
+        if (it != all->end()) {
+            return &*it;
+        }
+    }
+    return nullptr;
 }
 
 std::vector<std::pair<Vec2, Vec2>> Hatch(const ViewGeometry& geometry, const CutFace& face, double spacing) {

@@ -3,7 +3,10 @@
 
 #include "feature_form.hpp"
 #include "parameter_dialog.hpp"
+#include "numbered_name.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/constraint_items.hpp"
+#include "spark3d/document/fastener_stack.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -50,6 +53,12 @@ const LibrarySize* SizeFor(const LibraryFamily& family, double diameter) {
     return best;
 }
 
+/// These go through a hole or around a thread. The others can also fit the outside of a shaft.
+bool IsFastener(LibraryGroup group) {
+    return group == LibraryGroup::Bolts || group == LibraryGroup::SetScrews || group == LibraryGroup::Nuts ||
+           group == LibraryGroup::Washers || group == LibraryGroup::Rivets;
+}
+
 /// The usual length closest to `wanted`.
 double Nearest(const std::vector<double>& lengths, double wanted) {
     return *std::min_element(lengths.begin(), lengths.end(),
@@ -72,6 +81,7 @@ struct Shown {
     std::string family;
     std::string size;
     std::string seat;
+    bool lengthChosen = false; // By the user
 };
 
 } // namespace
@@ -87,6 +97,7 @@ void DesktopWorkspace::OnPlaceFastener() {
     if (const auto bounds = kernel::KernelAdapter::ComputeBoundingBox(f.component->shape)) {
         f.plane.origin = FreeSpot(-bounds.value.min.x);
     }
+    std::string seat;
     {
         ParameterDialog panel(tr("Content Center"), this);
         FeatureForm form(*this, panel, f);
@@ -94,10 +105,44 @@ void DesktopWorkspace::OnPlaceFastener() {
             return;
         }
         f = form.Read();
+        seat = form.SeatItem();
     }
-    if (Commit(f, tr("Placed %1.").arg(QString::fromStdString(f.component->name)))) {
+    if (PutOnSeat(f, seat, false, tr("Placed %1.").arg(QString::fromStdString(f.component->name)))) {
         lastStandardPart_ = f.componentFile;
     }
+}
+
+bool DesktopWorkspace::PutOnSeat(const FeatureNode& part, const std::string& seatItem, bool isTurned, const QString& success) {
+    const auto features = session_.ListFeatures();
+    const auto old = std::find_if(features.begin(), features.end(), [&](const auto& f) {
+        return !part.outputBodyId.empty() && document::HoldsOnSeat(f, part.outputBodyId);
+    });
+    const bool isHeld = old != features.end();
+    if (seatItem.empty() && !(isHeld && isTurned)) {
+        return part.id.empty() ? Commit(part, success) : ChangeFeature(part, success);
+    }
+    // The part and what holds it are one step for Undo.
+    const auto next = session_.Copy();
+    if (isHeld) {
+        if (const auto freed = next->RemoveFeature(old->id); !freed.ok) {
+            return Report(freed, {});
+        }
+    }
+    auto placed = part;
+    placed.name = part.id.empty() ? NumberedName(part.name, features) : part.name;
+    const auto put = part.id.empty() ? next->AddFeature(placed) : next->UpdateFeature(placed);
+    if (!put.ok) {
+        return Report(put, {});
+    }
+    std::string body = part.outputBodyId;
+    if (body.empty()) {
+        body = next->ListFeatures().back().outputBodyId;
+    }
+    if (auto hold = document::HoldOnSeat(*next, seatItem.empty() ? old->toolFaceId : seatItem, body)) {
+        hold->name = NumberedName(hold->name, next->ListFeatures());
+        (void)next->AddFeature(*hold); // On a copy in a pattern, the part only stands in its place.
+    }
+    return Report(session_.Adopt("PutOnSeat", *next), success);
 }
 
 void FeatureForm::StandardPart() {
@@ -141,6 +186,7 @@ void FeatureForm::StandardPart() {
         return generators::FindLibraryFamily(family->currentData().toString().toStdString());
     };
     auto shown = std::make_shared<Shown>();
+    QObject::connect(length, &QComboBox::activated, &panel_, [shown]() { shown->lengthChosen = true; });
     OnChange([=, this]() {
         const bool inch = units->currentIndex() == 1;
         if (shown->units != units->currentIndex()) {
@@ -171,7 +217,8 @@ void FeatureForm::StandardPart() {
         const auto* last = generators::FindLibraryFamily(shown->family);
         const bool other = shown->family != now->id;
         const auto on = seated();
-        const std::string at = seat->items.empty() ? std::string() : seat->BodyId() + "/" + seat->FirstId();
+        const std::string at = seat->items.empty() ? std::string() : seat->BodyId() + "/" + seat->FirstId() + (over->isChecked() ? "/over" : "");
+        const bool isMoved = shown->seat != at;
         std::string wanted = shown->size.empty() ? item.size : shown->size;
         if (other) {
             std::vector<std::pair<QString, QVariant>> sizes;
@@ -182,14 +229,15 @@ void FeatureForm::StandardPart() {
         }
         // A new hole, or another kind of part for it, asks for the size that fits.
         if (on && on->diameter > 0.0 && now->group != LibraryGroup::Steel && (shown->seat != at || other)) {
-            if (const auto* fits = SizeFor(*now, on->diameter)) {
+            if (const auto* fits = SizeFor(*now, IsFastener(now->group) ? on->innerDiameter : on->diameter)) {
                 size->setCurrentIndex(size->findData(QString::fromStdString(fits->name)));
             }
         }
         shown->seat = at;
         const std::string name = size->currentData().toString().toStdString();
         const auto* row = SizeOf(*now, name);
-        if (other || shown->size != name) {
+        const bool isNewSize = other || shown->size != name;
+        if (isNewSize) {
             double before = length->count() > 0 ? length->currentData().toDouble() : item.length;
             if (last && last->inch != now->inch) {
                 before *= last->inch ? kInch : 1.0 / kInch;
@@ -201,6 +249,16 @@ void FeatureForm::StandardPart() {
             Refill(length, lengths, {});
             if (!row->lengths.empty()) {
                 length->setCurrentIndex(length->findData(Nearest(row->lengths, before)));
+            }
+        }
+        // A new screw starts with the length that the parts under its head need.
+        if (IsNew() && on && !shown->lengthChosen && (isMoved || isNewSize)) {
+            auto under = on->place;
+            if (over->isChecked()) {
+                under.normal = {-under.normal.x, -under.normal.y, -under.normal.z};
+            }
+            if (const auto fits = document::LengthForParts(workspace_.session_, {now->id, name, 0.0}, under)) {
+                length->setCurrentIndex(length->findData(*fits));
             }
         }
         if (now->anyLength && other && !shown->family.empty()) {
@@ -234,9 +292,12 @@ void FeatureForm::StandardPart() {
         } else if (f.name.starts_with(before)) { // Unless the user gave it another name
             f.name = f.component->name + ":" + f.name.substr(before.size());
         }
-        if (const auto on = seated()) {
+        const auto on = seated();
+        if (on) {
             f.plane = on->place;
         }
+        seatItem_ = on ? seat->FirstId() : std::string();
+        isTurnedOver_ = over->isChecked();
         if (over->isChecked()) { // Around its own X axis
             auto& n = f.plane.normal;
             n = {-n.x, -n.y, -n.z};

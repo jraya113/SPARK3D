@@ -156,7 +156,9 @@ void DesktopWorkspace::BuildDrawingTab() {
                        [this]() { EditCustomTable(0); })});
     auto* lastTables = MakeSmallButtons(
         this, {command("versionsTableButton", tr("Sizes"), "versions-table", tr("Lists the sizes that the part comes in, from its table of configurations"),
-                       [this]() { OnVersionsTable(); })});
+                       [this]() { OnVersionsTable(); }),
+               command("cutTableButton", tr("Cut List"), "cut-list", tr("Lists the lengths and end angles of the frames, pipes and wires of the model"),
+                       [this]() { OnCutTable(); })});
     auto* looks = MakeSmallButtons(
         this, {command("drawingStylesButton", tr("Styles"), "drawing-styles", tr("Sets the font, arrows and distances of dimensions and texts"),
                        [this]() { OnDrawingStyles(); }),

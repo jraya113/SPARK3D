@@ -1,8 +1,14 @@
 #include "sketch_model_fixture.hpp"
 #include "spark3d/document/cut_list.hpp"
+#include "spark3d/document/space_sketch.hpp"
 #include "spark3d/generators/frames.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace {
 
@@ -262,6 +268,109 @@ TEST_F(FrameFeatureTest, RectangleGivesFourMembersAndTwoRowsInTheCutList) {
     EXPECT_DOUBLE_EQ(CutListOf(session)[0].endAngle, 0.0);
 }
 
+// Mirror keeps its copies in one body. The list called four legs one bent tube.
+TEST_F(FrameFeatureTest, MirroredMembersAreCountedOneByOne) {
+    const auto sketch = Sketch(Drawing().Chain({{100, 50}, {400, 50}}, false));
+    const auto leg = session.GetFeature(Add(FrameOn({sketch})))->outputBodyId;
+    FeatureNode cap;
+    cap.type = FeatureType::EndCap;
+    cap.targetBodyId = leg;
+    cap.targetFaceIds = {FaceTowards(leg, {1, 0, 0})};
+    cap.parameters = {{param::kThickness, 10.0}, {param::kKind, 1.0}, {param::kWidth, 80.0}, {param::kHeight, 80.0}};
+    const auto plate = session.GetFeature(Add(cap))->outputBodyId;
+    for (const auto& body : {leg, plate}) {
+        for (const auto plane : {StandardPlane::YZ, StandardPlane::XZ}) {
+            FeatureNode mirror;
+            mirror.type = FeatureType::Mirror;
+            mirror.targetBodyId = body;
+            mirror.parameters = {{param::kPlane, static_cast<double>(plane)}};
+            Add(mirror);
+        }
+    }
+    const auto rows = CutListOf(session);
+    ASSERT_EQ(rows.size(), 2U);
+    EXPECT_EQ(rows[0].quantity, 4);
+    EXPECT_FALSE(rows[0].bent);
+    EXPECT_DOUBLE_EQ(rows[0].length, 300.0);
+    EXPECT_DOUBLE_EQ(rows[0].endAngle, 0.0);
+    EXPECT_NEAR(rows[0].volume * 4.0, Volume(leg), 1.0e-3);
+    EXPECT_EQ(rows[0].bodyIds, std::vector<std::string>{leg});
+    EXPECT_EQ(rows[1].quantity, 4);
+    EXPECT_NEAR(rows[1].volume, 64000.0, 1.0e-3);
+}
+
+TEST(FrameTest, SizesAreListedFromSmallToLarge) {
+    for (int i = 0; i < kProfileFamilies; ++i) {
+        const auto family = static_cast<ProfileFamily>(i);
+        auto places = SizesInOrder(family);
+        std::sort(places.begin(), places.end());
+        ASSERT_EQ(places.size(), ProfileSizes(family).size());
+        for (std::size_t k = 0; k < places.size(); ++k) {
+            EXPECT_EQ(places[k], k) << "Every size is there once";
+        }
+    }
+    const auto rank = [](ProfileFamily family, const std::string& name) {
+        const auto places = SizesInOrder(family);
+        return std::find_if(places.begin(), places.end(), [&](std::size_t place) { return ProfileSizes(family)[place].name == name; }) - places.begin();
+    };
+    EXPECT_EQ(rank(ProfileFamily::SquareTube, "SHS 15x15x1.5"), 0);
+    EXPECT_EQ(rank(ProfileFamily::SquareTube, "SHS 70x70x3") - rank(ProfileFamily::SquareTube, "SHS 60x60x5"), 1);
+    EXPECT_LT(rank(ProfileFamily::AngleUs, "L 2 x 2 x 1/4"), rank(ProfileFamily::AngleUs, "L 2-1/2 x 2-1/2 x 1/4"));
+    EXPECT_LT(rank(ProfileFamily::AngleUs, "L 2-1/2 x 2-1/2 x 1/4"), rank(ProfileFamily::AngleUs, "L 3 x 3 x 1/4"));
+}
+
+TEST_F(FrameFeatureTest, FittingMirroredMembersKeepsThemAll) {
+    const auto sketch = Sketch(Drawing().Chain({{100, 0}, {500, 0}}, false));
+    const auto member = session.GetFeature(Add(FrameOn({sketch})))->outputBodyId;
+    FeatureNode mirror;
+    mirror.type = FeatureType::Mirror;
+    mirror.targetBodyId = member;
+    mirror.parameters = {{param::kPlane, static_cast<double>(StandardPlane::YZ)}};
+    Add(mirror);
+    FeatureNode post;
+    post.type = FeatureType::Cylinder;
+    post.origin = {400, 0, -100};
+    post.parameters = {{"radius", 40}, {"height", 200}};
+    FeatureNode trim;
+    trim.type = FeatureType::TrimMember;
+    trim.targetBodyId = member;
+    trim.toolBodyId = session.GetFeature(Add(post))->outputBodyId;
+    trim.parameters = {{param::kKind, static_cast<double>(TrimKind::AroundBody)}};
+    Add(trim);
+    const auto rows = CutListOf(session);
+    ASSERT_EQ(rows.size(), 2U);
+    EXPECT_DOUBLE_EQ(rows[0].length, 400.0);
+    EXPECT_NEAR(rows[1].length, 300.0 - std::sqrt(1600.0 - 400.0), 0.1);
+}
+
+TEST_F(FrameFeatureTest, MembersFollowA3DSketch) {
+    SpaceSketch lines;
+    for (const Vec3& p : {Vec3{0, 0, 0}, Vec3{0, 0, -500}, Vec3{300, 0, 0}, Vec3{300, 200, -500}}) {
+        lines.points.push_back({lines.nextId++, p});
+    }
+    lines.curves.push_back({lines.nextId++, SpaceCurveKind::Line, {1, 2}});
+    lines.curves.push_back({lines.nextId++, SpaceCurveKind::Line, {3, 4}});
+    FeatureNode drawn;
+    drawn.type = FeatureType::Sketch3D;
+    drawn.space = std::make_shared<const SpaceSketch>(lines);
+    const auto sketch = Add(drawn);
+    Add(FrameOn({sketch}));
+    ASSERT_EQ(session.ListBodies().size(), 2U);
+    EXPECT_NEAR(LengthOf(session.ListBodies()[0].id, {0, 0, 1}), 500.0, 1.0e-6);
+    const auto rows = CutListOf(session);
+    ASSERT_EQ(rows.size(), 2U);
+    EXPECT_NEAR(rows[0].length, std::hypot(200.0, 500.0), 0.05);
+
+    // A spline is no member.
+    SpaceSketch wavy;
+    for (const Vec3& p : {Vec3{0, 900, 0}, Vec3{100, 950, 50}, Vec3{200, 900, 0}}) {
+        wavy.points.push_back({wavy.nextId++, p});
+    }
+    wavy.curves.push_back({wavy.nextId++, SpaceCurveKind::Spline, {1, 2, 3}});
+    drawn.space = std::make_shared<const SpaceSketch>(wavy);
+    EXPECT_NE(Fails(FrameOn({Add(drawn)})).find("Only lines and arcs"), std::string::npos);
+}
+
 TEST_F(FrameFeatureTest, SketchesAndEdgesJoinInSpace) {
     const auto box = Box(500, 400, 300);
     auto f = FrameOn({});
@@ -346,6 +455,10 @@ TEST_F(FrameFeatureTest, CapsCloseTheEndsAndCanShortenTheMember) {
     ASSERT_TRUE(session.UpdateFeature(f).ok);
     EXPECT_NEAR(LengthOf(member, {1, 0, 0}), 500.0, 1.0e-6);
     EXPECT_NEAR(Volume(BodyOf(id)), 120000.0, 1.0e-3);
+    for (const auto& body : session.ListBodies()) { // The plates lie in the middle of the ends.
+        EXPECT_NEAR(body.bounds.min.y + body.bounds.max.y, 0.0, 1.0e-3) << body.name;
+        EXPECT_NEAR(body.bounds.min.z + body.bounds.max.z, 0.0, 1.0e-3) << body.name;
+    }
     f.parameters = {{param::kThickness, 5.0}, {param::kMargin, 10.0}};
     ASSERT_TRUE(session.UpdateFeature(f).ok);
     EXPECT_NEAR(Volume(BodyOf(id)), 5.0 * (3600.0 - (4.0 - 3.14159265) * 256.0), 0.1); // The corners grow too.

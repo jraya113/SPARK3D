@@ -1,4 +1,5 @@
 #include "picked_file.hpp"
+#include "file_dialogs.hpp"
 #include "simulation.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/simulation/report.hpp"
@@ -665,8 +666,8 @@ void Simulation::OnReport() {
         return;
     }
     const QString name = QString::fromStdString(solved->result.study.name);
-    const QString file = QFileDialog::getSaveFileName(&workspace_, tr("Save Report"), name + QStringLiteral(".html"),
-                                                      tr("Web Page (*.html);;PDF File (*.pdf)"));
+    const QString file = files::SaveFileName(&workspace_, tr("Save Report"), name + QStringLiteral(".html"),
+                                             tr("Web Page (*.html);;PDF File (*.pdf)"));
     if (file.isEmpty()) {
         return;
     }

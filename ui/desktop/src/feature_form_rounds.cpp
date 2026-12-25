@@ -40,6 +40,7 @@ void Drop(FeatureNode& f, std::initializer_list<const char*> names) {
 
 PickField* FeatureForm::RoundedEdges() {
     auto* edges = Pick("edges", Tr("Edges:"), Tr("Select edges, or faces to use all of their edges"), {Kind::Edge, Kind::Face}, true);
+    edges->mixed = true;
     Fill(edges, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
     Fill(edges, Kind::Face, start_.targetBodyId, start_.targetFaceIds);
     OnRead([edges](FeatureNode& f) {

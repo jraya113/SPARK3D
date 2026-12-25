@@ -15,8 +15,10 @@ Item {
     onWidthChanged: tabletBridge.setViewSize(width, height)
     onHeightChanged: tabletBridge.setViewSize(width, height)
 
-    function tapped(point, count) {
+    // A pen or a mouse hits what it points at. A finger needs more room.
+    function tapped(point, count, fine) {
         touched()
+        tabletBridge.pointWith(fine)
         if (count === 2) {
             tabletBridge.doubleTap(point.x, point.y)
         } else {
@@ -28,6 +30,7 @@ Item {
     component Stroke: DragHandler {
         id: stroke
         property string action: "orbit" // "orbit", "pan" or "draw"
+        property bool fine: true
         property string current: ""
         property point last
         target: null
@@ -49,6 +52,7 @@ Item {
         onActiveChanged: {
             if (active) {
                 surface.touched()
+                tabletBridge.pointWith(fine)
                 current = action
                 last = centroid.position
                 if (current === "draw") {
@@ -79,14 +83,14 @@ Item {
 
     TapHandler {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onTapped: function(point) { surface.tapped(point.position, tapCount) }
+        onTapped: function(point) { surface.tapped(point.position, tapCount, true) }
     }
     TapHandler {
         acceptedDevices: PointerDevice.TouchScreen
         onTapped: function(point) {
             // A resting hand must not draw while the pen is in use.
             if (!surface.sketching || !surface.penSeen || tabletBridge.sketch.tool === "sketch.select") {
-                surface.tapped(point.position, tapCount)
+                surface.tapped(point.position, tapCount, false)
             }
         }
     }
@@ -94,7 +98,7 @@ Item {
         acceptedDevices: PointerDevice.Stylus | PointerDevice.Airbrush
         onTapped: function(point) {
             surface.penSeen = true
-            surface.tapped(point.position, tapCount)
+            surface.tapped(point.position, tapCount, true)
         }
     }
 
@@ -114,6 +118,7 @@ Item {
     }
     Stroke {
         acceptedDevices: PointerDevice.TouchScreen
+        fine: false
         action: surface.onPage && !(surface.sketching && surface.penSeen) ? "draw" : "orbit"
     }
 

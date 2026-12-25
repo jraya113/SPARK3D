@@ -1,5 +1,6 @@
 #include "wiring_dialog.hpp"
 
+#include "file_dialogs.hpp"
 #include "picked_file.hpp"
 
 #include "spark3d/generators/routes.hpp"
@@ -105,7 +106,7 @@ WiringDialog::WiringDialog(
     save->setToolTip(tr("Saves a table with the ends, the copper and the length of each wire"));
     edit->addWidget(save);
     connect(save, &QPushButton::clicked, this, [this]() {
-        const QString file = QFileDialog::getSaveFileName(this, tr("Save Wire List"), QStringLiteral("wire-list.csv"), tr("Table (*.csv)"));
+        const QString file = files::SaveFileName(this, tr("Save Wire List"), QStringLiteral("wire-list.csv"), tr("Table (*.csv)"));
         if (!file.isEmpty()) {
             SaveList(file);
         }

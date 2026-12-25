@@ -1,6 +1,8 @@
 #include "feature_form.hpp"
+#include "numbered_name.hpp"
 #include "picture_file.hpp"
 
+#include "spark3d/document/constraint_items.hpp"
 #include "spark3d/kernel/surface_heal.hpp"
 
 #include <QComboBox>
@@ -305,6 +307,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
     }
     FeatureNode made;
     std::string hideAfter;
+    std::vector<std::string> alsoFor;
     {
         ParameterDialog panel(QString::fromLatin1(name), this);
         auto start = NewFeature(type, name);
@@ -319,6 +322,20 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         }
         made = form.Read();
         hideAfter = form.HideAfter();
+        alsoFor = form.AlsoFor();
+    }
+    if (!alsoFor.empty()) {
+        auto all = session_.ListFeatures();
+        std::vector<FeatureNode> added;
+        alsoFor.insert(alsoFor.begin(), made.targetBodyId);
+        for (const auto& body : alsoFor) {
+            made.targetBodyId = body;
+            made.name = NumberedName(name, all);
+            added.push_back(made);
+            all.push_back(made);
+        }
+        Report(session_.AddFeatures(added), tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
+        return;
     }
     const bool onlyNoted = type == FeatureType::Thread && made.parameters[document::param::kModeled] == 0.0;
     if (type == FeatureType::StitchSurfaces) {
@@ -366,6 +383,23 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
     }
 }
 
+void DesktopWorkspace::AddStep(const std::function<FeatureNode()>& start) {
+    ParameterDialog::RunCommand(this, [this, start]() {
+        FeatureNode made;
+        {
+            const auto first = start();
+            ParameterDialog panel(QString::fromStdString(first.name), this);
+            FeatureForm form(*this, panel, first);
+            if (!form.Build() || !form.Run()) {
+                emit StatusMessage(tr("Ready"));
+                return;
+            }
+            made = form.Read();
+        }
+        Commit(made, tr("Added %1 to the history.").arg(QString::fromStdString(made.name)));
+    });
+}
+
 void DesktopWorkspace::EditFeature(const QString& featureId, bool inSteps) {
     ChoosePlane(false);
     ParameterDialog::RunCommand(this, [this, featureId, inSteps]() {
@@ -392,13 +426,18 @@ void DesktopWorkspace::EditFeature(const QString& featureId, bool inSteps) {
         emit DocumentMutated();
         std::optional<FeatureNode> edited;
         bool hasInputs = false;
+        std::string seat;
+        bool isTurned = false;
         {
             ParameterDialog panel((inSteps ? tr("Grid Snap %1") : tr("Edit %1")).arg(QString::fromStdString(feature->name)), this);
             FeatureForm form(*this, panel, *feature);
             form.MoveInSteps(inSteps);
             hasInputs = form.Build();
+            panel.SetUnsaved([&form]() { return form.WasChanged(); });
             if (hasInputs && form.Run() && form.WasChanged()) {
                 edited = form.Read();
+                seat = form.SeatItem();
+                isTurned = form.IsTurnedOver();
             }
         }
         keptSelection_.clear();
@@ -411,7 +450,8 @@ void DesktopWorkspace::EditFeature(const QString& featureId, bool inSteps) {
             }
             return;
         }
-        if (!ChangeFeature(*edited, tr("Changed %1.").arg(QString::fromStdString(feature->name)))) {
+        const QString changed = tr("Changed %1.").arg(QString::fromStdString(feature->name));
+        if (seat.empty() && !isTurned ? !ChangeFeature(*edited, changed) : !PutOnSeat(*edited, seat, isTurned, changed)) {
             emit DocumentMutated();
         }
     });
@@ -470,6 +510,13 @@ void DesktopWorkspace::DeleteFeature(const QString& featureId) {
         return;
     }
     auto result = session_.RemoveFeature(f->id);
+    const auto isSeat = [&](const std::string& id) {
+        const auto later = session_.GetFeature(id);
+        return later && document::HoldsOnSeat(*later, f->outputBodyId);
+    };
+    if (!result.ok && !result.failedFeatureIds.empty() && std::ranges::all_of(result.failedFeatureIds, isSeat)) {
+        result = session_.RemoveFeature(f->id, true); // What held a screw in its hole goes with it.
+    }
     if (!result.ok && !result.failedFeatureIds.empty()) {
         const auto answer = QMessageBox::question(
             this, tr("Delete Feature"),

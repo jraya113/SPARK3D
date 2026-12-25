@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
 
 // Which tabs the ribbon has. As in Autodesk Inventor, a part, an assembly and a presentation each
 // have their own, and the special fields of work come from the Environments tab.
@@ -150,7 +151,9 @@ void DesktopWorkspace::ShowUsableTabs() {
     if (viewport_) {
         viewport_->SetDatumsVisible(all && !inSketch_); // Axes and work planes are for building the model.
     }
-    if (!atHome_ && !ShowsTab(ribbon_->currentIndex())) {
+    // A part that comes after a drawing shows its model, and not the empty sheet of its own.
+    const bool leftDrawing = std::exchange(ribbonOfDrawingFile_, drawingFile_ != nullptr) && !drawingFile_;
+    if (!atHome_ && (!ShowsTab(ribbon_->currentIndex()) || (leftDrawing && IsSheetTab(ribbon_->currentIndex())))) {
         GoToTab(FirstTab());
     }
     // The tab can stay the same while another kind of document comes.

@@ -139,11 +139,12 @@ SketchCanvas::SketchCanvas(QWidget* parent) : QWidget(parent) {
 }
 
 void SketchCanvas::Open(document::SketchData sketch, const kernel::Plane3& plane,
-                        std::vector<sketch::ProjectedEdge2D> model, std::vector<Vec3> around) {
+                        std::vector<sketch::ProjectedEdge2D> model, std::vector<Vec3> around, bool fromBehind) {
     const bool keepsRelations = editor_.KeepsRelations(); // A setting, not a part of the sketch
     editor_ = sketch::SketchEditor(std::move(sketch));
     editor_.SetKeepRelations(keepsRelations);
     plane_ = plane;
+    fromBehind_ = fromBehind;
     model_ = std::move(model);
     around_ = std::move(around);
     lensSize_ = {};
@@ -398,18 +399,37 @@ viewport::CameraState SketchCanvas::Fitted(const viewport::CameraState& camera) 
     return viewport::FittingCamera(camera, points, static_cast<double>(room.width()) / std::max(room.height(), 1), kFill);
 }
 
+viewport::CameraState SketchCanvas::BackTo(const viewport::CameraState& before) const {
+    const QSize room = view_ ? view_->size() : size();
+    const auto shows = [&](const Vec2& place) {
+        const auto at = viewport::ProjectToScreen(before, room.width(), room.height(), InModel(place));
+        return at && at->x >= 0.0 && at->y >= 0.0 && at->x <= room.width() && at->y <= room.height();
+    };
+    const auto& drawn = editor_.Data();
+    const bool isInSight = std::all_of(drawn.curves.begin(), drawn.curves.end(), [&](const auto& curve) {
+        const auto samples = kernel::SampleCurve(document::GeometryOf(drawn, curve), 24);
+        return sketch::SketchEditor::IsAxisLine(curve) || std::all_of(samples.begin(), samples.end(), shows);
+    });
+    return isInSight ? before : Fitted(before);
+}
+
 void SketchCanvas::FitAll() {
     MoveCamera(Fitted(camera_), false);
 }
 
 void SketchCanvas::FaceSketch(bool animate) {
-    const auto facing = viewport::FacingCamera(camera_, plane_.origin, plane_.normal, UpOf(plane_));
+    const auto facing = viewport::FacingCamera(camera_, plane_.origin, Front(), UpOf(plane_));
     MoveCamera(Fitted(projector_ ? projector_(facing) : facing), animate);
 }
 
-bool SketchCanvas::FacesSketch() const {
+bool SketchCanvas::FacesSketch(const viewport::CameraState& camera) const {
     constexpr double kSquare = 0.99999; // About a quarter of a degree
-    return Dot(viewport::DirectionToCamera(camera_), plane_.normal) > kSquare;
+    return Dot(viewport::DirectionToCamera(camera), Front()) > kSquare;
+}
+
+Vec3 SketchCanvas::Front() const {
+    const Vec3& n = plane_.normal;
+    return fromBehind_ ? Vec3{-n.x, -n.y, -n.z} : n;
 }
 
 void SketchCanvas::showEvent(QShowEvent* event) {
@@ -680,7 +700,13 @@ void SketchCanvas::Click(const QPointF& screen) {
         TakeClick(screen);
         return;
     }
-    const Snap snap = SnapAt(screen);
+    Snap snap = SnapAt(screen);
+    if (snap.origin && (tool_ == Tool::Dimension || tool_ == Tool::Constrain)) {
+        Done(editor_.Edit([&]() -> EditError {
+            snap.point = editor_.OriginPoint();
+            return {};
+        }));
+    }
     switch (tool_) {
     case Tool::Select:
         ClickSelect(screen);

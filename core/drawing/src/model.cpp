@@ -40,6 +40,7 @@
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Ax3.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
@@ -269,6 +270,7 @@ struct Cuts {
     std::vector<BreakOut> breakOuts;
     std::vector<SlicePlane> slices;
     std::vector<std::shared_ptr<const std::vector<TopoDS_Shape>>> overlays; // The parts that move, where they go
+    std::set<std::string> whole{};                                                // The bodies that nothing is cut from
 };
 
 struct Body {
@@ -277,6 +279,7 @@ struct Body {
     std::vector<std::string> edgeIds;
     std::array<double, 3> color;
     std::vector<PlacedThread> threads{};
+    bool staysWhole = false;
 };
 
 double Depth(const Cut& cut, const Vec3& point) {
@@ -358,6 +361,151 @@ std::vector<CutFace> CutFaces(const TopoDS_Shape& halved, const Cut& cut, const 
     return out;
 }
 
+/// The IDs of up to four edges of a face, in order. They name the face, as long as it keeps these edges.
+std::string NameOf(const TopoDS_Shape& face, const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& edges, const std::vector<std::string>& ids) {
+    std::set<std::string> found;
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+        const int index = edges.FindIndex(it.Current());
+        if (index > 0 && static_cast<std::size_t>(index) <= ids.size() && !ids[static_cast<std::size_t>(index - 1)].empty()) {
+            found.insert(ids[static_cast<std::size_t>(index - 1)]);
+        }
+    }
+    std::string name;
+    int count = 0;
+    for (const auto& id : found) {
+        if (++count > 4) {
+            break;
+        }
+        name += (name.empty() ? "" : "|") + id;
+    }
+    return name;
+}
+
+/// The sides of the round faces, where a view or a section draws a line without an edge.
+void AddSides(const Body& body, const Frame& frame, const std::function<bool(const Vec3&)>& isLeft, const DrawnLines& lines, std::vector<SourceEdge>& out) {
+    const Vec3 toward = TowardViewer(frame);
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+    TopExp::MapShapes(body.shape, TopAbs_EDGE, edges);
+    TopExp::MapShapes(body.shape, TopAbs_FACE, faces);
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        const BRepAdaptor_Surface surface(TopoDS::Face(faces.FindKey(i)));
+        const auto type = surface.GetType();
+        if (type != GeomAbs_Cylinder && type != GeomAbs_Cone && type != GeomAbs_Torus) {
+            continue;
+        }
+        const gp_Ax3 place = type == GeomAbs_Cylinder ? surface.Cylinder().Position() : type == GeomAbs_Cone ? surface.Cone().Position()
+                                                                                                             : surface.Torus().Position();
+        if (std::abs(Dot(From(place.Direction()), toward)) > 1.0e-6) {
+            continue;
+        }
+        const std::string name = NameOf(faces.FindKey(i), edges, body.edgeIds);
+        if (name.empty()) {
+            continue;
+        }
+        const Vec3 across = Unit(Cross(From(place.Direction()), toward));
+        const double angle = std::atan2(Dot(across, From(place.YDirection())), Dot(across, From(place.XDirection())));
+        const double v0 = surface.FirstVParameter();
+        const double v1 = surface.LastVParameter();
+        for (const bool isFirst : {true, false}) {
+            constexpr double kInside = 1.0e-6; // At the very end of a face there is an edge, also when it goes around.
+            const bool goesAround = surface.LastUParameter() - surface.FirstUParameter() > 2.0 * kPi - kInside;
+            const double u0 = surface.FirstUParameter();
+            const double turn = std::remainder(angle + (isFirst ? 0.0 : kPi) - u0, 2.0 * kPi);
+            const double u = u0 + (turn < 0.0 ? turn + 2.0 * kPi : turn);
+            if (!goesAround && (u < u0 + kInside || u > surface.LastUParameter() - kInside)) {
+                continue;
+            }
+            SourceEdge side;
+            side.body = body.id;
+            side.edge = std::string(kSideOfFace) + (isFirst ? "+" : "-") + name;
+            const int steps = type == GeomAbs_Torus ? std::max(4, static_cast<int>(std::ceil((v1 - v0) / (kPi / 36.0)))) : 16;
+            for (int n = 0; n <= steps; ++n) {
+                const Vec3 at = From(surface.Value(u, v0 + (v1 - v0) * n / steps));
+                const Vec2 drawn = Project(frame, at);
+                side.points.push_back(drawn);
+                if (n > 0 && n < steps && isLeft(at)) {
+                    constexpr double kReach = 2.0e-3;
+                    side.visible = side.visible || lines.On(drawn, false, kReach);
+                    side.hidden = side.hidden || lines.On(drawn, true, kReach);
+                }
+            }
+            side.start = side.points.front();
+            side.end = side.points.back();
+            side.middle = side.points[side.points.size() / 2];
+            if ((!side.visible && !side.hidden) || Distance(side.start, side.middle) < kSame) {
+                continue;
+            }
+            if (type == GeomAbs_Torus) {
+                side.kind = SourceEdge::Kind::Circle;
+                side.radius = surface.Torus().MinorRadius();
+                side.center = Project(frame, Add(From(place.Location()), Mul(across, (isFirst ? 1.0 : -1.0) * surface.Torus().MajorRadius())));
+                side.sweep = std::min(v1 - v0, 2.0 * kPi);
+            } else {
+                side.kind = SourceEdge::Kind::Line;
+                side.points = {side.start, side.middle, side.end};
+            }
+            out.push_back(std::move(side));
+        }
+    }
+}
+
+/// The rim of a hole in a round face is no circle, but looks like one from where the hole comes.
+void RoundRims(ViewGeometry& out) {
+    for (auto& edge : out.edges) {
+        if (edge.kind != SourceEdge::Kind::Other || edge.points.size() < 5) {
+            continue;
+        }
+        const auto hole = std::find_if(out.holes.begin(), out.holes.end(), [&](const Hole& each) {
+            return std::all_of(edge.points.begin(), edge.points.end(), [&](const Vec2& p) { return std::abs(Distance(p, each.at) - 0.5 * each.diameter) < 2.0e-3; });
+        });
+        if (hole == out.holes.end()) {
+            continue;
+        }
+        double turn = 0.0;
+        for (std::size_t i = 0; i + 1 < edge.points.size(); ++i) {
+            const Vec2 a = Sub(edge.points[i], hole->at);
+            const Vec2 b = Sub(edge.points[i + 1], hole->at);
+            turn += std::atan2(Cross(a, b), Dot(a, b));
+        }
+        edge.kind = SourceEdge::Kind::Circle;
+        edge.center = hole->at;
+        edge.radius = 0.5 * hole->diameter;
+        edge.sweep = std::abs(turn) > 2.0 * kPi - 1.0e-3 ? 2.0 * kPi : std::abs(turn);
+    }
+}
+
+/// Lets dimensions hold on to the circles on which holes lie.
+void AddHoleCircles(ViewGeometry& out) {
+    for (const auto& circle : HoleCirclesOf(out.marks)) {
+        const SourceEdge* first = nullptr; // The hole that names it
+        for (const auto& edge : out.edges) {
+            const bool isHole = edge.kind == SourceEdge::Kind::Circle &&
+                                std::any_of(circle.holes.begin(), circle.holes.end(), [&](const CenterMark& hole) { return Distance(hole.at, edge.center) < 1.0e-3; });
+            if (isHole && (!first || std::tie(edge.body, edge.edge) < std::tie(first->body, first->edge))) {
+                first = &edge;
+            }
+        }
+        if (!first) {
+            continue;
+        }
+        SourceEdge ring;
+        ring.body = first->body;
+        ring.edge = kCircleOfHoles + first->edge;
+        for (int n = 2; out.Find(ring.body, ring.edge); ++n) { // Holes can lie on two circles.
+            ring.edge = kCircleOfHoles + std::to_string(n) + " " + first->edge;
+        }
+        ring.kind = SourceEdge::Kind::Circle;
+        ring.center = circle.at;
+        ring.radius = circle.radius;
+        ring.sweep = 2.0 * kPi;
+        ring.points = Arc(circle.at, circle.radius, 0.0, 2.0 * kPi).points;
+        ring.start = ring.end = ring.points.front();
+        ring.middle = ring.points[ring.points.size() / 2];
+        out.holeCircles.push_back(std::move(ring));
+    }
+}
+
 /// The edges of the model that a dimension can use in this view.
 void AddSourceEdges(const Body& body, const Frame& frame, const std::function<bool(const Vec3&)>& isLeft, const DrawnLines& lines,
                     std::vector<SourceEdge>& out) {
@@ -418,6 +566,22 @@ void AddSourceEdges(const Body& body, const Frame& frame, const std::function<bo
                     source.high = Add(source.center, Mul(along, source.radius));
                     source.points = {source.low, source.center, source.high};
                     kept = isLeft(center);
+                }
+            }
+            if (facing < 1.0e-6 && source.kind == SourceEdge::Kind::Other) { // Such as the end of a shaft at a keyway
+                const Vec2 along = Unit(Project(frame, Cross(axis, toward)));
+                const auto place = [&](const Vec2& p) { return Dot(Sub(p, source.center), along); };
+                const auto [least, most] = std::minmax({place(source.start), place(source.end)});
+                double low = least;
+                double high = most;
+                for (const auto& p : source.points) { // Beyond its ends, it turns back at the full radius.
+                    low = place(p) < least - kSame ? -source.radius : low;
+                    high = place(p) > most + kSame ? source.radius : high;
+                }
+                if (high - low > kSame) {
+                    source.kind = SourceEdge::Kind::SideArc;
+                    source.low = Add(source.center, Mul(along, low));
+                    source.high = Add(source.center, Mul(along, high));
                 }
             }
         }
@@ -924,10 +1088,18 @@ TopoDS_Shape TurnedFlat(const Body& body, const Cut& cut, const std::vector<Flat
 
 /// The same as AddSourceEdges. Each edge is where the stretch puts it that shows it.
 void AddTurnedEdges(const Body& body, const Frame& frame, const BentCut& cut, const std::vector<FlatStretch>& flat, const DrawnLines& lines,
-                    std::vector<SourceEdge>& out) {
+                    ViewGeometry& to) {
+    std::vector<SourceEdge>& out = to.edges;
     std::map<std::string, std::size_t> known;
     for (const auto& stretch : flat) {
         const Body turned{body.id, body.shape.Moved(TopLoc_Location(stretch.motion)), body.edgeIds, body.color, {}};
+        std::vector<SourceEdge> sides;
+        AddSides(turned, frame, [&](const Vec3& at) { return Shows(cut, stretch, at); }, lines, sides);
+        for (auto& side : sides) {
+            if (std::none_of(to.sides.begin(), to.sides.end(), [&](const SourceEdge& other) { return other.body == side.body && other.edge == side.edge; })) {
+                to.sides.push_back(std::move(side));
+            }
+        }
         std::vector<SourceEdge> found;
         AddSourceEdges(turned, frame, [&](const Vec3& at) { return Shows(cut, stretch, at); }, lines, found);
         for (auto& edge : found) {
@@ -1023,7 +1195,38 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const std::vector<Trail>& 
             seams[i].isOpen = flat[i].isWhole != flat[i + 1].isWhole;
         }
         std::vector<Body> turned; // Threads turn together with what they are on.
+        const auto staysWhole = [&](const Body& body) { return cuts.whole.contains(body.id); };
+        const auto isAnyLeft = [](const TopoDS_Shape& shape) { return !shape.IsNull() && TopExp_Explorer(shape, TopAbs_FACE).More(); };
+        std::map<std::string, const FlatStretch*> homes; // Where a section that is turned flat shows a whole body
         for (const auto& body : bodies) {
+            // A whole body is there when the section would show any of it.
+            if (cut && staysWhole(body) && !unfolds) {
+                left.push_back(isAnyLeft(cut->bent ? CutAlong(body.shape, *cut->bent).shape : Halved(body.shape, *cut, frame)) ? body.shape : TopoDS_Shape());
+                continue;
+            }
+            if (cut && staysWhole(body)) {
+                Bnd_Box bounds;
+                BRepBndLib::Add(body.shape, bounds);
+                const gp_Pnt middle = bounds.IsVoid() ? gp_Pnt() : gp_Pnt(0.5 * (bounds.CornerMin().XYZ() + bounds.CornerMax().XYZ()));
+                const FlatStretch* home = nullptr;
+                for (const auto& stretch : flat) {
+                    const double along = AlongFlat(*cut->bent, From(middle.Transformed(stretch.motion)));
+                    const bool holdsMiddle = along >= stretch.from - kSame && along <= stretch.to + kSame;
+                    if ((!home || holdsMiddle) && isAnyLeft(PieceOf(body.shape, *cut->bent, stretch))) {
+                        home = &stretch;
+                    }
+                }
+                left.push_back(home ? body.shape.Moved(TopLoc_Location(home->motion)) : TopoDS_Shape());
+                turned.push_back({body.id, {}, {}, body.color, {}});
+                if (home) {
+                    homes[body.id] = home;
+                    turned.back().threads = body.threads;
+                    for (auto& thread : turned.back().threads) {
+                        thread.Move(home->motion);
+                    }
+                }
+                continue;
+            }
             if (unfolds) {
                 left.push_back(TurnedFlat(body, *cut, flat, frame, static_cast<int>(left.size()), seams, out.cuts));
                 turned.push_back({body.id, {}, {}, body.color, {}});
@@ -1058,8 +1261,19 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const std::vector<Trail>& 
         }
         std::vector<std::optional<double>> levels;
         if (!cuts.breakOuts.empty()) {
+            const auto uncut = left;
+            for (std::size_t i = 0; i < bodies.size(); ++i) {
+                if (staysWhole(bodies[i])) {
+                    left[i] = {};
+                }
+            }
             auto opened = BrokenOut(std::move(left), cuts.breakOuts, frame);
             left = std::move(opened.shapes);
+            for (std::size_t i = 0; i < bodies.size(); ++i) {
+                if (staysWhole(bodies[i])) {
+                    left[i] = uncut[i];
+                }
+            }
             out.breakOutDepths = std::move(opened.depths);
             levels = std::move(opened.levels);
             for (std::size_t i = 0; i < bodies.size(); ++i) {
@@ -1093,19 +1307,32 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const std::vector<Trail>& 
 
         const DrawnLines drawn(out.curves, slack);
         for (const auto& body : bodies) {
-            if (unfolds) {
-                AddTurnedEdges(body, frame, *cut->bent, flat, drawn, out.edges);
+            const bool isWhole = cut && staysWhole(body);
+            if (isWhole && unfolds) {
+                if (const auto home = homes.find(body.id); home != homes.end()) {
+                    const Body moved{body.id, body.shape.Moved(TopLoc_Location(home->second->motion)), body.edgeIds, body.color, {}};
+                    AddSourceEdges(moved, frame, [](const Vec3&) { return true; }, drawn, out.edges);
+                    AddSides(moved, frame, [](const Vec3&) { return true; }, drawn, out.sides);
+                }
                 continue;
             }
-            AddSourceEdges(body, frame, [cut](const Vec3& at) { return !cut || (cut->bent ? !IsTaken(*cut->bent, at) : Depth(*cut, at) < kSame); }, drawn, out.edges);
+            if (unfolds) {
+                AddTurnedEdges(body, frame, *cut->bent, flat, drawn, out);
+                continue;
+            }
+            const auto isLeft = [cut, isWhole](const Vec3& at) { return !cut || isWhole || (cut->bent ? !IsTaken(*cut->bent, at) : Depth(*cut, at) < kSame); };
+            AddSourceEdges(body, frame, isLeft, drawn, out.edges);
+            AddSides(body, frame, isLeft, drawn, out.sides);
         }
-        AddCenterMarks(out);
         for (std::size_t i = 0; i < shown.size(); ++i) {
             const auto before = static_cast<std::ptrdiff_t>(out.holes.size());
             AddCenterLines(shown[i], frame, drawn, out);
             AddHoles(shown[i], frame, out);
             AddThreads(*owners[i], frame, out, before);
         }
+        RoundRims(out);
+        AddCenterMarks(out);
+        AddHoleCircles(out);
         if (!trails.empty()) {
             AddTrails(trails, shown, frame, out);
             FindBounds(out);
@@ -1118,7 +1345,12 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const std::vector<Trail>& 
             HideBends(*cut->bent, frame, stretches, slack, out);
         }
         std::vector<PlacedThread> threads;
+        std::vector<PlacedThread> uncut;
         for (const auto* owner : owners) {
+            if (staysWhole(*owner)) {
+                uncut.insert(uncut.end(), owner->threads.begin(), owner->threads.end());
+                continue;
+            }
             threads.insert(threads.end(), owner->threads.begin(), owner->threads.end());
         }
         auto openings = OpeningsOf(cut, flat, frame);
@@ -1128,6 +1360,9 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const std::vector<Trail>& 
             }
         }
         out.threadLines = ThreadLinesOf(threads, all, frame, openings);
+        for (auto& line : uncut.empty() ? std::vector<ThreadLine>{} : ThreadLinesOf(uncut, all, frame, std::vector<Opening>(1))) {
+            out.threadLines.push_back(std::move(line));
+        }
         AddOverlays(cuts, frame, out);
     } catch (const Standard_Failure& failure) {
         out = {};
@@ -1241,6 +1476,13 @@ ViewGeometry Clip(const ViewGeometry& parent, const Region& region) {
         edge.hidden = edge.hidden && any;
         out.edges.push_back(std::move(edge));
     }
+    for (auto side : parent.sides) {
+        const bool any = std::any_of(side.points.begin(), side.points.end(), inside);
+        side.visible = side.visible && any;
+        side.hidden = side.hidden && any;
+        out.sides.push_back(std::move(side));
+    }
+    out.holeCircles = parent.holeCircles;
     for (const auto& [from, to] : {std::pair{&parent.marks, &out.marks}, std::pair{&parent.arcMarks, &out.arcMarks}}) {
         for (const auto& mark : *from) {
             if (inside(mark.at) && (!region.round || mark.radius < Distance(region.from, region.to))) {
@@ -1305,6 +1547,9 @@ std::string Key(const Frame& frame, const Cuts& cuts) {
     }
     for (const auto& overlay : cuts.overlays) {
         key << "over " << overlay.get() << ' ';
+    }
+    for (const auto& body : cuts.whole) {
+        key << "whole " << body << ' ';
     }
     return key.str();
 }
@@ -1579,7 +1824,7 @@ Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotat
         const TopoDS_Shape& shape = kernel::OcctShape(drawn);
         if (!shape.IsNull()) {
             // Working out hidden lines writes to the shape. A copy keeps the order of the edges.
-            impl_->bodies.push_back({std::move(body.id), BRepBuilderAPI_Copy(shape).Shape(), std::move(body.edgeIds), body.color, PlacedThreads(shape, body.threads)});
+            impl_->bodies.push_back({std::move(body.id), BRepBuilderAPI_Copy(shape).Shape(), std::move(body.edgeIds), body.color, PlacedThreads(shape, body.threads), body.staysWhole});
         }
     }
     for (const auto& annotation : impl_->annotations) {
@@ -1684,6 +1929,19 @@ const std::vector<FlatSheet>& Model::Flats(int source) const {
     return it != impl_->sources.end() && it->second.model ? it->second.model->Flats() : impl_->flats;
 }
 
+std::vector<std::string> Model::StayingWhole(int source) const {
+    if (const auto it = impl_->sources.find(source); it != impl_->sources.end() && it->second.model) {
+        return it->second.model->StayingWhole();
+    }
+    std::vector<std::string> out;
+    for (const auto& body : impl_->bodies) {
+        if (body.staysWhole) {
+            out.push_back(body.id);
+        }
+    }
+    return out;
+}
+
 void Model::SetPoser(Poser poser) {
     impl_->poser = std::move(poser);
 }
@@ -1768,6 +2026,9 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
             }
         }
         cuts.breakOuts = view.breakOuts;
+        if (cuts.half || !cuts.breakOuts.empty()) {
+            cuts.whole = {view.whole.begin(), view.whole.end()};
+        }
         for (const auto& slice : view.slices) {
             const View* source = FindView(sheet, slice.source);
             if (!source || Distance(slice.from, slice.to) < kSame) {

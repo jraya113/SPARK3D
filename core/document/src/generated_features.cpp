@@ -35,7 +35,7 @@ Frame FrameOf(const FeatureNode& f, const FeatureContext& context) {
             return Frame::Failure(target.error);
         }
         if (target.face->info.surfaceType == kernel::FaceSurfaceType::Plane) {
-            frame = PlaneOfFace(target.face->info);
+            frame = PlacePlaneOf(target.face->info, f.placedFromArea);
             frame.origin = PointOnFace(f, frame);
         } else {
             const auto cylinder = kernel::DescribeCylinderFace(*target.body.shape, target.face->currentIndex);
@@ -345,7 +345,7 @@ Outcome SealRing(const FeatureNode& f, const FeatureContext& context) {
         if (!target.face) {
             return Fail(target.error);
         }
-        frame = PlaneOfFace(target.face->info);
+        frame = PlacePlaneOf(target.face->info, f.placedFromArea);
         frame.origin = PointOnFace(f, frame);
         diameter = Get(f, param::kDiameter, 40.0);
         how = SealUse::Flat;
@@ -385,7 +385,7 @@ kernel::Result<std::vector<BoltPlace>> BoltPlaces(const FeatureNode& f, const Fe
     if (!target.face) {
         return Out::Failure(target.error);
     }
-    const Plane3 plane = PlaneOfFace(target.face->info);
+    const Plane3 plane = PlacePlaneOf(target.face->info, f.placedFromArea);
     const Vec3 into = plane.normal * -1.0;
     if (!f.targetFaceIds.empty()) {
         std::vector<BoltPlace> places;

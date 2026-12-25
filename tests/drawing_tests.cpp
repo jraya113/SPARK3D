@@ -208,6 +208,74 @@ TEST(DrawingViews, NewViewsFindAFreePlace) {
     EXPECT_NEAR(std::hypot(FreeCenter(sheet, model, huge).u - middle.u, FreeCenter(sheet, model, huge).v - middle.v), 0.0, 1.0e-9) << "nothing is free";
 }
 
+TEST(DrawingViews, NewViewsAndTablesStayOffWhatIsThere) {
+    const Model model({Body("body", Plate())});
+    DocumentInfo info;
+    for (int i = 0; i < 12; ++i) {
+        info.parts.push_back({{"body"}, "", "Part " + std::to_string(i), "Steel"});
+    }
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    const auto isClear = [&](const Vec2& low, const Vec2& high, int own) {
+        const auto taken = TakenAreas(drawing, 0, model, info);
+        return std::none_of(taken.begin(), taken.end(), [&](const Area& other) {
+            return other.owner != own && low.u < other.high.u && other.low.u < high.u && low.v < other.high.v && other.low.v < high.v;
+        });
+    };
+    // A note stands where the next view would go.
+    const View view = BaseView(StandardView::Top);
+    const Vec2 middle = FreeCenter(sheet, model, view);
+    Note note;
+    note.text = "Break all sharp edges";
+    note.at = middle;
+    AddNote(drawing, sheet, note);
+    const Vec2 at = FreeCenter(sheet, model, view, TakenAreas(drawing, 0, model, info));
+    const int first = PlaceView(drawing, sheet, model, view, at);
+    const auto geometry = model.Geometry(sheet, *FindView(sheet, first));
+    EXPECT_TRUE(isClear(ToSheet(*FindView(sheet, first), geometry->low), ToSheet(*FindView(sheet, first), geometry->high), first));
+
+    // A view lies where the parts list goes.
+    const Vec2 usual = TablePlace(sheet, TableKind::Parts);
+    const int second = PlaceView(drawing, sheet, model, view, {usual.u - 30.0, usual.v + 30.0});
+    const int list = AddTable(drawing, sheet, {0, TableKind::Parts, usual, 0, {}, {}});
+    const auto areaOf = [&](int id) {
+        const auto taken = TakenAreas(drawing, 0, model, info);
+        return *std::find_if(taken.begin(), taken.end(), [&](const Area& area) { return area.owner == id; });
+    };
+    EXPECT_FALSE(isClear(areaOf(list).low, areaOf(list).high, list));
+    MoveToFreePlace(drawing, 0, list, model, info);
+    EXPECT_TRUE(isClear(areaOf(list).low, areaOf(list).high, list));
+    const auto [blockLow, blockHigh] = TitleBlockArea(sheet);
+    EXPECT_FALSE(areaOf(list).high.u > blockLow.u + 1.0e-3 && areaOf(list).low.v < blockHigh.v - 1.0e-3) << "on the title block";
+
+    // On an empty sheet it goes to its usual place.
+    std::erase_if(sheet.views, [&](const View& each) { return each.id == second; });
+    sheet.tables.clear();
+    const int again = AddTable(drawing, sheet, {0, TableKind::Parts, usual, 0, {}, {}});
+    MoveToFreePlace(drawing, 0, again, model, info);
+    EXPECT_NEAR(FindTable(sheet, again)->at.v, usual.v, 1.0e-9);
+}
+
+TEST(DrawingViews, TheScaleCountsAllViews) {
+    const Model model({Body("body", Plate())});
+    const auto place = [&](Sheet& sheet, Drawing& drawing, double scale) {
+        View view = BaseView(StandardView::Top);
+        view.scale = scale;
+        const int first = PlaceView(drawing, sheet, model, view, {100.0, 180.0});
+        return std::vector<int>{first, PlaceView(drawing, sheet, model, view, {180.0, 180.0})};
+    };
+    const double scale = ScaleWithRoom(5.0, [&](double smaller) {
+        Drawing trial = NewDrawing();
+        const auto views = place(trial.sheets[0], trial, smaller);
+        return HaveRoom(trial.sheets[0], model, views, {});
+    });
+    EXPECT_DOUBLE_EQ(scale, 1.0) << "60 mm wide and 80 mm apart";
+    EXPECT_DOUBLE_EQ(ScaleWithRoom(5.0, [](double) { return false; }), 5.0);
+    Drawing one = NewDrawing();
+    const auto views = place(one.sheets[0], one, 1.0);
+    EXPECT_FALSE(HaveRoom(one.sheets[0], model, views, {{99, {90.0, 170.0}, {95.0, 175.0}}})) << "something is there";
+}
+
 TEST(DrawingViews, PartsAreDrawnApart) {
     const auto low = KernelAdapter::MakeBox(10.0, 10.0, 10.0);
     const auto high = KernelAdapter::MakeBox(10.0, 10.0, 10.0, {0.0, 0.0, 10.0});
@@ -1231,7 +1299,7 @@ TEST(DrawingFile, ReadsVersionOne) {
     drop("\"sketches\":[],");
     drop("\"pictures\":[],");
     drop("\"partOrder\":[],");
-    text.replace(text.find("\"version\":6"), 11, "\"version\":1");
+    text.replace(text.find("\"version\":7"), 11, "\"version\":1");
     const auto read = Parse(text);
     ASSERT_TRUE(read.ok) << read.error;
     EXPECT_EQ(read.value.sheets.size(), 1U);

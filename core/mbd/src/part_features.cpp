@@ -154,6 +154,7 @@ struct PartFeatures::Body {
     Items edges;
     std::map<std::string, int> faceIndex;
     std::map<std::string, int> edgeIndex;
+    std::vector<int> pieceOf; // For each face, the number of its solid
 
     [[nodiscard]] TopoDS_Shape Item(const Reference& reference) const {
         const auto& index = reference.edge ? edgeIndex : faceIndex;
@@ -176,6 +177,13 @@ PartFeatures::PartFeatures(const document::ICommandSession& session)
         body->shape = shape.value;
         TopExp::MapShapes(kernel::OcctShape(shape.value), TopAbs_FACE, body->faces);
         TopExp::MapShapes(kernel::OcctShape(shape.value), TopAbs_EDGE, body->edges);
+        body->pieceOf.assign(static_cast<std::size_t>(body->faces.Extent()), 0);
+        int piece = 0;
+        for (TopExp_Explorer solids(kernel::OcctShape(shape.value), TopAbs_SOLID); solids.More(); solids.Next(), ++piece) {
+            for (TopExp_Explorer faces(solids.Current(), TopAbs_FACE); faces.More(); faces.Next()) {
+                body->pieceOf.at(static_cast<std::size_t>(body->faces.FindIndex(faces.Current()) - 1)) = piece;
+            }
+        }
         const bool isMesh = kernel::IsMesh(shape.value); // Its faces have no surface to measure.
         for (const auto& face : isMesh ? std::vector<document::FaceRef>{} : session.ListFaces(summary.id)) {
             body->faceIndex.emplace(face.id, face.currentIndex);
@@ -214,6 +222,19 @@ const Feature* PartFeatures::Find(const Reference& reference) const {
 kernel::Shape PartFeatures::ShapeOf(const Reference& reference) const {
     const auto body = bodies_.find(reference.body);
     return body == bodies_.end() ? kernel::Shape{} : kernel::FromOcctShape(body->second->Item(reference));
+}
+
+bool PartFeatures::AreOnOnePiece(const Reference& face, const Reference& other) const {
+    const auto body = face.body == other.body ? bodies_.find(face.body) : bodies_.end();
+    if (body == bodies_.end()) {
+        return false;
+    }
+    const auto piece = [&](const Reference& of) {
+        const auto it = body->second->faceIndex.find(of.item);
+        const bool isKnown = it != body->second->faceIndex.end() && it->second >= 0 && it->second < static_cast<int>(body->second->pieceOf.size());
+        return isKnown ? body->second->pieceOf[static_cast<std::size_t>(it->second)] : -1;
+    };
+    return piece(face) >= 0 && piece(face) == piece(other);
 }
 
 Vec3 PartFeatures::Nearest(const Reference& reference, const Vec3& at) const {

@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "spark3d/kernel/surface_heal.hpp"
 #include "spark3d/viewport/measurement.hpp"
 #include "spark3d/viewport/section_cut.hpp"
 
@@ -14,6 +15,8 @@
 #include <QSignalBlocker>
 #include <QTabWidget>
 #include <QToolButton>
+
+#include <algorithm>
 
 namespace spark3d::ui::desktop {
 
@@ -200,11 +203,23 @@ void DesktopWorkspace::OnValidate() {
         return;
     }
     std::string error;
-    if (session_.ValidateAll(&error)) {
-        emit StatusMessage(tr("No faults found in the model."));
-    } else {
+    if (!session_.ValidateAll(&error)) {
         Refuse(QString::fromStdString(error));
+        return;
     }
+    for (const auto& body : session_.ListBodies()) {
+        const auto shape = session_.GetBodyShape(body.id);
+        const auto faults = kernel::FindFaults({shape.value}, 0.0);
+        if (std::ranges::count(faults.value, kernel::FaultKind::LineTouch, &kernel::Fault::kind) > 0) {
+            Refuse(tr("Parts of %1 touch only along a line. Such a part cannot be made. Let them overlap, or move them apart.").arg(NameOfPart(body.id)));
+            return;
+        }
+        if (std::ranges::count(faults.value, kernel::FaultKind::EmptyWall, &kernel::Fault::kind) > 0) {
+            Refuse(tr("%1 has a wall without thickness: a round face just reaches another face. Move it, or change its size.").arg(NameOfPart(body.id)));
+            return;
+        }
+    }
+    emit StatusMessage(tr("No faults found in the model."));
 }
 
 } // namespace spark3d::ui::desktop

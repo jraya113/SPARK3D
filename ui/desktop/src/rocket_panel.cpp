@@ -1,5 +1,6 @@
 #include "rocket_panel.hpp"
 
+#include "file_dialogs.hpp"
 #include "parameter_dialog.hpp"
 #include "rocket_lists.hpp"
 #ifdef SPARK3D_HAS_MOTOR_LOOKUP
@@ -739,8 +740,8 @@ QString RocketPanel::MotorProblem(const rocketry::RocketDesign& design) const {
 }
 
 void RocketPanel::AskForMotorFile() {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Read Motor File"), QString(),
-                                                      tr("Motor Files (*.eng *.rse)"));
+    const QString file = files::OpenFileName(this, tr("Read Motor File"), QString(),
+                                             tr("Motor Files (*.eng *.rse)"));
     if (!file.isEmpty()) {
         ReadMotorFile(file);
     }

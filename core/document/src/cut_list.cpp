@@ -7,6 +7,7 @@
 #include "spark3d/generators/frames.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -127,7 +128,11 @@ void Append(std::vector<CutListRow>& rows, CutListRow row) {
         return;
     }
     same->quantity += row.quantity;
-    same->bodyIds.insert(same->bodyIds.end(), row.bodyIds.begin(), row.bodyIds.end());
+    for (auto& id : row.bodyIds) {
+        if (std::ranges::find(same->bodyIds, id) == same->bodyIds.end()) {
+            same->bodyIds.push_back(std::move(id));
+        }
+    }
 }
 
 } // namespace
@@ -186,38 +191,46 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
             if (!own || !shape) {
                 continue;
             }
-            CutListRow row;
-            row.name = body.name;
-            row.volume = body.volume;
-            row.bodyIds = {body.id};
-            row.material = materialOf(body.id);
-            const std::string prefix = f.outputBodyId + ".p";
-            const std::size_t part = body.id.rfind(prefix, 0) == 0
-                                         ? static_cast<std::size_t>(std::atoi(body.id.c_str() + prefix.size())) - 1
-                                         : 0;
-            if (part < route.parts.size()) {
-                row.length = Rounded(route.parts[part].length, 0.1);
-                if (route.parts[part].kind == generators::PipePart::Kind::Elbow) {
-                    row.length = 0.0;
-                } else if (route.parts[part].kind == generators::PipePart::Kind::Tube && part < route.tubes.size()) {
-                    row.bends = BendsOf(route.tubes[part]);
-                    row.bent = !row.bends.empty();
-                }
+            // Mirror and the patterns keep their copies in the body that they repeat.
+            auto pieces = kernel::SolidsIn(shape.value);
+            if (pieces.size() < 2) {
+                pieces = {shape.value};
             }
-            if (const double area = AreaOf(f); isMember && area > 0.0) {
-                const auto along = LongestEdge(shape.value);
-                row.bent = IsBent(shape.value, body.volume, area, along);
-                if (row.bent) {
-                    row.length = Rounded(body.volume / area, 0.1);
-                } else {
-                    const auto facts = generators::MeasureMember(shape.value, *along);
-                    row.angles = true;
-                    row.length = Rounded(facts.length, 0.1);
-                    row.startAngle = Rounded(std::min(facts.startAngle, facts.endAngle), 0.1);
-                    row.endAngle = Rounded(std::max(facts.startAngle, facts.endAngle), 0.1);
+            for (const auto& piece : pieces) {
+                const double volume = pieces.size() == 1 ? body.volume : KernelAdapter::ComputeVolume(piece).value;
+                CutListRow row;
+                row.name = body.name;
+                row.volume = volume;
+                row.bodyIds = {body.id};
+                row.material = materialOf(body.id);
+                const std::string prefix = f.outputBodyId + ".p";
+                const std::size_t part = body.id.rfind(prefix, 0) == 0
+                                             ? static_cast<std::size_t>(std::atoi(body.id.c_str() + prefix.size())) - 1
+                                             : 0;
+                if (part < route.parts.size()) {
+                    row.length = Rounded(route.parts[part].length, 0.1);
+                    if (route.parts[part].kind == generators::PipePart::Kind::Elbow) {
+                        row.length = 0.0;
+                    } else if (route.parts[part].kind == generators::PipePart::Kind::Tube && part < route.tubes.size()) {
+                        row.bends = BendsOf(route.tubes[part]);
+                        row.bent = !row.bends.empty();
+                    }
                 }
+                if (const double area = AreaOf(f); isMember && area > 0.0) {
+                    const auto along = LongestEdge(piece);
+                    row.bent = IsBent(piece, volume, area, along);
+                    if (row.bent) {
+                        row.length = Rounded(volume / area, 0.1);
+                    } else {
+                        const auto facts = generators::MeasureMember(piece, *along);
+                        row.angles = true;
+                        row.length = Rounded(facts.length, 0.1);
+                        row.startAngle = Rounded(std::min(facts.startAngle, facts.endAngle), 0.1);
+                        row.endAngle = Rounded(std::max(facts.startAngle, facts.endAngle), 0.1);
+                    }
+                }
+                Append(rows, std::move(row));
             }
-            Append(rows, std::move(row));
         }
     }
     std::stable_sort(rows.begin(), rows.end(), [](const CutListRow& a, const CutListRow& b) {

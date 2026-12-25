@@ -83,6 +83,47 @@ const Sizes kAngleUs = Joined(
                      {"L 4 x 4 x 3/8", 4 * kInch, 4 * kInch, 0.375 * kInch, 0.375 * kInch, 0.375 * kInch}},
     tables::MoreAngleUs());
 
+/// The numbers in the name of a size: 2.5, 2.5 and 0.25 for "L 2-1/2 x 2-1/2 x 1/4".
+std::vector<double> NumbersIn(const std::string& name) {
+    std::vector<double> out;
+    const auto isDigit = [&](std::size_t at) { return at < name.size() && name[at] >= '0' && name[at] <= '9'; };
+    std::size_t at = 0;
+    const auto number = [&]() {
+        double value = 0.0;
+        double place = 0.0; // Of the next decimal
+        for (; isDigit(at) || (name[at] == '.' && place == 0.0 && isDigit(at + 1)); ++at) {
+            if (name[at] == '.') {
+                place = 0.1;
+            } else if (place > 0.0) {
+                value += place * (name[at] - '0');
+                place *= 0.1;
+            } else {
+                value = 10.0 * value + (name[at] - '0');
+            }
+        }
+        return value;
+    };
+    while (at < name.size()) {
+        if (!isDigit(at)) {
+            ++at;
+            continue;
+        }
+        double value = number();
+        double whole = 0.0;
+        if (at < name.size() && name[at] == '-' && isDigit(at + 1)) {
+            whole = value;
+            ++at;
+            value = number();
+        }
+        if (at < name.size() && name[at] == '/' && isDigit(at + 1)) {
+            ++at;
+            value /= number();
+        }
+        out.push_back(whole + value);
+    }
+    return out;
+}
+
 std::string Short(double value) {
     std::string text = std::to_string(value);
     text.erase(text.find_last_not_of('0') + 1);
@@ -363,6 +404,20 @@ const std::vector<ProfileSize>& ProfileSizes(ProfileFamily family) {
     }
     static const Sizes none;
     return none;
+}
+
+std::vector<std::size_t> SizesInOrder(ProfileFamily family) {
+    const auto& sizes = ProfileSizes(family);
+    std::vector<std::pair<std::vector<double>, std::size_t>> byNumber;
+    for (std::size_t i = 0; i < sizes.size(); ++i) {
+        byNumber.emplace_back(NumbersIn(sizes[i].name), i);
+    }
+    std::sort(byNumber.begin(), byNumber.end());
+    std::vector<std::size_t> out;
+    for (const auto& [numbers, place] : byNumber) {
+        out.push_back(place);
+    }
+    return out;
 }
 
 ProfileOutline OutlineOf(ProfileFamily family, const ProfileSize& s) {

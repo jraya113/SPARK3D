@@ -79,17 +79,15 @@ protected:
         workspace_->SyncDocument();
     }
 
-    /// True when something stands out from the background, which is one smooth shade per row.
+    /// True when the middle of the picture is mostly darker than the white background with the thin lines of the grid.
     bool ShowsModel() {
         const QImage image = workspace_->findChild<QQuickWidget*>()->grabFramebuffer();
-        int darkest = 255;
-        int lightest = 0;
+        std::vector<int> row;
         for (int x = image.width() / 4; x < image.width() * 3 / 4; ++x) {
-            const int gray = qGray(image.pixel(x, image.height() / 2));
-            darkest = std::min(darkest, gray);
-            lightest = std::max(lightest, gray);
+            row.push_back(qGray(image.pixel(x, image.height() / 2)));
         }
-        return lightest - darkest > 30;
+        std::sort(row.begin(), row.end());
+        return row[row.size() / 2] < 225;
     }
 
     void Mouse(QEvent::Type type, QPointF pos, Qt::MouseButtons buttons) {

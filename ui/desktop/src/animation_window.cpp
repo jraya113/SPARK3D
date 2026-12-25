@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "animation_player.hpp"
+#include "file_dialogs.hpp"
 #include "picked_file.hpp"
 #include "theme.hpp"
 #include "value_box.hpp"
@@ -374,8 +375,8 @@ void DesktopWorkspace::OnShowAnimation() {
         const QString pictures = tr("Numbered pictures (*.png)");
         QString chosen;
         const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).path() + QLatin1Char('/');
-        QString file = QFileDialog::getSaveFileName(&dialog, tr("Save Video"), folder + tr("Animation") + QStringLiteral(".avi"),
-                                                    kCoreCanOpenPickedFiles ? videos + QStringLiteral(";;") + pictures : videos, &chosen);
+        QString file = files::SaveFileName(&dialog, tr("Save Video"), folder + tr("Animation") + QStringLiteral(".avi"),
+                                           kCoreCanOpenPickedFiles ? videos + QStringLiteral(";;") + pictures : videos, &chosen);
         if (file.isEmpty()) {
             return;
         }

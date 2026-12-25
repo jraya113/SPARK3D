@@ -32,6 +32,8 @@ public:
     /// Shows every plane, also the hidden ones, because the user is asked for one.
     void SetChoosing(bool on);
     void SetVisible(bool on);
+    /// False leaves out the planes, axes and center of the origin, but not the work planes.
+    void SetOriginVisible(bool on);
     /// Leaves whole kinds of them out, except the selected one and those to choose from.
     void SetKinds(const ObjectVisibility& kinds);
     void Select(const std::string& id);
@@ -76,6 +78,7 @@ private:
     kernel::Vec3 high_{50.0, 50.0, 50.0};
     bool choosing_ = false;
     bool visible_ = true;
+    bool originVisible_ = true;
     ObjectVisibility kinds_;
     std::string selected_;
     std::string hover_;

@@ -3,6 +3,7 @@
 #include "spark3d/drawing/view_geometry.hpp"
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -129,11 +130,21 @@ struct HarnessSheet {
     std::string problem{}; // Why it cannot be laid flat
 };
 
+/// A line of the cut list: pieces that are the same.
+struct CutPart {
+    std::string name; // "SHS 60x60x4"
+    int quantity = 1;
+    double length = 0.0;                         // In mm. 0 for plates and fittings
+    std::optional<std::array<double, 2>> angles; // How far the ends are off a square cut, in degrees
+    double mass = 0.0;                           // Of one of them, in kg. 0 when it is not known
+};
+
 /// What one of the files of a drawing knows, see Source.
 struct SourceInfo {
     std::vector<Part> parts{};
     double density = 0.0;
     std::vector<std::vector<std::string>> versions{};
+    std::vector<CutPart> cuts{};
 };
 
 /// What the document knows, for the title block and the parts list.
@@ -148,6 +159,7 @@ struct DocumentInfo {
     std::string tolerances{};                             // The general tolerance of the model, as TitleBlock has it
     std::vector<HarnessSheet> harnesses{};
     std::vector<std::vector<std::string>> versions{};     // The sizes of the part. The first row has the headings
+    std::vector<CutPart> cuts{};
     /// The properties of the document by their names in capital letters, such as "PART NUMBER". A title block can
     /// have each of them in angle brackets, and the title, the number, the author and the revision come from here
     /// unless the drawing has its own.
@@ -229,7 +241,16 @@ int PlaceView(Drawing& drawing, Sheet& sheet, const Model& model, View view, con
 /// The middle of the part of the sheet that is free for views.
 [[nodiscard]] Vec2 FreeCenter(const Sheet& sheet);
 /// The place nearest to it where `view` does not lie on another view. That middle when there is none.
-[[nodiscard]] Vec2 FreeCenter(const Sheet& sheet, const Model& model, const View& view);
+/// `taken` is what else is on the sheet, see TakenAreas.
+[[nodiscard]] Vec2 FreeCenter(const Sheet& sheet, const Model& model, const View& view, const std::vector<Area>& taken = {});
+/// Around everything on the sheet that belongs to it: views, sizes, notes, symbols and tables.
+[[nodiscard]] std::vector<Area> TakenAreas(const Drawing& drawing, std::size_t sheet, const Model& model, const DocumentInfo& info);
+/// Whether these new views lie in the frame, and not on the title block, on each other or on what is taken.
+[[nodiscard]] bool HaveRoom(const Sheet& sheet, const Model& model, const std::vector<int>& views, const std::vector<Area>& taken);
+/// The largest usual scale up to `wanted` that has room. `wanted` when a tenth of it is still too large.
+[[nodiscard]] double ScaleWithRoom(double wanted, const std::function<bool(double)>& hasRoom);
+/// Moves a new table from its usual place to the nearest free one. It stays when there is none.
+void MoveToFreePlace(Drawing& drawing, std::size_t sheet, int table, const Model& model, const DocumentInfo& info);
 /// A usual scale of about twice that of the parent, for a detail view.
 [[nodiscard]] double DetailScale(double parentScale);
 

@@ -1,4 +1,5 @@
 #include "picture_file.hpp"
+#include "file_dialogs.hpp"
 
 #include <QBuffer>
 #include <QByteArray>
@@ -30,7 +31,7 @@ QString AskForPicture(QWidget* parent, const QString& title, const QString& fold
             endings << QStringLiteral("*.") + QString::fromLatin1(format);
         }
     }
-    return QFileDialog::getOpenFileName(parent, title, folder, Tr("Pictures (%1)").arg(endings.join(QLatin1Char(' '))));
+    return files::OpenFileName(parent, title, folder, Tr("Pictures (%1)").arg(endings.join(QLatin1Char(' '))));
 }
 
 std::shared_ptr<const std::string> DataOfPicture(const QImage& picture) {

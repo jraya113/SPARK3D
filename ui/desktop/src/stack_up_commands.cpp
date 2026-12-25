@@ -1,5 +1,6 @@
 // The panel that works out how far a distance may be off.
 #include "annotation_model.hpp"
+#include "file_dialogs.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "spark3d/mbd/stack_up.hpp"
@@ -307,7 +308,7 @@ void DesktopWorkspace::OnStackUp() {
         }
     });
     connect(save, &QPushButton::clicked, &panel, [&]() {
-        QString path = QFileDialog::getSaveFileName(&panel, tr("Save Report"), name->text() + QStringLiteral(".csv"), tr("Tables (*.csv)"));
+        QString path = files::SaveFileName(&panel, tr("Save Report"), name->text() + QStringLiteral(".csv"), tr("Tables (*.csv)"));
         if (path.isEmpty()) {
             return;
         }

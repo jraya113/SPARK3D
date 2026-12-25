@@ -3,6 +3,7 @@
 
 #include "drawing_canvas.hpp"
 #include "drawing_panel.hpp"
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
@@ -264,7 +265,7 @@ void DesktopWorkspace::OnOwnSymbol() {
         drawingCanvas_->SetTool(DrawingCanvas::Tool::SymbolFrame);
         return;
     }
-    const QString file = QFileDialog::getOpenFileName(this, tr("Open Symbol"), QString(), tr("DXF Files (*.dxf)"));
+    const QString file = files::OpenFileName(this, tr("Open Symbol"), QString(), tr("DXF Files (*.dxf)"));
     if (file.isEmpty()) {
         return;
     }

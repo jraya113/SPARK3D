@@ -5,6 +5,7 @@
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
+#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
@@ -49,7 +50,7 @@ void DesktopWorkspace::OnNewDrawing() {
     }
     if (byTouch_) { // A tablet has no tabs, so its drawings stay with their model.
         if (atHome_) {
-            const QString model = QFileDialog::getOpenFileName(this, tr("Choose What to Draw"), QString(), ModelFilter());
+            const QString model = files::OpenFileName(this, tr("Choose What to Draw"), QString(), ModelFilter());
             if (model.isEmpty() || !OpenInTab(model)) {
                 return;
             }
@@ -97,6 +98,9 @@ void DesktopWorkspace::StartDrawingFile(const Drawing& start, const QString& mod
     BeDrawingFile();
     drawing_.Reset(start);
     drawingStarted_ = true;
+    if (drawingCanvas_) {
+        drawingCanvas_->FitAll();
+    }
     if (!model.isEmpty()) {
         drawingFile_->latest = QString::fromStdString(document::ComponentFileName(ToPath(model)));
     }
@@ -303,7 +307,7 @@ drawing::DocumentInfo DesktopWorkspace::DrawingFileInfo() const {
             info.tolerances = drawn.info.tolerances;
             info.properties = drawn.info.properties;
         }
-        info.sources[id] = {drawn.info.parts, drawn.info.density, drawn.info.versions};
+        info.sources[id] = {drawn.info.parts, drawn.info.density, drawn.info.versions, drawn.info.cuts};
         info.harnesses.insert(info.harnesses.end(), drawn.info.harnesses.begin(), drawn.info.harnesses.end());
     }
     return info;
@@ -352,7 +356,7 @@ std::vector<QString> DesktopWorkspace::FilesToDraw() const {
 
 QString DesktopWorkspace::AskWhatToDraw() {
     const QString near = drawingFile_ && !drawingFile_->latest.isEmpty() ? QFileInfo(drawingFile_->latest).absolutePath() : QString();
-    const QString file = QFileDialog::getOpenFileName(this, tr("Choose What to Draw"), near, ModelFilter());
+    const QString file = files::OpenFileName(this, tr("Choose What to Draw"), near, ModelFilter());
     return file.isEmpty() ? QString() : QString::fromStdString(document::ComponentFileName(ToPath(file)));
 }
 
