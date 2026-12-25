@@ -21,7 +21,7 @@ namespace spark3d::viewport {
 class BodyGroups {
 public:
     /// Below this number of actors they draw themselves.
-    static constexpr std::size_t kFewest = 128;
+    static constexpr std::size_t kFewest = 32;
 
     explicit BodyGroups(vtkRenderer* renderer);
     ~BodyGroups();

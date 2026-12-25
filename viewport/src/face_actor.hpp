@@ -1,6 +1,8 @@
 #pragma once
 
+#include <vtkDataObject.h>
 #include <vtkOpenGLActor.h>
+#include <vtkSmartPointer.h>
 
 namespace spark3d::viewport {
 
@@ -43,6 +45,9 @@ protected:
 private:
     bool drawn_ = true;
     bool grouped_ = false;
+    vtkMapper* mapperOfMesh_ = nullptr; // Only to compare
+    vtkMTimeType mapperTime_ = 0;
+    vtkSmartPointer<vtkDataObject> mesh_;
     vtkMTimeType boundsTime_ = 0; // Of the box in Bounds. 0: none
 };
 

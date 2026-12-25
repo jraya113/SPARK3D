@@ -1,5 +1,6 @@
 // Bodies are drawn together from BodyGroups::kFewest of them on. Nobody may see a difference. These tests need OpenGL.
 #include "body_groups.hpp"
+#include "face_actor.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
@@ -13,13 +14,18 @@
 #include <vtkCellArray.h>
 #include <vtkDataArray.h>
 #include <vtkMapper.h>
+#include <vtkMatrix4x4.h>
 #include <vtkNew.h>
 #include <vtkPointData.h>
+#include <vtkPoints.h>
 #include <vtkPolyData.h>
+#include <vtkPolyDataMapper.h>
 #include <vtkRenderWindow.h>
 #include <vtkRenderer.h>
+#include <vtkSmartPointer.h>
 #include <vtkUnsignedCharArray.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdlib>
@@ -39,9 +45,10 @@ using viewport::ModelScene;
 
 namespace {
 
-constexpr int kSide = 10;
+constexpr int kSide = 5;
 constexpr int kShown = kSide * kSide; // In the picture
 constexpr int kMore = 60;             // Far beside it
+static_assert(kShown < static_cast<int>(viewport::BodyGroups::kFewest) && kShown + kMore > static_cast<int>(viewport::BodyGroups::kFewest));
 
 std::string IdOf(int i) {
     return "body_" + std::to_string(i + 1);
@@ -93,11 +100,11 @@ struct Stage {
         }
         scene->Sync(bodies);
         viewport::CameraState camera;
-        camera.focalPoint = {95.0, 95.0, 0.0};
-        camera.position = {95.0, -205.0, 400.0};
+        camera.focalPoint = {45.0, 45.0, 0.0};
+        camera.position = {45.0, -255.0, 400.0};
         camera.viewUp = {0.0, 0.0, 1.0};
         camera.parallelProjection = true;
-        camera.parallelScale = 125.0;
+        camera.parallelScale = 62.0;
         scene->SetCamera(camera);
     }
 
@@ -157,12 +164,12 @@ TEST_F(ManyBodiesTest, AFewDrawingStepsMakeTheSamePicture) {
 }
 
 TEST_F(ManyBodiesTest, ColorsOfBodiesAndFacesStay) {
-    BodyLook red{IdOf(33), "", std::array{0.9, 0.1, 0.1}};
-    BodyLook faces{IdOf(55), "", std::nullopt};
+    BodyLook red{IdOf(7), "", std::array{0.9, 0.1, 0.1}};
+    BodyLook faces{IdOf(12), "", std::nullopt};
     for (int face = 0; face < 9; face += 2) {
         faces.faces[face] = {0.1, 0.8, 0.1};
     }
-    BodyLook glass{IdOf(44), "", std::nullopt};
+    BodyLook glass{IdOf(16), "", std::nullopt};
     glass.opacity = 0.4;
     ExpectSamePicture([&](ModelScene& scene) { scene.SetBodyLooks({red, faces, glass}); }, "colors");
     ExpectSamePicture([&](ModelScene& scene) { scene.SetBodyLooks({}); }, "no colors");
@@ -170,14 +177,14 @@ TEST_F(ManyBodiesTest, ColorsOfBodiesAndFacesStay) {
 }
 
 TEST_F(ManyBodiesTest, HiddenBodiesDisappearAndComeBack) {
-    ExpectSamePicture([](ModelScene& scene) { scene.SetHiddenBodies({IdOf(5), IdOf(50), IdOf(51)}); }, "hidden");
+    ExpectSamePicture([](ModelScene& scene) { scene.SetHiddenBodies({IdOf(5), IdOf(12), IdOf(13)}); }, "hidden");
     ExpectSamePicture([](ModelScene& scene) { scene.SetHiddenBodies({}); }, "shown");
 }
 
 TEST_F(ManyBodiesTest, DraggedBodiesMoveInEveryPicture) {
     for (int step = 1; step <= 20; ++step) {
-        BodyShift shift{IdOf(45), {}};
-        shift.motion.origin = {6.0 * step, 2.0 * step, 15.0};
+        BodyShift shift{IdOf(5), {}};
+        shift.motion.origin = {3.0 * step, 1.0 * step, 15.0};
         ExpectSamePicture([&](ModelScene& scene) { scene.SetBodyShifts({shift}); }, "step " + std::to_string(step));
     }
     EXPECT_LE(many_.DrawnProps(), 14); // It draws itself while it moves.
@@ -197,7 +204,7 @@ TEST_F(ManyBodiesTest, EveryStyleLooksTheSame) {
 
 TEST_F(ManyBodiesTest, SectionsCutGroupsToo) {
     viewport::SectionView cut;
-    cut.first.origin = {95.0, 95.0, 2.0};
+    cut.first.origin = {45.0, 45.0, 2.0};
     cut.first.normal = {0.0, 0.0, 1.0};
     cut.first.xDir = {1.0, 0.0, 0.0};
     ExpectSamePicture([&](ModelScene& scene) { scene.SetSectionView(cut); }, "cut");
@@ -217,7 +224,7 @@ TEST_F(ManyBodiesTest, NewAndRemovedBodiesAreFollowed) {
     ExpectSamePicture([](ModelScene&) {}, "plain", false);
     const auto without = [](Stage& stage) {
         auto bodies = stage.bodies;
-        bodies.erase(bodies.begin() + 40, bodies.begin() + 45);
+        bodies.erase(bodies.begin() + 10, bodies.begin() + 15);
         stage.scene->Sync(bodies);
         return stage.Draw();
     };
@@ -245,6 +252,41 @@ TEST_F(ManyBodiesTest, BodiesInGroupsArePicked) {
         }
     }
     EXPECT_GT(hits, 10);
+}
+
+TEST(FaceActorTest, ItsBoxFollowsAnotherOrAChangedMesh) {
+    const auto mesh = [](double size) {
+        vtkNew<vtkPoints> points;
+        points->InsertNextPoint(0.0, 0.0, 0.0);
+        points->InsertNextPoint(size, 0.0, 0.0);
+        points->InsertNextPoint(0.0, size, 0.0);
+        vtkNew<vtkCellArray> triangles;
+        triangles->InsertNextCell({0, 1, 2});
+        auto made = vtkSmartPointer<vtkPolyData>::New();
+        made->SetPoints(points);
+        made->SetPolys(triangles);
+        return made;
+    };
+    vtkNew<viewport::FaceActor> actor;
+    vtkNew<vtkPolyDataMapper> mapper;
+    mapper->SetInputData(mesh(10.0));
+    actor->SetMapper(mapper);
+    actor->SetGrouped(true);
+    EXPECT_DOUBLE_EQ(actor->GetBounds()[1], 10.0);
+    const auto larger = mesh(20.0);
+    mapper->SetInputData(larger);
+    EXPECT_DOUBLE_EQ(actor->GetBounds()[1], 20.0);
+    larger->GetPoints()->SetPoint(1, 30.0, 0.0, 0.0);
+    larger->GetPoints()->Modified();
+    EXPECT_DOUBLE_EQ(actor->GetBounds()[1], 30.0);
+    vtkNew<vtkMatrix4x4> place;
+    place->SetElement(0, 3, 5.0);
+    actor->SetUserMatrix(place);
+    EXPECT_DOUBLE_EQ(actor->GetBounds()[1], 35.0);
+    vtkNew<vtkPolyDataMapper> other;
+    other->SetInputData(mesh(1.0));
+    actor->SetMapper(other);
+    EXPECT_DOUBLE_EQ(actor->GetBounds()[1], 6.0);
 }
 
 TEST(SharedTrianglesTest, CopiesHaveTheSizeOfAPartThatIsMeshedAlone) {

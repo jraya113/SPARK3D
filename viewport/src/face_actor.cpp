@@ -14,9 +14,15 @@ vtkStandardNewMacro(FaceActor);
 
 vtkMTimeType FaceActor::ShownTime() {
     vtkMapper* mapper = GetMapper();
-    vtkDataObject* mesh = mapper ? mapper->GetInputDataObject(0, 0) : nullptr;
+    const vtkMTimeType mapperTime = mapper ? mapper->GetMTime() : 0;
+    if (mapper != mapperOfMesh_ || mapperTime != mapperTime_) {
+        // Asking a mapper for its mesh is slow. It can only have another one after it changed.
+        mapperOfMesh_ = mapper;
+        mapperTime_ = mapperTime;
+        mesh_ = mapper ? mapper->GetInputDataObject(0, 0) : nullptr;
+    }
     vtkMatrix4x4* place = GetUserMatrix();
-    return std::max({GetMTime(), mapper ? mapper->GetMTime() : 0, mesh ? mesh->GetMTime() : 0, place ? place->GetMTime() : 0});
+    return std::max({GetMTime(), mapperTime, mesh_ ? mesh_->GetMTime() : 0, place ? place->GetMTime() : 0});
 }
 
 double* FaceActor::GetBounds() {
