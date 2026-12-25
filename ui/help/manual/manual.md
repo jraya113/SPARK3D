@@ -90,7 +90,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 These came with v0.8.0-review.11, after v0.8.0-review.10:
 
 - **New file endings:** parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`. SPARK3D still opens your old files and [gives them the new ending](#files). Older versions cannot open files that this version has saved, so update all your devices together.
-- **Learn by example:** four [examples](#examples) go step by step from the first sketch to the drawing, with pictures and links to videos.
+- **Learn by example:** four [examples](#examples) go step by step from the first sketch to the drawing, with pictures. Their videos are not on the internet yet.
 - **Parts from 3D scans:** [Fit Freeform Surface](#fitFreeformButton) follows sculpted places, [Make Solid](#scanSolidButton) closes the surfaces to a solid, and [Find Features](#findFeaturesButton) turns that into a part with sizes you can change.
 - **Frames and welds:** a [Cut List](#cutListButton) with lengths and end angles, also on drawings, and frames along the lines of a 3D sketch.
 - **Large assemblies:** they open much faster and turn smoothly.
