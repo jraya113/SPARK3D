@@ -437,7 +437,7 @@ TEST_F(PhoneWindowTest, MetalIsBrightInEveryLight) {
         }
         Draw();
         Shot(QStringLiteral("metal ") + QLatin1String(light));
-        const QImage image = window_->screen()->grabWindow(window_->winId()).toImage();
+        const QImage image = view_->grabFramebuffer();
         int dark = 0;
         for (int y = image.height() / 4; y < image.height() * 3 / 4; ++y) {
             for (int x = 0; x < image.width(); ++x) {
