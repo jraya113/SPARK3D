@@ -286,7 +286,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         return;
     }
     const bool followsLines = type == FeatureType::Frame || type == FeatureType::Pipe || type == FeatureType::Harness;
-    const bool noLines = followsLines && session_.ListBodies().empty();
+    const bool noLines = followsLines && session_.ListBodies().empty() && !HasSpaceSketch();
     if ((NeedsSketch(type) || noLines) && !HasSketch() && !fromLine) {
         if (!OnTablet() && (type == FeatureType::Coil || type == FeatureType::Emboss)) {
             StartWithSketch(type == FeatureType::Coil ? "model.coil" : "model.emboss");
