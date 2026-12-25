@@ -55,8 +55,8 @@ The processor and the memory matter most. [Realistic pictures](#render) and [sim
 | Assembly | Time to open | Most memory | Pictures per second while the view turns |
 | --- | --- | --- | --- |
 | 10 parts | 0.3 s | 465 MB | 169 to 185 |
-| 100 parts | 2 s | 623 MB | 47 to 59 |
-| 1,000 parts | 22 s | 1.9 GB | 5 to 6, which looks jerky |
+| 100 parts | 1 s | 579 MB | 127 to 143 |
+| 1,000 parts | 3.5 s | 1.4 GB | 42 to 49 |
 
 | Calculation | Time | Most memory |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ The processor and the memory matter most. [Realistic pictures](#render) and [sim
 | Stress study with 24,032 elements | 14 s | 788 MB, and SPARK3D itself |
 | Realistic picture of 10 parts, 1920 × 1080, 128 passes | 43 s | 2.2 GB |
 
-The assemblies were simple: plain housings, all fixed in place and without joints. Real assemblies take longer. Except for the start, a test program with the same window and libraries did the measuring, and the files had been opened before. Computers with a separate graphics card or less memory were not measured.
+The assemblies were simple: plain housings, many of them alike, all fixed in place and without joints. Real assemblies take longer, above all when every part is different. Except for the start, a test program with the same window and libraries did the measuring, and the files had been opened before. Computers with a separate graphics card or less memory were not measured.
 
 ### Make your first part {#first-part}
 
