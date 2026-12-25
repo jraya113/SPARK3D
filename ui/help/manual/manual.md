@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.10. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.11. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -87,18 +87,16 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.10, after v0.8.0-review.9:
+These came with v0.8.0-review.11, after v0.8.0-review.10:
 
-- **PDM vault in Google Drive:** a [vault](#pdm-drive) can be kept there instead of on a computer of yours, and opens on computers, Android tablets and phones. The list of the PDM tab shows the type of each file and a preview.
-- **SolidWorks and Inventor parts:** SPARK3D opens [`.sldprt` and `.ipt` files](#native-parts). When it can rebuild all their steps, you can change them like your own.
-- **STEP files:** the [colors and materials](#formats) of the parts stay when you open and export them.
-- **3D scans:** [Find Regions](#findRegionsButton) divides the mesh of a scan into its faces, [Fit Surfaces](#fitSurfacesButton) puts exact surfaces with sizes on them, [Place Scan](#placeScanButton) lines a scan up with the axes, and [Scan Deviation](#scanDeviationButton) shows how far a model is from it. These are for Windows and Linux.
-- **Detailed meshes:** [Import](#importButton) and [Convert to Solid](#meshToSolidButton) no longer end the program with some of them. A window with **Cancel** shows while they work.
-- **Realistic pictures:** each part of an assembly can have its own [material](#renderMaterialsButton).
-- **Android:** the app is part of this version. [Phones](#phone) show drawings too, and tablets and phones open files from a [vault](#pdm-tablet).
-- **Questions by voice:** click the microphone in the description of an icon to [ask the manual](#askManual). This is for Windows and Linux.
-- **This manual:** chapters on [setting up a vault](#pdm-set-up), with videos, and on [what your computer needs](#computer).
-- **Logo:** SPARK3D has a new logo and app icon.
+- **New file endings:** parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`. SPARK3D still opens your old files and [gives them the new ending](#files). Older versions cannot open files that this version has saved, so update all your devices together.
+- **Learn by example:** four [examples](#examples) go step by step from the first sketch to the drawing, with pictures and links to videos.
+- **Parts from 3D scans:** [Fit Freeform Surface](#fitFreeformButton) follows sculpted places, [Make Solid](#scanSolidButton) closes the surfaces to a solid, and [Find Features](#findFeaturesButton) turns that into a part with sizes you can change.
+- **Frames and welds:** a [Cut List](#cutListButton) with lengths and end angles, also on drawings, and frames along the lines of a 3D sketch.
+- **Large assemblies:** they open much faster and turn smoothly.
+- **Tablets:** larger rows and a number pad in the panels, all sketch tools, and work planes that you can see and tap.
+- **Android:** metal and other finishes of the Look menu are no longer black, and phones show the colors of files.
+- **Corrections:** many in sketches, holes, patterns, assemblies and drawings.
 
 ## The window {#window}
 
