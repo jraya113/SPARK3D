@@ -2,9 +2,9 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "feature_form.hpp"
-#include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "material_catalog.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "part_files.hpp"
 #include "spark3d/document/body_to_part.hpp"
@@ -19,7 +19,6 @@
 #include <QAction>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QLineEdit>
 #include <QRegularExpression>
@@ -67,8 +66,10 @@ QString ProblemOfName(const QString& name, const QString& folder) {
     if (name.contains(kNotInFileNames) || name.endsWith(QLatin1Char('.'))) {
         return DesktopWorkspace::tr("A file cannot be named %1.").arg(name);
     }
-    if (QFileInfo::exists(QDir(folder).filePath(name + QStringLiteral(".spark3d")))) {
-        return DesktopWorkspace::tr("There is already a file %1.spark3d in the folder of the assembly.").arg(name);
+    for (const auto ending : package::kModelEndings) {
+        if (const QString file = name + QString::fromUtf8(ending.data(), static_cast<qsizetype>(ending.size())); QFileInfo::exists(QDir(folder).filePath(file))) {
+            return DesktopWorkspace::tr("There is already a file %1 in the folder of the assembly.").arg(file);
+        }
     }
     return {};
 }
@@ -136,7 +137,7 @@ void DesktopWorkspace::OnCreateComponent() {
         }
         f = form.Read();
     }
-    const QString file = QDir(QFileInfo(documentPath_).absolutePath()).filePath(QString::fromStdString(f.name) + QStringLiteral(".spark3d"));
+    const QString file = QDir(QFileInfo(documentPath_).absolutePath()).filePath(QString::fromStdString(f.name) + EndingOfNew(package::OwnFile::Part));
     document::DocumentState state;
     document::SetUnit(state, Unit());
     if (const auto saved = document::SaveDocument(state, ToPath(file)); !saved) {
@@ -286,15 +287,11 @@ void DesktopWorkspace::OnMakePart() {
     const auto summaries = session_.ListBodies();
     const auto summary = std::find_if(summaries.begin(), summaries.end(), [&](const auto& b) { return b.id == body; });
     const QString suggestion = QDir(QFileInfo(documentPath_).absolutePath())
-                                   .filePath(QString::fromStdString(summary->name.empty() ? body : summary->name) + QStringLiteral(".spark3d"));
-    files::Dialog dialog(this, tr("Make Part"), suggestion, tr("SPARK3D Documents (*.spark3d)"));
-    dialog.setAcceptMode(QFileDialog::AcceptSave);
-    dialog.setDefaultSuffix(QStringLiteral("spark3d"));
-    dialog.selectFile(suggestion);
-    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
+                                   .filePath(QString::fromStdString(summary->name.empty() ? body : summary->name) + EndingOfNew(package::OwnFile::Part));
+    const QString file = AskWhereToSave(this, tr("Make Part"), suggestion, package::OwnFile::Part);
+    if (file.isEmpty()) {
         return;
     }
-    const QString file = dialog.selectedFiles().front();
     if (DocumentAt(file)) {
         Refuse(tr("%1 is open. Choose another name for the part.").arg(QFileInfo(file).fileName()));
         return;

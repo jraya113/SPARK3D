@@ -133,11 +133,12 @@ TEST_F(DesktopConfigurationTest, ExportsOneFileForEachVersion) {
             menu->findChild<QAction*>(QStringLiteral("export_") + QString::fromLatin1(ending))->trigger();
             EXPECT_EQ(Problem(dialog), "");
         });
-        const auto files = QDir(folder.path()).entryList({QStringLiteral("*.") + QString::fromLatin1(ending)}, QDir::Files);
-        EXPECT_EQ(files, (QStringList{QStringLiteral("Part1 - Large_wide.") + QString::fromLatin1(ending),
-                                      QStringLiteral("Part1 - Small.") + QString::fromLatin1(ending)}));
+        const QString written = QString::fromLatin1(ending) == QStringLiteral("spark3d") ? QStringLiteral("SPARK") : QString::fromLatin1(ending);
+        const auto files = QDir(folder.path()).entryList({QStringLiteral("*.") + written}, QDir::Files | QDir::CaseSensitive);
+        EXPECT_EQ(files, (QStringList{QStringLiteral("Part1 - Large_wide.") + written,
+                                      QStringLiteral("Part1 - Small.") + written}));
     }
-    ASSERT_TRUE(workspace.OpenFile(folder.filePath(QStringLiteral("Part1 - Large_wide.spark3d"))));
+    ASSERT_TRUE(workspace.OpenFile(folder.filePath(QStringLiteral("Part1 - Large_wide.SPARK"))));
     EXPECT_NEAR(Volume(body), 8000.0, 1e-6);
     EXPECT_TRUE(session.Configurations().rows.empty());
 }

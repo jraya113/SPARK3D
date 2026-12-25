@@ -77,15 +77,15 @@ protected:
         block.type = document::FeatureType::Box;
         block.parameters = {{"dx", 10.0}, {"dy", 20.0}, {"dz", 30.0}};
         ASSERT_TRUE(part.AddFeature(block).ok);
-        ASSERT_TRUE(document::SaveDocument(part.ExportState(), source / "Block.spark3d"));
+        ASSERT_TRUE(document::SaveDocument(part.ExportState(), source / "Block.SPARK"));
         document::ComponentLibrary library;
         document::DocumentSession assembly;
         document::FeatureNode placed;
         placed.type = document::FeatureType::Component;
-        placed.componentFile = document::ComponentFileName(source / "Block.spark3d");
+        placed.componentFile = document::ComponentFileName(source / "Block.SPARK");
         placed.component = library.Load(placed.componentFile);
         ASSERT_TRUE(assembly.AddFeature(placed).ok);
-        ASSERT_TRUE(document::SaveDocument(assembly.ExportState(), source / "Machine.spark3d"));
+        ASSERT_TRUE(document::SaveDocument(assembly.ExportState(), source / "Machine.SPARKS"));
         QFile text(folder.filePath(QStringLiteral("source/Notes.txt")));
         ASSERT_TRUE(text.open(QIODevice::WriteOnly));
         text.write("Oil it.");
@@ -95,7 +95,7 @@ protected:
         client.SignIn("Admin", "long password");
         Workspace files(client, about, ToPath(folder.filePath(QStringLiteral("admin"))), "desk");
         client.AddFolder(0, "Machines");
-        files.Add(files.PlanAdd({source / "Machine.spark3d", source / "Notes.txt"}, "Machines"), "First", false);
+        files.Add(files.PlanAdd({source / "Machine.SPARKS", source / "Notes.txt"}, "Machines"), "First", false);
     }
 
     void Wait() { ASSERT_TRUE(QTest::qWaitFor([this]() { return !viewer->Busy(); }, 20000)); }
@@ -222,13 +222,13 @@ TEST_F(VaultViewerTest, GetsAnAssemblyWithItsParts) {
     }
     QSignalSpy ready(viewer.get(), &VaultViewer::FilesReady);
     for (int time = 0; time < 2; ++time) { // The second time, both files are here already.
-        viewer->openFile(IdOf(QStringLiteral("Machine.spark3d")));
+        viewer->openFile(IdOf(QStringLiteral("Machine.SPARKS")));
         Wait();
         ASSERT_EQ(ready.size(), time + 1) << viewer->Error().toStdString();
         const auto files = ready.back().front().toStringList();
         ASSERT_EQ(files.size(), 2);
-        EXPECT_TRUE(files[0].endsWith(QStringLiteral("Workshop/Machines/Machine.spark3d"))) << files[0].toStdString();
-        EXPECT_TRUE(files[1].endsWith(QStringLiteral("Block.spark3d"))) << files[1].toStdString();
+        EXPECT_TRUE(files[0].endsWith(QStringLiteral("Workshop/Machines/Machine.SPARKS"))) << files[0].toStdString();
+        EXPECT_TRUE(files[1].endsWith(QStringLiteral("Block.SPARK"))) << files[1].toStdString();
         EXPECT_TRUE(QFileInfo::exists(files[0]) && QFileInfo::exists(files[1]));
     }
     VaultClient client(address);
@@ -248,7 +248,7 @@ TEST_F(VaultViewerTest, LooksIntoAVaultInGoogleDrive) {
         const auto about = client.Connect();
         client.SignIn("Ada", {});
         Workspace files(client, about, ToPath(folder.filePath(QStringLiteral("ada"))), "desk");
-        files.Add(files.PlanAdd({ToPath(folder.filePath(QStringLiteral("source/Machine.spark3d")))}, {}), "First", false);
+        files.Add(files.PlanAdd({ToPath(folder.filePath(QStringLiteral("source/Machine.SPARKS")))}, {}), "First", false);
     }
     const QString file = folder.filePath(QStringLiteral("client.json"));
     QFile client(file);
@@ -273,7 +273,7 @@ TEST_F(VaultViewerTest, LooksIntoAVaultInGoogleDrive) {
     ASSERT_TRUE(QTest::qWaitFor([this]() { return viewer->Step() == QStringLiteral("files") && !viewer->Busy(); }, 10000)) << viewer->Error().toStdString();
     EXPECT_EQ(viewer->Title(), QStringLiteral("Garage"));
     QSignalSpy ready(viewer.get(), &VaultViewer::FilesReady);
-    viewer->openFile(IdOf(QStringLiteral("Machine.spark3d")));
+    viewer->openFile(IdOf(QStringLiteral("Machine.SPARKS")));
     Wait();
     ASSERT_EQ(ready.size(), 1) << viewer->Error().toStdString();
     EXPECT_EQ(ready.front().front().toStringList().size(), 2); // With its part
@@ -308,7 +308,7 @@ TEST_F(VaultViewerTest, SearchesAndGoesBack) {
     Wait();
     EXPECT_FALSE(viewer->AtTop());
     ASSERT_EQ(viewer->Entries().size(), 1);
-    EXPECT_NE(IdOf(QStringLiteral("Block.spark3d")), -1);
+    EXPECT_NE(IdOf(QStringLiteral("Block.SPARK")), -1);
     viewer->goUp();
     Wait();
     EXPECT_TRUE(viewer->AtTop());
@@ -336,7 +336,7 @@ TEST_F(VaultViewerTest, WorksByTouch) {
     Picture("vault-files");
     QSignalSpy ready(viewer.get(), &VaultViewer::FilesReady);
     Tap(QStringLiteral("entry Notes.txt")); // Nothing on the phone can show it.
-    Tap(QStringLiteral("entry Block.spark3d"));
+    Tap(QStringLiteral("entry Block.SPARK"));
     ASSERT_TRUE(QTest::qWaitFor([&]() { return !ready.empty(); }, 20000)) << viewer->Error().toStdString();
     EXPECT_EQ(ready.size(), 1);
     Tap(QStringLiteral("vaultBack"));

@@ -217,7 +217,7 @@ TEST_F(DesktopInterfaceTest, CommandSearchRunsTheCommand) {
 
 TEST_F(DesktopInterfaceTest, HomePageListsRecentFiles) {
     AddBox(10, 10, 10);
-    const QString path = folder.filePath(QStringLiteral("bracket.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("bracket.SPARK"));
     PickFile(path);
     Run("file.save");
     Click(QStringLiteral("homeTab"));
@@ -226,7 +226,7 @@ TEST_F(DesktopInterfaceTest, HomePageListsRecentFiles) {
     EXPECT_TRUE(home->isVisible());
     EXPECT_FALSE(home->findChild<QLabel*>(QStringLiteral("homeLogo"))->pixmap().isNull());
     ASSERT_GE(recent->count(), 1);
-    EXPECT_TRUE(recent->item(0)->text().startsWith(QStringLiteral("bracket.spark3d")));
+    EXPECT_TRUE(recent->item(0)->text().startsWith(QStringLiteral("bracket.SPARK")));
 
     Run("file.new");
     EXPECT_TRUE(session.ListBodies().empty());

@@ -164,7 +164,7 @@ std::vector<AdaptiveChange> ChangesToAdapt(const ICommandSession& session) {
 
 kernel::Result<bool> AdaptFile(const AdaptiveChange& change, ComponentLibrary& library) {
     using Out = kernel::Result<bool>;
-    const auto path = ComponentPath(change.file);
+    const auto path = PresentPath(change.file);
     const auto state = LoadDocument(path, &library);
     if (!state) {
         return Out::Failure(state.error);

@@ -1,17 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Capital and small letters are the same in these patterns. The .spark3d endings are from older versions. -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-spark3d">
-    <comment>SPARK3D document</comment>
+    <comment>SPARK3D part</comment>
+    <glob pattern="*.spark"/>
     <glob pattern="*.spark3d"/>
+    <icon name="spark3d"/>
+  </mime-type>
+  <mime-type type="application/x-spark3d-assembly">
+    <comment>SPARK3D assembly</comment>
+    <glob pattern="*.sparks"/>
     <icon name="spark3d"/>
   </mime-type>
   <mime-type type="application/x-spark3d-presentation">
     <comment>SPARK3D presentation</comment>
+    <glob pattern="*.sparkp"/>
     <glob pattern="*.spark3dshow"/>
     <icon name="spark3d"/>
   </mime-type>
   <mime-type type="application/x-spark3d-drawing">
     <comment>SPARK3D drawing</comment>
+    <glob pattern="*.sparkd"/>
     <glob pattern="*.spark3ddraw"/>
     <icon name="spark3d"/>
   </mime-type>

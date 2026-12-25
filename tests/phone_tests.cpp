@@ -230,6 +230,18 @@ TEST_F(PhoneFilesTest, FindsThePartsOfAnAssemblyAndTheirParts) {
     EXPECT_NEAR(bodies[1].bounds.SizeX(), 30.0, 1e-6);
 }
 
+TEST_F(PhoneFilesTest, FindsPartsThatWereRenamed) {
+    // SPARK3D on a computer gave the part its new ending after the assembly was saved.
+    Write(At("project/pin.SPARK"), {Box(5.0)});
+    const auto entry = shelf_.Add(Write(At("project/door.SPARKS"), {Placed("pin.spark3d", 1)}));
+    ASSERT_TRUE(entry) << entry.error;
+    EXPECT_EQ(shelf_.AddParts(entry.value, ModelShelf::DocumentsIn(At("project"))), 1);
+    EXPECT_TRUE(ui::phone::MissingParts(entry.value.path).empty());
+    const auto model = ui::phone::LoadModel(entry.value.path);
+    ASSERT_TRUE(model) << model.error;
+    EXPECT_EQ(model.value.session.ListBodies().size(), 1U);
+}
+
 TEST_F(PhoneFilesTest, NeverWritesOutsideTheEntry) {
     Write(At("project/evil.spark3d"), {Box(5.0)});
     const auto entry = shelf_.Add(Write(At("project/main.spark3d"),

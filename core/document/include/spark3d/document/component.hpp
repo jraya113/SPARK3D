@@ -141,6 +141,8 @@ private:
 /// The way a file name is written in FeatureNode::componentFile: absolute, UTF-8, with "/".
 [[nodiscard]] std::string ComponentFileName(const std::filesystem::path& path);
 [[nodiscard]] std::filesystem::path ComponentPath(std::string_view file);
+/// The same, but where the file is now when it was renamed to a new ending, see package::PresentFile.
+[[nodiscard]] std::filesystem::path PresentPath(std::string_view file);
 
 /// True when `part` is `file` or contains it, so that placing it there would never end.
 [[nodiscard]] bool UsesFile(const ComponentPart& part, const std::filesystem::path& file);

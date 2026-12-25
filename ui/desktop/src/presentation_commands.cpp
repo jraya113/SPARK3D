@@ -4,6 +4,7 @@
 
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "render_settings.hpp"
@@ -91,15 +92,11 @@ void DesktopWorkspace::OnSaveAsPresentation() {
     }
 
     const QFileInfo model(documentPath_);
-    const QString suggestion = model.absolutePath() + QLatin1Char('/') + model.completeBaseName() + QStringLiteral(".spark3dshow");
-    files::Dialog dialog(this, tr("Save as Presentation"), suggestion, tr("SPARK3D Presentations (*.spark3dshow)"));
-    dialog.setAcceptMode(QFileDialog::AcceptSave);
-    dialog.setDefaultSuffix(QStringLiteral("spark3dshow"));
-    dialog.selectFile(suggestion);
-    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
+    const QString suggestion = model.absolutePath() + QLatin1Char('/') + model.completeBaseName() + EndingOfNew(package::OwnFile::Presentation);
+    const QString file = AskWhereToSave(this, tr("Save as Presentation"), suggestion, package::OwnFile::Presentation);
+    if (file.isEmpty()) {
         return;
     }
-    const QString file = dialog.selectedFiles().front();
     if (DocumentAt(file)) {
         Refuse(tr("%1 is open in another tab. Close it there first, or choose another name.").arg(QFileInfo(file).fileName()));
         return;
@@ -141,7 +138,7 @@ std::optional<kernel::Result<document::DocumentState>> DesktopWorkspace::LoadPre
             return std::nullopt;
         }
         found = files::OpenFileName(this, tr("Find %1").arg(QFileInfo(model).fileName()),
-                                    QFileInfo(file).absolutePath(), tr("SPARK3D Documents (*.spark3d)"));
+                                    QFileInfo(file).absolutePath(), ModelFilter());
         if (found->isEmpty()) {
             return std::nullopt;
         }
@@ -196,10 +193,10 @@ document::PresentationFile DesktopWorkspace::PresentationToSave(const QString& f
 // --- The model ---
 
 QDateTime DesktopWorkspace::PresentedFileTime() const {
-    QDateTime newest = QFileInfo(presentation_->model).lastModified();
+    QDateTime newest = QFileInfo(PresentFile(presentation_->model)).lastModified();
     for (const auto& f : session_.ListFeatures()) {
         if (f.type == document::FeatureType::Component && !generators::IsLibraryKey(f.componentFile)) {
-            const auto time = QFileInfo(QString::fromStdString(f.componentFile)).lastModified();
+            const auto time = QFileInfo(PresentFile(QString::fromStdString(f.componentFile))).lastModified();
             newest = time.isValid() ? std::max(newest, time) : newest;
         }
     }
@@ -207,7 +204,7 @@ QDateTime DesktopWorkspace::PresentedFileTime() const {
 }
 
 void DesktopWorkspace::UpdateFromChangedModel() {
-    if (presentation_ && QFileInfo::exists(presentation_->model) && PresentedFileTime() != presentation_->modelTime) {
+    if (presentation_ && QFileInfo::exists(PresentFile(presentation_->model)) && PresentedFileTime() != presentation_->modelTime) {
         OnUpdatePresentation();
     }
 }
@@ -216,10 +213,11 @@ void DesktopWorkspace::OnUpdatePresentation() {
     if (!RequirePresentation()) {
         return;
     }
-    const QString name = QFileInfo(presentation_->model).fileName();
+    const QString model = PresentFile(presentation_->model);
+    const QString name = QFileInfo(model).fileName();
     const bool wasModified = IsModified();
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    auto state = document::LoadDocument(ToPath(presentation_->model), &components_);
+    auto state = document::LoadDocument(ToPath(model), &components_);
     document::CommandResult loaded = document::CommandResult::Failure("Update", state.error);
     if (state) {
         state.value.records[std::string(kPresentationRecord)] = session_.Record(kPresentationRecord);

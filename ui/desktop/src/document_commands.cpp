@@ -3,6 +3,7 @@
 #include "drawing_canvas.hpp"
 #include "file_dialogs.hpp"
 #include "model_files.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "render_page.hpp"
@@ -496,7 +497,7 @@ void DesktopWorkspace::OnNewPresentation() {
         return;
     }
     if (session_.ListBodies().empty() || !homePage_->isHidden()) {
-        const QString model = files::OpenFileName(this, tr("Choose a Part or an Assembly"), QString(), tr("SPARK3D Documents (*.spark3d)"));
+        const QString model = files::OpenFileName(this, tr("Choose a Part or an Assembly"), QString(), ModelFilter());
         if (model.isEmpty() || !OpenInTab(model)) {
             return;
         }

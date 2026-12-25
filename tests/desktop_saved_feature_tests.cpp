@@ -42,7 +42,7 @@ protected:
     static void Ok(QDialog& panel) { panel.findChild<QPushButton*>(QStringLiteral("okButton"))->click(); }
     static QString Message(QDialog& panel) { return panel.findChild<QLabel*>(QStringLiteral("panelMessage"))->text(); }
 
-    const QString file = folder.filePath(QStringLiteral("Pocket.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("Pocket.SPARK"));
 };
 
 } // namespace
@@ -118,7 +118,7 @@ TEST_F(DesktopSavedFeatureTest, APocketIsKeptAndPutIntoAnotherPart) {
 
 TEST_F(DesktopSavedFeatureTest, AnOrdinaryPartIsNoSavedFeature) {
     AddBox(10, 10, 10);
-    const QString part = folder.filePath(QStringLiteral("part.spark3d"));
+    const QString part = folder.filePath(QStringLiteral("part.SPARK"));
     PickFile(part);
     Run("file.save_as");
     WhenFileDialogOpens(part);

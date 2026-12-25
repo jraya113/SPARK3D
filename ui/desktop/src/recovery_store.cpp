@@ -22,7 +22,7 @@ namespace spark3d::ui::desktop {
 namespace {
 
 constexpr auto kLock = "lock";
-constexpr auto kDocument = ".spark3d";
+constexpr auto kDocument = ".spark3d"; // Nobody sees the names of these copies, and older ones have it.
 constexpr auto kNote = ".json"; // Written last, so a copy without it is not complete.
 
 QString NoteOf(const QString& document) {

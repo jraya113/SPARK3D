@@ -3,6 +3,7 @@
 
 #include "browser_rows.hpp"
 #include "file_path.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "show_in_folder.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
@@ -366,7 +367,7 @@ void DesktopWorkspace::OnOpenFileLocation(const QString& file) {
         Refuse(tr("%1 is on another computer in the network that you did not want to use.").arg(name));
         return;
     }
-    const QFileInfo info(file);
+    const QFileInfo info(PresentFile(file));
     if (!QFileInfo(info.absolutePath()).isDir()) {
         Refuse(tr("The folder of %1 is not there any more: %2").arg(name, QDir::toNativeSeparators(info.absolutePath())));
         return;

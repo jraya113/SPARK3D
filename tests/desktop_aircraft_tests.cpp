@@ -77,7 +77,7 @@ TEST_F(DesktopAircraftTest, DesignOpensWithItsAuthorAndStaysInTheDocument) {
     });
     EXPECT_TRUE(workspace.IsModified());
 
-    const QString path = folder.filePath(QStringLiteral("drone.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("drone.SPARK"));
     QTimer::singleShot(0, [&]() {
         auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(save, nullptr);
@@ -194,7 +194,7 @@ TEST_F(DesktopAircraftTest, OwnDroneIsMadeAndMadeAgainWithOtherNumbers) {
         EXPECT_EQ(dialog.findChild<QLabel*>(QStringLiteral("aircraftCredit"))->text(), QStringLiteral("Camera drone"));
         dialog.reject();
     });
-    const QString path = folder.filePath(QStringLiteral("own.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("own.SPARK"));
     QTimer::singleShot(0, [&]() {
         auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(save, nullptr);

@@ -36,7 +36,7 @@ protected:
         return std::any_of(actions.begin(), actions.end(), [&](auto* a) { return tabs->widgetForAction(a) == button && a->isVisible(); });
     }
 
-    const QString assembly = folder.filePath(QStringLiteral("table.spark3d"));
+    const QString assembly = folder.filePath(QStringLiteral("table.SPARK"));
 };
 
 } // namespace
@@ -57,7 +57,7 @@ TEST_F(DesktopInPlaceTest, APartIsMadeInTheAssembly) {
     EXPECT_NEAR(leg.volume, 5000, 1e-6);
     EXPECT_NEAR(leg.bounds.min.z, 10, 1e-6) << "it stands on the plate";
     EXPECT_EQ(session.ListFeatures().back().name, "leg:1");
-    EXPECT_TRUE(QFile::exists(folder.filePath(QStringLiteral("leg.spark3d"))));
+    EXPECT_TRUE(QFile::exists(folder.filePath(QStringLiteral("leg.SPARK"))));
     EXPECT_EQ(workspace.findChildren<QToolButton*>(QStringLiteral("otherDocumentTab")).size(), 0) << "the tab of the part closes";
 
     // The name is taken now.
@@ -94,7 +94,7 @@ TEST_F(DesktopInPlaceTest, TheVersionThatIsPlacedIsEdited) {
     ASSERT_TRUE(session.SetGlobalParameter("Length", "60").ok);
     Run("asm.return");
     EXPECT_NEAR(Volume(LastBody()), 60 * 25, 1e-6) << Error();
-    const auto saved = spark3d::document::LoadDocument(folder.filePath(QStringLiteral("bar.spark3d")).toStdString());
+    const auto saved = spark3d::document::LoadDocument(folder.filePath(QStringLiteral("bar.SPARK")).toStdString());
     EXPECT_EQ(saved.value.configurations.active, "Short") << "the file still shows its own version";
     EXPECT_EQ(saved.value.configurations.Find("Long")->parameters.at("Length"), "60");
 }
@@ -102,7 +102,7 @@ TEST_F(DesktopInPlaceTest, TheVersionThatIsPlacedIsEdited) {
 TEST_F(DesktopInPlaceTest, ABodyBecomesAPart) {
     const auto body = AddBox(20, 20, 20, {200, 0, 0});
     Select(body);
-    PickFile(folder.filePath(QStringLiteral("cube.spark3d")));
+    PickFile(folder.filePath(QStringLiteral("cube.SPARK")));
     Click(QStringLiteral("makePartButton"));
     ASSERT_EQ(session.ListFeatures().size(), 2u) << Error();
     const auto made = session.ListFeatures().back();
@@ -130,7 +130,7 @@ TEST_F(DesktopInPlaceTest, BodiesBecomeLinkedPartsInAnAssembly) {
     ASSERT_TRUE(session.SetGlobalParameter("size", "20").ok);
     AddBox(20, 20, 20);
     AddBox(10, 10, 10, {50, 0, 0});
-    PickFile(folder.filePath(QStringLiteral("layout.spark3d")));
+    PickFile(folder.filePath(QStringLiteral("layout.SPARK")));
     Run("file.save_as");
     const auto make = [&](const std::function<void(QDialog&)>& act) {
         bool done = false;
@@ -159,15 +159,15 @@ TEST_F(DesktopInPlaceTest, BodiesBecomeLinkedPartsInAnAssembly) {
     EXPECT_EQ(title, "layout Assembly") << Error();
     ASSERT_EQ(session.ListBodies().size(), 2u);
     EXPECT_NEAR(session.ListBodies()[1].bounds.min.x, 50.0, 1e-6);
-    EXPECT_TRUE(QFileInfo::exists(folder.filePath(QStringLiteral("Lid.spark3d"))));
+    EXPECT_TRUE(QFileInfo::exists(folder.filePath(QStringLiteral("Lid.SPARK"))));
 
     // The first part changes, and the assembly shows it.
-    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("layout.spark3d"))));
+    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("layout.SPARK"))));
     auto lid = session.ListFeatures().at(1);
     lid.parameters["dz"] = 30.0;
     ASSERT_TRUE(session.UpdateFeature(lid).ok);
     Run("file.save");
-    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("layout Assembly.spark3d"))));
+    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("layout Assembly.SPARKS"))));
     Click(QStringLiteral("updateComponentsButton"));
     EXPECT_NEAR(session.ListBodies()[1].volume, 3000.0, 1e-6) << Error();
 }

@@ -14,6 +14,7 @@ target_link_libraries(spark3d_ui_vault
         Qt6::Core
     PRIVATE
         Qt6::Gui
+        spark3d::package
         spark3d::pdm_client
 )
 if(TARGET spark3d::pdm_vault) # A vault in Google Drive

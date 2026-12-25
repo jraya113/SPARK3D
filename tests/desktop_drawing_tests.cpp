@@ -439,7 +439,7 @@ TEST_F(DesktopDrawingTest, TheBrowserListsSheetsAndViews) {
 
 TEST_F(DesktopDrawingTest, DrawingIsSavedInTheDocument) {
     const int top = AddTopView();
-    PickFile(folder.filePath(QStringLiteral("plate.spark3d")));
+    PickFile(folder.filePath(QStringLiteral("plate.SPARK")));
     Run("file.save");
     EXPECT_FALSE(workspace.IsModified()) << status;
     Drag(At(top, 30, 20), At(top, 50, 20));
@@ -449,7 +449,7 @@ TEST_F(DesktopDrawingTest, DrawingIsSavedInTheDocument) {
     OpenTab(QStringLiteral("Drawing"));
     EXPECT_TRUE(TheSheet().views.empty());
     EXPECT_FALSE(workspace.IsModified());
-    ASSERT_TRUE(workspace.OpenFile(folder.filePath(QStringLiteral("plate.spark3d")))) << status;
+    ASSERT_TRUE(workspace.OpenFile(folder.filePath(QStringLiteral("plate.SPARK")))) << status;
     ASSERT_EQ(TheSheet().views.size(), 1U);
     EXPECT_FALSE(workspace.IsModified());
 }

@@ -276,7 +276,7 @@ TEST_F(ViewCubeTest, HomeAndFrontAreSavedWithTheDocument) {
     ClickZone({0, -1, 1});
     Choose("cube.homeFixed");
     const CameraState home = Camera();
-    const QString file = folder.filePath(QStringLiteral("cube.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("cube.SPARK"));
     PickFile(file);
     Run("file.save");
     EXPECT_NE(title.back(), '*') << status;

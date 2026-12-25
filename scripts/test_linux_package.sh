@@ -13,12 +13,19 @@ echo "[OK] installed, with the packages that it asks for"
 # Only for the test: a screen, and the tools that Linux desktops have for menus and file types.
 apt-get install -y -qq --no-install-recommends xvfb xauth desktop-file-utils shared-mime-info libglib2.0-bin > /dev/null
 desktop-file-validate /usr/share/applications/spark3d.desktop
-echo test > /tmp/part.spark3d
-gio info -a standard::content-type /tmp/part.spark3d | grep -q 'content-type: application/x-spark3d$'
+has_type() {
+    echo test > "/tmp/$1"
+    gio info -a standard::content-type "/tmp/$1" | grep -q "content-type: application/$2\$"
+}
+for ending in SPARK spark spark3d; do has_type "part.$ending" x-spark3d; done
+has_type assembly.SPARKS x-spark3d-assembly
+for ending in SPARKD spark3ddraw; do has_type "sheet.$ending" x-spark3d-drawing; done
+for ending in SPARKP spark3dshow; do has_type "show.$ending" x-spark3d-presentation; done
 gio mime application/x-spark3d | grep -q '^Default application.*spark3d.desktop$'
+gio mime application/x-spark3d-assembly | grep -q '^Default application.*spark3d.desktop$'
 gio mime application/x-spark3d-presentation | grep -q '^Default application.*spark3d.desktop$'
 gio mime application/x-spark3d-drawing | grep -q '^Default application.*spark3d.desktop$'
-echo "[OK] a double-click on a .spark3d file starts SPARK3D"
+echo "[OK] a double-click on a .SPARK file starts SPARK3D"
 
 xvfb-run -a timeout 120 spark3d --self-test /opt/spark3d/designs/openframe-5f/Top.step
 echo "[OK] the installed app starts and opens a file"

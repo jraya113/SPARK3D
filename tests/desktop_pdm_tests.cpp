@@ -277,12 +277,12 @@ TEST_F(DesktopPdmTest, AVaultInGoogleDriveNeedsNoServer) {
     EXPECT_EQ(google.Count("spark3dVault", "1"), 1);
     EXPECT_FALSE(Button("pdmUsersButton")->isEnabled()); // Only a server has users.
 
-    AddPart(QStringLiteral("housing.spark3d"), false);
+    AddPart(QStringLiteral("housing.SPARK"), false);
     ASSERT_EQ(Table()->rowCount(), 1) << Error();
-    EXPECT_EQ(Text("pdmTable", 0, 0), "housing.spark3d");
-    EXPECT_TRUE(QFile::exists(folder.filePath(QStringLiteral("copies/Garage/housing.spark3d"))));
+    EXPECT_EQ(Text("pdmTable", 0, 0), "housing.SPARK");
+    EXPECT_TRUE(QFile::exists(folder.filePath(QStringLiteral("copies/Garage/housing.SPARK"))));
     EXPECT_EQ(google.Count("spark3d", "content"), 1);
-    SelectFile(QStringLiteral("housing.spark3d"));
+    SelectFile(QStringLiteral("housing.SPARK"));
     Click("pdmCheckOutButton");
     Settle();
     EXPECT_EQ(Text("pdmTable", 0, 6), "ada");
@@ -372,7 +372,7 @@ TEST_F(DesktopPdmTest, TheVaultOpensFromTheHomePage) {
     };
     const int pdm = ribbon->count() - 1;
     Connect();
-    AddPart(QStringLiteral("bracket.spark3d"), true);
+    AddPart(QStringLiteral("bracket.SPARK"), true);
     Edit();
 
     Click("homeTab");
@@ -386,7 +386,7 @@ TEST_F(DesktopPdmTest, TheVaultOpensFromTheHomePage) {
     EXPECT_FALSE(Button("pdmAddDocumentButton")->isEnabled()) << "no document is shown";
 
     // Checking in saves the document behind it, and the vault stays in view.
-    SelectFile(QStringLiteral("bracket.spark3d"));
+    SelectFile(QStringLiteral("bracket.SPARK"));
     NextCheckIn(QStringLiteral("Added a foot"), false);
     Click("pdmCheckInButton");
     Settle();
@@ -402,7 +402,7 @@ TEST_F(DesktopPdmTest, TheVaultOpensFromTheHomePage) {
 
     // Opening a file from there shows the model.
     ribbon->setCurrentIndex(pdm);
-    SelectFile(QStringLiteral("bracket.spark3d"));
+    SelectFile(QStringLiteral("bracket.SPARK"));
     Click("pdmOpenButton");
     Settle();
     QApplication::processEvents();
@@ -418,15 +418,15 @@ TEST_F(DesktopPdmTest, TheVaultOpensFromTheHomePage) {
 TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
     Connect();
     ASSERT_TRUE(Page().IsConnected()) << Error();
-    AddPart(QStringLiteral("bracket.spark3d"), true);
+    AddPart(QStringLiteral("bracket.SPARK"), true);
     ASSERT_EQ(Table()->rowCount(), 1) << Error();
     EXPECT_EQ(Text("pdmTable", 0, 3), "1");
     EXPECT_EQ(Text("pdmTable", 0, 6), "ada");
-    ASSERT_TRUE(QFile::exists(Copy("bracket.spark3d")));
+    ASSERT_TRUE(QFile::exists(Copy("bracket.SPARK")));
 
     // The document is the copy now, so checking in saves it first.
     Edit();
-    SelectFile(QStringLiteral("bracket.spark3d"));
+    SelectFile(QStringLiteral("bracket.SPARK"));
     NextCheckIn(QStringLiteral("Added a foot"), false);
     Click("pdmCheckInButton");
     Settle();
@@ -446,7 +446,7 @@ TEST_F(DesktopPdmTest, TracksVersionsOfTheOpenDocument) {
     Click("pdmCheckInButton");
     Settle();
     QObject::disconnect(listening);
-    EXPECT_EQ(told, QStringLiteral("Checked in 1 file. No changes, so no new version and no comment: bracket.spark3d."));
+    EXPECT_EQ(told, QStringLiteral("Checked in 1 file. No changes, so no new version and no comment: bracket.SPARK."));
     EXPECT_EQ(Text("pdmTable", 0, 3), "2");
     EXPECT_EQ(Text("pdmTable", 0, 6), "");
 
@@ -488,7 +488,7 @@ TEST_F(DesktopPdmTest, TabletWorksInAWindowOfItsOwn) {
     ASSERT_TRUE(Page().IsConnected()) << Error();
 
     AddBox(10, 20, 30);
-    const QString file = folder.filePath(QStringLiteral("bracket.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("bracket.SPARK"));
     QTimer::singleShot(0, [file]() {
         auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(save, nullptr);
@@ -523,7 +523,7 @@ TEST_F(DesktopPdmTest, TabletWorksInAWindowOfItsOwn) {
 
 TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
     Connect();
-    AddPart(QStringLiteral("bracket.spark3d"), false);
+    AddPart(QStringLiteral("bracket.SPARK"), false);
     ASSERT_EQ(Table()->rowCount(), 1) << Error();
     Edit();
     Next<QMessageBox>([](QMessageBox& box) {
@@ -540,7 +540,7 @@ TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
     vault->CheckOut(ada, {part}, "tablet");
     Next<QMessageBox>(checkOut);
     Next<QMessageBox>([](QMessageBox& box) {
-        EXPECT_TRUE(box.text().contains(QStringLiteral("bracket.spark3d was not saved"))) << box.text().toStdString();
+        EXPECT_TRUE(box.text().contains(QStringLiteral("bracket.SPARK was not saved"))) << box.text().toStdString();
         EXPECT_TRUE(box.text().contains(QStringLiteral("on the computer tablet"))) << box.text().toStdString();
         box.accept();
     });
@@ -557,7 +557,7 @@ TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
     EXPECT_EQ(Text("pdmTable", 0, 7), "Changed, not checked in");
 
     // Undoing drops the saved change, in the 3D view too.
-    SelectFile(QStringLiteral("bracket.spark3d"));
+    SelectFile(QStringLiteral("bracket.SPARK"));
     Answer(QMessageBox::Yes);
     Click("pdmUndoCheckOutButton");
     Settle();
@@ -567,8 +567,8 @@ TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
 
 TEST_F(DesktopPdmTest, NeverReplacesUnsavedChanges) {
     Connect();
-    AddPart(QStringLiteral("bracket.spark3d"), false);
-    SelectFile(QStringLiteral("bracket.spark3d"));
+    AddPart(QStringLiteral("bracket.SPARK"), false);
+    SelectFile(QStringLiteral("bracket.SPARK"));
     // Someone else makes version 2 elsewhere.
     const pdm::Vault::User ben{"ben", pdm::Role::Editor};
     const auto file = vault->FilesIn(0).front();
@@ -617,7 +617,7 @@ TEST_F(DesktopPdmTest, WorksWithDocumentsInOtherTabs) {
         return nullptr;
     };
     Connect();
-    AddPart(QStringLiteral("bracket.spark3d"), true);
+    AddPart(QStringLiteral("bracket.SPARK"), true);
     Edit();
     Run("file.new"); // The changed bracket goes to a tab in the background.
     AddBox(1, 1, 1);
@@ -625,7 +625,7 @@ TEST_F(DesktopPdmTest, WorksWithDocumentsInOtherTabs) {
 
     // Checking in saves it there, and the shown document stays.
     toPdm();
-    SelectFile(QStringLiteral("bracket.spark3d"));
+    SelectFile(QStringLiteral("bracket.SPARK"));
     NextCheckIn(QStringLiteral("Added a foot"), true);
     Click("pdmCheckInButton");
     Settle();
@@ -646,7 +646,7 @@ TEST_F(DesktopPdmTest, WorksWithDocumentsInOtherTabs) {
     tab(QStringLiteral("Part"))->click();
     QApplication::processEvents();
     toPdm();
-    SelectFile(QStringLiteral("bracket.spark3d"));
+    SelectFile(QStringLiteral("bracket.SPARK"));
     Answer(QMessageBox::Yes);
     Click("pdmUndoCheckOutButton");
     Settle();
@@ -658,9 +658,9 @@ TEST_F(DesktopPdmTest, WorksWithDocumentsInOtherTabs) {
 
 TEST_F(DesktopPdmTest, ReleasesAndRevises) {
     Connect();
-    AddPart(QStringLiteral("bracket.spark3d"), false);
+    AddPart(QStringLiteral("bracket.SPARK"), false);
     for (const auto& [button, state] : {std::pair{"pdmToReviewButton", "In Review"}, {"pdmReleaseButton", "Released"}, {"pdmNewRevisionButton", "In Work"}}) {
-        SelectFile(QStringLiteral("bracket.spark3d"));
+        SelectFile(QStringLiteral("bracket.SPARK"));
         NextText(QStringLiteral("Checked"));
         Click(QString::fromLatin1(button));
         Settle();
@@ -672,13 +672,13 @@ TEST_F(DesktopPdmTest, ReleasesAndRevises) {
 
 TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     Connect();
-    AddPart(QStringLiteral("bracket.spark3d"), false);
+    AddPart(QStringLiteral("bracket.SPARK"), false);
     Run("file.new");
     EXPECT_FALSE(Page().isVisible()); // Shows the new document
     auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
     ribbon->setCurrentIndex(ribbon->count() - 1);
     Settle();
-    SelectFile(QStringLiteral("bracket.spark3d"));
+    SelectFile(QStringLiteral("bracket.SPARK"));
     bool placed = false;
     NextPanel([&](QDialog& panel) {
         panel.accept();
@@ -690,7 +690,7 @@ TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     Settle();
 
     Next<QFileDialog>([this](QFileDialog& dialog) {
-        NameFile(dialog, Copy("frame.spark3d"));
+        NameFile(dialog, Copy("frame.SPARKS"));
         static_cast<QDialog&>(dialog).accept();
         ASSERT_FALSE(dialog.isVisible()) << Describe(dialog);
     });
@@ -698,9 +698,9 @@ TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     Click("pdmAddDocumentButton");
     Settle();
     ASSERT_EQ(Table()->rowCount(), 2) << Error();
-    SelectFile(QStringLiteral("frame.spark3d"));
+    SelectFile(QStringLiteral("frame.SPARKS"));
     ASSERT_EQ(Table("pdmUses")->rowCount(), 1);
-    EXPECT_EQ(Text("pdmUses", 0, 0), "bracket.spark3d");
+    EXPECT_EQ(Text("pdmUses", 0, 0), "bracket.SPARK");
 
     // The list says what is what, and the preview shows the selected file, or the one under the pointer.
     EXPECT_EQ(Text("pdmTable", 0, 1), "Part");
@@ -709,26 +709,26 @@ TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     const auto shows = [&](const QString& name) {
         return QTest::qWaitFor([&]() { return preview->Name() == name && !preview->Picture().isNull(); }, 20000);
     };
-    ASSERT_TRUE(shows(QStringLiteral("frame.spark3d"))) << preview->Text().toStdString();
+    ASSERT_TRUE(shows(QStringLiteral("frame.SPARKS"))) << preview->Text().toStdString();
     if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
         workspace.grab().save(pictures + QStringLiteral("/pdm-preview.png"));
     }
     auto* list = Table();
     QTest::mouseMove(list->viewport(), list->visualItemRect(list->item(0, 0)).center());
-    ASSERT_TRUE(shows(QStringLiteral("bracket.spark3d"))) << preview->Text().toStdString();
+    ASSERT_TRUE(shows(QStringLiteral("bracket.SPARK"))) << preview->Text().toStdString();
     EXPECT_EQ(Table("pdmUses")->rowCount(), 1) << "the other file stays selected";
     QEvent leave(QEvent::Leave);
     QApplication::sendEvent(list->viewport(), &leave);
-    EXPECT_TRUE(shows(QStringLiteral("frame.spark3d")));
+    EXPECT_TRUE(shows(QStringLiteral("frame.SPARKS")));
 }
 
 TEST_F(DesktopPdmTest, PreviewsDrawingsAndPicturesAndSaysWhenItCannot) {
     AddBox(10, 20, 30);
-    const auto model = folder.filePath(QStringLiteral("box.spark3d"));
+    const auto model = folder.filePath(QStringLiteral("box.SPARK"));
     PickFile(model);
     Run("file.save_as");
     QString problem;
-    const QImage box = PreviewOf(PathIn("box.spark3d"), 100, problem);
+    const QImage box = PreviewOf(PathIn("box.SPARK"), 100, problem);
     ASSERT_EQ(box.size(), QSize(100, 100)) << problem.toStdString();
     EXPECT_EQ(box.pixelColor(1, 1).alpha(), 0) << "beside the model";
     EXPECT_EQ(box.pixelColor(50, 50).alpha(), 255);
@@ -741,11 +741,11 @@ TEST_F(DesktopPdmTest, PreviewsDrawingsAndPicturesAndSaysWhenItCannot) {
 
     EXPECT_TRUE(HasPreview(QStringLiteral("Sheet.SPARK3DDRAW")));
     EXPECT_FALSE(HasPreview(QStringLiteral("notes.pdf")));
-    QFile damaged(folder.filePath(QStringLiteral("damaged.spark3d")));
+    QFile damaged(folder.filePath(QStringLiteral("damaged.SPARK")));
     ASSERT_TRUE(damaged.open(QIODevice::WriteOnly) && damaged.write("nothing") == 7);
     damaged.close();
     problem.clear();
-    EXPECT_TRUE(PreviewOf(PathIn("damaged.spark3d"), 100, problem).isNull());
+    EXPECT_TRUE(PreviewOf(PathIn("damaged.SPARK"), 100, problem).isNull());
     EXPECT_FALSE(problem.isEmpty());
 }
 
@@ -867,9 +867,9 @@ TEST_F(DesktopPdmTest, FindsSimilarPartsInAFolderAndInTheVault) {
         const auto saved = SaveDocument(other.ExportState(), PathIn("parts") / name.toStdU16String());
         ASSERT_TRUE(saved.ok) << saved.error;
     };
-    save(QStringLiteral("twice.spark3d"), 20, 40, 60);
-    save(QStringLiteral("old/turned.spark3d"), 30, 10, 20);
-    save(QStringLiteral("rod.spark3d"), 5, 5, 200);
+    save(QStringLiteral("twice.SPARK"), 20, 40, 60);
+    save(QStringLiteral("old/turned.SPARK"), 30, 10, 20);
+    save(QStringLiteral("rod.SPARK"), 5, 5, 200);
     AddBox(10, 20, 30);
 
     const auto table = [](QDialog& dialog) { return dialog.findChild<QTableWidget*>(QStringLiteral("similarFiles")); };
@@ -889,29 +889,29 @@ TEST_F(DesktopPdmTest, FindsSimilarPartsInAFolderAndInTheVault) {
             found << table(dialog)->item(i, 1)->text() + QLatin1Char(' ') + table(dialog)->item(i, 2)->text();
         }
         found.sort();
-        EXPECT_EQ(found, QStringList({QStringLiteral("turned.spark3d Same"), QStringLiteral("twice.spark3d 2 times")}));
+        EXPECT_EQ(found, QStringList({QStringLiteral("turned.SPARK Same"), QStringLiteral("twice.SPARK 2 times")}));
         dialog.reject();
     });
     Click("findSimilarButton");
 
     // The same in the vault, which remembers the shapes.
     Connect();
-    AddPart(QStringLiteral("first.spark3d"), false);
-    ASSERT_EQ(vault->Shapes({".spark3d"}).size(), 1U);
-    EXPECT_TRUE(vault->Shapes({".spark3d"})[0].shape.empty());
+    AddPart(QStringLiteral("first.SPARK"), false);
+    ASSERT_EQ(vault->Shapes({".spark"}).size(), 1U);
+    EXPECT_TRUE(vault->Shapes({".spark"})[0].shape.empty());
     Run("file.new");
     AddBox(30, 10, 20);
     Next<QDialog>([&](QDialog& dialog) {
         EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("similarWhere"))->currentText(), QStringLiteral("The vault Workshop"));
         search(dialog);
         ASSERT_EQ(table(dialog)->rowCount(), 1) << dialog.findChild<QLabel*>(QStringLiteral("similarState"))->text().toStdString();
-        EXPECT_EQ(table(dialog)->item(0, 1)->text(), QStringLiteral("first.spark3d"));
+        EXPECT_EQ(table(dialog)->item(0, 1)->text(), QStringLiteral("first.SPARK"));
         table(dialog)->selectRow(0);
         dialog.findChild<QPushButton*>(QStringLiteral("similarOpen"))->click();
     });
     Click("findSimilarButton");
     Settle();
-    EXPECT_FALSE(vault->Shapes({".spark3d"})[0].shape.empty());
+    EXPECT_FALSE(vault->Shapes({".spark"})[0].shape.empty());
     EXPECT_NE(title.find("first"), std::string::npos) << title << Error();
 }
 

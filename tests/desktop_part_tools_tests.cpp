@@ -21,7 +21,7 @@ protected:
         f.type = FeatureType::Box;
         f.parameters = {{"dx", 40}, {"dy", 30}, {"dz", 10}};
         ASSERT_TRUE(part.AddFeature(f).ok);
-        file = folder.filePath(QStringLiteral("block.spark3d"));
+        file = folder.filePath(QStringLiteral("block.SPARK"));
         ASSERT_TRUE(spark3d::document::SaveDocument(part.ExportState(), file.toStdString()).ok);
 
         view = std::make_unique<spark3d::viewport::ViewportWidget>();

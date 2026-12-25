@@ -1,5 +1,6 @@
 #include "spark3d/ui/vault/vault_viewer.hpp"
 
+#include "spark3d/package/file_names.hpp"
 #include "spark3d/services/pdm/google_account.hpp"
 #include "spark3d/services/pdm/google_drive.hpp"
 #include "spark3d/services/pdm/vault_client.hpp"
@@ -52,11 +53,12 @@ QString KnownKey(const ServerAddress& address) {
 
 /// What the viewer can show. Anything else stays in the list, but cannot be opened.
 bool CanShow(const QString& name) {
-    static const QStringList kEndings{QStringLiteral("spark3d"), QStringLiteral("spark3ddraw"), QStringLiteral("step"), QStringLiteral("stp"),
+    static const QStringList kEndings{QStringLiteral("step"), QStringLiteral("stp"),
                                       QStringLiteral("iges"),    QStringLiteral("igs"),         QStringLiteral("brep"), QStringLiteral("stl"),
                                       QStringLiteral("3mf"),     QStringLiteral("obj"),         QStringLiteral("ply"),  QStringLiteral("gltf"),
                                       QStringLiteral("glb")};
-    return kEndings.contains(QFileInfo(name).suffix().toLower());
+    const auto kind = package::OwnFileOf(name.toStdString());
+    return package::IsModel(kind) || kind == package::OwnFile::Drawing || kEndings.contains(QFileInfo(name).suffix().toLower());
 }
 
 } // namespace

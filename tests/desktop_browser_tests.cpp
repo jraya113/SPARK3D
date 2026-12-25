@@ -150,7 +150,7 @@ protected:
         f.parameters = {{"dx", 40}, {"dy", 30}, {"dz", 10}};
         ASSERT_TRUE(part.AddFeature(f).ok);
         ASSERT_TRUE(spark3d::document::StoreProjectProperties(part, {"B-7", "C", "", "", ""}).ok);
-        const auto path = folder.filePath(QStringLiteral("block.spark3d")).toStdString();
+        const auto path = folder.filePath(QStringLiteral("block.SPARK")).toStdString();
         ASSERT_TRUE(spark3d::document::SaveDocument(part.ExportState(), path).ok);
         spark3d::document::ComponentLibrary library;
         for (const double y : {0.0, 100.0}) {
@@ -219,7 +219,7 @@ TEST_F(DesktopBrowserTest, TheHomePageStartsEveryKindOfDocument) {
     EXPECT_TRUE(session.ListFeatures().empty());
 
     // It is still an assembly after saving and opening it.
-    const QString file = folder.filePath(QStringLiteral("frame.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("frame.SPARKS"));
     PickFile(file);
     Run("file.save_as");
     Run("file.new");
@@ -229,7 +229,7 @@ TEST_F(DesktopBrowserTest, TheHomePageStartsEveryKindOfDocument) {
 }
 
 TEST_F(DesktopBrowserTest, RecentFilesCanBeSearched) {
-    for (const char* name : {"bracket.spark3d", "lid.spark3d"}) {
+    for (const char* name : {"bracket.SPARK", "lid.SPARK"}) {
         PickFile(folder.filePath(QString::fromLatin1(name)));
         AddBox(10, 10, 10);
         Run("file.save_as");
@@ -245,11 +245,11 @@ TEST_F(DesktopBrowserTest, RecentFilesCanBeSearched) {
         }
         return out;
     };
-    EXPECT_TRUE(shown().contains(QStringLiteral("lid.spark3d")));
+    EXPECT_TRUE(shown().contains(QStringLiteral("lid.SPARK")));
     workspace.findChild<QLineEdit*>(QStringLiteral("recentSearch"))->setText(QStringLiteral("BRACK"));
-    EXPECT_EQ(shown(), QStringList{QStringLiteral("bracket.spark3d")});
+    EXPECT_EQ(shown(), QStringList{QStringLiteral("bracket.SPARK")});
     auto* kinds = workspace.findChild<QComboBox*>(QStringLiteral("recentKind"));
-    kinds->setCurrentIndex(kinds->findData(QStringLiteral("spark3dshow")));
+    kinds->setCurrentIndex(kinds->findData(QStringLiteral("presentation")));
     EXPECT_TRUE(shown().isEmpty());
 }
 
@@ -479,7 +479,7 @@ TEST_F(DesktopBrowserTest, TheFolderOfAPartIsOpened) {
 
     // A file on another computer is not even looked at before a yes.
     auto state = session.ExportState();
-    state.features[1].componentFile = "//server/parts/block.spark3d";
+    state.features[1].componentFile = "//server/parts/block.SPARK";
     state.features[1].notLoaded = true;
     ASSERT_TRUE(session.LoadState(state).ok);
     workspace.RefreshFromDocument();
@@ -502,7 +502,7 @@ TEST_F(DesktopBrowserTest, TheFolderOfTheOpenDocumentIsOpened) {
         return true;
     });
     AddBox(20, 20, 20);
-    const QString file = folder.filePath(QStringLiteral("plate, 5 & 6.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("plate, 5 & 6.SPARK"));
     ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), file.toStdString()));
     ASSERT_TRUE(workspace.OpenFile(file)) << Error();
     Choose(Tree()->topLevelItem(0)->text(0).toStdString(), QStringLiteral("Open File Location"));

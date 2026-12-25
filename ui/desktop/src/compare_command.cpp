@@ -4,6 +4,7 @@
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "model_files.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -34,7 +35,7 @@ void DesktopWorkspace::OnCompareVersions() {
         return;
     }
     const auto other = std::make_unique<document::DocumentSession>();
-    if (file.endsWith(QStringLiteral(".spark3d"), Qt::CaseInsensitive)) {
+    if (IsModelFile(file)) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         const auto state = document::LoadDocument(ToPath(file), &components_);
         const auto opened = state ? other->LoadState(state.value) : document::CommandResult{};

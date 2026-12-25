@@ -1674,7 +1674,7 @@ protected:
 
     QTemporaryDir folder;
     QString sheet = folder.filePath(QStringLiteral("sizes.csv"));
-    QString part = folder.filePath(QStringLiteral("part.spark3d"));
+    QString part = folder.filePath(QStringLiteral("part.SPARK"));
 };
 
 TEST_F(DesktopSheetTest, ALayupIsListedAndLaidFlat) {
@@ -1805,7 +1805,7 @@ TEST_F(DesktopSheetTest, TheDocumentRemembersASheetBesideIt) {
 TEST_F(DesktopSheetTest, TheDocumentNamesNoOtherFolder) {
     QTemporaryDir other;
     ChooseFile(QStringLiteral("linkSheetButton"), sheet);
-    const QString elsewhere = other.filePath(QStringLiteral("part.spark3d"));
+    const QString elsewhere = other.filePath(QStringLiteral("part.SPARK"));
     ChooseFile(QStringLiteral("saveButton"), elsewhere);
     EXPECT_NE(status.find("does not remember its spreadsheet"), std::string::npos) << status;
     const auto text = spark3d::document::ReadDocumentText(elsewhere.toStdString());

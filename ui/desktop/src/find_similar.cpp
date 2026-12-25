@@ -2,6 +2,7 @@
 
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "own_files.hpp"
 #include "settings.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/io/file_formats.hpp"
@@ -57,16 +58,16 @@ struct Candidate {
     ShapeSignature signature;
 };
 
-/// The kinds of files that have exact shapes.
+/// The kinds of files that have exact shapes, in small letters.
 QStringList Endings() {
-    return {QStringLiteral(".spark3d"), QStringLiteral(".step"), QStringLiteral(".stp"), QStringLiteral(".iges"), QStringLiteral(".igs"), QStringLiteral(".brep")};
+    return {QStringLiteral(".spark"), QStringLiteral(".sparks"), QStringLiteral(".spark3d"), QStringLiteral(".step"), QStringLiteral(".stp"), QStringLiteral(".iges"), QStringLiteral(".igs"), QStringLiteral(".brep")};
 }
 
 /// Runs on a thread of its own. Reads nothing but this file.
 std::string DescribeFile(const std::filesystem::path& path) {
     kernel::Result<kernel::Shape> shape;
     const QString name = QString::fromStdU16String(path.filename().u16string());
-    if (name.endsWith(QLatin1String(".spark3d"), Qt::CaseInsensitive)) {
+    if (IsModelFile(name)) {
         shape = document::ReadPartShape(path);
     } else if (const auto read = io::ReadExactFile(path)) {
         std::vector<kernel::Shape> parts;

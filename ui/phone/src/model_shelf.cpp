@@ -1,5 +1,6 @@
 #include "spark3d/ui/phone/model_shelf.hpp"
 
+#include "spark3d/package/file_names.hpp"
 #include "spark3d/ui/phone/model_loader.hpp"
 
 #include <QCoreApplication>
@@ -69,6 +70,16 @@ int FoldersInCommon(const fs::path& wanted, const QStringList& folders) {
         ++same;
     }
     return same;
+}
+
+/// The same file with a new ending, while the assembly still asks for the old one.
+bool IsRenamed(const QString& wanted, const QString& found) {
+    using package::OwnFile;
+    const auto kind = [](const QString& name) { return package::OwnFileOf(name.toStdString()); };
+    const auto old = kind(wanted);
+    const bool wasOld = package::HasOldEnding(wanted.toStdString());
+    const bool fits = old == OwnFile::Model ? package::IsModel(kind(found)) : old != OwnFile::None && old == kind(found);
+    return wasOld && fits && QFileInfo(wanted).completeBaseName().compare(QFileInfo(found).completeBaseName(), Qt::CaseInsensitive) == 0;
 }
 
 void Collect(const QString& folder, const QStringList& above, std::vector<FoundFile>& out) {
@@ -178,15 +189,18 @@ int ModelShelf::AddParts(const Entry& assembly, const std::vector<FoundFile>& ca
             }
             const QString name = ToText(wanted.filename());
             const FoundFile* best = nullptr;
-            int most = -1;
-            for (const auto& candidate : candidates) {
-                if (candidate.name.compare(name, Qt::CaseInsensitive) != 0) {
-                    continue;
+            const auto look = [&](const auto& fits) {
+                int most = -1;
+                for (const auto& candidate : candidates) {
+                    if (const int same = fits(candidate.name) ? FoldersInCommon(wanted, candidate.folders) : -1; same > most) {
+                        most = same;
+                        best = &candidate;
+                    }
                 }
-                if (const int same = FoldersInCommon(wanted, candidate.folders); same > most) {
-                    most = same;
-                    best = &candidate;
-                }
+            };
+            look([&name](const QString& found) { return found.compare(name, Qt::CaseInsensitive) == 0; });
+            if (!best) {
+                look([&name](const QString& found) { return IsRenamed(name, found); });
             }
             if (best && QDir().mkpath(ToText(wanted.parent_path())) && Copy(best->address, ToText(wanted))) {
                 ++copied;

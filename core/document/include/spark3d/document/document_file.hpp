@@ -17,8 +17,12 @@ class ComponentLibrary;
 /// The version that this program writes. Raise it when an older program could misread a new file.
 inline constexpr int kDocumentFileVersion = 2;
 
-/// Extension of SPARK3D documents, with the dot.
-inline constexpr std::string_view kDocumentFileExtension = ".spark3d";
+/// A property of a document that was started as an assembly, with the value "1".
+inline constexpr const char* kAssemblyProperty = "assembly";
+
+/// The ending for the name of this document's file, with the dot: that of an assembly when it was started
+/// as one or has placed parts, otherwise that of a part.
+[[nodiscard]] std::string_view EndingFor(const DocumentState& state);
 
 /// Writes the state as JSON text.
 [[nodiscard]] kernel::Result<std::string> SerializeDocument(const DocumentState& state);

@@ -16,6 +16,7 @@ add_executable(spark3d_core_tests
     document_file_tests.cpp
     presentation_file_tests.cpp
     sheet_file_tests.cpp
+    file_names_tests.cpp
     feature_history_tests.cpp
     freeform_tests.cpp
     freeform_tools_tests.cpp
@@ -834,6 +835,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_saved_feature_tests.cpp
         desktop_presentation_tests.cpp
         desktop_drawing_files_tests.cpp
+        desktop_file_endings_tests.cpp
         desktop_documents_tests.cpp
         desktop_visibility_tests.cpp
         desktop_feature_tests.cpp

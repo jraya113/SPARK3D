@@ -3,6 +3,7 @@
 
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "own_files.hpp"
 #include "parameter_dialog.hpp"
 #include "settings.hpp"
 #include "spark3d/document/datums.hpp"
@@ -40,7 +41,7 @@ using kernel::Vec3;
 constexpr const char* kFolderSetting = "savedFeatures/folder";
 constexpr int kParameterRow = Qt::UserRole + 1; // The row is a parameter that has a name already
 
-QString FeatureFilter() { return DesktopWorkspace::tr("SPARK3D Features (*.spark3d)"); }
+QString FeatureFilter() { return DesktopWorkspace::tr("SPARK3D Features (%1)").arg(ModelPatterns()); }
 
 double Dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 Vec3 Cross(const Vec3& a, const Vec3& b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
@@ -180,12 +181,9 @@ void DesktopWorkspace::OnSaveFeature() {
         folder = QFileInfo(documentPath_).absolutePath();
     }
     const QString name = QString::fromStdString(saved.name);
-    QString path = files::SaveFileName(this, tr("Save Feature"), QDir(folder).filePath(name + QStringLiteral(".spark3d")), FeatureFilter());
+    const QString path = AskWhereToSave(this, tr("Save Feature"), QDir(folder).filePath(name + EndingOfNew(package::OwnFile::Part)), package::OwnFile::Part);
     if (path.isEmpty()) {
         return;
-    }
-    if (QFileInfo(path).suffix().compare(QStringLiteral("spark3d"), Qt::CaseInsensitive) != 0) {
-        path += QStringLiteral(".spark3d");
     }
     if (!documentPath_.isEmpty() && QFileInfo(path) == QFileInfo(documentPath_)) {
         Refuse(tr("That is the file of this part. Choose another name for the feature."));

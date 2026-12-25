@@ -122,7 +122,7 @@ TEST_F(DesktopSmartEditTest, SizesAreFoundForAVolume) {
 
 TEST_F(DesktopSmartEditTest, VersionsAreComparedWithAFile) {
     const auto body = AddBox(60, 40, 20);
-    const QString file = folder.filePath(QStringLiteral("older.spark3d"));
+    const QString file = folder.filePath(QStringLiteral("older.SPARK"));
     ASSERT_TRUE(spark3d::document::SaveDocument(session.ExportState(), file.toStdString()));
     auto block = session.ListFeatures().front();
     block.parameters["dz"] = 25;

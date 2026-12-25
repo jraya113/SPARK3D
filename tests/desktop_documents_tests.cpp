@@ -84,7 +84,7 @@ TEST_F(DesktopDocumentsTest, TheShownTabIsAlwaysInSight) {
     }
     EXPECT_TRUE(isInSight()) << title;
     AddBox(10, 10, 10);
-    Save(QStringLiteral("a part with a much longer name than before.spark3d"));
+    Save(QStringLiteral("a part with a much longer name than before.SPARK"));
     EXPECT_TRUE(isInSight()) << title;
     ClickTab(QStringLiteral("Part1"));
     EXPECT_TRUE(isInSight()) << title;
@@ -111,9 +111,9 @@ TEST_F(DesktopDocumentsTest, NewAndOpenedDocumentsNeverReplaceAnother) {
     EXPECT_EQ(Tabs().size(), 2);
     Run("file.close");
     AddBox(10, 10, 10);
-    Save(QStringLiteral("first.spark3d"));
+    Save(QStringLiteral("first.SPARK"));
     Run("file.new");
-    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("first.spark3d")))) << status; // It is open already.
+    ASSERT_TRUE(workspace.OpenInTab(folder.filePath(QStringLiteral("first.SPARK")))) << status; // It is open already.
     EXPECT_EQ(Tabs().size(), 2);
     EXPECT_EQ(title, "first");
     EXPECT_NE(status.find("already open"), std::string::npos) << status;
@@ -127,7 +127,7 @@ TEST_F(DesktopDocumentsTest, EveryDocumentKeepsItsSettings) {
     finish->setCurrentIndex(1);
     const QString chosen = finish->currentText();
     ClickAndAccept(QStringLiteral("unitsButton"), {{"unit", 1}});
-    Save(QStringLiteral("inches.spark3d"));
+    Save(QStringLiteral("inches.SPARK"));
     ASSERT_FALSE(workspace.IsModified());
 
     Run("file.new");
@@ -143,7 +143,7 @@ TEST_F(DesktopDocumentsTest, EveryDocumentKeepsItsSettings) {
 
 TEST_F(DesktopDocumentsTest, AFailedFileBringsTheDocumentBack) {
     const auto body = AddBox(10, 10, 10);
-    const QString path = folder.filePath(QStringLiteral("broken.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("broken.SPARK"));
     QFile file(path);
     ASSERT_TRUE(file.open(QIODevice::WriteOnly));
     file.write("nonsense");
@@ -184,10 +184,10 @@ TEST_F(DesktopDocumentsTest, ClosingAsksAboutUnsavedChanges) {
 
 TEST_F(DesktopDocumentsTest, TheCrossOnATabClosesThatDocument) {
     AddBox(10, 10, 10);
-    Save(QStringLiteral("a.spark3d"));
+    Save(QStringLiteral("a.SPARK"));
     Run("file.new");
     AddBox(5, 5, 5);
-    Save(QStringLiteral("b.spark3d"));
+    Save(QStringLiteral("b.SPARK"));
     workspace.findChildren<QToolButton*>(QStringLiteral("closeDocumentTab")).front()->click();
     QApplication::processEvents();
     EXPECT_EQ(Tabs(), QStringList{"b <"});
@@ -212,7 +212,7 @@ TEST_F(DesktopDocumentsTest, LeavingTheProgramAsksAboutEveryDocument) {
 
 TEST_F(DesktopDocumentsTest, AFileOfAnotherTabIsNotOverwritten) {
     AddBox(10, 10, 10);
-    Save(QStringLiteral("a.spark3d"));
+    Save(QStringLiteral("a.SPARK"));
     Run("file.new");
     AddBox(5, 5, 5);
     Answer(QMessageBox::Ok, {}, 199);
@@ -220,7 +220,7 @@ TEST_F(DesktopDocumentsTest, AFileOfAnotherTabIsNotOverwritten) {
         auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(save, nullptr);
         save->setOption(QFileDialog::DontConfirmOverwrite);
-        NameFile(*save, folder.filePath(QStringLiteral("a.spark3d")));
+        NameFile(*save, folder.filePath(QStringLiteral("a.SPARK")));
         static_cast<QDialog*>(save)->accept();
     });
     Run("file.save_as");
@@ -467,7 +467,7 @@ TEST_F(DesktopDocumentsTest, FileWindowsStartInDocumentsAndThenInTheLastFolder) 
         EXPECT_EQ(startOf("file.open"), QDir(documents).absolutePath());
     }
     AddBox(10, 10, 10);
-    Save(QStringLiteral("kept.spark3d"));
+    Save(QStringLiteral("kept.SPARK"));
     EXPECT_EQ(startOf("file.open"), QDir(folder.path()).absolutePath());
     Run("file.new");
     EXPECT_EQ(startOf("file.save_as"), QDir(folder.path()).absolutePath());

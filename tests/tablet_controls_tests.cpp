@@ -1074,7 +1074,7 @@ TEST_F(TabletControlsTest, SecondFingerStopsDrawing) {
 
 TEST_F(TabletControlsTest, SavesFromTheFileMenu) {
     QTemporaryDir folder;
-    const QString file = folder.filePath("tablet.spark3d");
+    const QString file = folder.filePath("tablet.SPARK");
     QTimer::singleShot(400, [&]() {
         if (auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget())) {
             // selectFile leaves the name alone while its field has the focus
@@ -1478,7 +1478,7 @@ TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
 
 TEST_F(TabletControlsTest, AFingerDragsASelectedPart) {
     const QTemporaryDir folder;
-    const auto file = folder.filePath("block.spark3d").toStdString();
+    const auto file = folder.filePath("block.SPARK").toStdString();
     document::DocumentSession part;
     AddBlock(part);
     ASSERT_TRUE(document::SaveDocument(part.ExportState(), file).ok);

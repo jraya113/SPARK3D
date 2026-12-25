@@ -273,7 +273,7 @@ TEST_F(DesktopWorkspaceTest, SavedDocumentCanBeReopened) {
     auto* material = workspace.findChild<QComboBox*>(QStringLiteral("materialChoice"));
     material->setCurrentText(QStringLiteral("Polycarbonate"));
     EXPECT_TRUE(workspace.IsModified());
-    const QString path = folder.filePath(QStringLiteral("bracket.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("bracket.SPARK"));
     PickFile(folder.filePath(QStringLiteral("bracket"))); // The dialog adds the extension.
     Run("file.save");
     ASSERT_TRUE(QFileInfo::exists(path)) << status;
@@ -302,7 +302,7 @@ TEST_F(DesktopWorkspaceTest, SavedDocumentCanBeReopened) {
 
 TEST_F(DesktopWorkspaceTest, FailedOpenKeepsTheDocument) {
     AddBox(10, 10, 10);
-    for (const char* name : {"broken.spark3d", "broken.step", "notes.txt"}) {
+    for (const char* name : {"broken.SPARK", "broken.step", "notes.txt"}) {
         const QString path = folder.filePath(QString::fromLatin1(name));
         QFile file(path);
         ASSERT_TRUE(file.open(QIODevice::WriteOnly));
@@ -332,7 +332,7 @@ TEST_F(DesktopWorkspaceTest, StepFileIsImportedAndSavedAsItsOwnDocument) {
     ClickAndAccept(QStringLiteral("holeButton"), {{"extent", 1}});
     EXPECT_EQ(session.ListFeatures().size(), 3u) << Error();
 
-    const QString path = folder.filePath(QStringLiteral("two.spark3d"));
+    const QString path = folder.filePath(QStringLiteral("two.SPARK"));
     PickFile(path); // Save must not write over the STEP file.
     Run("file.save");
     ASSERT_TRUE(QFileInfo::exists(path)) << status;
