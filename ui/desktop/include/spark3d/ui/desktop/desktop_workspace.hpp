@@ -862,6 +862,7 @@ private:
     bool WithDocument(const std::shared_ptr<OpenDocument>& document, const std::function<bool()>& action);
     void UpdateParts();      // Of the shown document, if it is an assembly
     void UpdatePartsOfAll(); // Of those set aside when they are shown again
+    void TellChangedParts(); // Files of parts that were saved since the shown assembly read them
     [[nodiscard]] std::vector<QString> OpenFiles(bool onlyModified) const;
     void MoveOpenFile(const QString& from, const QString& to);
     bool ShowDocument(const std::shared_ptr<OpenDocument>& next);

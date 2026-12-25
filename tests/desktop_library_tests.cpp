@@ -80,6 +80,41 @@ TEST_F(DesktopLibraryTest, LettersTypedInAListRunNoCommand) {
     });
 }
 
+TEST_F(DesktopLibraryTest, EnterTakesTheMarkedEntryOfAnOpenList) {
+    workspace.show();
+    ClickAndUse(QStringLiteral("fastenerButton"), [&](QDialog& panel) {
+        auto* group = panel.findChild<QComboBox*>(QStringLiteral("group"));
+        ASSERT_GT(group->count(), 1);
+        group->setCurrentIndex(0);
+        group->showPopup();
+        QTest::keyClick(group->view(), Qt::Key_Down);
+        QTest::keyClick(group->view(), Qt::Key_Return);
+        QCoreApplication::processEvents();
+        EXPECT_EQ(group->currentIndex(), 1);
+        EXPECT_FALSE(group->view()->isVisible());
+        EXPECT_TRUE(panel.isVisibleTo(&workspace)) << "Enter belongs to the list, not to OK";
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopLibraryTest, TheOuterEdgeOfAWasherGivesTheScrewOfItsHole) {
+    PlaceStandard("iso-7089", [&](QDialog& panel) {
+        Choose(panel, "size", QStringLiteral("M10"));
+        Accept(panel);
+    });
+    const auto washer = session.ListBodies().at(0).id;
+    std::string outer;
+    for (const auto& edge : session.ListEdges(washer)) {
+        outer = std::abs(edge.info.radius - 10.0) < 1.0e-6 ? edge.id : outer;
+    }
+    ASSERT_FALSE(outer.empty());
+    PlaceStandard("iso-4762", [&](QDialog& panel) {
+        Select(outer);
+        EXPECT_EQ(Chosen(panel, "size"), "M10");
+        panel.reject();
+    });
+}
+
 TEST_F(DesktopLibraryTest, ALargerPartIsShownAsAWhole) {
     auto* view = new spark3d::viewport::ViewportWidget;
     workspace.AttachViewport(view);

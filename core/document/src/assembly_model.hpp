@@ -64,6 +64,7 @@ private:
 
     std::vector<Part> parts_;
     std::vector<Constraint> constraints_;
+    std::map<std::string, std::string> names_; // Of the constraints, by their features
     std::map<std::string, std::vector<kernel::Plane3>> newFrames_;
     std::vector<std::vector<std::size_t>> contactSets_;
     std::unique_ptr<assembly::ConstraintSolver> solver_;

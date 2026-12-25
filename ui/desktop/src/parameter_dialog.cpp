@@ -51,6 +51,11 @@ constexpr int kTouchRow = 36; // Of a list, for a finger
 bool IsPlain(const QKeyEvent& key) {
     return !(key.modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier));
 }
+
+/// The open list of a drop-down box handles these itself, and as early as this event.
+bool EndsList(const QKeyEvent& key) {
+    return key.key() == Qt::Key_Return || key.key() == Qt::Key_Enter || key.key() == Qt::Key_Escape;
+}
 constexpr int kListRows = 5;
 constexpr int kLeastInputs = 80; // Height of the inputs in a very low window
 
@@ -955,7 +960,8 @@ bool ParameterDialog::eventFilter(QObject* watched, QEvent* event) {
                 number->selectAll();
             }
         });
-    } else if (event->type() == QEvent::ShortcutOverride && qobject_cast<QAbstractItemView*>(watched) && IsPlain(*static_cast<QKeyEvent*>(event))) {
+    } else if (event->type() == QEvent::ShortcutOverride && qobject_cast<QAbstractItemView*>(watched) &&
+               IsPlain(*static_cast<QKeyEvent*>(event)) && !EndsList(*static_cast<QKeyEvent*>(event))) {
         event->accept(); // The open list of a drop-down box is a window of its own.
         return true;
     } else if (event->type() == QEvent::Wheel && watched != header_ && watched != parentWidget()) {

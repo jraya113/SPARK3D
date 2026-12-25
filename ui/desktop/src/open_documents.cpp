@@ -553,6 +553,8 @@ bool DesktopWorkspace::ShowDocument(const std::shared_ptr<OpenDocument>& next) {
     }
     if (std::exchange(next->hasOldParts, false)) {
         UpdateParts();
+    } else {
+        TellChangedParts();
     }
     return true;
 }
@@ -596,6 +598,25 @@ void DesktopWorkspace::UpdateParts() {
     if (std::any_of(features.begin(), features.end(), [](const auto& f) { return f.component != nullptr; })) {
         OnUpdateComponents(); // Also what is derived from a file
     }
+}
+
+void DesktopWorkspace::TellChangedParts() {
+    constexpr qsizetype kMostNamed = 3;
+    QStringList changed;
+    for (const auto& f : session_.ListFeatures()) {
+        if (f.component && !f.notLoaded && components_.HasChanged(*f.component)) {
+            const QString name = QString::fromStdString(f.component->name);
+            if (!changed.contains(name)) {
+                changed << name;
+            }
+        }
+    }
+    if (changed.isEmpty()) {
+        return;
+    }
+    const qsizetype more = changed.size() - kMostNamed;
+    const QString names = changed.mid(0, kMostNamed).join(QStringLiteral(", ")) + (more > 0 ? tr(" and %1 more").arg(more) : QString());
+    Refuse(tr("Changed since this assembly read them: %1. Click Update Parts to take over the changes.").arg(names));
 }
 
 std::vector<QString> DesktopWorkspace::OpenFiles(bool onlyModified) const {

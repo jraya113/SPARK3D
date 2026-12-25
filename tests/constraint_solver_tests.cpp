@@ -131,6 +131,20 @@ TEST(ConstraintSolverTest, ConstraintsThatContradictAreNamed) {
     EXPECT_NEAR(solver.Parts()[1].place.origin.z, 10.0, 1e-5);
 }
 
+TEST(ConstraintSolverTest, TheConstraintInTheWayIsFound) {
+    // The height was given twice. The other two have nothing to do with it.
+    auto apart = Make(ConstraintKind::Mate, 0, kTop, 1, kBottom);
+    apart.offset = 7.0;
+    ConstraintSolver solver({Block({}, true), Block({{100, 5, 60}})},
+                            {Make(ConstraintKind::Flush, 0, kRight, 1, kRight), Make(ConstraintKind::Mate, 0, kTop, 1, kBottom),
+                             Make(ConstraintKind::Flush, 0, kFront, 1, kFront), apart});
+    EXPECT_FALSE(solver.Solve());
+    EXPECT_FALSE(solver.ErrorOf(3).empty());
+    EXPECT_EQ(solver.ConflictsOf(3), (std::vector<std::size_t>{1}));
+    EXPECT_TRUE(solver.ConflictsOf(1).empty());
+    ExpectNear(solver.Parts()[1].place.origin, {0, 0, 10}); // Looking for it moves nothing.
+}
+
 TEST(ConstraintSolverTest, AnglesAndTangents) {
     auto angle = Make(ConstraintKind::Angle, 0, kTop, 1, kTop);
     for (const double wanted : {0.0, 30.0, 90.0, 180.0}) {

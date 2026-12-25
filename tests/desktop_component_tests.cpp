@@ -145,6 +145,37 @@ TEST_F(DesktopComponentTest, ChangedPartFilesAreTakenOver) {
     EXPECT_NEAR(Volume(LastBody()), 40.0 * 30.0 * 25.0, 1e-6) << status;
 }
 
+TEST_F(DesktopComponentTest, AnAssemblySaysThatAPartHasChanged) {
+    Place(SaveBlock("block", 10));
+    PickFile(folder.filePath(QStringLiteral("frame.spark3d")));
+    Run("file.save_as");
+    const auto leaveAndComeBack = [this]() {
+        Run("file.new");
+        for (auto* tab : workspace.findChildren<QToolButton*>(QStringLiteral("otherDocumentTab"))) {
+            if (tab->text().startsWith(QLatin1String("frame"))) {
+                tab->click();
+                return;
+            }
+        }
+        ADD_FAILURE() << "no tab for the assembly";
+    };
+    leaveAndComeBack();
+    ASSERT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_TRUE(Error().empty()) << Error();
+
+    QTest::qWait(20); // For another time stamp
+    SaveBlock("block", 25);
+    leaveAndComeBack();
+    EXPECT_NE(Error().find("block"), std::string::npos) << Error();
+    EXPECT_NE(Error().find("Update Parts"), std::string::npos) << Error();
+    EXPECT_NEAR(Volume(LastBody()), 40.0 * 30.0 * 10.0, 1e-6) << "nothing changes without being asked";
+    Click(QStringLiteral("updateComponentsButton"));
+    EXPECT_NEAR(Volume(LastBody()), 40.0 * 30.0 * 25.0, 1e-6);
+    EXPECT_TRUE(Error().empty()) << Error();
+    leaveAndComeBack();
+    EXPECT_TRUE(Error().empty()) << Error();
+}
+
 TEST_F(DesktopComponentTest, OpeningNamesTheMissingParts) {
     const QString block = SaveBlock("block", 10);
     const QString assembly = folder.filePath(QStringLiteral("assembly.spark3d"));

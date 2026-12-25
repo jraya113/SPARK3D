@@ -53,6 +53,12 @@ const LibrarySize* SizeFor(const LibraryFamily& family, double diameter) {
     return best;
 }
 
+/// These go through a hole or around a thread. The others can also fit the outside of a shaft.
+bool IsFastener(LibraryGroup group) {
+    return group == LibraryGroup::Bolts || group == LibraryGroup::SetScrews || group == LibraryGroup::Nuts ||
+           group == LibraryGroup::Washers || group == LibraryGroup::Rivets;
+}
+
 /// The usual length closest to `wanted`.
 double Nearest(const std::vector<double>& lengths, double wanted) {
     return *std::min_element(lengths.begin(), lengths.end(),
@@ -223,7 +229,7 @@ void FeatureForm::StandardPart() {
         }
         // A new hole, or another kind of part for it, asks for the size that fits.
         if (on && on->diameter > 0.0 && now->group != LibraryGroup::Steel && (shown->seat != at || other)) {
-            if (const auto* fits = SizeFor(*now, on->diameter)) {
+            if (const auto* fits = SizeFor(*now, IsFastener(now->group) ? on->innerDiameter : on->diameter)) {
                 size->setCurrentIndex(size->findData(QString::fromStdString(fits->name)));
             }
         }

@@ -2618,7 +2618,9 @@ When another body needs the same features, they stay in the assembly, and the pa
 
 Reads the part files again and takes over what has changed since the assembly was opened.
 
-Opening an assembly always reads the newest parts. When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
+Opening an assembly always reads the newest parts. When you come back to the tab of an assembly and a part was saved in the meantime, a message names it. The assembly shows the old part until you choose **Update Parts**.
+
+When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
 
 #### Open Part {#openPartButton asm.open_part icon=open-part}
 
@@ -3052,7 +3054,9 @@ Repeats a part at every place of a pattern that another part has inside, such as
 
 When the screw sits in another hole than the first one, change **The part is at place**. The preview shows where the copies go. When the flange gets more holes later, **Update Parts** also adds the screws.
 
-A pattern that is missing in the list comes from a file that was saved by an older version. Open that part, change the pattern once and save it.
+Holes that were made with **Mirror** are in the list too, each with the name of its hole. The copy is moved to the other hole, not mirrored, so a screw keeps its thread. This works for round holes, not for slots.
+
+A pattern or a mirror that is missing in the list comes from a file that was saved by an older version. Open that part, change the pattern once and save it.
 
 ### Drag parts {#drag-parts}
 

@@ -1178,7 +1178,43 @@ bool ConstraintSolver::SolveGroup(const Group& group) {
     return false;
 }
 
+std::vector<std::size_t> ConstraintSolver::FindConflicts(const Group& fitting, std::size_t constraint) {
+    constexpr int kMostTries = 12; // Each one solves the parts again.
+    constexpr std::size_t kMostNamed = 3;
+    std::vector<std::size_t> out;
+    if (IsLink(constraints_[constraint].kind)) {
+        return out;
+    }
+    const auto before = parts_;
+    const auto isNeeded = [&](std::size_t joint) { // By a link
+        return std::any_of(fitting.constraints.begin(), fitting.constraints.end(), [&](std::size_t i) {
+            const auto& c = constraints_[i];
+            return IsLink(c.kind) && (c.firstJoint == static_cast<int>(joint) || c.secondJoint == static_cast<int>(joint));
+        });
+    };
+    int tries = 0;
+    for (auto other = fitting.constraints.rbegin(); other != fitting.constraints.rend(); ++other) {
+        if (IsLink(constraints_[*other].kind) || isNeeded(*other)) {
+            continue;
+        }
+        if (tries++ == kMostTries || out.size() == kMostNamed) {
+            break;
+        }
+        Group without = fitting;
+        std::erase(without.constraints, *other);
+        without.constraints.push_back(constraint);
+        parts_ = before;
+        if (Approach(without)) {
+            out.push_back(*other);
+        }
+    }
+    parts_ = before;
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 bool ConstraintSolver::Solve() {
+    conflicts_.assign(constraints_.size(), {});
     for (std::size_t i = 0; i < constraints_.size(); ++i) {
         const auto& c = constraints_[i];
         if (errors_[i].empty() && !IsLink(c.kind) && parts_[static_cast<std::size_t>(c.a)].fixed &&
@@ -1204,6 +1240,7 @@ bool ConstraintSolver::Solve() {
                 fitting.constraints.pop_back();
                 errors_[i] = group.constraints.size() == 1 ? "The parts cannot be placed like this"
                                                            : "This does not fit to the other constraints of these parts";
+                conflicts_[i] = FindConflicts(fitting, i);
             }
         }
     }

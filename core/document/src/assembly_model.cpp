@@ -90,6 +90,7 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
         if (f.type != FeatureType::Constraint || !IsUsable(f)) {
             continue;
         }
+        names_[f.id] = f.name;
         const int kind = static_cast<int>(Get(f, param::kKind));
         const auto known = static_cast<ConstraintKind>(kind);
         if (assembly::IsLink(known)) {
@@ -327,9 +328,28 @@ std::map<std::string, std::string> AssemblyModel::Errors() const {
     std::map<std::string, std::string> out;
     for (const auto& c : constraints_) {
         const auto& error = c.index ? solver_->ErrorOf(*c.index) : c.error;
-        if (!error.empty()) {
-            out.try_emplace(c.featureId, error);
+        if (error.empty()) {
+            continue;
         }
+        std::vector<std::string> others;
+        for (const std::size_t index : c.index ? solver_->ConflictsOf(*c.index) : std::vector<std::size_t>{}) {
+            const auto other = std::find_if(constraints_.begin(), constraints_.end(), [&](const auto& each) { return each.index == index; });
+            if (other == constraints_.end() || other->featureId == c.featureId) {
+                continue;
+            }
+            if (const auto& name = names_.at(other->featureId); std::find(others.begin(), others.end(), name) == others.end()) {
+                others.push_back(name);
+            }
+        }
+        std::string text = error;
+        if (!others.empty()) {
+            text = "This does not fit together with " + others.front();
+            for (std::size_t i = 1; i < others.size(); ++i) {
+                text += (i + 1 == others.size() ? " or " : ", ") + others[i];
+            }
+            text += ". Check what was selected there";
+        }
+        out.try_emplace(c.featureId, std::move(text));
     }
     return out;
 }

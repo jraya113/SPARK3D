@@ -62,7 +62,7 @@ struct ComponentPart {
     struct Pattern {
         std::string id;
         std::string name;
-        std::vector<kernel::Plane3> places; // As FeatureNode::frames
+        std::vector<kernel::Plane3> places; // As FeatureNode::frames. A mirrored hole is one of its own
     };
 
     std::string file; // As in FeatureNode::componentFile
@@ -112,6 +112,10 @@ public:
         return Load(f.componentFile, f.componentConfiguration);
     }
 
+    /// True when the file of the part, or one that it uses, was saved again after `part` was read.
+    /// A file that is missing does not count.
+    [[nodiscard]] bool HasChanged(const ComponentPart& part) const;
+
     /// Knows only the name of the part, and reads its file when that is needed.
     [[nodiscard]] std::shared_ptr<const ComponentPart> StandIn(const FeatureNode& f) const;
 
@@ -142,6 +146,9 @@ private:
 struct Seat {
     kernel::Plane3 place{}; // The normal points away from the body
     double diameter = 0.0;  // Of the hole or shaft. 0 on a flat face
+    /// Of the smallest round edge around the same middle on that flat face, such as the hole of a
+    /// washer when its outer edge was picked. The same as `diameter` when there is none.
+    double innerDiameter = 0.0;
 };
 /// On the middle of a flat face, on the rim of a hole or shaft, or at the end of a round face. A rim
 /// faces the same way as the flat face around it. Empty for anything else.

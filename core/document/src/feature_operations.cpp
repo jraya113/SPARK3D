@@ -600,12 +600,66 @@ kernel::Result<Plane3> ToolPlane(const FeatureNode& f, const FeatureContext& con
 
 namespace {
 
+/// The line around which a tool is round, such as that of a drill. None when it is not.
+std::optional<Axis3> RoundAxisOf(const Shape& tool) {
+    const auto faces = KernelAdapter::EnumerateFaces(tool);
+    std::optional<Axis3> axis;
+    const auto isOnAxis = [&axis](const Vec3& p) { return Length(Cross(p - axis->origin, axis->direction)) < 1.0e-4; };
+    for (const auto& face : faces) {
+        if (face.surfaceType != kernel::FaceSurfaceType::Cylinder) {
+            continue;
+        }
+        const auto cylinder = kernel::DescribeCylinderFace(tool, face.index);
+        if (!cylinder) {
+            return std::nullopt;
+        }
+        const Vec3 along = UnitOr(cylinder.value.axis.direction, {0, 0, 1});
+        if (!axis) {
+            axis = Axis3{cylinder.value.axis.origin, along};
+        } else if (!isOnAxis(cylinder.value.axis.origin) || Length(Cross(along, axis->direction)) > 1.0e-6) {
+            return std::nullopt;
+        }
+    }
+    const bool isRound = axis && std::all_of(faces.begin(), faces.end(), [&](const auto& face) {
+                             return face.surfaceType == kernel::FaceSurfaceType::Cylinder ||
+                                    (face.surfaceType == kernel::FaceSurfaceType::Plane ? Length(Cross(face.normal, axis->direction)) < 1.0e-6 : isOnAxis(face.centroid));
+                         });
+    return isRound ? axis : std::nullopt;
+}
+
+/// A screw is not mirrored: it moves to the other hole. Mirroring twice, once at a plane through the
+/// middle of the hole, is such a move, and the hole itself looks the same in that plane.
+Plane3 MoveToMirrored(const Axis3& hole, const Plane3& mirror) {
+    const Vec3 n = UnitOr(mirror.normal, {0, 0, 1});
+    const Vec3 across = n - hole.direction * Dot(n, hole.direction);
+    const Vec3 own = UnitOr(across, AnyPerpendicular(hole.direction)); // Beside the hole this gives a move without a turn.
+    const auto turned = [&](const Vec3& v) {
+        const Vec3 once = v - own * (2.0 * Dot(v, own));
+        return once - n * (2.0 * Dot(once, n));
+    };
+    const Vec3 once = own * (2.0 * Dot(hole.origin, own)); // Where the first one brings the origin
+    return {once - n * (2.0 * Dot(once - mirror.origin, n)), turned({0, 0, 1}), turned({1, 0, 0})};
+}
+
 Outcome Mirror(const FeatureNode& f, const FeatureContext& context) {
     const auto plane = ToolPlane(f, context, StandardPlane::YZ);
     if (!plane) {
         return Fail(plane.error);
     }
-    return Repeat(f, context, {Motion{[&](const Shape& shape) { return KernelAdapter::MirrorShape(shape, plane.value); }}});
+    auto outcome = Repeat(f, context, {Motion{[&](const Shape& shape) { return KernelAdapter::MirrorShape(shape, plane.value); }}});
+    if (outcome && !context.targetIsComponent) {
+        for (const auto& id : f.referenceFeatureIds) {
+            Plane3 to{{}, {}, {}};
+            const auto steps = context.stepsOf(id);
+            if (steps && steps.value.size() == 1) {
+                if (const auto axis = RoundAxisOf(steps.value.front().tool)) {
+                    to = MoveToMirrored(*axis, plane.value);
+                }
+            }
+            outcome.value.frames.push_back(to);
+        }
+    }
+    return outcome;
 }
 
 /// A copy at every loose point of a sketch. The first point stands for the original.

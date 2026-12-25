@@ -350,7 +350,8 @@ struct FeatureNode {
     /// How the parts of a rigid group or an as-built joint were placed when it was made. For a group,
     /// where the others are, seen from the first one. For a joint, where it is on the target body.
     /// The document fills this in when it is empty. For a pattern, where it brings the origin and the
-    /// axes of the model, copy by copy.
+    /// axes of the model, copy by copy. A Mirror of features has one for each of them: the move that
+    /// brings a round hole to its other side. Its normal is zero for a feature that is not round.
     std::vector<kernel::Plane3> frames{};
     /// What the user wrote about a Finish, such as "RAL 9005, matte".
     std::string text{};

@@ -27,6 +27,9 @@ public:
     void SetParts(std::vector<RigidPart> parts) { parts_ = std::move(parts); }
     /// Empty when the constraint holds after Solve.
     [[nodiscard]] const std::string& ErrorOf(std::size_t constraint) const { return errors_[constraint]; }
+    /// Earlier constraints that this one does not fit to: without any one of them it would hold. At
+    /// most three, and none when no single one is the reason.
+    [[nodiscard]] const std::vector<std::size_t>& ConflictsOf(std::size_t constraint) const { return conflicts_[constraint]; }
     /// Where a joint is now.
     [[nodiscard]] JointPosition PositionOf(std::size_t constraint) const;
 
@@ -64,11 +67,13 @@ private:
     [[nodiscard]] bool TurnTo(const Group& group, std::size_t constraint, double angleDeg);
     [[nodiscard]] bool Settle(const Group& group, int iterations);
     void TurnOpposites(const Group& group);
+    [[nodiscard]] std::vector<std::size_t> FindConflicts(const Group& fitting, std::size_t constraint);
     void PrepareLinks();
 
     std::vector<RigidPart> parts_;
     std::vector<PartConstraint> constraints_;
     std::vector<std::string> errors_;
+    std::vector<std::vector<std::size_t>> conflicts_; // By the index of the constraint
     std::optional<double> drivenAngle_;       // Of the Angle that Drive has moved. Also beyond 180
     std::optional<kernel::Vec3> drivenAxis_; // It turns around this, in the coordinates of its first part
     std::vector<Link> links_; // By the index of the constraint. Unused for those that are no links

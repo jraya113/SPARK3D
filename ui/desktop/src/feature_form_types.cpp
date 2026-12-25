@@ -274,7 +274,7 @@ bool FeatureForm::AddInputs() {
             }
         }
         if (pattern->count() == 0) {
-            workspace_.Refuse(Tr("No placed part has a pattern inside. Open a part and add one, such as a circular pattern of a hole."));
+            workspace_.Refuse(Tr("No placed part has a pattern inside. Open a part and add one, such as a circular pattern or a mirror of a hole."));
             return false;
         }
         // A click on the other part takes its pattern. The list is there for parts with more than one.

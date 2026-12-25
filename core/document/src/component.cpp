@@ -70,6 +70,10 @@ std::shared_ptr<const ComponentPart> StandardPart(const std::string& key) {
     return std::make_shared<const ComponentPart>(std::move(part));
 }
 
+bool IsNoPlace(const kernel::Plane3& frame) {
+    return frame.normal.x == 0.0 && frame.normal.y == 0.0 && frame.normal.z == 0.0;
+}
+
 /// Joins the bodies of an open part into one shape and keeps the IDs of their faces and edges.
 std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     const auto features = session.ListFeatures();
@@ -94,6 +98,14 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
                                f.type == FeatureType::PatternSketch || f.type == FeatureType::PatternPath;
         if (isPattern && IsActive(f) && !f.frames.empty()) {
             part.patterns.push_back({f.id, f.name, f.frames});
+        }
+        if (f.type == FeatureType::Mirror && IsActive(f) && f.frames.size() == f.referenceFeatureIds.size()) {
+            for (std::size_t i = 0; i < f.frames.size(); ++i) { // Each hole moves in its own way.
+                const auto hole = std::find_if(features.begin(), features.end(), [&](const auto& each) { return each.id == f.referenceFeatureIds[i]; });
+                if (hole != features.end() && !IsNoPlace(f.frames[i])) {
+                    part.patterns.push_back({f.id + "/" + hole->id, f.name + " (" + hole->name + ")", {f.frames[i]}});
+                }
+            }
         }
         if (IsDerived(f) && f.component) {
             part.sources.push_back(f.component);
@@ -323,6 +335,25 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
     return entry.part;
 }
 
+bool ComponentLibrary::HasChanged(const ComponentPart& part) const {
+    if (generators::IsLibraryKey(part.file) || !IsUsable(part)) {
+        return false;
+    }
+    std::error_code failed;
+    const auto path = ComponentPath(part.file);
+    const auto changed = std::filesystem::last_write_time(path, failed);
+    const auto size = failed ? 0 : std::filesystem::file_size(path, failed);
+    if (failed) {
+        return false;
+    }
+    const auto entry = store_->entries.find({part.file, part.configuration});
+    if (entry == store_->entries.end() || entry->second.part.get() != &part || entry->second.changed != changed || entry->second.size != size) {
+        return true;
+    }
+    return std::any_of(part.children.begin(), part.children.end(), [this](const auto& child) { return child.part && HasChanged(*child.part); }) ||
+           std::any_of(part.sources.begin(), part.sources.end(), [this](const auto& source) { return source && HasChanged(*source); });
+}
+
 std::shared_ptr<const ComponentPart> ComponentLibrary::StandIn(const FeatureNode& f) const {
     ComponentPart part;
     part.file = f.componentFile;
@@ -364,6 +395,7 @@ std::optional<Seat> SeatOnEdge(const kernel::Shape& body, int edgeIndex) {
         return std::nullopt;
     }
     kernel::Vec3 normal = edge.axis;
+    double inner = edge.radius;
     for (const auto& face : kernel::KernelAdapter::EnumerateFaces(body)) {
         const auto& n = face.normal;
         if (face.surfaceType != kernel::FaceSurfaceType::Plane ||
@@ -373,10 +405,17 @@ std::optional<Seat> SeatOnEdge(const kernel::Shape& body, int edgeIndex) {
         const auto around = kernel::EdgesOfFace(body, face.index);
         if (std::find(around.begin(), around.end(), edgeIndex) != around.end()) {
             normal = n;
+            for (const int other : around) {
+                const auto& ring = edges[static_cast<std::size_t>(other)];
+                if (ring.curveType == kernel::EdgeCurveType::Circle &&
+                    std::hypot(ring.center.x - edge.center.x, ring.center.y - edge.center.y, ring.center.z - edge.center.z) < 1.0e-6) {
+                    inner = std::min(inner, ring.radius);
+                }
+            }
             break;
         }
     }
-    return Seat{{edge.center, normal, AnyAcross(normal)}, 2.0 * edge.radius};
+    return Seat{{edge.center, normal, AnyAcross(normal)}, 2.0 * edge.radius, 2.0 * inner};
 }
 
 std::optional<Seat> SeatOnFace(const kernel::Shape& body, int faceIndex) {
@@ -386,7 +425,7 @@ std::optional<Seat> SeatOnFace(const kernel::Shape& body, int faceIndex) {
     }
     const auto& face = faces[static_cast<std::size_t>(faceIndex)];
     if (face.surfaceType == kernel::FaceSurfaceType::Plane) {
-        return Seat{{face.centroid, face.normal, AnyAcross(face.normal)}, 0.0};
+        return Seat{{face.centroid, face.normal, AnyAcross(face.normal)}, 0.0, 0.0};
     }
     const auto cylinder = kernel::DescribeCylinderFace(body, faceIndex);
     if (!cylinder) {
@@ -402,7 +441,8 @@ std::optional<Seat> SeatOnFace(const kernel::Shape& body, int faceIndex) {
         }
     }
     const auto& axis = cylinder.value.axis;
-    return best ? best : Seat{{axis.origin, axis.direction, AnyAcross(axis.direction)}, 2.0 * cylinder.value.radius};
+    const double diameter = 2.0 * cylinder.value.radius;
+    return best ? best : Seat{{axis.origin, axis.direction, AnyAcross(axis.direction)}, diameter, diameter};
 }
 
 PlacedPart ComponentOfBody(const std::vector<FeatureNode>& features, std::string_view bodyId) {
