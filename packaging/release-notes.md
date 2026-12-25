@@ -8,6 +8,9 @@
   - To remove SPARK3D, use **Installed apps** in the Windows settings.
   - Without installing: extract `SPARK3D-{TAG}-windows-x64.zip` to a folder of your own and start `SPARK3D.exe`.
 - **Linux (x64)**: On Ubuntu 24.04 or newer, run `sudo apt install ./SPARK3D-{TAG}-linux-x64.deb` in the folder of the file. On other systems, extract the `.tar.gz` file and start `bin/SPARK3D`.
+- **Android 9 or newer (64-bit tablets and phones)**: Open `SPARK3D-{TAG}-android-arm64.apk` on the device and allow the installation.
+  - Remove an older SPARK3D app first, because Android does not install this one over it. **That deletes the models that are only inside the app**, so export them or check them in to your PDM vault before.
+  - On phones, SPARK3D only shows models and drawings.
 
 ## Good to know
 

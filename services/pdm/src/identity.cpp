@@ -101,21 +101,6 @@ ServerIdentity LoadOrMakeIdentity(const std::filesystem::path& folder) {
     return identity;
 }
 
-QString Fingerprint(const QSslCertificate& certificate) {
-    if (certificate.isNull()) {
-        return {};
-    }
-    const QString hex = QString::fromLatin1(certificate.digest(QCryptographicHash::Sha256).toHex()).toUpper();
-    QString text;
-    for (qsizetype i = 0; i < hex.size(); i += 4) {
-        if (i > 0) {
-            text += QLatin1Char(' ');
-        }
-        text += hex.mid(i, 4);
-    }
-    return text;
-}
-
 QString FingerprintOf(const std::filesystem::path& folder) {
     return Fingerprint(QSslCertificate(Read(FileIn(folder, kCertificateFile))));
 }

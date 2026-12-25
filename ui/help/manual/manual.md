@@ -2,17 +2,19 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.9. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.10. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
 Lengths are in millimeters and angles in degrees, unless a field shows another unit. A document can also use [inches](#unitsButton).
 
-**Find help while you work:** rest the mouse on an icon to see what it does, then click **Open in the manual** for more. In Tablet mode, press and hold an icon. **F1** opens this manual, at the command whose description is showing.
+**Find help while you work:** rest the mouse on an icon to see what it does, then click **Open in the manual** for more. In Tablet mode, press and hold an icon. **F1** opens this manual, at the command whose description is showing. Click the microphone in a description to [ask a question](#askManual).
 
 ## Getting started
 
 ### Install and start the program {#start-program}
+
+See [what your computer needs](#computer) first.
 
 **On Windows 10 or 11:**
 
@@ -26,11 +28,43 @@ You can also use SPARK3D without installing it: unpack the whole zip file into a
 
 **On Linux:** it needs Ubuntu 24.04 or a system at least as new. On Ubuntu and systems based on it, open the `.deb` file with the software center, then start SPARK3D from the menu. On others, unpack the `.tar.gz` file and start `bin/SPARK3D`.
 
-**On other systems:** this version is only for Windows and Linux. There is no app for Mac, iPhone or iPad, and the Android app is not part of this version.
+**On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. If Android refuses because an older SPARK3D is installed, remove that one first. This also deletes the files that are kept inside the app, so save them elsewhere before. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
+
+**On other systems:** there is no app for Mac, iPhone or iPad.
 
 [CalculiX](#calculix), which solves most simulations, comes with SPARK3D on Windows and with the `.deb` file on Ubuntu. Only the simulation of flows needs a program that you install yourself, [OpenFOAM](#newStudyButton).
 
 SPARK3D opens with the [Home page](#home). Click **Part** to start. To practice, add a block with **Box** in the **3D Model** tab.
+
+### What your computer needs {#computer}
+
+The versions of Windows, Ubuntu and OpenGL in this table are fixed by how SPARK3D is made. Everything else in it is an estimate, and was not tested on different computers.
+
+| | Minimum | Recommended | Large assemblies, simulations, realistic pictures |
+| --- | --- | --- | --- |
+| System, 64-bit | Windows 10 or Ubuntu 24.04 | Windows 11 | Windows 11 |
+| Processor | 4 cores | 8 cores, a recent Core i7 or Ryzen 7 | 12 to 16 fast cores |
+| Memory | 8 GB | 32 GB | 64 GB |
+| Graphics | Built into the processor, with OpenGL 3.2 | Separate card with 6 to 8 GB | Separate card with 8 to 12 GB |
+| Storage | SSD with 10 GB free | SSD with 512 GB | NVMe SSD with 1 TB |
+
+The processor and the memory matter most. [Realistic pictures](#render) and [simulations](#simulate) are calculated on the processor, not on the graphics card.
+
+**Measured numbers.** These were measured on one computer with Windows 11, a Ryzen 9 6900HX processor (8 cores), 32 GB of memory and the graphics of the processor. SPARK3D itself starts in about 1.6 seconds there, or 4 seconds the first time, and takes about 415 MB of memory.
+
+| Assembly | Time to open | Most memory | Pictures per second while the view turns |
+| --- | --- | --- | --- |
+| 10 parts | 0.3 s | 465 MB | 169 to 185 |
+| 100 parts | 2 s | 623 MB | 47 to 59 |
+| 1,000 parts | 22 s | 1.9 GB | 5 to 6, which looks jerky |
+
+| Calculation | Time | Most memory |
+| --- | --- | --- |
+| Stress study with 8,455 elements | 3 s | 253 MB, and SPARK3D itself |
+| Stress study with 24,032 elements | 14 s | 788 MB, and SPARK3D itself |
+| Realistic picture of 10 parts, 1920 × 1080, 128 passes | 43 s | 2.2 GB |
+
+The assemblies were simple: plain housings, all fixed in place and without joints. Real assemblies take longer. Except for the start, a test program with the same window and libraries did the measuring, and the files had been opened before. Computers with a separate graphics card or less memory were not measured.
 
 ### Make your first part {#first-part}
 
@@ -53,22 +87,18 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.9, after v0.8.0-review.8:
+These came with v0.8.0-review.10, after v0.8.0-review.9:
 
-- **Files and tabs:** [Import](#importButton) opens every model in a tab of its own, and [Import into This Document](#importHereAction) adds to the open one. [Side by Side](#sideBySideButton) shows all documents at once. A right-click in the model browser has **Open File Location**.
-- **Parts:** [Direct](#directEditButton) changes faces of any body. New are [Slot](#cutSlotButton), [Rule Fillet](#ruleFilletButton), [Bend Part](#bendPartButton), [Grill](#grillButton), [Lattice](#latticeButton), [Geometric](#facePatternButton), [Connect Faces](#connectFacesButton) and [Decal](#decalButton). [Extrude](#extrudeButton), [Sweep](#sweepButton), [Loft](#loftButton), [Fillet](#filletButton) and [Hole](#holeButton) can do more.
-- **Curves and surfaces:** [3D Sketch](#sketch3dButton), [Helical Curve](#helixCurveButton), [Bridge Curve](#bridgeCurveButton), [Blend Surface](#blendSurfaceButton), [Match Surface](#matchSurfaceButton), [Control Points](#controlPointsButton) and [Heal Surfaces](#healButton).
-- **Plastic and composite parts:** [Boss](#bossButton), [Snap Fit](#snapFitButton), [Lip](#lipButton), [Rest](#restButton), [Molded Part](#moldedPartButton) and [Layup](#compositeButton).
-- **Sheet metal:** [rules for each material](#sheetDefaultsButton), [joined sheets](#sheetJoinButton), [cuts across bends](#sheetCutButton) and [punches of your own](#sheetPunchButton). The bend radius follows the [thickness](#sheetFaceButton).
-- **Meshes and freeform:** tools to [combine](#meshCombineButton), [repair](#meshRepairButton) and [texture](#meshTextureButton) meshes. [Convert to Solid](#meshToSolidButton) makes real round faces. A [form](#formButton) can start from sketches or a mesh.
-- **Scans and drawings from others:** [Point Cloud](#pointCloudButton), lines from PDF files, and a [part from the views of a drawing](#partFromDrawingButton).
-- **Reuse:** more in [Parameters](#parametersButton), with **Find Sizes**, more [properties](#properties), [Forms](#formsButton), [Save Feature](#saveFeatureButton) and [Make Components](#makeComponentsButton).
-- **Assemblies:** [Assemble](#assembleButton) with two clicks, [Drive](#driveConstraint), [iMate](#imateButton), [Adapt Size](#adaptSizeButton), [Cut Parts](#cutPartsButton), [positions](#newPositionButton), [Load Parts](#loadPartsButton), [Removal Path](#removalPathButton) and [Simplify](#simplifyButton).
-- **Machine parts:** [Calculators](#calculatorsButton), [Belt or Chain](#beltButton), [Cam](#camButton), [Spline](#splineButton), [O-Ring](#oRingButton) and [Fill Holes](#fillHolesButton).
-- **Simulation:** studies of [parts that touch](#contactsButton), [Impact](#impactButton), [cooling with air](#newStudyButton), [Lighter Shapes](#lighterShapesButton) and [Compare](#compareStudiesButton). [CalculiX](#calculix), which solves most studies, is in the Windows download again.
-- **Checks:** [Compare Versions](#compareVersionsButton), [Model Rules](#modelRulesButton), [Cost Estimate](#costButton), [Overhang Analysis](#overhangButton), [Edge Smoothness](#smoothnessButton) and [Find Similar](#findSimilarButton). [Send to 3D Printing](#sendToPrinterButton) opens your slicer.
-- **Drawings:** [files of their own](#newDrawingAction), an [Automatic](#autoDrawingButton) first drawing, [sizes of the model](#retrieveDimensionsButton) on the sheet, [Styles](#drawingStylesButton), [Layers](#drawingLayersButton), [symbols of your own](#ownSymbolButton), and [overlay](#overlayViewButton) and [draft](#draftViewButton) views.
-- **Pictures, boards and sharing:** [lamps](#renderLightingButton) in rendered pictures, moving parts in an [Animation](#animationButton), [Update Board](#updateBoardButton) for changes from KiCad, and [Share View](#pdmShareViewButton) for a link that opens in a web browser.
+- **PDM vault in Google Drive:** a [vault](#pdm-drive) can be kept there instead of on a computer of yours, and opens on computers, Android tablets and phones. The list of the PDM tab shows the type of each file and a preview.
+- **SolidWorks and Inventor parts:** SPARK3D opens [`.sldprt` and `.ipt` files](#native-parts). When it can rebuild all their steps, you can change them like your own.
+- **STEP files:** the [colors and materials](#formats) of the parts stay when you open and export them.
+- **3D scans:** [Find Regions](#findRegionsButton) divides the mesh of a scan into its faces, [Fit Surfaces](#fitSurfacesButton) puts exact surfaces with sizes on them, [Place Scan](#placeScanButton) lines a scan up with the axes, and [Scan Deviation](#scanDeviationButton) shows how far a model is from it. These are for Windows and Linux.
+- **Detailed meshes:** [Import](#importButton) and [Convert to Solid](#meshToSolidButton) no longer end the program with some of them. A window with **Cancel** shows while they work.
+- **Realistic pictures:** each part of an assembly can have its own [material](#renderMaterialsButton).
+- **Android:** the app is part of this version. [Phones](#phone) show drawings too, and tablets and phones open files from a [vault](#pdm-tablet).
+- **Questions by voice:** click the microphone in the description of an icon to [ask the manual](#askManual). This is for Windows and Linux.
+- **This manual:** chapters on [setting up a vault](#pdm-set-up), with videos, and on [what your computer needs](#computer).
+- **Logo:** SPARK3D has a new logo and app icon.
 
 ## The window {#window}
 
@@ -2063,6 +2093,21 @@ You can also say several commands at once, such as "Sketch on the top face, circ
 - The microphone is only on while the button says **Stop Listening**. Closing the window turns it off.
 - For work that is easier to describe as a whole, use the [AI Assistant](#assistantButton).
 
+#### Ask the Manual {#askManual icon=voice}
+
+Answers a spoken question about a command with the part of this manual that fits.
+
+1. Rest the mouse on an icon, and click the microphone or **Ask** in its description. In Tablet mode, press and hold an icon and tap **Ask a question**.
+2. Ask your question, such as "How do I use this?" or "How do I round an edge?", and pause.
+3. The window shows what the manual says. **See also** has other sections that fit.
+
+- Say "Open the manual" to go to the manual itself, at the command you asked from. "Show me chamfer in the manual" goes to another one.
+- Click **Ask** in the window for the next question, or type it and press **Enter**.
+- The microphone is on for one question at a time, and goes off after 15 seconds without speech.
+- The words are recognized on your computer, so no sound leaves it, and it works without internet. It understands English.
+- Answers are sections of this manual, found by the words you use. When none fits, name the command. For help that works on your part, use the [AI Assistant](#assistantButton).
+- The Android app has no speech recognition, so its descriptions have no microphone.
+
 #### Import {#importButton importAction file.import icon=import-model}
 
 Opens a file from another program in a new tab. See [Files from other programs](#formats) for the formats.
@@ -2091,6 +2136,75 @@ Turns an imported mesh into a solid that you can model with.
 Triangles that lie in one plane become one flat face. Facets of holes, shafts, cones, balls, rings and rounded edges become round faces with their exact size. Scans and other free shapes keep their facets.
 
 SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
+
+#### Find Regions {#findRegionsButton icon=scan-regions}
+
+Divides the mesh of a 3D scan into flat, round and freeform regions, and measures the round ones.
+
+It is the first step from a scan to a model with exact faces. It works on Windows and Linux.
+
+1. Import the scan as a **Mesh**, not as a solid.
+2. Click the button, and **Find Regions** in the panel. A scan with 300,000 triangles takes up to half a minute.
+3. Click a region on the scan or in the list. The panel shows its size, such as the diameter of a hole, and how closely the scan follows it.
+4. Correct what is wrong, and click **OK**. The document keeps the regions, and they move along with the scan.
+
+Flat regions are blue, cylinders green, cones orange, balls purple, rings turquoise and freeform ones gray. The chosen ones are yellow.
+
+- **Scan error**: how far the points may be from an exact shape. 0 finds it from the scan. When flat sides come out as freeform, the scan has slow waves: type the accuracy of your scanner here, such as 0.1 mm, and find the regions again. When a sculpted surface breaks into many round pieces, type a smaller value.
+- **Smallest region**: about how wide a region has to be. Smaller ones join their neighbors.
+- **Join** makes one region of those chosen in the list. Hold **Ctrl** to choose several.
+- **Split** looks for smaller regions inside of the chosen one.
+- **A click on the scan: Paints** gives the surface around the click to the chosen region, or starts a new one when none is chosen. **Brush radius** sets how far it reaches.
+- **Shape** treats the chosen region as another shape, such as a cylinder that was taken for freeform.
+- **Undo Last Change** takes back one step in the panel.
+
+It also works on a mesh that a CAD program or another program exported, and says so in the panel. The faces of such a mesh are exact. If you want a solid from it, try [Convert to Solid](#meshToSolidButton) first.
+
+The sizes are what fits the scan best, so a hole of 10 mm may read 9.98 mm. Check important sizes with a caliper.
+
+#### Place Scan {#placeScanButton icon=scan-place}
+
+Moves and turns a scan so that its sides lie along the axes. A scanner does not know which way is up. If the scan has no regions yet, SPARK3D finds them first.
+
+1. Click a flat region of the scan, and choose which side it is, such as **Bottom**.
+2. If you like, click a second region for the direction: a flat side, or a round one with an axis. It turns to the nearest axis. **Turn it by** goes on in steps of 90°.
+3. If you like, click a round region, such as a hole, for the center. Its axis goes through the origin. Without one, the middle of the scan does.
+4. Click **OK**.
+
+The flat side lies in an origin plane afterwards. The move is a step in the model browser, which you can delete to go back.
+
+#### Fit Surfaces {#fitSurfacesButton icon=scan-surfaces}
+
+Puts exact flat and round surfaces on the regions of a scan, with sizes that you can change.
+
+They are planes, cylinders, cones, balls and rings. The rounding of a round edge is a piece of a ring. If the scan has no regions yet, SPARK3D finds them first.
+
+1. Look through the list. Each line shows the size that SPARK3D suggests, and in brackets what the scan measures. A check mark means that the region gets a surface. When there are more than 100, only the largest ones, at the top of the list, are checked at first.
+2. Click a region on the scan or in the list to see its size and how far the scan is from the surface. Type another **Diameter** or angle if you know it better. **Back to the Suggested Size** takes that back. Another click on the same region leaves it out or adds it again.
+3. Click **OK**.
+
+A part is rarely as crooked as its scan, so SPARK3D corrects the surfaces:
+
+- **Make parallel and square** straightens surfaces that are nearly parallel, square or along an axis.
+- **Share axes** gives round surfaces that nearly have the same axis exactly the same one.
+- **Round the sizes** makes 8 mm of a hole that measures 7.98 mm. In a document in inches it uses common fractions.
+- **Round the distances from the origin** does the same for places. Use it after [Place Scan](#placeScanButton).
+- **Move by at most** limits all of this. 0 follows from how rough the scan is. A side that really leans stays as it is when it is farther off than that.
+
+**Extend every side by** makes the surfaces larger, so that neighbors overlap and can be trimmed.
+
+Every surface is a step in the model browser. Double-click it to change its size. The surfaces are not joined to a solid. Freeform regions get no surface.
+
+#### Scan Deviation {#scanDeviationButton icon=scan-deviation}
+
+Shows in color how far a model is from the scan it was made from, or how far a finished part is from its model.
+
+1. Choose the **Scan**, which has to be a mesh, and the **Model**. Both have to lie at the same place.
+2. Set the **Tolerance**. What keeps it is green. Where the scan is outside of the model it turns yellow and then red, and where it is inside, light blue and then dark blue. **Full color at** sets the distance for the strongest color.
+
+The panel says how much of the scan keeps the tolerance, the largest distances to both sides and the usual one. **Leave out what is farther than** ignores points that belong to something else, such as a table. They are gray. The model is hidden meanwhile, unless you check **Show the model too**.
+
+The comparison does not move the scan to fit. A scan that lies a little beside the model shows deviations that the part does not have.
 
 #### Combine Meshes {#meshCombineButton mesh.combine icon=mesh-combine}
 
@@ -2400,7 +2514,8 @@ To show the annotations on a drawing, double-click a view there and check **Anno
 - Hidden annotations are in the file as well.
 - A tolerance that needs more than a number, such as `0.1/100`, or a datum that is not on the model, is written as a picture only.
 - Weld beads are not in the file.
-- SPARK3D leaves out what it cannot tell the face of, and says how many annotations that were.
+- A size without a number gets the one of the model. A note without a face stands where the file puts it.
+- SPARK3D leaves out what it cannot find the face or the words of, and sizes that do not fit the model. It says how many annotations that were.
 - When a part of a file stands in several places, only the first one gets the annotations.
 
 #### Size {#modelSizeButton icon=model-size}
@@ -4796,19 +4911,26 @@ Click **Render** in the [Environments tab](#environments) to open it.
 | Move the picture | Drag with the middle or the right mouse button |
 | Zoom | Roll the mouse wheel |
 | See everything | Press **Home** |
-| Select a body for its material | Click it. Click beside the model to select all bodies |
+| Select a part for its material | Click it in the picture or in the list of parts. Click beside the model to select all parts |
+| Select several parts | Hold **Ctrl** and click them |
 | Take back a change | Press **Ctrl+Z** |
 
 On the tablet, tap **Render** at the top right. See [Make a photorealistic picture](#tablet-render).
 
-A quick start: choose a material for each body, choose a light under **Lighting**, then click **Save Picture**. The document keeps these settings.
+A quick start: choose a material for each part, choose a light under **Lighting**, then click **Save Picture**. The document keeps these settings.
 
 #### Materials {#renderMaterialsButton icon=render-materials}
 
-Gives bodies and faces the look of metal, plastic, paint, wood, stone, glass and more.
+Gives parts, bodies and faces the look of metal, plastic, paint, wood, stone, glass and more.
 
-1. Click a body in the picture, or none to change all bodies. For one face, switch on **Select single faces** first.
-2. Click a material in the list. **As in the model** goes back to the appearance that the body has in the other tabs.
+1. Click a part in the picture or in the list of parts, or **All parts** to change everything. For one face, switch on **Select single faces** first.
+2. Click a material in the list. **As in the model** goes back to the appearance that the part has in the other tabs.
+
+In an assembly, every part can look different. The list of parts shows the material of each one.
+
+- **Several parts:** hold **Ctrl** and click them, in the list or in the picture. **Select several parts** does the same without the key.
+- **Equal parts:** select one bolt, then click **Select All Copies** to give all of them the same look.
+- **An assembly inside the assembly:** open its row to see the parts in it. Its own row changes all of them at once. When a cut in the outer assembly goes through it, only the whole can be selected.
 
 **Add Material Folder** makes a material from pictures of a real surface. Sites such as [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com/textures) offer them for free. Download one as JPG or PNG, unpack it into its own folder and choose that folder. **Picture width** sets how large the pattern is on the model.
 
@@ -4945,9 +5067,9 @@ Saves the assembly instructions as a PDF file.
 
 PDM stands for product data management. A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
 
-![A vault in the PDM tab. The folders of the vault are at the left, the files in the middle, and the versions of the selected file below them.](images/pdm-tab.png)
+![A vault in the PDM tab. The folders of the vault are at the left and the files in the middle. The properties and a preview of the selected file are below them.](images/pdm-tab.png)
 
-The vault is on a **server**: this computer, or another one in your network. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
+The vault is in your **Google Drive**, or on a **PDM server**: this computer, or another one in your network. You choose it when you connect. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
 
 **How it works from day to day:**
 
@@ -4957,26 +5079,302 @@ The vault is on a **server**: this computer, or another one in your network. You
 
 If you save a copy that is not checked out, SPARK3D offers to check it out first.
 
+**Type** in the list tells parts, assemblies, drawings and presentations apart. Parts and assemblies both end in `.spark3d`.
+
+**The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
+
 **Below the list of files** you find the properties of the selected file, all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties.
 
 ### Set up a vault {#pdm-set-up}
 
-1. Click [Connect](#pdmConnectButton), then **Set Up a Server on This Computer**.
-2. Give the vault a name, and choose your user name and a password.
-3. Turn on **Let other computers in the network connect** if others will use it too.
-4. Click **Set Up**. You are now connected, as the administrator.
+First choose where the vault is. The rest works the same way in both, and you can use one vault of each kind.
 
-**For others to join:** add them with [Users](#pdmUsersButton). They click **Connect** on their computer and enter the address that you see under [Server Info](#pdmServerInfoButton). At the first visit, SPARK3D shows them the fingerprint of the server. They should compare it with yours, to be sure that they reach the right computer. The connection is always encrypted.
+| | In Google Drive | On a PDM server |
+| --- | --- | --- |
+| Made for | One person with several devices | A team, or one person |
+| A computer that stays on | Not needed | Needed as soon as others connect |
+| Away from your network | Works anywhere with internet | Needs a VPN |
+| Without internet | Only with files that are already on the device | Works in your own network |
+| Users and what they may do | Whoever can open the Google account can do everything | [Users](#pdmUsersButton) with roles |
+| [Share View](#pdmShareViewButton) | Not possible | Possible |
+| Where the models are | At Google, not encrypted by SPARK3D, and every version counts toward your storage | On your computer |
 
-A server for you alone starts by itself and stops when it has not been used for 10 minutes. A server for others runs until the computer is turned off, and starts again when you connect. To have it always running, let the computer start this program when it starts. It is in the folder of SPARK3D:
+**In Google Drive:** go on with [Set up a vault in Google Drive](#pdm-drive).
 
-`spark3d-pdm-server --vault "folder of the vault" --network`
+**On a PDM server:** you set up the vault once, on one computer with Windows or Linux. Everyone else only connects to it.
 
-It uses port 47820. The firewall has to let it through. Use it inside your own network or a VPN, not open on the internet.
+![The computer with the vault in the middle. Other computers, tablets and phones connect to it. A copy of the vault goes into the folder of a cloud service.](images/pdm-overview.png)
 
-**Back it up:** choose **Back Up** under [Server Info](#pdmServerInfoButton), and keep the backup on another disk. It is a complete vault, which the program above can serve too. Backing up works while others use the vault.
+| Who will use it | What to do |
+| --- | --- |
+| Only you, on one computer | [Set up the vault](#pdm-set-up-desktop) and leave **Let other computers in the network connect** off |
+| You on several devices, or a team | Choose the computer that is on whenever someone works, [set up the vault](#pdm-set-up-desktop) there, and turn that option on. Then connect the [computers](#pdm-connect-desktop), [tablets](#pdm-tablet) and [phones](#pdm-phone) |
+| Everyone | [Back it up](#pdm-backup) into a cloud folder or onto another disk |
 
-**A lost password:** an administrator sets a new one under [Users](#pdmUsersButton). If the administrator lost theirs, run `spark3d-pdm-server --vault "folder of the vault" --reset-password name` on the computer with the vault.
+Never put the folder of a server's vault into the folder of OneDrive, Google Drive or Dropbox. It is a database that changes while people work, and a cloud service that copies it piece by piece can damage it. Such a folder is the right place for the **backup**. A vault made with **In Google Drive** is built differently and has no such folder.
+
+### Set up a vault in Google Drive {#pdm-drive}
+
+SPARK3D signs in to Google Drive itself. No server and no other program from Google is needed. It can only see the files that it made there itself, not the rest of your Google Drive.
+
+**Get the client files from Google.** Google wants to know which program signs in. You tell it once, with a free project of your own, and get a small file for it. The names on Google's pages can change a little.
+
+1. Open [Google's page for a personal project](https://console.cloud.google.com/auth/overview/personal) in your web browser, with the Google account that will hold the vault. **Personal** means that only this account can sign in, and that Google does not check the program first. It cannot be changed later.
+2. Let it make a new project. Choose **Desktop app** as the type of the application, and finish.
+3. Download the file with **Download JSON** before you close the window. Google shows the whole secret only this once. This is the file for **computers**.
+4. Open [the page of the Google Drive API](https://console.cloud.google.com/apis/enableflow;apiid=drive.googleapis.com), check that your new project is chosen, and click **Enable**.
+5. For an Android tablet or phone, open [Clients](https://console.cloud.google.com/auth/clients) in the same project and click **Create client**. Choose the type **TVs and Limited Input devices**, give it a name, and download its file too. This is the file for **Android**.
+
+The names of the files start with `client_secret`. They work like a key, so do not send or publish them. If you lose one, open the client under **Clients** and add a new secret.
+
+**Make the vault** on your first computer:
+
+1. Open the **PDM** tab and click [Connect](#pdmConnectButton).
+2. At **The vault is**, choose **In Google Drive**.
+3. **Google client file:** choose the file for computers. SPARK3D remembers it.
+4. **Your name** is shown beside your changes. Use the same one on all your devices.
+5. **Folder for the copies:** choose a folder on this computer, such as `C:\SPARK3D Copies`. It must not be a folder that Google Drive or another cloud service copies.
+6. Click **Connect**. Your web browser opens. Choose your Google account and allow SPARK3D to use its files. Then go back to SPARK3D.
+7. Choose **A new vault**, give it a name and click **Open**.
+8. Put your first models into it with [Add Files](#pdmAddFilesButton), or with [Add This Document](#pdmAddDocumentButton) for the one that is open.
+
+![The window Connect to a Vault for a vault in Google Drive, with the client file, a name and the folder for the copies.](images/pdm-drive-connect.png)
+
+![The window Vault in Google Drive with a new vault that gets the name Workshop.](images/pdm-drive-vault.png)
+
+[Play the video: make a vault in Google Drive and add the first models](videos/pdm-drive.gif)
+
+**On another computer**, do steps 1 to 6 with the same client file and the same Google account. Choose the vault from the list and click **Open**. There is no address, password or firewall to set up.
+
+### Use a vault in Google Drive on Android {#pdm-drive-android}
+
+Copy the client file for Android to the device first, for example with a USB cable. Do not mail it.
+
+**On a tablet:**
+
+1. In Tablet mode, tap the name of the document at the top left, then **PDM Vault**, then **Connect**.
+2. Choose **In Google Drive** and the client file for Android. Type your name and tap **Connect**.
+3. SPARK3D shows a code. Tap **Open Google's Page**, sign in with the same Google account as on the computer, and give the code there. You can also open `www.google.com/device` on another device.
+4. Go back to SPARK3D. Choose the vault and tap **Open**.
+
+![The window Sign In at Google with a code and the button Open Google's Page.](images/pdm-drive-code.png)
+
+Then [work on the files](#pdm-tablet) as with a server.
+
+**On a phone:**
+
+1. On the start screen of SPARK3D, tap **Open from PDM**, then **Google Drive**.
+2. Tap **Choose the Google Client File** and choose the file for Android. Then tap **Connect**.
+3. Tap **Open Google's Page**, sign in with the same Google account, and give the code that SPARK3D shows.
+4. Go back to SPARK3D. If you have several vaults, choose one. Tap a model or a drawing to look at it.
+
+![Three screens of a phone: choosing Google Drive, the code for Google's page, and the files of the vault.](images/pdm-drive-phone.png)
+
+### Work safely with a vault in Google Drive {#pdm-drive-rules}
+
+- **Check in when you stop.** Other devices only see what is checked in.
+- **Check out while you have internet.** You can then work without it, and check in when you are back.
+- **Leave the folder of the vault in Google Drive alone.** Do not rename, move or delete anything in it, not even the folder. Use SPARK3D for that.
+- **Use the same version of SPARK3D on all devices.**
+- **Keep a second copy elsewhere.** From time to time, select all files in each folder of the vault, click [Get Latest](#pdmGetLatestButton), and copy the folder for the copies to another disk. It holds the newest versions, not the older ones.
+- **When you give a device away**, click [Server Info](#pdmServerInfoButton), then **Sign Out of Google**. On a phone, tap **Sign Out**. If a device is lost, take its access back in your Google account, under the programs that are connected to it.
+
+If a part was changed on two devices, only the one that had it checked out can check it in. On the other one, save your work under another name.
+
+### Set up the computer with the vault {#pdm-set-up-desktop}
+
+1. Open the **PDM** tab, at the right end of the ribbon. The [Home page](#home) has it too.
+2. Click [Connect](#pdmConnectButton).
+3. Click **Set Up a Server on This Computer**.
+4. Give the vault a name, such as `Workshop`. It cannot be changed later.
+5. **Folder of the vault:** choose a new, empty folder on a disk of this computer, such as `C:\SPARK3D Vault`. Do not use a folder that OneDrive or another cloud service copies, or a network drive. On many Windows computers the suggested folder, **Documents**, belongs to OneDrive. A cloud or a green check mark beside the files there shows it.
+6. **Folder for the copies:** choose another folder for the files that you work on, such as `C:\SPARK3D Copies`.
+7. Choose your user name and a password with at least 8 characters. You are the first administrator. SPARK3D cannot tell you the password later, so write it down in a safe place.
+8. Turn on **Let other computers in the network connect** if other computers, tablets or phones will use the vault.
+9. Click **Set Up**.
+
+![The window Set Up a Server on This Computer, filled in for a vault with the name Workshop.](images/pdm-set-up.png)
+
+[Play the video: set up a vault and add the first part](videos/pdm-set-up.gif)
+
+If Windows asks whether `spark3d-pdm-server` may use the network, allow it for **private networks**. If you clicked it away, search for **Allow an app through Windows Firewall** in the Start menu, click **Change settings** and then **Allow another app**, and choose `spark3d-pdm-server.exe` in the folder of SPARK3D. That is `%LOCALAPPDATA%\Programs\SPARK3D` if you used the installer.
+
+**Put your first files into it:** open a model and click [Add This Document](#pdmAddDocumentButton). [Add Files](#pdmAddFilesButton) takes many files at once.
+
+### Add the people who may use it {#pdm-add-people}
+
+1. Click [Users](#pdmUsersButton) on the computer with the vault.
+2. Click **Add User**, type a name and choose a first password.
+3. Choose under **May** what they can do.
+4. Give them their name and password. They can change the password with [Server Info](#pdmServerInfoButton), then **Change Password**.
+
+![The window Users of the Vault with two users and what each of them may do.](images/pdm-users.png)
+
+Use a name of their own for each person, so that the vault shows who changed what. One person can use the same name on a computer, a tablet and a phone.
+
+**Find the address:** click [Server Info](#pdmServerInfoButton) on the computer with the vault. It shows the **address for others**, such as `workshop-pc:47820`, and the fingerprint.
+
+![Server Info with the address for others and the fingerprint of the server.](images/pdm-server-info.png)
+
+Tablets and phones often cannot find a computer by its name. They need its number, such as `192.168.1.20`. In Windows, open **Settings > Network & internet**, click **Properties** of your network and read **IPv4 address**. On Linux, type `hostname -I` in a terminal. The router can give the computer another number later. Most routers have a setting that keeps it, called an address reservation.
+
+### Connect another computer {#pdm-connect-desktop}
+
+1. Install SPARK3D and start it. Then open the **PDM** tab and click [Connect](#pdmConnectButton).
+2. **Server:** type the address from **Server Info**, such as `workshop-pc` or `192.168.1.20`.
+3. Type your user name and password.
+4. Choose a folder for the copies on this computer. It must not be a folder that a cloud service or another computer shares.
+5. Click **Connect**.
+6. The first time, SPARK3D shows the fingerprint of the server. Compare it with the one under **Server Info** on the computer with the vault. Click **Trust This Server** if they are the same.
+
+![The window Connect to a Vault with the address of the server, a user name and the folder for the copies.](images/pdm-connect.png)
+
+![The question whether this is the right server, with its fingerprint.](images/pdm-fingerprint.png)
+
+[Play the video: connect a second computer](videos/pdm-connect.gif)
+
+Then work as described [above](#pdm): check out, change, check in.
+
+[Play the video: check a part out, change it and check it in](videos/pdm-check-in.gif)
+
+### Use the vault on a tablet {#pdm-tablet}
+
+A Windows tablet has the whole program. It can connect to a vault or keep one itself, as on a [desktop computer](#pdm-set-up-desktop). An Android tablet connects to a vault on a computer. It cannot keep one.
+
+1. Put the tablet into the same network as the computer with the vault, for example the same Wi-Fi.
+2. In Tablet mode, tap the name of the document at the top left, then **PDM Vault**.
+3. Tap **Connect**. Type the number of the computer with the vault, such as `192.168.1.20`, then your user name and password. [Add the people who may use it](#pdm-add-people) says where to find the number.
+4. The first time, compare the fingerprint with the one under **Server Info** on the computer with the vault, and tap **Trust This Server**.
+
+![The menu of the document in Tablet mode with the entry PDM Vault.](images/pdm-tablet-menu.png)
+
+![The vault in Tablet mode, with large buttons for Connect, Open, Check Out and Check In above the files.](images/pdm-tablet.png)
+
+**To work on a file:** tap it, then **Check Out**, then **Open**. Change the model and save it. Tap **PDM Vault** again, then the file and **Check In**. **Back to Model** closes the vault without leaving it.
+
+**Add This** puts the open model into the vault. **More** has the other commands, such as **Release**, **Get Version** and **Server Info**.
+
+[Play the video: open a part from the vault on a tablet](videos/pdm-tablet.gif)
+
+On Android, the copies are inside the app. Removing the app deletes them, so check your work in first. Working without the network is possible with files that are already on the tablet. Check them in when you are back.
+
+### Look at the vault on an Android phone {#pdm-phone}
+
+A phone shows models and drawings from the vault. It cannot check files out or change them. An administrator can give the user the role **View and get files** under [Users](#pdmUsersButton).
+
+1. Put the phone into the same Wi-Fi as the computer with the vault, or connect it through your VPN.
+2. On the start screen of SPARK3D, tap **Open from PDM**.
+3. Type the number of the computer with the vault, such as `192.168.1.20`, then your user name and password, and tap **Connect**.
+4. The first time, compare the fingerprint and tap **Trust This Server**.
+5. Tap a folder to open it, or type a name into the search field. Tap a model or a drawing to look at it. The parts of an assembly come with it.
+
+![Three screens of a phone: the start screen with Open from PDM, signing in, and comparing the fingerprint.](images/pdm-phone.png)
+
+![Three screens of a phone: the files of the vault, an assembly and a drawing.](images/pdm-phone-open.png)
+
+[Play the video: open an assembly and a drawing on a phone](videos/pdm-phone.gif)
+
+The phone does not store your password, so it asks again after each start. It keeps the last models for a while, so that they also open without a connection. See [SPARK3D on a phone](#phone) for the tools.
+
+**Without the app**, or for someone who has no name in the vault, use [Share View](#pdmShareViewButton). It makes a link that shows one model in the web browser of any phone, tablet or computer in your network.
+
+### Keep the server running {#pdm-keep-running}
+
+A vault for you alone needs nothing: its server starts by itself, and stops when it was not used for 10 minutes.
+
+The server for others runs until the computer is turned off. It starts again when someone connects on that same computer. To have it always there, let the computer start it.
+
+**On Windows:**
+
+1. Set the computer to stay awake, under **Settings > System > Power**.
+2. Open **Task Scheduler** from the Start menu and click **Create Task**.
+3. **General:** give it a name, and choose **Run whether user is logged on or not**.
+4. **Triggers:** click **New** and choose **At startup**.
+5. **Actions:** click **New**. Under **Program/script**, browse to `spark3d-pdm-server.exe` in the folder of SPARK3D. Under **Add arguments**, type `--vault "C:\SPARK3D Vault" --network` with your folder.
+6. **Conditions:** turn off **Start the task only if the computer is on AC power** on a laptop.
+7. **Settings:** turn off **Stop the task if it runs longer than**.
+8. Click **OK**, then right-click the task and choose **Run**.
+
+**On Linux**, with the `.deb` file, write this into `/etc/systemd/system/spark3d-pdm.service`. Put in your folder, and the name of the Linux user who owns it:
+
+```
+[Unit]
+Description=SPARK3D vault
+After=network.target
+
+[Service]
+User=owner
+ExecStart=/opt/spark3d/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --network
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then type `sudo systemctl enable --now spark3d-pdm`. If the firewall `ufw` is on, type `sudo ufw allow 47820/tcp` too.
+
+**A computer without a screen** can keep the vault too. Make it with this command, which asks for the password of the administrator:
+
+`spark3d-pdm-server --vault "/srv/SPARK3D Vault" --create "Workshop" --administrator anna`
+
+**From outside your network:** connect through a VPN, for example the one that many routers have. Never open port 47820 to the internet in the router. The server is made for a network where you know the people.
+
+### Back up the vault with a cloud service {#pdm-backup}
+
+A backup is a complete copy of the vault, with every version of every file. Making one works while others use the vault. The folder of a cloud service is a good place, because the copy then also survives a fire, a theft or a broken computer.
+
+1. Install the program of your cloud service on the computer with the vault, and sign in. It makes a folder that it copies to the cloud, such as **OneDrive**, **Google Drive** or **Dropbox**.
+2. Make a folder in it, such as `SPARK3D Backups`.
+3. In SPARK3D on the computer with the vault, click [Server Info](#pdmServerInfoButton), then **Back Up**.
+4. Choose the folder from step 2. SPARK3D makes a folder in it with the name of the vault, the day and the time.
+5. Wait until the cloud service has copied everything before you turn the computer off.
+
+![A folder for backups inside the folder of a cloud service, with a backup of the vault Workshop.](images/pdm-backup.png)
+
+[Play the video: back up into the folder of a cloud service](videos/pdm-backup.gif)
+
+**Back Up** is only there on the computer with the vault. Each backup needs as much space as the vault, so delete old ones, but keep more than one.
+
+The backup is not locked with a password. Whoever can open your cloud folder can read the models in it. Do not share that folder.
+
+**Every night by itself, on Windows:** make a second task in **Task Scheduler**, as in [Keep the server running](#pdm-keep-running), with these differences. The trigger is **Daily**. The arguments are `--vault "C:\SPARK3D Vault" --backup "D:\OneDrive\SPARK3D Backups\Nightly"` with your folders. Choose **Run only when user is logged on**, because most cloud services only work then. The first time, the folder must be new or empty. After that, the same folder is brought up to date, which only copies what is new.
+
+**On Linux**, type `crontab -e` and add a line, here for 2 o'clock each night:
+
+`0 2 * * * /opt/spark3d/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --backup "$HOME/Dropbox/SPARK3D Backups/Nightly"`
+
+If it says that the backup is not complete, the cloud service was just reading the old one. The next run finishes it.
+
+### Get the vault back from a backup {#pdm-restore}
+
+Try this once before you need it. You then know that your backup works.
+
+1. Let the cloud service bring the whole backup folder to the computer. In OneDrive, right-click it and choose **Always keep on this device**.
+2. Stop the server if it still runs, with **Server Info**, then **Stop Server**. Move the damaged vault away.
+3. **Copy** the backup folder to the place where the vault was, with the same name as before, such as `C:\SPARK3D Vault`. Never use the folder in the cloud itself.
+4. Click [Connect](#pdmConnectButton). **This computer** is still filled in under **Server**. Sign in as before.
+
+**On a new computer**, install SPARK3D, copy the backup to a folder such as `C:\SPARK3D Vault`, and start the server as in [Keep the server running](#pdm-keep-running). Then connect to `localhost`.
+
+The server then has a new fingerprint. Everyone sees **This is not the server that you used before** once. Tell them the new fingerprint from **Server Info**, and that they can trust it. What was checked in after the backup is missing, but the files are still in the folders for the copies. Copy them to another place before you connect.
+
+### When it does not connect {#pdm-problems}
+
+| What you see | What to do |
+| --- | --- |
+| The server does not answer | Check that the computer with the vault is on and awake, and that both are in the same network. Guest networks often keep devices apart |
+| It works with the number, not with the name | Use the number, such as `192.168.1.20` |
+| It works on the computer with the vault, but nowhere else | Allow `spark3d-pdm-server` through the firewall, and check that **Let other computers in the network connect** was on. If it was not, start the server with `--network` as in [Keep the server running](#pdm-keep-running) |
+| “This is not the server that you used before” | The vault was brought back from a backup, or the address now belongs to another computer. Compare the fingerprint before you trust it |
+| The password is refused again and again | After five wrong tries, wait a minute. An administrator can set a new one under [Users](#pdmUsersButton) |
+| The administrator lost the password | On the computer with the vault, run `spark3d-pdm-server --vault "C:\SPARK3D Vault" --reset-password name` |
+| “Google gives this client no code” | On Android, choose the file of the client with the type **TVs and Limited Input devices** |
+| “The Google Drive API is not turned on” | Turn it on, as in step 4 of [Set up a vault in Google Drive](#pdm-drive), and wait a few minutes |
+| “SPARK3D was not allowed to keep files in Google Drive” | Connect again, and leave the tick for Google Drive on Google's page |
+| “The sign-in at Google has ended” | Connect again. Google ends it when you take the access back, for example |
+| There is no vault in the list, but you made one | Sign in with the same Google account, with client files from the same Google project |
+| “Your Google Drive is full” | Make room in it. The bin of Google Drive counts too |
+| Another program uses the port | Start the server with `--port 47821`, and connect to `workshop-pc:47821` |
 
 ### Versions and revisions {#pdm-states}
 
@@ -4995,21 +5393,21 @@ Each user has one of four roles: view and get files, change files, change and re
 
 #### Connect {#pdmConnectButton icon=pdm-connect}
 
-Opens a vault on this computer or on a server, or sets up a new one.
+Opens a vault in Google Drive or on a server, or sets up a new one.
 
-See [Set up a vault](#pdm-set-up). SPARK3D remembers the server and your user name, and asks for the password each time.
+See [Set up a vault](#pdm-set-up). SPARK3D remembers the place and your name. It asks for the password of a server each time, but keeps the sign-in at Google in the password store of your computer.
 
 #### Users {#pdmUsersButton icon=pdm-users}
 
 Adds people to the vault, and sets what each of them may do.
 
-Only administrators can use it. Turn off **Can sign in** for someone who has left: their name stays in the history.
+Only administrators can use it, and only with a PDM server. Turn off **Can sign in** for someone who has left: their name stays in the history.
 
 #### Server Info {#pdmServerInfoButton icon=pdm-server-info}
 
-Shows the address and fingerprint of the server, and where your copies are.
+Shows where the vault is and where your copies are, with the address and fingerprint of a server.
 
-You can also change your password and disconnect here. For a vault on this computer, you can back it up and stop its server.
+You can disconnect here, sign out of Google, or change your password on a server. For a vault on this computer, you can back it up and stop its server.
 
 #### Share View {#pdmShareViewButton icon=pdm-share-view}
 
@@ -5192,11 +5590,11 @@ Makes a presentation of the current model, as with [Save as Presentation](#saveP
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a SPARK3D document, drawing or presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+Opens a SPARK3D document, drawing or presentation, or a file from another program: a SolidWorks or Inventor part, STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
 Documents end in `.spark3d`, drawings in `.spark3ddraw` and presentations in `.spark3dshow`.
 
-A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
+A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 
 #### Save {#saveButton saveAction file.save icon=save}
 
@@ -5249,6 +5647,8 @@ A copy waits until an open command panel or window is closed. When you save the 
 
 | Format | Ending | Holds | Open and import | Export |
 | --- | --- | --- | --- | --- |
+| SolidWorks part | .sldprt | Exact solids and their steps, see [Parts from SolidWorks and Inventor](#native-parts) | Yes, on Windows and Linux | No |
+| Inventor part | .ipt | Exact solids and their steps, see [Parts from SolidWorks and Inventor](#native-parts) | Yes, on Windows and Linux | No |
 | STEP | .step, .stp | Exact solids and surfaces | Yes | Yes |
 | IGES | .igs, .iges | Exact surfaces, joined into solids when they are closed | Yes | Yes |
 | BREP | .brep, .brp | Exact solids and surfaces of Open CASCADE | Yes | Yes |
@@ -5262,7 +5662,26 @@ A copy waits until an open command panel or window is closed. When you save the 
 
 Colors, textures and materials are not imported from mesh files.
 
+From a STEP file, SPARK3D also takes what the file says about each part:
+
+- **Color**: a body has one color. When the faces of a part have several, it gets the one that covers the most of it. Right-click the body in the model browser and choose **Color** to change it.
+- **Material**: a name that the [materials](#materialsButton) of SPARK3D have gets their values. Any other name becomes a material with the density of the file and no other values, so choose one from the list before a simulation. SPARK3D names the materials that it left out because the file has no density for them.
+- **Annotations**: see [Annotations in STEP files](#annotations-step).
+
+A STEP file has no sketches and features. [Find Features](#findFeaturesButton) can make some from the shape. **Export STEP** writes the colors, the materials and their densities for other programs.
+
 A mesh can be shown, measured as a whole, moved, scaled and exported, and changed with the [mesh commands](#meshCombineButton). Drawings leave it out. Every other command needs a solid: use [Convert to Solid](#meshToSolidButton) first.
+
+### Parts from SolidWorks and Inventor {#native-parts}
+
+SPARK3D opens `.sldprt` and `.ipt` files without those programs. It reads the exact shape and the steps, makes the steps again as its own sketches and features, and compares the result with the shape in the file:
+
+- **Everything matches**: the part opens with all its steps in the model browser, and you can change them like your own. Steps that are switched off in the file or change nothing are left out.
+- **A step cannot be rebuilt**, or the result is not the same: the part opens with its exact shape and without steps. SPARK3D names the step and the reason. [Find Features](#findFeaturesButton) can make some features from the shape.
+
+SPARK3D rebuilds extrusions, turned bodies, holes, fillets, chamfers, shells, and mirrored, round and rectangular patterns. In sheet metal parts of SolidWorks, it also rebuilds the first sheet and rectangular walls along its edges. Walls with other outlines, bends along a sketched line, hems, corners, solids converted to sheet metal, sweeps, lofts and surfaces are not rebuilt yet. The constraints in the sketches do not come along.
+
+A window with a **Cancel** button shows while SPARK3D works. A large part can take more than a minute. Assemblies and drawings of these programs do not open: save them as STEP or DXF there. The program `cadmpeg`, which comes with SPARK3D, reads the files. They stay on your computer and are not changed.
 
 ### Which file to export {#export}
 
@@ -5329,7 +5748,6 @@ The tools work as in Desktop mode.
 
 - The [Simulate tab](#simulate).
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes, edge smoothness, curvature, curvature combs and reflections.
-- The [PDM tab](#pdm).
 - Drawings with a [file of their own](#drawingBrowser), and documents [side by side](#sideBySideButton).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
 - [Selecting](#select) with a window, **Select Other** and **Select More**, and measuring into a value of a command panel.
@@ -5353,7 +5771,7 @@ The tools are described in [Drawing tab](#drawings).
 ### Make a photorealistic picture {#tablet-render}
 
 1. Tap **Render** at the top right. The picture is grainy at first and gets clearer by itself.
-2. Tap a body in the picture, then a material. Tap beside the model to change all bodies.
+2. Tap a part in the picture, or choose it from the list under **Part**, then tap a material. Tap beside the model to change all parts. Switch on **Select several parts** to change more than one at once.
 3. Choose the light under **Lighting**, and what is around the model under **Background**.
 4. Tap **Picture**, choose the size and the quality, then tap **Save Picture**.
 5. Tap **Done** to go back to the model.
@@ -5484,14 +5902,16 @@ Shows every body that is hidden.
 
 ## SPARK3D on a phone {#phone}
 
-On an Android phone or a foldable, SPARK3D is a viewer. The Android app is not part of every version. It opens models and assemblies, but does not change them, and it has no simulation.
+On an Android phone or a foldable, SPARK3D is a viewer. It opens models, assemblies and drawings, but does not change them, and it has no simulation.
 
 ### Open a model {#phone-open}
 
-1. Tap **Open a file** and choose a SPARK3D document or a STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF file. You can also open a file from an email or a file manager and choose SPARK3D.
-2. If an assembly needs parts from other files, a message names them. Tap **Choose the folder** and pick the folder that holds them. SPARK3D also looks in the folders inside it.
+1. Tap **Open a file** and choose a SPARK3D document or drawing, or a STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF file. You can also open a file from an email or a file manager and choose SPARK3D.
+2. If an assembly or a drawing needs parts from other files, a message names them. Tap **Choose the folder** and pick the folder that holds them. SPARK3D also looks in the folders inside it.
 
 You can also choose the assembly and its part files together in **Open a file**.
+
+**Open from PDM** opens models and drawings from a [vault in Google Drive](#pdm-drive-android) or [on a PDM server](#pdm-phone).
 
 The start screen lists the last 12 models. They are copies on the phone, so they also open without a connection. Android can clear them away when space runs out.
 
@@ -5620,7 +6040,8 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | Simulate says that the body is not held | Add a **Fixed** support, or other supports that stop it from moving and turning in every direction |
 | A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts** |
 | An imported mesh cannot be drilled or cut | Use [Convert to Solid](#meshToSolidButton) first |
-| “No microphone was found” | Connect one, or type the commands into the field at the bottom of the Voice Control window |
+| SPARK3D does not reach the PDM server | See [When it does not connect](#pdm-problems) |
+| “No microphone was found” | Connect one, or type the command or question into the field of the window |
 | “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update SPARK3D |
 
 ## What SPARK3D cannot do yet {#limits}
@@ -5636,4 +6057,5 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 - Run on a Mac, an iPhone or an iPad.
 - Change a model on a phone.
 - Undo a change after you close the document.
-- Use a PDM vault on a tablet or phone, rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.
+- Keep a PDM vault on an Android device, or check files out and in on a phone.
+- Rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.

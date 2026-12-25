@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render_parts.hpp"
 #include "render_settings.hpp"
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/ui/shell/workspace_host.hpp"
@@ -9,6 +10,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <future>
 #include <memory>
 #include <set>
@@ -28,6 +30,8 @@ class QSlider;
 class QSpinBox;
 class QStackedWidget;
 class QTimer;
+class QTreeWidget;
+class QTreeWidgetItem;
 class QVBoxLayout;
 
 namespace spark3d::ui::desktop {
@@ -47,6 +51,8 @@ public:
 
     /// Starts and stops the work on the picture. It only runs while the page is shown.
     void SetActive(bool active);
+    /// Tells how the browser calls a body. Without it, the list has the names from the document.
+    void NameBodies(std::function<QString(const std::string&)> nameOf) { nameOf_ = std::move(nameOf); }
     /// Takes over the bodies of the document, and the finish that they have in the 3D view.
     void SyncDocument(const std::string& appearanceId);
     /// Starts from this view.
@@ -79,6 +85,11 @@ public:
 
     /// What gets the next material: a body, one of its faces, or everything when both are empty.
     void Select(const std::string& bodyId, const std::string& faceId);
+    /// The next material is for all of these. Everything when there are none.
+    void Select(std::set<RenderTarget> targets);
+    [[nodiscard]] const std::set<RenderTarget>& Selected() const noexcept { return selected_; }
+    /// Adds all copies of the selected parts.
+    void SelectCopies();
     void ApplyMaterial(const std::string& materialId);
 
     /// Puts a lamp beside the camera, aimed at the middle of the model. `spot` gives it a beam.
@@ -120,6 +131,8 @@ private:
         kernel::BoundingBox bounds;
         std::shared_ptr<const render::Mesh> mesh;
         std::vector<std::string> faces; // IDs, by the index in the shape
+        std::vector<RenderPart> parts;  // Of a placed assembly
+        std::string kind;               // As in RenderPart
     };
     struct Print {
         std::shared_ptr<const document::PictureFile> file; // `picture` was made from it
@@ -160,14 +173,28 @@ private:
     void WaitForSnapshot();
     void Poll();
     void FinishSaving();
-    void OnClicked(double x, double y);
+    void OnClicked(double x, double y, bool add);
     void MarkSelection();
     [[nodiscard]] QString NameOfSelection() const;
+    /// Empty: as in the model. kMixed when the selected parts have different ones.
     [[nodiscard]] std::string MaterialOfSelection() const;
+    [[nodiscard]] const Body* FindBody(const std::string& id) const;
+    /// The innermost part with this face, or the whole body.
+    [[nodiscard]] static RenderTarget PartWithFace(const Body& body, int face);
+    /// The material that `target` has, by itself or from what is around it. Empty: as in the model.
+    [[nodiscard]] std::string MaterialIdOf(const RenderSettings& settings, const RenderTarget& target) const;
+    [[nodiscard]] QString NameOfMaterial(const std::string& id) const;
+    /// The bodies and parts with the same kind as a selected one.
+    [[nodiscard]] std::set<RenderTarget> CopiesOfSelection() const;
+    void FillPartList();
+    void ShowPartList();
+    void OnPartListClicked();
+    void Toggle(const RenderTarget& target);
     void StartThumbnails();
     void ShowThumbnail(const QString& id, const QImage& image);
 
     const document::ICommandSession& session_;
+    std::function<QString(const std::string&)> nameOf_;
     std::vector<Body> bodies_;
     std::vector<Print> prints_; // The pictures on the bodies
     std::string appearance_;
@@ -186,8 +213,7 @@ private:
     QString photoFile_;
     std::shared_ptr<const render::Image> photo_;
 
-    std::string selectedBody_;
-    std::string selectedFace_;
+    std::set<RenderTarget> selected_; // Empty for everything
     int lamp_ = -1;
 
     render::Renderer renderer_;
@@ -216,6 +242,10 @@ private:
     QLabel* panelTitle_ = nullptr;
 
     QLabel* selectionLabel_ = nullptr;
+    QTreeWidget* parts_ = nullptr;
+    std::vector<QTreeWidgetItem*> partItems_; // From top to bottom
+    QPushButton* copies_ = nullptr;
+    QCheckBox* several_ = nullptr;
     QCheckBox* singleFaces_ = nullptr;
     QLineEdit* search_ = nullptr;
     QComboBox* group_ = nullptr;

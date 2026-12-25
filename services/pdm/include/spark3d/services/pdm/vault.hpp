@@ -125,6 +125,39 @@ public:
     /// Takes over a complete upload whose hash has been checked.
     void AcceptContent(const std::filesystem::path& upload, const std::string& hash);
 
+    // --- A copy of a vault that lives in a cloud storage ---
+    /// How far the copy has followed the history of the vault.
+    struct Position {
+        std::int64_t number = 0; // Of the last entry
+        std::string next;        // The ID that the entry after it will have in the storage
+    };
+    /// Contents that lie in the storage and not here.
+    struct RemoteContent {
+        std::string id;
+        std::int64_t size = 0;
+    };
+    /// Makes an empty copy without users.
+    static void CreateReplica(const std::filesystem::path& folder, const std::string& name, const std::string& id, const Position& position);
+    [[nodiscard]] Position At() const;
+    void MoveTo(const Position& position);
+    [[nodiscard]] std::optional<RemoteContent> FindRemote(const std::string& hash) const;
+    void AddRemote(const std::string& hash, const RemoteContent& content);
+    /// Changes get this time instead of the present one, so that every copy says the same. 0 ends it.
+    void SetTime(std::int64_t time) noexcept;
+    /// Undoes every change since it was made, unless Commit is called.
+    class Attempt {
+    public:
+        explicit Attempt(Vault& vault);
+        ~Attempt();
+        Attempt(const Attempt&) = delete;
+        Attempt& operator=(const Attempt&) = delete;
+        void Commit();
+
+    private:
+        struct Changes;
+        std::unique_ptr<Changes> changes_;
+    };
+
     /// Copies the whole vault to a folder that is empty or holds an older backup of the same vault.
     /// Works while the server runs.
     void BackUp(const std::filesystem::path& folder) const;

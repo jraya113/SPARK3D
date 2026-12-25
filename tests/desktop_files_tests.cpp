@@ -1,5 +1,10 @@
+#include "cadir_part.hpp"
 #include "desktop_test_fixture.hpp"
 
+#include "spark3d/document/body_materials.hpp"
+#include "spark3d/document/browser_notes.hpp"
+#include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
 #include <QCheckBox>
@@ -50,6 +55,38 @@ protected:
     void Import(const QString& file, const std::map<QString, double>& values) {
         WithDialog([this, values](QDialog& dialog) { Accept(dialog, values); });
         ImportHere(file);
+    }
+
+    struct Part {
+        const char* material;
+        double density;
+    };
+    /// Writes orange boxes of 10 x 10 x 10 next to each other.
+    QString LooksStep(const std::vector<Part>& parts) {
+        spark3d::io::AssemblyDocument doc;
+        double x = 0.0;
+        for (const auto& part : parts) {
+            spark3d::io::AssemblyNode node;
+            node.name = "Block";
+            node.shape = kernel::KernelAdapter::MakeBox(10.0, 10.0, 10.0, {x, 0.0, 0.0}).value;
+            node.hasColor = true;
+            node.color = {1.0, 0.5, 0.0, 1.0};
+            node.material = part.material;
+            node.density = part.density;
+            doc.roots.push_back(std::move(node));
+            x += 20.0;
+        }
+        const QString file = folder.filePath(QStringLiteral("looks.step"));
+        const auto written = spark3d::io::IoPipeline::ExportStep(doc, file.toStdString());
+        EXPECT_TRUE(written) << written.error;
+        return file;
+    }
+    void ExpectOrange(const std::string& body) const {
+        const auto colors = spark3d::document::ReadBrowserNotes(session).bodyColors;
+        ASSERT_TRUE(colors.contains(body));
+        EXPECT_NEAR(colors.at(body)[0], 1.0, 0.002);
+        EXPECT_NEAR(colors.at(body)[1], 0.5, 0.002);
+        EXPECT_NEAR(colors.at(body)[2], 0.0, 0.002);
     }
 
     bool IsMesh(const std::string& body) const { return kernel::IsMesh(session.GetBodyShape(body).value); }
@@ -104,6 +141,23 @@ TEST_F(DesktopFilesTest, MeshIsConvertedLater) {
     Select(Face(LastBody(), {0, 0, 1}));
     Click(QStringLiteral("meshToSolidButton"));
     EXPECT_NE(Error().find("is not a mesh"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopFilesTest, AFineMeshBecomesASolidWhileAWindowWaits) {
+    const auto mesh = spark3d::kernel::MeshFromShape(KernelAdapter::MakeSphere(10).value, 0.002);
+    ASSERT_TRUE(mesh.ok) << mesh.error;
+    ASSERT_GT(mesh.value.corners.size(), 10000u);
+    spark3d::document::FeatureNode body;
+    body.type = spark3d::document::FeatureType::ImportedBody;
+    body.importedBrep = std::make_shared<const std::string>(
+        KernelAdapter::SerializeBrep(spark3d::kernel::MakeMeshShape(mesh.value).value).value);
+    ASSERT_TRUE(session.AddFeature(body).ok);
+    workspace.RefreshFromDocument();
+    ASSERT_TRUE(IsMesh(LastBody()));
+    Select(session.ListFaces(LastBody()).front().id);
+    ClickAndAccept(QStringLiteral("meshToSolidButton"), {});
+    EXPECT_FALSE(IsMesh(LastBody())) << Error();
+    EXPECT_EQ(session.ListFaces(LastBody()).size(), 1u);
 }
 
 TEST_F(DesktopFilesTest, MeshWithAGapStaysAMeshAndSaysWhy) {
@@ -258,6 +312,148 @@ TEST_F(DesktopFilesTest, EveryFormatIsExportedAndReadAgain) {
         EXPECT_NEAR(Volume(LastBody()), 6000.0, 0.01);
         Run("edit.undo");
     }
+}
+
+TEST_F(DesktopFilesTest, OpeningKeepsColorsAndMaterials) {
+    const auto material = *spark3d::materials::Find("Aluminum 6061-T6");
+    ASSERT_TRUE(workspace.OpenFile(LooksStep({{material.name.c_str(), material.density}, {material.name.c_str(), 0.0}}))) << Error();
+    ASSERT_EQ(session.ListBodies().size(), 2u);
+    for (const auto& body : session.ListBodies()) {
+        ExpectOrange(body.id);
+        EXPECT_EQ(workspace.MaterialOfBody(body.id).name, material.name);
+    }
+    EXPECT_TRUE(spark3d::document::BodyMaterials(session).empty()); // The document has it.
+    EXPECT_FALSE(workspace.IsModified());
+
+    // And out again.
+    EXPECT_FALSE(Export(QStringLiteral("exportStepButton"), QStringLiteral("again.step")).isEmpty());
+    const auto again = spark3d::io::IoPipeline::ImportStep(folder.filePath(QStringLiteral("again.step")).toStdString());
+    ASSERT_TRUE(again) << again.error;
+    ASSERT_EQ(again.value.roots.size(), 2u);
+    EXPECT_TRUE(again.value.roots[1].hasColor);
+    EXPECT_NEAR(again.value.roots[1].color.g, 0.5, 0.002);
+    EXPECT_EQ(again.value.roots[1].material, material.name);
+    EXPECT_NEAR(again.value.roots[1].density, material.density, 0.01);
+}
+
+TEST_F(DesktopFilesTest, OpeningKeepsSeveralAndUnknownMaterials) {
+    const auto material = *spark3d::materials::Find("Aluminum 6061-T6");
+    ASSERT_TRUE(workspace.OpenFile(LooksStep({{material.name.c_str(), 0.0}, {"Unobtainium", 1234.0}, {"Nothing known", 0.0}}))) << Error();
+    const auto bodies = session.ListBodies();
+    ASSERT_EQ(bodies.size(), 3u);
+    EXPECT_EQ(workspace.MaterialOfBody(bodies[0].id), material);
+    EXPECT_EQ(workspace.MaterialOfBody(bodies[1].id).name, "Unobtainium");
+    EXPECT_NEAR(workspace.MaterialOfBody(bodies[1].id).density, 1234.0, 0.01);
+    EXPECT_EQ(workspace.MaterialOfBody(bodies[2].id).name, "Generic");
+    EXPECT_NE(Error().find("Nothing known"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopFilesTest, AKnownMaterialWithAnotherDensityIsItsOwn) {
+    const auto material = *spark3d::materials::Find("Aluminum 6061-T6");
+    ASSERT_TRUE(workspace.OpenFile(LooksStep({{material.name.c_str(), 2.0 * material.density}}))) << Error();
+    ASSERT_EQ(session.ListBodies().size(), 1u);
+    const auto read = workspace.MaterialOfBody(LastBody());
+    EXPECT_NE(read.name, material.name);
+    EXPECT_NEAR(read.density, 2.0 * material.density, 0.01);
+}
+
+/// Files of SolidWorks and Inventor, read by a stand-in for cadmpeg
+class NativePartTest : public DesktopFilesTest {
+protected:
+    NativePartTest() { workspace.SetCadmpegProgram(SPARK3D_TEST_CADMPEG); }
+
+    /// A block of 60 x 40 x 10 in orange aluminum. `height` is what the steps say.
+    QString NativeFile(const char* name, double height) {
+        spark3d::tests::CadirPart part;
+        const auto outline = part.Sketch(0);
+        part.Rectangle(outline, 0, 0, 60, 40);
+        part.Extrude("Base", outline, "new", spark3d::tests::CadirPart::Amount(height));
+        return Write(name, part.Text());
+    }
+    QString Write(const char* name, const std::string& history) {
+        spark3d::io::AssemblyNode node;
+        node.name = "Block";
+        node.shape = kernel::KernelAdapter::MakeBox(60, 40, 10).value;
+        node.hasColor = true;
+        node.color = {1.0, 0.5, 0.0, 1.0};
+        node.material = "Aluminum 6061-T6";
+        spark3d::io::AssemblyDocument doc;
+        doc.roots.push_back(std::move(node));
+        const QString step = folder.filePath(QStringLiteral("shape.step"));
+        EXPECT_TRUE(spark3d::io::IoPipeline::ExportStep(doc, step.toStdString()));
+        QFile shape(step);
+        EXPECT_TRUE(shape.open(QIODevice::ReadOnly));
+        const QString file = folder.filePath(QString::fromUtf8(name));
+        QFile out(file);
+        EXPECT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(shape.readAll() + "\n==== history ====\n" + QByteArray::fromStdString(history));
+        return file;
+    }
+};
+
+TEST_F(NativePartTest, OpensWithItsSteps) {
+    ASSERT_TRUE(workspace.OpenFile(NativeFile("Winkel \u00e4.SLDPRT", 10.0))) << Error();
+    EXPECT_TRUE(Error().empty()) << Error();
+    ASSERT_EQ(session.ListFeatures().size(), 2u);
+    EXPECT_EQ(session.ListFeatures()[1].name, "Base");
+    ASSERT_EQ(session.ListBodies().size(), 1u);
+    ExpectOrange(LastBody());
+    EXPECT_EQ(workspace.MaterialOfBody(LastBody()).name, "Aluminum 6061-T6");
+    EXPECT_FALSE(workspace.IsModified());
+    ASSERT_TRUE(session.SetParameter(session.ListFeatures()[1].id, spark3d::document::param::kDistance, 20.0).ok);
+    EXPECT_NEAR(Volume(LastBody()), 48000.0, 1.0e-3);
+}
+
+TEST_F(NativePartTest, KeepsTheExactShapeWhenTheStepsDoNotFit) {
+    ASSERT_TRUE(workspace.OpenFile(NativeFile("other.ipt", 11.0)));
+    ASSERT_EQ(session.ListFeatures().size(), 1u);
+    EXPECT_EQ(session.ListFeatures()[0].name, "other");
+    EXPECT_NEAR(Volume(LastBody()), 24000.0, 1.0e-3);
+    ExpectOrange(LastBody());
+    EXPECT_NE(Error().find("The shape is exact"), std::string::npos) << Error();
+}
+
+TEST_F(NativePartTest, StepsJoinADocumentInOneUndoStep) {
+    AddBox(5, 5, 5, {100, 0, 0});
+    const auto before = session.ContentId();
+    ImportHere(NativeFile("part.sldprt", 10.0));
+    ASSERT_EQ(session.ListBodies().size(), 2u) << Error();
+    EXPECT_EQ(session.ListFeatures().size(), 3u);
+    EXPECT_NEAR(Volume(LastBody()), 24000.0, 1.0e-3);
+    ExpectOrange(LastBody());
+    AddBox(5, 5, 5, {200, 0, 0}); // Its number is still free.
+    EXPECT_EQ(session.ListBodies().size(), 3u);
+    Run("edit.undo");
+    Run("edit.undo");
+    EXPECT_EQ(session.ContentId(), before);
+}
+
+TEST_F(NativePartTest, SaysWhyAFileDoesNotOpen) {
+    QFile broken(folder.filePath(QStringLiteral("broken.sldprt")));
+    ASSERT_TRUE(broken.open(QIODevice::WriteOnly));
+    broken.write("nothing");
+    broken.close();
+    Answer(QMessageBox::Ok);
+    ImportHere(broken.fileName());
+    EXPECT_NE(Error().find("could not read the file"), std::string::npos) << Error();
+    workspace.SetCadmpegProgram("no-such-program");
+    Answer(QMessageBox::Ok);
+    ImportHere(broken.fileName());
+    EXPECT_NE(Error().find("Save the part as STEP"), std::string::npos) << Error();
+    EXPECT_TRUE(session.ListFeatures().empty());
+}
+
+TEST_F(DesktopFilesTest, ImportingKeepsColorsAndMaterialsInOneStep) {
+    AddBox(5, 5, 5, {100, 0, 0});
+    const auto own = LastBody();
+    const auto steps = session.ContentId();
+    ImportHere(LooksStep({{"Unobtainium", 1234.0}}));
+    ASSERT_EQ(session.ListBodies().size(), 2u) << Error();
+    ExpectOrange(LastBody());
+    EXPECT_NEAR(workspace.MaterialOfBody(LastBody()).density, 1234.0, 0.01);
+    EXPECT_EQ(workspace.MaterialOfBody(own).name, "Generic");
+    Run("edit.undo");
+    EXPECT_EQ(session.ContentId(), steps);
 }
 
 TEST_F(DesktopFilesTest, ExportNamesTheMeshesItLeavesOut) {

@@ -47,6 +47,16 @@ inline constexpr std::size_t kMaxFacesOfMeshSolid = 20000;
 /// About how many faces SolidFromMesh would make, found without making them.
 [[nodiscard]] std::size_t EstimateFaces(const Triangles& mesh);
 
+/// The faces that a program once cut into the triangles of a mesh.
+struct MeshFaces {
+    enum class Kind { Plane, Cylinder, Cone, Ball, Ring };
+    std::vector<Kind> kinds; // By face
+    std::vector<int> of;     // By triangle: its face, or -1 for a triangle without area
+};
+/// Finds the flat and the round faces, also of a mesh that is not closed. A curved part that is neither
+/// stays in many small flat faces.
+[[nodiscard]] MeshFaces FindMeshFaces(const Triangles& mesh);
+
 /// What SolidFromMesh added to close a mesh.
 struct ClosedGaps {
     int count = 0;

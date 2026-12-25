@@ -198,6 +198,7 @@ enum class FeatureType {
     /// A new body between `targetFaceIds`, which can lie on different bodies. It goes around those in
     /// `toolBodyIds`. The kind is a connect::ConnectStyle.
     ConnectFaces,
+    FittedSurface, // A flat or round surface at `plane`, usually fitted to a scan. The kind is a kernel::FittedSurface::Kind
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

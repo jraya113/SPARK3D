@@ -4,6 +4,7 @@
 
 #include <sqlite3.h>
 
+#include <string>
 #include <utility>
 
 namespace spark3d::services::pdm {
@@ -113,10 +114,23 @@ void Database::CopyTo(const std::string& file) {
     }
 }
 
+Transaction::Transaction(Database& database) : database_(database), level_(database.open_) {
+    database_.Script(level_ == 0 ? std::string("BEGIN IMMEDIATE") : "SAVEPOINT inner" + std::to_string(level_));
+    ++database_.open_;
+}
+
+void Transaction::Commit() {
+    database_.Script(level_ == 0 ? std::string("COMMIT") : "RELEASE inner" + std::to_string(level_));
+    open_ = false;
+    --database_.open_;
+}
+
 Transaction::~Transaction() {
     if (open_) {
+        --database_.open_;
         try {
-            database_.Script("ROLLBACK");
+            const std::string inner = "inner" + std::to_string(level_);
+            database_.Script(level_ == 0 ? std::string("ROLLBACK") : "ROLLBACK TO " + inner + "; RELEASE " + inner);
         } catch (const VaultError&) {
             // SQLite has undone it already, for example because the disk is full.
         }

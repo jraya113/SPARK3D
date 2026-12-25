@@ -443,6 +443,9 @@ std::vector<std::pair<QString, std::shared_ptr<DesktopWorkspace::OpenDocument>>>
 
 QString DesktopWorkspace::WithDocumentIn(const QString& file, const std::function<void()>& use) {
     const PickedFile picked(file);
+    if (!picked.Error().isEmpty()) {
+        return picked.Error();
+    }
     OpenDocument other;
     kernel::Result<document::DocumentState> state;
     if (file.endsWith(kDrawingFileEnding, Qt::CaseInsensitive)) {
@@ -568,6 +571,7 @@ bool DesktopWorkspace::WithDocument(const std::shared_ptr<OpenDocument>& documen
     }
     const auto before = shown_;
     const bool atHome = homeTab_->isChecked();
+    const bool isVaultAtHome = atHome && pdmShown_;
     SetDocumentAside();
     TakeDocument(document);
     const bool done = action();
@@ -576,6 +580,9 @@ bool DesktopWorkspace::WithDocument(const std::shared_ptr<OpenDocument>& documen
     TakeDocument(before);
     ShowTakenDocument();
     ShowHome(atHome);
+    if (isVaultAtHome) {
+        GoToTab(pdmTabIndex_);
+    }
     if (!done && !reason.isEmpty()) {
         Refuse(reason);
     }

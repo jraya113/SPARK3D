@@ -202,7 +202,9 @@ TEST_F(DesktopBrowserTest, TheTabsFitTheDocument) {
 
 TEST_F(DesktopBrowserTest, TheHomePageStartsEveryKindOfDocument) {
     Click(QStringLiteral("homeTab"));
-    EXPECT_EQ(Tabs(), QStringList{QStringLiteral("Tools")});
+    QStringList tabs = Tabs();
+    tabs.removeAll(QStringLiteral("PDM")); // Only where the program has a vault
+    EXPECT_EQ(tabs, QStringList{QStringLiteral("Tools")});
     const auto start = [&](const char* name) {
         WithWindow("newDocumentDialog", [&]() { workspace.findChild<QToolButton*>(QString::fromLatin1(name))->click(); },
                    [](QDialog& ask) { ask.accept(); });

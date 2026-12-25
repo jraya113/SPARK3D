@@ -3,6 +3,7 @@
 #include "parameter_dialog.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/ui/sheets/drawn_document.hpp"
 
 #include <QComboBox>
 
@@ -15,9 +16,9 @@
 namespace spark3d::ui::desktop {
 
 /// The key of the drawing in the properties of a document
-inline constexpr const char* kDrawingProperty = "drawing";
+using sheets::kDrawingProperty;
 /// The key of the exploded view there
-inline constexpr const char* kExplodedProperty = "explodedView";
+using sheets::kExplodedProperty;
 
 /// Shows progress until no view is being worked out. False when the user cancels.
 [[nodiscard]] bool WaitForViews(const drawing::Model& model, QWidget* parent);

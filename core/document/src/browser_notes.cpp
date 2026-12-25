@@ -83,17 +83,9 @@ BrowserNotes ReadBrowserNotes(const ICommandSession& session) {
     return notes;
 }
 
-CommandResult StoreBrowserNotes(ICommandSession& session, const BrowserNotes& changed) {
-    // A body can be away for a while, such as when its feature is suppressed. It keeps its name and color.
-    BrowserNotes notes = changed;
-    BrowserNotes away = Parse(session.Record(kBrowserRecord));
-    const auto bodies = BodyIds(session);
-    std::erase_if(away.bodyNames, [&](const auto& entry) { return bodies.contains(entry.first); });
-    std::erase_if(away.bodyColors, [&](const auto& entry) { return bodies.contains(entry.first); });
-    notes.bodyNames.merge(away.bodyNames);
-    notes.bodyColors.merge(away.bodyColors);
+std::string BrowserRecord(const BrowserNotes& notes) {
     if (notes == BrowserNotes{}) {
-        return session.SetRecord(kBrowserRecord, {});
+        return {};
     }
     json folders = json::array();
     for (const auto& folder : notes.folders) {
@@ -105,7 +97,19 @@ CommandResult StoreBrowserNotes(ICommandSession& session, const BrowserNotes& ch
                  {"sketchShown", notes.sketchShown},
                  {"sharedSketches", notes.sharedSketches},
                  {"sketchDimensions", notes.sketchDimensions}};
-    return session.SetRecord(kBrowserRecord, j.dump(-1, ' ', false, json::error_handler_t::replace));
+    return j.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+CommandResult StoreBrowserNotes(ICommandSession& session, const BrowserNotes& changed) {
+    // A body can be away for a while, such as when its feature is suppressed. It keeps its name and color.
+    BrowserNotes notes = changed;
+    BrowserNotes away = Parse(session.Record(kBrowserRecord));
+    const auto bodies = BodyIds(session);
+    std::erase_if(away.bodyNames, [&](const auto& entry) { return bodies.contains(entry.first); });
+    std::erase_if(away.bodyColors, [&](const auto& entry) { return bodies.contains(entry.first); });
+    notes.bodyNames.merge(away.bodyNames);
+    notes.bodyColors.merge(away.bodyColors);
+    return session.SetRecord(kBrowserRecord, BrowserRecord(notes));
 }
 
 std::string BodyName(const BrowserNotes& notes, const std::string& bodyId) {

@@ -6,6 +6,7 @@
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/hole_place.hpp"
 #include "spark3d/ui/help/about_window.hpp"
+#include "spark3d/ui/help/ask_window.hpp"
 #include "spark3d/ui/help/manual.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
 #include "spark3d/ui/tablet/touch_sizes.hpp"
@@ -16,6 +17,7 @@
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 #endif
 
+#include <QApplication>
 #include <QColor>
 #include <QGuiApplication>
 #include <QLocale>
@@ -269,6 +271,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Lattice: return "lattice";
     case FeatureType::FacePattern: return "face-pattern";
     case FeatureType::ConnectFaces: return "connect-faces";
+    case FeatureType::FittedSurface: return "scan-surfaces";
     case FeatureType::Shaft: return "shaft";
     case FeatureType::Spring: return "spring";
     case FeatureType::Bearing: return "bearing";
@@ -2096,6 +2099,16 @@ void TabletBridge::openManual() {
     const QString topic = help_.value(QStringLiteral("id")).toString();
     hideHelp();
     help::OpenManual(topic);
+}
+
+void TabletBridge::askManual() {
+    const QString topic = help_.value(QStringLiteral("id")).toString();
+    hideHelp();
+    help::AskManual(topic, QApplication::activeWindow());
+}
+
+bool TabletBridge::CanAsk() {
+    return help::QuestionListener::Current() != nullptr;
 }
 
 QString TabletBridge::IconFor(const document::FeatureNode& feature) {

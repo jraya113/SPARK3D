@@ -71,6 +71,9 @@ jobs:
             echo "JAVA_HOME=$JAVA_HOME_17_X64"
           } >> "$GITHUB_ENV"
 
+      - name: Get OpenSSL for encrypted connections
+        run: scripts/setup_tools.sh --tools android-openssl
+
       - name: Set up vcpkg
         id: vcpkg
         uses: ./.github/actions/setup-vcpkg

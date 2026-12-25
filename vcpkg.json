@@ -65,6 +65,10 @@
       "platform": "!(android | ios)"
     },
     {
+      "name": "cgal",
+      "platform": "!(android | ios)"
+    },
+    {
       "name": "jsbsim",
       "platform": "!(android | ios)"
     },
@@ -100,7 +104,7 @@
     },
     {
       "name": "sqlite3",
-      "platform": "!(android | ios)"
+      "platform": "!ios"
     },
     "libharu",
     {

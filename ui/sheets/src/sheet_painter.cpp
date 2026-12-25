@@ -1,6 +1,7 @@
-#include "sheet_painter.hpp"
+#include "spark3d/ui/sheets/sheet_painter.hpp"
 
 #include <QFont>
+#include <QFontDatabase>
 #include <QFontMetricsF>
 #include <QImage>
 #include <QPageLayout>
@@ -16,7 +17,7 @@
 #include <numbers>
 #include <string>
 
-namespace spark3d::ui::desktop {
+namespace spark3d::ui::sheets {
 
 namespace {
 
@@ -124,6 +125,10 @@ void PaintSheet(QPainter& painter, const SheetGraphics& sheet, const SheetLook& 
     for (const auto& label : sheet.labels) {
         QFont font(label.font.empty() ? QStringLiteral("Arial") : QString::fromStdString(label.font));
         font.setStyleHint(QFont::SansSerif);
+#ifdef Q_OS_ANDROID
+        // Android has no Arial, and Qt may then take letters and digits from two different fonts.
+        font.setFamilies(font.families() << QFontDatabase::systemFont(QFontDatabase::GeneralFont).family());
+#endif
         font.setPixelSize(kFontPixels);
         font.setBold(label.bold);
         font.setItalic(label.italic);
@@ -193,4 +198,4 @@ kernel::Result<bool> WriteSheetsPdf(const std::vector<SheetGraphics>& sheets, co
     return Out::Success(true);
 }
 
-} // namespace spark3d::ui::desktop
+} // namespace spark3d::ui::sheets

@@ -55,8 +55,7 @@ bool ImportOcctFacesIntoGmshDiscrete(
     std::vector<int>& outFaceTags,
     int& outVolumeTag) {
     const double deflection = std::max(0.05, std::min(minSize * 0.25, 1.0));
-    BRepMesh_IncrementalMesh mesher(occt, deflection, false, 0.35, true);
-    mesher.Perform();
+    const BRepMesh_IncrementalMesh mesher(occt, deflection, false, 0.35, true);
 
     ShapeIndexedMap faceMap;
     TopExp::MapShapes(occt, TopAbs_FACE, faceMap);

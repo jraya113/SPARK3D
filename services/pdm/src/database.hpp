@@ -61,23 +61,24 @@ public:
     void CopyTo(const std::string& file);
 
 private:
+    friend class Transaction;
     sqlite3* handle_ = nullptr;
+    int open_ = 0; // Transactions
 };
 
-/// Undoes everything since it was made, unless Commit is called.
+/// Undoes everything since it was made, unless Commit is called. One inside another only counts once the outer one is
+/// committed too.
 class Transaction {
 public:
-    explicit Transaction(Database& database) : database_(database) { database_.Script("BEGIN IMMEDIATE"); }
+    explicit Transaction(Database& database);
     ~Transaction();
     Transaction(const Transaction&) = delete;
     Transaction& operator=(const Transaction&) = delete;
-    void Commit() {
-        database_.Script("COMMIT");
-        open_ = false;
-    }
+    void Commit();
 
 private:
     Database& database_;
+    int level_ = 0; // 0 is the outer one
     bool open_ = true;
 };
 

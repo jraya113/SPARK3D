@@ -3,12 +3,15 @@
 #include "pdm_session.hpp"
 
 #include <QDialog>
+#include <QUrl>
 
 class QCheckBox;
+class QComboBox;
 class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
+class QPushButton;
 class QTableWidget;
 
 namespace spark3d::ui::desktop {
@@ -23,6 +26,7 @@ protected:
     /// Why the entries cannot be used, or nothing.
     [[nodiscard]] virtual QString Problem() const { return {}; }
     void Finish(); // Adds the message and the buttons
+    void Fit();    // Makes the dialog as high as its fields need now
 
     QFormLayout* form_ = nullptr;
 
@@ -33,23 +37,66 @@ private:
 
 [[nodiscard]] QLineEdit* AddPassword(QFormLayout& form, const char* name, const QString& label);
 
-/// Asks for a server and a user. Another button makes a vault on this computer instead.
+/// Asks where the vault is, on a server or in Google Drive, and for a user. Another button makes a vault on this computer
+/// instead.
 class PdmConnectDialog final : public PdmDialog {
 public:
-    PdmConnectDialog(const PdmSession::Login& last, const QString& localName, QWidget* parent);
+    /// What is known about Google already.
+    struct Google {
+        bool first = false;     // Google Drive was used last
+        bool hasClient = false; // The client file was chosen before
+        bool hasVault = false;  // So this one opens again
+    };
+    PdmConnectDialog(const PdmSession::Login& last, const QString& localName, const Google& google, QWidget* parent);
     [[nodiscard]] PdmSession::Login Entered() const;
     [[nodiscard]] bool WantsServer() const { return wantsServer_; }
+    [[nodiscard]] bool WantsDrive() const;
+    [[nodiscard]] QString ClientFile() const; // Empty to use the one from before
+    [[nodiscard]] bool WantsOtherVault() const;
 
 private:
+    void ShowFields();
     [[nodiscard]] QString Problem() const override;
 
     PdmSession::Login last_;
     QString localName_;
+    Google google_;
     bool wantsServer_ = false;
+    QComboBox* place_ = nullptr;
     QLineEdit* server_ = nullptr;
+    QLineEdit* clientFile_ = nullptr;
+    QCheckBox* otherVault_ = nullptr;
+    QLabel* driveNote_ = nullptr;
+    QLabel* serverNote_ = nullptr;
+    QPushButton* setUp_ = nullptr;
     QLineEdit* user_ = nullptr;
     QLineEdit* password_ = nullptr;
     QLineEdit* folder_ = nullptr;
+};
+
+/// Shows the code that Google wants to have. Whoever made it closes it when Google has answered.
+class PdmCodeDialog final : public PdmDialog {
+public:
+    PdmCodeDialog(const QUrl& page, const QString& code, QWidget* parent);
+    void accept() override;
+
+private:
+    QUrl page_;
+    QString code_;
+};
+
+/// Lets the user choose one of the vaults in their Google Drive, or name a new one.
+class PdmDriveVaultDialog final : public PdmDialog {
+public:
+    PdmDriveVaultDialog(const DriveLogin::Contents& drive, const std::string& last, QWidget* parent);
+    [[nodiscard]] int Chosen() const; // -1 for a new vault
+    [[nodiscard]] QString Name() const;
+
+private:
+    [[nodiscard]] QString Problem() const override;
+
+    QComboBox* vaults_ = nullptr;
+    QLineEdit* name_ = nullptr;
 };
 
 /// Asks for everything that a new vault on this computer needs.

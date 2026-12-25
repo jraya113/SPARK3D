@@ -28,6 +28,7 @@ private:
     void FillContents();
     void FillText();
     void Filter(const QString& text);
+    void PlayVideo(const QString& name);
 
     QLineEdit* search_ = nullptr;
     QTreeWidget* contents_ = nullptr;

@@ -5,6 +5,7 @@ import "qrc:/spark3d/ui/tablet/qml"
 Rectangle {
     id: screen
     color: "#f4f6f9"
+    signal vaultWanted()
 
     MouseArea { anchors.fill: parent } // The view lies underneath.
     ListView {
@@ -35,7 +36,7 @@ Rectangle {
             Text {
                 textFormat: Text.PlainText
                 width: parent.width
-                text: qsTr("Look at 3D models and assemblies: SPARK3D documents, STEP, IGES, BREP, STL, 3MF, OBJ, PLY and glTF.")
+                text: qsTr("Look at 3D models, assemblies and drawings: SPARK3D documents, STEP, IGES, BREP, STL, 3MF, OBJ, PLY and glTF.")
                 color: Theme.quiet
                 wrapMode: Text.WordWrap
                 font.pixelSize: 15
@@ -61,6 +62,18 @@ Rectangle {
                     text: qsTr("Try an example")
                     onClicked: phone.openExample()
                 }
+            }
+            IconButton {
+                objectName: "openVault"
+                visible: phone.vaultPage.toString().length > 0
+                width: parent.width
+                height: 54
+                wide: true
+                color: "#ffffff"
+                border.color: Theme.line
+                icon: "pdm-open"
+                text: qsTr("Open from PDM")
+                onClicked: screen.vaultWanted()
             }
             Text {
                 textFormat: Text.PlainText
@@ -90,7 +103,7 @@ Rectangle {
             CommandIcon {
                 x: 16
                 anchors.verticalCenter: parent.verticalCenter
-                name: "part"
+                name: row.modelData.icon
             }
             Text {
                 textFormat: Text.PlainText

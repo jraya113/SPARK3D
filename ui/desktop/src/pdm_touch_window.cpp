@@ -1,0 +1,166 @@
+#include "pdm_touch_window.hpp"
+
+#include "ribbon_builder.hpp"
+#include "theme.hpp"
+
+#include <QAbstractItemView>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QMenu>
+#include <QScroller>
+#include <QTableWidget>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+namespace spark3d::ui::desktop {
+
+namespace {
+
+constexpr int kIcon = 32;
+constexpr int kFinger = 64; // Pixels that a finger hits without looking
+constexpr int kRow = 44;
+
+} // namespace
+
+PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt::Window), page_(page) {
+    setObjectName(QStringLiteral("pdmTouchWindow"));
+    setWindowTitle(tr("PDM"));
+    column_ = new QVBoxLayout(this);
+    column_->setContentsMargins(0, 0, 0, 0);
+    column_->setSpacing(0);
+    auto* bar = new QHBoxLayout;
+    bar->setContentsMargins(8, 6, 8, 6);
+    bar->setSpacing(4);
+    const auto make = [&](const char* name, const QString& text, const char* icon) {
+        auto* button = MakeLargeButton(this, text, QString::fromLatin1(icon));
+        SetThemedIcon(button, QString::fromLatin1(icon), kIcon);
+        button->setObjectName(QString::fromLatin1(name));
+        button->setMinimumSize(kFinger, kFinger);
+        bar->addWidget(button);
+        return button;
+    };
+    const auto command = [&](const char* name, const QString& text, const char* icon, PdmCommand run) {
+        auto* button = make(name, text, icon);
+        connect(button, &QToolButton::clicked, this, [this, run]() {
+            Say({}, false);
+            page_.Do(run);
+        });
+        buttons_.emplace_back(button, run);
+    };
+    using C = PdmCommand;
+    command("pdmTouchConnect", tr("Connect"), "pdm-connect", C::Connect);
+    command("pdmTouchOpen", tr("Open"), "pdm-open", C::Open);
+    command("pdmTouchCheckOut", tr("Check Out"), "pdm-check-out", C::CheckOut);
+    command("pdmTouchCheckIn", tr("Check In"), "pdm-check-in", C::CheckIn);
+    command("pdmTouchUndo", tr("Undo Check-Out"), "pdm-undo-check-out", C::UndoCheckOut);
+    command("pdmTouchLatest", tr("Get Latest"), "pdm-get-latest", C::GetLatest);
+    command("pdmTouchAdd", tr("Add This"), "pdm-add-document", C::AddDocument);
+
+    auto* more = make("pdmTouchMore", tr("More"), "pdm-server-info");
+    more->setPopupMode(QToolButton::InstantPopup);
+    auto* menu = new QMenu(more);
+    menu->setStyleSheet(QStringLiteral("QMenu::item { padding: 10px 28px 10px 12px; }"));
+    const auto item = [&](const QString& text, PdmCommand run) {
+        auto* action = menu->addAction(text);
+        connect(action, &QAction::triggered, this, [this, run]() {
+            Say({}, false);
+            page_.Do(run);
+        });
+        actions_.emplace_back(action, run);
+    };
+    item(tr("New Folder"), C::NewFolder);
+#ifndef Q_OS_ANDROID // Its files have no folders that an assembly could find its parts in.
+    item(tr("Add Files"), C::AddFiles);
+#endif
+    item(tr("Place in Assembly"), C::Place);
+    item(tr("Get Version"), C::GetVersion);
+    item(tr("Roll Back"), C::RollBack);
+    menu->addSeparator();
+    item(tr("Send to Review"), C::ToReview);
+    item(tr("Back to Work"), C::ToInWork);
+    item(tr("Release"), C::Release);
+    item(tr("New Revision"), C::NewRevision);
+    item(tr("Make Obsolete"), C::Obsolete);
+    menu->addSeparator();
+    item(tr("Rename"), C::Rename);
+    item(tr("Move"), C::Move);
+    item(tr("Delete"), C::Delete);
+    item(tr("Restore"), C::Restore);
+    menu->addSeparator();
+    item(tr("Share View"), C::ShareView);
+    item(tr("Shared Views"), C::SharedViews);
+    item(tr("Users"), C::Users);
+    item(tr("Server Info"), C::ServerInfo);
+    item(tr("Refresh"), C::Refresh);
+    more->setMenu(menu);
+
+    bar->addStretch(1);
+    auto* close = make("pdmTouchClose", tr("Back to Model"), "home");
+    connect(close, &QToolButton::clicked, this, &QWidget::hide);
+    column_->addLayout(bar);
+
+    message_ = new QLabel(this);
+    message_->setObjectName(QStringLiteral("pdmTouchMessage"));
+    message_->setTextFormat(Qt::PlainText);
+    message_->setWordWrap(true);
+    message_->setMargin(8);
+    message_->hide();
+    column_->addWidget(message_);
+
+    connect(&page_, &PdmPage::StateChanged, this, &PdmTouchWindow::UpdateCommands);
+    connect(&page_, &PdmPage::Message, this, [this](const QString& text) { Say(text, false); });
+    connect(&page_, &PdmPage::Refused, this, [this](const QString& reason) { Say(reason, true); });
+    UpdateCommands();
+}
+
+void PdmTouchWindow::Open() {
+    if (page_.parentWidget() != this) {
+        column_->addWidget(&page_, 1); // Also makes it a child of this window
+        page_.UseByTouch(kRow);
+        page_.show();
+    }
+    page_.ReloadSoon();
+#if defined(Q_OS_ANDROID)
+    showMaximized(); // The back button closes it.
+#else
+    if (!isVisible() && parentWidget()) {
+        const auto* over = parentWidget()->window();
+        setGeometry(over->geometry());
+    }
+    show();
+#endif
+    raise();
+    activateWindow();
+}
+
+void PdmTouchWindow::GiveBack(QWidget* owner) {
+    hide();
+    if (page_.parentWidget() == this) {
+        column_->removeWidget(&page_);
+        page_.setParent(owner);
+        page_.UseByTouch(0);
+        page_.hide();
+    }
+}
+
+void PdmTouchWindow::Say(const QString& text, bool problem) {
+    message_->setText(text);
+    message_->setVisible(!text.isEmpty());
+    QString style;
+    if (problem) {
+        style = QStringLiteral("color: %1").arg(CurrentTheme().error.name());
+    }
+    message_->setStyleSheet(style);
+}
+
+void PdmTouchWindow::UpdateCommands() {
+    for (const auto& [button, command] : buttons_) {
+        button->setEnabled(page_.Can(command));
+    }
+    for (const auto& [action, command] : actions_) {
+        action->setEnabled(page_.Can(command));
+    }
+}
+
+} // namespace spark3d::ui::desktop

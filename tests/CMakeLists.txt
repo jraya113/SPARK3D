@@ -93,7 +93,9 @@ if(TARGET spark3d::recognition)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
     target_include_directories(spark3d_core_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
     target_link_directories(spark3d_core_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
-    target_sources(spark3d_core_tests PRIVATE recognition_tests.cpp)
+    target_sources(spark3d_core_tests PRIVATE recognition_tests.cpp design_history_tests.cpp
+        sheet_metal_history_tests.cpp)
+    target_link_libraries(spark3d_core_tests PRIVATE nlohmann_json::nlohmann_json)
 endif()
 
 # Copy runtime DLLs on Windows so ctest runs cleanly out of the box.
@@ -463,6 +465,21 @@ if(TARGET spark3d::io)
     )
     gtest_discover_tests(spark3d_mesh_edit_tests DISCOVERY_TIMEOUT 60)
 
+    add_executable(spark3d_scan_tests
+        exact_scan_tests.cpp
+        scan_tests.cpp
+    )
+    target_link_libraries(spark3d_scan_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::scan
+            spark3d::meshedit
+            spark3d::document
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_scan_tests DISCOVERY_TIMEOUT 60)
+
     add_executable(spark3d_connect_faces_tests
         connect_tests.cpp
     )
@@ -816,6 +833,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_lightweight_tests.cpp
         desktop_material_tests.cpp
         desktop_mesh_tests.cpp
+        desktop_scan_tests.cpp
         desktop_sheet_metal_tests.cpp
         desktop_spacemouse_tests.cpp
         desktop_surface_tests.cpp
@@ -830,6 +848,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_units_tests.cpp
         desktop_workspace_tests.cpp
         picked_file_tests.cpp
+        touch_dialogs_tests.cpp
         viewport_select_tests.cpp
     )
     target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
@@ -888,6 +907,13 @@ if(TARGET spark3d::ui_desktop)
         # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
         set(_desktop_environment ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains")
     endif()
+    # Stands in for cadmpeg, so that the tests need no files of other programs.
+    add_executable(spark3d_test_cadmpeg test_cadmpeg.cpp)
+    target_link_libraries(spark3d_test_cadmpeg PRIVATE spark3d_compile_options)
+    target_compile_features(spark3d_test_cadmpeg PRIVATE cxx_std_20)
+    add_dependencies(spark3d_desktop_workspace_tests spark3d_test_cadmpeg)
+    target_link_libraries(spark3d_desktop_workspace_tests PRIVATE nlohmann_json::nlohmann_json)
+    target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_TEST_CADMPEG="$<TARGET_FILE:spark3d_test_cadmpeg>")
     if(TARGET spark3d_dwg_program)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_dwg_program)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_DWG_PROGRAM="$<TARGET_FILE:spark3d_dwg_program>")
@@ -1082,4 +1108,26 @@ if(TARGET spark3d::pdm)
     add_dependencies(spark3d_pdm_tests spark3d_pdm_server)
     target_compile_definitions(spark3d_pdm_tests PRIVATE SPARK3D_PDM_SERVER="$<TARGET_FILE:spark3d_pdm_server>")
     gtest_discover_tests(spark3d_pdm_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_drive_vault_tests drive_vault_tests.cpp google_stand_in.hpp)
+    target_link_libraries(spark3d_drive_vault_tests PRIVATE spark3d_compile_options spark3d::pdm GTest::gtest)
+    gtest_discover_tests(spark3d_drive_vault_tests DISCOVERY_TIMEOUT 60)
+endif()
+
+if(TARGET spark3d::pdm AND TARGET spark3d::ui_vault AND TARGET spark3d::ui_tablet)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    add_executable(spark3d_vault_viewer_tests vault_viewer_tests.cpp)
+    target_link_libraries(spark3d_vault_viewer_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::pdm
+            spark3d::ui_vault
+            spark3d::ui_tablet
+            spark3d::document
+            GTest::gtest
+            Qt6::Test
+    )
+    gtest_discover_tests(spark3d_vault_viewer_tests DISCOVERY_TIMEOUT 60
+        PROPERTIES ${_spark3d_qml_test_properties}
+    )
 endif()

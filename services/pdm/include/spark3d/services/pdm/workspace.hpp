@@ -44,6 +44,9 @@ public:
     void Protect(std::set<std::filesystem::path> files) { protected_ = std::move(files); }
     [[nodiscard]] std::filesystem::path PathOf(const std::string& vaultPath) const;
     [[nodiscard]] LocalState StateOf(const FileInfo& file);
+    /// Puts this version of a file into another folder, at the same place as in the vault. Takes the copy here if it is
+    /// that version.
+    std::filesystem::path CopyTo(const FetchItem& item, const std::filesystem::path& folder);
     void SetProgress(Progress progress) { progress_ = std::move(progress); }
 
     struct Fetched {

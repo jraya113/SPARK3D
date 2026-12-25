@@ -10,6 +10,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <regex>
 #include <sstream>
 #include <string>
 
@@ -219,6 +220,96 @@ TEST_F(StepAnnotations, TolerancesKeepTheirDatums) {
     EXPECT_EQ(back.annotations[4].tolerance.kind, ToleranceKind::Flatness);
     EXPECT_FALSE(back.annotations[4].tolerance.diameter);
     EXPECT_TRUE(back.annotations[4].tolerance.datums.empty());
+}
+
+/// Other programs link a picture to its data apart from the face that it points at.
+TEST_F(StepAnnotations, PicturesFindTheirData) {
+    const mbd::PartFeatures part(session);
+    const auto top = part.ShapeOf(Flat({0.0, 0.0, 1.0}));
+    auto datum = Start(StepAnnotation::Kind::Datum, "A", {top});
+    datum.hasPlane = false;
+    datum.lines.clear();
+    auto parallel = Start(StepAnnotation::Kind::Tolerance, "parallel", {part.ShapeOf(Flat({0.0, 0.0, -1.0}))});
+    parallel.tolerance = {ToleranceKind::Parallelism, false, 0.05, MaterialCondition::None, {{{"A", {}}}}};
+    const auto first = There({datum, parallel, Start(StepAnnotation::Kind::Text, "Simple Datum.1", {top}), Start(StepAnnotation::Kind::Text, "Text.1", {top})});
+    ASSERT_EQ(first.annotations.size(), 4u) << FileText();
+
+    std::string text = FileText();
+    const auto numberOf = [&text](const std::string& entity) {
+        std::smatch found;
+        EXPECT_TRUE(std::regex_search(text, found, std::regex("#(\\d+)\\s*=\\s*" + entity))) << entity;
+        return found.empty() ? std::string("0") : found[1].str();
+    };
+    const auto link = [&](const std::string& number, const std::string& data, const std::string& picture) {
+        return "#" + number + "=DRAUGHTING_MODEL_ITEM_ASSOCIATION_WITH_PLACEHOLDER('','',#" + data + ",#" + numberOf("(?:\\(\\s*)?DRAUGHTING_MODEL\\(") + ",#" +
+               numberOf("DRAUGHTING_CALLOUT\\('" + picture + "'") + ",$);\n";
+    };
+    const std::string added = link("90001", numberOf("DATUM_FEATURE\\("), "Simple Datum.1") +
+                              "#90002=PROPERTY_DEFINITION('semantic text','',#" + numberOf("PRODUCT_DEFINITION_SHAPE\\(") + ");\n" +
+                              "#90003=DESCRIPTIVE_REPRESENTATION_ITEM('','2X #{diameter}8');\n" +
+                              "#90004=DESCRIPTIVE_REPRESENTATION_ITEM('','DEBURR');\n" +
+                              "#90005=REPRESENTATION('',(#90003,#90004),#" + numberOf("\\(\\s*GEOMETRIC_REPRESENTATION_CONTEXT\\(") + ");\n" +
+                              "#90006=PROPERTY_DEFINITION_REPRESENTATION(#90002,#90005);\n" + link("90007", "90002", "Text.1") +
+                              "#90008=PLANE('',#" + numberOf("AXIS2_PLACEMENT_3D\\(") + ");\n" +
+                              "#90009=ANNOTATION_PLANE('',(#" + numberOf("PRESENTATION_STYLE_ASSIGNMENT\\(") + "),#90008,(#" +
+                              numberOf("DRAUGHTING_CALLOUT\\('Simple Datum.1'") + "));\n";
+    text.insert(text.rfind("ENDSEC;"), added);
+    std::ofstream(file, std::ios::binary) << text;
+
+    const auto read = ReadExactFile(file);
+    ASSERT_TRUE(read) << read.error;
+    ASSERT_EQ(read.value.annotations.size(), 3u);
+    const auto& letter = read.value.annotations[0];
+    EXPECT_EQ(letter.kind, StepAnnotation::Kind::Datum);
+    EXPECT_EQ(letter.text, "A");
+    EXPECT_TRUE(letter.hasPlane);
+    EXPECT_EQ(letter.on.size(), 1u);
+    EXPECT_EQ(read.value.annotations[1].kind, StepAnnotation::Kind::Tolerance);
+    EXPECT_EQ(read.value.annotations[2].text, "Note: 2X \u23008\nDEBURR");
+}
+
+/// Some files name both sides of a width, all pieces of a hole, or a size without its number.
+TEST_F(StepAnnotations, SizesFindTheFacesThatFit) {
+    const mbd::PartFeatures part(session);
+    const auto left = part.ShapeOf(Flat({-1.0, 0.0, 0.0}));
+    const auto right = part.ShapeOf(Flat({1.0, 0.0, 0.0}));
+    const auto top = part.ShapeOf(Flat({0.0, 0.0, 1.0}));
+    const auto bottom = part.ShapeOf(Flat({0.0, 0.0, -1.0}));
+    AssemblyDocument out;
+    out.roots.push_back({body, session.GetBodyShape(body).value, {}, false, {}, {}});
+    const auto size = [&](std::vector<kernel::Shape> on, std::vector<kernel::Shape> to, double value) {
+        StepAnnotation one;
+        one.kind = StepAnnotation::Kind::Size;
+        one.on = std::move(on);
+        one.to = std::move(to);
+        one.size.value = value;
+        out.annotations.push_back(std::move(one));
+    };
+    size({left, right}, {}, 80.0);
+    size({left}, {top, right}, 80.0);
+    size({bottom}, {top}, 0.0);
+    size({left, right, top, bottom}, {}, 0.0); // Could be either
+    size({left, right}, {}, 70.0);             // Wrong
+    StepAnnotation note;
+    note.text = std::string(kNoteText) + "DO NOT SCALE";
+    note.hasPlane = true;
+    note.at = {0.0, 0.0, 60.0};
+    out.annotations.push_back(note);
+
+    const auto taken = mbd::ReadFromFile(out, {body}, session, {});
+    EXPECT_EQ(taken.leftOut, 2);
+    ASSERT_EQ(taken.set.items.size(), 4u);
+    EXPECT_NEAR(mbd::Nominal(taken.set.items[0], part).value_or(0.0), 80.0, 1.0e-6);
+    EXPECT_NEAR(mbd::Nominal(taken.set.items[1], part).value_or(0.0), 80.0, 1.0e-6);
+    EXPECT_NEAR(mbd::Nominal(taken.set.items[2], part).value_or(0.0), 12.0, 1.0e-6);
+    const auto& general = taken.set.items[3];
+    EXPECT_TRUE(general.on.empty());
+    EXPECT_EQ(std::get<mbd::Note>(general.content).text, "DO NOT SCALE");
+    const auto tip = mbd::TipOf(general, part);
+    EXPECT_NEAR(tip.z + general.offset.z, 60.0, 1.0e-6);
+    const auto again = mbd::Parse(mbd::Serialize(taken.set));
+    ASSERT_TRUE(again) << again.error;
+    EXPECT_EQ(again.value.items.size(), 4u);
 }
 
 /// Everything that can be written on a model, there and back.

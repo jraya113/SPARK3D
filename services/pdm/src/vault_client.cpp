@@ -70,7 +70,31 @@ VaultClient::VaultClient(ServerAddress address) : address_(std::move(address)), 
     network_->manager.setRedirectPolicy(QNetworkRequest::ManualRedirectPolicy);
 }
 
+VaultClient::VaultClient(std::unique_ptr<VaultChannel> channel) : channel_(std::move(channel)) {}
+
 VaultClient::~VaultClient() = default;
+
+void VaultClient::SetCancelled(bool cancelled) noexcept {
+    cancelled_ = cancelled;
+    if (channel_) {
+        channel_->SetCancelled(cancelled);
+    }
+}
+
+QString Fingerprint(const QSslCertificate& certificate) {
+    if (certificate.isNull()) {
+        return {};
+    }
+    const QString hex = QString::fromLatin1(certificate.digest(QCryptographicHash::Sha256).toHex()).toUpper();
+    QString text;
+    for (qsizetype i = 0; i < hex.size(); i += 4) {
+        if (i > 0) {
+            text += QLatin1Char(' ');
+        }
+        text += hex.mid(i, 4);
+    }
+    return text;
+}
 
 QString VaultClient::AskFingerprint(const ServerAddress& address) {
     QSslSocket socket;
@@ -149,6 +173,9 @@ void VaultClient::Check(QNetworkReply& reply, const std::string& body) {
 }
 
 json VaultClient::Call(const char* command, const json& request) {
+    if (channel_) {
+        return channel_->Call(command, request);
+    }
     QNetworkRequest http(UrlOf(address_, QStringLiteral("/api/") + QLatin1String(command)));
     http.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     http.setRawHeader("Authorization", "Bearer " + QByteArray::fromStdString(token_));
@@ -196,7 +223,7 @@ VaultClient::About VaultClient::Connect() {
     if (Field<std::string>(about, "program") != "SPARK3D PDM") {
         throw VaultError("This is not a PDM server of SPARK3D.", VaultError::Kind::Connection);
     }
-    const About found{Field<std::string>(about, "name"), Field<std::string>(about, "id"), Field<std::string>(about, "version")};
+    const About found{Field<std::string>(about, "name"), Field<std::string>(about, "id"), Field<std::string>(about, "version"), Field<bool>(about, "cloud")};
     if (Field<int>(about, "protocol") != kProtocol) {
         throw VaultError("The server runs version " + found.version + " of SPARK3D, which does not fit to this one. Use the same version on both.",
                          VaultError::Kind::Connection);
@@ -278,6 +305,10 @@ std::vector<std::string> VaultClient::Missing(const std::vector<std::string>& co
 }
 
 void VaultClient::Upload(const std::filesystem::path& path, const std::string& hash, const Progress& progress) {
+    if (channel_) {
+        channel_->Upload(path, hash, progress);
+        return;
+    }
     QFile file(NameOfFile(path));
     if (!file.open(QIODevice::ReadOnly)) {
         throw VaultError(file.fileName().toStdString() + " cannot be read. " + file.errorString().toStdString());
@@ -299,6 +330,10 @@ void VaultClient::Upload(const std::filesystem::path& path, const std::string& h
 void VaultClient::Download(const std::string& hash, const std::filesystem::path& path, const Progress& progress) {
     if (hash.size() != 64 || hash.find_first_not_of("0123456789abcdef") != std::string::npos) {
         throw VaultError("The server sent a name that is not one of any contents.");
+    }
+    if (channel_) {
+        channel_->Download(hash, path, progress);
+        return;
     }
     QNetworkRequest http(UrlOf(address_, QStringLiteral("/content/") + QString::fromStdString(hash)));
     http.setRawHeader("Authorization", "Bearer " + QByteArray::fromStdString(token_));

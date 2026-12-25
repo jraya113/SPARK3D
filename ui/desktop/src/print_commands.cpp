@@ -14,6 +14,7 @@
 #endif
 
 #include <QComboBox>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
@@ -37,6 +38,22 @@ namespace {
 using kernel::Vec3;
 
 constexpr double kUsualAngle = 45.0;
+
+#if defined(SPARK3D_HAS_PRESENTATION)
+constexpr QLatin1String kFolderStart("SPARK3D-print-");
+constexpr qint64 kDaysToKeep = 7; // The project can stay open in the other program for a while.
+
+/// Removes what earlier parts left in the folder for temporary files.
+void RemoveOldFolders() {
+    const QDateTime oldest = QDateTime::currentDateTime().addDays(-kDaysToKeep);
+    const auto folders = QDir::temp().entryInfoList({kFolderStart + QLatin1Char('*')}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
+    for (const auto& folder : folders) {
+        if (folder.lastModified() < oldest) {
+            QDir(folder.absoluteFilePath()).removeRecursively();
+        }
+    }
+}
+#endif
 
 double Dot(const Vec3& a, const Vec3& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
@@ -271,7 +288,8 @@ void DesktopWorkspace::OnSendToPrinter() {
     }
 
     // The other program reads the file after this command has ended, so it stays in the folder for temporary files.
-    QTemporaryDir folder(QDir::tempPath() + QStringLiteral("/SPARK3D-print-XXXXXX"));
+    RemoveOldFolders();
+    QTemporaryDir folder(QDir::tempPath() + QLatin1Char('/') + kFolderStart + QStringLiteral("XXXXXX"));
     folder.setAutoRemove(false);
     static const QRegularExpression kUnsafe(QStringLiteral("[^\\w .-]"), QRegularExpression::UseUnicodePropertiesOption);
     QString name = QString::fromStdString(project.name).replace(kUnsafe, QStringLiteral("_")).trimmed();

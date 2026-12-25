@@ -54,6 +54,15 @@ TEST(BodyMaterialsTest, ABodyKeepsItsMaterialThroughUndoAndTheFile) {
     EXPECT_EQ(session.ContentId(), before);
 }
 
+TEST(BodyMaterialsTest, RecordsOfADocumentThatIsNotOpenYet) {
+    std::map<std::string, std::string> records;
+    SetBodyMaterials(records, {});
+    EXPECT_TRUE(records.empty());
+    SetBodyMaterials(records, {{"body_1", "Heavy"}});
+    SetBodyMaterials(records, {{"body_2", "Light"}});
+    EXPECT_EQ(BodyMaterials(records), (std::map<std::string, std::string>{{"body_1", "Heavy"}, {"body_2", "Light"}}));
+}
+
 TEST(BodyMaterialsTest, ADamagedRecordIsIgnored) {
     for (const char* text : {"", "x", "[1]", R"({"a": 1, "b": ""})"}) {
         EXPECT_TRUE(BodyMaterials({{"bodyMaterials", text}}).empty()) << text;

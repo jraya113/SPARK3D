@@ -4,17 +4,26 @@
 #include "spark3d/ui/shell/startup_options.hpp"
 
 #ifdef SPARK3D_HAS_PHONE
+#include "spark3d/ui/phone/phone_model.hpp"
 #include "spark3d/ui/phone/phone_window.hpp"
+#endif
+#ifdef SPARK3D_HAS_VAULT
+#include "spark3d/ui/vault/vault_viewer.hpp"
 #endif
 #ifdef Q_OS_ANDROID
 #include "android_surface_guard.hpp"
+#include "spark3d/ui/desktop/touch_dialogs.hpp"
 #endif
 
 #include <QApplication>
 #include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
+#include <QStandardPaths>
 #include <QStyleFactory>
 #include <QSurfaceFormat>
 #include <QTimer>
@@ -94,6 +103,13 @@ int main(int argc, char* argv[]) {
 #endif
     spark3d::ui::help::KeepLabelsPlain(app);
     app.setApplicationName(QStringLiteral("SPARK3D"));
+#ifdef Q_OS_ANDROID
+    // Android has no /tmp, and a picked file is opened and saved through a temporary copy. Qt's start in
+    // Java already names this folder, but the program must not depend on that arriving here.
+    if (const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation); !cache.isEmpty() && QDir().mkpath(cache)) {
+        qputenv("TMPDIR", QFile::encodeName(cache));
+    }
+#endif
     app.setWindowIcon(spark3d::ui::icons::AppIcon());
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));
 #ifdef Q_OS_LINUX
@@ -120,7 +136,22 @@ int main(int argc, char* argv[]) {
     phone = QCoreApplication::arguments().contains(QStringLiteral("--phone"));
 #endif
     if (phone) {
+#ifdef SPARK3D_HAS_VAULT
+        // The start screen uses it as long as the window exists, so it has to come first.
+        spark3d::ui::vault::VaultViewer vault(
+            QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/vault"));
+#endif
         spark3d::ui::phone::PhoneWindow window;
+#ifdef SPARK3D_HAS_VAULT
+        window.SetVault(&vault, QUrl(QStringLiteral("qrc:/spark3d/ui/vault/qml/VaultPage.qml")));
+        QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::FilesReady, &window,
+                         [&window](const QStringList& files) { window.Model()->Open(files); });
+#endif
+#ifdef SPARK3D_HAS_VAULT
+        QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::ClientFileWanted, &vault, [&vault]() {
+            vault.UseClientFile(QFileDialog::getOpenFileName(nullptr, QCoreApplication::translate("main", "Google client file")));
+        }, Qt::QueuedConnection); // The picker must not start inside the tap that asked for it.
+#endif
         // A file that another app opens with this one arrives as such an address.
         QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
         window.show();
@@ -130,6 +161,7 @@ int main(int argc, char* argv[]) {
 
     spark3d::ui::shell::SparkShellWindow window;
 #ifdef Q_OS_ANDROID
+    const spark3d::ui::desktop::TouchDialogs touchDialogs(app);
     KeepWide();
     QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
 #endif

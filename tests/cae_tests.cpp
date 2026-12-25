@@ -15,11 +15,15 @@
 #include <vtkUnstructuredGrid.h>
 #include <vtkWarpVector.h>
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -169,6 +173,43 @@ TEST(CaeTest, CalculixSolvesTheEquationsOnOneCore) {
     const auto run = SolverRunner::RunCalculix(job);
     ASSERT_TRUE(run.ok) << run.error;
     EXPECT_NE(run.logText.find("all=4 equations=1"), std::string::npos) << run.logText;
+}
+
+TEST(CaeTest, CancelEndsASolverThatDoesNotListen) {
+    TempDir tmp("spark3d_ccx_cancel");
+    const auto program = tmp.File("ccx");
+    std::ofstream(program) << "#!/bin/sh\ntrap '' TERM\nsleep 60 &\necho $!\nwhile true; do sleep 1; done\n";
+    std::filesystem::permissions(program, std::filesystem::perms::owner_all);
+
+    std::atomic<bool> cancel = false;
+    std::string child;
+    CalculixJob job;
+    job.workDir = tmp.Path();
+    job.ccxExecutable = program;
+    job.cancelToken = &cancel;
+    job.onLogLine = [&](const std::string& line) {
+        child = line;
+        cancel = true;
+    };
+    const auto start = std::chrono::steady_clock::now();
+    const auto run = SolverRunner::RunCalculix(job);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(20));
+    EXPECT_TRUE(run.cancelled);
+    EXPECT_FALSE(run.ok);
+    // What it started has ended too. It can still be in the list of processes, as a zombie.
+    std::string state;
+    for (int i = 0; i < 50; ++i) {
+        std::ifstream file("/proc/" + child + "/stat");
+        // The process can end between opening and reading. std::getline then reads nothing, but an iterator throws.
+        state.clear();
+        std::getline(file, state);
+        if (state.empty() || state.find(") Z") != std::string::npos) {
+            state.clear();
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    EXPECT_TRUE(state.empty()) << state;
 }
 #endif
 

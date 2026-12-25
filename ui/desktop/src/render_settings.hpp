@@ -41,6 +41,7 @@ struct RenderSettings {
     // Materials, by their IDs. An ID that starts with kFolderMaterial names a folder of pictures.
     std::string material;                                                // Of all bodies. Empty: as in the model
     std::map<std::string, std::string> bodyMaterials;                    // By body
+    std::map<std::pair<std::string, std::string>, std::string> partMaterials; // By body and RenderPart::path in it
     std::map<std::pair<std::string, std::string>, std::string> faceMaterials; // By body and face
     std::map<std::string, double> folderSizes;                           // Width of the pictures, in millimeters
 
@@ -70,6 +71,8 @@ struct RenderSettings {
 };
 
 inline constexpr const char* kFolderMaterial = "folder:";
+/// The look that the model has in the 3D view, for a part of something that has another material.
+inline constexpr const char* kModelMaterial = "model";
 
 /// The text for a document that is saved as `document`. Files in other folders than the
 /// document's cannot be kept, because the text would then tell where they lie on this computer.

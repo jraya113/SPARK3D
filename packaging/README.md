@@ -11,12 +11,14 @@
 - `linux` holds the menu entry and the file type for Linux.
 - `release-notes.md` is the text of every GitHub release. The release workflow fills in the version and the commit.
 - `scripts/make_logo.py` draws the logo, the app icons and the side picture as SVG files. Change the script, not the files, and then make the pictures below again.
-- `app-icon.ico` is made from `app-icon-small.svg` in the sizes 16, 20, 24, 32, 40 and 48, and from `app-icon.svg` in 64, 128 and 256. The iPad's `icon-1024.png` is made from `ios/app-icon.svg`, Android's `ic_launcher_foreground.png` (432 pixels) from `android-icon.svg`, and `windows/setup-side.bmp` from `windows/setup-side.svg` with 256 colors.
+- `app-icon.ico` is made from `app-icon-small.svg` in the sizes 16, 20, 24, 32, 40 and 48, and from `app-icon.svg` in 64, 128 and 256. The iPad still has the icon of the first logo. Android's `ic_launcher_foreground.png` (432 pixels) is made from `android-icon.svg`, and `windows/setup-side.bmp` from `windows/setup-side.svg` with 256 colors.
 - `scripts/test_installer.ps1` tests the Windows installer. It installs into the account that runs it, so use a test computer.
 
 CalculiX is in the Windows package, in `toolchains/calculix`, with its license texts in `licenses/calculix`. The GPL asks for its source code beside every download that has it, so `scripts/make_calculix_source.py` packs that from the addresses in `tools-manifest.json`. On Linux, the package asks the system for `calculix-ccx`. `scripts/check_solver.py` bends, shakes, buckles and heats a beam with the CalculiX of a finished package. With `--large`, it checks a study of almost a million nodes instead.
 
-`scripts/build_calculix.py` builds an own `ccx.exe` on Ubuntu 24.04, with the recipe in `calculix`. It uses arpack-ng instead of the old ARPACK, whose license is not clear, and it stops if one of the Cephes math functions of MinGW-w64 gets into the program, for the same reason. The sources and the compiler are in `tools-manifest.json` under `windowsBuild`. The same compiler always gives the same file.
+`scripts/build_calculix.py` builds that `ccx.exe` on Ubuntu 24.04, with the recipe in `calculix`. It uses arpack-ng instead of the old ARPACK, whose license is not clear, and it stops if one of the Cephes math functions of MinGW-w64 gets into the program, for the same reason. The sources and the compiler are in `tools-manifest.json` under `windowsBuild`. The same compiler always gives the same file. After a change, raise the number at the end of `archiveName` there, store the new zip file and its source code as a release with that name, and put its checksum into `platforms`.
+
+`cadmpeg`, which reads parts of SolidWorks and Inventor, is in both packages beside the app. `scripts/make_cadmpeg_notices.py` collects the license texts of its libraries into `cadmpeg/THIRD_PARTY_LICENSES.txt`. Run it again when the version in `tools-manifest.json` changes, and correct the folder in `cmake/InstallApp.cmake`.
 
 Microsoft's Visual C++ runtime is not in the Windows installer, because the GPL may not allow shipping it with the program. The installer downloads it from Microsoft when it is missing.
 

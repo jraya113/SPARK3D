@@ -1,0 +1,462 @@
+#include "google_stand_in.hpp"
+#include "spark3d/services/pdm/drive_vault.hpp"
+#include "spark3d/services/pdm/vault.hpp"
+#include "spark3d/services/pdm/workspace.hpp"
+
+#include <gtest/gtest.h>
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QTemporaryDir>
+#include <QTimer>
+
+#include <atomic>
+#include <map>
+#include <memory>
+#include <thread>
+
+using namespace spark3d::services::pdm;
+using spark3d::test::GoogleStandIn;
+using Trouble = GoogleStandIn::Trouble;
+namespace fs = std::filesystem;
+
+namespace {
+
+fs::path ToPath(const QString& text) {
+    return fs::path(text.toStdU16String());
+}
+
+std::string Contents(const fs::path& path) {
+    QFile file(QString::fromStdU16String(path.u16string()));
+    return file.open(QIODevice::ReadOnly) ? file.readAll().toStdString() : "<missing>";
+}
+
+void Write(const fs::path& path, const std::string& text) {
+    fs::create_directories(path.parent_path());
+    QFile file(QString::fromStdU16String(path.u16string()));
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly)) << path;
+    file.write(QByteArray::fromStdString(text));
+}
+
+template <typename Run>
+std::string ErrorOf(Run&& run) {
+    try {
+        run();
+    } catch (const VaultError& error) {
+        return error.what();
+    }
+    return {};
+}
+
+#define EXPECT_REFUSED(expression, part)                                            \
+    do {                                                                            \
+        const std::string reason = ErrorOf([&] { static_cast<void>(expression); }); \
+        EXPECT_FALSE(reason.empty());                                               \
+        EXPECT_NE(reason.find(part), std::string::npos) << reason;                  \
+    } while (false)
+
+const GoogleClient kClient{"client.apps.example", "not a secret"};
+const std::string kToken = "1//lasting+token";
+
+class DriveVaultTest : public testing::Test {
+protected:
+    /// SPARK3D on one device.
+    struct Device {
+        std::unique_ptr<VaultClient> client;
+        std::unique_ptr<Workspace> files;
+        fs::path root;
+    };
+
+    void SetUp() override {
+        qputenv("SPARK3D_GOOGLE_STAND_IN", google.Address().toLatin1());
+        const auto drive = Drive();
+        vault = DriveVault::Make(*drive, "Models");
+    }
+    void TearDown() override { qunsetenv("SPARK3D_GOOGLE_STAND_IN"); }
+
+    static std::unique_ptr<GoogleDrive> Drive() { return std::make_unique<GoogleDrive>(kClient, kToken, GoogleAddresses::Current()); }
+
+    fs::path Home(const std::string& name) const { return ToPath(folder.path()) / name; }
+
+    std::unique_ptr<VaultClient> Client(const std::string& name, const std::string& user = "Ada") {
+        auto client = std::make_unique<VaultClient>(std::make_unique<DriveVault>(Drive(), vault, Home(name) / "lists", name));
+        about = client->Connect();
+        client->SignIn(user, {});
+        return client;
+    }
+
+    Device Open(const std::string& name, const std::string& user = "Ada") {
+        Device device;
+        device.client = Client(name, user);
+        device.root = Home(name) / "copies";
+        device.files = std::make_unique<Workspace>(*device.client, about, device.root, name);
+        return device;
+    }
+
+    static Id Add(Device& device, const std::string& path, const std::string& text) {
+        const fs::path file = device.root / path;
+        Write(file, text);
+        device.files->Add({{file, path}}, "First", false);
+        return device.client->FilesAt({path}).at(0).id;
+    }
+
+    /// The copy of the lists asks Google Drive again only after a while.
+    static void LetTimePass() { QThread::msleep(2100); }
+
+    GoogleStandIn google;
+    QTemporaryDir folder;
+    DriveVault::Found vault;
+    VaultClient::About about;
+};
+
+TEST_F(DriveVaultTest, TwoDevicesShareAVault) {
+    auto office = Open("Office");
+    EXPECT_EQ(about.name, "Models");
+    EXPECT_TRUE(about.isCloud);
+    const Id part = Add(office, "Pump/housing.stl", "one");
+    auto laptop = Open("Laptop");
+    laptop.files->Get({part});
+    EXPECT_EQ(Contents(laptop.root / "Pump/housing.stl"), "one");
+
+    laptop.files->CheckOut({part});
+    LetTimePass();
+    EXPECT_EQ(office.client->Files({part}).at(0).checkedOutOn, "Laptop");
+    EXPECT_REFUSED(office.files->CheckOut({part}), "on the computer Laptop");
+    Write(laptop.root / "Pump/housing.stl", "two");
+    laptop.files->CheckIn({part}, "Thicker", false);
+    LetTimePass();
+    office.files->Get({part});
+    EXPECT_EQ(Contents(office.root / "Pump/housing.stl"), "two");
+    const auto details = office.client->Details(part);
+    ASSERT_EQ(details.versions.size(), 2U);
+    EXPECT_EQ(details.versions[0].comment, "Thicker");
+    EXPECT_EQ(office.client->LastChange(), laptop.client->LastChange());
+    // Both say the same about everything, also about the times.
+    EXPECT_EQ(details.history.size(), laptop.client->Details(part).history.size());
+    EXPECT_EQ(details.versions[0].time, laptop.client->Details(part).versions[0].time);
+}
+
+TEST_F(DriveVaultTest, AChangeIsCheckedAgainstTheNewestLists) {
+    auto office = Open("Office");
+    const Id part = Add(office, "part.stl", "one");
+    auto laptop = Open("Laptop");
+    // Nothing is waited for: the laptop does not know yet what the office did.
+    office.files->CheckOut({part});
+    EXPECT_REFUSED(laptop.client->CheckOut({part}, "Laptop"), "on the computer Office");
+    EXPECT_REFUSED(laptop.client->RenameFile(part, "other.stl"), "checked out");
+}
+
+TEST_F(DriveVaultTest, OnlyOneOfManyDevicesWins) {
+    auto office = Open("Office");
+    std::vector<Id> parts;
+    for (int i = 0; i < 6; ++i) {
+        parts.push_back(Add(office, "part" + std::to_string(i) + ".stl", "part" + std::to_string(i)));
+    }
+    constexpr int kDevices = 5;
+    std::vector<std::atomic<int>> winners(parts.size());
+    std::vector<std::string> strange(kDevices);
+    std::vector<std::thread> devices;
+    std::atomic<int> ready{0};
+    for (int i = 0; i < kDevices; ++i) {
+        devices.emplace_back([&, i]() {
+            try {
+                const std::string name = "Device" + std::to_string(i);
+                VaultClient client(std::make_unique<DriveVault>(Drive(), vault, Home(name) / "lists", name));
+                client.Connect();
+                client.SignIn("Ada", {});
+                ++ready;
+                while (ready < kDevices) {
+                    QThread::msleep(1);
+                }
+                for (std::size_t k = 0; k < parts.size(); ++k) {
+                    try {
+                        client.CheckOut({parts[k]}, name);
+                        ++winners[k];
+                    } catch (const VaultError& error) {
+                        if (std::string(error.what()).find("on the computer") == std::string::npos) {
+                            throw;
+                        }
+                    }
+                    client.AddFolder(0, name + "-" + std::to_string(k)); // Each of these must arrive.
+                }
+            } catch (const std::exception& error) {
+                strange[static_cast<std::size_t>(i)] = error.what();
+            }
+        });
+    }
+    for (auto& device : devices) {
+        device.join();
+    }
+    for (const auto& text : strange) {
+        EXPECT_EQ(text, "");
+    }
+    for (const auto& count : winners) {
+        EXPECT_EQ(count, 1);
+    }
+    LetTimePass();
+    EXPECT_EQ(office.client->Folders().size(), kDevices * parts.size());
+    // A new device reads the whole history and gets the same lists.
+    const auto fresh = Client("New");
+    EXPECT_EQ(fresh->LastChange(), office.client->LastChange());
+    EXPECT_EQ(fresh->CheckedOutFiles().size(), parts.size());
+}
+
+TEST_F(DriveVaultTest, LostAnswersDoNotRepeatOrLoseAChange) {
+    auto office = Open("Office");
+    std::atomic<int> count{0};
+    google.SetTrouble([&count](const GoogleStandIn::Request& request) {
+        const bool isEntry = request.path.startsWith(QLatin1String("/upload")) && request.query.value(QStringLiteral("uploadType")) == QLatin1String("multipart");
+        return isEntry && count++ == 0 ? Trouble::LostAnswer : Trouble::None;
+    });
+    office.client->AddFolder(0, "Once");
+    EXPECT_EQ(count, 2); // It was sent again, and Google Drive had it already.
+    EXPECT_EQ(office.client->Folders().size(), 1U);
+    EXPECT_EQ(google.Count("spark3d", "entry"), 2);
+
+    google.SetTrouble([](const GoogleStandIn::Request& request) { return request.method == "POST" ? Trouble::LostRequest : Trouble::None; });
+    EXPECT_REFUSED(office.client->AddFolder(0, "Never"), "connection to Google Drive failed");
+    google.SetTrouble({});
+    EXPECT_EQ(office.client->Folders().size(), 1U); // Undone here too
+    office.client->AddFolder(0, "Again");
+    EXPECT_EQ(Client("New")->Folders().size(), 2U);
+}
+
+TEST_F(DriveVaultTest, LargeFilesGoOnAfterALostConnection) {
+    auto office = Open("Office");
+    std::string text(20 * 1024 * 1024 + 7, 'x');
+    for (std::size_t i = 0; i < text.size(); i += 997) {
+        text[i] = static_cast<char>('a' + i % 23);
+    }
+    std::atomic<int> puts{0};
+    google.SetTrouble([&puts](const GoogleStandIn::Request& request) {
+        if (request.method != "PUT") {
+            return Trouble::None;
+        }
+        const int number = ++puts;
+        return number == 2 ? Trouble::LostRequest : number == 3 ? Trouble::LostAnswer : number == 4 ? Trouble::Busy : Trouble::None;
+    });
+    const Id part = Add(office, "large.stl", text);
+    EXPECT_GE(puts, 6); // Three parts, and three troubles
+    EXPECT_EQ(google.Count("spark3d", "content"), 1);
+    google.SetTrouble({});
+    auto laptop = Open("Laptop");
+    laptop.files->Get({part});
+    EXPECT_EQ(Contents(laptop.root / "large.stl"), text);
+    // The same contents are not sent twice.
+    Add(laptop, "copy.stl", text);
+    EXPECT_EQ(google.Count("spark3d", "content"), 1);
+}
+
+TEST_F(DriveVaultTest, DamagedContentsAreNotUsed) {
+    auto office = Open("Office");
+    const Id part = Add(office, "part.stl", "one");
+    google.Change([](auto& files) {
+        for (auto& [id, file] : files) {
+            if (file.contents == "one") {
+                file.contents = "0ne";
+            }
+        }
+    });
+    auto laptop = Open("Laptop");
+    EXPECT_REFUSED(laptop.files->Get({part}), "damaged on the way");
+    EXPECT_FALSE(fs::exists(laptop.root / "part.stl"));
+}
+
+TEST_F(DriveVaultTest, AFailedCheckInLeavesNothingBehind) {
+    auto office = Open("Office");
+    google.SetTrouble([](const GoogleStandIn::Request& request) {
+        return request.query.value(QStringLiteral("uploadType")) == QLatin1String("multipart") ? Trouble::LostRequest : Trouble::None;
+    });
+    EXPECT_REFUSED(Add(office, "part.stl", "one"), "connection to Google Drive failed");
+    google.SetTrouble({});
+    EXPECT_TRUE(office.client->FilesAt({"part.stl"}).empty());
+    office.files->Add({{office.root / "part.stl", "part.stl"}}, "Second try", false);
+    EXPECT_EQ(google.Count("spark3d", "content"), 1); // It had arrived the first time.
+    EXPECT_EQ(Client("New")->FilesAt({"part.stl"}).size(), 1U);
+}
+
+TEST_F(DriveVaultTest, ADeviceThatWasAwayCatchesUp) {
+    {
+        const auto laptop = Client("Laptop");
+        const auto office = Client("Office");
+        for (int i = 0; i < 40; ++i) {
+            office->AddFolder(0, "Folder " + std::to_string(i));
+        }
+    }
+    const auto laptop = Client("Laptop");
+    EXPECT_EQ(laptop->Folders().size(), 40U);
+    // Without the look at all entries it still works, only slower.
+    google.Change([](auto& files) {
+        for (auto& [id, file] : files) {
+            if (file.about.value("name", std::string()) == "00000020.json") {
+                file.about["name"] = "renamed by hand.json";
+            }
+        }
+    });
+    EXPECT_EQ(Client("New")->Folders().size(), 40U);
+}
+
+TEST_F(DriveVaultTest, TheCopyOfTheListsCanBeMadeAgain) {
+    Client("Office")->AddFolder(0, "Pump");
+    const fs::path lists = Home("Office") / "lists";
+    int damaged = 0;
+    for (const auto& entry : fs::recursive_directory_iterator(lists)) {
+        if (entry.is_regular_file() && entry.path().extension() != ".lock") {
+            Write(entry.path(), "This is no database.");
+            ++damaged;
+        }
+    }
+    ASSERT_GT(damaged, 0);
+    EXPECT_EQ(Client("Office")->Folders().size(), 1U);
+}
+
+TEST_F(DriveVaultTest, TwoProgramsOnOneDeviceDoNotDisturbEachOther) {
+    const auto one = Client("Office");
+    const auto two = Client("Office");
+    one->AddFolder(0, "One");
+    two->AddFolder(0, "Two");
+    LetTimePass();
+    EXPECT_EQ(one->Folders().size(), 2U);
+    EXPECT_EQ(two->Folders().size(), 2U);
+}
+
+TEST_F(DriveVaultTest, ANewerFormatIsNotTouched) {
+    const auto office = Client("Office");
+    office->AddFolder(0, "Pump");
+    google.Change([](auto& files) {
+        for (auto& [id, file] : files) {
+            if (file.about.value("name", std::string()) == "00000002.json") {
+                file.contents.replace("\"format\":1", "\"format\":2");
+            }
+        }
+    });
+    EXPECT_REFUSED(Client("Laptop"), "Update SPARK3D");
+}
+
+TEST_F(DriveVaultTest, WhatNeedsAServerIsRefused) {
+    const auto office = Client("Office");
+    EXPECT_REFUSED(office->SharedViews(), "needs a PDM server");
+    EXPECT_REFUSED(office->Users(), "needs a PDM server");
+    EXPECT_REFUSED(office->SetPassword("Ada", {}, "long password"), "needs a PDM server");
+    EXPECT_REFUSED(office->SignIn("  ", {}), "Give your name");
+    office->StoreShapes({}); // Stays on this device.
+    EXPECT_EQ(google.Count("spark3d", "entry"), 1);
+}
+
+TEST_F(DriveVaultTest, AVaultInTheBinIsNoticed) {
+    Drive()->Bin(vault.id);
+    EXPECT_REFUSED(Client("Office"), "lies in the bin");
+    EXPECT_TRUE(DriveVault::List(*Drive()).empty());
+}
+
+TEST_F(DriveVaultTest, VaultsAreFoundByTheirLabel) {
+    const auto drive = Drive();
+    static_cast<void>(DriveVault::Make(*drive, "Another"));
+    static_cast<void>(drive->MakeFolder("Holidays", {}));
+    const auto found = DriveVault::List(*drive);
+    ASSERT_EQ(found.size(), 2U);
+    EXPECT_EQ(found[0].name, "Another");
+    EXPECT_EQ(found[1].id, vault.id);
+    EXPECT_REFUSED(DriveVault::Make(*drive, "a/b"), "");
+    EXPECT_EQ(drive->Account(), "someone@example.com");
+}
+
+TEST_F(DriveVaultTest, TheAccessIsRenewed) {
+    const auto office = Client("Office");
+    google.EndAccess();
+    office->AddFolder(0, "Pump");
+    google.EndAccess(true);
+    try {
+        office->AddFolder(0, "Valve");
+        ADD_FAILURE();
+    } catch (const VaultError& error) {
+        EXPECT_EQ(error.What(), VaultError::Kind::SignIn) << error.what();
+    }
+}
+
+// --- The sign-in ------------------------------------------------------------------------------------
+
+class GoogleSignInTest : public testing::Test {
+protected:
+    void SetUp() override {
+        qputenv("SPARK3D_GOOGLE_STAND_IN", google.Address().toLatin1());
+        browser.setAutoDeleteReplies(true);
+    }
+    void TearDown() override { qunsetenv("SPARK3D_GOOGLE_STAND_IN"); }
+
+    GoogleStandIn google;
+    QNetworkAccessManager browser;
+};
+
+TEST_F(GoogleSignInTest, TheBrowserBringsTheAnswer) {
+    QUrl shown;
+    const auto token = SignInToGoogle(kClient, GoogleAddresses::Current(), [&](const QUrl& page) {
+        shown = page;
+        // Others can knock at the port too.
+        QUrl wrong = GoogleStandIn::Allow(page);
+        wrong.setQuery(QStringLiteral("state=guessed&code=stolen"));
+        browser.get(QNetworkRequest(wrong));
+        browser.get(QNetworkRequest(GoogleStandIn::Allow(page)));
+    }, {});
+    EXPECT_EQ(token, kToken);
+    const QUrlQuery asked(shown);
+    EXPECT_EQ(asked.queryItemValue(QStringLiteral("scope"), QUrl::FullyDecoded), QStringLiteral("https://www.googleapis.com/auth/drive.file"));
+    EXPECT_EQ(asked.queryItemValue(QStringLiteral("code_challenge_method")), QStringLiteral("S256"));
+    EXPECT_FALSE(shown.toString().contains(QStringLiteral("secret")));
+}
+
+TEST_F(GoogleSignInTest, DecliningAndCancellingEndIt) {
+    EXPECT_REFUSED(SignInToGoogle(kClient, GoogleAddresses::Current(), [&](const QUrl& page) {
+        QUrl back = GoogleStandIn::Allow(page);
+        back.setQuery(back.query().section(QLatin1Char('&'), 0, 0) + QStringLiteral("&error=access_denied"));
+        browser.get(QNetworkRequest(back));
+    }, {}), "you declined");
+    bool stop = false;
+    EXPECT_REFUSED(SignInToGoogle(kClient, GoogleAddresses::Current(), [&](const QUrl&) { stop = true; }, [&stop]() { return stop; }), "Cancelled");
+}
+
+TEST_F(GoogleSignInTest, ACodeIsEnoughOnAPhone) {
+    QString seen;
+    const auto token = SignInToGoogleWithCode(kClient, GoogleAddresses::Current(), [&](const QUrl& page, const QString& code) {
+        EXPECT_EQ(page.path(), QStringLiteral("/device"));
+        seen = code;
+        QTimer::singleShot(1500, &browser, [this]() { google.AnswerCode(true); }); // After the first question
+    }, {});
+    EXPECT_EQ(token, kToken);
+    EXPECT_EQ(seen, QStringLiteral("ABCD-EFGH"));
+    const auto noShow = [](const QUrl&, const QString&) {};
+    google.AnswerCode(false);
+    EXPECT_REFUSED(SignInToGoogleWithCode(kClient, GoogleAddresses::Current(), noShow, {}), "you declined");
+    EXPECT_REFUSED(SignInToGoogleWithCode(kClient, GoogleAddresses::Current(), noShow, []() { return true; }), "Cancelled");
+}
+
+TEST_F(GoogleSignInTest, OnlyAClientFileIsAccepted) {
+    QTemporaryDir folder;
+    const fs::path file = ToPath(folder.filePath(QStringLiteral("client.json")));
+    Write(file, R"({"installed": {"client_id": "an id", "client_secret": "not a secret"}})");
+    EXPECT_EQ(GoogleClient::Read(file).id, "an id");
+    Write(file, R"({"web": {"client_id": "an id"}})");
+    EXPECT_REFUSED(GoogleClient::Read(file), "Desktop app");
+    for (const char* text : {"", "[1]", "{}", R"({"installed": 3})", R"({"installed": {"client_id": 3}})"}) {
+        Write(file, text);
+        EXPECT_REFUSED(GoogleClient::Read(file), "not a client file");
+    }
+    EXPECT_REFUSED(GoogleClient::Read(ToPath(folder.path()) / "none.json"), "cannot be read");
+}
+
+TEST_F(GoogleSignInTest, OnlyAStandInOnThisComputerIsUsed) {
+    qputenv("SPARK3D_GOOGLE_STAND_IN", "http://example.com");
+    EXPECT_EQ(GoogleAddresses::Current().token, QUrl(QStringLiteral("https://oauth2.googleapis.com/token")));
+    qputenv("SPARK3D_GOOGLE_STAND_IN", "http://127.0.0.1@example.com");
+    EXPECT_EQ(GoogleAddresses::Current().token, QUrl(QStringLiteral("https://oauth2.googleapis.com/token")));
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
+    testing::InitGoogleTest(&argc, argv);
+    return RUN_ALL_TESTS();
+}

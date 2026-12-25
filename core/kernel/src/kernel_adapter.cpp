@@ -1628,7 +1628,10 @@ Result<Shape> HoleCutter(const Shape& solid, const HoleSpec& spec) {
                 BRepPrimAPI_MakeCylinder(ax2, spec.cboreDiameter * 0.5, spec.cboreDepth).Shape();
             BRepAlgoAPI_Fuse f(cutter, cbore);
             f.Build();
-            if (f.IsDone()) cutter = f.Shape();
+            if (!f.IsDone()) {
+                return Result<Shape>::Failure("The counterbore of the hole could not be made");
+            }
+            cutter = f.Shape();
         }
 
         // Countersink cone
@@ -1640,7 +1643,10 @@ Result<Shape> HoleCutter(const Shape& solid, const HoleSpec& spec) {
             const TopoDS_Shape csink = BRepPrimAPI_MakeCone(ax2, rTop, radius, coneH).Shape();
             BRepAlgoAPI_Fuse f(cutter, csink);
             f.Build();
-            if (f.IsDone()) cutter = f.Shape();
+            if (!f.IsDone()) {
+                return Result<Shape>::Failure("The countersink of the hole could not be made");
+            }
+            cutter = f.Shape();
         }
 
         // Tip of the drill, below the full diameter
@@ -1675,7 +1681,10 @@ Result<Shape> HoleCutter(const Shape& solid, const HoleSpec& spec) {
                         BRepPrimAPI_MakeCylinder(rAx, radius * 1.08, pitch * 0.45).Shape();
                     BRepAlgoAPI_Fuse f(cutter, groove);
                     f.Build();
-                    if (f.IsDone()) cutter = f.Shape();
+                    if (!f.IsDone()) {
+                        return Result<Shape>::Failure("The thread of the hole could not be made");
+                    }
+                    cutter = f.Shape();
                 }
             }
         }

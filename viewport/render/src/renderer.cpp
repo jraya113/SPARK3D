@@ -90,6 +90,7 @@ struct PreparedScene::Impl {
     std::shared_ptr<const EdgeRounding> edges;
     Lamps lamps;
     bool hasGlass = false;
+    std::vector<std::vector<const Material*>> faceMaterials; // By object and face. Null for the object's own
 
     explicit Impl(Scene wanted, const Impl* earlier) : scene(std::move(wanted)), lamps(scene.lamps) {
         const bool sameShapes = earlier && earlier->geometry->Shows(scene.objects);
@@ -100,20 +101,20 @@ struct PreparedScene::Impl {
                     : std::make_shared<const EdgeRounding>(*geometry, scene.objects, scene.edgeRadius);
         for (const auto& object : scene.objects) {
             hasGlass = hasGlass || object.material.transmission > 0.0F;
+            auto& own = faceMaterials.emplace_back();
             for (const auto& [face, material] : object.faceMaterials) {
                 hasGlass = hasGlass || material.transmission > 0.0F;
+                const auto index = static_cast<std::size_t>(std::max(0, face));
+                own.resize(std::max(own.size(), index + 1), nullptr);
+                own[index] = own[index] ? own[index] : &material;
             }
         }
     }
 
     [[nodiscard]] const Material& MaterialAt(const Geometry::Place& place) const {
-        const Object& object = scene.objects[place.mesh];
-        for (const auto& [face, material] : object.faceMaterials) {
-            if (face == place.face) {
-                return material;
-            }
-        }
-        return object.material;
+        const auto& own = faceMaterials[place.mesh];
+        const auto face = static_cast<std::size_t>(place.face);
+        return place.face >= 0 && face < own.size() && own[face] ? *own[face] : scene.objects[place.mesh].material;
     }
 
     /// What the pictures on a face add up to at this place.

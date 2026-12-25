@@ -77,6 +77,9 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     render_ = savedRender_ = std::make_shared<const RenderSettings>();
 
     help_ = help::HelpPopup::Install(this);
+#ifdef SPARK3D_HAS_VOICE
+    BuildSpokenQuestions();
+#endif
     BuildNavigationBar();
     BuildMiniToolbar();
     BuildSectionTool();
@@ -326,17 +329,18 @@ void DesktopWorkspace::PositionOverlays() {
     sectionTool_->PlaceToolbar();
     viewCube_->raise();
     navBar_->raise();
-#ifdef SPARK3D_HAS_PDM
-    if (pdmShown_) {
-        pdmPage_->setGeometry(viewportHost_->rect());
-        pdmPage_->raise();
-    }
-#endif
     errorLabel_->raise();
     if (homePage_ && !homePage_->isHidden()) {
         homePage_->setGeometry(viewportHost_->rect());
         homePage_->raise();
     }
+#ifdef SPARK3D_HAS_PDM
+    if (pdmShown_) {
+        pdmPage_->setGeometry(viewportHost_->rect());
+        pdmPage_->raise();
+        errorLabel_->raise();
+    }
+#endif
     if (relationMarks_) {
         relationMarks_->Place();
     }

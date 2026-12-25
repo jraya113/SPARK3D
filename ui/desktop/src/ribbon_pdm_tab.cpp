@@ -4,14 +4,19 @@
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
 #include "pdm_page.hpp"
+#include "pdm_touch_window.hpp"
 #include "ribbon_builder.hpp"
 
 #include <QDesktopServices>
+#include <QDir>
 #include <QDockWidget>
 #include <QFileInfo>
 #include <QFrame>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QUrl>
@@ -32,7 +37,7 @@ void DesktopWorkspace::BuildPdmTab() {
     const auto large = [&](const char* name, const QString& text, const char* icon, C command, const QString& tip) {
         return MakeLargeButton(this, item(name, text, icon, command, tip));
     };
-    auto* connectButton = large("pdmConnectButton", tr("Connect"), "pdm-connect", C::Connect, tr("Opens a vault on this computer or on a server"));
+    auto* connectButton = large("pdmConnectButton", tr("Connect"), "pdm-connect", C::Connect, tr("Opens a vault in Google Drive, on this computer or on a server"));
     auto* server = MakeSmallButtons(this, {item("pdmUsersButton", tr("Users"), "pdm-users", C::Users, tr("Sets who may use the vault, and what they may do")),
                                            item("pdmServerInfoButton", tr("Server Info"), "pdm-server-info", C::ServerInfo,
                                                 tr("Shows the server, and backs up or stops the one on this computer"))});
@@ -84,35 +89,94 @@ void DesktopWorkspace::BuildPdmTab() {
 void DesktopWorkspace::UpdatePdmButtons() {
     for (const auto& [button, command] : pdmButtons_) {
         const auto wanted = static_cast<PdmCommand>(command);
-        button->setEnabled(pdmPage_ ? pdmPage_->Can(wanted) : wanted == PdmCommand::Connect);
+        const bool needsDocument = wanted == PdmCommand::AddDocument || wanted == PdmCommand::Place || wanted == PdmCommand::ShareView;
+        button->setEnabled(pdmPage_ ? pdmPage_->Can(wanted) && !(atHome_ && needsDocument) : wanted == PdmCommand::Connect);
     }
 }
 
 void DesktopWorkspace::RunPdm(int command) {
+    if (byTouch_) {
+        ShowPdmByTouch();
+        return;
+    }
     ribbon_->setCurrentIndex(pdmTabIndex_);
     ShowPdm(true);
     ClearError();
     pdmPage_->Do(static_cast<PdmCommand>(command));
 }
 
+void DesktopWorkspace::ShowPdmByTouch() {
+    if (!pdmPage_) {
+        MakePdmPage();
+        pdmPage_->hide();
+    }
+    if (!pdmTouchWindow_) {
+        pdmTouchWindow_ = new PdmTouchWindow(*pdmPage_, window());
+    }
+    ClearError();
+    pdmTouchWindow_->Open();
+}
+
+void DesktopWorkspace::LeavePdmByTouch() {
+    if (pdmTouchWindow_) {
+        pdmTouchWindow_->GiveBack(viewportHost_);
+    }
+}
+
 void DesktopWorkspace::MakePdmPage() {
     PdmHost host;
+#ifdef Q_OS_ANDROID
+    // A file that was picked in Android has no folder, and the vault needs one to work from.
+    host.documentFile = [this]() { return documentPath_.contains(QLatin1String("://")) ? QString() : documentPath_; };
+#else
     host.documentFile = [this]() { return documentPath_; };
+#endif
     host.isModified = [this]() { return IsModified(); };
+#ifdef Q_OS_ANDROID
+    host.save = [this]() {
+        if (!documentPath_.isEmpty() && !documentPath_.contains(QLatin1String("://"))) {
+            return OnSave();
+        }
+        bool ok = false;
+        const QString name = QInputDialog::getText(pdmPage_, tr("Add This Document"), tr("Name of the file in the vault"), QLineEdit::Normal,
+                                                   documentName_, &ok).trimmed();
+        if (!ok || name.isEmpty() || !OnFinishSketch()) {
+            return false;
+        }
+        if (const auto problem = services::pdm::NameProblem(name.toStdString())) {
+            Refuse(QString::fromStdString(*problem));
+            emit pdmPage_->Refused(QString::fromStdString(*problem));
+            return false;
+        }
+        const QDir folder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/For the vault"));
+        const QString ending = drawingFile_ ? QStringLiteral(".spark3ddraw") : presentation_ ? QStringLiteral(".spark3dshow") : QStringLiteral(".spark3d");
+        return folder.mkpath(QStringLiteral(".")) && SaveTo(folder.filePath(name.endsWith(ending, Qt::CaseInsensitive) ? name : name + ending));
+    };
+#else
     host.save = [this]() { return OnSave(); };
+#endif
     host.open = [this](const QString& file) {
         const QString pattern = QStringLiteral("*.") + QFileInfo(file).suffix().toLower();
         if (!OpenFilter(true).contains(pattern)) {
             // Never starts a file that someone else put into the vault. It could be a program.
+#ifdef Q_OS_ANDROID
+            emit pdmPage_->Refused(tr("SPARK3D cannot open %1.").arg(QFileInfo(file).fileName()));
+            return;
+#endif
             QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(file).absolutePath()));
             emit StatusMessage(tr("SPARK3D cannot open %1. This is its folder.").arg(QFileInfo(file).fileName()));
             return;
         }
-        OpenInTab(file);
+        if (OpenInTab(file) && byTouch_ && pdmTouchWindow_) {
+            pdmTouchWindow_->hide(); // Shows the model
+        }
     };
     host.place = [this](const QString& file) {
         LeaveDrawing();
         placeAgain_ = {document::ComponentFileName(ToPath(file)), {}};
+        if (byTouch_ && pdmTouchWindow_) {
+            pdmTouchWindow_->hide();
+        }
         ParameterDialog::RunCommand(this, [this]() { OnPlaceComponent(); });
     };
     host.openFiles = [this](bool onlyModified) { return OpenFiles(onlyModified); };
@@ -153,7 +217,7 @@ void DesktopWorkspace::ShowPdm(bool show) {
     for (auto* action : modelShortcuts_) {
         action->setEnabled(!show && !inSketch_);
     }
-    browserDock_->setVisible(!show);
+    browserDock_->setVisible(!show && !atHome_);
     navBar_->setVisible(!show);
     miniToolbar_->hide();
     pdmPage_->setVisible(show);
@@ -172,7 +236,7 @@ bool DesktopWorkspace::MayWriteTo(const QString& file) {
         return true;
     }
     const bool connected = pdmPage_ && pdmPage_->IsConnected() && QFileInfo(pdmPage_->Root()) == QFileInfo(QString::fromStdU16String(tracked->root.u16string()));
-    QMessageBox box(QMessageBox::Warning, tr("Save"), tr("%1 belongs to the vault %2 and is not checked out.")
+    QMessageBox box(QMessageBox::Warning, tr("Save"), tr("%1 belongs to the vault %2 and is not checked out on this device.")
                                                           .arg(QFileInfo(file).fileName(), QString::fromStdString(tracked->vault)),
                     QMessageBox::Cancel, this);
     box.setObjectName(QStringLiteral("pdmSaveGuard"));
@@ -184,7 +248,14 @@ bool DesktopWorkspace::MayWriteTo(const QString& file) {
         box.setDefaultButton(checkOut);
     }
     box.exec();
-    return checkOut && box.clickedButton() == checkOut && pdmPage_->CheckOutForSave(tracked->file);
+    if (!checkOut || box.clickedButton() != checkOut) {
+        return false;
+    }
+    if (const auto reason = pdmPage_->CheckOutForSave(tracked->file)) {
+        QMessageBox::critical(this, tr("Save"), tr("%1 was not saved. %2").arg(QFileInfo(file).fileName(), *reason));
+        return false;
+    }
+    return true;
 }
 
 } // namespace spark3d::ui::desktop

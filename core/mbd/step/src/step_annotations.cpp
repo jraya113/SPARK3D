@@ -30,7 +30,7 @@ using Shape = Feature::Shape;
 
 constexpr const char* kGeneral = "General tolerance";
 // What the texts start with that SPARK3D can read again.
-constexpr std::string_view kNote = "Note: ";
+constexpr std::string_view kNote = io::kNoteText;
 constexpr std::string_view kTexture = "Surface texture: ";
 constexpr std::string_view kWeld = "Weld: ";
 
@@ -265,6 +265,12 @@ public:
     }
 
     [[nodiscard]] std::optional<Reference> Find(const std::vector<kernel::Shape>& items) const {
+        const auto all = FindAll(items, 1);
+        return all.empty() ? std::nullopt : std::optional(all.front());
+    }
+
+    [[nodiscard]] std::vector<Reference> FindAll(const std::vector<kernel::Shape>& items, std::size_t most) const {
+        std::vector<Reference> out;
         for (const auto& item : items) {
             const auto& shape = kernel::OcctShape(item);
             for (const auto& body : bodies_) {
@@ -272,12 +278,15 @@ public:
                     const int index = shape.IsNull() ? 0 : (edge ? body.edges : body.faces).FindIndex(shape);
                     const auto& ids = edge ? body.edgeIds : body.faceIds;
                     if (const auto id = ids.find(index); index > 0 && id != ids.end()) {
-                        return Reference{body.id, id->second, edge};
+                        out.push_back({body.id, id->second, edge});
+                        if (out.size() >= most) {
+                            return out;
+                        }
                     }
                 }
             }
         }
-        return std::nullopt;
+        return out;
     }
 
 private:
@@ -326,7 +335,8 @@ std::optional<Size> SizeFromFile(const StepSize& from, Annotation& annotation, c
     const double value = from.value;
     const double upper = from.upper.value_or(0.0);
     const double lower = from.lower.value_or(0.0);
-    const double off = value - *nominal;
+    // A file can leave out the number, which the model has anyway.
+    const double off = value == 0.0 ? 0.0 : value - *nominal;
     constexpr double kSame = 0.0051; // Files may hold rounded sizes.
     const bool within = from.asLimits && off + upper > -kSame && off + lower < kSame;
     const bool other = size.kind == SizeKind::Angle && std::abs(180.0 - value - *nominal) < kSame;
@@ -356,6 +366,57 @@ std::optional<Size> SizeFromFile(const StepSize& from, Annotation& annotation, c
         }
     }
     return size;
+}
+
+/// Finds the two faces or the one that the size of the file is between. Files name every piece of a
+/// round face, and all sides of something that has a width.
+bool PlaceSize(const StepAnnotation& from, const Bodies& found, const PartFeatures& part, Annotation& item) {
+    constexpr std::size_t kMost = 16; // Pieces to try
+    const auto first = found.FindAll(from.on, kMost);
+    const auto second = found.FindAll(from.to, kMost);
+    std::vector<std::vector<Reference>> ways;
+    const bool twoEnds = from.size.kind == StepSize::Kind::Distance || from.size.kind == StepSize::Kind::Length || from.size.kind == StepSize::Kind::Angle;
+    if (!second.empty()) {
+        for (const auto& a : first) {
+            for (const auto& b : second) {
+                ways.push_back({a, b});
+            }
+        }
+    } else {
+        for (const auto& a : first) {
+            ways.push_back({a});
+        }
+        for (std::size_t i = 0; twoEnds && i < first.size(); ++i) {
+            for (std::size_t j = i + 1; j < first.size(); ++j) {
+                ways.push_back({first[i], first[j]});
+            }
+        }
+    }
+    std::optional<Annotation> best;
+    double nominal = 0.0;
+    for (const auto& way : ways) {
+        Annotation one = item;
+        one.on = way;
+        const auto size = SizeFromFile(from.size, one, part);
+        if (!size) {
+            continue;
+        }
+        one.content = *size;
+        const double value = Nominal(one, part).value_or(0.0);
+        if (!best) {
+            best = std::move(one);
+            nominal = value;
+        } else if (from.size.value == 0.0 && std::abs(value - nominal) > 0.0051) {
+            return false; // The file does not say which of them it means.
+        }
+        if (from.size.value != 0.0) {
+            break;
+        }
+    }
+    if (best) {
+        item = std::move(*best);
+    }
+    return best.has_value();
 }
 
 } // namespace
@@ -468,20 +529,12 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
         }
         if (from.hasPlane) {
             item.frame = {from.right, from.up};
-            item.tip = item.on.empty() ? from.at : part.Nearest(item.on.front(), from.at);
-            const Vec3 tip = TipOf(item, part);
-            item.offset = {from.at.x - tip.x, from.at.y - tip.y, from.at.z - tip.z};
         }
         bool fits = on.has_value();
         switch (from.kind) {
-        case StepAnnotation::Kind::Size: {
-            const auto size = fits ? SizeFromFile(from.size, item, part) : std::nullopt;
-            fits = size.has_value();
-            if (size) {
-                item.content = *size;
-            }
+        case StepAnnotation::Kind::Size:
+            fits = PlaceSize(from, found, part, item);
             break;
-        }
         case StepAnnotation::Kind::Datum:
             item.content = drawing::Sign(drawing::Datum{letters.at(from.text)});
             break;
@@ -504,7 +557,7 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
         case StepAnnotation::Kind::Text: {
             // The names that other programs give, such as "Note.3", say nothing.
             const bool isNote = from.text.starts_with(kNote);
-            fits = fits && (isNote || from.text.starts_with(kTexture) || from.text.starts_with(kWeld));
+            fits = isNote ? fits || from.hasPlane : fits && (from.text.starts_with(kTexture) || from.text.starts_with(kWeld));
             item.content = Note{isNote ? from.text.substr(kNote.size()) : from.text};
             break;
         }
@@ -512,6 +565,11 @@ FromFile ReadFromFile(const io::AssemblyDocument& file, const std::vector<std::s
         if (!fits) {
             ++out.leftOut;
             continue;
+        }
+        if (from.hasPlane) {
+            item.tip = item.on.empty() ? from.at : part.Nearest(item.on.front(), from.at);
+            const Vec3 tip = TipOf(item, part);
+            item.offset = {from.at.x - tip.x, from.at.y - tip.y, from.at.z - tip.z};
         }
         item.id = set.nextId++;
         // A plane of another program may lie across the text or its size.

@@ -94,21 +94,33 @@ endif()
 # CalculiX, which calculates most studies. The app looks for it in this folder. On Linux it comes from
 # the system: the Debian package asks for it.
 if(WIN32)
-    set(_calculix "${CMAKE_SOURCE_DIR}/toolchains/calculix/2.24.0/CalculiX-2.24.0-win-x64")
+    set(_calculix "${CMAKE_SOURCE_DIR}/toolchains/calculix/2.24.0-spark3d.1/CalculiX-2.24.0-spark3d.1-win-x64")
     if(EXISTS "${_calculix}/bin/ccx.exe")
-        foreach(_file IN ITEMS ccx.exe libgcc_s_seh-1.dll libgfortran-3.dll libgomp-1.dll libquadmath-0.dll
-                libwinpthread-1.dll pthreadGC2.dll)
-            install(FILES "${_calculix}/bin/${_file}" DESTINATION "toolchains/calculix")
-        endforeach()
-        foreach(_file IN ITEMS ARPACK GCC-GPL-3.0 GCC-RUNTIME GPL-2.0 LAPACK-3.12.1 LGPL-2.1 MINGW-W64
-                MINGW-W64-RUNTIME PTHREADS-WIN32-COPYING SPOOLES)
-            install(FILES "${_calculix}/doc/licenses/${_file}.txt" DESTINATION "licenses/calculix")
-        endforeach()
-        install(FILES "${_calculix}/doc/SOURCE_CODE.md" "${_calculix}/doc/THIRD_PARTY_NOTICES.md"
-            DESTINATION "licenses/calculix")
+        install(FILES "${_calculix}/bin/ccx.exe" DESTINATION "toolchains/calculix")
+        install(DIRECTORY "${_calculix}/doc/licenses/" DESTINATION "licenses/calculix")
+        install(FILES "${_calculix}/doc/THIRD_PARTY_NOTICES.md" DESTINATION "licenses/calculix")
     elseif(SPARK3D_REQUIRE_DEPS)
         message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but CalculiX is missing. Run scripts/setup_tools.ps1 with the tool \"calculix\".")
     endif()
+endif()
+
+# cadmpeg, which reads parts of SolidWorks and Inventor. The app starts it from its own folder.
+set(_cadmpeg "${CMAKE_SOURCE_DIR}/toolchains/cadmpeg/0.7.15")
+if(NOT WIN32)
+    string(APPEND _cadmpeg "/cadmpeg-x86_64-unknown-linux-gnu")
+endif()
+find_program(SPARK3D_CADMPEG_EXECUTABLE NAMES cadmpeg PATHS "${_cadmpeg}" NO_DEFAULT_PATH
+    DOC "Reads parts of SolidWorks and Inventor")
+if(SPARK3D_CADMPEG_EXECUTABLE)
+    get_filename_component(_cadmpeg "${SPARK3D_CADMPEG_EXECUTABLE}" DIRECTORY)
+    add_custom_command(TARGET spark3d_app POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SPARK3D_CADMPEG_EXECUTABLE}" "$<TARGET_FILE_DIR:spark3d_app>"
+        VERBATIM)
+    install(PROGRAMS "${SPARK3D_CADMPEG_EXECUTABLE}" DESTINATION "${SPARK3D_APP_DIR}")
+    install(FILES "${_cadmpeg}/LICENSE" DESTINATION "licenses" RENAME "cadmpeg.txt")
+    install(FILES "${CMAKE_SOURCE_DIR}/packaging/cadmpeg/THIRD_PARTY_LICENSES.txt" DESTINATION "licenses" RENAME "cadmpeg-parts.txt")
+elseif(SPARK3D_REQUIRE_DEPS)
+    message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but cadmpeg is missing. Run scripts/setup_tools with the tool \"cadmpeg\".")
 endif()
 
 # The program that writes DWG files, which the app starts from its own folder.

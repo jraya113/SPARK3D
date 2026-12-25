@@ -15,6 +15,7 @@ namespace param {
 inline constexpr char kDx[] = "dx";
 inline constexpr char kDy[] = "dy";
 inline constexpr char kDz[] = "dz";
+inline constexpr char kFreeAxis[] = "freeAxis"; // 1 turns a body around `direction` instead of a standard axis
 inline constexpr char kWidth[] = "width";
 inline constexpr char kHeight[] = "height";
 inline constexpr char kDistance[] = "distance";
@@ -26,6 +27,12 @@ inline constexpr char kMinorRadius[] = "minorRadius";
 inline constexpr char kAngleRadians[] = "angleRadians";
 inline constexpr char kAngleDeg[] = "angleDeg";
 inline constexpr char kOffset[] = "offset";
+/// How far a FittedSurface reaches, see kernel::FittedSurface, and how much further on every side
+inline constexpr char kFromU[] = "fromU";
+inline constexpr char kToU[] = "toU";
+inline constexpr char kFromV[] = "fromV";
+inline constexpr char kToV[] = "toV";
+inline constexpr char kExtendBy[] = "extendBy";
 inline constexpr char kPlaceU[] = "placeU"; // Of a sketch: moves its origin along its plane,
 inline constexpr char kPlaceV[] = "placeV";
 inline constexpr char kPlaceDeg[] = "placeDeg"; // and turns it there

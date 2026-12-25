@@ -34,6 +34,8 @@ struct ComponentPart {
         kernel::Shape shape;
         std::vector<std::string> faceIds; // In the order of `shape`
         std::vector<std::string> edgeIds;
+        std::string shownName{}; // What people see in the browser of the file
+        int child = -1;          // The one of `children` that this body is, or negative
     };
     /// One sketch of the file. Its lines and dimensions no longer depend on anything else there.
     struct Sketch {

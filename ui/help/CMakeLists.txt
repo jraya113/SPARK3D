@@ -10,15 +10,21 @@ spark3d_about_data("${CMAKE_SOURCE_DIR}" "${_vcpkg_share}" "${CMAKE_CURRENT_BINA
 add_library(spark3d_ui_help STATIC
     "${CMAKE_CURRENT_BINARY_DIR}/about/about.qrc"
     include/spark3d/ui/help/about_window.hpp
+    include/spark3d/ui/help/ask_window.hpp
     include/spark3d/ui/help/help_popup.hpp
     include/spark3d/ui/help/manual.hpp
+    include/spark3d/ui/help/manual_question.hpp
     include/spark3d/ui/help/manual_window.hpp
     src/about_window.cpp
+    src/ask_window.cpp
     src/help_colors.hpp
     src/help_popup.cpp
     src/manual.cpp
+    src/manual_question.cpp
     src/plain_labels.cpp
     src/manual_window.cpp
+    src/video_window.cpp
+    src/video_window.hpp
     help_resources.qrc
 )
 add_library(spark3d::ui_help ALIAS spark3d_ui_help)

@@ -119,7 +119,7 @@ public:
         PlaceCorners();
         for (auto& run : runs_) {
             if (!MakeCurve(run)) {
-                MarkRounds(run);
+                MarkBad(run);
             }
         }
         if (IsAnyBad()) {
@@ -144,7 +144,11 @@ public:
             faces.push_back(FlatFace(i));
         }
         for (std::size_t i = 0; i < regions_.rounds.size(); ++i) {
-            faces.push_back(RoundFace(i, *layouts[i]));
+            try {
+                faces.push_back(RoundFace(i, *layouts[i]));
+            } catch (const Standard_Failure&) { // An outline too small to lay out. Its facets still work.
+                bad_[flatCount_ + i] = 1;
+            }
         }
         if (IsAnyBad()) {
             return {TopoDS_Shape(), bad_};
@@ -172,9 +176,11 @@ private:
         return std::any_of(bad_.begin(), bad_.end(), [](char b) { return b != 0; });
     }
 
-    void MarkRounds(const SharedRun& run) {
+    void MarkBad(const SharedRun& run) {
+        // Between two flat faces, both are bad: without a line between them, neither has an outline.
+        const bool flat = !IsRound(run.regions[0]) && !IsRound(run.regions[1]);
         for (const Index r : run.regions) {
-            bad_[r] = IsRound(r) || bad_[r] != 0 ? 1 : 0;
+            bad_[r] = flat || IsRound(r) || bad_[r] != 0 ? 1 : 0;
         }
     }
 

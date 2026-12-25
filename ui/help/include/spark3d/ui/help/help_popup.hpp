@@ -35,6 +35,9 @@ public:
     /// Opens the manual at the topic on show, or at the start.
     void OpenManualHere();
 
+    /// Listens to a question about the topic on show. Only where the program has a microphone.
+    void AskHere();
+
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
@@ -46,6 +49,8 @@ private:
     bool ShowForWidget(QWidget* widget, const QPoint& at);
     [[nodiscard]] bool BelongsToRoot(const QWidget* widget) const;
     void HideWhenLeft();
+    /// Hides the pop-up and any open menu, and returns the topic that was on show.
+    QString Leave();
     void UpdateColors();
 
     QPointer<QWidget> root_;
@@ -56,6 +61,8 @@ private:
     QLabel* text_ = nullptr;
     QLabel* note_ = nullptr;
     QLabel* link_ = nullptr;
+    QLabel* askIcon_ = nullptr;
+    QLabel* ask_ = nullptr;
     QTimer* watch_ = nullptr;
     QString topic_;
     QRect stay_;     // The way from the icon to the pop-up

@@ -19,8 +19,20 @@ add_library(spark3d_compile_options INTERFACE)
 if(MSVC)
     # Without /utf-8, "\u00b1" becomes one byte of the computer's own code page.
     target_compile_options(spark3d_compile_options INTERFACE /W4 /WX /permissive- /Zc:__cplusplus /utf-8)
+    # Stops calls to addresses that are not the start of a function. The other protections are on already.
+    target_compile_options(spark3d_compile_options INTERFACE $<$<CONFIG:Release>:/guard:cf>)
+    target_link_options(spark3d_compile_options INTERFACE $<$<CONFIG:Release>:/guard:cf>)
 else()
     target_compile_options(spark3d_compile_options INTERFACE -Wall -Wextra -Wpedantic -Werror)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Ubuntu's GCC does this by itself, other compilers don't. Some of them set _FORTIFY_SOURCE
+    # already, and setting it twice is a warning.
+    target_compile_options(spark3d_compile_options INTERFACE
+        -fstack-protector-strong
+        "$<$<CONFIG:Release,RelWithDebInfo>:SHELL:-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3>"
+    )
+    target_link_options(spark3d_compile_options INTERFACE "LINKER:-z,relro,-z,now")
 endif()
 
 # ------------------------------------------------------------------------------
@@ -76,6 +88,13 @@ if(NOT SPARK3D_MOBILE)
     find_package(gmsh CONFIG ${_spark3d_find_mode})
     # Joins and cuts meshes. Without it, the commands that need it say so.
     find_package(manifold CONFIG ${_spark3d_find_mode})
+    # Only headers, for finding shapes in 3D scans. Without them, Find Regions says so. Its own package
+    # would also look for GMP and MPFR, which nothing here needs.
+    find_path(SPARK3D_CGAL_INCLUDE_DIR CGAL/Shape_detection/Efficient_RANSAC.h)
+    find_path(SPARK3D_BOOST_INCLUDE_DIR boost/version.hpp)
+    if(SPARK3D_REQUIRE_DEPS AND NOT (SPARK3D_CGAL_INCLUDE_DIR AND SPARK3D_BOOST_INCLUDE_DIR))
+        message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but the headers of CGAL and Boost were not found")
+    endif()
     find_package(JSBSim CONFIG ${_spark3d_find_mode})
     find_package(flow5 CONFIG ${_spark3d_find_mode})
     # Reads and writes Excel files. Its package names these libraries but does not look for them.
@@ -85,8 +104,10 @@ if(NOT SPARK3D_MOBILE)
         find_package(boost_nowide CONFIG ${_spark3d_find_mode})
     endif()
     find_package(OpenXLSX CONFIG ${_spark3d_find_mode})
-    # For the PDM server. Qt uses both of them too.
+    # For the PDM server. Qt uses it too.
     find_package(OpenSSL ${_spark3d_find_mode} COMPONENTS Crypto)
+endif()
+if(NOT IOS) # For a PDM vault. Qt uses it too.
     find_package(SQLite3 ${_spark3d_find_mode})
 endif()
 # Makes photorealistic pictures faster. Without it, the renderer uses its own code.
@@ -343,8 +364,12 @@ if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND 
 
     add_subdirectory(ui/icons)
     add_subdirectory(ui/help)
+    add_subdirectory(ui/sheets)
     add_subdirectory(ui/desktop)
     add_subdirectory(ui/tablet)
+    if(TARGET spark3d::pdm_client)
+        add_subdirectory(ui/vault)
+    endif()
     add_subdirectory(ui/phone)
     add_subdirectory(ui/shell)
 elseif(SPARK3D_BUILD_UI)

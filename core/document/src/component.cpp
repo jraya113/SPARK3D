@@ -1,6 +1,7 @@
 #include "spark3d/document/component.hpp"
 
 #include "spark3d/document/body_materials.hpp"
+#include "spark3d/document/browser_notes.hpp"
 
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -122,13 +123,16 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     std::vector<kernel::Shape> shapes;
     const auto threads = NotedThreads(session);
     const auto decals = DecalsOf(session);
+    const auto notes = ReadBrowserNotes(session);
     for (const auto& body : session.ListBodies()) {
         const auto shape = session.GetBodyShape(body.id);
         if (!shape) {
             return shape.error;
         }
         shapes.push_back(shape.value);
+        int child = -1;
         if (const auto placed = ComponentOfBody(features, body.id); placed.component) {
+            child = static_cast<int>(part.children.size());
             part.children.push_back({placed.component->name, placed.component->component, placed.mirrored});
         } else {
             part.ownVolume += body.volume;
@@ -147,7 +151,8 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
             return ids;
         };
         const auto append = [](auto& ids, const auto& more) { ids.insert(ids.end(), more.begin(), more.end()); };
-        part.bodies.push_back({body.id, body.name, shape.value, idsOf(session.ListFaces(body.id)), idsOf(session.ListEdges(body.id))});
+        part.bodies.push_back({body.id, body.name, shape.value, idsOf(session.ListFaces(body.id)), idsOf(session.ListEdges(body.id)),
+                               BodyName(notes, body.id), child});
         if (const auto own = threads.find(body.id); own != threads.end()) {
             for (auto thread : own->second) {
                 thread.face += static_cast<int>(part.faceIds.size());

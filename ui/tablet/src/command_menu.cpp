@@ -255,8 +255,8 @@ constexpr Place kPlaces[] = {
     {"customizeButton", "", nullptr},
     {"sideBySideButton", "", nullptr},
     {"stackWindowsButton", "", nullptr},
-    // The page of the vault is part of the desktop.
-    {"pdmConnectButton", "", nullptr},
+    // Opens the page of the vault, which has the other commands in a bar of its own.
+    {"pdmConnectButton", "pdm-connect", "File", QT_TRANSLATE_NOOP("TabletMenu", "PDM Vault")},
     {"pdmUsersButton", "", nullptr},
     {"pdmServerInfoButton", "", nullptr},
     {"pdmShareViewButton", "", nullptr},
@@ -364,6 +364,11 @@ constexpr Place kPlaces[] = {
     {"renderBackgroundButton", "", nullptr},
     {"renderCameraButton", "", nullptr},
     {"renderPictureButton", "", nullptr},
+    // Phones and tablets have no CGAL, and a large scan needs the memory of a computer.
+    {"findRegionsButton", "", nullptr},
+    {"placeScanButton", "", nullptr},
+    {"fitSurfacesButton", "", nullptr},
+    {"scanDeviationButton", "", nullptr},
     {"meshToSolidButton", "mesh-to-solid", "Tools", QT_TRANSLATE_NOOP("TabletMenu", "Convert to Solid")},
     {"solidToMeshButton", "solid-to-mesh", "Tools"},
     {"meshCombineButton", "mesh-combine", "More", QT_TRANSLATE_NOOP("TabletMenu", "Combine Meshes")},
@@ -531,7 +536,7 @@ QVariantList MenuGroups(const QString& menu, const std::vector<shell::HostComman
 
 QVariantList AllMenuEntries(const std::vector<shell::HostCommand>& desktop) {
     QVariantList out;
-    for (const char* menu : {"Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
+    for (const char* menu : {"File", "Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
         for (const auto& group : MenuGroups(QLatin1String(menu), desktop)) {
             const QString title = group.toMap().value(QStringLiteral("title")).toString();
             for (const auto& command : group.toMap().value(QStringLiteral("commands")).toList()) {

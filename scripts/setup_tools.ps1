@@ -10,7 +10,7 @@
 .PARAMETER InstallDir
     Override installation directory (defaults to manifest installDir, i.e., toolchains/).
 .PARAMETER Tools
-    Subset of tools to process: all, qt6, calculix, oidn, openfoam, speech, rp2040js, esp32sim, mesa, renode, nsis. "all" leaves
+    Subset of tools to process: all, qt6, calculix, oidn, cadmpeg, openfoam, speech, rp2040js, esp32sim, mesa, renode, nsis. "all" leaves
     out mesa, a software OpenGL for running the tests on computers without a graphics card, renode, which only the
     simulation of ARM and RISC-V chips needs, and nsis, which makes the Windows installer. esp32sim includes the start
     programs of the ESP32 chips, and building with it needs Rust.
@@ -19,7 +19,7 @@
 param(
     [switch]$VerifyOnly,
     [string]$InstallDir = "",
-    [ValidateSet("all", "qt6", "calculix", "oidn", "openfoam", "speech", "rp2040js", "esp32sim", "mesa", "renode", "nsis")]
+    [ValidateSet("all", "qt6", "calculix", "oidn", "cadmpeg", "openfoam", "speech", "rp2040js", "esp32sim", "mesa", "renode", "nsis")]
     [string[]]$Tools = @("all")
 )
 
@@ -37,7 +37,7 @@ if ([string]::IsNullOrWhiteSpace($InstallDir)) {
 }
 $DownloadsDir = Join-Path $InstallDir "_downloads"
 
-$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "openfoam", "speech", "rp2040js", "esp32sim") } else { $Tools }
+$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "cadmpeg", "openfoam", "speech", "rp2040js", "esp32sim") } else { $Tools }
 
 # A server that is busy for a moment does not stop the setup. Windows PowerShell 5 has no retry of its own.
 function Save-Download {
@@ -62,6 +62,9 @@ function Test-Checksum {
         [Parameter(Mandatory)][string]$Algorithm,
         [Parameter(Mandatory)][string]$Expected
     )
+    if ($Algorithm -ne 'sha256') {
+        throw "Unsupported checksum algorithm: $Algorithm"
+    }
     $actual = (Get-FileHash -Path $FilePath -Algorithm $Algorithm.ToUpperInvariant()).Hash.ToLowerInvariant()
     $want = $Expected.ToLowerInvariant()
     if ($actual -ne $want) {
@@ -258,6 +261,34 @@ if ($Selected -contains "oidn") {
         Expand-Archive -Path $archivePath -DestinationPath $oidnDir -Force
         if (-not (Test-Path $oidnMarker)) { throw "The archive has no $($plat.verifyFile)" }
         Write-Host "  [OK] Open Image Denoise $($oidn.version) ready in $oidnDir" -ForegroundColor Green
+    }
+}
+
+# --- cadmpeg ---
+if ($Selected -contains "cadmpeg") {
+    $cadmpeg = $Manifest.tools.cadmpeg
+    $plat = $cadmpeg.platforms."windows-x64"
+    $cadmpegDir = Join-Path $InstallDir $plat.expectedSubdir
+    $cadmpegMarker = Join-Path $cadmpegDir $plat.verifyFile
+    Write-Host "==> cadmpeg $($cadmpeg.version)" -ForegroundColor Yellow
+
+    if (Test-Path $cadmpegMarker) {
+        Write-Host "  [OK] Found $cadmpegMarker" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] cadmpeg $($cadmpeg.version) not found in $cadmpegDir" -ForegroundColor Red
+        $Failures++
+    } else {
+        Ensure-Dir $DownloadsDir
+        Ensure-Dir $cadmpegDir
+        $archivePath = Join-Path $DownloadsDir $plat.archiveName
+        if (-not (Test-Path $archivePath)) {
+            Write-Host "  [DOWNLOAD] $($plat.url)"
+            Save-Download -Uri $plat.url -OutFile $archivePath
+        }
+        Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        Expand-Archive -Path $archivePath -DestinationPath $cadmpegDir -Force
+        if (-not (Test-Path $cadmpegMarker)) { throw "The archive has no $($plat.verifyFile)" }
+        Write-Host "  [OK] cadmpeg $($cadmpeg.version) ready in $cadmpegDir" -ForegroundColor Green
     }
 }
 

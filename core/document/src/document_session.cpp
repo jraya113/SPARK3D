@@ -1,3 +1,4 @@
+#include "spark3d/document/imported_body.hpp"
 #include "spark3d/document/representations.hpp"
 #include "spark3d/document/document_session.hpp"
 
@@ -1363,7 +1364,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         if (auto error = TakeSource(feature); !error.empty()) {
             return CommandResult::Failure("AddFeature", std::move(error));
         }
-        ++nextFeatureNum;
+        nextFeatureNum = std::max(nextFeatureNum, NumberOfFeature(feature.id)) + 1; // Never gives a number twice.
         const BodyEffect effect = BodyEffectOf(feature.type);
         if ((effect == BodyEffect::Creates || effect == BodyEffect::AddsNew) &&
             !feature.outputBodyId.empty() && !FindBody(feature.outputBodyId)) {
@@ -2118,7 +2119,7 @@ CommandResult DocumentSession::ExecuteTransaction(
     const TransactionGuard guard(impl_->inTransaction);
 
     // 1. SNAPSHOT (document state + OCAF OpenCommand)
-    const DocumentSnapshot before = impl_->Capture();
+    DocumentSnapshot before = impl_->Capture();
     impl_->doc->OpenCommand();
 
     auto rollback = [&](const std::string& reason) -> CommandResult {
@@ -2162,7 +2163,8 @@ CommandResult DocumentSession::ExecuteTransaction(
 
     // 5. Record the undo mirror
     impl_->contentId = NextContentId();
-    impl_->undoStack.push_back(before);
+    res.lostReferences = impl_->LostReferences(before);
+    impl_->undoStack.push_back(std::move(before));
     if (static_cast<int>(impl_->undoStack.size()) > kUndoLimit) {
         impl_->undoStack.erase(impl_->undoStack.begin());
     }
@@ -2170,7 +2172,6 @@ CommandResult DocumentSession::ExecuteTransaction(
 
     res.commandName = name;
     res.rolledBack = false;
-    res.lostReferences = impl_->LostReferences(before);
     return res;
 }
 

@@ -106,6 +106,7 @@ class TabletBridge : public QObject {
     // The description of an icon: id, title, text, held and the icon's area x, y, width
     // and height. Empty when none is shown.
     Q_PROPERTY(QVariantMap help READ Help NOTIFY HelpUpdated)
+    Q_PROPERTY(bool canAsk READ CanAsk NOTIFY HelpUpdated)
 
 public:
     explicit TabletBridge(document::ICommandSession& session, QObject* parent = nullptr);
@@ -240,7 +241,7 @@ public:
     /// Runs an entry of `actions` or `menu`, or a desktop command by its name.
     Q_INVOKABLE void run(const QString& command);
     /// The groups of a menu, each with a title and commands that have id, label and icon.
-    /// Knows "Sketch", "Insert", "Construct", "Transform", "Tools" and "More".
+    /// Knows "File", "Sketch", "Insert", "Construct", "Transform", "Tools" and "More".
     Q_INVOKABLE QVariantList menu(const QString& name) const;
     /// Every command whose name contains `text`.
     Q_INVOKABLE QVariantList search(const QString& text) const;
@@ -283,6 +284,9 @@ public:
     Q_INVOKABLE void hideHelp();
     /// Opens the manual at the description on show, or at the start.
     Q_INVOKABLE void openManual();
+    /// Listens to a question about the description on show.
+    Q_INVOKABLE void askManual();
+    [[nodiscard]] static bool CanAsk();
     [[nodiscard]] const QVariantMap& Help() const noexcept { return help_; }
 
     // --- View and side panels ---

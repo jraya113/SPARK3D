@@ -15,6 +15,7 @@ struct Topic {
     QString shortcut; // From the command registry
     QString summary;  // The first paragraph of a command, as Markdown. The pop-ups show it.
     QString text;     // Title and text in lower case, for the search
+    QString body;     // The text as Markdown, without the heading
     int level = 1;    // 1 is the title of the manual, 4 a command
 };
 

@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|openfoam|speech|rp2040js|esp32sim|renode]
+Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|cadmpeg|openfoam|speech|rp2040js|esp32sim|renode|android-openssl]
 "all" leaves out renode, which only the simulation of ARM and RISC-V chips needs.
 esp32sim includes the start programs of the ESP32 chips. Building with it needs Rust.
 EOF
@@ -61,8 +61,6 @@ verify_checksum() {
   local actual=""
   case "${algo}" in
     sha256) actual="$(sha256sum "${file}" | awk '{print tolower($1)}')" ;;
-    sha1)   actual="$(sha1sum "${file}"   | awk '{print tolower($1)}')" ;;
-    md5)    actual="$(md5sum "${file}"    | awk '{print tolower($1)}')" ;;
     *) echo "ERROR: Unsupported checksum algorithm: ${algo}" >&2; exit 1 ;;
   esac
   if [[ "${actual}" != "${expected,,}" ]]; then
@@ -169,6 +167,35 @@ if has_tool "oidn"; then
   fi
 fi
 
+# --- cadmpeg ---
+if has_tool "cadmpeg"; then
+  CMP_VER="$(json_get 'tools.cadmpeg.version')"
+  CMP_URL="$(json_get 'tools.cadmpeg.platforms.linux-x64.url')"
+  CMP_ARCH="$(json_get 'tools.cadmpeg.platforms.linux-x64.archiveName')"
+  CMP_ALGO="$(json_get 'tools.cadmpeg.platforms.linux-x64.checksum.algorithm')"
+  CMP_SUM="$(json_get 'tools.cadmpeg.platforms.linux-x64.checksum.value')"
+  CMP_DIR="${INSTALL_DIR}/$(json_get 'tools.cadmpeg.platforms.linux-x64.expectedSubdir')"
+  CMP_VERIFY="$(json_get 'tools.cadmpeg.platforms.linux-x64.verifyFile')"
+  echo "==> cadmpeg ${CMP_VER}"
+  if [[ -e "${CMP_DIR}/${CMP_VERIFY}" ]]; then
+    echo "  [OK] Found ${CMP_DIR}/${CMP_VERIFY}"
+  elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+    echo "  [MISSING] cadmpeg ${CMP_VER} not found in ${CMP_DIR}"
+    FAILURES=$((FAILURES + 1))
+  else
+    mkdir -p "${DOWNLOADS_DIR}" "${CMP_DIR}"
+    if [[ ! -f "${DOWNLOADS_DIR}/${CMP_ARCH}" ]]; then
+      echo "  [DOWNLOAD] ${CMP_URL}"
+      curl -fSL --retry 3 -o "${DOWNLOADS_DIR}/${CMP_ARCH}.part" "${CMP_URL}"
+      mv "${DOWNLOADS_DIR}/${CMP_ARCH}.part" "${DOWNLOADS_DIR}/${CMP_ARCH}"
+    fi
+    verify_checksum "${DOWNLOADS_DIR}/${CMP_ARCH}" "${CMP_ALGO}" "${CMP_SUM}"
+    tar -xJf "${DOWNLOADS_DIR}/${CMP_ARCH}" -C "${CMP_DIR}"
+    [[ -e "${CMP_DIR}/${CMP_VERIFY}" ]] || { echo "ERROR: The archive has no ${CMP_VERIFY}" >&2; exit 1; }
+    echo "  [OK] cadmpeg ${CMP_VER} ready in ${CMP_DIR}"
+  fi
+fi
+
 # --- OpenFOAM ---
 if has_tool "openfoam"; then
   OF_VER="$(json_get 'tools.openfoam.version')"
@@ -243,6 +270,10 @@ install_archive() {
 }
 if has_tool "rp2040js"; then
   install_archive "rp2040js"
+fi
+# Only for building the Android app, so "all" leaves it out.
+if [[ ",${TOOLS}," == *",android-openssl,"* ]]; then
+  install_archive "android-openssl"
 fi
 if has_tool "esp32sim"; then
   install_archive "esp32sim"
