@@ -400,6 +400,17 @@ TEST_F(DesktopWorkspaceTest, MeshWritesAFileAndReportsItsSize) {
     EXPECT_NE(status.find("nodes"), std::string::npos) << status;
 }
 
+TEST_F(DesktopWorkspaceTest, AProgressWindowGetsMoreTimeThanAQuestion) {
+    dialogPatience = 400;
+    QProgressDialog progress(QStringLiteral("Working"), QStringLiteral("Cancel"), 0, 10, &workspace);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.show();
+    QTest::qWait(1000);
+    EXPECT_TRUE(progress.isVisible());
+    EXPECT_NONFATAL_FAILURE(QTest::qWait(2500), "nobody answered QProgressDialog"); // But not for ever
+    EXPECT_FALSE(progress.isVisible());
+}
+
 TEST_F(DesktopWorkspaceTest, AnUnansweredDialogFailsTheTestInsteadOfBlockingIt) {
     dialogPatience = 300;
     EXPECT_NONFATAL_FAILURE(QMessageBox::information(&workspace, QStringLiteral("Left open"), QStringLiteral("Nobody presses OK")),

@@ -220,6 +220,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Edges on drawings that lie behind each other**: Where a short edge lies exactly behind a longer one, such as the web of a beam behind its flange, Dimension takes the whole line that one sees.
 - **Unfinished 3D sketches**: Another command asks before it closes a new 3D sketch with points in it.
 - **Bolts through beams**: Fill Holes and Bolted Joint end the bolt at the first flange of a beam or channel. They took a bolt that went on to the flange on the other side and drilled that one too. A bolt through a tube still goes through both walls.
+- **Search in a vault on a phone or tablet**: The search box still showed the old text after going back or signing in again, while the list showed all files.
 - **Dimensions of tubes on drawings**: Next to the outside of a tube, Dimension could take the hidden line of its inside and write a size that is too small. The visible line now wins.
 - **Mirrored frame members**: The cut list counts copies made with Mirror or a pattern one by one instead of as one bent tube, and Trim Member keeps all of them.
 - **Plates of End Cap**: A rectangle of its own size lies in the middle of the end instead of beside it.
@@ -348,6 +349,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Docker solver worker**: The experimental solver service in `/services/cloud` and its client are gone, together with their Python packages. Nothing in the app used them. Simulations will run on your own computer instead.
 
 ### Changed
+- **Files for older versions**: SPARK3D up to v0.8.0-review.10 can't open parts, assemblies and drawings that this version saves, and says that they come from a newer version. Files from older versions still open here. Update SPARK3D on every computer, tablet and phone that shares files.
 - **CalculiX for Windows built by this project**: The `ccx.exe` in the Windows download is version 2.24 as before, now built from unchanged sources with the recipe in `packaging/calculix`. It has arpack-ng instead of ARPACK 96, whose license was not clear, no Cephes functions, and is one file without DLLs. Very large models no longer write outside of a table in SPOOLES.
 - **Experimental parts**: The README now says that meshing, solvers, MCP, AI, voice, automation and cloud are not used by the app yet, and that the Wispr Flow provider is a placeholder. Earlier entries below describe them as finished features.
 - **Releases**: Release files are built and tested the same way as every change, contain the libraries they need, and are only made when all tests pass. The Windows file does not contain Microsoft's Visual C++ runtime. The README says where to get it. The app, the MCP server and the Android app now share one version number.
