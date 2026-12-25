@@ -208,6 +208,7 @@ std::optional<std::vector<FaceInfo>> FacesOfCopy(const Shape& shape) {
         }
         for (std::size_t i = 0; i < faces.size(); ++i) {
             faces[i].centroid = Moved(copy.origin->place, faces[i].centroid);
+            faces[i].center = Moved(copy.origin->place, faces[i].center);
             faces[i].normal = Turned(copy.origin->place, faces[i].normal);
             faces[i].bounds = boxes[i];
         }
