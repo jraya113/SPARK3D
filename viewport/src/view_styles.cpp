@@ -85,6 +85,72 @@ std::string ShaderOf(FaceLook look) {
     return {};
 }
 
+/// The surroundings of a studio, as formulas: a floor, a horizon, a ceiling and two soft lamps. They stand
+/// still in front of the camera, so that a part is never seen from its dark side. `blur` is 0 for a mirror
+/// and 1 for a dull face, which gets its light from everywhere.
+std::string SurroundingsOf(LightingPreset preset) {
+    const char* colors = "";
+    switch (preset) {
+    case LightingPreset::StudioNeutral:
+        colors = "  vec3 floorLight = vec3(0.16, 0.17, 0.19);\n"
+                 "  vec3 wallLight = vec3(0.46, 0.49, 0.54);\n"
+                 "  vec3 topLight = vec3(0.86, 0.90, 0.95);\n"
+                 "  vec3 lampLight = vec3(1.30, 1.30, 1.30);\n";
+        break;
+    case LightingPreset::WarmShowroom:
+        colors = "  vec3 floorLight = vec3(0.20, 0.16, 0.12);\n"
+                 "  vec3 wallLight = vec3(0.54, 0.45, 0.35);\n"
+                 "  vec3 topLight = vec3(0.98, 0.84, 0.67);\n"
+                 "  vec3 lampLight = vec3(1.45, 1.24, 0.98);\n";
+        break;
+    case LightingPreset::HighContrastLab:
+        colors = "  vec3 floorLight = vec3(0.06, 0.07, 0.08);\n"
+                 "  vec3 wallLight = vec3(0.22, 0.25, 0.29);\n"
+                 "  vec3 topLight = vec3(0.92, 0.96, 1.00);\n"
+                 "  vec3 lampLight = vec3(2.10, 2.15, 2.20);\n";
+        break;
+    case LightingPreset::OutdoorHdri:
+        colors = "  vec3 floorLight = vec3(0.17, 0.18, 0.13);\n"
+                 "  vec3 wallLight = vec3(0.62, 0.68, 0.74);\n"
+                 "  vec3 topLight = vec3(0.46, 0.68, 1.00);\n"
+                 "  vec3 lampLight = vec3(1.80, 1.70, 1.50);\n";
+        break;
+    }
+    return std::string("vec3 surroundLight(vec3 to, float blur) {\n") + colors +
+           "  float soft = mix(0.10, 1.00, blur);\n"
+           "  vec3 light = mix(floorLight, wallLight, smoothstep(-0.25 - soft, 0.10 + 0.5 * soft, to.y));\n"
+           "  light = mix(light, topLight, smoothstep(0.35 - 0.6 * soft, 0.55 + 0.6 * soft, to.y));\n"
+           "  float tight = mix(90.0, 1.5, sqrt(blur));\n"
+           "  float strength = mix(1.0, 0.22, sqrt(blur));\n"
+           "  float lamps = pow(max(dot(to, normalize(vec3(-0.50, 0.62, 0.60))), 0.0), tight) +\n"
+           "                0.45 * pow(max(dot(to, normalize(vec3(0.80, 0.25, 0.55))), 0.0), tight);\n"
+           "  return light + strength * lamps * lampLight;\n"
+           "}\n"
+           // How much of the surroundings a face reflects (the approximation by B. Karis for mobile graphics)
+           "vec2 surroundShare(float facing, float blur) {\n"
+           "  vec4 r = blur * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);\n"
+           "  float a = min(r.x * r.x, exp2(-9.28 * facing)) * r.x + r.y;\n"
+           "  return vec2(-1.04, 1.04) * a + r.zw;\n"
+           "}\n";
+}
+
+/// Adds the light of the surroundings to what the lamps of the scene gave.
+const std::string kSurround = "//VTK::Light::Impl\n"
+                              "  vec3 surroundN = normalize(normalVCVSOutput);\n"
+                              "  vec3 surroundV = normalize(-vertexVC.xyz);\n"
+                              "  float surroundFacing = clamp(dot(surroundN, surroundV), 0.0, 1.0);\n"
+                              "  vec3 surroundTo = reflect(-surroundV, surroundN);\n"
+                              "  vec3 surroundMirror = mix(vec3(0.04), diffuseColor, metallicUniform);\n"
+                              "  vec2 surroundPart = surroundShare(surroundFacing, roughnessUniform);\n"
+                              "  vec3 surroundSum = pow(max(gl_FragData[0].rgb, vec3(0.0)), vec3(2.2));\n"
+                              "  surroundSum += 0.85 * (1.0 - metallicUniform) * diffuseColor * surroundLight(surroundN, 1.0);\n"
+                              "  surroundSum += (surroundMirror * surroundPart.x + surroundPart.y) * surroundLight(surroundTo, roughnessUniform);\n"
+                              "#ifdef CLEAR_COAT\n"
+                              "  vec2 surroundCoat = surroundShare(surroundFacing, coatRoughnessUniform);\n"
+                              "  surroundSum += coatStrengthUniform * (0.04 * surroundCoat.x + surroundCoat.y) * surroundLight(surroundTo, coatRoughnessUniform);\n"
+                              "#endif\n"
+                              "  gl_FragData[0] = vec4(pow(min(surroundSum, vec3(1.0)), vec3(1.0 / 2.2)), opacity);\n";
+
 } // namespace
 
 StyleParts PartsOf(DisplayMode mode) noexcept {
@@ -104,13 +170,16 @@ StyleParts PartsOf(DisplayMode mode) noexcept {
     return {};
 }
 
-void ShadeFaces(vtkActor* actor, FaceLook look) {
+void ShadeFaces(vtkActor* actor, FaceLook look, std::optional<LightingPreset> surroundings) {
     auto* shaders = actor->GetShaderProperty();
     shaders->ClearFragmentShaderReplacement(kLight, true);
     shaders->ClearFragmentShaderReplacement("//VTK::CustomUniforms::Dec", true);
     if (const std::string code = ShaderOf(look); !code.empty()) {
         shaders->AddFragmentShaderReplacement("//VTK::CustomUniforms::Dec", true, "//VTK::CustomUniforms::Dec\n" + kNoise, false);
         shaders->AddFragmentShaderReplacement(kLight, true, code, false);
+    } else if (surroundings) {
+        shaders->AddFragmentShaderReplacement("//VTK::CustomUniforms::Dec", true, "//VTK::CustomUniforms::Dec\n" + SurroundingsOf(*surroundings), false);
+        shaders->AddFragmentShaderReplacement(kLight, true, kSurround, false);
     }
 }
 

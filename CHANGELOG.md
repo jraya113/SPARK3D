@@ -210,6 +210,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Black parts on Android**: Metal and other finishes of the Look menu were black or very dark on phones and tablets, and choosing a light did not help. They now show their color, and the three lights change it.
 - **Lists on Android tablets**: A list in a dialog or panel stays open when the finger is lifted, and the keyboard no longer covers the buttons of the PDM dialogs.
 - **Meshes that ended the program**: For some detailed meshes, Import and Convert to Solid closed SPARK3D or said only that the mesh could not be turned into a solid. Round faces that do not work now keep their facets.
 - **Long conversions**: While a detailed mesh becomes a solid, a window says so, instead of a program that does not answer. Cancel leaves the mesh as it was.

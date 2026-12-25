@@ -202,6 +202,15 @@ TEST_F(ManyBodiesTest, EveryStyleLooksTheSame) {
     }
 }
 
+TEST_F(ManyBodiesTest, SurroundingsLightGroupsToo) {
+    ExpectSamePicture([](ModelScene& scene) {
+        scene.SetSurroundings(viewport::LightingPreset::StudioNeutral);
+        scene.ApplyAppearance("copper_brushed");
+    }, "copper");
+    EXPECT_LE(many_.DrawnProps(), 12);
+    ExpectSamePicture([](ModelScene& scene) { scene.SetSurroundings(viewport::LightingPreset::HighContrastLab); }, "another light");
+}
+
 TEST_F(ManyBodiesTest, SectionsCutGroupsToo) {
     viewport::SectionView cut;
     cut.first.origin = {45.0, 45.0, 2.0};
