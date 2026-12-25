@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -97,6 +98,26 @@ struct VaultViewer::State {
     std::unique_ptr<VaultClient> client;
     std::unique_ptr<Workspace> workspace;
     std::atomic<int> stopped{-1}; // The visit whose sign-in at Google nobody waits for any more
+    std::deque<std::function<void()>> jobs;
+    bool isWorking = false;
+
+    /// Runs `job` on the thread after those before it. While one waits for the network, the thread handles
+    /// events, and the next one could take the connection away from under it.
+    void Post(std::function<void()> job) {
+        QMetaObject::invokeMethod(worker, [this, job = std::move(job)]() mutable {
+            jobs.push_back(std::move(job));
+            if (isWorking) {
+                return;
+            }
+            isWorking = true;
+            while (!jobs.empty()) {
+                const auto next = std::move(jobs.front());
+                jobs.pop_front();
+                next();
+            }
+            isWorking = false;
+        }, Qt::QueuedConnection);
+    }
 
     void Drop() {
         workspace.reset();
@@ -111,7 +132,7 @@ struct VaultViewer::State {
         error.clear();
         emit owner->Changed();
         const int asked = visit;
-        QMetaObject::invokeMethod(worker, [this, owner, asked, work = std::move(work), done = std::move(done)]() {
+        Post([this, owner, asked, work = std::move(work), done = std::move(done)]() {
             std::shared_ptr<Result> result;
             QString problem;
             bool signIn = false;
@@ -137,7 +158,7 @@ struct VaultViewer::State {
                 }
                 emit owner->Changed();
             }, Qt::QueuedConnection);
-        }, Qt::QueuedConnection);
+        });
     }
 
     void SignIn(VaultViewer* owner);
@@ -557,7 +578,7 @@ void VaultViewer::leave() {
             state_->client->Cancel();
         }
     }
-    QMetaObject::invokeMethod(state_->worker, [state = state_.get()]() {
+    state_->Post([state = state_.get()]() {
         if (state->client) {
             state->client->Resume();
             try {
@@ -567,7 +588,7 @@ void VaultViewer::leave() {
             }
         }
         state->Drop();
-    }, Qt::QueuedConnection);
+    });
     state_->busy = false;
     state_->error.clear();
     state_->password.clear();

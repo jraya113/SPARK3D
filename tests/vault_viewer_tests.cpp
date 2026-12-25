@@ -183,6 +183,20 @@ TEST_F(VaultViewerTest, AsksForTheFingerprintOnlyOnce) {
     EXPECT_EQ(viewer->Step(), QStringLiteral("files")) << viewer->Error().toStdString();
 }
 
+TEST_F(VaultViewerTest, LeavingAndComingBackAtOnceWorks) {
+    Connect();
+    viewer->trust();
+    Wait();
+    for (int time = 0; time < 40; ++time) {
+        viewer->refresh(); // Still under way when the user leaves
+        QTest::qWait(time % 4);
+        viewer->leave();
+        QTest::qWait(time % 3);
+        Connect();
+        ASSERT_EQ(viewer->Step(), QStringLiteral("files")) << viewer->Error().toStdString();
+    }
+}
+
 TEST_F(VaultViewerTest, SaysWhenTheSignInOrTheAddressIsWrong) {
     viewer->connectTo(QStringLiteral("not an address"), QStringLiteral("Vera"), {});
     EXPECT_FALSE(viewer->Error().isEmpty());
