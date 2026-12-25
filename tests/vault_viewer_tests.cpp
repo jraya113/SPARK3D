@@ -347,6 +347,35 @@ TEST_F(VaultViewerTest, WorksByTouch) {
     EXPECT_EQ(closed.size(), 1);
 }
 
+TEST_F(VaultViewerTest, TheSearchBoxIsEmptyAfterGoingBackAndAfterLeaving) {
+    Connect();
+    viewer->trust();
+    Wait();
+    ShowPage();
+    const auto look = [this]() {
+        auto* box = Find(page->rootObject(), QStringLiteral("vaultSearch"));
+        ASSERT_NE(box, nullptr);
+        box->setProperty("text", QStringLiteral("Block"));
+        viewer->search(QStringLiteral("Block"));
+        Wait();
+        ASSERT_FALSE(viewer->AtTop());
+    };
+    const auto shown = [this]() {
+        const auto* box = Find(page->rootObject(), QStringLiteral("vaultSearch"));
+        return box ? box->property("text").toString().toStdString() : std::string("no search box");
+    };
+    look();
+    Tap(QStringLiteral("vaultBack"));
+    Wait();
+    EXPECT_EQ(shown(), "");
+    EXPECT_TRUE(viewer->AtTop());
+    look();
+    viewer->leave();
+    Connect();
+    EXPECT_EQ(shown(), "");
+    EXPECT_NE(IdOf(QStringLiteral("Machines")), -1);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
