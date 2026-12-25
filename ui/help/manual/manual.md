@@ -1387,7 +1387,7 @@ Makes a body larger or smaller around a point.
 
 #### Find Features {#findFeaturesButton model.find_features icon=find-features}
 
-Turns an imported part into features that you can edit.
+Turns an imported part, or a solid made from a 3D scan, into features that you can edit.
 
 A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them.
 
@@ -1395,7 +1395,20 @@ A STEP, IGES or BREP file holds only the finished shape. This command finds its 
 2. A panel shows what was found, and how well the new part matches the original. **Cancel** leaves everything as it was.
 3. Click **OK**. The features take the place of the import in the model browser. Double-click one to change it.
 
-Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Free-form surfaces stay as they are, and patterns and threads are not recognized. Difficult parts take up to a minute.
+Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Free-form surfaces stay as they are, and threads are not recognized. Difficult parts take a minute or longer.
+
+**Solids from a 3D scan**
+
+After [Make Solid](#scanSolidButton), this is the last step from a scan to a normal part. The new sketches and features don't need the scan, and their sizes can be changed like those of any other part.
+
+- **Round sizes**: a scan never measures quite right. A size such as 7.98 mm becomes 8 mm when the errors of the scan allow it. With inches, SPARK3D uses fractions. Compare important sizes with a caliper, because the real part may not have been made with round sizes.
+- **Patterns and mirrors**: equal holes and pockets in rows or circles become one feature and a pattern. Change the first one, and the others follow. In imported parts they stay single features.
+- **How well it fits**: the panel says how far 98 % of the scan is from the new part at most. The scan stays in the document, so [Scan Deviation](#scanDeviationButton) can show the differences in color.
+- The surfaces of the scan go away, unless another step needs them. **Undo** brings them back.
+
+It works best on parts with flat and round faces, such as brackets, plates, flanges and shafts. Solids with many small flat faces, as sculpted castings have, stay a fixed shape for the most part, or nothing is found. SPARK3D doesn't try it with more than 300 faces.
+
+A scan has to be fine enough for small faces: ten or more points across a hole or the end of a pin. If a small face is missing, correct the regions in [Find Regions](#findRegionsButton) and fit the surfaces again.
 
 ### Plastic parts {#plastic}
 
@@ -2232,6 +2245,8 @@ Joins the surfaces of a scan to one solid with sharp and rounded edges, ready fo
 **Join surfaces closer than** makes one surface of pieces that differ by less, such as a floor that a rib divides. 0 follows from how rough the scan is.
 
 The surfaces go into the solid, but stay as steps in the model browser. Double-click one to change its size, and the solid follows. The scan stays, because the solid needs it to know where its inside is. If you delete it, the solid goes with it.
+
+To get a normal part with sketches, holes and patterns instead of surfaces, use [Find Features](#findFeaturesButton) on the solid.
 
 A solid that follows the scan can take a minute to change when the part is large. Where a changed surface no longer reaches a rounded edge beside it, small flat faces fill the way. A surface that changes too much gives an error, and the size can be set back.
 

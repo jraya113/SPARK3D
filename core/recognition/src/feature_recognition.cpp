@@ -3,9 +3,11 @@
 #include "face_graph.hpp"
 #include "feature_list.hpp"
 #include "profile_sketch.hpp"
+#include "repeats.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 #include "steps.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
@@ -34,6 +36,7 @@ using kernel::Plane3;
 using kernel::Shape;
 namespace param = document::param;
 
+constexpr double kMostMoved = 6.0; // By round numbers, as a multiple of what one size may change
 constexpr int kMostFaces = 3000;
 constexpr std::size_t kMostSamples = 3000;
 
@@ -82,7 +85,7 @@ std::vector<gp_Pnt> SurfacePoints(const TopoDS_Shape& shape) {
 class Builder : public FeatureList {
 public:
     explicit Builder(const RecognitionOptions& options)
-        : FeatureList(options.bodyId, options.firstFeatureNumber), options_(options) {}
+        : FeatureList(options.bodyId, options.firstFeatureNumber, {options.slack, options.roundTo}), options_(options) {}
 
     [[nodiscard]] bool StartWithShape(const TopoDS_Shape& shape) {
         *this = Builder(options_);
@@ -98,27 +101,171 @@ public:
     }
 
     [[nodiscard]] bool Apply(const Step& step) {
+        if (Rule().slack > 0.0 && Try(false, [&] { return ApplyRepeated(step, step.volume); })) {
+            return true;
+        }
         return std::visit([&](const auto& what) { return Make(what, step.volume); }, step.what);
     }
 
     /// For the steps of the base shape, which only fit as a whole.
     [[nodiscard]] bool ApplyBase(const std::vector<Step>& steps, double volume) {
         for (const auto& step : steps) {
-            if (!std::visit([&](const auto& what) { return Make(what, std::nullopt); }, step.what)) {
+            const bool isRepeated = Rule().slack > 0.0 && Try(false, [&] { return ApplyRepeated(step, std::nullopt); });
+            if (!isRepeated && !std::visit([&](const auto& what) { return Make(what, std::nullopt); }, step.what)) {
                 return false;
             }
         }
-        return HasVolume(Body(), volume);
+        return HasVolume(Body(), volume, Rule().slack);
     }
 
     [[nodiscard]] const FeatureCounts& Counts() const { return counts_; }
 private:
+    /// Makes the first of several equal shapes and a pattern of it.
+    bool ApplyRepeated(const Step& step, std::optional<double> volume) {
+        const auto isAxis = [this](const gp_Ax1& axis) { return IsRoundAround(axis); };
+        const FeatureCounts counted = counts_;
+        std::optional<Repeat> repeat;
+        double start = CurrentVolume(), wanted = 0.0;
+        if (const auto* prism = std::get_if<PrismStep>(&step.what)) {
+            const ShapeMap found = SubShapes(prism->profile, TopAbs_FACE);
+            std::vector<TopoDS_Shape> faces;
+            for (int i = 1; i <= found.Extent(); ++i) {
+                faces.push_back(found.FindKey(i));
+            }
+            repeat = RepeatOfFaces(faces, prism->direction, Rule().slack, isAxis);
+            if (!repeat || !HasBody()) {
+                return false;
+            }
+            PrismStep single = *prism;
+            single.profile = faces.front();
+            const double part = AreaOf(single.profile) * single.length;
+            wanted = start + (prism->op == kernel::BooleanOp::Cut ? -part : part);
+            if (!Make(single, wanted)) {
+                return false;
+            }
+        } else if (const auto* hole = std::get_if<HoleStep>(&step.what)) {
+            HoleStep single = *hole;
+            repeat = RepeatOfPoints(single.places, hole->into, Rule().slack, isAxis);
+            if (!repeat) {
+                return false;
+            }
+            single.places.resize(1);
+            if (!Make(single, std::nullopt)) {
+                return false;
+            }
+        } else {
+            return false;
+        }
+        if (!Add(PatternOf(*repeat), volume)) {
+            TakeBack(2); // The sketch and what it makes
+            counts_ = counted;
+            return false;
+        }
+        ++counts_.patterns;
+        return true;
+    }
+
+    [[nodiscard]] bool IsRoundAround(const gp_Ax1& axis) const { return !RoundFaceAround(axis).empty(); }
+
+    /// A round face of the body around this axis, or empty.
+    [[nodiscard]] std::string RoundFaceAround(const gp_Ax1& axis) const {
+        const auto shape = Session().GetBodyShape(options_.bodyId);
+        if (!shape) {
+            return {};
+        }
+        const double reach = 1.0e-4 + 2.0 * Rule().slack;
+        for (const auto& face : Session().ListFaces(options_.bodyId)) {
+            if (face.info.surfaceType != kernel::FaceSurfaceType::Cylinder) {
+                continue;
+            }
+            const auto round = kernel::DescribeCylinderFace(shape.value, face.currentIndex);
+            if (round && AreParallel(DirectionOf(round.value.axis.direction), axis.Direction()) &&
+                gp_Vec(PointOf(round.value.axis.origin), axis.Location()).Crossed(gp_Vec(axis.Direction())).Magnitude() < reach) {
+                return face.id;
+            }
+        }
+        return {};
+    }
+
+    /// The pattern of the last feature, with the work feature that it needs.
+    [[nodiscard]] std::vector<FeatureNode> PatternOf(const Repeat& repeat) {
+        const std::string original = Features().back().id;
+        std::vector<FeatureNode> out;
+        const auto add = [&](FeatureType type, const char* name) -> FeatureNode& {
+            FeatureNode f = NewFeature(type, name);
+            SetBody(f);
+            f.referenceFeatureIds = {original};
+            out.push_back(std::move(f));
+            return out.back();
+        };
+        const auto mainAxis = [](const gp_Dir& direction) {
+            return static_cast<double>(std::abs(direction.X()) > 0.9 ? 0 : std::abs(direction.Y()) > 0.9 ? 1 : 2);
+        };
+        const gp_Dir along = repeat.axis.Direction();
+        const auto isMain = [&](const gp_Dir& d) { return AreParallel(d, gp_Dir(1, 0, 0)) || AreParallel(d, gp_Dir(0, 1, 0)) || AreParallel(d, gp_Dir(0, 0, 1)); };
+        switch (repeat.kind) {
+        case Repeat::Kind::Grid: {
+            FeatureNode& f = add(FeatureType::PatternRectangular, "Pattern");
+            f.parameters = {{param::kCountX, repeat.countX}, {param::kCountY, repeat.countY}, {param::kAxis, mainAxis(repeat.alongX)}, {param::kAxis2, mainAxis(repeat.alongY)}};
+            // One that is not used gets a size all the same, so that a second row can be added.
+            f.parameters[param::kSpacingX] = Rule().Round(repeat.countX > 1 ? repeat.stepX : repeat.stepY);
+            f.parameters[param::kSpacingY] = Rule().Round(repeat.countY > 1 ? repeat.stepY : repeat.stepX);
+            break;
+        }
+        case Repeat::Kind::Circle: {
+            const std::string face = RoundFaceAround(repeat.axis);
+            std::string axisId;
+            if (face.empty()) {
+                FeatureNode axis = NewFeature(FeatureType::WorkAxis, "Work Axis");
+                axis.targetBodyId.clear();
+                axis.outputBodyId.clear();
+                const gp_Pnt at = repeat.axis.Location();
+                axis.parameters = {{param::kAxis, mainAxis(along)}, {param::kDx, Rule().Round(at.X(), true)}, {param::kDy, Rule().Round(at.Y(), true)}, {param::kDz, Rule().Round(at.Z(), true)}};
+                axisId = axis.id;
+                if (!isMain(along)) {
+                    return {};
+                }
+                out.push_back(std::move(axis));
+            }
+            FeatureNode& f = add(FeatureType::PatternCircular, "Pattern");
+            f.parameters = {{param::kCount, repeat.countX}, {param::kAngleDeg, 360.0}};
+            if (face.empty()) {
+                f.referenceFeatureId = axisId;
+            } else {
+                f.toolBodyId = options_.bodyId;
+                f.toolFaceId = face;
+            }
+            break;
+        }
+        case Repeat::Kind::Mirror: {
+            FeatureNode plane = NewFeature(FeatureType::WorkPlane, "Work Plane");
+            plane.targetBodyId.clear();
+            plane.outputBodyId.clear();
+            const double at = Rule().Round(Along(along, repeat.axis.Location()), true);
+            const auto main = std::abs(along.X()) > 0.9 ? document::StandardPlane::YZ : std::abs(along.Y()) > 0.9 ? document::StandardPlane::XZ : document::StandardPlane::XY;
+            plane.parameters = {{param::kPlane, static_cast<double>(main)}, {param::kOffset, at}};
+            const std::string planeId = plane.id;
+            if (at != 0.0) {
+                out.push_back(std::move(plane));
+            }
+            FeatureNode& f = add(FeatureType::Mirror, "Mirror");
+            if (at != 0.0) {
+                f.referenceFeatureId = planeId;
+            } else {
+                f.parameters = {{param::kPlane, static_cast<double>(main)}};
+            }
+            break;
+        }
+        }
+        return out;
+    }
+
     bool Make(const PrismStep& step, std::optional<double> volume) {
         const Names before = Save();
         const TopoDS_Face first = TopoDS::Face(SubShapes(step.profile, TopAbs_FACE).FindKey(1));
         Plane3 plane;
         FeatureNode sketch = SketchAt(PointIn(first), step.direction, plane);
-        ProfileSketch drawing(plane);
+        ProfileSketch drawing(plane, Rule());
         drawing.AddFaces(step.profile);
         sketch.sketch = std::make_shared<const document::SketchData>(drawing.Finish());
 
@@ -129,7 +276,7 @@ private:
         f.booleanOp = step.op;
         const auto side = DirectionOf(plane.normal).Dot(step.direction) > 0.0 ? document::ExtrudeSide::AlongNormal
                                                                               : document::ExtrudeSide::AgainstNormal;
-        f.parameters = {{param::kDistance, Clean(step.length)}, {param::kSide, static_cast<double>(side)}};
+        f.parameters = {{param::kDistance, Rule().Round(step.length)}, {param::kSide, static_cast<double>(side)}};
         // A cut to the end stays one when the body grows, but it must not reach anything else.
         if (step.through) {
             FeatureNode through = f;
@@ -152,7 +299,7 @@ private:
         const Names before = Save();
         Plane3 plane;
         FeatureNode sketch = SketchAt(step.axis.Location(), step.normal, plane);
-        ProfileSketch drawing(plane);
+        ProfileSketch drawing(plane, Rule());
         const Extent reach = ExtentAlong(step.profile, step.axis.Direction());
         gp_Ax1 axis = step.axis;
         axis.SetLocation(axis.Location().Translated(gp_Vec(axis.Direction()) *
@@ -179,7 +326,7 @@ private:
         const Names before = Save();
         Plane3 plane;
         FeatureNode sketch = SketchAt(step.places.front(), step.into, plane);
-        ProfileSketch drawing(plane);
+        ProfileSketch drawing(plane, Rule());
         for (const auto& place : step.places) {
             drawing.AddMark(place);
         }
@@ -190,19 +337,19 @@ private:
         f.referenceFeatureId = sketch.id;
         const auto& spec = step.spec;
         f.parameters = {{param::kKind, static_cast<double>(spec.type)},
-                        {param::kDiameter, Clean(spec.diameter)},
-                        {param::kDepth, Clean(spec.depth)},
+                        {param::kDiameter, Rule().Round(spec.diameter)},
+                        {param::kDepth, Rule().Round(spec.depth)},
                         {param::kThroughAll, spec.throughAll ? 1.0 : 0.0},
                         {param::kFlipped, DirectionOf(plane.normal).Dot(step.into) > 0.0 ? 1.0 : 0.0}};
         if (spec.type == HoleType::Counterbore) {
-            f.parameters[param::kHeadDiameter] = Clean(spec.cboreDiameter);
-            f.parameters[param::kHeadDepth] = Clean(spec.cboreDepth);
+            f.parameters[param::kHeadDiameter] = Rule().Round(spec.cboreDiameter);
+            f.parameters[param::kHeadDepth] = Rule().Round(spec.cboreDepth);
         } else if (spec.type == HoleType::Countersink) {
-            f.parameters[param::kHeadDiameter] = Clean(spec.csinkDiameter);
-            f.parameters[param::kHeadAngleDeg] = Clean(spec.csinkAngleDeg);
+            f.parameters[param::kHeadDiameter] = Rule().Round(spec.csinkDiameter);
+            f.parameters[param::kHeadAngleDeg] = Rule().Round(spec.csinkAngleDeg);
         }
         if (spec.pointAngleDeg > 0.0) {
-            f.parameters[param::kPointAngleDeg] = Clean(spec.pointAngleDeg);
+            f.parameters[param::kPointAngleDeg] = Rule().Round(spec.pointAngleDeg);
         }
         if (!Add({sketch, f}, volume)) {
             Restore(before);
@@ -219,13 +366,14 @@ private:
         SetBody(f);
         const TopoDS_Shape body = Body();
         const ShapeMap edges = SubShapes(body, TopAbs_EDGE);
+        const double reach = 1.0e-4 + 3.0 * Rule().slack;
         for (const auto& edge : Session().ListEdges(options_.bodyId)) {
             const TopoDS_Edge candidate = TopoDS::Edge(edges.FindKey(edge.currentIndex + 1));
             // The body may have an edge in several pieces.
             const bool wanted = std::any_of(step.edges.begin(), step.edges.end(), [&](const TopoDS_Edge& sharp) {
                 return Try(false, [&] {
-                    return DistanceToSurface(PointOn(candidate, 0.5), sharp) < 1.0e-4 &&
-                           DistanceToSurface(PointOn(candidate, 0.2), sharp) < 1.0e-4;
+                    return DistanceToSurface(PointOn(candidate, 0.5), sharp) < reach &&
+                           DistanceToSurface(PointOn(candidate, 0.2), sharp) < reach;
                 });
             });
             if (wanted) {
@@ -233,13 +381,13 @@ private:
             }
         }
         if (step.chamfer) {
-            f.parameters[param::kDistance] = Clean(step.size);
+            f.parameters[param::kDistance] = Rule().Round(step.size);
             if (step.secondSize > 0.0) {
-                f.parameters[param::kDistance2] = Clean(step.secondSize);
+                f.parameters[param::kDistance2] = Rule().Round(step.secondSize);
                 f.parameters[param::kFlipped] = step.flipped ? 1.0 : 0.0;
             }
         } else {
-            f.parameters[param::kRadius] = Clean(step.size);
+            f.parameters[param::kRadius] = Rule().Round(step.size);
         }
         if (f.targetEdgeIds.empty() || !Add({f}, volume)) {
             Restore(before);
@@ -305,6 +453,49 @@ kernel::Result<Comparison> CompareSolids(const Shape& original, const Shape& reb
     });
 }
 
+namespace {
+
+/// Builds the part from its steps, in a document of its own.
+kernel::Result<Recognition> BuildSteps(const Shape& solid, const TopoDS_Shape& core, const std::vector<Step>& base,
+                                       const std::vector<Step>& later, const RecognitionOptions& options, const Deadline& deadline) {
+    using Out = kernel::Result<Recognition>;
+    // Builds it again in the right order. Where that fails, the shape up to there stays fixed.
+    Builder builder(options);
+    bool complete = !base.empty() && builder.ApplyBase(base, VolumeOf(core));
+    if (!complete && !builder.StartWithShape(core)) {
+        return Out::Failure("The base shape could not be kept");
+    }
+    for (const auto& step : later) {
+        if (deadline.Cancelled()) {
+            break;
+        }
+        if (!builder.Apply(step)) {
+            complete = false;
+            if (!builder.StartWithShape(step.result)) {
+                return Out::Failure("The base shape could not be kept");
+            }
+        }
+    }
+    if (deadline.Cancelled()) {
+        return Out::Failure("Cancelled");
+    }
+    if (builder.Counts().Total() == 0) {
+        return Out::Failure("No holes, extrusions, pockets, fillets or chamfers were found in this part");
+    }
+    Recognition out;
+    out.features = builder.Features();
+    out.counts = builder.Counts();
+    out.complete = complete;
+    const auto comparison = CompareSolids(solid, kernel::FromOcctShape(builder.Body()));
+    if (!comparison) {
+        return Out::Failure(comparison.error);
+    }
+    out.comparison = comparison.value;
+    return Out::Success(std::move(out));
+}
+
+} // namespace
+
 kernel::Result<Recognition> RecognizeFeatures(const Shape& solid, const RecognitionOptions& options) {
     using Out = kernel::Result<Recognition>;
     const TopoDS_Shape& original = kernel::OcctShape(solid);
@@ -324,11 +515,12 @@ kernel::Result<Recognition> RecognizeFeatures(const Shape& solid, const Recognit
         std::vector<Peeled> peeled;
         TopoDS_Shape core = part;
         const Deadline peeling(0.6 * options.secondsAtMost, options.cancelled); // The base shape needs time as well.
-        using Peel = std::vector<Peeled> (*)(const TopoDS_Shape&, const Deadline&);
+        using Peel = std::vector<Peeled> (*)(const TopoDS_Shape&, const Deadline&, double);
         constexpr Peel kPeels[] = {PeelBlends, PeelHoles, PeelPockets};
+        std::optional<StopBooleans> stop(std::in_place, [&peeling] { return peeling.Passed(); });
         // Each one gets another chance after one of the others found something.
         for (std::size_t i = 0, idle = 0; idle < std::size(kPeels) && !peeling.Passed(); i = (i + 1) % std::size(kPeels)) {
-            auto found = kPeels[i](core, peeling);
+            auto found = kPeels[i](core, peeling, options.slack);
             idle = found.empty() ? idle + 1 : 1;
             if (!found.empty()) {
                 core = found.back().rest;
@@ -336,41 +528,32 @@ kernel::Result<Recognition> RecognizeFeatures(const Shape& solid, const Recognit
             }
         }
         std::reverse(peeled.begin(), peeled.end());
-
-        // Builds it again in the right order. Where that fails, the shape up to there stays fixed.
-        const auto base = ExplainBase(core, deadline);
-        Builder builder(options);
-        bool complete = !base.empty() && builder.ApplyBase(base, VolumeOf(core));
-        if (!complete && !builder.StartWithShape(core)) {
-            return Out::Failure("The base shape could not be kept");
+        std::vector<Step> later;
+        for (auto& each : peeled) {
+            later.push_back(std::move(each.step));
         }
-        for (const auto& item : peeled) {
-            if (deadline.Cancelled()) {
-                break;
-            }
-            if (!builder.Apply(item.step)) {
-                complete = false;
-                if (!builder.StartWithShape(item.step.result)) {
-                    return Out::Failure("The base shape could not be kept");
+
+        stop.emplace([&deadline] { return deadline.Passed(); });
+        auto base = ExplainBase(core, deadline);
+        stop.reset();
+        if (options.slack > 0.0) {
+            base = JoinEqual(base, options.slack);
+            later = JoinEqual(later, options.slack);
+        }
+        // Now and then round numbers do not fit together. Then finer ones may.
+        for (const double share : {1.0, 0.25}) {
+            RecognitionOptions rounded = options;
+            rounded.slack = share * options.slack;
+            if (rounded.slack > 0.0) {
+                auto made = BuildSteps(solid, core, base, later, rounded, deadline);
+                if (!made || made.value.comparison.largestGap <= kMostMoved * rounded.slack + 0.001) {
+                    return made;
                 }
             }
         }
-        if (deadline.Cancelled()) {
-            return Out::Failure("Cancelled");
-        }
-        if (builder.Counts().Total() == 0) {
-            return Out::Failure("No holes, extrusions, pockets, fillets or chamfers were found in this part");
-        }
-        Recognition out;
-        out.features = builder.Features();
-        out.counts = builder.Counts();
-        out.complete = complete;
-        const auto comparison = CompareSolids(solid, kernel::FromOcctShape(builder.Body()));
-        if (!comparison) {
-            return Out::Failure(comparison.error);
-        }
-        out.comparison = comparison.value;
-        return Out::Success(std::move(out));
+        RecognitionOptions asMeasured = options;
+        asMeasured.slack = 0.0;
+        return BuildSteps(solid, core, base, later, asMeasured, deadline);
     });
 }
 

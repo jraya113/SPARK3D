@@ -1,6 +1,7 @@
 #pragma once
 
 #include "geometry.hpp"
+#include "size_rule.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/document_types.hpp"
 
@@ -21,12 +22,13 @@ namespace spark3d::recognition {
 [[nodiscard]] gp_Pnt PointOf(const kernel::Vec3& v);
 
 /// Whether a body has the volume that it should. Rounded dimensions move its faces by a little.
-[[nodiscard]] bool HasVolume(const TopoDS_Shape& body, double wanted);
+/// `slack` is how far they may do so on purpose.
+[[nodiscard]] bool HasVolume(const TopoDS_Shape& body, double wanted, double slack = 0.0);
 
 /// Features of one body, tried out one by one in a document of their own.
 class FeatureList {
 public:
-    FeatureList(std::string bodyId, int firstNumber);
+    FeatureList(std::string bodyId, int firstNumber, SizeRule rule = {});
 
     [[nodiscard]] const std::vector<document::FeatureNode>& Features() const { return features_; }
     /// Null while there is none.
@@ -51,6 +53,7 @@ protected:
     [[nodiscard]] document::FeatureNode SketchAt(const gp_Pnt& at, const gp_Dir& normal, kernel::Plane3& plane);
 
     [[nodiscard]] document::DocumentSession& Session() const { return *session_; }
+    [[nodiscard]] const SizeRule& Rule() const { return rule_; }
 
     using Names = std::pair<int, std::map<std::string, int>>;
     [[nodiscard]] Names Save() const { return {nextNumber_, names_}; }
@@ -66,6 +69,7 @@ private:
     std::map<std::string, int> names_; // How often each was used
     int nextNumber_ = 1;
     std::string error_;
+    SizeRule rule_;
 };
 
 } // namespace spark3d::recognition

@@ -14,6 +14,7 @@
 #include <memory>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -173,6 +174,34 @@ TEST_F(BlockScanTest, SculptedSurfacesStayInOnePiece) {
         all += region.area;
     }
     EXPECT_GT(free, 0.4 * all) << "the waves are one region";
+}
+
+TEST(ScanRegionsTest, SmallFacesAndLowWallsKeepTheirShape) {
+    if (!scan::CanFindRegions()) {
+        GTEST_SKIP() << "built without CGAL";
+    }
+    const auto with = [](const kernel::Shape& part, double radius, double height, const Vec3& at) {
+        return KernelAdapter::Boolean(part, KernelAdapter::MakeCylinder(radius, height, {at, {0, 0, 1}}).value, kernel::BooleanOp::Fuse).value;
+    };
+    // The ends of a shaft are small beside its sides.
+    const auto shaft = with(KernelAdapter::MakeCylinder(10, 60).value, 15, 30, {0, 0, 15});
+    // Two low walls of a pocket that meet also lie close to one cone.
+    const auto plate = KernelAdapter::Boolean(KernelAdapter::MakeBox(40, 30, 6).value, KernelAdapter::MakeBox(30, 20, 10, {5, 5, 3}).value,
+                                              kernel::BooleanOp::Cut)
+                           .value;
+    const auto even = std::pair(test::Scanned(shaft, 0.7, 0.0), test::Scanned(plate, 0.4, 0.0));
+    for (const unsigned int seed : {1U, 2U, 3U}) {
+        auto [turned, flat] = even;
+        test::Scatter(turned, kError, seed);
+        test::Scatter(flat, kError, seed);
+        const auto first = ScanMesh(turned).Find({}), second = ScanMesh(flat).Find({});
+        ASSERT_TRUE(first.ok && second.ok) << seed;
+        EXPECT_EQ(Count(first.value, RegionKind::Plane), 4) << seed;
+        EXPECT_EQ(Count(first.value, RegionKind::Cylinder), 3) << seed;
+        EXPECT_EQ(first.value.regions.size(), 7U) << seed;
+        EXPECT_EQ(Count(second.value, RegionKind::Plane), 11) << seed;
+        EXPECT_EQ(second.value.regions.size(), 11U) << seed;
+    }
 }
 
 TEST(ExactMeshTest, FindsEveryFaceThatAProgramDivided) {

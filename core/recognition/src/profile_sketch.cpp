@@ -12,6 +12,7 @@
 #include <gp_Elips.hxx>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -50,8 +51,8 @@ SketchConstraint Relation(SketchConstraintKind kind, std::vector<int> points, st
 /// Adds dimensions until nothing can move any more.
 class Dimensioner {
 public:
-    Dimensioner(const SketchData& data, int axisU, int axisV)
-        : editor_(data), original_(data), axisU_(axisU), axisV_(axisV) {}
+    Dimensioner(const SketchData& data, int axisU, int axisV, const SizeRule& rule)
+        : editor_(data), original_(data), axisU_(axisU), axisV_(axisV), rule_(rule), near_(std::max(kSamePoint, rule.slack)) {}
 
     SketchData Run() {
         AddAll(Directions());
@@ -60,6 +61,10 @@ public:
         const bool small = original_.curves.size() <= kMostCurves && original_.points.size() <= 2 * kMostCurves;
         if (small) {
             Lengths();
+        }
+        if (rule_.slack > 0.0) {
+            RoundSizes();
+            return editor_.Data();
         }
         // The solver moves points by tiny amounts. The original places already fit.
         SketchData out = editor_.Data();
@@ -76,7 +81,53 @@ public:
         return out;
     }
 
+    /// How far the farthest point has moved from where it was measured.
+    [[nodiscard]] double Moved() const {
+        double most = 0.0;
+        for (const auto& p : editor_.Data().points) {
+            if (const auto* before = document::FindPoint(original_, p.id)) {
+                most = std::max(most, Distance(p.at, before->at));
+            }
+        }
+        for (const auto& c : editor_.Data().curves) {
+            if (const auto* before = document::FindCurve(original_, c.id)) {
+                most = std::max(most, std::abs(c.radius - before->radius));
+            }
+        }
+        return most;
+    }
+
 private:
+    /// All at once, or one by one if they contradict each other.
+    void RoundSizes() {
+        SketchData trial = editor_.Data();
+        std::vector<std::pair<int, double>> wanted;
+        for (auto& c : trial.constraints) {
+            if (!document::IsDimension(c.kind) || c.driven || c.kind == SketchConstraintKind::Angle) {
+                continue;
+            }
+            // Half of a diameter moves the curve.
+            const double value = c.kind == SketchConstraintKind::Diameter ? SizeRule{2.0 * rule_.slack, rule_.steps}.Round(c.value) : rule_.Round(c.value);
+            if (value != c.value && value > 0.0) {
+                wanted.emplace_back(c.id, value);
+                c.value = value;
+            }
+        }
+        if (wanted.empty()) {
+            return;
+        }
+        if (sketch::SolveConstraints(trial).empty()) {
+            sketch::SketchEditor next(trial);
+            if (next.Status().status == sketch::SolveStatus::Okay) {
+                editor_ = std::move(next);
+                return;
+            }
+        }
+        for (const auto& [id, value] : wanted) {
+            static_cast<void>(editor_.SetDimension(id, value)); // One that does not fit stays as it was measured.
+        }
+    }
+
     const Vec2& At(int point) const { return document::FindPoint(original_, point)->at; }
 
     /// Adds them in one go, or one by one if some do not fit.
@@ -167,7 +218,7 @@ private:
                 continue;
             }
             const auto same = std::find_if(leaders.begin(), leaders.end(), [&](const auto* other) {
-                return std::abs(RadiusOf(*other) - RadiusOf(c)) < kSamePoint;
+                return std::abs(RadiusOf(*other) - RadiusOf(c)) < near_;
             });
             if (same != leaders.end()) {
                 all.push_back(Relation(SketchConstraintKind::Equal, {}, {(*same)->id, c.id}));
@@ -181,14 +232,26 @@ private:
 
     [[nodiscard]] bool Done() const { return editor_.Status().dof == 0; }
 
+    /// 0 for a distance that is a round number of the coarsest kind, and more for others
+    [[nodiscard]] std::size_t Roundness(double distance) const {
+        const auto at = std::find_if(rule_.steps.begin(), rule_.steps.end(), [&](double step) {
+            return std::abs(std::remainder(distance, step)) <= rule_.slack;
+        });
+        return rule_.slack > 0.0 ? static_cast<std::size_t>(at - rule_.steps.begin()) : 0;
+    }
+
     /// Ties a point to the axes of the sketch.
     void Locate(int point) {
         const Vec2 at = At(point);
-        for (const auto& [axis, distance] : {std::pair(axisV_, at.u), std::pair(axisU_, at.v)}) {
+        std::array places{std::pair(axisV_, at.u), std::pair(axisU_, at.v)};
+        if (Roundness(at.v) < Roundness(at.u)) { // The other one often follows from it.
+            std::swap(places[0], places[1]);
+        }
+        for (const auto& [axis, distance] : places) {
             if (Done()) {
                 return;
             }
-            editor_.TryConstrain(std::abs(distance) < kSamePoint
+            editor_.TryConstrain(std::abs(distance) < near_
                                      ? Relation(SketchConstraintKind::PointOnCurve, {point}, {axis})
                                      : Relation(SketchConstraintKind::PointLineDistance, {point}, {axis}, std::abs(distance)));
         }
@@ -207,11 +270,29 @@ private:
             }
             corners.insert(corners.end(), c.points.begin() + (round ? 1 : 0), c.points.end());
         }
+        if (rule_.slack > 0.0) { // The centers are what someone measured, and the corners follow from them.
+            std::for_each(centers.begin(), centers.end(), [this](int point) { Locate(point); });
+        }
         if (!corners.empty()) {
             Locate(corners.front()); // Places the whole outline.
         }
         for (const auto& c : original_.curves) {
             if (c.kind == SketchCurveKind::Line && !c.fixed && !c.construction && !Done()) {
+                const auto isOnArc = [&](int point) {
+                    return std::any_of(original_.curves.begin(), original_.curves.end(), [point](const auto& other) {
+                        return other.kind == SketchCurveKind::Arc && (other.points[1] == point || other.points[2] == point);
+                    });
+                };
+                if (rule_.slack > 0.0 && isOnArc(c.points[0]) && isOnArc(c.points[1])) {
+                    continue; // Its length follows from the arcs, and would say little about where it is.
+                }
+                const Vec2 a = At(c.points[0]), b = At(c.points[1]);
+                if (rule_.slack > 0.0 && std::abs(a.u - b.u) > near_ && std::abs(a.v - b.v) > near_) {
+                    // Of a bevel, the two sides are round numbers, not its length.
+                    editor_.TryConstrain(Relation(SketchConstraintKind::HorizontalDistance, c.points, {}, std::abs(a.u - b.u)));
+                    editor_.TryConstrain(Relation(SketchConstraintKind::VerticalDistance, c.points, {}, std::abs(a.v - b.v)));
+                    continue;
+                }
                 editor_.TryConstrain(
                     Relation(SketchConstraintKind::Distance, c.points, {}, Distance(At(c.points[0]), At(c.points[1]))));
             }
@@ -236,6 +317,8 @@ private:
     SketchData original_;
     int axisU_;
     int axisV_;
+    SizeRule rule_;
+    double near_;
 };
 
 } // namespace
@@ -251,8 +334,20 @@ double Clean(double value) {
     return near(1.0e-5, 5.0e-7).value_or(value);
 }
 
-ProfileSketch::ProfileSketch(const kernel::Plane3& plane)
-    : plane_(plane) {
+double SizeRule::Round(double value, bool isPlace) const {
+    if (slack > 0.0) {
+        for (const double step : steps) {
+            const double rounded = std::round(value / step) * step;
+            if (std::abs(rounded - value) <= slack && (rounded != 0.0 || isPlace)) {
+                return rounded == 0.0 ? 0.0 : Clean(rounded); // Never -0
+            }
+        }
+    }
+    return Clean(value);
+}
+
+ProfileSketch::ProfileSketch(const kernel::Plane3& plane, SizeRule rule)
+    : plane_(plane), rule_(std::move(rule)) {
     const auto line = [&](const Vec2& end) {
         data_.points.push_back({data_.nextId++, end, true});
         const int id = AddCurve(SketchCurveKind::Line, {1, data_.points.back().id});
@@ -378,7 +473,14 @@ int ProfileSketch::AddAxis(const gp_Ax1& axis, double length) {
 }
 
 SketchData ProfileSketch::Finish() const {
-    return Dimensioner(data_, axisU_, axisV_).Run();
+    if (rule_.slack > 0.0) {
+        Dimensioner rounded(data_, axisU_, axisV_, rule_);
+        auto out = rounded.Run();
+        if (rounded.Moved() < 4.0 * rule_.slack) {
+            return out;
+        }
+    }
+    return Dimensioner(data_, axisU_, axisV_, {}).Run();
 }
 
 } // namespace spark3d::recognition

@@ -297,6 +297,52 @@ TEST_F(DesktopScanTest, MakesASolidFromTheSurfaces) {
     EXPECT_EQ(session.ListFeatures().size(), before) << "all in one step";
 }
 
+TEST_F(DesktopScanTest, FindFeaturesMakesANormalPartFromTheSolid) {
+    if (!workspace.findChild<QToolButton*>(QStringLiteral("findFeaturesButton"))) {
+        GTEST_SKIP() << "built without feature recognition";
+    }
+    const auto scan = AddScan();
+    Select(scan);
+    Click(QStringLiteral("findFeaturesButton"));
+    EXPECT_NE(Error().find("is a mesh"), std::string::npos) << Error();
+    workspace.Select(spark3d::viewport::SelectionInfo{});
+    ClickAndUse(QStringLiteral("fitSurfacesButton"), [&](QDialog& panel) { panel.accept(); });
+    ClickAndUse(QStringLiteral("scanSolidButton"), [&](QDialog& panel) { panel.accept(); });
+    const auto before = session.ListFeatures().size();
+    workspace.Select(spark3d::viewport::SelectionInfo{});
+
+    // The panel comes after the search.
+    bool sawPanel = false;
+    std::function<void(int)> wait = [&](int tries) {
+        QTimer::singleShot(10, &workspace, [&, tries]() {
+            if (auto* panel = OpenPanel()) {
+                sawPanel = true;
+                const auto found = panel->findChild<QLabel*>(QStringLiteral("foundFeatures"))->text().toStdString();
+                EXPECT_NE(found.find("Holes: 1"), std::string::npos) << found;
+                const auto fit = panel->findChild<QLabel*>(QStringLiteral("comparison"))->text().toStdString();
+                EXPECT_NE(fit.find("of the scan is within"), std::string::npos) << fit;
+                panel->accept();
+            } else if (tries > 0) {
+                wait(tries - 1);
+            }
+        });
+    };
+    wait(3000);
+    Click(QStringLiteral("findFeaturesButton"));
+    ASSERT_TRUE(sawPanel) << Error();
+    EXPECT_TRUE(Error().empty()) << Error();
+    ASSERT_EQ(session.ListFeatures().size(), 5U) << "the scan, two sketches, an extrusion and a hole";
+    ASSERT_EQ(session.ListBodies().size(), 2U);
+    const auto hole = session.ListFeatures().back();
+    ASSERT_EQ(hole.type, FeatureType::Hole);
+    EXPECT_NEAR(hole.parameters.at("diameter"), 16.0, 1.0e-9);
+    const double truth = kernel::KernelAdapter::ComputeVolume(spark3d::test::BlockWithHole()).value;
+    EXPECT_NEAR(session.GetBodyVolume(hole.targetBodyId).value, truth, 1.0e-3);
+
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListFeatures().size(), before) << "all in one step";
+}
+
 TEST_F(DesktopScanTest, MakeSolidShowsWhereASurfaceIsMissing) {
     AddScan();
     ClickAndUse(QStringLiteral("fitSurfacesButton"), [&](QDialog& panel) {
@@ -307,7 +353,6 @@ TEST_F(DesktopScanTest, MakeSolidShowsWhereASurfaceIsMissing) {
     ClickAndUse(QStringLiteral("scanSolidButton"), [&](QDialog& panel) {
         EXPECT_NE(Facts(panel).find("has no surface"), std::string::npos) << Facts(panel);
         panel.findChild<QCheckBox*>(QStringLiteral("fill"))->setChecked(false);
-        Answer(QMessageBox::Ok);
         panel.accept();
     });
     EXPECT_NE(Error().find("close"), std::string::npos) << Error();
