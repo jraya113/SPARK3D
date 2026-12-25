@@ -358,9 +358,13 @@ QString DesktopWorkspace::WithNewEnding(const QString& file, package::OwnFile ki
     }
 #endif
     const QString named = WithEndingOfNew(file, kind);
-    if (QFileInfo::exists(named)) {
-        note = tr("Opened %1. It keeps its old ending, because there is a file %2 already.").arg(file, QFileInfo(named).fileName());
-        return file;
+    // Other files ask for the old name, which could mean the part or the assembly when both are there.
+    const auto other = kind == package::OwnFile::Part ? package::OwnFile::Assembly : kind == package::OwnFile::Assembly ? package::OwnFile::Part : kind;
+    for (const QString& taken : {named, WithEndingOfNew(file, other)}) {
+        if (QFileInfo::exists(taken)) {
+            note = tr("Opened %1. It keeps its old ending, because there is a file %2 already.").arg(file, QFileInfo(taken).fileName());
+            return file;
+        }
     }
     // Never replaces a file, also not one that came just now.
     if (!info.isWritable() || !QFile::rename(file, named)) {
@@ -374,7 +378,7 @@ QString DesktopWorkspace::WithNewEnding(const QString& file, package::OwnFile ki
 
 bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument* recovered) {
     // A copy names its pictures and its spreadsheet from the place of the document.
-    QString place = recovered ? recovered->original : file;
+    QString place = recovered ? PresentFile(recovered->original) : file;
     const QFileInfo info(place);
     const PickedFile picked(file);
     if (!picked.Error().isEmpty()) {

@@ -80,6 +80,16 @@ TEST_F(DesktopFileEndingsTest, ARenameNeverReplacesAFile) {
     EXPECT_EQ(other.value.features.front().parameters.at(spark3d::document::param::kDx), 30.0);
 }
 
+TEST_F(DesktopFileEndingsTest, APartIsNotRenamedBesideAnAssemblyOfTheSameName) {
+    OldPart("frame.spark3d", 10);
+    OldPart("frame.SPARKS", 30); // Only its name matters here.
+    ASSERT_TRUE(workspace.OpenInTab(Place("frame.spark3d"))) << status;
+    EXPECT_NEAR(session.ListBodies().at(0).volume, 1000.0, 1e-6);
+    EXPECT_TRUE(Has("frame.spark3d")) << "files that ask for the old name could mean either";
+    EXPECT_FALSE(Has("frame.SPARK"));
+    EXPECT_NE(status.find("frame.SPARKS already"), std::string::npos) << status;
+}
+
 TEST_F(DesktopFileEndingsTest, AReadOnlyFileOpensAndKeepsItsName) {
     OldPart("pin.spark3d");
     QFile::setPermissions(Place("pin.spark3d"), QFile::ReadOwner);
