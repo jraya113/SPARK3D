@@ -177,11 +177,12 @@ public:
             boxes.push_back(box);
         }
         for (const auto& note : sheet.notes) {
-            const auto text = TextOf(note, *model_.Geometry(sheet, *FindView(sheet, note.view)), info_.unit, drawing.standard).value_or("");
+            const View* view = FindView(sheet, note.view); // None for notes that were on the sheet before
+            const auto text = view ? TextOf(note, *model_.Geometry(sheet, *view), info_.unit, drawing.standard).value_or("") : note.text;
             const Vec2 size = SizeOfText(text);
             boxes.push_back({note.view, {note.at.u, note.at.v - size.v + kLineOfText}, {note.at.u + size.u, note.at.v + kLineOfText}});
         }
-        const auto [blockLow, blockHigh] = TitleBlockArea(sheet);
+        const auto [blockLow, blockHigh] = TitleBlockAndNotesArea(drawing, sheet);
         std::vector<Box> taken{{0, blockLow, blockHigh}};
         if (const auto table = TableBox(drawing, index)) {
             taken.push_back(*table);
@@ -335,7 +336,7 @@ private:
                 holes.push_back(&hole);
             }
             std::stable_sort(holes.begin(), holes.end(), [](const Hole* a, const Hole* b) { return a->at.u + a->at.v < b->at.u + b->at.v; });
-            double up = top.v + 5.0;
+            double up = top.v + (options_.sizes ? 10.0 : 5.0); // Radii have their texts just above the corner.
             std::vector<std::pair<std::string, Note>> notes;
             for (auto each = holes.rbegin(); each != holes.rend(); ++each) {
                 const Hole& hole = **each;
@@ -392,7 +393,11 @@ private:
         std::set<long long> noted;
         const auto round = [](double radius) { return std::llround(radius * 1.0e3); };
         for (const auto& note : sheet.notes) {
-            const auto geometry = model_.Geometry(sheet, *FindView(std::as_const(sheet), note.view));
+            const View* view = FindView(std::as_const(sheet), note.view);
+            if (!view || note.anchors.empty()) { // It was on the sheet before.
+                continue;
+            }
+            const auto geometry = model_.Geometry(sheet, *view);
             const auto* rim = geometry->Find(note.anchors.front().body, note.anchors.front().edge);
             for (const auto& hole : geometry->holes) {
                 if (rim && Distance(hole.at, rim->center) < 2.0 * kSame) {

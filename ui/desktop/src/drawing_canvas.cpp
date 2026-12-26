@@ -1450,6 +1450,8 @@ void DrawingCanvas::FitAll() {
 }
 
 void DrawingCanvas::ShowLook(const std::optional<Look>& look) {
+    // The drawing of the document before could have had more sheets.
+    sheet_ = std::clamp(sheet_, 0, static_cast<int>(editor_.Get().sheets.size()) - 1);
     if (!look) {
         FitAll();
         return;

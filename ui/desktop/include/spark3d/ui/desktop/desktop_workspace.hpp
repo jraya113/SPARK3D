@@ -768,6 +768,10 @@ private:
     bool OnSave();
     bool OnSaveAs();
     bool SaveTo(const QString& file);
+    /// Why this file cannot be replaced: another tab has it open. Empty when it can.
+    [[nodiscard]] QString WhyNotOver(const QString& file) const;
+    /// Writes the document without asking anything. Returns why that failed, or an empty text.
+    [[nodiscard]] QString WriteDocument(const QString& file);
     // --- Presentations: views of a model that stays in a file of its own ---
     /// Saves the model with views of it as a presentation, and shows that in a tab of its own.
     void OnSaveAsPresentation();
@@ -979,6 +983,9 @@ private:
     void OnExportModel();
     /// Asks for a file and writes all bodies to it, or only `bodies` when there are any. `ending` allows only that format.
     void ExportBodies(const QString& title, const QString& ending = {}, const std::vector<std::string>& bodies = {});
+    /// Writes these bodies, or all, in the format that belongs to the ending of the file. Returns the names of
+    /// those that this format cannot hold.
+    [[nodiscard]] kernel::Result<std::vector<std::string>> WriteBodies(const QString& file, const std::vector<std::string>& bodies);
     [[nodiscard]] QString BodiesWithAnotherSize(const document::DocumentState& saved) const;
     void OnExportStl();
     void OnExportStep();
@@ -1122,6 +1129,8 @@ private:
     void OnShowAssistant();
     AssistantConnection& Assistant();
     void StartAssistantWithProgram();
+    /// What assistants do with files and drawings
+    class AssistantFiles;
     /// Why nobody else may change the document right now, or an empty text.
     [[nodiscard]] QString BusyReason() const;
 #endif
@@ -1407,6 +1416,8 @@ private:
                                Dxf,
                                Dwg };
     void OnExportDrawing(DrawingFormat format);
+    /// The program that writes DWG files. Empty when it is not there.
+    [[nodiscard]] std::filesystem::path DwgProgram() const;
     void OnOpenTemplate();
     void OnSaveTemplate();
     void OnTitleBlock();

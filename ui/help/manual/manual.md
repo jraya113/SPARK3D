@@ -2625,21 +2625,35 @@ print(plate.volume);
 
 #### AI Assistant {#assistantButton icon=assistant}
 
-Lets an AI program on your computer look at the open part, build features, and rebuild an imported part.
+Lets an AI program on your computer build parts, rebuild imported ones, make drawings, and save and export files.
 
-SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude. What that program does with your part, and what it costs, is up to its maker.
+SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude or Google Antigravity. What that program does with your part, and what it costs, is up to its maker.
 
 1. Click **AI Assistant** and then **Turn On**.
 2. Connect your AI program. This is needed only once:
    - **Claude desktop app**: Click **Add to Claude...** and then **Install** in the window that Claude opens. If nothing opens, start Claude, go to its settings for extensions, and drag the file `SPARK3D.mcpb` from the SPARK3D folder into them.
    - **Claude Code**: Run `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
+   - **Google Antigravity**: Open the file `.gemini/config/mcp_config.json` in your user folder, add `"spark3d": { "serverUrl": "http://127.0.0.1:8765/mcp" }` inside `mcpServers`, and start Antigravity again. After a new version of SPARK3D, start it again too, so that it sees new tools.
    - **Other programs**: Add the address as an MCP server of the type HTTP.
 3. Ask for what you need in your AI program, such as "Build a 60 mm wide L bracket with two 6 mm holes in each leg" or "Add a 6 mm hole in each corner of the plate". The part grows in SPARK3D while the assistant works.
 
 To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant first tries [Find Features](#findFeaturesButton), which replaces the import when it explains the whole shape. Otherwise it measures the part, makes a second body beside it, and compares both until they match. In that case the original stays, so check the result against it before you delete it.
 
+The assistant can also finish the job, for example "Save the plate, make an A3 drawing of it with the title Base Plate, and export it as PDF and DWG":
+
+| It can | Files |
+| --- | --- |
+| Save the part, assembly or drawing that is shown | SPARK3D's own files |
+| Export all bodies or some of them | STEP, IGES, BREP, STL, 3MF, OBJ, PLY and GLB |
+| Make a drawing with views, dimensions, hole notes, parts list, title block and general notes, and look at it | A drawing in a tab of its own |
+| Export the sheets of a drawing | PDF, DXF and DWG |
+
+- A drawing shows the file of a model, so the model has to be saved first. The assistant makes it as [Automatic](#autoDrawingButton) does. Check the sizes before you use it, and change the drawing like any other.
+- One drawing can have several sheets, for example one for an assembly and one for each of its parts. They are tabs below the drawing, and a PDF file has all of them.
+- Files go beside the open document, or into your Documents folder when it has no file yet, unless you name another folder. Ask for it when an existing file should be replaced, because the assistant is refused otherwise. It never writes to other computers on its own.
+- A file from a [PDM](#pdm) vault is only saved when it is checked out.
 - Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
-- With **Only look, change nothing**, the assistant can measure and see the part but not change it.
+- With **Only look, change nothing**, the assistant can measure and see the part but not change it, and it cannot write files.
 - The assistant has to wait while you have a sketch, a command or a window open.
 - Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is off when SPARK3D starts, unless **Turn on when SPARK3D starts** is set.
 - If another program uses the port, choose another number.

@@ -748,22 +748,14 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending,
         return;
     }
     const QString file = dialog.selectedFiles().front();
-    std::vector<std::string> leftOut;
-    const auto written = [&]() {
-        const WaitCursor wait;
-        return WritePickedFile(file, [&](const std::filesystem::path& path) {
-            auto result = io::WriteModelFile(AnnotatedAssemblyOf(session_, documentName_.toStdString(), bodies, [this](const std::string& body) { return MaterialOfBody(body); }), path);
-            leftOut = std::move(result.value);
-            return result.ok ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(result.error);
-        });
-    }();
+    const auto written = WriteBodies(file, bodies);
     if (!written) {
         Refuse(QString::fromStdString(written.error));
         return;
     }
-    if (!leftOut.empty()) {
+    if (!written.value.empty()) {
         QStringList names;
-        for (const auto& name : leftOut) {
+        for (const auto& name : written.value) {
             names << QString::fromStdString(name);
         }
         Refuse(tr("Exported %1 without these meshes, which this format cannot hold: %2")
@@ -777,6 +769,23 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending,
     static_cast<void>(ending);
     static_cast<void>(bodies);
     Refuse(tr("This build cannot export files."));
+#endif
+}
+
+kernel::Result<std::vector<std::string>> DesktopWorkspace::WriteBodies([[maybe_unused]] const QString& file,
+                                                                       [[maybe_unused]] const std::vector<std::string>& bodies) {
+    using Out = kernel::Result<std::vector<std::string>>;
+#ifdef SPARK3D_HAS_PRESENTATION
+    const WaitCursor wait;
+    std::vector<std::string> leftOut;
+    const auto written = WritePickedFile(file, [&](const std::filesystem::path& path) {
+        auto result = io::WriteModelFile(AnnotatedAssemblyOf(session_, documentName_.toStdString(), bodies, [this](const std::string& body) { return MaterialOfBody(body); }), path);
+        leftOut = std::move(result.value);
+        return result.ok ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(result.error);
+    });
+    return written ? Out::Success(std::move(leftOut)) : Out::Failure(written.error);
+#else
+    return Out::Failure("This build cannot export files");
 #endif
 }
 

@@ -285,18 +285,29 @@ document::DocumentState DesktopWorkspace::WholeState(const QString& file, QStrin
     return state;
 }
 
+QString DesktopWorkspace::WhyNotOver(const QString& file) const {
+    const auto other = DocumentAt(file);
+    return other && other != shown_ ? tr("%1 is open in another tab. Close it there first, or choose another name.").arg(QFileInfo(file).fileName()) : QString();
+}
+
 bool DesktopWorkspace::SaveTo(const QString& file) {
-    if (const auto other = DocumentAt(file); other && other != shown_) {
-        const QString reason = tr("%1 is open in another tab. Close it there first, or choose another name.").arg(QFileInfo(file).fileName());
-        Refuse(reason);
-        QMessageBox::critical(this, tr("Save"), reason);
-        return false;
-    }
+    QString reason = WhyNotOver(file);
 #ifdef SPARK3D_HAS_PDM
-    if (!MayWriteTo(file)) {
+    if (reason.isEmpty() && !MayWriteTo(file)) {
         return false;
     }
 #endif
+    if (reason.isEmpty()) {
+        reason = WriteDocument(file);
+    }
+    if (!reason.isEmpty()) {
+        Refuse(reason);
+        QMessageBox::critical(this, tr("Save"), reason);
+    }
+    return reason.isEmpty();
+}
+
+QString DesktopWorkspace::WriteDocument(const QString& file) {
     QStringList left;
     const auto saved = WritePickedFile(file, [&](const std::filesystem::path& path) {
         return presentation_  ? document::SavePresentation(PresentationToSave(file, &left), path)
@@ -304,10 +315,7 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
                              : document::SaveDocument(WholeState(file, &left), path);
     });
     if (!saved) {
-        const QString reason = QString::fromStdString(saved.error);
-        Refuse(reason);
-        QMessageBox::critical(this, tr("Save"), reason);
-        return false;
+        return saved.error.empty() ? tr("The file could not be written.") : QString::fromStdString(saved.error);
     }
     documentPath_ = file;
     documentName_ = QFileInfo(file).completeBaseName();
@@ -324,19 +332,19 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
         emit StatusMessage(tr("Saved %1. It does not remember these files of the Render tab, because they are in another folder: %2. "
                               "Put them into the folder of the document and choose them again.")
                                .arg(file, left.join(QStringLiteral(", "))));
-        return true;
+        return {};
     }
     if (KindOfFile() == package::OwnFile::Assembly && OwnFileOf(file) == package::OwnFile::Part) {
         // Renaming it here would break the links of other files.
         emit StatusMessage(tr("Saved %1. It is an assembly now. Save As gives it the ending %2.").arg(file, EndingOfNew(package::OwnFile::Assembly)));
-        return true;
+        return {};
     }
     emit StatusMessage(sheetPath_.isEmpty() || !SheetBeside(file).isEmpty()
                            ? tr("Saved %1").arg(file)
                            : tr("Saved %1. It does not remember its spreadsheet, because that is in another folder. "
                                 "Put both into one folder and link it again.")
                                  .arg(file));
-    return true;
+    return {};
 }
 
 void DesktopWorkspace::OnOpen() {

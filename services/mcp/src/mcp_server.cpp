@@ -389,7 +389,10 @@ constexpr const char* kInstructions =
     "ExtrudeSketch of it, a Hole in a face, a Fillet of edges and so on. list_feature_types says what each kind takes. "
     "Use parameters of the part (set_parameters) and formulas for sizes that belong together, so that the person can "
     "change them later. IDs of faces and edges can change after a change to the part, so list them again. Each change "
-    "is one step that undo takes back. When a change fails, the part stays as it was and the error says why.";
+    "is one step that undo takes back. When a change fails, the part stays as it was and the error says why. When there "
+    "are tools for files and drawings: save the part before make_drawing, look at every sheet before export_drawing, and "
+    "use show_document to go back to the part, because a drawing is a document of its own. Never replace a file unless "
+    "the person said so.";
 
 constexpr const char* kRemodelSteps =
     "Rebuild %BODY% as a part with editable features. It has a shape but no history, for example because it was "
@@ -420,11 +423,12 @@ std::string CheckAgainstSchema(const json& value, const json& schema, const std:
     const std::string type = schema.at("type").get<std::string>();
     const bool fits = (type == "string" && value.is_string()) ||
                       (type == "number" && value.is_number()) ||
+                      (type == "integer" && value.is_number_integer()) ||
                       (type == "boolean" && value.is_boolean()) ||
                       (type == "array" && value.is_array()) ||
                       (type == "object" && value.is_object());
     if (!fits) {
-        return where + " must be " + (type == "array" || type == "object" ? "an " : "a ") + type;
+        return where + " must be " + (type == "array" || type == "object" || type == "integer" ? "an " : "a ") + type;
     }
     if (schema.contains("enum") && std::find(schema["enum"].begin(), schema["enum"].end(), value) == schema["enum"].end()) {
         return where + " must be one of " + Dump(schema["enum"]);
@@ -524,7 +528,13 @@ std::string McpServer::HandleToolCall(
     const auto refused = [&]() { return changes && changeGate_ ? changeGate_() : std::string(); };
     ToolAnswer answer;
     if (tool == builtIn.end()) {
-        const std::string reason = refused();
+        std::string reason;
+        const auto ask = [&]() { reason = refused(); };
+        if (!documentThread_) {
+            ask();
+        } else if (changes && !documentThread_(ask)) {
+            reason = "SPARK3D has stopped the connection";
+        }
         answer = reason.empty() ? extra->run(argsJson) : ToolAnswer{false, reason, {}};
     } else {
         bool changed = false;
