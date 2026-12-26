@@ -352,15 +352,16 @@ void SketchCanvas::HoverOver(const QPointF& screen) {
         next.point = snap.point;
         next.curve = snap.point == 0 ? snap.curve : 0;
     };
-    if (tool_ == Tool::Select || sizeBoxFor_ != 0) {
+    const int typed = sizeBoxFor_ != 0 ? sizeBoxFor_ : nameTakerFor_;
+    if (tool_ == Tool::Select || WantsName()) {
         for (const auto& label : Labels()) {
-            if (label.box.contains(screen) && (sizeBoxFor_ == 0 || (label.isDimension && label.constraint != sizeBoxFor_))) {
+            if (label.box.contains(screen) && (!WantsName() || (label.isDimension && label.constraint != typed))) {
                 next.constraint = label.constraint;
                 break;
             }
         }
     }
-    if (next.constraint == 0 && sizeBoxFor_ == 0 && ToSketch(screen)) {
+    if (next.constraint == 0 && !WantsName() && ToSketch(screen)) {
         switch (tool_) {
         case Tool::Select:
             take(PickAt(screen));

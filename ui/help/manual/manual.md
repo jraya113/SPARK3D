@@ -6501,7 +6501,9 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 
 **More** in the drawing tools holds the rest of them, such as center rectangles, arc slots, centerlines and equation curves. To trace a 2D print, tap **More**, then **Drawing**, and choose a DXF, SVG or PDF file.
 
-The tools work as in Desktop mode.
+To make a size follow another one, open its **Dimension** panel: select a line and tap **Dimension**, or double-tap a dimension. Every dimension then shows its name, such as `d5`. Tap one to put its name into the panel, type the rest of the formula, such as `/ 2`, and tap **OK**.
+
+Otherwise the tools work as in Desktop mode.
 
 ### What is only in Desktop mode {#tablet-differences}
 

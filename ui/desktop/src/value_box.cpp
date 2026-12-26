@@ -144,6 +144,19 @@ void CountBox::keyPressEvent(QKeyEvent* event) {
     }
 }
 
+void ValueBox::TakeName(const QString& name) {
+    const QString typed = Typed(lineEdit()->text());
+    const bool goesOn = !typed.isEmpty() && QStringLiteral("+-*/^(,").contains(typed.back());
+    const bool isTyping = lineEdit()->hasFocus() || hasFocus();
+    if (goesOn && !lineEdit()->hasSelectedText()) {
+        lineEdit()->setCursorPosition(static_cast<int>(lineEdit()->text().indexOf(typed) + typed.size()));
+    } else if (!lineEdit()->hasSelectedText() && !(isTyping && lineEdit()->isModified())) {
+        selectAll();
+    }
+    lineEdit()->insert(name);
+    setFocus();
+}
+
 void ValueBox::ShowAsLength(document::LengthUnit unit) {
     unit_ = unit;
     if (unit == document::LengthUnit::Inch) {

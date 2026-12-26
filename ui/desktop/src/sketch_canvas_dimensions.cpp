@@ -365,21 +365,39 @@ void SketchCanvas::CloseSizeBox() {
     sizeBox_->hide();
 }
 
-bool SketchCanvas::TakeSizeName(const QPointF& screen) {
-    if (sizeBoxFor_ == 0 || !sizeBox_->isVisible()) {
+void SketchCanvas::OfferNames(std::function<void(const QString&)> taker, int size) {
+    nameTaker_ = std::move(taker);
+    nameTakerFor_ = size;
+    hover_ = {};
+    update();
+}
+
+bool SketchCanvas::TakeSizeName(const QPointF& screen, double reach) {
+    const bool inBox = sizeBoxFor_ != 0 && sizeBox_->isVisible();
+    if (!inBox && !nameTaker_) {
         return false;
     }
-    for (const auto& label : Labels()) {
-        if (!label.isDimension || !label.box.contains(screen)) {
-            continue;
-        }
+    const int typed = inBox ? sizeBoxFor_ : nameTakerFor_;
+    const auto labels = Labels();
+    const auto hit = [&](double around) {
+        return std::find_if(labels.begin(), labels.end(), [&](const auto& label) {
+            return label.isDimension && label.box.adjusted(-around, -around, around, around).contains(screen);
+        });
+    };
+    auto label = hit(0.0);
+    if (label == labels.end()) {
+        label = hit(reach);
+    }
+    if (label != labels.end()) {
         const auto& all = editor_.Data().constraints;
-        const auto other = std::find_if(all.begin(), all.end(), [&](const auto& c) { return c.id == label.constraint; });
-        if (label.constraint != sizeBoxFor_ && other != all.end()) {
+        const auto other = std::find_if(all.begin(), all.end(), [&](const auto& c) { return c.id == label->constraint; });
+        if (label->constraint != typed && other != all.end()) {
             const QString name = QString::fromStdString(document::SizeName(*other));
             const auto value = evaluator_ ? evaluator_(name) : std::nullopt;
             if (value && std::abs(*value - other->value) > 1.0e-6) {
                 emit Message(tr("A parameter of this document has the name %1 too, so a formula cannot use this dimension. Rename the parameter first.").arg(name));
+            } else if (!inBox) {
+                nameTaker_(name);
             } else {
                 sizeBox_->insert(name);
                 sizeBox_->setModified(true);
