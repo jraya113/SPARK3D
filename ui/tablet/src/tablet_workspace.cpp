@@ -179,6 +179,12 @@ void TabletWorkspace::PlaceViewport() {
     }
     qmlOverlay_->setGeometry(rect());
     qmlOverlay_->raise();
+    // The keyboard on the screen changes the size of the window. An open panel must stay in front.
+    for (auto* panel : findChildren<QDialog*>(Qt::FindDirectChildrenOnly)) {
+        if (!panel->isWindow()) {
+            panel->raise();
+        }
+    }
 }
 
 void TabletWorkspace::childEvent(QChildEvent* event) {

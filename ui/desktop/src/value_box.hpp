@@ -28,6 +28,10 @@ public:
     /// Sets a plain number, also when there is a formula with the same result.
     void SetNumber(double number);
 
+    /// Puts a name into the formula: in place of the marked text, or behind an operator. Otherwise it takes the
+    /// place of the whole value.
+    void TakeName(const QString& name);
+
     /// Shows and takes a length in this unit. The value stays in millimeters.
     void ShowAsLength(document::LengthUnit unit);
     /// Shows a plain number again.

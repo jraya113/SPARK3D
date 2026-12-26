@@ -2,6 +2,7 @@
 #include "openrocket_test_design.hpp"
 #include "render_canvas.hpp"
 #include "render_page.hpp"
+#include "sketch_canvas.hpp"
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
@@ -49,6 +50,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <numbers>
 #include <string>
@@ -1056,6 +1058,106 @@ TEST_F(TabletControlsTest, SketchLeavesRoomForThePanelOfACommand) {
     EXPECT_TRUE(seen);
     EXPECT_FALSE(Bridge()->PageCovered());
     EXPECT_TRUE(Shows("Horizontal"));
+}
+
+TEST_F(TabletControlsTest, TappingADimensionPutsItsNameIntoThePanel) {
+    Click("Sketch");
+    Click("Top plane (XY)");
+    Click("Rect");
+    Drag({300.0, 200.0}, {650.0, 600.0});
+    Bridge()->run("sketch.select");
+    QTest::qWait(50);
+    auto* canvas = desktop_->findChild<ui::desktop::SketchCanvas*>("sketchCanvas");
+    ASSERT_NE(canvas, nullptr);
+    const auto sizes = [&]() {
+        std::vector<document::SketchConstraint> out;
+        std::ranges::copy_if(canvas->Editor().Data().constraints, std::back_inserter(out), [](const auto& c) { return document::IsDimension(c.kind); });
+        return out;
+    };
+    const auto placeOf = [&](const document::SketchConstraint& size) {
+        const auto& data = canvas->Editor().Data();
+        const auto a = document::FindPoint(data, size.points[0])->at;
+        const auto b = document::FindPoint(data, size.points[1])->at;
+        const QPointF from = canvas->ToScreen(a);
+        const QPointF to = canvas->ToScreen(b);
+        const QPointF way = (to - from) / std::hypot(to.x() - from.x(), to.y() - from.y());
+        return 0.5 * (from + to) + 22.0 * QPointF(way.y(), -way.x()); // Where a size stands until it is moved
+    };
+
+    Bridge()->tap(475.0, 600.0);
+    WhenPanelOpens([](QDialog& panel) {
+        panel.findChild<QDoubleSpinBox*>("value")->setValue(40.0);
+        panel.accept();
+    });
+    Bridge()->run("sketch.dimension");
+    QTest::qWait(300);
+    ASSERT_EQ(sizes().size(), 1u) << Toast();
+    const auto first = sizes().front();
+    const QString name = QString("d%1").arg(first.id);
+
+    // A new size takes the name. The finger may land a little beside the text.
+    const auto& data = canvas->Editor().Data();
+    const auto upright = std::ranges::find_if(data.curves, [&](const auto& curve) {
+        const auto ends = document::GeometryOf(data, curve).points;
+        return std::abs(ends[0].u - ends[1].u) < 1.0e-6;
+    });
+    ASSERT_NE(upright, data.curves.end());
+    const auto ends = document::GeometryOf(data, *upright).points;
+    const QPointF side = 0.5 * (canvas->ToScreen(ends[0]) + canvas->ToScreen(ends[1]));
+    Bridge()->tap(side.x(), side.y());
+    ASSERT_TRUE(Bridge()->Sketch().value("hasSelection").toBool());
+    WhenPanelOpens([&](QDialog& panel) {
+        const QPointF at = placeOf(first) + QPointF(0.0, 15.0);
+        Bridge()->tap(at.x(), at.y());
+        Bridge()->doubleTap(at.x(), at.y()); // It neither opens another panel nor takes the name again.
+        auto* line = panel.findChild<QDoubleSpinBox*>("value")->findChild<QLineEdit*>();
+        EXPECT_TRUE(line->text().startsWith(name)) << line->text().toStdString();
+        EXPECT_FALSE(line->text().contains(name + name)) << line->text().toStdString();
+        for (const char* key : {"key/", "key2"}) {
+            QTest::mouseClick(panel.findChild<QPushButton*>(key), Qt::LeftButton);
+        }
+        panel.accept();
+    });
+    Bridge()->run("sketch.dimension");
+    QTest::qWait(300);
+    ASSERT_EQ(sizes().size(), 2u) << Toast();
+    const auto second = sizes().back();
+    EXPECT_EQ(second.formula, name.toStdString() + "/2");
+    EXPECT_NEAR(second.value, 20.0, 1.0e-6);
+
+    // One that is there already goes on behind an operator.
+    WhenPanelOpens([&](QDialog& panel) {
+        auto* line = panel.findChild<QDoubleSpinBox*>("value")->findChild<QLineEdit*>();
+        QTest::keyClicks(line, "3*");
+        Bridge()->tap(placeOf(first).x(), placeOf(first).y());
+        EXPECT_TRUE(line->text().startsWith("3*" + name)) << line->text().toStdString();
+        panel.accept();
+    });
+    const QPointF at = placeOf(second);
+    QTimer::singleShot(0, workspace_.get(), [this, at]() { Bridge()->doubleTap(at.x(), at.y()); });
+    QTest::qWait(300);
+    EXPECT_NEAR(sizes().back().value, 120.0, 1.0e-6) << Toast();
+    EXPECT_EQ(sizes().size(), 2u);
+}
+
+TEST_F(TabletControlsTest, APanelStaysInFrontWhenTheKeyboardTakesRoom) {
+    bool seen = false;
+    WhenPanelOpens([&](QDialog& panel) {
+        seen = true;
+        const auto isInFront = [&]() { return workspace_->children().indexOf(&panel) > workspace_->children().indexOf(overlay_); };
+        EXPECT_TRUE(isInFront());
+        workspace_->resize(1000, 420);
+        QTest::qWait(50);
+        EXPECT_TRUE(isInFront()) << "with the keyboard";
+        EXPECT_LE(panel.geometry().bottom(), workspace_->height());
+        workspace_->resize(1000, 750);
+        QTest::qWait(50);
+        EXPECT_TRUE(isInFront()) << "after it has closed";
+        panel.reject();
+    });
+    desktop_->EditStep("seed");
+    QTest::qWait(300);
+    EXPECT_TRUE(seen);
 }
 
 TEST_F(TabletControlsTest, SecondFingerStopsDrawing) {

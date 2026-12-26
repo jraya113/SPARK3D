@@ -36,6 +36,7 @@ using sketch::EditError;
 
 constexpr double kPointReach = 9.0; // Pixels
 constexpr double kCurveReach = 7.0;
+constexpr double kFingerReach = 14.0; // Around the text of a dimension
 constexpr double kDragStart = 4.0;
 constexpr double kStraightDegrees = 3.0;
 constexpr double kFill = 0.75;       // Of the view, by what is in it after a fit
@@ -977,6 +978,9 @@ void SketchCanvas::DoubleTap(const QPointF& at) {
         CancelTool();
         return;
     }
+    if (nameTaker_) {
+        return; // The panel stays open, and it has the name from the first tap.
+    }
     if (tool_ != Tool::Select) {
         Press(at); // Two quick clicks are two clicks.
         return;
@@ -1016,6 +1020,10 @@ void SketchCanvas::DoubleTap(const QPointF& at) {
 
 void SketchCanvas::Tap(const QPointF& at) {
     fitted_ = true;
+    if (TakeSizeName(at, kFingerReach)) {
+        update();
+        return;
+    }
     Press(at);
     Release(at);
 }
@@ -1127,7 +1135,7 @@ std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
     const QFontMetricsF metrics(font());
     const auto addSize = [&](const SketchConstraint& c, const QPointF& at) {
         // While a size is typed, the others show the names that its formula can use.
-        const QString text = sizeBoxFor_ != 0 ? QString::fromStdString(document::SizeName(c)) + QStringLiteral(" = ") + SizeText(c) : SizeText(c);
+        const QString text = WantsName() ? QString::fromStdString(document::SizeName(c)) + QStringLiteral(" = ") + SizeText(c) : SizeText(c);
         const double wide = std::max(metrics.horizontalAdvance(text) + 6.0, 14.0);
         out.push_back({c.id, QRectF(at.x() - 0.5 * wide, at.y() - 8.0, wide, 16.0), text, true});
     };
