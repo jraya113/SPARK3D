@@ -5,6 +5,7 @@
 #include "spark3d/ui/help/manual_window.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
 #include <QCursor>
@@ -21,6 +22,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace spark3d::ui::help {
 
@@ -30,6 +32,7 @@ constexpr int kWidth = 300;
 constexpr int kGap = 4;
 constexpr int kPollMs = 80;
 constexpr int kGraceMs = 450;
+constexpr int kHoldMs = 700; // As on the tablet
 
 QRect OnScreen(const QWidget& widget, const QRect& area) {
     return {widget.mapToGlobal(area.topLeft()), area.size()};
@@ -108,6 +111,51 @@ HelpPopup::HelpPopup(QWidget* root)
     watch_ = new QTimer(this);
     watch_->setInterval(kPollMs);
     connect(watch_, &QTimer::timeout, this, &HelpPopup::HideWhenLeft);
+}
+
+void HelpPopup::ShowOnHold() {
+    hold_ = new QTimer(this);
+    hold_->setSingleShot(true);
+    hold_->setInterval(kHoldMs);
+    connect(hold_, &QTimer::timeout, this, &HelpPopup::Held);
+}
+
+void HelpPopup::Held() {
+    if (!pressed_ || !ShowForWidget(pressed_, pressedAt_)) {
+        return;
+    }
+    watch_->stop(); // The finger leaves, and the next tap elsewhere hides the pop-up.
+    held_ = true;
+    if (auto* button = qobject_cast<QAbstractButton*>(pressed_.data())) {
+        button->setDown(false);
+    }
+}
+
+bool HelpPopup::FollowHold(QObject* watched, QEvent* event) {
+    auto* widget = qobject_cast<QWidget*>(watched); // Windows get the events first, and are none.
+    if (!hold_ || !widget) {
+        return false;
+    }
+    switch (event->type()) {
+    case QEvent::MouseButtonPress:
+        held_ = false;
+        pressed_.clear();
+        if ((qobject_cast<QAbstractButton*>(widget) || qobject_cast<QMenu*>(widget)) && BelongsToRoot(widget)) {
+            pressed_ = widget;
+            pressedAt_ = static_cast<QMouseEvent*>(event)->position().toPoint();
+            hold_->start();
+        }
+        return false;
+    case QEvent::MouseMove:
+        if ((static_cast<QMouseEvent*>(event)->position().toPoint() - pressedAt_).manhattanLength() > QApplication::startDragDistance()) {
+            hold_->stop();
+        }
+        return held_ && widget == pressed_;
+    case QEvent::MouseButtonRelease:
+        hold_->stop();
+        return std::exchange(held_, false) && widget == pressed_;
+    default: return false;
+    }
 }
 
 QString HelpPopup::CurrentTopic() const {
@@ -251,6 +299,9 @@ void HelpPopup::UpdateColors() {
 }
 
 bool HelpPopup::eventFilter(QObject* watched, QEvent* event) {
+    if (FollowHold(watched, event)) {
+        return true;
+    }
     switch (event->type()) {
     case QEvent::ToolTip: {
         auto* widget = qobject_cast<QWidget*>(watched);
