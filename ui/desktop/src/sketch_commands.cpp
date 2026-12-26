@@ -799,10 +799,13 @@ bool DesktopWorkspace::AskDimension() {
     ParameterDialog dlg(tr("Dimension"), this);
     dlg.SetEvaluator(FormulaEvaluator());
     const QString label = QString::fromStdString(dimension->label) + QStringLiteral(":");
-    const auto* value =
+    auto* value =
         isAngle ? dlg.AddAngle(QStringLiteral("value"), label, dimension->constraint.value, 0.01, 179.99)
                 : dlg.AddLength(QStringLiteral("value"), label, dimension->constraint.value, 0.01, kReach);
-    if (!dlg.Run()) {
+    sketchCanvas_->OfferNames([value](const QString& name) { value->TakeName(name); });
+    const bool accepted = dlg.Run();
+    sketchCanvas_->OfferNames({});
+    if (!accepted) {
         return true;
     }
     dimension->constraint.value = value->value();
@@ -829,7 +832,10 @@ void DesktopWorkspace::OnEditDimension(int constraintId) {
     if (!found->formula.empty()) {
         value->SetFormula(QString::fromStdString(found->formula));
     }
-    if (dlg.Run()) {
+    sketchCanvas_->OfferNames([value](const QString& name) { value->TakeName(name); }, constraintId);
+    const bool accepted = dlg.Run();
+    sketchCanvas_->OfferNames({});
+    if (accepted) {
         EditedSketch(editor.SetDimension(constraintId, value->value(), value->Formula().toStdString()),
                      tr("Changed the dimension."));
     }

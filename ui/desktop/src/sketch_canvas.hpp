@@ -152,6 +152,9 @@ public:
     /// Works out what is typed while drawing, when it is not a plain number.
     using Evaluator = std::function<std::optional<double>(const QString&)>;
     void SetEvaluator(Evaluator evaluator) { evaluator_ = std::move(evaluator); }
+    /// While `taker` is set, a panel asks for a size: every dimension shows its name, and a click on one gives the
+    /// name to `taker`. `size` is the dimension that the panel changes, or 0 for a new one.
+    void OfferNames(std::function<void(const QString&)> taker, int size = 0);
     /// The sizes that show at the pointer, as they read now.
     [[nodiscard]] QStringList ShownSizes() const;
     /// The radius of the fillet tool, or the distance of the chamfer tool.
@@ -343,7 +346,10 @@ private:
     void PlaceSizeBox();
     void CloseSizeBox();
     /// While a size is typed, a click on another dimension puts its name into the formula.
-    bool TakeSizeName(const QPointF& screen);
+    /// So does a tap up to `reach` pixels beside it.
+    bool TakeSizeName(const QPointF& screen, double reach = 0.0);
+    /// Whether a size is typed that can use the names of the others.
+    [[nodiscard]] bool WantsName() const { return sizeBoxFor_ != 0 || nameTaker_; }
     /// Takes over what is typed in the box, and closes it.
     void TakeSizeBox();
 
@@ -379,6 +385,8 @@ private:
 
     QLineEdit* sizeBox_ = nullptr; // Open while a dimension is typed
     int sizeBoxFor_ = 0;
+    std::function<void(const QString&)> nameTaker_; // Of a panel that asks for a size
+    int nameTakerFor_ = 0;
     bool drivenMode_ = false;
     bool constraintsShown_ = true;
     bool openEndsShown_ = false;
