@@ -375,6 +375,7 @@ void PdmPage::Tell(const QString& text) {
 }
 
 void PdmPage::Fail(const Problem& problem) {
+    whenConnected_ = nullptr;
     const QString reason = QString::fromUtf8(problem.what());
     if (problem.What() == Problem::Kind::SignIn && connected_) {
         Disconnect(reason);
@@ -438,6 +439,8 @@ void PdmPage::Connect() {
         OpenDrive(std::move(login), dialog.WantsOtherVault());
     } else if (dialog.WantsServer()) {
         SetUpServer();
+    } else {
+        whenConnected_ = nullptr;
     }
 }
 
@@ -446,6 +449,7 @@ void PdmPage::SetUpServer() {
     const QString copies = settings.value(QStringLiteral("pdm/folder"), DefaultFolder(tr("SPARK3D Copies"))).toString();
     PdmServerDialog dialog(DefaultFolder(tr("SPARK3D Vault")), copies, this);
     if (dialog.exec() != QDialog::Accepted) {
+        whenConnected_ = nullptr;
         return;
     }
     PdmSession::Login login;
@@ -925,6 +929,9 @@ void PdmPage::Show(const Listing& listing) {
         }
     }
     Changed();
+    if (whenConnected_) {
+        QTimer::singleShot(0, this, std::exchange(whenConnected_, nullptr)); // It can ask questions of its own.
+    }
 }
 
 std::vector<const PdmPage::Row*> PdmPage::Selected() const {
@@ -1202,7 +1209,10 @@ void PdmPage::Do(PdmCommand command) {
     const auto ids = SelectedIds();
     const auto count = static_cast<int>(ids.size());
     switch (command) {
-    case PdmCommand::Connect: Connect(); break;
+    case PdmCommand::Connect:
+        whenConnected_ = nullptr;
+        Connect();
+        break;
     case PdmCommand::Users: {
         PdmUsersDialog dialog(session_, this);
         dialog.exec();
@@ -1221,7 +1231,7 @@ void PdmPage::Do(PdmCommand command) {
         break;
     }
     case PdmCommand::AddDocument: {
-        if (host_.documentFile().isEmpty() && CanSaveNew()) {
+        if (host_.documentFile().isEmpty() && PlaceForNew() == NewFile::Ready) {
             SaveNew(this);
             break;
         }
@@ -1750,16 +1760,31 @@ std::optional<QString> PdmPage::CheckOutForSave(Id file) {
     return reason;
 }
 
-bool PdmPage::CanSaveNew() const {
+bool PdmPage::KnowsVault() {
+    const auto settings = Settings();
+    const auto has = [&settings](const char* key) { return !settings.value(QString::fromLatin1(key)).toString().isEmpty(); };
+    return has("pdm/localVault") || has("pdm/server") || has("pdm/driveVault");
+}
+
+PdmPage::NewFile PdmPage::PlaceForNew() const {
+    if (!connected_) {
+        return KnowsVault() ? NewFile::NotConnected : NewFile::NoVault;
+    }
     if (!MayEdit()) {
-        return false;
+        return NewFile::MayNotAdd;
     }
     std::error_code failed;
     const auto root = std::filesystem::weakly_canonical(ToPath(root_), failed);
-    return std::ranges::all_of(host_.usedFiles(), [&](const QString& file) {
+    const bool all = std::ranges::all_of(host_.usedFiles(), [&](const QString& file) {
         const auto place = std::filesystem::weakly_canonical(ToPath(file), failed).lexically_relative(root);
         return !place.empty() && *place.begin() != "..";
     });
+    return all ? NewFile::Ready : NewFile::UsesOthers;
+}
+
+void PdmPage::ConnectFor(std::function<void()> then) {
+    whenConnected_ = std::move(then);
+    Connect();
 }
 
 bool PdmPage::SaveNew(QWidget* parent) {

@@ -80,6 +80,7 @@ Item {
             { id: "sketch.auto_dimension", label: qsTr("Auto dim."), icon: "sketch-auto-dimension" },
             { id: "sketch.driven", label: qsTr("Driven dim."), icon: "driven-dimension" },
             { id: "sketch.slice", label: qsTr("Slice"), icon: "sketch-slice" },
+            { id: "sketch.snaps", label: qsTr("Snaps"), icon: "sketch-snaps" },
             { id: "sketch.open_ends", label: qsTr("Open ends"), icon: "open-ends" },
             { id: "sketch.keep_relations", label: qsTr("Relations"), icon: "keep-relations" },
             { id: "sketch.show_constraints", label: qsTr("Show signs"), icon: "constraints-show" },

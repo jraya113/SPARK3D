@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/length_unit.hpp"
+#include "spark3d/document/sketch_sizes.hpp"
 #include "spark3d/sketch/sketch_editor.hpp"
 #include "spark3d/sketch/sketch_shapes.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
@@ -29,6 +30,18 @@ class ViewportWidget;
 }
 
 namespace spark3d::ui::desktop {
+
+/// The places that a click snaps to while drawing. Selecting always takes what is under the pointer.
+struct SketchSnaps {
+    bool on = true;
+    bool ends = true;      // Ends of lines and arcs, corners, points and the origin
+    bool middles = true;   // Of lines
+    bool centers = true;   // Of circles and arcs
+    bool quadrants = true; // Of circles and arcs: right, top, left and bottom
+    bool crossings = true; // Where two curves cross
+    bool curves = true;    // Anywhere on a curve
+    bool model = true;     // Also corners, middles and centers of the edges of the model
+};
 
 /// Draws the open sketch over the 3D view, where it lies in the model. The view can be turned while
 /// the sketch is open. The canvas turns clicks into edits of a SketchEditor, which keeps the
@@ -124,6 +137,12 @@ public:
     /// Opens a box at a dimension to type its size into.
     void EditSize(int constraint);
 
+    void SetSnaps(const SketchSnaps& snaps);
+    [[nodiscard]] const SketchSnaps& Snaps() const { return snaps_; }
+    /// Gives the edges of the face that shows at a place of the canvas, as IDs of its body and the edge.
+    using FaceFinder = std::function<std::vector<std::pair<std::string, std::string>>(const QPointF&)>;
+    void SetFaceFinder(FaceFinder finder) { faceFinder_ = std::move(finder); }
+
     /// What the polygon tool draws.
     void SetPolygon(int sides, bool circumscribed) {
         options_.sides = sides;
@@ -201,6 +220,7 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void leaveEvent(QEvent* event) override;
     void showEvent(QShowEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
@@ -212,6 +232,18 @@ private:
         QRectF box;
         QString text;
         bool isDimension = false;
+        QString icon{}; // Of a constraint, the same as in the ribbon
+    };
+    enum class Axis { None, First, Second, Origin };
+    /// What a click would take now.
+    struct Hover {
+        int point = 0;
+        int curve = 0;
+        int constraint = 0;
+        Axis axis = Axis::None;
+        std::vector<std::size_t> edges{}; // Of the model, for the Project tool
+
+        bool operator==(const Hover&) const = default;
     };
 
     void SetCamera(const viewport::CameraState& camera);
@@ -234,7 +266,24 @@ private:
     /// Hands mouse input that moves the view to the 3D view.
     void PassToView(QEvent* event);
 
+    /// What is under the pointer, for selecting it.
+    [[nodiscard]] Snap PickAt(const QPointF& screen) const;
+
+    // --- Snaps and highlights, in sketch_canvas_snaps.cpp ---
+    /// Where a click goes while drawing.
     [[nodiscard]] Snap SnapAt(const QPointF& screen) const;
+    /// Whether the point is the center of a curve and nothing else.
+    [[nodiscard]] bool IsCenter(int point) const;
+    [[nodiscard]] QString NameOf(const Snap& snap) const;
+    void DrawSnap(QPainter& painter, const Snap& snap, bool named) const;
+    /// The edges of the model that the Project tool takes at a place: the one there, or all of a face.
+    [[nodiscard]] std::vector<std::size_t> EdgesAt(const QPointF& screen) const;
+    [[nodiscard]] Axis AxisAt(const QPointF& screen) const;
+    void HoverOver(const QPointF& screen);
+    void DrawHover(QPainter& painter) const;
+
+    [[nodiscard]] std::vector<kernel::Vec2> SamplesOf(const sketch::ProjectedEdge2D& edge) const;
+    void DrawEdge(QPainter& painter, const sketch::ProjectedEdge2D& edge) const;
     [[nodiscard]] int CurveAt(const QPointF& screen) const;
     /// An axis of the sketch as far as it is drawn. Its curve is only a short piece of it.
     [[nodiscard]] std::vector<kernel::Vec2> WholeAxis(const document::SketchCurve& axis) const;
@@ -292,6 +341,9 @@ private:
     void ClickDimension(const Snap& snap);
     void DrawDimensions(QPainter& painter) const;
     void PlaceSizeBox();
+    void CloseSizeBox();
+    /// While a size is typed, a click on another dimension puts its name into the formula.
+    bool TakeSizeName(const QPointF& screen);
     /// Takes over what is typed in the box, and closes it.
     void TakeSizeBox();
 
@@ -356,6 +408,12 @@ private:
     bool dragging_ = false;
     bool drawingByDrag_ = false;
     bool arcDrag_ = false;
+    SketchSnaps snaps_;
+    bool snapsPaused_ = false; // While Ctrl is held
+    FaceFinder faceFinder_;
+    Hover hover_;
+    std::map<QString, QImage> signs_; // Pictures of constraints, by name, theme and size
+    [[nodiscard]] const QImage& SignOf(const QString& icon, double ratio);
 };
 
 } // namespace spark3d::ui::desktop

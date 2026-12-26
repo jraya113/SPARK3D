@@ -44,13 +44,18 @@ protected:
     DesktopPdmTest() {
         workspace.resize(1400, 900);
         workspace.show();
-        QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("SPARK3D"), QStringLiteral("Desktop")).remove(QStringLiteral("pdm"));
+        ForgetVault();
         const auto vaultFolder = PathIn("server vault");
         pdm::Vault::Create(vaultFolder, "Workshop", "ada", "correct horse");
         server = std::make_unique<pdm::VaultServer>(vaultFolder);
         server->Listen(0, false);
         vault = &server->Files();
         vault->AddUser({"ada", pdm::Role::Administrator}, {"ben", pdm::Role::Editor}, "battery staple");
+    }
+    ~DesktopPdmTest() override { ForgetVault(); } // Or Save asks about it in the tests that follow.
+
+    static void ForgetVault() {
+        QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("SPARK3D"), QStringLiteral("Desktop")).remove(QStringLiteral("pdm"));
     }
 
     std::filesystem::path PathIn(const char* name) const { return std::filesystem::path(folder.path().toStdU16String()) / name; }
@@ -658,12 +663,62 @@ TEST_F(DesktopPdmTest, SaveOffersTheVaultForANewDocument) {
     spark3d::document::ComponentLibrary library;
     placed.component = library.Load(placed.componentFile);
     ASSERT_TRUE(session.AddFeature(placed).ok);
+    Next<QMessageBox>([](QMessageBox& box) {
+        EXPECT_TRUE(box.informativeText().contains(QStringLiteral("not in the vault yet"))) << box.informativeText().toStdString();
+        box.findChild<QPushButton*>(QStringLiteral("pdmSaveInFolder"))->click();
+    });
     Next<QFileDialog>([this](QFileDialog& dialog) {
         NameFile(dialog, folder.filePath(QStringLiteral("pair.SPARKS")));
         static_cast<QDialog&>(dialog).accept();
     });
     Run("file.save");
     EXPECT_TRUE(QFileInfo::exists(folder.filePath(QStringLiteral("pair.SPARKS")))) << Error();
+}
+
+TEST_F(DesktopPdmTest, SaveConnectsToAVaultThatWasUsedBefore) {
+    Connect();
+    Next<QMessageBox>([](QMessageBox& box) { box.button(QMessageBox::Yes)->click(); }); // Leave the vault
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmConnectDialog"));
+        dialog.reject();
+    });
+    Click("pdmConnectButton");
+    Settle();
+    AddBox(10, 20, 30);
+    Next<QMessageBox>([](QMessageBox& box) {
+        ASSERT_EQ(box.objectName(), QStringLiteral("pdmSaveWhere"));
+        EXPECT_TRUE(box.informativeText().contains(QStringLiteral("not connected"))) << box.informativeText().toStdString();
+        box.findChild<QPushButton*>(QStringLiteral("pdmSaveInVault"))->click();
+    });
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmConnectDialog"));
+        Type(dialog, "pdmPassword", QStringLiteral("correct horse"));
+        dialog.accept();
+    });
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmNewFileDialog")) << "it goes on once the vault is there";
+        Type(dialog, "pdmNewName", QStringLiteral("later"));
+        dialog.accept();
+    });
+    Run("file.save");
+    Settle();
+    QTRY_VERIFY_WITH_TIMEOUT(!vault->FilesAt({"later.SPARK"}).empty(), 10000);
+    Settle();
+    EXPECT_FALSE(title.ends_with("*")) << title << Error();
+
+    // Save As offers it too, for a copy with another name.
+    Next<QMessageBox>([](QMessageBox& box) {
+        ASSERT_EQ(box.objectName(), QStringLiteral("pdmSaveWhere"));
+        box.findChild<QPushButton*>(QStringLiteral("pdmSaveInVault"))->click();
+    });
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmNewFileDialog"));
+        Type(dialog, "pdmNewName", QStringLiteral("copy"));
+        dialog.accept();
+    });
+    Run("file.save_as");
+    Settle();
+    EXPECT_EQ(vault->FilesAt({"copy.SPARK"}).size(), 1u) << Error();
 }
 
 TEST_F(DesktopPdmTest, NeverReplacesUnsavedChanges) {

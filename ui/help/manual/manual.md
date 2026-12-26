@@ -248,6 +248,14 @@ Click the right mouse button while a panel is open for **OK**, **Cancel**, **App
 
 Settings that you use often can be kept as a preset. Set the values, click the disk at the top of the panel and type a name. Choose the name from the list the next time. **Last Used** brings back the values from the last time. A preset does not keep what you clicked, nor the result.
 
+**Move the panel out of the way:** drag it by its title.
+
+- Let go at the left or right edge of the 3D view to dock it there. A frame shows where it goes. Drag the edge of the column to make it wider.
+- Drag it out of the SPARK3D window, for example to another monitor, and it becomes a window of its own.
+- The button with three dots in the title has the same choices: **Over the 3D View**, **Dock on the Left**, **Dock on the Right** and **Separate Window**. Use it when SPARK3D fills the whole screen and you have only one.
+
+The next panels open in the same place, also after a restart. If the other monitor is gone, they open in front of the SPARK3D window.
+
 In Tablet mode, the rows are larger and a number pad is at the bottom of the panel. Tap a value, then its digits.
 
 You can turn and zoom the view while a panel is open. Drag the panel by its title if it is in the way. If the feature cannot be made, the panel stays open and the reason appears at the bottom of the 3D view.
@@ -1202,7 +1210,9 @@ In Desktop mode, one button holds all kinds of a shape. Its picture draws the ki
 
 ![A rectangle while it is drawn. Two boxes beside the pointer show the typed width of 60 and height of 40.](images/sketch-sizes.png)
 
-**Snap to places:** the pointer snaps to points, to the middle of lines, to curves, to the axes and to the center point. What you draw there stays attached.
+**Snap to places:** the pointer snaps to ends, middles, centers, crossings, curves, the axes and the center point, also to corners and edges of the model. A mark with a name shows the place, and what you draw there stays attached. [Snaps](#sketch.snaps) sets which places count. Hold **Ctrl** to draw without snapping.
+
+**What a click takes** lights up in orange as soon as the pointer is close enough: a line, a point, a size or the sign of a constraint.
 
 #### Line {#sketch.line icon=line}
 
@@ -1318,6 +1328,22 @@ Marks a place in the sketch. Click where the point goes.
 
 [Hole](#holeButton) and [At Points](#sketchPatternButton) can use the points of a sketch.
 
+#### Snaps {#sketch.snaps icon=sketch-snaps}
+
+Sets the places that the pointer snaps to while you draw.
+
+Switch off **Snap while drawing**, or only some places:
+
+- **Corners, ends and points**, and the center point of the sketch
+- **Midpoints of lines**
+- **Centers of circles and arcs**
+- **Quadrants of circles and arcs:** their right, top, left and bottom
+- **Intersections** of two curves
+- **Anywhere on a curve**
+- **Also on edges of the model:** the same places there. Drawing from one adds its edge to the sketch, as [Project Geometry](#sketch.project) does.
+
+Click **OK**. The choice stays for the next sketches.
+
 #### Text {#sketch.text icon=sketch-text}
 
 Adds text to the sketch. Click where the text starts, then set the text, font, height and angle.
@@ -1326,9 +1352,11 @@ Double-click the text to change it. Use [Emboss](#embossButton) to raise or engr
 
 #### Project Geometry {#sketch.project icon=project-edge}
 
-Uses an edge of the model, an axis or the center point in the sketch. The edges that you can click turn grey.
+Uses edges of the model, a whole face, an axis or the center point in the sketch.
 
-The sketch follows when that edge changes.
+Click a face, away from its edges, to add all of its edges at once. Click close to an edge to add only that one. What the click would add lights up first.
+
+The sketch follows when the model changes.
 
 #### Insert Picture {#sketch.insert_picture icon=insert-picture}
 
@@ -1470,7 +1498,11 @@ An outline must be closed before it can become a solid. A ring goes away as soon
 
 Constraints keep a relation true while you change the sketch. In Desktop mode, click the constraint and then the items, or select the items first. After the first way, the constraint stays on for the next items until you press **Esc**. In Tablet mode, select the items first.
 
-The status bar shows **Sketch DOF**, the number of ways the sketch can still move. Curves are blue while something can move and dark when everything is fixed. You can extrude a sketch either way. To hold a sketch in place, attach it to the center point, the axes or projected edges, or use [Fix](#sketch.fix).
+**Colors:** a curve is blue while it can still move or change its size. It turns dark, or white on a dark background, as soon as its place and size are fixed. The status bar says how many dimensions or constraints are still needed, and **Fully Constrained** when nothing can move any more. You can extrude a sketch either way.
+
+The signs beside the curves are the icons of the constraint buttons. Click a sign to select its constraint, and press **Delete** to remove it.
+
+To hold a sketch in place, attach it to the center point, the axes or projected edges, or use [Fix](#sketch.fix).
 
 #### Dimension {#sketch.dimension icon=dimension}
 
@@ -1480,7 +1512,11 @@ In Tablet mode, select what to measure first. To measure between two things, cli
 
 For a slanted line or two points, the place you click decides what is measured: above or below gives the width, beside gives the height, and elsewhere gives the straight length. Drag a size to move it.
 
-You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. The origin counts as a point. A circle gets its diameter and an arc its radius. From a [centerline](#sketch.centerline), the size is the diameter of the turned part. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
+You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. The origin counts as a point. A circle gets its diameter and an arc its radius. From a [centerline](#sketch.centerline), the size is the diameter of the turned part. Double-click a dimension to change it.
+
+**Make a size follow another one:** while the box for the size is open, click another dimension. Its name, such as `d5`, goes into the box, and every dimension shows its name. Leave it at that for an equal size, or type a formula such as `d5 / 2 + 3`. When the first size changes, the other one follows. Rest the pointer on a dimension to read its name and formula. Formulas can also use your [parameters](#parametersButton).
+
+Two sizes cannot follow each other in a circle. When you delete a dimension that others use, they keep their present size.
 
 #### Auto Dimension {#sketch.auto_dimension icon=sketch-auto-dimension}
 
@@ -6317,11 +6353,15 @@ A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all 
 
 Saves the document. An open sketch is finished first.
 
-While you are connected to a [vault](#pdm), SPARK3D asks where a new document goes. **In the Vault** asks for a name and a folder of the vault, and stores it there as version 1. **In a Folder** saves it anywhere else on your computer. The question does not come up for a document that uses parts from outside the vault.
+If you use a [vault](#pdm), SPARK3D asks where a new document goes. **In the Vault** asks for a name and a folder of the vault, and stores it there as version 1. **In a Folder** saves it anywhere else on your computer.
+
+If the vault is not connected yet, SPARK3D connects first and asks for your password. If the document uses files from outside the vault, choose a folder for it first. SPARK3D then puts it into the vault together with those files.
 
 #### Save As {#saveAsAction file.save_as icon=save-as}
 
 Saves the document under a new name or in another folder.
+
+If you use a [vault](#pdm), choose first whether the copy goes into the vault or into a folder, as with [Save](#saveButton).
 
 #### Save Drawing as File {#saveDrawingAsFileAction icon=save-as}
 

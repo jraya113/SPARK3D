@@ -57,6 +57,14 @@ bool DesktopWorkspace::FacesOpenSketch(const viewport::CameraState&) const {
     return false;
 }
 void DesktopWorkspace::SketchUndo(bool) {}
+kernel::Result<double> DesktopWorkspace::EvaluateInOpenSketch(const std::string& formula) const {
+    return session_.EvaluateFormula(formula);
+}
+void DesktopWorkspace::UseParametersInSketch() {}
+void DesktopWorkspace::OnSketchSnaps() {}
+std::vector<std::pair<std::string, std::string>> DesktopWorkspace::EdgesOfFaceAt(const QPointF&) const {
+    return {};
+}
 void DesktopWorkspace::FitSketch() {}
 void DesktopWorkspace::UpdateSketchButtons() {}
 

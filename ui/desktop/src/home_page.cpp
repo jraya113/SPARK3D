@@ -212,6 +212,7 @@ void DesktopWorkspace::ShowHome(bool show) {
         }
     }
     ShowUsableTabs();
+    ShowPanelColumn();
 #ifdef SPARK3D_HAS_PDM
     UpdatePdmButtons();
 #endif

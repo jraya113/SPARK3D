@@ -307,6 +307,7 @@ void CommandRegistry::RegisterDefaults() {
         {"sketch.show_constraints", "Show Constraints", "constraints-show", "F8", true, false, InRibbonOnly},
         {"sketch.hide_constraints", "Hide Constraints", "constraints-hide", "F9", true, false, InRibbonOnly},
         {"sketch.keep_relations", "Keep Relations", "keep-relations", "", true, false, InRibbonOnly},
+        {"sketch.snaps", "Snaps", "sketch-snaps", "", true, false, InRibbonOnly},
         {"sketch.open_ends", "Show Open Ends", "open-ends", "", true, false, InRibbonOnly},
         {"sketch.arc3", "Three Point Arc", "arc-3-point", "A3", true, false, InRibbonOnly},
         {"sketch.arc_tangent", "Tangent Arc", "arc-tangent", "", true, false, InRibbonOnly},

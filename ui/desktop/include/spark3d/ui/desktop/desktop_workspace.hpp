@@ -151,6 +151,8 @@ public:
     /// Those that the user wants to see with the document.
     void OpenFormsOfDocument();
     void RefreshFromDocument();
+    /// Shows the column for docked panels where there is a document to work on, if the user wants one.
+    void ShowPanelColumn();
     /// Runs a command by its registry id, such as "model.hole".
     void ExecuteRegistryCommand(const QString& commandId);
     /// Its own material, that of its file for a placed part, or else that of the document.
@@ -1234,6 +1236,13 @@ private:
     void OnSketchText(int textId, const std::function<int()>& place);
     /// For number fields that take formulas with the parameters of the document.
     [[nodiscard]] std::function<std::optional<double>(const QString&)> FormulaEvaluator() const;
+    /// Like EvaluateFormula of the document, and also with the dimensions of the open sketch.
+    [[nodiscard]] kernel::Result<double> EvaluateInOpenSketch(const std::string& formula) const;
+    /// Hands the parameters of the document to the open sketch, whose dimensions follow them.
+    void UseParametersInSketch();
+    void OnSketchSnaps();
+    /// The edges of the face that shows at a place of the 3D view, with the ID of their body.
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> EdgesOfFaceAt(const QPointF& at) const;
     void OnSketchOffset();
     /// Asks for the formulas of a new curve, or of this one.
     void OnSketchEquation(int curveId);

@@ -1,11 +1,14 @@
 #include "spark3d/sketch/sketch_editor.hpp"
 
+#include "spark3d/document/sketch_sizes.hpp"
+
 #include "sketch_geometry.hpp"
 #include "sketch_relations.hpp"
 #include "sketch_solve.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <map>
 #include <numbers>
 #include <set>
@@ -98,6 +101,48 @@ SketchEditor SketchEditor::Preview(SketchData sketch) {
     return editor;
 }
 
+const SketchFreedom& SketchEditor::Freedom() const {
+    if (!freedom_) {
+        freedom_ = FreedomOf(data_);
+        if (!freedom_->isKnown && status_.Ok() && status_.dof == 0) {
+            freedom_ = SketchFreedom{}; // The solver says it of the whole.
+        }
+    }
+    return *freedom_;
+}
+
+int SketchEditor::WaysToMove() const {
+    // The solver counts some constraints that repeat another one, as if each took a way to move away.
+    return Freedom().isKnown ? Freedom().ways : status_.dof;
+}
+
+kernel::Result<double> SketchEditor::Evaluate(std::string_view formula) const {
+    return document::EvaluateInSketch(data_, parameters_.value_or(document::ParameterTable{}), formula);
+}
+
+SolveResult SketchEditor::SolveWithFormulas(SketchData& sketch, const std::vector<int>& dragged, EditError& error) const {
+    constexpr int kRounds = 20; // For formulas that use a size which is only measured
+    const bool isLinked = parameters_ && document::HasLinkedSizes(sketch);
+    bool changed = false;
+    if (isLinked) {
+        error = document::UpdateSizes(sketch, *parameters_, changed);
+    }
+    SolveResult solved = SolveSketch(sketch, dragged);
+    for (int round = 0; isLinked && error.empty() && solved.Ok(); ++round) {
+        changed = false;
+        error = document::UpdateSizes(sketch, *parameters_, changed);
+        if (!changed) {
+            break;
+        }
+        if (round == kRounds) {
+            error = "The dimensions keep changing each other. Use fewer driven dimensions in their formulas";
+            break;
+        }
+        solved = SolveSketch(sketch, dragged);
+    }
+    return solved;
+}
+
 EditError SketchEditor::Edit(const std::function<EditError()>& edits) {
     if (depth_ > 0) {
         return edits(); // Part of the edit that is already running
@@ -108,8 +153,11 @@ EditError SketchEditor::Edit(const std::function<EditError()>& edits) {
     --depth_;
     std::erase_if(data_.images, [&](const auto& image) { return !document::FindCurve(data_, image.line); });
     if (error.empty() && !preview_) {
-        const SolveResult solved = SolveSketch(data_);
-        if (solved.Ok()) {
+        document::ReplaceMissingSizes(data_, before);
+        const SolveResult solved = SolveWithFormulas(data_, {}, error);
+        if (!error.empty()) {
+            // A formula has no value.
+        } else if (solved.Ok()) {
             status_ = solved;
         } else {
             error = solved.status == SolveStatus::TooManyUnknowns
@@ -122,6 +170,7 @@ EditError SketchEditor::Edit(const std::function<EditError()>& edits) {
         return error;
     }
     moving_ = false;
+    freedom_.reset();
     undo_.push_back(before);
     if (undo_.size() > kUndoLimit) {
         undo_.erase(undo_.begin());
@@ -138,6 +187,7 @@ void SketchEditor::Undo() {
     redo_.push_back(std::exchange(data_, std::move(undo_.back())));
     undo_.pop_back();
     status_ = SolveSketch(data_);
+    freedom_.reset();
 }
 
 void SketchEditor::Redo() {
@@ -148,6 +198,7 @@ void SketchEditor::Redo() {
     undo_.push_back(std::exchange(data_, std::move(redo_.back())));
     redo_.pop_back();
     status_ = SolveSketch(data_);
+    freedom_.reset();
 }
 
 // --- Drawing ---
@@ -401,8 +452,21 @@ bool SketchEditor::TryConstrain(SketchConstraint constraint) {
     return false;
 }
 
-void SketchEditor::TryConstrainAll(const std::vector<SketchConstraint>& constraints) {
-    if (preview_ || constraints.empty()) {
+void SketchEditor::TryConstrainAll(const std::vector<SketchConstraint>& wanted) {
+    if (preview_) {
+        return;
+    }
+    // The solver does not notice every constraint that is there twice, and then counts too few ways to move.
+    const auto isThere = [this](const SketchConstraint& c) {
+        return std::any_of(data_.constraints.begin(), data_.constraints.end(), [&](const SketchConstraint& each) {
+            return each.kind == c.kind && !each.driven && !IsDimension(c.kind) &&
+                   std::is_permutation(each.points.begin(), each.points.end(), c.points.begin(), c.points.end()) &&
+                   std::is_permutation(each.curves.begin(), each.curves.end(), c.curves.begin(), c.curves.end());
+        });
+    };
+    std::vector<SketchConstraint> constraints;
+    std::copy_if(wanted.begin(), wanted.end(), std::back_inserter(constraints), [&](const auto& c) { return !isThere(c); });
+    if (constraints.empty()) {
         return;
     }
     // Mostly all of them fit, and then solving once is enough.
@@ -803,8 +867,9 @@ EditError SketchEditor::MovePoint(int point, const Vec2& to) {
         }
     }
     // Without the relations, for how far the sketch itself is defined
-    const auto solved = SolveSketch(moved, {point});
-    if (!solved.Ok()) {
+    EditError error;
+    const auto solved = SolveWithFormulas(moved, {point}, error);
+    if (!error.empty() || !solved.Ok()) {
         return "The constraints do not allow this move";
     }
     if (!moving_) {
