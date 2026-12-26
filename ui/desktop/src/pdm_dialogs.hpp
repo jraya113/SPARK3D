@@ -5,6 +5,9 @@
 #include <QDialog>
 #include <QUrl>
 
+#include <functional>
+#include <vector>
+
 class QCheckBox;
 class QComboBox;
 class QFormLayout;
@@ -120,6 +123,32 @@ private:
     QLineEdit* vault_ = nullptr;
     QLineEdit* copies_ = nullptr;
     QCheckBox* network_ = nullptr;
+};
+
+/// Asks for the name of a new document, and for the folder of the vault that it goes into.
+class PdmNewFileDialog final : public PdmDialog {
+public:
+    struct Folder {
+        services::pdm::Id id = 0;
+        QString path; // Empty for the top of the vault
+    };
+    /// `problemWith` says why the vault cannot have a file with this name in this folder, or nothing.
+    using Check = std::function<QString(const QString& name, const QString& folder)>;
+    PdmNewFileDialog(const QString& vault, const QString& name, const std::vector<Folder>& folders, services::pdm::Id folder, Check problemWith,
+                     QWidget* parent);
+    [[nodiscard]] QString Name() const;
+    [[nodiscard]] QString FolderPath() const;
+    [[nodiscard]] QString Comment() const;
+    [[nodiscard]] bool Keeps() const;
+
+private:
+    [[nodiscard]] QString Problem() const override;
+
+    Check problemWith_;
+    QLineEdit* name_ = nullptr;
+    QComboBox* folder_ = nullptr;
+    QPlainTextEdit* comment_ = nullptr;
+    QCheckBox* keep_ = nullptr;
 };
 
 /// Lists the files that go into the vault and asks what is new in them.
