@@ -382,11 +382,13 @@ TEST_F(DesktopComponentTest, AGlueJointShowsItsArea) {
         Select(upper);
         panel.findChild<QLineEdit*>("text")->setText("Epoxy");
         panel.findChild<QDoubleSpinBox*>("shearStrength")->setValue(20);
-        const auto facts = panel.findChild<QLabel*>("facts")->text();
+        const auto* label = panel.findChild<QLabel*>("facts");
+        const auto facts = label->text();
         EXPECT_TRUE(facts.contains("1200")) << facts.toStdString();
         EXPECT_TRUE(facts.contains("24000")) << facts.toStdString();
         QCoreApplication::processEvents();
-        EXPECT_GT(inputs->totalHeightForWidth(panel.width()), before + 40) << "the panel grows with the text";
+        // By at least one line. The number of lines depends on the font.
+        EXPECT_GE(inputs->totalHeightForWidth(panel.width()), before + label->fontMetrics().lineSpacing()) << "the panel grows with the text";
         Accept(panel, {});
     });
     ExpectAdded(FeatureType::GlueJoint, 3);
