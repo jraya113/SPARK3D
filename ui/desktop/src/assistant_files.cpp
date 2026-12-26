@@ -161,12 +161,18 @@ struct Wanted {
     QString error;
 };
 
+/// The server that a path leads to, also when it does so only after "/./" and the like are taken out.
+std::string ServerBehind(const QString& path) {
+    const std::string server = package::ServerOf(path.toStdString());
+    return server.empty() ? package::ServerOf(QDir::cleanPath(QDir::fromNativeSeparators(path)).toStdString()) : server;
+}
+
 /// `document` is the file of the open document, and `folder` where a name without one goes.
 Wanted WantedFile(const QString& asked, const QString& document, const QString& folder) {
     const auto wrong = [](const QString& reason) { return Wanted{{}, reason}; };
     QString file = QDir::fromNativeSeparators(asked.trimmed());
     // Windows signs in to a server that it is asked about, so look at the name only.
-    if (const auto server = package::ServerOf(file.toStdString()); !server.empty() && server != package::ServerOf(document.toStdString())) {
+    if (const auto server = ServerBehind(file); !server.empty() && server != package::ServerOf(document.toStdString())) {
         return wrong(Tr("Files on other computers are only written by the person"));
     }
     if (!QDir::isAbsolutePath(file) || file.startsWith(QLatin1Char(':'))) {
@@ -187,6 +193,16 @@ Wanted WantedFile(const QString& asked, const QString& document, const QString& 
     return {file, {}};
 }
 
+QString WhyNotInVault([[maybe_unused]] const QString& file) {
+#ifdef SPARK3D_HAS_PDM
+    if (const auto tracked = services::pdm::Workspace::Find(ToPath(file)); tracked && !tracked->checkedOut) {
+        return Tr("%1 belongs to a vault and is not checked out. Ask the person to check it out in the PDM tab, or choose another name")
+            .arg(QFileInfo(file).fileName());
+    }
+#endif
+    return {};
+}
+
 QString WhyNotReplace(const QString& file, const QJsonObject& input) {
     const QFileInfo info(file);
     if (info.isDir()) {
@@ -195,7 +211,7 @@ QString WhyNotReplace(const QString& file, const QJsonObject& input) {
     if ((info.exists() || info.isSymLink()) && !input["replace"].toBool()) {
         return Tr("%1 is there already. Choose another name, or ask the person whether to replace it").arg(QDir::toNativeSeparators(file));
     }
-    return {};
+    return WhyNotInVault(file);
 }
 
 QJsonObject About(const QString& file) {
@@ -347,13 +363,9 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         if (const QString reason = w->WhyNotOver(file); !reason.isEmpty()) {
             return Failed(reason);
         }
-#ifdef SPARK3D_HAS_PDM
-        if (const auto tracked = services::pdm::Workspace::Find(ToPath(file)); tracked && !tracked->checkedOut) {
-            return Failed(
-                Tr("%1 belongs to a vault and is not checked out. Ask the person to check it out in the PDM tab, or choose another name")
-                    .arg(QFileInfo(file).fileName()));
+        if (const QString reason = WhyNotInVault(file); !reason.isEmpty()) {
+            return Failed(reason);
         }
-#endif
         if (const QString reason = w->WriteDocument(file); !reason.isEmpty()) {
             return Failed(reason);
         }
@@ -485,7 +497,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
         }
         // Windows signs in to a server that it is asked about.
         const bool isLocal =
-            package::ServerOf(asked.toStdString()).empty() && QDir::isAbsolutePath(path) && !path.startsWith(QLatin1Char(':'));
+            ServerBehind(asked).empty() && QDir::isAbsolutePath(path) && !path.startsWith(QLatin1Char(':'));
         const auto kind = OwnFileOf(path);
         if (!isLocal || (kind != OwnFile::Part && kind != OwnFile::Assembly) || !QFileInfo(path).isFile()) {
             return {{},

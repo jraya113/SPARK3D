@@ -262,12 +262,36 @@ TEST_F(DesktopAssistantFilesTest, OnlySensiblePlacesAreWritten) {
         const auto refused = [&](const QString& file) { return Refusal(tool, {{"file", file}}); };
         EXPECT_NE(refused(QStringLiteral("//server/share/a.step")).find("other computers"), std::string::npos) << tool;
         EXPECT_NE(refused(QStringLiteral("\\\\server\\share\\a.step")).find("other computers"), std::string::npos) << tool;
+        // Windows can take the start out of these, and then a server is left.
+        EXPECT_FALSE(refused(QStringLiteral("/.//server/share/a.step")).empty()) << tool;
+        EXPECT_FALSE(refused(QStringLiteral("/x/..//server/share/a.step")).empty()) << tool;
         EXPECT_NE(refused(QStringLiteral("some/folder/a.step")).find("whole path"), std::string::npos) << tool;
         EXPECT_NE(refused(Path("missing/a.step")).find("no folder"), std::string::npos) << tool;
         EXPECT_NE(refused(Path("a?.step")).find("cannot be the name"), std::string::npos) << tool;
         EXPECT_NE(refused(QString()).find("cannot be the name"), std::string::npos) << tool;
     }
     EXPECT_FALSE(QDir(folder.path()).exists(QStringLiteral("missing")));
+}
+
+TEST_F(DesktopAssistantFilesTest, FilesOfAVaultHaveToBeCheckedOut) {
+    if (!workspace.findChild<QToolButton*>(QStringLiteral("pdmConnectButton"))) {
+        GTEST_SKIP() << "built without PDM";
+    }
+    Answer("add_feature", kBox);
+    const auto write = [this](const char* name, const QByteArray& content) {
+        QFile file(Path(name));
+        EXPECT_TRUE(file.open(QIODevice::WriteOnly) && file.write(content) == content.size());
+    };
+    write("a.step", "from the vault");
+    write("a.SPARK", "from the vault");
+    write(".spark3d-pdm.json", R"({"name": "Shop", "files": {"1": {"path": "a.step"}, "2": {"path": "a.SPARK"}}})");
+    EXPECT_NE(Refusal("export_model", {{"file", Path("a.step")}, {"replace", true}}).find("vault"), std::string::npos);
+    EXPECT_NE(Refusal("save_document", {{"file", Path("a.SPARK")}, {"replace", true}}).find("vault"), std::string::npos);
+    EXPECT_EQ(Content(Path("a.step")), "from the vault");
+    EXPECT_EQ(Content(Path("a.SPARK")), "from the vault");
+    write(".spark3d-pdm.json", R"({"name": "Shop", "files": {"1": {"path": "a.step", "checkedOut": true}}})");
+    Answer("export_model", {{"file", Path("a.step")}, {"replace", true}});
+    EXPECT_NE(Content(Path("a.step")), "from the vault");
 }
 
 TEST_F(DesktopAssistantFilesTest, AnAssistantExportsTheModel) {
