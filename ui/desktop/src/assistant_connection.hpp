@@ -11,6 +11,8 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -24,6 +26,11 @@ public:
     /// `busy` returns why the document cannot be changed right now, or an empty text.
     AssistantConnection(document::ICommandSession& session, std::function<QString()> busy, QObject* parent);
     ~AssistantConnection() override;
+
+    /// Runs an action in the thread of the document and waits for it. False when the connection ends.
+    using Runner = std::function<bool(const std::function<void()>& action)>;
+    /// Adds the tools that need more than the document, each time that the connection starts.
+    void SetMoreTools(std::function<std::vector<services::mcp::ExtraTool>(const Runner& run)> make) { moreTools_ = std::move(make); }
 
     /// False when another program uses the port. Port 0 takes a free one.
     bool Start(int port);
@@ -54,6 +61,7 @@ private:
 
     document::ICommandSession& session_;
     std::function<QString()> busy_;
+    std::function<std::vector<services::mcp::ExtraTool>(const Runner&)> moreTools_;
     std::unique_ptr<services::mcp::McpServer> server_;
     std::unique_ptr<QThread> thread_;
     std::unique_ptr<viewport::PicturePainter> painter_; // Made for the first picture

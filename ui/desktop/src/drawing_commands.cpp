@@ -1504,6 +1504,17 @@ void DesktopWorkspace::EditSheet(bool withDrawing) {
 
 // --- Export ---
 
+std::filesystem::path DesktopWorkspace::DwgProgram() const {
+#ifdef Q_OS_WIN
+    constexpr const char* kProgram = "/spark3d-dwg.exe";
+#else
+    constexpr const char* kProgram = "/spark3d-dwg";
+#endif
+    const auto program = dwgProgram_.empty() ? ToPath(QCoreApplication::applicationDirPath() + QString::fromLatin1(kProgram)) : dwgProgram_;
+    std::error_code ec;
+    return std::filesystem::is_regular_file(program, ec) ? program : std::filesystem::path();
+}
+
 void DesktopWorkspace::OnExportDrawing(DrawingFormat format) {
     if (!RequireBodiesToDraw()) {
         return;
@@ -1515,16 +1526,8 @@ void DesktopWorkspace::OnExportDrawing(DrawingFormat format) {
         return;
     }
     const bool dwg = format == DrawingFormat::Dwg;
-    auto program = dwgProgram_;
+    const auto program = dwg ? DwgProgram() : std::filesystem::path();
     if (dwg && program.empty()) {
-#ifdef Q_OS_WIN
-        constexpr const char* kProgram = "/spark3d-dwg.exe";
-#else
-        constexpr const char* kProgram = "/spark3d-dwg";
-#endif
-        program = ToPath(QCoreApplication::applicationDirPath() + QString::fromLatin1(kProgram));
-    }
-    if (std::error_code ec; dwg && !std::filesystem::is_regular_file(program, ec)) {
         Refuse(tr("DWG files cannot be written on this device. Export the sheet as DXF instead."));
         return;
     }

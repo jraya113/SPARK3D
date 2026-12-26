@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "assistant_connection.hpp"
+#include "assistant_files.hpp"
 #include "parameter_dialog.hpp"
 #include "settings.hpp"
 #include "theme.hpp"
@@ -48,6 +49,7 @@ QString DesktopWorkspace::BusyReason() const {
 AssistantConnection& DesktopWorkspace::Assistant() {
     if (!assistant_) {
         assistant_ = new AssistantConnection(session_, [this]() { return BusyReason(); }, this);
+        assistant_->SetMoreTools([this](const AssistantConnection::Runner& run) { return AssistantFiles::Tools(*this, run); });
         assistant_->SetReadOnly(Settings().value(kReadOnlySetting, false).toBool());
         connect(assistant_, &AssistantConnection::DocumentChanged, this, [this]() {
             ClearError();
@@ -82,8 +84,8 @@ void DesktopWorkspace::OnShowAssistant() {
     window->resize(560, 520);
     auto* layout = new QVBoxLayout(window);
 
-    auto* intro = new QLabel(tr("An AI program on this computer, such as Claude, can look at the open part, build features "
-                                "and rebuild an imported part with a history. It connects through the Model Context Protocol (MCP)."),
+    auto* intro = new QLabel(tr("An AI program on this computer, such as Claude, can look at the open part, build features, "
+                                "rebuild an imported part with a history, save and export files, and make drawings. It connects through the Model Context Protocol (MCP)."),
                              window);
     intro->setWordWrap(true);
     layout->addWidget(intro);

@@ -89,6 +89,11 @@ bool AssistantConnection::Start(int port) {
         emit ToolUsed(QString::fromStdString(tool), ok ? QString() : QString::fromStdString(error));
     });
     AddTools(*server_);
+    if (moreTools_) {
+        for (auto& tool : moreTools_([this](const std::function<void()>& action) { return OnDocumentThread(action); })) {
+            server_->AddTool(std::move(tool));
+        }
+    }
 
     std::promise<int> listening;
     auto started = listening.get_future();
