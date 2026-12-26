@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/viewport/viewport_types.hpp"
+#include "panel_place.hpp"
 #include "value_box.hpp"
 
 #include <QDialog>
@@ -11,6 +12,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -25,6 +27,7 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QRubberBand;
 class QScrollArea;
 class QSpinBox;
 class QToolButton;
@@ -226,6 +229,14 @@ private:
     /// The form of the current section, created on first use.
     QFormLayout* Form();
     void PlaceInHost();
+    /// The column that holds the panel, or null while the panel is not docked.
+    [[nodiscard]] QWidget* Column() const;
+    /// Moves the panel there. `at` is a place on the screen for its upper left corner, or empty for the usual one.
+    void GoTo(PanelPlace place, std::optional<QPoint> at);
+    /// Where the panel goes when the user lets go of its header here.
+    [[nodiscard]] PanelPlace PlaceUnder(const QPoint& cursor) const;
+    void Drag(const QPoint& cursor);
+    void EndDrag(const QPoint& cursor);
     /// The first click into a number selects all of it, so that typing replaces it. The next click sets the cursor.
     void SelectWholeNumber(QObject* watched, QEvent* event);
     [[nodiscard]] bool MayAccept();
@@ -266,7 +277,11 @@ private:
     QScrollArea* scroll_ = nullptr; // Holds the sections
     QPointer<QAbstractSpinBox> untouched_;    // Has the focus, and nobody has clicked or typed in it since
     QPointer<QAbstractSpinBox> clickedTwice_; // By the last click
-    QPoint dragFrom_;
+    PanelPlace place_ = PanelPlace::OverModel;
+    QToolButton* placeButton_ = nullptr;     // Null where panels have only one place
+    std::unique_ptr<QRubberBand> landing_;   // Shows where the panel goes while the user drags it
+    std::optional<QPoint> dragFrom_;         // The cursor in the panel, while the header is held
+    QPoint pressedAt_;                       // On the screen
     int width_ = 0;
     bool fitsWidth_ = true; // Wide fonts make a check box wider than a panel usually is
     bool moved_ = false; // By the user, so it stays there

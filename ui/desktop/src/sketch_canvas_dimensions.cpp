@@ -317,8 +317,10 @@ void SketchCanvas::EditSize(int constraint) {
         sizeBox_->setAlignment(Qt::AlignCenter);
         sizeBox_->setAccessibleName(tr("Size"));
         connect(sizeBox_, &QLineEdit::editingFinished, this, &SketchCanvas::TakeSizeBox);
+        connect(sizeBox_, &QLineEdit::textChanged, this, [this]() { update(); }); // Its width follows the text.
     }
     sizeBoxFor_ = constraint;
+    setFocusPolicy(Qt::TabFocus); // A click on another dimension must leave the box open.
     const bool inInches = unit_ == document::LengthUnit::Inch && found->kind != SketchConstraintKind::Angle;
     QString text = inInches ? InInches(found->value) : QString::number(found->value, 'g', 8);
     if (!found->formula.empty()) {
@@ -333,7 +335,7 @@ void SketchCanvas::EditSize(int constraint) {
     sizeBox_->raise();
     sizeBox_->selectAll();
     sizeBox_->setFocus();
-    emit Message(tr("Type the size and press Enter. Esc keeps it as it is."));
+    emit Message(tr("Type a size or a formula and press Enter. Click another dimension to use it in the formula."));
 }
 
 void SketchCanvas::PlaceSizeBox() {
@@ -342,7 +344,8 @@ void SketchCanvas::PlaceSizeBox() {
     }
     for (const auto& c : editor_.Data().constraints) {
         if (c.id == sizeBoxFor_) {
-            const QSize size(110, sizeBox_->sizeHint().height());
+            const int wanted = sizeBox_->fontMetrics().horizontalAdvance(sizeBox_->text()) + 24;
+            const QSize size(std::clamp(wanted, 110, 280), sizeBox_->sizeHint().height());
             const QPoint corner = LayOut(c).label.toPoint() - QPoint(size.width() / 2, size.height() / 2);
             const QRect place(QPoint(std::clamp(corner.x(), 0, std::max(width() - size.width(), 0)),
                                      std::clamp(corner.y(), 0, std::max(height() - size.height(), 0))),
@@ -353,8 +356,38 @@ void SketchCanvas::PlaceSizeBox() {
             return;
         }
     }
-    sizeBoxFor_ = 0; // Undone meanwhile
+    CloseSizeBox(); // Undone meanwhile
+}
+
+void SketchCanvas::CloseSizeBox() {
+    sizeBoxFor_ = 0;
+    setFocusPolicy(Qt::StrongFocus);
     sizeBox_->hide();
+}
+
+bool SketchCanvas::TakeSizeName(const QPointF& screen) {
+    if (sizeBoxFor_ == 0 || !sizeBox_->isVisible()) {
+        return false;
+    }
+    for (const auto& label : Labels()) {
+        if (!label.isDimension || !label.box.contains(screen)) {
+            continue;
+        }
+        const auto& all = editor_.Data().constraints;
+        const auto other = std::find_if(all.begin(), all.end(), [&](const auto& c) { return c.id == label.constraint; });
+        if (label.constraint != sizeBoxFor_ && other != all.end()) {
+            const QString name = QString::fromStdString(document::SizeName(*other));
+            const auto value = evaluator_ ? evaluator_(name) : std::nullopt;
+            if (value && std::abs(*value - other->value) > 1.0e-6) {
+                emit Message(tr("A parameter of this document has the name %1 too, so a formula cannot use this dimension. Rename the parameter first.").arg(name));
+            } else {
+                sizeBox_->insert(name);
+                sizeBox_->setModified(true);
+            }
+        }
+        return true;
+    }
+    return false;
 }
 
 void SketchCanvas::TakeSizeBox() {
@@ -362,8 +395,12 @@ void SketchCanvas::TakeSizeBox() {
         return; // Closed, which ends the editing once more
     }
     const int constraint = sizeBoxFor_;
+    const bool hadFocus = sizeBox_->hasFocus();
     if (sizeBox_->isModified()) {
-        const QString text = sizeBox_->text().trimmed();
+        QString text = sizeBox_->text().trimmed();
+        if (text.startsWith(QLatin1Char('='))) { // As in a spreadsheet
+            text.remove(0, 1);
+        }
         const auto& all = editor_.Data().constraints;
         const auto edited = std::find_if(all.begin(), all.end(), [&](const auto& c) { return c.id == constraint; });
         const auto size = ReadSize(text, edited != all.end() && edited->kind == SketchConstraintKind::Angle);
@@ -373,13 +410,11 @@ void SketchCanvas::TakeSizeBox() {
                 return; // It can be corrected.
             }
         } else {
-            sizeBoxFor_ = 0;
+            CloseSizeBox();
             Done(editor_.SetDimension(constraint, size->value, size->formula));
         }
     }
-    sizeBoxFor_ = 0;
-    const bool hadFocus = sizeBox_->hasFocus();
-    sizeBox_->hide();
+    CloseSizeBox();
     if (hadFocus) {
         setFocus();
     }

@@ -1,5 +1,6 @@
 #include "sketch_canvas.hpp"
 
+#include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/measurement.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -9,6 +10,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QPaintDevice>
 #include <QPainter>
 #include <QPainterPath>
 #include <QWheelEvent>
@@ -38,6 +40,7 @@ constexpr double kDragStart = 4.0;
 constexpr double kStraightDegrees = 3.0;
 constexpr double kFill = 0.75;       // Of the view, by what is in it after a fit
 constexpr double kEmptyHalf = 45.0;  // Millimetres to each side of the origin in an empty document
+constexpr double kSign = 18.0; // Pixels: a constraint in the sketch
 constexpr double kNearest = 0.5;     // Depth in millimetres. Closer points count as behind the camera.
 constexpr double kFarAway = 1.0e6;   // Pixels
 
@@ -100,20 +103,21 @@ ProfileCurve CurveOf(const sketch::ProjectedEdge2D& edge) {
     return {SketchCurveKind::Line, {}, 0.0};
 }
 
-QString Glyph(SketchConstraintKind kind) {
+/// The button in the ribbon that makes such a constraint has the same picture.
+QString IconOf(SketchConstraintKind kind) {
     switch (kind) {
-    case SketchConstraintKind::Horizontal: return QStringLiteral("H");
-    case SketchConstraintKind::Vertical: return QStringLiteral("V");
-    case SketchConstraintKind::Parallel: return QStringLiteral("//");
-    case SketchConstraintKind::Perpendicular: return QStringLiteral("L");
-    case SketchConstraintKind::Tangent: return QStringLiteral("T");
-    case SketchConstraintKind::Concentric: return QStringLiteral("O");
-    case SketchConstraintKind::Equal: return QStringLiteral("=");
-    case SketchConstraintKind::Symmetric: return QStringLiteral("S");
-    case SketchConstraintKind::Midpoint: return QStringLiteral("M");
-    case SketchConstraintKind::Fixed: return QStringLiteral("F");
+    case SketchConstraintKind::Horizontal: return QStringLiteral("horizontal");
+    case SketchConstraintKind::Vertical: return QStringLiteral("vertical");
+    case SketchConstraintKind::Parallel: return QStringLiteral("parallel");
+    case SketchConstraintKind::Perpendicular: return QStringLiteral("perpendicular");
+    case SketchConstraintKind::Tangent: return QStringLiteral("tangent");
+    case SketchConstraintKind::Concentric: return QStringLiteral("concentric");
+    case SketchConstraintKind::Equal: return QStringLiteral("equal");
+    case SketchConstraintKind::Symmetric: return QStringLiteral("symmetric");
+    case SketchConstraintKind::Midpoint: return QStringLiteral("sketch-midpoint");
+    case SketchConstraintKind::Fixed: return QStringLiteral("fix-point");
     case SketchConstraintKind::Coincident:
-    case SketchConstraintKind::PointOnCurve: return QStringLiteral("+");
+    case SketchConstraintKind::PointOnCurve: return QStringLiteral("coincident");
     default: return {};
     }
 }
@@ -149,6 +153,10 @@ void SketchCanvas::Open(document::SketchData sketch, const kernel::Plane3& plane
     around_ = std::move(around);
     lensSize_ = {};
     selection_ = {};
+    hover_ = {};
+    if (sizeBox_) {
+        CloseSizeBox();
+    }
     EndShape();
     tool_ = Tool::Select;
     construction_ = false;
@@ -184,6 +192,7 @@ void SketchCanvas::SetTool(Tool tool) {
     tool_ = tool;
     EndShape();
     draggedPoint_ = 0;
+    hover_ = {};
     if (tool != Tool::Select && tool != Tool::Dimension && tool != Tool::Constrain) {
         selection_ = {};
     }
@@ -193,7 +202,7 @@ void SketchCanvas::SetTool(Tool tool) {
     case Tool::Text: emit Message(tr("Click where the text starts.")); break;
     case Tool::ControlSpline: emit Message(tr("Click the points that pull the spline towards them. Double-click the last one.")); break;
     case Tool::Spline: emit Message(tr("Click the points of the spline. Double-click the last one.")); break;
-    case Tool::Project: emit Message(tr("Click a grey edge of the model to project it.")); break;
+    case Tool::Project: emit Message(tr("Click a face to project all of its edges, or click a single edge.")); break;
     case Tool::Trim: emit Message(tr("Click the piece to remove.")); break;
     case Tool::Extend: emit Message(tr("Click near the end to extend.")); break;
     case Tool::Split: emit Message(tr("Click where to split the line or arc.")); break;
@@ -210,8 +219,7 @@ void SketchCanvas::SetTool(Tool tool) {
 
 bool SketchCanvas::CancelTool() {
     if (sizeBox_ && sizeBox_->isVisible()) {
-        sizeBoxFor_ = 0; // Leaves the size as it was.
-        sizeBox_->hide();
+        CloseSizeBox(); // Leaves the size as it was.
         setFocus();
         return true;
     }
@@ -523,7 +531,7 @@ int SketchCanvas::CurveAt(const QPointF& screen) const {
     return nearest;
 }
 
-SketchCanvas::Snap SketchCanvas::SnapAt(const QPointF& screen) const {
+SketchCanvas::Snap SketchCanvas::PickAt(const QPointF& screen) const {
     Snap snap;
     snap.at = ToSketch(screen).value_or(Vec2{});
     double reach = reach_ * kPointReach;
@@ -574,7 +582,7 @@ SketchCanvas::Snap SketchCanvas::SnapAt(const QPointF& screen) const {
 
 SketchCanvas::Snap SketchCanvas::Straightened(const Snap& end) const {
     Snap out = end;
-    if (clicks_.empty() || end.point != 0 || end.curve != 0 || end.origin) {
+    if (clicks_.empty() || end.point != 0 || end.curve != 0 || end.origin || end.edge) {
         return out;
     }
     const Vec2& start = clicks_.back().at;
@@ -655,40 +663,46 @@ void SketchCanvas::FinishSpline() {
     }));
 }
 
+std::vector<Vec2> SketchCanvas::SamplesOf(const sketch::ProjectedEdge2D& edge) const {
+    return kernel::SampleCurve(CurveOf(edge), 96);
+}
+
+void SketchCanvas::DrawEdge(QPainter& painter, const sketch::ProjectedEdge2D& edge) const {
+    DrawCurve(painter, CurveOf(edge));
+}
+
 void SketchCanvas::ProjectAt(const QPointF& screen) {
-    const sketch::ProjectedEdge2D* nearest = nullptr;
-    double reach = reach_ * kPointReach;
-    for (const auto& edge : model_) {
-        const auto samples = kernel::SampleCurve(CurveOf(edge), 96);
-        if (samples.empty()) {
-            continue;
-        }
-        const double distance = PixelsTo(samples, screen);
-        if (distance < reach) {
-            reach = distance;
-            nearest = &edge;
-        }
-    }
-    const auto at = ToSketch(screen);
-    if (!nearest && at) {
-        const auto isNear = [&](const Vec2& place) { return Distance(ToScreen(place), screen) < reach_ * kPointReach; };
-        const bool isOrigin = isNear({});
-        const bool isSecond = isNear({0.0, at->v});
-        if (isOrigin || isSecond || isNear({at->u, 0.0})) {
+    const auto edges = EdgesAt(screen);
+    if (edges.empty()) {
+        const Axis axis = AxisAt(screen);
+        if (axis == Axis::None) {
+            emit Message(tr("There is no face or edge of the model here."));
+        } else {
             Done(editor_.Edit([&]() -> EditError {
-                isOrigin ? editor_.OriginPoint() : editor_.AxisLine(isSecond);
+                axis == Axis::Origin ? editor_.OriginPoint() : editor_.AxisLine(axis == Axis::Second);
                 return {};
             }));
-            emit Message(isOrigin ? tr("Projected the origin.") : tr("Projected the axis. It can carry constraints now."));
-            return;
+            emit Message(axis == Axis::Origin ? tr("Projected the origin.") : tr("Projected the axis. It can carry constraints now."));
         }
+        return;
     }
-    if (!nearest) {
-        emit Message(tr("There is no edge of the model here."));
-    } else if (Done(editor_.Project(*nearest))) {
-        emit Message(nearest->edgeId.empty() ? tr("Copied an edge of another part. It does not follow that part.")
-                                             : tr("Projected edge %1.").arg(QString::fromStdString(nearest->edgeId)));
+    int done = 0;
+    const bool isDone = Done(editor_.Edit([&]() -> EditError {
+        EditError first;
+        for (const std::size_t i : edges) {
+            const auto error = editor_.Project(model_[i]);
+            done += error.empty() ? 1 : 0;
+            first = first.empty() ? error : first;
+        }
+        return done > 0 ? EditError() : first;
+    }));
+    if (!isDone) {
+        return;
     }
+    const auto& edge = model_[edges.front()];
+    emit Message(edges.size() > 1       ? tr("Projected %1 edges of the face.").arg(done)
+                 : edge.edgeId.empty() ? tr("Copied an edge of another part. It does not follow that part.")
+                                       : tr("Projected edge %1.").arg(QString::fromStdString(edge.edgeId)));
 }
 
 void SketchCanvas::Click(const QPointF& screen) {
@@ -700,7 +714,8 @@ void SketchCanvas::Click(const QPointF& screen) {
         TakeClick(screen);
         return;
     }
-    Snap snap = SnapAt(screen);
+    const bool draws = tool_ == Tool::Point || tool_ == Tool::Text || IsSplineTool();
+    Snap snap = draws ? SnapAt(screen) : PickAt(screen);
     if (snap.origin && (tool_ == Tool::Dimension || tool_ == Tool::Constrain)) {
         Done(editor_.Edit([&]() -> EditError {
             snap.point = editor_.OriginPoint();
@@ -783,7 +798,7 @@ void SketchCanvas::ClickSelect(const QPointF& screen) {
             return;
         }
     }
-    const Snap snap = SnapAt(screen);
+    const Snap snap = PickAt(screen);
     if (snap.point != 0) {
         Toggle(selection_.points, snap.point);
     } else if (snap.curve != 0) {
@@ -812,6 +827,10 @@ void SketchCanvas::SelectWithin(const QRectF& box) {
 
 void SketchCanvas::mousePressEvent(QMouseEvent* event) {
     fitted_ = true;
+    snapsPaused_ = event->modifiers() & Qt::ControlModifier;
+    if (event->button() == Qt::LeftButton && TakeSizeName(event->position())) {
+        return;
+    }
     setFocus();
     cursor_ = event->position();
     if (event->button() == Qt::MiddleButton) {
@@ -856,7 +875,7 @@ void SketchCanvas::Press(const QPointF& at) {
             return;
         }
     }
-    draggedPoint_ = SnapAt(at).point;
+    draggedPoint_ = PickAt(at).point;
     if (draggedPoint_ == 0) {
         boxFrom_ = at;
     }
@@ -871,6 +890,10 @@ void SketchCanvas::mouseMoveEvent(QMouseEvent* event) {
         PanBy(cursor_ - *panFrom_);
         panFrom_ = cursor_;
     } else {
+        snapsPaused_ = event->modifiers() & Qt::ControlModifier;
+        if (event->buttons() == Qt::NoButton) {
+            HoverOver(event->position());
+        }
         Move(event->position(), event->buttons() & Qt::LeftButton);
     }
 }
@@ -1102,13 +1125,15 @@ std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
         return samples.size() == 2 ? Middle(samples[0], samples[1]) : samples[samples.size() / 3];
     };
     const QFontMetricsF metrics(font());
-    const auto add = [&](const SketchConstraint& c, QPointF at, const QString& text, bool isDimension) {
+    const auto addSize = [&](const SketchConstraint& c, const QPointF& at) {
+        // While a size is typed, the others show the names that its formula can use.
+        const QString text = sizeBoxFor_ != 0 ? QString::fromStdString(document::SizeName(c)) + QStringLiteral(" = ") + SizeText(c) : SizeText(c);
         const double wide = std::max(metrics.horizontalAdvance(text) + 6.0, 14.0);
-        out.push_back({c.id, QRectF(at.x() - 0.5 * wide, at.y() - 8.0, wide, 16.0), text, isDimension});
+        out.push_back({c.id, QRectF(at.x() - 0.5 * wide, at.y() - 8.0, wide, 16.0), text, true});
     };
     for (const auto& c : drawn.constraints) {
         if (document::IsDimension(c.kind)) {
-            add(c, LayOut(c).label, SizeText(c), true);
+            addSize(c, LayOut(c).label);
             continue;
         }
         if (!constraintsShown_) {
@@ -1119,7 +1144,8 @@ std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
                                         c.kind == SketchConstraintKind::Midpoint
                                         ? point(c.points[0])
                                         : onCurve(c.curves[0]));
-        add(c, at + QPointF(14.0 + 17.0 * glyphsOn[carrier]++, 13.0), Glyph(c.kind), false);
+        const QPointF center = at + QPointF(16.0 + (kSign + 2.0) * glyphsOn[carrier]++, 15.0);
+        out.push_back({c.id, QRectF(center.x() - 0.5 * kSign, center.y() - 0.5 * kSign, kSign, kSign), {}, false, IconOf(c.kind)});
     }
     return out;
 }
@@ -1138,22 +1164,16 @@ void SketchCanvas::DrawPreview(QPainter& painter) const {
         return;
     }
     if (tool_ == Tool::Fillet || tool_ == Tool::Chamfer) {
-        if (const Snap corner = SnapAt(cursor_); corner.point != 0) {
+        if (const Snap corner = PickAt(cursor_); corner.point != 0) {
             painter.setPen(QPen(CurrentTheme().accent, 1.5));
             painter.drawEllipse(ToScreen(corner.at), 7.0, 7.0);
         }
         return;
     }
     const bool isShape = CurrentShape().has_value();
-    const Snap end = isShape ? Aim(cursor_) : SnapAt(cursor_);
-    painter.setPen(QPen(QColor(QStringLiteral("#16a34a")), 1.5));
-    painter.setBrush(Qt::NoBrush);
-    const QPointF mark = ToScreen(end.at);
-    if (end.middle) {
-        painter.drawPolygon(QPolygonF{mark + QPointF(0.0, -7.0), mark + QPointF(7.0, 5.0), mark + QPointF(-7.0, 5.0)});
-    } else if (end.point != 0 || end.curve != 0 || end.origin) {
-        painter.drawEllipse(mark, 6.0, 6.0);
-    }
+    const bool draws = isShape || IsSplineTool() || tool_ == Tool::Point || tool_ == Tool::Text;
+    const Snap end = isShape ? Aim(cursor_) : draws ? SnapAt(cursor_) : PickAt(cursor_);
+    DrawSnap(painter, end, draws);
     if (isShape) {
         DrawShapePreview(painter, end);
         DrawSizes(painter, end.at);
@@ -1187,6 +1207,17 @@ void SketchCanvas::PaintCopy(QPainter& painter, const QSize& wanted) {
     }
     painter.setFont(font());
     Paint(painter);
+}
+
+const QImage& SketchCanvas::SignOf(const QString& icon, double ratio) {
+    const auto theme = CurrentTheme().dark ? icons::IconTheme::DesktopDark : icons::IconTheme::DesktopLight;
+    const int pixels = static_cast<int>(std::ceil((kSign - 2.0) * ratio));
+    const QString key = QStringLiteral("%1/%2/%3").arg(icon).arg(static_cast<int>(theme)).arg(pixels);
+    auto& picture = signs_[key];
+    if (picture.isNull()) {
+        picture = icons::RenderIcon(icon, theme, pixels);
+    }
+    return picture;
 }
 
 void SketchCanvas::DrawImages(QPainter& painter) {
@@ -1244,15 +1275,19 @@ void SketchCanvas::Paint(QPainter& painter) {
     if (tool_ == Tool::Project || !view_) {
         painter.setPen(QPen(tool_ == Tool::Project ? theme.faintText : theme.border, 1.2));
         for (const auto& edge : model_) {
-            DrawCurve(painter, CurveOf(edge));
+            DrawEdge(painter, edge);
         }
     }
+    DrawHover(painter);
 
     const auto& drawn = editor_.Data();
-    const bool complete = editor_.Status().dofStatus == sketch::DofStatus::FullyConstrained;
+    // Each curve tells for itself whether it can still move.
+    const auto& freedom = editor_.Freedom();
     const QColor selected(QStringLiteral("#ea580c"));
     const QColor projected = theme.dark ? QColor(0xe0, 0xb0, 0x50) : QColor(0xa1, 0x62, 0x07);
-    const QColor ink = complete ? theme.text : theme.accent;
+    const QColor loose = theme.dark ? QColor(0x4d, 0xa6, 0xff) : QColor(0x1a, 0x6f, 0xe8);
+    const QColor held = theme.dark ? QColor(0xff, 0xff, 0xff) : QColor(0x10, 0x14, 0x1a);
+    const auto inkOf = [&](const std::set<int>& isFree, int id) { return isFree.contains(id) ? loose : held; };
     painter.setBrush(Qt::NoBrush);
     for (const auto& curve : drawn.curves) {
         const bool isSelected = Contains(selection_.curves, curve.id);
@@ -1263,7 +1298,7 @@ void SketchCanvas::Paint(QPainter& painter) {
             }
             continue;
         }
-        painter.setPen(QPen(isSelected ? selected : curve.fixed ? projected : ink, isSelected ? 3.0 : 2.0,
+        painter.setPen(QPen(isSelected ? selected : curve.fixed ? projected : inkOf(freedom.curves, curve.id), isSelected ? 3.0 : 2.0,
                             curve.centerline ? Qt::DashDotLine : curve.construction ? Qt::DashLine : Qt::SolidLine));
         DrawCurve(painter, document::GeometryOf(drawn, curve));
         if (curve.kind == SketchCurveKind::ControlSpline) {
@@ -1272,13 +1307,14 @@ void SketchCanvas::Paint(QPainter& painter) {
         }
     }
     for (const auto& text : drawn.texts) {
-        const QColor color = Contains(selection_.points, text.anchor) ? selected : ink;
+        const QColor color = Contains(selection_.points, text.anchor) ? selected : inkOf(freedom.points, text.anchor);
         painter.setPen(QPen(color, 1.0));
         painter.setBrush(QColor(color.red(), color.green(), color.blue(), 60));
         painter.drawPath(PathOf(text));
     }
-    painter.setPen(QPen(ink, 1.5));
     for (const auto& at : document::LoosePointsOf(drawn)) {
+        const auto mark = std::find_if(drawn.points.begin(), drawn.points.end(), [&](const auto& p) { return p.at.u == at.u && p.at.v == at.v; });
+        painter.setPen(QPen(mark == drawn.points.end() ? loose : inkOf(freedom.points, mark->id), 1.5));
         const QPointF center = ToScreen(at); // A cross, so that it stands out from the ends of lines
         painter.drawLine(center - QPointF(6.0, 0.0), center + QPointF(6.0, 0.0));
         painter.drawLine(center - QPointF(0.0, 6.0), center + QPointF(0.0, 6.0));
@@ -1290,7 +1326,7 @@ void SketchCanvas::Paint(QPainter& painter) {
             continue;
         }
         const bool isSelected = Contains(selection_.points, point.id);
-        painter.setBrush(isSelected ? selected : point.fixed ? projected : ink);
+        painter.setBrush(isSelected ? selected : point.fixed ? projected : inkOf(freedom.points, point.id));
         painter.drawEllipse(ToScreen(point.at), isSelected ? 5.0 : 3.0, isSelected ? 5.0 : 3.0);
     }
 
@@ -1304,9 +1340,15 @@ void SketchCanvas::Paint(QPainter& painter) {
     DrawDimensions(painter);
     for (const auto& label : Labels()) {
         const bool isSelected = Contains(selection_.constraints, label.constraint);
-        painter.setPen(isSelected ? selected : theme.faintText);
-        painter.setBrush(label.isDimension ? theme.field : theme.surface);
+        const bool isHovered = hover_.constraint == label.constraint;
+        painter.setPen(isSelected ? QPen(selected, 2.0) : isHovered ? QPen(theme.accent, 2.0) : QPen(theme.faintText, 1.0));
+        painter.setBrush(isHovered ? theme.hover : label.isDimension ? theme.field : theme.surface);
         painter.drawRoundedRect(label.box, 3.0, 3.0);
+        if (!label.icon.isEmpty()) {
+            const double ratio = painter.device() ? painter.device()->devicePixelRatioF() : 1.0;
+            painter.drawImage(label.box.adjusted(1.0, 1.0, -1.0, -1.0), SignOf(label.icon, ratio));
+            continue;
+        }
         painter.setPen(isSelected ? selected : theme.text);
         painter.drawText(label.box, Qt::AlignCenter, label.text);
     }

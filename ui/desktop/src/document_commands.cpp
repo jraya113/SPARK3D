@@ -58,7 +58,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("openAction", tr("Open..."), "open", [this]() { OnOpen(); });
     add("openPartlyAction", tr("Open Partly..."), "load-parts", [this]() { OnOpenPartly(); });
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
-    add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
+    add("saveAsAction", tr("Save As..."), "save-as", [this]() { RunRegistryCommand("file.save_as"); });
     add("saveDrawingAsFileAction", tr("Save Drawing as File..."), "new-drawing", [this]() { OnSaveDrawingAsFile(); });
     add("saveAsPresentationAction", tr("Save as Presentation..."), "new-presentation", [this]() { OnSaveAsPresentation(); });
     add("closeAction", tr("Close"), "close-document", [this]() { OnCloseDocument(); });
@@ -358,7 +358,13 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         return;
     }
     if (id == "file.save_as") {
+#ifdef SPARK3D_HAS_PDM
+        if (OnFinishSketch() && !SaveNewIntoVault()) {
+            OnSaveAs();
+        }
+#else
         OnSaveAs();
+#endif
         return;
     }
     ClearError();

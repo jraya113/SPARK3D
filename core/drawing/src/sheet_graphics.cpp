@@ -13,6 +13,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <tuple>
 
@@ -982,6 +983,44 @@ DocumentInfo InfoOf(DocumentInfo info, std::optional<int> source) {
     return info;
 }
 
+DocumentInfo InfoOf(DocumentInfo info, const Sheet& sheet, const View& view) {
+    info = InfoOf(std::move(info), SourceOf(sheet, view));
+    KeepBodies(info, BodiesOf(sheet, view));
+    return info;
+}
+
+void KeepBodies(DocumentInfo& info, const std::vector<std::string>& bodies) {
+    if (bodies.empty()) {
+        return;
+    }
+    const std::set<std::string> kept(bodies.begin(), bodies.end());
+    // How many of `count` things are left, when each of them has the same share of the bodies.
+    const auto left = [&](const std::vector<std::string>& of, int count) {
+        const auto found = std::count_if(of.begin(), of.end(), [&](const std::string& body) { return kept.contains(body); });
+        return found == 0 ? 0 : std::max(1, static_cast<int>(std::lround(static_cast<double>(count) * static_cast<double>(found) / static_cast<double>(of.size()))));
+    };
+    for (std::size_t i = 0; i < info.parts.size(); ++i) {
+        info.parts[i].item = ItemOf(info.parts, i); // The same number as on the sheets that show everything
+    }
+    for (auto& part : info.parts) {
+        const int all = QuantityOf(part);
+        part.count = left(part.bodies, all);
+        if (part.count != all && part.mass > 0.0) {
+            part.values["totalMass"] = MassText(part.count * part.mass);
+        }
+    }
+    std::erase_if(info.parts, [](const Part& part) { return part.count == 0; });
+    for (auto& cut : info.cuts) {
+        cut.quantity = left(cut.bodies, cut.quantity);
+    }
+    std::erase_if(info.cuts, [](const CutPart& cut) { return cut.quantity == 0; });
+}
+
+std::string MassText(double kilograms) {
+    return kilograms <= 0.0 ? std::string() : kilograms < 1.0 ? NumberText(1000.0 * kilograms, 1) + " g"
+                                                              : NumberText(kilograms, 3) + " kg";
+}
+
 void SetSource(int source, std::vector<ModelBody>& bodies, std::vector<Arrangement>& arrangements, std::vector<FlatSheet>& flats) {
     const std::string prefix = SourcePrefix(source);
     for (auto& body : bodies) {
@@ -1008,6 +1047,11 @@ void SetSource(int source, DocumentInfo& info) {
     const std::string prefix = SourcePrefix(source);
     for (auto& part : info.parts) {
         for (auto& body : part.bodies) {
+            body = prefix + body;
+        }
+    }
+    for (auto& cut : info.cuts) {
+        for (auto& body : cut.bodies) {
             body = prefix + body;
         }
     }
@@ -1061,7 +1105,7 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
     }
     for (const auto& view : sheet.views) {
         if (view.annotations && ArrangementOf(sheet, view) == 0 && !IsUnfolded(view)) { // They stand where the parts belong.
-            DrawAnnotations(model.Annotations(SourceOf(sheet, view)), view, info.standard, out);
+            DrawAnnotations(model.Annotations(sheet, view), view, info.standard, out);
         }
     }
     for (const auto& dimension : sheet.dimensions) {
@@ -1094,15 +1138,14 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
         if (std::holds_alternative<OwnSign>(symbol.sign)) {
             DrawOwnSymbol(drawing, index, view, symbol, InfoOf(info, view ? std::optional(SourceOf(sheet, *view)) : std::nullopt), out);
         } else if (view) {
-            DrawSymbol(*view, symbol, InfoOf(info, SourceOf(sheet, *view)), out);
+            DrawSymbol(*view, symbol, InfoOf(info, sheet, *view), out);
         }
     }
     for (const auto& table : sheet.tables) {
         const View* view = FindView(sheet, table.view);
         const auto geometry = view ? model.Geometry(sheet, *view) : nullptr;
-        const auto source = view ? std::optional(SourceOf(sheet, *view)) : std::nullopt;
         const int first = info.sources.empty() ? 0 : info.sources.begin()->first;
-        DrawTable(sheet, table, geometry.get(), InfoOf(info, source), model.Annotations(source.value_or(first)), out);
+        DrawTable(sheet, table, geometry.get(), view ? InfoOf(info, sheet, *view) : InfoOf(info, std::nullopt), view ? model.Annotations(sheet, *view) : model.Annotations(first), out);
     }
     PutOnLayers(sheet, out);
     for (const auto& line : sheet.magnets) {
@@ -1165,6 +1208,7 @@ double SuggestScale(const Sheet& sheet, const Model& model, const View& base, bo
     Sheet scratch;
     View view;
     view.arrangement = base.arrangement;
+    view.bodies = base.bodies;
     view.source = base.source;
     view.frame = base.frame;
     const Vec2 size = SizeOf(*model.Geometry(scratch, view));
@@ -1359,6 +1403,8 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     const Vec2 size = SizeOf(face);
     View above;
     above.arrangement = front.arrangement;
+    above.source = front.source;
+    above.bodies = front.bodies;
     above.frame = {front.frame.right, Mul(TowardViewer(front.frame), -1.0)};
     const double depth = SizeOf(*model.Geometry(sheet, above)).v;
     const Room room = FreeRoom(sheet);
@@ -1399,6 +1445,8 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
 
     View corner;
     corner.arrangement = front.arrangement;
+    corner.source = front.source;
+    corner.bodies = front.bodies;
     // The corner between the three straight views, whichever side of the model the first one shows.
     const Vec3 toward = Unit(Add(Add(TowardViewer(front.frame), front.frame.right), front.frame.up));
     corner.frame.right = Unit(Cross(front.frame.up, toward));

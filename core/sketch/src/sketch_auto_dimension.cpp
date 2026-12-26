@@ -130,14 +130,31 @@ void SketchEditor::AddMissingSizes(const std::vector<SketchCurve>& curves, const
         high = {std::max(high.u, at(id).u), std::max(high.v, at(id).v)};
     }
     const double step = std::max(0.06 * std::max(high.u - low.u, high.v - low.v), 1.0); // Between two rows of sizes
-    const auto isDone = [&]() {
+    // The solver takes some constraints that only repeat others, and then counts too few ways to move.
+    const auto waysToMove = [&]() {
+        if (const auto freedom = FreedomOf(data_); freedom.isKnown) {
+            return freedom.ways;
+        }
         document::SketchData trial = data_;
         const auto solved = SolveSketch(trial);
-        return solved.Ok() && solved.dof == 0;
+        return solved.Ok() ? solved.dof : -1;
+    };
+    const auto isDone = [&]() { return waysToMove() == 0; };
+    const auto add = [&](const SketchConstraint& c) {
+        const document::SketchData before = data_;
+        const int ways = waysToMove();
+        if (ways == 0 || !TryConstrain(c)) {
+            return false;
+        }
+        if (waysToMove() >= ways) {
+            data_ = before;
+            return false;
+        }
+        return true;
     };
     const auto hasSize = [&](const SketchSelection& of) {
         if (const auto dimension = DimensionOf(of); dimension && dimension->constraint.value > kNothing) {
-            TryConstrain(dimension->constraint);
+            add(dimension->constraint);
         }
     };
     for (const auto& curve : curves) {
@@ -179,7 +196,7 @@ void SketchEditor::AddMissingSizes(const std::vector<SketchCurve>& curves, const
                 c.place = level ? Vec2{0.0, low.v - step * (rows + 1) - 0.5 * (a.v + b.v)}
                                 : Vec2{low.u - step * (columns + 1) - 0.5 * (a.u + b.u), 0.0};
             }
-            if (TryConstrain(c) && c.placed) {
+            if (add(c) && c.placed) {
                 ++(level ? rows : columns);
             }
         }

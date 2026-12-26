@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "drawing_body_choice.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
@@ -11,6 +12,7 @@
 #include "sign_form.hpp"
 #include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/noted_threads.hpp"
@@ -355,6 +357,31 @@ std::size_t DesktopWorkspace::CountOfBodies(int source) const {
     return drawn == drawingFile_->models.end() ? 0 : drawn->second.bodies.size();
 }
 
+std::vector<DesktopWorkspace::DrawnBody> DesktopWorkspace::DrawnBodies(int source) const {
+    if (!drawingFile_) {
+        return BodiesToDraw(source);
+    }
+    const auto drawn = drawingFile_->models.find(source);
+    return drawn == drawingFile_->models.end() ? std::vector<DrawnBody>{} : drawn->second.bodies;
+}
+
+std::vector<DesktopWorkspace::DrawnBody> DesktopWorkspace::BodiesToDraw(int source) const {
+    const auto features = session_.ListFeatures();
+    const auto notes = document::ReadBrowserNotes(session_);
+    std::vector<DrawnBody> bodies;
+    for (const auto& body : session_.ListBodies()) {
+        auto& drawn = bodies.emplace_back(DrawnBody{drawing::SourcePrefix(source) + body.id, NameOfPart(body.id)});
+        if (notes.bodyNames.contains(body.id) || document::ComponentOfBody(features, body.id).component) {
+            continue;
+        }
+        const auto maker = std::find_if(features.begin(), features.end(), [&](const auto& each) { return each.outputBodyId == body.id; });
+        if (maker != features.end() && !maker->name.empty()) {
+            drawn.step = QString::fromStdString(maker->name);
+        }
+    }
+    return bodies;
+}
+
 int DesktopWorkspace::ArrangementToStart(int source) const {
     if (!drawingFile_) {
         return presentation_ ? presentation_->shown : 0;
@@ -478,6 +505,7 @@ void DesktopWorkspace::OnBaseView() {
     auto* parts = AddArrangement(panel, choices, ArrangementToStart(source));
     const auto showParts = [&]() { panel.SetShown(parts, choices.size() > 1 && CountOfBodies(source) > 1); };
     showParts();
+    BodyChoice only(panel, DrawnBodies(source), {});
     auto* side = panel.AddChoice(QStringLiteral("orientation"), tr("Orientation:"), SideNames());
     side->setCurrentIndex(presentation_ ? kIsometric : 0);
     auto* scale = AddScale(panel, tr("Automatic"));
@@ -504,6 +532,7 @@ void DesktopWorkspace::OnBaseView() {
         view.annotations = annotations->isChecked();
         view.arrangement = choices[static_cast<std::size_t>(std::max(0, parts->currentIndex()))].second;
         view.source = source;
+        view.bodies = only.Chosen();
         view.name = name->text().trimmed().toStdString();
         view.showLabel = label->isChecked() && !view.name.empty();
         const auto typed = ScaleOf(scale);
@@ -524,6 +553,9 @@ void DesktopWorkspace::OnBaseView() {
         const auto view = baseFor(sheet);
         if (!view) {
             return Out::Failure(ScaleHelp().toStdString());
+        }
+        if (only.IsMissing()) {
+            return Out::Failure(BodyChoice::Help().toStdString());
         }
         if (drawingFile_ && !drawing::FindSource(drawing, source)) {
             drawing.sources.push_back({source, drawingFile_->models.at(source).file.toStdString()});
@@ -576,6 +608,7 @@ void DesktopWorkspace::OnBaseView() {
                 }
             }
             showParts();
+            only.SetBodies(DrawnBodies(source), {});
             showAnnotations();
             ClearError();
             preview();
@@ -696,6 +729,10 @@ void DesktopWorkspace::EditDrawingView(int id) {
     drawing::Frame frame = old.frame;
     bool isPictorial = old.pictorial;
     const bool mayFollow = hasParent && old.kind != ViewKind::Detail;
+    std::optional<BodyChoice> only;
+    if (side) {
+        only.emplace(panel, DrawnBodies(source), old.bodies);
+    }
     auto* scale = AddScale(panel, mayFollow ? tr("As its parent") : QString());
     if (mayFollow && old.scaleOfParent) {
         scale->setCurrentIndex(0);
@@ -768,6 +805,9 @@ void DesktopWorkspace::EditDrawingView(int id) {
             if (parts) {
                 view.arrangement = choices[static_cast<std::size_t>(parts->currentIndex())].second;
             }
+            if (only && !only->IsMissing()) {
+                view.bodies = only->Chosen();
+            }
             view.scaleOfParent = mayFollow && scale->currentText() == scale->itemText(0);
             view.scale = ScaleOf(scale).value_or(view.scale);
             view.hiddenLines = hidden->isChecked();
@@ -827,11 +867,12 @@ void DesktopWorkspace::EditDrawingView(int id) {
         }
     };
     const auto isScaleGood = [&]() { return ScaleOf(scale) || (mayFollow && scale->currentText() == scale->itemText(0)); };
+    const auto problem = [&]() { return !isScaleGood() ? ScaleHelp() : only && only->IsMissing() ? BodyChoice::Help() : QString(); };
     const auto preview = [&]() {
         Drawing next = drawing_.Get();
         change(next, next.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())], true);
         drawingCanvas_->SetPreview(std::move(next));
-        panel.SetMessage(isScaleGood() ? QString() : ScaleHelp());
+        panel.SetMessage(problem());
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, preview);
     if (side) {
@@ -854,7 +895,7 @@ void DesktopWorkspace::EditDrawingView(int id) {
         connect(drawingCanvas_, &DrawingCanvas::PlacingEnded, &panel, [&](bool isAccepted) { isAccepted ? panel.accept() : panel.reject(); });
         drawingCanvas_->StartPlacing(id, center);
     }
-    panel.SetCheck([&]() { return isScaleGood() ? QString() : ScaleHelp(); });
+    panel.SetCheck(problem);
     preview(); // Nothing else changes the sheet while the panel is open.
     const bool accepted = panel.Run();
     Drawing done = drawing_.Get();
@@ -1270,15 +1311,22 @@ void DesktopWorkspace::AddModelTable(drawing::TableKind kind, const QString& tit
     const auto& tables = shown.tables;
     // In a drawing of several files, a table belongs to the file that this view shows.
     const int source = DrawnIdInUse();
+    const auto* used = drawing::FindView(shown, drawingCanvas_->Selected());
+    for (const auto& each : shown.views) {
+        used = !used && drawing::SourceOf(shown, each) == source ? &each : used;
+    }
+    // A view of some of the bodies has lists of its own.
+    const auto bodies = used ? drawing::BodiesOf(shown, *used) : std::vector<std::string>{};
     int view = 0;
-    if (drawingFile_) {
+    if (drawingFile_ || !bodies.empty()) {
         for (const auto& each : shown.views) {
-            view = view == 0 && drawing::SourceOf(shown, each) == source ? each.id : view;
+            const bool isAlike = drawing::SourceOf(shown, each) == source && drawing::BodiesOf(shown, each) == bodies;
+            view = view == 0 && isAlike ? each.id : view;
         }
     }
     const auto old = std::find_if(tables.begin(), tables.end(), [&](const drawing::Table& table) {
         const auto* of = drawing::FindView(shown, table.view);
-        return table.kind == kind && (!drawingFile_ || (of && drawing::SourceOf(shown, *of) == source));
+        return table.kind == kind && (of ? drawing::SourceOf(shown, *of) == source && drawing::BodiesOf(shown, *of) == bodies : !drawingFile_ && bodies.empty());
     });
     if (old != tables.end()) {
         drawingCanvas_->SelectItem(old->id);

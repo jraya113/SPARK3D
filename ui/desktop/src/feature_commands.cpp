@@ -494,7 +494,7 @@ bool DesktopWorkspace::ChangeFeature(const FeatureNode& feature, const QString& 
 
 std::function<std::optional<double>(const QString&)> DesktopWorkspace::FormulaEvaluator() const {
     return [this](const QString& formula) -> std::optional<double> {
-        const auto value = session_.EvaluateFormula(formula.toStdString());
+        const auto value = inSketch_ ? EvaluateInOpenSketch(formula.toStdString()) : session_.EvaluateFormula(formula.toStdString());
         return value ? std::optional(value.value) : std::nullopt;
     };
 }

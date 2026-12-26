@@ -36,7 +36,7 @@ struct DesktopWorkspace::DrawnModel {
     std::vector<std::pair<QString, int>> arrangements; // See DrawingArrangements
     int shown = 0;                                     // The arrangement to start with
     std::vector<OverlayChoice> overlays;
-    std::vector<std::pair<std::string, QString>> bodies; // Their IDs in the drawing, and names
+    std::vector<DrawnBody> bodies;
     // What it was made from: the content of an open document, or these files.
     QString stamp;
     std::vector<std::pair<QString, QDateTime>> files;

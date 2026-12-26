@@ -6,6 +6,7 @@
 #include "text_outlines.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/hole_place.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -112,6 +113,32 @@ kernel::Vec2 CenterOf(const document::SketchData& sketch, const SketchSelection&
 }
 
 constexpr double kReach = 100000.0;
+
+/// The switches of the Snaps panel, with the names of their settings
+struct SnapSwitch {
+    bool SketchSnaps::*on;
+    const char* name;
+    const char* text;
+};
+constexpr SnapSwitch kSnapSwitches[]{
+    {&SketchSnaps::on, "on", QT_TRANSLATE_NOOP("DesktopWorkspace", "Snap while drawing")},
+    {&SketchSnaps::ends, "ends", QT_TRANSLATE_NOOP("DesktopWorkspace", "Corners, ends and points")},
+    {&SketchSnaps::middles, "middles", QT_TRANSLATE_NOOP("DesktopWorkspace", "Midpoints of lines")},
+    {&SketchSnaps::centers, "centers", QT_TRANSLATE_NOOP("DesktopWorkspace", "Centers of circles and arcs")},
+    {&SketchSnaps::quadrants, "quadrants", QT_TRANSLATE_NOOP("DesktopWorkspace", "Quadrants of circles and arcs")},
+    {&SketchSnaps::crossings, "crossings", QT_TRANSLATE_NOOP("DesktopWorkspace", "Intersections")},
+    {&SketchSnaps::curves, "curves", QT_TRANSLATE_NOOP("DesktopWorkspace", "Anywhere on a curve")},
+    {&SketchSnaps::model, "model", QT_TRANSLATE_NOOP("DesktopWorkspace", "Also on edges of the model")},
+};
+
+SketchSnaps SavedSnaps() {
+    SketchSnaps snaps;
+    const auto settings = Settings();
+    for (const auto& each : kSnapSwitches) {
+        snaps.*each.on = settings.value(QStringLiteral("sketch/snaps/") + QLatin1String(each.name), snaps.*each.on).toBool();
+    }
+    return snaps;
+}
 
 } // namespace
 
@@ -224,6 +251,8 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
             UpdateDocumentTitle();
         });
         sketchCanvas_->SetEvaluator(FormulaEvaluator());
+        sketchCanvas_->SetSnaps(SavedSnaps());
+        sketchCanvas_->SetFaceFinder([this](const QPointF& at) { return EdgesOfFaceAt(at); });
         connect(sketchCanvas_, &SketchCanvas::Picked, this, &DesktopWorkspace::OnSketchPicked);
         connect(sketchCanvas_, &SketchCanvas::ShapePlaced, this, [this]() {
             if (firstShape_ != FirstShape::None) {
@@ -278,6 +307,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
     // The XZ plane of the origin, and the planes along it, face the back of the model.
     const bool fromBehind = place.targetFaceId.empty() && place.plane.normal.y > 0.99999;
     sketchCanvas_->Open(refreshed.Data(), place.plane, std::move(model), std::move(corners), fromBehind);
+    UseParametersInSketch();
     if (viewport_) {
         viewport_->FinishTurn();
         viewBeforeSketch_ = viewport_->CaptureCameraState();
@@ -449,6 +479,74 @@ void DesktopWorkspace::OnSketchSlice() {
     UpdateSketchButtons();
 }
 
+void DesktopWorkspace::OnSketchSnaps() {
+    ParameterDialog dlg(tr("Snaps"), this);
+    SketchSnaps snaps = sketchCanvas_->Snaps();
+    std::vector<QCheckBox*> checks;
+    for (const auto& each : kSnapSwitches) {
+        checks.push_back(dlg.AddCheck(QStringLiteral("snap.") + QLatin1String(each.name), tr(each.text), snaps.*each.on));
+    }
+    const auto enable = [&checks](bool on) {
+        for (std::size_t i = 1; i < checks.size(); ++i) {
+            checks[i]->setEnabled(on);
+        }
+    };
+    connect(checks.front(), &QCheckBox::toggled, &dlg, enable);
+    enable(snaps.on);
+    dlg.AddNote(QStringLiteral("note"))->setText(tr("Hold Ctrl while drawing to click without snapping."));
+    if (dlg.Run()) {
+        auto settings = Settings();
+        for (std::size_t i = 0; i < checks.size(); ++i) {
+            snaps.*kSnapSwitches[i].on = checks[i]->isChecked();
+            settings.setValue(QStringLiteral("sketch/snaps/") + QLatin1String(kSnapSwitches[i].name), checks[i]->isChecked());
+        }
+        sketchCanvas_->SetSnaps(snaps);
+        emit StatusMessage(snaps.on ? tr("Clicks snap to the places you chose. Hold Ctrl to click without snapping.") : tr("Snaps are off."));
+    }
+    sketchCanvas_->setFocus();
+    UpdateSketchButtons();
+}
+
+kernel::Result<double> DesktopWorkspace::EvaluateInOpenSketch(const std::string& formula) const {
+    return sketchCanvas_->Editor().Evaluate(formula);
+}
+
+void DesktopWorkspace::UseParametersInSketch() {
+    document::ParameterTable table;
+    std::vector<document::ParameterInput> inputs;
+    for (const auto& parameter : session_.ListGlobalParameters()) {
+        inputs.push_back({parameter.name, parameter.expression});
+    }
+    if (!inputs.empty()) {
+        static_cast<void>(table.SetExpressions(inputs)); // The document has checked them.
+    }
+    sketchCanvas_->Editor().SetParameters(std::move(table));
+}
+
+std::vector<std::pair<std::string, std::string>> DesktopWorkspace::EdgesOfFaceAt(const QPointF& at) const {
+    std::vector<std::pair<std::string, std::string>> out;
+    if (!viewport_) {
+        return out;
+    }
+    const auto face = viewport_->ItemAt(at.x(), at.y(), viewport::SelectionFilter::Faces);
+    if (face.kind != viewport::SelectionKind::Face) {
+        return out;
+    }
+    const auto faces = session_.ListFaces(face.bodyId);
+    const auto found = std::find_if(faces.begin(), faces.end(), [&](const auto& each) { return each.id == face.subId; });
+    const auto shape = session_.GetBodyShape(face.bodyId);
+    if (!shape || found == faces.end()) {
+        return out;
+    }
+    const auto around = kernel::EdgesOfFace(shape.value, found->currentIndex);
+    for (const auto& edge : session_.ListEdges(face.bodyId)) {
+        if (std::find(around.begin(), around.end(), edge.currentIndex) != around.end()) {
+            out.emplace_back(face.bodyId, edge.id);
+        }
+    }
+    return out;
+}
+
 void DesktopWorkspace::SketchUndo(bool redo) {
     auto& editor = sketchCanvas_->Editor();
     redo ? editor.Redo() : editor.Undo();
@@ -460,14 +558,15 @@ void DesktopWorkspace::FitSketch() {
 }
 
 void DesktopWorkspace::UpdateSketchDofStatus() {
-    const auto& status = sketchCanvas_->Editor().Status();
+    const int ways = sketchCanvas_->Editor().WaysToMove();
     if (sketchCanvas_->Editor().Data().points.empty()) {
         dofStatusLabel_->clear();
         return;
     }
-    dofStatusLabel_->setText(tr("Sketch DOF: %1 (%2)")
-                                 .arg(QString::fromLatin1(sketch::DofStatusLabel(status.dofStatus)))
-                                 .arg(status.dof));
+    dofStatusLabel_->setText(sketchCanvas_->Editor().IsFullyConstrained() ? tr("Sketch: Fully Constrained")
+                             : ways == 1                                    ? tr("Sketch: 1 Dimension Needed")
+                             : ways > 0                                     ? tr("Sketch: %1 Dimensions Needed").arg(ways)
+                                                                            : tr("Sketch: Not Fully Constrained"));
     emit SketchStateChanged();
 }
 
@@ -491,6 +590,7 @@ void DesktopWorkspace::UpdateSketchButtons() {
                                                             (id == "sketch.open_ends" && sketchCanvas_->OpenEndsShown()) ||
                                                             (id == "sketch.keep_relations" && sketchCanvas_->RelationsKept()) ||
                                                             (id == "sketch.slice" && sketchSliced_) ||
+                                                            (id == "sketch.snaps" && sketchCanvas_->Snaps().on) ||
                                                             (sketchCanvas_->CurrentTool() == Tool::Constrain && id == constraintTool_));
         button->setChecked(isOn);
     }
@@ -523,7 +623,8 @@ shell::HostSketchState DesktopWorkspace::SketchState() const {
     state.construction = sketchCanvas_->ConstructionMode();
     state.hasSelection = !sketchCanvas_->Selection().Empty();
     if (!sketchCanvas_->Editor().Data().points.empty()) {
-        state.constraintStatus = sketch::DofStatusLabel(sketchCanvas_->Editor().Status().dofStatus);
+        state.constraintStatus = sketch::DofStatusLabel(sketchCanvas_->Editor().IsFullyConstrained() ? sketch::DofStatus::FullyConstrained
+                                                                                                     : sketchCanvas_->Editor().Status().dofStatus);
     }
     return state;
 }
@@ -594,6 +695,7 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
         return true;
     }
     if (id == "sketch.slice") { OnSketchSlice(); return true; }
+    if (id == "sketch.snaps") { OnSketchSnaps(); return true; }
     if (id == "sketch.show_constraints" || id == "sketch.hide_constraints") {
         const bool on = id == "sketch.show_constraints";
         sketchCanvas_->SetConstraintsShown(on);
@@ -913,8 +1015,8 @@ void DesktopWorkspace::OnSketchAutoDimension() {
     int added = 0;
     const auto error = editor.AutoDimension(sketchCanvas_->Selection(), {constraints->isChecked(), dimensions->isChecked(), center->isChecked()}, &added);
     if (EditedSketch(error, {})) {
-        const int left = editor.Status().dof;
-        emit StatusMessage(left == 0 ? tr("Added %1. The sketch is fully constrained.").arg(added)
+        const int left = editor.WaysToMove();
+        emit StatusMessage(editor.IsFullyConstrained() ? tr("Added %1. The sketch is fully constrained.").arg(added)
                                      : tr("Added %1. The sketch can still move in %2 ways.").arg(added).arg(left));
     }
 }

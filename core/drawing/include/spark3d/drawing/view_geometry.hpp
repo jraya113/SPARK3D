@@ -291,6 +291,8 @@ public:
     [[nodiscard]] bool Empty() const;
     /// `source` does not matter in a drawing with one model only.
     [[nodiscard]] const std::vector<ModelAnnotation>& Annotations(int source = 0) const;
+    /// Those on the bodies that a view shows, see View::bodies.
+    [[nodiscard]] std::vector<ModelAnnotation> Annotations(const Sheet& sheet, const View& view) const;
     /// Never null. `view` must belong to `sheet`, together with the views that it depends on.
     [[nodiscard]] std::shared_ptr<const ViewGeometry> Geometry(const Sheet& sheet, const View& view) const;
     /// The faces of a view as they are lit, between the places on the sheet of the corners `low` and `high`
@@ -309,6 +311,9 @@ public:
     void OnFinished(std::function<void()> call) const;
     /// How many views are being worked out, or wait for it.
     [[nodiscard]] int Waiting() const;
+    /// How often Geometry has returned a view that was `pending`. When this did not change while something was
+    /// made from views, all of them were finished. Waiting cannot tell, because a view may finish in between.
+    [[nodiscard]] int Guesses() const;
     /// Drops the views that wait. They stay `pending` until Continue. A view that is being worked
     /// out at this moment is still finished.
     void Stop() const;

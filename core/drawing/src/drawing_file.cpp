@@ -17,8 +17,16 @@ using nlohmann::json;
 // 2 added breaks, symbols and tables. 3 added own title blocks. 4 added both sides of a weld, exact
 // and reference sizes, and the annotations of the model. 5 added cable harnesses, and parts that are
 // drawn apart. 6 added ordinates, arc lengths, centers by hand, flat patterns, shading, sketches,
-// pictures, custom tables and the standard of the dimensions.
-constexpr int kVersion = 7;
+// pictures, custom tables and the standard of the dimensions. 8 added views of some of the bodies.
+constexpr int kVersion = 8;
+
+/// Version 7 would show all bodies and not say so. It still reads the drawings that need nothing newer.
+int VersionFor(const Drawing& drawing) {
+    const bool isLimited = std::any_of(drawing.sheets.begin(), drawing.sheets.end(), [](const Sheet& sheet) {
+        return std::any_of(sheet.views.begin(), sheet.views.end(), [](const View& view) { return !view.bodies.empty(); });
+    });
+    return isLimited ? kVersion : 7;
+}
 
 template <typename Enum>
 struct NamedValue {
@@ -298,6 +306,9 @@ json ToJson(const View& v) {
     if (!v.whole.empty()) {
         out["whole"] = v.whole;
     }
+    if (!v.bodies.empty()) {
+        out["bodies"] = v.bodies;
+    }
     if (!v.threads) {
         out["threads"] = false;
     }
@@ -343,6 +354,9 @@ View ViewFrom(const json& j) {
     v.cutUnfolds = !j.contains("cutUnfolds") || Switch(j, "cutUnfolds");
     for (const auto& body : ListIn(j, "whole")) {
         v.whole.push_back(body.get<std::string>());
+    }
+    for (const auto& body : ListIn(j, "bodies")) {
+        v.bodies.push_back(body.get<std::string>());
     }
     v.threads = !j.contains("threads") || Switch(j, "threads");
     v.arrangement = j.value("arrangement", 0);
@@ -907,7 +921,7 @@ kernel::Result<Sign> ParseSign(std::string_view text) {
 
 std::string Serialize(const Drawing& drawing) {
     json j;
-    j["version"] = kVersion;
+    j["version"] = VersionFor(drawing);
     j["nextId"] = drawing.nextId;
     j["projection"] = NameOf(kProjections, drawing.projection);
     j["standard"] = NameOf(kDimensionStandards, drawing.standard);

@@ -224,6 +224,7 @@ void DesktopWorkspace::ShowPdm(bool show) {
         action->setEnabled(!show && !inSketch_);
     }
     browserDock_->setVisible(!show && !atHome_);
+    ShowPanelColumn();
     navBar_->setVisible(!show);
     miniToolbar_->hide();
     pdmPage_->setVisible(show);
@@ -262,12 +263,27 @@ std::vector<QString> DesktopWorkspace::FilesItUses() const {
 }
 
 std::optional<bool> DesktopWorkspace::SaveNewIntoVault() {
-    if (!pdmPage_ || !pdmPage_->CanSaveNew()) {
+    if (!pdmPage_) {
+        if (!PdmPage::KnowsVault()) {
+            return std::nullopt;
+        }
+        MakePdmPage(); // The PDM tab was not opened yet.
+    }
+    const auto place = pdmPage_->PlaceForNew();
+    if (place == PdmPage::NewFile::NoVault || place == PdmPage::NewFile::MayNotAdd) {
         return std::nullopt;
     }
     QMessageBox box(QMessageBox::Question, tr("Save"), tr("Where do you want to save %1?").arg(documentName_), QMessageBox::Cancel, this);
     box.setObjectName(QStringLiteral("pdmSaveWhere"));
-    box.setInformativeText(tr("The vault %1 keeps every version of it.").arg(pdmPage_->VaultName()));
+    if (place == PdmPage::NewFile::NotConnected) {
+        box.setInformativeText(tr("The vault keeps every version of it. It is not connected yet, so SPARK3D connects first."));
+    } else if (place == PdmPage::NewFile::UsesOthers) {
+        box.setInformativeText(tr("The vault %1 keeps every version of it. It uses files that are not in the vault yet. For the vault, "
+                                  "choose a folder for it first. SPARK3D then puts it into the vault together with those files.")
+                                   .arg(pdmPage_->VaultName()));
+    } else {
+        box.setInformativeText(tr("The vault %1 keeps every version of it.").arg(pdmPage_->VaultName()));
+    }
     auto* vault = box.addButton(tr("In the Vault"), QMessageBox::AcceptRole);
     vault->setObjectName(QStringLiteral("pdmSaveInVault"));
     auto* elsewhere = box.addButton(tr("In a Folder"), QMessageBox::ActionRole);
@@ -277,7 +293,30 @@ std::optional<bool> DesktopWorkspace::SaveNewIntoVault() {
     if (box.clickedButton() == elsewhere) {
         return std::nullopt;
     }
-    return box.clickedButton() == vault && pdmPage_->SaveNew(this);
+    if (box.clickedButton() != vault) {
+        return false;
+    }
+    if (place == PdmPage::NewFile::NotConnected) {
+        // Connecting goes on in the background. Until then nothing is saved, so a window that wants to close stays open.
+        pdmPage_->ConnectFor([this, document = shown_]() {
+            if (document != shown_) {
+                return;
+            }
+            if (pdmPage_->PlaceForNew() == PdmPage::NewFile::Ready) {
+                pdmPage_->SaveNew(this);
+            } else if (!SaveNewIntoVault()) {
+                OnSaveAs();
+            }
+        });
+        return false;
+    }
+    if (place == PdmPage::NewFile::UsesOthers) {
+        if (OnSaveAs()) {
+            pdmPage_->Do(PdmCommand::AddDocument);
+        }
+        return false; // Adding goes on in the background, and needs this document.
+    }
+    return pdmPage_->SaveNew(this);
 }
 
 bool DesktopWorkspace::MayWriteTo(const QString& file) {

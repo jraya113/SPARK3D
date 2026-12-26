@@ -12,6 +12,7 @@
 #include <BRepMesh_DiscretAlgoFactory.hxx>
 
 #include <vtkActor.h>
+#include <vtkActorCollection.h>
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkMapper.h>
 #include <vtkNew.h>
@@ -23,6 +24,7 @@
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
@@ -133,6 +135,26 @@ TEST_F(ModelSceneTest, OriginPlanesAndAxesAreDrawnAndPicked) {
     EXPECT_TRUE(scene_.IsDatumDrawn("origin/y"));
     scene_.SelectDatum("origin/x"); // Selecting it in the tree shows where it is.
     EXPECT_TRUE(scene_.IsDatumDrawn("origin/x"));
+}
+
+TEST_F(ModelSceneTest, AllThreeOriginAxesAreEquallyLong) {
+    scene_.Sync(CaptureBodies(session_)); // From 0 to 100, 60 and 40
+    scene_.SetDatums(document::ListDatums(session_));
+    std::array<double, 3> longest{};
+    auto* props = renderer_->GetActors();
+    props->InitTraversal();
+    while (auto* actor = props->GetNextActor()) {
+        const double* bounds = actor->GetBounds();
+        const std::array<double, 3> size{bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4]};
+        for (std::size_t i = 0; i < 3; ++i) {
+            if (size[i] > 1.0 && size[(i + 1) % 3] < 1.0e-6 && size[(i + 2) % 3] < 1.0e-6) {
+                longest[i] = std::max(longest[i], size[i]);
+            }
+        }
+    }
+    EXPECT_GT(longest[0], 100.0);
+    EXPECT_NEAR(longest[1], longest[0], 1.0e-6);
+    EXPECT_NEAR(longest[2], longest[0], 1.0e-6);
 }
 
 TEST_F(ModelSceneTest, HomeKeepsTheGridOfAnEmptyPartInSight) {

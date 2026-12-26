@@ -427,6 +427,13 @@ TEST_F(DesktopWorkspaceTest, AnUnansweredDialogFailsTheTestInsteadOfBlockingIt) 
 
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
+#if defined(Q_OS_WIN)
+    // Without this folder the offscreen platform has no fonts there. It draws wide boxes instead, and
+    // panels cannot get as narrow as they are for a person.
+    if (!qEnvironmentVariableIsSet("QT_QPA_FONTDIR")) {
+        qputenv("QT_QPA_FONTDIR", qgetenv("WINDIR") + "/Fonts");
+    }
+#endif
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
     const QTemporaryDir settings; // The tests must not touch the settings of the person who runs them.

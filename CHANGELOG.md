@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Drawings of single bodies**: Base View and Automatic can show only the bodies that you check, so that each piece of a welded frame or another part with many bodies gets a sheet of its own. Sections, details, sizes, balloons, parts lists and cut lists follow, and parts keep their numbers. AI programs can ask for such sheets too. Older versions refuse drawings that use this.
 - **Files and drawings for AI programs**: An AI program that is connected through AI Assistant can save the open document, export it as STEP, STL, 3MF and other formats, make a dimensioned drawing with a title block, look at the sheets, and export them as PDF, DXF or DWG. It replaces an existing file only when told to. The manual says how to connect Google Antigravity.
 - **New documents straight into the PDM vault**: While SPARK3D is connected to a vault, Save asks whether a new document goes into the vault or into a folder. Add This Document does the same without a save window: type a name, and the document is in the vault, with no second copy.
 - **Help on the PDM buttons in Tablet mode**: Press and hold a button of the PDM window, or rest a mouse or pen on it, to see what it does, open the manual there or ask a question. They had no pop-up before.
@@ -222,6 +223,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Automatic drawings of large models**: Automatic could choose the scale while a view was still being worked out, so the same model got different scales. It now waits for all views.
 - **Automatic drawings on a sheet with notes**: Automatic no longer closes the program when the sheet already has a text note.
 - **Automatic drawings keep clear of the title block**: Dimensions no longer lie on the general notes beside it, nor hole notes on radii.
 - **From a drawing with several sheets to another document**: The program no longer closes at times when the last sheets of a drawing are shown and another tab is clicked.
