@@ -9,6 +9,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCursor>
+#include <QFontInfo>
 #include <QHBoxLayout>
 #include <QHelpEvent>
 #include <QKeyEvent>
@@ -18,6 +19,7 @@
 #include <QScreen>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QToolTip>
 #include <QVBoxLayout>
 
@@ -30,6 +32,7 @@ namespace {
 
 constexpr int kWidth = 300;
 constexpr int kGap = 4;
+constexpr int kTextPixels = 12;
 constexpr int kPollMs = 80;
 constexpr int kGraceMs = 450;
 constexpr int kHoldMs = 700; // As on the tablet
@@ -118,6 +121,10 @@ void HelpPopup::ShowOnHold() {
     hold_->setSingleShot(true);
     hold_->setInterval(kHoldMs);
     connect(hold_, &QTimer::timeout, this, &HelpPopup::Held);
+    scale_ = std::max(1.0, static_cast<double>(QFontInfo(root_->font()).pixelSize()) / kTextPixels);
+    for (auto* paragraph : {text_, note_}) {
+        paragraph->setFixedWidth(Scaled(kWidth));
+    }
 }
 
 void HelpPopup::Held() {
@@ -139,21 +146,34 @@ bool HelpPopup::FollowHold(QObject* watched, QEvent* event) {
     switch (event->type()) {
     case QEvent::MouseButtonPress:
         held_ = false;
+        opensMenu_ = false;
         pressed_.clear();
         if ((qobject_cast<QAbstractButton*>(widget) || qobject_cast<QMenu*>(widget)) && BelongsToRoot(widget)) {
             pressed_ = widget;
             pressedAt_ = static_cast<QMouseEvent*>(event)->position().toPoint();
             hold_->start();
+            const auto* button = qobject_cast<QToolButton*>(widget);
+            opensMenu_ = button && button->isEnabled() && button->menu() && button->popupMode() == QToolButton::InstantPopup;
         }
-        return false;
+        return opensMenu_; // Its menu would lie under the pop-up.
     case QEvent::MouseMove:
         if ((static_cast<QMouseEvent*>(event)->position().toPoint() - pressedAt_).manhattanLength() > QApplication::startDragDistance()) {
             hold_->stop();
         }
-        return held_ && widget == pressed_;
+        return (held_ || opensMenu_) && widget == pressed_;
     case QEvent::MouseButtonRelease:
         hold_->stop();
-        return std::exchange(held_, false) && widget == pressed_;
+        if (widget != pressed_) {
+            return false;
+        }
+        if (std::exchange(opensMenu_, false)) {
+            if (!std::exchange(held_, false) && widget->rect().contains(static_cast<QMouseEvent*>(event)->position().toPoint())) {
+                // The menu waits for a choice, which must not happen inside this event.
+                QTimer::singleShot(0, qobject_cast<QToolButton*>(widget), &QToolButton::showMenu);
+            }
+            return true;
+        }
+        return std::exchange(held_, false);
     default: return false;
     }
 }
@@ -174,7 +194,22 @@ QString HelpPopup::Leave() {
 }
 
 void HelpPopup::OpenManualHere() {
-    OpenManual(Leave());
+    if (!hold_ || !isVisible()) {
+        OpenManual(Leave());
+        return;
+    }
+    // The first time takes seconds on a tablet, so the pop-up says that something happens.
+    link_->setText(tr("Opening the manual..."));
+    constexpr int kPaintMs = 60;
+    QTimer::singleShot(kPaintMs, this, [this, topic = topic_]() {
+        while (QWidget* menu = QApplication::activePopupWidget()) {
+            if (!menu->close()) {
+                break;
+            }
+        }
+        OpenManual(topic);
+        hide();
+    });
 }
 
 void HelpPopup::AskHere() {
@@ -225,23 +260,23 @@ bool HelpPopup::ShowFor(const QString& name, const QString& note, const QRect& s
     QToolTip::hideText();
     UpdateColors();
     topic_ = topic->ids.first();
-    constexpr int kIconPixels = 28;
+    const int iconPixels = Scaled(28);
     icon_->setPixmap(icons::MakeIcon(topic->icon, icons::DesktopIconTheme())
-                         .pixmap(QSize(kIconPixels, kIconPixels), root_->devicePixelRatioF()));
+                         .pixmap(QSize(iconPixels, iconPixels), root_->devicePixelRatioF()));
     title_->setText(QStringLiteral("<b>%1</b>").arg(topic->title.toHtmlEscaped()));
     shortcut_->setText((shortcutOf_ ? shortcutOf_(topic->ids) : topic->shortcut).toHtmlEscaped());
     text_->setText(ToHtml(topic->summary));
     note_->setText(note.toHtmlEscaped());
     note_->setVisible(!note.isEmpty());
     const bool canAsk = QuestionListener::Current() != nullptr;
-    constexpr int kAskPixels = 20;
+    const int askPixels = Scaled(20);
     askIcon_->setPixmap(icons::MakeIcon(QStringLiteral("voice"), icons::DesktopIconTheme())
-                            .pixmap(QSize(kAskPixels, kAskPixels), root_->devicePixelRatioF()));
+                            .pixmap(QSize(askPixels, askPixels), root_->devicePixelRatioF()));
     askIcon_->setVisible(canAsk);
     ask_->setVisible(canAsk);
     for (auto* paragraph : {text_, note_}) {
         paragraph->ensurePolished();
-        paragraph->setFixedHeight(std::max(0, paragraph->heightForWidth(kWidth))); // The layout does not ask for it
+        paragraph->setFixedHeight(std::max(0, paragraph->heightForWidth(Scaled(kWidth)))); // The layout does not ask for it
     }
     layout()->activate();
     adjustSize();
@@ -287,11 +322,13 @@ void HelpPopup::UpdateColors() {
         return QString::fromLatin1(dark ? darkColor : light);
     };
     setStyleSheet(QStringLiteral("QFrame#helpPopup { background: %1; border: 1px solid %2; }"
-                                 "QLabel { background: transparent; color: %3; font-size: 12px; border: none; }"
-                                 "QLabel#helpTitle { font-size: 13px; }"
+                                 "QLabel { background: transparent; color: %3; font-size: %5px; border: none; }"
+                                 "QLabel#helpTitle { font-size: %6px; }"
                                  "QLabel#helpShortcut, QLabel#helpNote { color: %4; }")
                       .arg(pick("#ffffff", "#2e3642"), pick("#9aa3ae", "#6d7a8c"), pick("#2b2f36", "#f0f2f5"),
-                           pick("#5b636e", "#b4bdc9")));
+                           pick("#5b636e", "#b4bdc9"))
+                      .arg(Scaled(kTextPixels))
+                      .arg(Scaled(kTextPixels + 1)));
     const QString link = QStringLiteral("<a href=\"%1\" style=\"color: %2\">%3</a>");
     const QString color = pick("#0067a8", "#6cb2ff");
     link_->setText(link.arg(QStringLiteral("manual"), color, tr("Open in the manual")));
