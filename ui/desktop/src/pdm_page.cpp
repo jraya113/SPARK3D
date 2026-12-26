@@ -1770,7 +1770,11 @@ bool PdmPage::SaveNew(QWidget* parent) {
     std::ranges::sort(folders, [](const auto& a, const auto& b) { return a.path.compare(b.path, Qt::CaseInsensitive) < 0; });
     folders.insert(folders.begin(), {0, QString()});
     const auto placeOf = [this](const QString& name, const QString& folder) {
-        return (folder.isEmpty() ? QString() : folder + QLatin1Char('/')) + host_.withEnding(name);
+        const QString file = host_.withEnding(name);
+        if (folder.isEmpty()) {
+            return file;
+        }
+        return QString(folder + QLatin1Char('/') + file);
     };
     const auto problemWith = [&](const QString& name, const QString& folder) -> QString {
         if (!connected_) { // A look at another name can have ended it.
