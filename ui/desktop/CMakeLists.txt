@@ -43,6 +43,7 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_placing.cpp
     src/new_drawing_dialog.cpp
     src/new_drawing_dialog.hpp
+    src/drawing_body_choice.cpp
     src/drawing_commands.cpp
     src/drawing_panel.hpp
     src/drawing_item_commands.cpp

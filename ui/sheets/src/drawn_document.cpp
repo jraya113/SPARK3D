@@ -156,11 +156,6 @@ void Overwrite(std::vector<document::BomLine>& lines, const document::BomSetting
     }
 }
 
-std::string MassText(double kilograms) {
-    return kilograms <= 0.0 ? std::string() : kilograms < 1.0 ? drawing::NumberText(1000.0 * kilograms, 1) + " g"
-                                                              : drawing::NumberText(kilograms, 3) + " kg";
-}
-
 std::vector<std::vector<std::string>> VersionRows(const document::ICommandSession& session) {
     const auto table = session.Configurations();
     if (table.rows.empty()) {
@@ -303,7 +298,8 @@ drawing::DocumentInfo InfoOf(const document::ICommandSession& session, const std
     for (const auto& row : document::BomRows(lines, document::ReadBomSettings(session), document::BomView::Structured)) {
         const auto& line = row.line;
         auto& part = info.parts.emplace_back(drawing::Part{line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material, line.count, row.item});
-        part.values = {{"description", line.description}, {"revision", line.revision}, {"configuration", line.configuration}, {"mass", MassText(line.massKg)}, {"totalMass", MassText(line.massKg * line.count)}};
+        part.values = {{"description", line.description}, {"revision", line.revision}, {"configuration", line.configuration}, {"mass", drawing::MassText(line.massKg)}, {"totalMass", drawing::MassText(line.massKg * line.count)}};
+        part.mass = line.massKg;
         for (const auto& [property, text] : line.properties) {
             part.values[std::string(drawing::kPropertyColumn) + QString::fromStdString(property).toUpper().toStdString()] = text;
         }
@@ -313,6 +309,7 @@ drawing::DocumentInfo InfoOf(const document::ICommandSession& session, const std
         auto& cut = info.cuts.emplace_back();
         cut.name = row.name + (row.bent ? QCoreApplication::translate("Sheets", ", bent").toStdString() : std::string()) + (row.material.empty() ? "" : ", " + row.material);
         cut.quantity = row.quantity;
+        cut.bodies = row.bodyIds;
         cut.length = row.length;
         if (row.angles) {
             cut.angles = {row.startAngle, row.endAngle};

@@ -413,6 +413,20 @@ TEST_F(DesktopAssistantFilesTest, ThePersonDecidesAboutFiles) {
     Answer("save_document", {});
 }
 
+TEST_F(DesktopAssistantFilesTest, ASheetShowsSomeOfTheBodies) {
+    SavePlate();
+    Answer("add_feature", kBox);
+    Answer("save_document", {{"file", "Two bodies"}});
+    const auto body = QString::fromStdString(session.ListBodies()[1].id);
+    const auto step = QString::fromStdString(session.ListFeatures().back().name);
+    EXPECT_EQ(Answer("make_drawing", {})["bodies"].toInt(), 2);
+    EXPECT_EQ(Answer("make_drawing", {{"bodies", QJsonArray{body}}, {"sheet_name", "Box"}})["bodies"].toInt(), 1);
+    EXPECT_EQ(Answer("make_drawing", {{"bodies", QJsonArray{step}}})["bodies"].toInt(), step.isEmpty() ? 0 : 1) << "by the step that made it";
+    EXPECT_NE(Refusal("make_drawing", {{"bodies", QJsonArray{"Leg"}}}).find("The bodies are"), std::string::npos);
+    EXPECT_NE(Refusal("make_drawing", {{"bodies", QJsonArray{}}}).find("at least one"), std::string::npos);
+    EXPECT_EQ(Answer("export_drawing", {{"file", "Some.pdf"}})["sheets"].toInt(), 3);
+}
+
 TEST_F(DesktopAssistantFilesTest, OneDrawingShowsSeveralModels) {
     SavePlate();
     Answer("add_feature", kBox);

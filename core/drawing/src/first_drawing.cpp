@@ -233,7 +233,9 @@ private:
         only.symbols.clear();
         std::erase_if(only.tables, [&](const Table& each) { return each.id != list->id; });
         only.tables.front().view = 0;
-        for (const auto& area : Compose(alone, index, model_, info_).areas) {
+        auto listed = InfoOf(info_, front_.source);
+        KeepBodies(listed, front_.bodies);
+        for (const auto& area : Compose(alone, index, model_, listed).areas) {
             if (area.owner == list->id) {
                 return Box{0, area.low, area.high};
             }
@@ -478,9 +480,10 @@ kernel::Result<FirstDrawing> MakeFirstDrawing(Drawing& drawing, std::size_t inde
         return Out::Failure("The sheet already has views");
     }
     const auto source = info.sources.find(base.source);
+    const std::set<std::string> chosen(base.bodies.begin(), base.bodies.end());
     std::size_t bodies = 0;
     for (const auto& part : source != info.sources.end() ? source->second.parts : info.parts) {
-        bodies += part.bodies.size();
+        bodies += static_cast<std::size_t>(std::count_if(part.bodies.begin(), part.bodies.end(), [&](const std::string& body) { return chosen.empty() || chosen.contains(body); }));
     }
     const bool isAssembly = bodies > 1;
     const View front = BestFront(sheet, model, base, isAssembly);
@@ -519,7 +522,7 @@ kernel::Result<FirstDrawing> MakeFirstDrawing(Drawing& drawing, std::size_t inde
     if (!best) {
         return Out::Failure("The model is too large for this sheet. Choose larger paper in Sheet Setup");
     }
-    if (isAssembly && options.partsList && info.sources.contains(base.source)) {
+    if (isAssembly && options.partsList && (info.sources.contains(base.source) || !base.bodies.empty())) {
         for (auto& table : best->first.sheets[index].tables) {
             table.view = table.kind == TableKind::Parts && table.view == 0 ? best->second.views.front() : table.view;
         }

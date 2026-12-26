@@ -151,6 +151,8 @@ struct View {
     bool bendNotes = true; // Direction, angle and radius beside each bend of a flat pattern
     int arrangement = 0;      // Of a base view: how the parts stand, see Arrangement. 0 as they belong together
     int source = 0;           // Of a base view: the file that it shows, see Source. Ask SourceOf
+    /// Of a base view: the IDs of the bodies that it shows, and no others. Empty for all of them. Ask BodiesOf
+    std::vector<std::string> bodies{};
     bool isFree = false;      // Can be moved out of line with its parent
     std::vector<Overlay> overlays{};
     CenterOptions centers{}; // Only counts with `centerMarks`
@@ -645,6 +647,8 @@ bool AddBreak(View& view, const Vec2& from, const Vec2& to);
 [[nodiscard]] int ArrangementOf(const Sheet& sheet, const View& view);
 /// The source of the base view that a view was made from.
 [[nodiscard]] int SourceOf(const Sheet& sheet, const View& view);
+/// The bodies that the base view that a view was made from is limited to. Empty for all of them.
+[[nodiscard]] const std::vector<std::string>& BodiesOf(const Sheet& sheet, const View& view);
 /// What the IDs of bodies start with, so that the bodies of several files differ. Empty for 0, so that a
 /// drawing can move from its document into a file of its own.
 [[nodiscard]] std::string SourcePrefix(int source);

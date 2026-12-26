@@ -206,10 +206,7 @@ void DesktopWorkspace::TakeDrawnModel(int id, DrawnModel& into, double unit) {
     into.overlays = OverlayChoices();
     into.shown = presentation_ ? presentation_->shown : 0;
     into.kind = presentation_ ? DrawnModel::Kind::Presentation : IsAssembly() ? DrawnModel::Kind::Assembly : DrawnModel::Kind::Part;
-    into.bodies.clear();
-    for (const auto& body : session_.ListBodies()) {
-        into.bodies.emplace_back(drawing::SourcePrefix(id) + body.id, NameOfPart(body.id));
-    }
+    into.bodies = BodiesToDraw(id);
     into.files.clear();
     const auto add = [&](const QString& file) { into.files.emplace_back(file, QFileInfo(PresentFile(file)).lastModified()); };
     add(into.file);

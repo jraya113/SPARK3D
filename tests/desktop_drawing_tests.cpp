@@ -155,6 +155,63 @@ TEST_F(DesktopDrawingTest, AnExplodedViewIsDrawn) {
     EXPECT_DOUBLE_EQ(heightOf(2), 40.0);
 }
 
+TEST_F(DesktopDrawingTest, AViewShowsTheCheckedBodies) {
+    AddBox(10, 40, 20, {100, 0, 0});
+    AddBox(15, 40, 20, {200, 0, 0});
+    const auto widthOf = [this](std::size_t view) {
+        const auto geometry = Canvas().CurrentModel().Geometry(TheSheet(), TheSheet().views.at(view));
+        EXPECT_EQ(geometry->error, "");
+        return geometry->high.u - geometry->low.u;
+    };
+    const auto second = session.ListBodies()[1].id;
+    const auto third = session.ListBodies()[2].id;
+    const auto nameOf = [](QDialog& panel, int row) { return panel.findChild<QListWidget*>(QStringLiteral("bodyList"))->item(row)->text(); };
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+        auto* list = panel.findChild<QListWidget*>(QStringLiteral("bodyList"));
+        EXPECT_FALSE(list->isVisibleTo(&panel));
+        panel.findChild<QComboBox*>(QStringLiteral("bodies"))->setCurrentIndex(1);
+        EXPECT_TRUE(list->isVisibleTo(&panel));
+        ASSERT_EQ(list->count(), 3);
+        panel.findChild<QLineEdit*>(QStringLiteral("findBody"))->setText(nameOf(panel, 1));
+        EXPECT_TRUE(list->item(0)->isHidden());
+        EXPECT_FALSE(list->item(1)->isHidden());
+        panel.findChild<QPushButton*>(QStringLiteral("checkBodies"))->click();
+        EXPECT_EQ(list->item(0)->checkState(), Qt::Unchecked);
+        ClickBeside(0, 90);
+        Accept(panel);
+    });
+    ASSERT_EQ(TheSheet().views.size(), 2U) << refusal;
+    EXPECT_EQ(TheSheet().views[0].bodies, std::vector<std::string>{second});
+    EXPECT_NEAR(widthOf(0), 10.0, 1.0e-6);
+    EXPECT_NEAR(widthOf(1), 10.0, 1.0e-6);
+
+    Click(QStringLiteral("partsListButton"));
+    ASSERT_EQ(TheSheet().tables.size(), 1U);
+    EXPECT_EQ(TheSheet().tables[0].view, TheSheet().views[0].id);
+
+    // The panel of the view opens with them, and changes them.
+    WithPanel([&]() { emit Canvas().EditRequested(TheSheet().views[0].id); }, [&](QDialog& panel) {
+        auto* list = panel.findChild<QListWidget*>(QStringLiteral("bodyList"));
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("bodies"))->currentIndex(), 1);
+        EXPECT_EQ(list->item(1)->checkState(), Qt::Checked);
+        list->item(1)->setCheckState(Qt::Unchecked);
+        list->item(2)->setCheckState(Qt::Checked);
+        Accept(panel);
+    });
+    EXPECT_EQ(TheSheet().views[0].bodies, std::vector<std::string>{third});
+    EXPECT_NEAR(widthOf(1), 15.0, 1.0e-6);
+    Edit(TheSheet().views[0].id, {{"bodies", 0}});
+    EXPECT_TRUE(TheSheet().views[0].bodies.empty());
+    EXPECT_NEAR(widthOf(0), 215.0, 1.0e-6);
+}
+
+TEST_F(DesktopDrawingTest, AViewOfNoBodyIsRefused) {
+    AddBox(10, 40, 20, {100, 0, 0});
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) { Accept(panel, {{"bodies", 1}}); });
+    EXPECT_NE(refusal.find("at least one body"), std::string::npos) << refusal;
+    EXPECT_TRUE(TheSheet().views.empty());
+}
+
 TEST_F(DesktopDrawingTest, CancellingBaseViewLeavesTheSheetEmpty) {
     ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
         EXPECT_FALSE(Canvas().Graphics().strokes.empty());

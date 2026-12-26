@@ -17,6 +17,8 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepLib.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRep_Builder.hxx>
@@ -1576,13 +1578,13 @@ bool StandAlike(const TopoDS_Shape& a, const TopoDS_Shape& b) {
 }
 
 /// Adds the sizes that lie in the plane of the view.
-void AddSizes(const std::vector<ModelDimension>& dimensions, const Frame& frame, ViewGeometry& out) {
+void AddSizes(const std::vector<ModelDimension>& dimensions, const std::function<bool(const ModelDimension&)>& isShown, const Frame& frame, ViewGeometry& out) {
     constexpr double kLean = 1.0e-4; // Sine of an angle that counts as none
     const Vec3 toward = TowardViewer(frame);
     const auto reach = [](const Vec3& a) { return std::sqrt(Dot(a, a)); };
     for (const auto& each : dimensions) {
         const Vec3 normal = Unit(Cross(each.frame.right, each.frame.up));
-        if (each.flat && reach(Cross(normal, toward)) > kLean) {
+        if ((each.flat && reach(Cross(normal, toward)) > kLean) || !isShown(each)) {
             continue;
         }
         ViewSize size;
@@ -1641,6 +1643,72 @@ void AddSizes(const std::vector<ModelDimension>& dimensions, const Frame& frame,
     }
 }
 
+/// The bodies that a view is limited to, or empty for all of them.
+using Choice = std::set<std::string>;
+
+constexpr double kTouch = 1.0e-3; // mm between things that count as touching
+
+Bnd_Box BoxAround(const TopoDS_Shape& shape) {
+    Bnd_Box box;
+    BRepBndLib::Add(shape, box);
+    if (!box.IsVoid()) {
+        box.Enlarge(kTouch);
+    }
+    return box;
+}
+
+double DistanceBetween(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    const BRepExtrema_DistShapeShape found(a, b);
+    return found.IsDone() ? found.Value() : std::numeric_limits<double>::max();
+}
+
+/// The places on the model that a size holds on to.
+std::vector<Vec3> PointsOf(const ModelSize& size) {
+    std::vector<Vec3> out;
+    for (const auto& place : size.places) {
+        if (place.outline.empty()) {
+            out.push_back(place.point);
+        }
+        out.insert(out.end(), place.outline.begin(), place.outline.end());
+    }
+    return out;
+}
+
+/// The bodies that all of these points are on, or closest to. More than one where they touch. None when
+/// no body reaches all of the points.
+Choice OwnersOf(const std::vector<Vec3>& points, const std::vector<Body>& bodies, const std::vector<Bnd_Box>& boxes) {
+    std::vector<std::size_t> near;
+    for (std::size_t i = 0; i < bodies.size(); ++i) {
+        const auto isInside = [&](const Vec3& p) { return !boxes[i].IsOut(gp_Pnt(p.x, p.y, p.z)); };
+        if (bodies[i].id != kWeldBody && !boxes[i].IsVoid() && std::all_of(points.begin(), points.end(), isInside)) {
+            near.push_back(i);
+        }
+    }
+    Choice out;
+    if (near.size() == 1) {
+        out.insert(bodies[near.front()].id);
+        return out;
+    }
+    std::vector<double> away;
+    for (const auto i : near) {
+        double most = 0.0;
+        for (const auto& p : points) {
+            most = std::max(most, DistanceBetween(BRepBuilderAPI_MakeVertex(gp_Pnt(p.x, p.y, p.z)).Shape(), bodies[i].shape));
+        }
+        away.push_back(most);
+    }
+    for (std::size_t k = 0; k < near.size(); ++k) {
+        if (away[k] < *std::min_element(away.begin(), away.end()) + kTouch) {
+            out.insert(bodies[near[k]].id);
+        }
+    }
+    return out;
+}
+
+bool HaveCommon(const Choice& a, const Choice& b) {
+    return std::any_of(a.begin(), a.end(), [&](const std::string& each) { return b.contains(each); });
+}
+
 } // namespace
 
 struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
@@ -1661,11 +1729,69 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
     };
     std::map<std::string, Moved> overlaid;
 
+    std::vector<std::pair<std::string, Bnd_Box>> extents; // Around each body, for what stands for a view until it is finished
+    std::vector<Choice> annotated;                        // The bodies that each annotation is on
+
+    // Found when the first view of some of the bodies needs them. Only for a job, see Work.
+    std::vector<Bnd_Box> boxes;
+    std::map<std::string, Choice> sized; // By the ID of the size
+    std::map<std::size_t, Choice> joined; // By the index of a weld bead: the bodies that it touches
+
+    const std::vector<Bnd_Box>& Boxes() {
+        if (boxes.empty()) {
+            std::transform(bodies.begin(), bodies.end(), std::back_inserter(boxes), [](const Body& body) { return BoxAround(body.shape); });
+        }
+        return boxes;
+    }
+
+    bool IsSizeOf(const ModelDimension& size, const Choice& chosen) {
+        if (chosen.empty()) {
+            return true;
+        }
+        const auto [it, isNew] = sized.try_emplace(size.id);
+        if (isNew) {
+            it->second = OwnersOf(PointsOf(size.size), bodies, Boxes());
+        }
+        return HaveCommon(it->second, chosen);
+    }
+
+    /// The bodies that a view of `chosen` draws. A weld is there when all that it joins is.
+    std::vector<Body> Limited(const Choice& chosen) {
+        std::vector<Body> out;
+        for (std::size_t i = 0; i < bodies.size(); ++i) {
+            if (bodies[i].id != kWeldBody) {
+                if (chosen.contains(bodies[i].id)) {
+                    out.push_back(bodies[i]);
+                }
+                continue;
+            }
+            const auto [it, isNew] = joined.try_emplace(i);
+            for (std::size_t k = 0; isNew && k < bodies.size(); ++k) {
+                if (bodies[k].id != kWeldBody && !Boxes()[i].IsOut(Boxes()[k]) && DistanceBetween(bodies[i].shape, bodies[k].shape) < kTouch) {
+                    it->second.insert(bodies[k].id);
+                }
+            }
+            if (!it->second.empty() && std::includes(chosen.begin(), chosen.end(), it->second.begin(), it->second.end())) {
+                out.push_back(bodies[i]);
+            }
+        }
+        return out;
+    }
+
+    static std::string KeyOf(const Choice& chosen) {
+        std::string key = chosen.empty() ? "" : " only";
+        for (const auto& body : chosen) {
+            key += ' ' + std::to_string(body.size()) + ':' + body;
+        }
+        return key;
+    }
+
     /// The parts that stand somewhere else in this overlay than in the view.
-    const Moved& PartsOf(const Overlay& overlay, int arrangement) {
+    const Moved& PartsOf(const Overlay& overlay, int arrangement, const Choice& chosen) {
         std::ostringstream key;
         key.precision(12);
-        key << static_cast<int>(overlay.kind) << ' ' << overlay.arrangement << ' ' << overlay.value << ' ' << arrangement << ' ' << overlay.target;
+        key << static_cast<int>(overlay.kind) << ' ' << overlay.arrangement << ' ' << overlay.value << ' ' << arrangement << ' ' << overlay.target << KeyOf(chosen);
+        const auto isShown = [&](const std::string& body) { return chosen.empty() || chosen.contains(body); };
         const auto [it, isNew] = overlaid.try_emplace(key.str());
         if (!isNew) {
             return it->second;
@@ -1687,7 +1813,7 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
                 for (const auto& body : bodies) {
                     const Vec3 by = shiftOf(overlay.arrangement, body.id);
                     const Vec3 way = Add(by, Mul(shiftOf(arrangement, body.id), -1.0));
-                    if (body.id == kWeldBody || std::hypot(way.x, way.y, way.z) < kSame || (overlay.arrangement != 0 && to->hidden.contains(body.id))) {
+                    if (body.id == kWeldBody || !isShown(body.id) || std::hypot(way.x, way.y, way.z) < kSame || (overlay.arrangement != 0 && to->hidden.contains(body.id))) {
                         continue;
                     }
                     gp_Trsf motion;
@@ -1704,7 +1830,7 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
                 const kernel::Shape drawn = kernel::WithoutMeshes(part.shape);
                 const TopoDS_Shape& shape = kernel::OcctShape(drawn);
                 const auto was = std::find_if(bodies.begin(), bodies.end(), [&](const Body& each) { return each.id == part.id; });
-                if (!shape.IsNull() && (was == bodies.end() || !StandAlike(was->shape, shape))) {
+                if (!shape.IsNull() && isShown(part.id) && (was == bodies.end() || !StandAlike(was->shape, shape))) {
                     found.push_back(BRepBuilderAPI_Copy(shape).Shape());
                 }
             }
@@ -1713,9 +1839,22 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
         return it->second;
     }
 
-    ViewGeometry Arranged(int id, const Frame& frame, const Cuts& cuts, std::vector<ShadedShape>& seen) const {
+    ViewGeometry Arranged(int id, const Choice& chosen, const Frame& frame, const Cuts& cuts, std::vector<ShadedShape>& seen) {
+        if (chosen.empty()) {
+            return Arranged(id, bodies, frame, cuts, seen);
+        }
+        const auto some = Limited(chosen);
+        if (some.empty()) {
+            ViewGeometry lost;
+            lost.error = "The bodies that this view shows are gone";
+            return lost;
+        }
+        return Arranged(id, some, frame, cuts, seen);
+    }
+
+    ViewGeometry Arranged(int id, const std::vector<Body>& of, const Frame& frame, const Cuts& cuts, std::vector<ShadedShape>& seen) const {
         if (id == 0) {
-            return Compute(bodies, {}, frame, cuts, seen);
+            return Compute(of, {}, frame, cuts, seen);
         }
         const auto it = std::find_if(arrangements.begin(), arrangements.end(), [id](const Arrangement& each) { return each.id == id; });
         if (it == arrangements.end()) {
@@ -1725,7 +1864,7 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
         }
         std::vector<Body> placed;
         std::vector<Trail> trails;
-        for (const auto& body : bodies) {
+        for (const auto& body : of) {
             // Weld beads belong to the parts together.
             if (it->hidden.contains(body.id) || body.id == kWeldBody) {
                 continue;
@@ -1755,10 +1894,10 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
     bool background = false;
     bool stopped = false;
     bool abandoned = false; // The model is gone.
+    mutable int guesses = 0;
     std::set<std::string> asked;
     std::function<void()> finished;
-    std::vector<Vec3> corners;        // Of the boxes around the bodies
-    mutable std::mutex mutex;         // For everything here but the bodies and corners
+    mutable std::mutex mutex;         // For everything here but the bodies and extents
     std::condition_variable changed;
 
     /// Runs `job` at once, or later when this model works in the background, and waits for it a moment.
@@ -1799,14 +1938,27 @@ struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
     }
 
     /// What stands for a view until it is finished.
-    [[nodiscard]] std::shared_ptr<const ViewGeometry> Placeholder(const Frame& frame) const {
+    [[nodiscard]] std::shared_ptr<const ViewGeometry> Placeholder(const Frame& frame, const Choice& chosen) const {
+        ++guesses;
         ViewGeometry out;
         out.pending = true;
-        for (const auto& corner : corners) {
-            const Vec2 at = Project(frame, corner);
-            const bool isFirst = &corner == &corners.front();
-            out.low = isFirst ? at : Vec2{std::min(out.low.u, at.u), std::min(out.low.v, at.v)};
-            out.high = isFirst ? at : Vec2{std::max(out.high.u, at.u), std::max(out.high.v, at.v)};
+        bool isFirst = true;
+        for (const auto& [body, bounds] : extents) {
+            if (!chosen.empty() && !chosen.contains(body)) {
+                continue;
+            }
+            const gp_Pnt low = bounds.CornerMin();
+            const gp_Pnt high = bounds.CornerMax();
+            for (const double x : {low.X(), high.X()}) {
+                for (const double y : {low.Y(), high.Y()}) {
+                    for (const double z : {low.Z(), high.Z()}) {
+                        const Vec2 at = Project(frame, {x, y, z});
+                        out.low = isFirst ? at : Vec2{std::min(out.low.u, at.u), std::min(out.low.v, at.v)};
+                        out.high = isFirst ? at : Vec2{std::max(out.high.u, at.u), std::max(out.high.v, at.v)};
+                        isFirst = false;
+                    }
+                }
+            }
         }
         return std::make_shared<const ViewGeometry>(std::move(out));
     }
@@ -1832,6 +1984,14 @@ Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotat
             impl_->bodies.push_back({kWeldBody, BRepBuilderAPI_Copy(kernel::OcctShape(bead)).Shape(), {}, {0.62, 0.60, 0.57}});
         }
     }
+    if (!impl_->annotations.empty()) { // Now, because later another thread may be at work on the bodies.
+        std::vector<Bnd_Box> boxes;
+        std::transform(impl_->bodies.begin(), impl_->bodies.end(), std::back_inserter(boxes), [](const Body& body) { return BoxAround(body.shape); });
+        for (const auto& annotation : impl_->annotations) {
+            const auto* size = std::get_if<ModelSize>(&annotation.content);
+            impl_->annotated.push_back(OwnersOf(size && !size->places.empty() ? PointsOf(*size) : std::vector<Vec3>{annotation.tip}, impl_->bodies, boxes));
+        }
+    }
 }
 
 std::shared_ptr<Model> Model::Of(std::map<int, ModelSource> sources) {
@@ -1855,17 +2015,8 @@ void Model::WorkInBackground() {
     for (const auto& body : impl_->bodies) {
         Bnd_Box bounds;
         BRepBndLib::Add(body.shape, bounds);
-        if (bounds.IsVoid()) {
-            continue;
-        }
-        const gp_Pnt low = bounds.CornerMin();
-        const gp_Pnt high = bounds.CornerMax();
-        for (const double x : {low.X(), high.X()}) {
-            for (const double y : {low.Y(), high.Y()}) {
-                for (const double z : {low.Z(), high.Z()}) {
-                    impl_->corners.push_back({x, y, z});
-                }
-            }
+        if (!bounds.IsVoid()) {
+            impl_->extents.emplace_back(body.id, bounds);
         }
     }
     impl_->background = true;
@@ -1888,6 +2039,15 @@ int Model::Waiting() const {
     }
     const std::lock_guard lock(impl_->mutex);
     return waiting + static_cast<int>(impl_->asked.size());
+}
+
+int Model::Guesses() const {
+    int guesses = 0;
+    for (const auto& [id, source] : impl_->sources) {
+        guesses += source.model ? source.model->Guesses() : 0;
+    }
+    const std::lock_guard lock(impl_->mutex);
+    return guesses + impl_->guesses;
 }
 
 void Model::Stop() const {
@@ -1922,6 +2082,24 @@ bool Model::IsStopped() const {
 const std::vector<ModelAnnotation>& Model::Annotations(int source) const {
     const auto it = impl_->sources.find(source);
     return it != impl_->sources.end() && it->second.model ? it->second.model->Annotations() : impl_->annotations;
+}
+
+std::vector<ModelAnnotation> Model::Annotations(const Sheet& sheet, const View& view) const {
+    if (const auto it = impl_->sources.find(SourceOf(sheet, view)); it != impl_->sources.end() && it->second.model) {
+        return it->second.model->Annotations(sheet, view);
+    }
+    const auto& bodies = BodiesOf(sheet, view);
+    if (bodies.empty()) {
+        return impl_->annotations;
+    }
+    const Choice chosen(bodies.begin(), bodies.end());
+    std::vector<ModelAnnotation> out;
+    for (std::size_t i = 0; i < impl_->annotations.size(); ++i) {
+        if (HaveCommon(impl_->annotated[i], chosen)) {
+            out.push_back(impl_->annotations[i]);
+        }
+    }
+    return out;
 }
 
 const std::vector<FlatSheet>& Model::Flats(int source) const {
@@ -1968,6 +2146,8 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
         lost.error = it == impl_->sources.end() || it->second.error.empty() ? "The file that this view shows is gone" : it->second.error;
         return std::make_shared<const ViewGeometry>(std::move(lost));
     }
+    const auto& bodies = BodiesOf(sheet, view);
+    const Choice chosen(bodies.begin(), bodies.end());
     std::string key;
     std::string overlayError;
     Cuts cuts;
@@ -2041,12 +2221,12 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
         }
         if (view.slices.empty()) {
             for (const auto& overlay : view.overlays) {
-                const auto& parts = impl_->PartsOf(overlay, ArrangementOf(sheet, view));
+                const auto& parts = impl_->PartsOf(overlay, ArrangementOf(sheet, view), chosen);
                 cuts.overlays.push_back(parts.shapes);
                 overlayError = parts.error.empty() ? overlayError : parts.error;
             }
         }
-        key = std::to_string(ArrangementOf(sheet, view)) + ' ' + Key(view.frame, cuts);
+        key = std::to_string(ArrangementOf(sheet, view)) + ' ' + Key(view.frame, cuts) + Impl::KeyOf(chosen);
     }
     std::unique_lock lock(impl_->mutex);
     if (const auto it = impl_->known.find(key); it != impl_->known.end()) {
@@ -2057,11 +2237,11 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
         impl_->faces[part.get()] = impl_->faces[whole.get()];
         return impl_->known[key] = std::move(part);
     }
-    impl_->Work(lock, key, [key, frame = view.frame, cuts, overlayError, arrangement = ArrangementOf(sheet, view)](Impl& impl) {
+    impl_->Work(lock, key, [key, frame = view.frame, cuts, overlayError, chosen, arrangement = ArrangementOf(sheet, view)](Impl& impl) {
         std::vector<ShadedShape> faces;
         ViewGeometry found;
         try {
-            found = impl.Arranged(arrangement, frame, cuts, faces);
+            found = impl.Arranged(arrangement, chosen, frame, cuts, faces);
         } catch (const std::exception& failure) {
             found = {};
             found.error = std::string("This view could not be drawn: ") + failure.what();
@@ -2069,7 +2249,7 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
         found.overlayError = overlayError;
         const bool isTrue = !cuts.half || !cuts.half->bent || !cuts.half->bent->unfolds;
         if (arrangement == 0 && isTrue && cuts.slices.empty() && found.error.empty()) { // Exploded parts are not where their sizes are.
-            AddSizes(impl.dimensions, frame, found);
+            AddSizes(impl.dimensions, [&](const ModelDimension& size) { return impl.IsSizeOf(size, chosen); }, frame, found);
         }
         return [&impl, key, faces = std::move(faces), done = std::make_shared<const ViewGeometry>(std::move(found))]() mutable {
             if (impl.known.contains(key)) {
@@ -2080,7 +2260,7 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
         };
     });
     const auto it = impl_->known.find(key);
-    return it != impl_->known.end() ? it->second : impl_->Placeholder(view.frame);
+    return it != impl_->known.end() ? it->second : impl_->Placeholder(view.frame, chosen);
 }
 
 std::shared_ptr<const Raster> Model::Shading(const Sheet& sheet, const View& view) const {

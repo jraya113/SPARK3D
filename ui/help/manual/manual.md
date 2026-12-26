@@ -2649,7 +2649,7 @@ The assistant can also finish the job, for example "Save the plate, make an A3 d
 | Export the sheets of a drawing | PDF, DXF and DWG |
 
 - A drawing shows the file of a model, so the model has to be saved first. The assistant makes it as [Automatic](#autoDrawingButton) does. Check the sizes before you use it, and change the drawing like any other.
-- One drawing can have several sheets, for example one for an assembly and one for each of its parts. They are tabs below the drawing, and a PDF file has all of them.
+- One drawing can have several sheets, for example one for an assembly and one for each of its parts. A sheet can also show some of the bodies of one part, such as "one sheet for the left leg only". They are tabs below the drawing, and a PDF file has all of them.
 - Files go beside the open document, or into your Documents folder when it has no file yet, unless you name another folder. Ask for it when an existing file should be replaced, because the assistant is refused otherwise. It never writes to other computers on its own.
 - A file from a [PDM](#pdm) vault is only saved when it is checked out.
 - Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
@@ -5078,6 +5078,10 @@ Puts one view of a part or an assembly on the sheet. While the panel is open:
 
 With two or more bodies, **Parts** can draw them apart, as [Exploded View](#explodeButton) shows them. In a [presentation](#savePresentationButton), it offers the views of the presentation. Views made from this one show the parts the same way, and all of them follow when you move a part or change the spacing. Thin lines lead from where a part belongs to where it is drawn. Annotations of the model are not shown in such a view. To change a view that is on the sheet already, double-click it.
 
+**Bodies** makes a sheet for one piece of a larger model, such as one leg of a frame. Choose **Only checked** and check what the view shows. The list names each body by the step that made it, unless you gave the body a name of its own. In a long list, type a part of the name into **Find by name** and click **Check All in the List**. Views, sections and details made from this view show the same bodies. Its parts list, balloons, dimensions and annotations leave out the rest, and the parts keep their numbers from the list of the whole model. A weld is shown when all bodies that it joins are. To change the choice later, double-click the base view.
+
+To give each piece a sheet of its own, add a sheet with [New Sheet](#newSheetButton) and place a base view with other bodies there. **PDF** writes all sheets into one file, a page for each.
+
 See it done step by step: [Drawing - views and dimensions of a shaft](#example-010), [Base View - front, side and 3D view of a frame](#example-025).
 
 #### Automatic {#autoDrawingButton icon=auto-drawing}
@@ -5089,6 +5093,7 @@ A sheet that already has views stays as it is, and the drawing gets a new one. T
 - **Isometric view** and **Hidden lines**.
 - **Dimensions**, as [Automatic Dimensions](#autoDimensionButton) makes them.
 - **Notes at holes** with the size, the depth, the thread and how many there are.
+- **Bodies**: all of them, or only the ones you check, as in [Base View](#baseViewsButton).
 - **Parts list and balloons** for an assembly. An assembly only gets its overall dimensions, because its parts have drawings of their own.
 
 A long round part lies level, as in a lathe. The scale is the largest usual one at which nothing overlaps. Check the drawing before you give it to someone: the program does not know which sizes matter for the function of the part.
@@ -5432,6 +5437,8 @@ Drag it to move it, and double-click it to change its width. The document keeps 
 Lists the bodies of the model above the title block, with their number, name and material.
 
 Bodies with the same name and volume share a line, and the list counts them. It follows the model. When a view is above the title block, the list goes to the nearest free place. Drag it to move it.
+
+On a sheet whose view shows only some **Bodies**, the list has only those. When a sheet has several such views, select one before you click **Parts List**.
 
 Double-click the list to choose its columns, their order and their headings. Every [property](#properties) of the parts can be a column.
 
