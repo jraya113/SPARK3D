@@ -18,12 +18,7 @@ Item {
     // A pen or a mouse hits what it points at. A finger needs more room.
     function tapped(point, count, fine) {
         touched()
-        tabletBridge.pointWith(fine)
-        if (count === 2) {
-            tabletBridge.doubleTap(point.x, point.y)
-        } else {
-            tabletBridge.tap(point.x, point.y)
-        }
+        tabletBridge.tapWhenLifted(point.x, point.y, count === 2, fine)
     }
 
     // One finger, pen or mouse button that moves

@@ -1766,6 +1766,17 @@ void TabletBridge::doubleTap(double x, double y) {
     PickAt(x, y, true);
 }
 
+void TabletBridge::tapWhenLifted(double x, double y, bool twice, bool fine) {
+    QTimer::singleShot(0, this, [this, x, y, twice, fine]() {
+        pointWith(fine);
+        if (twice) {
+            doubleTap(x, y);
+        } else {
+            tap(x, y);
+        }
+    });
+}
+
 void TabletBridge::PickAt(double x, double y, bool twice) {
     using viewport::SelectionFilter;
     SelectionFilter filter = SelectionFilter::FacesAndEdges;

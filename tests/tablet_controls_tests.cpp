@@ -31,6 +31,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <QPointingDevice>
 #include <QPushButton>
 #include <QQuickItem>
 #include <QQuickWidget>
@@ -1138,6 +1139,54 @@ TEST_F(TabletControlsTest, TappingADimensionPutsItsNameIntoThePanel) {
     QTest::qWait(300);
     EXPECT_NEAR(sizes().back().value, 120.0, 1.0e-6) << Toast();
     EXPECT_EQ(sizes().size(), 2u);
+}
+
+TEST_F(TabletControlsTest, TheFirstKeyCountsAfterADoubleTapOnADimension) {
+    Click("Sketch");
+    Click("Top plane (XY)");
+    Click("Rect");
+    Drag({300.0, 200.0}, {650.0, 600.0});
+    Bridge()->run("sketch.select");
+    QTest::qWait(50);
+    Bridge()->tap(475.0, 600.0);
+    WhenPanelOpens([](QDialog& panel) { panel.accept(); });
+    Bridge()->run("sketch.dimension");
+    QTest::qWait(300);
+    const auto* canvas = desktop_->findChild<ui::desktop::SketchCanvas*>("sketchCanvas");
+    ASSERT_NE(canvas, nullptr);
+    const auto& data = canvas->Editor().Data();
+    const auto size = std::ranges::find_if(data.constraints, [](const auto& c) { return document::IsDimension(c.kind); });
+    ASSERT_NE(size, data.constraints.end()) << Toast();
+    const int id = size->id;
+    const QPointF from = canvas->ToScreen(document::FindPoint(data, size->points[0])->at);
+    const QPointF to = canvas->ToScreen(document::FindPoint(data, size->points[1])->at);
+    const QPointF way = (to - from) / std::hypot(to.x() - from.x(), to.y() - from.y());
+    const QPointF label = 0.5 * (from + to) + 22.0 * QPointF(way.y(), -way.x());
+
+    // Touches as the driver of the screen sends them, so that the panel opens while the second tap ends.
+    auto* screen = QTest::createTouchDevice();
+    const auto touch = [&](const QPoint& at) {
+        QTest::touchEvent(workspace_->windowHandle(), screen).press(0, at);
+        QTest::touchEvent(workspace_->windowHandle(), screen).release(0, at);
+    };
+    WhenPanelOpens([&](QDialog& panel) {
+        for (const char* key : {"key4", "key5"}) {
+            const auto* button = panel.findChild<QPushButton*>(key);
+            ASSERT_NE(button, nullptr);
+            touch(button->mapTo(workspace_.get(), button->rect().center()));
+            QTest::qWait(50);
+        }
+        const auto* line = panel.findChild<QDoubleSpinBox*>("value")->findChild<QLineEdit*>();
+        EXPECT_TRUE(line->text().startsWith("45")) << line->text().toStdString();
+        panel.accept();
+    });
+    touch(label.toPoint());
+    touch(label.toPoint());
+    QTest::qWait(500);
+    const auto& all = canvas->Editor().Data().constraints;
+    const auto now = std::ranges::find_if(all, [id](const auto& c) { return c.id == id; });
+    ASSERT_NE(now, all.end());
+    EXPECT_NEAR(now->value, 45.0, 1.0e-6) << Toast();
 }
 
 TEST_F(TabletControlsTest, APanelStaysInFrontWhenTheKeyboardTakesRoom) {
