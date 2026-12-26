@@ -206,6 +206,9 @@ public:
     Q_INVOKABLE void pointWith(bool fine);
     Q_INVOKABLE void tap(double x, double y);
     Q_INVOKABLE void doubleTap(double x, double y);
+    /// A tap or the second of two, once the touch that made it is over. A panel that opened during the touch
+    /// would keep its end away from Qt, and the next tap would then be lost.
+    Q_INVOKABLE void tapWhenLifted(double x, double y, bool twice, bool fine);
     /// A tap on a handle that belongs to a double tap on the model: the first tap was here a moment
     /// ago, and made the handle appear. Runs doubleTap and returns true, or returns false.
     Q_INVOKABLE bool secondTap(double x, double y);
