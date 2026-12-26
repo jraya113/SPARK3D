@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "drawing_file_models.hpp"
 #include "file_path.hpp"
 #include "model_files.hpp"
 #include "own_files.hpp"
@@ -7,6 +8,7 @@
 #include "pdm_page.hpp"
 #include "pdm_touch_window.hpp"
 #include "ribbon_builder.hpp"
+#include "spark3d/generators/library.hpp"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -153,8 +155,12 @@ void DesktopWorkspace::MakePdmPage() {
         return folder.mkpath(QStringLiteral(".")) && SaveTo(folder.filePath(WithEndingOfNew(name, KindOfFile())));
     };
 #else
-    host.save = [this]() { return OnSave(); };
+    host.save = [this]() { return documentPath_.isEmpty() ? OnSaveAs() : OnSave(); };
 #endif
+    host.newName = [this]() { return documentName_; };
+    host.withEnding = [this](const QString& name) { return WithEndingOfNew(name, KindOfFile()); };
+    host.saveAs = [this](const QString& file) { return OnFinishSketch() && SaveTo(file); };
+    host.usedFiles = [this]() { return FilesItUses(); };
     host.open = [this](const QString& file) {
         const QString pattern = QStringLiteral("*.") + QFileInfo(file).suffix().toLower();
         if (!OpenFilter(true).contains(pattern, Qt::CaseInsensitive)) {
@@ -228,6 +234,50 @@ void DesktopWorkspace::ShowPdm(bool show) {
         viewportHost_->setFocus();
     }
     ShowViewCube(); // Also puts the page in its place
+}
+
+std::vector<QString> DesktopWorkspace::FilesItUses() const {
+    std::vector<QString> files;
+    const auto add = [&files](const std::string& file) {
+        if (!file.empty() && !generators::IsLibraryKey(file)) {
+            files.push_back(PresentFile(QString::fromStdString(file)));
+        }
+    };
+    if (presentation_) {
+        add(presentation_->model.toStdString()); // The parts belong to the model
+        return files;
+    }
+    if (drawingFile_) {
+        add(drawingFile_->latest.toStdString());
+        for (const auto& source : drawing_.Get().sources) {
+            add(source.file);
+        }
+        return files;
+    }
+    for (const auto& feature : session_.ExportState().features) {
+        add(feature.componentFile);
+    }
+    add(sheetPath_.toStdString());
+    return files;
+}
+
+std::optional<bool> DesktopWorkspace::SaveNewIntoVault() {
+    if (!pdmPage_ || !pdmPage_->CanSaveNew()) {
+        return std::nullopt;
+    }
+    QMessageBox box(QMessageBox::Question, tr("Save"), tr("Where do you want to save %1?").arg(documentName_), QMessageBox::Cancel, this);
+    box.setObjectName(QStringLiteral("pdmSaveWhere"));
+    box.setInformativeText(tr("The vault %1 keeps every version of it.").arg(pdmPage_->VaultName()));
+    auto* vault = box.addButton(tr("In the Vault"), QMessageBox::AcceptRole);
+    vault->setObjectName(QStringLiteral("pdmSaveInVault"));
+    auto* elsewhere = box.addButton(tr("In a Folder"), QMessageBox::ActionRole);
+    elsewhere->setObjectName(QStringLiteral("pdmSaveInFolder"));
+    box.setDefaultButton(vault);
+    box.exec();
+    if (box.clickedButton() == elsewhere) {
+        return std::nullopt;
+    }
+    return box.clickedButton() == vault && pdmPage_->SaveNew(this);
 }
 
 bool DesktopWorkspace::MayWriteTo(const QString& file) {

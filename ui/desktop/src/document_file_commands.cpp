@@ -199,7 +199,15 @@ bool DesktopWorkspace::OnSave() {
     if (!OnFinishSketch()) {
         return false; // A file without the drawn changes would look saved.
     }
-    return documentPath_.isEmpty() ? OnSaveAs() : SaveTo(documentPath_);
+    if (!documentPath_.isEmpty()) {
+        return SaveTo(documentPath_);
+    }
+#ifdef SPARK3D_HAS_PDM
+    if (const auto saved = SaveNewIntoVault()) {
+        return *saved;
+    }
+#endif
+    return OnSaveAs();
 }
 
 package::OwnFile DesktopWorkspace::KindOfFile() const {

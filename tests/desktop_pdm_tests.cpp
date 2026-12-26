@@ -185,17 +185,31 @@ protected:
     }
     std::string Text(const char* table, int row, int column) { return Table(table)->item(row, column)->text().toStdString(); }
 
-    /// Saves a box and puts it into the vault, checked out or not.
+    void NextNewFile(const QString& name, const QString& comment, bool keep) {
+        Next<QDialog>([name, comment, keep](QDialog& dialog) {
+            ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmNewFileDialog"));
+            Type(dialog, "pdmNewName", name);
+            dialog.findChild<QPlainTextEdit*>()->setPlainText(comment);
+            dialog.findChild<QCheckBox*>()->setChecked(keep);
+            dialog.accept();
+            ASSERT_FALSE(dialog.isVisible()) << Describe(dialog);
+        });
+    }
+    /// What the Properties tab says about `property`, or nothing.
+    QString Property(const QString& property) {
+        const auto* table = Table("pdmProperties");
+        for (int i = 0; i < table->rowCount(); ++i) {
+            if (table->item(i, 0)->text() == property) {
+                return table->item(i, 1)->text();
+            }
+        }
+        return {};
+    }
+
+    /// Puts a new box into the vault, checked out or not.
     void AddPart(const QString& name, bool keep) {
         AddBox(10, 20, 30);
-        const QString file = folder.filePath(name);
-        QTimer::singleShot(0, [file]() {
-            auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
-            ASSERT_NE(save, nullptr);
-            NameFile(*save, file);
-            static_cast<QDialog*>(save)->accept();
-        });
-        NextCheckIn(QStringLiteral("First"), keep);
+        NextNewFile(name, QStringLiteral("First"), keep);
         Click("pdmAddDocumentButton");
         Settle();
     }
@@ -488,14 +502,7 @@ TEST_F(DesktopPdmTest, TabletWorksInAWindowOfItsOwn) {
     ASSERT_TRUE(Page().IsConnected()) << Error();
 
     AddBox(10, 20, 30);
-    const QString file = folder.filePath(QStringLiteral("bracket.SPARK"));
-    QTimer::singleShot(0, [file]() {
-        auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
-        ASSERT_NE(save, nullptr);
-        NameFile(*save, file);
-        static_cast<QDialog*>(save)->accept();
-    });
-    NextCheckIn(QStringLiteral("First"), false);
+    NextNewFile(QStringLiteral("bracket"), QStringLiteral("First"), false);
     button("pdmTouchAdd")->click();
     Settle();
     ASSERT_EQ(vault->FilesIn(0).size(), 1u) << Error();
@@ -563,6 +570,100 @@ TEST_F(DesktopPdmTest, SaveAsksForTheCheckOut) {
     Settle();
     EXPECT_EQ(session.ListBodies().size(), 1u);
     EXPECT_EQ(Text("pdmTable", 0, 6), "");
+}
+
+TEST_F(DesktopPdmTest, SaveOffersTheVaultForANewDocument) {
+    Connect();
+    const pdm::Vault::User ada{"ada", pdm::Role::Administrator};
+    vault->AddFolder(ada, 0, "Brackets");
+    Click("pdmRefreshButton");
+    Settle();
+    AddBox(10, 20, 30);
+    const auto choose = [](const char* button) {
+        return [button](QMessageBox& box) {
+            ASSERT_EQ(box.objectName(), QStringLiteral("pdmSaveWhere"));
+            box.findChild<QPushButton*>(QString::fromLatin1(button))->click();
+        };
+    };
+    // Changing one's mind saves nothing.
+    Next<QMessageBox>([](QMessageBox& box) { box.button(QMessageBox::Cancel)->click(); });
+    Run("file.save");
+    EXPECT_TRUE(title.ends_with("*")) << title;
+
+    Next<QMessageBox>(choose("pdmSaveInVault"));
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmNewFileDialog"));
+        auto* place = dialog.findChild<QComboBox*>(QStringLiteral("pdmNewFolder"));
+        ASSERT_EQ(place->count(), 2);
+        place->setCurrentIndex(1);
+        auto* message = dialog.findChild<QLabel*>(QStringLiteral("pdmDialogMessage"));
+        Type(dialog, "pdmNewName", QStringLiteral("a/b"));
+        dialog.accept();
+        ASSERT_TRUE(dialog.isVisible());
+        EXPECT_FALSE(message->text().isEmpty());
+        Type(dialog, "pdmNewName", QStringLiteral("bracket"));
+        if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+            dialog.grab().save(pictures + QStringLiteral("/pdm-new-file.png"));
+        }
+        dialog.accept();
+        ASSERT_FALSE(dialog.isVisible()) << Describe(dialog);
+    });
+    Run("file.save");
+    Settle();
+    EXPECT_FALSE(title.ends_with("*")) << title << Error();
+    EXPECT_TRUE(QFileInfo::exists(Copy("Brackets/bracket.SPARK")));
+    auto files = vault->FilesAt({"Brackets/bracket.SPARK"});
+    ASSERT_EQ(files.size(), 1u) << Error();
+    EXPECT_EQ(files.front().version, 1);
+    EXPECT_EQ(files.front().checkedOutBy, "ada") << "it can be changed further at once";
+
+    // From now on it is an ordinary file of the vault.
+    Edit();
+    Run("file.save");
+    EXPECT_FALSE(title.ends_with("*")) << title << Error();
+
+    // A name that the vault has is refused, also when the file is not on this computer.
+    ASSERT_TRUE(QFile::rename(Copy("Brackets/bracket.SPARK"), Copy("Brackets/away.SPARK")));
+    Run("file.new");
+    AddBox(1, 2, 3);
+    Next<QMessageBox>(choose("pdmSaveInVault"));
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmNewFileDialog"));
+        dialog.findChild<QComboBox*>(QStringLiteral("pdmNewFolder"))->setCurrentIndex(1);
+        Type(dialog, "pdmNewName", QStringLiteral("Bracket"));
+        dialog.accept();
+        ASSERT_TRUE(dialog.isVisible());
+        const QString message = dialog.findChild<QLabel*>(QStringLiteral("pdmDialogMessage"))->text();
+        EXPECT_TRUE(message.contains(QStringLiteral("already"))) << message.toStdString();
+        dialog.reject();
+    });
+    Run("file.save");
+    EXPECT_TRUE(title.ends_with("*")) << title;
+
+    // The other choice is the save dialog as before.
+    Next<QMessageBox>(choose("pdmSaveInFolder"));
+    Next<QFileDialog>([this](QFileDialog& dialog) {
+        NameFile(dialog, folder.filePath(QStringLiteral("own.SPARK")));
+        static_cast<QDialog&>(dialog).accept();
+    });
+    Run("file.save");
+    EXPECT_TRUE(QFileInfo::exists(folder.filePath(QStringLiteral("own.SPARK")))) << Error();
+
+    // An assembly with a part from elsewhere is saved beside it, and then goes in with the part.
+    Run("file.new");
+    spark3d::document::FeatureNode placed;
+    placed.type = spark3d::document::FeatureType::Component;
+    placed.name = "own:1";
+    placed.componentFile = spark3d::document::ComponentFileName(folder.filePath(QStringLiteral("own.SPARK")).toStdString());
+    spark3d::document::ComponentLibrary library;
+    placed.component = library.Load(placed.componentFile);
+    ASSERT_TRUE(session.AddFeature(placed).ok);
+    Next<QFileDialog>([this](QFileDialog& dialog) {
+        NameFile(dialog, folder.filePath(QStringLiteral("pair.SPARKS")));
+        static_cast<QDialog&>(dialog).accept();
+    });
+    Run("file.save");
+    EXPECT_TRUE(QFileInfo::exists(folder.filePath(QStringLiteral("pair.SPARKS")))) << Error();
 }
 
 TEST_F(DesktopPdmTest, NeverReplacesUnsavedChanges) {
@@ -689,18 +790,16 @@ TEST_F(DesktopPdmTest, PlacesAPartAndAddsTheAssemblyWithIt) {
     ASSERT_TRUE(QTest::qWaitFor([&]() { return placed && !session.ListBodies().empty(); }, 20000)) << Error();
     Settle();
 
-    Next<QFileDialog>([this](QFileDialog& dialog) {
-        NameFile(dialog, Copy("frame.SPARKS"));
-        static_cast<QDialog&>(dialog).accept();
-        ASSERT_FALSE(dialog.isVisible()) << Describe(dialog);
-    });
-    NextCheckIn(QStringLiteral("Assembly"), false);
+    NextNewFile(QStringLiteral("frame"), QStringLiteral("Assembly"), false);
     Click("pdmAddDocumentButton");
     Settle();
     ASSERT_EQ(Table()->rowCount(), 2) << Error();
     SelectFile(QStringLiteral("frame.SPARKS"));
     ASSERT_EQ(Table("pdmUses")->rowCount(), 1);
     EXPECT_EQ(Text("pdmUses", 0, 0), "bracket.SPARK");
+    EXPECT_EQ(Property(QStringLiteral("Path in the vault")), QStringLiteral("frame.SPARKS"));
+    EXPECT_EQ(Property(QStringLiteral("File on this device")), QDir::toNativeSeparators(Copy("frame.SPARKS")));
+    EXPECT_EQ(Property(QStringLiteral("Uses bracket.SPARK")), QDir::toNativeSeparators(Copy("bracket.SPARK")));
 
     // The list says what is what, and the preview shows the selected file, or the one under the pointer.
     EXPECT_EQ(Text("pdmTable", 0, 1), "Part");

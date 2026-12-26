@@ -5747,6 +5747,8 @@ PDM stands for product data management. A **vault** keeps every version of every
 
 The vault is in your **Google Drive**, or on a **PDM server**: this computer, or another one in your network. You choose it when you connect. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
 
+**A new model** goes straight into the vault: save it, choose **In the Vault** and type a name. [Add This Document](#pdmAddDocumentButton) does the same.
+
 **How it works from day to day:**
 
 1. Select a file and click [Check Out](#pdmCheckOutButton). It is now reserved for you, and others see your name beside it.
@@ -5759,7 +5761,7 @@ If you save a copy that is not checked out, SPARK3D offers to check it out first
 
 **The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, and pictures. Drag its left edge to make it larger.
 
-**Below the list of files** you find the properties of the selected file, all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties.
+**Below the list of files** you find the properties of the selected file with its path in the vault and on your device, and the path of each part that it uses. Rest the pointer on a long path to read all of it. The other tabs show all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties.
 
 ### Set up a vault {#pdm-set-up}
 
@@ -6101,7 +6103,13 @@ A view whose time is over can no longer be opened. The server deletes it with it
 
 Puts the open document into the vault, with all parts that it uses. A presentation takes its model along.
 
-Choose the folder of the vault at the left first. A list shows every file that will be added. From then on you work on the copy, and the file that you started from stays where it was, unchanged.
+Choose the folder of the vault at the left first.
+
+**A document that was never saved** goes straight into the vault. Type its name and what is new, and click **Save**. No other copy is made.
+
+**A document that is saved already** is copied into the vault. A list shows every file that will be added. From then on you work on the copy, and the file that you started from stays where it was, unchanged.
+
+A new assembly that uses parts from outside the vault is saved in a folder of yours first. After that, it is copied into the vault together with its parts.
 
 #### Add Files {#pdmAddFilesButton icon=pdm-add-files}
 
@@ -6277,6 +6285,8 @@ A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all 
 #### Save {#saveButton saveAction file.save icon=save}
 
 Saves the document. An open sketch is finished first.
+
+While you are connected to a [vault](#pdm), SPARK3D asks where a new document goes. **In the Vault** asks for a name and a folder of the vault, and stores it there as version 1. **In a Folder** saves it anywhere else on your computer. The question does not come up for a document that uses parts from outside the vault.
 
 #### Save As {#saveAsAction file.save_as icon=save-as}
 
