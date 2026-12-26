@@ -26,9 +26,38 @@ int SketchEditor::AddEllipse(int center, int along, double other, bool construct
     return AddCurve({0, SketchCurveKind::Ellipse, {center, along}, other, construction, false, {}, {}});
 }
 
+int SketchEditor::PointOnEdge(const SketchClick& click) {
+    if (!Project(*click.edge).empty()) {
+        return 0;
+    }
+    // The edge was there already, or it is the newest curve.
+    const auto& all = data_.curves;
+    const auto known = std::find_if(all.begin(), all.end(), [&](const auto& c) {
+        return !click.edge->edgeId.empty() && c.sourceBodyId == click.edge->bodyId && c.sourceEdgeId == click.edge->edgeId;
+    });
+    const SketchCurve curve = known == all.end() ? all.back() : *known;
+    if (click.middle) {
+        const int point = AddPoint(click.at);
+        TryConstrain({0, SketchConstraintKind::Midpoint, {point}, {curve.id}, 0.0, false});
+        return point;
+    }
+    for (const int id : curve.points) {
+        const Vec2 at = document::FindPoint(data_, id)->at;
+        if (std::hypot(at.u - click.at.u, at.v - click.at.v) < 1.0e-6) {
+            return id;
+        }
+    }
+    return 0;
+}
+
 int SketchEditor::PointFor(const SketchClick& click) {
     if (click.point != 0) {
         return click.point;
+    }
+    if (click.edge) {
+        if (const int point = PointOnEdge(click); point != 0) {
+            return point;
+        }
     }
     if (click.origin) {
         return OriginPoint();
@@ -37,6 +66,13 @@ int SketchEditor::PointFor(const SketchClick& click) {
     if (click.curve != 0) {
         const auto kind = click.middle ? SketchConstraintKind::Midpoint : SketchConstraintKind::PointOnCurve;
         TryConstrain({0, kind, {point}, {click.curve}, 0.0, false});
+        if (click.crossing != 0) {
+            TryConstrain({0, SketchConstraintKind::PointOnCurve, {point}, {click.crossing}, 0.0, false});
+        }
+        if (click.level || click.upright) {
+            const int center = document::FindCurve(data_, click.curve)->points[0];
+            TryConstrain({0, click.level ? SketchConstraintKind::Horizontal : SketchConstraintKind::Vertical, {point, center}, {}, 0.0, false});
+        }
     }
     return point;
 }

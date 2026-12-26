@@ -133,6 +133,8 @@ add_library(spark3d_ui_desktop STATIC
     src/open_documents.cpp
     src/own_files.cpp
     src/own_files.hpp
+    src/panel_place.cpp
+    src/panel_place.hpp
     src/parameter_dialog.cpp
     src/parameter_sheet_commands.cpp
     src/parameter_table.cpp
@@ -383,6 +385,7 @@ if(TARGET spark3d::sketch)
         src/sketch_canvas.cpp
         src/sketch_canvas_dimensions.cpp
         src/sketch_canvas_shapes.cpp
+        src/sketch_canvas_snaps.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp
         src/sketch_insert.cpp

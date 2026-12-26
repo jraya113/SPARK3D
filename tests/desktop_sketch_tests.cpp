@@ -1604,3 +1604,148 @@ TEST_F(SketchViewTest, MiddleButtonAndWheelMoveTheView) {
     drag(Qt::ShiftModifier);
     EXPECT_FALSE(Canvas()->FacesSketch());
 }
+
+// --- Snaps, highlights, colors and linked dimensions ---
+
+namespace {
+
+/// Whether something of this color is drawn around a place of the canvas.
+bool Shows(SketchCanvas& canvas, const Vec2& at, const std::function<bool(const QColor&)>& wanted, int reach = 3) {
+    const QImage picture = canvas.grab().toImage();
+    const QPoint middle = (canvas.ToScreen(at) * picture.devicePixelRatio()).toPoint();
+    for (int y = -reach; y <= reach; ++y) {
+        for (int x = -reach; x <= reach; ++x) {
+            const QPoint p = middle + QPoint(x, y);
+            if (picture.rect().contains(p) && wanted(picture.pixelColor(p))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool IsBlue(const QColor& c) { return c.blue() > c.red() + 90; }
+bool IsOrange(const QColor& c) { return c.red() > c.blue() + 60 && c.red() > 170; }
+
+} // namespace
+
+TEST_F(DesktopSketchTest, LinesChangeColorOnceNothingCanMove) {
+    StartOn("XY Plane");
+    DrawLine({-30, 10}, {-5, 10});
+    DrawLine({5, -12}, {30, -12});
+    HoverAt(20, 30);
+    EXPECT_TRUE(Shows(*Canvas(), {-20, 10}, IsBlue));
+    EXPECT_TRUE(Shows(*Canvas(), {15, -12}, IsBlue));
+    spark3d::sketch::SketchSelection first;
+    first.curves = {Drawn().curves[0].id};
+    ASSERT_EQ(Canvas()->Editor().AutoDimension(first, {}), "");
+    Canvas()->AfterEdit();
+    EXPECT_FALSE(Shows(*Canvas(), {-20, 10}, IsBlue)) << "this one is held";
+    EXPECT_TRUE(Shows(*Canvas(), {15, -12}, IsBlue)) << "this one is not";
+    ASSERT_EQ(Canvas()->Editor().AutoDimension({}, {}), "");
+    Canvas()->AfterEdit();
+    EXPECT_FALSE(Shows(*Canvas(), {15, -12}, IsBlue));
+    EXPECT_TRUE(Canvas()->Editor().IsFullyConstrained());
+}
+
+TEST_F(DesktopSketchTest, TheCurveUnderThePointerLightsUp) {
+    StartOn("XY Plane");
+    DrawLine({-30, 10}, {-5, 10});
+    HoverAt(20, -20);
+    EXPECT_FALSE(Shows(*Canvas(), {-22, 10}, IsOrange));
+    HoverAt(-22, 10);
+    EXPECT_TRUE(Shows(*Canvas(), {-26, 10}, IsOrange));
+    HoverAt(20, -20);
+    EXPECT_FALSE(Shows(*Canvas(), {-26, 10}, IsOrange));
+}
+
+TEST_F(DesktopSketchTest, SnapsAreSwitchedInTheirPanel) {
+    StartOn("XY Plane");
+    DrawLine({-30, 10}, {-6, 10});
+    const Vec2 middle{0.5 * (Ends(0)[0].u + Ends(0)[1].u), Ends(0)[0].v};
+    const auto drawFromMiddle = [&]() {
+        Canvas()->SetTool(SketchCanvas::Tool::Line);
+        const auto at = Canvas()->ToScreen(middle) + QPointF(3, 3);
+        QTest::mouseClick(Canvas(), Qt::LeftButton, {}, at.toPoint());
+        ClickAt(-10, 25);
+        Canvas()->CancelTool();
+        const auto from = Ends(static_cast<int>(Drawn().curves.size()) - 1)[0];
+        Run("edit.undo");
+        return std::hypot(from.u - middle.u, from.v - middle.v);
+    };
+    EXPECT_LT(drawFromMiddle(), 1.0e-6);
+    ClickAndUse(QStringLiteral("sketch.snaps"), [&](QDialog& panel) {
+        for (const auto* name : {"snap.on", "snap.ends", "snap.middles", "snap.centers", "snap.quadrants", "snap.crossings", "snap.curves", "snap.model"}) {
+            auto* box = panel.findChild<QCheckBox*>(QString::fromLatin1(name));
+            ASSERT_NE(box, nullptr) << name;
+            EXPECT_TRUE(box->isChecked()) << name;
+        }
+        panel.findChild<QCheckBox*>(QStringLiteral("snap.on"))->setChecked(false);
+        panel.accept();
+    });
+    EXPECT_FALSE(Canvas()->Snaps().on);
+    EXPECT_GT(drawFromMiddle(), 1.0e-3);
+    ClickAndUse(QStringLiteral("sketch.snaps"), [&](QDialog& panel) {
+        panel.findChild<QCheckBox*>(QStringLiteral("snap.on"))->setChecked(true);
+        panel.accept();
+    });
+    EXPECT_LT(drawFromMiddle(), 1.0e-6);
+}
+
+TEST_F(DesktopSketchTest, LinesSnapToCornersOfTheModel) {
+    const auto box = AddBox(40, 40, 10);
+    Select(Face(box, up));
+    Click(QStringLiteral("startSketchButton"));
+    ASSERT_NE(Canvas(), nullptr) << status;
+    Canvas()->SetTool(SketchCanvas::Tool::Line);
+    const auto corner = Canvas()->ToScreen({40, 40}) + QPointF(-3, 3);
+    QTest::mouseClick(Canvas(), Qt::LeftButton, {}, corner.toPoint());
+    ClickAt(20, 12);
+    Canvas()->CancelTool();
+    const auto& curves = Drawn().curves;
+    const auto line = std::find_if(curves.begin(), curves.end(), [](const auto& curve) { return !curve.fixed; });
+    ASSERT_NE(line, curves.end()) << status;
+    const auto start = spark3d::document::GeometryOf(Drawn(), *line).points.front();
+    EXPECT_NEAR(start.u, 40.0, 1.0e-6);
+    EXPECT_NEAR(start.v, 40.0, 1.0e-6);
+}
+
+TEST_F(DesktopSketchTest, ADimensionTakesTheNameOfTheOneThatIsClicked) {
+    StartOn("XY Plane");
+    DrawLine({-30, 20}, {-5, 20});
+    DrawLine({5, -15}, {20, -15});
+    Click(QStringLiteral("sketch.dimension"));
+    ClickCurve(0);
+    PlaceSize(-18, 28, "24");
+    ClickCurve(1);
+    ClickAt(12, -25);
+    ASSERT_TRUE(SizeBox()->isVisibleTo(&workspace)) << status;
+    SizeBox()->selectAll();
+    const auto constraints = Drawn().constraints; // A copy, because each edit replaces them
+    const auto size = std::find_if(constraints.begin(), constraints.end(), [](const auto& c) { return std::abs(c.value - 24.0) < 1.0e-9; });
+    ASSERT_NE(size, constraints.end());
+    const auto name = spark3d::document::SizeName(*size);
+    ClickAt(0.5 * (Ends(0)[0].u + Ends(0)[1].u) + size->place.u, Ends(0)[0].v + size->place.v);
+    ASSERT_TRUE(SizeBox()->isVisibleTo(&workspace)) << "it stays open";
+    EXPECT_EQ(SizeBox()->text().toStdString(), name);
+    QTest::keyClicks(SizeBox(), QStringLiteral(" / 2"));
+    QTest::keyClick(SizeBox(), Qt::Key_Return);
+    EXPECT_NEAR(Ends(1)[1].u - Ends(1)[0].u, 12.0, 1.0e-6) << status;
+    ASSERT_EQ(Canvas()->Editor().SetDimension(size->id, 30.0), "");
+    EXPECT_NEAR(Ends(1)[1].u - Ends(1)[0].u, 15.0, 1.0e-6);
+}
+
+TEST_F(SketchViewTest, ProjectTakesAllEdgesOfAFaceAtOnce) {
+    SketchOnFace(up);
+    view->FinishTurn();
+    Click(QStringLiteral("sketch.project"));
+    ClickAt(50, 30); // Far from every edge
+    ASSERT_EQ(Drawn().curves.size(), 4u) << status;
+    for (const auto& curve : Drawn().curves) {
+        EXPECT_TRUE(curve.fixed);
+    }
+    Run("edit.undo");
+    EXPECT_TRUE(Drawn().curves.empty()) << "they are one step";
+    ClickAt(100, 30);
+    EXPECT_EQ(Drawn().curves.size(), 1u) << "an edge under the pointer comes alone";
+}

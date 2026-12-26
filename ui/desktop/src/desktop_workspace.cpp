@@ -201,6 +201,7 @@ void DesktopWorkspace::BuildStatusBarAndDocumentTabs() {
     statusBar()->addPermanentWidget(bodyCountLabel_);
 
     BuildDocumentTabs();
+    ShowPanelColumn();
 }
 
 void DesktopWorkspace::UpdateBodyCount(int count) {

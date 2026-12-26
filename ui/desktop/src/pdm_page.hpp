@@ -68,9 +68,19 @@ public:
     /// a newer version than the document started from. Returns whether it worked.
     /// Why it did not work, or nothing.
     [[nodiscard]] std::optional<QString> CheckOutForSave(services::pdm::Id file);
-    /// Whether a document that was never saved can go straight into the vault: the user may add files, and what the
-    /// document uses is in the folder of the vault, so that the vault can find it too.
-    [[nodiscard]] bool CanSaveNew() const;
+    /// Whether a document can go into the vault under a new name.
+    enum class NewFile {
+        NoVault,      // Nobody has connected to one on this computer yet.
+        NotConnected, // There is one, and connecting to it comes first.
+        MayNotAdd,    // The user may only look.
+        UsesOthers,   // It uses files outside the folder of the vault, where the vault cannot find them.
+        Ready
+    };
+    [[nodiscard]] NewFile PlaceForNew() const;
+    /// Whether this computer was connected to a vault before.
+    [[nodiscard]] static bool KnowsVault();
+    /// Asks how to connect, as the button does, and calls `then` once the vault is connected and read.
+    void ConnectFor(std::function<void()> then);
     /// Asks for a name, saves the document in the folder of the vault and adds it there, and waits. Returns whether it
     /// was saved, even when the vault did not take it.
     bool SaveNew(QWidget* parent);
@@ -171,6 +181,7 @@ private:
     PdmSession session_;
     bool connected_ = false;
     PdmSession::Login login_;
+    std::function<void()> whenConnected_; // Waits for a connection
     std::optional<PdmSession::Login> tried_; // What the user typed for a connection that did not come about
     services::pdm::VaultClient::About vault_;
     services::pdm::VaultClient::User me_;

@@ -605,6 +605,10 @@ std::optional<std::string> DesktopWorkspace::TargetBody(const QString& request) 
     return selection_.bodyId;
 }
 
+void DesktopWorkspace::ShowPanelColumn() {
+    desktop::ShowPanelColumn(*this, !atHome_ && !pdmShown_ && !OnTablet());
+}
+
 void DesktopWorkspace::SetPanelHost(QWidget* host) {
     ParameterDialog::SetHost(host, true);
 }

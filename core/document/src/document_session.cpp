@@ -15,6 +15,7 @@
 #include "spark3d/document/input_form.hpp"
 #include "spark3d/document/parameter_notes.hpp"
 #include "spark3d/document/sheet_metal_style.hpp"
+#include "spark3d/document/sketch_sizes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -1669,16 +1670,8 @@ struct DocumentSession::Impl : DocumentSnapshot {
         }
         SketchData sketch = *f.sketch;
         bool moved = false;
-        for (auto& c : sketch.constraints) {
-            if (c.formula.empty()) {
-                continue;
-            }
-            const auto value = globalParams.Evaluate(c.formula);
-            if (!value) {
-                return value.error;
-            }
-            moved = moved || c.value != value.value;
-            c.value = value.value;
+        if (auto error = UpdateSizes(sketch, globalParams, moved); !error.empty()) {
+            return error;
         }
         for (const auto& curve : f.sketch->curves) {
             if (curve.equation.Empty()) {
@@ -1701,8 +1694,17 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (!solveSketch) {
                 return "This build cannot change the dimensions of a sketch";
             }
-            if (auto error = solveSketch(sketch); !error.empty()) {
-                return "The dimensions of " + NameOf(f) + " do not fit together: " + error;
+            for (int round = 0; moved && round < 20; ++round) { // A formula can use a size that is only measured.
+                if (auto error = solveSketch(sketch); !error.empty()) {
+                    return "The dimensions of " + NameOf(f) + " do not fit together: " + error;
+                }
+                moved = false;
+                if (auto error = UpdateSizes(sketch, globalParams, moved); !error.empty()) {
+                    return error;
+                }
+            }
+            if (moved) {
+                return "The dimensions of " + NameOf(f) + " keep changing each other";
             }
             f.sketch = std::make_shared<const SketchData>(std::move(sketch));
             if (changed) {
@@ -3095,7 +3097,7 @@ CommandResult DocumentSession::RemoveGlobalParameter(std::string_view name) {
         } else if (impl_->globalParams.EvaluateAll(&error)) {
             error.clear();
             impl_->ForEachFormula([&](const FeatureNode& f, const std::string& formula) {
-                if (error.empty() && !impl_->globalParams.Evaluate(formula)) {
+                if (error.empty() && !(f.sketch ? EvaluateInSketch(*f.sketch, impl_->globalParams, formula) : impl_->globalParams.Evaluate(formula))) {
                     error = NameOf(f) + " uses it";
                 }
             });

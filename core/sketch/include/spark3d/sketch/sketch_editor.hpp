@@ -1,12 +1,17 @@
 #pragma once
 
+#include "spark3d/document/parameter_table.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/sketch/parametric_sketch.hpp"
+#include "spark3d/sketch/sketch_freedom.hpp"
 #include "spark3d/sketch/sketch_solver.hpp"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace spark3d::sketch {
@@ -26,6 +31,12 @@ struct SketchClick {
     int curve = 0;
     bool middle = false; // In the middle of the line `curve`
     bool origin = false; // On the origin of the sketch
+    int crossing = 0;    // A second curve that crosses `curve` here
+    bool level = false;   // On the round curve `curve`, straight beside its center
+    bool upright = false; // On the round curve `curve`, straight above or below its center
+    /// An edge of the model that is not in the sketch yet. The click is on an end, on the center or, with
+    /// `middle`, in the middle of it. Drawing there projects the edge.
+    std::shared_ptr<const ProjectedEdge2D> edge{};
 };
 
 /// The curves that carry the sizes of a straight slot.
@@ -65,6 +76,18 @@ public:
 
     [[nodiscard]] const document::SketchData& Data() const { return data_; }
     [[nodiscard]] const SolveResult& Status() const { return status_; }
+    /// What can still move.
+    [[nodiscard]] const SketchFreedom& Freedom() const;
+    /// In how many ways the sketch can still move, or a negative number when that is not known.
+    [[nodiscard]] int WaysToMove() const;
+    /// Whether there is something in the sketch, and nothing of it can move.
+    [[nodiscard]] bool IsFullyConstrained() const { return !data_.points.empty() && Freedom().Empty(); }
+
+    /// The parameters that formulas may use. With them, dimensions follow the ones that their formulas
+    /// name. Without them, that waits until the document takes the sketch.
+    void SetParameters(document::ParameterTable parameters) { parameters_ = std::move(parameters); }
+    /// The value of a formula with these parameters and the dimensions of the sketch.
+    [[nodiscard]] kernel::Result<double> Evaluate(std::string_view formula) const;
 
     /// An editor that leaves out every new constraint and never solves, which is fast enough to show
     /// a shape while the pointer moves.
@@ -136,7 +159,7 @@ public:
     /// Adds the constraint if it fits and says something new. For relations found while drawing.
     bool TryConstrain(document::SketchConstraint constraint);
     /// Adds those that fit and say something new.
-    void TryConstrainAll(const std::vector<document::SketchConstraint>& constraints);
+    void TryConstrainAll(const std::vector<document::SketchConstraint>& wanted);
     /// Builds the constraint that `kind` makes of the selection. The error says what to select.
     EditError ConstrainSelection(document::SketchConstraintKind kind, const SketchSelection& selection);
 
@@ -203,6 +226,9 @@ private:
         bool closed = false;
     };
 
+    /// Solves, and does so again when a dimension follows one that has changed.
+    [[nodiscard]] SolveResult SolveWithFormulas(document::SketchData& sketch, const std::vector<int>& dragged, EditError& error) const;
+    int PointOnEdge(const SketchClick& click);
     document::SketchPoint& PointRef(int id);
     document::SketchCurve& CurveRef(int id);
     int AddCurve(document::SketchCurve curve);
@@ -239,6 +265,8 @@ private:
     bool keepRelations_ = false;
     std::vector<document::SketchConstraint> relations_;
     bool preview_ = false;
+    std::optional<document::ParameterTable> parameters_;
+    mutable std::optional<SketchFreedom> freedom_; // Computed when it is asked for
 };
 
 } // namespace spark3d::sketch

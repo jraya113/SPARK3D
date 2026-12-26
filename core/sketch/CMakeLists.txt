@@ -10,6 +10,7 @@ add_library(spark3d_sketch STATIC
     src/sketch_shapes.cpp
     src/sketch_geometry.hpp
     src/sketch_solve.cpp
+    src/sketch_freedom.cpp
     src/sketch_solve.hpp
     src/space_editor.cpp
     src/space_solver.cpp

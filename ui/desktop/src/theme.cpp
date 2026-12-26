@@ -163,6 +163,8 @@ QString WorkspaceStyle(const Theme& theme) {
         }
         QWidget#ribbonPanel QToolButton:disabled { color: @faintText; }
 
+        QWidget#panelColumn { background: @surface; }
+        QWidget#panelColumn QLabel { color: @faintText; font-size: 12px; }
         QDockWidget { color: @text; font-size: 12px; }
         QDockWidget::title { background: @tabRow; color: @text; padding: 5px 8px; }
         QWidget#browserPane { background: @surface; }
@@ -258,7 +260,8 @@ QString PanelStyle(const Theme& theme) {
         QLabel#panelTitle { font-weight: 600; }
         QToolButton { color: @text; background: transparent; border: none; padding: 3px; }
         QToolButton:hover { background: @hover; }
-        QToolButton#panelClose { font-size: 16px; padding: 0 4px; }
+        QToolButton#panelClose, QToolButton#panelPlace { font-size: 16px; padding: 0 4px; }
+        QToolButton#panelPlace::menu-indicator { image: none; }
         QLineEdit, QComboBox, QComboBox QAbstractItemView, QAbstractSpinBox { font-size: 12px; }
         QToolButton#panelSection {
             background: @tabRow; font-weight: 600; font-size: 11px; padding: 4px 6px; text-align: left;

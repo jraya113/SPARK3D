@@ -250,7 +250,11 @@ void DatumLayer::Build() {
             item.fill = MakeActor(surface);
             named = corners[2];
         } else if (datum.kind == DatumKind::Axis) {
-            const auto [start, end] = SpanAlong(origin, normal);
+            auto [start, end] = SpanAlong(origin, normal);
+            if (IsOriginAxis(datum)) { // All three are as long as the longest, also in a flat model.
+                start = std::min({low_.x, low_.y, low_.z});
+                end = std::max({high_.x, high_.y, high_.z});
+            }
             const Vec3 low = Plus(origin, normal, start);
             named = Plus(origin, normal, end);
             item.lines.emplace_back(low, named);

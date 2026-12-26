@@ -91,6 +91,7 @@ add_library(spark3d_document STATIC
     src/surface_operations.cpp
     src/work_features.cpp
     src/sketch_data.cpp
+    src/sketch_sizes.cpp
     src/openrocket_import.cpp
     src/parameter_sheet.cpp
     src/parameter_sheet_text.hpp

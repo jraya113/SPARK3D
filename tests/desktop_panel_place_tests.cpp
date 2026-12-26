@@ -1,0 +1,170 @@
+#include "desktop_test_fixture.hpp"
+
+#include "panel_place.hpp"
+
+#include <QDockWidget>
+#include <QMainWindow>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QScreen>
+
+namespace {
+
+using spark3d::ui::desktop::PanelColumn;
+using spark3d::ui::desktop::PanelPlace;
+using spark3d::ui::desktop::SavedPanelPlace;
+using spark3d::ui::desktop::SavePanelPlace;
+
+/// Panels of commands beside the 3D view, and in a window of their own.
+class DesktopPanelPlaceTest : public DesktopWorkspaceTest {
+protected:
+    DesktopPanelPlaceTest() {
+        workspace.resize(1200, 760);
+        workspace.move(20, 20);
+        workspace.show();
+        edge = session.ListEdges(AddBox(40, 40, 20)).front().id;
+        QApplication::processEvents();
+    }
+    ~DesktopPanelPlaceTest() override { SavePanelPlace(PanelPlace::OverModel); } // For the next test
+
+    /// The panel moves once the window has made room for it.
+    static void Settle() {
+        for (int i = 0; i < 5; ++i) {
+            QApplication::processEvents();
+        }
+    }
+
+    QRect ViewArea() const {
+        const auto* view = workspace.findChild<QWidget*>(QStringLiteral("viewArea"));
+        return {view->mapToGlobal(QPoint()), view->size()};
+    }
+
+    static QRect OnScreen(const QWidget& widget) { return {widget.mapToGlobal(QPoint()), widget.size()}; }
+
+    static void Choose(QDialog& panel, const char* place) {
+        auto* action = panel.findChild<QAction*>(QStringLiteral("panelPlace.") + QLatin1String(place));
+        ASSERT_NE(action, nullptr);
+        action->trigger();
+        Settle();
+    }
+
+    /// Drags the header, as the mouse does.
+    static void DragHeader(QDialog& panel, const QPoint& to) {
+        auto* header = panel.findChild<QWidget*>(QStringLiteral("panelHeader"));
+        const QPoint from = header->mapToGlobal(QPoint(30, 8));
+        const auto send = [&](QEvent::Type type, const QPoint& at, Qt::MouseButtons buttons) {
+            QMouseEvent event(type, header->mapFromGlobal(at), at, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, {});
+            QApplication::sendEvent(header, &event);
+        };
+        send(QEvent::MouseButtonPress, from, Qt::LeftButton);
+        send(QEvent::MouseMove, (from + to) / 2, Qt::LeftButton);
+        send(QEvent::MouseMove, to, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, to, Qt::NoButton);
+        Settle();
+    }
+
+    std::string edge;
+};
+
+TEST_F(DesktopPanelPlaceTest, APanelIsDockedBesideTheViewAndStaysThere) {
+    Select(edge);
+    const int before = ViewArea().width();
+    ClickAndUse(QStringLiteral("filletButton"), [&](QDialog& panel) {
+        for (const auto* side : {"left", "right"}) {
+            Choose(panel, side);
+            EXPECT_FALSE(panel.isWindow());
+            EXPECT_LT(ViewArea().width(), before - 200) << side;
+            EXPECT_FALSE(OnScreen(panel).intersects(ViewArea())) << side;
+            EXPECT_EQ(OnScreen(panel), OnScreen(*PanelColumn(workspace))) << side;
+            EXPECT_EQ(std::string(side) == "left", OnScreen(panel).x() < ViewArea().x());
+            EXPECT_EQ(OpenPanel(), &panel);
+        }
+        Accept(panel);
+    });
+    ASSERT_EQ(session.ListFeatures().size(), 2u) << Error();
+    Settle();
+    EXPECT_NE(PanelColumn(workspace), nullptr) << "the view keeps its size between two commands";
+    const int beside = ViewArea().width();
+    EXPECT_LT(beside, before - 200);
+    ClickAndUse(QStringLiteral("filletButton"), [&](QDialog& panel) {
+        Settle();
+        EXPECT_EQ(OnScreen(panel), OnScreen(*PanelColumn(workspace)));
+        EXPECT_EQ(ViewArea().width(), beside);
+        Choose(panel, "model");
+        EXPECT_TRUE(ViewArea().contains(OnScreen(panel)));
+        panel.reject();
+    });
+    EXPECT_EQ(PanelColumn(workspace), nullptr);
+    EXPECT_EQ(ViewArea().width(), before);
+}
+
+TEST_F(DesktopPanelPlaceTest, APanelInAWindowOfItsOwnStillWorks) {
+    QPoint left;
+    ClickAndUse(QStringLiteral("filletButton"), [&](QDialog& panel) {
+        Choose(panel, "window");
+        EXPECT_TRUE(panel.isWindow());
+        EXPECT_TRUE(panel.isVisible());
+        DragHeader(panel, panel.mapToGlobal(QPoint(30, 8)) + QPoint(90, 60));
+        EXPECT_EQ(SavedPanelPlace(), PanelPlace::Window);
+        left = panel.pos();
+        Select(edge);
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Fillet, 2);
+    ClickAndUse(QStringLiteral("filletButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(panel.isWindow());
+        EXPECT_EQ(panel.pos(), left) << "the next panel opens where the last one was";
+        QTest::keyClick(&panel, Qt::Key_Escape);
+    });
+    EXPECT_EQ(OpenPanel(), nullptr);
+}
+
+TEST_F(DesktopPanelPlaceTest, DraggingTheHeaderDocksAndUndocks) {
+    ClickAndUse(QStringLiteral("filletButton"), [&](QDialog& panel) {
+        const auto view = ViewArea();
+        DragHeader(panel, view.center());
+        EXPECT_EQ(SavedPanelPlace(), PanelPlace::OverModel);
+        EXPECT_NEAR(panel.mapToGlobal(QPoint(30, 8)).x(), view.center().x(), 3) << "as before, it moves over the view";
+
+        DragHeader(panel, {view.right() - 3, view.center().y()});
+        EXPECT_EQ(SavedPanelPlace(), PanelPlace::Right);
+        EXPECT_EQ(OnScreen(panel), OnScreen(*PanelColumn(workspace)));
+
+        DragHeader(panel, ViewArea().center());
+        EXPECT_EQ(SavedPanelPlace(), PanelPlace::OverModel);
+        EXPECT_FALSE(panel.isWindow());
+        EXPECT_NEAR(panel.mapToGlobal(QPoint(30, 8)).y(), ViewArea().center().y(), 3);
+
+        const QPoint outside = OnScreen(workspace).bottomLeft() + QPoint(100, 30);
+        DragHeader(panel, outside);
+        EXPECT_EQ(SavedPanelPlace(), PanelPlace::Window);
+        EXPECT_TRUE(panel.isWindow());
+        EXPECT_NEAR(panel.mapToGlobal(QPoint(30, 8)).y(), outside.y(), 3);
+
+        DragHeader(panel, {ViewArea().left() + 3, ViewArea().center().y()});
+        EXPECT_EQ(SavedPanelPlace(), PanelPlace::Left);
+        EXPECT_FALSE(panel.isWindow());
+        panel.reject();
+    });
+    for (auto* top : QApplication::topLevelWidgets()) {
+        EXPECT_NE(top->objectName(), QStringLiteral("panelLanding")) << "the frame is gone";
+    }
+}
+
+TEST_F(DesktopPanelPlaceTest, ADockedPanelIsAsWideAsItsColumn) {
+    ClickAndUse(QStringLiteral("filletButton"), [&](QDialog& panel) {
+        Choose(panel, "left");
+        auto* dock = workspace.findChild<QDockWidget*>(QStringLiteral("panelDock"));
+        workspace.resizeDocks({dock}, {420}, Qt::Horizontal);
+        Settle();
+        EXPECT_NEAR(panel.width(), 420, 4);
+        workspace.resize(1200, 600);
+        Settle();
+        EXPECT_EQ(OnScreen(panel), OnScreen(*PanelColumn(workspace)));
+        const auto* ok = panel.findChild<QPushButton*>(QStringLiteral("okButton"));
+        EXPECT_TRUE(OnScreen(panel).contains(OnScreen(*ok))) << "the buttons stay in sight";
+        panel.reject();
+    });
+}
+
+} // namespace
