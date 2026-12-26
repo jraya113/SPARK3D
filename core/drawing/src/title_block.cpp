@@ -186,10 +186,16 @@ void DrawStandard(Painter& paint, const Vec2& low, const ValueOfName& valueOf, c
     paint.Text(WithValues("<UNITS>", valueOf), {high.u - 4.0, y2 - 4.2}, 2.5, Align::Right);
 }
 
+constexpr double kGeneralNotesWidth = 62.0;
+
+bool IsNarrow(const Sheet& sheet) {
+    return kStandardWidth + kGeneralNotesWidth > sheet.width - 2.0 * kFrameMargin;
+}
+
 /// What ASME drawings say about their dimensions as a whole, in a box beside the standard title block. On a
 /// narrow sheet it is at the left of the other end of the sheet.
 void DrawGeneralNotes(Painter& paint, const Sheet& sheet, const Vec2& block, bool isInch, const std::string& tolerances) {
-    constexpr double kWidth = 62.0;
+    constexpr double kWidth = kGeneralNotesWidth;
     constexpr double kText = 2.2;
     constexpr double kStep = 3.6;
     constexpr std::size_t kMostTolerances = 5;
@@ -214,7 +220,7 @@ void DrawGeneralNotes(Painter& paint, const Sheet& sheet, const Vec2& block, boo
     }
     lines.push_back("DIMENSIONING AND TOLERANCING");
     lines.push_back(std::string("PER ") + kAsmeName);
-    const bool isNarrow = kStandardWidth + kWidth > sheet.width - 2.0 * kFrameMargin;
+    const bool isNarrow = IsNarrow(sheet);
     const double left = isNarrow ? kFrameMargin : IsRight(sheet.corner) ? block.u - kWidth
                                                                         : block.u + kStandardWidth;
     const double height = isNarrow ? kStep * static_cast<double>(lines.size()) + 2.0 : kStandardHeight;
@@ -291,6 +297,15 @@ std::array<Vec2, 2> TitleBlockArea(const Sheet& sheet) {
     const Vec2 low{IsRight(sheet.corner) ? sheet.width - kFrameMargin - size.u : kFrameMargin,
                    IsUpper(sheet.corner) ? sheet.height - kFrameMargin - size.v : kFrameMargin};
     return {low, Add(low, size)};
+}
+
+std::array<Vec2, 2> TitleBlockAndNotesArea(const Drawing& drawing, const Sheet& sheet) {
+    auto area = TitleBlockArea(sheet);
+    if (drawing.standard == DimensionStandard::Asme && !BlockOf(sheet) && !IsNarrow(sheet)) {
+        area[0].u -= IsRight(sheet.corner) ? kGeneralNotesWidth : 0.0;
+        area[1].u += IsRight(sheet.corner) ? 0.0 : kGeneralNotesWidth;
+    }
+    return area;
 }
 
 std::array<Vec2, 2> FreeArea(const Sheet& sheet) {

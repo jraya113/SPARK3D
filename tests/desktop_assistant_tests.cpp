@@ -27,12 +27,13 @@ protected:
     bool named = qputenv("SPARK3D_CONNECTION_FILE", folder.filePath(QStringLiteral("assistant.json")).toLocal8Bit());
     AssistantConnection connection{session, [this]() { return busy; }, nullptr};
     QString busy;
+    AssistantConnection* used = &connection;
 
     /// Sends a request as an AI program does, while the events of the window go on.
     QJsonObject Ask(const QString& method, const QJsonObject& params) {
         const QByteArray body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", 1}, {"method", method}, {"params", params}}).toJson(QJsonDocument::Compact);
         QTcpSocket socket;
-        socket.connectToHost(QStringLiteral("127.0.0.1"), static_cast<quint16>(connection.Port()));
+        socket.connectToHost(QStringLiteral("127.0.0.1"), static_cast<quint16>(used->Port()));
         socket.write("POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
         EXPECT_TRUE(QTest::qWaitFor([&]() { return socket.state() == QAbstractSocket::UnconnectedState; }, 60000));
         const QByteArray reply = socket.readAll();
@@ -49,6 +50,40 @@ protected:
 };
 
 const QJsonObject kBox{{"type", "Box"}, {"dx", 30}, {"dy", 20}, {"dz", 10}};
+
+/// Uses the connection of the workspace itself, which has the tools for files and drawings.
+class DesktopAssistantFilesTest : public DesktopAssistantTest {
+protected:
+    void SetUp() override {
+        Click(QStringLiteral("assistantButton"));
+        auto* window = workspace.findChild<QDialog*>(QStringLiteral("assistantDialog"));
+        ASSERT_NE(window, nullptr);
+        window->close();
+        used = workspace.findChild<AssistantConnection*>();
+        ASSERT_NE(used, nullptr);
+        ASSERT_TRUE(used->Start(0));
+    }
+    QString Path(const char* name) const { return folder.filePath(QString::fromLatin1(name)); }
+    QJsonObject Answer(const char* tool, const QJsonObject& arguments) {
+        const auto result = Use(QString::fromLatin1(tool), arguments);
+        EXPECT_TRUE(Worked(result)) << tool << ": " << Text(result);
+        return QJsonDocument::fromJson(QByteArray::fromStdString(Text(result))).object();
+    }
+    /// Why a tool refused, or an empty text when it worked.
+    std::string Refusal(const char* tool, const QJsonObject& arguments) {
+        const auto result = Use(QString::fromLatin1(tool), arguments);
+        return Worked(result) ? std::string() : Text(result);
+    }
+    static QByteArray Content(const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+    /// A plate with a hole, saved as Plate.SPARK.
+    void SavePlate() {
+        Answer("run_script", {{"script", "const b = model.box(60, 40, 5).body; model.hole(b.face('top'), 6);"}});
+        Answer("save_document", {{"file", Path("Plate")}});
+    }
+};
 
 } // namespace
 
@@ -194,4 +229,175 @@ TEST_F(DesktopAssistantTest, TheBridgeReachesTheRunningProgram) {
     const auto refused = ask("tools/call", {{"name", "add_feature"}, {"arguments", kBox}});
     EXPECT_FALSE(Worked(refused));
     EXPECT_NE(Text(refused).find("open SPARK3D"), std::string::npos) << Text(refused);
+}
+
+TEST_F(DesktopAssistantFilesTest, AnAssistantSavesTheDocument) {
+    EXPECT_NE(Refusal("save_document", {}).find("no file yet"), std::string::npos);
+    Answer("add_feature", kBox);
+    const auto saved = Answer("save_document", {{"file", Path("Plate")}});
+    EXPECT_EQ(QDir::fromNativeSeparators(saved["file"].toString()), Path("Plate.SPARK"));
+    EXPECT_EQ(saved["kind"].toString(), QStringLiteral("part"));
+    const auto first = Content(Path("Plate.SPARK"));
+    EXPECT_EQ(saved["bytes"].toInt(), first.size());
+    EXPECT_GT(first.size(), 0);
+    EXPECT_FALSE(workspace.IsModified());
+
+    // Without a name it goes into its own file, and naming that file is the same.
+    Answer("add_feature", {{"type", "Sphere"}, {"radius", 50}});
+    EXPECT_TRUE(workspace.IsModified());
+    Answer("save_document", {});
+    EXPECT_NE(Content(Path("Plate.SPARK")), first);
+    Answer("save_document", {{"file", Path("Plate.SPARK")}});
+
+    // A bare name goes beside it. A file of the person is only replaced when they want that.
+    Answer("save_document", {{"file", "Second"}});
+    EXPECT_TRUE(QFile::exists(Path("Second.SPARK")));
+    EXPECT_NE(Refusal("save_document", {{"file", "Plate"}}).find("there already"), std::string::npos);
+    Answer("save_document", {{"file", "Plate"}, {"replace", true}});
+}
+
+TEST_F(DesktopAssistantFilesTest, OnlySensiblePlacesAreWritten) {
+    Answer("add_feature", kBox);
+    for (const char* tool : {"save_document", "export_model"}) {
+        const auto refused = [&](const QString& file) { return Refusal(tool, {{"file", file}}); };
+        EXPECT_NE(refused(QStringLiteral("//server/share/a.step")).find("other computers"), std::string::npos) << tool;
+        EXPECT_NE(refused(QStringLiteral("\\\\server\\share\\a.step")).find("other computers"), std::string::npos) << tool;
+        EXPECT_NE(refused(QStringLiteral("some/folder/a.step")).find("whole path"), std::string::npos) << tool;
+        EXPECT_NE(refused(Path("missing/a.step")).find("no folder"), std::string::npos) << tool;
+        EXPECT_NE(refused(Path("a?.step")).find("cannot be the name"), std::string::npos) << tool;
+        EXPECT_NE(refused(QString()).find("cannot be the name"), std::string::npos) << tool;
+    }
+    EXPECT_FALSE(QDir(folder.path()).exists(QStringLiteral("missing")));
+}
+
+TEST_F(DesktopAssistantFilesTest, AnAssistantExportsTheModel) {
+    EXPECT_NE(Refusal("export_model", {{"file", Path("a.step")}}).find("no body"), std::string::npos);
+    Answer("add_feature", kBox);
+    Answer("add_feature", {{"type", "Cylinder"}, {"radius", 5}, {"height", 50}});
+    const auto bodies = session.ListBodies();
+    ASSERT_EQ(bodies.size(), 2u);
+    for (const char* name : {"a.step", "a.stl", "a.3mf", "a.glb", "a.iges"}) {
+        const auto written = Answer("export_model", {{"file", Path(name)}});
+        EXPECT_EQ(written["bodies"].toInt(), 2) << name;
+        EXPECT_GT(Content(Path(name)).size(), 100) << name;
+    }
+    EXPECT_TRUE(Content(Path("a.step")).startsWith("ISO-10303-21"));
+    const auto one = Answer("export_model", {{"file", Path("one.stl")}, {"bodies", QJsonArray{QString::fromStdString(bodies.front().id)}}});
+    EXPECT_EQ(one["bodies"].toInt(), 1);
+    EXPECT_LT(Content(Path("one.stl")).size(), Content(Path("a.stl")).size());
+
+    EXPECT_NE(Refusal("export_model", {{"file", Path("a.step")}}).find("there already"), std::string::npos);
+    Answer("export_model", {{"file", Path("a.step")}, {"replace", true}});
+    EXPECT_NE(Refusal("export_model", {{"file", Path("b.step")}, {"bodies", QJsonArray{"nobody"}}}).find("nobody"), std::string::npos);
+    EXPECT_NE(Refusal("export_model", {{"file", Path("b.pdf")}}).find("export_drawing"), std::string::npos);
+    EXPECT_FALSE(QFile::exists(Path("b.step")));
+    EXPECT_TRUE(workspace.IsModified()) << "an export does not save the document";
+}
+
+TEST_F(DesktopAssistantFilesTest, AnAssistantMakesADrawing) {
+    Answer("add_feature", kBox);
+    EXPECT_NE(Refusal("make_drawing", {}).find("save_document"), std::string::npos);
+    EXPECT_EQ(Answer("list_documents", {})["documents"].toArray().size(), 1);
+    ASSERT_TRUE(session.Undo().ok);
+    SavePlate();
+    EXPECT_NE(Refusal("look_at_drawing", {}).find("no drawing"), std::string::npos);
+    EXPECT_NE(Refusal("export_drawing", {{"file", Path("a.pdf")}}).find("no drawing"), std::string::npos);
+
+    const auto made = Answer("make_drawing", {{"paper", "A3"}, {"standard", "ISO"}, {"projection", "first angle"}, {"title", "Base plate"}, {"notes", QJsonArray{"Break sharp edges", "Aluminum"}}});
+    EXPECT_EQ(made["paper_mm"].toArray(), (QJsonArray{420, 297}));
+    EXPECT_GE(made["views"].toArray().size(), 3);
+    EXPECT_EQ(made["views"].toArray().first().toObject()["kind"].toString(), QStringLiteral("base"));
+    EXPECT_GT(made["dimensions"].toInt(), 1);
+    EXPECT_EQ(made["hole_notes"].toInt(), 1);
+
+    const auto seen = Use(QStringLiteral("look_at_drawing"), {});
+    ASSERT_TRUE(Worked(seen)) << Text(seen);
+    const QImage sheet = Image(seen);
+    EXPECT_EQ(sheet.width(), 1600);
+    const auto inked = [](const QImage& image) {
+        int count = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                count += image.pixelColor(x, y).lightness() < 128 ? 1 : 0;
+            }
+        }
+        return count;
+    };
+    EXPECT_GT(inked(sheet), 2000);
+    const auto corner = Use(QStringLiteral("look_at_drawing"), {{"area", QJsonArray{10, 10, 110, 60}}});
+    ASSERT_TRUE(Worked(corner)) << Text(corner);
+    EXPECT_EQ(Image(corner).size(), QSize(1600, 800));
+    EXPECT_GT(inked(Image(corner)), 500) << "the notes are there";
+    EXPECT_FALSE(Worked(Use(QStringLiteral("look_at_drawing"), {{"sheet", 2}})));
+    EXPECT_FALSE(Worked(Use(QStringLiteral("look_at_drawing"), {{"area", QJsonArray{10, 10, 5, 5}}})));
+
+    // One sheet more, then everything goes into files.
+    const auto second = Answer("make_drawing", {{"dimensions", false}, {"sheet_name", "Without sizes"}});
+    EXPECT_EQ(second["sheet"].toInt(), 2);
+    EXPECT_EQ(second["all_sheets"].toArray().last().toString(), QStringLiteral("Without sizes"));
+    EXPECT_NE(Refusal("make_drawing", {{"standard", "ASME"}}), "");
+    const auto pdf = Answer("export_drawing", {{"file", Path("Plate.pdf")}});
+    EXPECT_EQ(pdf["sheets"].toInt(), 2);
+    EXPECT_TRUE(Content(Path("Plate.pdf")).startsWith("%PDF"));
+    EXPECT_EQ(Answer("export_drawing", {{"file", "One.pdf"}, {"sheet", 1}})["sheets"].toInt(), 1);
+    EXPECT_TRUE(QFile::exists(Path("One.pdf"))) << "beside the model";
+    Answer("export_drawing", {{"file", Path("Plate.dxf")}, {"sheet", 1}});
+    EXPECT_TRUE(Content(Path("Plate.dxf")).contains("Break sharp edges"));
+    EXPECT_NE(Refusal("export_drawing", {{"file", Path("Plate.dxf")}}).find("there already"), std::string::npos);
+    EXPECT_NE(Refusal("export_drawing", {{"file", Path("Plate.step")}}).find(".dwg"), std::string::npos);
+    EXPECT_NE(Refusal("export_model", {{"file", Path("Plate.step")}}).find("show_document"), std::string::npos);
+    workspace.SetDwgProgram("no-such-program");
+    EXPECT_NE(Refusal("export_drawing", {{"file", Path("Plate.dwg")}}), "");
+    EXPECT_FALSE(QFile::exists(Path("Plate.dwg")));
+#ifdef SPARK3D_DWG_PROGRAM
+    workspace.SetDwgProgram(SPARK3D_DWG_PROGRAM);
+    Answer("export_drawing", {{"file", Path("Plate.dwg")}, {"sheet", 1}});
+    EXPECT_TRUE(Content(Path("Plate.dwg")).startsWith("AC10"));
+#endif
+
+    // The drawing is a document of its own.
+    const auto saved = Answer("save_document", {{"file", "Plate"}});
+    EXPECT_EQ(QDir::fromNativeSeparators(saved["file"].toString()), Path("Plate.SPARKD"));
+    auto all = Answer("list_documents", {})["documents"].toArray();
+    ASSERT_EQ(all.size(), 2);
+    EXPECT_EQ(all[0].toObject()["kind"].toString(), QStringLiteral("part"));
+    EXPECT_EQ(all[1].toObject()["kind"].toString(), QStringLiteral("drawing"));
+    EXPECT_TRUE(all[1].toObject()["shown"].toBool());
+    EXPECT_FALSE(all[1].toObject()["unsaved_changes"].toBool());
+    EXPECT_NE(Refusal("show_document", {{"document", "Nothing"}}).find("list_documents"), std::string::npos);
+    Answer("show_document", {{"document", Path("Plate.SPARK")}});
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+}
+
+TEST_F(DesktopAssistantFilesTest, ThePersonDecidesAboutFiles) {
+    SavePlate();
+    used->SetReadOnly(true);
+    for (const auto& [tool, arguments] : {std::pair{"save_document", QJsonObject{}}, std::pair{"export_model", QJsonObject{{"file", Path("a.step")}}}, std::pair{"make_drawing", QJsonObject{}},
+                                          std::pair{"export_drawing", QJsonObject{{"file", Path("a.pdf")}}}, std::pair{"show_document", QJsonObject{{"document", "Plate"}}}}) {
+        EXPECT_NE(Refusal(tool, arguments).find("looking"), std::string::npos) << tool;
+    }
+    EXPECT_EQ(Answer("list_documents", {})["documents"].toArray().size(), 1);
+    used->SetReadOnly(false);
+    EXPECT_EQ(QDir(folder.path()).entryList({QStringLiteral("a.*")}, QDir::Files).size(), 0);
+
+    // A window that waits for an answer is not disturbed.
+    QDialog question(&workspace);
+    question.setModal(true);
+    question.show();
+    EXPECT_NE(Refusal("save_document", {}).find("window is open"), std::string::npos);
+    question.close();
+    Answer("save_document", {});
+}
+
+TEST_F(DesktopAssistantFilesTest, OneDrawingShowsSeveralModels) {
+    SavePlate();
+    Answer("add_feature", kBox);
+    Answer("save_document", {{"file", "Two bodies"}});
+    Answer("make_drawing", {});
+    EXPECT_NE(Refusal("make_drawing", {{"model", "Plat"}}).find("no saved part"), std::string::npos);
+    EXPECT_NE(Refusal("make_drawing", {{"model", "//server/share/Plate.SPARK"}}).find("no saved part"), std::string::npos);
+    EXPECT_EQ(Answer("list_documents", {})["documents"].toArray().size(), 2);
+    EXPECT_EQ(Answer("make_drawing", {{"model", Path("Plate.SPARK")}, {"sheet_name", "Plate"}})["hole_notes"].toInt(), 1);
+    EXPECT_EQ(Answer("make_drawing", {{"model", "Two bodies"}})["sheet"].toInt(), 3);
+    EXPECT_EQ(Answer("export_drawing", {{"file", "All.pdf"}})["sheets"].toInt(), 3);
 }

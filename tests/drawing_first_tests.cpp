@@ -81,6 +81,33 @@ TEST_F(FirstDrawingTest, APlateShowsItsHolesAndItsThickness) {
     EXPECT_TRUE(std::none_of(sheet().dimensions.begin(), sheet().dimensions.end(), [](const auto& d) { return d.kind == DimensionKind::Diameter; }));
 }
 
+TEST_F(FirstDrawingTest, NotesThatWereThereBeforeStay) {
+    Note general;
+    general.text = "Break sharp edges";
+    general.at = {15.0, 15.0};
+    const int id = AddNote(drawing, drawing.sheets[0], general);
+    const auto made = Make({Body("plate", Plate())});
+    EXPECT_EQ(made.notes, 1);
+    ASSERT_EQ(sheet().notes.size(), 2U);
+    EXPECT_EQ(sheet().notes[0].id, id);
+    EXPECT_EQ(sheet().notes[0].text, "Break sharp edges");
+}
+
+TEST_F(FirstDrawingTest, SizesStayClearOfTheGeneralNotes) {
+    ASSERT_EQ(drawing.standard, DimensionStandard::Asme);
+    ResizeSheet(drawing.sheets[0], 420.0, 297.0);
+    const auto made = Make({Body("plate", KernelAdapter::MakeBox(90.0, 60.0, 12.0).value)});
+    EXPECT_FALSE(made.isCrowded);
+    const auto [low, high] = TitleBlockAndNotesArea(drawing, sheet());
+    EXPECT_LT(low.u, TitleBlockArea(sheet())[0].u);
+    for (const auto& d : sheet().dimensions) {
+        const View& view = *FindView(sheet(), d.view);
+        const auto text = ToSheet(view, d.textAt);
+        const double right = ToSheet(view, Shown(d.view)->high).u;
+        EXPECT_TRUE(right < low.u || text.v > high.v) << text.u << " " << text.v;
+    }
+}
+
 TEST_F(FirstDrawingTest, ABossOnAPlateHasStepsButNoSizeToItsSeam) {
     const auto plate = KernelAdapter::MakeBox(100.0, 60.0, 12.0).value;
     const auto boss = KernelAdapter::MakeCylinder(14.0, 18.0, {{50.0, 30.0, 12.0}, {0.0, 0.0, 1.0}}).value;

@@ -1,3 +1,6 @@
+#ifdef SPARK3D_HAS_ASSISTANT
+#include "assistant_files.hpp"
+#endif
 #include "document_window.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
@@ -441,6 +444,26 @@ std::vector<std::pair<QString, std::shared_ptr<DesktopWorkspace::OpenDocument>>>
     }
     return all;
 }
+
+#ifdef SPARK3D_HAS_ASSISTANT
+std::vector<DesktopWorkspace::AssistantFiles::Entry> DesktopWorkspace::AssistantFiles::Documents(const DesktopWorkspace& workspace) {
+    std::vector<Entry> all;
+    for (const auto& document : workspace.documents_) {
+        if (document == workspace.shown_) {
+            all.push_back({document, workspace.documentName_, workspace.documentPath_, workspace.KindOfFile(), workspace.IsModified(), true});
+            continue;
+        }
+        using package::OwnFile;
+        all.push_back({document, document->name, document->path,
+                       document->presentation  ? OwnFile::Presentation
+                       : document->drawingFile ? OwnFile::Drawing
+                       : document->isAssembly  ? OwnFile::Assembly
+                                               : OwnFile::Part,
+                       document->isModified, false});
+    }
+    return all;
+}
+#endif
 
 QString DesktopWorkspace::WithDocumentIn(const QString& file, const std::function<void()>& use) {
     const PickedFile picked(file);
