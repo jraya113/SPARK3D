@@ -1,6 +1,7 @@
 #include "pdm_touch_window.hpp"
 
 #include "ribbon_builder.hpp"
+#include "spark3d/ui/help/help_popup.hpp"
 #include "theme.hpp"
 
 #include <QAbstractItemView>
@@ -61,42 +62,44 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt:
     more->setPopupMode(QToolButton::InstantPopup);
     auto* menu = new QMenu(more);
     menu->setStyleSheet(QStringLiteral("QMenu::item { padding: 10px 28px 10px 12px; }"));
-    const auto item = [&](const QString& text, PdmCommand run) {
+    // The names are those of the buttons in Desktop mode, whose help the entries show.
+    const auto item = [&](const char* name, const QString& text, PdmCommand run) {
         auto* action = menu->addAction(text);
+        action->setObjectName(QString::fromLatin1(name));
         connect(action, &QAction::triggered, this, [this, run]() {
             Say({}, false);
             page_.Do(run);
         });
         actions_.emplace_back(action, run);
     };
-    item(tr("New Folder"), C::NewFolder);
+    item("pdmNewFolderButton", tr("New Folder"), C::NewFolder);
 #ifndef Q_OS_ANDROID // Its files have no folders that an assembly could find its parts in.
-    item(tr("Add Files"), C::AddFiles);
+    item("pdmAddFilesButton", tr("Add Files"), C::AddFiles);
 #endif
-    item(tr("Place in Assembly"), C::Place);
-    item(tr("Get Version"), C::GetVersion);
-    item(tr("Roll Back"), C::RollBack);
+    item("pdmPlaceButton", tr("Place in Assembly"), C::Place);
+    item("pdmGetVersionButton", tr("Get Version"), C::GetVersion);
+    item("pdmRollBackButton", tr("Roll Back"), C::RollBack);
     menu->addSeparator();
-    item(tr("Send to Review"), C::ToReview);
-    item(tr("Back to Work"), C::ToInWork);
-    item(tr("Release"), C::Release);
-    item(tr("New Revision"), C::NewRevision);
-    item(tr("Make Obsolete"), C::Obsolete);
+    item("pdmToReviewButton", tr("Send to Review"), C::ToReview);
+    item("pdmToWorkButton", tr("Back to Work"), C::ToInWork);
+    item("pdmReleaseButton", tr("Release"), C::Release);
+    item("pdmNewRevisionButton", tr("New Revision"), C::NewRevision);
+    item("pdmObsoleteButton", tr("Make Obsolete"), C::Obsolete);
     menu->addSeparator();
-    item(tr("Rename"), C::Rename);
-    item(tr("Move"), C::Move);
-    item(tr("Delete"), C::Delete);
-    item(tr("Restore"), C::Restore);
+    item("pdmRenameButton", tr("Rename"), C::Rename);
+    item("pdmMoveButton", tr("Move"), C::Move);
+    item("pdmDeleteButton", tr("Delete"), C::Delete);
+    item("pdmRestoreButton", tr("Restore"), C::Restore);
     menu->addSeparator();
-    item(tr("Share View"), C::ShareView);
-    item(tr("Shared Views"), C::SharedViews);
-    item(tr("Users"), C::Users);
-    item(tr("Server Info"), C::ServerInfo);
-    item(tr("Refresh"), C::Refresh);
+    item("pdmShareViewButton", tr("Share View"), C::ShareView);
+    item("pdmSharedViewsButton", tr("Shared Views"), C::SharedViews);
+    item("pdmUsersButton", tr("Users"), C::Users);
+    item("pdmServerInfoButton", tr("Server Info"), C::ServerInfo);
+    item("pdmRefreshButton", tr("Refresh"), C::Refresh);
     more->setMenu(menu);
 
     bar->addStretch(1);
-    auto* close = make("pdmTouchClose", tr("Back to Model"), "home");
+    auto* close = make("pdmTouchClose", tr("Back to Model"), "home-view");
     connect(close, &QToolButton::clicked, this, &QWidget::hide);
     column_->addLayout(bar);
 
@@ -107,6 +110,9 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt:
     message_->setMargin(8);
     message_->hide();
     column_->addWidget(message_);
+
+    // This is a window of its own, so the pop-ups of the main window do not reach it.
+    help::HelpPopup::Install(this)->ShowOnHold();
 
     connect(&page_, &PdmPage::StateChanged, this, &PdmTouchWindow::UpdateCommands);
     connect(&page_, &PdmPage::Message, this, [this](const QString& text) { Say(text, false); });

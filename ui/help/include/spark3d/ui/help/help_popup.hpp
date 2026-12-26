@@ -26,6 +26,10 @@ public:
     /// object name says which topic that is. Everything else keeps its ordinary tooltip.
     static HelpPopup* Install(QWidget* root);
 
+    /// Pressing a button or menu entry for a moment shows its topic too, and does not run it. For fingers, which
+    /// cannot rest on an icon.
+    void ShowOnHold();
+
     /// Says which keys the pop-up shows for a topic with these names. Without it, they are those of the registry.
     void SetShortcuts(std::function<QString(const QStringList& ids)> shortcutOf) { shortcutOf_ = std::move(shortcutOf); }
 
@@ -49,6 +53,9 @@ private:
     bool ShowForWidget(QWidget* widget, const QPoint& at);
     [[nodiscard]] bool BelongsToRoot(const QWidget* widget) const;
     void HideWhenLeft();
+    /// Follows a press that may become a hold. Returns whether the event ends here.
+    bool FollowHold(QObject* watched, QEvent* event);
+    void Held();
     /// Hides the pop-up and any open menu, and returns the topic that was on show.
     QString Leave();
     void UpdateColors();
@@ -68,6 +75,10 @@ private:
     QRect stay_;     // The way from the icon to the pop-up
     int awayMs_ = 0; // How long the mouse has been somewhere else
     bool swallowRelease_ = false;
+    QTimer* hold_ = nullptr;     // Only with ShowOnHold
+    QPointer<QWidget> pressed_;  // What the finger is on
+    QPoint pressedAt_;           // In `pressed_`
+    bool held_ = false;          // The finger is still down after the pop-up came
 };
 
 } // namespace spark3d::ui::help

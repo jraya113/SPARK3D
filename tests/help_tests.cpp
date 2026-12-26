@@ -653,6 +653,60 @@ TEST_F(HelpTest, PopupSaysWhyAButtonIsGrey) {
     EXPECT_TRUE(note->isVisibleTo(popup));
 }
 
+TEST_F(HelpTest, ButtonsOfThePdmWindowInTabletModeAreDescribed) {
+    if (!Button("pdmConnectButton")) {
+        GTEST_SKIP() << "built without PDM";
+    }
+    desktop.UseByTouch(true);
+    Button("pdmConnectButton")->click();
+    auto* window = desktop.findChild<QWidget*>(QStringLiteral("pdmTouchWindow"));
+    ASSERT_NE(window, nullptr);
+    auto* help = window->findChild<HelpPopup*>();
+    ASSERT_NE(help, nullptr);
+    FakeListener microphone;
+    int buttons = 0;
+    for (auto* button : window->findChildren<QToolButton*>()) {
+        if (button->isVisible() && button->objectName().startsWith(QLatin1String("pdmTouch"))) {
+            help->hide();
+            Rest(button);
+            EXPECT_TRUE(help->isVisible()) << button->objectName().toStdString();
+            EXPECT_TRUE(help->findChild<QLabel*>(QStringLiteral("helpLink"))->isVisible());
+            EXPECT_TRUE(help->findChild<QLabel*>(QStringLiteral("helpAsk"))->isVisible());
+            ++buttons;
+        }
+    }
+    EXPECT_EQ(buttons, 9);
+    auto* more = window->findChild<QToolButton*>(QStringLiteral("pdmTouchMore"));
+    int entries = 0;
+    for (const auto* action : more->menu()->actions()) {
+        if (!action->isSeparator()) {
+            ExpectDescribed(action->objectName());
+            ++entries;
+        }
+    }
+    EXPECT_EQ(entries, 19);
+
+    // A finger holds the button. The command does not run, and the pop-up stays when the finger is gone.
+    auto* close = window->findChild<QToolButton*>(QStringLiteral("pdmTouchClose"));
+    help->hide();
+    QCursor::setPos(close->mapToGlobal(close->rect().center()));
+    QTest::qWait(50); // The cursor's own movement comes first.
+    QTest::mousePress(close, Qt::LeftButton);
+    ASSERT_TRUE(QTest::qWaitFor([&]() { return help->isVisible(); }, 3000));
+    QTest::mouseRelease(close, Qt::LeftButton);
+    QCursor::setPos(window->mapToGlobal(QPoint(5, window->height() - 5)));
+    QTest::qWait(1000);
+    EXPECT_TRUE(window->isVisible()) << "the command ran";
+    EXPECT_TRUE(help->isVisible());
+    EXPECT_EQ(help->CurrentTopic(), QStringLiteral("pdmTouchClose"));
+
+    // A tap runs it.
+    QTest::mouseClick(close, Qt::LeftButton);
+    EXPECT_FALSE(help->isVisible());
+    EXPECT_FALSE(window->isVisible());
+    desktop.UseByTouch(false);
+}
+
 TEST_F(HelpTest, OtherWidgetsKeepTheirTooltip) {
     Rest(desktop.findChild<QTreeWidget*>(QStringLiteral("modelBrowser")));
     EXPECT_FALSE(popup->isVisible());
