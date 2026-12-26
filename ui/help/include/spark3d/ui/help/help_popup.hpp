@@ -56,6 +56,7 @@ private:
     /// Follows a press that may become a hold. Returns whether the event ends here.
     bool FollowHold(QObject* watched, QEvent* event);
     void Held();
+    [[nodiscard]] int Scaled(int pixels) const { return static_cast<int>(pixels * scale_ + 0.5); }
     /// Hides the pop-up and any open menu, and returns the topic that was on show.
     QString Leave();
     void UpdateColors();
@@ -78,6 +79,8 @@ private:
     QTimer* hold_ = nullptr;     // Only with ShowOnHold
     QPointer<QWidget> pressed_;  // What the finger is on
     QPoint pressedAt_;           // In `pressed_`
+    bool opensMenu_ = false;     // `pressed_` opens its menu when the finger leaves, not at once as usual
+    double scale_ = 1.0;         // Of texts and pictures. For fingers they are as large as in the window
     bool held_ = false;          // The finger is still down after the pop-up came
 };
 

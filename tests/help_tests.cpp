@@ -700,6 +700,35 @@ TEST_F(HelpTest, ButtonsOfThePdmWindowInTabletModeAreDescribed) {
     EXPECT_TRUE(help->isVisible());
     EXPECT_EQ(help->CurrentTopic(), QStringLiteral("pdmTouchClose"));
 
+    // Holding More shows only the pop-up. A tap opens its menu.
+    help->hide();
+    QCursor::setPos(more->mapToGlobal(more->rect().center()));
+    QTest::qWait(50);
+    QTest::mousePress(more, Qt::LeftButton);
+    ASSERT_TRUE(QTest::qWaitFor([&]() { return help->isVisible(); }, 3000));
+    QTest::mouseRelease(more, Qt::LeftButton);
+    QTest::qWait(100);
+    EXPECT_FALSE(more->menu()->isVisible());
+    EXPECT_EQ(help->CurrentTopic(), QStringLiteral("pdmTouchMore"));
+    help->hide();
+    QTimer::singleShot(500, more->menu(), &QMenu::close); // The menu waits until then.
+    bool opened = false;
+    QObject::connect(more->menu(), &QMenu::aboutToShow, more, [&]() { opened = true; });
+    QTest::mouseClick(more, Qt::LeftButton);
+    QTest::qWait(700);
+    EXPECT_TRUE(opened);
+    EXPECT_FALSE(help->isVisible());
+
+    // The link says that the manual is on its way, and the texts are as large as those of the window.
+    Rest(close);
+    auto* link = help->findChild<QLabel*>(QStringLiteral("helpLink"));
+    EXPECT_GE(QFontInfo(link->font()).pixelSize(), QFontInfo(window->font()).pixelSize());
+    help->OpenManualHere();
+    EXPECT_TRUE(link->text().contains(QStringLiteral("Opening"))) << link->text().toStdString();
+    ASSERT_TRUE(QTest::qWaitFor([]() { return OpenWindow() != nullptr; }, 5000));
+    EXPECT_EQ(OpenWindow()->CurrentTopic(), QStringLiteral("pdmTouchClose"));
+    EXPECT_FALSE(help->isVisible());
+
     // A tap runs it.
     QTest::mouseClick(close, Qt::LeftButton);
     EXPECT_FALSE(help->isVisible());
