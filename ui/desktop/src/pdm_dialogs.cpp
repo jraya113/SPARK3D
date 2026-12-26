@@ -95,6 +95,27 @@ QString PasswordProblem(const QLineEdit& password, const QLineEdit& again) {
     return password.text() == again.text() ? QString() : QObject::tr("The two passwords differ.");
 }
 
+QPlainTextEdit* AddComment(QFormLayout& form) {
+    auto* comment = new QPlainTextEdit(form.parentWidget());
+    comment->setObjectName(QStringLiteral("pdmComment"));
+#ifndef Q_OS_ANDROID
+    // The keyboard there keeps a word to itself until it is finished, and the field would show both on top of each other.
+    comment->setPlaceholderText(QObject::tr("What is new?"));
+#endif
+    comment->setTabChangesFocus(true);
+    comment->setMaximumHeight(80);
+    form.addRow(QObject::tr("Comment"), comment);
+    return comment;
+}
+
+QCheckBox* AddKeep(QFormLayout& form, const QString& text, bool keep) {
+    auto* box = new QCheckBox(text, form.parentWidget());
+    box->setObjectName(QStringLiteral("pdmKeep"));
+    box->setChecked(keep);
+    form.addRow(box);
+    return box;
+}
+
 QString FolderProblem(const QLineEdit& folder) {
     return QDir::isAbsolutePath(folder.text()) ? QString() : QObject::tr("Give the whole path of the folder.");
 }
@@ -357,6 +378,32 @@ QString PdmServerDialog::Vault() const { return QDir::cleanPath(QDir::fromNative
 QString PdmServerDialog::Copies() const { return QDir::cleanPath(QDir::fromNativeSeparators(copies_->text())); }
 bool PdmServerDialog::Network() const { return network_->isChecked(); }
 
+PdmNewFileDialog::PdmNewFileDialog(const QString& vault, const QString& name, const std::vector<Folder>& folders, Id folder, Check problemWith,
+                                   QWidget* parent)
+    : PdmDialog("pdmNewFileDialog", tr("Save into the Vault %1").arg(vault), tr("Save"), parent), problemWith_(std::move(problemWith)) {
+    name_ = AddText(*form_, "pdmNewName", tr("Name"), name);
+    folder_ = new QComboBox(this);
+    folder_->setObjectName(QStringLiteral("pdmNewFolder"));
+    for (const auto& [id, path] : folders) {
+        folder_->addItem(path.isEmpty() ? tr("(top of the vault)") : path, path);
+        if (id == folder) {
+            folder_->setCurrentIndex(folder_->count() - 1);
+        }
+    }
+    form_->addRow(tr("Folder of the vault"), folder_);
+    comment_ = AddComment(*form_);
+    keep_ = AddKeep(*form_, tr("Keep the file checked out, to go on working"), true);
+    Finish();
+    name_->selectAll();
+    name_->setFocus();
+}
+
+QString PdmNewFileDialog::Problem() const { return Name().isEmpty() ? tr("Type a name.") : problemWith_(Name(), FolderPath()); }
+QString PdmNewFileDialog::Name() const { return name_->text().trimmed(); }
+QString PdmNewFileDialog::FolderPath() const { return folder_->currentData().toString(); }
+QString PdmNewFileDialog::Comment() const { return comment_->toPlainText().trimmed(); }
+bool PdmNewFileDialog::Keeps() const { return keep_->isChecked(); }
+
 PdmCheckInDialog::PdmCheckInDialog(const QString& title, const QString& acceptText, const std::vector<Row>& rows, bool keep, QWidget* parent)
     : PdmDialog("pdmCheckInDialog", title, acceptText, parent) {
     files_ = new QTableWidget(static_cast<int>(rows.size()), 1, this);
@@ -375,19 +422,8 @@ PdmCheckInDialog::PdmCheckInDialog(const QString& title, const QString& acceptTe
         files_->setItem(i, 0, item);
     }
     form_->addRow(files_);
-    comment_ = new QPlainTextEdit(this);
-    comment_->setObjectName(QStringLiteral("pdmComment"));
-#ifndef Q_OS_ANDROID
-    // The keyboard there keeps a word to itself until it is finished, and the field would show both on top of each other.
-    comment_->setPlaceholderText(tr("What is new?"));
-#endif
-    comment_->setTabChangesFocus(true);
-    comment_->setMaximumHeight(80);
-    form_->addRow(tr("Comment"), comment_);
-    keep_ = new QCheckBox(tr("Keep the files checked out, to go on working"), this);
-    keep_->setObjectName(QStringLiteral("pdmKeep"));
-    keep_->setChecked(keep);
-    form_->addRow(keep_);
+    comment_ = AddComment(*form_);
+    keep_ = AddKeep(*form_, tr("Keep the files checked out, to go on working"), keep);
     Finish();
     comment_->setFocus();
 }

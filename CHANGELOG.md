@@ -5,6 +5,8 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **New documents straight into the PDM vault**: While SPARK3D is connected to a vault, Save asks whether a new document goes into the vault or into a folder. Add This Document does the same without a save window: type a name, and the document is in the vault, with no second copy.
+- **File paths in the PDM tab**: The Properties tab shows where the selected file and each part that it uses are on the computer.
 - **New file endings**: Parts are saved as `.SPARK`, assemblies as `.SPARKS`, drawings as `.SPARKD` and presentations as `.SPARKP`. Files with the old endings `.spark3d`, `.spark3ddraw` and `.spark3dshow` still open and then get the new ending. Assemblies, drawings and presentations that use them still find them.
 - **Weld symbols of the model on drawings**: Base View can show the annotations of the model right away, and the views made from it do the same.
 - **Shortcuts in the manual**: the steps of the examples name the keys of their commands, and the sections of all commands with keys show them. Those of the drawing commands were missing.

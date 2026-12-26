@@ -317,6 +317,10 @@ private:
     void UpdatePdmButtons();
     /// Asks before a save changes a copy from a vault that is not checked out.
     [[nodiscard]] bool MayWriteTo(const QString& file);
+    /// Whether the vault takes this new document, with a question where it goes. Nothing to go on with the save dialog.
+    std::optional<bool> SaveNewIntoVault();
+    /// The files on this computer that the document refers to.
+    [[nodiscard]] std::vector<QString> FilesItUses() const;
     void BuildInspectTab();
     void BuildAnnotateTab();
     void BuildManageTab();

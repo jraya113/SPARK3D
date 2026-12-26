@@ -34,7 +34,11 @@ enum class PdmCommand {
 struct PdmHost {
     std::function<QString()> documentFile; // Empty when it was never saved
     std::function<bool()> isModified;
-    std::function<bool()> save;
+    std::function<bool()> save;            // Asks where to, when it was never saved
+    std::function<QString()> newName;      // What a document that was never saved could be called, without an ending
+    std::function<QString(const QString& name)> withEnding; // The name with the ending for the kind of this document
+    std::function<bool(const QString& file)> saveAs;        // Without asking for the place
+    std::function<std::vector<QString>()> usedFiles;        // The document needs these
     std::function<std::vector<QString>(bool onlyModified)> openFiles; // Of all open documents
     std::function<bool(const QString& file)> saveFile;                // If it is open and has changes
     std::function<void(const QString& file)> open;
@@ -64,6 +68,12 @@ public:
     /// a newer version than the document started from. Returns whether it worked.
     /// Why it did not work, or nothing.
     [[nodiscard]] std::optional<QString> CheckOutForSave(services::pdm::Id file);
+    /// Whether a document that was never saved can go straight into the vault: the user may add files, and what the
+    /// document uses is in the folder of the vault, so that the vault can find it too.
+    [[nodiscard]] bool CanSaveNew() const;
+    /// Asks for a name, saves the document in the folder of the vault and adds it there, and waits. Returns whether it
+    /// was saved, even when the vault did not take it.
+    bool SaveNew(QWidget* parent);
     [[nodiscard]] QString VaultName() const { return QString::fromStdString(vault_.name); }
     /// Gets the file and its parts, and opens it.
     void OpenFromVault(services::pdm::Id file, const QString& path);
@@ -143,6 +153,8 @@ private:
     void Fetch(const QString& title, std::function<services::pdm::Workspace::Fetched(services::pdm::Workspace&)> work, const QString& done,
                std::function<void()> after = {}, bool dropChanges = false);
     void Took(const services::pdm::Workspace::Fetched& fetched, const QString& done, bool dropChanges);
+    /// Runs the work and waits for it. Returns why it did not work, or nothing.
+    std::optional<QString> Wait(const QString& title, std::function<void(PdmSession::Access&)> work);
     void AddFiles(const std::vector<std::filesystem::path>& files, const QString& document);
     void CheckIn();
     void ShareView();

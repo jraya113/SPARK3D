@@ -20,6 +20,7 @@
 #include <QEventLoop>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QLabel>
@@ -1096,11 +1097,26 @@ void PdmPage::Show(const FileDetails& details) {
                           : 0;
     details_ = details;
     const auto& file = details_->file;
-    std::vector<std::pair<QString, QString>> facts{{tr("Path"), Q(file.path)}, {tr("Size"), SizeText(file.size)}};
+    std::vector<std::pair<QString, QString>> facts{{tr("Path in the vault"), Q(file.path)}};
+    const auto here = [this](const std::string& path) {
+        const QString copy = HerePath(path);
+        const QString place = QDir::toNativeSeparators(copy);
+        return QFileInfo::exists(copy) ? place : tr("%1 (not on this device yet)").arg(place);
+    };
+    facts.emplace_back(tr("File on this device"), here(file.path));
+    facts.emplace_back(tr("Size"), SizeText(file.size));
     for (const auto& [name, value] : file.properties) {
         facts.emplace_back(Q(name), Q(value));
     }
-    fill(properties_, facts.size(), [&](std::size_t i) { return Cells{Cell(facts[i].first), Cell(facts[i].second)}; });
+    for (const auto& part : details_->uses) {
+        facts.emplace_back(tr("Uses %1").arg(Q(part.path).section(QLatin1Char('/'), -1)), here(part.path));
+    }
+    fill(properties_, facts.size(), [&](std::size_t i) {
+        Cells cells{Cell(facts[i].first), Cell(facts[i].second)};
+        cells[0]->setToolTip(facts[i].first);
+        cells[1]->setToolTip(facts[i].second); // Paths can be longer than the column.
+        return cells;
+    });
     fill(versions_, details_->versions.size(), [&](std::size_t i) {
         const auto& version = details_->versions[i];
         return Cells{Number(version.number), Cell(Q(version.revision) + (version.released ? tr(" (released)") : QString())), Cell(When(version.time)),
@@ -1205,6 +1221,10 @@ void PdmPage::Do(PdmCommand command) {
         break;
     }
     case PdmCommand::AddDocument: {
+        if (host_.documentFile().isEmpty() && CanSaveNew()) {
+            SaveNew(this);
+            break;
+        }
         if ((host_.documentFile().isEmpty() || host_.isModified()) && !host_.save()) {
             return;
         }
@@ -1693,21 +1713,13 @@ void PdmPage::Delete() {
     }
 }
 
-std::optional<QString> PdmPage::CheckOutForSave(Id file) {
+std::optional<QString> PdmPage::Wait(const QString& title, std::function<void(PdmSession::Access&)> work) {
     QEventLoop wait;
     std::optional<QString> reason;
     session_.Run<bool>(
-        tr("Checking out"),
-        [file, open = OpenChanges()](PdmSession::Access& access) {
-            auto others = open;
-            for (const auto& info : access.client->Files({file})) {
-                others.erase(access.files->PathOf(info.path));
-                if (access.files->StateOf(info) == LocalState::Outdated) {
-                    throw Problem("The vault has another version of " + info.path + " than the one you changed. Save your changes under another name.");
-                }
-            }
-            access.files->Protect(others);
-            static_cast<void>(access.files->CheckOut({file}));
+        title,
+        [work = std::move(work)](PdmSession::Access& access) {
+            work(access);
             return true;
         },
         [&](bool) { wait.quit(); },
@@ -1716,9 +1728,93 @@ std::optional<QString> PdmPage::CheckOutForSave(Id file) {
             Fail(problem);
             wait.quit();
         });
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     wait.exec(QEventLoop::ExcludeUserInputEvents);
+    QGuiApplication::restoreOverrideCursor();
+    return reason;
+}
+
+std::optional<QString> PdmPage::CheckOutForSave(Id file) {
+    const auto reason = Wait(tr("Checking out"), [file, open = OpenChanges()](PdmSession::Access& access) {
+        auto others = open;
+        for (const auto& info : access.client->Files({file})) {
+            others.erase(access.files->PathOf(info.path));
+            if (access.files->StateOf(info) == LocalState::Outdated) {
+                throw Problem("The vault has another version of " + info.path + " than the one you changed. Save your changes under another name.");
+            }
+        }
+        access.files->Protect(others);
+        static_cast<void>(access.files->CheckOut({file}));
+    });
     Reload();
     return reason;
+}
+
+bool PdmPage::CanSaveNew() const {
+    if (!MayEdit()) {
+        return false;
+    }
+    std::error_code failed;
+    const auto root = std::filesystem::weakly_canonical(ToPath(root_), failed);
+    return std::ranges::all_of(host_.usedFiles(), [&](const QString& file) {
+        const auto place = std::filesystem::weakly_canonical(ToPath(file), failed).lexically_relative(root);
+        return !place.empty() && *place.begin() != "..";
+    });
+}
+
+bool PdmPage::SaveNew(QWidget* parent) {
+    std::vector<PdmNewFileDialog::Folder> folders;
+    for (const auto& folder : folders_) {
+        folders.push_back({folder.id, FolderPath(folder.id)});
+    }
+    std::ranges::sort(folders, [](const auto& a, const auto& b) { return a.path.compare(b.path, Qt::CaseInsensitive) < 0; });
+    folders.insert(folders.begin(), {0, QString()});
+    const auto placeOf = [this](const QString& name, const QString& folder) {
+        return (folder.isEmpty() ? QString() : folder + QLatin1Char('/')) + host_.withEnding(name);
+    };
+    const auto problemWith = [&](const QString& name, const QString& folder) -> QString {
+        if (!connected_) { // A look at another name can have ended it.
+            return tr("The vault is no longer connected. Connect again in the PDM tab.");
+        }
+        if (const auto problem = services::pdm::NameProblem(host_.withEnding(name).toStdString())) {
+            return Q(*problem);
+        }
+        const std::string place = placeOf(name, folder).toStdString();
+        if (QFileInfo::exists(HerePath(place))) {
+            return tr("%1 is there already. Choose another name.").arg(Q(place));
+        }
+        bool taken = false;
+        const auto reason = Wait(tr("Looking at the name"), [&](PdmSession::Access& access) { taken = !access.client->FilesAt({place}).empty(); });
+        return reason ? *reason : taken ? tr("The vault has a file %1 already. Choose another name.").arg(Q(place)) : QString();
+    };
+    PdmNewFileDialog dialog(VaultName(), host_.newName(), folders, folder_, problemWith, parent);
+    if (dialog.exec() != QDialog::Accepted) {
+        return false;
+    }
+    const QString place = placeOf(dialog.Name(), dialog.FolderPath());
+    const QString file = HerePath(place.toStdString());
+    if (!QDir().mkpath(QFileInfo(file).absolutePath())) {
+        QMessageBox::critical(parent, tr("Save"), tr("The folder %1 cannot be made.").arg(QDir::toNativeSeparators(QFileInfo(file).absolutePath())));
+        return false;
+    }
+    if (!host_.saveAs(file)) {
+        return false;
+    }
+    std::size_t others = 0; // Parts that were in the folder and not in the vault yet
+    const auto reason = Wait(tr("Adding files"), [&](PdmSession::Access& access) {
+        const auto plan = access.files->PlanAdd({ToPath(file)}, {});
+        others = static_cast<std::size_t>(std::ranges::count(plan, false, &Workspace::NewFile::known)) - 1;
+        access.files->Add(plan, dialog.Comment().toStdString(), dialog.Keeps());
+    });
+    if (reason) {
+        QMessageBox::warning(parent, tr("Save"), tr("%1 is saved on this device, but it is not in the vault yet. %2 Try again with Add This Document in the PDM tab.")
+                                                     .arg(QDir::toNativeSeparators(file), *reason));
+    } else {
+        const QString done = tr("Saved %1 into the vault %2.").arg(place, VaultName());
+        Tell(others == 0 ? done : done + QLatin1Char(' ') + tr("Parts that it uses went along: %1.").arg(others));
+    }
+    Reload();
+    return true;
 }
 
 } // namespace spark3d::ui::desktop
