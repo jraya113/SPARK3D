@@ -78,6 +78,7 @@ const char* const kExportSchema =
 const char* const kMakeSchema =
     R"({"type": "object", "required": [], "properties": {
   "model": {"type": "string", "description": "For a sheet that shows another file than the one before, such as a single part of an assembly: the name of an open part or assembly, or the whole path of its SPARK3D file"},
+  "bodies": {"type": "array", "items": {"type": "string"}, "description": "For a sheet of some of the bodies, such as one leg of a frame: their IDs, their whole names, or the names of the features that made them. A name that ends in * stands for all that begin like that. The parts list, balloons and sizes follow. All when left out"},
   "sheet_name": {"type": "string", "description": "Shown on the tab of the sheet"},
   "paper": {"type": "string", "enum": ["A4", "A3", "A2", "A1", "A0", "ANSI A", "ANSI B", "ANSI C", "ANSI D", "ANSI E"], "description": "The usual paper of the person when left out"},
   "upright": {"type": "boolean", "description": "The long side of the paper goes up. Needs paper"},
@@ -107,6 +108,39 @@ const char* const kDrawingFileSchema =
 
 QString Tr(const char* text) {
     return DesktopWorkspace::tr(text);
+}
+
+/// The IDs in the drawing of the bodies that an AI program names, see kMakeSchema.
+kernel::Result<std::vector<std::string>> BodiesNamed(const QJsonArray& asked, const std::vector<DesktopWorkspace::DrawnBody>& known, const std::string& prefix) {
+    using Out = kernel::Result<std::vector<std::string>>;
+    std::vector<std::string> out;
+    for (const auto& each : asked) {
+        const QString text = each.toString().trimmed();
+        const bool isStart = text.size() > 1 && text.endsWith(QLatin1Char('*'));
+        const QString start = text.chopped(isStart ? 1 : 0);
+        bool isFound = false;
+        const auto fits = [&](const QString& name) { return isStart ? name.startsWith(start, Qt::CaseInsensitive) : name.compare(text, Qt::CaseInsensitive) == 0; };
+        for (const auto& body : known) {
+            const auto& id = body.id;
+            const bool isMeant = id == prefix + text.toStdString() || fits(body.name) || fits(body.step);
+            if (!isMeant || text.isEmpty()) {
+                continue;
+            }
+            isFound = true;
+            if (std::find(out.begin(), out.end(), id) == out.end()) {
+                out.push_back(id);
+            }
+        }
+        if (!isFound) {
+            QStringList names;
+            constexpr std::size_t kMost = 40;
+            for (std::size_t i = 0; i < std::min(kMost, known.size()); ++i) {
+                names << known[i].Label();
+            }
+            return Out::Failure(Tr("There is no body '%1'. The bodies are: %2").arg(text, names.join(QStringLiteral(", ")) + (known.size() > kMost ? QStringLiteral(", ...") : QString())).toStdString());
+        }
+    }
+    return Out::Success(std::move(out));
 }
 
 QJsonObject Parse(const std::string& arguments) {
@@ -531,6 +565,13 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
                 return Failed(
                     Tr("The person is working on something else now, so the drawing was not finished. Use list_documents and try again"));
             }
+            const auto known = w->DrawnBodies(work.source);
+            const auto bodies = BodiesNamed(input["bodies"].toArray(), known, drawing::SourcePrefix(work.source));
+            if (!bodies || (input.contains("bodies") && bodies.value.empty())) {
+                const QString reason = bodies ? Tr("Name at least one body, or leave bodies out for all of them") : QString::fromStdString(bodies.error);
+                close();
+                return Failed(reason);
+            }
             Drawing next = w->drawing_.Get();
             auto index = static_cast<std::size_t>(w->drawingCanvas_->SheetIndex());
             if (!next.sheets.at(index).views.empty()) {
@@ -551,6 +592,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
             drawing::View base;
             base.source = work.source;
             base.arrangement = w->ArrangementToStart(work.source);
+            base.bodies = bodies.value;
             const drawing::FirstDrawingOptions options{.isometric = input["isometric"].toBool(true),
                                                        .hiddenLines = input["hidden_lines"].toBool(true),
                                                        .sizes = input["dimensions"].toBool(true),
@@ -558,8 +600,9 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
                                                        .partsList = input["parts_list"].toBool(true)};
             const auto& model = w->drawingCanvas_->CurrentModel();
             model.Continue();
+            const int guesses = model.Guesses();
             const auto made = drawing::MakeFirstDrawing(next, index, model, w->drawingCanvas_->Info(), base, options);
-            if (model.Waiting() > 0) { // The layout follows from what the views show.
+            if (model.Waiting() > 0 || model.Guesses() != guesses) { // The layout follows from what the views show.
                 return std::nullopt;
             }
             if (!made) {
@@ -585,6 +628,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
                                      {"sheet", static_cast<int>(index) + 1},
                                      {"paper_mm", QJsonArray{sheet.width, sheet.height}},
                                      {"views", views},
+                                     {"bodies", static_cast<int>(bodies.value.empty() ? known.size() : bodies.value.size())},
                                      {"dimensions", made.value.dimensions},
                                      {"hole_notes", made.value.notes},
                                      {"balloons", made.value.balloons},
@@ -760,7 +804,7 @@ std::vector<ExtraTool> DesktopWorkspace::AssistantFiles::Tools(DesktopWorkspace&
          "Writes the bodies of the part or assembly that is shown to a file for other programs: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or GLB",
          kExportSchema, true, once(exportModel)},
         {"make_drawing",
-         "Makes an engineering drawing of the part or assembly that is shown: the best front view, the views beside it that are needed, dimensions, notes at holes and a filled title block. The model must have been saved. The drawing opens in a tab of its own and is shown then. While a drawing is shown, this adds a sheet to it, also for another model, so an assembly and its parts can share one drawing. Sheets are tabs below the drawing. Afterwards check it with look_at_drawing, keep it with save_document, and write PDF, DXF or DWG with export_drawing",
+         "Makes an engineering drawing of the part or assembly that is shown: the best front view, the views beside it that are needed, dimensions, notes at holes and a filled title block. The model must have been saved. The drawing opens in a tab of its own and is shown then. While a drawing is shown, this adds a sheet to it, also for another model, so an assembly and its parts can share one drawing. A sheet can also show only some bodies of a model, such as one welded part of a frame. Sheets are tabs below the drawing. Afterwards check it with look_at_drawing, keep it with save_document, and write PDF, DXF or DWG with export_drawing",
          kMakeSchema, true, [make](const std::string& arguments) { return make(Parse(arguments)); }},
         {"look_at_drawing", "A picture of a sheet of the drawing that is shown", kLookSchema, false,
          [look](const std::string& arguments) { return look(Parse(arguments)); }},

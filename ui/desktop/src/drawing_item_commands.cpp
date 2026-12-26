@@ -157,8 +157,8 @@ void DesktopWorkspace::OnFlatView() {
     int current = 0;
     for (std::size_t i = 0; drawingFile_ && i < flats.size(); ++i) {
         const auto& drawn = drawingFile_->models.at(sources[i]);
-        const auto body = std::find_if(drawn.bodies.begin(), drawn.bodies.end(), [&](const auto& each) { return each.first == flats[i].body; });
-        names << QFileInfo(drawn.file).completeBaseName() + QStringLiteral(": ") + body->second;
+        const auto body = std::find_if(drawn.bodies.begin(), drawn.bodies.end(), [&](const auto& each) { return each.id == flats[i].body; });
+        names << QFileInfo(drawn.file).completeBaseName() + QStringLiteral(": ") + body->name;
     }
     for (const auto& flat : flats) {
         for (const auto& body : session_.ListBodies()) {

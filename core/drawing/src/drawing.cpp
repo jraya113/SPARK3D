@@ -196,6 +196,10 @@ int SourceOf(const Sheet& sheet, const View& view) {
     return BaseOf(sheet, view).source;
 }
 
+const std::vector<std::string>& BodiesOf(const Sheet& sheet, const View& view) {
+    return BaseOf(sheet, view).bodies;
+}
+
 std::string SourcePrefix(int source) {
     return source == 0 ? std::string() : "@" + std::to_string(source) + ":";
 }
@@ -615,14 +619,14 @@ void Remove(Sheet& sheet, int id) {
             gone.insert(view.id);
         }
     }
-    // A list of the model's parts stays while another view shows the same file.
+    // A list of the model's parts stays while another view shows the same parts of the same file.
     for (auto& table : sheet.tables) {
         const View* of = FindView(std::as_const(sheet), table.view);
         if (!of || !gone.contains(of->id) || (table.kind != TableKind::Parts && table.kind != TableKind::Welds && table.kind != TableKind::Versions && table.kind != TableKind::Cuts)) {
             continue;
         }
         const int source = SourceOf(sheet, *of);
-        const auto other = std::find_if(sheet.views.begin(), sheet.views.end(), [&](const View& view) { return !gone.contains(view.id) && SourceOf(sheet, view) == source; });
+        const auto other = std::find_if(sheet.views.begin(), sheet.views.end(), [&](const View& view) { return !gone.contains(view.id) && SourceOf(sheet, view) == source && BodiesOf(sheet, view) == BodiesOf(sheet, *of); });
         table.view = other == sheet.views.end() ? table.view : other->id;
     }
     std::erase_if(sheet.views, [&](const View& view) { return gone.contains(view.id); });

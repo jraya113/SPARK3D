@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "drawing_body_choice.hpp"
 #include "drawing_canvas.hpp"
 #include "drawing_file_models.hpp"
 #include "drawing_panel.hpp"
@@ -12,6 +13,7 @@
 #include <QSignalBlocker>
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -50,20 +52,23 @@ void DesktopWorkspace::OnAutoDrawing() {
     const auto index = static_cast<std::size_t>(drawingCanvas_->SheetIndex());
 
     ParameterDialog panel(tr("Automatic Drawing"), this);
+    std::optional<BodyChoice> only;
     if (files.size() > 1) {
         auto* file = panel.AddChoice(QStringLiteral("file"), tr("File:"), {});
         for (const auto& each : files) {
             file->addItem(QFileInfo(each).completeBaseName(), each);
         }
-        connect(file, &QComboBox::currentIndexChanged, &panel, [this, file, &source](int chosen) {
+        connect(file, &QComboBox::currentIndexChanged, &panel, [this, file, &source, &only](int chosen) {
             if (const auto id = DrawnIdOf(file->itemData(chosen).toString())) {
                 source = *id;
+                only->SetBodies(DrawnBodies(source), {});
                 return;
             }
             const QSignalBlocker quiet(file); // The one before stays.
             file->setCurrentIndex(std::max(0, file->findData(drawingFile_->models.at(source).file)));
         });
     }
+    only.emplace(panel, DrawnBodies(source), std::vector<std::string>{});
     auto* isometric = panel.AddCheck(QStringLiteral("isometric"), tr("Isometric view"), true);
     auto* hidden = panel.AddCheck(QStringLiteral("hiddenLines"), tr("Hidden lines"), true);
     auto* sizes = panel.AddCheck(QStringLiteral("dimensions"), tr("Dimensions"), true);
@@ -71,19 +76,23 @@ void DesktopWorkspace::OnAutoDrawing() {
     auto* parts = panel.AddCheck(QStringLiteral("partsList"), tr("Parts list and balloons"), true);
 
     const auto build = [&](Drawing& drawing) {
+        if (only->IsMissing()) {
+            return kernel::Result<drawing::FirstDrawing>::Failure(BodyChoice::Help().toStdString());
+        }
         if (drawingFile_ && !drawing::FindSource(drawing, source)) {
             drawing.sources.push_back({source, drawingFile_->models.at(source).file.toStdString()});
         }
         drawing::View base;
         base.arrangement = ArrangementToStart(source);
         base.source = source;
+        base.bodies = only->Chosen();
         drawing::FirstDrawingOptions options;
         options.isometric = isometric->isChecked();
         options.hiddenLines = hidden->isChecked();
         options.sizes = sizes->isChecked();
         options.holeNotes = notes->isChecked();
         options.partsList = parts->isChecked();
-        const bool isAssembly = CountOfBodies(source) > 1;
+        const bool isAssembly = (base.bodies.empty() ? CountOfBodies(source) : base.bodies.size()) > 1;
         panel.SetShown(parts, isAssembly);
         panel.SetShown(notes, !isAssembly);
         return drawing::MakeFirstDrawing(drawing, index, drawingCanvas_->CurrentModel(), drawingCanvas_->Info(), base, options);
@@ -104,11 +113,13 @@ void DesktopWorkspace::OnAutoDrawing() {
     kernel::Result<drawing::FirstDrawing> made;
     while (accepted) {
         done = drawing_.Get();
+        const auto& model = drawingCanvas_->CurrentModel();
+        const int guesses = model.Guesses();
         made = build(done);
-        if (drawingCanvas_->CurrentModel().Waiting() == 0) { // Only finished views can be measured.
+        if (model.IsStopped() || (model.Waiting() == 0 && model.Guesses() == guesses)) { // Only finished views can be measured.
             break;
         }
-        accepted = WaitForViews(drawingCanvas_->CurrentModel(), this);
+        accepted = WaitForViews(model, this);
     }
     drawingCanvas_->SetPreview(std::nullopt);
     if (accepted && !made) {

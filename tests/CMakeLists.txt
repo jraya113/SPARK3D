@@ -347,6 +347,7 @@ if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
         drawing_arrange_tests.cpp
+        drawing_bodies_tests.cpp
         drawing_first_tests.cpp
         drawing_cut_views_tests.cpp
         drawing_view_kinds_tests.cpp

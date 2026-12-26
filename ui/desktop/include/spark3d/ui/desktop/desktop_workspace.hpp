@@ -156,6 +156,14 @@ public:
     /// Its own material, that of its file for a placed part, or else that of the document.
     [[nodiscard]] materials::Material MaterialOfBody(const std::string& bodyId) const;
 
+    /// A body of a model that a drawing shows.
+    struct DrawnBody {
+        std::string id; // In the drawing
+        QString name;
+        QString step{}; // That made it, unless the body has a name of its own. "Solid8" says little.
+        [[nodiscard]] QString Label() const { return step.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(step, name); }
+    };
+
     /// Opens a SPARK3D document or imports a STEP, IGES or BREP file, without asking about
     /// unsaved changes. Shows the reason and keeps the current document when that fails.
     bool OpenFile(const QString& file);
@@ -1303,6 +1311,10 @@ private:
     /// The one that a new base view starts with.
     [[nodiscard]] int ArrangementToStart(int source) const;
     [[nodiscard]] std::size_t CountOfBodies(int source) const;
+    /// The bodies of this model.
+    [[nodiscard]] std::vector<DrawnBody> DrawnBodies(int source) const;
+    /// Those of the open document, with the prefix that this source gives them.
+    [[nodiscard]] std::vector<DrawnBody> BodiesToDraw(int source) const;
     [[nodiscard]] drawing::DocumentInfo DrawingInfo() const;
     /// All sheets of the document that the members hold now.
     [[nodiscard]] std::vector<drawing::SheetGraphics> ComposeSheets();

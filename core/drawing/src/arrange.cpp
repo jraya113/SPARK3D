@@ -242,7 +242,7 @@ int AddBalloons(Drawing& drawing, Sheet& sheet, const View& view, const ViewGeom
         }
     }
     int added = 0;
-    const auto known = InfoOf(info, SourceOf(sheet, view));
+    const auto known = InfoOf(info, sheet, view);
     for (const auto& part : known.parts) {
         if (std::any_of(part.bodies.begin(), part.bodies.end(), [&](const std::string& body) { return numbered.contains(body); })) {
             continue;

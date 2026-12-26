@@ -89,6 +89,7 @@ struct Part {
     int count = 0;      // 0 when it is the number of bodies
     std::string item{}; // Its number, when that is not its place in the list
     std::map<std::string, std::string> values{}; // What else a parts list can show, by the key of its column
+    double mass = 0.0;  // Of one of them, in kg. 0 when it is not known
 };
 
 /// A cable as a drawing shows it: laid flat, in mm of the model.
@@ -137,6 +138,7 @@ struct CutPart {
     double length = 0.0;                         // In mm. 0 for plates and fittings
     std::optional<std::array<double, 2>> angles; // How far the ends are off a square cut, in degrees
     double mass = 0.0;                           // Of one of them, in kg. 0 when it is not known
+    std::vector<std::string> bodies{};
 };
 
 /// What one of the files of a drawing knows, see Source.
@@ -170,6 +172,13 @@ struct DocumentInfo {
 /// The same with the parts and the density of one source, or of the first one when `source` is empty.
 /// Nothing changes for a drawing inside a document.
 [[nodiscard]] DocumentInfo InfoOf(DocumentInfo info, std::optional<int> source);
+/// The same for what a view shows, which can be only some of the bodies, see View::bodies.
+[[nodiscard]] DocumentInfo InfoOf(DocumentInfo info, const Sheet& sheet, const View& view);
+/// Leaves out the parts that have none of these bodies, unless the list is empty, and counts the others again.
+/// All of them keep their numbers. For the parts in the order in which the drawing numbers them.
+void KeepBodies(DocumentInfo& info, const std::vector<std::string>& bodies);
+/// "850 g" or "12.5 kg", or nothing when it is not known.
+[[nodiscard]] std::string MassText(double kilograms);
 
 /// Gives all IDs the prefix of the source, so that they differ from those of the other files.
 void SetSource(int source, std::vector<ModelBody>& bodies, std::vector<Arrangement>& arrangements, std::vector<FlatSheet>& flats);
