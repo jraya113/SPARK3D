@@ -314,18 +314,18 @@ kernel::Result<bool> IoPipeline::ExportStep(
             writer.SetDimTolMode(true);
         }
         if (!writer.Transfer(xcafDoc, STEPControl_AsIs)) {
-            return kernel::Result<bool>::Failure("ExportStep: XCAF transfer failed");
+            return kernel::Result<bool>::Failure("The parts could not be written");
         }
         CorrectWrittenAnnotations(writer.ChangeWriter().Model(), grades);
         CorrectWrittenDensities(writer.ChangeWriter().Model());
         const auto status = writer.Write(process::PathToUtf8(path).c_str());
         if (status != IFSelect_RetDone) {
-            return kernel::Result<bool>::Failure("ExportStep: failed to write STEP file");
+            return kernel::Result<bool>::Failure("The STEP file could not be written");
         }
         return kernel::Result<bool>::Success(true);
     } catch (const Standard_Failure& ex) {
         return kernel::Result<bool>::Failure(
-            std::string("ExportStep failed: ") + (ex.what() ? ex.what() : "unknown"));
+            std::string("The file could not be written. ") + (ex.what() ? ex.what() : "unknown"));
     }
 }
 
@@ -380,10 +380,10 @@ std::string ForeignServer(const opencascade::handle<XSControl_WorkSession>& sess
 
 kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::path& path) {
     if (!std::filesystem::exists(path)) {
-        return kernel::Result<AssemblyDocument>::Failure("ImportStep: file not found");
+        return kernel::Result<AssemblyDocument>::Failure("The file was not found");
     }
     if (HasEndlessEdges(path)) {
-        return kernel::Result<AssemblyDocument>::Failure("ImportStep: the file is damaged. An edge stands for itself");
+        return kernel::Result<AssemblyDocument>::Failure("The file is damaged. An edge stands for itself");
     }
     try {
         const ScopedXcafDocument scopedDoc;
@@ -399,16 +399,16 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         reader.SetGDTMode(true);
 
         if (!ReadFile(reader, path)) {
-            return kernel::Result<AssemblyDocument>::Failure("ImportStep: failed to read STEP file");
+            return kernel::Result<AssemblyDocument>::Failure("This is not a readable STEP file");
         }
         const auto whole = std::filesystem::absolute(path);
         std::set<std::filesystem::path> known{whole};
         if (const auto server = ForeignServer(reader.Reader().WS(), whole, known); !server.empty()) {
             return kernel::Result<AssemblyDocument>::Failure(
-                "ImportStep: some of its parts are in files on another computer (" + server + "). Export it as one file");
+                "Some of its parts are in files on another computer (" + server + "). Export it as one file");
         }
         if (!Transfer(reader, xcafDoc)) {
-            return kernel::Result<AssemblyDocument>::Failure("ImportStep: XCAF transfer failed");
+            return kernel::Result<AssemblyDocument>::Failure("The parts of the file could not be read");
         }
 
         const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
@@ -430,7 +430,7 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         return kernel::Result<AssemblyDocument>::Success(std::move(doc));
     } catch (const Standard_Failure& ex) {
         return kernel::Result<AssemblyDocument>::Failure(
-            std::string("ImportStep failed: ") + (ex.what() ? ex.what() : "unknown"));
+            std::string("The file could not be read. ") + (ex.what() ? ex.what() : "unknown"));
     }
 }
 
@@ -454,7 +454,7 @@ kernel::Result<bool> IoPipeline::ExportIges(
         writer.SetColorMode(true);
         writer.SetNameMode(true);
         if (!writer.Transfer(xcafDoc)) {
-            return kernel::Result<bool>::Failure("ExportIges: XCAF transfer failed");
+            return kernel::Result<bool>::Failure("The parts could not be written");
         }
         // Open CASCADE fills in the name of the computer's user as the author.
         IGESData_GlobalSection header = writer.Model()->GlobalSection();
@@ -462,18 +462,18 @@ kernel::Result<bool> IoPipeline::ExportIges(
         header.SetCompanyName(new TCollection_HAsciiString(""));
         writer.Model()->SetGlobalSection(header);
         if (!writer.Write(process::PathToUtf8(path).c_str())) {
-            return kernel::Result<bool>::Failure("ExportIges: failed to write IGES file");
+            return kernel::Result<bool>::Failure("The IGES file could not be written");
         }
         return kernel::Result<bool>::Success(true);
     } catch (const Standard_Failure& ex) {
         return kernel::Result<bool>::Failure(
-            std::string("ExportIges failed: ") + (ex.what() ? ex.what() : "unknown"));
+            std::string("The file could not be written. ") + (ex.what() ? ex.what() : "unknown"));
     }
 }
 
 kernel::Result<AssemblyDocument> IoPipeline::ImportIges(const std::filesystem::path& path) {
     if (!std::filesystem::exists(path)) {
-        return kernel::Result<AssemblyDocument>::Failure("ImportIges: file not found");
+        return kernel::Result<AssemblyDocument>::Failure("The file was not found");
     }
     try {
         const ScopedXcafDocument scopedDoc;
@@ -483,10 +483,10 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportIges(const std::filesystem::p
         reader.SetColorMode(true);
         reader.SetNameMode(true);
         if (!ReadFile(reader, path)) {
-            return kernel::Result<AssemblyDocument>::Failure("ImportIges: failed to read IGES file");
+            return kernel::Result<AssemblyDocument>::Failure("This is not a readable IGES file");
         }
         if (!Transfer(reader, xcafDoc)) {
-            return kernel::Result<AssemblyDocument>::Failure("ImportIges: XCAF transfer failed");
+            return kernel::Result<AssemblyDocument>::Failure("The parts of the file could not be read");
         }
 
         const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
@@ -501,7 +501,7 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportIges(const std::filesystem::p
         return kernel::Result<AssemblyDocument>::Success(std::move(doc));
     } catch (const Standard_Failure& ex) {
         return kernel::Result<AssemblyDocument>::Failure(
-            std::string("ImportIges failed: ") + (ex.what() ? ex.what() : "unknown"));
+            std::string("The file could not be read. ") + (ex.what() ? ex.what() : "unknown"));
     }
 }
 
@@ -517,7 +517,7 @@ kernel::Result<bool> IoPipeline::ExportBrep(
     }
     std::ofstream ofs(path, std::ios::binary);
     if (!ofs) {
-        return kernel::Result<bool>::Failure("ExportBrep: unable to open file for writing");
+        return kernel::Result<bool>::Failure("The file could not be written");
     }
     ofs.write(text.value.data(), static_cast<std::streamsize>(text.value.size()));
     return kernel::Result<bool>::Success(static_cast<bool>(ofs));
@@ -526,7 +526,7 @@ kernel::Result<bool> IoPipeline::ExportBrep(
 kernel::Result<kernel::Shape> IoPipeline::ImportBrep(const std::filesystem::path& path) {
     std::ifstream ifs(path, std::ios::binary);
     if (!ifs) {
-        return kernel::Result<kernel::Shape>::Failure("ImportBrep: unable to open file");
+        return kernel::Result<kernel::Shape>::Failure("The file could not be opened");
     }
     std::ostringstream oss;
     oss << ifs.rdbuf();

@@ -323,11 +323,11 @@ kernel::Result<Sketch2DData> IoPipeline::ImportSvg(const std::filesystem::path& 
     using Out = kernel::Result<Sketch2DData>;
     std::ifstream in(path, std::ios::binary);
     if (!in || !std::filesystem::is_regular_file(path)) {
-        return Out::Failure("ImportSvg: unable to open file");
+        return Out::Failure("The file could not be opened");
     }
     const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     const std::string_view xml(text);
-    const auto fail = [](const std::string& what) { return Out::Failure("ImportSvg: " + what); };
+    const auto fail = [](const std::string& what) { return Out::Failure("The file could not be read: " + what); };
 
     // A plain scan over the tags. (std::regex can overflow the stack on long input.)
     Sketch2DData out;
