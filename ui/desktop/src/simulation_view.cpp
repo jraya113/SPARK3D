@@ -668,7 +668,7 @@ void Simulation::OnReport() {
     if (file.isEmpty()) {
         return;
     }
-    const bool pdf = QFileInfo(file).suffix().compare(QLatin1String("pdf"), Qt::CaseInsensitive) == 0;
+    const bool pdf = QFileInfo(NameWithEnding(file)).suffix().compare(QLatin1String("pdf"), Qt::CaseInsensitive) == 0;
     const std::string html = ReportText();
     const QByteArray text = pdf ? PdfOfPage(QString::fromStdString(html), name) : QByteArray::fromStdString(html);
     if (const auto written = WritePickedText(file, text); !written) {

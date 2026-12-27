@@ -1,5 +1,6 @@
 #include "picture_file.hpp"
 #include "file_dialogs.hpp"
+#include "spark3d/ui/files/picked_address.hpp"
 
 #include <QBuffer>
 #include <QByteArray>
@@ -60,7 +61,12 @@ std::shared_ptr<const std::string> DataOfPicture(const QImage& picture) {
 }
 
 std::shared_ptr<const document::PictureFile> ReadPictureFile(const QString& path, QString& problem) {
-    QImageReader reader(path);
+    picked::File file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        problem = Tr("This picture cannot be read: %1").arg(file.errorString());
+        return nullptr;
+    }
+    QImageReader reader(&file);
     reader.setAutoTransform(true); // Photos may be stored on their side.
     const QImage picture = reader.read();
     if (picture.isNull()) {
@@ -73,7 +79,7 @@ std::shared_ptr<const document::PictureFile> ReadPictureFile(const QString& path
         return nullptr;
     }
     return std::make_shared<const document::PictureFile>(document::PictureFile{
-        QFileInfo(path).fileName().toStdString(), *data, static_cast<double>(picture.height()) / picture.width()});
+        picked::NameOf(path).toStdString(), *data, static_cast<double>(picture.height()) / picture.width()});
 }
 
 QImage PictureOf(const document::PictureFile& file) {

@@ -3,6 +3,7 @@
 #include "picked_file.hpp"
 
 #include "spark3d/ui/desktop/cad_icons.hpp"
+#include "spark3d/ui/files/picked_address.hpp"
 
 #include <QApplication>
 #include <QClipboard>
@@ -513,7 +514,7 @@ void CustomizeWindow::Import() {
     if (file.isEmpty()) {
         return;
     }
-    QFile source(file);
+    picked::File source(file);
     const auto changes = source.open(QIODevice::ReadOnly) ? CustomizationFrom(source.readAll()) : std::nullopt;
     if (!changes) {
         QMessageBox::warning(this, windowTitle(), tr("This file has no customization of SPARK3D."));

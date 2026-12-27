@@ -9,6 +9,7 @@
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/model_checks.hpp"
+#include "spark3d/ui/files/picked_address.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QApplication>
@@ -205,7 +206,7 @@ std::optional<std::vector<ModelCheck>> EditChecks(QWidget* parent, const std::ve
         if (path.isEmpty()) {
             return;
         }
-        QFile file(path);
+        picked::File file(path);
         constexpr qint64 kMost = 1024 * 1024;
         if (!file.open(QIODevice::ReadOnly) || file.size() > kMost) {
             note->setText(tr("The file cannot be read."));

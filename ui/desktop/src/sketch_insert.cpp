@@ -1,6 +1,7 @@
 // Puts drawing files and pictures into the open sketch.
 #include "parameter_dialog.hpp"
 #include "file_dialogs.hpp"
+#include "picked_file.hpp"
 #include "picture_file.hpp"
 #include "sketch_canvas.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
@@ -97,7 +98,8 @@ void DesktopWorkspace::OnInsertDrawing() {
     const QString file = files::OpenFileName(this, tr("Insert Drawing"), QFileInfo(documentPath_).path(),
                                              tr("2D drawings (*.dxf *.svg *.pdf)"));
     if (!file.isEmpty()) {
-        InsertDrawing(file);
+        const PickedFile picked(file); // Reading needs a path.
+        InsertDrawing(picked.ReadablePath());
     }
 }
 
@@ -301,7 +303,8 @@ void DesktopWorkspace::OnInsertPoints() {
     const QString file = files::OpenFileName(this, tr("Insert Points"), QFileInfo(documentPath_).path(),
                                              document::CanUseExcelFiles() ? tr("Spreadsheets (*.xlsx *.csv)") : tr("CSV Files (*.csv)"));
     if (!file.isEmpty()) {
-        InsertPoints(file);
+        const PickedFile picked(file); // Reading needs a path.
+        InsertPoints(picked.ReadablePath());
     }
 }
 

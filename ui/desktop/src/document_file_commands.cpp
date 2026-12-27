@@ -295,7 +295,7 @@ document::DocumentState DesktopWorkspace::WholeState(const QString& file, QStrin
 
 QString DesktopWorkspace::WhyNotOver(const QString& file) const {
     const auto other = DocumentAt(file);
-    return other && other != shown_ ? tr("%1 is open in another tab. Close it there first, or choose another name.").arg(QFileInfo(file).fileName()) : QString();
+    return other && other != shown_ ? tr("%1 is open in another tab. Close it there first, or choose another name.").arg(NameWithEnding(file)) : QString();
 }
 
 bool DesktopWorkspace::SaveTo(const QString& file) {
@@ -326,7 +326,7 @@ QString DesktopWorkspace::WriteDocument(const QString& file) {
         return saved.error.empty() ? tr("The file could not be written.") : QString::fromStdString(saved.error);
     }
     documentPath_ = file;
-    documentName_ = QFileInfo(file).completeBaseName();
+    documentName_ = QFileInfo(NameWithEnding(file)).completeBaseName();
     AddRecentFile(file);
     KeepPicture(file);
     ClearError();
@@ -493,7 +493,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
             deviceError = saved.error;
         }
     }
-    const QString shownName = recovered ? recovered->name : info.fileName();
+    const QString shownName = recovered ? recovered->name : IsFileAddress(place) ? ShownFile(place) : info.fileName();
     const auto loaded = state ? session_.LoadState(state.value) : document::CommandResult::Failure("Open", state.error);
     QGuiApplication::restoreOverrideCursor();
     if (!loaded.ok) {
@@ -548,7 +548,7 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
     const QString unknownMaterial = RestoreMaterial(state.value);
     rocketPanel_->SetSetupText(property(kRocketFlight).toStdString());
-    documentName_ = recovered ? recovered->name : info.completeBaseName();
+    documentName_ = recovered ? recovered->name : QFileInfo(NameWithEnding(place)).completeBaseName();
     returnTo_.clear();
     surroundings_.reset();
     exploded_ = ExplodedView::FromText(property(kExploded));
