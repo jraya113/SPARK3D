@@ -573,9 +573,9 @@ void DesktopWorkspace::OnShowConfigurations() {
                             document::CanUseExcelFiles() ? tr("Excel Files (*.xlsx);;CSV Files (*.csv)") : tr("CSV Files (*.csv)"));
         files.setAcceptMode(QFileDialog::AcceptSave);
         const QString usual = document::CanUseExcelFiles() ? QStringLiteral("xlsx") : QStringLiteral("csv");
-        files.setDefaultSuffix(usual);
+        files.SetEnding(usual);
         connect(&files, &QFileDialog::filterSelected, &files, [&](const QString& chosen) {
-            files.setDefaultSuffix(chosen.contains(QLatin1String("*.csv")) ? QStringLiteral("csv") : usual);
+            files.SetEnding(chosen.contains(QLatin1String("*.csv")) ? QStringLiteral("csv") : usual);
         });
         files.selectFile(documentName_ + tr(" Configurations") + QLatin1Char('.') + usual);
         if (files.exec() != QDialog::Accepted || files.selectedFiles().isEmpty()) {

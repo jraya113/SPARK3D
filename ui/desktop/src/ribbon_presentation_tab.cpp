@@ -169,7 +169,7 @@ void DesktopWorkspace::OnPublishHtml() {
                        WorkInstructions(session_, title, activeMaterialName_.toStdString()),
                        AssemblyOf(session_, title), path);
                }),
-               tr("Exported HTML manual: %1").arg(file));
+               tr("Exported HTML manual: %1").arg(ShownFile(file)));
 #else
     Refuse(tr("Presentation module not enabled in this build."));
 #endif
@@ -190,7 +190,7 @@ void DesktopWorkspace::OnPublishPdf() {
                    return presentation::PresentationEngine::ExportWorkInstructionPdf(
                        WorkInstructions(session_, title, activeMaterialName_.toStdString()), path);
                }),
-               tr("Exported PDF work instructions: %1").arg(file));
+               tr("Exported PDF work instructions: %1").arg(ShownFile(file)));
 #else
     Refuse(tr("Presentation module not enabled in this build."));
 #endif

@@ -729,10 +729,13 @@ QWidget* RenderPage::BuildPicture() {
         files::Dialog dialog(this, tr("Save Picture"), QString(),
                              transparent ? tr("PNG picture (*.png)") : tr("PNG picture (*.png);;JPG picture (*.jpg)"));
         dialog.setAcceptMode(QFileDialog::AcceptSave);
-        dialog.setDefaultSuffix(QStringLiteral("png"));
+        dialog.SetEnding(QStringLiteral("png"));
         connect(&dialog, &QFileDialog::filterSelected, &dialog, [&dialog](const QString& filter) {
-            dialog.setDefaultSuffix(filter.contains(QLatin1String("*.jpg")) ? QStringLiteral("jpg") : QStringLiteral("png"));
+            dialog.SetEnding(filter.contains(QLatin1String("*.jpg")) ? QStringLiteral("jpg") : QStringLiteral("png"));
         });
+        if (!kCoreCanOpenPickedFiles) { // The file needs its ending from the suggested name there.
+            dialog.selectFile(tr("Picture") + QStringLiteral(".png"));
+        }
         if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty()) {
             SavePicture(dialog.selectedFiles().front());
         }
@@ -1474,7 +1477,7 @@ void RenderPage::FinishSaving() {
     const QString file = saveFile_;
     CancelSaving();
     if (error.isEmpty()) {
-        emit Message(tr("Saved %1").arg(kCoreCanOpenPickedFiles ? file : QFileInfo(file).fileName()));
+        emit Message(tr("Saved %1").arg(ShownFile(file)));
         emit Saved(file);
     } else {
         emit Refused(tr("The picture was not saved. %1.").arg(error));

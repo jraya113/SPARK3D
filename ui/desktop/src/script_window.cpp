@@ -230,11 +230,11 @@ void DesktopWorkspace::OnShowScripts() {
         say(QFileInfo(path).fileName());
     });
     connect(save, &QPushButton::clicked, &dialog, [&]() {
-        QString path = files::SaveFileName(&dialog, tr("Save Script"), {}, filter);
+        QString path = files::SaveFileName(&dialog, tr("Save Script"), kCoreCanOpenPickedFiles ? QString() : tr("Script") + QStringLiteral(".js"), filter);
         if (path.isEmpty()) {
             return;
         }
-        if (QFileInfo(path).suffix().isEmpty()) {
+        if (!IsFileAddress(path) && QFileInfo(path).suffix().isEmpty()) {
             path += QStringLiteral(".js");
         }
         QSaveFile file(path);

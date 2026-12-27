@@ -152,7 +152,7 @@ void DesktopWorkspace::OnMesh() {
                            .arg(QString::fromStdString(*body))
                            .arg(mesh.value.nodeCount)
                            .arg(mesh.value.elementCount)
-                           .arg(file));
+                           .arg(ShownFile(file)));
 #endif
 }
 

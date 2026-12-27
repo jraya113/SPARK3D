@@ -691,10 +691,10 @@ void Simulation::OnReport() {
         written = out.write(html.data(), static_cast<qint64>(html.size())) == static_cast<qint64>(html.size());
     }
     if (!written || !out.commit()) {
-        workspace_.Refuse(tr("The report could not be written to %1. %2").arg(file, out.errorString()));
+        workspace_.Refuse(tr("The report could not be written to %1. %2").arg(ShownFile(file), out.errorString()));
         return;
     }
-    emit workspace_.StatusMessage(tr("Saved the report to %1.").arg(file));
+    emit workspace_.StatusMessage(tr("Saved the report to %1.").arg(ShownFile(file)));
 }
 
 } // namespace spark3d::ui::desktop

@@ -111,9 +111,9 @@ void DesktopWorkspace::OnSaveSheet() {
     const QString name = documentName_ + tr(" Parameters") + QLatin1Char('.') + suffix;
     files::Dialog dialog(this, tr("Save as Spreadsheet"), QFileInfo(documentPath_).path(), filter);
     dialog.setAcceptMode(QFileDialog::AcceptSave);
-    dialog.setDefaultSuffix(suffix);
+    dialog.SetEnding(suffix);
     connect(&dialog, &QFileDialog::filterSelected, &dialog, [&dialog](const QString& chosen) {
-        dialog.setDefaultSuffix(chosen.contains(QLatin1String("*.csv")) ? QStringLiteral("csv") : QStringLiteral("xlsx"));
+        dialog.SetEnding(chosen.contains(QLatin1String("*.csv")) ? QStringLiteral("csv") : QStringLiteral("xlsx"));
     });
     dialog.selectFile(name);
     if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {

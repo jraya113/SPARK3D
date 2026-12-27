@@ -233,9 +233,9 @@ void PdmStructureDialog::Export() {
     out.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
     const QByteArray text = AsCsv(*list_);
     if (out.open(QIODevice::WriteOnly) && out.write(text) == text.size() && out.commit()) {
-        state_->setText(tr("Exported %1").arg(file));
+        state_->setText(tr("Exported %1").arg(ShownFile(file)));
     } else {
-        state_->setText(tr("%1 was not written. %2").arg(file, out.errorString()));
+        state_->setText(tr("%1 was not written. %2").arg(ShownFile(file), out.errorString()));
     }
 }
 

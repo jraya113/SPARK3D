@@ -1,6 +1,7 @@
 // New files get the new endings, and files with the old ones get them when they are opened.
 #include "desktop_test_fixture.hpp"
 
+#include "file_dialogs.hpp"
 #include "own_files.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/presentation_file.hpp"
@@ -149,4 +150,13 @@ TEST_F(DesktopFileEndingsTest, NamesForNewFiles) {
     EXPECT_EQ(WithEndingOfNew("a.spark3d", OwnFile::Assembly), "a.SPARKS");
     EXPECT_EQ(WithEndingOfNew("a.SPARK", OwnFile::Drawing), "a.SPARKD");
     EXPECT_EQ(WithEndingOfNew("rev 1.2", OwnFile::Presentation), "rev 1.2.SPARKP");
+}
+
+// Android gives a file in Downloads an address like content://.../document/15, and Qt would make 15.SPARK of it.
+TEST_F(DesktopFileEndingsTest, NoEndingIsAddedToTheAddressOfAFile) {
+    spark3d::ui::desktop::files::Dialog dialog(&workspace, QStringLiteral("Save"), folder.path(), QString());
+    dialog.SetEnding(QStringLiteral("SPARK"), true);
+    EXPECT_TRUE(dialog.defaultSuffix().isEmpty());
+    dialog.SetEnding(QStringLiteral("SPARK"), false);
+    EXPECT_EQ(dialog.defaultSuffix(), QStringLiteral("SPARK"));
 }

@@ -94,7 +94,7 @@ void DesktopWorkspace::SaveFlatPattern(const sheetmetal::FlatPattern& pattern) {
                tr("Exported the %1 × %2 mm flat pattern: %3")
                    .arg(pattern.lengthMm, 0, 'f', 2)
                    .arg(pattern.widthMm, 0, 'f', 2)
-                   .arg(file));
+                   .arg(ShownFile(file)));
 }
 
 } // namespace spark3d::ui::desktop

@@ -250,7 +250,7 @@ void Simulation::OnSaveForSlicer() {
         workspace_.Refuse(tr("%1.").arg(Text(written.error)));
         return;
     }
-    emit workspace_.StatusMessage(tr("Saved %1. Open it in the slicer and choose your printer there.").arg(file));
+    emit workspace_.StatusMessage(tr("Saved %1. Open it in the slicer and choose your printer there.").arg(ShownFile(file)));
 }
 
 } // namespace spark3d::ui::desktop
