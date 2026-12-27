@@ -11,6 +11,11 @@
 
 namespace spark3d::services::pdm {
 
+/// The rules for changes. An older entry of a vault in a cloud storage is repeated with the rules of its time.
+/// 1: Nobody checks whether assemblies contain each other, and a release can change what an earlier one holds.
+/// 2: The vault refuses both.
+inline constexpr int kRules = 2;
+
 /// The vault itself: a folder with a database and the contents of every version. Only the server
 /// uses it. Each call either does everything it was asked for or changes nothing, and throws
 /// VaultError when it refuses.
@@ -62,9 +67,16 @@ public:
     [[nodiscard]] std::vector<FileInfo> FilesAt(const std::vector<std::string>& paths) const;
     /// The number of the last change, so that others can see that something is new.
     [[nodiscard]] Id LastChange() const;
-    /// Everything that is needed to open these files. The latest version of each, or with `version`
-    /// that version of the only file, with its parts as they were then.
+    /// Everything that is needed to open these files. The latest version of each, with the versions of the parts that it
+    /// follows, or the fixed ones when it is released. With `version`, that version of the only file, with its parts as they
+    /// were then. A folder holds one version of a file, so the one that is used closest to the top wins.
     [[nodiscard]] std::vector<FetchItem> FetchList(const std::vector<Id>& files, int version = 0) const;
+    /// All parts of an assembly at all levels, with how many there are.
+    [[nodiscard]] Structure PartsList(Id file, int version = 0) const;
+    /// Everything that a file ends up in. Old versions count only where something still holds them.
+    [[nodiscard]] Structure WhereUsed(Id file) const;
+    /// Keeps what was read from files that older versions of SPARK3D checked in.
+    void StoreCounts(const User& by, const std::vector<PartCounts>& counts);
 
     // --- Folders and names ---
     Id AddFolder(const User& by, Id parent, const std::string& name);
@@ -89,6 +101,8 @@ public:
     void SetState(const User& by, const std::vector<Id>& files, State state, const std::string& comment);
     /// Opens released files for changes under the next revision letter.
     void Revise(const User& by, const std::vector<Id>& files, const std::string& comment);
+    /// Sets which version of these parts an assembly takes while it is in work. `version` is for Follow::Version.
+    void SetFollow(const User& by, Id file, const std::vector<Id>& parts, Follow follow, int version);
     [[nodiscard]] static bool MayMove(State from, State to, Role role);
 
     // --- Views that open in a web browser ---
@@ -144,6 +158,8 @@ public:
     void AddRemote(const std::string& hash, const RemoteContent& content);
     /// Changes get this time instead of the present one, so that every copy says the same. 0 ends it.
     void SetTime(std::int64_t time) noexcept;
+    /// Changes follow the rules that SPARK3D had when they were made, see kRules.
+    void SetRules(int rules) noexcept;
     /// Undoes every change since it was made, unless Commit is called.
     class Attempt {
     public:

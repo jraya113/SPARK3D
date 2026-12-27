@@ -953,7 +953,7 @@ if(TARGET spark3d::ui_desktop)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
     endif()
     if(TARGET spark3d::pdm)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_tests.cpp)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_structure_tests.cpp desktop_pdm_tests.cpp)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm)
         target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_pdm_server)
@@ -1172,7 +1172,7 @@ endif()
 
 if(TARGET spark3d::pdm)
     find_package(Qt6 COMPONENTS Test REQUIRED)
-    add_executable(spark3d_pdm_tests pdm_tests.cpp)
+    add_executable(spark3d_pdm_tests pdm_structure_tests.cpp pdm_tests.cpp)
     target_link_libraries(spark3d_pdm_tests
         PRIVATE
             spark3d_compile_options

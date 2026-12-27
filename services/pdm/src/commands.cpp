@@ -30,6 +30,17 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"details", [&] { return json(vault.Details(number("file"))); }},
         {"last-change", [&] { return json{{"id", vault.LastChange()}}; }},
         {"fetch-list", [&] { return json(vault.FetchList(files(), package::WholeNumber(request, "version", 0))); }},
+        {"parts-list", [&] { return json(vault.PartsList(number("file"), package::WholeNumber(request, "version", 0))); }},
+        {"where-used", [&] { return json(vault.WhereUsed(number("file"))); }},
+        {"store-counts", [&] { return done([&] { vault.StoreCounts(user, request.value("counts", std::vector<PartCounts>{})); }); }},
+        {"follow",
+         [&] {
+             const int follow = package::WholeNumber(request, "follow", -1);
+             if (follow < 0 || follow > static_cast<int>(Follow::Version)) {
+                 throw VaultError("There is no such choice of a version.");
+             }
+             return done([&] { vault.SetFollow(user, number("file"), request.value("parts", std::vector<Id>{}), static_cast<Follow>(follow), package::WholeNumber(request, "version", 0)); });
+         }},
         {"missing",
          [&] {
              json missing = json::array();
@@ -74,7 +85,7 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
 bool IsChange(const std::string& command) {
     static const std::set<std::string> kChanges{"add-folder", "rename-folder", "delete-folder", "rename-file",    "move-file", "delete-files",
                                                 "restore-file", "check-out",   "undo-check-out", "commit",        "roll-back", "set-state",
-                                                "revise"};
+                                                "revise",     "follow"};
     return kChanges.contains(command);
 }
 

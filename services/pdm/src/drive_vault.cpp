@@ -26,7 +26,9 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kFormat = 1;
+constexpr int kFormat = 2;          // Of new entries. Its number is also that of the rules, see kRules
+static_assert(kFormat == kRules);
+constexpr const char* kVaultFormat = "1"; // On the folder, so that all versions of SPARK3D find it
 constexpr int kFreshMs = 2000;      // Lists this young are not compared with Google Drive again.
 constexpr int kBehind = 5;          // After so many new entries, the others are looked up and read several at a time.
 constexpr std::size_t kAhead = 64;  // Entries
@@ -62,6 +64,7 @@ QString NameOfFile(const fs::path& path) {
 } // namespace
 
 struct DriveVault::Entry {
+    int format = kFormat;
     std::int64_t number = 0;
     std::string next;
     std::string nonce;
@@ -78,7 +81,7 @@ struct DriveVault::Entry {
         for (const auto& [hash, content] : contents) {
             stored[hash] = {{"id", content.id}, {"size", content.size}};
         }
-        return json{{"format", kFormat}, {"number", number},   {"next", next},       {"nonce", nonce},     {"time", time}, {"user", user},
+        return json{{"format", format}, {"number", number},   {"next", next},       {"nonce", nonce},     {"time", time}, {"user", user},
                     {"computer", computer}, {"command", command}, {"request", request}, {"contents", stored}, {"last", last}}
             .dump();
     }
@@ -88,7 +91,7 @@ struct DriveVault::Entry {
         if (Get<int>(read, "format") > kFormat) {
             throw VaultError("A newer version of SPARK3D changed this vault. Update SPARK3D on this device.");
         }
-        Entry entry{Get<std::int64_t>(read, "number"), Get<std::string>(read, "next"),     Get<std::string>(read, "nonce"),
+        Entry entry{Get<int>(read, "format"),          Get<std::int64_t>(read, "number"), Get<std::string>(read, "next"),     Get<std::string>(read, "nonce"),
                     Get<std::int64_t>(read, "time"),   Get<std::string>(read, "user"),     Get<std::string>(read, "computer"),
                     Get<std::string>(read, "command"), Get<json>(read, "request"),         {},
                     Get<std::int64_t>(read, "last")};
@@ -112,7 +115,7 @@ struct DriveVault::Copy {
 
 std::vector<DriveVault::Found> DriveVault::List(GoogleDrive& drive) {
     std::vector<Found> vaults;
-    for (const auto& item : drive.Find(kVaultLabel, std::to_string(kFormat), {})) {
+    for (const auto& item : drive.Find(kVaultLabel, kVaultFormat, {})) {
         const auto first = item.labels.find(kFirstLabel);
         if (first != item.labels.end()) {
             vaults.push_back({item.id, item.name, item.created, first->second});
@@ -141,7 +144,7 @@ DriveVault::Found DriveVault::Make(GoogleDrive& drive, const std::string& name) 
     entry.time = QDateTime::currentSecsSinceEpoch();
     entry.command = "create";
     entry.request = {{"name", name}, {"id", NewNonce()}};
-    const std::string folder = drive.MakeFolder(name, {{kVaultLabel, std::to_string(kFormat)}, {kFirstLabel, ids[0]}});
+    const std::string folder = drive.MakeFolder(name, {{kVaultLabel, kVaultFormat}, {kFirstLabel, ids[0]}});
     try {
         // False means that an answer was lost and the entry is there: nobody else knows this ID.
         static_cast<void>(drive.Make(ids[0], folder, NameOfEntry(1), {{kKindLabel, "entry"}}, entry.Text()));
@@ -222,11 +225,15 @@ void DriveVault::OpenCopy(bool fresh) {
 json DriveVault::Apply(const Entry& entry) {
     struct Clock {
         Vault& vault;
-        ~Clock() { vault.SetTime(0); }
+        ~Clock() {
+            vault.SetTime(0);
+            vault.SetRules(kRules);
+        }
     };
     Vault& vault = *copy_->vault;
     const Clock clock{vault};
     vault.SetTime(entry.time);
+    vault.SetRules(entry.format); // What a command did in its time, it does again.
     for (const auto& [hash, content] : entry.contents) {
         vault.AddRemote(hash, content);
     }

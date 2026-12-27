@@ -82,6 +82,10 @@ public:
     FileDetails Details(Id file);
     Id LastChange();
     std::vector<FetchItem> FetchList(const std::vector<Id>& files, int version = 0);
+    Structure PartsList(Id file, int version = 0);
+    Structure WhereUsed(Id file);
+    void StoreCounts(const std::vector<PartCounts>& counts);
+    void SetFollow(Id file, const std::vector<Id>& parts, Follow follow, int version = 0);
 
     Id AddFolder(Id parent, const std::string& name);
     void RenameFolder(Id folder, const std::string& name);

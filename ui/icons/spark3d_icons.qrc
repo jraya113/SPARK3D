@@ -408,6 +408,8 @@
         <file>svg/pdm-new-revision.svg</file>
         <file>svg/pdm-obsolete.svg</file>
         <file>svg/pdm-open.svg</file>
+        <file>svg/pdm-part-versions.svg</file>
+        <file>svg/pdm-parts-list.svg</file>
         <file>svg/pdm-place.svg</file>
         <file>svg/pdm-refresh.svg</file>
         <file>svg/pdm-release.svg</file>
@@ -421,6 +423,7 @@
         <file>svg/pdm-to-work.svg</file>
         <file>svg/pdm-undo-check-out.svg</file>
         <file>svg/pdm-users.svg</file>
+        <file>svg/pdm-where-used.svg</file>
         <file>svg/pattern-circ.svg</file>
         <file>svg/pattern-path.svg</file>
         <file>svg/pattern-rect.svg</file>

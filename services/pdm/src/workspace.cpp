@@ -1,5 +1,7 @@
 #include "spark3d/services/pdm/workspace.hpp"
 
+#include "part_counts.hpp"
+
 #include "spark3d/package/file_names.hpp"
 #include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/linked_file.hpp"
@@ -98,19 +100,6 @@ std::string TextIn(const json& object, const char* name) {
     return found != object.end() && found->is_string() ? found->get<std::string>() : std::string();
 }
 
-/// The path of a file that `model` names, both in the vault. Nothing when it lies outside.
-std::optional<std::string> PathFrom(const std::string& model, const std::string& use) {
-    const fs::path relative = FromUtf8(use);
-    if (relative.is_absolute() || relative.has_root_name() || relative.has_root_directory()) {
-        return std::nullopt;
-    }
-    const fs::path whole = (FromUtf8(model).parent_path() / relative).lexically_normal();
-    if (whole.empty() || *whole.begin() == fs::path("..") || whole == fs::path(".")) {
-        return std::nullopt;
-    }
-    return Utf8(whole);
-}
-
 std::optional<std::string> EntryText(const std::string& bytes, std::string_view entry) {
     const auto package = package::Reader::Open(bytes);
     return package ? package->Read(entry) : std::nullopt;
@@ -190,6 +179,16 @@ ModelFacts ReadFacts(const fs::path& path) {
         facts.properties[kTypeProperty] = isAssembly ? kAssemblyType : kPartType;
     }
     facts.uses.assign(uses.begin(), uses.end());
+    for (auto& [part, count] : CountParts(document)) {
+        if (part.starts_with(kLibraryPart)) {
+            facts.standardParts.emplace(part, count);
+        } else if (uses.contains(part)) {
+            facts.counts.emplace(part, count);
+        }
+    }
+    for (const auto& use : uses) {
+        facts.counts.try_emplace(use, 0);
+    }
     return facts;
 }
 
@@ -552,7 +551,10 @@ CommitItem Workspace::ItemFor(const fs::path& file, const std::string& path) {
             throw VaultError(path + " uses " + use + ", which is outside the folder of the vault. Add that part to the vault, and place it from there.");
         }
         item.uses.push_back(*part);
+        item.counts[*part] += facts.counts[use];
     }
+    item.isCounted = true;
+    item.standardParts = std::move(facts.standardParts);
     item.properties = std::move(facts.properties);
     item.content = HashOf(file);
     return item;
