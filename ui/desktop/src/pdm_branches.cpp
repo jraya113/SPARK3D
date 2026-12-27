@@ -79,6 +79,9 @@ void PdmBranchesDialog::AddButtons() {
         folderToShow_ = shown_->folder;
         accept();
     });
+    row->addStretch();
+    form_->addRow(row);
+    row = new QHBoxLayout;
     const auto canChoose = [this]() {
         const auto chosen = Chosen(*files_);
         return mayEdit_ && IsOpen() && std::ranges::any_of(contents_, [&](const BranchFile& file) {
@@ -183,7 +186,7 @@ void PdmBranchesDialog::Show(const Contents& contents) {
             branches_->selectRow(branches_->rowCount() - 1);
         }
     }
-    branches_->resizeColumnsToContents();
+    FitColumns(*branches_);
     if (!shown_) {
         about_->setText(tr("In a branch you try out a change without touching the main version. Select an assembly or parts in the vault first, "
                            "then make a branch from them."));
@@ -203,9 +206,7 @@ void PdmBranchesDialog::ShowFiles() {
             files_->item(files_->rowCount() - 1, files_->columnCount() - 1)->setForeground(CurrentTheme().error);
         }
     }
-    for (int column = 1; column < files_->columnCount(); ++column) {
-        files_->resizeColumnToContents(column);
-    }
+    FitColumns(*files_);
 }
 
 bool PdmBranchesDialog::IsOpen() const { return shown_ && shown_->state == BranchState::Open; }

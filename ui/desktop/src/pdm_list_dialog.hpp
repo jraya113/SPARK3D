@@ -22,6 +22,8 @@ protected:
     [[nodiscard]] QTableWidget* AddTable(const char* name, const QStringList& columns);
     /// Adds a line that belongs to `id`.
     static void AddLine(QTableWidget& table, const QStringList& cells, Id id);
+    /// Makes the columns as wide as their texts, but leaves the one that fills the rest as it is.
+    static void FitColumns(QTableWidget& table);
     /// What the chosen lines belong to.
     [[nodiscard]] static std::vector<Id> Chosen(const QTableWidget& table);
     /// `can` says whether the button works now.

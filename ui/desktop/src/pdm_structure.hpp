@@ -33,6 +33,7 @@ private:
     /// Adds what is one level below a line. An assembly that is used in many places would fill the memory otherwise.
     void Open(QTreeWidgetItem* line);
     void Export();
+    void ShowWholeColumns(); // All but the name and the folder
 
     PdmSession& session_;
     Kind kind_;

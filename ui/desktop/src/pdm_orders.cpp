@@ -237,7 +237,7 @@ void PdmOrdersDialog::Show(const Contents& contents) {
             orders_->selectRow(orders_->rowCount() - 1);
         }
     }
-    orders_->resizeColumnsToContents();
+    FitColumns(*orders_);
     ShowDetails();
 }
 
@@ -265,7 +265,7 @@ void PdmOrdersDialog::ShowDetails() {
         AddLine(*record_, {When(line.time), Q(line.user), Q(line.action), Q(line.reason), Q(line.files)}, line.id);
     }
     for (auto* table : {files_, impact_, record_}) {
-        table->resizeColumnsToContents();
+        FitColumns(*table);
     }
     record_->resizeRowsToContents();
     if (!shown_->isIntact) {
