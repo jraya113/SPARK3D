@@ -305,7 +305,7 @@ protected:
         QTimer::singleShot(0, [&]() {
             auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(save, nullptr) << status;
-            save->selectFile(path);
+            NameFile(*save, path);
             static_cast<QDialog*>(save)->accept();
         });
         Click(buttonName);

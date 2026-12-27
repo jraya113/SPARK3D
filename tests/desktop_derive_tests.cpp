@@ -62,7 +62,7 @@ protected:
         QTimer::singleShot(0, [this, file, use]() {
             auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(dialog, nullptr) << status;
-            dialog->selectFile(file);
+            NameFile(*dialog, file);
             WhenPanelOpens(use);
             static_cast<QDialog*>(dialog)->accept();
         });

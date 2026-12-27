@@ -34,7 +34,7 @@ protected:
         QTimer::singleShot(0, [this, file, values]() {
             auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(dialog, nullptr) << status;
-            dialog->selectFile(file);
+            NameFile(*dialog, file);
             WhenPanelOpens([this, values](QDialog& panel) { Accept(panel, values); });
             static_cast<QDialog*>(dialog)->accept();
         });
@@ -118,7 +118,7 @@ TEST_F(DesktopComponentTest, PlusPlacesTheSamePartAgain) {
     QTimer::singleShot(0, [&]() {
         auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(dialog, nullptr);
-        dialog->selectFile(block);
+        NameFile(*dialog, block);
         WhenPanelOpens([this](QDialog& panel) {
             auto* plus = panel.findChild<QPushButton*>(QStringLiteral("repeatButton"));
             ASSERT_NE(plus, nullptr);
@@ -495,7 +495,7 @@ TEST_F(DesktopComponentTest, SomePartsOfAnAssemblyAreLoadedLater) {
     QTimer::singleShot(0, [&]() {
         auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(dialog, nullptr);
-        dialog->selectFile(file);
+        NameFile(*dialog, file);
         WhenPanelOpens([&](QDialog& panel) {
             EXPECT_EQ(listed(panel)->item(0)->checkState(), Qt::Checked);
             EXPECT_EQ(listed(panel)->item(1)->checkState(), Qt::Unchecked);
@@ -522,7 +522,7 @@ TEST_F(DesktopComponentTest, APointCloudIsAttachedAndHidden) {
     QTimer::singleShot(0, [&]() {
         auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(dialog, nullptr);
-        dialog->selectFile(file);
+        NameFile(*dialog, file);
         WhenPanelOpens([&](QDialog& panel) {
             const auto* note = panel.findChild<QLabel*>(QStringLiteral("cloudNote"));
             EXPECT_TRUE(note->text().startsWith(QStringLiteral("3 points."))) << note->text().toStdString();
