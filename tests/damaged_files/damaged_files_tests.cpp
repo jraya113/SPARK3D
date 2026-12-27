@@ -7,6 +7,7 @@
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/package.hpp"
 
@@ -168,6 +169,76 @@ TEST(DamagedModelTest, BrepWithAnOverlongWordIsAnError) {
     ASSERT_NE(place, std::string::npos);
     text.insert(place, std::string(400, 'x'));
     EXPECT_FALSE(kernel::KernelAdapter::DeserializeBrep(text).ok);
+}
+
+/// The text of a shape after one change, starting from the last place where `from` stands.
+bool ReadsAfterChange(std::string text, const std::string& from, const std::string& to) {
+    const auto place = text.rfind(from);
+    EXPECT_NE(place, std::string::npos) << from;
+    if (place != std::string::npos) {
+        text.replace(place, from.size(), to);
+    }
+    return kernel::KernelAdapter::DeserializeBrep(text).ok;
+}
+
+TEST(DamagedModelTest, BrepThatNamesAPartItDoesNotHaveIsAnError) {
+    const auto box = kernel::KernelAdapter::MakeBox(10.0, 20.0, 30.0);
+    ASSERT_TRUE(box.ok) << box.error;
+    const std::string text = kernel::KernelAdapter::SerializeBrep(box.value).value;
+    EXPECT_TRUE(ReadsAfterChange(text, "+1 0", "+1 0"));
+    for (const char* bad : {"+99999 0", "-2147483648 0", "+99999999999999999999 0", "+0 0", "+-5 0", "+ 0", "1 0", "x1 0"}) {
+        EXPECT_FALSE(ReadsAfterChange(text, "+1 0", bad)) << bad;
+        EXPECT_FALSE(ReadsAfterChange(text, "+2 0", std::string(bad))) << bad << " in the solid";
+    }
+}
+
+TEST(DamagedModelTest, BrepRoundEdgeWithoutASizeIsAnError) {
+    const auto box = kernel::KernelAdapter::MakeBox(10.0, 20.0, 30.0);
+    ASSERT_TRUE(box.ok) << box.error;
+    const std::string text = kernel::KernelAdapter::SerializeBrep(box.value).value;
+    EXPECT_FALSE(ReadsAfterChange(text, "\n1 0 0 0 1 \n", "\n3 0 0 0 1 1 0 0 0 \n"));
+    EXPECT_FALSE(ReadsAfterChange(text, "\n1 0 0 0 1 \n", "\n2 0 0 0 1 1 0 0 \n"));
+}
+
+TEST(DamagedModelTest, BrepWithMovedPartsStaysTheSame) {
+    const std::string place = "1\n1 0 0 5\n0 1 0 6\n0 0 1 7\n";
+    const auto box = kernel::KernelAdapter::MakeBox(10.0, 20.0, 30.0);
+    ASSERT_TRUE(box.ok) << box.error;
+    std::string text = kernel::KernelAdapter::SerializeBrep(box.value).value;
+    text.replace(text.rfind("+1 0"), 4, "+1 2");
+    const auto start = text.find("Locations 0\n");
+    ASSERT_NE(start, std::string::npos);
+    const auto with = [&](const std::string& second) { return std::string(text).replace(start, 12, "Locations 2\n" + place + second); };
+    const auto moved = kernel::KernelAdapter::DeserializeBrep(with("2  1 2 0\n"));
+    ASSERT_TRUE(moved.ok) << moved.error;
+    const auto bounds = kernel::KernelAdapter::ComputeBoundingBox(moved.value);
+    ASSERT_TRUE(bounds.ok) << bounds.error;
+    EXPECT_NEAR(bounds.value.min.x, 10.0, 1e-3);
+    EXPECT_NEAR(bounds.value.min.z, 14.0, 1e-3);
+    const std::string again = kernel::KernelAdapter::SerializeBrep(moved.value).value;
+    const auto second = kernel::KernelAdapter::DeserializeBrep(again);
+    ASSERT_TRUE(second.ok) << second.error;
+    EXPECT_TRUE(kernel::KernelAdapter::SerializeBrep(second.value).value == again);
+    EXPECT_FALSE(kernel::KernelAdapter::DeserializeBrep(with("2  99999 2 0\n")).ok);
+}
+
+TEST(DamagedModelTest, BrepMeshWithWrongNumbersIsAnError) {
+    kernel::Triangles mesh;
+    mesh.points = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}, {0, 0, 10}};
+    mesh.corners = {{0, 2, 1}, {0, 1, 3}, {1, 2, 3}, {0, 3, 2}};
+    const auto shape = kernel::MakeMeshShape(mesh);
+    ASSERT_TRUE(shape.ok) << shape.error;
+    const std::string text = kernel::KernelAdapter::SerializeBrep(shape.value).value;
+    const auto read = kernel::KernelAdapter::DeserializeBrep(text);
+    ASSERT_TRUE(read.ok) << read.error;
+    EXPECT_TRUE(kernel::KernelAdapter::SerializeBrep(read.value).value == text);
+    EXPECT_FALSE(ReadsAfterChange(text, "3 2 4", "3 2 99999")) << text;
+    EXPECT_FALSE(ReadsAfterChange(text, "3 2 4", "3 2 0"));
+    EXPECT_FALSE(ReadsAfterChange(text, "\nTriangulations 1\n4 ", "\nTriangulations 1\n-4 "));
+    EXPECT_FALSE(ReadsAfterChange(text, "\nTriangulations 1\n4 ", "\nTriangulations 1\n2000000000 "));
+    EXPECT_FALSE(ReadsAfterChange(text, "PolygonOnTriangulations 0", "PolygonOnTriangulations 1\n-19 p 0.1 0"));
+    EXPECT_FALSE(ReadsAfterChange(text, "Polygon3D 0", "Polygon3D 1\n-19 0 0.1"));
+    EXPECT_FALSE(ReadsAfterChange(text, "Polygon3D 0", "PolygonOnTriangulations 0"));
 }
 
 /// 3MF files write all sizes in the ZIP64 form.

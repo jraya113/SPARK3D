@@ -5,6 +5,7 @@
 #include "spark3d/kernel/occt_shape.hpp"
 
 #include "brep_words.hpp"
+#include "checked_brep.hpp"
 #include "mass_properties.hpp"
 #include "placed_copy.hpp"
 #include "shape_impl.hpp"
@@ -2561,14 +2562,9 @@ Result<Shape> KernelAdapter::DeserializeBrep(std::string_view brepText) {
         return Result<Shape>::Failure("DeserializeBrep: the shape is damaged");
     }
     try {
-        // OCCT never stops reading a text that ends too early, unless the stream throws.
-        std::istringstream iss{std::string(brepText) + '\n'};
-        iss.exceptions(std::ios::badbit | std::ios::failbit | std::ios::eofbit);
         Result<Shape> result;
         GuardLibrary([&] { // Even the check of a damaged shape can use a curve that is not there.
-            TopoDS_Shape shape;
-            BRepTools::Read(shape, iss, BRep_Builder());
-            result = CheckResult("DeserializeBrep", shape);
+            result = CheckResult("DeserializeBrep", ReadCheckedBrep(brepText));
         });
         return result;
     } catch (const Standard_Failure& ex) {

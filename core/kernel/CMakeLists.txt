@@ -20,6 +20,8 @@ set(SPARK3D_OCCT_LIBS
 
 add_library(spark3d_kernel STATIC
     src/kernel_adapter.cpp
+    src/checked_brep.cpp
+    src/checked_brep.hpp
     src/placed_copy.cpp
     src/placed_copy.hpp
     src/shape_placement.cpp

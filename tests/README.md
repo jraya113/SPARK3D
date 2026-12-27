@@ -28,4 +28,5 @@ python3 scripts/search_damaged_files.py build/linux-clang-asan --seconds 60
 
 - **New file reader**: add it to `file_readers.cpp` with a sample that the code makes itself.
 - **Whole numbers from JSON**: use `package::WholeNumber` and not `get<int>()`, which does not check the range.
-- **Not solved**: some damaged IGES files make Open CASCADE repair a shape without an end. Nothing in the program can stop that, so the ordinary test reads only good IGES files. The search can stop there with a timeout.
+- **BREP text**: `ReadCheckedBrep` reads it, because `BRepTools::Read` does not check the numbers that name other parts of the file. Use `KernelAdapter::DeserializeBrep` for every BREP text that comes from a file.
+- **Not solved**: some damaged IGES files make Open CASCADE repair a shape without an end. Nothing in the program can stop that, so the ordinary test reads only good IGES files. The search can stop there with a timeout. A BREP file can do the same while Open CASCADE checks its round edges, but only about one damaged file in 300,000 did.
