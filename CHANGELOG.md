@@ -227,6 +227,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Logo on phones**: The start screen of the phone version could show an empty space instead of the logo. This was seen on a simulated phone.
 - **Panels on the tablet**: The Dimension panel no longer disappears behind the 3D view when the screen keyboard opens.
 - **First number after a double-tap**: On the tablet, the first key after a double-tap on a dimension was lost, so 45 became 5.
 - **Save with a vault that is not connected**: Save and Save As offer the PDM vault then too, and connect first.
