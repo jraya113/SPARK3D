@@ -15,7 +15,7 @@ cmake --build --preset linux-clang-asan
 ctest --preset linux-clang-asan
 ```
 
-The test preset sets `ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1`. Open CASCADE and Qt keep some memory until the program ends, and Open CASCADE itself turns a refused request for too much memory into an error. Set it too when you start a test program by hand.
+The test preset sets `ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1`. Open CASCADE and Qt keep some memory until the program ends, and Open CASCADE itself turns a refused request for too much memory into an error. Set it too when you start a test program by hand. The preset leaves out one desktop test, `DesktopCoolingTest.AFanCoolsAPartAndTheAirIsShown`, whose air solver takes longer under the checks than the test waits. The tests of that solver itself run.
 
 ## Damaged files
 
