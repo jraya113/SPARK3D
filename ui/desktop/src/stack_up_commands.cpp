@@ -14,7 +14,6 @@
 #include <QListWidget>
 #include <QLocale>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QSignalBlocker>
 
 #include <algorithm>
@@ -312,11 +311,9 @@ void DesktopWorkspace::OnStackUp() {
         if (path.isEmpty()) {
             return;
         }
-        QSaveFile file(path);
-        file.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
         const QByteArray text = "\xEF\xBB\xBF" + QByteArray::fromStdString(mbd::ReportCsv(now, result, unit)); // Excel needs the mark at the start for ± and Ø.
-        if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size() || !file.commit()) {
-            panel.SetMessage(tr("The report could not be saved: %1").arg(file.errorString()));
+        if (const auto written = WritePickedText(path, text); !written) {
+            panel.SetMessage(tr("The report could not be saved: %1").arg(QString::fromStdString(written.error)));
         }
     });
     bool isRemoved = false;

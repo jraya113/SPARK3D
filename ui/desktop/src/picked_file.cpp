@@ -1,9 +1,11 @@
 #include "picked_file.hpp"
 
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QStandardPaths>
 
 namespace spark3d::ui::desktop {
@@ -32,7 +34,7 @@ QString NoFolder(const QString& file, const QTemporaryDir& folder) {
 }
 
 /// Overwrites `to` in place, because a tablet app may not create files next to a picked one.
-bool CopyContents(QFile& from, QFile& to) {
+bool CopyContents(QIODevice& from, QFile& to) {
     if (!from.open(QIODevice::ReadOnly) || !to.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         return false;
     }
@@ -45,7 +47,7 @@ bool CopyContents(QFile& from, QFile& to) {
         }
         written += part.size();
     }
-    if (from.error() != QFileDevice::NoError) {
+    if (const auto* file = qobject_cast<const QFile*>(&from); file && file->error() != QFileDevice::NoError) {
         return false;
     }
     // Android can open a picked file without emptying it, which would leave the end of a longer
@@ -124,6 +126,21 @@ kernel::Result<bool> WritePickedFile(
     const QString& file,
     const std::function<kernel::Result<bool>(const std::filesystem::path&)>& write) {
     return WritePickedFile(file, write, CoreCanOpen(file));
+}
+
+kernel::Result<bool> WritePickedText(const QString& file, const QByteArray& text, bool canWriteBeside) {
+    using Out = kernel::Result<bool>;
+    if (canWriteBeside) {
+        QSaveFile out(file);
+        const bool written = out.open(QIODevice::WriteOnly) && out.write(text) == text.size() && out.commit();
+        return written ? Out::Success(true) : Out::Failure(out.errorString().toStdString());
+    }
+    // Not QSaveFile's own way to write directly: it also sets the permissions of the file at the end, and a tablet
+    // can refuse that although everything is written.
+    QBuffer from;
+    from.setData(text);
+    QFile to(file);
+    return CopyContents(from, to) ? Out::Success(true) : Out::Failure(to.errorString().toStdString());
 }
 
 } // namespace spark3d::ui::desktop

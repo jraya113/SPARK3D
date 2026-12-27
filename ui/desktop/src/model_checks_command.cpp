@@ -4,6 +4,7 @@
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "settings.hpp"
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/component.hpp"
@@ -20,7 +21,6 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -226,9 +226,8 @@ std::optional<std::vector<ModelCheck>> EditChecks(QWidget* parent, const std::ve
         if (path.isEmpty()) {
             return;
         }
-        QSaveFile file(path);
-        const bool isSaved = file.open(QIODevice::WriteOnly) && file.write(QByteArray::fromStdString(document::SerializeChecks(*checks))) >= 0 && file.commit();
-        note->setText(isSaved ? tr("Exported the rules.") : tr("The file cannot be written."));
+        const auto saved = WritePickedText(path, QByteArray::fromStdString(document::SerializeChecks(*checks)));
+        note->setText(saved ? tr("Exported the rules.") : tr("The file cannot be written."));
     });
     std::optional<std::vector<ModelCheck>> result;
     QObject::connect(ok, &QPushButton::clicked, &dialog, [&]() {

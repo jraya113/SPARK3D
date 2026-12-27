@@ -14,7 +14,6 @@
 #include <QLabel>
 #include <QLocale>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -307,10 +306,8 @@ bool WiringDialog::SaveList(const QString& file) {
         harnesses[cable.harness] = cable.name;
     }
     const auto text = QByteArray::fromStdString(electronics::WireListCsv(devices_, wires_, harnesses));
-    QSaveFile out(file);
-    out.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
-    if (!out.open(QIODevice::WriteOnly) || out.write(text) != text.size() || !out.commit()) {
-        message_->setText(tr("The file could not be written: %1").arg(out.errorString()));
+    if (const auto written = WritePickedText(file, text); !written) {
+        message_->setText(tr("The file could not be written: %1").arg(QString::fromStdString(written.error)));
         return false;
     }
     message_->setText(tr("Saved the wire list."));

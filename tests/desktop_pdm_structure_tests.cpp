@@ -3,6 +3,7 @@
 
 #include <QCryptographicHash>
 #include <QFile>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QLabel>
 #include <QTabWidget>
@@ -309,7 +310,13 @@ TEST_F(DesktopPdmStructureTest, ABranchIsTakenOver) {
             ASSERT_TRUE(QTest::qWaitFor([&]() { return branches->isEnabled(); }, 20000));
             use(dialog, [&](const char* name) {
                 auto* button = dialog.findChild<QPushButton*>(QString::fromLatin1(name));
-                ASSERT_TRUE(button->isEnabled()) << name << ": " << state->text().toStdString();
+                std::string chosen;
+                const auto* list = dialog.findChild<QTableWidget*>(QStringLiteral("pdmBranchFiles"));
+                for (const auto& row : list->selectionModel()->selectedRows()) {
+                    chosen += ' ' + std::to_string(row.row());
+                }
+                ASSERT_TRUE(button->isEnabled()) << name << ": " << state->text().toStdString() << "\nChosen rows:" << chosen
+                                                 << ", keys held: " << QGuiApplication::keyboardModifiers().toInt();
                 button->click();
                 ASSERT_TRUE(QTest::qWaitFor([&]() { return branches->isEnabled(); }, 20000)) << state->text().toStdString();
             }, *dialog.findChild<QTableWidget*>(QStringLiteral("pdmBranchFiles")));

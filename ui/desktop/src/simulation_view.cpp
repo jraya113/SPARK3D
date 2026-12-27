@@ -1,5 +1,6 @@
 #include "picked_file.hpp"
 #include "file_dialogs.hpp"
+#include "page_pdf.hpp"
 #include "simulation.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/simulation/report.hpp"
@@ -8,10 +9,6 @@
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QPageSize>
-#include <QPdfWriter>
-#include <QSaveFile>
-#include <QTextDocument>
 #include <QSlider>
 #include <QToolButton>
 
@@ -673,25 +670,9 @@ void Simulation::OnReport() {
     }
     const bool pdf = QFileInfo(file).suffix().compare(QLatin1String("pdf"), Qt::CaseInsensitive) == 0;
     const std::string html = ReportText();
-    QSaveFile out(file);
-    out.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
-    bool written = out.open(QIODevice::WriteOnly);
-    if (written && pdf) {
-        QPdfWriter writer(&out);
-        writer.setTitle(name);
-        writer.setCreator(QStringLiteral("SPARK3D"));
-        writer.setPageSize(QPageSize(QPageSize::A4));
-        writer.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
-        writer.setResolution(150);
-        QTextDocument document;
-        document.setDefaultFont(QFont(QStringLiteral("Arial"), 10));
-        document.setHtml(QString::fromStdString(html));
-        document.print(&writer);
-    } else if (written) {
-        written = out.write(html.data(), static_cast<qint64>(html.size())) == static_cast<qint64>(html.size());
-    }
-    if (!written || !out.commit()) {
-        workspace_.Refuse(tr("The report could not be written to %1. %2").arg(ShownFile(file), out.errorString()));
+    const QByteArray text = pdf ? PdfOfPage(QString::fromStdString(html), name) : QByteArray::fromStdString(html);
+    if (const auto written = WritePickedText(file, text); !written) {
+        workspace_.Refuse(tr("The report could not be written to %1. %2").arg(ShownFile(file), QString::fromStdString(written.error)));
         return;
     }
     emit workspace_.StatusMessage(tr("Saved the report to %1.").arg(ShownFile(file)));
