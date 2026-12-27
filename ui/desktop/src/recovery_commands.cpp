@@ -180,7 +180,7 @@ void DesktopWorkspace::OfferRecovery() {
 }
 
 bool DesktopWorkspace::OpenRecovered(const RecoveredDocument& left) {
-    if (!InNewTab([this, &left]() { return ReadDocument(left.file, &left); })) {
+    if (!InNewTab([this, &left]() { return ReadDocument(left.file, &left); }, left.name)) {
         return false;
     }
     // The old copy goes only when there is a new one.

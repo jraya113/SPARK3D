@@ -896,8 +896,8 @@ private:
     void MoveOpenFile(const QString& from, const QString& to);
     bool ShowDocument(const std::shared_ptr<OpenDocument>& next);
     /// Runs `open`, which replaces the document, in a new tab. When that fails, the document that was
-    /// shown before comes back.
-    bool InNewTab(const std::function<bool()>& open);
+    /// shown before comes back. The tab has the name `meanwhile` until `open` gives it another one.
+    bool InNewTab(const std::function<bool()>& open, const QString& meanwhile = {});
     [[nodiscard]] std::shared_ptr<OpenDocument> DocumentAt(const QString& file) const;
     void OnCloseDocument();
     [[nodiscard]] QString NextRecoveryKey();

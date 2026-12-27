@@ -678,7 +678,7 @@ void DesktopWorkspace::ShowTakenDocument() {
     UpdateFromChangedModel();
 }
 
-bool DesktopWorkspace::InNewTab(const std::function<bool()>& open) {
+bool DesktopWorkspace::InNewTab(const std::function<bool()>& open, const QString& meanwhile) {
     if (byTouch_) {
         // A tablet has no tabs, and less memory.
         return ConfirmDiscard() && open();
@@ -699,6 +699,10 @@ bool DesktopWorkspace::InNewTab(const std::function<bool()>& open) {
     shown_->picture = PictureOfShown();
     SetDocumentAside();
     TakeDocument(AddDocumentTab());
+    if (!meanwhile.isEmpty()) {
+        documentName_ = meanwhile;
+        MarkSaved(); // Nothing is in it yet.
+    }
     if (open()) {
         ShowDocumentWindows();
         return show();
@@ -750,7 +754,7 @@ bool DesktopWorkspace::OpenInTab(const QString& file) {
         }
         return shown;
     }
-    return InNewTab([this, file = PresentFile(file)]() { return OpenFile(file); });
+    return InNewTab([this, file = PresentFile(file)]() { return OpenFile(file); }, QFileInfo(file).completeBaseName());
 }
 
 void DesktopWorkspace::OnCloseDocument() {
