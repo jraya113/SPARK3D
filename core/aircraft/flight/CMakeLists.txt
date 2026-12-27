@@ -25,6 +25,7 @@ target_link_libraries(spark3d_aircraft_flight
         spark3d::aircraft
         spark3d::flight
     PRIVATE
+        spark3d::package
         nlohmann_json::nlohmann_json
 )
 
