@@ -252,6 +252,8 @@ add_library(spark3d_ui_desktop STATIC
     src/desktop_workspace.cpp
     src/text_outlines.cpp
     src/text_outlines.hpp
+    src/tree_csv.cpp
+    src/tree_csv.hpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)
 
