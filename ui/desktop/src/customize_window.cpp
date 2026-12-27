@@ -1,5 +1,6 @@
 #include "customize_window.hpp"
 #include "file_dialogs.hpp"
+#include "picked_file.hpp"
 
 #include "spark3d/ui/desktop/cad_icons.hpp"
 
@@ -17,7 +18,6 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QToolButton>
@@ -529,9 +529,7 @@ void CustomizeWindow::Export() {
     if (file.isEmpty()) {
         return;
     }
-    QSaveFile target(file);
-    const QByteArray text = ToJson(catalog_.Changes());
-    if (!target.open(QIODevice::WriteOnly) || target.write(text) != text.size() || !target.commit()) {
+    if (!WritePickedText(file, ToJson(catalog_.Changes()))) {
         QMessageBox::warning(this, windowTitle(), tr("The file cannot be written."));
     }
 }

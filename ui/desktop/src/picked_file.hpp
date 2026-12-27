@@ -3,6 +3,7 @@
 #include "file_path.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
+#include <QByteArray>
 #include <QString>
 #include <QTemporaryDir>
 #include <QtGlobal>
@@ -61,5 +62,9 @@ private:
 [[nodiscard]] kernel::Result<bool> WritePickedFile(
     const QString& file,
     const std::function<kernel::Result<bool>(const std::filesystem::path&)>& write);
+
+/// Writes `text` to the file that the user picked to save. An old version stays whole when that fails, except on
+/// tablets: they let the app write to the picked file only, not to a new one beside it.
+[[nodiscard]] kernel::Result<bool> WritePickedText(const QString& file, const QByteArray& text, bool canWriteBeside = kCoreCanOpenPickedFiles);
 
 } // namespace spark3d::ui::desktop

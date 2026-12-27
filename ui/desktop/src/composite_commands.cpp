@@ -20,7 +20,6 @@
 #include <QPainterPath>
 #include <QPixmap>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QToolButton>
@@ -450,11 +449,9 @@ void DesktopWorkspace::OnPlyPatterns() {
         if (path.isEmpty()) {
             return;
         }
-        QSaveFile file(path);
-        file.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
         const auto text = QByteArray::fromStdString(document::PlyListCsv(pieces, density));
-        if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size() || !file.commit()) {
-            QMessageBox::warning(&dialog, tr("Save List"), tr("The file could not be written: %1").arg(file.errorString()));
+        if (const auto written = WritePickedText(path, text); !written) {
+            QMessageBox::warning(&dialog, tr("Save List"), tr("The file could not be written: %1").arg(QString::fromStdString(written.error)));
             return;
         }
         emit StatusMessage(tr("Saved the list of layers."));

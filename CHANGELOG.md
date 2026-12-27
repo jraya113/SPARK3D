@@ -235,6 +235,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ### Fixed
 - **Saving into Downloads on Android**: A new document could not be saved into Downloads and left an empty file there. Exports, pictures, tables and templates had the same fault.
 - **File names on Android**: Messages after opening, saving and exporting name the file instead of its long internal address.
+- **Exporting rules and shortcuts on Android**: Export of the model rules and of the customized keys and menus could not write its file. Reports, lists and scripts are now written the same safe way there.
 - **Files from other apps on Android**: SPARK3D could crash when another app, such as Files, opened a file with it while it was already open.
 - **Back button on Android phones**: It closes the About window. While a file is still opening, it puts the app into the background.
 - **Damaged files**: Many damaged files that ended SPARK3D or made it use far too much memory are now refused with a message. This covers SPARK3D documents and STEP, IGES, BREP, STL, 3MF, PDF and Excel files. Some damaged IGES files can still keep it busy without an end.
