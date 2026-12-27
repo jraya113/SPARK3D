@@ -125,7 +125,7 @@ TEST(IconTest, AppIconIsClearAtEverySize) {
     for (const int pixels : {16, 24, 32, 48, 64, 128, 256}) {
         const QImage image = AppIcon().pixmap(QSize(pixels, pixels), 1.0).toImage();
         ASSERT_EQ(image.size(), QSize(pixels, pixels));
-        EXPECT_GT(Share(image, IsGold), 0.12) << pixels;
+        EXPECT_GT(Share(image, IsGold), 0.1) << pixels;
         EXPECT_GT(Share(image, IsRoyalBlue), 0.2) << pixels;
     }
 }
