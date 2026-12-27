@@ -1090,6 +1090,7 @@ void ParameterDialog::Drag(const QPoint& cursor) {
     if (!landing_) {
         landing_ = std::make_unique<QRubberBand>(QRubberBand::Rectangle);
         landing_->setObjectName(QStringLiteral("panelLanding"));
+        landing_->setWindowFlags(Qt::ToolTip | Qt::FramelessWindowHint); // On Windows it would get a title bar.
     }
     const QRect area = ViewArea(*parentWidget());
     const QPoint start = parentWidget()->mapToGlobal(area.topLeft());

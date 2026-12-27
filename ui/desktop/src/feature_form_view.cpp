@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QKeyEvent>
+#include <QTimer>
 #include <QToolButton>
 
 #include <algorithm>
@@ -66,6 +67,7 @@ bool FeatureForm::Build() {
         auto* view = workspace_.viewport_;
         connect(view, &viewport::ViewportWidget::HandleDragged, this, &FeatureForm::DragArrow);
         connect(view, &viewport::ViewportWidget::CameraChanged, this, &FeatureForm::PlaceArrows);
+        view->installEventFilter(this); // The model also moves on the screen when the view changes its size.
         workspace_.typeValue_ = [this](const QKeyEvent& key) { return TypeValue(key); };
     }
     return true;
@@ -531,6 +533,12 @@ bool FeatureForm::TypeValue(const QKeyEvent& key) {
 }
 
 bool FeatureForm::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == workspace_.viewport_) {
+        if (event->type() == QEvent::Resize) {
+            QTimer::singleShot(0, this, &FeatureForm::PlaceArrows); // The area around the view may still follow.
+        }
+        return QObject::eventFilter(watched, event);
+    }
     if (event->type() != QEvent::KeyPress && event->type() != QEvent::ShortcutOverride) {
         return QObject::eventFilter(watched, event);
     }
