@@ -2,10 +2,11 @@
 """Draws the SPARK3D logo, the app icons and the side picture of the Windows installer as SVG files.
 
 The word SPARK is gold on royal blue. A symbol follows it that reads as 3D: two bursts of sparks start
-on the straight edge of a D, and their thick ends form its round edge, which is the right side of a 3 too. Only shapes and gradients that Qt's SVG reader knows are used.
+on the straight edge of a D. Fine sparks and small bursts form its round edge, which is the right side of a 3 too. Only shapes and gradients that Qt's SVG reader knows are used.
 """
 import math
 import pathlib
+import random
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -77,62 +78,116 @@ def from_burst(point, further=0.0, aside=0.0):
     return point[0] + (dx * further - dy * aside) / d, point[1] + (dy * further + dx * aside) / d
 
 
-def sparks():
-    """The upper burst: the thick ends of its sparks, their thin starts, and short sparks around its middle."""
-    line = edge_line()
-    ways = [0]
-    for a, b in zip(line, line[1:]):
-        ways.append(ways[-1] + math.dist(a, b))
-    bar = ways[max(i for i, q in enumerate(line) if q[1] < BAR - 0.01)]  # The middle bar starts here.
+class Edge:
+    """The line where the sparks end, measured along its way: the outer edge first, then the middle bar."""
 
-    def at(way):
-        i = max(1, next((k for k, w in enumerate(ways) if w >= way), len(ways) - 1))
-        k = min(1, (way - ways[i - 1]) / (ways[i] - ways[i - 1]))
-        return tuple(a + (b - a) * k for a, b in zip(line[i - 1], line[i]))
+    def __init__(self):
+        self.line = edge_line()
+        self.ways = [0]
+        for a, b in zip(self.line, self.line[1:]):
+            self.ways.append(self.ways[-1] + math.dist(a, b))
+        self.bar = self.ways[max(i for i, q in enumerate(self.line) if q[1] < BAR - 0.01)]  # The middle bar starts here.
+        self.end = self.ways[-1]
 
-    def inside(point, depth):
+    def at(self, way):
+        i = max(1, next((k for k, w in enumerate(self.ways) if w >= way), len(self.ways) - 1))
+        k = max(0, min(1, (way - self.ways[i - 1]) / (self.ways[i] - self.ways[i - 1])))
+        return tuple(a + (b - a) * k for a, b in zip(self.line[i - 1], self.line[i]))
+
+    def inside(self, point, depth):
         """The point on the way back to the burst that is this deep inside the edge."""
         back = 0
-        while back < math.dist(point, BURST) - 6 and min(math.dist(from_burst(point, -back), q) for q in line[::2]) < depth:
-            back += 0.5
+        while back < math.dist(point, BURST) - 5 and min(math.dist(from_burst(point, -back), q) for q in self.line[::3]) < depth:
+            back += 0.6
         return from_burst(point, -back)
 
-    ends, starts, count, wide = [], [], 18, 2.2  # The sparks of the bar are wider.
-    total = bar + (ways[-1] - bar) / wide
+
+def spark(start, end, width, widest=0.68):
+    """A streak that is thin at both ends."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    d = math.hypot(dx, dy) or 1
+    x, y = start[0] + dx * widest, start[1] + dy * widest
+    nx, ny = -dy / d * width / 2, dx / d * width / 2
+    return [start, (x + nx, y + ny), end, (x - nx, y - ny)]
+
+
+def small_burst(middle, r, rays, thickness, chance):
+    """A star with uneven rays."""
+    points, turn = [], chance.random() * 6.28
+    for k in range(rays):
+        a, half = turn + k * 2 * math.pi / rays, math.pi / rays
+        q = r * (0.58 if k % 2 else 1) * (0.8 + 0.4 * chance.random())
+        points += [(middle[0] + q * math.cos(a), middle[1] + q * math.sin(a)),
+                   (middle[0] + r * thickness * math.cos(a + half), middle[1] + r * thickness * math.sin(a + half))]
+    return points
+
+
+def edge_sparks(edge, chance):
+    """The fine sparks of the edge, in two shades."""
+    shades, count = ([], []), 74
     for i in range(count):
-        first, middle, last = (w if w < bar else bar + (w - bar) * wide for w in (total * (i + k) / count for k in (0, 0.5, 1)))
-        in_bar = middle > bar
-        depth = 14 - 6.5 * min(1, max(0, (middle - bar + 12) / 24))
-        short, long = (-0.5, 0) if in_bar else (-2, 3.5 if i % 2 else 0.3)
-        a, m, b = at(first), at(middle), at(last)
-        start = inside(m, depth + 3)
-        ends.append([start, from_burst(inside(a, depth), 0, 0.5), from_burst(from_burst(a, short), 0, 0.5), from_burst(m, long),
-                     from_burst(from_burst(b, short), 0, -0.5), from_burst(inside(b, depth), 0, -0.5)])
-        if not in_bar:
-            half = (0.75 if i % 2 else 0.5)
-            thick = tuple(o + (q - o) * 0.55 for o, q in zip(BURST, start))
-            starts.append([BURST, from_burst(thick, 0, -half), start, from_burst(thick, 0, half)])
-    around = []
-    for k in range(9):
-        angle, r = math.radians(-78 + k * 19.5), (15, 10)[k % 2]
-        around.append([BURST] + [(BURST[0] + q * r * math.cos(angle + t), BURST[1] + q * r * math.sin(angle + t)) for q, t in ((0.45, -0.16), (1, 0), (0.45, 0.16))])
-    return ends, starts, around
+        way = edge.end * (i + 0.5 + 0.5 * (chance.random() - 0.5)) / count
+        end, in_bar = edge.at(way), way > edge.bar
+        depth = 14 * (0.36 if in_bar else 1) * (0.75 + 0.6 * chance.random())
+        further = 0.3 if in_bar else 5 * chance.random() ** 2 - 1
+        shades[i % 2].append(spark(edge.inside(end, depth), from_burst(end, further), 1.9 * (0.8 + 0.5 * chance.random())))
+    return shades
+
+
+def burst_places(edge, chance):
+    """Middle and size of the small bursts on the outer edge and on the middle bar."""
+    places = []
+    for i in range(9):
+        middle = from_burst(edge.at(2 + (edge.bar - 4) * i / 8), -1.68)
+        places.append((middle, 12 * (1 if i % 2 else 0.78) * (0.9 + 0.2 * chance.random())))
+    for i in range(3):
+        x, y = edge.at(edge.end - 2 - (edge.end - edge.bar - 12) * i / 2.6)
+        places.append(((x, y - 3.2), 12 * (0.72 if i else 0.8)))
+    return places
+
+
+def flying_sparks(edge, chance):
+    """Tiny sparks outside the edge, and long ones from the start of the burst."""
+    tiny, long = [], []
+    for i in range(11):
+        x, y = from_burst(edge.at(edge.bar * (i + 0.6) / 11), 6 + 5 * chance.random())
+        s = 0.7 + 0.7 * chance.random()
+        tiny.append([(x - s, y), (x, y - s), (x + s, y), (x, y + s)])
+    for i in range(9):
+        a = math.radians(-62 + i * 130 / 8)
+        d = (20 if abs(a) > 0.75 else 52) * (0.65 + 0.5 * chance.random())
+        long.append(spark(BURST, (BURST[0] + d * math.cos(a), BURST[1] + d * math.sin(a)), 1.3, 0.35))
+    return tiny, long
+
+
+def twice(shapes):
+    """The shapes and their mirror images below."""
+    return " ".join(polygon(q) + " " + polygon([(x, 100 - y) for x, y in q]) for q in shapes)
+
+
+def filled(path, fill, dark=0):
+    """A filled path. With dark, a dark edge of that width lies behind it."""
+    edge = f'<path d="{path}" fill="{EDGE}" stroke="{EDGE}" stroke-width="{dark}" stroke-linejoin="round"/>' if dark else ""
+    return edge + f'<path d="{path}" fill="{fill}"/>'
+
+
+def burst_stars(size):
+    return filled(f"{star(*BURST, size)} {star(BURST[0], 100 - BURST[1], size)}", "#ffffff")
 
 
 def mark_svg():
     """The 3 and the D that share their round edge of sparks."""
-    def twice(shapes):
-        return " ".join(polygon(q) + " " + polygon([(x, 100 - y) for x, y in q]) for q in shapes)
-
-    def painted(path, fill, edge):
-        return (f'<path d="{path}" fill="{EDGE}" stroke="{EDGE}" stroke-width="{edge}" stroke-linejoin="round"/>'
-                f'<path d="{path}" fill="{fill}"/>')
-
-    ends, starts, around = sparks()
-    x, y = BURST
-    return (painted(polygon([(0, -1), (7, 2), (7, 98), (0, 101)]), "url(#gold)", 3) + f'<path d="{twice(starts)}" fill="#ffd54a"/>'
-            + painted(twice(around), "url(#gold)", 1) + painted(twice(ends), "#fff0a8", 2.4)
-            + f'<path d="{star(x, y, 11)} {star(x, 100 - y, 11)}" fill="#ffffff"/>')
+    chance = random.Random(4)  # The same drawing every time
+    edge = Edge()
+    dim, bright = edge_sparks(edge, chance)
+    places = burst_places(edge, chance)
+    tiny, long = flying_sparks(edge, chance)
+    bursts = [small_burst(middle, r, 16, 0.16, chance) for middle, r in places]
+    cores = [small_burst(middle, r * 0.42, 8, 0.25, chance) for middle, r in places]
+    behind = f'<path d="{twice(dim + bright + bursts)}" fill="{EDGE}" stroke="{EDGE}" stroke-width="1.8" stroke-linejoin="round"/>'
+    return (filled(polygon([(0, -1), (6, 2), (6, 98), (0, 101)]), "url(#gold)", 3) + filled(twice(long), "#ffd54a") + behind
+            + filled(twice(dim), "#f3b51c") + filled(twice(bright), "#ffd95a") + filled(twice(bursts), "#fff3b4")
+            + filled(twice(cores), "#ffffff") + filled(twice(tiny), "#ffe27a") + burst_stars(11))
 
 
 def word():
@@ -167,16 +222,23 @@ def logo():
 
 
 def small_mark():
-    """The symbol for icons of less than 56 pixels, where sparks blur: a solid D with a 3 in it."""
-    three = "M25 26 C30 17 38 15 45 16 C58 17 61 26 60 32 C59 41 51 47 40 48 C54 48 64 55 64 67 C64 80 54 85 43 85 C33 85 26 81 22 73"
-    rays = "".join(f'<path d="M{x1} {y1} L{x2} {y2}" stroke="{SMALL_BLUE}" stroke-width="4"/>'
-                   for x1, y1, x2, y2 in ((70, 24, 88, 14), (74, 50, 102, 50), (70, 76, 88, 86)))
-    return (f'<path d="M0 0 H44 C76 0 98 20 98 50 C98 80 76 100 44 100 H0 Z" fill="url(#gold)"/>{rays}'
-            f'<path d="{three}" fill="none" stroke="{EDGE}" stroke-width="13"/>')
+    """The symbol for icons of less than 56 pixels, where fine sparks blur: the same edge from a few strong spikes."""
+    edge, spikes, count = Edge(), [], 8
+
+    def inside(point):
+        return from_burst(point, -min(14, math.dist(point, BURST) - 4))
+
+    for i in range(count):
+        first, tip, last = (edge.at(edge.bar * (i + k) / count) for k in (0.01, 0.5, 0.99))
+        spikes.append([inside(first), from_burst(first, -3), from_burst(tip, 12 if i % 2 else 7.2), from_burst(last, -3), inside(last)])
+    spikes.append([(38, 50.5), (42, 43), (84, 39), (92, 50.5)])  # The middle bar
+    rays = [spark(BURST, (BURST[0] + 40, BURST[1] + dy), 5, 0.3) for dy in (-7, 4)]
+    return (filled(polygon([(0, 0), (8, 0), (8, 100), (0, 100)]), "url(#gold)") + filled(twice(rays), "#ffe27a")
+            + f'<path d="{twice(spikes)}" fill="url(#gold)" stroke="url(#gold)" stroke-width="1"/>' + burst_stars(13))
 
 
 def icon(radius, small=False):
-    scale, x = (8.4, 512 - 8.4 * MARK_WIDTH / 2) if small else (7.2, 512 - 7.2 * MARK_WIDTH / 2)
+    scale, x = (7.7, 150) if small else (7.2, 512 - 7.2 * MARK_WIDTH / 2)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">{defs(1024)}'
             f'<rect width="1024" height="1024" rx="{radius}" fill="{SMALL_BLUE if small else 'url(#blue)'}"/>'
             f'<g transform="translate({x} {512 - 50 * scale:g}) scale({scale})">{small_mark() if small else mark_svg()}</g></svg>\n')
