@@ -1,4 +1,5 @@
 #include "picked_file.hpp"
+#include "spark3d/package/file_names.hpp"
 
 #include <QBuffer>
 #include <QCoreApplication>
@@ -23,7 +24,7 @@ QString TemporaryPlace() {
 /// QTemporaryDir gives no path at all when it could not be made. The core would then complain about
 /// the format, so this names a place where no file can be.
 QString PathFor(const QTemporaryDir& folder, const QString& file) {
-    const QString name = QFileInfo(file).fileName();
+    const QString name = QString::fromStdString(package::WithEndingLast(QFileInfo(file).fileName().toStdString()));
     const QString shown = name.isEmpty() ? QStringLiteral("file") : name;
     return folder.isValid() ? folder.filePath(shown) : QDir::tempPath() + QStringLiteral("/no folder/") + shown;
 }

@@ -8,6 +8,7 @@ add_library(spark3d_ui_tablet STATIC
     include/spark3d/ui/tablet/live_edit.hpp
     include/spark3d/ui/tablet/page_view.hpp
     include/spark3d/ui/tablet/tablet_bridge.hpp
+    include/spark3d/ui/tablet/text_input_pause.hpp
     include/spark3d/ui/tablet/touch_sizes.hpp
     src/command_menu.cpp
     src/command_menu.hpp
@@ -17,6 +18,7 @@ add_library(spark3d_ui_tablet STATIC
     src/page_view.cpp
     src/tablet_bridge.cpp
     src/tablet_workspace.cpp
+    src/text_input_pause.cpp
     tablet_resources.qrc
 )
 add_library(spark3d::ui_tablet ALIAS spark3d_ui_tablet)

@@ -178,6 +178,18 @@ TEST_F(PhoneFilesTest, KeepsACopyOfWhatWasOpened) {
     EXPECT_TRUE(shelf_.Entries().empty());
 }
 
+// Android numbers a name that is taken behind the ending.
+TEST_F(PhoneFilesTest, OpensANumberedCopy) {
+    const QString copy = At("mail.stl (1)");
+    QFile file(copy);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("solid");
+    file.close();
+    const auto entry = shelf_.Add(copy);
+    ASSERT_TRUE(entry) << entry.error;
+    EXPECT_EQ(entry.value.file, QStringLiteral("mail (1).stl"));
+}
+
 #ifdef Q_OS_LINUX
 TEST_F(PhoneFilesTest, CopiesAFileThatDoesNotTellItsSize) {
     // Like a file from another app on Android

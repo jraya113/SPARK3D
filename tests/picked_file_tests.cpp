@@ -174,6 +174,25 @@ TEST_F(PickedFileTest, MessagesNameTheFileAndNotItsAddress) {
     EXPECT_EQ(ShownFile(path), path);
 }
 
+// Android numbers a name that is taken behind the ending.
+TEST_F(PickedFileTest, TheCoreSeesTheEndingOfANumberedCopy) {
+    const QString file = Path(QStringLiteral("part.stl (1)"));
+    Put(file, "solid");
+    const PickedFile picked(file, kThroughACopy);
+    EXPECT_EQ(QFileInfo(picked.ReadablePath()).fileName(), QStringLiteral("part (1).stl"));
+    EXPECT_EQ(Get(picked.ReadablePath()), "solid");
+    const auto written = WritePickedFile(
+        file,
+        [](const std::filesystem::path& path) {
+            EXPECT_EQ(path.extension(), ".stl");
+            std::ofstream(path) << "new";
+            return Result<bool>::Success(true);
+        },
+        kThroughACopy);
+    EXPECT_TRUE(written) << written.error;
+    EXPECT_EQ(Get(file), "new");
+}
+
 TEST_F(PickedFileTest, ReplacesATextWithoutLeavingItsEnd) {
     const QString file = Path(QStringLiteral("rules.json"));
     for (const bool canWriteBeside : {true, false}) {

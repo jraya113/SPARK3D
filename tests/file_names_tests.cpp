@@ -109,3 +109,13 @@ TEST_F(FileNamesTest, AssembliesFindTheirRenamedParts) {
     EXPECT_EQ(fresh.Load(ComponentFileName(old))->bodies.size(), 2u);
     EXPECT_EQ(library.Load(ComponentFileName(old))->bodies.size(), 2u);
 }
+
+TEST(NumberedNames, TheEndingComesLastAgain) {
+    EXPECT_EQ(WithEndingLast("Part1.SPARK (1)"), "Part1 (1).SPARK");
+    EXPECT_EQ(WithEndingLast("a.b.stl (12)"), "a.b (12).stl");
+    EXPECT_EQ(OwnFileOf(WithEndingLast("Gear.SPARKS (2)")), OwnFile::Assembly);
+    for (const char* name : {"Part1.SPARK", "Part1 (1).SPARK", "Part1 (1)", "Part1.SPARK (new)", "Part1.SPARK ()", "Plate 2.5 (1)",
+                             "Dr. Miller (1)", ".SPARK (1)", "a.b/Part (1)", " (1)", ")", ""}) {
+        EXPECT_EQ(WithEndingLast(name), name);
+    }
+}
