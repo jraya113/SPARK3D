@@ -233,6 +233,9 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Study reports as PDF**: Pictures stay within the margins, a heading is always on the page of what follows it, and a table that fits on one page is no longer split.
+- **Messages about files**: They no longer start with internal names such as "ImportStep". The tab of a file that is being opened has its name from the start, not only a star.
+- **Frame of a command panel**: While a docked panel is dragged away, the frame is as high as the panel will be, not as high as the window.
 - **Saving into Downloads on Android**: A new document could not be saved into Downloads and left an empty file there. Exports, pictures, tables and templates had the same fault.
 - **File names on Android**: Messages after opening, saving and exporting name the file instead of its long internal address.
 - **Exporting rules and shortcuts on Android**: Export of the model rules and of the customized keys and menus could not write its file. Reports, lists and scripts are now written the same safe way there.
