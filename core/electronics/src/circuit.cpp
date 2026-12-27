@@ -1,4 +1,5 @@
 #include "spark3d/electronics/circuit.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include "component_models.hpp"
 #include "controllers.hpp"
@@ -153,7 +154,7 @@ kernel::Result<CircuitSetup> ParseCircuitSetup(std::string_view text) {
     using Res = kernel::Result<CircuitSetup>;
     try {
         const auto j = nlohmann::json::parse(text);
-        if (j.at("version").get<int>() != 1) {
+        if (package::WholeNumber(j.at("version")) != 1) {
             return Res::Failure("The circuit setup was made by a newer version of SPARK3D");
         }
         CircuitSetup out;

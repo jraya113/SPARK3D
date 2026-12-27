@@ -8,6 +8,7 @@
 
 #include <QInputDialog>
 #include <QKeyEvent>
+#include <QResizeEvent>
 
 #include <vtkGenericOpenGLRenderWindow.h>
 
@@ -287,6 +288,35 @@ TEST_F(DesktopCommandTest, DraggingTheArrowSetsTheDistanceAndTurnsAJoinIntoACut)
     EXPECT_TRUE(view->Handles().empty());
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     EXPECT_EQ(workspace.findChild<QDoubleSpinBox*>(QStringLiteral("handleValue")), nullptr);
+}
+
+TEST_F(DesktopCommandTest, TheValueBesideAnArrowFollowsWhenTheViewChangesItsSize) {
+    AddSketch(Drawing().Rect({0, 0}, {20, 10}));
+    auto* view = AttachView();
+    ClickAndUse(QStringLiteral("extrudeButton"), [&](QDialog& panel) {
+        QTest::qWait(250); // The preview comes first.
+        const auto* beside = workspace.findChild<QDoubleSpinBox*>(QStringLiteral("handleValue"));
+        if (!beside) {
+            ADD_FAILURE() << "no arrow, " << status;
+            panel.reject();
+            return;
+        }
+        const auto away = [&]() { return beside->pos() - view->mapTo(beside->parentWidget(), view->HandlePoint("distance")->toPoint()); };
+        const auto resize = [&](const QSize& to) {
+            QResizeEvent resized(to, view->size());
+            view->resize(to);
+            QCoreApplication::sendEvent(view, &resized); // A hidden view hears of its size only when it is shown.
+            view->renderWindow()->SetSize(to.width(), to.height()); // The view does this itself only with a graphics driver.
+        };
+        resize({1000, 600});
+        QCoreApplication::processEvents();
+        const QPoint before = away();
+        resize({700, 600});
+        EXPECT_NE(away(), before) << "the arrow has moved";
+        QCoreApplication::processEvents();
+        EXPECT_EQ(away(), before);
+        panel.reject();
+    });
 }
 
 TEST_F(DesktopCommandTest, TheMenuOfAPanelHasItsOptions) {

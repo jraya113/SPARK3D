@@ -68,7 +68,8 @@ materials::Material DesktopWorkspace::MaterialNamed(const std::string& name) con
 }
 
 materials::Material DesktopWorkspace::MaterialOfBody(const std::string& bodyId) const {
-    if (const auto placed = document::ComponentOfBody(session_.ListFeatures(), bodyId); placed.component && placed.component->component) {
+    const auto features = session_.ListFeatures();
+    if (const auto placed = document::ComponentOfBody(features, bodyId); placed.component && placed.component->component) {
         const auto material = MaterialOf(placed.component->component->properties);
         return material ? *material : *materials::Find("Generic");
     }

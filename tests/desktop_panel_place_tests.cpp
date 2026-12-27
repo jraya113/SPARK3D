@@ -49,7 +49,7 @@ protected:
     }
 
     /// Drags the header, as the mouse does.
-    static void DragHeader(QDialog& panel, const QPoint& to) {
+    void DragHeader(QDialog& panel, const QPoint& to) {
         auto* header = panel.findChild<QWidget*>(QStringLiteral("panelHeader"));
         const QPoint from = header->mapToGlobal(QPoint(30, 8));
         const auto send = [&](QEvent::Type type, const QPoint& at, Qt::MouseButtons buttons) {
@@ -59,11 +59,20 @@ protected:
         send(QEvent::MouseButtonPress, from, Qt::LeftButton);
         send(QEvent::MouseMove, (from + to) / 2, Qt::LeftButton);
         send(QEvent::MouseMove, to, Qt::LeftButton);
+        for (const auto* top : QApplication::topLevelWidgets()) {
+            if (top->objectName() == QStringLiteral("panelLanding")) {
+                EXPECT_TRUE(top->isVisible());
+                EXPECT_EQ(top->windowType(), Qt::ToolTip);
+                EXPECT_TRUE(top->windowFlags().testFlag(Qt::FramelessWindowHint)) << "it has no title bar";
+                ++framesSeen;
+            }
+        }
         send(QEvent::MouseButtonRelease, to, Qt::NoButton);
         Settle();
     }
 
     std::string edge;
+    int framesSeen = 0; // Of those that show where the panel lands
 };
 
 TEST_F(DesktopPanelPlaceTest, APanelIsDockedBesideTheViewAndStaysThere) {
@@ -146,6 +155,7 @@ TEST_F(DesktopPanelPlaceTest, DraggingTheHeaderDocksAndUndocks) {
         EXPECT_FALSE(panel.isWindow());
         panel.reject();
     });
+    EXPECT_GT(framesSeen, 0);
     for (auto* top : QApplication::topLevelWidgets()) {
         EXPECT_NE(top->objectName(), QStringLiteral("panelLanding")) << "the frame is gone";
     }

@@ -1393,14 +1393,15 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     if (model.Empty()) {
         return Out::Failure("Add a body first");
     }
-    const auto& face = *model.Geometry(sheet, front);
-    if (!face.error.empty()) {
-        return Out::Failure(face.error);
+    // The model keeps no geometry that is still being worked out, so each of these holds on to its own.
+    const auto face = model.Geometry(sheet, front);
+    if (!face->error.empty()) {
+        return Out::Failure(face->error);
     }
     if (front.scale <= 0.0) {
         front.scale = SuggestScale(sheet, model, front, true);
     }
-    const Vec2 size = SizeOf(face);
+    const Vec2 size = SizeOf(*face);
     View above;
     above.arrangement = front.arrangement;
     above.source = front.source;
@@ -1420,7 +1421,7 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     const bool third = drawing.projection == Projection::ThirdAngle;
     const double bottom = FreeArea(sheet)[0].v + gapV;
     const double faceLow = third ? bottom : bottom + depth * front.scale + gapV;
-    front.at = {kFrameMargin + gapU - face.low.u * front.scale, faceLow - face.low.v * front.scale};
+    front.at = {kFrameMargin + gapU - face->low.u * front.scale, faceLow - face->low.v * front.scale};
     const int parent = AddView(drawing, sheet, front);
 
     const auto add = [&](const Vec2& direction, double low, bool upright) {
@@ -1435,8 +1436,8 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
         view.direction = direction;
         const int id = AddView(drawing, sheet, view);
         View& placed = *FindView(sheet, id);
-        const auto& shown = *model.Geometry(sheet, placed);
-        placed.at = upright ? Vec2{front.at.u, low - shown.low.v * placed.scale} : Vec2{low - shown.low.u * placed.scale, front.at.v};
+        const auto shown = model.Geometry(sheet, placed);
+        placed.at = upright ? Vec2{front.at.u, low - shown->low.v * placed.scale} : Vec2{low - shown->low.u * placed.scale, front.at.v};
     };
     const double sideLow = kFrameMargin + gapU + size.u * front.scale + gapU;
     const double otherLow = third ? faceLow + size.v * front.scale + gapV : bottom;
@@ -1453,13 +1454,13 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     corner.frame.up = Cross(toward, corner.frame.right);
     corner.pictorial = true;
     corner.shaded = front.shaded;
-    const auto& solid = *model.Geometry(sheet, corner);
-    const Vec2 solidSize = SizeOf(solid);
+    const auto solid = model.Geometry(sheet, corner);
+    const Vec2 solidSize = SizeOf(*solid);
     const Room cell{sheet.width - kFrameMargin - sideLow, depth * front.scale + gapV};
     corner.scale = std::min(front.scale, std::max(LargestScale(solidSize.u, solidSize.v, {cell.width - 10.0, cell.height - 10.0}),
                                                   kScales.back()));
     const Vec2 center{sideLow - 0.5 * gapU + 0.5 * (cell.width + 0.5 * gapU), otherLow + 0.5 * depth * front.scale};
-    corner.at = Sub(center, Mul(solid.Center(), corner.scale));
+    corner.at = Sub(center, Mul(solid->Center(), corner.scale));
     AddView(drawing, sheet, corner);
     return Out::Success(true);
 }

@@ -1,4 +1,5 @@
 #include "spark3d/simulation/study.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -166,7 +167,9 @@ Printing ReadPrinting(const json& j) {
         const auto& origin = saved.at("origin");
         d.origin = {Number(origin.at(0)), Number(origin.at(1)), Number(origin.at(2))};
         d.step = Number(saved.at("step"));
-        d.count = saved.at("count").get<std::array<int, 3>>();
+        for (std::size_t i = 0; i < d.count.size(); ++i) {
+            d.count[i] = package::WholeNumber(saved.at("count").at(i));
+        }
         for (const auto& density : saved.at("densities")) {
             d.densities.push_back(Number(density));
         }
@@ -278,14 +281,14 @@ json Write(const Study& s) {
 
 Study ReadStudy(const json& j) {
     Study s;
-    s.id = j.at("id").get<int>();
+    s.id = package::WholeNumber(j.at("id"));
     s.name = j.at("name").get<std::string>();
     s.kind = ValueOf(kStudyKinds, j.at("kind"));
     s.bodyId = j.at("body").get<std::string>();
     s.material = ReadMaterial(j.at("material"));
     for (const auto& entry : j.at("supports")) {
         Support support;
-        support.id = entry.at("id").get<int>();
+        support.id = package::WholeNumber(entry.at("id"));
         support.name = entry.at("name").get<std::string>();
         support.kind = ValueOf(kSupportKinds, entry.at("kind"));
         support.faceIds = entry.at("faces").get<std::vector<std::string>>();
@@ -306,7 +309,7 @@ Study ReadStudy(const json& j) {
     }
     for (const auto& entry : j.at("loads")) {
         Load load;
-        load.id = entry.at("id").get<int>();
+        load.id = package::WholeNumber(entry.at("id"));
         load.name = entry.at("name").get<std::string>();
         load.kind = ValueOf(kLoadKinds, entry.at("kind"));
         load.faceIds = entry.at("faces").get<std::vector<std::string>>();
@@ -330,9 +333,9 @@ Study ReadStudy(const json& j) {
     s.elementSize = std::max(0.0, Number(j.at("elementSize")));
     for (const auto& entry : j.at("localSizes")) {
         s.localSizes.push_back(
-            {entry.at("id").get<int>(), entry.at("faces").get<std::vector<std::string>>(), Number(entry.at("size"))});
+            {package::WholeNumber(entry.at("id")), entry.at("faces").get<std::vector<std::string>>(), Number(entry.at("size"))});
     }
-    s.modes = std::clamp(j.at("modes").get<int>(), 1, 100);
+    s.modes = std::clamp(package::WholeNumber(j.at("modes")), 1, 100);
     s.freeTemperature = Number(j.at("freeTemperature"));
     if (j.contains("leftOutHoles")) {
         s.leftOutHoles = std::max(0.0, Number(j.at("leftOutHoles")));
@@ -361,7 +364,7 @@ Study ReadStudy(const json& j) {
         }
         for (const auto& entry : j.at("contacts")) {
             Contact c;
-            c.id = entry.at("id").get<int>();
+            c.id = package::WholeNumber(entry.at("id"));
             c.name = entry.at("name").get<std::string>();
             c.kind = ValueOf(kContactKinds, entry.at("kind"));
             c.bodyIds = entry.at("bodies").get<std::array<std::string, 2>>();
@@ -915,15 +918,15 @@ kernel::Result<StudyBook> Parse(std::string_view text) {
     using Out = kernel::Result<StudyBook>;
     try {
         const json j = json::parse(text);
-        if (j.at("version").get<int>() > kVersion) {
+        if (package::WholeNumber(j.at("version")) > kVersion) {
             return Out::Failure("The simulation was saved by a newer version of SPARK3D");
         }
         StudyBook book;
         for (const auto& study : j.at("studies")) {
             book.studies.push_back(ReadStudy(study));
         }
-        book.active = j.at("active").get<int>();
-        book.nextId = std::max(1, j.at("nextId").get<int>());
+        book.active = package::WholeNumber(j.at("active"));
+        book.nextId = std::max(1, package::WholeNumber(j.at("nextId")));
         for (const auto& study : book.studies) { // IDs stay unique even in a damaged file.
             book.nextId = std::max(book.nextId, study.id + 1);
             for (const auto& s : study.supports) {

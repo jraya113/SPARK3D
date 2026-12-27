@@ -165,7 +165,7 @@ inline std::string ZipOf(std::string_view name, std::string_view packed, std::ui
     const auto little = [](std::size_t value, int bytes) {
         std::string out;
         for (int i = 0; i < bytes; ++i) {
-            out += static_cast<char>(static_cast<unsigned char>((value >> (8 * i)) & 0xFFU));
+            out += i < 4 ? static_cast<char>(static_cast<unsigned char>((value >> (8 * i)) & 0xFFU)) : '\0';
         }
         return out;
     };

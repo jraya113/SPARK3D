@@ -2,6 +2,7 @@
 
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -134,10 +135,10 @@ std::shared_ptr<const FinishedBodies> ReadBodies(
     }
     try {
         const json j = json::parse(*text);
-        if (j.at("version").get<int>() != kVersion || j.at("history").get<std::string>() != history) {
+        if (package::WholeNumber(j.at("version")) != kVersion || j.at("history").get<std::string>() != history) {
             return nullptr;
         }
-        if (HasCutThread(state.features) && j.value("threads", 1) < kThreads) {
+        if (HasCutThread(state.features) && package::WholeNumber(j, "threads", 1) < kThreads) {
             return nullptr;
         }
         auto finished = std::make_shared<FinishedBodies>();

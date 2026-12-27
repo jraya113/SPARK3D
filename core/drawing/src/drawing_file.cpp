@@ -1,4 +1,5 @@
 #include "spark3d/drawing/drawing_file.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -329,9 +330,9 @@ json ToJson(const View& v) {
 
 View ViewFrom(const json& j) {
     View v;
-    v.id = j.at("id").get<int>();
+    v.id = package::WholeNumber(j.at("id"));
     v.kind = ValueOf(kViewKinds, j.at("kind"));
-    v.parent = j.at("parent").get<int>();
+    v.parent = package::WholeNumber(j.at("parent"));
     v.frame = {Vec3From(j.at("right")), Vec3From(j.at("up"))};
     v.pictorial = j.at("pictorial").get<bool>();
     v.at = Vec2From(j.at("at"));
@@ -359,8 +360,8 @@ View ViewFrom(const json& j) {
         v.bodies.push_back(body.get<std::string>());
     }
     v.threads = !j.contains("threads") || Switch(j, "threads");
-    v.arrangement = j.value("arrangement", 0);
-    v.source = std::max(0, j.value("source", 0));
+    v.arrangement = package::WholeNumber(j, "arrangement", 0);
+    v.source = std::max(0, package::WholeNumber(j, "source", 0));
     for (const auto& part : ListIn(j, "breaks")) {
         v.breaks.push_back({part.at("upright").get<bool>(), Number(part.at("from")), Number(part.at("to")), part.at("ofParent").get<bool>()});
     }
@@ -381,7 +382,7 @@ View ViewFrom(const json& j) {
         }
     }
     for (const auto& slice : ListIn(j, "slices")) {
-        v.slices.push_back({slice.at("source").get<int>(), Vec2From(slice.at("from")), Vec2From(slice.at("to"))});
+        v.slices.push_back({package::WholeNumber(slice.at("source")), Vec2From(slice.at("from")), Vec2From(slice.at("to"))});
     }
     for (const auto& p : ListIn(j, "cutBends")) {
         v.cutBends.push_back(Vec2From(p));
@@ -392,7 +393,7 @@ View ViewFrom(const json& j) {
     }
     v.isFree = Switch(j, "isFree");
     for (const auto& overlay : ListIn(j, "overlays")) {
-        v.overlays.push_back({ValueOf(kOverlayKinds, overlay.at("kind")), overlay.at("arrangement").get<int>(), overlay.at("target").get<std::string>(), Number(overlay.at("value"))});
+        v.overlays.push_back({ValueOf(kOverlayKinds, overlay.at("kind")), package::WholeNumber(overlay.at("arrangement")), overlay.at("target").get<std::string>(), Number(overlay.at("value"))});
     }
     if (const auto it = j.find("centers"); it != j.end()) {
         v.centers = {it->at("marks").get<bool>(), it->at("lines").get<bool>(), it->at("arcs").get<bool>(), it->at("patterns").get<bool>(), Number(it->at("smallest")), Number(it->at("largest"))};
@@ -441,14 +442,14 @@ json ToJson(const Dimension& d) {
 
 Dimension DimensionFrom(const json& j) {
     Dimension d;
-    d.id = j.at("id").get<int>();
-    d.view = j.at("view").get<int>();
+    d.id = package::WholeNumber(j.at("id"));
+    d.view = package::WholeNumber(j.at("view"));
     d.kind = ValueOf(kDimensionKinds, j.at("kind"));
     d.anchors = AnchorsFrom(j.at("anchors"));
     d.textAt = Vec2From(j.at("textAt"));
     d.prefix = j.at("prefix").get<std::string>();
     d.suffix = j.at("suffix").get<std::string>();
-    d.decimals = j.at("decimals").get<int>();
+    d.decimals = package::WholeNumber(j.at("decimals"));
     d.tolerance = ValueOf(kToleranceKinds, j.at("tolerance"));
     d.upper = Number(j.at("upper"));
     d.lower = Number(j.at("lower"));
@@ -456,7 +457,7 @@ Dimension DimensionFrom(const json& j) {
     d.reference = Switch(j, "reference");
     d.jog = Switch(j, "jog");
     d.clear = Switch(j, "clear");
-    d.style = j.value("style", 0);
+    d.style = package::WholeNumber(j, "style", 0);
     return d;
 }
 
@@ -477,12 +478,12 @@ json ToJson(const Note& n) {
 
 Note NoteFrom(const json& j) {
     Note n;
-    n.id = j.at("id").get<int>();
-    n.view = j.at("view").get<int>();
+    n.id = package::WholeNumber(j.at("id"));
+    n.view = package::WholeNumber(j.at("view"));
     n.at = Vec2From(j.at("at"));
     n.text = j.at("text").get<std::string>();
     n.height = NotNegative(j.at("height"));
-    n.style = j.value("style", 0);
+    n.style = package::WholeNumber(j, "style", 0);
     if (const auto tip = j.find("tip"); tip != j.end()) {
         n.tip = Vec2From(*tip);
     }
@@ -603,7 +604,7 @@ Sign SignFrom(const json& sign) {
         if (scale > 1000.0) {
             throw std::runtime_error("a symbol is too large");
         }
-        return OwnSign{sign.at("symbol").get<int>(), scale, Number(sign.at("angle")), sign.at("leader").get<bool>(), sign.at("values").get<std::map<std::string, std::string>>()};
+        return OwnSign{package::WholeNumber(sign.at("symbol")), scale, Number(sign.at("angle")), sign.at("leader").get<bool>(), sign.at("values").get<std::map<std::string, std::string>>()};
     }
     if (kind == "datum") {
         return Datum{text("letter")};
@@ -642,8 +643,8 @@ json ToJson(const Symbol& s) {
 
 Symbol SymbolFrom(const json& j) {
     Symbol s;
-    s.id = j.at("id").get<int>();
-    s.view = j.at("view").get<int>();
+    s.id = package::WholeNumber(j.at("id"));
+    s.view = package::WholeNumber(j.at("view"));
     s.tip = Vec2From(j.at("tip"));
     s.at = Vec2From(j.at("at"));
     s.sign = SignFrom(j.at("sign"));
@@ -671,10 +672,10 @@ json ToJson(const Table& t) {
 
 Table TableFrom(const json& j) {
     Table t;
-    t.id = j.at("id").get<int>();
+    t.id = package::WholeNumber(j.at("id"));
     t.kind = ValueOf(kTableKinds, j.at("kind"));
     t.at = Vec2From(j.at("at"));
-    t.view = j.at("view").get<int>();
+    t.view = package::WholeNumber(j.at("view"));
     t.origin = Vec2From(j.at("origin"));
     if (IsOfHarness(t.kind)) {
         t.source = j.at("source").get<std::string>();
@@ -701,7 +702,7 @@ json ToJson(const CenterItem& c) {
 }
 
 CenterItem CenterFrom(const json& j) {
-    CenterItem c{j.at("id").get<int>(), j.at("view").get<int>(), ValueOf(kCenterKinds, j.at("kind")), AnchorsFrom(j.at("anchors"))};
+    CenterItem c{package::WholeNumber(j.at("id")), package::WholeNumber(j.at("view")), ValueOf(kCenterKinds, j.at("kind")), AnchorsFrom(j.at("anchors"))};
     const auto count = c.anchors.size();
     if (c.kind == CenterKind::Mark ? count != 1 : c.kind == CenterKind::Line ? count != 2 : count < 3) {
         throw std::runtime_error("a center line is incomplete");
@@ -718,7 +719,7 @@ json ToJson(const SheetSketch& s) {
 }
 
 SheetSketch SketchFrom(const json& j) {
-    SheetSketch s{j.at("id").get<int>(), j.at("view").get<int>(), ValueOf(kSketchKinds, j.at("kind")), {}, ValueOf(kSketchStyles, j.at("style")), j.at("text").get<std::string>()};
+    SheetSketch s{package::WholeNumber(j.at("id")), package::WholeNumber(j.at("view")), ValueOf(kSketchKinds, j.at("kind")), {}, ValueOf(kSketchStyles, j.at("style")), j.at("text").get<std::string>()};
     for (const auto& p : j.at("points")) {
         s.points.push_back(Vec2From(p));
     }
@@ -734,7 +735,7 @@ json ToJson(const SheetPicture& p) {
 }
 
 SheetPicture PictureFrom(const json& j) {
-    return {j.at("id").get<int>(), Vec2From(j.at("at")), Positive(j.at("width")), Positive(j.at("height")),
+    return {package::WholeNumber(j.at("id")), Vec2From(j.at("at")), Positive(j.at("width")), Positive(j.at("height")),
             std::make_shared<const std::string>(j.at("data").get<std::string>())};
 }
 
@@ -758,7 +759,7 @@ json ToJson(const LayerLook& look) {
 LayerLook LookFrom(const json& j) {
     LayerLook look;
     if (const auto color = j.find("color"); color != j.end()) {
-        look.color = Color{color->at(0).get<std::uint8_t>(), color->at(1).get<std::uint8_t>(), color->at(2).get<std::uint8_t>()};
+        look.color = Color{package::WholeNumber<std::uint8_t>(color->at(0)), package::WholeNumber<std::uint8_t>(color->at(1)), package::WholeNumber<std::uint8_t>(color->at(2))};
     }
     if (const auto width = j.find("width"); width != j.end()) {
         look.width = std::min(Positive(*width), 10.0);
@@ -813,17 +814,17 @@ Styles StylesFrom(const json& j) {
         styles.pens[ValueOf(kPenNames, json(name))] = LookFrom(look);
     }
     for (const auto& each : j.at("layers")) {
-        styles.layers.push_back({each.at("id").get<int>(), each.at("name").get<std::string>(), LookFrom(each.at("look"))});
+        styles.layers.push_back({package::WholeNumber(each.at("id")), each.at("name").get<std::string>(), LookFrom(each.at("look"))});
     }
     styles.dimensions.clear();
     for (const auto& each : j.at("dimensions")) {
-        styles.dimensions.push_back({each.at("id").get<int>(), each.at("name").get<std::string>(), each.at("font").get<std::string>(), SizeFrom(each.at("height")),
+        styles.dimensions.push_back({package::WholeNumber(each.at("id")), each.at("name").get<std::string>(), each.at("font").get<std::string>(), SizeFrom(each.at("height")),
                                      ValueOf(kArrowHeads, each.at("head")), SizeFrom(each.at("arrow")), NotNegative(each.at("gap")), NotNegative(each.at("overshoot")),
-                                     ValueOf(kTextPlaces, each.at("place")), std::clamp(each.at("decimals").get<int>(), 0, 6), each.at("otherUnit").get<bool>()});
+                                     ValueOf(kTextPlaces, each.at("place")), std::clamp(package::WholeNumber(each.at("decimals")), 0, 6), each.at("otherUnit").get<bool>()});
     }
     styles.texts.clear();
     for (const auto& each : j.at("texts")) {
-        styles.texts.push_back({each.at("id").get<int>(), each.at("name").get<std::string>(), each.at("font").get<std::string>(), SizeFrom(each.at("height")),
+        styles.texts.push_back({package::WholeNumber(each.at("id")), each.at("name").get<std::string>(), each.at("font").get<std::string>(), SizeFrom(each.at("height")),
                                 each.at("bold").get<bool>(), each.at("italic").get<bool>()});
     }
     if (styles.dimensions.empty() || styles.texts.empty()) {
@@ -1013,11 +1014,11 @@ kernel::Result<Drawing> Parse(std::string_view text) {
         return Out::Failure("The drawing is damaged");
     }
     try {
-        if (j.at("version").get<int>() > kVersion) {
+        if (package::WholeNumber(j.at("version")) > kVersion) {
             return Out::Failure("The drawing was made by a newer version of SPARK3D");
         }
         Drawing drawing;
-        drawing.nextId = j.at("nextId").get<int>();
+        drawing.nextId = package::WholeNumber(j.at("nextId"));
         drawing.projection = ValueOf(kProjections, j.at("projection"));
         // Drawings from before there was a choice keep their look.
         const auto standard = j.find("standard");
@@ -1033,10 +1034,10 @@ kernel::Result<Drawing> Parse(std::string_view text) {
             drawing.styles = StylesFrom(*styles);
         }
         for (const auto& symbol : ListIn(j, "symbols")) {
-            drawing.symbols.push_back({symbol.at("id").get<int>(), symbol.at("name").get<std::string>(), std::make_shared<const OwnTitleBlock>(BlockFrom(symbol.at("shape")))});
+            drawing.symbols.push_back({package::WholeNumber(symbol.at("id")), symbol.at("name").get<std::string>(), std::make_shared<const OwnTitleBlock>(BlockFrom(symbol.at("shape")))});
         }
         for (const auto& source : ListIn(j, "sources")) {
-            const int id = source.at("id").get<int>();
+            const int id = package::WholeNumber(source.at("id"));
             if (id < 0 || FindSource(drawing, id)) {
                 return Out::Failure("The drawing is damaged");
             }
@@ -1044,7 +1045,7 @@ kernel::Result<Drawing> Parse(std::string_view text) {
         }
         for (const auto& s : j.at("sheets")) {
             Sheet sheet;
-            sheet.id = s.at("id").get<int>();
+            sheet.id = package::WholeNumber(s.at("id"));
             sheet.name = s.at("name").get<std::string>();
             sheet.width = Positive(s.at("width"));
             sheet.height = Positive(s.at("height"));
@@ -1082,10 +1083,10 @@ kernel::Result<Drawing> Parse(std::string_view text) {
             sheet.isCounted = s.value("counted", true);
             sheet.isPrinted = s.value("printed", true);
             for (const auto& line : ListIn(s, "magnets")) {
-                sheet.magnets.push_back({line.at("id").get<int>(), Vec2From(line.at("from")), Vec2From(line.at("to")), line.at("even").get<bool>(), line.at("items").get<std::vector<int>>()});
+                sheet.magnets.push_back({package::WholeNumber(line.at("id")), Vec2From(line.at("from")), Vec2From(line.at("to")), line.at("even").get<bool>(), package::WholeNumbers(line.at("items"))});
             }
             for (const auto& pair : ListIn(s, "layers")) {
-                sheet.layers[pair.at(0).get<int>()] = pair.at(1).get<int>();
+                sheet.layers[package::WholeNumber(pair.at(0))] = package::WholeNumber(pair.at(1));
             }
             drawing.sheets.push_back(std::move(sheet));
         }

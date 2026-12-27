@@ -1,4 +1,5 @@
 #include "spark3d/electronics/device.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -72,7 +73,7 @@ std::string Serialize(const Device& device) {
 kernel::Result<Device> ParseDevice(std::string_view text) try {
     using Res = kernel::Result<Device>;
     const json j = json::parse(text);
-    if (j.at("version").get<int>() > kDeviceVersion) {
+    if (package::WholeNumber(j.at("version")) > kDeviceVersion) {
         return Res::Failure("The electronic device was saved by a newer version of SPARK3D");
     }
     Device out;

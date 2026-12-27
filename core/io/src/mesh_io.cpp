@@ -28,6 +28,7 @@
 #include <cstring>
 #include <exception>
 #include <fstream>
+#include <istream>
 #include <limits>
 #include <locale>
 #include <numbers>
@@ -355,10 +356,50 @@ kernel::Result<bool> IoPipeline::ExportStl(
     return FinishWriting(file);
 }
 
+namespace {
+
+/// Open CASCADE sets memory aside for as many triangles as a binary STL file says it has, which can be 100 GB for a
+/// damaged one. It still reads a file that was cut off, so only a number far beyond the size counts.
+bool SaysFarTooManyTriangles(const std::filesystem::path& path) {
+    constexpr std::uint64_t kHeaderSize = 84; // With the number of triangles in the last 4 bytes
+    constexpr std::uint64_t kTriangleSize = 50;
+    std::array<unsigned char, 134> start{}; // The library takes a file for text when these bytes are all text.
+    std::ifstream file(path, std::ios::binary);
+    if (!file.read(reinterpret_cast<char*>(start.data()), static_cast<std::streamsize>(start.size())) ||
+        std::all_of(start.begin(), start.end(), [](unsigned char c) { return c <= '~'; })) {
+        return false;
+    }
+    // More bytes after a solid count as another solid.
+    const std::uint64_t size = std::filesystem::file_size(path);
+    for (std::uint64_t at = 0; at + kHeaderSize <= size;) {
+        std::array<unsigned char, 4> bytes{};
+        file.seekg(static_cast<std::streamoff>(at + kHeaderSize - bytes.size()));
+        if (!file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
+            return false;
+        }
+        const std::uint64_t said = bytes[0] | std::uint64_t{bytes[1]} << 8U | std::uint64_t{bytes[2]} << 16U | std::uint64_t{bytes[3]} << 24U;
+        if (said > 1000000 + 10 * (size / kTriangleSize)) {
+            return true;
+        }
+        at += kHeaderSize + said * kTriangleSize;
+        if (at < size) {
+            file.seekg(static_cast<std::streamoff>(at));
+            file >> std::ws;
+            at = file.good() ? static_cast<std::uint64_t>(file.tellg()) : size;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 kernel::Result<std::vector<MeshPart>> ReadStl(const std::filesystem::path& path) try {
     using Res = kernel::Result<std::vector<MeshPart>>;
     if (!std::filesystem::is_regular_file(path)) {
         return Res::Failure("ImportStl: file not found");
+    }
+    if (SaysFarTooManyTriangles(path)) {
+        return Res::Failure("ImportStl: the file is damaged. It has fewer triangles than it says");
     }
     // A text file can hold several solids, one after the other.
     NCollection_Sequence<Handle(Poly_Triangulation)> solids;

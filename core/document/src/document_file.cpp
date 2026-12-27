@@ -16,6 +16,7 @@
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/meshedit/mesh_edit.hpp"
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/package.hpp"
 #include "stored_bodies.hpp"
 
@@ -332,7 +333,7 @@ SpaceSketch SpaceSketchFrom(const json& j) {
     SpaceSketch sketch;
     int highest = 0;
     for (const auto& p : j.at("points")) {
-        SpacePoint point{p.at("id").get<int>(), Vec3From(p.at("at")), p.value("fixed", false)};
+        SpacePoint point{package::WholeNumber(p.at("id")), Vec3From(p.at("at")), p.value("fixed", false)};
         point.bend = p.value("bend", 0.0);
         if (const auto anchor = p.find("anchor"); anchor != p.end()) {
             point.anchor = EdgeAnchor{anchor->at("body").get<std::string>(), anchor->at("edge").get<std::string>(),
@@ -342,17 +343,17 @@ SpaceSketch SpaceSketchFrom(const json& j) {
         sketch.points.push_back(std::move(point));
     }
     for (const auto& c : j.at("curves")) {
-        sketch.curves.push_back({c.at("id").get<int>(), ValueOf(kSpaceCurveKinds, c.at("kind").get<std::string>()),
-                                 c.at("points").get<std::vector<int>>(), c.value("construction", false)});
+        sketch.curves.push_back({package::WholeNumber(c.at("id")), ValueOf(kSpaceCurveKinds, c.at("kind").get<std::string>()),
+                                 package::WholeNumbers(c.at("points")), c.value("construction", false)});
         highest = std::max(highest, sketch.curves.back().id);
     }
     for (const auto& c : j.value("constraints", json::array())) {
-        sketch.constraints.push_back({c.at("id").get<int>(), ValueOf(kSpaceRules, c.at("rule").get<std::string>()),
-                                      c.at("a").get<int>(), c.value("b", 0), c.value("value", 0.0),
+        sketch.constraints.push_back({package::WholeNumber(c.at("id")), ValueOf(kSpaceRules, c.at("rule").get<std::string>()),
+                                      package::WholeNumber(c.at("a")), package::WholeNumber(c, "b", 0), c.value("value", 0.0),
                                       c.value("formula", std::string())});
         highest = std::max(highest, sketch.constraints.back().id);
     }
-    sketch.nextId = std::max(highest + 1, j.value("nextId", 1));
+    sketch.nextId = std::max(highest + 1, package::WholeNumber(j, "nextId", 1));
     return sketch;
 }
 
@@ -452,12 +453,14 @@ freeform::Cage CageFrom(const json& j) {
     for (const auto& p : j.at("points")) {
         cage.points.push_back({p.at(0).get<double>(), p.at(1).get<double>(), p.at(2).get<double>()});
     }
-    cage.faces = j.at("faces").get<std::vector<std::vector<int>>>();
+    for (const auto& face : j.at("faces")) {
+        cage.faces.push_back(package::WholeNumbers(face));
+    }
     for (const auto& c : j.value("creases", json::array())) {
-        cage.creases.push_back(freeform::EdgeOf(c.at(0).get<int>(), c.at(1).get<int>()));
+        cage.creases.push_back(freeform::EdgeOf(package::WholeNumber(c.at(0)), package::WholeNumber(c.at(1))));
     }
     std::sort(cage.creases.begin(), cage.creases.end());
-    cage.frozen = j.value("frozen", std::vector<int>{});
+    cage.frozen = package::WholeNumbers(j.value("frozen", json::array()));
     std::sort(cage.frozen.begin(), cage.frozen.end());
     if (const auto plane = j.find("symmetry"); plane != j.end()) {
         const auto at = [&](std::size_t i) { return plane->at(i).get<double>(); };
@@ -500,7 +503,7 @@ generators::HarnessPlan HarnessFrom(const json& j) {
         generators::PlanConnector connector;
         const auto index = static_cast<int>(plan.connectors.size());
         connector.name = c.at("name").get<std::string>();
-        connector.end = c.value("end", index);
+        connector.end = package::WholeNumber(c, "end", index);
         const auto kind = std::find(kConnectorNames.begin(), kConnectorNames.end(), c.value("kind", std::string("oneRow")));
         if (kind == kConnectorNames.end()) {
             throw std::runtime_error("unknown kind of connector");
@@ -559,7 +562,7 @@ Layup LayupFrom(const json& j) {
         ply.material = p.value("material", std::string());
         ply.thickness = p.at("thickness").get<double>();
         ply.angle = p.value("angle", 0.0);
-        ply.boundary = std::max(-1, p.value("boundary", -1));
+        ply.boundary = std::max(-1, package::WholeNumber(p, "boundary", -1));
         layup.plies.push_back(std::move(ply));
     }
     return layup;
@@ -567,15 +570,15 @@ Layup LayupFrom(const json& j) {
 
 SketchData SketchFrom(const json& j) {
     SketchData sketch;
-    sketch.nextId = j.at("nextId").get<int>();
+    sketch.nextId = package::WholeNumber(j.at("nextId"));
     for (const auto& p : j.at("points")) {
-        sketch.points.push_back({p.at("id").get<int>(),
+        sketch.points.push_back({package::WholeNumber(p.at("id")),
                                  {p.at("at").at(0).get<double>(), p.at("at").at(1).get<double>()},
                                  p.at("fixed").get<bool>()});
     }
     for (const auto& c : j.at("curves")) {
-        sketch.curves.push_back({c.at("id").get<int>(), ValueOf(kCurveKinds, c.at("kind").get<std::string>()),
-                                 c.at("points").get<std::vector<int>>(), c.at("radius").get<double>(),
+        sketch.curves.push_back({package::WholeNumber(c.at("id")), ValueOf(kCurveKinds, c.at("kind").get<std::string>()),
+                                 package::WholeNumbers(c.at("points")), c.at("radius").get<double>(),
                                  c.at("construction").get<bool>(), c.at("fixed").get<bool>(),
                                  c.at("sourceBody").get<std::string>(), c.at("sourceEdge").get<std::string>(),
                                  c.value("centerline", false)});
@@ -586,10 +589,10 @@ SketchData SketchFrom(const json& j) {
         }
     }
     for (const auto& c : j.at("constraints")) {
-        sketch.constraints.push_back({c.at("id").get<int>(),
+        sketch.constraints.push_back({package::WholeNumber(c.at("id")),
                                       ValueOf(kConstraintKinds, c.at("kind").get<std::string>()),
-                                      c.at("points").get<std::vector<int>>(),
-                                      c.at("curves").get<std::vector<int>>(), c.at("value").get<double>(),
+                                      package::WholeNumbers(c.at("points")),
+                                      package::WholeNumbers(c.at("curves")), c.at("value").get<double>(),
                                       c.at("flipped").get<bool>(), c.value("formula", std::string()),
                                       c.value("driven", false)});
         if (c.contains("place")) {
@@ -602,12 +605,12 @@ SketchData SketchFrom(const json& j) {
         if (!data) {
             throw std::runtime_error("a picture cannot be read");
         }
-        sketch.images.push_back({i.at("id").get<int>(), i.at("line").get<int>(), i.at("name").get<std::string>(),
+        sketch.images.push_back({package::WholeNumber(i.at("id")), package::WholeNumber(i.at("line")), i.at("name").get<std::string>(),
                                  std::make_shared<const std::string>(std::move(*data)), i.at("aspect").get<double>(),
                                  i.at("opacity").get<double>()});
     }
     for (const auto& t : j.value("texts", json::array())) {
-        SketchText text{t.at("id").get<int>(), t.at("anchor").get<int>(), t.at("text").get<std::string>(),
+        SketchText text{package::WholeNumber(t.at("id")), package::WholeNumber(t.at("anchor")), t.at("text").get<std::string>(),
                         t.at("font").get<std::string>(), t.at("height").get<double>(),
                         t.at("angle").get<double>(), {}};
         for (const auto& c : t.at("outlines")) {
@@ -775,7 +778,7 @@ FeatureNode FeatureFrom(const json& j) {
     f.referenceFeatureIds = j.value("references", std::vector<std::string>());
     for (const auto& area : j.value("areas", json::array())) {
         const auto& inside = area.at("inside");
-        f.areas.push_back({{inside.at(0).get<double>(), inside.at(1).get<double>()}, area.at("border").get<std::vector<int>>()});
+        f.areas.push_back({{inside.at(0).get<double>(), inside.at(1).get<double>()}, package::WholeNumbers(area.at("border"))});
     }
     f.booleanOp = ValueOf(kBooleanOps, j.at("boolean").get<std::string>());
     f.origin = Vec3From(j.at("origin"));
@@ -798,7 +801,7 @@ FeatureNode FeatureFrom(const json& j) {
     }
     if (const auto moves = j.find("pointMoves"); moves != j.end()) {
         for (const auto& move : *moves) {
-            f.pointMoves.push_back({move.at("row").get<int>(), move.at("column").get<int>(), Vec3From(move.at("by"))});
+            f.pointMoves.push_back({package::WholeNumber(move.at("row")), package::WholeNumber(move.at("column")), Vec3From(move.at("by"))});
         }
     }
     if (const auto places = j.find("places"); places != j.end()) {
@@ -808,7 +811,7 @@ FeatureNode FeatureFrom(const json& j) {
     }
     if (const auto heights = j.find("heights"); heights != j.end()) {
         auto levels = DecodeBase64(heights->at("levels").get_ref<const std::string&>());
-        meshedit::HeightMap map{heights->at("width").get<int>(), heights->at("height").get<int>(), levels ? std::move(*levels) : std::string()};
+        meshedit::HeightMap map{package::WholeNumber(heights->at("width")), package::WholeNumber(heights->at("height")), levels ? std::move(*levels) : std::string()};
         if (!map.IsValid()) {
             throw std::runtime_error("The picture of a texture is damaged");
         }
@@ -949,7 +952,7 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
         return Out::Failure("This file is not a SPARK3D document");
     }
     try {
-        const int version = j.at("version").get<int>();
+        const int version = package::WholeNumber(j.at("version"));
         if (version > kDocumentFileVersion) {
             return Out::Failure("This document was saved by a newer version of SPARK3D");
         }
@@ -957,8 +960,8 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
             return Out::Failure("This document has an unknown version");
         }
         DocumentState state;
-        state.nextFeatureNum = j.at("nextFeature").get<int>();
-        state.nextBodyNum = j.at("nextBody").get<int>();
+        state.nextFeatureNum = package::WholeNumber(j.at("nextFeature"));
+        state.nextBodyNum = package::WholeNumber(j.at("nextBody"));
         for (const auto& f : j.at("features")) {
             auto& read = state.features.emplace_back(FeatureFrom(f));
             if (version == 1 && !read.targetFaceId.empty() && IsKnownParameter(read.type, param::kOffsetU)) {

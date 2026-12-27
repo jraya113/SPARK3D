@@ -1,3 +1,4 @@
+#include "spark3d/package/json_numbers.hpp"
 #include "commands.hpp"
 
 #include "wire.hpp"
@@ -28,7 +29,7 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"deleted", [&] { return json(vault.DeletedFiles()); }},
         {"details", [&] { return json(vault.Details(number("file"))); }},
         {"last-change", [&] { return json{{"id", vault.LastChange()}}; }},
-        {"fetch-list", [&] { return json(vault.FetchList(files(), request.value("version", 0))); }},
+        {"fetch-list", [&] { return json(vault.FetchList(files(), package::WholeNumber(request, "version", 0))); }},
         {"missing",
          [&] {
              json missing = json::array();
@@ -49,17 +50,17 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"check-out", [&] { return done([&] { vault.CheckOut(user, files(), text("computer")); }); }},
         {"undo-check-out", [&] { return done([&] { vault.UndoCheckOut(user, files()); }); }},
         {"commit", [&] { return json(vault.CommitFiles(user, request.get<Commit>())); }},
-        {"roll-back", [&] { return done([&] { vault.RollBack(user, number("file"), request.value("version", 0), text("comment")); }); }},
+        {"roll-back", [&] { return done([&] { vault.RollBack(user, number("file"), package::WholeNumber(request, "version", 0), text("comment")); }); }},
         {"set-state",
          [&] {
-             const int state = request.value("state", -1);
+             const int state = package::WholeNumber(request, "state", -1);
              if (state < 0 || state > static_cast<int>(State::Obsolete)) {
                  throw VaultError("There is no such state.");
              }
              return done([&] { vault.SetState(user, files(), static_cast<State>(state), text("comment")); });
          }},
         {"revise", [&] { return done([&] { vault.Revise(user, files(), text("comment")); }); }},
-        {"share-view", [&] { return json(vault.ShareView(user, text("name"), text("content"), request.value("days", 0))); }},
+        {"share-view", [&] { return json(vault.ShareView(user, text("name"), text("content"), package::WholeNumber(request, "days", 0))); }},
         {"shared-views", [&] { return json(vault.SharedViews(user)); }},
         {"delete-shared-view", [&] { return done([&] { vault.DeleteSharedView(user, number("view")); }); }},
         {"delete-view-comment", [&] { return done([&] { vault.DeleteViewComment(user, number("comment")); }); }},

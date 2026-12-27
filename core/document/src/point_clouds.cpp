@@ -2,6 +2,7 @@
 
 #include "file_bytes.hpp"
 #include "spark3d/document/linked_file.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -35,7 +36,7 @@ std::vector<PointCloudLink> Parse(std::string_view text) {
         std::set<int> ids;
         for (const auto& each : json::parse(text)) {
             PointCloudLink cloud;
-            cloud.id = each.at("id").get<int>();
+            cloud.id = package::WholeNumber(each.at("id"));
             cloud.name = each.value("name", std::string());
             cloud.file = each.at("file").get<std::string>();
             cloud.unit = each.value("unit", cloud.unit);

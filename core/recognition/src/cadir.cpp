@@ -1,3 +1,4 @@
+#include "spark3d/package/json_numbers.hpp"
 #include "cadir.hpp"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -78,7 +79,7 @@ std::optional<TopoDS_Edge> SplineOf(const Frame& frame, const Json& curve) {
         places.SetValue(static_cast<int>(i) + 1, steps[i].first);
         counts.SetValue(static_cast<int>(i) + 1, steps[i].second);
     }
-    return Made(BRepBuilderAPI_MakeEdge(new Geom_BSplineCurve(poles, places, counts, degree.get<int>())));
+    return Made(BRepBuilderAPI_MakeEdge(new Geom_BSplineCurve(poles, places, counts, package::WholeNumber(degree))));
 }
 
 std::optional<TopoDS_Edge> EdgeOf(const Frame& frame, const Json& curve) {

@@ -2,7 +2,9 @@
 
 #include "part_looks.hpp"
 #include "step_annotations.hpp"
+#include "step_cycles.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/library_faults.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/package/linked_file.hpp"
 #include "spark3d/process/process_runner.hpp"
@@ -329,6 +331,23 @@ kernel::Result<bool> IoPipeline::ExportStep(
 
 namespace {
 
+/// Reads a STEP or IGES file into the reader. A damaged file can make Open CASCADE use an entity that is not there.
+template <class Reader>
+bool ReadFile(Reader& reader, const std::filesystem::path& path) {
+    const std::string name = process::PathToUtf8(path);
+    bool isRead = false;
+    kernel::GuardLibrary([&] { isRead = reader.ReadFile(name.c_str()) == IFSelect_RetDone; });
+    return isRead;
+}
+
+/// Makes the shapes of what was read, with the same protection
+template <class Reader>
+bool Transfer(Reader& reader, const opencascade::handle<TDocStd_Document>& document) {
+    bool isMade = false;
+    kernel::GuardLibrary([&] { isMade = reader.Transfer(document); });
+    return isMade;
+}
+
 /// Parts of a STEP file can be in other files, which Open CASCADE reads by itself, and those can name
 /// more. Finds the first of them that is on another computer than `path`, before anything reads it.
 std::string ForeignServer(const opencascade::handle<XSControl_WorkSession>& session, const std::filesystem::path& path,
@@ -348,7 +367,7 @@ std::string ForeignServer(const opencascade::handle<XSControl_WorkSession>& sess
             continue;
         }
         STEPControl_Reader reader;
-        if (reader.ReadFile(process::PathToUtf8(part).c_str()) == IFSelect_RetDone) {
+        if (!HasEndlessEdges(part) && ReadFile(reader, part)) {
             if (auto server = ForeignServer(reader.WS(), part, known); !server.empty()) {
                 return server;
             }
@@ -363,6 +382,9 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
     if (!std::filesystem::exists(path)) {
         return kernel::Result<AssemblyDocument>::Failure("ImportStep: file not found");
     }
+    if (HasEndlessEdges(path)) {
+        return kernel::Result<AssemblyDocument>::Failure("ImportStep: the file is damaged. An edge stands for itself");
+    }
     try {
         const ScopedXcafDocument scopedDoc;
         const opencascade::handle<TDocStd_Document>& xcafDoc = scopedDoc.Get();
@@ -376,7 +398,7 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         reader.SetMatMode(true);
         reader.SetGDTMode(true);
 
-        if (reader.ReadFile(process::PathToUtf8(path).c_str()) != IFSelect_RetDone) {
+        if (!ReadFile(reader, path)) {
             return kernel::Result<AssemblyDocument>::Failure("ImportStep: failed to read STEP file");
         }
         const auto whole = std::filesystem::absolute(path);
@@ -385,7 +407,7 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
             return kernel::Result<AssemblyDocument>::Failure(
                 "ImportStep: some of its parts are in files on another computer (" + server + "). Export it as one file");
         }
-        if (!reader.Transfer(xcafDoc)) {
+        if (!Transfer(reader, xcafDoc)) {
             return kernel::Result<AssemblyDocument>::Failure("ImportStep: XCAF transfer failed");
         }
 
@@ -460,10 +482,10 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportIges(const std::filesystem::p
         IGESCAFControl_Reader reader;
         reader.SetColorMode(true);
         reader.SetNameMode(true);
-        if (reader.ReadFile(process::PathToUtf8(path).c_str()) != IFSelect_RetDone) {
+        if (!ReadFile(reader, path)) {
             return kernel::Result<AssemblyDocument>::Failure("ImportIges: failed to read IGES file");
         }
-        if (!reader.Transfer(xcafDoc)) {
+        if (!Transfer(reader, xcafDoc)) {
             return kernel::Result<AssemblyDocument>::Failure("ImportIges: XCAF transfer failed");
         }
 

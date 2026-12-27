@@ -1,6 +1,7 @@
 #include "excel_file.hpp"
 
 #include "parameter_sheet_text.hpp"
+#include "spark3d/package/package.hpp"
 
 #include <OpenXLSX.hpp>
 
@@ -8,7 +9,9 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -20,6 +23,7 @@ namespace {
 // A list of parameters is far smaller. The limits keep a wrong file from taking minutes.
 constexpr std::uint32_t kMostRows = 5000;
 constexpr std::uint16_t kMostColumns = 200;
+constexpr std::uint64_t kMostUnpacked = 256U << 20U; // Bytes
 
 /// OpenXLSX takes UTF-8 names on every system.
 std::string Utf8Name(const std::filesystem::path& file) {
@@ -51,11 +55,27 @@ bool HasNoResult(const OpenXLSX::XLCell& cell) {
     return xml.str().find("<v>") == std::string::npos;
 }
 
+/// The library's own columnCount() ends the program when a cell has no valid address, because it is noexcept.
+std::uint16_t ColumnCount(const OpenXLSX::XLWorksheet& sheet, std::uint32_t rows) {
+    std::uint16_t most = 0;
+    for (std::uint32_t row = 1; row <= rows; ++row) {
+        most = std::max(most, sheet.row(row).cellCount());
+    }
+    return most;
+}
+
 } // namespace
 
 kernel::Result<SheetCells> ReadExcel(const std::filesystem::path& file, std::string_view preferredSheet) {
     using Out = kernel::Result<SheetCells>;
+    constexpr const char* kUnreadable = "This is not an Excel file that SPARK3D can read, or another program is using it";
     try {
+        std::ifstream in(file, std::ios::binary);
+        const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        const auto zip = package::Reader::Open(bytes);
+        if (!zip || zip->UnpackedSize() > kMostUnpacked) {
+            return Out::Failure(kUnreadable);
+        }
         OpenXLSX::XLDocument book;
         book.open(Utf8Name(file));
         const auto names = book.workbook().worksheetNames();
@@ -67,7 +87,7 @@ kernel::Result<SheetCells> ReadExcel(const std::filesystem::path& file, std::str
         const auto sheet = book.workbook().worksheet(named == names.end() ? names.front() : *named);
         SheetCells cells;
         const auto rows = std::min(sheet.rowCount(), kMostRows);
-        const auto columns = std::min(sheet.columnCount(), kMostColumns);
+        const auto columns = std::min(ColumnCount(sheet, rows), kMostColumns);
         for (std::uint32_t row = 1; row <= rows; ++row) {
             auto& texts = cells.rows.emplace_back();
             for (std::uint16_t column = 1; column <= columns; ++column) {
@@ -102,7 +122,7 @@ kernel::Result<SheetCells> ReadExcel(const std::filesystem::path& file, std::str
         }
         return Out::Success(std::move(cells));
     } catch (const std::exception&) {
-        return Out::Failure("This is not an Excel file that SPARK3D can read, or another program is using it");
+        return Out::Failure(kUnreadable);
     }
 }
 

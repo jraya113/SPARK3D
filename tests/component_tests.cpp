@@ -28,6 +28,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -40,6 +41,12 @@ using spark3d::document::DocumentSession;
 using spark3d::document::FeatureNode;
 using spark3d::document::FeatureType;
 using spark3d::kernel::Vec3;
+
+// The parts that a list names end with the list, so a list that nobody keeps must not compile.
+template <typename Features>
+concept FindsComponents = requires(Features&& features) { spark3d::document::ComponentOfBody(std::forward<Features>(features), "body"); };
+static_assert(FindsComponents<const std::vector<FeatureNode>&>);
+static_assert(!FindsComponents<std::vector<FeatureNode>>);
 
 class ComponentTest : public ::testing::Test {
 protected:
@@ -864,7 +871,8 @@ TEST_F(ComponentTest, CopiesFollowAMirroredHole) {
         const auto after = along(copy.bounds, own[1].first, own[1].second);
         EXPECT_NEAR(after.first, before.first, 1.0e-3) << "as deep in the other hole";
         EXPECT_NEAR(after.second, 0.0, 1.0e-2) << "in its middle";
-        EXPECT_FALSE(spark3d::document::ComponentOfBody(session.ListFeatures(), copy.id).mirrored) << "it is the same screw";
+        const auto features = session.ListFeatures();
+        EXPECT_FALSE(spark3d::document::ComponentOfBody(features, copy.id).mirrored) << "it is the same screw";
     }
 }
 

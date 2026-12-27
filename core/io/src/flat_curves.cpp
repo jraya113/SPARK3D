@@ -37,7 +37,9 @@ ProfileCurve Moved(const ProfileCurve& curve, const FlatMove& move) {
 }
 
 ProfileCurve EllipseArc(const Vec2& center, const Vec2& along, const Vec2& across, double from, double sweep) {
-    const int pieces = std::max(8, static_cast<int>(std::ceil(std::abs(sweep) / (2.0 * std::numbers::pi) * 48.0)));
+    constexpr double kTurn = 2.0 * std::numbers::pi;
+    sweep = std::isfinite(sweep) ? std::clamp(sweep, -kTurn, kTurn) : kTurn; // More only covers itself again.
+    const int pieces = std::max(8, static_cast<int>(std::ceil(std::abs(sweep) / kTurn * 48.0)));
     ProfileCurve out{SketchCurveKind::Spline, {}, 0.0};
     for (int i = 0; i <= pieces; ++i) {
         const double t = from + sweep * i / pieces;

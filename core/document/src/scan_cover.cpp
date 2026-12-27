@@ -7,6 +7,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/solid_on_mesh.hpp"
 #include "spark3d/meshedit/distance_field.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/scan/regions.hpp"
 
 #include <nlohmann/json.hpp>
@@ -226,7 +227,7 @@ std::optional<ScanCover> ScanCoverOf(std::string_view text,
   try {
     const auto all = json::parse(text);
     ScanCover out;
-    if (all.at("format").get<int>() != kFormat ||
+    if (package::WholeNumber(all.at("format")) != kFormat ||
         all.at("mark").get<std::uint64_t>() != MarkOf(scan)) {
       return std::nullopt;
     }
@@ -244,15 +245,15 @@ std::optional<ScanCover> ScanCoverOf(std::string_view text,
       }
       out.covering.covers.push_back(std::move(*cover));
     }
-    out.bodies = all.at("bodies").get<std::size_t>();
+    out.bodies = package::WholeNumber<std::size_t>(all.at("bodies"));
     if (out.bodies > out.covering.covers.size()) {
       return std::nullopt;
     }
     const auto &runs = all.at("runs");
     const auto count = static_cast<std::int64_t>(out.covering.covers.size());
     for (std::size_t i = 0; i + 1 < runs.size(); i += 2) {
-      const auto surface = runs[i].get<std::int64_t>();
-      const auto length = runs[i + 1].get<std::size_t>();
+      const auto surface = package::WholeNumber<std::int64_t>(runs[i]);
+      const auto length = package::WholeNumber<std::size_t>(runs[i + 1]);
       if (surface < -1 || surface >= count ||
           length > scan.corners.size() - out.covering.of.size()) {
         return std::nullopt;

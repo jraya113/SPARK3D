@@ -1,4 +1,5 @@
 #include "spark3d/document/scan_regions.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -32,8 +33,8 @@ json RunsOf(const std::vector<int>& of) {
 std::vector<int> FromRuns(const json& runs, std::size_t regions) {
     std::vector<int> of;
     for (std::size_t i = 0; i + 1 < runs.size(); i += 2) {
-        const auto region = runs[i].get<std::size_t>();
-        const auto count = runs[i + 1].get<std::size_t>();
+        const auto region = package::WholeNumber<std::size_t>(runs[i]);
+        const auto count = package::WholeNumber<std::size_t>(runs[i + 1]);
         if (region >= regions || count > kMostTriangles - of.size()) {
             return {};
         }
@@ -65,7 +66,7 @@ std::vector<ScanRegions> ReadScanRegions(const ICommandSession& session) {
             ScanRegions one;
             one.bodyId = each.at("body").get<std::string>();
             one.mark = each.at("mark").get<std::uint64_t>();
-            one.kinds = each.at("kinds").get<std::vector<int>>();
+            one.kinds = package::WholeNumbers(each.at("kinds"));
             for (auto& kind : one.kinds) {
                 kind = kind >= 0 && kind < kMostKinds ? kind : 0;
             }

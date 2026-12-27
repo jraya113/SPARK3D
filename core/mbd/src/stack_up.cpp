@@ -5,6 +5,7 @@
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/mbd/checks.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <TopoDS_Shape.hxx>
@@ -853,13 +854,13 @@ kernel::Result<StackUpSet> ParseStackUps(std::string_view text) {
     }
     try {
         const json j = json::parse(text);
-        if (j.at("version").get<int>() > 1) {
+        if (package::WholeNumber(j.at("version")) > 1) {
             return kernel::Result<StackUpSet>::Failure("They were made with a newer version of SPARK3D");
         }
-        set.nextId = j.at("nextId").get<int>();
+        set.nextId = package::WholeNumber(j.at("nextId"));
         for (const auto& i : j.at("items")) {
             StackUp item;
-            item.id = i.at("id").get<int>();
+            item.id = package::WholeNumber(i.at("id"));
             item.name = i.at("name").get<std::string>();
             item.from = ReferenceFrom(i.at("from"));
             item.to = ReferenceFrom(i.at("to"));

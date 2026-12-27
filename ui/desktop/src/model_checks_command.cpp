@@ -250,7 +250,8 @@ void DesktopWorkspace::OnCheckRules() {
     auto checks = KeptChecks();
     document::CheckSources sources;
     sources.materialOf = [this](const std::string& bodyId) {
-        const auto placed = document::ComponentOfBody(session_.ListFeatures(), bodyId);
+        const auto features = session_.ListFeatures();
+        const auto placed = document::ComponentOfBody(features, bodyId);
         if (placed.component && placed.component->component) {
             return MaterialOfBody(bodyId).name;
         }
