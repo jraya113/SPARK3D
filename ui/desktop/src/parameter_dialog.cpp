@@ -171,6 +171,22 @@ protected:
     }
 };
 
+/// The heights of a panel that is `width` wide.
+struct PanelHeights {
+    int around; // Header, buttons and all else beside the inputs
+    int inputs; // Without a scroll bar
+};
+
+PanelHeights HeightsAt(QLayout& rows, const QScrollArea& scroll, int width) {
+    // Long labels wrap, so the height follows from the width.
+    const auto heightOf = [](QLayout& of, int across) {
+        of.activate();
+        const int wrapped = of.totalHeightForWidth(across);
+        return wrapped > 0 ? wrapped : of.totalSizeHint().height();
+    };
+    return {heightOf(rows, width) - scroll.minimumHeight(), heightOf(*scroll.widget()->layout(), width - 2)};
+}
+
 } // namespace
 
 bool PickField::Takes(viewport::SelectionKind kind) const {
@@ -970,14 +986,7 @@ void ParameterDialog::PlaceInHost() {
             slots_[i]->updateGeometry();
         }
     }
-    // Long labels wrap, so the height follows from the width.
-    const auto heightOf = [](QLayout* rows, int width) {
-        rows->activate();
-        const int wrapped = rows->totalHeightForWidth(width);
-        return wrapped > 0 ? wrapped : rows->totalSizeHint().height();
-    };
-    const int around = heightOf(layout(), across) - scroll_->minimumHeight();
-    const int inputs = heightOf(scroll_->widget()->layout(), across - 2);
+    const auto [around, inputs] = HeightsAt(*layout(), *scroll_, across);
     const int room = std::max(kLeastInputs, area.height() - (column ? 0 : 2 * kMargin) - around);
     // Without the room that a bar takes, a long label may need one line more, and that would bring the bar.
     scroll_->setVerticalScrollBarPolicy(inputs > room ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
@@ -1100,7 +1109,12 @@ void ParameterDialog::Drag(const QPoint& cursor) {
     } else if (next == PanelPlace::Right) {
         landing_->setGeometry(QRect(start + QPoint(area.width() - across, 0), QSize(across, area.height())));
     } else {
-        landing_->setGeometry(QRect(corner, QSize(width_, height())));
+        // A docked panel is as high as its column, and gets shorter when it leaves it.
+        const auto* under = QGuiApplication::screenAt(cursor);
+        const int most = next == PanelPlace::Window && under ? under->availableGeometry().height() : area.height();
+        const auto [around, inputs] = HeightsAt(*layout(), *scroll_, width_);
+        const int free = around + std::min(inputs, std::max(kLeastInputs, most - 2 * kMargin - around));
+        landing_->setGeometry(QRect(corner, QSize(width_, free)));
     }
     landing_->show();
 }
