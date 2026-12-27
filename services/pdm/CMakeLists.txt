@@ -48,6 +48,10 @@ add_library(spark3d_pdm_vault STATIC
     src/database.hpp
     src/drive_vault.cpp
     src/vault.cpp
+    src/vault_impl.cpp
+    src/vault_impl.hpp
+    src/vault_views.cpp
+    src/vault_work.cpp
 )
 add_library(spark3d::pdm_vault ALIAS spark3d_pdm_vault)
 target_link_libraries(spark3d_pdm_vault
