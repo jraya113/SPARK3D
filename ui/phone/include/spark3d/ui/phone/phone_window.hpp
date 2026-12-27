@@ -41,6 +41,10 @@ public:
     /// close it. `vault` must outlive the window. Null takes the button away.
     void SetVault(QObject* vault, const QUrl& page);
 
+    /// Android's back button. Goes back one step, or closes the window when there is none left. False while a
+    /// file is opening: the app may go into the background then, and the file opens there.
+    [[nodiscard]] bool GoBack();
+
 public slots:
     /// A file that another app shows with this one.
     void OpenUrl(const QUrl& url);
@@ -50,6 +54,8 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    /// Whether there was a step to go back.
+    bool StepBack();
     void Show(const std::vector<viewport::BodyGeometry>& bodies, const std::string& finish,
               const std::vector<viewport::BodyLook>& looks);
 

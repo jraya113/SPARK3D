@@ -2,6 +2,7 @@ find_package(Qt6 COMPONENTS Core Gui Widgets Qml Quick QuickControls2 QuickWidge
 find_package(VTK COMPONENTS GUISupportQtQuick RenderingCore QUIET)
 
 add_library(spark3d_ui_tablet STATIC
+    include/spark3d/ui/tablet/context_release.hpp
     include/spark3d/ui/tablet/icon_provider.hpp
     include/spark3d/ui/tablet/tablet_workspace.hpp
     include/spark3d/ui/tablet/live_edit.hpp
@@ -10,6 +11,7 @@ add_library(spark3d_ui_tablet STATIC
     include/spark3d/ui/tablet/touch_sizes.hpp
     src/command_menu.cpp
     src/command_menu.hpp
+    src/context_release.cpp
     src/icon_provider.cpp
     src/live_edit.cpp
     src/page_view.cpp
