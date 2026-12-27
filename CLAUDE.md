@@ -2,6 +2,8 @@
 
 This document defines mandatory rules for all human and AI contributors working in the SPARK3D repository. Every rule below is strictly enforced.
 
+---
+
 ## 1. Zero Vendoring of Large Upstream Libraries
 
 - **NEVER** copy, commit, or vendor raw source code, archives/tarballs, or prebuilt binaries for **Open CASCADE (OCCT)**, **VTK**, **Qt**, **Gmsh**, **CalculiX**, or **OpenFOAM** into this Git repository.
@@ -23,77 +25,147 @@ This document defines mandatory rules for all human and AI contributors working 
 
 ## 4. Strict Separation of Concerns (`/core` Is Headless)
 
-- **`/core` MUST compile with zero Qt headers.** Any `#include <Q...>`, `Qt6::*` linkage, or UI/rendering dependency inside `/core` is strictly prohibited.
-- Enforce the unidirectional dependency architecture:
-  - `/core` (headless C++ CAD/CAE engine — zero UI dependencies)
-  - `/viewport` (unified VTK + OCCT IVtk rendering & ParaView filters; depends on `/core`)
-  - `/ui/desktop`, `/ui/tablet`, `/ui/phone`, `/ui/shell`, `/ui/help` (Qt 6 presentation & host layers; depend on `/viewport` and `/core`)
-  - `/services/*` (MCP, AI, voice, cloud integrations; communicate through clean interfaces without leaking UI dependencies into `/core`)
+Enforce a strictly unidirectional dependency architecture:
+
+- **`/core` MUST compile with zero Qt headers.** Any `#include <Q...>` (other than OCCT `Quantity_*`), `Qt6::*` linkage, or UI/rendering dependency inside `/core` is strictly prohibited.
+- **Zero-OCCT core modules**: `/core/process`, `/core/package`, `/core/meshedit`, and `/core/scan` MUST NOT include any OCCT headers (`TopoDS*`, `BRep*`, `gp_*`, `Geom*`, `Standard_*`, `TopExp*`, `TopAbs*`, `Poly_*`).
+- **Headless path tracer**: `/viewport/render` depends on `/core` only — zero VTK, Qt, or `/ui` headers.
+- **Viewport isolation**: `/viewport` depends on `/core`, VTK, OCCT IVtk, and Qt for its own widgets — NEVER on `/ui/*`.
+- **UI isolation from OCCT**: `/ui/*` MUST NOT include direct OCCT headers (`TopoDS*`, `BRep*`, `gp_*`, `Geom*`, `AIS_*`, `V3d_*`). All geometry and document operations go through `/core` interfaces (e.g., `ICommandSession`, `KernelAdapter`, domain engines) and `/viewport`.
+- **Mobile UI boundary**: `/ui/tablet` and `/ui/phone` NEVER depend on `/ui/desktop`. `/ui/phone` reuses `/ui/tablet` and `/ui/sheets` without pulling desktop widgets.
+- **Services boundary**: `/services/mcp`, `/services/automation`, and `/services/voice` stay Qt-free. Services that use Qt networking/QML (`ai`, `cloud`, `motors`, `pdm`, `scripting`) must never leak Qt types into `/core` headers.
 
 ## 5. C++20, Formatting, Zero Warnings, and Unit Tests
 
 - **C++20 strictly**: All C++ targets must compile with `CMAKE_CXX_STANDARD 20`, `CMAKE_CXX_STANDARD_REQUIRED ON`, and `CMAKE_CXX_EXTENSIONS OFF`.
-- **Formatting**: Format all C++ source and header files with **`clang-format`** before committing.
-- **Zero compiler warnings**: Treat warnings as errors in project code (`/W4 /WX` on MSVC; `-Wall -Wextra -Wpedantic -Werror` on GCC/Clang). Include third-party headers as `SYSTEM` so upstream warnings never mask project warnings.
+- **Formatting**: Format all modified C++ source and header files with **`clang-format`** using the repository's `.clang-format` before committing. While the repository has no `.clang-format`, match the style of the surrounding code by hand: the tool's defaults would reformat whole files to another style.
+- **Zero compiler warnings**: Treat warnings as errors in project code (`/W4 /WX /permissive-` on MSVC; `-Wall -Wextra -Wpedantic -Werror` on GCC/Clang). Include third-party headers as `SYSTEM` so upstream warnings never mask project warnings.
 - **Unit tests**: Every feature, bug fix, geometry operation, mesh bridge, solver runner, and service adapter must include **GoogleTest** unit tests in `/tests`.
 
 ## 6. No Personal Details
 
-- SPARK3D is public. **NEVER** put a person's name, e-mail address, home folder path or other personal details into the source, commits, pull requests, screenshots or packages.
-- `scripts/check_personal_info.py` checks the source on every pull request and every package before it is released. Package releases on GitHub, not on a personal computer.
+- SPARK3D is public. **NEVER** put a person's name, e-mail address, home folder path, or other personal details into the source, commits, pull requests, screenshots, or packages.
+- `scripts/check_personal_info.py` checks the source on every pull request and every package before release. Package releases on GitHub, not on a personal computer.
+
+---
+
+## 7. Modularity, Size, and Coupling Guardrails
+
+These rules prevent single-file and "god class" sprawl across AI-assisted sessions.
+
+### Soft & Hard Size Budgets
+- **Translation units (`.cpp`)**: Target **≤ 500 lines**; treat **800 lines** as a split trigger. Do **not** add new features to files already exceeding 1,000 lines without first extracting the new capability (or an adjacent one) into a dedicated helper/controller file.
+- **Public headers (`.hpp`)**: Target **≤ 300 lines**. Keep private implementation state behind Pimpl (`struct Impl`) or dedicated sub-objects so internal edits do not trigger wide recompiles.
+- **Functions/methods**: Target **≤ 60 lines**; split any function exceeding **100 lines** into named private helpers with clear intent.
+
+### Hotspot Freeze Rules (No New Bloat on Hub Classes)
+Do **not** add new private member fields, new subsystems, or unrelated helper methods directly onto these existing hub classes—instead, create or extend a dedicated controller/layer/module owned by the hub:
+- **`DesktopWorkspace`** (`ui/desktop/include/spark3d/ui/desktop/desktop_workspace.hpp`): Currently a high fan-in header (120+ includers). New desktop features/docks/modes must live in their own `*Controller`, `*Page`, or `*Coordinator` class holding only the narrow interfaces it needs (e.g., `ICommandSession&`, `ViewportWidget*`, command registry), rather than adding fields or private methods to `DesktopWorkspace`.
+- **`TabletBridge`** (`ui/tablet/include/spark3d/ui/tablet/tablet_bridge.hpp`): Do not keep growing `Q_PROPERTY` / `Q_INVOKABLE` lists on `TabletBridge`. Group new tablet domains into focused `QObject` sub-models exposed as read-only properties on `TabletBridge` (e.g., `measure`, `section`, `sketch`, `render`, `vault`).
+- **`ModelScene`** (`viewport/src/model_scene.cpp`): Follow the existing `*Layer` / `*Actor` pattern (`datum_layer`, `handle_layer`, `annotation_layer`, `decal_actor`). Extract cohesive rendering concerns into internal layer classes rather than expanding `ModelScene::Impl`.
+- **`DocumentSession` & `feature_operations.cpp`** (`core/document/src/`): Group related feature evaluators and transaction helpers by domain (`sketch_ops`, `solid_ops`, `surface_ops`, `assembly_ops`, `sheetmetal_ops`) instead of appending to monolithic switch/dispatch files.
+- **`KernelAdapter`** (`core/kernel/src/kernel_adapter.cpp`): Follow the pattern already used by `mold_split.cpp` and `smooth_fillets.cpp`—place distinct operation families (primitives, booleans, fillets/chamfers, direct editing, patterns, queries) in separate `.cpp` files under `core/kernel/src/`.
+
+### Header & Compile-Time Hygiene
+- Prefer forward declarations in public headers; move `#include`s of concrete types into `.cpp` files.
+- Never split a single class's methods across dozens of `.cpp` files as a substitute for decomposition—if a feature has its own state and lifecycle, give it its own class.
+
+---
+
+## 8. OCCT, VTK, and Qt Ownership & Safety Invariants
+
+- **OCCT error handling**:
+  - Every `BRep*API_*` builder (`BRepAlgoAPI_*`, `BRepFilletAPI_*`, `BRepOffsetAPI_*`, `BRepBuilderAPI_*`, `BRepPrimAPI_*`) must validate preconditions or wrap OCCT calls in `try { ... } catch (const Standard_Failure&)` and verify `op.IsDone()` before calling `.Shape()`.
+  - Never return a null or unvalidated `TopoDS_Shape` as a success `Result<Shape>`; return `Result<T>::Failure(...)` with a clear, actionable message.
+  - Prefer `BRepCheck_Analyzer` in geometry tests and in recovery/validation paths.
+  - Never silently swallow errors with bare `catch (...)` unless converting them at a C/UI/FFI boundary into a logged failure or `Result::Failure`.
+- **Ownership boundaries**:
+  - **OCCT objects**: Always use `opencascade::handle<T>` (`Handle(T)`), never raw `new` / `delete`.
+  - **VTK objects**: Always use `vtkSmartPointer<T>` / `vtkNew<T>`, never unmanaged raw `::New()` pointers.
+  - **Qt objects**: Every heap-allocated `QObject`/`QWidget` must have an explicit parent or be managed by `std::unique_ptr`. Guard asynchronous/deferred Qt lambdas referencing `QObject`s with `QPointer` or receiver-object `connect(sender, signal, receiver, lambda)`.
+  - **Non-Qt/non-VTK/non-OCCT heap objects**: Use value semantics, `std::unique_ptr`, or `std::shared_ptr`. Avoid raw owning pointers.
+- **Topological stability**: Avoid relying on raw integer sub-shape indices across boolean/fillet rebuilds unless documented as a temporary/local lookup; prefer stable references/naming where persistent feature links are required.
+- **No magic casts**: Avoid `const_cast` and `reinterpret_cast` outside narrow C-API/VTK/Qt interop wrappers, and document why each remaining cast is safe.
+
+---
+
+## 9. Refactoring Workflow Rules (For AI & Human Sessions)
+
+When refactoring existing code:
+1. **Separate structure from behavior**: Never mix a structural refactor (file split, class extraction, rename) with a bug fix or new feature in the same commit or pull request.
+2. **One cohesive move per commit/PR**: Keep each refactoring PR small, single-purpose, and reviewable (ideally touching one subsystem or extracting one controller/layer).
+3. **Characterization tests first**: Before refactoring any code lacking coverage, add GoogleTest cases in `/tests` locking down its current behavior (validity, volume/area/bounds, topology counts, or command state).
+4. **Preserve public contracts unless explicitly tasked**: Keep existing `ICommandSession`, `KernelAdapter`, and QML contracts intact during internal splits unless a contract change is the explicit goal.
+5. **Delete dead code immediately**: Do not leave behind commented-out blocks, unused fallback branches, or orphaned slots/helpers after a refactor.
+6. **Update this file**: Whenever a refactor introduces a new module, controller pattern, or shared helper, update the Repository Structure table or Hotspot rules here in the same PR so future sessions follow the new pattern.
+
+---
 
 ## Repository Structure
 
 | Path | Purpose | Boundary Rule |
 | --- | --- | --- |
-| `/core/kernel` | Open CASCADE (OCCT) adapter | Headless; zero Qt headers |
-| `/core/package` | The ZIP file that a saved document is, and its description in `FILE_FORMAT.md` | Headless; zero Qt and OCCT headers |
+| `/core/process` | Out-of-process tool launcher & path helpers (CalculiX, OpenFOAM, ffmpeg, dwg2dxf, cadmpeg) | Headless; zero Qt, zero third-party deps |
+| `/core/package` | ZIP document container format (`FILE_FORMAT.md`) | Headless; zero Qt and OCCT headers |
 | `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
-| `/core/sketch` | 2D/3D constraint solver adapter | Headless; zero Qt headers |
-| `/core/generators` | Gears, shafts, springs, bearings, bolts, frames, pipes and the library of standard parts | Headless; zero Qt headers |
-| `/core/inspection` | Draft, undercut and wall thickness of a surface | Headless; zero Qt headers |
-| `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title block, DXF | Headless; zero Qt headers |
-| `/core/mbd` | Sizes, tolerances, datums and weld symbols on the model, and their check | Headless; zero Qt headers |
-| `/core/calculators` | Strength and life of machine parts from a few numbers | Headless; zero Qt headers |
-| `/core/recognition` | Finds the features of an imported solid and compares solids | Headless; zero Qt headers |
-| `/core/document` | OCAF / parametric feature tree & undo/redo | Headless; zero Qt headers |
+| `/core/kernel` | Open CASCADE (OCCT) adapter & B-Rep modeling operations | Headless; zero Qt headers |
+| `/core/meshedit` | Mesh booleans, hollowing, smoothing, repair, and sections | Headless; zero Qt and OCCT headers |
+| `/core/freeform` | Subdivision / cage editing and freeform sections | Headless; zero Qt headers |
+| `/core/sketch` | 2D/3D sketch editor & SolveSpace (`libslvs`) constraint solver adapter | Headless; zero Qt headers |
+| `/core/generators` | Gears, shafts, springs, bearings, bolts, frames, pipes, standard parts library | Headless; zero Qt headers |
+| `/core/inspection` | Draft, undercut, and wall-thickness surface analysis | Headless; zero Qt headers |
+| `/core/scan` | 3D scan region detection (CGAL), alignment, and model comparison | Headless; zero Qt and OCCT headers |
+| `/core/connect` | Automatic connecting solids joining chosen faces around obstacles | Headless; zero Qt headers |
+| `/core/document` | Parametric feature tree, OCAF/document session, commands, & undo/redo | Headless; zero Qt headers |
+| `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title blocks, DXF | Headless; zero Qt headers |
+| `/core/mbd` | Model-Based Definition: GD&T, tolerances, datums, welds, STEP MBD | Headless; zero Qt headers |
+| `/core/calculators` | Machine-element strength and life calculators | Headless; zero Qt headers |
+| `/core/assembly` | Assembly engine, mate constraint solver, and clearance/contact checks | Headless; zero Qt headers |
+| `/core/sheetmetal` | Sheet-metal flanges, bends, folds, punches, flat patterns | Headless; zero Qt headers |
+| `/core/recognition` | Feature recognition on imported solids, design history, solid comparison | Headless; zero Qt headers |
 | `/core/io` | STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF | Headless; zero Qt headers |
-| `/core/meshedit` | Changes meshes: joins, cuts, hollows, smooths and repairs them, and finds their sections | Headless; zero Qt and OCCT headers |
-| `/core/scan` | Finds flat, round and freeform regions in the mesh of a 3D scan, places the scan and compares a model with it | Headless; zero Qt and OCCT headers |
-| `/core/connect` | Suggests solids that join chosen faces and go around other bodies | Headless; zero Qt headers |
 | `/core/meshing` | Gmsh C++ bridge | Headless; zero Qt headers |
 | `/core/solvers` | Out-of-process CalculiX & OpenFOAM runners | Headless; zero Qt headers |
-| `/core/electronics` | Electronic devices: KiCad boards, their parts, pins and connections | Headless; zero Qt headers |
-| `/core/aircraft` | Airfoils, wings and their airflow (flow5), drone frames, electric motors with propellers, and airplanes and drones in flight | Headless; zero Qt headers |
-| `/core/rocketry` | Model rockets: weight, stability, drag, motor files, height estimate | Headless; zero Qt headers |
-| `/core/flight` | Moves any aircraft, drone or rocket through the air with JSBSim, and records the flight | Headless; zero Qt headers |
-| `/core/simulation` | Studies: loads, supports, CalculiX and OpenFOAM input, results and report | Headless; zero Qt headers |
+| `/core/simulation` | FEA/CFD studies: loads, supports, solver decks, results, and reports | Headless; zero Qt headers |
+| `/core/electronics` | Electronic devices, KiCad boards, AVR/ESP32/Pico/Pi/PLC simulation & wiring | Headless; zero Qt headers |
+| `/core/aircraft` | Airfoils, wings, flow5 aerodynamics, drone frames, electric propulsion, flight | Headless; zero Qt headers |
+| `/core/rocketry` | Model rockets: mass/CG, stability, drag, motor files, altitude & flight | Headless; zero Qt headers |
+| `/core/flight` | JSBSim 6-DOF flight dynamics and flight recording | Headless; zero Qt headers |
 | `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP | Headless; zero Qt headers |
-| `/viewport` | Unified VTK + OCCT IVtk rendering & ParaView filters | Depends on `/core`; no `/ui` deps |
-| `/viewport/render` | Photorealistic pictures: path tracer, material library, lighting | Depends on `/core`; no VTK, Qt or `/ui` |
-| `/ui/sheets` | Reads the drawings of files and paints their sheets | Qt 6 Gui only; shared by desktop, tablet and phone |
-| `/ui/icons` | Original SVG command icons and their light and dark themes | Qt 6 Gui/Svg only; shared by desktop and tablet |
-| `/ui/help` | User manual, help pop-ups of icons and the About window | Qt 6 UI library; shared by desktop and tablet |
-| `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks | Qt 6 desktop UI layer |
-| `/ui/tablet` | Shapr3D-style minimalist touch/stylus floating menus | Qt 6 tablet UI layer |
-| `/ui/phone` | Viewer for models, assemblies and drawings on phones and foldables | Qt 6 phone UI layer; reuses parts of the tablet, never depends on `/ui/desktop` |
-| `/ui/shell` | Shared Qt 6 host with live Desktop <-> Tablet switch button | Qt 6 host shell |
-| `/services/mcp` | Model Context Protocol JSON-RPC server | Clean interface boundary |
+| `/viewport` | Unified VTK + OCCT IVtk rendering, overlays, picking, & ParaView filters | Depends on `/core`; zero `/ui` deps |
+| `/viewport/render` | Photorealistic path tracer, Embree/OIDN, material library, lighting | Depends on `/core`; zero VTK, Qt, or `/ui` |
+| `/ui/sheets` | Reads drawing files and paints sheets | Qt 6 Gui only; shared by desktop, tablet, phone |
+| `/ui/icons` | Original SVG command icons and light/dark themes | Qt 6 Gui/Svg only; shared by desktop and tablet |
+| `/ui/help` | User manual, icon help pop-ups, and About window | Qt 6 UI library; shared by desktop and tablet |
+| `/ui/vault` | PDM vault browser QML/C++ UI | Qt 6 UI library; depends on `services/pdm` |
+| `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks | Qt 6 desktop UI layer; zero direct OCCT headers |
+| `/ui/tablet` | Shapr3D-style minimalist touch/stylus QML interface | Qt 6 tablet UI layer; never depends on `/ui/desktop` |
+| `/ui/phone` | Viewer for models, assemblies, and drawings on phones/foldables | Reuses `/ui/tablet` & `/ui/sheets`; never `/ui/desktop` |
+| `/ui/shell` | Shared Qt 6 host with live Desktop <-> Tablet switch & command registry | Qt 6 host shell |
+| `/services/mcp` | Model Context Protocol JSON-RPC server | Clean interface; zero Qt headers |
+| `/services/automation` | Design rules and parametric trade-study sweeps (`ICommandSession`) | Clean interface; zero Qt headers |
+| `/services/scripting` | JavaScript part-modeling runner backed by `ModelApi` | Qt QJSEngine adapter; no `/core` leakage |
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |
-| `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface boundary |
-| `/services/motors` | Looks rocket motors up on ThrustCurve.org | Clean interface boundary |
+| `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface; zero Qt headers |
+| `/services/motors` | Rocket motor lookup on ThrustCurve.org | Clean interface boundary |
 | `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
-| `/services/pdm` | PDM vault, its server (`spark3d-pdm-server`) and the client for it | Clean interface boundary |
-| `/designs` | Aircraft to start from, with their authors and licenses | Unchanged design files and `design.json` only |
-| `/packaging` | Installers for Windows and Linux, and the app icon | Made by `scripts/make_installer.py`; the tools are pinned, never committed |
-| `/external` | Git submodules ONLY for small unaltered libs not in vcpkg | No raw vendored dumps |
-| `/tests` | GoogleTest headless geometry, mesh, and solver regression tests | Automated regression suite |
+| `/services/pdm` | PDM vault, `spark3d-pdm-server`, and vault client | Clean interface boundary |
+| `/designs` | Starter aircraft/drone designs with authors and licenses | Unchanged design files and `design.json` only |
+| `/android`, `/ios` | Mobile platform manifests, icons, and packaging glue | Platform wrappers only; no business logic |
+| `/packaging` | Windows & Linux installers and app icons | Built by `scripts/make_installer.py`; tools pinned |
+| `/external` | Git submodules ONLY for small unaltered libs not in vcpkg (`libslvs`, `simavr`) | No raw vendored dumps |
+| `/tests` | GoogleTest headless geometry, mesh, solver, and UI regression tests | Automated regression suite |
+
+---
 
 ## Pre-Commit Verification Checklist
 
-1. Confirm zero vendored upstream sources, binaries, archives, `build/`, `vcpkg_installed/`, or toolchains are staged (`git status` / `git diff --staged`).
-2. Confirm no Qt headers or `Qt6::*` linkage were introduced under `/core`.
-3. Confirm any dependency changes are recorded exclusively in pinned manifests (`vcpkg.json` with `builtin-baseline`, or `tools-manifest.json`), or as unaltered Git submodules in `/external` if unavailable in vcpkg.
-4. Confirm all modified C++ code targets C++20, is formatted with `clang-format`, and builds with zero warnings.
-5. Confirm relevant GoogleTest suites in `/tests` pass.
-6. Confirm `python scripts/check_personal_info.py source` finds nothing.
+1. **No vendored or build artifacts**: Confirm zero upstream sources, binaries, archives, `build/`, `vcpkg_installed/`, or `toolchains/` are staged (`git status` / `git diff --staged`).
+2. **Boundary checks pass**:
+   - Zero Qt headers or `Qt6::*` linkage under `/core`.
+   - Zero OCCT headers in `/core/process`, `/core/package`, `/core/meshedit`, `/core/scan`, or `/ui`.
+   - Zero Qt or VTK headers in `/viewport/render`; zero `/ui` includes in `/viewport`; zero `/ui/desktop` includes in `/ui/tablet` or `/ui/phone`.
+3. **Manifest hygiene**: Any dependency change is recorded strictly in `vcpkg.json` (with `builtin-baseline`), `tools-manifest.json`, or as an unaltered Git submodule in `/external`.
+4. **Code quality & size**: Modified C++20 files are formatted as section 5 says, compile with zero warnings, and did not grow frozen hotspot classes (`DesktopWorkspace`, `TabletBridge`, `ModelScene`, `DocumentSession`, `KernelAdapter`).
+5. **Tests pass**: Relevant GoogleTest suites in `/tests` (and `ctest --preset <preset>`) pass; new or refactored code has test coverage.
+6. **Privacy check**: `python3 scripts/check_personal_info.py source` (and `python3 tests/personal_info_tests.py`) finds nothing.
