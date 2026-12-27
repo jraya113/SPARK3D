@@ -233,6 +233,8 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Parts of a released assembly in the PDM tab**: The lists of its parts show the state and revision of the version that it holds, not those of newer work on the part.
+- **Names of new files in the PDM vault**: SPARK3D no longer takes a name that a file with the old ending has in the same folder, because other files could mistake one for the other.
 - **Files from other apps on Android**: SPARK3D could crash when another app, such as Files, opened a file with it while it was already open.
 - **Back button on Android phones**: It closes the About window. While a file is still opening, it puts the app into the background.
 - **Damaged files**: Many damaged files that ended SPARK3D or made it use far too much memory are now refused with a message. This covers SPARK3D documents and STEP, IGES, BREP, STL, 3MF, PDF and Excel files. Some damaged IGES files can still keep it busy without an end.

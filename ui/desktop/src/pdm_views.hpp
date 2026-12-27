@@ -14,6 +14,9 @@ namespace spark3d::ui::desktop {
 /// The link that opens a shared view in a web browser.
 [[nodiscard]] QString LinkOf(const PdmSession::Login& login, const services::pdm::SharedView& view);
 
+/// The name of an open document, with the branch when its file is the copy of one. `root` is the folder of the vault's copies.
+[[nodiscard]] QString NameWithBranch(const QString& root, const QString& file, const QString& name);
+
 /// Asks for the name of a view and how long it is shared.
 class PdmShareDialog final : public PdmDialog {
 public:

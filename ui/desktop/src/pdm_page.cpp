@@ -11,6 +11,7 @@
 #include "pdm_structure.hpp"
 #include "pdm_views.hpp"
 #include "settings.hpp"
+#include "spark3d/package/file_names.hpp"
 #include "spark3d/services/pdm/google_account.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 
@@ -1883,12 +1884,16 @@ bool PdmPage::SaveNew(QWidget* parent) {
             return Q(*problem);
         }
         const std::string place = placeOf(name, folder).toStdString();
-        if (QFileInfo::exists(HerePath(place))) {
-            return tr("%1 is there already. Choose another name.").arg(Q(place));
+        // Other files can still ask for the old name, and would then find the new file.
+        const std::vector<std::string> names{place, package::OldNameOf(place)};
+        for (const auto& name : names) {
+            if (QFileInfo::exists(HerePath(name))) {
+                return tr("%1 is there already. Choose another name.").arg(Q(name));
+            }
         }
-        bool taken = false;
-        const auto reason = Wait(tr("Looking at the name"), [&](PdmSession::Access& access) { taken = !access.client->FilesAt({place}).empty(); });
-        return reason ? *reason : taken ? tr("The vault has a file %1 already. Choose another name.").arg(Q(place)) : QString();
+        std::vector<FileInfo> taken;
+        const auto reason = Wait(tr("Looking at the name"), [&](PdmSession::Access& access) { taken = access.client->FilesAt(names); });
+        return reason ? *reason : taken.empty() ? QString() : tr("The vault has a file %1 already. Choose another name.").arg(Q(taken.front().path));
     };
     PdmNewFileDialog dialog(VaultName(), host_.newName(), folders, folder_, problemWith, parent);
     if (dialog.exec() != QDialog::Accepted) {

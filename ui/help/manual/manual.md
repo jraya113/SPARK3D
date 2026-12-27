@@ -6290,8 +6290,8 @@ Marks files that should no longer be used. They stay in the vault.
 Reviews, approves and releases several files as one change.
 
 1. Select the files that change, and click **Change Orders**.
-2. Click **New**, and type a title and the reason.
-3. Click **Add Selected Files**. The files must be in work, so click [New Revision](#pdmNewRevisionButton) first for a released one. **Make Selected Files Obsolete** adds released files that should no longer be used.
+2. Click **New**, and type a title and the reason. **Add the selected files** puts the files that you selected into the order at once.
+3. To add files to an order that you made before, click **Add Selected Files**. The files must be in work, so click [New Revision](#pdmNewRevisionButton) first for a released one. **Make Selected Files Obsolete** adds released files that should no longer be used.
 4. Look at **Affected Assemblies**. It lists every assembly that uses the files, also through other assemblies.
 5. For an assembly that holds the old version, select it and click **Keep Old Version**, or add the assembly to the order.
 6. Click **Send to Review**. The files are locked from then on.

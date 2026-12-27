@@ -57,6 +57,8 @@ struct Vault::Impl {
     void NeedFreeName(Id folder, const std::string& name) const;
     Id MakeFolder(const User& by, Id parent, const std::string& name);
     [[nodiscard]] Id VersionRow(Id file, int number) const;
+    /// Gives the file the state and the revision of the version that an assembly holds. The file can be further by now.
+    void BeAtVersion(FileInfo& f, const LinkGraph::Node& node) const;
     Id AddVersion(const User& by, Id file, const std::string& content, std::int64_t size, const std::string& comment);
     /// The same contents, properties and parts once more, as the latest version.
     Id RepeatVersion(const User& by, Id file, Id version, const std::string& comment);

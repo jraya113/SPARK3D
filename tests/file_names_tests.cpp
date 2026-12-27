@@ -95,6 +95,12 @@ TEST_F(FileNamesTest, AssembliesFindTheirRenamedParts) {
     ASSERT_EQ(whole.ListBodies().size(), 1u);
     EXPECT_NEAR(whole.ListBodies()[0].volume, 1000.0, 1e-6);
 
+    EXPECT_EQ(OldNameOf("a.b/pin.SPARK"), "a.b/pin.spark3d");
+    EXPECT_EQ(OldNameOf("press.sparks"), "press.spark3d");
+    EXPECT_EQ(OldNameOf("press.SPARKD"), "press.spark3ddraw");
+    EXPECT_EQ(OldNameOf("press.SPARKP"), "press.spark3dshow");
+    EXPECT_EQ(OldNameOf("press.step"), "");
+
     // Changes of the renamed file are seen.
     Box(10, 10, 10, {50, 0, 0});
     ASSERT_TRUE(SaveDocument(session.ExportState(), folder / "pin.SPARK"));

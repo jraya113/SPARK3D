@@ -21,6 +21,8 @@
 #include "spark3d/document/openrocket_import.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #ifdef SPARK3D_HAS_PDM
+#include "pdm_page.hpp"
+#include "pdm_views.hpp"
 #include "spark3d/services/pdm/workspace.hpp"
 #endif
 
@@ -95,7 +97,13 @@ void DesktopWorkspace::MarkSaved() {
 }
 
 void DesktopWorkspace::UpdateDocumentTitle() {
-    const QString title = documentName_ + (IsModified() ? QStringLiteral(" *") : QString());
+    QString name = documentName_;
+#ifdef SPARK3D_HAS_PDM
+    if (pdmPage_) {
+        name = NameWithBranch(pdmPage_->Root(), documentPath_, name);
+    }
+#endif
+    const QString title = name + (IsModified() ? QStringLiteral(" *") : QString());
     constexpr int kWidestName = 260;
     const QString shortened = activeDocTab_->fontMetrics().elidedText(title, Qt::ElideMiddle, kWidestName);
     activeDocTab_->setText(shortened);

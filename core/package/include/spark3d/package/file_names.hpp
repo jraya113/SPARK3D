@@ -35,6 +35,9 @@ enum class OwnFile { None, // Of another program
 /// One of the endings that new files no longer get.
 [[nodiscard]] bool HasOldEnding(std::string_view name);
 
+/// The name that a part, an assembly, a drawing or a presentation had before the endings changed. Empty for others.
+[[nodiscard]] std::string OldNameOf(std::string_view name);
+
 /// A part or an assembly.
 [[nodiscard]] constexpr bool IsModel(OwnFile kind) {
     return kind == OwnFile::Part || kind == OwnFile::Assembly || kind == OwnFile::Model;
