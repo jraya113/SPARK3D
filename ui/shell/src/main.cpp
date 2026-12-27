@@ -14,6 +14,7 @@
 #include "android_back_button.hpp"
 #include "android_surface_guard.hpp"
 #include "spark3d/ui/desktop/touch_dialogs.hpp"
+#include "spark3d/ui/tablet/context_release.hpp"
 #endif
 
 #include <QApplication>
@@ -101,6 +102,8 @@ int main(int argc, char* argv[]) {
 #ifdef Q_OS_ANDROID
     // Qt can miss the surface that Android makes for a window, and then waits for it for ever.
     spark3d::ui::shell::AndroidSurfaceGuard surfaceGuard(&app);
+    // And a file from another app may be drawn while the app is still coming back.
+    const spark3d::ui::tablet::ContextRelease contextRelease(app);
     spark3d::ui::shell::ListenToBackButton();
 #endif
     spark3d::ui::help::KeepLabelsPlain(app);
@@ -144,6 +147,10 @@ int main(int argc, char* argv[]) {
             QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/vault"));
 #endif
         spark3d::ui::phone::PhoneWindow window;
+#ifdef Q_OS_ANDROID
+        // Closes About too, which is a window of its own.
+        const spark3d::ui::desktop::TouchDialogs touchDialogs(app, [&window]() { return window.GoBack(); });
+#endif
 #ifdef SPARK3D_HAS_VAULT
         window.SetVault(&vault, QUrl(QStringLiteral("qrc:/spark3d/ui/vault/qml/VaultPage.qml")));
         QObject::connect(&vault, &spark3d::ui::vault::VaultViewer::FilesReady, &window,

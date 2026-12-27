@@ -103,16 +103,32 @@ void PhoneWindow::OpenUrl(const QUrl& url) {
     model_->Open({url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded)});
 }
 
+bool PhoneWindow::StepBack() {
+    QVariant handled;
+    QMetaObject::invokeMethod(view_->rootObject(), "goBack", Q_RETURN_ARG(QVariant, handled));
+    return handled.toBool();
+}
+
+bool PhoneWindow::GoBack() {
+    if (model_->Busy()) {
+        return false;
+    }
+    if (!StepBack()) {
+        close();
+    }
+    return true;
+}
+
 bool PhoneWindow::eventFilter(QObject* watched, QEvent* event) {
     // The QML widget takes every key, also those that nothing in it wants.
     if (watched == view_ && (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)) {
         const int key = static_cast<QKeyEvent*>(event)->key();
         if (key == Qt::Key_Back || key == Qt::Key_Escape) {
             if (event->type() == QEvent::KeyRelease) {
-                QVariant handled;
-                QMetaObject::invokeMethod(view_->rootObject(), "goBack", Q_RETURN_ARG(QVariant, handled));
-                if (!handled.toBool() && key == Qt::Key_Back) {
-                    close();
+                if (key == Qt::Key_Escape) {
+                    StepBack();
+                } else {
+                    event->setAccepted(GoBack());
                 }
             }
             return true;
