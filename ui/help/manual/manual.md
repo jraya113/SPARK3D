@@ -6240,7 +6240,7 @@ Lists all parts of the selected assembly at all levels, with how many it needs o
 
 **Levels** shows what is inside each assembly. **Totals** has each part once, with its quantity in the whole assembly, and **Export CSV** saves it for a spreadsheet. Standard parts, such as screws, are listed too. Suppressed parts count as 0.
 
-A question mark stands for a file that an older version of SPARK3D checked in. SPARK3D counts its parts when someone who may change files opens the list.
+A question mark stands for a file that an older version of SPARK3D checked in. SPARK3D counts its parts when someone who may change files opens its **Parts List**.
 
 #### Where Used {#pdmWhereUsedButton icon=pdm-where-used}
 
