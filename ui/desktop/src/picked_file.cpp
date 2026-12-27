@@ -64,6 +64,16 @@ bool CoreCanOpen([[maybe_unused]] const QString& file) {
 #endif
 }
 
+bool IsFileAddress(const QString& file) {
+    return file.contains(QStringLiteral("://"));
+}
+
+QString ShownFile(const QString& file) {
+    // Android looks the name up, because the address does not always hold it.
+    const QString name = IsFileAddress(file) ? QFileInfo(file).fileName() : QString();
+    return name.isEmpty() ? file : name;
+}
+
 PickedFile::PickedFile(const QString& file, bool direct) {
     if (direct) {
         path_ = file;

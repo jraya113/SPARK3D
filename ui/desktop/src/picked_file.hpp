@@ -25,6 +25,13 @@ inline constexpr bool kCoreCanOpenPickedFiles = true;
 /// folder, like the copies of a vault do.
 [[nodiscard]] bool CoreCanOpen(const QString& file);
 
+/// Whether this is an address that a tablet's file picker returned, not a path. An address must stay as it is: it
+/// often ends in a number, and with an ending added it leads nowhere.
+[[nodiscard]] bool IsFileAddress(const QString& file);
+
+/// How a message names this file: a path stays whole, and an address becomes the name of its file.
+[[nodiscard]] QString ShownFile(const QString& file);
+
 /// A file that the user picked to open, at a path that the core can read.
 class PickedFile {
 public:

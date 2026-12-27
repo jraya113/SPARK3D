@@ -1640,13 +1640,13 @@ void DesktopWorkspace::OnExportDrawing(DrawingFormat format) {
                          : WriteSheetsPdf(sheets, QString::fromStdU16String(path.u16string()), documentName_);
     });
     const bool leavesPicturesOut = onlyOne && !sheets.front().pictures.empty();
-    ReportFile(written, isEmpty ? tr("Exported a drawing with the standard views: %1").arg(file) : tr("Exported drawing: %1").arg(file));
+    ReportFile(written, isEmpty ? tr("Exported a drawing with the standard views: %1").arg(ShownFile(file)) : tr("Exported drawing: %1").arg(ShownFile(file)));
     if (written && lost > 0) {
         Refuse(tr("The file is written, but %1 dimensions have lost their edges and show a question mark.").arg(lost));
     } else if (written && !error.empty()) {
         Refuse(tr("The file is written, but a view is missing. %1").arg(QString::fromStdString(error)));
     } else if (written && leavesPicturesOut) {
-        emit StatusMessage(tr("Exported without the pictures and shaded faces, which a %1 file cannot hold: %2").arg(dwg ? QStringLiteral("DWG") : QStringLiteral("DXF"), file));
+        emit StatusMessage(tr("Exported without the pictures and shaded faces, which a %1 file cannot hold: %2").arg(dwg ? QStringLiteral("DWG") : QStringLiteral("DXF"), ShownFile(file)));
     }
 }
 

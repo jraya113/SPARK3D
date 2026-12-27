@@ -2,6 +2,7 @@
 
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "picked_file.hpp"
 
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -93,12 +94,10 @@ QString WithEndingOfNew(const QString& name, OwnFile kind) {
 }
 
 QString AskWhereToSave(QWidget* parent, const QString& title, const QString& suggestion, OwnFile kind) {
-    const auto isAddress = [](const QString& file) { return file.contains(QStringLiteral("://")); }; // On a tablet
-    const QString start = isAddress(suggestion) ? suggestion : WithEndingOfNew(suggestion, kind);
+    const QString start = WithEndingOfNew(ShownFile(suggestion), kind);
     files::Dialog dialog(parent, title, start, FilterOfNew(kind));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
-    // The dialog adds the ending itself, so that it can ask before replacing that very file.
-    dialog.setDefaultSuffix(EndingOfNew(kind).mid(1));
+    dialog.SetEnding(EndingOfNew(kind).mid(1));
     dialog.selectFile(start);
     if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
         return {};
@@ -107,7 +106,7 @@ QString AskWhereToSave(QWidget* parent, const QString& title, const QString& sug
     const auto typed = OwnFileOf(file);
     const bool isNewEnding = file.endsWith(EndingOfNew(kind), Qt::CaseInsensitive);
     const bool fits = typed == kind || (typed == OwnFile::Model && package::IsModel(kind));
-    if (isAddress(file) || isNewEnding || (fits && QFileInfo::exists(file))) {
+    if (IsFileAddress(file) || isNewEnding || (fits && QFileInfo::exists(file))) {
         return file;
     }
     const QString named = WithEndingOfNew(file, kind);

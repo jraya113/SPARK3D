@@ -41,11 +41,11 @@ QString DxfFilter() {
     return DesktopWorkspace::tr("DXF Files (*.dxf)");
 }
 
-/// Asks where to save. The dialog adds the suffix itself, so that it can ask before it replaces that very file.
+/// Asks where to save.
 QString AskWhereToSave(QWidget* parent, const QString& title, const QString& name, const QString& filter, const QString& suffix) {
     files::Dialog dialog(parent, title, name + QLatin1Char('.') + suffix, filter);
     dialog.setAcceptMode(QFileDialog::AcceptSave);
-    dialog.setDefaultSuffix(suffix);
+    dialog.SetEnding(suffix);
     dialog.selectFile(name + QLatin1Char('.') + suffix);
     return dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty() ? dialog.selectedFiles().front() : QString();
 }
@@ -174,7 +174,7 @@ void DesktopWorkspace::OnSaveTemplate() {
     if (written && start->isChecked()) {
         RememberStart(&made);
     }
-    ReportFile(written, tr("Saved the template: %1").arg(file));
+    ReportFile(written, tr("Saved the template: %1").arg(ShownFile(file)));
 }
 
 void DesktopWorkspace::OnTitleBlock() {
@@ -212,7 +212,7 @@ void DesktopWorkspace::OnTitleBlock() {
             ReportFile(WritePickedFile(file, [&shown](const std::filesystem::path& path) {
                            return drawing::WriteTitleBlockDxf(shown.get(), path);
                        }),
-                       tr("Saved the title block: %1").arg(file));
+                       tr("Saved the title block: %1").arg(ShownFile(file)));
         }
         return;
     }

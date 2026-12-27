@@ -11,7 +11,9 @@
 namespace {
 
 using spark3d::kernel::Result;
+using spark3d::ui::desktop::IsFileAddress;
 using spark3d::ui::desktop::PickedFile;
+using spark3d::ui::desktop::ShownFile;
 using spark3d::ui::desktop::ToPath;
 using spark3d::ui::desktop::WritePickedFile;
 
@@ -159,6 +161,16 @@ TEST_F(PickedFileTest, ReportsAPickedFileThatCannotBeWritten) {
 
     EXPECT_FALSE(written);
     EXPECT_NE(written.error.find("part.stl"), std::string::npos);
+}
+
+TEST_F(PickedFileTest, MessagesNameTheFileAndNotItsAddress) {
+    const QString address = QStringLiteral("content://com.android.externalstorage.documents/document/bracket.stl");
+    EXPECT_TRUE(IsFileAddress(address));
+    EXPECT_EQ(ShownFile(address), QStringLiteral("bracket.stl"));
+    // A path says more than the name alone.
+    const QString path = Path(QStringLiteral("bracket.stl"));
+    EXPECT_FALSE(IsFileAddress(path));
+    EXPECT_EQ(ShownFile(path), path);
 }
 
 } // namespace

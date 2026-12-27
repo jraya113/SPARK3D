@@ -1,5 +1,6 @@
 #pragma once
 
+#include "picked_file.hpp"
 #include "settings.hpp"
 
 #include <QDir>
@@ -22,7 +23,7 @@ inline constexpr const char* kLastFolder = "files/lastFolder";
 
 /// The place to start at: `wanted` when it says a folder, otherwise the file of that name in StartFolder.
 [[nodiscard]] inline QString StartAt(const QString& wanted) {
-    if (QDir::isAbsolutePath(wanted) || wanted.contains(QStringLiteral("://"))) { // Tablets have addresses for files.
+    if (QDir::isAbsolutePath(wanted) || IsFileAddress(wanted)) {
         return wanted;
     }
     const QString folder = StartFolder();
@@ -73,6 +74,16 @@ public:
         : QFileDialog(parent, title, StartAt(start), filter) {
         QObject::connect(this, &QFileDialog::fileSelected, this, [](const QString& file) { RememberFolderOf(file); });
     }
+
+    /// The ending for a name typed without one. The window adds it itself, so that it can ask before replacing that
+    /// very file. Where it returns addresses, Qt would add the ending to the address, and the file could not be
+    /// written. The name suggested with selectFile has to bring its ending there.
+    void SetEnding(const QString& ending, bool returnsAddresses = !kCoreCanOpenPickedFiles) {
+        if (!returnsAddresses) {
+            QFileDialog::setDefaultSuffix(ending);
+        }
+    }
+    void setDefaultSuffix(const QString&) = delete; // SetEnding
 };
 
 } // namespace spark3d::ui::desktop::files

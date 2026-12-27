@@ -381,7 +381,7 @@ void DesktopWorkspace::OnShowAnimation() {
             return;
         }
         const QString ending = QFileInfo(file).suffix().toLower();
-        if (ending != QLatin1String("avi") && ending != QLatin1String("png")) {
+        if (!IsFileAddress(file) && ending != QLatin1String("avi") && ending != QLatin1String("png")) {
             file += chosen == pictures ? QStringLiteral(".png") : QStringLiteral(".avi");
         }
         const QSize pixels = size->currentData().toSize();

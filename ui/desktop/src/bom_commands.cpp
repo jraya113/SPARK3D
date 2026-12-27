@@ -347,9 +347,9 @@ void DesktopWorkspace::OnShowBom() {
         out.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
         const QByteArray text = AsCsv(*tree);
         if (out.open(QIODevice::WriteOnly) && out.write(text) == text.size() && out.commit()) {
-            emit StatusMessage(tr("Exported %1").arg(file));
+            emit StatusMessage(tr("Exported %1").arg(ShownFile(file)));
         } else {
-            Refuse(tr("%1 was not written. %2").arg(file, out.errorString()));
+            Refuse(tr("%1 was not written. %2").arg(ShownFile(file), out.errorString()));
         }
     });
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
