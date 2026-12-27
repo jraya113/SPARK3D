@@ -45,6 +45,7 @@ protected:
                     show(contents);
                     self->UpdateButtons();
                     self->Say(done, false);
+                    self->MakeRoom();
                 }
             },
             [self](const PdmSession::Problem& problem) {

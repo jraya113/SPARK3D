@@ -24,6 +24,7 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QScreen>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -179,7 +180,17 @@ void PdmDialog::accept() {
 
 void PdmDialog::showEvent(QShowEvent* event) {
     FitLists(*this);
+    MakeRoom();
     QDialog::showEvent(event);
+}
+
+void PdmDialog::MakeRoom() {
+    layout()->invalidate();
+    layout()->activate();
+    const QSize most = screen()->availableGeometry().size();
+    const int wide = std::max(width(), std::min(layout()->minimumSize().width(), most.width()));
+    const int high = layout()->hasHeightForWidth() ? layout()->totalMinimumHeightForWidth(wide) : layout()->minimumSize().height();
+    resize(wide, std::max(height(), std::min(high, most.height())));
 }
 
 void PdmDialog::Fit() {

@@ -145,6 +145,9 @@ void PdmOrdersDialog::AddFileButtons() {
     const auto canAdd = [this, isDraft]() { return isDraft() && !selected_.empty(); };
     AddButton(*row, "pdmOrderAdd", tr("Add Selected Files"), canAdd, [this]() { AddSelected(OrderAction::Release); });
     AddButton(*row, "pdmOrderAddObsolete", tr("Make Selected Files Obsolete"), canAdd, [this]() { AddSelected(OrderAction::MakeObsolete); });
+    row->addStretch();
+    form_->addRow(row);
+    row = new QHBoxLayout;
     AddButton(*row, "pdmOrderTakeOut", tr("Take Out"), [this, isDraft]() { return isDraft() && !Chosen(*files_).empty(); }, [this]() {
         Run([order = shown_->order.id, files = Chosen(*files_)](PdmSession::Access& access) {
             access.client->TakeFromOrder(order, files);
