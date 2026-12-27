@@ -128,6 +128,14 @@ TEST_F(TouchDialogsTest, TheBackButtonClosesWhatIsInFront) {
     EXPECT_FALSE(PressBack()) << "now the app goes into the background";
     EXPECT_EQ(asked, 2);
 
+    QWidget about; // Not a dialog, like the About window
+    about.show();
+    about.activateWindow();
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&about));
+    EXPECT_TRUE(PressBack());
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return !about.isVisible(); }));
+    EXPECT_EQ(asked, 2);
+
     dialog.setModal(true);
     Show();
     QMenu menu(&dialog);

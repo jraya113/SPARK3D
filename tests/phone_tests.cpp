@@ -11,6 +11,7 @@
 #include "spark3d/ui/phone/phone_window.hpp"
 #include "spark3d/ui/phone/sheet_view.hpp"
 #include "spark3d/ui/sheets/drawing_reader.hpp"
+#include "spark3d/ui/tablet/context_release.hpp"
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 #include "spark3d/ui/tablet/tablet_bridge.hpp"
 
@@ -32,6 +33,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
+#include <QWindow>
 
 #include <algorithm>
 #include <filesystem>
@@ -499,6 +501,45 @@ TEST_F(PhoneWindowTest, SectionAndExplodedViewTakeTurns) {
     const auto section = window_->Bridge()->SectionState();
     EXPECT_NEAR(section.value("offset").toDouble(), section.value("high").toDouble(), 1e-6);
     EXPECT_LT(section.value("low").toDouble(), section.value("high").toDouble());
+}
+
+TEST_F(PhoneWindowTest, TheBackButtonLeavesTheAppWhileAFileOpens) {
+    window_->Model()->openExample();
+    ASSERT_TRUE(window_->Model()->Busy());
+    EXPECT_FALSE(window_->GoBack()) << "Android puts the app into the background";
+    EXPECT_TRUE(window_->isVisible());
+    ASSERT_TRUE(WaitFor([this]() { return !window_->Model()->Busy(); }));
+    EXPECT_TRUE(window_->Model()->Opened());
+    EXPECT_TRUE(window_->GoBack());
+    EXPECT_FALSE(window_->Model()->Opened());
+    EXPECT_TRUE(window_->isVisible());
+    EXPECT_TRUE(window_->GoBack());
+    EXPECT_FALSE(window_->isVisible());
+}
+
+TEST_F(PhoneWindowTest, NoContextStaysCurrentWithoutASurface) {
+    const ui::tablet::ContextRelease release(*qApp);
+    OpenExample();
+    QOffscreenSurface surface;
+    surface.create();
+    QOpenGLContext context;
+    ASSERT_TRUE(context.create());
+
+    ASSERT_TRUE(context.makeCurrent(&surface));
+    emit qApp->applicationStateChanged(Qt::ApplicationInactive); // Another window lies over the app.
+    EXPECT_EQ(QOpenGLContext::currentContext(), &context);
+    emit qApp->applicationStateChanged(Qt::ApplicationSuspended);
+    EXPECT_EQ(QOpenGLContext::currentContext(), nullptr);
+
+    auto other = std::make_unique<QWindow>();
+    other->create();
+    ASSERT_TRUE(context.makeCurrent(&surface));
+    other.reset();
+    EXPECT_EQ(QOpenGLContext::currentContext(), nullptr);
+
+    // The file that brings the app back is drawn at once.
+    OpenExample();
+    EXPECT_TRUE(ShowsModel());
 }
 
 TEST_F(PhoneWindowTest, TheBackButtonGoesBackStepByStep) {
