@@ -1,5 +1,6 @@
 #include "picked_file.hpp"
 #include "file_dialogs.hpp"
+#include "page_pdf.hpp"
 #include "simulation.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/simulation/report.hpp"
@@ -8,9 +9,6 @@
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QPageSize>
-#include <QPdfWriter>
-#include <QTextDocument>
 #include <QSlider>
 #include <QToolButton>
 
@@ -672,21 +670,7 @@ void Simulation::OnReport() {
     }
     const bool pdf = QFileInfo(file).suffix().compare(QLatin1String("pdf"), Qt::CaseInsensitive) == 0;
     const std::string html = ReportText();
-    QByteArray text = QByteArray::fromStdString(html);
-    if (pdf) {
-        QBuffer out(&text);
-        out.open(QIODevice::WriteOnly);
-        QPdfWriter writer(&out);
-        writer.setTitle(name);
-        writer.setCreator(QStringLiteral("SPARK3D"));
-        writer.setPageSize(QPageSize(QPageSize::A4));
-        writer.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
-        writer.setResolution(150);
-        QTextDocument document;
-        document.setDefaultFont(QFont(QStringLiteral("Arial"), 10));
-        document.setHtml(QString::fromStdString(html));
-        document.print(&writer);
-    }
+    const QByteArray text = pdf ? PdfOfPage(QString::fromStdString(html), name) : QByteArray::fromStdString(html);
     if (const auto written = WritePickedText(file, text); !written) {
         workspace_.Refuse(tr("The report could not be written to %1. %2").arg(ShownFile(file), QString::fromStdString(written.error)));
         return;
