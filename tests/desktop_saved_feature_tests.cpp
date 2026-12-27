@@ -28,7 +28,7 @@ protected:
             if (auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget())) {
                 timer->stop();
                 timer->deleteLater();
-                dialog->selectFile(path);
+                NameFile(*dialog, path);
                 static_cast<QDialog*>(dialog)->accept();
             }
         });
