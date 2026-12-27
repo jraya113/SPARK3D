@@ -45,6 +45,15 @@ bool HasOldEnding(std::string_view name) {
     return text.ends_with(kOldModelEnding) || text.ends_with(kOldDrawingEnding) || text.ends_with(kOldPresentationEnding);
 }
 
+std::string OldNameOf(std::string_view name) {
+    const auto kind = OwnFileOf(name);
+    if (kind == OwnFile::None) {
+        return {};
+    }
+    const auto ending = IsModel(kind) ? kOldModelEnding : kind == OwnFile::Drawing ? kOldDrawingEnding : kOldPresentationEnding;
+    return std::string(name.substr(0, name.find_last_of('.'))) + std::string(ending);
+}
+
 OwnFile OwnFileAt(const std::filesystem::path& file) {
     const auto name = file.filename().u8string(); // string() can fail on Windows
     return OwnFileOf(std::string(name.begin(), name.end()));

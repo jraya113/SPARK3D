@@ -9,6 +9,7 @@
 #include <QTabWidget>
 #include <QTreeWidget>
 
+#include <algorithm>
 #include <map>
 #include <string>
 
@@ -116,6 +117,8 @@ TEST_F(DesktopPdmStructureTest, ListsPartsAndUsesAtAllLevels) {
     EXPECT_FALSE(Button("pdmPartVersionsButton")->isEnabled());
     See("pdmWhereUsedButton", [&](QTreeWidget& levels, QTreeWidget& list, QDialog&) {
         EXPECT_EQ(levels.topLevelItem(0)->childCount(), 2);
+        EXPECT_TRUE(Line(&levels, QStringLiteral("car.SPARKS"))->font(0).bold());
+        EXPECT_FALSE(Line(&levels, QStringLiteral("axle.SPARKS"))->font(0).bold());
         ASSERT_EQ(list.topLevelItemCount(), 2);
         const auto* car = Line(&list, QStringLiteral("car.SPARKS"));
         ASSERT_TRUE(car);
@@ -261,10 +264,11 @@ TEST_F(DesktopPdmStructureTest, AChangeOrderReleasesFiles) {
             ASSERT_EQ(text.objectName(), QStringLiteral("pdmOrderTextDialog"));
             Type(text, "pdmOrderTitle", QStringLiteral("Stronger wheel"));
             text.findChild<QPlainTextEdit*>()->setPlainText(QStringLiteral("The first one broke"));
+            EXPECT_TRUE(text.findChild<QCheckBox*>(QStringLiteral("pdmOrderTakesFiles"))->isVisible());
             text.accept();
         });
-        click("pdmOrderNew");
-        click("pdmOrderAdd");
+        click("pdmOrderNew"); // With the selected file
+        EXPECT_EQ(dialog.findChild<QTableWidget*>(QStringLiteral("pdmOrderFiles"))->rowCount(), 1);
         ASSERT_EQ(impact->rowCount(), 1) << state->text().toStdString();
         EXPECT_EQ(impact->item(0, 5)->text(), QStringLiteral("Holds the old version: decide"));
         dialog.findChild<QTabWidget*>()->setCurrentWidget(impact);
@@ -286,8 +290,12 @@ TEST_F(DesktopPdmStructureTest, AChangeOrderReleasesFiles) {
         EXPECT_EQ(dialog.findChild<QTableWidget*>(QStringLiteral("pdmOrders"))->item(0, 2)->text(), QStringLiteral("Released")) << state->text().toStdString();
         const auto* record = dialog.findChild<QTableWidget*>(QStringLiteral("pdmOrderRecord"));
         EXPECT_EQ(record->rowCount(), 6);
+        dialog.findChild<QTabWidget*>()->setCurrentIndex(2);
+        QCoreApplication::processEvents();
+        for (int i = 0; i < record->rowCount(); ++i) {
+            EXPECT_LE(record->rowHeight(i), 5 * record->fontMetrics().lineSpacing()) << "row " << i;
+        }
         if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
-            dialog.findChild<QTabWidget*>()->setCurrentIndex(2);
             dialog.grab().save(pictures + QStringLiteral("/pdm-orders-record.png"));
         }
         dialog.reject();
@@ -295,6 +303,43 @@ TEST_F(DesktopPdmStructureTest, AChangeOrderReleasesFiles) {
     Click("pdmOrdersButton");
     Settle();
     EXPECT_EQ(vault->Files({wheel}).front().state, pdm::State::Released);
+}
+
+TEST_F(DesktopPdmStructureTest, ANewNameIsNotTheOldNameOfAnother) {
+    Store("bracket.spark3d", {});
+    Connect();
+    AddBox(10, 20, 30);
+    Next<QDialog>([](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmNewFileDialog"));
+        Type(dialog, "pdmNewName", QStringLiteral("Bracket"));
+        dialog.accept();
+        EXPECT_TRUE(dialog.isVisible());
+        const auto labels = dialog.findChildren<QLabel*>();
+        EXPECT_TRUE(std::ranges::any_of(labels, [](const auto* label) { return label->text().contains(QStringLiteral("bracket.spark3d")); }));
+        dialog.reject();
+    });
+    Click("pdmAddDocumentButton");
+    Settle();
+    EXPECT_EQ(vault->FilesIn(0).size(), 1u);
+}
+
+TEST_F(DesktopPdmStructureTest, TheTabNamesTheBranch) {
+    Connect();
+    AddPart(QStringLiteral("pin"), false);
+    const auto* tab = workspace.findChild<QToolButton*>(QStringLiteral("documentTab"));
+    EXPECT_EQ(tab->text(), QStringLiteral("pin"));
+    vault->StartBranch(ben, "Lighter", {vault->FilesAt({"pin.SPARK"}).front().id});
+    Page().OpenFromVault(vault->FilesAt({"Branches/Lighter/pin.SPARK"}).front().id, QStringLiteral("Branches/Lighter/pin.SPARK"));
+    Settle();
+    const auto shown = [&]() {
+        QStringList texts;
+        for (const auto* each : workspace.findChildren<QToolButton*>()) {
+            texts << each->text();
+        }
+        return texts;
+    };
+    EXPECT_TRUE(shown().contains(QStringLiteral("pin (branch Lighter)"))) << shown().join(QStringLiteral(" | ")).toStdString();
+    EXPECT_TRUE(shown().contains(QStringLiteral("pin")));
 }
 
 TEST_F(DesktopPdmStructureTest, ABranchIsTakenOver) {

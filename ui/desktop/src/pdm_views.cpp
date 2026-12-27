@@ -1,11 +1,13 @@
 #include "pdm_views.hpp"
 
+#include "spark3d/services/pdm/branches.hpp"
 #include "theme.hpp"
 
 #include <QClipboard>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFormLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -85,6 +87,15 @@ PdmShareDialog::PdmShareDialog(const QString& name, bool onlyHere, QWidget* pare
     form_->addRow(note);
     Finish();
     name_->selectAll();
+}
+
+QString NameWithBranch(const QString& root, const QString& file, const QString& name) {
+    const QString branches = QDir::cleanPath(root + QLatin1Char('/') + QString::fromLatin1(kBranchFolder)) + QLatin1Char('/');
+    const QString place = QDir::cleanPath(file);
+    if (root.isEmpty() || !place.startsWith(branches, Qt::CaseInsensitive)) {
+        return name;
+    }
+    return QObject::tr("%1 (branch %2)").arg(name, place.mid(branches.size()).section(QLatin1Char('/'), 0, 0));
 }
 
 QString PdmShareDialog::Name() const { return name_->text().simplified(); }
