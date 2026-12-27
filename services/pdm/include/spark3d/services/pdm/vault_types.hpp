@@ -76,14 +76,59 @@ struct VersionInfo {
     std::string comment;
 };
 
+/// Which version of a part an assembly in work takes. A released one keeps the versions that it was released with.
+enum class Follow {
+    Latest,
+    Released, // The newest version that was released
+    Version   // Always the same one
+};
+
+/// How often an assembly holds a part, when nobody has counted yet.
+inline constexpr std::int64_t kNotCounted = -1;
+
 /// A file that another one is made of, or is used in.
 struct Link {
     Id file = 0;
     std::string path;
-    int version = 0; // The one that was used
+    int version = 0; // The one that is used now
     int latest = 0;
     State state = State::InWork;
     std::string revision;
+    std::int64_t quantity = kNotCounted; // 0 for a suppressed part, or a file that is no part, such as a table
+    Follow follow = Follow::Latest;
+    bool isFixed = false; // The assembly is released, so its parts no longer change
+};
+
+/// A version of a file in an assembly, or a standard part, which has no file.
+struct StructureItem {
+    Id file = 0;
+    std::string path; // For a standard part, its key in the library
+    int version = 0;
+    int latest = 0;
+    State state = State::InWork;
+    std::string revision;
+    std::string type;                 // See kTypeProperty
+    std::int64_t total = kNotCounted; // In one of the whole assembly
+};
+/// Says that one item holds another. Both are places in the list of items.
+struct StructureLink {
+    int parent = 0;
+    int part = 0;
+    std::int64_t quantity = kNotCounted; // In one of the parent
+};
+/// What a file is made of, or everything that it ends up in, at all levels. Something that is used in several places is
+/// there once, with a link for each place.
+struct Structure {
+    std::vector<StructureItem> items; // The file itself comes first
+    std::vector<StructureLink> links;
+    std::vector<int> notCounted; // Items whose parts nobody has counted yet
+};
+/// How often a version of an assembly holds each part, read from its file.
+struct PartCounts {
+    Id file = 0;
+    int version = 0;
+    std::map<std::string, int> parts;    // By path in the vault
+    std::map<std::string, int> standard; // Standard parts, by key
 };
 
 struct Event {
@@ -115,6 +160,9 @@ struct CommitItem {
     std::string content;  // SHA-256 of the contents, which are uploaded first
     std::vector<std::string> uses; // Paths in the vault
     Properties properties;
+    bool isCounted = false;                     // False from an older version of SPARK3D
+    std::map<std::string, int> counts{};        // How often it holds each of the files that it uses
+    std::map<std::string, int> standardParts{}; // By key in the library
 };
 
 struct Commit {

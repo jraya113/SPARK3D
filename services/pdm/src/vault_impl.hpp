@@ -1,6 +1,7 @@
 #pragma once
 
 #include "database.hpp"
+#include "link_graph.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 
 #include <map>
@@ -33,7 +34,9 @@ inline constexpr const char* kFileColumns =
 struct Vault::Impl {
     explicit Impl(const std::string& file) : db(file) {}
     mutable Database db;
+    LinkGraph graph{db};
     std::int64_t time = 0; // Of a change that is repeated here
+    int rules = kRules;
 
     [[nodiscard]] std::int64_t Clock() const { return time != 0 ? time : Now(); }
 
@@ -55,9 +58,23 @@ struct Vault::Impl {
     Id MakeFolder(const User& by, Id parent, const std::string& name);
     [[nodiscard]] Id VersionRow(Id file, int number) const;
     Id AddVersion(const User& by, Id file, const std::string& content, std::int64_t size, const std::string& comment);
+    /// The same contents, properties and parts once more, as the latest version.
+    Id RepeatVersion(const User& by, Id file, Id version, const std::string& comment);
+    void StoreCounts(Id version, const std::map<std::string, int>& parts, const std::map<std::string, int>& standard);
+    /// Refuses the change when one of these files would contain itself.
+    void NeedNoLoop(const std::vector<Id>& files) const;
+    /// What a release did before kRules 2.
+    void ReleaseAsBefore(const FileInfo& f, const std::set<Id>& together);
+    /// Refuses the release of an assembly with a part that has no released version to take. `together` are released with it.
+    void NeedReleasedParts(const FileInfo& f, const std::set<Id>& together) const;
+    /// Writes down which versions of their parts these files have now that they are released. What an earlier release holds
+    /// never changes, so a file that was released before gets a new version.
+    void FixParts(const User& by, const std::vector<Id>& files);
     /// The first file that uses this one now or did so in an old version, and is not in `except`.
     [[nodiscard]] std::optional<std::string> UserOf(Id file, bool latestOnly, const std::set<Id>& except = {}) const;
-    [[nodiscard]] std::vector<Link> Links(Statement rows) const;
+    /// What the latest version of a file uses, or is used by.
+    [[nodiscard]] std::vector<Link> Uses(Id file) const;
+    [[nodiscard]] std::vector<Link> UsedIn(Id file) const;
     void NotCheckedOut(const FileInfo& f) const;
     [[nodiscard]] int Administrators() const;
     void StorePassword(const std::string& name, const std::string& password);

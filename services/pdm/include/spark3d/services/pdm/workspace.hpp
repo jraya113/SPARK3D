@@ -25,6 +25,8 @@ enum class LocalState {
 /// What a model says about itself and the files it needs.
 struct ModelFacts {
     std::vector<std::string> uses; // Relative to the folder of the model, with "/"
+    std::map<std::string, int> counts;        // How often it holds each of them, 0 for one that is suppressed or no part
+    std::map<std::string, int> standardParts; // By key in the library
     Properties properties;
 };
 /// Reads a SPARK3D document. Any other file has no facts.
@@ -66,6 +68,10 @@ public:
     Fetched CheckOut(const std::vector<Id>& files);
     /// Gives them back and puts the version of the vault in place of the changes.
     Fetched UndoCheckOut(const std::vector<Id>& files);
+
+    /// All parts of an assembly. With `mayStore`, it also counts the parts of files that an older version of SPARK3D checked
+    /// in, for which it gets them if they are not here, and leaves the result in the vault.
+    [[nodiscard]] Structure PartsList(Id file, int version, bool mayStore);
 
     /// Other files that these use, that are checked out here too.
     [[nodiscard]] std::vector<FileInfo> CheckedOutParts(const std::vector<Id>& files);

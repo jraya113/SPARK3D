@@ -114,6 +114,7 @@ std::vector<Id> Vault::CommitFiles(const User& by, const Commit& commit) {
         rows.push_back(row);
     }
     // Only now, because the new files can use each other.
+    std::vector<Id> changed;
     for (std::size_t i = 0; i < rows.size(); ++i) {
         if (rows[i] == 0) {
             continue;
@@ -127,7 +128,14 @@ std::vector<Id> Vault::CommitFiles(const User& by, const Commit& commit) {
                 impl_->db.Run("INSERT OR IGNORE INTO links SELECT ?, id, version FROM files WHERE id = ?", rows[i], *part);
             }
         }
+        if (commit.items[i].isCounted) {
+            impl_->StoreCounts(rows[i], commit.items[i].counts, commit.items[i].standardParts);
+        }
+        // What it no longer uses starts anew when it comes back.
+        impl_->db.Run("DELETE FROM follows WHERE file = ? AND target NOT IN (SELECT target FROM links WHERE version = ?)", ids[i], rows[i]);
+        changed.push_back(ids[i]);
     }
+    impl_->NeedNoLoop(changed);
     all.Commit();
     return ids;
 }
@@ -149,12 +157,9 @@ void Vault::RollBack(const User& by, Id file, int version, const std::string& co
     if (links.Next()) {
         throw VaultError("That version uses " + impl_->File(links.Number(0)).path + ", which has been deleted. Restore it first.");
     }
-    auto content = impl_->db.Query("SELECT content, size FROM versions WHERE id = ?", old);
-    content.Next();
     const std::string note = "Back to version " + std::to_string(version) + (comment.empty() ? "" : ": " + comment);
-    const Id row = impl_->AddVersion(by, file, content.Text(0), content.Number(1), note);
-    impl_->db.Run("INSERT INTO properties SELECT ?, name, value FROM properties WHERE version = ?", row, old);
-    impl_->db.Run("INSERT INTO links SELECT ?, target, target_version FROM links WHERE version = ?", row, old);
+    static_cast<void>(impl_->RepeatVersion(by, file, old, note));
+    impl_->NeedNoLoop({file});
     impl_->Log(file, by, "Rolled back", note);
     all.Commit();
 }
@@ -164,6 +169,7 @@ void Vault::SetState(const User& by, const std::vector<Id>& files, State state, 
     CheckComment(comment);
     Transaction all(impl_->db);
     const std::set<Id> together(files.begin(), files.end());
+    std::vector<Id> released;
     for (const Id file : together) {
         const FileInfo f = impl_->LiveFile(file);
         if (f.state == state) {
@@ -175,24 +181,20 @@ void Vault::SetState(const User& by, const std::vector<Id>& files, State state, 
                                  ? "This needs the role " + NameOf(Role::Approver) + ", and you have the role " + NameOf(by.role) + "."
                                  : f.path + " is " + NameOf(f.state) + " and cannot become " + NameOf(state) + ".");
         }
-        const Id row = impl_->VersionRow(file, f.version);
         if (state == State::Released) {
-            auto links = impl_->db.Query("SELECT target FROM links WHERE version = ?", row);
-            while (links.Next()) {
-                const FileInfo part = impl_->File(links.Number(0));
-                if (part.state != State::Released && !together.contains(part.id)) {
-                    throw VaultError(f.path + " uses " + part.path + ", which is " + NameOf(part.state) + ". Release it first, or both together.");
+            if (impl_->rules < 2) {
+                impl_->ReleaseAsBefore(f, together);
+            } else {
+                impl_->NeedReleasedParts(f, together);
+                if (f.state != State::Obsolete) {
+                    released.push_back(file);
                 }
             }
-            if (f.state != State::Obsolete) {
-                // What is approved is the model with its parts as they are now.
-                impl_->db.Run("UPDATE links SET target_version = (SELECT version FROM files WHERE id = target) WHERE version = ?", row);
-            }
-            impl_->db.Run("UPDATE versions SET released = 1 WHERE id = ?", row);
         }
         impl_->db.Run("UPDATE files SET state = ? WHERE id = ?", static_cast<Id>(state), file);
         impl_->Log(file, by, "Changed to " + NameOf(state), "Revision " + f.revision + (comment.empty() ? "" : ": " + comment));
     }
+    impl_->FixParts(by, released);
     all.Commit();
 }
 

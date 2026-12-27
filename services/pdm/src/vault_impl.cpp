@@ -209,16 +209,6 @@ std::optional<std::string> Vault::Impl::UserOf(Id file, bool latestOnly, const s
     return std::nullopt;
 }
 
-std::vector<Link> Vault::Impl::Links(Statement rows) const {
-    std::vector<Link> links;
-    while (rows.Next()) {
-        const FileInfo f = File(rows.Number(0));
-        links.push_back({f.id, f.path, rows.Int(1), f.version, f.state, f.revision});
-    }
-    std::ranges::sort(links, {}, &Link::path);
-    return links;
-}
-
 void Vault::Impl::NotCheckedOut(const FileInfo& f) const {
     if (!f.checkedOutBy.empty()) {
         throw VaultError(f.path + " is checked out by " + f.checkedOutBy + ".");

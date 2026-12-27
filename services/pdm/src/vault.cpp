@@ -64,6 +64,15 @@ CREATE TABLE IF NOT EXISTS view_comments (
 CREATE INDEX IF NOT EXISTS comment_views ON view_comments (view);
 CREATE TABLE IF NOT EXISTS unwanted_contents (content TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS remote_contents (content TEXT PRIMARY KEY, id TEXT NOT NULL, size INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS link_counts (
+    version INTEGER NOT NULL REFERENCES versions (id), target INTEGER NOT NULL REFERENCES files (id), quantity INTEGER NOT NULL,
+    PRIMARY KEY (version, target)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS standard_parts (
+    version INTEGER NOT NULL REFERENCES versions (id), key TEXT NOT NULL, quantity INTEGER NOT NULL, PRIMARY KEY (version, key)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS counted_versions (version INTEGER PRIMARY KEY REFERENCES versions (id));
+CREATE TABLE IF NOT EXISTS follows (
+    file INTEGER NOT NULL REFERENCES files (id), target INTEGER NOT NULL REFERENCES files (id), follow INTEGER NOT NULL,
+    version INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (file, target)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS shapes (content TEXT PRIMARY KEY, shape TEXT NOT NULL) WITHOUT ROWID;
 )";
 
@@ -285,12 +294,8 @@ FileDetails Vault::Details(Id file) const {
         details.versions.push_back({versions.Int(0), versions.Text(1), versions.Int(2) != 0, versions.Number(3), versions.Text(4),
                                     versions.Number(5), versions.Text(6)});
     }
-    details.uses = impl_->Links(impl_->db.Query("SELECT target, target_version FROM links WHERE version = ?",
-                                                impl_->VersionRow(file, details.file.version)));
-    details.usedIn = impl_->Links(
-        impl_->db.Query("SELECT f.id, l.target_version FROM links l JOIN versions v ON v.id = l.version "
-                        "JOIN files f ON f.id = v.file AND f.version = v.number WHERE l.target = ? AND f.deleted = 0",
-                        file));
+    details.uses = impl_->Uses(file);
+    details.usedIn = impl_->UsedIn(file);
     auto events = impl_->db.Query("SELECT time, user, action, detail FROM events WHERE file = ? ORDER BY id DESC LIMIT 1000", file);
     while (events.Next()) {
         details.history.push_back({events.Number(0), events.Text(1), events.Text(2), events.Text(3)});
@@ -302,34 +307,6 @@ Id Vault::LastChange() const {
     auto row = impl_->db.Query("SELECT COALESCE(MAX(id), 0) FROM events");
     row.Next();
     return row.Number(0);
-}
-
-std::vector<FetchItem> Vault::FetchList(const std::vector<Id>& files, int version) const {
-    if (version != 0 && files.size() != 1) {
-        throw VaultError("Choose one file to get an old version.");
-    }
-    std::vector<FetchItem> list;
-    std::set<Id> seen;
-    std::vector<std::pair<Id, int>> open;
-    for (const Id file : files) {
-        open.emplace_back(file, version != 0 ? version : impl_->LiveFile(file).version);
-    }
-    for (std::size_t next = 0; next < open.size(); ++next) {
-        const auto [file, number] = open[next];
-        if (!seen.insert(file).second) {
-            continue;
-        }
-        const Id row = impl_->VersionRow(file, number);
-        auto content = impl_->db.Query("SELECT content, size FROM versions WHERE id = ?", row);
-        content.Next();
-        const FileInfo f = impl_->File(file);
-        list.push_back({file, f.path, number, content.Text(0), content.Number(1)});
-        auto links = impl_->db.Query("SELECT target, target_version FROM links WHERE version = ?", row);
-        while (links.Next()) {
-            open.emplace_back(links.Number(0), version != 0 ? links.Int(1) : impl_->File(links.Number(0)).version);
-        }
-    }
-    return list;
 }
 
 // --- Folders and names --------------------------------------------------------------------------
@@ -479,13 +456,13 @@ void Vault::RestoreFile(const User& by, Id file) {
         throw VaultError(f.path + " is not deleted.");
     }
     impl_->NeedFreeName(f.folder, f.name);
-    for (const auto& part : impl_->Links(impl_->db.Query("SELECT target, target_version FROM links WHERE version = ?",
-                                                         impl_->VersionRow(file, f.version)))) {
+    for (const auto& part : impl_->Uses(file)) {
         if (impl_->File(part.file).deleted) {
             throw VaultError("Restore " + part.path + " first, because " + f.path + " uses it.");
         }
     }
     impl_->db.Run("UPDATE files SET deleted = 0 WHERE id = ?", file);
+    impl_->NeedNoLoop({file});
     impl_->Log(file, by, "Restored");
     all.Commit();
 }
@@ -585,6 +562,10 @@ void Vault::AddRemote(const std::string& hash, const RemoteContent& content) {
 
 void Vault::SetTime(std::int64_t time) noexcept {
     impl_->time = time;
+}
+
+void Vault::SetRules(int rules) noexcept {
+    impl_->rules = rules;
 }
 
 struct Vault::Attempt::Changes {
