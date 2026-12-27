@@ -4,6 +4,7 @@
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
+#include "brep_words.hpp"
 #include "mass_properties.hpp"
 #include "placed_copy.hpp"
 #include "shape_impl.hpp"
@@ -2555,6 +2556,9 @@ Result<std::string> KernelAdapter::SerializeBrep(const Shape& shape) {
 Result<Shape> KernelAdapter::DeserializeBrep(std::string_view brepText) {
     if (brepText.empty()) {
         return Result<Shape>::Failure("DeserializeBrep: empty BREP payload");
+    }
+    if (HasOverlongWord(brepText)) {
+        return Result<Shape>::Failure("DeserializeBrep: the shape is damaged");
     }
     try {
         // OCCT never stops reading a text that ends too early, unless the stream throws.

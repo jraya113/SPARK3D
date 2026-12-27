@@ -6,6 +6,7 @@
 
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/package.hpp"
 
@@ -156,6 +157,17 @@ TEST(DamagedModelTest, DxfEllipseWithEndlessTurnsIsOneTurn) {
     ASSERT_EQ(read.value.curves.size(), 1U);
     EXPECT_LT(read.value.curves[0].curve.points.size(), 100U);
     std::filesystem::remove(file);
+}
+
+TEST(DamagedModelTest, BrepWithAnOverlongWordIsAnError) {
+    const auto box = kernel::KernelAdapter::MakeBox(10.0, 20.0, 30.0);
+    ASSERT_TRUE(box.ok) << box.error;
+    std::string text = kernel::KernelAdapter::SerializeBrep(box.value).value;
+    ASSERT_TRUE(kernel::KernelAdapter::DeserializeBrep(text).ok);
+    const auto place = text.find("Locations");
+    ASSERT_NE(place, std::string::npos);
+    text.insert(place, std::string(400, 'x'));
+    EXPECT_FALSE(kernel::KernelAdapter::DeserializeBrep(text).ok);
 }
 
 /// 3MF files write all sizes in the ZIP64 form.
