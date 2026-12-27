@@ -164,37 +164,61 @@ void Vault::RollBack(const User& by, Id file, int version, const std::string& co
     all.Commit();
 }
 
-void Vault::SetState(const User& by, const std::vector<Id>& files, State state, const std::string& comment) {
-    Need(by, Role::Editor);
-    CheckComment(comment);
-    Transaction all(impl_->db);
+void Vault::Impl::SetStates(const User& by, const std::vector<Id>& files, State state, const std::string& comment) {
     const std::set<Id> together(files.begin(), files.end());
     std::vector<Id> released;
     for (const Id file : together) {
-        const FileInfo f = impl_->LiveFile(file);
+        const FileInfo f = LiveFile(file);
         if (f.state == state) {
             continue;
         }
-        impl_->NotCheckedOut(f);
+        NotCheckedOut(f);
         if (!MayMove(f.state, state, by.role)) {
             throw VaultError(MayMove(f.state, state, Role::Administrator)
                                  ? "This needs the role " + NameOf(Role::Approver) + ", and you have the role " + NameOf(by.role) + "."
                                  : f.path + " is " + NameOf(f.state) + " and cannot become " + NameOf(state) + ".");
         }
+        if (state == State::Released || state == State::Obsolete) {
+            if (const auto branch = BranchOf(file)) {
+                throw VaultError(f.path + " is in a branch. Take the branch over first, and release the main file.");
+            }
+        }
         if (state == State::Released) {
-            if (impl_->rules < 2) {
-                impl_->ReleaseAsBefore(f, together);
+            if (rules < 2) {
+                ReleaseAsBefore(f, together);
             } else {
-                impl_->NeedReleasedParts(f, together);
+                NeedReleasedParts(f, together);
                 if (f.state != State::Obsolete) {
                     released.push_back(file);
                 }
             }
         }
-        impl_->db.Run("UPDATE files SET state = ? WHERE id = ?", static_cast<Id>(state), file);
-        impl_->Log(file, by, "Changed to " + NameOf(state), "Revision " + f.revision + (comment.empty() ? "" : ": " + comment));
+        db.Run("UPDATE files SET state = ? WHERE id = ?", static_cast<Id>(state), file);
+        Log(file, by, "Changed to " + NameOf(state), "Revision " + f.revision + (comment.empty() ? "" : ": " + comment));
     }
-    impl_->FixParts(by, released);
+    FixParts(by, released);
+}
+
+void Vault::SetState(const User& by, const std::vector<Id>& files, State state, const std::string& comment) {
+    Need(by, Role::Editor);
+    CheckComment(comment);
+    Transaction all(impl_->db);
+    std::vector<FileInfo> before;
+    for (const Id file : std::set<Id>(files.begin(), files.end())) {
+        before.push_back(impl_->LiveFile(file));
+        impl_->NotInOrder(before.back());
+    }
+    impl_->SetStates(by, files, state, comment);
+    std::string lines;
+    for (const auto& f : before) {
+        if (f.state != state) {
+            lines += (lines.empty() ? "" : "\n") + f.path + ": version " + std::to_string(f.version) + ", revision " + f.revision + ", " + NameOf(f.state) +
+                     " to version " + std::to_string(impl_->File(f.id).version) + ", " + NameOf(state);
+        }
+    }
+    if (!lines.empty()) {
+        impl_->Audit(by, "Changed to " + NameOf(state), comment, lines);
+    }
     all.Commit();
 }
 
@@ -202,14 +226,20 @@ void Vault::Revise(const User& by, const std::vector<Id>& files, const std::stri
     Need(by, Role::Editor);
     CheckComment(comment);
     Transaction all(impl_->db);
+    std::string lines;
     for (const Id file : std::set<Id>(files.begin(), files.end())) {
         const FileInfo f = impl_->LiveFile(file);
         if (f.state != State::Released) {
             throw VaultError(f.path + " is " + NameOf(f.state) + ". Only a released file gets a new revision.");
         }
+        impl_->NotInOrder(f);
         const std::string next = NextRevision(f.revision);
         impl_->db.Run("UPDATE files SET state = 0, revision = ? WHERE id = ?", next, file);
         impl_->Log(file, by, "Started revision " + next, comment);
+        lines += (lines.empty() ? "" : "\n") + f.path + ": revision " + f.revision + " to revision " + next;
+    }
+    if (!lines.empty()) {
+        impl_->Audit(by, "Started a new revision", comment, lines);
     }
     all.Commit();
 }

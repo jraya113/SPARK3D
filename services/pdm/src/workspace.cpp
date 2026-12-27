@@ -1,5 +1,6 @@
 #include "spark3d/services/pdm/workspace.hpp"
 
+#include "content_hash.hpp"
 #include "part_counts.hpp"
 
 #include "spark3d/package/file_names.hpp"
@@ -7,7 +8,6 @@
 #include "spark3d/package/linked_file.hpp"
 #include "spark3d/package/package.hpp"
 
-#include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
@@ -48,12 +48,13 @@ std::string KeyOf(const std::string& text) {
 }
 
 std::string HashOf(const fs::path& path) {
-    QFile file(Name(path));
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) {
+    const auto hash = TryHashOf(path);
+    if (!hash) {
+        QFile file(Name(path)); // Knows the reason
+        static_cast<void>(file.open(QIODevice::ReadOnly));
         throw VaultError(Utf8(path) + " cannot be read. " + file.errorString().toStdString());
     }
-    return hash.result().toHex().toStdString();
+    return *hash;
 }
 
 /// Read-only reminds every program, also those that know nothing of the vault.

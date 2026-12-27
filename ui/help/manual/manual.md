@@ -6149,6 +6149,17 @@ Shows where the vault is and where your copies are, with the address and fingerp
 
 You can disconnect here, sign out of Google, or change your password on a server. For a vault on this computer, you can back it up and stop its server.
 
+#### Storage {#pdmStorageButton icon=pdm-storage}
+
+Checks whether the files in the vault are all there and undamaged, and deletes uploads that nothing uses.
+
+- **Check Now** compares every stored file with its checksum. A PDM server also does this by itself while it runs, for each file once a month. With Google Drive, the list is checked each time you open it.
+- **Repair from This Computer** sends a file again when your copy still has the right contents.
+- **Repair from Backup** does the same with the folder of a [backup](#pdmServerInfoButton). It is only there with a PDM server.
+- **Clean Up** deletes uploads that no version uses, for example after a check-in that was interrupted. They must be 7 days old. All versions stay, and so do the files under **Deleted Files**.
+
+Only administrators can use it. In a Google Drive vault, everyone can.
+
 #### Share View {#pdmShareViewButton icon=pdm-share-view}
 
 Makes a link that shows the open model in a web browser, as the 3D view shows it now.
@@ -6273,6 +6284,57 @@ Ends the review without a release, so that the files can be changed.
 #### Make Obsolete {#pdmObsoleteButton icon=pdm-obsolete}
 
 Marks files that should no longer be used. They stay in the vault.
+
+#### Change Orders {#pdmOrdersButton icon=pdm-orders}
+
+Reviews, approves and releases several files as one change.
+
+1. Select the files that change, and click **Change Orders**.
+2. Click **New**, and type a title and the reason.
+3. Click **Add Selected Files**. The files must be in work, so click [New Revision](#pdmNewRevisionButton) first for a released one. **Make Selected Files Obsolete** adds released files that should no longer be used.
+4. Look at **Affected Assemblies**. It lists every assembly that uses the files, also through other assemblies.
+5. For an assembly that holds the old version, select it and click **Keep Old Version**, or add the assembly to the order.
+6. Click **Send to Review**. The files are locked from then on.
+7. Someone who may release files clicks **Approve**, then **Release**. All files are released together.
+
+| What happens | What it means |
+| --- | --- |
+| In this order too | The assembly is released together with the file |
+| Takes the new version | The assembly is in work and follows the newest version |
+| Holds the old version: decide | The assembly was released with the old version, or always takes the same one. The order can't be approved until you decide |
+| Keeps the old version | You decided that the old version is still right |
+| Still uses the obsolete part | The assembly is in work. Let it use another part first |
+
+When a new assembly uses one of the files after the review began, the order can't be released. Click **Back to Draft** and send it to review again, so that the reviewers see it.
+
+A file can be in one open order at a time, and can't be released, revised or deleted outside it. **Cancel Order** sets the files free. **Release** still releases a single file without an order.
+
+**Record** shows who did what, when and why, with the versions before and after. Nobody can change it in SPARK3D. If someone changes it with another program, a warning appears.
+
+#### Branches {#pdmBranchesButton icon=pdm-branches}
+
+Tries out a change beside the main version. Later you take it over, or drop it.
+
+1. Select an assembly or parts, and click **Branches**.
+2. Click **New from Selected Files** and type a name. The branch gets the files with all their parts.
+3. Click **Show in Vault**. The files of the branch are in the folder `Branches`, below its name. Check them out, change them and check them in as always. An assembly in the branch uses the parts in the branch.
+4. When the change is good, check everything in, click **Branches**, then **Take Over**. Each file that changed becomes the newest version of the main file, and new files are added.
+
+To use another part of the main version in the branch, select it, click **Branches**, then **Add Selected Files**. Place the one in the branch, not the main one. SPARK3D refuses to take over an assembly that uses files outside the branch, or parts with another name or folder than in the main version, because it would not find them there.
+
+**Drop** ends the branch without a change to the main version. Its files go to **Deleted Files**.
+
+| When taken over | What it means |
+| --- | --- |
+| Main version stays | The branch did not change this file |
+| New version from the branch | Only the branch changed this file |
+| New file | The file was made in the branch |
+| Both changed: choose one | The main version changed after the branch began. Select the file, and click **Use from Branch** or **Keep Main Version**. SPARK3D can't mix two models |
+| Main file was deleted: choose | Restore it first to use the one from the branch, or click **Keep Main Version** |
+
+Main files must be in work, and not checked out. Either the whole branch is taken over or nothing. New names, moved files and [Part Versions](#pdmPartVersionsButton) that you set in the branch are not taken over.
+
+Files in a branch can't be released. Take the branch over first. The contents of a file are stored only once, so a branch needs hardly any space until you change something.
 
 #### Rename {#pdmRenameButton icon=pdm-rename}
 

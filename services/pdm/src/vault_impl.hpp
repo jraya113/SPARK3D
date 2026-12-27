@@ -77,6 +77,52 @@ struct Vault::Impl {
     [[nodiscard]] std::vector<Link> UsedIn(Id file) const;
     void NotCheckedOut(const FileInfo& f) const;
     [[nodiscard]] int Administrators() const;
+    /// Moves files to another state, also those of a change order.
+    void SetStates(const User& by, const std::vector<Id>& files, State state, const std::string& comment);
+
+    [[nodiscard]] ChangeOrder Order(Id order) const;
+    /// Refuses an order that is no draft any more.
+    [[nodiscard]] ChangeOrder Draft(Id order) const;
+    void Touch(Id order);
+    /// Refuses a file that an open change order holds.
+    void NotInOrder(const FileInfo& f) const;
+    [[nodiscard]] std::vector<OrderFile> OrderFiles(const ChangeOrder& order) const;
+    void AddImpact(const OrderFile& item, const std::set<Id>& together, std::map<std::pair<Id, int>, OrderImpact>& found) const;
+    [[nodiscard]] std::vector<OrderImpact> Impact(const ChangeOrder& order, const std::vector<OrderFile>& files) const;
+    /// A hash of what the reviewers see.
+    [[nodiscard]] std::string Proposal(const std::vector<OrderFile>& files, const std::vector<OrderImpact>& impact) const;
+    void NeedDecisions(const ChangeOrder& order, const std::vector<OrderImpact>& impact) const;
+    void ReleaseOrder(const User& by, const ChangeOrder& order, const std::vector<OrderFile>& files, const std::vector<OrderImpact>& impact,
+                      const std::string& reason);
+    [[nodiscard]] std::string LinesOf(const std::vector<OrderFile>& files) const;
+
+    /// Refuses one that was taken over or dropped.
+    [[nodiscard]] Branch OpenBranch(Id branch) const;
+    /// The folder of the open branch that a file lies in, or nothing.
+    [[nodiscard]] std::optional<std::string> BranchOf(Id file) const;
+    /// The folder below `top` where `path` leads, and the name of the file.
+    Id FolderFor(const User& by, Id top, const std::string& path, std::string& name);
+    /// A new file with the contents of another one, which the vault stores only once.
+    Id CopyFile(const User& by, const FetchItem& from, Id top, const std::string& path, const std::string& comment);
+    /// The properties, counts and parts of a version. `instead` names the files that take the place of others.
+    void CopyFacts(Id from, Id to, const std::map<Id, Id>& instead);
+    [[nodiscard]] std::vector<BranchFile> BranchFiles(const Branch& branch) const;
+    /// Leaves out those that the branch has already.
+    void CopyIntoBranch(const User& by, const Branch& branch, const std::vector<FetchItem>& list);
+    /// Refuses a model that would not find its parts from its place in the main version.
+    void NeedSamePlaces(const Branch& branch, const BranchFile& item) const;
+    /// What changes in the main version. Refuses it when something is in the way.
+    [[nodiscard]] std::vector<BranchFile> ToTakeOver(const Branch& branch, const BranchChoice& choice) const;
+    void CloseBranch(const User& by, const Branch& branch, BranchState state);
+    /// The empty folders of branches that are over. They stay for the deleted files in them.
+    [[nodiscard]] std::set<Id> ClosedFolders() const;
+
+    /// Adds a line to the record about releases. `order` is 0 without a change order.
+    void Audit(const User& by, const std::string& action, const std::string& reason, const std::string& files, Id order = 0);
+    [[nodiscard]] std::vector<AuditRecord> RecordOf(Id order) const;
+    [[nodiscard]] bool IsRecordIntact() const;
+    /// The right contents arrived again.
+    void Repaired(const std::string& content, const std::filesystem::path& folder);
     void StorePassword(const std::string& name, const std::string& password);
     void InsertUser(const UserInfo& user, const std::string& password);
 };

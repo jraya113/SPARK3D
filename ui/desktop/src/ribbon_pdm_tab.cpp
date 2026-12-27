@@ -43,7 +43,9 @@ void DesktopWorkspace::BuildPdmTab() {
     auto* connectButton = large("pdmConnectButton", tr("Connect"), "pdm-connect", C::Connect, tr("Opens a vault in Google Drive, on this computer or on a server"));
     auto* server = MakeSmallButtons(this, {item("pdmUsersButton", tr("Users"), "pdm-users", C::Users, tr("Sets who may use the vault, and what they may do")),
                                            item("pdmServerInfoButton", tr("Server Info"), "pdm-server-info", C::ServerInfo,
-                                                tr("Shows the server, and backs up or stops the one on this computer"))});
+                                                tr("Shows the server, and backs up or stops the one on this computer")),
+                                           item("pdmStorageButton", tr("Storage"), "pdm-storage", C::Storage,
+                                                tr("Checks the files in the vault for damage, repairs them and deletes unused ones"))});
     auto* document = large("pdmAddDocumentButton", tr("Add This\nDocument"), "pdm-add-document", C::AddDocument,
                            tr("Puts the open document and its parts into the vault"));
     auto* add = MakeSmallButtons(this, {item("pdmAddFilesButton", tr("Add Files"), "pdm-add-files", C::AddFiles, tr("Puts files from this computer into the vault")),
@@ -56,11 +58,15 @@ void DesktopWorkspace::BuildPdmTab() {
                                               tr("Brings the newest version and all its parts to this computer")),
                                          item("pdmGetVersionButton", tr("Get Version"), "pdm-get-version", C::GetVersion,
                                               tr("Brings an older version to this computer, with its parts as they were"))});
+    auto* branches = large("pdmBranchesButton", tr("Branches"), "pdm-branches", C::Branches,
+                           tr("Tries out a change beside the main version, and then takes it over or drops it"));
     auto* open = large("pdmOpenButton", tr("Open"), "pdm-open", C::Open, tr("Opens the file in the 3D view"));
     auto* place = large("pdmPlaceButton", tr("Place in\nAssembly"), "pdm-place", C::Place, tr("Places the part into the open assembly"));
     auto* release = large("pdmReleaseButton", tr("Release"), "pdm-release", C::Release, tr("Approves files for production and locks them"));
     auto* revision = large("pdmNewRevisionButton", tr("New\nRevision"), "pdm-new-revision", C::NewRevision,
                            tr("Opens released files for changes under the next letter"));
+    auto* orders = large("pdmOrdersButton", tr("Change\nOrders"), "pdm-orders", C::Orders,
+                         tr("Reviews, approves and releases several files as one change, and shows which assemblies it affects"));
     auto* states = MakeSmallButtons(this, {item("pdmToReviewButton", tr("Send to Review"), "pdm-to-review", C::ToReview, tr("Asks for files to be checked and released")),
                                            item("pdmToWorkButton", tr("Back to Work"), "pdm-to-work", C::ToInWork, tr("Lets files be changed again")),
                                            item("pdmObsoleteButton", tr("Make Obsolete"), "pdm-obsolete", C::Obsolete, tr("Marks files that should no longer be used"))});
@@ -83,9 +89,9 @@ void DesktopWorkspace::BuildPdmTab() {
                         tr("Lists the shared views with their links and comments, and ends sharing"));
     auto* tab = MakeRibbonTab(ribbon_, {{tr("Vault"), {connectButton, server}, true},
                                         {tr("Add"), {document, add}},
-                                        {tr("Work"), {checkOut, checkIn, work}, true},
+                                        {tr("Work"), {checkOut, checkIn, work, branches}, true},
                                         {tr("Use"), {open, place, structure}},
-                                        {tr("Release"), {release, revision, states}},
+                                        {tr("Release"), {release, revision, states, orders}},
                                         {tr("Share"), {share, views}},
                                         {tr("Manage"), {names, removal}}});
     pdmTabIndex_ = ribbon_->addTab(tab, tr("PDM"));

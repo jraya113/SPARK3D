@@ -73,6 +73,35 @@ CREATE TABLE IF NOT EXISTS counted_versions (version INTEGER PRIMARY KEY REFEREN
 CREATE TABLE IF NOT EXISTS follows (
     file INTEGER NOT NULL REFERENCES files (id), target INTEGER NOT NULL REFERENCES files (id), follow INTEGER NOT NULL,
     version INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (file, target)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS content_checks (content TEXT PRIMARY KEY, time INTEGER NOT NULL, problem INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS given_up (id TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS change_orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, reason TEXT NOT NULL, state INTEGER NOT NULL, author TEXT NOT NULL,
+    created INTEGER NOT NULL, changed INTEGER NOT NULL, proposal TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS order_files (
+    change_order INTEGER NOT NULL REFERENCES change_orders (id), file INTEGER NOT NULL REFERENCES files (id), action INTEGER NOT NULL,
+    version INTEGER NOT NULL DEFAULT 0, revision TEXT NOT NULL DEFAULT '', before_version INTEGER NOT NULL DEFAULT 0,
+    before_revision TEXT NOT NULL DEFAULT '', PRIMARY KEY (change_order, file)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS order_file ON order_files (file);
+CREATE TABLE IF NOT EXISTS order_decisions (
+    change_order INTEGER NOT NULL REFERENCES change_orders (id), file INTEGER NOT NULL REFERENCES files (id), version INTEGER NOT NULL,
+    PRIMARY KEY (change_order, file, version)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS order_impact (
+    change_order INTEGER NOT NULL REFERENCES change_orders (id), file INTEGER NOT NULL REFERENCES files (id), version INTEGER NOT NULL,
+    state INTEGER NOT NULL, revision TEXT NOT NULL, part TEXT NOT NULL, distance INTEGER NOT NULL, top INTEGER NOT NULL, effect INTEGER NOT NULL,
+    PRIMARY KEY (change_order, file, version)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS audit (
+    id INTEGER PRIMARY KEY, time INTEGER NOT NULL, user TEXT NOT NULL, change_order INTEGER NOT NULL, action TEXT NOT NULL,
+    reason TEXT NOT NULL, files TEXT NOT NULL, hash TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS audit_order ON audit (change_order);
+CREATE TRIGGER IF NOT EXISTS audit_stays BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'The record about releases never changes.'); END;
+CREATE TRIGGER IF NOT EXISTS audit_is_kept BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'The record about releases never changes.'); END;
+CREATE TABLE IF NOT EXISTS branches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, author TEXT NOT NULL, created INTEGER NOT NULL, closed INTEGER NOT NULL,
+    state INTEGER NOT NULL, folder INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS branch_files (
+    branch INTEGER NOT NULL REFERENCES branches (id), file INTEGER NOT NULL REFERENCES files (id), origin INTEGER NOT NULL REFERENCES files (id),
+    base INTEGER NOT NULL, PRIMARY KEY (branch, file)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS shapes (content TEXT PRIMARY KEY, shape TEXT NOT NULL) WITHOUT ROWID;
 )";
 
@@ -229,8 +258,11 @@ void Vault::SetPassword(const User& by, const std::string& name, const std::stri
 std::vector<FolderInfo> Vault::Folders() const {
     std::vector<FolderInfo> folders;
     auto rows = impl_->db.Query("SELECT id, parent, name FROM folders ORDER BY key");
+    const auto closed = impl_->ClosedFolders();
     while (rows.Next()) {
-        folders.push_back({rows.Number(0), rows.Number(1), rows.Text(2)});
+        if (!closed.contains(rows.Number(0))) {
+            folders.push_back({rows.Number(0), rows.Number(1), rows.Text(2)});
+        }
     }
     return folders;
 }
@@ -439,6 +471,7 @@ void Vault::DeleteFiles(const User& by, const std::vector<Id>& files) {
         if (f.state == State::Released) {
             Need(by, Role::Administrator);
         }
+        impl_->NotInOrder(f);
         if (const auto user = impl_->UserOf(file, true, together)) {
             throw VaultError(f.path + " cannot be deleted, because " + *user + " uses it.");
         }
@@ -514,7 +547,11 @@ fs::path Vault::IncomingFolder() const {
 
 bool Vault::HasContent(const std::string& hash) const {
     std::error_code failed;
-    return fs::is_regular_file(ContentPath(hash), failed) || FindRemote(hash).has_value();
+    if (FindRemote(hash)) {
+        return true;
+    }
+    // One that is known to be damaged is wanted again.
+    return fs::is_regular_file(ContentPath(hash), failed) && !impl_->db.Query("SELECT 1 FROM content_checks WHERE content = ? AND problem != 0", hash).Next();
 }
 
 // --- A copy of a vault that lives in a cloud storage ---------------------------------------------
@@ -560,6 +597,11 @@ void Vault::AddRemote(const std::string& hash, const RemoteContent& content) {
     impl_->db.Run("INSERT OR IGNORE INTO remote_contents (content, id, size) VALUES (?, ?, ?)", hash, content.id, content.size);
 }
 
+void Vault::ReplaceRemote(const std::string& hash, const RemoteContent& content) {
+    static_cast<void>(ContentPath(hash));
+    impl_->db.Run("INSERT OR REPLACE INTO remote_contents (content, id, size) VALUES (?, ?, ?)", hash, content.id, content.size);
+}
+
 void Vault::SetTime(std::int64_t time) noexcept {
     impl_->time = time;
 }
@@ -591,6 +633,7 @@ void Vault::AcceptContent(const fs::path& upload, const std::string& hash) {
     if (failed) {
         throw VaultError("The server could not store the file: " + failed.message());
     }
+    impl_->Repaired(hash, folder_);
 }
 
 void Vault::BackUp(const fs::path& folder) const {
@@ -619,6 +662,9 @@ void Vault::BackUp(const fs::path& folder) const {
             const fs::path target = folder / "contents" / hash.substr(0, 2) / hash;
             if (fs::exists(target, failed)) {
                 continue;
+            }
+            if (!fs::exists(ContentPath(hash), failed)) {
+                throw VaultError("The backup is not complete, because a file in the vault is damaged or missing. Storage in the PDM tab repairs it.");
             }
             fs::create_directories(target.parent_path(), failed);
             fs::path partial = target;

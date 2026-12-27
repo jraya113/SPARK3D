@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/services/pdm/branches.hpp"
+#include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
 #include <filesystem>
@@ -14,7 +16,7 @@ namespace spark3d::services::pdm {
 /// The rules for changes. An older entry of a vault in a cloud storage is repeated with the rules of its time.
 /// 1: Nobody checks whether assemblies contain each other, and a release can change what an earlier one holds.
 /// 2: The vault refuses both.
-inline constexpr int kRules = 2;
+inline constexpr int kRules = 5;
 
 /// The vault itself: a folder with a database and the contents of every version. Only the server
 /// uses it. Each call either does everything it was asked for or changes nothing, and throws
@@ -105,6 +107,34 @@ public:
     void SetFollow(const User& by, Id file, const std::vector<Id>& parts, Follow follow, int version);
     [[nodiscard]] static bool MayMove(State from, State to, Role role);
 
+    // --- Change orders ---
+    [[nodiscard]] std::vector<ChangeOrder> Orders() const; // Newest first
+    /// With what the order affects now, or did when it was released.
+    [[nodiscard]] OrderDetails Order(Id order) const;
+    Id AddOrder(const User& by, const std::string& title, const std::string& reason);
+    void RewriteOrder(const User& by, Id order, const std::string& title, const std::string& reason);
+    /// A file can be in one open order at a time.
+    void AddToOrder(const User& by, Id order, const std::vector<Id>& files, OrderAction action);
+    void TakeFromOrder(const User& by, Id order, const std::vector<Id>& files);
+    /// These assemblies may keep the old version of a part that the order releases or makes obsolete.
+    void KeepOldVersion(const User& by, Id order, const std::vector<Id>& assemblies, const std::string& reason);
+    /// The review locks the files. A release is refused when it affects something that the reviewers did not see.
+    void MoveOrder(const User& by, Id order, OrderState to, const std::string& reason);
+    [[nodiscard]] static bool MayMove(OrderState from, OrderState to, Role role);
+
+    // --- Branches ---
+    [[nodiscard]] std::vector<Branch> Branches() const; // The open ones first
+    /// How the files of an open branch differ from the main version.
+    [[nodiscard]] std::vector<BranchFile> FilesOfBranch(Id branch) const;
+    /// Copies files with all their parts, as they are now, into a folder below kBranchFolder. The contents are stored once.
+    Id StartBranch(const User& by, const std::string& name, const std::vector<Id>& files);
+    /// The same for an open branch. What it has already stays as it is there.
+    void AddToBranch(const User& by, Id branch, const std::vector<Id>& files);
+    /// What changed in the branch becomes the newest version of the main files, all of it or nothing.
+    void TakeOver(const User& by, Id branch, const BranchChoice& choice, const std::string& comment);
+    /// Its files go to the deleted ones.
+    void DropBranch(const User& by, Id branch);
+
     // --- Views that open in a web browser ---
     /// Shares contents that were uploaded before. `days` 0 keeps the view until it is deleted.
     SharedView ShareView(const User& by, const std::string& name, const std::string& content, int days);
@@ -131,6 +161,7 @@ public:
     void StoreShapes(const User& by, const std::map<std::string, std::string>& shapes);
 
     // --- Contents, named by their SHA-256 ---
+    /// False for contents that are known to be damaged.
     [[nodiscard]] bool HasContent(const std::string& hash) const;
     /// Throws for a text that is not a hash, so that nothing else is ever reached.
     [[nodiscard]] std::filesystem::path ContentPath(const std::string& hash) const;
@@ -138,6 +169,31 @@ public:
     [[nodiscard]] std::filesystem::path IncomingFolder() const;
     /// Takes over a complete upload whose hash has been checked.
     void AcceptContent(const std::filesystem::path& upload, const std::string& hash);
+
+    // --- Care for the storage ---
+    /// Contents that a version or a shared view needs, each once.
+    struct NeededContent {
+        std::string content;
+        Id file = 0; // Has them. 0 for a shared view
+        int version = 0;
+        std::int64_t size = 0;
+        std::string remote; // The ID in the cloud storage
+    };
+    [[nodiscard]] std::vector<NeededContent> NeededContents() const;
+    /// What to tell the user about contents that have a problem.
+    [[nodiscard]] StorageProblem ProblemWith(const NeededContent& content, bool isMissing) const;
+    [[nodiscard]] StorageReport Storage() const;
+    /// Reads contents that were not read after `since`, until it read `mostBytes`. Damaged ones are set aside, so that
+    /// anyone who has the right ones can send them again.
+    StorageStep CheckContents(const User& by, std::int64_t since, std::int64_t mostBytes);
+    /// Deletes uploads that no version uses, once they are kDaysUnused days old.
+    Cleaned CleanUp(const User& by);
+    /// Someone is about to use contents that are here already, so that CleanUp leaves them.
+    void KeepContent(const std::string& hash);
+    void LogRepair(const User& by, const std::vector<std::string>& contents);
+    /// Contents in the cloud storage that nobody may name any more, because they are deleted next.
+    void GiveUp(const User& by, const std::vector<std::string>& ids);
+    [[nodiscard]] bool IsGivenUp(const std::string& id) const;
 
     // --- A copy of a vault that lives in a cloud storage ---
     /// How far the copy has followed the history of the vault.
@@ -156,6 +212,8 @@ public:
     void MoveTo(const Position& position);
     [[nodiscard]] std::optional<RemoteContent> FindRemote(const std::string& hash) const;
     void AddRemote(const std::string& hash, const RemoteContent& content);
+    /// The same for contents that were damaged or missing there.
+    void ReplaceRemote(const std::string& hash, const RemoteContent& content);
     /// Changes get this time instead of the present one, so that every copy says the same. 0 ends it.
     void SetTime(std::int64_t time) noexcept;
     /// Changes follow the rules that SPARK3D had when they were made, see kRules.

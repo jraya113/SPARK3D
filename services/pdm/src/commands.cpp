@@ -3,6 +3,8 @@
 
 #include "wire.hpp"
 
+#include <QDateTime>
+
 #include <functional>
 #include <map>
 #include <set>
@@ -41,11 +43,23 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
              }
              return done([&] { vault.SetFollow(user, number("file"), request.value("parts", std::vector<Id>{}), static_cast<Follow>(follow), package::WholeNumber(request, "version", 0)); });
          }},
+        {"storage", [&] { return json(vault.Storage()); }},
+        {"check-storage",
+         [&] {
+             constexpr std::int64_t kAtOnce = 64LL * 1024 * 1024; // Others wait meanwhile.
+             const auto since = number("since");
+             return json(vault.CheckContents(user, since > 0 ? since : QDateTime::currentSecsSinceEpoch(), kAtOnce));
+         }},
+        {"clean-up", [&] { return json(vault.CleanUp(user)); }},
+        {"replace-contents", [&] { return done([&] { vault.LogRepair(user, request.value("contents", std::vector<std::string>{})); }); }},
+        {"give-up", [&] { return done([&] { vault.GiveUp(user, request.value("ids", std::vector<std::string>{})); }); }},
         {"missing",
          [&] {
              json missing = json::array();
              for (const auto& hash : request.value("contents", std::vector<std::string>{})) {
-                 if (!vault.HasContent(hash)) {
+                 if (vault.HasContent(hash)) {
+                     vault.KeepContent(hash);
+                 } else {
                      missing.push_back(hash);
                  }
              }
@@ -71,6 +85,35 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
              return done([&] { vault.SetState(user, files(), static_cast<State>(state), text("comment")); });
          }},
         {"revise", [&] { return done([&] { vault.Revise(user, files(), text("comment")); }); }},
+        {"branches", [&] { return json(vault.Branches()); }},
+        {"branch-files", [&] { return json(vault.FilesOfBranch(number("branch"))); }},
+        {"start-branch", [&] { return json{{"id", vault.StartBranch(user, text("name"), files())}}; }},
+        {"add-to-branch", [&] { return done([&] { vault.AddToBranch(user, number("branch"), files()); }); }},
+        {"take-over",
+         [&] {
+             const BranchChoice choice{request.value("take", std::vector<Id>{}), request.value("leave", std::vector<Id>{})};
+             return done([&] { vault.TakeOver(user, number("branch"), choice, text("comment")); });
+         }},
+        {"drop-branch", [&] { return done([&] { vault.DropBranch(user, number("branch")); }); }},
+        {"orders", [&] { return json(vault.Orders()); }},
+        {"order", [&] { return json(vault.Order(number("order"))); }},
+        {"add-order", [&] { return json{{"id", vault.AddOrder(user, text("title"), text("reason"))}}; }},
+        {"rewrite-order", [&] { return done([&] { vault.RewriteOrder(user, number("order"), text("title"), text("reason")); }); }},
+        {"add-to-order",
+         [&] {
+             const auto action = request.value("obsolete", false) ? OrderAction::MakeObsolete : OrderAction::Release;
+             return done([&] { vault.AddToOrder(user, number("order"), files(), action); });
+         }},
+        {"take-from-order", [&] { return done([&] { vault.TakeFromOrder(user, number("order"), files()); }); }},
+        {"keep-old-version", [&] { return done([&] { vault.KeepOldVersion(user, number("order"), files(), text("reason")); }); }},
+        {"move-order",
+         [&] {
+             const int state = package::WholeNumber(request, "state", -1);
+             if (state < 0 || state > static_cast<int>(OrderState::Cancelled)) {
+                 throw VaultError("There is no such state.");
+             }
+             return done([&] { vault.MoveOrder(user, number("order"), static_cast<OrderState>(state), text("reason")); });
+         }},
         {"share-view", [&] { return json(vault.ShareView(user, text("name"), text("content"), package::WholeNumber(request, "days", 0))); }},
         {"shared-views", [&] { return json(vault.SharedViews(user)); }},
         {"delete-shared-view", [&] { return done([&] { vault.DeleteSharedView(user, number("view")); }); }},
@@ -85,7 +128,9 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
 bool IsChange(const std::string& command) {
     static const std::set<std::string> kChanges{"add-folder", "rename-folder", "delete-folder", "rename-file",    "move-file", "delete-files",
                                                 "restore-file", "check-out",   "undo-check-out", "commit",        "roll-back", "set-state",
-                                                "revise",     "follow"};
+                                                "revise",     "follow",       "give-up",        "replace-contents",
+                                                "add-order",  "rewrite-order", "add-to-order",  "take-from-order", "keep-old-version", "move-order",
+                                                "start-branch", "take-over",    "drop-branch",     "add-to-branch"};
     return kChanges.contains(command);
 }
 

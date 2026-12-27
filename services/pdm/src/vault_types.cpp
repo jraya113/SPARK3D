@@ -1,5 +1,7 @@
 #include "spark3d/services/pdm/vault_types.hpp"
 
+#include "spark3d/services/pdm/change_orders.hpp"
+
 #include "spark3d/services/pdm/vault.hpp"
 
 #include <QString>
@@ -26,6 +28,18 @@ std::string NameOf(State state) {
     case State::InReview: return "In Review";
     case State::Released: return "Released";
     case State::Obsolete: return "Obsolete";
+    }
+    return {};
+}
+
+std::string NameOf(OrderState state) {
+    switch (state) {
+    case OrderState::Draft: return "Draft";
+    case OrderState::InReview: return "In Review";
+    case OrderState::Approved: return "Approved";
+    case OrderState::Released: return "Released";
+    case OrderState::Obsolete: return "Obsolete";
+    case OrderState::Cancelled: return "Cancelled";
     }
     return {};
 }
