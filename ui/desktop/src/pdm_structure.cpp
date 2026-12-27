@@ -146,7 +146,12 @@ void PdmStructureDialog::Show(const Structure& structure) {
     const bool isEmpty = structure_.links.empty();
     export_->setEnabled(!isEmpty);
     if (kind_ == Kind::WhereUsed) {
-        state_->setText(isEmpty ? tr("Nothing in the vault uses %1.").arg(name_) : tr("Bold assemblies are not part of any other."));
+        QString text = isEmpty ? tr("Nothing in the vault uses %1.").arg(name_) : tr("Bold assemblies are not part of any other.");
+        if (std::ranges::any_of(structure_.links, [](const auto& link) { return link.quantity == kNotCounted; })) {
+            text += QLatin1Char(' ') + tr("A question mark stands where nobody has counted the parts yet. This happens when someone who may change files opens the "
+                                          "Parts List of that assembly.");
+        }
+        state_->setText(text);
     } else if (!structure_.notCounted.empty()) {
         state_->setText(tr("A question mark stands where nobody has counted the parts yet. This happens when someone who may change files opens this list."));
     } else {

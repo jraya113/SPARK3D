@@ -30,6 +30,7 @@ protected:
     /// Why the entries cannot be used, or nothing.
     [[nodiscard]] virtual QString Problem() const { return {}; }
     void Finish(); // Adds the message and the buttons
+    void MakeRoom(); // Grows when its buttons or texts need more, as with the large letters of a tablet
     void Fit();    // Makes the dialog as high as its fields need now
 
     QFormLayout* form_ = nullptr;

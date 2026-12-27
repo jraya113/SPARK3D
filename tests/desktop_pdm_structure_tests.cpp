@@ -16,7 +16,7 @@ namespace {
 class DesktopPdmStructureTest : public DesktopPdmTest {
 protected:
     /// Checks a file in as someone else, with how often it holds others.
-    pdm::Id Store(const std::string& path, const std::map<std::string, int>& counts, pdm::Id file = 0) {
+    pdm::Id Store(const std::string& path, const std::map<std::string, int>& counts, pdm::Id file = 0, bool isCounted = true) {
         const QByteArray text = QByteArray::fromStdString(path + std::to_string(++number));
         const std::string hash = QCryptographicHash::hash(text, QCryptographicHash::Sha256).toHex().toStdString();
         const auto upload = vault->IncomingFolder() / ("structure" + std::to_string(number));
@@ -28,13 +28,15 @@ protected:
         item.file = file;
         item.path = path;
         item.content = hash;
-        item.isCounted = true;
-        item.counts = counts;
+        item.isCounted = isCounted;
+        if (isCounted) {
+            item.counts = counts;
+        }
         for (const auto& [part, count] : counts) {
             item.uses.push_back(part);
         }
         if (file == 0) {
-            if (!counts.empty()) {
+            if (isCounted && !counts.empty()) {
                 item.standardParts = {{"library:iso-4017?size=M8&length=30", 4}};
             }
             return vault->CommitFiles(ben, {{item}, "First", false, "elsewhere"}).front();
@@ -120,6 +122,64 @@ TEST_F(DesktopPdmStructureTest, ListsPartsAndUsesAtAllLevels) {
         EXPECT_TRUE(car->font(0).bold());
         EXPECT_FALSE(Line(&list, QStringLiteral("axle.SPARKS"))->font(0).bold());
     });
+}
+
+TEST_F(DesktopPdmStructureTest, WhereUsedExplainsAQuestionMark) {
+    Store("wheel.SPARK", {});
+    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Connect();
+    const auto see = [&](const QString& quantity, bool isExplained) {
+        SelectFile(QStringLiteral("wheel.SPARK"));
+        See("pdmWhereUsedButton", [&](QTreeWidget&, QTreeWidget& list, QDialog& dialog) {
+            const auto* line = Line(&list, QStringLiteral("axle.SPARKS"));
+            const auto* old = Line(&list, QStringLiteral("old.SPARKS"));
+            ASSERT_TRUE(line);
+            EXPECT_EQ((old ? old : line)->text(1), quantity);
+            const auto* state = dialog.findChild<QLabel*>(QStringLiteral("pdmStructureState"));
+            EXPECT_EQ(state->text().contains(QStringLiteral("question mark")), isExplained) << state->text().toStdString();
+        });
+    };
+    see(QStringLiteral("2"), false);
+    Store("old.SPARKS", {{"wheel.SPARK", 1}}, 0, false); // As an older version of SPARK3D checked it in
+    see(QStringLiteral("?"), true);
+}
+
+TEST_F(DesktopPdmStructureTest, ButtonsAndHeadingsAreWholeInLargeLetters) {
+    Store("wheel.SPARK", {});
+    Connect();
+    SelectFile(QStringLiteral("wheel.SPARK"));
+    const QFont before = QApplication::font();
+    QFont large = before;
+    large.setPixelSize(17);
+    QApplication::setFont(large);
+    for (const char* command : {"pdmBranchesButton", "pdmOrdersButton"}) {
+        Next<QDialog>([&](QDialog& dialog) {
+            auto* table = dialog.findChildren<QTableWidget*>().front();
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return table->isEnabled(); }, 20000));
+            for (const auto* button : dialog.findChildren<QPushButton*>()) {
+                EXPECT_GE(button->width(), button->sizeHint().width()) << button->text().toStdString();
+            }
+            for (const auto* text : dialog.findChildren<QLabel*>()) {
+                if (text->isVisible() && !text->text().isEmpty()) {
+                    EXPECT_GE(text->height(), text->heightForWidth(text->width())) << text->text().toStdString();
+                }
+            }
+            for (const auto* list : dialog.findChildren<QTableWidget*>()) {
+                for (int i = 0; i < list->columnCount(); ++i) {
+                    if (list->horizontalHeader()->sectionResizeMode(i) == QHeaderView::Interactive) {
+                        EXPECT_GE(list->columnWidth(i), list->horizontalHeader()->sectionSizeHint(i)) << list->objectName().toStdString() << ' ' << i;
+                    }
+                }
+            }
+            if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+                dialog.grab().save(pictures + QStringLiteral("/large-") + dialog.objectName() + QStringLiteral(".png"));
+            }
+            dialog.reject();
+        });
+        Click(command);
+        Settle();
+    }
+    QApplication::setFont(before);
 }
 
 TEST_F(DesktopPdmStructureTest, AnAssemblyKeepsTheVersionThatWasChosen) {
