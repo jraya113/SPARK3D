@@ -1,6 +1,7 @@
 #include "spark3d/aircraft/own_design.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -508,8 +509,8 @@ std::optional<DroneSize> DroneSizeOf(const std::string& data) {
         }
         const json& s = in.at("size");
         return DroneSize{
-            in.at("name").get<std::string>(),  s.at("motorCount").get<int>(),     s.at("diagonalMm").get<double>(),
-            s.at("motorInFront").get<bool>(),  s.at("propellerMm").get<double>(), s.at("cells").get<int>(),
+            in.at("name").get<std::string>(),  package::WholeNumber(s.at("motorCount")),     s.at("diagonalMm").get<double>(),
+            s.at("motorInFront").get<bool>(),  s.at("propellerMm").get<double>(), package::WholeNumber(s.at("cells")),
             s.at("capacityMah").get<double>(), s.at("payloadKg").get<double>(),   s.at("thrustToWeight").get<double>()};
     } catch (const std::exception&) {
         return std::nullopt;
@@ -527,7 +528,7 @@ std::optional<AirplaneSize> AirplaneSizeOf(const std::string& data) {
             in.at("name").get<std::string>(),   s.at("spanMm").get<double>(),      s.at("rootChordMm").get<double>(),
             s.at("tipChordMm").get<double>(),   s.at("sweepDeg").get<double>(),    s.at("dihedralDeg").get<double>(),
             s.at("airfoil").get<std::string>(), s.at("lowWing").get<bool>(),       s.at("lengthMm").get<double>(),
-            s.at("bodyWidthMm").get<double>(),  s.at("propellerMm").get<double>(), s.at("cells").get<int>(),
+            s.at("bodyWidthMm").get<double>(),  s.at("propellerMm").get<double>(), package::WholeNumber(s.at("cells")),
             s.at("capacityMah").get<double>(),  s.at("payloadKg").get<double>()};
     } catch (const std::exception&) {
         return std::nullopt;

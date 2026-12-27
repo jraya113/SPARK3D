@@ -1,6 +1,7 @@
 #include "spark3d/document/browser_notes.hpp"
 
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -29,7 +30,7 @@ BrowserNotes Parse(std::string_view text) {
     try {
         const json j = json::parse(text);
         for (const auto& each : j.value("folders", json::array())) {
-            notes.folders.push_back({each.at("id").get<int>(), each.at("name").get<std::string>(),
+            notes.folders.push_back({package::WholeNumber(each.at("id")), each.at("name").get<std::string>(),
                                      each.at("features").get<std::vector<std::string>>()});
         }
         notes.bodyNames = j.value("bodyNames", notes.bodyNames);

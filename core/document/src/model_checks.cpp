@@ -9,6 +9,7 @@
 #include "spark3d/kernel/related_items.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/surface_heal.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -154,7 +155,7 @@ kernel::Result<std::vector<ModelCheck>> ParseChecks(std::string_view text) {
         if (j.value("format", "") != "spark3d-checks") {
             return Out::Failure("This is no file with checks");
         }
-        if (j.value("version", 0) > 1) {
+        if (package::WholeNumber(j, "version", 0) > 1) {
             return Out::Failure("The checks come from a newer version of the program");
         }
         std::vector<ModelCheck> out;

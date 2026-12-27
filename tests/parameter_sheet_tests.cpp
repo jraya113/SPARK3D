@@ -1,6 +1,7 @@
 // Parameters from a CSV or Excel file.
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
+#include "spark3d/package/package.hpp"
 
 #ifdef SPARK3D_HAS_EXCEL
 #include <OpenXLSX.hpp>
@@ -11,7 +12,10 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
+#include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -206,6 +210,45 @@ TEST_F(ParameterFileTest, RefusesWhatOnlyLooksLikeExcel) {
     std::ofstream(file) << "width,40\n";
     EXPECT_FALSE(ReadParameterSheet(file));
     std::ofstream(file, std::ios::trunc) << "";
+    EXPECT_FALSE(ReadParameterSheet(file));
+}
+
+TEST_F(ParameterFileTest, ExcelCellWithoutAddressIsAnError) {
+    const auto file = folder / "sizes.xlsx";
+    ASSERT_TRUE(WriteParameterSheet({{"Width", "12.5", 12.5, true, {}}}, file).ok);
+    std::ostringstream bytes;
+    bytes << std::ifstream(file, std::ios::binary).rdbuf();
+    const std::string whole = bytes.str();
+    const auto good = spark3d::package::Reader::Open(whole);
+    ASSERT_TRUE(good);
+    std::vector<spark3d::package::Entry> entries;
+    for (const char* name : {"[Content_Types].xml", "_rels/.rels", "docProps/app.xml", "docProps/core.xml", "xl/_rels/workbook.xml.rels",
+                             "xl/sharedStrings.xml", "xl/styles.xml", "xl/theme/theme1.xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml"}) {
+        if (auto data = good->Read(name)) {
+            entries.push_back({name, *std::move(data)});
+        }
+    }
+    const auto save = [&] { std::ofstream(file, std::ios::binary | std::ios::trunc) << spark3d::package::Write(entries).value(); };
+    save();
+    ASSERT_TRUE(ReadParameterSheet(file).ok) << ReadParameterSheet(file).error;
+    std::string& sheet = entries.back().data;
+    const std::size_t address = sheet.find("r=\"B2\"");
+    ASSERT_NE(address, std::string::npos);
+    sheet.replace(address, 6, "r=\"b?\"");
+    save();
+    EXPECT_FALSE(ReadParameterSheet(file));
+}
+
+TEST_F(ParameterFileTest, ExcelFileThatSaysItIsHugeIsAnError) {
+    const auto file = folder / "sizes.xlsx";
+    ASSERT_TRUE(WriteParameterSheet({{"Width", "12.5", 12.5, true, {}}}, file).ok);
+    std::ostringstream read;
+    read << std::ifstream(file, std::ios::binary).rdbuf();
+    std::string bytes = read.str();
+    const std::size_t entry = bytes.find("PK\x01\x02");
+    ASSERT_NE(entry, std::string::npos);
+    bytes[entry + 27] = '\x60'; // The unpacked size of the first entry, now 1.6 GB
+    std::ofstream(file, std::ios::binary | std::ios::trunc) << bytes;
     EXPECT_FALSE(ReadParameterSheet(file));
 }
 #endif

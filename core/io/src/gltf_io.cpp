@@ -1,5 +1,6 @@
 #include "mesh_parts.hpp"
 #include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/package.hpp"
 #include "spark3d/process/process_runner.hpp"
 
@@ -188,7 +189,7 @@ private:
         if (!value.is_number_unsigned()) {
             throw std::runtime_error("an index is not a non-negative integer");
         }
-        return value.get<std::size_t>();
+        return package::WholeNumber<std::size_t>(value);
     }
 
     /// Only takes data from inside the file and from files beside it. Anything else could make a

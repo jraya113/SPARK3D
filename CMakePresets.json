@@ -108,6 +108,17 @@
       }
     },
     {
+      "name": "linux-clang-asan",
+      "displayName": "Linux x64 (Clang / Ninja, with checks for memory errors and undefined behavior)",
+      "inherits": "linux-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "SPARK3D_MEMORY_CHECKS": true
+      }
+    },
+    {
       "name": "android-base",
       "hidden": true,
       "inherits": "base",
@@ -212,6 +223,10 @@
       "configurePreset": "linux-clang-release"
     },
     {
+      "name": "linux-clang-asan",
+      "configurePreset": "linux-clang-asan"
+    },
+    {
       "name": "android-arm64-debug",
       "configurePreset": "android-arm64-debug"
     },
@@ -248,6 +263,16 @@
     {
       "name": "linux-clang-debug",
       "configurePreset": "linux-clang-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "linux-clang-asan",
+      "configurePreset": "linux-clang-asan",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0"
+      },
       "output": {
         "outputOnFailure": true
       }

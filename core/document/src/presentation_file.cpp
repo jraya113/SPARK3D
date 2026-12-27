@@ -4,6 +4,7 @@
 #include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/linked_file.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/package.hpp"
 
 #include <nlohmann/json.hpp>
@@ -57,7 +58,7 @@ PresentationViews ViewsFrom(const json& views) {
     std::set<int> ids;
     for (const auto& j : views) {
         PresentationView view;
-        view.id = j.at("id").get<int>();
+        view.id = package::WholeNumber(j.at("id"));
         if (view.id < 1 || !ids.insert(view.id).second) {
             throw std::runtime_error("two views have the same number");
         }
@@ -163,13 +164,13 @@ kernel::Result<PresentationFile> LoadPresentation(const std::filesystem::path& p
         return Out::Failure("This file is not a SPARK3D presentation, or it is damaged");
     }
     try {
-        if (j.at("version").get<int>() > kPresentationFileVersion) {
+        if (package::WholeNumber(j.at("version")) > kPresentationFileVersion) {
             return Out::Failure("This presentation was saved by a newer version of SPARK3D");
         }
         PresentationFile out;
         out.model = LinkedFile(path, j.at("model").get<std::string>());
         out.views = ViewsFrom(j.at("views"));
-        out.shown = j.at("shown").get<int>();
+        out.shown = package::WholeNumber(j.at("shown"));
         if (!out.views.Find(out.shown)) {
             out.shown = out.views.views.front().id;
         }

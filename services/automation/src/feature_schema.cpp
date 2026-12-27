@@ -6,6 +6,7 @@
 #include "spark3d/document/space_sketch.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/profiles.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/rocketry/materials.hpp"
 
 #include <algorithm>
@@ -902,7 +903,7 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
                 if (!move.is_array() || move.size() != 5 || !std::all_of(move.begin(), move.end(), [](const auto& n) { return n.is_number(); })) {
                     throw ApiError("Each of the moves must be [row, column, x, y, z]");
                 }
-                f.pointMoves.push_back({move[0].template get<int>(), move[1].template get<int>(),
+                f.pointMoves.push_back({package::WholeNumber(move[0]), package::WholeNumber(move[1]),
                                         {move[2].template get<double>(), move[3].template get<double>(), move[4].template get<double>()}});
             }
         } else if (key == "places" && f.type == FeatureType::MeshEdit) {

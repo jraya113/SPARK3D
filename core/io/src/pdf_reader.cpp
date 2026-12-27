@@ -34,6 +34,7 @@ using kernel::Vec2;
 constexpr std::size_t kLargestFile = 512U << 20U;
 constexpr std::size_t kLargestStream = 128U << 20U; // After unpacking
 constexpr std::size_t kMostUnpacked = 512U << 20U;  // Of the whole file
+constexpr double kMostObjects = 1.0e9;                // The highest number of an object
 constexpr std::size_t kMostCurves = 200000;
 constexpr int kDeepest = 32; // Of lists in lists, of groups of pages, and of drawings in drawings
 
@@ -342,11 +343,16 @@ public:
         return pages_.empty() ? "The PDF file has no pages that can be read" : std::string();
     }
 
+    /// The object with this number. A damaged file can name one that no int can hold.
+    [[nodiscard]] std::map<int, Object>::const_iterator ObjectAt(double number) const {
+        return number >= 0.0 && number <= kMostObjects ? objects_.find(static_cast<int>(number)) : objects_.end();
+    }
+
     /// What it means, through any references.
     [[nodiscard]] const Value& Meaning(const Value& value) const {
         const Value* out = &value;
         for (int i = 0; out->Is(Kind::Reference); ++i) {
-            const auto found = objects_.find(static_cast<int>(out->number));
+            const auto found = ObjectAt(out->number);
             if (found == objects_.end() || i > kDeepest) {
                 return kNothing;
             }
@@ -366,7 +372,7 @@ public:
         if (!reference.Is(Kind::Reference)) {
             return std::nullopt;
         }
-        const auto found = objects_.find(static_cast<int>(reference.number));
+        const auto found = ObjectAt(reference.number);
         return found == objects_.end() ? std::nullopt : Unpacked(found->second);
     }
 
@@ -498,7 +504,7 @@ private:
             for (int i = 0; i < static_cast<int>(std::min(count, 1.0e6)) && !index.AtEnd(); ++i) {
                 const Value number = index.Next(false);
                 const Value place = index.Next(false);
-                if (!number.Is(Kind::Number) || !place.Is(Kind::Number) || std::abs(number.number) > 1.0e9 || place.number < 0.0 ||
+                if (!number.Is(Kind::Number) || !place.Is(Kind::Number) || std::abs(number.number) > kMostObjects || place.number < 0.0 ||
                     place.number > static_cast<double>(text->size())) {
                     break;
                 }

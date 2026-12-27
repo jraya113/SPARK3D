@@ -1,6 +1,7 @@
 #include "spark3d/aircraft/ready_designs.hpp"
 
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -86,7 +87,7 @@ ElectricDrive ReadDrive(const json& in, int motors) {
         out.propeller.points.push_back({p.x, p.y, p.z});
     }
     const json& battery = in.at("battery");
-    out.battery = {battery.at("cells").get<int>(), battery.at("cellVoltage").get<double>(),
+    out.battery = {package::WholeNumber(battery.at("cells")), battery.at("cellVoltage").get<double>(),
                    battery.at("capacityMah").get<double>(), battery.at("resistanceOhm").get<double>(),
                    battery.at("usablePart").get<double>()};
     return out;
@@ -134,7 +135,7 @@ AirplaneDesign ReadAirplane(const json& in, const std::vector<MassItem>& masses)
     }
     for (const json& c : in.at("controls")) {
         out.shape.controls.push_back(
-            {c.at("name").get<std::string>(), c.at("wing").get<std::size_t>(), c.at("fromMm").get<double>(),
+            {c.at("name").get<std::string>(), package::WholeNumber<std::size_t>(c.at("wing")), c.at("fromMm").get<double>(),
              c.at("toMm").get<double>(), c.at("hinge").get<double>(),
              c.value("opposite", false) ? ControlSurface::Sides::Opposite : ControlSurface::Sides::Together});
     }
@@ -148,7 +149,7 @@ AirplaneDesign ReadAirplane(const json& in, const std::vector<MassItem>& masses)
     a.bodyDragMm2 = in.at("bodyDragMm2").get<double>();
     a.drive = ReadDrive(in.at("drive"), 1);
     a.propeller = ReadVector(in.at("propellerAt"));
-    a.pitchControl = in.at("elevator").get<std::size_t>();
+    a.pitchControl = package::WholeNumber<std::size_t>(in.at("elevator"));
     return out;
 }
 

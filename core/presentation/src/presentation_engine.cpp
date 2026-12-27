@@ -3,6 +3,7 @@
 #include "spark3d/io/detail/pdf_file.hpp"
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/process/process_runner.hpp"
 
 #include <BRepAlgoAPI_Common.hxx>
@@ -311,7 +312,7 @@ PresentationDocument JsonToDoc(const json& j) {
             info.partName = p.value("partName", "");
             info.partNumber = p.value("partNumber", "");
             info.material = p.value("material", "");
-            info.quantity = p.value("quantity", 1);
+            info.quantity = package::WholeNumber(p, "quantity", 1);
             doc.partCatalog.push_back(std::move(info));
         }
     }
@@ -320,7 +321,7 @@ PresentationDocument JsonToDoc(const json& j) {
         for (const auto& sj : j["steps"]) {
             BuildStep s;
             s.id = sj.value("id", "");
-            s.orderIndex = sj.value("orderIndex", 0);
+            s.orderIndex = package::WholeNumber(sj, "orderIndex", 0);
             s.title = sj.value("title", "");
             s.instructionText = sj.value("instructionText", "");
             s.durationSec = sj.value("durationSec", 3.0);

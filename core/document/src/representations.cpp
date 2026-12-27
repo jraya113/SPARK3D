@@ -1,4 +1,5 @@
 #include "spark3d/document/representations.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -187,7 +188,7 @@ Representations ReadRepresentations(const ICommandSession& session) {
         const json j = json::parse(text);
         for (const auto& each : j.at("views")) {
             DesignView view;
-            view.id = each.at("id").get<int>();
+            view.id = package::WholeNumber(each.at("id"));
             view.name = each.at("name").get<std::string>();
             view.hiddenBodies = each.value("hidden", view.hiddenBodies);
             view.bodyColors = each.value("colors", view.bodyColors);
@@ -201,10 +202,10 @@ Representations ReadRepresentations(const ICommandSession& session) {
             r.views.push_back(std::move(view));
         }
         for (const auto& each : j.at("positions")) {
-            r.positions.push_back({each.at("id").get<int>(), each.at("name").get<std::string>(), ValuesFrom(each.at("own"))});
+            r.positions.push_back({package::WholeNumber(each.at("id")), each.at("name").get<std::string>(), ValuesFrom(each.at("own"))});
         }
-        r.activeView = j.value("activeView", 0);
-        r.activePosition = j.value("activePosition", 0);
+        r.activeView = package::WholeNumber(j, "activeView", 0);
+        r.activePosition = package::WholeNumber(j, "activePosition", 0);
         if (j.contains("main")) {
             r.main = ValuesFrom(j.at("main"));
         }

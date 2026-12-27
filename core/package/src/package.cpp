@@ -35,7 +35,7 @@ constexpr std::size_t kStep = std::size_t{1} << 30; // zlib counts in 32 bits.
 
 void Put(std::string& out, std::uint32_t value, int bytes) {
     for (int i = 0; i < bytes; ++i) {
-        out += static_cast<char>((value >> (8 * i)) & 0xffU);
+        out += i < 4 ? static_cast<char>((value >> (8 * i)) & 0xffU) : '\0';
     }
 }
 
@@ -45,6 +45,42 @@ std::uint32_t Get(std::string_view bytes, std::size_t at, int count) {
         value |= static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[at + static_cast<std::size_t>(i)])) << (8 * i);
     }
     return value;
+}
+
+std::uint64_t GetLong(std::string_view bytes, std::size_t at) {
+    return Get(bytes, at, 4) | static_cast<std::uint64_t>(Get(bytes, at + 4, 4)) << 32U;
+}
+
+/// In the ZIP64 form, which 3MF files use whatever their size, long numbers stand somewhere else and leave this behind.
+constexpr std::uint32_t kElsewhere = 0xffffffffU;
+
+/// The long numbers of one entry: its size, its packed size and the place of its header, in this order
+struct LongNumbers {
+    std::string_view bytes; // What is left of them
+    /// False when a number should be there and is not
+    bool Take(std::uint64_t& number) {
+        if (number != kElsewhere) {
+            return true;
+        }
+        if (bytes.size() < 8) {
+            return false;
+        }
+        number = GetLong(bytes, 0);
+        bytes.remove_prefix(8);
+        return true;
+    }
+};
+
+/// Finds the long numbers in the extra fields of an entry.
+LongNumbers LongNumbersIn(std::string_view extra) {
+    while (extra.size() >= 4) {
+        const std::string_view field = extra.substr(4, Get(extra, 2, 2));
+        if (Get(extra, 0, 2) == 1) {
+            return {field};
+        }
+        extra.remove_prefix(4 + field.size());
+    }
+    return {};
 }
 
 std::uint32_t Crc(std::string_view data) {
@@ -182,18 +218,45 @@ std::optional<Reader> Reader::Open(std::string_view bytes) {
         }
         --end;
     }
-    const std::size_t count = Get(bytes, end + 10, 2);
-    std::size_t at = Get(bytes, end + 16, 4);
+    std::uint64_t count = Get(bytes, end + 10, 2);
+    std::uint64_t start = Get(bytes, end + 16, 4);
+    if (count == 0xffffU || start == kElsewhere) {
+        constexpr std::size_t kPointerSize = 20;
+        constexpr std::size_t kLongEndSize = 56;
+        if (end < kPointerSize + kLongEndSize || Get(bytes, end - kPointerSize, 4) != 0x07064b50U) {
+            return std::nullopt;
+        }
+        const std::uint64_t longEnd = GetLong(bytes, end - kPointerSize + 8);
+        if (longEnd > end - kPointerSize - kLongEndSize || Get(bytes, static_cast<std::size_t>(longEnd), 4) != 0x06064b50U) {
+            return std::nullopt;
+        }
+        count = GetLong(bytes, static_cast<std::size_t>(longEnd) + 32);
+        start = GetLong(bytes, static_cast<std::size_t>(longEnd) + 48);
+    }
+    if (start > end) {
+        return std::nullopt;
+    }
+    std::size_t at = static_cast<std::size_t>(start);
     Reader reader;
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::uint64_t i = 0; i < count; ++i) {
         if (at > end || end - at < kDirectoryHeaderSize || Get(bytes, at, 4) != kDirectoryHeader) {
             return std::nullopt;
         }
         const std::size_t nameSize = Get(bytes, at + 28, 2);
         const std::size_t next = at + kDirectoryHeaderSize + nameSize + Get(bytes, at + 30, 2) + Get(bytes, at + 32, 2);
-        const std::size_t packedSize = Get(bytes, at + 20, 4);
-        const std::size_t header = Get(bytes, at + 42, 4);
-        if (next > end || header > end || end - header < kLocalHeaderSize || Get(bytes, header, 4) != kLocalHeader) {
+        if (next > end) {
+            return std::nullopt;
+        }
+        std::uint64_t size = Get(bytes, at + 24, 4);
+        std::uint64_t packedSize = Get(bytes, at + 20, 4);
+        std::uint64_t place = Get(bytes, at + 42, 4);
+        auto numbers = LongNumbersIn(bytes.substr(at + kDirectoryHeaderSize + nameSize, Get(bytes, at + 30, 2)));
+        if (!numbers.Take(size) || !numbers.Take(packedSize) || !numbers.Take(place) || place > end || end - place < kLocalHeaderSize ||
+            size > std::numeric_limits<std::size_t>::max()) {
+            return std::nullopt;
+        }
+        const std::size_t header = static_cast<std::size_t>(place);
+        if (Get(bytes, header, 4) != kLocalHeader) {
             return std::nullopt;
         }
         const std::size_t data = header + kLocalHeaderSize + Get(bytes, header + 26, 2) + Get(bytes, header + 28, 2);
@@ -204,8 +267,8 @@ std::optional<Reader> Reader::Open(std::string_view bytes) {
         item.name = bytes.substr(at + kDirectoryHeaderSize, nameSize);
         item.method = (Get(bytes, at + 8, 2) & kEncrypted) != 0 ? -1 : static_cast<int>(Get(bytes, at + 10, 2));
         item.crc = Get(bytes, at + 16, 4);
-        item.size = Get(bytes, at + 24, 4);
-        item.packed = bytes.substr(data, packedSize);
+        item.size = static_cast<std::size_t>(size);
+        item.packed = bytes.substr(data, static_cast<std::size_t>(packedSize));
         reader.items_.push_back(std::move(item));
         at = next;
     }
@@ -215,6 +278,14 @@ std::optional<Reader> Reader::Open(std::string_view bytes) {
 const Reader::Item* Reader::Find(std::string_view name) const {
     const auto it = std::find_if(items_.begin(), items_.end(), [&](const Item& item) { return item.name == name; });
     return it == items_.end() ? nullptr : &*it;
+}
+
+std::uint64_t Reader::UnpackedSize() const {
+    double size = 0.0; // Lies can add up to more than 64 bits.
+    for (const auto& item : items_) {
+        size += static_cast<double>(item.size);
+    }
+    return size < 1.0e18 ? static_cast<std::uint64_t>(size) : std::numeric_limits<std::uint64_t>::max();
 }
 
 bool Reader::Has(std::string_view name) const {

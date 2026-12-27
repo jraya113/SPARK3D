@@ -1,4 +1,5 @@
 #include "spark3d/document/bom_settings.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -197,7 +198,7 @@ BomSettings ReadBomSettings(const ICommandSession& session) {
         settings.items = j.value("items", settings.items);
         const auto saved = j.value("parts", std::map<std::string, json>{});
         for (const auto& [key, part] : saved) {
-            const int structure = part.value("structure", 0);
+            const int structure = package::WholeNumber(part, "structure", 0);
             settings.parts[key] = {structure < 0 || structure > static_cast<int>(BomStructure::Inseparable) ? BomStructure::Normal
                                                                                                              : static_cast<BomStructure>(structure),
                                    part.value("cells", std::map<std::string, std::string>{})};

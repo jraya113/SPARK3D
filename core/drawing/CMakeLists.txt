@@ -85,6 +85,7 @@ target_link_libraries(spark3d_drawing
         spark3d_compile_options
         spark3d::kernel
     PRIVATE
+        spark3d::package
         spark3d::process
         nlohmann_json::nlohmann_json
         Threads::Threads

@@ -4,6 +4,7 @@
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/mbd/welds.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -221,10 +222,10 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
     }
     try {
         const json j = json::parse(text);
-        if (j.at("version").get<int>() > kVersion) {
+        if (package::WholeNumber(j.at("version")) > kVersion) {
             return Out::Failure("The annotations were made by a newer version of SPARK3D");
         }
-        set.nextId = j.at("nextId").get<int>();
+        set.nextId = package::WholeNumber(j.at("nextId"));
         set.textHeight = Number(j.at("textHeight"));
         if (!(set.textHeight > 0.0)) {
             throw std::runtime_error("the text height is not positive");
@@ -248,7 +249,7 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
         std::set<int> ids;
         for (const auto& i : j.at("items")) {
             Annotation item;
-            item.id = i.at("id").get<int>();
+            item.id = package::WholeNumber(i.at("id"));
             if (item.id <= 0 || item.id >= set.nextId || !ids.insert(item.id).second) {
                 throw std::runtime_error("an ID is used twice");
             }
@@ -263,7 +264,7 @@ kernel::Result<AnnotationSet> Parse(std::string_view text) {
             if (const auto size = i.find("size"); size != i.end()) {
                 item.content = Size{ValueOf(kSizeKinds, size->at("kind")), ValueOf(kTolerances, size->at("tolerance")),
                                     Number(size->at("upper")), Number(size->at("lower")), size->at("fit").get<std::string>(),
-                                    std::clamp(size->at("decimals").get<int>(), 0, 6), size->at("prefix").get<std::string>(),
+                                    std::clamp(package::WholeNumber(size->at("decimals")), 0, 6), size->at("prefix").get<std::string>(),
                                     size->at("suffix").get<std::string>()};
             } else if (const auto sign = i.find("sign"); sign != i.end()) {
                 auto parsed = drawing::ParseSign(sign->dump());

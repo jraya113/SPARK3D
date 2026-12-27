@@ -2560,10 +2560,13 @@ Result<Shape> KernelAdapter::DeserializeBrep(std::string_view brepText) {
         // OCCT never stops reading a text that ends too early, unless the stream throws.
         std::istringstream iss{std::string(brepText) + '\n'};
         iss.exceptions(std::ios::badbit | std::ios::failbit | std::ios::eofbit);
-        TopoDS_Shape shape;
-        BRep_Builder builder;
-        BRepTools::Read(shape, iss, builder);
-        return CheckResult("DeserializeBrep", shape);
+        Result<Shape> result;
+        GuardLibrary([&] { // Even the check of a damaged shape can use a curve that is not there.
+            TopoDS_Shape shape;
+            BRepTools::Read(shape, iss, BRep_Builder());
+            result = CheckResult("DeserializeBrep", shape);
+        });
+        return result;
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("DeserializeBrep", ex));
     } catch (const std::ios_base::failure&) {

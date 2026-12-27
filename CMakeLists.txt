@@ -15,6 +15,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Stops a program at the first memory error or undefined step in SPARK3D's own code. The libraries are not
+# built with it, so an error inside them only shows when it crashes. For tests, never for a release.
+option(SPARK3D_MEMORY_CHECKS "Build with the address and undefined behavior checks (GCC and Clang only)" OFF)
+
 add_library(spark3d_compile_options INTERFACE)
 if(MSVC)
     # Without /utf-8, "\u00b1" becomes one byte of the computer's own code page.
@@ -25,7 +29,20 @@ if(MSVC)
 else()
     target_compile_options(spark3d_compile_options INTERFACE -Wall -Wextra -Wpedantic -Werror)
 endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(SPARK3D_MEMORY_CHECKS)
+    if(MSVC)
+        message(FATAL_ERROR "SPARK3D_MEMORY_CHECKS needs GCC or Clang")
+    endif()
+    set(_spark3d_checks -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+    target_compile_options(spark3d_compile_options INTERFACE ${_spark3d_checks})
+    target_link_options(spark3d_compile_options INTERFACE ${_spark3d_checks})
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        # Notes which lines ran, so that spark3d_damage_search finds files that reach new ones.
+        target_compile_options(spark3d_compile_options INTERFACE -fsanitize=fuzzer-no-link)
+    endif()
+    # Also finds an index past the end of a vector that has room to spare.
+    target_compile_definitions(spark3d_compile_options INTERFACE _GLIBCXX_ASSERTIONS)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Ubuntu's GCC does this by itself, other compilers don't. Some of them set _FORTIFY_SOURCE
     # already, and setting it twice is a warning.
     target_compile_options(spark3d_compile_options INTERFACE
