@@ -3,6 +3,7 @@
 
 #include <QCryptographicHash>
 #include <QFile>
+#include <QHeaderView>
 #include <QLabel>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -57,10 +58,21 @@ protected:
             use(*levels, *list, dialog);
             dialog.reject();
         });
-        Click(button);
+        Give(button);
         Settle();
     }
+    /// The command from the ribbon, or from the window for tablets once that is open.
+    void Give(const char* button) {
+        if (!touch) {
+            Click(button);
+            return;
+        }
+        auto* action = touch->findChild<QAction*>(QString::fromLatin1(button));
+        ASSERT_TRUE(action && action->isEnabled()) << button;
+        action->trigger();
+    }
 
+    QWidget* touch = nullptr;
     pdm::Vault::User ben{"ben", pdm::Role::Editor};
     int number = 0;
 };
@@ -314,6 +326,60 @@ TEST_F(DesktopPdmStructureTest, StorageRepairsAndCleansUp) {
     Click("pdmStorageButton");
     Settle();
     EXPECT_TRUE(vault->Storage().problems.empty());
+}
+
+TEST_F(DesktopPdmStructureTest, ListsAreMadeForFingersOnATablet) {
+    Store("wheel.SPARK", {});
+    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Connect();
+    workspace.UseByTouch(true);
+    Click("pdmRefreshButton"); // In Tablet mode, this only opens the window.
+    Settle();
+    touch = workspace.window()->findChild<QWidget*>(QStringLiteral("pdmTouchWindow"));
+    ASSERT_NE(touch, nullptr);
+    SelectFile(QStringLiteral("axle.SPARKS"));
+    const auto picture = [](QDialog& dialog, const char* name) {
+        if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+            dialog.grab().save(pictures + QLatin1Char('/') + QString::fromLatin1(name));
+        }
+    };
+    See("pdmPartsListButton", [&](QTreeWidget& levels, QTreeWidget&, QDialog& dialog) {
+        picture(dialog, "touch-parts.png");
+        EXPECT_GE(levels.visualItemRect(levels.topLevelItem(0)).height(), 44);
+        for (int i = 0; i < levels.columnCount(); ++i) {
+            EXPECT_GE(levels.columnWidth(i), levels.header()->sectionSizeHint(i)) << i;
+        }
+    });
+    Next<QDialog>([&](QDialog& dialog) {
+        auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("pdmPartVersions"));
+        ASSERT_NE(table, nullptr);
+        picture(dialog, "touch-versions.png");
+        EXPECT_GE(table->rowHeight(0), 44);
+        for (int i = 0; i < table->columnCount(); ++i) {
+            EXPECT_GE(table->columnWidth(i), table->horizontalHeader()->sectionSizeHint(i)) << i;
+        }
+        dialog.reject();
+    });
+    Give("pdmPartVersionsButton");
+    Settle();
+    Next<QDialog>([&](QDialog& dialog) {
+        auto* branches = dialog.findChild<QTableWidget*>(QStringLiteral("pdmBranches"));
+        auto* files = dialog.findChild<QTableWidget*>(QStringLiteral("pdmBranchFiles"));
+        ASSERT_TRUE(QTest::qWaitFor([&]() { return branches->isEnabled(); }, 20000));
+        NextText(QStringLiteral("Lighter"));
+        dialog.findChild<QPushButton*>(QStringLiteral("pdmBranchStart"))->click();
+        ASSERT_TRUE(QTest::qWaitFor([&]() { return branches->isEnabled(); }, 20000));
+        ASSERT_EQ(files->rowCount(), 2);
+        picture(dialog, "touch-branches.png");
+        EXPECT_GT(branches->columnWidth(0), 300) << "the name takes the room that is left";
+        EXPECT_GE(files->rowHeight(1), 44) << "also for lines that come later";
+        EXPECT_EQ(files->selectionMode(), QAbstractItemView::MultiSelection);
+        EXPECT_EQ(branches->selectionMode(), QAbstractItemView::SingleSelection);
+        dialog.reject();
+    });
+    Give("pdmBranchesButton");
+    Settle();
+    workspace.UseByTouch(false);
 }
 
 } // namespace

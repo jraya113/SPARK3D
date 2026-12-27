@@ -8,7 +8,10 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QInputMethod>
+#include <QKeyEvent>
 #include <QLineEdit>
+#include <QMainWindow>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
@@ -105,6 +108,37 @@ TEST_F(TouchDialogsTest, ADialogGoesUpForTypingAndHasAFrame) {
     QObject::disconnect(count);
     QTest::mouseClick(&button, Qt::LeftButton); // The frame lets touches through.
     EXPECT_TRUE(button.hasFocus());
+}
+
+TEST_F(TouchDialogsTest, TheBackButtonClosesWhatIsInFront) {
+    const auto send = [](QWidget& to, QEvent::Type type) {
+        QKeyEvent event(type, Qt::Key_Back, Qt::NoModifier);
+        QApplication::sendEvent(&to, &event);
+        return event.isAccepted(); // Qt puts the app into the background when neither is.
+    };
+    Show();
+    QMenu menu(&dialog);
+    menu.addAction(QStringLiteral("Entry"));
+    menu.popup(dialog.pos());
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&menu));
+    EXPECT_TRUE(send(menu, QEvent::KeyPress));
+    EXPECT_TRUE(send(menu, QEvent::KeyRelease));
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return !menu.isVisible(); }));
+    EXPECT_TRUE(dialog.isVisible());
+
+    text.setFocus();
+    EXPECT_TRUE(send(text, QEvent::KeyPress));
+    EXPECT_TRUE(dialog.isVisible());
+    EXPECT_TRUE(send(text, QEvent::KeyRelease));
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return !dialog.isVisible(); }));
+    EXPECT_EQ(dialog.result(), QDialog::Rejected);
+
+    QMainWindow main;
+    main.show();
+    EXPECT_FALSE(send(main, QEvent::KeyPress));
+    EXPECT_FALSE(send(main, QEvent::KeyRelease));
+    QTest::qWait(50);
+    EXPECT_TRUE(main.isVisible());
 }
 
 TEST(AboveKeyboardTest, MovesADialogUpAndMakesItLowerOnlyWhenItMust) {

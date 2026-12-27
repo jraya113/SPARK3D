@@ -44,6 +44,14 @@ void PdmListDialog::AddLine(QTableWidget& table, const QStringList& cells, Id id
     }
 }
 
+void PdmListDialog::FitColumns(QTableWidget& table) {
+    for (int column = 0; column < table.columnCount(); ++column) {
+        if (table.horizontalHeader()->sectionResizeMode(column) != QHeaderView::Stretch) {
+            table.resizeColumnToContents(column);
+        }
+    }
+}
+
 std::vector<PdmListDialog::Id> PdmListDialog::Chosen(const QTableWidget& table) {
     std::set<Id> ids;
     for (const auto* item : table.selectedItems()) {

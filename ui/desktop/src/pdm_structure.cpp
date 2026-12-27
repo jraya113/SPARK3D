@@ -170,6 +170,7 @@ void PdmStructureDialog::ShowList() {
         return QString::localeAwareCompare(a->text(kName), b->text(kName)) < 0;
     });
     list_->addTopLevelItems(lines);
+    ShowWholeColumns();
 }
 
 QTreeWidgetItem* PdmStructureDialog::LineFor(int item, std::int64_t quantity) const {
@@ -204,6 +205,17 @@ void PdmStructureDialog::Open(QTreeWidgetItem* line) {
         lines.append(LineFor(kind_ == Kind::Parts ? link.part : link.parent, link.quantity));
     }
     line->addChildren(lines);
+    ShowWholeColumns();
+}
+
+void PdmStructureDialog::ShowWholeColumns() {
+    for (auto* tree : {levels_, list_}) {
+        for (int column = kQuantity; column < kFolder; ++column) {
+            const int now = tree->columnWidth(column);
+            tree->resizeColumnToContents(column);
+            tree->setColumnWidth(column, std::max(now, tree->columnWidth(column)));
+        }
+    }
 }
 
 void PdmStructureDialog::Export() {
@@ -237,7 +249,6 @@ PdmPartVersionsDialog::PdmPartVersionsDialog(const FileDetails& assembly, QWidge
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setSelectionMode(QAbstractItemView::NoSelection);
     table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    table->setColumnWidth(3, 190);
     table->setMinimumHeight(260);
     for (int i = 0; i < table->rowCount(); ++i) {
         const auto& part = parts_[static_cast<std::size_t>(i)];
@@ -255,6 +266,7 @@ PdmPartVersionsDialog::PdmPartVersionsDialog(const FileDetails& assembly, QWidge
         table->setCellWidget(i, 3, choice);
         choices_.push_back(choice);
     }
+    table->resizeColumnsToContents();
     table->resizeRowsToContents();
     form_->addRow(table);
     Finish();

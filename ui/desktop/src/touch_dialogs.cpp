@@ -8,6 +8,8 @@
 #include <QDialog>
 #include <QEvent>
 #include <QInputMethod>
+#include <QKeyEvent>
+#include <QMainWindow>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
@@ -121,6 +123,25 @@ void TouchDialogs::MakeRoomSoon(QWidget* dialog) {
     }
 }
 
+bool TouchDialogs::GoBack(QWidget* receiver, QKeyEvent& event) {
+    QWidget* popup = QApplication::activePopupWidget();
+    QWidget* window = popup ? popup : receiver->window();
+    if (event.type() == QEvent::KeyPress) {
+        closing_ = nullptr;
+        if (qobject_cast<QMainWindow*>(window)) {
+            return false; // Android puts the app into the background.
+        }
+        closing_ = window;
+    } else if (!closing_) {
+        return false;
+    } else if (closing_ == window) {
+        // Later, because Android waits for the answer to the key, and a window may ask something before it closes.
+        QTimer::singleShot(0, window, [window]() { window->close(); });
+    }
+    event.accept();
+    return true;
+}
+
 bool TouchDialogs::eventFilter(QObject* watched, QEvent* event) {
     switch (event->type()) {
     case QEvent::MouseButtonPress:
@@ -144,6 +165,14 @@ bool TouchDialogs::eventFilter(QObject* watched, QEvent* event) {
                 });
             }
             return true;
+        }
+        break;
+    case QEvent::KeyPress:
+    case QEvent::KeyRelease:
+        if (auto* key = static_cast<QKeyEvent*>(event); key->key() == Qt::Key_Back) {
+            if (auto* receiver = qobject_cast<QWidget*>(watched)) {
+                return GoBack(receiver, *key);
+            }
         }
         break;
     case QEvent::Show:
