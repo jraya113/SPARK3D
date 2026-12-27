@@ -5,6 +5,7 @@
 #include "theme.hpp"
 
 #include <QAbstractItemView>
+#include <QDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -12,7 +13,10 @@
 #include <QScroller>
 #include <QTableWidget>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace spark3d::ui::desktop {
 
@@ -22,7 +26,56 @@ constexpr int kIcon = 32;
 constexpr int kFinger = 64; // Pixels that a finger hits without looking
 constexpr int kRow = 44;
 
+bool IsForFingers(const QWidget& dialog) {
+    for (const auto* over = dialog.parentWidget(); over; over = over->parentWidget()) {
+        if (qobject_cast<const PdmTouchWindow*>(over)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void ShowHeadings(QHeaderView& header) {
+    for (int i = 0; i < header.count(); ++i) {
+        if (header.sectionResizeMode(i) == QHeaderView::Interactive && !header.isSectionHidden(i)) {
+            header.resizeSection(i, std::max(header.sectionSize(i), header.sectionSizeHint(i)));
+        }
+    }
+}
+
+void UseByFinger(QAbstractItemView& list) {
+    list.setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    list.setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    QScroller::grabGesture(list.viewport(), QScroller::TouchGesture);
+    if (list.selectionMode() == QAbstractItemView::ExtendedSelection) {
+        list.setSelectionMode(QAbstractItemView::MultiSelection); // A finger has no Ctrl key.
+    }
+}
+
 } // namespace
+
+void FitLists(QDialog& dialog) {
+    const bool touch = IsForFingers(dialog);
+    for (auto* table : dialog.findChildren<QTableWidget*>()) {
+        ShowHeadings(*table->horizontalHeader());
+        if (touch) {
+            UseByFinger(*table);
+            auto* rows = table->verticalHeader();
+            rows->setMinimumSectionSize(kRow); // Also for rows that are fitted to their text later
+            rows->setDefaultSectionSize(kRow);
+            for (int i = 0; i < table->rowCount(); ++i) {
+                table->setRowHeight(i, std::max(table->rowHeight(i), kRow));
+            }
+        }
+    }
+    for (auto* tree : dialog.findChildren<QTreeWidget*>()) {
+        ShowHeadings(*tree->header());
+        if (touch) {
+            UseByFinger(*tree);
+            tree->setStyleSheet(QStringLiteral("QTreeView::item { min-height: %1px; }").arg(kRow));
+        }
+    }
+}
 
 PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt::Window), page_(page) {
     setObjectName(QStringLiteral("pdmTouchWindow"));

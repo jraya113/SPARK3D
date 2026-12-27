@@ -234,6 +234,8 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ### Fixed
 - **Damaged files**: Many damaged files that ended SPARK3D or made it use far too much memory are now refused with a message. This covers SPARK3D documents and STEP, IGES, BREP, STL, 3MF, PDF and Excel files. Some damaged IGES files can still keep it busy without an end.
+- **PDM windows on tablets**: The rows of their lists are high enough for a finger, headings are no longer cut off, and the keyboard no longer begins user names with a capital letter.
+- **Back button on Android tablets**: It closes the dialog, menu or window in front. It put the whole app into the background instead.
 - **Logo on phones**: The start screen of the phone version could show an empty space instead of the logo. This was seen on a simulated phone.
 - **Panels on the tablet**: The Dimension panel no longer disappears behind the 3D view when the screen keyboard opens.
 - **First number after a double-tap**: On the tablet, the first key after a double-tap on a dimension was lost, so 45 became 5.

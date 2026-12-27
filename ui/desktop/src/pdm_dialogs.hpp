@@ -25,6 +25,7 @@ public:
     void accept() override;
 
 protected:
+    void showEvent(QShowEvent* event) override;
     PdmDialog(const char* name, const QString& title, const QString& acceptText, QWidget* parent);
     /// Why the entries cannot be used, or nothing.
     [[nodiscard]] virtual QString Problem() const { return {}; }

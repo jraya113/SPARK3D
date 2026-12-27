@@ -2,6 +2,7 @@
 
 #include "file_dialogs.hpp"
 #include "file_path.hpp"
+#include "pdm_touch_window.hpp"
 #include "theme.hpp"
 
 #include <QCheckBox>
@@ -34,10 +35,19 @@ using namespace services::pdm;
 
 namespace {
 
+constexpr Qt::InputMethodHints kAsTyped = Qt::ImhNoAutoUppercase | Qt::ImhNoPredictiveText;
+
 QLineEdit* AddText(QFormLayout& form, const char* name, const QString& label, const QString& value) {
     auto* field = new QLineEdit(value, form.parentWidget());
     field->setObjectName(QString::fromLatin1(name));
     form.addRow(label, field);
+    return field;
+}
+
+/// For names that nobody writes in sentences. The keyboard of a tablet would begin them with a capital letter.
+QLineEdit* AddLogin(QFormLayout& form, const char* name, const QString& label, const QString& value) {
+    auto* field = AddText(form, name, label, value);
+    field->setInputMethodHints(field->inputMethodHints() | kAsTyped);
     return field;
 }
 
@@ -167,6 +177,11 @@ void PdmDialog::accept() {
     QDialog::accept();
 }
 
+void PdmDialog::showEvent(QShowEvent* event) {
+    FitLists(*this);
+    QDialog::showEvent(event);
+}
+
 void PdmDialog::Fit() {
     // Texts over several lines need more room than their size hints say.
     layout()->activate();
@@ -180,11 +195,11 @@ PdmConnectDialog::PdmConnectDialog(const PdmSession::Login& last, const QString&
     place_->setObjectName(QStringLiteral("pdmPlace"));
     place_->addItems({tr("On a PDM server"), tr("In Google Drive")});
     form_->addRow(tr("The vault is"), place_);
-    server_ = AddText(*form_, "pdmServer", tr("Server"), last.local ? localName_ : ToText(last.address));
+    server_ = AddLogin(*form_, "pdmServer", tr("Server"), last.local ? localName_ : ToText(last.address));
     server_->setPlaceholderText(tr("Name or address of the computer with the vault"));
     clientFile_ = AddFile(*form_, "pdmGoogleClient", tr("Google client file"), tr("Client file of Google (*.json)"));
     clientFile_->setPlaceholderText(google.hasClient ? tr("Known already") : tr("The file that you got from Google Cloud"));
-    user_ = AddText(*form_, "pdmUser", tr("User"), QString::fromStdString(last.user));
+    user_ = AddLogin(*form_, "pdmUser", tr("User"), QString::fromStdString(last.user));
     password_ = AddPassword(*form_, "pdmPassword", tr("Password"));
     folder_ = AddFolder(*form_, "pdmFolder", tr("Folder for the copies"), QString::fromStdU16String(last.folder.u16string()));
     otherVault_ = new QCheckBox(tr("Choose another vault, or make a new one"), this);
@@ -337,7 +352,7 @@ PdmServerDialog::PdmServerDialog(const QString& vault, const QString& copies, QW
     name_ = AddText(*form_, "pdmVaultName", tr("Name of the vault"), tr("Models"));
     vault_ = AddFolder(*form_, "pdmVaultFolder", tr("Folder of the vault"), vault);
     copies_ = AddFolder(*form_, "pdmFolder", tr("Folder for the copies"), copies);
-    user_ = AddText(*form_, "pdmUser", tr("Your user name"), QString());
+    user_ = AddLogin(*form_, "pdmUser", tr("Your user name"), QString());
     password_ = AddPassword(*form_, "pdmPassword", tr("Password"));
     again_ = AddPassword(*form_, "pdmPasswordAgain", tr("Password again"));
     network_ = new QCheckBox(tr("Let other computers in the network connect"), this);
@@ -468,7 +483,7 @@ PdmUsersDialog::PdmUsersDialog(PdmSession& session, QWidget* parent)
         row->addWidget(made);
     };
     button("pdmAddUser", tr("Add User..."), [this]() {
-        const QString name = QInputDialog::getText(this, tr("Add User"), tr("User name")).trimmed();
+        const QString name = QInputDialog::getText(this, tr("Add User"), tr("User name"), QLineEdit::Normal, {}, nullptr, {}, kAsTyped).trimmed();
         if (name.isEmpty()) {
             return;
         }
