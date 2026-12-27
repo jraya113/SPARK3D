@@ -166,8 +166,9 @@ struct PlacedPart {
     const FeatureNode* pattern = nullptr;   // The pattern or mirror that made this copy, if it is one
     bool mirrored = false;
 };
-/// The pointers are into `features`.
+/// The pointers are into `features`, so a list that ends with the call is refused.
 [[nodiscard]] PlacedPart ComponentOfBody(std::span<const FeatureNode> features, std::string_view bodyId);
+PlacedPart ComponentOfBody(std::vector<FeatureNode>&& features, std::string_view bodyId) = delete;
 /// The body of a copy that a pattern or mirror makes of a component.
 [[nodiscard]] std::string CopyBodyId(const FeatureNode& pattern, std::size_t index);
 

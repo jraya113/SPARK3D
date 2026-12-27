@@ -271,7 +271,7 @@
       "name": "linux-clang-asan",
       "configurePreset": "linux-clang-asan",
       "environment": {
-        "ASAN_OPTIONS": "detect_leaks=0"
+        "ASAN_OPTIONS": "detect_leaks=0:allocator_may_return_null=1"
       },
       "output": {
         "outputOnFailure": true

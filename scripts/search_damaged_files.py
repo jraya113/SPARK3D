@@ -66,7 +66,8 @@ def main():
     program = arguments.build.resolve() / "tests" / "spark3d_damage_search"
     if not program.exists():
         sys.exit(f"{program} is missing. Build it with: cmake --build --preset linux-clang-asan")
-    os.environ.setdefault("ASAN_OPTIONS", "detect_leaks=0")  # Libraries keep some memory until the end
+    # Libraries keep some memory until the end, and Open CASCADE handles a refused request for too much memory.
+    os.environ.setdefault("ASAN_OPTIONS", "detect_leaks=0:allocator_may_return_null=1")
     folder = arguments.build.resolve() / "damaged_files"
     samples = folder / "samples"
     samples.mkdir(parents=True, exist_ok=True)
