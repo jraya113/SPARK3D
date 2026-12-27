@@ -19,6 +19,17 @@ adb shell wm size 1080x2400
 adb shell wm density 420
 sleep 5
 adb shell am start -W -n $app/org.qtproject.qt.android.bindings.QtActivity
+wait_for "Try an example"
+sleep 3
+shot phone-start
+colors phone-start
+gold="$(gold_at_top phone-start)"
+rm "$shots/phone-start.raw"
+echo "Gold at the top of the start screen: $gold percent"
+if ! python3 -I -c 'import sys; sys.exit(float(sys.argv[1]) < 0.5)' "$gold"; then
+  echo "::error::The start screen does not show the logo"
+  failed=1
+fi
 tap "Try an example"
 wait_for "Explode"
 sleep 5

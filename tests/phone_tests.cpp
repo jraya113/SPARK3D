@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QColor>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -368,6 +369,28 @@ TEST_F(PhoneWindowTest, StartScreenShowsTheLogo) {
     ASSERT_NE(logo, nullptr);
     EXPECT_GT(logo->implicitWidth(), 3 * logo->implicitHeight());
     EXPECT_NEAR(logo->width() / logo->height(), logo->implicitWidth() / logo->implicitHeight(), 0.1);
+
+    // Android left a logo empty that had to shrink much: its picture had far more pixels than the
+    // screen gives it. The sizes here are without the scale of the screen, so they must agree too.
+    EXPECT_NEAR(logo->implicitHeight(), logo->height(), 3.0);
+    EXPECT_FALSE(logo->property("mipmap").toBool());
+
+    const QImage picture = view_->grabFramebuffer();
+    const qreal scale = qreal(picture.width()) / view_->width();
+    const QRectF place = logo->mapRectToScene(QRectF(0, 0, logo->width(), logo->height()));
+    const QRect pixels = QRectF(place.topLeft() * scale, place.size() * scale).toRect().intersected(picture.rect());
+    int gold = 0;
+    int blue = 0;
+    for (int y = pixels.top(); y <= pixels.bottom(); ++y) {
+        for (int x = pixels.left(); x <= pixels.right(); ++x) {
+            const QColor color = picture.pixelColor(x, y);
+            gold += color.red() > 200 && color.green() > 130 && color.blue() < 120 ? 1 : 0;
+            blue += color.blue() > 130 && color.red() < 90 ? 1 : 0;
+        }
+    }
+    const int all = pixels.width() * pixels.height();
+    EXPECT_GT(gold, all / 50);
+    EXPECT_GT(blue, all / 50);
 }
 
 TEST_F(PhoneWindowTest, FitsEveryScreen) {

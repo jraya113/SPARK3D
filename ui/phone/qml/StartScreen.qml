@@ -27,9 +27,10 @@ Rectangle {
                 width: Math.min(parent.width, 300)
                 height: Math.round(width * implicitHeight / Math.max(1, implicitWidth))
                 source: "image://spark-icons/logo"
-                sourceSize.height: Math.ceil(80 * Screen.devicePixelRatio)
+                // Qt itself asks for as many pixels as the screen has for this height. No mipmap: on
+                // OpenGL ES the smaller pictures of one can stay empty, and nothing shows.
+                sourceSize.height: 80
                 smooth: true
-                mipmap: true
                 Accessible.role: Accessible.Graphic
                 Accessible.name: "SPARK3D"
             }
