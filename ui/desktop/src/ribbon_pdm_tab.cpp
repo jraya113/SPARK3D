@@ -43,7 +43,9 @@ void DesktopWorkspace::BuildPdmTab() {
     auto* connectButton = large("pdmConnectButton", tr("Connect"), "pdm-connect", C::Connect, tr("Opens a vault in Google Drive, on this computer or on a server"));
     auto* server = MakeSmallButtons(this, {item("pdmUsersButton", tr("Users"), "pdm-users", C::Users, tr("Sets who may use the vault, and what they may do")),
                                            item("pdmServerInfoButton", tr("Server Info"), "pdm-server-info", C::ServerInfo,
-                                                tr("Shows the server, and backs up or stops the one on this computer"))});
+                                                tr("Shows the server, and backs up or stops the one on this computer")),
+                                           item("pdmStorageButton", tr("Storage"), "pdm-storage", C::Storage,
+                                                tr("Checks the files in the vault for damage, repairs them and deletes unused ones"))});
     auto* document = large("pdmAddDocumentButton", tr("Add This\nDocument"), "pdm-add-document", C::AddDocument,
                            tr("Puts the open document and its parts into the vault"));
     auto* add = MakeSmallButtons(this, {item("pdmAddFilesButton", tr("Add Files"), "pdm-add-files", C::AddFiles, tr("Puts files from this computer into the vault")),

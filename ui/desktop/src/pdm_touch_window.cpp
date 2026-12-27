@@ -99,6 +99,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt:
     item("pdmSharedViewsButton", tr("Shared Views"), C::SharedViews);
     item("pdmUsersButton", tr("Users"), C::Users);
     item("pdmServerInfoButton", tr("Server Info"), C::ServerInfo);
+    item("pdmStorageButton", tr("Storage"), C::Storage);
     item("pdmRefreshButton", tr("Refresh"), C::Refresh);
     more->setMenu(menu);
 

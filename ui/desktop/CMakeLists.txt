@@ -348,6 +348,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_preview.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
+        src/pdm_storage.cpp
+        src/pdm_storage.hpp
         src/pdm_structure.cpp
         src/pdm_structure.hpp
         src/pdm_touch_window.cpp

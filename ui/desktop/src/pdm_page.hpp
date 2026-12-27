@@ -28,7 +28,8 @@ enum class PdmCommand {
     ToInWork, ToReview, Release, Obsolete, NewRevision,
     Refresh, Rename, Move, Delete, Restore, RollBack,
     ShareView, SharedViews,
-    PartsList, WhereUsed, PartVersions
+    PartsList, WhereUsed, PartVersions,
+    Storage
 };
 
 /// What the page needs from the window around it.

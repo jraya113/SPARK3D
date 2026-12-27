@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS counted_versions (version INTEGER PRIMARY KEY REFEREN
 CREATE TABLE IF NOT EXISTS follows (
     file INTEGER NOT NULL REFERENCES files (id), target INTEGER NOT NULL REFERENCES files (id), follow INTEGER NOT NULL,
     version INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (file, target)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS content_checks (content TEXT PRIMARY KEY, time INTEGER NOT NULL, problem INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS given_up (id TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS shapes (content TEXT PRIMARY KEY, shape TEXT NOT NULL) WITHOUT ROWID;
 )";
 
@@ -560,6 +562,11 @@ void Vault::AddRemote(const std::string& hash, const RemoteContent& content) {
     impl_->db.Run("INSERT OR IGNORE INTO remote_contents (content, id, size) VALUES (?, ?, ?)", hash, content.id, content.size);
 }
 
+void Vault::ReplaceRemote(const std::string& hash, const RemoteContent& content) {
+    static_cast<void>(ContentPath(hash));
+    impl_->db.Run("INSERT OR REPLACE INTO remote_contents (content, id, size) VALUES (?, ?, ?)", hash, content.id, content.size);
+}
+
 void Vault::SetTime(std::int64_t time) noexcept {
     impl_->time = time;
 }
@@ -591,6 +598,7 @@ void Vault::AcceptContent(const fs::path& upload, const std::string& hash) {
     if (failed) {
         throw VaultError("The server could not store the file: " + failed.message());
     }
+    impl_->Repaired(hash, folder_);
 }
 
 void Vault::BackUp(const fs::path& folder) const {
@@ -619,6 +627,9 @@ void Vault::BackUp(const fs::path& folder) const {
             const fs::path target = folder / "contents" / hash.substr(0, 2) / hash;
             if (fs::exists(target, failed)) {
                 continue;
+            }
+            if (!fs::exists(ContentPath(hash), failed)) {
+                throw VaultError("The backup is not complete, because a file in the vault is damaged or missing. Storage in the PDM tab repairs it.");
             }
             fs::create_directories(target.parent_path(), failed);
             fs::path partial = target;

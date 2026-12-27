@@ -62,6 +62,7 @@ public:
         std::string created;                       // Such as "2026-01-31T12:00:00.000Z"
         std::map<std::string, std::string> labels; // Only SPARK3D sees them.
         std::int64_t size = 0;
+        std::string hash; // The SHA-256 that Google computed. Empty when it did not say
     };
     using Progress = std::function<void(std::int64_t done, std::int64_t all)>;
 

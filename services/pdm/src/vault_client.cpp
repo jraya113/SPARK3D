@@ -264,6 +264,27 @@ std::vector<FetchItem> VaultClient::FetchList(const std::vector<Id>& files, int 
 Structure VaultClient::PartsList(Id file, int version) { return As<Structure>(Call("parts-list", {{"file", file}, {"version", version}})); }
 Structure VaultClient::WhereUsed(Id file) { return As<Structure>(Call("where-used", {{"file", file}})); }
 void VaultClient::StoreCounts(const std::vector<PartCounts>& counts) { Call("store-counts", {{"counts", counts}}); }
+StorageReport VaultClient::Storage() { return As<StorageReport>(Call("storage", json::object())); }
+StorageReport VaultClient::CheckStorage(const Progress& progress) {
+    for (StorageStep step;;) {
+        step = As<StorageStep>(Call("check-storage", {{"since", step.since}}));
+        if (progress) {
+            progress(step.done, step.all);
+        }
+        if (step.done >= step.all) {
+            return Storage();
+        }
+    }
+}
+Cleaned VaultClient::CleanUp() { return As<Cleaned>(Call("clean-up", json::object())); }
+void VaultClient::Repair(const std::map<std::string, std::filesystem::path>& files) {
+    std::vector<std::string> contents;
+    for (const auto& [hash, file] : files) {
+        Upload(file, hash);
+        contents.push_back(hash);
+    }
+    Call("replace-contents", {{"contents", contents}});
+}
 void VaultClient::SetFollow(Id file, const std::vector<Id>& parts, Follow follow, int version) {
     Call("follow", {{"file", file}, {"parts", parts}, {"follow", follow}, {"version", version}});
 }

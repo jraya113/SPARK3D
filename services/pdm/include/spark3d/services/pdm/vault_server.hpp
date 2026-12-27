@@ -53,6 +53,8 @@ private:
     struct Sessions;
     void Accept();
     void DeleteOldViews();
+    /// Reads a part of the stored files, so that each is read once a month and damage is found early.
+    void CheckSomeContents();
 
     Vault vault_;
     ServerIdentity identity_;

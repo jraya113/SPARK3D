@@ -131,6 +131,38 @@ struct PartCounts {
     std::map<std::string, int> standard; // Standard parts, by key
 };
 
+/// Uploads that no version uses are deleted when they are this old.
+inline constexpr int kDaysUnused = 7;
+
+/// Contents that the vault needs and no longer has as they were.
+struct StorageProblem {
+    std::string content;
+    std::string path; // Of a file that has them
+    int version = 0;
+    std::int64_t size = 0;
+    bool isMissing = false; // Or damaged
+};
+/// How the stored contents are.
+struct StorageReport {
+    std::int64_t files = 0; // Contents that are needed. Equal ones are stored once
+    std::int64_t bytes = 0;
+    std::int64_t unchecked = 0; // Of those, not read since a month
+    std::int64_t lastCheck = 0; // Seconds since 1970. 0 before the first one
+    std::int64_t unused = 0;    // Uploads that no version uses, and that are old enough to delete
+    std::int64_t unusedBytes = 0;
+    std::vector<StorageProblem> problems;
+};
+/// How far a check has come.
+struct StorageStep {
+    std::int64_t since = 0; // Contents that were read after this are done
+    std::int64_t done = 0;
+    std::int64_t all = 0;
+};
+struct Cleaned {
+    std::int64_t files = 0;
+    std::int64_t bytes = 0;
+};
+
 struct Event {
     std::int64_t time = 0;
     std::string user;

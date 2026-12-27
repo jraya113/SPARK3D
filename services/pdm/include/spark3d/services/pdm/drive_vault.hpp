@@ -50,6 +50,8 @@ private:
     void FollowWhatIsThere();
     /// Reads the answer of the vault to a change, and writes the change into Google Drive.
     nlohmann::json Change(const std::string& command, const nlohmann::json& request);
+    /// Deletes files with contents that no entry names. The entry about it comes first, so that no device names them later.
+    nlohmann::json CleanUp();
     /// Does what the entry says in the copy. Only counts when the caller commits it.
     nlohmann::json Apply(const Entry& entry);
 

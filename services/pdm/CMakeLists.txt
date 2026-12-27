@@ -8,10 +8,12 @@ add_library(spark3d_pdm_client STATIC
     include/spark3d/services/pdm/vault_types.hpp
     include/spark3d/services/pdm/vault_client.hpp
     include/spark3d/services/pdm/workspace.hpp
+    src/content_hash.hpp
     src/google_account.cpp
     src/google_drive.cpp
     src/part_counts.cpp
     src/part_counts.hpp
+    src/repair.cpp
     src/vault_client.cpp
     src/vault_types.cpp
     src/wire.hpp
@@ -48,12 +50,15 @@ add_library(spark3d_pdm_vault STATIC
     src/commands.hpp
     src/database.cpp
     src/database.hpp
+    src/drive_storage.cpp
+    src/drive_storage.hpp
     src/drive_vault.cpp
     src/link_graph.cpp
     src/link_graph.hpp
     src/vault.cpp
     src/vault_impl.cpp
     src/vault_impl.hpp
+    src/vault_storage.cpp
     src/vault_structure.cpp
     src/vault_views.cpp
     src/vault_work.cpp

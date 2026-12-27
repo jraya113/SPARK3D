@@ -85,6 +85,14 @@ public:
     Structure PartsList(Id file, int version = 0);
     Structure WhereUsed(Id file);
     void StoreCounts(const std::vector<PartCounts>& counts);
+    /// Whether all stored files are there and undamaged. A server needs an administrator for this.
+    StorageReport Storage();
+    /// Reads all files of the vault on the server. `progress` gets how many are done.
+    StorageReport CheckStorage(const Progress& progress = {});
+    /// Deletes uploads that no version uses.
+    Cleaned CleanUp();
+    /// Sends these contents again, which are damaged or missing in the vault.
+    void Repair(const std::map<std::string, std::filesystem::path>& files);
     void SetFollow(Id file, const std::vector<Id>& parts, Follow follow, int version = 0);
 
     Id AddFolder(Id parent, const std::string& name);

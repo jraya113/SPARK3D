@@ -6149,6 +6149,17 @@ Shows where the vault is and where your copies are, with the address and fingerp
 
 You can disconnect here, sign out of Google, or change your password on a server. For a vault on this computer, you can back it up and stop its server.
 
+#### Storage {#pdmStorageButton icon=pdm-storage}
+
+Checks whether the files in the vault are all there and undamaged, and deletes uploads that nothing uses.
+
+- **Check Now** compares every stored file with its checksum. A PDM server also does this by itself while it runs, for each file once a month. With Google Drive, the list is checked each time you open it.
+- **Repair from This Computer** sends a file again when your copy still has the right contents.
+- **Repair from Backup** does the same with the folder of a [backup](#pdmServerInfoButton). It is only there with a PDM server.
+- **Clean Up** deletes uploads that no version uses, for example after a check-in that was interrupted. They must be 7 days old. All versions stay, and so do the files under **Deleted Files**.
+
+Only administrators can use it. In a Google Drive vault, everyone can.
+
 #### Share View {#pdmShareViewButton icon=pdm-share-view}
 
 Makes a link that shows the open model in a web browser, as the 3D view shows it now.

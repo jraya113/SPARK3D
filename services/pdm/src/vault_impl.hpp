@@ -77,6 +77,8 @@ struct Vault::Impl {
     [[nodiscard]] std::vector<Link> UsedIn(Id file) const;
     void NotCheckedOut(const FileInfo& f) const;
     [[nodiscard]] int Administrators() const;
+    /// The right contents arrived again.
+    void Repaired(const std::string& content, const std::filesystem::path& folder);
     void StorePassword(const std::string& name, const std::string& password);
     void InsertUser(const UserInfo& user, const std::string& password);
 };

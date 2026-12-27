@@ -5,6 +5,7 @@
 #include "file_preview.hpp"
 #include "own_files.hpp"
 #include "pdm_dialogs.hpp"
+#include "pdm_storage.hpp"
 #include "pdm_structure.hpp"
 #include "pdm_views.hpp"
 #include "settings.hpp"
@@ -1181,6 +1182,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::ServerInfo:
     case PdmCommand::Refresh: return true;
     case PdmCommand::Users: return me_.role == Role::Administrator && !vault_.isCloud;
+    case PdmCommand::Storage: return me_.role == Role::Administrator;
     case PdmCommand::AddFiles:
     case PdmCommand::NewFolder: return MayEdit() && view_ == View::Folder;
     case PdmCommand::AddDocument: return MayEdit() && view_ == View::Folder;
@@ -1319,6 +1321,12 @@ void PdmPage::Do(PdmCommand command) {
         break;
     }
     case PdmCommand::PartVersions: SetPartVersions(); break;
+    case PdmCommand::Storage: {
+        PdmStorageDialog dialog(session_, vault_.isCloud, this);
+        dialog.exec();
+        Reload();
+        break;
+    }
     }
 }
 

@@ -14,7 +14,7 @@ namespace spark3d::services::pdm {
 /// The rules for changes. An older entry of a vault in a cloud storage is repeated with the rules of its time.
 /// 1: Nobody checks whether assemblies contain each other, and a release can change what an earlier one holds.
 /// 2: The vault refuses both.
-inline constexpr int kRules = 2;
+inline constexpr int kRules = 3;
 
 /// The vault itself: a folder with a database and the contents of every version. Only the server
 /// uses it. Each call either does everything it was asked for or changes nothing, and throws
@@ -139,6 +139,31 @@ public:
     /// Takes over a complete upload whose hash has been checked.
     void AcceptContent(const std::filesystem::path& upload, const std::string& hash);
 
+    // --- Care for the storage ---
+    /// Contents that a version or a shared view needs, each once.
+    struct NeededContent {
+        std::string content;
+        Id file = 0; // Has them. 0 for a shared view
+        int version = 0;
+        std::int64_t size = 0;
+        std::string remote; // The ID in the cloud storage
+    };
+    [[nodiscard]] std::vector<NeededContent> NeededContents() const;
+    /// What to tell the user about contents that have a problem.
+    [[nodiscard]] StorageProblem ProblemWith(const NeededContent& content, bool isMissing) const;
+    [[nodiscard]] StorageReport Storage() const;
+    /// Reads contents that were not read after `since`, until it read `mostBytes`. Damaged ones are set aside, so that
+    /// anyone who has the right ones can send them again.
+    StorageStep CheckContents(const User& by, std::int64_t since, std::int64_t mostBytes);
+    /// Deletes uploads that no version uses, once they are kDaysUnused days old.
+    Cleaned CleanUp(const User& by);
+    /// Someone is about to use contents that are here already, so that CleanUp leaves them.
+    void KeepContent(const std::string& hash);
+    void LogRepair(const User& by, const std::vector<std::string>& contents);
+    /// Contents in the cloud storage that nobody may name any more, because they are deleted next.
+    void GiveUp(const User& by, const std::vector<std::string>& ids);
+    [[nodiscard]] bool IsGivenUp(const std::string& id) const;
+
     // --- A copy of a vault that lives in a cloud storage ---
     /// How far the copy has followed the history of the vault.
     struct Position {
@@ -156,6 +181,8 @@ public:
     void MoveTo(const Position& position);
     [[nodiscard]] std::optional<RemoteContent> FindRemote(const std::string& hash) const;
     void AddRemote(const std::string& hash, const RemoteContent& content);
+    /// The same for contents that were damaged or missing there.
+    void ReplaceRemote(const std::string& hash, const RemoteContent& content);
     /// Changes get this time instead of the present one, so that every copy says the same. 0 ends it.
     void SetTime(std::int64_t time) noexcept;
     /// Changes follow the rules that SPARK3D had when they were made, see kRules.

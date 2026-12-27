@@ -159,4 +159,48 @@ TEST_F(DesktopPdmStructureTest, AReleaseFixesTheParts) {
     EXPECT_FALSE(Button("pdmPartVersionsButton")->isEnabled());
 }
 
+TEST_F(DesktopPdmStructureTest, StorageRepairsAndCleansUp) {
+    Connect();
+    AddPart(QStringLiteral("bracket.SPARK"), false);
+    const auto content = vault->FilesAt({"bracket.SPARK"}).front().content;
+    QFile stored(QString::fromStdU16String(vault->ContentPath(content).u16string()));
+    ASSERT_TRUE(stored.open(QIODevice::WriteOnly) && stored.write("damaged") == 7);
+    stored.close();
+    const std::string unused(64, 'a');
+    const auto upload = vault->ContentPath(unused);
+    std::filesystem::create_directories(upload.parent_path());
+    QFile old(QString::fromStdU16String(upload.u16string()));
+    ASSERT_TRUE(old.open(QIODevice::WriteOnly) && old.write("old") == 3);
+    old.close();
+    std::filesystem::last_write_time(upload, std::filesystem::file_time_type::clock::now() - std::chrono::days(30));
+
+    Next<QDialog>([&](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmStorageDialog"));
+        const auto* state = dialog.findChild<QLabel*>(QStringLiteral("pdmStorageState"));
+        const auto* problems = dialog.findChild<QTableWidget*>(QStringLiteral("pdmStorageProblems"));
+        const auto click = [&](const char* name) {
+            auto* button = dialog.findChild<QPushButton*>(QString::fromLatin1(name));
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return button->isEnabled(); }, 20000)) << name << ": " << state->text().toStdString();
+            button->click();
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return dialog.findChild<QPushButton*>(QStringLiteral("pdmStorageCheck"))->isEnabled(); }, 20000));
+        };
+        click("pdmStorageCheck");
+        ASSERT_EQ(problems->rowCount(), 1) << state->text().toStdString();
+        EXPECT_EQ(problems->item(0, 0)->text(), QStringLiteral("bracket.SPARK"));
+        EXPECT_EQ(problems->item(0, 3)->text(), QStringLiteral("Damaged"));
+        if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+            dialog.grab().save(pictures + QStringLiteral("/pdm-storage.png"));
+        }
+        click("pdmStorageRepair");
+        EXPECT_EQ(problems->rowCount(), 0) << state->text().toStdString();
+        Answer(QMessageBox::Yes);
+        click("pdmStorageCleanUp");
+        EXPECT_FALSE(std::filesystem::exists(upload)) << state->text().toStdString();
+        dialog.reject();
+    });
+    Click("pdmStorageButton");
+    Settle();
+    EXPECT_TRUE(vault->Storage().problems.empty());
+}
+
 } // namespace

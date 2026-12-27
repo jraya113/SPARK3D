@@ -322,13 +322,56 @@ TEST_F(DriveVaultTest, TwoProgramsOnOneDeviceDoNotDisturbEachOther) {
     EXPECT_EQ(two->Folders().size(), 2U);
 }
 
+TEST_F(DriveVaultTest, FindsRepairsAndCleansUpFiles) {
+    auto office = Open("Office");
+    Add(office, "part.stl", "right");
+    Add(office, "lost.stl", "lost");
+    EXPECT_TRUE(office.client->Storage().problems.empty());
+    const auto change = [&](const std::string& text, const std::function<void(GoogleStandIn::File&)>& how) {
+        google.Change([&](auto& files) {
+            for (auto& [id, file] : files) {
+                if (file.contents == QByteArray::fromStdString(text)) {
+                    how(file);
+                }
+            }
+        });
+    };
+    change("right", [](auto& file) { file.about["sha256Checksum"] = "something else"; });
+    change("lost", [](auto& file) { file.about["trashed"] = true; });
+    const auto report = office.client->CheckStorage();
+    ASSERT_EQ(report.problems.size(), 2U);
+    EXPECT_EQ(office.files->Repair(report.problems), 2);
+    auto laptop = Open("Laptop");
+    EXPECT_TRUE(laptop.client->Storage().problems.empty());
+    laptop.files->Get({laptop.client->FilesAt({"lost.stl"}).at(0).id});
+    EXPECT_EQ(Contents(laptop.root / "lost.stl"), "lost");
+
+    // The damaged file is no longer used, and neither is this upload. Another device still wants to name it.
+    Write(laptop.root / "late.stl", "late");
+    const auto late = QCryptographicHash::hash("late", QCryptographicHash::Sha256).toHex().toStdString();
+    laptop.client->Upload(laptop.root / "late.stl", late);
+    const auto unused = office.client->Storage().unused;
+    const auto cleaned = office.client->CleanUp();
+    EXPECT_EQ(cleaned.files, unused);
+    EXPECT_GE(cleaned.files, 2);
+    change("late", [](auto& file) { EXPECT_TRUE(file.about["trashed"].template get<bool>()); });
+    CommitItem item;
+    item.path = "late.stl";
+    item.content = late;
+    EXPECT_REFUSED(laptop.client->CommitFiles({{item}, "Late", false, "Laptop"}), "Try again");
+    laptop.files->Add({{laptop.root / "late.stl", "late.stl"}}, "Late", false);
+    LetTimePass();
+    EXPECT_TRUE(office.client->Storage().problems.empty());
+    EXPECT_EQ(office.client->FilesAt({"late.stl"}).size(), 1U);
+}
+
 TEST_F(DriveVaultTest, ANewerFormatIsNotTouched) {
     const auto office = Client("Office");
     office->AddFolder(0, "Pump");
     google.Change([](auto& files) {
         for (auto& [id, file] : files) {
             if (file.about.value("name", std::string()) == "00000002.json") {
-                file.contents.replace("\"format\":2", "\"format\":3");
+                file.contents.replace("\"format\":3", "\"format\":4");
             }
         }
     });
@@ -344,7 +387,7 @@ TEST_F(DriveVaultTest, OldEntriesKeepTheirRules) {
         for (auto& [id, file] : files) {
             const auto name = file.about.value("name", std::string());
             if (name.ends_with(".json")) {
-                file.contents.replace("\"format\":2", "\"format\":1");
+                file.contents.replace("\"format\":3", "\"format\":1");
                 if (name == "00000002.json") {
                     // As if both had come in together
                     auto entry = nlohmann::json::parse(file.contents.toStdString());
@@ -372,7 +415,7 @@ TEST_F(DriveVaultTest, OldEntriesKeepTheirRules) {
     laptop.client->AddFolder(0, "New");
     int newer = 0;
     for (const auto& [id, file] : google.Files()) {
-        newer += file.contents.contains("\"format\":2") ? 1 : 0;
+        newer += file.contents.contains("\"format\":3") ? 1 : 0;
     }
     EXPECT_EQ(newer, 1);
 }

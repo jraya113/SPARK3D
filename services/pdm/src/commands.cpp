@@ -3,6 +3,8 @@
 
 #include "wire.hpp"
 
+#include <QDateTime>
+
 #include <functional>
 #include <map>
 #include <set>
@@ -41,11 +43,23 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
              }
              return done([&] { vault.SetFollow(user, number("file"), request.value("parts", std::vector<Id>{}), static_cast<Follow>(follow), package::WholeNumber(request, "version", 0)); });
          }},
+        {"storage", [&] { return json(vault.Storage()); }},
+        {"check-storage",
+         [&] {
+             constexpr std::int64_t kAtOnce = 64LL * 1024 * 1024; // Others wait meanwhile.
+             const auto since = number("since");
+             return json(vault.CheckContents(user, since > 0 ? since : QDateTime::currentSecsSinceEpoch(), kAtOnce));
+         }},
+        {"clean-up", [&] { return json(vault.CleanUp(user)); }},
+        {"replace-contents", [&] { return done([&] { vault.LogRepair(user, request.value("contents", std::vector<std::string>{})); }); }},
+        {"give-up", [&] { return done([&] { vault.GiveUp(user, request.value("ids", std::vector<std::string>{})); }); }},
         {"missing",
          [&] {
              json missing = json::array();
              for (const auto& hash : request.value("contents", std::vector<std::string>{})) {
-                 if (!vault.HasContent(hash)) {
+                 if (vault.HasContent(hash)) {
+                     vault.KeepContent(hash);
+                 } else {
                      missing.push_back(hash);
                  }
              }
@@ -85,7 +99,7 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
 bool IsChange(const std::string& command) {
     static const std::set<std::string> kChanges{"add-folder", "rename-folder", "delete-folder", "rename-file",    "move-file", "delete-files",
                                                 "restore-file", "check-out",   "undo-check-out", "commit",        "roll-back", "set-state",
-                                                "revise",     "follow"};
+                                                "revise",     "follow",       "give-up",        "replace-contents"};
     return kChanges.contains(command);
 }
 
