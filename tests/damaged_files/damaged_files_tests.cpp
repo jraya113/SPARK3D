@@ -71,7 +71,7 @@ TEST_P(DamagedFilesTest, GiveNoCrash) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Readers, DamagedFilesTest, ::testing::ValuesIn(FileReaders().begin(), FileReaders().end()),
-                         [](const auto& info) { return std::string(info.param.name); });
+                         [](const auto& reader) { return std::string(reader.param.name); });
 
 /// All of these files made Open CASCADE use an entity that is not there, which ended the program.
 TEST(DamagedModelTest, MissingEntityIsAnError) {
