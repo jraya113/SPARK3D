@@ -365,13 +365,34 @@ TEST_F(DriveVaultTest, FindsRepairsAndCleansUpFiles) {
     EXPECT_EQ(office.client->FilesAt({"late.stl"}).size(), 1U);
 }
 
+TEST_F(DriveVaultTest, DevicesShareAChangeOrder) {
+    auto office = Open("Office");
+    const Id part = Add(office, "wheel.stl", "one");
+    const Id order = office.client->AddOrder("Stronger wheel", "It broke");
+    office.client->AddToOrder(order, {part}, OrderAction::Release);
+    office.client->MoveOrder(order, OrderState::InReview, "Please look");
+    auto laptop = Open("Laptop", "Ben");
+    ASSERT_EQ(laptop.client->Orders().size(), 1U);
+    laptop.client->MoveOrder(order, OrderState::Approved, "Fine");
+    laptop.client->MoveOrder(order, OrderState::Released, {});
+    LetTimePass();
+    const auto here = office.client->Order(order);
+    const auto there = laptop.client->Order(order);
+    EXPECT_EQ(here.order.state, OrderState::Released);
+    EXPECT_TRUE(here.isIntact);
+    ASSERT_EQ(here.record.size(), 5U);
+    EXPECT_EQ(here.record.back().user, "Ben");
+    EXPECT_EQ(here.record.back().hash, there.record.back().hash) << "both devices have the same record";
+    EXPECT_EQ(office.client->Files({part}).at(0).state, State::Released);
+}
+
 TEST_F(DriveVaultTest, ANewerFormatIsNotTouched) {
     const auto office = Client("Office");
     office->AddFolder(0, "Pump");
     google.Change([](auto& files) {
         for (auto& [id, file] : files) {
             if (file.about.value("name", std::string()) == "00000002.json") {
-                file.contents.replace("\"format\":3", "\"format\":4");
+                file.contents.replace("\"format\":4", "\"format\":5");
             }
         }
     });
@@ -387,7 +408,7 @@ TEST_F(DriveVaultTest, OldEntriesKeepTheirRules) {
         for (auto& [id, file] : files) {
             const auto name = file.about.value("name", std::string());
             if (name.ends_with(".json")) {
-                file.contents.replace("\"format\":3", "\"format\":1");
+                file.contents.replace("\"format\":4", "\"format\":1");
                 if (name == "00000002.json") {
                     // As if both had come in together
                     auto entry = nlohmann::json::parse(file.contents.toStdString());
@@ -415,7 +436,7 @@ TEST_F(DriveVaultTest, OldEntriesKeepTheirRules) {
     laptop.client->AddFolder(0, "New");
     int newer = 0;
     for (const auto& [id, file] : google.Files()) {
-        newer += file.contents.contains("\"format\":3") ? 1 : 0;
+        newer += file.contents.contains("\"format\":4") ? 1 : 0;
     }
     EXPECT_EQ(newer, 1);
 }

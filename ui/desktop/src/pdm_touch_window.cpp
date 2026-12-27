@@ -89,6 +89,7 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt:
     item("pdmReleaseButton", tr("Release"), C::Release);
     item("pdmNewRevisionButton", tr("New Revision"), C::NewRevision);
     item("pdmObsoleteButton", tr("Make Obsolete"), C::Obsolete);
+    item("pdmOrdersButton", tr("Change Orders"), C::Orders);
     menu->addSeparator();
     item("pdmRenameButton", tr("Rename"), C::Rename);
     item("pdmMoveButton", tr("Move"), C::Move);

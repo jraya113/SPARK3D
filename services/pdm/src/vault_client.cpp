@@ -264,6 +264,23 @@ std::vector<FetchItem> VaultClient::FetchList(const std::vector<Id>& files, int 
 Structure VaultClient::PartsList(Id file, int version) { return As<Structure>(Call("parts-list", {{"file", file}, {"version", version}})); }
 Structure VaultClient::WhereUsed(Id file) { return As<Structure>(Call("where-used", {{"file", file}})); }
 void VaultClient::StoreCounts(const std::vector<PartCounts>& counts) { Call("store-counts", {{"counts", counts}}); }
+std::vector<ChangeOrder> VaultClient::Orders() { return As<std::vector<ChangeOrder>>(Call("orders", json::object())); }
+OrderDetails VaultClient::Order(Id order) { return As<OrderDetails>(Call("order", {{"order", order}})); }
+Id VaultClient::AddOrder(const std::string& title, const std::string& reason) {
+    return Field<Id>(Call("add-order", {{"title", title}, {"reason", reason}}), "id");
+}
+void VaultClient::RewriteOrder(Id order, const std::string& title, const std::string& reason) {
+    Call("rewrite-order", {{"order", order}, {"title", title}, {"reason", reason}});
+}
+void VaultClient::AddToOrder(Id order, const std::vector<Id>& files, OrderAction action) {
+    Call("add-to-order", {{"order", order}, {"files", files}, {"obsolete", action == OrderAction::MakeObsolete}});
+}
+void VaultClient::TakeFromOrder(Id order, const std::vector<Id>& files) { Call("take-from-order", {{"order", order}, {"files", files}}); }
+void VaultClient::KeepOldVersion(Id order, const std::vector<Id>& assemblies, const std::string& reason) {
+    Call("keep-old-version", {{"order", order}, {"files", assemblies}, {"reason", reason}});
+}
+void VaultClient::MoveOrder(Id order, OrderState to, const std::string& reason) { Call("move-order", {{"order", order}, {"state", to}, {"reason", reason}}); }
+
 StorageReport VaultClient::Storage() { return As<StorageReport>(Call("storage", json::object())); }
 StorageReport VaultClient::CheckStorage(const Progress& progress) {
     for (StorageStep step;;) {

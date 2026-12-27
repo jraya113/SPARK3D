@@ -77,6 +77,29 @@ struct Vault::Impl {
     [[nodiscard]] std::vector<Link> UsedIn(Id file) const;
     void NotCheckedOut(const FileInfo& f) const;
     [[nodiscard]] int Administrators() const;
+    /// Moves files to another state, also those of a change order.
+    void SetStates(const User& by, const std::vector<Id>& files, State state, const std::string& comment);
+
+    [[nodiscard]] ChangeOrder Order(Id order) const;
+    /// Refuses an order that is no draft any more.
+    [[nodiscard]] ChangeOrder Draft(Id order) const;
+    void Touch(Id order);
+    /// Refuses a file that an open change order holds.
+    void NotInOrder(const FileInfo& f) const;
+    [[nodiscard]] std::vector<OrderFile> OrderFiles(const ChangeOrder& order) const;
+    void AddImpact(const OrderFile& item, const std::set<Id>& together, std::map<std::pair<Id, int>, OrderImpact>& found) const;
+    [[nodiscard]] std::vector<OrderImpact> Impact(const ChangeOrder& order, const std::vector<OrderFile>& files) const;
+    /// A hash of what the reviewers see.
+    [[nodiscard]] std::string Proposal(const std::vector<OrderFile>& files, const std::vector<OrderImpact>& impact) const;
+    void NeedDecisions(const ChangeOrder& order, const std::vector<OrderImpact>& impact) const;
+    void ReleaseOrder(const User& by, const ChangeOrder& order, const std::vector<OrderFile>& files, const std::vector<OrderImpact>& impact,
+                      const std::string& reason);
+    [[nodiscard]] std::string LinesOf(const std::vector<OrderFile>& files) const;
+
+    /// Adds a line to the record about releases. `order` is 0 without a change order.
+    void Audit(const User& by, const std::string& action, const std::string& reason, const std::string& files, Id order = 0);
+    [[nodiscard]] std::vector<AuditRecord> RecordOf(Id order) const;
+    [[nodiscard]] bool IsRecordIntact() const;
     /// The right contents arrived again.
     void Repaired(const std::string& content, const std::filesystem::path& folder);
     void StorePassword(const std::string& name, const std::string& password);

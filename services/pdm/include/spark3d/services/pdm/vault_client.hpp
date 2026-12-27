@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
 #include <QString>
@@ -85,6 +86,14 @@ public:
     Structure PartsList(Id file, int version = 0);
     Structure WhereUsed(Id file);
     void StoreCounts(const std::vector<PartCounts>& counts);
+    std::vector<ChangeOrder> Orders();
+    OrderDetails Order(Id order);
+    Id AddOrder(const std::string& title, const std::string& reason);
+    void RewriteOrder(Id order, const std::string& title, const std::string& reason);
+    void AddToOrder(Id order, const std::vector<Id>& files, OrderAction action);
+    void TakeFromOrder(Id order, const std::vector<Id>& files);
+    void KeepOldVersion(Id order, const std::vector<Id>& assemblies, const std::string& reason);
+    void MoveOrder(Id order, OrderState to, const std::string& reason);
     /// Whether all stored files are there and undamaged. A server needs an administrator for this.
     StorageReport Storage();
     /// Reads all files of the vault on the server. `progress` gets how many are done.

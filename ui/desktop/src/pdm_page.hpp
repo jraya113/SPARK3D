@@ -29,7 +29,8 @@ enum class PdmCommand {
     Refresh, Rename, Move, Delete, Restore, RollBack,
     ShareView, SharedViews,
     PartsList, WhereUsed, PartVersions,
-    Storage
+    Storage,
+    Orders
 };
 
 /// What the page needs from the window around it.

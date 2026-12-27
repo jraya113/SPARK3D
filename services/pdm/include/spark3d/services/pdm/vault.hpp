@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
 #include <filesystem>
@@ -14,7 +15,7 @@ namespace spark3d::services::pdm {
 /// The rules for changes. An older entry of a vault in a cloud storage is repeated with the rules of its time.
 /// 1: Nobody checks whether assemblies contain each other, and a release can change what an earlier one holds.
 /// 2: The vault refuses both.
-inline constexpr int kRules = 3;
+inline constexpr int kRules = 4;
 
 /// The vault itself: a folder with a database and the contents of every version. Only the server
 /// uses it. Each call either does everything it was asked for or changes nothing, and throws
@@ -104,6 +105,21 @@ public:
     /// Sets which version of these parts an assembly takes while it is in work. `version` is for Follow::Version.
     void SetFollow(const User& by, Id file, const std::vector<Id>& parts, Follow follow, int version);
     [[nodiscard]] static bool MayMove(State from, State to, Role role);
+
+    // --- Change orders ---
+    [[nodiscard]] std::vector<ChangeOrder> Orders() const; // Newest first
+    /// With what the order affects now, or did when it was released.
+    [[nodiscard]] OrderDetails Order(Id order) const;
+    Id AddOrder(const User& by, const std::string& title, const std::string& reason);
+    void RewriteOrder(const User& by, Id order, const std::string& title, const std::string& reason);
+    /// A file can be in one open order at a time.
+    void AddToOrder(const User& by, Id order, const std::vector<Id>& files, OrderAction action);
+    void TakeFromOrder(const User& by, Id order, const std::vector<Id>& files);
+    /// These assemblies may keep the old version of a part that the order releases or makes obsolete.
+    void KeepOldVersion(const User& by, Id order, const std::vector<Id>& assemblies, const std::string& reason);
+    /// The review locks the files. A release is refused when it affects something that the reviewers did not see.
+    void MoveOrder(const User& by, Id order, OrderState to, const std::string& reason);
+    [[nodiscard]] static bool MayMove(OrderState from, OrderState to, Role role);
 
     // --- Views that open in a web browser ---
     /// Shares contents that were uploaded before. `days` 0 keeps the view until it is deleted.

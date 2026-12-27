@@ -1172,7 +1172,7 @@ endif()
 
 if(TARGET spark3d::pdm)
     find_package(Qt6 COMPONENTS Test REQUIRED)
-    add_executable(spark3d_pdm_tests pdm_storage_tests.cpp pdm_structure_tests.cpp pdm_tests.cpp)
+    add_executable(spark3d_pdm_tests pdm_orders_tests.cpp pdm_storage_tests.cpp pdm_structure_tests.cpp pdm_tests.cpp)
     target_link_libraries(spark3d_pdm_tests
         PRIVATE
             spark3d_compile_options

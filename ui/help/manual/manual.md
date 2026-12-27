@@ -6285,6 +6285,32 @@ Ends the review without a release, so that the files can be changed.
 
 Marks files that should no longer be used. They stay in the vault.
 
+#### Change Orders {#pdmOrdersButton icon=pdm-orders}
+
+Reviews, approves and releases several files as one change.
+
+1. Select the files that change, and click **Change Orders**.
+2. Click **New**, and type a title and the reason.
+3. Click **Add Selected Files**. The files must be in work, so click [New Revision](#pdmNewRevisionButton) first for a released one. **Make Selected Files Obsolete** adds released files that should no longer be used.
+4. Look at **Affected Assemblies**. It lists every assembly that uses the files, also through other assemblies.
+5. For an assembly that holds the old version, select it and click **Keep Old Version**, or add the assembly to the order.
+6. Click **Send to Review**. The files are locked from then on.
+7. Someone who may release files clicks **Approve**, then **Release**. All files are released together.
+
+| What happens | What it means |
+| --- | --- |
+| In this order too | The assembly is released together with the file |
+| Takes the new version | The assembly is in work and follows the newest version |
+| Holds the old version: decide | The assembly was released with the old version, or always takes the same one. The order can't be approved until you decide |
+| Keeps the old version | You decided that the old version is still right |
+| Still uses the obsolete part | The assembly is in work. Let it use another part first |
+
+When a new assembly uses one of the files after the review began, the order can't be released. Click **Back to Draft** and send it to review again, so that the reviewers see it.
+
+A file can be in one open order at a time, and can't be released, revised or deleted outside it. **Cancel Order** sets the files free. **Release** still releases a single file without an order.
+
+**Record** shows who did what, when and why, with the versions before and after. Nobody can change it in SPARK3D. If someone changes it with another program, a warning appears.
+
 #### Rename {#pdmRenameButton icon=pdm-rename}
 
 Renames the selected file, or the folder at the left when no file is selected.

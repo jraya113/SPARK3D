@@ -85,6 +85,25 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
              return done([&] { vault.SetState(user, files(), static_cast<State>(state), text("comment")); });
          }},
         {"revise", [&] { return done([&] { vault.Revise(user, files(), text("comment")); }); }},
+        {"orders", [&] { return json(vault.Orders()); }},
+        {"order", [&] { return json(vault.Order(number("order"))); }},
+        {"add-order", [&] { return json{{"id", vault.AddOrder(user, text("title"), text("reason"))}}; }},
+        {"rewrite-order", [&] { return done([&] { vault.RewriteOrder(user, number("order"), text("title"), text("reason")); }); }},
+        {"add-to-order",
+         [&] {
+             const auto action = request.value("obsolete", false) ? OrderAction::MakeObsolete : OrderAction::Release;
+             return done([&] { vault.AddToOrder(user, number("order"), files(), action); });
+         }},
+        {"take-from-order", [&] { return done([&] { vault.TakeFromOrder(user, number("order"), files()); }); }},
+        {"keep-old-version", [&] { return done([&] { vault.KeepOldVersion(user, number("order"), files(), text("reason")); }); }},
+        {"move-order",
+         [&] {
+             const int state = package::WholeNumber(request, "state", -1);
+             if (state < 0 || state > static_cast<int>(OrderState::Cancelled)) {
+                 throw VaultError("There is no such state.");
+             }
+             return done([&] { vault.MoveOrder(user, number("order"), static_cast<OrderState>(state), text("reason")); });
+         }},
         {"share-view", [&] { return json(vault.ShareView(user, text("name"), text("content"), package::WholeNumber(request, "days", 0))); }},
         {"shared-views", [&] { return json(vault.SharedViews(user)); }},
         {"delete-shared-view", [&] { return done([&] { vault.DeleteSharedView(user, number("view")); }); }},
@@ -99,7 +118,8 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
 bool IsChange(const std::string& command) {
     static const std::set<std::string> kChanges{"add-folder", "rename-folder", "delete-folder", "rename-file",    "move-file", "delete-files",
                                                 "restore-file", "check-out",   "undo-check-out", "commit",        "roll-back", "set-state",
-                                                "revise",     "follow",       "give-up",        "replace-contents"};
+                                                "revise",     "follow",       "give-up",        "replace-contents",
+                                                "add-order",  "rewrite-order", "add-to-order",  "take-from-order", "keep-old-version", "move-order"};
     return kChanges.contains(command);
 }
 

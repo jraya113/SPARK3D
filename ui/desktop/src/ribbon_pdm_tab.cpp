@@ -63,6 +63,8 @@ void DesktopWorkspace::BuildPdmTab() {
     auto* release = large("pdmReleaseButton", tr("Release"), "pdm-release", C::Release, tr("Approves files for production and locks them"));
     auto* revision = large("pdmNewRevisionButton", tr("New\nRevision"), "pdm-new-revision", C::NewRevision,
                            tr("Opens released files for changes under the next letter"));
+    auto* orders = large("pdmOrdersButton", tr("Change\nOrders"), "pdm-orders", C::Orders,
+                         tr("Reviews, approves and releases several files as one change, and shows which assemblies it affects"));
     auto* states = MakeSmallButtons(this, {item("pdmToReviewButton", tr("Send to Review"), "pdm-to-review", C::ToReview, tr("Asks for files to be checked and released")),
                                            item("pdmToWorkButton", tr("Back to Work"), "pdm-to-work", C::ToInWork, tr("Lets files be changed again")),
                                            item("pdmObsoleteButton", tr("Make Obsolete"), "pdm-obsolete", C::Obsolete, tr("Marks files that should no longer be used"))});
@@ -87,7 +89,7 @@ void DesktopWorkspace::BuildPdmTab() {
                                         {tr("Add"), {document, add}},
                                         {tr("Work"), {checkOut, checkIn, work}, true},
                                         {tr("Use"), {open, place, structure}},
-                                        {tr("Release"), {release, revision, states}},
+                                        {tr("Release"), {release, revision, states, orders}},
                                         {tr("Share"), {share, views}},
                                         {tr("Manage"), {names, removal}}});
     pdmTabIndex_ = ribbon_->addTab(tab, tr("PDM"));

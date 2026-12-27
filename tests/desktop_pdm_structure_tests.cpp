@@ -4,6 +4,7 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QLabel>
+#include <QTabWidget>
 #include <QTreeWidget>
 
 #include <map>
@@ -157,6 +158,66 @@ TEST_F(DesktopPdmStructureTest, AReleaseFixesTheParts) {
     SelectFile(QStringLiteral("axle.SPARKS"));
     EXPECT_EQ(Text("pdmUses", 0, 6), "Fixed by the release") << Error();
     EXPECT_FALSE(Button("pdmPartVersionsButton")->isEnabled());
+}
+
+TEST_F(DesktopPdmStructureTest, AChangeOrderReleasesFiles) {
+    const auto wheel = Store("wheel.SPARK", {});
+    const auto axle = Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    const pdm::Vault::User ada{"ada", pdm::Role::Administrator};
+    vault->SetState(ada, {wheel, axle}, pdm::State::Released, "First");
+    vault->Revise(ben, {wheel}, "Stronger");
+    Store("wheel.SPARK", {}, wheel);
+    Connect();
+    SelectFile(QStringLiteral("wheel.SPARK"));
+    Next<QDialog>([&](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmOrdersDialog"));
+        const auto* state = dialog.findChild<QLabel*>(QStringLiteral("pdmOrderState"));
+        auto* impact = dialog.findChild<QTableWidget*>(QStringLiteral("pdmOrderImpact"));
+        const auto* news = dialog.findChild<QPushButton*>(QStringLiteral("pdmOrderNew"));
+        const auto click = [&](const char* name) {
+            auto* button = dialog.findChild<QPushButton*>(QString::fromLatin1(name));
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return button->isEnabled(); }, 20000)) << name << ": " << state->text().toStdString();
+            button->click();
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return news->isEnabled(); }, 20000));
+        };
+        Next<QDialog>([](QDialog& text) {
+            ASSERT_EQ(text.objectName(), QStringLiteral("pdmOrderTextDialog"));
+            Type(text, "pdmOrderTitle", QStringLiteral("Stronger wheel"));
+            text.findChild<QPlainTextEdit*>()->setPlainText(QStringLiteral("The first one broke"));
+            text.accept();
+        });
+        click("pdmOrderNew");
+        click("pdmOrderAdd");
+        ASSERT_EQ(impact->rowCount(), 1) << state->text().toStdString();
+        EXPECT_EQ(impact->item(0, 5)->text(), QStringLiteral("Holds the old version: decide"));
+        dialog.findChild<QTabWidget*>()->setCurrentWidget(impact);
+        if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+            dialog.grab().save(pictures + QStringLiteral("/pdm-orders.png"));
+        }
+        NextText(QStringLiteral("Look at the spokes"));
+        click("pdmOrderToReview");
+        NextText({});
+        click("pdmOrderApprove");
+        EXPECT_TRUE(state->text().contains(QStringLiteral("holds an old version"))) << state->text().toStdString();
+        impact->selectRow(0);
+        NextText(QStringLiteral("Strong enough"));
+        click("pdmOrderKeep");
+        NextText({});
+        click("pdmOrderApprove");
+        NextText({});
+        click("pdmOrderRelease");
+        EXPECT_EQ(dialog.findChild<QTableWidget*>(QStringLiteral("pdmOrders"))->item(0, 2)->text(), QStringLiteral("Released")) << state->text().toStdString();
+        const auto* record = dialog.findChild<QTableWidget*>(QStringLiteral("pdmOrderRecord"));
+        EXPECT_EQ(record->rowCount(), 6);
+        if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+            dialog.findChild<QTabWidget*>()->setCurrentIndex(2);
+            dialog.grab().save(pictures + QStringLiteral("/pdm-orders-record.png"));
+        }
+        dialog.reject();
+    });
+    Click("pdmOrdersButton");
+    Settle();
+    EXPECT_EQ(vault->Files({wheel}).front().state, pdm::State::Released);
 }
 
 TEST_F(DesktopPdmStructureTest, StorageRepairsAndCleansUp) {
