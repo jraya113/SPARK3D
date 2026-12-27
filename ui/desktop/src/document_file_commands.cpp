@@ -331,19 +331,19 @@ QString DesktopWorkspace::WriteDocument(const QString& file) {
     if (!left.isEmpty()) {
         emit StatusMessage(tr("Saved %1. It does not remember these files of the Render tab, because they are in another folder: %2. "
                               "Put them into the folder of the document and choose them again.")
-                               .arg(file, left.join(QStringLiteral(", "))));
+                               .arg(ShownFile(file), left.join(QStringLiteral(", "))));
         return {};
     }
     if (KindOfFile() == package::OwnFile::Assembly && OwnFileOf(file) == package::OwnFile::Part) {
         // Renaming it here would break the links of other files.
-        emit StatusMessage(tr("Saved %1. It is an assembly now. Save As gives it the ending %2.").arg(file, EndingOfNew(package::OwnFile::Assembly)));
+        emit StatusMessage(tr("Saved %1. It is an assembly now. Save As gives it the ending %2.").arg(ShownFile(file), EndingOfNew(package::OwnFile::Assembly)));
         return {};
     }
     emit StatusMessage(sheetPath_.isEmpty() || !SheetBeside(file).isEmpty()
-                           ? tr("Saved %1").arg(file)
+                           ? tr("Saved %1").arg(ShownFile(file))
                            : tr("Saved %1. It does not remember its spreadsheet, because that is in another folder. "
                                 "Put both into one folder and link it again.")
-                                 .arg(file));
+                                 .arg(ShownFile(file)));
     return {};
 }
 
@@ -365,7 +365,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
 QString DesktopWorkspace::WithNewEnding(const QString& file, package::OwnFile kind, QString& note) {
     const QFileInfo info(file);
     // A tablet lets an app write to a picked file, but not rename it.
-    if (!package::HasOldEnding(file.toStdString()) || file.contains(QStringLiteral("://")) || !CoreCanOpen(file) || info.isSymLink()) {
+    if (!package::HasOldEnding(file.toStdString()) || IsFileAddress(file) || !CoreCanOpen(file) || info.isSymLink()) {
         return file;
     }
 #ifdef SPARK3D_HAS_PDM
@@ -610,8 +610,8 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     } else {
         emit StatusMessage(recovered             ? tr("Recovered %1. Save it to keep the changes.").arg(shownName)
                            : !renaming.isEmpty() ? renaming
-                           : repairs.isEmpty()   ? tr("Opened %1").arg(file)
-                                                 : tr("Opened %1.").arg(file) + repairs);
+                           : repairs.isEmpty()   ? tr("Opened %1").arg(ShownFile(file))
+                                                 : tr("Opened %1.").arg(ShownFile(file)) + repairs);
         if (!sheetPath_.isEmpty()) {
             UpdateFromSheet();
         }

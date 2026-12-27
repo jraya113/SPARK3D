@@ -731,11 +731,10 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending,
     }
     files::Dialog dialog(this, title, QString(), filters.join(QStringLiteral(";;")));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
-    // The dialog adds the ending itself, so that it can ask before replacing that very file.
-    dialog.setDefaultSuffix(endings.front());
+    dialog.SetEnding(endings.front());
     connect(&dialog, &QFileDialog::filterSelected, &dialog, [&](const QString& filter) {
         const auto index = std::max<qsizetype>(0, filters.indexOf(filter));
-        dialog.setDefaultSuffix(endings[index]);
+        dialog.SetEnding(endings[index]);
         const QStringList chosen = dialog.selectedFiles();
         if (!chosen.isEmpty() && !QFileInfo(chosen.front()).isDir()) {
             dialog.selectFile(QFileInfo(chosen.front()).completeBaseName() + QLatin1Char('.') + endings[index]);
@@ -763,7 +762,7 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending,
         return;
     }
     ClearError();
-    emit StatusMessage(tr("Exported %1 bodies to %2.").arg(bodies.empty() ? session_.ListBodies().size() : bodies.size()).arg(file));
+    emit StatusMessage(tr("Exported %1 bodies to %2.").arg(bodies.empty() ? session_.ListBodies().size() : bodies.size()).arg(ShownFile(file)));
 #else
     static_cast<void>(title);
     static_cast<void>(ending);

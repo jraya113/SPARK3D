@@ -472,10 +472,10 @@ QString DesktopWorkspace::WithDocumentIn(const QString& file, const std::functio
     }
     OpenDocument other;
     kernel::Result<document::DocumentState> state;
-    if (OwnFileOf(file) == package::OwnFile::Drawing) {
+    if (OwnFileOf(picked.ReadablePath()) == package::OwnFile::Drawing) {
         state = LoadDrawingFile(picked.ReadablePath());
         other.drawingFile = std::make_shared<DrawingFile>();
-    } else if (OwnFileOf(file) == package::OwnFile::Presentation) {
+    } else if (OwnFileOf(picked.ReadablePath()) == package::OwnFile::Presentation) {
         other.presentation = Presentation{};
         state = PresentedState(picked.ReadablePath(), *other.presentation);
     } else {

@@ -1603,6 +1603,9 @@ TEST_F(SketchViewTest, MiddleButtonAndWheelMoveTheView) {
     EXPECT_GT(std::abs(tenMillimeters() - length), 0.5);
     drag(Qt::ShiftModifier);
     EXPECT_FALSE(Canvas()->FacesSketch());
+    // Otherwise Shift stays held for the tests after this one, and lists select differently.
+    QTest::keyRelease(Canvas(), Qt::Key_Shift);
+    EXPECT_EQ(QGuiApplication::keyboardModifiers(), Qt::NoModifier);
 }
 
 // --- Snaps, highlights, colors and linked dimensions ---

@@ -19,7 +19,6 @@
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QSplitter>
 #include <QThread>
 #include <QVBoxLayout>
@@ -230,18 +229,14 @@ void DesktopWorkspace::OnShowScripts() {
         say(QFileInfo(path).fileName());
     });
     connect(save, &QPushButton::clicked, &dialog, [&]() {
-        QString path = files::SaveFileName(&dialog, tr("Save Script"), {}, filter);
+        QString path = files::SaveFileName(&dialog, tr("Save Script"), kCoreCanOpenPickedFiles ? QString() : tr("Script") + QStringLiteral(".js"), filter);
         if (path.isEmpty()) {
             return;
         }
-        if (QFileInfo(path).suffix().isEmpty()) {
+        if (!IsFileAddress(path) && QFileInfo(path).suffix().isEmpty()) {
             path += QStringLiteral(".js");
         }
-        QSaveFile file(path);
-        // A tablet lets the app write to the picked file only, not beside it.
-        file.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
-        const QByteArray text = editor->toPlainText().toUtf8();
-        const bool saved = file.open(QIODevice::WriteOnly) && file.write(text) == text.size() && file.commit();
+        const bool saved = WritePickedText(path, editor->toPlainText().toUtf8()).ok;
         say(saved ? tr("Saved %1").arg(QFileInfo(path).fileName()) : tr("Cannot write %1").arg(QFileInfo(path).fileName()), !saved);
     });
 

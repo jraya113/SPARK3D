@@ -11,9 +11,12 @@
 namespace {
 
 using spark3d::kernel::Result;
+using spark3d::ui::desktop::IsFileAddress;
 using spark3d::ui::desktop::PickedFile;
+using spark3d::ui::desktop::ShownFile;
 using spark3d::ui::desktop::ToPath;
 using spark3d::ui::desktop::WritePickedFile;
+using spark3d::ui::desktop::WritePickedText;
 
 constexpr bool kThroughACopy = false;
 
@@ -160,5 +163,44 @@ TEST_F(PickedFileTest, ReportsAPickedFileThatCannotBeWritten) {
     EXPECT_FALSE(written);
     EXPECT_NE(written.error.find("part.stl"), std::string::npos);
 }
+
+TEST_F(PickedFileTest, MessagesNameTheFileAndNotItsAddress) {
+    const QString address = QStringLiteral("content://com.android.externalstorage.documents/document/bracket.stl");
+    EXPECT_TRUE(IsFileAddress(address));
+    EXPECT_EQ(ShownFile(address), QStringLiteral("bracket.stl"));
+    // A path says more than the name alone.
+    const QString path = Path(QStringLiteral("bracket.stl"));
+    EXPECT_FALSE(IsFileAddress(path));
+    EXPECT_EQ(ShownFile(path), path);
+}
+
+TEST_F(PickedFileTest, ReplacesATextWithoutLeavingItsEnd) {
+    const QString file = Path(QStringLiteral("rules.json"));
+    for (const bool canWriteBeside : {true, false}) {
+        Put(file, "a much longer old text");
+        EXPECT_TRUE(WritePickedText(file, "new", canWriteBeside));
+        EXPECT_EQ(Get(file), "new");
+    }
+}
+
+TEST_F(PickedFileTest, SaysWhyATextCannotBeWritten) {
+    for (const bool canWriteBeside : {true, false}) {
+        const auto written = WritePickedText(Path(QStringLiteral("no such folder/rules.json")), "rules", canWriteBeside);
+        EXPECT_FALSE(written);
+        EXPECT_FALSE(written.error.empty());
+    }
+}
+
+#ifdef Q_OS_LINUX
+// Like a picked file on a tablet: it can be written, but no file can be made beside it.
+TEST_F(PickedFileTest, WritesATextWhereNoFileCanBeMadeBesideIt) {
+    const QString file = QStringLiteral("/proc/self/comm"); // The name of this program
+    const QByteArray before = Get(file);
+    EXPECT_FALSE(WritePickedText(file, "rules", true));
+    EXPECT_TRUE(WritePickedText(file, "rules", false));
+    EXPECT_EQ(Get(file).toStdString(), "rules\n");
+    EXPECT_TRUE(WritePickedText(file, before.trimmed(), false));
+}
+#endif
 
 } // namespace

@@ -10,7 +10,6 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -91,11 +90,9 @@ void DesktopWorkspace::OnShowCutList() {
         if (path.isEmpty()) {
             return;
         }
-        QSaveFile file(path);
-        file.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
         const auto text = QByteArray::fromStdString(document::CutListCsv(rows, activeMaterialDensityKgM3_));
-        if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size() || !file.commit()) {
-            QMessageBox::warning(&dialog, tr("Save Cut List"), tr("The file could not be written: %1").arg(file.errorString()));
+        if (const auto written = WritePickedText(path, text); !written) {
+            QMessageBox::warning(&dialog, tr("Save Cut List"), tr("The file could not be written: %1").arg(QString::fromStdString(written.error)));
             return;
         }
         emit StatusMessage(tr("Saved the cut list."));

@@ -3,6 +3,7 @@
 #include "file_path.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
+#include <QByteArray>
 #include <QString>
 #include <QTemporaryDir>
 #include <QtGlobal>
@@ -24,6 +25,13 @@ inline constexpr bool kCoreCanOpenPickedFiles = true;
 /// Whether the core may open this file. On tablets it may as long as the file lies in the app's own
 /// folder, like the copies of a vault do.
 [[nodiscard]] bool CoreCanOpen(const QString& file);
+
+/// Whether this is an address that a tablet's file picker returned, not a path. An address must stay as it is: it
+/// often ends in a number, and with an ending added it leads nowhere.
+[[nodiscard]] bool IsFileAddress(const QString& file);
+
+/// How a message names this file: a path stays whole, and an address becomes the name of its file.
+[[nodiscard]] QString ShownFile(const QString& file);
 
 /// A file that the user picked to open, at a path that the core can read.
 class PickedFile {
@@ -54,5 +62,9 @@ private:
 [[nodiscard]] kernel::Result<bool> WritePickedFile(
     const QString& file,
     const std::function<kernel::Result<bool>(const std::filesystem::path&)>& write);
+
+/// Writes `text` to the file that the user picked to save. An old version stays whole when that fails, except on
+/// tablets: they let the app write to the picked file only, not to a new one beside it.
+[[nodiscard]] kernel::Result<bool> WritePickedText(const QString& file, const QByteArray& text, bool canWriteBeside = kCoreCanOpenPickedFiles);
 
 } // namespace spark3d::ui::desktop

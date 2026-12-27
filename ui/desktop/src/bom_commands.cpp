@@ -21,7 +21,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
 #include <QTreeWidget>
@@ -342,14 +341,10 @@ void DesktopWorkspace::OnShowBom() {
         if (file.isEmpty()) {
             return;
         }
-        QSaveFile out(file);
-        // A tablet lets the app write to the picked file only, not beside it.
-        out.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
-        const QByteArray text = AsCsv(*tree);
-        if (out.open(QIODevice::WriteOnly) && out.write(text) == text.size() && out.commit()) {
-            emit StatusMessage(tr("Exported %1").arg(file));
+        if (const auto written = WritePickedText(file, AsCsv(*tree)); written) {
+            emit StatusMessage(tr("Exported %1").arg(ShownFile(file)));
         } else {
-            Refuse(tr("%1 was not written. %2").arg(file, out.errorString()));
+            Refuse(tr("%1 was not written. %2").arg(ShownFile(file), QString::fromStdString(written.error)));
         }
     });
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);

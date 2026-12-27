@@ -14,7 +14,6 @@
 #include <QLabel>
 #include <QPointer>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTreeWidget>
@@ -228,14 +227,10 @@ void PdmStructureDialog::Export() {
     if (file.isEmpty()) {
         return;
     }
-    QSaveFile out(file);
-    // A tablet lets the app write to the picked file only, not beside it.
-    out.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
-    const QByteArray text = AsCsv(*list_);
-    if (out.open(QIODevice::WriteOnly) && out.write(text) == text.size() && out.commit()) {
-        state_->setText(tr("Exported %1").arg(file));
+    if (const auto written = WritePickedText(file, AsCsv(*list_)); written) {
+        state_->setText(tr("Exported %1").arg(ShownFile(file)));
     } else {
-        state_->setText(tr("%1 was not written. %2").arg(file, out.errorString()));
+        state_->setText(tr("%1 was not written. %2").arg(ShownFile(file), QString::fromStdString(written.error)));
     }
 }
 
