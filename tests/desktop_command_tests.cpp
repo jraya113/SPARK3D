@@ -306,6 +306,7 @@ TEST_F(DesktopCommandTest, TheValueBesideAnArrowFollowsWhenTheViewChangesItsSize
             QResizeEvent resized(to, view->size());
             view->resize(to);
             QCoreApplication::sendEvent(view, &resized); // A hidden view hears of its size only when it is shown.
+            view->renderWindow()->SetSize(to.width(), to.height()); // The view does this itself only with a graphics driver.
         };
         resize({1000, 600});
         QCoreApplication::processEvents();
