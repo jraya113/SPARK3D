@@ -1,0 +1,162 @@
+// The parts list, Where Used and Part Versions of the PDM tab.
+#include "desktop_pdm_fixture.hpp"
+
+#include <QCryptographicHash>
+#include <QFile>
+#include <QLabel>
+#include <QTreeWidget>
+
+#include <map>
+#include <string>
+
+namespace {
+
+class DesktopPdmStructureTest : public DesktopPdmTest {
+protected:
+    /// Checks a file in as someone else, with how often it holds others.
+    pdm::Id Store(const std::string& path, const std::map<std::string, int>& counts, pdm::Id file = 0) {
+        const QByteArray text = QByteArray::fromStdString(path + std::to_string(++number));
+        const std::string hash = QCryptographicHash::hash(text, QCryptographicHash::Sha256).toHex().toStdString();
+        const auto upload = vault->IncomingFolder() / ("structure" + std::to_string(number));
+        QFile out(QString::fromStdU16String(upload.u16string()));
+        EXPECT_TRUE(out.open(QIODevice::WriteOnly) && out.write(text) == text.size());
+        out.close();
+        vault->AcceptContent(upload, hash);
+        pdm::CommitItem item;
+        item.file = file;
+        item.path = path;
+        item.content = hash;
+        item.isCounted = true;
+        item.counts = counts;
+        for (const auto& [part, count] : counts) {
+            item.uses.push_back(part);
+        }
+        if (file == 0) {
+            if (!counts.empty()) {
+                item.standardParts = {{"library:iso-4017?size=M8&length=30", 4}};
+            }
+            return vault->CommitFiles(ben, {{item}, "First", false, "elsewhere"}).front();
+        }
+        item.baseVersion = vault->Files({file}).front().version;
+        vault->CheckOut(ben, {file}, "elsewhere");
+        vault->CommitFiles(ben, {{item}, "Changed", false, "elsewhere"});
+        return file;
+    }
+    static QTreeWidgetItem* Line(QTreeWidget* tree, const QString& name) {
+        const auto found = tree->findItems(name, Qt::MatchExactly | Qt::MatchRecursive);
+        return found.isEmpty() ? nullptr : found.front();
+    }
+    /// Opens the list of a command and hands it to `use` once it is filled.
+    void See(const char* button, const std::function<void(QTreeWidget&, QTreeWidget&, QDialog&)>& use) {
+        Next<QDialog>([&](QDialog& dialog) {
+            ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmStructureDialog"));
+            auto* levels = dialog.findChild<QTreeWidget*>(QStringLiteral("pdmStructureLevels"));
+            auto* list = dialog.findChild<QTreeWidget*>(QStringLiteral("pdmStructureList"));
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return levels->topLevelItemCount() == 1; }, 20000));
+            use(*levels, *list, dialog);
+            dialog.reject();
+        });
+        Click(button);
+        Settle();
+    }
+
+    pdm::Vault::User ben{"ben", pdm::Role::Editor};
+    int number = 0;
+};
+
+TEST_F(DesktopPdmStructureTest, ListsPartsAndUsesAtAllLevels) {
+    Store("wheel.SPARK", {});
+    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Store("car.SPARKS", {{"axle.SPARKS", 2}, {"wheel.SPARK", 1}});
+    Connect();
+
+    SelectFile(QStringLiteral("car.SPARKS"));
+    See("pdmPartsListButton", [&](QTreeWidget& levels, QTreeWidget& list, QDialog& dialog) {
+        const auto* wheel = Line(&list, QStringLiteral("wheel.SPARK"));
+        ASSERT_TRUE(wheel);
+        EXPECT_EQ(wheel->text(1), QStringLiteral("5"));
+        EXPECT_EQ(list.topLevelItemCount(), 3) << "axle, wheel and screw";
+        const auto* screw = Line(&list, QStringLiteral("Hex head screw ISO 4017 M8 x 30"));
+        ASSERT_TRUE(screw);
+        EXPECT_EQ(screw->text(1), QStringLiteral("12"));
+        auto* axle = Line(&levels, QStringLiteral("axle.SPARKS"));
+        ASSERT_TRUE(axle);
+        EXPECT_EQ(axle->text(1), QStringLiteral("2"));
+        axle->setExpanded(true);
+        EXPECT_EQ(axle->childCount(), 2);
+        if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+            dialog.grab().save(pictures + QStringLiteral("/pdm-parts-list.png"));
+        }
+        const QString table = folder.filePath(QStringLiteral("parts.csv"));
+        PickFile(table);
+        dialog.findChild<QPushButton*>(QStringLiteral("pdmStructureExport"))->click();
+        QFile csv(table);
+        ASSERT_TRUE(csv.open(QIODevice::ReadOnly));
+        EXPECT_TRUE(csv.readAll().contains("\"wheel.SPARK\",\"5\""));
+    });
+
+    SelectFile(QStringLiteral("wheel.SPARK"));
+    EXPECT_FALSE(Button("pdmPartsListButton")->isEnabled());
+    EXPECT_FALSE(Button("pdmPartVersionsButton")->isEnabled());
+    See("pdmWhereUsedButton", [&](QTreeWidget& levels, QTreeWidget& list, QDialog&) {
+        EXPECT_EQ(levels.topLevelItem(0)->childCount(), 2);
+        ASSERT_EQ(list.topLevelItemCount(), 2);
+        const auto* car = Line(&list, QStringLiteral("car.SPARKS"));
+        ASSERT_TRUE(car);
+        EXPECT_EQ(car->text(1), QStringLiteral("5"));
+        EXPECT_TRUE(car->font(0).bold());
+        EXPECT_FALSE(Line(&list, QStringLiteral("axle.SPARKS"))->font(0).bold());
+    });
+}
+
+TEST_F(DesktopPdmStructureTest, AnAssemblyKeepsTheVersionThatWasChosen) {
+    const auto wheel = Store("wheel.SPARK", {});
+    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Connect();
+    SelectFile(QStringLiteral("axle.SPARKS"));
+    EXPECT_EQ(Text("pdmUses", 0, 5), "2");
+    EXPECT_EQ(Text("pdmUses", 0, 6), "Newest");
+    const auto choose = [&](const QString& choice) {
+        Next<QDialog>([choice](QDialog& dialog) {
+            ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmPartVersionsDialog"));
+            auto* takes = dialog.findChild<QComboBox*>();
+            ASSERT_GE(takes->findText(choice), 0);
+            takes->setCurrentIndex(takes->findText(choice));
+            dialog.accept();
+        });
+        Click("pdmPartVersionsButton");
+        Settle();
+        SelectFile(QStringLiteral("axle.SPARKS"));
+    };
+    choose(QStringLiteral("Always version 1"));
+    EXPECT_EQ(Text("pdmUses", 0, 6), "Always version 1");
+    Store("wheel.SPARK", {}, wheel);
+    Click("pdmRefreshButton");
+    Settle();
+    SelectFile(QStringLiteral("axle.SPARKS"));
+    EXPECT_EQ(Text("pdmUses", 0, 1), "1");
+    EXPECT_EQ(Text("pdmUses", 0, 2), "2");
+
+    choose(QStringLiteral("Newest released"));
+    EXPECT_NE(Error().find("no released version"), std::string::npos) << Error();
+    EXPECT_EQ(Text("pdmUses", 0, 6), "Always version 1");
+    choose(QStringLiteral("Newest"));
+    EXPECT_EQ(Text("pdmUses", 0, 1), "2");
+}
+
+TEST_F(DesktopPdmStructureTest, AReleaseFixesTheParts) {
+    Store("wheel.SPARK", {});
+    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Connect();
+    for (const char* file : {"wheel.SPARK", "axle.SPARKS"}) {
+        SelectFile(QString::fromLatin1(file));
+        NextText(QStringLiteral("Checked"));
+        Click("pdmReleaseButton");
+        Settle();
+    }
+    SelectFile(QStringLiteral("axle.SPARKS"));
+    EXPECT_EQ(Text("pdmUses", 0, 6), "Fixed by the release") << Error();
+    EXPECT_FALSE(Button("pdmPartVersionsButton")->isEnabled());
+}
+
+} // namespace

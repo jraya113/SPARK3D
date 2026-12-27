@@ -252,6 +252,8 @@ add_library(spark3d_ui_desktop STATIC
     src/desktop_workspace.cpp
     src/text_outlines.cpp
     src/text_outlines.hpp
+    src/tree_csv.cpp
+    src/tree_csv.hpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)
 
@@ -346,6 +348,8 @@ if(TARGET spark3d::pdm_client)
         src/pdm_preview.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
+        src/pdm_structure.cpp
+        src/pdm_structure.hpp
         src/pdm_touch_window.cpp
         src/pdm_touch_window.hpp
     src/pdm_views.cpp

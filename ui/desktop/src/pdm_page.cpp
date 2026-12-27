@@ -5,6 +5,7 @@
 #include "file_preview.hpp"
 #include "own_files.hpp"
 #include "pdm_dialogs.hpp"
+#include "pdm_structure.hpp"
 #include "pdm_views.hpp"
 #include "settings.hpp"
 #include "spark3d/services/pdm/google_account.hpp"
@@ -263,8 +264,8 @@ void PdmPage::Build() {
     versions_ = MakeTable("pdmVersions", {tr("Version"), tr("Revision"), tr("Date"), tr("By"), tr("Size"), tr("Comment")}, 5, tabs_);
     versions_->setSelectionMode(QAbstractItemView::SingleSelection);
     versions_->setColumnWidth(2, 150);
-    const QStringList links{tr("File"), tr("Used version"), tr("Latest version"), tr("Revision"), tr("State")};
-    uses_ = MakeTable("pdmUses", links, 0, tabs_);
+    const QStringList links{tr("File"), tr("Used version"), tr("Latest version"), tr("Revision"), tr("State"), tr("Quantity")};
+    uses_ = MakeTable("pdmUses", links + QStringList{tr("Takes")}, 0, tabs_);
     usedIn_ = MakeTable("pdmUsedIn", links, 0, tabs_);
     history_ = MakeTable("pdmHistory", {tr("Date"), tr("By"), tr("What"), tr("Details")}, 3, tabs_);
     history_->setColumnWidth(0, 150);
@@ -1137,7 +1138,12 @@ void PdmPage::Show(const FileDetails& details) {
     for (auto [table, links] : {std::pair{uses_, &details_->uses}, std::pair{usedIn_, &details_->usedIn}}) {
         fill(table, links->size(), [&, list = links](std::size_t i) {
             const auto& link = (*list)[i];
-            return Cells{Cell(Q(link.path)), Number(link.version), Number(link.latest), Cell(Q(link.revision)), Cell(StateText(link.state))};
+            Cells cells{Cell(Q(link.path)), Number(link.version), Number(link.latest), Cell(Q(link.revision)), Cell(StateText(link.state)),
+                        Cell(QuantityText(link.quantity))};
+            if (list == &details_->uses) {
+                cells.push_back(Cell(FollowText(link)));
+            }
+            return cells;
         });
     }
     fill(history_, details_->history.size(), [&](std::size_t i) {
@@ -1198,6 +1204,10 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::ShareView: return MayEdit() && !vault_.isCloud;
     case PdmCommand::SharedViews: return !vault_.isCloud;
     case PdmCommand::RollBack: return MayEdit() && one && !deleted && inState(State::InWork);
+    case PdmCommand::PartsList: return one && !deleted && selected.front()->file.usesModels;
+    case PdmCommand::WhereUsed: return one && !deleted;
+    case PdmCommand::PartVersions:
+        return MayEdit() && one && !deleted && selected.front()->file.usesModels && (inState(State::InWork) || isMine(selected.front()));
     }
     return false;
 }
@@ -1301,6 +1311,14 @@ void PdmPage::Do(PdmCommand command) {
     case PdmCommand::RollBack: PickVersion(true); break;
     case PdmCommand::ShareView: ShareView(); break;
     case PdmCommand::SharedViews: ShowViews(0); break;
+    case PdmCommand::PartsList:
+    case PdmCommand::WhereUsed: {
+        using Kind = PdmStructureDialog::Kind;
+        PdmStructureDialog dialog(session_, Selected().front()->file, command == PdmCommand::PartsList ? Kind::Parts : Kind::WhereUsed, MayEdit(), this);
+        dialog.exec();
+        break;
+    }
+    case PdmCommand::PartVersions: SetPartVersions(); break;
     }
 }
 
@@ -1354,6 +1372,25 @@ void PdmPage::DescribeShapes(const std::vector<std::string>& endings, std::funct
             return shapes;
         },
         std::move(done), [failed = std::move(failed)](const Problem& problem) { failed(QString::fromUtf8(problem.what())); });
+}
+
+void PdmPage::SetPartVersions() {
+    session_.Run<FileDetails>(
+        tr("Reading the parts"), [id = SelectedIds().front()](PdmSession::Access& access) { return access.client->Details(id); },
+        [this](const FileDetails& assembly) {
+            PdmPartVersionsDialog dialog(assembly, this);
+            if (dialog.exec() != QDialog::Accepted || dialog.Changes().empty()) {
+                return;
+            }
+            Send(tr("Setting the versions"),
+                 [id = assembly.file.id, changes = dialog.Changes()](PdmSession::Access& access) {
+                     for (const auto& change : changes) {
+                         access.client->SetFollow(id, {change.part}, change.follow, change.version);
+                     }
+                 },
+                 tr("Set the versions of the parts of %1. Get Latest brings them to this computer.").arg(Q(assembly.file.name)));
+        },
+        [this](const Problem& problem) { Fail(problem); });
 }
 
 void PdmPage::ShareView() {

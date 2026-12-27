@@ -80,6 +80,10 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over) : QWidget(over, Qt:
     item("pdmGetVersionButton", tr("Get Version"), C::GetVersion);
     item("pdmRollBackButton", tr("Roll Back"), C::RollBack);
     menu->addSeparator();
+    item("pdmPartsListButton", tr("Parts List"), C::PartsList);
+    item("pdmWhereUsedButton", tr("Where Used"), C::WhereUsed);
+    item("pdmPartVersionsButton", tr("Part Versions"), C::PartVersions);
+    menu->addSeparator();
     item("pdmToReviewButton", tr("Send to Review"), C::ToReview);
     item("pdmToWorkButton", tr("Back to Work"), C::ToInWork);
     item("pdmReleaseButton", tr("Release"), C::Release);

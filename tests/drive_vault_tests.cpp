@@ -328,11 +328,76 @@ TEST_F(DriveVaultTest, ANewerFormatIsNotTouched) {
     google.Change([](auto& files) {
         for (auto& [id, file] : files) {
             if (file.about.value("name", std::string()) == "00000002.json") {
-                file.contents.replace("\"format\":1", "\"format\":2");
+                file.contents.replace("\"format\":2", "\"format\":3");
             }
         }
     });
     EXPECT_REFUSED(Client("Laptop"), "Update SPARK3D");
+}
+
+TEST_F(DriveVaultTest, OldEntriesKeepTheirRules) {
+    // Before format 2, nobody checked whether two assemblies contain each other.
+    auto office = Open("Office");
+    Add(office, "a.stl", "one");
+    Add(office, "b.stl", "two");
+    google.Change([](auto& files) {
+        for (auto& [id, file] : files) {
+            const auto name = file.about.value("name", std::string());
+            if (name.ends_with(".json")) {
+                file.contents.replace("\"format\":2", "\"format\":1");
+                if (name == "00000002.json") {
+                    // As if both had come in together
+                    auto entry = nlohmann::json::parse(file.contents.toStdString());
+                    auto& items = entry["request"]["items"];
+                    items.push_back(items[0]);
+                    items[1]["path"] = "c.stl";
+                    items[0]["uses"] = {"c.stl"};
+                    items[1]["uses"] = {"a.stl"};
+                    entry["last"] = entry["last"].template get<int>() + 1;
+                    file.contents = QByteArray::fromStdString(entry.dump());
+                } else if (name == "00000003.json") {
+                    auto entry = nlohmann::json::parse(file.contents.toStdString());
+                    entry["last"] = entry["last"].template get<int>() + 1;
+                    file.contents = QByteArray::fromStdString(entry.dump());
+                }
+            }
+        }
+    });
+    auto laptop = Open("Laptop");
+    const auto files = laptop.client->FilesAt({"a.stl", "b.stl", "c.stl"});
+    ASSERT_EQ(files.size(), 3U);
+    EXPECT_EQ(laptop.client->Details(files[0].id).uses.at(0).path, "c.stl");
+    // The folder of the vault still has the label by which older devices find it.
+    EXPECT_EQ(google.Count("spark3dVault", "1"), 1);
+    laptop.client->AddFolder(0, "New");
+    int newer = 0;
+    for (const auto& [id, file] : google.Files()) {
+        newer += file.contents.contains("\"format\":2") ? 1 : 0;
+    }
+    EXPECT_EQ(newer, 1);
+}
+
+TEST_F(DriveVaultTest, TwoDevicesCannotCloseALoop) {
+    auto office = Open("Office");
+    auto laptop = Open("Laptop", "Ben");
+    const Id a = Add(office, "a.stl", "one");
+    const Id b = Add(office, "b.stl", "two");
+    office.client->CheckOut({a}, "Office");
+    laptop.client->CheckOut({b}, "Laptop");
+    const std::string one = office.client->Files({a}).at(0).content;
+    const std::string two = office.client->Files({b}).at(0).content;
+    const auto commit = [](Id file, const std::string& use, const std::string& hash) {
+        CommitItem item;
+        item.file = file;
+        item.baseVersion = 1;
+        item.uses = {use};
+        item.content = hash;
+        return Commit{{item}, {}, false, {}};
+    };
+    // Neither has seen the change of the other when it starts.
+    office.client->CommitFiles(commit(a, "b.stl", two));
+    EXPECT_REFUSED(laptop.client->CommitFiles(commit(b, "a.stl", one)), "contain itself");
+    EXPECT_EQ(office.client->WhereUsed(b).items.size(), 2U);
 }
 
 TEST_F(DriveVaultTest, WhatNeedsAServerIsRefused) {

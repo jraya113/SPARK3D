@@ -6125,7 +6125,9 @@ A **version** is a number that goes up with each check-in. A **revision** is a l
 | Released | It is approved and locked. [New Revision](#pdmNewRevisionButton) opens it again under the next letter |
 | Obsolete | It should no longer be used |
 
-An assembly can only be released when its parts are released, or together with them.
+An assembly can only be released when its parts are released, or together with them. From then on it keeps exactly these versions of its parts. While it is in work, [Part Versions](#pdmPartVersionsButton) sets which ones it takes.
+
+An assembly can't contain itself, not even through other assemblies. The vault refuses a check-in that would do this, and names the files.
 
 Each user has one of four roles: view and get files, change files, change and release files, or do everything.
 
@@ -6220,6 +6222,33 @@ For a file that SPARK3D cannot read, its folder opens instead.
 #### Place in Assembly {#pdmPlaceButton icon=pdm-place}
 
 Places the selected part into the open document, like Place Component.
+
+#### Parts List {#pdmPartsListButton icon=pdm-parts-list}
+
+Lists all parts of the selected assembly at all levels, with how many it needs of each.
+
+**Levels** shows what is inside each assembly. **Totals** has each part once, with its quantity in the whole assembly, and **Export CSV** saves it for a spreadsheet. Standard parts, such as screws, are listed too. Suppressed parts count as 0.
+
+A question mark stands for a file that an older version of SPARK3D checked in. SPARK3D counts its parts when someone who may change files opens the list.
+
+#### Where Used {#pdmWhereUsedButton icon=pdm-where-used}
+
+Lists every assembly that the selected file ends up in, at all levels.
+
+Use it before you change a part, to see what the change reaches. Assemblies in bold under **All Assemblies** are not part of any other. An older version of an assembly is listed only where something still uses it.
+
+#### Part Versions {#pdmPartVersionsButton icon=pdm-part-versions}
+
+Sets which version of each part the selected assembly takes while it is in work.
+
+1. Select an assembly that is in work.
+2. Click **Part Versions**, and choose for each part:
+   - **Newest** takes every new version. This is how all parts start.
+   - **Newest released** waits until a new version is released.
+   - **Always version** keeps one version, whatever happens to the part.
+3. Click **Apply**, then [Get Latest](#pdmGetLatestButton).
+
+A released assembly keeps the exact versions that it was released with. The **Uses** tab shows this as "Fixed by the release".
 
 #### Release {#pdmReleaseButton icon=pdm-release}
 

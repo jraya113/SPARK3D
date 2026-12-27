@@ -261,6 +261,13 @@ std::vector<FetchItem> VaultClient::FetchList(const std::vector<Id>& files, int 
     return As<std::vector<FetchItem>>(Call("fetch-list", {{"files", files}, {"version", version}}));
 }
 
+Structure VaultClient::PartsList(Id file, int version) { return As<Structure>(Call("parts-list", {{"file", file}, {"version", version}})); }
+Structure VaultClient::WhereUsed(Id file) { return As<Structure>(Call("where-used", {{"file", file}})); }
+void VaultClient::StoreCounts(const std::vector<PartCounts>& counts) { Call("store-counts", {{"counts", counts}}); }
+void VaultClient::SetFollow(Id file, const std::vector<Id>& parts, Follow follow, int version) {
+    Call("follow", {{"file", file}, {"parts", parts}, {"follow", follow}, {"version", version}});
+}
+
 Id VaultClient::AddFolder(Id parent, const std::string& name) { return Field<Id>(Call("add-folder", {{"folder", parent}, {"name", name}}), "id"); }
 void VaultClient::RenameFolder(Id folder, const std::string& name) { Call("rename-folder", {{"folder", folder}, {"name", name}}); }
 void VaultClient::DeleteFolder(Id folder) { Call("delete-folder", {{"folder", folder}}); }

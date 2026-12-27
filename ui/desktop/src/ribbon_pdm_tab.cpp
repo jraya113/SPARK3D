@@ -64,6 +64,12 @@ void DesktopWorkspace::BuildPdmTab() {
     auto* states = MakeSmallButtons(this, {item("pdmToReviewButton", tr("Send to Review"), "pdm-to-review", C::ToReview, tr("Asks for files to be checked and released")),
                                            item("pdmToWorkButton", tr("Back to Work"), "pdm-to-work", C::ToInWork, tr("Lets files be changed again")),
                                            item("pdmObsoleteButton", tr("Make Obsolete"), "pdm-obsolete", C::Obsolete, tr("Marks files that should no longer be used"))});
+    auto* structure = MakeSmallButtons(this, {item("pdmPartsListButton", tr("Parts List"), "pdm-parts-list", C::PartsList,
+                                                   tr("Lists all parts of an assembly at all levels, with how many it needs")),
+                                              item("pdmWhereUsedButton", tr("Where Used"), "pdm-where-used", C::WhereUsed,
+                                                   tr("Lists every assembly that a file ends up in, at all levels")),
+                                              item("pdmPartVersionsButton", tr("Part Versions"), "pdm-part-versions", C::PartVersions,
+                                                   tr("Sets which version of each part an assembly takes"))});
     auto* names = MakeSmallButtons(this, {item("pdmRenameButton", tr("Rename"), "pdm-rename", C::Rename, tr("Renames a file or folder of the vault")),
                                           item("pdmMoveButton", tr("Move"), "pdm-move", C::Move, tr("Moves a file to another folder of the vault")),
                                           item("pdmRefreshButton", tr("Refresh"), "pdm-refresh", C::Refresh, tr("Reads the vault again"))});
@@ -78,7 +84,7 @@ void DesktopWorkspace::BuildPdmTab() {
     auto* tab = MakeRibbonTab(ribbon_, {{tr("Vault"), {connectButton, server}, true},
                                         {tr("Add"), {document, add}},
                                         {tr("Work"), {checkOut, checkIn, work}, true},
-                                        {tr("Use"), {open, place}},
+                                        {tr("Use"), {open, place, structure}},
                                         {tr("Release"), {release, revision, states}},
                                         {tr("Share"), {share, views}},
                                         {tr("Manage"), {names, removal}}});

@@ -7,6 +7,7 @@
 #include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/project_properties.hpp"
 #include "spark3d/ui/sheets/drawn_document.hpp"
+#include "tree_csv.hpp"
 
 #include <QComboBox>
 #include <QCoreApplication>
@@ -93,41 +94,6 @@ bool ComesBefore(const QString& a, const QString& b) {
     const double first = a.toDouble(&isNumber);
     const double second = b.toDouble(&isOther);
     return isNumber && isOther ? first < second : QString::localeAwareCompare(a, b) < 0;
-}
-
-/// A name in a file from somebody else can look like a formula, which a spreadsheet would run. An apostrophe
-/// in front makes it text.
-QString Quoted(QString text) {
-    bool isNumber = false;
-    text.toDouble(&isNumber);
-    if (!isNumber && !text.isEmpty() && QStringLiteral("=+-@\t\r").contains(text.front())) {
-        text.prepend(QLatin1Char('\''));
-    }
-    return QLatin1Char('"') + text.replace(QLatin1Char('"'), QStringLiteral("\"\"")) + QLatin1Char('"');
-}
-
-/// The rows as they are shown, without the levels: the item number tells them.
-QByteArray AsCsv(const QTreeWidget& tree) {
-    QStringList lines;
-    const auto line = [&](const std::function<QString(int)>& text) {
-        QStringList cells;
-        for (int c = 0; c < tree.columnCount(); ++c) {
-            cells << Quoted(text(c));
-        }
-        lines << cells.join(QLatin1Char(','));
-    };
-    line([&](int c) { return tree.headerItem()->text(c); });
-    const std::function<void(const QTreeWidgetItem*)> add = [&](const QTreeWidgetItem* item) {
-        line([&](int c) { return item->text(c); });
-        for (int i = 0; i < item->childCount(); ++i) {
-            add(item->child(i));
-        }
-    };
-    for (int i = 0; i < tree.topLevelItemCount(); ++i) {
-        add(tree.topLevelItem(i));
-    }
-    // Excel only reads UTF-8 when the file starts with this mark.
-    return "\xEF\xBB\xBF" + lines.join(QStringLiteral("\r\n")).toUtf8() + "\r\n";
 }
 
 } // namespace

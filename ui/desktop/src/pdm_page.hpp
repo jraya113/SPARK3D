@@ -27,7 +27,8 @@ enum class PdmCommand {
     GetLatest, GetVersion, CheckOut, CheckIn, UndoCheckOut, Open, Place,
     ToInWork, ToReview, Release, Obsolete, NewRevision,
     Refresh, Rename, Move, Delete, Restore, RollBack,
-    ShareView, SharedViews
+    ShareView, SharedViews,
+    PartsList, WhereUsed, PartVersions
 };
 
 /// What the page needs from the window around it.
@@ -170,6 +171,7 @@ private:
     void ShareView();
     void ShowViews(Id select);
     void ChangeState(services::pdm::State state);
+    void SetPartVersions();
     void PickVersion(bool rollBack);
     void Rename();
     void Move();
