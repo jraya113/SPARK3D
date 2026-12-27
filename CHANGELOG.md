@@ -5,6 +5,10 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Places for command panels**: A command panel can lie over the 3D view, dock at its left or right side, or be a window of its own, also on another monitor. The next panels open in the same place.
+- **Snaps in sketches**: The pointer also snaps to quadrants, crossings and edges of the model, and each kind of place has its own switch. Project Geometry takes a whole face at once.
+- **Sizes that follow each other**: A dimension of a sketch can use another one by its name, such as `d5 / 2 + 3`. Click or tap the other dimension to put its name in.
+- **Colors of free curves**: A curve in a sketch shows by its color whether it can still move. The status bar says how many dimensions or constraints are missing.
 - **Drawings of single bodies**: Base View and Automatic can show only the bodies that you check, so that each piece of a welded frame or another part with many bodies gets a sheet of its own. Sections, details, sizes, balloons, parts lists and cut lists follow, and parts keep their numbers. AI programs can ask for such sheets too. Older versions refuse drawings that use this.
 - **Files and drawings for AI programs**: An AI program that is connected through AI Assistant can save the open document, export it as STEP, STL, 3MF and other formats, make a dimensioned drawing with a title block, look at the sheets, and export them as PDF, DXF or DWG. It replaces an existing file only when told to. The manual says how to connect Google Antigravity.
 - **New documents straight into the PDM vault**: While SPARK3D is connected to a vault, Save asks whether a new document goes into the vault or into a folder. Add This Document does the same without a save window: type a name, and the document is in the vault, with no second copy.
@@ -223,6 +227,10 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Panels on the tablet**: The Dimension panel no longer disappears behind the 3D view when the screen keyboard opens.
+- **First number after a double-tap**: On the tablet, the first key after a double-tap on a dimension was lost, so 45 became 5.
+- **Save with a vault that is not connected**: Save and Save As offer the PDM vault then too, and connect first.
+- **Icon of the Windows program**: A build in an existing folder kept the old icon.
 - **Automatic drawings of large models**: Automatic could choose the scale while a view was still being worked out, so the same model got different scales. It now waits for all views.
 - **Automatic drawings on a sheet with notes**: Automatic no longer closes the program when the sheet already has a text note.
 - **Automatic drawings keep clear of the title block**: Dimensions no longer lie on the general notes beside it, nor hole notes on radii.
