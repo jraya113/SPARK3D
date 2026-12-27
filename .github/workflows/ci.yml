@@ -31,13 +31,10 @@ jobs:
           python3 tests/personal_info_tests.py
           python3 scripts/check_personal_info.py source
 
-      - name: Verify zero Qt in /core
+      - name: Check the boundaries between the layers
         run: |
-          if grep -rnP --include='*.h' --include='*.hpp' --include='*.cpp' --include=CMakeLists.txt \
-              '#include\s*<Q(?!uantity_)|Qt6::|find_package\s*\(\s*Qt' core; then
-            echo "::error::/core must not use Qt (CLAUDE.md, rule 4)"
-            exit 1
-          fi
+          python3 tests/boundary_tests.py
+          python3 scripts/check_boundaries.py
 
   # Not for drafts: a pull request that goes in through a merge group is a draft, and the group is
   # built and tested as a whole.

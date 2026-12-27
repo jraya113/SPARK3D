@@ -976,6 +976,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME PersonalInfoCheckTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/personal_info_tests.py"
     )
+    add_test(NAME BoundaryCheckTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/boundary_tests.py"
+    )
 endif()
 
 if(TARGET spark3d::meshing)
