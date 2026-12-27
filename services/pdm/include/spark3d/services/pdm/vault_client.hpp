@@ -90,6 +90,7 @@ public:
     std::vector<Branch> Branches();
     std::vector<BranchFile> FilesOfBranch(Id branch);
     Id StartBranch(const std::string& name, const std::vector<Id>& files);
+    void AddToBranch(Id branch, const std::vector<Id>& files);
     void TakeOver(Id branch, const BranchChoice& choice, const std::string& comment);
     void DropBranch(Id branch);
     std::vector<ChangeOrder> Orders();

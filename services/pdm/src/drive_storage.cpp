@@ -17,6 +17,7 @@ DriveStorage LookAtStorage(const Vault& lists, const std::vector<GoogleDrive::It
         there[item.id] = &item;
     }
     std::set<std::string> needed;
+    std::set<std::string> wanted; // What could repair a damaged or missing file
     for (const auto& content : lists.NeededContents()) {
         ++report.files;
         report.bytes += content.size;
@@ -25,11 +26,12 @@ DriveStorage LookAtStorage(const Vault& lists, const std::vector<GoogleDrive::It
         const bool isMissing = found == there.end();
         if (isMissing || found->second->size != content.size || (!found->second->hash.empty() && found->second->hash != content.content)) {
             report.problems.push_back(lists.ProblemWith(content, isMissing));
+            wanted.insert(content.content);
         }
     }
     for (const auto& item : contents) {
         const auto made = QDateTime::fromString(QString::fromStdString(item.created), Qt::ISODateWithMs);
-        if (needed.contains(item.id) || !made.isValid() || made.toSecsSinceEpoch() > now - std::int64_t{86400} * kDaysUnused) {
+        if (needed.contains(item.id) || wanted.contains(item.hash) || !made.isValid() || made.toSecsSinceEpoch() > now - std::int64_t{86400} * kDaysUnused) {
             continue;
         }
         ++report.unused;

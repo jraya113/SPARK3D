@@ -6320,6 +6320,8 @@ Tries out a change beside the main version. Later you take it over, or drop it.
 3. Click **Show in Vault**. The files of the branch are in the folder `Branches`, below its name. Check them out, change them and check them in as always. An assembly in the branch uses the parts in the branch.
 4. When the change is good, check everything in, click **Branches**, then **Take Over**. Each file that changed becomes the newest version of the main file, and new files are added.
 
+To use another part of the main version in the branch, select it, click **Branches**, then **Add Selected Files**. Place the one in the branch, not the main one. SPARK3D refuses to take over an assembly that uses files outside the branch, or parts with another name or folder than in the main version, because it would not find them there.
+
 **Drop** ends the branch without a change to the main version. Its files go to **Deleted Files**.
 
 | When taken over | What it means |

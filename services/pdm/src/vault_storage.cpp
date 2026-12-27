@@ -114,8 +114,11 @@ StorageStep Vault::CheckContents(const User& by, std::int64_t since, std::int64_
         int problem = kGood;
         if (!fs::is_regular_file(file, failed)) {
             problem = fs::exists(folder_ / kSetAside / content.content, failed) ? kDamaged : kMissing;
-        } else if (const auto hash = TryHashOf(file); hash && *hash != content.content && TryHashOf(file) != content.content) {
-            // Read twice, so that one wrong answer of a disk does not count.
+        } else if (TryHashOf(file) == content.content) {
+            problem = kGood;
+        } else if (const auto hash = TryHashOf(file); !hash) { // Read twice, so that one wrong answer of a disk does not count.
+            problem = kDamaged; // It stays, because another program may only hold it now. A repair replaces it.
+        } else if (*hash != content.content) {
             problem = kDamaged;
             fs::create_directories(folder_ / kSetAside, failed);
             fs::rename(file, folder_ / kSetAside / content.content, failed);

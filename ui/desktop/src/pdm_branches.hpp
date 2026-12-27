@@ -13,7 +13,7 @@ namespace spark3d::ui::desktop {
 /// The branches of the vault: how their files differ from the main version, and what becomes of them.
 class PdmBranchesDialog final : public PdmListDialog {
 public:
-    /// `selected` are the files that a new branch begins with.
+    /// `selected` are the files that a branch can get.
     PdmBranchesDialog(PdmSession& session, bool mayEdit, std::vector<services::pdm::FileInfo> selected, QWidget* parent);
     /// The folder of the branch that the user wants to work in, or 0.
     [[nodiscard]] services::pdm::Id FolderToShow() const { return folderToShow_; }
@@ -30,6 +30,7 @@ private:
     /// Does the work, which returns the branch to show, and reads the branches again.
     void Run(std::function<Id(PdmSession::Access&)> work, const QString& done);
     void Start();
+    [[nodiscard]] std::vector<Id> SelectedIds() const;
     void TakeOver();
     void Drop();
     void Choose(bool take);

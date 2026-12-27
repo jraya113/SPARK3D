@@ -128,6 +128,8 @@ public:
     [[nodiscard]] std::vector<BranchFile> FilesOfBranch(Id branch) const;
     /// Copies files with all their parts, as they are now, into a folder below kBranchFolder. The contents are stored once.
     Id StartBranch(const User& by, const std::string& name, const std::vector<Id>& files);
+    /// The same for an open branch. What it has already stays as it is there.
+    void AddToBranch(const User& by, Id branch, const std::vector<Id>& files);
     /// What changed in the branch becomes the newest version of the main files, all of it or nothing.
     void TakeOver(const User& by, Id branch, const BranchChoice& choice, const std::string& comment);
     /// Its files go to the deleted ones.
@@ -159,6 +161,7 @@ public:
     void StoreShapes(const User& by, const std::map<std::string, std::string>& shapes);
 
     // --- Contents, named by their SHA-256 ---
+    /// False for contents that are known to be damaged.
     [[nodiscard]] bool HasContent(const std::string& hash) const;
     /// Throws for a text that is not a hash, so that nothing else is ever reached.
     [[nodiscard]] std::filesystem::path ContentPath(const std::string& hash) const;

@@ -107,6 +107,10 @@ struct Vault::Impl {
     /// The properties, counts and parts of a version. `instead` names the files that take the place of others.
     void CopyFacts(Id from, Id to, const std::map<Id, Id>& instead);
     [[nodiscard]] std::vector<BranchFile> BranchFiles(const Branch& branch) const;
+    /// Leaves out those that the branch has already.
+    void CopyIntoBranch(const User& by, const Branch& branch, const std::vector<FetchItem>& list);
+    /// Refuses a model that would not find its parts from its place in the main version.
+    void NeedSamePlaces(const Branch& branch, const BranchFile& item) const;
     /// What changes in the main version. Refuses it when something is in the way.
     [[nodiscard]] std::vector<BranchFile> ToTakeOver(const Branch& branch, const BranchChoice& choice) const;
     void CloseBranch(const User& by, const Branch& branch, BranchState state);

@@ -88,6 +88,7 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
         {"branches", [&] { return json(vault.Branches()); }},
         {"branch-files", [&] { return json(vault.FilesOfBranch(number("branch"))); }},
         {"start-branch", [&] { return json{{"id", vault.StartBranch(user, text("name"), files())}}; }},
+        {"add-to-branch", [&] { return done([&] { vault.AddToBranch(user, number("branch"), files()); }); }},
         {"take-over",
          [&] {
              const BranchChoice choice{request.value("take", std::vector<Id>{}), request.value("leave", std::vector<Id>{})};
@@ -129,7 +130,7 @@ bool IsChange(const std::string& command) {
                                                 "restore-file", "check-out",   "undo-check-out", "commit",        "roll-back", "set-state",
                                                 "revise",     "follow",       "give-up",        "replace-contents",
                                                 "add-order",  "rewrite-order", "add-to-order",  "take-from-order", "keep-old-version", "move-order",
-                                                "start-branch", "take-over",    "drop-branch"};
+                                                "start-branch", "take-over",    "drop-branch",     "add-to-branch"};
     return kChanges.contains(command);
 }
 

@@ -114,6 +114,29 @@ TEST_F(StorageTest, FindsAndRepairsDamagedAndMissingFiles) {
     EXPECT_TRUE(client->CheckStorage().problems.empty());
 }
 
+TEST_F(StorageTest, AFileThatCannotBeReadIsDamaged) {
+    Add("part.stl", "right");
+    const auto stored = Stored("right");
+    fs::permissions(stored, fs::perms::none);
+    if (QFile file(QString::fromStdU16String(stored.u16string())); file.open(QIODevice::ReadOnly)) {
+        file.close();
+        const fs::path unreadable = "/sys/bus/platform/uevent"; // On Linux not even the administrator can read this one.
+        if (!fs::exists(unreadable)) {
+            GTEST_SKIP() << "every file can be read here";
+        }
+        fs::remove(stored);
+        fs::create_symlink(unreadable, stored);
+    }
+    const auto report = client->CheckStorage();
+    ASSERT_EQ(report.problems.size(), 1U);
+    EXPECT_FALSE(report.problems[0].isMissing);
+    EXPECT_EQ(client->Missing({HashOf("right")}).size(), 1U) << "a check-in brings it again too";
+    EXPECT_EQ(files->Repair(report.problems), 1);
+    EXPECT_TRUE(client->Storage().problems.empty());
+    QThread::msleep(1100);
+    EXPECT_TRUE(client->CheckStorage().problems.empty());
+}
+
 TEST_F(StorageTest, TakesTheRightFileFromABackup) {
     Add("part.stl", "right");
     const auto backup = fs::path(folder.path().toStdU16String()) / "backup";

@@ -365,6 +365,37 @@ TEST_F(DriveVaultTest, FindsRepairsAndCleansUpFiles) {
     EXPECT_EQ(office.client->FilesAt({"late.stl"}).size(), 1U);
 }
 
+TEST_F(DriveVaultTest, CleanUpKeepsWhatCouldRepairAFile) {
+    auto office = Open("Office");
+    Add(office, "part.stl", "right");
+    std::string used;
+    google.Change([&](auto& files) {
+        for (auto& [id, file] : files) {
+            if (file.contents == "right") {
+                used = file.about.value("id", std::string());
+            }
+        }
+    });
+    office.client->Upload(office.root / "part.stl", office.client->FilesAt({"part.stl"}).at(0).content);
+    auto laptop = Open("Laptop");
+    EXPECT_EQ(laptop.client->Storage().unused, 1) << "the same contents again, which no version names";
+    google.Change([&](auto& files) {
+        for (auto& [id, file] : files) {
+            if (file.about.value("id", std::string()) == used) {
+                file.about["trashed"] = true;
+            }
+        }
+    });
+    const auto report = laptop.client->CheckStorage();
+    EXPECT_EQ(report.problems.size(), 1U);
+    EXPECT_EQ(report.unused, 0);
+    EXPECT_EQ(laptop.client->CleanUp().files, 0);
+    EXPECT_EQ(office.files->Repair(report.problems), 1);
+    LetTimePass();
+    EXPECT_EQ(laptop.client->CleanUp().files, 1);
+    EXPECT_TRUE(laptop.client->Storage().problems.empty());
+}
+
 TEST_F(DriveVaultTest, DevicesShareAChangeOrder) {
     auto office = Open("Office");
     const Id part = Add(office, "wheel.stl", "one");

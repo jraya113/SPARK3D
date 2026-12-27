@@ -184,6 +184,57 @@ TEST_F(BranchesTest, ALoopIsRefusedWhenTheBranchComesBack) {
     EXPECT_EQ(Get(a).version, 1);
 }
 
+TEST_F(BranchesTest, AnAssemblyKeepsItsPartsInTheMainVersion) {
+    const Id wheel = Store("parts/wheel.SPARK");
+    const Id axle = Store("axle.SPARKS", {"parts/wheel.SPARK"});
+    const Id bolt = Store("lib/bolt.SPARK");
+    const Id branch = vault->StartBranch(editor, "Bolted", {axle});
+    const Id axleThere = Find("Branches/Bolted/axle.SPARKS");
+    // The way from the branch to this bolt would lead nowhere from the main folder.
+    Store("Branches/Bolted/axle.SPARKS", {"Branches/Bolted/parts/wheel.SPARK", "lib/bolt.SPARK"}, axleThere);
+    EXPECT_REFUSED(vault->TakeOver(editor, branch, {}, {}), "uses lib/bolt.SPARK from outside the branch");
+    EXPECT_EQ(Get(axle).version, 1);
+    // Both copies of one part at once
+    Store("Branches/Bolted/axle.SPARKS", {"Branches/Bolted/parts/wheel.SPARK", "parts/wheel.SPARK"}, axleThere);
+    EXPECT_REFUSED(vault->TakeOver(editor, branch, {}, {}), "uses parts/wheel.SPARK from outside the branch");
+
+    vault->AddToBranch(editor, branch, {bolt, wheel}); // The branch has the wheel already.
+    EXPECT_EQ(vault->FilesOfBranch(branch).size(), 3U);
+    Store("Branches/Bolted/axle.SPARKS", {"Branches/Bolted/parts/wheel.SPARK", "Branches/Bolted/lib/bolt.SPARK"}, axleThere);
+    vault->TakeOver(editor, branch, {}, {});
+    const auto uses = vault->Details(axle).uses;
+    ASSERT_EQ(uses.size(), 2U);
+    EXPECT_EQ(uses[0].file, bolt);
+    EXPECT_EQ(uses[1].file, wheel);
+    EXPECT_REFUSED(vault->AddToBranch(editor, branch, {bolt}), "was taken over already");
+}
+
+TEST_F(BranchesTest, ARenamedPartStopsTheTakeOver) {
+    const Id wheel = Store("wheel.SPARK");
+    const Id axle = Store("axle.SPARKS");
+    const Id branch = vault->StartBranch(editor, "Named", {axle, wheel});
+    const Id wheelThere = Find("Branches/Named/wheel.SPARK");
+    vault->RenameFile(editor, wheelThere, "disc.SPARK");
+    Store("Branches/Named/axle.SPARKS", {"Branches/Named/disc.SPARK"}, Find("Branches/Named/axle.SPARKS"));
+    EXPECT_REFUSED(vault->TakeOver(editor, branch, {}, {}), "Branches/Named/disc.SPARK is wheel.SPARK there");
+    EXPECT_EQ(Get(axle).version, 1);
+    vault->RenameFile(editor, wheel, "disc.SPARK");
+    vault->TakeOver(editor, branch, {}, {});
+    EXPECT_EQ(vault->Details(axle).uses.at(0).file, wheel);
+}
+
+TEST_F(BranchesTest, AMovedPartStopsTheTakeOver) {
+    const Id wheel = Store("wheel.SPARK");
+    const Id axle = Store("axle.SPARKS");
+    const Id branch = vault->StartBranch(editor, "Sorted", {axle, wheel});
+    const Id wheelThere = Find("Branches/Sorted/wheel.SPARK");
+    const Id parts = vault->AddFolder(editor, Get(wheelThere).folder, "parts");
+    vault->MoveFile(editor, wheelThere, parts);
+    Store("Branches/Sorted/axle.SPARKS", {"Branches/Sorted/parts/wheel.SPARK"}, Find("Branches/Sorted/axle.SPARKS"));
+    EXPECT_REFUSED(vault->TakeOver(editor, branch, {}, {}), "parts/wheel.SPARK is wheel.SPARK there");
+    EXPECT_EQ(Get(axle).version, 1);
+}
+
 TEST_F(BranchesTest, ADroppedBranchLeavesTheMainVersionAlone) {
     const Id wheel = Store("wheel.SPARK");
     const Id branch = vault->StartBranch(editor, "Lighter", {wheel});

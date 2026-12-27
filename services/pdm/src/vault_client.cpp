@@ -269,6 +269,7 @@ std::vector<BranchFile> VaultClient::FilesOfBranch(Id branch) { return As<std::v
 Id VaultClient::StartBranch(const std::string& name, const std::vector<Id>& files) {
     return Field<Id>(Call("start-branch", {{"name", name}, {"files", files}}), "id");
 }
+void VaultClient::AddToBranch(Id branch, const std::vector<Id>& files) { Call("add-to-branch", {{"branch", branch}, {"files", files}}); }
 void VaultClient::TakeOver(Id branch, const BranchChoice& choice, const std::string& comment) {
     Call("take-over", {{"branch", branch}, {"take", choice.take}, {"leave", choice.leave}, {"comment", comment}});
 }

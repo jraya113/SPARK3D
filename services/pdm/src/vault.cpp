@@ -547,7 +547,11 @@ fs::path Vault::IncomingFolder() const {
 
 bool Vault::HasContent(const std::string& hash) const {
     std::error_code failed;
-    return fs::is_regular_file(ContentPath(hash), failed) || FindRemote(hash).has_value();
+    if (FindRemote(hash)) {
+        return true;
+    }
+    // One that is known to be damaged is wanted again.
+    return fs::is_regular_file(ContentPath(hash), failed) && !impl_->db.Query("SELECT 1 FROM content_checks WHERE content = ? AND problem != 0", hash).Next();
 }
 
 // --- A copy of a vault that lives in a cloud storage ---------------------------------------------

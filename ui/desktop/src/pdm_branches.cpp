@@ -69,6 +69,12 @@ PdmBranchesDialog::PdmBranchesDialog(PdmSession& session, bool mayEdit, std::vec
 void PdmBranchesDialog::AddButtons() {
     auto* row = new QHBoxLayout;
     AddButton(*row, "pdmBranchStart", tr("New from Selected Files..."), [this]() { return mayEdit_ && !selected_.empty(); }, [this]() { Start(); });
+    AddButton(*row, "pdmBranchAdd", tr("Add Selected Files"), [this]() { return mayEdit_ && IsOpen() && !selected_.empty(); }, [this]() {
+        Run([branch = shown_->id, files = SelectedIds()](PdmSession::Access& access) {
+            access.client->AddToBranch(branch, files);
+            return branch;
+        }, tr("The branch has the files and all their parts now."));
+    });
     AddButton(*row, "pdmBranchShow", tr("Show in Vault"), [this]() { return IsOpen(); }, [this]() {
         folderToShow_ = shown_->folder;
         accept();
@@ -113,12 +119,16 @@ void PdmBranchesDialog::Start() {
     if (!ok || name.isEmpty()) {
         return;
     }
+    Run([files = SelectedIds(), text = name.toStdString()](PdmSession::Access& access) { return access.client->StartBranch(text, files); },
+        tr("The branch has the selected files and all their parts. Click Show in Vault to work on them."));
+}
+
+std::vector<Id> PdmBranchesDialog::SelectedIds() const {
     std::vector<Id> files;
     for (const auto& file : selected_) {
         files.push_back(file.id);
     }
-    Run([files, text = name.toStdString()](PdmSession::Access& access) { return access.client->StartBranch(text, files); },
-        tr("The branch has the selected files and all their parts. Click Show in Vault to work on them."));
+    return files;
 }
 
 void PdmBranchesDialog::TakeOver() {

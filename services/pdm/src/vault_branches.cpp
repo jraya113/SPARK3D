@@ -127,6 +127,57 @@ std::vector<BranchFile> Vault::Impl::BranchFiles(const Branch& branch) const {
     return files;
 }
 
+void Vault::Impl::CopyIntoBranch(const User& by, const Branch& branch, const std::vector<FetchItem>& list) {
+    std::map<Id, Id> copies; // Those that the branch has already come first.
+    for (auto rows = db.Query("SELECT b.origin, b.file FROM branch_files b JOIN files f ON f.id = b.file WHERE b.branch = ? AND f.deleted = 0", branch.id); rows.Next();) {
+        copies.emplace(rows.Number(0), rows.Number(1));
+    }
+    std::vector<FetchItem> added;
+    for (const auto& item : list) {
+        if (const auto other = BranchOf(item.file)) {
+            throw VaultError(item.path + " is in a branch already. Choose files of the main version.");
+        }
+        if (copies.contains(item.file)) {
+            continue;
+        }
+        const Id copy = CopyFile(by, item, branch.folder, item.path, "Branch " + branch.name + " from version " + std::to_string(item.version));
+        copies.emplace(item.file, copy);
+        db.Run("INSERT INTO branch_files (branch, file, origin, base) VALUES (?, ?, ?, ?)", branch.id, copy, item.file, static_cast<Id>(item.version));
+        Log(copy, by, "Added to branch", branch.name);
+        Log(item.file, by, "Added to branch", branch.name);
+        added.push_back(item);
+    }
+    for (const auto& item : added) { // Only now, because they use each other.
+        CopyFacts(VersionRow(item.file, item.version), VersionRow(copies.at(item.file), 1), copies);
+    }
+}
+
+void Vault::Impl::NeedSamePlaces(const Branch& branch, const BranchFile& item) const {
+    const std::string top = FolderPath(branch.folder);
+    const FileInfo f = File(item.file);
+    const auto links = Uses(f.id);
+    if (links.empty()) {
+        return;
+    }
+    // A model names its parts by the way from its own folder to theirs, and that text is taken over as it is.
+    const auto needPlace = [&](const std::string& path, const std::string& main) {
+        if (KeyOf(path.substr(top.size())) != KeyOf(main)) {
+            throw VaultError(f.path + " would not find its parts in the main version, because " + path + " is " + main +
+                             " there. Give both the same name and folder first.");
+        }
+    };
+    needPlace(f.path, item.path);
+    for (const auto& link : links) {
+        if (!link.path.starts_with(top)) {
+            throw VaultError(f.path + " uses " + link.path + " from outside the branch. Add that file to the branch, and use the one there.");
+        }
+        auto origin = db.Query("SELECT origin FROM branch_files WHERE branch = ? AND file = ?", branch.id, link.file);
+        if (origin.Next()) {
+            needPlace(link.path, File(origin.Number(0)).path);
+        }
+    }
+}
+
 void Vault::Impl::CloseBranch(const User& by, const Branch& branch, BranchState state) {
     for (const auto& item : BranchFiles(branch)) {
         db.Run("UPDATE files SET deleted = 1, locked_by = '', locked_on = '', locked_at = 0 WHERE id = ?", item.file);
@@ -164,6 +215,7 @@ std::vector<BranchFile> Vault::Impl::ToTakeOver(const Branch& branch, const Bran
                                  (f.state == State::Released ? ". Choose New Revision for it first." : ". Set it back to work first."));
             }
         }
+        NeedSamePlaces(branch, item);
         files.push_back(item);
     }
     if (!open.empty()) {
@@ -214,11 +266,6 @@ Id Vault::StartBranch(const User& by, const std::string& name, const std::vector
     }
     Transaction all(impl_->db);
     const auto list = FetchList(files, 0);
-    for (const auto& item : list) {
-        if (const auto other = impl_->BranchOf(item.file)) {
-            throw VaultError(item.path + " is in a branch already. Take that one over first.");
-        }
-    }
     const auto known = impl_->FindFolder(0, kBranchFolder);
     if (known && impl_->FindFolder(*known, name)) {
         throw VaultError("There is or was a branch with the name " + name + ". Choose another name.");
@@ -226,19 +273,22 @@ Id Vault::StartBranch(const User& by, const std::string& name, const std::vector
     const Id top = impl_->MakeFolder(by, known ? *known : impl_->MakeFolder(by, 0, kBranchFolder), name);
     impl_->db.Run("INSERT INTO branches (name, author, created, closed, state, folder) VALUES (?, ?, ?, 0, 0, ?)", name, by.name, impl_->Clock(), top);
     const Id branch = impl_->db.LastId();
-    std::map<Id, Id> copies;
-    for (const auto& item : list) {
-        const Id copy = impl_->CopyFile(by, item, top, item.path, "Branch " + name + " from version " + std::to_string(item.version));
-        copies.emplace(item.file, copy);
-        impl_->db.Run("INSERT INTO branch_files (branch, file, origin, base) VALUES (?, ?, ?, ?)", branch, copy, item.file, static_cast<Id>(item.version));
-        impl_->Log(copy, by, "Started branch", name);
-        impl_->Log(item.file, by, "Started branch", name);
-    }
-    for (const auto& item : list) { // Only now, because they use each other.
-        impl_->CopyFacts(impl_->VersionRow(item.file, item.version), impl_->VersionRow(copies.at(item.file), 1), copies);
-    }
+    impl_->Log(0, by, "Started branch", name);
+    impl_->CopyIntoBranch(by, impl_->OpenBranch(branch), list);
     all.Commit();
     return branch;
+}
+
+void Vault::AddToBranch(const User& by, Id branch, const std::vector<Id>& files) {
+    Need(by, Role::Editor);
+    if (files.empty()) {
+        throw VaultError("Choose the files first.");
+    }
+    Transaction all(impl_->db);
+    const Branch to = impl_->OpenBranch(branch);
+    impl_->CopyIntoBranch(by, to, FetchList(files, 0));
+    impl_->Log(0, by, "Added files to branch", to.name);
+    all.Commit();
 }
 
 void Vault::TakeOver(const User& by, Id branch, const BranchChoice& choice, const std::string& comment) {
