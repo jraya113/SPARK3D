@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.12. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.13. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -87,17 +87,18 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.12, after v0.8.0-review.11:
+These came with v0.8.0-review.13, after v0.8.0-review.12:
 
-- **Sketches:** more places to snap to, each with [its own switch](#sketch.snaps). A size can [follow another one](#sketch.dimension), and lines show by their color whether they can still move.
-- **Command panels:** they can lie over the 3D view, dock at its side or be [a window of their own](#panel), also on another monitor.
-- **Drawings of single bodies:** [Base View](#baseViewsButton) and [Automatic](#autoDrawingButton) can show only the bodies that you check. Older versions refuse such drawings, so update all your devices together.
-- **AI programs:** a program that is connected through [AI Assistant](#assistantButton) can also save, export and make drawings.
-- **PDM vault:** Save puts a new document [straight into the vault](#pdmAddDocumentButton), and the [PDM tab](#pdm) shows where files are on the computer.
-- **Tablets:** sizes can be linked by tapping, panels no longer disappear, and the [PDM buttons](#pdm-tablet) explain themselves when you press and hold them.
-- **Logo:** finer sparks, and a new small icon.
+- **PDM, update all devices together:** once this version has changed something in a vault in Google Drive, older versions refuse that vault. A [PDM server](#pdm) needs this version too, for the new commands.
+- **PDM, what is in an assembly:** [Parts List](#pdmPartsListButton) counts all parts at all levels, [Where Used](#pdmWhereUsedButton) shows what a change reaches, and [Part Versions](#pdmPartVersionsButton) sets which version of a part an assembly takes.
+- **PDM, changes:** [Change Orders](#pdmOrdersButton) reviews and releases several files as one change. [Branches](#pdmBranchesButton) lets you try out a change beside the main version.
+- **PDM, storage:** [Storage](#pdmStorageButton) finds damaged files in the vault and repairs them.
+- **Android:** saving and exporting into the Downloads folder works. Crashes and a standstill are corrected, for example after choosing a file or pressing back.
+- **Damaged files:** many files that ended the program or filled the memory now only give a message.
+- **Study reports as PDF:** pictures stay within the margins, and headings and tables stay together.
+- **Command panels:** the frame that shows where a panel will land has the right size.
 
-New in the version before: files end in `.SPARK`, `.SPARKS`, `.SPARKD` or `.SPARKP`, and old files [get the new ending](#files) when you open them.
+New in the version before: sketch sizes that [follow another one](#sketch.dimension), and command panels as [a window of their own](#panel).
 
 ## The window {#window}
 
@@ -6246,7 +6247,7 @@ A question mark stands for a file that an older version of SPARK3D checked in. S
 
 Lists every assembly that the selected file ends up in, at all levels.
 
-Use it before you change a part, to see what the change reaches. Assemblies in bold under **All Assemblies** are not part of any other. An older version of an assembly is listed only where something still uses it.
+Use it before you change a part, to see what the change reaches. Assemblies in bold are not part of any other. An older version of an assembly is listed only where something still uses it.
 
 #### Part Versions {#pdmPartVersionsButton icon=pdm-part-versions}
 
