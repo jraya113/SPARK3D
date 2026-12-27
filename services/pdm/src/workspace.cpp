@@ -1,6 +1,7 @@
 #include "spark3d/services/pdm/workspace.hpp"
 
 #include "spark3d/package/file_names.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/linked_file.hpp"
 #include "spark3d/package/package.hpp"
 
@@ -214,9 +215,9 @@ void Workspace::Load() {
             throw VaultError("The folder " + Utf8(root_) + " holds the files of another vault. Choose another folder for this one.");
         }
         for (const auto& [id, saved] : index.at("files").items()) {
-            entries_[std::stoll(id)] = {saved.at("path").get<std::string>(), saved.at("version").get<int>(), saved.at("content").get<std::string>(),
-                                        saved.at("checkedOut").get<bool>(), saved.at("time").get<std::int64_t>(),
-                                        saved.at("size").get<std::int64_t>(), saved.at("seen").get<std::string>()};
+            entries_[std::stoll(id)] = {saved.at("path").get<std::string>(), package::WholeNumber(saved.at("version")), saved.at("content").get<std::string>(),
+                                        saved.at("checkedOut").get<bool>(), package::WholeNumber<std::int64_t>(saved.at("time")),
+                                        package::WholeNumber<std::int64_t>(saved.at("size")), saved.at("seen").get<std::string>()};
         }
     } catch (const VaultError&) {
         throw;

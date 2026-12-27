@@ -39,6 +39,8 @@ public:
     [[nodiscard]] static std::optional<Reader> Open(std::string_view bytes);
 
     [[nodiscard]] bool Has(std::string_view name) const;
+    /// How many bytes all entries say they have when unpacked. Other libraries set that much memory aside.
+    [[nodiscard]] std::uint64_t UnpackedSize() const;
     /// Empty when there is no such entry or when it is damaged.
     [[nodiscard]] std::optional<std::string> Read(std::string_view name) const;
 

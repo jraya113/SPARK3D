@@ -3,6 +3,7 @@
 #include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/linked_file.hpp"
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/package.hpp"
 
 #include <nlohmann/json.hpp>
@@ -56,12 +57,12 @@ kernel::Result<SheetFile> LoadSheetFile(const std::filesystem::path& path) {
         return Out::Failure("This file is not a SPARK3D drawing, or it is damaged");
     }
     try {
-        if (j.at("version").get<int>() > kSheetFileVersion) {
+        if (package::WholeNumber(j.at("version")) > kSheetFileVersion) {
             return Out::Failure("This drawing was saved by a newer version of SPARK3D");
         }
         SheetFile out;
         for (const auto& model : j.at("models")) {
-            const int id = model.at("id").get<int>();
+            const int id = package::WholeNumber(model.at("id"));
             if (id < 0 || !out.models.emplace(id, LinkedFile(path, model.at("file").get<std::string>())).second) {
                 throw std::runtime_error("two models have the same number");
             }

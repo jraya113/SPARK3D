@@ -1,5 +1,6 @@
 #include "mesh_parts.hpp"
 #include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/package/package.hpp"
 #include "spark3d/process/process_runner.hpp"
 
 #include <Bindings/Cpp/lib3mf_implicit.hpp>
@@ -7,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -148,6 +151,12 @@ kernel::Result<std::vector<MeshPart>> Read3mf(const std::filesystem::path& path)
     try {
         const Lib3MF::PWrapper wrapper = Lib3MF::CWrapper::loadLibrary();
         const Lib3MF::PModel model = wrapper->CreateModel();
+        std::ifstream file(path, std::ios::binary);
+        const std::string bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+        // lib3mf ends the program when an entry of the ZIP file goes on after the end of the file.
+        if (!package::Reader::Open(bytes)) {
+            return Res::Failure("Import3mf: the file is damaged or not a 3MF file");
+        }
         model->QueryReader("3mf")->ReadFromFile(process::PathToUtf8(path));
         auto parts = ObjectReader(model).Read();
         return parts.empty() ? Res::Failure("Import3mf: the file places no objects") : Res::Success(std::move(parts));

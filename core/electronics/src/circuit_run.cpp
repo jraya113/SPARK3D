@@ -6,6 +6,7 @@
 #include "renode_chips.hpp"
 #include "temporary_folder.hpp"
 
+#include "spark3d/package/json_numbers.hpp"
 #include "spark3d/process/process_runner.hpp"
 
 #include <nlohmann/json.hpp>
@@ -205,7 +206,7 @@ kernel::Result<Output> ReadOutput(const fs::path& file) {
         if (const auto error = j.find("error"); error != j.end()) {
             return Res::Failure("The circuit could not be simulated: " + error->get<std::string>());
         }
-        const auto points = j.at("points").get<std::size_t>();
+        const auto points = package::WholeNumber<std::size_t>(j.at("points"));
         const auto names = j.at("names").get<std::vector<std::string>>();
         std::error_code ec;
         const auto size = fs::file_size(file, ec);

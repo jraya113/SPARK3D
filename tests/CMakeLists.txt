@@ -81,6 +81,7 @@ target_link_libraries(spark3d_core_tests
         spark3d::freeform
         spark3d::document
         spark3d::mbd
+        spark3d::package
         GTest::gtest
         GTest::gtest_main
 )
@@ -558,6 +559,58 @@ if(TARGET spark3d::io)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_v030_tests DISCOVERY_TIMEOUT 60)
+endif()
+
+if(TARGET spark3d::io AND TARGET spark3d::recognition AND TARGET spark3d::electronics)
+    add_library(spark3d_file_readers STATIC
+        damaged_files/document_samples.cpp
+        damaged_files/file_readers.cpp
+        damaged_files/file_readers.hpp
+        damaged_files/model_samples.cpp
+        damaged_files/sample_files.hpp
+    )
+    target_include_directories(spark3d_file_readers PUBLIC damaged_files)
+    target_link_libraries(spark3d_file_readers
+        PUBLIC
+            spark3d_compile_options
+        PRIVATE
+            spark3d::kernel
+            spark3d::io
+            spark3d::document
+            spark3d::drawing
+            spark3d::mbd
+            spark3d::simulation
+            spark3d::electronics
+            spark3d::recognition
+            spark3d::rocketry
+            spark3d::aircraft
+            nlohmann_json::nlohmann_json
+    )
+
+    add_executable(spark3d_damaged_files_tests
+        damaged_files/damage.cpp
+        damaged_files/damage.hpp
+        damaged_files/damaged_files_tests.cpp
+    )
+    target_link_libraries(spark3d_damaged_files_tests
+        PRIVATE
+            spark3d_file_readers
+            spark3d::io
+            spark3d::package
+            nlohmann_json::nlohmann_json
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_damaged_files_tests DISCOVERY_TIMEOUT 60)
+
+    # Not a test, because it can search for as long as one likes. scripts/search_damaged_files.py runs it.
+    if(SPARK3D_MEMORY_CHECKS AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        add_executable(spark3d_damage_search
+            damaged_files/damage_search.cpp
+        )
+        target_link_libraries(spark3d_damage_search PRIVATE spark3d_file_readers)
+        target_link_options(spark3d_damage_search PRIVATE -fsanitize=fuzzer)
+    endif()
 endif()
 
 if(TARGET spark3d::presentation)

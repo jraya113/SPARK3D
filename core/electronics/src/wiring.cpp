@@ -1,4 +1,5 @@
 #include "spark3d/electronics/wiring.hpp"
+#include "spark3d/package/json_numbers.hpp"
 
 #include "component_models.hpp"
 
@@ -84,13 +85,13 @@ std::string Serialize(const std::vector<Wire>& wires) {
 kernel::Result<std::vector<Wire>> ParseWires(std::string_view text) try {
     using Res = kernel::Result<std::vector<Wire>>;
     const json j = json::parse(text);
-    if (j.at("version").get<int>() > kWiringVersion) {
+    if (package::WholeNumber(j.at("version")) > kWiringVersion) {
         return Res::Failure("The wiring was saved by a newer version of SPARK3D");
     }
     std::vector<Wire> out;
     for (const auto& item : j.at("wires")) {
         out.push_back({ToEnd(item.at("from")), ToEnd(item.at("to")), item.at("area").get<double>(), item.at("meters").get<double>(),
-                       item.value("harness", std::string()), item.value("harnessWire", 0)});
+                       item.value("harness", std::string()), package::WholeNumber(item, "harnessWire", 0)});
     }
     return Res::Success(std::move(out));
 } catch (const json::exception&) {
