@@ -85,7 +85,7 @@ T Field(const json& object, const char* name) {
 
 GoogleDrive::Item ItemOf(const json& file) {
     GoogleDrive::Item item{Field<std::string>(file, "id"), Field<std::string>(file, "name"), Field<std::string>(file, "createdTime"),
-                           Field<std::map<std::string, std::string>>(file, "appProperties"), 0};
+                           Field<std::map<std::string, std::string>>(file, "appProperties"), 0, Field<std::string>(file, "sha256Checksum")};
     item.size = Q(Field<std::string>(file, "size")).toLongLong(); // Google writes it as text.
     return item;
 }
@@ -511,7 +511,7 @@ std::vector<GoogleDrive::Item> GoogleDrive::Find(const std::string& label, const
         std::vector<std::pair<QString, QString>> values{
             {QStringLiteral("q"), query},
             {QStringLiteral("pageSize"), QStringLiteral("1000")},
-            {QStringLiteral("fields"), QStringLiteral("nextPageToken,files(id,name,createdTime,appProperties,size)")}};
+            {QStringLiteral("fields"), QStringLiteral("nextPageToken,files(id,name,createdTime,appProperties,size,sha256Checksum)")}};
         if (!page.isEmpty()) {
             values.emplace_back(QStringLiteral("pageToken"), page);
         }

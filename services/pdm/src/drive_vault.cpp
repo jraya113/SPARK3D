@@ -1,6 +1,7 @@
 #include "spark3d/services/pdm/drive_vault.hpp"
 
 #include "commands.hpp"
+#include "drive_storage.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 #include "wire.hpp"
 
@@ -26,7 +27,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kFormat = 2;          // Of new entries. Its number is also that of the rules, see kRules
+constexpr int kFormat = 5;          // Of new entries. Its number is also that of the rules, see kRules
 static_assert(kFormat == kRules);
 constexpr const char* kVaultFormat = "1"; // On the folder, so that all versions of SPARK3D find it
 constexpr int kFreshMs = 2000;      // Lists this young are not compared with Google Drive again.
@@ -235,7 +236,7 @@ json DriveVault::Apply(const Entry& entry) {
     vault.SetTime(entry.time);
     vault.SetRules(entry.format); // What a command did in its time, it does again.
     for (const auto& [hash, content] : entry.contents) {
-        vault.AddRemote(hash, content);
+        entry.command == "replace-contents" ? vault.ReplaceRemote(hash, content) : vault.AddRemote(hash, content);
     }
     if (!IsChange(entry.command)) {
         throw VaultError("A newer version of SPARK3D changed this vault. Update SPARK3D on this device.");
@@ -317,11 +318,17 @@ json DriveVault::Change(const std::string& command, const json& request) {
     entry.computer = computer_;
     entry.command = command;
     entry.request = request;
+    std::vector<std::string> named;
     if (command == "commit") {
         for (const auto& item : request.get<Commit>().items) {
-            if (const auto sent = copy_->sent.find(item.content); sent != copy_->sent.end()) {
-                entry.contents.insert(*sent);
-            }
+            named.push_back(item.content);
+        }
+    } else if (command == "replace-contents") {
+        named = Get<std::vector<std::string>>(request, "contents");
+    }
+    for (const auto& hash : named) {
+        if (const auto sent = copy_->sent.find(hash); sent != copy_->sent.end()) {
+            entry.contents.insert(*sent);
         }
     }
     for (int i = 0; i < kChangeTries; ++i) {
@@ -331,6 +338,12 @@ json DriveVault::Change(const std::string& command, const json& request) {
             copy_->ids.assign(ids.begin(), ids.end());
         }
         Vault& vault = *copy_->vault;
+        for (const auto& [hash, content] : entry.contents) {
+            if (vault.IsGivenUp(content.id)) {
+                copy_->sent.erase(hash);
+                throw VaultError("A file was sent so long ago that another device deleted it as unused. Try again.");
+            }
+        }
         const auto at = vault.At();
         const Id before = vault.LastChange();
         entry.number = at.number + 1;
@@ -390,6 +403,16 @@ json DriveVault::Call(const std::string& command, const json& request) {
         }
         return missing;
     }
+    if (command == "storage") {
+        FollowWhatIsThere();
+        return LookAtStorage(*copy_->vault, drive_->Find(kKindLabel, "content", vault_.id), QDateTime::currentSecsSinceEpoch()).report;
+    }
+    if (command == "check-storage") {
+        return StorageStep{}; // Google Drive knows the hashes, so each report is a check.
+    }
+    if (command == "clean-up") {
+        return CleanUp();
+    }
     if (IsChange(command)) {
         Follow();
         return Change(command, request);
@@ -402,6 +425,29 @@ json DriveVault::Call(const std::string& command, const json& request) {
         }
     }
     throw VaultError("A vault in Google Drive cannot do this. It needs a PDM server.");
+}
+
+json DriveVault::CleanUp() {
+    FollowWhatIsThere();
+    const auto contents = drive_->Find(kKindLabel, "content", vault_.id);
+    auto unused = LookAtStorage(*copy_->vault, contents, QDateTime::currentSecsSinceEpoch()).unused;
+    std::erase_if(unused, [this](const std::string& id) {
+        return std::ranges::any_of(copy_->sent, [&](const auto& sent) { return sent.second.id == id; });
+    });
+    if (unused.empty()) {
+        return Cleaned{};
+    }
+    Change("give-up", {{"ids", unused}});
+    const std::set<std::string> ids(unused.begin(), unused.end());
+    Cleaned cleaned;
+    for (const auto& item : contents) {
+        if (ids.contains(item.id)) {
+            drive_->Bin(item.id);
+            ++cleaned.files;
+            cleaned.bytes += item.size;
+        }
+    }
+    return cleaned;
 }
 
 void DriveVault::Upload(const fs::path& file, const std::string& hash, const Progress& progress) {

@@ -73,6 +73,10 @@ public:
     /// in, for which it gets them if they are not here, and leaves the result in the vault.
     [[nodiscard]] Structure PartsList(Id file, int version, bool mayStore);
 
+    /// Sends the right contents again for what is damaged or missing in the vault: from the copies here, or from the folder
+    /// of a backup. Returns how many it found.
+    int Repair(const std::vector<StorageProblem>& problems, const std::filesystem::path& backup = {});
+
     /// Other files that these use, that are checked out here too.
     [[nodiscard]] std::vector<FileInfo> CheckedOutParts(const std::vector<Id>& files);
     /// Stores new versions. Parts that are not in the vault yet are added too, and named in the

@@ -575,6 +575,9 @@ VaultServer::VaultServer(const std::filesystem::path& folder, QObject* parent)
     auto* hourly = new QTimer(this);
     connect(hourly, &QTimer::timeout, this, &VaultServer::DeleteOldViews);
     hourly->start(std::chrono::hours(1));
+    auto* often = new QTimer(this);
+    connect(often, &QTimer::timeout, this, &VaultServer::CheckSomeContents);
+    often->start(std::chrono::minutes(10));
 }
 
 VaultServer::~VaultServer() {
@@ -591,6 +594,16 @@ void VaultServer::DeleteOldViews() {
         vault_.DeleteOldViews(Now());
     } catch (const VaultError& problem) {
         qWarning("Old shared views could not be deleted: %s", problem.what()); // The next hour tries again.
+    }
+}
+
+void VaultServer::CheckSomeContents() {
+    constexpr std::int64_t kMonth = 30LL * 24 * 60 * 60;
+    constexpr std::int64_t kAtOnce = 64LL * 1024 * 1024; // Users wait meanwhile.
+    try {
+        vault_.CheckContents({"SPARK3D", Role::Administrator}, Now() - kMonth, kAtOnce);
+    } catch (const VaultError& problem) {
+        qWarning("The stored files could not be checked: %s", problem.what());
     }
 }
 

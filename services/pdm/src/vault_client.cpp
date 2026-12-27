@@ -264,6 +264,54 @@ std::vector<FetchItem> VaultClient::FetchList(const std::vector<Id>& files, int 
 Structure VaultClient::PartsList(Id file, int version) { return As<Structure>(Call("parts-list", {{"file", file}, {"version", version}})); }
 Structure VaultClient::WhereUsed(Id file) { return As<Structure>(Call("where-used", {{"file", file}})); }
 void VaultClient::StoreCounts(const std::vector<PartCounts>& counts) { Call("store-counts", {{"counts", counts}}); }
+std::vector<Branch> VaultClient::Branches() { return As<std::vector<Branch>>(Call("branches", json::object())); }
+std::vector<BranchFile> VaultClient::FilesOfBranch(Id branch) { return As<std::vector<BranchFile>>(Call("branch-files", {{"branch", branch}})); }
+Id VaultClient::StartBranch(const std::string& name, const std::vector<Id>& files) {
+    return Field<Id>(Call("start-branch", {{"name", name}, {"files", files}}), "id");
+}
+void VaultClient::AddToBranch(Id branch, const std::vector<Id>& files) { Call("add-to-branch", {{"branch", branch}, {"files", files}}); }
+void VaultClient::TakeOver(Id branch, const BranchChoice& choice, const std::string& comment) {
+    Call("take-over", {{"branch", branch}, {"take", choice.take}, {"leave", choice.leave}, {"comment", comment}});
+}
+void VaultClient::DropBranch(Id branch) { Call("drop-branch", {{"branch", branch}}); }
+std::vector<ChangeOrder> VaultClient::Orders() { return As<std::vector<ChangeOrder>>(Call("orders", json::object())); }
+OrderDetails VaultClient::Order(Id order) { return As<OrderDetails>(Call("order", {{"order", order}})); }
+Id VaultClient::AddOrder(const std::string& title, const std::string& reason) {
+    return Field<Id>(Call("add-order", {{"title", title}, {"reason", reason}}), "id");
+}
+void VaultClient::RewriteOrder(Id order, const std::string& title, const std::string& reason) {
+    Call("rewrite-order", {{"order", order}, {"title", title}, {"reason", reason}});
+}
+void VaultClient::AddToOrder(Id order, const std::vector<Id>& files, OrderAction action) {
+    Call("add-to-order", {{"order", order}, {"files", files}, {"obsolete", action == OrderAction::MakeObsolete}});
+}
+void VaultClient::TakeFromOrder(Id order, const std::vector<Id>& files) { Call("take-from-order", {{"order", order}, {"files", files}}); }
+void VaultClient::KeepOldVersion(Id order, const std::vector<Id>& assemblies, const std::string& reason) {
+    Call("keep-old-version", {{"order", order}, {"files", assemblies}, {"reason", reason}});
+}
+void VaultClient::MoveOrder(Id order, OrderState to, const std::string& reason) { Call("move-order", {{"order", order}, {"state", to}, {"reason", reason}}); }
+
+StorageReport VaultClient::Storage() { return As<StorageReport>(Call("storage", json::object())); }
+StorageReport VaultClient::CheckStorage(const Progress& progress) {
+    for (StorageStep step;;) {
+        step = As<StorageStep>(Call("check-storage", {{"since", step.since}}));
+        if (progress) {
+            progress(step.done, step.all);
+        }
+        if (step.done >= step.all) {
+            return Storage();
+        }
+    }
+}
+Cleaned VaultClient::CleanUp() { return As<Cleaned>(Call("clean-up", json::object())); }
+void VaultClient::Repair(const std::map<std::string, std::filesystem::path>& files) {
+    std::vector<std::string> contents;
+    for (const auto& [hash, file] : files) {
+        Upload(file, hash);
+        contents.push_back(hash);
+    }
+    Call("replace-contents", {{"contents", contents}});
+}
 void VaultClient::SetFollow(Id file, const std::vector<Id>& parts, Follow follow, int version) {
     Call("follow", {{"file", file}, {"parts", parts}, {"follow", follow}, {"version", version}});
 }

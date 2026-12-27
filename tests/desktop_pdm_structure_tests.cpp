@@ -4,6 +4,7 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QLabel>
+#include <QTabWidget>
 #include <QTreeWidget>
 
 #include <map>
@@ -157,6 +158,162 @@ TEST_F(DesktopPdmStructureTest, AReleaseFixesTheParts) {
     SelectFile(QStringLiteral("axle.SPARKS"));
     EXPECT_EQ(Text("pdmUses", 0, 6), "Fixed by the release") << Error();
     EXPECT_FALSE(Button("pdmPartVersionsButton")->isEnabled());
+}
+
+TEST_F(DesktopPdmStructureTest, AChangeOrderReleasesFiles) {
+    const auto wheel = Store("wheel.SPARK", {});
+    const auto axle = Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    const pdm::Vault::User ada{"ada", pdm::Role::Administrator};
+    vault->SetState(ada, {wheel, axle}, pdm::State::Released, "First");
+    vault->Revise(ben, {wheel}, "Stronger");
+    Store("wheel.SPARK", {}, wheel);
+    Connect();
+    SelectFile(QStringLiteral("wheel.SPARK"));
+    Next<QDialog>([&](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmOrdersDialog"));
+        const auto* state = dialog.findChild<QLabel*>(QStringLiteral("pdmOrderState"));
+        auto* impact = dialog.findChild<QTableWidget*>(QStringLiteral("pdmOrderImpact"));
+        const auto* news = dialog.findChild<QPushButton*>(QStringLiteral("pdmOrderNew"));
+        const auto click = [&](const char* name) {
+            auto* button = dialog.findChild<QPushButton*>(QString::fromLatin1(name));
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return button->isEnabled(); }, 20000)) << name << ": " << state->text().toStdString();
+            button->click();
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return news->isEnabled(); }, 20000));
+        };
+        Next<QDialog>([](QDialog& text) {
+            ASSERT_EQ(text.objectName(), QStringLiteral("pdmOrderTextDialog"));
+            Type(text, "pdmOrderTitle", QStringLiteral("Stronger wheel"));
+            text.findChild<QPlainTextEdit*>()->setPlainText(QStringLiteral("The first one broke"));
+            text.accept();
+        });
+        click("pdmOrderNew");
+        click("pdmOrderAdd");
+        ASSERT_EQ(impact->rowCount(), 1) << state->text().toStdString();
+        EXPECT_EQ(impact->item(0, 5)->text(), QStringLiteral("Holds the old version: decide"));
+        dialog.findChild<QTabWidget*>()->setCurrentWidget(impact);
+        if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+            dialog.grab().save(pictures + QStringLiteral("/pdm-orders.png"));
+        }
+        NextText(QStringLiteral("Look at the spokes"));
+        click("pdmOrderToReview");
+        NextText({});
+        click("pdmOrderApprove");
+        EXPECT_TRUE(state->text().contains(QStringLiteral("holds an old version"))) << state->text().toStdString();
+        impact->selectRow(0);
+        NextText(QStringLiteral("Strong enough"));
+        click("pdmOrderKeep");
+        NextText({});
+        click("pdmOrderApprove");
+        NextText({});
+        click("pdmOrderRelease");
+        EXPECT_EQ(dialog.findChild<QTableWidget*>(QStringLiteral("pdmOrders"))->item(0, 2)->text(), QStringLiteral("Released")) << state->text().toStdString();
+        const auto* record = dialog.findChild<QTableWidget*>(QStringLiteral("pdmOrderRecord"));
+        EXPECT_EQ(record->rowCount(), 6);
+        if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+            dialog.findChild<QTabWidget*>()->setCurrentIndex(2);
+            dialog.grab().save(pictures + QStringLiteral("/pdm-orders-record.png"));
+        }
+        dialog.reject();
+    });
+    Click("pdmOrdersButton");
+    Settle();
+    EXPECT_EQ(vault->Files({wheel}).front().state, pdm::State::Released);
+}
+
+TEST_F(DesktopPdmStructureTest, ABranchIsTakenOver) {
+    const auto wheel = Store("wheel.SPARK", {});
+    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Connect();
+    SelectFile(QStringLiteral("axle.SPARKS"));
+    const auto see = [&](const std::function<void(QDialog&, const std::function<void(const char*)>&, QTableWidget&)>& use) {
+        Next<QDialog>([&, use](QDialog& dialog) {
+            ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmBranchesDialog"));
+            const auto* state = dialog.findChild<QLabel*>(QStringLiteral("pdmBranchState"));
+            const auto* branches = dialog.findChild<QTableWidget*>(QStringLiteral("pdmBranches"));
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return branches->isEnabled(); }, 20000));
+            use(dialog, [&](const char* name) {
+                auto* button = dialog.findChild<QPushButton*>(QString::fromLatin1(name));
+                ASSERT_TRUE(button->isEnabled()) << name << ": " << state->text().toStdString();
+                button->click();
+                ASSERT_TRUE(QTest::qWaitFor([&]() { return branches->isEnabled(); }, 20000)) << state->text().toStdString();
+            }, *dialog.findChild<QTableWidget*>(QStringLiteral("pdmBranchFiles")));
+        });
+        Click("pdmBranchesButton");
+        Settle();
+    };
+    see([&](QDialog&, const auto& click, QTableWidget& files) {
+        NextText(QStringLiteral("Lighter"));
+        click("pdmBranchStart");
+        EXPECT_EQ(files.rowCount(), 2);
+        click("pdmBranchShow");
+    });
+    SelectFile(QStringLiteral("axle.SPARKS")); // The one in the branch, whose folder is open now
+    EXPECT_EQ(Text("pdmUses", 0, 0), "Branches/Lighter/wheel.SPARK");
+    Store("Branches/Lighter/wheel.SPARK", {}, vault->FilesAt({"Branches/Lighter/wheel.SPARK"}).front().id);
+    Store("wheel.SPARK", {}, wheel);
+    const auto wanted = vault->FilesAt({"Branches/Lighter/wheel.SPARK"}).front().content;
+    see([&](QDialog& dialog, const auto& click, QTableWidget& files) {
+        EXPECT_EQ(files.item(1, 5)->text(), QStringLiteral("Both changed: choose one"));
+        if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+            dialog.grab().save(pictures + QStringLiteral("/pdm-branches.png"));
+        }
+        const auto* state = dialog.findChild<QLabel*>(QStringLiteral("pdmBranchState"));
+        NextText({});
+        click("pdmBranchTakeOver");
+        EXPECT_TRUE(state->text().contains(QStringLiteral("Choose which one"))) << state->text().toStdString();
+        files.selectRow(1);
+        click("pdmBranchTake");
+        NextText(QStringLiteral("Half the weight"));
+        click("pdmBranchTakeOver");
+        EXPECT_TRUE(state->text().contains(QStringLiteral("now has the changes"))) << state->text().toStdString();
+        dialog.reject();
+    });
+    EXPECT_EQ(vault->Files({wheel}).front().content, wanted);
+    EXPECT_EQ(vault->Files({wheel}).front().version, 3);
+}
+
+TEST_F(DesktopPdmStructureTest, StorageRepairsAndCleansUp) {
+    Connect();
+    AddPart(QStringLiteral("bracket.SPARK"), false);
+    const auto content = vault->FilesAt({"bracket.SPARK"}).front().content;
+    QFile stored(QString::fromStdU16String(vault->ContentPath(content).u16string()));
+    ASSERT_TRUE(stored.open(QIODevice::WriteOnly) && stored.write("damaged") == 7);
+    stored.close();
+    const std::string unused(64, 'a');
+    const auto upload = vault->ContentPath(unused);
+    std::filesystem::create_directories(upload.parent_path());
+    QFile old(QString::fromStdU16String(upload.u16string()));
+    ASSERT_TRUE(old.open(QIODevice::WriteOnly) && old.write("old") == 3);
+    old.close();
+    std::filesystem::last_write_time(upload, std::filesystem::file_time_type::clock::now() - std::chrono::days(30));
+
+    Next<QDialog>([&](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmStorageDialog"));
+        const auto* state = dialog.findChild<QLabel*>(QStringLiteral("pdmStorageState"));
+        const auto* problems = dialog.findChild<QTableWidget*>(QStringLiteral("pdmStorageProblems"));
+        const auto click = [&](const char* name) {
+            auto* button = dialog.findChild<QPushButton*>(QString::fromLatin1(name));
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return button->isEnabled(); }, 20000)) << name << ": " << state->text().toStdString();
+            button->click();
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return dialog.findChild<QPushButton*>(QStringLiteral("pdmStorageCheck"))->isEnabled(); }, 20000));
+        };
+        click("pdmStorageCheck");
+        ASSERT_EQ(problems->rowCount(), 1) << state->text().toStdString();
+        EXPECT_EQ(problems->item(0, 0)->text(), QStringLiteral("bracket.SPARK"));
+        EXPECT_EQ(problems->item(0, 3)->text(), QStringLiteral("Damaged"));
+        if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+            dialog.grab().save(pictures + QStringLiteral("/pdm-storage.png"));
+        }
+        click("pdmStorageRepair");
+        EXPECT_EQ(problems->rowCount(), 0) << state->text().toStdString();
+        Answer(QMessageBox::Yes);
+        click("pdmStorageCleanUp");
+        EXPECT_FALSE(std::filesystem::exists(upload)) << state->text().toStdString();
+        dialog.reject();
+    });
+    Click("pdmStorageButton");
+    Settle();
+    EXPECT_TRUE(vault->Storage().problems.empty());
 }
 
 } // namespace

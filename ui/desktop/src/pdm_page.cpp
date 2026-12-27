@@ -5,6 +5,9 @@
 #include "file_preview.hpp"
 #include "own_files.hpp"
 #include "pdm_dialogs.hpp"
+#include "pdm_branches.hpp"
+#include "pdm_orders.hpp"
+#include "pdm_storage.hpp"
 #include "pdm_structure.hpp"
 #include "pdm_views.hpp"
 #include "settings.hpp"
@@ -1179,8 +1182,11 @@ bool PdmPage::Can(PdmCommand command) const {
     switch (command) {
     case PdmCommand::Connect:
     case PdmCommand::ServerInfo:
+    case PdmCommand::Orders:
+    case PdmCommand::Branches:
     case PdmCommand::Refresh: return true;
     case PdmCommand::Users: return me_.role == Role::Administrator && !vault_.isCloud;
+    case PdmCommand::Storage: return me_.role == Role::Administrator;
     case PdmCommand::AddFiles:
     case PdmCommand::NewFolder: return MayEdit() && view_ == View::Folder;
     case PdmCommand::AddDocument: return MayEdit() && view_ == View::Folder;
@@ -1319,6 +1325,37 @@ void PdmPage::Do(PdmCommand command) {
         break;
     }
     case PdmCommand::PartVersions: SetPartVersions(); break;
+    case PdmCommand::Branches:
+    case PdmCommand::Orders: {
+        std::vector<FileInfo> files;
+        if (view_ != View::Deleted) {
+            for (const Row* row : Selected()) {
+                files.push_back(row->file);
+            }
+        }
+        if (command == PdmCommand::Branches) {
+            PdmBranchesDialog dialog(session_, MayEdit(), std::move(files), this);
+            dialog.exec();
+            if (dialog.FolderToShow() != 0) {
+                const QSignalBlocker quiet(search_);
+                search_->clear();
+                view_ = View::Folder;
+                folder_ = dialog.FolderToShow();
+            }
+            Reload();
+            break;
+        }
+        PdmOrdersDialog dialog(session_, me_.role, std::move(files), this);
+        dialog.exec();
+        Reload();
+        break;
+    }
+    case PdmCommand::Storage: {
+        PdmStorageDialog dialog(session_, vault_.isCloud, this);
+        dialog.exec();
+        Reload();
+        break;
+    }
     }
 }
 

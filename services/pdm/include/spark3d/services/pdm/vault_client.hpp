@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/services/pdm/branches.hpp"
+#include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
 #include <QString>
@@ -85,6 +87,28 @@ public:
     Structure PartsList(Id file, int version = 0);
     Structure WhereUsed(Id file);
     void StoreCounts(const std::vector<PartCounts>& counts);
+    std::vector<Branch> Branches();
+    std::vector<BranchFile> FilesOfBranch(Id branch);
+    Id StartBranch(const std::string& name, const std::vector<Id>& files);
+    void AddToBranch(Id branch, const std::vector<Id>& files);
+    void TakeOver(Id branch, const BranchChoice& choice, const std::string& comment);
+    void DropBranch(Id branch);
+    std::vector<ChangeOrder> Orders();
+    OrderDetails Order(Id order);
+    Id AddOrder(const std::string& title, const std::string& reason);
+    void RewriteOrder(Id order, const std::string& title, const std::string& reason);
+    void AddToOrder(Id order, const std::vector<Id>& files, OrderAction action);
+    void TakeFromOrder(Id order, const std::vector<Id>& files);
+    void KeepOldVersion(Id order, const std::vector<Id>& assemblies, const std::string& reason);
+    void MoveOrder(Id order, OrderState to, const std::string& reason);
+    /// Whether all stored files are there and undamaged. A server needs an administrator for this.
+    StorageReport Storage();
+    /// Reads all files of the vault on the server. `progress` gets how many are done.
+    StorageReport CheckStorage(const Progress& progress = {});
+    /// Deletes uploads that no version uses.
+    Cleaned CleanUp();
+    /// Sends these contents again, which are damaged or missing in the vault.
+    void Repair(const std::map<std::string, std::filesystem::path>& files);
     void SetFollow(Id file, const std::vector<Id>& parts, Follow follow, int version = 0);
 
     Id AddFolder(Id parent, const std::string& name);
