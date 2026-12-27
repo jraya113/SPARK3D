@@ -28,6 +28,23 @@ for y in range(height // 2 - 100, height // 2 + 100, 4):
 print(100 * other // total)' "$shots/$1.raw" "$shots/$2.raw"
 }
 
+# How many percent of the top quarter of the screen in a `colors` are gold, as in the logo.
+gold_at_top() {
+  python3 -I -c '
+import struct, sys
+a = open(sys.argv[1], "rb").read()
+width, height = struct.unpack("<II", a[:8])
+start = len(a) - 4 * width * height
+if start < 0:
+    sys.exit("The picture is too short")
+gold = total = 0
+for at in range(start, start + 4 * width * (height // 4), 12):
+    red, green, blue = a[at:at + 3]
+    gold += red > 200 and green > 130 and blue < 120
+    total += 1
+print(f"{100 * gold / total:.2f}")' "$shots/$1.raw"
+}
+
 # The place of a button by its name, or nothing. Android reads the names to people who cannot see.
 place_of() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
