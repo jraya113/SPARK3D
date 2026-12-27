@@ -235,6 +235,9 @@ All notable changes to **SPARK3D** are documented in this file.
 ### Fixed
 - **Crash after choosing a file on Android**: SPARK3D could crash on the way back from Android's window for files, or from another app, while a text field was in use, for example when a script was saved. The new file was then empty.
 - **Numbered copies on Android**: A file that Android names `Part1.SPARK (1)`, because the name is taken, opens like any other.
+- **Study reports as PDF**: Pictures stay within the margins, a heading is always on the page of what follows it, and a table that fits on one page is no longer split.
+- **Messages about files**: They no longer start with internal names such as "ImportStep". The tab of a file that is being opened has its name from the start, not only a star.
+- **Frame of a command panel**: While a docked panel is dragged away, the frame is as high as the panel will be, not as high as the window.
 - **Saving into Downloads on Android**: A new document could not be saved into Downloads and left an empty file there. Exports, pictures, tables and templates had the same fault.
 - **File names on Android**: Messages after opening, saving and exporting name the file instead of its long internal address.
 - **Exporting rules and shortcuts on Android**: Export of the model rules and of the customized keys and menus could not write its file. Reports, lists and scripts are now written the same safe way there.

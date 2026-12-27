@@ -477,7 +477,7 @@ kernel::Result<bool> IoPipeline::ExportGltf(
     using Res = kernel::Result<bool>;
     const auto parts = TessellateParts(doc, options);
     if (parts.empty()) {
-        return Res::Failure("ExportGltf: assembly has no geometry");
+        return Res::Failure("There is no geometry");
     }
     GlbWriter glb;
     json meshes = json::array();
@@ -516,7 +516,7 @@ kernel::Result<bool> IoPipeline::ExportGltf(
     text.resize((text.size() + 3) / 4 * 4, ' ');
     const std::size_t total = 12 + 8 + text.size() + 8 + glb.data.size();
     if (total > std::numeric_limits<std::uint32_t>::max()) {
-        return Res::Failure("ExportGltf: the model is too large for one file");
+        return Res::Failure("The model is too large for one file");
     }
     std::string start;
     AppendLe32(start, kGlbMagic);
@@ -546,12 +546,12 @@ kernel::Result<std::vector<MeshPart>> ReadGltf(const std::filesystem::path& path
         const std::string text = isGlb ? SplitGlb(file, data) : std::string(file.begin(), file.end());
         const json gltf = package::IsTooDeep(text) ? json() : json::parse(text, nullptr, false);
         if (!gltf.is_object()) {
-            return Res::Failure("ImportGltf: this is not a glTF file");
+            return Res::Failure("This is not a glTF file");
         }
         auto parts = GltfReader(gltf, std::move(data), path.parent_path()).Read();
-        return parts.empty() ? Res::Failure("ImportGltf: the file has no triangles") : Res::Success(std::move(parts));
+        return parts.empty() ? Res::Failure("The file has no triangles") : Res::Success(std::move(parts));
     } catch (const std::exception& ex) {
-        return Res::Failure(std::string("ImportGltf: ") + ex.what());
+        return Res::Failure(std::string("The file could not be read: ") + ex.what());
     }
 }
 

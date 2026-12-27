@@ -8,6 +8,7 @@
 #include <QMenu>
 #include <QShortcut>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QToolBar>
 
 namespace {
@@ -154,6 +155,31 @@ TEST_F(DesktopDocumentsTest, AFailedFileBringsTheDocumentBack) {
     EXPECT_NEAR(Volume(body), 1000.0, 1e-6);
     EXPECT_TRUE(session.CanUndo());
     EXPECT_NE(Error().find("was not opened"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopDocumentsTest, ATabIsNamedLikeItsFileWhileTheFileIsBeingOpened) {
+    AddBox(10, 10, 10);
+    const QString path = folder.filePath(QStringLiteral("housing.stl"));
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("nonsense");
+    file.close();
+    QStringList meanwhile;
+    QString message;
+    QTimer waiting;
+    QObject::connect(&waiting, &QTimer::timeout, &waiting, [&]() {
+        if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+            waiting.stop();
+            meanwhile = Tabs();
+            message = box->text();
+            box->accept();
+        }
+    });
+    waiting.start(10);
+    EXPECT_FALSE(workspace.OpenInTab(path));
+    EXPECT_EQ(meanwhile, (QStringList{"Part1 *", "housing <"}));
+    EXPECT_TRUE(message.startsWith(QStringLiteral("housing.stl was not opened. The file"))) << message.toStdString();
+    EXPECT_EQ(Tabs(), QStringList{"Part1 * <"});
 }
 
 TEST_F(DesktopDocumentsTest, ClosingAsksAboutUnsavedChanges) {
@@ -316,7 +342,11 @@ TEST_F(DesktopDocumentsTest, DocumentsAreShownSideBySide) {
 
 TEST_F(DesktopDocumentsTest, AnImportFromHomeGetsItsOwnTab) {
     AddBox(10, 20, 30);
+    QString told;
+    const QObject listener; // Ends before the text does
+    QObject::connect(&workspace, &spark3d::ui::desktop::DesktopWorkspace::StatusMessage, &listener, [&told](const QString& message) { told = message; });
     Export(QStringLiteral("exportStepButton"), QStringLiteral("bracket.step"));
+    EXPECT_TRUE(told.startsWith(QStringLiteral("Exported 1 body to "))) << told.toStdString();
     Run("edit.undo");
     AddBox(5, 5, 5);
     workspace.findChild<QToolButton*>(QStringLiteral("homeTab"))->click();

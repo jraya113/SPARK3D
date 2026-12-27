@@ -762,7 +762,8 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending,
         return;
     }
     ClearError();
-    emit StatusMessage(tr("Exported %1 bodies to %2.").arg(bodies.empty() ? session_.ListBodies().size() : bodies.size()).arg(ShownFile(file)));
+    const auto count = bodies.empty() ? session_.ListBodies().size() : bodies.size();
+    emit StatusMessage(count == 1 ? tr("Exported 1 body to %1.").arg(ShownFile(file)) : tr("Exported %1 bodies to %2.").arg(count).arg(ShownFile(file)));
 #else
     static_cast<void>(title);
     static_cast<void>(ending);

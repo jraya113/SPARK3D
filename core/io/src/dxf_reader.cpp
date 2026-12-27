@@ -392,7 +392,7 @@ kernel::Result<Sketch2DData> IoPipeline::ImportDxf(const std::filesystem::path& 
     using Out = kernel::Result<Sketch2DData>;
     std::ifstream in(path, std::ios::binary);
     if (!in || !std::filesystem::is_regular_file(path)) {
-        return Out::Failure("ImportDxf: unable to open file");
+        return Out::Failure("The file could not be opened");
     }
     std::string start(22, '\0');
     in.read(start.data(), static_cast<std::streamsize>(start.size()));
@@ -403,7 +403,7 @@ kernel::Result<Sketch2DData> IoPipeline::ImportDxf(const std::filesystem::path& 
     in.seekg(0);
     DxfFile file;
     if (const auto error = Read(in, file); !error.empty()) {
-        return Out::Failure("ImportDxf: " + error);
+        return Out::Failure("The file could not be read: " + error);
     }
     Collector collector(file);
     collector.Add(file.entities, {}, "0", 0);

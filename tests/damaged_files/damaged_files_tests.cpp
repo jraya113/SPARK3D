@@ -124,7 +124,7 @@ TEST(DamagedModelTest, StepEdgeThatStandsForItselfIsAnError) {
     const std::size_t edge = at + kind.size();
     step.replace(edge, step.find(',', edge) - edge, own);
     WriteBytes(folder / "damaged.step", step);
-    EXPECT_EQ(io::ReadExactFile(folder / "damaged.step").error, "ImportStep: the file is damaged. An edge stands for itself");
+    EXPECT_EQ(io::ReadExactFile(folder / "damaged.step").error, "The file is damaged. An edge stands for itself");
     std::filesystem::remove_all(folder);
 }
 
@@ -142,7 +142,7 @@ TEST(DamagedModelTest, StlWithFarTooManyTrianglesIsAnError) {
     EXPECT_TRUE(io::ReadMeshFile(file).ok) << io::ReadMeshFile(file).error;
     stl[83] = '\x7f'; // Two thousand million
     WriteBytes(file, stl);
-    EXPECT_EQ(io::ReadMeshFile(file).error, "ImportStl: the file is damaged. It has fewer triangles than it says");
+    EXPECT_EQ(io::ReadMeshFile(file).error, "The file is damaged. It has fewer triangles than it says");
     const std::string second = stl; // The same after a good solid
     stl[83] = '\0';
     WriteBytes(file, stl + second);
