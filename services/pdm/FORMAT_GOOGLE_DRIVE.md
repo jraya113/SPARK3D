@@ -15,7 +15,7 @@ An entry is a small JSON file with the label `spark3d` = `entry`. Its name is it
 
 | Field | Meaning |
 | --- | --- |
-| `format` | 1. A program that does not know the number must not go on |
+| `format` | 2. A program that does not know the number must not go on. See [Formats](#formats) |
 | `number` | 1 for the first entry, then one more each time |
 | `next` | The ID that the next entry will have. It comes from Google (`files.generateIds`) |
 | `nonce` | A random text, so that a device recognizes its own entry when the answer of Google was lost |
@@ -32,6 +32,18 @@ reads the new entry and tries again.
 
 What a command does must therefore stay the same in all later versions of SPARK3D. When it has to change, raise `format`
 for new entries and keep the old way for old entries.
+
+## Formats
+
+The label `spark3dVault` stays `1`, because the files and labels are the same in all formats. Each entry is repeated with
+the rules of its own `format` (`kRules` in `vault.hpp`).
+
+| Format | What changed |
+| --- | --- |
+| 1 | The first one |
+| 2 | A check-in, roll-back or restore that would make an assembly contain itself is refused. A release fixes the version of each part, and a version that was released before is released again as a new one. The command `follow` sets which version of a part an assembly takes. `commit` can hold how often an assembly uses each part |
+
+Devices with a version of SPARK3D from before format 2 stop at the first entry of format 2 and ask for an update.
 
 ## Contents
 
