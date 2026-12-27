@@ -42,10 +42,12 @@ Enforce a strictly unidirectional dependency architecture:
 - **Zero compiler warnings**: Treat warnings as errors in project code (`/W4 /WX /permissive-` on MSVC; `-Wall -Wextra -Wpedantic -Werror` on GCC/Clang). Include third-party headers as `SYSTEM` so upstream warnings never mask project warnings.
 - **Unit tests**: Every feature, bug fix, geometry operation, mesh bridge, solver runner, and service adapter must include **GoogleTest** unit tests in `/tests`.
 
-## 6. No Personal Details
+## 6. No Personal Details, and Where Releases Are Built
 
 - SPARK3D is public. **NEVER** put a person's name, e-mail address, home folder path, or other personal details into the source, commits, pull requests, screenshots, or packages.
-- `scripts/check_personal_info.py` checks the source on every pull request and every package before release. Package releases on GitHub, not on a personal computer.
+- `scripts/check_personal_info.py` must find nothing in the source before every merge, and nothing in every package before release.
+- Releases may be built and packaged on a personal computer. Build outside a home folder, so that no user name or home folder path gets into the files.
+- **Never rent computer time from GitHub**: do not start GitHub Actions runs, not even for tests or releases. GitHub only stores the code and the finished downloads. Build and test on the project's own computers. The workflows in `.github/workflows` start only by hand; do not give them automatic triggers.
 
 ---
 
