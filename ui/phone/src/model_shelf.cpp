@@ -133,7 +133,7 @@ kernel::Result<ModelShelf::Entry> ModelShelf::Add(const QString& source) {
     Entry entry;
     entry.id = QUuid::createUuid().toString(QUuid::Id128);
     // Another app may give a name with folders in it.
-    entry.file = QFileInfo(QFileInfo(source).fileName()).fileName();
+    entry.file = QString::fromStdString(package::WithEndingLast(QFileInfo(QFileInfo(source).fileName()).fileName().toStdString()));
     entry.source = source;
     entry.opened = QDateTime::currentDateTimeUtc();
     if (entry.file.isEmpty() || entry.file == QLatin1String(".") || entry.file == QLatin1String("..")) {
