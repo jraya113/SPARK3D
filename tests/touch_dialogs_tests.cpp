@@ -8,7 +8,6 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QInputMethod>
-#include <QKeyEvent>
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMenu>
@@ -18,9 +17,12 @@
 #include <QTest>
 #include <QVBoxLayout>
 
+#include <utility>
+
 namespace {
 
 using spark3d::ui::desktop::AboveKeyboard;
+using spark3d::ui::desktop::PressBack;
 using spark3d::ui::desktop::TouchDialogs;
 
 class TouchDialogsTest : public ::testing::Test {
@@ -41,7 +43,12 @@ protected:
         ASSERT_TRUE(QTest::qWaitForWindowActive(&dialog)) << "fields get the keyboard only in the active window";
     }
 
-    const TouchDialogs touch{*qApp};
+    bool isOpenOverModel = false;
+    int asked = 0;
+    const TouchDialogs touch{*qApp, [this]() {
+        ++asked;
+        return std::exchange(isOpenOverModel, false);
+    }};
     QDialog dialog;
     QComboBox list;
     QLineEdit text;
@@ -111,34 +118,38 @@ TEST_F(TouchDialogsTest, ADialogGoesUpForTypingAndHasAFrame) {
 }
 
 TEST_F(TouchDialogsTest, TheBackButtonClosesWhatIsInFront) {
-    const auto send = [](QWidget& to, QEvent::Type type) {
-        QKeyEvent event(type, Qt::Key_Back, Qt::NoModifier);
-        QApplication::sendEvent(&to, &event);
-        return event.isAccepted(); // Qt puts the app into the background when neither is.
-    };
+    QMainWindow main;
+    main.show();
+    main.activateWindow();
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&main));
+    isOpenOverModel = true;
+    EXPECT_TRUE(PressBack());
+    EXPECT_FALSE(isOpenOverModel);
+    EXPECT_FALSE(PressBack()) << "now the app goes into the background";
+    EXPECT_EQ(asked, 2);
+
+    dialog.setModal(true);
     Show();
     QMenu menu(&dialog);
     menu.addAction(QStringLiteral("Entry"));
     menu.popup(dialog.pos());
     ASSERT_TRUE(QTest::qWaitForWindowExposed(&menu));
-    EXPECT_TRUE(send(menu, QEvent::KeyPress));
-    EXPECT_TRUE(send(menu, QEvent::KeyRelease));
+    EXPECT_TRUE(PressBack());
     EXPECT_TRUE(QTest::qWaitFor([&]() { return !menu.isVisible(); }));
     EXPECT_TRUE(dialog.isVisible());
 
     text.setFocus();
-    EXPECT_TRUE(send(text, QEvent::KeyPress));
-    EXPECT_TRUE(dialog.isVisible());
-    EXPECT_TRUE(send(text, QEvent::KeyRelease));
+    EXPECT_TRUE(PressBack());
     EXPECT_TRUE(QTest::qWaitFor([&]() { return !dialog.isVisible(); }));
     EXPECT_EQ(dialog.result(), QDialog::Rejected);
 
-    QMainWindow main;
-    main.show();
-    EXPECT_FALSE(send(main, QEvent::KeyPress));
-    EXPECT_FALSE(send(main, QEvent::KeyRelease));
+    dialog.show();
+    main.activateWindow(); // The dialog still keeps every key from it.
     QTest::qWait(50);
+    EXPECT_TRUE(PressBack());
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return !dialog.isVisible(); }));
     EXPECT_TRUE(main.isVisible());
+    EXPECT_EQ(asked, 2);
 }
 
 TEST(AboveKeyboardTest, MovesADialogUpAndMakesItLowerOnlyWhenItMust) {

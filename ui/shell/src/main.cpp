@@ -11,6 +11,7 @@
 #include "spark3d/ui/vault/vault_viewer.hpp"
 #endif
 #ifdef Q_OS_ANDROID
+#include "android_back_button.hpp"
 #include "android_surface_guard.hpp"
 #include "spark3d/ui/desktop/touch_dialogs.hpp"
 #endif
@@ -100,6 +101,7 @@ int main(int argc, char* argv[]) {
 #ifdef Q_OS_ANDROID
     // Qt can miss the surface that Android makes for a window, and then waits for it for ever.
     spark3d::ui::shell::AndroidSurfaceGuard surfaceGuard(&app);
+    spark3d::ui::shell::ListenToBackButton();
 #endif
     spark3d::ui::help::KeepLabelsPlain(app);
     app.setApplicationName(QStringLiteral("SPARK3D"));
@@ -161,7 +163,7 @@ int main(int argc, char* argv[]) {
 
     spark3d::ui::shell::SparkShellWindow window;
 #ifdef Q_OS_ANDROID
-    const spark3d::ui::desktop::TouchDialogs touchDialogs(app);
+    const spark3d::ui::desktop::TouchDialogs touchDialogs(app, [&window]() { return window.GoBack(); });
     KeepWide();
     QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
 #endif

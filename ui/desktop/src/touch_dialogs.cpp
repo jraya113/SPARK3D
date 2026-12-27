@@ -17,6 +17,7 @@
 #include <QTextEdit>
 #include <QTimer>
 #include <QVariant>
+#include <QWindow>
 
 #include <algorithm>
 #include <utility>
@@ -102,7 +103,31 @@ QRect AboveKeyboard(const QRect& dialog, int screenTop, int keyboardTop) {
     return {dialog.x(), std::min(dialog.y(), keyboardTop - height), dialog.width(), height};
 }
 
-TouchDialogs::TouchDialogs(QApplication& app) : QObject(&app) {
+bool PressBack() {
+    if (auto* method = QGuiApplication::inputMethod(); method->isVisible()) {
+        method->hide();
+        return true;
+    }
+    QWindow* window = QGuiApplication::focusWindow();
+    QWindow* dialog = QGuiApplication::modalWindow(); // It keeps every key from the windows below it.
+    if (dialog && (!window || (window != dialog && !dialog->isAncestorOf(window, QWindow::IncludeTransients)))) {
+        window = dialog;
+    }
+    if (!window) {
+        return false;
+    }
+    const QPointer<QWindow> receiver = window;
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_Back, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &press);
+    if (!receiver) {
+        return true;
+    }
+    QKeyEvent release(QEvent::KeyRelease, Qt::Key_Back, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &release);
+    return release.isAccepted();
+}
+
+TouchDialogs::TouchDialogs(QApplication& app, std::function<bool()> goBack) : QObject(&app), goBack_(std::move(goBack)) {
     app.installEventFilter(this);
     connect(QGuiApplication::inputMethod(), &QInputMethod::keyboardRectangleChanged, this, [this]() {
         if (auto* window = QApplication::activeWindow(); IsDialog(window)) {
@@ -127,15 +152,14 @@ bool TouchDialogs::GoBack(QWidget* receiver, QKeyEvent& event) {
     QWidget* popup = QApplication::activePopupWidget();
     QWidget* window = popup ? popup : receiver->window();
     if (event.type() == QEvent::KeyPress) {
-        closing_ = nullptr;
-        if (qobject_cast<QMainWindow*>(window)) {
-            return false; // Android puts the app into the background.
-        }
         closing_ = window;
-    } else if (!closing_) {
-        return false;
-    } else if (closing_ == window) {
-        // Later, because Android waits for the answer to the key, and a window may ask something before it closes.
+    } else if (closing_ != window) {
+        // The press closed the window or opened another one.
+    } else if (qobject_cast<QMainWindow*>(window)) {
+        event.setAccepted(goBack_ && goBack_());
+        return true;
+    } else {
+        // Later, because a window may ask something before it closes.
         QTimer::singleShot(0, window, [window]() { window->close(); });
     }
     event.accept();

@@ -43,6 +43,8 @@ public:
     /// Brings the workspace's own 3D view up to date. The shared ViewportWidget is synced by
     /// its owner.
     void SyncDocument();
+    /// Closes what is open over the model: the panel of a command, a menu or a list. Returns false when nothing is.
+    bool GoBack();
     [[nodiscard]] TabletBridge* Bridge() const noexcept { return bridge_; }
     /// The Qt Quick viewport, or null when the shared ViewportWidget is shown.
     [[nodiscard]] QuickVtkViewport* QuickViewport() const noexcept { return quickViewport_; }
