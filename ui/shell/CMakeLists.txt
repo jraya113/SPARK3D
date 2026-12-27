@@ -39,6 +39,8 @@ if(WIN32)
     set(SPARK3D_ICON "${CMAKE_SOURCE_DIR}/packaging/app-icon.ico")
     configure_file("${CMAKE_SOURCE_DIR}/packaging/windows/SPARK3D.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc" @ONLY)
     target_sources(spark3d_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc")
+    # Without this, a build in an existing folder keeps the old icon in the program.
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/SPARK3D.rc" PROPERTIES OBJECT_DEPENDS "${SPARK3D_ICON}")
 endif()
 
 if(TARGET spark3d::ui_phone)

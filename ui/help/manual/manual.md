@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.11. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.12. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -87,16 +87,17 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.11, after v0.8.0-review.10:
+These came with v0.8.0-review.12, after v0.8.0-review.11:
 
-- **New file endings:** parts end in `.SPARK`, assemblies in `.SPARKS`, drawings in `.SPARKD` and presentations in `.SPARKP`. SPARK3D still opens your old files and [gives them the new ending](#files). Older versions cannot open files that this version has saved, so update all your devices together.
-- **Learn by example:** four [examples](#examples) go step by step from the first sketch to the drawing, with pictures. Their videos are not on the internet yet.
-- **Parts from 3D scans:** [Fit Freeform Surface](#fitFreeformButton) follows sculpted places, [Make Solid](#scanSolidButton) closes the surfaces to a solid, and [Find Features](#findFeaturesButton) turns that into a part with sizes you can change.
-- **Frames and welds:** a [Cut List](#cutListButton) with lengths and end angles, also on drawings, and frames along the lines of a 3D sketch.
-- **Large assemblies:** they open much faster and turn smoothly.
-- **Tablets:** larger rows and a number pad in the panels, all sketch tools, and work planes that you can see and tap.
-- **Android:** metal and other finishes of the Look menu are no longer black, and phones show the colors of files.
-- **Corrections:** many in sketches, holes, patterns, assemblies and drawings.
+- **Sketches:** more places to snap to, each with [its own switch](#sketch.snaps). A size can [follow another one](#sketch.dimension), and lines show by their color whether they can still move.
+- **Command panels:** they can lie over the 3D view, dock at its side or be [a window of their own](#panel), also on another monitor.
+- **Drawings of single bodies:** [Base View](#baseViewsButton) and [Automatic](#autoDrawingButton) can show only the bodies that you check. Older versions refuse such drawings, so update all your devices together.
+- **AI programs:** a program that is connected through [AI Assistant](#assistantButton) can also save, export and make drawings.
+- **PDM vault:** Save puts a new document [straight into the vault](#pdmAddDocumentButton), and the [PDM tab](#pdm) shows where files are on the computer.
+- **Tablets:** sizes can be linked by tapping, panels no longer disappear, and the [PDM buttons](#pdm-tablet) explain themselves when you press and hold them.
+- **Logo:** finer sparks, and a new small icon.
+
+New in the version before: files end in `.SPARK`, `.SPARKS`, `.SPARKD` or `.SPARKP`, and old files [get the new ending](#files) when you open them.
 
 ## The window {#window}
 
