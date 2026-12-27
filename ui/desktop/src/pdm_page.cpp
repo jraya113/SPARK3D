@@ -1886,9 +1886,9 @@ bool PdmPage::SaveNew(QWidget* parent) {
         const std::string place = placeOf(name, folder).toStdString();
         // Other files can still ask for the old name, and would then find the new file.
         const std::vector<std::string> names{place, package::OldNameOf(place)};
-        for (const auto& name : names) {
-            if (QFileInfo::exists(HerePath(name))) {
-                return tr("%1 is there already. Choose another name.").arg(Q(name));
+        for (const auto& each : names) {
+            if (QFileInfo::exists(HerePath(each))) {
+                return tr("%1 is there already. Choose another name.").arg(Q(each));
             }
         }
         std::vector<FileInfo> taken;
