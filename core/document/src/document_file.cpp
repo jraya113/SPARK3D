@@ -453,12 +453,14 @@ freeform::Cage CageFrom(const json& j) {
     for (const auto& p : j.at("points")) {
         cage.points.push_back({p.at(0).get<double>(), p.at(1).get<double>(), p.at(2).get<double>()});
     }
-    cage.faces = j.at("faces").get<std::vector<std::vector<int>>>();
+    for (const auto& face : j.at("faces")) {
+        cage.faces.push_back(package::WholeNumbers(face));
+    }
     for (const auto& c : j.value("creases", json::array())) {
         cage.creases.push_back(freeform::EdgeOf(package::WholeNumber(c.at(0)), package::WholeNumber(c.at(1))));
     }
     std::sort(cage.creases.begin(), cage.creases.end());
-    cage.frozen = j.value("frozen", std::vector<int>{});
+    cage.frozen = package::WholeNumbers(j.value("frozen", json::array()));
     std::sort(cage.frozen.begin(), cage.frozen.end());
     if (const auto plane = j.find("symmetry"); plane != j.end()) {
         const auto at = [&](std::size_t i) { return plane->at(i).get<double>(); };
