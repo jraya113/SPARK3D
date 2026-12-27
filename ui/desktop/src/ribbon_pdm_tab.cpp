@@ -58,6 +58,8 @@ void DesktopWorkspace::BuildPdmTab() {
                                               tr("Brings the newest version and all its parts to this computer")),
                                          item("pdmGetVersionButton", tr("Get Version"), "pdm-get-version", C::GetVersion,
                                               tr("Brings an older version to this computer, with its parts as they were"))});
+    auto* branches = large("pdmBranchesButton", tr("Branches"), "pdm-branches", C::Branches,
+                           tr("Tries out a change beside the main version, and then takes it over or drops it"));
     auto* open = large("pdmOpenButton", tr("Open"), "pdm-open", C::Open, tr("Opens the file in the 3D view"));
     auto* place = large("pdmPlaceButton", tr("Place in\nAssembly"), "pdm-place", C::Place, tr("Places the part into the open assembly"));
     auto* release = large("pdmReleaseButton", tr("Release"), "pdm-release", C::Release, tr("Approves files for production and locks them"));
@@ -87,7 +89,7 @@ void DesktopWorkspace::BuildPdmTab() {
                         tr("Lists the shared views with their links and comments, and ends sharing"));
     auto* tab = MakeRibbonTab(ribbon_, {{tr("Vault"), {connectButton, server}, true},
                                         {tr("Add"), {document, add}},
-                                        {tr("Work"), {checkOut, checkIn, work}, true},
+                                        {tr("Work"), {checkOut, checkIn, work, branches}, true},
                                         {tr("Use"), {open, place, structure}},
                                         {tr("Release"), {release, revision, states, orders}},
                                         {tr("Share"), {share, views}},

@@ -96,6 +96,12 @@ CREATE TABLE IF NOT EXISTS audit (
 CREATE INDEX IF NOT EXISTS audit_order ON audit (change_order);
 CREATE TRIGGER IF NOT EXISTS audit_stays BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'The record about releases never changes.'); END;
 CREATE TRIGGER IF NOT EXISTS audit_is_kept BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'The record about releases never changes.'); END;
+CREATE TABLE IF NOT EXISTS branches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, author TEXT NOT NULL, created INTEGER NOT NULL, closed INTEGER NOT NULL,
+    state INTEGER NOT NULL, folder INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS branch_files (
+    branch INTEGER NOT NULL REFERENCES branches (id), file INTEGER NOT NULL REFERENCES files (id), origin INTEGER NOT NULL REFERENCES files (id),
+    base INTEGER NOT NULL, PRIMARY KEY (branch, file)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS shapes (content TEXT PRIMARY KEY, shape TEXT NOT NULL) WITHOUT ROWID;
 )";
 
@@ -252,8 +258,11 @@ void Vault::SetPassword(const User& by, const std::string& name, const std::stri
 std::vector<FolderInfo> Vault::Folders() const {
     std::vector<FolderInfo> folders;
     auto rows = impl_->db.Query("SELECT id, parent, name FROM folders ORDER BY key");
+    const auto closed = impl_->ClosedFolders();
     while (rows.Next()) {
-        folders.push_back({rows.Number(0), rows.Number(1), rows.Text(2)});
+        if (!closed.contains(rows.Number(0))) {
+            folders.push_back({rows.Number(0), rows.Number(1), rows.Text(2)});
+        }
     }
     return folders;
 }

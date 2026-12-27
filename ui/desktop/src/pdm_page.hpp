@@ -30,7 +30,8 @@ enum class PdmCommand {
     ShareView, SharedViews,
     PartsList, WhereUsed, PartVersions,
     Storage,
-    Orders
+    Orders,
+    Branches
 };
 
 /// What the page needs from the window around it.

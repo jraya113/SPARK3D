@@ -178,6 +178,11 @@ void Vault::Impl::SetStates(const User& by, const std::vector<Id>& files, State 
                                  ? "This needs the role " + NameOf(Role::Approver) + ", and you have the role " + NameOf(by.role) + "."
                                  : f.path + " is " + NameOf(f.state) + " and cannot become " + NameOf(state) + ".");
         }
+        if (state == State::Released || state == State::Obsolete) {
+            if (const auto branch = BranchOf(file)) {
+                throw VaultError(f.path + " is in a branch. Take the branch over first, and release the main file.");
+            }
+        }
         if (state == State::Released) {
             if (rules < 2) {
                 ReleaseAsBefore(f, together);

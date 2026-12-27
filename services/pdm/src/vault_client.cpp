@@ -264,6 +264,15 @@ std::vector<FetchItem> VaultClient::FetchList(const std::vector<Id>& files, int 
 Structure VaultClient::PartsList(Id file, int version) { return As<Structure>(Call("parts-list", {{"file", file}, {"version", version}})); }
 Structure VaultClient::WhereUsed(Id file) { return As<Structure>(Call("where-used", {{"file", file}})); }
 void VaultClient::StoreCounts(const std::vector<PartCounts>& counts) { Call("store-counts", {{"counts", counts}}); }
+std::vector<Branch> VaultClient::Branches() { return As<std::vector<Branch>>(Call("branches", json::object())); }
+std::vector<BranchFile> VaultClient::FilesOfBranch(Id branch) { return As<std::vector<BranchFile>>(Call("branch-files", {{"branch", branch}})); }
+Id VaultClient::StartBranch(const std::string& name, const std::vector<Id>& files) {
+    return Field<Id>(Call("start-branch", {{"name", name}, {"files", files}}), "id");
+}
+void VaultClient::TakeOver(Id branch, const BranchChoice& choice, const std::string& comment) {
+    Call("take-over", {{"branch", branch}, {"take", choice.take}, {"leave", choice.leave}, {"comment", comment}});
+}
+void VaultClient::DropBranch(Id branch) { Call("drop-branch", {{"branch", branch}}); }
 std::vector<ChangeOrder> VaultClient::Orders() { return As<std::vector<ChangeOrder>>(Call("orders", json::object())); }
 OrderDetails VaultClient::Order(Id order) { return As<OrderDetails>(Call("order", {{"order", order}})); }
 Id VaultClient::AddOrder(const std::string& title, const std::string& reason) {

@@ -3,6 +3,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 # The connection to a server, and the copies of its files. Tablets and phones have only this part.
 add_library(spark3d_pdm_client STATIC
+    include/spark3d/services/pdm/branches.hpp
     include/spark3d/services/pdm/change_orders.hpp
     include/spark3d/services/pdm/google_account.hpp
     include/spark3d/services/pdm/google_drive.hpp
@@ -58,6 +59,7 @@ add_library(spark3d_pdm_vault STATIC
     src/link_graph.hpp
     src/vault.cpp
     src/vault_audit.cpp
+    src/vault_branches.cpp
     src/vault_impl.cpp
     src/vault_impl.hpp
     src/vault_orders.cpp

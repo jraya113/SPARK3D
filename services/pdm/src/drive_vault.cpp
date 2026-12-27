@@ -27,7 +27,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kFormat = 4;          // Of new entries. Its number is also that of the rules, see kRules
+constexpr int kFormat = 5;          // Of new entries. Its number is also that of the rules, see kRules
 static_assert(kFormat == kRules);
 constexpr const char* kVaultFormat = "1"; // On the folder, so that all versions of SPARK3D find it
 constexpr int kFreshMs = 2000;      // Lists this young are not compared with Google Drive again.

@@ -386,13 +386,30 @@ TEST_F(DriveVaultTest, DevicesShareAChangeOrder) {
     EXPECT_EQ(office.client->Files({part}).at(0).state, State::Released);
 }
 
+TEST_F(DriveVaultTest, DevicesShareABranch) {
+    auto office = Open("Office");
+    const Id part = Add(office, "wheel.stl", "one");
+    const Id branch = office.client->StartBranch("Lighter", {part});
+    auto laptop = Open("Laptop", "Ben");
+    const Id there = laptop.client->FilesAt({"Branches/Lighter/wheel.stl"}).at(0).id;
+    laptop.files->CheckOut({there});
+    EXPECT_EQ(Contents(laptop.root / "Branches/Lighter/wheel.stl"), "one");
+    Write(laptop.root / "Branches/Lighter/wheel.stl", "two");
+    laptop.files->CheckIn({there}, "Thinner", false);
+    laptop.client->TakeOver(branch, {}, "Fine");
+    LetTimePass();
+    office.files->Get({part});
+    EXPECT_EQ(Contents(office.root / "wheel.stl"), "two");
+    EXPECT_EQ(office.client->Branches().at(0).state, BranchState::TakenOver);
+}
+
 TEST_F(DriveVaultTest, ANewerFormatIsNotTouched) {
     const auto office = Client("Office");
     office->AddFolder(0, "Pump");
     google.Change([](auto& files) {
         for (auto& [id, file] : files) {
             if (file.about.value("name", std::string()) == "00000002.json") {
-                file.contents.replace("\"format\":4", "\"format\":5");
+                file.contents.replace("\"format\":5", "\"format\":6");
             }
         }
     });
@@ -408,7 +425,7 @@ TEST_F(DriveVaultTest, OldEntriesKeepTheirRules) {
         for (auto& [id, file] : files) {
             const auto name = file.about.value("name", std::string());
             if (name.ends_with(".json")) {
-                file.contents.replace("\"format\":4", "\"format\":1");
+                file.contents.replace("\"format\":5", "\"format\":1");
                 if (name == "00000002.json") {
                     // As if both had come in together
                     auto entry = nlohmann::json::parse(file.contents.toStdString());
@@ -436,7 +453,7 @@ TEST_F(DriveVaultTest, OldEntriesKeepTheirRules) {
     laptop.client->AddFolder(0, "New");
     int newer = 0;
     for (const auto& [id, file] : google.Files()) {
-        newer += file.contents.contains("\"format\":4") ? 1 : 0;
+        newer += file.contents.contains("\"format\":5") ? 1 : 0;
     }
     EXPECT_EQ(newer, 1);
 }

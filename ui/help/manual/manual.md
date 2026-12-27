@@ -6311,6 +6311,29 @@ A file can be in one open order at a time, and can't be released, revised or del
 
 **Record** shows who did what, when and why, with the versions before and after. Nobody can change it in SPARK3D. If someone changes it with another program, a warning appears.
 
+#### Branches {#pdmBranchesButton icon=pdm-branches}
+
+Tries out a change beside the main version. Later you take it over, or drop it.
+
+1. Select an assembly or parts, and click **Branches**.
+2. Click **New from Selected Files** and type a name. The branch gets the files with all their parts.
+3. Click **Show in Vault**. The files of the branch are in the folder `Branches`, below its name. Check them out, change them and check them in as always. An assembly in the branch uses the parts in the branch.
+4. When the change is good, check everything in, click **Branches**, then **Take Over**. Each file that changed becomes the newest version of the main file, and new files are added.
+
+**Drop** ends the branch without a change to the main version. Its files go to **Deleted Files**.
+
+| When taken over | What it means |
+| --- | --- |
+| Main version stays | The branch did not change this file |
+| New version from the branch | Only the branch changed this file |
+| New file | The file was made in the branch |
+| Both changed: choose one | The main version changed after the branch began. Select the file, and click **Use from Branch** or **Keep Main Version**. SPARK3D can't mix two models |
+| Main file was deleted: choose | Restore it first to use the one from the branch, or click **Keep Main Version** |
+
+Main files must be in work, and not checked out. Either the whole branch is taken over or nothing. New names, moved files and [Part Versions](#pdmPartVersionsButton) that you set in the branch are not taken over.
+
+Files in a branch can't be released. Take the branch over first. The contents of a file are stored only once, so a branch needs hardly any space until you change something.
+
 #### Rename {#pdmRenameButton icon=pdm-rename}
 
 Renames the selected file, or the folder at the left when no file is selected.

@@ -5,6 +5,7 @@
 #include "file_preview.hpp"
 #include "own_files.hpp"
 #include "pdm_dialogs.hpp"
+#include "pdm_branches.hpp"
 #include "pdm_orders.hpp"
 #include "pdm_storage.hpp"
 #include "pdm_structure.hpp"
@@ -1182,6 +1183,7 @@ bool PdmPage::Can(PdmCommand command) const {
     case PdmCommand::Connect:
     case PdmCommand::ServerInfo:
     case PdmCommand::Orders:
+    case PdmCommand::Branches:
     case PdmCommand::Refresh: return true;
     case PdmCommand::Users: return me_.role == Role::Administrator && !vault_.isCloud;
     case PdmCommand::Storage: return me_.role == Role::Administrator;
@@ -1323,12 +1325,25 @@ void PdmPage::Do(PdmCommand command) {
         break;
     }
     case PdmCommand::PartVersions: SetPartVersions(); break;
+    case PdmCommand::Branches:
     case PdmCommand::Orders: {
         std::vector<FileInfo> files;
         if (view_ != View::Deleted) {
             for (const Row* row : Selected()) {
                 files.push_back(row->file);
             }
+        }
+        if (command == PdmCommand::Branches) {
+            PdmBranchesDialog dialog(session_, MayEdit(), std::move(files), this);
+            dialog.exec();
+            if (dialog.FolderToShow() != 0) {
+                const QSignalBlocker quiet(search_);
+                search_->clear();
+                view_ = View::Folder;
+                folder_ = dialog.FolderToShow();
+            }
+            Reload();
+            break;
         }
         PdmOrdersDialog dialog(session_, me_.role, std::move(files), this);
         dialog.exec();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/services/pdm/branches.hpp"
 #include "spark3d/services/pdm/change_orders.hpp"
 #include "spark3d/services/pdm/vault_types.hpp"
 
@@ -15,7 +16,7 @@ namespace spark3d::services::pdm {
 /// The rules for changes. An older entry of a vault in a cloud storage is repeated with the rules of its time.
 /// 1: Nobody checks whether assemblies contain each other, and a release can change what an earlier one holds.
 /// 2: The vault refuses both.
-inline constexpr int kRules = 4;
+inline constexpr int kRules = 5;
 
 /// The vault itself: a folder with a database and the contents of every version. Only the server
 /// uses it. Each call either does everything it was asked for or changes nothing, and throws
@@ -120,6 +121,17 @@ public:
     /// The review locks the files. A release is refused when it affects something that the reviewers did not see.
     void MoveOrder(const User& by, Id order, OrderState to, const std::string& reason);
     [[nodiscard]] static bool MayMove(OrderState from, OrderState to, Role role);
+
+    // --- Branches ---
+    [[nodiscard]] std::vector<Branch> Branches() const; // The open ones first
+    /// How the files of an open branch differ from the main version.
+    [[nodiscard]] std::vector<BranchFile> FilesOfBranch(Id branch) const;
+    /// Copies files with all their parts, as they are now, into a folder below kBranchFolder. The contents are stored once.
+    Id StartBranch(const User& by, const std::string& name, const std::vector<Id>& files);
+    /// What changed in the branch becomes the newest version of the main files, all of it or nothing.
+    void TakeOver(const User& by, Id branch, const BranchChoice& choice, const std::string& comment);
+    /// Its files go to the deleted ones.
+    void DropBranch(const User& by, Id branch);
 
     // --- Views that open in a web browser ---
     /// Shares contents that were uploaded before. `days` 0 keeps the view until it is deleted.

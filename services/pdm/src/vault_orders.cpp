@@ -285,6 +285,9 @@ void Vault::AddToOrder(const User& by, Id order, const std::vector<Id>& files, O
     for (const Id file : std::set<Id>(files.begin(), files.end())) {
         const FileInfo f = impl_->LiveFile(file);
         impl_->NotInOrder(f);
+        if (impl_->BranchOf(file)) {
+            throw VaultError(f.path + " is in a branch. Take the branch over first, and add the main file.");
+        }
         const bool fits = f.state == (action == OrderAction::Release ? State::InWork : State::Released);
         if (!fits) {
             throw VaultError(f.path + " is " + NameOf(f.state) + ". " +

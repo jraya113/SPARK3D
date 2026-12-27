@@ -220,6 +220,58 @@ TEST_F(DesktopPdmStructureTest, AChangeOrderReleasesFiles) {
     EXPECT_EQ(vault->Files({wheel}).front().state, pdm::State::Released);
 }
 
+TEST_F(DesktopPdmStructureTest, ABranchIsTakenOver) {
+    const auto wheel = Store("wheel.SPARK", {});
+    Store("axle.SPARKS", {{"wheel.SPARK", 2}});
+    Connect();
+    SelectFile(QStringLiteral("axle.SPARKS"));
+    const auto see = [&](const std::function<void(QDialog&, const std::function<void(const char*)>&, QTableWidget&)>& use) {
+        Next<QDialog>([&, use](QDialog& dialog) {
+            ASSERT_EQ(dialog.objectName(), QStringLiteral("pdmBranchesDialog"));
+            const auto* state = dialog.findChild<QLabel*>(QStringLiteral("pdmBranchState"));
+            const auto* branches = dialog.findChild<QTableWidget*>(QStringLiteral("pdmBranches"));
+            ASSERT_TRUE(QTest::qWaitFor([&]() { return branches->isEnabled(); }, 20000));
+            use(dialog, [&](const char* name) {
+                auto* button = dialog.findChild<QPushButton*>(QString::fromLatin1(name));
+                ASSERT_TRUE(button->isEnabled()) << name << ": " << state->text().toStdString();
+                button->click();
+                ASSERT_TRUE(QTest::qWaitFor([&]() { return branches->isEnabled(); }, 20000)) << state->text().toStdString();
+            }, *dialog.findChild<QTableWidget*>(QStringLiteral("pdmBranchFiles")));
+        });
+        Click("pdmBranchesButton");
+        Settle();
+    };
+    see([&](QDialog&, const auto& click, QTableWidget& files) {
+        NextText(QStringLiteral("Lighter"));
+        click("pdmBranchStart");
+        EXPECT_EQ(files.rowCount(), 2);
+        click("pdmBranchShow");
+    });
+    SelectFile(QStringLiteral("axle.SPARKS")); // The one in the branch, whose folder is open now
+    EXPECT_EQ(Text("pdmUses", 0, 0), "Branches/Lighter/wheel.SPARK");
+    Store("Branches/Lighter/wheel.SPARK", {}, vault->FilesAt({"Branches/Lighter/wheel.SPARK"}).front().id);
+    Store("wheel.SPARK", {}, wheel);
+    const auto wanted = vault->FilesAt({"Branches/Lighter/wheel.SPARK"}).front().content;
+    see([&](QDialog& dialog, const auto& click, QTableWidget& files) {
+        EXPECT_EQ(files.item(1, 5)->text(), QStringLiteral("Both changed: choose one"));
+        if (const QString pictures = qEnvironmentVariable("SPARK3D_TEST_PICTURES"); !pictures.isEmpty()) {
+            dialog.grab().save(pictures + QStringLiteral("/pdm-branches.png"));
+        }
+        const auto* state = dialog.findChild<QLabel*>(QStringLiteral("pdmBranchState"));
+        NextText({});
+        click("pdmBranchTakeOver");
+        EXPECT_TRUE(state->text().contains(QStringLiteral("Choose which one"))) << state->text().toStdString();
+        files.selectRow(1);
+        click("pdmBranchTake");
+        NextText(QStringLiteral("Half the weight"));
+        click("pdmBranchTakeOver");
+        EXPECT_TRUE(state->text().contains(QStringLiteral("now has the changes"))) << state->text().toStdString();
+        dialog.reject();
+    });
+    EXPECT_EQ(vault->Files({wheel}).front().content, wanted);
+    EXPECT_EQ(vault->Files({wheel}).front().version, 3);
+}
+
 TEST_F(DesktopPdmStructureTest, StorageRepairsAndCleansUp) {
     Connect();
     AddPart(QStringLiteral("bracket.SPARK"), false);

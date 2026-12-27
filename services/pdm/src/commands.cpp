@@ -85,6 +85,15 @@ std::optional<json> RunCommand(Vault& vault, const Vault::User& user, const std:
              return done([&] { vault.SetState(user, files(), static_cast<State>(state), text("comment")); });
          }},
         {"revise", [&] { return done([&] { vault.Revise(user, files(), text("comment")); }); }},
+        {"branches", [&] { return json(vault.Branches()); }},
+        {"branch-files", [&] { return json(vault.FilesOfBranch(number("branch"))); }},
+        {"start-branch", [&] { return json{{"id", vault.StartBranch(user, text("name"), files())}}; }},
+        {"take-over",
+         [&] {
+             const BranchChoice choice{request.value("take", std::vector<Id>{}), request.value("leave", std::vector<Id>{})};
+             return done([&] { vault.TakeOver(user, number("branch"), choice, text("comment")); });
+         }},
+        {"drop-branch", [&] { return done([&] { vault.DropBranch(user, number("branch")); }); }},
         {"orders", [&] { return json(vault.Orders()); }},
         {"order", [&] { return json(vault.Order(number("order"))); }},
         {"add-order", [&] { return json{{"id", vault.AddOrder(user, text("title"), text("reason"))}}; }},
@@ -119,7 +128,8 @@ bool IsChange(const std::string& command) {
     static const std::set<std::string> kChanges{"add-folder", "rename-folder", "delete-folder", "rename-file",    "move-file", "delete-files",
                                                 "restore-file", "check-out",   "undo-check-out", "commit",        "roll-back", "set-state",
                                                 "revise",     "follow",       "give-up",        "replace-contents",
-                                                "add-order",  "rewrite-order", "add-to-order",  "take-from-order", "keep-old-version", "move-order"};
+                                                "add-order",  "rewrite-order", "add-to-order",  "take-from-order", "keep-old-version", "move-order",
+                                                "start-branch", "take-over",    "drop-branch"};
     return kChanges.contains(command);
 }
 

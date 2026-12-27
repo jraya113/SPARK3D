@@ -15,7 +15,7 @@ An entry is a small JSON file with the label `spark3d` = `entry`. Its name is it
 
 | Field | Meaning |
 | --- | --- |
-| `format` | 4. A program that does not know the number must not go on. See [Formats](#formats) |
+| `format` | 5. A program that does not know the number must not go on. See [Formats](#formats) |
 | `number` | 1 for the first entry, then one more each time |
 | `next` | The ID that the next entry will have. It comes from Google (`files.generateIds`) |
 | `nonce` | A random text, so that a device recognizes its own entry when the answer of Google was lost |
@@ -44,6 +44,7 @@ the rules of its own `format` (`kRules` in `vault.hpp`).
 | 2 | A check-in, roll-back or restore that would make an assembly contain itself is refused. A release fixes the version of each part, and a version that was released before is released again as a new one. The command `follow` sets which version of a part an assembly takes. `commit` can hold how often an assembly uses each part |
 | 3 | The command `give-up` names the IDs of contents that are deleted next. No later entry may use them. `replace-contents` puts new files in the place of contents that were damaged or missing: `contents` of its entry replaces what earlier entries said |
 | 4 | Change orders: `add-order`, `rewrite-order`, `add-to-order`, `take-from-order`, `keep-old-version` and `move-order`. A file in an open order is not released, revised or deleted on its own. Changes of a state and new revisions also go into a record, where each line holds the hash of the line before |
+| 5 | Branches: `start-branch`, `take-over` and `drop-branch`. A file in an open branch is not released. The contents of a branch are those of the main files, so nothing is sent twice |
 
 A device with an older version of SPARK3D stops at the first entry of a format that it does not know, and asks for an update.
 

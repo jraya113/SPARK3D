@@ -96,6 +96,23 @@ struct Vault::Impl {
                       const std::string& reason);
     [[nodiscard]] std::string LinesOf(const std::vector<OrderFile>& files) const;
 
+    /// Refuses one that was taken over or dropped.
+    [[nodiscard]] Branch OpenBranch(Id branch) const;
+    /// The folder of the open branch that a file lies in, or nothing.
+    [[nodiscard]] std::optional<std::string> BranchOf(Id file) const;
+    /// The folder below `top` where `path` leads, and the name of the file.
+    Id FolderFor(const User& by, Id top, const std::string& path, std::string& name);
+    /// A new file with the contents of another one, which the vault stores only once.
+    Id CopyFile(const User& by, const FetchItem& from, Id top, const std::string& path, const std::string& comment);
+    /// The properties, counts and parts of a version. `instead` names the files that take the place of others.
+    void CopyFacts(Id from, Id to, const std::map<Id, Id>& instead);
+    [[nodiscard]] std::vector<BranchFile> BranchFiles(const Branch& branch) const;
+    /// What changes in the main version. Refuses it when something is in the way.
+    [[nodiscard]] std::vector<BranchFile> ToTakeOver(const Branch& branch, const BranchChoice& choice) const;
+    void CloseBranch(const User& by, const Branch& branch, BranchState state);
+    /// The empty folders of branches that are over. They stay for the deleted files in them.
+    [[nodiscard]] std::set<Id> ClosedFolders() const;
+
     /// Adds a line to the record about releases. `order` is 0 without a change order.
     void Audit(const User& by, const std::string& action, const std::string& reason, const std::string& files, Id order = 0);
     [[nodiscard]] std::vector<AuditRecord> RecordOf(Id order) const;
