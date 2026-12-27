@@ -5,6 +5,7 @@
 #include "sample_files.hpp"
 
 #include "spark3d/io/file_formats.hpp"
+#include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/package/json_numbers.hpp"
 #include "spark3d/package/package.hpp"
 
@@ -109,6 +110,22 @@ TEST(DamagedModelTest, MissingEntityIsAnError) {
     std::filesystem::remove_all(folder);
 }
 
+TEST(DamagedModelTest, StepEdgeThatStandsForItselfIsAnError) {
+    const auto folder = std::filesystem::temp_directory_path() / "spark3d_damaged_edge";
+    std::filesystem::create_directories(folder);
+    std::string step = samples::Step(folder).at(0); // Has lines such as "#17 = ORIENTED_EDGE('',*,*,#18,.F.);"
+    const std::string kind = " = ORIENTED_EDGE('',*,*,#";
+    const std::size_t at = step.find(kind);
+    ASSERT_NE(at, std::string::npos);
+    const std::size_t start = step.rfind('#', at) + 1;
+    const std::string own = step.substr(start, at - start);
+    const std::size_t edge = at + kind.size();
+    step.replace(edge, step.find(',', edge) - edge, own);
+    WriteBytes(folder / "damaged.step", step);
+    EXPECT_EQ(io::ReadExactFile(folder / "damaged.step").error, "ImportStep: the file is damaged. An edge stands for itself");
+    std::filesystem::remove_all(folder);
+}
+
 TEST(DamagedModelTest, StlWithFarTooManyTrianglesIsAnError) {
     const auto file = std::filesystem::temp_directory_path() / "spark3d_damaged_count.stl";
     std::string stl(84 + 2 * 50, '\0'); // Two triangles
@@ -128,6 +145,16 @@ TEST(DamagedModelTest, StlWithFarTooManyTrianglesIsAnError) {
     stl[83] = '\0';
     WriteBytes(file, stl + second);
     EXPECT_FALSE(io::ReadMeshFile(file).ok);
+    std::filesystem::remove(file);
+}
+
+TEST(DamagedModelTest, DxfEllipseWithEndlessTurnsIsOneTurn) {
+    const auto file = std::filesystem::temp_directory_path() / "spark3d_damaged_ellipse.dxf";
+    WriteBytes(file, "0\nSECTION\n2\nENTITIES\n0\nELLIPSE\n8\n0\n10\n0\n20\n0\n11\n8\n21\n0\n40\n0.5\n41\n0\n42\n1e30\n0\nENDSEC\n0\nEOF\n");
+    const auto read = io::IoPipeline::ImportDxf(file);
+    ASSERT_TRUE(read.ok) << read.error;
+    ASSERT_EQ(read.value.curves.size(), 1U);
+    EXPECT_LT(read.value.curves[0].curve.points.size(), 100U);
     std::filesystem::remove(file);
 }
 

@@ -2,6 +2,7 @@
 
 #include "part_looks.hpp"
 #include "step_annotations.hpp"
+#include "step_cycles.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -366,7 +367,7 @@ std::string ForeignServer(const opencascade::handle<XSControl_WorkSession>& sess
             continue;
         }
         STEPControl_Reader reader;
-        if (ReadFile(reader, part)) {
+        if (!HasEndlessEdges(part) && ReadFile(reader, part)) {
             if (auto server = ForeignServer(reader.WS(), part, known); !server.empty()) {
                 return server;
             }
@@ -380,6 +381,9 @@ std::string ForeignServer(const opencascade::handle<XSControl_WorkSession>& sess
 kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::path& path) {
     if (!std::filesystem::exists(path)) {
         return kernel::Result<AssemblyDocument>::Failure("ImportStep: file not found");
+    }
+    if (HasEndlessEdges(path)) {
+        return kernel::Result<AssemblyDocument>::Failure("ImportStep: the file is damaged. An edge stands for itself");
     }
     try {
         const ScopedXcafDocument scopedDoc;

@@ -108,7 +108,7 @@ When refactoring existing code:
 | Path | Purpose | Boundary Rule |
 | --- | --- | --- |
 | `/core/process` | Out-of-process tool launcher & path helpers (CalculiX, OpenFOAM, ffmpeg, dwg2dxf, cadmpeg) | Headless; zero Qt, zero third-party deps |
-| `/core/package` | ZIP document container format (`FILE_FORMAT.md`) | Headless; zero Qt and OCCT headers |
+| `/core/package` | ZIP document container format (`FILE_FORMAT.md`), safe whole numbers from JSON (`json_numbers.hpp`) | Headless; zero Qt and OCCT headers |
 | `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
 | `/core/kernel` | Open CASCADE (OCCT) adapter & B-Rep modeling operations | Headless; zero Qt headers |
 | `/core/meshedit` | Mesh booleans, hollowing, smoothing, repair, and sections | Headless; zero Qt and OCCT headers |
@@ -170,5 +170,5 @@ When refactoring existing code:
    - Zero Qt headers in `/services/mcp`, `/services/automation`, or `/services/voice`.
 3. **Manifest hygiene**: Any dependency change is recorded strictly in `vcpkg.json` (with `builtin-baseline`), `tools-manifest.json`, or as an unaltered Git submodule in `/external`.
 4. **Code quality & size**: Modified C++20 files are formatted as section 5 says, compile with zero warnings, and did not grow frozen hotspot classes (`DesktopWorkspace`, `TabletBridge`, `ModelScene`, `DocumentSession`, `KernelAdapter`).
-5. **Tests pass**: Relevant GoogleTest suites in `/tests` (and `ctest --preset <preset>`) pass; new or refactored code has test coverage.
+5. **Tests pass**: Relevant GoogleTest suites in `/tests` (and `ctest --preset <preset>`) pass; new or refactored code has test coverage. A change to a file reader also passes `spark3d_damaged_files_tests`, best with the memory checks of the preset `linux-clang-asan` (`tests/README.md`).
 6. **Privacy check**: `python3 scripts/check_personal_info.py source` (and `python3 tests/personal_info_tests.py`) finds nothing.

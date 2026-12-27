@@ -17,6 +17,7 @@ import concurrent.futures
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 
@@ -32,16 +33,24 @@ def search(program, reader, folder, seconds):
     found.mkdir(parents=True, exist_ok=True)
     learned.mkdir(parents=True, exist_ok=True)
     before = set(found.iterdir())
+    work = folder / "work" / reader  # The file that is being read is in here.
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
     log = folder / f"{reader}.log"
     with open(log, "w", encoding="utf-8", errors="replace") as out:
         result = subprocess.run(
             [program, f"--reader={reader}", f"-max_total_time={seconds}", f"-timeout={LONGEST_SECONDS}",
              f"-rss_limit_mb={MOST_MEGABYTES}", "-max_len=200000", "-print_final_stats=1",
              f"-artifact_prefix={found}{os.sep}", str(learned), str(folder / "samples" / reader)],
-            stdout=out, stderr=subprocess.STDOUT, check=False)
+            stdout=out, stderr=subprocess.STDOUT, check=False,
+            env={**os.environ, "TMPDIR": str(work)})
     text = log.read_text(encoding="utf-8", errors="replace")
     runs = re.search(r"number_of_executed_units: (\d+)", text)
     new = sorted(set(found.iterdir()) - before)
+    if result.returncode != 0 and not new:  # A full stack ends the program before it can save the file.
+        for file in work.glob("*/damaged*"):
+            new.append(pathlib.Path(shutil.copy(file, found / f"end{result.returncode}-{file.parent.name}{file.suffix}")))
+    shutil.rmtree(work, ignore_errors=True)
     summary = re.findall(r"^SUMMARY: .*|^.*runtime error: .*|^.*terminate called.*|^\s+what\(\).*", text, re.MULTILINE)
     return reader, result.returncode, int(runs.group(1)) if runs else 0, new, summary
 
