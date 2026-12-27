@@ -15,6 +15,7 @@
 #include <QQuickWidget>
 #include <QResizeEvent>
 #include <QUrl>
+#include <QVariant>
 
 // Q_INIT_RESOURCE declares a global symbol, so it must be expanded outside every namespace.
 static void InitTabletResources() {
@@ -185,6 +186,21 @@ void TabletWorkspace::PlaceViewport() {
             panel->raise();
         }
     }
+}
+
+bool TabletWorkspace::GoBack() {
+    for (auto* panel : findChildren<QDialog*>(Qt::FindDirectChildrenOnly)) {
+        if (!panel->isWindow() && panel->isVisible()) {
+            panel->close();
+            return true;
+        }
+    }
+    QVariant closed;
+    if (auto* page = qmlOverlay_->rootObject()) {
+        auto* touch = page->objectName() == QLatin1String("touchInterface") ? page : page->findChild<QQuickItem*>(QStringLiteral("touchInterface"));
+        QMetaObject::invokeMethod(touch, "goBack", Q_RETURN_ARG(QVariant, closed));
+    }
+    return closed.toBool();
 }
 
 void TabletWorkspace::childEvent(QChildEvent* event) {

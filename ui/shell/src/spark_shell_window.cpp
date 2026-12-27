@@ -104,6 +104,8 @@ void SparkShellWindow::closeEvent(QCloseEvent* event) {
     QMainWindow::closeEvent(event);
 }
 
+bool SparkShellWindow::GoBack() { return mode_ == UiMode::Tablet && tablet_->GoBack(); }
+
 void SparkShellWindow::OfferRecovery() {
     desktop_->OfferRecovery();
 }

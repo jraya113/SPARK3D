@@ -1905,6 +1905,34 @@ TEST_F(TabletControlsTest, TheFileMenuStartsAnAssembly) {
     EXPECT_TRUE(Bridge()->Title().contains("Assembly")) << Bridge()->Title().toStdString();
 }
 
+TEST_F(TabletControlsTest, BackClosesOneThingAtATime) {
+    EXPECT_FALSE(workspace_->GoBack());
+    Click("Items");
+    Click("Add");
+    ASSERT_TRUE(Shows("Cylinder"));
+    EXPECT_TRUE(workspace_->GoBack());
+    QTest::qWait(50);
+    EXPECT_FALSE(Shows("Cylinder"));
+    auto* touch = overlay_->rootObject();
+    EXPECT_EQ(touch->property("sidePanel").toString(), "items");
+    EXPECT_TRUE(workspace_->GoBack());
+    EXPECT_EQ(touch->property("sidePanel").toString(), "");
+    EXPECT_FALSE(workspace_->GoBack());
+
+    Click("Add");
+    bool isAsked = false;
+    WhenPanelOpens([&](QDialog&) {
+        isAsked = true;
+        EXPECT_TRUE(workspace_->GoBack());
+    });
+    Click("Box");
+    QTest::qWait(200);
+    EXPECT_TRUE(isAsked);
+    EXPECT_FALSE(Bridge()->PanelOpen());
+    EXPECT_EQ(session_.ListBodies().size(), 1U) << "the box was not made";
+    EXPECT_FALSE(workspace_->GoBack());
+}
+
 TEST_F(TabletControlsTest, ShowsNoQmlErrors) {
     g_messages.clear();
     const QtMessageHandler previous = qInstallMessageHandler(RecordMessage);

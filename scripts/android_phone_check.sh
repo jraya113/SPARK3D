@@ -18,7 +18,7 @@ adb shell am force-stop $app
 adb shell wm size 1080x2400
 adb shell wm density 420
 sleep 5
-adb shell am start -W -n $app/org.qtproject.qt.android.bindings.QtActivity
+adb shell am start -W -n $app/.SparkActivity
 wait_for "Try an example"
 sleep 3
 shot phone-start

@@ -43,6 +43,9 @@ public:
     /// What the desktop shows when no file was opened with the program.
     void ShowStartPage();
 
+    /// Closes what is open over the model in Tablet mode. Returns false when nothing is.
+    bool GoBack();
+
     /// A block for the self test to look at and pick.
     void AddTestSolid();
 

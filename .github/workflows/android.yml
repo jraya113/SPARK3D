@@ -211,7 +211,7 @@ jobs:
           sleep 20
           adb install -g apk/*.apk
           adb logcat -c
-          adb shell am start -W -n $app/org.qtproject.qt.android.bindings.QtActivity
+          adb shell am start -W -n $app/.SparkActivity
           # An empty or black screen makes a much smaller picture than the interface.
           size=0
           for _ in $(seq 30); do
@@ -251,7 +251,7 @@ jobs:
           echo "::group::Window in front, and times that Android made the activity again"
           adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
           adb logcat -b events -d | grep -E 'relaunch|wm_on_[a-z_]*_called|am_(crash|anr|kill|proc_died)' |
-            grep -E 'spark3d|QtActivity' | cut -c1-300 || true
+            grep -E 'spark3d|SparkActivity' | cut -c1-300 || true
           echo "::endgroup::"
           if [ -n "$after" ]; then
             echo "::group::Threads"

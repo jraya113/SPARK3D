@@ -5,6 +5,7 @@ import Spark3D.Tablet 1.0
 // The whole touch interface. Whatever shows the 3D model lies underneath.
 Item {
     id: root
+    objectName: "touchInterface"
     property string menu: ""      // The open menu on the left
     property string sidePanel: "" // "items", "history" or "appearance"
     readonly property bool sketching: tabletBridge.sketch.open
@@ -18,6 +19,23 @@ Item {
 
     function openMenu(name) {
         menu = menu === name ? "" : name
+    }
+    // Closes one thing. Returns false when nothing is open.
+    function goBack() {
+        if (tabletBridge.help.id !== undefined) {
+            tabletBridge.hideHelp()
+        } else if (keypad.visible) {
+            keypad.visible = false
+        } else if (menu !== "") {
+            menu = ""
+        } else if (sidePanel !== "" && rightSide) {
+            sidePanel = ""
+        } else if (tabletBridge.measure.on && !onPage) {
+            tabletBridge.toggleMeasure()
+        } else {
+            return false
+        }
+        return true
     }
     readonly property string renderPanel: tabletBridge.renderPanel
     onRenderPanelChanged: keypad.visible = false

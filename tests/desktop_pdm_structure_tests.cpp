@@ -159,6 +159,10 @@ TEST_F(DesktopPdmStructureTest, ButtonsAndHeadingsAreWholeInLargeLetters) {
             for (const auto* button : dialog.findChildren<QPushButton*>()) {
                 EXPECT_GE(button->width(), button->sizeHint().width()) << button->text().toStdString();
             }
+            if (auto* files = dialog.findChild<QTableWidget*>(QStringLiteral("pdmBranchFiles"))) {
+                const auto* first = dialog.findChild<QPushButton*>(QStringLiteral("pdmBranchStart"));
+                EXPECT_LT(files->geometry().bottom(), first->geometry().top()) << "the buttons lie on the list";
+            }
             for (const auto* text : dialog.findChildren<QLabel*>()) {
                 if (text->isVisible() && !text->text().isEmpty()) {
                     EXPECT_GE(text->height(), text->heightForWidth(text->width())) << text->text().toStdString();
