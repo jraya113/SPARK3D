@@ -4,6 +4,16 @@
 
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
+
+#include <BRepBuilderAPI_Copy.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
+#include <BRep_Builder.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS_Compound.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include <cstdint>
 #include <cstring>
@@ -37,6 +47,24 @@ io::AssemblyDocument Model() {
     ball.shape = KernelAdapter::MakeSphere(4.0).value;
     model.roots = {plate, ball};
     return model;
+}
+
+/// A plate with triangles on its faces, a moved copy of it, and a body that is only triangles
+kernel::Shape MovedAndMeshed() {
+    const TopoDS_Shape plate = BRepBuilderAPI_Copy(kernel::OcctShape(Model().roots[0].shape)).Shape();
+    BRepMesh_IncrementalMesh(plate, 1.0);
+    kernel::Triangles corner;
+    corner.points = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}, {0, 0, 10}};
+    corner.corners = {{0, 2, 1}, {0, 1, 3}, {1, 2, 3}, {0, 3, 2}};
+    gp_Trsf move;
+    move.SetTranslation(gp_Vec(30, 0, 0));
+    TopoDS_Compound all;
+    const BRep_Builder builder;
+    builder.MakeCompound(all);
+    builder.Add(all, plate);
+    builder.Add(all, plate.Moved(TopLoc_Location(move)));
+    builder.Add(all, kernel::OcctShape(kernel::MakeMeshShape(corner).value));
+    return kernel::FromOcctShape(all);
 }
 
 /// What `write` puts into a file
@@ -85,7 +113,10 @@ Files Iges(const Folder& folder) {
 }
 
 Files Brep(const Folder& folder) {
-    return {Written(folder, "good.brep", [](const auto& path) { return IoPipeline::ExportBrep(Model().roots[0].shape, path); })};
+    return {
+        Written(folder, "good.brep", [](const auto& path) { return IoPipeline::ExportBrep(Model().roots[0].shape, path); }),
+        Written(folder, "meshed.brep", [](const auto& path) { return IoPipeline::ExportBrep(MovedAndMeshed(), path); }),
+    };
 }
 
 Files Stl(const Folder& folder) {

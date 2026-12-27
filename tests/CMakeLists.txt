@@ -587,6 +587,10 @@ if(TARGET spark3d::io AND TARGET spark3d::recognition AND TARGET spark3d::electr
             nlohmann_json::nlohmann_json
     )
 
+    target_link_libraries(spark3d_file_readers PRIVATE TKernel TKMath TKBRep TKTopAlgo TKMesh)
+    target_include_directories(spark3d_file_readers SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+    target_link_directories(spark3d_file_readers PRIVATE ${OpenCASCADE_LIBRARY_DIR})
+
     add_executable(spark3d_damaged_files_tests
         damaged_files/damage.cpp
         damaged_files/damage.hpp
