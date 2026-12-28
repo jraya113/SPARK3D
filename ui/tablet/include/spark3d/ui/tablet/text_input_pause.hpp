@@ -2,27 +2,35 @@
 
 #include <QGuiApplication>
 #include <QObject>
+#include <QSet>
 #include <QTimer>
 
 namespace spark3d::ui::tablet {
 
 /// Keeps Android's keyboard away from the text field while the app is in the background and until its windows
-/// are drawn again, for as long as this object exists.
+/// are drawn again, and while a new window opens, for as long as this object exists.
 ///
 /// When the app comes back, for example from Android's window for files, Qt 6.12 makes the surfaces of its windows
 /// again. At that moment the keyboard can ask for the text around the cursor. Both need the same lock, and Qt ends
 /// the program when it is taken. Without an object that has the focus, Qt answers the keyboard at once and without
 /// the lock. It is not enough to take the focus from the field: the window around it takes its place.
+///
+/// A window needs a surface too when it opens for the first time, and the keyboard asks just then, because the focus
+/// moves. The keyboard stays open meanwhile. What is typed in this short time is lost.
 class TextInputPause : public QObject {
 public:
     explicit TextInputPause(QGuiApplication& app);
+
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void Pause();
     void Resume();
 
+    bool away_ = false; ///< The app is in the background
     bool paused_ = false;
     QTimer drawn_;
+    QSet<const QObject*> withSurface_; ///< Windows that were shown since the app was last in front
 };
 
 } // namespace spark3d::ui::tablet

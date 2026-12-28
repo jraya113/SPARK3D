@@ -61,3 +61,51 @@ TEST_F(TextInputPauseTest, ItStaysPausedWhenTheAppLeavesAgainAtOnce) {
     QTest::qWait(800);
     EXPECT_EQ(told, nullptr);
 }
+
+// The keyboard would ask for the text of the new window while Qt makes its surface.
+TEST_F(TextInputPauseTest, ANewWindowIsDrawnBeforeTheKeyboardGetsItsField) {
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&window));
+    const TextInputPause pause(*qApp);
+    second.setFocus();
+    ASSERT_EQ(told, &second);
+
+    QWidget script;
+    auto* column = new QVBoxLayout(&script);
+    auto* text = new QLineEdit(&script);
+    column->addWidget(text);
+    text->setFocus();
+    script.show();
+    EXPECT_EQ(told, nullptr);
+    script.activateWindow();
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&script));
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return told == text; }, 5000));
+
+    // It keeps its surface while it is hidden.
+    script.hide();
+    window.activateWindow();
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&window));
+    ASSERT_TRUE(QTest::qWaitFor([this]() { return told == &second; }, 5000));
+    script.show();
+    EXPECT_NE(told, nullptr);
+}
+
+TEST_F(TextInputPauseTest, AListInterruptsTypingOnlyForAMoment) {
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&window));
+    const TextInputPause pause(*qApp);
+    second.setFocus();
+
+    QWidget list(&window, Qt::ToolTip);
+    list.show();
+    EXPECT_EQ(told, nullptr);
+    EXPECT_TRUE(QTest::qWaitFor([this]() { return told == &second; }, 400));
+}
+
+TEST_F(TextInputPauseTest, AWindowThatOpensInTheBackgroundDoesNotEndThePause) {
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&window));
+    const TextInputPause pause(*qApp);
+    Become(Qt::ApplicationSuspended);
+    QWidget list(&window, Qt::ToolTip);
+    list.show();
+    QTest::qWait(800);
+    EXPECT_EQ(told, nullptr);
+}
